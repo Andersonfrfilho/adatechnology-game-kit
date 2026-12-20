@@ -853,7 +853,11 @@ export class Visuals {
     this.ray.near = 0
     this.ray.far = 2 * DECAL_SNAP
     const hits: THREE_NS.Intersection[] = []
-    this.meshRays.raycast(mesh, this.ray, hits)
+    // a mesh that waits for a tube is looked at as the tube asked (as a round meets it, `traceMeshes`): no mark over a hole asked and not drawn yet, and one where a face
+    // is asked goes on that face, not on the old drawing (CLAUDE.md §12)
+    const asked = this.askedTubeOf(mesh)
+    if (asked) this.raycastTubeAsked(asked, this.ray, hits)
+    else this.meshRays.raycast(mesh, this.ray, hits)
     // a wall the house cut where it was shot is drawn by a mesh of its own next to the merged one (`breach-shell` of the house renderer); where it is
     // cut (`userData.cutAt`), the mark goes on what shows through (`userData.behind`: the bricks)
     for (const c of mesh.parent?.children ?? []) {
@@ -872,7 +876,16 @@ export class Visuals {
     }
     // `drawn`: something drawn is there (the mesh, or what a drawing shows in its place), even a face turned across the shot (a leafy crown, a rounded
     // cushion: the mark stays on the world's point, on the drawing); with nothing within reach, the world's point is in the air beside the drawing
-    return { point: best ? best.point : worldPoint, hit: best?.object === mesh ? best : null, drawn: met }
+    // (a face of the tube asked numbers the vertices of the triangles read near the ray, not the mesh's: no face of the mesh to read its normals from)
+    return { point: best ? best.point : worldPoint, hit: best?.object === mesh && !asked ? best : null, drawn: met }
+  }
+
+  /** The part drawn by `mesh` when it waits for a tube held by the batch or in a worker (`waitsTube`), else null. Nothing waiting walks nothing. */
+  private askedTubeOf(mesh: Mesh): MeshVis | null {
+    if (this.tubeJobs.size === 0 && this.tubeBuilds.size === 0) return null
+    for (const mv of this.tubeJobs.keys()) if (mv.mesh === mesh && this.waitsTube(mv, true)) return mv
+    for (const mv of this.tubeBuilds.keys()) if (mv.mesh === mesh && this.waitsTube(mv, true)) return mv
+    return null
   }
 
   /** Whether `hit`, the face a mark was just laid on (`onFace`), is a curved one: its corners' normals part (a pole drawn smooth), where a flat face's are one. */
