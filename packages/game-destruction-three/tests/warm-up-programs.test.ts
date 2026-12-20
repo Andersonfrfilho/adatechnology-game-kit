@@ -80,6 +80,21 @@ describe('what a blast draws is linked by the warm-up probes', () => {
     effects.dispose()
   })
 
+  it('a host mesh painted by heat (its own copy of the lit material, vertex colours on) makes no program after the warm-up', () => {
+    const { fake, renderer, scene, draw, warmUp } = setup()
+    warmUp()
+    const linked = fake.linked()
+    const geometry = new THREE.BoxGeometry(1, 1, 1)
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 3).fill(1), 3))
+    const painted = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xb8b4aa, vertexColors: true }))
+    painted.castShadow = true
+    painted.receiveShadow = true
+    scene.add(painted)
+    draw()
+    expect(fake.linked()).toBe(linked)
+    renderer.dispose()
+  })
+
   it('the warm-up draws what it is for: a scene without it links the programs the probes then keep', () => {
     const cold = setup()
     cold.world.emit({ type: 'expose', object: 'pole', part: 'mast', bars: [[[-0.1, 3, 0], [-0.1, 4, 0]]] })

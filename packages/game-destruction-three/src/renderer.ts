@@ -5458,12 +5458,20 @@ class Renderer implements DestructionRenderer {
     const tearGeometry = new T.BufferGeometry()
     tearGeometry.setAttribute('position', new T.BufferAttribute(new Float32Array(9), 3))
     tearGeometry.setAttribute('color', new T.BufferAttribute(new Float32Array(9), 3))
-    const materials = [kit.discMaterial().clone(), kit.patchMaterial(0x808080).clone(), kit.lineMaterial(0x000000).clone(), kit.tearMaterial().clone()]
+    // a merged host mesh painted by heat or char gets its own copy of the host's material with `vertexColors` on (`visual.ts`, `ensureColors`): a lit material with colours per vertex
+    const paintedGeometry = new T.BufferGeometry()
+    for (const name of ['position', 'normal', 'color']) paintedGeometry.setAttribute(name, new T.BufferAttribute(new Float32Array(9), 3))
+    const painted = new T.MeshStandardMaterial({ vertexColors: true })
+    const materials = [kit.discMaterial().clone(), kit.patchMaterial(0x808080).clone(), kit.lineMaterial(0x000000).clone(), kit.tearMaterial().clone(), painted]
     const group = new T.Group()
     group.add(new T.Mesh(kit.discGeometry(), materials[0]), new T.Mesh(kit.discGeometry(), materials[1]), new T.LineSegments(geometry, materials[2] as THREE_NS.LineBasicMaterial), new T.Mesh(tearGeometry, materials[3]))
+    const paintedMesh = new T.Mesh(paintedGeometry, painted)
+    paintedMesh.castShadow = true
+    paintedMesh.receiveShadow = true
+    group.add(paintedMesh)
     group.add(...this.fragments.warmMeshes())
     for (const probe of group.children) probe.frustumCulled = false
-    this.warmProbes = { group, geometry: [geometry, tearGeometry], materials }
+    this.warmProbes = { group, geometry: [geometry, tearGeometry, paintedGeometry], materials }
     return { group, dispose: () => {} }
   }
 
