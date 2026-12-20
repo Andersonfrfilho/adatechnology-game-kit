@@ -53,3 +53,5 @@ export { applyGaze, applyGazeToward, gazeRangeOf, headDirectionOf } from './gaze
 export type { GazeRange } from './gaze'
 export { BOUT_MOVES, BOUT_RULES, boutClipOf, boutPushOf, boutSideOf, boutStepPlanOf, createBout } from './bout'
 export type { Bout, BoutEvent, BoutFallTimes, BoutFighter, BoutFighterSpec, BoutMove, BoutOptions, BoutPhase, BoutPlace, BoutStep, BoutVitals, BoutZone } from './bout'
+export { FREE_WALK, createFreeWalk, createRecenter, dampStep, headingOf, turnsBody, wishAngleOf, wrapAngle } from './free-walk'
+export type { Damp, FreeWalk, FreeWalkInput, FreeWalkRules, FreeWalkState, Recenter, RecenterView } from './free-walk'

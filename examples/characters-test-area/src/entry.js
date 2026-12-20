@@ -68,7 +68,14 @@ export function loadInto(room, options = {}) {
     knocked: (/** @type {import('@adatechnology/game-test-room').RoomPlayerKnock} */ knock) => room.knockOutPlayer?.(knock),
     // shoved and kept its feet (a stumble): the room carries the player and snaps and sways the view; the third-person body stumbles by itself
     shoved: (/** @type {import('@adatechnology/game-test-room').RoomPlayerShove} */ shove) => room.shovePlayer?.(shove),
+    // the third person: the keys, the view and the body's heading (Shift + S runs toward the camera facing it; the middle button or Home brings the camera behind the body)
+    view: room.viewControl,
   }
+  room.addKeyHelp?.(
+    lang === 'en'
+      ? '3rd person (V): Shift + S (or a direction far from the front) turns the body that way and runs there, facing the camera; without Shift, or with an opponent within 2.5 m, S steps back facing it · Middle button / Home: camera back behind the body (smooth; the mouse cancels it)'
+      : '3ª pessoa (V): Shift + S (ou direção longe da frente) vira o corpo para lá e corre, de frente para a câmera; sem Shift, ou com um oponente a menos de 2,5 m, o S recua de frente para ele · Botão do meio / Home: câmera volta para trás do boneco (suave; o mouse cancela)',
+  )
   // the page's own keys in the room's help (F1): the mannequin's strikes and actions on the digits, its guard on the right button
   room.addKeyHelp?.(
     lang === 'en'
