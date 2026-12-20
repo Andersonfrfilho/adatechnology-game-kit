@@ -151,10 +151,11 @@ describe('concentrated fire on a pillar', () => {
 describe('a 40 mm grenade on the corner of a pillar', () => {
   // The owner's decision (2026-12-16) on the bars a charge bares and does not cut (bowed by its impulse, N. Jones, Structural Impact, Cambridge 1989, ch. 7; a bowed bar
   // buckles sooner, Perry-Robertson) stands. What changed is how much concrete the grenade takes: its wave crushes the face toward it by the law of a blow (`crushMember`
-  // with `WaveWork.shock` of game-destruction, Kick's law on the work Kingery-Bulmash gives for its TNT), not a disc of fixed reach through the pillar. Told no charge, the
-  // blast's 102.4 kJ stand for 0.12 kg of TNT at the arsenal's scale (the round's own 45 g crushes less still): on 20 cm of concrete a scaled thickness of 0.41 m/kg^(1/3),
-  // half as thick again as the thickest slab (0.28) of the Universität der Bundeswehr München contact detonation series on the passage from spall to breach: it crushes
-  // the corner, it does not cut the pillar, and nothing over it moves.
+  // with `WaveWork.shock` of game-contracts, an engineering estimate of the work a charge's wave does on the face next to it), not a disc of fixed reach through the
+  // pillar. Told no charge, the blast's 102.4 kJ stand for 0.12 kg of TNT at the arsenal's scale (the round's own 45 g crushes less still): 3 cm off the face, on
+  // 20 cm of C25, its far face does not spall (UFC 3-340-02 §4-55, Eq. 4-178, `concreteSpall`: up to 0.13 m). It crushes the corner, it does
+  // not cut the pillar, and nothing over it moves. The owner's decision (2026-12-20): accept the physics. A 40 mm grenade crushes the corner; what cuts a 20 cm pillar
+  // is a block of C4 or an RPG warhead against it.
   it('takes its cover off at the corner and bares its corner bar; it does not cut the pillar, nothing collapses, and its concrete elsewhere stays', () => {
     const s = setup()
     // 45 g of TNT (a 40 mm HE grenade) going off a few centimetres off the pillar's corner, at chest height

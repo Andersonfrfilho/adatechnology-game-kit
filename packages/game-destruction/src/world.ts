@@ -2,7 +2,7 @@ import { SUPPORT_TOLERANCE, distributeLoads, restsOver, solveSupports } from '@a
 import type { PlanePoint, SupportGraph } from '@adatechnology/game-load-path'
 import { evaluateObjectTruss } from './truss-stability'
 import type { ObjectTrussEvaluation } from './truss-stability'
-import { failureWork, FRAGMENT_MIN_SPEED, TNT_PER_JOULE, casingFlight, concretePerforation, fragmentCaliberMm, fragmentDrag, mottMass, projectedArea, waveWork } from './blast-wave'
+import { failureWork, FRAGMENT_MIN_SPEED, TNT_PER_JOULE, casingFlight, concretePerforation, concreteSpall, fragmentCaliberMm, fragmentDrag, mottMass, projectedArea, waveWork } from './blast-wave'
 import { chainDelayOf, drawChainDelay, FIRE_PRIME_C, shotDamageFractionOf } from './chain'
 import type { ChainTrigger } from './chain'
 import { planFragments } from './fracture'
@@ -6271,7 +6271,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * it was struck, never stripped whole (`stripPart`).
    */
   // `drive`: how much more the blocks go along `d` than out from `wp` (`knockOutUnits`; a blast's wave, `BLAST_DRIVE`)
-  const crushMember = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, d: Vec3, src?: string, drive = CHIP_DRIVE): void => {
+  const crushMember = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, d: Vec3, src?: string, drive = CHIP_DRIVE, only?: (cell: UnitCell) => boolean): void => {
     const r = p.spec.reinforcement
     const rule = p.mat.hits?.blunt
     const perM3 = (rule?.unitJoules ?? chipEnergy) * p.mat.density
@@ -6286,7 +6286,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const work = (p.rt.barWork ??= {})
     const items: Array<{ at: number; cell: number } | { at: number; bar: number; point: Vec3 }> = []
     grid.forEach((cell, i) => {
-      if (!laidAt(p, worn, i)) return
+      if (!laidAt(p, worn, i) || (only && !only(cell))) return
       items.push({ at: Math.hypot(...[0, 1, 2].map((k) => Math.max(0, Math.abs(lp[k]! - cell.center[k]!) - cell.size[k]! / 2))), cell: i })
     })
     barsOf(p, r.spacing).forEach(([a, b], i) => {
@@ -8084,17 +8084,46 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
       // the blast takes the concrete it reaches out of a member block by block; the bars show there and the cage holds the member to what it rests on
       else if (member || bonded) {
-        // a member cast in blocks round its cage (`wornLocally`) is crushed by the law of a blow (`crushMember`), with the work the wave does crushing and spalling the
-        // face next to the charge (`WaveWork.shock`: Kingery-Bulmash by the charge's TNT, its fall with the scaled distance and the share of the sphere the member takes),
-        // from the point of its face nearest the charge, the nearest blocks first: the face toward the charge loses the most and the far face only once the near one is gone
-        // (`blastUnits` emptied every layer behind a disc of fixed reach on the plane of its thin axis, the far face as much as the near one). A hollow member (a spun pole,
-        // `ringOf`) is a shell a few centimetres thick: its scaled thickness, 0.05 m over the cube root of the kit's 45 g to 0.8 kg of TNT, is 0.05 to 0.14 m/kg^(1/3), thinner
-        // than the thinnest reinforced slab (0.16 m/kg^(1/3)) of the contact detonation series of the Universität der Bundeswehr München on the passage from spall to
-        // breach (a breach forms where the crater and the spall of the far side meet), and once its near wall is open the products blow the far wall from inside the
-        // void: it opens as a breach (`blastUnits`). The share of a thin wall a breach takes is not crushed by Kick's law, and this model has no other for it yet
+        // a member cast in blocks round its cage (`wornLocally`) is crushed by the law of a blow (`crushMember`) from the point of its face nearest the charge, the
+        // nearest blocks first, with the work the wave does on that face (`WaveWork.shock` of game-contracts: an engineering estimate, a few percent of the charge's
+        // energy falling off with the scaled distance, over the share of the sphere the member takes; no measured source); its far face spalls, or the section is
+        // breached, by the thresholds of UFC 3-340-02 §4-55 (`concreteSpall`). `blastUnits` emptied every layer behind a disc of fixed reach on the plane of its thin
+        // axis, the far face as much as the near one. A hollow member (a spun pole, `ringOf`) is a shell a few centimetres thick that every charge of the kit breaches
+        // in contact (UFC 3-340-02 Eq. 4-179: 45 g of TNT on C25 breaches up to 7 cm, an M67 12 cm), and once its near wall is open the products blow the far wall from
+        // inside the void: it opens as a breach (`blastUnits`). The share of a thin wall a breach takes is not crushed by Kick's law, and this model has no other for it yet
         if (wornLocally(p) && !ringOf(p)) {
-          // a charge gone off inside its box (in the hole earlier blasts or rounds broke out of it) crushes from where it is, not from the face of the box nearest it
-          if (!p.st.stripped) crushMember(o, p, dist > 0 ? wp : point, wave.shock, awayFromCharge(o, p, point), src, BLAST_DRIVE)
+          if (!p.st.stripped) {
+            // a charge gone off inside its box (in the hole earlier blasts or rounds broke out of it) crushes from where it is, not from the face of the box nearest it
+            const from = dist > 0 ? wp : point
+            const away = awayFromCharge(o, p, point)
+            crushMember(o, p, from, wave.shock, away, src, BLAST_DRIVE)
+            // the wave goes on through the member and comes back off its far faces as tension: whether a far face spalls, or the section is breached through, is the
+            // threshold of UFC 3-340-02 §4-55 (`concreteSpall`) for the slab of the member that way, as thick as the member is across it. A charge square on a face
+            // loads the one slab behind it; one at a corner the two either side of it, each with the share of the work its face takes (the square of the cosine)
+            const fc = p.mat.strength?.compressiveMPa
+            const across = toLocal([0, 0, 0], partXf(o, p).q, away)
+            const tnt = energy * blastTntPerJoule
+            for (const facing of [0, 1, 2]) {
+              const share = across[facing]! * across[facing]!
+              if (fc === undefined || share < 1e-6 || p.st.stripped || isLost(p)) continue
+              const depth = p.dims[facing]!
+              const limit = concreteSpall({ tnt, standoff: dist, compressiveMPa: fc })
+              if (depth > limit.spall) continue
+              const breached = depth <= limit.breach
+              // the tension spreads from the crater through the slab about as wide as the slab is deep: what it breaks is within that of the point of the far face
+              // across from the charge. Breached, the crushing from the far face meets the crater through the section with the work the crater took; spalled, only
+              // the blocks of the far face there go (the scab), crushed from it outward with a share of that work that grows from nothing at the spall threshold to
+              // all of it at the breach threshold (an assumption: the UFC gives the thresholds, not the size of the scab; McVay 1988, not read, measures them)
+              const side = Math.sign(across[facing]!)
+              const backLocal = toLocal(p.pos, p.q, objLocal(o, from))
+              backLocal[facing] = (side * depth) / 2
+              const reached = (cell: UnitCell): boolean => Math.hypot(...[0, 1, 2].map((k) => Math.max(0, Math.abs(backLocal[k]! - cell.center[k]!) - cell.size[k]! / 2))) <= depth
+              const onFarFace = (cell: UnitCell): boolean => reached(cell) && side * cell.center[facing]! + cell.size[facing]! / 2 >= depth / 2 - 1e-6
+              const back = toWorld(o.st.position, o.st.rotation, toWorld(p.pos, p.q, backLocal))
+              const work = breached ? 1 : (limit.spall - depth) / Math.max(limit.spall - limit.breach, 1e-9)
+              crushMember(o, p, back, wave.shock * share * work, away, src, BLAST_DRIVE, breached ? reached : onFarFace)
+            }
+          }
         } else blastUnits(o, p, wp, energy, dist, src, point)
         if (member) cutBarsByCharge(o, p, point, energy * blastTntPerJoule, src)
       }

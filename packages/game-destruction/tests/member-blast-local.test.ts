@@ -20,6 +20,12 @@ const pillar = (): DestructibleSpec => ({
   joints: [{ a: 'pillar', b: 'footing', kind: 'rebar', bears: 'a_on_b' }],
 })
 
+/** A pillar 0.3 m square (the base of the padrão de entrada) and 2.1 m tall standing on its footing. */
+const pillar30 = (): DestructibleSpec => ({
+  parts: [FOOTING, { id: 'pillar', material: 'concrete', shape: { kind: 'box', size: [0.3, 2.1, 0.3] }, position: [0, 1.05, 0], structure: { role: 'column' }, reinforcement: { ...CAGE }, units: UNITS }],
+  joints: [{ a: 'pillar', b: 'footing', kind: 'rebar', bears: 'a_on_b' }],
+})
+
 /** The room's gate: two 0.2 m pillars 3 m apart on one footing, the bond beam on both. */
 const gate = (): DestructibleSpec => ({
   parts: [
@@ -70,28 +76,43 @@ const blast = (spec: DestructibleSpec, at: Vec3, charge: Charge, seconds = 0) =>
 const isDown = (p: PartState): boolean => p.status === 'broken' || p.status === 'collapsed'
 
 describe('a blast crushes a member cast in blocks where its wave reaches, by the law of a blow (crushMember), never strips it whole', () => {
-  it('a charge in contact takes the blocks of the face toward it, not those of the far face: on either axis of its section', () => {
-    // `blastUnits` emptied every layer behind a disc on the plane of the member's thin axis: from +x, the axis its blocks are layered along, half of what a
-    // C4 took was on the far face
-    for (const charge of [PG7V, C4]) {
-      for (const axis of [0, 2] as const) {
-        const at: Vec3 = [0, 1, 0]
-        at[axis] = 0.25
-        const { chips, pieces } = blast(pillar(), at, charge)
-        expect(chips.length, `${charge.tnt} kg on the ${axis === 0 ? 'x' : 'z'} face takes blocks`).toBeGreaterThan(0)
-        for (const c of chips) expect(c.center[axis], `a block of the far face (${charge.tnt} kg, axis ${axis})`).toBeGreaterThan(0)
-        for (const p of pieces) expect(p.stripped, `${p.id} is never stripped`).toBeFalsy()
+  it('a charge in contact takes more of the face toward it than of the far face, and the far face spalls only where UFC 3-340-02 says the slab is thin enough', () => {
+    // `blastUnits` emptied every layer behind a disc on the plane of the member's thin axis: from +x, the axis its blocks were layered along, half of what a C4 took
+    // was on the far face, whatever its thickness
+    const halves = (spec: () => DestructibleSpec, at: Vec3, axis: 0 | 2, charge: Charge) => {
+      const { chips, pieces } = blast(spec(), at, charge)
+      for (const p of pieces) expect(p.stripped, `${p.id} is never stripped`).toBeFalsy()
+      const sign = Math.sign(at[axis])
+      // the blocks of the near half and of the far half of the section (a middle layer is neither)
+      const volume = (near: boolean) => chips.filter((c) => Math.abs(c.center[axis]) > 1e-6 && (sign * c.center[axis] > 0) === near).reduce((sum, c) => sum + c.size[0] * c.size[1] * c.size[2], 0)
+      return { near: volume(true), far: volume(false) }
+    }
+    for (const axis of [0, 2] as const) {
+      const on = (off: number, y: number): Vec3 => (axis === 0 ? [off, y, 0] : [0, y, off])
+      for (const charge of [PG7V, C4]) {
+        // 40 cm is past the spall threshold of both (0.30 m and 0.35 m): the far face keeps every block
+        const pillar40 = halves(pillar, on(0.24, 1), axis, charge)
+        expect(pillar40.near, `40 cm, ${charge.tnt} kg, axis ${axis}`).toBeGreaterThan(0)
+        expect(pillar40.far, `40 cm, ${charge.tnt} kg, axis ${axis}: the far face`).toBe(0)
+        // 26 cm is within both: the far face spalls (and the section is cut, `pole-lean-toward-charge.test.ts`)
+        expect(halves(pole, on(0.135, 0.8), axis, charge).far, `26 cm, ${charge.tnt} kg, axis ${axis}: the far face spalls`).toBeGreaterThan(0)
       }
+      // 30 cm is within the spall threshold of the C4 and past that of the warhead: the C4 spalls the far face, less than it crushes the near one
+      const c4 = halves(pillar30, on(0.19, 1), axis, C4)
+      expect(c4.far, `30 cm, C4, axis ${axis}: the far face spalls`).toBeGreaterThan(0)
+      expect(c4.near, `30 cm, C4, axis ${axis}: the near face loses more`).toBeGreaterThan(c4.far)
+      expect(halves(pillar30, on(0.19, 1), axis, PG7V).far, `30 cm, PG7V, axis ${axis}: the far face`).toBe(0)
+      // an M67 spalls 26 cm of C25 only up to 0.24 m: the far face keeps every block
+      expect(halves(pole, on(0.135, 0.8), axis, M67).far, `26 cm, M67, axis ${axis}: the far face`).toBe(0)
     }
   })
 
   it('a member of square section loses the same concrete and is cut the same by the same charge on any of its four faces (the grid of its blocks has no favoured axis)', () => {
     // the blocks of a member were cast as deep as the member across its thin axis and 10 cm wide along the other: from the thin axis a charge met every block of
-    // the section at once and cut it, from the other only one row, so the same C4 cut the 26 cm pole from +x and not from +z. Crushing its near face alone, a C4 cuts
-    // it from no face
+    // the section at once and cut it, from the other only one row, so the same C4 cut the 26 cm pole from +x and not from +z
     const cases: Array<[string, () => DestructibleSpec, number, number, Charge, boolean]> = [
       ['gate pillar, C4', gate, 1, 0.15, C4, true],
-      ['26 cm pole, C4', pole, 0.8, 0.135, C4, false],
+      ['26 cm pole, C4', pole, 0.8, 0.135, C4, true],
       ['26 cm pole, M67', pole, 0.8, 0.135, M67, false],
       ['40 cm pillar, C4', pillar, 1, 0.25, C4, false],
     ]

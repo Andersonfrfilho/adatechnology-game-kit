@@ -21,16 +21,17 @@ const pole = (): DestructibleSpec => {
 }
 
 /**
- * The way the top of the pole leans (level, world) once a charge of 1.5 kg of TNT (game-weapons `propane_p13`) goes off in contact at `at` (x, z from the axis), 0.8 m up:
- * 0.23 m/kg^(1/3) of 26 cm of concrete, a contact charge whose wave crushes the section through from any face (an M67 only crushes a crater in it, and 0.76 kg of C4
- * cuts it from the face its blocks are layered along but not from the other, `plastic-hinge.test.ts`).
+ * The way the top of the pole leans (level, world) once a block of C4 (game-weapons `c4`: 345.6 kJ, 0.76 kg of TNT) goes off in contact at `at` (x, z from the axis),
+ * 0.8 m up. An M67 (200 kJ, 0.24 kg) cuts it on no face: on 26 cm of C25 it spalls the far face only up to 0.24 m (UFC 3-340-02 §4-55, Eq. 4-178, `concreteSpall`),
+ * and the crater on its own face leaves the section standing, alike on every face (`member-blast-local.test.ts`). An RPG warhead (0.45 kg) spalls it up to 0.30 m
+ * and cuts it from each face, not from a corner, where its work is shared between the two slabs either side.
  */
 const leanFrom = (at: [number, number]): [number, number] => {
   const world = createDestruction({ seed: 3 })
   world.add(pole(), { id: 'pole' })
   const events: DestructionEvent[] = []
   world.on('*', (e) => events.push(e))
-  world.explode([at[0], 0.8, at[1]], 200000, 14, 'test', { charge: { tnt: 1.5 } })
+  world.explode([at[0], 0.8, at[1]], 345600, 18, 'test', { charge: { tnt: 0.76 } })
   for (let t = 0; t < 2; t += 1 / 60) world.update(1 / 60)
   const yields = events.filter((e): e is Yield => e.type === 'yield')
   expect(yields.length, `a charge at ${at.join(', ')} cuts the pole`).toBeGreaterThan(0)
