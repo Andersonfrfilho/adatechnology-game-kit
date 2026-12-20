@@ -1283,7 +1283,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const armed = npc.armed > 0.85
     const reaction = pure.interaction.duelReactionOf(skillOf(npc.casting.temperament)) + (armed ? 0 : UNARMED_EXTRA)
     const busy = npc.attack !== null || npc.kick !== null || npc.down !== null || npc.kicked !== null
-    let defence: pure.KickDefence = npc.casting.temperament === 'untrained' || !seen || busy || reaction >= toContact ? 'take' : pure.kickDefenceOf(thrown.kind, target, roll())
+    // it reads the kick and answers it by what it is (`pure.kickDefenceOf`); chance is only its failing (its skill's error and reaction time, `pure.DEFENCE_READING`)
+    let defence: pure.KickDefence = !seen || busy ? 'take' : pure.kickDefenceOf(thrown.kind, target, roll(), { ...pure.defenceReadingOf(skillOf(npc.casting.temperament)), reaction }, toContact)
     // a defence it cannot make now (its step's clip, its check's pose not there yet) is the forearm when the kick goes for the trunk, else nothing
     if (defence === 'check' || defence === 'lift') {
       if (!npc.checkPose) defence = target === 'trunk' || target === 'ribs' ? 'forearm' : 'take'

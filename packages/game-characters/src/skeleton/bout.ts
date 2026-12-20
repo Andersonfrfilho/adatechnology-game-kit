@@ -1,3 +1,4 @@
+import { guardRaisedOf } from './defence-read'
 import { stepAsideOf, stepBackOf, steppingFrameAt, fightPivotOf } from './stepping'
 import type { Stepping } from './stepping'
 
@@ -389,8 +390,8 @@ export function createBout(options: BoutOptions): Bout {
       return
     }
     if (!f.vitals.spend('block')) return
-    const right = random() < R.read[f.spec.skill]
-    const level: 'high' | 'low' = (move.zone === 'head') === right ? 'high' : 'low'
+    // it reads the height of the blow and raises the guard for it (the head: up; the body: the elbows down); chance is only its misreading it
+    const level = guardRaisedOf(move.zone === 'head' ? 'head' : 'body', random() >= R.read[f.spec.skill])
     f.block = level
     f.blockUntil = clock + toContact + 0.3
     if (f.phase === 'guard') f.phase = 'block'
