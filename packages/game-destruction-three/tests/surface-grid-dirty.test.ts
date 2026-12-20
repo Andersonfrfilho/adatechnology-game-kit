@@ -149,4 +149,28 @@ describe('the surface grid is written again only when a surface changes cells', 
     expect(inside.surfaces.length).toBe(3)
     world.dispose()
   }, 60_000)
+
+  it('a piece alone, held still: a new box size and a new centre that change its cells are read by the next update', async () => {
+    const world = await newWorld()
+    const system = makeSystem(world)
+    const inside = system as unknown as Inside
+    const lone = add(system, 'lone', 6.25, 1, 6.25)
+    lone.held = true
+    system.update(1 / 60)
+    expect(differences(inside)).toEqual([])
+    // the circle grows over other cells, shrinks to a point, and grows back to the first size: the cells follow the radius of now
+    for (const half of [0.9, 0.05, 0.1]) {
+      lone.halfExtents = [half, half, half]
+      system.update(1 / 60)
+      expect(differences(inside)).toEqual([])
+    }
+    // the centre of mass moves a metre and a half: the circle is over other cells though its radius is the same
+    for (const x of [1.5, -1.5, 0]) {
+      system.setCenter(lone, new THREE.Vector3(x, 0, 0))
+      system.update(1 / 60)
+      expect(differences(inside)).toEqual([])
+    }
+    expect(inside.surfaces.length).toBe(1)
+    world.dispose()
+  }, 60_000)
 })
