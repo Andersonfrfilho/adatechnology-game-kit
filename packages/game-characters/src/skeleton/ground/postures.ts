@@ -127,8 +127,14 @@ const crouch = (hip: number, knee: number, lean: number, arms: Record<string, nu
 /** The same posture with the pelvis turned `turn` degrees further about the sagittal axis (a roll's whole turn is one continuous angle: 360 is standing again). */
 const turned = (variants: readonly Spec[], turn: number): readonly Spec[] => variants.map((spec) => ({ ...spec, angles: { ...spec.angles, 'pelvis.flexion': (spec.angles['pelvis.flexion'] ?? 0) + turn } }))
 const HANDS: readonly (readonly GroundPart[])[] = [['handL', 'fingersL'], ['handR', 'fingersR']]
-/** A roll's tucked body: the chin on the chest, the spine rounded, the knees drawn up. */
-const TUCKED = { 'lumbar.flexion': 40, 'thoracic.flexion': 25, 'neck.flexion': 28, 'head.flexion': 12 } as const
+/**
+ * How far the head stays off the floor at the keys of a roll over the shoulders (metres, declared): a share of the stature, so a child's larger head (in proportion) clears the floor by the same
+ * share an adult's does. The head never takes the weight there: the shoulders and the upper back do.
+ */
+export const ROLL_HEAD_CLEARANCE = 0.03
+export const rollHeadClearanceOf = (stature: number): number => ROLL_HEAD_CLEARANCE * stature
+/** A roll's tucked body: the chin on the chest (the neck and the head at the end of their ranges: 30 and 15 degrees), the spine rounded, the knees drawn up. */
+const TUCKED = { 'lumbar.flexion': 45, 'thoracic.flexion': 34, 'neck.flexion': 30, 'head.flexion': 15 } as const
 /**
  * The arms of the log roll (owner, 2026-12-19: "the arms stay rigid overhead"), folded on the chest: each upper arm forward and across, the elbow bent, the hand in front of the other
  * shoulder, the right forearm over the left. Folded and not overhead: arms straight overhead keep the body off its trunk on the way round (measured on the 1.76 m man: on its side it
@@ -531,20 +537,20 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
       touch: ['ballL', 'ballR', ...HANDS],
     },
   ],
-  roll_over: () => [
+  roll_over: (m) => [
     {
       angles: { 'pelvis.flexion': 150, 'hip.flexion': 80, 'knee.flexion': 90, ...TUCKED, 'shoulder.flexion': 70, 'elbow.flexion': 70 },
       free: ['pelvis.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
       touch: [['trunk', 'upperArmL', 'upperArmR']],
-      clear: ['head'],
+      place: [{ parts: ['head'], above: rollHeadClearanceOf(m.stature) }],
     },
   ],
-  roll_shoulders: () => [
+  roll_shoulders: (m) => [
     {
       angles: { 'pelvis.flexion': 195, 'hip.flexion': 110, 'knee.flexion': 115, ...TUCKED, 'shoulder.flexion': 60, 'elbow.flexion': 90 },
       free: ['pelvis.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
       touch: ['trunk'],
-      clear: ['head'],
+      place: [{ parts: ['head'], above: rollHeadClearanceOf(m.stature) }],
     },
   ],
   roll_back: () => [

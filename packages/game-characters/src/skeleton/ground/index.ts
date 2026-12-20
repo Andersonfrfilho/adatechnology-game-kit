@@ -6,7 +6,7 @@ export { ELEMENT_STRIDE, GROUND_PARTS, centreInto, groundBody, groundVolumeOf, l
 export type { GroundPart, GroundVolume } from './volume'
 export { BALANCE_MARGIN, CLEAR, STABLE, TOUCH_BAND, declaredPose, lowestOfParts, meets, offSupport, outsideSupport, solveGroundKey, solveGroundPosture } from './solve'
 export type { GroundKeySpec, SolvedKey } from './solve'
-export { GROUND_POSTURES, GROUND_SOURCES } from './postures'
+export { GROUND_POSTURES, GROUND_SOURCES, ROLL_HEAD_CLEARANCE } from './postures'
 export type { GroundPostureId } from './postures'
 export { BREATH_SECONDS, GROUND_CAPTIONS, GROUND_CLIPS, GROUND_CYCLES, groundAnimationsOf, groundKeysOf, groundKeysReady, groundOf, isGroundAnimation, placeGroundFrame, seedGroundKeys, timeScaleOf } from './clips'
 export type { GroundAnimation, GroundClipDef, GroundClipKey, GroundCycleDef, GroundSequenceKey } from './clips'

@@ -10,7 +10,8 @@ import type { AvatarDownSource } from './mannequin-avatar'
 
 /** The ground clips the stance plays; the caller has their keys solved (`PRONE_CLIPS`) before the machine is let to take a press. */
 export const PRONE_CLIPS = { lie: 'lie_down', rise: 'get_up', idle: 'prone_idle', crawl: 'crawl_prone' } as const
-export const PRONE_CLIP_IDS: readonly string[] = Object.values(PRONE_CLIPS)
+/** The clips a press of C needs: lying down, the breath and getting up (the crawl's cycle takes longer to solve and is only needed once the body moves). */
+export const PRONE_PRESS_CLIPS: readonly string[] = [PRONE_CLIPS.lie, PRONE_CLIPS.rise, PRONE_CLIPS.idle]
 
 /** Seconds a clip takes to blend in over the one before (the lie-down into the crawl, the crawl into the rise). */
 export const PRONE_BLEND = 0.25
@@ -31,8 +32,10 @@ export type ProneDriverOptions = {
   readonly moves: () => boolean
   /** Tells the room what it walks the body with every frame (`ProneDriver.view`; null on its feet). */
   readonly tell: (view: ProneView | null) => void
-  /** The clips' keys are solved (default: `pure.ground.groundKeysReady` of every clip of `PRONE_CLIPS`). */
+  /** The clips a press needs are solved (default: `pure.ground.groundKeysReady` of `PRONE_PRESS_CLIPS`). */
   readonly ready?: () => boolean
+  /** The crawl's cycle is solved (default: `pure.ground.groundKeysReady` of `PRONE_CLIPS.crawl`); until it is, a body that moves lies still. */
+  readonly crawlReady?: () => boolean
 }
 
 /** What the room is told of the body on the floor (`RoomAvatar.prone`). */
@@ -87,12 +90,15 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
   let crouchedAtStart = false
   let at: { clip: string; t: number } | null = null
   let rise: pure.RiseMotion | null = null
-  const ready = options.ready ?? ((): boolean => PRONE_CLIP_IDS.every((id) => pure.ground.groundKeysReady(skeleton, id)))
+  // lying, the breath and getting up are enough to take a press; the crawl's cycle takes longer to solve and until it is there a body that moves lies still
+  const ready = options.ready ?? ((): boolean => PRONE_PRESS_CLIPS.every((id) => pure.ground.groundKeysReady(skeleton, id)))
+  const crawlReady = options.crawlReady ?? ((): boolean => pure.ground.groundKeysReady(skeleton, PRONE_CLIPS.crawl))
 
   const view = (): ProneView | null => {
     const state = stance.state
     if (state === 'up') return null
-    const speed = stance.speed ?? 0
+    // a body that cannot crawl yet (the cycle is not solved) is drawn lying still: the room does not walk it
+    const speed = state === 'crawling' && !crawlReady() ? 0 : (stance.speed ?? 0)
     const crouched = crouchedAtStart
     if (state === 'lying') {
       const duration = clipOf(PRONE_CLIPS.lie).animation.duration
@@ -114,7 +120,8 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
       return null
     }
     const state = stance.state
-    const wanted = state === 'lying' ? PRONE_CLIPS.lie : state === 'rising' ? PRONE_CLIPS.rise : state === 'crawling' ? PRONE_CLIPS.crawl : PRONE_CLIPS.idle
+    const crawling = state === 'crawling' && crawlReady()
+    const wanted = state === 'lying' ? PRONE_CLIPS.lie : state === 'rising' ? PRONE_CLIPS.rise : crawling ? PRONE_CLIPS.crawl : PRONE_CLIPS.idle
     if (wanted !== current) {
       from.set(pose)
       blend = 0
@@ -128,7 +135,7 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
     else if (state === 'rising') t = Math.min((stance.risesToCrouch ? times().riseToCrouch : duration) - 1e-6, stance.t)
     else {
       // the cycles loop; the crawl's goes by the speed the body really moves at, so its hands and knees stay where they are on the floor
-      cycle += state === 'crawling' ? dt * Math.min(2, options.speed() / natural) : dt
+      cycle += crawling ? dt * Math.min(2, options.speed() / natural) : dt
       t = cycle % duration
     }
     // getting up: the SDK's rise (the hands push, the hip leads, the head comes last: `pure.createRiseMotion`); the rest as the clips have it

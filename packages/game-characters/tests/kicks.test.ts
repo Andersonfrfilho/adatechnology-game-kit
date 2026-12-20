@@ -54,7 +54,8 @@ const measure = (skeleton: pure.Skeleton, id: string): Measure => {
   samplePose(compiled, 0, pose)
   pure.poseSkeleton(skeleton, pose, posed)
   const yaw0 = yawOf()
-  const [, chamber, , back] = animation.keys.map((key) => key.t)
+  const chamber = keyOf(animation, 'strike').t
+  const back = keyOf(animation, 'retraction').t
   for (let k = 0; k <= steps; k++) {
     const t = Math.min((animation.duration * k) / steps, animation.duration - 1e-6)
     samplePose(compiled, t, pose)
@@ -74,7 +75,7 @@ const measure = (skeleton: pure.Skeleton, id: string): Measure => {
       pelvisOff = Math.max(pelvisOff, Math.hypot(posed.position[0]! - ax - u * dx, posed.position[2]! - az - u * dz))
     }
   }
-  const contact = animation.keys[2]!.t
+  const contact = keyOf(animation, 'contact').t
   samplePose(compiled, contact, pose)
   pure.poseSkeleton(skeleton, pose, posed)
   pure.carriedPointOf(skeleton, posed, point, at)
@@ -83,6 +84,7 @@ const measure = (skeleton: pure.Skeleton, id: string): Measure => {
   return { duration: animation.duration, contact, height: at[1]! / stature, contactMetres: at[1]!, reach, speed, pelvisOff, pivot, supportSink, kickingLowest }
 }
 const samplePose = pure.samplePose
+const keyOf = (animation: { readonly keys: readonly { readonly t: number; readonly label?: string }[] }, label: string): { readonly t: number } => animation.keys.find((key) => key.label === label)!
 
 const CACHE = new Map<string, Measure>()
 const measured = (name: string, skeleton: pure.Skeleton, id: string): Measure => {
@@ -142,8 +144,8 @@ describe('kick clips held to the motion capture', () => {
       expect(plan.retraction, kind).toBeGreaterThanOrEqual(M.retraction[0])
       expect(plan.retraction, kind).toBeLessThanOrEqual(M.retraction[1])
       const animation = pure.kickAnimationOf(MAN, pure.kickClipId(kind, 'R'))
-      expect(animation.keys[2]!.t - animation.keys[1]!.t, kind).toBeCloseTo(plan.extension, 6)
-      expect(animation.keys[4]!.t - animation.keys[2]!.t, kind).toBeCloseTo(plan.retraction, 6)
+      expect(keyOf(animation, 'contact').t - keyOf(animation, 'strike').t, kind).toBeCloseTo(plan.extension, 6)
+      expect(animation.duration - keyOf(animation, 'contact').t, kind).toBeCloseTo(plan.retraction, 6)
     }
   }, 60000)
 
@@ -218,7 +220,7 @@ describe('kicks in a fight', () => {
     const leg = pure.createKickLeg(MAN, 'R', 'front')
     const animation = pure.kickAnimationOf(MAN, 'kick_front_R')
     const pose = pure.createPose(MAN)
-    pure.samplePose(pure.compileSequence(MAN, animation), animation.keys[2]!.t, pose)
+    pure.samplePose(pure.compileSequence(MAN, animation), keyOf(animation, 'contact').t, pose)
     const contact = Float64Array.from(leg.pointOf(pose))
     // lower (a shorter opponent's trunk): the hip and the knee take the ball of the foot there
     const aim = [contact[0]!, contact[1]! - 0.15, contact[2]!]
@@ -226,7 +228,7 @@ describe('kicks in a fight', () => {
     expect(miss).toBeLessThan(0.02)
     expect(leg.point[1]).toBeCloseTo(aim[1]!, 1)
     // past the leg's reach it points there and stops short
-    pure.samplePose(pure.compileSequence(MAN, animation), animation.keys[2]!.t, pose)
+    pure.samplePose(pure.compileSequence(MAN, animation), keyOf(animation, 'contact').t, pose)
     expect(leg.aim(pose, [contact[0]!, contact[1]!, contact[2]! + 1], 1, contact)).toBeGreaterThan(0.5)
     // nothing moves at no weight
     const before = Float64Array.from(pose)
@@ -235,21 +237,23 @@ describe('kicks in a fight', () => {
   }, 30000)
 
   it('meets each kick with what fits it, and lets the share declared through', () => {
-    expect(pure.kickDefencesOf('front', 'trunk')).toEqual(['forearm', 'check', 'back', 'slip'])
+    expect(pure.kickDefencesOf('front', 'trunk')).toEqual(['check', 'back', 'forearm'])
     expect(pure.kickDefencesOf('round', 'thigh')).toContain('check')
     expect(pure.kickDefencesOf('round', 'ribs')).not.toContain('check')
     expect(pure.kickDefencesOf('sweep', 'foot')).toEqual(['lift', 'back'])
+    // the defence is read from the kick, not drawn (`defence-read.ts`): the roll is only the body's failing
     expect(pure.kickDefenceOf('front', 'trunk', 0)).toBe('take')
-    expect(pure.kickDefenceOf('front', 'trunk', pure.KICK_TAKEN)).toBe('forearm')
-    expect(pure.kickDefenceOf('front', 'trunk', 0.999)).toBe('slip')
+    expect(pure.kickDefenceOf('front', 'trunk', pure.DEFENCE_READING.trained.error)).toBe('check')
+    expect(pure.kickDefenceOf('front', 'trunk', 0.999)).toBe('check')
+    expect(pure.kickDefenceOf('round', 'ribs', 0.999)).toBe('back')
     expect(pure.kickDefenceOf('sweep', 'foot', 0.5)).toBe('lift')
-    // over many rolls every defence turns up and the share taken is the declared one
+    // over many rolls only the answer and the taking turn up, and the share taken is the skill's error
     const seen = new Map<string, number>()
     for (let k = 0; k < 1000; k++) {
-      const d = pure.kickDefenceOf('front', 'trunk', k / 1000)
+      const d = pure.kickDefenceOf('front', 'trunk', k / 1000, pure.DEFENCE_READING.untrained)
       seen.set(d, (seen.get(d) ?? 0) + 1)
     }
-    expect([...seen.keys()].sort()).toEqual(['back', 'check', 'forearm', 'slip', 'take'])
+    expect([...seen.keys()].sort()).toEqual(['check', 'take'])
     expect(seen.get('take')! / 1000).toBeCloseTo(pure.KICK_TAKEN, 2)
   })
 
@@ -311,7 +315,7 @@ describe('the sweep', () => {
     expect(left + pure.weightOnFootOf(MAN, posed, 'R')).toBeCloseTo(1, 6)
     // standing on one foot in its kick, all the weight is on it
     const kick = pure.kickAnimationOf(MAN, 'kick_front_R')
-    pure.samplePose(pure.compileSequence(MAN, kick), kick.keys[2]!.t, pose)
+    pure.samplePose(pure.compileSequence(MAN, kick), keyOf(kick, 'contact').t, pose)
     pure.poseSkeleton(MAN, pose, posed)
     expect(pure.weightOnFootOf(MAN, posed, 'L')).toBeGreaterThan(0.85)
     expect(pure.sweptFootOf(MAN, posed, 'R')).toBe('L')
