@@ -7257,22 +7257,30 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /**
-   * Where a member cast in blocks round its cage (`wornLocally`) that the overload or its wear broke gives way: at the place along it the blows took the most of its
-   * section (`forEachSection`), the middle of that block's band. What stood on it comes down onto the stub there or hangs on the bars across it (`giveAtCut`), as at a
-   * band a blow crushed through; the member does not crumble whole, the sound concrete below that place with it. Undefined for any other part and for a member no
+   * Where a member cast in blocks round its cage (`wornLocally`) that its load overloaded gives way: at the place along it whose section left carries least for the load
+   * that goes through it, (1 − gone) / share (`throughOf`), the ratio `sectionKept` reads its capacity by; not merely the place the blows took most of: a stretch worn
+   * less low down, under all the weight over it, gives before one worn more near the top that carries little. What stood on it comes down onto the stub there or hangs
+   * on the bars across it (`giveAtCut`); the member does not crumble whole, the sound concrete below that place with it. Undefined for any other part and for a member no
    * blow took a block out of.
    */
   const weakestCut = (p: PartRT): { at: Vec3; d: Vec3 | null } | undefined => {
     if (!wornLocally(p) || !p.st.chipped?.length) return undefined
-    let worst = -1
+    const through = throughOf(p)
+    let least = Infinity
     let at: Vec3 | undefined
     forEachSection(p, undefined, (c, along, gone) => {
-      if (gone <= worst) return
-      worst = gone
+      const share = through?.(c.center, along) ?? 1
+      if (share <= 0) return
+      const kept = (1 - gone) / share
+      if (kept >= least) return
+      least = kept
       at = alongAt(along, c.center[along])
     })
     return at ? { at, d: null } : undefined
   }
+
+  /** The part the overload of its own load is breaking now (`overloadRate` in `update`): only that failure gives way at the weakest section (`weakestCut`). */
+  let overloading: PartRT | null = null
 
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
     // a bare cage (`stripPart`) has no concrete left across it anywhere: it is cut wherever it is asked
@@ -7396,8 +7404,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       hingeDrop(o, p, src)
       return
     }
-    // what stood on it lets go of it (`giveAtCut`); a member with nothing on it that its own weight broke at a place a blow wore parts there (`weakestCut`)
-    if (!force && (giveAtCut(o, p, src) || giveAtCut(o, p, src, weakestCut(p)))) return
+    // what stood on it lets go of it (`giveAtCut`); a member its own load overloaded where a blow wore it parts at its weakest section (`weakestCut`)
+    if (!force && (giveAtCut(o, p, src) || (overloading === p && giveAtCut(o, p, src, weakestCut(p))))) return
     // a roof of loose tiles breaks into the tiles it is laid of, a handful at a time, not into a few plates of the whole pane
     if (!force && isTiledCover(p)) {
       crumbleMasonry(o, p, src)
@@ -9372,7 +9380,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
             // the bare steel of an overloaded part bends further each time
             if (p.spec.reinforcement && (p.st.stripped || p.st.chipped?.length || p.st.opening)) exposeRebar(o, p)
           }
-          applyDamage(o, p, overloadRate(stress) * p.st.maxHp * dt, 'blunt', null, null, 5, 3)
+          overloading = p
+          try {
+            applyDamage(o, p, overloadRate(stress) * p.st.maxHp * dt, 'blunt', null, null, 5, 3)
+          } finally {
+            overloading = null
+          }
         } else if (stress > 0.8 && p.mat.ductility < 0.3 && p.rt.stressT <= 0 && p.st.cracks.length < 6) {
           p.rt.stressT = 0.5
           const { c, q } = partXf(o, p)

@@ -406,9 +406,24 @@ describe('the structural re-review: arches and slabs over a void', () => {
       world.hitPart(id, 's_cinta', { type: 'blunt', point: [5, 2.9, 0], energy: 5e7, radius: 0.1, source: 'test' })
       for (const p of ['s_p0', 's_p1', 's_p2', 's_p3']) world.hitPart(id, p, { type: 'blunt', point: [0, 1.4, 0], energy: 5e7, radius: 0.1, source: 'test' })
       runFor(world, 10)
-      // the blow takes the concrete of the south bond beam off (its cage lies on the wall, the bed of which a blow breaks only where it lands) or breaks it
+      // the blow takes the concrete of the south bond beam off: its cage lies on the wall, the bed of which a blow breaks only where it lands
       const cinta = world.part(id, 's_cinta')!
-      expect(cinta.stripped === true || /broken|collapsed/.test(cinta.status), 'the south bond beam carries no slab any more').toBe(true)
+      expect(cinta.stripped, 'the south bond beam is a bare cage').toBe(true)
+      const state = world.state(id)!
+      const rests = state.joints.find((j) => j.id === 'slab~s_cinta')!
+      const cage = state.parts.find((p) => p.id === 's_cinta')!
+      if (falls) {
+        // laid on mortar, the slab lets go of the bare cage: the cage carries nothing but itself
+        expect(rests.open, 'the slab no longer rests on the bare cage').toBe(true)
+        expect(cage.load, 'the cage carries only its own weight').toBeCloseTo(cinta.mass, 6)
+      } else {
+        // cast with it, the slab's bars run into the cage, which lies on the wall: the slab's south edge goes down through the cage onto the wall, within what the
+        // bare cage holds (its reinforcement's residual share, `capacityScale`), and the wall under it stands
+        expect(rests.open, 'the slab still bears on the cage').toBe(false)
+        expect(cage.load! - cinta.mass, 'the slab\'s edge goes through the cage').toBeGreaterThan(0)
+        expect(cage.stress!, 'within what the bare cage holds').toBeLessThan(1)
+        expect(world.part(id, 's_wall')!.status, 'onto the wall, which stands').not.toMatch(/broken|collapsed/)
+      }
       expect(world.part(id, 'slab')!.status === 'collapsed').toBe(falls)
     }
   })

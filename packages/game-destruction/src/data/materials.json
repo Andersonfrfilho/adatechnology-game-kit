@@ -559,7 +559,7 @@
       "blunt": {
         "unitJoules": 1500,
         "floor": 60,
-        "source": "unitJoules: specific comminution energy of a blow (Kick's law: energy in proportion to the volume broken). 1500 J/kg = 0.42 kWh/t, inside the span of impact breakage energies of the JKMRC drop-weight test (0.1 to 2.5 kWh/t: Napier-Munn, Morrell, Morrison and Kojovic, Mineral Comminution Circuits, JKMRC 1996, ch. 4), where a lump breaks into a few pieces; no source measures it for cast concrete blocks, the value is set within that span by play. floor: set by play (a fist takes nothing)"
+        "source": "unitJoules: specific comminution energy of a blow (Kick's law: energy in proportion to the volume broken). 1500 J/kg = 0.42 kWh/t, inside the span of impact breakage energies of the JKMRC drop-weight test (0.1 to 2.5 kWh/t: Napier-Munn, Morrell, Morrison and Kojovic, Mineral Comminution Circuits, JKMRC 1996; the chapter is cited from memory, not checked), where a lump breaks into a few pieces; we found no measurement of it for cast concrete blocks, the value is set within that span by play. floor: set by play (a fist takes nothing)"
       }
     },
     "ricochetDeg": 12,
