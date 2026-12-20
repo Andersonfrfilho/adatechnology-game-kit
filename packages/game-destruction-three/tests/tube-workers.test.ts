@@ -1,0 +1,231 @@
+import * as THREE from 'three'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createDestruction } from '@adatechnology/game-destruction'
+import { tubeGeometry, tubeOf } from '@adatechnology/game-shapes-three'
+import type { DestructibleSpec, DestructionEvent } from '@adatechnology/game-destruction'
+import { createDestructionRenderer } from '../src/renderer'
+import { craterTubeMesh } from '../src/tube-hole'
+import { TUBE_DUE_FRAMES } from '../src/visual'
+import { Visuals } from '../src/visual'
+import { physicsOption } from './setup-physics'
+import { createWorkerCoordinator, inThreadSpawn } from '@adatechnology/game-workers'
+import { shapesTubeKind } from '@adatechnology/game-shapes/worker-kinds'
+import type { WorkerCoordinator } from '@adatechnology/game-contracts'
+
+/**
+ * (The pole of tube-hole.test.ts.) A spun concrete pole is a tube (game-urban-three draws it so, game-shapes-three `tubeGeometry`): a round that breaks a block out of its wall leaves a gap through the
+ * wall, its bore showing through it, not a patch painted on a face that hides the bore behind it.
+ */
+const OUTER = 0.2
+const WALL = 0.05
+const HEIGHT = 1.2
+const Y = 0.6
+
+const tubeSpec = (): DestructibleSpec => ({
+  name: 'pole',
+  fixed: true,
+  parts: [{
+    id: 'stretch', material: 'concrete', anchored: true, structure: { role: 'column' },
+    reinforcement: { material: 'steel', spacing: 0.1, diameter: 0.01 }, units: { size: [WALL, WALL, WALL], bond: 'stack', mortar: 'concrete' },
+    shape: { kind: 'cylinder', radius: OUTER, height: HEIGHT }, thickness: WALL, fill: 1 - ((OUTER - WALL) / OUTER) ** 2, position: [0, Y, 0], mass: 120,
+  }],
+})
+
+/** The tube drawn as the street draws a spun pole (`tubeGeometry`, 24 sides), and its near wall held by one box (`userData.solids`). */
+const tubeMesh = (marked: boolean): THREE.Mesh => {
+  const geometry = tubeGeometry(THREE, { radiusTop: OUTER, radiusBottom: OUTER, height: HEIGHT, segments: 24, wall: WALL })
+  if (!marked) delete geometry.userData.tube
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xa9a9a1 }))
+  mesh.position.y = Y
+  mesh.userData.solids = [{ center: [0, 0, OUTER - WALL / 2], half: [0.05, HEIGHT / 2, WALL / 2], rotation: [0, 0, 0, 1], kind: 'box' }]
+  return mesh
+}
+
+const build = (marked = true, tubeWorkers?: WorkerCoordinator) => {
+  const world = createDestruction({ seed: 3 })
+  world.add(tubeSpec(), { id: 'pole' })
+  const scene = new THREE.Scene()
+  const root = new THREE.Group()
+  const mesh = tubeMesh(marked)
+  root.add(mesh)
+  scene.add(root)
+  root.updateMatrixWorld(true)
+  const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world, eventBudgetMs: Infinity, ...(tubeWorkers ? { tubeWorkers } : {}) })
+  renderer.bind('pole', root, { parts: { stretch: mesh } })
+  const chips: Array<Extract<DestructionEvent, { type: 'chip' }>> = []
+  world.on('chip', (e) => chips.push(e as Extract<DestructionEvent, { type: 'chip' }>))
+  /** One rifle round from the street at `from`, straight in, and the frames the world and the drawing take over it. */
+  const shoot = (from: readonly [number, number, number]): void => {
+    world.shoot([...from], [0, 0, -1], 2000, 7.62, 'test')
+    for (let k = 0; k < 4; k++) {
+      world.update(1 / 60)
+      renderer.update(1 / 60)
+    }
+  }
+  const rifle = (rounds: number): void => {
+    for (let i = 0; i < rounds; i++) shoot([0, Y, 6])
+  }
+  /** Where a look from the street at `[x, y]` first meets the drawn tube (z), or null. */
+  const firstFace = (x = 0, y = Y): number | null => {
+    mesh.updateMatrixWorld(true)
+    const hit = new THREE.Raycaster(new THREE.Vector3(x, y, 6), new THREE.Vector3(0, 0, -1)).intersectObject(mesh, false)[0]
+    return hit ? hit.point.z : null
+  }
+  /** The renderer and the world, to hand the renderer an event the world did not say in this frame. */
+  const feed = (ev: DestructionEvent): void => void (renderer as unknown as { queue: DestructionEvent[] }).queue.push(ev)
+  return { mesh, chips, rifle, shoot, firstFace, feed, world, renderer }
+}
+
+
+/** The bytes a geometry draws: its positions, normals, uvs and index, in order. */
+const bytesOf = (geometry: THREE.BufferGeometry): string => {
+  const parts = ['position', 'normal', 'uv'].map((k) => Array.from(geometry.getAttribute(k).array as ArrayLike<number>).join(','))
+  return [...parts, Array.from(geometry.getIndex()!.array).join(',')].join('|')
+}
+
+/** Counts each time the mesh's geometry is replaced (a build of its tube). */
+const countBuilds = (mesh: THREE.Mesh): { readonly builds: () => number } => {
+  let builds = 0
+  let current = mesh.geometry
+  Object.defineProperty(mesh, 'geometry', { configurable: true, get: () => current, set: (g: THREE.BufferGeometry) => { builds++; current = g } })
+  return { builds: () => builds }
+}
+
+/** Lets the in-thread workers answer: a few turns of the event loop. */
+const turns = async (n = 20): Promise<void> => {
+  for (let i = 0; i < n; i++) await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+/** One round from the street straight into the pole, its events applied in one frame, and `then` fed into that frame after them. */
+const roundWith = (b: ReturnType<typeof build>, then: readonly DestructionEvent[] = []): void => {
+  const seen: DestructionEvent[] = []
+  const off = b.world.on('*', (e) => seen.push(e))
+  b.world.shoot([0, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
+  for (const ev of then) b.feed({ ...seen[0]!, ...ev } as DestructionEvent)
+  b.world.update(1 / 60)
+  b.renderer.update(1 / 60)
+  off()
+}
+
+describe('the tubes of a batch and what reads them', () => {
+  it('a round that goes through finds its exit on the wall as drawn, with no build for it: one build for the round, at the end of its batch', () => {
+    const b = build()
+    const { builds } = countBuilds(b.mesh)
+    roundWith(b)
+    expect(tubeOf(b.mesh.geometry)!.gaps!.craters!.some((c) => c.exit), 'the round left its scab').toBe(true)
+    expect(builds()).toBe(1)
+  })
+
+  it('a hinge that yields reads nothing of a mesh, and a cut is made from the tube asked: neither builds the tube before the end of the batch', () => {
+    const b = build()
+    const { builds } = countBuilds(b.mesh)
+    roundWith(b, [
+      { type: 'yield', object: 'pole', joint: 'none', moment: 1 } as unknown as DestructionEvent,
+      { type: 'sever', object: 'pole', part: 'stretch', into: 'stretch.cut1', point: [0, 0.9, 0], normal: [0, 1, 0] } as unknown as DestructionEvent,
+      { type: 'yield', object: 'pole', joint: 'none', moment: 1 } as unknown as DestructionEvent,
+    ])
+    const stub = tubeOf(b.mesh.geometry)!
+    expect(stub.height).toBeCloseTo(0.9, 3)
+    expect((stub.gaps?.craters?.length ?? 0) + (stub.gaps?.holes?.length ?? 0), 'what the round broke under the cut is on the stub').toBeGreaterThan(0)
+    // the stub once; the side that went is a clone of its own, cut from the tube the mesh was asked as (the round's gaps over the cut go with it)
+    expect(builds()).toBe(1)
+    const clone = b.mesh.parent!.children.find((o) => o !== b.mesh && (o as THREE.Mesh).isMesh && tubeOf((o as THREE.Mesh).geometry)) as THREE.Mesh
+    const top = tubeOf(clone.geometry)!
+    expect(top.height).toBeCloseTo(0.3, 3)
+    // and it carries the gaps the round broke over the cut, from the tube asked of the mesh, not from the tube it drew before the round
+    const over = (tubeOf(b.mesh.geometry)!.gaps?.craters ?? []).length + (top.gaps?.craters ?? []).length
+    expect(over).toBeGreaterThan(0)
+  })
+})
+
+describe('a tube drawn in a worker (shapes.tube, CLAUDE.md §14)', () => {
+  const made: WorkerCoordinator[] = []
+  const coordinator = (): WorkerCoordinator => {
+    const c = createWorkerCoordinator({ spawn: inThreadSpawn([shapesTubeKind]), workers: 1 })
+    made.push(c)
+    return c
+  }
+  afterEach(() => {
+    for (const c of made.splice(0)) c.dispose()
+  })
+
+  it('draws the old tube until the arrays come back, then the very bytes the tube built here has', async () => {
+    const here = build()
+    roundWith(here)
+    const there = build(true, coordinator())
+    const before = bytesOf(there.mesh.geometry)
+    roundWith(there)
+    expect(bytesOf(there.mesh.geometry), 'nothing is built in the frame of the round').toBe(before)
+    await turns()
+    there.renderer.update(1 / 60)
+    expect(bytesOf(there.mesh.geometry)).toBe(bytesOf(here.mesh.geometry))
+    expect(tubeOf(there.mesh.geometry)).toEqual(tubeOf(here.mesh.geometry))
+  })
+
+  it('is built here, with the same bytes, when an event must read the drawing before the worker answers, and the answer is thrown away', async () => {
+    const here = build()
+    roundWith(here)
+    const there = build(true, coordinator())
+    roundWith(there)
+    // a crack laid on the drawn face of the pole: it reads the drawing
+    there.feed({ type: 'crack', object: 'pole', part: 'stretch', time: 0, cause: 'test', worldPoint: [0, Y + 0.2, OUTER], crack: { point: [0, 0.2, OUTER], normal: [0, 0, 1], length: 0.05, rays: 5 } } as unknown as DestructionEvent)
+    there.world.update(1 / 60)
+    there.renderer.update(1 / 60)
+    const sync = bytesOf(there.mesh.geometry)
+    expect(sync).toBe(bytesOf(here.mesh.geometry))
+    const { builds } = countBuilds(there.mesh)
+    await turns()
+    there.renderer.update(1 / 60)
+    expect(builds(), 'the late answer is not drawn again').toBe(0)
+  })
+
+  it('is built here after TUBE_DUE_FRAMES updates with no answer (a worker stuck or gone), with the same bytes', () => {
+    const here = build()
+    roundWith(here)
+    const there = build(true, coordinator())
+    roundWith(there)
+    const before = bytesOf(there.mesh.geometry)
+    // no turn of the event loop: the in-thread worker never gets to answer
+    for (let i = 0; i < TUBE_DUE_FRAMES - 1; i++) there.renderer.update(1 / 60)
+    expect(bytesOf(there.mesh.geometry)).toBe(before)
+    there.renderer.update(1 / 60)
+    there.renderer.update(1 / 60)
+    expect(bytesOf(there.mesh.geometry)).toBe(bytesOf(here.mesh.geometry))
+  })
+
+  it('gives what the bodies are made of from the tube, not its drawing: the box of a cut tube is the same before its drawing comes and after', async () => {
+    const there = build(true, coordinator())
+    roundWith(there, [{ type: 'sever', object: 'pole', part: 'stretch', into: 'stretch.cut1', point: [0, 0.9, 0], normal: [0, 1, 0] } as unknown as DestructionEvent])
+    const visuals = (there.renderer as unknown as { visuals: Visuals }).visuals
+    const mv = (there.renderer as unknown as { bounds: Map<string, { parts: Map<string, { meshes: Array<Parameters<Visuals['localBox']>[0]> }> }> }).bounds.get('pole')!.parts.get('stretch')!.meshes[0]!
+    expect(mv.pendingTube, 'the stub waits for its drawing').toBeDefined()
+    const waiting = visuals.localBox(mv, new THREE.Box3()).clone()
+    // meanwhile the stub draws the old tube cut at the plane, not the whole tube
+    expect(new THREE.Box3().setFromBufferAttribute(there.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).max.y).toBeLessThanOrEqual(0.3 + 1e-4)
+    await turns()
+    there.renderer.update(1 / 60)
+    expect(mv.pendingTube).toBeUndefined()
+    const drawn = visuals.localBox(mv, new THREE.Box3())
+    expect(drawn.min.toArray()).toEqual(waiting.min.toArray())
+    expect(drawn.max.toArray()).toEqual(waiting.max.toArray())
+    expect(waiting.max.y - waiting.min.y).toBeCloseTo(0.9, 3)
+  })
+})
+
+describe('the marks on a tube drawn anew', () => {
+  it('a mark laid on the wall before a crater sank the face under it goes; one elsewhere on the wall stays (nothing hangs over a hole, §12)', () => {
+    const visuals = new Visuals(THREE, false, 1000)
+    const mesh = tubeMesh(true)
+    new THREE.Group().add(mesh).updateMatrixWorld(true)
+    const mv = visuals.makeMeshVis(mesh, 'pole')
+    const n = new THREE.Vector3(0, 0, 1)
+    // two spalls of the world on the street face, 30 cm apart
+    visuals.addSpall(mv, new THREE.Vector3(0, Y, OUTER), n, 0.02, 0x999999, 1)
+    visuals.addSpall(mv, new THREE.Vector3(0, Y + 0.3, OUTER), n, 0.02, 0x999999, 2)
+    expect(mv.decals).toHaveLength(2)
+    const far = mv.decals[1]!
+    // a round's crater under the first, drawn at once (outside a batch)
+    expect(craterTubeMesh(THREE, mv, [0, Y, OUTER], 0.0114, false, { caliber: 0.0076, penetration: WALL }, (m, build) => (visuals as unknown as { deferTube: (m: unknown, b: () => void) => void }).deferTube(m, build))).toBe(true)
+    expect(mv.decals).toEqual([far])
+  })
+})

@@ -27,7 +27,8 @@ import { drainLiquids } from './liquid'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
 import { severMesh, unsever } from './sever-mesh'
-import { discardObject3D } from '@adatechnology/game-shapes-three'
+import { discardObject3D, type TubeData } from '@adatechnology/game-shapes-three'
+import { shapesTubeKind } from '@adatechnology/game-shapes/worker-kinds'
 import { craterTubeMesh, holeTubeMesh, isTubeGeometry, type TubeBuild } from './tube-hole'
 import { builtSolidsOf, isPassable, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
@@ -425,11 +426,13 @@ const PRIMED_FIRE_RADIUS = 0.2
 
 /** The joints that tear and still hold two parts that are in different groups of the object: the pairs of parts that are about to go apart. */
 /**
- * Events that leave the tubes a batch holds unbuilt (`Visuals.deferTube`): a round's hole (it builds those of its own part first when it finds its exit on the drawing),
- * a block knocked out, also one that cuts (`severMesh` cuts the tube asked of the mesh, built once with the rest), and those that draw nothing on a mesh. Any other may read or replace a mesh's geometry, so the tubes are built before it.
+ * Events that leave the tubes asked and not drawn yet as they are (in the batch, `Visuals.deferTube`, or in a worker, `Visuals.sendTubes`): a round's hole (its exit is found
+ * on the wall as drawn), a block knocked out, a cut (`severMesh` and its clone cut the tube asked of the mesh), a hinge that yields and those that draw nothing on a mesh, and a
+ * spall (its mark is laid on the wall as drawn and goes when the face under it sinks: `Visuals.dropLooseMarks`). Any other may read or replace a mesh's geometry, so the tubes
+ * are built before it.
  */
 const leavesTubesWaiting = (ev: DestructionEvent): boolean =>
-  ev.type === 'hole' || ev.type === 'chip' || ev.type === 'damage' || ev.type === 'expose' || ev.type === 'ricochet' || ev.type === 'debris' || ev.type === 'stage'
+  ev.type === 'hole' || ev.type === 'chip' || ev.type === 'sever' || ev.type === 'yield' || ev.type === 'spall' || ev.type === 'damage' || ev.type === 'expose' || ev.type === 'ricochet' || ev.type === 'debris' || ev.type === 'stage'
 
 function tornPairsOf(state: ObjectState): Array<readonly [string, string]> {
   const groupOf = new Map<string, number>()
@@ -816,6 +819,9 @@ class Renderer implements DestructionRenderer {
     this.q1 = new THREE.Quaternion()
     const maxParticles = Math.max(8, Math.floor((o.maxParticles ?? 2500) * (this.low ? 0.5 : 1)))
     this.visuals = new Visuals(THREE, this.low, 600)
+    this.visuals.tubeWorkers = o.tubeWorkers ?? null
+    // the kernel warm in every worker before the first pole breaks (CLAUDE.md §14): a cold one may take past `TUBE_DUE_FRAMES` and be built here after all
+    o.tubeWorkers?.warm([shapesTubeKind]).catch(() => undefined)
     this.settlement = new SettlementView(THREE, this.visuals)
     this.ground = new GroundSpots(THREE, o.scene, this.groundAt, 48)
     if (!o.vfx) warnOnce('game-destruction-three.own-effects-world', 'game-destruction-three made an effects world of its own because the host lent none (options.vfx); pass the host effects so the effects share one budget')
@@ -1357,7 +1363,8 @@ class Renderer implements DestructionRenderer {
     for (const mv of this.meshesOf(b)) {
       // a body goes through a passable mesh (a cactus's spines), so it gives the round body no reach: one that declares its solids (a crown's cores) lies on them (`shownBoxes`)
       if (!this.visuals.shown(mv) || mv.host || (isPassable(mv.mesh) && !builtSolidsOf(mv.mesh))) continue
-      const pos = (mv.mesh.geometry as THREE_NS.BufferGeometry).getAttribute('position')
+      // (a tube by its shape, its drawing built or not: `shapeGeometryOf`)
+      const pos = this.visuals.shapeGeometryOf(mv).getAttribute('position')
       if (!pos) continue
       mv.mesh.updateWorldMatrix(true, false)
       m4.multiplyMatrices(inv, mv.mesh.matrixWorld)
@@ -1613,6 +1620,8 @@ class Renderer implements DestructionRenderer {
     this.time += dt
     this.placeFires.update(this.time)
     this.work?.beginFrame()
+    // the tubes the workers drew since the last update are drawn before anything of this one reads a mesh
+    this.visuals.takeTubes()
     if (!this.attached) this.drainQueue()
     this.checkBroken()
     this.checkUndermined()
@@ -2640,8 +2649,9 @@ class Renderer implements DestructionRenderer {
     const n = this.worldDir(b, ev.hole.normal)
     const look = debrisLook(def, 'shot')
     const at = this.markedPoint(ev, b, ev.worldPoint)
-    // the exit is found on the drawn wall: a tube of the part waiting to be built with the rounds before is built first
-    if (ev.exitPoint) this.visuals.flushTubes(pv.meshes)
+    // the exit is found on the wall as it is drawn now: a tube still waiting for the gaps asked of it (in the batch, or in a worker) is not built for it. The gaps that wait
+    // are this round's on the face it went in by and those of rounds a few frames before; the far face it leaves by is the one drawn (a burst of 30 rounds gives the very
+    // craters it gave when the tube was built first, tube-hole.test.ts)
     const exit = ev.exitPoint ? this.drawnExit(pv, at, this.markedPoint(ev, b, ev.exitPoint)) : undefined
     const round: RoundOfHole = { through: ev.hole.through, ...(ev.direction ? { direction: ev.direction } : {}), ...(ev.energyLeft === undefined ? {} : { energy: ev.energyLeft }) }
     // a part drawn as a tube (a spun pole) takes the round as a crater in its wall where it went in and a wider scab where it came out, not a mark on its face
@@ -3134,6 +3144,8 @@ class Renderer implements DestructionRenderer {
     if (!b || !pv) return
     const clones: Mesh[] = []
     const ranged: MeshVis[] = []
+    // a tube asked of a mesh and not drawn yet goes with its clone (`sever` leaves the tubes waiting): the side that went is cut from the tube the mesh is to be drawn as
+    const asked = new Map<Mesh, TubeData>()
     for (const mv of pv.meshes) {
       const mesh = mv.mesh
       if (mv.hidden || Array.isArray(mesh.material) || !mesh.parent) continue
@@ -3148,9 +3160,14 @@ class Renderer implements DestructionRenderer {
       clone.geometry = mesh.geometry.clone()
       mesh.parent.add(clone)
       clones.push(clone)
+      if (mv.pendingTube) asked.set(clone, mv.pendingTube)
     }
     if (clones.length === 0) return
     const into = this.makePartVis(pv.home, ev.into, pv.material, clones.map((mesh) => ({ mesh })), new Map())
+    for (const mv of into.meshes) {
+      const tube = asked.get(mv.mesh)
+      if (tube) mv.pendingTube = tube
+    }
     into.cutFrom = ev.part
     b.parts.set(ev.into, into)
     this.tagPart(into, ev.object)
@@ -3165,7 +3182,7 @@ class Renderer implements DestructionRenderer {
   private sever(pv: PartVis, object: string, severed: { readonly point: Vec3; readonly normal: Vec3 }): void {
     let changed = false
     for (const mv of pv.meshes) {
-      if (!severMesh(this.THREE, mv, severed.point, severed.normal, this.tubeBuild)) continue
+      if (!severMesh(this.THREE, mv, severed.point, severed.normal, this.tubeBuild, this.visuals.tubeWorkers !== null)) continue
       changed = true
       this.visuals.clearDecalsPast(mv, severed.point, severed.normal)
     }

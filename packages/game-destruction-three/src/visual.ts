@@ -14,6 +14,25 @@ import { pushFittedBoxes } from './fitted-boxes'
 import { stairCrackPath, stairCrackStrip } from './stair-crack'
 import { raggedHoleGeometry, sameTear, tearDecal, type TearLook } from './cloth-tear'
 import { CRATER_VARIANTS, craterFan, craterOutline, craterPose } from './crater-look'
+import type { WorkerCoordinator } from '@adatechnology/game-contracts'
+import { shapesTubeKind } from '@adatechnology/game-shapes/worker-kinds'
+import { tubeGeometry, type TubeArrays, type TubeData } from '@adatechnology/game-shapes-three'
+import { buildTube, takeTube, tubeDataOf } from './tube-hole'
+
+/**
+ * Updates a tube handed to the workers (`shapes.tube`) may wait for its drawing before it is built here: a stretch broken all over takes 0.2 to 0.7 s in a worker (spec of the
+ * kind), so a second at 60 Hz is a worker that is stuck or gone, not one that is slow. Counted in the renderer's updates, not in time (CLAUDE.md §15: no clock of its own).
+ */
+export const TUBE_DUE_FRAMES = 60
+
+/** A tube handed to the workers: what it was asked as (the mesh's `pendingTube` then), how to drop it, the updates it has waited, and its arrays once they are back. */
+interface TubeJobState {
+  readonly tube: TubeData
+  readonly abort: AbortController
+  waited: number
+  arrays: TubeArrays | null
+  failed: boolean
+}
 
 type Mesh = THREE_NS.Mesh
 
@@ -198,6 +217,8 @@ const sameRange = (a: ArrayLike<number>, b: ArrayLike<number>, range: readonly [
 
 /** Metres along its normal a mark looks for the drawn face under it (`onFace`). */
 const DECAL_SNAP = 0.03
+/** How far (metres) the face under a mark's middle may move when its tube is drawn anew and the mark still lie on it (`dropLooseMarks`): a millimetre, the float of the drawing. */
+const LOOSE_MARK_REACH = 0.001
 /**
  * Metres the outline of a mark laid over a curved face (`conformed`) and its rings may stand off the true round and the true face between two vertices:
  * the sides and rings follow from it and the mark's size and the face's bend (`conformSteps`), so a big mark seen from close is as round as a small one.
@@ -376,7 +397,7 @@ export class Visuals {
   localBox(mv: MeshVis, out: THREE_NS.Box3): THREE_NS.Box3 {
     out.makeEmpty()
     if (!mv.host || !mv.range) {
-      const geo = mv.mesh.geometry
+      const geo = this.shapeGeometryOf(mv)
       if (!geo.boundingBox) geo.computeBoundingBox()
       return geo.boundingBox ? out.copy(geo.boundingBox) : out
     }
@@ -513,7 +534,7 @@ export class Visuals {
   worldBox(mv: MeshVis, out: THREE_NS.Box3): THREE_NS.Box3 {
     // the mesh's own drawing, never what hangs on it (its decals, a wire fixed on the piece): those take no part in what the part is or meets
     if (!mv.host) {
-      const geometry = mv.mesh.geometry
+      const geometry = this.shapeGeometryOf(mv)
       if (!geometry.boundingBox) geometry.computeBoundingBox()
       mv.mesh.updateWorldMatrix(true, false)
       return out.copy(geometry.boundingBox!).applyMatrix4(mv.mesh.matrixWorld)
@@ -1571,25 +1592,150 @@ export class Visuals {
   /** Builds the tube of `mv` again (`build`): at once outside a batch, once at the end of it within one (`batchRebuilds`), or when `flushTubes` asks for it before. */
   deferTube(mv: MeshVis, build: () => void): void {
     if (!this.rebuildBatch) {
-      build()
+      this.redrawTube(mv, build)
       return
     }
     this.tubeBuilds.set(mv, build)
   }
 
-  /** Whether a batch holds tubes not built yet (`deferTube`). */
-  holdsTubes(): boolean {
-    return this.tubeBuilds.size > 0
+  /** The tube of `mv` drawn anew by `draw`, and the marks laid on what it drew before that no longer lie on the face (`dropLooseMarks`). */
+  private redrawTube(mv: MeshVis, draw: () => unknown): void {
+    const before = mv.mesh.geometry
+    const under = mv.decals.length > 0 ? mv.decals.map((decal) => this.faceUnder(mv, decal)) : null
+    draw()
+    if (under && mv.mesh.geometry !== before) this.dropLooseMarks(mv, under)
   }
 
-  /** Builds now the tubes a batch is holding (those of `meshes` only, when given): something is about to read or replace their geometry. */
+  /** How far behind a mark's middle, along its normal, the mesh's drawn face lies (metres; Infinity with no face within `DECAL_SNAP`). */
+  private faceUnder(mv: MeshVis, decal: Decal): number {
+    const mesh = mv.mesh
+    mesh.updateWorldMatrix(true, false)
+    this.a.copy(decal.obj.position).applyMatrix4(mesh.matrixWorld)
+    this.b.set(0, 0, 1).applyQuaternion(decal.obj.quaternion).transformDirection(mesh.matrixWorld)
+    this.ray.set(this.a.addScaledVector(this.b, DECAL_SNAP), this.b.negate())
+    this.ray.near = 0
+    this.ray.far = 2 * DECAL_SNAP
+    const hits: THREE_NS.Intersection[] = []
+    this.meshRays.raycast(mesh, this.ray, hits)
+    return hits.reduce((best, h) => Math.min(best, h.distance - DECAL_SNAP), Infinity)
+  }
+
+  /**
+   * The marks of a mesh drawn anew as a tube that no longer lie on its face (`under`: where the face lay behind each before): a mark laid on the wall as it was drawn (a spall
+   * of the world, a crater's shadow) before a crater or a block asked of it in the same frame, or still in a worker, was drawn, and the face under it sank or opened since.
+   * One whose face moved more than `LOOSE_MARK_REACH` goes (the crater drawn in the wall is the mark there now): nothing hangs in the air over a hole (CLAUDE.md §12).
+   */
+  private dropLooseMarks(mv: MeshVis, under: readonly number[]): void {
+    const kept = mv.decals.slice()
+    for (let i = kept.length - 1; i >= 0; i--) {
+      const decal = kept[i]!
+      const before = under[i]!
+      const now = this.faceUnder(mv, decal)
+      if (before === now || Math.abs(now - before) <= LOOSE_MARK_REACH) continue
+      this.disposeDecal(decal)
+      mv.decals.splice(mv.decals.indexOf(decal), 1)
+    }
+  }
+
+  /**
+   * The coordinator a batch's tubes are drawn in (`shapes.tube`, CLAUDE.md §14): at its end each is handed to a worker instead of built here, the mesh drawing what it drew
+   * until the arrays come back (`takeTubes`). Null: built here at the end of the batch, as always.
+   */
+  tubeWorkers: WorkerCoordinator | null = null
+  /** The tubes handed to the workers and not drawn yet (`sendTubes`), the latest ask of each mesh. */
+  private readonly tubeJobs = new Map<MeshVis, TubeJobState>()
+
+  /** Whether tubes are asked and not drawn yet: held by a batch (`deferTube`) or in the workers (`sendTubes`). */
+  holdsTubes(): boolean {
+    return this.tubeBuilds.size > 0 || this.tubeJobs.size > 0
+  }
+
+  /** Builds now the tubes asked and not drawn yet (those of `meshes` only, when given), here, the workers' jobs dropped: something is about to read or replace their geometry. */
   flushTubes(meshes?: readonly MeshVis[]): void {
-    if (this.tubeBuilds.size === 0) return
     for (const [mv, build] of [...this.tubeBuilds]) {
       if (meshes && !meshes.includes(mv)) continue
       this.tubeBuilds.delete(mv)
-      build()
+      this.redrawTube(mv, build)
     }
+    for (const mv of [...this.tubeJobs.keys()]) {
+      if (meshes && !meshes.includes(mv)) continue
+      this.dropTube(mv)
+      this.redrawTube(mv, () => buildTube(this.THREE, mv))
+    }
+  }
+
+  /** The end of a batch: each tube it holds is handed to the workers (`tubeWorkers`), or built here without them. */
+  private sendTubes(): void {
+    for (const [mv, build] of [...this.tubeBuilds]) {
+      this.tubeBuilds.delete(mv)
+      const tube = mv.pendingTube
+      if (!this.tubeWorkers || !tube) {
+        this.redrawTube(mv, build)
+        continue
+      }
+      this.dropTube(mv)
+      const { gaps, ...shape } = tube
+      const job: TubeJobState = { tube, abort: new AbortController(), waited: 0, arrays: null, failed: false }
+      this.tubeJobs.set(mv, job)
+      this.tubeWorkers.run(shapesTubeKind, gaps ? { shape, gaps } : { shape }, job.abort.signal).then(
+        (arrays) => {
+          job.arrays = arrays
+        },
+        () => {
+          job.failed = true
+        },
+      )
+    }
+  }
+
+  /** The job of `mv` in the workers dropped (its answer thrown away when it comes). */
+  private dropTube(mv: MeshVis): void {
+    const job = this.tubeJobs.get(mv)
+    if (!job) return
+    this.tubeJobs.delete(mv)
+    job.abort.abort()
+  }
+
+  /**
+   * Once an update, before anything reads the meshes: each tube whose arrays came back is drawn with them (`takeTube`: the same geometry built here); one the mesh was asked
+   * again or restored since is thrown away; one whose worker failed, or that waited `TUBE_DUE_FRAMES` updates, is built here.
+   */
+  takeTubes(): void {
+    for (const [mv, job] of [...this.tubeJobs]) {
+      if (mv.pendingTube !== job.tube) {
+        this.dropTube(mv)
+        continue
+      }
+      if (job.arrays) {
+        const arrays = job.arrays
+        this.tubeJobs.delete(mv)
+        this.redrawTube(mv, () => takeTube(this.THREE, mv, job.tube, arrays))
+        continue
+      }
+      if (!job.failed && ++job.waited <= TUBE_DUE_FRAMES) continue
+      this.dropTube(mv)
+      this.redrawTube(mv, () => buildTube(this.THREE, mv))
+    }
+  }
+
+  /** Plain tubes of the tubes asked (their shapes with no gaps), for what reads a tube's place and not its drawing (`tubeShapeOf`). Never drawn: nothing on the GPU to free. */
+  private readonly plainTubes = new WeakMap<TubeData, THREE_NS.BufferGeometry>()
+
+  /**
+   * What a mesh's place is read from: for a mesh drawn as a tube, the plain tube of its shape (game-shapes-three `tubeGeometry` with no gaps; the gaps only ever sink its faces
+   * into the wall, so its box is the drawing's), the same whether its broken drawing is built yet or still in a worker; else its geometry. Its box and the outline a piece
+   * rolls on are read from this, so the bodies a broken tube makes are the same with or without workers (CLAUDE.md §14).
+   */
+  shapeGeometryOf(mv: MeshVis): THREE_NS.BufferGeometry {
+    const tube = tubeDataOf(mv)
+    if (!tube) return mv.mesh.geometry
+    let plain = this.plainTubes.get(tube)
+    if (!plain) {
+      const { gaps: _gaps, ...shape } = tube
+      plain = tubeGeometry(this.THREE, shape)
+      this.plainTubes.set(tube, plain)
+    }
+    return plain
   }
 
   /**
@@ -1608,7 +1754,7 @@ export class Visuals {
     } finally {
       this.rebuildBatch = null
       try {
-        this.flushTubes()
+        this.sendTubes()
       } catch (error) {
         failure ??= { error }
       }
@@ -2006,6 +2152,7 @@ export class Visuals {
   }
 
   dispose(): void {
+    for (const mv of [...this.tubeJobs.keys()]) this.dropTube(mv)
     this.kit.dispose()
   }
 }
