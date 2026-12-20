@@ -41,6 +41,11 @@ import { physicsOption } from './setup-physics'
  *
  * Recorded again when a rafter of the structure came to be the beam laid on its slope instead of the box from the eave to the ridge's height round it (shots
  * from above met that box before the tiles): the four specimens with a roof draw their rafters from the spec, so only the rafters' meshes moved; same objects.
+ *
+ * Recorded again when the blocks a blow throws off a member's bars came to leave the bond zone round each bar on it (game-destruction `bondShells`): only
+ * `destruction/fracture` changed, the lumps on the bared bars of its broken members drawn (six objects more).
+ * Recorded again when the weight a column cast in blocks carries through a place came to be that of its blocks still standing over it (game-destruction
+ * `standingAbove`): only `destruction/fracture` changed, as many objects.
  */
 const FIXTURE = join(process.cwd(), 'tests/fixtures/exact-floorplan.json')
 
@@ -113,6 +118,8 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // off first, which the house cuts itself, and knocks fewer units out of what stands by the charge (fracture 1047 -> 985 objects)
 // fracture once more when a cut through a pillar came to part it in two (`partAtCut`), the stretch over the cut to hang from the bond beam by its bars without bearing it,
 // the bars a charge bares and does not cut to bow, and the blocks the crack breaks out round a bar to stay on it (game-destruction, PR #917); the same objects
+// fracture once more when the bars of a cage came to yield at their grade (CA-50, 500 MPa: game-destruction `rebarYield`): the blast curls the free ends of the bars it bares
+// at the cut of the pillar a little less (two `expose` of the 423 events differ, every part's status and hp the same); the same objects
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false

@@ -439,12 +439,13 @@ describe('wallPiece', () => {
     }
     expect(concrete).toBeGreaterThan(0)
     expect(bricksAcross).toBe(0)
-    // broken down to its cage, the pillar leaves no concrete and no brick takes its place
-    let fractured = false
-    world.on('fracture', (e) => { if ('part' in e && e.part === 'wall_column_0_2') fractured = true })
+    // crushed where it is struck (5 MJ takes all its concrete: `crushMember` of game-destruction, it is not broken whole), the pillar leaves no concrete and no brick
+    // takes its place
+    let crushed = false
+    world.on('chip', (e) => { if ('part' in e && e.part === 'wall_column_0_2') crushed = true })
     world.hitPart(id, 'wall_column_0_2', { type: 'blunt', point: [1.63, 1.4, 0.1], energy: 5e6, radius: 0.05, source: 'test' })
     world.update(0.1)
-    expect(fractured).toBe(true)
+    expect(crushed).toBe(true)
     follower.update()
     const repainted = root.getObjectByName('breach:wall_0_0') as unknown as typeof units
     expect(repainted).not.toBe(units)

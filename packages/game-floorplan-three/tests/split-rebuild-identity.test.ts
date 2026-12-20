@@ -68,10 +68,12 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // and when the bars across a cut pillar came to hold the plastic moment of the bars left with the weight above, pressed bars limited by buckling, and a charge
 // to cut the bars it is big enough for (game-destruction `barsMoment`, `cutBarsByCharge`): other moments on the hinges, other bars cut
 // and when the pillars, beams and slabs drawn rendered came to carry the plaster coat they are drawn with (bugs-rua R34): other layers in the world, other spalls
+// and sobrado's when the weight a column cast in blocks carries through a place came to be that of its blocks still standing over it (game-destruction
+// `standingAbove`): other stresses on its worn pillars
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
     ['single_storey_a', 1, 'c6ec6b31428421746a38eac21686fab95c34639aa9fe41c96a26119cb640c195'],
-    ['sobrado', 2, '10254b95f0ec8e842196da1ece4e3e9203a62eef8872e9350928cf85913a2eed'],
+    ['sobrado', 2, '6b5fa5ef3ff026279f98e52b83f0c4770592aece2aa72890efe7746b35b5d7d6'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)

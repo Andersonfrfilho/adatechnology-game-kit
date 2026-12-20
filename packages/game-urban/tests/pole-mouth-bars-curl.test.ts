@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { blastImpulse, createDestruction } from '@adatechnology/game-destruction'
+import { blastImpulse, createDestruction, MATERIALS } from '@adatechnology/game-destruction'
 import type { DestructionEvent, Vec3 } from '@adatechnology/game-destruction'
 
 import { DEFAULT_MODULAR_SUPPORTS, toPoleAssemblySpec } from '../src'
@@ -12,7 +12,8 @@ import { DEFAULT_MODULAR_SUPPORTS, toPoleAssemblySpec } from '../src'
  * K the kinetic energy the impulse gives it, M₀ = σ₀d³/6. Before, the free ends were drawn as the clamped bow left them, a few centimetres off straight and all leaning alike.
  */
 const C4 = { energy: 345_600, radius: 18, tnt: 0.76 }
-const STEEL = { density: 7850, yield: 250e6, elastic: 200e9, diameter: 0.01 }
+/** The pole's 10 mm bars, yielding at their grade (`MaterialDef.rebar` of steel: CA-50, NBR 7480). */
+const STEEL = { density: 7850, yield: MATERIALS.find((m) => m.id === 'steel')!.rebar!.yieldMPa * 1e6, elastic: 200e9, diameter: 0.01 }
 /** Energy ratio over which the bar is rigid-plastic (the world's `BAR_BOW_ENERGY_RATIO`, Jones ch. 1 and 3). */
 const ENERGY_RATIO = 3
 /**

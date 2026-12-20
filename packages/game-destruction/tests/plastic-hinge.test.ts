@@ -47,10 +47,10 @@ describe('the steel left across a cut holds what stood above it as a plastic hin
     const first = yields(events)[0]!
     expect(first, 'the cut leaves a hinge').toBeDefined()
     expect(Math.abs(first.point[1] - 1.0), 'at the height the rounds cut, not at a seam of the stretches').toBeLessThan(0.1)
-    // the cage's 8 bars (3 a face, 10 mm, 250 MPa): the 3 of the near face pressed and the 3 of the far face pulled, each 10 cm off the axis, the 2 on the axis
-    // carrying the weight and turning nothing: 6 × 19.6 kN × 0.1 m, about 11.8 kN·m (`barsMoment`)
-    expect(first.moment).toBeGreaterThan(10000)
-    expect(first.moment).toBeLessThan(20000)
+    // the cage's 8 bars (3 a face, 10 mm of CA-50, 500 MPa: NBR 7480): the 3 of the near face pressed and the 3 of the far face pulled, each 10 cm off the axis, the 2
+    // on the axis carrying the weight and turning nothing: 6 × 39.3 kN × 0.1 m, about 23.6 kN·m (`barsMoment`)
+    expect(first.moment).toBeGreaterThan(20000)
+    expect(first.moment).toBeLessThan(30000)
     // the hinge is on the far row of bars: what stood above leans back toward where the rounds came from
     expect(first.toward[2]).toBeGreaterThan(0.9)
     expect(first.point[2]).toBeLessThan(-0.05)

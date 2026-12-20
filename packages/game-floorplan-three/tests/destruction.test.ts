@@ -384,7 +384,11 @@ describe('a wall cut where its units came out, at full detail', () => {
   })
 
   it('keeps the pillars and the bond beam standing where the wall came down, and takes the cut wall away when they come down too', () => {
-    const { house, d, events } = breach()
+    const { house, d, events, world, run } = breach()
+    // the blow breaches the wall where it lands and breaks the stretch of its beds there, not the beds: the wall comes down once its beds let go all along
+    // (the mortar knocked off with a hammer), as the wall of `wallPiece` does
+    for (const j of world.state(d.id!)!.joints) if (!j.open && j.id.split('~').includes('wall_0_0')) world.disassemble(d.id!, j.id, 'hammer', 60)
+    run(1)
     const wall = house.structure.byId.get('wall_0_0')
     // the concrete pillars that stand in the wall (under its plaster) and the bond beam on it
     const inWall = house.structure.parts.filter((p: StructurePiece) => p.role === 'column' && (p.aabb[0] + p.aabb[2]) / 2 >= wall!.aabb[0] && (p.aabb[0] + p.aabb[2]) / 2 <= wall!.aabb[2] && (p.aabb[1] + p.aabb[3]) / 2 >= wall!.aabb[1] && (p.aabb[1] + p.aabb[3]) / 2 <= wall!.aabb[3])

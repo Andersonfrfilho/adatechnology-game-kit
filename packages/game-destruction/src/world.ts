@@ -7,7 +7,7 @@ import { chainDelayOf, drawChainDelay, FIRE_PRIME_C, shotDamageFractionOf } from
 import type { ChainTrigger } from './chain'
 import { planFragments } from './fracture'
 import type { PlannedFragment } from './fracture'
-import { BREACH_GRID_CAP, cellsOutside, cellsWithin, clumpUnits, holeInBox, marksInBox, planeAxes, unitGrid, unitRowsWithin, unsupportedCells } from './breach'
+import { BREACH_GRID_CAP, boxMinus, cellsOutside, cellsWithin, clumpPieces, clumpUnits, holeInBox, marksInBox, planeAxes, unitGrid, unitRowsWithin, unsupportedCells } from './breach'
 import type { LocalHole, UnitCell } from './breach'
 import { buildPartGrid, PART_GRID_MIN_PARTS } from './part-grid'
 import type { PartGrid } from './part-grid'
@@ -69,6 +69,8 @@ export const TEAR_CALIBERS = 1.1
 const ROUND_PASS_ELONGATION = 0.1
 /** Share of a thin tube's perimeter the holes of one stretch take before its section yields there: a plastic hinge forms and what stands above leans on it (`wearsShell`). */
 const SHELL_YIELD_SHARE = 0.5
+/** Diameters of bar a tear stretches at least: the gauge NBR 7480 measures a bar's elongation on (10 Φ). */
+const TEAR_GAUGE_BARS = 10
 /** Yield of a steel whose material says none (MPa): mild steel. */
 const STEEL_YIELD_MPA = 250
 /** Rays of a box sweep start this far inside its face, so that a box touching a wall still sees it. */
@@ -328,6 +330,10 @@ const MEAN_STRENGTH_MARGIN = 8
 const LUMP_INSET = 0.002
 /** Metres of a joint one bullet shakes loose: a joint longer than this takes only its share of the wear. */
 const BULLET_JOINT_SPAN = 0.3
+/** Half the stretch of a long joint a blow breaks where it lands (m), beyond its contact: the bricks of one or two courses either side of the knock. */
+const BLOW_JOINT_SPAN = 0.25
+/** A wall laid in units with no cage (brick, block): the beds it is laid on and the bond beam on it are mortar along its whole length. */
+const laidInUnits = (spec: PartSpec): boolean => !!spec.units && !spec.reinforcement
 /** Metres a part has to go down for the ground loss to report it again (a `subside` event). */
 const SUBSIDE_MIN = 0.001
 /** A part cracks again from settlement only when the distortion grows past this times what it already took. */
@@ -725,20 +731,41 @@ const barsOf = (p: PartRT, spacing: number): Bar[] => {
 /** Distance of a point (part frame) from the axis of a tube (its y). */
 const offAxis = (lp: Vec3): number => Math.hypot(lp[0], lp[2])
 
-/** Share of the bars of a reinforced part not cut through (`PartRuntime.severedBars`). */
+/**
+ * Share of the bars of a reinforced part that still carry: not cut through (`PartRuntime.severedBars`), and in a member that stands (its axis up: its cage carries the load
+ * down pressed) not kinked either (`PartRuntime.bentBars`: a buckled bar takes no compression). A lying member's kinked bars still hold in tension what hangs on them.
+ */
 const cageLeft = (p: PartRT): number => {
   const r = p.spec.reinforcement
   if (!r) return 1
   const total = barsOf(p, r.spacing).length
-  return total > 0 ? Math.max(0, total - (p.rt.severedBars?.length ?? 0)) / total : 1
+  const cut = p.rt.severedBars ?? []
+  const bent = standsUp(p) ? (p.rt.bentBars ?? []).filter((i) => !cut.includes(i)).length : 0
+  return total > 0 ? Math.max(0, total - cut.length - bent) / total : 1
 }
-const capacityScale = (p: PartRT, borne?: BorneAt, through?: ThroughAt): number => {
-  const residual = p.spec.reinforcement?.residualCapacity ?? RESIDUAL_CAPACITY
-  // a bare cage holds by the bars it has left: each one a round or a case piece cut through takes its share (`cutCageBars`)
-  if (p.st.stripped) return residual * cageLeft(p)
-  const kept = Math.min(p.rt.removed ? 1 - p.rt.removed / p.mass0 : 1, sectionKept(p, residual, borne, through))
-  // the cage keeps its share where the concrete is gone
-  return Math.max(p.spec.reinforcement ? residual : 0.05, kept)
+/** A member whose axis runs up (a pillar, a pole standing): what it carries presses along it. */
+const standsUp = (p: PartRT): boolean => {
+  const axis: Vec3 = [0, 0, 0]
+  axis[alongOf(p)] = 1
+  return Math.abs(rotateVec(p.q, axis)[1]) >= Math.SQRT1_2
+}
+/**
+ * Share of its capacity a structural part still has. `bareHolds` is the share the bars of its cage hold standing bare where its concrete is gone (`cageHolds` in the world:
+ * by their slenderness over the length they stand bare), asked only where the concrete left carries less than the reinforcement's residual share.
+ */
+const capacityScaleWith = (p: PartRT, bareHolds: () => number, borne?: BorneAt, through?: ThroughAt): number => {
+  let residual = p.spec.reinforcement?.residualCapacity ?? RESIDUAL_CAPACITY
+  // a bare cage holds by the bars it has left: each one a round or a case piece cut through takes its share (`cutCageBars`), and no more than they hold bare
+  if (p.st.stripped) return Math.min(residual * cageLeft(p), bareHolds())
+  let asked = false
+  const floor = (): number => {
+    if (!asked && p.spec.reinforcement) residual = Math.min(residual, bareHolds())
+    asked = true
+    return residual
+  }
+  const kept = Math.min(p.rt.removed ? 1 - p.rt.removed / p.mass0 : 1, sectionKept(p, floor, borne, through))
+  // the cage keeps its share where the concrete is gone, as far as its bars hold bare there
+  return Math.max(p.spec.reinforcement ? (kept < residual ? floor() : residual) : 0.05, kept)
 }
 /**
  * Largest share of the cross-section the units knocked out of a part took at one place along its length (`PartState.chipped`): a column with half its
@@ -755,14 +782,24 @@ type ThroughAt = (local: Vec3, along: number) => number
  * goes through there (`through`; a column cut just under its top carries the little that is above the cut), the cage's `residual` at least where the
  * concrete is gone. The smallest of them; 1 when nothing was taken out.
  */
-const sectionKept = (p: PartRT, residual: number, borne?: BorneAt, through?: ThroughAt): number => {
+const sectionKept = (p: PartRT, residual: () => number, borne?: BorneAt, through?: ThroughAt): number => {
   let kept = 1
   forEachSection(p, borne, (c, along, gone) => {
     const share = through?.(c.center, along) ?? 1
     if (share <= 0) return
-    kept = Math.min(kept, Math.max(p.spec.reinforcement ? residual : 0, 1 - gone) / share)
+    kept = Math.min(kept, sectionCarries(p, gone, share, residual))
   })
   return kept
+}
+/**
+ * What one section of a part carries for the load through it: the concrete left there, or the cage's `residual` where that is less (asked only then),
+ * over the `share` of the load that goes through it. The one ratio both the capacity (`sectionKept`) and the place an overloaded member gives way
+ * (`weakestCut`) read, so the section that fails is the one that governs.
+ */
+const sectionCarries = (p: PartRT, gone: number, share: number, residual: () => number): number => {
+  const left = 1 - gone
+  const r = p.spec.reinforcement
+  return Math.max(r && left < (r.residualCapacity ?? RESIDUAL_CAPACITY) ? residual() : 0, left) / share
 }
 const sectionLoss = (p: PartRT, borne?: BorneAt): number => {
   let worst = 0
@@ -883,6 +920,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const structureSafety = options.structure?.safetyFactor ?? 1
   const flexure = resolveFlexure(options.structure?.flexure)
   const masonry = resolveMasonry(options.structure?.masonry)
+  /**
+   * Pascals the bars of a reinforcement yield at: their grade's (`MaterialDef.rebar`, CA-50 for the steel of the cast members, NBR 7480), the tension steel's of the
+   * bending model (`flexure.rebarYieldMPa`) when their material names none. One yield for every bar of a cage, whether it hinges, kinks or bows.
+   */
+  const rebarYield = (r: NonNullable<PartSpec['reinforcement']>): number => (materials.get(r.material)?.rebar?.yieldMPa ?? flexure.rebarYieldMPa) * 1e6
+  /** The grade of the bars of a reinforcement (`MaterialDef.rebar`), when their material names one. */
+  const steelGrade = (r: NonNullable<PartSpec['reinforcement']>): NonNullable<MaterialDef['rebar']> | undefined => materials.get(r.material)?.rebar
   const soilCfg = resolveSoil(options.soil)
   let windOpts: WindOptions | undefined = options.wind
   let windCfg: ResolvedWind | null = windOpts ? resolveWind(windOpts) : null
@@ -1350,9 +1394,29 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // only an upright length carries its load down through a section
       if (Math.abs(up[1]) < 0.7 && Math.abs(rotateVec(p.q, axis)[1]) < 0.7) return 1
       const half = p.dims[along] / 2
-      const share = clamp((half - sign * local[along]) / Math.max(p.dims[along], 1e-6), 0, 1)
+      const share = standingAbove(p, local[along], along, sign) ?? clamp((half - sign * local[along]) / Math.max(p.dims[along], 1e-6), 0, 1)
       return (above + p.st.mass * share) / load
     }
+  }
+
+  /**
+   * Share of its own weight a part cast in blocks has above the place `at` along `along` (`sign`: which way is up along it): the blocks still standing there, not
+   * its length. A pillar whose top was crushed through stands with bare bars over that stretch and nothing of its concrete over them: they carry none of it, and
+   * the bars' bound bared there (`cageHolds`, zero once they are kinked) takes nothing from the section below (a gate pillar crushed at its top was overloaded
+   * at an infinite stress by its own weight and crumbled whole). Undefined for a part with no block knocked out of it (its length says it).
+   */
+  const standingAbove = (p: PartRT, at: number, along: number, sign: number): number | undefined => {
+    const gone = p.rt.chips
+    if (!p.spec.units || !gone || !Object.values(gone).includes(-1)) return undefined
+    let total = 0
+    let over = 0
+    gridOf(p).forEach((cell, i) => {
+      if (gone[i] === -1) return
+      const volume = cell.size[0] * cell.size[1] * cell.size[2]
+      total += volume
+      if (sign * (cell.center[along] - at) > 1e-6) over += volume
+    })
+    return total > 0 ? over / total : 0
   }
 
   /**
@@ -3203,6 +3267,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /** Counts of the `sweepBox` running now (`sweepProbe`); null outside one, so no other ray pays for them. */
   let sweepCounts: { objectVisits: number; partVisits: number; shapeTests: number; shapeTested: Set<string> } | null = null
   let lastSweep: SweepProbe = { objectVisits: 0, partVisits: 0, shapeTests: 0, shapeTested: [], broadVisits: 0 }
+  /**
+   * The box of the `sweepBox` running now (world frame: its centre and half extents); null outside one. Its rays stand in for the box's faces, but a bar is thinner
+   * than the room between them: a bar meets the box where it comes within the box's half size of the box's centre line (`sweptReach`), not where a ray meets it.
+   */
+  let sweeping: { readonly center: Vec3; readonly half: Vec3 } | null = null
   /** Objects the broad phase of the sweep running now looked at (`SweepProbe.broadVisits`). */
   let broadVisits = 0
 
@@ -3591,20 +3660,34 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           r.t0 = 0
           r.n = vec.scale(d, -1)
         }
+        // a bare cage (`PartState.stripped`: its concrete gone) is its bars, not the shape the concrete filled: a round still meets the part and goes on through it,
+        // cutting the bars it meets (`ballistic`, `cutCageBars`); any other ray (sight, a body flying, a sweep) meets the first bar standing along it (`cageAlong`),
+        // from where it starts, or passes between them. The pole whose base was stripped stood in the way as an invisible tube of its old concrete
+        const bare = !passed && p.st.stripped === true
+        if (r && bare) {
+          const bar = r.t1 > 0 ? cageAlong(o, p, origin, d, Math.max(0, r.t0), r.t1) : null
+          if (bar === null) continue
+          r.t0 = bar
+          r.n = vec.scale(d, -1)
+        }
         // from inside a tube's bore (a round through its near wall) the ray meets the face of the far wall, not the round round both
-        if (r && r.t0 < 0 && r.t1 > 0) inBore(o, p, origin, d, r)
+        else if (r && r.t0 < 0 && r.t1 > 0) inBore(o, p, origin, d, r)
         if (!r || r.t0 < 0 || r.t0 > maxDist) continue
+        if (bare) {
+          if (!best || r.t0 < best.distance) best = keepBest(into, o.id, p.spec.id, vec.madd(origin, d, r.t0), copyOf(r.n), r.t0, p.spec.reinforcement?.diameter ?? 0)
+          continue
+        }
         // the hole a blow opened and the opening of a frame are in the object's frame: the ray's point goes there first
         if (p.st.opening && insideOpening(o, p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
         if (p.spec.apertures && throughAperture(p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
         const cutBand = !!p.st.chipped && insideChip(p, objLocal(o, vec.madd(origin, d, Math.min(r.t0 + CHIP_PROBE_DEPTH, (r.t0 + r.t1) / 2))))
         if (cutBand) {
-          // a round goes on, cutting the bars it meets (`severBars`); a body flying (`RaycastOptions.body`) meets the first of them, or passes between them
+          // a round goes on, cutting the bars it meets (`severBars`); a body flying (`RaycastOptions.body`) or a box swept (`sweepBox`) meets the first of them, or passes between them
           if (passed) {
             passed.push({ o, p, t: r.t0 })
             continue
           }
-          const bar = skip.body ? barAlong(o, p, origin, d, r.t0, r.t1) : null
+          const bar = skip.body || sweeping ? barAlong(o, p, origin, d, r.t0, r.t1) : null
           if (bar === null) continue
           r.t0 = bar
           r.n = vec.scale(d, -1)
@@ -4095,15 +4178,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return len
   }
 
-  /**
-   * Wears the joints of `p` by `amount`. `span` (metres) is how much of a joint's length the blow reaches: a joint longer than that takes only its share
-   * (a bullet loosens the mortar bed under it, not the whole bed of a ten-metre wall), so a row of shots does not bring a wall down. A blow breaks at
-   * most that stretch: however hard, it takes no more than its share of the joint's strength, so the bed of a wall gives way once blows broke it all along.
-   */
   /** A joint of a part laid on its foundation (a wall on its ground beam): the bed the whole wall stands on. */
   const onFoundation = (o: ObjRT, j: JointRT): boolean => o.parts[j.ia].spec.structure?.role === 'foundation' || o.parts[j.ib].spec.structure?.role === 'foundation'
 
-  /** The stretches of each long joint blasts have broken, along its length (the mortar bed of a wall): a blast breaks its own stretch, not the whole bed. */
+  /** The stretches of each long joint blasts and blows have broken, along its length (the mortar bed of a wall), merged: each breaks its own stretch, not the whole bed. */
   const wornStretches = new WeakMap<JointRT, Array<[number, number]>>()
   /**
    * Share of the joint's length the blasts have broken, with the one at `point`: the `span` around where each fell along the joint. Three grenades at three
@@ -4117,7 +4195,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (length <= span) return 1
     const at = clamp(point[axis]!, lo[axis]!, hi[axis]!)
     const from = Math.max(lo[axis]!, at - span / 2), to = Math.min(hi[axis]!, at + span / 2)
-    const worn = [...(wornStretches.get(j) ?? []), [from, to] as [number, number]].sort((x, y) => x[0] - y[0])
+    // the stretches kept merged: a wall struck again and again where it was struck keeps one stretch there, not one per blow
+    const worn: Array<[number, number]> = []
+    for (const [a, b] of [...(wornStretches.get(j) ?? []), [from, to] as [number, number]].sort((x, y) => x[0] - y[0])) {
+      const last = worn[worn.length - 1]
+      if (last && a <= last[1]) last[1] = Math.max(last[1], b)
+      else worn.push([a, b])
+    }
     wornStretches.set(j, worn)
     let covered = 0, end = -Infinity
     for (const [a, b] of worn) {
@@ -4187,6 +4271,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return (a.embedded === true && a.spec.hostedIn === b.spec.id && a.st.exposed !== true) || (b.embedded === true && b.spec.hostedIn === a.spec.id && b.st.exposed !== true)
   }
 
+  /**
+   * Wears the joints of `p` by `amount`. `span` (metres) is how much of a joint's length the blow reaches: a joint longer than that takes only its share
+   * (a bullet loosens the mortar bed under it, not the whole bed of a ten-metre wall), so a row of shots does not bring a wall down. A blow breaks at
+   * most that stretch: however hard, it takes no more than its share of the joint's strength, so the bed of a wall gives way once blows broke it all along.
+   */
   const wearJoints = (o: ObjRT, p: PartRT, amount: number, near?: Vec3, radius = 0.06, src?: string, split = false, span?: number, blast?: { point: Vec3; reach: number }, blow?: Vec3) => {
     if (amount <= 0) return
     const mine = o.byPart.get(p.spec.id)
@@ -4208,9 +4297,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (blast && jointReach(o, j, blast.point) > Math.max(blast.reach, jointReachLimit(o, j))) continue
       // a blow is taken where it lands: a joint past the contact region takes less of it the farther it is (a knock at the foot of a trunk leaves its crown, 6 m up, on)
       const shaken = blow ? amount * bluntShare(Math.max(0, jointReach(o, j, blow) - jointReachLimit(o, j))) : amount
-      j.st.hp -= span === undefined ? shaken : Math.min(shaken, j.st.maxHp) * Math.min(1, span / Math.max(jointLength(o, j), 1e-6))
+      // a blow takes a stretch of a bed of a wall laid in units (`laidInUnits`) whichever side of it is struck, the wall or the bond beam on it; any other joint it wears whole
+      const stretch = blow && !laidInUnits(o.parts[j.ia].spec) && !laidInUnits(o.parts[j.ib].spec) ? undefined : span
+      j.st.hp -= stretch === undefined ? shaken : Math.min(shaken, j.st.maxHp) * Math.min(1, stretch / Math.max(jointLength(o, j), 1e-6))
       // the bed of a wall on its foundation holds while most of its length is whole: blasts at a few places along it break those stretches, not the bed
       if (j.st.hp <= 0 && blast && span !== undefined && onFoundation(o, j) && wornShare(o, j, blast.point, span) < JOINT_OPEN_SHARE) j.st.hp = Math.min(j.st.maxHp, 1)
+      // so do the beds of a wall laid in units (on its ground beam, under its bond beam) under blows: a pole that fell against the end of a 10 m garden wall tore both
+      // its beds whole, and the whole wall went over
+      if (j.st.hp <= 0 && blow && stretch !== undefined && wornShare(o, j, blow, stretch) < JOINT_OPEN_SHARE) j.st.hp = Math.min(j.st.maxHp, 1)
       if (j.st.hp <= 0) {
         j.st.hp = 0
         j.st.open = true
@@ -4454,23 +4548,52 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /**
+   * The way what a blow at `hitW` (world; `c`, `q` the part's world frame) crushes out of `p` at a point of it (part frame) leaves it, when `p` is a member cast round
+   * its cage (`wornLocally`: a pillar, a beam, a pole); undefined for any other part. The member's own concrete either side of what is crushed confines it along its axis,
+   * the concrete over it (the member's weight and what it carries) keeps it from going up, and what the member bears on (a beam's wall) from going down: it leaves level
+   * through the side faces, out of the section, away from the blow, never along the axis, never up or down beyond what the blow's own way `dir` gives it (added by the
+   * caller; a block of a beam's underside sent down was driven into the wall block under it, both thrown at once, and the two pushed the beam's whole stack up), and never back against that way: a blow drives what it
+   * crushes on, so a block beside a round's path deeper in the member (a gap the rounds opened) goes aside and on, not back out of the face the round came in by. A point in line with the blow across the section goes out of
+   * the face nearest it, one in the middle of the section the blow's way; nothing up or along (zero) when that is all there is.
+   */
+  const memberHeading = (p: PartRT, c: Vec3, q: Quat, hitW: Vec3, dir: Vec3 | null): ((x: Vec3) => Vec3) | undefined => {
+    if (!wornLocally(p)) return undefined
+    const along = alongOf(p)
+    const hitL = toLocal(c, q, hitW)
+    const level = (local: Vec3): Vec3 | null => {
+      local[along] = 0
+      let w = rotateVec(q, local)
+      w[1] = 0
+      if (dir) w = vec.madd(w, dir, -Math.min(0, vec.dot(w, dir)) / Math.max(vec.dot(dir, dir), 1e-12))
+      return vec.length(w) > 1e-6 ? vec.normalize(w) : null
+    }
+    return (x) => {
+      const way = dir ? toLocal([0, 0, 0], q, dir) : ([0, 0, 0] as Vec3)
+      return level(vec.sub(x, hitL)) ?? level([x[0], x[1], x[2]]) ?? level(way) ?? [0, 0, 0]
+    }
+  }
+
+  /**
    * Unit-sized fragments of `cells` (part-local), thrown from `hitW`; the holes that fell on a unit stay on it as `marks`. `inner`: drawn in the colour of
    * the inside of the material (a brick knocked out of its plaster), not the part's paint.
    */
-  const cellFragments = (o: ObjRT, p: PartRT, cells: ReadonlyArray<UnitCell & { turn?: Quat }>, hitW: Vec3, dir: Vec3 | null, speed: number, mass: number, tag: string, inner = false, knownHoles?: readonly LocalHole[], drive = CHIP_DRIVE): Fragment[] => {
+  // `of`: the middle of the block a piece broke from (`bondShells`): it flies the way the blow drove its block, and takes its share of `mass` by its volume, not its face
+  const cellFragments = (o: ObjRT, p: PartRT, cells: ReadonlyArray<UnitCell & { turn?: Quat; of?: Vec3 }>, hitW: Vec3, dir: Vec3 | null, speed: number, mass: number, tag: string, inner = false, knownHoles?: readonly LocalHole[], drive = CHIP_DRIVE): Fragment[] => {
     const { c, q } = partXf(o, p)
     const holes = knownHoles ?? (p.st.holes.length > 0 ? localHolesOf(p) : [])
     const [u, v] = planeAxes(p.thin)
-    const faceArea = (cell: UnitCell) => cell.size[u] * cell.size[v]
+    const faceArea = (cell: UnitCell & { of?: Vec3 }) => (cell.of ? cell.size[0] * cell.size[1] * cell.size[2] : cell.size[u] * cell.size[v])
     const total = cells.reduce((sum, cell) => sum + faceArea(cell), 0) || 1
     const shape = p.spec.units ? 'chunk' : FRAGMENT_SHAPE[p.mat.fracture as keyof typeof FRAGMENT_SHAPE] ?? 'chunk'
     // laid units come out whole at their joints: their faces are the units' own, not a broken inside (cast concrete is broken through)
     const laid = !!p.spec.units && p.spec.units.mortar !== p.spec.material
     // a covering that shatters (a ceramic tile on its floor or wall) does not come off in the blocks the world counts it by: each breaks into shards of sizes that vary
-    const pieces: ReadonlyArray<UnitCell & { turn?: Quat }> = shape === 'shard' && bondedPlate(o, p) ? cells.flatMap((cell) => shardsOfCell(cell, u, v)) : cells
+    const pieces: ReadonlyArray<UnitCell & { turn?: Quat; of?: Vec3 }> = shape === 'shard' && bondedPlate(o, p) ? cells.flatMap((cell) => shardsOfCell(cell, u, v)) : cells
+    const outOfSection = memberHeading(p, c, q, hitW, dir)
+    const member = !!outOfSection
     return pieces.map((cell, i) => {
       const cw = toWorld(c, q, cell.center)
-      const out = vec.normalize(vec.sub(cw, hitW), [0, 1, 0])
+      const out = outOfSection ? outOfSection(cell.of ?? cell.center) : vec.normalize(vec.sub(cell.of ? toWorld(c, q, cell.of) : cw, hitW), [0, 1, 0])
       const dv = dir ? vec.normalize(vec.madd(out, dir, drive)) : out
       const k = speed * (0.6 + 0.8 * rnd())
       const marks = marksInBox(cell.center, cell.size, undefined, holes)
@@ -4479,7 +4602,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (laid) for (const a of [u, v]) size[a] = Math.max(size[a] * MIN_UNIT_SHARE, size[a] - MORTAR_JOINT)
       return {
         id: `${p.spec.id}#${tag}${i}`, part: p.spec.id, material: p.spec.material, shape, center: cw, size, rotation: cell.turn ? quat.mul(q, cell.turn) : q,
-        velocity: [dv[0] * k, dv[1] * k + 0.5 * rnd(), dv[2] * k], angularVelocity: bornSpin(cell.size, 8, rnd),
+        // (the lift a chip takes off a wall's face: none out of a member, whose concrete gives it no push up; the draw is kept so what follows draws as before)
+        velocity: [dv[0] * k, dv[1] * k + (member ? 0 : 0.5) * rnd(), dv[2] * k], angularVelocity: bornSpin(cell.size, 8, rnd),
         mass: (mass * faceArea(cell)) / total, ...(marks.length > 0 ? { marks } : {}), ...(inner && laid ? { unit: true } : inner ? { inner } : {}),
       }
     })
@@ -4497,6 +4621,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const faces = thinSidesOf(layer.def)
     const area = cells.reduce((sum, cell) => sum + cell.size[u] * cell.size[v], 0) * faces.length
     const count = Math.min(MAX_PLASTER_FLAKES, Math.ceil(area / PLASTER_FLAKE_AREA))
+    // off a member they leave through its faces, as its concrete does (`memberHeading`)
+    const heading = memberHeading(p, c, q, hitW, null)
     const out: Fragment[] = []
     for (let i = 0; i < count; i++) {
       const cell = cells[Math.floor(rnd() * cells.length)]!
@@ -4510,11 +4636,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       size[v] = 0.03 + 0.09 * rnd()
       size[p.thin] = layer.def.thickness
       const cw = toWorld(c, q, local)
-      const out0 = vec.normalize(vec.sub(cw, hitW), [0, 1, 0])
+      const out0 = heading ? heading(local) : vec.normalize(vec.sub(cw, hitW), [0, 1, 0])
       const k = speed * (0.4 + 0.9 * rnd())
       out.push({
         id: `${p.spec.id}#${tag}${i}`, part: p.spec.id, material: layer.def.material, shape: 'scrap', center: cw, size, rotation: q,
-        velocity: [out0[0] * k, out0[1] * k + 0.5 * rnd(), out0[2] * k], angularVelocity: bornSpin(size, 12, rnd),
+        velocity: [out0[0] * k, out0[1] * k + (heading ? 0 : 0.5) * rnd(), out0[2] * k], angularVelocity: bornSpin(size, 12, rnd),
         mass: layer.mat.density * size[0] * size[1] * size[2],
       })
     }
@@ -5210,24 +5336,26 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * is narrowed across the bar to what lies between the bar and the wall's faces, so it never stands out of the round. A block whose bar is gone (cut above
    * `cutThrough`) went with it: it is not drawn. The blocks of one piece (`clingingPiece`) next to each other on the same bar are one lump, the box round them all, where the
    * bar holds them alike (a bar bent or bowed between two of them cracked the concrete there: the concrete takes no strain the steel's bend asks of it) and on the
-   * same side of `apart` (a cut through the piece). `bar` is the piece of the bar it grips, moved as the lump is, from end to end of the lump's blocks: a renderer draws the
-   * lump's broken faces round it.
+   * same side of `apart` (a cut through the piece, asked by the block's place in `clinging`). Where the bar kept only the bond zone of a block (`clingingBox`) that box is
+   * drawn in place of the block's. `bar` is the piece of the bar it grips, moved as the lump is, from end to end of the lump's blocks: a renderer draws the
+   * lump's broken faces round it. `entries` are the places in `clinging` of the blocks of each lump.
    */
   const clingingLumps = (
-    p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, mover: ReturnType<typeof barMover>, bend?: (x: Vec3) => Vec3, apart?: (index: number) => boolean,
-  ): Array<{ index: number; cells: number[]; center: Vec3; size: Vec3; bar: [Vec3, Vec3]; turn: Quat; cast?: LumpCast }> => {
+    p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, mover: ReturnType<typeof barMover>, bend?: (x: Vec3) => Vec3, apart?: (entry: number) => boolean,
+  ): Array<{ index: number; cells: number[]; entries: number[]; center: Vec3; size: Vec3; bar: [Vec3, Vec3]; turn: Quat; cast?: LumpCast }> => {
     const clinging = p.rt.clinging
     if (!clinging?.length) return []
     const pieces = p.rt.clingingPiece ?? []
+    const kept = p.rt.clingingBox ?? []
     const grid = gridOf(p)
     const along = alongOf(p)
     const ring = ringOf(p)
-    const out: Array<{ index: number; center: Vec3; size: Vec3; bar: number; piece: number; shift: Vec3; on: [Vec3, Vec3]; turn: Quat; cast?: LumpCast }> = []
+    const out: Array<{ index: number; entry: number; box: UnitCell; center: Vec3; size: Vec3; bar: number; piece: number; shift: Vec3; on: [Vec3, Vec3]; turn: Quat; cast?: LumpCast }> = []
     // the faces of the member: the outer sides of its outer blocks
     const extent = { lo: [Infinity, Infinity, Infinity] as Vec3, hi: [-Infinity, -Infinity, -Infinity] as Vec3 }
     for (const c of grid) for (const k of [0, 1, 2]) [extent.lo[k], extent.hi[k]] = [Math.min(extent.lo[k]!, c.center[k]! - c.size[k]! / 2), Math.max(extent.hi[k]!, c.center[k]! + c.size[k]! / 2)]
     for (const [n, index] of clinging.entries()) {
-      const cell = grid[index]
+      const cell = grid[index] ? (kept[n] ?? grid[index]) : undefined
       const bar = cell ? all.findIndex((b) => clipBarsToVolume(belowCut(p, [b]), cell.center, cell.size).length > 0) : -1
       if (!cell || bar < 0) continue
       const piece = clipBarsToVolume(belowCut(p, [all[bar]!]), cell.center, cell.size)[0]!
@@ -5269,15 +5397,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const curl = mover.turn(on)
       const turn = quat.mul(curl, radial)
       const at = (x: Vec3): Vec3 => vec.add(vec.add(on, shift), rotateVec(curl, vec.sub(x, on)))
-      out.push({ index, center: at(center), size, bar, piece: pieces[n] ?? -1 - n, shift, on: [at(piece[0]), at(piece[1])], turn, ...(cast ? { cast } : {}) })
+      out.push({ index, entry: n, box: cell, center: at(center), size, bar, piece: pieces[n] ?? -1 - n, shift, on: [at(piece[0]), at(piece[1])], turn, ...(cast ? { cast } : {}) })
     }
     // the blocks of a piece on one bar, side by side along it and moved alike, are one lump
     const joined = out.map((_, n) => n)
     const root = (n: number): number => (joined[n] === n ? n : (joined[n] = root(joined[n]!)))
     out.forEach((a, n) => {
-      const ca = grid[a.index]!
+      const ca = a.box
       out.forEach((b, k) => {
-        if (k <= n || a.bar !== b.bar || vec.distance(a.shift, b.shift) > 1e-9 || (apart && apart(a.index) !== apart(b.index))) return
+        if (k <= n || a.bar !== b.bar || vec.distance(a.shift, b.shift) > 1e-9 || (apart && apart(a.entry) !== apart(b.entry))) return
         // a tube's lumps are laid round their bar, not in their blocks: two blocks the bar runs between, at one height, are the one lump of concrete round it there,
         // whatever blow broke them out
         const way = barAxis(all[a.bar]!)
@@ -5286,22 +5414,23 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           return
         }
         if (a.piece !== b.piece) return
-        const cb = grid[b.index]!
+        const cb = b.box
         // side by side along the bar they are on, which runs along the member (a pillar's, a wall's upright) or across it (a wall's or a slab's cross bar)
         const touch = [0, 1, 2].every((ax) => (ax === way ? Math.abs(Math.abs(ca.center[ax]! - cb.center[ax]!) - (ca.size[ax]! + cb.size[ax]!) / 2) <= 1e-6 : Math.abs(ca.center[ax]! - cb.center[ax]!) <= 1e-6))
         if (touch) joined[root(k)] = root(n)
       })
     })
-    const lumps = new Map<number, { index: number; cells: number[]; lo: Vec3; hi: Vec3; bar: Vec3[]; way: number; turn: Quat; cast?: LumpCast }>()
+    const lumps = new Map<number, { index: number; cells: number[]; entries: number[]; lo: Vec3; hi: Vec3; bar: Vec3[]; way: number; turn: Quat; cast?: LumpCast }>()
     // the box round them all is taken in the lump's own axes (`turn`: a tube's lump lies across the wall), where each block's box is
     out.forEach((l, n) => {
       const turn = lumps.get(root(n))?.turn ?? l.turn
       const mid = rotateVec(quat.conjugate(turn), l.center)
       const lo = vec.madd(mid, l.size, -0.5), hi = vec.madd(mid, l.size, 0.5)
       const lump = lumps.get(root(n))
-      if (!lump) lumps.set(root(n), { index: l.index, cells: [l.index], lo, hi, bar: [...l.on], way: barAxis(all[l.bar]!), turn, ...(l.cast ? { cast: l.cast } : {}) })
+      if (!lump) lumps.set(root(n), { index: l.index, cells: [l.index], entries: [l.entry], lo, hi, bar: [...l.on], way: barAxis(all[l.bar]!), turn, ...(l.cast ? { cast: l.cast } : {}) })
       else {
         lump.cells.push(l.index)
+        lump.entries.push(l.entry)
         lump.bar.push(...l.on)
         for (const k of [0, 1, 2]) [lump.lo[k], lump.hi[k]] = [Math.min(lump.lo[k]!, lo[k]!), Math.max(lump.hi[k]!, hi[k]!)]
       }
@@ -5311,7 +5440,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const by = [...points].sort((a, b) => a[way]! - b[way]!)
       return [by[0]!, by[by.length - 1]!]
     }
-    return [...lumps.values()].map(({ index, cells, lo, hi, bar, way, turn, cast }) => ({ index, cells, center: rotateVec(turn, vec.scale(vec.add(lo, hi), 0.5)), size: vec.sub(hi, lo), bar: ends(bar, way), turn, ...(cast ? { cast } : {}) }))
+    return [...lumps.values()].map(({ index, cells, entries, lo, hi, bar, way, turn, cast }) => ({ index, cells, entries, center: rotateVec(turn, vec.scale(vec.add(lo, hi), 0.5)), size: vec.sub(hi, lo), bar: ends(bar, way), turn, ...(cast ? { cast } : {}) }))
   }
 
   /**
@@ -5434,7 +5563,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const r = p.spec.reinforcement
     if (!r || !(length > 0)) return [0, 0, 0]
     const steel = materials.get(r.material)
-    const fy = (steel?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
+    const fy = rebarYield(r)
     const density = steel?.density ?? STEEL_DENSITY
     const elastic = (steel?.bending?.elasticGPa ?? STEEL_ELASTIC_GPA) * 1e9
     const d = r.diameter
@@ -5620,6 +5749,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     lc[p.thin] = 0
     const { c, q } = partXf(o, p)
     const worldCenter = toWorld(c, q, lc)
+    // a cast member (`wornLocally`: a pillar, a bond beam, a pole) is concrete in blocks round its cage, not laid units: the blow takes out its blocks within the
+    // breach and it is cut where a band has none left (`knockOutUnits`, `cutBandsGone`), as rounds do. Broken as a whole (`failPart`) it was stripped all along:
+    // a pole knocking a garden wall's 7.6 m bond beam left all of it a bare cage, which its load then crushed
+    if (wornLocally(p)) {
+      const grid = gridOf(p)
+      const inside = new Set(cellsWithin(grid.filter((_, i) => laidAt(p, p.rt.chips, i)), p.thin, lc, radius))
+      knockOutUnits(o, p, worldCenter, energy, grid.flatMap((cell, i) => (inside.has(cell) ? [i] : [])), src, dir ?? undefined)
+      return
+    }
     if (2 * radius >= Math.min(p.dims[u], p.dims[v])) {
       failPart(o, p, worldCenter, dir, energy, 12, src)
       return
@@ -5894,14 +6032,21 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /**
    * Hangs the blocks `cells` on the bars of `p` (`PartRuntime.clinging`): `piece` (same order) says which of them are one piece of concrete (equal labels), each block its own piece
-   * when not given. A piece's label is new to the part (`clingingPiece`).
+   * when not given. A piece's label is new to the part (`clingingPiece`). `boxes` (same order) is the concrete of each the bar keeps where the rest of its block flew
+   * (`bondShells`); the whole block when not given (`clingingBox`).
    */
-  const holdOnBars = (p: PartRT, cells: readonly number[], piece?: readonly number[]) => {
+  const holdOnBars = (p: PartRT, cells: readonly number[], piece?: readonly number[], boxes?: ReadonlyArray<UnitCell | null>) => {
     if (cells.length === 0) return
     const labels = (p.rt.clingingPiece ??= [])
     let next = labels.reduce((most, l) => Math.max(most, l + 1), 0)
     // a block hung before pieces were kept is a piece of its own
     while (labels.length < (p.rt.clinging?.length ?? 0)) labels.push(next++)
+    const kept = (p.rt.clingingBox ??= [])
+    while (kept.length < (p.rt.clinging?.length ?? 0)) kept.push(null)
+    for (const [n] of cells.entries()) {
+      const box = boxes?.[n]
+      kept.push(box ? { center: [box.center[0], box.center[1], box.center[2]], size: [box.size[0], box.size[1], box.size[2]] } : null)
+    }
     const fresh = new Map<number, number>()
     cells.forEach((_, n) => {
       const local = piece?.[n] ?? n
@@ -5912,14 +6057,79 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
 
+  /**
+   * The concrete of the blocks `cells` of a reinforced member a blow knocks out that stays on the bars run through them: the bond zone of a deformed bar, the concrete locked
+   * between its ribs and in the corners of its stirrups, a cover round it (`REBAR_COVER`, NBR 6118 7.4.7.6; past the bar's radius), is not thrown with the block: the
+   * block breaks round it (Tepfers 1979: the bond cracks run out from the bar through the cover, not along its ribs) and the rest of it flies. Each block keeps one box per
+   * bar through it (along the bar as far as it runs in the block, across it the bar's radius and the cover either side, within the block); boxes of one block that overlap
+   * (a bar and the stirrup across it) are one lump, the box round both. A box as large as its block is the whole block. `flying` is what of the blocks flies, as boxes
+   * (`boxMinus`), each with the middle of its block (`of`: it flies as the blow drove the block); `piece`, for each box, the bar it is on: the shells of one blow on one
+   * bar are one piece of concrete along it.
+   */
+  const bondShells = (p: PartRT, cells: readonly number[]): { cells: number[]; boxes: UnitCell[]; piece: number[]; flying: Array<UnitCell & { of: Vec3 }>; whole: number[] } => {
+    const r = p.spec.reinforcement
+    const none = { cells: [], boxes: [], piece: [], flying: [], whole: [] }
+    if (!r || cells.length === 0 || !wornLocally(p)) return none
+    const bars = barsOf(p, r.spacing)
+    const grid = gridOf(p)
+    const half = r.diameter / 2 + REBAR_COVER
+    const out: { cells: number[]; boxes: UnitCell[]; piece: number[]; flying: Array<UnitCell & { of: Vec3 }>; whole: number[] } = { cells: [], boxes: [], piece: [], flying: [], whole: [] }
+    for (const i of cells) {
+      const cell = grid[i]!
+      const lo0 = [0, 1, 2].map((k) => cell.center[k]! - cell.size[k]! / 2)
+      const hi0 = [0, 1, 2].map((k) => cell.center[k]! + cell.size[k]! / 2)
+      let zones: Array<{ lo: number[]; hi: number[]; bar: number }> = []
+      bars.forEach((bar, n) => {
+        for (const [a, b] of clipBarsToVolume(belowCut(p, [bar]), cell.center, cell.size)) {
+          const way = barAxis(bar)
+          const mid = vec.scale(vec.add(a, b), 0.5)
+          zones.push({
+            lo: [0, 1, 2].map((k) => Math.max(lo0[k]!, k === way ? Math.min(a[k]!, b[k]!) : mid[k]! - half)),
+            hi: [0, 1, 2].map((k) => Math.min(hi0[k]!, k === way ? Math.max(a[k]!, b[k]!) : mid[k]! + half)),
+            bar: n,
+          })
+        }
+      })
+      // the zones of one block that overlap are one lump of it
+      for (let merged = true; merged; ) {
+        merged = false
+        for (let a = 0; a < zones.length && !merged; a++) {
+          for (let b = a + 1; b < zones.length && !merged; b++) {
+            const za = zones[a]!, zb = zones[b]!
+            if (![0, 1, 2].every((k) => za.lo[k]! < zb.hi[k]! - 1e-9 && zb.lo[k]! < za.hi[k]! - 1e-9)) continue
+            zones[a] = { lo: za.lo.map((v, k) => Math.min(v, zb.lo[k]!)), hi: za.hi.map((v, k) => Math.max(v, zb.hi[k]!)), bar: Math.min(za.bar, zb.bar) }
+            zones = zones.filter((_, k) => k !== b)
+            merged = true
+          }
+        }
+      }
+      zones = zones.filter((z) => [0, 1, 2].every((k) => z.hi[k]! - z.lo[k]! > 1e-9))
+      if (zones.length === 0) continue
+      const boxes = zones.map((z): UnitCell => ({ center: [(z.lo[0]! + z.hi[0]!) / 2, (z.lo[1]! + z.hi[1]!) / 2, (z.lo[2]! + z.hi[2]!) / 2], size: [z.hi[0]! - z.lo[0]!, z.hi[1]! - z.lo[1]!, z.hi[2]! - z.lo[2]!] }))
+      const flying = boxes.reduce<UnitCell[]>((left, box) => left.flatMap((piece) => boxMinus(piece, box)), [cell])
+      if (flying.length === 0) {
+        out.whole.push(i)
+        continue
+      }
+      boxes.forEach((box, n) => {
+        out.cells.push(i)
+        out.boxes.push(box)
+        out.piece.push(zones[n]!.bar)
+      })
+      out.flying.push(...flying.map((piece) => ({ ...piece, of: cell.center })))
+    }
+    return out
+  }
+
   /** Takes the units `out` (indices of the part's grid) out of a wall of units: they fly from `wp` as clumps, what they leave with nothing under it comes down, and one `chip` says so. */
   // `d`: the way the blow came (a round's line; a blast's from its point to the part when not given)
   // `drive`: how much more the units go along `d` than out from `wp` (`CHIP_DRIVE`; a blast's wave, `BLAST_DRIVE`)
   // `held`: blocks that come out of the concrete but stay gripped by a bar (`PartRuntime.clinging`): the part opens there and keeps their mass, nothing flies
   // `ofCut`: the units are the broken face of a cut already open (`breakRagged`): the bands they empty are that cut, not a new one (`cutBandsGone` is not asked), and
   // the cut bares the bars and settles the structure when both its faces are broken
-  // `lumps`: units of `out` a bar gripped (`clinging`) and the lump each hangs in drawn on it (part frame, turned by `turn` into its own axes; the blocks of one lump share it): each lump comes down on its own from there, not clumped with the concrete
-  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE, severed?: { point: Vec3; normal: Vec3 }, held: readonly number[] = [], ofCut = false, lumps: ReadonlyMap<number, UnitCell & { turn?: Quat }> = new Map()): boolean => {
+  // `lumps`: units of `out` a bar gripped (`clinging`) and the lumps they hang in drawn on it (part frame, turned by `turn` into its own axes; the blocks of one lump share it), and
+  // `lumpVolume` the concrete in them (a block's, or what of it its bar kept: `clingingBox`): each lump comes down on its own from there, not clumped with the concrete
+  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE, severed?: { point: Vec3; normal: Vec3 }, held: readonly number[] = [], ofCut = false, lumps: ReadonlyMap<number, ReadonlyArray<UnitCell & { turn?: Quat }>> = new Map(), lumpVolume = 0): boolean => {
     const [u, v] = planeAxes(p.thin)
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
     const grid = gridOf(p)
@@ -5930,23 +6140,31 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // what the blow did not throw off the bars stays on them (a cut's own face and what drops off it chose theirs: `breakRagged`, `dropAboveCut`)
     const gripped = ofCut ? { cells: [], piece: [] } : grippedByBars(o, p, wp, energy * KNOCK_SHARE, out.filter((i) => !lumps.has(i)))
     if (gripped.cells.length > 0) out = out.filter((i) => !gripped.cells.includes(i))
-    if (out.length === 0 && held.length === 0 && gripped.cells.length === 0) return false
-    for (const i of [...out, ...held, ...gripped.cells]) worn[i] = -1
+    // of the blocks it throws off the bars, the bond zone round each bar stays on it (`bondShells`): the rest of the block flies
+    const shells = ofCut || energy <= 0 ? bondShells(p, []) : bondShells(p, out.filter((i) => !lumps.has(i)))
+    const shelled = new Set([...shells.cells, ...shells.whole])
+    if (shelled.size > 0) out = out.filter((i) => !shelled.has(i))
+    if (out.length === 0 && held.length === 0 && gripped.cells.length === 0 && shelled.size === 0) return false
+    for (const i of [...out, ...held, ...gripped.cells, ...shelled]) worn[i] = -1
     // the crack of a cut runs round the blocks it leaves on a bar, not between two of them on the same bar: they are one piece; those a blow left on the bars are
     // in the pieces it did not crack apart
     holdOnBars(p, held, held.map(() => 0))
     holdOnBars(p, gripped.cells, gripped.piece)
-    held = [...held, ...gripped.cells]
+    holdOnBars(p, shells.whole)
+    holdOnBars(p, shells.cells, shells.piece, shells.boxes)
+    held = [...held, ...gripped.cells, ...shelled]
     // laid units over a gap come down; cast concrete (a pillar, a beam: its units are of its own material) is one piece held by its bars, and stands
     const bonded = bondedPlate(o, p)
     const cast = p.spec.units?.mortar === p.spec.material || bonded
     const loose = cast ? [] : wedgedUnder(o, p, unsupportedCells(grid, p.thin, p.dims, (i) => worn[i] !== -1 && !(op && p.st.opening && Math.hypot(grid[i]!.center[u] - op[u], grid[i]!.center[v] - op[v]) <= p.st.opening.radius))).filter((i) => !castHere.has(i))
     for (const i of loose) worn[i] = -1
     const blown = out.filter((i) => !lumps.has(i)).map((i) => grid[i]!), fallen = loose.map((i) => grid[i]!)
-    const lumpCells = out.filter((i) => lumps.has(i)).map((i) => grid[i]!)
+    const hasLumps = out.some((i) => lumps.has(i))
     const volume = (cells: readonly UnitCell[]) => cells.reduce((sum, cell) => sum + cell.size[0] * cell.size[1] * cell.size[2], 0)
-    const blownMass = Math.min(p.st.mass, p.mat.density * volume(blown))
-    const lumpMass = Math.min(p.st.mass - blownMass, p.mat.density * volume(lumpCells))
+    // what of a shelled block flies is the block round the concrete its bars keep (`shells.flying`): its own pieces, not clumped with whole blocks into boxes round the kept concrete
+    const blownMass = Math.min(p.st.mass, p.mat.density * (volume(blown) + volume(shells.flying)))
+    const shellMass = blownMass > 0 ? (blownMass * volume(shells.flying)) / (volume(blown) + volume(shells.flying)) : 0
+    const lumpMass = Math.min(p.st.mass - blownMass, p.mat.density * lumpVolume)
     const fallenMass = Math.min(p.st.mass - blownMass - lumpMass, p.mat.density * volume(fallen))
     const speed = clamp(Math.sqrt((2 * energy * KNOCK_SHARE) / Math.max(blownMass, 0.05)), 1, 12)
     // what flies is bricks and clumps of a few still held by their mortar (at most `unitClumps` of them, a quarter of that for what comes down), and
@@ -5956,10 +6174,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const tag = `x${chipped.length}_`
     const holes = localHolesOf(p)
     const fragments = [
-      ...cellFragments(o, p, clumpUnits(blown, p.thin, unitSpan(p), unitClumps), wp, d ?? null, speed, blownMass, tag, true, holes, drive),
+      ...cellFragments(o, p, clumpUnits(blown, p.thin, unitSpan(p), unitClumps), wp, d ?? null, speed, blownMass - shellMass, tag, true, holes, drive),
+      ...(shells.flying.length > 0 ? cellFragments(o, p, clumpPieces(shells.flying, p.thin, unitSpan(p), unitClumps), wp, d ?? null, speed, shellMass, `${tag}s`, true, holes, drive) : []),
       ...(fallen.length > 0 ? cellFragments(o, p, clumpUnits(fallen, p.thin, unitSpan(p), fallenClumps), wp, null, 0.3, fallenMass, `${tag}f`, true, holes) : []),
-      ...(lumpCells.length > 0 ? cellFragments(o, p, [...new Set(out.flatMap((i) => lumps.get(i) ?? []))], wp, null, 0.3, lumpMass, `${tag}l`, true, holes) : []),
-      ...plasterFlakes(o, p, blown, wp, speed, `${tag}p`),
+      ...(hasLumps ? cellFragments(o, p, [...new Set(out.flatMap((i) => lumps.get(i) ?? []))], wp, null, 0.3, lumpMass, `${tag}l`, true, holes) : []),
+      ...plasterFlakes(o, p, [...blown, ...[...new Set(shells.cells)].map((i) => grid[i]!)], wp, speed, `${tag}p`),
     ]
     const cells = [...out.map((i) => grid[i]!), ...fallen, ...held.map((i) => grid[i]!)]
     p.st.holes = p.st.holes.filter((_, k) => !cells.some((cell) => holeInBox(cell.center, cell.size, holes[k]!)))
@@ -6029,6 +6248,147 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
     }
     return false
+  }
+
+  /**
+   * A blow on a member cast in blocks round its cage (`wornLocally`: a pillar, a beam, a pole) crushes what is nearest where it lands, as far as its energy goes. Crushing a
+   * brittle solid takes energy in proportion to the volume crushed (Kick's law of comminution, 1885): `hits.blunt.unitJoules` per kilogram of the material, so a blow of `energy`
+   * takes V = (E − `floor`) / (unitJoules·ρ) of the concrete, the blocks nearest it first, and its crater reaches as the cube root of its energy. Where the blocks at the point
+   * are gone already the blow goes on into those behind and beside the gap, as the next round goes on into the block behind (`wearMember`). A bar it bares on its way is kinked
+   * out of line, held by the concrete either side: plastic hinges at M₀ = σ₀d³/6 at both ends and twice in the middle turn a right angle, 4·M₀·π/2 of work (N. Jones, Structural
+   * Impact, 1989, as `curlTurn`); kinked, it has buckled and carries no compression across the cut, but it is not cut: pulled it still holds (`PartRuntime.bentBars`), and what
+   * stood on the cut leans on the bars left (`reyield`) or comes down (`dropAboveCut`). A member with no concrete and no bar left to carry it is gone (`loseCage`). What a block or
+   * a bar could not take of the blow wears it for the next (`PartRuntime.chips`, as `chipUnits`; `PartRuntime.barWork`), and what is left once nothing is in its way
+   * stretches the kinked bars it reaches until they tear: the energy of a blow is all spent. It is crushed where
+   * it was struck, never stripped whole (`stripPart`).
+   */
+  const crushMember = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, d: Vec3, src?: string): void => {
+    const r = p.spec.reinforcement
+    const rule = p.mat.hits?.blunt
+    const perM3 = (rule?.unitJoules ?? chipEnergy) * p.mat.density
+    let budget = energy - (rule?.floor ?? 0)
+    if (!r || perM3 <= 0 || budget <= 0 || isLost(p)) return
+    const lp = toLocal(p.pos, p.q, objLocal(o, wp))
+    const grid = gridOf(p)
+    const worn = (p.rt.chips ??= {})
+    const kink = 2 * Math.PI * ((rebarYield(r) * r.diameter ** 3) / 6)
+    const cutBefore = p.rt.severedBars ?? []
+    const bentBefore = p.rt.bentBars ?? []
+    const work = (p.rt.barWork ??= {})
+    const items: Array<{ at: number; cell: number } | { at: number; bar: number; point: Vec3 }> = []
+    grid.forEach((cell, i) => {
+      if (!laidAt(p, worn, i)) return
+      items.push({ at: Math.hypot(...[0, 1, 2].map((k) => Math.max(0, Math.abs(lp[k]! - cell.center[k]!) - cell.size[k]! / 2))), cell: i })
+    })
+    barsOf(p, r.spacing).forEach(([a, b], i) => {
+      if (cutBefore.includes(i) || bentBefore.includes(i)) return
+      const ab = vec.sub(b, a)
+      const point = vec.madd(a, ab, clamp(vec.dot(vec.sub(lp, a), ab) / Math.max(vec.dot(ab, ab), 1e-12), 0, 1))
+      items.push({ at: vec.distance(lp, point), bar: i, point })
+    })
+    items.sort((x, y) => x.at - y.at)
+    const out: number[] = []
+    const kinked: Array<{ bar: number; point: Vec3 }> = []
+    const taken = new Set<number>()
+    // a bar is bared where no block it is cast in is left (the blocks nearer the blow than the bar went before it is reached)
+    const inConcrete = (x: Vec3): boolean => grid.some((cell, i) => worn[i] !== -1 && !taken.has(i) && [0, 1, 2].every((k) => Math.abs(x[k]! - cell.center[k]!) <= cell.size[k]! / 2 + 1e-6))
+    for (const item of items) {
+      if ('bar' in item) {
+        if (inConcrete(item.point)) continue
+        // the bar takes what is left of the blow: bent so far, it is kinked by the blow that brings what it still lacks (`PartRuntime.barWork`, as `chips` for a block)
+        const owed = kink - (work[item.bar] ?? 0)
+        if (budget < owed) {
+          work[item.bar] = (work[item.bar] ?? 0) + budget
+          budget = 0
+          break
+        }
+        budget -= owed
+        delete work[item.bar]
+        kinked.push(item)
+        continue
+      }
+      const cell = grid[item.cell]!
+      const cost = perM3 * cell.size[0] * cell.size[1] * cell.size[2] - Math.max(0, worn[item.cell] ?? 0)
+      if (budget < cost) {
+        worn[item.cell] = Math.max(0, worn[item.cell] ?? 0) + budget
+        budget = 0
+        break
+      }
+      budget -= cost
+      taken.add(item.cell)
+      out.push(item.cell)
+    }
+    markDamaged(p)
+    // where the bars are kinked, in the world: the blocks out may cut the member there (`cutBandsGone`), and the piece over the cut is a part of its own then (`partAtCut`)
+    const { c, q } = partXf(o, p)
+    const sparks = kinked.map(({ point }) => toWorld(c, q, point))
+    const before = o.parts.length
+    if (out.length > 0) knockOutUnits(o, p, wp, energy, out, src, d)
+    if (isLost(p)) return
+    // the bars of a member cut through are one set across the cut (`barsOf`: every piece has the member's, by the same index): a bar kinked there is kinked for
+    // every piece of that member, whichever of them it was kinked in. Only its pieces: a cut that could not part it (`partAtCut`) hinges on its joints to other
+    // members (the bond beam on a pillar), whose bars are their own and are not kinked by a blow on this one
+    const memberOf = (q: PartRT): string => o.cutFrom?.get(q.spec.id) ?? q.spec.id
+    const holder = hingeHolder(o, p)
+    const hinged = memberOf(holder) === memberOf(p) ? holder : p
+    const across = hingeJoints(o, hinged).map((j) => o.parts[j.ia === o.idx.get(hinged.spec.id) ? j.ib : j.ia]!)
+    const pieces = new Set([p, hinged, ...[...o.parts.slice(before), ...across].filter((piece) => cutPieces.has(piece.spec) && memberOf(piece) === memberOf(p))])
+    for (const piece of kinked.length > 0 ? pieces : []) {
+      const bent = (piece.rt.bentBars ??= [])
+      for (const { bar } of kinked) if (!bent.includes(bar)) bent.push(bar)
+      markDamaged(piece)
+    }
+    // what the blow still has once the concrete and the kinks in its way took theirs stretches the kinked bars it reaches, held in the concrete either side, until they
+    // tear: a bar pushed across its bare run pulls along all of it before it necks, A·L·f_st·A_gt of work (its grade's tensile strength and elongation at the greatest
+    // force, NBR 7480), L that run (`bareAcross`) and at least the 10 Φ the elongation is measured on. Torn, it is cut (`severedBars`): the energy of a blow is all spent
+    const torn: number[] = []
+    const grade = steelGrade(r)
+    if (budget > 0 && grade) {
+      const at = toLocal(p.pos, p.q, objLocal(o, wp))
+      const bars = barsOf(p, r.spacing)
+      const cutNow = p.rt.severedBars ?? []
+      const area = (Math.PI * r.diameter ** 2) / 4
+      const near = (p.rt.bentBars ?? []).flatMap((bar) => {
+        const ends = bars[bar]
+        if (!ends || cutNow.includes(bar)) return []
+        const ab = vec.sub(ends[1], ends[0])
+        const point = vec.madd(ends[0], ab, clamp(vec.dot(vec.sub(at, ends[0]), ab) / Math.max(vec.dot(ab, ab), 1e-12), 0, 1))
+        // a bar still in its concrete where the blow is is out of its reach
+        return gridOf(p).some((cell, i) => laidAt(p, p.rt.chips, i) && [0, 1, 2].every((k) => Math.abs(point[k]! - cell.center[k]!) <= cell.size[k]! / 2 + 1e-6)) ? [] : [{ bar, at: vec.distance(at, point) }]
+      }).sort((x, y) => x.at - y.at)
+      for (const { bar } of near) {
+        const run = Math.max(TEAR_GAUGE_BARS * r.diameter, ...[...pieces].map((piece) => {
+          const ends = barsOf(piece, r.spacing)[bar]
+          return ends ? bareAcross(o, piece, ends[0], hingeJoints(o, piece)) : 0
+        }))
+        const owed = area * run * grade.ultimateMPa * 1e6 * grade.uniformElongation - (work[bar] ?? 0)
+        if (budget < owed) {
+          work[bar] = (work[bar] ?? 0) + budget
+          budget = 0
+          break
+        }
+        budget -= owed
+        delete work[bar]
+        torn.push(bar)
+      }
+      for (const piece of torn.length > 0 ? pieces : []) {
+        const cut = (piece.rt.severedBars ??= [])
+        for (const bar of torn) if (!cut.includes(bar)) cut.push(bar)
+        markDamaged(piece)
+      }
+    }
+    for (const at of sparks) debris(o, p, 'sparks', at, vec.scale(d, -1), 6, 3, src)
+    if (kinked.length + torn.length > 0 && hinged.rt.hinges?.length) {
+      const moment = barsMoment(o, hinged)
+      reyield(o, hinged, moment, src)
+      if (moment <= 0) dropAboveCut(o, hinged, wp, src)
+    }
+    // a piece with no concrete and no bar left to carry it is gone; the others show the bars kinked
+    for (const piece of pieces) {
+      if (isLost(piece)) continue
+      if (cageLeft(piece) <= 0 && gridOf(piece).every((_, i) => !laidAt(piece, piece.rt.chips, i))) loseCage(o, piece, src)
+      else if (kinked.length + torn.length > 0) exposeRebar(o, piece, src)
+    }
   }
 
   /**
@@ -6153,7 +6513,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const cut = p.rt.severedBars ?? []
     const along = alongOf(p)
     const steel = materials.get(r.material)
-    const fy = (steel?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
+    const fy = rebarYield(r)
     const yieldForce = Math.PI * (r.diameter / 2) ** 2 * fy
     if (!toward) {
       const side = Math.min(...p.dims.filter((_, a) => a !== along))
@@ -6163,13 +6523,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const elastic = (steel?.bending?.elasticGPa ?? STEEL_ELASTIC_GPA) * 1e9
     const left: Array<{ at: number; pressed: number; force: number }> = []
     let sway = 0
+    const bent = p.rt.bentBars ?? []
     bars.forEach(([a], i) => {
       if (cut.includes(i)) return
       const bare = bareAcross(o, p, a, across)
       const bow = bowAt(o, p, a, r.diameter)
-      sway += barHolds(r.diameter, bare, BAR_SWAY_K, fy, elastic, bow)
+      // a bar a blow kinked has buckled already: it holds nothing pressed, and still pulls (`PartRuntime.bentBars`)
+      const kinked = bent.includes(i)
+      if (!kinked) sway += barHolds(r.diameter, bare, BAR_SWAY_K, fy, elastic, bow)
       const at = a.reduce((sum, x, k) => (k === along ? sum : sum + x * lean[k]!), 0)
-      const pressed = barHolds(r.diameter, bare, BAR_BUCKLING_K, fy, elastic, bow)
+      const pressed = kinked ? 0 : barHolds(r.diameter, bare, BAR_BUCKLING_K, fy, elastic, bow)
       // each at the limit that turns the way the top leans; on the axis it turns nothing either way
       left.push({ at, pressed, force: at > 1e-6 ? pressed : at < -1e-6 ? -yieldForce : 0 })
     })
@@ -6185,6 +6548,31 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }
     if (Math.abs(short) > 1e-6) return 0
     return Math.max(0, left.reduce((sum, bar) => sum + bar.force * bar.at, 0))
+  }
+
+  /** Share of its capacity a structural part still has (`capacityScaleWith`), its cage's share bounded by what its bars hold bare (`cageHolds`). */
+  const capacityScale = (p: PartRT, borne?: BorneAt, through?: ThroughAt): number => capacityScaleWith(p, () => cageHolds(p), borne, through)
+
+  /**
+   * Share of its capacity (`cap`, kg) the bars of a standing reinforced part hold where its concrete is gone: each bar left (not cut, nor kinked: `cageLeft`) holds what it
+   * holds pressed over the length it stands bare (`barHolds` at the sway's K, as the whole cage over a cut in `barsMoment`): all of a stripped part, else the longest run
+   * of it with no concrete round it (`bareRuns`). A cage bared a band still holds its share (the reinforcement's `residualCapacity`); bared two metres its bars buckle
+   * under a few hundred newtons (Euler), and what stood on it comes down (CLAUDE.md §12). A lying part's bars hang what they carry in tension: no bound.
+   */
+  const cageHolds = (p: PartRT): number => {
+    const r = p.spec.reinforcement
+    if (!r || !(p.cap > 0) || !standsUp(p)) return Infinity
+    const along = alongOf(p)
+    const cut = p.rt.severedBars ?? []
+    const bent = p.rt.bentBars ?? []
+    const fy = rebarYield(r)
+    const elastic = (materials.get(r.material)?.bending?.elasticGPa ?? STEEL_ELASTIC_GPA) * 1e9
+    let holds = 0
+    barsOf(p, r.spacing).forEach(([a], i) => {
+      if (cut.includes(i) || bent.includes(i)) return
+      holds += barHolds(r.diameter, p.st.stripped ? p.dims[along] : bareRuns(p, a, along).longest, BAR_SWAY_K, fy, elastic)
+    })
+    return holds / GRAVITY / p.cap
   }
 
   /**
@@ -6383,14 +6771,55 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const across = Math.hypot(ld[u], ld[v])
     if (across < 1e-6) return null
     const cut = p.rt.severedBars ?? []
+    // a swept box is met across its whole face: measured from its centre line, widened by its half size that way (`sweptReach`)
+    const from = sweeping ? toLocal(p.pos, p.q, objLocal(o, sweeping.center)) : lo
     let best: number | null = null
     barsOf(p, r.spacing).forEach(([a], i) => {
       if (cut.includes(i)) return
-      const du = a[u] - lo[u]
-      const dv = a[v] - lo[v]
-      if (Math.abs(du * ld[v] - dv * ld[u]) / across > r.diameter / 2) return
-      const t = (du * ld[u] + dv * ld[v]) / (across * across)
-      if (t >= t0 && t <= t1 && (best === null || t < best)) best = t
+      const cu = a[u] - from[u]
+      const cv = a[v] - from[v]
+      const s = (cu * ld[u] + cv * ld[v]) / (across * across)
+      const off: Vec3 = [0, 0, 0]
+      off[u] = cu - s * ld[u]
+      off[v] = cv - s * ld[v]
+      if (Math.hypot(off[u], off[v]) > r.diameter / 2 + sweptReach(o, p, off)) return
+      const t = ((a[u] - lo[u]) * ld[u] + (a[v] - lo[v]) * ld[v]) / (across * across)
+      if (t >= (sweeping ? 0 : t0) && (sweeping || t <= t1) && (best === null || t < best)) best = t
+    })
+    return best
+  }
+
+  /**
+   * Metres the box of the sweep running now (`sweeping`) reaches from its centre line toward `off` (part frame, across the sweep): its half extents along that way
+   * (the support of the box, the half size of the box ⊕ the bar's section that way: Minkowski). 0 for a ray.
+   */
+  const sweptReach = (o: ObjRT, p: PartRT, off: Vec3): number => {
+    if (!sweeping) return 0
+    const way = rotateVec(o.st.rotation, rotateVec(p.q, vec.normalize(off, [0, 0, 0])))
+    return Math.abs(way[0]) * sweeping.half[0] + Math.abs(way[1]) * sweeping.half[1] + Math.abs(way[2]) * sweeping.half[2]
+  }
+
+  /**
+   * Where a ray meets the bars still standing in a bare cage (`PartState.stripped`): the distance along it to the first bar it passes within half the bar's diameter
+   * of, between `t0` and `t1`, or null when it passes between them. Every bar the cage is drawn with counts (the columns' long bars, a slab's or a wall's mesh both
+   * ways: `barsOf`, the bars `cutCageBars` cuts), not only a member's long bars (`barAlong`): a slab stripped bare is a mesh a body lands on.
+   */
+  const cageAlong = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, t0: number, t1: number): number | null => {
+    const r = p.spec.reinforcement
+    if (!r) return null
+    const lo = toLocal(p.pos, p.q, objLocal(o, origin))
+    const ld = vec.normalize(rotateVec(quat.conjugate(p.q), objLocalDir(o, d)))
+    const cut = p.rt.severedBars ?? []
+    // a swept box is met across its whole face: measured from its centre line, widened by its half size that way (`sweptReach`)
+    const from = sweeping ? toLocal(p.pos, p.q, objLocal(o, sweeping.center)) : lo
+    let best: number | null = null
+    barsOf(p, r.spacing).forEach(([a, b], i) => {
+      if (cut.includes(i)) return
+      const near = lineToSegment(from, ld, a, b)
+      if (!near) return
+      if (near.distance > r.diameter / 2 + (sweeping ? sweptReach(o, p, vec.sub(near.point, vec.madd(from, ld, vec.dot(vec.sub(near.point, from), ld)))) : 0)) return
+      const t = vec.dot(vec.sub(near.point, lo), ld)
+      if (t >= (sweeping ? 0 : t0) && (sweeping || t <= t1) && (best === null || t < best)) best = t
     })
     return best
   }
@@ -6490,25 +6919,46 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // the bars above the cut went with what stood on them: the cage drawn is the stub's (`exposeRebar`), cut there as the concrete is
     // and the lumps they gripped up there (`clinging`) come down with them, their mass off the stub, each from where it is drawn on its bar (a bar a charge bowed
     // carried it off the block it was cast in: `drawnBars`, as `exposeRebar` draws it), before the bars go
-    const falling = (p.rt.clinging ?? []).filter((i) => vec.add(p.pos, rotateVec(p.q, grid[i]!.center))[1] > floor)
+    // (each by the concrete it is: the block, or what of it its bar kept, `clingingBox`)
+    const keptBox = p.rt.clingingBox ?? []
+    const lumpOf = (n: number): UnitCell => keptBox[n] ?? grid[p.rt.clinging![n]!]!
+    const fallingAt = new Set((p.rt.clinging ?? []).flatMap((_, n) => (vec.add(p.pos, rotateVec(p.q, lumpOf(n).center))[1] > floor ? [n] : [])))
+    const falling = [...new Set([...fallingAt].map((n) => p.rt.clinging![n]!))]
     const r = p.spec.reinforcement
-    const hanging = new Map<number, UnitCell & { turn: Quat }>()
+    const hanging = new Map<number, Array<UnitCell & { turn: Quat }>>()
+    const drawn = new Set<number>()
     if (r && falling.length > 0) {
       const { all, bend, mover } = drawnBars(o, p, r, true)
       // a piece across the cut parts there: what is over it comes down as a lump of its own
-      for (const lump of clingingLumps(p, all, r.diameter, mover, bend, (i) => falling.includes(i))) {
+      for (const lump of clingingLumps(p, all, r.diameter, mover, bend, (n) => fallingAt.has(n))) {
         const box = { center: lump.center, size: lump.size, turn: lump.turn }
-        for (const i of lump.cells) if (falling.includes(i)) hanging.set(i, box)
+        lump.entries.forEach((n, k) => {
+          const i = lump.cells[k]!
+          if (!fallingAt.has(n)) return
+          drawn.add(n)
+          const boxes = hanging.get(i) ?? []
+          if (!boxes.includes(box)) boxes.push(box)
+          hanging.set(i, boxes)
+        })
       }
     }
+    // what of a block its bar kept comes down as that lump though it is not drawn on a bar (its bar torn off it): not as the whole block
+    for (const n of fallingAt) {
+      if (drawn.has(n) || !keptBox[n]) continue
+      drawn.add(n)
+      const i = p.rt.clinging![n]!
+      hanging.set(i, [...(hanging.get(i) ?? []), { center: keptBox[n].center, size: keptBox[n].size, turn: quat.identity() }])
+    }
+    const lumpVolume = [...drawn].reduce((sum, n) => sum + lumpOf(n).size[0] * lumpOf(n).size[1] * lumpOf(n).size[2], 0)
     p.rt.cutThrough = floor
-    if (falling.length > 0) {
-      const pieces = p.rt.clingingPiece
-      if (pieces) p.rt.clingingPiece = pieces.filter((_, n) => !falling.includes(p.rt.clinging![n]!))
-      p.rt.clinging = p.rt.clinging!.filter((i) => !falling.includes(i))
+    if (fallingAt.size > 0) {
+      const stays = (_: unknown, n: number): boolean => !fallingAt.has(n)
+      if (p.rt.clingingPiece) p.rt.clingingPiece = p.rt.clingingPiece.filter(stays)
+      if (p.rt.clingingBox) p.rt.clingingBox = p.rt.clingingBox.filter(stays)
+      p.rt.clinging = p.rt.clinging!.filter(stays)
     }
     const severed = { point: toWorld(o.st.position, o.st.rotation, [p.pos[0], floor, p.pos[2]]), normal: rotateVec(o.st.rotation, [0, 1, 0]) }
-    knockOutUnits(o, p, wp, 0, [...above, ...falling], src, [0, -1, 0], 0, severed, [], false, hanging)
+    knockOutUnits(o, p, wp, 0, [...above, ...falling], src, [0, -1, 0], 0, severed, [], false, hanging, lumpVolume)
     exposeRebar(o, p, src)
   }
 
@@ -6633,7 +7083,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const [lo, hi] = contactBox(p, o.parts[j.ia === self ? j.ib : j.ia]!)
       return (lo[along] + hi[along]) / 2 > from ? 1 : -1
     }
-    const side = sideOf(lets[0]!, at[along])
+    const up: Vec3 = [0, 0, 0]
+    up[along] = 1
+    const side = lets.length > 0 ? sideOf(lets[0]!, at[along]) : Math.sign(rotateVec(p.q, up)[1]) || 1
     if (lets.some((j) => sideOf(j, at[along]) !== side)) return null
     // the band the cut opened stays with the side that stands, its bars and the hinge on them in one part: the new part starts past it
     const band = length / Math.max(1, Math.round(length / MEMBER_BAND))
@@ -6670,16 +7122,17 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     cutPieces.set(farSpec, { whole, offset: (piece?.offset ?? 0) + farMid })
     const { thin, cap } = p
     const onFar = (local: number): boolean => (local - seam) * side > 0
-    const before = { pos: p.pos, st: p.st, chips: p.rt.chips ?? {}, clinging: new Map((p.rt.clinging ?? []).map((i, n) => [i, p.rt.clingingPiece?.[n] ?? -1 - n])), grid }
+    const before = { pos: p.pos, st: p.st, chips: p.rt.chips ?? {}, clinging: (p.rt.clinging ?? []).map((i, n) => ({ i, piece: p.rt.clingingPiece?.[n] ?? -1 - n, box: p.rt.clingingBox?.[n] ?? null })), grid }
     const objectAlong = (point: Vec3): number => toLocal(before.pos, p.q, point)[along]
     // the blocks of each side, the holes, dents and cracks on it (object frame) and the blocks out of it, in the frame of the side
     const cellsOf = (keep: boolean, mid: number) => (before.st.chipped ?? []).filter((c) => onFar(c.center[along]) === keep).map((c) => ({ center: alongShift(c.center, along, -mid), size: c.size }))
     const marks = <T extends { point: Vec3 }>(list: readonly T[], keep: boolean): T[] => list.filter((m) => onFar(objectAlong(m.point)) === keep)
-    // and the blocks out of it a bar still grips (`PartRuntime.clinging`), by the same blocks
-    const chipsOf = (r: PartRT, mid: number): { chips?: Record<number, number>; clinging?: number[]; clingingPiece?: number[] } => {
+    // and the blocks out of it a bar still grips (`PartRuntime.clinging`), by the same blocks, and what of each its bar kept (`clingingBox`) in the frame of the side
+    const chipsOf = (r: PartRT, mid: number): { chips?: Record<number, number>; clinging?: number[]; clingingPiece?: number[]; clingingBox?: Array<{ center: Vec3; size: Vec3 } | null> } => {
       const out: Record<number, number> = {}
       const clinging: number[] = []
       const clingingPiece: number[] = []
+      const clingingBox: Array<{ center: Vec3; size: Vec3 } | null> = []
       let any = false
       const gone = Object.keys(before.chips).map(Number)
       gridOf(r).forEach((cell, n) => {
@@ -6690,13 +7143,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         })
         if (i === undefined) return
         out[n] = before.chips[i]!
-        if (before.clinging.has(i)) {
+        for (const entry of before.clinging) {
+          if (entry.i !== i) continue
           clinging.push(n)
-          clingingPiece.push(before.clinging.get(i)!)
+          clingingPiece.push(entry.piece)
+          clingingBox.push(entry.box ? { center: alongShift(entry.box.center, along, -mid), size: [entry.box.size[0], entry.box.size[1], entry.box.size[2]] } : null)
         }
         any = true
       })
-      return { ...(any ? { chips: out } : {}), ...(clinging.length > 0 ? { clinging, clingingPiece } : {}) }
+      return { ...(any ? { chips: out } : {}), ...(clinging.length > 0 ? { clinging, clingingPiece, clingingBox } : {}) }
     }
     // how much of each band (`MEMBER_BAND`) the rounds took, read by the band of the whole part the middle of each band of a side was in
     const bandsOf = ([lo, hi]: [number, number]): Record<number, number> | undefined => {
@@ -6730,9 +7185,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (qCells.length) q.st.chipped = qCells
     const qChips = chipsOf(q, farMid)
     if (qChips.chips) q.rt.chips = qChips.chips
-    if (qChips.clinging) [q.rt.clinging, q.rt.clingingPiece] = [qChips.clinging, qChips.clingingPiece!]
+    if (qChips.clinging) [q.rt.clinging, q.rt.clingingPiece, q.rt.clingingBox] = [qChips.clinging, qChips.clingingPiece!, qChips.clingingBox!]
     // one cage across the cut: a bar cut through is cut for both sides
     q.rt.severedBars = p.rt.severedBars ??= []
+    q.rt.bentBars = p.rt.bentBars ??= []
+    q.rt.barWork = p.rt.barWork ??= {}
     q.rt.barBow = p.rt.barBow ??= []
     const st = before.st
     const nearCells = cellsOf(false, nearMid)
@@ -6755,10 +7212,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const pChips = chipsOf(p, nearMid)
     if (pChips.chips) p.rt.chips = pChips.chips
     else delete p.rt.chips
-    if (pChips.clinging) [p.rt.clinging, p.rt.clingingPiece] = [pChips.clinging, pChips.clingingPiece!]
+    if (pChips.clinging) [p.rt.clinging, p.rt.clingingPiece, p.rt.clingingBox] = [pChips.clinging, pChips.clingingPiece!, pChips.clingingBox!]
     else {
       delete p.rt.clinging
       delete p.rt.clingingPiece
+      delete p.rt.clingingBox
     }
     const pBands = bandsOf(near)
     if (pBands) p.rt.bands = pBands
@@ -6805,6 +7263,35 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return { q, joint, at: alongShift(at, along, -nearMid), qAt: alongShift(at, along, -farMid) }
   }
 
+  /**
+   * Where a member cast in blocks round its cage (`wornLocally`) that its load overloaded gives way: at the place along it whose section left carries least for the load
+   * that goes through it (`throughOf`), by the ratio `sectionKept` reads its capacity by (`sectionCarries`, the cage's residual under a section whose concrete is gone); not merely the place the blows took most of: a stretch worn
+   * less low down, under all the weight over it, gives before one worn more near the top that carries little. What stood on it comes down onto the stub there or hangs
+   * on the bars across it (`giveAtCut`); the member does not crumble whole, the sound concrete below that place with it. Undefined for any other part and for a member no
+   * blow took a block out of.
+   */
+  const weakestCut = (p: PartRT): { at: Vec3; d: Vec3 | null } | undefined => {
+    if (!wornLocally(p) || !p.st.chipped?.length) return undefined
+    const through = throughOf(p)
+    let residual: number | undefined
+    // the cage's residual share, as far as its bars hold bare, the floor `capacityScale` puts under a section whose concrete is gone
+    const floor = (): number => (residual ??= Math.min(p.spec.reinforcement?.residualCapacity ?? RESIDUAL_CAPACITY, cageHolds(p)))
+    let least = Infinity
+    let at: Vec3 | undefined
+    forEachSection(p, undefined, (c, along, gone) => {
+      const share = through?.(c.center, along) ?? 1
+      if (share <= 0) return
+      const kept = sectionCarries(p, gone, share, floor)
+      if (kept >= least) return
+      least = kept
+      at = alongAt(along, c.center[along])
+    })
+    return at ? { at, d: null } : undefined
+  }
+
+  /** The part the overload of its own load is breaking now (`overloadRate` in `update`): only that failure gives way at the weakest section (`weakestCut`). */
+  let overloading: PartRT | null = null
+
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
     // a bare cage (`stripPart`) has no concrete left across it anywhere: it is cut wherever it is asked
     if (!p.spec.reinforcement || !p.spec.units || (!p.st.stripped && (!p.st.chipped?.length || sectionLoss(p) <= 0))) return false
@@ -6816,7 +7303,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (keeps?.(j)) continue
       lets.push(j)
     }
-    if (lets.length === 0) return false
+    // nothing stands on it: a standing member cut by its own weight parts there all the same, what is over the cut comes down (`partAtCut` up its axis)
+    if (lets.length === 0 && !(cut && wornLocally(p) && standsUp(p))) return false
     const weight = cut ? weightAboveCut(o, p, lets, cut.at) : 0
     // the member parts at the cut: what stood above stays on the bars across it, not on a seam it was cast in
     const parted = cut ? partAtCut(o, p, cut.at, lets, src) : null
@@ -6849,7 +7337,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     p.st.hp = p.st.maxHp
     // the cage weighs its steel and the lumps of concrete its bars still grip (`clinging`), drawn on it
     const grid = gridOf(p)
-    const lumps = (p.rt.clinging ?? []).reduce((sum, i) => sum + (grid[i] ? grid[i].size[0] * grid[i].size[1] * grid[i].size[2] : 0), 0)
+    const lumps = (p.rt.clinging ?? []).reduce((sum, i, n) => {
+      const box = grid[i] ? (p.rt.clingingBox?.[n] ?? grid[i]) : undefined
+      return sum + (box ? box.size[0] * box.size[1] * box.size[2] : 0)
+    }, 0)
     p.st.mass = rebarMass(bars, reinforcement.diameter, materials.get(reinforcement.material)?.density) + p.mat.density * lumps
     p.st.holes = []
     p.st.burning = false
@@ -6923,7 +7414,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       hingeDrop(o, p, src)
       return
     }
-    if (!force && giveAtCut(o, p, src)) return
+    // what stood on it lets go of it (`giveAtCut`); a member its own load overloaded where a blow wore it parts at its weakest section (`weakestCut`)
+    if (!force && (giveAtCut(o, p, src) || (overloading === p && giveAtCut(o, p, src, weakestCut(p))))) return
     // a roof of loose tiles breaks into the tiles it is laid of, a handful at a time, not into a few plates of the whole pane
     if (!force && isTiledCover(p)) {
       crumbleMasonry(o, p, src)
@@ -7096,8 +7588,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // a bullet or a blast sets a chained part off after its delay instead of tearing it apart on the spot
     if (chained && p.st.hp <= 0 && p.rt.chainDue === undefined) p.st.hp = Math.min(prev, 1)
     if (p.st.hp <= 0 && p.mat.fracture === 'none' && !p.spec.explodes && !sheetRips) p.st.hp = Math.min(prev, 1)
-    // rounds on a reinforced member take its concrete where they land (`wearMember`), block by block, and cut it there: they never strip it whole
-    if (p.st.hp <= 0 && type === 'ballistic' && wornLocally(p)) p.st.hp = Math.min(prev, 1)
+    // rounds and blows on a reinforced member take its concrete where they land (`wearMember`, `crushMember`, `openBreach`), block by block, and cut it where a band
+    // has none left (`cutBandsGone`): they never strip it whole. A pole knocking a garden wall's bond beam stripped all 7.6 m of it, and its bare cage gave way under its load
+    // (a load the member cannot bear, `blunt` with no point, still breaks it as a whole)
+    if (p.st.hp <= 0 && origin && (type === 'ballistic' || type === 'blunt') && wornLocally(p)) p.st.hp = Math.min(prev, 1)
     // a round, a blow or a blast breaks a plate held by its back where it lands (`chipUnits`, `blastUnits`), the bits there: the rest of it stays on the wall
     // until little of it is left (`settleBonded`)
     if (p.st.hp <= 0 && type !== 'fire' && type !== 'heat' && bondedPlate(o, p)) p.st.hp = Math.min(prev, 1)
@@ -7452,7 +7946,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // a blow shakes the joints of the part it lands on, except on the terrain a structure stands on (an anchored part tagged `terrain`): a piece that lands on the
     // ground does not loosen every wall that stands on it
     if (kind === 'blunt') {
-      if (!(p.anchored && p.spec.tags?.includes('terrain'))) wearJoints(o, p, E * 0.3, undefined, 0, src, false, undefined, undefined, point)
+      // a blow on a wall laid in units breaks the stretch of its beds where it lands (`BLOW_JOINT_SPAN` either side of its contact), as a round does
+      if (!(p.anchored && p.spec.tags?.includes('terrain'))) wearJoints(o, p, E * 0.3, undefined, 0, src, false, 2 * Math.max(contactR, BLOW_JOINT_SPAN), undefined, point)
     } else wearJoints(o, p, E * 0.3, point, 0.06, src)
     if (kind === 'blunt' && E > 0 && p.layers.length > 0) spallOuter(o, p, point, faceOf(o, p, n), n, Math.max(contactR, 0.05), src)
     const scale = mat.damageScale?.[kind] ?? 1
@@ -7462,9 +7957,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     sheetRips = ripped
     const done = applyDamage(o, p, ripped ? Math.max(amount, p.st.hp + 1) : amount, kind, point, d, E * 0.1, 12, src)
     sheetRips = false
-    addBreach(o, p, point, breachAreaOf(p, done, false), E, d, src)
-    // a blow that did not open the wall wears the units it lands on
-    if (kind === 'blunt') chipUnits(o, p, 'blunt', point, E, d, Math.max(contactR, 0.03), src)
+    // a blow on a member cast in blocks round its cage crushes it where it lands, as far as its energy goes (`crushMember`): no breach of a wall, no units of one
+    if (kind === 'blunt' && wornLocally(p) && !p.st.stripped) crushMember(o, p, point, E, d, src)
+    else {
+      addBreach(o, p, point, breachAreaOf(p, done, false), E, d, src)
+      // a blow that did not open the wall wears the units it lands on
+      if (kind === 'blunt') chipUnits(o, p, 'blunt', point, E, d, Math.max(contactR, 0.03), src)
+    }
     if (E > 0 && !isLost(p)) tearAt(o, p, kind, point, undefined, d, E, clamp(contactR * 0.2, 0.006, 0.02), src)
     return done
   }
@@ -7649,7 +8148,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     let bowed = 0
     let curled = 0
     const steel = materials.get(r.material)
-    const fy = (steel?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
+    const fy = rebarYield(r)
     const density = steel?.density ?? STEEL_DENSITY
     const elastic = (steel?.bending?.elasticGPa ?? STEEL_ELASTIC_GPA) * 1e9
     const across = hingeJoints(o, hingeHolder(o, p))
@@ -8896,7 +9395,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
             // the bare steel of an overloaded part bends further each time
             if (p.spec.reinforcement && (p.st.stripped || p.st.chipped?.length || p.st.opening)) exposeRebar(o, p)
           }
-          applyDamage(o, p, overloadRate(stress) * p.st.maxHp * dt, 'blunt', null, null, 5, 3)
+          overloading = p
+          try {
+            applyDamage(o, p, overloadRate(stress) * p.st.maxHp * dt, 'blunt', null, null, 5, 3)
+          } finally {
+            overloading = null
+          }
         } else if (stress > 0.8 && p.mat.ductility < 0.3 && p.rt.stressT <= 0 && p.st.cracks.length < 6) {
           p.rt.stressT = 0.5
           const { c, q } = partXf(o, p)
@@ -9300,6 +9804,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const scope = broadPhase ? (sweepScope(origins, d, length, ignore) ?? undefined) : undefined
       const counts = { objectVisits: 0, partVisits: 0, shapeTests: 0, shapeTested: new Set<string>() }
       sweepCounts = counts
+      sweeping = { center: vec.scale(vec.add(box.min, box.max), 0.5), half: vec.scale(vec.sub(box.max, box.min), 0.5) }
       try {
         for (const origin of origins) {
           const r = raycastInternal(origin, d, length, ignore.size > 0 ? ignore : undefined, false, false, {}, scope)
@@ -9307,6 +9812,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           best = { object: r.object, part: r.part, point: r.point, normal: r.normal, distance: Math.max(0, r.distance - SWEEP_BACK) }
         }
       } finally {
+        sweeping = null
         sweepCounts = null
         lastSweep = { objectVisits: counts.objectVisits, partVisits: counts.partVisits, shapeTests: counts.shapeTests, shapeTested: [...counts.shapeTested], broadVisits }
       }

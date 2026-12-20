@@ -28,6 +28,12 @@ const beamOn = ({ parts, supports }: House['structure'], wall: string) =>
   parts.find((part) => part.id.startsWith('lot_bond_beam_') && supports.some((s) => s.part === part.id && s.on === wall))!
 
 type Built = ReturnType<typeof built>
+/**
+ * A part the blows took down: broken whole, or, a member cast in blocks round its cage (a pillar, a bond beam), cut through where it was struck, what stood on it
+ * leaning on its bars from there (`giveAtCut` of game-destruction: a blow takes a member's blocks where it lands, it never strips it whole).
+ */
+const gaveWay = ({ house, world }: Built, id: string): boolean =>
+  isDown(house.destruction.piece(id)?.status) || world.state(house.destruction.id!)!.parts.some((part) => part.id.startsWith(`${id}.cut`))
 
 const run = ({ world, renderer }: Built, frames = 300): void => {
   for (let i = 0; i < frames; i++) {
@@ -109,8 +115,8 @@ describe('the lot wall of a house', () => {
     for (const id of ['lot_wall_m3', beamOn(house.structure, 'lot_wall_m3').id, ...pillars]) {
       const part = house.structure.byId.get(id)!
       const at = { x: (part.aabb[0] + part.aabb[2]) / 2, y: (part.y0 + part.y1) / 2, z: (part.aabb[1] + part.aabb[3]) / 2 }
-      for (let blow = 0; blow < 40 && !isDown(house.destruction.piece(id)?.status); blow++) house.destruction.strike(id, at, 'strike', 1e9, { hpMax: 1 })
-      expect(isDown(house.destruction.piece(id)?.status), id).toBe(true)
+      for (let blow = 0; blow < 40 && !gaveWay(all, id); blow++) house.destruction.strike(id, at, 'strike', 1e9, { hpMax: 1 })
+      expect(gaveWay(all, id), id).toBe(true)
     }
     run(all, 600)
     // the coping, the wire and its posts came down: nothing is left where the wall's top was
@@ -161,8 +167,8 @@ describe('the lot wall of a house', () => {
     const before = new Set(scene.children)
     for (const id of ['lot_wall_m1', beamOn(house.structure, 'lot_wall_m1').id, pillar.id]) {
       const part = house.structure.byId.get(id)!
-      for (let blow = 0; blow < 60 && !isDown(house.destruction.piece(id)?.status); blow++) house.destruction.strike(id, { x: Math.min(Math.max(centre[0]!, part.aabb[0]), part.aabb[2]), y: (part.y0 + part.y1) / 2, z: centre[1]! }, 'strike', 1e9, { hpMax: 1 })
-      expect(isDown(house.destruction.piece(id)?.status), id).toBe(true)
+      for (let blow = 0; blow < 60 && !gaveWay(all, id); blow++) house.destruction.strike(id, { x: Math.min(Math.max(centre[0]!, part.aabb[0]), part.aabb[2]), y: (part.y0 + part.y1) / 2, z: centre[1]! }, 'strike', 1e9, { hpMax: 1 })
+      expect(gaveWay(all, id), id).toBe(true)
     }
     let highest = 0
     const box = new THREE.Box3()
@@ -204,8 +210,8 @@ describe('the gates of a lot, pillar by pillar', () => {
         }
         expect(stops('gate', `ix:gate:${gate.id}`)).toBe(true)
         expect(stops('gate_opener', pillar.id)).toBe(gate.model === 'tilting')
-        for (let blow = 0; blow < 60 && !isDown(house.destruction.piece(pillar.id)?.status); blow++) house.destruction.strike(pillar.id, at, 'strike', 1e9, { hpMax: 1 })
-        expect(isDown(house.destruction.piece(pillar.id)?.status), pillar.id).toBe(true)
+        for (let blow = 0; blow < 60 && !gaveWay(all, pillar.id); blow++) house.destruction.strike(pillar.id, at, 'strike', 1e9, { hpMax: 1 })
+        expect(gaveWay(all, pillar.id), pillar.id).toBe(true)
         run(all, 300)
         // (a leaf that came loose is an object of its own, falling: it is no longer a part of the house)
         const held = all.world.state(house.destruction.id!)!.parts.some((part) => part.id === `ix:gate:${gate.id}` && !isDown(part.status))

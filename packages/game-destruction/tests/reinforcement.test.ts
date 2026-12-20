@@ -73,9 +73,9 @@ describe('reinforced concrete wall', () => {
 const lastTime = (events: readonly DestructionEvent[], type: DestructionEvent['type'], part?: string): number =>
   Math.max(...events.filter((e) => e.type === type && (part === undefined || ('part' in e && e.part === part))).map((e) => e.time))
 
-const gate = (residualCapacity?: number) => {
+const gate = (residualCapacity?: number, diameter?: number) => {
   const spec: DestructibleSpec = sizeStructure(gateSpec())
-  if (residualCapacity !== undefined) for (const p of spec.parts) if (p.reinforcement) p.reinforcement = { ...p.reinforcement, residualCapacity }
+  if (residualCapacity !== undefined) for (const p of spec.parts) if (p.reinforcement) p.reinforcement = { ...p.reinforcement, residualCapacity, ...(diameter ? { diameter } : {}) }
   const world = createDestruction({ seed: 5 })
   const id = world.add(spec)
   const events: DestructionEvent[] = []
@@ -120,7 +120,9 @@ describe('progressive collapse of a reinforced frame', () => {
   })
 
   it('a cage that keeps most of the capacity carries the load and nothing falls', () => {
-    const g = gate(0.9)
+    // its bars stocky enough to hold it standing bare over the 3 m of the column (`cageHolds`: a 32 mm bar holds some 11 kN there, Euler at K = 1; the cage, more
+    // than the 2.6 t on the column); the 8 mm bars of the frame buckle bare under a few kilograms each, whatever share the reinforcement declares
+    const g = gate(0.9, 0.032)
     rpgOnColumn(g)
     expect(g.world.part(g.id, 'c0')!.stress!).toBeLessThan(1)
     const after = runFor(g.world, 60)

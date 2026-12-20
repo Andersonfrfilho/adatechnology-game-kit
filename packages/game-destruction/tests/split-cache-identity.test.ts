@@ -127,7 +127,12 @@ describe('split caches: the same world as measuring everything again', () => {
     // and again when the bow came to take Jones's λ for a round bar (m·V₀²·L²/(M₀·H), 3π/2 of the old one), to need the blow to bring three times what the bar stores
     // elastic (energy ratio), and to count only across a cut inside the stretch it bowed; and again when a block past the cut band that a bar runs through came to stay
     // gripped by it (`breakRagged`, `PartRuntime.clinging`: out of the concrete, its mass kept, no fragment) and the bare run of a bar to go on through every piece a
-    // cut parted (`bareOn`); and again when the blocks a bar grips came to keep which piece of concrete each is part of (`PartRuntime.clingingPiece`)
-    expect(hash).toBe('3cb6ca9f2901ff7adb2d857dfd43607c2f104637039f14ccc71a02cae0ec5c5d')
+    // cut parted (`bareOn`); and again when the blocks a bar grips came to keep which piece of concrete each is part of (`PartRuntime.clingingPiece`); and again when
+    // the bars of a cage came to yield at their grade (CA-50, `rebarYield`: the hinges hold twice what they held at 250 MPa) and the cage of a standing member where its
+    // concrete is gone to hold no more than its bars hold bare over that length (`cageHolds`); and again when the blocks a blow throws off a member's bars came to leave
+    // the bond zone round each bar on it (`bondShells`, `PartRuntime.clingingBox`: the cover round the bar stays as a lump, the rest of the block flies); and again when
+    // the weight a standing member carries through a place came to be that of its blocks still standing over it (`standingAbove`), not its length's share; and again
+    // when a hole came to say its round's caliber and how deep it went (`Hole.caliber`, `penetration`), met here with the members cast in blocks of the lines above
+    expect(hash).toBe('7da2e196e25231f97ed7a654686e52d482eb98d06c9b3259c0367fb83aa5b014')
   })
 })
