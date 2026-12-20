@@ -1090,7 +1090,13 @@ class Renderer implements DestructionRenderer {
   private forgetBound(objectId: string): void {
     const b = this.bounds.get(objectId)
     if (b) {
-      for (const pv of b.parts.values()) for (const mv of pv.meshes) this.fittedBoxes.delete(mv)
+      for (const pv of b.parts.values()) {
+        for (const mv of pv.meshes) {
+          this.fittedBoxes.delete(mv)
+          // a tube still asked of a mesh of the object is given up with it (CLAUDE.md §8)
+          this.visuals.forgetTube(mv)
+        }
+      }
       if (b.frozen) this.thawRoot(b)
     }
     this.loosed.delete(objectId)

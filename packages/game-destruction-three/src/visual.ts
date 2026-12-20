@@ -2159,8 +2159,19 @@ export class Visuals {
     } else this.rebuildHost(host)
   }
 
+  /**
+   * The tube asked of `mv` and not drawn yet given up: its build at the end of the batch, its job in the workers (cancelled, the answer thrown away) and its turn in
+   * `tubeQueue`. For a mesh restored or discarded: nothing is written later into a geometry no one frees, nor built for an object gone (CLAUDE.md §8).
+   */
+  forgetTube(mv: MeshVis): void {
+    this.tubeBuilds.delete(mv)
+    this.dropTube(mv)
+    delete mv.pendingTube
+  }
+
   /** Bring one mesh back to how it was when it was bound. */
   restoreMesh(mv: MeshVis): void {
+    this.forgetTube(mv)
     if (mv.merged) {
       this.restoreRanged(mv)
       return

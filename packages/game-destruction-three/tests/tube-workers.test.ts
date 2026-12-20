@@ -292,6 +292,37 @@ describe('a tube drawn in a worker (shapes.tube, CLAUDE.md §14)', () => {
     expect(checkDeferredQueue(queue(), fill)).toEqual({ ok: true, problems: [] })
   })
 
+  it('a cut restored before the worker answers: the job is cancelled and nothing is written into the clone gone or the mesh come back whole (CLAUDE.md §8)', async () => {
+    const there = build(true, coordinator())
+    const whole = bytesOf(there.mesh.geometry)
+    roundWith(there, [{ type: 'sever', object: 'pole', part: 'stretch', into: 'stretch.cut1', point: [0, 0.9, 0], normal: [0, 1, 0] } as unknown as DestructionEvent])
+    const visuals = (there.renderer as unknown as { visuals: Visuals }).visuals
+    const jobs = (visuals as unknown as { tubeJobs: Map<unknown, { abort: AbortController }> }).tubeJobs
+    expect(jobs.size, 'the stub and the side that went wait for their drawing').toBe(2)
+    const aborts = [...jobs.values()].map((job) => job.abort.signal)
+    const clone = there.mesh.parent!.children.find((o) => o !== there.mesh && (o as THREE.Mesh).isMesh) as THREE.Mesh
+    const cloneBuilds = countBuilds(clone)
+    there.renderer.restore('pole')
+    expect(jobs.size).toBe(0)
+    expect(aborts.every((signal) => signal.aborted)).toBe(true)
+    const meshBuilds = countBuilds(there.mesh)
+    await turns()
+    for (let i = 0; i < 70; i++) there.renderer.update(1 / 60)
+    expect(cloneBuilds.builds(), 'nothing drawn into the clone discarded').toBe(0)
+    expect(meshBuilds.builds(), 'nor into the mesh back whole').toBe(0)
+    expect(bytesOf(there.mesh.geometry)).toBe(whole)
+  })
+
+  it('an object unbound with a tube in the workers: the job is cancelled with it', () => {
+    const there = build(true, coordinator())
+    roundWith(there)
+    const visuals = (there.renderer as unknown as { visuals: Visuals }).visuals
+    const jobs = (visuals as unknown as { tubeJobs: Map<unknown, unknown> }).tubeJobs
+    expect(jobs.size).toBe(1)
+    there.renderer.unbind('pole')
+    expect(jobs.size).toBe(0)
+  })
+
   it('gives what the bodies are made of from the tube, not its drawing: the box of a cut tube is the same before its drawing comes and after', async () => {
     const there = build(true, coordinator())
     roundWith(there, [{ type: 'sever', object: 'pole', part: 'stretch', into: 'stretch.cut1', point: [0, 0.9, 0], normal: [0, 1, 0] } as unknown as DestructionEvent])
