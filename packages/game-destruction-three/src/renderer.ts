@@ -28,7 +28,7 @@ import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-str
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
 import { severMesh, unsever } from './sever-mesh'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
-import { craterTubeMesh, holeTubeMesh, isTubeGeometry } from './tube-hole'
+import { craterTubeMesh, holeTubeMesh, isTubeGeometry, type TubeBuild } from './tube-hole'
 import { builtSolidsOf, isPassable, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
 import { BodyFires } from './body-fires'
@@ -424,6 +424,13 @@ const SWEEP_CORE = 0.15
 const PRIMED_FIRE_RADIUS = 0.2
 
 /** The joints that tear and still hold two parts that are in different groups of the object: the pairs of parts that are about to go apart. */
+/**
+ * Events that leave the tubes a batch holds unbuilt (`Visuals.deferTube`): a round's hole (it builds those of its own part first when it finds its exit on the drawing),
+ * a block knocked out, also one that cuts (`severMesh` cuts the tube asked of the mesh, built once with the rest), and those that draw nothing on a mesh. Any other may read or replace a mesh's geometry, so the tubes are built before it.
+ */
+const leavesTubesWaiting = (ev: DestructionEvent): boolean =>
+  ev.type === 'hole' || ev.type === 'chip' || ev.type === 'damage' || ev.type === 'expose' || ev.type === 'ricochet' || ev.type === 'debris' || ev.type === 'stage'
+
 function tornPairsOf(state: ObjectState): Array<readonly [string, string]> {
   const groupOf = new Map<string, number>()
   state.groups.forEach((group, index) => group.forEach((part) => groupOf.set(part, index)))
@@ -2277,6 +2284,9 @@ class Renderer implements DestructionRenderer {
   }
 
   private applyEvent(ev: DestructionEvent): void {
+    // the tubes of the object a batch holds are built before any event of it that may read or replace a mesh's geometry (a cut, a break, a split, a mark laid on the
+    // drawn face): only the rounds' holes, the blocks they knock out and what draws nothing on a mesh wait for the end of the batch together
+    if (!leavesTubesWaiting(ev)) this.flushTubesOf(ev.object)
     this.staticDirty.add(ev.object)
     this.releaseBatched(ev.object)
     this.hitPoints.note(ev, this.time)
@@ -2630,6 +2640,8 @@ class Renderer implements DestructionRenderer {
     const n = this.worldDir(b, ev.hole.normal)
     const look = debrisLook(def, 'shot')
     const at = this.markedPoint(ev, b, ev.worldPoint)
+    // the exit is found on the drawn wall: a tube of the part waiting to be built with the rounds before is built first
+    if (ev.exitPoint) this.visuals.flushTubes(pv.meshes)
     const exit = ev.exitPoint ? this.drawnExit(pv, at, this.markedPoint(ev, b, ev.exitPoint)) : undefined
     const round: RoundOfHole = { through: ev.hole.through, ...(ev.direction ? { direction: ev.direction } : {}), ...(ev.energyLeft === undefined ? {} : { energy: ev.energyLeft }) }
     // a part drawn as a tube (a spun pole) takes the round as a crater in its wall where it went in and a wider scab where it came out, not a mark on its face
@@ -3089,15 +3101,25 @@ class Renderer implements DestructionRenderer {
       if (mv) byMesh.set(mv, [...(byMesh.get(mv) ?? []), unit])
     }
     let changed = false
-    for (const [mv, blocks] of byMesh) if (holeTubeMesh(this.THREE, mv, blocks, ev.fragments[0]?.velocity)) changed = true
+    for (const [mv, blocks] of byMesh) if (holeTubeMesh(this.THREE, mv, blocks, ev.fragments[0]?.velocity, this.tubeBuild)) changed = true
     if (changed) this.staticDirty.add(ev.object)
     return true
   }
 
+  /** Builds the tubes of the meshes of `objectId` a batch holds (`Visuals.flushTubes`). */
+  private flushTubesOf(objectId: string): void {
+    if (!this.visuals.holdsTubes()) return
+    const b = this.bounds.get(objectId)
+    if (b) for (const pv of b.parts.values()) this.visuals.flushTubes(pv.meshes)
+  }
+
+  /** How the tubes are built again with new gaps: once at the end of the batch of events (`Visuals.deferTube`). */
+  private readonly tubeBuild: TubeBuild = (mv, build) => this.visuals.deferTube(mv, build)
+
   /** A round's crater (or its scab, `exit`) in the wall of the tube of `pv` nearest the point (`craterTubeMesh`); false when `pv` is not drawn as a tube there. */
   private craterTube(pv: PartVis, point: Vec3, hole: Hole, exit: boolean): boolean {
     const mv = this.nearestMesh(pv, new this.THREE.Vector3(point[0], point[1], point[2]))
-    return !!mv && craterTubeMesh(this.THREE, mv, point, hole.diameter, exit, hole)
+    return !!mv && craterTubeMesh(this.THREE, mv, point, hole.diameter, exit, hole, this.tubeBuild)
   }
 
   /**
@@ -3143,7 +3165,7 @@ class Renderer implements DestructionRenderer {
   private sever(pv: PartVis, object: string, severed: { readonly point: Vec3; readonly normal: Vec3 }): void {
     let changed = false
     for (const mv of pv.meshes) {
-      if (!severMesh(this.THREE, mv, severed.point, severed.normal)) continue
+      if (!severMesh(this.THREE, mv, severed.point, severed.normal, this.tubeBuild)) continue
       changed = true
       this.visuals.clearDecalsPast(mv, severed.point, severed.normal)
     }
