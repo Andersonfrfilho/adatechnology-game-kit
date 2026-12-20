@@ -104,6 +104,24 @@ Civilians are a literal port of the game's survivors on the block (`jogo.js` G 6
 without the rig; the vultures of G 66700-66708 and the live map's ring of birds of the Bancada de Hordas (G 53609-53615). Two goldens replay them
 with the horde: `game-crowd-civilians.json` (3 scenes) and `game-crowd-herd.json`.
 
+## People walking a street
+
+```ts
+import { createPedestrianFlow, WALKERS, STREET_KINDS } from '@adatechnology/game-crowd'
+
+const flow = createPedestrianFlow({ seed: 1, count: 30, street: { centre: [0, 14], length: 20, width: 7 } })
+flow.setExternal({ x, z, vx, vz, yaw, mass: 78, radius: 0.22 }) // the player, every frame (or null)
+for (const bump of flow.step(dt)) if (bump.b === 'player') player.push(bump.bump.b) // a fixed step inside: the same seed, the same bumps at any frame rate
+flow.agents[i] // x, z, vx, vz, yaw, state ('walking' | 'twist' | 'stagger' | 'fall' | 'staring'), reaction, lookAt
+flow.stats // bumps, playerBumps, twists, staggers, falls, stares
+```
+
+N walkers cross a street each to a destination on another edge (along it, across, on the diagonals), look ahead (time and distance of closest approach, within their field of view) and step round each other; lapses of attention (`distractedChance`) and bodies coming from behind make the avoidance fail, and the bodies that touch bump (`skeleton.bumpOf` of `game-characters`: the jolt, the stumble or the fall of each, the one who bumps included). The one bumped looks at the other and now and then stops and stares (`BUMP_RULES.stareChance`). The separation is the horde's (`CROWD_DEFAULTS.numbers.separation`, `separationPush`); the walk to a destination, the look ahead and the lapses are new (the horde wanders and pauses). Numbers: `PEDESTRIAN_DEFAULTS` (chosen).
+
+**Point of extension (hordes, undead types, a rush):** the flow names no body and no behaviour. `kinds` are the bodies (mass, shoulders, speed range, share: a drawing maps `kind.id` to a body) and `behaviour` (`PedestrianBehaviour`: `goalOf`, `speedOf`, `anticipates`) what each one wants; `WALKERS` is the street's. A horde is a behaviour whose goal is the target and that does not anticipate, a rush one whose speed is a run and whose goal is away from the danger; the bumps, the reactions and the counts stay as they are.
+
+Measured on the mannequin street (`examples/characters-test-area/esbarroes.mjs`, `docs/desempenho-pedestres-esbarroes.md`): the flow costs 0.08 ms a frame with 10 walkers and 1.8 ms with 60; the bodies are what costs.
+
 ## Physics: a dense horde and the chain of a blast
 
 `CrowdOptions.physics` is off by default and then the horde is the game's, bit for bit (the team goldens run with it off). `CROWD_PHYSICS_DEFAULTS` turns everything on:

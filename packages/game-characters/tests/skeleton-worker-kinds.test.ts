@@ -45,6 +45,21 @@ describe('the skeleton’s solves in a worker (CLAUDE.md §14)', () => {
     expect(report.problems).toEqual([])
   }, 180000)
 
+  it('solves the steps of a stumble (a shove\'s, a bump\'s) in a worker_threads worker to the same bytes as on the main thread, and as the body solves them itself', async () => {
+    const planOf = (way: readonly [number, number], steps: number): pure.Stepping => pure.shoveRecoveryOf(way, { kind: 'stagger', ratio: steps / 3, margin: 1, steps, hard: false, side: pure.shoveSideOf(way) })!.steps
+    const samples: pure.SteppingKeysJob[] = [
+      { measures: MAN, plan: planOf([0, -1], 3) },
+      { measures: WOMAN, plan: planOf([1, 0], 1) },
+      { measures: OLD, plan: planOf(pure.shoveSectorWay(3), 2) },
+    ]
+    const report = await checkTaskKind(pure.steppingKeysKind, samples, [nodeSpawn(WORKER)])
+    expect(report.problems).toEqual([])
+    // the kernel's keys are the body's own (`steppingKeysOf` on its skeleton)
+    expect(firstDifference(structuredClone(pure.solveSteppingKeys(samples[1]!)).keys, pure.steppingKeysOf(pure.buildSkeleton(WOMAN), samples[1]!.plan))).toBeNull()
+    expect(pure.steppingKeysKind.id).toBe(WORKER_KIND_ID.CHARACTER_STEPPING_KEYS)
+    expect(pure.steppingKeysKind.lane).toBe(WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_STEPPING_KEYS].lane)
+  }, 180000)
+
   it('gives a body the same kick clip seeded from the kernel as solved on its own skeleton', () => {
     for (const clip of ['kick_front_R', 'kick_side_L_southpaw']) {
       const seeded = pure.buildSkeleton(WOMAN)

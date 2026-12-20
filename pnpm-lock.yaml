@@ -516,6 +516,9 @@ importers:
       '@adatechnology/game-contracts':
         specifier: workspace:^
         version: link:../game-contracts
+      '@adatechnology/game-crowd':
+        specifier: workspace:^
+        version: link:../game-crowd
       '@adatechnology/game-fluids':
         specifier: workspace:^
         version: link:../game-fluids

@@ -247,6 +247,16 @@ export const shoveSectorWay = (index: number): readonly [number, number] => {
 }
 
 /**
+ * The steps of a stumble of `count` steps toward sector `sector` (`shoveSectorWay`): what a body solves once per way and count and plays for any push rounded to that sector (a shove's or a
+ * bump's: the steps' length depends on the count alone, `shoveRecoveryOf`), so the clip and where it leaves the body are the same for every push of that sector and count.
+ */
+export const shoveSectorPlanOf = (sector: number, count: number, rules: ShoveRules = SHOVE_RULES): Stepping => {
+  const way = shoveSectorWay(sector)
+  const outcome: ShoveOutcome = { kind: 'stagger', ratio: count / rules.maxSteps, margin: 1, steps: count, hard: false, side: shoveSideOf(way, rules) }
+  return shoveRecoveryOf(way, outcome, rules)!.steps
+}
+
+/**
  * The push of a body at another (owner, 2026-12-20: "os NPCs lutadores também podem empurrar para abrir distância quando estão colados"): the impulse (N s) a shove gives, by who throws it, and when
  * a body in a fight throws one. Chosen: the player's is a firm two-handed push, a trained fighter's is as firm, an untrained one's is weaker.
  */

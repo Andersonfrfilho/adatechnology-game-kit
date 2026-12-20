@@ -1,3 +1,5 @@
+import { bumpOutcomeOf, bumpTwistOf } from './bump'
+import type { BumpTwist } from './bump'
 import { compileSequence, samplePose } from './demo-sequences'
 import { groundAnimationsOf, groundKeysReady, groundOf, placeGroundFrame } from './ground/clips'
 import type { GroundAnimation } from './ground/clips'
@@ -8,7 +10,8 @@ import type { Skeleton } from './skeleton'
 
 /**
  * Falls and staggers (owner, 2026-12-19), one contract for every cause that takes a body off its feet: a sweep (`sweep`, made now), a shove (`shove`, made now: a weak one makes the body stumble, a strong one or a body with no base falls with the hands taking the fall), a
- * knockout (`knockout`: limp, nothing breaks the fall, made now) and a bump (`bump`: shoulder against shoulder walking or running). `fallOf` answers how a body goes down and gets up (the ground clips it
+ * knockout (`knockout`: limp, nothing breaks the fall, made now) and a bump (`bump`: shoulder against shoulder walking or running, made now: a light one is a jolt of the trunk the body walks through, a harder one
+ * the shove's stumble or fall, `bump.ts`). `fallOf` answers how a body goes down and gets up (the ground clips it
  * plays, the rate of the way down, how long it lies); `staggerOf` answers the stumble a body recovers from (a small force, a lucky sweep). A cause not made yet answers null: the caller keeps the
  * body on its feet. Plain data and the body's own ground clips (`skeleton/ground`); no drawing.
  *
@@ -19,7 +22,7 @@ import type { Skeleton } from './skeleton'
 /** What takes a body off its feet. */
 export type FallCause = 'sweep' | 'shove' | 'knockout' | 'bump'
 /** The causes `fallOf` and `staggerOf` make now (the others are the contract's, still to be made: they answer null). */
-export const FALL_CAUSES_MADE: readonly FallCause[] = ['sweep', 'knockout', 'shove']
+export const FALL_CAUSES_MADE: readonly FallCause[] = ['sweep', 'knockout', 'shove', 'bump']
 
 /**
  * A fall or a stagger asked for: the way the body is thrown (`direction`, x and z of the body's own frame: +x its left, +z its front; not normalised), the `cause`, and its `energy` (0 to 1: how
@@ -31,6 +34,8 @@ export type FallRequest = {
   readonly energy: number
   /** How the body stands and how tired it is (a shove's threshold reads it: `shoveOutcomeOf`); at ease and fresh when left out. */
   readonly balance?: ShoveBalance
+  /** A bump's turn of the trunk (signed share of `BUMP_RULES.twist`: + the front to the body's left), from the friction at the shoulder (`bumpOf`); none when left out. */
+  readonly spin?: number
 }
 
 /** The numbers measured for a fall (CMU 90_17, 90_18): the pelvis under `pelvisBelow` of the stature `within` seconds after the body leaves its feet. */
@@ -101,14 +106,17 @@ export type StaggerPlan = {
   readonly trunk: Readonly<Record<string, number>>
   readonly seconds: number
   readonly request: FallRequest
-  /** A shove's stumble: the steps to take, the arms and the trunk laid over the pose (`shoveRecoveryOf`); none for a sweep's. */
+  /** A shove's stumble (and a bump's that steps): the steps to take, the arms and the trunk laid over the pose (`shoveRecoveryOf`); none for a sweep's. */
   readonly recovery?: ShoveRecovery
+  /** A bump's jolt (a light bump: the body walks through it, no steps): the trunk's turn and lean over the pose and its timing (`bumpTwistOf`). */
+  readonly twist?: BumpTwist
 }
 
 /** The ground clips a fall for `request` plays (`FALL_CLIPS` for a sweep, `KNOCKOUT_CLIPS` by side for a knockout), or null for a cause not made yet. */
 export const fallClipsOf = (request: Pick<FallRequest, 'cause' | 'direction'> & Partial<Pick<FallRequest, 'energy' | 'balance'>>): { readonly down: string; readonly up: string } | null => {
   if (request.cause === 'knockout') return KNOCKOUT_CLIPS[knockoutSideOf(request.direction)]
-  if (request.cause === 'shove') {
+  if (request.cause === 'shove' || request.cause === 'bump') {
+    // a bump that fells goes down as a shove does (the same threshold: `bumpOutcomeOf` reads `shoveOutcomeOf`)
     const outcome = shoveOutcomeOf(request.energy ?? 1, request.direction, request.balance)
     return outcome.kind === 'fall' ? SHOVE_CLIPS[shoveClipKeyOf(outcome.side, outcome.hard)] : null
   }
@@ -118,7 +126,7 @@ export const fallClipsOf = (request: Pick<FallRequest, 'cause' | 'direction'> & 
 /** Every ground clip a fall of `cause` may play (a knockout: each side's): what a caller asks off the frame ahead of the fall. */
 export const fallClipIdsOf = (cause: FallCause, side?: ShoveSide): readonly string[] => {
   if (cause === 'knockout') return Object.values(KNOCKOUT_CLIPS).flatMap((clips) => [clips.down, clips.up])
-  if (cause === 'shove') {
+  if (cause === 'shove' || cause === 'bump') {
     // one way's clips (a back shove's are the seat and the flat fall), or every way's
     const keys = side === undefined ? (Object.keys(SHOVE_CLIPS) as (keyof typeof SHOVE_CLIPS)[]) : side === 'back' ? (['back', 'flat'] as const) : [side]
     return [...new Set(keys.flatMap((key) => [SHOVE_CLIPS[key].down, SHOVE_CLIPS[key].up]))]
@@ -156,7 +164,7 @@ export const fallRateOf = (skeleton: Skeleton, clip: string = FALL_CLIPS.down): 
 export const fallOf = (skeleton: Skeleton, request: FallRequest): FallPlan | null => {
   const clips = fallClipsOf(request)
   if (!clips || !FALL_CAUSES_MADE.includes(request.cause)) return null
-  return { down: clips.down, up: clips.up, rate: fallRateOf(skeleton, clips.down), lie: request.cause === 'knockout' ? KNOCKOUT_LIE : request.cause === 'shove' ? SHOVE_LIE : FALL_LIE, request }
+  return { down: clips.down, up: clips.up, rate: fallRateOf(skeleton, clips.down), lie: request.cause === 'knockout' ? KNOCKOUT_LIE : request.cause === 'shove' || request.cause === 'bump' ? SHOVE_LIE : FALL_LIE, request }
 }
 
 /**
@@ -170,8 +178,20 @@ const SWEEP_STAGGER = {
   seconds: 0.75,
 } as const
 
-/** The stumble a body recovers from for `request` (`StaggerPlan`), or null for a cause not made yet (a knockout never staggers: the body is down or not; a shove staggers when it is under the body's margin and over a braced body's standing firm: `shoveOutcomeOf`). `leg` names the leg that goes when the caller knows it (the swept foot). */
+/** The stumble a body recovers from for `request` (`StaggerPlan`), or null for a cause not made yet (a knockout never staggers: the body is down or not; a shove staggers when it is under the body's margin and over a braced body's standing firm: `shoveOutcomeOf`; a bump under `BUMP_RULES.twistBelow` of the margin is a jolt, `twist`, above it the shove's steps). `leg` names the leg that goes when the caller knows it (the swept foot). */
 export const staggerOf = (request: FallRequest, leg?: 'L' | 'R'): StaggerPlan | null => {
+  if (request.cause === 'bump') {
+    // a bump: a jolt the body walks through (no steps), the shove's stumble, or nothing (a fall, or not felt)
+    const outcome = bumpOutcomeOf(request.energy, request.direction, request.balance, request.spin ?? 0)
+    if (outcome.kind === 'twist') {
+      const twist = bumpTwistOf(request.direction, outcome)
+      return { leg: request.direction[0] >= 0 ? 'R' : 'L', hit: {}, other: {}, trunk: twist.angles, seconds: twist.seconds, request, twist }
+    }
+    if (outcome.kind !== 'stagger') return null
+    const recovery = shoveRecoveryOf(request.direction, { kind: 'stagger', ratio: outcome.ratio, margin: outcome.margin, steps: outcome.steps, hard: false, side: outcome.side })
+    if (!recovery) return null
+    return { leg: recovery.first, hit: {}, other: {}, trunk: recovery.trunk, seconds: recovery.end, request, recovery }
+  }
   if (request.cause === 'shove') {
     // a shove that fells or that the body stands firm against is not a stumble
     const recovery = shoveRecoveryOf(request.direction, shoveOutcomeOf(request.energy, request.direction, request.balance))
