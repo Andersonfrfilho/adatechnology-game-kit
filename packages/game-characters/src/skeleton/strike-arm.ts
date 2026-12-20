@@ -14,6 +14,25 @@ import type { PosedSkeleton, Skeleton } from './skeleton'
 const AIM_PASSES = 4
 const AIM_TOLERANCE = 0.002
 
+/** How far to the side of the chest's front an aim is taken (degrees, either way, in the floor plane): past it the blow goes straight ahead, never round the body. */
+export const STRIKE_AIM_CONE = 60
+
+/**
+ * The aim kept inside the cone in front of the chest (`cone` degrees either side of straight ahead, the body's frame, +z forward): inside it, the aim itself; outside, the same height and
+ * distance on the floor straight ahead. Written to `out`; answers whether the aim was moved.
+ */
+export const aimInConeOf = (aim: ArrayLike<number>, out: Float64Array, cone: number = STRIKE_AIM_CONE): boolean => {
+  const x = aim[0]!
+  const z = aim[2]!
+  out[0] = x
+  out[1] = aim[1]!
+  out[2] = z
+  if (Math.abs(Math.atan2(x, z)) * (180 / Math.PI) <= cone) return false
+  out[0] = 0
+  out[2] = Math.hypot(x, z)
+  return true
+}
+
 export type StrikeArm = {
   readonly side: Side
   /** How far the knuckles go from the shoulder at most (metres): the arm straight, as the reference pose holds it, a hair short so the elbow keeps a trace of its bend. */
@@ -42,12 +61,16 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
   const wristAt = new Float64Array(3)
   const wristTurn = new Float64Array(4)
   const at = new Float64Array(3)
+  const inCone = new Float64Array(3)
   return {
     side,
     reach,
     knuckle: at,
     reset: () => ik.reset(),
-    aim(pose, stand, aim, weight, contactKnuckle) {
+    aim(pose, stand, wide, weight, contactKnuckle) {
+      // an aim beside or behind the body is not followed by the arm (it would cross the body's own trunk): the blow goes straight ahead
+      aimInConeOf(wide, inCone)
+      const aim = inCone
       poseSkeleton(skeleton, pose, posed, stand)
       poseSkeleton(skeleton, pose, free, false)
       // the solve is the skeleton's own frame, its root where the pose puts it: the two differ by a lift
