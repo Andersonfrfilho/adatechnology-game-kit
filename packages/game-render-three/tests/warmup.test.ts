@@ -202,6 +202,19 @@ describe('ProgramWarmup.warmUp', () => {
     expect(scene.fog).toBeNull()
   })
 
+  it('names the programs linked after warmUp by their three.js cache key', () => {
+    const { renderer, context, programs } = fakeRenderer()
+    const warmup = createProgramWarmup(THREE)
+    warmup.warmUp(renderer, new THREE.Scene(), new THREE.PerspectiveCamera())
+    expect(warmup.linkedKeysSince(renderer)).toEqual([])
+    const shock = {} as WebGLProgram
+    const gone = {} as WebGLProgram
+    programs.push({ program: shock, cacheKey: 'shock-shell,fog:none' })
+    context.linkProgram(shock)
+    context.linkProgram(gone)
+    expect(warmup.linkedKeysSince(renderer)).toEqual(['shock-shell,fog:none', '(program no longer held)'])
+  })
+
   it('refuses an instanced shadow caster with a depth material but no distance material', () => {
     const scene = new THREE.Scene()
     const { renderer } = fakeRenderer()

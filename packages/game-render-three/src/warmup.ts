@@ -50,7 +50,7 @@ function chunksOf<TItem>(items: readonly TItem[], size: number): TItem[][] {
 const WARM_FOG_DENSITY = 0.01
 const WARM_FOG_FAR = 100
 
-type LinkCounter = { count: number }
+type LinkCounter = { count: number; readonly programs: WebGLProgram[] }
 type BuiltProbe = { readonly probe: WarmupProbe; readonly built: ReturnType<WarmupProbe['build']> }
 
 function register<TItem>(items: Set<TItem>, item: TItem): () => void {
@@ -62,13 +62,15 @@ function countLinks(context: WarmupContext, counters: WeakMap<WarmupContext, Lin
   const existing = counters.get(context)
   if (existing !== undefined) {
     existing.count = 0
+    existing.programs.length = 0
     return
   }
-  const counter: LinkCounter = { count: 0 }
+  const counter: LinkCounter = { count: 0, programs: [] }
   counters.set(context, counter)
   const original = context.linkProgram.bind(context)
   context.linkProgram = (program) => {
     counter.count++
+    counter.programs.push(program)
     original(program)
   }
 }
@@ -407,6 +409,11 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
     },
     linkedSince(renderer) {
       return linkCounters.get(renderer.getContext())?.count ?? 0
+    },
+    linkedKeysSince(renderer) {
+      const linked = linkCounters.get(renderer.getContext())?.programs ?? []
+      const known = (renderer.info.programs ?? []) as ReadonlyArray<{ program?: WebGLProgram; cacheKey?: string }>
+      return linked.map((program) => known.find((each) => each.program === program)?.cacheKey ?? '(program no longer held)')
     },
   }
 }
