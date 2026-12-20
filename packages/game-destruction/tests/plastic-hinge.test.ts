@@ -125,12 +125,9 @@ describe('the steel left across a cut holds what stood above it as a plastic hin
     expect(grenade.chips.length, 'it crushes the face it went off on').toBeGreaterThan(0)
     expect(blast(0.5, 200000).chips, 'half a metre off: nothing comes out').toEqual([])
     expect(blast(2, 200000).chips).toEqual([])
-    // 0.76 kg of C4 in contact: 0.29 m/kg^(1/3), at the thick end of that series: the face it crushes takes the section where it went off
-    const near = blast(0.135, 345600, 0.76).yields
-    expect(near.length, 'C4 in contact cuts it').toBeGreaterThan(0)
-    for (const y of near) expect(Math.abs(y.point[1] - 0.8), 'at the height of the charge').toBeLessThan(0.3)
-    // the blast bares the bars a band or two up and down from the charge: pressed, they buckle over that length (`barsMoment`), and still hold the 200 kg above upright
-    expect(near[0]!.moment, 'the bars still hold it: it does not drop off them').toBeGreaterThan(3000)
+    // 0.76 kg of C4 in contact crushes its near face and no more: its blocks no longer run through the section from the +x face (`unitDepth`), and the crater alone
+    // leaves the section standing, as on every face (`member-blast-local.test.ts`)
+    expect(blast(0.135, 345600, 0.76).yields, 'C4 in contact, its near face crushed').toEqual([])
     expect(blast(0.5, 345600, 0.76).yields, 'C4 half a metre off: no cut').toEqual([])
   })
 })

@@ -4757,12 +4757,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }
   }
 
-  /** How deep the blocks of a member worn where it is hit are cast (`units.size[2]`, `wornLocally`): shallower than the member, its grid is layered across it (`unitGrid`). */
-  const unitDepth = (p: PartRT): number | undefined => (wornLocally(p) ? unitsOf(p).size[2] : undefined)
+  /**
+   * How deep the blocks of a member worn where it is hit are cast (`wornLocally`): as deep as they are wide across its face (the lesser of `units.size[0]` and
+   * `[1]`), so the grid is layered across its thickness (`unitGrid`) in blocks as wide as those across its width. A tube's are as deep as its wall (`units.size[2]`). Cast as deep as the member (`units.size[2]`),
+   * a charge on the face across its thin axis met every block of the section at once and one on the other face a single row: the same charge cut it from one
+   * side and not from the other.
+   */
+  const unitDepth = (p: PartRT): number | undefined => (wornLocally(p) ? (ringOf(p) ? unitsOf(p).size[2] : Math.min(unitsOf(p).size[0], unitsOf(p).size[1])) : undefined)
+
+  /** A solid member worn where it is hit: its grid is shared out evenly across its section (`unitGrid`'s `even`). A tube keeps the grid its wall is picked from (`ringCells`). */
+  const solidMember = (p: PartRT): boolean => wornLocally(p) && !ringOf(p)
 
   const gridOf = (p: PartRT): UnitCell[] => {
     let grid = unitGrids.get(p)
-    if (!grid) unitGrids.set(p, (grid = ringCells(p, unitGrid(p.dims, p.thin, unitsOf(p), BREACH_GRID_CAP, unitDepth(p)))))
+    if (!grid) unitGrids.set(p, (grid = ringCells(p, unitGrid(p.dims, p.thin, unitsOf(p), BREACH_GRID_CAP, unitDepth(p), solidMember(p)))))
     return grid
   }
 
@@ -7354,7 +7362,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** The units of the part that are still there (the opening of a breach is already gone), as a fragment plan. */
   const unitFragmentPlan = (p: PartRT, cap: number): PlannedFragment[] => {
-    const grid = unitGrid(p.dims, p.thin, unitsOf(p), cap, unitDepth(p))
+    const grid = unitGrid(p.dims, p.thin, unitsOf(p), cap, unitDepth(p), solidMember(p))
     const op = p.st.opening
     const cells = op ? cellsOutside(grid, p.thin, toLocal(p.pos, p.q, op.center), op.radius) : grid
     const [u, v] = planeAxes(p.thin)

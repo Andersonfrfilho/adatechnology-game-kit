@@ -17,9 +17,10 @@ export const BREACH_GRID_CAP = 4096
  * Every unit of the wall laid in `bond`: rows along the plane's second axis, running bond shifts odd rows by half a unit, edge units are cut to
  * the wall. More than `cap` units are merged into bigger ones (the same bond) so a whole wall stays a drawable number of fragments.
  * With `depth` shallower than the part, each unit is also cut across its thickness in layers about that deep (the thickness shared out evenly): a block of a
- * thick member broken off by a round is its cover, not a tunnel through it. Without it a unit spans the whole thickness, as a brick does a wall.
+ * thick member broken off by a round is its cover, not a tunnel through it. Without it a unit spans the whole thickness, as a brick does a wall. `even` shares the
+ * width and height out evenly among the units as well, with no cut unit at one edge.
  */
-export const unitGrid = (dims: Vec3, thin: number, units: Pick<PartUnits, 'size' | 'bond'>, cap: number, depth?: number): UnitCell[] => {
+export const unitGrid = (dims: Vec3, thin: number, units: Pick<PartUnits, 'size' | 'bond'>, cap: number, depth?: number, even = false): UnitCell[] => {
   const [u, v] = planeAxes(thin)
   let unitU = Math.min(units.size[0], dims[u]), unitV = Math.min(units.size[1], dims[v])
   const rowsFor = (h: number): number => Math.ceil(dims[v] / h - 1e-9)
@@ -29,8 +30,18 @@ export const unitGrid = (dims: Vec3, thin: number, units: Pick<PartUnits, 'size'
     unitU = Math.min(unitU * merge, dims[u])
     unitV = Math.min(unitV * merge, dims[v])
   }
+  // `even`: the width and height shared out evenly too, as the thickness is (a solid member): no cut edge unit on one side only, so its section is cut alike from every face
+  if (even) {
+    const even = (span: number, unit: number): number => {
+      // half a unit over rounds up: a 15 cm member of 10 cm blocks is two of 7.5 cm (in floating point 0.15 / 0.1 is a hair under 1.5)
+      const n = Math.max(1, Math.round(span / unit + 1e-6))
+      return Math.abs(n * unit - span) > 1e-9 ? span / n : unit
+    }
+    unitU = even(dims[u], unitU)
+    unitV = even(dims[v], unitV)
+  }
   // as many layers as blocks that deep fit, the thickness shared out evenly among them: no sliver of a layer left at the back
-  const layers = depth !== undefined && depth > 0 && depth < dims[thin] - 0.01 ? Math.max(1, Math.round(dims[thin] / depth)) : 1
+  const layers = depth !== undefined && depth > 0 && depth < dims[thin] - 0.01 ? Math.max(1, Math.round(dims[thin] / depth + 1e-6)) : 1
   const cells: UnitCell[] = []
   for (let row = 0; row < rowsFor(unitV); row++) {
     const v0 = -dims[v] / 2 + row * unitV, v1 = Math.min(v0 + unitV, dims[v] / 2)
