@@ -96,6 +96,13 @@ const rotatedY = (q: Float64Array, o: number, x: number, y: number, z: number): 
 }
 
 const smooth = (u: number): number => u * u * (3 - 2 * u)
+/**
+ * The share of the swing at each end over which the foot only rises off its place or comes down onto it: its place along the travel eases from where it lifted to where it lands between these ends. Eased over
+ * the whole swing (the height on sin squared, flat at both ends), the foot glided the last 2 to 3 cm of its way within 4 mm of the floor at the gallop's pace, a skate onto the landing; with a tenth at each end
+ * held, the foot is over its spot while it is still 5 mm up (a tenth of the swing up the sine squared of a 5 cm clearance), and comes down onto it.
+ */
+const SWING_HELD = 0.1
+const travelShare = (s: number): number => smooth(Math.min(1, Math.max(0, (s - SWING_HELD) / (1 - 2 * SWING_HELD))))
 
 /** Where one foot is in the cycle: along the travel axis from the pelvis, its height over the floor, and whether it is in contact (`q`: the cycle since it landed; `own`: its stance; `landed`: its place at the landing). */
 type Foot = { readonly u: number; readonly lift: number; readonly contact: boolean; readonly swing: number; readonly hold: number }
@@ -104,7 +111,7 @@ const footAt = (gait: SideGait, hip: number, p: number, land: number, landed: nu
   const q = (((p - land) % 1) + 1) % 1
   if (q <= stance) return { u: landed - stride * q, lift: 0, contact: true, swing: 0, hold: smooth(Math.min(1, q / HOLD_RAMP, (stance - q) / HOLD_RAMP)) }
   const s = (q - stance) / (1 - stance)
-  return { u: landed - stride * q + stride * smooth(s), lift: gait.clearanceOfHipHeight * hip * Math.sin(Math.PI * s) ** 2, contact: false, swing: s, hold: 0 }
+  return { u: landed - stride * q + stride * travelShare(s), lift: gait.clearanceOfHipHeight * hip * Math.sin(Math.PI * s) ** 2, contact: false, swing: s, hold: 0 }
 }
 
 /** The two feet at phase `p`: the lead's and the trail's. */

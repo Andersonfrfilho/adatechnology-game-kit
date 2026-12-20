@@ -463,7 +463,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** Where the room put the feet last frame, and whether the body went backwards (the gait then plays backwards: the clips walk forward). */
   let feet: { x: number; z: number } | null = null
   let backwards = false
-  /** The way the feet went, in the body's frame, smoothed (`TRAVEL_FOLLOW`): along its front and to its left, a unit vector. */
+  /**
+   * The way the feet went, in the body's frame, smoothed (`TRAVEL_FOLLOW`): along its front and to its left, the running mean of the unit steps (not normalized: a reversal, W to S or A to D,
+   * shortens it through zero instead of turning it round through the side; normalized every frame it did, the rounding left over across the travel grown to a whole side walk in two seconds
+   * of a straight S, and the side clip played under a body walking straight back: its planted foot slid 10 cm).
+   */
   const travel = { front: 1, left: 0 }
   /** The side the body goes to while it goes sideways (kept between `SIDE_SWITCH`), and the sideways clip playing with its weight. */
   let sideToward: 'left' | 'right' = 'left'
@@ -689,9 +693,6 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           const follow = 1 - Math.exp(-dt / TRAVEL_FOLLOW)
           travel.front += (way.front - travel.front) * follow
           travel.left += (way.left - travel.left) * follow
-          const length = Math.hypot(travel.front, travel.left)
-          travel.front /= length
-          travel.left /= length
         }
       }
       feet = { x: root.position.x, z: root.position.z }
@@ -709,11 +710,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const gaitStride = speeds[choice.id] * playing.compiled.sequence.duration
         const sideStride = sideStrides.get(id)
         if (side && sideStride) {
-          const blend = sideBlendOf(travel.front, travel.left, { gait: gaitStride, side: sideStride })
+          const length = Math.hypot(travel.front, travel.left)
+          const blend = sideBlendOf(travel.front / length, travel.left / length, { gait: gaitStride, side: sideStride })
           sideWeight = blend.side
           sideOffset = variant === 'right' ? 0.5 : 0
           // the shared phase advances so that the blended feet go back at the speed of the body: the gait clip's own rate is that phase's, over its duration
-          rate = Math.min(MAX_RATE, Math.max(MIN_RATE, state.speed * blend.perMetre * playing.compiled.sequence.duration))
+          // the rate is the gait clip's; the sideways clip plays at it times its duration over the gait's (the gallop's 0.62 s against the run's 0.7), so the bounds hold the rate the blend shows
+          const shown = blend.gait + (blend.side * side.sequence.duration) / playing.compiled.sequence.duration
+          rate = Math.min(MAX_RATE / shown, Math.max(MIN_RATE / shown, state.speed * blend.perMetre * playing.compiled.sequence.duration))
           if (id !== sideClip) {
             if (sideClip !== null && sideWeight > 0.1) {
               from.set(pose)

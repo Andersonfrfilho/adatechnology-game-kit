@@ -126,7 +126,8 @@ describe('the player body goes sideways', () => {
   }, SLOW)
 
   // The forward walk measures about 1.8 cm by this ruler (the heel and the toe roll under the ankle), so 2 cm is the bar for the walks.
-  // The gallop plays at the rate cap (twice its natural speed at the room's sideways run), the roll is faster, and it reads 2.4 cm: 3 cm there. The backward walk is the old reversed walk (2.3 cm).
+  // The gallop plays at twice its natural speed at the room's sideways run (the rate cap, held on the rate the sideways clip shows: 0.5 cm measured, 2026-12-20), the roll is faster: 3 cm there.
+  // The backward walk is the old reversed walk (2.0 cm); the side clip never comes in under it (it did, 10 cm, while the travel's direction was normalized through its reversal).
   it.each([
     ['sideways', ['KeyA'], 0.02],
     ['diagonally', ['KeyW', 'KeyD'], 0.02],
