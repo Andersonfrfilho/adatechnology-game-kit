@@ -56,3 +56,9 @@ export const mirrorKeysOf = (keys: readonly SequenceKey[]): SequenceKey[] => key
  */
 export const handedAnimationOf = <T extends BodyAnimation>(animation: T, lead: Side): T =>
   lead === 'L' || !isHandedClip(animation.id) ? animation : { ...animation, keys: mirrorKeysOf(animation.keys) }
+
+/**
+ * The fighting guard (`fight_guard`) with the lead on `lead`'s side: the clip is the orthodox guard (the left fist and the left foot ahead); a southpaw (`R`) stands in its mirror (`handedAnimationOf`,
+ * the one mirror of the clips: left and right swap, the spine's twist turns the other way, the root's sideways shift too). The strikes are mirrored the same way (`handedness.ts`). Its id is `<id>_southpaw`.
+ */
+export const fightGuardOf = (guard: BodyAnimation, lead: Side): BodyAnimation => (lead === 'L' ? guard : { ...handedAnimationOf(guard, lead), id: `${guard.id}_southpaw` })

@@ -98,6 +98,9 @@ describe('the cast of the bodies about', () => {
     expect(castingOf('body_1', 0, 1).lead).toBe('R')
     expect(castingOf('body_1', 0, 0).lead).toBe('L')
   })
+  it('the named bodies of the area are right-handed, whatever the sort', () => {
+    for (const id of ['average_f', 'child', 'elder_m', 'tall_m', 'strong_m']) for (const seed of [0, 1, 2, 3]) expect(castingOf(id, seed, 1).lead, id).toBe('L')
+  })
   it('the room\'s punch with the lead hand is the jab: the left hand orthodox, the right hand southpaw', () => {
     expect(fightMoveOf('punch_right', { hand: 'left' })).toBe('jab')
     expect(fightMoveOf('punch_right', { hand: 'right' })).toBe('punch_right')

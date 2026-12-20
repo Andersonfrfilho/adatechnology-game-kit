@@ -197,9 +197,11 @@ export const createFight = (options: FightOptions): Fight => {
   const fists = new Map<string, FistOf>()
   const feet = new Map<string, FootOf>()
   let leading: pure.Side = options.lead?.() ?? 'L'
-  /** The clips compiled for the side that leads now: a body that changed hands starts its clips again. */
+  /** The clips compiled for the side that leads now: a body that changed hands starts its clips again (once its blow is over). */
   const leadNow = (): pure.Side => {
     const now = options.lead?.() ?? 'L'
+    // a blow in flight is thrown to its end with the clips it started with: the change of hands waits for the guard
+    if (now !== leading && state === 'strike') return leading
     if (now !== leading) {
       leading = now
       compiled.clear()

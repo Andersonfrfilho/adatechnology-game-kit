@@ -6,7 +6,6 @@ const { interaction } = pure
 const skeletonOf = (stature: number, sex: 'male' | 'female', age: number) => pure.buildSkeleton(pure.bodyMeasuresOf({ stature, sex, age, build: 1, muscularity: 'medium' }))
 const man = skeletonOf(1.75, 'male', 30)
 const woman = skeletonOf(1.63, 'female', 30)
-const LEADS: readonly pure.interaction.DuelLeads[] = [{}, { attacker: 'R' }, { defender: 'R' }, { attacker: 'R', defender: 'R' }]
 
 /**
  * The duel of a left-handed fighter (owner, 2026-12-20): the southpaw attacker throws the jab with its right hand and the cross with its left, the defender's guard, block and dodge are on the side
@@ -26,20 +25,41 @@ describe('the duel with the leads', () => {
     expect(interaction.duelInteraction('jab', 'dodge', 'trained', 'guard', { attacker: 'R' }).id).toBe('duel.jab.dodge.RL')
   })
 
-  it('every pairing of leads stages the jab, the cross and the hook, no worse than the orthodox duel by more than a few tolerances', () => {
-    const totals = LEADS.map((leads) => {
-      let total = 0
-      for (const attack of ['jab', 'punch_right', 'hook']) {
-        for (const defence of ['receive', 'block', 'dodge'] as const) {
-          const staged = interaction.stageInteraction(interaction.duelInteraction(attack, defence, 'trained', 'guard', leads), [man, woman])
-          const failures: pure.interaction.InteractionFailure[] = []
-          interaction.checkStaged(staged, ['a', 'b'], failures)
-          total += failures.length
-        }
+  /** The failures of the jab, cross and hook against receive, block and dodge, one line each (body, check, joint with its side letter swapped when `mirrored`). */
+  const failuresOf = (leads: pure.interaction.DuelLeads, mirrored = false): string[] => {
+    const swap = (text: string): string => (mirrored ? text.replace(/([a-zA-Z])([LR])\b/g, (_m, name: string, side: string) => `${name}${side === 'L' ? 'R' : 'L'}`) : text)
+    const lines: string[] = []
+    for (const attack of ['jab', 'punch_right', 'hook']) {
+      for (const defence of ['receive', 'block', 'dodge'] as const) {
+        const staged = interaction.stageInteraction(interaction.duelInteraction(attack, defence, 'trained', 'guard', leads), [man, woman])
+        const failures: pure.interaction.InteractionFailure[] = []
+        interaction.checkStaged(staged, ['a', 'b'], failures)
+        for (const f of failures) lines.push(`${attack}/${defence} ${f.check} t=${f.t.toFixed(2)} ${f.body} ${swap(f.joint)}`)
       }
-      return total
-    })
-    for (const total of totals) expect(total).toBeLessThanOrEqual(totals[0]! + 12)
+    }
+    return lines
+  }
+
+  /**
+   * Failures per pairing of leads on the grid (man 1.75 m attacks, woman 1.63 m defends), measured 2026-12-20. A ceiling that can only go down, as `INTERACTIONS_ACCEPTED`. LL was 22 and RR 17 before
+   * `frontProfile` read the capsules with the wrong stride (it put the southpaw's bodies 8 cm farther apart than the orthodox ones).
+   */
+  const ACCEPTED = { LL: 22, RL: 15, LR: 18, RR: 16 } as const
+  const cases = { LL: {}, RL: { attacker: 'R' }, LR: { defender: 'R' }, RR: { attacker: 'R', defender: 'R' } } as const satisfies Record<string, pure.interaction.DuelLeads>
+
+  it.each(Object.keys(ACCEPTED) as (keyof typeof ACCEPTED)[])('the %s pairing of leads fails no more than its measured ceiling', (name) => {
+    expect(failuresOf(cases[name]).length).toBeLessThanOrEqual(ACCEPTED[name])
+  }, 120_000)
+
+  // KNOWN GAP (found, not closed): with both leads southpaw the staged keys and the placement are the exact mirror of the orthodox duel (distance equal to 1e-12), but the arm solve of the contact
+  // frames lands on slightly different angles (shoulder abduction 20.5 vs 25.2 deg on the same contact), so a handful of failures moves from one side to the other. Remove `.fails` when it holds.
+  it.fails('the southpaw duel fails exactly the mirror image of the orthodox one, failure by failure', () => {
+    expect(failuresOf({ attacker: 'R', defender: 'R' }).sort()).toEqual(failuresOf({}, true).sort())
+  }, 120_000)
+
+  // KNOWN GAP: the two mixed pairings are not mirror images of each other (the man and the woman swap hands, not places), so they only have to agree in count while the arm solve above is not symmetric.
+  it.fails('the mixed pairings fail alike: the southpaw attacker against the orthodox defender as often as the reverse', () => {
+    expect(failuresOf(cases.RL).length).toBe(failuresOf(cases.LR).length)
   }, 120_000)
 
   it('the southpaw attacker fist is the one that is out at the contact: the right arm stretched in the staged jab, the left kept in', () => {

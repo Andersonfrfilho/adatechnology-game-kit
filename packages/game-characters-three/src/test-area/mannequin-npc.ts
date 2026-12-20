@@ -23,13 +23,13 @@ export type Style = 'dodge' | 'block'
 /** `lead`: the side of the lead fist and foot in its guard (`L` orthodox, the default; `R` southpaw, a left-handed body: the guard, the punches and the kicks in the mirror, `handedAnimationOf`). */
 export type Casting = { readonly temperament: Temperament; readonly style: Style; readonly lead?: 'L' | 'R' }
 
-/** The cast of the bodies the area stands about, by grid id; any other body is cast from a hash of its id (`castingOf`), the same each time. */
+/** The cast of the bodies the area stands about, by grid id (all right-handed: the tests and the prints stand on them; any other body is left-handed one in nine, `castingOf`); any other body is cast from a hash of its id (`castingOf`), the same each time. */
 const CAST: Readonly<Record<string, Casting>> = {
-  average_f: { temperament: 'fighter', style: 'dodge' },
-  child: { temperament: 'untrained', style: 'block' },
-  elder_m: { temperament: 'defensive', style: 'block' },
-  tall_m: { temperament: 'fighter', style: 'block' },
-  strong_m: { temperament: 'fighter', style: 'block' },
+  average_f: { temperament: 'fighter', style: 'dodge', lead: 'L' },
+  child: { temperament: 'untrained', style: 'block', lead: 'L' },
+  elder_m: { temperament: 'defensive', style: 'block', lead: 'L' },
+  tall_m: { temperament: 'fighter', style: 'block', lead: 'L' },
+  strong_m: { temperament: 'fighter', style: 'block', lead: 'L' },
 }
 const TEMPERAMENTS: readonly Temperament[] = ['fighter', 'defensive', 'untrained']
 

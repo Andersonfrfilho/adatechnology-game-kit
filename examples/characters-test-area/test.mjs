@@ -155,3 +155,5 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_DEFAULT_BODY) await import(
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_BODY_VIEWS) await import('./body-views.mjs')
 // the player body's sideways gaits (side step, side run, diagonal, backwards), in shots/side
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_SIDE) await import('./side.mjs')
+// right-handed and left-handed fighters: the guards side by side, the blows and the kicks of each, a bout of a left-handed against a right-handed fighter (prints, CLAUDE.md §5)
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_CANHOTO) await import('./canhoto.mjs')
