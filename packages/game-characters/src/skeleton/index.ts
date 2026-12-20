@@ -32,7 +32,9 @@ export type { KickKind, KickLimb } from './kicks'
 export { KICK_GLIDE, KICK_LEG_REACTION, KICK_LIFT_SHARE, KICK_PUSH, KICK_REACTION_SECONDS, KICK_RIBS_ACROSS, KICK_TAKEN, KICK_THIGH_AT, KICK_TRUNK_FOLD, SWEEP_FALL_WEIGHT, SWEEP_TRIP_LUCK,
   createKickLeg, createKickReactionLayer, kickCheckPoseOf, kickDefenceOf, kickDefencesOf, kickLooksLow, kickPlaceOf, kickSideOn, kickTargetOf, kickTargetOfPlace, kickTargetPointOf,
   sweepOutcomeOf, sweptFootOf, weightOnFootOf } from './kick-fight'
-export { FALL_CAUSES_MADE, FALL_CLIPS, FALL_LIE, FALL_MEASURED, FALL_MEASURED_KNOCKOUT, KNOCKOUT_CLIPS, KNOCKOUT_LIE, fallClipIdsOf, fallClipsOf, fallOf, fallRateOf, fallReady, groundPelvisHeightAt, knockoutSideOf, staggerOf } from './falls'
+export { FALL_CAUSES_MADE, FALL_CLIPS, FALL_LIE, FALL_MEASURED, FALL_MEASURED_KNOCKOUT, FALL_MEASURED_SHOVE, KNOCKOUT_CLIPS, KNOCKOUT_LIE, SHOVE_CLIPS, SHOVE_LIE, fallClipIdsOf, fallClipsOf, fallOf, fallRateOf, fallReady, groundPelvisHeightAt, knockoutSideOf, shoveClipKeyOf, staggerOf } from './falls'
+export { SHOVE_NPC, SHOVE_RULES, SHOVE_SECTORS, npcWantsShove, shoveDirectionShareOf, shoveEnergyOf, shoveLayerWeightAt, shoveOutcomeOf, shoveRecoveryOf, shoveResistAt, shoveSectorOf, shoveSectorWay, shoveSideOf, shoveStepsOf, shoveWayOf } from './shove'
+export type { NpcShoveInput, NpcShoveRules, ShoveBalance, ShoveBase, ShoveKind, ShoveOutcome, ShoveRecovery, ShoveRules, ShoveSide } from './shove'
 export type { FallCause, FallPlan, FallRequest, StaggerPlan } from './falls'
 export type { KickDefence, KickLeg, KickPlace, KickReactionLayer, KickTarget, SweepOutcome } from './kick-fight'
 export { HAND_FRAME, applyClosure, closureOf, handFrameQuaternion, palmOfWrist, wristOfHand } from './hand-grip'

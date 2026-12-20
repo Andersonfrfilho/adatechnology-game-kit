@@ -130,7 +130,7 @@ import { vehicleLeafKey } from './vehicle-leaf-key'
 import { weaponMenuGroups } from './tool-menu-groups'
 import type { BurningStain, Entry, FireZone } from './room-entry'
 import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MAX_STRIDE_SPEED, MARK_EVENTS } from './room-constants'
-import type { AnimationInfo, ItemSize, ModuleReport, RoomMetricId, RoomPlayerKnock, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
+import type { AnimationInfo, ItemSize, ModuleReport, RoomMetricId, RoomPlayerKnock, RoomPlayerShove, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
 
 type Vars = Record<string, string | number>
 
@@ -1646,7 +1646,48 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     moduleKnock = { blackout: knock.blackout === true }
     action('player_knocked_out', t('act.knocked_out'), { data: { lieSeconds: knock.lieSeconds, blackout: knock.blackout === true } })
   }
+  /**
+   * A shove of the player by a module that does not fell it (`shovePlayer`): the player is carried along the way over its length (eased as a stepping plan's pelvis is: `smooth`), stopped by what is in
+   * the way (`moveBy`); the view snaps back (`SHOVE_JOLT`, declared) and sways a little over the same seconds, then settles where it was (the sway is the change of a windowed sine, so it returns to nothing).
+   */
+  const SHOVE_JOLT = { minDeg: 6, maxDeg: 14, swayDeg: 2.5, swayHz: 2.2 } as const
+  let shoveNow: { readonly away: readonly [number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; t: number; moved: number; swayed: number } | null = null
+  let playerShoveCount = 0
+  const shovePlayer = (shove: RoomPlayerShove): void => {
+    if (seating.seat || moduleKnock || player.knocked) return
+    const length = Math.hypot(shove.away[0], shove.away[2]) || 1
+    const strength = Math.min(1, Math.max(0, shove.strength))
+    shoveNow = { away: [shove.away[0] / length, shove.away[2] / length], distance: Math.max(0, shove.distance), seconds: Math.max(0.1, shove.seconds), strength, t: 0, moved: 0, swayed: 0 }
+    playerShoveCount++
+    const angle = ((SHOVE_JOLT.minDeg + (SHOVE_JOLT.maxDeg - SHOVE_JOLT.minDeg) * strength) * Math.PI) / 180
+    const jolt = blowJoltOf({ direction: [shoveNow.away[0], 0, shoveNow.away[1]], strength: 0.5 }, player.yaw)
+    const norm = Math.hypot(jolt.pitch, jolt.yaw, jolt.roll) || 1
+    player.jolt((jolt.pitch / norm) * angle, (jolt.yaw / norm) * angle, (jolt.roll / norm) * angle, Math.min(0.8, shoveNow.seconds))
+    ui?.hurtFlash(0.2 + 0.4 * strength)
+    action('player_module_shoved', t('act.player_module_shoved', { strength: num(strength, 2) }), { data: { strength, distance: shoveNow.distance, seconds: shoveNow.seconds, away: [...shoveNow.away] } })
+  }
+  const stepShove = (dt: number): void => {
+    const shove = shoveNow
+    if (!shove) return
+    if (player.knocked) {
+      shoveNow = null
+      return
+    }
+    shove.t = Math.min(shove.seconds, shove.t + dt)
+    const u = shove.t / shove.seconds
+    const eased = u * u * (3 - 2 * u)
+    const to = eased * shove.distance
+    if (to > shove.moved) player.moveBy(shove.away[0] * (to - shove.moved), shove.away[1] * (to - shove.moved))
+    shove.moved = to
+    // the sway: a sine in a window that is 0 at both ends, turned into the change since the last step (the view returns to where it was looking)
+    const swayAt = (x: number): number => Math.sin(Math.PI * x) ** 2 * Math.sin(2 * Math.PI * SHOVE_JOLT.swayHz * x * shove.seconds)
+    const sway = ((SHOVE_JOLT.swayDeg * Math.PI) / 180) * shove.strength * swayAt(u)
+    player.turnBy(0, sway - shove.swayed)
+    shove.swayed = sway
+    if (shove.t >= shove.seconds) shoveNow = null
+  }
   const stepKnockout = (dt: number): void => {
+    stepShove(dt)
     const knocked = player.knocked
     if (moduleKnock && !knocked) moduleKnock = null
     // dark only through the player's own eyes: in the third person the body on the floor is what shows
@@ -5045,6 +5086,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     strikePlayer,
     knockOutPlayer,
+    shovePlayer,
+    get playerShoves() {
+      return { count: playerShoveCount, now: shoveNow ? { seconds: shoveNow.t, of: shoveNow.seconds } : null }
+    },
     get playerKnockout() {
       return moduleKnock && player.knocked ? { blackout, down: player.knocked.down || player.knocked.lying > 0 } : null
     },

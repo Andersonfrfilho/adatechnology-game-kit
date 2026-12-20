@@ -88,7 +88,7 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   the generic fall takes it down. Tests: `tests/kicks.test.ts`.
 - Falls and staggers (`skeleton/falls.ts`), one contract for every cause that takes a body off its feet: `fallOf(skeleton, { direction, cause, energy })` answers a `FallPlan` (the ground clips
   `FALL_CLIPS`: `lie_down` then `get_up`, the way down played at `fallRateOf(skeleton)`, lying `FALL_LIE` s) and `staggerOf(request, leg?)` the stumble a body recovers from (`StaggerPlan`: angles
-  for the leg that goes, the other and the trunk, and its seconds). Causes: `sweep` and `knockout` (made), `shove`, `bump` (the contract's, answering null until they are made: `FALL_CAUSES_MADE`).
+  for the leg that goes, the other and the trunk, and its seconds). Causes: `sweep`, `knockout` and `shove` (made: `FALL_CAUSES_MADE`), `bump` (the contract's, answering null until it is made).
   A knockout falls limp to the side the blow pushes (`knockoutSideOf(direction)`: `KNOCKOUT_CLIPS` back, left or right; the knees give, the arms do not cushion, the head follows), slightly
   slower than a sweep (`FALL_MEASURED_KNOCKOUT`: the pelvis under 45 % within 0.32 s, a body that does not brace), lies `KNOCKOUT_LIE` (4 s) and gets up slowly in 3.7 to 3.8 s
   (`knockout_get_up_back`, `_left`, `_right`); a sweep's `get_up` rises in 4.0 s (the owner's 3 to 5 s, near the 3.7 s lie-to-stand median of Schwickert 2016). `fallClipIdsOf(cause)` lists the
@@ -99,4 +99,8 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `createFightVitals`); the loser falls the way the blow pushes (`boutPushOf`), lies, gets up, and the winner lets its guard down. The chosen numbers are `BOUT_RULES`; `step(dt)` answers its
   events (strike, defend, contact, knockout, step, rise, end).
   Held to CMU 90_17 and 90_18 (`FALL_MEASURED`: the pelvis under 45 % of the stature about 0.27 s after the body leaves its feet); `fallReady` says whether a body's fall clips are there (solve
-  them off the frame with `groundKeysKind`). The ground clips have no backward fall yet: every fall goes face first.
+  them off the frame with `groundKeysKind`). Besides the face-first falls, the shove's (`SHOVE_CLIPS`: `shove_fall_back`, `_flat`, `_left`, `_right`, `_forward` with their get-ups) go backwards, sideways or flat with the hands cushioning the floor.
+
+## Shoves (`shove.ts`)
+
+`fallOf`/`staggerOf` with `cause: 'shove'` and a `balance` (`{ base: 'guard' | 'standing' | 'one-leg' | 'turned', tiredness }`): `shoveOutcomeOf(energy, direction, balance)` says `resist` (a guard, a weak push), `stagger` (1 to 3 real steps from `stepping.ts`, the planted foot within 1 cm, arms opening and the trunk coming back: `shoveRecoveryOf`) or `fall` (sitting with the hands behind, flat from a ratio of 1.6, left or right with a hand propping, forward on all fours), not the limp knockout. The energy is impulse / mass / `fullSpeed`; the margin is the base's, times the direction's share (`back` 1, `side` 0.8, `forward` 0.62), cut by tiredness. `SHOVE_RULES` holds every number, all *chosen* (none measured). `npcWantsShove` decides a fighter or untrained body pressed against the player (< 0.6 m, in front, cooldown, breath) and `SHOVE_NPC` its impulses.

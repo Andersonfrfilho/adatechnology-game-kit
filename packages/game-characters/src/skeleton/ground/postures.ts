@@ -71,6 +71,13 @@ export type GroundPostureId =
   | 'ko_side_l'
   | 'ko_seat_side_r'
   | 'ko_side_r'
+  | 'shove_lean_back'
+  | 'shove_seat_hands'
+  | 'shove_lean_forward'
+  | 'shove_lean_side_l'
+  | 'shove_prop_l'
+  | 'shove_lean_side_r'
+  | 'shove_prop_r'
 
 export const GROUND_SOURCES = {
   hemmerich2006: 'Hemmerich A et al. Hip, knee, and ankle kinematics of high range of motion activities of daily living. J Orthop Res 2006;24(4):770-781, doi:10.1002/jor.20114',
@@ -238,6 +245,67 @@ const KO_POSTURES = {
   ko_side_l: () => koSide(90),
   ko_seat_side_r: () => mirrored(koSeatSide(35)),
   ko_side_r: () => mirrored(koSide(90)),
+} as const
+
+
+/**
+ * The shove falls (owner, 2026-12-20: "empurrão forte: o corpo cai sentado ou de costas, com as mãos amortecendo; diferente do nocaute, em que cai mole"). A body that goes off its balance
+ * keeps its tone: it leans away from the push with the arms open and thrown back for balance (`shove_lean_*`), then the hands go behind it and take the fall as it sits down
+ * (`shove_seat_hands`, the palms on the floor), or to the side it is pushed to (`shove_prop_*`: on the hip, the near hand propped on the floor, the other arm out), or forward onto the hands
+ * and knees (`all_fours`: a push from behind). Declared angles inside the ranges (no source gives them); the timing is `FALL_MEASURED_SHOVE` of `falls.ts`; the falls are dynamic (no balance).
+ */
+const ARMS_BALANCE = { 'shoulder.flexion': 15, 'shoulder.abduction': 70, 'shoulder.internalRotation': -15, 'elbow.flexion': 25 } as const
+/** The arms thrown back behind the body to take a fall onto the buttocks: the shoulders extended, the elbows nearly straight, the palms turned to the floor, the wrists extended. */
+const ARMS_BEHIND = { 'shoulder.flexion': -35, 'shoulder.abduction': 18, 'elbow.flexion': 8, 'forearm.pronation': 74, 'wrist.flexion': -60 } as const
+const SHOVE_ARM_FREE = ['shoulder.flexion', 'shoulder.abduction', 'shoulder.internalRotation', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'wrist.radialDeviation'] as const
+/** On the left hip, the left hand propped on the floor at the side, the right arm out and up for balance: the fall to the left, the body's own (`mirrored` is the right). */
+const shoveProp = (): readonly Spec[] => [
+  {
+    angles: {
+      'pelvis.lateralFlexion': 30, 'pelvis.flexion': -10, 'hip.flexion': 60, 'knee.flexion': 85, 'lumbar.lateralFlexion': 12, 'thoracic.lateralFlexion': 10, 'neck.lateralFlexion': 10,
+      'shoulderL.flexion': 5, 'shoulderL.abduction': 55, 'elbowL.flexion': 15, 'forearmL.pronation': 74, 'wristL.flexion': -55,
+      'shoulderR.flexion': 40, 'shoulderR.abduction': 60, 'elbowR.flexion': 40,
+    },
+    free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'shoulderL.flexion', 'shoulderL.abduction', 'elbowL.flexion', 'wristL.flexion', 'root.x', 'root.z'],
+    touch: [['buttockL', 'thighL'], ['handL', 'fingersL']],
+  },
+  // the hand out of reach of the floor (a tall, short-armed body): the same fall on the hip, the arm out
+  {
+    angles: { 'pelvis.lateralFlexion': 30, 'pelvis.flexion': -10, 'hip.flexion': 60, 'knee.flexion': 85, 'lumbar.lateralFlexion': 12, 'thoracic.lateralFlexion': 10, 'shoulder.abduction': 55, 'elbow.flexion': 20 },
+    free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
+    touch: [['buttockL', 'thighL']],
+  },
+]
+/** Leaning to the left off the feet that stay: the trunk over to the side, the knees giving, the arms open. */
+const shoveLeanSide = (): readonly Spec[] => [
+  { angles: { 'hip.flexion': 15, 'knee.flexion': 25, 'lumbar.lateralFlexion': 14, 'thoracic.lateralFlexion': 10, 'neck.lateralFlexion': -6, ...ARMS_BALANCE }, free: ['ankle.dorsiflexion', 'root.x', 'root.z'], touch: FEET_FLAT },
+]
+const SHOVE_POSTURES = {
+  // leaning back off the feet that stay: the knees give a little, the trunk goes back, the arms open (the instant the hands go behind it)
+  shove_lean_back: (): readonly Spec[] => [
+    { angles: { 'pelvis.flexion': -6, 'hip.flexion': 20, 'knee.flexion': 30, 'lumbar.flexion': -10, 'thoracic.flexion': -6, 'neck.flexion': 6, ...ARMS_BALANCE }, free: ['ankle.dorsiflexion', 'root.x', 'root.z'], touch: FEET_FLAT },
+  ],
+  // down on the buttocks, the legs long ahead, the trunk leaning back over the hands that take the weight behind it
+  shove_seat_hands: (): readonly Spec[] => [
+    {
+      angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 6, 'neck.flexion': 12, ...ARMS_BEHIND },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'hip.flexion', 'ankle.dorsiflexion', ...SHOVE_ARM_FREE, 'root.x', 'root.z'],
+      touch: ['buttockL', 'buttockR', ['handL', 'fingersL'], ['handR', 'fingersR']],
+    },
+    {
+      angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 6, 'neck.flexion': 12, ...ARMS_BEHIND },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'hip.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
+      touch: ['buttockL', 'buttockR'],
+    },
+  ],
+  // pitched forward off the feet: the trunk over the knees, the arms thrown ahead to catch the floor
+  shove_lean_forward: (): readonly Spec[] => [
+    { angles: { 'pelvis.flexion': 20, 'hip.flexion': 40, 'knee.flexion': 35, 'lumbar.flexion': 12, 'thoracic.flexion': 8, 'shoulder.flexion': 85, 'shoulder.abduction': 15, 'elbow.flexion': 15 }, free: ['ankle.dorsiflexion', 'root.x', 'root.z'], touch: FEET_FLAT },
+  ],
+  shove_lean_side_l: shoveLeanSide,
+  shove_prop_l: shoveProp,
+  shove_lean_side_r: (): readonly Spec[] => mirrored(shoveLeanSide()),
+  shove_prop_r: (): readonly Spec[] => mirrored(shoveProp()),
 } as const
 
 /** Palms flat on the floor: the palm and the finger joints both touch it. */
@@ -464,6 +532,7 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
     },
   ],
   ...KO_POSTURES,
+  ...SHOVE_POSTURES,
   sit_long: (): readonly Spec[] => [
     {
       angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 10, 'shoulder.flexion': -10, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 74, 'wrist.flexion': -60, 'neck.flexion': 10 },

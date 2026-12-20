@@ -129,6 +129,8 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GIRO) await import('./giro.
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_CHUTES) await import('./chutes.mjs')
 // knockouts (a bout of two bodies about to the knockout, the player knocking a body out backwards and sideways, the player knocked out in both cameras): shots/nocaute
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_NOCAUTE) await import('./nocaute.mjs')
+// shoves (a weak one stumbling in steps, a strong one falling with the hands out, a lateral one, a guard resisting, a fighter shoving the player in both cameras): .omc/empurrao/shots
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_EMPURRAO) await import('./empurrao.mjs')
 // the ground clips (crouch, kneel, sit): the man, the woman and the child in each held posture, front, side and three quarters, in shots/ground
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GROUND) await import('./ground.mjs')
 // the mannequin's hair cuts: every cut of each body in shots/mannequin-hair, and the toe-touch with the hair falling

@@ -106,3 +106,7 @@ the old path made them.
 ## Places for a weapon put away
 
 `PlayerAvatar.slot('hip' | 'back' | 'sling')` is a socket on the body where a weapon put away is drawn (`createBodySlots`, `body-slots.ts`): the hip on the weapon side at the belt, the back between the shoulder blades, the sling point on the front of the chest a little to the weapon side (a rifle hangs from it), each read off the body's own surface at rest and `BODY_SLOT_CLEARANCE` (6 mm) off the cloth, in the body's turn (+z its front, -x the weapon side). The test room answers `ModuleHost.bodySlot` from them.
+
+## Shoves in the play mode
+
+Shift + left click shoves the body in front within reach (`play.shove({ impulse? })`); a fighter or untrained body pressed against the player (< 0.6 m) may shove it (`play.shoveFrom`). The body stumbles in real steps (`stance:shove:<sector>:<count>` plans over the step clips), stands firm in a guard or falls with its hands out (`pure.shoveOutcomeOf`; code in `src/test-area/mannequin-shove.ts`). The player takes it too: its body in third person (`avatar.setStumble`, the fall through `setDown`), the room's view in first person (`room.shovePlayer`: recoil and sway, then the floor). Numbers on `play.shoves`, `play.shovedOf(id)`, `play.playerStumble`.

@@ -98,6 +98,8 @@ export const GROUND_CAPTIONS: Readonly<Record<string, Names>> = {
   crouch: { en: 'crouch', 'pt-BR': 'agachar' },
   buckle: { en: 'the knees give', 'pt-BR': 'os joelhos cedem' },
   seat: { en: 'down hard', 'pt-BR': 'senta no chão' },
+  lean: { en: 'off balance', 'pt-BR': 'perde o equilíbrio' },
+  catch: { en: 'the hands take the fall', 'pt-BR': 'as mãos amortecem' },
 }
 
 const FEET: readonly GroundPart[] = ['ballL', 'ballR']
@@ -204,6 +206,104 @@ const KNOCKOUT_CLIPS: readonly GroundClipDef[] = [
   knockoutSideRise('l'),
   knockoutSideFall('r'),
   knockoutSideRise('r'),
+]
+
+/**
+ * The shove falls and the rises after them (owner, 2026-12-20): a body that goes off its balance keeps its tone, unlike the knockout's. It leans away from the push with the arms open
+ * (`lean`), then the hands go behind it and take the weight as it sits down (`shove_fall_back`: ends sitting, the palms on the floor), or the near hand props it on the hip it falls to
+ * (`shove_fall_left`, `shove_fall_right`), or it pitches forward onto the hands and knees (`shove_fall_forward`: a push from behind); a hard shove goes on from the seat onto the back
+ * (`shove_fall_flat`, risen from like a knockout on its back). The fall is played at the rate that puts the pelvis under 45 % of the stature in `FALL_MEASURED_SHOVE.within` (`falls.ts`),
+ * whatever these times are; the rises are the owner's "3 a 5 s" (Schwickert et al. 2016, 3.7 s median from lying; from sitting or all fours it is shorter): about 2.4 s from the seat, 2.6 s from
+ * the hip, 2.7 s from all fours.
+ */
+const shoveSideFall = (side: 'l' | 'r'): GroundClipDef => ({
+  id: side === 'l' ? 'shove_fall_left' : 'shove_fall_right',
+  name: side === 'l' ? { en: 'Shoved down (falls to the left, a hand props it)', 'pt-BR': 'Empurrão (cai para a esquerda, a mão apoia)' } : { en: 'Shoved down (falls to the right, a hand props it)', 'pt-BR': 'Empurrão (cai para a direita, a mão apoia)' },
+  sources: ['cmu90falls'],
+  loop: false,
+  keys: () => [
+    key('stand', 0, 'stand'),
+    key(side === 'l' ? 'shove_lean_side_l' : 'shove_lean_side_r', 0.2, 'lean', { anchor: FEET, dynamic: true }),
+    key(side === 'l' ? 'shove_prop_l' : 'shove_prop_r', 0.3, 'catch', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
+  ],
+})
+const shoveSideRise = (side: 'l' | 'r'): GroundClipDef => ({
+  id: side === 'l' ? 'shove_get_up_left' : 'shove_get_up_right',
+  name: side === 'l' ? { en: 'Get up after a shove (from the left hip)', 'pt-BR': 'Levantar do empurrão (do quadril esquerdo)' } : { en: 'Get up after a shove (from the right hip)', 'pt-BR': 'Levantar do empurrão (do quadril direito)' },
+  sources: ['schwickert2016', 'vansant1988'],
+  loop: false,
+  startsWhere: side === 'l' ? 'shove_fall_left' : 'shove_fall_right',
+  keys: () => [
+    key(side === 'l' ? 'shove_prop_l' : 'shove_prop_r', 0, 'catch'),
+    key('crouch_half', 1.4, 'crouch', { anchor: FEET, dynamic: true }),
+    key('stand', 1.0, 'stand', { anchor: FEET, hold: 0.2 }),
+  ],
+})
+const SHOVE_CLIPS: readonly GroundClipDef[] = [
+  {
+    id: 'shove_fall_back',
+    name: { en: 'Shoved down (sits, the hands take the fall)', 'pt-BR': 'Empurrão (cai sentado, as mãos amortecem)' },
+    sources: ['cmu90falls'],
+    loop: false,
+    keys: () => [
+      key('stand', 0, 'stand'),
+      key('shove_lean_back', 0.2, 'lean', { anchor: FEET, dynamic: true }),
+      key('shove_seat_hands', 0.3, 'catch', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
+    ],
+  },
+  {
+    id: 'shove_get_up_back',
+    name: { en: 'Get up after a shove (from sitting)', 'pt-BR': 'Levantar do empurrão (sentado)' },
+    sources: ['schwickert2016', 'vansant1988'],
+    loop: false,
+    startsWhere: 'shove_fall_back',
+    keys: () => [
+      key('shove_seat_hands', 0, 'catch'),
+      key('sit_knees_up', 0.8, 'sit', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
+      key('crouch_half', 0.9, 'crouch', { anchor: FEET, dynamic: true }),
+      key('stand', 0.7, 'stand', { anchor: FEET, hold: 0.2 }),
+    ],
+  },
+  {
+    id: 'shove_fall_flat',
+    name: { en: 'Shoved down hard (sits, the hands take it, then goes back flat)', 'pt-BR': 'Empurrão forte (cai sentado e vai de costas)' },
+    sources: ['cmu90falls'],
+    loop: false,
+    keys: () => [
+      key('stand', 0, 'stand'),
+      key('shove_lean_back', 0.2, 'lean', { anchor: FEET, dynamic: true }),
+      key('shove_seat_hands', 0.24, 'catch', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
+      key('ko_supine', 0.3, 'lie', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
+    ],
+  },
+  shoveSideFall('l'),
+  shoveSideRise('l'),
+  shoveSideFall('r'),
+  shoveSideRise('r'),
+  {
+    id: 'shove_fall_forward',
+    name: { en: 'Shoved down from behind (onto the hands and knees)', 'pt-BR': 'Empurrão por trás (cai de quatro)' },
+    sources: ['cmu90falls'],
+    loop: false,
+    keys: () => [
+      key('stand', 0, 'stand'),
+      key('shove_lean_forward', 0.2, 'lean', { anchor: FEET, dynamic: true }),
+      key('all_fours', 0.3, 'catch', { anchor: HAND_PARTS, dynamic: true }),
+    ],
+  },
+  {
+    id: 'shove_get_up_forward',
+    name: { en: 'Get up after a shove (from the hands and knees)', 'pt-BR': 'Levantar do empurrão (de quatro)' },
+    sources: ['schwickert2016', 'vansant1988'],
+    loop: false,
+    startsWhere: 'shove_fall_forward',
+    keys: () => [
+      key('all_fours', 0, 'fours'),
+      key('kneel_both', 0.7, 'knees', { anchor: ['kneeL', 'kneeR'], carried: true }),
+      key('crouch_half', 0.9, 'crouch', { anchor: ['toesL', 'toesR'], carried: true }),
+      key('stand', 0.8, 'stand', { anchor: FEET }),
+    ],
+  },
 ]
 
 export const GROUND_CLIPS: readonly GroundClipDef[] = [
@@ -326,6 +426,7 @@ export const GROUND_CLIPS: readonly GroundClipDef[] = [
     ],
   },
   ...KNOCKOUT_CLIPS,
+  ...SHOVE_CLIPS,
 ]
 
 /** How much slower an older body moves through a floor transfer: 1 to 50 years, the ratio of the medians of Schwickert et al. 2016 (5.7 / 3.7 s) from 60 on, linear between. */
