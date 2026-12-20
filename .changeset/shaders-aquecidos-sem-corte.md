@@ -1,6 +1,7 @@
 ---
 '@adatechnology/game-render-three': patch
 '@adatechnology/game-destruction-three': patch
+'@adatechnology/game-vfx-three': patch
 ---
 
-O aquecimento de shaders desenha os efeitos (choque da explosão, partículas sólidas) sem corte de frustum: antes, com a câmera olhando para outro lado no carregamento, o primeiro tiro de RPG-7 num poste ligava no quadro do golpe os programas do anel e da casca do choque. O aquecimento da destruição também ganha a lasca de pano rasgado (cores por vértice).
+O aquecimento de shaders desenha efeitos e cena sem corte de frustum (o corte volta mesmo se o `stop` do efeito lançar erro), toca os efeitos em cada estado de névoa e nomeia pela chave do three (`linkedKeysSince`) os programas que ainda ligam depois dele. As marcas de pedra, placa e arranhão nascem com a cor por instância; os probes da destruição incluem a lasca de pano rasgado e o material do hospedeiro com cores por vértice.
