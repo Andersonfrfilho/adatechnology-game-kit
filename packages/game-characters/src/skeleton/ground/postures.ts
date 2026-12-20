@@ -87,6 +87,8 @@ export type GroundPostureId =
   | 'prone_turn_l'
   | 'prone_turn_r'
   | 'supine_turn_l'
+  | 'roll_side_l'
+  | 'roll_side_r'
 
 export const GROUND_SOURCES = {
   hemmerich2006: 'Hemmerich A et al. Hip, knee, and ankle kinematics of high range of motion activities of daily living. J Orthop Res 2006;24(4):770-781, doi:10.1002/jor.20114',
@@ -360,9 +362,10 @@ const KNEEL_ONE_HAND: readonly Spec[] = [
  * and the half kneel (the foot comes through under the body). From both knees straight to the half kneel the swinging foot went through the floor and the floor lifted the body 18 cm.
  * Declared angles (no source gives them); dynamic (one knee and the toes behind it are no base to balance on).
  */
-const kneelSwing = (hip: number, knee: number): readonly Spec[] => [
+/** `lean` the pelvis tipped forward (degrees). */
+const kneelSwing = (hip: number, knee: number, lean = 15): readonly Spec[] => [
   {
-    angles: { 'pelvis.flexion': 15, 'hipL.flexion': hip, 'kneeL.flexion': knee, 'ankleL.dorsiflexion': -30, 'hipR.flexion': -5, ...KNEELING_R, 'lumbar.flexion': 10, 'shoulderL.flexion': 20, 'elbowL.flexion': 40, 'shoulderR.flexion': 15, 'elbowR.flexion': 25 },
+    angles: { 'pelvis.flexion': lean, 'hipL.flexion': hip, 'kneeL.flexion': knee, 'ankleL.dorsiflexion': -30, 'hipR.flexion': -5, ...KNEELING_R, 'lumbar.flexion': 10, 'shoulderL.flexion': 20, 'elbowL.flexion': 40, 'shoulderR.flexion': 15, 'elbowR.flexion': 25 },
     free: ['pelvis.flexion', 'hipR.flexion', 'root.x', 'root.z'],
     touch: ['kneeR', 'toesR'],
     clear: ['heelL', 'ballL', 'toesL', 'kneeL'],
@@ -370,14 +373,15 @@ const kneelSwing = (hip: number, knee: number): readonly Spec[] => [
 ]
 /** The knee just off the floor, the heel drawn up to the buttock first (`kneel_tuck`), then the thigh up with the foot still tucked under it (`kneel_swing`): the foot never dips into the floor. */
 const KNEEL_TUCK = kneelSwing(30, 150)
-const KNEEL_SWING = kneelSwing(85, 150)
+// the thigh only to 70 degrees and the trunk leaning over it: up to 85 the knee went 11 cm over its place in the half kneel (a marching step)
+const KNEEL_SWING = kneelSwing(70, 140, 35)
 /**
- * Three quarters onto the belly from lying on the left side (`prone_turn_l`; `_r` the mirror): the left shoulder and the left hip still on the floor, the chest turning down, the knees a little
- * bent. The step of a roll from the side onto the belly: straight from the side to the belly the body went through a ball, the pelvis 16 cm over both (declared angles).
+ * Three quarters onto the belly from lying on the left side (`prone_turn_l`; `_r` the mirror): the left shoulder and the left hip still on the floor, the chest turning down, the under leg
+ * almost straight and the upper one bent across it (a roll takes the shoulder and the hip over together; with both knees drawn up it read as a body curled into a ball). The step of a roll from the side onto the belly: straight from the side to the belly the body went through a ball, the pelvis 16 cm over both (declared angles).
  */
 const PRONE_TURN: readonly Spec[] = [
   {
-    angles: { 'pelvis.lateralFlexion': 60, 'pelvis.flexion': 45, 'hip.flexion': 20, 'knee.flexion': 30, 'ankle.dorsiflexion': -30, 'neck.lateralFlexion': 15, ...ARMS_FOLDED },
+    angles: { 'pelvis.lateralFlexion': 60, 'pelvis.flexion': 45, 'hip.flexion': 5, 'knee.flexion': 10, 'hipR.flexion': 35, 'kneeR.flexion': 45, 'ankle.dorsiflexion': -30, 'neck.lateralFlexion': 15, ...ARMS_FOLDED },
     free: ['pelvis.flexion', 'pelvis.lateralFlexion', 'root.x', 'root.z'],
     touch: [['trunk', 'upperArmL'], ['pelvis', 'buttockL', 'thighL']],
     // the arm stays near the side as the body lands on the belly (the bound holds in the in-betweens to prone_rest): free, a small body's shoulder swung back to the end of its range
@@ -385,10 +389,15 @@ const PRONE_TURN: readonly Spec[] = [
   },
 ]
 
-/** A quarter off the back onto the left side (`supine_turn_l`): the left shoulder blade and the left buttock on the floor, the knees drawn up a little, the arms folded on the chest (as the log roll's): the step of a roll from the back onto the side. */
+/** On the left side in the middle of a roll (`roll_side_l`; `_r` the mirror): as the knocked-out body on its side (`ko_side_l`) but the under leg almost straight and the upper one bent across it. */
+const ROLL_SIDE: readonly Spec[] = [
+  { angles: { 'pelvis.lateralFlexion': 90, 'hip.flexion': 5, 'knee.flexion': 10, 'hipR.flexion': 35, 'kneeR.flexion': 45, 'ankle.dorsiflexion': -20, 'neck.lateralFlexion': 25, ...ARMS_FOLDED }, free: ['root.x', 'root.z'] },
+]
+
+/** A quarter off the back onto the left side (`supine_turn_l`): the left shoulder blade and the left buttock on the floor, the under leg almost straight and the upper one bent across it, the arms folded on the chest (as the log roll's): the step of a roll from the back onto the side. */
 const SUPINE_TURN: readonly Spec[] = [
   {
-    angles: { 'pelvis.flexion': -50, 'pelvis.lateralFlexion': 45, 'hip.flexion': 30, 'knee.flexion': 40, 'ankle.dorsiflexion': -20, 'neck.lateralFlexion': 15, ...ARMS_FOLDED },
+    angles: { 'pelvis.flexion': -50, 'pelvis.lateralFlexion': 45, 'hip.flexion': 5, 'knee.flexion': 10, 'hipR.flexion': 35, 'kneeR.flexion': 45, 'ankle.dorsiflexion': -20, 'neck.lateralFlexion': 15, ...ARMS_FOLDED },
     free: ['pelvis.flexion', 'pelvis.lateralFlexion', 'root.x', 'root.z'],
     touch: [['trunk', 'upperArmL'], ['pelvis', 'buttockL', 'thighL']],
     bounds: { 'pelvis.lateralFlexion': [20, 70], 'pelvis.flexion': [-80, -20] },
@@ -445,6 +454,8 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   prone_turn_r: () => mirrored(PRONE_TURN),
   // a quarter off the back onto the left side: the step of a roll from the back onto the side
   supine_turn_l: () => SUPINE_TURN,
+  roll_side_l: () => ROLL_SIDE,
+  roll_side_r: () => mirrored(ROLL_SIDE),
   // the left knee down beside the right, its heel drawn up behind toward the buttock (the foot off the floor): the pass from one knee to both, on three supports
   kneel_lift_l: () => [
     {

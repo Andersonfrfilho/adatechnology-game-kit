@@ -218,6 +218,38 @@ describe('rise motion: the arms push', () => {
     }
   }, 120000)
 
+  it.each(['knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_right'])('%s: the roll onto the belly takes the shoulder and the hip over together, the legs long (not curled into a ball)', (id) => {
+    const animation = animationOf(id)
+    const ROLL: readonly string[] = ['supine_turn_l', 'roll_side_l', 'roll_side_r', 'prone_turn_l', 'prone_turn_r']
+    const from = animation.keys.find((k) => !k.between && ROLL.includes(k.posture))!.t
+    // up to lying on the belly (from there the knees come up under the body onto the hands and knees)
+    const to = animation.keys.find((k) => !k.between && k.posture === 'prone_rest')!.t
+    /** The angle (degrees) between the trunk (pelvis to neck) and a thigh (hip to knee): 180 standing straight, under 90 a knee drawn to the chest. */
+    const trunkThigh = (posed: pure.PosedSkeleton, side: 'L' | 'R'): number => {
+      const [p, n, h, k] = ['pelvis', 'neck', `hip${side}`, `knee${side}`].map((j) => jointAt(posed, j))
+      const u = [n![0] - p![0], n![1] - p![1], n![2] - p![2]]
+      const v = [k![0] - h![0], k![1] - h![1], k![2] - h![2]]
+      return (Math.acos((u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!) / (Math.hypot(...u) * Math.hypot(...v))) * 180) / Math.PI
+    }
+    for (const f of riseFrames(id).filter((x) => x.t >= from && x.t <= to)) {
+      const [l, r] = [trunkThigh(f.posed, 'L'), trunkThigh(f.posed, 'R')]
+      // one leg long under the body and the other at most bent across it; with both knees drawn up (thighs 150 degrees to the trunk and less) the side view read as a body curled into a ball
+      expect(Math.max(l, r), `${id} the longer leg at ${f.t.toFixed(2)} s`).toBeGreaterThan(165)
+      expect(Math.min(l, r), `${id} the bent leg at ${f.t.toFixed(2)} s`).toBeGreaterThan(140)
+    }
+  }, 120000)
+
+  it.each(['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'shove_get_up_right', 'shove_get_up_forward'])('%s: the front knee comes forward low, never over its place in the half kneel (no marching step)', (id) => {
+    const animation = animationOf(id)
+    const from = animation.keys.find((k) => !k.between && k.posture === 'kneel_both')!.t
+    const half = animation.keys.find((k) => !k.between && k.posture.startsWith('kneel_one_hand'))!
+    const knee = half.posture.endsWith('_m') ? 'kneeR' : 'kneeL'
+    const frames = riseFrames(id)
+    const planted = frames.reduce((best, f) => (Math.abs(f.t - half.t) < Math.abs(best.t - half.t) ? f : best))
+    // up to the thigh level it went 11 cm over its place, the foot hanging under it
+    for (const f of frames.filter((x) => x.t > from && x.t < half.t)) expect(jointAt(f.posed, knee)[1], `${id} ${knee} at ${f.t.toFixed(2)} s`).toBeLessThan(jointAt(planted.posed, knee)[1] + 0.03)
+  }, 120000)
+
   it.each(['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_right', 'shove_get_up_forward'])('%s: no hand over its shoulder anywhere in the rise (the arms push and balance low)', (id) => {
     for (const f of riseFrames(id)) {
       // the trunk up off the floor (the shoulder over 0.45 m: lying on the side the upper shoulder is up to 0.4 m and the upper arm comes over the body as it rolls; sitting, kneeling, standing the
