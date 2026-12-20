@@ -1657,10 +1657,12 @@ export class Visuals {
       this.tubeBuilds.delete(mv)
       this.redrawTube(mv, build)
     }
-    for (const mv of [...this.tubeJobs.keys()]) {
+    for (const [mv, job] of [...this.tubeJobs]) {
       if (meshes && !meshes.includes(mv)) continue
       this.dropTube(mv)
-      this.redrawTube(mv, () => buildTube(this.THREE, mv))
+      // arrays already back for the tube asked are drawn as they are: the same bytes, no build
+      const arrays = mv.pendingTube === job.tube ? job.arrays : null
+      this.redrawTube(mv, arrays ? () => takeTube(this.THREE, mv, job.tube, arrays) : () => buildTube(this.THREE, mv))
     }
   }
 

@@ -428,11 +428,12 @@ const PRIMED_FIRE_RADIUS = 0.2
 /**
  * Events that leave the tubes asked and not drawn yet as they are (in the batch, `Visuals.deferTube`, or in a worker, `Visuals.sendTubes`): a round's hole (its exit is found
  * on the wall as drawn), a block knocked out, a cut (`severMesh` and its clone cut the tube asked of the mesh), a hinge that yields and those that draw nothing on a mesh, and a
- * spall (its mark is laid on the wall as drawn and goes when the face under it sinks: `Visuals.dropLooseMarks`). Any other may read or replace a mesh's geometry, so the tubes
- * are built before it.
+ * spall (its mark is laid on the wall as drawn and goes when the face under it sinks: `Visuals.dropLooseMarks`), and a group that comes off (`splitLoose`: its body is
+ * measured from the tube asked, `Visuals.localBox`, and stands on its solids; what was still going down is built first). Any other may read or replace a mesh's geometry,
+ * so the tubes are built before it.
  */
 const leavesTubesWaiting = (ev: DestructionEvent): boolean =>
-  ev.type === 'hole' || ev.type === 'chip' || ev.type === 'sever' || ev.type === 'yield' || ev.type === 'spall' || ev.type === 'damage' || ev.type === 'expose' || ev.type === 'ricochet' || ev.type === 'debris' || ev.type === 'stage'
+  ev.type === 'hole' || ev.type === 'chip' || ev.type === 'sever' || ev.type === 'yield' || ev.type === 'spall' || ev.type === 'damage' || ev.type === 'expose' || ev.type === 'ricochet' || ev.type === 'debris' || ev.type === 'stage' || ev.type === 'collapse' || ev.type === 'detach'
 
 function tornPairsOf(state: ObjectState): Array<readonly [string, string]> {
   const groupOf = new Map<string, number>()
@@ -2360,7 +2361,10 @@ class Renderer implements DestructionRenderer {
         // what was still going down goes the rest of the way before it falls on its own
         for (const part of ev.parts) {
           const pv = this.partVis(ev.object, part)
-          if (pv) this.settlement.finish(pv)
+          if (!pv || !this.settlement.settling(pv)) continue
+          // the rest of the way is drawn on the tube as it is asked, not on the one it drew before
+          this.visuals.flushTubes(pv.meshes)
+          this.settlement.finish(pv)
         }
         this.splitLoose(ev.object)
         if (!furniture || ev.mass >= COLLAPSE_CLOUD_KG) this.playEvent({ kind: 'collapse' }, this.rootPoint(ev.object), this.partPlay(ev.object, ev.parts[0] ?? ''))
@@ -3693,6 +3697,8 @@ class Renderer implements DestructionRenderer {
     if (!pv || pv.meshes.length === 0 || pv.meshes.some((mv) => (!!mv.host && !mv.loose) || this.visuals.drawnElsewhere(mv))) return undefined
     const shown = pv.meshes.filter((mv) => this.visuals.shown(mv))
     if (shown.length === 0) return undefined
+    // the world reads the faces as they are asked, whenever a worker answers: a tube not drawn yet is built here first (the same bytes)
+    this.visuals.flushTubes(shown)
     return this.visuals.traceMeshes(shown, query)
   }
 

@@ -136,6 +136,19 @@ describe('the tubes of a batch and what reads them', () => {
     const over = (tubeOf(b.mesh.geometry)!.gaps?.craters ?? []).length + (top.gaps?.craters ?? []).length
     expect(over).toBeGreaterThan(0)
   })
+
+  it('a group that comes off and one torn away are measured from the tube asked: neither builds the tube before the end of the batch', () => {
+    for (const type of ['collapse', 'detach'] as const) {
+      const b = build()
+      const { builds } = countBuilds(b.mesh)
+      roundWith(b, [
+        { type, object: 'pole', parts: ['stretch'], mass: 1 } as unknown as DestructionEvent,
+        { type: 'sever', object: 'pole', part: 'stretch', into: 'stretch.cut1', point: [0, 0.9, 0], normal: [0, 1, 0] } as unknown as DestructionEvent,
+      ])
+      expect(tubeOf(b.mesh.geometry)!.height, type).toBeCloseTo(0.9, 3)
+      expect(builds(), type).toBe(1)
+    }
+  })
 })
 
 describe('a tube drawn in a worker (shapes.tube, CLAUDE.md §14)', () => {
@@ -190,6 +203,18 @@ describe('a tube drawn in a worker (shapes.tube, CLAUDE.md §14)', () => {
     expect(bytesOf(there.mesh.geometry)).toBe(before)
     there.renderer.update(1 / 60)
     there.renderer.update(1 / 60)
+    expect(bytesOf(there.mesh.geometry)).toBe(bytesOf(here.mesh.geometry))
+  })
+
+  it('is built here when the world traces the drawn faces before the worker answers: the shot meets the faces asked, whenever the worker answers', () => {
+    const trace = (b: ReturnType<typeof build>) =>
+      (b.renderer as unknown as { traceSurface: (q: object) => { distance: number } | null | undefined }).traceSurface({ object: 'pole', part: 'stretch', origin: [0, Y, 6], direction: [0, 0, -1], near: 0, far: 12 })
+    const here = build()
+    roundWith(here)
+    const there = build(true, coordinator())
+    roundWith(there)
+    const met = trace(there)
+    expect(met?.distance).toBe(trace(here)?.distance)
     expect(bytesOf(there.mesh.geometry)).toBe(bytesOf(here.mesh.geometry))
   })
 
