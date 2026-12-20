@@ -27,6 +27,7 @@
 //   ROOM_EXPLOSION_THROTTLES=1,2,4,6       the CPU slow-down levels measured
 //   ROOM_EXPLOSION_GATE_THROTTLES=1        the levels that block (exit 1); the others are reported with their verdict
 //   ROOM_EXPLOSION_VARIANTS=jolt-d4-worker jolt-d4-worker (the default page: Jolt, owner's D4 blast policy, the engine's ground tiles through the room's worker coordinator, `groundWorker=1` marks it paced: the gated one), jolt-d4 (the same with the ground tiles on the main thread), jolt-d4-cold (the same with the JIT warm-up off: `wakeMed` and `1st 1s` show what it saves), jolt (Jolt, no D4), own (the kit's own solver); only jolt-d4-worker is gated
+//   ROOM_EXPLOSION_URL=<url>               the served page of the pole kinds (`pole-rpg`: one RPG-7 round at the pole 03 of the houses room; `pole-mg`: six 1 s PKM bursts at it, one burst per frame (the frame is the cost of a game second)), with ROOM_EXPLOSION_VARIANTS=page (the page's own defaults) and ROOM_EXPLOSION_PAGE the same file: the run reads the URL back and stops on other bytes
 //   ROOM_EXPLOSION_KINDS=blast,hammer      blast, hammer and crater are the kinds; `crater` is opt-in (a third kind is a third more nightly minutes, and main has no base cell for it yet), see below
 //   ROOM_EXPLOSION_ROUNDS=5      ROOM_EXPLOSION_FRAMES=660 (frames of 1/60 s after the explosion, 11 s)
 //   ROOM_EXPLOSION_WEATHER=none            none, storm (60 mm/h rain, wind) and/or fog (60 m): comma list; each kind then runs once per weather as `blast+storm`. Weather or ROOM_EXPLOSION_RENDER=1 also times one render per frame
@@ -161,11 +162,13 @@ export const FRAME_EXTRAS = ['renderCpu', 'gpuWait', 'gpu', 'calls', 'triangles'
 // the room's ground tiles go through its worker coordinator by default (2026-11-18): the other jolt-d4 variants keep them on the main thread
 // (`groundWorker=0`, unpaced back to back a worker never answers in time), `jolt-d4-worker` is the default page, paced: it is the default and the gated variant, so the gate measures the page
 export const DEFAULT_VARIANT = 'jolt-d4-worker'
-export const VARIANTS = /** @type {const} */ ({ 'jolt-d4': '&solver=jolt&blastDebris=1&groundWorker=0', 'jolt-d4-cold': '&solver=jolt&blastDebris=1&warmup=0&groundWorker=0', 'jolt-d4-worker': '&solver=jolt&blastDebris=1&groundWorker=1', jolt: '&solver=jolt' })
+export const VARIANTS = /** @type {const} */ ({ 'jolt-d4': '&solver=jolt&blastDebris=1&groundWorker=0', 'jolt-d4-cold': '&solver=jolt&blastDebris=1&warmup=0&groundWorker=0', 'jolt-d4-worker': '&solver=jolt&blastDebris=1&groundWorker=1', jolt: '&solver=jolt', page: '' })
 export const PROXY_NOTE = 'CPU throttling (CDP Emulation.setCPUThrottlingRate) is a proxy for a weaker or AMD machine, not real AMD hardware: it slows the main thread evenly and reproduces no AMD IPC, cache or memory behaviour.'
 
 /** The kinds of explosion one round fires. */
-export const ROOM_EXPLOSION_KINDS = /** @type {const} */ (['blast', 'hammer', 'crater', 'water'])
+export const ROOM_EXPLOSION_KINDS = /** @type {const} */ (['blast', 'hammer', 'crater', 'water', 'pole-rpg', 'pole-mg'])
+/** The kinds that open the houses room (`sala-casas.html?street=1&ui=0`, ROOM_EXPLOSION_URL) and shoot the pole `net:pole:main_street:03` instead of building a house: an RPG-7 round (`pole-rpg`) and six one-second bursts of the PKM at six points of it (`pole-mg`). */
+export const POLE_KINDS = /** @type {const} */ (['pole-rpg', 'pole-mg'])
 /** The weather the room can be in while a kind fires (ROOM_EXPLOSION_WEATHER): the `weather_area` module's `storm` (60 mm/h rain, wind) and `fog` (60 m) states. */
 export const WEATHERS = /** @type {const} */ (['none', 'storm', 'fog'])
 
@@ -177,15 +180,33 @@ export const WEATHERS = /** @type {const} */ (['none', 'storm', 'fog'])
 
 /**
  * Runs inside the page. Stage `prepare` builds the house and settles it (at full speed: the build is not the measurement); stage `run` fires the explosion and times the physics of each frame.
- * @param {{ stage: 'prepare', weather: string } | { stage: 'run', kind: string, frames: number, frameSeconds: number, stageLabels?: string[], frameLabels?: string[], isRendered?: boolean, paceMs?: number, isF0Late?: boolean, budgetMode?: 'quota' | 'deadline', explosive?: string, systemLabels?: Record<string, string>, labelledQueues?: string[] }} job
+ * @param {{ stage: 'prepare', weather: string, kind: string } | { stage: 'run', kind: string, frames: number, frameSeconds: number, stageLabels?: string[], frameLabels?: string[], isRendered?: boolean, paceMs?: number, isF0Late?: boolean, budgetMode?: 'quota' | 'deadline', explosive?: string, systemLabels?: Record<string, string>, labelledQueues?: string[] }} job
  * @returns {Promise<number[][] | undefined>} per frame: [physics ms, loop step, piece update, wake queue, whole update, render, ...one column per `stageLabels`, ...per `frameLabels` and then FRAME_EXTRAS (only with `frameLabels`)]
  */
 export async function inPage(job) {
   /** @typedef {{ objectId: string }} Piece */
-  /** @typedef {{ openArea(id: string): void, bench(id: string): { set(key: string, value: unknown): void, act(name: string): void }, camera: { position: object }, world: { serialize(): { objects: { id: string, state: { position: number[] } }[] }, hit(id: string, hit: Record<string, unknown>): void }, renderer: { pieces(): Piece[], pieceSys: { update(dt: number): void, list?: unknown[] }, advanceWakes?: (dt: number) => void, fragments?: { count: number } }, fluids?: object, fluidRenderer?: object, film?: object, lights?: object, audio?: { deferredQueue?: () => object } | null, vfx?: { stats?: () => { puffs: number, sparks: number, glows: number, chunks: number } }, effects?: object, frameParts?: { scheduler?: { systemProbe: { enter(id: string): void, leave(id: string): void } | undefined }, terrainView: object, water: object, waterView: object, explosives: object, footprints: object, moduleFrames: Map<string, { update(dt: number): void }> }, blastAt(explosive: string, point: number[]): boolean, terrain: { bounds: number[], columnAt(x: number, z: number): { material: string }, material(id: string): { reposeDegrees?: number }, heightAt(x: number, z: number): number, waterAt(x: number, z: number): object | null, layout(): { zones?: object[] }, setLayout(layout: object): void }, webgl: { render(scene: object, camera: object): void, getContext(): WebGL2RenderingContext, info?: { render?: { calls: number, triangles: number }, reset?: () => void } }, scene: object, applyCamera?: () => () => void, frameStats?: () => { heldSeconds?: number, budget: { mode: string, allowanceMs: number, mustDrainSpentMs: number, queues: { id: string, spentMs: number }[] } }, update(dt: number, options?: { frameStartMs?: number }): void }} Room */
+  /** @typedef {{ openArea(id: string): void, bench(id: string): { set(key: string, value: unknown): void, act(name: string): void }, camera: { position: object }, world: { serialize(): { objects: { id: string, state: { position: number[] } }[] }, hit(id: string, hit: Record<string, unknown>): void }, renderer: { pieces(): Piece[], pieceSys: { update(dt: number): void, list?: unknown[] }, advanceWakes?: (dt: number) => void, fragments?: { count: number } }, fluids?: object, fluidRenderer?: object, film?: object, lights?: object, audio?: { deferredQueue?: () => object } | null, vfx?: { stats?: () => { puffs: number, sparks: number, glows: number, chunks: number } }, effects?: object, frameParts?: { scheduler?: { systemProbe: { enter(id: string): void, leave(id: string): void } | undefined }, terrainView: object, water: object, waterView: object, explosives: object, footprints: object, moduleFrames: Map<string, { update(dt: number): void }> }, blastAt(explosive: string, point: number[]): boolean, setTool(id: string): void, waitUntilReady(maxSeconds?: number): number, look(position: number[], target: number[]): void, use(seconds: number): unknown, terrain: { bounds: number[], columnAt(x: number, z: number): { material: string }, material(id: string): { reposeDegrees?: number }, heightAt(x: number, z: number): number, waterAt(x: number, z: number): object | null, layout(): { zones?: object[] }, setLayout(layout: object): void }, webgl: { render(scene: object, camera: object): void, getContext(): WebGL2RenderingContext, info?: { render?: { calls: number, triangles: number }, reset?: () => void } }, scene: object, applyCamera?: () => () => void, frameStats?: () => { heldSeconds?: number, budget: { mode: string, allowanceMs: number, mustDrainSpentMs: number, queues: { id: string, spentMs: number }[] } }, update(dt: number, options?: { frameStartMs?: number }): void }} Room */
   const host = /** @type {{ __testRoom: Room, __roomPhysics?: { step(dt: number): void }, __roomExplosion?: { spot: number[] } }} */ (/** @type {unknown} */ (window))
   const room = host.__testRoom
+  // inside the function: it is sent to the page as source, and a constant of the module is not there
+  /** The pole the pole kinds shoot (spec 031), and the points of the PKM bursts: metres from the pole's foot (x, height, z). */
+  const POLE_ID = 'net:pole:main_street:03'
+  const PKM_AIMS = [[-0.1, 1.0, 0.1], [0.1, 1.4, 0.1], [-0.1, 0.6, 0.1], [0.12, 1.8, 0.1], [-0.12, 1.2, 0.1], [0, 0.8, 0.1]]
   const wait = (/** @type {number} */ ms) => new Promise((done) => setTimeout(done, ms))
+  if (job.stage === 'prepare' && job.kind.startsWith('pole-')) {
+    // the houses room opens its area by itself (`sala-casas.html`): wait for the pole, stop the page's loop, take the tool and let the draw time pass
+    for (let tries = 0; tries < 600 && !room.world.serialize().objects.some((object) => object.id === POLE_ID); tries++) await wait(500)
+    const pole = room.world.serialize().objects.find((object) => object.id === POLE_ID)
+    if (!pole) throw new Error(`room-explosion: ${POLE_ID} is not in the world: is the page the houses room (street=1)?`)
+    await wait(8000)
+    window.requestAnimationFrame = () => 0
+    await wait(300)
+    const [x = 0, , z = 0] = pole.state.position
+    host.__roomExplosion = { spot: [x, 0, z] }
+    room.setTool(job.kind === 'pole-rpg' ? 'rpg_7' : 'pkm')
+    room.waitUntilReady(5)
+    return undefined
+  }
   if (job.stage === 'prepare') {
     room.openArea('floorplan_area')
     const bench = room.bench('floorplan_area')
@@ -525,7 +546,21 @@ export async function inPage(job) {
     frames.push(frame(fire))
     if (paceMs > 0) await wait(Math.max(0, paceMs - (performance.now() - started)))
   }
-  if (kindName !== 'hammer') {
+  if (kindName === 'pole-rpg') {
+    const [x = 0, , z = 0] = spot
+    await step(() => { room.look([x - 5, 1.6, z + 7.5], [x - 0.08, 1.33, z + 0.15]); room.use(0) })
+  } else if (kindName === 'pole-mg') {
+    const [x = 0, , z = 0] = spot
+    /** @type {Record<string, number>} what the first press of each burst answered, read back by the run (the rounds fired are the proof the burst shot) */
+    const shots = {}
+    ;/** @type {{ __roomExplosionShots?: Record<string, number> }} */ (/** @type {unknown} */ (window)).__roomExplosionShots = shots
+    // as the lag was reported: `use(1)` holds the trigger for one second of game, run at once inside this frame, so the frame is the cost of a burst; then 20 frames of the page's own loop
+    for (const [dx = 0, height = 0, dz = 0] of PKM_AIMS) {
+      room.look([x - 4, 1.6, z + 6], [x + dx, height, z + dz])
+      await step(() => { const status = String(room.use(1)); shots[status] = (shots[status] ?? 0) + 1 })
+      for (let idle = 0; idle < 20; idle++) await step()
+    }
+  } else if (kindName !== 'hammer') {
     let isBlasted = false
     await step(() => { isBlasted = room.blastAt(job.explosive ?? 'c4', chargeAt) })
     if (!isBlasted) throw new Error(`room.blastAt did not detonate ${job.explosive ?? 'c4'}: nothing was measured`)
@@ -697,6 +732,13 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
   if (shouldBuild) assertStampIsHead({ stamp: pageBuild, head: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() })
   if (pageBuild === null) console.warn('room-explosion: WARNING the page has no build stamp: its commit is unknown')
   const pageUrl = pathToFileURL(pageFile).href
+  // the pole kinds need the page served and cross-origin isolated (the Jolt build the page picks by default is the multithreaded one): the run reads the page back from the URL and stops unless it is the file it hashed
+  const poleUrl = process.env.ROOM_EXPLOSION_URL ?? ''
+  if (kinds.some((kind) => kind.startsWith('pole-'))) {
+    if (!poleUrl) throw new Error('room-explosion: the pole kinds need ROOM_EXPLOSION_URL (the houses room page, served by `node tools/serve-room/dist/cli.js --isolate`)')
+    const served = pageHashOf(await (await fetch(poleUrl)).text())
+    if (served !== pageSha256) throw new Error(`room-explosion: ROOM_EXPLOSION_URL serves sha256 ${served.slice(0, 12)}, not the page ${pageSha256.slice(0, 12)}`)
+  }
   const browser = await playwright.chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--no-sandbox'], ...(chrome ? { executablePath: chrome } : {}) })
   const probePage = await browser.newPage()
   const identity = await readGpuIdentity(probePage)
@@ -723,9 +765,10 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
     const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 })
     page.on('pageerror', (error) => errors.push(`${variant} ${throttle}x ${kind}: ${error.message}`))
     try {
-      await page.goto(`${pageUrl}?area=floorplan${VARIANTS[/** @type {keyof typeof VARIANTS} */ (variant)]}`, { timeout: 180000 })
+      const isPole = kind.startsWith('pole-')
+      await page.goto(`${isPole ? `${poleUrl}?street=1&ui=0` : `${pageUrl}?area=floorplan`}${VARIANTS[/** @type {keyof typeof VARIANTS} */ (variant)]}`, { timeout: 180000 })
       await page.waitForFunction(() => /** @type {{ __testRoom?: unknown }} */ (/** @type {unknown} */ (window)).__testRoom, null, { timeout: 600000 })
-      await page.evaluate(inPage, { stage: /** @type {const} */ ('prepare'), weather: kind.split('+')[1] ?? 'none' })
+      await page.evaluate(inPage, { stage: /** @type {const} */ ('prepare'), weather: kind.split('+')[1] ?? 'none', kind })
       const load = loadavg()[0] ?? 0
       const cdp = await page.context().newCDPSession(page)
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle })
@@ -733,6 +776,8 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
       const timings = await page.evaluate(inPage, { stage: /** @type {const} */ ('run'), kind, frames, frameSeconds: FRAME_SECONDS, budgetMode: budgetModeOf(process.env.ROOM_EXPLOSION_BUDGET), explosive, isRendered: isRendered || (stageLabels !== undefined && hasFrameParts), ...(isF0Late(process.env.ROOM_EXPLOSION_F0_CLOCK) ? { isF0Late: true } : {}), systemLabels: { ...SYSTEM_LABELS }, labelledQueues: LABELLED_QUEUES, ...(stageLabels ? { stageLabels, ...(hasFrameParts ? { frameLabels: [...FRAME_LABELS] } : {}) } : {}), ...(paced ? { paceMs: 1000 / 60 } : {}) })
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
       const groundStats = await page.evaluate(() => /** @type {{ __groundWorkerStats?: object }} */ (/** @type {unknown} */ (window)).__groundWorkerStats, undefined)
+      const shots = await page.evaluate(() => /** @type {{ __roomExplosionShots?: object }} */ (/** @type {unknown} */ (window)).__roomExplosionShots, undefined)
+      if (shots) console.log(`room-explosion: ${variant} ${throttle}x ${kind}: trigger presses ${JSON.stringify(shots)}`)
       if (groundStats) console.log(`room-explosion: ${variant} ${throttle}x ${kind}${stageLabels ? ' (stages)' : ''}${paced ? ' paced' : ''}: ground tiles ${JSON.stringify(groundStats)}`)
       if (!timings) throw new Error('no timings')
       const moduleIds = await page.evaluate(() => /** @type {{ __roomExplosionModules?: string[] }} */ (/** @type {unknown} */ (window)).__roomExplosionModules ?? [], undefined)
