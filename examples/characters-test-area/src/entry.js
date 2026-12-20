@@ -68,7 +68,14 @@ export function loadInto(room, options = {}) {
     knocked: (/** @type {import('@adatechnology/game-test-room').RoomPlayerKnock} */ knock) => room.knockOutPlayer?.(knock),
     // shoved and kept its feet (a stumble): the room carries the player and snaps and sways the view; the third-person body stumbles by itself
     shoved: (/** @type {import('@adatechnology/game-test-room').RoomPlayerShove} */ shove) => room.shovePlayer?.(shove),
+    // the third person: the keys, the view and the body's heading (Shift + S runs toward the camera facing it; the middle button or Home brings the camera behind the body)
+    view: room.viewControl,
   }
+  room.addKeyHelp?.(
+    lang === 'en'
+      ? '3rd person (V): Shift + S (or a direction far from the front) turns the body that way and runs there, facing the camera; without Shift, or with an opponent within 2.5 m, S steps back facing it · Middle button / Home: camera back behind the body (smooth; the mouse cancels it)'
+      : '3ª pessoa (V): Shift + S (ou direção longe da frente) vira o corpo para lá e corre, de frente para a câmera; sem Shift, ou com um oponente a menos de 2,5 m, o S recua de frente para ele · Botão do meio / Home: câmera volta para trás do boneco (suave; o mouse cancela)',
+  )
   // the page's own keys in the room's help (F1): the mannequin's strikes and actions on the digits, its guard on the right button
   room.addKeyHelp?.(
     lang === 'en'
@@ -80,6 +87,12 @@ export function loadInto(room, options = {}) {
     lang === 'en'
       ? 'Bench "Street: walkers (bumps)" 10 / 30 / 60: walkers cross a street in front of you, each to its own destination, stepping round each other (and now and then failing to: a bump); walk or run (Shift) through them: a shoulder brushed is a jolt of the trunk, a harder bump a stumble of 1 to 3 steps or a fall, and the one bumped turns its head to look at you (now and then it stops and stares) · off: the street goes away'
       : 'Bancada "Rua: pedestres (esbarrões)" 10 / 30 / 60: pedestres atravessam uma rua à sua frente, cada um para o seu destino, desviando uns dos outros (e às vezes falhando: um esbarrão); ande ou corra (Shift) no meio deles: ombro raspado é um tranco do tronco, esbarrão mais forte é um cambaleio de 1 a 3 passos ou uma queda, e quem levou vira a cabeça para olhar (às vezes para e encara) · desligado: a rua some',
+  )
+  // the body on the floor (mannequin-prone.ts of game-characters-three, the stance machine of game-characters): C, C C, running + C C, C lying
+  room.addKeyHelp?.(
+    lang === 'en'
+      ? 'On the floor: C once crouches (and again stands) · C twice quickly (within 0.3 s) lies the body face down · Shift (run) + C twice: dive, a fall forward that ends lying · lying: WASD crawls on the belly (about 0.35 m/s, no run, no jump), the mouse looks about · C lying: gets up (through hands and knees, kneeling and the crouch; a crouch if you were crouched) · a shove from behind also ends lying, and C gets up from there · the blows (digits, K, J) wait until you are up'
+      : 'No chão: C uma vez agacha (e de novo levanta) · C duas vezes rápido (em 0,3 s) deita o corpo de bruços · Shift (corra) + C duas vezes: mergulho, queda para a frente que termina deitado · deitado: WASD rasteja de barriga (cerca de 0,35 m/s, sem correr nem pular), o mouse olha em volta · C deitado: levanta (passa por quatro apoios, ajoelhado e agachado; fica agachado se estava agachado) · empurrão por trás também termina deitado, e C levanta dali · os golpes (dígitos, K, J) esperam você levantar',
   )
   // on this page the room's body is the mannequin from the start (the old one only on the bench's button or the 0 key, to compare): in the mannequin area with the bodies about and the
   // pair, in the characters area alone. The digit row throws the mannequin's strikes and actions (the numpad too); with the old body the digits are the room's tool bar again.
