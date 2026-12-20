@@ -1208,7 +1208,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** Asks off the frame the ground clips of every fall a body may take (the sweep's and the knockout's, each side's) that are not there yet. */
   const askFallClips = (skeleton: pure.Skeleton, done: () => void, failed: () => void, extra: readonly string[] = []): void => {
-    for (const clip of [...pure.fallClipIdsOf('sweep'), ...pure.fallClipIdsOf('knockout'), ...pure.fallClipIdsOf('shove', 'back'), ...pure.fallClipIdsOf('shove', 'left'), ...pure.fallClipIdsOf('shove', 'right'), ...extra]) {
+    for (const clip of [...pure.fallClipIdsOf('sweep'), ...pure.fallClipIdsOf('knockout'), ...pure.fallClipIdsOf('shove'), ...extra]) {
       if (pure.ground.groundKeysReady(skeleton, clip)) continue
       options.solve(
         pure.groundKeysKind,
@@ -1840,6 +1840,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let prone: ProneDriver | null = null
   const held = new Set<string>()
   let keptC = false
+  /** The crouch the room had when C was last pressed with the player on its feet and not in the middle of a double press, and when that press was. */
+  let crouchBefore = false
+  let lastCAt = -Infinity
   /** The way the knockout blow threw the player (its body's frame: `pushOf`), while its fall waits for its clips. */
   let playerKnockedWay: readonly [number, number] | null = null
   /** The clock of the last blow thrown or taken by the player: the vitals show on the screen for `VITALS_SHOWN` after it. */
@@ -2056,7 +2059,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** A blow of `from` reached the player (`blocked`: on its guard): its vitals take it; a knockout lays it down. */
   const playerTakes = (from: Other, zone: FightZone, id: string, blocked: boolean, hand?: 'L' | 'R'): void => {
     fightAt = clock
-    if (playerDown || prone?.stance.active || playerVitals.state.knockedOut) return
+    if (playerDown || playerVitals.state.knockedOut) return
     askPlayerFall()
     if (blocked) playerVitals.spend('block')
     if (!playerVitals.take({ zone, force: forceOf(id), blocked }).knockout) return
@@ -2190,7 +2193,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const fall = downClipOf(me.skeleton, plan.down).animation.duration / plan.rate
     const rise = downClipOf(me.skeleton, plan.up).animation.duration
     if (ends) {
-      me.setProne({ speed: 0, eye: PRONE_EYE * (me.skeleton.measures.stature / PRONE_EYE_STATURE) })
+      me.setProne({ speed: 0, eye: PRONE_EYE * (me.skeleton.measures.stature / PRONE_EYE_STATURE), depth: 1, crouched: false })
       return true
     }
     options.slot.knocked?.({ away: [away[0], 0, away[1]], lieSeconds: fall + plan.lie + Math.max(0, rise - ROOM_RISE), blackout: false })
@@ -2316,7 +2319,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     avatar = made
     prone = createProneDriver({
       skeleton,
-      animationOf: (id) => options.animationOf(skeleton, id) as pure.ground.GroundAnimation | undefined,
+      animationOf: (id) => {
+        const animation = options.animationOf(skeleton, id)
+        return animation && pure.ground.isGroundAnimation(animation) ? animation : undefined
+      },
       speed: () => options.host()?.player().speed ?? 0,
       moves: () => [...held].some((code) => WALK_KEYS.has(code)),
       tell: (view) => made.setProne(view),
@@ -2401,7 +2407,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const pressC = (now: number): boolean => {
     if (!active || !prone || playerDown || playerShoveFall || playerStumble || playerVitals.state.knockedOut) return false
     const player = options.host()?.player()
-    const swallow = prone.press(now, { running: player !== undefined && player.running && player.speed > DIVE_SPEED, crouched: player?.crouching === true }).swallow
+    // the crouch the player had before the first press of the pair (the room latches or unlatches it on that press's release): the body lies down and gets up in that one
+    if (prone.stance.state === 'up' && now - lastCAt > pure.PRONE_RULES.doubleTap) crouchBefore = player?.crouching === true
+    lastCAt = now
+    const swallow = prone.press(now, { running: player !== undefined && player.running && player.speed > DIVE_SPEED, crouched: crouchBefore }).swallow
     if (swallow) status = locale === 'en' ? 'On the floor: WASD crawls, C gets up' : 'No chão: WASD rasteja, C levanta'
     return swallow
   }
@@ -2483,6 +2492,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       cleanups.push(() => target.removeEventListener!('keydown', keyOf, true))
       target.addEventListener('keyup', keyUpOf, true)
       cleanups.push(() => target.removeEventListener!('keyup', keyUpOf, true))
+      // a key let go while the window is not looking never says so: nothing stays held
+      const blurred = (): void => {
+        held.clear()
+        keptC = false
+      }
+      target.addEventListener('blur', blurred as never, true)
+      cleanups.push(() => target.removeEventListener!('blur', blurred as never, true))
     }
     // Shift + left click: the shove, both palms at the body in front (the room's own click, the punch, gives way; the keys K, K K, Shift+K, J, Shift+L, Alt and the right button are not touched)
     const mouse = globalThis as { addEventListener?: (type: string, listener: (event: MouseEvent) => void, capture: boolean) => void; removeEventListener?: (type: string, listener: (event: MouseEvent) => void, capture: boolean) => void }

@@ -17,10 +17,6 @@ export const PRONE_BLEND = 0.25
 /** The eye's height over the floor lying face down (metres, for a stature of `PRONE_EYE_STATURE`): the head raised off the floor a hand's breadth to look ahead. */
 export const PRONE_EYE = 0.3
 export const PRONE_EYE_STATURE = 1.76
-/** The room's own eye height standing and crouched (metres: `EYE` and `EYE - CROUCH_DROP` of its player), where the eye comes from and goes back to. */
-export const STAND_EYE = 1.7
-export const CROUCH_EYE = 1.15
-
 const smooth = (x: number): number => {
   const u = Math.min(1, Math.max(0, x))
   return u * u * (3 - 2 * u)
@@ -34,8 +30,13 @@ export type ProneDriverOptions = {
   /** Whether a key of the walk is held (the room walks the body only once the machine says it crawls). */
   readonly moves: () => boolean
   /** Tells the room what it walks the body with every frame (`ProneDriver.view`; null on its feet). */
-  readonly tell: (view: { readonly speed: number; readonly eye: number } | null) => void
+  readonly tell: (view: ProneView | null) => void
+  /** The clips' keys are solved (default: `pure.ground.groundKeysReady` of every clip of `PRONE_CLIPS`). */
+  readonly ready?: () => boolean
 }
+
+/** What the room is told of the body on the floor (`RoomAvatar.prone`). */
+export type ProneView = { readonly speed: number; readonly eye: number; readonly depth: number; readonly crouched: boolean }
 
 export type ProneDriver = {
   readonly stance: pure.ProneStance
@@ -50,7 +51,7 @@ export type ProneDriver = {
   /** A fall the body was taken to the hands and knees (`from: 'all_fours'`) or to the floor by: lies from there, the player's from here on. */
   takeOver(from: 'all_fours' | null): void
   /** What the room is told: the speed the body is walked at and the eye's height; null on its feet. */
-  view(): { readonly speed: number; readonly eye: number } | null
+  view(): ProneView | null
   reset(): void
 }
 
@@ -60,7 +61,8 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
   const clipOf = (id: string): { readonly animation: pure.ground.GroundAnimation; readonly compiled: pure.CompiledSequence } => {
     let clip = compiled.get(id)
     if (!clip) {
-      const animation = options.animationOf(id)!
+      const animation = options.animationOf(id)
+      if (!animation) throw new Error(`prone stance: no ground clip ${id} for this body (its keys are not solved)`)
       compiled.set(id, (clip = { animation, compiled: pure.compileSequence(skeleton, animation) }))
     }
     return clip
@@ -85,22 +87,22 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
   let crouchedAtStart = false
   let at: { clip: string; t: number } | null = null
   let rise: pure.RiseMotion | null = null
-  const ready = (): boolean => PRONE_CLIP_IDS.every((id) => pure.ground.groundKeysReady(skeleton, id))
-  const upEye = (): number => (crouchedAtStart ? CROUCH_EYE : STAND_EYE)
+  const ready = options.ready ?? ((): boolean => PRONE_CLIP_IDS.every((id) => pure.ground.groundKeysReady(skeleton, id)))
 
-  const view = (): { readonly speed: number; readonly eye: number } | null => {
+  const view = (): ProneView | null => {
     const state = stance.state
     if (state === 'up') return null
     const speed = stance.speed ?? 0
+    const crouched = crouchedAtStart
     if (state === 'lying') {
       const duration = clipOf(PRONE_CLIPS.lie).animation.duration
-      return { speed, eye: upEye() + (eye - upEye()) * smooth(((at?.t ?? start) - start) / Math.max(1e-6, duration - start)) }
+      return { speed, eye, crouched, depth: smooth(((at?.t ?? start) - start) / Math.max(1e-6, duration - start)) }
     }
     if (state === 'rising') {
       const total = stance.risesToCrouch ? times().riseToCrouch : times().rise
-      return { speed, eye: eye + ((stance.risesToCrouch ? CROUCH_EYE : STAND_EYE) - eye) * smooth(stance.t / total) }
+      return { speed, eye, crouched, depth: 1 - smooth(stance.t / total) }
     }
-    return { speed, eye }
+    return { speed, eye, crouched, depth: 1 }
   }
 
   const source: AvatarDownSource = (pose, dt) => {

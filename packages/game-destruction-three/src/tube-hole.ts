@@ -56,20 +56,39 @@ const solidsAround = (THREE: typeof THREE_NS, solids: readonly BuiltSolid[], cen
   })
 }
 
-/** The tube a mesh draws, when it is a tube the renderer may build again (`holeTubeMesh`, `craterTubeMesh`). */
+/** The tube a mesh draws, when it is a tube the renderer may build again (`holeTubeMesh`, `craterTubeMesh`): with the gaps asked of it and not built yet, if any. */
 const ownTube = (mv: MeshVis): TubeData | null => {
   const mesh = mv.mesh
-  const tube = tubeOf(mesh.geometry)
+  const tube = mv.pendingTube ?? tubeOf(mesh.geometry)
   if (!tube || mv.host || mv.range || mv.hidden || Array.isArray(mesh.material)) return null
   mesh.updateWorldMatrix(true, false)
   return tube
 }
 
-/** The mesh drawn again as its tube with `gaps` (`tubeGeometry`). */
-const rebuild = (THREE: typeof THREE_NS, mv: MeshVis, tube: TubeData, holes: readonly TubeHole[], craters: readonly TubeCrater[]): void => {
+/**
+ * When the mesh is drawn again with the gaps asked of it (`pendingTube`): at once (`buildTube`), or once at the end of the renderer's batch of events (`Visuals.deferTube`), so
+ * a round's entry, its exit and the block it knocked out build the tube once, not three times (a stretch broken all over cost 0.7 s a build: a PKM burst rebuilt it
+ * some forty times a second).
+ */
+export type TubeBuild = (mv: MeshVis, build: () => void) => void
+const buildNow: TubeBuild = (_mv, build) => build()
+
+/** The tube with `gaps` asked of the mesh: drawn now or later as `when` says, the solids it collides by kept as its builder listed them before (put back on restore). */
+const rebuild = (THREE: typeof THREE_NS, mv: MeshVis, tube: TubeData, holes: readonly TubeHole[], craters: readonly TubeCrater[], when: TubeBuild): void => {
+  mv.severed ??= { solids: mv.mesh.userData.solids }
+  const { gaps: _gaps, ...shape } = tube
+  mv.pendingTube = { ...shape, gaps: { holes, craters } }
+  when(mv, () => buildTube(THREE, mv))
+}
+
+/** The mesh drawn again as the tube asked of it (`pendingTube`, `tubeGeometry`); nothing when nothing is asked (built already, or the mesh was restored since). */
+export const buildTube = (THREE: typeof THREE_NS, mv: MeshVis): void => {
+  const tube = mv.pendingTube
+  if (!tube) return
+  delete mv.pendingTube
   const mesh = mv.mesh
-  const cut = tubeGeometry(THREE, tube, { holes, craters })
-  mv.severed ??= { solids: mesh.userData.solids }
+  const { gaps, ...shape } = tube
+  const cut = tubeGeometry(THREE, shape, gaps)
   if (mv.ownGeo) mesh.geometry.dispose()
   mesh.geometry = cut
   mv.ownGeo = true
@@ -83,7 +102,7 @@ const rebuild = (THREE: typeof THREE_NS, mv: MeshVis, tube: TubeData, holes: rea
  * of that side loses the block's height (CLAUDE.md §12: nothing undrawn collides). A block that blew out of the face (`flight` outward, a charge) scabs the cover
  * round it. False when the mesh is drawn from a shared host, or no block was in its wall that was not open already.
  */
-export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, blocks: ReadonlyArray<{ readonly center: readonly number[]; readonly size: readonly number[] }>, flight?: readonly number[]): boolean => {
+export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, blocks: ReadonlyArray<{ readonly center: readonly number[]; readonly size: readonly number[] }>, flight?: readonly number[], when: TubeBuild = buildNow): boolean => {
   const tube = ownTube(mv)
   if (!tube) return false
   const mesh = mv.mesh
@@ -120,7 +139,7 @@ export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, blocks: Readon
     }
   }
   if (added === 0) return false
-  rebuild(THREE, mv, tube, holes, craters)
+  rebuild(THREE, mv, tube, holes, craters, when)
   if (solids) mesh.userData.solids = solids
   return true
 }
@@ -133,7 +152,7 @@ export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, blocks: Readon
  * depth leaves a crater only that deep (modified NDRC, Kennedy 1976: under two calibres in, the crater is the whole of it). False when the mesh is not its own tube or
  * the point is off its wall.
  */
-export const craterTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly number[], diameter: number, exit: boolean, round: Pick<Hole, 'caliber' | 'penetration'> = {}): boolean => {
+export const craterTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly number[], diameter: number, exit: boolean, round: Pick<Hole, 'caliber' | 'penetration'> = {}, when: TubeBuild = buildNow): boolean => {
   const tube = ownTube(mv)
   if (!tube || !(diameter > 0)) return false
   const mesh = mv.mesh
@@ -154,6 +173,6 @@ export const craterTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: reado
     ...(round.caliber === undefined ? {} : { caliber: round.caliber }),
     ...(exit || round.penetration === undefined ? {} : { penetration: round.penetration }),
   }
-  rebuild(THREE, mv, tube, tube.gaps?.holes ?? [], [...(tube.gaps?.craters ?? []), crater])
+  rebuild(THREE, mv, tube, tube.gaps?.holes ?? [], [...(tube.gaps?.craters ?? []), crater], when)
   return true
 }

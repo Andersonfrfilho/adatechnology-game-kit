@@ -44,7 +44,7 @@ export type StrikeComboOption = {
   readonly steps: ReadonlyArray<{ readonly clip: string; readonly hand?: 'left' | 'right' }>
   readonly reset: number
 }
-export type { RoomAvatar, RoomBodyHit, RoomAvatarGaits, RoomAvatarState, RoomFirstPersonState, RoomReachView, CameraMode, KickLeg, PunchHand, ThirdPersonOptions } from './avatar'
+export type { RoomAvatar, RoomBodyHit, RoomAvatarGaits, RoomAvatarProne, RoomAvatarState, RoomFirstPersonState, RoomReachView, CameraMode, KickLeg, PunchHand, ThirdPersonOptions } from './avatar'
 import type { CameraMode, KickLeg, PunchHand, RoomAvatar, RoomAvatarState, RoomBodyHit, ThirdPersonOptions } from './avatar'
 import type { TestTable, TestTableOptions } from './test-table'
 

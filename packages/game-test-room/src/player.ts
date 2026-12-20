@@ -6,10 +6,11 @@ import type { BodyId, PhysicsServices } from '@adatechnology/game-physics'
 import type { Scheduler } from '@adatechnology/game-runtime'
 
 import { directionFactorOf } from './avatar'
-import type { RoomAvatarGaits } from './avatar'
+import type { RoomAvatarGaits, RoomAvatarProne } from './avatar'
 import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED } from './locomotion'
 import type { Locomotion } from './locomotion'
 import { createOwnLocomotion } from './own-locomotion'
+import { createWheelState, wheelDeltaPx, wheelStep } from './wheel-steps'
 import { createEngineLocomotion } from './player-body'
 import type { EngineBody } from './player-body'
 import { servicesIgnoringOwnShadow } from './thrower-ignores-own-shadow'
@@ -59,7 +60,7 @@ export interface PlayerOptions {
   /** The walk, run and crouched-walk speeds of the body the player wears (`RoomAvatar.gaits`), asked every step: null keeps the room's own. */
   gaitsOf?: () => RoomAvatarGaits | null
   /** The body lies face down (`RoomAvatar.prone`), asked every step: the speed it crawls at and the eye's height over the feet, or null on its feet. */
-  proneOf?: () => { readonly speed: number; readonly eye: number } | null
+  proneOf?: () => RoomAvatarProne | null
   /** `KeyboardEvent.code`s that crouch (default `['KeyC']`): a tap stays crouched until the next tap, a longer press crouches while held. Ctrl is not one by default: Ctrl+W closes the tab and no page can stop it. */
   crouchKeys?: readonly string[]
   /** Height of the ground the player walks on (a crater, a heap). Default flat at 0. */
@@ -474,9 +475,11 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       }
     }
   }
+  const wheel = createWheelState()
   const onWheel = (e: WheelEvent): void => {
     e.preventDefault()
-    o.hooks.wheel(e.deltaY > 0 ? 1 : -1)
+    const dir = wheelStep(wheel, wheelDeltaPx(e.deltaY, e.deltaMode), performance.now())
+    if (dir) o.hooks.wheel(dir)
   }
   const typing = (e: Event): boolean => {
     const t = e.target as HTMLElement | null
@@ -673,8 +676,13 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       }
       if (crouchPress) crouchPress.held += dt
       const lying = o.proneOf?.() ?? null
-      if (lying) proneEye = lying.eye
-      prone += ((lying ? 1 : 0) - prone) * Math.min(1, dt * PRONE_RATE)
+      if (lying) {
+        // the body keeps the crouch it chose (the keys' toggle of the first press of C C is given back, and the keys do not toggle it while it is down)
+        proneEye = lying.eye
+        crouchLatched = lying.crouched
+        crouchPress = null
+      }
+      prone += ((lying ? lying.depth : 0) - prone) * Math.min(1, dt * PRONE_RATE)
       if (!lying && prone < 1e-3) prone = 0
       const crouched = isCrouched() || locomotion.mustCrouch
       crouch += ((crouched ? 1 : 0) - crouch) * Math.min(1, dt * CROUCH_RATE)

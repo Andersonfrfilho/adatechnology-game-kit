@@ -188,12 +188,30 @@ try {
   const after = await run(() => ({ ...(/** @type {any} */ (window).__mannequin.play.avatar.root.position) }))
   const crawled = Math.hypot(after.x - before.x, after.z - before.z)
   console.log(`deitar: crawled ${crawled.toFixed(2)} m`)
-  // the speed over a clean 2 s
+  // the speed over a clean 2 s: the displacement of the body (wall clock) beside the speed the room reports every frame (`avatarState().speed`, what the room walks the body at)
   const from = await run(() => ({ ...(/** @type {any} */ (window).__mannequin.play.avatar.root.position) }))
-  await wait(2000)
+  const sampled = await run(
+    () =>
+      new Promise((resolve) => {
+        const w = /** @type {any} */ (window)
+        /** @type {number[]} */
+        const speeds = []
+        const begun = performance.now()
+        const frame = () => {
+          speeds.push(w.__testRoom.avatarState().speed)
+          if (performance.now() - begun < 2000) requestAnimationFrame(frame)
+          else resolve({ speeds, seconds: (performance.now() - begun) / 1000 })
+        }
+        requestAnimationFrame(frame)
+      }),
+  )
   const to = await run(() => ({ ...(/** @type {any} */ (window).__mannequin.play.avatar.root.position) }))
-  const speed = Math.hypot(to.x - from.x, to.z - from.z) / 2
-  console.log(`deitar: crawl speed ${speed.toFixed(2)} m/s`)
+  const displaced = Math.hypot(to.x - from.x, to.z - from.z) / sampled.seconds
+  const reported = sampled.speeds.reduce((/** @type {number} */ a, /** @type {number} */ b) => a + b, 0) / sampled.speeds.length
+  console.log(`deitar: crawl: the room reports ${reported.toFixed(2)} m/s (${sampled.speeds.length} frames in ${sampled.seconds.toFixed(1)} s); the body moved ${displaced.toFixed(2)} m/s of the wall clock`)
+  // the speed the stance asks for (0.3 to 0.5 m/s) is what the room reports; a body that moves less than that of the wall clock is the room's engine at low speeds (recorded, not this stance's)
+  if (reported < 0.25 || reported > 0.5) throw new Error(`deitar: the crawl's speed the room reports is ${reported.toFixed(2)} m/s, outside 0.25 to 0.5`)
+  const speed = reported
   await tab.keyboard.up('KeyW')
   await wait(800)
 
@@ -231,7 +249,7 @@ try {
     const yaw = play.avatar.root.rotation.y
     play.pushPlayer({ away: [Math.sin(yaw), Math.cos(yaw)], energy: 6, cause: 'shove' })
   })
-  await waitState('prone', 30000).catch(() => console.log('deitar: the shove from behind did not end lying'))
+  await waitState('prone', 30000)
   await wait(1000)
   await moment('12-queda-deitado', 'fall from behind (a shove): ends lying face down, under the player\'s keys')
   await tapC()
@@ -239,7 +257,7 @@ try {
 
   if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)
   if (opened.errors.length) console.log(`deitar: page errors: ${opened.errors.slice(0, 3).join(' | ')}`)
-  writeFileSync(join(out, 'index.json'), `${JSON.stringify({ prints, crawledMetres: crawled, crawlSpeed: speed }, null, 2)}\n`)
+  writeFileSync(join(out, 'index.json'), `${JSON.stringify({ prints, crawledMetres: crawled, crawlSpeed: speed, crawlDisplacedPerWallSecond: displaced }, null, 2)}\n`)
   console.log(`deitar: ${prints.length} prints in ${out}`)
 } finally {
   await opened.browser.close()

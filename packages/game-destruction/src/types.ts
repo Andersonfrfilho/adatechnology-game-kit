@@ -557,6 +557,8 @@ export interface SweepProbe {
   readonly partVisits: number
   /** Parts each ray was tried against shape by shape (`rayShape`). */
   readonly shapeTests: number
+  /** Blocks of the parts' grids (the ones still standing, the ones knocked out) a point of a ray was compared against, past a part's gaps (`PartState.chipped`). */
+  readonly blockTests: number
   /** Objects and hosted bodies at least one part of which was tried shape by shape, in the order first tried. */
   readonly shapeTested: readonly string[]
   /** Objects the broad phase looked at before the rays (`DestructionOptions.broadPhase`): the ones the ray grid names near the sweep, 0 without a broad phase. */

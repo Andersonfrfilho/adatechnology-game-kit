@@ -68,7 +68,9 @@ const build = (marked = true) => {
     const hit = new THREE.Raycaster(new THREE.Vector3(x, y, 6), new THREE.Vector3(0, 0, -1)).intersectObject(mesh, false)[0]
     return hit ? hit.point.z : null
   }
-  return { mesh, chips, rifle, shoot, firstFace }
+  /** The renderer and the world, to hand the renderer an event the world did not say in this frame. */
+  const feed = (ev: DestructionEvent): void => void (renderer as unknown as { queue: DestructionEvent[] }).queue.push(ev)
+  return { mesh, chips, rifle, shoot, firstFace, feed, world, renderer }
 }
 
 describe('a block knocked out of the wall of a tube the renderer draws', () => {
@@ -130,6 +132,19 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
     }
     expect(sunk).toBeGreaterThan(20)
     expect(coincidentFacesOf(mesh as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
+  })
+
+  it('builds the tube once for the craters and blocks of a round in a row, not once for each (a burst rebuilt a broken stretch some forty times a second)', () => {
+    const { mesh, shoot } = build()
+    let builds = 0
+    let current = mesh.geometry
+    Object.defineProperty(mesh, 'geometry', { configurable: true, get: () => current, set: (g: THREE.BufferGeometry) => { builds++; current = g } })
+    shoot([0, Y, 6])
+    const craters = tubeOf(mesh.geometry)!.gaps!.craters ?? []
+    // the round went through the near wall (its crater in the outer face, its scab in the bore's) and into the far wall. Six builds when each crater and block built
+    // it; now the craters of a hole wait together and are built before what reads the drawn wall: the next hole finding its exit on it, and the spalls laid on it
+    expect(craters.length).toBeGreaterThanOrEqual(2)
+    expect(builds).toBeLessThanOrEqual(4)
   })
 
   it('a part not drawn as a tube keeps its face whole and takes the patch on it', () => {
@@ -305,5 +320,33 @@ describe('a round in a tube\'s wall', () => {
     expect(exit).toMatchObject({ face: -1, exit: true, caliber: 0.0076 })
     expect(exit!.penetration).toBeUndefined()
     expect(stopped!.depth).toBeCloseTo(0.006, 6)
+  })
+})
+
+describe('a pole cut through in the batch of the rounds that hit it', () => {
+  /** The builds of the pole's tube in the frame of one round (a cut in the same frame, when `cut`): each time its geometry is replaced. */
+  const buildsOf = (cut: boolean): { builds: number; mesh: THREE.Mesh } => {
+    const { mesh, world, renderer, feed } = build()
+    const seen: DestructionEvent[] = []
+    world.on('*', (e) => seen.push(e))
+    world.shoot([0, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
+    // the world's own events of the round are in the queue; the cut comes with them, in the same frame
+    if (cut) feed({ ...seen[0]!, type: 'chip', object: 'pole', part: 'stretch', center: [0, 0.9, 0], size: [0.4, 0.1, 0.4], rotation: [0, 0, 0, 1], fragments: [], units: [], severed: { point: [0, 0.9, 0], normal: [0, 1, 0] } } as unknown as DestructionEvent)
+    let builds = 0
+    let current = mesh.geometry
+    Object.defineProperty(mesh, 'geometry', { configurable: true, get: () => current, set: (g: THREE.BufferGeometry) => { builds++; current = g } })
+    world.update(1 / 60)
+    renderer.update(1 / 60)
+    return { builds, mesh }
+  }
+
+  it('is cut without a build of its own: the tube is built once for the craters, the blocks and the cut together, not once before the cut and again after it', () => {
+    const uncut = buildsOf(false)
+    const cut = buildsOf(true)
+    const tube = tubeOf(cut.mesh.geometry)!
+    // (cut at 0.9 m world, 0.3 m over the tube's middle: the stub is 0.9 m of the 1.2)
+    expect(tube.height).toBeCloseTo(0.9, 3)
+    expect((tube.gaps?.craters?.length ?? 0) + (tube.gaps?.holes?.length ?? 0), 'what the round broke before the cut is on the stub').toBeGreaterThan(0)
+    expect(cut.builds).toBeLessThanOrEqual(uncut.builds)
   })
 })

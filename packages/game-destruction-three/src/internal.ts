@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { MaterialId, PartSettlement, Vec3 } from '@adatechnology/game-destruction'
+import type { TubeData } from '@adatechnology/game-shapes-three'
 import type { EnclosedPart } from './enclosed-parts'
 import type { PlateRect } from './plate-cut'
 import type { PlatePiece } from './plate-fracture'
@@ -134,6 +135,8 @@ export interface MeshVis {
   plateCuts?: { readonly cuts: PlateRect[]; readonly solids: unknown; readonly pieces?: readonly PlatePiece[]; readonly gone?: Set<number>; readonly cracked?: Set<string> }
   /** The mesh was cut through at a plane (`severMesh`): the solids its builder listed before (`userData.solids`, put back on restore). */
   severed?: { readonly solids: unknown }
+  /** The tube the mesh is to be drawn as, with the gaps asked of it since it was last built (`holeTubeMesh`, `craterTubeMesh`): built once at the end of the batch (`Visuals.deferTube`). */
+  pendingTube?: TubeData
   charK: number
   charHex: number
   glowHex: number
