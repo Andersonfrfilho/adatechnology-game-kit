@@ -94,11 +94,13 @@ const NEWER_POW = Number(process.versions.node.split('.')[0]) >= 24
 // brittle plate came to break at its elastic limit (`failureWork`: the house's panes and tiles), and when a round came to meet a solid part's depth across the face it came in by
 // (`solidDepthAlong`: the turned object's hashes; the unturned cases did not change), and when a crater in a bare face came to say the face it is in (`normal` of its
 // `spall`) and to be as wide as the one a round breaks through a unit (`craterAcross`), bugs-rua R34: the events alone changed, the same in number and order
+// and the pipe bomb's again when the weight a column cast in blocks carries through a place came to be that of its blocks still standing over it (`standingAbove`), not its
+// length's share: the bars bared over a crushed stretch carry none of it
 const PINNED: Record<string, string> = {
   'house/m67/3': NEWER_POW ? '56cd98f016956b252e003487cce1cc6de6308309c5a601bc6b7d02b687c57b79' : '56cd98f016956b252e003487cce1cc6de6308309c5a601bc6b7d02b687c57b79',
   'house/m67/11': NEWER_POW ? '6e8ef1f38e40556271d3fce36f3ef865b9b5db908656c669cedea182b64efc5f' : '6e8ef1f38e40556271d3fce36f3ef865b9b5db908656c669cedea182b64efc5f',
-  'house/pipe_bomb/3': NEWER_POW ? '52ffaa42feb7dd75425af7a7f51a113a039d7116c35e719a925f8d3fc692dd04' : '77ab8793b6bc2b59f2f4b99c55baad36fd940e138cbd830ba1f7de563c01a957',
-  'house/pipe_bomb/11': NEWER_POW ? '1d6456169bc9bb1bb4e483b4cbd81bb4e833af23b96dd492751a27eef65d68d6' : 'e7535f5a6861dcd72074f85009c0804b2114ac651ce1686ff5555b3c1e446709',
+  'house/pipe_bomb/3': NEWER_POW ? 'beb552d61b3eabe4a42b745c3990dc47c172f17455d702526df96a26d580ec0a' : '6f12f9f114b4b2bdde5d34fd185ce0c1d339cb0983e54214636603695423f785',
+  'house/pipe_bomb/11': NEWER_POW ? 'b2a3b73fefa717a48ebb257a098fe6a3296a668ae98a0bbd6253fdc0bd35e653' : '07f7f260d7141d83aba1f02e5c3c3153823668075697fc8cc2c7dfca1ef825a7',
   'longWall/m67/3': '2e922665e5031ee62c438b812af3a85c881008316186a58a8bd6b333009898a8',
   'longWall/m67/11': 'c38f7e3bdca6bf341195bfecb36b84b6dc759dc037af74254002679256e1e05d',
   'longWall/pipe_bomb/3': '1d49c9b3555d43247d71a353f22e491d5f236d6cca070b8c72ecfa89de160e15',

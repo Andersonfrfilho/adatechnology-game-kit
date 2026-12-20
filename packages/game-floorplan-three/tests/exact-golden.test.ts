@@ -44,6 +44,8 @@ import { physicsOption } from './setup-physics'
  *
  * Recorded again when the blocks a blow throws off a member's bars came to leave the bond zone round each bar on it (game-destruction `bondShells`): only
  * `destruction/fracture` changed, the lumps on the bared bars of its broken members drawn (six objects more).
+ * Recorded again when the weight a column cast in blocks carries through a place came to be that of its blocks still standing over it (game-destruction
+ * `standingAbove`): only `destruction/fracture` changed, as many objects.
  */
 const FIXTURE = join(process.cwd(), 'tests/fixtures/exact-floorplan.json')
 

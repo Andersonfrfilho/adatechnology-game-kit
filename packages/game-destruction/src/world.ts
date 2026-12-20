@@ -1387,9 +1387,29 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // only an upright length carries its load down through a section
       if (Math.abs(up[1]) < 0.7 && Math.abs(rotateVec(p.q, axis)[1]) < 0.7) return 1
       const half = p.dims[along] / 2
-      const share = clamp((half - sign * local[along]) / Math.max(p.dims[along], 1e-6), 0, 1)
+      const share = standingAbove(p, local[along], along, sign) ?? clamp((half - sign * local[along]) / Math.max(p.dims[along], 1e-6), 0, 1)
       return (above + p.st.mass * share) / load
     }
+  }
+
+  /**
+   * Share of its own weight a part cast in blocks has above the place `at` along `along` (`sign`: which way is up along it): the blocks still standing there, not
+   * its length. A pillar whose top was crushed through stands with bare bars over that stretch and nothing of its concrete over them: they carry none of it, and
+   * the bars' bound bared there (`cageHolds`, zero once they are kinked) takes nothing from the section below (a gate pillar crushed at its top was overloaded
+   * at an infinite stress by its own weight and crumbled whole). Undefined for a part with no block knocked out of it (its length says it).
+   */
+  const standingAbove = (p: PartRT, at: number, along: number, sign: number): number | undefined => {
+    const gone = p.rt.chips
+    if (!p.spec.units || !gone || !Object.values(gone).includes(-1)) return undefined
+    let total = 0
+    let over = 0
+    gridOf(p).forEach((cell, i) => {
+      if (gone[i] === -1) return
+      const volume = cell.size[0] * cell.size[1] * cell.size[2]
+      total += volume
+      if (sign * (cell.center[along] - at) > 1e-6) over += volume
+    })
+    return total > 0 ? over / total : 0
   }
 
   /**
@@ -7056,7 +7076,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const [lo, hi] = contactBox(p, o.parts[j.ia === self ? j.ib : j.ia]!)
       return (lo[along] + hi[along]) / 2 > from ? 1 : -1
     }
-    const side = sideOf(lets[0]!, at[along])
+    const up: Vec3 = [0, 0, 0]
+    up[along] = 1
+    const side = lets.length > 0 ? sideOf(lets[0]!, at[along]) : Math.sign(rotateVec(p.q, up)[1]) || 1
     if (lets.some((j) => sideOf(j, at[along]) !== side)) return null
     // the band the cut opened stays with the side that stands, its bars and the hinge on them in one part: the new part starts past it
     const band = length / Math.max(1, Math.round(length / MEMBER_BAND))
@@ -7234,6 +7256,24 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return { q, joint, at: alongShift(at, along, -nearMid), qAt: alongShift(at, along, -farMid) }
   }
 
+  /**
+   * Where a member cast in blocks round its cage (`wornLocally`) that the overload or its wear broke gives way: at the place along it the blows took the most of its
+   * section (`forEachSection`), the middle of that block's band. What stood on it comes down onto the stub there or hangs on the bars across it (`giveAtCut`), as at a
+   * band a blow crushed through; the member does not crumble whole, the sound concrete below that place with it. Undefined for any other part and for a member no
+   * blow took a block out of.
+   */
+  const weakestCut = (p: PartRT): { at: Vec3; d: Vec3 | null } | undefined => {
+    if (!wornLocally(p) || !p.st.chipped?.length) return undefined
+    let worst = -1
+    let at: Vec3 | undefined
+    forEachSection(p, undefined, (c, along, gone) => {
+      if (gone <= worst) return
+      worst = gone
+      at = alongAt(along, c.center[along])
+    })
+    return at ? { at, d: null } : undefined
+  }
+
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
     // a bare cage (`stripPart`) has no concrete left across it anywhere: it is cut wherever it is asked
     if (!p.spec.reinforcement || !p.spec.units || (!p.st.stripped && (!p.st.chipped?.length || sectionLoss(p) <= 0))) return false
@@ -7245,7 +7285,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (keeps?.(j)) continue
       lets.push(j)
     }
-    if (lets.length === 0) return false
+    // nothing stands on it: a standing member cut by its own weight parts there all the same, what is over the cut comes down (`partAtCut` up its axis)
+    if (lets.length === 0 && !(cut && wornLocally(p) && standsUp(p))) return false
     const weight = cut ? weightAboveCut(o, p, lets, cut.at) : 0
     // the member parts at the cut: what stood above stays on the bars across it, not on a seam it was cast in
     const parted = cut ? partAtCut(o, p, cut.at, lets, src) : null
@@ -7355,7 +7396,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       hingeDrop(o, p, src)
       return
     }
-    if (!force && giveAtCut(o, p, src)) return
+    // what stood on it lets go of it (`giveAtCut`); a member with nothing on it that its own weight broke at a place a blow wore parts there (`weakestCut`)
+    if (!force && (giveAtCut(o, p, src) || giveAtCut(o, p, src, weakestCut(p)))) return
     // a roof of loose tiles breaks into the tiles it is laid of, a handful at a time, not into a few plates of the whole pane
     if (!force && isTiledCover(p)) {
       crumbleMasonry(o, p, src)

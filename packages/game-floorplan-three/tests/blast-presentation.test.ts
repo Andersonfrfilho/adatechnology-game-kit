@@ -84,7 +84,9 @@ const BLAST_RADIUS = 6
 // blast knocks out of the cast members fly as what is left of them round that concrete, which stays on the bars as lumps (`expose` lumps, the parts' mass)
 // And again when what a blow crushes out of a cast member came to leave it level through its side faces (game-destruction `memberHeading`): never up out of it,
 // never down into what it bears on, never back against the blow: the velocities of the chips thrown off the members change
-const RECORDED_BLAST_OUTCOME = '940c6410ec9f090139cf3dac1ea3df9751a9bdb3'
+// And again when the weight a column cast in blocks carries through a place came to be that of its blocks still standing over it (game-destruction `standingAbove`),
+// not its length's share: the bars bared over a crushed stretch carry none of it
+const RECORDED_BLAST_OUTCOME = '2bd430b86aa828f5f17fe8bb8282bf74e83933c1'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
