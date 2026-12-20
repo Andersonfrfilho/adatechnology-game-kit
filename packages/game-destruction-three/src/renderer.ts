@@ -2662,7 +2662,7 @@ class Renderer implements DestructionRenderer {
     const at = this.markedPoint(ev, b, ev.worldPoint)
     // the exit is found on the wall as it is drawn now: a tube still waiting in this batch for the gaps asked of it is not built for it (the gaps that wait are this
     // round's on the face it went in by; a burst of 30 rounds gives the very craters it gave when the tube was built first, tube-hole.test.ts). One of an earlier batch
-    // still in a worker is drawn first (`drawnExit`): the exit does not depend on when the worker answers
+    // still in a worker is read as asked (`drawnExit`): the exit does not depend on when the worker answers
     const exit = ev.exitPoint ? this.drawnExit(pv, at, this.markedPoint(ev, b, ev.exitPoint)) : undefined
     const round: RoundOfHole = { through: ev.hole.through, ...(ev.direction ? { direction: ev.direction } : {}), ...(ev.energyLeft === undefined ? {} : { energy: ev.energyLeft }) }
     // a part drawn as a tube (a spun pole) takes the round as a crater in its wall where it went in and a wider scab where it came out, not a mark on its face
@@ -2724,9 +2724,8 @@ class Renderer implements DestructionRenderer {
     const far = Math.hypot(dx, dy, dz)
     if (far < 1e-6 || pv.meshes.some((mv) => (!!mv.host && !mv.loose) || this.visuals.drawnElsewhere(mv))) return exit
     const direction: Vec3 = [dx / far, dy / far, dz / far]
-    // the tubes of earlier batches still in a worker are drawn first: the exit is then read on the wall it is read on with no worker, whenever the worker answers
-    this.visuals.settleTubeJobs(pv.meshes)
-    const hit = this.visuals.traceMeshes(pv.meshes.filter((mv) => this.visuals.shown(mv)), { origin: exit, direction, near: 0, far })
+    // a tube of an earlier batch still in a worker is read as it is asked, near the ray, not built (`Visuals.traceMeshes`): the exit is the one read with no worker
+    const hit = this.visuals.traceMeshes(pv.meshes.filter((mv) => this.visuals.shown(mv)), { origin: exit, direction, near: 0, far }, false)
     return hit ? [exit[0] + direction[0] * hit.distance, exit[1] + direction[1] * hit.distance, exit[2] + direction[2] * hit.distance] : exit
   }
 
@@ -3706,9 +3705,8 @@ class Renderer implements DestructionRenderer {
     if (!pv || pv.meshes.length === 0 || pv.meshes.some((mv) => (!!mv.host && !mv.loose) || this.visuals.drawnElsewhere(mv))) return undefined
     const shown = pv.meshes.filter((mv) => this.visuals.shown(mv))
     if (shown.length === 0) return undefined
-    // the world reads the faces as they are asked, whenever a worker answers: a tube not drawn yet is built here first (the same bytes)
-    this.visuals.flushTubes(shown)
-    return this.visuals.traceMeshes(shown, query)
+    // the world reads the faces as they are asked, whenever a worker answers: a tube not drawn yet is read near the ray, not built (`Visuals.traceMeshes`)
+    return this.visuals.traceMeshes(shown, query, true)
   }
 
   /** The piece of a group split off hangs on its hinge (`hingeOf`), when it had one; on a plastic hinge it leans against the moment of the steel, which the `yield` events update. */

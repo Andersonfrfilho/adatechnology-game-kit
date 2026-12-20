@@ -206,15 +206,23 @@ describe('a tube drawn in a worker (shapes.tube, CLAUDE.md §14)', () => {
     expect(bytesOf(there.mesh.geometry)).toBe(bytesOf(here.mesh.geometry))
   })
 
-  it('is built here when the world traces the drawn faces before the worker answers: the shot meets the faces asked, whenever the worker answers', () => {
+  it('is not built when the world traces the drawn faces before the worker answers: the shot meets the faces asked, read near it, and the worker draws the tube', async () => {
     const trace = (b: ReturnType<typeof build>) =>
-      (b.renderer as unknown as { traceSurface: (q: object) => { distance: number } | null | undefined }).traceSurface({ object: 'pole', part: 'stretch', origin: [0, Y, 6], direction: [0, 0, -1], near: 0, far: 12 })
+      (b.renderer as unknown as { traceSurface: (q: object) => { distance: number; normal: number[] } | null | undefined }).traceSurface({ object: 'pole', part: 'stretch', origin: [0, Y, 6], direction: [0, 0, -1], near: 0, far: 12 })
     const here = build()
     roundWith(here)
     const there = build(true, coordinator())
+    const before = bytesOf(there.mesh.geometry)
     roundWith(there)
+    const { builds } = countBuilds(there.mesh)
     const met = trace(there)
-    expect(met?.distance).toBe(trace(here)?.distance)
+    const drawn = trace(here)
+    expect(met?.distance).toBe(drawn?.distance)
+    expect(met?.normal).toEqual(drawn?.normal)
+    expect(builds(), 'the trace builds nothing').toBe(0)
+    expect(bytesOf(there.mesh.geometry)).toBe(before)
+    await turns()
+    there.renderer.update(1 / 60)
     expect(bytesOf(there.mesh.geometry)).toBe(bytesOf(here.mesh.geometry))
   })
 
@@ -427,6 +435,76 @@ describe('the same simulation and the same drawing whenever the workers answer (
       expect(late.end === alone.end, `seed ${seed}: the end differs`).toBe(true)
     }
   }, 120000)
+})
+
+/**
+ * A coordinator whose every answer comes `late` updates after the tube was handed to it (a worker slower than the rounds of a burst come), and the arrays it gave back:
+ * a drawing made of one of them is the worker's, any other tube drawn was built on the main thread.
+ */
+const slowWorkers = (late: number): { readonly coordinator: WorkerCoordinator; readonly frame: () => Promise<void>; readonly answered: Set<ArrayLike<number>> } => {
+  const waiting: Array<{ left: number; answer: () => void }> = []
+  const answered = new Set<ArrayLike<number>>()
+  const coordinator = {
+    run: (kind: typeof shapesTubeKind, input: Parameters<typeof shapesTubeKind.run>[0], signal?: AbortSignal) =>
+      new Promise((resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        waiting.push({
+          left: late,
+          answer: () => {
+            const arrays = kind.run(input)
+            answered.add(arrays.positions)
+            resolve(arrays)
+          },
+        })
+      }),
+    warm: () => Promise.resolve(),
+    scheduleOf: (kind: typeof shapesTubeKind) => kind,
+  } as unknown as WorkerCoordinator
+  const frame = async (): Promise<void> => {
+    for (const job of [...waiting]) {
+      if (job.left-- > 0) continue
+      waiting.splice(waiting.indexOf(job), 1)
+      job.answer()
+    }
+    for (let i = 0; i < 4; i++) await Promise.resolve()
+  }
+  return { coordinator, frame, answered }
+}
+
+describe('a burst into a pole whose tube is drawn in a worker (CLAUDE.md §14)', () => {
+  it('builds no tube on the main thread: each round meets the tube asked, read near it, and only the worker draws it (it was built here once a round)', async () => {
+    const slow = slowWorkers(10)
+    const b = build(true, slow.coordinator)
+    let mainBuilds = 0
+    let current = b.mesh.geometry
+    Object.defineProperty(b.mesh, 'geometry', {
+      configurable: true,
+      get: () => current,
+      set: (g: THREE.BufferGeometry) => {
+        if (tubeOf(g) && !slow.answered.has(g.getAttribute('position').array as ArrayLike<number>)) mainBuilds++
+        current = g
+      },
+    })
+    // a PKM's 60 rounds, one every 5 updates (some 700 a minute), spread round the aim as a burst is
+    let s = 7
+    const rnd = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32
+    for (let k = 0; k < 60 * 5; k++) {
+      if (k % 5 === 0) b.world.shoot([(rnd() - 0.5) * 0.08, Y + (rnd() - 0.5) * 0.08, 6], [0, 0, -1], 2000, 7.62, 'test')
+      b.world.update(1 / 60)
+      await slow.frame()
+      b.renderer.update(1 / 60)
+    }
+    for (let k = 0; k < 20; k++) {
+      await slow.frame()
+      b.renderer.update(1 / 60)
+    }
+    const tube = tubeOf(b.mesh.geometry)
+    expect(tube?.gaps?.craters?.length ?? 0, 'the rounds broke the wall').toBeGreaterThan(30)
+    expect(mainBuilds, 'tubes built on the main thread in the burst').toBe(0)
+    // and what is drawn is the tube asked, the bytes it has built here
+    const { gaps, ...shape } = tube!
+    expect(bytesOf(b.mesh.geometry)).toBe(bytesOf(tubeGeometry(THREE, shape, gaps)))
+  }, 300_000)
 })
 
 describe('the tubes waiting, read every update and every round (no allocation per frame, CLAUDE.md §15)', () => {

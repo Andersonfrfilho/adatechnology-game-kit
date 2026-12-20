@@ -17,7 +17,8 @@ import { CRATER_VARIANTS, craterFan, craterOutline, craterPose } from './crater-
 import { DEFERRED_QUEUE_ID } from '@adatechnology/game-contracts'
 import type { DeferredQueue, WorkerCoordinator } from '@adatechnology/game-contracts'
 import { shapesTubeKind } from '@adatechnology/game-shapes/worker-kinds'
-import { tubeGeometry, type TubeArrays, type TubeData } from '@adatechnology/game-shapes-three'
+import { tubeArraysNear } from '@adatechnology/game-shapes'
+import { tubeGeometry, tubeGeometryOf, type TubeArrays, type TubeData } from '@adatechnology/game-shapes-three'
 import { buildTube, takeTube, tubeDataOf } from './tube-hole'
 
 /**
@@ -884,8 +885,12 @@ export class Visuals {
     return Math.min(t.a.dot(t.b), t.b.dot(t.c), t.c.dot(t.a)) < CURVED_FACE_DOT
   }
 
-  /** The nearest face of `meshes` along a ray between `near` and `far` (world), with its world normal turned against the ray; null when the ray meets none of them. */
-  traceMeshes(meshes: readonly MeshVis[], query: { readonly origin: Vec3; readonly direction: Vec3; readonly near: number; readonly far: number }): { distance: number; normal: Vec3 } | null {
+  /**
+   * The nearest face of `meshes` along a ray between `near` and `far` (world), with its world normal turned against the ray; null when the ray meets none of them. A tube
+   * asked and not drawn yet is read as it is asked (`raycastTubeAsked`), as if drawn first: the tubes in the workers always (`settleTubeJobs`), and with `held` those the
+   * running batch holds too (`flushTubes`); none of them is built.
+   */
+  traceMeshes(meshes: readonly MeshVis[], query: { readonly origin: Vec3; readonly direction: Vec3; readonly near: number; readonly far: number }, held: boolean): { distance: number; normal: Vec3 } | null {
     const [ox, oy, oz] = query.origin
     const [dx, dy, dz] = query.direction
     this.ray.set(new this.THREE.Vector3(ox, oy, oz), new this.THREE.Vector3(dx, dy, dz))
@@ -895,7 +900,8 @@ export class Visuals {
     for (const mv of meshes) {
       this.flushRebuilds(false, mv.mesh)
       mv.mesh.updateWorldMatrix(true, false)
-      this.meshRays.raycast(mv.mesh, this.ray, hits)
+      if (this.waitsTube(mv, held)) this.raycastTubeAsked(mv, this.ray, hits)
+      else this.meshRays.raycast(mv.mesh, this.ray, hits)
     }
     let best: THREE_NS.Intersection | null = null
     for (const h of hits) if (h.face && (!best || h.distance < best.distance)) best = h
@@ -903,6 +909,56 @@ export class Visuals {
     const n = best.face.normal.clone().transformDirection(best.object.matrixWorld)
     if (n.x * dx + n.y * dy + n.z * dz > 0) n.negate()
     return { distance: best.distance, normal: [n.x, n.y, n.z] }
+  }
+
+  /**
+   * Whether `mv` would be drawn as the tube it was asked and not drawn yet (`pendingTube`) by drawing the tubes in the workers (`settleTubeJobs`: it is in one), or with
+   * `held` by drawing those the running batch holds too (`flushTubes`: it is held by the batch or in a worker). Either draws exactly `tubeGeometry` of that tube.
+   */
+  private waitsTube(mv: MeshVis, held: boolean): boolean {
+    return !!mv.pendingTube && (this.tubeJobs.has(mv) || (held && this.tubeBuilds.has(mv)))
+  }
+
+  /** The stand-in a ray meets a tube asked and not drawn yet on (`raycastTubeAsked`), never in a scene nor drawn, what it holds between two rays, and its scratch. */
+  private tubeStand: { readonly mesh: Mesh; readonly empty: THREE_NS.BufferGeometry; readonly idle: THREE_NS.Material; readonly inverse: THREE_NS.Matrix4; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3 } | null = null
+
+  /**
+   * A ray on the tube `mv` is asked to be drawn as (`waitsTube`), not on what it draws now, without drawing the tube: only the triangles of it the ray's segment may meet
+   * are laid (game-shapes `tubeArraysNear`, the numbers `tubeArrays` gives them, in its order) and the ray is cast on those with the mesh's place and material. Each hit is
+   * the one the tube drawn gives: the same point, distance and face (`tube-near.test.ts`), so what reads where a round meets the wall (`traceSurface`, `drawnExit`) does not
+   * depend on when a worker answers, and the tube is drawn once, by the worker or its queue (CLAUDE.md §14), not again here for every round of a burst.
+   */
+  private raycastTubeAsked(mv: MeshVis, raycaster: THREE_NS.Raycaster, hits: THREE_NS.Intersection[]): void {
+    const THREE = this.THREE
+    const t = (this.tubeStand ??= ((empty, idle) => ({ mesh: new THREE.Mesh(empty, idle), empty, idle, inverse: new THREE.Matrix4(), from: new THREE.Vector3(), to: new THREE.Vector3() }))(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()))
+    const { gaps, ...shape } = mv.pendingTube!
+    const mesh = mv.mesh
+    const ray = raycaster.ray
+    t.inverse.copy(mesh.matrixWorld).invert()
+    // as far as the ray may go and still meet the tube: its far end, or past the whole tube from where it starts (an endless ray)
+    const centre = t.to.set(0, shape.offset ?? 0, 0).applyMatrix4(mesh.matrixWorld)
+    const span = Math.hypot(shape.height / 2, Math.max(shape.radiusTop, shape.radiusBottom) + shape.wall) * mesh.matrixWorld.getMaxScaleOnAxis()
+    const reach = Math.min(raycaster.far, ray.origin.distanceTo(centre) + 2 * span) / (ray.direction.length() || 1)
+    const from = t.from.copy(ray.origin).applyMatrix4(t.inverse)
+    const to = t.to.copy(ray.direction).multiplyScalar(reach).add(ray.origin).applyMatrix4(t.inverse)
+    const arrays = tubeArraysNear(shape, gaps, [from.x, from.y, from.z], [to.x, to.y, to.z])
+    if (arrays.index.length === 0) return
+    const geometry = tubeGeometryOf(THREE, arrays, shape, gaps)
+    // (the whole tube's bounds are not known: none that would turn the ray away before its triangles)
+    geometry.boundingBox = null
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity)
+    const stand = t.mesh
+    stand.matrixAutoUpdate = false
+    stand.geometry = geometry
+    stand.material = mesh.material
+    stand.matrixWorld.copy(mesh.matrixWorld)
+    const first = hits.length
+    stand.raycast(raycaster, hits)
+    for (let i = first; i < hits.length; i++) hits[i]!.object = mesh
+    // (the stand-in keeps no geometry nor material of a mesh that may be discarded later, CLAUDE.md §8)
+    stand.geometry = t.empty
+    stand.material = t.idle
+    geometry.dispose()
   }
 
   /** Decal pose in mesh space: position and a rotation taking +Z to the surface normal. */
