@@ -233,6 +233,23 @@ export const stepBackOf = (count: number, length: number): Stepping => {
   return { duration, pelvis: { from: 0, to: duration, shift: [0, -count * length], turn: 0 }, moves }
 }
 
+/**
+ * A step out to the side (`side` +1 to the body's left, -1 to its right) of `length` metres, out of the line of a kick (owner, 2026-12-19: "esquiva saindo para o lado"): the foot on that side
+ * goes first, quick (0.3 s), the other follows it to the same width (0.25 s), the pelvis with them. Declared: a slip is the quickest step a fighter makes, shorter than a step back's 0.4 s swing.
+ */
+export const stepAsideOf = (side: 1 | -1, length: number): Stepping => {
+  const first = 0.3
+  const follow = 0.25
+  const lead: 'L' | 'R' = side > 0 ? 'L' : 'R'
+  const trail: 'L' | 'R' = side > 0 ? 'R' : 'L'
+  const moves: FootMove[] = [
+    { foot: lead, from: 0, to: first, by: [side * length, 0], turn: 0, lift: STEP_LIFT },
+    { foot: trail, from: first, to: first + follow, by: [side * length, 0], turn: 0, lift: STEP_LIFT },
+  ]
+  const duration = first + follow
+  return { duration, pelvis: { from: 0, to: duration, shift: [side * length, 0], turn: 0 }, moves }
+}
+
 export type SteppingSolver = {
   /** Samples in the whole plan; `solve(k)` for `k` from 0 to this answers the key at `time(k)`. */
   readonly samples: number

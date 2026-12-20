@@ -35,6 +35,27 @@ describe('the skeleton’s solves in a worker (CLAUDE.md §14)', () => {
     expect(report.problems).toEqual([])
   }, 180000)
 
+  it('solves a kick clip in a worker_threads worker to the same bytes as on the main thread', async () => {
+    const samples: pure.KickKeysJob[] = [
+      { measures: MAN, clip: 'kick_front_R' },
+      { measures: WOMAN, clip: 'kick_round_L' },
+      { measures: OLD, clip: 'kick_sweep_R_southpaw' },
+    ]
+    const report = await checkTaskKind(pure.kickKeysKind, samples, [nodeSpawn(WORKER)])
+    expect(report.problems).toEqual([])
+  }, 180000)
+
+  it('gives a body the same kick clip seeded from the kernel as solved on its own skeleton', () => {
+    for (const clip of ['kick_front_R', 'kick_side_L_southpaw']) {
+      const seeded = pure.buildSkeleton(WOMAN)
+      expect(pure.kickKeysReady(seeded, clip)).toBe(false)
+      pure.seedKickKeys(seeded, clip, structuredClone(pure.solveKickKeysJob({ measures: WOMAN, clip })).keys)
+      expect(pure.kickKeysReady(seeded, clip)).toBe(true)
+      const direct = pure.kickAnimationOf(pure.buildSkeleton(WOMAN), clip)
+      expect(firstDifference(pure.kickAnimationOf(seeded, clip).keys, direct.keys)).toBeNull()
+    }
+  }, 60000)
+
   it('gives a body the same ground clip seeded from the kernel as solved on its own skeleton', () => {
     for (const clip of ['crouch_half', 'squat_full', 'get_up']) {
       const seeded = pure.buildSkeleton(WOMAN)
@@ -77,5 +98,6 @@ describe('the skeleton’s solves in a worker (CLAUDE.md §14)', () => {
   it('are kinds of the build lane that keep waiting, with the schedule of the kit', () => {
     expect(pure.groundKeysKind).toMatchObject({ id: WORKER_KIND_ID.CHARACTER_GROUND_KEYS, ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_GROUND_KEYS], lane: 'build', late: 'keep-waiting' })
     expect(pure.stageInteractionKind).toMatchObject({ id: WORKER_KIND_ID.CHARACTER_STAGE_INTERACTION, ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_STAGE_INTERACTION], lane: 'build', late: 'keep-waiting' })
+    expect(pure.kickKeysKind).toMatchObject({ id: WORKER_KIND_ID.CHARACTER_KICK_KEYS, ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_KICK_KEYS], lane: 'build', late: 'keep-waiting' })
   })
 })
