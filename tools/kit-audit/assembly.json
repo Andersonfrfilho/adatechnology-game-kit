@@ -268,6 +268,16 @@
     },
     {
       "catalogue": "street_pavement",
+      "file": "packages/game-characters-three/src/test-area/mannequin-street.ts",
+      "cause": "o cenário de pedestres da sala de personagens desenha o asfalto da rua pelas peças de game-urban: attachStreet pede um mundo inteiro (KitWorld, redes geradas) que a sala de personagens não tem"
+    },
+    {
+      "catalogue": "street_furniture",
+      "file": "packages/game-characters-three/src/test-area/mannequin-street.ts",
+      "cause": "o cenário de pedestres da sala de personagens assenta o meio-fio pelo drawKerbs de game-urban-three: sem o mundo de attachStreet não há como montar a guia pelo mesmo caminho"
+    },
+    {
+      "catalogue": "street_pavement",
       "file": "packages/game-urban-three/src/test-area/module.ts",
       "cause": "a área urbana desenha a malha de ruas como cenário de game-urban"
     },

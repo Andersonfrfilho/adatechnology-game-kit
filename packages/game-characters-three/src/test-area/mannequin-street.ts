@@ -3,6 +3,8 @@ import type { ModuleControl, ModuleHost } from '@adatechnology/game-contracts'
 import { STREET_KINDS, createPedestrianFlow } from '@adatechnology/game-crowd'
 import type { Pedestrian, PedestrianBehaviour, PedestrianBump, PedestrianFlow, PedestrianKind, PedestrianStats, StreetLayout } from '@adatechnology/game-crowd'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
+import { createUrban } from '@adatechnology/game-urban'
+import { KERB_WIDTH, createUrbanThree, drawKerbs } from '@adatechnology/game-urban-three'
 
 import { createMannequin, defaultHairOf } from '../mannequin'
 import type { Mannequin } from '../mannequin'
@@ -184,7 +186,8 @@ const DEG = 180 / Math.PI
 export const createMannequinStreet = (options: MannequinStreetOptions): MannequinStreet => {
   let flow: PedestrianFlow | null = null
   let walkers: Walker[] = []
-  let floor: THREE_NS.Mesh | null = null
+  let floor: THREE_NS.Group | null = null
+let floorDispose: (() => void) | null = null
   let active = false
   let clock = 0
   const bodyClips = new Map<pure.Skeleton, BodyClips>()
@@ -485,7 +488,9 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     if (floor) {
       floor.parent?.remove(floor)
       discardObject3D(floor)
+      floorDispose?.()
       floor = null
+      floorDispose = null
     }
     flow = null
     bumps.length = 0
@@ -542,15 +547,30 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       flow = createPedestrianFlow({ seed: startOptions.seed ?? 1, count, kinds, ...(options.behaviour ? { behaviour: options.behaviour } : {}), street: { centre, length, width } })
       active = true
       clock = 0
-      // the pavement: a slab the size of the street, a millimetre over the floor
+      // the street of game-urban: its road plane (2 cm up, so the group is lowered to leave it 2 mm over the floor, rule 13) and the kerb stones just outside the walkers' band
       const scene = options.scene()
       if (scene) {
         const THREE = options.THREE()
-        floor = new THREE.Mesh(new THREE.PlaneGeometry(length, width), new THREE.MeshStandardMaterial({ color: 0x9a968c, roughness: 0.95 }))
-        floor.rotation.x = -Math.PI / 2
-        floor.position.set(centre[0], 0.002, centre[1])
-        floor.receiveShadow = true
-        floor.name = 'street-pavement'
+        const urban = createUrban({ streets: { road: { color: 0x9a968c } } })
+        const b = urban.builder({ seed: startOptions.seed ?? 1 })
+        urban.streets.road(b, 0, 0, width, length, 'x')
+        const drawnRoad = createUrbanThree(THREE).draw(b.scene())
+        drawnRoad.root.position.y = -0.018
+        const kerbs = drawKerbs(THREE, {
+          kerbs: [
+            [-length / 2, -width / 2 - KERB_WIDTH, length / 2, -width / 2],
+            [-length / 2, width / 2, length / 2, width / 2 + KERB_WIDTH],
+          ],
+          beds: [],
+        })
+        floor = new THREE.Group()
+        floor.name = 'street-ground'
+        floor.add(drawnRoad.root, kerbs.kerb)
+        floor.position.set(centre[0], 0, centre[1])
+        floorDispose = () => {
+          drawnRoad.dispose()
+          kerbs.dispose()
+        }
         scene.add(floor)
       }
       walkers = flow.agents.map((agent, index): Walker => {

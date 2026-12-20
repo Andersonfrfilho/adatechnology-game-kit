@@ -534,6 +534,12 @@ importers:
       '@adatechnology/game-shapes-three':
         specifier: workspace:^
         version: link:../game-shapes-three
+      '@adatechnology/game-urban':
+        specifier: workspace:^
+        version: link:../game-urban
+      '@adatechnology/game-urban-three':
+        specifier: workspace:^
+        version: link:../game-urban-three
     devDependencies:
       '@adatechnology/game-characters-undead':
         specifier: workspace:^
