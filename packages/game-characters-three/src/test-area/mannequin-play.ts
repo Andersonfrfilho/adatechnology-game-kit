@@ -1200,8 +1200,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     done()
   }
   /** Asks off the frame the ground clips of every fall a body may take (the sweep's and the knockout's, each side's) that are not there yet. */
-  const askFallClips = (skeleton: pure.Skeleton, done: () => void, failed: () => void, extra: readonly string[] = []): void => {
-    for (const clip of [...pure.fallClipIdsOf('sweep'), ...pure.fallClipIdsOf('knockout'), ...pure.fallClipIdsOf('shove'), ...extra]) {
+  const askFallClips = (skeleton: pure.Skeleton, done: () => void, failed: () => void, extra: readonly string[] = [], first: readonly string[] = []): void => {
+    for (const clip of [...first, ...pure.fallClipIdsOf('sweep'), ...pure.fallClipIdsOf('knockout'), ...pure.fallClipIdsOf('shove'), ...extra]) {
       if (pure.ground.groundKeysReady(skeleton, clip)) continue
       options.solve(
         pure.groundKeysKind,
@@ -2307,7 +2307,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     held.clear()
     keptC = false
     // the clips of lying down, the crawl and getting up, solved off the frame (the crawl's cycle takes a while): the keys of C take no press before
-    askFallClips(skeleton, () => undefined, () => undefined, PRONE_CLIP_IDS)
+    askFallClips(skeleton, () => undefined, () => undefined, PRONE_CLIP_IDS.slice(3), PRONE_CLIP_IDS.slice(0, 3))
     playerVitals = createFightVitals()
     playerDown = null
     playerKnockedWay = null
@@ -2382,6 +2382,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** A press of C at `now` (seconds): the stance takes it (C twice lies the body down, a run into it dives, lying C gets up) or leaves it to the room's crouch. */
   const pressC = (now: number): boolean => {
     if (!active || !prone || playerDown || playerShoveFall || playerStumble || playerVitals.state.knockedOut) return false
+    if (!prone.ready()) {
+      status = locale === 'en' ? 'Lying down: the movements are being prepared' : 'Deitar: preparando os movimentos'
+      return false
+    }
     const player = options.host()?.player()
     // the crouch the player had before the first press of the pair (the room latches or unlatches it on that press's release): the body lies down and gets up in that one
     if (prone.stance.state === 'up' && now - lastCAt > pure.PRONE_RULES.doubleTap) crouchBefore = player?.crouching === true

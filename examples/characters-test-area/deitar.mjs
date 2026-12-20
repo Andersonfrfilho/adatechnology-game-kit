@@ -255,6 +255,21 @@ try {
   await tapC()
   await waitState('up')
 
+  // ---- 7. the guard armed (a click): C C lies the body down at once, the guard let go ------------------------------------------------------------------------------------
+  await run(() => /** @type {any} */ (window).__mannequin.play.avatar.guard(true))
+  await wait(1200)
+  await moment('13-guarda', 'the guard armed (the combat base up)', ['third'])
+  await wait(400)
+  await doubleC()
+  await wait(500)
+  await moment('14-guarda-deitando', 'guard, C C: lying down at once, the guard let go', ['third'])
+  await waitState('prone')
+  await run(() => /** @type {any} */ (window).__mannequin.play.avatar.guard(false))
+  await wait(800)
+  await moment('15-guarda-deitado', 'guard, C C: lying face down', ['third'])
+  await tapC()
+  await waitState('up')
+
   if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)
   if (opened.errors.length) console.log(`deitar: page errors: ${opened.errors.slice(0, 3).join(' | ')}`)
   writeFileSync(join(out, 'index.json'), `${JSON.stringify({ prints, crawledMetres: crawled, crawlSpeed: speed, crawlDisplacedPerWallSecond: displaced }, null, 2)}\n`)

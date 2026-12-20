@@ -86,7 +86,9 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
   let cycle = 0
   let crouchedAtStart = false
   let at: { clip: string; t: number } | null = null
-  const ready = options.ready ?? ((): boolean => PRONE_CLIP_IDS.every((id) => pure.ground.groundKeysReady(skeleton, id)))
+  // lying, the breath and getting up are enough to take a press; the crawl's cycle takes longer to solve, and until it is there a body that moves lies still
+  const ready = options.ready ?? ((): boolean => [PRONE_CLIPS.lie, PRONE_CLIPS.rise, PRONE_CLIPS.idle].every((id) => pure.ground.groundKeysReady(skeleton, id)))
+  const crawlReady = options.ready ?? ((): boolean => pure.ground.groundKeysReady(skeleton, PRONE_CLIPS.crawl))
 
   const view = (): ProneView | null => {
     const state = stance.state
@@ -113,7 +115,8 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
       return null
     }
     const state = stance.state
-    const wanted = state === 'lying' ? PRONE_CLIPS.lie : state === 'rising' ? PRONE_CLIPS.rise : state === 'crawling' ? PRONE_CLIPS.crawl : PRONE_CLIPS.idle
+    const crawling = state === 'crawling' && crawlReady()
+    const wanted = state === 'lying' ? PRONE_CLIPS.lie : state === 'rising' ? PRONE_CLIPS.rise : crawling ? PRONE_CLIPS.crawl : PRONE_CLIPS.idle
     if (wanted !== current) {
       from.set(pose)
       blend = 0
@@ -127,7 +130,7 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
     else if (state === 'rising') t = Math.min((stance.risesToCrouch ? times().riseToCrouch : duration) - 1e-6, stance.t)
     else {
       // the cycles loop; the crawl's goes by the speed the body really moves at, so its hands and knees stay where they are on the floor
-      cycle += state === 'crawling' ? dt * Math.min(2, options.speed() / natural) : dt
+      cycle += crawling ? dt * Math.min(2, options.speed() / natural) : dt
       t = cycle % duration
     }
     pure.samplePose(clip.compiled, t, pose)
