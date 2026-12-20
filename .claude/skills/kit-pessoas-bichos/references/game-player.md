@@ -54,3 +54,6 @@ infecção ligada ou não, agilidade e vigor. Também vai junto em `examples/int
 - A morte por queimadura sem sangrar mostra "Fome e sede" (`hunger_thirst`), como no jogo.
 - Sem `crowd` não há agarrão de verdade, empurrão nem golpe: os eventos saem, mas não há em quem bater.
 - Passe o mesmo `random` que o jogo usa para o resto se a ordem dos sorteios importar entre sistemas.
+
+## Vitais numa luta (`fight-vitals.ts`)
+- `createFightVitals({ attributes?, rules? })`: saúde e fôlego máximos do corpo do jogador (`deriveVitals`), dano por zona (rosto, estômago, costela, coxa) e força, bloqueio absorve 85 %, golpe e defesa gastam fôlego, cansado (`tiredness`) a guarda cai (`guard`) e os golpes ficam lentos (`speed`), golpes seguidos na cabeça acumulam atordoamento; nocaute por atordoamento cheio ou saúde zero, `wake()` levanta. Números em `FIGHT_VITALS_DEFAULTS` (escolhidos, com referência: Walilko, Viano e Bir 2005). `fightBlowOf` é o cálculo puro de um golpe.

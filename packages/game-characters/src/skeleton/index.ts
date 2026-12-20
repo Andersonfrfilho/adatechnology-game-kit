@@ -32,7 +32,7 @@ export type { KickKind, KickLimb } from './kicks'
 export { KICK_GLIDE, KICK_LEG_REACTION, KICK_LIFT_SHARE, KICK_PUSH, KICK_REACTION_SECONDS, KICK_RIBS_ACROSS, KICK_TAKEN, KICK_THIGH_AT, KICK_TRUNK_FOLD, SWEEP_FALL_WEIGHT, SWEEP_TRIP_LUCK,
   createKickLeg, createKickReactionLayer, kickCheckPoseOf, kickDefenceOf, kickDefencesOf, kickLooksLow, kickPlaceOf, kickSideOn, kickTargetOf, kickTargetOfPlace, kickTargetPointOf,
   sweepOutcomeOf, sweptFootOf, weightOnFootOf } from './kick-fight'
-export { FALL_CAUSES_MADE, FALL_CLIPS, FALL_LIE, FALL_MEASURED, fallOf, fallRateOf, fallReady, groundPelvisHeightAt, staggerOf } from './falls'
+export { FALL_CAUSES_MADE, FALL_CLIPS, FALL_LIE, FALL_MEASURED, FALL_MEASURED_KNOCKOUT, KNOCKOUT_CLIPS, KNOCKOUT_LIE, fallClipIdsOf, fallClipsOf, fallOf, fallRateOf, fallReady, groundPelvisHeightAt, knockoutSideOf, staggerOf } from './falls'
 export type { FallCause, FallPlan, FallRequest, StaggerPlan } from './falls'
 export type { KickDefence, KickLeg, KickPlace, KickReactionLayer, KickTarget, SweepOutcome } from './kick-fight'
 export { HAND_FRAME, applyClosure, closureOf, handFrameQuaternion, palmOfWrist, wristOfHand } from './hand-grip'
@@ -45,3 +45,5 @@ export { FIGHT_BASE, FIGHT_BASE_HIP, FIGHT_PIVOT_MAX, FIGHT_PIVOT_TIME, STEPPING
 export type { FootMove, Stepping, SteppingSolver } from './stepping'
 export { applyGaze, applyGazeToward, gazeRangeOf, headDirectionOf } from './gaze'
 export type { GazeRange } from './gaze'
+export { BOUT_MOVES, BOUT_RULES, boutClipOf, boutPushOf, boutSideOf, boutStepPlanOf, createBout } from './bout'
+export type { Bout, BoutEvent, BoutFallTimes, BoutFighter, BoutFighterSpec, BoutMove, BoutOptions, BoutPhase, BoutPlace, BoutStep, BoutVitals, BoutZone } from './bout'

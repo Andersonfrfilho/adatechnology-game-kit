@@ -70,3 +70,5 @@ export { DRAW_HOLD_DEFAULTS, archerHoldN, createDrawHold, steadyHoldSeconds } fr
 export type { DrawHold, DrawHoldOptions, DrawHoldRules } from './draw-hold'
 export { createThrowTimeline } from './throw-timeline'
 export type { ThrowHand, ThrowRelease, ThrowTimeline, ThrowTimelineClip, ThrowTimelineSpec } from './throw-timeline'
+export { FIGHT_VITALS_DEFAULTS, createFightVitals, fightBlowOf, tirednessOf } from './fight-vitals'
+export type { FightBlow, FightBlowResult, FightEffort, FightVitals, FightVitalsOptions, FightVitalsRules, FightVitalsState, FightZone, KnockoutCause } from './fight-vitals'

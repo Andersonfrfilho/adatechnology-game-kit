@@ -66,6 +66,24 @@ const result = player.use({ id: 'consume_nutrition', satiety: 25, hydration: -5 
 player.use(goodsItemUse(painkillers)!.effect!) // +15 health
 ```
 
+## Vitals in a fist fight
+
+`createFightVitals({ attributes?, rules? })` is a body's health, stamina and stun in a fist fight, for any body that fights (the player's and a person of the game alike; the mannequin
+area's bout and the player against a person use it). It reuses the player's body: the most health and stamina come from the sheet (`deriveVitals`: 100 and 90 at every attribute 5), a
+punch costs the player's light melee swing (`meleeCostLight`, 5), a kick the heavy one (`meleeCostHeavy`, 12), and the stamina comes back at the player's `regenStill` out of the fight
+and a quarter of its `regenMoving` in it. `take({ zone, force, blocked })` lands a blow on the face (`head`), the stomach, the ribs or a thigh: health by the zone times `force` (0 to 1, a share
+of the strongest blow; the order of the punches' force is measured, Walilko et al. 2005: hook 4405 N, cross 3427 N, uppercut 2445 N), a block takes 85 % of it off, a blow to the head adds
+stun (1.6 times as much within 2.5 s of the last one: blows in a row), and the stun at 1 or the health at 0 lays the body out (`knockedOut`, `cause`). Under 30 % of its stamina the body
+tires: `speed()` slows its blows (down to 65 %), `guard()` lowers its block chance (down to 40 %), and `spend(effort)` refuses what it cannot pay. `wake()` brings it back after a
+knockout. Every number is in `FIGHT_VITALS_DEFAULTS` (chosen where no source gives it, said so in `src/fight-vitals.ts`); `fightBlowOf` is the pure blow.
+
+```ts
+const vitals = createFightVitals()
+if (vitals.spend('punch')) throwJab()
+const result = vitals.take({ zone: 'head', force: 0.78, blocked: false }) // { damage: 10.9, stamina: 1.6, stun: 0.23, knockout: null }
+vitals.step(dt, true) // every frame of the fight
+```
+
 ## HUD and death screen (`./hud`)
 
 `@adatechnology/game-player/hud` is the body's screen, in DOM and with no three.js, laid over the game's view: the health, stamina, hunger and thirst bars with the

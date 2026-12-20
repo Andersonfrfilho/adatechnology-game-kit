@@ -1,0 +1,590 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+import { createFightVitals } from '@adatechnology/game-player'
+import type { FightVitals } from '@adatechnology/game-player'
+
+import type { Mannequin } from '../mannequin'
+import { aimWeightOf, naturalSpeedOf } from './mannequin-avatar'
+import type { MannequinBody } from './mannequin-bodies'
+import { GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
+import type { Fight } from './mannequin-fight'
+import { castingOf, createStepClips, hurtWeightOf, layFlinch, lookWanted, newGaze, skillOf, stepGaze } from './mannequin-npc'
+import type { GazeState, StepClips, StepPlanId } from './mannequin-npc'
+import type { FloorPlace } from './mannequin-play-logic'
+import type { OffFrame } from './off-frame'
+
+/**
+ * The bout of the play mode (owner, 2026-12-19: "monte uma simulação de dois npcs lutando sério até um cair desmaiado"): two bodies of the area walk to the middle and fight until one is knocked
+ * out. The choices are the SDK's (`createBout` of game-characters), the health, stamina and stun game-player's (`createFightVitals`); this plays them on the two mannequins: each blow its clip
+ * (the fighting layer, `createFight`) with the fist aimed at the other body (`createStrikeArm`), the guard held as the stamina lets it (a tired body's drops), the low guard and the slips, the
+ * flinch and the fold of a blow taken, the steps and pivots by their clips, and the knockout by the ground clips of `fallOf` (cause `knockout`): it falls the way the blow threw it, lies, gets
+ * up. The winner lets its guard down. No three.js here: the mannequins are given.
+ */
+
+/** A body the bout takes over: its grid entry, skeleton, mannequin, where it stands and its rest pose. */
+export type BoutBody = { readonly body: MannequinBody; readonly skeleton: pure.Skeleton; readonly mannequin: Mannequin; readonly place: FloorPlace; readonly rest: Float64Array }
+
+export type MannequinBoutOptions = {
+  readonly animationOf: (skeleton: pure.Skeleton, id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
+  readonly solve: OffFrame['solve']
+  /** The bout is still wanted (the jobs it asked off the frame are dropped once not). */
+  readonly wanted: () => boolean
+  /** The seed of the bout's choices. */
+  readonly seed?: number
+}
+
+/** One fighter as the bench and the tests read it. */
+export type BoutFighterView = {
+  readonly id: string
+  readonly phase: pure.BoutPhase
+  readonly health: number
+  readonly stamina: number
+  readonly stun: number
+  readonly maxHealth: number
+  readonly maxStamina: number
+  readonly place: FloorPlace
+  readonly guard: number
+  readonly move: string | null
+  readonly down: 'fall' | 'lie' | 'rise' | null
+  readonly downClip: string | null
+  readonly count: { readonly thrown: number; readonly landed: number; readonly blocked: number; readonly slipped: number; readonly missed: number }
+}
+
+export type BoutView = {
+  /** `preparing` while the clips are solved off the frame, `fighting`, `over`. */
+  readonly stage: 'preparing' | 'fighting' | 'over'
+  readonly clock: number
+  readonly fighters: readonly [BoutFighterView, BoutFighterView]
+  readonly loser: number | null
+  readonly knockoutAt: number | null
+  readonly winner: number | null
+  /** The last blows (newest last), for the screen: who, which, what came of it. */
+  readonly log: readonly string[]
+}
+
+export type MannequinBout = {
+  /** Takes the two bodies and starts the bout at `centre` (their clips are asked first: `stage` `preparing`). */
+  start(bodies: readonly [BoutBody, BoutBody], centre: { readonly x: number; readonly z: number }): void
+  /** Advances and draws the bout. */
+  step(dt: number): void
+  /** Lets the bodies go: answers where each one stands now. */
+  stop(): readonly [FloorPlace, FloorPlace] | null
+  readonly active: boolean
+  readonly view: BoutView | null
+}
+
+const DEG = Math.PI / 180
+const inhaleAt = (seconds: number): number => (1 - Math.cos((2 * Math.PI * seconds) / 3)) / 2
+/** The longest the bout waits for its clips before it starts anyway (seconds). */
+const PREPARE_AT_MOST = 12
+/** Step-clip samples solved a frame (as the area's bodies do). */
+const SAMPLES_A_FRAME = 3
+/** The guard's weight follows its wanted level with this time (seconds to most of the way). */
+const GUARD_FOLLOW = 0.15
+/** A fighter's guard: full while it has breath; a spent body's drops to this share of it ("sem fôlego, a guarda baixa"). */
+const GUARD_SPENT = 0.45
+/** The steps of the bout (`BOUT_RULES`): asked ahead, so they are there when the fighters take them. */
+const STEP_IDS = (lead: 'L' | 'R'): StepPlanId[] => [
+  'step:10',
+  'step:20',
+  'step:30',
+  'step:-25',
+  'aside:25',
+  'aside:-25',
+  ...pure.BOUT_RULES.pivots.flatMap((angle) => [`pivot:${angle}:${lead}` as const, `pivot:${-angle}:${lead}` as const]),
+]
+const LOG_KEPT = 6
+
+type Down = { phase: 'fall' | 'lie' | 'rise'; t: number; readonly plan: pure.FallPlan; readonly from: Float64Array; readonly down: pure.ground.GroundAnimation; readonly up: pure.ground.GroundAnimation; readonly downCompiled: pure.CompiledSequence; readonly upCompiled: pure.CompiledSequence }
+
+type Corner = {
+  readonly who: BoutBody
+  readonly lead: 'L' | 'R'
+  readonly vitals: FightVitals
+  readonly fight: Fight
+  readonly clips: StepClips
+  readonly legs: Uint8Array
+  readonly shown: Float64Array
+  readonly posed: pure.PosedSkeleton
+  readonly scratch: Float64Array
+  readonly gaze: GazeState
+  readonly range: pure.GazeRange
+  readonly bodyBlow: pure.BodyBlowLayer
+  readonly kickLayer: pure.KickReactionLayer
+  readonly arms: Partial<Record<'L' | 'R', pure.StrikeArm>>
+  readonly shell: pure.interaction.BodyShell
+  guardPose: Float64Array | null
+  lowPose: Float64Array | null
+  walk: { readonly compiled: pure.CompiledSequence; readonly speed: number } | null
+  walkTime: number
+  guard: number
+  low: number
+  /** The blow playing: its move, side, the fighting layer's count at its start, and where the fist goes (world, kept from the commit). */
+  attack: { readonly move: pure.BoutMove; readonly hand: 'L' | 'R'; readonly started: number; readonly aim: Float64Array; frozen: boolean } | null
+  /** A blow taken: the place it landed and seconds since. */
+  hurt: { readonly zone: pure.BoutZone; readonly kick: pure.KickPlace | null; readonly body: pure.BodyBlowPlace | null; t: number } | null
+  down: Down | null
+  /** The step playing as the bout's (its id and the clip once it is there). */
+  breath: number
+}
+
+/** A point of a body's frame carried to the world, into `out`; and back. */
+const toWorld = (place: FloorPlace, p: ArrayLike<number>, out: Float64Array): void => {
+  const c = Math.cos(place.yaw)
+  const s = Math.sin(place.yaw)
+  out[0] = place.x + p[0]! * c + p[2]! * s
+  out[1] = p[1]!
+  out[2] = place.z - p[0]! * s + p[2]! * c
+}
+const toFrame = (place: FloorPlace, p: ArrayLike<number>, out: Float64Array): void => {
+  const c = Math.cos(place.yaw)
+  const s = Math.sin(place.yaw)
+  const dx = p[0]! - place.x
+  const dz = p[2]! - place.z
+  out[0] = dx * c - dz * s
+  out[1] = p[1]!
+  out[2] = dx * s + dz * c
+}
+const yawDelta = (from: number, to: number): number => {
+  let d = (to - from) % (2 * Math.PI)
+  if (d > Math.PI) d -= 2 * Math.PI
+  if (d < -Math.PI) d += 2 * Math.PI
+  return d
+}
+/** Which side of a body turned to `targetYaw` (+1 its left, -1 its right) faces the fist of `hand` of a body turned to `yaw` (as the play mode reads it). */
+const facingSideOf = (yaw: number, hand: 'L' | 'R', targetYaw: number): number => {
+  const outward = hand === 'R' ? -1 : 1
+  const wx = outward * Math.cos(yaw)
+  const wz = -outward * Math.sin(yaw)
+  return Math.sign(wx * Math.cos(targetYaw) - wz * Math.sin(targetYaw)) || 1
+}
+
+export const createMannequinBout = (options: MannequinBoutOptions): MannequinBout => {
+  let corners: [Corner, Corner] | null = null
+  let bout: pure.Bout | null = null
+  let stage: BoutView['stage'] = 'preparing'
+  let preparing = 0
+  let clock = 0
+  let centre = { x: 0, z: 0 }
+  const log: string[] = []
+  const AIM = new Float64Array(6)
+  const SHOULDER = new Float64Array(3)
+  const LOCAL = new Float64Array(3)
+  const POINT = new Float64Array(3)
+
+  const asked = new Set<string>()
+  /** Asks the ground clip or the kick clip `id` of `skeleton` off the frame, once. */
+  const askGround = (skeleton: pure.Skeleton, clip: string): void => {
+    const key = `${skeleton.measures.stature}:${skeleton.measures.sex}:${skeleton.measures.age}:g:${clip}`
+    if (pure.ground.groundKeysReady(skeleton, clip) || asked.has(key)) return
+    asked.add(key)
+    options.solve(
+      pure.groundKeysKind,
+      { measures: skeleton.measures, clip },
+      () => ({ clip, keys: (options.animationOf(skeleton, clip) as pure.ground.GroundAnimation).keys }),
+      options.wanted,
+      (out) => pure.ground.seedGroundKeys(skeleton, out.clip, out.keys),
+      () => asked.delete(key),
+    )
+  }
+  const askKick = (skeleton: pure.Skeleton, clip: string): void => {
+    const key = `${skeleton.measures.stature}:${skeleton.measures.sex}:${skeleton.measures.age}:k:${clip}`
+    if (pure.kickKeysReady(skeleton, clip) || asked.has(key)) return
+    asked.add(key)
+    options.solve(
+      pure.kickKeysKind,
+      { measures: skeleton.measures, clip },
+      () => ({ clip, keys: pure.solveKickKeys(skeleton, clip) }),
+      options.wanted,
+      (out) => pure.seedKickKeys(skeleton, out.clip, out.keys),
+      () => asked.delete(key),
+    )
+  }
+  const kickClipsOf = (lead: 'L' | 'R'): string[] => pure.BOUT_MOVES.filter((move) => move.kind === 'kick').map((move) => pure.boutClipOf(move, lead))
+  const readyOf = (corner: Corner): boolean => {
+    const skeleton = corner.who.skeleton
+    return pure.fallReady(skeleton, 'knockout') && kickClipsOf(corner.lead).every((clip) => pure.kickKeysReady(skeleton, clip)) && corner.clips.waiting === 0
+  }
+
+  const cornerOf = (who: BoutBody, i: number): Corner => {
+    const casting = castingOf(who.body.id)
+    const lead = casting.lead ?? 'L'
+    const skeleton = who.skeleton
+    const corner: Corner = {
+      who,
+      lead,
+      vitals: createFightVitals(),
+      fight: createFight({ skeleton, animationOf: (id) => options.animationOf(skeleton, id) }),
+      clips: createStepClips(skeleton),
+      legs: legSlotsOf(skeleton),
+      shown: pure.createPose(skeleton),
+      posed: pure.createPosedSkeleton(skeleton),
+      scratch: pure.createPose(skeleton),
+      gaze: newGaze(),
+      range: pure.gazeRangeOf(skeleton),
+      bodyBlow: pure.createBodyBlowLayer(skeleton),
+      kickLayer: pure.createKickReactionLayer(skeleton),
+      arms: {},
+      shell: pure.interaction.bodyShellOf(skeleton),
+      guardPose: null,
+      lowPose: null,
+      walk: null,
+      walkTime: 0,
+      guard: 0,
+      low: 0,
+      attack: null,
+      hurt: null,
+      down: null,
+      breath: i * 1.3,
+    }
+    for (const id of STEP_IDS(lead)) corner.clips.want(id)
+    for (const clip of pure.fallClipIdsOf('knockout')) askGround(skeleton, clip)
+    for (const clip of kickClipsOf(lead)) askKick(skeleton, clip)
+    return corner
+  }
+  const guardPoseOf = (corner: Corner): Float64Array | null => {
+    if (corner.guardPose) return corner.guardPose
+    const animation = options.animationOf(corner.who.skeleton, GUARD_CLIP)
+    if (!animation || pure.ground.isGroundAnimation(animation)) return null
+    corner.guardPose = pure.createPose(corner.who.skeleton)
+    pure.samplePose(pure.compileSequence(corner.who.skeleton, pure.fightGuardOf(animation, corner.lead)), 0, corner.guardPose)
+    return corner.guardPose
+  }
+  const lowPoseOf = (corner: Corner): Float64Array | null => {
+    if (corner.lowPose) return corner.lowPose
+    const guard = guardPoseOf(corner)
+    if (!guard) return null
+    corner.lowPose = pure.createPose(corner.who.skeleton)
+    pure.lowGuardPoseOf(corner.who.skeleton, corner.shell, guard, corner.lowPose)
+    return corner.lowPose
+  }
+  const walkOf = (corner: Corner): NonNullable<Corner['walk']> => {
+    if (corner.walk) return corner.walk
+    const compiled = pure.compileSequence(corner.who.skeleton, options.animationOf(corner.who.skeleton, 'walk') as pure.BodyAnimation)
+    corner.walk = { compiled, speed: naturalSpeedOf(corner.who.skeleton, compiled) }
+    return corner.walk
+  }
+  /** The fall times of a fighter thrown `direction`: its knockout clips (fall at the plan's rate, the lie, the rise). */
+  const fallTimesOf = (corner: Corner, direction: readonly [number, number]): pure.BoutFallTimes => {
+    const skeleton = corner.who.skeleton
+    if (!pure.fallReady(skeleton, 'knockout')) return { fall: 0.9, lie: pure.KNOCKOUT_LIE, rise: 3.8 }
+    const clips = pure.fallClipsOf({ cause: 'knockout', direction })!
+    const groundOf = (id: string): pure.ground.GroundAnimation => options.animationOf(skeleton, id) as pure.ground.GroundAnimation
+    return { fall: groundOf(clips.down).duration / pure.fallRateOf(skeleton, clips.down), lie: pure.KNOCKOUT_LIE, rise: groundOf(clips.up).duration }
+  }
+
+  /** Where the fist of `corner`'s blow goes on the other body now (world, into `out`): its face, its stomach or ribs, or its guard when it holds the guard at that height. */
+  const landingOf = (corner: Corner, other: Corner, attack: NonNullable<Corner['attack']>, out: Float64Array): boolean => {
+    const kind = pure.interaction.strikeKindOf(attack.move.clip)
+    if (!kind) return false
+    const skin = pure.interaction.strikeSkinOf(corner.who.skeleton)
+    const target = other.who.place
+    const side = facingSideOf(corner.who.place.yaw, attack.hand, target.yaw)
+    const j = corner.who.skeleton.index.get(`shoulder${attack.hand}`)! * 3
+    toWorld(corner.who.place, corner.posed.position.subarray(j, j + 3), SHOULDER)
+    const head = attack.move.zone === 'head'
+    const fighter = bout?.fighters[corners![0] === other ? 0 : 1]
+    const blocking = fighter?.block !== null && fighter?.block !== undefined && (fighter.block === 'high') === head
+    if (!head) {
+      pure.bodyBlowPointOf(other.shell, other.posed, attack.move.zone === 'stomach' ? 'stomach' : 'ribs', side, skin, AIM)
+      if (blocking) {
+        toFrame(target, SHOULDER, LOCAL)
+        pure.lowBlockPointOf(other.who.skeleton, other.posed, attack.hand === 'R' ? 'L' : 'R', AIM[1]!, LOCAL[0]!, LOCAL[1]!, LOCAL[2]!, skin, AIM)
+      }
+    } else if (blocking) {
+      toFrame(target, SHOULDER, LOCAL)
+      pure.interaction.strikeGuardPointOf(other.who.skeleton, other.posed, { hand: attack.hand === 'R' ? 'left' : 'right', part: kind.block }, LOCAL[0]!, LOCAL[1]!, LOCAL[2]!, skin, AIM)
+    } else pure.interaction.strikeLandingOf(corner.who.skeleton, other.shell, other.posed, kind.target, side, skin, AIM)
+    toWorld(target, AIM, out)
+    return true
+  }
+  /** The arm of `corner`'s blow taken from its clip to the other body (the play mode's own aiming): followed until just before the contact, then kept. */
+  const aim = (corner: Corner, other: Corner): void => {
+    const attack = corner.attack
+    const timeline = corner.fight.timeline
+    const fist = corner.fight.fistOf(attack?.move.clip ?? '')
+    if (!attack || !timeline || !fist || corner.fight.started !== attack.started) {
+      corner.attack = null
+      return
+    }
+    const times = timeline.times
+    const toContact = times.contact - times.start - timeline.time
+    if (!attack.frozen) {
+      if (!landingOf(corner, other, attack, attack.aim)) return
+      if (toContact <= 0.15) attack.frozen = true
+    }
+    const weight = corner.fight.weight * aimWeightOf(timeline.time, times.contact - times.start, times.end - times.start)
+    if (weight < 1e-3) return
+    const arm = (corner.arms[attack.hand] ??= pure.createStrikeArm(corner.who.skeleton, attack.hand))
+    toFrame(corner.who.place, attack.aim, POINT)
+    arm.aim(corner.shown, true, POINT, weight, fist.knuckle)
+  }
+
+  /** The bout's events laid on the bodies: a blow's clip, a block's guard, a blow taken, a knockout. */
+  const play = (events: readonly pure.BoutEvent[]): void => {
+    if (!corners || !bout) return
+    for (const event of events) {
+      if (event.type === 'strike') {
+        const corner = corners[event.by]!
+        const clip = pure.boutClipOf(event.move, corner.lead)
+        if (corner.fight.press(clip) === null) continue
+        const hand = pure.boutSideOf(event.move, corner.lead)
+        corner.arms[hand]?.reset()
+        corner.attack = event.move.kind === 'punch' ? { move: event.move, hand, started: corner.fight.started, aim: new Float64Array(3), frozen: false } : null
+      } else if (event.type === 'contact') {
+        const by = corners[event.by]!
+        const other = corners[1 - event.by]!
+        const name = by.who.body.id
+        log.push(`${name}: ${event.move.id} → ${event.outcome}`)
+        if (log.length > LOG_KEPT) log.shift()
+        if (event.outcome !== 'landed') continue
+        const hand = pure.boutSideOf(event.move, by.lead)
+        const side = facingSideOf(by.who.place.yaw, hand, other.who.place.yaw)
+        const kick = event.move.kind === 'kick' ? pure.kickPlaceOf(event.move.zone === 'ribs' ? 'ribs' : event.move.zone === 'thigh' ? 'thigh' : 'trunk', side) : null
+        const body = event.move.kind === 'punch' && event.move.zone !== 'head' ? pure.bodyBlowPlaceOf(event.move.zone === 'stomach' ? 'stomach' : 'ribs', side) : null
+        other.hurt = { zone: event.move.zone, kick, body, t: 0 }
+      } else if (event.type === 'knockout') {
+        const corner = corners[event.who]!
+        const plan = pure.fallReady(corner.who.skeleton, 'knockout') ? pure.fallOf(corner.who.skeleton, { direction: event.direction, cause: 'knockout', energy: 1 }) : null
+        log.push(`${corner.who.body.id}: ${event.cause === 'stun' ? 'KO' : 'KO (saúde)'}`)
+        if (!plan) continue
+        const skeleton = corner.who.skeleton
+        const down = options.animationOf(skeleton, plan.down) as pure.ground.GroundAnimation
+        const up = options.animationOf(skeleton, plan.up) as pure.ground.GroundAnimation
+        corner.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(corner.shown), down, up, downCompiled: pure.compileSequence(skeleton, down), upCompiled: pure.compileSequence(skeleton, up) }
+        corner.attack = null
+        corner.hurt = null
+      }
+    }
+  }
+
+  /** One frame of a body down: falling at the plan's rate, lying, getting up; on its feet it stands where the getting up left its pelvis. */
+  const stepDown = (corner: Corner, fighter: pure.BoutFighter, dt: number): void => {
+    const down = corner.down!
+    down.t += dt
+    if (down.phase === 'fall' && down.t * down.plan.rate >= down.down.duration) {
+      down.phase = 'lie'
+      down.t = 0
+    } else if (down.phase === 'lie' && fighter.phase === 'rise') {
+      down.phase = 'rise'
+      down.t = 0
+    } else if (down.phase === 'rise' && down.t >= down.up.duration) {
+      const skeleton = corner.who.skeleton
+      pure.samplePose(down.upCompiled, down.up.duration - 1e-6, corner.scratch)
+      pure.poseSkeleton(skeleton, corner.scratch, corner.posed, false)
+      pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, down.up, down.up.duration - 1e-6, corner.posed)
+      const pelvis = skeleton.index.get('pelvis')! * 3
+      const x = corner.posed.position[pelvis]! - skeleton.reference[pelvis]!
+      const z = corner.posed.position[pelvis + 2]! - skeleton.reference[pelvis + 2]!
+      const place = fighter.place
+      const c = Math.cos(place.yaw)
+      const s = Math.sin(place.yaw)
+      fighter.place = { ...place, x: place.x + x * c + z * s, z: place.z - x * s + z * c }
+      corner.down = null
+    }
+  }
+  /** Draws a body down: its ground clip on the floor (`placeGroundFrame`), the first instants blended from the pose it had standing. */
+  const poseDown = (corner: Corner, place: FloorPlace): void => {
+    const down = corner.down!
+    const skeleton = corner.who.skeleton
+    const falling = down.phase === 'fall'
+    const animation = down.phase === 'rise' ? down.up : down.down
+    const compiled = down.phase === 'rise' ? down.upCompiled : down.downCompiled
+    const t = falling ? Math.min(down.t * down.plan.rate, animation.duration - 1e-6) : down.phase === 'lie' ? animation.duration - 1e-6 : Math.min(down.t, animation.duration - 1e-6)
+    pure.samplePose(compiled, t, corner.shown)
+    const blend = falling && down.t < 0.08 ? down.t / 0.08 : 1
+    if (blend < 1) {
+      for (let k = 3; k < corner.shown.length; k++) corner.shown[k] = down.from[k]! + (corner.shown[k]! - down.from[k]!) * blend
+      pure.poseSkeleton(skeleton, corner.shown, corner.posed)
+    } else {
+      pure.poseSkeleton(skeleton, corner.shown, corner.posed, false)
+      pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, animation, t, corner.posed)
+    }
+    const mannequin = corner.who.mannequin
+    mannequin.root.position.set(place.x, 0, place.z)
+    mannequin.root.rotation.y = place.yaw
+    mannequin.apply(corner.posed, inhaleAt(clock + corner.breath))
+    // out cold, the eyes are shut; coming to, they open
+    mannequin.setEyelids(down.phase === 'rise' ? Math.max(0, 1 - down.t / 0.8) : down.phase === 'lie' ? 1 : Math.min(1, down.t / 0.15))
+  }
+
+  /** One frame of a fighter standing: its pose from the bout's phase and its layers, drawn. */
+  const poseStanding = (i: number, dt: number): void => {
+    const corner = corners![i]!
+    const other = corners![1 - i]!
+    const fighter = bout!.fighters[i]!
+    const { shown, legs } = corner
+    const skeleton = corner.who.skeleton
+    shown.set(corner.who.rest)
+    // walking to the middle: the walk clip at the pace it goes
+    if (fighter.phase === 'walk') {
+      const walk = walkOf(corner)
+      corner.walkTime += (pure.BOUT_RULES.walkSpeed * dt) / walk.speed
+      pure.samplePose(walk.compiled, corner.walkTime, shown)
+    }
+    // the guard: up in the fight, lower as the stamina runs out, down for the winner once it is over
+    const fighting = fighter.phase !== 'walk' && fighter.phase !== 'done' && !(fighter.phase === 'won' && fighter.t > pure.BOUT_RULES.winnerGuard * 0.5)
+    const wanted = fighting ? GUARD_SPENT + (1 - GUARD_SPENT) * corner.vitals.guard() : 0
+    corner.guard += (wanted - corner.guard) * (1 - Math.exp(-dt / GUARD_FOLLOW))
+    const guardPose = corner.guard > 1e-3 ? guardPoseOf(corner) : null
+    if (guardPose) for (let k = 0; k < shown.length; k++) if (!legs[k]) shown[k] = shown[k]! + (guardPose[k]! - shown[k]!) * corner.guard
+    // the block: the high guard full up (`guard` 1 over the tired one), or the low guard against a body blow
+    const blockLow = fighter.block === 'low' ? 1 : 0
+    corner.low += (blockLow - corner.low) * (1 - Math.exp((-dt * 3) / pure.interaction.duelMoveOf('block')))
+    if (fighter.block === 'high' && guardPose) for (let k = 0; k < shown.length; k++) if (!legs[k]) shown[k] = shown[k]! + (guardPose[k]! - shown[k]!) * 0.9
+    if (corner.low > 1e-3) {
+      const low = lowPoseOf(corner)
+      if (low) for (let k = 0; k < shown.length; k++) if (!legs[k]) shown[k] = shown[k]! + (low[k]! - shown[k]!) * corner.low
+    }
+    // its blow: the fighting layer (a tired body's goes slower: the bout's clock of the blow runs at its speed)
+    corner.fight.step(dt * corner.vitals.speed(), fighter.phase === 'step' || fighter.phase === 'slip')
+    if (corner.fight.weight > 0) for (let k = 0; k < shown.length; k++) shown[k] = shown[k]! + (corner.fight.pose[k]! - shown[k]!) * corner.fight.weight * corner.fight.mask[k]!
+    // a blow taken: the flinch (the head), the fold over the stomach or the ribs, a kick's reaction
+    const hurt = corner.hurt
+    if (hurt) {
+      hurt.t += dt
+      const w = hurtWeightOf(hurt.t * 1.6)
+      if (hurt.kick) corner.kickLayer.lay(shown, hurt.kick, w)
+      else if (hurt.body) corner.bodyBlow.lay(shown, hurt.body, w)
+      else layFlinch(skeleton, shown, w)
+      if (hurt.t > 2) corner.hurt = null
+    }
+    // its steps and pivots: the clip's legs
+    const step = fighter.step
+    const clip = step ? corner.clips.clip(step.id as StepPlanId) : null
+    if (step && clip) {
+      pure.samplePose(clip.compiled, Math.min(step.t, clip.plan.duration - 1e-6), corner.scratch)
+      for (let k = 0; k < shown.length; k++) if (legs[k]) shown[k] = corner.scratch[k]!
+      shown[0] = 0
+      shown[2] = 0
+    }
+    // the look: on the other's face
+    const place = fighter.place
+    const otherPlace = bout!.fighters[1 - i]!.place
+    const err = yawDelta(place.yaw, Math.atan2(otherPlace.x - place.x, otherPlace.z - place.z)) / DEG
+    const near = Math.max(0.05, Math.hypot(otherPlace.x - place.x, otherPlace.z - place.z))
+    const pitch = Math.atan2(-(other.who.skeleton.measures.eyeHeight - skeleton.measures.eyeHeight), near) / DEG
+    stepGaze(corner.gaze, fighter.phase === 'walk' ? { yaw: 0, pitch: 0 } : lookWanted(corner.range, err, pitch), dt)
+    pure.applyGazeToward(skeleton, shown, lookWanted(corner.range, corner.gaze.yaw, corner.gaze.pitch))
+    if (corner.attack) aim(corner, other)
+    pure.poseSkeleton(skeleton, shown, corner.posed)
+    const mannequin = corner.who.mannequin
+    mannequin.root.position.set(place.x, 0, place.z)
+    mannequin.root.rotation.y = place.yaw
+    mannequin.apply(corner.posed, inhaleAt(clock + corner.breath))
+    mannequin.setEyelids(0)
+  }
+  /** Draws both bodies as they stand while the bout waits for its clips. */
+  const poseWaiting = (): void => {
+    for (const corner of corners!) {
+      corner.shown.set(corner.who.rest)
+      pure.poseSkeleton(corner.who.skeleton, corner.shown, corner.posed)
+      corner.who.mannequin.root.position.set(corner.who.place.x, 0, corner.who.place.z)
+      corner.who.mannequin.root.rotation.y = corner.who.place.yaw
+      corner.who.mannequin.apply(corner.posed, inhaleAt(clock + corner.breath))
+    }
+  }
+
+  const viewOf = (i: number): BoutFighterView => {
+    const corner = corners![i]!
+    const fighter = bout?.fighters[i]
+    const v = corner.vitals
+    return {
+      id: corner.who.body.id,
+      phase: fighter?.phase ?? 'walk',
+      health: v.state.health,
+      stamina: v.state.stamina,
+      stun: v.state.stun,
+      maxHealth: v.maxHealth,
+      maxStamina: v.maxStamina,
+      place: fighter?.place ?? corner.who.place,
+      guard: corner.guard,
+      move: fighter?.move?.id ?? null,
+      down: corner.down?.phase ?? null,
+      downClip: corner.down ? (corner.down.phase === 'rise' ? corner.down.plan.up : corner.down.plan.down) : null,
+      count: { ...(fighter?.count ?? { thrown: 0, landed: 0, blocked: 0, slipped: 0, missed: 0 }) },
+    }
+  }
+
+  return {
+    get active() {
+      return corners !== null
+    },
+    start(bodies, at) {
+      centre = { x: at.x, z: at.z }
+      clock = 0
+      preparing = 0
+      stage = 'preparing'
+      log.length = 0
+      corners = [cornerOf(bodies[0], 0), cornerOf(bodies[1], 1)]
+      bout = null
+    },
+    step(dt) {
+      if (!corners) return
+      clock += dt
+      // the step clips, a few samples a frame
+      let budget = SAMPLES_A_FRAME
+      for (const corner of corners) while (budget > 0 && corner.clips.work()) budget--
+      // the clips of the blows, one a frame
+      corners.some((corner) => corner.fight.prepare())
+      if (stage === 'preparing') {
+        preparing += dt
+        if ((readyOf(corners[0]) && readyOf(corners[1])) || preparing > PREPARE_AT_MOST) {
+          const specs = corners.map((corner) => ({
+            id: corner.who.body.id,
+            skill: skillOf(castingOf(corner.who.body.id).temperament),
+            style: castingOf(corner.who.body.id).style,
+            lead: corner.lead,
+            hip: Math.abs(corner.who.skeleton.reference[corner.who.skeleton.index.get('ankleL')! * 3]!),
+          })) as [pure.BoutFighterSpec, pure.BoutFighterSpec]
+          bout = pure.createBout({
+            seed: options.seed ?? 0x5eed,
+            fighters: specs,
+            vitals: [corners[0].vitals, corners[1].vitals],
+            places: [corners[0].who.place, corners[1].who.place],
+            centre,
+            fallTimes: (who, direction) => fallTimesOf(corners![who]!, direction),
+            canStep: (who, id) => corners![who]!.clips.clip(id as StepPlanId) !== null,
+          })
+          stage = 'fighting'
+        } else {
+          poseWaiting()
+          return
+        }
+      }
+      const b = bout!
+      play(b.step(dt))
+      if (b.over) stage = 'over'
+      for (let i = 0; i < 2; i++) {
+        const corner = corners[i]!
+        const fighter = b.fighters[i]!
+        if (corner.down) {
+          stepDown(corner, fighter, dt)
+          if (corner.down) {
+            poseDown(corner, fighter.place)
+            continue
+          }
+        }
+        poseStanding(i, dt)
+      }
+    },
+    stop() {
+      if (!corners) return null
+      const places: [FloorPlace, FloorPlace] = [bout?.fighters[0].place ?? corners[0].who.place, bout?.fighters[1].place ?? corners[1].who.place]
+      corners = null
+      bout = null
+      return places
+    },
+    get view(): BoutView | null {
+      if (!corners) return null
+      return {
+        stage,
+        clock,
+        fighters: [viewOf(0), viewOf(1)] as const,
+        loser: bout?.loser ?? null,
+        knockoutAt: bout?.knockoutAt ?? null,
+        winner: bout?.loser === null || bout?.loser === undefined ? null : 1 - bout.loser,
+        log: [...log],
+      }
+    },
+  }
+}

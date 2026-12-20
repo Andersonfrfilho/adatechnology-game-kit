@@ -519,6 +519,9 @@ importers:
       '@adatechnology/game-fluids':
         specifier: workspace:^
         version: link:../game-fluids
+      '@adatechnology/game-player':
+        specifier: workspace:^
+        version: link:../game-player
       '@adatechnology/game-render-three':
         specifier: workspace:^
         version: link:../game-render-three

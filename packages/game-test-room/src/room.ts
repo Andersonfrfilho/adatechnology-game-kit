@@ -130,7 +130,7 @@ import { vehicleLeafKey } from './vehicle-leaf-key'
 import { weaponMenuGroups } from './tool-menu-groups'
 import type { BurningStain, Entry, FireZone } from './room-entry'
 import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MAX_STRIDE_SPEED, MARK_EVENTS } from './room-constants'
-import type { AnimationInfo, ItemSize, ModuleReport, RoomMetricId, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
+import type { AnimationInfo, ItemSize, ModuleReport, RoomMetricId, RoomPlayerKnock, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
 
 type Vars = Record<string, string | number>
 
@@ -1630,7 +1630,33 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatar?.hitBy?.(hit)
     action('player_struck', t('act.player_struck', { strength: num(strength, 2) }), { data: { strength, place: hit.place ?? 'face', fold: hit.fold === true, direction: [...hit.direction] } })
   }
+  /** A knockout of the player by a module (`knockOutPlayer`): whether the screen goes dark, and how dark it is now. */
+  let moduleKnock: { readonly blackout: boolean } | null = null
+  let blackout = 0
+  /** Seconds the screen takes to go dark once the view is on the floor, and to come back as it gets up (declared). */
+  const BLACKOUT_IN = 0.6
+  const BLACKOUT_OUT = 0.8
+  /** How dark the screen gets (declared: dark enough to read as passed out, the floor still a shadow under it). */
+  const BLACKOUT_LEVEL = 0.9
+  const knockOutPlayer = (knock: RoomPlayerKnock): void => {
+    if (seating.seat) return
+    const length = Math.hypot(knock.away[0], knock.away[2]) || 1
+    const away: Vec3 = [knock.away[0] / length, 0, knock.away[2] / length]
+    player.knock({ velocity: [0, 0, 0], airborne: false, lying: 0, lieLeft: Math.max(0.1, knock.lieSeconds), down: true, wounded: true, away })
+    moduleKnock = { blackout: knock.blackout === true }
+    action('player_knocked_out', t('act.knocked_out'), { data: { lieSeconds: knock.lieSeconds, blackout: knock.blackout === true } })
+  }
+  const stepKnockout = (dt: number): void => {
+    const knocked = player.knocked
+    if (moduleKnock && !knocked) moduleKnock = null
+    // dark only through the player's own eyes: in the third person the body on the floor is what shows
+    const wanted = moduleKnock?.blackout && knocked && knocked.down && knocked.lying > 0.95 && !thirdActive() ? BLACKOUT_LEVEL : 0
+    const rate = wanted > blackout ? BLACKOUT_LEVEL / BLACKOUT_IN : BLACKOUT_LEVEL / BLACKOUT_OUT
+    blackout = wanted > blackout ? Math.min(wanted, blackout + rate * dt) : Math.max(wanted, blackout - rate * dt)
+    ui?.blackout(blackout)
+  }
   const stepAvatar = (dt: number): void => {
+    stepKnockout(dt)
     if (!avatar) return
     const x = player.drawnX
     const z = player.drawnZ
@@ -5018,6 +5044,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       return avatar
     },
     strikePlayer,
+    knockOutPlayer,
+    get playerKnockout() {
+      return moduleKnock && player.knocked ? { blackout, down: player.knocked.down || player.knocked.lying > 0 } : null
+    },
     get playerHits() {
       const j = player.jolted
       return { count: playerHitCount, last: lastPlayerHit, jolt: (Math.hypot(j.pitch, j.yaw, j.roll) * 180) / Math.PI }

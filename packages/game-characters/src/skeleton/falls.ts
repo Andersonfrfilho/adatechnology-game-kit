@@ -6,7 +6,7 @@ import type { Skeleton } from './skeleton'
 
 /**
  * Falls and staggers (owner, 2026-12-19), one contract for every cause that takes a body off its feet: a sweep (`sweep`, made now), a shove (`shove`: off balance backwards or to a side), a
- * knockout (`knockout`: limp, nothing breaks the fall) and a bump (`bump`: shoulder against shoulder walking or running). `fallOf` answers how a body goes down and gets up (the ground clips it
+ * knockout (`knockout`: limp, nothing breaks the fall, made now) and a bump (`bump`: shoulder against shoulder walking or running). `fallOf` answers how a body goes down and gets up (the ground clips it
  * plays, the rate of the way down, how long it lies); `staggerOf` answers the stumble a body recovers from (a small force, a lucky sweep). A cause not made yet answers null: the caller keeps the
  * body on its feet. Plain data and the body's own ground clips (`skeleton/ground`); no drawing.
  *
@@ -17,7 +17,7 @@ import type { Skeleton } from './skeleton'
 /** What takes a body off its feet. */
 export type FallCause = 'sweep' | 'shove' | 'knockout' | 'bump'
 /** The causes `fallOf` and `staggerOf` make now (the others are the contract's, still to be made: they answer null). */
-export const FALL_CAUSES_MADE: readonly FallCause[] = ['sweep']
+export const FALL_CAUSES_MADE: readonly FallCause[] = ['sweep', 'knockout']
 
 /**
  * A fall or a stagger asked for: the way the body is thrown (`direction`, x and z of the body's own frame: +x its left, +z its front; not normalised), the `cause`, and its `energy` (0 to 1: how
@@ -33,6 +33,30 @@ export const FALL_CLIPS = { down: 'lie_down', up: 'get_up' } as const
 
 /** Seconds a felled body lies before it gets up (declared: long enough to read as down, short enough not to stall a fight). */
 export const FALL_LIE = 1.2
+
+/**
+ * A knockout (owner, 2026-12-19): the body goes limp where it stands, so it drops a little slower than a body whose legs were taken (CMU 90_17, 90_18): the knees have to give first. The pelvis of
+ * a 1.76 m man falls from about 53 % to 45 % of the stature (14 cm) in 0.17 s under gravity alone (sqrt(2 x 0.14 / 9.81)); with the knees folding before it, chosen 0.32 s, 0.05 s past the measured
+ * sweep.
+ */
+export const FALL_MEASURED_KNOCKOUT = { pelvisBelow: FALL_MEASURED.pelvisBelow, within: 0.32 } as const
+/**
+ * The ground clips of a knockout, by the way the blow throws the body (`skeleton/ground`): flat on its back (`back`) or on its left or right side, each with the rise from there. A blow from
+ * behind (the body thrown forward) lays it on the side it leans to: there is no limp face-first clip yet.
+ */
+export const KNOCKOUT_CLIPS = {
+  back: { down: 'knockout_back', up: 'knockout_get_up_back' },
+  left: { down: 'knockout_left', up: 'knockout_get_up_left' },
+  right: { down: 'knockout_right', up: 'knockout_get_up_right' },
+} as const
+/** Seconds a body knocked out lies before it comes to (chosen: "fica no chão desacordado alguns segundos"; the rise after it is 3.7 to 3.8 s, `KNOCKOUT_CLIPS`). */
+export const KNOCKOUT_LIE = 4
+/** The side a knockout throws a body to (`KNOCKOUT_CLIPS`): back when the push goes mostly backwards, else the side it goes to (+x the body's left). */
+export const knockoutSideOf = (direction: readonly [number, number]): keyof typeof KNOCKOUT_CLIPS => {
+  const [x, z] = direction
+  if (z < 0 && -z >= Math.abs(x)) return 'back'
+  return x >= 0 ? 'left' : 'right'
+}
 
 /**
  * How a body goes down and gets up: the clip it falls with played at `rate` (its own time over the measured fall), the seconds it lies (`lie`), the clip it gets up with at its own pace, and the
@@ -53,27 +77,47 @@ export type StaggerPlan = {
   readonly request: FallRequest
 }
 
-/** Whether a body's fall clips are there (solved, or seeded from a worker: `groundKeysKind`): `fallOf` reads them. */
-export const fallReady = (skeleton: Skeleton): boolean => groundKeysReady(skeleton, FALL_CLIPS.down) && groundKeysReady(skeleton, FALL_CLIPS.up)
+/** The ground clips a fall for `request` plays (`FALL_CLIPS` for a sweep, `KNOCKOUT_CLIPS` by side for a knockout), or null for a cause not made yet. */
+export const fallClipsOf = (request: Pick<FallRequest, 'cause' | 'direction'>): { readonly down: string; readonly up: string } | null => {
+  if (request.cause === 'knockout') return KNOCKOUT_CLIPS[knockoutSideOf(request.direction)]
+  return request.cause === 'sweep' ? FALL_CLIPS : null
+}
 
-const RATES = new WeakMap<Skeleton, number>()
+/** Every ground clip a fall of `cause` may play (a knockout: each side's): what a caller asks off the frame ahead of the fall. */
+export const fallClipIdsOf = (cause: FallCause): readonly string[] =>
+  cause === 'knockout' ? Object.values(KNOCKOUT_CLIPS).flatMap((clips) => [clips.down, clips.up]) : cause === 'sweep' ? [FALL_CLIPS.down, FALL_CLIPS.up] : []
+
+/** Whether a body's fall clips are there (solved, or seeded from a worker: `groundKeysKind`): `fallOf` reads them. `cause` defaults to the sweep's. */
+export const fallReady = (skeleton: Skeleton, cause: FallCause = 'sweep'): boolean => {
+  const ids = fallClipIdsOf(cause)
+  return ids.length > 0 && ids.every((id) => groundKeysReady(skeleton, id))
+}
+
+const RATES = new WeakMap<Skeleton, Map<string, number>>()
 /**
- * The rate a body plays its fall clip at: the clip's time from standing to its pelvis under `FALL_MEASURED.pelvisBelow` of the stature, over `FALL_MEASURED.within`. Reads the ground clip's keys
- * (solved on first use, or seeded): ask once they are ready (`fallReady`). Kept per body.
+ * The rate a body plays its fall clip at: the clip's time from standing to its pelvis under `FALL_MEASURED.pelvisBelow` of the stature, over `FALL_MEASURED.within` (a sweep's) or
+ * `FALL_MEASURED_KNOCKOUT.within` (a knockout clip's). Reads the ground clip's keys (solved on first use, or seeded): ask once they are ready (`fallReady`). Kept per body and clip.
  */
-export const fallRateOf = (skeleton: Skeleton): number => {
-  let rate = RATES.get(skeleton)
+export const fallRateOf = (skeleton: Skeleton, clip: string = FALL_CLIPS.down): number => {
+  let rates = RATES.get(skeleton)
+  if (!rates) RATES.set(skeleton, (rates = new Map()))
+  let rate = rates.get(clip)
   if (rate === undefined) {
-    const reached = pelvisBelowAt(skeleton, groundClipOf(skeleton, FALL_CLIPS.down), FALL_MEASURED.pelvisBelow * skeleton.measures.stature)
-    RATES.set(skeleton, (rate = reached / FALL_MEASURED.within))
+    const measured = clip === FALL_CLIPS.down ? FALL_MEASURED : FALL_MEASURED_KNOCKOUT
+    const reached = pelvisBelowAt(skeleton, groundClipOf(skeleton, clip), measured.pelvisBelow * skeleton.measures.stature)
+    rates.set(clip, (rate = reached / measured.within))
   }
   return rate
 }
 
-/** How body `skeleton` falls for `request`, or null for a cause not made yet (`FALL_CAUSES_MADE`). A sweep fells the body face first at the measured fall. */
+/**
+ * How body `skeleton` falls for `request`, or null for a cause not made yet (`FALL_CAUSES_MADE`). A sweep fells the body face first at the measured fall; a knockout lays it limp on its back or a
+ * side, the way the blow throws it (`knockoutSideOf`), a little slower (`FALL_MEASURED_KNOCKOUT`), and it lies `KNOCKOUT_LIE` s before it gets up.
+ */
 export const fallOf = (skeleton: Skeleton, request: FallRequest): FallPlan | null => {
-  if (!FALL_CAUSES_MADE.includes(request.cause)) return null
-  return { down: FALL_CLIPS.down, up: FALL_CLIPS.up, rate: fallRateOf(skeleton), lie: FALL_LIE, request }
+  const clips = fallClipsOf(request)
+  if (!clips || !FALL_CAUSES_MADE.includes(request.cause)) return null
+  return { down: clips.down, up: clips.up, rate: fallRateOf(skeleton, clips.down), lie: request.cause === 'knockout' ? KNOCKOUT_LIE : FALL_LIE, request }
 }
 
 /**
@@ -87,9 +131,9 @@ const SWEEP_STAGGER = {
   seconds: 0.75,
 } as const
 
-/** The stumble a body recovers from for `request` (`StaggerPlan`), or null for a cause not made yet. `leg` names the leg that goes when the caller knows it (the swept foot). */
+/** The stumble a body recovers from for `request` (`StaggerPlan`), or null for a cause not made yet (a knockout never staggers: the body is down or not). `leg` names the leg that goes when the caller knows it (the swept foot). */
 export const staggerOf = (request: FallRequest, leg?: 'L' | 'R'): StaggerPlan | null => {
-  if (!FALL_CAUSES_MADE.includes(request.cause)) return null
+  if (request.cause !== 'sweep') return null
   return { leg: leg ?? (request.direction[0] >= 0 ? 'R' : 'L'), ...SWEEP_STAGGER, request }
 }
 

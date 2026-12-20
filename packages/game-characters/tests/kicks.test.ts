@@ -336,12 +336,13 @@ describe('the sweep', () => {
     expect(pure.groundPelvisHeightAt(WOMAN, plan.up, up.duration - 1e-3)).toBeGreaterThan(0.9 * pelvis)
   }, 120000)
 
-  it('keeps one contract for every fall and stagger: the sweep is made, a shove, a knockout and a bump answer null until they are', () => {
-    expect(pure.FALL_CAUSES_MADE).toEqual(['sweep'])
-    for (const cause of ['shove', 'knockout', 'bump'] as const) {
+  it('keeps one contract for every fall and stagger: the sweep and the knockout are made, a shove and a bump answer null until they are (a knockout never staggers)', () => {
+    expect(pure.FALL_CAUSES_MADE).toEqual(['sweep', 'knockout'])
+    for (const cause of ['shove', 'bump'] as const) {
       expect(pure.fallOf(MAN, { direction: [0, -1], cause, energy: 1 })).toBeNull()
       expect(pure.staggerOf({ direction: [0, -1], cause, energy: 0.2 })).toBeNull()
     }
+    expect(pure.staggerOf({ direction: [0, -1], cause: 'knockout', energy: 0.2 })).toBeNull()
     const stagger = pure.staggerOf({ direction: [1, 0], cause: 'sweep', energy: 0.5 })!
     expect(stagger.leg).toBe('R')
     expect(pure.staggerOf({ direction: [1, 0], cause: 'sweep', energy: 0.5 }, 'L')!.leg).toBe('L')
