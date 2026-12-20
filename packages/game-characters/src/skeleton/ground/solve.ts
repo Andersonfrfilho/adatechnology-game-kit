@@ -116,6 +116,13 @@ export const declaredPose = (skeleton: Skeleton, angles: Readonly<Record<string,
   return pose
 }
 
+/** `declaredPose` into `out` (a pose of this skeleton the caller keeps, rewritten whole): no allocation per call, for what is laid every frame. */
+export const declaredPoseInto = (skeleton: Skeleton, angles: Readonly<Record<string, number>>, out: Float64Array): Float64Array => {
+  out.fill(0)
+  for (const [name, value] of Object.entries(angles)) for (const slot of slotsOf(skeleton, name).slots) out[slot] = value
+  return out
+}
+
 const COM = new Float64Array(3)
 const P = new Float64Array(3)
 const partsOf = (entry: GroundPart | readonly GroundPart[]): number[] => (typeof entry === 'string' ? [partIndex(entry)] : entry.map(partIndex))

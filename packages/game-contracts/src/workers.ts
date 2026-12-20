@@ -174,6 +174,7 @@ export const WORKER_KIND_ID = {
   PIECE_BOXES: 'destruction.piece-boxes',
   STATIC_COLLIDERS: 'destruction.static-colliders',
   SHAPES_GENERATE: 'shapes.generate',
+  SHAPES_TUBE: 'shapes.tube',
   WORLD_REGION: 'world.region',
   VEHICLE_HULL_PLAN: 'vehicles.hull-plan',
   VEHICLE_DOOR_SKIN: 'vehicles.door-skin',
@@ -182,6 +183,7 @@ export const WORKER_KIND_ID = {
   CHARACTER_STAGE_INTERACTION: 'characters.stage-interaction',
   CHARACTER_KICK_KEYS: 'characters.kick-keys',
   CHARACTER_STEPPING_KEYS: 'characters.stepping-keys',
+  CHARACTER_SKIN_WEIGHTS: 'characters.skin-weights',
 } as const
 
 /** Default schedule of the kit's kinds; each kind carries its own copy, a game overrides any of them by id. */
@@ -191,6 +193,11 @@ export const WORKER_KIND_DEFAULTS = {
   [WORKER_KIND_ID.PIECE_BOXES]: { lane: 'sim', priority: 200, latencyFrames: 2, late: 'sync' },
   [WORKER_KIND_ID.STATIC_COLLIDERS]: { lane: 'build', priority: 150, late: 'sync' },
   [WORKER_KIND_ID.SHAPES_GENERATE]: { lane: 'build', priority: 100, late: 'sync' },
+  // a broken tube's drawing (a spun pole after a round, a block knocked out, a cut): presentation the page waits for while the old drawing stays, ahead of the colliders and
+  // the shapes of a load. `keep-waiting`: with a worker it never falls back onto the main thread by itself (a stretch broken all over is 0.2 to 0.7 s); the renderer that asked
+  // takes it here itself when something must read the drawing at once, or once `latencyFrames` went by with no answer (a second at 60 Hz: a worker stuck or gone, not slow),
+  // then one tube per unit of its `destruction.tubes` queue in the host's frame budget (game-destruction-three)
+  [WORKER_KIND_ID.SHAPES_TUBE]: { lane: 'build', priority: 160, latencyFrames: 60, late: 'keep-waiting' },
   [WORKER_KIND_ID.WORLD_REGION]: { lane: 'background', priority: 10, latencyFrames: 10, late: 'drop' },
   [WORKER_KIND_ID.VEHICLE_HULL_PLAN]: { lane: 'build', priority: 120, late: 'keep-waiting' },
   [WORKER_KIND_ID.VEHICLE_DOOR_SKIN]: { lane: 'build', priority: 110, late: 'keep-waiting' },
@@ -205,6 +212,9 @@ export const WORKER_KIND_DEFAULTS = {
   [WORKER_KIND_ID.CHARACTER_KICK_KEYS]: { lane: 'build', priority: 118, late: 'keep-waiting' },
   // the steps of a body's stumble (`characters.stepping-keys`: a shove's or a bump's steps, by way and count): asked when the body is bumped or ahead of it; a solve takes 30 to 200 ms a plan
   [WORKER_KIND_ID.CHARACTER_STEPPING_KEYS]: { lane: 'build', priority: 119, late: 'keep-waiting' },
+  // the skin weights of a body baked for the GPU (`characters.skin-weights`, game-characters-three's `mannequin-gpu`): asked while an area loads (`warm`), ahead of the crowd that
+  // draws it; ~250 ms a kind of body. `background` under every clip a body waits for; 120 frames (2 s at 60 Hz) is its deadline, `keep-waiting` past it (never back on the main thread)
+  [WORKER_KIND_ID.CHARACTER_SKIN_WEIGHTS]: { lane: 'background', priority: 60, latencyFrames: 120, late: 'keep-waiting' },
 } as const satisfies Readonly<Record<string, WorkerKindSchedule>>
 
 /** The name of the error an awaited job with a transferred input (`transferAwaitedInput`) rejects with when its worker died holding it. */

@@ -2,6 +2,6 @@
 import { installWorkerHost } from '@adatechnology/game-workers'
 import { nodeWorkerScope } from '@adatechnology/game-workers/node'
 
-import { groundKeysKind, kickKeysKind, stageInteractionKind, steppingKeysKind } from '../../dist/worker-kinds.js'
+import { groundKeysKind, kickKeysKind, skinWeightsKind, stageInteractionKind, steppingKeysKind } from '../../dist/worker-kinds.js'
 
-installWorkerHost(nodeWorkerScope(), [groundKeysKind, stageInteractionKind, kickKeysKind, steppingKeysKind])
+installWorkerHost(nodeWorkerScope(), [groundKeysKind, stageInteractionKind, kickKeysKind, steppingKeysKind, skinWeightsKind])

@@ -48,6 +48,8 @@ export type KitWorldDebrisOptions = {
   readonly groundWorker?: GroundWorkerPort | false
   /** The coordinator for the fixed colliders measured from what is drawn (`destruction.static-colliders`). Default none: measured here. */
   readonly workers?: WorkerCoordinator
+  /** The coordinator a broken tube's drawing is made in (`shapes.tube`, `RendererOptions.tubeWorkers`). Default none: built at the end of the batch. */
+  readonly tubeWorkers?: WorkerCoordinator
   /** The renderer's JIT warm-up (default on, heating the engine the host loaded): `false` turns it off. */
   readonly jitWarmUp?: boolean | JitWarmUpOptions
   readonly workBudget?: ExplosionWorkOptions
@@ -147,6 +149,7 @@ export function createDestructionHost(deps: DestructionDeps): KitWorldDestructio
     ...(debris?.heldIgnores ? { heldIgnores: debris.heldIgnores } : {}),
     ...(groundWorker ? { groundWorker } : {}),
     ...(debris?.workers ? { workers: debris.workers } : {}),
+    ...(debris?.tubeWorkers ? { tubeWorkers: debris.tubeWorkers } : {}),
     ...((debris?.rayBroadPhase ?? deps.hasLoop) ? { rayBroadPhase: true } : {}),
     ...((debris?.contactHits ?? deps.hasLoop) ? { contactHits: debris?.contactHits || true } : {}),
     ...(deps.blastQuery ? { blastQuery: deps.blastQuery } : {}),

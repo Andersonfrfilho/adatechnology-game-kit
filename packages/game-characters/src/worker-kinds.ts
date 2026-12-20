@@ -2,3 +2,5 @@
 export { groundKeysKind, interactionOfRef, kickKeysKind, solveKickKeysJob, meanDistanceOf, solveGroundKeys, solveStagedKeys, solveSteppingKeys, stageInteractionKind, steppingKeysKind } from './skeleton/kinds'
 export type { GroundKeysJob, GroundKeysResult, KickKeysJob, KickKeysResult, InteractionRef, MeanDistance, StageInteractionJob, SteppingKeysJob, SteppingKeysResult } from './skeleton/kinds'
 export type { StagedKeys } from './skeleton/interaction/stage'
+export { skinWeightsKind } from './skinning/kind'
+export type { SkinFit, SkinFitInput } from './skinning/fit'

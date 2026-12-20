@@ -112,6 +112,10 @@ Two bodies that meet on their feet (owner, 2026-12-20: "esbarrões"). `bumpOf(a,
 
 `steppingKeysKind` (`characters.stepping-keys`, lane `build`) solves a stepping plan's keys off the frame (a stumble's steps by way and count: `shoveSectorPlanOf`); the caller compiles them for its skeleton.
 
+## Skinning (`skinning/`)
+
+The pure half of the bodies drawn on the GPU (`mannequinGpu` of game-characters-three): `packBones(bind, posed, place, out)` writes a body's bones as 3x4 matrices (12 numbers each, the rows of a bone texture), `extendPose` adds the halfway helper bones at the folds, `skinVertex`/`transformByBone` move a vertex the way the shader does. `fitSkinWeights` fits each vertex's four bones and weights to where a rich mesh put it over training poses (non-negative least squares over the joint's neighbours, a ridge toward its own joint; `stats` counts the rigid, the fitted and the `failed` solves); it runs off the frame as `skinWeightsKind` (`characters.skin-weights`, lane `background`, priority 60, 120 frames, `keep-waiting`: CLAUDE.md §14), its main-thread fallback the same bytes (`tests/skinning.test.ts`, `checkTaskKind`).
+
 ## Shoves (`shove.ts`)
 
 `fallOf`/`staggerOf` with `cause: 'shove'` and a `balance` (`{ base: 'guard' | 'standing' | 'one-leg' | 'turned', tiredness }`): `shoveOutcomeOf(energy, direction, balance)` says `resist` (a guard, a weak push), `stagger` (1 to 3 real steps from `stepping.ts`, the planted foot within 1 cm, arms opening and the trunk coming back: `shoveRecoveryOf`) or `fall` (sitting with the hands behind, flat from a ratio of 1.6, left or right with a hand propping, forward on all fours), not the limp knockout. The energy is impulse / mass / `fullSpeed`; the margin is the base's, times the direction's share (`back` 1, `side` 0.8, `forward` 0.62), cut by tiredness. `SHOVE_RULES` holds every number, all *chosen* (none measured). `npcWantsShove` decides a fighter or untrained body pressed against the player (< 0.6 m, in front, cooldown, breath) and `SHOVE_NPC` its impulses.

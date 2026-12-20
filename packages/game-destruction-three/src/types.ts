@@ -216,6 +216,13 @@ export interface RendererOptions {
    * `destruction.static-colliders` jobs in its workers; an object waits for its answers as it waits for its turn, the same boxes either way. Default none: measured here.
    */
   workers?: WorkerCoordinator
+  /**
+   * The coordinator a broken tube's drawing is made in (`shapes.tube`, CLAUDE.md §14): the tubes a batch of events breaks (a spun pole's craters, blocks, cuts) are handed to
+   * its workers at the end of the batch, each mesh drawing what it drew until its arrays come back (a cut one ends at the plane meanwhile), and built here when an event must
+   * read the drawing at once, or, past the kind's `latencyFrames` with no answer, one per unit of the `destruction.tubes` queue (`deferredQueues`). What the bodies are made of reads the tube's shape, never its drawing, so they are the same either way.
+   * Default none: built here at the end of the batch.
+   */
+  tubeWorkers?: WorkerCoordinator
   gravity?: number
   /**
    * Turn a loose group into a separate physical piece automatically (default true): the ones a detach or a collapse leaves, and the ones an object already has when it is
