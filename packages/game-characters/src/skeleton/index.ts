@@ -21,7 +21,7 @@ export type { MoveReport, MoveVerdict, Obstacle, ObstacleKind, ObstacleMove, Obs
 export type { AnimationCategory, AnimationEvent, BodyAnimation, SkillLevel, StrikePhase } from './animation-catalogue'
 export { createArmIk } from './arm-ik'
 export type { ArmIk, ArmReach } from './arm-ik'
-export { createStrikeArm } from './strike-arm'
+export { aimInConeOf, createStrikeArm, STRIKE_AHEAD, STRIKE_AIM_CONE, STRIKE_AIM_CONE_ACROSS, STRIKE_TRUNK_MAX, strikeTrunkTurnOf } from './strike-arm'
 export { BODY_BLOW_AT, BODY_BLOW_REACTION, FACE_BLOCKS_TO_GO_LOW, HIGH_GUARD_TESTS, LOW_GUARD, LOW_GUARD_STATURE, LOW_GUARD_TRUNK, LOW_GUARD_TWIST, LOW_LOOK, blowHeightFor, blowHeightOf, bodyBlowHeightOf, bodyBlowOf, bodyBlowPlaceOf, bodyBlowPointOf, bodyComboOf,
   bodyLeadOf, bodyHurtPlaceOf, bodyTargetOf, createBodyBlowLayer, guardCoversBlow, guardLevelOf, lowBlockPointOf, lowGuardPoseOf } from './body-blows'
 export type { BlowHeight, BodyBlowLayer, BodyBlowPlace, BodyBlowTarget, GuardLevel, GuardRead } from './body-blows'
@@ -29,6 +29,8 @@ export type { StrikeArm } from './strike-arm'
 export { ALL_KICK_KINDS, KICK_CLIPS, KICK_KINDS, KICK_MEASURED, KICK_PLAN, carriedPointOf, isKickClip, kickAnimationOf, kickClipId, kickDurationOf, kickGuardPoseOf, kickKeysOf, kickKeysReady, kickLegOf,
   kickOfClip, kickPointOf, seedKickKeys, solveKickKeys } from './kicks'
 export type { KickKind, KickLimb } from './kicks'
+export { DEFENCE_READING, SLIP_HOLD, SLIP_RETURN, defenceReadingOf, guardAnswerOf, guardRaisedOf, kickAnswerOf, readingOutcomeOf, slipWeightOf } from './defence-read'
+export type { DefenceReading, GuardAnswer, KickRead, PunchHeight } from './defence-read'
 export { KICK_GLIDE, KICK_LEG_REACTION, KICK_LIFT_SHARE, KICK_PUSH, KICK_REACTION_SECONDS, KICK_RIBS_ACROSS, KICK_TAKEN, KICK_THIGH_AT, KICK_TRUNK_FOLD, SWEEP_FALL_WEIGHT, SWEEP_TRIP_LUCK,
   createKickLeg, createKickReactionLayer, kickCheckPoseOf, kickDefenceOf, kickDefencesOf, kickLooksLow, kickPlaceOf, kickSideOn, kickTargetOf, kickTargetOfPlace, kickTargetPointOf,
   sweepOutcomeOf, sweptFootOf, weightOnFootOf } from './kick-fight'
@@ -36,6 +38,8 @@ export { FALL_CAUSES_MADE, FALL_CLIPS, FALL_LIE, FALL_MEASURED, FALL_MEASURED_KN
 export { SHOVE_NPC, SHOVE_RULES, SHOVE_SECTORS, npcWantsShove, shoveDirectionShareOf, shoveEnergyOf, shoveLayerWeightAt, shoveOutcomeOf, shoveRecoveryOf, shoveResistAt, shoveSectorOf, shoveSectorPlanOf, shoveSectorWay, shoveSideOf, shoveStepsOf, shoveWayOf } from './shove'
 export type { NpcShoveInput, NpcShoveRules, ShoveBalance, ShoveBase, ShoveKind, ShoveOutcome, ShoveRecovery, ShoveRules, ShoveSide } from './shove'
 export type { FallCause, FallPlan, FallRequest, StaggerPlan } from './falls'
+export { FALL_ENDS_PRONE, PRONE_RULES, createProneStance, fallEndsProne } from './prone-stance'
+export type { ProneContext, ProneStance, ProneState, ProneTimes } from './prone-stance'
 export { BUMP_RULES, bumpBaseOf, bumpFrameOf, bumpOf, bumpOutcomeOf, bumpTwistOf, bumpTwistWeightAt } from './bump'
 export type { Bump, BumpBody, BumpKind, BumpOutcome, BumpReaction, BumpRules, BumpTwist } from './bump'
 export type { KickDefence, KickLeg, KickPlace, KickReactionLayer, KickTarget, SweepOutcome } from './kick-fight'
@@ -51,3 +55,5 @@ export { applyGaze, applyGazeToward, gazeRangeOf, headDirectionOf } from './gaze
 export type { GazeRange } from './gaze'
 export { BOUT_MOVES, BOUT_RULES, boutClipOf, boutPushOf, boutSideOf, boutStepPlanOf, createBout } from './bout'
 export type { Bout, BoutEvent, BoutFallTimes, BoutFighter, BoutFighterSpec, BoutMove, BoutOptions, BoutPhase, BoutPlace, BoutStep, BoutVitals, BoutZone } from './bout'
+export { FREE_WALK, createFreeWalk, createRecenter, dampStep, headingOf, turnsBody, wishAngleOf, wrapAngle } from './free-walk'
+export type { Damp, FreeWalk, FreeWalkInput, FreeWalkRules, FreeWalkState, Recenter, RecenterView } from './free-walk'

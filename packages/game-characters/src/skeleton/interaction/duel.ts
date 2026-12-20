@@ -1,6 +1,7 @@
 import { BODY_ANIMATIONS, DEFAULT_SKILL, composeStrikes } from '../animation-catalogue'
 import type { SkillLevel } from '../animation-catalogue'
 import duelTiming from '../clips/duel-timing.json'
+import { DEFENCE_READING } from '../defence-read'
 import { compileSequence, samplePose } from '../demo-sequences'
 import type { SequenceKey } from '../demo-sequences'
 import { createPose, createPosedSkeleton, poseSkeleton, poseSlot } from '../skeleton'
@@ -68,7 +69,7 @@ const MOVE = duelTiming.move as Readonly<Record<'block' | 'dodge', Timing>>
 const ENERGY = duelTiming.energy as unknown as Readonly<Record<string, number>>
 
 /** The seconds a defender of `skill` takes to start answering a strike (`clips/duel-timing.json`: the first thing it sees is the set-up). */
-export const duelReactionOf = (skill: SkillLevel): number => REACTION[skill].ms / 1000
+export const duelReactionOf = (skill: SkillLevel): number => DEFENCE_READING[skill].reaction
 /** The seconds a defence takes to be in place once it starts (`clips/duel-timing.json`). */
 export const duelMoveOf = (defence: 'block' | 'dodge'): number => MOVE[defence].ms / 1000
 /** Where `attack` lands (`face`, `jaw`, `chin`, `chest`), how it is dodged (`slip`, `duck`, `pull`) and blocked (`glove`, `forearm`), or undefined for a strike the duel does not throw. */

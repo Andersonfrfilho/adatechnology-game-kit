@@ -1,3 +1,4 @@
+import { DEFENCE_READING, guardRaisedOf } from './defence-read'
 import { stepAsideOf, stepBackOf, steppingFrameAt, fightPivotOf } from './stepping'
 import type { Stepping } from './stepping'
 
@@ -66,9 +67,8 @@ export const BOUT_RULES = Object.freeze({
   think: { trained: [0.25, 0.7], untrained: [0.5, 1.2] } as Readonly<Record<'trained' | 'untrained', readonly [number, number]>>,
   /** Seconds to see a blow coming and start meeting it (a trained fighter's simple reaction, an untrained one's choice reaction). */
   react: { trained: 0.2, untrained: 0.32 } as Readonly<Record<'trained' | 'untrained', number>>,
-  /** The chance a fresh, clear-headed fighter defends a blow it sees in time, and how often it reads its height right (high guard for the head, low for the body). */
+  /** The chance a fresh, clear-headed fighter defends a blow it sees in time (how often it reads its height right is `DEFENCE_READING`'s error: high guard for the head, low for the body). */
   defend: { trained: 0.62, untrained: 0.3 } as Readonly<Record<'trained' | 'untrained', number>>,
-  read: { trained: 0.85, untrained: 0.6 } as Readonly<Record<'trained' | 'untrained', number>>,
   /** A fighter of style `dodge` slips this share of what it defends (the rest it blocks); one of style `block` the other way round. */
   slipShare: { dodge: 0.6, block: 0.25 } as Readonly<Record<'dodge' | 'block', number>>,
   /** How much the stun takes off the defence (at a stun of 1). */
@@ -389,8 +389,8 @@ export function createBout(options: BoutOptions): Bout {
       return
     }
     if (!f.vitals.spend('block')) return
-    const right = random() < R.read[f.spec.skill]
-    const level: 'high' | 'low' = (move.zone === 'head') === right ? 'high' : 'low'
+    // it reads the height of the blow and raises the guard for it (the head: up; the body: the elbows down); chance is only its misreading it
+    const level = guardRaisedOf(move.zone === 'head' ? 'head' : 'body', random() < DEFENCE_READING[f.spec.skill].error)
     f.block = level
     f.blockUntil = clock + toContact + 0.3
     if (f.phase === 'guard') f.phase = 'block'
