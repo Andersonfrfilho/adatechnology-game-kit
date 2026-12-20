@@ -101,7 +101,7 @@ const stageShoulder = async (speed0, stopAt) => {
   const staged = await run(([cx, cz, v0]) => {
     const w = /** @type {any} */ (window)
     const s = w.__mannequin.street
-    const off = 0.3
+    const off = 0.42
     const place = (/** @type {number} */ i, /** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ gx, /** @type {number} */ speed) => {
       const one = s.flow.agents[i]
       const yaw = gx > x ? Math.PI / 2 : -Math.PI / 2
@@ -117,11 +117,11 @@ const stageShoulder = async (speed0, stopAt) => {
   const bump = (await stats()).bumps.find((/** @type {any} */ b) => b.b !== 'player')
   return bump ? { ...bump, time: bump.time - staged } : null
 }
-/** Close third person from the south side of the street, tracking the middle of the two walkers (the chest's turn is seen as it faces the camera and away). @param {any} a @param {any} b */
+/** Close three-quarter view from above, ahead of walker 0 on the south side, tracking the middle of the two (the chest's turn is seen from the front and above). @param {any} a @param {any} b */
 const closeCamera = (a, b) => {
   const mx = (a.x + b.x) / 2
   const mz = (a.z + b.z) / 2
-  return debugCamera([mx - 0.4, 1.35, mz - 3.0], [mx, 1.15, mz], 50)
+  return debugCamera([mx + 1.1, 2.4, mz - 1.9], [mx, 1.2, mz], 42)
 }
 const report = /** @type {Record<string, unknown>} */ ({})
 try {

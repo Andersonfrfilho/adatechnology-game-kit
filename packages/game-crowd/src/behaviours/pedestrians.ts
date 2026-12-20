@@ -150,13 +150,13 @@ export const PEDESTRIAN_DEFAULTS: PedestrianNumbers = Object.freeze({
   downSeconds: 4.5,
 })
 
-/** The street's kinds when none are given: adults of a typical spread (mass, shoulders: half the biacromial breadth, ~0.2 m; walking 1.1 to 1.6 m/s, the usual range of free walking). */
+/** The street's kinds when none are given: adults of a typical spread (mass, shoulders: half the breadth over the hanging arms, ~0.25 m (the arms of two bodies passing side by side do not overlap); walking 1.1 to 1.6 m/s, the usual range of free walking). */
 export const STREET_KINDS: readonly PedestrianKind[] = Object.freeze([
-  Object.freeze({ id: 'average_m', mass: 78, radius: 0.22, speed: Object.freeze([1.2, 1.6] as const), share: 0.3 }),
-  Object.freeze({ id: 'average_f', mass: 63, radius: 0.2, speed: Object.freeze([1.15, 1.5] as const), share: 0.3 }),
-  Object.freeze({ id: 'full_m', mass: 98, radius: 0.24, speed: Object.freeze([1.05, 1.4] as const), share: 0.15 }),
-  Object.freeze({ id: 'thin_f', mass: 52, radius: 0.19, speed: Object.freeze([1.2, 1.6] as const), share: 0.15 }),
-  Object.freeze({ id: 'elder_m', mass: 72, radius: 0.21, speed: Object.freeze([0.9, 1.2] as const), share: 0.1 }),
+  Object.freeze({ id: 'average_m', mass: 78, radius: 0.25, speed: Object.freeze([1.2, 1.6] as const), share: 0.3 }),
+  Object.freeze({ id: 'average_f', mass: 63, radius: 0.23, speed: Object.freeze([1.15, 1.5] as const), share: 0.3 }),
+  Object.freeze({ id: 'full_m', mass: 98, radius: 0.27, speed: Object.freeze([1.05, 1.4] as const), share: 0.15 }),
+  Object.freeze({ id: 'thin_f', mass: 52, radius: 0.22, speed: Object.freeze([1.2, 1.6] as const), share: 0.15 }),
+  Object.freeze({ id: 'elder_m', mass: 72, radius: 0.24, speed: Object.freeze([0.9, 1.2] as const), share: 0.1 }),
 ])
 
 const EDGES = ['west', 'east', 'south', 'north'] as const

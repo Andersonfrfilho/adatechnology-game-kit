@@ -19,8 +19,8 @@ describe('the pedestrian flow', () => {
     expect(one.time).toBeCloseTo(60, 6)
     expect({ ...one.stats }).toEqual({ ...two.stats })
     expect(one.agents.map((a) => [a.x, a.z, a.state])).toEqual(two.agents.map((a) => [a.x, a.z, a.state]))
-    // the number this seed makes (recorded: it changes only when the flow or BUMP_RULES change on purpose; 25 -> 16 on 2026-12-20: the stop-and-stare draw left the flow's stream for the aftermath's own, `aftermath.ts`)
-    expect(one.stats.bumps).toBe(16)
+    // the number this seed makes (recorded: it changes only when the flow or BUMP_RULES change on purpose; 25 -> 16 -> 27 on 2026-12-20: the stop-and-stare draw left the flow's stream for the aftermath's own (`aftermath.ts`), then the bodies' radius grew 3 cm to the width over the hanging arms (the arms of two bodies passing never overlap: `bump-contact.test.ts`))
+    expect(one.stats.bumps).toBe(27)
     // each bump is two reactions (the one who bumps feels it too): jolts, stumbles, falls or nothing felt
     const s = one.stats
     expect(s.none + s.twists + s.staggers + s.falls).toBeLessThanOrEqual(s.bumps * 2)

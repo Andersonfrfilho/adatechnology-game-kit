@@ -77,7 +77,7 @@ export const BUMP_RULES: BumpRules = Object.freeze({
   turn: Object.freeze([25, 45] as const),
   lumbarMax: 5,
   thoracicMax: 24,
-  armContact: Object.freeze({ 'shoulder.flexion': -14, 'shoulder.abduction': 3, 'elbow.flexion': 32 }),
+  armContact: Object.freeze({ 'shoulder.flexion': -22, 'shoulder.abduction': -8, 'elbow.flexion': 6 }),
   armFree: Object.freeze({ 'shoulder.flexion': 22, 'shoulder.abduction': 2, 'elbow.flexion': 24 }),
   head: Object.freeze({ 'neck.twist': 24, 'head.twist': 10 }),
   headDelay: 0.2,
