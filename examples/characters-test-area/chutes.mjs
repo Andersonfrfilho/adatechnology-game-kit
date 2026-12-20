@@ -323,7 +323,7 @@ try {
   const reach = await run(() => /** @type {any} */ (window).__mannequin.play.strikeReach('jab'))
   await run(() => { const p = /** @type {any} */ (window).__mannequin.play; for (const other of p.others) if (!other.pair && other.id !== 'average_f') p.cast(other.id, 'untrained') })
   await camera('first')
-  await holdAt('average_f', reach + 0.25, 1.1)
+  await holdAt('average_f', reach + 0.35, 1.1)
   const before = await run(() => JSON.stringify(/** @type {any} */ (window).__mannequin.play.npcOf('average_f').kick.last))
   await run(() => {
     const w = /** @type {any} */ (window)

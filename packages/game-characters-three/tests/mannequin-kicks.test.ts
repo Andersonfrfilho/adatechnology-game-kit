@@ -147,13 +147,20 @@ describe('kicks in the play mode', () => {
   }, 300000)
 
   it('a sweep takes a body standing on the swept foot down to the floor in about 0.27 s (the pelvis under 45% of its stature), and it gets up', async () => {
-    const { play, frames, settle, standAt, pelvisOf } = open()
+    const { play, frames, settle, standAt, pelvisOf, guard } = open()
     play.enter()
     await settle()
     const id = 'elder_m'
     expect(play.cast(id, 'untrained')).toBe(true)
-    // its fall's ground clips are solved off the frame: wait for them
     await settle()
+    frames(30)
+    standAt(id, 0.8, 0.3)
+    // the player squares up to it: its fall's ground clips are asked, solved off the frame: wait for them
+    guard(true)
+    frames(5)
+    await settle()
+    expect(play.npcOf(id)!.kick.fallReady).toBe(true)
+    guard(false)
     frames(30)
     standAt(id, 0.8, 0.3)
     frames(10)
@@ -212,8 +219,8 @@ describe('kicks in the play mode', () => {
     // in the first person: the kick to the trunk jolts the view
     room.setCameraMode('first')
     frames(60)
-    // past its punching range, inside its kick's
-    const at = play.strikeReach('jab') + 0.25
+    // past its punching range and a step in, inside its kick's
+    const at = play.strikeReach('jab') + 0.35
     standAt(id, at)
     guard(true)
     frames(30)

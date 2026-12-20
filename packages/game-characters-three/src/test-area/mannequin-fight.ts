@@ -160,8 +160,8 @@ export type Fight = {
   press(id: string): number | null
   /** Advances the layer; `moving` is whether the body walks. */
   step(dt: number, moving: boolean): void
-  /** Compiles the next clip not compiled yet (one per call) and answers whether one was left. */
-  prepare(): boolean
+  /** Compiles the next clip not compiled yet (one per call) and answers whether one was left; `kicks: false` leaves the kick clips out (compiled as they come, or when first thrown). */
+  prepare(kicks?: boolean): boolean
   /** The reach of strike `id` (`strikeReachOf`), or 0 before its clip is compiled. */
   reachOf(id: string): number
   /** The hand strike `id` is thrown with and its knuckles at the contact (`strikeFistOf`), or null for a kick or before its clip is compiled. */
@@ -326,9 +326,9 @@ export const createFight = (options: FightOptions): Fight => {
       }
       sample()
     },
-    prepare() {
+    prepare(kicks = true) {
       // the kick clips made for the body come as their keys are solved (off the frame): each is compiled once it is there
-      const next = [...FIGHT_MOVES, GUARD_CLIP, ...pure.KICK_CLIPS].find((id) => !compiled.has(id) && options.animationOf(id))
+      const next = [...FIGHT_MOVES, GUARD_CLIP, ...(kicks ? pure.KICK_CLIPS : [])].find((id) => !compiled.has(id) && options.animationOf(id))
       if (next === undefined) return false
       compiledOf(next)
       return true

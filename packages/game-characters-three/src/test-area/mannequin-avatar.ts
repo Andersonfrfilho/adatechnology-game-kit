@@ -747,7 +747,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     prepare() {
       const next = AVATAR_CLIPS.find((id) => !compiledClips.has(id) && options.animationOf(id))
-      if (next === undefined) return fight.prepare()
+      // its kick clips are compiled as their keys come (the play mode), not here: they come late, off the frame
+      if (next === undefined) return fight.prepare(false)
       compiledOf(next)
       return true
     },

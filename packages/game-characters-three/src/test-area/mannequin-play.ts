@@ -150,9 +150,9 @@ export type MannequinNpcState = {
   readonly low: number
   /**
    * Kicks (owner, 2026-12-19: "chutes"): the defence it met the player's last kick with (`pure.KickDefence`), how much of its check or lifted foot shows, the place of a kick it is taking, whether it
-   * is down after a sweep (`fall`, `lie`, `rise`), its own kick playing (how far its foot stops short of where it goes, metres) and the last one's outcome.
+   * is down after a sweep (`fall`, `lie`, `rise`), its own kick playing (how far its foot stops short of where it goes, metres), the last one's outcome, and whether its fall's ground clips are there (`fallReady`).
    */
-  readonly kick: { readonly met: pure.KickDefence | null; readonly check: number; readonly kicked: pure.KickPlace | null; readonly down: 'fall' | 'lie' | 'rise' | null; readonly kicking: string | null; readonly shortBy: number; readonly last: OwnKickBlow | null }
+  readonly kick: { readonly met: pure.KickDefence | null; readonly check: number; readonly kicked: pure.KickPlace | null; readonly down: 'fall' | 'lie' | 'rise' | null; readonly kicking: string | null; readonly shortBy: number; readonly last: OwnKickBlow | null; readonly fallReady: boolean }
 }
 
 /** What a body's own kick came to at its contact: where it went on the player, how far the foot was from it, and `landed`, `blocked` (the player's low guard) or `missed`. */
@@ -331,7 +331,8 @@ const STAGED_KEPT = 128
  * Kicks (owner, 2026-12-19: "chutes, com as duas pernas"; the clips and their measures: `pure.kickAnimationOf`). The player's guard is orthodox (left lead): K kicks with the rear leg, Alt+K with
  * the lead leg. Declared: a second K within `KICK_DOUBLE` s, before the first kick's contact, turns the front kick into the side kick; a striking point within `KICK_TOLERANCE` of its target lands (a
  * foot is a wider striker than a fist); a body reaches `KICK_REACH_EXTRA` past its kick's contact point; a kick taken pushes the body over `PUSH_SECONDS`; a swept body falls and gets up by the generic fall
- * (`pure.fallOf`); a fighter's every `KICK_EVERY`th blow it throws first is a kick (or whenever a kick reaches and no punch does).
+ * (`pure.fallOf`); a fighter's every `KICK_EVERY`th blow it throws first is a kick; out of its punches' reach with a kick in reach, it takes turns between the step in for a punch (its even
+ * leads, the punches' rule kept) and the kick (its odd leads), and kicks whenever a step in would not bring a punch to the player.
  */
 const PLAYER_LEAD: 'L' | 'R' = 'L'
 const KICK_DOUBLE = 0.25
@@ -345,10 +346,13 @@ const KICK_BACK_STEP = 30
 const KICK_SLIP_STEP = 35
 /**
  * A body in reach of a kick of its own: the player's trunk at most this far past the kick's contact point (the leg straightens and the body glides in: `KICK_GLIDE`), or this far inside it (the body
- * glides out: the leg cannot pull the foot back at the height of the trunk with the hip near the end of its flexion, 120 degrees, S8), metres.
+ * glides out: the leg cannot pull the foot back at the height of the trunk with the hip near the end of its flexion, 120 degrees, S8), metres. Past it, half the glide; inside it, less than
+ * half (the leg pulls back worse than it reaches): the rest covers the player's guard and where the kick's target sits on the trunk, so the foot lands within `KICK_TOLERANCE`.
  */
-const KICK_FAR = 0.1 + pure.KICK_GLIDE / 2
-const KICK_NEAR = pure.KICK_GLIDE * 0.8
+const KICK_FAR = pure.KICK_GLIDE / 2
+const KICK_NEAR = pure.KICK_GLIDE * 0.4
+/** How near the player squaring up to a body (in guard or kicking) has its fall's ground clips asked (metres, declared: a long step past a kick's reach; they take seconds to solve, so not every body is asked as the mode opens). */
+const FALL_ASK_NEAR = 2
 /** A seeded roll (mulberry32): the defences against kicks and the luck of a sweep, the same run after run. */
 const seededRoll = (seed: number): (() => number) => {
   let a = seed >>> 0
@@ -500,6 +504,8 @@ type Npc = {
   kick: OwnKick | null
   readonly kickLegs: Map<string, pure.KickLeg>
   lastKick: OwnKickBlow | null
+  /** How many kicks it has thrown at the player (its first a front kick, then the roundhouse and the front kick take turns). */
+  kicksThrown: number
 }
 type Staged = pure.interaction.StagedInteraction
 /** A body taking a blow: the receiver's track of the staged strike, on the spot, from the strike's contact on; `from` is the pose it had when the blow came, blended out of in `FIGHT_BLEND_IN`. */
@@ -715,6 +721,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     kick: null,
     kickLegs: new Map(),
     lastKick: null,
+    kicksThrown: 0,
   })
   const makeOther = (body: MannequinBody, place: FloorPlace, breath: number, standing = false): Other => {
     const skeleton = options.skeletonOf(body)
@@ -1037,16 +1044,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const KICK_AIM = new Float64Array(6)
   const FOOT_AT = new Float64Array(3)
   const HIP_AT = new Float64Array(3)
-  /** Asks the keys of kick clip `id` of a body off the frame (`kickKeysKind`), once; `then` runs when they are there. */
-  const kickAsked = new Set<string>()
-  const askKick = (skeleton: pure.Skeleton, key: string, id: string, then: () => void = () => undefined): void => {
+  /** Asks the keys of kick clip `id` of a body off the frame (`kickKeysKind`), once per skeleton (a new body of the player asks its own); `then` runs when they are there. */
+  const kickAsked = new WeakMap<pure.Skeleton, Set<string>>()
+  const askKick = (skeleton: pure.Skeleton, id: string, then: () => void = () => undefined): void => {
     if (pure.kickKeysReady(skeleton, id)) {
       then()
       return
     }
-    const asking = `${key}:${id}`
-    if (kickAsked.has(asking)) return
-    kickAsked.add(asking)
+    let asked = kickAsked.get(skeleton)
+    if (!asked) kickAsked.set(skeleton, (asked = new Set()))
+    if (asked.has(id)) return
+    const pending = asked
+    pending.add(id)
     options.solve(
       pure.kickKeysKind,
       { measures: skeleton.measures, clip: id },
@@ -1056,7 +1065,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         pure.seedKickKeys(skeleton, out.clip, out.keys)
         then()
       },
-      () => kickAsked.delete(asking),
+      () => pending.delete(id),
     )
   }
   /** Asks the ground clips a swept body falls and gets up with (`groundKeysKind`), and reads its fall's rate once they are there. */
@@ -1085,22 +1094,25 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     done()
   }
-  /** The clips a body about needs for kicks: its check (its lead leg's front kick), its own kicks (a fighter's rear-leg front kick and roundhouse), the steps it meets a kick with, and its fall. */
+  /** The clips a body about needs for kicks: its check (its lead leg's front kick), its own kicks (a fighter's rear-leg front kick and roundhouse) and the steps it meets a kick with (its fall's: `askFall`, once the player squares up to it). */
   const prepareKicks = (other: Other, npc: Npc): void => {
     const lead = npc.casting.lead ?? 'L'
     const rear = lead === 'L' ? 'R' : 'L'
-    askFall(other, npc)
     if (npc.casting.temperament === 'untrained') return
-    askKick(other.skeleton, other.body.id, pure.kickClipId('front', lead, lead), () => {
+    askKick(other.skeleton, pure.kickClipId('front', lead, lead), () => {
       if (npc.checkPose) return
       npc.checkPose = pure.kickCheckPoseOf(other.skeleton, lead, lead, pure.createPose(other.skeleton))
     })
     for (const id of [`step:${-KICK_BACK_STEP}`, `aside:${KICK_SLIP_STEP}`, `aside:${-KICK_SLIP_STEP}`] as const) npc.clips.want(id)
-    if (npc.casting.temperament === 'fighter') for (const kind of ['front', 'round'] as const) askKick(other.skeleton, other.body.id, pure.kickClipId(kind, rear, lead))
+    if (npc.casting.temperament === 'fighter') for (const kind of ['front', 'round'] as const) askKick(other.skeleton, pure.kickClipId(kind, rear, lead))
   }
-  /** The player's kick clips (its guard is orthodox: `PLAYER_LEAD`), asked as its body is made. */
-  const preparePlayerKicks = (me: MannequinAvatar): void => {
-    for (const kind of pure.ALL_KICK_KINDS) for (const leg of ['L', 'R'] as const) askKick(me.skeleton, 'player', pure.kickClipId(kind, leg, PLAYER_LEAD))
+  /** The player's kick clips (its guard is orthodox: `PLAYER_LEAD`), asked as its body is made; `then` as each one's keys are there. */
+  const preparePlayerKicks = (me: MannequinAvatar, then: (id: string) => void): void => {
+    for (const kind of pure.ALL_KICK_KINDS)
+      for (const leg of ['L', 'R'] as const) {
+        const id = pure.kickClipId(kind, leg, PLAYER_LEAD)
+        askKick(me.skeleton, id, () => then(id))
+      }
   }
   /** How far the striking point of kick `id` goes from the body's feet at its contact (metres, along the floor), 1 before its clip is compiled. */
   const kickReachOf = (fight: Fight, id: string): number => {
@@ -1343,7 +1355,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!fight || !avatar) return null
     const lead = npc.casting.lead ?? 'L'
     const rear = lead === 'L' ? 'R' : 'L'
-    const kinds: readonly pure.KickKind[] = npc.leads % 2 === 0 ? ['front', 'round'] : ['round', 'front']
+    const kinds: readonly pure.KickKind[] = npc.kicksThrown % 2 === 0 ? ['front', 'round'] : ['round', 'front']
     for (const kind of kinds) {
       const id = pure.kickClipId(kind, rear, lead)
       const foot = fight.footOf(id)
@@ -1362,6 +1374,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const foot = fight.footOf(id)
     if (!foot) return false
     npc.kick = { id, leg: foot.leg, kind: foot.kind, target: foot.kind === 'round' ? 'ribs' : 'trunk', started: fight.started, aim: new Float64Array(3), frozen: false, contact: false, shortBy: 0 }
+    npc.kicksThrown++
     npc.armedUntil = clock + 3
     npc.lead = 0
     npc.stepped = false
@@ -1496,8 +1509,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.lead += dt
     if (npc.lead < npc.leadWait && !npc.stepped) return
     const reaching = LEAD_STRIKES.filter((_, i) => shorts[i]! <= FIST_TOLERANCE)
-    // its every `KICK_EVERY`th blow is a kick, and a kick whenever it reaches and no punch does
-    if (kickId && (npc.leads % KICK_EVERY === KICK_EVERY - 1 || reaching.length === 0) && throwOwnKick(other, npc, kickId)) return
+    // its every `KICK_EVERY`th blow is a kick; out of its punches' reach, the step in (even leads) and the kick (odd leads) take turns, and only the kick when a step would not do
+    const kickNow = npc.leads % KICK_EVERY === KICK_EVERY - 1 || (reaching.length === 0 && (npc.leads % 2 === 1 || nearest > STEP_IN))
+    if (kickId && kickNow && throwOwnKick(other, npc, kickId)) return
     // going to the body, it takes turns between the stomach and the ribs (`bodyLeadOf`); at the face, the first that reaches
     const pick = readOf(npc).next === 'body' ? pure.bodyLeadOf(reaching, npc.lastBody) : (reaching[0] ?? null)
     if (pick) {
@@ -1558,6 +1572,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     stepKicks(other, npc, dt)
     const near = Math.hypot(player.x - other.place.x, player.z - other.place.z)
+    // its fall's ground clips (seconds of solving, off the frame) are asked once the player squares up to it: in guard or kicking within `FALL_ASK_NEAR`
+    if (!npc.fallAsked && near < FALL_ASK_NEAR && avatar && (avatar.fight.guarding || pure.isKickClip(avatar.fight.strike ?? ''))) askFall(other, npc)
     const bearing = bearingTo(other.place, player)
     const err = yawDelta(other.place.yaw, bearing) / DEG
     const noticing = near < NOTICE_DISTANCE
@@ -1689,13 +1705,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     made.aimStrikes((id, hand) => strikeAimOf(id, hand))
     // every blow thrown, the key's or the room's own (its punch and its kick): the bodies in reach answer it
     made.onStrike((id, toContact) => struck(id, toContact))
-    // its kicks: the clips of both legs, solved off the frame
-    preparePlayerKicks(made)
     // the clips the body walks with, one per frame, before the bodies about are drawn: the first walk or crouch never waits for its clip
     const prepare = (): void => {
       if (avatar === made && made.prepare()) queue.unshift(prepare)
     }
     queue.unshift(prepare)
+    // its kicks: the clips of both legs, solved off the frame; each one compiled in the frame its keys come (not through the queue, which `ready()` waits on). Keys already there (the
+    // body made again) leave the clip to be compiled when it is first thrown
+    let asking = true
+    preparePlayerKicks(made, (id) => {
+      if (!asking && avatar === made) made.strikePhases(id)
+    })
+    asking = false
   }
 
   // ---- the mode --------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -2644,7 +2665,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         read: readOf(npc),
         combo: npc.combo?.id ?? null,
         low: npc.low,
-        kick: { met: npc.kickMet?.defence ?? null, check: npc.check, kicked: npc.kicked?.place ?? null, down: npc.down?.phase ?? null, kicking: npc.kick?.id ?? null, shortBy: npc.kick?.shortBy ?? 0, last: npc.lastKick },
+        kick: { met: npc.kickMet?.defence ?? null, check: npc.check, kicked: npc.kicked?.place ?? null, down: npc.down?.phase ?? null, kicking: npc.kick?.id ?? null, shortBy: npc.kick?.shortBy ?? 0, last: npc.lastKick, fallReady: npc.fallRate > 0 },
       }
     },
     kick,
