@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createTestRoom } from '../src'
 import { demoItems } from './fixtures/demo-items'
 import * as THREE from 'three'
@@ -57,7 +57,7 @@ describe('room basics', () => {
   it('weapons: hotbar tools come from the arsenal and any arsenal id can be equipped', () => {
     const room = makeRoom()
     room.setTool('pistol_9mm')
-    room.update(2)
+    room.update(0.4)
     expect(room.tool.def.id).toBe('pistol_9mm')
     room.equip('baseball_bat')
     expect(room.tool.def.id).toBe('baseball_bat')
@@ -554,5 +554,41 @@ describe('how long what breaks off stays on screen (debris)', () => {
     expect(body.childElementCount).toBe(200)
     expect(body.lastElementChild!.textContent).toContain('boom 999')
     room.dispose()
+  })
+
+  describe('weapon changes in the log', () => {
+    const wheelRoom = () => {
+      const renderer = stubRenderer()
+      const room = makeRoom({ renderer })
+      return { room, dom: renderer.domElement }
+    }
+    const tools = (room: ReturnType<typeof makeRoom>) => room.log.entries({ type: 'tool' })
+
+    it('two changes by the wheel in a row are one line holding the last, with updates 2', () => {
+      const now = vi.spyOn(performance, 'now')
+      const { room, dom } = wheelRoom()
+      now.mockReturnValue(10000)
+      dom.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, cancelable: true }))
+      now.mockReturnValue(10200)
+      dom.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, cancelable: true }))
+      const lines = tools(room)
+      expect(lines).toHaveLength(1)
+      expect(lines[0].data).toMatchObject({ updates: 2, weapon: room.tool.def.id })
+      now.mockRestore()
+    })
+
+    it('two changes by the number keys in a row are one line', () => {
+      const { room } = wheelRoom()
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit3' }))
+      expect(tools(room)).toHaveLength(1)
+    })
+
+    it('two changes by setTool stay two lines', () => {
+      const room = makeRoom()
+      room.setTool('pistol_9mm')
+      room.setTool('baseball_bat')
+      expect(tools(room)).toHaveLength(2)
+    })
   })
 })
