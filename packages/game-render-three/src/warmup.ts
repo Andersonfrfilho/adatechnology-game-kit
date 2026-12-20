@@ -264,24 +264,23 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
   }
 
   function drawState(renderer: WarmupRenderer, scene: Scene, camera: Camera, at: { readonly index: number; readonly options: WarmupOptions; readonly surface: WebGLRenderTarget }): void {
-    // the depth and distance programs carry no fog: every caster once, in the first state, is enough
-    const restoreCasters = at.index === 0 && at.options.shadowCasters !== 'visible' ? drawEveryCaster(scene) : (): void => undefined
+    const restoreCulling = drawEverything(scene, at.options.shadowCasters !== 'visible')
     try {
       draw(renderer, scene, camera, at.surface)
     } finally {
-      restoreCasters()
+      restoreCulling()
     }
   }
 
   /**
-   * Turns off frustum culling of every shadow caster and returns the undo: three r160 links a caster's depth (or distance) program only when the
-   * shadow pass draws it, and that pass culls by the light's shadow camera. A caster outside it at load (the sun's box follows the player) would
-   * link its program the first time it enters the box, in play.
+   * Turns off frustum culling of every object of the scene and returns the undo: three r160 links a program only when its object is drawn, and an object outside the
+   * camera at load (behind it, or past the edge) would link it the first time it comes into view, in play. A shadow caster is also culled by the light's shadow camera in the
+   * shadow pass (the sun's box follows the player), so its depth and distance programs need it too; `casters: false` (`shadowCasters: 'visible'`) leaves those culled.
    */
-  function drawEveryCaster(scene: Scene): () => void {
+  function drawEverything(scene: Scene, casters: boolean): () => void {
     const culled: Object3D[] = []
     scene.traverse((object) => {
-      if (object.castShadow && object.frustumCulled) {
+      if (object.frustumCulled && (casters || !object.castShadow)) {
         object.frustumCulled = false
         culled.push(object)
       }

@@ -55,26 +55,28 @@ describe('ProgramWarmup shadow casters', () => {
     return { scene, caster, receiver }
   }
 
-  it('draws every caster into the shadow maps on the first draw, culling off, and gives the culling back', () => {
+  it('draws every object of the scene in every fog state, culling off (casters into the shadow maps too), and gives the culling back', () => {
     const { scene, caster, receiver } = sceneWithFarCaster()
     const renderer = fakeRenderer()
     const seen: Array<[boolean, boolean]> = []
     renderer.render.mockImplementation(() => seen.push([caster.frustumCulled, receiver.frustumCulled]))
     createProgramWarmup(THREE).warmUp(renderer, scene, new THREE.PerspectiveCamera(), { fogStates: ['none', 'linear'] })
+    // every object is drawn whole in every fog state: a mesh that casts no shadow, outside the camera, links its program in play otherwise
     expect(seen).toEqual([
-      [false, true],
-      [true, true],
+      [false, false],
+      [false, false],
     ])
     expect(caster.frustumCulled).toBe(true)
+    expect(receiver.frustumCulled).toBe(true)
   })
 
-  it('leaves the culling alone with shadowCasters "visible"', () => {
-    const { scene, caster } = sceneWithFarCaster()
+  it('leaves the casters culled with shadowCasters "visible" (the others are still drawn whole)', () => {
+    const { scene, caster, receiver } = sceneWithFarCaster()
     const renderer = fakeRenderer()
-    const seen: boolean[] = []
-    renderer.render.mockImplementation(() => seen.push(caster.frustumCulled))
+    const seen: boolean[][] = []
+    renderer.render.mockImplementation(() => seen.push([caster.frustumCulled, receiver.frustumCulled]))
     createProgramWarmup(THREE).warmUp(renderer, scene, new THREE.PerspectiveCamera(), { shadowCasters: 'visible' })
-    expect(seen).toEqual([true])
+    expect(seen).toEqual([[true, false]])
   })
 
   it('gives the culling back when a draw throws', () => {
