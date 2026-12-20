@@ -4,6 +4,8 @@ import duelTiming from '../clips/duel-timing.json'
 import { DEFENCE_READING } from '../defence-read'
 import { compileSequence, samplePose } from '../demo-sequences'
 import type { SequenceKey } from '../demo-sequences'
+import { handedAnimationOf, mirrorKeysOf } from '../handedness'
+import type { Side } from '../joints'
 import { createPose, createPosedSkeleton, poseSkeleton, poseSlot } from '../skeleton'
 import type { Skeleton } from '../skeleton'
 import { centreOfMass, outsideHull, solePointsOf } from './check'
@@ -35,6 +37,8 @@ export type DuelDefence = 'receive' | 'block' | 'dodge'
  * the wrist went 4 cm into the trunk), so both keep the guard.
  */
 export type DuelStance = 'guard' | 'relaxed'
+/** Which side leads in each fighter's guard (`L` orthodox, the default; `R` southpaw: the guard and the strike in the mirror). */
+export type DuelLeads = { readonly attacker?: Side; readonly defender?: Side }
 export type DuelDefenceChoice = DuelDefence | 'auto'
 /** The strikes a duel throws: the fist strikes of the catalogue that play from the guard. */
 export const DUEL_ATTACKS: readonly string[] = ['jab', 'punch_right', 'hook', 'uppercut', 'shove_two_hands']
@@ -161,25 +165,28 @@ const round = (t: number): number => Math.round(t * 1e6) / 1e6
 
 const GUARD = BODY_ANIMATIONS.find((animation) => animation.id === 'fight_guard')!
 /** The guard idle's keys tiled from `from` to `to` seconds (the idle's own clock starting at `from`). */
-const guardKeys = (from: number, to: number): SequenceKey[] => {
+const guardKeys = (from: number, to: number, lead: Side = 'L'): SequenceKey[] => {
   const keys: SequenceKey[] = []
-  const period = GUARD.duration
+  const guard = handedAnimationOf(GUARD, lead)
+  const period = guard.duration
   for (let start = from; start < to + 1e-9; start += period) {
-    for (const k of GUARD.keys) {
+    for (const k of guard.keys) {
       const t = round(start + k.t)
       if (t > to + 1e-9 || (keys.length > 0 && t <= keys[keys.length - 1]!.t + 1e-9)) continue
       keys.push({ ...k, t, label: undefined })
     }
   }
-  if (keys[keys.length - 1]!.t < to - 1e-9) keys.push({ ...GUARD.keys[0]!, t: round(to), label: undefined })
+  if (keys[keys.length - 1]!.t < to - 1e-9) keys.push({ ...guard.keys[0]!, t: round(to), label: undefined })
   return keys
 }
 
 /** The phases of a strike in the duel's clock, seconds. */
 export type StrikePhases = { readonly setup: number; readonly drive: number; readonly throw: number; readonly contact: number; readonly retraction: number; readonly guard: number }
 /** The attack's keys (a breath of guard, the strike, the guard to the end) and its phases. */
-const attackOf = (attack: string, skill: SkillLevel, duration: number): { keys: SequenceKey[]; phases: StrikePhases } => {
-  const composed = composeStrikes([attack], skill)
+const attackOf = (attack: string, skill: SkillLevel, duration: number, lead: Side = 'L'): { keys: SequenceKey[]; phases: StrikePhases } => {
+  const orthodox = composeStrikes([attack], skill)
+  // a southpaw's attack is the orthodox one in the mirror (`handedness.ts`): the other hand throws it, from the other guard
+  const composed = lead === 'L' ? orthodox : { ...orthodox, keys: mirrorKeysOf(orthodox.keys) }
   const setup = composed.keys.find((k) => k.label === 'setup')!.t
   const start = setup - LEAD
   let first = 0
@@ -188,7 +195,7 @@ const attackOf = (attack: string, skill: SkillLevel, duration: number): { keys: 
   for (let k = first + 1; k < composed.keys.length; k++) keys.push({ ...composed.keys[k]!, t: round(composed.keys[k]!.t - start) })
   const at = (label: string): number => keys.find((k) => k.label === label)!.t
   const phases = { setup: at('setup'), drive: at('drive'), throw: at('throw'), contact: at('contact'), retraction: at('retraction'), guard: keys[keys.length - 1]!.t }
-  const tail = guardKeys(phases.guard, duration)
+  const tail = guardKeys(phases.guard, duration, lead)
   keys.push(...tail.slice(1))
   return { keys, phases }
 }
@@ -210,8 +217,8 @@ const strikingHandOf = (keys: readonly SequenceKey[], phases: StrikePhases): Han
 }
 
 /** The foot behind in the guard: the ankle nearer the back (−z) in the guard's first pose. */
-const rearFootOf = (self: Skeleton): HandSide => {
-  const compiled = compileSequence(self, GUARD)
+const rearFootOf = (self: Skeleton, lead: Side = 'L'): HandSide => {
+  const compiled = compileSequence(self, handedAnimationOf(GUARD, lead))
   const pose = createPose(self)
   const posed = createPosedSkeleton(self)
   samplePose(compiled, 0, pose)
@@ -355,13 +362,13 @@ const plantFeet = (
 
 /** The attack's keys with the feet planted, for a body (made once per body, attack and skill: every pair of a grid strikes with the same body many times). */
 const ATTACKS = new WeakMap<Skeleton, Map<string, { keys: SequenceKey[]; phases: StrikePhases; hand: HandSide }>>()
-const plantedAttackOf = (self: Skeleton, attack: string, skill: SkillLevel, duration: number) => {
+const plantedAttackOf = (self: Skeleton, attack: string, skill: SkillLevel, duration: number, lead: Side = 'L') => {
   let byBody = ATTACKS.get(self)
   if (!byBody) ATTACKS.set(self, (byBody = new Map()))
-  const id = `${attack}|${skill}|${duration}`
+  const id = `${attack}|${skill}|${duration}|${lead}`
   const known = byBody.get(id)
   if (known) return known
-  const { keys, phases } = attackOf(attack, skill, duration)
+  const { keys, phases } = attackOf(attack, skill, duration, lead)
   const compiled = compileSequence(self, { id: `duel.${attack}`, name: DUEL_NAME, duration, keys })
   const hand = strikingHandOf(keys, phases)
   const planted = { keys: plantFeet(self, duration, (t, pose) => samplePose(compiled, t, pose), keys, [], []), phases, hand }
@@ -544,7 +551,9 @@ const dodgeReachOf = (self: Skeleton, partner: Skeleton, guard: Float64Array, an
  * The duel of `attack` (an id of `DUEL_ATTACKS`) answered by `defence`, at `skill` (both bodies' timing): an interaction of two roles, the attacker and the defender, to stage
  * and check as any other. `auto` is resolved here (`autoDefenceOf`).
  */
-export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice, skill: SkillLevel = DEFAULT_SKILL, stance: DuelStance = 'guard'): BodyInteraction {
+export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice, skill: SkillLevel = DEFAULT_SKILL, stance: DuelStance = 'guard', leads: DuelLeads = {}): BodyInteraction {
+  const attackerLead: Side = leads.attacker ?? 'L'
+  const defenderLead: Side = leads.defender ?? 'L'
   const strike = STRIKE_OF[attack]
   if (!strike) throw new Error(`duelInteraction: ${attack} is not a duel strike (${DUEL_ATTACKS.join(', ')})`)
   const defence = defenceChoice === 'auto' ? autoDefenceOf(attack, skill) : defenceChoice
@@ -555,7 +564,7 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
   const inPlace = (move: number): number => Math.min(react + move / 1000, phases.contact - 0.02)
   const window = { reach: phases.throw, hold: phases.contact, release: phases.retraction, end: phases.guard }
   // the hand: the attack's own (the clip's, the same in every body)
-  const hand = strikingHandOf(attackOf(attack, skill, duration).keys, phases)
+  const hand = strikingHandOf(attackOf(attack, skill, duration, attackerLead).keys, phases)
   // the side of the defender the fist comes from: the attacker's left is the defender's right
   const side = hand === 'left' ? -1 : 1
   // one contact a striking hand: a shove's two palms, each met by the forearm across from it
@@ -572,7 +581,7 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
   const attacker: InteractionRole = {
     id: 'attacker',
     name: { en: 'attacks', 'pt-BR': 'ataca' },
-    keys: (self) => plantedAttackOf(self, attack, skill, duration).keys,
+    keys: (self) => plantedAttackOf(self, attack, skill, duration, attackerLead).keys,
   }
 
   // the defender's steps and off-balance spans (a landed strike that pushes hard enough staggers it), from the two bodies
@@ -586,7 +595,7 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
     const bz = -length
     const c = phases.contact
     // from the rest pose (the feet side by side) the foot that goes back first is the left, which the solver plants within the centimetre
-    const rearFoot: HandSide = stance === 'relaxed' ? 'left' : rearFootOf(self)
+    const rearFoot: HandSide = stance === 'relaxed' ? 'left' : rearFootOf(self, defenderLead)
     const frontFoot: HandSide = rearFoot === 'left' ? 'right' : 'left'
     const steps: FootStep[] = [
       { foot: rearFoot, from: round(c + STAGGER.rear[0]), to: round(c + STAGGER.rear[1]), by: [bx, bz] },
@@ -606,7 +615,7 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
   const defenderKeys = (self: Skeleton, partner: Skeleton): SequenceKey[] => {
     const relaxed = stance === 'relaxed' && defence === 'receive'
     // relaxed: the rest pose (no fighting stance): the hit's reaction alone moves it
-    const base: SequenceKey[] = relaxed ? [{ t: 0, angles: {} }, { t: duration, angles: {} }] : guardKeys(0, duration)
+    const base: SequenceKey[] = relaxed ? [{ t: 0, angles: {} }, { t: duration, angles: {} }] : guardKeys(0, duration, defenderLead)
     const compiled = compileSequence(self, { id: 'duel.guard', name: DUEL_NAME, duration, keys: base })
     const guardAtContact = createPose(self)
     samplePose(compiled, phases.contact, guardAtContact)
@@ -702,7 +711,7 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
   }
 
   return {
-    id: `${DUEL_ID}.${attack}.${defence}`,
+    id: `${DUEL_ID}.${attack}.${defence}${attackerLead === 'L' && defenderLead === 'L' ? '' : `.${attackerLead}${defenderLead}`}`,
     name: { en: `${DUEL_NAME.en}: ${attack}, ${DUEL_DEFENCE_NAMES[defence].en}`, 'pt-BR': `${DUEL_NAME['pt-BR']}: ${attack}, ${DUEL_DEFENCE_NAMES[defence]['pt-BR']}` },
     kind: 'physical',
     sources: [

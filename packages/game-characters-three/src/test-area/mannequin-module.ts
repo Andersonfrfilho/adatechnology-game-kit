@@ -27,6 +27,8 @@ import type { THREE_NS, Three } from '../three'
 export const MANNEQUIN_AREA_ID = 'mannequin_area'
 /** The bench's button that enters and leaves the play mode, and its choice of the player's body. */
 export const PLAY_TOGGLE = 'play'
+/** The bench's button that turns the player's fighting hand (`MannequinPlay.setHandedness`). */
+export const HAND_TOGGLE = 'handedness'
 export const PLAY_BODY = 'play_body'
 /** The bench's button (and the 0 key) that gives the room its old body back to compare with the mannequin, and back. */
 export const OLD_BODY_TOGGLE = 'old_body'
@@ -929,6 +931,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         if (!playMode?.active) togglePlay()
         return void playMode?.toggleBout()
       }
+      // the hand the player fights with (right-handed, orthodox; left-handed, southpaw), in play: the same as Shift+H
+      if (change.id === HAND_TOGGLE) return void playMode?.setHandedness(playMode.handedness === 'right' ? 'left' : 'right')
       if (change.id === OLD_BODY_TOGGLE) return useOldBody(!oldBody)
       // in play the action buttons act on the body in front of the player, and the swap turns who acts
       if (change.id === ASSISTED_SWAP) return playMode?.active ? playMode.toggleTheyAct() : swapActor()
@@ -1398,6 +1402,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       { kind: 'choice', id: 'defence', name: text.defence, options: defenceOptions, default: pairSettings.defence },
       ...ASSISTED_ACTIONS.map((action): ModuleControl => ({ kind: 'action', id: ASSISTED_PREFIX + action.id, name: `${action.group === 'combat' ? (locale === 'en' ? 'Fight' : 'Luta') : locale === 'en' ? 'Social' : 'Social'}: ${action.name[locale]}` })),
       { kind: 'action', id: ASSISTED_SWAP, name: locale === 'en' ? 'Swap who acts (A/B)' : 'Trocar quem age (A/B)' },
+      { kind: 'action', id: HAND_TOGGLE, name: locale === 'en' ? 'Fight left-handed / right-handed (Shift+H)' : 'Lutar canhoto / destro (Shift+H)' },
       { kind: 'action', id: 'test_grid', name: text.testGrid },
     ],
     layers: (): ModuleLayer[] => (['axes', 'centre_of_mass', 'support', 'trails', 'grazing_side', 'grazing_top'] as const).map((id) => ({ id, name: text[id], default: false })),

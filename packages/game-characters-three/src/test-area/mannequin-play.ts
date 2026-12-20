@@ -138,6 +138,8 @@ export type MannequinPlayAction = { readonly id: string; readonly other: string;
 export type MannequinNpcState = {
   readonly temperament: Temperament
   readonly style: Style
+  /** The side that leads in its guard: `L` orthodox (right-handed), `R` southpaw (left-handed). */
+  readonly leadSide: 'L' | 'R'
   /** `idle`, `guard` (hands up), `reacting` (answering or taking a blow), `hurt`, `backing`, `turning`, `wary`, `striking` (a blow of its own at the player), `stepping` (one step in to reach). */
   readonly state: 'idle' | 'guard' | 'reacting' | 'hurt' | 'backing' | 'turning' | 'wary' | 'striking' | 'stepping'
   /** The look as it is drawn, degrees from the body's front: yaw to the left, pitch down (the trunk's, the neck's and the head's together). */
@@ -282,7 +284,10 @@ export type MannequinPlay = {
   /** Hands the kicks' rolls (the defence a body picks, the luck of a sweep) to `roll` (a number in [0, 1) each call), or back to the mode's seeded one (null): the tests pick the outcome. */
   setKickRoll(roll: (() => number) | null): void
   /** Casts the body `id` standing about as `temperament` (and `style` for a fighter): the default is `castingOf` of its id. False for a body that is not standing about. */
-  cast(id: string, temperament: Temperament, style?: Style): boolean
+  cast(id: string, temperament: Temperament, style?: Style, handedness?: pure.Handedness): boolean
+  /** The hand the player fights with: `right` (orthodox: the left fist and foot ahead) or `left` (southpaw: the right ones ahead; Shift+H). Left-handed, its guard, punches, kicks and the stagings are the mirror. */
+  readonly handedness: pure.Handedness
+  setHandedness(handedness: pure.Handedness): void
   /** The pair playing its script: the entry it is on (counted from 1), its phase (`approach`: the bodies stepping to their places), the steps its bodies took, and each body; or null. */
   readonly pair: {
     readonly entry: number
@@ -423,13 +428,12 @@ const FIST_TOLERANCE = 0.03
 /** Stagings kept (the oldest goes first). */
 const STAGED_KEPT = 128
 /**
- * Kicks (owner, 2026-12-19: "chutes, com as duas pernas"; the clips and their measures: `pure.kickAnimationOf`). The player's guard is orthodox (left lead): K kicks with the rear leg, Alt+K with
+ * Kicks (owner, 2026-12-19: "chutes, com as duas pernas"; the clips and their measures: `pure.kickAnimationOf`). The player's guard is orthodox (left lead) unless it is left-handed (Shift+H, southpaw): K kicks with the rear leg, Alt+K with
  * the lead leg. Declared: a second K within `KICK_DOUBLE` s, before the first kick's contact, turns the front kick into the side kick; a striking point within `KICK_TOLERANCE` of its target lands (a
  * foot is a wider striker than a fist); a body reaches `KICK_REACH_EXTRA` past its kick's contact point; a kick taken pushes the body over `PUSH_SECONDS`; a swept body falls and gets up by the generic fall
  * (`pure.fallOf`); a fighter's every `KICK_EVERY`th blow it throws first is a kick; out of its punches' reach with a kick in reach, it takes turns between the step in for a punch (its even
  * leads, the punches' rule kept) and the kick (its odd leads), and kicks whenever a step in would not bring a punch to the player.
  */
-const PLAYER_LEAD: 'L' | 'R' = 'L'
 const KICK_DOUBLE = 0.25
 const KICK_TOLERANCE = 0.06
 const KICK_REACH_EXTRA = 0.3
@@ -685,6 +689,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let theyAct = false
   let clock = 0
   let avatar: MannequinAvatar | null = null
+  /** The side that leads in the player's guard: the left of a right-handed body (orthodox), the right of a left-handed one (southpaw, Shift+H or `setHandedness`). */
+  let playerLead: pure.Side = 'L'
+  let askPlayerClips: (() => void) | null = null
   let others: Other[] = []
   let pair: PairPlay | null = null
   let running: Running | null = null
@@ -738,6 +745,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   // ---- the stagings, solved off the frame and kept --------------------------------------------------------------------------------------------------------------------
   const stagedCache = new Map<string, Staged>()
   const asked = new Set<string>()
+  /** The side that leads in the guard of `body`: the player's (`playerLead`) or the body about's (its casting), orthodox for any other. */
+  const leadOfBody = (body: MannequinBody | undefined): pure.Side => {
+    if (!body) return 'L'
+    if (body.id === bodyId) return playerLead
+    return others.find((other) => other.body.id === body.id)?.npc?.casting.lead ?? 'L'
+  }
   /**
    * The staging of `action` for these bodies in role order (the actor first): from the cache, or `ask` solves it off the frame (once) and calls `then` when it is back. A duel is
    * staged for the `defence` of its second body and the `skill` of both (the pair's and the strikes' receiving body's: the player's setting).
@@ -748,7 +761,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     defence: pure.interaction.DuelDefenceChoice = PAIR_SKILL_DEFENCE,
     skill: pure.SkillLevel = options.skill(),
   ): { key: string; staged: Staged | null; ask: (then: () => void) => void } => {
-    const ref = action.refOf(skill, defence)
+    // the side each body leads with: the first of the pair attacks, the second answers
+    const leads: pure.interaction.DuelLeads = { attacker: leadOfBody(bodies[0]![0]), defender: leadOfBody(bodies[1]?.[0]) }
+    const ref = action.refOf(skill, defence, leads)
     const key = JSON.stringify([ref, bodies.map(([body]) => body.id)])
     const skeletons = bodies.map(([, skeleton]) => skeleton)
     return {
@@ -757,7 +772,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       ask: (then) => {
         if (asked.has(key) || stagedCache.has(key)) return
         asked.add(key)
-        const interaction = action.interactionOf(skill, defence)
+        const interaction = action.interactionOf(skill, defence, leads)
         options.solve(
           pure.stageInteractionKind,
           { interaction: ref, measures: skeletons.map((skeleton) => skeleton.measures) },
@@ -989,6 +1004,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.fight ??= createFight({
       skeleton: other.skeleton,
       animationOf: (id) => options.animationOf(other.skeleton, id),
+      lead: () => npc.casting.lead ?? 'L',
       onContact: () => {
         if (npc.attack) npc.attack.contact = true
         if (npc.kick) npc.kick.contact = true
@@ -1242,11 +1258,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.clips.want(`step:${-KICK_BACK_STEP}`)
     if (npc.casting.temperament === 'fighter') for (const kind of ['front', 'round'] as const) askKick(other.skeleton, pure.kickClipId(kind, rear, lead))
   }
-  /** The player's kick clips (its guard is orthodox: `PLAYER_LEAD`), asked as its body is made; `then` as each one's keys are there. */
+  /** The player's kick clips (its guard is orthodox: `playerLead`), asked as its body is made; `then` as each one's keys are there. */
   const preparePlayerKicks = (me: MannequinAvatar, then: (id: string) => void): void => {
     for (const kind of pure.ALL_KICK_KINDS)
       for (const leg of ['L', 'R'] as const) {
-        const id = pure.kickClipId(kind, leg, PLAYER_LEAD)
+        const id = pure.kickClipId(kind, leg, playerLead)
         askKick(me.skeleton, id, () => then(id))
       }
   }
@@ -1272,7 +1288,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!active || !me || playerVitals.state.knockedOut) return false
     const playing = me.fight.state === 'strike' && me.fight.strike ? pure.kickOfClip(me.fight.strike) : null
     if (kind === 'front' && playing?.kind === 'front' && clock - lastKickKey < KICK_DOUBLE) {
-      const side = pure.kickClipId('side', playing.side, PLAYER_LEAD)
+      const side = pure.kickClipId('side', playing.side, playerLead)
       if (pure.kickKeysReady(me.skeleton, side) && me.fight.morph(side)) {
         lastKickKey = -10
         const timeline = me.fight.timeline
@@ -1281,7 +1297,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       }
     }
     lastKickKey = kind === 'front' ? clock : -10
-    const id = pure.kickClipId(kind, pure.kickLegOf(lead ? 'lead' : 'rear', PLAYER_LEAD), PLAYER_LEAD)
+    const id = pure.kickClipId(kind, pure.kickLegOf(lead ? 'lead' : 'rear', playerLead), playerLead)
     if (!pure.kickKeysReady(me.skeleton, id)) return false
     return me.strike(id) !== null
   }
@@ -2223,7 +2239,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         centre = spot
       }
     }
-    const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts })
+    const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts, casting: (id) => others.find((other) => other.body.id === id)?.npc?.casting ?? castingOf(id) })
     for (const other of fighters) reactions.delete(other)
     made.start([fighters[0]!, fighters[1]!].map((other) => ({ body: other.body, skeleton: other.skeleton, mannequin: other.mannequin, place: other.place, rest: other.rest })) as [BoutBody, BoutBody], centre)
     bout = made
@@ -2290,6 +2306,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       skeleton,
       mannequin,
       sex: body.sex,
+      lead: () => playerLead,
       animationOf: (id) => {
         const animation = options.animationOf(skeleton, id)
         // the prone breath of a body that is down: its keys are solved off the frame the first time it is asked for
@@ -2345,14 +2362,25 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const prepare = (): void => {
       if (avatar === made && made.prepare()) queue.unshift(prepare)
     }
-    queue.unshift(prepare)
-    // its kicks: the clips of both legs, solved off the frame; each one compiled in the frame its keys come (not through the queue, which `ready()` waits on). Keys already there (the
-    // body made again) leave the clip to be compiled when it is first thrown
-    let asking = true
-    preparePlayerKicks(made, (id) => {
-      if (!asking && avatar === made) made.strikePhases(id)
-    })
-    asking = false
+    // its clips and its kicks: the clips of both legs, solved off the frame; each one compiled in the frame its keys come (not through the queue, which `ready()` waits on). Keys already there (the
+    // body made again) leave the clip to be compiled when it is first thrown. Asked again when the body changes hands (`setHandedness`): the southpaw's kicks are other clips
+    askPlayerClips = (): void => {
+      queue.unshift(prepare)
+      let asking = true
+      preparePlayerKicks(made, (id) => {
+        if (!asking && avatar === made) made.strikePhases(id)
+      })
+      asking = false
+    }
+    askPlayerClips()
+  }
+  /** Changes the hand the player fights with (`playerLead`): its guard, punches and kicks are asked for again for the side that leads now. */
+  const setHandedness = (handedness: pure.Handedness): void => {
+    const lead = pure.leadOfHandedness(handedness)
+    if (lead === playerLead) return
+    playerLead = lead
+    lastKickKey = -10
+    askPlayerClips?.()
   }
 
   // ---- the mode --------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -2430,6 +2458,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       event.preventDefault()
       event.stopImmediatePropagation()
       if (!event.repeat) kick(event.code === 'KeyJ' ? 'sweep' : event.shiftKey ? 'round' : 'front', event.altKey)
+      return
+    }
+    // Shift+H: the hand the player fights with (right-handed, orthodox; left-handed, southpaw)
+    if (event.code === 'KeyH' && event.shiftKey) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (!event.repeat) setHandedness(playerLead === 'L' ? 'left' : 'right')
       return
     }
     // Shift+L: a bout of two bodies about (the room's own L, the seat, keeps the plain key)
@@ -3414,6 +3449,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       return {
         temperament: npc.casting.temperament,
         style: npc.casting.style,
+        leadSide: npc.casting.lead ?? 'L',
         state,
         head: { ...npc.head },
         headYaw: other.place.yaw + npc.head.yaw * DEG,
@@ -3463,11 +3499,17 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     setKickRoll(next) {
       roll = next ?? seeded
     },
-    cast(id, temperament, style) {
+    get handedness() {
+      return pure.handednessOfLead(playerLead)
+    },
+    setHandedness,
+    cast(id, temperament, style, handedness) {
       const npc = others.find((other) => other.body.id === id)?.npc
       if (!npc) return false
-      npc.casting = { ...npc.casting, temperament, style: style ?? npc.casting.style }
+      npc.casting = { ...npc.casting, temperament, style: style ?? npc.casting.style, ...(handedness ? { lead: pure.leadOfHandedness(handedness) } : {}) }
       npc.guard = null
+      npc.lowPose = null
+      if (handedness) for (const degrees of PIVOT_ANGLES) for (const sign of [1, -1]) npc.clips.later(`pivot:${sign * degrees}:${npc.casting.lead ?? 'L'}`)
       queue.push(() => prewarmOf(others.find((other) => other.npc === npc)!))
       return true
     },
