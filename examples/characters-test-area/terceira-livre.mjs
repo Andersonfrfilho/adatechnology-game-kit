@@ -172,6 +172,23 @@ try {
   const after = await frames(30)
   numbers.handCancel = { viewAtCancelDeg: deg(half[half.length - 1].view), viewMovedAfterDeg: deg(Math.max(...after.map((/** @type {{ view: number }} */ row) => Math.abs(wrap(row.view - after[0].view))))) }
   console.log(`terceira-livre: hand ${JSON.stringify(numbers.handCancel)}`)
+  // the numbers must stay in their band: out of it the run fails
+  const n = /** @type {any} */ (numbers)
+  /** @type {string[]} */
+  const failures = []
+  const check = (/** @type {string} */ name, /** @type {boolean} */ ok) => ok || failures.push(name)
+  check('the walk (S alone) keeps the body to the view', n.walk.biggestBodyStepDeg === 0 && Math.abs(n.walk.bodyFromFrontDegAfter) < 1)
+  check('the run turns the body to face the camera within 0.4 s', n.run.turnSeconds !== null && n.run.turnSeconds <= 0.4 && Math.abs(Math.abs(n.run.bodyFromFrontDegAfter) - 180) < 2)
+  check('the body never jumps more than 15 degrees a frame', n.run.biggestBodyStepDeg <= 15)
+  check('the run goes faster than the retreat', n.run.metresTravelled > 2 * n.walk.metresTravelled)
+  check('the recentring never jumps more than 15 degrees a frame', n.recenter.biggestViewStepDeg <= 15)
+  check('the recentring settles within 0.6 s, behind the body, at its pitch', n.recenter.settleSeconds !== null && n.recenter.settleSeconds <= 0.6 && Math.abs(n.recenter.finalFromBodyDeg) < 1 && Math.abs(n.recenter.finalPitchDeg + 8) < 1)
+  check('the body stays put while the camera comes round', n.recenter.bodyMovedDuringDeg < 1)
+  check('a hand on the view cancels the recentring', n.handCancel.viewMovedAfterDeg < 0.5)
+  if (failures.length > 0) {
+    console.log(`terceira-livre: OUT OF BAND: ${failures.join('; ')}`)
+    process.exitCode = 1
+  }
   writeFileSync(join(out, 'index.json'), JSON.stringify({ prints, numbers, errors: opened.errors }, null, 2))
   if (opened.errors.length > 0) console.log(`terceira-livre: page errors: ${JSON.stringify(opened.errors.slice(0, 5))}`)
 } finally {

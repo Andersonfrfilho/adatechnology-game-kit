@@ -160,4 +160,78 @@ describe('free walk in the third person (owner, 2026-12-20)', () => {
     expect(recenter.step(view, FRAME)).toBeNull()
     expect(recenter.active).toBe(false)
   })
+
+  const turned = (): ReturnType<typeof createFreeWalk> => {
+    const walk = createFreeWalk()
+    run(walk, 40, { forward: -1, right: 0, running: true })
+    expect(walk.state.latched).toBe(true)
+    return walk
+  }
+
+  it('lets the turn go when an opponent comes into the guard range, or a fight begins', () => {
+    const near = turned()
+    run(near, 5, { forward: -1, right: 0, running: true, nearest: 1.5 })
+    expect(near.state.latched).toBe(false)
+    const fight = turned()
+    for (let i = 0; i < 5; i++) fight.step({ dt: FRAME, viewYaw: 0, forward: 0, right: 0, running: false, nearest: Infinity, fighting: true, active: true })
+    expect(fight.state.latched).toBe(false)
+    // and a fight begun does not latch a new turn
+    const fresh = createFreeWalk()
+    for (let i = 0; i < 5; i++) fresh.step({ dt: FRAME, viewYaw: 0, forward: -1, right: 0, running: true, nearest: Infinity, fighting: true, active: true })
+    expect(fresh.state.latched).toBe(false)
+  })
+
+  it('a fresh press that does not ask for the turn lets go of the one held: S without Shift is the retreat again', () => {
+    const walk = turned()
+    run(walk, 10, { forward: 0, right: 0, running: false })
+    expect(walk.state.latched).toBe(true)
+    run(walk, 5, { forward: -1, right: 0, running: false })
+    expect(walk.state.latched).toBe(false)
+    // Shift let go while S is still held keeps the turn
+    const held = turned()
+    run(held, 30, { forward: -1, right: 0, running: false })
+    expect(held.state.latched).toBe(true)
+  })
+
+  it('a recentring (holding) keeps the turn while the view moves far from where it was', () => {
+    const walk = turned()
+    run(walk, 5, { forward: 0, right: 0, running: false })
+    for (let i = 0; i < 10; i++) walk.step({ dt: FRAME, viewYaw: (i + 1) * 10 * DEG, forward: 0, right: 0, running: false, nearest: Infinity, active: true, holding: true })
+    expect(walk.state.latched).toBe(true)
+  })
+
+  it('a damped approach takes either sign and a velocity against it, and a stalled frame does not leap', () => {
+    const state = { velocity: 5 }
+    let error = -1
+    for (let i = 0; i < 300; i++) {
+      const move = dampStep(state, error, FRAME, 0.1, 720 * DEG)
+      expect(move).toBeLessThanOrEqual(1e-12)
+      error -= move
+      expect(error).toBeLessThanOrEqual(1e-9)
+    }
+    expect(Math.abs(error)).toBeLessThan(1e-3)
+    for (const dt of [0.25, 0.5, 2]) {
+      const long = { velocity: 0 }
+      expect(Math.abs(dampStep(long, Math.PI, dt, 0.1, 720 * DEG))).toBeLessThanOrEqual(720 * DEG * 0.1 + 1e-9)
+    }
+  })
+
+  it('recentres through long frames without a leap or an overshoot', () => {
+    for (const dt of [0.25, 0.5]) {
+      const recenter = createRecenter()
+      const view = { yaw: 0, pitch: 0 }
+      recenter.start(view, Math.PI)
+      let steps = 0
+      for (; steps < 200 && recenter.active; steps++) {
+        const turn = recenter.step(view, dt)
+        if (!turn) break
+        expect(Math.abs(turn.yaw)).toBeLessThanOrEqual(720 * DEG * 0.1 + 1e-9)
+        view.yaw += turn.yaw
+        view.pitch += turn.pitch
+        expect(view.yaw).toBeLessThanOrEqual(Math.PI + 1e-9)
+      }
+      expect(recenter.active).toBe(false)
+      expect(Math.abs(wrapAngle(view.yaw - Math.PI))).toBeLessThan(1 * DEG)
+    }
+  })
 })

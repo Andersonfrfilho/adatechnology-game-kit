@@ -462,7 +462,23 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   })
 
   const reports = kit.reports
-  reports.on((report) => log.add({ channel: 'action', ...report, text: report.text ?? report.type, ...(report.data ? { data: { ...report.data } } : {}) }))
+  // a quick run of weapon changes by the player's own input (the wheel, the number keys) is one line: the last weapon equipped, decided by the real clock
+  let toolFromInput = false
+  let toolRunKey = 0
+  let toolRunMs = Number.NEGATIVE_INFINITY
+  reports.on((report) => {
+    const entry = { channel: 'action' as const, ...report, text: report.text ?? report.type, ...(report.data ? { data: { ...report.data } } : {}) }
+    if (report.type !== 'tool') {
+      log.add(entry)
+      return
+    }
+    const now = performance.now()
+    if (!toolFromInput || now - toolRunMs > 1000) toolRunKey++
+    toolRunMs = toolFromInput ? now : Number.NEGATIVE_INFINITY
+    // the key names the run; the window is huge because a new run takes a new key
+    if (toolFromInput) log.coalesce(`tool:${toolRunKey}`, entry, Number.MAX_SAFE_INTEGER)
+    else log.add(entry)
+  })
   const action = (type: string, text: string, extra: Partial<{ objectId: string; itemId: string; part: string; data: Record<string, unknown>; material: string }> = {}): void => reports.emit({ type, text, ...extra })
 
   // ---------------------------------------------------------------------------------------------------------------------------------------
@@ -597,6 +613,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const gaits = avatar?.gaits?.() ?? null
       return gaits && bodyHeading?.()?.free && cameraMode === 'third' ? { walk: gaits.walk, run: gaits.run, crouchWalk: gaits.crouchWalk } : gaits
     },
+    proneOf: () => avatar?.prone?.() ?? null,
     crouchKeys: options.crouch?.keys, afterView: () => placeEye(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
     onSlam: (event) => slamPlayer(event),
     onFeet: (event) => {
@@ -2805,7 +2822,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     flushEvents(id, state, undefined, 'L')
     return true
   }
-  const setTool = (id: string): void => {
+  const setTool = (id: string, fromInput = false): void => {
     if (!arsenal.weapons.has(id)) throw new Error(`game-test-room: unknown weapon "${id}"`)
     if (carriedTool && carriedTool.weaponId !== id) putDownTool()
     dropOffTool()
@@ -2815,7 +2832,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (i >= 0) toolIndex = i
     tool = toolState(id)
     progress = null
+    toolFromInput = fromInput
     action('tool', t('act.tool', { weapon: toolName(id) }), { data: { weapon: id } })
+    toolFromInput = false
     fire('tool', id)
     tool.draw()
     flushEvents(id, tool)
@@ -2823,7 +2842,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const cycleTool = (dir: 1 | -1): void => {
     if (!loadout.length) return
     toolIndex = (toolIndex + dir + loadout.length) % loadout.length
-    setTool(loadout[toolIndex])
+    setTool(loadout[toolIndex], true)
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------------------
@@ -3699,7 +3718,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const n = (Number(digit[1]) + 9) % 10
       const page = Math.floor(toolIndex / 10)
       const idx = page * 10 + n
-      if (idx < loadout.length) setTool(loadout[idx])
+      if (idx < loadout.length) setTool(loadout[idx], true)
       return
     }
     if (toolMenuKeys.includes(code) && !e.ctrlKey && !e.metaKey && !e.repeat) {
@@ -5175,8 +5194,15 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       get thirdPerson() {
         return cameraMode === 'third' && avatar !== null
       },
+      get crouching() {
+        return crouchForced || player.crouching
+      },
+      get armed() {
+        return armedForced ?? tool.def.action.kind === 'firearm'
+      },
       turnBy: (pitch, yaw) => player.turnBy(pitch, yaw),
-      setBodyHeading(heading) {
+      setBodyHeading(heading, only) {
+        if (heading === null && only !== undefined && bodyHeading !== only) return
         bodyHeading = heading
       },
     },

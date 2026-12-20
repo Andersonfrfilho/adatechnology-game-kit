@@ -44,7 +44,7 @@ export type StrikeComboOption = {
   readonly steps: ReadonlyArray<{ readonly clip: string; readonly hand?: 'left' | 'right' }>
   readonly reset: number
 }
-export type { RoomAvatar, RoomBodyHit, RoomAvatarGaits, RoomAvatarState, RoomFirstPersonState, RoomReachView, CameraMode, KickLeg, PunchHand, ThirdPersonOptions } from './avatar'
+export type { RoomAvatar, RoomBodyHit, RoomAvatarGaits, RoomAvatarProne, RoomAvatarState, RoomFirstPersonState, RoomReachView, CameraMode, KickLeg, PunchHand, ThirdPersonOptions } from './avatar'
 import type { CameraMode, KickLeg, PunchHand, RoomAvatar, RoomAvatarState, RoomBodyHit, ThirdPersonOptions } from './avatar'
 import type { TestTable, TestTableOptions } from './test-table'
 
@@ -543,10 +543,17 @@ export interface RoomViewControl {
   readonly yaw: number
   readonly pitch: number
   readonly thirdPerson: boolean
-  /** Turns the view by radians that do not come back on their own (`Player.turnBy`). */
+  /** Crouched (the keys or a module's): a crouched run is not a run. */
+  readonly crouching: boolean
+  /** A firearm is the tool in hand (or a module forces the armed arms): the body then follows the view, the aim is the view's. */
+  readonly armed: boolean
+  /**
+   * Turns the view by radians that do not come back on their own (`Player.turnBy`). The room's own moves of the view (a shove, a weapon's recoil) are a hand's to the recentring: they
+   * end it, which is accepted.
+   */
   turnBy(pitch: number, yaw: number): void
-  /** The body's heading each frame (null: the view's), or null to take it off. */
-  setBodyHeading(heading: (() => { readonly yaw: number; readonly free: boolean } | null) | null): void
+  /** The body's heading each frame (null: the view's), or null to take it off; with `only`, null takes off only that heading (a later one stays). */
+  setBodyHeading(heading: (() => { readonly yaw: number; readonly free: boolean } | null) | null, only?: () => { readonly yaw: number; readonly free: boolean } | null): void
 }
 
 export interface TestRoom {

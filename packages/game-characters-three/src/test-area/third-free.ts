@@ -17,15 +17,20 @@ export type ThirdFreeView = {
   readonly yaw: number
   readonly pitch: number
   readonly thirdPerson: boolean
+  readonly crouching: boolean
+  readonly armed: boolean
   turnBy(pitch: number, yaw: number): void
-  setBodyHeading(heading: (() => { readonly yaw: number; readonly free: boolean } | null) | null): void
+  setBodyHeading(heading: (() => { readonly yaw: number; readonly free: boolean } | null) | null, only?: () => { readonly yaw: number; readonly free: boolean } | null): void
 }
 
 export type ThirdFree = {
   /** Takes the body's heading over and listens for the recentring's button and key; answers the function that gives them back. */
   attach(): () => void
-  /** One frame: `nearest` the metres to the nearest opponent; `held`, the body is down or stumbling and keeps what it faced. */
-  step(dt: number, nearest: number, held?: boolean): void
+  /**
+   * One frame: `nearest` the metres to the nearest opponent; `fighting` a blow thrown or the guard up; `held`, the body is down or stumbling and keeps what it faced; `off`, it lies prone
+   * (the crawl follows the view). The room's own moves of the view (a shove, a weapon's recoil) are a hand's to the recentring and end it: accepted.
+   */
+  step(dt: number, nearest: number, fighting?: boolean, held?: boolean, off?: boolean): void
   /** Brings the camera behind the body. False outside the third person. */
   recenter(): boolean
   readonly state: pure.FreeWalkState
@@ -34,6 +39,7 @@ export type ThirdFree = {
 
 export const createThirdFree = (options: { readonly view: () => ThirdFreeView | null; readonly rules?: pure.FreeWalkRules }): ThirdFree => {
   const rules = options.rules ?? pure.FREE_WALK
+  const heading = (): { readonly yaw: number; readonly free: boolean } | null => (walk.state.bodyYaw === null ? null : { yaw: walk.state.bodyYaw, free: walk.state.free })
   const walk = pure.createFreeWalk(rules)
   const recentre = pure.createRecenter(rules)
   const recenter = (): boolean => {
@@ -66,7 +72,7 @@ export const createThirdFree = (options: { readonly view: () => ThirdFreeView | 
     recenter,
     attach() {
       const view = options.view()
-      view?.setBodyHeading(() => (walk.state.bodyYaw === null ? null : { yaw: walk.state.bodyYaw, free: walk.state.free }))
+      view?.setBodyHeading(heading)
       const keyTarget = globalThis as { addEventListener?: (type: string, listener: (event: KeyboardEvent) => void, capture: boolean) => void; removeEventListener?: (type: string, listener: (event: KeyboardEvent) => void, capture: boolean) => void }
       const mouseTarget = globalThis as { addEventListener?: (type: string, listener: (event: MouseEvent) => void, capture: boolean) => void; removeEventListener?: (type: string, listener: (event: MouseEvent) => void, capture: boolean) => void }
       keyTarget.addEventListener?.('keydown', keyOf, true)
@@ -76,17 +82,19 @@ export const createThirdFree = (options: { readonly view: () => ThirdFreeView | 
         mouseTarget.removeEventListener?.('mousedown', buttonOf, true)
         recentre.cancel()
         walk.release()
-        options.view()?.setBodyHeading(null)
+        options.view()?.setBodyHeading(null, heading)
       }
     },
-    step(dt, nearest, held = false) {
+    step(dt, nearest, fighting = false, held = false, off = false) {
       const view = options.view()
       if (!view) return
+      const active = view.thirdPerson && !view.armed && !off
+      if (!view.thirdPerson) recentre.cancel()
       if (recentre.active) {
         const turn = recentre.step({ yaw: view.yaw, pitch: view.pitch }, dt)
         if (turn) view.turnBy(turn.pitch, turn.yaw)
       }
-      if (held) return
+      if (held && active) return
       // the keys in the view's frame: the view looks down -z at yaw 0, its front is (-sin, -cos) and its right (cos, -sin)
       const [x, z] = view.walkIntent
       const sin = Math.sin(view.yaw)
@@ -96,9 +104,10 @@ export const createThirdFree = (options: { readonly view: () => ThirdFreeView | 
         viewYaw: view.yaw,
         forward: -x * sin - z * cos,
         right: x * cos - z * sin,
-        running: view.keys.has('ShiftLeft') || view.keys.has('ShiftRight'),
+        running: !view.crouching && (view.keys.has('ShiftLeft') || view.keys.has('ShiftRight')),
         nearest,
-        active: view.thirdPerson,
+        fighting,
+        active,
         holding: recentre.active,
       })
     },

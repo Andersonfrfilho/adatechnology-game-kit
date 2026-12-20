@@ -152,6 +152,83 @@ describe('room avatar', () => {
     expect(a.calls.at(-1)!.state.armed).toBe(true)
   })
 
+  describe('a body lying face down (RoomAvatar.prone)', () => {
+    type Lying = { speed: number; eye: number; depth: number; crouched: boolean }
+    const lying = (view: Lying | null, codes: readonly string[]): { speed: number; eye: number; jumped: number } => {
+      const r = room()
+      let now = view
+      const avatar: RoomAvatar = { ...fakeAvatar(), prone: () => now }
+      r.setAvatar(avatar)
+      r.look([0, 1.7, 0], [0, 1.7, -10])
+      for (let i = 0; i < 5; i++) r.update(1 / 60)
+      const stood = r.playerPosition[1]!
+      for (const code of codes) window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+      for (let i = 0; i < 40; i++) r.update(1 / 60)
+      const from = [...r.playerPosition]
+      for (let i = 0; i < 30; i++) r.update(1 / 60)
+      const to = r.playerPosition
+      for (const code of codes) window.dispatchEvent(new KeyboardEvent('keyup', { code }))
+      const restore = r.applyCamera()
+      const eye = r.camera.position.y
+      restore()
+      now = null
+      return { speed: Math.hypot(to[0]! - from[0]!, to[2]! - from[2]!) / 0.5, eye, jumped: Math.abs(to[1]! - stood) }
+    }
+    it('walks at the speed it asks for, whatever Shift says, and keeps the eye at its own height over the feet', () => {
+      const crawl = lying({ speed: 0.35, eye: 0.3, depth: 1, crouched: false }, ['KeyW'])
+      expect(crawl.speed).toBeCloseTo(0.35, 1)
+      expect(crawl.eye).toBeCloseTo(0.3, 1)
+      expect(lying({ speed: 0.35, eye: 0.3, depth: 1, crouched: false }, ['ShiftLeft', 'KeyW']).speed).toBeCloseTo(0.35, 1)
+    })
+    it('does not walk while it asks for no speed, and does not jump', () => {
+      const still = lying({ speed: 0, eye: 0.3, depth: 1, crouched: false }, ['KeyW', 'Space'])
+      expect(still.speed).toBeLessThan(0.02)
+      expect(still.jumped).toBeLessThan(0.01)
+    })
+    it('the eye goes from where the room has it to its own by the depth', () => {
+      const half = lying({ speed: 0, eye: 0.3, depth: 0.5, crouched: false }, [])
+      expect(half.eye).toBeGreaterThan(0.9)
+      expect(half.eye).toBeLessThan(1.1)
+    })
+    it('holds the crouch it chose against the real latch: the first press of C C toggles it, the body gives that back, and the keys do not toggle it lying', () => {
+      const r = room()
+      let now: Lying | null = null
+      r.setAvatar({ ...fakeAvatar(), prone: () => now })
+      r.look([0, 1.7, 0], [0, 1.7, -10])
+      const tap = (): void => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
+        for (let i = 0; i < 4; i++) r.update(1 / 60)
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyC' }))
+        r.update(1 / 60)
+      }
+      for (let i = 0; i < 5; i++) r.update(1 / 60)
+      // standing: the first press latches the crouch (the real latch), the body lies down meaning to be standing
+      tap()
+      expect(r.avatarState().crouch).toBe(true)
+      now = { speed: 0, eye: 0.3, depth: 1, crouched: false }
+      for (let i = 0; i < 3; i++) r.update(1 / 60)
+      expect(r.avatarState().crouch).toBe(false)
+      // lying, a tap of C does nothing to it
+      tap()
+      expect(r.avatarState().crouch).toBe(false)
+      // up again: still standing, not crouched
+      now = null
+      for (let i = 0; i < 30; i++) r.update(1 / 60)
+      expect(r.avatarState().crouch).toBe(false)
+      // crouched first: the tap that stood it up, then lying and getting up crouched
+      tap()
+      tap()
+      expect(r.avatarState().crouch).toBe(false)
+      tap()
+      expect(r.avatarState().crouch).toBe(true)
+      now = { speed: 0, eye: 0.3, depth: 1, crouched: true }
+      for (let i = 0; i < 3; i++) r.update(1 / 60)
+      now = null
+      for (let i = 0; i < 30; i++) r.update(1 / 60)
+      expect(r.avatarState().crouch).toBe(true)
+    })
+  })
+
   describe('the speed by the direction of the keys', () => {
     const GAITS: RoomAvatarGaits = { walk: 1.3, run: 3.6, crouchWalk: 0.8, backward: { walk: 0.72, run: 0.74 }, sideways: { walk: 0.56, run: 0.84 } }
     /** The speed the player goes at (m/s) holding `codes` for half a second, after 0.2 s to get up to it, looking down -z. */

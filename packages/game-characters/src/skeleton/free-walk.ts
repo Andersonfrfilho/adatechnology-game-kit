@@ -40,6 +40,8 @@ export const FREE_WALK: FreeWalkRules = {
   handTolerance: 0.05,
 }
 
+/** The longest step the damping takes (seconds): a stalled frame does not leap. */
+const MAX_DT = 0.1
 const TAU = Math.PI * 2
 const DEG = Math.PI / 180
 
@@ -71,6 +73,7 @@ export type Damp = { velocity: number }
  */
 export const dampStep = (state: Damp, error: number, dt: number, smooth: number, maxRate: number): number => {
   if (dt <= 0) return 0
+  dt = Math.min(dt, MAX_DT)
   const omega = 2 / smooth
   const decay = Math.exp(-omega * dt)
   const carry = state.velocity + omega * error
@@ -103,7 +106,9 @@ export type FreeWalkInput = {
   readonly running: boolean
   /** Metres to the nearest opponent (Infinity when none). */
   readonly nearest: number
-  /** Third person with a body: out of it the free walk lets go. */
+  /** The body fights (a blow thrown, the guard up): a body turned away lets go, for the blows aim by the view. */
+  readonly fighting?: boolean
+  /** Third person with a body, no firearm in hand, not lying: out of it the free walk lets go. */
   readonly active: boolean
   /** The view is being brought behind the body (`createRecenter`): its turn is not a hand's, the body keeps its facing. */
   readonly holding?: boolean
@@ -137,6 +142,7 @@ export const createFreeWalk = (rules: FreeWalkRules = FREE_WALK): FreeWalk => {
   let yaw = 0
   let target = 0
   let viewAtWish = 0
+  let wished = false
   let known = false
   const damp: Damp = { velocity: 0 }
   let state: FreeWalkState = { bodyYaw: null, latched: false, facing: 0, free: false }
@@ -151,6 +157,7 @@ export const createFreeWalk = (rules: FreeWalkRules = FREE_WALK): FreeWalk => {
     step(input) {
       if (!input.active) {
         latched = false
+        wished = false
         known = false
         damp.velocity = 0
         state = { bodyYaw: null, latched: false, facing: input.viewYaw, free: false }
@@ -163,12 +170,18 @@ export const createFreeWalk = (rules: FreeWalkRules = FREE_WALK): FreeWalk => {
         damp.velocity = 0
       }
       const wish = wishAngleOf(input.forward, input.right)
+      // an opponent in the guard range, or a fight begun, lets the turn go: the blows aim by the view
+      if (latched && (input.fighting || input.nearest < rules.guardRange)) latched = false
       if (wish !== null) {
         viewAtWish = input.viewYaw
-        if (!latched && turnsBody(wish, input.running, input.nearest, rules)) latched = true
+        const asks = turnsBody(wish, input.running, input.nearest, rules)
+        // a fresh press (the keys were let go) that does not ask for the turn lets go of the one held: back to the fight's retreat
+        if (latched && !wished && !asks) latched = false
+        else if (!latched && asks && !input.fighting) latched = true
         target = latched ? headingOf(input.viewYaw, wish) : input.viewYaw
       } else if (latched && Math.abs(wrapAngle(input.viewYaw - target)) < rules.settle * DEG) latched = false
       else if (latched && !input.holding && Math.abs(wrapAngle(input.viewYaw - viewAtWish)) > FOLLOW) latched = false
+      wished = wish !== null
       if (!latched) target = input.viewYaw
       yaw += dampStep(damp, wrapAngle(target - yaw), input.dt, rules.turnSmooth, rules.turnMaxRate * DEG)
       const settled = !latched && Math.abs(wrapAngle(input.viewYaw - yaw)) < 0.05 * DEG
