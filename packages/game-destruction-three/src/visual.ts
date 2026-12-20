@@ -1005,6 +1005,31 @@ export class Visuals {
   }
 
   /**
+   * Takes away the decals of a mesh that reach past a world plane (`point` on it, `normal` toward the side that went): the mesh is drawn cut there (`severMesh`),
+   * and a mark laid on the face before the cut would hang past the broken end, on concrete that is no longer there (CLAUDE.md §12).
+   */
+  clearDecalsPast(mv: MeshVis, point: Vec3, normal: Vec3): void {
+    if (mv.decals.length === 0) return
+    mv.mesh.updateWorldMatrix(true, true)
+    const plane = new this.THREE.Plane().setFromNormalAndCoplanarPoint(this.b.set(normal[0], normal[1], normal[2]).normalize(), this.a.set(point[0], point[1], point[2]))
+    const box = this.box
+    const corner = this.a
+    for (let i = mv.decals.length - 1; i >= 0; i--) {
+      const d = mv.decals[i]!
+      box.setFromObject(d.obj)
+      if (box.isEmpty()) continue
+      let past = false
+      for (let c = 0; c < 8 && !past; c++) {
+        corner.set(c & 1 ? box.max.x : box.min.x, c & 2 ? box.max.y : box.min.y, c & 4 ? box.max.z : box.min.z)
+        past = plane.distanceToPoint(corner) > 1e-4
+      }
+      if (!past) continue
+      this.disposeDecal(d)
+      mv.decals.splice(i, 1)
+    }
+  }
+
+  /**
    * A mark laid on a curved face (a pole, a pipe) goes over it, not across it as a flat plate: each vertex of `disc` is laid on the face along the mark's
    * normal, `lift` metres off it, and where the face turns away from under the mark (past the silhouette) the vertex is drawn in toward the middle until it
    * is on the face. Null on a flat face, where the plate already lies on it (it keeps its shared geometry), and on a range of a merged mesh (a house's flat wall).

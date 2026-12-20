@@ -63,6 +63,11 @@ Fontes que os revisores especialistas (`.claude/agents/`) usam para julgar o kit
 - Müller, M.; Chentanez, N.; Kim, T.-Y. "Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions", SIGGRAPH 2013.
 - Kinney, G. F.; Graham, K. J. *Explosive Shocks in Air*: onda de choque, sobrepressão pela distância (forma de Friedlander).
 - U.S. DoD UFC 3-340-02 *Structures to Resist the Effects of Accidental Explosions*: carga de explosão em estrutura e distância escalada.
+  Lascar e romper o concreto: UFC 3-340-02 (5 dez. 2008), §4-55 "Prediction of Concrete Spalling", Eq. 4-178 (limiar de lascar), 4-179 (limiar de romper),
+  4-180a/b (parâmetro Ψ sem e com contato), 4-181a (carga ajustada, `Bf` 0,5 no ar livre e 1,0 no chão), Tabela 4-15a (faixas ensaiadas; Ψ de 0,5 a 14), páginas
+  1231 a 1233 (`https://www.wbdg.org/FFC/DOD/UFC/ARCHIVES/ufc_3_340_02.pdf`). O Change 1 (2014) dessa seção foi revogado pelo Change 2 por erro de unidades SI;
+  vale o texto de 2008. Usado em `concreteSpall` (`game-destruction/src/blast-wave.ts`). Os dados de origem da curva estão em McVay, M. K. *Spall Damage of
+  Concrete Structures*, WES TR SL-88-22 (1988), não lido.
 - Reeves, W. T. "Particle Systems — a Technique for Modeling a Class of Fuzzy Objects", SIGGRAPH 1983.
 - Stam, J. "Stable Fluids", SIGGRAPH 1999; Bridson, R. *Fluid Simulation for Computer Graphics*: fumaça, fogo e líquido.
 - Ericson, C. *Real-Time Collision Detection*; Millington, I. *Game Physics Engine Development*: colisão, contato, repouso.

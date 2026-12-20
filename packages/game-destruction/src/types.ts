@@ -167,6 +167,8 @@ export interface MaterialHit {
   floor?: number
   /** The blow leaves a crater in the bare surface of the material (a `spall` with `layer` -1) where it lands, with its dust and chips. */
   crater?: boolean
+  /** Where `unitJoules` and `floor` come from, and how far a source backs them. */
+  source?: string
 }
 
 /**
@@ -246,6 +248,19 @@ export interface MaterialDef {
   hits?: Partial<Record<DamageType, MaterialHit>>
   /** How a thin plate of the material bends for good, or a long piece of it snaps, under a heavy blow. See `MaterialBending`. */
   bending?: MaterialBending
+  /**
+   * The grade of the material as the bars of a reinforcement (`PartSpec.reinforcement.material`): a reinforcing bar is not the structural plate its material bends as
+   * (`bending.yieldMPa`), its yield is its grade's, with the standard that gives it (`source`). The bars of a cut or a crushed member hinge, kink and bow at it.
+   */
+  rebar?: {
+    grade: string
+    yieldMPa: number
+    /** Least tensile strength of the grade (MPa): what a bar pulled until it tears holds at the most. */
+    ultimateMPa: number
+    /** Least elongation at the greatest force (a share): how far a bar stretches along its whole free run before it necks and tears. */
+    uniformElongation: number
+    source: string
+  }
   /** Damage multipliers per damage type (default 1); `shelter` multiplies the resistance the material adds between a blast and a target (`blast.shelter`). */
   damageScale?: Partial<Record<DamageType | 'shelter', number>>
   /** Debris emitted on a hit that does not break the part. */
@@ -942,6 +957,16 @@ export interface PartRuntime {
   /** The bars of a reinforced member that rounds cut through where its section was cut (indices into its `rebarBars`): the hinge across the cut holds only the rest. */
   severedBars?: number[]
   /**
+   * The bars of a reinforced member a blow kinked out of line where it crushed the concrete off them (`crushMember`; indices into its `rebarBars`, one list for the pieces
+   * a cut parted): a kinked bar has buckled, so it carries no compression across the cut, but it is not cut and still holds what hangs on it in tension.
+   */
+  bentBars?: number[]
+  /**
+   * Joules of bending each bar of a reinforced member took from blows that bared it and had too little left to kink it (`crushMember`), by bar index, one record for the
+   * pieces a cut parted: the next blow there kinks it with what the bar still lacks.
+   */
+  barWork?: Record<number, number>
+  /**
    * The stretches of bars of a reinforced member that the blast of a charge bared and did not cut left bowed (`barBowOf`), in the object's frame: the point of the bar
    * nearest the charge (`base`), the bar's way (`axis`), the way it was pushed (`push`, across it), the bare span bowed (`span`, m) and the bow at its middle (`bow`, m).
    * A bar buckles sooner across a cut inside its bowed stretch (Perry-Robertson), and is drawn bent there. One list for the sides a cut parted (`partAtCut`).
@@ -973,6 +998,11 @@ export interface PartRuntime {
    * one piece, drawn as one lump; a block on its own has a piece of its own.
    */
   clingingPiece?: number[]
+  /**
+   * The concrete each block of `clinging` left on its bar (same order; part frame), where the blow threw the rest of the block (`bondShells`): the bond zone round a bar
+   * (its ribs and a cover round it), smaller than the block. `null` where the whole block hangs.
+   */
+  clingingBox?: Array<{ center: Vec3; size: Vec3 } | null>
   /** Mass in kg that left the part in a breach. */
   removed?: number
   /** Damage taken by each band across a long wooden part (`splinter`), by band index from its negative end: the band that runs out breaks it there. */

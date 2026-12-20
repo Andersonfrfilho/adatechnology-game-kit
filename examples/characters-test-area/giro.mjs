@@ -188,7 +188,7 @@ try {
       return { rows, player: [me[0], me[2]] }
     }, WHO)
     const rows = track.rows
-    const pivoted = rows.filter((row) => row.pivoting)
+    const pivoted = rows.filter((/** @type {{ pivoting: boolean }} */ row) => row.pivoting)
     const first = pivoted[0] ?? rows[0]
     const last = rows[rows.length - 1]
     const drift = Math.hypot(last.pelvis[0] - first.pelvis[0], last.pelvis[2] - first.pelvis[2])
@@ -207,7 +207,7 @@ try {
       const view = { position: [cx, 3.4, cz + 0.5], target: [cx, 0, cz], fov: 40 }
       w.__testRoom.setDebugCamera(view)
       // the track over the canvas: the debug camera's projection, worked out here (three's lookAt with the world's up)
-      const canvas = document.querySelector('canvas')
+      const canvas = /** @type {HTMLCanvasElement} */ (document.querySelector('canvas'))
       const box = canvas.getBoundingClientRect()
       const sub = (/** @type {number[]} */ a, /** @type {number[]} */ b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
       const norm = (/** @type {number[]} */ a) => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l] }
@@ -228,7 +228,7 @@ try {
       Object.assign(overlay.style, { position: 'fixed', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, pointerEvents: 'none', zIndex: '99999', visibility: 'visible' })
       overlay.id = 'giro-overlay'
       document.body.appendChild(overlay)
-      const g = overlay.getContext('2d')
+      const g = /** @type {CanvasRenderingContext2D} */ (overlay.getContext('2d'))
       const line = (/** @type {string} */ key, /** @type {string} */ colour) => {
         g.strokeStyle = colour
         g.lineWidth = 3

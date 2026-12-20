@@ -271,13 +271,15 @@ export const glancingAt = (plan: pure.Stepping, t: number): boolean =>
 
 /**
  * The plans of the steps a body makes, by name: the cache key of the clip solved for a body. `turn:<degrees>` turns by two steps, `back:<count>` backs away by `BACK_STEP` steps,
- * `step:<centimetres>` goes that far straight ahead (negative: back) in the fewest steps of at most `BACK_STEP`; `pivot:<degrees>:<lead>` is a fighter's pivot (`fightPivotOf`) in the stance with
+ * `step:<centimetres>` goes that far straight ahead (negative: back) in the fewest steps of at most `BACK_STEP`; `aside:<centimetres>` steps out to the left (negative: the right); `pivot:<degrees>:<lead>` is a fighter's pivot (`fightPivotOf`) in the stance with
  * its lead on that side; `stance:<key>` is a plan given with it (the feet to a stance).
  */
-export type StepPlanId = `turn:${number}` | `pivot:${number}:${'L' | 'R'}` | `back:${number}` | `step:${number}` | `stance:${string}`
+export type StepPlanId = `turn:${number}` | `pivot:${number}:${'L' | 'R'}` | `back:${number}` | `step:${number}` | `aside:${number}` | `stance:${string}`
 export const planOf = (id: StepPlanId, skeleton: pure.Skeleton): pure.Stepping => {
   const hip = Math.abs(skeleton.reference[skeleton.index.get('ankleL')! * 3]!)
-  const [kind, value, side] = id.split(':') as ['turn' | 'pivot' | 'back' | 'step' | 'stance', string, 'L' | 'R' | undefined]
+  const [kind, value, side] = id.split(':') as ['turn' | 'pivot' | 'back' | 'step' | 'aside' | 'stance', string, 'L' | 'R' | undefined]
+  // `aside:<cm>`: a step out to the body's left (positive) or right (negative), out of a kick's line
+  if (kind === 'aside') return pure.stepAsideOf(Number(value) >= 0 ? 1 : -1, Math.abs(Number(value)) / 100)
   if (kind === 'pivot') return pure.fightPivotOf(Number(value) * DEG, hip, side === 'R' ? 'R' : 'L')
   if (kind === 'stance') throw new Error(`the steps of ${id} are given with it (StepClips.want)`)
   if (kind === 'turn') return pure.stepTurnOf(Number(value) * DEG, hip)

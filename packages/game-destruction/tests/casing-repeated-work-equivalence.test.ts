@@ -95,12 +95,13 @@ const NEWER_POW = Number(process.versions.node.split('.')[0]) >= 24
 // (`solidDepthAlong`: the turned object's hashes; the unturned cases did not change), and when a crater in a bare face came to say the face it is in (`normal` of its
 // `spall`) and to be as wide as the one a round breaks through a unit (`craterAcross`), bugs-rua R34: the events alone changed, the same in number and order; and when a
 // hole came to say its round's caliber and how deep it went (`Hole.caliber`, `penetration`: the modified NDRC's depth, through `Math.pow`, gives longWall/m67/3 one
-// hash for each Node too): without those two fields every hash is the one before
+// hash for each Node too): without those two fields every hash is the one before; and the pipe bomb's again when the weight a column cast in blocks carries through a place came to be that of its blocks
+// still standing over it (`standingAbove`), not its length's share: the bars bared over a crushed stretch carry none of it
 const PINNED: Record<string, string> = {
   'house/m67/3': '39b2873b5cb1b640e150843d0d8904cd23bd8ec1d44c89da0835e72f9cf6527c',
   'house/m67/11': NEWER_POW ? 'de84ed5643409039561dd666a5403accf33b5918ddd3139a52dbd95d57b891d5' : '3f98281c7b258a731c3f36b8738a60ea3933208160c6e68a72d7ab63d68832ed',
-  'house/pipe_bomb/3': NEWER_POW ? '721ba1761a9cbb16d4632881afca088d009b3032175f16d6ed01bf9f1677da0f' : '7a26774323e4b0d78300a3ccd16f7f992328d842f54e1539df0bdfde60e979de',
-  'house/pipe_bomb/11': NEWER_POW ? '3991591ec692a1cea497f5cb91522a5d01c0f81d9b1ea59b7e1c37cb9fd0a2a5' : '23e7d30c11497add872f50ebaba22c27f7fd1a35df7eb2fb66ef44a1d385db26',
+  'house/pipe_bomb/3': NEWER_POW ? '9b9acfa70dcaeb55bb54681d00ca6de3f492ca754d6244770cced4acdf112cfc' : 'a5f01686ad0bb251a3fc686b42d0d684ea7b55dbfe8acf83dfed40abf2f30769',
+  'house/pipe_bomb/11': NEWER_POW ? 'c3c653fda2a880a452148766a34ae30a7bd5a560bace43c1044cd00477ab37de' : 'cfa6904214d9c2e7f2de9949a8a2aa6c8300d4bb217d2587717d52e7a805ad15',
   'longWall/m67/3': NEWER_POW ? '2e2a8707f37696a30f489a712e220cabbbc5b3fe88bf61d42d7f3cd01516ddb4' : 'bce85281a1a9ad625e9bc72f0e33c33687ff89ea86639df4646a2e4b110b5bf3',
   'longWall/m67/11': 'c8c12ea8aac4f765e13a2f9ed7319f9e54c89cc18dcf4dcf2fdbfb70cce74f06',
   'longWall/pipe_bomb/3': 'd3a25f6c1873a94f7893543a1545440c1c5afced01f60b5ef0dd5a63f546f639',

@@ -180,3 +180,58 @@ export function concretePerforation(input: ConcretePerforationInput): ConcretePe
   const through = relative <= 1.35 ? 3.19 * relative - 0.718 * relative * relative : 1.32 + 1.24 * relative
   return { depth: relative * caliber, perforation: through * caliber }
 }
+
+/** m per ft, lb per kg, psi per MPa: the UFC's spall curves are in US units. */
+const FOOT = 0.3048
+const POUND = 0.45359237
+const PSI_PER_MPA = 145.0377
+/** kg/m3: cast TNT, for the radius of the sphere a charge is (the range of a charge in contact is from the face to its centre). */
+const TNT_DENSITY = 1600
+/** UFC 3-340-02 (2008) §4-55, Eq. 4-181a: the burst configuration factor of a charge in free air (1.0 is a charge on the ground, a surface burst). */
+const FREE_AIR_BURST = 0.5
+/**
+ * UFC 3-340-02 §4-55: the spall parameter's fitted span (0.5 <= Ψ <= 14). Closer in than its low end (a large charge on the face) the curves are held at it; farther out than
+ * its high end nothing spalls: no test there to say otherwise, and the curves fall fast toward it (at Ψ = 14 the spall threshold is a few centimetres).
+ */
+const SPALL_PARAMETER_MIN = 0.5
+const SPALL_PARAMETER_MAX = 14
+
+export interface ConcreteSpallInput {
+  /** kg of TNT. */
+  readonly tnt: number
+  /** m from the charge's centre to the nearest point of the face (0 for a charge on it or in it). */
+  readonly standoff: number
+  /** MPa: the concrete's compressive strength (`MaterialDef.strength.compressiveMPa`). */
+  readonly compressiveMPa: number
+}
+
+/** The thickest concrete (m) a charge spalls the far face of, and the thickest it breaches; 0 for none. */
+export interface ConcreteSpall {
+  readonly spall: number
+  readonly breach: number
+}
+
+/**
+ * UFC 3-340-02, "Structures to Resist the Effects of Accidental Explosions" (US DoD, 5 Dec 2008), §4-55 "Prediction of Concrete Spalling", Eq. 4-178 to 4-181a: the
+ * threshold curves of spall and breach drawn as upper bounds of the test data (Fig. 4-65a). With R the range from the face to the charge's centre (ft), f'c in psi and the
+ * adjusted charge `Wadj = Bf W` (lb; `Bf` 0.5 in free air, `Cf` 1, no case counted, `Wc = 0`), the spall parameter is `Ψ = R^0.926 f'c^0.266 Wadj^-0.353` (Eq. 4-180a) or, for a
+ * charge in contact, `Ψ = 0.527 R^0.972 f'c^0.308 Wadj^-0.341` (Eq. 4-180b); the far face spalls up to `h = R / (-0.02511 + 0.01004 Ψ^2.5 + 0.13613 Ψ^0.5)` (Eq. 4-178)
+ * and is breached up to `h = R / (0.028205 + 0.144308 Ψ + 0.049265 Ψ^2)` (Eq. 4-179). Ψ under 0.5 is held at 0.5, over 14 is no spall (`SPALL_PARAMETER_MAX`). In C25
+ * a 0.76 kg block of C4 on the face (R its radius, 4.8 cm) breaches up to 0.18 m and spalls up to 0.35 m; an M67 (0.24 kg) 0.12 m and 0.24 m.
+ */
+export function concreteSpall(input: ConcreteSpallInput): ConcreteSpall {
+  const { tnt, compressiveMPa } = input
+  if (!(tnt > 0) || !(compressiveMPa > 0)) return { spall: 0, breach: 0 }
+  const radius = Math.cbrt((3 * tnt) / (4 * Math.PI * TNT_DENSITY))
+  const contact = !(input.standoff > radius)
+  const range = (contact ? radius : input.standoff) / FOOT
+  const fc = compressiveMPa * PSI_PER_MPA
+  const w = (FREE_AIR_BURST * tnt) / POUND
+  const raw = contact ? 0.527 * range ** 0.972 * fc ** 0.308 * w ** -0.341 : range ** 0.926 * fc ** 0.266 * w ** -0.353
+  if (raw > SPALL_PARAMETER_MAX) return { spall: 0, breach: 0 }
+  const psi = Math.max(SPALL_PARAMETER_MIN, raw)
+  return {
+    spall: (range / (-0.02511 + 0.01004 * psi ** 2.5 + 0.13613 * Math.sqrt(psi))) * FOOT,
+    breach: (range / (0.028205 + 0.144308 * psi + 0.049265 * psi * psi)) * FOOT,
+  }
+}

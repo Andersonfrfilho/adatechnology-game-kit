@@ -516,9 +516,15 @@ importers:
       '@adatechnology/game-contracts':
         specifier: workspace:^
         version: link:../game-contracts
+      '@adatechnology/game-crowd':
+        specifier: workspace:^
+        version: link:../game-crowd
       '@adatechnology/game-fluids':
         specifier: workspace:^
         version: link:../game-fluids
+      '@adatechnology/game-player':
+        specifier: workspace:^
+        version: link:../game-player
       '@adatechnology/game-render-three':
         specifier: workspace:^
         version: link:../game-render-three

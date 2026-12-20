@@ -3,6 +3,8 @@ import type { TaskKind } from '@adatechnology/game-contracts'
 
 import type { SkillLevel } from './animation-catalogue'
 import { groundAnimationsOf } from './ground/clips'
+import { solveKickKeys } from './kicks'
+import type { SequenceKey } from './demo-sequences'
 import type { GroundSequenceKey } from './ground/clips'
 import { BODY_INTERACTIONS } from './interaction/catalogue'
 import type { BodyInteraction } from './interaction/contract'
@@ -12,6 +14,8 @@ import { interactionDistance, stageInteraction, stagedKeysOf } from './interacti
 import type { StagedKeys } from './interaction/stage'
 import type { BodyMeasures } from './measures'
 import { buildSkeleton } from './skeleton'
+import { steppingKeysOf } from './stepping'
+import type { Stepping } from './stepping'
 
 /*
  * The heavy solves of the skeleton as task kinds of the worker coordinator (CLAUDE.md §14): plain data in, plain data out, the skeleton rebuilt inside the kernel from the body's
@@ -35,6 +39,36 @@ export const groundKeysKind: TaskKind<GroundKeysJob, GroundKeysResult> = Object.
   kind: 'task' as const,
   ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_GROUND_KEYS],
   run: solveGroundKeys,
+})
+
+/** One kick clip of one body: the body's measures and the clip's id (`KICK_CLIPS`). */
+export type KickKeysJob = { readonly measures: BodyMeasures; readonly clip: string }
+export type KickKeysResult = { readonly clip: string; readonly keys: readonly SequenceKey[] }
+
+/** The kernel of `characters.kick-keys`: the kick clip's keys solved for a body of these measures (what `kickAnimationOf(skeleton, clip)` solves on its first read). */
+export const solveKickKeysJob = (job: KickKeysJob): KickKeysResult => ({ clip: job.clip, keys: solveKickKeys(buildSkeleton(job.measures), job.clip) })
+
+/** A body's kick clip solved ahead of time (`characters.kick-keys`, lane `build`): the keys come back and `seedKickKeys` hands them to the body's own skeleton. */
+export const kickKeysKind: TaskKind<KickKeysJob, KickKeysResult> = Object.freeze({
+  id: WORKER_KIND_ID.CHARACTER_KICK_KEYS,
+  kind: 'task' as const,
+  ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_KICK_KEYS],
+  run: solveKickKeysJob,
+})
+
+/** One stepping plan of one body (a stumble's steps: `shoveRecoveryOf`, a step aside, a turn): the body's measures and the plan (plain data). */
+export type SteppingKeysJob = { readonly measures: BodyMeasures; readonly plan: Stepping }
+export type SteppingKeysResult = { readonly keys: readonly SequenceKey[] }
+
+/** The kernel of `characters.stepping-keys`: the plan's keys solved for a body of these measures (`steppingKeysOf`). */
+export const solveSteppingKeys = (job: SteppingKeysJob): SteppingKeysResult => ({ keys: steppingKeysOf(buildSkeleton(job.measures), job.plan) })
+
+/** A body's stepping clip solved off the frame (`characters.stepping-keys`, lane `build`): the keys come back and the caller compiles them (`compileSequence`) for the body's own skeleton. */
+export const steppingKeysKind: TaskKind<SteppingKeysJob, SteppingKeysResult> = Object.freeze({
+  id: WORKER_KIND_ID.CHARACTER_STEPPING_KEYS,
+  kind: 'task' as const,
+  ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_STEPPING_KEYS],
+  run: solveSteppingKeys,
 })
 
 /** An interaction named as plain data: one of the catalogue (`BODY_INTERACTIONS`, by id) or a duel (`duelInteraction` of these arguments). */

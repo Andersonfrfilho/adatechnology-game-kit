@@ -12,7 +12,11 @@ const MAX_RISE = 0.5
 type Hit = (s: { world: DestructionWorld; d: HouseDestruction; centre: (id: string) => [number, number, number] }) => void
 /** Each scene with the least pieces it loosens for the check to mean something: the blast on the slab loosens only the pieces near where it lands (5), not every piece fixed on the slab's long joints. */
 const scenes: Array<[string, Hit, number]> = [
-  ['breach', ({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'blunt', point: centre('wall_0_0'), energy: 3e4, radius: 0.35, source: 'test' }), 9],
+  // the blow breaches the wall and breaks the stretch of its beds where it lands; with its beds knocked off all along (a hammer) the wall comes down with what it carries
+  ['breach', ({ world, d, centre }) => {
+    world.hitPart(d.id!, 'wall_0_0', { type: 'blunt', point: centre('wall_0_0'), energy: 3e4, radius: 0.35, source: 'test' })
+    for (const j of world.state(d.id!)!.joints) if (!j.open && j.id.split('~').includes('wall_0_0')) world.disassemble(d.id!, j.id, 'hammer', 60)
+  }, 9],
   ['spall', ({ world, d }) => world.hitPart(d.id!, 'slab_1_p0', { type: 'explosive', point: d.spec!.parts.find((p) => p.id === 'slab_1_p0')!.position, energy: 4e5, radius: 1.5 }), 5],
   ['fracture', ({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }), 9],
 ]

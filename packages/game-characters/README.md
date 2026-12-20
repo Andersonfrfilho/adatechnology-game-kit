@@ -71,3 +71,42 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `skeleton.bodyComboOf(strike)` (the body blow, then the other hand to the face); `skeleton.bodyBlowPointOf` (the stomach or the ribs on the trunk's front), `skeleton.lowGuardPoseOf`
   (elbows on the flanks, forearms over the stomach, solved by reach) and `skeleton.lowBlockPointOf` (where a body blow stops on the forearm); `skeleton.createBodyBlowLayer(skeleton)`
   lays the reaction (`BODY_BLOW_REACTION`, degrees: to the stomach the trunk folds and the hips go back over still feet, to the ribs it bends over the side hit).
+- Kicks (`skeleton/kicks.ts`, `skeleton/kick-fight.ts`): the front kick, the side kick, the roundhouse and the standing foot sweep, with either leg from either guard (`KICK_CLIPS`,
+  `kickClipId(kind, leg, lead)`: `kick_front_R`, `kick_round_L_southpaw`...), each a clip made for the body's own skeleton by the inverse kinematics of both legs (`kickKeysOf`): the knee
+  armed, the leg out, the knee armed again, the foot down on its guard spot, the pelvis over the foot stood on all through and that foot turning on its ball (degrees; the hips stay nearly
+  square because the hip abducts 40 degrees at most, S8). `kickAnimationOf(skeleton, id)` reads one (solved on first use); `kickKeysKind` (`characters.kick-keys`, lane `build`, on the
+  `worker-kinds` entry and in the kit worker) solves it off the frame and `seedKickKeys` hands the keys to the body. Measured on motion capture (only numbers are kept: `KICK_MEASURED`):
+  the front kick takes 0.47 to 0.65 s, the ball of the foot at 0.61 to 0.82 of the stature, reaching about 0.6 of it, the toes at 10 to 13 m/s; the side kick about 0.8 s, the heel at about
+  0.74; the roundhouse 0.74 to 0.83 s, the foot at 0.71 to 0.91, the foot stood on turning 27 to 111 degrees; every kick goes from the knee armed to its extension in about 0.1 s and back in
+  0.3 to 0.6 s; the sweep is held to ACCAD G12 (a crescent kick: the foot about 0.12 m off the floor at 10.6 m/s), and a swept body falls with its pelvis under 45 % of its stature in about
+  0.27 s (CMU 90_17, 90_18). Sources: CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu; The 100STYLE Dataset - Ian Mason (CC BY 4.0); ACCAD Open Motion Project, Ohio State
+  (CC BY 3.0). In a fight: `createKickLeg(skeleton, leg, kind)` aims a kick as its clip plays (the hip and the knee, and a glide of the body of up to `KICK_GLIDE` along the floor for what
+  the leg cannot do), `kickTargetOf(kind, low)` with `kickLooksLow(eye, pitch, distance, hip)` picks the trunk, the ribs (the roundhouse), the thigh (the look meets the opponent under its
+  hips) or the loaded foot (the sweep, `sweptFootOf`), and `kickTargetPointOf` puts it on the opponent's body; `kickDefencesOf`/`kickDefenceOf(kind, target, roll)` meet it on the forearm,
+  the raised shin (`kickCheckPoseOf`), a step back or aside (`stepAsideOf`), the lifted foot, or take it (`KICK_TAKEN`); `createKickReactionLayer` lays a kick taken (folded over the trunk,
+  bent over the ribs, the leg giving, the swept leg carried out: `KICK_LEG_REACTION`, `KICK_PUSH`); `sweepOutcomeOf(weightOnFoot, luck)` trips a body or takes it down, and
+  the generic fall takes it down. Tests: `tests/kicks.test.ts`.
+- Falls and staggers (`skeleton/falls.ts`), one contract for every cause that takes a body off its feet: `fallOf(skeleton, { direction, cause, energy })` answers a `FallPlan` (the ground clips
+  `FALL_CLIPS`: `lie_down` then `get_up`, the way down played at `fallRateOf(skeleton)`, lying `FALL_LIE` s) and `staggerOf(request, leg?)` the stumble a body recovers from (`StaggerPlan`: angles
+  for the leg that goes, the other and the trunk, and its seconds). Causes: `sweep`, `knockout`, `shove` and `bump` (all made: `FALL_CAUSES_MADE`).
+  A knockout falls limp to the side the blow pushes (`knockoutSideOf(direction)`: `KNOCKOUT_CLIPS` back, left or right; the knees give, the arms do not cushion, the head follows), slightly
+  slower than a sweep (`FALL_MEASURED_KNOCKOUT`: the pelvis under 45 % within 0.32 s, a body that does not brace), lies `KNOCKOUT_LIE` (4 s) and gets up slowly in 3.7 to 3.8 s
+  (`knockout_get_up_back`, `_left`, `_right`); a sweep's `get_up` rises in 4.0 s (the owner's 3 to 5 s, near the 3.7 s lie-to-stand median of Schwickert 2016). `fallClipIdsOf(cause)` lists the
+  clips a caller asks off the frame ahead of a fall; `fallReady(skeleton, cause)` says they are there.
+- A bout of two bodies (`skeleton/bout.ts`, pure and seeded): `createBout({ seed, fighters, vitals, places?, centre?, moves?, fallTimes?, canStep? })` walks both to the middle (on the line
+  between where they start), and each fights by its skill: jabs, crosses, hooks, uppercuts, blows to the body and kicks (`BOUT_MOVES`: zone, force, reach and clip times), blocks high or low,
+  slips, steps in and out and pivots (`boutStepPlanOf`: the area's own steps), tires and is rocked, until one is knocked out by its vitals (a port, `BoutVitals`: game-player's
+  `createFightVitals`); the loser falls the way the blow pushes (`boutPushOf`), lies, gets up, and the winner lets its guard down. The chosen numbers are `BOUT_RULES`; `step(dt)` answers its
+  events (strike, defend, contact, knockout, step, rise, end).
+  Held to CMU 90_17 and 90_18 (`FALL_MEASURED`: the pelvis under 45 % of the stature about 0.27 s after the body leaves its feet); `fallReady` says whether a body's fall clips are there (solve
+  them off the frame with `groundKeysKind`). Besides the face-first falls, the shove's (`SHOVE_CLIPS`: `shove_fall_back`, `_flat`, `_left`, `_right`, `_forward` with their get-ups) go backwards, sideways or flat with the hands cushioning the floor.
+
+## Bumps (`bump.ts`)
+
+Two bodies that meet on their feet (owner, 2026-12-20: "esbarrões"). `bumpOf(a, b)` takes each body's place, velocity, yaw, mass, whether it saw the contact coming (`prepared`) and its tiredness, and answers both reactions (the one who bumps feels it too): the impulse is the inelastic one along the line between them (reduced mass × closing speed) less the share the contact absorbs (`absorb`); each body's push is that impulse over its own mass as a shove's energy, less what its stride carries off when it walks into it (`stride`), read against its base (`bumpBaseOf`: braced when prepared, turned when hit from behind, on one leg when running). Friction along the tangent turns the trunk (`spin`): a grazing contact turns more and pushes less than a frontal one. `bumpOutcomeOf` reuses the shove's threshold (`shoveOutcomeOf`): under `twistBelow` of the margin it is a jolt the body walks through (`twist`: `bumpTwistOf`, trunk turned about the spine, head kept on the way, `bumpTwistWeightAt`), over it a stumble of 1 to 3 steps (`stepsUpTo`, the steps are the shove's `shoveRecoveryOf`), at the margin the shove's fall. `fallOf`/`staggerOf` with `cause: 'bump'` (and `spin`) give the plans. Every number is in `BUMP_RULES`, all *chosen*.
+
+`steppingKeysKind` (`characters.stepping-keys`, lane `build`) solves a stepping plan's keys off the frame (a stumble's steps by way and count: `shoveSectorPlanOf`); the caller compiles them for its skeleton.
+
+## Shoves (`shove.ts`)
+
+`fallOf`/`staggerOf` with `cause: 'shove'` and a `balance` (`{ base: 'guard' | 'standing' | 'one-leg' | 'turned', tiredness }`): `shoveOutcomeOf(energy, direction, balance)` says `resist` (a guard, a weak push), `stagger` (1 to 3 real steps from `stepping.ts`, the planted foot within 1 cm, arms opening and the trunk coming back: `shoveRecoveryOf`) or `fall` (sitting with the hands behind, flat from a ratio of 1.6, left or right with a hand propping, forward on all fours), not the limp knockout. The energy is impulse / mass / `fullSpeed`; the margin is the base's, times the direction's share (`back` 1, `side` 0.8, `forward` 0.62), cut by tiredness. `SHOVE_RULES` holds every number, all *chosen* (none measured). `npcWantsShove` decides a fighter or untrained body pressed against the player (< 0.6 m, in front, cooldown, breath) and `SHOVE_NPC` its impulses.

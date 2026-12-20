@@ -64,6 +64,20 @@ export type GroundPostureId =
   | 'side_roll_land_l'
   | 'side_roll_crouch_l'
   | 'side_roll_stand_l'
+  | 'ko_buckle'
+  | 'ko_seat'
+  | 'ko_supine'
+  | 'ko_seat_side_l'
+  | 'ko_side_l'
+  | 'ko_seat_side_r'
+  | 'ko_side_r'
+  | 'shove_lean_back'
+  | 'shove_seat_hands'
+  | 'shove_lean_forward'
+  | 'shove_lean_side_l'
+  | 'shove_prop_l'
+  | 'shove_lean_side_r'
+  | 'shove_prop_r'
 
 export const GROUND_SOURCES = {
   hemmerich2006: 'Hemmerich A et al. Hip, knee, and ankle kinematics of high range of motion activities of daily living. J Orthop Res 2006;24(4):770-781, doi:10.1002/jor.20114',
@@ -73,6 +87,7 @@ export const GROUND_SOURCES = {
   schwickert2016: 'Schwickert L et al. Aging Clin Exp Res 2016;28(2):277-287, PMID 26130427 (lie-to-stand: median 3.7 s at 20 to 50 years, 5.7 s over 60)',
   lockhart2022: 'Lockhart R et al. A Systematic Review on the Biomechanics of Breakfall Technique (Ukemi) in Relation to Injury in Judo within the Adult Judoka Population. Int J Environ Res Public Health 2022;19(7):4259, doi:10.3390/ijerph19074259 (the forward breakfall with a roll, mae maware ukemi; no angle or time of the roll is given: those are declared design choices)',
   cmu90: 'CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (free for all uses): subject 90, "wide leg roll" 90_33 to 90_36, 120 Hz, the pace of a roll from standing to standing',
+  cmu90falls: 'CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (free for all uses): subject 90, trials 90_17 and 90_18 (falls), the pelvis under 45 % of the stature about 0.27 s after the body leaves its feet',
   vansant1988: 'VanSant AF. Rising from a supine position to erect stance. Phys Ther 1988;68(2):185-192; most common adult pattern (Phys Ther 1995;75:952-964): upper limbs push and reach, trunk forward with rotation, lower limbs asymmetric squat',
 } as const
 
@@ -185,6 +200,113 @@ const SIDE_ROLL_R: Readonly<Record<'drop' | 'shoulder' | 'back' | 'hip' | 'land'
   crouch: () => guardCrouch(-360),
   stand: () => [{ angles: { 'pelvis.lateralFlexion': -360 }, touch: FEET_FLAT, free: ['root.x', 'root.z'] }],
 }
+
+/**
+ * The knockout (owner, 2026-12-19: "o corpo amolece: os joelhos cedem, sem braços para amortecer, e a cabeça acompanha"): a body laid out has no tone. The knees give where it stands, it sits
+ * down hard behind its heels or on a hip, and goes the rest of the way flat on its back or on its side; the arms hang and are flung out by the fall (they catch nothing), the head falls with the
+ * trunk. Declared angles inside the ranges (no source gives the posture of a body knocked out; the timing is `FALL_MEASURED_KNOCKOUT` of `falls.ts`); the falls are dynamic (no balance).
+ */
+const ARMS_LIMP = { 'shoulder.flexion': 10, 'shoulder.abduction': 12, 'elbow.flexion': 20 } as const
+const ARMS_FLUNG = { 'shoulder.flexion': 25, 'shoulder.abduction': 55, 'shoulder.internalRotation': -20, 'elbow.flexion': 30 } as const
+/** The arms of a body down on its left side: the lower arm thrown forward along the floor (it does not prop the body), the upper one draped over the front. */
+const ARMS_SIDE = { 'shoulderL.flexion': 85, 'shoulderL.abduction': 15, 'elbowL.flexion': 25, 'shoulderR.flexion': 35, 'shoulderR.abduction': 10, 'elbowR.flexion': 45 } as const
+/** The knees given way under a body knocked out: the hips and the knees fold, the pelvis tips back, the spine and the neck slump, the head on the chest, the arms hanging. */
+const KO_BUCKLE = { 'pelvis.flexion': -8, 'hip.flexion': 30, 'knee.flexion': 55, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'neck.flexion': 28, 'head.flexion': 10, ...ARMS_LIMP } as const
+/** Down hard on a hip: the pelvis tipped to that side (`lateral` degrees, + the left), the legs folded, the trunk following, the far arm flung up and over. */
+const koSeatSide = (lateral: number): readonly Spec[] => [
+  {
+    angles: { 'pelvis.lateralFlexion': lateral, 'pelvis.flexion': -15, 'hip.flexion': 60, 'knee.flexion': 85, 'lumbar.lateralFlexion': 10, 'thoracic.lateralFlexion': 10, 'neck.lateralFlexion': 20, ...ARMS_SIDE },
+    free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
+    touch: [['buttockL', 'thighL']],
+  },
+]
+/** Lying on its left side (the pelvis tipped over 90 degrees to the left), the knees a little bent, the arms where the fall left them, the head on the floor. */
+const koSide = (lateral: number): readonly Spec[] => [
+  { angles: { 'pelvis.lateralFlexion': lateral, 'hip.flexion': 25, 'knee.flexion': 35, 'ankle.dorsiflexion': -20, 'neck.lateralFlexion': 25, ...ARMS_SIDE }, free: ['root.x', 'root.z'] },
+]
+const KO_POSTURES = {
+  ko_buckle: (): readonly Spec[] => [{ angles: KO_BUCKLE, free: ['ankle.dorsiflexion', 'root.x', 'root.z'], touch: FEET_FLAT }],
+  // down on the buttocks behind the heels, the trunk going back, the arms flung out
+  ko_seat: (): readonly Spec[] => [
+    {
+      angles: { 'pelvis.flexion': -40, 'hip.flexion': 70, 'knee.flexion': 90, 'lumbar.flexion': 10, 'neck.flexion': 15, ...ARMS_FLUNG },
+      free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
+      touch: ['buttockL', 'buttockR'],
+    },
+  ],
+  // flat on the back: one knee up a little, the other leg long, the arms out, the head turned to a side
+  ko_supine: (): readonly Spec[] => [
+    {
+      angles: { 'pelvis.flexion': -90, 'hipL.flexion': 25, 'kneeL.flexion': 45, 'hipR.flexion': 5, 'kneeR.flexion': 10, 'ankle.dorsiflexion': -20, 'neck.twist': 30, ...ARMS_FLUNG },
+      free: ['root.x', 'root.z'],
+    },
+  ],
+  ko_seat_side_l: () => koSeatSide(35),
+  ko_side_l: () => koSide(90),
+  ko_seat_side_r: () => mirrored(koSeatSide(35)),
+  ko_side_r: () => mirrored(koSide(90)),
+} as const
+
+
+/**
+ * The shove falls (owner, 2026-12-20: "empurrão forte: o corpo cai sentado ou de costas, com as mãos amortecendo; diferente do nocaute, em que cai mole"). A body that goes off its balance
+ * keeps its tone: it leans away from the push with the arms open and thrown back for balance (`shove_lean_*`), then the hands go behind it and take the fall as it sits down
+ * (`shove_seat_hands`, the palms on the floor), or to the side it is pushed to (`shove_prop_*`: on the hip, the near hand propped on the floor, the other arm out), or forward onto the hands
+ * and knees (`all_fours`: a push from behind). Declared angles inside the ranges (no source gives them); the timing is `FALL_MEASURED_SHOVE` of `falls.ts`; the falls are dynamic (no balance).
+ */
+const ARMS_BALANCE = { 'shoulder.flexion': 15, 'shoulder.abduction': 70, 'shoulder.internalRotation': -15, 'elbow.flexion': 25 } as const
+/** The arms thrown back behind the body to take a fall onto the buttocks: the shoulders extended, the elbows nearly straight, the palms turned to the floor, the wrists extended. */
+const ARMS_BEHIND = { 'shoulder.flexion': -35, 'shoulder.abduction': 18, 'elbow.flexion': 8, 'forearm.pronation': 74, 'wrist.flexion': -60 } as const
+const SHOVE_ARM_FREE = ['shoulder.flexion', 'shoulder.abduction', 'shoulder.internalRotation', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'wrist.radialDeviation'] as const
+/** On the left hip, the left hand propped on the floor at the side, the right arm out and up for balance: the fall to the left, the body's own (`mirrored` is the right). */
+const shoveProp = (): readonly Spec[] => [
+  {
+    angles: {
+      'pelvis.lateralFlexion': 30, 'pelvis.flexion': -10, 'hip.flexion': 60, 'knee.flexion': 85, 'lumbar.lateralFlexion': 12, 'thoracic.lateralFlexion': 10, 'neck.lateralFlexion': 10,
+      'shoulderL.flexion': 5, 'shoulderL.abduction': 55, 'elbowL.flexion': 15, 'forearmL.pronation': 74, 'wristL.flexion': -55,
+      'shoulderR.flexion': 40, 'shoulderR.abduction': 60, 'elbowR.flexion': 40,
+    },
+    free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'shoulderL.flexion', 'shoulderL.abduction', 'elbowL.flexion', 'wristL.flexion', 'root.x', 'root.z'],
+    touch: [['buttockL', 'thighL'], ['handL', 'fingersL']],
+  },
+  // the hand out of reach of the floor (a tall, short-armed body): the same fall on the hip, the arm out
+  {
+    angles: { 'pelvis.lateralFlexion': 30, 'pelvis.flexion': -10, 'hip.flexion': 60, 'knee.flexion': 85, 'lumbar.lateralFlexion': 12, 'thoracic.lateralFlexion': 10, 'shoulder.abduction': 55, 'elbow.flexion': 20 },
+    free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
+    touch: [['buttockL', 'thighL']],
+  },
+]
+/** Leaning to the left off the feet that stay: the trunk over to the side, the knees giving, the arms open. */
+const shoveLeanSide = (): readonly Spec[] => [
+  { angles: { 'hip.flexion': 15, 'knee.flexion': 25, 'lumbar.lateralFlexion': 14, 'thoracic.lateralFlexion': 10, 'neck.lateralFlexion': -6, ...ARMS_BALANCE }, free: ['ankle.dorsiflexion', 'root.x', 'root.z'], touch: FEET_FLAT },
+]
+const SHOVE_POSTURES = {
+  // leaning back off the feet that stay: the knees give a little, the trunk goes back, the arms open (the instant the hands go behind it)
+  shove_lean_back: (): readonly Spec[] => [
+    { angles: { 'pelvis.flexion': -6, 'hip.flexion': 20, 'knee.flexion': 30, 'lumbar.flexion': -10, 'thoracic.flexion': -6, 'neck.flexion': 6, ...ARMS_BALANCE }, free: ['ankle.dorsiflexion', 'root.x', 'root.z'], touch: FEET_FLAT },
+  ],
+  // down on the buttocks, the legs long ahead, the trunk leaning back over the hands that take the weight behind it
+  shove_seat_hands: (): readonly Spec[] => [
+    {
+      angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 6, 'neck.flexion': 12, ...ARMS_BEHIND },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'hip.flexion', 'ankle.dorsiflexion', ...SHOVE_ARM_FREE, 'root.x', 'root.z'],
+      touch: ['buttockL', 'buttockR', ['handL', 'fingersL'], ['handR', 'fingersR']],
+    },
+    {
+      angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 6, 'neck.flexion': 12, ...ARMS_BEHIND },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'hip.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
+      touch: ['buttockL', 'buttockR'],
+    },
+  ],
+  // pitched forward off the feet: the trunk over the knees, the arms thrown ahead to catch the floor
+  shove_lean_forward: (): readonly Spec[] => [
+    { angles: { 'pelvis.flexion': 20, 'hip.flexion': 40, 'knee.flexion': 35, 'lumbar.flexion': 12, 'thoracic.flexion': 8, 'shoulder.flexion': 85, 'shoulder.abduction': 15, 'elbow.flexion': 15 }, free: ['ankle.dorsiflexion', 'root.x', 'root.z'], touch: FEET_FLAT },
+  ],
+  shove_lean_side_l: shoveLeanSide,
+  shove_prop_l: shoveProp,
+  shove_lean_side_r: (): readonly Spec[] => mirrored(shoveLeanSide()),
+  shove_prop_r: (): readonly Spec[] => mirrored(shoveProp()),
+} as const
 
 /** Palms flat on the floor: the palm and the finger joints both touch it. */
 export const FLAT_HANDS: readonly (readonly GroundPart[])[] = [['handL'], ['fingersL'], ['handR'], ['fingersR']]
@@ -409,6 +531,8 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
       balance: true,
     },
   ],
+  ...KO_POSTURES,
+  ...SHOVE_POSTURES,
   sit_long: (): readonly Spec[] => [
     {
       angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 10, 'shoulder.flexion': -10, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 74, 'wrist.flexion': -60, 'neck.flexion': 10 },

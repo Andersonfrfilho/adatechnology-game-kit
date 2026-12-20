@@ -3164,7 +3164,11 @@ class Renderer implements DestructionRenderer {
   /** The part drawn cut through at the plane the world cut it (`severed` of a chip): each of its meshes ends there (`severMesh`), and the statics follow the drawing. */
   private sever(pv: PartVis, object: string, severed: { readonly point: Vec3; readonly normal: Vec3 }): void {
     let changed = false
-    for (const mv of pv.meshes) if (severMesh(this.THREE, mv, severed.point, severed.normal, this.tubeBuild)) changed = true
+    for (const mv of pv.meshes) {
+      if (!severMesh(this.THREE, mv, severed.point, severed.normal, this.tubeBuild)) continue
+      changed = true
+      this.visuals.clearDecalsPast(mv, severed.point, severed.normal)
+    }
     if (changed) this.staticDirty.add(object)
   }
 

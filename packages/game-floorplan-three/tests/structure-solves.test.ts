@@ -6,8 +6,10 @@ import { houseOf, planOf } from './helpers/houses'
 
 // solved once per lost part or opened joint it was 174; once per operation it is 39: the rest are the reads in the middle of the blast (a beam or a slab the wave
 // bends, a part that fails, bars that show) that need the loads of that moment. 24 once the blocks a blast knocks out of a part wait in the operation with its other
-// changes instead of solving it once per part chipped (`knockOutUnits`): at 39 the count went up and down with how many parts the blast drew blocks from (PR #921)
-const MAX_SOLVES = 24
+// changes instead of solving it once per part chipped (`knockOutUnits`): at 39 the count went up and down with how many parts the blast drew blocks from (PR #921).
+// 25 once a blast crushes the solid members cast in blocks by the law of a blow (`crushMember`): the bars it kinks in them show bowed under the load of that moment
+// (`exposeRebar`), one more of the reads above; `blastUnits` kinked none
+const MAX_SOLVES = 25
 
 const sobrado = () => {
   const world = createDestruction({ seed: 5 })

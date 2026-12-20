@@ -296,7 +296,8 @@ describe('wallPiece', () => {
     const col = piece.spec.parts.find((p: { id: string }) => p.id === 'wall_column_0_1') as { position: number[]; reinforcement: { diameter: number } }
     // NBR 6118: a pillar's bars are 10 mm at least
     expect(col.reinforcement.diameter).toBeGreaterThanOrEqual(0.01)
-    world.explode([col.position[0]!, 1.4, 0.12], 200000, 16, 'test')
+    // an RPG-7's PG-7V as game-weapons gives it: 200 kJ, 0.45 kg of TNT (the charge sets what the wave crushes, `crushMember` with `WaveWork.shock`)
+    world.explode([col.position[0]!, 1.4, 0.12], 200000, 16, 'test', { charge: { tnt: 0.45 } })
     for (let i = 0; i < 20; i++) world.update(0.1)
     const pillar = world.part(id, 'wall_column_0_1')!
     expect(pillar.status).not.toBe('broken')
@@ -315,7 +316,9 @@ describe('wallPiece', () => {
     const across = bars.filter(([a, b]) => Math.abs(a[1] - b[1]) < 1e-6 && Math.hypot(a[0] - b[0], a[2] - b[2]) > 0.05)
     const along = bars.filter(([a, b]) => Math.abs(a[1] - b[1]) > 0.05)
     expect(along.length).toBeGreaterThanOrEqual(4)
-    expect(new Set(across.map(([a]) => a[1].toFixed(2))).size).toBeGreaterThanOrEqual(3)
+    // the stirrups of the band it crushed through (two of them, 15 cm apart: the wave crushes the face toward it by Kick's law, a band two blocks tall where it cuts;
+    // `blastUnits` emptied a disc of fixed reach through the pillar and bared three)
+    expect(new Set(across.map(([a]) => a[1].toFixed(2))).size).toBeGreaterThanOrEqual(2)
     for (const [a, b] of [...along, ...across]) for (const p of [a, b]) expect(p[1]).toBeGreaterThan(0.8)
   })
 
@@ -439,12 +442,13 @@ describe('wallPiece', () => {
     }
     expect(concrete).toBeGreaterThan(0)
     expect(bricksAcross).toBe(0)
-    // broken down to its cage, the pillar leaves no concrete and no brick takes its place
-    let fractured = false
-    world.on('fracture', (e) => { if ('part' in e && e.part === 'wall_column_0_2') fractured = true })
+    // crushed where it is struck (5 MJ takes all its concrete: `crushMember` of game-destruction, it is not broken whole), the pillar leaves no concrete and no brick
+    // takes its place
+    let crushed = false
+    world.on('chip', (e) => { if ('part' in e && e.part === 'wall_column_0_2') crushed = true })
     world.hitPart(id, 'wall_column_0_2', { type: 'blunt', point: [1.63, 1.4, 0.1], energy: 5e6, radius: 0.05, source: 'test' })
     world.update(0.1)
-    expect(fractured).toBe(true)
+    expect(crushed).toBe(true)
     follower.update()
     const repainted = root.getObjectByName('breach:wall_0_0') as unknown as typeof units
     expect(repainted).not.toBe(units)

@@ -35,6 +35,13 @@
       "elasticGPa": 200,
       "absorbed": 0.2
     },
+    "rebar": {
+      "grade": "CA-50",
+      "yieldMPa": 500,
+      "ultimateMPa": 540,
+      "uniformElongation": 0.05,
+      "source": "ABNT NBR 7480 (steel for reinforced concrete), CA-50 bars: characteristic yield strength fyk >= 500 MPa, tensile strength fst >= 1.08 fy (540 MPa), total elongation at the greatest force Agt >= 5%; the bars of the cast members (NBR 6118 8.3)"
+    },
     "failureMPa": 250,
     "tension": {
       "elasticGPa": 200,
@@ -551,7 +558,8 @@
       },
       "blunt": {
         "unitJoules": 1500,
-        "floor": 60
+        "floor": 60,
+        "source": "unitJoules: specific comminution energy of a blow (Kick's law: energy in proportion to the volume broken). 1500 J/kg = 0.42 kWh/t, inside the span of impact breakage energies of the JKMRC drop-weight test (0.1 to 2.5 kWh/t: Napier-Munn, Morrell, Morrison and Kojovic, Mineral Comminution Circuits, JKMRC 1996; the chapter is cited from memory, not checked), where a lump breaks into a few pieces; we found no measurement of it for cast concrete blocks, the value is set within that span by play. floor: set by play (a fist takes nothing)"
       }
     },
     "ricochetDeg": 12,

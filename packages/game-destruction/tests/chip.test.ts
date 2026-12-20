@@ -126,10 +126,16 @@ describe('concrete under fire: a material answers each kind of blow its own way'
     expect(b.world.part('b', 'beam')!.status).not.toBe('broken')
   })
 
-  it('5.56 rounds wear it slowly: four take nothing out; a fist takes nothing, however many', () => {
+  it('5.56 rounds wear it slowly: two take nothing out, four one block of the near face at most; a fist takes nothing, however many', () => {
+    // the 15 cm beam is cast in two layers of 7.5 cm (`unitDepth`: its blocks as deep as they are wide across it): cast as one block through it, 1.5 litres, four
+    // rounds took nothing and the fifth took it; a block of the near layer is half that, and the third takes it (about the same work per litre)
     const b = beamWorld()
-    b.fire(1750, 5.56, 4)
+    b.fire(1750, 5.56, 2)
     expect(b.of('chip')).toHaveLength(0)
+    b.fire(1750, 5.56, 2)
+    const units = b.of('chip').flatMap((e) => e.units ?? [])
+    expect(units.length).toBeLessThanOrEqual(1)
+    for (const u of units) expect(u.center[2], 'a block of the near face').toBeGreaterThan(0)
     const p = beamWorld()
     for (let i = 0; i < 40; i++) p.world.hit('b', { type: 'blunt', point: [0.05, 2.95, 0.075], direction: [0, 0, -1], energy: 25, radius: 0.05 })
     expect(p.of('chip')).toHaveLength(0)

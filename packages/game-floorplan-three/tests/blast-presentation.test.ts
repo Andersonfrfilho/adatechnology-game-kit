@@ -78,7 +78,19 @@ const BLAST_RADIUS = 6
 // strikes square on to be driven the way the blow came (`grippedByBars`)
 // And again when every stretch of bared steel came to be drawn once (`mergeBars`: a bar in a knocked-out block, a bared box and the opening is one piece), the
 // blocks on a bar joined along that bar's own axis, and the way of the blow left out again (no blow strikes a block's middle)
-const RECORDED_BLAST_OUTCOME = 'b889536a53811f8568b0c5790247bcd338160466'
+// And again when the bars of a cage came to yield at their grade (CA-50, 500 MPa: game-destruction `rebarYield`): the free ends of the bars the blast bares at the cut
+// of wall_column_0_0 curl a little less (`curlTurn`); every event, part status and hp the same
+// And again when the blocks a blow throws off a member's bars came to leave the bond zone round each bar on it (game-destruction `bondShells`): the blocks the
+// blast knocks out of the cast members fly as what is left of them round that concrete, which stays on the bars as lumps (`expose` lumps, the parts' mass)
+// And again when what a blow crushes out of a cast member came to leave it level through its side faces (game-destruction `memberHeading`): never up out of it,
+// never down into what it bears on, never back against the blow: the velocities of the chips thrown off the members change
+// And again when the weight a column cast in blocks carries through a place came to be that of its blocks still standing over it (game-destruction `standingAbove`),
+// not its length's share: the bars bared over a crushed stretch carry none of it
+// And again when a blast came to crush a solid member cast in blocks by the work of its wave on the face toward it (game-destruction `crushMember` with
+// `WaveWork.shock`), not to empty every layer behind a disc of fixed reach (`blastUnits`): other blocks out of the house's pillars and beams, other bars kinked
+// And again when the blocks of a cast member came to be as deep as they are wide across it (game-destruction `unitDepth`: a 15 cm pillar is two by two blocks of
+// 7.5 cm, not two blocks through it) and its far face to spall by UFC 3-340-02 §4-55 (`concreteSpall`): other blocks out of the pillars and beams
+const RECORDED_BLAST_OUTCOME = '7d48509ba8988179246f513265dc549a57f61fb2'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

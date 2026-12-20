@@ -125,6 +125,14 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GUARDA) await import('./gua
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GOLPES_BAIXO) await import('./golpes-baixo.mjs')
 // a fighter struck at from the side or behind pivots to face the player (0.3 s a quarter turn): shots/giro
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GIRO) await import('./giro.mjs')
+// kicks in the play mode (front, side, roundhouse and sweep, both legs; the defences, the reactions, the fall and the getting up, a fighter's kick at the player): shots/chutes
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_CHUTES) await import('./chutes.mjs')
+// knockouts (a bout of two bodies about to the knockout, the player knocking a body out backwards and sideways, the player knocked out in both cameras): shots/nocaute
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_NOCAUTE) await import('./nocaute.mjs')
+// shoves (a weak one stumbling in steps, a strong one falling with the hands out, a lateral one, a guard resisting, a fighter shoving the player in both cameras): .omc/empurrao/shots
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_EMPURRAO) await import('./empurrao.mjs')
+// bumps on a street of walkers (the flow from above with 10 and 30, two shoulders brushing, the player running into a walker in both cameras, the one bumped looking) and the cost of 10/30/60: .omc/esbarroes
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ESBARROES) await import('./esbarroes.mjs')
 // the ground clips (crouch, kneel, sit): the man, the woman and the child in each held posture, front, side and three quarters, in shots/ground
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GROUND) await import('./ground.mjs')
 // the mannequin's hair cuts: every cut of each body in shots/mannequin-hair, and the toe-touch with the hair falling

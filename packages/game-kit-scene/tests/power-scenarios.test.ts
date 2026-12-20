@@ -84,9 +84,10 @@ describe('a vehicle against a pole', () => {
     const { world, pack, lots } = await attach(generated)
     const pole = generated.networks.nodes.find((node) => node.id === 'pole:east:03')!
     const handle = pack.promotion.promotePole(pole.id, true)!
-    const heard = listen(world, ['fracture', 'expose', 'collapse'])
+    const heard = listen(world, ['chip', 'expose', 'collapse'])
     world.destruction.world.hitPart(handle.id, 'mast', { type: 'blunt', point: [pole.at[0], 0.8, pole.at[2]], direction: [-1, 0, 0], energy: CRASH_J, radius: 0.4 })
-    expect(heard).toContain('fracture:mast')
+    // the blow crushes the mast where the car struck it (`crushMember`), it does not strip it whole: a chip, no fracture (owner's decision of 2026-12-19, "local cut everywhere")
+    expect(heard).toContain('chip:mast')
     expect(heard).toContain('expose:mast')
     expect(heard.some((entry) => entry.startsWith('collapse'))).toBe(true)
     step(world, 120)
