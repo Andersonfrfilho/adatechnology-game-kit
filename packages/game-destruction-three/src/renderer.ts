@@ -39,7 +39,7 @@ import type { MeasureBudget } from './drawn-solids'
 import { fitOrientedBoxes } from '@adatechnology/game-shapes'
 import { clamp, createRng, hashNumbers, hashString } from './math'
 import type { StaticSolid } from './engine-pieces'
-import type { HostSolid } from '@adatechnology/game-contracts'
+import type { HostSolid, Hole } from '@adatechnology/game-contracts'
 import { sameSolids } from './engine-statics'
 import { MIN_PIECE_HALF, PieceSystem } from './pieces'
 import type { PieceSweepHit } from './pieces'
@@ -2633,8 +2633,8 @@ class Renderer implements DestructionRenderer {
     const exit = ev.exitPoint ? this.drawnExit(pv, at, this.markedPoint(ev, b, ev.exitPoint)) : undefined
     const round: RoundOfHole = { through: ev.hole.through, ...(ev.direction ? { direction: ev.direction } : {}), ...(ev.energyLeft === undefined ? {} : { energy: ev.energyLeft }) }
     // a part drawn as a tube (a spun pole) takes the round as a crater in its wall where it went in and a wider scab where it came out, not a mark on its face
-    if (this.craterTube(pv, at, ev.hole.diameter, false)) {
-      if (ev.hole.through && exit) this.craterTube(pv, exit, ev.hole.diameter, true)
+    if (this.craterTube(pv, at, ev.hole, false)) {
+      if (ev.hole.through && exit) this.craterTube(pv, exit, ev.hole, true)
     } else {
       this.drawHoleMark(pv, at, n, ev.hole.diameter, ev.time, round)
       if (ev.hole.through && exit) this.drawHoleMark(pv, exit, n.clone().negate(), ev.hole.diameter, ev.time, { ...round, exit: true })
@@ -3095,9 +3095,9 @@ class Renderer implements DestructionRenderer {
   }
 
   /** A round's crater (or its scab, `exit`) in the wall of the tube of `pv` nearest the point (`craterTubeMesh`); false when `pv` is not drawn as a tube there. */
-  private craterTube(pv: PartVis, point: Vec3, diameter: number, exit: boolean): boolean {
+  private craterTube(pv: PartVis, point: Vec3, hole: Hole, exit: boolean): boolean {
     const mv = this.nearestMesh(pv, new this.THREE.Vector3(point[0], point[1], point[2]))
-    return !!mv && craterTubeMesh(this.THREE, mv, point, diameter, exit)
+    return !!mv && craterTubeMesh(this.THREE, mv, point, hole.diameter, exit, hole)
   }
 
   /**

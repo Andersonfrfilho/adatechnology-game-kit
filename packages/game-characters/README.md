@@ -59,3 +59,35 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   or is an estimate with its reason. The right side is the left mirrored in code.
 - `skeleton.buildSkeleton(measures)` and `skeleton.poseSkeleton(skeleton, pose, out)`: reference pose (y up, +z forward, left = +x), forward kinematics from swing-twist and
   hinge angles in degrees, clamped to the ranges (the swing to an elliptic cone); returns how many angles it clamped, no allocation per call.
+- Heavy solves in a worker (CLAUDE.md §14), both on the entry `@adatechnology/game-characters/worker-kinds` (and in the kit worker of `game-kit-defaults`):
+  `skeleton.groundKeysKind` (`characters.ground-keys`) solves a ground clip's keys for a body from its measures (0.05 s for a half crouch, 15 to 30 s for a belly crawl), and
+  `skeleton.ground.seedGroundKeys(skeleton, clip, keys)` hands them to the body's own skeleton (`groundKeysReady` says whether they are there); `skeleton.stageInteractionKind`
+  (`characters.stage-interaction`) stages an interaction named as plain data (`InteractionRef`: a catalogue id or a duel) for two bodies' measures, at a given distance or the
+  mean of what other interactions ask (`MeanDistance`), and `skeleton.interaction.stagedInteractionOf(interaction, skeletons, keys)` places the bodies and compiles the keys.
+  Lane `build`, `keep-waiting`; the same bytes as on the main thread (`tests/skeleton-worker-kinds.test.ts`, `checkTaskKind`).
+- Blows to the body (`skeleton/body-blows.ts`): `skeleton.guardLevelOf(pitchDeg)` and `skeleton.blowHeightOf(pitchDeg)` (looking down past `LOW_LOOK` degrees, the guard and the
+  punches go low); `skeleton.guardCoversBlow(level, height)` (the high guard covers the face, the low one the trunk); `skeleton.blowHeightFor(read)` (a high guard that stopped
+  `HIGH_GUARD_TESTS` face blow, or `FACE_BLOCKS_TO_GO_LOW` face blows blocked in a row, send a fighter to the body), `skeleton.bodyLeadOf(reaching, last)` (it takes turns between the stomach and the ribs) and
+  `skeleton.bodyComboOf(strike)` (the body blow, then the other hand to the face); `skeleton.bodyBlowPointOf` (the stomach or the ribs on the trunk's front), `skeleton.lowGuardPoseOf`
+  (elbows on the flanks, forearms over the stomach, solved by reach) and `skeleton.lowBlockPointOf` (where a body blow stops on the forearm); `skeleton.createBodyBlowLayer(skeleton)`
+  lays the reaction (`BODY_BLOW_REACTION`, degrees: to the stomach the trunk folds and the hips go back over still feet, to the ribs it bends over the side hit).
+- Kicks (`skeleton/kicks.ts`, `skeleton/kick-fight.ts`): the front kick, the side kick, the roundhouse and the standing foot sweep, with either leg from either guard (`KICK_CLIPS`,
+  `kickClipId(kind, leg, lead)`: `kick_front_R`, `kick_round_L_southpaw`...), each a clip made for the body's own skeleton by the inverse kinematics of both legs (`kickKeysOf`): the knee
+  armed, the leg out, the knee armed again, the foot down on its guard spot, the pelvis over the foot stood on all through and that foot turning on its ball (degrees; the hips stay nearly
+  square because the hip abducts 40 degrees at most, S8). `kickAnimationOf(skeleton, id)` reads one (solved on first use); `kickKeysKind` (`characters.kick-keys`, lane `build`, on the
+  `worker-kinds` entry and in the kit worker) solves it off the frame and `seedKickKeys` hands the keys to the body. Measured on motion capture (only numbers are kept: `KICK_MEASURED`):
+  the front kick takes 0.47 to 0.65 s, the ball of the foot at 0.61 to 0.82 of the stature, reaching about 0.6 of it, the toes at 10 to 13 m/s; the side kick about 0.8 s, the heel at about
+  0.74; the roundhouse 0.74 to 0.83 s, the foot at 0.71 to 0.91, the foot stood on turning 27 to 111 degrees; every kick goes from the knee armed to its extension in about 0.1 s and back in
+  0.3 to 0.6 s; the sweep is held to ACCAD G12 (a crescent kick: the foot about 0.12 m off the floor at 10.6 m/s), and a swept body falls with its pelvis under 45 % of its stature in about
+  0.27 s (CMU 90_17, 90_18). Sources: CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu; The 100STYLE Dataset - Ian Mason (CC BY 4.0); ACCAD Open Motion Project, Ohio State
+  (CC BY 3.0). In a fight: `createKickLeg(skeleton, leg, kind)` aims a kick as its clip plays (the hip and the knee, and a glide of the body of up to `KICK_GLIDE` along the floor for what
+  the leg cannot do), `kickTargetOf(kind, low)` with `kickLooksLow(eye, pitch, distance, hip)` picks the trunk, the ribs (the roundhouse), the thigh (the look meets the opponent under its
+  hips) or the loaded foot (the sweep, `sweptFootOf`), and `kickTargetPointOf` puts it on the opponent's body; `kickDefencesOf`/`kickDefenceOf(kind, target, roll)` meet it on the forearm,
+  the raised shin (`kickCheckPoseOf`), a step back or aside (`stepAsideOf`), the lifted foot, or take it (`KICK_TAKEN`); `createKickReactionLayer` lays a kick taken (folded over the trunk,
+  bent over the ribs, the leg giving, the swept leg carried out: `KICK_LEG_REACTION`, `KICK_PUSH`); `sweepOutcomeOf(weightOnFoot, luck)` trips a body or takes it down, and
+  the generic fall takes it down. Tests: `tests/kicks.test.ts`.
+- Falls and staggers (`skeleton/falls.ts`), one contract for every cause that takes a body off its feet: `fallOf(skeleton, { direction, cause, energy })` answers a `FallPlan` (the ground clips
+  `FALL_CLIPS`: `lie_down` then `get_up`, the way down played at `fallRateOf(skeleton)`, lying `FALL_LIE` s) and `staggerOf(request, leg?)` the stumble a body recovers from (`StaggerPlan`: angles
+  for the leg that goes, the other and the trunk, and its seconds). Causes: `sweep` (made), `shove`, `knockout`, `bump` (the contract's, answering null until they are made: `FALL_CAUSES_MADE`).
+  Held to CMU 90_17 and 90_18 (`FALL_MEASURED`: the pelvis under 45 % of the stature about 0.27 s after the body leaves its feet); `fallReady` says whether a body's fall clips are there (solve
+  them off the frame with `groundKeysKind`). The ground clips have no backward fall yet: every fall goes face first.

@@ -47,6 +47,7 @@
   },
   "dependencies": {
     "@adatechnology/game-audio": "workspace:^",
+    "@adatechnology/game-characters": "workspace:^",
     "@adatechnology/game-characters-people": "workspace:^",
     "@adatechnology/game-contracts": "workspace:^",
     "@adatechnology/game-crowd": "workspace:^",

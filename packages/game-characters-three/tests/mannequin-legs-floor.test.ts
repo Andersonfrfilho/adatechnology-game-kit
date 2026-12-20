@@ -1,10 +1,10 @@
 import { writeFileSync } from 'node:fs'
 
 import { skeleton as pure } from '@adatechnology/game-characters'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 
 import { crossingTable, measureInterpenetration, unknownCrossings } from './helpers/interpenetration'
-import type { Body } from './helpers/interpenetration'
+import type { Body, Crossing } from './helpers/interpenetration'
 import { LEG_PAIRS, ROW_BODIES, SEQUENCES, boneLegScene, skinScene } from './helpers/mannequin-volumes'
 
 /**
@@ -40,17 +40,26 @@ describe('legs through legs and the body through the floor', () => {
     expect(unknownCrossings(rows, {})).toEqual([])
   }, 600_000)
 
-  it('skin: the drawn legs cross nowhere outside the known set, and nothing is under the floor', () => {
-    const rows = measureInterpenetration({
-      bodies: ROW_BODIES,
-      sequences: SEQUENCES,
-      rate: RATE,
-      scene: skinScene,
-      pairs: [...LEG_PAIRS, ['footL', 'footR'], ['shankL', 'footR'], ['footL', 'shankR'], ['skin', 'floor']],
-      tolerance: (body, pair) => (pair[1] === 'floor' ? FLOOR_TOLERANCE : press(body, [pair[0].startsWith('foot') ? 'shank' : pair[0], pair[1].startsWith('foot') ? 'shank' : pair[1]])),
+  // one test per body (every body in one test held the worker for minutes on CI, past the 60 s vitest gives its own RPC); the table, when asked, gathers them all
+  describe('skin: the drawn legs cross nowhere outside the known set, and nothing is under the floor', () => {
+    const all: Crossing[] = []
+    afterAll(() => {
+      if (TABLE) writeFileSync(`${TABLE}.skin.md`, crossingTable(all, 'b'))
     })
-    if (TABLE) return writeFileSync(`${TABLE}.skin.md`, crossingTable(rows, 'b'))
-    expect(unknownCrossings(rows.filter((row) => !row.pair.endsWith('floor')), KNOWN_SKIN)).toEqual([])
-    expect(unknownCrossings(rows.filter((row) => row.pair.endsWith('floor')), KNOWN_FLOOR)).toEqual([])
-  }, 1_800_000)
+
+    it.each(ROW_BODIES.map((body) => [body.id, body] as const))('%s', (_id, rowBody) => {
+      const rows = measureInterpenetration({
+        bodies: [rowBody],
+        sequences: SEQUENCES,
+        rate: RATE,
+        scene: skinScene,
+        pairs: [...LEG_PAIRS, ['footL', 'footR'], ['shankL', 'footR'], ['footL', 'shankR'], ['skin', 'floor']],
+        tolerance: (body, pair) => (pair[1] === 'floor' ? FLOOR_TOLERANCE : press(body, [pair[0].startsWith('foot') ? 'shank' : pair[0], pair[1].startsWith('foot') ? 'shank' : pair[1]])),
+      })
+      all.push(...rows)
+      if (TABLE) return
+      expect(unknownCrossings(rows.filter((row) => !row.pair.endsWith('floor')), KNOWN_SKIN)).toEqual([])
+      expect(unknownCrossings(rows.filter((row) => row.pair.endsWith('floor')), KNOWN_FLOOR)).toEqual([])
+    }, 1_800_000)
+  })
 })

@@ -19,12 +19,40 @@ export interface RoomAvatarItemUse {
   readonly hand?: 'L'
 }
 
+/**
+ * The speeds a body walks, runs and walks crouched at, m/s (`RoomAvatar.gaits`), and, left out when it goes at the same speed every way, the share of them it goes backwards and sideways at (walking and
+ * running): a body goes slower back and to the side than forward, by the gait of its own clips. The room slows the player by the direction of the keys against the view: straight ahead is 1, straight
+ * back `backward`, straight across `sideways`, a diagonal in between (the speed envelope is an ellipse through those, `directionFactorOf`).
+ */
+export type RoomAvatarGaits = {
+  readonly walk: number
+  readonly run: number
+  readonly crouchWalk: number
+  readonly backward?: { readonly walk: number; readonly run: number }
+  readonly sideways?: { readonly walk: number; readonly run: number }
+}
+
+/**
+ * The share of the gait's speed the player goes at when the keys ask `forward` (W minus S) and `right` (D minus A): 1 for a body without direction factors, and else the ellipse through 1 ahead, `backward`
+ * behind and `sideways` across (`1 / hypot(forward / ahead, right / across)` on the unit direction). Crouched, the room's own speed stands.
+ */
+export const directionFactorOf = (gaits: RoomAvatarGaits | null, running: boolean, forward: number, right: number): number => {
+  if (!gaits || (!gaits.backward && !gaits.sideways) || (!forward && !right)) return 1
+  const kind = running ? 'run' : 'walk'
+  const length = Math.hypot(forward, right)
+  const ahead = forward < 0 ? (gaits.backward?.[kind] ?? 1) : 1
+  const across = gaits.sideways?.[kind] ?? 1
+  return 1 / Math.hypot(forward / length / ahead, right / length / across)
+}
+
 /** What the room tells the avatar every frame. */
 export interface RoomAvatarState {
   /** Ground speed of the player, m/s (from the movement of the feet, jumps ignored). */
   speed: number
   /** Shift held. */
   running: boolean
+  /** The feet are off the floor: a jump or a fall (not a ladder, not flying). An avatar plays its jump and its landing by it; left out, on the floor. */
+  airborne?: boolean
   crouch: boolean
   /** How deep the body squats for a hand reaching low, 0 standing to 1 the deepest (`REACH.squat` of game-player). */
   squat?: number
@@ -85,6 +113,18 @@ const ROOM_BODY_SLOTS: ReadonlySet<string> = new Set<RoomBodySlot>(['hip', 'belt
 
 export const isRoomBodySlot = (name: string): name is RoomBodySlot => ROOM_BODY_SLOTS.has(name)
 
+/**
+ * A blow that landed on the player's body (`TestRoom.strikePlayer`): the way it went (world, a unit vector: from the striker's shoulder to its fist), how hard (0 a touch to 1 a full blow) and where
+ * it landed (`face`, `jaw`, `chin`, `chest`, `stomach`, `ribsL`, `ribsR`...; left out, the face). `fold`: the blow folds the body over it (one to the stomach): the head drops with the trunk instead
+ * of snapping along the blow, so the first-person view jolts down.
+ */
+export interface RoomBodyHit {
+  readonly direction: readonly [number, number, number]
+  readonly strength: number
+  readonly place?: string
+  readonly fold?: boolean
+}
+
 /** A body the room can show. The room puts `root` at the player's feet turned to where the player looks: the body's front is +z (as the catalogue items'), so `rotation.y` is the player's yaw plus pi. */
 export interface RoomAvatar {
   root: THREE_NS.Object3D
@@ -128,6 +168,16 @@ export interface RoomAvatar {
    * for it when something stands closer to the middle than the eye. Without it the room slides the eye straight back toward the middle at its height.
    */
   eyeWithin?(ahead: number, out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /**
+   * How far the view may pitch while this body is set, radians from the level (`down` below it, `up` above it): the body's own anatomy (the neck, the head and the eyes), so the view
+   * never goes where the body would show its inside. The room keeps `player.pitch` within it (a seat's own limits still rule while seated). Left out, the room's default (about 86 degrees each way).
+   */
+  pitchRange?(): { readonly down: number; readonly up: number }
+  /**
+   * True when this body draws its own arms in the first-person view (its arms are seen from its eyes and play its blows): the room then never draws the page's first-person arms
+   * (`RoomOptions.firstPersonArms`) while it is worn, so no second pair of arms plays a blow over the body's. Left out, the page's arms are the ones of the view.
+   */
+  readonly ownArms?: boolean
   /** Hides the head and neck from `camera` while the view is `first` (shadows, mirrors and other cameras keep seeing them). */
   setView?(mode: CameraMode, camera: THREE_NS.Object3D | null, options?: { readonly arms?: boolean }): void
   /**
@@ -135,6 +185,18 @@ export interface RoomAvatar {
    * before the blow lands (`strikeClips`); an avatar without `strike`, or one that answers null, gets the blow at the click.
    */
   strike?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): number | null
+  /**
+   * Raises (`on`) or lowers the body's bare-handed guard: the room's right button held with nothing in the hands and no weapon or tool (bare hands) raises it while held, instead of grabbing.
+   * Answers whether the body took it (false: the right button grabs as without it). Left out, the right button grabs.
+   */
+  guard?(on: boolean): boolean
+  /** A blow landed on the body (`TestRoom.strikePlayer`): the body plays its hit reaction (a flinch, a hand to the place hit), in both views. */
+  hitBy?(hit: RoomBodyHit): void
+  /**
+   * The ground speeds this body's own gaits cover with the feet on the floor (m/s): the walk, the run (Shift) and the crouched walk. While the body is set, the player walks at
+   * them instead of the room's own, so the walk key walks and Shift runs. Left out (or null), the room's speeds.
+   */
+  gaits?(): RoomAvatarGaits | null
   /** The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. */
   strikePhases?(clipId: string): BlowPhases | null
   /**

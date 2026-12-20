@@ -28,6 +28,12 @@ import { STRIKE_HEAD_TARGETS, handGeometryOf, handTargets, slotNamesOf, strikeTr
  * `checkInteraction`: a duel is checked over the grid of bodies like any interaction.
  */
 export type DuelDefence = 'receive' | 'block' | 'dodge'
+/**
+ * What the defender stands in before the strike: `guard` (the duel's own, two fighters with their hands up) or `relaxed` (someone standing about, taking the hit from the rest pose,
+ * hands down: the strike's reaction alone). Only taking the hit is relaxed: a block raises the forearms and a dodge turns the trunk with the arms in the guard's place (from hands down
+ * the wrist went 4 cm into the trunk), so both keep the guard.
+ */
+export type DuelStance = 'guard' | 'relaxed'
 export type DuelDefenceChoice = DuelDefence | 'auto'
 /** The strikes a duel throws: the fist strikes of the catalogue that play from the guard. */
 export const DUEL_ATTACKS: readonly string[] = ['jab', 'punch_right', 'hook', 'uppercut', 'shove_two_hands']
@@ -61,6 +67,13 @@ const REACTION = duelTiming.reaction as Readonly<Record<SkillLevel, Timing>>
 const MOVE = duelTiming.move as Readonly<Record<'block' | 'dodge', Timing>>
 const ENERGY = duelTiming.energy as unknown as Readonly<Record<string, number>>
 
+/** The seconds a defender of `skill` takes to start answering a strike (`clips/duel-timing.json`: the first thing it sees is the set-up). */
+export const duelReactionOf = (skill: SkillLevel): number => REACTION[skill].ms / 1000
+/** The seconds a defence takes to be in place once it starts (`clips/duel-timing.json`). */
+export const duelMoveOf = (defence: 'block' | 'dodge'): number => MOVE[defence].ms / 1000
+/** Where `attack` lands (`face`, `jaw`, `chin`, `chest`), how it is dodged (`slip`, `duck`, `pull`) and blocked (`glove`, `forearm`), or undefined for a strike the duel does not throw. */
+export const strikeKindOf = (attack: string): { readonly target: StrikeTarget; readonly dodge: 'slip' | 'duck' | 'pull'; readonly block: 'glove' | 'forearm' } | undefined => STRIKE_OF[attack]
+
 /** The guard before the set-up, seconds (declared: one breath of the guard idle, so the duel starts on the guard and shows it). */
 const LEAD = 0.5
 /** A dodged fist's skin keeps this far off the head through the whole strike, metres (declared: a slip that leaves the fist brushing the head is not a dodge). */
@@ -91,6 +104,8 @@ const STAGGER_PER_PUSH = 0.16
 const STAGGER_MAX = 0.24
 /** The stagger: the rear foot steps back from `rear[0]` to `rear[1]` after the contact, the front foot follows; the guard comes back; the body steps in again (seconds, declared). */
 const STAGGER = { rear: [0.1, 0.38], front: [0.38, 0.66], settle: 0.95, inFront: [1.0, 1.28], inRear: [1.28, 1.56], end: 1.75 } as const
+/** The share of the stagger's step a relaxed defender takes (declared: from straight legs, a shorter shuffle that the legs reach). */
+const RELAXED_STEP = 0.45
 /** After a block or a dodge the body is back in the guard this long after the attack is (declared). */
 const RECOVER = 0.3
 /** The duel ends this long after the attacker is back in its guard (declared: a breath of the guard). */
@@ -527,7 +542,7 @@ const dodgeReachOf = (self: Skeleton, partner: Skeleton, guard: Float64Array, an
  * The duel of `attack` (an id of `DUEL_ATTACKS`) answered by `defence`, at `skill` (both bodies' timing): an interaction of two roles, the attacker and the defender, to stage
  * and check as any other. `auto` is resolved here (`autoDefenceOf`).
  */
-export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice, skill: SkillLevel = DEFAULT_SKILL): BodyInteraction {
+export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice, skill: SkillLevel = DEFAULT_SKILL, stance: DuelStance = 'guard'): BodyInteraction {
   const strike = STRIKE_OF[attack]
   if (!strike) throw new Error(`duelInteraction: ${attack} is not a duel strike (${DUEL_ATTACKS.join(', ')})`)
   const defence = defenceChoice === 'auto' ? autoDefenceOf(attack, skill) : defenceChoice
@@ -562,12 +577,14 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
   const staggerOf = (self: Skeleton, partner: Skeleton): { steps: FootStep[]; off: [number, number][]; push: number } => {
     const push = (ENERGY[attack] ?? 1) * Math.max(MASS_SHARE.min, Math.min(MASS_SHARE.max, partner.measures.mass / self.measures.mass))
     if (defence !== 'receive' || push < STAGGER_FROM) return { steps: [], off: [], push }
-    const length = Math.min(STAGGER_MAX, STAGGER_PER_PUSH * push)
+    // from the rest pose the legs are straight (no knee bent as in the guard), so the steps are shorter: the foot stepping in lands within the centimetre
+    const length = Math.min(STAGGER_MAX, STAGGER_PER_PUSH * push) * (stance === 'relaxed' ? RELAXED_STEP : 1)
     // back along the blow; a hook also pushes to the side away from the fist
     const bx = strike.target === 'jaw' ? -side * 0.5 * length : 0
     const bz = -length
     const c = phases.contact
-    const rearFoot = rearFootOf(self)
+    // from the rest pose (the feet side by side) the foot that goes back first is the left, which the solver plants within the centimetre
+    const rearFoot: HandSide = stance === 'relaxed' ? 'left' : rearFootOf(self)
     const frontFoot: HandSide = rearFoot === 'left' ? 'right' : 'left'
     const steps: FootStep[] = [
       { foot: rearFoot, from: round(c + STAGGER.rear[0]), to: round(c + STAGGER.rear[1]), by: [bx, bz] },
@@ -585,7 +602,9 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
   }
 
   const defenderKeys = (self: Skeleton, partner: Skeleton): SequenceKey[] => {
-    const base = guardKeys(0, duration)
+    const relaxed = stance === 'relaxed' && defence === 'receive'
+    // relaxed: the rest pose (no fighting stance): the hit's reaction alone moves it
+    const base: SequenceKey[] = relaxed ? [{ t: 0, angles: {} }, { t: duration, angles: {} }] : guardKeys(0, duration)
     const compiled = compileSequence(self, { id: 'duel.guard', name: DUEL_NAME, duration, keys: base })
     const guardAtContact = createPose(self)
     samplePose(compiled, phases.contact, guardAtContact)
@@ -614,7 +633,7 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
       }
       // the guard that lets it through: the gloves beside the cheeks, out of the line (under a hook, the glove on its side dropped to the chest), from the start
       const open: Angles = {}
-      for (const own of ['left', 'right'] as const) {
+      for (const own of relaxed ? [] : (['left', 'right'] as const)) {
         const where: GloveAt = strike.target === 'jaw' && (own === 'left') === side > 0 ? 'low' : 'open'
         Object.assign(open, gloveAnglesOf(self, guardAtContact, own, where, side))
       }

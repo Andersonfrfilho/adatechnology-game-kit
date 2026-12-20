@@ -38,9 +38,11 @@ const STEP = 0.05
 
 /**
  * A solver for `slots` (`joint.axis` names) and `points` of one skeleton. `avoid` lists the indices of the points that must keep out of the `depthOf` volume of a solve
- * (the elbow, the forearm, the hand and the fingertips of an arm that goes around a partner).
+ * (the elbow, the forearm, the hand and the fingertips of an arm that goes around a partner). `stand` false poses the body at the pose's own root height instead of on its sole
+ * (`poseSkeleton`'s `stand`): the legs are solved under a pelvis held where the caller puts it (standing, bending one leg only hands the body to the other foot, so a pelvis that both
+ * legs have to bend to lower does not come down).
  */
-export function createReachSolver(skeleton: Skeleton, slotNames: readonly string[], points: readonly ReachPoint[], avoid: readonly number[] = []): ReachSolver {
+export function createReachSolver(skeleton: Skeleton, slotNames: readonly string[], points: readonly ReachPoint[], avoid: readonly number[] = [], stand = true): ReachSolver {
   const slots = Int32Array.from(
     slotNames.map((name) => {
       const [joint, axis] = name.split('.') as [string, string]
@@ -75,7 +77,7 @@ export function createReachSolver(skeleton: Skeleton, slotNames: readonly string
   const world = new Float64Array(points.length * 3)
 
   const pointsAt = (pose: Float64Array, out: Float64Array): void => {
-    poseSkeleton(skeleton, pose, posed)
+    poseSkeleton(skeleton, pose, posed, stand)
     const { position, orientation } = posed
     for (let k = 0; k < points.length; k++) {
       const j = joints[k]!
@@ -152,7 +154,7 @@ export function createReachSolver(skeleton: Skeleton, slotNames: readonly string
 
   /** Copies the angles `poseSkeleton` used (clamped into range) back into the slots of `pose`. */
   const keepClamped = (pose: Float64Array): void => {
-    poseSkeleton(skeleton, pose, posed)
+    poseSkeleton(skeleton, pose, posed, stand)
     for (let s = 0; s < n; s++) pose[slots[s]!] = posed.angles[slots[s]!]!
   }
 

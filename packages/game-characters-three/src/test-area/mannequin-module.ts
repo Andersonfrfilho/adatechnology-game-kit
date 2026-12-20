@@ -5,18 +5,48 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 import { CHEST_PROFILES, PROFILES_BY_SEX } from '../mannequin/chest-profiles'
 import type { ChestProfile } from '../mannequin/chest-profiles'
 import { createHeldRig } from '../mannequin/held-tool-rig'
+import { createObstacleStage, isObstacleMoveId } from './mannequin-obstacle'
+import type { MannequinObstacles } from './mannequin-obstacle'
 import type { HeldRig } from '../mannequin/held-tool-rig'
 import type { MannequinTools, ToolChoice } from '../mannequin/held-tool'
 import { HRA_ANATOMY_CREDIT } from '../mannequin/anatomy/credits'
 import { ANATOMY_CREDITS, BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
+import { ASSISTED_ACTIONS, ASSISTED_PREFIX, ASSISTED_SWAP, assistedDistanceRefs, assistedPhaseOf } from './assisted'
 import { groundSweepOf, jointReachOf, rowCentres } from './mannequin-layout'
+import { createOffFrame } from './off-frame'
+import { createMannequinPlay } from './mannequin-play'
+import type { MannequinPlay, MannequinPlayerSlot } from './mannequin-play'
 import { MANNEQUIN_BODY_GROUPS, mannequinGridOf, mannequinMeasuresOf, mannequinRowOf } from './mannequin-bodies'
 import type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
 import { rankedRatiosOf } from './ranked-ratios'
 import type { THREE_NS, Three } from '../three'
 
 export const MANNEQUIN_AREA_ID = 'mannequin_area'
+/** The bench's button that enters and leaves the play mode, and its choice of the player's body. */
+export const PLAY_TOGGLE = 'play'
+export const PLAY_BODY = 'play_body'
+/** The bench's button (and the 0 key) that gives the room its old body back to compare with the mannequin, and back. */
+export const OLD_BODY_TOGGLE = 'old_body'
+/** The keys that do the same from the keyboard, on both areas of the characters page: the 0 of the digit row (the other digits throw the strikes) and of the numpad. */
+const OLD_BODY_KEYS: readonly string[] = ['Digit0', 'Numpad0']
+
+/** Calls `then` on a press of one of the keys `codes` anywhere on the page but in a text field, the room not seeing it; answers what takes the listener off, or null where there is no page. */
+const listenFor = (codes: readonly string[], then: () => void): (() => void) | null => {
+  const target = globalThis as { addEventListener?: (type: string, listener: (event: KeyboardEvent) => void, capture: boolean) => void; removeEventListener?: (type: string, listener: (event: KeyboardEvent) => void, capture: boolean) => void }
+  if (!target.addEventListener || !target.removeEventListener) return null
+  const listener = (event: KeyboardEvent): void => {
+    const from = event.target as { tagName?: string; isContentEditable?: boolean } | null
+    if (!codes.includes(event.code) || event.ctrlKey || event.metaKey || event.altKey) return
+    if (from && (from.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(from.tagName ?? ''))) return
+    // the room's 0 picks the tenth tool: here the key is this one's alone
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (!event.repeat) then()
+  }
+  target.addEventListener('keydown', listener, true)
+  return () => target.removeEventListener!('keydown', listener, true)
+}
 
 export { mannequinGridOf, mannequinMeasuresOf, mannequinRowOf, MANNEQUIN_BODY_GROUPS } from './mannequin-bodies'
 export type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
@@ -51,8 +81,8 @@ const BOARD_BEHIND = 0.9
 const BOARD_HEIGHT = 3.4
 
 const TEXT = {
-  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', skill: 'Skill (punch speed)', skills: { untrained: 'Untrained', trained: 'Trained' }, groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Complete mannequin', combined: 'Bones, muscles and organs', organs: 'Organs (and translucent bones)', muscles: 'Muscles (and bones)', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time', weapon: 'Weapon', hands: 'Hands', handed: 'Handedness', blow: 'Blow', right: 'Right-handed', left: 'Left-handed', oneHand: 'One hand', twoHands: 'Two hands', nothing: 'none (this animation has no tool)', bodyA: 'Body A (interaction)', attack: 'Attack (fight)', defence: 'Defence (fight)', bodyB: 'Body B (interaction)', testGrid: 'Test the whole grid', grid: 'Grid check', anatomy_credits: 'Anatomy credits' },
-  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', skill: 'Habilidade (velocidade do soco)', skills: { untrained: 'Sem treino', trained: 'Treinado' }, groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Boneco completo', combined: 'Ossos, músculos e órgãos', organs: 'Órgãos (e ossos translúcidos)', muscles: 'Músculos (e ossos)', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência', weapon: 'Arma', hands: 'Mãos', handed: 'Lateralidade', blow: 'Golpe', right: 'Destro', left: 'Canhoto', oneHand: 'Uma mão', twoHands: 'Duas mãos', nothing: 'nenhuma (esta animação não usa ferramenta)', bodyA: 'Corpo A (interação)', attack: 'Ataque (luta)', defence: 'Defesa (luta)', bodyB: 'Corpo B (interação)', testGrid: 'Testar a grade inteira', grid: 'Teste da grade', anatomy_credits: 'Créditos da anatomia' },
+  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', skill: 'Skill (punch speed)', skills: { untrained: 'Untrained', trained: 'Trained' }, groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Complete mannequin', combined: 'Bones, muscles and organs', organs: 'Organs (and translucent bones)', muscles: 'Muscles (and bones)', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time', weapon: 'Weapon', hands: 'Hands', handed: 'Handedness', blow: 'Blow', right: 'Right-handed', left: 'Left-handed', oneHand: 'One hand', twoHands: 'Two hands', nothing: 'none (this animation has no tool)', bodyA: 'Body A (interaction)', attack: 'Attack (fight)', defence: 'Defence (fight)', bodyB: 'Body B (interaction)', testGrid: 'Test the whole grid', grid: 'Grid check', anatomy_credits: 'Anatomy credits', preparing: 'preparing', preparing_metric: 'Preparing' },
+  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', skill: 'Habilidade (velocidade do soco)', skills: { untrained: 'Sem treino', trained: 'Treinado' }, groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Boneco completo', combined: 'Ossos, músculos e órgãos', organs: 'Órgãos (e ossos translúcidos)', muscles: 'Músculos (e ossos)', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência', weapon: 'Arma', hands: 'Mãos', handed: 'Lateralidade', blow: 'Golpe', right: 'Destro', left: 'Canhoto', oneHand: 'Uma mão', twoHands: 'Duas mãos', nothing: 'nenhuma (esta animação não usa ferramenta)', bodyA: 'Corpo A (interação)', attack: 'Ataque (luta)', defence: 'Defesa (luta)', bodyB: 'Corpo B (interação)', testGrid: 'Testar a grade inteira', grid: 'Teste da grade', anatomy_credits: 'Créditos da anatomia', preparing: 'preparando', preparing_metric: 'Preparando' },
 } as const
 
 export type MannequinTestOptions = {
@@ -61,11 +91,25 @@ export type MannequinTestOptions = {
   readonly child?: MannequinChild
   /** The melee weapons and tools a body may hold in the animations that swing them (`createMannequinTools` of game-weapons-three): without it the bodies play those animations empty-handed. */
   readonly tools?: MannequinTools
+  /** What draws a solid of the 'Obstáculo' control (the page gives the kit's `wallPiece`); without it the area has no obstacle control. */
+  readonly obstacles?: MannequinObstacles
+  /** The room's player body (`TestRoom.setAvatar`, passed in by the page: the module imports no room): with it the area has a play mode ('Jogar' on the bench, `play`). */
+  readonly playerAvatar?: MannequinPlayerSlot
+  /**
+   * The mannequin is the room's body from the start, not only after 'Jogar': in this area the bodies about and the pair are laid and the player's body is the mannequin, in the
+   * areas given to `bodyIn` the player's body alone. The digit row throws the strikes and the actions (the room's tool bar gives way to them; 0 swaps in the old body, which has the tool bar back), the bench's 'Jogar' button becomes the button
+   * that gives the old body back to compare with. Needs `playerAvatar`.
+   */
+  readonly defaultBody?: boolean
 }
 export type MannequinTestModule = TestableModule & {
   /** For the room page and the checks: pauses at `seconds` of the sequence. */
   seek(seconds: number): void
   select(sequenceId: string): void
+  /** Picks the obstacle of the 'Obstáculo' control by id (`none`, `low_box`, `parapet`, `ledge`, `wall`, `beam`); a no-op in a module made without `obstacles`. */
+  setObstacle(id: string): void
+  /** The group that draws the obstacle, or null with none (for the checks). */
+  readonly obstacleGroup: import('three').Object3D | null
   /** The skill level the strikes play at (the area's "Habilidade" control), for the prints of each level. */
   setSkill(level: pure.SkillLevel): void
   durationOf(sequenceId: string): number
@@ -121,6 +165,15 @@ export type MannequinTestModule = TestableModule & {
   readonly interactionIds: readonly string[]
   /** Plays an interaction between bodies `a` and `b` of the grid (ids of `gridIds`; the current ones when left out) on the stage, in place of the stage body. */
   selectInteraction(id: string, a?: MannequinBodyId, b?: MannequinBodyId): void
+  /**
+   * The assisted mode: the two bodies of the pair wait in the rest pose, breathing, and this plays one action (an id of `assistedActionIds`) on them: the body that acts (A until
+   * `swapActor`) does it, the other answers, and both are back to the wait when it ends. Also what the bench's `act_<id>` buttons call.
+   */
+  act(actionId: string): void
+  swapActor(): void
+  readonly assistedActionIds: readonly string[]
+  /** The assisted mode as it is now (null outside it): the action, which body acts (`a` or `b`) and where in its time it is. */
+  readonly assisted: { readonly action: string; readonly actor: 'a' | 'b'; readonly phase: 'in' | 'play' | 'out' | 'idle'; readonly distance: number } | null
   /** The two bodies of the interaction on the stage, their staging (placements, animations) and the group that turns them, or null outside the category. */
   readonly pair: { readonly bodies: readonly Mannequin[]; readonly staged: pure.interaction.StagedInteraction; readonly group: THREE_NS.Group } | null
   /** Every body of every group once (the grid the interaction check runs on), by id. */
@@ -130,6 +183,21 @@ export type MannequinTestModule = TestableModule & {
    * (what the "test the whole grid" button does); resolves with one report per interaction.
    */
   checkGrid(ids?: readonly string[]): Promise<readonly pure.interaction.InteractionReport[]>
+  /**
+   * Resolves when nothing the area asked for is still being solved: the keys of the ground clip picked (`select`) for every body, and the staging of the interaction or action
+   * picked (`selectInteraction`, `act`). Those are solved off the frame (the page's worker coordinator, or one job per macrotask without one): until they come the bodies stand at
+   * rest and the status line says how many are ready. A check that reads the keys or the pair right after picking awaits it first.
+   */
+  ready(): Promise<void>
+  /** What is being solved now (`preparando 3/10`), or '' with nothing pending. */
+  readonly preparing: string
+  /** The play mode (the player walks as a mannequin among others and acts on the one in front), or null in a module made without `playerAvatar`. */
+  readonly play: MannequinPlay | null
+  /** The old body of the room instead of the mannequin (`defaultBody`), or the mannequin again: what the bench's button and the 0 key do. */
+  useOldBody(on: boolean): void
+  readonly oldBody: boolean
+  /** Makes the player's body the mannequin alone (no bodies about) while `area` is the open area: wraps its `area()`; `defaultBody` only. */
+  bodyIn(area: { area?: TestableModule['area'] }): void
 }
 
 /**
@@ -146,6 +214,12 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   let intimateParts = true
   const settings = { skill: pure.DEFAULT_SKILL as pure.SkillLevel, sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: BODY_LEVELS.length - 1, group: 'current' as MannequinBodyGroup, speed: 1, time: 0, paused: false, weapon: '', hands: 2 as 1 | 2, handed: 'R' as 'R' | 'L', blow: '' }
   let host: ModuleHost | null = null
+  /** The old body is the room's (`useOldBody`), so the mannequin is not put in. */
+  let oldBody = false
+  /** An area of another module that asked for the player's body alone is open (`bodyIn`). */
+  let bodyArea = false
+  /** Where the player ends once this area is opened (its view's eye): the bodies about are laid round the player only when it has got there. */
+  let awaitedAt: { x: number; z: number } | null = null
   /**
    * Whether the row and the stage are in the host's scene. The host attaches every module it loads, whichever area is open, so the bodies are laid only when the host opens
    * this module's area (`area()`) and taken away when it clears for another (`onClear`): another area of the same room never shows them.
@@ -201,16 +275,87 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     id === pure.interaction.DUEL_ID ? pure.interaction.duelInteraction(pairSettings.attack, pairSettings.defence, settings.skill) : (INTERACTIONS.find((entry) => entry.id === id) ?? INTERACTIONS[0]!)
   /** Whether the stage plays an interaction (the category `interactions` is picked). */
   let pairMode = false
+  /** The assisted mode (null outside it): the action pressed, when it was pressed on the pair's clock, which body takes which role and each body's wait pose (at rest, the head towards the other). */
+  let assist: { actionId: string; startedAt: number; order: number[]; idle: Float64Array[]; phase: 'in' | 'play' | 'out' | 'idle' } | null = null
+  /** The distance the pair keeps in the assisted mode, read once for these two bodies and skill (it asks the five strikes what they want). */
+  let assistDistance: { key: string; value: number } | null = null
+  let actorIsA = true
   let pair: { bodies: Mannequin[]; skeletons: pure.Skeleton[]; staged: pure.interaction.StagedInteraction; group: THREE_NS.Group; poses: Float64Array[]; posed: pure.PosedSkeleton[] } | null = null
+  /** The key of the staging the pair plays now (`StageWant.key`). */
+  let pairKey = ''
   /** The pair faces across x (seen side on from the front camera); `turn` turns the pair about the stage's centre on top of it. */
   const PAIR_YAW = Math.PI / 2
   let gridStatus = ''
-  const skeletonOf = (id: MannequinBodyId): pure.Skeleton => {
-    const body = MANNEQUIN_ROW.find((entry) => entry.id === id)!
-    return pure.buildSkeleton(measuresOfBody(body))
+  /** One skeleton per body, made once: the keys solved for a body (its ground clips) are cached on its skeleton, so the stage, the row and the pair share them. */
+  const SKELETONS = new Map<string, pure.Skeleton>()
+  const skeletonOfBody = (body: MannequinBody): pure.Skeleton => {
+    const key = JSON.stringify(body)
+    let made = SKELETONS.get(key)
+    if (!made) {
+      made = pure.buildSkeleton(measuresOfBody(body))
+      SKELETONS.set(key, made)
+    }
+    return made
+  }
+  const skeletonOf = (id: MannequinBodyId): pure.Skeleton => skeletonOfBody(MANNEQUIN_ROW.find((entry) => entry.id === id)!)
+
+  // ---- the heavy solves off the frame (CLAUDE.md §14): a ground clip's keys and an interaction's staging take 0.05 to 27 s a body ----------------------------------------
+  const offFrame = createOffFrame(() => host?.workers, 'mannequin area')
+  /** The fallback here solves on the area's own skeletons, reusing the postures a body already solved. */
+  const solveOff = offFrame.solve
+  /** The ground clips asked for each body and not back yet. */
+  const asked = new WeakMap<pure.Skeleton, Set<string>>()
+  /**
+   * How many of these bodies (each once) still lack the keys of the ground clip `id` (0 for an animation that is not a ground clip, or keys already there); the missing ones are
+   * asked for off the frame (once each), and the area moves on (`groundArrived`) as each comes back.
+   */
+  const askGround = (skeletons: readonly pure.Skeleton[], id: string): number => {
+    let missing = 0
+    for (const skeleton of new Set(skeletons)) {
+      if (!pure.ground.isGroundAnimation(animationById(skeleton, id)) || pure.ground.groundKeysReady(skeleton, id)) continue
+      missing++
+      let mine = asked.get(skeleton)
+      if (!mine) {
+        mine = new Set()
+        asked.set(skeleton, mine)
+      }
+      if (mine.has(id)) continue
+      mine.add(id)
+      const ids = mine
+      solveOff(
+        pure.groundKeysKind,
+        { measures: skeleton.measures, clip: id },
+        () => ({ clip: id, keys: (animationById(skeleton, id) as pure.ground.GroundAnimation).keys }),
+        () => settings.sequence === id,
+        (out) => {
+          pure.ground.seedGroundKeys(skeleton, out.clip, out.keys)
+          groundArrived()
+        },
+        () => ids.delete(id),
+      )
+    }
+    return missing
+  }
+  /** What the status line says while something is solved (`preparando 3/10`), '' with nothing pending. */
+  let preparing = ''
+  const setPreparing = (words: string): void => {
+    if (words === preparing) return
+    preparing = words
+    caption = ''
+  }
+  /** The status of the ground clip picked: how many of the bodies on show (the stage's and the row's, each once) have its keys. */
+  const groundStatus = (): void => {
+    if (pairMode) return
+    const bodies = [...new Set([...(stageSkeleton ? [stageSkeleton] : []), ...rowSkeletons])].filter((skeleton) => pure.ground.isGroundAnimation(animationById(skeleton, settings.sequence)))
+    const ready = bodies.filter((skeleton) => pure.ground.groundKeysReady(skeleton, settings.sequence)).length
+    setPreparing(ready < bodies.length ? `${text.preparing} ${ready}/${bodies.length}` : '')
   }
   // --- the animation catalogue: the category and the animation selectors read it; the demo sequences are one category of it -------------------------------
   const locale: 'en' | 'pt-BR' = options.locale === 'en' ? 'en' : 'pt-BR'
+  /** The obstacle in front of the stage body and the move that crosses it (the control 'Obstáculo'). */
+  const obstacle = options.obstacles ? createObstacleStage(options.obstacles, locale) : null
+  /** Why the stage body does not do the obstacle move (it stays at rest), or null. */
+  let notice: string | null = null
   const sequencesOf = (skeleton: pure.Skeleton): readonly pure.BodyAnimation[] => [...pure.bodyAnimationsOf(skeleton, settings.skill), ...pure.ground.groundAnimationsOf(skeleton)]
   /** The ground volume of a body and the clip when the animation puts the whole body on the floor, else null (the soles). */
   const floorOf = (skeleton: pure.Skeleton, animation: pure.BodyAnimation | pure.ground.GroundAnimation): GroundFloor | null =>
@@ -218,9 +363,12 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   /** The catalogue as the selectors list it (the sweep of every joint is the same animation in every body: its keys come from the shared ranges). */
   const CATALOGUE = sequencesOf(skeletonOf(settings.body))
   const sequenceIds = CATALOGUE.map((animation) => animation.id)
-  const categoryOf = (id: string): pure.AnimationCategory => CATALOGUE.find((animation) => animation.id === id)?.category ?? 'demo'
-  const animationOptions = (category: pure.AnimationCategory) =>
-    CATALOGUE.filter((animation) => animation.category === category).map((animation) => ({ id: animation.id, name: animation.name[locale] }))
+  const categoryOf = (id: string): pure.AnimationCategory => (isObstacleMoveId(id) ? 'locomotion' : (CATALOGUE.find((animation) => animation.id === id)?.category ?? 'demo'))
+  const animationOptions = (category: pure.AnimationCategory) => [
+    ...CATALOGUE.filter((animation) => animation.category === category).map((animation) => ({ id: animation.id, name: animation.name[locale] })),
+    // the moves that cross (or climb) the obstacle picked, listed with the locomotion
+    ...(category === 'locomotion' && obstacle ? obstacle.moves.map((move) => ({ id: move.id, name: move.name })) : []),
+  ]
   const categoryOptions = [
     ...pure.animationCategoriesIn(CATALOGUE).map((category) => ({ id: category, name: pure.ANIMATION_CATEGORIES[category][locale] })),
     { id: 'interactions', name: pure.ANIMATION_CATEGORIES.interactions[locale] },
@@ -228,7 +376,22 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   const interactionOptions = [...INTERACTIONS.map((interaction) => ({ id: interaction.id, name: interaction.name[locale] })), { id: pure.interaction.DUEL_ID, name: pure.interaction.DUEL_NAME[locale] }]
   const attackOptions = pure.interaction.DUEL_ATTACKS.map((attack) => ({ id: attack, name: CATALOGUE.find((animation) => animation.id === attack)?.name[locale] ?? attack }))
   const defenceOptions = pure.interaction.DUEL_DEFENCES.map((defence) => ({ id: defence, name: pure.interaction.DUEL_DEFENCE_NAMES[defence][locale] }))
-  const animationById = (skeleton: pure.Skeleton, id: string): pure.BodyAnimation => sequencesOf(skeleton).find((animation) => animation.id === id) ?? sequencesOf(skeleton)[0]!
+  const animationById = (skeleton: pure.Skeleton, id: string): pure.BodyAnimation => {
+    const all = sequencesOf(skeleton)
+    if (isObstacleMoveId(id)) return all.find((animation) => animation.id === 'idle') ?? all[0]!
+    return all.find((animation) => animation.id === id) ?? all[0]!
+  }
+  /** What the stage plays for `skeleton`: the obstacle move when it is the one picked (solved for the body, so the row, which would solve it for every body, plays the rest pose), else the animation. */
+  const stageAnimationOf = (skeleton: pure.Skeleton, id: string): pure.BodyAnimation => {
+    const kind = obstacle?.kindOf(id) ?? null
+    if (!kind || !obstacle) {
+      notice = null
+      return animationById(skeleton, id)
+    }
+    const made = obstacle.animationFor(skeleton, animationById(skeleton, id), kind)
+    notice = made?.notice ?? null
+    return made?.animation ?? animationById(skeleton, id)
+  }
   /** A category picked: the animation selector lists that category's animations and the first one plays. */
   const pickCategory = (category: pure.AnimationCategory): void => {
     if (category === 'interactions') return selectInteraction(pairSettings.interaction)
@@ -368,10 +531,33 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     const own = rowDepths[MANNEQUIN_ROW.findIndex((entry) => entry.id === settings.body)]
     return own === undefined ? 0 : Math.max(...rowDepths) + own
   }
+  /** Whether the row waits at rest for the keys of the ground clip picked (asked for off the frame). */
+  let rowPending = false
   const compileRow = (): void => {
-    rowCompiled = rowSkeletons.map((skeleton) => pure.compileSequence(skeleton, animationById(skeleton, settings.sequence)))
-    rowFloors = rowSkeletons.map((skeleton, i) => floorOf(skeleton, rowCompiled[i]!.sequence as pure.BodyAnimation))
+    // the stage's body first: its keys are the ones looked at
+    rowPending = askGround([...(MANNEQUIN_ROW.some((entry) => entry.id === settings.body) ? [skeletonOf(settings.body)] : []), ...rowSkeletons], settings.sequence) > 0
+    if (rowPending) {
+      rowCompiled = []
+      rowFloors = rowSkeletons.map(() => null)
+      row.forEach((mannequin, i) => mannequin.apply(rowRest[i]!))
+    } else {
+      rowCompiled = rowSkeletons.map((skeleton) => pure.compileSequence(skeleton, animationById(skeleton, settings.sequence)))
+      rowFloors = rowSkeletons.map((skeleton, i) => floorOf(skeleton, rowCompiled[i]!.sequence as pure.BodyAnimation))
+    }
     reserveRow()
+    groundStatus()
+  }
+  /** A body's keys came back: the row plays once every row body has them (laid again by the clip's travel, the stage in front of it), the stage body once it has its own. */
+  const groundArrived = (): void => {
+    if (!shown || pairMode) return
+    if (rowPending && askGround(rowSkeletons, settings.sequence) === 0) {
+      compileRow()
+      if (stage) stage.root.position.z = stageZOf()
+      if (stageSkeleton) label?.position.set(0, stageSkeleton.measures.stature + 0.3, stageZOf())
+      obstacle?.place(stageZOf(), yaw)
+    }
+    if (!compiled && stage) compileStage()
+    groundStatus()
   }
   /**
    * What each row body reserves, from the animation that is playing: the standing sweep and the skin, and the travel of the ground clip over the floor (a roll goes metres from the
@@ -556,14 +742,38 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     scene.add(stage.root)
     posed.value = pure.createPosedSkeleton(stageSkeleton)
     pose.value = pure.createPose(stageSkeleton)
-    compiled = pure.compileSequence(stageSkeleton, animationById(stageSkeleton, settings.sequence))
+    compileStage()
+    applyLayers()
+    applyLevel()
+  }
+  /**
+   * The stage body takes the animation picked: compiled now when its keys are there, else it stands at rest until they come back (`groundArrived`), with the weapon of the
+   * animation in its hands once it plays.
+   */
+  const compileStage = (): void => {
+    if (!stage || !stageSkeleton || !posed.value || !pose.value) return
+    stageRig?.dispose()
+    stageRig = null
+    settings.time = 0
+    const buildObstacle = (): void => {
+      if (obstacle && host) obstacle.build(host.THREE as Three, host.scene as THREE_NS.Object3D, stageSkeleton!, stageZOf(), yaw, obstacle.kindOf(settings.sequence) ?? obstacle.move)
+    }
+    if (askGround([stageSkeleton], settings.sequence) > 0) {
+      compiled = null
+      stageFloor = null
+      buildObstacle()
+      pose.value.set(pure.createPose(stageSkeleton))
+      pure.poseSkeleton(stageSkeleton, pose.value, posed.value)
+      stage.apply(posed.value)
+      groundStatus()
+      return
+    }
+    compiled = pure.compileSequence(stageSkeleton, stageAnimationOf(stageSkeleton, settings.sequence))
+    buildObstacle()
     stageFloor = floorOf(stageSkeleton, compiled.sequence as pure.BodyAnimation)
     compiledDuration = Math.max(1e-6, (compiled.sequence as pure.BodyAnimation).duration)
     settleTool()
     stageRig = holdRig(stageSkeleton, stage)
-    settings.time = 0
-    applyLayers()
-    applyLevel()
   }
 
   // The preview uses the guard's three-second breathing cycle and stays in phase when seeking.
@@ -573,25 +783,59 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       if (!settings.paused) settings.time += dt * settings.speed
       let words = ''
       const inhale = inhaleAt(settings.time)
-      for (let i = 0; i < pair.bodies.length; i++) {
+      if (assist) {
+        // the wait is the rest pose breathing, the head towards the other body; a press settles the bodies into the action's first pose, plays it and settles them back to the wait
+        const when = assistedPhaseOf(settings.time - assist.startedAt, pair.staged.interaction.duration)
+        assist.phase = when.phase
+        for (let i = 0; i < pair.bodies.length; i++) {
+          const role = assist.order.indexOf(i)
+          const pose = pair.poses[i]!
+          const idle = assist.idle[i]!
+          const sampled = pure.sampleSequence(pair.staged.compiled[role]!, when.local, pose)
+          for (let slot = 0; slot < pose.length; slot++) pose[slot] = idle[slot]! + (pose[slot]! - idle[slot]!) * when.weight
+          pure.poseSkeleton(pair.skeletons[i]!, pose, pair.posed[i]!)
+          pair.bodies[i]!.apply(pair.posed[i]!, inhale)
+          pair.bodies[i]!.setEyelids(sampled.lids)
+          if (role === 0 && when.phase === 'play') words = sampled.label
+        }
+      }
+      for (let i = 0; i < pair.bodies.length && !assist; i++) {
         const sampled = pure.sampleSequence(pair.staged.compiled[i]!, settings.time, pair.poses[i]!)
         pure.poseSkeleton(pair.skeletons[i]!, pair.poses[i]!, pair.posed[i]!)
         pair.bodies[i]!.apply(pair.posed[i]!, inhale)
         pair.bodies[i]!.setEyelids(sampled.lids)
         if (i === 0) words = sampled.label
       }
+      // while the action pressed is solved the caption says so
+      if (preparing) words = preparing
       if (words !== caption) {
         caption = words
         const interaction = pair.staged.interaction
-        if (host) drawLabel(host.THREE as Three, label, `${interaction.name[locale]}: ${interaction.captions[words]?.[locale] ?? words}`)
+        if (host) drawLabel(host.THREE as Three, label, preparing || `${interaction.name[locale]}: ${interaction.captions[words]?.[locale] ?? words}`)
       }
       return
     }
-    if (!stage || !compiled || !pose.value || !posed.value || !stageSkeleton) return
+    if (pairMode) {
+      // the pair's staging is solved off the frame: the stage is empty until it is back
+      if (preparing !== caption) {
+        caption = preparing
+        if (host) drawLabel(host.THREE as Three, label, preparing)
+      }
+      return
+    }
+    if (!stage || !pose.value || !posed.value || !stageSkeleton) return
+    if (!compiled) {
+      // the stage body stands at rest until its keys come back; the caption says how many bodies have theirs
+      if (preparing !== caption) {
+        caption = preparing
+        if (host) drawLabel(host.THREE as Three, label, preparing)
+      }
+      return
+    }
     if (!settings.paused) settings.time += dt * settings.speed
     const inhale = inhaleAt(settings.time)
     const { lids, label: words } = pure.sampleSequence(compiled, settings.time, pose.value)
-    pure.poseSkeleton(stageSkeleton, pose.value, posed.value, stageFloor === null)
+    pure.poseSkeleton(stageSkeleton, pose.value, posed.value, stageFloor === null ? pure.standOf(compiled.sequence) : false)
     if (stageFloor) pure.ground.placeGroundFrame(stageFloor.volume, stageFloor.animation, settings.time, posed.value)
     stageRig?.apply(pose.value, posed.value, stageRig.tool.motionOf(settings.blow) ?? null, share(settings.time))
     // Two footfalls per locomotion cycle, with a small delay after contact. Seeking samples the same deformation as playback.
@@ -601,21 +845,70 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     const sway = gait * Math.sin(phase - 0.35)
     stage.apply(posed.value, inhale, bounce, sway)
     stage.setEyelids(lids)
-    if (words !== caption) {
-      caption = words
+    // while the row waits for its keys the caption says how many bodies have theirs
+    const wanted = preparing || (notice ?? obstacle?.tooHigh() ?? words)
+    if (wanted !== caption) {
+      caption = wanted
       const animation = compiled.sequence as pure.BodyAnimation
-      if (host) drawLabel(host.THREE as Three, label, `${animation.name[locale] ?? animation.id}: ${pure.captionOf(animation, words, locale)}`)
+      if (host) drawLabel(host.THREE as Three, label, preparing || (notice ?? obstacle?.tooHigh() ?? `${animation.name[locale] ?? animation.id}: ${pure.captionOf(animation, words, locale)}`))
     }
-    if (!rowPlays) return
+    if (!rowPlays || rowPending) return
     for (let i = 0; i < row.length; i++) {
       const rowBody = row[i]!
       const rowLids = pure.samplePose(rowCompiled[i]!, settings.time, rowPoses[i]!)
-      pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!, rowFloors[i] === null)
+      pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!, rowFloors[i] === null ? pure.standOf(rowCompiled[i]!.sequence) : false)
       if (rowFloors[i]) pure.ground.placeGroundFrame(rowFloors[i]!.volume, rowFloors[i]!.animation, settings.time, rowPosed[i]!)
       rowRigs[i]?.apply(rowPoses[i]!, rowPosed[i]!, rowRigs[i]!.tool.motionOf(settings.blow) ?? null, share(settings.time))
       rowBody.apply(rowPosed[i]!, inhale, bounce, sway)
       rowBody.setEyelids(rowLids)
     }
+  }
+
+  /** The obstacle control: the move that crosses the obstacle is listed with the locomotion and plays; no obstacle (or none that a move crosses) takes the list back to the walk. */
+  const pickObstacle = (id: string): void => {
+    if (!obstacle || !obstacle.pick(id)) return
+    const THREE = host?.THREE as Three
+    const scene = host?.scene as THREE_NS.Object3D
+    const wasMove = isObstacleMoveId(settings.sequence)
+    host?.bench?.patch('sequence', { options: animationOptions(categoryOf(wasMove ? 'walk' : settings.sequence)) })
+    if (obstacle.moves.length > 0) select(obstacle.moves[0]!.id)
+    else if (wasMove) select('walk')
+    else if (host && shown) buildStage(THREE, scene)
+    caption = ''
+  }
+
+  // ---- the play mode: the player walks as a mannequin among others (the row, the stage and the board are put away meanwhile) ------------------------------------------------
+  const playMode: MannequinPlay | null = options.playerAvatar
+    ? createMannequinPlay({ locale, host: () => (shown || bodyArea || playMode?.active ? host : null), slot: options.playerAvatar, solve: solveOff, ready: offFrame.ready, grid: GRID, skeletonOf: skeletonOfBody, skill: () => settings.skill, animationOf: (skeleton, id) => (pure.isKickClip(id) ? (pure.kickKeysReady(skeleton, id) ? pure.kickAnimationOf(skeleton, id) : undefined) : sequencesOf(skeleton).find((animation) => animation.id === id)) })
+    : null
+  /** Shows or puts away what the area lays for its other modes: the row with its labels, the board, the stage body or pair, the caption and the obstacle. */
+  const setClutter = (visible: boolean): void => {
+    for (const object of [...row.map((mannequin) => mannequin.root), ...rowLabels, board, pair?.group, label, obstacle?.group]) if (object) object.visible = visible
+    if (stage) stage.root.visible = visible && !pairMode
+  }
+  const togglePlay = (): void => {
+    if (!playMode) return
+    if (playMode.active) playMode.exit()
+    else playMode.enter()
+    setClutter(!playMode.active)
+  }
+  const useOldBody = (on: boolean): void => {
+    if (!playMode || oldBody === on) return
+    oldBody = on
+    if (on && playMode.active) playMode.exit()
+    if (on && shown) setClutter(true)
+  }
+  /** `defaultBody`: puts the mannequin in as the room's body when this area is open (with the bodies about) or an area given to `bodyIn` is (alone). */
+  const keepBody = (): void => {
+    if (!options.defaultBody || !playMode || oldBody || playMode.active || !host) return
+    if (shown) {
+      // opening, the player is moved to the view after the area is laid: the bodies are laid round it where it ends
+      const player = host.player()
+      if (awaitedAt && Math.hypot(player.position[0] - awaitedAt.x, player.position[2] - awaitedAt.z) > 0.5) return
+      awaitedAt = null
+      playMode.enter()
+      setClutter(false)
+    } else if (bodyArea) playMode.enter(undefined, { crowd: false })
   }
 
   const onChange = (change: BenchChange): void => {
@@ -624,11 +917,20 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (change.kind === 'layer') return applyLayers()
     if (change.kind === 'action') {
       if (change.id === 'restart') settings.time = 0
+      if (change.id === PLAY_TOGGLE) return togglePlay()
+      if (change.id === OLD_BODY_TOGGLE) return useOldBody(!oldBody)
+      // in play the action buttons act on the body in front of the player, and the swap turns who acts
+      if (change.id === ASSISTED_SWAP) return playMode?.active ? playMode.toggleTheyAct() : swapActor()
+      if (change.id.startsWith(ASSISTED_PREFIX)) return void (playMode?.active ? playMode.act(change.id.slice(ASSISTED_PREFIX.length)) : act(change.id.slice(ASSISTED_PREFIX.length)))
       if (change.id === 'test_grid') void checkGrid()
       return
     }
     const value = change.value
     switch (change.id) {
+      case PLAY_BODY:
+        return playMode?.setBody(String(value))
+      case 'obstacle':
+        return pickObstacle(String(value))
       case 'category':
         return pickCategory(String(value) as pure.AnimationCategory)
       case 'sequence':
@@ -766,21 +1068,92 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     for (const body of pair.bodies) body.dispose()
     discardObject3D(pair.group)
     pair = null
+    pairKey = ''
+  }
+  /** The staging of an interaction for two bodies: the cache's key, the interaction, which body takes each role (`order[role]` is the pair's index) and the job that solves it. */
+  type StageWant = { readonly key: string; readonly interaction: pure.interaction.BodyInteraction; readonly order: readonly number[]; readonly job: pure.StageInteractionJob; readonly assisted: string | null }
+  /** The interactions staged, by `StageWant.key` (the interaction, the bodies in role order and the distance): a second press of the same action is instant. */
+  const stagedCache = new Map<string, pure.interaction.StagedInteraction>()
+  /** At most this many stagings are kept (the oldest goes first). */
+  const STAGED_KEPT = 48
+  const stagingAsked = new Set<string>()
+  /** The interaction an entry of the selector plays, as plain data (the staging in a worker): the fight is the duel of the attack and defence picked, at the skill picked. */
+  const refOf = (id: string): pure.InteractionRef =>
+    id === pure.interaction.DUEL_ID
+      ? { kind: 'duel', attack: pairSettings.attack, defence: pairSettings.defence, skill: settings.skill, stance: 'guard' }
+      : { kind: 'catalogue', id: (INTERACTIONS.find((entry) => entry.id === id) ?? INTERACTIONS[0]!).id }
+  const bodyIds = (): MannequinBodyId[] => [gridBody(pairSettings.a).id, gridBody(pairSettings.b).id]
+  /** The interaction picked in the selector, at the distance it declares, A in the first role. */
+  const declaredWant = (skeletons: readonly pure.Skeleton[]): StageWant => {
+    const ref = refOf(pairSettings.interaction)
+    return { key: JSON.stringify([ref, bodyIds(), 'declared']), interaction: interactionOf(pairSettings.interaction), order: [0, 1], job: { interaction: ref, measures: skeletons.map((skeleton) => skeleton.measures) }, assisted: null }
+  }
+  /** The action of the assisted mode, on the distance the pair keeps for every action (the mean the five strikes ask for), the acting body in the first role. */
+  const assistedWant = (skeletons: readonly pure.Skeleton[]): StageWant => {
+    const action = ASSISTED_ACTIONS.find((entry) => entry.id === assist!.actionId)!
+    const order = actorIsA ? [0, 1] : [1, 0]
+    const ids = bodyIds()
+    const distanceKey = `${ids[0]}|${ids[1]}|${settings.skill}`
+    const ref = action.refOf(settings.skill, pairSettings.defence)
+    const distance = assistDistance?.key === distanceKey ? assistDistance.value : { meanOf: assistedDistanceRefs(settings.skill), measures: skeletons.map((skeleton) => skeleton.measures) }
+    return {
+      key: JSON.stringify([ref, order.map((index) => ids[index]), distanceKey]),
+      interaction: action.interactionOf(settings.skill, pairSettings.defence),
+      order,
+      job: { interaction: ref, measures: order.map((index) => skeletons[index]!.measures), distance },
+      assisted: distanceKey,
+    }
+  }
+  /** The staging wanted, from the cache; or null, asked for off the frame (once), with `then` called when it is back. */
+  const stagedOrAsk = (want: StageWant, skeletons: readonly pure.Skeleton[], then: () => void): pure.interaction.StagedInteraction | null => {
+    const hit = stagedCache.get(want.key)
+    if (hit) return hit
+    setPreparing(`${text.preparing} 0/1`)
+    if (stagingAsked.has(want.key)) return null
+    stagingAsked.add(want.key)
+    solveOff(
+      pure.stageInteractionKind,
+      want.job,
+      () => {
+        const distance = want.job.distance
+        return pure.interaction.stagedKeysOf(
+          pure.interaction.stageInteraction(want.interaction, want.order.map((index) => skeletons[index]!), typeof distance === 'object' ? pure.meanDistanceOf(distance) : distance),
+        )
+      },
+      () => true,
+      (solved) => {
+        if (want.assisted && assistDistance?.key !== want.assisted) assistDistance = { key: want.assisted, value: solved.distance }
+        stagedCache.set(want.key, pure.interaction.stagedInteractionOf(want.interaction, want.order.map((index) => skeletons[index]!), solved))
+        if (stagedCache.size > STAGED_KEPT) stagedCache.delete(stagedCache.keys().next().value!)
+        // the status: another staging still asked for keeps it, a single body's clip shows its own
+        if (!pairMode) groundStatus()
+        else if (stagingAsked.size <= 1) setPreparing('')
+        then()
+      },
+      () => stagingAsked.delete(want.key),
+    )
+    return null
   }
   /** The two bodies of the interaction, staged by game-characters (placed, contacts solved against each other, heads turned), on the stage in place of the stage body. */
   const buildPair = (THREE: Three, scene: THREE_NS.Object3D): void => {
     clearPair(scene)
-    const interaction = interactionOf(pairSettings.interaction)
     const bodies = [gridBody(pairSettings.a), gridBody(pairSettings.b)]
-    const skeletons = bodies.map((body) => pure.buildSkeleton(measuresOfBody(body)))
-    const staged = pure.interaction.stageInteraction(interaction, skeletons)
+    const skeletons = bodies.map(skeletonOfBody)
+    const want = assist ? assistedWant(skeletons) : declaredWant(skeletons)
+    // the staging is solved off the frame: the stage stays empty until it is back
+    const staged = stagedOrAsk(want, skeletons, () => {
+      if (host && shown && pairMode && !pair) buildPair(host.THREE as Three, host.scene as THREE_NS.Object3D)
+    })
+    if (stage) stage.root.visible = false
+    if (!staged) return
+    pairKey = want.key
     const group = new THREE.Group()
     group.name = 'interaction-pair'
     group.position.set(0, 0, stageZOf())
     group.rotation.y = PAIR_YAW + yaw
     const mannequins = skeletons.map((skeleton, i) => {
       const mannequin = createMannequin(skeleton, { THREE, chestProfile: 'auto', hair: defaultHairOf(bodies[i]!) })
-      const placement = staged.participants[i]!.placement
+      const placement = staged.participants[want.order.indexOf(i)]!.placement
       mannequin.root.position.set(placement.x, 0, placement.z)
       mannequin.root.rotation.y = placement.yaw
       group.add(mannequin.root)
@@ -788,10 +1161,10 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     })
     scene.add(group)
     pair = { bodies: mannequins, skeletons, staged, group, poses: skeletons.map((skeleton) => pure.createPose(skeleton)), posed: skeletons.map((skeleton) => pure.createPosedSkeleton(skeleton)) }
-    if (stage) stage.root.visible = false
     label?.position.set(0, Math.max(...skeletons.map((skeleton) => skeleton.measures.stature)) + 0.3, stageZOf())
     caption = ''
     settings.time = 0
+    if (assist) play(staged, want.order)
     applyLayers()
     applyLevel()
     step(0)
@@ -800,9 +1173,70 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   const leavePair = (): void => {
     if (!pairMode) return
     pairMode = false
+    assist = null
+    setPreparing('')
     if (host) clearPair(host.scene as THREE_NS.Object3D)
     if (stage) stage.root.visible = true
     rowPlays = true
+  }
+  /**
+   * Stages the action pressed on the pair, on the distance the pair keeps (the bodies stay where they are): the acting body takes the first role. A staging not solved yet is
+   * asked for off the frame and the bodies wait at rest until it is back.
+   */
+  const restage = (): void => {
+    if (!pair || !assist) return
+    const want = assistedWant(pair.skeletons)
+    const staged = stagedOrAsk(want, pair.skeletons, () => {
+      // back: played if it is still the action wanted and the pair is not playing it already
+      if (pair && assist && pairKey !== want.key && assistedWant(pair.skeletons).key === want.key) restage()
+    })
+    if (!staged) {
+      // the wait until it is back: the rest pose of the bodies where they stand
+      if (assist.idle.length === 0) assist.idle = [0, 1].map((index) => pure.createPose(pair!.skeletons[index]!))
+      assist.startedAt = Number.NEGATIVE_INFINITY
+      assist.phase = 'idle'
+      return
+    }
+    pairKey = want.key
+    play(staged, want.order)
+  }
+  /** The pair plays a staging of the assisted mode: placed by it, from the wait. */
+  const play = (staged: pure.interaction.StagedInteraction, order: readonly number[]): void => {
+    if (!pair || !assist) return
+    order.forEach((index, role) => {
+      const { x, z, yaw } = staged.participants[role]!.placement
+      pair!.bodies[index]!.root.position.set(x, 0, z)
+      pair!.bodies[index]!.root.rotation.y = yaw
+    })
+    // the wait, by body: the rest pose (arms down, head and eyes straight: the bodies face each other, so they look at each other)
+    assist.idle = [0, 1].map((index) => pure.createPose(pair!.skeletons[index]!))
+    pair.staged = staged
+    assist.order = [...order]
+    assist.startedAt = settings.time
+    assist.phase = 'in'
+    caption = ''
+  }
+  /** The assisted mode: plays one action on the pair (entering the pair first when it is not on the stage). */
+  const act = (actionId: string): void => {
+    const action = ASSISTED_ACTIONS.find((entry) => entry.id === actionId)
+    if (!action) return
+    if (action.group === 'combat') {
+      pairSettings.attack = action.id
+      host?.bench?.patch('attack', { value: action.id })
+    }
+    const interactionId = action.group === 'combat' ? pure.interaction.DUEL_ID : action.id
+    if (assist) assist.actionId = action.id
+    else assist = { actionId: action.id, startedAt: 0, order: [0, 1], idle: [], phase: 'idle' }
+    if (pair) {
+      pairSettings.interaction = interactionId
+      host?.bench?.patch('sequence', { value: interactionId })
+      restage()
+    } else selectInteraction(interactionId)
+  }
+  /** Changes which body of the pair acts; the action in hand plays again with the roles turned. */
+  const swapActor = (): void => {
+    actorIsA = !actorIsA
+    if (assist && pair) restage()
   }
   /** Plays an interaction on the stage: the pair replaces the stage body and the row stands at rest beside it. */
   const selectInteraction = (id: string, a?: MannequinBodyId, b?: MannequinBodyId): void => {
@@ -820,6 +1254,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (b) pairSettings.b = b
     if (!pairMode) {
       pairMode = true
+      setPreparing('')
       host?.bench?.patch('category', { value: 'interactions' })
     }
     host?.bench?.patch('sequence', { options: interactionOptions, value: id })
@@ -880,11 +1315,13 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   /** Takes the row, the caption and the stage out of the host's scene (and its lights back): the host clears for another area, or the module is detached. */
   const hide = (): void => {
     if (!host || !shown) return
+    playMode?.exit()
     const scene = host.scene as THREE_NS.Object3D
     shown = false
     clearPair(scene)
     clearRow(scene)
     clearRigs()
+    obstacle?.clear(scene)
     if (stage) scene.remove(stage.root)
     stage?.dispose()
     stage = null
@@ -906,12 +1343,16 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     items: () => [],
     area: (): ModuleArea => {
       show()
-      return { placements: [], view: { eye: [0, 1.4, Math.max(VIEW_MIN_DISTANCE, (VIEW_DISTANCE_PER_HALF_WIDTH * rowExtent()) / 2 + stageZOf())], target: [0, 0.95, stageZOf() / 2] } }
+      const eye: [number, number, number] = [0, 1.4, Math.max(VIEW_MIN_DISTANCE, (VIEW_DISTANCE_PER_HALF_WIDTH * rowExtent()) / 2 + stageZOf())]
+      awaitedAt = { x: eye[0], z: eye[2] }
+      return { placements: [], view: { eye, target: [0, 0.95, stageZOf() / 2] } }
     },
     controls: (): ModuleControl[] => [
+      ...(playMode?.controls(PLAY_TOGGLE, PLAY_BODY, options.defaultBody ? { id: OLD_BODY_TOGGLE, name: language === 'en' ? 'Old body (compare) / mannequin · 0' : 'Corpo antigo (comparar) / boneco · 0' } : undefined) ?? []),
       { kind: 'number', id: 'level', name: text.level, min: 1, max: BODY_LEVELS.length, step: 1, default: BODY_LEVELS.length },
       { kind: 'choice', id: 'category', name: text.category, options: categoryOptions, default: categoryOf('walk') },
       { kind: 'choice', id: 'sequence', name: text.sequence, options: animationOptions(categoryOf('walk')), default: 'walk' },
+      ...(obstacle ? ([{ kind: 'choice', id: 'obstacle', name: language === 'en' ? 'Obstacle' : 'Obstáculo', options: obstacle.options, default: 'none' }] as ModuleControl[]) : []),
       { kind: 'choice', id: 'skill', name: text.skill, options: pure.SKILL_LEVELS.map((level) => ({ id: level, name: text.skills[level] })), default: pure.DEFAULT_SKILL },
       choice('group', text.groupOfBodies, MANNEQUIN_BODY_GROUPS, 'current'),
       choice('body', text.body, MANNEQUIN_ROW.map((entry) => entry.id), 'average_m'),
@@ -940,6 +1381,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       choice('body_b', text.bodyB, GRID.map((entry) => entry.id), pairSettings.b),
       { kind: 'choice', id: 'attack', name: text.attack, options: attackOptions, default: pairSettings.attack },
       { kind: 'choice', id: 'defence', name: text.defence, options: defenceOptions, default: pairSettings.defence },
+      ...ASSISTED_ACTIONS.map((action): ModuleControl => ({ kind: 'action', id: ASSISTED_PREFIX + action.id, name: `${action.group === 'combat' ? (locale === 'en' ? 'Fight' : 'Luta') : locale === 'en' ? 'Social' : 'Social'}: ${action.name[locale]}` })),
+      { kind: 'action', id: ASSISTED_SWAP, name: locale === 'en' ? 'Swap who acts (A/B)' : 'Trocar quem age (A/B)' },
       { kind: 'action', id: 'test_grid', name: text.testGrid },
     ],
     layers: (): ModuleLayer[] => (['axes', 'centre_of_mass', 'support', 'trails', 'grazing_side', 'grazing_top'] as const).map((id) => ({ id, name: text[id], default: false })),
@@ -948,6 +1391,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       { id: 'level_name', name: text.level_name, read: () => text.levels[levelId() as keyof typeof text.levels] ?? levelId() },
       { id: 'caption', name: text.caption, read: () => caption },
       { id: 'grid_check', name: text.grid, read: () => gridStatus },
+      // what is solved off the frame now (a ground clip's keys, a staging): '' with nothing pending
+      { id: 'preparing', name: text.preparing_metric, read: () => preparing },
+      ...(playMode ? [playMode.metric] : []),
       // CC BY 4.0 asks for the credit wherever the pieces are shown: the bones are BodyParts3D's
       { id: 'anatomy_credits', name: text.anatomy_credits, read: () => levelId() === 'organs' ? `${ANATOMY_CREDITS.attribution} · ${HRA_ANATOMY_CREDIT}` : ANATOMY_CREDITS.attribution },
     ],
@@ -995,9 +1441,14 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     get rowReaches() {
       return rowReaches
     },
+    setObstacle: pickObstacle,
+    get obstacleGroup() {
+      return obstacle?.group ?? null
+    },
     turn(next) {
       yaw = next
       for (const mannequin of [...row, ...(stage ? [stage] : [])]) mannequin.root.rotation.y = next
+      obstacle?.place(stageZOf(), next)
       if (pair) pair.group.rotation.y = PAIR_YAW + next
     },
     arrange(ids, spacing, labels = true) {
@@ -1066,24 +1517,57 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     },
     interactionIds: CHECKED.map((interaction) => interaction.id),
     selectInteraction,
+    act,
+    swapActor,
+    assistedActionIds: ASSISTED_ACTIONS.map((action) => action.id),
+    get assisted() {
+      return assist ? { action: assist.actionId, actor: actorIsA ? ('a' as const) : ('b' as const), phase: assist.phase, distance: assistDistance?.value ?? 0 } : null
+    },
     get pair() {
       return pair
     },
     gridIds: GRID.map((body) => body.id),
     checkGrid,
+    ready: offFrame.ready,
+    get preparing() {
+      return preparing
+    },
+    play: playMode,
+    useOldBody,
+    get oldBody() {
+      return oldBody
+    },
+    bodyIn(other) {
+      const open = other.area
+      if (!open || !options.defaultBody) return
+      other.area = (...args) => {
+        bodyArea = true
+        return open.call(other, ...args)
+      }
+    },
     get row() {
       return row
     },
     attach(lent) {
       host = lent
       const stopChange = lent.bench?.onChange(onChange)
+      const stopKey = options.defaultBody ? listenFor(OLD_BODY_KEYS, () => useOldBody(!oldBody)) : null
       const stopFrame = lent.onFrame((dt) => {
+        keepBody()
+        if (playMode?.active) return playMode.step(dt)
         if (!shown) return
         step(dt)
         if (dimmed.size > 0 || sun) applyGrazing()
       })
-      const stopClear = lent.onClear?.(hide)
+      const stopClear = lent.onClear?.(() => {
+        // the body alone of another area goes with it (this area's own goes in `hide`)
+        if (!shown) playMode?.exit()
+        bodyArea = false
+        awaitedAt = null
+        hide()
+      })
       return () => {
+        stopKey?.()
         stopChange?.()
         stopFrame()
         stopClear?.()

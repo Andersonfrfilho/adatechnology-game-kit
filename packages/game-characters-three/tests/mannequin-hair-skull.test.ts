@@ -94,10 +94,11 @@ describe('the hair stands off the skull everywhere, not only at its vertices', (
     mannequin.dispose()
   })
 
-  it.each(BODIES.map((body) => [body.name, body] as const))('every point of every face of every cut is clear of the skin, in every pose of the head, on "%s"', (_name, body) => {
+  // one test per body and cut (every cut of a body in one test held the worker past the 60 s vitest gives its own RPC on CI)
+  describe.each(BODIES.map((body) => [body.name, body] as const))('every point of every face of every cut is clear of the skin, in every pose of the head, on "%s"', (_name, body) => {
     const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build }))
-    let [least, leastAt] = [Infinity, '']
-    for (const style of STYLES) {
+    it.each(STYLES)('%s', (style) => {
+      let [least, leastAt] = [Infinity, '']
       const mannequin = createMannequin(skeleton, { THREE, hair: style })
       const head = mannequin.nodes.get('head')!
       const mesh = head.getObjectByName('hair')!.children[0] as THREE.Mesh
@@ -135,7 +136,7 @@ describe('the hair stands off the skull everywhere, not only at its vertices', (
         if (worst < least) [least, leastAt] = [worst, `${style}, head ${pose}: the face at ${where} is ${(worst * 1000).toFixed(2)} mm from the skin`]
       }
       mannequin.dispose()
-    }
-    expect(least, leastAt).toBeGreaterThanOrEqual(CLEARANCE)
-  }, 600_000)
+      expect(least, leastAt).toBeGreaterThanOrEqual(CLEARANCE)
+    }, 600_000)
+  })
 })

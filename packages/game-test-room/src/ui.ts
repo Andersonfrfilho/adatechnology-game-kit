@@ -137,6 +137,10 @@ export interface RoomUi {
   /** The hold timer around the crosshair, 0 to 1; null hides it. Called every frame while it runs. */
   holdRing(value: number | null): void
   toast(text: string): void
+  /** Flashes the edge of the screen red (a blow taken), `strength` 0 to 1 of the full flash: it fades in about a third of a second. */
+  hurtFlash(strength: number): void
+  /** Adds a line to the key help (F1): what a page adds to the room's keys. Answers the function that takes it off. */
+  addHelp(text: string): () => void
   /** A warning that stays on screen under the tool (the memory watch: memory keeps growing after each clear); null takes it away. */
   alert(text: string | null): void
   /** Re-read the catalogue and the scenarios (after `loadModule`). */
@@ -167,6 +171,7 @@ const CSS = `
 .tr-item .tr-btn.has-thumb{display:flex;flex-direction:column;gap:3px;min-width:0}.tr-item .tr-btn.has-thumb .tr-name{overflow:hidden;text-overflow:ellipsis}
 .tr-insp .tr-thumb{width:140px;height:28px;margin-bottom:3px}
 .tr-empty{color:#9aa3b2;padding:4px 2px;grid-column:1/-1}
+.tr-hurt{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 140px 30px rgba(190,0,0,.9)}
 .tr-cross{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px}
 .tr-cross:before,.tr-cross:after{content:"";position:absolute;background:#fff;opacity:.85;box-shadow:0 0 2px #000}
 .tr-cross:before{left:8px;top:0;width:2px;height:18px}.tr-cross:after{top:8px;left:0;height:2px;width:18px}
@@ -357,7 +362,13 @@ export function createUi(o: UiOptions): RoomUi {
   }
   // every key and what it does, open at the start and on F1 or ?, a badge in the corner says so
   const help = createKeyLegend({ t })
-  help.setText(t('ui.help'))
+  /** The lines pages added to the help (`addHelp`), and whether the camera key is on it. */
+  const helpLines: string[] = []
+  let helpCamera = false
+  const writeHelp = (): void => help.setText([t('ui.help'), ...(helpCamera ? [t('ui.help.camera')] : []), ...helpLines].join(' · '))
+  writeHelp()
+  // the edge of the screen when a blow lands
+  const hurt = mk('div', 'tr-hurt')
 
   // left: inspector + log
   const left = mk('div', 'tr-left')
@@ -694,7 +705,7 @@ export function createUi(o: UiOptions): RoomUi {
   }
   toggle.onclick = togglePanels
 
-  root.append(vitalsBox, cross, ring, top, bottom, help.badge, help.element, left, right, toggle, ...(toolMenu ? [toolMenu.element] : []))
+  root.append(hurt, vitalsBox, cross, ring, top, bottom, help.badge, help.element, left, right, toggle, ...(toolMenu ? [toolMenu.element] : []))
 
   // inspector
   const bar = (value: number, max: number, cls: string): HTMLElement => {
@@ -802,8 +813,10 @@ export function createUi(o: UiOptions): RoomUi {
       toolBox.append(document.createTextNode(s.toolName))
       if (s.ammo) toolBox.append(mk('small', undefined, s.ammo))
       if (s.camera) toolBox.append(mk('small', undefined, t(`camera.${s.camera}`)))
-      const helpText = s.camera ? `${t('ui.help')} · ${t('ui.help.camera')}` : t('ui.help')
-      help.setText(helpText)
+      if (helpCamera !== Boolean(s.camera)) {
+        helpCamera = Boolean(s.camera)
+        writeHelp()
+      }
       if (s.status) status.textContent = s.status
       else if (!toastTimer) status.textContent = ''
       if (s.progress) {
@@ -863,6 +876,20 @@ export function createUi(o: UiOptions): RoomUi {
     alert(text) {
       alertBox.textContent = text ?? ''
       alertBox.style.display = text ? 'block' : 'none'
+    },
+    hurtFlash(strength) {
+      const peak = Math.min(1, Math.max(0, strength))
+      if (typeof hurt.animate === 'function') hurt.animate([{ opacity: peak }, { opacity: 0 }], { duration: 350, easing: 'ease-out' })
+    },
+    addHelp(text) {
+      helpLines.push(text)
+      writeHelp()
+      return () => {
+        const i = helpLines.indexOf(text)
+        if (i < 0) return
+        helpLines.splice(i, 1)
+        writeHelp()
+      }
     },
     toast(text) {
       status.textContent = text

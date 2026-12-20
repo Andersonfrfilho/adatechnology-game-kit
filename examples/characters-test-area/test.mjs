@@ -121,6 +121,12 @@ if (!process.env.SKIP_MANNEQUIN) await import('./mannequin.mjs')
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_INTERACTIONS) await import('./interactions.mjs')
 // the fighting guard and three blows of the mannequin (front, side, above; man, woman, child): shots/guarda
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GUARDA) await import('./guarda.mjs')
+// blows to the body in the play mode (the stomach and the ribs, the low guard, the reactions, the first-person dip): shots/golpes-baixo
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GOLPES_BAIXO) await import('./golpes-baixo.mjs')
+// a fighter struck at from the side or behind pivots to face the player (0.3 s a quarter turn): shots/giro
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GIRO) await import('./giro.mjs')
+// kicks in the play mode (front, side, roundhouse and sweep, both legs; the defences, the reactions, the fall and the getting up, a fighter's kick at the player): shots/chutes
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_CHUTES) await import('./chutes.mjs')
 // the ground clips (crouch, kneel, sit): the man, the woman and the child in each held posture, front, side and three quarters, in shots/ground
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GROUND) await import('./ground.mjs')
 // the mannequin's hair cuts: every cut of each body in shots/mannequin-hair, and the toe-touch with the hair falling
@@ -131,3 +137,11 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_MANNEQUIN_FACE) await impor
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ANATOMY) await import('./anatomy-levels.mjs')
 // the body groups of the mannequin area (heights, ages, fat, muscle): front and side prints of each group's row, walking and bent to the toes
 if (!process.env.SKIP_VARIACOES) await import('./variacoes.mjs')
+// the mannequin as the player's body (play mode): the strikes, the pair and the bodies standing about, in shots/play
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_PLAY) await import('./play.mjs')
+// the mannequin as the room's body from the start: the room's punch and kick through it, first and third person, in shots/default-body
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_DEFAULT_BODY) await import('./default-body.mjs')
+// the player body's jump, landing, head pitch and the first-person look down, in shots/play
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_BODY_VIEWS) await import('./body-views.mjs')
+// the player body's sideways gaits (side step, side run, diagonal, backwards), in shots/side
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_SIDE) await import('./side.mjs')

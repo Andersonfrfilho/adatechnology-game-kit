@@ -365,10 +365,11 @@ function installRulerInPage() {
 }
 
 /**
- * Opens the area's room page in Chromium (offline: any request that is not file/data/blob is aborted and listed).
- * @param {{ chromium: any, pageFile: string, query?: string }} options
+ * Opens the area's room page in Chromium (offline: any request that is not file/data/blob is aborted and listed). `url`, when given, is opened instead of `pageFile` (a page served on this
+ * machine): requests to its own origin go through, any other is aborted as before.
+ * @param {{ chromium: any, pageFile: string, query?: string, url?: string }} options
  */
-export async function openRoomPage({ chromium, pageFile, query = '' }) {
+export async function openRoomPage({ chromium, pageFile, query = '', url: served }) {
   const browser = await chromium.launch({ args: BROWSER_ARGS })
   // the watchdog of the whole run: the browser goes down with it, so no Chrome is left behind
   const watchdog = setTimeout(() => {
@@ -381,7 +382,7 @@ export async function openRoomPage({ chromium, pageFile, query = '' }) {
   const external = []
   await context.route('**/*', (/** @type {any} */ route) => {
     const url = route.request().url()
-    if (/^(file|data|blob|about):/.test(url)) return route.continue()
+    if (/^(file|data|blob|about):/.test(url) || (served !== undefined && url.startsWith(new URL(served).origin))) return route.continue()
     external.push(url)
     return route.abort()
   })
@@ -390,7 +391,7 @@ export async function openRoomPage({ chromium, pageFile, query = '' }) {
   const errors = []
   page.on('console', (/** @type {any} */ message) => message.type() === 'error' && errors.push(message.text()))
   page.on('pageerror', (/** @type {Error} */ error) => errors.push(`pageerror: ${error.message}`))
-  await page.goto(pathToFileURL(pageFile).href + query, { timeout: 180000 })
+  await page.goto((served ?? pathToFileURL(pageFile).href) + query, { timeout: 180000 })
   await page.waitForFunction(() => /** @type {any} */ (window).__testRoom, null, { timeout: 120000 })
   // an entry that opens its area asynchronously (room.openAreaAsync) holds `__areaOpening` true until the area is fully open: nothing is read before
   await page.waitForFunction(() => /** @type {any} */ (window).__areaOpening !== true, null, { timeout: 600000, polling: 250 })

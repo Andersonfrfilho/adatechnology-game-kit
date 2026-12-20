@@ -5,6 +5,8 @@ import type { Vec3 } from '@adatechnology/game-destruction'
 import type { BodyId, PhysicsServices } from '@adatechnology/game-physics'
 import type { Scheduler } from '@adatechnology/game-runtime'
 
+import { directionFactorOf } from './avatar'
+import type { RoomAvatarGaits } from './avatar'
 import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED } from './locomotion'
 import type { Locomotion } from './locomotion'
 import { createOwnLocomotion } from './own-locomotion'
@@ -54,6 +56,8 @@ export interface PlayerOptions {
   limit: number
   start: Vec3
   hooks: PlayerHooks
+  /** The walk, run and crouched-walk speeds of the body the player wears (`RoomAvatar.gaits`), asked every step: null keeps the room's own. */
+  gaitsOf?: () => RoomAvatarGaits | null
   /** `KeyboardEvent.code`s that crouch (default `['KeyC']`): a tap stays crouched until the next tap, a longer press crouches while held. Ctrl is not one by default: Ctrl+W closes the tab and no page can stop it. */
   crouchKeys?: readonly string[]
   /** Height of the ground the player walks on (a crater, a heap). Default flat at 0. */
@@ -140,6 +144,13 @@ export interface Player {
   look(position: Vec3, target: Vec3): void
   /** Camera kick in degrees. */
   kick(pitchDeg: number, yawDeg: number): void
+  /**
+   * Jolts the view (the head snapped by a blow): `pitch`, `yaw` and `roll` radians, reached in `JOLT_RISE` s and all of it back over `seconds` (the aim, the yaw and the pitch the player set do not move:
+   * only the eye's turn). A jolt over one playing takes its place.
+   */
+  jolt(pitch: number, yaw: number, roll: number, seconds: number): void
+  /** The jolt's turn of the view now (radians), or zeros. */
+  readonly jolted: { readonly pitch: number; readonly yaw: number; readonly roll: number }
   /** Turns the view by radians that do not come back on their own (a tired arm's sway: the next step turns it back). */
   turnBy(pitch: number, yaw: number): void
   /** Move the player by a world offset on the floor plane, stopped by the colliders and the arena limit (scripted walks). */
@@ -162,6 +173,8 @@ export interface Player {
   setNod(radians: number): void
   /** Keeps the view within `range` radians of `yaw`, and the pitch between `pitchMin` and `pitchMax` when given; null frees it. */
   setLookLimit(limit: LookLimit | null): void
+  /** How far the view may pitch (radians, positive up) while no seat limits it, the body's own range (`RoomAvatar.pitchRange`); null gives back the default. The pitch is brought inside it at once. */
+  setPitchRange(range: { readonly down: number; readonly up: number } | null): void
   /** The floor offset the player tried to walk (keys, `moveBy`, `walk`) since the last call, blocked or not; the call resets it. */
   takeWish(): [number, number]
   /** Walk by hand (tests): moves the player `forward` and `right` metres along its facing. */
@@ -191,6 +204,8 @@ const BEND_RATE = 7
 const CROUCH_TAP = 0.25
 const RUN = 6.2
 const LOOK = 0.0022
+/** How far the view pitches up or down when no body limits it, radians. */
+const PITCH_LIMIT = 1.5
 /** Height of the eye (m above the floor) of a body lying on its back, where the view turns up to (radians above the level), and how far it rolls to one side. */
 const LYING_EYE = 0.3
 const LYING_PITCH = 1.05
@@ -201,6 +216,30 @@ const LYING_PITCH_FACE_DOWN = -1.05
 const STUN_PITCH = 0.05
 const STUN_ROLL = 0.08
 const STUN_FULL = 2
+/** Seconds a jolt of the view takes to snap the head over (`Player.jolt`; declared: a blow's snap is a few hundredths of a second). */
+export const JOLT_RISE = 0.04
+/** How far a blow on the player snaps the view (degrees, a touch to a full blow: `RoomBodyHit.strength`) and the seconds it takes to come back (`TestRoom.strikePlayer`; declared). */
+export const BLOW_JOLT = { minDeg: 3, maxDeg: 6, seconds: 0.25 } as const
+
+/**
+ * The jolt of the view a blow on the player makes (`TestRoom.strikePlayer`), radians, for a player looking along `yaw`: the head snaps the way the blow went, seen from the view (across it the
+ * head turns, a blow going to the view's right turning it right, with a little roll; into the face the head goes back and the view up), `BLOW_JOLT` degrees by its strength. A blow that folds the
+ * body (`fold`: one to the stomach) takes the head down with the trunk: the view jolts down by as much.
+ */
+export const blowJoltOf = (hit: { readonly direction: readonly [number, number, number]; readonly strength: number; readonly fold?: boolean }, yaw: number): { readonly pitch: number; readonly yaw: number; readonly roll: number } => {
+  const strength = Math.min(1, Math.max(0, hit.strength))
+  const angle = ((BLOW_JOLT.minDeg + (BLOW_JOLT.maxDeg - BLOW_JOLT.minDeg) * strength) * Math.PI) / 180
+  if (hit.fold) return { pitch: -angle, yaw: 0, roll: 0 }
+  const [dx, , dz] = hit.direction
+  const across = dx * Math.cos(yaw) - dz * Math.sin(yaw)
+  const back = dx * Math.sin(yaw) + dz * Math.cos(yaw)
+  const length = Math.hypot(across, back)
+  const a = length > 1e-6 ? across / length : 0
+  const b = length > 1e-6 ? back / length : 1
+  // a blow across rolls the head a little with the turn; the whole snap is `angle`
+  const whole = Math.hypot(b, a, 0.4 * a)
+  return { pitch: (angle * b) / whole, yaw: (-angle * a) / whole, roll: (-0.4 * angle * a) / whole }
+}
 
 /**
  * First-person controller: WASD, Shift, Space, mouse look with pointer lock, and a drag-to-look fallback for pages where the lock is not
@@ -219,7 +258,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     const back = { pitch: recoilDebt.pitch * k, yaw: recoilDebt.yaw * k }
     recoilDebt.pitch -= back.pitch
     recoilDebt.yaw -= back.yaw
-    pitch = Math.max(-1.5, Math.min(1.5, pitch - back.pitch))
+    pitch = clampPitch(pitch - back.pitch)
     yaw -= back.yaw
     apply()
   }
@@ -246,6 +285,17 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     crouchPress = null
   }
   const euler = new THREE.Euler(0, 0, 0, 'YXZ')
+  /** The jolt playing: its full turn, its clock and its way back (`jolt`). */
+  const jolt = { pitch: 0, yaw: 0, roll: 0, t: 0, seconds: 0 }
+  const jolted = { pitch: 0, yaw: 0, roll: 0 }
+  const joltShare = (): number => {
+    if (jolt.seconds <= 0) return 0
+    const ease = (x: number): number => {
+      const c = Math.min(1, Math.max(0, x))
+      return c * c * (3 - 2 * c)
+    }
+    return jolt.t < JOLT_RISE ? ease(jolt.t / JOLT_RISE) : 1 - ease((jolt.t - JOLT_RISE) / jolt.seconds)
+  }
   const lent: Array<() => BodyId | null> = []
   const ownBodies = (): readonly BodyId[] => {
     const own: BodyId[] = []
@@ -277,7 +327,11 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     const sway = Math.min(1, stunLeft / STUN_FULL)
     const swayPitch = STUN_PITCH * sway * Math.sin(stunPhase * 1.3)
     const swayRoll = STUN_ROLL * sway * Math.sin(stunPhase * 0.9 + 1)
-    euler.set(pitch - nod * (1 - fallen) + ((knockedForward ? LYING_PITCH_FACE_DOWN : LYING_PITCH) - pitch) * fallen + swayPitch, yaw, LYING_ROLL * rollSide * fallen + swayRoll, 'YXZ')
+    const share = joltShare()
+    jolted.pitch = jolt.pitch * share
+    jolted.yaw = jolt.yaw * share
+    jolted.roll = jolt.roll * share
+    euler.set(pitch - nod * (1 - fallen) + ((knockedForward ? LYING_PITCH_FACE_DOWN : LYING_PITCH) - pitch) * fallen + swayPitch + jolted.pitch, yaw + jolted.yaw, LYING_ROLL * rollSide * fallen + swayRoll + jolted.roll, 'YXZ')
     cam.quaternion.setFromEuler(euler)
     const standing = eye - CROUCH_DROP * crouch - squatShoulder(squatNow, squatMove)[0] - bend + riseNow
     const posY = locomotion.flying ? locomotion.drawnFeet + standing : locomotion.drawnFeet + standing + (LYING_EYE - standing) * fallen
@@ -300,9 +354,13 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     { phase: 'present', order: -100, id: 'player.present' },
   )
 
+  /** The keys' forward (W minus S) and right (D minus A), each -1, 0 or 1, against the view. */
+  const walkAxes = (): readonly [number, number] => [
+    (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0),
+    (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0),
+  ]
   const walkKeys = (): readonly [number, number] => {
-    const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0)
-    const r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0)
+    const [f, r] = walkAxes()
     if (!f && !r) return [0, 0]
     const len = Math.hypot(f, r)
     return [(-Math.sin(yaw) * f + Math.cos(yaw) * r) / len, (-Math.cos(yaw) * f - Math.sin(yaw) * r) / len]
@@ -316,13 +374,17 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
 
   let walkHeld = false
   let lookLimit: LookLimit | null = null
+  /** The pitch the view may reach: the default ends, or the body's (`setPitchRange`). */
+  let pitchLow = -PITCH_LIMIT
+  let pitchHigh = PITCH_LIMIT
+  const clampPitch = (value: number): number => Math.max(pitchLow, Math.min(pitchHigh, value))
   const look = (dx: number, dy: number): void => {
     yaw -= dx * LOOK
     if (lookLimit) {
       const off = Math.atan2(Math.sin(yaw - lookLimit.yaw), Math.cos(yaw - lookLimit.yaw))
       yaw = lookLimit.yaw + Math.max(-lookLimit.range, Math.min(lookLimit.range, off))
     }
-    pitch = Math.max(lookLimit?.pitchMin ?? -1.5, Math.min(lookLimit?.pitchMax ?? 1.5, pitch - dy * LOOK))
+    pitch = Math.max(lookLimit?.pitchMin ?? pitchLow, Math.min(lookLimit?.pitchMax ?? pitchHigh, pitch - dy * LOOK))
   }
   const onLockChange = (): void => {
     locked = document.pointerLockElement === o.dom
@@ -489,6 +551,14 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     setLookLimit(limit) {
       lookLimit = limit
     },
+    setPitchRange(range) {
+      pitchLow = range ? -range.down : -PITCH_LIMIT
+      pitchHigh = range ? range.up : PITCH_LIMIT
+      const clamped = clampPitch(pitch)
+      if (clamped === pitch) return
+      pitch = clamped
+      applyMoved()
+    },
     get yaw() {
       return yaw
     },
@@ -581,6 +651,10 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     },
     update(dt) {
       returnRecoil(dt)
+      if (jolt.seconds > 0) {
+        jolt.t += dt
+        if (jolt.t >= JOLT_RISE + jolt.seconds) jolt.seconds = 0
+      }
       if (stunLeft > 0) {
         stunLeft = Math.max(0, stunLeft - dt)
         stunPhase += dt * 2.4
@@ -607,7 +681,11 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       const run = !crouched && !walkHeld && (keys.has('ShiftLeft') || keys.has('ShiftRight'))
       const jump = keys.has('Space')
       if ((walkX || walkZ || jump) && eye !== EYE) eye = EYE
-      locomotion.update(dt, { walkX, walkZ, speed: crouched ? CROUCH_WALK : run ? RUN : WALK, running: run, jump, walkHeld, crouched: isCrouched(), rise: 0 })
+      const gaits = o.gaitsOf?.() ?? null
+      const speed = crouched ? (gaits?.crouchWalk ?? CROUCH_WALK) : run ? (gaits?.run ?? RUN) : (gaits?.walk ?? WALK)
+      // a body that goes slower back and to the side (`RoomAvatarGaits.backward`, `sideways`): by the keys against the view, not the way the room turns them
+      const factor = crouched ? 1 : directionFactorOf(gaits, run, ...walkAxes())
+      locomotion.update(dt, { walkX, walkZ, speed: speed * factor, running: run, jump, walkHeld, crouched: isCrouched(), rise: 0 })
       apply()
     },
     setPose(position, yw, pt) {
@@ -639,16 +717,27 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       // turned between the room's steps, right before the held thing is placed against the view: the body's eyes go back at once
       applyMoved()
     },
+    jolt(p, y, r, seconds) {
+      jolt.pitch = p
+      jolt.yaw = y
+      jolt.roll = r
+      jolt.t = 0
+      jolt.seconds = Math.max(1e-3, seconds)
+      applyMoved()
+    },
+    get jolted() {
+      return jolted
+    },
     kick(pitchDeg, yawDeg) {
       const before = pitch
-      pitch = Math.max(-1.5, Math.min(1.5, pitch + (pitchDeg * Math.PI) / 180))
+      pitch = clampPitch(pitch + (pitchDeg * Math.PI) / 180)
       yaw += (yawDeg * Math.PI) / 180
       recoilDebt.pitch += (pitch - before) * recoilReturn.share
       recoilDebt.yaw += ((yawDeg * Math.PI) / 180) * recoilReturn.share
       applyMoved()
     },
     turnBy(dPitch, dYaw) {
-      pitch = Math.max(-1.5, Math.min(1.5, pitch + dPitch))
+      pitch = clampPitch(pitch + dPitch)
       yaw += dYaw
       applyMoved()
     },

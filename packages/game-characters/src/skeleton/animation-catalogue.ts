@@ -1,7 +1,8 @@
 import attackClips from './clips/attack-clips.json'
 import strikeTiming from './clips/strike-timing.json'
-import { DEMO_SEQUENCES, jointSweeps } from './demo-sequences'
+import { DEMO_SEQUENCES, jointSweeps, mirrorSequence } from './demo-sequences'
 import type { DemoSequence, SequenceKey } from './demo-sequences'
+import type { Side } from './joints'
 import type { Skeleton } from './skeleton'
 
 type Names = Readonly<Record<'en' | 'pt-BR', string>>
@@ -177,13 +178,13 @@ const portedAnimation = (clip: PortedClip, skill: SkillLevel): BodyAnimation => 
   return { id: clip.id, name: entry.name, duration: clip.duration, keys: clip.keys, category: entry.category, loop: clip.loop, captions: ported.captions, events: clip.events, source: ported.source }
 }
 
-/** The gaits of the body that move it about (the walk and the run stay among the demonstrations, as they were; the crouched gaits are the locomotion's first). */
-const LOCOMOTION_IDS: ReadonlySet<string> = new Set(['crouch_walk', 'crouch_run'])
+/** The gaits of the body that move it about (the walk and the run stay among the demonstrations, as they were; the crouched gaits are the locomotion's first: the crouched walk and run, the sneak and the crouch held still; then the moves that play once: down into the crouch and up, the jump, the jump forward, the landing). */
+const LOCOMOTION_IDS: ReadonlySet<string> = new Set(['crouch_walk', 'crouch_run', 'sneak_walk', 'side_step', 'side_step_right', 'side_run', 'side_run_right', 'crouch_idle', 'stand_to_crouch', 'crouch_to_stand', 'jump', 'jump_high', 'jump_forward', 'land'])
 
 const demoAnimation = (sequence: DemoSequence): BodyAnimation => ({
   ...sequence,
   category: LOCOMOTION_IDS.has(sequence.id) ? 'locomotion' : 'demo',
-  loop: true,
+  loop: sequence.loop ?? true,
   events: [],
   source: sequence.crouch ? 'packages/game-characters/src/skeleton/demo-sequences.ts (Steele et al. 2012, doi:10.1016/j.jbiomech.2012.07.028; Perry & Burnfield 2010)' : 'packages/game-characters/src/skeleton/demo-sequences.ts',
 })
@@ -202,3 +203,10 @@ export const animationCategoriesIn = (animations: readonly BodyAnimation[]): Ani
 
 /** A key label in the locale (`windup` → `Preparação`), or the label itself when the animation has no caption for it. */
 export const captionOf = (animation: BodyAnimation, label: string, locale: 'en' | 'pt-BR'): string => animation.captions?.[label]?.[locale] ?? label
+
+/**
+ * The fighting guard (`fight_guard`) with the lead on `lead`'s side: the clip is the orthodox guard (the left fist and the left foot ahead); a southpaw (`R`) stands in its mirror
+ * (`mirrorSequence`: left and right swap, the spine's twist turns the other way). The strikes are still the orthodox ones (owner, 2026-12-19: handedness comes later).
+ */
+export const fightGuardOf = (guard: BodyAnimation, lead: Side): BodyAnimation =>
+  lead === 'L' ? guard : { ...guard, ...mirrorSequence(guard, `${guard.id}_southpaw`, `${guard.name.en} (southpaw)`, `${guard.name['pt-BR']} (canhoto)`) }

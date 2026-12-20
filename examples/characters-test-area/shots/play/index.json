@@ -1,0 +1,214 @@
+{
+  "prints": [
+    {
+      "file": "first-standing-facing.png",
+      "note": "first person, standing 1.6 m from the woman, facing her (ring and name on her)"
+    },
+    {
+      "file": "third-standing-facing.png",
+      "note": "third person, standing 1.6 m from the woman, facing her (ring and name on her)"
+    },
+    {
+      "file": "first-looking-down.png",
+      "note": "first person, standing, looking down at the own body (head hidden from the eye)"
+    },
+    {
+      "file": "third-walking-room-speed.png",
+      "note": "third person, walking with W at the room's walk speed (3.4 m/s): clip run at rate 0.76"
+    },
+    {
+      "file": "first-walking-room-speed.png",
+      "note": "first person, walking with W at the room's walk speed (3.4 m/s): clip walk at rate 1.37"
+    },
+    {
+      "file": "third-walking-1.1ms.png",
+      "note": "third person, walking to the tall man at 1.1 m/s (scripted): clip walk at rate 0.49"
+    },
+    {
+      "file": "first-walking-1.1ms.png",
+      "note": "first person, walking to the tall man at 1.1 m/s (scripted): clip walk at rate 0.47"
+    },
+    {
+      "file": "third-crouched.png",
+      "note": "third person, crouched still in front of the child: clip crouch_idle"
+    },
+    {
+      "file": "first-crouched.png",
+      "note": "first person, crouched still in front of the child: clip crouch_idle"
+    },
+    {
+      "file": "third-handshake.png",
+      "note": "third person, handshake, 1.9 s into the interaction"
+    },
+    {
+      "file": "side-handshake.png",
+      "note": "side view (debug camera), handshake, 1.9 s into the interaction"
+    },
+    {
+      "file": "third-conversation.png",
+      "note": "third person, conversation, 2.5 s into the interaction"
+    },
+    {
+      "file": "side-conversation.png",
+      "note": "side view (debug camera), conversation, 2.5 s into the interaction"
+    },
+    {
+      "file": "third-guard-after-strike.png",
+      "note": "third person, in the fighting guard after a jab in the air (nobody in front)"
+    },
+    {
+      "file": "first-guard-after-strike.png",
+      "note": "first person, in the fighting guard after a jab in the air (nobody in front)"
+    },
+    {
+      "file": "side-guard-after-strike.png",
+      "note": "side view (debug camera), in the fighting guard after a jab in the air (nobody in front)"
+    },
+    {
+      "file": "third-combo-mid.png",
+      "note": "third person, in the middle of a mashed combo (jab, then the cross, the hook pressed next)"
+    },
+    {
+      "file": "first-combo-mid.png",
+      "note": "first person, in the middle of a mashed combo (jab, then the cross, the hook pressed next)"
+    },
+    {
+      "file": "side-combo-mid.png",
+      "note": "side view (debug camera), in the middle of a mashed combo (jab, then the cross, the hook pressed next)"
+    },
+    {
+      "file": "third-jab-lands.png",
+      "note": "third person, a jab landing on the woman, 0.2 s after its contact (she reacts where she stands)"
+    },
+    {
+      "file": "first-jab-lands.png",
+      "note": "first person, a jab landing on the woman, 0.2 s after its contact (she reacts where she stands)"
+    },
+    {
+      "file": "side-jab-lands.png",
+      "note": "side view (debug camera), a jab landing on the woman, 0.2 s after its contact (she reacts where she stands)"
+    },
+    {
+      "file": "pair-1.png",
+      "note": "first person, the pair on its own (conversation, then a jab each way), 1"
+    },
+    {
+      "file": "pair-2.png",
+      "note": "first person, the pair on its own (conversation, then a jab each way), 2"
+    },
+    {
+      "file": "pair-3.png",
+      "note": "first person, the pair on its own (conversation, then a jab each way), 3"
+    }
+  ],
+  "measures": [
+    {
+      "step": "enter play (bodies laid, player clips compiled)",
+      "ms": 1864,
+      "worstGapMs": 337,
+      "longTasks": 10,
+      "longestTaskMs": 6118
+    },
+    {
+      "step": "handshake (first press)",
+      "waitedForStagingMs": 598,
+      "worstGapMs": 534,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "handshake (second press)",
+      "waitedForStagingMs": 3,
+      "worstGapMs": 356,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "conversation (first press)",
+      "waitedForStagingMs": 70,
+      "worstGapMs": 599,
+      "longTasks": 1,
+      "longestTaskMs": 52
+    },
+    {
+      "step": "conversation (second press)",
+      "waitedForStagingMs": 3,
+      "worstGapMs": 367,
+      "longTasks": 1,
+      "longestTaskMs": 66
+    },
+    {
+      "step": "wave (first press)",
+      "waitedForStagingMs": 2340,
+      "worstGapMs": 689,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "wave (second press)",
+      "waitedForStagingMs": 2179,
+      "worstGapMs": 686,
+      "longTasks": 1,
+      "longestTaskMs": 68
+    },
+    {
+      "step": "jab in the air (press to the next frame)",
+      "worstGapMs": 414,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "combo jab",
+      "worstGapMs": 0,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "combo punch_right",
+      "worstGapMs": 0,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "combo hook",
+      "worstGapMs": 0,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "jab reach from the feet, metres",
+      "reach": 0.8151849173300868
+    },
+    {
+      "step": "jab on the woman (first press)",
+      "worstGapMs": 0,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "jab on the woman (second press)",
+      "worstGapMs": 0,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "punch_right in the air",
+      "worstGapMs": 0,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "uppercut in the air",
+      "worstGapMs": 0,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "shove_two_hands in the air",
+      "worstGapMs": 0,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    }
+  ],
+  "status": "Mulher — 6 Aceno (cumprimento à distância) · 7 Aperto de mão · 8 Conversa · 1-5 golpes no ar · 6-8 com quem está à frente (até 2 m) · 9 eu ajo"
+}

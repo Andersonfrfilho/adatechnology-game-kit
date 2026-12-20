@@ -54,7 +54,7 @@ try {
   await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setRowVisible(false) })
   for (const id of ids) {
     for (const [a, b] of PAIRS) {
-      await run(([i, x, y, t]) => { const m = /** @type {any} */ (window).__mannequin; m.selectInteraction(i, x, y); m.seek(t) }, [id, a, b, MOMENTS[id] ?? 1])
+      await run(async ([i, x, y, t]) => { const m = /** @type {any} */ (window).__mannequin; m.selectInteraction(i, x, y); await m.ready(); m.seek(t) }, [id, a, b, MOMENTS[id] ?? 1])
       await tab.waitForTimeout(500)
       // the heads (and eyes) of the two bodies, in the world
       const [headA, headB] = await run(() => {

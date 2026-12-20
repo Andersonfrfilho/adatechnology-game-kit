@@ -66,7 +66,7 @@ import { createRoomGpuSwitch, gpuChoiceOf } from './gpu-switch'
 import { createNarrator } from './narrate'
 import { bindDebrisToPlayer } from './debris-contacts'
 import { withSweep } from './strike-sweep'
-import { createPlayer, PLAYER_RADIUS, type PlayerSlam } from './player'
+import { BLOW_JOLT, blowJoltOf, createPlayer, PLAYER_RADIUS, type PlayerSlam } from './player'
 import { createModuleBlockers } from './module-blockers'
 import { createSceneryBlocking } from './scenery-blocking'
 import { createRoomPush, PUSH_REACH } from './furniture-push'
@@ -113,7 +113,7 @@ import { createFootprints, waterLift, type TerrainLoad } from '@adatechnology/ga
 import { terrainProfileName } from '@adatechnology/game-terrain-three'
 import { DEFAULT_HAND_STANCES, DEFAULT_STRIKE_CLIPS, THIRD_PERSON_DEFAULTS, isRoomBodySlot, thirdPersonPose } from './avatar'
 import { SHOVEL, biteShareOf, digsWith, shovelful, toolConditionOf, type ShovelMode, type ToolCondition } from './shovel'
-import type { CameraMode, RoomAvatar, RoomAvatarState, ThirdPersonOptions, ThirdPersonPose } from './avatar'
+import type { CameraMode, RoomAvatar, RoomAvatarState, RoomBodyHit, ThirdPersonOptions, ThirdPersonPose } from './avatar'
 import { resolveStrings } from './locale'
 import { createCornerImage } from './corner-image'
 import { createUi } from './ui'
@@ -578,6 +578,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       if (entry) log.coalesce(`kick:${pc.objectId}`, { channel: 'action', type: 'kick', text: t('act.kick', { name: entry.name, speed: num(impulse / pc.mass, 1) }), objectId: pc.objectId, itemId: entry.so.itemId, data: { massKg: Math.round(pc.mass * 100) / 100, impulseNs: Math.round(impulse * 1000) / 1000 } }, 1)
     },
   })
+  /** The body whose guard the right button holds up now (`RoomAvatar.guard`), or null. */
+  let guarding: RoomAvatar | null = null
+  /** Nothing in the hands, no weapon or tool: bare hands. */
+  const bareHands = (): boolean => !heldPiece && !offHand.piece && !carriedTool && !offTool && (tool.def.id === 'hand' || tool.def.id === 'fists')
   const player = createPlayer(THREE, {
     camera,
     dom,
@@ -589,6 +593,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     floorAt: terrain.footAt,
     speedAt: terrain.walkFactorAt,
     start: arena.playerStart,
+    gaitsOf: () => avatar?.gaits?.() ?? null,
     crouchKeys: options.crouch?.keys, afterView: () => placeEye(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
     onSlam: (event) => slamPlayer(event),
     onFeet: (event) => {
@@ -618,9 +623,15 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
           return
         }
         if (entries.held || carriedTool) charge.begin('throw', simTime)
+        // bare hands, a body with a guard: the right button raises it while held (`RoomAvatar.guard`)
+        else if (bareHands() && avatar?.guard?.(true) === true) guarding = avatar
         else grab()
       },
       secondaryUp: () => {
+        if (guarding) {
+          guarding.guard?.(false)
+          guarding = null
+        }
         throwCharged()
         if (!offHeld) return
         offHeld = false
@@ -937,7 +948,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     THREE, entries, fluids, handUses: handUseDefs, pieces: rendererPieces, world, catalog: catalogMap,
     heldId: () => (heldPiece ? entries.heldId : null),
     ...roomBodyOf({ player, camera, avatar: () => avatar }),
-    handsFree: () => !heldPiece && !offHand.piece && !carriedTool && !offTool && (tool.def.id === 'hand' || tool.def.id === 'fists'), // bare hands: nothing held, no weapon or tool
+    handsFree: bareHands,
     quench: (liquid, litres) => (vitals.drank((fluids.liquids.get(liquid)?.drink?.thirst ?? 0) * litres), litres),
     drawnOf: (root) => wrapped.get(root) ?? root,
     spawn: (itemId, position, rotationY) => spawn(itemId, position, rotationY).objectId,
@@ -1535,13 +1546,16 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
 
   const thirdActive = (): boolean => cameraMode === 'third' && avatar !== null
-  const firstPersonArms = options.firstPersonArms ?? null
-  if (firstPersonArms) {
-    firstPersonArms.root.visible = cameraMode === 'first'
-    scene.add(firstPersonArms.root)
+  const pageArms = options.firstPersonArms ?? null
+  if (pageArms) {
+    pageArms.root.visible = cameraMode === 'first'
+    scene.add(pageArms.root)
   }
+  // the page's first-person arms, unless the body worn draws its own arms in that view (`RoomAvatar.ownArms`): then the old arms are never drawn, nor play a blow over the body's
+  let firstPersonArms = pageArms
   const syncAvatarVisible = (): void => {
-    if (firstPersonArms) firstPersonArms.root.visible = cameraMode === 'first'
+    firstPersonArms = avatar?.ownArms ? null : pageArms
+    if (pageArms) pageArms.root.visible = firstPersonArms !== null && cameraMode === 'first'
     if (!avatar) return
     // one body for both views: in first person the camera sits at its eyes and only the head (and the arms, when the view draws arms of its own) is kept out of that camera
     avatar.root.visible = cameraMode === 'third' || (!!avatar.eye && !eyeInBody())
@@ -1583,12 +1597,16 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   })
   const setAvatar = (next: RoomAvatar | null): void => {
     if (avatar === next) return
+    guarding?.guard?.(false)
+    guarding = null
     avatar?.setView?.('third', null)
     // eslint-disable-next-line kit/no-bare-remove -- the avatar belongs to the host that set it (the player module), which may set it again or dispose it
     avatar?.root.removeFromParent()
     avatar = next
+    player.setPitchRange(next?.pitchRange?.() ?? null)
     feetPrev = null
     wornOutfit.redress()
+    if (!avatar) syncAvatarVisible()
     if (avatar) {
       // the weapon's contact and laser rays leave from the eye, inside the body: they must not stop at the chest
       avatar.root.userData.viewmodel = true
@@ -1597,6 +1615,20 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       stepAvatar(0)
     }
     ui?.hud(hudState())
+  }
+  /** The blows the player's body took (`strikePlayer`). */
+  let playerHitCount = 0
+  let lastPlayerHit: RoomBodyHit | null = null
+  const strikePlayer = (hit: RoomBodyHit): void => {
+    playerHitCount++
+    lastPlayerHit = hit
+    const strength = Math.min(1, Math.max(0, hit.strength))
+    // the head snaps the way the blow went (or drops with a blow that folds the body): `blowJoltOf`
+    const jolt = blowJoltOf(hit, player.yaw)
+    player.jolt(jolt.pitch, jolt.yaw, jolt.roll, BLOW_JOLT.seconds)
+    ui?.hurtFlash(0.35 + 0.65 * strength)
+    avatar?.hitBy?.(hit)
+    action('player_struck', t('act.player_struck', { strength: num(strength, 2) }), { data: { strength, place: hit.place ?? 'face', fold: hit.fold === true, direction: [...hit.direction] } })
   }
   const stepAvatar = (dt: number): void => {
     if (!avatar) return
@@ -1610,6 +1642,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     feetPrev = [x, z]
     avatarState.running = !player.crouching && (player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))
+    avatarState.airborne = !player.grounded && !player.flying && !climbing.step
     avatarState.crouch = crouchForced || player.crouching || push.isBent; avatarState.squat = player.squat; avatarState.rise = player.rise; avatarState.pitchPaced = handWork.nodding
     avatarState.down = downForced || Boolean(player.knocked?.down || (player.knocked?.lying ?? 0) > 0.5)
     // a blast falls the body the way it pushed it; a module's own knock-down keeps the avatar's pick
@@ -4984,6 +5017,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     get avatar() {
       return avatar
     },
+    strikePlayer,
+    get playerHits() {
+      const j = player.jolted
+      return { count: playerHitCount, last: lastPlayerHit, jolt: (Math.hypot(j.pitch, j.yaw, j.roll) * 180) / Math.PI }
+    },
+    addKeyHelp: (text) => ui?.addHelp(text) ?? (() => undefined),
     setAvatarState(state) {
       if (state.crouch !== undefined) {
         crouchForced = state.crouch
@@ -5031,6 +5070,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     push: { begin: () => push.begin(), end: () => push.end(), setWalk: (walk) => push.setWalk(walk), get state() { return push.state } },
     setCameraMode,
+    setThirdPerson(next) {
+      Object.assign(third, next)
+    },
+    get thirdPerson() {
+      return third
+    },
     get cameraMode() {
       return cameraMode
     },

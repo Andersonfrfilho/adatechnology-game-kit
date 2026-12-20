@@ -701,6 +701,10 @@ export interface Hole {
   diameter: number
   /** The projectile went through. */
   through: boolean
+  /** m: the diameter of the round that made it, when a round did (the hole of a brittle part is wider than the round). */
+  caliber?: number
+  /** m: how deep the round went into the part there: the path it crossed when it went through, else as far as the world let it in (its penetration). */
+  penetration?: number
   /** An opening made on purpose (`DestructionWorld.vent`: a valve, a tap), not damage: `seal` closes it. */
   vent?: boolean
 }

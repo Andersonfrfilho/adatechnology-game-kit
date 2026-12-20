@@ -40,10 +40,30 @@ export type GroundPostureId =
   | 'roll_sit'
   | 'roll_crouch'
   | 'lie_supine'
+  | 'lie_folded'
   | 'lie_side'
   | 'lie_prone'
   | 'lie_side_far'
   | 'lie_supine_turned'
+  | 'all_fours'
+  | 'plank'
+  | 'prone_rest'
+  | 'crawl_low'
+  | 'crouch_guard'
+  | 'side_roll_drop_r'
+  | 'side_roll_shoulder_r'
+  | 'side_roll_back_r'
+  | 'side_roll_hip_r'
+  | 'side_roll_land_r'
+  | 'side_roll_crouch_r'
+  | 'side_roll_stand_r'
+  | 'side_roll_drop_l'
+  | 'side_roll_shoulder_l'
+  | 'side_roll_back_l'
+  | 'side_roll_hip_l'
+  | 'side_roll_land_l'
+  | 'side_roll_crouch_l'
+  | 'side_roll_stand_l'
 
 export const GROUND_SOURCES = {
   hemmerich2006: 'Hemmerich A et al. Hip, knee, and ankle kinematics of high range of motion activities of daily living. J Orthop Res 2006;24(4):770-781, doi:10.1002/jor.20114',
@@ -52,6 +72,7 @@ export const GROUND_SOURCES = {
   kasuyama2009: 'Kasuyama T et al. J Phys Ther Sci 2009;21:195-199, doi:10.1589/jpts.21.195 (deep squat and ankle dorsiflexion)',
   schwickert2016: 'Schwickert L et al. Aging Clin Exp Res 2016;28(2):277-287, PMID 26130427 (lie-to-stand: median 3.7 s at 20 to 50 years, 5.7 s over 60)',
   lockhart2022: 'Lockhart R et al. A Systematic Review on the Biomechanics of Breakfall Technique (Ukemi) in Relation to Injury in Judo within the Adult Judoka Population. Int J Environ Res Public Health 2022;19(7):4259, doi:10.3390/ijerph19074259 (the forward breakfall with a roll, mae maware ukemi; no angle or time of the roll is given: those are declared design choices)',
+  cmu90: 'CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (free for all uses): subject 90, "wide leg roll" 90_33 to 90_36, 120 Hz, the pace of a roll from standing to standing',
   vansant1988: 'VanSant AF. Rising from a supine position to erect stance. Phys Ther 1988;68(2):185-192; most common adult pattern (Phys Ther 1995;75:952-964): upper limbs push and reach, trunk forward with rotation, lower limbs asymmetric squat',
 } as const
 
@@ -84,10 +105,98 @@ const turned = (variants: readonly Spec[], turn: number): readonly Spec[] => var
 const HANDS: readonly (readonly GroundPart[])[] = [['handL', 'fingersL'], ['handR', 'fingersR']]
 /** A roll's tucked body: the chin on the chest, the spine rounded, the knees drawn up. */
 const TUCKED = { 'lumbar.flexion': 40, 'thoracic.flexion': 25, 'neck.flexion': 28, 'head.flexion': 12 } as const
-/** A body lying along the floor with the arms overhead and the legs together: the pelvis tipped over 90 degrees (back or front), `twist` turning it about its long axis. */
-const lying = (flexion: number, twist: number): readonly Spec[] => [
-  { angles: { 'pelvis.flexion': flexion, 'pelvis.twist': twist, 'shoulder.flexion': 170, 'shoulder.abduction': 10, 'ankle.dorsiflexion': -15 }, free: ['root.x', 'root.z'] },
+/**
+ * The arms of the log roll (owner, 2026-12-19: "the arms stay rigid overhead"), folded on the chest: each upper arm forward and across, the elbow bent, the hand in front of the other
+ * shoulder, the right forearm over the left. Folded and not overhead: arms straight overhead keep the body off its trunk on the way round (measured on the 1.76 m man: on its side it
+ * rested on the fingertips alone, the centre of mass 29 cm up, on its face on the toes), so it pivoted on its hands instead of rolling; folded, the arms lie inside the trunk's
+ * round section and the body rolls on its back, its flank and upper arm, its chest. Declared angles (found on the 1.76 m man: the upper arms down the flanks, the wrist in front of the
+ * sternum, the palm on the other side of the chest, the fingers short of the other shoulder: nothing past the trunk's breadth), inside the ranges.
+ */
+const ARMS_FOLDED = { 'shoulderL.flexion': 15, 'shoulderR.flexion': 20, 'shoulder.abduction': -5, 'shoulder.internalRotation': 66, 'elbow.flexion': 120, 'forearm.pronation': 74, 'wrist.flexion': -20 } as const
+/** The arms at rest beside a body lying on its back: down along the sides, a little out, the palms on the floor. */
+const ARMS_AT_SIDES = { 'shoulder.abduction': 12, 'elbow.flexion': 5, 'forearm.pronation': 74 } as const
+/** A body lying along the floor with the legs together: the pelvis tipped over 90 degrees (back or front), `twist` turning it about its long axis; the arms folded on the chest, or along the sides at rest. */
+const lying = (flexion: number, twist: number, arms: Readonly<Record<string, number>> = ARMS_FOLDED): readonly Spec[] => [
+  { angles: { 'pelvis.flexion': flexion, 'pelvis.twist': twist, ...arms, 'ankle.dorsiflexion': -15 }, free: ['root.x', 'root.z'] },
 ]
+
+/** The axial joints: their lateral flexion and twist turn the body about its long and sagittal axes, so the mirror negates them. */
+const AXIAL = ['pelvis', 'lumbar', 'thoracic', 'neck', 'head']
+/** A name of a sided joint or part with its side swapped (`hipL.flexion` and `hipR.flexion`, `ballL` and `ballR`); a base or axial name as it is. */
+const swapSide = (name: string): string => name.replace(/^([a-z]+[A-Za-z]*?)([LR])(\.|$)/, (_, base: string, side: string, rest: string) => `${base}${side === 'L' ? 'R' : 'L'}${rest}`)
+/** Whether an angle turns about the body's long or sagittal axis (the mirror negates it). */
+const sideways = (name: string): boolean => {
+  const [joint, axis] = name.split('.') as [string, string]
+  return AXIAL.includes(joint) && (axis === 'lateralFlexion' || axis === 'twist')
+}
+/** The mirror of a posture through the body's midplane: left and right swapped, the turns about the long and the sagittal axes the other way. */
+const mirrored = (variants: readonly Spec[]): readonly Spec[] =>
+  variants.map((spec) => ({
+    ...spec,
+    angles: Object.fromEntries(Object.entries(spec.angles).map(([name, value]) => [swapSide(name), sideways(name) ? -value : value])),
+    ...(spec.free ? { free: spec.free.map(swapSide) } : {}),
+    ...(spec.bounds ? { bounds: Object.fromEntries(Object.entries(spec.bounds).map(([name, [low, high]]) => [swapSide(name), sideways(name) ? ([-high, -low] as const) : ([low, high] as const)])) } : {}),
+    ...(spec.touch ? { touch: spec.touch.map((entry) => (typeof entry === 'string' ? (swapSide(entry) as GroundPart) : entry.map((part) => swapSide(part) as GroundPart))) } : {}),
+    ...(spec.clear ? { clear: spec.clear.map((part) => swapSide(part) as GroundPart) } : {}),
+  }))
+
+/**
+ * The combat side roll to the right (owner, 2026-12-19): from the guard crouch the body tips over its right foot, goes down onto the back of its right shoulder, rolls across its upper back
+ * to the left hip and comes up on its feet facing the way it faced, a turn about the axis it faces along (`pelvis.lateralFlexion`, 0 to -360: negative tips the head to the body's right).
+ * The pelvis stays square (no flexion: a flexion with a lateral flexion of a whole turn is one swing about another axis), the lean of the crouch is in the hips and the spine, and the
+ * tuck (the knees to the chest, the chin in, the head tilted away from the floor) makes the body round, so the contact runs right foot, right shoulder, upper back, the left side (the left forearm
+ * slaps the floor there, as a breakfall's arm does), feet. Declared angles, solved to the floor; a roll is not quasi-static, so no balance until the crouch it ends in.
+ */
+const SIDE_ROLL_FREE = ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'lumbar.flexion', 'root.x', 'root.z']
+/** The arms of the roll: the right (the side it goes down on) close along the flank, the forearm forward over the thigh, so the roll goes over the shoulder and not the hand (found on the 1.76 m man: the right arm 16 cm or more off the floor from 60 to 170 degrees of the turn), the left in front of the face. */
+const SIDE_ROLL_ARMS = { 'shoulderR.flexion': 20, 'shoulderR.abduction': -20, 'elbowR.flexion': 100, 'shoulderL.flexion': 50, 'shoulderL.abduction': -10, 'elbowL.flexion': 120 } as const
+/** The tuck of the roll, the head tilted to the left (away from the floor the right shoulder goes down on). */
+const SIDE_TUCK = { 'hip.flexion': 115, 'knee.flexion': 125, 'ankle.dorsiflexion': -10, 'lumbar.flexion': 52, 'thoracic.flexion': 35, 'neck.flexion': 20, 'head.flexion': 14, 'neck.lateralFlexion': 20, ...SIDE_ROLL_ARMS } as const
+const sideRoll = (turn: number, tuck: Readonly<Record<string, number>>, touch: readonly (GroundPart | readonly GroundPart[])[], more: Partial<Spec> = {}): readonly Spec[] => [
+  { angles: { 'pelvis.lateralFlexion': turn, ...tuck }, free: [...SIDE_ROLL_FREE, ...(more.free ?? [])], touch, ...(more.bounds ? { bounds: more.bounds } : {}) },
+]
+/** The guard crouch the side roll starts and ends in: the pelvis square, the trunk leaning forward over the feet from the hips and the spine, the hands up in front of the face. */
+const guardCrouch = (turn: number): readonly Spec[] => [
+  {
+    angles: { 'pelvis.lateralFlexion': turn, 'hip.flexion': 75, 'knee.flexion': 85, 'lumbar.flexion': 35, 'thoracic.flexion': 15, 'shoulder.flexion': 45, 'shoulder.abduction': 10, 'elbow.flexion': 115 },
+    free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'lumbar.flexion', 'thoracic.flexion', 'root.x', 'root.z'],
+    touch: FEET_FLAT,
+    balance: true,
+  },
+  { angles: { 'pelvis.lateralFlexion': turn, 'hip.flexion': 75, 'knee.flexion': 85, 'lumbar.flexion': 35, 'thoracic.flexion': 15, 'shoulder.flexion': 45, 'shoulder.abduction': 10, 'elbow.flexion': 115, 'toes.extension': 40 },
+    free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'lumbar.flexion', 'thoracic.flexion', 'toes.extension', 'root.x', 'root.z'],
+    touch: ON_BALLS,
+    clear: ['heelL', 'heelR'],
+    balance: true,
+  },
+]
+const SIDE_ROLL_R: Readonly<Record<'drop' | 'shoulder' | 'back' | 'hip' | 'land' | 'crouch' | 'stand', () => readonly Spec[]>> = {
+  // tipped over the right foot, the right shoulder going down beside it
+  drop: () => sideRoll(-50, { ...SIDE_TUCK, 'pelvis.twist': -15, 'hip.flexion': 118, 'knee.flexion': 132, 'neck.lateralFlexion': 15 }, [['heelR', 'ballR', 'toesR']]),
+  // on the back of the right shoulder
+  shoulder: () => sideRoll(-110, { ...SIDE_TUCK, 'pelvis.twist': -25 }, [['upperArmR', 'trunk']]),
+  // upside down, across the upper back: the turn may go 20 degrees either side of it to put the back down and not the head (a child's head, big for its trunk, reached the floor first)
+  back: () => sideRoll(-180, { ...SIDE_TUCK, 'pelvis.twist': -10, 'neck.flexion': 29, 'neck.lateralFlexion': 0 }, [['trunk']], { free: ['pelvis.lateralFlexion'], bounds: { 'pelvis.lateralFlexion': [-200, -160] } }),
+  // on the left hip and buttock, the legs coming over
+  // the left arm may lift off the floor (a heavy arm reached it before the hip)
+  hip: () => sideRoll(-255, { ...SIDE_TUCK, 'pelvis.twist': -20, 'neck.lateralFlexion': -10 }, [['buttockL', 'pelvis', 'thighL']], { free: ['shoulderL.flexion', 'shoulderL.abduction'] }),
+  // the left foot landing
+  land: () => sideRoll(-330, { ...SIDE_TUCK, 'pelvis.twist': -10, 'hip.flexion': 105, 'knee.flexion': 115, 'neck.lateralFlexion': 0 }, [['heelL', 'ballL', 'toesL']]),
+  crouch: () => guardCrouch(-360),
+  stand: () => [{ angles: { 'pelvis.lateralFlexion': -360 }, touch: FEET_FLAT, free: ['root.x', 'root.z'] }],
+}
+
+/** Palms flat on the floor: the palm and the finger joints both touch it. */
+export const FLAT_HANDS: readonly (readonly GroundPart[])[] = [['handL'], ['fingersL'], ['handR'], ['fingersR']]
+/** The arms the quadruped positions share (every angle by `joint.axis`): the arm straight down from the shoulder, the palm turned down, the wrist extended. */
+const ARMS_DOWN = { 'shoulder.flexion': 95, 'elbow.flexion': 5, 'forearm.pronation': 74, 'wrist.flexion': -55 } as const
+/** The wrist stays 12 degrees short of its 70 of extension: a palm flat under a vertical forearm would ask for 90, so the arm leans forward over the hand, and the curve between two keys has room. */
+const WRIST_BOUNDS = { 'wrist.flexion': [-58, 20] } as const
+const ARM_FREE = ['shoulder.flexion', 'shoulder.abduction', 'shoulder.internalRotation', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'wrist.radialDeviation'] as const
+/** The head carried up in a face-down body: the neck and the head extended as far as their ranges ask, the gaze ahead (down the floor a metre away). */
+const HEAD_UP = { 'neck.flexion': -25, 'head.flexion': -12 } as const
+/** The head of a crawler looking ahead along the floor: the neck and the head a degree short of the ends of their extension (the face 30 to 40 degrees below the horizon over a level back). */
+const HEAD_AHEAD = { 'neck.flexion': -29, 'head.flexion': -14 } as const
 
 /** The postures, each a function of the body (none needs more than the measures today; the strategies of the clips do). */
 export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures) => readonly Spec[]>> = {
@@ -176,7 +285,7 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
     },
     // a body whose weight sits behind the seat (a child's big head, a heavy trunk) props itself on the hands beside the hips
     {
-      angles: { 'pelvis.flexion': -15, 'hipL.flexion': 80, 'hipR.flexion': 70, 'hip.abduction': 30, 'hip.internalRotation': -62, 'kneeL.flexion': 120, 'kneeR.flexion': 128, 'ankle.dorsiflexion': -10, 'ankle.inversion': 3, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'shoulder.flexion': -25, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 80, 'wrist.flexion': -60 },
+      angles: { 'pelvis.flexion': -15, 'hipL.flexion': 80, 'hipR.flexion': 70, 'hip.abduction': 30, 'hip.internalRotation': -62, 'kneeL.flexion': 120, 'kneeR.flexion': 128, 'ankle.dorsiflexion': -10, 'ankle.inversion': 3, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'shoulder.flexion': -25, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 74, 'wrist.flexion': -60 },
       free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hipL.flexion', 'hipR.flexion', 'hip.abduction', 'hip.internalRotation', 'kneeL.flexion', 'kneeR.flexion', 'ankle.dorsiflexion', 'shoulder.flexion', 'shoulder.abduction', 'shoulder.internalRotation', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'root.x', 'root.z'],
       // Ganokroj 2021: hip flexion 87.7, abduction 28.9 cross-legged
       bounds: CROSS_LEGGED,
@@ -187,6 +296,21 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   // the forward roll (owner, 2026-12-15): the pelvis' turn about the sagittal axis runs 0 (standing) to 360 (standing again), the angles after it are the rolling body's. Declared angles, solved to the floor:
   // the hands and the balls of the feet, the hips raised and the chin on the chest, the upper back, the rounded back, the seat, the feet landing. The contacts are the support of the moment; a roll is not quasi-static, so no balance
   stand_turned: () => [{ angles: { 'pelvis.flexion': 360 }, touch: FEET_FLAT, free: ['root.x', 'root.z'] }],
+  crouch_guard: () => guardCrouch(0),
+  side_roll_drop_r: SIDE_ROLL_R.drop,
+  side_roll_shoulder_r: SIDE_ROLL_R.shoulder,
+  side_roll_back_r: SIDE_ROLL_R.back,
+  side_roll_hip_r: SIDE_ROLL_R.hip,
+  side_roll_land_r: SIDE_ROLL_R.land,
+  side_roll_crouch_r: SIDE_ROLL_R.crouch,
+  side_roll_stand_r: SIDE_ROLL_R.stand,
+  side_roll_drop_l: () => mirrored(SIDE_ROLL_R.drop()),
+  side_roll_shoulder_l: () => mirrored(SIDE_ROLL_R.shoulder()),
+  side_roll_back_l: () => mirrored(SIDE_ROLL_R.back()),
+  side_roll_hip_l: () => mirrored(SIDE_ROLL_R.hip()),
+  side_roll_land_l: () => mirrored(SIDE_ROLL_R.land()),
+  side_roll_crouch_l: () => mirrored(SIDE_ROLL_R.crouch()),
+  side_roll_stand_l: () => mirrored(SIDE_ROLL_R.stand()),
   roll_set: () => [
     {
       angles: { 'pelvis.flexion': 50, 'hip.flexion': 100, 'knee.flexion': 100, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'shoulder.flexion': 100, 'elbow.flexion': 10, 'wrist.flexion': -50 },
@@ -234,14 +358,60 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   ],
   roll_crouch: (m) => turned(GROUND_POSTURES.crouch_half(m), 360),
   // the log roll: lying along the floor, the pelvis tipped back (supine, front) or forward (prone) and turned about its long axis by a quarter each key
-  lie_supine: () => lying(-90, 0),
+  lie_supine: () => lying(-90, 0, ARMS_AT_SIDES),
+  lie_folded: () => lying(-90, 0),
   lie_side: () => lying(-90, 90),
   lie_prone: () => lying(-90, 180),
   lie_side_far: () => lying(-90, 270),
   lie_supine_turned: () => lying(-90, 360),
+  // on the hands and knees (owner, 2026-12-17: lie down, crawl, get up): the trunk horizontal, the arms and the thighs vertical, the shanks and the tops of the feet on the floor, the head up
+  all_fours: () => [
+    {
+      // the upper back a little extended (as far as it goes), so the head carried ahead looks along the floor and does not hang
+      angles: { 'pelvis.flexion': 90, 'hip.flexion': 90, 'knee.flexion': 90, 'ankle.dorsiflexion': -35, 'lumbar.flexion': -5, 'thoracic.flexion': -9, ...HEAD_AHEAD, ...ARMS_DOWN },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'hip.abduction', 'knee.flexion', 'ankle.dorsiflexion', ...ARM_FREE, 'root.x', 'root.z'],
+      touch: [...FLAT_HANDS, ['kneeL'], ['kneeR']],
+      // the knees under the hips, not drawn together under the body (a strong man's broad thighs pushed his knees 3 cm off the middle line, a base too narrow to crawl on)
+      bounds: { ...WRIST_BOUNDS, 'hip.abduction': [0, 15] },
+      balance: true,
+    },
+  ],
+  // the push-up position: the hands under the shoulders, the body straight from the head to the toes, the balls of the feet on the floor
+  plank: () => [
+    {
+      angles: { 'pelvis.flexion': 75, 'ankle.dorsiflexion': -35, 'toes.extension': 40, 'lumbar.flexion': 0, ...HEAD_UP, ...ARMS_DOWN },
+      free: ['pelvis.flexion', 'ankle.dorsiflexion', 'toes.extension', 'hip.flexion', 'hip.abduction', ...ARM_FREE, 'root.x', 'root.z'],
+      touch: [...FLAT_HANDS, ['ballL', 'toesL'], ['ballR', 'toesR']],
+      bounds: WRIST_BOUNDS,
+      balance: true,
+    },
+  ],
+  // lying face down on the floor, the legs straight, the hands flat beside the chest, the head lifted with the neck extended
+  prone_rest: () => [
+    {
+      angles: { 'pelvis.flexion': 90, 'hip.flexion': 8, 'knee.flexion': 5, 'lumbar.flexion': -4, 'thoracic.flexion': -2, 'ankle.dorsiflexion': -45, ...HEAD_UP, 'shoulder.flexion': -10, 'shoulder.abduction': 35, 'elbow.flexion': 135, 'forearm.pronation': 74, 'wrist.flexion': -40 },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', ...ARM_FREE, 'root.x', 'root.z'],
+      touch: [['trunk'], ['pelvis'], ['thighL'], ['thighR'], ['kneeL'], ['kneeR'], ...FLAT_HANDS],
+      bounds: { ...WRIST_BOUNDS, 'forearm.pronation': [-80, 76] },
+      balance: true,
+    },
+  ],
+  // the low crawl (leopard crawl), the stance the commando crawl is made of: the chest and the belly a few centimetres off the floor, the trunk flat, the weight on the forearms (the elbows out and ahead of
+  // the shoulders, the forearms along the floor) and on the inner side of the knees and feet (the thighs splayed and turned out, the shins along the floor), the head lifted to look ahead
+  crawl_low: (m) => [
+    {
+      angles: { 'pelvis.flexion': 90, 'hip.flexion': 25, 'hip.abduction': 30, 'hip.internalRotation': -30, 'knee.flexion': 60, 'ankle.dorsiflexion': -25, 'lumbar.flexion': -8, 'thoracic.flexion': -8, ...HEAD_AHEAD, 'shoulder.flexion': 130, 'shoulder.abduction': 35, 'elbow.flexion': 95, 'forearm.pronation': 74, 'wrist.flexion': 0 },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'hip.abduction', 'hip.internalRotation', 'knee.flexion', 'ankle.dorsiflexion', ...ARM_FREE],
+      touch: [['forearmL'], ['forearmR'], ['elbowL'], ['elbowR'], ['kneeL', 'shankL'], ['kneeR', 'shankR']],
+      // the chest and the belly 2 to 5 % of the hip height (2 to 4.7 cm on a man) off the floor, the front of the pelvis as low
+      place: [{ parts: ['trunk'], above: 0.02 * m.hipHeight, below: 0.05 * m.hipHeight }, { parts: ['pelvis'], above: 0.02 * m.hipHeight, below: 0.04 * m.hipHeight }],
+      bounds: { 'pelvis.flexion': [82, 93], 'lumbar.flexion': [-14, 4], 'thoracic.flexion': [-9, 4], 'hip.abduction': [18, 37], 'hip.internalRotation': [-42, -15], 'knee.flexion': [5, 115], 'wrist.flexion': [-40, 30] },
+      balance: true,
+    },
+  ],
   sit_long: (): readonly Spec[] => [
     {
-      angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 10, 'shoulder.flexion': -10, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 80, 'wrist.flexion': -60, 'neck.flexion': 10 },
+      angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 10, 'shoulder.flexion': -10, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 74, 'wrist.flexion': -60, 'neck.flexion': 10 },
       free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'shoulder.flexion', 'shoulder.abduction', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'wrist.radialDeviation', 'root.x', 'root.z'],
       touch: ['buttockL', 'buttockR', ['heelL', 'shankL'], ['heelR', 'shankR'], ['handL', 'fingersL'], ['handR', 'fingersR']],
       balance: true,

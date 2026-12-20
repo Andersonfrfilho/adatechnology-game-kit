@@ -1,13 +1,16 @@
 import type { AnimationCategory, BodyAnimation } from '../animation-catalogue'
 import { centreOfMass } from '../interaction/check'
-import type { SequenceKey } from '../demo-sequences'
 import type { BodyMeasures } from '../measures'
+import { createPosedSkeleton, poseSkeleton } from '../skeleton'
 import type { PosedSkeleton, Skeleton } from '../skeleton'
 import { GROUND_POSTURES, GROUND_SOURCES } from './postures'
 import type { GroundPostureId } from './postures'
-import { TOUCH_BAND, meets, solveGroundKey, solveGroundPosture } from './solve'
+import type { GroundSequenceKey } from './sequence-key'
+import { CRAWL_HANDS_KNEES, CRAWL_PRONE, cycleKeysOf } from './crawl'
+import type { CycleGait } from './crawl'
+import { TOUCH_BAND, declaredPose, meets, solveGroundKey, solveGroundPosture } from './solve'
 import type { GroundKeySpec, SolvedKey } from './solve'
-import { ELEMENT_STRIDE, GROUND_PARTS, centreInto, groundBody, groundVolumeOf, partHeights, partIndex, shiftBody } from './volume'
+import { ELEMENT_STRIDE, GROUND_PARTS, centreInto, groundBody, groundVolumeOf, lowestPointOf, partHeights, partIndex, shiftBody } from './volume'
 import type { GroundPart, GroundVolume } from './volume'
 
 type Names = Readonly<Record<'en' | 'pt-BR', string>>
@@ -35,11 +38,19 @@ export type GroundClipKey = {
   readonly anchor?: readonly GroundPart[]
   /** The caption from this key on. */
   readonly label: string
+  /**
+   * The transition into this key keeps the contacts the two postures share on the floor all along (its in-betweens are solved for them) but not the weight over them: a knee lands, the legs go
+   * back, the body is lowered onto its chest. Like `dynamic`, the floor checks that read the weight's place and the parts that stay put do not apply to it.
+   */
+  readonly carried?: boolean
+  /** For a carried step: the angles that move to keep the shared contacts on the floor in its in-betweens, by `joint.axis` (default: those either posture frees). Fewer keep the rest of the body on the blend of the two postures. */
+  readonly track?: readonly string[]
   /** The transition into this key is not quasi-static (the weight goes over the support, as in a roll): it has no balanced in-betweens, and the floor checks that read the weight's place and the parts that stay put do not apply to it (the body must rest on the floor in every frame). */
   readonly dynamic?: boolean
   /**
-   * The transition into this key rolls the body over the floor about this axis of the pelvis (`flexion`: forward, `lateralFlexion` and `twist`: sideways), dynamic too: it plays in place, the
-   * centre of mass over the place the clip started at (the cycles of the mannequin all play in place: a roll that travelled would leave the stage, and snap back where it loops).
+   * The transition into this key rolls the body over the floor about this axis of the pelvis (`flexion`: forward, `lateralFlexion` and `twist`: sideways), dynamic too. A forward roll's keys
+   * go over the floor by the height of the centre of mass times the turn; a sideways roll gets an in-between key every `ROLL_STEP` degrees, each placed so the point of the body on the
+   * floor does not slide (`rollKeys`).
    */
   readonly roll?: 'flexion' | 'lateralFlexion' | 'twist'
   /** The body goes back to the place the clip started at on the way into this key (a loop of a roll, which travels): at a walking pace, standing, nothing else about it changes. */
@@ -54,6 +65,10 @@ export type GroundClipDef = {
   readonly sources: readonly (keyof typeof GROUND_SOURCES)[]
   /** The keys for a body (the strategy may depend on it). */
   keys(m: BodyMeasures): readonly GroundClipKey[]
+  /** The clip plays once instead of looping (a transition: it starts and ends in different postures). Default: it loops. */
+  readonly loop?: boolean
+  /** The first key starts where the last key of this clip (by id) ends, root and all: a clip that continues another (getting up from where lying down ended). */
+  readonly startsWhere?: string
 }
 
 export const GROUND_CAPTIONS: Readonly<Record<string, Names>> = {
@@ -66,15 +81,25 @@ export const GROUND_CAPTIONS: Readonly<Record<string, Names>> = {
   set: { en: 'hands down', 'pt-BR': 'apoiar as mãos' },
   tuck: { en: 'tuck the chin, hips up', 'pt-BR': 'queixo no peito, quadril alto' },
   roll: { en: 'roll', 'pt-BR': 'rolar' },
+  tip: { en: 'over the foot', 'pt-BR': 'tombar sobre o pé' },
   land: { en: 'feet down', 'pt-BR': 'pés no chão' },
   rise: { en: 'rise', 'pt-BR': 'levantar' },
   back: { en: 'back to the mark', 'pt-BR': 'voltar à marca' },
   lie: { en: 'lie down', 'pt-BR': 'deitado' },
   side: { en: 'on the side', 'pt-BR': 'de lado' },
   prone: { en: 'face down', 'pt-BR': 'de bruços' },
+  lunge: { en: 'one foot back', 'pt-BR': 'um pé atrás' },
+  knee: { en: 'one knee down', 'pt-BR': 'um joelho no chão' },
+  knees: { en: 'both knees down', 'pt-BR': 'os dois joelhos no chão' },
+  fours: { en: 'hands and knees', 'pt-BR': 'de quatro' },
+  plank: { en: 'legs back, on the hands and toes', 'pt-BR': 'pernas para trás, mãos e pontas dos pés' },
+  lower: { en: 'lower the body', 'pt-BR': 'baixar o corpo' },
+  push: { en: 'push up', 'pt-BR': 'empurrar o chão' },
+  crouch: { en: 'crouch', 'pt-BR': 'agachar' },
 }
 
 const FEET: readonly GroundPart[] = ['ballL', 'ballR']
+const HAND_PARTS: readonly GroundPart[] = ['handL', 'fingersL', 'handR', 'fingersR']
 const key = (posture: GroundPostureId, after: number, label: string, extra: Partial<GroundClipKey> = {}): GroundClipKey => ({ posture, after, label, ...extra })
 
 /** Stand, go down to a posture in `after` seconds with `anchor` in place, hold it, and come back up. */
@@ -83,6 +108,37 @@ const downAndUp = (target: GroundPostureId, after: number, anchor: readonly Grou
   key(target, after, 'hold', { anchor, hold }),
   key('stand', after, 'stand', { anchor, hold: 0.6 }),
 ]
+
+/**
+ * The combat side roll (owner, 2026-12-19), to the body's right or left: from standing into the guard crouch, over the foot on that side onto the back of the shoulder, across the upper
+ * back to the other hip, up on the feet facing the way it faced, standing; then back to the mark at a walking pace, standing, so the loop does not jump. It goes over the floor by what it
+ * rolls over (`rollKeys`), about 1.5 to 2 m to the side on an adult. Times measured on the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free for all uses), subject 90
+ * "wide leg roll" 90_33 to 90_36, the free roll nearest to it (a forward roll from a straddle stand; none on disk rolls sideways; ACCAD's sets on disk are kicks, 100STYLE walks): from
+ * leaving the stance to standing again 1.78, 1.85, 1.92 and 1.83 s, the pelvis under 45 cm 0.63 to 0.70 s of it (the roll over the floor), 2.2 to 2.3 m travelled. Here 1.9 s from the guard
+ * to standing, 0.6 s of it from the shoulder down to the foot landing. Single subject, one style: a measured pace, not a range.
+ */
+function sideRollClip(side: 'r' | 'l'): GroundClipDef {
+  const right = side === 'r'
+  const p = (name: 'drop' | 'shoulder' | 'back' | 'hip' | 'land' | 'crouch' | 'stand'): GroundPostureId => `side_roll_${name}_${side}`
+  return {
+    id: right ? 'roll_side_right' : 'roll_side_left',
+    name: right ? { en: 'Combat side roll (right)', 'pt-BR': 'Rolamento lateral de combate (direita)' } : { en: 'Combat side roll (left)', 'pt-BR': 'Rolamento lateral de combate (esquerda)' },
+    sources: ['cmu90', 'lockhart2022'],
+    keys: () => [
+      key('stand', 0, 'stand', { hold: 0.4 }),
+      key('crouch_guard', 0.45, 'crouch', { anchor: FEET, hold: 0.3 }),
+      key(p('drop'), 0.3, 'tip', { roll: 'lateralFlexion', through: true }),
+      key(p('shoulder'), 0.3, 'roll', { roll: 'lateralFlexion', through: true }),
+      key(p('back'), 0.2, 'roll', { roll: 'lateralFlexion', through: true }),
+      key(p('hip'), 0.2, 'roll', { roll: 'lateralFlexion', through: true }),
+      key(p('land'), 0.2, 'land', { roll: 'lateralFlexion', through: true }),
+      // the roll ends in the crouch (not through it): the ease of the roll is its own, the rise to standing another
+      key(p('crouch'), 0.25, 'crouch', { roll: 'lateralFlexion' }),
+      key(p('stand'), 0.45, 'stand', { anchor: FEET, hold: 0.5 }),
+      key(p('stand'), 2, 'back', { returns: true }),
+    ],
+  }
+}
 
 export const GROUND_CLIPS: readonly GroundClipDef[] = [
   {
@@ -148,14 +204,58 @@ export const GROUND_CLIPS: readonly GroundClipDef[] = [
     id: 'roll_log',
     name: { en: 'Roll on the floor (lying, sideways)', 'pt-BR': 'Rolar no chão (deitado, de lado)' },
     sources: ['lockhart2022'],
-    // lying on the back, the arms overhead, a whole turn about the long axis, a quarter at a time; no source gives the pace of it: declared, a turn in 2.4 s
+    // lying on the back, the arms come onto the chest, a whole turn about the long axis to the body's left, a whole turn back to its right (the mirror: the loop closes where it started, no
+    // slide back to the mark), the arms down again. It goes over the floor by what it rolls over (`rollKeys`): about the girth of the trunk a turn. No source opened times a log roll (the
+    // free motion capture on disk has none: the CMU database's rolls are forward rolls, ACCAD's sets kicks, 100STYLE walks): declared, a turn in 1.8 s, a brisk roll a person keeps up
     keys: () => [
       key('lie_supine', 0, 'lie', { hold: 0.5 }),
-      key('lie_side', 0.6, 'side', { roll: 'twist', through: true }),
-      key('lie_prone', 0.6, 'prone', { roll: 'twist', through: true }),
-      key('lie_side_far', 0.6, 'side', { roll: 'twist', through: true }),
-      key('lie_supine_turned', 0.6, 'lie', { roll: 'twist', hold: 0.5 }),
-      key('lie_supine_turned', 2.2, 'back', { returns: true }),
+      key('lie_folded', 0.5, 'roll', { hold: 0.2, dynamic: true }),
+      key('lie_side', 0.45, 'side', { roll: 'twist', through: true }),
+      key('lie_prone', 0.45, 'prone', { roll: 'twist', through: true }),
+      key('lie_side_far', 0.45, 'side', { roll: 'twist', through: true }),
+      key('lie_supine_turned', 0.45, 'lie', { roll: 'twist', hold: 0.4 }),
+      key('lie_side_far', 0.45, 'roll', { roll: 'twist', through: true }),
+      key('lie_prone', 0.45, 'prone', { roll: 'twist', through: true }),
+      key('lie_side', 0.45, 'side', { roll: 'twist', through: true }),
+      key('lie_folded', 0.45, 'lie', { roll: 'twist', hold: 0.2 }),
+      key('lie_supine', 0.5, 'lie', { hold: 0.3, dynamic: true }),
+    ],
+  },
+  sideRollClip('r'),
+  sideRollClip('l'),
+  // Lie down and get up (owner, 2026-12-17). Down: the left foot ahead and the right knee down (a crouch), both knees, the hands down, the legs sent back onto the toes (the push-up position), the body lowered flat
+  // onto the floor, face down; the way up is the same postures the other way, ending in the half crouch and standing. No source opened times the descent: 2 s from standing to lying is a declared estimate
+  // (Schwickert et al. 2016 time the whole rise from lying, 3.7 s median at 20 to 50 years, supine). The way up takes 6.5 s: measured on the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free for all
+  // uses; single subject per trial, so a range): "Get Up From Ground" 139_16 5.5 s, "...Laying on Back" 139_18 7.1 s, "Get Up Face Down" 140_01 6.9 s, "...Laying on Side" 140_03 8.5 s; the face-down rise is this clip's.
+  {
+    id: 'lie_down',
+    name: { en: 'Lie down (face down)', 'pt-BR': 'Deitar' },
+    sources: ['schwickert2016', 'vansant1988'],
+    loop: false,
+    // The steps where the weight goes over a new support (the knees drop, the hands go down, the legs go back, the body is lowered onto its chest) are `carried`: their in-betweens keep the contacts the two
+    // postures share on the floor, not the weight over them (a body in the middle of a fall onto its knees has none), and the anchor holds the hands, the knees or the toes where they are.
+    keys: () => [
+      key('stand', 0, 'stand'),
+      key('crouch_half', 0.4, 'crouch', { anchor: FEET }),
+      key('kneel_both', 0.4, 'knees', { anchor: ['toesL', 'toesR'], carried: true }),
+      key('all_fours', 0.35, 'set', { anchor: ['kneeL', 'kneeR'], carried: true }),
+      key('plank', 0.3, 'plank', { anchor: HAND_PARTS, carried: true }),
+      key('prone_rest', 0.55, 'prone', { anchor: HAND_PARTS, carried: true }),
+    ],
+  },
+  {
+    id: 'get_up',
+    name: { en: 'Get up from the floor', 'pt-BR': 'Levantar do chão' },
+    sources: ['schwickert2016', 'vansant1988'],
+    loop: false,
+    startsWhere: 'lie_down',
+    keys: () => [
+      key('prone_rest', 0, 'prone'),
+      key('plank', 1.33, 'push', { anchor: HAND_PARTS, carried: true }),
+      key('all_fours', 1.1, 'fours', { anchor: HAND_PARTS, carried: true }),
+      key('kneel_both', 1.1, 'knees', { anchor: ['kneeL', 'kneeR'], carried: true }),
+      key('crouch_half', 1.5, 'crouch', { anchor: ['toesL', 'toesR'], carried: true }),
+      key('stand', 1.47, 'stand', { anchor: FEET }),
     ],
   },
 ]
@@ -187,30 +287,53 @@ const restingOn = (volume: GroundVolume, spec: GroundKeySpec, solved: Solved): S
  * The in-between of two solved postures of a body at `u` (0 at `a`, 1 at `b`): the blend of their angles, moved by the solver so the parts both rest on (`restingOn`) stay on the floor and the
  * centre of mass stands over them. A blend of angles alone lets the weight leave the support between two balanced postures (a heels-up squat: 13 cm behind the balls of the feet).
  */
-const solveBetween = (skeleton: Skeleton, volume: GroundVolume, a: Solved, specA: GroundKeySpec, b: Solved, specB: GroundKeySpec, u: number): Solved => {
+const LOOSE_BETWEEN: readonly string[] = ['shoulder.internalRotation', 'forearm.pronation', 'wrist.radialDeviation']
+const solveBetween = (skeleton: Skeleton, volume: GroundVolume, a: Solved, specA: GroundKeySpec, b: Solved, specB: GroundKeySpec, u: number, balanced: boolean, from?: Solved, track?: readonly string[]): Solved => {
   const angles: Record<string, number> = {}
   for (const name of new Set([...Object.keys(a.angles), ...Object.keys(b.angles)])) angles[name] = (a.angles[name] ?? 0) * (1 - u) + (b.angles[name] ?? 0) * u
   // every angle either key moves, one per side (the two sides of a blend need not move together)
   const free = new Set<string>(['root.x', 'root.z'])
-  for (const name of [...(specA.free ?? []), ...(specB.free ?? [])]) {
-    if (name.startsWith('root.')) continue
+  for (const name of track ?? [...(specA.free ?? []), ...(specB.free ?? [])]) {
+    // the rotations about a limb's own axis only trade with each other between two keys (they wander to the end of their range): the blend of the two ends holds them
+    if (name.startsWith('root.') || LOOSE_BETWEEN.includes(name)) continue
     const [joint, axis] = name.split('.') as [string, string]
     if (skeleton.index.has(joint)) free.add(name)
     else for (const side of ['L', 'R']) free.add(`${joint}${side}.${axis}`)
+  }
+  // the bounds of both ends hold between them too (a wrist that stays within its extension at both ends does not run past it half way), a name bounded at both ends by the narrower of the two
+  const bound: Record<string, readonly [number, number]> = { ...(specA.bounds ?? {}) }
+  for (const [name, [low, high]] of Object.entries(specB.bounds ?? {})) {
+    const other = bound[name]
+    bound[name] = other ? [Math.max(low, other[0]), Math.min(high, other[1])] : [low, high]
+  }
+  for (const [name, range] of Object.entries(bound)) {
+    const [joint, axis] = name.split('.') as [string, string]
+    if (!skeleton.index.has(joint)) for (const side of ['L', 'R']) bound[`${joint}${side}.${axis}`] = range
   }
   const onA = restingOn(volume, specA, a)
   const onB = restingOn(volume, specB, b)
   const shared = [...onB].filter((part) => onA.has(part))
   // the weight over the parts both ends rest on; the parts of the nearer end stay down as long as they can (the heels of a crouch until the weight is over the balls)
   const solve = (touch: readonly GroundPart[]): Solved => {
-    const spec: GroundKeySpec = { angles, free: [...free], touch, balance: shared.length > 0, support: shared }
+    // a step solved in order starts from the one before it (the answers then follow one another: a solution from the blend alone may sit on another side of the posture)
+    const start: Record<string, number> = {}
+    if (from) {
+      for (const name of free) {
+        if (name.startsWith('root.')) continue
+        const [joint, axis] = name.split('.') as [string, string]
+        const value = from.angles[name] ?? from.angles[`${joint}L.${axis}`]
+        if (value !== undefined) start[name] = value
+      }
+    }
+    const spec: GroundKeySpec = { angles, free: [...free], touch, balance: balanced && shared.length > 0, support: shared, bounds: bound, ...(from ? { start } : {}) }
     // from the blend first (it is close); from the spread of starts where that does not close
     const near = solveGroundKey(volume, spec, 120, true)
     const key = meets(spec, near) ? near : solveGroundKey(volume, spec)
     return { ...key, variant: 0, met: meets(spec, key) }
   }
+  // a carried step (no balance) keeps only the contacts both ends share: the parts of the nearer end that the other lacks would flip on and off at the middle (a foot flat until u = 0.5, then a knee down)
   const nearer = [...(u < 0.5 ? onA : onB)]
-  if (nearer.length > shared.length) {
+  if (balanced && nearer.length > shared.length) {
     const held = solve(nearer)
     if (held.met) return held
   }
@@ -223,7 +346,7 @@ const SOLVED = new WeakMap<Skeleton, Entry>()
 /** The ground volume, the solved postures and the in-betweens of a body (made on first use). */
 export const groundOf = (
   skeleton: Skeleton,
-): { readonly volume: GroundVolume; posture(id: GroundPostureId): Solved; between(a: GroundPostureId, b: GroundPostureId, u: number): Solved } => {
+): { readonly volume: GroundVolume; posture(id: GroundPostureId): Solved; between(a: GroundPostureId, b: GroundPostureId, u: number, balanced?: boolean, from?: Solved, track?: readonly string[]): Solved } => {
   let entry = SOLVED.get(skeleton)
   if (!entry) {
     entry = { volume: groundVolumeOf(skeleton), postures: new Map(), between: new Map() }
@@ -242,13 +365,15 @@ export const groundOf = (
   return {
     volume,
     posture,
-    between(a, b, u) {
+    between(a, b, u, balanced = true, from, track) {
+      // in order, from the step before: not cached (it depends on the one before it)
+      if (from) return solveBetween(skeleton, volume, posture(a), specOf(a), posture(b), specOf(b), u, balanced, from, track)
       // the way down and the way back up pass through the same in-betweens
       const [first, second, at] = a < b ? [a, b, u] : [b, a, 1 - u]
-      const id = `${first}>${second}@${at.toFixed(4)}`
+      const id = `${first}>${second}@${at.toFixed(4)}${balanced ? '' : 'c'}`
       let solved = between.get(id)
       if (!solved) {
-        solved = solveBetween(skeleton, volume, posture(first), specOf(first), posture(second), specOf(second), at)
+        solved = solveBetween(skeleton, volume, posture(first), specOf(first), posture(second), specOf(second), at, balanced)
         between.set(id, solved)
       }
       return solved
@@ -260,21 +385,10 @@ export const groundOf = (
  * A key of a ground clip solved for a body: the pose key of the catalogue, the posture, the span it is held over, and the anchor of the transition that ends at it: the elements
  * (indices of the volume) whose mean centre stays at `anchorAt` (x, z) from the key before to this one, or null.
  */
-export type GroundSequenceKey = SequenceKey & {
-  readonly posture: GroundPostureId
-  readonly holdUntil: number
-  readonly anchor: Int32Array | null
-  readonly anchorAt: readonly [number, number]
-  /** An in-between key of a transition (`GROUND_BETWEEN` of them before each posture key), not a posture of its own. */
-  readonly between: boolean
-  /** The transition into this key is not quasi-static (`GroundClipKey.dynamic`, a roll): the floor checks that read the weight's place do not apply. */
-  readonly dynamic: boolean
-}
+export type { GroundSequenceKey } from './sequence-key'
 
 const COM = new Float64Array(3)
 const DEG = Math.PI / 180
-/** The side a log roll goes for a growing twist (the lying body turns towards its right: x < 0 for a body facing up). */
-const LOG_SIDE = 1
 const P = new Float64Array(3)
 const Q = new Float64Array(3)
 const R = new Float64Array(3)
@@ -301,6 +415,50 @@ const anchorOf = (volume: GroundVolume, posed: PosedSkeleton, elements: Int32Arr
 }
 
 /**
+ * How many degrees of turn a sideways roll goes between two of its in-between keys: close enough that the curve through them keeps the body rolling where they do (measured at 120 Hz on the bodies
+ * of `skeleton-ground-side-roll.test.ts`: a point on the floor slides at most a millimetre over a log roll, 1.2 cm over a side roll, the toes as the body tips over them; 7.5 degrees let them slide 2.2 cm).
+ */
+const ROLL_STEP = 5
+
+/** Rotates `v` by the unit quaternion at `q[o..o+3]` (x, y, z, w), or by its inverse, into `out`. */
+const rotateBy = (q: Float64Array, o: number, v: readonly number[], inverse: boolean, out: number[]): void => {
+  const s = inverse ? -1 : 1
+  const qx = s * q[o]!, qy = s * q[o + 1]!, qz = s * q[o + 2]!, qw = q[o + 3]!
+  const [x, y, z] = v as [number, number, number]
+  const tx = 2 * (qy * z - qz * y)
+  const ty = 2 * (qz * x - qx * z)
+  const tz = 2 * (qx * y - qy * x)
+  out[0] = x + qw * tx + qy * tz - qz * ty
+  out[1] = y + qw * ty + qz * tx - qx * tz
+  out[2] = z + qw * tz + qx * ty - qy * tx
+}
+
+/** The point of a posed body on the floor (the lowest point of its lowest element) as a point of the body: the joint that carries it and where it is in that joint's frame. */
+const contactOf = (volume: GroundVolume, posed: PosedSkeleton): { readonly joint: number; readonly local: readonly number[] } => {
+  let lowest = Infinity
+  let element = 0
+  for (let e = 0; e < volume.count; e++) {
+    const y = lowestPointOf(volume, posed, e, P, 0)
+    if (y < lowest) {
+      lowest = y
+      element = e
+    }
+  }
+  lowestPointOf(volume, posed, element, P, 0)
+  const joint = volume.elements[element * ELEMENT_STRIDE]!
+  const local = [0, 0, 0]
+  rotateBy(posed.orientation, joint * 4, [P[0]! - posed.position[joint * 3]!, P[1]! - posed.position[joint * 3 + 1]!, P[2]! - posed.position[joint * 3 + 2]!], true, local)
+  return { joint, local }
+}
+
+/** Where a point of the body (`contactOf`) is in a posed body, x and z. */
+const pointOf = (posed: PosedSkeleton, point: { readonly joint: number; readonly local: readonly number[] }): [number, number] => {
+  const out = [0, 0, 0]
+  rotateBy(posed.orientation, point.joint * 4, point.local, false, out)
+  return [posed.position[point.joint * 3]! + out[0]!, posed.position[point.joint * 3 + 2]! + out[2]!]
+}
+
+/**
  * The keys of a chain of ground keys for a body, starting at time `start` with the root at (x, z) = `at` for the first key: each key's root moves the body over the floor so its
  * anchored parts stay where they were in the key before. Every time is scaled by `timeScaleOf` the body.
  */
@@ -323,12 +481,50 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
    * body (a continuous angle: 50, 100, 150 ... 360 degrees in a forward roll), its sign the direction: forward for a growing flexion, to the side the twist turns the lying body towards.
    * Across the roll (a forward roll's x, a log roll's z) the body keeps the place it had.
    */
-  const rollPlace = (solved: Solved, axis: 'flexion' | 'lateralFlexion' | 'twist'): [number, number] => {
+  const rollPlace = (solved: Solved, axis: 'flexion'): [number, number] => {
     centreOfMass(skeleton, solved.posed, COM)
     const turn = ((solved.angles[`pelvis.${axis}`] ?? 0) - (previous!.solved.angles[`pelvis.${axis}`] ?? 0)) * DEG
     const radius = (COM[1]! + previous!.height) / 2
-    if (axis === 'flexion') return [previous!.dx + previous!.solved.root[0] - solved.root[0], previous!.com[2]! + radius * turn - COM[2]!]
-    return [previous!.com[0]! - radius * turn * LOG_SIDE - COM[0]!, previous!.dz + previous!.solved.root[2] - solved.root[2]]
+    return [previous!.dx + previous!.solved.root[0] - solved.root[0], previous!.com[2]! + radius * turn - COM[2]!]
+  }
+  /** The body of `angles` posed with its root over the origin and put on the floor. */
+  const grounded = (angles: Readonly<Record<string, number>>): PosedSkeleton => {
+    const posed = createPosedSkeleton(skeleton)
+    poseSkeleton(skeleton, declaredPose(skeleton, angles), posed, false)
+    groundBody(ground.volume, posed)
+    return posed
+  }
+  /**
+   * A sideways roll (the log roll's twist, the shoulder roll's lateral flexion) from the key before to `solved`, as in-between keys every `ROLL_STEP` degrees of the turn: the angles blend,
+   * the body rests on the floor, and it goes over the floor as it rolls without slipping (owner, 2026-12-19: the log roll turned like a spit, in place). From one step to the next the point
+   * of the body that touched the floor stays where it was, and the point that touches now was where it is a step before (their mean: the contact point does not slide; the body travels by
+   * what it rolls over, a turn of the trunk's girth for a log roll). Returns the keys and where the last one (the posture's own) puts the root over the floor.
+   */
+  const rollKeys = (solved: Solved, axis: 'lateralFlexion' | 'twist', t0: number, span: number, posture: GroundPostureId): { keys: GroundSequenceKey[]; at: [number, number] } => {
+    const from = previous!.solved.angles
+    const to = solved.angles
+    const turn = Math.abs((to[`pelvis.${axis}`] ?? 0) - (from[`pelvis.${axis}`] ?? 0))
+    const steps = Math.max(2, Math.ceil(turn / ROLL_STEP))
+    const names = [...new Set([...Object.keys(from), ...Object.keys(to)])]
+    let at: [number, number] = [previous!.solved.root[0] + previous!.dx, previous!.solved.root[2] + previous!.dz]
+    let before = grounded(from)
+    const out: GroundSequenceKey[] = []
+    for (let s = 1; s <= steps; s++) {
+      const u = s / steps
+      const angles: Record<string, number> = {}
+      for (const name of names) angles[name] = (from[name] ?? 0) * (1 - u) + (to[name] ?? 0) * u
+      const posed = grounded(angles)
+      const was = contactOf(ground.volume, before)
+      const is = contactOf(ground.volume, posed)
+      const [wasX, wasZ] = pointOf(before, was)
+      const [wasNowX, wasNowZ] = pointOf(posed, was)
+      const [isX, isZ] = pointOf(posed, is)
+      const [isThenX, isThenZ] = pointOf(before, is)
+      at = [at[0] + (wasX - wasNowX + isThenX - isX) / 2, at[1] + (wasZ - wasNowZ + isThenZ - isZ) / 2]
+      if (s < steps) out.push({ t: t0 + span * u, angles, root: [at[0], posed.angles[1]!, at[1]], posture, holdUntil: 0, anchor: null, anchorAt: [0, 0], through: true, between: true, dynamic: true })
+      before = posed
+    }
+    return { keys: out, at }
   }
   for (const k of keys) {
     const solved = ground.posture(k.posture)
@@ -341,11 +537,13 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
       anchorAt = [Q[0]! + previous.dx, Q[2]! + previous.dz]
     }
     const span = k.after * scale
-    if (previous && span > 0 && previous.id !== k.posture && !k.dynamic && !k.roll) {
+    if (previous && span > 0 && previous.id !== k.posture && (!k.dynamic || k.carried) && !k.roll) {
       // the balanced in-betweens, at even steps of the transition's progress; the body passes through them without stopping (`through`)
+      let before: Solved | undefined = k.carried ? previous.solved : undefined
       for (let b = 1; b <= GROUND_BETWEEN; b++) {
         const u = b / (GROUND_BETWEEN + 1)
-        const between = ground.between(previous.id, k.posture, u)
+        const between = ground.between(previous.id, k.posture, u, !k.carried, before, k.track)
+        if (k.carried) before = between
         // a blend the solver cannot balance (past what a range allows near one end) is not a pose of the way: the curve goes from its neighbours
         if (!between.met) continue
         const [dx, dz] = place(between, anchor, anchorAt)
@@ -359,15 +557,21 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
           anchorAt,
           through: true,
           between: true,
-          dynamic: false,
+          dynamic: k.carried === true,
         })
       }
     }
-    const [dx, dz]: [number, number] = k.returns && previous ? [at[0] - solved.root[0], at[1] - solved.root[2]] : k.roll && previous ? rollPlace(solved, k.roll) : place(solved, anchor, anchorAt)
+    let rolled: [number, number] | null = null
+    if (previous && span > 0 && (k.roll === 'twist' || k.roll === 'lateralFlexion')) {
+      const roll = rollKeys(solved, k.roll, t, span, k.posture)
+      out.push(...roll.keys)
+      rolled = [roll.at[0] - solved.root[0], roll.at[1] - solved.root[2]]
+    }
+    const [dx, dz]: [number, number] = k.returns && previous ? [at[0] - solved.root[0], at[1] - solved.root[2]] : rolled ? rolled : k.roll === 'flexion' && previous ? rollPlace(solved, k.roll) : place(solved, anchor, anchorAt)
     t += span
     const root = [solved.root[0] + dx, solved.root[1], solved.root[2] + dz] as const
     const holdUntil = t + (k.hold ?? 0) * scale
-    out.push({ t, angles: solved.angles, root, label: k.label, posture: k.posture, holdUntil, anchor, anchorAt, between: false, dynamic: k.dynamic === true || k.roll !== undefined || k.returns === true, ...(k.through ? { through: true } : {}) })
+    out.push({ t, angles: solved.angles, root, label: k.label, posture: k.posture, holdUntil, anchor, anchorAt, between: false, dynamic: k.dynamic === true || k.carried === true || k.roll !== undefined || k.returns === true, ...(k.through ? { through: true } : {}) })
     // the end of the hold: the same pose again, no caption of its own, the same parts in the same place
     if (k.hold) {
       t = holdUntil
@@ -407,23 +611,89 @@ export type GroundAnimation = Omit<BodyAnimation, 'keys' | 'floor'> & { readonly
 
 const CATEGORY: AnimationCategory = 'ground'
 const ANIMATIONS = new WeakMap<Skeleton, readonly GroundAnimation[]>()
+/** The keys of each ground clip of a body, by clip id: solved on first read, or seeded with keys solved elsewhere (a worker, `seedGroundKeys`). */
+const KEYS = new WeakMap<Skeleton, Map<string, readonly GroundSequenceKey[]>>()
+const keysOf = (skeleton: Skeleton): Map<string, readonly GroundSequenceKey[]> => {
+  let keys = KEYS.get(skeleton)
+  if (!keys) {
+    keys = new Map()
+    KEYS.set(skeleton, keys)
+  }
+  return keys
+}
 
-/** The ground clips for one body, in selector order. The keys are solved the first time they are read (a body that never plays a ground clip solves nothing). */
+/**
+ * Hands a body the keys of one of its ground clips solved elsewhere (the `characters.ground-keys` kind in a worker, for a skeleton of the same measures): the clip's `keys` and
+ * `duration` read them instead of solving. Keys already there (solved or seeded) are kept: they are the same.
+ */
+export const seedGroundKeys = (skeleton: Skeleton, clip: string, keys: readonly GroundSequenceKey[]): void => {
+  const all = keysOf(skeleton)
+  if (!all.has(clip)) all.set(clip, keys)
+}
+
+/** Whether a ground clip's keys of this body are there already (solved or seeded): reading them costs nothing. */
+export const groundKeysReady = (skeleton: Skeleton, clip: string): boolean => keysOf(skeleton).has(clip)
+
+/** A cycle of the floor: a gait of four limbs (`crawl.ts`) or a breath, made around one posture and looping. */
+export type GroundCycleDef = {
+  readonly id: string
+  readonly name: Names
+  readonly sources: readonly (keyof typeof GROUND_SOURCES)[]
+  readonly posture: GroundPostureId
+  /** The gait (a crawl); a cycle without one is the breath of its posture. */
+  readonly gait?: CycleGait
+}
+
+export const GROUND_CYCLES: readonly GroundCycleDef[] = [
+  { id: 'prone_idle', name: { en: 'Lying face down (breathing)', 'pt-BR': 'Deitado de bruços' }, sources: ['schwickert2016'], posture: 'prone_rest' },
+  { id: 'crawl_hands_knees', name: { en: 'Crawl (hands and knees)', 'pt-BR': 'Engatinhar' }, sources: ['vansant1988'], posture: 'all_fours', gait: CRAWL_HANDS_KNEES },
+  { id: 'crawl_prone', name: { en: 'Crawl (on the belly)', 'pt-BR': 'Rastejar' }, sources: ['vansant1988'], posture: 'crawl_low', gait: CRAWL_PRONE },
+]
+
+/** The breath of a body lying face down: 15 a minute, the back arched a degree and a half as the chest fills, the shoulder girdle up two. Declared (the lying body is still; a breath is the only thing that moves). */
+export const BREATH_SECONDS = 4
+const BREATH_KEYS = 8
+
+/** The keys of the breath: the first is the posture as lying down leaves it (the same angles, the same root), the rest add the breath. */
+const breathKeysOf = (skeleton: Skeleton, posture: GroundPostureId, root: readonly [number, number, number]): GroundSequenceKey[] => {
+  const base = groundOf(skeleton).posture(posture)
+  // the chest rises with the breath (the thoracic spine extends); a body whose spine already lies at the end of its extension (-12 degrees) breathes the other way instead of running past its range
+  const thoracicSign = (base.angles['thoracic.flexion'] ?? 0) < -10 ? 1 : -1
+  const keys: GroundSequenceKey[] = []
+  for (let i = 0; i < BREATH_KEYS; i++) {
+    const s = (1 - Math.cos((2 * Math.PI * i) / BREATH_KEYS)) / 2
+    const angles = i === 0 ? base.angles : { ...base.angles, 'thoracic.flexion': (base.angles['thoracic.flexion'] ?? 0) + thoracicSign * 1.5 * s, 'lumbar.flexion': (base.angles['lumbar.flexion'] ?? 0) - 0.5 * s, 'clavicleL.elevation': 2 * s, 'clavicleR.elevation': 2 * s }
+    keys.push({ t: (i * BREATH_SECONDS) / BREATH_KEYS, angles, root, posture, holdUntil: 0, anchor: null, anchorAt: [0, 0], between: false, dynamic: true, ...(i === 0 ? { label: 'lie' } : {}) })
+  }
+  keys.push({ ...keys[0]!, t: BREATH_SECONDS })
+  return keys
+}
+
+/** The ground clips for one body, in selector order: the chains of postures, then the cycles. The keys are solved the first time they are read (a body that never plays a ground clip solves nothing). */
 export const groundAnimationsOf = (skeleton: Skeleton): readonly GroundAnimation[] => {
   const cached = ANIMATIONS.get(skeleton)
   if (cached) return cached
-  const made = GROUND_CLIPS.map((def): GroundAnimation => {
-    let keys: readonly GroundSequenceKey[] | null = null
-    const solve = (): readonly GroundSequenceKey[] => (keys ??= groundKeysOf(skeleton, def.keys(skeleton.measures)))
-    return {
-      id: def.id,
-      name: def.name,
+  const byId = new Map<string, GroundAnimation>()
+  const animation = (id: string, name: Names, sources: readonly (keyof typeof GROUND_SOURCES)[], loop: boolean, cyclic: boolean, make: () => readonly GroundSequenceKey[]): GroundAnimation => {
+    const store = keysOf(skeleton)
+    const solve = (): readonly GroundSequenceKey[] => {
+      let keys = store.get(id)
+      if (!keys) {
+        keys = make()
+        store.set(id, keys)
+      }
+      return keys
+    }
+    const made: GroundAnimation = {
+      id,
+      name,
       category: CATEGORY,
-      loop: true,
+      loop,
+      ...(cyclic ? { cyclic } : {}),
       floor: 'body',
       captions: GROUND_CAPTIONS,
       events: [],
-      source: def.sources.map((id) => GROUND_SOURCES[id]).join('; '),
+      source: sources.map((source) => GROUND_SOURCES[source]).join('; '),
       get duration() {
         const all = solve()
         return all[all.length - 1]!.t
@@ -432,7 +702,24 @@ export const groundAnimationsOf = (skeleton: Skeleton): readonly GroundAnimation
         return solve()
       },
     }
-  })
-  ANIMATIONS.set(skeleton, made)
-  return made
+    byId.set(id, made)
+    return made
+  }
+  /** Where a clip ends: its last key's root. */
+  const endOf = (id: string): readonly [number, number, number] => byId.get(id)!.keys.at(-1)!.root!
+  const chains = GROUND_CLIPS.map((def) =>
+    animation(def.id, def.name, def.sources, def.loop ?? true, false, () => {
+      const from = def.startsWhere ? endOf(def.startsWhere) : null
+      return groundKeysOf(skeleton, def.keys(skeleton.measures), 0, from ? [from[0], from[2]] : [0, 0])
+    }),
+  )
+  const cycles = GROUND_CYCLES.map((def) =>
+    animation(def.id, def.name, def.sources, true, true, () => {
+      const ground = groundOf(skeleton)
+      return def.gait ? cycleKeysOf(skeleton, ground.volume, def.gait, ground.posture(def.posture)) : breathKeysOf(skeleton, def.posture, endOf('lie_down'))
+    }),
+  )
+  const all = [...chains, ...cycles]
+  ANIMATIONS.set(skeleton, all)
+  return all
 }

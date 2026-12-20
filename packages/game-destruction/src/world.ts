@@ -3903,8 +3903,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     emit({ ...base(o, src), type: 'dent', part: p.spec.id, dent, worldPoint: wp })
   }
 
-  const addHole = (o: ObjRT, p: PartRT, wp: Vec3, wn: Vec3, diameter: number, through: boolean, exit?: Vec3, src?: string) => {
-    const hole: Hole = { point: objLocal(o, wp), normal: objLocalDir(o, wn), diameter, through }
+  const addHole = (o: ObjRT, p: PartRT, wp: Vec3, wn: Vec3, diameter: number, through: boolean, exit?: Vec3, src?: string, round?: Pick<Hole, 'caliber' | 'penetration'>) => {
+    const hole: Hole = { point: objLocal(o, wp), normal: objLocalDir(o, wn), diameter, through, ...round }
     p.st.holes.push(hole)
     if (p.st.holes.length > maxHoles) p.st.holes.shift()
     markDamaged(p)
@@ -7737,7 +7737,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // linear rule (a wall's 2.35 MPa in a concrete formula would make brick stronger than it is against heavy fast pieces)
     const strength = piece && mat.strength?.ndrc ? mat.strength.compressiveMPa : undefined
     const path = strength === undefined ? 0 : p.layers.length === 0 ? effM : (p.thickness + layersThickness(p.layers, face) + layersThickness(p.layers, -face)) / slant
-    const penetrated = Ep > thr && (strength === undefined || !piece || concretePerforation({ mass: piece.mass, caliber: caliber / 1000, speed: Math.sqrt((2 * E) / piece.mass), compressiveMPa: strength, nose: piece.nose }).perforation > path)
+    const ndrc = strength === undefined || !piece ? undefined : concretePerforation({ mass: piece.mass, caliber: caliber / 1000, speed: Math.sqrt((2 * E) / piece.mass), compressiveMPa: strength, nose: piece.nose })
+    const penetrated = Ep > thr && (ndrc === undefined || ndrc.perforation > path)
+    // how deep the round went in (m), for the drawing of its crater: through the part, the path it crossed; else as far as the rule that stopped it lets it in (the
+    // linear rule's `Ep / penetration` mm of the core, the modified NDRC's depth for a piece of a case in concrete), never past the part
+    const reach = penetrated ? effM : Math.min(effM, Ep / Math.max(mat.penetration, 1e-6) / 1000, ndrc?.depth ?? Infinity)
+    const shot: Pick<Hole, 'caliber' | 'penetration'> = { caliber: caliber / 1000, penetration: reach }
     // a thin brittle shell that shatters (a pane, a bottle) is lost to one bullet that a thick block of the same glass shrugs off: the same
     // fragility factor that melee uses for blunt hits (1 for ductile materials and for shells 2 cm or thicker, up to x118 for 3 mm glass)
     const scale = (mat.damageScale?.ballistic ?? 1) * (mat.fracture === 'shatter' ? fragility(mat.ductility, p.thickness) : 1)
@@ -7768,7 +7773,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           ? pathLen
           : Math.min(pathLen, effM + layersThickness(p.layers, face) / slant + layersThickness(p.layers, -face) / slant)
       exitPoint = vec.madd(entry, d, exitDist)
-      const hole = addHole(o, p, entry, n, holeWidth, true, exitPoint, src)
+      const hole = addHole(o, p, entry, n, holeWidth, true, exitPoint, src, shot)
       shellShare = wearsShell(p, hole.diameter * 2)
       if (p.layers.length > 0) spallOuter(o, p, exitPoint, -face, vec.scale(n, -1), Math.max(0.03, (caliber / 1000) * 4), src, (caliber / 1000) * TEAR_CALIBERS)
       addBreach(o, p, entry, Math.PI * (hole.diameter / 2) * (hole.diameter / 2), E, d, src)
@@ -7790,8 +7795,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     } else if (brittle) {
       // a wall of units (brick, block) takes a round in a crater, not a star of cracks: those are glass's and a slab's
       if (!p.spec.units) addCrack(o, p, entry, n, crackLen, src)
-      if (mat.fracture !== 'shatter') addHole(o, p, entry, n, caliber / 1000, false, undefined, src)
-    } else addHole(o, p, entry, n, caliber / 1000, false, undefined, src)
+      if (mat.fracture !== 'shatter') addHole(o, p, entry, n, caliber / 1000, false, undefined, src, shot)
+    } else addHole(o, p, entry, n, caliber / 1000, false, undefined, src, shot)
     debris(o, p, mat.hitDebris, entry, n, clamp(Math.round(E / 60) + 2, 2, 14), clamp(Math.sqrt(E) / 6, 1, 8), src)
     // a bullet only wears the joints of the part it hits, by the energy the part absorbed (a through-and-through shot transfers little), and only along
     // the stretch of each joint it shakes
