@@ -476,6 +476,8 @@ export interface PlayerState {
   /** Horizontal speed in metres per second. */
   readonly speed: number
   readonly running: boolean
+  /** The radius (metres) of the body the player walks in, when the host's physics gives it one: what a module's bodies meet. */
+  readonly radius?: number
   /** How the camera follows the player (`first`, `shoulder`...); the ids are the host's. */
   readonly cameraMode: string
   /**

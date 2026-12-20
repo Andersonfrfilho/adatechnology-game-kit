@@ -111,6 +111,7 @@
       ],
       "assembly": [
         "packages/game-kit-scene/src/street.ts",
+        "packages/game-kit-scene/src/street-stretch.ts",
         "packages/game-urban-three/src/trees.ts"
       ],
       "use": "guia, canteiro, árvore de calçada, vaga, carro estacionado e enxurrada por attachStreet de game-kit-scene"
@@ -121,9 +122,10 @@
         "\\bstreets\\.(road|grid)\\s*\\("
       ],
       "assembly": [
-        "packages/game-urban/src/neighbourhoods/composers.ts"
+        "packages/game-urban/src/neighbourhoods/composers.ts",
+        "packages/game-kit-scene/src/street-stretch.ts"
       ],
-      "use": "um caminho só para asfalto e calçada da rua (hoje há peças de game-urban e zonas de terreno)"
+      "use": "um caminho só para asfalto e calçada da rua (hoje há peças de game-urban e zonas de terreno); um trecho reto sem mundo por attachStreetStretch de game-kit-scene"
     },
     "ground_zones": {
       "owner": "game-floorplan-three",

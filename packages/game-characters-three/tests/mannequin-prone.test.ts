@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { PRONE_CLIPS, createProneDriver } from '../src/test-area/mannequin-prone'
+import type { MannequinAvatar } from '../src/test-area/mannequin-avatar'
 import type { ProneView } from '../src/test-area/mannequin-prone'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
@@ -16,6 +17,7 @@ import { roomPhysics } from './support/room-physics'
  */
 const MAN = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1, muscularity: 'medium' }))
 
+// clips made up: only the fields the driver reads are there, hence the cast through unknown
 const clip = (id: string, duration: number, postures: readonly [number, pure.ground.GroundPostureId][]): pure.ground.GroundAnimation =>
   ({
     id,
@@ -32,9 +34,9 @@ const CLIPS: Record<string, pure.ground.GroundAnimation> = {
   [PRONE_CLIPS.crawl]: clip(PRONE_CLIPS.crawl, 1.6, [[0, 'crawl_low'], [1.6, 'crawl_low']]),
 }
 
-const driverOf = (state: { moves: boolean; speed: number }) => {
+const driverOf = (state: { moves: boolean; speed: number }, crawlReady = true) => {
   const views: (ProneView | null)[] = []
-  const driver = createProneDriver({ skeleton: MAN, animationOf: (id) => CLIPS[id], speed: () => state.speed, moves: () => state.moves, tell: (view) => views.push(view), ready: () => true })
+  const driver = createProneDriver({ skeleton: MAN, animationOf: (id) => CLIPS[id], speed: () => state.speed, moves: () => state.moves, tell: (view) => views.push(view), ready: () => true, crawlReady: () => crawlReady })
   const pose = pure.createPose(MAN)
   const run = (seconds: number, dt = 1 / 30): void => {
     for (let t = 0; t < seconds - 1e-9; t += dt) driver.source(pose, dt)
@@ -89,6 +91,17 @@ describe('the driver of the body on the floor', () => {
     // a rise that ends crouched stops at the half crouch key (3 s), not at the stand
     run(2.1)
     expect(driver.stance.state).toBe('up')
+  })
+
+  it('takes a press with the crawl not solved yet, and a body that moves then lies still: the breath is drawn and the room is not told to walk it', () => {
+    const state = { moves: true, speed: 0 }
+    const { driver, views, run } = driverOf(state, false)
+    driver.press(0, { running: false, crouched: false })
+    expect(driver.press(0.1, { running: false, crouched: false })).toEqual({ swallow: true })
+    run(2.3)
+    expect(driver.stance.state).toBe('crawling')
+    expect(driver.playing?.clip).toBe(PRONE_CLIPS.idle)
+    expect(views.at(-1)!.speed).toBe(0)
   })
 
   it('takes a fall that ended on the hands and knees from the key of the hands and knees, and one that ended lying as lying', () => {
@@ -183,4 +196,99 @@ describe('the play mode on the floor', () => {
     await settle()
     expect(play.prone?.state).toBe('up')
   }, 600000)
+})
+
+describe('the stance from every state on its feet (owner, 2026-12-20: with the guard armed by a click, C waited for the combat base to end and C C did not lie down)', () => {
+  it('C crouches the legs at once with the guard up, and C C lies the body down from standing, walking, running, in guard and after a blow', async () => {
+    const { room, play, frames, settle } = open()
+    play.enter(undefined, { crowd: false })
+    await settle()
+    for (let i = 0; i < 4000 && !play.prone?.ready; i++) {
+      frames(10)
+      await play.ready()
+    }
+    expect(play.prone?.ready).toBe(true)
+    const body = (): MannequinAvatar => room.avatar as unknown as MannequinAvatar
+    const pelvisY = (): number => body().mannequin.nodes.get('pelvis')!.getWorldPosition(new THREE.Vector3()).y
+    const key = (type: 'keydown' | 'keyup', code: string, init: KeyboardEventInit = {}): boolean => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true, ...init }))
+    // the double press is by the wall clock of the key's time stamp: two single presses are told apart by a real pause
+    const apart = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 350))
+    const tap = (init: KeyboardEventInit = {}): void => {
+      key('keydown', 'KeyC', init)
+      frames(3)
+      key('keyup', 'KeyC', init)
+    }
+    const doubleTap = (init: KeyboardEventInit = {}): void => {
+      tap(init)
+      frames(4)
+      tap(init)
+    }
+    const getUp = async (): Promise<void> => {
+      // a press while it goes down is kept from the room and does nothing: it gets up from lying
+      frames(600, () => play.prone?.state === 'prone' || play.prone?.state === 'crawling')
+      await apart()
+      tap()
+      frames(1500, () => play.prone?.state === 'up')
+      expect(play.prone?.state).toBe('up')
+      frames(60)
+      await apart()
+    }
+    frames(60)
+    const standing = pelvisY()
+    // one C with the guard armed (`guard(true)`, what the room's right button does with bare hands): the legs crouch within a quarter of a second, as they do without the guard
+    tap()
+    frames(15)
+    const bare = pelvisY()
+    await apart()
+    tap()
+    frames(90)
+    await apart()
+    body().guard(true)
+    frames(20)
+    expect(body().fight.guarding).toBe(true)
+    tap()
+    frames(15)
+    const guarded = pelvisY()
+    expect(bare).toBeLessThan(standing - 0.04)
+    expect(guarded).toBeLessThan(standing - 0.04)
+    expect(Math.abs(guarded - bare)).toBeLessThan(0.08)
+    await apart()
+    tap()
+    frames(90)
+    await apart()
+    // C C in guard lies down at once, the guard let go
+    doubleTap()
+    expect(play.prone?.state).toBe('lying')
+    frames(10)
+    expect(body().down).toBe(true)
+    body().guard(false)
+    await getUp()
+    // standing still
+    frames(30)
+    doubleTap()
+    expect(play.prone?.state).toBe('lying')
+    await getUp()
+    // walking
+    key('keydown', 'KeyW')
+    frames(60)
+    doubleTap()
+    expect(play.prone?.state).toBe('lying')
+    key('keyup', 'KeyW')
+    await getUp()
+    // running: a dive
+    key('keydown', 'ShiftLeft', { shiftKey: true })
+    key('keydown', 'KeyW', { shiftKey: true })
+    frames(120)
+    doubleTap({ shiftKey: true })
+    expect(play.prone?.state).toBe('lying')
+    expect(play.prone?.diving).toBe(true)
+    key('keyup', 'ShiftLeft')
+    key('keyup', 'KeyW')
+    await getUp()
+    // after a blow
+    play.act('jab')
+    frames(6)
+    doubleTap()
+    expect(play.prone?.state).toBe('lying')
+  }, 900000)
 })

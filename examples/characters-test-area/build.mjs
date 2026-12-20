@@ -27,6 +27,7 @@ const packages = ['game-audio', 'game-characters', 'game-characters-three', 'gam
 for (const p of [...packages, 'game-contracts']) {
   if (!existsSync(join(pkg(p), 'dist/index.js'))) throw new Error(`${p} is not built: run pnpm -r build first`)
 }
+if (!existsSync(join(pkg('game-kit-scene'), 'dist/stretch.js'))) throw new Error('game-kit-scene is not built: run pnpm -r build first')
 
 const result = await esbuild.build({
   entryPoints: [join(here, 'src/entry.js')],
@@ -41,6 +42,8 @@ const result = await esbuild.build({
   alias: {
     ...Object.fromEntries([...packages, 'game-contracts'].map((p) => [`@adatechnology/${p}`, join(pkg(p), 'dist/index.js')])),
     '@adatechnology/game-characters-three/testing': join(pkg('game-characters-three'), 'dist/testing.js'),
+    // the street the walkers cross, as the kit lays it (game-kit-scene's own entry: no fleet, no vegetation)
+    '@adatechnology/game-kit-scene/stretch': join(pkg('game-kit-scene'), 'dist/stretch.js'),
   },
 })
 mkdirSync(join(here, 'dist'), { recursive: true })
