@@ -1,4 +1,7 @@
-# Pedestres e esbarrões: quanto custam 10, 30 e 60 corpos
+# Pedestres e esbarrões: quanto custam 10, 30 e 60 corpos (e 150 e 300 com a pose na GPU)
+
+> **Atualização de 2026-12-20 (tarde): os corpos da rua passaram a ser desenhados na GPU.** A tabela antes/depois e o que ficou de fora estão em
+> [Depois: a pose na GPU](#depois-a-pose-na-gpu). A tabela logo abaixo é a medição original (corpos ricos), mantida como estava.
 
 Medição de 2026-12-20 na rua do modo jogar da área do boneco (`?area=mannequin_area`, bancada "Rua: pedestres (esbarrões)"), feita pelo
 `examples/characters-test-area/esbarroes.mjs` (fase `perf`) numa página de verdade, com Playwright. Os números brutos ficam em
@@ -48,8 +51,99 @@ tranco do tronco, ~4 % cambaleio e quase nenhuma queda; a queda vem do jogador c
 | **LOD de animação** (corpos longe atualizam a pose e o `apply` a cada 2 a 4 quadros, e o boneco rico perde detalhe com a distância) | Menos `apply` por quadro e menos triângulos | Com metade dos corpos a 1/3 da taxa: 60 corpos ~80 ms; ainda não cabe sozinho | **1 a 2 dias** (agendador por distância, um nível de malha mais simples do boneco) |
 | **Clipes compartilhados por tamanho de corpo** | Os clipes já são compartilhados por esqueleto (5 tipos de corpo na rua); daria para compartilhar a pose pronta entre corpos do mesmo tipo na mesma fase | Pequeno: a pose já custa 0,01 ms por corpo; não toca no `apply`, que é o gargalo | **meio dia**, mas não resolve |
 
-Recomendação honesta: a horda precisa do caminho instanciado (pose na GPU) para tudo além dos poucos corpos perto do jogador; o LOD de
+Recomendação honesta (antes da mudança): a horda precisa do caminho instanciado (pose na GPU) para tudo além dos poucos corpos perto do jogador; o LOD de
 animação ajuda os ricos que sobram; compartilhar clipes não muda o quadro.
+
+## Depois: a pose na GPU
+
+Feito em 2026-12-20 (`packages/game-characters-three/src/mannequin-gpu/`, `drawing: 'gpu'`, o padrão da rua). Não reaproveitei o `instanced/body-batch`
+do Bestiário: ele desenha outro corpo (12 ossos, animação procedural no shader) e o pedido era o **mesmo** manequim com a **mesma** pose. O que foi feito:
+
+- **Assar o manequim uma vez por tipo de corpo** (esqueleto + cabelo): o `createMannequin` de sempre, as 113 peças fundidas numa geometria só no espaço
+  do corpo, a cor de cada material no vértice, duas superfícies (fosco de frente; o escuro da boca e dos núcleos da coluna dos dois lados).
+- **Quatro ossos e pesos por vértice, tirados do próprio manequim rico** (`fitSkinWeights`): o manequim rico faz os clipes de demonstração (andar,
+  correr, pernas, tronco, braços, agachar, mandíbula) e 8 poses ao acaso dentro de 30 % das faixas; para cada vértice, os pesos (≥ 0, soma 1, até 4
+  ossos entre a junta dele e as vizinhas até dois passos) que o põem mais perto de onde o rico o pôs. Vértice que foi exatamente para onde a junta o levou
+  (membros, mãos, cabeça: 75 % deles) fica só com a junta. Ossos auxiliares a meio caminho nos quadris, na cintura, na base do pescoço e na cabeça
+  (`MANNEQUIN_HELPERS`) seguram o volume das dobras.
+- **Um lote por tipo de corpo, uma chamada por superfície** (`createSkinnedBatch`): textura `RGBA32F` com uma linha por corpo e três texels por osso,
+  lida por `gl_InstanceID` no vertex shader do próprio `MeshStandardMaterial` (os passos `skinbase`/`skinnormal`/`skinning` do three trocados).
+  Por quadro a CPU só posa o esqueleto (o que já fazia) e escreve 62 matrizes 3x4 por corpo; os 5 tipos de corpo da rua dão **10 chamadas** para
+  qualquer número de corpos.
+- O assado leva **1,0 a 1,5 s por tipo** na thread principal (uma vez por sessão: fica guardado por esqueleto), e a rua monta 60 corpos em ~3 s
+  em vez de 45–50 s (o rico constrói um manequim de ~200 ms por quadro).
+
+### Tabela antes/depois (mesma sessão, mesmo método)
+
+Mesmo método da tabela de cima (`examples/characters-test-area/hordas-gpu.mjs`, fase `perf`: janela de 15 s, câmera no alto com a rua inteira em vista;
+números brutos em `.omc/hordas-gpu/perf.json`). Para 150 e 300 a rua cresce com a contagem (31,6 x 11,1 m e 44,7 x 15,7 m) para manter a densidade de 60
+em 20 x 7 m. **A máquina estava com carga 20 a 35** (outras sessões): os números variam bem mais que os 10 % da medição original, e o rico com 30 não
+desenhou nenhum quadro na janela (fica a linha da tabela original, 82,5 ms).
+
+| Corpos | Desenho | Thread principal / quadro (DevTools) | Passo da rua (média / p95) | Fluxo | Pose / corpo | Desenho / corpo | JS do `render` / quadro | Chamadas dos corpos | Chamadas da página | Triângulos | Heap JS | Montagem |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | (só a sala, modo jogar) | 25,5 ms | — | — | — | — | 1,22 ms | 0 | 13 | 0,04 M | 145 MB | — |
+| 10 | rico (antes) | 54,7 ms | 24,4 / 29,5 ms | 0,18 ms | 0,010 ms | 2,41 ms | 3,34 ms | 1 138 | 1 150 | 0,64 M | 134 MB | 18,1 s |
+| 60 | rico (antes) | 144,5 ms | 113,7 / 153,1 ms | 1,58 ms | 0,013 ms | 1,85 ms | 10,94 ms | 6 796 | 6 808 | 3,71 M | 242 MB | 45,8 s |
+| 10 | **GPU** | 13,6 ms | 0,64 / 3,2 ms | 0,20 ms | 0,032 ms | 0,006 ms | 1,37 ms | 8 | 20 | 0,64 M | 119 MB | 7,8 s (4 assados) |
+| 30 | **GPU** | 21,8 ms | 1,10 / 2,9 ms | 0,59 ms | 0,011 ms | 0,005 ms | 0,94 ms | 10 | 22 | 1,87 M | 110 MB | 3,1 s |
+| 60 | **GPU** | **19,1 ms** | **2,31 / 5,8 ms** | 1,34 ms | 0,012 ms | 0,004 ms | 0,94 ms | **10** | 22 | 3,71 M | 112 MB | 3,1 s |
+| 150 | **GPU** | 23,8 ms | 6,14 / 15,2 ms | 4,27 ms | 0,009 ms | 0,003 ms | 1,18 ms | 10 | 51 | 9,28 M | 124 MB | 2,4 s |
+| 300 | **GPU** | 46,1 ms | 13,9 / 24,1 ms | 10,77 ms | 0,008 ms | 0,002 ms | 0,86 ms | 10 | 136 | 18,5 M | 119 MB | 4,6 s |
+
+("Desenho / corpo" no rico é o `Mannequin.apply`; na GPU é escrever as matrizes dos ossos e, uma vez por quadro, mandar a textura. "Montagem" da GPU nas
+contagens depois da primeira não inclui o assado, que já estava guardado. As chamadas da página a 150 e 300 crescem porque a câmera sobe e vê mais da
+sala; as dos corpos ficam em 10.)
+
+### O que a tabela diz
+
+- **O custo dos corpos saiu da thread principal.** Com 60, o passo da rua caiu de 114 ms para 2,3 ms (50x), e 1,3 ms disso é o fluxo do `game-crowd`,
+  não o desenho: pose 0,7 ms e ossos 0,2 ms para os 60. As chamadas dos corpos caíram de 6 796 para 10. O heap não cresce com os corpos.
+- **Meta de 60 corpos ≤ 50 chamadas: cumprida** (10, e continuam 10 com 300).
+- **Meta de 60 corpos ≤ 16 ms na thread principal: cumprida para o que é dos corpos (≈ 3 ms: passo da rua + o JS do `render`), não para a página
+  inteira.** A página com 60 corpos ficou em 19,1 ms por quadro; a própria sala, sem rua nenhuma, mediu 13,6 a 25,5 ms por quadro na mesma sessão
+  (com o SwiftShader os quadros são longos, 150–600 ms, e o passo fixo da física da sala roda mais vezes por quadro quanto mais longo ele é: o "por
+  quadro" desse método mistura a sala com os corpos). O número honesto é que os corpos somam uns 3 ms ao que a sala já gasta.
+- **Com 150 e 300 o gargalo passa a ser o fluxo** (`createPedestrianFlow`: 4,3 ms com 150, 10,8 ms com 300, crescendo mais que linear), não os corpos.
+  E a GPU de verdade passa a pesar: 300 corpos são 18,5 milhões de triângulos por quadro (62 mil por corpo), o que o SwiftShader não diz e uma placa
+  integrada não aguenta a 60 Hz.
+
+### Visual: o mesmo quadro desenhado dos dois jeitos
+
+`drawing: 'both'` monta cada corpo rico e na GPU e `showDrawing` alterna no **mesmo quadro parado** (mesma pose, mesma câmera); o script grava os dois
+prints, conta os pixels que diferem e monta a folha lado a lado (antigo à esquerda), em `.omc/hordas-gpu/shots/`:
+
+| Vista | Pixels que diferem > 24/255 | > 2/255 | Folha |
+|---|---:|---:|---|
+| andando, 3ª pessoa | 0,005 % | 0,02 % | `01-andando-3a-lado-a-lado.png` |
+| andando, de lado e perto | 0,05 % | 0,35 % | `01-andando-lado-lado-a-lado.png` |
+| andando, rosto e pescoço | 0,27 % | 1,7 % | `01-andando-rosto-lado-a-lado.png` |
+| derrubado pelo jogador, caindo, 3ª pessoa | 0,05 % | 0,37 % | `02-queda-3a-lado-a-lado.png` |
+| derrubado, no chão/levantando, 3ª pessoa | 0,04 % | 0,32 % | `02-chao-3a-lado-a-lado.png` |
+| derrubado, caindo, 1ª pessoa | 0,30 % | 1,9 % | `02-queda-1a-lado-a-lado.png` |
+| derrubado, levantando, 1ª pessoa | 0,08 % | 0,69 % | `02-chao-1a-lado-a-lado.png` |
+
+A olho, as folhas são iguais. Na 1ª pessoa a validação ficou nas duas folhas do derrubado, que têm também dois pedestres andando ao fundo: o print
+de 1ª pessoa só andando (`01-andando-1a-*`) saiu com o olho do jogador sob o piso nas três tentativas (o jogador posto pela bancada sem se mover; não
+é do desenho dos corpos, os dois lados saem iguais) e não vale como prova. O teste `tests/mannequin-gpu.test.ts` compara vértice a vértice com o rico em clipes fora do ajuste (passo lateral,
+andar furtivo, pulo): 99 % dos vértices a menos de 8 mm e todas as peças menos o baixo tronco a menos de 5 mm (quase todas exatas).
+
+### O que ficou diferente do rico (e o próximo passo)
+
+- **A dobra do baixo tronco é skinning linear.** O rico deforma o baixo tronco na CPU em vários estágios (dobra do quadril com o volume empurrado
+  para fora, coluna, cintura, contato das coxas, glúteos); quatro ossos por vértice não reproduzem isso exatamente. No andar, 99 % dos vértices ficam
+  a menos de 3,3 mm, mas a linha da virilha (uns 40 vértices no meio, entre as coxas) chega a 3,8 cm; agachado fundo, a dobra do quadril passa de 5 cm.
+  Aparece de perto e de frente, na virilha (folha do rosto). Próximo passo, se incomodar: ossos auxiliares ou uma correção por pose só desses vértices
+  (testei uma correção linear nos ângulos dos quadris e não melhorou o p99).
+- **O cabelo não balança com a gravidade e as pálpebras não piscam** (no rico os dois são feitos na CPU por quadro). Os dois cabem como ossos a mais.
+- **O assado roda na thread principal**: 1,0 a 1,5 s por tipo de corpo, uma vez por sessão (5 tipos na rua: ~6 s espalhados pelos quadros em que
+  cada tipo aparece pela primeira vez). Não dá para ir inteiro ao worker (precisa do manequim do three.js), mas o ajuste dos pesos (~250 ms por tipo) é um
+  kernel puro e pode virar categoria do `game-workers` (§14); ou o assado pode ser feito no build e guardado.
+- **A pose que sobra na CPU é barata** (0,01 ms por corpo; 3 ms com 300) e não foi para o worker.
+- **Sem LOD nem corte por câmera por instância**: cada corpo são 54 mil triângulos mesmo a 40 m. Para hordas de centenas numa GPU de verdade o
+  próximo passo é um nível de detalhe assado mais leve (a mesma bake sobre uma malha decimada) e o impostor do `instanced/` para os mais distantes;
+  e, do lado da CPU, o fluxo do `game-crowd` (grade espacial ou worker) antes de passar de ~150.
+- O jogador e os NPCs de luta continuam no manequim rico (o caminho de sempre); só a multidão da rua usa o novo.
 
 ## Como refazer
 
@@ -57,4 +151,8 @@ animação ajuda os ricos que sobram; compartilhar clipes não muda o quadro.
 pnpm --filter '@adatechnology/game-characters-three...' --filter '@adatechnology/game-crowd-three...' --filter @adatechnology/game-test-room --filter @adatechnology/game-kit-defaults build
 (cd examples/test-room && node build.mjs)
 (cd examples/characters-test-area && ROOM_HTML=$PWD/../test-room/base/test-room.html node build.mjs && ESBARROES_PHASES=perf node esbarroes.mjs)
+# a pose na GPU contra o rico: prints do mesmo quadro (compare) e a tabela de 10 a 300 (perf)
+(cd examples/characters-test-area && node hordas-gpu.mjs)
 ```
+
+O `esbarroes.mjs` mede agora a rua no desenho padrão (GPU); a tabela original, dos corpos ricos, é a de cima.
