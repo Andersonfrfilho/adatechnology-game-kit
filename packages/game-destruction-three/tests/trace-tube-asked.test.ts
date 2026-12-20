@@ -22,7 +22,7 @@ const placed = (geometry: THREE.BufferGeometry): THREE.Mesh => {
 /** What `Visuals` keeps of the tubes asked and not drawn yet: those the running batch holds, and those in the workers. */
 interface Waiting {
   readonly tubeBuilds: Map<MeshVis, () => void>
-  readonly tubeJobs: Map<MeshVis, { tube: TubeData; abort: AbortController; waited: number; arrays: null; failed: boolean; due: boolean }>
+  readonly tubeJobs: Map<MeshVis, { tube: TubeData; abort: AbortController; waited: number; queued: number; arrays: null; failed: boolean; due: boolean }>
 }
 
 describe('Visuals.traceMeshes on a tube asked and not drawn yet: the faces of the tube drawn, bit for bit (CLAUDE.md §14)', () => {
@@ -41,7 +41,7 @@ describe('Visuals.traceMeshes on a tube asked and not drawn yet: the faces of th
         const held = seed % 2 === 0
         const lists = asked as unknown as Waiting
         if (held) lists.tubeBuilds.set(waiting, () => buildTube(THREE, waiting))
-        else lists.tubeJobs.set(waiting, { tube: waiting.pendingTube, abort: new AbortController(), waited: 0, arrays: null, failed: false, due: false })
+        else lists.tubeJobs.set(waiting, { tube: waiting.pendingTube, abort: new AbortController(), waited: 0, queued: -1, arrays: null, failed: false, due: false })
         let met = 0
         raysOf(built.mesh, tube, gaps, seed, 200).forEach((ray, i) => {
           const o = ray.ray.origin, d = ray.ray.direction

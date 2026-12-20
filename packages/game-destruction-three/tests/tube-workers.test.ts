@@ -510,15 +510,15 @@ describe('a burst into a pole whose tube is drawn in a worker (CLAUDE.md §14)',
     return { mainBuilds, oldest, drawn: bytesOf(b.mesh.geometry), asked: bytesOf(tubeGeometry(THREE, shape, gaps)) }
   }
 
-  it('draws every crater within the latencyFrames of shapes.tube of its round, though the worker answers slower than the rounds come; the tubes the deadline builds here are few', async () => {
-    const latency = shapesTubeKind.latencyFrames!
-    const slow = await burst(10)
-    // (a crater asked in an update is due once it waited `latencyFrames` updates after it, and is drawn in the next: never later)
-    expect(slow.oldest, 'updates the oldest crater waited undrawn, worker 10 updates late').toBeLessThanOrEqual(latency + 1)
-    // the main thread builds only what the deadline makes it: about one tube every latencyFrames of the burst, not one a round (60)
-    expect(slow.mainBuilds).toBeLessThanOrEqual(Math.ceil((60 * 5) / latency) + 1)
+  it('draws every crater from the worker within about twice its delay, though it answers slower than the rounds come: no tube built on the main thread, none cancelled', async () => {
+    const late = 10
+    const slow = await burst(late)
+    // (one tube of the pole in the worker at a time: a crater asked just after one was sent waits for that answer and then for its own, two of the worker's delays and the
+    // update each answer is drawn in)
+    expect(slow.oldest, `updates the oldest crater waited undrawn, worker ${late} updates late`).toBeLessThanOrEqual(2 * late + 2)
+    expect(slow.mainBuilds, 'tubes built on the main thread in the burst').toBe(0)
     expect(slow.drawn, 'what is drawn in the end is the tube asked').toBe(slow.asked)
-    console.info(`burst, worker 10 updates late: ${slow.mainBuilds} tubes built on the main thread, oldest crater undrawn ${slow.oldest} updates`)
+    console.info(`burst, worker ${late} updates late: ${slow.mainBuilds} tubes built on the main thread, oldest crater undrawn ${slow.oldest} updates`)
   }, 300_000)
 
   it('with a worker quicker than the rounds, draws every crater from its answer: none built on the main thread (it was built here once a round)', async () => {

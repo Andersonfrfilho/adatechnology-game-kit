@@ -22,14 +22,15 @@ import { tubeGeometry, tubeGeometryOf, type TubeArrays, type TubeData } from '@a
 import { buildTube, swapGeometry, takeTube, tubeDataOf } from './tube-hole'
 
 /**
- * A tube handed to the workers: what it was asked as (the mesh's `pendingTube` then), how to drop it, the updates since the oldest crater it holds not drawn yet was asked (kept
- * across the asks that replace it, `sendTubes`), its arrays once they are back, and whether it is
- * past its kind's `latencyFrames` and waits for its turn in `Visuals.tubeQueue` (`due`).
+ * The tube of a mesh in the workers, one at a time: what it was asked as (the mesh's `pendingTube` then), how to drop it, the updates since the oldest crater it holds not
+ * drawn yet was asked, the updates since the first ask that came after it and waits for its answer (`queued`, -1 with none: only the latest ask is sent then, the mesh's
+ * `pendingTube`), its arrays once they are back, and whether it is past its kind's `latencyFrames` and waits for its turn in `Visuals.tubeQueue` (`due`).
  */
 interface TubeJobState {
   readonly tube: TubeData
   readonly abort: AbortController
   waited: number
+  queued: number
   arrays: TubeArrays | null
   failed: boolean
   due: boolean
@@ -1776,31 +1777,30 @@ export class Visuals {
         this.redrawTube(mv, build)
         continue
       }
-      // the tube asked before, still in a worker, is replaced by this one. Its answer, if it came, is drawn first: its craters show now, and only this batch's wait.
-      // Otherwise the new ask keeps the age of the oldest crater not drawn yet (and its place in `tubeQueue` once due): a burst faster than the worker answers still
-      // draws each crater within `latencyFrames` of its round, never waits anew at every round (CLAUDE.md §12, §14)
-      const before = this.tubeJobs.get(mv)
-      const answered = before?.arrays ?? null
-      if (before && answered) {
-        const { gaps: oldGaps, ...oldShape } = before.tube
-        this.redrawTube(mv, () => swapGeometry(mv, tubeGeometryOf(this.THREE, answered, oldShape, oldGaps)))
+      // one tube of a mesh in the workers at a time: an ask that comes while one is there waits for its answer (only the latest ask is sent then, `takeTubes`) and
+      // never cancels it, so a burst faster than the worker still draws its craters as the answers come (CLAUDE.md §12, §14)
+      const running = this.tubeJobs.get(mv)
+      if (running) {
+        if (running.queued < 0) running.queued = 0
+        continue
       }
-      const carried = before && !answered ? before : null
-      const place = carried?.due ? this.overdueTubes.indexOf(mv) : -1
-      this.dropTube(mv)
-      const { gaps, ...shape } = tube
-      const job: TubeJobState = { tube, abort: new AbortController(), waited: carried?.waited ?? 0, arrays: null, failed: false, due: place >= 0 }
-      if (place >= 0) this.overdueTubes.splice(place, 0, mv)
-      this.tubeJobs.set(mv, job)
-      this.tubeWorkers.run(shapesTubeKind, gaps ? { shape, gaps } : { shape }, job.abort.signal).then(
-        (arrays) => {
-          job.arrays = arrays
-        },
-        () => {
-          job.failed = true
-        },
-      )
+      this.sendTube(mv, tube, 0)
     }
+  }
+
+  /** `tube` handed to the workers for `mv`, the oldest of its craters not drawn yet asked `waited` updates ago. */
+  private sendTube(mv: MeshVis, tube: TubeData, waited: number): void {
+    const { gaps, ...shape } = tube
+    const job: TubeJobState = { tube, abort: new AbortController(), waited, queued: -1, arrays: null, failed: false, due: false }
+    this.tubeJobs.set(mv, job)
+    this.tubeWorkers!.run(shapesTubeKind, gaps ? { shape, gaps } : { shape }, job.abort.signal).then(
+      (arrays) => {
+        job.arrays = arrays
+      },
+      () => {
+        job.failed = true
+      },
+    )
   }
 
   /** The job of `mv` in the workers dropped (its answer thrown away when it comes). */
@@ -1853,7 +1853,8 @@ export class Visuals {
     const mv = this.overdueTubes[0]!
     const job = this.tubeJobs.get(mv)!
     this.dropTube(mv)
-    const arrays = job.arrays
+    // (the answer of an older ask than the latest is not what the mesh is to draw: the latest is built)
+    const arrays = mv.pendingTube === job.tube ? job.arrays : null
     this.redrawTube(mv, arrays ? () => takeTube(this.THREE, mv, job.tube, arrays) : () => buildTube(this.THREE, mv))
   }
 
@@ -1867,14 +1868,23 @@ export class Visuals {
     if (this.tubeJobs.size === 0) return
     const due = this.tubeDueFrames()
     for (const [mv, job] of [...this.tubeJobs]) {
-      if (mv.pendingTube !== job.tube) {
+      const latest = mv.pendingTube
+      if (!latest) {
         this.dropTube(mv)
         continue
       }
+      if (job.queued >= 0) job.queued++
       if (job.arrays) {
         const arrays = job.arrays
         this.dropTube(mv)
-        this.redrawTube(mv, () => takeTube(this.THREE, mv, job.tube, arrays))
+        if (latest === job.tube) {
+          this.redrawTube(mv, () => takeTube(this.THREE, mv, job.tube, arrays))
+          continue
+        }
+        // the answer of an ask the mesh was asked again since: drawn (its craters show now), and the latest ask sent, as old as the first that waited for it
+        const { gaps, ...shape } = job.tube
+        this.redrawTube(mv, () => swapGeometry(mv, tubeGeometryOf(this.THREE, arrays, shape, gaps)))
+        this.sendTube(mv, latest, Math.max(0, job.queued))
         continue
       }
       if (job.due || (!job.failed && ++job.waited <= due)) continue
