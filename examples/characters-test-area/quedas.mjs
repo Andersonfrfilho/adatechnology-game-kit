@@ -32,7 +32,7 @@ if (!chromium) {
  * @type {{ tag: string, note: string, request: { cause: string, direction: [number, number], energy?: number, outcome?: 'partial' | 'complete' }, guard?: boolean, fall: number[], rise: number[], onC?: boolean }[]}
  */
 const SCENES = [
-  { tag: 'rasteira', note: 'sweep: face first, the hands take it; rise from the face (C)', request: { cause: 'sweep', direction: [0, 1] }, fall: [0.08, 0.2, 0.3, 0.38, 0.48, 0.7, 1.1], rise: [0.6, 1.2, 1.8, 2.1, 2.4, 3.0, 3.6], onC: true },
+  { tag: 'rasteira', note: 'sweep: face first, the hands take it; rise from the face (C)', request: { cause: 'sweep', direction: [0, 1], outcome: 'complete' }, fall: [0.08, 0.2, 0.3, 0.38, 0.48, 0.7, 1.1], rise: [0.6, 1.2, 1.8, 2.1, 2.4, 3.0, 3.6], onC: true },
   { tag: 'nocaute-costas', note: 'knockout from the guard onto the back; rise from the back', request: { cause: 'knockout', direction: [0, -1] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [0.5, 0.95, 1.4, 2.1, 2.75, 3.1, 3.7] },
   { tag: 'nocaute-lado', note: 'knockout from the guard onto the left side; rise from the side', request: { cause: 'knockout', direction: [1, -0.2] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [0.4, 0.8, 1.3, 2.1, 2.3, 2.8, 3.3] },
   { tag: 'empurrao-tras', note: 'shove back: seated on the hands; rise from the seat', request: { cause: 'shove', direction: [0, -1], energy: 0.7 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.5, 0.9, 1.3, 1.9, 2.7, 3.0, 3.6] },
@@ -190,8 +190,8 @@ try {
       const play = w.__mannequin.play
       const node = play.avatar.mannequin.nodes.get('pelvis')
       const vector = new (play.avatar.root.position.constructor)()
-      /** @type {{ steps: { phase: string, step: number, root: number, dt: number }[], last: number[] | null, root: number[] | null, at: number, on: boolean }} */
-      const track = { steps: [], last: null, root: null, at: performance.now(), on: true }
+      /** @type {{ steps: { phase: string, step: number, root: number, dt: number }[], last: number[] | null, root: number[] | null, skip: number, at: number, on: boolean }} */
+      const track = { steps: [], last: null, root: null, skip: 0, at: performance.now(), on: true }
       w.__pelvisTrack = track
       const step = () => {
         if (!track.on) return
@@ -201,12 +201,15 @@ try {
           const p = node.getWorldPosition(vector).toArray()
           const phase = `${play.playerDown ?? '-'}/${play.prone?.state ?? '-'}`
           const r = play.avatar.root.position
-          if (track.last && track.root) track.steps.push({ phase, step: Math.hypot(p[0] - track.last[0], p[1] - track.last[1], p[2] - track.last[2]), root: Math.hypot(r.x - track.root[0], r.z - track.root[1]), dt: (time - track.at) / 1000 })
+          if (track.skip > 0) track.skip--
+          else if (track.last && track.root) track.steps.push({ phase, step: Math.hypot(p[0] - track.last[0], p[1] - track.last[1], p[2] - track.last[2]), root: Math.hypot(r.x - track.root[0], r.z - track.root[1]), dt: (time - track.at) / 1000 })
           track.last = p
           track.root = [r.x, r.z]
         } else {
+          // the room's first frames after a print carry the time it was held (up to 0.1 s a frame): not a step of the body's own
           track.last = null
           track.root = null
+          track.skip = 2
         }
         track.at = time
         requestAnimationFrame(step)
