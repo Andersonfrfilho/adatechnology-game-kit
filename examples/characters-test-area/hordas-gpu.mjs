@@ -182,7 +182,12 @@ try {
       return list
     })
     const sorted = [...frames].sort((/** @type {number} */ a, /** @type {number} */ b) => a - b)
-    report.bake = { waitedSeconds: +((Date.now() - began) / 1000).toFixed(1), frames: frames.length, frameMaxMs: +(sorted[sorted.length - 1] ?? 0).toFixed(1), frameP95Ms: +(sorted[Math.floor(sorted.length * 0.95)] ?? 0).toFixed(1), framesOver50: frames.filter((/** @type {number} */ f) => f > 50).length }
+    const frameNumbers = { waitedSeconds: +((Date.now() - began) / 1000).toFixed(1), frames: frames.length, frameMaxMs: +(sorted[sorted.length - 1] ?? 0).toFixed(1), frameP95Ms: +(sorted[Math.floor(sorted.length * 0.95)] ?? 0).toFixed(1), framesOver50: frames.filter((/** @type {number} */ f) => f > 50).length }
+    // each kind's bake: its main-thread time and its longest slice (the walkers laid on the baked kinds)
+    await street(10, 'gpu', CENTRE)
+    const kinds = (await stats()).gpu.map((/** @type {any} */ k) => ({ bakeMs: Math.round(k.bakeMs), longestSliceMs: +k.longestSliceMs.toFixed(1), fitVertices: k.fit.fitted + k.fit.failed, failed: k.fit.failed }))
+    await run(() => /** @type {any} */ (window).__mannequin.street.stop())
+    report.bake = { ...frameNumbers, kinds }
     console.log(`hordas-gpu: bake ${JSON.stringify(report.bake)}`)
   }
   await run(() => {
@@ -310,7 +315,7 @@ try {
       await tab.waitForTimeout(700)
       await tab.keyboard.up('KeyW')
       await tab.waitForTimeout(300)
-      const at = await run(([cx, cz]) => {
+      await run(([cx, cz]) => {
         const w = /** @type {any} */ (window)
         const street = w.__mannequin.street
         const p = w.__testRoom.playerPosition
@@ -332,12 +337,15 @@ try {
       await pause()
       await frames()
       if (mode === 'third') {
-        await debugCamera([at.x + 1.5, 0.75, at.z - 1.1], [at.x, 0.5, at.z], 45)
+        // the cameras from the walker's own front (it faces the player): side, the front and the crotch from low, the back and the waist
+        const one = await walker(0)
+        const f = [Math.sin(one.yaw), Math.cos(one.yaw)]
+        const r = [f[1], -f[0]]
+        await debugCamera([one.x + r[0] * 1.6, 0.75, one.z + r[1] * 1.6], [one.x, 0.5, one.z], 45)
         crouch['side-3a'] = await compare('03-agachado-lado-3a', 'deep crouch (crouch_idle), third person, from the side')
-        // the walker faces the player (toward -z here): the front and the crotch from low in front, the back and the waist from behind
-        await debugCamera([at.x - 0.25, 0.45, at.z - 1.3], [at.x, 0.4, at.z], 45)
+        await debugCamera([one.x + f[0] * 1.2 + r[0] * 0.2, 0.4, one.z + f[1] * 1.2 + r[1] * 0.2], [one.x, 0.42, one.z], 45)
         crouch['front-3a'] = await compare('03-agachado-frente-3a', 'deep crouch (crouch_idle), third person, the front and the crotch')
-        await debugCamera([at.x - 0.2, 0.7, at.z + 1.4], [at.x, 0.45, at.z], 45)
+        await debugCamera([one.x - f[0] * 1.3, 0.75, one.z - f[1] * 1.3], [one.x, 0.5, one.z], 45)
         crouch['back-3a'] = await compare('03-agachado-costas-3a', 'deep crouch (crouch_idle), third person, the back and the waist')
         await clearDebug()
       } else crouch['first'] = await compare('03-agachado-1a', 'deep crouch (crouch_idle), first person')

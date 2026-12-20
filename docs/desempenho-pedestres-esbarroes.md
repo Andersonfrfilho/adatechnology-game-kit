@@ -70,8 +70,20 @@ do Bestiário: ele desenha outro corpo (12 ossos, animação procedural no shade
   lida por `gl_InstanceID` no vertex shader do próprio `MeshStandardMaterial` (os passos `skinbase`/`skinnormal`/`skinning` do three trocados).
   Por quadro a CPU só posa o esqueleto (o que já fazia) e escreve 62 matrizes 3x4 por corpo; os 5 tipos de corpo da rua dão **10 chamadas** para
   qualquer número de corpos.
-- O assado leva **1,0 a 1,5 s por tipo** na thread principal (uma vez por sessão: fica guardado por esqueleto), e a rua monta 60 corpos em ~3 s
-  em vez de 45–50 s (o rico constrói um manequim de ~200 ms por quadro).
+- **O assado roda fora do quadro (§14)** desde a revisão de 2026-12-20. São fatias de até 8 ms entre os quadros (`startBake`):
+  - criar o manequim rico;
+  - juntar as peças;
+  - uma pose de treino por fatia;
+  - montar o trabalho do ajuste, uma pose por fatia;
+  - juntar a malha.
+
+  O ajuste dos pesos vai ao worker como a categoria `characters.skin-weights` (faixa `background`, prioridade 60, 120 quadros, `keep-waiting`;
+  teste de equivalência `checkTaskKind` no CI). Só vão os vértices das peças que o rico deforma na CPU, ~8,4 mil de 34 mil. A rua chama `warm()`
+  quando a área abre, e `add` dá null até o tipo estar assado.
+
+  Medido no navegador: **~0,48 s de thread principal por tipo**, contra 1,0 a 1,5 s antes. A maior fatia tem **83 a 96 ms**: é criar o manequim
+  rico, uma vez por tipo, na abertura da área (junto com a fileira de manequins que a área já monta). As outras fatias ficam em 8 a 19 ms
+  (medido em node com carga 33). Com o `warm`, nenhum assado acontece com a rua andando. Números em `index.json`, chave `bake`.
 
 ### Tabela antes/depois (mesma sessão, mesmo método)
 
@@ -135,10 +147,31 @@ andar furtivo, pulo): 99 % dos vértices a menos de 8 mm e todas as peças menos
   a menos de 3,3 mm, mas a linha da virilha (uns 40 vértices no meio, entre as coxas) chega a 3,8 cm; agachado fundo, a dobra do quadril passa de 5 cm.
   Aparece de perto e de frente, na virilha (folha do rosto). Próximo passo, se incomodar: ossos auxiliares ou uma correção por pose só desses vértices
   (testei uma correção linear nos ângulos dos quadris e não melhorou o p99).
+- **Agachado fundo (`crouch_idle`), registrado com honestidade.** Folhas `03-agachado-*-lado-a-lado.png`, com o corpo parado na pose (`street.pin`):
+
+  | Vista | Pixels > 24/255 | > 2/255 |
+  |---|---:|---:|
+  | de lado, 3ª pessoa | 0,25 % | 1,4 % |
+  | de frente, a virilha, 3ª pessoa | 0,06 % | 1,2 % |
+  | de costas, a cintura, 3ª pessoa | 0,17 % | 1,7 % |
+  | 1ª pessoa | 0,04 % | 0,2 % |
+
+  - De lado e na 1ª pessoa os dois desenhos são iguais a olho.
+  - De frente, o rico mostra as dobras do baixo ventre e a GPU sai mais lisa; a virilha fica um pouco mais redonda.
+  - De costas, a borda de baixo dos glúteos sai ondulada na GPU, onde o rico é liso.
+  - O erro do baixo tronco nessa pose chega a **72 mm** (só a peça `skin:pelvis`; todas as outras ficam abaixo de 3 mm).
+  - Uma linha fina na cintura, vista de costas na primeira rodada, era uma fresta entre vértices de duas peças no mesmo lugar. Fechou soldando
+    os pesos desses vértices (teste "the seams between pieces"; sem a solda a fresta é de 0,2 mm).
+  - A 1ª pessoa desta automação sai com o olho perto do piso (o mesmo problema do print andando). O print vale para comparar os dois desenhos,
+    não como enquadramento de jogo.
 - **O cabelo não balança com a gravidade e as pálpebras não piscam** (no rico os dois são feitos na CPU por quadro). Os dois cabem como ossos a mais.
-- **O assado roda na thread principal**: 1,0 a 1,5 s por tipo de corpo, uma vez por sessão (5 tipos na rua: ~6 s espalhados pelos quadros em que
-  cada tipo aparece pela primeira vez). Não dá para ir inteiro ao worker (precisa do manequim do three.js), mas o ajuste dos pesos (~250 ms por tipo) é um
-  kernel puro e pode virar categoria do `game-workers` (§14); ou o assado pode ser feito no build e guardado.
+- **A fatia de criar o manequim rico (83 a 96 ms no navegador) não se divide.** O `createMannequin` é um bloco só, e o three não vai ao worker
+  (§14: nada de three.js no kernel). Por isso o `warm()` na abertura da área. Um tipo de corpo que não foi aquecido custa esse quadro uma vez.
+  O próximo passo, se precisar: assar no build e guardar a malha e os pesos.
+- **Sem WebGL2** (sem textura float lida por `texelFetch`), o lote diz `supported: false` depois do primeiro quadro e a rua desenha todos os
+  corpos ricos.
+- **O lote manda a textura de ossos inteira a cada quadro**: o three r160 não tem envio parcial de textura (o `addUpdateRange` é só de atributo).
+  Por isso o lote tem o tamanho dos corpos do tipo. Acima de `maxRows` (o `maxTextureSize`, 2048 por padrão) o tipo ganha outro lote.
 - **A pose que sobra na CPU é barata** (0,01 ms por corpo; 3 ms com 300) e não foi para o worker.
 - **Sem LOD nem corte por câmera por instância**: cada corpo são 54 mil triângulos mesmo a 40 m. Para hordas de centenas numa GPU de verdade o
   próximo passo é um nível de detalhe assado mais leve (a mesma bake sobre uma malha decimada) e o impostor do `instanced/` para os mais distantes;
@@ -156,3 +189,10 @@ pnpm --filter '@adatechnology/game-characters-three...' --filter '@adatechnology
 ```
 
 O `esbarroes.mjs` mede agora a rua no desenho padrão (GPU); a tabela original, dos corpos ricos, é a de cima.
+
+O `hordas-gpu.mjs` tem as fases `bake`, `compare`, `crouch` e `perf`. A fase `perf` mede sob a trava da máquina
+(`~/.cache/adatechnology-game-kit/perf-measure.lock`, `tools/gpu/measure-lock.mjs`) e espera a carga cair abaixo de 4 antes de medir.
+
+A tabela de cima é da rodada antes da revisão. A rodada nova da fase `perf` não aconteceu: a trava estava com a fila de medição de outro PR,
+que espera carga < 3 por até 12 h. A revisão não mexeu no caminho por quadro, com uma exceção: o `commit` refaz a esfera de corte, um laço
+sobre os corpos do lote.
