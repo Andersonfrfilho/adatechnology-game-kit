@@ -310,7 +310,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     if (!reaction) return
     const clips = walker.clips
     if (reaction.outcome.kind === 'stagger' && reaction.stagger?.recovery) {
-      const recovery = reaction.stagger.recovery
+      // a bump's stumble keeps its arms by the body and turns the chest (the shoulder bump); the open arms are a shove's
+      const recovery = pure.bumpRecoveryOf(reaction.stagger.recovery, reaction.request.direction, reaction.outcome)
       const sector = pure.shoveSectorOf(reaction.request.direction)
       askSteps(clips, sector, recovery.count)
       walker.stagger = { key: `${sector}:${recovery.count}`, plan: shovePlanOf(sector, recovery.count), recovery, start: [agent.x, agent.z, agent.yaw], t: 0, fallback: false, moved: false }
@@ -430,7 +431,19 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
           const layer = layerPoseOf(clips, plan.twist.angles)
           for (let k = 3; k < walker.shown.length; k++) if (layer[k] !== 0) walker.shown[k] = walker.shown[k]! + layer[k]! * weight
         }
+        // the head turns to the other late
+        const late = pure.bumpLateWeightAt(plan.twist, agent.held)
+        if (late > 0.001) {
+          const layer = layerPoseOf(clips, plan.twist.late)
+          for (let k = 3; k < walker.shown.length; k++) if (layer[k] !== 0) walker.shown[k] = walker.shown[k]! + layer[k]! * late
+        }
       }
+    }
+    if (!grounded && !walker.stagger && agent.after?.gesture) {
+      // what it does after the bump (stop and complain, glance back walking, apologise): the gesture's angles laid over the pose
+      const after = agent.after
+      const layer = pure.ground.declaredPose(skeleton, pure.afterGestureAt(after.gesture!, after.side, after.t, after.seconds))
+      for (let k = 3; k < walker.shown.length; k++) if (layer[k] !== 0) walker.shown[k] = walker.shown[k]! + layer[k]!
     }
     if (!grounded) {
       // the blend from the pose it had into this state
@@ -443,7 +456,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       // the look at the one who bumped it: the head first, the trunk helping past the neck's range
       const target = agent.lookAt === 'player' ? options.player() : agent.lookAt !== null ? flow?.agents[agent.lookAt] : null
       let wantYaw = 0
-      if (target && agent.look > 0) {
+      // the head turns to the other late (the shoulder bump: the chest first, then the head)
+      if (target && agent.look > 0 && (!agent.reaction || agent.held >= pure.BUMP_RULES.headDelay)) {
         const bearing = Math.atan2(target.x - place[0], target.z - place[1])
         wantYaw = Math.atan2(Math.sin(bearing - place[2]), Math.cos(bearing - place[2])) * DEG
       }

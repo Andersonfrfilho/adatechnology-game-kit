@@ -1,5 +1,5 @@
 import { SHOVE_RULES, shoveOutcomeOf, shoveWayOf } from './shove'
-import type { ShoveBalance, ShoveBase, ShoveOutcome, ShoveRules, ShoveSide } from './shove'
+import type { ShoveBalance, ShoveBase, ShoveOutcome, ShoveRecovery, ShoveRules, ShoveSide } from './shove'
 
 /**
  * The bump (owner, 2026-12-20: "esbarrões"): two bodies that meet on their feet, shoulder against shoulder walking, or one running into another. Pure data and arithmetic, no drawing: `bumpOf`
@@ -39,8 +39,17 @@ export type BumpRules = {
   readonly runFrom: number
   /** The base of a body that sees the contact coming (it braces and turns the shoulder into it). */
   readonly preparedBase: ShoveBase
-  /** The jolt at its peak at a full turn (degrees by `joint.axis`): the trunk turns about the spine, the head keeps on the way (the neck turns back), the trunk leans away a little. */
-  readonly twist: Readonly<Record<string, number>>
+  /** The turn of the chest at the peak (degrees, the lumbar, thoracic and pelvis joints together about the spine): `turn[0]` for the lightest bump, `turn[1]` at the shove's margin (a shoulder bump turns the chest 25 to 45). */
+  readonly turn: readonly [number, number]
+  /** What the lumbar and the thoracic joints can take of that turn (their limits less a margin); the rest is the pelvis's. */
+  readonly lumbarMax: number
+  readonly thoracicMax: number
+  /** The arm on the side of the contact folds in and goes back (degrees by `joint.axis`, the joint's base name: both sides are named by the caller), the other swings a little forward with the turn. Never out to the side: the arms open only in a hard stumble. */
+  readonly armContact: Readonly<Record<string, number>>
+  readonly armFree: Readonly<Record<string, number>>
+  /** The head turns to the one who bumped it, late (`headDelay` s after the contact), by `joint.axis` at the peak. */
+  readonly head: Readonly<Record<string, number>>
+  readonly headDelay: number
   /** The jolt's lean of the trunk away from the contact at a push at `twistBelow` (degrees, flexion back for a push from the front, the sign follows the push's depth). */
   readonly lean: number
   /** The jolt: up in `twistRise` s, back over the rest of `twistSeconds` (seconds, at the full; a lighter jolt is shorter, down to `twistLeast` of it). */
@@ -49,10 +58,8 @@ export type BumpRules = {
   readonly twistLeast: number
   /** The speed a body keeps while its jolt plays (share of its own), then it walks on: it recovers its step. */
   readonly twistSlow: number
-  /** The one who took a bump looks at the one who bumped it (seconds, from the contact) and, with this chance, stops and stares at it for `stare` seconds (a range). */
+  /** The one who took a bump looks at the one who bumped it (seconds, from the contact). What it does after (stop and complain, complain and walk on, walk on) is `aftermath.ts` of game-crowd. */
   readonly look: number
-  readonly stareChance: number
-  readonly stare: readonly [number, number]
 }
 
 /** The numbers of a bump, chosen (a game patches this object). */
@@ -67,15 +74,19 @@ export const BUMP_RULES: BumpRules = Object.freeze({
   feltFrom: 0.015,
   runFrom: 2.5,
   preparedBase: 'guard',
-  twist: Object.freeze({ 'thoracic.twist': 18, 'lumbar.twist': 4, 'neck.twist': -10 }),
+  turn: Object.freeze([25, 45] as const),
+  lumbarMax: 5,
+  thoracicMax: 24,
+  armContact: Object.freeze({ 'shoulder.flexion': -14, 'shoulder.abduction': 3, 'elbow.flexion': 32 }),
+  armFree: Object.freeze({ 'shoulder.flexion': 22, 'shoulder.abduction': 2, 'elbow.flexion': 24 }),
+  head: Object.freeze({ 'neck.twist': 24, 'head.twist': 10 }),
+  headDelay: 0.2,
   lean: 6,
-  twistRise: 0.12,
-  twistSeconds: 0.55,
+  twistRise: 0.15,
+  twistSeconds: 0.8,
   twistLeast: 0.6,
   twistSlow: 0.6,
   look: 1.6,
-  stareChance: 0.25,
-  stare: Object.freeze([1.2, 2.4] as const),
 })
 
 /** A body as it meets another: where it stands (world x and z), its velocity (world, m/s), where it faces (`yaw`, radians: its front is (sin yaw, cos yaw)), its mass (kg), whether it saw the contact coming and how tired it is (0 to 1). */
@@ -213,24 +224,62 @@ export const bumpOf = (a: BumpBody, b: BumpBody, rules: BumpRules = BUMP_RULES, 
   }
 }
 
-/** The jolt of a bump as a body plays it: the angles laid over its pose at the peak (degrees by `joint.axis`) and how long it lasts. */
-export type BumpTwist = { readonly angles: Readonly<Record<string, number>>; readonly rise: number; readonly seconds: number }
+/** The jolt of a bump as a body plays it: the angles laid over its pose at the peak (degrees by `joint.axis`; the chest's turn, the arms folded, the lean), the head's own angles (it turns late, `lateBy` s after the contact) and how long it lasts. */
+export type BumpTwist = { readonly angles: Readonly<Record<string, number>>; readonly late: Readonly<Record<string, number>>; readonly lateBy: number; readonly rise: number; readonly seconds: number }
+
+/** The side of the contact in the body's frame: +1 its left, -1 its right (the side the other body is on: where the friction turned the trunk, else where the push came from). */
+export const bumpSideOf = (direction: readonly [number, number], spin: number): 1 | -1 => (Math.abs(spin) > 0.05 ? (spin > 0 ? 1 : -1) : direction[0] > 0.05 ? -1 : 1)
+
+/** The chest's turn (degrees, total) of a bump whose push is `ratio` of the body's margin: `turn[0]` for the lightest to `turn[1]` at the margin. */
+export const bumpTurnOf = (ratio: number, rules: BumpRules = BUMP_RULES): number => rules.turn[0] + (rules.turn[1] - rules.turn[0]) * Math.max(0, Math.min(1, ratio))
+
+/** `joint.axis` of a base name for one side of a body (`L` its left): `shoulder.flexion` -> `shoulderL.flexion`. */
+const sidedName = (name: string, side: 'L' | 'R'): string => name.replace('.', `${side}.`)
+
+/** The angles of the shoulder bump's chest: the turn split over lumbar, thoracic and pelvis (`side` + the front to the left: the shoulder of the contact goes back), and the arms by `share` (0 to 1). */
+const shoulderAnglesOf = (turn: number, side: 1 | -1, share: number, rules: BumpRules): Record<string, number> => {
+  const lumbar = Math.min(rules.lumbarMax, turn * 0.2)
+  const thoracic = Math.min(rules.thoracicMax, turn - lumbar)
+  const angles: Record<string, number> = { 'lumbar.twist': side * lumbar, 'thoracic.twist': side * thoracic, 'pelvis.twist': side * (turn - lumbar - thoracic) }
+  const scale = 0.6 + 0.4 * share
+  const hit: 'L' | 'R' = side > 0 ? 'L' : 'R'
+  const free: 'L' | 'R' = side > 0 ? 'R' : 'L'
+  for (const [name, value] of Object.entries(rules.armContact)) angles[sidedName(name, hit)] = value * scale
+  for (const [name, value] of Object.entries(rules.armFree)) angles[sidedName(name, free)] = value * scale
+  return angles
+}
 
 /**
- * The jolt of a bump that does not stumble the body: the trunk turns about the spine by the outcome's `spin` (the head turns back to keep on the way) and leans away from the push by its ratio
- * (back for a push from the front, forward for one from behind), up in `twistRise` s and back by `seconds` (shorter for a lighter jolt).
+ * The shoulder bump of a body (owner, 2026-12-20: "ombros e torcendo, empurrando"): the chest turns about the spine 25 to 45 degrees by the push (`bumpTurnOf`), the shoulder of the contact going back
+ * and the other forward; the arm of the contact folds in, the other swings forward a little with the turn, both stay by the body; the trunk leans away by its ratio (back for a push from the front, forward
+ * for one from behind); the head turns to the other late (`late`, `headDelay`). Up in `twistRise` s and back by `seconds` (shorter for a lighter jolt).
  */
 export const bumpTwistOf = (direction: readonly [number, number], outcome: Pick<BumpOutcome, 'ratio' | 'spin'>, rules: BumpRules = BUMP_RULES): BumpTwist => {
   const z = shoveWayOf(direction)[1]
   const share = Math.min(1, outcome.ratio / rules.twistBelow)
   // the lean: back (negative flexion) when thrown back (z < 0), forward from behind, half of it across
   const sign = z <= -0.2 ? 1 : z >= 0.2 ? -1 : 0.5
-  const angles: Record<string, number> = {}
-  for (const [name, value] of Object.entries(rules.twist)) angles[name] = value * outcome.spin
-  angles['thoracic.flexion'] = (angles['thoracic.flexion'] ?? 0) - rules.lean * share * sign * 0.6
-  angles['lumbar.flexion'] = (angles['lumbar.flexion'] ?? 0) - rules.lean * share * sign * 0.4
+  const side = bumpSideOf(direction, outcome.spin)
+  const angles = shoulderAnglesOf(bumpTurnOf(outcome.ratio, rules), side, Math.min(1, outcome.ratio), rules)
+  angles['thoracic.flexion'] = -rules.lean * share * sign * 0.6
+  angles['lumbar.flexion'] = -rules.lean * share * sign * 0.4
+  const late: Record<string, number> = {}
+  for (const [name, value] of Object.entries(rules.head)) late[name] = value * side
   const strength = Math.max(share, Math.abs(outcome.spin))
-  return { angles, rise: rules.twistRise, seconds: rules.twistSeconds * (rules.twistLeast + (1 - rules.twistLeast) * strength) }
+  return { angles, late, lateBy: rules.headDelay, rise: rules.twistRise, seconds: rules.twistSeconds * (rules.twistLeast + (1 - rules.twistLeast) * strength) }
+}
+
+/**
+ * The recovery of a stumble from a bump (the shove's steps and lean kept, `shoveRecoveryOf`) with the shoulder bump's chest and arms where the shove's arms opened: a bump stumble keeps the arms by the
+ * body (the open arms are a hard stumble's, not a bump's). The chest's turn and the arms are laid with the recovery's weight.
+ */
+export const bumpRecoveryOf = (recovery: ShoveRecovery, direction: readonly [number, number], outcome: Pick<BumpOutcome, 'ratio' | 'spin'>, rules: BumpRules = BUMP_RULES): ShoveRecovery => {
+  const side = bumpSideOf(direction, outcome.spin)
+  const all = shoulderAnglesOf(bumpTurnOf(outcome.ratio, rules), side, Math.min(1, outcome.ratio), rules)
+  const arms: Record<string, number> = {}
+  const trunk: Record<string, number> = { ...recovery.trunk }
+  for (const [name, value] of Object.entries(all)) (name.startsWith('shoulder') || name.startsWith('elbow') ? arms : trunk)[name] = value
+  return { ...recovery, arms, trunk }
 }
 
 const smooth = (u: number): number => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u))
@@ -238,3 +287,7 @@ const smooth = (u: number): number => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 
 /** The weight (0 to 1) of a jolt `seconds` after the contact: up in its `rise`, back to 0 by its `seconds`. */
 export const bumpTwistWeightAt = (twist: Pick<BumpTwist, 'rise' | 'seconds'>, seconds: number): number =>
   seconds <= 0 || seconds >= twist.seconds ? 0 : seconds < twist.rise ? smooth(seconds / twist.rise) : 1 - smooth((seconds - twist.rise) / (twist.seconds - twist.rise))
+
+/** The weight (0 to 1) of the head's turn a jolt's `seconds` after the contact: it starts `lateBy` s late and is back with the rest by `seconds`. */
+export const bumpLateWeightAt = (twist: Pick<BumpTwist, 'rise' | 'seconds' | 'lateBy'>, seconds: number): number =>
+  bumpTwistWeightAt({ rise: twist.rise, seconds: twist.seconds - twist.lateBy }, seconds - twist.lateBy)
