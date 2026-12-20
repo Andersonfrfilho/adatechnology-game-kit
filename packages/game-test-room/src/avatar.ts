@@ -197,6 +197,11 @@ export interface RoomAvatar {
    * them instead of the room's own, so the walk key walks and Shift runs. Left out (or null), the room's speeds.
    */
   gaits?(): RoomAvatarGaits | null
+  /**
+   * The body lies face down (a crawl on the belly): the player walks at `speed` m/s (0 stands still) with the eye `eye` metres over the feet, and neither runs, jumps nor crouches meanwhile. Null on
+   * its feet; left out, the body never lies by its own choice.
+   */
+  prone?(): { readonly speed: number; readonly eye: number } | null
   /** The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. */
   strikePhases?(clipId: string): BlowPhases | null
   /**

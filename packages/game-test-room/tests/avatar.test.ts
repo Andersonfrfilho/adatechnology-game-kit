@@ -152,6 +152,40 @@ describe('room avatar', () => {
     expect(a.calls.at(-1)!.state.armed).toBe(true)
   })
 
+  describe('a body lying face down (RoomAvatar.prone)', () => {
+    const lying = (view: { speed: number; eye: number } | null, codes: readonly string[]): { speed: number; eye: number; jumped: number } => {
+      const r = room()
+      let now = view
+      const avatar: RoomAvatar = { ...fakeAvatar(), prone: () => now }
+      r.setAvatar(avatar)
+      r.look([0, 1.7, 0], [0, 1.7, -10])
+      for (let i = 0; i < 5; i++) r.update(1 / 60)
+      const stood = r.playerPosition[1]!
+      for (const code of codes) window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+      for (let i = 0; i < 40; i++) r.update(1 / 60)
+      const from = [...r.playerPosition]
+      for (let i = 0; i < 30; i++) r.update(1 / 60)
+      const to = r.playerPosition
+      for (const code of codes) window.dispatchEvent(new KeyboardEvent('keyup', { code }))
+      now = null
+      const restore = r.applyCamera()
+      const eye = r.camera.position.y
+      restore()
+      return { speed: Math.hypot(to[0]! - from[0]!, to[2]! - from[2]!) / 0.5, eye, jumped: Math.abs(to[1]! - stood) }
+    }
+    it('walks at the speed it asks for, whatever Shift says, and keeps the eye at its own height over the feet', () => {
+      const crawl = lying({ speed: 0.35, eye: 0.3 }, ['KeyW'])
+      expect(crawl.speed).toBeCloseTo(0.35, 1)
+      expect(crawl.eye).toBeCloseTo(0.3, 1)
+      expect(lying({ speed: 0.35, eye: 0.3 }, ['ShiftLeft', 'KeyW']).speed).toBeCloseTo(0.35, 1)
+    })
+    it('does not walk while it asks for no speed, and does not jump', () => {
+      const still = lying({ speed: 0, eye: 0.3 }, ['KeyW', 'Space'])
+      expect(still.speed).toBeLessThan(0.02)
+      expect(still.jumped).toBeLessThan(0.01)
+    })
+  })
+
   describe('the speed by the direction of the keys', () => {
     const GAITS: RoomAvatarGaits = { walk: 1.3, run: 3.6, crouchWalk: 0.8, backward: { walk: 0.72, run: 0.74 }, sideways: { walk: 0.56, run: 0.84 } }
     /** The speed the player goes at (m/s) holding `codes` for half a second, after 0.2 s to get up to it, looking down -z. */
