@@ -41,7 +41,8 @@ export const AFTER_GESTURES: Readonly<Record<AfterGesture, AfterGestureRules>> =
   }),
   apologise: Object.freeze({
     body: Object.freeze({ 'thoracic.flexion': 5, 'neck.flexion': 12 }),
-    arm: Object.freeze({ 'shoulder.flexion': 75, 'shoulder.abduction': 14, 'elbow.flexion': 100, 'forearm.pronation': 0 }),
+    // the hand up at the chest, a little out to the side, the palm to the other (an open "sorry", not a salute at the brow)
+    arm: Object.freeze({ 'shoulder.flexion': 32, 'shoulder.abduction': 24, 'elbow.flexion': 105, 'forearm.pronation': -35 }),
     up: 0.25,
     down: 0.3,
     shake: 0,
@@ -50,10 +51,10 @@ export const AFTER_GESTURES: Readonly<Record<AfterGesture, AfterGestureRules>> =
 })
 
 /**
- * How far the arm of a gesture reaches when the other body is near (metres between the two bodies' centres): under `near` the arm is only `least` of its peak (hanging: it does not go into the
- * other's body), over `far` all of it, smooth between (at 0.8 m it is about a third: short, folded). The body and the head are not scaled.
+ * How far the arm of a gesture reaches when the other body is near (metres between the two bodies' SURFACES: the centres' distance minus the two radii, so a wide pair and a thin one fold at the same
+ * touch): at `near` or less the arm is only `least` of its peak (hanging: it does not go into the other's body), from `far` all of it, smooth between. The body and the head are not scaled.
  */
-export const AFTER_GESTURE_REACH = Object.freeze({ near: 0.5, far: 1.2, least: 0 })
+export const AFTER_GESTURE_REACH = Object.freeze({ near: 0.05, far: 0.7, least: 0 })
 
 const smooth = (u: number): number => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u))
 
@@ -66,7 +67,7 @@ export const afterGestureWeightAt = (gesture: AfterGesture, seconds: number, dur
 
 /**
  * The angles of `gesture` `seconds` into its `duration` for a body whose other party is on `side` (+1 its left, -1 its right): the peak angles times the weight (`afterGestureWeightAt`), the arm of that
- * side named `L` or `R`, the head's shake on top. Turn (`.twist`) angles of the body follow the side's sign. Empty before and after. `gap` is the distance to the other body: the arm folds in when it is near (`AFTER_GESTURE_REACH`).
+ * side named `L` or `R`, the head's shake on top. Turn (`.twist`) angles of the body follow the side's sign. Empty before and after. `gap` is the distance between the surfaces of the two bodies (centres' distance minus the radii): the arm folds in when it is near (`AFTER_GESTURE_REACH`).
  */
 export const afterGestureAt = (
   gesture: AfterGesture,

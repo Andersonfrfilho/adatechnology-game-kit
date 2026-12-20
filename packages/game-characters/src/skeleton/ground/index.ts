@@ -4,7 +4,7 @@
  */
 export { ELEMENT_STRIDE, GROUND_PARTS, centreInto, groundBody, groundVolumeOf, lowestOf, lowestPointOf, partHeights, partIndex, shiftBody, supportPoints } from './volume'
 export type { GroundPart, GroundVolume } from './volume'
-export { BALANCE_MARGIN, CLEAR, STABLE, TOUCH_BAND, declaredPose, lowestOfParts, meets, offSupport, outsideSupport, solveGroundKey, solveGroundPosture } from './solve'
+export { BALANCE_MARGIN, CLEAR, STABLE, TOUCH_BAND, declaredPose, declaredPoseInto, lowestOfParts, meets, offSupport, outsideSupport, solveGroundKey, solveGroundPosture } from './solve'
 export type { GroundKeySpec, SolvedKey } from './solve'
 export { GROUND_POSTURES, GROUND_SOURCES, ROLL_HEAD_CLEARANCE } from './postures'
 export type { GroundPostureId } from './postures'

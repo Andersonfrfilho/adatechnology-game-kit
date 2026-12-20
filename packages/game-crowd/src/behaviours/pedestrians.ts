@@ -234,8 +234,8 @@ export type PedestrianFlowOptions = {
   readonly onComplaint?: (complaint: PedestrianComplaint) => void
 }
 
-/** The counts of a flow: bumps (between walkers and with the player) and what they did to each body (one bump is two reactions), the stares. */
-export type PedestrianStats = { bumps: number; playerBumps: number; none: number; twists: number; staggers: number; falls: number; stares: number; stops: number; glances: number; follows: number; apologies: number }
+/** The counts of a flow: bumps (between walkers and with the player) and what they did to each body (one bump is two reactions),. */
+export type PedestrianStats = { bumps: number; playerBumps: number; none: number; twists: number; staggers: number; falls: number; stops: number; glances: number; follows: number; apologies: number }
 
 export type PedestrianFlow = {
   readonly agents: readonly Pedestrian[]
@@ -249,6 +249,8 @@ export type PedestrianFlow = {
    * host's loop and whoever owns the loop steps it (`loop.step(dt)`); `dt` is optional and not read (kept so a caller of the old fixed-step flow still compiles).
    */
   step(dt?: number): readonly PedestrianBump[]
+  /** The bump rules this flow uses (`options.bump` or `BUMP_RULES`): the drawing reads the head's delay from them. */
+  readonly bumpRules: pure.BumpRules
   /**
    * The bodies outside the flow it walks among (the player: `'player'` in the bumps), or null. Read by the flow's next decisions inside the loop: a host that sets it after its loop stepped
    * this frame is read one frame late (at 60 Hz, 1/60 s: the player moves 7.5 cm running).
@@ -352,7 +354,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   let external: FlowExternal | null = null
   let time = 0
   let steps = 0
-  const stats: PedestrianStats = { bumps: 0, playerBumps: 0, none: 0, twists: 0, staggers: 0, falls: 0, stares: 0, stops: 0, glances: 0, follows: 0, apologies: 0 }
+  const stats: PedestrianStats = { bumps: 0, playerBumps: 0, none: 0, twists: 0, staggers: 0, falls: 0, stops: 0, glances: 0, follows: 0, apologies: 0 }
   /** The flow time each pair last touched (key `a:b`, `a:player`): a pair still touching does not bump again. */
   const touched = new Map<string, number>()
   /** The pairs in contact (they touched and are not `releaseGap` apart yet). */
@@ -369,6 +371,8 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   /** What one bump does to a body of the flow: its state and hold, the look at the other, the stumble's shift, and the counts. */
   /** Bodies that will stare once their reaction is over. */
   const staring = new Set<number>()
+  /** The complaints of this step: delivered to the host from `step()`, outside the engine's phase. */
+  const complaints: PedestrianComplaint[] = []
   const react = (agent: Pedestrian, other: number | 'player', reaction: pure.BumpReaction, bumper: boolean): void => {
     const outcome = reaction.outcome
     if (outcome.kind === 'none') {
@@ -377,6 +381,10 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     }
     // a body already down or stumbling keeps what it is doing (a second bump in the same breath is not played over it)
     if (agent.state === 'fall' || agent.state === 'stagger') return
+    // a bump during a stop or a gesture: what it was about to do is dropped, the new bump decides again
+    staring.delete(agent.id)
+    agent.after = null
+    agent.pending = null
     const stagger = outcome.kind === 'fall' ? null : pure.staggerOf(reaction.request)
     agent.reaction = { with: other, outcome, request: reaction.request, stagger }
     agent.held = 0
@@ -419,17 +427,25 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     agent.look = rules.look + agent.hold + (plan.kind === 'stop' ? plan.seconds : 0)
     agent.lookAt = other
     agent.pending = plan
-    options.onComplaint?.({ time: (steps + 1) * N.step, id: agent.id, with: other, kind: plan.kind, energy: reaction.request.energy })
+    complaints.push({ time, id: agent.id, with: other, kind: plan.kind, energy: reaction.request.energy })
     if (plan.kind === 'stop') {
       stats.stops++
-      stats.stares++
       agent.hold += plan.seconds
       staring.add(agent.id)
     } else stats.glances++
   }
 
-  /** Who bumped: the body whose push on the other is the lighter (the one that came into it; the other took the bigger share of the impulse). */
-  const bumperOf = (bump: pure.Bump, who: 'a' | 'b'): boolean => (who === 'a' ? bump.a.request.energy <= bump.b.request.energy : bump.b.request.energy < bump.a.request.energy)
+  /** Who bumped: the body that advanced against the other (its own speed toward it is the bigger one); a tie goes to the distracted one, then to `a`. */
+  const bumperOf = (a: Pedestrian, other: { x: number; z: number; vx: number; vz: number; distracted: number }, who: 'a' | 'b'): boolean => {
+    const dx = other.x - a.x
+    const dz = other.z - a.z
+    const d = Math.hypot(dx, dz) || 1
+    const advanceA = (a.vx * dx + a.vz * dz) / d
+    const advanceB = -(other.vx * dx + other.vz * dz) / d
+    if (Math.abs(advanceA - advanceB) > 0.05) return who === 'a' ? advanceA > advanceB : advanceB > advanceA
+    if (a.distracted !== other.distracted) return who === 'a' ? a.distracted > other.distracted : other.distracted > a.distracted
+    return who === 'a'
+  }
 
   /** The side the other body of its reaction is on, in its frame: +1 its left, -1 its right (the push came from there). */
   const sideOf = (agent: Pedestrian): 1 | -1 => {
@@ -487,6 +503,9 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         }
       }
       if (agent.state === 'stagger' || agent.state === 'fall' || agent.state === 'staring') {
+        // standing still (or down): the velocity the others read (their look ahead, the contact's) is none, not what it walked at before
+        agent.vx = 0
+        agent.vz = 0
         wanted.push([0, 0])
         continue
       }
@@ -622,8 +641,8 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         if (!bump) continue
         stats.bumps++
         bumps.push({ time, a: i, b: j, at: [(a.x + b.x) / 2, (a.z + b.z) / 2], bump })
-        react(a, j, bump.a, bumperOf(bump, 'a'))
-        react(b, i, bump.b, bumperOf(bump, 'b'))
+        react(a, j, bump.a, bumperOf(a, b, 'a'))
+        react(b, i, bump.b, bumperOf(a, b, 'b'))
       }
       if (external) {
         const bump = contact(a, external.x, external.z, external.vx, external.vz, external.yaw, external.mass, external.radius, `${i}:player`, 'player')
@@ -631,7 +650,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         stats.bumps++
         stats.playerBumps++
         bumps.push({ time, a: i, b: 'player', at: [(a.x + external.x) / 2, (a.z + external.z) / 2], bump })
-        react(a, 'player', bump.a, bumperOf(bump, 'a'))
+        react(a, 'player', bump.a, bumperOf(a, { ...external, distracted: 0 }, 'a'))
       }
     }
     steps++
@@ -689,7 +708,9 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       return steps * flowStep
     },
     stats,
+    bumpRules: rules,
     step() {
+      for (const complaint of complaints.splice(0)) options.onComplaint?.(complaint)
       return pending.splice(0)
     },
     get frameMs() {
@@ -712,6 +733,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       for (const body of bodies) world.removeCharacter(body)
       bodies.length = 0
       pending.length = 0
+      complaints.length = 0
     },
   }
 }

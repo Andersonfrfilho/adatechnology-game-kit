@@ -125,18 +125,21 @@ describe('what a body does after the bump', () => {
     expect(pure.afterGestureAt('glance', 1, 0.8, 1.6)['neck.twist']).toBeGreaterThan(20)
     expect(pure.afterGestureAt('glance', -1, 0.8, 1.6)['neck.twist']).toBeLessThan(-20)
     const sorry = pure.afterGestureAt('apologise', -1, 0.8, 1.6)
-    expect(sorry['shoulderR.flexion']).toBeGreaterThan(50)
+    expect(sorry['shoulderR.flexion']).toBeGreaterThan(20)
     expect(sorry['shoulderL.flexion']).toBeUndefined()
     // the hand is up at the peak
     const posed = posedOf(sorry)
     expect(at(posed, 'shoulderL')[0]).toBeGreaterThan(0)
+    // at chest height, not at the brow: over the belt, under the shoulder, and out in front of the trunk, palm to the other
     expect(at(posed, 'wristR')[1]).toBeGreaterThan(at(posed, 'hipR')[1] + 0.3)
+    expect(at(posed, 'wristR')[1]).toBeLessThan(at(posed, 'shoulderR')[1] + 0.05)
+    expect(at(posed, 'wristR')[2]).toBeGreaterThan(at(posed, 'shoulderR')[2] + 0.1)
   })
 
-  it('folds the arm of the gesture in when the other body is near (the head and the chest keep their part)', () => {
-    const far = pure.afterGestureAt('complain', 1, 0.8, 2, undefined, 2)
-    const at08 = pure.afterGestureAt('complain', 1, 0.8, 2, undefined, 0.8)
-    const near = pure.afterGestureAt('complain', 1, 0.8, 2, undefined, 0.4)
+  it('folds the arm of the gesture in when the other body is near (by the gap between the surfaces; the head and the chest keep their part)', () => {
+    const far = pure.afterGestureAt('complain', 1, 0.8, 2, undefined, 1)
+    const at08 = pure.afterGestureAt('complain', 1, 0.8, 2, undefined, 0.3)
+    const near = pure.afterGestureAt('complain', 1, 0.8, 2, undefined, 0.02)
     expect(far['shoulderL.abduction']).toBeGreaterThan(40)
     expect(at08['shoulderL.abduction']!).toBeLessThan(far['shoulderL.abduction']! * 0.5)
     expect(near['shoulderL.abduction']).toBe(0)

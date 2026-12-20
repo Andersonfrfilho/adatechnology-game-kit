@@ -56,8 +56,8 @@ describe('the pedestrian flow', () => {
     // the number this seed makes (recorded: it changes only when the flow or BUMP_RULES change on purpose). 25 when the flow moved the bodies itself and pushed overlaps apart; 16 since the
     // engine walks them (2026-12-20): two capsules never sink into each other, they touch only pressed at the engine's skin, and the separation turns them before that; 15 since the end of
     // a stumble walks the body to where its steps left it instead of putting it there
-    // 14 since the stop-and-stare draw left the flow's stream for the aftermath's own (`aftermath.ts`) and the bodies' radius grew 3 cm to the width over the hanging arms (2026-12-20)
-    expect(one.stats.bumps).toBe(14)
+    // 19 since a body that stands has no velocity for the others to read (and the bumper is who advanced); 14 before; 14 was since the stop-and-stare draw left the flow's stream for the aftermath's own (`aftermath.ts`) and the bodies' radius grew 3 cm to the width over the hanging arms (2026-12-20)
+    expect(one.stats.bumps).toBe(19)
     // each bump is two reactions (the one who bumps feels it too): jolts, stumbles, falls or nothing felt
     const s = one.stats
     expect(s.none + s.twists + s.staggers + s.falls).toBeLessThanOrEqual(s.bumps * 2)
@@ -110,8 +110,8 @@ describe('the pedestrian flow', () => {
         for (const [id, other] of sides) {
           const body = flow.agents[id]!
           const reacted = body.reaction !== null && body.reaction.with === other && body.held === 0
-          // (the ones that walk on without looking back, `follow`, do not look)
-          if (reacted && body.reaction!.outcome.kind !== 'twist' && body.look > 0) {
+          // (the ones that walk on without looking back, `follow`, have no plan pending: the others look)
+          if (reacted && body.reaction!.outcome.kind !== 'twist' && body.pending !== null) {
             expect(body.lookAt).toBe(other)
             expect(body.look).toBeGreaterThan(0)
             seen++

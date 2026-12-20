@@ -166,6 +166,8 @@ type BodyClips = {
   readonly downs: Map<string, { readonly animation: pure.ground.GroundAnimation; readonly compiled: pure.CompiledSequence }>
   readonly layer: ShoveLayer
   readonly layerPoses: Map<string, Float64Array>
+  /** The after-bump gesture's layer of the frame (one per body, rewritten each time: the gesture is laid every frame). */
+  readonly gestureLayer: Float64Array
   readonly range: pure.GazeRange
   fallAsked: boolean
 }
@@ -242,7 +244,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     const animation = options.animationOf(skeleton, 'walk')
     if (!animation) throw new Error('street: the body has no walk')
     const walk = pure.compileSequence(skeleton, animation)
-    clips = { skeleton, walk, walkSpeed: naturalSpeedOf(skeleton, walk), walkDuration: animation.duration, steps: new Map(), downs: new Map(), layer: createShoveLayer(skeleton), layerPoses: new Map(), range: pure.gazeRangeOf(skeleton), fallAsked: false }
+    clips = { skeleton, walk, walkSpeed: naturalSpeedOf(skeleton, walk), walkDuration: animation.duration, steps: new Map(), downs: new Map(), layer: createShoveLayer(skeleton), layerPoses: new Map(), gestureLayer: pure.createPose(skeleton), range: pure.gazeRangeOf(skeleton), fallAsked: false }
     bodyClips.set(skeleton, clips)
     for (const sector of SECTORS_AHEAD) for (const count of COUNTS_AHEAD) askSteps(clips, sector, count)
     askFalls(clips)
@@ -470,8 +472,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       // what it does after the bump (stop and complain, glance back walking, apologise): the gesture's angles laid over the pose
       const after = agent.after
       const other = agent.lookAt === 'player' ? options.player() : agent.lookAt !== null ? flow?.agents[agent.lookAt] : null
-      const gap = other ? Math.hypot(other.x - agent.x, other.z - agent.z) : Infinity
-      const layer = pure.ground.declaredPose(skeleton, pure.afterGestureAt(after.gesture!, after.side, after.t, after.seconds, undefined, gap))
+      const gap = other ? Math.hypot(other.x - agent.x, other.z - agent.z) - agent.kind.radius - ('kind' in other ? other.kind.radius : other.radius) : Infinity
+      const layer = pure.ground.declaredPoseInto(skeleton, pure.afterGestureAt(after.gesture!, after.side, after.t, after.seconds, undefined, gap), clips.gestureLayer)
       for (let k = 3; k < walker.shown.length; k++) if (layer[k] !== 0) walker.shown[k] = walker.shown[k]! + layer[k]!
     }
     if (!grounded) {
@@ -486,7 +488,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       const target = agent.lookAt === 'player' ? options.player() : agent.lookAt !== null ? flow?.agents[agent.lookAt] : null
       let wantYaw = 0
       // the head turns to the other late (the shoulder bump: the chest first, then the head)
-      if (target && agent.look > 0 && (!agent.reaction || agent.held >= pure.BUMP_RULES.headDelay)) {
+      if (target && agent.look > 0 && (!agent.reaction || agent.held >= (flow?.bumpRules ?? pure.BUMP_RULES).headDelay)) {
         const bearing = Math.atan2(target.x - place[0], target.z - place[1])
         wantYaw = Math.atan2(Math.sin(bearing - place[2]), Math.cos(bearing - place[2])) * DEG
       }

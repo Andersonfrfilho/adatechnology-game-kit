@@ -8,22 +8,53 @@ import type { Walked } from './street-walk'
 
 /**
  * Two walkers passing shoulder to shoulder (owner, 2026-12-20: "ombro com ombro com deslocamento lateral, os corpos nunca se interpenetram"): the trajectories go side by side 0.3 to 0.45 m between
- * the centres, the contact is at the surface of the shoulder, and the reaction (the chest's turn, the arms, the steps) separates them. Measured on the bodies' own volume (`ground.groundOf`: the
- * ellipsoids of the trunk, neck, head and arms): a point of the surface of one inside an ellipsoid of the other is an interpenetration.
+ * the centres, the contact is at the surface of the shoulder, and the reaction (the chest's turn, the arms, the steps) separates them. Measured on capsules of the trunk, shoulders and arms of each
+ * kind's own body (below): a gap under 0 between a capsule of one and one of the other is an interpenetration.
  */
-const MAN = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1, muscularity: 'medium' }))
+/** The body of each kind of the street (the drawing's by id): the capsules' shoulder line is sized from its own breadth. */
+const BODIES: Readonly<Record<string, pure.Skeleton>> = Object.fromEntries(
+  (
+    [
+      ['average_m', { stature: 1.76, sex: 'male', age: 30, build: 1 }],
+      ['average_f', { stature: 1.64, sex: 'female', age: 30, build: 1 }],
+      ['full_m', { stature: 1.8, sex: 'male', age: 40, build: 1.35 }],
+      ['thin_f', { stature: 1.68, sex: 'female', age: 25, build: 0.8 }],
+    ] as const
+  ).map(([id, input]) => [id, pure.buildSkeleton(pure.bodyMeasuresOf({ ...input, muscularity: 'medium' }))]),
+)
+/**
+ * The arms of a broad body hang away from the trunk in the rest pose (the full man's elbow is 12 cm further out than his shoulder); walking, they hang as the average man's do, about 6 degrees off the
+ * vertical. `hung` is the `shoulder.abduction` that puts each body's arms there, found once by posing it (the layers of the reactions are added over it, as the street adds them over the walk).
+ */
+const hungOf = (skeleton: pure.Skeleton): number => {
+  let best = 0
+  let least = Infinity
+  for (let a = -40; a <= 40; a += 0.5) {
+    const posed = pure.createPosedSkeleton(skeleton)
+    pure.poseSkeleton(skeleton, pure.ground.declaredPose(skeleton, { 'shoulderL.abduction': a }), posed)
+    const p = (id: string, k: number): number => posed.position[skeleton.index.get(id)! * 3 + k]!
+    const out = (Math.atan2(p('elbowL', 0) - p('shoulderL', 0), p('shoulderL', 1) - p('elbowL', 1)) * 180) / Math.PI
+    if (Math.abs(out - 6) < least) {
+      least = Math.abs(out - 6)
+      best = a
+    }
+  }
+  return best
+}
+
+const HUNG = new Map(Object.entries(BODIES).map(([id, skeleton]) => [id, hungOf(skeleton)] as const))
 
 type V3 = readonly [number, number, number]
 /** A capsule: the segment from `a` to `b` swollen by `r` metres. */
 type Capsule = { readonly name: string; readonly a: V3; readonly b: V3; readonly r: number }
 
 /**
- * The capsules of the trunk, the shoulders and the arms (radii CHOSEN, a little over the bone and the muscle: the chest 12 cm (half its depth), the shoulder line 4 cm past the joints (the tip of the shoulder at 22 cm from the middle, the flow's body radius), the upper arm
+ * The capsules of the trunk, the shoulders and the arms (radii CHOSEN, a little over the bone and the muscle: the chest 12 cm (half its depth), the shoulder line 4 cm past the joints (the tip of the shoulder at the flow's body radius of its kind: 0.22 to 0.27 m, `STREET_KINDS`), the upper arm
  * 5 cm, the forearm 4 cm, the hand 4 cm): the body surface the contact is read on. `torso` runs from the lumbar to the neck, `shoulders` joins the two shoulder joints.
  */
 const CAPSULES: readonly (readonly [string, string, string, number])[] = [
   ['torso', 'lumbar', 'neck', 0.12],
-  ['shoulders', 'shoulderL', 'shoulderR', 0.04],
+  ['shoulders', 'shoulderL', 'shoulderR', -1],
   ['upperArmL', 'shoulderL', 'elbowL', 0.05],
   ['upperArmR', 'shoulderR', 'elbowR', 0.05],
   ['forearmL', 'elbowL', 'wristL', 0.04],
@@ -33,9 +64,13 @@ const CAPSULES: readonly (readonly [string, string, string, number])[] = [
 ]
 
 /** The capsules of the body posed with `angles` over the rest pose, standing at (x, z) facing `yaw`. */
-const capsulesOf = (angles: Readonly<Record<string, number>>, x: number, z: number, yaw: number): Capsule[] => {
+const capsulesOf = (kind: Pedestrian['kind'], angles: Readonly<Record<string, number>>, x: number, z: number, yaw: number): Capsule[] => {
+  const MAN = BODIES[kind.id]!
   const posed = pure.createPosedSkeleton(MAN)
-  pure.poseSkeleton(MAN, pure.ground.declaredPose(MAN, angles), posed)
+  const hung = HUNG.get(kind.id)!
+  const both = angles['shoulder.abduction'] ?? 0
+  const on = { ...angles, 'shoulderL.abduction': (angles['shoulderL.abduction'] ?? both) + hung, 'shoulderR.abduction': (angles['shoulderR.abduction'] ?? both) + hung }
+  pure.poseSkeleton(MAN, pure.ground.declaredPose(MAN, on), posed)
   const c = Math.cos(yaw)
   const s = Math.sin(yaw)
   const at = (id: string): V3 => {
@@ -43,7 +78,9 @@ const capsulesOf = (angles: Readonly<Record<string, number>>, x: number, z: numb
     const p = posed.position
     return [p[i * 3]! * c + p[i * 3 + 2]! * s + x, p[i * 3 + 1]!, -p[i * 3]! * s + p[i * 3 + 2]! * c + z]
   }
-  return CAPSULES.map(([name, a, b, r]) => ({ name, a: at(a), b: at(b), r }))
+  // the shoulder line is swollen to the kind's radius from the half span of its joints (the flow's body radius is the tip of the shoulder)
+  const half = Math.hypot(...sub(at('shoulderL'), at('shoulderR'))) / 2
+  return CAPSULES.map(([name, a, b, r]) => ({ name, a: at(a), b: at(b), r: r < 0 ? Math.max(0.02, kind.radius - half) : r }))
 }
 
 const sub = (p: V3, q: V3): V3 => [p[0] - q[0], p[1] - q[1], p[2] - q[2]]
@@ -105,7 +142,7 @@ const showOf = (agent: Pedestrian, other: Pedestrian): { angles: Record<string, 
   const place: [number, number, number] = [agent.x, agent.z, agent.yaw]
   const angles: Record<string, number> = {}
   // what it does after the bump, over the reaction (the gesture folds its arm in when the other is near)
-  if (agent.after?.gesture) Object.assign(angles, pure.afterGestureAt(agent.after.gesture, agent.after.side, agent.after.t, agent.after.seconds, undefined, Math.hypot(other.x - agent.x, other.z - agent.z)))
+  if (agent.after?.gesture) Object.assign(angles, pure.afterGestureAt(agent.after.gesture, agent.after.side, agent.after.t, agent.after.seconds, undefined, Math.hypot(other.x - agent.x, other.z - agent.z) - agent.kind.radius - other.kind.radius))
   const reaction = agent.reaction
   if (!reaction?.stagger) return { angles, place }
   const plan = reaction.stagger
@@ -128,8 +165,16 @@ const showOf = (agent: Pedestrian, other: Pedestrian): { angles: Record<string, 
   return { angles, place }
 }
 
-const stage = async (speed: number, offset: number): Promise<Walked> => {
-  const walked = await walk({ seed: 1, count: 2, street: { length: 14, width: 6 }, kinds: [STREET_KINDS[0]!], behaviour: { ...WALKERS, anticipates: false } })
+/** A street of two bodies of the kinds `ka` (id 0, walks to +x) and `kb` (id 1, to -x): the first seed that draws them so. */
+const stage = async (ka: string, kb: string, speed: number, offset: number): Promise<Walked> => {
+  const kinds = [ka, kb].filter((id, i, all) => all.indexOf(id) === i).map((id) => ({ ...STREET_KINDS.find((k) => k.id === id)!, share: 1 }))
+  let walked: Walked | null = null
+  for (let seed = 1; seed < 200 && !walked; seed++) {
+    const tried = await walk({ seed, count: 2, street: { length: 14, width: 6 }, kinds, behaviour: { ...WALKERS, anticipates: false } })
+    if (tried.flow.agents[0]!.kind.id === ka && tried.flow.agents[1]!.kind.id === kb) walked = tried
+    else tried.release()
+  }
+  if (!walked) throw new Error(`no seed draws ${ka} and ${kb}`)
   place(walked, [[0, -3, offset / 2], [1, 3, -offset / 2]])
   const [a, b] = walked.flow.agents
   const set = (one: Pedestrian, gx: number, v: number): void => {
@@ -144,12 +189,15 @@ const stage = async (speed: number, offset: number): Promise<Walked> => {
 describe('two walkers passing shoulder to shoulder', () => {
   // the passes, alone and with a gesture of what comes after played from the contact on (the worst time: the bodies are at their nearest)
   const gestures = [null, 'glance', 'apologise', 'complain'] as const
+  const pairs = [['average_m', 'average_m'], ['full_m', 'average_m'], ['thin_f', 'average_m'], ['full_m', 'full_m']] as const
   it.each(
-    [['light', 1.4, 0.36], ['light, closer', 1.4, 0.3], ['medium', 2.8, 0.36], ['medium, closer', 2.8, 0.3]].flatMap(([name, speed, offset]) =>
-      gestures.map((gesture) => [`${name}${gesture ? `, ${gesture}` : ''}`, speed as number, offset as number, gesture] as const),
+    pairs.flatMap(([ka, kb]) =>
+      [['light', 1.4, 0.36], ['light, closer', 1.4, 0.3], ['medium', 2.8, 0.36], ['medium, closer', 2.8, 0.3]].flatMap(([name, speed, offset]) =>
+        gestures.map((gesture) => [`${ka} x ${kb}, ${name}${gesture ? `, ${gesture}` : ''}`, ka, kb, speed as number, offset as number, gesture] as const),
+      ),
     ),
-  )('never put a body inside the other (%s)', { timeout: 60000 }, async (_, speed, offset, gesture) => {
-    const walked = await stage(speed, offset)
+  )('never put a body inside the other (%s)', { timeout: 60000 }, async (_, ka, kb, speed, offset, gesture) => {
+    const walked = await stage(ka, kb, speed, offset)
     const { flow } = walked
     let bumped = false
     let least = { gap: Infinity, pair: '' }
@@ -165,9 +213,11 @@ describe('two walkers passing shoulder to shoulder', () => {
         }
       }
       const [pa, pb] = flow.agents as [Pedestrian, Pedestrian]
+      // a body that falls plays the fall's own clips (lying, not these capsules: `falls.ts` and its tests answer for it)
+      if (pa.state === 'fall' || pb.state === 'fall') continue
       const a = showOf(pa, pb)
       const b = showOf(pb, pa)
-      const g = gapOf(capsulesOf(a.angles, ...a.place), capsulesOf(b.angles, ...b.place))
+      const g = gapOf(capsulesOf(pa.kind, a.angles, ...a.place), capsulesOf(pb.kind, b.angles, ...b.place))
       if (g.gap < least.gap) least = g
     }
     expect(bumped).toBe(true)

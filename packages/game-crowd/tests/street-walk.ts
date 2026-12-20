@@ -9,7 +9,7 @@ import { createPedestrianFlow } from '../src'
 import type { PedestrianBump, PedestrianFlow, PedestrianFlowOptions } from '../src'
 
 /** A flow on a bare floor of the kit's world (as `pedestrians.test.ts`): `frame(dt)` steps the host's loop and answers the bumps of that frame. */
-export type Walked = { readonly flow: PedestrianFlow; readonly world: PhysicsWorld; frame(dt: number): readonly PedestrianBump[] }
+export type Walked = { readonly flow: PedestrianFlow; readonly world: PhysicsWorld; frame(dt: number): readonly PedestrianBump[]; release(): void }
 
 let engine: JoltEngine | null = null
 const made: (() => void)[] = []
@@ -23,11 +23,16 @@ export const walk = async (options: Omit<PedestrianFlowOptions, 'physics'>): Pro
   world.createBody({ shape: { kind: 'box', half: [60, 0.5, 60] }, motion: 'static', position: [0, -0.5, 0], user: -1 })
   const loop = createPhysicsLoop(world)
   const flow = createPedestrianFlow({ ...options, physics: { loop } })
-  made.push(() => {
+  let released = false
+  const release = (): void => {
+    if (released) return
+    released = true
     flow.dispose()
     world.dispose()
-  })
+  }
+  made.push(release)
   return {
+    release,
     flow,
     world,
     frame: (dt) => {
