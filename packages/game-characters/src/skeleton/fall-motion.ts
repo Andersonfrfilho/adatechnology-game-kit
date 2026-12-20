@@ -137,9 +137,14 @@ export const FALL_ROCK: Readonly<Record<Landing['kind'], Readonly<Record<string,
 /** The rock's time to its peak (seconds after the pelvis lands) and when it is gone. */
 export const FALL_ROCK_TIME = { peak: 0.13, gone: 0.9 } as const
 
-/** A number in [0, 1) for a fall's variety from what asked for it (the way, the energy): the same request moves the same way, two requests differently. */
-export const fallSeedOf = (request: { readonly direction: readonly [number, number]; readonly energy: number }): number => {
-  const x = Math.sin(request.direction[0] * 12.9898 + request.direction[1] * 78.233 + request.energy * 37.719) * 43758.5453
+/**
+ * A number in [0, 1) for a fall's variety from what asked for it (the way, the energy) and `salt` (who fell and which fall of the game it is, say `body#3`): the same request and salt move
+ * the same way, two of them differently (two sweeps of the same body the same way fall differently, every run alike).
+ */
+export const fallSeedOf = (request: { readonly direction: readonly [number, number]; readonly energy: number }, salt = ''): number => {
+  let mix = 0
+  for (let i = 0; i < salt.length; i++) mix = (mix * 31 + salt.charCodeAt(i)) % 9973
+  const x = Math.sin(request.direction[0] * 12.9898 + request.direction[1] * 78.233 + request.energy * 37.719 + mix * 0.7193) * 43758.5453
   return x - Math.floor(x)
 }
 
@@ -309,6 +314,8 @@ export const fallProgressBelow = (skeleton: Skeleton, compiled: CompiledSequence
 export const RISE_OVERLAP: Readonly<Record<MotionGroup, readonly [number, number]>> = { legs: [0, 0.9], pelvis: [0, 0.86], trunk: [0.07, 0.95], head: [0.14, 1], arms: [0, 0.88] }
 /** The last push up (into standing): the hand stays on the thigh while the hip rises and lets go late, the head comes up last. */
 export const RISE_LAST_PUSH: Readonly<Record<MotionGroup, readonly [number, number]>> = { legs: [0, 0.85], pelvis: [0, 0.8], trunk: [0.15, 1], head: [0.25, 1], arms: [0.3, 1] }
+/** Up out of a crouch into standing: the legs straighten first with the trunk still bent over the knees (the hip rises ahead), the pelvis and the trunk come up after, the head last. */
+export const RISE_FROM_CROUCH: Readonly<Record<MotionGroup, readonly [number, number]>> = { legs: [0, 0.8], pelvis: [0.1, 0.9], trunk: [0.2, 1], head: [0.3, 1], arms: [0.3, 1] }
 /** A step whose two ends both have the hands on the floor keeps the arms and the trunk with the hip (the hands stay where they are); only the head comes after. */
 export const RISE_HANDS_DOWN: Readonly<Record<MotionGroup, readonly [number, number]>> = { legs: [0, 1], pelvis: [0, 1], trunk: [0, 1], head: [0.1, 1], arms: [0, 1] }
 const HANDS_DOWN: ReadonlySet<GroundPostureId> = new Set<GroundPostureId>(['prone_rest', 'all_fours', 'plank', 'shove_seat_hands', 'shove_prop_l', 'shove_prop_r'])
@@ -326,7 +333,8 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
     const b = animation.keys[end]!.posture
     if (a === b) return null
     if (HANDS_DOWN.has(a) && HANDS_DOWN.has(b)) return RISE_HANDS_DOWN
-    return b === 'stand' ? RISE_LAST_PUSH : RISE_OVERLAP
+    if (b === 'stand') return a === 'crouch_half' ? RISE_FROM_CROUCH : RISE_LAST_PUSH
+    return RISE_OVERLAP
   })
   const buffers = MOTION_GROUPS.map(() => new Float64Array(skeleton.poseSize))
   const duration = compiled.times[compiled.times.length - 1]!

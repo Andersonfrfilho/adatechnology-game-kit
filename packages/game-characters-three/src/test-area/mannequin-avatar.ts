@@ -343,6 +343,8 @@ export const pitchShare = (flexion: number, at: { readonly neck: number; readonl
 }
 
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
+/** Seconds a body down that takes its pelvis over its place (`pin`) after a clip that carried it (a fall's travel) eases it there: at once, the pelvis jumped the travel in one frame (24 cm, a sweep). */
+const PIN_EASE = 0.5
 /** The way each sideways clip goes: to the body's left or to its right. */
 const SIDE_TOWARD: ReadonlyMap<string, 'left' | 'right'> = new Map([
   ['side_step', 'left'],
@@ -419,6 +421,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const pelvis = skeleton.index.get('pelvis')!
   let stumbleSource: AvatarStumbleSource | null = null
   let isDown = false
+  /** Where the pelvis was (the body's frame) in the last frame down that did not pin it, and the offset a pinned clip eases out from it (seconds into `PIN_EASE`). */
+  let unpinned: { x: number; z: number } | null = null
+  let pinEase: { x: number; z: number; t: number } | null = null
   let contactListener: ((id: string) => void) | null = null
   let strikeListener: ((id: string, toContact: number) => void) | null = null
   const fight = createFight({ skeleton, animationOf: options.animationOf, onContact: (id) => contactListener?.(id) })
@@ -664,9 +669,23 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         fight.step(dt, false)
         pure.poseSkeleton(skeleton, pose, posed, false)
         pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, laid.animation, laid.t, posed)
+        const at = pelvis * 3
         if (laid.pin) {
-          const at = pelvis * 3
-          pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, -posed.position[at]!, -posed.position[at + 2]!)
+          if (unpinned) pinEase = { ...unpinned, t: 0 }
+          unpinned = null
+          let x = 0
+          let z = 0
+          if (pinEase) {
+            pinEase.t += dt
+            const w = 1 - smoothstep(Math.min(1, pinEase.t / PIN_EASE))
+            x = pinEase.x * w
+            z = pinEase.z * w
+            if (w <= 0) pinEase = null
+          }
+          pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, x - posed.position[at]!, z - posed.position[at + 2]!)
+        } else {
+          unpinned = { x: posed.position[at]!, z: posed.position[at + 2]! }
+          pinEase = null
         }
         mannequin.apply(posed, inhaleAt(clock))
         mannequin.setEyelids(laid.lids)
@@ -675,6 +694,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         feet = { x: mannequin.root.position.x, z: mannequin.root.position.z }
         return
       }
+      unpinned = null
+      pinEase = null
       stepAir(dt, state)
       if (!air?.committed) choose(state)
       const root = mannequin.root

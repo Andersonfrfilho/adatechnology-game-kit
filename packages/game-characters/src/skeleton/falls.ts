@@ -176,10 +176,10 @@ export const fallRateOf = (skeleton: Skeleton, clip: string = FALL_CLIPS.down): 
   return rate
 }
 
-/** The motion of a planned fall (`createFallMotion`): its clip played at the plan's rate, in its cause's style, varied by its request (`fallSeedOf`). `compiled` when the caller has it; `rocks` as `createFallMotion`. */
-export const fallMotionOf = (skeleton: Skeleton, plan: FallPlan, compiled?: CompiledSequence, rocks = true): FallMotion => {
+/** The motion of a planned fall (`createFallMotion`): its clip played at the plan's rate, in its cause's style, varied by its request (`fallSeedOf`, or `seed`: a game salts it with who fell and the count). `compiled` when the caller has it; `rocks` as `createFallMotion`. */
+export const fallMotionOf = (skeleton: Skeleton, plan: FallPlan, compiled?: CompiledSequence, rocks = true, seed = fallSeedOf(plan.request)): FallMotion => {
   const animation = groundClipOf(skeleton, plan.down)
-  return createFallMotion(skeleton, compiled ?? compileSequence(skeleton, animation), animation, fallStyleOf(plan.request.cause), plan.rate, fallSeedOf(plan.request), rocks)
+  return createFallMotion(skeleton, compiled ?? compileSequence(skeleton, animation), animation, fallStyleOf(plan.request.cause), plan.rate, seed, rocks)
 }
 
 /** The height of the pelvis (metres) `seconds` after a planned fall began, as it is played (`fallMotionOf`): for tests and probes. */

@@ -198,19 +198,34 @@ describe('rise motion: the arms push', () => {
     for (const f of frames) for (const part of ['wristL', 'wristR', 'ankleL', 'ankleR', 'toesL', 'toesR']) expect(jointAt(f.posed, part)[1], `${id} ${part} at ${f.t.toFixed(2)}`).toBeGreaterThan(-0.005)
   }, 120000)
 
-  it.each(['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_right'])('%s: the body stays low on its way over onto the hands and knees (no pop up onto the feet first)', (id) => {
+  it.each(['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_right', 'shove_get_up_forward'])('%s: every step up to the half kneel stays under its two ends (no pop up onto the feet, no ball rolled in the air, no hump as the foot comes forward)', (id) => {
     const animation = animationOf(id)
-    const fours = animation.keys.find((k) => !k.between && k.posture === 'all_fours')!
+    const knee = animation.keys.find((k) => !k.between && k.label === 'knee')!
     const frames = riseFrames(id)
-    // the highest of the keys up to the hands and knees (a seated head is up): in between, nothing goes over them
-    const keyFrames = animation.keys.filter((k) => !k.between && k.t <= fours.t).map((k) => frames.reduce((best, f) => (Math.abs(f.t - k.t) < Math.abs(best.t - k.t) ? f : best)))
-    const pelvis = Math.max(...keyFrames.map((f) => jointAt(f.posed, 'pelvis')[1]))
-    const head = Math.max(...keyFrames.map((f) => jointAt(f.posed, 'head')[1]))
-    for (const f of frames.filter((x) => x.t < fours.t)) {
-      // the pelvis never over that by more than 6 cm, the head by more than 15 cm (it lifts off the floor as the body rolls over onto the belly); straight from a hip to the hands and knees
-      // the body stood up on its feet: the pelvis 30 cm and the head 60 cm over both
-      expect(jointAt(f.posed, 'pelvis')[1], `${id} pelvis at ${f.t.toFixed(2)} s`).toBeLessThan(pelvis + 0.06)
-      expect(jointAt(f.posed, 'head')[1], `${id} head at ${f.t.toFixed(2)} s`).toBeLessThan(head + 0.15)
+    const nearest = (t: number) => frames.reduce((best, f) => (Math.abs(f.t - t) < Math.abs(best.t - t) ? f : best))
+    const stops = animation.keys.filter((k) => !k.between && k.t <= knee.t)
+    for (let i = 1; i < stops.length; i++) {
+      const [a, b] = [nearest(stops[i - 1]!.t), nearest(stops[i]!.t)]
+      // the ceiling of a step: the higher of its two ends (a seated head is up; the hands and knees lift the pelvis), and not the hands and knees when neither end is them
+      const pelvis = Math.max(jointAt(a.posed, 'pelvis')[1], jointAt(b.posed, 'pelvis')[1])
+      const head = Math.max(jointAt(a.posed, 'head')[1], jointAt(b.posed, 'head')[1])
+      for (const f of frames.filter((x) => x.t > a.t && x.t < b.t)) {
+        // the pelvis never over it by more than 6 cm, the head by more than 15 cm (it lifts off the floor as the body rolls over); straight from a hip to the hands and knees the body stood up
+        // on its feet (the pelvis 30 cm over both ends), rolling from the side onto the belly it went through a ball with the pelvis 16 cm over, the foot coming forward lifted it 19 cm
+        expect(jointAt(f.posed, 'pelvis')[1], `${id} pelvis at ${f.t.toFixed(2)} s (${stops[i - 1]!.posture} to ${stops[i]!.posture})`).toBeLessThan(pelvis + 0.06)
+        expect(jointAt(f.posed, 'head')[1], `${id} head at ${f.t.toFixed(2)} s (${stops[i - 1]!.posture} to ${stops[i]!.posture})`).toBeLessThan(head + 0.15)
+      }
+    }
+  }, 120000)
+
+  it.each(['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_right', 'shove_get_up_forward'])('%s: no hand over its shoulder anywhere in the rise (the arms push and balance low)', (id) => {
+    for (const f of riseFrames(id)) {
+      // the trunk up off the floor (the shoulder over 0.45 m: lying on the side the upper shoulder is up to 0.4 m and the upper arm comes over the body as it rolls; sitting, kneeling, standing the
+      // shoulders are over 0.5 m)
+      for (const side of ['L', 'R'] as const) {
+        const shoulder = jointAt(f.posed, `shoulder${side}`)[1]
+        if (shoulder > 0.45) expect(jointAt(f.posed, `wrist${side}`)[1], `${id} wrist${side} at ${f.t.toFixed(2)} s`).toBeLessThan(shoulder + 0.03)
+      }
     }
   }, 120000)
 
