@@ -2660,9 +2660,9 @@ class Renderer implements DestructionRenderer {
     const n = this.worldDir(b, ev.hole.normal)
     const look = debrisLook(def, 'shot')
     const at = this.markedPoint(ev, b, ev.worldPoint)
-    // the exit is found on the wall as it is drawn now: a tube still waiting for the gaps asked of it (in the batch, or in a worker) is not built for it. The gaps that wait
-    // are this round's on the face it went in by and those of rounds a few frames before; the far face it leaves by is the one drawn (a burst of 30 rounds gives the very
-    // craters it gave when the tube was built first, tube-hole.test.ts)
+    // the exit is found on the wall as it is drawn now: a tube still waiting in this batch for the gaps asked of it is not built for it (the gaps that wait are this
+    // round's on the face it went in by; a burst of 30 rounds gives the very craters it gave when the tube was built first, tube-hole.test.ts). One of an earlier batch
+    // still in a worker is drawn first (`drawnExit`): the exit does not depend on when the worker answers
     const exit = ev.exitPoint ? this.drawnExit(pv, at, this.markedPoint(ev, b, ev.exitPoint)) : undefined
     const round: RoundOfHole = { through: ev.hole.through, ...(ev.direction ? { direction: ev.direction } : {}), ...(ev.energyLeft === undefined ? {} : { energy: ev.energyLeft }) }
     // a part drawn as a tube (a spun pole) takes the round as a crater in its wall where it went in and a wider scab where it came out, not a mark on its face
@@ -2724,6 +2724,8 @@ class Renderer implements DestructionRenderer {
     const far = Math.hypot(dx, dy, dz)
     if (far < 1e-6 || pv.meshes.some((mv) => (!!mv.host && !mv.loose) || this.visuals.drawnElsewhere(mv))) return exit
     const direction: Vec3 = [dx / far, dy / far, dz / far]
+    // the tubes of earlier batches still in a worker are drawn first: the exit is then read on the wall it is read on with no worker, whenever the worker answers
+    this.visuals.settleTubeJobs(pv.meshes)
     const hit = this.visuals.traceMeshes(pv.meshes.filter((mv) => this.visuals.shown(mv)), { origin: exit, direction, near: 0, far })
     return hit ? [exit[0] + direction[0] * hit.distance, exit[1] + direction[1] * hit.distance, exit[2] + direction[2] * hit.distance] : exit
   }
@@ -4194,6 +4196,8 @@ class Renderer implements DestructionRenderer {
    * across, not only at its four corners, and a mesh merged from a frame and its legs is held under each leg, not in the air between them.
    */
   private lowPoints(meshes: readonly MeshVis[]): { floor: number; points: Array<[number, number]> } | null {
+    // read from the drawn vertices: a tube still in a worker is drawn first (CLAUDE.md §14)
+    this.visuals.settleTubeJobs(meshes)
     const faces: number[] = []
     let floor = Infinity
     for (const mv of meshes) {
@@ -4632,6 +4636,7 @@ class Renderer implements DestructionRenderer {
     const built = mv.range ? null : builtSolidsOf(mv.mesh)
     // a whole mesh drawn as more than one solid (a frame and its legs merged in one geometry) that says nothing of how it was built stands on each of them when asked
     // (`checkUndermined`): its one box would stand over the hole
+    if (at.fitWhole && !mv.range && !built) this.visuals.settleTubeJobs([mv])
     const solids = at.fitWhole && !mv.range && !built ? solidBoxesOf(mv.mesh.geometry) : null
     if (solids) {
       const pos = new this.THREE.Vector3()
@@ -4823,6 +4828,8 @@ class Renderer implements DestructionRenderer {
     const b = this.bounds.get(objectId)
     if (!b) return undefined
     this.visuals.flushPendingRebuilds()
+    // read from the geometries' boxes: the tubes still in a worker are drawn first (CLAUDE.md §14)
+    for (const pv of b.parts.values()) this.visuals.settleTubeJobs(pv.meshes)
     const seen = new Set<THREE_NS.Object3D>()
     const size = new this.THREE.Vector3()
     const scale = new this.THREE.Vector3()

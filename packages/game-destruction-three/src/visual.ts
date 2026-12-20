@@ -1658,6 +1658,16 @@ export class Visuals {
       this.tubeBuilds.delete(mv)
       this.redrawTube(mv, build)
     }
+    this.settleTubeJobs(meshes)
+  }
+
+  /**
+   * Draws now the tubes of `meshes` (all, when not given) still in the workers, not those a running batch holds: the drawing is then the one it is with no worker, where
+   * each batch's tubes were built at its end. For what reads the drawn faces and must not depend on when a worker answers (a round's exit on the wall, the low points and
+   * solids read from a geometry, CLAUDE.md §14).
+   */
+  settleTubeJobs(meshes?: readonly MeshVis[]): void {
+    if (this.tubeJobs.size === 0) return
     for (const [mv, job] of [...this.tubeJobs]) {
       if (meshes && !meshes.includes(mv)) continue
       this.dropTube(mv)

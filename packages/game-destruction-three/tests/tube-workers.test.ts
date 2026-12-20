@@ -342,6 +342,93 @@ describe('a tube drawn in a worker (shapes.tube, CLAUDE.md §14)', () => {
   })
 })
 
+/**
+ * A coordinator whose answers come a seeded random number of updates late (0 to `most`): the worker's timing as the page may see it. `frame` lets the answers due
+ * come in before the renderer's update, as the event loop does between two frames.
+ */
+const lateWorkers = (seed: number, most: number): { readonly coordinator: WorkerCoordinator; readonly frame: () => Promise<void> } => {
+  let s = seed >>> 0
+  const rnd = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32
+  const waiting: Array<{ left: number; answer: () => void }> = []
+  const coordinator = {
+    run: (kind: typeof shapesTubeKind, input: Parameters<typeof shapesTubeKind.run>[0], signal?: AbortSignal) =>
+      new Promise((resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        waiting.push({ left: Math.floor(rnd() * (most + 1)), answer: () => resolve(kind.run(input)) })
+      }),
+    warm: () => Promise.resolve(),
+    scheduleOf: (kind: typeof shapesTubeKind) => kind,
+  } as unknown as WorkerCoordinator
+  const frame = async (): Promise<void> => {
+    for (const job of [...waiting]) {
+      if (job.left-- > 0) continue
+      waiting.splice(waiting.indexOf(job), 1)
+      job.answer()
+    }
+    for (let i = 0; i < 4; i++) await Promise.resolve()
+  }
+  return { coordinator, frame }
+}
+
+/** What the simulation and the drawing ended as: the world's state, every mesh's pose, and the bytes of every tube drawn. */
+const endOf = (b: ReturnType<typeof build>, scene: THREE.Object3D): string => {
+  const meshes: string[] = []
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    mesh.updateMatrixWorld(true)
+    const pose = mesh.matrixWorld.elements.map((v) => v.toFixed(6)).join(',')
+    meshes.push(tubeOf(mesh.geometry) ? `${pose}|${bytesOf(mesh.geometry)}` : pose)
+  })
+  return JSON.stringify(b.world.serialize()) + '#' + meshes.join(';')
+}
+
+/**
+ * Rounds through the same stretch in batches one after another (each exit read on the wall while the tube of the round before may still be in a worker), and a blast's
+ * fragments into it, frame by frame; then everything let finish. With `late`, the tubes are drawn by workers that answer late at random.
+ */
+const playRounds = async (late?: ReturnType<typeof lateWorkers>, traced = true): Promise<{ readonly frames: string[]; readonly end: string }> => {
+  const b = build(true, late?.coordinator)
+  // untraced: the world never asks the drawing where a round meets it, so only the exits the renderer reads on the wall depend on it
+  if (!traced) b.world.setSurfaceTracer(null)
+  const scene = b.mesh.parent!.parent!
+  const frames: string[] = []
+  const aims: Array<readonly [number, number] | 'blast'> = [[0, Y], [0, Y], [0.02, Y + 0.01], [0, Y], 'blast', [0, Y + 0.2], [0.01, Y + 0.2], [0, Y], [-0.03, Y - 0.1], [0, Y]]
+  for (let k = 0; k < 40; k++) {
+    const aim = aims[k]
+    if (aim === 'blast') b.world.explode([0.6, Y, 0.6], 2e5, 2.5, 'test')
+    else if (aim) b.world.shoot([aim[0], aim[1], 6], [0, 0, -1], 2000, 7.62, 'test')
+    b.world.update(1 / 60)
+    await late?.frame()
+    b.renderer.update(1 / 60)
+    frames.push(JSON.stringify(b.world.serialize()))
+  }
+  for (let k = 0; k < 80; k++) {
+    await late?.frame()
+    b.renderer.update(1 / 60)
+  }
+  return { frames, end: endOf(b, scene) }
+}
+
+describe('the same simulation and the same drawing whenever the workers answer (CLAUDE.md §14)', () => {
+  it('rounds through the same stretch in batches one after another, and a blast\'s fragments: the same as with no worker, for answers 0 to 8 updates late', async () => {
+    const alone = await playRounds()
+    for (const seed of [1, 2, 3]) {
+      const late = await playRounds(lateWorkers(seed, 8))
+      late.frames.forEach((frame, k) => expect(frame === alone.frames[k], `seed ${seed}: the world differs at frame ${k}`).toBe(true))
+      expect(late.end === alone.end, `seed ${seed}: the end differs`).toBe(true)
+    }
+  }, 120000)
+
+  it('with no trace of the drawn faces between the batches, each exit read on the wall gives the drawing it gives with no worker (bullets and fragments)', async () => {
+    const alone = await playRounds(undefined, false)
+    for (const seed of [4, 5]) {
+      const late = await playRounds(lateWorkers(seed, 8), false)
+      expect(late.end === alone.end, `seed ${seed}: the end differs`).toBe(true)
+    }
+  }, 120000)
+})
+
 describe('the tubes waiting, read every update and every round (no allocation per frame, CLAUDE.md §15)', () => {
   it('takeTubes and flushTubes walk nothing when no tube waits', () => {
     const b = build(true)
