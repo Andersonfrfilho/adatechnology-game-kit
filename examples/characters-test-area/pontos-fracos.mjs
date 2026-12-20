@@ -248,19 +248,20 @@ try {
   }
 
   // ---- 4. the shove with the other body beside the player (90 degrees) and behind it (150): the arms go ahead of the chest, the trunk turns a little -------------------------
-  for (const bearing of [90, 150]) {
-    await scenario(`empurrao-${bearing}`, async () => {
+  // the cone: the other body 45 to 90 degrees to either side (negative: to the right), the aim held at the cone's edge, the chest turning; the shove at all of them, the jab at 60 and 90
+  for (const [blow, bearing] of /** @type {[string, number][]} */ ([...[45, 60, 75, 90, -45, -60, -75, -90].map((b) => ['shove', b]), ...[60, 90, -60, -90].map((b) => ['jab', b]), ['shove', 150]])) {
+    await scenario(`${blow}-${bearing}`, async () => {
       await run(() => /** @type {any} */ (window).__mannequin.play.cast('average_f', 'untrained', 'block'))
       await frames(120)
       await faceAside(bearing, 0.8)
       await frames(60)
-      await run(() => /** @type {any} */ (window).__mannequin.play.shove({ impulse: 1 }))
-      let at = 0
-      for (const time of [0.15, 0.3]) {
-        await frames(Math.round((time - at) * 60))
-        at = time
-        await moment(`empurrao-${bearing}-${String(Math.round(time * 100)).padStart(3, '0')}`, `the shove with the other body ${bearing} degrees to the player's left, ${time} s after it is thrown`, ['top'])
-      }
+      await run((b) => {
+        const play = /** @type {any} */ (window).__mannequin.play
+        if (b === 'shove') play.shove({ impulse: 1 })
+        else play.act('jab')
+      }, blow)
+      await frames(Math.round(0.3 * 60))
+      await moment(`${blow}-${bearing}`, `the ${blow} with the other body ${bearing} degrees to the player's left, 0.3 s after it is thrown`, ['top', 'npcFront'])
       await frames(240)
       await run(() => /** @type {any} */ (window).__mannequin.play.cast('average_f', 'fighter', 'block'))
       await frames(300)
