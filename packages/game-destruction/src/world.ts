@@ -73,6 +73,8 @@ const SHELL_YIELD_SHARE = 0.5
 const STEEL_YIELD_MPA = 250
 /** Rays of a box sweep start this far inside its face, so that a box touching a wall still sees it. */
 const SWEEP_BACK = 0.01
+/** Metres past the ends of a ray's span the blocks out of a part are still looked at (`pastChips`): its points lie a few tenths of a millimetre past them at most. */
+const SPAN_SLACK = 1e-3
 /** Metres past a joint's contact region at which it takes half of a blunt blow to its part: the blow is taken where it lands, not along the whole part. */
 const BLUNT_JOINT_FALLOFF = 0.5
 
@@ -3201,8 +3203,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /** Counts of the `sweepBox` running now (`sweepProbe`); null outside one, so no other ray pays for them. */
-  let sweepCounts: { objectVisits: number; partVisits: number; shapeTests: number; shapeTested: Set<string> } | null = null
-  let lastSweep: SweepProbe = { objectVisits: 0, partVisits: 0, shapeTests: 0, shapeTested: [], broadVisits: 0 }
+  let sweepCounts: { objectVisits: number; partVisits: number; shapeTests: number; blockTests: number; shapeTested: Set<string> } | null = null
+  let lastSweep: SweepProbe = { objectVisits: 0, partVisits: 0, shapeTests: 0, blockTests: 0, shapeTested: [], broadVisits: 0 }
   /** Objects the broad phase of the sweep running now looked at (`SweepProbe.broadVisits`). */
   let broadVisits = 0
 
@@ -4675,12 +4677,19 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * its mark hangs there (the hole the house renderer draws is where the concrete was).
    */
   const pastChips = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, t0: number, t1: number): { t: number; n: Vec3 } | 'through' | null => {
-    const cells = p.st.chipped
-    if (!cells?.length) return null
+    const chipped = p.st.chipped
+    if (!chipped?.length) return null
     const toPart = quat.conjugate(p.q)
     const lo = toLocal(p.pos, p.q, objLocal(o, origin))
     const ld = rotateVec(toPart, objLocalDir(o, d))
     const EPS = 1e-4
+    // only the blocks out whose height (along the wall's rows) the ray's span reaches: every point it asks about lies on the span, so the first block met is the same,
+    // and a ray past a pole's gaps no longer tries each of the hundreds a burst took out at every step (in order, so a point on two blocks' face picks as before)
+    const v = planeAxes(p.thin)[1]
+    const vFrom = Math.min(lo[v] + ld[v] * t0, lo[v] + ld[v] * t1) - SPAN_SLACK, vTo = Math.max(lo[v] + ld[v] * t0, lo[v] + ld[v] * t1) + SPAN_SLACK
+    const cells = chipped.filter((c) => c.center[v] + c.size[v] / 2 >= vFrom && c.center[v] - c.size[v] / 2 <= vTo)
+    const counts = sweepCounts
+    if (counts) counts.blockTests += chipped.length
     const ring = ringOf(p)
     let t = t0
     let axis = -1
@@ -4688,6 +4697,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     let bore: Vec3 | null = null
     for (let step = 0; step < 2 * cells.length + 2; step++) {
       const at = vec.madd(lo, ld, t + EPS)
+      if (counts) counts.blockTests += cells.length
       const cell = cells.find((c) => Math.abs(at[0] - c.center[0]) <= c.size[0] / 2 && Math.abs(at[1] - c.center[1]) <= c.size[1] / 2 && Math.abs(at[2] - c.center[2]) <= c.size[2] / 2)
       if (!cell) {
         // past a gap in a tube's wall the ray is in its bore: it crosses it to the far wall, where it meets the concrete (or another gap)
@@ -4766,7 +4776,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /** Whether a point (part frame) lies in a block of the part that is still there. */
   const inStandingBlock = (p: PartRT, lp: Vec3): boolean => {
     const gone = p.rt.chips ?? {}
-    return gridOf(p).some((c, i) => gone[i] !== -1 && Math.abs(lp[0] - c.center[0]) <= c.size[0] / 2 && Math.abs(lp[1] - c.center[1]) <= c.size[1] / 2 && Math.abs(lp[2] - c.center[2]) <= c.size[2] / 2)
+    const grid = gridOf(p)
+    const counts = sweepCounts
+    // only the rows of the grid at the point's height (`unitRowsWithin`): a block of another row cannot hold it. Asked at every step of a ray in a pole's bore, the
+    // whole wall's blocks were 70% of a sweep in the RPG's blast at the pole
+    for (const [from, to] of unitRowsWithin(grid, p.thin, lp, 0)) {
+      if (counts) counts.blockTests += to - from
+      for (let i = from; i < to; i++) {
+        const c = grid[i]!
+        if (gone[i] !== -1 && Math.abs(lp[0] - c.center[0]) <= c.size[0] / 2 && Math.abs(lp[1] - c.center[1]) <= c.size[1] / 2 && Math.abs(lp[2] - c.center[2]) <= c.size[2] / 2) return true
+      }
+    }
+    return false
   }
 
   /** How far along `ld` from `lo` (part frame) a line inside a tube's bore of radius `inner` reaches its wall again: the far root round the axis (y); null along the axis. */
@@ -9298,7 +9319,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const length = distance + SWEEP_BACK
       broadVisits = 0
       const scope = broadPhase ? (sweepScope(origins, d, length, ignore) ?? undefined) : undefined
-      const counts = { objectVisits: 0, partVisits: 0, shapeTests: 0, shapeTested: new Set<string>() }
+      const counts = { objectVisits: 0, partVisits: 0, shapeTests: 0, blockTests: 0, shapeTested: new Set<string>() }
       sweepCounts = counts
       try {
         for (const origin of origins) {
@@ -9308,7 +9329,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         }
       } finally {
         sweepCounts = null
-        lastSweep = { objectVisits: counts.objectVisits, partVisits: counts.partVisits, shapeTests: counts.shapeTests, shapeTested: [...counts.shapeTested], broadVisits }
+        lastSweep = { objectVisits: counts.objectVisits, partVisits: counts.partVisits, shapeTests: counts.shapeTests, blockTests: counts.blockTests, shapeTested: [...counts.shapeTested], broadVisits }
       }
       return best
     },
