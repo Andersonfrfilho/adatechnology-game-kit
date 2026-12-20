@@ -88,6 +88,15 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   the generic fall takes it down. Tests: `tests/kicks.test.ts`.
 - Falls and staggers (`skeleton/falls.ts`), one contract for every cause that takes a body off its feet: `fallOf(skeleton, { direction, cause, energy })` answers a `FallPlan` (the ground clips
   `FALL_CLIPS`: `lie_down` then `get_up`, the way down played at `fallRateOf(skeleton)`, lying `FALL_LIE` s) and `staggerOf(request, leg?)` the stumble a body recovers from (`StaggerPlan`: angles
-  for the leg that goes, the other and the trunk, and its seconds). Causes: `sweep` (made), `shove`, `knockout`, `bump` (the contract's, answering null until they are made: `FALL_CAUSES_MADE`).
+  for the leg that goes, the other and the trunk, and its seconds). Causes: `sweep` and `knockout` (made), `shove`, `bump` (the contract's, answering null until they are made: `FALL_CAUSES_MADE`).
+  A knockout falls limp to the side the blow pushes (`knockoutSideOf(direction)`: `KNOCKOUT_CLIPS` back, left or right; the knees give, the arms do not cushion, the head follows), slightly
+  slower than a sweep (`FALL_MEASURED_KNOCKOUT`: the pelvis under 45 % within 0.32 s, a body that does not brace), lies `KNOCKOUT_LIE` (4 s) and gets up slowly in 3.7 to 3.8 s
+  (`knockout_get_up_back`, `_left`, `_right`); a sweep's `get_up` rises in 4.0 s (the owner's 3 to 5 s, near the 3.7 s lie-to-stand median of Schwickert 2016). `fallClipIdsOf(cause)` lists the
+  clips a caller asks off the frame ahead of a fall; `fallReady(skeleton, cause)` says they are there.
+- A bout of two bodies (`skeleton/bout.ts`, pure and seeded): `createBout({ seed, fighters, vitals, places?, centre?, moves?, fallTimes?, canStep? })` walks both to the middle (on the line
+  between where they start), and each fights by its skill: jabs, crosses, hooks, uppercuts, blows to the body and kicks (`BOUT_MOVES`: zone, force, reach and clip times), blocks high or low,
+  slips, steps in and out and pivots (`boutStepPlanOf`: the area's own steps), tires and is rocked, until one is knocked out by its vitals (a port, `BoutVitals`: game-player's
+  `createFightVitals`); the loser falls the way the blow pushes (`boutPushOf`), lies, gets up, and the winner lets its guard down. The chosen numbers are `BOUT_RULES`; `step(dt)` answers its
+  events (strike, defend, contact, knockout, step, rise, end).
   Held to CMU 90_17 and 90_18 (`FALL_MEASURED`: the pelvis under 45 % of the stature about 0.27 s after the body leaves its feet); `fallReady` says whether a body's fall clips are there (solve
   them off the frame with `groundKeysKind`). The ground clips have no backward fall yet: every fall goes face first.

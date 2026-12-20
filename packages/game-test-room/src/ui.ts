@@ -139,6 +139,8 @@ export interface RoomUi {
   toast(text: string): void
   /** Flashes the edge of the screen red (a blow taken), `strength` 0 to 1 of the full flash: it fades in about a third of a second. */
   hurtFlash(strength: number): void
+  /** Darkens the whole screen (`level` 0 clear to 1 black): a player knocked out. */
+  blackout(level: number): void
   /** Adds a line to the key help (F1): what a page adds to the room's keys. Answers the function that takes it off. */
   addHelp(text: string): () => void
   /** A warning that stays on screen under the tool (the memory watch: memory keeps growing after each clear); null takes it away. */
@@ -171,7 +173,7 @@ const CSS = `
 .tr-item .tr-btn.has-thumb{display:flex;flex-direction:column;gap:3px;min-width:0}.tr-item .tr-btn.has-thumb .tr-name{overflow:hidden;text-overflow:ellipsis}
 .tr-insp .tr-thumb{width:140px;height:28px;margin-bottom:3px}
 .tr-empty{color:#9aa3b2;padding:4px 2px;grid-column:1/-1}
-.tr-hurt{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 140px 30px rgba(190,0,0,.9)}
+.tr-hurt{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 140px 30px rgba(190,0,0,.9)}.tr-black{position:absolute;inset:0;pointer-events:none;opacity:0;background:#000}
 .tr-cross{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px}
 .tr-cross:before,.tr-cross:after{content:"";position:absolute;background:#fff;opacity:.85;box-shadow:0 0 2px #000}
 .tr-cross:before{left:8px;top:0;width:2px;height:18px}.tr-cross:after{top:8px;left:0;height:2px;width:18px}
@@ -369,6 +371,8 @@ export function createUi(o: UiOptions): RoomUi {
   writeHelp()
   // the edge of the screen when a blow lands
   const hurt = mk('div', 'tr-hurt')
+  // the screen of a player knocked out: dark while the view lies on the floor (`blackout`)
+  const black = mk('div', 'tr-black')
 
   // left: inspector + log
   const left = mk('div', 'tr-left')
@@ -705,7 +709,7 @@ export function createUi(o: UiOptions): RoomUi {
   }
   toggle.onclick = togglePanels
 
-  root.append(hurt, vitalsBox, cross, ring, top, bottom, help.badge, help.element, left, right, toggle, ...(toolMenu ? [toolMenu.element] : []))
+  root.append(hurt, black, vitalsBox, cross, ring, top, bottom, help.badge, help.element, left, right, toggle, ...(toolMenu ? [toolMenu.element] : []))
 
   // inspector
   const bar = (value: number, max: number, cls: string): HTMLElement => {
@@ -876,6 +880,9 @@ export function createUi(o: UiOptions): RoomUi {
     alert(text) {
       alertBox.textContent = text ?? ''
       alertBox.style.display = text ? 'block' : 'none'
+    },
+    blackout(level) {
+      black.style.opacity = String(Math.min(1, Math.max(0, level)))
     },
     hurtFlash(strength) {
       const peak = Math.min(1, Math.max(0, strength))

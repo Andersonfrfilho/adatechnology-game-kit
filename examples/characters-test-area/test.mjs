@@ -127,6 +127,8 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GOLPES_BAIXO) await import(
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GIRO) await import('./giro.mjs')
 // kicks in the play mode (front, side, roundhouse and sweep, both legs; the defences, the reactions, the fall and the getting up, a fighter's kick at the player): shots/chutes
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_CHUTES) await import('./chutes.mjs')
+// knockouts (a bout of two bodies about to the knockout, the player knocking a body out backwards and sideways, the player knocked out in both cameras): shots/nocaute
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_NOCAUTE) await import('./nocaute.mjs')
 // the ground clips (crouch, kneel, sit): the man, the woman and the child in each held posture, front, side and three quarters, in shots/ground
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GROUND) await import('./ground.mjs')
 // the mannequin's hair cuts: every cut of each body in shots/mannequin-hair, and the toe-touch with the hair falling

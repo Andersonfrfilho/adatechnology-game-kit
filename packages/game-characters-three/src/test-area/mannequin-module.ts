@@ -15,7 +15,7 @@ import type { HairStyle, Mannequin } from '../mannequin'
 import { ASSISTED_ACTIONS, ASSISTED_PREFIX, ASSISTED_SWAP, assistedDistanceRefs, assistedPhaseOf } from './assisted'
 import { groundSweepOf, jointReachOf, rowCentres } from './mannequin-layout'
 import { createOffFrame } from './off-frame'
-import { createMannequinPlay } from './mannequin-play'
+import { createMannequinPlay, PLAY_BOUT } from './mannequin-play'
 import type { MannequinPlay, MannequinPlayerSlot } from './mannequin-play'
 import { MANNEQUIN_BODY_GROUPS, mannequinGridOf, mannequinMeasuresOf, mannequinRowOf } from './mannequin-bodies'
 import type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
@@ -918,6 +918,11 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (change.kind === 'action') {
       if (change.id === 'restart') settings.time = 0
       if (change.id === PLAY_TOGGLE) return togglePlay()
+      // the bout needs the play mode and its bodies about: entered first, the bout starts once they are laid
+      if (change.id === PLAY_BOUT) {
+        if (!playMode?.active) togglePlay()
+        return void playMode?.toggleBout()
+      }
       if (change.id === OLD_BODY_TOGGLE) return useOldBody(!oldBody)
       // in play the action buttons act on the body in front of the player, and the swap turns who acts
       if (change.id === ASSISTED_SWAP) return playMode?.active ? playMode.toggleTheyAct() : swapActor()

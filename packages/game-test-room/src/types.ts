@@ -772,6 +772,14 @@ export interface TestRoom {
   strikePlayer(hit: RoomBodyHit): void
   /** The blows the player's body took (`strikePlayer`), the last one, and the jolt of the view now (degrees). */
   readonly playerHits: { readonly count: number; readonly last: RoomBodyHit | null; readonly jolt: number }
+  /**
+   * A module's body laid the player out (a knockout in a fight): the view falls to the floor where the player stands (`Knock` of game-contracts, floored where it stands), stays there
+   * `lieSeconds` and gets up; the controller does not walk meanwhile. With `blackout` the screen goes dark while it lies (the player passed out) and comes back as it gets up.
+   * `away` is the horizontal way it is thrown (world): pushed back it lies on its back looking up, pushed from behind on its face.
+   */
+  knockOutPlayer(knock: RoomPlayerKnock): void
+  /** The player knocked out now (`knockOutPlayer`): how dark the screen is (0 to 1) and whether the view is down; null on its feet. */
+  readonly playerKnockout: { readonly blackout: number; readonly down: boolean } | null
   /** Adds a line to the key help (F1 or ?) for what a page adds to the room's keys (its digits, its buttons): answers the function that takes it off. */
   addKeyHelp(text: string): () => void
   /** Crouch and knocked-down state a player module drives (merged over what is set; the room fills the rest). `armed` forces the armed arms (`null`: follow the tool in hand again). */
@@ -923,3 +931,7 @@ export type { RoomSeat } from './seating'
 
 /** What the trigger answered to `TestRoom.use`: the status of the weapons package's trigger. */
 export type UseStatus = TriggerResult['status']
+
+
+/** A knockout of the player by a module's body (`TestRoom.knockOutPlayer`): the way it is thrown (world, horizontal), the seconds the view lies on the floor, and whether the screen goes dark. */
+export type RoomPlayerKnock = { readonly away: readonly [number, number, number]; readonly lieSeconds: number; readonly blackout?: boolean }

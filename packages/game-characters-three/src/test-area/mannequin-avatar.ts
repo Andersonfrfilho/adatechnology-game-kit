@@ -167,6 +167,12 @@ export type MannequinAvatarOptions = {
   readonly animationOf: (id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
 }
 
+/**
+ * The body down on the floor (a knockout: the fall, the lie, the rise of `skeleton/ground`): writes the pose of its ground clip into `pose` and answers the clip and its time (the avatar puts the
+ * body on the floor by it: `placeGroundFrame`) and the eyelids; null while the body is on its feet.
+ */
+export type AvatarDownSource = (pose: Float64Array, dt: number) => { readonly animation: pure.ground.GroundAnimation; readonly t: number; readonly lids: number } | null
+
 /** Where a strike's knuckles go, in the world (x, y, z into `out`), asked every frame from the strike's start to its end; false when there is nothing there any more (the strike then plays as its clip). */
 export type StrikeAim = (out: Float64Array) => boolean
 /** What a strike is thrown at, picked at its start from its id and its hand (a kick: its leg): null throws it in the air. */
@@ -234,6 +240,10 @@ export type MannequinAvatar = {
   readonly side: { readonly clip: string; readonly weight: number } | null
   /** Lays an action over the walk (null takes it off). */
   setAction(source: AvatarActionSource | null): void
+  /** Puts the body down on the floor by `source` (a knockout), whatever the walk and the fighting layer do; null brings it back to them. */
+  setDown(source: AvatarDownSource | null): void
+  /** The body is down by `setDown` now. */
+  readonly down: boolean
   /**
    * Throws strike `id` (`FIGHT_STRIKES`) or kick (`FIGHT_KICKS`) at once, in the air, from whatever the body does; after it the body holds the fighting guard for `GUARD_HOLD` s, then
    * eases back. A press after the contact of the strike playing starts the next at once, one before it waits for the contact. The trunk, neck, head, clavicles and arms take the pose
@@ -383,6 +393,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let fadeSeconds = CROSS_FADE
   let clock = 0
   let source: AvatarActionSource | null = null
+  let downSource: AvatarDownSource | null = null
+  let isDown = false
   let contactListener: ((id: string) => void) | null = null
   let strikeListener: ((id: string, toContact: number) => void) | null = null
   const fight = createFight({ skeleton, animationOf: options.animationOf, onContact: (id) => contactListener?.(id) })
@@ -620,6 +632,18 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     update(dt, state) {
       clock += dt
+      // down on the floor (a knockout): the ground clip alone, put on the floor by its own frame
+      const laid = downSource?.(pose, dt) ?? null
+      isDown = laid !== null
+      if (laid) {
+        fight.step(dt, false)
+        pure.poseSkeleton(skeleton, pose, posed, false)
+        pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, laid.animation, laid.t, posed)
+        mannequin.apply(posed, inhaleAt(clock))
+        mannequin.setEyelids(laid.lids)
+        from.set(pose)
+        return
+      }
       stepAir(dt, state)
       if (!air?.committed) choose(state)
       const root = mannequin.root
@@ -760,6 +784,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     setAction(next) {
       source = next
+    },
+    setDown(next) {
+      downSource = next
+    },
+    get down() {
+      return isDown
     },
     strike(clipId, limb) {
       const id = fightMoveOf(clipId, limb)
