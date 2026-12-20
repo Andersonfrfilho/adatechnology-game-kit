@@ -19,10 +19,11 @@ import type { DeferredQueue, WorkerCoordinator } from '@adatechnology/game-contr
 import { shapesTubeKind } from '@adatechnology/game-shapes/worker-kinds'
 import { tubeArraysNear } from '@adatechnology/game-shapes'
 import { tubeGeometry, tubeGeometryOf, type TubeArrays, type TubeData } from '@adatechnology/game-shapes-three'
-import { buildTube, takeTube, tubeDataOf } from './tube-hole'
+import { buildTube, swapGeometry, takeTube, tubeDataOf } from './tube-hole'
 
 /**
- * A tube handed to the workers: what it was asked as (the mesh's `pendingTube` then), how to drop it, the updates it has waited, its arrays once they are back, and whether it is
+ * A tube handed to the workers: what it was asked as (the mesh's `pendingTube` then), how to drop it, the updates since the oldest crater it holds not drawn yet was asked (kept
+ * across the asks that replace it, `sendTubes`), its arrays once they are back, and whether it is
  * past its kind's `latencyFrames` and waits for its turn in `Visuals.tubeQueue` (`due`).
  */
 interface TubeJobState {
@@ -1759,9 +1760,21 @@ export class Visuals {
         this.redrawTube(mv, build)
         continue
       }
+      // the tube asked before, still in a worker, is replaced by this one. Its answer, if it came, is drawn first: its craters show now, and only this batch's wait.
+      // Otherwise the new ask keeps the age of the oldest crater not drawn yet (and its place in `tubeQueue` once due): a burst faster than the worker answers still
+      // draws each crater within `latencyFrames` of its round, never waits anew at every round (CLAUDE.md §12, §14)
+      const before = this.tubeJobs.get(mv)
+      const answered = before?.arrays ?? null
+      if (before && answered) {
+        const { gaps: oldGaps, ...oldShape } = before.tube
+        this.redrawTube(mv, () => swapGeometry(mv, tubeGeometryOf(this.THREE, answered, oldShape, oldGaps)))
+      }
+      const carried = before && !answered ? before : null
+      const place = carried?.due ? this.overdueTubes.indexOf(mv) : -1
       this.dropTube(mv)
       const { gaps, ...shape } = tube
-      const job: TubeJobState = { tube, abort: new AbortController(), waited: 0, arrays: null, failed: false, due: false }
+      const job: TubeJobState = { tube, abort: new AbortController(), waited: carried?.waited ?? 0, arrays: null, failed: false, due: place >= 0 }
+      if (place >= 0) this.overdueTubes.splice(place, 0, mv)
       this.tubeJobs.set(mv, job)
       this.tubeWorkers.run(shapesTubeKind, gaps ? { shape, gaps } : { shape }, job.abort.signal).then(
         (arrays) => {

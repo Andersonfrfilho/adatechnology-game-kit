@@ -472,8 +472,12 @@ const slowWorkers = (late: number): { readonly coordinator: WorkerCoordinator; r
 }
 
 describe('a burst into a pole whose tube is drawn in a worker (CLAUDE.md §14)', () => {
-  it('builds no tube on the main thread: each round meets the tube asked, read near it, and only the worker draws it (it was built here once a round)', async () => {
-    const slow = slowWorkers(10)
+  /**
+   * A PKM's 60 rounds, one every 5 updates (some 700 a minute), spread round the aim as a burst is, with the tubes drawn by workers that answer `late` updates after
+   * each ask. Counts the tubes built on the main thread, and after every update the age (in updates) of the oldest crater asked and not drawn yet.
+   */
+  const burst = async (late: number): Promise<{ mainBuilds: number; oldest: number; drawn: string; asked: string }> => {
+    const slow = slowWorkers(late)
     const b = build(true, slow.coordinator)
     let mainBuilds = 0
     let current = b.mesh.geometry
@@ -485,25 +489,43 @@ describe('a burst into a pole whose tube is drawn in a worker (CLAUDE.md §14)',
         current = g
       },
     })
-    // a PKM's 60 rounds, one every 5 updates (some 700 a minute), spread round the aim as a burst is
+    const mv = (b.renderer as unknown as { bounds: Map<string, { parts: Map<string, { meshes: Array<{ pendingTube?: { gaps?: { craters?: unknown[] } } }> }> }> }).bounds.get('pole')!.parts.get('stretch')!.meshes[0]!
+    // the update each crater was asked in (craters are only ever added after those asked before)
+    const askedAt: number[] = []
+    let oldest = 0
     let s = 7
     const rnd = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32
-    for (let k = 0; k < 60 * 5; k++) {
-      if (k % 5 === 0) b.world.shoot([(rnd() - 0.5) * 0.08, Y + (rnd() - 0.5) * 0.08, 6], [0, 0, -1], 2000, 7.62, 'test')
+    for (let k = 0; k < 60 * 5 + 80; k++) {
+      if (k < 60 * 5 && k % 5 === 0) b.world.shoot([(rnd() - 0.5) * 0.08, Y + (rnd() - 0.5) * 0.08, 6], [0, 0, -1], 2000, 7.62, 'test')
       b.world.update(1 / 60)
       await slow.frame()
       b.renderer.update(1 / 60)
+      const drawn = tubeOf(b.mesh.geometry)?.gaps?.craters?.length ?? 0
+      const asked = mv.pendingTube?.gaps?.craters?.length ?? drawn
+      while (askedAt.length < asked) askedAt.push(k)
+      if (drawn < asked) oldest = Math.max(oldest, k - askedAt[drawn]!)
     }
-    for (let k = 0; k < 20; k++) {
-      await slow.frame()
-      b.renderer.update(1 / 60)
-    }
-    const tube = tubeOf(b.mesh.geometry)
-    expect(tube?.gaps?.craters?.length ?? 0, 'the rounds broke the wall').toBeGreaterThan(30)
-    expect(mainBuilds, 'tubes built on the main thread in the burst').toBe(0)
-    // and what is drawn is the tube asked, the bytes it has built here
-    const { gaps, ...shape } = tube!
-    expect(bytesOf(b.mesh.geometry)).toBe(bytesOf(tubeGeometry(THREE, shape, gaps)))
+    const tube = tubeOf(b.mesh.geometry)!
+    const { gaps, ...shape } = tube
+    return { mainBuilds, oldest, drawn: bytesOf(b.mesh.geometry), asked: bytesOf(tubeGeometry(THREE, shape, gaps)) }
+  }
+
+  it('draws every crater within the latencyFrames of shapes.tube of its round, though the worker answers slower than the rounds come; the tubes the deadline builds here are few', async () => {
+    const latency = shapesTubeKind.latencyFrames!
+    const slow = await burst(10)
+    // (a crater asked in an update is due once it waited `latencyFrames` updates after it, and is drawn in the next: never later)
+    expect(slow.oldest, 'updates the oldest crater waited undrawn, worker 10 updates late').toBeLessThanOrEqual(latency + 1)
+    // the main thread builds only what the deadline makes it: about one tube every latencyFrames of the burst, not one a round (60)
+    expect(slow.mainBuilds).toBeLessThanOrEqual(Math.ceil((60 * 5) / latency) + 1)
+    expect(slow.drawn, 'what is drawn in the end is the tube asked').toBe(slow.asked)
+    console.info(`burst, worker 10 updates late: ${slow.mainBuilds} tubes built on the main thread, oldest crater undrawn ${slow.oldest} updates`)
+  }, 300_000)
+
+  it('with a worker quicker than the rounds, draws every crater from its answer: none built on the main thread (it was built here once a round)', async () => {
+    const quick = await burst(3)
+    expect(quick.mainBuilds, 'tubes built on the main thread in the burst').toBe(0)
+    expect(quick.oldest).toBeLessThanOrEqual(4)
+    expect(quick.drawn).toBe(quick.asked)
   }, 300_000)
 })
 
