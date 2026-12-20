@@ -121,8 +121,9 @@ const RECOIL: Readonly<Record<StrikeTarget | 'trunk', Readonly<Record<string, nu
   jaw: { 'neck.twist': 24, 'head.twist': 10, 'neck.lateralFlexion': 10, 'thoracic.twist': 6 },
   // uppercut under the chin: the head goes up and back
   chin: { 'neck.flexion': -20, 'head.flexion': -12, 'thoracic.flexion': -6 },
-  // a shove on the chest: the trunk goes back, the head lags forward over it
-  chest: { 'lumbar.flexion': -8, 'thoracic.flexion': -6, 'neck.flexion': 10 },
+  // a shove on the chest (owner, 2026-12-20: "melhorar a animação dele tomando empurrão"): the trunk goes well back and the pelvis tips with it, the head lags forward over it, and the arms fly
+  // out and up for balance (the weight of the push, over `scale`, and the feet that stagger: `STAGGER`)
+  chest: { 'pelvis.flexion': -4, 'lumbar.flexion': -12, 'thoracic.flexion': -10, 'neck.flexion': 14, 'shoulder.flexion': 22, 'shoulder.abduction': 38, 'elbow.flexion': 22 },
   // to the trunk: the body folds around the blow
   trunk: { 'lumbar.flexion': 10, 'thoracic.flexion': 8, 'neck.flexion': 6 },
 }

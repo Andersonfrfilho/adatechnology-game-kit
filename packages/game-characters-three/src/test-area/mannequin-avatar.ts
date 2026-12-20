@@ -173,6 +173,12 @@ export type MannequinAvatarOptions = {
  */
 export type AvatarDownSource = (pose: Float64Array, dt: number) => { readonly animation: pure.ground.GroundAnimation; readonly t: number; readonly lids: number } | null
 
+/**
+ * The body catching itself after a shove (`MannequinAvatar.setStumble`): lays over `pose` (the gait as it is) the legs of its recovery steps, the arms open and the trunk back, each by its own
+ * weight; `done` ends it.
+ */
+export type AvatarStumbleSource = (pose: Float64Array, dt: number) => { readonly done: boolean }
+
 /** Where a strike's knuckles go, in the world (x, y, z into `out`), asked every frame from the strike's start to its end; false when there is nothing there any more (the strike then plays as its clip). */
 export type StrikeAim = (out: Float64Array) => boolean
 /** What a strike is thrown at, picked at its start from its id and its hand (a kick: its leg): null throws it in the air. */
@@ -244,6 +250,10 @@ export type MannequinAvatar = {
   setDown(source: AvatarDownSource | null): void
   /** The body is down by `setDown` now. */
   readonly down: boolean
+  /** Lays the stumble of a shove over the gait (the legs, the arms and the trunk of `source`, by its weight); it ends itself when the source says it is `done`. Null takes it off. */
+  setStumble(source: AvatarStumbleSource | null): void
+  /** The body is stumbling by `setStumble` now. */
+  readonly stumbling: boolean
   /**
    * Throws strike `id` (`FIGHT_STRIKES`) or kick (`FIGHT_KICKS`) at once, in the air, from whatever the body does; after it the body holds the fighting guard for `GUARD_HOLD` s, then
    * eases back. A press after the contact of the strike playing starts the next at once, one before it waits for the contact. The trunk, neck, head, clavicles and arms take the pose
@@ -394,6 +404,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let clock = 0
   let source: AvatarActionSource | null = null
   let downSource: AvatarDownSource | null = null
+  let stumbleSource: AvatarStumbleSource | null = null
   let isDown = false
   let contactListener: ((id: string) => void) | null = null
   let strikeListener: ((id: string, toContact: number) => void) | null = null
@@ -709,6 +720,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (action[k]! - pose[k]!) * laid.weight
         lids = laid.lids
       }
+      // a shove taken: the legs of the recovery steps, the arms open and the trunk back over the gait
+      if (stumbleSource) {
+        if (stumbleSource(pose, dt).done) stumbleSource = null
+      }
       fight.step(dt, choice.id !== 'idle' && choice.id !== 'crouch_idle')
       if (fight.weight > 0 && choice.id !== 'prone') {
         const weight = fight.weight
@@ -787,6 +802,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     setDown(next) {
       downSource = next
+    },
+    setStumble(next) {
+      stumbleSource = next
+    },
+    get stumbling() {
+      return stumbleSource !== null
     },
     get down() {
       return isDown

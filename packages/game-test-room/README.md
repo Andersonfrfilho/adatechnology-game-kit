@@ -266,3 +266,7 @@ Corpo do jogador: `room.setAvatar(corpo)` põe um corpo (qualquer objeto no form
 ## Known limitations
 
 The quality select does not recreate the destruction renderer; it only changes the room's own settings. Unit tests use an injected stub renderer (no WebGL).
+
+## The player shoved
+
+`room.shovePlayer({ away, distance, seconds, strength })` moves the player's body away along `away` (a smoothstep through `moveBy`), jolts the view back and sways it (`turnBy`); `room.playerShoves` counts them. A module's player slot (`shoved`) calls it when a body shoves the player. The fall that follows a strong shove is the module's (`knocked`).
