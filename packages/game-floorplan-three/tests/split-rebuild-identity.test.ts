@@ -70,10 +70,14 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // and when the pillars, beams and slabs drawn rendered came to carry the plaster coat they are drawn with (bugs-rua R34): other layers in the world, other spalls
 // and sobrado's when the weight a column cast in blocks carries through a place came to be that of its blocks still standing over it (game-destruction
 // `standingAbove`): other stresses on its worn pillars
+// and when a blast came to crush a solid member cast in blocks by the work of its wave on the face toward it (game-destruction `crushMember` with `WaveWork.shock`),
+// not to empty every layer behind a disc of fixed reach (`blastUnits`): other blocks out of the pillars and beams the charge reaches
+// and when the blocks of a cast member came to be as deep as they are wide across it (game-destruction `unitDepth`) and its far face to spall by UFC 3-340-02
+// §4-55 (`concreteSpall`): other blocks out of the pillars and beams, other holes and chips of the rounds
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, 'c6ec6b31428421746a38eac21686fab95c34639aa9fe41c96a26119cb640c195'],
-    ['sobrado', 2, '6b5fa5ef3ff026279f98e52b83f0c4770592aece2aa72890efe7746b35b5d7d6'],
+    ['single_storey_a', 1, '36202407c74a838c20bd66f7bcb7c185d2a0e670acd221e5052b3f7937140ee6'],
+    ['sobrado', 2, 'd2f7723ce5f305d7fc5b56cba2eb17f7e736544c8d6aefe828717952b334dc2f'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)

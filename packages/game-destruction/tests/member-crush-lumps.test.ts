@@ -8,7 +8,7 @@ const CAGE = { material: 'steel', spacing: 0.1, diameter: 0.01 } as const
 const COVER = 0.03
 const UNITS = { size: [0.1, 0.1, 0.2] as [number, number, number], bond: 'stack' as const, mortar: 'concrete' }
 
-/** A 20 × 20 cm bond beam over a 3 m opening, cast in blocks round its cage (each block 10 cm along it, the whole height, half the depth), on two pillars. */
+/** A 20 × 20 cm bond beam over a 3 m opening, cast in blocks round its cage (each block 10 cm along it, half the height, half the depth: `unitDepth`), on two pillars. */
 const beamOverOpening = (): DestructibleSpec => ({
   parts: [
     { id: 'post_a', material: 'concrete', shape: { kind: 'box', size: [0.2, 2.4, 0.2] }, position: [-1.6, 1.2, 0], anchored: true, structure: { role: 'column' }, reinforcement: { ...CAGE } },
@@ -39,7 +39,7 @@ const strike = (energy: number) => {
 describe('the concrete a blow crushing a cast member leaves on its bars (bondShells)', () => {
   it('a band the blow crushes through keeps lumps of concrete on its bars: the bond zone round each bar is not thrown with its block', () => {
     const { chips, lumps } = strike(2e5)
-    // the bands along the beam (10 cm, one block long) every block of which the blow knocked out: the section is 0.2 × 0.2 m, two blocks of 0.1 × 0.2 × 0.1
+    // the bands along the beam (10 cm, one block long) every block of which the blow knocked out: the section is 0.2 × 0.2 m, four blocks of 0.1 × 0.1 × 0.1
     const out = new Map<number, number>()
     for (const c of chips) for (const u of c.units ?? []) out.set(Math.round(u.center[0] * 100), (out.get(Math.round(u.center[0] * 100)) ?? 0) + u.size[1] * u.size[2])
     const through = [...out].filter(([, area]) => area >= 0.04 - 1e-9).map(([cm]) => cm / 100)
@@ -57,11 +57,12 @@ describe('the concrete a blow crushing a cast member leaves on its bars (bondShe
   })
 
   it('what a lump keeps and what flies add up to the blocks the blow knocked out: the bond zone is a cover round the bar, smaller than its block', () => {
-    // 20 kJ knocks out the two blocks the blow lands on (the front half of the section over 20 cm): each has two bars along the beam through it, 3.5 cm in from two faces
-    const { world, id, before, chips, lumps } = strike(2e4)
+    // 16 kJ knocks out the four blocks the blow lands on (the front half of the section over 20 cm, 13.8 kJ of `hits.blunt`; the four behind them would take as much
+    // again): each has a bar along the beam through it, 3.5 cm in from two faces
+    const { world, id, before, chips, lumps } = strike(1.6e4)
     const rho = MATERIALS.find((m) => m.id === 'concrete')!.density
     const blocks = chips.flatMap((c) => c.units ?? [])
-    expect(blocks.map((u) => u.size.map((v) => Math.round(v * 1000) / 1000))).toEqual([[0.1, 0.2, 0.1], [0.1, 0.2, 0.1]])
+    expect(blocks.map((u) => u.size.map((v) => Math.round(v * 1000) / 1000))).toEqual([[0.1, 0.1, 0.1], [0.1, 0.1, 0.1], [0.1, 0.1, 0.1], [0.1, 0.1, 0.1]])
     const blockMass = rho * blocks.reduce((sum, u) => sum + u.size[0] * u.size[1] * u.size[2], 0)
     // each bar keeps the concrete within its radius and the cover of it, out to the faces: 7 cm square round it, as long as the block (4 bars' worth over the 2 blocks)
     const side = CAGE.diameter / 2 + COVER + (COVER + CAGE.diameter / 2)

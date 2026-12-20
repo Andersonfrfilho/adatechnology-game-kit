@@ -73,8 +73,9 @@ describe('the padrão of the whole house under rifle fire and grenades at its ba
 
   it('grenades at its base cut the concrete there, their case pieces cut the bars bared at the cut, and the pole comes down', () => {
     const h = setUp()
-    // a grenade breaks out the cover of the base; the concrete behind it, held by the bars, goes only as the blasts and pieces take it: about ten of them
-    for (let i = 0; i < 12 && h.yields().at(-1)?.moment !== 0; i++) h.grenade(i)
+    // a grenade breaks out the cover of the base; the concrete behind it, held by the bars, goes only as the blasts and pieces take it: 19 of them. The 30 cm base is
+    // cast in blocks of 10 cm every way (`unitDepth`): cast as deep as the base, every block a round broke out of the face went through it, and twelve cut it
+    for (let i = 0; i < 20 && h.yields().at(-1)?.moment !== 0; i++) h.grenade(i)
     expect(h.yields().length).toBeGreaterThan(1)
     expect(h.yields().at(-1)!.moment, 'the pieces of the cases cut every bar at the cut').toBe(0)
     expect(h.events.some((e) => e.type === 'collapse')).toBe(true)
@@ -83,7 +84,8 @@ describe('the padrão of the whole house under rifle fire and grenades at its ba
   it('grenades that go off in the hole the first ones broke out of the base (where the next rounds strike) still cut its bars: their pieces fly from inside it', () => {
     const h = setUp()
     h.grenade(0)
-    for (let i = 1; i < 10 && h.yields().at(-1)?.moment !== 0; i++) h.grenade(i, 0.12)
+    // each 45 g round crushes about a block of 10 cm of the base by the work of its wave on the face (`crushMember`): 16 rounds, about as many as at its face (above)
+    for (let i = 1; i < 20 && h.yields().at(-1)?.moment !== 0; i++) h.grenade(i, 0.12)
     expect(h.yields().length).toBeGreaterThan(1)
     expect(h.yields().at(-1)!.moment).toBe(0)
     expect(h.events.some((e) => e.type === 'collapse')).toBe(true)

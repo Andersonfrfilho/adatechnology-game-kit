@@ -86,7 +86,11 @@ const BLAST_RADIUS = 6
 // never down into what it bears on, never back against the blow: the velocities of the chips thrown off the members change
 // And again when the weight a column cast in blocks carries through a place came to be that of its blocks still standing over it (game-destruction `standingAbove`),
 // not its length's share: the bars bared over a crushed stretch carry none of it
-const RECORDED_BLAST_OUTCOME = '2bd430b86aa828f5f17fe8bb8282bf74e83933c1'
+// And again when a blast came to crush a solid member cast in blocks by the work of its wave on the face toward it (game-destruction `crushMember` with
+// `WaveWork.shock`), not to empty every layer behind a disc of fixed reach (`blastUnits`): other blocks out of the house's pillars and beams, other bars kinked
+// And again when the blocks of a cast member came to be as deep as they are wide across it (game-destruction `unitDepth`: a 15 cm pillar is two by two blocks of
+// 7.5 cm, not two blocks through it) and its far face to spall by UFC 3-340-02 §4-55 (`concreteSpall`): other blocks out of the pillars and beams
+const RECORDED_BLAST_OUTCOME = '7d48509ba8988179246f513265dc549a57f61fb2'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
