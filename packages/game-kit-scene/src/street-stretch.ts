@@ -61,9 +61,8 @@ export function attachStreetStretch({ THREE, scene, frame, seed, roadColor }: St
   return {
     root,
     dispose() {
+      // out of the scene and every geometry and material it drew freed (the road's and the kerbs' own, all under `root`)
       discardObject3D(root)
-      road.dispose()
-      kerbs.dispose()
     },
   }
 }

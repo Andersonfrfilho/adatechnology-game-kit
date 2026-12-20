@@ -4499,6 +4499,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       crouching: false,
       speed: player.speed,
       running: player.running,
+      radius: PLAYER_RADIUS,
       cameraMode, handAway: gestureHands.hand,
     }),
     configureTool(settings) {

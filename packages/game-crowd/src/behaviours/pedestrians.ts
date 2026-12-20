@@ -128,6 +128,9 @@ export type PedestrianNumbers = {
    * together stands at the skin; 2 mm over it. Wider counts the brushes of two walkers sliding past each other as bumps (5 cm doubled the bumps of seed 1 and left no stumble).
    */
   readonly touch: number
+  /** A body moved by the flow (a stumble's steps ended, `moveBy`) walks there in the engine at most this fast (m/s), never through what is in the way, for at most `shiftSeconds`. */
+  readonly shiftSpeed: number
+  readonly shiftSeconds: number
 }
 
 export const PEDESTRIAN_DEFAULTS: PedestrianNumbers = Object.freeze({
@@ -152,6 +155,8 @@ export const PEDESTRIAN_DEFAULTS: PedestrianNumbers = Object.freeze({
   height: 1.7,
   strength: 400,
   touch: 0.022,
+  shiftSpeed: 3,
+  shiftSeconds: 0.6,
 })
 
 /** The street's kinds when none are given: adults of a typical spread (mass, shoulders: half the biacromial breadth, ~0.2 m; walking 1.1 to 1.6 m/s, the usual range of free walking). */
@@ -227,15 +232,18 @@ export type PedestrianFlow = {
   readonly time: number
   readonly stats: Readonly<PedestrianStats>
   /**
-   * The bumps the loop's fixed steps made since the last call (the player's reaction is in `bump.bump.b` of a bump whose `b` is `'player'`). The flow moves inside the host's loop: whoever owns
-   * the loop steps it (`loop.step(dt)`), and `dt` is not read here.
+   * Drains the bumps the loop's fixed steps made since the last call (the player's reaction is in `bump.bump.b` of a bump whose `b` is `'player'`). It advances nothing: the flow moves inside the
+   * host's loop and whoever owns the loop steps it (`loop.step(dt)`); `dt` is optional and not read (kept so a caller of the old fixed-step flow still compiles).
    */
-  step(dt: number): readonly PedestrianBump[]
-  /** The bodies outside the flow it walks among this frame (the player: `'player'` in the bumps), or null. */
+  step(dt?: number): readonly PedestrianBump[]
+  /**
+   * The bodies outside the flow it walks among (the player: `'player'` in the bumps), or null. Read by the flow's next decisions inside the loop: a host that sets it after its loop stepped
+   * this frame is read one frame late (at 60 Hz, 1/60 s: the player moves 7.5 cm running).
+   */
   setExternal(external: FlowExternal | null): void
   /** Holds body `id` in its state `seconds` more (the drawing knows how long its fall clips really last). */
   holdFor(id: number, seconds: number): void
-  /** Moves body `id` by (dx, dz) world metres (where a getting up left it): the engine puts it there (`teleportCharacter`), inside the street. */
+  /** Moves body `id` by (dx, dz) world metres (where a getting up left it), inside the street: it walks there in the engine (`shiftSpeed`), stopped by what is in the way, never put inside it. */
   moveBy(id: number, dx: number, dz: number): void
   /** Milliseconds the flow spent inside the loop's last frame: its decisions and the engine moving its bodies (`moveCharacter`, the sweeps of each capsule). A measure, never an input. */
   readonly frameMs: number
@@ -288,6 +296,13 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     world.createCharacter({ position: [agent.x, floor, agent.z], radius: agent.kind.radius, halfHeight: Math.max(0, N.height / 2 - agent.kind.radius), mass: agent.kind.mass, strength: N.strength, shadow: 'character' }),
   )
   const feet = new Float64Array(3)
+  // a body down is a capsule as low as its shoulders are wide (a ball of its radius): no standing column where it lies; it stands again once it fits
+  const standing = agents.map((agent) => ({ radius: agent.kind.radius, halfHeight: Math.max(0, N.height / 2 - agent.kind.radius) }))
+  const lying = agents.map((agent) => ({ radius: agent.kind.radius, halfHeight: 0 }))
+  const isLow = new Uint8Array(agents.length)
+  // where a body moved by the flow is walking to (NaN: nowhere) and the seconds it has left
+  const target = new Float64Array(agents.length * 2).fill(Number.NaN)
+  const targetFor = new Float64Array(agents.length)
   /** Where the engine has each body now. */
   const readBodies = (): void => {
     for (let i = 0; i < agents.length; i++) {
@@ -296,13 +311,27 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       agents[i]!.z = feet[2]!
     }
   }
-  /** Puts body `i` at (x, z) inside the street at once (the end of a stumble's steps, where a getting up left it). */
+  /** Sends body `i` to (x, z) inside the street (the end of a stumble's steps, where a getting up left it): it walks there in the engine's next steps, swept, never put inside anything. */
   const placeAt = (i: number, x: number, z: number): void => {
+    target[i * 2] = Math.max(street.centre[0] - hl, Math.min(street.centre[0] + hl, x))
+    target[i * 2 + 1] = Math.max(street.centre[1] - hw, Math.min(street.centre[1] + hw, z))
+    targetFor[i] = N.shiftSeconds
+  }
+  /** The velocity that brings body `i` to where it was sent, this step of `h` (null when it was sent nowhere, is there, or ran out of time: stopped by what is in the way). */
+  const towardTarget = (i: number, h: number): readonly [number, number] | null => {
+    const tx = target[i * 2]!
+    if (Number.isNaN(tx)) return null
     const agent = agents[i]!
-    agent.x = Math.max(street.centre[0] - hl, Math.min(street.centre[0] + hl, x))
-    agent.z = Math.max(street.centre[1] - hw, Math.min(street.centre[1] + hw, z))
-    world.readCharacter(bodies[i]!, feet, 0)
-    world.teleportCharacter(bodies[i]!, [agent.x, feet[1]!, agent.z])
+    const dx = tx - agent.x
+    const dz = target[i * 2 + 1]! - agent.z
+    const d = Math.hypot(dx, dz)
+    targetFor[i] = targetFor[i]! - h
+    if (d < 0.01 || targetFor[i]! < 0) {
+      target[i * 2] = Number.NaN
+      return null
+    }
+    const speed = Math.min(N.shiftSpeed, d / h)
+    return [(dx / d) * speed, (dz / d) * speed]
   }
   let external: FlowExternal | null = null
   let time = 0
@@ -572,8 +601,12 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         if (engineSteps++ % every === 0) pending.push(...tick(flowStep))
         for (let i = 0; i < agents.length; i++) {
           const agent = agents[i]!
+          const low = agent.state === 'fall' ? 1 : 0
+          if (low !== isLow[i] && world.setCharacterShape(bodies[i]!, low ? lying[i]! : standing[i]!)) isLow[i] = low
+          const sent = towardTarget(i, h)
           const walks = agent.state === 'walking' || agent.state === 'twist'
-          world.moveCharacter(bodies[i]!, walks ? agent.vx : 0, walks ? agent.vz : 0, h)
+          if (sent) world.moveCharacter(bodies[i]!, sent[0], sent[1], h)
+          else world.moveCharacter(bodies[i]!, walks ? agent.vx : 0, walks ? agent.vz : 0, h)
         }
         spent += performance.now() - began
       },

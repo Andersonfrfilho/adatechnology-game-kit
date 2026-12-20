@@ -42,7 +42,8 @@ export type StreetGround = (params: {
   readonly roadColor?: number
 }) => { dispose(): void }
 
-export type StreetPlayer = { readonly x: number; readonly z: number; readonly yaw: number; readonly mass: number }
+/** The player's body: where it stands, where it faces, its mass and the radius of the capsule it walks in (what the walkers' capsules meet). */
+export type StreetPlayer = { readonly x: number; readonly z: number; readonly yaw: number; readonly mass: number; readonly radius: number }
 
 export type MannequinStreetOptions = {
   /** The host's three.js (read when the street is laid: the module is made before the room lends it). */
@@ -148,7 +149,7 @@ export const createStreetMode = (options: Omit<MannequinStreetOptions, 'THREE' |
     player: () => {
       const me = play.avatar
       const player = host()?.player()
-      return me && player ? { x: player.position[0], z: player.position[2], yaw: player.yaw, mass: me.skeleton.measures.mass } : null
+      return me && player ? { x: player.position[0], z: player.position[2], yaw: player.yaw, mass: me.skeleton.measures.mass, radius: player.radius ?? PLAYER_SHOULDERS } : null
     },
     pushPlayer: (push) => play.pushPlayer(push),
     play,
@@ -193,6 +194,8 @@ type Walker = {
   state: string
 }
 
+/** The player's half shoulder width when the host does not say the radius of its capsule. */
+const PLAYER_SHOULDERS = 0.22
 /** Seconds a walker blends from the pose it had into a new state (into a stumble, back to the walk). */
 const BLEND_IN = 0.12
 const BLEND_OUT = 0.3
@@ -621,7 +624,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
           playerVelocity = [playerVelocity[0] + ((player.x - lastPlayer.x) / dt - playerVelocity[0]) * k, playerVelocity[1] + ((player.z - lastPlayer.z) / dt - playerVelocity[1]) * k]
         }
         lastPlayer = { x: player.x, z: player.z }
-        flow.setExternal({ x: player.x, z: player.z, vx: playerVelocity[0], vz: playerVelocity[1], yaw: player.yaw, mass: player.mass, radius: 0.22 })
+        flow.setExternal({ x: player.x, z: player.z, vx: playerVelocity[0], vz: playerVelocity[1], yaw: player.yaw, mass: player.mass, radius: player.radius })
       } else flow.setExternal(null)
       const f0 = performance.now()
       const made = flow.step(dt)

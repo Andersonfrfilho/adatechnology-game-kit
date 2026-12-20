@@ -71,7 +71,7 @@ velocidade. O custo novo é o do motor varrer cada cápsula a cada passo fixo (1
 - Carga da máquina na medição: 35 a 42 (várias sessões); a trava `perf-measure.lock` estava presa por outra fila há quase 1 h, então a medição
   rodou sem ela. Os números de node são estáveis entre duas rodadas (0,236 e 0,267 ms com 10); os do navegador variam mais.
 - O corpo continua sendo o gargalo (`Mannequin.apply` ~2,6 ms por corpo nessa rodada); a física por pedestre é ~1 % disso.
-- Brutos: `.omc/rua-urban/physics-bench.json` e `.omc/rua-urban/perf.json` (worktree da tarefa).
+- Os números brutos ficaram fora do git (pasta `.omc/` do worktree da tarefa, que o git ignora); refazer pelos comandos abaixo e pelo `flow.frameMs` num laço de node.
 
 ## Como refazer
 

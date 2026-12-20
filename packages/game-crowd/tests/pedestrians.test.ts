@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { KIT_WORLD, createPhysicsLoop } from '@adatechnology/game-physics'
+import type { PhysicsWorld } from '@adatechnology/game-physics'
 import { createJoltEngine } from '@adatechnology/game-physics-jolt'
 import type { JoltEngine } from '@adatechnology/game-physics-jolt'
 
 import { PEDESTRIAN_DEFAULTS, STREET_KINDS, WALKERS, createPedestrianFlow } from '../src'
-import type { FlowExternal, PedestrianBump, PedestrianFlow, PedestrianFlowOptions } from '../src'
+import type { FlowExternal, Pedestrian, PedestrianBump, PedestrianFlow, PedestrianFlowOptions } from '../src'
 
 /**
  * People walking a street (owner, 2026-12-20: "o teste de esbarrões poderia ser feito em um cenário de várias pessoas caminhando"): seeded walkers crossing a street, stepping round each other and
@@ -18,7 +19,7 @@ afterEach(() => {
 })
 
 /** A flow on a bare floor of the kit's world; `frame(dt)` steps the host's loop (the room's job) and answers the bumps of that frame. */
-type Walked = { readonly flow: PedestrianFlow; readonly bodies: () => number; frame(dt: number): readonly PedestrianBump[] }
+type Walked = { readonly flow: PedestrianFlow; readonly bodies: () => number; readonly world: PhysicsWorld; frame(dt: number): readonly PedestrianBump[] }
 const walk = async (options: Omit<PedestrianFlowOptions, 'physics'>): Promise<Walked> => {
   engine ??= await createJoltEngine()
   const world = engine.createWorld(KIT_WORLD)
@@ -32,6 +33,7 @@ const walk = async (options: Omit<PedestrianFlowOptions, 'physics'>): Promise<Wa
   return {
     flow,
     bodies: () => world.bodyCount,
+    world,
     frame: (dt) => {
       loop.step(dt)
       return flow.step(dt)
@@ -52,8 +54,9 @@ describe('the pedestrian flow', () => {
     expect({ ...one.stats }).toEqual({ ...two.stats })
     expect(one.agents.map((a) => [a.x, a.z, a.state])).toEqual(two.agents.map((a) => [a.x, a.z, a.state]))
     // the number this seed makes (recorded: it changes only when the flow or BUMP_RULES change on purpose). 25 when the flow moved the bodies itself and pushed overlaps apart; 16 since the
-    // engine walks them (2026-12-20): two capsules never sink into each other, they touch only pressed at the engine's skin, and the separation turns them before that
-    expect(one.stats.bumps).toBe(16)
+    // engine walks them (2026-12-20): two capsules never sink into each other, they touch only pressed at the engine's skin, and the separation turns them before that; 15 since the end of
+    // a stumble walks the body to where its steps left it instead of putting it there
+    expect(one.stats.bumps).toBe(15)
     // each bump is two reactions (the one who bumps feels it too): jolts, stumbles, falls or nothing felt
     const s = one.stats
     expect(s.none + s.twists + s.staggers + s.falls).toBeLessThanOrEqual(s.bumps * 2)
@@ -136,6 +139,50 @@ describe('the pedestrian flow', () => {
     expect(least).toBeGreaterThan(0)
     flow.dispose()
     expect(bodies()).toBe(1)
+  })
+
+  it('lays a body that falls low in the engine (no standing column where it lies) and stands it again when it gets up', async () => {
+    const { flow, frame, world } = await walk({ seed: 4, count: 1, numbers: { distractedChance: 1, distracted: [100, 100], attentionEvery: [0.01, 0.01] } })
+    const walker = flow.agents[0]!
+    frame(1 / 60)
+    /** Whether a ray straight down from 3 m meets a walker's capsule above knee height (0.8 m). */
+    const standsTall = (): boolean => world.rayFirst([walker.x, 3, walker.z], [0, -1, 0], 2.2, { layers: ['character'] }) !== null
+    expect(standsTall()).toBe(true)
+    // down (as a bump's fall leaves it), for two seconds
+    Object.assign(walker, { state: 'fall', hold: 2, held: 0, vx: 0, vz: 0 })
+    for (let f = 0; f < 30; f++) frame(1 / 60)
+    expect(walker.state).toBe('fall')
+    expect(standsTall()).toBe(false)
+    for (let f = 0; f < 120; f++) frame(1 / 60)
+    expect(walker.state).not.toBe('fall')
+    expect(standsTall()).toBe(true)
+  })
+
+  it('moves a body the flow sends somewhere by walking it there in the engine: never into another body', async () => {
+    // time enough to cross the street (the default 0.6 s carries a body 1.8 m, more than any stumble)
+    const { flow, frame } = await walk({ seed: 4, count: 2, numbers: { distractedChance: 1, distracted: [100, 100], attentionEvery: [0.01, 0.01], shiftSeconds: 4 } })
+    const [a, b] = flow.agents as [Pedestrian, Pedestrian]
+    frame(1 / 60)
+    // both held still; `a` sent onto `b`'s feet (as the end of a stumble's steps would put it there)
+    for (const agent of [a, b]) Object.assign(agent, { state: 'staring', hold: 5, held: 0, vx: 0, vz: 0 })
+    // `b` a metre from `a` first (a stumble's steps carry a body well under that)
+    flow.moveBy(b.id, a.x + 1 - b.x, a.z - b.z)
+    for (let f = 0; f < 150; f++) frame(1 / 60)
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeCloseTo(1, 1)
+    flow.moveBy(a.id, b.x - a.x, b.z - a.z)
+    let least = Infinity
+    for (let f = 0; f < 60; f++) {
+      frame(1 / 60)
+      least = Math.min(least, Math.hypot(a.x - b.x, a.z - b.z) - a.kind.radius - b.kind.radius)
+    }
+    // it walked up to `b` and stopped at the engine's skin, never inside it
+    expect(least).toBeGreaterThan(0)
+    expect(least).toBeLessThan(0.05)
+    // sent to free ground, it gets there
+    const goal = [a.x, a.z - 0.6] as const
+    flow.moveBy(a.id, 0, -0.6)
+    for (let f = 0; f < 30; f++) frame(1 / 60)
+    expect(Math.hypot(a.x - goal[0], a.z - goal[1])).toBeLessThan(0.02)
   })
 
   it('lets a body from outside run through it: the walker it runs into falls or stumbles, the runner feels less', async () => {
