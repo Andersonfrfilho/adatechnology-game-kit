@@ -153,6 +153,30 @@ describe('ProgramWarmup.warmUp', () => {
     expect([room.visible, lamp.visible, off.visible, puff.visible]).toEqual([true, true, false, true])
   })
 
+  it('draws what an effect makes with culling off, so a mesh the camera is not looking at still links its program, and puts culling back after', () => {
+    const scene = new THREE.Scene()
+    const effects = new THREE.Group()
+    scene.add(effects)
+    const early = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())
+    const offCulling = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())
+    offCulling.frustumCulled = false
+    effects.add(early, offCulling)
+    // a shock's pair of meshes is made in the first step of the effect, not before it plays
+    const made = new THREE.Mesh(new THREE.SphereGeometry(), new THREE.MeshBasicMaterial())
+    const { renderer } = fakeRenderer()
+    const warmup = createProgramWarmup(THREE)
+    warmup.registerEffect({ id: 'm67', frames: 2, root: () => effects, play: vi.fn(), step: () => effects.add(made), stop: vi.fn() })
+    const culledAtDraw: boolean[][] = []
+    renderer.render.mockImplementation(() => culledAtDraw.push([early, offCulling, made].map((object) => object.frustumCulled)))
+    warmup.warmUp(renderer, scene, new THREE.PerspectiveCamera())
+    // the scene's own draw first (culling as it is), then the two frames of the effect: the mesh made by the step is not culled in either
+    expect(culledAtDraw.slice(1)).toEqual([
+      [false, false, false],
+      [false, false, false],
+    ])
+    expect([early.frustumCulled, offCulling.frustumCulled, made.frustumCulled]).toEqual([true, false, true])
+  })
+
   it('refuses an instanced shadow caster with a depth material but no distance material', () => {
     const scene = new THREE.Scene()
     const { renderer } = fakeRenderer()

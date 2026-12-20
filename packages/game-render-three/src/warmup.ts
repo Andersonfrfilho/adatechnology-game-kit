@@ -184,22 +184,35 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
     const root = effect.root?.()
     const restore = root === null || root === undefined ? (): void => undefined : drawOnly(scene, root)
     try {
-      playFrames(renderer, scene, camera, effect, surface)
+      playFrames(renderer, scene, camera, effect, surface, root ?? scene)
     } finally {
       restore()
     }
   }
 
-  function playFrames(renderer: WarmupRenderer, scene: Scene, camera: Camera, effect: EffectWarmup, surface: WebGLRenderTarget): void {
+  /**
+   * Plays the effect and draws each frame with frustum culling off for everything the effect made: it plays at a point of the world the camera may be looking away
+   * from at load, and a mesh the camera does not see (a shock's shell and ring, a solid particle) links its program only when it is drawn, which would then be the
+   * first blast of play. Objects an effect makes in a step are caught by the next frame's pass; the undo puts culling back on the ones that had it.
+   */
+  function playFrames(renderer: WarmupRenderer, scene: Scene, camera: Camera, effect: EffectWarmup, surface: WebGLRenderTarget, drawn: Object3D): void {
+    const culled = new Set<Object3D>()
     effect.play()
     try {
       for (let frame = 0; frame < (effect.frames ?? DEFAULT_EFFECT_FRAMES); frame++) {
         effect.step(EFFECT_STEP_SECONDS)
+        drawn.traverse((object) => {
+          if (object.frustumCulled) {
+            object.frustumCulled = false
+            culled.add(object)
+          }
+        })
         renderer.setRenderTarget(surface)
         renderer.render(scene, camera)
       }
     } finally {
       effect.stop()
+      culled.forEach((object) => (object.frustumCulled = true))
     }
   }
 
