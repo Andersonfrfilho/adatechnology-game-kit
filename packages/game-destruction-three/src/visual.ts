@@ -920,46 +920,62 @@ export class Visuals {
     return !!mv.pendingTube && (this.tubeJobs.has(mv) || (held && this.tubeBuilds.has(mv)))
   }
 
-  /** The stand-in a ray meets a tube asked and not drawn yet on (`raycastTubeAsked`), never in a scene nor drawn, what it holds between two rays, and its scratch. */
-  private tubeStand: { readonly mesh: Mesh; readonly empty: THREE_NS.BufferGeometry; readonly idle: THREE_NS.Material; readonly inverse: THREE_NS.Matrix4; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3 } | null = null
+  /**
+   * The stand-in a ray meets a tube asked and not drawn yet on (`raycastTubeAsked`), never in a scene nor drawn: its one geometry (its bounds kept, a sphere no ray misses:
+   * the whole tube's are not known) and its scratch, made once; between two rays it holds nothing of a mesh.
+   */
+  private tubeStand: { readonly mesh: Mesh; readonly geometry: THREE_NS.BufferGeometry; readonly idle: THREE_NS.Material; readonly inverse: THREE_NS.Matrix4; readonly lift: THREE_NS.Matrix4; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3 } | null = null
+
+  private standOf(): NonNullable<Visuals['tubeStand']> {
+    if (this.tubeStand) return this.tubeStand
+    const THREE = this.THREE
+    const geometry = new THREE.BufferGeometry()
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity)
+    const idle = new THREE.MeshBasicMaterial()
+    const mesh = new THREE.Mesh(geometry, idle)
+    mesh.matrixAutoUpdate = false
+    this.tubeStand = { mesh, geometry, idle, inverse: new THREE.Matrix4(), lift: new THREE.Matrix4(), from: new THREE.Vector3(), to: new THREE.Vector3() }
+    return this.tubeStand
+  }
 
   /**
    * A ray on the tube `mv` is asked to be drawn as (`waitsTube`), not on what it draws now, without drawing the tube: only the triangles of it the ray's segment may meet
-   * are laid (game-shapes `tubeArraysNear`, the numbers `tubeArrays` gives them, in its order) and the ray is cast on those with the mesh's place and material. Each hit is
-   * the one the tube drawn gives: the same point, distance and face (`tube-near.test.ts`), so what reads where a round meets the wall (`traceSurface`, `drawnExit`) does not
-   * depend on when a worker answers, and the tube is drawn once, by the worker or its queue (CLAUDE.md §14), not again here for every round of a burst.
+   * are laid (game-shapes `tubeArraysNear`, the numbers `tubeArrays` gives them, in its order, moved by the tube's offset as `tubeGeometryOf` moves them) and the ray is
+   * cast on those with the mesh's place and material. Each hit is the one the tube drawn gives: the same point, distance and face (`tube-near.test.ts`,
+   * `trace-tube-asked.test.ts`), so what reads where a round meets the wall (`traceSurface`, `drawnExit`) does not depend on when a worker answers, and the tube is drawn
+   * once, by the worker or its queue (CLAUDE.md §14), not again here for every round of a burst.
    */
   private raycastTubeAsked(mv: MeshVis, raycaster: THREE_NS.Raycaster, hits: THREE_NS.Intersection[]): void {
-    const THREE = this.THREE
-    const t = (this.tubeStand ??= ((empty, idle) => ({ mesh: new THREE.Mesh(empty, idle), empty, idle, inverse: new THREE.Matrix4(), from: new THREE.Vector3(), to: new THREE.Vector3() }))(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()))
-    const { gaps, ...shape } = mv.pendingTube!
+    const t = this.standOf()
+    const tube = mv.pendingTube!
     const mesh = mv.mesh
     const ray = raycaster.ray
     t.inverse.copy(mesh.matrixWorld).invert()
     // as far as the ray may go and still meet the tube: its far end, or past the whole tube from where it starts (an endless ray)
-    const centre = t.to.set(0, shape.offset ?? 0, 0).applyMatrix4(mesh.matrixWorld)
-    const span = Math.hypot(shape.height / 2, Math.max(shape.radiusTop, shape.radiusBottom) + shape.wall) * mesh.matrixWorld.getMaxScaleOnAxis()
+    const centre = t.to.set(0, tube.offset ?? 0, 0).applyMatrix4(mesh.matrixWorld)
+    const span = Math.hypot(tube.height / 2, Math.max(tube.radiusTop, tube.radiusBottom) + tube.wall) * mesh.matrixWorld.getMaxScaleOnAxis()
     const reach = Math.min(raycaster.far, ray.origin.distanceTo(centre) + 2 * span) / (ray.direction.length() || 1)
     const from = t.from.copy(ray.origin).applyMatrix4(t.inverse)
     const to = t.to.copy(ray.direction).multiplyScalar(reach).add(ray.origin).applyMatrix4(t.inverse)
-    const arrays = tubeArraysNear(shape, gaps, [from.x, from.y, from.z], [to.x, to.y, to.z])
+    const arrays = tubeArraysNear(tube, tube.gaps, [from.x, from.y, from.z], [to.x, to.y, to.z])
     if (arrays.index.length === 0) return
-    const geometry = tubeGeometryOf(THREE, arrays, shape, gaps)
-    // (the whole tube's bounds are not known: none that would turn the ray away before its triangles)
-    geometry.boundingBox = null
-    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity)
+    const geometry = t.geometry
+    const position = new this.THREE.BufferAttribute(arrays.positions, 3)
+    // (moved as `tubeGeometryOf` moves a tube's arrays: `translate`, the same matrix on the same floats)
+    const offset = tube.offset ?? 0
+    if (offset !== 0) position.applyMatrix4(t.lift.makeTranslation(0, offset, 0))
+    geometry.setAttribute('position', position)
+    geometry.setIndex(new this.THREE.BufferAttribute(arrays.index, 1))
     const stand = t.mesh
-    stand.matrixAutoUpdate = false
-    stand.geometry = geometry
     stand.material = mesh.material
     stand.matrixWorld.copy(mesh.matrixWorld)
     const first = hits.length
     stand.raycast(raycaster, hits)
     for (let i = first; i < hits.length; i++) hits[i]!.object = mesh
-    // (the stand-in keeps no geometry nor material of a mesh that may be discarded later, CLAUDE.md §8)
-    stand.geometry = t.empty
+    // (the stand-in keeps no vertices nor material of a mesh that may be discarded later, CLAUDE.md §8)
+    geometry.deleteAttribute('position')
+    geometry.setIndex(null)
     stand.material = t.idle
-    geometry.dispose()
   }
 
   /** Decal pose in mesh space: position and a rotation taking +Z to the surface normal. */
