@@ -468,6 +468,8 @@ export interface TestRoomOptions {
     groundWorker?: GroundWorkerPort
     /** The game's worker coordinator for the fixed colliders measured from what is drawn (`RendererOptions.workers`, `destruction.static-colliders`). Default none: measured here. */
     workers?: WorkerCoordinator
+    /** The coordinator a broken tube's drawing is made in (`RendererOptions.tubeWorkers`, `shapes.tube`). Default none: built at the end of the batch. */
+    tubeWorkers?: WorkerCoordinator
     /** The destruction renderer's JIT warm-up (`RendererOptions.jitWarmUp`; default on): `false` turns it off, `{ engine }` heats the engine the room's physics runs on. */
     jitWarmUp?: boolean | JitWarmUpOptions
     /** The explosion's deferred work in a frame budget of work units, nearest the player first (`RendererOptions.workBudget`; the player is the camera); omitted, off: the clock cuts it as before. */
