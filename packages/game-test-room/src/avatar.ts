@@ -45,6 +45,18 @@ export const directionFactorOf = (gaits: RoomAvatarGaits | null, running: boolea
   return 1 / Math.hypot(forward / length / ahead, right / length / across)
 }
 
+/** The body on the floor (`RoomAvatar.prone`): what the room walks it and sees it with. */
+export interface RoomAvatarProne {
+  /** The ground speed it is walked at, m/s (0 stands still). */
+  readonly speed: number
+  /** The eye's height over the feet lying, metres. */
+  readonly eye: number
+  /** How far down the body is, 0 on its feet to 1 lying: the eye goes from where the room has it standing (or crouched) to `eye` by it. */
+  readonly depth: number
+  /** The crouch the room holds meanwhile and after (the body's own choice: the first press of a double press of the crouch key toggled it, the body gives that back). */
+  readonly crouched: boolean
+}
+
 /** What the room tells the avatar every frame. */
 export interface RoomAvatarState {
   /** Ground speed of the player, m/s (from the movement of the feet, jumps ignored). */
@@ -197,6 +209,11 @@ export interface RoomAvatar {
    * them instead of the room's own, so the walk key walks and Shift runs. Left out (or null), the room's speeds.
    */
   gaits?(): RoomAvatarGaits | null
+  /**
+   * The body lies face down (a crawl on the belly), or is going down or getting up: null on its feet; left out, the body never lies by its own choice. While it answers, the player neither runs, jumps
+   * nor toggles the crouch with the keys (the body's own keys do). Limitation: the player's capsule is the standing one (it collides as on its feet, and a lying head can go into a wall); a lying capsule is a task of its own.
+   */
+  prone?(): RoomAvatarProne | null
   /** The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. */
   strikePhases?(clipId: string): BlowPhases | null
   /**
