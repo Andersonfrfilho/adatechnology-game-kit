@@ -540,4 +540,22 @@ describe('the marks on a tube drawn anew', () => {
     expect(craterTubeMesh(THREE, mv, [0, Y, OUTER], 0.0114, false, { caliber: 0.0076, penetration: WALL }, (m, build) => (visuals as unknown as { deferTube: (m: unknown, b: () => void) => void }).deferTube(m, build))).toBe(true)
     expect(mv.decals).toEqual([far])
   })
+
+  it('a mark whose edge, not its middle, lies where a crater comes after it goes too: no edge of a mark hangs over the hole (§12)', () => {
+    const visuals = new Visuals(THREE, false, 1000)
+    const mesh = tubeMesh(true)
+    new THREE.Group().add(mesh).updateMatrixWorld(true)
+    const mv = visuals.makeMeshVis(mesh, 'pole')
+    const n = new THREE.Vector3(0, 0, 1)
+    // a spall 3 cm round, and one 30 cm away
+    visuals.addSpall(mv, new THREE.Vector3(0, Y, OUTER), n, 0.03, 0x999999, 1)
+    visuals.addSpall(mv, new THREE.Vector3(0, Y + 0.3, OUTER), n, 0.03, 0x999999, 2)
+    const far = mv.decals[1]!
+    // a round 4.5 cm above the first spall's middle: its crater (2.6 cm round) takes the spall's upper edge and leaves the face under its middle as it was
+    const sink = (b: () => void) => (visuals as unknown as { deferTube: (m: unknown, b: () => void) => void }).deferTube(mv, b)
+    const middle = mesh.geometry
+    expect(craterTubeMesh(THREE, mv, [0, Y + 0.045, OUTER], 0.0114, false, { caliber: 0.0076, penetration: WALL }, (_m, build) => sink(build))).toBe(true)
+    expect(mesh.geometry).not.toBe(middle)
+    expect(mv.decals).toEqual([far])
+  })
 })

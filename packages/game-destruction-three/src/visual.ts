@@ -1661,32 +1661,49 @@ export class Visuals {
     if (under && mv.mesh.geometry !== before) this.dropLooseMarks(mv, under)
   }
 
-  /** How far behind a mark's middle, along its normal, the mesh's drawn face lies (metres; Infinity with no face within `DECAL_SNAP`). */
-  private faceUnder(mv: MeshVis, decal: Decal): number {
+  /**
+   * How far behind each point of a mark, along its normal, the mesh's drawn face lies (metres; Infinity with no face within `DECAL_SNAP`): its middle and its outline
+   * (the corners and the middles of the sides of its drawing's box on its face), so a mark whose edge only reaches over a crater is seen there too.
+   */
+  private faceUnder(mv: MeshVis, decal: Decal): number[] {
     const mesh = mv.mesh
     mesh.updateWorldMatrix(true, false)
-    this.a.copy(decal.obj.position).applyMatrix4(mesh.matrixWorld)
-    this.b.set(0, 0, 1).applyQuaternion(decal.obj.quaternion).transformDirection(mesh.matrixWorld)
-    this.ray.set(this.a.addScaledVector(this.b, DECAL_SNAP), this.b.negate())
-    this.ray.near = 0
-    this.ray.far = 2 * DECAL_SNAP
-    const hits: THREE_NS.Intersection[] = []
-    this.meshRays.raycast(mesh, this.ray, hits)
-    return hits.reduce((best, h) => Math.min(best, h.distance - DECAL_SNAP), Infinity)
+    const obj = decal.obj
+    obj.updateMatrix()
+    const drawn = (obj as Mesh).geometry ?? decal.geometry
+    if (drawn && !drawn.boundingBox) drawn.computeBoundingBox()
+    const box = drawn?.boundingBox
+    const spots: Array<readonly [number, number]> = [[0, 0]]
+    if (box && !box.isEmpty()) {
+      const xs = [box.min.x, (box.min.x + box.max.x) / 2, box.max.x], ys = [box.min.y, (box.min.y + box.max.y) / 2, box.max.y]
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (i !== 1 || j !== 1) spots.push([xs[i]!, ys[j]!])
+    }
+    this.b.set(0, 0, 1).applyQuaternion(obj.quaternion).transformDirection(mesh.matrixWorld)
+    const back = this.b.clone().negate()
+    return spots.map(([x, y]) => {
+      this.a.set(x, y, 0).applyMatrix4(obj.matrix).applyMatrix4(mesh.matrixWorld)
+      this.ray.set(this.a.addScaledVector(this.b, DECAL_SNAP), back)
+      this.ray.near = 0
+      this.ray.far = 2 * DECAL_SNAP
+      const hits: THREE_NS.Intersection[] = []
+      this.meshRays.raycast(mesh, this.ray, hits)
+      return hits.reduce((best, h) => Math.min(best, h.distance - DECAL_SNAP), Infinity)
+    })
   }
 
   /**
-   * The marks of a mesh drawn anew as a tube that no longer lie on its face (`under`: where the face lay behind each before): a mark laid on the wall as it was drawn (a spall
-   * of the world, a crater's shadow) before a crater or a block asked of it in the same frame, or still in a worker, was drawn, and the face under it sank or opened since.
-   * One whose face moved more than `LOOSE_MARK_REACH` goes (the crater drawn in the wall is the mark there now): nothing hangs in the air over a hole (CLAUDE.md §12).
+   * The marks of a mesh drawn anew as a tube that no longer lie on its face (`under`: where the face lay behind each point of each before): a mark laid on the wall as it
+   * was drawn (a spall of the world, a crater's shadow) before a crater or a block asked of it in the same frame, or still in a worker, was drawn, and the face under it
+   * sank or opened since. One with any point (its middle or its outline) whose face moved more than `LOOSE_MARK_REACH` goes (the crater drawn in the wall is the mark
+   * there now): nothing hangs in the air over a hole, not even the edge of a mark (CLAUDE.md §12).
    */
-  private dropLooseMarks(mv: MeshVis, under: readonly number[]): void {
+  private dropLooseMarks(mv: MeshVis, under: ReadonlyArray<readonly number[]>): void {
     const kept = mv.decals.slice()
     for (let i = kept.length - 1; i >= 0; i--) {
       const decal = kept[i]!
       const before = under[i]!
       const now = this.faceUnder(mv, decal)
-      if (before === now || Math.abs(now - before) <= LOOSE_MARK_REACH) continue
+      if (now.every((d, k) => d === before[k] || Math.abs(d - before[k]!) <= LOOSE_MARK_REACH)) continue
       this.disposeDecal(decal)
       mv.decals.splice(mv.decals.indexOf(decal), 1)
     }
