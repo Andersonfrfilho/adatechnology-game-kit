@@ -747,7 +747,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (stumbleSource) {
         if (stumbleSource(pose, dt).done) stumbleSource = null
       }
-      fight.step(dt, choice.id !== 'idle' && choice.id !== 'crouch_idle')
+      // the legs are the gait's while the body walks, and the crouch's while it is crouched: a guard held (a click arms it) keeps the arms and the trunk, not the legs that were asked to bend
+      fight.step(dt, (choice.id !== 'idle' && choice.id !== 'crouch_idle') || state.crouch)
       if (fight.weight > 0 && choice.id !== 'prone') {
         const weight = fight.weight
         for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (fight.pose[k]! - pose[k]!) * weight * fight.mask[k]!
