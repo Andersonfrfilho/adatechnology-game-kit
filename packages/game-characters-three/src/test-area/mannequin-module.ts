@@ -1318,6 +1318,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     const scene = host.scene as THREE_NS.Object3D
     shown = true
     buildRow(THREE, scene)
+    void street?.warm() // its bodies baked for the GPU off the frame, before the street is laid (CLAUDE.md §14)
     label = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }))
     label.scale.set(2.4, 0.3, 1)
     label.position.set(0, 2.3, 0)

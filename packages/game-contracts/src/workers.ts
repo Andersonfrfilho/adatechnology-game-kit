@@ -182,6 +182,7 @@ export const WORKER_KIND_ID = {
   CHARACTER_STAGE_INTERACTION: 'characters.stage-interaction',
   CHARACTER_KICK_KEYS: 'characters.kick-keys',
   CHARACTER_STEPPING_KEYS: 'characters.stepping-keys',
+  CHARACTER_SKIN_WEIGHTS: 'characters.skin-weights',
 } as const
 
 /** Default schedule of the kit's kinds; each kind carries its own copy, a game overrides any of them by id. */
@@ -205,6 +206,9 @@ export const WORKER_KIND_DEFAULTS = {
   [WORKER_KIND_ID.CHARACTER_KICK_KEYS]: { lane: 'build', priority: 118, late: 'keep-waiting' },
   // the steps of a body's stumble (`characters.stepping-keys`: a shove's or a bump's steps, by way and count): asked when the body is bumped or ahead of it; a solve takes 30 to 200 ms a plan
   [WORKER_KIND_ID.CHARACTER_STEPPING_KEYS]: { lane: 'build', priority: 119, late: 'keep-waiting' },
+  // the skin weights of a body baked for the GPU (`characters.skin-weights`, game-characters-three's `mannequin-gpu`): asked while an area loads (`warm`), ahead of the crowd that
+  // draws it; ~250 ms a kind of body. `background` under every clip a body waits for; 120 frames (2 s at 60 Hz) is its deadline, `keep-waiting` past it (never back on the main thread)
+  [WORKER_KIND_ID.CHARACTER_SKIN_WEIGHTS]: { lane: 'background', priority: 60, latencyFrames: 120, late: 'keep-waiting' },
 } as const satisfies Readonly<Record<string, WorkerKindSchedule>>
 
 /** The name of the error an awaited job with a transferred input (`transferAwaitedInput`) rejects with when its worker died holding it. */

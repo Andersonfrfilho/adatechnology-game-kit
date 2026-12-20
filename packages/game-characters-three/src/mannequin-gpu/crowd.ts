@@ -1,0 +1,250 @@
+import { skinning } from '@adatechnology/game-characters'
+import type { skeleton as pure } from '@adatechnology/game-characters'
+import { drainDetached } from '@adatechnology/game-contracts'
+import type { DeferredQueue, TaskKind } from '@adatechnology/game-contracts'
+
+import type { HairStyle } from '../mannequin/hair'
+import type { THREE_NS, Three } from '../three'
+import { startBake, trainingPosesOf } from './bake'
+import type { BakedMannequin } from './bake'
+import { createSkinnedBatch } from './batch'
+import type { SkinnedBatch } from './batch'
+
+/**
+ * Many mannequins drawn on the GPU (spec of the hordes, 2026-12-20): batches per kind of body (a skeleton, its hair and its extra clips), each body a row of bones. A body is added once
+ * (`add`), its pose written every frame (`set`), taken out with `remove` (the last body of its batch takes its row); `commit` hands the frame's bones to the GPU.
+ *
+ * The bake of a kind (`bake.ts`) runs off the frame (CLAUDE.md §14): slices of at most `sliceMs` in macrotasks between frames, the fit of the weights a job of the worker
+ * (`skinning.skinWeightsKind`, through `solve`). `warm` starts it before the bodies are wanted (at the area's load); `add` gives null until it is done (and starts it). A bake is kept for
+ * the skeleton's life, so a crowd laid again does not bake again; the batches of a kind share its attributes and the last one to leave frees them.
+ *
+ * A batch holds at most `maxRows` bodies (a row of the bone texture each; 2048, the least `MAX_TEXTURE_SIZE` of WebGL2, unless told the renderer's): past it the kind gets another batch.
+ * Without WebGL2 the batches cannot draw: `supported` turns false after the first frame and the caller draws the bodies its other way.
+ */
+
+/** A body in the crowd (its batch and row change when another body leaves). */
+export type CrowdBody = { readonly kind: number; readonly batch: number; readonly slot: number }
+
+export type CrowdLook = { readonly hair?: HairStyle; readonly extra?: readonly pure.CompiledSequence[] }
+
+/** A heavy job off the frame (the area's `OffFrame.solve`): in the worker coordinator, or `here` on this thread. */
+export type CrowdSolve = <In, Out>(kind: TaskKind<In, Out>, input: In, here: () => Out, wanted: () => boolean, apply: (out: Out) => void, settled: () => void) => void
+
+export type MannequinCrowdOptions = {
+  readonly solve?: CrowdSolve
+  /** The rows of a batch at most (the renderer's `capabilities.maxTextureSize`; default 2048). */
+  readonly maxRows?: number
+  /** The longest slice of a bake, ms (default 8). */
+  readonly sliceMs?: number
+}
+
+export type CrowdKindStats = { readonly bodies: number; readonly batches: number; readonly vertices: number; readonly triangles: number; readonly bones: number; readonly fit: BakedMannequin['fit']; readonly bakeMs: number; readonly longestSliceMs: number }
+
+export type MannequinCrowd = {
+  /** Starts the bake of this kind off the frame; resolves when it is done. */
+  warm(skeleton: pure.Skeleton, look: CrowdLook): Promise<void>
+  /** A body of this skeleton and look, or null while its kind bakes; `capacity` sizes the kind's first batch (and the next ones, up to `maxRows`). */
+  add(skeleton: pure.Skeleton, look: CrowdLook, capacity: number): CrowdBody | null
+  /** Takes the body out: the last body of its batch takes its row (its handle changes with it). */
+  remove(body: CrowdBody): void
+  set(body: CrowdBody, posed: skinning.BonePose, place: skinning.BodyPlace): void
+  commit(): void
+  /** Shows or hides every batch (the rich bodies drawn instead, for a comparison). */
+  setVisible(visible: boolean): void
+  readonly drawCalls: number
+  /** False once a batch drew on a renderer without WebGL2. */
+  readonly supported: boolean
+  readonly kinds: readonly CrowdKindStats[]
+  dispose(): void
+}
+
+type Bake = {
+  baked: BakedMannequin | null
+  ms: number
+  longestSliceMs: number
+  readonly done: Promise<void>
+  /** Batch geometries alive (their attributes the bake's), and those of batches gone, freed with the last one. */
+  readonly users: Set<THREE_NS.BufferGeometry>
+  readonly retired: THREE_NS.BufferGeometry[]
+}
+
+type BakedEntry = Bake & { readonly baked: BakedMannequin }
+
+const bakes = new WeakMap<pure.Skeleton, Map<string, Bake>>()
+
+const keyOf = (look: CrowdLook): string => `${look.hair ?? ''}|${(look.extra ?? []).map((clip) => clip.sequence.id).join(',')}`
+
+const DEFAULT_MAX_ROWS = 2048
+const DEFAULT_SLICE_MS = 8
+
+const solveLater: CrowdSolve = (_kind, _input, here, wanted, apply, settled) => {
+  setTimeout(() => {
+    if (wanted()) apply(here())
+    settled()
+  }, 0)
+}
+
+const isBaked = (entry: Bake): entry is BakedEntry => entry.baked !== null
+
+/**
+ * The bake of a skeleton with a look, started once (see the file's note): in slices of `sliceMs` between frames, the fit through `solve`; with `now`, all of it at once on this thread
+ * (the tests).
+ */
+export const bakeOf = (THREE: Three, skeleton: pure.Skeleton, look: CrowdLook, options: { readonly solve?: CrowdSolve; readonly sliceMs?: number; readonly now?: boolean } = {}): Bake => {
+  let byLook = bakes.get(skeleton)
+  if (!byLook) bakes.set(skeleton, (byLook = new Map()))
+  const key = keyOf(look)
+  const found = byLook.get(key)
+  if (found) return found
+  const run = startBake(THREE, skeleton, { chestProfile: 'auto', ...(look.hair ? { hair: look.hair } : {}), poses: trainingPosesOf(skeleton, { ...(look.extra ? { extra: look.extra } : {}) }) })
+  let resolve = (): void => undefined
+  let reject: (error: unknown) => void = () => undefined
+  const entry: Bake = { baked: null, ms: 0, longestSliceMs: 0, done: new Promise<void>((yes, no) => ((resolve = yes), (reject = no))), users: new Set(), retired: [] }
+  byLook.set(key, entry)
+  if (options.now) {
+    const t0 = performance.now()
+    while (run.phase !== 'fit' && run.phase !== 'done') run.step()
+    if (run.phase === 'fit') run.takeFit(skinning.fitSkinWeights(run.fitJob()))
+    run.step()
+    entry.baked = run.baked
+    entry.ms = entry.longestSliceMs = performance.now() - t0
+    resolve()
+    return entry
+  }
+  const waiting = (): boolean => run.phase !== 'fit' && run.phase !== 'done'
+  // the units of the bake as a deferred queue: `drainDetached` (the sanctioned clock outside game-runtime, CLAUDE.md §15) says how many go in a slice
+  const queue: DeferredQueue = {
+    id: 'characters.mannequin-bake',
+    pending: () => (waiting() ? 1 : 0),
+    run(deadline, clock) {
+      let ran = 0
+      while (waiting() && (ran === 0 || clock() < deadline)) {
+        run.step()
+        ran++
+      }
+      return ran
+    },
+    flush() {
+      while (waiting()) run.step()
+    },
+  }
+  const solve = options.solve ?? solveLater
+  const slice = (): void => {
+    const t0 = performance.now()
+    try {
+      drainDetached(queue, options.sliceMs ?? DEFAULT_SLICE_MS)
+    } catch (error) {
+      byLook.delete(key)
+      reject(error)
+      return
+    }
+    const spent = performance.now() - t0
+    entry.ms += spent
+    entry.longestSliceMs = Math.max(entry.longestSliceMs, spent)
+    if (run.phase === 'done') {
+      entry.baked = run.baked
+      resolve()
+    } else if (run.phase === 'fit') {
+      const job = run.fitJob()
+      solve(skinning.skinWeightsKind, job, () => skinning.fitSkinWeights(job), () => true, (fit) => run.takeFit(fit), () => setTimeout(slice, 0))
+    } else setTimeout(slice, 0)
+  }
+  setTimeout(slice, 0)
+  return entry
+}
+
+/** The bake of a skeleton with a look at once, on this thread (the tests; a page uses `warm`). */
+export const bakedMannequinOf = (THREE: Three, skeleton: pure.Skeleton, look: CrowdLook): BakedEntry => {
+  const entry = bakeOf(THREE, skeleton, look, { now: true })
+  if (!isBaked(entry)) throw new Error('bakedMannequinOf: this kind is baking off the frame')
+  return entry
+}
+
+type Body = { kind: number; batch: number; slot: number }
+
+type Kind = { readonly skeleton: pure.Skeleton; readonly key: string; readonly bake: BakedEntry; readonly capacity: number; readonly batches: { readonly batch: SkinnedBatch; readonly bodies: Body[] }[] }
+
+export const createMannequinCrowd = (THREE: Three, scene: () => THREE_NS.Object3D | null, options: MannequinCrowdOptions = {}): MannequinCrowd => {
+  const kinds: Kind[] = []
+  const maxRows = Math.max(1, options.maxRows ?? DEFAULT_MAX_ROWS)
+  let visible = true
+  const bakeOptions = { ...(options.solve ? { solve: options.solve } : {}), ...(options.sliceMs !== undefined ? { sliceMs: options.sliceMs } : {}) }
+
+  const releaseOf = (bake: Bake) => (geometry: THREE_NS.BufferGeometry) => {
+    bake.users.delete(geometry)
+    bake.retired.push(geometry)
+    if (bake.users.size > 0) return
+    // the last batch of the kind left: the attributes go with the geometries (a later batch uploads them again from the bake)
+    for (const gone of bake.retired.splice(0)) gone.dispose()
+  }
+
+  const kindOf = (skeleton: pure.Skeleton, look: CrowdLook, capacity: number): number => {
+    const key = keyOf(look)
+    const at = kinds.findIndex((k) => k.skeleton === skeleton && k.key === key)
+    if (at >= 0) return at
+    const bake = bakeOf(THREE, skeleton, look, bakeOptions)
+    if (!isBaked(bake)) return -1
+    return kinds.push({ skeleton, key, bake, capacity: Math.max(1, capacity), batches: [] }) - 1
+  }
+
+  return {
+    warm(skeleton, look) {
+      return bakeOf(THREE, skeleton, look, bakeOptions).done
+    },
+    add(skeleton, look, capacity) {
+      const kind = kindOf(skeleton, look, capacity)
+      if (kind < 0) return null
+      const entry = kinds[kind]!
+      let batch = entry.batches.findIndex((b) => b.bodies.length < b.batch.max)
+      if (batch < 0) {
+        const made = createSkinnedBatch(THREE, entry.bake.baked, Math.min(maxRows, entry.capacity), { releaseGeometry: releaseOf(entry.bake) })
+        entry.bake.users.add(made.mesh.geometry)
+        made.mesh.visible = visible
+        scene()?.add(made.mesh)
+        batch = entry.batches.push({ batch: made, bodies: [] }) - 1
+      }
+      const bodies = entry.batches[batch]!.bodies
+      const body: Body = { kind, batch, slot: bodies.length }
+      bodies.push(body)
+      return body
+    },
+    remove(body) {
+      const holder = kinds[body.kind]?.batches[body.batch]
+      const own = holder?.bodies[body.slot]
+      if (!holder || !own || own.slot !== body.slot || own.kind !== body.kind || own.batch !== body.batch) return
+      const last = holder.bodies.pop()
+      if (last && last !== own) {
+        holder.batch.copy(last.slot, own.slot)
+        holder.bodies[own.slot] = last
+        last.slot = own.slot
+      }
+      own.slot = -1
+    },
+    set(body, posed, place) {
+      kinds[body.kind]?.batches[body.batch]?.batch.set(body.slot, posed, place)
+    },
+    commit() {
+      for (const kind of kinds) for (const { batch, bodies } of kind.batches) batch.commit(bodies.length)
+    },
+    setVisible(next) {
+      visible = next
+      for (const kind of kinds) for (const { batch } of kind.batches) batch.mesh.visible = next
+    },
+    get drawCalls() {
+      return kinds.reduce((sum, kind) => sum + kind.batches.reduce((calls, { batch }) => calls + batch.drawCalls, 0), 0)
+    },
+    get supported() {
+      return kinds.every((kind) => kind.batches.every(({ batch }) => batch.supported))
+    },
+    get kinds() {
+      return kinds.map((kind) => {
+        const { baked, ms, longestSliceMs } = kind.bake
+        return { bodies: kind.batches.reduce((sum, b) => sum + b.bodies.length, 0), batches: kind.batches.length, vertices: baked.vertices, triangles: baked.triangles, bones: baked.bones, fit: baked.fit, bakeMs: ms, longestSliceMs }
+      })
+    },
+    dispose() {
+      for (const kind of kinds) for (const { batch } of kind.batches) batch.dispose()
+      kinds.length = 0
+    },
+  }
+}
