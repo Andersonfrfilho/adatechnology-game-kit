@@ -27,7 +27,8 @@ import { drainLiquids } from './liquid'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
 import { severMesh, unsever } from './sever-mesh'
-import { discardObject3D } from '@adatechnology/game-shapes-three'
+import { discardObject3D, type TubeData } from '@adatechnology/game-shapes-three'
+import { shapesTubeKind } from '@adatechnology/game-shapes/worker-kinds'
 import { craterTubeMesh, holeTubeMesh, isTubeGeometry, type TubeBuild } from './tube-hole'
 import { builtSolidsOf, isPassable, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
@@ -425,11 +426,14 @@ const PRIMED_FIRE_RADIUS = 0.2
 
 /** The joints that tear and still hold two parts that are in different groups of the object: the pairs of parts that are about to go apart. */
 /**
- * Events that leave the tubes a batch holds unbuilt (`Visuals.deferTube`): a round's hole (it builds those of its own part first when it finds its exit on the drawing),
- * a block knocked out, also one that cuts (`severMesh` cuts the tube asked of the mesh, built once with the rest), and those that draw nothing on a mesh. Any other may read or replace a mesh's geometry, so the tubes are built before it.
+ * Events that leave the tubes asked and not drawn yet as they are (in the batch, `Visuals.deferTube`, or in a worker, `Visuals.sendTubes`): a round's hole (its exit is found
+ * on the wall as drawn), a block knocked out, a cut (`severMesh` and its clone cut the tube asked of the mesh), a hinge that yields and those that draw nothing on a mesh, and a
+ * spall (its mark is laid on the wall as drawn and goes when the face under it sinks: `Visuals.dropLooseMarks`), and a group that comes off (`splitLoose`: its body is
+ * measured from the tube asked, `Visuals.localBox`, and stands on its solids; what was still going down is built first). Any other may read or replace a mesh's geometry,
+ * so the tubes are built before it.
  */
 const leavesTubesWaiting = (ev: DestructionEvent): boolean =>
-  ev.type === 'hole' || ev.type === 'chip' || ev.type === 'damage' || ev.type === 'expose' || ev.type === 'ricochet' || ev.type === 'debris' || ev.type === 'stage'
+  ev.type === 'hole' || ev.type === 'chip' || ev.type === 'sever' || ev.type === 'yield' || ev.type === 'spall' || ev.type === 'damage' || ev.type === 'expose' || ev.type === 'ricochet' || ev.type === 'debris' || ev.type === 'stage' || ev.type === 'collapse' || ev.type === 'detach'
 
 function tornPairsOf(state: ObjectState): Array<readonly [string, string]> {
   const groupOf = new Map<string, number>()
@@ -816,6 +820,9 @@ class Renderer implements DestructionRenderer {
     this.q1 = new THREE.Quaternion()
     const maxParticles = Math.max(8, Math.floor((o.maxParticles ?? 2500) * (this.low ? 0.5 : 1)))
     this.visuals = new Visuals(THREE, this.low, 600)
+    this.visuals.tubeWorkers = o.tubeWorkers ?? null
+    // the kernel warm in every worker before the first pole breaks (CLAUDE.md §14): a cold one may take past the kind's `latencyFrames` and be built here after all
+    o.tubeWorkers?.warm([shapesTubeKind]).catch(() => undefined)
     this.settlement = new SettlementView(THREE, this.visuals)
     this.ground = new GroundSpots(THREE, o.scene, this.groundAt, 48)
     if (!o.vfx) warnOnce('game-destruction-three.own-effects-world', 'game-destruction-three made an effects world of its own because the host lent none (options.vfx); pass the host effects so the effects share one budget')
@@ -1083,7 +1090,13 @@ class Renderer implements DestructionRenderer {
   private forgetBound(objectId: string): void {
     const b = this.bounds.get(objectId)
     if (b) {
-      for (const pv of b.parts.values()) for (const mv of pv.meshes) this.fittedBoxes.delete(mv)
+      for (const pv of b.parts.values()) {
+        for (const mv of pv.meshes) {
+          this.fittedBoxes.delete(mv)
+          // a tube still asked of a mesh of the object is given up with it (CLAUDE.md §8)
+          this.visuals.forgetTube(mv)
+        }
+      }
       if (b.frozen) this.thawRoot(b)
     }
     this.loosed.delete(objectId)
@@ -1357,7 +1370,8 @@ class Renderer implements DestructionRenderer {
     for (const mv of this.meshesOf(b)) {
       // a body goes through a passable mesh (a cactus's spines), so it gives the round body no reach: one that declares its solids (a crown's cores) lies on them (`shownBoxes`)
       if (!this.visuals.shown(mv) || mv.host || (isPassable(mv.mesh) && !builtSolidsOf(mv.mesh))) continue
-      const pos = (mv.mesh.geometry as THREE_NS.BufferGeometry).getAttribute('position')
+      // (a tube by its shape, its drawing built or not: `shapeGeometryOf`)
+      const pos = this.visuals.shapeGeometryOf(mv).getAttribute('position')
       if (!pos) continue
       mv.mesh.updateWorldMatrix(true, false)
       m4.multiplyMatrices(inv, mv.mesh.matrixWorld)
@@ -1613,6 +1627,8 @@ class Renderer implements DestructionRenderer {
     this.time += dt
     this.placeFires.update(this.time)
     this.work?.beginFrame()
+    // the tubes the workers drew since the last update are drawn before anything of this one reads a mesh
+    this.visuals.takeTubes()
     if (!this.attached) this.drainQueue()
     this.checkBroken()
     this.checkUndermined()
@@ -1681,6 +1697,7 @@ class Renderer implements DestructionRenderer {
       { queue: this.eventQueue, options: { ...DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.DESTRUCTION_EVENTS], mustDrain: true } },
       { queue: this.prefitQueue, options: DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.DESTRUCTION_PREFIT] },
       { queue: this.settledBatches.queue, options: DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.SETTLED_BATCH] },
+      { queue: this.visuals.tubeQueue, options: DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.DESTRUCTION_TUBES] },
     ]
   }
 
@@ -2351,7 +2368,10 @@ class Renderer implements DestructionRenderer {
         // what was still going down goes the rest of the way before it falls on its own
         for (const part of ev.parts) {
           const pv = this.partVis(ev.object, part)
-          if (pv) this.settlement.finish(pv)
+          if (!pv || !this.settlement.settling(pv)) continue
+          // the rest of the way is drawn on the tube as it is asked, not on the one it drew before
+          this.visuals.flushTubes(pv.meshes)
+          this.settlement.finish(pv)
         }
         this.splitLoose(ev.object)
         if (!furniture || ev.mass >= COLLAPSE_CLOUD_KG) this.playEvent({ kind: 'collapse' }, this.rootPoint(ev.object), this.partPlay(ev.object, ev.parts[0] ?? ''))
@@ -2640,8 +2660,9 @@ class Renderer implements DestructionRenderer {
     const n = this.worldDir(b, ev.hole.normal)
     const look = debrisLook(def, 'shot')
     const at = this.markedPoint(ev, b, ev.worldPoint)
-    // the exit is found on the drawn wall: a tube of the part waiting to be built with the rounds before is built first
-    if (ev.exitPoint) this.visuals.flushTubes(pv.meshes)
+    // the exit is found on the wall as it is drawn now: a tube still waiting in this batch for the gaps asked of it is not built for it (the gaps that wait are this
+    // round's on the face it went in by; a burst of 30 rounds gives the very craters it gave when the tube was built first, tube-hole.test.ts). One of an earlier batch
+    // still in a worker is drawn first (`drawnExit`): the exit does not depend on when the worker answers
     const exit = ev.exitPoint ? this.drawnExit(pv, at, this.markedPoint(ev, b, ev.exitPoint)) : undefined
     const round: RoundOfHole = { through: ev.hole.through, ...(ev.direction ? { direction: ev.direction } : {}), ...(ev.energyLeft === undefined ? {} : { energy: ev.energyLeft }) }
     // a part drawn as a tube (a spun pole) takes the round as a crater in its wall where it went in and a wider scab where it came out, not a mark on its face
@@ -2703,6 +2724,8 @@ class Renderer implements DestructionRenderer {
     const far = Math.hypot(dx, dy, dz)
     if (far < 1e-6 || pv.meshes.some((mv) => (!!mv.host && !mv.loose) || this.visuals.drawnElsewhere(mv))) return exit
     const direction: Vec3 = [dx / far, dy / far, dz / far]
+    // the tubes of earlier batches still in a worker are drawn first: the exit is then read on the wall it is read on with no worker, whenever the worker answers
+    this.visuals.settleTubeJobs(pv.meshes)
     const hit = this.visuals.traceMeshes(pv.meshes.filter((mv) => this.visuals.shown(mv)), { origin: exit, direction, near: 0, far })
     return hit ? [exit[0] + direction[0] * hit.distance, exit[1] + direction[1] * hit.distance, exit[2] + direction[2] * hit.distance] : exit
   }
@@ -3134,6 +3157,8 @@ class Renderer implements DestructionRenderer {
     if (!b || !pv) return
     const clones: Mesh[] = []
     const ranged: MeshVis[] = []
+    // a tube asked of a mesh and not drawn yet goes with its clone (`sever` leaves the tubes waiting): the side that went is cut from the tube the mesh is to be drawn as
+    const asked = new Map<Mesh, TubeData>()
     for (const mv of pv.meshes) {
       const mesh = mv.mesh
       if (mv.hidden || Array.isArray(mesh.material) || !mesh.parent) continue
@@ -3148,9 +3173,14 @@ class Renderer implements DestructionRenderer {
       clone.geometry = mesh.geometry.clone()
       mesh.parent.add(clone)
       clones.push(clone)
+      if (mv.pendingTube) asked.set(clone, mv.pendingTube)
     }
     if (clones.length === 0) return
     const into = this.makePartVis(pv.home, ev.into, pv.material, clones.map((mesh) => ({ mesh })), new Map())
+    for (const mv of into.meshes) {
+      const tube = asked.get(mv.mesh)
+      if (tube) mv.pendingTube = tube
+    }
     into.cutFrom = ev.part
     b.parts.set(ev.into, into)
     this.tagPart(into, ev.object)
@@ -3165,7 +3195,7 @@ class Renderer implements DestructionRenderer {
   private sever(pv: PartVis, object: string, severed: { readonly point: Vec3; readonly normal: Vec3 }): void {
     let changed = false
     for (const mv of pv.meshes) {
-      if (!severMesh(this.THREE, mv, severed.point, severed.normal, this.tubeBuild)) continue
+      if (!severMesh(this.THREE, mv, severed.point, severed.normal, this.tubeBuild, this.visuals.tubeWorkers !== null)) continue
       changed = true
       this.visuals.clearDecalsPast(mv, severed.point, severed.normal)
     }
@@ -3676,6 +3706,8 @@ class Renderer implements DestructionRenderer {
     if (!pv || pv.meshes.length === 0 || pv.meshes.some((mv) => (!!mv.host && !mv.loose) || this.visuals.drawnElsewhere(mv))) return undefined
     const shown = pv.meshes.filter((mv) => this.visuals.shown(mv))
     if (shown.length === 0) return undefined
+    // the world reads the faces as they are asked, whenever a worker answers: a tube not drawn yet is built here first (the same bytes)
+    this.visuals.flushTubes(shown)
     return this.visuals.traceMeshes(shown, query)
   }
 
@@ -4164,6 +4196,8 @@ class Renderer implements DestructionRenderer {
    * across, not only at its four corners, and a mesh merged from a frame and its legs is held under each leg, not in the air between them.
    */
   private lowPoints(meshes: readonly MeshVis[]): { floor: number; points: Array<[number, number]> } | null {
+    // read from the drawn vertices: a tube still in a worker is drawn first (CLAUDE.md §14)
+    this.visuals.settleTubeJobs(meshes)
     const faces: number[] = []
     let floor = Infinity
     for (const mv of meshes) {
@@ -4602,6 +4636,7 @@ class Renderer implements DestructionRenderer {
     const built = mv.range ? null : builtSolidsOf(mv.mesh)
     // a whole mesh drawn as more than one solid (a frame and its legs merged in one geometry) that says nothing of how it was built stands on each of them when asked
     // (`checkUndermined`): its one box would stand over the hole
+    if (at.fitWhole && !mv.range && !built) this.visuals.settleTubeJobs([mv])
     const solids = at.fitWhole && !mv.range && !built ? solidBoxesOf(mv.mesh.geometry) : null
     if (solids) {
       const pos = new this.THREE.Vector3()
@@ -4793,6 +4828,8 @@ class Renderer implements DestructionRenderer {
     const b = this.bounds.get(objectId)
     if (!b) return undefined
     this.visuals.flushPendingRebuilds()
+    // read from the geometries' boxes: the tubes still in a worker are drawn first (CLAUDE.md §14)
+    for (const pv of b.parts.values()) this.visuals.settleTubeJobs(pv.meshes)
     const seen = new Set<THREE_NS.Object3D>()
     const size = new this.THREE.Vector3()
     const scale = new this.THREE.Vector3()
