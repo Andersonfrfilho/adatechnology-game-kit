@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 
 import type { Hole } from '@adatechnology/game-contracts'
-import { tubeGeometry, tubeOf, type TubeCrater, type TubeData, type TubeHole } from '@adatechnology/game-shapes-three'
+import { tubeGeometry, tubeGeometryOf, tubeOf, type TubeArrays, type TubeCrater, type TubeData, type TubeHole } from '@adatechnology/game-shapes-three'
 
 import { builtSolidsOf, type BuiltSolid } from './built-solids'
 import type { MeshVis } from './internal'
@@ -86,15 +86,34 @@ export const buildTube = (THREE: typeof THREE_NS, mv: MeshVis): void => {
   const tube = mv.pendingTube
   if (!tube) return
   delete mv.pendingTube
-  const mesh = mv.mesh
   const { gaps, ...shape } = tube
-  const cut = tubeGeometry(THREE, shape, gaps)
+  swapGeometry(mv, tubeGeometry(THREE, shape, gaps))
+}
+
+/**
+ * The mesh drawn as `tube` from its arrays made elsewhere (`shapes.tube` in a worker: game-shapes `tubeArrays`), when `tube` is still the one asked of it (`pendingTube`); false
+ * when the mesh was asked another since, or restored. The same geometry `buildTube` makes.
+ */
+export const takeTube = (THREE: typeof THREE_NS, mv: MeshVis, tube: TubeData, arrays: TubeArrays): boolean => {
+  if (mv.pendingTube !== tube) return false
+  delete mv.pendingTube
+  const { gaps, ...shape } = tube
+  swapGeometry(mv, tubeGeometryOf(THREE, arrays, shape, gaps))
+  return true
+}
+
+/** The mesh drawn by `geometry` from now on (its own, the one before freed when it was its own): what bends, dents and measures it starts over from it. */
+export const swapGeometry = (mv: MeshVis, geometry: THREE_NS.BufferGeometry): void => {
+  const mesh = mv.mesh
   if (mv.ownGeo) mesh.geometry.dispose()
-  mesh.geometry = cut
+  mesh.geometry = geometry
   mv.ownGeo = true
-  mv.work = new Float32Array(cut.getAttribute('position').array as ArrayLike<number>)
+  mv.work = new Float32Array(geometry.getAttribute('position').array as ArrayLike<number>)
   mv.shapeVersion++
 }
+
+/** The tube a mesh is drawn as, or is to be drawn as with the gaps asked of it since (`pendingTube`); null for a mesh that is not its own tube (a range of a merged mesh). */
+export const tubeDataOf = (mv: MeshVis): TubeData | null => (mv.host || mv.range ? null : (mv.pendingTube ?? tubeOf(mv.mesh.geometry)))
 
 /**
  * Blocks (world space: centre and size) knocked out of the wall of a mesh drawn as a tube (`isTubeGeometry`): each opens the wall where it was (`TubeHole`: its angle

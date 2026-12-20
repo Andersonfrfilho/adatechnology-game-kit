@@ -58,6 +58,11 @@ export class SettlementView {
     }
   }
 
+  /** Whether `pv` is still going down (`finish` would draw the rest of it on its meshes). */
+  settling(pv: PartVis): boolean {
+    return this.moving.has(pv)
+  }
+
   get count(): number {
     return this.moving.size
   }

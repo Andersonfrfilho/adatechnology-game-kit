@@ -4,7 +4,7 @@ import { tubeOf, type TubeData } from '@adatechnology/game-shapes-three'
 
 import { builtSolidsOf, type BuiltSolid } from './built-solids'
 import type { MeshVis } from './internal'
-import { buildTube, type TubeBuild } from './tube-hole'
+import { buildTube, swapGeometry, type TubeBuild } from './tube-hole'
 
 /** Metres two ends of the cut across a mesh may be apart and still be one point of the edge of its section (`severGeometry`). */
 const SEAM = 1e-5
@@ -231,7 +231,7 @@ const severTube = (tube: TubeData, plane: THREE_NS.Plane): TubeData | 'whole' | 
  * no longer drawn (`severGeometry`), and the solids the builder listed for the mesh (`userData.solids`) are cut the same (`severSolids`), so the mesh collides as it is
  * drawn. A mesh all past the plane is hidden. A range of a merged mesh, or a mesh drawn with several materials, is left: false then, and when nothing of it was past the plane.
  */
-export const severMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly number[], normal: readonly number[], when: TubeBuild = (_mv, build) => build()): boolean => {
+export const severMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly number[], normal: readonly number[], when: TubeBuild = (_mv, build) => build(), interim = false): boolean => {
   const mesh = mv.mesh
   if (mv.host || mv.range || mv.hidden || Array.isArray(mesh.material)) return false
   mesh.updateWorldMatrix(true, false)
@@ -253,14 +253,14 @@ export const severMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly n
   }
   if (cut.kind === 'tube') {
     mv.pendingTube = cut.tube
+    // a tube drawn later, in a worker (`interim`): what it draws meanwhile ends at the plane too, so the side that went and the side that stays are not both drawn whole
+    // until it comes (the cut tube itself is the worker's: `Visuals.sendTubes`)
+    if (interim) {
+      const drawn = severGeometry(THREE, mesh.geometry, local)
+      if (drawn.kind === 'cut') swapGeometry(mv, drawn.geometry)
+    }
     when(mv, () => buildTube(THREE, mv))
-  } else {
-    if (mv.ownGeo) mesh.geometry.dispose()
-    mesh.geometry = cut.geometry
-    mv.ownGeo = true
-    mv.work = new Float32Array(cut.geometry.getAttribute('position').array as ArrayLike<number>)
-    mv.shapeVersion++
-  }
+  } else swapGeometry(mv, cut.geometry)
   if (solids) mesh.userData.solids = severSolids(THREE, solids, local)
   return true
 }
