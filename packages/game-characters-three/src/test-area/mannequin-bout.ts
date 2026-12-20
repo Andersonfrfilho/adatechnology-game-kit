@@ -94,7 +94,7 @@ const STEP_IDS = (lead: 'L' | 'R'): StepPlanId[] => [
 ]
 const LOG_KEPT = 6
 
-type Down = { phase: 'fall' | 'lie' | 'rise'; t: number; readonly plan: pure.FallPlan; readonly from: Float64Array; readonly down: pure.ground.GroundAnimation; readonly up: pure.ground.GroundAnimation; readonly downCompiled: pure.CompiledSequence; readonly upCompiled: pure.CompiledSequence }
+type Down = { phase: 'fall' | 'lie' | 'rise'; t: number; readonly plan: pure.FallPlan; readonly from: Float64Array; readonly down: pure.ground.GroundAnimation; readonly up: pure.ground.GroundAnimation; readonly downCompiled: pure.CompiledSequence; readonly upCompiled: pure.CompiledSequence; readonly motion: pure.FallMotion; readonly rise: pure.RiseMotion }
 
 type Corner = {
   readonly who: BoutBody
@@ -350,7 +350,9 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         const skeleton = corner.who.skeleton
         const down = options.animationOf(skeleton, plan.down) as pure.ground.GroundAnimation
         const up = options.animationOf(skeleton, plan.up) as pure.ground.GroundAnimation
-        corner.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(corner.shown), down, up, downCompiled: pure.compileSequence(skeleton, down), upCompiled: pure.compileSequence(skeleton, up) }
+        const downCompiled = pure.compileSequence(skeleton, down)
+        const upCompiled = pure.compileSequence(skeleton, up)
+        corner.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(corner.shown), down, up, downCompiled, upCompiled, motion: pure.fallMotionOf(skeleton, plan, downCompiled), rise: pure.createRiseMotion(skeleton, upCompiled, up) }
         corner.attack = null
         corner.hurt = null
       }
@@ -388,14 +390,10 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     const skeleton = corner.who.skeleton
     const falling = down.phase === 'fall'
     const animation = down.phase === 'rise' ? down.up : down.down
-    const compiled = down.phase === 'rise' ? down.upCompiled : down.downCompiled
-    const t = falling ? Math.min(down.t * down.plan.rate, animation.duration - 1e-6) : down.phase === 'lie' ? animation.duration - 1e-6 : Math.min(down.t, animation.duration - 1e-6)
-    pure.samplePose(compiled, t, corner.shown)
-    const blend = falling && down.t < 0.08 ? down.t / 0.08 : 1
-    if (blend < 1) {
-      for (let k = 3; k < corner.shown.length; k++) corner.shown[k] = down.from[k]! + (corner.shown[k]! - down.from[k]!) * blend
-      pure.poseSkeleton(skeleton, corner.shown, corner.posed)
-    } else {
+    // the SDK's motion: the joints in sequence, the descent accelerating, the rebound at the impact, the limp arms falling from the guard; getting up, the hip first and the head last
+    const t = down.phase === 'rise' ? down.rise.sample(down.t, corner.shown) : down.motion.sample(falling ? down.t : down.motion.duration + down.t, corner.shown, falling ? down.from : null)
+    if (falling && down.t < 0.08) pure.poseSkeleton(skeleton, corner.shown, corner.posed)
+    else {
       pure.poseSkeleton(skeleton, corner.shown, corner.posed, false)
       pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, animation, t, corner.posed)
     }

@@ -159,6 +159,7 @@ export const createProneStance = (times: () => ProneTimes): ProneStance => {
  */
 export const FALL_ENDS_PRONE: Readonly<Record<string, 'all_fours' | null>> = {
   lie_down: null,
+  fall_forward: null,
   shove_fall_forward: 'all_fours',
 }
 

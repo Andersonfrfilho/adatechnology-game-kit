@@ -1,6 +1,9 @@
 import { bumpOutcomeOf, bumpTwistOf } from './bump'
 import type { BumpTwist } from './bump'
 import { compileSequence, samplePose } from './demo-sequences'
+import type { CompiledSequence } from './demo-sequences'
+import { createFallMotion, fallProgressBelow, fallSeedOf } from './fall-motion'
+import type { FallMotion, FallStyle } from './fall-motion'
 import { groundAnimationsOf, groundKeysReady, groundOf, placeGroundFrame } from './ground/clips'
 import type { GroundAnimation } from './ground/clips'
 import { shoveOutcomeOf, shoveRecoveryOf } from './shove'
@@ -41,8 +44,8 @@ export type FallRequest = {
 /** The numbers measured for a fall (CMU 90_17, 90_18): the pelvis under `pelvisBelow` of the stature `within` seconds after the body leaves its feet. */
 export const FALL_MEASURED = { pelvisBelow: 0.45, within: 0.27 } as const
 
-/** The ground clips a fall plays: down onto the floor, then up again (`skeleton/ground`: `lie_down` face first, `get_up`). The ground clips have no backward fall yet: every fall goes face first. */
-export const FALL_CLIPS = { down: 'lie_down', up: 'get_up' } as const
+/** The ground clips a sweep's fall plays: down onto the floor face first, the hands taking it (`skeleton/ground`: `fall_forward`, ending where `lie_down` ends), then up again (`get_up`). */
+export const FALL_CLIPS = { down: 'fall_forward', up: 'get_up' } as const
 
 /** Seconds a felled body lies before it gets up (declared: long enough to read as down, short enough not to stall a fight). */
 export const FALL_LIE = 1.2
@@ -140,21 +143,55 @@ export const fallReady = (skeleton: Skeleton, cause: FallCause = 'sweep', side?:
   return ids.length > 0 && ids.every((id) => groundKeysReady(skeleton, id))
 }
 
+/** The style a cause falls in (`fall-motion.ts`): a bump that fells goes down as a shove does. */
+export const fallStyleOf = (cause: FallCause): FallStyle => (cause === 'bump' ? 'shove' : cause)
+/** The style of a fall clip by its id (the sweep's, a shove's, else a knockout's). */
+const styleOfClip = (clip: string): FallStyle => (clip === FALL_CLIPS.down || clip === 'lie_down' ? 'sweep' : clip.startsWith('shove_') ? 'shove' : 'knockout')
+
 const RATES = new WeakMap<Skeleton, Map<string, number>>()
 /**
- * The rate a body plays its fall clip at: the clip's time from standing to its pelvis under `FALL_MEASURED.pelvisBelow` of the stature, over `FALL_MEASURED.within` (a sweep's) or
- * `FALL_MEASURED_KNOCKOUT.within` (a knockout clip's). Reads the ground clip's keys (solved on first use, or seeded): ask once they are ready (`fallReady`). Kept per body and clip.
+ * The rate a body plays its fall clip at (the clip's time over the real time): the one that puts its pelvis under `FALL_MEASURED.pelvisBelow` of the stature `FALL_MEASURED.within` s after it
+ * leaves its balance (a sweep's; `FALL_MEASURED_KNOCKOUT`, `FALL_MEASURED_SHOVE` for a knockout's and a shove's clips) as the fall is played: with the joints in sequence and the descent
+ * accelerating (`createFallMotion`). Reads the ground clip's keys (solved on first use, or seeded): ask once they are ready (`fallReady`). Kept per body and clip.
  */
 export const fallRateOf = (skeleton: Skeleton, clip: string = FALL_CLIPS.down): number => {
   let rates = RATES.get(skeleton)
   if (!rates) RATES.set(skeleton, (rates = new Map()))
   let rate = rates.get(clip)
   if (rate === undefined) {
-    const measured = clip === FALL_CLIPS.down ? FALL_MEASURED : clip.startsWith('shove_') ? FALL_MEASURED_SHOVE : FALL_MEASURED_KNOCKOUT
-    const reached = pelvisBelowAt(skeleton, groundClipOf(skeleton, clip), measured.pelvisBelow * skeleton.measures.stature)
-    rates.set(clip, (rate = reached / measured.within))
+    const style = styleOfClip(clip)
+    const measured = style === 'sweep' ? FALL_MEASURED : style === 'shove' ? FALL_MEASURED_SHOVE : FALL_MEASURED_KNOCKOUT
+    const animation = groundClipOf(skeleton, clip)
+    const compiled = compileSequence(skeleton, animation)
+    const posed = createPosedSkeleton(skeleton)
+    const volume = groundOf(skeleton).volume
+    const pelvis = skeleton.index.get('pelvis')! * 3
+    const share = fallProgressBelow(skeleton, compiled, animation, style, measured.pelvisBelow * skeleton.measures.stature, (pose, t) => {
+      poseSkeleton(skeleton, pose, posed, false)
+      placeGroundFrame(volume, animation, t, posed)
+      return posed.position[pelvis + 1]!
+    })
+    rates.set(clip, (rate = (animation.duration * share) / measured.within))
   }
   return rate
+}
+
+/** The motion of a planned fall (`createFallMotion`): its clip played at the plan's rate, in its cause's style, varied by its request (`fallSeedOf`). `compiled` when the caller has it; `rocks` as `createFallMotion`. */
+export const fallMotionOf = (skeleton: Skeleton, plan: FallPlan, compiled?: CompiledSequence, rocks = true): FallMotion => {
+  const animation = groundClipOf(skeleton, plan.down)
+  return createFallMotion(skeleton, compiled ?? compileSequence(skeleton, animation), animation, fallStyleOf(plan.request.cause), plan.rate, fallSeedOf(plan.request), rocks)
+}
+
+/** The height of the pelvis (metres) `seconds` after a planned fall began, as it is played (`fallMotionOf`): for tests and probes. */
+export const fallPelvisHeightAt = (skeleton: Skeleton, plan: FallPlan, seconds: number): number => {
+  const animation = groundClipOf(skeleton, plan.down)
+  const motion = fallMotionOf(skeleton, plan)
+  const pose = createPose(skeleton)
+  const posed = createPosedSkeleton(skeleton)
+  const t = motion.sample(seconds, pose)
+  poseSkeleton(skeleton, pose, posed, false)
+  placeGroundFrame(groundOf(skeleton).volume, animation, t, posed)
+  return posed.position[skeleton.index.get('pelvis')! * 3 + 1]!
 }
 
 /**
@@ -206,23 +243,6 @@ const groundClipOf = (skeleton: Skeleton, id: string): GroundAnimation => {
   const animation = groundAnimationsOf(skeleton).find((a) => a.id === id)
   if (!animation) throw new Error(`falls: no ground clip ${id}`)
   return animation
-}
-
-/** The first time (seconds, at the clip's own pace) the pelvis of a ground clip goes under `height`, sampled at 240 a second. */
-const pelvisBelowAt = (skeleton: Skeleton, animation: GroundAnimation, height: number): number => {
-  const compiled = compileSequence(skeleton, animation)
-  const pose = createPose(skeleton)
-  const posed = createPosedSkeleton(skeleton)
-  const volume = groundOf(skeleton).volume
-  const pelvis = skeleton.index.get('pelvis')! * 3
-  const step = 1 / 240
-  for (let t = 0; t <= animation.duration; t += step) {
-    samplePose(compiled, t, pose)
-    poseSkeleton(skeleton, pose, posed, false)
-    placeGroundFrame(volume, animation, t, posed)
-    if (posed.position[pelvis + 1]! < height) return t
-  }
-  return animation.duration
 }
 
 /** The height of the pelvis (metres) of a ground clip at time `t` (its own pace): for tests and probes. */

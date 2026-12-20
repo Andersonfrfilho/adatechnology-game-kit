@@ -324,9 +324,9 @@ describe('the sweep', () => {
     const fall = pure.FALL_MEASURED
     expect(pure.KICK_MEASURED.fall).toBe(fall)
     const stature = WOMAN.measures.stature
-    // at the rate the fall plays at, the pelvis is under 45% of the stature at the measured time and not long before it
-    expect(pure.groundPelvisHeightAt(WOMAN, plan.down, (fall.within + 0.01) * plan.rate)).toBeLessThan(fall.pelvisBelow * stature)
-    expect(pure.groundPelvisHeightAt(WOMAN, plan.down, (fall.within - 0.05) * plan.rate)).toBeGreaterThan(fall.pelvisBelow * stature)
+    // as the fall plays (`fallMotionOf`: the joints in sequence, the descent accelerating), the pelvis is under 45% of the stature at the measured time and not long before it
+    expect(pure.fallPelvisHeightAt(WOMAN, plan, fall.within + 0.01)).toBeLessThan(fall.pelvisBelow * stature)
+    expect(pure.fallPelvisHeightAt(WOMAN, plan, fall.within - 0.05)).toBeGreaterThan(fall.pelvisBelow * stature)
     // it gets up: the getting up ends standing, the pelvis back at its height
     const up = pure.ground.groundAnimationsOf(WOMAN).find((a) => a.id === plan.up)!
     const standing = pure.createPosedSkeleton(WOMAN)

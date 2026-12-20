@@ -1,0 +1,180 @@
+// The falls and the rises of the player's body in the play mode of the mannequin area (owner, 2026-12-20: "a queda está muito robotizada e ao levantar também"; "levantar com apoio de
+// braço"; "no nocaute as mãos ficam levantadas"), recorded in the browser in sequence, third person close from the side (about 3 m) and first person (CLAUDE.md §5): one fall per cause
+// (a sweep, a knockout from the guard to the back and to a side, a shove back, a shove to a side, a bump) and the rise after each (from the face, the back, a side, the seat, the hip).
+// Every print lists what was read at it: the seconds since the fall, the phase, the heights of the head, the pelvis, the wrists and the shoulders over the floor.
+// Prints go to examples/characters-test-area/shots/quedas/ (or QUEDAS_OUT), with index.json listing each print and the numbers read at it.
+// Run: node build.mjs && node quedas.mjs. Software GL, file:// with the network blocked.
+import { createRequire } from 'node:module'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { openRoomPage } from '../../tools/check-area/contact-sheet.mjs'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const page = join(here, 'dist/sala-personagens.html')
+const out = process.env.QUEDAS_OUT ?? join(here, 'shots/quedas')
+if (!existsSync(page)) {
+  console.log('quedas: no room page (build examples/test-room and run node build.mjs): skipped')
+  process.exit(0)
+}
+mkdirSync(out, { recursive: true })
+const require = createRequire(import.meta.url)
+const { chromium } = /** @type {Partial<typeof import('playwright')>} */ (['playwright', 'playwright-core', '/opt/node-tools/node_modules/playwright'].map((id) => { try { return require(id) } catch { return null } }).find(Boolean) ?? {})
+if (!chromium) {
+  console.log('quedas: playwright not found: skipped')
+  process.exit(0)
+}
+
+/**
+ * The scenes: a fall of the player's body (`fallPlayer`: the cause and the way it is thrown in its own frame, +x its left, +z its front), the seconds after it to print the fall at, and the
+ * seconds of its rise to print it at (the rise of a sweep is the player's own, on C, from lying face down).
+ * @type {{ tag: string, note: string, request: { cause: string, direction: [number, number], energy?: number }, guard?: boolean, fall: number[], rise: number[], onC?: boolean }[]}
+ */
+const SCENES = [
+  { tag: 'rasteira', note: 'sweep: face first, the hands take it; rise from the face (C)', request: { cause: 'sweep', direction: [0, 1] }, fall: [0.08, 0.2, 0.3, 0.38, 0.48, 0.7, 1.1], rise: [0.3, 0.9, 1.4, 2.0, 2.6, 3.1, 3.6], onC: true },
+  { tag: 'nocaute-costas', note: 'knockout from the guard onto the back; rise from the back', request: { cause: 'knockout', direction: [0, -1] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [0.4, 1.0, 1.6, 2.1, 2.7, 3.2, 3.7] },
+  { tag: 'nocaute-lado', note: 'knockout from the guard onto the left side; rise from the side', request: { cause: 'knockout', direction: [1, -0.2] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [0.4, 1.0, 1.6, 2.1, 2.7, 3.2, 3.6] },
+  { tag: 'empurrao-tras', note: 'shove back: seated on the hands; rise from the seat', request: { cause: 'shove', direction: [0, -1], energy: 0.7 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.3, 0.8, 1.3, 1.8, 2.3, 2.7, 3.0] },
+  { tag: 'empurrao-lado', note: 'shove to the right: on the hip, the hand props it; rise from the hip', request: { cause: 'shove', direction: [-1, 0], energy: 0.9 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.3, 0.7, 1.1, 1.5, 1.9, 2.3, 2.7] },
+  { tag: 'esbarrao', note: 'a hard bump from the right: down on the left hip; rise from the hip', request: { cause: 'bump', direction: [1, 0.2], energy: 1 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.3, 0.7, 1.1, 1.5, 1.9, 2.3, 2.7] },
+]
+
+const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
+const { page: tab } = opened
+/** @type {{ file: string, note: string, numbers?: unknown }[]} */
+const prints = []
+/** @param {(...args: any[]) => any} fn @param {any} [arg] */
+const run = (fn, arg) => tab.evaluate(fn, arg)
+const wait = (/** @type {number} */ ms) => tab.waitForTimeout(ms)
+const pause = () => run(() => /** @type {any} */ (window).__testRoom.pause())
+const resume = () => run(() => /** @type {any} */ (window).__testRoom.resume())
+const clearDebug = () => run(() => /** @type {any} */ (window).__testRoom.setDebugCamera(null))
+/** @param {'first' | 'third'} mode */
+const camera = (mode) => run((m) => /** @type {any} */ (window).__testRoom.setCameraMode(m), mode)
+/** What is read now: the phase, the heights over the floor (m) of the head, the pelvis, the wrists and the shoulders. */
+const numbersNow = () =>
+  run(() => {
+    const w = /** @type {any} */ (window)
+    const play = w.__mannequin.play
+    const avatar = play.avatar
+    const vector = new (avatar.root.position.constructor)()
+    avatar.root.updateMatrixWorld(true)
+    /** @param {string} id */
+    const heightOf = (id) => {
+      const node = avatar.mannequin.nodes.get(id)
+      return node ? +node.getWorldPosition(vector).y.toFixed(3) : null
+    }
+    return { down: play.playerDown, prone: play.prone?.state ?? null, head: heightOf('head'), pelvis: heightOf('pelvis'), wristL: heightOf('wristL'), wristR: heightOf('wristR'), shoulderL: heightOf('shoulderL'), shoulderR: heightOf('shoulderR') }
+  })
+/** The point the side camera looks at and the side it stands on, fixed at the start of a scene (the body falls about it). */
+/** @type {{ x: number, z: number, yaw: number }} */
+let anchor = { x: 0, z: 0, yaw: 0 }
+const fixAnchor = async () => {
+  anchor = await run(() => {
+    const root = /** @type {any} */ (window).__mannequin.play.avatar.root
+    return { x: root.position.x, z: root.position.z, yaw: root.rotation.y }
+  })
+}
+/** A debug camera 3 m off the body's right side, at the height of a standing chest, looking at the place it fell. */
+const sideView = () =>
+  run((a) => {
+    const w = /** @type {any} */ (window)
+    w.__testRoom.setDebugCamera({ position: [a.x - Math.cos(a.yaw) * 3, 1.0, a.z + Math.sin(a.yaw) * 3], target: [a.x, 0.55, a.z], fov: 50 })
+  }, anchor)
+/** Prints of this moment, the room held: the side view close, then the first person. @param {string} tag @param {string} note */
+const moment = async (tag, note) => {
+  await pause()
+  const numbers = await numbersNow()
+  for (const view of /** @type {const} */ (['third', 'first'])) {
+    if (view === 'third') {
+      await camera('third')
+      await sideView()
+    } else {
+      await clearDebug()
+      await camera('first')
+    }
+    await wait(350)
+    const file = `${view === 'third' ? '3a' : '1a'}-${tag}.png`
+    await tab.screenshot({ path: join(out, file) })
+    prints.push({ file, note: `${view}: ${note}`, numbers })
+  }
+  console.log(`quedas: ${tag} — ${note} ${JSON.stringify(numbers)}`)
+  await clearDebug()
+  await camera('third')
+  await resume()
+}
+/** Waits for `test` (run in the page, `w` its window) up to `timeout` ms of the room running. @param {(w: any) => any} test @param {number} [timeout] */
+const until = (test, timeout = 60000) =>
+  tab.waitForFunction(
+    (/** @type {string} */ source) => {
+      const w = /** @type {any} */ (window)
+      // eslint-disable-next-line no-new-func
+      return new Function('w', `return (${source})(w)`)(w)
+    },
+    test.toString(),
+    { timeout, polling: 'raf' },
+  )
+/** The page's clock (ms). */
+const now = () => run(() => performance.now())
+/** Waits until `seconds` after `start` (the page's ms) and prints the moment. @param {number} start @param {number} seconds @param {string} tag @param {string} note */
+const at = async (start, seconds, tag, note) => {
+  const left = start + seconds * 1000 - (await now())
+  if (left > 0) await wait(left)
+  const late = ((await now()) - start) / 1000
+  await moment(tag, `${note} (${late.toFixed(2)} s)`)
+  return late
+}
+
+try {
+  await run(() => {
+    const w = /** @type {any} */ (window)
+    const canvas = document.querySelector('canvas')
+    const app = document.getElementById('app')
+    if (app) for (const element of app.querySelectorAll('*')) if (element !== canvas && !element.contains(canvas)) /** @type {HTMLElement} */ (element).style.visibility = 'hidden'
+    if (w.__testRoom.paused) w.__testRoom.resume()
+    w.__testRoom.environment.set({ nightFactor: 0, rain: 0, windX: 0, windZ: 0, windSpeed: 0, gust: 0, wetness: 0 })
+  })
+  await wait(1500)
+  await run(() => /** @type {any} */ (window).__testRoom.bench('mannequin_area').act('play'))
+  await run(async () => {
+    const play = /** @type {any} */ (window).__mannequin.play
+    for (let i = 0; i < 600 && play.status.includes('montando'); i++) await new Promise((resolve) => setTimeout(resolve, 50))
+    await play.ready()
+  })
+  await tab.keyboard.down('KeyW')
+  await wait(250)
+  await tab.keyboard.up('KeyW')
+  await until((w) => w.__mannequin.play.prone?.ready === true, 240000)
+
+  for (const scene of SCENES) {
+    // the clips of the fall: asked by the first call, the fall goes once they are there
+    await run(() => /** @type {any} */ (window).__mannequin.play.avatar.fight.guard(false))
+    await wait(800)
+    if (scene.guard) {
+      await run(() => /** @type {any} */ (window).__mannequin.play.avatar.fight.guard(true))
+      await wait(900)
+    }
+    await fixAnchor()
+    await run((r) => void (/** @type {any} */ (window).__request = r), scene.request)
+    await until((w) => w.__mannequin.play.fallPlayer(w.__request) === true, 240000).catch(() => console.log(`quedas: ${scene.tag}: the fall did not go`))
+    const start = await now()
+    for (const [i, seconds] of scene.fall.entries()) await at(start, seconds, `${scene.tag}-queda-${i + 1}`, `${scene.note}: fall`)
+    if (scene.onC) {
+      await until((w) => w.__mannequin.play.prone?.state === 'prone', 30000).catch(() => console.log(`quedas: ${scene.tag}: did not end lying under the keys`))
+      await wait(600)
+      await run(() => /** @type {any} */ (window).__mannequin.play.pressC(performance.now() / 1000))
+    } else await until((w) => w.__mannequin.play.playerDown === 'rise', 30000).catch(() => console.log(`quedas: ${scene.tag}: no rise`))
+    const riseStart = await now()
+    for (const [i, seconds] of scene.rise.entries()) await at(riseStart, seconds, `${scene.tag}-levanta-${i + 1}`, `${scene.note}: rise`)
+    await until((w) => w.__mannequin.play.playerDown === null && (w.__mannequin.play.prone?.state ?? 'up') === 'up', 30000).catch(() => console.log(`quedas: ${scene.tag}: not up again`))
+    await wait(1200)
+  }
+
+  if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)
+  if (opened.errors.length) console.log(`quedas: page errors: ${opened.errors.slice(0, 3).join(' | ')}`)
+  writeFileSync(join(out, 'index.json'), `${JSON.stringify({ prints }, null, 2)}\n`)
+  console.log(`quedas: ${prints.length} prints in ${out}`)
+} finally {
+  await opened.browser.close()
+}

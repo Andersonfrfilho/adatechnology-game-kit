@@ -119,8 +119,8 @@ describe('shove fall: the clock', () => {
     const plan = pure.fallOf(MAN, { direction: [0, -1], cause: 'shove', energy: 0.7 })!
     const stature = MAN.measures.stature
     const fall = pure.FALL_MEASURED_SHOVE
-    expect(pure.groundPelvisHeightAt(MAN, plan.down, (fall.within + 0.01) * plan.rate)).toBeLessThan(fall.pelvisBelow * stature)
-    expect(pure.groundPelvisHeightAt(MAN, plan.down, (fall.within - 0.08) * plan.rate)).toBeGreaterThan(fall.pelvisBelow * stature)
+    expect(pure.fallPelvisHeightAt(MAN, plan, fall.within + 0.01)).toBeLessThan(fall.pelvisBelow * stature)
+    expect(pure.fallPelvisHeightAt(MAN, plan, fall.within - 0.08)).toBeGreaterThan(fall.pelvisBelow * stature)
     expect(durationOf(MAN, plan.down) / plan.rate).toBeLessThan(1.25)
   }, 30000)
 

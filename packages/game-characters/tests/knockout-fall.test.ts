@@ -48,8 +48,8 @@ describe('knockout fall', () => {
     expect(fall.within).toBeGreaterThan(pure.FALL_MEASURED.within)
     expect(fall.within).toBeLessThan(pure.FALL_MEASURED.within + 0.1)
     const stature = MAN.measures.stature
-    expect(pure.groundPelvisHeightAt(MAN, plan.down, (fall.within + 0.01) * plan.rate)).toBeLessThan(fall.pelvisBelow * stature)
-    expect(pure.groundPelvisHeightAt(MAN, plan.down, (fall.within - 0.05) * plan.rate)).toBeGreaterThan(fall.pelvisBelow * stature)
+    expect(pure.fallPelvisHeightAt(MAN, plan, fall.within + 0.01)).toBeLessThan(fall.pelvisBelow * stature)
+    expect(pure.fallPelvisHeightAt(MAN, plan, fall.within - 0.05)).toBeGreaterThan(fall.pelvisBelow * stature)
     expect(durationOf(MAN, plan.down) / plan.rate).toBeLessThan(1.1)
     // on its back: the head behind where the feet stood, on the floor, the pelvis down
     const head = endOf(MAN, plan.down, 'head')

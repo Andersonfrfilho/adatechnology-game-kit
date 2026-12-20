@@ -78,6 +78,8 @@ export type GroundPostureId =
   | 'shove_prop_l'
   | 'shove_lean_side_r'
   | 'shove_prop_r'
+  | 'kneel_one_hand'
+  | 'kneel_one_hand_m'
 
 export const GROUND_SOURCES = {
   hemmerich2006: 'Hemmerich A et al. Hip, knee, and ankle kinematics of high range of motion activities of daily living. J Orthop Res 2006;24(4):770-781, doi:10.1002/jor.20114',
@@ -207,15 +209,18 @@ const SIDE_ROLL_R: Readonly<Record<'drop' | 'shoulder' | 'back' | 'hip' | 'land'
  * trunk. Declared angles inside the ranges (no source gives the posture of a body knocked out; the timing is `FALL_MEASURED_KNOCKOUT` of `falls.ts`); the falls are dynamic (no balance).
  */
 const ARMS_LIMP = { 'shoulder.flexion': 10, 'shoulder.abduction': 12, 'elbow.flexion': 20 } as const
-const ARMS_FLUNG = { 'shoulder.flexion': 25, 'shoulder.abduction': 55, 'shoulder.internalRotation': -20, 'elbow.flexion': 30 } as const
-/** The arms of a body down on its left side: the lower arm thrown forward along the floor (it does not prop the body), the upper one draped over the front. */
-const ARMS_SIDE = { 'shoulderL.flexion': 85, 'shoulderL.abduction': 15, 'elbowL.flexion': 25, 'shoulderR.flexion': 35, 'shoulderR.abduction': 10, 'elbowR.flexion': 45 } as const
+/** The arms of a limp body going down backwards: nothing holds them up, they trail beside the trunk a little out from it (the fall flings them out, not up). */
+const ARMS_TRAILING = { 'shoulder.flexion': -5, 'shoulder.abduction': 30, 'shoulder.internalRotation': -10, 'elbow.flexion': 20 } as const
+/** The arms of a body knocked out flat on its back: out from the sides along the floor, the elbows a little bent, the palms up (nothing holds them off the floor). */
+const ARMS_ON_FLOOR = { 'shoulder.flexion': -10, 'shoulder.abduction': 45, 'shoulder.internalRotation': -30, 'elbow.flexion': 20 } as const
+/** The arms of a body down on its left side: the lower arm thrown forward along the floor (it does not prop the body), the upper one fallen across the front (limp: drawn down by its weight). */
+const ARMS_SIDE = { 'shoulderL.flexion': 85, 'shoulderL.abduction': 15, 'elbowL.flexion': 25, 'shoulderR.flexion': 40, 'shoulderR.abduction': -25, 'elbowR.flexion': 30 } as const
 /** The knees given way under a body knocked out: the hips and the knees fold, the pelvis tips back, the spine and the neck slump, the head on the chest, the arms hanging. */
 const KO_BUCKLE = { 'pelvis.flexion': -8, 'hip.flexion': 30, 'knee.flexion': 55, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'neck.flexion': 28, 'head.flexion': 10, ...ARMS_LIMP } as const
-/** Down hard on a hip: the pelvis tipped to that side (`lateral` degrees, + the left), the legs folded, the trunk following, the far arm flung up and over. */
+/** Down hard on a hip: the pelvis tipped to that side (`lateral` degrees, + the left), the legs folded, the trunk following, the arms trailing (limp: they land where the body puts them; the upper one hangs across the front). */
 const koSeatSide = (lateral: number): readonly Spec[] => [
   {
-    angles: { 'pelvis.lateralFlexion': lateral, 'pelvis.flexion': -15, 'hip.flexion': 60, 'knee.flexion': 85, 'lumbar.lateralFlexion': 10, 'thoracic.lateralFlexion': 10, 'neck.lateralFlexion': 20, ...ARMS_SIDE },
+    angles: { 'pelvis.lateralFlexion': lateral, 'pelvis.flexion': -15, 'hip.flexion': 60, 'knee.flexion': 85, 'lumbar.lateralFlexion': 10, 'thoracic.lateralFlexion': 10, 'neck.lateralFlexion': 20, ...ARMS_TRAILING, 'shoulderR.abduction': -25, 'shoulderR.flexion': 30, 'elbowR.flexion': 35 },
     free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
     touch: [['buttockL', 'thighL']],
   },
@@ -226,20 +231,23 @@ const koSide = (lateral: number): readonly Spec[] => [
 ]
 const KO_POSTURES = {
   ko_buckle: (): readonly Spec[] => [{ angles: KO_BUCKLE, free: ['ankle.dorsiflexion', 'root.x', 'root.z'], touch: FEET_FLAT }],
-  // down on the buttocks behind the heels, the trunk going back, the arms flung out
+  // down on the buttocks behind the heels, the trunk going back, the arms trailing (limp: nothing holds them up)
   ko_seat: (): readonly Spec[] => [
     {
-      angles: { 'pelvis.flexion': -40, 'hip.flexion': 70, 'knee.flexion': 90, 'lumbar.flexion': 10, 'neck.flexion': 15, ...ARMS_FLUNG },
+      angles: { 'pelvis.flexion': -40, 'hip.flexion': 70, 'knee.flexion': 90, 'lumbar.flexion': 10, 'neck.flexion': 15, ...ARMS_TRAILING },
       free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
       touch: ['buttockL', 'buttockR'],
     },
   ],
-  // flat on the back: one knee up a little, the other leg long, the arms out, the head turned to a side
+  // flat on the back: one knee up a little, the other leg long, the arms out on the floor where the fall flung them (no tone holds them up: the hands lie on the floor), the head turned to a side
   ko_supine: (): readonly Spec[] => [
     {
-      angles: { 'pelvis.flexion': -90, 'hipL.flexion': 25, 'kneeL.flexion': 45, 'hipR.flexion': 5, 'kneeR.flexion': 10, 'ankle.dorsiflexion': -20, 'neck.twist': 30, ...ARMS_FLUNG },
-      free: ['root.x', 'root.z'],
+      angles: { 'pelvis.flexion': -90, 'hipL.flexion': 25, 'kneeL.flexion': 45, 'hipR.flexion': 5, 'kneeR.flexion': 10, 'ankle.dorsiflexion': -20, 'neck.twist': 30, ...ARMS_ON_FLOOR },
+      free: ['shoulder.flexion', 'elbow.flexion', 'root.x', 'root.z'],
+      bounds: { 'shoulder.flexion': [-40, 10], 'elbow.flexion': [5, 40] },
+      touch: [['handL', 'fingersL'], ['handR', 'fingersR']],
     },
+    { angles: { 'pelvis.flexion': -90, 'hipL.flexion': 25, 'kneeL.flexion': 45, 'hipR.flexion': 5, 'kneeR.flexion': 10, 'ankle.dorsiflexion': -20, 'neck.twist': 30, ...ARMS_ON_FLOOR }, free: ['root.x', 'root.z'] },
   ],
   ko_seat_side_l: () => koSeatSide(35),
   ko_side_l: () => koSide(90),
@@ -320,6 +328,20 @@ const HEAD_UP = { 'neck.flexion': -25, 'head.flexion': -12 } as const
 /** The head of a crawler looking ahead along the floor: the neck and the head a degree short of the ends of their extension (the face 30 to 40 degrees below the horizon over a level back). */
 const HEAD_AHEAD = { 'neck.flexion': -29, 'head.flexion': -14 } as const
 
+/** The half kneel with the left hand on the left thigh (`kneel_one_hand`): `kneel_one`'s legs, the trunk over the front thigh, the left palm on it above the knee. */
+const KNEEL_ONE_HAND: readonly Spec[] = [
+  {
+    angles: {
+      'pelvis.flexion': 20, 'hipL.flexion': 90, 'kneeL.flexion': 95, 'hipR.flexion': -5, ...KNEELING_R, 'lumbar.flexion': 14, 'thoracic.flexion': 8, 'neck.flexion': 4,
+      'shoulderL.flexion': 18, 'shoulderL.abduction': -6, 'shoulderL.internalRotation': 30, 'elbowL.flexion': 82, 'forearmL.pronation': 74, 'wristL.flexion': -15,
+      'shoulderR.flexion': 18, 'shoulderR.abduction': 8, 'elbowR.flexion': 30,
+    },
+    free: ['pelvis.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'hipR.flexion', 'root.x', 'root.z'],
+    touch: ['heelL', 'ballL', 'kneeR', 'toesR'],
+    balance: true,
+  },
+]
+
 /** The postures, each a function of the body (none needs more than the measures today; the strategies of the clips do). */
 export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures) => readonly Spec[]>> = {
   stand: () => [{ angles: {}, touch: FEET_FLAT, free: ['root.x', 'root.z'] }],
@@ -355,6 +377,11 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
       balance: true,
     },
   ],
+  // the half kneel of the last push of a rise from the floor (owner, 2026-12-20: "mão na coxa no último impulso"): the right knee down, the left foot flat ahead, the left hand on the left thigh
+  // above the knee (the arm pushes the trunk up off it), the right arm hanging forward, the trunk leaning over the front thigh. VanSant 1988: the asymmetric squat of the adult rise; the hand on the
+  // thigh is the common push of a rise (declared angles: no source gives them)
+  kneel_one_hand: () => KNEEL_ONE_HAND,
+  kneel_one_hand_m: () => mirrored(KNEEL_ONE_HAND),
   // the left knee down beside the right, its heel drawn up behind toward the buttock (the foot off the floor): the pass from one knee to both, on three supports
   kneel_lift_l: () => [
     {
