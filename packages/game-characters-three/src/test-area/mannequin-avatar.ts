@@ -168,6 +168,8 @@ export type MannequinAvatarOptions = {
   readonly animationOf: (id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
   /** The side that leads in the body's guard (`L` orthodox, the default; `R` a left-handed body's southpaw): its guard, punches and front kick are the mirror (`pure.handedAnimationOf`). Read live. */
   readonly lead?: () => pure.Side
+  /** Called when a change of hands that waited for a blow to end takes place (`FightOptions.onLeadChange`). */
+  readonly onLeadChange?: () => void
 }
 
 /**
@@ -425,7 +427,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let contactListener: ((id: string) => void) | null = null
   let strikeListener: ((id: string, toContact: number) => void) | null = null
   const leadOf = (): pure.Side => options.lead?.() ?? 'L'
-  const fight = createFight({ skeleton, animationOf: options.animationOf, lead: leadOf, onContact: (id) => contactListener?.(id) })
+  const fight = createFight({ skeleton, animationOf: options.animationOf, lead: leadOf, ...(options.onLeadChange ? { onLeadChange: options.onLeadChange } : {}), onContact: (id) => contactListener?.(id) })
   let heldYaw: number | null = null
   /** The blow taken last, while it shows: seconds since it, where it landed. */
   let hurt: { t: number; readonly place: ReturnType<typeof hurtPlaceOf>; readonly target: string; readonly body: pure.BodyBlowPlace | null; readonly kick: pure.KickPlace | null } | null = null

@@ -144,6 +144,8 @@ export type FightOptions = {
   readonly onContact?: (id: string) => void
   /** The side that leads in the body's guard (`L` orthodox, the default; `R` southpaw: the guard, the punches and the front kick play in their mirror, `pure.handedAnimationOf`). Read as each clip is compiled; a change drops the compiled clips. */
   readonly lead?: () => pure.Side
+  /** Called when the change of hands that waited for a blow to end takes place: the body asks for its clips of the new side again (as it did when the change was asked). */
+  readonly onLeadChange?: () => void
 }
 
 export type Fight = {
@@ -197,17 +199,25 @@ export const createFight = (options: FightOptions): Fight => {
   const fists = new Map<string, FistOf>()
   const feet = new Map<string, FootOf>()
   let leading: pure.Side = options.lead?.() ?? 'L'
+  let deferred = false
   /** The clips compiled for the side that leads now: a body that changed hands starts its clips again (once its blow is over). */
   const leadNow = (): pure.Side => {
     const now = options.lead?.() ?? 'L'
     // a blow in flight is thrown to its end with the clips it started with: the change of hands waits for the guard
-    if (now !== leading && state === 'strike') return leading
+    if (now !== leading && state === 'strike') {
+      deferred = true
+      return leading
+    }
     if (now !== leading) {
       leading = now
       compiled.clear()
       reaches.clear()
       fists.clear()
       feet.clear()
+      if (deferred) {
+        deferred = false
+        options.onLeadChange?.()
+      }
     }
     return now
   }

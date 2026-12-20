@@ -48,6 +48,12 @@ const WHO = 'average_f'
 const prints = []
 /** @template A, R @param {(arg: A) => R | Promise<R>} fn @param {A} [arg] @returns {Promise<R>} */
 const run = (fn, arg) => tab.evaluate(fn, /** @type {A} */ (arg))
+/** Lets go of the scripted view (`room.look` holds it, and an eye lowered by more than 4 cm hides the whole own body): one frame of W, as at the start of the script. */
+const release = async () => {
+  await tab.keyboard.down('KeyW')
+  await frames(1)
+  await tab.keyboard.up('KeyW')
+}
 /** Steps the room to the impact of blow `id` (its clip's contact key or impact event, read from the page), the stretch of the blow. @param {string} id */
 const toImpact = async (id) => {
   const seconds = await run((who) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar.fight.phasesOf(who)?.impact ?? 0.3, id)
@@ -289,6 +295,7 @@ try {
         await hands(player, player === 'right' ? 'left' : 'right')
         await comeAround(0, near, 1.1)
         await frames(60)
+        await release()
         const hand = await run((id) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar.fight.fistOf(id)?.hand, strike)
         ;(knuckles[strike] ??= {})[player] = await run((id) => Array.from(/** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar.fight.fistOf(id)?.knuckle ?? []), strike)
         await run((id) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.act(id), strike)
@@ -336,6 +343,7 @@ try {
       await hands(player, player === 'right' ? 'left' : 'right')
       await comeAround(0, near, 1.3)
       await frames(60)
+      await release()
       await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.shove({ impulse: 30 }))
       await frames(Math.round(0.25 * 60))
       await moment(`empurrao-${NAMES[player]}`, `the shove of the ${NAMES[player]} player`, ['top', 'side'], undefined, true, `${NAMES[player].toUpperCase()} | empurrao com as duas maos`)

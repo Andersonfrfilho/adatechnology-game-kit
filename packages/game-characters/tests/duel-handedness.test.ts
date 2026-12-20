@@ -41,8 +41,8 @@ describe('the duel with the leads', () => {
   }
 
   /**
-   * Failures per pairing of leads on the grid (man 1.75 m attacks, woman 1.63 m defends), measured 2026-12-20. A ceiling that can only go down, as `INTERACTIONS_ACCEPTED`. LL was 22 and RR 17 before
-   * `frontProfile` read the capsules with the wrong stride (it put the southpaw's bodies 8 cm farther apart than the orthodox ones).
+   * Failures per pairing of leads on the grid (man 1.75 m attacks, woman 1.63 m defends), measured 2026-12-20. A ceiling that can only go down, as `INTERACTIONS_ACCEPTED`. Before `frontProfile` read the capsules with the wrong stride, the measure was LL 23, RR 16, RL 20 and LR 28 (it
+   * stood the bodies 9 cm too close, in block and dodge 0.838 against 0.930 m, the orthodox ones too).
    */
   const ACCEPTED = { LL: 22, RL: 15, LR: 18, RR: 16 } as const
   const cases = { LL: {}, RL: { attacker: 'R' }, LR: { defender: 'R' }, RR: { attacker: 'R', defender: 'R' } } as const satisfies Record<string, pure.interaction.DuelLeads>

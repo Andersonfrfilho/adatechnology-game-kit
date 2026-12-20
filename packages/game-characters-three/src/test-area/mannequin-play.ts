@@ -2307,6 +2307,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       mannequin,
       sex: body.sex,
       lead: () => playerLead,
+      onLeadChange: () => askPlayerClips?.(),
       animationOf: (id) => {
         const animation = options.animationOf(skeleton, id)
         // the prone breath of a body that is down: its keys are solved off the frame the first time it is asked for
