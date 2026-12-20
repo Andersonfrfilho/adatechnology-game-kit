@@ -27,7 +27,7 @@
 Rodadas (carga 1 min no início → fim): A 1:2.82→2.88 2:2.62→3.18 3:2.75→2.65 4:2.73→2.45 5:2.86→3.51; B 1:2.88→2.76 2:2.85→3.08 3:2.65→2.87 4:2.91→2.84 5:2.98→3.25
 pageSha256 A a1582f7fc15f, B c80264245f7d; GPU ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5070 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)
 
-### pole-mg: 4 rodadas A, 4 rodadas B (mediana [min–max], ms; soma dos 660 quadros, salvo onde dito)
+### pole-mg: 4 rodadas A, 4 rodadas B (mediana [min–max], ms; soma dos 300 quadros; worstFrame = custo de CPU da pior rajada de 1 s)
 
 | módulo | A (antes) | B (depois) | B−A (medianas) |
 |---|---|---|---|
@@ -62,4 +62,4 @@ pageSha256 A a1582f7fc15f, B c80264245f7d; GPU ANGLE (NVIDIA Corporation, NVIDIA
 Rodadas (carga 1 min no início → fim): A 1:2.76→2.36 2:2.85→2.75 3:2.87→3.97 4:2.57→3.94; B 1:2.36→2.19 2:2.77→2.85 3:2.97→3.61 4:2.45→2.57
 pageSha256 A a1582f7fc15f, B c80264245f7d; GPU ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5070 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)
 
-Rodada B extra (pole-mg, par 5, sem A válido, fora da tabela): soma dos quadros 57671.9 ms, pior quadro 14389.4 ms (carga 2,94 → 3,78).
+Rodada B extra (pole-mg, par 5, sem A válido, fora da tabela): soma 57671.9 ms, pior rajada 14389.4 ms (carga 2,94 → 3,78).

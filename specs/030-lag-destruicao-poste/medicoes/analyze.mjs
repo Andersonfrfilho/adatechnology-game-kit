@@ -34,7 +34,7 @@ for (const kind of ['pole-rpg', 'pole-mg']) {
   out[kind] = rounds
   const keys = Object.keys(rounds.A[0] ?? rounds.B[0] ?? {}).filter((k) => !['pair', 'load0', 'load1', 'sha', 'gpu', 'frames'].includes(k))
   const cell = (side, k) => { const v = rounds[side].map((r) => r[k]); return `${r1(median(v))} [${r1(Math.min(...v))}–${r1(Math.max(...v))}]` }
-  md.push(`### ${kind}: ${rounds.A.length} rodadas A, ${rounds.B.length} rodadas B (mediana [min–max], ms; soma dos 660 quadros, salvo onde dito)`, '', '| módulo | A (antes) | B (depois) | B−A (medianas) |', '|---|---|---|---|')
+  md.push(`### ${kind}: ${rounds.A.length} rodadas A, ${rounds.B.length} rodadas B (mediana [min–max], ms; ${kind === 'pole-mg' ? 'soma dos 300 quadros; worstFrame = custo de CPU da pior rajada de 1 s' : 'soma dos 660 quadros, salvo onde dito'})`, '', '| módulo | A (antes) | B (depois) | B−A (medianas) |', '|---|---|---|---|')
   const rows = keys.map((k) => [k, median(rounds.A.map((r) => r[k])), median(rounds.B.map((r) => r[k]))])
   const head = ['worstFrame', 'total', 'slowSum', 'slowN']
   const body = rows.filter(([k, a, b]) => !head.includes(k) && Math.max(Math.abs(a), Math.abs(b)) >= 20).sort((x, y) => Math.max(y[1], y[2]) - Math.max(x[1], x[2]))
@@ -45,7 +45,7 @@ for (const kind of ['pole-rpg', 'pole-mg']) {
 {
   const f = `${dir}/pole-mg-B-5.json`
   const j = JSON.parse(readFileSync(f, 'utf8')); const t = (x) => x.updateMs + (x.extras?.renderCpu ?? 0) + (x.extras?.gpuWait ?? 0)
-  md.push(`Rodada B extra (pole-mg, par 5, sem A válido, fora da tabela): soma dos quadros ${r1(j.frameSeries.reduce((s, x) => s + t(x), 0))} ms, pior quadro ${r1(Math.max(...j.frameSeries.map(t)))} ms (carga 2,94 → 3,78).`, '')
+  md.push(`Rodada B extra (pole-mg, par 5, sem A válido, fora da tabela): soma ${r1(j.frameSeries.reduce((s, x) => s + t(x), 0))} ms, pior rajada ${r1(Math.max(...j.frameSeries.map(t)))} ms (carga 2,94 → 3,78).`, '')
 }
 writeFileSync(`${dir}/summary.json`, JSON.stringify(out, null, 1))
 writeFileSync(`${dir}/summary.md`, md.join('\n'))

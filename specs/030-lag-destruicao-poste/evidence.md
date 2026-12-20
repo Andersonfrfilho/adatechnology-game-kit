@@ -8,7 +8,7 @@ Medição oficial do PR #945 (`perf/rpg-lag`, já mesclado quando a medição ro
   Cada lado num worktree próprio (o de A, temporário, foi removido): `pnpm build`, `pnpm check:area room --no-unit --no-browser --room`, `pnpm check:area floorplan --no-unit --no-browser`.
 - **Páginas.** `sala-casas.html`: `pageSha256` A `a1582f7fc15f`, B `c80264245f7d` (a régua para se forem iguais e confere, pelos bytes lidos da URL, que a página servida é o arquivo). A página de área não leva carimbo `kit-build` (`pageBuild` null): o commit de cada lado está acima.
 - **Configuração da página.** Servida por `serve-room --isolate` (COOP/COEP, Jolt multithread, o padrão da página) em portas 4310 (A) e 4311 (B); variante `page` (sem parâmetros). Como A não tem a correção `9b22daab4` (a página de área buscava o Jolt multithread ao lado de si, 404), o `jolt-physics.multithread.wasm-compat.js` foi copiado para a pasta da página de A: **os dois lados rodam o mesmo Jolt multithread**.
-- **Régua.** `ROOM_EXPLOSION_FRAME_PARTS=1`, `ROOM_EXPLOSION_BUDGET=deadline`, 1x (sem estrangulamento), quadros pacejados a 1/60 s, todos os quadros no JSON (`FRAME_SERIES`). Cenários novos da régua (commit `edd447b11`, rebaseado): `pole-rpg` (um tiro de RPG-7 no poste `net:pole:main_street:03`, 660 quadros) e `pole-mg` (seis rajadas de 1 s da PKM em seis pontos do poste, uma rajada por quadro: o quadro é o custo de 1 s de jogo; 300 quadros). Mesma cena do relato do lag.
+- **Régua.** `ROOM_EXPLOSION_FRAME_PARTS=1`, `ROOM_EXPLOSION_BUDGET=deadline`, 1x (sem estrangulamento), quadros pacejados a 1/60 s, todos os quadros no JSON (`FRAME_SERIES`). Cenários novos da régua (commit `dfb9a6a6d`): `pole-rpg` (um tiro de RPG-7 no poste `net:pole:main_street:03`, 660 quadros) e `pole-mg` (seis rajadas de 1 s da PKM em seis pontos do poste, uma rajada por quadro, 300 quadros). **`room.use(1)` (room.ts:4983) roda 60 passos dentro de um quadro, fora do modo de prazo: o número da metralhadora é o custo de CPU de 1 s de rajada, relativo entre A e B, não um quadro que o jogador vê.**. Mesma cena do relato do lag.
 - **Trava e carga.** Fila inteira sob `flock ~/.cache/adatechnology-game-kit/perf-measure.lock`; cada rodada só começa com carga de 1 min < 3 e só vale com a carga final < 4 (laço `until` no shell). Pares alternados (A,B / B,A). Rodadas inválidas (carga final ≥ 4) foram descartadas e repetidas; não entram. Fila: `medicoes/queue.jsonl`, script `medicoes/queue.sh`, `medicoes/run1.sh`, tabela por `medicoes/analyze.mjs`.
 - **Máquina.** Intel Core Ultra 9 275HX (24 threads), GPU de verdade: ANGLE NVIDIA GeForce RTX 5070 Laptop GPU (discreta, driver 620.85.02), Chrome 159.0.8154.112, node 24.22.0.
 - **Os dois cenários são medidos com o mesmo Jolt e a mesma GPU nos dois lados.**
@@ -20,7 +20,7 @@ Medição oficial do PR #945 (`perf/rpg-lag`, já mesclado quando a medição ro
 | `pole-rpg` | **5** (pares 1 a 5) |
 | `pole-mg` | **4** (pares 1 a 4), mais **1 rodada B extra** (par 5; o A do par 5 saiu inválido nas 3 tentativas, carga final 5,8 a 6,7 por outras sessões) declarada à parte |
 
-A metralhadora **não chega aos 5 pares pedidos pela §15**: o prazo acabou com a máquina em carga 20 a 40 de outras sessões. A rodada B extra: soma dos quadros 57 672 ms, pior quadro 14 389 ms (dentro da faixa de B nos 4 pares).
+A metralhadora ficou com 4 pares: o prazo acabou com a máquina em carga 20 a 40 de outras sessões. A rodada B extra: soma dos quadros 57 672 ms, pior quadro 14 389 ms (dentro da faixa de B nos 4 pares).
 
 ## Tabela por módulo (ms; mediana [mín–máx] das rodadas; soma dos quadros da rodada, salvo "pior quadro")
 
@@ -90,11 +90,11 @@ pageSha256 A a1582f7fc15f, B c80264245f7d; GPU ANGLE (NVIDIA Corporation, NVIDIA
 Rodadas (carga 1 min no início → fim): A 1:2.76→2.36 2:2.85→2.75 3:2.87→3.97 4:2.57→3.94; B 1:2.36→2.19 2:2.77→2.85 3:2.97→3.61 4:2.45→2.57
 pageSha256 A a1582f7fc15f, B c80264245f7d; GPU ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5070 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)
 
-Rodada B extra (pole-mg, par 5, sem A válido, fora da tabela): soma dos quadros 57671.9 ms, pior quadro 14389.4 ms (carga 2,94 → 3,78).
+Rodada B extra (pole-mg, par 5, sem A válido, fora da tabela): soma 57671.9 ms, pior rajada 14389.4 ms (carga 2,94 → 3,78).
 
 ## Leitura
 
-- **Metralhadora (4 pares, nenhuma rodada de A se sobrepõe às de B): soma das seis rajadas 93,6 s → 51,7 s (−45%); pior quadro 26,0 s → 13,6 s.** O ganho vem de `destrEvents` (80,1 s → 42,4 s, −47%) e de `vfxSim` (7,0 → 3,6 s; efeito colateral de menos tubo reconstruído). É o maior módulo da tabela, e é o que o PR ataca (§15). Mesmo depois, `destrEvents` segue sendo 85% do quadro: **a metralhadora continua com ~8,5 s por rajada de 1 s; a PR não fecha o lag.**
-- **RPG (5 pares): pior quadro 138 ms → 74 ms; quadros acima de 100 ms: 3 → 0 (soma 362 ms → 0).** Neste cenário e nesta máquina (GPU discreta, 1x) o RPG não reproduz os ~2,3 s de pior quadro relatados antes (outra GPU e outro modo de medição: o relato era do Intel integrado e do Jolt single). Os ganhos estão em `vfxSim` (−523 ms na soma dos 660 quadros) e `readBack` (−245 ms). A soma total dos quadros só cai ~9% (10,3 → 9,4 s) porque o desenho (5,5 a 5,7 s de CPU) domina a janela de 11 s.
-- A dispersão de `joltStep` (A 673 a 1147 ms no RPG) mostra o ruído entre sessões; ganho de ±10 ms em módulo não se lê.
-- Não medido aqui: 4x de estrangulamento, nenhuma base (`ROOM_EXPLOSION_BASE`) gravada: os cenários `pole-*` ficam opt-in, sem base, e não bloqueiam nada.
+- **Metralhadora (4 pares, nenhuma rodada de A se sobrepõe às de B): custo de CPU das seis rajadas de 1 s, soma 93,6 s → 51,7 s (−45%); pior rajada 26,0 s → 13,6 s.** O `room.use(1)` roda 60 passos dentro de um quadro, fora do modo de prazo: é medida relativa entre A e B, não um quadro que o jogador vê. O ganho vem de `destrEvents` (80,1 s → 42,4 s, −47%) e de `vfxSim` (7,0 → 3,6 s). `destrEvents` é o maior módulo e é o que o PR ataca. Depois do PR ele ainda é ~85% do custo: **a PR não fecha o lag da metralhadora** (custo de CPU de 1 s de rajada ~8,5 s, em B).
+- **RPG (5 pares): pior quadro 138 ms → 74 ms; quadros acima de 100 ms: 3 → 0.** Os três maiores módulos do pior quadro (`worstFrames`, par 3): A `vfxSim` 87,6, `joltStep` 18,2, `renderCpu` 9,9 ms; B `joltStep` 27,7, `groundFallback` 15,7, `renderCpu` 10,4 ms. Neste cenário e GPU o RPG não reproduz os ~2,3 s relatados antes (Intel integrado, Jolt single). Na soma dos 660 quadros, `vfxSim` e `readBack` caem (−523 e −245 ms), mas o total dos quadros: **sem diferença mensurável** (as faixas se sobrepõem; ganho abaixo de 3 ms por quadro exigiria carga < 1,5, e a medição foi com carga < 3).
+- A dispersão de `joltStep` (A 673 a 1147 ms no RPG) mostra o ruído entre sessões.
+- Não medido: 4x de estrangulamento; sem base (`ROOM_EXPLOSION_BASE`): os cenários `pole-*` são opt-in e não bloqueiam. `pole-*+storm` ignora o clima (o aviso sai na régua).

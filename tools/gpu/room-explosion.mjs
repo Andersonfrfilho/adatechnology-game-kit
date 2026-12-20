@@ -167,8 +167,6 @@ export const PROXY_NOTE = 'CPU throttling (CDP Emulation.setCPUThrottlingRate) i
 
 /** The kinds of explosion one round fires. */
 export const ROOM_EXPLOSION_KINDS = /** @type {const} */ (['blast', 'hammer', 'crater', 'water', 'pole-rpg', 'pole-mg'])
-/** The kinds that open the houses room (`sala-casas.html?street=1&ui=0`, ROOM_EXPLOSION_URL) and shoot the pole `net:pole:main_street:03` instead of building a house: an RPG-7 round (`pole-rpg`) and six one-second bursts of the PKM at six points of it (`pole-mg`). */
-export const POLE_KINDS = /** @type {const} */ (['pole-rpg', 'pole-mg'])
 /** The weather the room can be in while a kind fires (ROOM_EXPLOSION_WEATHER): the `weather_area` module's `storm` (60 mm/h rain, wind) and `fog` (60 m) states. */
 export const WEATHERS = /** @type {const} */ (['none', 'storm', 'fog'])
 
@@ -554,6 +552,7 @@ export async function inPage(job) {
     /** @type {Record<string, number>} what the first press of each burst answered, read back by the run (the rounds fired are the proof the burst shot) */
     const shots = {}
     ;/** @type {{ __roomExplosionShots?: Record<string, number> }} */ (/** @type {unknown} */ (window)).__roomExplosionShots = shots
+    // NOT the deadline mode: `use(1)` runs 60 fixed steps inside this one frame (room.ts, `use`), so the number is the CPU cost of a 1 s burst, relative between two builds, not a frame the player sees
     // as the lag was reported: `use(1)` holds the trigger for one second of game, run at once inside this frame, so the frame is the cost of a burst; then 20 frames of the page's own loop
     for (const [dx = 0, height = 0, dz = 0] of PKM_AIMS) {
       room.look([x - 4, 1.6, z + 6], [x + dx, height, z + dz])
@@ -704,6 +703,7 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
   const baseKinds = (process.env.ROOM_EXPLOSION_KINDS ?? 'blast,hammer').split(',').filter((kind) => /** @type {readonly string[]} */ (ROOM_EXPLOSION_KINDS).includes(kind))
   const weathers = (process.env.ROOM_EXPLOSION_WEATHER ?? 'none').split(',').filter((name) => /** @type {readonly string[]} */ (WEATHERS).includes(name))
   // a kind under weather reads `blast+storm`; without weather it keeps its plain name (and its key in an older report)
+  if (baseKinds.some((kind) => kind.startsWith('pole-')) && weathers.some((weather) => weather !== 'none')) console.warn('room-explosion: the pole kinds ignore ROOM_EXPLOSION_WEATHER (the houses room keeps its own weather)')
   const kinds = baseKinds.flatMap((kind) => weathers.map((weather) => (weather === 'none' ? kind : `${kind}+${weather}`)))
   const hasFrameParts = process.env.ROOM_EXPLOSION_FRAME_PARTS === '1'
   const isRendered = process.env.ROOM_EXPLOSION_RENDER === '1' || kinds.some((kind) => kind.includes('+'))
