@@ -54,3 +54,26 @@ export const kickAnswerOf = (kick: KickRead): 'lift' | 'check' | 'back' => {
   if (kick.target === 'thigh' || kick.kind === 'front') return 'check'
   return 'back'
 }
+
+/** How long after the contact the slip is held, and how long it takes to come back (seconds, declared: the head is off the line while the fist passes, then returns). */
+export const SLIP_HOLD = 0.1
+export const SLIP_RETURN = 0.3
+
+/**
+ * How far into its slip a body that read a blow is (0 to 1), `seen` seconds after the blow's set-up (the first thing it sees) for a blow whose contact is `toContact` seconds from that set-up
+ * (owner, 2026-12-20: the lateral dodge begins with the blow's preparation, not at the impact). It reads the blow for `reading.reaction`, and from then on the head goes off the line, to be all the way
+ * off it at the contact; held `SLIP_HOLD`, back in `SLIP_RETURN`. A blow read too late (contact within its reaction) is not slipped: 0 throughout.
+ */
+export const slipWeightOf = (reading: DefenceReading, toContact: number, seen: number): number => {
+  if (toContact <= reading.reaction) return 0
+  if (seen <= reading.reaction) return 0
+  if (seen < toContact) {
+    const u = (seen - reading.reaction) / (toContact - reading.reaction)
+    return u * u * (3 - 2 * u)
+  }
+  const after = seen - toContact - SLIP_HOLD
+  if (after <= 0) return 1
+  if (after >= SLIP_RETURN) return 0
+  const u = after / SLIP_RETURN
+  return 1 - u * u * (3 - 2 * u)
+}

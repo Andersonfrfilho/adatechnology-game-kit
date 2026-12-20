@@ -58,3 +58,45 @@ describe.each(['L', 'R'] as const)('the %s arm aimed at the other body', (side) 
     expect(worst).toBeLessThanOrEqual(0.005)
   })
 })
+
+describe.each(['L', 'R'] as const)('the trunk and the chest plane, the %s arm', (side) => {
+  const guard = pure.bodyAnimationsOf(skeleton).find((animation) => animation.id === 'fight_guard')!
+  const sample = (degrees: number) => {
+    const radians = (degrees * Math.PI) / 180
+    const pose = pure.createPose(skeleton)
+    pure.samplePose(pure.compileSequence(skeleton, pure.fightGuardOf(guard, side)), 0, pose)
+    const posed = pure.createPosedSkeleton(skeleton)
+    pure.poseSkeleton(skeleton, pose, posed)
+    const knuckle = skeleton.index.get(`middleMCP${side}`)! * 3
+    const contact = Float64Array.from([posed.position[knuckle]!, posed.position[knuckle + 1]!, posed.position[knuckle + 2]!])
+    const before = pure.createPose(skeleton)
+    before.set(pose)
+    pure.createStrikeArm(skeleton, side).aim(pose, true, [0.7 * Math.sin(radians), 1.3, 0.7 * Math.cos(radians)], 1, contact)
+    return { pose, before, posed }
+  }
+  const trunkYaw = (pose: Float64Array): number => pose[skeleton.slot[skeleton.index.get('thoracic')!]! + skeleton.defs[skeleton.index.get('thoracic')!]!.axes.findIndex((a) => a.name === 'twist')]! + pose[skeleton.slot[skeleton.index.get('lumbar')!]! + skeleton.defs[skeleton.index.get('lumbar')!]!.axes.findIndex((a) => a.name === 'twist')]!
+
+  it.each([[75, 1], [90, 1], [-75, -1], [-90, -1]] as const)('an aim at %i degrees: the trunk turns toward it before the arm goes (30 degrees where the guard leaves the joints room, 4.8 where it has turned them to the other side already)', (degrees, sign) => {
+    const { pose, before } = sample(degrees)
+    const turn = (trunkYaw(pose) - trunkYaw(before)) * sign
+    expect(turn).toBeGreaterThan(4)
+    expect(turn).toBeLessThanOrEqual(pure.STRIKE_TRUNK_MAX + 1e-6)
+  })
+  it.each([0, 30, 60])('an aim at %i degrees, inside the cone: the trunk stays as the clip has it', (degrees) => {
+    const { pose, before } = sample(degrees)
+    expect(Math.abs(trunkYaw(pose) - trunkYaw(before))).toBeLessThan(1e-9)
+  })
+  it.each([0, 45, 75, 90, 135, 180, -75, -135])('an aim at %i degrees: the wrist and the knuckles stay ahead of the plane of the shoulders', (degrees) => {
+    const { posed } = sample(degrees)
+    const p = posed.position
+    const sh = skeleton.index.get(`shoulder${side}`)! * 3
+    const l = skeleton.index.get('shoulderL')! * 3
+    const r = skeleton.index.get('shoulderR')! * 3
+    const lx = p[l]! - p[r]!, lz = p[l + 2]! - p[r + 2]!
+    const length = Math.hypot(lx, lz)
+    for (const joint of [`wrist${side}`, `middleMCP${side}`]) {
+      const k = skeleton.index.get(joint)! * 3
+      expect((p[k]! - p[sh]!) * (-lz / length) + (p[k + 2]! - p[sh + 2]!) * (lx / length)).toBeGreaterThan(pure.STRIKE_AHEAD - 0.005)
+    }
+  })
+})

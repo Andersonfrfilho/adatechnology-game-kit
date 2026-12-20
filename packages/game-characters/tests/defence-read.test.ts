@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { DEFENCE_READING, guardAnswerOf, guardRaisedOf, kickAnswerOf, kickDefenceOf, readingOutcomeOf } from '../src/skeleton/index'
+import { DEFENCE_READING, SLIP_HOLD, SLIP_RETURN, defenceReadingOf, guardAnswerOf, guardRaisedOf, kickAnswerOf, kickDefenceOf, readingOutcomeOf, slipWeightOf } from '../src/skeleton/index'
 
 /**
  * The defence picked by reading the blow, not drawn (owner, 2026-12-20): a punch to the head is met with the guard up, one to the body with the elbows down, a kick with the shin raised or a step back,
@@ -59,5 +59,28 @@ describe('the defence read from the blow', () => {
   it('takes the reading as a parameter: a body that never fails and reacts in no time meets every kick, one that always fails meets none', () => {
     expect(kickDefenceOf('front', 'trunk', 0, { reaction: 0, error: 0 }, 0.05)).toBe('check')
     expect(kickDefenceOf('front', 'trunk', 0.99, { reaction: 0, error: 1 }, 0.5)).toBe('take')
+  })
+})
+
+describe('the slip begins with the blow\'s set-up', () => {
+  const trained = defenceReadingOf('trained')
+  const toContact = 0.55
+  it('is nothing while it reads the blow (its reaction), then goes off the line, all the way off at the contact', () => {
+    expect(slipWeightOf(trained, toContact, 0)).toBe(0)
+    expect(slipWeightOf(trained, toContact, trained.reaction)).toBe(0)
+    const early = slipWeightOf(trained, toContact, trained.reaction + 0.1)
+    expect(early).toBeGreaterThan(0.05)
+    expect(early).toBeLessThan(1)
+    // half the way between its reaction and the contact: already past a third of the slip, not waiting for the impact
+    expect(slipWeightOf(trained, toContact, (trained.reaction + toContact) / 2)).toBeCloseTo(0.5, 6)
+    expect(slipWeightOf(trained, toContact, toContact)).toBeCloseTo(1, 6)
+  })
+  it('is held at the contact and comes back after, never past 1', () => {
+    expect(slipWeightOf(trained, toContact, toContact + SLIP_HOLD)).toBe(1)
+    expect(slipWeightOf(trained, toContact, toContact + SLIP_HOLD + SLIP_RETURN / 2)).toBeCloseTo(0.5, 6)
+    expect(slipWeightOf(trained, toContact, toContact + SLIP_HOLD + SLIP_RETURN)).toBe(0)
+  })
+  it('a blow read too late (the contact within the reaction) is not slipped', () => {
+    for (const seen of [0, 0.05, 0.1, 0.2]) expect(slipWeightOf(trained, trained.reaction, seen)).toBe(0)
   })
 })

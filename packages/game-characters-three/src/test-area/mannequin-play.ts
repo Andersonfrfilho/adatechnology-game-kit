@@ -15,6 +15,8 @@ import type { AvatarDownSource, AvatarHit, MannequinAvatar, StrikeAim } from './
 import { createMannequinBout } from './mannequin-bout'
 import { SHOVE_CLIP_SAMPLES, SHOVE_CLIP_WAIT, SHOVE_CONE, SHOVE_COUNTS, SHOVE_REACH, SHOVE_SECTORS_AHEAD, createShoveLayer, shoveBalanceOf, shoveImpulseOf, shovePlanIdOf, shovePlanOf, stumbleSourceOf, wayInFrame } from './mannequin-shove'
 import type { ShoveLayer, Shoved } from './mannequin-shove'
+import { createSlipLayer, slipSideOf } from './mannequin-slip'
+import type { Slip, SlipLayer } from './mannequin-slip'
 import type { BoutBody, BoutView, MannequinBout } from './mannequin-bout'
 import { createVitalsHud } from './mannequin-vitals-hud'
 import type { VitalsCard, VitalsHud } from './mannequin-vitals-hud'
@@ -383,9 +385,9 @@ const LOW_HOLD = 0.6
 const CLIP_SAMPLES_A_FRAME = 2
 /**
  * Seconds a step clip's legs take to come in over the legs the body stood on when it began (rest legs into a fighter's stance, or the stance into a step from rest): without it the feet
- * and the pelvis jump to the clip's first frame (the stance's pelvis is some 8 cm lower than the rest's). Chosen, not measured: a tenth of a second, a third of a pivot.
+ * and the pelvis jump to the clip's first frame (the stance's pelvis is some 8 cm lower than the rest's). Measured (owner, 2026-12-20: the pelvis fell on the first pivot): at a tenth of a second the pelvis fell 3.1 cm in a frame, at a fifth 1.5 (the test asks 2 cm at most).
  */
-const RUN_INTO = 0.1
+const RUN_INTO = 0.2
 /** Seconds a fighter's stance (the legs a pivot ends on, held while the body is in the fight) takes to go back to the rest's legs once it is out of the fight. Chosen, not measured. */
 const STANCE_BACK = 0.4
 /** The pair's script: the conversation, then a jab each way. */
@@ -566,6 +568,9 @@ type Npc = {
   handError: number | null
   /** What the last blow in reach was answered with. */
   outcome: Defence | null
+  /** The lateral slip of a dodge it began at a blow's set-up, and the layer that lays it (`mannequin-slip.ts`). */
+  slip: Slip | null
+  slipLayer: SlipLayer
   /** The player's kick it met (`pure.kickDefenceOf`) for the player's blow `n`: from `at` its defence shows, until `until`. */
   kickMet: { readonly n: number; readonly defence: pure.KickDefence; readonly at: number; readonly until: number } | null
   /** How much of its check (the shin raised) or its lifted foot shows (0 to 1), and the pose (`pure.kickCheckPoseOf`, solved once). */
@@ -799,6 +804,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     lowAt: Infinity,
     lowUntil: 0,
     lowFor: -1,
+    slip: null,
+    slipLayer: createSlipLayer(skeleton),
     kickMet: null,
     check: 0,
     checkPose: null,
@@ -896,6 +903,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // its own blow: the fighting layer, as the player's body lays it
     const fight = npc.fight
     if (fight && fight.weight > 0) for (let k = 0; k < shown.length; k++) shown[k] = shown[k]! + (fight.pose[k]! - shown[k]!) * fight.weight * fight.mask[k]!
+    // the lateral slip of a dodge: the trunk bends out of the line from the blow's set-up
+    if (npc.slip && npc.slipLayer.lay(shown, npc.slip, clock) === 0 && clock - npc.slip.since > npc.slip.toContact) npc.slip = null
     const hurtWeight = npc.hurt ? hurtWeightOf(npc.hurt.t) : 0
     // a kick taken lays its own reaction (below), not the flinch
     if (!npc.hurt?.body && !npc.kicked) layFlinch(skeleton, shown, hurtWeight)
@@ -930,7 +939,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.head = pure.applyGazeToward(skeleton, shown, lookWanted(npc.range, npc.gaze.yaw, npc.gaze.pitch))
     if (npc.attack) aimOwn(other, npc, npc.attack)
     if (npc.kick) aimOwnKick(other, npc, npc.kick)
-    if (npc.hurt && hurtWeight > 0.001) npc.handError = npc.hand.reach(shown, other.posed, other.rest, npc.hurt.place, hurtWeight)
+    if (npc.hurt && hurtWeight > 0.001) npc.handError = npc.hand.reach(shown, other.posed, other.rest, npc.hurt.place, hurtWeight, guardPoseOf(other, npc))
     else npc.handError = null
   }
   const startRun = (other: Other, npc: Npc, id: StepPlanId, as: 'turn' | 'back' | 'advance'): boolean => {
@@ -2765,6 +2774,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const origin = new Float64Array(other.skeleton.poseSize)
     pure.samplePose(staged.compiled[1]!, 0, origin)
     const armed = news.armed
+    // the dodge's slip begins now, with the blow's set-up, at the reading of the body's skill (the head is off the line by the contact)
+    if (defence === 'dodge') {
+      const hand = avatar?.fight.fistOf(id)?.hand
+      if (hand) npc.slip = { side: slipSideOf(hand), since: clock, toContact, reading: pure.defenceReadingOf(skill) }
+    }
     reactions.set(other, {
       staged,
       role: 1,

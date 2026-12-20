@@ -192,7 +192,11 @@ try {
     const first = pivoted[0] ?? rows[0]
     const last = rows[rows.length - 1]
     const drift = Math.hypot(last.pelvis[0] - first.pelvis[0], last.pelvis[2] - first.pelvis[2])
+    // how far the pelvis fell from one frame to the next, at the most (the first entry into the stance: the test asks 2 cm)
+    let pelvisStep = 0
+    for (let i = 1; i < rows.length; i++) pelvisStep = Math.max(pelvisStep, Math.abs(rows[i].pelvis[1] - rows[i - 1].pelvis[1]))
     const numbers = {
+      pelvisStepMax: Math.round(pelvisStep * 10000) / 10000,
       pivotStarts: first.t,
       pelvisDrift: Math.round(drift * 1000) / 1000,
       distanceBefore: Math.round(rows[0].distance * 1000) / 1000,

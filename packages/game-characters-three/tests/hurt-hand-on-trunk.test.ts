@@ -7,7 +7,8 @@ import { createHurtHand, layFlinch } from '../src/test-area/mannequin-npc'
  * The hand a body puts on the place it was hit (owner, 2026-12-20: "o braço entra na barriga quando o NPC leva a mão ao local da dor"): the palm lies ON the skin of the stomach or the ribs, and
  * no skin of the arm (the elbow, the forearm, the hand) lies inside the trunk past what the resting arm presses (`armTrunkDepths` against the reference pose). Read after the fold the blow gives
  * (`BodyBlowLayer`) and the flinch, on a man, a woman and a child, at every place, the hand held (weight 1). Before: the forearm and the hand 7 to 38 mm in the trunk; now the elbow, the forearm and the
- * hand keep out of it (`createHurtHand`'s avoid points and the place pushed out of the shell) and only the stomach's forearm stays within 8 mm of it.
+ * hand keep out of it (`createHurtHand`'s avoid points and the place pushed out of the shell) and only the stomach's forearm stays within 8 mm of it. The arm starts from the guard's or hanging at rest (the
+ * body about is at ease: from there the solve stopped 15 to 35 cm short of the ribs in the browser; a solve that stops 3 cm short is made again from the guard's arm).
  */
 const BODIES = [
   ['man', { stature: 1.76, sex: 'male', age: 30 }],
@@ -31,20 +32,20 @@ describe.each(BODIES)('the hurt hand on the trunk of the %s', (_name, measures) 
   pure.samplePose(pure.compileSequence(skeleton, pure.bodyAnimationsOf(skeleton).find((a) => a.id === 'fight_guard')!), 0, guard)
   const layer = pure.createBodyBlowLayer(skeleton)
 
-  it.each(PLACES)('%s: the palm on the skin and no arm skin inside the trunk', (place) => {
+  it.each(PLACES.flatMap((place) => ['guard', 'rest'].map((start) => [place, start] as const)))('%s, the arm starting from the %s: the palm on the skin and no arm skin inside the trunk', (place, start) => {
     const hand = createHurtHand(skeleton)
     const posed = pure.createPosedSkeleton(skeleton)
     const depths = new Float64Array(rest.length)
     let worst = 0
     let palm = 0
     for (const w of [1]) {
-      const pose = new Float64Array(guard)
+      const pose = start === 'guard' ? new Float64Array(guard) : pure.createPose(skeleton)
       layer.lay(pose, place, w)
       layFlinch(skeleton, pose, w)
       hand.reset()
       const target = pure.bodyHurtPlaceOf(skeleton, place)
-      const miss = hand.reach(pose, posed, pure.createPose(skeleton), target, w)
-            if (w === 1) palm = miss
+      const miss = hand.reach(pose, posed, pure.createPose(skeleton), target, w, guard)
+      if (w === 1) palm = miss
       pure.poseSkeleton(skeleton, pose, posed)
       pure.interaction.armTrunkDepths(shell, posed, depths)
       for (let k = 0; k < depths.length; k++) {

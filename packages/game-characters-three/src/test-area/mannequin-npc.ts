@@ -377,9 +377,10 @@ export const layFlinch = (skeleton: pure.Skeleton, pose: Float64Array, weight: n
 export type HurtHand = {
   /**
    * Takes the arm of the side of `place` in `pose` (the body as it is drawn, `posed` its posed skeleton, filled here) to the place carried by its joint, eased in by `w`; `rest` is what the arm
-   * is held near. Answers the distance of the hand from the place (metres).
+   * is held near. Answers the distance of the hand from the place (metres). A solve that stops more than `SEED_ABOVE` short, from a hanging arm that cannot get round the trunk, is made again from `seed` (the
+   * body's guard: the arm raised, which reaches every place), and the nearer of the two stays.
    */
-  reach(pose: Float64Array, posed: pure.PosedSkeleton, rest: Float64Array, place: HurtPlace, w: number): number
+  reach(pose: Float64Array, posed: pure.PosedSkeleton, rest: Float64Array, place: HurtPlace, w: number, seed?: Float64Array | null): number
   /** Forgets the last solve (a new blow). */
   reset(): void
 }
@@ -388,6 +389,8 @@ export type HurtHand = {
 const SAMPLES = 6
 const REPAIR_PASSES = 6
 const REPAIR_WITHIN = 0.0005
+/** A hand that stops this far from the place (metres) tries again from the guard's arm. */
+const SEED_ABOVE = 0.03
 
 export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
   const solvers: { L?: pure.interaction.ReachSolver; R?: pure.interaction.ReachSolver } = {}
@@ -396,6 +399,7 @@ export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
   const targets = new Float64Array(15)
   const weights = Float64Array.of(1, 0, 0, 0, 0)
   const points = new Float64Array(15)
+  const first = new Float64Array(15)
   let solved: Float64Array | null = null
   const ref = (id: string): [number, number, number] => {
     const j = skeleton.index.get(id)!
@@ -457,7 +461,7 @@ export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
   }
   return {
     reset: () => void (solved = null),
-    reach(pose, posed, rest, place, w) {
+    reach(pose, posed, rest, place, w, seed) {
       let solver = solvers[place.side]
       if (!solver) {
         const side = place.side
@@ -493,22 +497,36 @@ export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
       for (let c = 0; c < 3; c++) targets[c] = points[c]! + (target[c]! - points[c]!) * w
       wanted.set(targets.subarray(0, 3))
       const slots = Array.from(solver.slots)
-      // warm start: the arm where the last solve left it
-      if (solved) slots.forEach((slot, i) => (pose[slot] = solved![i]!))
       // the trunk is the pose's (the arm's angles do not move it): its rings read the posed skeleton as it is now
       const depthOf: pure.interaction.DepthOf = (x, y, z, k) => pure.interaction.depthIn(shell, posed, x, y, z, { torso: true }, radii[k]!)
-      solver.solve(pose, targets, weights, rest, depthOf, 80)
-      // what skin of the forearm or the hand still lies in the trunk pushes the place out, along the way out of the trunk there, until the arm lies on it (a few passes)
-      for (let pass = 0; pass < REPAIR_PASSES; pass++) {
-        pure.poseSkeleton(skeleton, pose, armPosed)
-        const deepest = deepestOf(place.side, armPosed, posed)
-        if (deepest.depth <= REPAIR_WITHIN) break
-        for (let c = 0; c < 3; c++) targets[c] = targets[c]! + deepest.out[c]! * (deepest.depth + REPAIR_WITHIN)
+      /** One solve from the arm as it is in `pose`, then the passes that push the place out of what skin of the arm still lies in the trunk; answers how far the palm stopped from the wanted place. */
+      const attempt = (): number => {
+        targets.set(first)
         solver.solve(pose, targets, weights, rest, depthOf, 80)
+        // what skin of the forearm or the hand still lies in the trunk pushes the place out, along the way out of the trunk there, until the arm lies on it (a few passes)
+        for (let pass = 0; pass < REPAIR_PASSES; pass++) {
+          pure.poseSkeleton(skeleton, pose, armPosed)
+          const deepest = deepestOf(place.side, armPosed, posed)
+          if (deepest.depth <= REPAIR_WITHIN) break
+          for (let c = 0; c < 3; c++) targets[c] = targets[c]! + deepest.out[c]! * (deepest.depth + REPAIR_WITHIN)
+          solver.solve(pose, targets, weights, rest, depthOf, 80)
+        }
+        solver.pointsOf(pose, points)
+        return Math.hypot(points[0]! - wanted[0]!, points[1]! - wanted[1]!, points[2]! - wanted[2]!)
+      }
+      first.set(targets)
+      // warm start: the arm where the last solve left it
+      if (solved) slots.forEach((slot, i) => (pose[slot] = solved![i]!))
+      let miss = attempt()
+      if (seed && miss > SEED_ABOVE) {
+        const kept = slots.map((slot) => pose[slot]!)
+        slots.forEach((slot) => (pose[slot] = seed[slot]!))
+        const again = attempt()
+        if (again < miss) miss = again
+        else slots.forEach((slot, i) => (pose[slot] = kept[i]!))
       }
       solved = Float64Array.from(slots.map((slot) => pose[slot]!))
-      solver.pointsOf(pose, points)
-      return Math.hypot(points[0]! - wanted[0]!, points[1]! - wanted[1]!, points[2]! - wanted[2]!)
+      return miss
     },
   }
 }

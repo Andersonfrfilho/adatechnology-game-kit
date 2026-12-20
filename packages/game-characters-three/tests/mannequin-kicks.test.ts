@@ -11,7 +11,7 @@ import { roomPhysics } from './support/room-physics'
 
 /**
  * Kicks in the play mode (owner, 2026-12-19: "chutes, com as duas pernas"; "rasteira"): the player's kick lands on the trunk of the body in reach and pushes it back folded; a body that sees it in
- * time meets it on the forearm or the raised shin, or steps back or aside out of it; the sweep takes a body down to the floor through its ground clips and it gets up; a fighter kicks the player too.
+ * time reads it and meets it with the raised shin or a step back out of it (`kickAnswerOf`); the sweep takes a body down to the floor through its ground clips and it gets up; a fighter kicks the player too.
  */
 
 const open = () => {
@@ -96,22 +96,21 @@ describe('kicks in the play mode', () => {
     expect(folded - rest).toBeGreaterThan(15)
   }, 300000)
 
-  it('a fighter that sees the kick in time meets it: on the forearm, on the raised shin, a step back, a step aside', async () => {
+  it('a fighter that sees the kick in time meets it by what it reads: the shin raised against the front kick, a step back from the round one', async () => {
     const { play, frames, settle, bodyOf, standAt, guard } = open()
     play.enter()
     await settle()
     const id = 'tall_m'
     expect(play.cast(id, 'fighter', 'block')).toBe(true)
-    frames(60)
-    // the rolls that pick each of the front kick's defences (`kickDefenceOf`: forearm, check, back, slip, after the share taken)
-    const cases: [pure.KickDefence, number][] = [
-      ['forearm', 0.35],
-      ['check', 0.6],
-      ['back', 0.8],
-      ['slip', 0.95],
+    // its step clips are solved a few samples a frame: the step back is there only after some seconds, and without it the body falls back on the forearm
+    frames(1500)
+    // the body reads the kick and answers it by what it is (`pure.kickAnswerOf`), not by a draw: a roll above its error (0.99) only means it did not misread it
+    const cases: [pure.KickDefence, 'front' | 'round'][] = [
+      ['check', 'front'],
+      ['back', 'round'],
     ]
-    for (const [defence, value] of cases) {
-      play.setKickRoll(() => value)
+    for (const [defence, kind] of cases) {
+      play.setKickRoll(() => 0.99)
       standAt(id, 1.0)
       // the player in guard near it: its guard comes up and it watches
       guard(true)
@@ -119,7 +118,7 @@ describe('kicks in the play mode', () => {
       guard(false)
       const before = { ...bodyOf(id) }
       const counts = { ...play.fight.kicks }
-      expect(play.kick('front')).toBe(true)
+      expect(play.kick(kind)).toBe(true)
       let check = 0
       let low = 0
       frames(40, () => {
@@ -132,14 +131,12 @@ describe('kicks in the play mode', () => {
       // along the body's own front and to its left
       const back = -(moved.x * Math.sin(before.yaw) + moved.z * Math.cos(before.yaw))
       const aside = Math.abs(moved.x * Math.cos(before.yaw) - moved.z * Math.sin(before.yaw))
-      console.log(`kicks: ${id} met the front kick with ${state.kick.met} (blocked ${play.fight.kicks.blocked - counts.blocked}, dodged ${play.fight.kicks.dodged - counts.dodged}); check ${(check * 100).toFixed(0)} %, low guard ${(low * 100).toFixed(0)} %, back ${(back * 100).toFixed(1)} cm, aside ${(aside * 100).toFixed(1)} cm`)
+      console.log(`kicks: ${id} met the ${kind} kick with ${state.kick.met} (blocked ${play.fight.kicks.blocked - counts.blocked}, dodged ${play.fight.kicks.dodged - counts.dodged}); check ${(check * 100).toFixed(0)} %, low guard ${(low * 100).toFixed(0)} %, back ${(back * 100).toFixed(1)} cm, aside ${(aside * 100).toFixed(1)} cm`)
       expect(state.kick.met).toBe(defence)
-      if (defence === 'forearm' || defence === 'check') expect(play.fight.kicks.blocked - counts.blocked).toBe(1)
+      if (defence === 'check') expect(play.fight.kicks.blocked - counts.blocked).toBe(1)
       else expect(play.fight.kicks.dodged - counts.dodged).toBe(1)
-      if (defence === 'forearm') expect(low).toBeGreaterThan(0.5)
       if (defence === 'check') expect(check).toBeGreaterThan(0.5)
       if (defence === 'back') expect(back).toBeGreaterThan(0.15)
-      if (defence === 'slip') expect(aside).toBeGreaterThan(0.15)
       expect(play.fight.kicks.landed).toBe(0)
       // its counter and its guard settle before the next
       frames(150, () => standAt(id, 1.4))
