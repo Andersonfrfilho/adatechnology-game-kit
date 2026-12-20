@@ -115,8 +115,16 @@ const riseFromFours = (side: 'l' | 'r', toKneel: number, toStand: number): reado
   key(side === 'l' ? 'kneel_one_hand' : 'kneel_one_hand_m', toKneel, 'knee', { anchor: side === 'l' ? ['kneeR'] : ['kneeL'], carried: true, hold: 0.12 }),
   key('stand', toStand, 'stand', { anchor: side === 'l' ? ['heelL', 'ballL'] : ['heelR', 'ballR'], carried: true, hold: 0.2 }),
 ]
-/** From the hip propped on one hand (`shove_prop_l`, `_r`) onto the hands and knees: the propping hand stays where it is, the body turns over it onto the knees. */
-const fromProp = (side: 'l' | 'r', seconds: number, hold = 0.1): GroundClipKey => key('all_fours', seconds, 'fours', { anchor: side === 'l' ? ['handL', 'fingersL'] : ['handR', 'fingersR'], dynamic: true, hold })
+/**
+ * Over onto the hands and knees from the floor: onto the side (`ko_side_*`, when `toSide` is given), over onto the belly (`prone_rest`), and the hands push the body up onto the knees
+ * (`all_fours`), every step keeping on the floor what the two postures both rest on (carried). Straight from a hip or from sitting to the hands and knees the halfway pose was a squat on the
+ * feet (the body stood up and dropped again): with no turn of the whole body about the vertical the knees cannot get under the hips facing the way the legs lay, so the body rolls over.
+ */
+const overToFours = (side: 'l' | 'r', toSide: number | null, toProne: number, toFours: number): readonly GroundClipKey[] => [
+  ...(toSide === null ? [] : [key(side === 'l' ? 'ko_side_l' : 'ko_side_r', toSide, 'side', { carried: true })]),
+  key('prone_rest', toProne, 'over', { carried: true }),
+  key('all_fours', toFours, 'fours', { anchor: HAND_PARTS, carried: true }),
+]
 
 /** Stand, go down to a posture in `after` seconds with `anchor` in place, hold it, and come back up. */
 const downAndUp = (target: GroundPostureId, after: number, anchor: readonly GroundPart[], hold: number): readonly GroundClipKey[] => [
@@ -181,11 +189,10 @@ const knockoutSideRise = (side: 'l' | 'r'): GroundClipDef => ({
   sources: ['schwickert2016', 'vansant1988'],
   loop: false,
   startsWhere: side === 'l' ? 'knockout_left' : 'knockout_right',
-  // on the side, the lower hand pushes the trunk up onto the hip, the body turns over that hand onto the hands and knees, the foot of that side comes forward, the hand on the thigh, up
+  // on the side: over onto the belly, the hands push it up onto the hands and knees, the foot of that side comes forward, the hand on the thigh, up
   keys: () => [
     key(side === 'l' ? 'ko_side_l' : 'ko_side_r', 0, 'side', { hold: 0.25 }),
-    key(side === 'l' ? 'shove_prop_l' : 'shove_prop_r', 0.85, 'push', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
-    fromProp(side, 0.75),
+    ...overToFours(side, null, 0.6, 0.75),
     ...riseFromFours(side, 0.7, 0.9),
   ],
 })
@@ -208,11 +215,10 @@ const KNOCKOUT_CLIPS: readonly GroundClipDef[] = [
     sources: ['schwickert2016', 'vansant1988'],
     loop: false,
     startsWhere: 'knockout_back',
-    // flat on the back: the trunk turns up onto the left hip with the left hand pushing the floor, over that hand onto the hands and knees, the left foot forward, the hand on the thigh, up
+    // flat on the back: onto the left side, over onto the belly, the hands push it up onto the hands and knees, the left foot forward, the hand on the thigh, up
     keys: () => [
       key('ko_supine', 0, 'lie', { hold: 0.2 }),
-      key('shove_prop_l', 1.0, 'push', { anchor: ['buttockL'], dynamic: true }),
-      fromProp('l', 0.75),
+      ...overToFours('l', 0.6, 0.5, 0.75),
       ...riseFromFours('l', 0.7, 0.9),
     ],
   },
@@ -249,7 +255,7 @@ const shoveSideRise = (side: 'l' | 'r'): GroundClipDef => ({
   startsWhere: side === 'l' ? 'shove_fall_left' : 'shove_fall_right',
   keys: () => [
     key(side === 'l' ? 'shove_prop_l' : 'shove_prop_r', 0, 'catch', { hold: 0.2 }),
-    fromProp(side, 0.7),
+    ...overToFours(side, 0.4, 0.4, 0.6),
     ...riseFromFours(side, 0.65, 0.85),
   ],
 })
@@ -271,11 +277,11 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
     sources: ['schwickert2016', 'vansant1988'],
     loop: false,
     startsWhere: 'shove_fall_back',
-    // seated on the hands: the trunk turns to the left, the left hand takes the weight on the hip, over it onto the hands and knees, the left foot forward, the hand on the thigh, up
+    // seated on the hands: the trunk turns to the left, the left hand takes the weight on the hip, down onto the left side, over onto the belly, up onto the hands and knees, the left foot forward, the hand on the thigh, up
     keys: () => [
       key('shove_seat_hands', 0, 'catch', { hold: 0.15 }),
-      key('shove_prop_l', 0.6, 'push', { anchor: ['buttockL'], dynamic: true }),
-      fromProp('l', 0.6),
+      key('shove_prop_l', 0.5, 'push', { anchor: ['buttockL'], dynamic: true }),
+      ...overToFours('l', 0.4, 0.4, 0.6),
       ...riseFromFours('l', 0.6, 0.8),
     ],
   },
@@ -312,7 +318,7 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
     sources: ['schwickert2016', 'vansant1988'],
     loop: false,
     startsWhere: 'shove_fall_forward',
-    keys: () => [key('all_fours', 0, 'fours', { hold: 0.45 }), ...riseFromFours('l', 0.75, 0.9)],
+    keys: () => [key('all_fours', 0, 'fours'), key('all_fours', 0.45, 'fours', { anchor: HAND_PARTS, carried: true }), ...riseFromFours('l', 0.75, 0.9)],
   },
 ]
 

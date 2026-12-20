@@ -33,11 +33,11 @@ if (!chromium) {
  */
 const SCENES = [
   { tag: 'rasteira', note: 'sweep: face first, the hands take it; rise from the face (C)', request: { cause: 'sweep', direction: [0, 1] }, fall: [0.08, 0.2, 0.3, 0.38, 0.48, 0.7, 1.1], rise: [0.3, 0.9, 1.4, 2.0, 2.6, 3.1, 3.6], onC: true },
-  { tag: 'nocaute-costas', note: 'knockout from the guard onto the back; rise from the back', request: { cause: 'knockout', direction: [0, -1] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [0.4, 1.0, 1.6, 2.1, 2.7, 3.2, 3.7] },
-  { tag: 'nocaute-lado', note: 'knockout from the guard onto the left side; rise from the side', request: { cause: 'knockout', direction: [1, -0.2] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [0.4, 1.0, 1.6, 2.1, 2.7, 3.2, 3.6] },
-  { tag: 'empurrao-tras', note: 'shove back: seated on the hands; rise from the seat', request: { cause: 'shove', direction: [0, -1], energy: 0.7 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.3, 0.8, 1.3, 1.8, 2.3, 2.7, 3.0] },
-  { tag: 'empurrao-lado', note: 'shove to the right: on the hip, the hand props it; rise from the hip', request: { cause: 'shove', direction: [-1, 0], energy: 0.9 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.3, 0.7, 1.1, 1.5, 1.9, 2.3, 2.7] },
-  { tag: 'esbarrao', note: 'a hard bump from the right: down on the left hip; rise from the hip', request: { cause: 'bump', direction: [1, 0.2], energy: 1 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.3, 0.7, 1.1, 1.5, 1.9, 2.3, 2.7] },
+  { tag: 'nocaute-costas', note: 'knockout from the guard onto the back; rise from the back', request: { cause: 'knockout', direction: [0, -1] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [0.4, 1.0, 1.6, 2.2, 2.8, 3.3, 3.9] },
+  { tag: 'nocaute-lado', note: 'knockout from the guard onto the left side; rise from the side', request: { cause: 'knockout', direction: [1, -0.2] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [0.4, 0.9, 1.4, 2.0, 2.5, 3.0, 3.4] },
+  { tag: 'empurrao-tras', note: 'shove back: seated on the hands; rise from the seat', request: { cause: 'shove', direction: [0, -1], energy: 0.7 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.3, 0.9, 1.5, 2.1, 2.7, 3.2, 3.6] },
+  { tag: 'empurrao-lado', note: 'shove to the right: on the hip, the hand props it; rise from the hip', request: { cause: 'shove', direction: [-1, 0], energy: 0.9 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.3, 0.8, 1.3, 1.9, 2.4, 2.9, 3.3] },
+  { tag: 'esbarrao', note: 'a hard bump from the right: down on the left hip; rise from the hip', request: { cause: 'bump', direction: [1, 0.2], energy: 1 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.3, 0.8, 1.3, 1.9, 2.4, 2.9, 3.3] },
 ]
 
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
@@ -94,7 +94,10 @@ const moment = async (tag, note) => {
       await clearDebug()
       await camera('first')
     }
-    await wait(350)
+    // three frames drawn with this camera (a loaded machine draws slower than any fixed wait: the print showed the frame before, in the room's own camera)
+    await run(() => void (/** @type {any} */ (window).__framesAt = /** @type {any} */ (window).__roomClock.frames + 3))
+    await until((w) => w.__roomClock.frames >= w.__framesAt, 30000)
+    await wait(100)
     const file = `${view === 'third' ? '3a' : '1a'}-${tag}.png`
     await tab.screenshot({ path: join(out, file) })
     prints.push({ file, note: `${view}: ${note}`, numbers })
@@ -115,13 +118,20 @@ const until = (test, timeout = 60000) =>
     test.toString(),
     { timeout, polling: 'raf' },
   )
-/** The page's clock (ms). */
-const now = () => run(() => performance.now())
-/** Waits until `seconds` after `start` (the page's ms) and prints the moment. @param {number} start @param {number} seconds @param {string} tag @param {string} note */
+/** The room's own clock (seconds): the frames' time while it runs (each frame's at most 0.1 s, `ROOM_SCALE` of it), held while it is paused (counted in the page, frame by frame, with the frames drawn). */
+const now = () => run(() => /** @type {any} */ (window).__roomClock.t)
+/** The room's clock runs at the frames' time (the play mode's bodies do not follow the room's slow motion). */
+const ROOM_SCALE = 1
+/** Waits until `seconds` of the room after `start` and prints the moment. @param {number} start @param {number} seconds @param {string} tag @param {string} note */
 const at = async (start, seconds, tag, note) => {
-  const left = start + seconds * 1000 - (await now())
-  if (left > 0) await wait(left)
-  const late = ((await now()) - start) / 1000
+  await run(([s, sec]) => void (/** @type {any} */ (window).__target = s + sec), [start, seconds])
+  // the room is held in the frame the time is reached (the page pauses it there, not a round trip later)
+  await until((w) => {
+    if (w.__roomClock.t < w.__target) return false
+    w.__testRoom.pause()
+    return true
+  }, 60000)
+  const late = (await now()) - start
   await moment(tag, `${note} (${late.toFixed(2)} s)`)
   return late
 }
@@ -135,6 +145,19 @@ try {
     if (w.__testRoom.paused) w.__testRoom.resume()
     w.__testRoom.environment.set({ nightFactor: 0, rain: 0, windX: 0, windZ: 0, windSpeed: 0, gust: 0, wetness: 0 })
   })
+  await run((scale) => {
+    const w = /** @type {any} */ (window)
+    const clock = { t: 0, last: performance.now(), frames: 0 }
+    w.__roomClock = clock
+    const tick = () => {
+      const at = performance.now()
+      if (!w.__testRoom.paused) clock.t += Math.min(0.1, (at - clock.last) / 1000) * scale
+      clock.last = at
+      clock.frames++
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }, ROOM_SCALE)
   await wait(1500)
   await run(() => /** @type {any} */ (window).__testRoom.bench('mannequin_area').act('play'))
   await run(async () => {

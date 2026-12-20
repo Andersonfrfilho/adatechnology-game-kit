@@ -3463,7 +3463,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         me.setStumble(null)
         playerStumble = null
         me.setDown(playerDownSource)
-        if (ends) me.setProne({ speed: 0, eye: PRONE_EYE * (me.skeleton.measures.stature / PRONE_EYE_STATURE) })
+        if (ends) me.setProne({ speed: 0, eye: PRONE_EYE * (me.skeleton.measures.stature / PRONE_EYE_STATURE), depth: 1, crouched: false })
         else options.slot.knocked?.({ away: [away[0], 0, away[1]], lieSeconds: downClipOf(me.skeleton, plan.down).animation.duration / plan.rate + plan.lie, blackout: false })
         return true
       }

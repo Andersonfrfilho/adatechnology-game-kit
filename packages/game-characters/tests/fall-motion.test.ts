@@ -198,6 +198,22 @@ describe('rise motion: the arms push', () => {
     for (const f of frames) for (const part of ['wristL', 'wristR', 'ankleL', 'ankleR', 'toesL', 'toesR']) expect(jointAt(f.posed, part)[1], `${id} ${part} at ${f.t.toFixed(2)}`).toBeGreaterThan(-0.005)
   }, 120000)
 
+  it.each(['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_right'])('%s: the body stays low on its way over onto the hands and knees (no pop up onto the feet first)', (id) => {
+    const animation = animationOf(id)
+    const fours = animation.keys.find((k) => !k.between && k.posture === 'all_fours')!
+    const frames = riseFrames(id)
+    // the highest of the keys up to the hands and knees (a seated head is up): in between, nothing goes over them
+    const keyFrames = animation.keys.filter((k) => !k.between && k.t <= fours.t).map((k) => frames.reduce((best, f) => (Math.abs(f.t - k.t) < Math.abs(best.t - k.t) ? f : best)))
+    const pelvis = Math.max(...keyFrames.map((f) => jointAt(f.posed, 'pelvis')[1]))
+    const head = Math.max(...keyFrames.map((f) => jointAt(f.posed, 'head')[1]))
+    for (const f of frames.filter((x) => x.t < fours.t)) {
+      // the pelvis never over that by more than 6 cm, the head by more than 15 cm (it lifts off the floor as the body rolls over onto the belly); straight from a hip to the hands and knees
+      // the body stood up on its feet: the pelvis 30 cm and the head 60 cm over both
+      expect(jointAt(f.posed, 'pelvis')[1], `${id} pelvis at ${f.t.toFixed(2)} s`).toBeLessThan(pelvis + 0.06)
+      expect(jointAt(f.posed, 'head')[1], `${id} head at ${f.t.toFixed(2)} s`).toBeLessThan(head + 0.15)
+    }
+  }, 120000)
+
   it('the half kneel puts the hand on the front thigh (the last push): the wrist within 12 cm of the thigh, above it', () => {
     for (const [id, side] of [['kneel_one_hand', 'L'], ['kneel_one_hand_m', 'R']] as const) {
       const solved = ground.posture(id)
