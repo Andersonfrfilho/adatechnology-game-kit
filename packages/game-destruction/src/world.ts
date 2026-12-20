@@ -4521,6 +4521,32 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /**
+   * The way what a blow at `hitW` (world; `c`, `q` the part's world frame) crushes out of `p` at a point of it (part frame) leaves it, when `p` is a member cast round
+   * its cage (`wornLocally`: a pillar, a beam, a pole); undefined for any other part. The member's own concrete either side of what is crushed confines it along its axis,
+   * the concrete over it (the member's weight and what it carries) keeps it from going up, and what the member bears on (a beam's wall) from going down: it leaves level
+   * through the side faces, out of the section, away from the blow, never along the axis, never up or down beyond what the blow's own way `dir` gives it (added by the
+   * caller; a block of a beam's underside sent down was driven into the wall block under it, both thrown at once, and the two pushed the beam's whole stack up), and never back against that way: a blow drives what it
+   * crushes on, so a block beside a round's path deeper in the member (a gap the rounds opened) goes aside and on, not back out of the face the round came in by. A point in line with the blow across the section goes out of
+   * the face nearest it, one in the middle of the section the blow's way; nothing up or along (zero) when that is all there is.
+   */
+  const memberHeading = (p: PartRT, c: Vec3, q: Quat, hitW: Vec3, dir: Vec3 | null): ((x: Vec3) => Vec3) | undefined => {
+    if (!wornLocally(p)) return undefined
+    const along = alongOf(p)
+    const hitL = toLocal(c, q, hitW)
+    const level = (local: Vec3): Vec3 | null => {
+      local[along] = 0
+      let w = rotateVec(q, local)
+      w[1] = 0
+      if (dir) w = vec.madd(w, dir, -Math.min(0, vec.dot(w, dir)) / Math.max(vec.dot(dir, dir), 1e-12))
+      return vec.length(w) > 1e-6 ? vec.normalize(w) : null
+    }
+    return (x) => {
+      const way = dir ? toLocal([0, 0, 0], q, dir) : ([0, 0, 0] as Vec3)
+      return level(vec.sub(x, hitL)) ?? level([x[0], x[1], x[2]]) ?? level(way) ?? [0, 0, 0]
+    }
+  }
+
+  /**
    * Unit-sized fragments of `cells` (part-local), thrown from `hitW`; the holes that fell on a unit stay on it as `marks`. `inner`: drawn in the colour of
    * the inside of the material (a brick knocked out of its plaster), not the part's paint.
    */
@@ -4536,9 +4562,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const laid = !!p.spec.units && p.spec.units.mortar !== p.spec.material
     // a covering that shatters (a ceramic tile on its floor or wall) does not come off in the blocks the world counts it by: each breaks into shards of sizes that vary
     const pieces: ReadonlyArray<UnitCell & { turn?: Quat; of?: Vec3 }> = shape === 'shard' && bondedPlate(o, p) ? cells.flatMap((cell) => shardsOfCell(cell, u, v)) : cells
+    const outOfSection = memberHeading(p, c, q, hitW, dir)
+    const member = !!outOfSection
     return pieces.map((cell, i) => {
       const cw = toWorld(c, q, cell.center)
-      const out = vec.normalize(vec.sub(cell.of ? toWorld(c, q, cell.of) : cw, hitW), [0, 1, 0])
+      const out = outOfSection ? outOfSection(cell.of ?? cell.center) : vec.normalize(vec.sub(cell.of ? toWorld(c, q, cell.of) : cw, hitW), [0, 1, 0])
       const dv = dir ? vec.normalize(vec.madd(out, dir, drive)) : out
       const k = speed * (0.6 + 0.8 * rnd())
       const marks = marksInBox(cell.center, cell.size, undefined, holes)
@@ -4547,7 +4575,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (laid) for (const a of [u, v]) size[a] = Math.max(size[a] * MIN_UNIT_SHARE, size[a] - MORTAR_JOINT)
       return {
         id: `${p.spec.id}#${tag}${i}`, part: p.spec.id, material: p.spec.material, shape, center: cw, size, rotation: cell.turn ? quat.mul(q, cell.turn) : q,
-        velocity: [dv[0] * k, dv[1] * k + 0.5 * rnd(), dv[2] * k], angularVelocity: bornSpin(cell.size, 8, rnd),
+        // (the lift a chip takes off a wall's face: none out of a member, whose concrete gives it no push up; the draw is kept so what follows draws as before)
+        velocity: [dv[0] * k, dv[1] * k + (member ? 0 : 0.5) * rnd(), dv[2] * k], angularVelocity: bornSpin(cell.size, 8, rnd),
         mass: (mass * faceArea(cell)) / total, ...(marks.length > 0 ? { marks } : {}), ...(inner && laid ? { unit: true } : inner ? { inner } : {}),
       }
     })
@@ -4565,6 +4594,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const faces = thinSidesOf(layer.def)
     const area = cells.reduce((sum, cell) => sum + cell.size[u] * cell.size[v], 0) * faces.length
     const count = Math.min(MAX_PLASTER_FLAKES, Math.ceil(area / PLASTER_FLAKE_AREA))
+    // off a member they leave through its faces, as its concrete does (`memberHeading`)
+    const heading = memberHeading(p, c, q, hitW, null)
     const out: Fragment[] = []
     for (let i = 0; i < count; i++) {
       const cell = cells[Math.floor(rnd() * cells.length)]!
@@ -4578,11 +4609,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       size[v] = 0.03 + 0.09 * rnd()
       size[p.thin] = layer.def.thickness
       const cw = toWorld(c, q, local)
-      const out0 = vec.normalize(vec.sub(cw, hitW), [0, 1, 0])
+      const out0 = heading ? heading(local) : vec.normalize(vec.sub(cw, hitW), [0, 1, 0])
       const k = speed * (0.4 + 0.9 * rnd())
       out.push({
         id: `${p.spec.id}#${tag}${i}`, part: p.spec.id, material: layer.def.material, shape: 'scrap', center: cw, size, rotation: q,
-        velocity: [out0[0] * k, out0[1] * k + 0.5 * rnd(), out0[2] * k], angularVelocity: bornSpin(size, 12, rnd),
+        velocity: [out0[0] * k, out0[1] * k + (heading ? 0 : 0.5) * rnd(), out0[2] * k], angularVelocity: bornSpin(size, 12, rnd),
         mass: layer.mat.density * size[0] * size[1] * size[2],
       })
     }

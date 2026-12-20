@@ -82,7 +82,9 @@ const BLAST_RADIUS = 6
 // of wall_column_0_0 curl a little less (`curlTurn`); every event, part status and hp the same
 // And again when the blocks a blow throws off a member's bars came to leave the bond zone round each bar on it (game-destruction `bondShells`): the blocks the
 // blast knocks out of the cast members fly as what is left of them round that concrete, which stays on the bars as lumps (`expose` lumps, the parts' mass)
-const RECORDED_BLAST_OUTCOME = '1f2a54aba10bb25fb08d23771da0e9a2bb542a9c'
+// And again when what a blow crushes out of a cast member came to leave it level through its side faces (game-destruction `memberHeading`): never up out of it,
+// never down into what it bears on, never back against the blow: the velocities of the chips thrown off the members change
+const RECORDED_BLAST_OUTCOME = '940c6410ec9f090139cf3dac1ea3df9751a9bdb3'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
