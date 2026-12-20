@@ -384,33 +384,131 @@ export type HurtHand = {
   reset(): void
 }
 
+/** Points along a capsule the hurt hand reads for skin in the trunk, and how many passes it pushes the place out by what it finds, and how deep it may leave (metres). */
+const SAMPLES = 6
+const REPAIR_PASSES = 6
+const REPAIR_WITHIN = 0.0005
+
 export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
   const solvers: { L?: pure.interaction.ReachSolver; R?: pure.interaction.ReachSolver } = {}
+  const shell = pure.interaction.bodyShellOf(skeleton)
   const target = new Float64Array(3)
-  const hand = new Float64Array(3)
-  const weight = Float64Array.of(1)
+  const targets = new Float64Array(15)
+  const weights = Float64Array.of(1, 0, 0, 0, 0)
+  const points = new Float64Array(15)
   let solved: Float64Array | null = null
+  const ref = (id: string): [number, number, number] => {
+    const j = skeleton.index.get(id)!
+    return [skeleton.reference[j * 3]!, skeleton.reference[j * 3 + 1]!, skeleton.reference[j * 3 + 2]!]
+  }
+  const armPosed = pure.createPosedSkeleton(skeleton)
+  const wanted = new Float64Array(3)
+  const outward = new Float64Array(3)
+  /** How deep the sphere of `radius` at `at` lies in the trunk, and in `outward` the unit way out of it there. */
+  const outOf = (sh: pure.interaction.BodyShell, trunk: pure.PosedSkeleton, at: Float64Array, radius: number): number => {
+    const d = pure.interaction.depthIn(sh, trunk, at[0]!, at[1]!, at[2]!, { torso: true }, radius)
+    if (d <= 0) return 0
+    for (let axis = 0; axis < 3; axis++) {
+      const lo = [at[0]!, at[1]!, at[2]!]
+      const hi = [at[0]!, at[1]!, at[2]!]
+      lo[axis] = lo[axis]! - 0.003
+      hi[axis] = hi[axis]! + 0.003
+      outward[axis] = pure.interaction.depthIn(sh, trunk, lo[0]!, lo[1]!, lo[2]!, { torso: true }, radius) - pure.interaction.depthIn(sh, trunk, hi[0]!, hi[1]!, hi[2]!, { torso: true }, radius)
+    }
+    const length = Math.hypot(outward[0]!, outward[1]!, outward[2]!)
+    if (length < 1e-9) outward.set([0, 0, 1])
+    else for (let axis = 0; axis < 3; axis++) outward[axis] = outward[axis]! / length
+    return d
+  }
+  /** The deepest skin of the forearm and the hand of `side` in the trunk of `trunk` (the arm posed in `arm`): its depth and the unit way out of the trunk there. */
+  const deepestOf = (side: 'L' | 'R', arm: pure.PosedSkeleton, trunk: pure.PosedSkeleton): { depth: number; out: Float64Array } => {
+    const o = side === 'L' ? 0 : 1
+    const c = shell.capsules
+    let depth = 0
+    for (const capsule of [2 + o, 4 + o]) {
+      const from = c[capsule * 4]!, to = c[capsule * 4 + 1]!
+      for (let k = 0; k <= SAMPLES; k++) {
+        const u = k / SAMPLES
+        const x = arm.position[from * 3]! + (arm.position[to * 3]! - arm.position[from * 3]!) * u
+        const y = arm.position[from * 3 + 1]! + (arm.position[to * 3 + 1]! - arm.position[from * 3 + 1]!) * u
+        const z = arm.position[from * 3 + 2]! + (arm.position[to * 3 + 2]! - arm.position[from * 3 + 2]!) * u
+        const r = c[capsule * 4 + 2]! + (c[capsule * 4 + 3]! - c[capsule * 4 + 2]!) * u
+        const d = pure.interaction.depthIn(shell, trunk, x, y, z, { torso: true }, r)
+        if (d <= depth) continue
+        depth = d
+        // the way out: against the gradient of the depth
+        for (let axis = 0; axis < 3; axis++) {
+          const e = [0, 0, 0]
+          e[axis] = 0.003
+          outward[axis] = pure.interaction.depthIn(shell, trunk, x - e[0]!, y - e[1]!, z - e[2]!, { torso: true }, r) - pure.interaction.depthIn(shell, trunk, x + e[0]!, y + e[1]!, z + e[2]!, { torso: true }, r)
+        }
+      }
+    }
+    const length = Math.hypot(outward[0]!, outward[1]!, outward[2]!)
+    if (length < 1e-9) outward.set([0, 0, 1])
+    else for (let axis = 0; axis < 3; axis++) outward[axis] = outward[axis]! / length
+    return { depth, out: outward }
+  }
+  /** The skin radius of the elbow and of the middle of the forearm of `side`, read from the shell's capsules (upper arms L, R, forearms L, R, hands L, R). */
+  const radiiOf = (side: 'L' | 'R'): [number, number, number, number, number] => {
+    const o = side === 'L' ? 0 : 1
+    const c = shell.capsules
+    return [c[(4 + o) * 4 + 3]!, c[o * 4 + 3]!, (c[(2 + o) * 4 + 2]! + c[(2 + o) * 4 + 3]!) / 2, (c[(4 + o) * 4 + 2]! + c[(4 + o) * 4 + 3]!) / 2, c[(2 + o) * 4 + 2]! + (c[(2 + o) * 4 + 3]! - c[(2 + o) * 4 + 2]!) * 0.85]
+  }
   return {
     reset: () => void (solved = null),
     reach(pose, posed, rest, place, w) {
       let solver = solvers[place.side]
       if (!solver) {
-        const palm = skeleton.index.get(`middleMCP${place.side}`)!
-        solver = pure.interaction.createReachSolver(skeleton, ARM_SLOTS(place.side), [{ joint: `wrist${place.side}`, at: [skeleton.reference[palm * 3]!, skeleton.reference[palm * 3 + 1]!, skeleton.reference[palm * 3 + 2]!] }])
-        solvers[place.side] = solver
+        const side = place.side
+        const elbow = ref(`elbow${side}`)
+        const wrist = ref(`wrist${side}`)
+        const palm = ref(`middleMCP${side}`)
+        // the palm goes to the place, resting ON the skin (its own skin's radius kept out of the trunk); the elbow, the middle of the forearm and of the hand keep their skin out of it too (the elbow closed over the ribs, the forearm across the stomach, never through it)
+        solver = pure.interaction.createReachSolver(
+          skeleton,
+          ARM_SLOTS(side),
+          [
+            { joint: `wrist${side}`, at: palm },
+            { joint: `elbow${side}`, at: elbow },
+            { joint: `elbow${side}`, at: [(elbow[0] + wrist[0]) / 2, (elbow[1] + wrist[1]) / 2, (elbow[2] + wrist[2]) / 2] },
+            { joint: `elbow${side}`, at: [elbow[0] + (wrist[0] - elbow[0]) * 0.85, elbow[1] + (wrist[1] - elbow[1]) * 0.85, elbow[2] + (wrist[2] - elbow[2]) * 0.85] },
+            { joint: `wrist${side}`, at: [(wrist[0] + palm[0]) / 2, (wrist[1] + palm[1]) / 2, (wrist[2] + palm[2]) / 2] },
+          ],
+          [0, 1, 2, 3, 4],
+        )
+        solvers[side] = solver
       }
+      const radii = radiiOf(place.side)
       pure.poseSkeleton(skeleton, pose, posed)
       carriedPoint(posed, skeleton.index.get(place.joint)!, place.at, target)
+      // the place on the skin as the shell draws it (the trunk's rings): the palm's own skin lies on it, not in it
+      for (let pass = 0; pass < REPAIR_PASSES; pass++) {
+        const d = outOf(shell, posed, target, radii[0]!)
+        if (d <= REPAIR_WITHIN) break
+        for (let c = 0; c < 3; c++) target[c] = target[c]! + outward[c]! * (d + REPAIR_WITHIN)
+      }
+      // `w` of the way from where the palm is to the place (not the angles blended: the blend of a guard arm and a hand on the belly passes through the trunk)
+      solver.pointsOf(pose, points)
+      for (let c = 0; c < 3; c++) targets[c] = points[c]! + (target[c]! - points[c]!) * w
+      wanted.set(targets.subarray(0, 3))
       const slots = Array.from(solver.slots)
-      const before = slots.map((slot) => pose[slot]!)
       // warm start: the arm where the last solve left it
       if (solved) slots.forEach((slot, i) => (pose[slot] = solved![i]!))
-      solver.solve(pose, target, weight, rest, undefined, 14)
+      // the trunk is the pose's (the arm's angles do not move it): its rings read the posed skeleton as it is now
+      const depthOf: pure.interaction.DepthOf = (x, y, z, k) => pure.interaction.depthIn(shell, posed, x, y, z, { torso: true }, radii[k]!)
+      solver.solve(pose, targets, weights, rest, depthOf, 80)
+      // what skin of the forearm or the hand still lies in the trunk pushes the place out, along the way out of the trunk there, until the arm lies on it (a few passes)
+      for (let pass = 0; pass < REPAIR_PASSES; pass++) {
+        pure.poseSkeleton(skeleton, pose, armPosed)
+        const deepest = deepestOf(place.side, armPosed, posed)
+        if (deepest.depth <= REPAIR_WITHIN) break
+        for (let c = 0; c < 3; c++) targets[c] = targets[c]! + deepest.out[c]! * (deepest.depth + REPAIR_WITHIN)
+        solver.solve(pose, targets, weights, rest, depthOf, 80)
+      }
       solved = Float64Array.from(slots.map((slot) => pose[slot]!))
-      solver.pointsOf(pose, hand)
-      const error = Math.hypot(hand[0]! - target[0]!, hand[1]! - target[1]!, hand[2]! - target[2]!)
-      slots.forEach((slot, i) => (pose[slot] = before[i]! + (pose[slot]! - before[i]!) * w))
-      return error
+      solver.pointsOf(pose, points)
+      return Math.hypot(points[0]! - wanted[0]!, points[1]! - wanted[1]!, points[2]! - wanted[2]!)
     },
   }
 }

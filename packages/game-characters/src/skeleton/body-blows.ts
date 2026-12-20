@@ -232,8 +232,14 @@ export const bodyHurtPlaceOf = (skeleton: Skeleton, place: BodyBlowPlace): { rea
   const across = blow.target === 'ribs' ? 0.7 : 0
   // the palm lies on the skin, half a hand's thickness out
   const skin = skeleton.measures.sections.hand.thickness / 2
-  const x = blow.side * across * half
-  const z = front * Math.sqrt(Math.max(0, 1 - across * across)) + skin
+  const surfaceX = blow.side * across * half
+  const surfaceZ = front * Math.sqrt(Math.max(0, 1 - across * across))
+  // out along the normal of the trunk's ellipse there (not straight ahead: over the ribs the skin turns away), so the palm lies on the skin and not in it
+  const normalX = surfaceX / (half * half)
+  const normalZ = surfaceZ / (front * front)
+  const normal = Math.hypot(normalX, normalZ) || 1
+  const x = surfaceX + (normalX / normal) * skin
+  const z = surfaceZ + (normalZ / normal) * skin
   const j = skeleton.index.get('lumbar')! * 3
   const at: [number, number, number] = [x - skeleton.reference[j]!, height - skeleton.reference[j + 1]!, z - skeleton.reference[j + 2]!]
   return { joint: 'lumbar', at, side: blow.target === 'stomach' ? 'R' : blow.side > 0 ? 'L' : 'R' }
