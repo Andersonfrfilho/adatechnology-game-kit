@@ -18,7 +18,7 @@ import { openRoomPage } from '../../tools/check-area/contact-sheet.mjs'
  *   setKickRoll(roll: (() => number) | null): void, setHandedness(hand: string): void, cast(id: string, temperament: string, style?: string, hand?: string): boolean,
  *   strikeReach(id: string): number, toggleBout(): void, npcOf(id: string): { leadSide: string },
  *   bout: { stage: string, fighters: Fighter[] },
- *   avatar: { root: { position: { x: number, z: number } }, eye(): { y: number }, guard(on: boolean): void, fight: { fistOf(id: string): { hand: string } | undefined, strike: string | null } },
+ *   avatar: { root: { position: { x: number, z: number } }, eye(): { y: number }, guard(on: boolean): void, fight: { fistOf(id: string): { hand: string, knuckle: ArrayLike<number> } | null, phasesOf(id: string): { impact: number } | null, strike: string | null } },
  * }} Play
  */
 /** @typedef {{ view?: unknown, paused: boolean, resume(): void, pause(): void, update(dt: number): void, look(from: number[], to: number[]): void, setDebugCamera(view: unknown): void, setCameraMode(mode: string): void, environment: { set(values: Record<string, number>): void }, bench(id: string): { act(id: string): void } }} Room */
@@ -48,6 +48,14 @@ const WHO = 'average_f'
 const prints = []
 /** @template A, R @param {(arg: A) => R | Promise<R>} fn @param {A} [arg] @returns {Promise<R>} */
 const run = (fn, arg) => tab.evaluate(fn, /** @type {A} */ (arg))
+/** Steps the room to the impact of blow `id` (its clip's contact key or impact event, read from the page), the stretch of the blow. @param {string} id */
+const toImpact = async (id) => {
+  const seconds = await run((who) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar.fight.phasesOf(who)?.impact ?? 0.3, id)
+  await frames(Math.max(1, Math.round(seconds * 60)))
+  return seconds
+}
+/** The knuckle of the hand strike `id` at its contact, in the body frame, per player hand: the mirror check at the end. @type {Record<string, Record<string, number[]>>} */
+const knuckles = {}
 /** @param {string} file @param {string} note @param {unknown} [numbers] */
 const shot = async (file, note, numbers) => {
   await tab.screenshot({ path: join(out, file) })
@@ -279,12 +287,13 @@ try {
     for (const player of /** @type {const} */ (['right', 'left'])) {
       await scenario(`${label}-${NAMES[player]}`, async () => {
         await hands(player, player === 'right' ? 'left' : 'right')
-        await comeAround(0, near, 1.3)
+        await comeAround(0, near, 1.1)
         await frames(60)
         const hand = await run((id) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar.fight.fistOf(id)?.hand, strike)
+        ;(knuckles[strike] ??= {})[player] = await run((id) => Array.from(/** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar.fight.fistOf(id)?.knuckle ?? []), strike)
         await run((id) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.act(id), strike)
-        await frames(Math.round(0.3 * 60))
-        await moment(`${label}-${NAMES[player]}`, `the ${label} of the ${NAMES[player]} player, 0.3 s after it is thrown (the ${hand} hand)`, ['top', 'side'], { hand }, true, `${NAMES[player].toUpperCase()} | ${label} | mao ${hand === 'L' || hand === 'left' ? 'esquerda' : 'direita'}`)
+        const impact = await toImpact(strike)
+        await moment(`${label}-${NAMES[player]}`, `the ${label} of the ${NAMES[player]} player at the impact, ${impact.toFixed(2)} s after it is thrown (the ${hand} hand)`, ['top', 'side'], { hand }, true, `${NAMES[player].toUpperCase()} | ${label} | mao ${hand === 'L' || hand === 'left' ? 'esquerda' : 'direita'}`)
         await frames(240)
       })
     }
@@ -302,8 +311,8 @@ try {
         const avatar = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar
         return avatar.fight.strike
       })
-      await frames(Math.round(0.35 * 60))
-      await moment(`circular-${NAMES[player]}`, `the roundhouse kick of the ${NAMES[player]} player, 0.35 s after it is thrown (${leg})`, ['top', 'side'], { clip: leg }, true, `${NAMES[player].toUpperCase()} | chute circular | ${leg}`)
+      if (leg) await toImpact(leg)
+      await moment(`circular-${NAMES[player]}`, `the roundhouse kick of the ${NAMES[player]} player at the impact (${leg})`, ['top', 'side'], { clip: leg }, true, `${NAMES[player].toUpperCase()} | chute circular | ${leg}`)
       await roll(null)
       await frames(180)
     })
@@ -318,8 +327,8 @@ try {
       await frames(60)
       await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.kick('front'))
       const leg = await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar.fight.strike)
-      await frames(Math.round(0.3 * 60))
-      await moment(`frontal-${NAMES[player]}`, `the front kick of the ${NAMES[player]} player (${leg})`, ['top', 'side'], { clip: leg }, true, `${NAMES[player].toUpperCase()} | chute frontal | ${leg}`)
+      if (leg) await toImpact(leg)
+      await moment(`frontal-${NAMES[player]}`, `the front kick of the ${NAMES[player]} player at the impact (${leg})`, ['top', 'side'], { clip: leg }, true, `${NAMES[player].toUpperCase()} | chute frontal | ${leg}`)
       await roll(null)
       await frames(180)
     })
@@ -336,13 +345,13 @@ try {
 
   // ---- 3c. the aim: high, straight and low (the player looks at the head, the chest, the belly), the jab of each hand ---------------------------------------------------------------------
   for (const player of /** @type {const} */ (['right', 'left'])) {
-    for (const [aim, h] of /** @type {const} */ ([['alta', 1.65], ['reta', 1.3], ['baixa', 0.75]])) {
+    for (const [aim, h] of /** @type {const} */ ([['alta', 1.65], ['reta', 1.3], ['baixa', 0.95]])) {
       await scenario(`mira-${aim}-${NAMES[player]}`, async () => {
         await hands(player, player === 'right' ? 'left' : 'right')
         await comeAround(0, near, h)
         await frames(60)
         await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.act('jab'))
-        await frames(Math.round(0.2 * 60))
+        await toImpact('jab')
         await moment(`mira-${aim}-${NAMES[player]}`, `the jab of the ${NAMES[player]} player aimed ${aim}`, ['side'], { aim, h }, true, `${NAMES[player].toUpperCase()} | jab mira ${aim.toUpperCase()}`)
         await frames(240)
       })
@@ -369,7 +378,7 @@ try {
     await hands('right', 'left', 'defensive')
     await squareUp(near + 0.1)
     await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.act('jab'))
-    await frames(Math.round(0.25 * 60))
+    await toImpact('jab')
     await moment('defesa-canhoto', 'the left-handed body defending the right-handed player jab', ['npcFront', 'side'], undefined, true, 'NPC CANHOTO (adulto) defendendo | jogador DESTRO jab')
     await frames(240)
   })
@@ -407,6 +416,15 @@ try {
   })
   if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)
   if (opened.errors.length) console.log(`canhoto: page errors: ${opened.errors.slice(0, 3).join(' | ')}`)
+  // the mirror in numbers: the knuckle of each hand blow at its contact, the right-handed player's against the left-handed one's with x negated (a southpaw is the mirror image of the orthodox)
+  for (const [strike, byPlayer] of Object.entries(knuckles)) {
+    const a = byPlayer.right
+    const b = byPlayer.left
+    if (!a || !b || a.length < 3 || b.length < 3) continue
+    const diff = [-b[0], b[1], b[2]].map((v, k) => Number((v - /** @type {number} */ (a[k])).toFixed(4)))
+    console.log(`canhoto: mirror ${strike}: destro knuckle ${a.map((v) => v.toFixed(3))} canhoto (x negated) ${[-b[0], b[1], b[2]].map((v) => v.toFixed(3))} difference ${diff}`)
+    prints.push({ file: '', note: `mirror of the ${strike} knuckle at the contact: destro against canhoto with x negated`, numbers: { destro: a, canhoto: b, difference: diff } })
+  }
   // a run of some scenarios (CT_ONLY) keeps the prints of the others
   const indexFile = join(out, 'index.json')
   /** @type {{ file: string, note: string, numbers?: unknown }[]} */
