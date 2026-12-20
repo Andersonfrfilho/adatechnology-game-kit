@@ -593,7 +593,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     floorAt: terrain.footAt,
     speedAt: terrain.walkFactorAt,
     start: arena.playerStart,
-    gaitsOf: () => avatar?.gaits?.() ?? null,
+    gaitsOf: () => {
+      const gaits = avatar?.gaits?.() ?? null
+      return gaits && bodyHeading?.()?.free && cameraMode === 'third' ? { walk: gaits.walk, run: gaits.run, crouchWalk: gaits.crouchWalk } : gaits
+    },
     crouchKeys: options.crouch?.keys, afterView: () => placeEye(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
     onSlam: (event) => slamPlayer(event),
     onFeet: (event) => {
@@ -1474,6 +1477,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   // ---------------------------------------------------------------------------------------------------------------------------------------
   const third: Required<ThirdPersonOptions> = { ...THIRD_PERSON_DEFAULTS, ...options.thirdPerson }
   let avatar: RoomAvatar | null = null
+  /** The facing of a body that turns away from the view in the third person (`viewControl.setBodyHeading`): null, the body faces the view. */
+  let bodyHeading: (() => { readonly yaw: number; readonly free: boolean } | null) | null = null
   let cameraMode: CameraMode = options.cameraMode ?? 'first'
   /** Crouched by a player module (`setAvatarState`); the crouch keys crouch too. */
   let crouchForced = false
@@ -1731,7 +1736,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // on a ladder the body is where the climb has it (the player's own feet stay on the ground under it), facing the ladder
     if (climb) avatar.root.position.set(climb.feet[0], climb.feet[1], climb.feet[2])
     else avatar.root.position.set(x, player.drawnFeet, z)
-    avatar.root.rotation.set(0, climbing.bodyYaw(seating.bodyYaw(player.yaw)) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
+    avatar.root.rotation.set(0, climbing.bodyYaw(seating.bodyYaw((cameraMode === 'third' ? bodyHeading?.()?.yaw : undefined) ?? player.yaw)) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
     avatarState.clipRate = scheduler.timeScale
     avatarState.foam = roomItems.bodyFoam()
     avatar.update(dt, avatarState)
@@ -5153,6 +5158,27 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     get cameraMode() {
       return cameraMode
+    },
+    viewControl: {
+      get keys() {
+        return player.keys
+      },
+      get walkIntent() {
+        return player.walkIntent
+      },
+      get yaw() {
+        return player.yaw
+      },
+      get pitch() {
+        return player.pitch
+      },
+      get thirdPerson() {
+        return cameraMode === 'third' && avatar !== null
+      },
+      turnBy: (pitch, yaw) => player.turnBy(pitch, yaw),
+      setBodyHeading(heading) {
+        bodyHeading = heading
+      },
     },
     metrics() {
       return { room: roomMetrics.sample(), module: moduleMetrics() }

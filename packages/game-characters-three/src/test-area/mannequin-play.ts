@@ -64,6 +64,8 @@ import type { FloorPlace, PlayPhase, PlayTimeline } from './mannequin-play-logic
 import { pairPlacesOf, pairStepsOf, stanceStepsOf } from './mannequin-pair'
 import type { PairWalker } from './mannequin-pair'
 import type { OffFrame } from './off-frame'
+import { createThirdFree } from './third-free'
+import type { ThirdFree, ThirdFreeView } from './third-free'
 import type { THREE_NS, Three } from '../three'
 
 /**
@@ -95,6 +97,8 @@ export type MannequinPlayerSlot = {
    * the third-person body stumbles by itself (`MannequinAvatar.setStumble`). A shove that fells the player is `knocked`, without the blackout.
    */
   shoved?(shove: { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly strength: number }): void
+  /** The room's view and body heading (`TestRoom.viewControl`): with it, Shift + a direction far from the front turns the body and runs there, and the middle button or Home brings the camera behind it (`third-free.ts`). */
+  readonly view?: ThirdFreeView
 }
 
 /** The bench's button (and Shift+L in play) that starts a bout of two bodies about (`MannequinPlay.toggleBout`), and stops it. */
@@ -2154,6 +2158,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   // ---- the bout: two bodies about fight until one is knocked out (`createMannequinBout`) ------------------------------------------------------------------------------------
   let bout: MannequinBout | null = null
   let boutWanted = false
+  let thirdFree: ThirdFree | null = null
   let boutBodies: Other[] = []
   let bouts = 0
   let hud: VitalsHud | null = null
@@ -2390,6 +2395,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       mouse.addEventListener('mousedown', mouseOf, true)
       cleanups.push(() => mouse.removeEventListener!('mousedown', mouseOf, true))
     }
+    if (options.slot.view) {
+      thirdFree = createThirdFree({ view: () => options.slot.view ?? null })
+      cleanups.push(thirdFree.attach())
+    }
     buildMarker()
   }
   const exit = (): void => {
@@ -2404,6 +2413,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     queue = []
     prewarmKeys.clear()
     for (const stop of cleanups.splice(0)) stop()
+    thirdFree = null
     for (const other of [...others, ...(pair?.bodies ?? [])]) disposeOther(other)
     others = []
     pair = null
@@ -3189,6 +3199,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (playerKnockedWay) fellPlayer()
     if (playerShoveFall) fellPlayerByShove()
     if (playerStumble && (playerStumble.t += dt) >= playerStumble.end) playerStumble = null
+    thirdFree?.step(dt, Math.min(Infinity, ...others.map((other) => Math.hypot(other.place.x - player.x, other.place.z - player.z))), playerStumble !== null || avatar?.down === true)
     if (boutWanted && queue.length === 0) {
       boutWanted = false
       startBout()

@@ -531,6 +531,24 @@ export interface SpawnedObject {
   movable: boolean
 }
 
+/**
+ * What a player body needs to walk freely in the third person (owner, 2026-12-20): the keys and the way they ask to go, the view to turn, and the body's facing. Without a heading the body
+ * faces where the view looks; with one (`setBodyHeading`) it faces `yaw` (the view's convention: 0 looks down -z, positive to the left) in the third person, and, while `free`, walks at the
+ * gait's full speed whichever way it goes (its slower backward and sideways gaits are for a body that backs away facing the view).
+ */
+export interface RoomViewControl {
+  readonly keys: ReadonlySet<string>
+  /** Where the keys ask to go on the floor: a unit `[x, z]` in the world, or `[0, 0]`. */
+  readonly walkIntent: readonly [number, number]
+  readonly yaw: number
+  readonly pitch: number
+  readonly thirdPerson: boolean
+  /** Turns the view by radians that do not come back on their own (`Player.turnBy`). */
+  turnBy(pitch: number, yaw: number): void
+  /** The body's heading each frame (null: the view's), or null to take it off. */
+  setBodyHeading(heading: (() => { readonly yaw: number; readonly free: boolean } | null) | null): void
+}
+
 export interface TestRoom {
   /** The room's sound engine, or `null` in a silent room. */
   readonly audio: AudioEngine | null
@@ -808,6 +826,8 @@ export interface TestRoom {
   /** The over-the-shoulder view as it is now (`setThirdPerson`). */
   readonly thirdPerson: Readonly<Required<ThirdPersonOptions>>
   readonly cameraMode: CameraMode
+  /** The view and the body's facing for a body that turns away from the view in the third person (`RoomViewControl`): a page hands it to the mannequin's play mode. */
+  readonly viewControl: RoomViewControl
   /** Room counters and the active module's metrics, read now. */
   /**
    * Shakes the camera for the render that follows, by the shake of the effects world, and answers the function that puts it back. The room's own loop
