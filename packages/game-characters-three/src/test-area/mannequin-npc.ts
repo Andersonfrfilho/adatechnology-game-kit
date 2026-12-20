@@ -176,7 +176,8 @@ export type BlowNews = {
 /**
  * What the body answers a blow with. It answers only a blow it sees, that reaches it, and that is slower than its reaction time (`duelReactionOf` for its skill: 0.15 s
  * trained, 0.22 s untrained); then the defence it can have in place before the contact (reaction, the hands going up when the guard is not up, the move: `duelMoveOf`, 0.2 s the block
- * and 0.32 s the dodge): a fighter by its style first, the other when only that one is in time; a defensive body blocks; an untrained one takes it.
+ * and 0.32 s the dodge): a fighter by its style first, the other when only that one is in time; a defensive body blocks; an untrained one takes it, and takes every kick as well (decision of the
+ * 2026-12-20 review: hands down, no guard, it reads neither; `DEFENCE_READING.untrained` is the defensive body's skill).
  */
 export const defenceOf = (casting: Casting, news: BlowNews): Defence => {
   if (!news.sees || !news.inReach) return 'receive'

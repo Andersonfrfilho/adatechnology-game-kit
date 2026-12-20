@@ -182,11 +182,11 @@ export type MannequinNpcState = {
   readonly low: number
   /**
    * Kicks (owner, 2026-12-19: "chutes"): the defence it met the player's last kick with (`pure.KickDefence`), how much of its check or lifted foot shows, the place of a kick it is taking, whether it
-   * is down after a sweep (`fall`, `lie`, `rise`), its own kick playing (how far its foot stops short of where it goes, metres), the last one's outcome, and whether its fall's ground clips are there (`fallReady`).
+   * is down after a sweep (`fall`, `lie`, `rise`), its own kick playing (how far its foot stops short of where it goes, metres), the last one's outcome, whether its fall's ground clips are there (`fallReady`) and whether its step back's clip is (`backReady`).
    */
   /** Its vitals in a fight (`createFightVitals`): every blow of the player that lands or is blocked counts; at zero health or full stun it is knocked out (`kick.down` then plays the knockout's fall). */
   readonly vitals: MannequinVitals
-  readonly kick: { readonly met: pure.KickDefence | null; readonly check: number; readonly kicked: pure.KickPlace | null; readonly down: 'fall' | 'lie' | 'rise' | null; readonly kicking: string | null; readonly shortBy: number; readonly last: OwnKickBlow | null; readonly fallReady: boolean }
+  readonly kick: { readonly met: pure.KickDefence | null; readonly check: number; readonly kicked: pure.KickPlace | null; readonly down: 'fall' | 'lie' | 'rise' | null; readonly kicking: string | null; readonly shortBy: number; readonly last: OwnKickBlow | null; readonly fallReady: boolean; readonly backReady: boolean }
 }
 
 /** What a body's own kick came to at its contact: where it went on the player, how far the foot was from it, and `landed`, `blocked` (the player's low guard) or `missed`. */
@@ -438,7 +438,6 @@ const DOWN_BLEND = 0.08
 const KICK_EVERY = 3
 /** The steps a body meets a kick with: one back (centimetres, `step:`), and out to a side (`aside:`). */
 const KICK_BACK_STEP = 30
-const KICK_SLIP_STEP = 35
 /**
  * A body in reach of a kick of its own: the player's trunk at most this far past the kick's contact point (the leg straightens and the body glides in: `KICK_GLIDE`), or this far inside it (the body
  * glides out: the leg cannot pull the foot back at the height of the trunk with the hip near the end of its flexion, 120 degrees, S8), metres. Past it, half the glide; inside it, less than
@@ -1238,7 +1237,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (npc.checkPose) return
       npc.checkPose = pure.kickCheckPoseOf(other.skeleton, lead, lead, pure.createPose(other.skeleton))
     })
-    for (const id of [`step:${-KICK_BACK_STEP}`, `aside:${KICK_SLIP_STEP}`, `aside:${-KICK_SLIP_STEP}`] as const) npc.clips.want(id)
+    // the step back is the one clip a kick's defence waits for (nothing is read as a sideways step): asked as one that waits and then wanted, which puts it at the front of the queue
+    npc.clips.later(`step:${-KICK_BACK_STEP}`)
+    npc.clips.want(`step:${-KICK_BACK_STEP}`)
     if (npc.casting.temperament === 'fighter') for (const kind of ['front', 'round'] as const) askKick(other.skeleton, pure.kickClipId(kind, rear, lead))
   }
   /** The player's kick clips (its guard is orthodox: `PLAYER_LEAD`), asked as its body is made; `then` as each one's keys are there. */
@@ -1286,7 +1287,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /**
    * The player's kick `id` was thrown, `toContact` seconds from its contact: it goes for the trunk (the ribs with the roundhouse, the thigh looking down, the loaded foot with the sweep) of the body in
-   * reach, which meets it if it sees it in time (`pure.kickDefenceOf`: the forearm, the shin raised, a step back or aside, the foot lifted) or takes it.
+   * reach, which meets it if it sees it in time (`pure.kickDefenceOf`: the shin raised, a step back, the foot lifted; the forearm when the clip it needs is not there yet) or takes it.
    */
   const kickStruck = (id: string, toContact: number): void => {
     const me = avatar
@@ -1310,13 +1311,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const reaction = pure.interaction.duelReactionOf(skillOf(npc.casting.temperament)) + (armed ? 0 : UNARMED_EXTRA)
     const busy = npc.attack !== null || npc.kick !== null || npc.down !== null || npc.kicked !== null
     // it reads the kick and answers it by what it is (`pure.kickDefenceOf`); chance is only its failing (its skill's error and reaction time, `pure.DEFENCE_READING`)
-    let defence: pure.KickDefence = !seen || busy ? 'take' : pure.kickDefenceOf(thrown.kind, target, roll(), { ...pure.defenceReadingOf(skillOf(npc.casting.temperament)), reaction }, toContact)
+    // an untrained body (hands down, no guard to raise: `defenceOf` takes every punch too) takes every kick the same: `DEFENCE_READING.untrained` is the reading of the defensive one (its skill), not a licence for the untrained to read kicks it does not read punches
+    let defence: pure.KickDefence = !seen || busy || npc.casting.temperament === 'untrained' ? 'take' : pure.kickDefenceOf(thrown.kind, target, roll(), { ...pure.defenceReadingOf(skillOf(npc.casting.temperament)), reaction }, toContact)
     // a defence it cannot make now (its step's clip, its check's pose not there yet) is the forearm when the kick goes for the trunk, else nothing
     if (defence === 'check' || defence === 'lift') {
       if (!npc.checkPose) defence = target === 'trunk' || target === 'ribs' ? 'forearm' : 'take'
-    } else if (defence === 'back' || defence === 'slip') {
-      const step: StepPlanId = defence === 'back' ? `step:${-KICK_BACK_STEP}` : `aside:${-pure.kickSideOn(thrown.side) * KICK_SLIP_STEP}`
-      if (npc.turn || npc.back || npc.advance || !startRun(other, npc, step, 'advance')) defence = target === 'trunk' || target === 'ribs' ? 'forearm' : 'take'
+    } else if (defence === 'back') {
+      if (npc.turn || npc.back || npc.advance || !startRun(other, npc, `step:${-KICK_BACK_STEP}`, 'advance')) defence = target === 'trunk' || target === 'ribs' ? 'forearm' : 'take'
     }
     npc.kickMet = { n: playerKick.n, defence, at: clock + reaction, until: clock + toContact + LOW_HOLD }
     npc.outcome = null
@@ -1343,7 +1344,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       answeredBlow(npc, 'block')
       return
     }
-    if (npc && (met === 'back' || met === 'slip' || met === 'lift')) {
+    if (npc && (met === 'back' || met === 'lift')) {
       kickCount.dodged++
       dodged++
       answeredBlow(npc, 'dodge')
@@ -3437,7 +3438,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         combo: npc.combo?.id ?? null,
         low: npc.low,
         vitals: vitalsOf(npc.vitals),
-        kick: { met: npc.kickMet?.defence ?? null, check: npc.check, kicked: npc.kicked?.place ?? null, down: npc.down?.phase ?? null, kicking: npc.kick?.id ?? null, shortBy: npc.kick?.shortBy ?? 0, last: npc.lastKick, fallReady: npc.fallRate > 0 },
+        kick: { met: npc.kickMet?.defence ?? null, check: npc.check, kicked: npc.kicked?.place ?? null, down: npc.down?.phase ?? null, kicking: npc.kick?.id ?? null, shortBy: npc.kick?.shortBy ?? 0, last: npc.lastKick, fallReady: npc.fallRate > 0, backReady: npc.clips.clip(`step:${-KICK_BACK_STEP}`) !== null },
       }
     },
     kick,

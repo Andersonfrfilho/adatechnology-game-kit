@@ -4,6 +4,7 @@ import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
+import type { MannequinAvatar } from '../src/test-area/mannequin-avatar'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
@@ -67,7 +68,7 @@ describe('the dodge of a fighter', () => {
   }
 
   it('starts at the blow\'s set-up: the head is off the line before the contact, all the way off it at the contact', async () => {
-    const { play, frames, settle, standAt, squareUp } = open()
+    const { room, play, frames, settle, standAt, squareUp } = open()
     play.enter()
     await settle()
     const id = 'average_f'
@@ -88,6 +89,9 @@ describe('the dodge of a fighter', () => {
     const dodged = play.fight.dodged
     const hits = play.fight.hits
     expect(play.act('jab')).toBe(true)
+    // the player faces the body: the player's left hand is on the body's right (-x); the outside of that fist is further right
+    const hand = (room.avatar as unknown as MannequinAvatar).fight.fistOf('jab')!.hand
+    const outward = hand === 'L' ? -1 : 1
     let onset = -1
     let contact = -1
     let atContact = 0
@@ -95,8 +99,8 @@ describe('the dodge of a fighter', () => {
     let peak = 0
     frames(120, (frame) => {
       const at = headOf()
-      // sideways, in the body's own frame
-      const off = Math.abs(at[0] - rest[0])
+      // sideways in the body's own frame (+x its left), counted toward the outside of the fist: positive when the head goes off the line away from the hand, negative when it goes into it
+      const off = (at[0] - rest[0]) * outward
       peak = Math.max(peak, off)
       if (onset < 0 && off > 0.02) onset = frame / 60
       if (contact < 0 && play.fight.hits > hits) {

@@ -237,7 +237,7 @@ describe('kicks in a fight', () => {
   }, 30000)
 
   it('meets each kick with what fits it, and lets the share declared through', () => {
-    expect(pure.kickDefencesOf('front', 'trunk')).toEqual(['forearm', 'check', 'back', 'slip'])
+    expect(pure.kickDefencesOf('front', 'trunk')).toEqual(['check', 'back', 'forearm'])
     expect(pure.kickDefencesOf('round', 'thigh')).toContain('check')
     expect(pure.kickDefencesOf('round', 'ribs')).not.toContain('check')
     expect(pure.kickDefencesOf('sweep', 'foot')).toEqual(['lift', 'back'])

@@ -102,8 +102,10 @@ describe('kicks in the play mode', () => {
     await settle()
     const id = 'tall_m'
     expect(play.cast(id, 'fighter', 'block')).toBe(true)
-    // its step clips are solved a few samples a frame: the step back is there only after some seconds, and without it the body falls back on the forearm
-    frames(1500)
+    // its step back is solved a few samples a frame, asked first of its clips: wait for it (bounded), without it the body falls back on the forearm
+    const ready = frames(1500, () => play.npcOf(id)!.kick.backReady)
+    expect(play.npcOf(id)!.kick.backReady).toBe(true)
+    console.log(`kicks: ${id}'s step back was ready after ${(ready / 60).toFixed(1)} s`)
     // the body reads the kick and answers it by what it is (`pure.kickAnswerOf`), not by a draw: a roll above its error (0.99) only means it did not misread it
     const cases: [pure.KickDefence, 'front' | 'round'][] = [
       ['check', 'front'],
@@ -141,6 +143,25 @@ describe('kicks in the play mode', () => {
       // its counter and its guard settle before the next
       frames(150, () => standAt(id, 1.4))
     }
+  }, 300000)
+
+  it('before its step back is solved a fighter meets the round kick with the forearm: the fall back of the contract', async () => {
+    const { play, frames, settle, standAt, guard } = open()
+    play.enter()
+    await settle()
+    const id = 'tall_m'
+    expect(play.cast(id, 'fighter', 'block')).toBe(true)
+    frames(5)
+    // nothing waited for: the clip is not there yet
+    expect(play.npcOf(id)!.kick.backReady).toBe(false)
+    play.setKickRoll(() => 0.99)
+    standAt(id, 1.0)
+    guard(true)
+    frames(30, () => standAt(id, 1.0))
+    guard(false)
+    expect(play.kick('round')).toBe(true)
+    frames(40)
+    expect(play.npcOf(id)!.kick.met).toBe('forearm')
   }, 300000)
 
   it('a sweep takes a body standing on the swept foot down to the floor in about 0.27 s (the pelvis under 45% of its stature), and it gets up', async () => {

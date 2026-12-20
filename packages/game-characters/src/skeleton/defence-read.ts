@@ -1,4 +1,5 @@
 import type { SkillLevel } from './animation-catalogue'
+import duelTiming from './clips/duel-timing.json'
 import type { KickKind } from './kicks'
 
 /**
@@ -12,10 +13,10 @@ import type { KickKind } from './kicks'
 /** A body's reading of a blow: the time it needs to react to it (seconds) and the share of blows it misreads or fumbles (0 to 1). */
 export type DefenceReading = { readonly reaction: number; readonly error: number }
 
-/** The reading of each skill (declared; the reaction times are the duel data's: `duel-timing.json`). */
+/** The reading of each skill: the one place the reaction time and the error of a skill are declared (the reactions are the duel data's: `duel-timing.json`; `duelReactionOf` and the bout's misreading read them from here). */
 export const DEFENCE_READING: Readonly<Record<SkillLevel, DefenceReading>> = Object.freeze({
-  trained: { reaction: 0.15, error: 0.1 },
-  untrained: { reaction: 0.22, error: 0.45 },
+  trained: { reaction: duelTiming.reaction.trained.ms / 1000, error: 0.1 },
+  untrained: { reaction: duelTiming.reaction.untrained.ms / 1000, error: 0.45 },
 } as Record<SkillLevel, DefenceReading>)
 
 /** The reading of a body of `skill`. */

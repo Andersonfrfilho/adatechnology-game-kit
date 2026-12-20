@@ -6,7 +6,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
  * pelvis and the legs, which the fighter's stance holds in place (its feet stay planted), so the head leaves the line by the trunk: lumbar and thoracic lateral flexion, on top of whatever the body plays.
  */
 
-/** The lateral flexion of the trunk at the full slip (degrees, shared by the lumbar and the thoracic joint: each has 15 either way). */
+/** The lateral flexion of the trunk at the full slip (degrees, shared by the lumbar and the thoracic joint; each held to its own range). */
 export const SLIP_LEAN = 18
 
 /** A slip begun: to which side of the body (+1 its left), when the blow's set-up was seen (the mode's clock, seconds), the seconds from it to the contact, and what the body reads with. */
@@ -18,14 +18,26 @@ export type SlipLayer = {
 }
 
 export const createSlipLayer = (skeleton: pure.Skeleton): SlipLayer => {
-  const lumbar = pure.poseSlot(skeleton, 'lumbar', 'lateralFlexion')
-  const thoracic = pure.poseSlot(skeleton, 'thoracic', 'lateralFlexion')
+  const posed = pure.createPosedSkeleton(skeleton)
+  const head = skeleton.index.get('head')! * 3
+  const trunk = ['lumbar', 'thoracic'].map((joint) => {
+    const i = skeleton.index.get(joint)!
+    const k = skeleton.defs[i]!.axes.findIndex((axis) => axis.name === 'lateralFlexion')
+    return { slot: pure.poseSlot(skeleton, joint, 'lateralFlexion'), lo: skeleton.min[i * 3 + k]!, hi: skeleton.max[i * 3 + k]! }
+  })
+  // the sign that bends the trunk toward the body's left (+x) on this skeleton: measured, the joints' own convention (as the duel's `leftwardSign`), not assumed
+  const at = (bend: number): number => {
+    const pose = pure.createPose(skeleton)
+    for (const joint of trunk) pose[joint.slot] = bend
+    pure.poseSkeleton(skeleton, pose, posed)
+    return posed.position[head]!
+  }
+  const leftward = at(10) >= at(0) ? 1 : -1
   return {
     lay(shown, slip, now) {
       const weight = pure.slipWeightOf(slip.reading, slip.toContact, now - slip.since)
       if (weight <= 0) return 0
-      shown[lumbar] = shown[lumbar]! + (slip.side * SLIP_LEAN * weight) / 2
-      shown[thoracic] = shown[thoracic]! + (slip.side * SLIP_LEAN * weight) / 2
+      for (const joint of trunk) shown[joint.slot] = Math.max(joint.lo, Math.min(joint.hi, shown[joint.slot]! + (slip.side * leftward * SLIP_LEAN * weight) / 2))
       return weight
     },
   }

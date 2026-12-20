@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { DEFENCE_READING, SLIP_HOLD, SLIP_RETURN, defenceReadingOf, guardAnswerOf, guardRaisedOf, kickAnswerOf, kickDefenceOf, readingOutcomeOf, slipWeightOf } from '../src/skeleton/index'
+import { DEFENCE_READING, SLIP_HOLD, SLIP_RETURN, defenceReadingOf, guardAnswerOf, guardRaisedOf, kickAnswerOf, kickDefenceOf, kickDefencesOf, readingOutcomeOf, slipWeightOf } from '../src/skeleton/index'
+import { duelReactionOf } from '../src/skeleton/interaction/index'
 
 /**
  * The defence picked by reading the blow, not drawn (owner, 2026-12-20): a punch to the head is met with the guard up, one to the body with the elbows down, a kick with the shin raised or a step back,
@@ -82,5 +83,24 @@ describe('the slip begins with the blow\'s set-up', () => {
   })
   it('a blow read too late (the contact within the reaction) is not slipped', () => {
     for (const seen of [0, 0.05, 0.1, 0.2]) expect(slipWeightOf(trained, trained.reaction, seen)).toBe(0)
+  })
+})
+
+describe('one source for the reading', () => {
+  it('the duel\'s reaction time is the reading\'s, for every skill (review 2026-12-20: three copies of the numbers)', () => {
+    for (const skill of ['trained', 'untrained'] as const) expect(duelReactionOf(skill)).toBe(DEFENCE_READING[skill].reaction)
+    expect(DEFENCE_READING.trained.reaction).toBeCloseTo(0.15, 9)
+    expect(DEFENCE_READING.untrained.reaction).toBeCloseTo(0.22, 9)
+  })
+  it('what a kick is read as is one of the defences listed for it, never the forearm (the caller\'s fall back) and never a slip', () => {
+    for (const kind of ['front', 'side', 'round', 'sweep'] as const)
+      for (const target of ['trunk', 'ribs', 'thigh', 'foot'] as const) {
+        const answer = kickAnswerOf({ kind, target })
+        expect(answer).not.toBe('forearm')
+        expect(answer as string).not.toBe('slip')
+        expect(kickDefencesOf(kind, target)).toContain(answer)
+        expect(kickDefencesOf(kind, target) as readonly string[]).not.toContain('slip')
+        expect(kickDefencesOf(kind, target).find((defence) => defence !== 'forearm')).toBe(answer)
+      }
   })
 })

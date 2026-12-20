@@ -205,17 +205,21 @@ export const weightOnFootOf = (skeleton: Skeleton, posed: PosedSkeleton, side: S
 // ---- the defence ----------------------------------------------------------------------------------------------------------------------------------------------------------
 
 /**
- * How a body meets a kick: the forearm over the trunk or the ribs (`forearm`, the low guard), the shin raised in its way (`check`: the front kick and the low kicks), a step back out of its
- * reach (`back`), a step out to the side of it (`slip`), the foot lifted off the floor from a sweep (`lift`), or nothing (`take`).
+ * How a body meets a kick: the shin raised in its way (`check`: the front kick and the low kicks), a step back out of its reach (`back`), the foot lifted off the floor from a sweep (`lift`), the
+ * forearm over the trunk or the ribs (`forearm`, the low guard: never what `kickAnswerOf` reads, only the fall back of the body whose check or step clip is not ready yet), or nothing (`take`).
+ * A kick is not slipped: the head cannot leave a leg's line as it leaves a fist's.
  */
-export type KickDefence = 'forearm' | 'check' | 'back' | 'slip' | 'lift' | 'take'
+export type KickDefence = 'forearm' | 'check' | 'back' | 'lift' | 'take'
 
-/** The defences that meet a kick of `kind` at `target`, the likeliest first (declared from how a fighter is taught to meet each one). */
+/**
+ * The defences that can meet a kick of `kind` at `target`, the likeliest first (declared from how a fighter is taught to meet each one). `kickAnswerOf` picks the first that is not the `forearm`:
+ * the forearm is listed as the answer when the others are not ready (the caller's fall back), never read.
+ */
 export const kickDefencesOf = (kind: KickKind, target: KickTarget): readonly KickDefence[] => {
   if (kind === 'sweep') return ['lift', 'back']
   if (target === 'thigh') return ['check', 'back']
-  if (kind === 'front') return ['forearm', 'check', 'back', 'slip']
-  return ['forearm', 'back', 'slip']
+  if (kind === 'front') return ['check', 'back', 'forearm']
+  return ['back', 'forearm']
 }
 
 /** The share of kicks an untrained body lets through by misreading them (`DEFENCE_READING.untrained.error`); a trained one's is `DEFENCE_READING.trained.error`. */
