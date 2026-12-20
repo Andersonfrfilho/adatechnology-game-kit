@@ -72,10 +72,12 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // `standingAbove`): other stresses on its worn pillars
 // and when a blast came to crush a solid member cast in blocks by the work of its wave on the face toward it (game-destruction `crushMember` with `WaveWork.shock`),
 // not to empty every layer behind a disc of fixed reach (`blastUnits`): other blocks out of the pillars and beams the charge reaches
+// and when the blocks of a cast member came to be as deep as they are wide across it (game-destruction `unitDepth`) and its far face to spall by UFC 3-340-02
+// §4-55 (`concreteSpall`): other blocks out of the pillars and beams, other holes and chips of the rounds
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, '9c6cd182ac6eb48541481d8ad2ccd904d8699d08c831be827be44f0f8a149226'],
-    ['sobrado', 2, 'f4045c870d8a227fbdb066681328ab043492128f066d680b5ae0e765bd63efbd'],
+    ['single_storey_a', 1, '36202407c74a838c20bd66f7bcb7c185d2a0e670acd221e5052b3f7937140ee6'],
+    ['sobrado', 2, 'd2f7723ce5f305d7fc5b56cba2eb17f7e736544c8d6aefe828717952b334dc2f'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)
