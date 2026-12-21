@@ -3406,6 +3406,26 @@
       "triangles": 47586,
       "materials": 7
     },
+    "characters/mannequin-gpu:average_m:level-0": {
+      "draws": 2,
+      "triangles": 54028,
+      "materials": 2
+    },
+    "characters/mannequin-gpu:average_m:level-1": {
+      "draws": 2,
+      "triangles": 5180,
+      "materials": 2
+    },
+    "characters/mannequin-gpu:average_m:level-2": {
+      "draws": 2,
+      "triangles": 1532,
+      "materials": 2
+    },
+    "characters/mannequin-gpu:average_m:level-3": {
+      "draws": 2,
+      "triangles": 480,
+      "materials": 2
+    },
     "characters/mannequin:full_f:skin_translucent": {
       "draws": 126,
       "triangles": 71672,

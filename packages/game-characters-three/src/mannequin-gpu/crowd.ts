@@ -9,7 +9,7 @@ import type { THREE_NS, Three } from '../three'
 import { startBake, trainingPosesOf } from './bake'
 import type { BakedMannequin, MannequinClothes } from './bake'
 import { createSkinnedBatch } from './batch'
-import type { SkinnedBatch } from './batch'
+import type { BatchView, SkinnedBatch } from './batch'
 
 /**
  * Many mannequins drawn on the GPU (spec of the hordes, 2026-12-20): batches per kind of body (a skeleton, its hair and its extra clips), each body a row of bones. A body is added once
@@ -40,7 +40,7 @@ export type MannequinCrowdOptions = {
   readonly sliceMs?: number
 }
 
-export type CrowdKindStats = { readonly bodies: number; readonly batches: number; readonly vertices: number; readonly triangles: number; readonly bones: number; readonly fit: BakedMannequin['fit']; readonly bakeMs: number; readonly longestSliceMs: number }
+export type CrowdKindStats = { readonly bodies: number; readonly batches: number; readonly vertices: number; readonly triangles: number; readonly levelTriangles: readonly number[]; readonly perLevel: readonly number[]; readonly bones: number; readonly fit: BakedMannequin['fit']; readonly bakeMs: number; readonly longestSliceMs: number }
 
 export type MannequinCrowd = {
   /** Starts the bake of this kind off the frame; resolves when it is done. */
@@ -50,10 +50,14 @@ export type MannequinCrowd = {
   /** Takes the body out: the last body of its batch takes its row (its handle changes with it). */
   remove(body: CrowdBody): void
   set(body: CrowdBody, posed: skinning.BonePose, place: skinning.BodyPlace): void
-  commit(): void
+  /** Hands the frame's bones to the GPU, each body at the level of detail of its distance to `view` (the camera; none: every body at the full mesh). */
+  commit(view?: BatchView | null): void
   /** Shows or hides every batch (the rich bodies drawn instead, for a comparison). */
   setVisible(visible: boolean): void
   readonly drawCalls: number
+  /** Triangles drawn by the last commit, and bytes of bones the last frame sent to the GPU. */
+  readonly triangles: number
+  readonly uploadedBytes: number
   /** False once a batch drew on a renderer without WebGL2. */
   readonly supported: boolean
   readonly kinds: readonly CrowdKindStats[]
@@ -107,9 +111,10 @@ export const bakeOf = (THREE: Three, skeleton: pure.Skeleton, look: CrowdLook, o
   byLook.set(key, entry)
   if (options.now) {
     const t0 = performance.now()
-    while (run.phase !== 'fit' && run.phase !== 'done') run.step()
-    if (run.phase === 'fit') run.takeFit(skinning.fitSkinWeights(run.fitJob()))
-    run.step()
+    while (run.phase !== 'done') {
+      if (run.phase === 'fit') run.takeFit(skinning.fitSkinWeights(run.fitJob()))
+      else run.step()
+    }
     entry.baked = run.baked
     entry.ms = entry.longestSliceMs = performance.now() - t0
     resolve()
@@ -202,7 +207,7 @@ export const createMannequinCrowd = (THREE: Three, scene: () => THREE_NS.Object3
       let batch = entry.batches.findIndex((b) => b.bodies.length < b.batch.max)
       if (batch < 0) {
         const made = createSkinnedBatch(THREE, entry.bake.baked, Math.min(maxRows, entry.capacity), { releaseGeometry: releaseOf(entry.bake) })
-        entry.bake.users.add(made.mesh.geometry)
+        for (const level of made.levels) entry.bake.users.add(level.geometry)
         made.mesh.visible = visible
         scene()?.add(made.mesh)
         batch = entry.batches.push({ batch: made, bodies: [] }) - 1
@@ -227,8 +232,8 @@ export const createMannequinCrowd = (THREE: Three, scene: () => THREE_NS.Object3
     set(body, posed, place) {
       kinds[body.kind]?.batches[body.batch]?.batch.set(body.slot, posed, place)
     },
-    commit() {
-      for (const kind of kinds) for (const { batch, bodies } of kind.batches) batch.commit(bodies.length)
+    commit(view) {
+      for (const kind of kinds) for (const { batch, bodies } of kind.batches) batch.commit(bodies.length, view)
     },
     setVisible(next) {
       visible = next
@@ -237,13 +242,20 @@ export const createMannequinCrowd = (THREE: Three, scene: () => THREE_NS.Object3
     get drawCalls() {
       return kinds.reduce((sum, kind) => sum + kind.batches.reduce((calls, { batch }) => calls + batch.drawCalls, 0), 0)
     },
+    get triangles() {
+      return kinds.reduce((sum, kind) => sum + kind.batches.reduce((all, { batch }) => all + (batch.mesh.visible ? batch.triangles : 0), 0), 0)
+    },
+    get uploadedBytes() {
+      return kinds.reduce((sum, kind) => sum + kind.batches.reduce((all, { batch }) => all + batch.uploadedBytes, 0), 0)
+    },
     get supported() {
       return kinds.every((kind) => kind.batches.every(({ batch }) => batch.supported))
     },
     get kinds() {
       return kinds.map((kind) => {
         const { baked, ms, longestSliceMs } = kind.bake
-        return { bodies: kind.batches.reduce((sum, b) => sum + b.bodies.length, 0), batches: kind.batches.length, vertices: baked.vertices, triangles: baked.triangles, bones: baked.bones, fit: baked.fit, bakeMs: ms, longestSliceMs }
+        const perLevel = baked.levels.map((_, level) => kind.batches.reduce((sum, { batch }) => sum + (batch.perLevel[level] ?? 0), 0))
+        return { bodies: kind.batches.reduce((sum, b) => sum + b.bodies.length, 0), batches: kind.batches.length, vertices: baked.vertices, triangles: baked.triangles, levelTriangles: baked.levels.map((level) => level.triangles), perLevel, bones: baked.bones, fit: baked.fit, bakeMs: ms, longestSliceMs }
       })
     },
     dispose() {

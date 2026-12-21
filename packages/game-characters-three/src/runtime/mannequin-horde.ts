@@ -87,6 +87,9 @@ export type MannequinHorde = {
   /** Bodies drawn in the last frame (agents and corpses). */
   readonly drawn: number
   readonly drawCalls: number
+  /** Triangles of the bodies drawn in the last frame (each at its level of detail), and bytes of bones the last frame sent to the GPU. */
+  readonly triangles: number
+  readonly uploadedBytes: number
   /** False once a batch drew on a renderer without WebGL2. */
   readonly supported: boolean
   /** Per kind: whether it is ready to draw and the clips it samples. */
@@ -454,13 +457,19 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
           gpu.remove(held.body)
           corpseBodies.delete(id)
         }
-      gpu.commit()
+      gpu.commit(frame.camera)
     },
     get drawn() {
       return drawn
     },
     get drawCalls() {
       return gpu.drawCalls
+    },
+    get triangles() {
+      return gpu.triangles
+    },
+    get uploadedBytes() {
+      return gpu.uploadedBytes
     },
     get supported() {
       return gpu.supported

@@ -3,6 +3,8 @@ import { skeleton as pure, skinning } from '@adatechnology/game-characters'
 import { MANNEQUIN_COLORS, createMannequin } from '../mannequin'
 import type { Mannequin, MannequinOptions } from '../mannequin/mannequin'
 import type { THREE_NS, Three } from '../three'
+import { MANNEQUIN_LEVELS, simplifyMannequin } from './lod'
+import type { LevelGroup, MannequinLevelSpec } from './lod'
 
 /**
  * A mannequin baked for the GPU (spec of the hordes, 2026-12-20): the very mannequin of `createMannequin` (113 pieces, ~34 thousand vertices, 7 materials) merged into ONE geometry in the
@@ -16,7 +18,8 @@ import type { THREE_NS, Three } from '../three'
  * - the training poses go one per slice, each posed on the rich mannequin and the pieces it deforms on the CPU read (about 12 ms each);
  * - one slice gathers the fit's job;
  * - the fit of the weights is a pure job for the worker (`skinning.skinWeightsKind`), and only the vertices that did not follow their own joint travel (about 14 thousand of 34);
- * - one slice merges the geometry.
+ * - one slice merges the geometry;
+ * - one slice per level of detail past the full mesh (`lod.ts`: the same vertices, an index of fewer triangles).
  *
  * `bakeMannequin` runs it all at once (the tests).
  */
@@ -39,7 +42,12 @@ export type BakedMannequin = {
   readonly pieces: number
   /** Pieces that hang under no joint of the skeleton (drawn with the pelvis): 0 for the mannequin as it is. */
   readonly unboned: number
+  /** The levels of detail, the full mesh first (`geometry`'s own index): each an index over the same attributes, its groups the same surfaces (`lod.ts`). */
+  readonly levels: readonly BakedLevel[]
 }
+
+/** One level of detail of a baked mannequin: its index over the bake's attributes and its groups. */
+export type BakedLevel = { readonly index: THREE_NS.BufferAttribute; readonly groups: readonly LevelGroup[]; readonly triangles: number }
 
 export type BakeLook = Pick<MannequinOptions, 'colors' | 'hair' | 'chestProfile' | 'chestSpacing' | 'showIntimateParts' | 'gluteVolume' | 'chestVolume'>
 
@@ -68,6 +76,8 @@ export type BakeOptions = BakeLook & {
   readonly poses: readonly { readonly pose: Float64Array; readonly weight?: number }[]
   /** The helper bones by joint ids (default `MANNEQUIN_HELPERS`). */
   readonly helpers?: readonly (readonly [string, string, number])[]
+  /** The levels of detail past the full mesh (default `MANNEQUIN_LEVELS`; none: only the full mesh). */
+  readonly levels?: readonly MannequinLevelSpec[]
 }
 
 /** Halfway bones at the folds the rich mannequin shapes on the CPU: the hips and the waist (the lower trunk's fold), the base of the neck and the head (the neck's skin). */
@@ -151,7 +161,7 @@ const isHair = (mesh: THREE_NS.Object3D, root: THREE_NS.Object3D): boolean => {
   return false
 }
 
-export type BakePhase = 'create' | 'gather' | 'train' | 'job' | 'fit' | 'merge' | 'done'
+export type BakePhase = 'create' | 'gather' | 'train' | 'job' | 'fit' | 'merge' | 'lod' | 'done'
 
 /** One bake in slices (see the file's note). */
 export type BakeRun = {
@@ -167,7 +177,7 @@ export type BakeRun = {
 }
 
 export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOptions): BakeRun => {
-  const { poses: training, helpers: helperIds = MANNEQUIN_HELPERS, clothes, ...look } = options
+  const { poses: training, helpers: helperIds = MANNEQUIN_HELPERS, clothes, levels: levelSpecs = MANNEQUIN_LEVELS, ...look } = options
   const helpers: skinning.HelperBone[] = helperIds.map(([parentId, childId, share]) => {
     const parent = skeleton.index.get(parentId)
     const child = skeleton.index.get(childId)
@@ -198,6 +208,8 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
   let job: { input: skinning.SkinFitInput; vertices: Int32Array } | null = null
   let fit: skinning.SkinFit | null = null
   let baked: BakedMannequin | null = null
+  /** The bake before its levels past the full mesh (`lod`, one per slice). */
+  let full: (Omit<BakedMannequin, 'levels'> & { readonly levels: BakedLevel[] }) | null = null
 
   const matrix = new THREE.Matrix4()
   const point = new THREE.Vector3()
@@ -490,7 +502,35 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
     geometry.setIndex(new THREE.BufferAttribute(indices, 1))
     // the rigid vertices count as such in the stats too
     const stats = weights.stats
-    baked = { geometry, signatures: ordered.map((group) => group.signature), bind: skin, bones, helpers, fit: { ...stats, vertices, rigid: stats.rigid + (vertices - which.length) }, vertices: all, triangles: indexCount / 3, pieces: pieces.length, unboned }
+    const index = geometry.index!
+    full = { geometry, signatures: ordered.map((group) => group.signature), bind: skin, bones, helpers, fit: { ...stats, vertices, rigid: stats.rigid + (vertices - which.length) }, vertices: all, triangles: indexCount / 3, pieces: pieces.length, unboned, levels: [{ index, groups: geometry.groups.map((g) => ({ start: g.start, count: g.count, materialIndex: g.materialIndex ?? 0 })), triangles: indexCount / 3 }] }
+    phase = 'lod'
+    if (levelSpecs.length === 0) finish()
+  }
+
+  /** One level of detail past the full mesh (`lod.ts`), from the full mesh's attributes. */
+  const lod = (made: NonNullable<typeof full>): void => {
+    const spec = levelSpecs[made.levels.length - 1]!
+    const { geometry } = made
+    const level = simplifyMannequin(
+      {
+        position: geometry.getAttribute('position').array,
+        skinIndex: geometry.getAttribute('gSkinIndex').array,
+        skinWeight: geometry.getAttribute('gSkinWeight').array,
+        index: geometry.index!.array,
+        groups: made.levels[0]!.groups,
+        boneRest: made.bind.position,
+        parent,
+      },
+      spec,
+    )
+    made.levels.push({ index: new THREE.BufferAttribute(level.index, 1), groups: level.groups, triangles: level.triangles })
+    if (made.levels.length > levelSpecs.length) finish()
+  }
+
+  const finish = (): void => {
+    baked = full
+    full = null
     phase = 'done'
   }
 
@@ -504,6 +544,7 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
       else if (phase === 'train' && mannequin && bind) train(mannequin, bind)
       else if (phase === 'job' && mannequin) toFit(mannequin)
       else if (phase === 'merge' && bind && fit && job) merge(bind, fit, job.vertices)
+      else if (phase === 'lod' && full) lod(full)
     },
     fitJob() {
       if (!job) throw new Error('bakeMannequin: no fit job before the training is done')
@@ -522,9 +563,10 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
 /** Bakes the mannequin of `skeleton` at once (see the file's note): the slices back to back, the fit on this thread. */
 export const bakeMannequin = (THREE: Three, skeleton: pure.Skeleton, options: BakeOptions): BakedMannequin => {
   const run = startBake(THREE, skeleton, options)
-  while (run.phase !== 'fit' && run.phase !== 'done') run.step()
-  if (run.phase === 'fit') run.takeFit(skinning.fitSkinWeights(run.fitJob()))
-  run.step()
+  while (run.phase !== 'done') {
+    if (run.phase === 'fit') run.takeFit(skinning.fitSkinWeights(run.fitJob()))
+    else run.step()
+  }
   if (!run.baked) throw new Error('bakeMannequin: the bake did not finish')
   return run.baked
 }
