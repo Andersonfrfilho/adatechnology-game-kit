@@ -436,4 +436,19 @@ describe('systemProbe', () => {
     scheduler.frame(H)
     expect(seen).toHaveLength(4)
   })
+
+  it('is told around every run of a queue of the frame budget, as queue:<id>, so what a drain spends between the phases is named in the frame', () => {
+    const scheduler = createScheduler({ onError: () => undefined })
+    let left = 2
+    scheduler.budget.register({ id: 'test.late', pending: () => left, run: () => (left > 0 ? (left--, 1) : 0), flush: () => (left = 0) }, { priority: 1, phase: 'present', minEveryFrames: 1 })
+    scheduler.add(() => undefined, { phase: 'render', id: 'draw' })
+    const seen: string[] = []
+    scheduler.systemProbe = { enter: (id) => seen.push(`+${id}`), leave: (id) => seen.push(`-${id}`) }
+    scheduler.frame(H)
+    // the present drain runs between the present and the render phases
+    expect(seen).toEqual(['+queue:test.late', '-queue:test.late', '+draw', '-draw'])
+    scheduler.systemProbe = undefined
+    scheduler.frame(H)
+    expect(seen).toHaveLength(4)
+  })
 })
