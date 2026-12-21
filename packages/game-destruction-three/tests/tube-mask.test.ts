@@ -5,7 +5,7 @@ import type { DestructibleSpec, DestructionEvent } from '@adatechnology/game-des
 import { WARM_UP_PROBES_KEY, type WarmUpProbesSource } from '@adatechnology/game-contracts'
 import { coincidentFacesOf, discardObject3D, tubeGeometry } from '@adatechnology/game-shapes-three'
 import { createDestructionRenderer } from '../src/renderer'
-import { MASK_OPEN, RING_RECESS, TUBE_MASK_PROBES, type TubeMask } from '../src/tube-mask'
+import { CRATER_TEXELS, MASK_CRATERS, MASK_OPEN, RING_RECESS, RING_SIDES, TUBE_MASK_PROBES, TubeMask, TubeMaskKit, type MaskCrater } from '../src/tube-mask'
 import type { MeshVis } from '../src/internal'
 import { physicsOption } from './setup-physics'
 
@@ -32,12 +32,12 @@ const tubeSpec = (unit = WALL): DestructibleSpec => ({
 
 type Probe = (...args: unknown[]) => unknown
 
-const build = (unit = WALL) => {
+const build = (unit = WALL, map?: THREE.Texture) => {
   const world = createDestruction({ seed: 3 })
   world.add(tubeSpec(unit), { id: 'pole' })
   const scene = new THREE.Scene()
   const root = new THREE.Group()
-  const mesh = new THREE.Mesh(tubeGeometry(THREE, { radiusTop: OUTER, radiusBottom: OUTER, height: HEIGHT, segments: 24, wall: WALL }), new THREE.MeshStandardMaterial({ color: 0xa9a9a1 }))
+  const mesh = new THREE.Mesh(tubeGeometry(THREE, { radiusTop: OUTER, radiusBottom: OUTER, height: HEIGHT, segments: 24, wall: WALL }), new THREE.MeshStandardMaterial({ color: 0xa9a9a1, ...(map ? { map } : {}) }))
   mesh.castShadow = true
   mesh.receiveShadow = true
   mesh.position.y = Y
@@ -270,5 +270,145 @@ describe('what a mask made is freed when the pole goes (CLAUDE.md §8)', () => {
     const freed = watch([mask.texture, b.mesh.material as THREE.Material, mask.depth, mask.distance, ring.geometry, ring.material as THREE.Material])
     discardObject3D(b.mesh)
     expect(freed()).toEqual([true, true, true, true, false, false])
+  })
+})
+
+/** A mask on a pole of its own, out of any renderer: its craters given by hand. */
+const loose = (outer = OUTER, wall = WALL) => {
+  const mesh = new THREE.Mesh(tubeGeometry(THREE, { radiusTop: outer, radiusBottom: outer, height: HEIGHT, segments: 24, wall }), new THREE.MeshStandardMaterial())
+  const tube = { radiusTop: outer, radiusBottom: outer, height: HEIGHT, segments: 24, wall }
+  return { mesh, mask: new TubeMask(THREE, mesh, tube, { fresh: 0xcccccc, deep: 0x444444 }, new TubeMaskKit(THREE)) }
+}
+
+/** A rifle round through both faces at (bearing, height): its entry cone on the outer face and its scab on the bore's, as deep as the wall in the tunnel. */
+const through = (angle: number, y: number, seed: number, radius = 0.02): MaskCrater[] => [
+  { angle, y, radius, depth: 0.4 * WALL, face: 1, seed, exit: false, caliber: 0.00762, penetration: WALL },
+  { angle, y, radius: radius * 1.3, depth: 0.4 * WALL, face: -1, seed: seed + 0.5, exit: true, caliber: 0.00762 },
+]
+
+describe('what a mask costs (perf-memoria, perf-render)', () => {
+  it('holds the same few KiB on a thin pole and a thick one, uploads them whole on a round (3 KiB, not the 512x256 RGBA8 grid of 1 MiB)', () => {
+    for (const outer of [0.08, 0.2, 0.45]) {
+      const { mask } = loose(outer)
+      // origin of this branch: 64..512 columns x 256 rows x 4 bytes, 1 MiB for a pole wider than 0.122 m
+      expect(mask.bytes).toBe(MASK_CRATERS * CRATER_TEXELS * 16)
+      expect(mask.bytes).toBeLessThanOrEqual(4096)
+      const image = mask.texture.image as { width: number; height: number }
+      expect(image.width * image.height * 16, 'what an upload sends').toBe(mask.bytes)
+      expect(mask.texture.type).toBe(THREE.FloatType)
+    }
+  })
+
+  it('a round writes its own texels only, not every crater again', () => {
+    const { mask } = loose()
+    for (let k = 0; k < 10; k++) mask.add(through(0.3 * k - 1.5, (k % 3) * 0.15 - 0.15, k / 10)[0]!)
+    const before = Float32Array.from(mask.data)
+    // a crater far out of the heights the others reach (the old window grew and stamped them all again)
+    mask.add(through(0, 0.5, 0.77)[0]!)
+    const changed: number[] = []
+    for (let i = 0; i < before.length; i++) if (before[i] !== mask.data[i]) changed.push(i)
+    expect(changed.every((i) => Math.floor(i / (CRATER_TEXELS * 4)) === 10), 'only the new crater\'s texels').toBe(true)
+    expect(changed.length).toBeGreaterThan(0)
+  })
+
+  it('keeps MASK_CRATERS craters at most whatever the rounds, the nearest fused; every hole a round opened stays open', () => {
+    const { mask } = loose()
+    let s = 11
+    const rnd = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32
+    const tunnels: Array<readonly [number, number]> = []
+    for (let k = 0; k < 150; k++) {
+      const angle = (rnd() - 0.5) * 1.2, y = (rnd() - 0.5) * 0.8
+      for (const c of through(angle, y, rnd())) mask.add(c)
+      // and a coat off beside it, as the renderer's `drawCrater` adds
+      mask.add({ angle: angle + 0.05, y, radius: 0.015, depth: 0.3 * WALL, face: 1, seed: rnd(), exit: false, paint: true })
+      tunnels.push([angle, y])
+      expect(mask.craters.length).toBeLessThanOrEqual(MASK_CRATERS)
+    }
+    expect(mask.fusions).toBeGreaterThan(0)
+    expect(mask.bytes).toBe(MASK_CRATERS * CRATER_TEXELS * 16)
+    const r = OUTER - WALL / 2
+    for (const [angle, y] of tunnels) expect(mask.openAt(r * Math.sin(angle), y, r * Math.cos(angle)), `the hole at ${angle.toFixed(3)}, ${y.toFixed(3)}`).toBe(true)
+    expect(mask.ringCount).toBeLessThanOrEqual(MASK_CRATERS)
+  })
+})
+
+describe('the edge of a hole (revisor-destruicao-vfx, perf-render)', () => {
+  it('is where the tunnel ends to a tenth of a millimetre, on a thick pole as on a thin one (worked out per point, no grid of texels)', () => {
+    for (const outer of [0.12, 0.45]) {
+      const { mask } = loose(outer)
+      for (const c of through(0.4, 0.1, 0.31)) mask.add(c)
+      const half = 0.00762 / 2
+      const r = outer - WALL / 2
+      const at = (dy: number): boolean => mask.openAt(r * Math.sin(0.4), 0.1 + dy, r * Math.cos(0.4))
+      // up the pole from the middle: open to the tunnel's edge, shut a tenth of a millimetre past it (the old 3-5 mm texels smeared it over a texel or two)
+      expect(at(half - 0.0001)).toBe(true)
+      expect(at(half + 0.0001)).toBe(false)
+      expect(at(-(half - 0.0001))).toBe(true)
+      expect(at(-(half + 0.0001))).toBe(false)
+    }
+  })
+
+  it('lines every hole with a ring whose flat sides stand past its farthest open point on the outer face, whatever its ragged edge (CLAUDE.md §13, no paper edge)', () => {
+    const { mask, mesh } = loose()
+    // wide shallow craters whose two faces open a ragged patch round the tunnel, at several seeds
+    for (let k = 0; k < 6; k++) {
+      const angle = -1 + 0.4 * k, y = 0.2 * (k % 3) - 0.2, seed = 0.137 * k + 0.05
+      mask.add({ angle, y, radius: 0.025, depth: 0.85 * WALL, face: 1, seed, exit: false, caliber: 0.00762, penetration: WALL })
+      mask.add({ angle, y, radius: 0.03, depth: 0.85 * WALL, face: -1, seed: seed + 0.3, exit: true, caliber: 0.00762 })
+    }
+    const rings = mask.ringList
+    expect(rings.length).toBe(6)
+    const lining = mesh.children.find((c) => c.name === 'tube-mask-ring') as THREE.InstancedMesh
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3()
+    rings.forEach((ring, i) => {
+      // the polygon's flat sides (its apothem) at the ring's radius
+      lining.getMatrixAt(i, m)
+      m.decompose(p, q, sc)
+      expect(sc.x * Math.cos(Math.PI / RING_SIDES)).toBeCloseTo(ring.radius, 9)
+      // every open point of the outer face round it lies inside the flat sides, by the recess less a hair
+      let widest = 0
+      for (let a = -0.2; a <= 0.2; a += 0.002) {
+        for (let dy = -0.05; dy <= 0.05; dy += 0.0005) {
+          const angle = ring.angle + a
+          if (!mask.openAt(OUTER * Math.sin(angle), ring.y + dy, OUTER * Math.cos(angle))) continue
+          widest = Math.max(widest, Math.hypot(OUTER * Math.sin(a), dy))
+        }
+      }
+      expect(widest, 'the patch opened').toBeGreaterThan(0.004)
+      expect(widest, 'inside the ring').toBeLessThanOrEqual(ring.radius - RING_RECESS + 0.0002)
+    })
+  })
+
+  it('the shader works the craters out per point as the CPU does: their texels read one by one, the same constants', () => {
+    const { mesh } = loose()
+    const material = mesh.material as THREE.Material
+    const lib = THREE.ShaderLib.physical
+    const sh = { uniforms: THREE.UniformsUtils.clone(lib.uniforms), vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as unknown as THREE.WebGLProgramParametersWithUniforms
+    material.onBeforeCompile(sh, undefined as never)
+    expect(sh.fragmentShader).toContain(`for (int i = 0; i < ${MASK_CRATERS}; i++)`)
+    expect(sh.fragmentShader).toContain(`${(MASK_CRATERS * CRATER_TEXELS).toFixed(1)}`)
+    expect(sh.fragmentShader).toContain('where.z * (1.0 + where.w * (0.5 * sin(3.0 * phi')
+  })
+})
+
+describe('the warm-up of poles drawn with their own maps (perf-render)', () => {
+  it('links the masked program of a kind of tube in the scene the kit\'s plain probe does not cover (a pole with a `map`), before any is bound', () => {
+    const map = new THREE.DataTexture(new Uint8Array(4), 1, 1)
+    const b = build(WALL, map)
+    // a street's pole drawn instanced, its material with a map, not bound yet
+    const street = new THREE.InstancedMesh(b.mesh.geometry, new THREE.MeshStandardMaterial({ color: 0xa9a9a1, map }), 2)
+    street.castShadow = true
+    street.receiveShadow = true
+    b.scene.add(street)
+    const group = (b.renderer.warmUpProbes().group as THREE.Group).children.find((c) => c.name === TUBE_MASK_PROBES) as THREE.Group
+    const poles = group.children.filter((c) => !(c as THREE.InstancedMesh).isInstancedMesh) as THREE.Mesh[]
+    // origin of this branch: the plain standard probe alone
+    expect(poles.some((pole) => !!(pole.material as THREE.MeshStandardMaterial).map), 'a probe with the map').toBe(true)
+    expect(poles.some((pole) => !(pole.material as THREE.MeshStandardMaterial).map), 'and the kit\'s plain one').toBe(true)
+    burst(b, 1, 500, 9)
+    const shot = b.mesh.material as THREE.MeshStandardMaterial
+    const probe = poles.find((pole) => !!(pole.material as THREE.MeshStandardMaterial).map)!
+    expect((probe.material as THREE.Material).customProgramCacheKey()).toBe(shot.customProgramCacheKey())
+    expect(probe.customDepthMaterial?.customProgramCacheKey()).toBe(b.mesh.customDepthMaterial!.customProgramCacheKey())
   })
 })

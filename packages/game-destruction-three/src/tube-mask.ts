@@ -5,36 +5,38 @@ import { markShared, tubeOf, type TubeCrater, type TubeData } from '@adatechnolo
 
 /**
  * The damage mask of a tube (a spun concrete pole, game-shapes-three `tubeGeometry`): what a round does to its wall drawn by the material, not by building the tube again.
- * A small texture of the tube's round (angle, height in the mesh's frame) holds how deep each face is sunk there, as a share of the wall: R the outer face, G the bore's
- * (the craters of the rounds: entry cones, exit scabs, the tunnels they crushed, as `TubeCrater` and the tube's kernel have them), B and A the same faces sunk by a coat
- * that came off (`spall`: colour and relief only). Where the two faces' craters add up to the wall (`MASK_OPEN`, the kernel's own `phiShot`) the wall is open: the
- * material discards there on both faces and in the shadow, a round passes (`openAt`, read by `Visuals.traceMeshes`), and a ring as deep as the wall lines the hole.
- * Elsewhere the face is drawn in the colours of fresh broken concrete, darker as it goes deeper, its normal bent by the slope of the crater.
+ * The mask is the list of the rounds' craters itself (entry cones, exit scabs, the tunnels they crushed, as `TubeCrater` and the tube's kernel have them; and the coats
+ * that came off, `spall`: colour and relief only), a few texels each in a small float texture (`MASK_CRATERS` at most, the nearest two fused past it, `fuse`). The
+ * fragment shader works out how deep each face is sunk where it draws, crater by crater, as the CPU does (`sunkAt`): the edge is as sharp at a metre as at a hundred,
+ * whatever the tube's size. Where the two faces' craters add up to the wall (`MASK_OPEN`, the kernel's own `phiShot`) the wall is open: the material discards there on
+ * both faces and in the shadow, a round passes (`openAt`, read by `Visuals.traceMeshes`), and a ring as deep as the wall lines the hole. Elsewhere the face is drawn
+ * in the colours of fresh broken concrete, darker as it goes deeper, its normal bent by the slope of the crater.
  *
- * A round costs a stamp of its crater in the texture (a few hundred texels, `stamp`) and one upload: no face of the tube is read (its shape is `userData.tube`) and
- * no geometry is made. Geometry is made only when the world knocks a block out of the wall (`holeTubeMesh`, the rare path, queued or in a worker as before).
- * Frostbite 2 draws the rounds the same way (Kihl, SIGGRAPH 2010: a destruction mask the shader reads; the mesh changes only when a whole piece goes).
+ * A round costs its crater's `CRATER_TEXELS` texels written and the texture (`MASK_CRATERS · CRATER_TEXELS` RGBA float texels, 3 KiB) uploaded: no face of the tube is
+ * read (its shape is `userData.tube`) and no geometry is made. Geometry is made only when the world knocks a block out of the wall (`holeTubeMesh`, the rare path,
+ * queued or in a worker as before). Frostbite 2 draws the rounds the same way (Kihl, SIGGRAPH 2010: a destruction mask the shader reads; the mesh changes only when a
+ * whole piece goes).
  */
 
-/** Metres a texel of the mask covers at most round the tube and up it while the window is the least (`MASK_ROWS` texels high): a 5.56 mm tunnel is two texels wide. */
-const MASK_TEXEL = 0.003
-/** Rows of the mask: the window up the tube they cover starts at `MASK_ROWS · MASK_TEXEL` and grows to take a round out of it (`fit`). */
-export const MASK_ROWS = 256
-const MIN_COLUMNS = 64
-const MAX_COLUMNS = 512
+/** The most craters a tube's mask holds: past it the nearest two of a face are fused into one that covers both (`fuse`). Bounds the mask's memory and the shader's loop. */
+export const MASK_CRATERS = 64
+/** Texels (RGBA float) a crater takes in the mask: where it is and how wide; its face, depths and tunnel; whether it is a scab and the phases of its ragged edge. */
+export const CRATER_TEXELS = 3
 /** The wall is open where the sunk shares of its two faces add up to this (game-shapes `tube.ts`: `phiShot = (out + inn) / wall - 0.98`). */
 export const MASK_OPEN = 0.98
 /** How much wider than a crater's radius its ragged edge reaches at most (`edgeOf`). */
 const EDGE_WANDER = 0.14
 /** How far past the measured hole the ring lining it stands (m): its face lies under the wall's faces, never at their edge (CLAUDE.md §13). */
 export const RING_RECESS = 0.002
-/** Steps (m) and bearings the open hole round a crater is measured by, for its ring. */
-const OPEN_STEP = 0.0005
-const OPEN_BEARINGS = 8
-/** Rings an instanced lining starts with; it doubles when full. */
+/** Bearings the open hole round a crater is measured on for its ring, the steps it is walked by out to twice its reach, and how fine its edge is found (m). */
+const OPEN_BEARINGS = 32
+const OPEN_STEPS = 12
+const OPEN_FINE = 0.00005
+/** Rings an instanced lining starts with; it doubles when full, up to `MASK_CRATERS` (past it the nearest ring grows to take a new hole). */
 const RING_START = 8
-/** Sides of the ring lining a hole. */
-const RING_SIDES = 12
+/** Sides of the ring lining a hole: drawn round the hole (its flat sides' middles on the circle, `RING_COVER`), never cutting into it. */
+export const RING_SIDES = 12
+const RING_COVER = 1 / Math.cos(Math.PI / RING_SIDES)
 
 /** A crater on the mask, in the mesh's frame: its bearing round the tube and its height (`y`, the mesh's, not the tube's middle), and as `TubeCrater` has the rest. */
 export interface MaskCrater {
@@ -51,6 +53,8 @@ export interface MaskCrater {
   readonly paint?: boolean
   /** Given to the tube's geometry once a block it lies in was knocked out (`roundsIn`). */
   drawn?: boolean
+  /** Made of craters fused (`fused`): its edge is its round disc, never ragged past it. */
+  readonly round?: boolean
 }
 
 /** The colours a crater shows: fresh broken material at its rim, the shadow of its depth further in (`DestructionRenderer.drawCrater` has the same two). */
@@ -60,11 +64,12 @@ export interface MaskLook {
 }
 
 interface MaskUniforms {
+  /** The craters (`CRATER_TEXELS` RGBA float texels each, `TubeMask.write`). */
   readonly uTubeMask: { value: THREE_NS.Texture }
-  /** y at the bottom of the window, 1 / its height, and the outer radius `a + b·y` of the tube. */
+  /** The heights (mesh's y) the craters reach between, and the outer radius `a + b·y` of the tube. */
   readonly uTubeMaskWin: { value: THREE_NS.Vector4 }
-  /** The wall (m). */
-  readonly uTubeMaskWall: { value: number }
+  /** How many craters the mask holds and the wall (m). */
+  readonly uTubeMaskSize: { value: THREE_NS.Vector2 }
   readonly uTubeMaskFresh: { value: THREE_NS.Color }
   readonly uTubeMaskDeep: { value: THREE_NS.Color }
 }
@@ -72,31 +77,65 @@ interface MaskUniforms {
 /** three's `main` (the distance shader writes it `void main () {`). */
 const MAIN = /void\s+main\s*\(\s*\)\s*\{/
 const VERTEX_HEAD = 'varying vec3 vTubeMaskPos;\n'
+const TEXELS = MASK_CRATERS * CRATER_TEXELS
+// `TubeMask.sinkOf` in GLSL: the same sums on the same float texels, so the drawing opens where a round passes
 const FRAGMENT_HEAD = `uniform sampler2D uTubeMask;
 uniform vec4 uTubeMaskWin;
+uniform vec2 uTubeMaskSize;
 varying vec3 vTubeMaskPos;
+vec4 tubeMaskCrater(float texel) {
+  return texture2D(uTubeMask, vec2((texel + 0.5) / ${TEXELS.toFixed(1)}, 0.5));
+}
 vec4 tubeMaskAt() {
-  float v = (vTubeMaskPos.y - uTubeMaskWin.x) * uTubeMaskWin.y;
-  if (v < 0.0 || v > 1.0) return vec4(0.0);
-  return texture2D(uTubeMask, vec2(atan(vTubeMaskPos.x, vTubeMaskPos.z) * 0.15915494309 + 0.5, v));
+  vec4 sunk = vec4(0.0);
+  float y = vTubeMaskPos.y;
+  if (y < uTubeMaskWin.x || y > uTubeMaskWin.y) return sunk;
+  float bearing = atan(vTubeMaskPos.x, vTubeMaskPos.z);
+  float outer = uTubeMaskWin.z + uTubeMaskWin.w * y;
+  float wall = uTubeMaskSize.y;
+  for (int i = 0; i < ${MASK_CRATERS}; i++) {
+    if (float(i) >= uTubeMaskSize.x) break;
+    float at = float(i * ${CRATER_TEXELS});
+    vec4 where = tubeMaskCrater(at);
+    float reach = where.z * (1.0 + where.w);
+    float dy = y - where.y;
+    if (abs(dy) >= reach) continue;
+    vec4 how = tubeMaskCrater(at + 1.0);
+    float rf = max(1e-4, outer - (how.x == 1.0 || how.x == 3.0 ? wall : 0.0));
+    float ds = (mod(bearing - where.x + 3.14159265, 6.28318531) - 3.14159265) * rf;
+    float rho = length(vec2(ds, dy));
+    if (rho >= reach) continue;
+    vec4 rim = tubeMaskCrater(at + 2.0);
+    float phi = rho > 0.0 ? atan(dy, ds) : 0.0;
+    float edge = where.z * (1.0 + where.w * (0.5 * sin(3.0 * phi + rim.y) + 0.3 * sin(5.0 * phi + rim.z) + 0.2 * sin(8.0 * phi + rim.w)));
+    if (rho >= edge) continue;
+    float t = rho / edge;
+    float tunnel = how.w / edge;
+    float fall = min(1.0, (1.0 - t) / (1.0 - min(tunnel, 0.99)));
+    float share = (t <= tunnel ? how.z : min(how.y, how.y * (rim.x > 0.5 ? fall : fall * fall))) / wall;
+    if (how.x == 0.0) sunk.r = max(sunk.r, share);
+    else if (how.x == 1.0) sunk.g = max(sunk.g, share);
+    else if (how.x == 2.0) sunk.b = max(sunk.b, share);
+    else sunk.a = max(sunk.a, share);
+  }
+  return sunk;
 }
 `
 const DISCARD = `  vec4 tubeMask = tubeMaskAt();
   if (tubeMask.r + tubeMask.g >= ${MASK_OPEN.toFixed(2)}) discard;
 `
-const LOOK_HEAD = `uniform float uTubeMaskWall;
-uniform vec3 uTubeMaskFresh;
+const LOOK_HEAD = `uniform vec3 uTubeMaskFresh;
 uniform vec3 uTubeMaskDeep;
 `
 const COLOUR = `
   float tubeMaskOuter = uTubeMaskWin.z + uTubeMaskWin.w * vTubeMaskPos.y;
-  float tubeMaskSink = length(vTubeMaskPos.xz) > tubeMaskOuter - uTubeMaskWall * 0.5 ? max(tubeMask.r, tubeMask.b) : max(tubeMask.g, tubeMask.a);
+  float tubeMaskSink = length(vTubeMaskPos.xz) > tubeMaskOuter - uTubeMaskSize.y * 0.5 ? max(tubeMask.r, tubeMask.b) : max(tubeMask.g, tubeMask.a);
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(uTubeMaskFresh, uTubeMaskDeep, smoothstep(0.08, 0.85, tubeMaskSink)), smoothstep(0.0, 0.035, tubeMaskSink));
 `
 // the face bent by the slope of the crater (the bump of three's own bumpmap: the sunk height's derivatives on the screen against the surface's)
 const NORMAL = `
   {
-    float tubeMaskH = -tubeMaskSink * uTubeMaskWall;
+    float tubeMaskH = -tubeMaskSink * uTubeMaskSize.y;
     vec3 tubeMaskSx = dFdx(-vViewPosition);
     vec3 tubeMaskSy = dFdy(-vViewPosition);
     vec3 tubeMaskR1 = cross(tubeMaskSy, normal);
@@ -155,29 +194,50 @@ const turnBetween = (a: number, b: number): number => {
   return d
 }
 
-/** Where a crater's ragged edge lies on bearing `phi` (from its middle, on the face): its radius, wandering by up to `EDGE_WANDER` of it with its seed. */
-const edgeOf = (c: MaskCrater, phi: number): number => {
-  const p = c.seed * 6151
-  const wander = 0.5 * Math.sin(3 * phi + hash1(p) * 6.283) + 0.3 * Math.sin(5 * phi + hash1(p + 1) * 6.283) + 0.2 * Math.sin(8 * phi + hash1(p + 2) * 6.283)
-  return c.radius * (1 + EDGE_WANDER * wander)
+/** The phases of a crater's ragged edge (its seed's): the edge lies at its radius wandering by up to `EDGE_WANDER` of it, as three waves round it (`sinkOf`). */
+const phasesOf = (seed: number): readonly [number, number, number] => {
+  const p = seed * 6151
+  return [hash1(p) * 6.283, hash1(p + 1) * 6.283, hash1(p + 2) * 6.283]
 }
 
+/** The face a crater sinks as the mask's channel: 0 the outer face, 1 the bore's, 2 and 3 the same faces' coats off (`paint`). */
+const channelOf = (c: MaskCrater): number => (c.face === 1 ? 0 : 1) + (c.paint ? 2 : 0)
+
+/** How far past its middle a crater's edge may reach (m). */
+const reachOf = (c: MaskCrater): number => c.radius * (1 + wanderOf(c))
+
+/** How far a crater's ragged edge wanders from its radius, as a share of it: `EDGE_WANDER`, none for craters fused into one (`fused`: its disc is round). */
+const wanderOf = (c: MaskCrater): number => (c.round ? 0 : EDGE_WANDER)
+
 /**
- * How deep (m) a crater sinks its face at `t` of the way from its middle to its edge: the round's tunnel in the middle (as wide as its caliber, as deep as it went),
- * the entry's cone steep by it and grazing at the rim, the exit's scab falling off evenly (game-shapes `tube.ts`, modified NDRC, Kennedy 1976).
+ * Two craters of a face (its radius `rf`) as one that covers both (`TubeMask.fuse`): its disc, round (`round`), holds theirs, its tunnel holds their tunnels (a hole
+ * either opened stays open), as deep as the deeper. Its colours are the first's.
  */
-const depthAt = (c: MaskCrater, t: number, reach: number, wall: number): number => {
-  const tunnel = (c.caliber ?? 0) / 2 / reach
-  const deepest = Math.min(wall, c.exit ? c.depth : Math.max(c.depth, c.penetration ?? 0))
-  if (t <= tunnel) return deepest
-  const fall = Math.min(1, (1 - t) / (1 - Math.min(tunnel, 0.99)))
-  return Math.min(wall, c.depth, c.depth * (c.exit ? fall : fall * fall))
+const fused = (a: MaskCrater, b: MaskCrater, rf: number): MaskCrater => {
+  const turn = turnBetween(b.angle, a.angle)
+  const d = Math.hypot(turn * rf, b.y - a.y)
+  // the disc round both (one inside the other: the outer one)
+  let k = 0, r = Math.max(a.radius, b.radius)
+  if (d + b.radius > a.radius && d + a.radius > b.radius) {
+    r = (d + a.radius + b.radius) / 2
+    k = d > 0 ? (r - a.radius) / d : 0
+  } else if (b.radius > a.radius) k = 1
+  const angle = a.angle + turn * k
+  const y = a.y + (b.y - a.y) * k
+  const da = d * k, db = d * (1 - k)
+  const half = Math.max(da + (a.caliber ?? 0) / 2, db + (b.caliber ?? 0) / 2)
+  const exit = a.exit && b.exit
+  const penetration = Math.max(a.exit ? 0 : (a.penetration ?? 0), b.exit ? 0 : (b.penetration ?? 0))
+  return {
+    angle: turnBetween(angle, 0), y, radius: r, round: true, depth: Math.max(a.depth, b.depth), face: a.face, seed: a.seed, exit, caliber: 2 * half,
+    ...(exit ? {} : { penetration }), ...(a.paint ? { paint: true } : {}), ...(a.drawn && b.drawn ? { drawn: true } : {}),
+  }
 }
 
 /** The ring lining one hole: where it is (bearing, height) and how wide. */
 interface Ring {
-  readonly angle: number
-  readonly y: number
+  angle: number
+  y: number
   radius: number
 }
 
@@ -219,27 +279,25 @@ export class TubeMaskKit {
 
 /** The mask of one tube mesh (`Visuals.markTube`): made at the first round on it, freed when the mesh is restored or discarded (`dispose`, CLAUDE.md §8). */
 export class TubeMask {
-  readonly columns: number
-  readonly data: Uint8Array<ArrayBuffer>
+  /** The craters packed for the shader (`write`): `MASK_CRATERS · CRATER_TEXELS` RGBA float texels, whatever the tube's size. */
+  readonly data: Float32Array<ArrayBuffer>
   readonly texture: THREE_NS.DataTexture
+  /** The craters drawn, `MASK_CRATERS` at most (`fuse`). */
   readonly craters: MaskCrater[] = []
   readonly depth: THREE_NS.MeshDepthMaterial
   readonly distance: THREE_NS.MeshDistanceMaterial
-  /** Bottom and height (mesh's y) of the window the rows cover. */
-  private y0 = 0
-  private span = 0
-  /** The outer radius at height y of the mesh: `a + b·y`; the wall; the tube's span up the mesh. */
+  /** The outer radius at height y of the mesh: `a + b·y`; the wall. */
   private readonly a: number
   private readonly b: number
   private readonly wall: number
-  private readonly bottom: number
-  private readonly top: number
   private readonly uniforms: MaskUniforms
   private readonly rings: Ring[] = []
   private ringMesh: THREE_NS.InstancedMesh | null = null
   private readonly scratch: { readonly m: THREE_NS.Matrix4; readonly q: THREE_NS.Quaternion; readonly p: THREE_NS.Vector3; readonly s: THREE_NS.Vector3; readonly up: THREE_NS.Vector3; readonly out: THREE_NS.Vector3 }
-  /** How many times the texture was written (each stamp, each window grown). */
+  /** How many times the texture was written (once a crater). */
   uploads = 0
+  /** How many times two craters were fused into one (`fuse`). */
+  fusions = 0
 
   constructor(
     private readonly THREE: typeof THREE_NS,
@@ -252,23 +310,18 @@ export class TubeMask {
     this.b = (tube.radiusTop - tube.radiusBottom) / tube.height
     this.a = tube.radiusBottom + this.b * (tube.height / 2 - offset)
     this.wall = tube.wall
-    this.bottom = offset - tube.height / 2
-    this.top = offset + tube.height / 2
-    const widest = Math.max(tube.radiusTop, tube.radiusBottom)
-    this.columns = Math.min(MAX_COLUMNS, Math.max(MIN_COLUMNS, 2 ** Math.ceil(Math.log2((2 * Math.PI * widest) / MASK_TEXEL))))
-    this.data = new Uint8Array(this.columns * MASK_ROWS * 4)
-    const texture = new THREE.DataTexture(this.data, this.columns, MASK_ROWS, THREE.RGBAFormat, THREE.UnsignedByteType)
-    texture.magFilter = THREE.LinearFilter
-    texture.minFilter = THREE.LinearFilter
-    texture.wrapS = THREE.RepeatWrapping
-    texture.wrapT = THREE.ClampToEdgeWrapping
+    this.data = new Float32Array(TEXELS * 4)
+    const texture = new THREE.DataTexture(this.data, TEXELS, 1, THREE.RGBAFormat, THREE.FloatType)
+    texture.magFilter = THREE.NearestFilter
+    texture.minFilter = THREE.NearestFilter
     texture.generateMipmaps = false
     texture.needsUpdate = true
     this.texture = texture
     this.uniforms = {
       uTubeMask: { value: texture },
-      uTubeMaskWin: { value: new THREE.Vector4(0, 1, this.a, this.b) },
-      uTubeMaskWall: { value: this.wall },
+      // no crater yet: no height is in the window
+      uTubeMaskWin: { value: new THREE.Vector4(1, -1, this.a, this.b) },
+      uTubeMaskSize: { value: new THREE.Vector2(0, this.wall) },
       uTubeMaskFresh: { value: new THREE.Color(look.fresh) },
       uTubeMaskDeep: { value: new THREE.Color(look.deep) },
     }
@@ -285,95 +338,116 @@ export class TubeMask {
     return this.a + this.b * y
   }
 
-  /** How far past its middle a crater's edge may reach (m). */
-  private static reachOf(c: MaskCrater): number {
-    return c.radius * (1 + EDGE_WANDER)
+  /** The radius of the face `c` sinks, at its height: what an angle round the tube is in metres there (as `tubeMaskAt` measures it). */
+  private faceAt(c: MaskCrater): number {
+    return Math.max(1e-4, this.outerAt(c.y) - (c.face === 1 ? 0 : this.wall))
   }
 
   /**
-   * A round's crater (or a coat off, `paint`) drawn on the mask, in the mesh's frame: the window grown first when it lies out of it (every crater stamped again into the
-   * wider window), the texture uploaded once, and a ring put in the hole when its middle is open now. Answers whether the wall opened there.
+   * A round's crater (or a coat off, `paint`) drawn on the mask, in the mesh's frame: its texels written (the nearest two of a face fused first when the mask is full),
+   * the texture uploaded once, and a ring put in the hole when its middle is open now. Answers whether the wall opened there.
    */
   add(crater: MaskCrater): boolean {
     this.craters.push(crater)
-    if (!this.fit(crater)) this.stamp(crater)
-    this.texture.needsUpdate = true
-    this.uploads++
+    const grown = this.craters.length > MASK_CRATERS ? this.fuse() : null
+    if (!grown) this.write(this.craters.length - 1)
+    this.sync()
     const open = !crater.paint && this.openAtBearing(crater.angle, crater.y)
     if (open) this.lineHole(crater)
+    // the crater the fusion made may open the wall wider than the rings: they are measured again round it
+    if (grown && !grown.paint && this.openAtBearing(grown.angle, grown.y)) this.lineHole(grown)
     return open
   }
 
-  /** Grows the window to hold `c` (with its edge); true when it did, the mask stamped again whole. */
-  private fit(c: MaskCrater): boolean {
-    const reach = TubeMask.reachOf(c)
-    const lo = Math.max(this.bottom, c.y - reach), hi = Math.min(this.top, c.y + reach)
-    if (this.span > 0 && lo >= this.y0 && hi <= this.y0 + this.span) return false
-    const least = Math.min(this.top - this.bottom, MASK_ROWS * MASK_TEXEL)
-    let from = this.span > 0 ? Math.min(this.y0, lo) : lo
-    let to = this.span > 0 ? Math.max(this.y0 + this.span, hi) : hi
-    if (to - from < least) {
-      const mid = (from + to) / 2
-      from = Math.max(this.bottom, Math.min(mid - least / 2, this.top - least))
-      to = from + least
-    }
-    this.y0 = from
-    this.span = to - from
-    this.uniforms.uTubeMaskWin.value.set(this.y0, 1 / this.span, this.a, this.b)
-    this.data.fill(0)
-    for (const each of this.craters) this.stamp(each)
-    return true
-  }
-
-  /** The depth of `c` written into its face's channel wherever it is deeper than what is there (craters that overlap are one: the deeper wins, as in the tube's kernel). */
-  private stamp(c: MaskCrater): void {
-    const reach = TubeMask.reachOf(c)
-    const rows = MASK_ROWS, cols = this.columns
-    const j0 = Math.max(0, Math.floor(((c.y - reach - this.y0) / this.span) * rows - 0.5))
-    const j1 = Math.min(rows - 1, Math.ceil(((c.y + reach - this.y0) / this.span) * rows - 0.5))
-    const channel = (c.face === 1 ? 0 : 1) + (c.paint ? 2 : 0)
-    for (let j = j0; j <= j1; j++) {
-      const y = this.y0 + ((j + 0.5) / rows) * this.span
-      const rf = Math.max(1e-4, this.outerAt(y) - (c.face === 1 ? 0 : this.wall))
-      const dy = y - c.y
-      const turn = Math.min(Math.PI, reach / rf)
-      const centre = (c.angle / (2 * Math.PI) + 0.5) * cols - 0.5
-      const span = (turn / (2 * Math.PI)) * cols
-      for (let k = Math.floor(centre - span); k <= Math.ceil(centre + span); k++) {
-        const i = ((k % cols) + cols) % cols
-        const angle = ((i + 0.5) / cols - 0.5) * 2 * Math.PI
-        const ds = turnBetween(angle, c.angle) * rf
-        const rho = Math.hypot(ds, dy)
-        if (rho >= reach) continue
-        const edge = edgeOf(c, Math.atan2(dy, ds))
-        if (rho >= edge) continue
-        const value = Math.round((255 * depthAt(c, rho / edge, edge, this.wall)) / this.wall)
-        const at = (j * cols + i) * 4 + channel
-        if (value > this.data[at]!) this.data[at] = value
+  /**
+   * The mask full: the two craters of a face nearest each other become one that covers both (`fused`; coats off first, they never open the wall), so the mask stays
+   * `MASK_CRATERS` long whatever the rounds. Answers the crater made; all texels written again.
+   */
+  private fuse(): MaskCrater {
+    const list = this.craters
+    let best = Infinity, bi = 0, bj = 1
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i]!
+      const rf = this.faceAt(a)
+      for (let j = i + 1; j < list.length; j++) {
+        const b = list[j]!
+        if (channelOf(a) !== channelOf(b)) continue
+        const score = Math.hypot(turnBetween(b.angle, a.angle) * rf, b.y - a.y) * (a.paint ? 0.25 : 1)
+        if (score >= best) continue
+        best = score
+        bi = i
+        bj = j
       }
     }
+    const a = list[bi]!
+    const grown = fused(a, list[bj]!, this.faceAt(a))
+    list[bi] = grown
+    list.splice(bj, 1)
+    this.fusions++
+    for (let k = 0; k < list.length; k++) this.write(k)
+    return grown
   }
 
-  /** The two faces' sunk shares at (bearing, height of the mesh), read as the GPU reads the texture (bilinear, round the tube and clamped up it); 0 off the window. */
-  private sunkAt(angle: number, y: number): number {
-    if (this.span <= 0) return 0
-    const v = (y - this.y0) / this.span
-    if (v < 0 || v > 1) return 0
-    const cols = this.columns
-    const x = (angle / (2 * Math.PI) + 0.5) * cols - 0.5
-    const yy = Math.min(MASK_ROWS - 1, Math.max(0, v * MASK_ROWS - 0.5))
-    const i0 = Math.floor(x), j0 = Math.floor(yy)
-    const fx = x - i0, fy = yy - j0
-    const ia = ((i0 % cols) + cols) % cols, ib = (ia + 1) % cols
-    const ja = j0, jb = Math.min(MASK_ROWS - 1, j0 + 1)
+  /** Crater `k` into its texels: where it is and its reach; its face, depths and tunnel; whether it is a scab and its edge's phases (as `tubeMaskAt` reads them). */
+  private write(k: number): void {
+    const c = this.craters[k]!
+    const wall = this.wall
+    const [p1, p2, p3] = phasesOf(c.seed)
+    const deepest = Math.min(wall, c.exit ? c.depth : Math.max(c.depth, c.penetration ?? 0))
+    this.data.set([c.angle, c.y, c.radius, wanderOf(c), channelOf(c), Math.min(wall, c.depth), deepest, (c.caliber ?? 0) / 2, c.exit ? 1 : 0, p1, p2, p3], k * CRATER_TEXELS * 4)
+  }
+
+  /** The heights the craters reach between and how many there are given to the shader, the texture uploaded. */
+  private sync(): void {
+    let lo = Infinity, hi = -Infinity
+    for (const c of this.craters) {
+      const reach = reachOf(c)
+      lo = Math.min(lo, c.y - reach)
+      hi = Math.max(hi, c.y + reach)
+    }
+    this.uniforms.uTubeMaskWin.value.set(lo, hi, this.a, this.b)
+    this.uniforms.uTubeMaskSize.value.set(this.craters.length, this.wall)
+    this.texture.needsUpdate = true
+    this.uploads++
+  }
+
+  /**
+   * The two faces' sunk shares at (bearing, height of the mesh) added, as `tubeMaskAt` works them out from the same float texels: each crater's depth where it is
+   * deepest on its face. `only` keeps to those craters (the near ones of `lineHole`).
+   */
+  private sunkAt(angle: number, y: number, only?: readonly number[]): number {
     const d = this.data
-    const both = (i: number, j: number): number => d[(j * cols + i) * 4]! + d[(j * cols + i) * 4 + 1]!
-    const sum = (both(ia, ja) * (1 - fx) + both(ib, ja) * fx) * (1 - fy) + (both(ia, jb) * (1 - fx) + both(ib, jb) * fx) * fy
-    return sum / 255
+    const outer = this.outerAt(y)
+    const wall = this.wall
+    let r = 0, g = 0
+    const n = only ? only.length : this.craters.length
+    for (let m = 0; m < n; m++) {
+      const at = (only ? only[m]! : m) * CRATER_TEXELS * 4
+      const channel = d[at + 4]!
+      if (channel > 1) continue
+      const dy = y - d[at + 1]!
+      const reach = d[at + 2]! * (1 + d[at + 3]!)
+      if (Math.abs(dy) >= reach) continue
+      const rf = Math.max(1e-4, outer - (channel === 1 ? wall : 0))
+      const ds = turnBetween(angle, d[at]!) * rf
+      const rho = Math.hypot(ds, dy)
+      if (rho >= reach) continue
+      const phi = rho > 0 ? Math.atan2(dy, ds) : 0
+      const edge = d[at + 2]! * (1 + d[at + 3]! * (0.5 * Math.sin(3 * phi + d[at + 9]!) + 0.3 * Math.sin(5 * phi + d[at + 10]!) + 0.2 * Math.sin(8 * phi + d[at + 11]!)))
+      if (rho >= edge) continue
+      const t = rho / edge
+      const tunnel = d[at + 7]! / edge
+      const fall = Math.min(1, (1 - t) / (1 - Math.min(tunnel, 0.99)))
+      const depth = d[at + 5]!
+      const share = (t <= tunnel ? d[at + 6]! : Math.min(depth, depth * (d[at + 8]! > 0.5 ? fall : fall * fall))) / wall
+      if (channel === 0) r = Math.max(r, share)
+      else g = Math.max(g, share)
+    }
+    return r + g
   }
 
-  private openAtBearing(angle: number, y: number): boolean {
-    return this.sunkAt(angle, y) >= MASK_OPEN
+  private openAtBearing(angle: number, y: number, only?: readonly number[]): boolean {
+    return this.sunkAt(angle, y, only) >= MASK_OPEN
   }
 
   /** Whether the wall is open at a point of the mesh's frame (on either face): a round passes there, as the drawing does. */
@@ -381,21 +455,52 @@ export class TubeMask {
     return this.openAtBearing(Math.atan2(x, z), y)
   }
 
-  /** A ring as deep as the wall in the hole round `c`'s middle, `RING_RECESS` wider than the hole: the hole shows the wall's thickness, never a paper edge. */
+  /**
+   * A ring as deep as the wall in the hole round `c`'s middle: the hole walked out on `OPEN_BEARINGS` bearings to its edge (to `OPEN_FINE`), measured where it is widest
+   * (on the outer face), and the ring's flat sides `RING_RECESS` past the farthest: the hole shows the wall's thickness, never a paper edge.
+   */
   private lineHole(c: MaskCrater): void {
-    const rf = this.outerAt(c.y) - this.wall / 2
+    const outer = this.outerAt(c.y)
+    const rf = outer - this.wall / 2
+    const limit = 2 * reachOf(c)
+    const step = limit / OPEN_STEPS
+    // the craters that can reach the hole's round
+    const near: number[] = []
+    for (let k = 0; k < this.craters.length; k++) {
+      const o = this.craters[k]!
+      if (Math.hypot(turnBetween(o.angle, c.angle) * rf, o.y - c.y) < reachOf(o) + limit + this.wall) near.push(k)
+    }
     let open = 0
     for (let k = 0; k < OPEN_BEARINGS; k++) {
       const phi = (2 * Math.PI * k) / OPEN_BEARINGS
+      const cos = Math.cos(phi), sin = Math.sin(phi)
+      const isOpen = (r: number): boolean => this.openAtBearing(c.angle + (r * cos) / rf, c.y + r * sin, near)
       let r = 0
-      while (r < c.radius * 2 && this.openAtBearing(c.angle + ((r + OPEN_STEP) * Math.cos(phi)) / rf, c.y + (r + OPEN_STEP) * Math.sin(phi))) r += OPEN_STEP
-      open = Math.max(open, r)
+      while (r < limit && isOpen(r + step)) r += step
+      let shut = Math.min(limit, r + step)
+      while (shut - r > OPEN_FINE) {
+        const mid = (r + shut) / 2
+        if (isOpen(mid)) r = mid
+        else shut = mid
+      }
+      // on the outer face, from the ring's axis
+      open = Math.max(open, Math.hypot(outer * Math.sin((shut * cos) / rf), shut * sin))
     }
     const radius = open + RING_RECESS
-    const near = this.rings.find((ring) => Math.hypot(turnBetween(ring.angle, c.angle) * rf, ring.y - c.y) < Math.max(ring.radius, radius))
-    if (near) {
-      if (near.radius >= radius) return
-      near.radius = radius
+    const ring = this.rings.find((each) => Math.hypot(turnBetween(each.angle, c.angle) * rf, each.y - c.y) < Math.max(each.radius, radius))
+    if (ring) {
+      if (ring.radius >= radius) return
+      ring.radius = radius
+    } else if (this.rings.length >= MASK_CRATERS) {
+      // as many rings as craters: the nearest grows to take the hole
+      let nearest = this.rings[0]!, best = Infinity
+      for (const each of this.rings) {
+        const d = Math.hypot(turnBetween(each.angle, c.angle) * rf, each.y - c.y)
+        if (d >= best) continue
+        best = d
+        nearest = each
+      }
+      nearest.radius = Math.max(nearest.radius, best + radius)
     } else this.rings.push({ angle: c.angle, y: c.y, radius })
     this.drawRings()
   }
@@ -421,13 +526,15 @@ export class TubeMask {
     this.rings.forEach((ring, i) => {
       const outer = this.outerAt(ring.y)
       const inner = outer - this.wall
+      // the polygon's corners stand past the circle its flat sides touch (`RING_COVER`)
+      const corner = ring.radius * RING_COVER
       out.set(Math.sin(ring.angle), 0, Math.cos(ring.angle))
       q.setFromUnitVectors(up, out)
-      // from the bore's face along the axis to where the outer face is at the ring's edge (its rim stays under both faces)
-      const end = Math.sqrt(Math.max(0, outer * outer - ring.radius * ring.radius)) - 0.0003
+      // from the bore's face along the axis to where the outer face is at the ring's corners (its rim stays under both faces)
+      const end = Math.sqrt(Math.max(0, outer * outer - corner * corner)) - 0.0003
       p.copy(out).multiplyScalar(inner)
       p.y = ring.y
-      s.set(ring.radius, Math.max(1e-4, end - inner), ring.radius)
+      s.set(corner, Math.max(1e-4, end - inner), corner)
       this.ringMesh!.setMatrixAt(i, m.compose(p, q, s))
     })
     const lining = this.ringMesh!
@@ -444,6 +551,16 @@ export class TubeMask {
   /** How many rings line holes now. */
   get ringCount(): number {
     return this.rings.length
+  }
+
+  /** The rings lining the holes (bearing, height and the radius their flat sides stand at), to read. */
+  get ringList(): ReadonlyArray<Readonly<Ring>> {
+    return this.rings
+  }
+
+  /** Bytes the mask holds on the CPU and in the GPU for its craters (its texture's), the same whatever the tube's size or the rounds on it. */
+  get bytes(): number {
+    return this.data.byteLength
   }
 
   /**
@@ -507,12 +624,12 @@ export const tubeMaskProbes = (THREE: typeof THREE_NS, mesh: THREE_NS.Mesh, base
     if (!tubeOf(mesh.geometry) || Array.isArray(mesh.material)) return null
     const geometry = new THREE.BufferGeometry()
     for (const [name, attr] of Object.entries(mesh.geometry.attributes)) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * attr.itemSize), attr.itemSize))
-    const texture = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType)
+    const texture = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType)
     texture.needsUpdate = true
     const uniforms: MaskUniforms = {
       uTubeMask: { value: texture },
-      uTubeMaskWin: { value: new THREE.Vector4(0, 1, 0.1, 0) },
-      uTubeMaskWall: { value: 0.05 },
+      uTubeMaskWin: { value: new THREE.Vector4(1, -1, 0.1, 0) },
+      uTubeMaskSize: { value: new THREE.Vector2(0, 0.05) },
       uTubeMaskFresh: { value: new THREE.Color() },
       uTubeMaskDeep: { value: new THREE.Color() },
     }
@@ -536,6 +653,8 @@ export const tubeMaskProbes = (THREE: typeof THREE_NS, mesh: THREE_NS.Mesh, base
         texture.dispose()
         shadows.depth.dispose()
         shadows.distance.dispose()
+        material.dispose()
+        ;(lining.material as THREE_NS.Material).dispose()
         lining.dispose()
       },
     }
@@ -543,15 +662,16 @@ export const tubeMaskProbes = (THREE: typeof THREE_NS, mesh: THREE_NS.Mesh, base
   return Object.assign(source, { key: (): string | null => (tubeOf(mesh.geometry) && !Array.isArray(mesh.material) ? `tubeMask:${kindOf(mesh, base())}` : null) })
 }
 
-/**
- * The probes of the poles the kit draws (a plain `MeshStandardMaterial`, its shadow cast and received: game-urban-three's stretches), for the renderer's own warm-up
- * (`DestructionRenderer.warmUpProbes`): a street's poles are drawn instanced until something first touches them and only then bound, after the warm-up of the load, so
- * their masked programs are linked here, not by what their meshes carry.
- */
 /** The name of the group of `standardTubeMaskProbes` in the renderer's warm-up. */
 export const TUBE_MASK_PROBES = 'tube-mask-probes'
 
-export const standardTubeMaskProbes = (THREE: typeof THREE_NS): WarmUpProbes => {
+/**
+ * The probes of the poles a scene can bind later, for the renderer's own warm-up (`DestructionRenderer.warmUpProbes`): a street's poles are drawn instanced until
+ * something first touches them and only then bound, after the warm-up of the load, so their masked programs are linked here, not by what their meshes carry. One for
+ * the poles the kit draws (a plain `MeshStandardMaterial`, its shadow cast and received: game-urban-three's stretches) and one for each other kind of tube drawn in
+ * `scene` (its own material, `map` and all: `tubeMaskProbes`' key).
+ */
+export const standardTubeMaskProbes = (THREE: typeof THREE_NS, scene?: THREE_NS.Object3D): WarmUpProbes => {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3))
@@ -561,11 +681,27 @@ export const standardTubeMaskProbes = (THREE: typeof THREE_NS): WarmUpProbes => 
   const stand = new THREE.Mesh(geometry, base)
   stand.castShadow = true
   stand.receiveShadow = true
-  const probes = tubeMaskProbes(THREE, stand, () => base)()!
+  const sources = [tubeMaskProbes(THREE, stand, () => base)]
+  const keys = new Set([sources[0]!.key!()])
+  scene?.traverse((object) => {
+    const mesh = object as THREE_NS.Mesh
+    if (!mesh.isMesh || Array.isArray(mesh.material) || !tubeOf(mesh.geometry)) return
+    const material = mesh.material
+    // a pole already masked: its program is linked (it was drawn)
+    if ((material as { uniforms?: Partial<MaskUniforms> }).uniforms?.uTubeMask) return
+    const source = tubeMaskProbes(THREE, mesh, () => material)
+    const key = source.key!()
+    if (key === null || keys.has(key)) return
+    keys.add(key)
+    sources.push(source)
+  })
+  const group = new THREE.Group()
+  const made = sources.map((source) => source()!)
+  for (const probes of made) group.add(...(probes.group as THREE_NS.Group).children)
   return {
-    group: probes.group,
+    group,
     dispose: () => {
-      probes.dispose()
+      for (const probes of made) probes.dispose()
       geometry.dispose()
       base.dispose()
     },

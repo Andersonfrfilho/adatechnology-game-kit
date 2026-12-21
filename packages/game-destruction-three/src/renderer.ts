@@ -5514,8 +5514,9 @@ class Renderer implements DestructionRenderer {
       group.add(mesh)
     }
     group.add(...this.fragments.warmMeshes())
-    // a pole's damage mask (`TubeMask`): its masked material, its shadow's and the ring of a hole, linked at load, not at the first round on a pole the street binds then
-    const tubes = standardTubeMaskProbes(T)
+    // a pole's damage mask (`TubeMask`): its masked material, its shadow's and the ring of a hole, for the kit's poles and each other kind of tube in the scene, linked
+    // at load, not at the first round on a pole the street binds then
+    const tubes = standardTubeMaskProbes(T, this.scene)
     const tubeGroup = tubes.group as THREE_NS.Group
     tubeGroup.traverse((object) => {
       const material = (object as THREE_NS.Mesh).material as THREE_NS.Material | undefined
