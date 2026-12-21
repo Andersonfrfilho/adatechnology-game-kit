@@ -347,6 +347,10 @@ export const pitchShare = (flexion: number, at: { readonly neck: number; readonl
   return { neck: neckMore, head, thoracic: room('thoracic', flexion - cervical) }
 }
 
+/** The share of the thoracic bow of a look down the shoulders take back, so the arms go on hanging down instead of swinging back with the bowed trunk. */
+const ARM_HANG_KEPT = 0.85
+/** The sign the shoulder's flexion has against the thoracic's bow (degrees, the same pose slot). */
+const SHOULDER_FLEXION_SIGN = 1
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
 /** The way each sideways clip goes: to the body's left or to its right. */
 const SIDE_TOWARD: ReadonlyMap<string, 'left' | 'right'> = new Map([
@@ -487,6 +491,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     return { min: skeleton.min[i * 3]!, max: skeleton.max[i * 3]! }
   }
   const pitchSlots = { neck: slotOf('neck'), head: slotOf('head'), thoracic: slotOf('thoracic') }
+  const shoulderSlots = [slotOf('shoulderL'), slotOf('shoulderR')]
   const pitchRanges = { neck: jointRange('neck'), head: jointRange('head'), thoracic: jointRange('thoracic') }
   let headPitch: number | null = null
   /** The jump or the fall in play: the clip, its flight window, how long the feet have been off the floor, and whether the room's jump left the floor (it rose) or the body walked off an edge. */
@@ -550,6 +555,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     pose[pitchSlots.neck] = pose[pitchSlots.neck]! + share.neck
     pose[pitchSlots.head] = pose[pitchSlots.head]! + share.head
     pose[pitchSlots.thoracic] = pose[pitchSlots.thoracic]! + share.thoracic
+    // the arms hang from the trunk: a trunk bowed forward would carry them back with it (down along its own axis), so the shoulders give back the bow and the arms stay hanging
+    for (const slot of shoulderSlots) pose[slot] = pose[slot]! + share.thoracic * ARM_HANG_KEPT * SHOULDER_FLEXION_SIGN
   }
   const flightOf = (compiled: pure.CompiledSequence): { readonly takeoff: number; readonly touchdown: number } => compiled.sequence.motion?.flight ?? { takeoff: 0, touchdown: compiled.sequence.duration }
   /** Where the clip's own clock is while the feet are off the floor: a jump's flight window stretched onto the room's flight time, a fall's first part held short of its contact. */
