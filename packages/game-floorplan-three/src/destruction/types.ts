@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import type { DeferredQueue, DestructibleSpec, DestructionEvent, PartState, ObjectState, HitResult } from '@adatechnology/game-contracts'
+import type { DeferredQueue, DestructibleSpec, DestructionEvent, PartState, ObjectState, HitResult, WarmUpProbes } from '@adatechnology/game-contracts'
 import type { DestructionWorld } from '@adatechnology/game-destruction'
 import type { DestructibleSpecOptions, StructurePart, Support } from '@adatechnology/game-floorplan-structure'
 import type { BoundMeshes, HouseDestructionRenderer } from '../adapter-shapes.js'
@@ -94,6 +94,10 @@ export interface BreachView {
   has(partId: string): boolean
   standing(partId: string): { spans: readonly { a: number; b: number; y0: number; y1: number }[]; axes: PlaneAxes; start: number } | null
   statistics(): { walls: number; gone: number; craters: number; flakes: number; units: number }
+  /** Meshes with every material a cut of the house makes, for the host's warm-up (`userData[WARM_UP_PROBES_KEY]` of the house's group); null while no part has units. */
+  warmUpProbes(): WarmUpProbes | null
+  /** Which programs `warmUpProbes` links (the kinds of wall that can be cut), without building them: two houses with the same key need one probe. Null where it has none. */
+  warmUpKey(): string | null
 }
 
 /** What undoes `follow`: the house's drawing back, the listener gone, and the per-frame painting. */

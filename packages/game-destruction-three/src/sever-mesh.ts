@@ -246,6 +246,8 @@ export const severMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly n
   const solids = builtSolidsOf(mesh)
   if (cut.kind === 'gone') {
     delete mv.pendingTube
+    // (nothing of the tube is read again: what its reader kept goes with it, CLAUDE.md §8)
+    delete mv.tubeReader
     mesh.visible = false
     mv.hidden = true
     if (solids) mesh.userData.solids = []

@@ -1,6 +1,6 @@
 // The shoulder bump and what comes after (owner, 2026-12-20: "ombros e torcendo, empurrando"): two walkers brushing shoulders light and medium in a sequence of frames (close third person), the player
-// bumping a walker (first person), and the three reactions after (stop and complain, complain walking on, follow). The reactions' poses are staged on the flow's own fields (the decision is unit tested).
-// OMBRO_ONLY=player runs only the player's prints, OMBRO_ONLY=reacoes only the three reactions and the player's. Prints go to .omc/esbarrao-ombro/shots (or OMBRO_OUT/shots). Run: node build.mjs && node esbarrao-ombro.mjs.
+// bumping a walker, walking and running, and a walker into the player's back (first and third person), and the three reactions after (stop and complain, complain walking on, follow). The reactions' poses are staged on the flow's own fields (the decision is unit tested).
+// OMBRO_ONLY=player runs only the player's prints (OMBRO_ONLY=costas only its bump from behind), OMBRO_ONLY=reacoes only the three reactions and the player's. Prints go to .omc/esbarrao-ombro/shots (or OMBRO_OUT/shots). Run: node build.mjs && node esbarrao-ombro.mjs.
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -30,7 +30,7 @@ if (!chromium) {
 /** @typedef {{ time: number, built: number, clipsDone: number, clipsAsked: number, bumps: { b: number | 'player', kinds: string[], time: number }[], flow: { playerBumps: number } }} StreetStats */
 /** @typedef {{ pause(): void, resume(): void, paused: boolean, setCameraMode(mode: string): void, setDebugCamera(camera: { position: number[], target: number[], fov: number } | null): void, look(from: number[], to: number[]): void, playerPosition: number[], environment: { set(values: Record<string, number>): void }, bench(id: string): { set(key: string, value: string): void, act(action: string): void } | null }} Room */
 /** @typedef {{ start(count: number, options: { seed: number, centre: number[] }): void, ready(): Promise<void>, stop(): void, stats: StreetStats, walker(id: number): Drawn, flow: { agents: Flowing[], moveBy(id: number, dx: number, dz: number): void } }} Street */
-/** @typedef {Window & { __testRoom: Room, __mannequin: { street: Street, play: { status: string, ready(): Promise<void> } }, __chase: number | null, __chaseLoop?: boolean }} Page The test page's own handles. */
+/** @typedef {Window & { __testRoom: Room, __mannequin: { street: Street, play: { status: string, ready(): Promise<void> } }, __chase: number | null, __chaseLoop?: boolean, __drive?: { crossing: boolean, meet: number, speed: number, last: number[][], going: boolean, v: number, pace: number } | null, __driveLoop?: boolean }} Page The test page's own handles. */
 
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
 const { page: tab } = opened
@@ -167,7 +167,7 @@ try {
   })
   await camera('third')
   const FRAMES = /** @type {const} */ ([-0.3, 0.05, 0.2, 0.4, 0.7, 1.1])
-  if (process.env.OMBRO_ONLY !== 'player') {
+  if (process.env.OMBRO_ONLY !== 'player' && process.env.OMBRO_ONLY !== 'costas') {
   // ---- 1. the sequence of a light (both walking) and a medium (one jogging) shoulder bump, close third person
   for (const [name, speed] of process.env.OMBRO_ONLY === 'reacoes' ? [] : /** @type {const} */ ([['leve', 1.4], ['medio', 2.8]])) {
     const hit = /** @type {any} */ (await stageShoulder(speed))
@@ -226,78 +226,197 @@ try {
     }
   }
   }
-  // ---- 3. the player walks into a walker's shoulder: first person (and third)
-  for (const mode of /** @type {const} */ (['first', 'third'])) {
-    await street(2, CENTRE, 3, 11)
-    await run(async ([cx, cz]) => {
-      const w = /** @type {Page} */ (/** @type {unknown} */ (window))
-      const agents = w.__mannequin.street.flow.agents
-      const place = (/** @type {number} */ i, /** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ gx, /** @type {number} */ gz) => {
-        const one = agents[i]
-        const yaw = Math.atan2(gx - x, gz - z)
-        Object.assign(one, { goal: [gx, gz], yaw, vx: Math.sin(yaw) * one.cruise, vz: Math.cos(yaw) * one.cruise, state: 'walking', hold: 0, held: 0, reaction: null, look: 0, lookAt: null, distracted: 1000, nextRoll: 1000, shift: [0, 0], pending: null, after: null })
-      }
-      const spots = [[cx + 0.3, cz + 1.5], [cx - 6, cz + 4]]
-      if (w.__testRoom.paused) w.__testRoom.resume()
-      for (let f = 0; f < 900; f++) {
-        let arrived = true
-        for (const [i, [x, z]] of spots.entries()) {
+  // ---- 3. the player and a walker (owner, 2026-12-20: "em terceira o boneco não mexe o ombro [...] correndo pior ainda, que aí pode cair [...] tromba de costas ele abre o braço"): each case in the
+  // first and the third person (the third from a debug camera beside the two, so the player's body is seen; the room's own camera is read instead, `view`: it must not turn with the bump), frames
+  // 0, 0.05, 0.1 and 0.15 s after the contact and later ones; each case asserts what the player did and fails when the two never met.
+  //   - lado/andando: the player walks into a walker's shoulder (a jolt, or shrugged off);
+  //   - lado/correndo: the player runs (3.6 m/s) head on into a walker: it goes down to the floor (the shove's fall);
+  //   - costas/andando: a walker at 1.6 m/s comes into the back of the player standing: a stumble forward in steps;
+  //   - costas/correndo: a runner at 3.5 m/s into the back of the player standing: it goes down.
+  /** @typedef {{ how: 'lado' | 'costas', gait: 'andando' | 'correndo', expect: readonly string[], frames: readonly number[] }} PlayerCase */
+  /** @type {readonly PlayerCase[]} */
+  const PLAYER_CASES = [
+    { how: 'lado', gait: 'andando', expect: ['twist', 'none'], frames: [0, 0.05, 0.1, 0.15, 0.35, 0.7] },
+    { how: 'lado', gait: 'correndo', expect: ['fall'], frames: [0, 0.05, 0.1, 0.15, 0.5, 1.0, 1.6] },
+    { how: 'costas', gait: 'andando', expect: ['stagger'], frames: [0, 0.05, 0.1, 0.15, 0.4, 0.8] },
+    { how: 'costas', gait: 'correndo', expect: ['fall'], frames: [0, 0.05, 0.1, 0.15, 0.5, 1.0, 1.6] },
+  ]
+  /** @type {string[]} */
+  const failures = []
+  /** @type {Record<string, unknown>[]} */
+  const eyeGaps = []
+  for (const [index, { how, gait, expect, frames: times }] of process.env.OMBRO_ONLY === 'reacoes' ? [] : PLAYER_CASES.entries()) {
+    // OMBRO_ONLY=costas: only the bumps from behind
+    if (process.env.OMBRO_ONLY === 'costas' && how !== 'costas') continue
+    // OMBRO_CASE=<how>-<gait> (lado-correndo...): only that case
+    if (process.env.OMBRO_CASE && process.env.OMBRO_CASE !== `${how}-${gait}`) continue
+    for (const [m, mode] of /** @type {const} */ (['first', 'third']).entries()) {
+      // a player still on the floor (or lying after it) takes no push: the case before must be over, up on its feet (a shove's fall ends lying: it gets up on C)
+      await resume()
+      await until((w) => /** @type {any} */ (w.__mannequin.play).playerDown === null, null, 20000).catch(() => undefined)
+      await resume()
+      if (['lying', 'prone', 'crawling'].includes(await run(() => /** @type {any} */ (/** @type {Page} */ (/** @type {unknown} */ (window))).__mannequin.play.prone?.state))) await tab.keyboard.press('KeyC')
+      const up = await until((w) => /** @type {any} */ (w.__mannequin.play).playerDown === null && [undefined, 'up'].includes(/** @type {any} */ (w.__mannequin.play).prone?.state), null, 20000).then(() => true, () => false)
+      if (!up) console.log(`esbarrao-ombro: ${how}/${gait}/${mode}: the player was still down after 20 s`)
+      await resume()
+      await street(2, CENTRE, 3, 11)
+      // the street runs east-west, 7 m wide: the walkers keep inside it. Walking from the side it walks into walker 0 coming south, 0.3 m across, the camera on it. Running
+      // from the side it runs north and walker 0 crosses its way from its right, timed to reach its lane with it (a body it does not see: a runner braced for one it sees only
+      // twists). From behind walker 0 walks or runs straight into the back of the standing player. The walker is driven (`__drive`): the flow's look-ahead and separation steer
+      // a walker round a body standing still, and a scripted walk keeps the encounter from never happening
+      const cross = how === 'lado' && gait === 'correndo'
+      await run(async ([cx, cz, side, running, crossing]) => {
+        const w = /** @type {Page} */ (/** @type {unknown} */ (window))
+        const agents = w.__mannequin.street.flow.agents
+        // the player: 6.5 m south of the centre looking north from the side (`street`); from behind 1 m south of it looking south, inside the street (the walkers keep to it)
+        const p = side ? [cx, 1.6, cz - 6.5] : [cx, 1.6, cz - 1]
+        const place = (/** @type {number} */ i, /** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ gx, /** @type {number} */ gz, /** @type {number} */ speed) => {
           const one = agents[i]
-          if (Math.hypot(x - one.x, z - one.z) > 0.04) {
-            arrived = false
-            w.__mannequin.street.flow.moveBy(i, x - one.x, z - one.z)
-          }
+          const yaw = Math.atan2(gx - x, gz - z)
+          Object.assign(one, { goal: [gx, gz], yaw, cruise: speed, vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed, state: 'walking', hold: 0, held: 0, reaction: null, look: 0, lookAt: null, distracted: 1000, nextRoll: 1000, shift: [0, 0], pending: null, after: null })
         }
-        if (arrived) break
-        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
-      }
-      w.__testRoom.pause()
-      place(0, cx + 0.3, cz + 1.5, cx + 0.3, cz - 30)
-      place(1, cx - 6, cz + 4, cx + 9, cz + 4)
-    }, CENTRE)
-    await camera(mode)
-    await run(() => {
-      const w = /** @type {Page} */ (/** @type {unknown} */ (window))
-      w.__chase = 0
-      if (!w.__chaseLoop) {
-        w.__chaseLoop = true
-        const go = () => {
-          if (w.__chase !== null && !w.__testRoom.paused) {
-            const p = w.__testRoom.playerPosition
-            const one = w.__mannequin.street.walker(w.__chase)
-            w.__testRoom.look([p[0], 1.6, p[2]], [one.x - 0.3, 1.3, one.z])
+        const meet = p[2] + 5
+        const spots = crossing ? [[p[0] + 2.4, meet], [cx - 6, cz + 4]] : side ? [[cx + 0.3, cz + 1.5], [cx - 6, cz + 4]] : [[p[0] + 0.04, p[2] + (running ? 2.2 : 1.2)], [cx - 6, cz + 4]]
+        if (w.__testRoom.paused) w.__testRoom.resume()
+        w.__testRoom.look([p[0], 1.6, p[2]], [p[0], 1.6, p[2] + (side ? 6 : -6)])
+        for (let f = 0; f < 900; f++) {
+          let arrived = true
+          for (const [i, [x, z]] of spots.entries()) {
+            const one = agents[i]
+            if (Math.hypot(x - one.x, z - one.z) > 0.04) {
+              arrived = false
+              w.__mannequin.street.flow.moveBy(i, x - one.x, z - one.z)
+            }
+          }
+          if (arrived) break
+          await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
+        }
+        w.__testRoom.pause()
+        const [x0, z0] = spots[0]
+        if (crossing) place(0, x0, z0, x0 - 30, z0, 1.4)
+        else if (side) place(0, x0, z0, x0, cz - 30, 1.4)
+        else place(0, x0, z0, x0, z0 - 30, running ? 3.5 : 1.3)
+        place(1, cx - 6, cz + 4, cx + 9, cz + 4, 1.3)
+        // the drive, each frame until the contact: from behind straight at the player's back at its speed; crossing, it is held where 2 m/s brings it
+        // 0.38 m right of the player's axis when the player reaches its line: it meets the front of the shoulder, where the runner does not see it
+        w.__drive = side && !crossing ? null : { crossing, meet, speed: running ? 3.5 : 1.3, last: [], going: false, v: 0, pace: 2 }
+        if (!w.__driveLoop) {
+          w.__driveLoop = true
+          const drive = () => {
+            const d = w.__drive
+            if (d && !w.__testRoom.paused) {
+              const one = w.__mannequin.street.flow.agents[0]
+              const me = w.__testRoom.playerPosition
+              let vx = 0
+              let vz = 0
+              if (d.crossing) {
+                const t = w.__mannequin.street.stats.time
+                // its speed over the last 0.3 s of the flow's time
+                d.last.push([t, me[2]])
+                while (d.last.length > 2 && t - d.last[1][0] >= 0.3) d.last.shift()
+                if (t > d.last[0][0]) d.v = (me[2] - d.last[0][1]) / (t - d.last[0][0])
+                const left = d.meet - me[2]
+                // held at the spot it would start from to be there with the player at 2 m/s, until the player is 1.2 m from its line; then it hurries across, its pace
+                // kept on time each frame (1.4 to 2.6 m/s) until the player reaches the line
+                d.going ||= left < 1.2
+                const gap = one.x - (me[0] + 0.38)
+                if (!d.going) w.__mannequin.street.flow.moveBy(0, (2 * left) / Math.max(3, d.v) - gap, d.meet - one.z)
+                if (d.going && left > 0.1) d.pace = Math.min(2.6, Math.max(1.4, (gap * Math.max(3, d.v)) / left))
+                vx = d.going ? -d.pace : 0
+              } else {
+                const ex = me[0] - one.x
+                const ez = me[2] - one.z
+                const el = Math.hypot(ex, ez) || 1
+                vx = (ex / el) * d.speed
+                vz = (ez / el) * d.speed
+              }
+              Object.assign(one, d.crossing ? { vx, vz: 0, yaw: -Math.PI / 2, goal: [one.x - 30, one.z], cruise: -vx } : { vx, vz, yaw: Math.atan2(vx, vz), goal: [one.x + vx * 30, one.z + vz * 30], cruise: d.speed })
+            }
+            requestAnimationFrame(drive)
+          }
+          requestAnimationFrame(drive)
+        }
+      }, [...CENTRE, how === 'lado', gait === 'correndo', cross])
+      await camera(mode)
+      await run((/** @type {boolean} */ chase) => {
+        const w = /** @type {Page} */ (/** @type {unknown} */ (window))
+        w.__chase = chase ? 0 : null
+        if (!w.__chaseLoop) {
+          w.__chaseLoop = true
+          const go = () => {
+            if (w.__chase !== null && !w.__testRoom.paused) {
+              const p = w.__testRoom.playerPosition
+              const one = w.__mannequin.street.walker(w.__chase)
+              w.__testRoom.look([p[0], 1.6, p[2]], [one.x, 1.3, one.z])
+            }
+            requestAnimationFrame(go)
           }
           requestAnimationFrame(go)
         }
-        requestAnimationFrame(go)
-      }
-    })
-    const before = (await stats()).flow.playerBumps
-    await resume()
-    await tab.keyboard.down('KeyW')
-    await tab.waitForFunction((/** @type {number} */ n) => /** @type {Page} */ (/** @type {unknown} */ (window)).__mannequin.street.stats.flow.playerBumps > n, before, { timeout: 30000, polling: 'raf' }).catch(() => console.log('esbarrao-ombro: the player did not reach the walker'))
-    await tab.keyboard.up('KeyW')
-    const hit = (await stats()).bumps.filter((/** @type {any} */ b) => b.b === 'player').pop()
-    const t0 = hit ? hit.time : await flowTime()
-    for (const [k, at] of /** @type {const} */ ([-0.35, 0.05, 0.3, 0.6, 1.0]).entries()) {
-      await until((w, t) => w.__mannequin.street.stats.time >= t, t0 + at, 30000).catch(() => undefined)
-      const one = await walker(hit ? hit.a : 0)
-      if (mode === 'third') {
-        const me = await run(() => /** @type {Page} */ (/** @type {unknown} */ (window)).__testRoom.playerPosition)
-        await debugCamera([(me[0] + one.x) / 2 + 2.6, 1.5, (me[2] + one.z) / 2 - 1.6], [(me[0] + one.x) / 2, 1.1, (me[2] + one.z) / 2], 55)
-      } else await frames()
-      await shot(`05-jogador-${mode === 'first' ? '1a' : '3a'}-${k + 1}.png`, `the player walks into a walker's shoulder, ${at} s, ${mode} person`, { kinds: hit?.kinds, state: one.state })
-      await clearDebug()
+      }, how === 'lado' && !cross)
+      const before = (await stats()).flow.playerBumps
       await resume()
+      if (how === 'lado') {
+        if (gait === 'correndo') await tab.keyboard.down('ShiftLeft')
+        await tab.keyboard.down('KeyW')
+      }
+      // held at the frame of the contact (`until` pauses the room in it)
+      const met = await until((w, n) => w.__mannequin.street.stats.flow.playerBumps > n, before, 30000).then(() => true, () => false)
+      await run(() => {
+        const w = /** @type {Page} */ (/** @type {unknown} */ (window))
+        w.__chase = null
+        w.__drive = null
+      })
+      if (!met) {
+        await tab.keyboard.up('KeyW')
+        await tab.keyboard.up('ShiftLeft')
+        throw new Error(`esbarrao-ombro: the player and the walker never met (${how}, ${gait}, ${mode} person)`)
+      }
+      const hit = (await stats()).bumps.filter((/** @type {any} */ b) => b.b === 'player').pop()
+      const t0 = hit ? hit.time : await flowTime()
+      const name = `${String(5 + index * 2 + m).padStart(2, '0')}-jogador-${how}-${gait}-${mode === 'first' ? '1a' : '3a'}`
+      /** @type {{ jolt: boolean, stumble: boolean, down: boolean }} */
+      const seen = { jolt: false, stumble: false, down: false }
+      for (const [k, at] of times.entries()) {
+        if (at > 0) await until((w, t) => w.__mannequin.street.stats.time >= t, t0 + at, 30000).catch(() => undefined)
+        const one = await walker(hit ? hit.a : 0)
+        const me = /** @type {{ position: number[], eye: number[], view: number[], jolt: unknown, stumble: unknown, down: unknown }} */ (await run(() => {
+          const w = /** @type {Page & { __mannequin: { play: { playerJolt: unknown, playerStumble: unknown, playerDown: unknown } } }} */ (/** @type {unknown} */ (window))
+          const camera = /** @type {any} */ (w.__testRoom).camera
+          return { position: [...w.__testRoom.playerPosition], eye: camera ? [camera.position.x, camera.position.y, camera.position.z] : [], view: camera ? [camera.quaternion.x, camera.quaternion.y, camera.quaternion.z, camera.quaternion.w] : [], jolt: w.__mannequin.play.playerJolt, stumble: w.__mannequin.play.playerStumble, down: w.__mannequin.play.playerDown }
+        }))
+        seen.jolt ||= me.jolt !== null
+        seen.stumble ||= me.stumble !== null
+        seen.down ||= me.down !== null
+        // the first-person eye against the walker's body: its distance to the walker's axis less the walker's shoulders (the street's radius, 0.22 m); under 0 the eye is inside the body
+        const eyeGap = me.eye.length ? Math.hypot(me.eye[0] - one.x, me.eye[2] - one.z) - 0.22 : NaN
+        if (mode === 'first') eyeGaps.push({ print: `${name}-${k + 1}`, eyeGap: +eyeGap.toFixed(3) })
+        if (mode === 'third') await debugCamera([(me.position[0] + one.x) / 2 + 2.6, 1.6, (me.position[2] + one.z) / 2 + (how === 'costas' ? 1.2 : -1.6)], [(me.position[0] + one.x) / 2, 1.0, (me.position[2] + one.z) / 2], 55)
+        else await frames()
+        await shot(`${name}-${k + 1}.png`, `${how === 'lado' ? 'the player into a walker\'s shoulder' : 'a walker into the player\'s back'}, ${gait}, ${at} s after the contact, ${mode} person`, { kinds: hit?.kinds, walker: one.state, jolt: me.jolt, stumble: me.stumble, down: me.down, view: me.view.map((v) => +v.toFixed(4)), eyeGap: +eyeGap.toFixed(3) })
+        await clearDebug()
+        await resume()
+      }
+      if (how === 'lado') {
+        await tab.keyboard.up('KeyW')
+        if (gait === 'correndo') await tab.keyboard.up('ShiftLeft')
+      }
+      // what the player did, asserted: the flow's kind for it, and its body playing it (the jolt, the steps, down on the floor)
+      const kind = hit?.kinds[1]
+      const shown = kind === 'twist' ? seen.jolt : kind === 'stagger' ? seen.stumble : kind === 'fall' ? seen.down : true
+      if (!kind || !expect.includes(kind) || !shown) failures.push(`${how}/${gait}/${mode}: the player ${kind ?? 'never bumped'} (wanted ${expect.join(' or ')}), its body ${JSON.stringify(seen)}`)
+      console.log(`esbarrao-ombro: ${how}/${gait}/${mode}: kinds ${JSON.stringify(hit?.kinds)}, the body ${JSON.stringify(seen)}`)
     }
-    await run(() => void (/** @type {Page} */ (/** @type {unknown} */ (window)).__chase = null))
   }
+  report.eyeGaps = eyeGaps
+  report.failures = failures
   await camera('third')
   await run(() => /** @type {Page} */ (/** @type {unknown} */ (window)).__mannequin.street.stop())
   if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)
   if (opened.errors.length) console.log(`esbarrao-ombro: page errors: ${opened.errors.slice(0, 3).join(' | ')}`)
   writeFileSync(join(out, 'index.json'), `${JSON.stringify({ prints, ...report }, null, 2)}\n`)
   console.log(`esbarrao-ombro: ${prints.length} prints in ${out}`)
+  if (Array.isArray(report.failures) && report.failures.length) throw new Error(`esbarrao-ombro: the player's bumps failed: ${report.failures.join('; ')}`)
 } finally {
   await opened.browser.close()
 }

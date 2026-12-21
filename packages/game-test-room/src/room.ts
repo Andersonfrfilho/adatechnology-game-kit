@@ -8,7 +8,7 @@ import { bodyMass, FIRST_PERSON_LAYER, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, s
 import type { ClipSample, ControlledHand, HostGesture } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
-import { arbitrateHands, dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
+import { arbitrateHands, createStrikeChain, dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
 import { canChangeMeleeHands, canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES, handUseForSide, handUseStoops } from '@adatechnology/game-items'
 import { createUseHands, handsHudUses } from './use-hands'
@@ -1671,22 +1671,26 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /**
    * A shove of the player by a module that does not fell it (`shovePlayer`): the player is carried along the way over its length (eased as a stepping plan's pelvis is: `smooth`), stopped by what is in
    * the way (`moveBy`); the view snaps back (`SHOVE_JOLT`, declared) and sways a little over the same seconds, then settles where it was (the sway is the change of a windowed sine, so it returns to nothing).
+   * Over the shoulder neither (`RoomPlayerShove.view`): the body shows the push, and the sway turns the player's yaw, which the third person's body follows.
    */
   const SHOVE_JOLT = { minDeg: 6, maxDeg: 14, swayDeg: 2.5, swayHz: 2.2 } as const
-  let shoveNow: { readonly away: readonly [number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; t: number; moved: number; swayed: number } | null = null
+  let shoveNow: { readonly away: readonly [number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; readonly viewed: boolean; t: number; moved: number; swayed: number } | null = null
   let playerShoveCount = 0
   const shovePlayer = (shove: RoomPlayerShove): void => {
     if (seating.seat || moduleKnock || player.knocked) return
     const length = Math.hypot(shove.away[0], shove.away[2]) || 1
     const strength = Math.min(1, Math.max(0, shove.strength))
-    shoveNow = { away: [shove.away[0] / length, shove.away[2] / length], distance: Math.max(0, shove.distance), seconds: Math.max(0.1, shove.seconds), strength, t: 0, moved: 0, swayed: 0 }
+    const viewed = shove.view === 'always' || !thirdActive()
+    shoveNow = { away: [shove.away[0] / length, shove.away[2] / length], distance: Math.max(0, shove.distance), seconds: Math.max(0.1, shove.seconds), strength, viewed, t: 0, moved: 0, swayed: 0 }
     playerShoveCount++
-    const angle = ((SHOVE_JOLT.minDeg + (SHOVE_JOLT.maxDeg - SHOVE_JOLT.minDeg) * strength) * Math.PI) / 180
-    const jolt = blowJoltOf({ direction: [shoveNow.away[0], 0, shoveNow.away[1]], strength: 0.5 }, player.yaw)
-    const norm = Math.hypot(jolt.pitch, jolt.yaw, jolt.roll) || 1
-    player.jolt((jolt.pitch / norm) * angle, (jolt.yaw / norm) * angle, (jolt.roll / norm) * angle, Math.min(0.8, shoveNow.seconds))
-    ui?.hurtFlash(0.2 + 0.4 * strength)
-    action('player_module_shoved', t('act.player_module_shoved', { strength: num(strength, 2) }), { data: { strength, distance: shoveNow.distance, seconds: shoveNow.seconds, away: [...shoveNow.away] } })
+    if (viewed) {
+      const angle = ((SHOVE_JOLT.minDeg + (SHOVE_JOLT.maxDeg - SHOVE_JOLT.minDeg) * strength) * Math.PI) / 180
+      const jolt = blowJoltOf({ direction: [shoveNow.away[0], 0, shoveNow.away[1]], strength: 0.5 }, player.yaw)
+      const norm = Math.hypot(jolt.pitch, jolt.yaw, jolt.roll) || 1
+      player.jolt((jolt.pitch / norm) * angle, (jolt.yaw / norm) * angle, (jolt.roll / norm) * angle, Math.min(0.8, shoveNow.seconds))
+      ui?.hurtFlash(0.2 + 0.4 * strength)
+    }
+    action('player_module_shoved', t('act.player_module_shoved', { strength: num(strength, 2) }), { data: { strength, distance: shoveNow.distance, seconds: shoveNow.seconds, away: [...shoveNow.away], viewed } })
   }
   const stepShove = (dt: number): void => {
     const shove = shoveNow
@@ -1703,8 +1707,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     shove.moved = to
     // the sway: a sine in a window that is 0 at both ends, turned into the change since the last step (the view returns to where it was looking)
     const swayAt = (x: number): number => Math.sin(Math.PI * x) ** 2 * Math.sin(2 * Math.PI * SHOVE_JOLT.swayHz * x * shove.seconds)
-    const sway = ((SHOVE_JOLT.swayDeg * Math.PI) / 180) * shove.strength * swayAt(u)
-    player.turnBy(0, sway - shove.swayed)
+    const sway = shove.viewed ? ((SHOVE_JOLT.swayDeg * Math.PI) / 180) * shove.strength * swayAt(u) : 0
+    if (sway !== shove.swayed) player.turnBy(0, sway - shove.swayed)
     shove.swayed = sway
     if (shove.t >= shove.seconds) shoveNow = null
   }
@@ -2400,15 +2404,19 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const punchHand = options.punchHand ?? 'alternate'
   const punchTools = new Set(options.punchTools ?? ['hand', 'fists', 'brass_knuckles'])
   let nextHand: 'left' | 'right' = 'right'
-  // the combo (an ability the page gives, `strikeCombo`): while it is on, each blow of its tools is its next step, and a pause longer than `reset` starts it over
+  // the combo (an ability the page gives, `strikeCombo`): while it is on, each blow of its tools is its next step, and a pause longer than `reset` after a blow is back on its guard
+  // starts it over; a punch pressed while one plays is kept and thrown at that blow's contact (`createStrikeChain`, window 1 = from the contact: the first press counts, the rest are let go)
   const combo = options.strikeCombo
   let comboOn = !!combo && options.strikeComboOn === true
-  let comboNext = 0
-  let comboAt = -Infinity
+  const strikeChain = createStrikeChain()
+  /** The tools whose presses go through `strikeChain`: the bare hands always (a press while a punch plays waits for it, it never piles up), the punch tools and the combo's. */
+  const chainsBlows = (id: string): boolean => id === 'hand' || punchTools.has(id) || !!combo?.tools.includes(id)
+  /** A kept press is being thrown (`strikeChain.due`): it does not press the chain again. */
+  let throwingKept = false
   const setStrikeCombo = (on: boolean): void => {
     if (!combo || on === comboOn) return
     comboOn = on
-    comboNext = 0
+    strikeChain.clear()
     const name = combo.name?.[locale] ?? combo.id
     action('combo', t(on ? 'act.combo.on' : 'act.combo.off', { name }), { data: { combo: combo.id, on } })
     say(t(on ? 'act.combo.on' : 'act.combo.off', { name }))
@@ -2439,8 +2447,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // a tool with motions of its own (a shovel's swing) moves through it while the body swings
     if (!side && digsWith(arsenal.weapons.get(id))) emitHost({ type: 'motion', weapon: id, motion: 'swing', duration: SHOVEL.swingSeconds })
     else if (familyBlow) emitHost({ type: 'motion', weapon: id, motion: familyBlow.motion, duration: familyBlow.seconds, phases: avatar?.strikePhases?.(familyBlow.clip) ?? undefined })
-    const stepIndex = comboOn && combo?.tools.includes(id) && combo.steps.length > 0 ? (simTime - comboAt > combo.reset ? 0 : comboNext) : null
-    const step = stepIndex === null ? undefined : combo!.steps[stepIndex]
+    const stepIndex = comboOn && combo?.tools.includes(id) && combo.steps.length > 0 ? strikeChain.step(simTime, combo.steps.length, combo.reset) : null
+    const written = stepIndex === null ? undefined : combo!.steps[stepIndex]
+    // the steps are written for the orthodox guard: a southpaw throws each with the other hand, so the jab stays the lead hand's
+    const step = written && written.hand && avatar?.lead?.() === 'R' ? { ...written, hand: written.hand === 'left' ? ('right' as const) : ('left' as const) } : written
     const clip = step ? step.clip : (familyBlow?.clip ?? strikeClips[id])
     // a kick uses the leg the option says (alternating from the right), a punch the hand (the same way) or the one of its combo step, whatever the avatar does with them
     const leg = id === 'kick' ? (kickLeg === 'alternate' ? nextLeg : kickLeg) : undefined
@@ -2453,9 +2463,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (seconds !== null && clip !== undefined) firstPersonArms?.play?.(clip, limb)
     if (leg && seconds !== null && kickLeg === 'alternate') nextLeg = leg === 'right' ? 'left' : 'right'
     if (!step && !side && !held && hand && seconds !== null && punchHand === 'alternate') nextHand = hand === 'right' ? 'left' : 'right'
-    if (step && stepIndex !== null) {
-      comboNext = (stepIndex + 1) % combo!.steps.length
-      comboAt = simTime
+    // a punch of the bare hands, of a punch tool or of a combo's tool: the next press waits for this one's window (`strikeChain`), and the combo goes on from its end
+    if (chainsBlows(id)) {
+      const phases = clip === undefined || seconds === null ? null : (avatar?.strikePhases?.(clip) ?? null)
+      strikeChain.thrown(simTime, seconds ?? 0, phases?.end === undefined ? 0 : phases.end - phases.impact)
     }
     const blow = blowOfTool(id, toolDef(id)?.category ?? '')
     // the swing's loudest part meets the contact: it starts `swingLead` before the clip's impact (counted in the room's time, so slow motion keeps it), or now
@@ -2692,9 +2703,16 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     const cat = state.def.category
     if (cat === 'hand') {
-      if (strikes.some((strike) => strike.key === 'hand' || strike.key === 'fists')) return 'cooldown'
+      // a press while a punch plays is kept and thrown at that punch's contact (one: the rest are let go), so a quick second click is the next blow of the combo, not lost
+      const pressed = throwingKept ? 'now' : strikeChain.press(simTime)
+      if (pressed !== 'now') return pressed === 'kept' ? 'ok' : 'cooldown'
       strikeUse({ kind: 'melee', damage: 'blunt', energy: 25, radius: 0.1, reach: 0.8, origin: [aimO[0], aimO[1], aimO[2]], direction: [aimD[0], aimD[1], aimD[2]] }, 'hand')
       return 'ok'
+    }
+    // a click of a punch tool (fists, brass knuckles, a combo's tool) while its blow plays is kept for that blow's window, as the bare hands' is; a held button does not repeat it
+    if (hand === 'R' && !held && !throwingKept && chainsBlows(id)) {
+      const pressed = strikeChain.press(simTime)
+      if (pressed !== 'now') return pressed === 'kept' ? 'ok' : 'cooldown'
     }
     if (strikes.some((strike) => strike.key === strikeKeyOf(id, hand))) return 'cooldown' // the blow of this tool is still on its way
     const res = state.trigger([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], dt, held, 'player')
@@ -4031,6 +4049,19 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     simTime += dt
     walkPlan = stepWalkPlan({ plan: walkPlan, dt, player, camera })
     stepStrikes(dt)
+    // the punch kept while the last one played goes in that one's window; down, seated or on a ladder the body throws nothing and the kept press is let go, and with
+    // something else in the hands by then too
+    if (player.knocked || moduleKnock || seating.seat || climbing.step) {
+      if (strikeChain.kept > 0) strikeChain.clear()
+    } else if (strikeChain.due(simTime)) {
+      if (!heldPiece && !push.active && (tool.def.category === 'hand' || chainsBlows(toolId))) {
+        throwingKept = true
+        const status = useTool(dt, false)
+        throwingKept = false
+        // the tool's own pace (a fist's rate) refused it this frame: kept for the next
+        if (status === 'cooldown') strikeChain.putBack()
+      } else strikeChain.clear()
+    }
     updateAnimations(dt)
     updateItemUse(dt)
     vitals.update(dt, player.running)

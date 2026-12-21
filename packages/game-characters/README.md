@@ -71,6 +71,11 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `skeleton.bodyComboOf(strike)` (the body blow, then the other hand to the face); `skeleton.bodyBlowPointOf` (the stomach or the ribs on the trunk's front), `skeleton.lowGuardPoseOf`
   (elbows on the flanks, forearms over the stomach, solved by reach) and `skeleton.lowBlockPointOf` (where a body blow stops on the forearm); `skeleton.createBodyBlowLayer(skeleton)`
   lays the reaction (`BODY_BLOW_REACTION`, degrees: to the stomach the trunk folds and the hips go back over still feet, to the ribs it bends over the side hit).
+- Right-handed and left-handed fighters (`skeleton/handedness.ts`): `Handedness` (`right` orthodox, the left fist and foot ahead; `left` southpaw, the right ones ahead), `leadOfHandedness`,
+  `handednessOfSeed(seed, leftShare = LEFT_HANDED_SHARE)` (a body cast by its id is left-handed with the chance of `LEFT_HANDED_SHARE`, 0.11, the same each time) and `handedAnimationOf(animation, lead)`:
+  the guard, the punches, the shove and the front kick are made once, orthodox, and a southpaw plays their mirror (`mirrorKeysOf`: left and right swap, the twist and the lateral flexion of the
+  central joints and the root's sideways shift change sign; the mirror of the mirror is the clip; under the same id, so whatever reads the clip reads the southpaw's own arm: the hand that
+  throws, the cone of the aim, the defence that meets it). `interaction.duelInteraction(attack, defence, skill, stance, { attacker, defender })` stages a duel with the lead of each fighter.
 - Kicks (`skeleton/kicks.ts`, `skeleton/kick-fight.ts`): the front kick, the side kick, the roundhouse and the standing foot sweep, with either leg from either guard (`KICK_CLIPS`,
   `kickClipId(kind, leg, lead)`: `kick_front_R`, `kick_round_L_southpaw`...), each a clip made for the body's own skeleton by the inverse kinematics of both legs (`kickKeysOf`): the knee
   armed, the leg out, the knee armed again, the foot down on its guard spot, the pelvis over the foot stood on all through and that foot turning on its ball (degrees; the hips stay nearly

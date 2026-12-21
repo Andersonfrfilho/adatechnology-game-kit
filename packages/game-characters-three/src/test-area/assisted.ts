@@ -12,9 +12,9 @@ export type AssistedAction = {
   readonly group: 'combat' | 'social'
   readonly name: Readonly<Record<Locale, string>>
   /** The interaction the press stages: the duel of the strike against the defence picked, or the declared interaction. */
-  readonly interactionOf: (skill: pure.SkillLevel, defence: pure.interaction.DuelDefenceChoice) => pure.interaction.BodyInteraction
+  readonly interactionOf: (skill: pure.SkillLevel, defence: pure.interaction.DuelDefenceChoice, leads?: pure.interaction.DuelLeads) => pure.interaction.BodyInteraction
   /** The same interaction named as plain data, for the staging in a worker (`characters.stage-interaction`). */
-  readonly refOf: (skill: pure.SkillLevel, defence: pure.interaction.DuelDefenceChoice) => pure.InteractionRef
+  readonly refOf: (skill: pure.SkillLevel, defence: pure.interaction.DuelDefenceChoice, leads?: pure.interaction.DuelLeads) => pure.InteractionRef
 }
 
 const STRIKE_NAMES: Readonly<Record<string, Readonly<Record<Locale, string>>>> = {
@@ -29,8 +29,8 @@ const combat = (attack: string): AssistedAction => ({
   id: attack,
   group: 'combat',
   name: STRIKE_NAMES[attack] ?? { en: attack, 'pt-BR': attack },
-  interactionOf: (skill, defence) => pure.interaction.duelInteraction(attack, defence, skill, 'relaxed'),
-  refOf: (skill, defence) => ({ kind: 'duel', attack, defence, skill, stance: 'relaxed' }),
+  interactionOf: (skill, defence, leads) => pure.interaction.duelInteraction(attack, defence, skill, 'relaxed', leads),
+  refOf: (skill, defence, leads) => ({ kind: 'duel', attack, defence, skill, stance: 'relaxed', ...(leads && (leads.attacker === 'R' || leads.defender === 'R') ? { leads } : {}) }),
 })
 
 const social = (interaction: pure.interaction.BodyInteraction): AssistedAction => ({

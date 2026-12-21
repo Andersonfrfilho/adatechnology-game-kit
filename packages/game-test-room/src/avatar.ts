@@ -214,8 +214,16 @@ export interface RoomAvatar {
    * nor toggles the crouch with the keys (the body's own keys do). Limitation: the player's capsule is the standing one (it collides as on its feet, and a lying head can go into a wall); a lying capsule is a task of its own.
    */
   prone?(): RoomAvatarProne | null
-  /** The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. */
+  /**
+   * The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. With its `end` (the body
+   * back on its guard) a press of the punch while a blow plays is kept and throws the next one at that blow's contact (`opensAtOf` of game-player, window 1 by default), not at the end of its way back.
+   */
   strikePhases?(clipId: string): BlowPhases | null
+  /**
+   * The side that leads in the body's fighting guard: `L` orthodox (a right-handed fighter), `R` southpaw (a left-handed one). The room throws the steps of a strike combo (written for the
+   * orthodox guard) with the other hand for a southpaw, so the jab is always the lead hand's. Left out, orthodox.
+   */
+  lead?(): 'L' | 'R'
   /**
    * The foot the body put down since the last call (its walk cycle reached a heel strike), or null. The room asks after each `update` and sends the footfall to the
    * modules (`HostEvent` `footfall`), so the step is heard on the frame the foot is seen on the ground. Without it the room counts strides by distance.

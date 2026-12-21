@@ -1,4 +1,4 @@
-// Bundles the characters area (@adatechnology/game-characters-three with the people and undead packs) into dist/characters-area.js (IIFE, global `CharactersArea`) and,
+// Bundles the characters area (@adatechnology/game-characters-three with its anatomical mannequin area) into dist/characters-area.js (IIFE, global `CharactersArea`) and,
 // when the shared test room page is found (ROOM_HTML, default the kit's own examples/test-room build), writes dist/sala-personagens.html: the room
 // page with the area loaded and opened, one file, no network.
 import { createRequire } from 'node:module'

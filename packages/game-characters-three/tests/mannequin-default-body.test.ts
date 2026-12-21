@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+import { PUNCH_COMBO } from '@adatechnology/game-characters-people'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import type { TestableModule } from '@adatechnology/game-contracts'
@@ -5,7 +9,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { fightMoveOf } from '../src/test-area/mannequin-avatar'
-import { MANNEQUIN_AREA_ID, OLD_BODY_TOGGLE, createMannequinTestModule } from '../src/testing'
+import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
 
@@ -14,7 +18,7 @@ const stubRenderer = (): THREE.WebGLRenderer => {
   return { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
 }
 
-/** An area of another module (the characters area stands for it): the mannequin asks for its player body alone there when it is given to `bodyIn`. */
+/** An area of another module (a plain one): the mannequin is not the body there, the room's own body is. */
 const otherArea = (id: string): TestableModule => ({
   id,
   name: id,
@@ -25,10 +29,10 @@ const otherArea = (id: string): TestableModule => ({
   attach: () => () => undefined,
 })
 
-/** The room's page: the old body of the room page, the mannequin module with its default body, and the areas the page opens. */
-const open = (area: string | null = MANNEQUIN_AREA_ID) => {
+/** The room's page: the body of the room page, the mannequin module with its default body, and the areas the page opens. */
+const open = (area: string | null = MANNEQUIN_AREA_ID, extra: Pick<Parameters<typeof createTestRoom>[0], 'strikeCombo' | 'strikeComboOn'> = {}) => {
   const old: RoomAvatar = { root: new THREE.Group(), update: () => undefined }
-  const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false, avatar: old })
+  const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false, avatar: old, ...extra })
   // as the page does: the slot hands the body to the room and gives back the one it had
   let before: RoomAvatar | null = null
   let playing = false
@@ -48,10 +52,7 @@ const open = (area: string | null = MANNEQUIN_AREA_ID) => {
       },
     },
   })
-  const characters = otherArea('characters_like')
   const plain = otherArea('plain')
-  module.bodyIn(characters)
-  expect(room.loadModule(characters as never).problems).toEqual([])
   expect(room.loadModule(plain as never).problems).toEqual([])
   expect(room.loadModule(module as never).problems).toEqual([])
   if (area) room.openArea(area)
@@ -83,19 +84,23 @@ describe('the mannequin as the room body from the start, on this page', () => {
     expect(play.others.filter((other) => other.pair)).toHaveLength(2)
   })
 
-  it('has the mannequin alone as the body of an area given to bodyIn, and gives the old body back in an area that is not', async () => {
-    const { room, play, old, frames, settle } = open('characters_like')
+  it('keeps the old characters module out of the page entry: no import of characters-module, no createCharactersTestModule', () => {
+    const entry = readFileSync(resolve(__dirname, '../../../examples/characters-test-area/src/entry.js'), 'utf8')
+    const code = entry.split('\n').filter((line) => !line.trimStart().startsWith('//')).join('\n')
+    expect(code).not.toMatch(/createCharactersTestModule/)
+    expect(code).not.toMatch(/from\s+['"][^'"]*characters-module/)
+  })
+
+  it('gives the room body back in an area that is not the mannequin\'s, and the mannequin again on coming back', async () => {
+    const { room, play, old, frames, settle } = open()
     frames(2)
-    expect(play.active).toBe(true)
     await settle()
     expect(room.avatar).toBe(play.avatar)
-    expect(play.others).toHaveLength(0)
     room.openArea('plain')
     expect(play.active).toBe(false)
     frames(3)
     expect(play.active).toBe(false)
     expect(room.avatar).toBe(old)
-    // and back in the mannequin area, with its bodies
     room.openArea(MANNEQUIN_AREA_ID)
     frames(2)
     await settle()
@@ -103,29 +108,8 @@ describe('the mannequin as the room body from the start, on this page', () => {
     expect(play.others.filter((other) => !other.pair)).toHaveLength(4)
   })
 
-  it('swaps to the old body and back (the bench button and the 0 key of the numpad), off by default', async () => {
-    const { module, room, play, old, frames, settle } = open()
-    frames(2)
-    await settle()
-    expect(module.oldBody).toBe(false)
-    room.bench(MANNEQUIN_AREA_ID)!.act(OLD_BODY_TOGGLE)
-    expect(module.oldBody).toBe(true)
-    expect(play.active).toBe(false)
-    expect(room.avatar).toBe(old)
-    expect(module.row.filter((mannequin) => mannequin.root.visible).length).toBeGreaterThan(0)
-    frames(5)
-    // the old body stays while it is asked for
-    expect(play.active).toBe(false)
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Numpad0' }))
-    expect(module.oldBody).toBe(false)
-    frames(2)
-    await settle()
-    expect(play.active).toBe(true)
-    expect(room.avatar).toBe(play.avatar)
-  })
-
-  it('the digit row throws the strikes (the numpad too) and 0 swaps the body; with the old body the digits are the room tool bar again', async () => {
-    const { module, room, play, frames, settle } = open()
+  it('the digit row throws the strikes (the numpad too), and 0 is not a swap of body any more', async () => {
+    const { room, play, frames, settle } = open()
     frames(2)
     await settle()
     const at = room.playerPosition
@@ -145,13 +129,10 @@ describe('the mannequin as the room body from the start, on this page', () => {
     expect(play.status).toContain('1-5')
     expect(play.status).not.toContain('Num')
     frames(200)
-    expect(press('Digit0').defaultPrevented).toBe(true)
-    expect(module.oldBody).toBe(true)
-    expect(play.active).toBe(false)
-    // the old body: the digit is the room's again
-    expect(press('Digit1').defaultPrevented).toBe(false)
-    press('Digit0')
-    expect(module.oldBody).toBe(false)
+    // 0 is not the mannequin's key: the room has it, and nothing swaps the body
+    expect(press('Digit0').defaultPrevented).toBe(false)
+    expect(play.active).toBe(true)
+    expect(room.avatar).toBe(play.avatar)
   })
 })
 
@@ -222,6 +203,49 @@ describe('the room blows through the mannequin body', () => {
     const landedJab = landedAfter(room, frames, 1)!
     console.log(`room jab: the clip's contact in ${second.toFixed(3)} s, the room's blow landed after ${landedJab.toFixed(3)} s`)
     expect(Math.abs(landedJab - second)).toBeLessThan(2.5 / 60)
+  })
+
+  /** The page's combo on: clicks every `every` frames from the first, `count` of them (one every half second: each lands during the blow before, kept for its window); answers the strikes the body started, in order, and the frames they started at. */
+  const clicked = async (count: number, every: number, southpaw = false) => {
+    const { room, play, frames, settle } = open(MANNEQUIN_AREA_ID, { strikeCombo: PUNCH_COMBO, strikeComboOn: true })
+    frames(2)
+    await settle()
+    faceAway(room, frames)
+    if (southpaw) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyH', shiftKey: true }))
+    room.setTool('hand')
+    frames(30)
+    const fight = play.avatar!.fight
+    const started: Array<{ id: string; frame: number }> = []
+    let seen = fight.started
+    for (let frame = 0; frame < 240; frame++) {
+      if (frame % every === 0 && frame / every < count) room.use()
+      frames(1)
+      if (fight.started > seen) {
+        seen = fight.started
+        started.push({ id: fight.strike!, frame })
+      }
+    }
+    return { room, avatar: play.avatar!, started }
+  }
+
+  it('clicks in a row during the blows chain the combo of the room (jab, cross, hook, uppercut), each from the way back of the one before, and each lands', async () => {
+    // owner, 2026-12-21: "estou clicando com o mouse várias vezes com o golpe e ele não parte para o combo"
+    const { room, started } = await clicked(4, 30)
+    console.log(`room combo on the mannequin: ${started.map((entry) => `${entry.id}@${entry.frame}`).join(', ')}`)
+    expect(started.map((entry) => entry.id)).toEqual(['jab', 'punch_right', 'hook', 'uppercut'])
+    expect(room.log.entries({ type: 'melee' })).toHaveLength(4)
+  })
+
+  it('ten clicks mashed during the first blow throw two blows, the next step of the chain', async () => {
+    const { started } = await clicked(10, 2)
+    expect(started.map((entry) => entry.id)).toEqual(['jab', 'punch_right'])
+  })
+
+  it('a left-handed body (Shift+H, southpaw) throws the same chain mirrored: the jab and the hook with the right hand, the cross and the uppercut with the left', async () => {
+    const { avatar, started } = await clicked(4, 30, true)
+    expect(avatar.lead()).toBe('R')
+    expect(started.map((entry) => entry.id)).toEqual(['jab', 'punch_right', 'hook', 'uppercut'])
+    expect(['jab', 'punch_right', 'hook', 'uppercut'].map((id) => avatar.fight.fistOf(id)?.hand)).toEqual(['R', 'L', 'R', 'L'])
   })
 
   it('lands the room kick at the impact of the front kick, with the legs even while walking', async () => {

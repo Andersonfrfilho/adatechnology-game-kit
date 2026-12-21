@@ -162,7 +162,7 @@ export const FRAME_EXTRAS = ['renderCpu', 'gpuWait', 'gpu', 'calls', 'triangles'
 // the room's ground tiles go through its worker coordinator by default (2026-11-18): the other jolt-d4 variants keep them on the main thread
 // (`groundWorker=0`, unpaced back to back a worker never answers in time), `jolt-d4-worker` is the default page, paced: it is the default and the gated variant, so the gate measures the page
 export const DEFAULT_VARIANT = 'jolt-d4-worker'
-export const VARIANTS = /** @type {const} */ ({ 'jolt-d4': '&solver=jolt&blastDebris=1&groundWorker=0', 'jolt-d4-cold': '&solver=jolt&blastDebris=1&warmup=0&groundWorker=0', 'jolt-d4-worker': '&solver=jolt&blastDebris=1&groundWorker=1', jolt: '&solver=jolt', page: '' })
+export const VARIANTS = /** @type {const} */ ({ 'jolt-d4': '&solver=jolt&blastDebris=1&groundWorker=0', 'jolt-d4-cold': '&solver=jolt&blastDebris=1&warmup=0&groundWorker=0', 'jolt-d4-worker': '&solver=jolt&blastDebris=1&groundWorker=1', jolt: '&solver=jolt', page: '', 'page-tw0': '&tubeWorker=0' })
 export const PROXY_NOTE = 'CPU throttling (CDP Emulation.setCPUThrottlingRate) is a proxy for a weaker or AMD machine, not real AMD hardware: it slows the main thread evenly and reproduces no AMD IPC, cache or memory behaviour.'
 
 /** The kinds of explosion one round fires. */
@@ -577,6 +577,8 @@ export async function inPage(job) {
   // the answers that never came: their frames keep -1 (n/a)
   for (const { query } of queries) context.deleteQuery(query)
   // what the ground worker did (`GroundSchedule.stats`): tiles answered in time, made here at their update, answers that came too late
+  // the tubes' path (`visual.ts` `tubeStats`): handed to the workers, overdue, units of `destruction.tubes`, settles; read back by the run
+  ;/** @type {{ __roomExplosionTubes?: object }} */ (/** @type {unknown} */ (window)).__roomExplosionTubes = { ...(/** @type {{ renderer: { visuals?: { tubeStats?: object } } }} */ (/** @type {unknown} */ (room)).renderer.visuals?.tubeStats ?? {}) }
   const groundSchedule = /** @type {{ schedule?: { stats: object } | null } | undefined} */ (/** @type {{ engine?: object }} */ (room.renderer.pieceSys).engine)?.schedule
   const statsHost = /** @type {{ __groundWorkerStats?: object }} */ (/** @type {unknown} */ (window))
   statsHost.__groundWorkerStats = groundSchedule ? { ...groundSchedule.stats } : undefined
@@ -667,6 +669,7 @@ const logFrameGate = (measure, verdict, isPhysicsCompared) => {
  *   waitForFunction: (fn: () => unknown, arg: null, options?: object) => Promise<unknown>,
  *   evaluate: <R, A>(fn: (arg: A) => R | Promise<R>, arg: A) => Promise<R>,
  *   context: () => { newCDPSession: (page: Page) => Promise<CdpSession> },
+ *   screenshot: (options: { path: string }) => Promise<unknown>,
  *   close: () => Promise<void>,
  * }} Page
  * @typedef {{ newPage: (options?: object) => Promise<Page>, version: () => string, close: () => Promise<void> }} Browser
@@ -770,12 +773,29 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
       await page.waitForFunction(() => /** @type {{ __testRoom?: unknown }} */ (/** @type {unknown} */ (window)).__testRoom, null, { timeout: 600000 })
       await page.evaluate(inPage, { stage: /** @type {const} */ ('prepare'), weather: kind.split('+')[1] ?? 'none', kind })
       const load = loadavg()[0] ?? 0
+      // ROOM_EXPLOSION_SHOT=<prefix>: a print of the pole before and after the shot (pole kinds), the camera where the shot is fired from
+      const shotPrefix = isPole ? process.env.ROOM_EXPLOSION_SHOT : undefined
+      if (shotPrefix) {
+        await page.evaluate((poleKind) => {
+          const host = /** @type {{ __testRoom: { look(position: number[], target: number[]): void, update(dt: number): void, scene: object, camera: object, webgl: { render(scene: object, camera: object): void } }, __roomExplosion: { spot: number[] } }} */ (/** @type {unknown} */ (window))
+          const room = host.__testRoom
+          const [x = 0, , z = 0] = host.__roomExplosion.spot
+          if (poleKind === 'pole-rpg') room.look([x - 5, 1.6, z + 7.5], [x - 0.08, 1.33, z + 0.15])
+          else room.look([x - 4, 1.6, z + 6], [x, 1.0, z + 0.1])
+          room.update(1 / 60)
+          room.webgl.render(room.scene, room.camera)
+        }, kind)
+        await page.screenshot({ path: `${shotPrefix}-${kind}-before.png` })
+      }
       const cdp = await page.context().newCDPSession(page)
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle })
       const paced = process.env.ROOM_EXPLOSION_PACE === '1' || (process.env.ROOM_EXPLOSION_PACE !== '0' && VARIANTS[/** @type {keyof typeof VARIANTS} */ (variant)].includes('groundWorker=1'))
       const timings = await page.evaluate(inPage, { stage: /** @type {const} */ ('run'), kind, frames, frameSeconds: FRAME_SECONDS, budgetMode: budgetModeOf(process.env.ROOM_EXPLOSION_BUDGET), explosive, isRendered: isRendered || (stageLabels !== undefined && hasFrameParts), ...(isF0Late(process.env.ROOM_EXPLOSION_F0_CLOCK) ? { isF0Late: true } : {}), systemLabels: { ...SYSTEM_LABELS }, labelledQueues: LABELLED_QUEUES, ...(stageLabels ? { stageLabels, ...(hasFrameParts ? { frameLabels: [...FRAME_LABELS] } : {}) } : {}), ...(paced ? { paceMs: 1000 / 60 } : {}) })
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+      if (shotPrefix) await page.screenshot({ path: `${shotPrefix}-${kind}-after.png` })
       const groundStats = await page.evaluate(() => /** @type {{ __groundWorkerStats?: object }} */ (/** @type {unknown} */ (window)).__groundWorkerStats, undefined)
+      const tubes = await page.evaluate(() => /** @type {{ __roomExplosionTubes?: object }} */ (/** @type {unknown} */ (window)).__roomExplosionTubes, undefined)
+      if (tubes && Object.keys(tubes).length > 0) console.log(`room-explosion: ${variant} ${throttle}x ${kind}: tube counters ${JSON.stringify(tubes)}`)
       const shots = await page.evaluate(() => /** @type {{ __roomExplosionShots?: object }} */ (/** @type {unknown} */ (window)).__roomExplosionShots, undefined)
       if (shots) console.log(`room-explosion: ${variant} ${throttle}x ${kind}: trigger presses ${JSON.stringify(shots)}`)
       if (groundStats) console.log(`room-explosion: ${variant} ${throttle}x ${kind}${stageLabels ? ' (stages)' : ''}${paced ? ' paced' : ''}: ground tiles ${JSON.stringify(groundStats)}`)

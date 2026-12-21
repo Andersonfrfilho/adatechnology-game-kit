@@ -1,4 +1,4 @@
-import { bumpOutcomeOf, bumpTwistOf } from './bump'
+import { BUMP_RULES, bumpOutcomeOf, bumpRecoveryOf, bumpTwistOf } from './bump'
 import type { BumpTwist } from './bump'
 import { compileSequence, samplePose } from './demo-sequences'
 import type { CompiledSequence } from './demo-sequences'
@@ -41,6 +41,8 @@ export type FallRequest = {
   readonly balance?: ShoveBalance
   /** A bump's turn of the trunk (signed share of `BUMP_RULES.twist`: + the front to the body's left), from the friction at the shoulder (`bumpOf`); none when left out. */
   readonly spin?: number
+  /** How loose the trunk of a bumped body was (`BumpBody.give`): a light bump it shrugs off is no jolt; 1 when left out. */
+  readonly give?: number
 }
 
 /** The numbers measured for a fall (CMU 90_17, 90_18): the pelvis under `pelvisBelow` of the stature `within` seconds after the body leaves its feet. */
@@ -258,14 +260,16 @@ const SWEEP_STAGGER = {
 export const staggerOf = (request: FallRequest, leg?: 'L' | 'R'): StaggerPlan | null => {
   if (request.cause === 'bump') {
     // a bump: a jolt the body walks through (no steps), the shove's stumble, or nothing (a fall, or not felt)
-    const outcome = bumpOutcomeOf(request.energy, request.direction, request.balance, request.spin ?? 0)
+    const outcome = bumpOutcomeOf(request.energy, request.direction, request.balance, request.spin ?? 0, BUMP_RULES, undefined, request.give ?? 1)
     if (outcome.kind === 'twist') {
       const twist = bumpTwistOf(request.direction, outcome)
       return { leg: request.direction[0] >= 0 ? 'R' : 'L', hit: {}, other: {}, trunk: twist.angles, seconds: twist.seconds, request, twist }
     }
     if (outcome.kind !== 'stagger') return null
-    const recovery = shoveRecoveryOf(request.direction, { kind: 'stagger', ratio: outcome.ratio, margin: outcome.margin, steps: outcome.steps, hard: false, side: outcome.side })
-    if (!recovery) return null
+    const steps = shoveRecoveryOf(request.direction, { kind: 'stagger', ratio: outcome.ratio, margin: outcome.margin, steps: outcome.steps, hard: false, side: outcome.side })
+    if (!steps) return null
+    // the shove's steps with the bump's chest and arms (by the body; from behind the jolt in the back): the shove's open arms are never a bump's
+    const recovery = bumpRecoveryOf(steps, request.direction, outcome)
     return { leg: recovery.first, hit: {}, other: {}, trunk: recovery.trunk, seconds: recovery.end, request, recovery }
   }
   if (request.cause === 'shove') {

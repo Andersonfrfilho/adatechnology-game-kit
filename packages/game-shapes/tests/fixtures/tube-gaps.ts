@@ -51,3 +51,32 @@ export const burstGaps = (seed: number, tube: TubeShape, rounds: number): TubeGa
   }
   return { holes, craters }
 }
+
+/**
+ * The gaps a pole is asked as round after round of a burst (`rounds` of them, seeded), as the renderer asks them (`craterTubeMesh`, `holeTubeMesh`: each round's craters
+ * and block added to those before): the list after each round, and now and then (`charges`: the share of rounds, 3% by default) a block a charge blew out, with its scab.
+ */
+export const burstAsks = (seed: number, tube: TubeShape, rounds: number, charges = 0.03): TubeGaps[] => {
+  const rnd = seeded(seed)
+  const { height: h, wall } = tube
+  const craters: TubeCrater[] = []
+  const holes: TubeHole[] = []
+  const aim = rnd() * Math.PI * 2
+  const aimY = (rnd() < 0.25 ? (rnd() < 0.5 ? -1 : 1) * (h / 2 - 0.02 - rnd() * 0.04) : (rnd() - 0.5) * h * 0.6)
+  const spread = 0.01 + rnd() * 0.05
+  const asks: TubeGaps[] = []
+  for (let i = 0; i < rounds; i++) {
+    const far = rnd() < 0.15
+    const a = aim + (rnd() - 0.5) * spread * 8 + (far ? Math.PI : 0)
+    const y = Math.max(-h / 2, Math.min(h / 2, aimY + (rnd() - 0.5) * spread * 2))
+    round(rnd, a, y, far ? -1 : 1, craters, holes, wall)
+    if (rnd() < charges) {
+      const angle = aim + (rnd() - 0.5) * 0.5
+      const width = wall * (1 + rnd())
+      holes.push({ angle, width, y0: Math.max(-h / 2, y - wall / 2), y1: Math.min(h / 2, y + wall / 2) })
+      craters.push({ angle, y, radius: 1.5 * Math.max(width, wall), depth: wall * 0.35, face: 1, seed: rnd(), exit: true })
+    }
+    asks.push({ holes: [...holes], craters: [...craters] })
+  }
+  return asks
+}

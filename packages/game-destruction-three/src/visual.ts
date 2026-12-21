@@ -17,7 +17,8 @@ import { CRATER_VARIANTS, craterFan, craterOutline, craterPose } from './crater-
 import { DEFERRED_QUEUE_ID } from '@adatechnology/game-contracts'
 import type { DeferredQueue, WorkerCoordinator } from '@adatechnology/game-contracts'
 import { shapesTubeKind } from '@adatechnology/game-shapes/worker-kinds'
-import { tubeArraysNear } from '@adatechnology/game-shapes'
+import { tubeNearReader } from '@adatechnology/game-shapes'
+import type { TubeNearReader } from '@adatechnology/game-shapes'
 import { tubeGeometry, tubeGeometryOf, type TubeArrays, type TubeData } from '@adatechnology/game-shapes-three'
 import { buildTube, swapGeometry, takeTube, tubeDataOf } from './tube-hole'
 
@@ -39,6 +40,13 @@ interface TubeJobState {
 type Mesh = THREE_NS.Mesh
 
 const POS_ATTR = 'position'
+
+/**
+ * How many meshes keep the reader of their tube asked (`Visuals.tubeReaderOf`): the ones read last. A reader holds what it read of a pole's broken stretch (2 to 28 MB
+ * measured on a pole shot all over, PR #967), so a street shot pole after pole would hold hundreds of MB; a burst reads one pole at a time and a spray across a few, so
+ * four keep every reader a burst reads again and its inheritance from ask to ask, and a pole left for longer starts over from its gaps when shot again.
+ */
+const TUBE_READERS = 4
 
 function positionAttr(geo: THREE_NS.BufferGeometry): THREE_NS.BufferAttribute | null {
   const a = geo.getAttribute(POS_ATTR) as THREE_NS.BufferAttribute | THREE_NS.InterleavedBufferAttribute | undefined
@@ -219,6 +227,8 @@ const sameRange = (a: ArrayLike<number>, b: ArrayLike<number>, range: readonly [
 
 /** Metres along its normal a mark looks for the drawn face under it (`onFace`). */
 const DECAL_SNAP = 0.03
+/** The edge kept to the ball a mark's tube was read in (`Visuals.markRead`), metres: a ray that comes this near its end reads for itself. */
+const READ_EDGE = 1e-6
 /** How far (metres) the face under a mark's middle may move when its tube is drawn anew and the mark still lie on it (`dropLooseMarks`): a millimetre, the float of the drawing. */
 const LOOSE_MARK_REACH = 0.001
 /**
@@ -293,6 +303,21 @@ export class Visuals {
   private readonly zAxis: THREE_NS.Vector3
   /** Scratch of `reseatMarks`: the way in through a mark. */
   private readonly inward: THREE_NS.Vector3
+  /** Scratch of `onFaceHit`, once per ray: the way in and out of the face, the ray's far end, a face's normal, the hits and the answer. */
+  private readonly faceN: THREE_NS.Vector3
+  private readonly faceFrom: THREE_NS.Vector3
+  private readonly faceTo: THREE_NS.Vector3
+  private readonly faceTri: THREE_NS.Vector3
+  private readonly faceHits: THREE_NS.Intersection[] = []
+  private readonly faceAnswer: { point: THREE_NS.Vector3; hit: THREE_NS.Intersection | null; drawn: boolean }
+  /**
+   * The tube a mark is laid on, read once for the rest of its rays (`conformed` reads it): the mesh, the tube asked and the mesh's place it was read as, and the ball of the world,
+   * `readCentre` and `reach`, whose triangles the stand-in holds (`askedAround`). A ray (`decalPose`, `keepOnFace`) or a read (`conformed`) that stays in that ball meets the
+   * triangles it would have read for itself, so the marks of one round (its spall, its shadow, its hole) read the tube once while the gaps asked stay the same; one that goes
+   * out of the ball, or of the tube as asked, reads on its own. Held to the end of the batch of events, or of the mark outside one (`batchRebuilds`).
+   */
+  private markRead: { readonly mesh: Mesh; readonly tube: object; readonly matrix: THREE_NS.Matrix4; readonly reach: number } | null = null
+  private readonly readCentre: THREE_NS.Vector3
   /** The parts that hold marks on each mesh, for `reseatMarks` (a merged house mesh holds the marks of many). */
   private readonly marked = new WeakMap<Mesh, MeshVis[]>()
   /** Total live decals across meshes (kept in sync by add/remove). */
@@ -323,6 +348,12 @@ export class Visuals {
     this.craterTurn = new THREE.Quaternion()
     this.zAxis = new THREE.Vector3(0, 0, 1)
     this.inward = new THREE.Vector3()
+    this.faceN = v()
+    this.faceFrom = v()
+    this.faceTo = v()
+    this.faceTri = v()
+    this.readCentre = v()
+    this.faceAnswer = { point: v(), hit: null, drawn: true }
   }
 
   /**
@@ -848,16 +879,24 @@ export class Visuals {
   private onFaceHit(mesh: Mesh, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3): { point: THREE_NS.Vector3; hit: THREE_NS.Intersection | null; drawn: boolean } {
     if (!(mesh as { isMesh?: boolean }).isMesh || !mesh.geometry?.attributes?.position) return { point: worldPoint, hit: null, drawn: true }
     this.flushRebuilds(false, mesh)
-    const n = worldNormal.clone().normalize()
-    this.ray.set(worldPoint.clone().addScaledVector(n, DECAL_SNAP), n.clone().negate())
+    const n = this.faceN.copy(worldNormal).normalize()
+    const from = this.faceFrom.copy(worldPoint).addScaledVector(n, DECAL_SNAP)
+    this.ray.set(from, this.faceTo.copy(n).negate())
     this.ray.near = 0
     this.ray.far = 2 * DECAL_SNAP
-    const hits: THREE_NS.Intersection[] = []
+    const hits = this.faceHits
+    hits.length = 0
     // a mesh that waits for a tube is looked at as the tube asked (as a round meets it, `traceMeshes`): no mark over a hole asked and not drawn yet, and one where a face
-    // is asked goes on that face, not on the old drawing (CLAUDE.md §12)
+    // is asked goes on that face, not on the old drawing (CLAUDE.md §12). A tube read for a mark (`conformed`) is met on that read, where the ray lies in it.
+    const far = this.faceTo.copy(n).multiplyScalar(-2 * DECAL_SNAP).add(from)
     const asked = this.askedTubeOf(mesh)
-    if (asked) this.raycastTubeAsked(asked, this.ray, hits)
-    else this.meshRays.raycast(mesh, this.ray, hits)
+    if (this.markRead && this.readCovers(mesh, asked, from, 0) && this.readCovers(mesh, asked, far, 0)) this.raycastStand(mesh, hits)
+    else {
+      // (a ray out of the ball read reads for itself, on the stand-in the mark's read is held on: that read is let go of)
+      this.dropRead()
+      if (asked) this.raycastTubeAsked(asked, this.ray, hits)
+      else this.meshRays.raycast(mesh, this.ray, hits)
+    }
     // a wall the house cut where it was shot is drawn by a mesh of its own next to the merged one (`breach-shell` of the house renderer); where it is
     // cut (`userData.cutAt`), the mark goes on what shows through (`userData.behind`: the bricks)
     for (const c of mesh.parent?.children ?? []) {
@@ -871,13 +910,39 @@ export class Visuals {
     for (const h of hits) {
       if ((h.object.userData.cutAt as ((p: THREE_NS.Vector3) => boolean) | undefined)?.(h.point)) continue
       met = true
-      if (h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).dot(n) <= 0.3) continue
+      if (h.face && this.faceTri.copy(h.face.normal).transformDirection(h.object.matrixWorld).dot(n) <= 0.3) continue
       if (!best || Math.abs(h.distance - DECAL_SNAP) < Math.abs(best.distance - DECAL_SNAP)) best = h
     }
     // `drawn`: something drawn is there (the mesh, or what a drawing shows in its place), even a face turned across the shot (a leafy crown, a rounded
     // cushion: the mark stays on the world's point, on the drawing); with nothing within reach, the world's point is in the air beside the drawing
     // (a face of the tube asked numbers the vertices of the triangles read near the ray, not the mesh's: `conformed` reads it again on the tube asked round the mark)
-    return { point: best ? best.point : worldPoint, hit: best?.object === mesh ? best : null, drawn: met }
+    const answer = this.faceAnswer
+    answer.point = best ? best.point : worldPoint
+    answer.hit = best?.object === mesh ? best : null
+    answer.drawn = met
+    return answer
+  }
+
+  /** Whether the ball of `reach` round `point` (world) lies in the ball the tube `asked` of `mesh` was read in (`markRead`), as it is asked and where the mesh is: the stand-in then holds every triangle it can meet. */
+  private readCovers(mesh: Mesh, asked: MeshVis | null, point: THREE_NS.Vector3, reach: number): boolean {
+    const read = this.markRead
+    if (!read || !asked || read.mesh !== mesh || read.tube !== asked.pendingTube || !read.matrix.equals(mesh.matrixWorld)) return false
+    const room = read.reach - reach - READ_EDGE
+    return room >= 0 && point.distanceToSquared(this.readCentre) <= room * room
+  }
+
+  /** `ray` met on the stand-in the tube was read on (`markRead`), as the mesh it is the tube of. */
+  private raycastStand(mesh: Mesh, hits: THREE_NS.Intersection[]): void {
+    const first = hits.length
+    this.standOf().mesh.raycast(this.ray, hits)
+    for (let i = first; i < hits.length; i++) hits[i]!.object = mesh
+  }
+
+  /** The tube read for a mark is let go of (the batch is over, or a ray out of that read comes): what is laid on the stand-in goes, and the rays that follow read for themselves. */
+  private dropRead(): void {
+    if (!this.markRead) return
+    this.markRead = null
+    this.releaseStand()
   }
 
   /** The part drawn by `mesh` when it waits for a tube held by the batch or in a worker (`waitsTube`), else null. Nothing waiting walks nothing. */
@@ -940,27 +1005,33 @@ export class Visuals {
    */
   private tubeStand: { readonly mesh: Mesh; readonly geometry: THREE_NS.BufferGeometry; readonly idle: THREE_NS.Material; readonly inverse: THREE_NS.Matrix4; readonly lift: THREE_NS.Matrix4; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3 } | null = null
 
-  private standOf(): NonNullable<Visuals['tubeStand']> {
-    if (this.tubeStand) return this.tubeStand
+  /** The stand-in of a ray on its own (`raycastTubeAsked`), apart from the one a mark's read is held on (`markRead`): a ray met between two marks of a batch (`traceMeshes`) empties its own, not the read. */
+  private rayStand: Visuals['tubeStand'] = null
+
+  private standOf(own = false): NonNullable<Visuals['tubeStand']> {
+    const held = own ? this.rayStand : this.tubeStand
+    if (held) return held
     const THREE = this.THREE
     const geometry = new THREE.BufferGeometry()
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity)
     const idle = new THREE.MeshBasicMaterial()
     const mesh = new THREE.Mesh(geometry, idle)
     mesh.matrixAutoUpdate = false
-    this.tubeStand = { mesh, geometry, idle, inverse: new THREE.Matrix4(), lift: new THREE.Matrix4(), from: new THREE.Vector3(), to: new THREE.Vector3() }
-    return this.tubeStand
+    const made = { mesh, geometry, idle, inverse: new THREE.Matrix4(), lift: new THREE.Matrix4(), from: new THREE.Vector3(), to: new THREE.Vector3() }
+    if (own) this.rayStand = made
+    else this.tubeStand = made
+    return made
   }
 
   /**
    * A ray on the tube `mv` is asked to be drawn as (`waitsTube`), not on what it draws now, without drawing the tube: only the triangles of it the ray's segment may meet
-   * are laid (game-shapes `tubeArraysNear`, the numbers `tubeArrays` gives them, in its order, moved by the tube's offset as `tubeGeometryOf` moves them) and the ray is
+   * are laid (game-shapes `tubeNearReader`, `tubeReaderOf`: the numbers `tubeArrays` gives them, in its order, moved by the tube's offset as `tubeGeometryOf` moves them) and the ray is
    * cast on those with the mesh's place and material. Each hit is the one the tube drawn gives: the same point, distance and face (`tube-near.test.ts`,
    * `trace-tube-asked.test.ts`), so what reads where a round meets the wall (`traceSurface`, `drawnExit`) does not depend on when a worker answers, and the tube is drawn
    * once, by the worker or its queue (CLAUDE.md §14), not again here for every round of a burst.
    */
   private raycastTubeAsked(mv: MeshVis, raycaster: THREE_NS.Raycaster, hits: THREE_NS.Intersection[]): void {
-    const t = this.standOf()
+    const t = this.standOf(true)
     const tube = mv.pendingTube!
     const mesh = mv.mesh
     const ray = raycaster.ray
@@ -971,7 +1042,7 @@ export class Visuals {
     const reach = Math.min(raycaster.far, ray.origin.distanceTo(centre) + 2 * span) / (ray.direction.length() || 1)
     const from = t.from.copy(ray.origin).applyMatrix4(t.inverse)
     const to = t.to.copy(ray.direction).multiplyScalar(reach).add(ray.origin).applyMatrix4(t.inverse)
-    const arrays = tubeArraysNear(tube, tube.gaps, [from.x, from.y, from.z], [to.x, to.y, to.z])
+    const arrays = this.tubeReaderOf(mv).near([from.x, from.y, from.z], [to.x, to.y, to.z])
     if (arrays.index.length === 0) return
     const geometry = t.geometry
     const position = new this.THREE.BufferAttribute(arrays.positions, 3)
@@ -990,6 +1061,27 @@ export class Visuals {
     geometry.deleteAttribute('position')
     geometry.setIndex(null)
     stand.material = t.idle
+  }
+
+  /**
+   * The reader of the tube asked of `mv` (`pendingTube`), one a tube asked: every read of it (`raycastTubeAsked`, `askedAround`) reads what the reads before read, and
+   * the reader of the next tube asked takes over from it what its gaps added do not reach (game-shapes `tubeNearReader`), so a round of a burst costs the flakes
+   * round it, not the whole stretch broken, once, not once a read.
+   */
+  private tubeReaderOf(mv: MeshVis): TubeNearReader {
+    const tube = mv.pendingTube!
+    // (the meshes read last first out: a burst on one pole keeps its reader, the oldest beyond `TUBE_READERS` lets go of its own, CLAUDE.md §8)
+    const at = this.tubeReaders.indexOf(mv)
+    if (at >= 0) this.tubeReaders.splice(at, 1)
+    // a mesh whose reader went with it (a severed piece gone, `severMesh`) frees its place
+    for (let i = this.tubeReaders.length - 1; i >= 0; i--) if (this.tubeReaders[i]!.tubeReader === undefined) this.tubeReaders.splice(i, 1)
+    this.tubeReaders.push(mv)
+    while (this.tubeReaders.length > TUBE_READERS) delete this.tubeReaders.shift()!.tubeReader
+    const known = mv.tubeReader
+    if (known?.tube === tube) return known
+    const reader = tubeNearReader(tube, tube.gaps, known)
+    mv.tubeReader = reader
+    return reader
   }
 
   /** Decal pose in mesh space: position and a rotation taking +Z to the surface normal. */
@@ -1158,30 +1250,37 @@ export class Visuals {
     // a mesh that waits for a tube is laid on as the tube asked (`onFaceHit`), so the mark is laid over that tube's face round it, not the old drawing's
     // (CLAUDE.md §12, §13): only its triangles within reach of the mark are laid, as a round's are, and the face under the mark is read on them
     const asked = this.askedTubeOf(mesh)
-    const shape = asked ? this.askedAround(asked, t.centre, t.normal, radius + probe) : mesh.geometry
-    try {
-      const under = asked ? this.askedFace(mesh, face, t.normal) : face
-      // only a curved face (a pole, a pipe drawn smooth) needs the mark laid over it: on a flat one (a wall, a slab) the plate is the mark, and nothing is read
-      if (!this.isCurvedFace(mesh, shape, under)) return null
-      return this.laidOver(mesh, shape, under, { base, lift, radius, probe })
-    } finally {
-      if (asked) this.releaseStand()
+    // the rays of the mark that follow (`keepOnFace`: up to `RIM_PROBES` x `RIM_SHARES`), and the marks of the same round (while the tube asked is the same), meet the tube as it is read
+    // here when they lie in this ball: they do not read it again each
+    const held = this.markRead !== null && this.readCovers(mesh, asked, t.centre, radius + probe)
+    if (!held) this.dropRead()
+    const shape = !asked ? mesh.geometry : held ? this.standOf().geometry : this.askedAround(asked, t.centre, radius + probe)
+    if (asked && !held) {
+      const stand = this.standOf()
+      stand.mesh.material = mesh.material
+      stand.mesh.matrixWorld.copy(mesh.matrixWorld)
+      this.readCentre.copy(t.centre)
+      this.markRead = { mesh, tube: asked.pendingTube!, matrix: mesh.matrixWorld.clone(), reach: radius + probe }
     }
+    const under = asked ? this.askedFace(mesh, face, t.normal) : face
+    // only a curved face (a pole, a pipe drawn smooth) needs the mark laid over it: on a flat one (a wall, a slab) the plate is the mark, and nothing is read
+    if (!this.isCurvedFace(mesh, shape, under)) return null
+    return this.laidOver(mesh, shape, under, { base, lift, radius, probe })
   }
 
   /**
-   * The tube `mv` is asked to be drawn as, laid on the stand-in (`standOf`) round a mark: the triangles of it within `reach` (world) of the segment through `centre`
-   * along `normal` (game-shapes `tubeArraysNear`, the numbers and order `tubeArrays` gives them, moved by its offset as `tubeGeometryOf` moves them), with their
+   * The tube `mv` is asked to be drawn as, laid on the stand-in (`standOf`) round a mark: the triangles of it within `reach` (world) of `centre` (game-shapes `tubeNearReader`, `tubeReaderOf`: the numbers and order `tubeArrays` gives them, moved by its offset as `tubeGeometryOf` moves them), with their
    * normals. Held until `releaseStand`.
    */
-  private askedAround(mv: MeshVis, centre: THREE_NS.Vector3, normal: THREE_NS.Vector3, reach: number): THREE_NS.BufferGeometry {
+  private askedAround(mv: MeshVis, centre: THREE_NS.Vector3, reach: number): THREE_NS.BufferGeometry {
     const t = this.standOf()
     const tube = mv.pendingTube!
     const mesh = mv.mesh
     t.inverse.copy(mesh.matrixWorld).invert()
-    const from = t.from.copy(centre).addScaledVector(normal, reach).applyMatrix4(t.inverse)
-    const to = t.to.copy(centre).addScaledVector(normal, -reach).applyMatrix4(t.inverse)
-    const arrays = tubeArraysNear(tube, tube.gaps, [from.x, from.y, from.z], [to.x, to.y, to.z], reach / (mesh.matrixWorld.getMaxScaleOnAxis() || 1))
+    // what is laid round the mark lies within `reach` of its middle (`trianglesNear`, the rays of `laidOver` and `askedFace`): the read is that ball, not a segment
+    // `reach` long each way along the normal, whose inner end comes so near the axis that the read is taken all round the pole (game-shapes `tubeNearReader`)
+    const at = t.from.copy(centre).applyMatrix4(t.inverse)
+    const arrays = this.tubeReaderOf(mv).near([at.x, at.y, at.z], [at.x, at.y, at.z], reach / (mesh.matrixWorld.getMaxScaleOnAxis() || 1))
     const position = new this.THREE.BufferAttribute(arrays.positions, 3)
     const offset = tube.offset ?? 0
     if (offset !== 0) position.applyMatrix4(t.lift.makeTranslation(0, offset, 0))
@@ -1353,6 +1452,14 @@ export class Visuals {
   }
 
   addHole(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, diameter: number, raggedSeed?: number, craterSeed?: number): void {
+    try {
+      this.layHole(mv, worldPoint, worldNormal, diameter, raggedSeed, craterSeed)
+    } finally {
+      if (!this.rebuildBatch) this.dropRead()
+    }
+  }
+
+  private layHole(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, diameter: number, raggedSeed?: number, craterSeed?: number): void {
     const pose = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0025)
     if (!pose) return
     const { s, pos, quat, face } = pose
@@ -1408,6 +1515,14 @@ export class Visuals {
   }
 
   private addPatch(mv: MeshVis, look: { worldPoint: THREE_NS.Vector3; worldNormal: THREE_NS.Vector3; radius: number; color: number; lift: number; seed: number | undefined; order: number }): void {
+    try {
+      this.layPatch(mv, look)
+    } finally {
+      if (!this.rebuildBatch) this.dropRead()
+    }
+  }
+
+  private layPatch(mv: MeshVis, look: { worldPoint: THREE_NS.Vector3; worldNormal: THREE_NS.Vector3; radius: number; color: number; lift: number; seed: number | undefined; order: number }): void {
     const pose = this.decalPose(mv.mesh, look.worldPoint, look.worldNormal, look.lift)
     if (!pose) return
     const { s, pos, quat, face } = pose
@@ -1979,6 +2094,8 @@ export class Visuals {
 
   /** Plain tubes of the tubes asked (their shapes with no gaps), for what reads a tube's place and not its drawing (`tubeShapeOf`). Never drawn: nothing on the GPU to free. */
   private readonly plainTubes = new WeakMap<TubeData, THREE_NS.BufferGeometry>()
+  /** The meshes with a reader of their tube asked, the one read last at the end (`tubeReaderOf`): never more than `TUBE_READERS`. */
+  private readonly tubeReaders: MeshVis[] = []
 
   /**
    * What a mesh's place is read from: for a mesh drawn as a tube, the plain tube of its shape (game-shapes-three `tubeGeometry` with no gaps; the gaps only ever sink its faces
@@ -2012,6 +2129,7 @@ export class Visuals {
       work()
     } finally {
       this.rebuildBatch = null
+      this.dropRead()
       try {
         this.sendTubes()
       } catch (error) {
@@ -2372,6 +2490,9 @@ export class Visuals {
     this.tubeBuilds.delete(mv)
     this.dropTube(mv)
     delete mv.pendingTube
+    delete mv.tubeReader
+    const at = this.tubeReaders.indexOf(mv)
+    if (at >= 0) this.tubeReaders.splice(at, 1)
   }
 
   /** Bring one mesh back to how it was when it was bound. */

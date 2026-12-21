@@ -136,6 +136,13 @@ const FOOT: Readonly<Record<KickKind, { readonly chamber: readonly [number, numb
 }
 /** How bent the knee of the standing leg is at the kick (degrees, declared: a fighter kicks off a soft knee). */
 const SUPPORT_KNEE = 22
+/** Where the sweep's foot starts and ends, shares of the stature from the hip (declared): out to the side of the sweeping leg and a hair ahead, then across in front of the body; the leg straight between. */
+const SWEEP_OUT = 0.26
+const SWEEP_ACROSS = 0.12
+/** The share of the way to the knee armed (and back from it) by which the weight is all over the standing foot. */
+const WEIGHT_SHIFT = 0.5
+/** The in-betweens of the way into the knee armed and of the way back to the guard: one every tenth of the way (the ball of the standing foot slid 2.5 cm between six of them). */
+const MIDS = 10
 /** The leg reaches out to this share of its straight length at the extension (a hair short of locking the knee). */
 const EXTEND = 0.97
 
@@ -144,7 +151,7 @@ const SUPPORT_WEIGHT: Readonly<Record<KickKind, number>> = { front: 10, side: 10
 
 /** The kicking leg's angles the solve moves (its hip's turn about the thigh is the plan's), and the standing leg's. */
 const LEG_SLOTS = (side: Side): string[] => [`hip${side}.flexion`, `hip${side}.abduction`, `knee${side}.flexion`]
-const SUPPORT_SLOTS = (side: Side): string[] => [`hip${side}.flexion`, `hip${side}.abduction`, `hip${side}.internalRotation`, `knee${side}.flexion`, `ankle${side}.dorsiflexion`, `ankle${side}.inversion`]
+const SUPPORT_SLOTS = (side: Side): string[] => [`hip${side}.flexion`, `hip${side}.abduction`, `hip${side}.internalRotation`, `knee${side}.flexion`, `ankle${side}.dorsiflexion`]
 
 /** Copies the angles of `pose` into a key's record by `joint.axis`, the root as given. */
 const keyOf = (skeleton: Skeleton, pose: Float64Array, t: number, label?: string, through?: boolean): SequenceKey => {
@@ -183,6 +190,11 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
   const ankle0 = at(`ankle${support}`)
   const ball0 = at(`toes${support}`)
   const point = kickPointOf(skeleton, kind, side)
+  // the kicking leg in the guard: where the in-betweens of the way in and of the way back take its knee, its ankle and its striking point from
+  const guardLeg = new Float64Array(15)
+  guardLeg.set(at(`knee${side}`), 6)
+  guardLeg.set(at(`ankle${side}`), 9)
+  carriedPointOf(skeleton, posed, point, guardLeg, 12)
   const points: ReachPoint[] = [
     { joint: `ankle${support}`, at: refOf(skeleton, `ankle${support}`) },
     { joint: `toes${support}`, at: refOf(skeleton, `toes${support}`) },
@@ -207,7 +219,7 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
   const foot = span(ankleRef, toesRef)
 
   /** A pose of the kick: `share` of the turn, the lean and the pivot; the kicking foot's ankle and toes; the legs solved for the targets `place` writes once the pelvis is where it goes. */
-  const stage = (share: number, angles: readonly [number, number], hipTurn: number, place: (hip: readonly [number, number, number], targets: Float64Array, weights: Float64Array) => void): Float64Array => {
+  const stage = (share: number, angles: readonly [number, number], hipTurn: number, place: (hip: readonly [number, number, number], targets: Float64Array, weights: Float64Array) => void, over = 1, seed?: Float64Array): Float64Array => {
     const pose = new Float64Array(guard)
     pose[slot(`hip${side}`, 'internalRotation')] = hipTurn
     pose[slot('pelvis', 'twist')] = guard[slot('pelvis', 'twist')]! * (1 - share) + turn * plan.twist * share
@@ -233,8 +245,9 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
     const dx = ankle0[0] - ball0[0], dz = ankle0[2] - ball0[2]
     const ankle: [number, number, number] = [ball0[0] + dx * c + dz * s, flatAnkle, ball0[2] - dx * s + dz * c]
     const ball: [number, number, number] = [ball0[0], flatBall, ball0[2]]
-    pose[0] = (ankle[0] + ball[0]) / 2 - skeleton.reference[0]!
-    pose[2] = (ankle[2] + ball[2]) / 2 - skeleton.reference[2]!
+    // the weight goes over the standing foot by `over` (all of it from half way to the knee armed: a body shifted onto its foot in the first frames of the kick jerked sideways)
+    pose[0] = guard[0]! * (1 - over) + ((ankle[0] + ball[0]) / 2 - skeleton.reference[0]!) * over
+    pose[2] = guard[2]! * (1 - over) + ((ankle[2] + ball[2]) / 2 - skeleton.reference[2]!) * over
     poseSkeleton(skeleton, pose, posed)
     const hip = at(`hip${side}`)
     targets.fill(0)
@@ -244,19 +257,43 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
     weights[0] = SUPPORT_WEIGHT[kind]
     weights[1] = SUPPORT_WEIGHT[kind]
     place(hip, targets, weights)
-    const miss = solver.solve(pose, targets, weights, new Float64Array(pose), undefined, 80)
+    const start = new Float64Array(pose)
+    let miss = solver.solve(pose, targets, weights, new Float64Array(pose), undefined, 80)
+    // the kicking leg solved again from where the key before left it, the closer of the two kept (from the guard alone, the side kick of a woman stopped with the knee bent 111 degrees)
+    if (seed) {
+      const again = new Float64Array(start)
+      for (const name of LEG_SLOTS(side)) {
+        const [joint, axis] = name.split('.') as [string, string]
+        again[slot(joint, axis)] = seed[slot(joint, axis)]!
+      }
+      const other = solver.solve(again, targets, weights, new Float64Array(start), undefined, 80)
+      if (other < miss) {
+        pose.set(again)
+        miss = other
+      }
+    }
     misses?.push(miss)
     // the angles as the joints hold them
     poseSkeleton(skeleton, pose, posed)
     for (let k = 3; k < pose.length; k++) pose[k] = posed.angles[k]!
+    // the standing ball exactly where the guard had it (owner, 2026-12-20: "o pé de apoio desliza"): the solve trades a few centimetres of it for the kicking leg's points, the body's place over the floor takes them back
+    poseSkeleton(skeleton, pose, posed)
+    const standing = skeleton.index.get(`toes${support}`)! * 3
+    pose[0] = pose[0]! + ball[0] - posed.position[standing]!
+    pose[2] = pose[2]! + ball[2] - posed.position[standing + 2]!
     return pose
   }
 
-  /** The knee armed: up in front of the hip (the front kick), up ahead with the heel cocked at it (the side kick), up and out to the side with the shin level (the roundhouse); the sweep draws the foot back and out. */
+  /** The knee armed: up in front of the hip (the front kick), up ahead with the heel cocked at it (the side kick), up and out to the side with the shin level (the roundhouse); the sweep takes the foot out to the side, low, the leg straight. */
   const chamber = (hip: readonly [number, number, number], t: Float64Array, w: Float64Array): void => {
     if (kind === 'sweep') {
-      t.set([hip[0] + outward * 0.12 * stature, plan.height * 1.3, hip[2] - 0.06 * stature], 12)
+      // the foot out to the side, low, the knee on the line to it (the leg straight): the arc to the contact is the sweep
+      const p: [number, number, number] = [hip[0] + outward * SWEEP_OUT * stature, plan.height * 1.3, hip[2] + 0.04 * stature]
+      t.set(p, 12)
       w[4] = 2
+      const along = thigh / (thigh + shin)
+      t.set([hip[0] + (p[0] - hip[0]) * along, hip[1] + (p[1] - hip[1]) * along, hip[2] + (p[2] - hip[2]) * along], 6)
+      w[2] = 1
       return
     }
     const up = kind === 'front' ? 0.58 : kind === 'side' ? 0.55 : 0.57
@@ -275,7 +312,7 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
   /** The leg out: the striking point at the plan's height, as far ahead of the hip as the leg reaches, toward the line between the two bodies; the toes as the striking surface wants them. */
   const extension = (hip: readonly [number, number, number], t: Float64Array, w: Float64Array): void => {
     const height = kind === 'sweep' ? plan.height : plan.height * stature
-    const x = kind === 'sweep' ? hip[0] - outward * 0.25 * stature : kind === 'front' ? hip[0] : hip[0] * 0.8
+    const x = kind === 'sweep' ? hip[0] - outward * SWEEP_ACROSS * stature : kind === 'front' ? hip[0] : hip[0] * 0.8
     const reach = EXTEND * leg
     const dy = height - hip[1]
     const dx = x - hip[0]
@@ -298,13 +335,20 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
   const tContact = plan.chamber + plan.extension
   const tBack = tContact + plan.retraction * plan.rechamber
   const armed = stage(0.75, FOOT[kind].chamber, plan.hipTurn[0], chamber)
-  const out = stage(1, FOOT[kind].contact, plan.hipTurn[1], extension)
+  const out = stage(1, FOOT[kind].contact, plan.hipTurn[1], extension, 1, armed)
   const back = stage(0.6, FOOT[kind].chamber, plan.hipTurn[0], chamber)
   // the way into the knee armed and the way back to the guard get in-betweens solved the same way (the standing foot planted on its ball, turned by the share of the pivot of that moment): blending
   // the guard and the armed keys alone swings the foot's ball 20 cm along the floor in the kicks that turn it far (the roundhouse, the side kick, the sweep)
+  // the kicking leg's knee, ankle and striking point go from where the guard has them to the knee armed by `f` (the in-betweens took the knee armed whole from the first of them: the thigh rose 99
+  // degrees in 28 ms, and the standing ball slid between the guard and it)
+  const toward = (f: number) => (hip: readonly [number, number, number], t: Float64Array, w: Float64Array): void => {
+    chamber(hip, t, w)
+    for (let k = 6; k < 15; k++) t[k] = guardLeg[k]! + (t[k]! - guardLeg[k]!) * f
+    if (kind === 'sweep') w[4] = 2
+  }
   const between = (from: number, to: number, share: number, f: number, angles: readonly [number, number], hipTurn: number): SequenceKey =>
-    keyOf(skeleton, stage(share * f, angles, hipTurn * f, chamber), from + (to - from) * f, undefined, true)
-  const mids: readonly number[] = plan.pivot > 20 ? [0.25, 0.5, 0.75] : []
+    keyOf(skeleton, stage(share * f, angles, hipTurn * f, toward(f), Math.min(1, f / WEIGHT_SHIFT)), from + (to - from) * f, undefined, true)
+  const mids: readonly number[] = plan.pivot > 20 || kind === 'sweep' ? Array.from({ length: MIDS - 1 }, (_, k) => (k + 1) / MIDS) : []
   return [
     keyOf(skeleton, guard, 0, 'setup'),
     ...mids.map((f) => between(0, tStrike, 0.75, f, FOOT[kind].chamber, plan.hipTurn[0])),

@@ -20,16 +20,16 @@ const DEG = Math.PI / 180
 export type Temperament = 'fighter' | 'defensive' | 'untrained'
 /** How a fighter answers first: by taking the head off the line or by covering it. */
 export type Style = 'dodge' | 'block'
-/** `lead`: the side of the lead fist and foot in its guard (`L` orthodox, the default; `R` southpaw, the guard's mirror: `fightGuardOf`). */
+/** `lead`: the side of the lead fist and foot in its guard (`L` orthodox, the default; `R` southpaw, a left-handed body: the guard, the punches and the kicks in the mirror, `handedAnimationOf`). */
 export type Casting = { readonly temperament: Temperament; readonly style: Style; readonly lead?: 'L' | 'R' }
 
-/** The cast of the bodies the area stands about, by grid id; any other body is cast from a hash of its id (`castingOf`), the same each time. */
+/** The cast of the bodies the area stands about, by grid id (all right-handed: the tests and the prints stand on them; any other body is left-handed one in nine, `castingOf`); any other body is cast from a hash of its id (`castingOf`), the same each time. */
 const CAST: Readonly<Record<string, Casting>> = {
-  average_f: { temperament: 'fighter', style: 'dodge' },
-  child: { temperament: 'untrained', style: 'block' },
-  elder_m: { temperament: 'defensive', style: 'block' },
-  tall_m: { temperament: 'fighter', style: 'block' },
-  strong_m: { temperament: 'fighter', style: 'block' },
+  average_f: { temperament: 'fighter', style: 'dodge', lead: 'L' },
+  child: { temperament: 'untrained', style: 'block', lead: 'L' },
+  elder_m: { temperament: 'defensive', style: 'block', lead: 'L' },
+  tall_m: { temperament: 'fighter', style: 'block', lead: 'L' },
+  strong_m: { temperament: 'fighter', style: 'block', lead: 'L' },
 }
 const TEMPERAMENTS: readonly Temperament[] = ['fighter', 'defensive', 'untrained']
 
@@ -40,11 +40,13 @@ const hashOf = (text: string): number => {
   return h >>> 0
 }
 
-export const castingOf = (id: string, seed = 0): Casting => {
+export const castingOf = (id: string, seed = 0, leftShare: number = pure.LEFT_HANDED_SHARE): Casting => {
+  // the hand: left-handed (a southpaw guard) for about one body in nine, drawn from the id and the seed, the same each time (the cast's own `lead` wins)
+  const lead = pure.leadOfHandedness(pure.handednessOfSeed(`${id}:${seed}`, leftShare))
   const known = CAST[id]
-  if (known) return known
+  if (known) return { lead, ...known }
   const h = hashOf(`${id}:${seed}`)
-  return { temperament: TEMPERAMENTS[h % TEMPERAMENTS.length]!, style: (h >>> 8) % 2 === 0 ? 'dodge' : 'block' }
+  return { temperament: TEMPERAMENTS[h % TEMPERAMENTS.length]!, style: (h >>> 8) % 2 === 0 ? 'dodge' : 'block', lead }
 }
 
 /** The skill a temperament fights at (`duel-timing.json` has a reaction time for each). */
