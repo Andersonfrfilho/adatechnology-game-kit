@@ -125,15 +125,44 @@ describe('a blast on the player', () => {
   })
 
   // with every destruction event applied in the frame it happens the blast has taken the sheet's posts when the body arrives: the panel floats above the hip
-  it.each([-3.3, -3.4, -3.48])('the slam finds the sheet at %d m whatever the blast has done to its stand by then', (sheetZ) => {
+  const sheetRoom = (sheetZ: number, chargeHeight: number) => {
     const room = makeRoom({ frameBudgetMs: Infinity, debris: { eventBudgetMs: Infinity } })
     room.look([0, 1.7, -2], [0, 1.7, -6])
     const sheet = room.spawn('steel_sheet', [0, 0, sheetZ], 0).objectId
     run(room, 0.5)
-    // the charge level with the chest throws the body flat into the sheet; one on the floor this close throws it up over the sheet's top (`blastDirection`)
-    charge(room, [0, 1, -0.8], 5)
+    charge(room, [0, chargeHeight, -0.8], 5)
+    return { room, sheet }
+  }
+  const obstacleSlam = (room: TestRoom) => room.log.entries().find((e) => e.type === 'player_slammed' && e.data?.against === 'obstacle')
+
+  it('the charge on the floor throws the body into a sheet close behind: the slam finds the sheet', () => {
+    const { room, sheet } = sheetRoom(-3.3, 0)
     run(room, 3)
-    const slam = room.log.entries().find((e) => e.type === 'player_slammed' && e.data?.against === 'obstacle')
-    expect(slam?.objectId).toBe(sheet)
+    expect(obstacleSlam(room)?.objectId).toBe(sheet)
+  }, 20_000)
+
+  // the panel of the sheet is 1 m square, its middle 1.1 m up: its top is 1.6 m over the floor
+  it.each([-3.4, -3.48])('the charge on the floor 1.2 m away throws the body up (blastDirection): it goes over a sheet at %d m, its feet above the top of the panel', (sheetZ) => {
+    const { room } = sheetRoom(sheetZ, 0)
+    expect(entry(room, 'player_knocked_down')).toBeDefined()
+    let crossing: number | null = null
+    run(room, 3, () => {
+      const [, feet, z] = room.playerPosition
+      if (crossing === null && z <= sheetZ) crossing = feet
+    })
+    expect(crossing).not.toBeNull()
+    expect(crossing!).toBeGreaterThan(1.6)
+  }, 20_000)
+
+  it.each([-3.3, -3.4, -3.48])('the charge level with the chest throws the body flat: the slam finds the sheet at %d m once the blast has taken its stand', (sheetZ) => {
+    const { room, sheet } = sheetRoom(sheetZ, 1)
+    let welds: Array<{ readonly id: string; readonly open?: boolean }> | null = null
+    run(room, 3, () => {
+      if (welds === null && obstacleSlam(room)) welds = (room.world.state(sheet)?.joints ?? []).filter((j) => j.id.startsWith('sheet~post'))
+    })
+    expect(obstacleSlam(room)?.objectId).toBe(sheet)
+    // the welds of the panel to its posts were already broken when the body hit it
+    expect(welds).toHaveLength(2)
+    for (const weld of welds!) expect(weld.open, weld.id).toBe(true)
   }, 20_000)
 })

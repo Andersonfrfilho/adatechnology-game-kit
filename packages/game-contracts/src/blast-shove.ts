@@ -1,4 +1,4 @@
-import { blastDirection, bodyImpulse, DEFAULT_BLAST_IMPULSE } from './blast-impulse'
+import { blastDirection, bodyImpulse, chargeOnGround, DEFAULT_BLAST_IMPULSE, restingVelocity } from './blast-impulse'
 import type { Vec3 } from './destruction'
 
 /**
@@ -14,6 +14,8 @@ export interface BlastShoveOptions {
   readonly maxSpeed?: number
   /** How much of the push goes up: the direction is `(wave, lift)` normalised from the direction of the wave (`blastDirection`) (default 0.3). */
   readonly lift?: number
+  /** The share of the wave the ground under a target sends back up (`BlastImpulseOptions.groundReflection`, default the same 0.8). */
+  readonly groundReflection?: number
   /** Below this speed (m/s) nothing moves: a heavy thing far from a small blast stays where it is (default 0.3). */
   readonly minSpeed?: number
   /** Exponent of the falloff `(1 - distance / radius) ^ power`, the same as the damage of the destruction world (default 2). */
@@ -21,7 +23,14 @@ export interface BlastShoveOptions {
 }
 
 /** The defaults of `BlastShoveOptions`. */
-export const DEFAULT_BLAST_SHOVE: Readonly<Required<BlastShoveOptions>> = { coupling: 0.02, maxSpeed: 20, lift: 0.3, minSpeed: 0.3, falloffPower: 2 }
+export const DEFAULT_BLAST_SHOVE: Readonly<Required<BlastShoveOptions>> = {
+  coupling: 0.02,
+  maxSpeed: 20,
+  lift: 0.3,
+  groundReflection: DEFAULT_BLAST_IMPULSE.groundReflection,
+  minSpeed: 0.3,
+  falloffPower: 2,
+}
 
 /** A blast as the shove reads it: where, how much energy (J) and how far it reaches (m). `reach` (0..1) is the share that got through what stood in the way. */
 export interface BlastSource {
@@ -54,7 +63,10 @@ const clampShare = (share: number): number => Math.min(1, Math.max(0, share))
  * `sqrt(reach) * min(maxSpeed, sqrt(2 * energy * coupling / mass)) * (1 - distance / radius) ^ 2`. Undefined when the body is outside the radius or the speed is under `minSpeed`.
  * A target that says its `area` (m2 it shows the wave) is pushed by the blast wave itself instead (`bodyImpulse`: Kinney-Graham impulse of the charge `blast.tnt`, or of `energy` by
  * `tntPerJoule`, reflected on that area, divided by the mass): a 2 kg shovel 0.8 m from a hand grenade gets a few m/s, not the cap. `maxSpeed` still caps it (a light thing next to the charge would otherwise tunnel through what stands in its way); `coupling` and `falloffPower` do not apply.
- * The direction is the wave's (`blastDirection`): with the `ground` under the target (its height) the ground's reflected wave joins the direct one, as it does for a body (`knockOf`).
+ * The direction is the wave's (`blastDirection`). A target that rests on something says its `ground`, the height of the surface under it (the terrain, a floor, a table top): that
+ * surface's reflected wave joins the direct one, a charge under it is read at its surface (`chargeOnGround`), and what of the push goes down the surface takes
+ * (`restingVelocity`), as for a body (`knockOf`); `speed` and `direction` are then those of what is left. Without `ground` (a thing in the air, or a host that does not know) the
+ * direction is the direct ray, as it was before the ground was read.
  * The same rule moves the loose items and furniture of the test room and the people of the characters module, so a game that tunes the options tunes all of them.
  */
 export function blastShove(
@@ -63,9 +75,10 @@ export function blastShove(
   options: BlastShoveOptions = {},
 ): BlastShove | undefined {
   const o = { ...DEFAULT_BLAST_SHOVE, ...options }
-  const dx = target.position[0] - blast.point[0]
-  const dy = target.position[1] - blast.point[1]
-  const dz = target.position[2] - blast.point[2]
+  const point = chargeOnGround(blast.point, target.ground)
+  const dx = target.position[0] - point[0]
+  const dy = target.position[1] - point[1]
+  const dz = target.position[2] - point[2]
   const distance = Math.hypot(dx, dy, dz)
   if (!(blast.radius > 0) || distance > blast.radius) return undefined
   const falloff = (1 - distance / blast.radius) ** o.falloffPower
@@ -77,6 +90,11 @@ export function blastShove(
       ? Math.min(o.maxSpeed, (bodyImpulse(blast.tnt ?? blast.energy * DEFAULT_BLAST_IMPULSE.tntPerJoule, distance) * target.area * reach) / mass)
       : Math.sqrt(reach) * Math.min(o.maxSpeed, Math.sqrt((2 * blast.energy * o.coupling) / mass)) * falloff
   if (!(speed >= o.minSpeed)) return undefined
-  const direction = blastDirection(blast.tnt ?? blast.energy * DEFAULT_BLAST_IMPULSE.tntPerJoule, blast.point, target.position, target.ground, o.lift)
-  return { speed, direction, distance, falloff }
+  const direction = blastDirection(blast.tnt ?? blast.energy * DEFAULT_BLAST_IMPULSE.tntPerJoule, point, target.position, target.ground, o.lift, o.groundReflection)
+  if (target.ground === undefined) return { speed, direction, distance, falloff }
+  // resting on its ground: the share that goes down goes into it (and in contact the wave's direction is shorter than 1: `blastDirection`)
+  const kept = restingVelocity(direction, speed)
+  const left = Math.hypot(kept[0], kept[1], kept[2])
+  if (!(left >= o.minSpeed)) return undefined
+  return { speed: left, direction: [kept[0] / left, kept[1] / left, kept[2] / left], distance, falloff }
 }
