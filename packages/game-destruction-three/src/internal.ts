@@ -1,6 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { MaterialId, PartSettlement, Vec3 } from '@adatechnology/game-destruction'
 import type { TubeData } from '@adatechnology/game-shapes-three'
+import type { TubeNearReader } from '@adatechnology/game-shapes'
 import type { EnclosedPart } from './enclosed-parts'
 import type { PlateRect } from './plate-cut'
 import type { PlatePiece } from './plate-fracture'
@@ -137,6 +138,11 @@ export interface MeshVis {
   severed?: { readonly solids: unknown }
   /** The tube the mesh is to be drawn as, with the gaps asked of it since it was last built (`holeTubeMesh`, `craterTubeMesh`): built once at the end of the batch (`Visuals.deferTube`). */
   pendingTube?: TubeData
+  /**
+   * The tube asked of the mesh as read near a segment (game-shapes `tubeNearReader`, `Visuals.tubeReaderOf`): what it read is kept for the next reads of the same tube and
+   * passed on to the reader of the next one asked; let go with the tube (`Visuals.forgetTube`: the mesh restored or discarded, CLAUDE.md §8).
+   */
+  tubeReader?: TubeNearReader
   charK: number
   charHex: number
   glowHex: number
