@@ -555,6 +555,9 @@ try {
       timeline.push({ at, states: now.bodies.map((/** @type {any} */ b) => b.state), chain: now.chains.length, chains: now.chains })
       // from above, the whole cluster and the player; and the third person beside it, from the south
       await debugCamera([mx - 0.5, 8, CENTRE[1] - 0.8], [mx - 0.5, 0, CENTRE[1]], 50)
+      // the room may draw one frame with the camera of before: set it again and let two more frames pass
+      await debugCamera([mx - 0.5, 8, CENTRE[1] - 0.8], [mx - 0.5, 0, CENTRE[1]], 50)
+      await tab.waitForTimeout(400)
       await shot(`30-cadeia-${spacing}-cima-${String(timeline.length)}.png`, `the chain from above, ${at} s after the contact (spacing ${spacing} m, seed ${seed})`, { states: now.bodies.map((/** @type {any} */ b) => b.state[0]).join(''), chainBumps: now.chains.length })
       await debugCamera([mx - 0.4, 2.1, CENTRE[1] - 5.4], [mx - 0.4, 0.9, CENTRE[1]], 58)
       await shot(`31-cadeia-${spacing}-terceira-${String(timeline.length)}.png`, `the chain in the third person, ${at} s after the contact (spacing ${spacing} m, seed ${seed})`, { states: now.bodies.map((/** @type {any} */ b) => b.state[0]).join(''), chainBumps: now.chains.length })

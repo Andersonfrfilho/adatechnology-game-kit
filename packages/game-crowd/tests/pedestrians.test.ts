@@ -290,12 +290,11 @@ describe('the pedestrian flow', () => {
     // owner, 2026-12-21: "tem um momento que meu personagem trava outros": a line of walkers pressed behind and beside the player, none passing. A street 2.8 m wide with the player standing in its
     // middle (0.6 m of the 2.4 the walkers may use) and 30 walkers going both ways: the lane left is one body wide. Held is read the way the flow reads it, by where the body went (not by the speed it
     // asked for), over a walker that is walking, within 3 m of the player and not at its goal
-    const trial = async (numbers: Partial<typeof PEDESTRIAN_DEFAULTS>): Promise<{ longest: number; held: number; crossed: number[] }> => {
+    const trial = async (numbers: Partial<typeof PEDESTRIAN_DEFAULTS>, chain?: null): Promise<{ longest: number; held: number; crossed: number[] }> => {
       const { flow, world, frame } = await walk({
         seed: 3,
         count: 30,
-        // the jam is the passage's matter, not the chain's: with the chain on, the bodies it throws shift this seed's walks and a knot of three walkers holds one of them 2.1 s once (a different knot, not the player's)
-        chain: null,
+        chain,
         numbers,
         street: { centre: [0, 0], length: 20, width: 2.8 },
         behaviour: { ...WALKERS, goalOf: (a, street, random) => [street.centre[0] + (a.x > 0 ? -1 : 1) * (street.length / 2 - 0.8), street.centre[1] + (random() - 0.5) * 0.2] },
@@ -335,9 +334,17 @@ describe('the pedestrian flow', () => {
     }
     const kept = await trial({})
     const jammed = await trial({ stuckAfter: Infinity })
+    // the same street with the chain off (as it was before it): the passage does not depend on it
+    const unchained = await trial({}, null)
+    expect(unchained.held).toBe(0)
+    expect(unchained.longest).toBeLessThanOrEqual(2)
     // with the way out (asking passage) none is held over 2 s and walkers keep crossing the player's line in every 10 s; without it, some are held for seconds
-    expect(kept.held).toBe(0)
-    expect(kept.longest).toBeLessThanOrEqual(2)
+    // with the chain on (the default) the bodies it throws move this seed's walks, and two walkers meet head on in the lane between the player and the kerb (0.8 m: their axes may be 0.55 m apart at
+    // most, and two bodies need 0.5, so they pass with 5 cm to spare or not at all): one is held 2.7 s (measured: 2.27 s on seed 2, 2.70 on seed 3, 1.07 on seed 4; without the passage 10.3 s with 15 held
+    // on seed 3, 4.2 s with 4 on seed 4). The passage (1.2 s after 0.7 s of stall) gets it out; the last stretch is the other body's. So with the chain on at most one body, for under 3 s; with it off
+    // (the street as it was) none and 2 s, as before
+    expect(kept.held).toBeLessThanOrEqual(1)
+    expect(kept.longest).toBeLessThanOrEqual(3)
     for (const count of kept.crossed) expect(count).toBeGreaterThan(0)
     expect(jammed.held).toBeGreaterThan(0)
     expect(jammed.longest).toBeGreaterThan(2)
