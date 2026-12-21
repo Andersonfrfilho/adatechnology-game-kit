@@ -1,0 +1,58 @@
+diff --git a/packages/game-destruction-three/src/visual.ts b/packages/game-destruction-three/src/visual.ts
+index d81fcc0f2..8703f7ad1 100644
+--- a/packages/game-destruction-three/src/visual.ts
++++ b/packages/game-destruction-three/src/visual.ts
+@@ -1641,6 +1641,11 @@ export class Visuals {
+    * until the arrays come back (`takeTubes`). Null: built here at the end of the batch, as always.
+    */
+   tubeWorkers: WorkerCoordinator | null = null
++  /**
++   * Counters of the tubes' path, read by the measuring tools (`tools/gpu/room-explosion.mjs`), never by the game: tubes handed to the workers, those that fell overdue (past `latencyFrames`
++   * with no answer), units of `tubeQueue` built (`unitsMax`: the most in one update), and the tubes `settleTubeJobs` drew from arrays already back (`settledDrawn`) or built here (`settledBuilt`).
++   */
++  readonly tubeStats = { handed: 0, overdue: 0, units: 0, unitsMax: 0, settledDrawn: 0, settledBuilt: 0, unitsThisUpdate: 0 }
+   /** The tubes handed to the workers and not drawn yet (`sendTubes`), the latest ask of each mesh. */
+   private readonly tubeJobs = new Map<MeshVis, TubeJobState>()
+ 
+@@ -1673,6 +1678,8 @@ export class Visuals {
+       this.dropTube(mv)
+       // arrays already back for the tube asked are drawn as they are: the same bytes, no build
+       const arrays = mv.pendingTube === job.tube ? job.arrays : null
++      if (arrays) this.tubeStats.settledDrawn++
++      else this.tubeStats.settledBuilt++
+       this.redrawTube(mv, arrays ? () => takeTube(this.THREE, mv, job.tube, arrays) : () => buildTube(this.THREE, mv))
+     }
+   }
+@@ -1690,6 +1697,7 @@ export class Visuals {
+       const { gaps, ...shape } = tube
+       const job: TubeJobState = { tube, abort: new AbortController(), waited: 0, arrays: null, failed: false, due: false }
+       this.tubeJobs.set(mv, job)
++      this.tubeStats.handed++
+       this.tubeWorkers.run(shapesTubeKind, gaps ? { shape, gaps } : { shape }, job.abort.signal).then(
+         (arrays) => {
+           job.arrays = arrays
+@@ -1749,6 +1757,8 @@ export class Visuals {
+   /** The first overdue tube drawn: from its arrays if they came back meanwhile, else built here. */
+   private buildOverdue(): void {
+     const mv = this.overdueTubes[0]!
++    this.tubeStats.units++
++    this.tubeStats.unitsMax = Math.max(this.tubeStats.unitsMax, ++this.tubeStats.unitsThisUpdate)
+     const job = this.tubeJobs.get(mv)!
+     this.dropTube(mv)
+     const arrays = job.arrays
+@@ -1761,6 +1771,7 @@ export class Visuals {
+    * one of them is built here each update).
+    */
+   takeTubes(): void {
++    this.tubeStats.unitsThisUpdate = 0
+     // called every update: nothing in the workers allocates nothing
+     if (this.tubeJobs.size === 0) return
+     const due = this.tubeDueFrames()
+@@ -1778,6 +1789,7 @@ export class Visuals {
+       if (job.due || (!job.failed && ++job.waited <= due)) continue
+       job.due = true
+       this.overdueTubes.push(mv)
++      this.tubeStats.overdue++
+     }
+     if (!this.isTubeQueueAttached && this.overdueTubes.length > 0) this.buildOverdue()
+   }
