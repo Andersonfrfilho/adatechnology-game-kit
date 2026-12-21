@@ -31,7 +31,8 @@ if (!chromium) {
  * seconds of its rise to print it at (0.6 s past the clip's keys: the room starts the rise that much after it reads the phase; the rise of a shove from behind is the player's own, on C, from lying face down; owner, 2026-12-21: "subir um depois o outro"): on the hands and
  * knees, on both knees, the half kneel with the hand on the thigh, the back foot off the floor, the hand still pushing with that foot in the air, the full squat on both flat feet, standing.
  * A scene with `only` plays when QUEDAS_ONLY names it (a dense sheet of one stretch).
- * @type {{ tag: string, note: string, request: { cause: string, direction: [number, number], energy?: number, outcome?: 'partial' | 'complete' }, guard?: boolean, fall: number[], rise: number[], onC?: boolean, only?: boolean }[]}
+ * `hand` the player's handedness for the scene (right when left out); `request.tiredness` how tired it rises (one leg after the other when tired), `request.wobble` the knee giving on the way.
+ * @type {{ tag: string, note: string, request: { cause: string, direction: [number, number], energy?: number, outcome?: 'partial' | 'complete', tiredness?: number, wobble?: boolean }, guard?: boolean, fall: number[], rise: number[], onC?: boolean, only?: boolean, hand?: 'right' | 'left' }[]}
  */
 const SCENES = [
   { tag: 'rasteira', note: 'sweep from behind: the feet go out, down on the left side, the arm takes it; rise from the side', request: { cause: 'sweep', direction: [0, 1], outcome: 'complete' }, fall: [0.1, 0.25, 0.35, 0.45, 0.55, 0.7, 1.0], rise: [2.3, 2.74, 3.45, 3.86, 4.06, 4.47, 7.15] },
@@ -41,6 +42,11 @@ const SCENES = [
   { tag: 'empurrao-tras', note: 'shove back: seated on the hands; rise from the seat', request: { cause: 'shove', direction: [0, -1], energy: 0.7 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [2.55, 2.99, 3.7, 4.11, 4.31, 4.72, 7.4] },
   // the seat to the hands and knees every 0.1 s (review, 2026-12-21: show there is no pop on the way)
   { tag: 'empurrao-tras-denso', note: 'shove back: from the seat over the hip onto the hands and knees, every 0.1 s', request: { cause: 'shove', direction: [0, -1], energy: 0.7 }, fall: [], rise: Array.from({ length: 23 }, (_, i) => +(0.6 + i * 0.1).toFixed(1)), only: true },
+  // the two ways up (owner, 2026-12-21): tired, one leg after the other with the strong side's leg ahead (the right-handed's right, the left-handed's left); rested, the firm rise through the squat
+  { tag: 'cansado-destro', note: 'shove back, tired, right-handed: up one leg after the other, the right leg ahead', request: { cause: 'shove', direction: [0, -1], energy: 0.7, tiredness: 1 }, fall: [0.3, 1.1], rise: [3.2, 3.9, 4.35, 4.7, 5.0, 5.35, 5.7, 6.6], only: true },
+  { tag: 'cansado-canhoto', note: 'shove back, tired, left-handed: up one leg after the other, the left leg ahead', request: { cause: 'shove', direction: [0, -1], energy: 0.7, tiredness: 1 }, hand: 'left', fall: [0.3, 1.1], rise: [3.2, 3.9, 4.35, 4.7, 5.0, 5.35, 5.7, 6.6], only: true },
+  { tag: 'descansado-destro', note: 'shove back, rested, right-handed: the firm rise through the full squat', request: { cause: 'shove', direction: [0, -1], energy: 0.7, tiredness: 0 }, fall: [0.3, 1.1], rise: [2.55, 2.99, 3.7, 4.11, 4.31, 4.72, 7.4], only: true },
+  { tag: 'bambeada-destro', note: 'shove back, tired, right-handed, the front knee gives for a moment on the way up', request: { cause: 'shove', direction: [0, -1], energy: 0.7, tiredness: 1, wobble: true }, fall: [0.3, 1.1], rise: [3.2, 3.9, 4.35, 4.7, 4.95, 5.25, 5.55, 5.9, 6.25, 7.2], only: true },
   { tag: 'empurrao-lado', note: 'shove to the right: on the hip, the hand props it; rise from the hip', request: { cause: 'shove', direction: [-1, 0], energy: 0.9 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [2.4, 2.84, 3.55, 3.96, 4.16, 4.57, 7.25] },
   { tag: 'empurrao-frente', note: 'a hard shove from behind all the way down: the hands take it, on the face; rise from the face (C)', request: { cause: 'shove', direction: [0, 1], energy: 0.9, outcome: 'complete' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [1.56, 2.01, 2.7, 3.14, 3.34, 3.75, 6.4], onC: true },
   { tag: 'parcial-empurrao', note: 'a shove from behind caught on the hands and knees: up again from there', request: { cause: 'shove', direction: [0, 1], energy: 0.9, outcome: 'partial' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.0], rise: [0.9, 1.59, 2.3, 2.71, 2.91, 3.32, 6.05] },
@@ -191,6 +197,7 @@ try {
       await run(() => /** @type {any} */ (window).__mannequin.play.avatar.fight.guard(true))
       await wait(900)
     }
+    await run((h) => /** @type {any} */ (window).__mannequin.play.setHandedness(h), scene.hand ?? 'right')
     await fixAnchor()
     await run((r) => void (/** @type {any} */ (window).__request = r), scene.request)
     await until((w) => w.__mannequin.play.fallPlayer(w.__request) === true, 240000).catch(() => console.log(`quedas: ${scene.tag}: the fall did not go`))

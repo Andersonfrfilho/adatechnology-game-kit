@@ -10,6 +10,9 @@ import { skeleton as pure } from '../src/index'
 const MAN = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1, muscularity: 'medium' }))
 const ground = pure.ground.groundOf(MAN)
 const RISES = pure.ground.groundAnimationsOf(MAN).filter((a) => a.keys.some((k) => k.posture.startsWith('kneel_one_hand')))
+/** The firm rises (through the full squat) and the tired ones, one leg after the other (`riseFormOf`; owner, 2026-12-21). */
+const FIRM = RISES.filter((a) => !a.id.includes('_tired_'))
+const TIRED = RISES.filter((a) => a.id.includes('_tired_'))
 const PARTS = pure.ground.GROUND_PARTS
 /** A part this close to the floor is on it (metres). */
 const ON_FLOOR = 0.02
@@ -76,7 +79,7 @@ describe('a rise ends on its feet without dragging them', () => {
     }
   }, 120000)
 
-  it.each(RISES.map((a) => a.id))('%s: goes through a full squat on both flat feet before the last push', (id) => {
+  it.each(FIRM.map((a) => a.id))('%s: goes through a full squat on both flat feet before the last push', (id) => {
     const animation = RISES.find((a) => a.id === id)!
     const standing = ground.posture('stand').posed.position[MAN.index.get('pelvis')! * 3 + 1]!
     const push = lastPushOf(animation)
@@ -93,12 +96,37 @@ describe('a rise ends on its feet without dragging them', () => {
     expect(squat, `${id}: no frame on both flat feet with the pelvis under 60 % of its height standing`).toBe(true)
   }, 120000)
 
-  it.each(RISES.map((a) => a.id))('%s: stands up from the squat on a fixed base (the feet do not move)', (id) => {
+  it.each(FIRM.map((a) => a.id))('%s: stands up from the squat on a fixed base (the feet do not move)', (id) => {
     const animation = RISES.find((a) => a.id === id)!
     const frames = framesOf(animation).filter((f) => f.t >= lastPushOf(animation))
     for (const joint of ['ankleL', 'toesL', 'ankleR', 'toesR']) {
       const start = flat(frames[0]!, joint)
       for (const f of frames) expect(apart(flat(f, joint), start), `${id} ${joint} at ${f.t.toFixed(2)} s`).toBeLessThan(0.01)
     }
+  }, 120000)
+
+  it('every firm rise from the hands and knees has its tired forms, each leg ahead, with and without the wobble', () => {
+    for (const base of pure.ground.TIRED_RISE_BASES)
+      for (const side of ['l', 'r'] as const) for (const wobble of [false, true]) expect(TIRED.map((a) => a.id)).toContain(pure.ground.tiredRiseIdOf(base, side, wobble))
+  })
+
+  it.each(TIRED.map((a) => a.id))('%s: one leg after the other: never on both flat feet low (no full squat), the leg of its side ahead, the back foot off the floor until it closes the base', (id) => {
+    const animation = TIRED.find((a) => a.id === id)!
+    const side = /_tired_l/.test(id) ? 'L' : 'R'
+    const back = side === 'L' ? 'R' : 'L'
+    const standing = ground.posture('stand').posed.position[MAN.index.get('pelvis')! * 3 + 1]!
+    const frames = framesOf(animation).filter((f) => f.t >= keyAt(animation, side === 'L' ? 'kneel_push' : 'kneel_push_m'))
+    const lunge = keyAt(animation, side === 'L' ? 'rise_lunge' : 'rise_lunge_m')
+    const set = keyAt(animation, side === 'L' ? 'rise_set' : 'rise_set_m')
+    for (const f of frames) {
+      const pelvis = f.posed.position[MAN.index.get('pelvis')! * 3 + 1]!
+      const both = (['L', 'R'] as const).every((s) => heightOf(f, `heel${s}`) < ON_FLOOR && heightOf(f, `ball${s}`) < ON_FLOOR)
+      expect(both && pelvis < 0.6 * standing, `${id} at ${f.t.toFixed(2)} s: on both flat feet with the pelvis low`).toBe(false)
+      // from the lunge to the set the back foot is in the air: the weight goes up over the front leg alone
+      if (f.t >= lunge && f.t <= set) for (const part of ['heel', 'ball', 'toes']) expect(heightOf(f, `${part}${back}`), `${id} ${part}${back} at ${f.t.toFixed(2)} s`).toBeGreaterThan(0.005)
+    }
+    // the leg of its side ahead at the lunge (the body's front is +z)
+    const at = frames.find((f) => f.t >= lunge)!
+    expect(at.posed.position[MAN.index.get(`ankle${side}`)! * 3 + 2]!, `${id}: the ${side} foot ahead`).toBeGreaterThan(at.posed.position[MAN.index.get(`ankle${back}`)! * 3 + 2]! + 0.2)
   }, 120000)
 })

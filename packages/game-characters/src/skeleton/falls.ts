@@ -3,13 +3,14 @@ import type { BumpTwist } from './bump'
 import { compileSequence, samplePose } from './demo-sequences'
 import type { CompiledSequence } from './demo-sequences'
 import { createFallMotion, fallProgressBelow, fallSeedOf } from './fall-motion'
-import { completeChanceOf, fallOutcomeOf } from './fall-outcome'
-import type { FallOutcome } from './fall-outcome'
+import { completeChanceOf, fallOutcomeOf, riseFormOf } from './fall-outcome'
+import type { FallOutcome, RiseForm } from './fall-outcome'
 import type { FallMotion, FallStyle } from './fall-motion'
-import { groundAnimationsOf, groundKeysReady, groundOf, placeGroundFrame } from './ground/clips'
+import { TIRED_RISE_BASES, groundAnimationsOf, groundKeysReady, groundOf, placeGroundFrame, tiredRiseIdOf } from './ground/clips'
 import type { GroundAnimation } from './ground/clips'
 import { shoveOutcomeOf, shoveRecoveryOf } from './shove'
 import type { ShoveBalance, ShoveRecovery, ShoveSide } from './shove'
+import type { Handedness } from './handedness'
 import { createPose, createPosedSkeleton, poseSkeleton } from './skeleton'
 import type { Skeleton } from './skeleton'
 
@@ -43,6 +44,11 @@ export type FallRequest = {
   readonly spin?: number
   /** How loose the trunk of a bumped body was (`BumpBody.give`): a light bump it shrugs off is no jolt; 1 when left out. */
   readonly give?: number
+  /**
+   * The body's handedness: given, the body rises firm or on one leg (`riseFormOf`: by `balance.tiredness`, its age and build, a knockout always on one leg), the leg of its strong side ahead
+   * (a right-handed body plants its right foot first); left out, every rise is the firm one (a caller that has not asked the one-leg clips ahead: `fallClipIdsOf` with the handedness).
+   */
+  readonly handedness?: Handedness
 }
 
 /** The numbers measured for a fall (CMU 90_17, 90_18): the pelvis under `pelvisBelow` of the stature `within` seconds after the body leaves its feet. */
@@ -121,6 +127,9 @@ export type FallPlan = {
   readonly request: FallRequest
   /** The body caught itself on the hands and knees and gets straight up from there (`fallOutcomeOf`); left out, it went all the way down. */
   readonly partial?: boolean
+  /** How it gets up (`riseFormOf`): on one leg its `up` is the tired form of the rise (`tiredRiseIdOf`); `wobble`, the front knee gives for a moment on the way. Firm when left out. */
+  readonly rise?: RiseForm
+  readonly wobble?: boolean
 }
 
 /** The ground clips of a fall the body catches on its hands and knees (`fallOutcomeOf`: `partial`): down onto them keeping its tone, and up from them (the forward shove's). */
@@ -160,7 +169,15 @@ export const fallClipsOf = (request: Pick<FallRequest, 'cause' | 'direction'> & 
 }
 
 /** Every ground clip a fall of `cause` may play (a knockout: each side's): what a caller asks off the frame ahead of the fall. */
-export const fallClipIdsOf = (cause: FallCause, side?: ShoveSide): readonly string[] => {
+export const fallClipIdsOf = (cause: FallCause, side?: ShoveSide, handedness?: Handedness): readonly string[] => {
+  const ids = firmFallClipIdsOf(cause, side)
+  // a body that names its handedness may rise on one leg: its strong side's tired rises, with and without the wobble
+  if (!handedness) return ids
+  const lead = handedness === 'left' ? 'l' : 'r'
+  const tired = ids.filter((id) => (TIRED_RISE_BASES as readonly string[]).includes(id)).flatMap((id) => [tiredRiseIdOf(id, lead, false), tiredRiseIdOf(id, lead, true)])
+  return [...ids, ...tired]
+}
+const firmFallClipIdsOf = (cause: FallCause, side?: ShoveSide): readonly string[] => {
   if (cause === 'knockout') return Object.values(KNOCKOUT_CLIPS).flatMap((clips) => [clips.down, clips.up])
   if (cause === 'shove' || cause === 'bump') {
     // one way's clips (a back shove's are the seat and the flat fall), or every way's
@@ -241,8 +258,15 @@ export const fallOf = (skeleton: Skeleton, request: FallRequest, seed = fallSeed
   const clips = fallClipsOf(request)
   if (!clips || !FALL_CAUSES_MADE.includes(request.cause)) return null
   // caught on the hands and knees (`fallOutcomeOf`: by the energy, the balance and `seed`), up again from there
-  if (outcome === 'partial' && completeChanceOf(request) < 1) return { down: PARTIAL_CLIPS.down, up: PARTIAL_CLIPS.up, rate: fallRateOf(skeleton, PARTIAL_CLIPS.down), lie: PARTIAL_LIE, request, partial: true }
-  return { down: clips.down, up: clips.up, rate: fallRateOf(skeleton, clips.down), lie: request.cause === 'knockout' ? KNOCKOUT_LIE : request.cause === 'shove' || request.cause === 'bump' ? SHOVE_LIE : FALL_LIE, request }
+  const plan: FallPlan =
+    outcome === 'partial' && completeChanceOf(request) < 1
+      ? { down: PARTIAL_CLIPS.down, up: PARTIAL_CLIPS.up, rate: fallRateOf(skeleton, PARTIAL_CLIPS.down), lie: PARTIAL_LIE, request, partial: true }
+      : { down: clips.down, up: clips.up, rate: fallRateOf(skeleton, clips.down), lie: request.cause === 'knockout' ? KNOCKOUT_LIE : request.cause === 'shove' || request.cause === 'bump' ? SHOVE_LIE : FALL_LIE, request }
+  if (!request.handedness || !(TIRED_RISE_BASES as readonly string[]).includes(plan.up)) return plan
+  // the rise: firm, or on one leg with the strong side's leg ahead (`riseFormOf`)
+  const rise = riseFormOf(request, skeleton.measures, seed)
+  if (rise.form === 'firm') return { ...plan, rise: 'firm' }
+  return { ...plan, up: tiredRiseIdOf(plan.up, request.handedness === 'left' ? 'l' : 'r', rise.wobble), rise: 'one-leg', ...(rise.wobble ? { wobble: true } : {}) }
 }
 
 /**

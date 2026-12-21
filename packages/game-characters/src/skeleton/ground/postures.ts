@@ -91,6 +91,16 @@ export type GroundPostureId =
   | 'kneel_step_m'
   | 'kneel_push'
   | 'kneel_push_m'
+  | 'rise_lunge'
+  | 'rise_lunge_m'
+  | 'rise_sag'
+  | 'rise_sag_m'
+  | 'rise_tall'
+  | 'rise_tall_m'
+  | 'rise_close'
+  | 'rise_close_m'
+  | 'rise_set'
+  | 'rise_set_m'
   | 'kneel_off'
   | 'kneel_off_m'
   | 'crouch_hand'
@@ -528,6 +538,58 @@ const CROUCH_HAND: readonly Spec[] = [
  * The back foot brought beside the front one, just over the floor where it lands in the full squat (`crouch_set`; `_m` the mirror): from the crouch on one foot the foot comes through
  * under its knee and stops 3 cm over its place, then goes straight down (`squat_flat`); brought straight to the squat it touched the floor behind its place and slid 8 cm a frame onto it.
  */
+/**
+ * The rise of a tired or weak body, one leg after the other (owner, 2026-12-21: "quando estamos cansados, ou pessoas que não têm muita força, usam uma perna depois a outra"): from
+ * `kneel_push` the back toes lift (`kneel_off`), the hand pushes on the front thigh and the body comes up over the front leg, the back foot off the floor behind it (`rise_lunge`); up nearly straight
+ * on the front leg, the hand off the thigh (`rise_tall`; with the back toes left on the floor, the front foot or the toes slid 26 cm on the way up: the stride of the half kneel is longer
+ * than a back leg reaches standing); the back foot lifted and brought forward (`rise_close`), set down beside the other to stand. No full squat on both
+ * feet. `rise_sag` is the front knee giving under the weight for a moment (the owner's "bambeada"), the hand pressing the thigh again. The left leg ahead; `_m` the mirrors. Declared angles.
+ */
+const RISE_HAND = { 'shoulderL.flexion': 18, 'shoulderL.abduction': -6, 'shoulderL.internalRotation': 30, 'elbowL.flexion': 82, 'forearmL.pronation': 74, 'wristL.flexion': -15 } as const
+const riseLunge = (hip: number, knee: number, lean: number): readonly Spec[] => [
+  {
+    angles: {
+      'pelvis.flexion': lean, 'hipL.flexion': hip, 'kneeL.flexion': knee, 'hipR.flexion': 10, 'kneeR.flexion': 100, 'ankleR.dorsiflexion': -20, 'lumbar.flexion': 14, 'thoracic.flexion': 8,
+      'neck.flexion': 4, ...RISE_HAND, 'shoulderR.flexion': 18, 'shoulderR.abduction': 8, 'elbowR.flexion': 30,
+    },
+    free: ['pelvis.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'root.x', 'root.z'],
+    touch: ['heelL', 'ballL'],
+    clear: ['kneeR', 'heelR', 'archR', 'ballR', 'toesR'],
+    place: [{ parts: ['heelR', 'archR', 'ballR', 'toesR'], above: 0.03 }],
+    balance: false,
+  },
+]
+const RISE_LUNGE = riseLunge(65, 70, 30)
+const RISE_SAG = riseLunge(80, 95, 38)
+const RISE_TALL: readonly Spec[] = [
+  {
+    angles: {
+      'pelvis.flexion': 8, 'hipL.flexion': 15, 'kneeL.flexion': 15, 'hipR.flexion': 5, 'kneeR.flexion': 100, 'ankleR.dorsiflexion': 0, 'lumbar.flexion': 5,
+      'shoulderL.flexion': 10, 'shoulderL.abduction': 8, 'elbowL.flexion': 25, 'shoulderR.flexion': 10, 'shoulderR.abduction': 8, 'elbowR.flexion': 25,
+    },
+    free: ['pelvis.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'root.x', 'root.z'],
+    touch: ['heelL', 'ballL'],
+    clear: ['kneeR', 'heelR', 'archR', 'ballR', 'toesR'],
+    place: [{ parts: ['heelR', 'archR', 'ballR', 'toesR'], above: 0.03 }],
+    balance: false,
+  },
+]
+const RISE_CLOSE: readonly Spec[] = [
+  {
+    angles: {
+      // the foot kept level as it comes forward (the ankle flexed up: at 0 the toes hung 4 cm over the floor)
+      'hipL.flexion': 5, 'kneeL.flexion': 8, 'hipR.flexion': 30, 'kneeR.flexion': 70, 'ankleR.dorsiflexion': 25, 'lumbar.flexion': 3,
+      'shoulderL.flexion': 8, 'shoulderL.abduction': 8, 'elbowL.flexion': 20, 'shoulderR.flexion': 8, 'shoulderR.abduction': 8, 'elbowR.flexion': 20,
+    },
+    free: ['hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'root.x', 'root.z'],
+    touch: ['heelL', 'ballL'],
+    clear: ['heelR', 'archR', 'ballR', 'toesR'],
+    place: [{ parts: ['heelR', 'archR', 'ballR', 'toesR'], above: 0.03 }],
+    balance: false,
+  },
+]
+/** The back foot just over its place beside the front one (`rise_set`; `_m` the mirror): from `rise_close` it comes down straight onto it (swung straight from the knee up to standing, the toes touched 18 cm short and slid). */
+const RISE_SET: readonly Spec[] = [{ ...RISE_CLOSE[0]!, angles: { ...RISE_CLOSE[0]!.angles, 'hipR.flexion': 16, 'kneeR.flexion': 28, 'ankleR.dorsiflexion': 12 }, place: [{ parts: ['heelR', 'archR', 'ballR', 'toesR'], above: 0.02 }] }]
 const CROUCH_SET: readonly Spec[] = [
   {
     ...CROUCH_HAND[0]!,
@@ -620,6 +682,16 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   kneel_off_m: () => mirrored(KNEEL_OFF),
   crouch_hand: () => CROUCH_HAND,
   crouch_hand_m: () => mirrored(CROUCH_HAND),
+  rise_lunge: () => RISE_LUNGE,
+  rise_lunge_m: () => mirrored(RISE_LUNGE),
+  rise_sag: () => RISE_SAG,
+  rise_sag_m: () => mirrored(RISE_SAG),
+  rise_tall: () => RISE_TALL,
+  rise_tall_m: () => mirrored(RISE_TALL),
+  rise_close: () => RISE_CLOSE,
+  rise_close_m: () => mirrored(RISE_CLOSE),
+  rise_set: () => RISE_SET,
+  rise_set_m: () => mirrored(RISE_SET),
   crouch_set: () => CROUCH_SET,
   crouch_set_m: () => mirrored(CROUCH_SET),
   kneel_step_m: () => mirrored(KNEEL_STEP),

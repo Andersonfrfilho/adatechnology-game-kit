@@ -48,3 +48,47 @@ export const fallOutcomeOf = (request: FallOutcomeRequest, seed: number): FallOu
   const draw = x - Math.floor(x)
   return draw < completeChanceOf(request) ? 'complete' : 'partial'
 }
+
+/**
+ * How a body gets up after a fall (owner, 2026-12-21): `firm`, through the full squat on both flat feet and up on that base (a rested, strong body); `one-leg`, one leg after the other: the half
+ * kneel, the hand pushing on the front thigh, up over the front leg and the back foot brought to it after ("quando estamos cansados, ou pessoas que não têm muita força, usam uma perna depois a
+ * outra"). A knockout always rises on one leg.
+ */
+export type RiseForm = 'firm' | 'one-leg'
+
+/**
+ * The numbers of the choice (CHOSEN, no source gives them): the tiredness (0 to 1, `ShoveBalance.tiredness`: a game reads it off the body's stamina, `tirednessOf` of `game-player`) from
+ * which a body may rise on one leg and at which it always does; the same for the age (the strength to rise from the floor falls with age: past 55 more people push off one leg and a hand); what
+ * the build adds (a weak body tends to one leg, a strong one to the firm rise); and the chance that a one-leg rise wobbles (`wobble`: the front knee gives for a moment, the owner's "pode até
+ * simular às vezes uma bambeada") at full tiredness, the tiredness times it below (near none rested).
+ */
+export const RISE_FORM_RULES = {
+  tired: [0.3, 0.7] as const,
+  age: [55, 80] as const,
+  muscularity: { weak: 0.25, medium: 0, strong: -0.15 } as Readonly<Record<'weak' | 'medium' | 'strong', number>>,
+  wobble: 0.5,
+} as const
+
+/** What `riseFormOf` reads of the body that rises: its age and its build (`BodyMeasures`). */
+export type RiseBody = { readonly age: number; readonly muscularity?: 'weak' | 'medium' | 'strong' }
+
+const ramp = (x: number, [from, to]: readonly [number, number]): number => clamp01((x - from) / (to - from))
+/** A draw 0 to 1 of `seed` salted with `salt` (spread again: it does not follow the outcome's own draw). */
+const drawOf = (seed: number, salt: number): number => {
+  const x = Math.sin(seed * salt + 1.7319) * 43758.5453
+  return x - Math.floor(x)
+}
+
+/** The chance (0 to 1) that body `body` rises from a fall for `request` on one leg (`RISE_FORM_RULES`): 1 after a knockout. */
+export const oneLegChanceOf = (request: FallOutcomeRequest, body: RiseBody): number => {
+  if (request.cause === 'knockout') return 1
+  const rules = RISE_FORM_RULES
+  return clamp01(ramp(request.balance?.tiredness ?? 0, rules.tired) + ramp(body.age, rules.age) + rules.muscularity[body.muscularity ?? 'medium'])
+}
+
+/** How body `body` rises from a fall for `request` with seed `seed` (0 to 1, `fallSeedOf`), and whether a one-leg rise wobbles on the way: deterministic, the same request, body and seed give the same. */
+export const riseFormOf = (request: FallOutcomeRequest, body: RiseBody, seed: number): { readonly form: RiseForm; readonly wobble: boolean } => {
+  const form: RiseForm = drawOf(seed, 57.913) < oneLegChanceOf(request, body) ? 'one-leg' : 'firm'
+  const wobble = form === 'one-leg' && drawOf(seed, 13.177) < RISE_FORM_RULES.wobble * clamp01(request.balance?.tiredness ?? 0)
+  return { form, wobble }
+}

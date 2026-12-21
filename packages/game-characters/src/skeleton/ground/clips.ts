@@ -139,6 +139,36 @@ const riseFromFours = (side: 'l' | 'r', toKneel: number, toCrouch: number, toSta
   ]
 }
 /**
+ * The end of a rise from the floor for a tired or weak body, one leg after the other (owner, 2026-12-21: "quando estamos cansados, ou pessoas que não têm muita força, usam uma perna depois
+ * a outra"): as `riseFromFours` up to the half kneel with the hand on the thigh and the back knee off the floor (`kneel_push`), then up over the front leg with the back toes where they
+ * knelt lifted (`kneel_off`, `rise_lunge`), nearly straight on it (`rise_tall`), the back foot lifted and brought forward (`rise_close`) and set down beside the other: no full squat on both feet. `wobble`: the
+ * front knee gives for a moment on the way up and the hand presses the thigh again (`rise_sag`; the owner's "bambeada"), then it goes on up. `side` the leg that comes forward. The seconds
+ * from the half kneel to standing are `toCrouch` and `toStand` as the firm rise's (the wobble adds 0.55 s).
+ */
+const riseFromFoursTired = (side: 'l' | 'r', toKneel: number, toCrouch: number, toStand: number, wobble: boolean): readonly GroundClipKey[] => {
+  const front: readonly GroundPart[] = side === 'l' ? ['heelL', 'ballL'] : ['heelR', 'ballR']
+  const m = side === 'l' ? '' : '_m'
+  const firm = riseFromFours(side, toKneel, toCrouch, toStand)
+  // up to the back toes lifted (`kneel_off`): the front foot holds its place from there to standing, the back one is off the floor until it is set down beside it
+  const kneel = firm.slice(0, firm.findIndex((k) => k.posture === `kneel_off${m}`) + 1)
+  const lunge = key(`rise_lunge${m}` as GroundPostureId, toCrouch * 0.3, 'rise', { anchor: front, dynamic: true })
+  return [
+    ...kneel,
+    lunge,
+    ...(wobble
+      ? [
+          key(`rise_sag${m}` as GroundPostureId, 0.25, 'rise', { anchor: front, dynamic: true }),
+          key(`rise_lunge${m}` as GroundPostureId, 0.3, 'rise', { anchor: front, dynamic: true, hold: 0.1 }),
+        ]
+      : []),
+    key(`rise_tall${m}` as GroundPostureId, toCrouch * 0.25, 'rise', { anchor: front, dynamic: true }),
+    key(`rise_close${m}` as GroundPostureId, toCrouch * 0.15 + toStand * 0.3, 'stand', { anchor: front, dynamic: true }),
+    key(`rise_set${m}` as GroundPostureId, toStand * 0.2, 'stand', { anchor: front, dynamic: true }),
+    // the back foot set down beside the front one, which holds its place (anchored on both feet, the stance's own width moved the front foot 2.7 cm)
+    key('stand', toStand * 0.5, 'stand', { anchor: front, carried: true, hold: 0.2 }),
+  ]
+}
+/**
  * Over onto the hands and knees from the floor (`from`: flat on the back, on a hip, already on the side): off the back a quarter onto the side (`supine_turn_l`) and onto it, or from the hip down
  * onto the side through the hip halfway down (`hip_roll_*`, the legs long in front: the under foot held the body 15 cm up on the floor without it; `hip_side_*`, both knees a little bent; off the back `roll_side_l`, the under leg straight and the upper one across it: from the propped hip it lifted the pelvis 3 cm over
  * both ends), three quarters onto the belly with the shoulder and the hip still down (`prone_turn_*`), onto the belly (`prone_rest`), and the hands push the body up onto the
@@ -384,7 +414,7 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
   },
 ]
 
-export const GROUND_CLIPS: readonly GroundClipDef[] = [
+const FIRM_GROUND_CLIPS: readonly GroundClipDef[] = [
   {
     id: 'crouch_half',
     name: { en: 'Crouch (half)', 'pt-BR': 'Agachar (meio)' },
@@ -1073,6 +1103,32 @@ const breathKeysOf = (skeleton: Skeleton, posture: GroundPostureId, root: readon
   keys.push({ ...keys[0]!, t: BREATH_SECONDS })
   return keys
 }
+
+/** The rises from the floor that end on the hands and knees and up (`riseFromFours`): each has its tired form too (`tiredRiseIdOf`). */
+export const TIRED_RISE_BASES = [
+  'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_right', 'shove_get_up_forward', 'get_up',
+] as const
+/** The id of the tired form of rise `up` (`TIRED_RISE_BASES`) with the `side` leg ahead (`l` the left), with the knee giving on the way (`wobble`) or not. */
+export const tiredRiseIdOf = (up: string, side: 'l' | 'r', wobble: boolean): string => `${up}_tired_${side}${wobble ? '_wobble' : ''}`
+/** The tired form of the firm rise `def`: its keys up to both knees, then `riseFromFoursTired` at the firm rise's seconds. */
+const tiredRiseOf = (def: GroundClipDef, side: 'l' | 'r', wobble: boolean): GroundClipDef => ({
+  ...def,
+  id: tiredRiseIdOf(def.id, side, wobble),
+  name: { en: `${def.name.en} (tired, one leg after the other${wobble ? ', wobbling' : ''})`, 'pt-BR': `${def.name['pt-BR']} (cansado, uma perna depois a outra${wobble ? ', bambeando' : ''})` },
+  keys: (m) => {
+    const firm = def.keys(m)
+    const knees = firm.findIndex((k) => k.posture === 'kneel_both')
+    const push = firm.find((k) => k.posture === 'kneel_push' || k.posture === 'kneel_push_m')!
+    return [...firm.slice(0, knees), ...riseFromFoursTired(side, firm[knees]!.after / 0.4, (push.after * 14) / 3, firm.at(-1)!.after, wobble)]
+  },
+})
+export const GROUND_CLIPS: readonly GroundClipDef[] = [
+  ...FIRM_GROUND_CLIPS,
+  ...TIRED_RISE_BASES.flatMap((id) => {
+    const def = FIRM_GROUND_CLIPS.find((d) => d.id === id)!
+    return (['l', 'r'] as const).flatMap((side) => [tiredRiseOf(def, side, false), tiredRiseOf(def, side, true)])
+  }),
+]
 
 /** The ground clips for one body, in selector order: the chains of postures, then the cycles. The keys are solved the first time they are read (a body that never plays a ground clip solves nothing). */
 export const groundAnimationsOf = (skeleton: Skeleton): readonly GroundAnimation[] => {
