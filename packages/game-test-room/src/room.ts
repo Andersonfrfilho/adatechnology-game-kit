@@ -2405,7 +2405,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const punchTools = new Set(options.punchTools ?? ['hand', 'fists', 'brass_knuckles'])
   let nextHand: 'left' | 'right' = 'right'
   // the combo (an ability the page gives, `strikeCombo`): while it is on, each blow of its tools is its next step, and a pause longer than `reset` after a blow is back on its guard
-  // starts it over; a punch pressed while one plays waits for the end of its way back and is thrown from there (`createStrikeChain`: the first press counts, the rest are let go)
+  // starts it over; a punch pressed while one plays is kept and thrown at that blow's contact (`createStrikeChain`, window 1 = from the contact: the first press counts, the rest are let go)
   const combo = options.strikeCombo
   let comboOn = !!combo && options.strikeComboOn === true
   const strikeChain = createStrikeChain()
@@ -2703,7 +2703,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     const cat = state.def.category
     if (cat === 'hand') {
-      // a press while a punch plays is kept for the end of its way back (one: the rest are let go), so a quick second click is the next blow of the combo, not lost
+      // a press while a punch plays is kept and thrown at that punch's contact (one: the rest are let go), so a quick second click is the next blow of the combo, not lost
       const pressed = throwingKept ? 'now' : strikeChain.press(simTime)
       if (pressed !== 'now') return pressed === 'kept' ? 'ok' : 'cooldown'
       strikeUse({ kind: 'melee', damage: 'blunt', energy: 25, radius: 0.1, reach: 0.8, origin: [aimO[0], aimO[1], aimO[2]], direction: [aimD[0], aimD[1], aimD[2]] }, 'hand')

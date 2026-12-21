@@ -216,7 +216,7 @@ export interface RoomAvatar {
   prone?(): RoomAvatarProne | null
   /**
    * The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. With its `end` (the body
-   * back on its guard) a press of the punch while a blow plays waits for the end of its way back and throws the next one from there (`createStrikeChain` of game-player).
+   * back on its guard) a press of the punch while a blow plays is kept and throws the next one at that blow's contact (`opensAtOf` of game-player, window 1 by default), not at the end of its way back.
    */
   strikePhases?(clipId: string): BlowPhases | null
   /**

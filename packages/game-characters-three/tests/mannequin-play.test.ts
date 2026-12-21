@@ -291,7 +291,8 @@ describe('the fighting layer', () => {
     console.log(`fight: combo chained at the contact: ${chain.join(', ')}, the chained ones ${gaps.map((gap) => gap.toFixed(3)).join(' s, ')} s apart; worst step ${worst.toFixed(2)}, at the seams ${seam.toFixed(2)}, strike alone ${single.toFixed(2)} degrees a frame; the free hand at each contact farther from the head than in the blow alone by ${freeHand.map((d) => (d * 100).toFixed(1)).join(', ')} cm (alone: ${[...alone].map(([id, d]) => `${id} ${(d * 100).toFixed(1)}`).join(', ')} cm)`)
     expect(fight.started - begun).toBe(chain.length)
     expect(fight.contacts - begun).toBe(chain.length)
-    // a punch every 0.2 to 0.35 s, as a boxer's combination (the retraction of one, 0.12 to 0.21 s, is the drive of the next; the clips' drive is 150 ms, their throw the measured one)
+    // a punch every 0.2 to 0.35 s, as a boxer's combination: chained from the contact, the gap is the next blow's `drive` + `throw` of the source (cross 0.252 s, hook 0.222 s,
+    // uppercut 0.233 s); the retraction of one, 0.12 to 0.21 s, overlaps the drive of the next
     for (const gap of gaps) {
       expect(gap).toBeGreaterThanOrEqual(0.2)
       expect(gap).toBeLessThanOrEqual(0.35)
@@ -299,6 +300,8 @@ describe('the fighting layer', () => {
     expect(freeHand).toHaveLength(chain.length)
     for (const d of freeHand) expect(d).toBeLessThan(0.03)
     expect(seam).toBeLessThanOrEqual(single)
+    // equal on purpose (28.14 both): the worst frame of the whole combo is that same blow's own frame, thrown alone, not a seam; keep the rule (a seam never past a strike
+    // alone) and add no slack: a value over it means the chain made a frame worse than any clip
     expect(worst).toBeLessThanOrEqual(single)
   })
 

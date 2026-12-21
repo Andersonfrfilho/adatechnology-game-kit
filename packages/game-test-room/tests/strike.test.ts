@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import type { HandTargets } from '@adatechnology/game-contracts'
-import type { RoomAvatar, RoomReachView } from '../src'
+import type { RoomAvatar, RoomReachView, TestRoomItem } from '../src'
 import { DEFAULT_STRIKE_CLIPS } from '../src'
 import { makeRoom, stubRenderer } from './helpers'
+import { demoItems } from './fixtures/demo-items'
 
 type Fake = RoomAvatar & {
   struck: string[]
@@ -53,6 +54,24 @@ const fakeAvatar = (impacts: Record<string, number> = { punch_right: 0.16, shove
   }
 }
 
+/** A stool with one seat, for the press kept while the player sits down. */
+const STOOL_HEIGHT = 0.45
+const stool: TestRoomItem = {
+  id: 'stool',
+  name: 'Stool',
+  group: 'Furniture',
+  build: (T) => {
+    const root = new T.Group()
+    const seat = new T.Mesh(new T.BoxGeometry(0.4, 0.06, 0.4), new T.MeshStandardMaterial())
+    seat.name = 'seat'
+    seat.position.y = STOOL_HEIGHT - 0.03
+    root.add(seat)
+    return root
+  },
+  spec: { name: 'stool', parts: [{ id: 'seat', material: 'wood_hard', mass: 4, shape: { kind: 'box', size: [0.4, 0.06, 0.4] }, position: [0, STOOL_HEIGHT - 0.03, 0] }], joints: [] },
+  movable: false,
+  seats: [{ id: 'top', pose: 'sit', pos: [0, STOOL_HEIGHT, 0], ry: 0, exit: [0, 0, 0.6] }],
+}
 const run = (room: ReturnType<typeof makeRoom>, seconds: number): void => {
   for (let i = 0; i < Math.round(seconds * 60); i++) room.update(1 / 60)
 }
@@ -764,13 +783,36 @@ describe('clicks in a row chain the combo (owner, 2026-12-21: "estou clicando co
     expect(room.log.entries({ type: 'melee' })).toHaveLength(2)
   })
 
-  it('a click kept while the player is knocked down, seated or on a ladder is let go: the body throws nothing from the floor', () => {
+  it('a click kept while the player is knocked down is let go: the body throws nothing from the floor, nor once it is back on its feet', () => {
     const { avatar, room } = chained()
     room.use()
     run(room, 0.1)
     expect(room.use()).toBe('ok')
     room.knockOutPlayer({ away: [0, 0, 1], lieSeconds: 2 })
     run(room, 1.5)
+    expect(avatar.struck).toEqual(['jab'])
+    // up again: the kept click was dropped, not held for later
+    for (let i = 0; i < 10 * 60 && room.playerKnock; i++) room.update(1 / 60)
+    expect(room.playerKnock).toBeNull()
+    run(room, 1)
+    expect(avatar.struck).toEqual(['jab'])
+  })
+
+  it('a click kept when the player sits down is let go: nothing is thrown from the seat, nor once it stands', () => {
+    const avatar = fakeAvatar({ jab: IMPACT, punch_right: IMPACT, hook: IMPACT, uppercut: IMPACT })
+    avatar.strikePhases = () => ({ strike: 0.15, impact: IMPACT, recover: 0.35, end: END })
+    const room = makeRoom({ strikeCombo: COMBO, strikeComboOn: true, catalog: [...demoItems('en'), stool], scenery: { table: null, shelf: null } })
+    room.setAvatar(avatar)
+    const { objectId } = room.spawn('stool', [0, 0, -1], 0)
+    run(room, 0.5)
+    room.use()
+    run(room, 0.1)
+    expect(room.use()).toBe('ok')
+    expect(room.sit(objectId)).not.toBeNull()
+    run(room, 1)
+    expect(avatar.struck).toEqual(['jab'])
+    expect(room.stand()).toBe(true)
+    run(room, 2)
     expect(avatar.struck).toEqual(['jab'])
   })
 
