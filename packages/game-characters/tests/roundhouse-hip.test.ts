@@ -4,7 +4,7 @@ import { skeleton as pure } from '../src/index'
 
 /**
  * The roundhouse (owner, 2026-12-20: "o chute circular parece chute frontal"): at the contact the pelvis has turned 70 to 90 degrees from the guard's, the standing foot has turned on its ball by as much and
- * stayed there (its ball slides 9 cm at most: 2 cm asked, not reached), and the foot goes across the line to the target (its path at the contact is sideways, not along it). The front kick, for comparison, turns the pelvis 15.
+ * stayed there (its ball slides 2.5 cm at most: 2 cm asked, 1.4 to 2.4 cm measured), and the foot goes across the line to the target (its path at the contact is sideways, not along it). The front kick, for comparison, turns the pelvis 15.
  */
 const BODIES = [
   ['man', pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1, muscularity: 'medium' }))],
@@ -55,12 +55,13 @@ const run = (skeleton: pure.Skeleton, id: string) => {
 }
 
 describe.each(BODIES)('the roundhouse of the %s', (_name, skeleton) => {
-  it.each(['R', 'L'] as const)('leg %s: the pelvis turned 60 to 90 degrees at the contact (77 the right leg, 62 the left: the guard\'s own turn of -7 is in it), the standing ball slides 9 cm at most', (side) => {
+  it.each(['R', 'L'] as const)('leg %s: the pelvis turned 60 to 90 degrees at the contact (77 the right leg, 62 the left: the guard\'s own turn of -7 is in it), the standing ball slides 2.5 cm at most', (side) => {
     const m = run(skeleton, pure.kickClipId('round', side))
     expect(Math.abs(m.yaw)).toBeGreaterThanOrEqual(60)
     expect(Math.abs(m.yaw)).toBeLessThanOrEqual(90)
-    // the owner asked for 2 cm: not met. The ball slid 23 cm before the in-between keys; now 3 to 9 cm (the child's left leg the worst): past that the solver gives the foot up for the leg's height (a heavier hold on the foot lost the instep's 0.71)
-    expect(m.slide).toBeLessThanOrEqual(0.09)
+    // the owner asked for 2 cm. The ball slid 23 cm before the in-between keys, 3 to 9 cm with three of them; with nine, the weight shifted over the foot by the first half of the way and the body's place
+    // set so the ball stays where the guard had it (kicks.ts), 1.4 to 2.4 cm (2026-12-20): what is left is the turn on the ball between the keys
+    expect(m.slide).toBeLessThanOrEqual(0.025)
   })
   it('the front kick turns the pelvis far less (15 degrees) than the roundhouse', () => {
     expect(Math.abs(run(skeleton, pure.kickClipId('front', 'R')).yaw)).toBeLessThan(25)
