@@ -60,6 +60,34 @@ describe('fall motion: the arms of a body with tone', () => {
       }
     }
   }, 120000)
+
+  it('go out no faster than the trunk leans: while it leans under 45 degrees each upper arm is raised ahead or behind at most twice the lean and 15 degrees (review, 2026-12-20: the trunk at 11 degrees, the wrist 19 cm up)', () => {
+    const angle = (a: readonly number[], b: readonly number[]): number =>
+      (Math.acos(Math.max(-1, Math.min(1, (a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!) / (Math.hypot(a[0]!, a[1]!, a[2]!) * Math.hypot(b[0]!, b[1]!, b[2]!))))) * 180) / Math.PI
+    const plans: [string, pure.FallPlan][] = [
+      ['sweep', pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 1 }, undefined, 'complete')!],
+      ['sweep, caught on the hands', pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 0.4 }, undefined, 'partial')!],
+      ['shove from behind', pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: 1 }, undefined, 'complete')!],
+      ['shove back', pure.fallOf(MAN, { direction: [0, -1], cause: 'shove', energy: 0.7 })!],
+      ['shove to a side', pure.fallOf(MAN, { direction: [-1, 0], cause: 'shove', energy: 0.9 })!],
+    ]
+    for (const [name, plan] of plans) {
+      let worst = -Infinity
+      for (const f of framesOf(plan)) {
+        const [pelvis, neck] = [jointAt(f.posed, 'pelvis'), jointAt(f.posed, 'neck')]
+        const lean = angle([neck[0] - pelvis[0], neck[1] - pelvis[1], neck[2] - pelvis[2]], [0, 1, 0])
+        if (lean >= 45) break
+        for (const side of ['L', 'R'] as const) {
+          const [shoulder, elbow] = [jointAt(f.posed, `shoulder${side}`), jointAt(f.posed, `elbow${side}`)]
+          // the arm raised ahead (or behind) of the body, off hanging: out to the sides for balance is not the reach this is about
+          const arm = Math.abs((Math.atan2(elbow[2] - shoulder[2], shoulder[1] - elbow[1]) * 180) / Math.PI)
+          worst = Math.max(worst, arm - 2 * lean)
+          expect(arm, `${name}: the ${side} upper arm at ${f.seconds.toFixed(3)} s (the trunk ${lean.toFixed(0)} degrees)`).toBeLessThanOrEqual(2 * lean + 15)
+        }
+      }
+      expect(worst, name).toBeGreaterThan(-Infinity)
+    }
+  }, 120000)
 })
 
 describe('fall motion: the joints in sequence', () => {

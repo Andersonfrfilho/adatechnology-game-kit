@@ -110,10 +110,12 @@ export const LIMP_ARMS_DROP = 0.3
 /** The weight a layer held over the pose (the guard, a stance, a check, a hurt) keeps `seconds` after a knockout: none after `KNOCKOUT_TONE_LOSS`. */
 export const toneAfterKnockout = (seconds: number): number => Math.max(0, 1 - Math.max(0, seconds) / KNOCKOUT_TONE_LOSS)
 /**
- * How far ahead of the trunk the arms of a body with tone go (a share of the clip): they reach out as the body pitches, not before. Ahead on their own (`reach` from the start) both arms were out
- * level at the shoulders while the trunk still stood upright (a sleepwalker's arms).
+ * The arms of a body with tone (review, 2026-12-20): `ahead`, how far ahead of the trunk they go (a share of the clip): they reach out as the body pitches, not before (ahead on their own, both
+ * were out level at the shoulders while the trunk stood upright, a sleepwalker's arms); held to the trunk only until their own clock ran out they jumped 127 degrees in one frame, so they stay
+ * held all the way (`armsWithTrunk`), their rebound no more than the trunk's. `speed`: the most the arms go through the clip in a second, in clips per fall (the elbows bending as the
+ * hands take the floor went 31 degrees a frame at the speed the falling trunk lands: they give over a tenth of a second after the hands are down). `side`: how much one arm goes ahead of the other, from the seed (two arms in step read as a puppet's).
  */
-export const FALL_ARMS_AHEAD = 0.1
+export const FALL_ARMS = { ahead: 0.1, side: 0.05, speed: 0.8 } as const
 /** Seconds each group blends from the pose the body had when it fell (a body with tone: the clip's own arms come in as fast as the legs). */
 const FROM_BLEND: Readonly<Record<MotionGroup, number>> = { legs: 0.07, pelvis: 0.08, trunk: 0.1, head: 0.13, arms: 0.1 }
 
@@ -235,12 +237,20 @@ export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence,
 
   const ARMS = MOTION_GROUPS.indexOf('arms')
   const TRUNK = MOTION_GROUPS.indexOf('trunk')
+  const sides = armSidesOf(skeleton)
+  // one arm ahead of the other by the seed (a draw of its own, not the timing's)
+  const twin = Math.sin(seed * 91.7 + 3.1) * 43758.5453
+  const armShift = FALL_ARMS.side * ((twin - Math.floor(twin)) * 2 - 1)
+  const armsWanted = (p: number, seconds: number): number => Math.min(groupProgressOf(ARMS, p, seconds), armsWithTrunk(groupProgressOf(TRUNK, p, seconds)))
+  // the arms' progress with tone, 240 a second, no faster than `FALL_ARMS.speed` (read between the samples; past the table, as wanted)
+  let armsTable: Float64Array | null = null
   const progressOf = (g: number, p: number, seconds: number): number => {
-    // with tone the arms go out with the trunk's pitch (`FALL_ARMS_AHEAD`); limp they fall on their own
-    if (g === ARMS && !limp) {
-      const own = groupProgressOf(g, p, seconds)
-      const trunk = groupProgressOf(TRUNK, p, seconds)
-      return own < 1 ? Math.min(own, trunk + FALL_ARMS_AHEAD) : own
+    // with tone the arms go out with the trunk (`armsWithTrunk`); limp they fall on their own
+    if (g === ARMS && !limp && armsTable) {
+      const at = Math.max(0, seconds) * ARMS_RATE
+      const i = Math.floor(at)
+      if (i + 1 >= armsTable.length) return armsWanted(p, seconds)
+      return armsTable[i]! + (armsTable[i + 1]! - armsTable[i]!) * (at - i)
     }
     return groupProgressOf(g, p, seconds)
   }
@@ -277,6 +287,19 @@ export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence,
     for (let k = 0; k < out.length; k++) out[k] = h00 * a[k]! + h10 * h * ma[k]! + h01 * b[k]! + h11 * h * mb[k]!
   }
 
+  const right = new Float64Array(skeleton.poseSize)
+  if (!limp) {
+    const step = FALL_ARMS.speed / duration / ARMS_RATE
+    const count = Math.ceil((settle + 1) * ARMS_RATE) + 1
+    const table = new Float64Array(count)
+    for (let i = 1; i < count; i++) {
+      const seconds = i / ARMS_RATE
+      const wanted = armsWanted(seconds / duration, seconds)
+      table[i] = Math.max(table[i - 1]! - step, Math.min(table[i - 1]! + step, wanted))
+    }
+    armsTable = table
+  }
+
   return {
     duration,
     settle,
@@ -290,10 +313,12 @@ export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence,
       let placeAt = 0
       for (let g = 0; g < MOTION_GROUPS.length; g++) {
         const s = progressOf(g, p, seconds)
-        writeAt(s, buffers[g]!)
+        // the left arm a little ahead or behind (`armShift`), the right the other way: its share of the way bent, both starting and ending with the rest
+        writeAt(g === ARMS ? sideOf(s, armShift) : s, buffers[g]!)
         if (MOTION_GROUPS[g] === 'pelvis') placeAt = Math.min(clip - 1e-6, Math.max(0, Math.min(1, s) * clip))
       }
-      for (let k = 0; k < pose.length; k++) pose[k] = buffers[groups[k]!]![k]!
+      writeAt(sideOf(progressOf(ARMS, p, seconds), -armShift), right)
+      for (let k = 0; k < pose.length; k++) pose[k] = sides[k] === -1 ? right[k]! : buffers[groups[k]!]![k]!
       if (from) {
         for (let k = 3; k < pose.length; k++) {
           const group = MOTION_GROUPS[groups[k]!]!
@@ -313,6 +338,34 @@ export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence,
     },
   }
 }
+
+const SIDES = new WeakMap<Skeleton, Int8Array>()
+/** The side of every pose slot of the arms (`1` the left arm's, `-1` the right's, `0` the rest). */
+const armSidesOf = (skeleton: Skeleton): Int8Array => {
+  let sides = SIDES.get(skeleton)
+  if (sides) return sides
+  sides = new Int8Array(skeleton.poseSize)
+  for (let i = 0; i < skeleton.count; i++) {
+    if (motionGroupOf(skeleton.defs[i]!.base) !== 'arms') continue
+    const id = skeleton.defs[i]!.id
+    const side = id.endsWith('L') ? 1 : id.endsWith('R') ? -1 : 0
+    for (let k = 0; k < skeleton.slotCount[i]!; k++) sides[skeleton.slot[i]! + k] = side
+  }
+  SIDES.set(skeleton, sides)
+  return sides
+}
+
+/**
+ * How far the arms of a body with tone may be for the trunk's progress `x` (`FALL_ARMS.ahead`): twice the trunk's at the start, `ahead` ahead of it after, then slowing to land with it at 1 (the
+ * hands down, the elbows give over the last of the fall: as fast as the trunk's last stretch they bent 38 degrees in a frame); past 1 with the trunk's rebound. Rising all the way, so the arms never jump.
+ */
+const armsWithTrunk = (x: number): number => (x >= 1 ? x : x + Math.min(x, FALL_ARMS.ahead) - FALL_ARMS.ahead * x ** 4)
+
+/** Samples a second of the arms' progress with tone (`FALL_ARMS.speed`). */
+const ARMS_RATE = 240
+
+/** An arm's share of its way `s` bent by `shift` (`FALL_ARMS.side`): the same at 0 and at 1 and past it (the rebound), ahead in between for a positive shift. */
+const sideOf = (s: number, shift: number): number => (s > 0 && s < 1 ? s ** (1 - 4 * shift) : s)
 
 /** The share of a fall's time at which body `skeleton`'s pelvis first goes under `height` (metres) with this motion on, sampled 240 times (`falls.ts` reads it for the rate). */
 export const fallProgressBelow = (skeleton: Skeleton, compiled: CompiledSequence, animation: GroundAnimation, style: FallStyle, height: number, pelvisAt: (pose: Float64Array, t: number) => number): number => {
@@ -340,8 +393,13 @@ const HANDS_DOWN: ReadonlySet<GroundPostureId> = new Set<GroundPostureId>(['pron
 export type RiseMotion = { readonly duration: number; sample(t: number, pose: Float64Array): number }
 
 /** The rise of body `skeleton` along ground clip `animation` (compiled: `compiled`): every step between two stopping keys with the groups in sequence (`RISE_OVERLAP`). */
-export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence, animation: GroundAnimation): RiseMotion => {
+export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence, animation: GroundAnimation, seed = 0.5): RiseMotion => {
   const groups = motionGroupSlotsOf(skeleton)
+  const sides = armSidesOf(skeleton)
+  const right = new Float64Array(skeleton.poseSize)
+  // one arm a little ahead of the other in every step, by the seed (`FALL_ARMS.side`)
+  const twin = Math.sin(seed * 91.7 + 3.1) * 43758.5453
+  const armShift = FALL_ARMS.side * ((twin - Math.floor(twin)) * 2 - 1)
   const stops: number[] = []
   for (let i = 0; i < compiled.times.length; i++) if (compiled.through[i] !== 1) stops.push(i)
   const windows = stops.slice(1).map((end, j) => {
@@ -349,7 +407,7 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
     const b = animation.keys[end]!.posture
     if (a === b) return null
     if (HANDS_DOWN.has(a) && HANDS_DOWN.has(b)) return RISE_HANDS_DOWN
-    if (b === 'stand') return a === 'crouch_half' ? RISE_FROM_CROUCH : RISE_LAST_PUSH
+    if (b === 'stand') return a === 'crouch_half' || a === 'squat_flat' ? RISE_FROM_CROUCH : RISE_LAST_PUSH
     return RISE_OVERLAP
   })
   const buffers = MOTION_GROUPS.map(() => new Float64Array(skeleton.poseSize))
@@ -369,13 +427,20 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
       const t1 = compiled.times[stops[j + 1]!]!
       const u = t1 > t0 ? (time - t0) / (t1 - t0) : 1
       let placeAt = time
-      for (let g = 0; g < MOTION_GROUPS.length; g++) {
+      // the arms' share of the step bent one way for one arm and the other way for the other (`armShift`): both start and end the step with the rest, one a little ahead in between
+      const timeOf = (g: number, shift: number): number => {
         const [a, b] = window[MOTION_GROUPS[g]!]
-        const at = t0 + (t1 - t0) * clamp01((u - a) / (b - a))
-        samplePose(compiled, Math.min(duration - 1e-6, at), buffers[g]!)
+        const q = clamp01((u - a) / (b - a)) ** (1 - 4 * shift)
+        return Math.min(duration - 1e-6, t0 + (t1 - t0) * q)
+      }
+      for (let g = 0; g < MOTION_GROUPS.length; g++) {
+        const arms = MOTION_GROUPS[g] === 'arms'
+        const at = timeOf(g, arms ? armShift : 0)
+        samplePose(compiled, at, buffers[g]!)
+        if (arms) samplePose(compiled, timeOf(g, -armShift), right)
         if (MOTION_GROUPS[g] === 'pelvis') placeAt = at
       }
-      for (let k = 0; k < pose.length; k++) pose[k] = buffers[groups[k]!]![k]!
+      for (let k = 0; k < pose.length; k++) pose[k] = sides[k] === -1 ? right[k]! : buffers[groups[k]!]![k]!
       return Math.min(duration - 1e-6, placeAt)
     },
   }

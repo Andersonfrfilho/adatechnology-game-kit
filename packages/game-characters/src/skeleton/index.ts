@@ -40,7 +40,7 @@ export type { NpcShoveInput, NpcShoveRules, ShoveBalance, ShoveBase, ShoveKind, 
 export type { FallCause, FallPlan, FallRequest, StaggerPlan } from './falls'
 export { FALL_OUTCOME_RULES, completeChanceOf, fallOutcomeOf } from './fall-outcome'
 export type { FallOutcome, FallOutcomeRequest } from './fall-outcome'
-export { FALL_ARMS_AHEAD, FALL_BOUNCE, FALL_OVERLAP, FALL_REBOUND, FALL_ROCK, FALL_ROCK_TIME, KNOCKOUT_TONE_LOSS, LIMP_ARMS_DROP, MOTION_GROUPS, RISE_HANDS_DOWN, RISE_LAST_PUSH, RISE_OVERLAP, createFallMotion, createRiseMotion, fallProgressBelow, fallSeedOf, motionGroupOf, motionGroupSlotsOf, toneAfterKnockout } from './fall-motion'
+export { FALL_ARMS, FALL_BOUNCE, FALL_OVERLAP, FALL_REBOUND, FALL_ROCK, FALL_ROCK_TIME, KNOCKOUT_TONE_LOSS, LIMP_ARMS_DROP, MOTION_GROUPS, RISE_HANDS_DOWN, RISE_LAST_PUSH, RISE_OVERLAP, createFallMotion, createRiseMotion, fallProgressBelow, fallSeedOf, motionGroupOf, motionGroupSlotsOf, toneAfterKnockout } from './fall-motion'
 export type { FallMotion, FallStyle, GroupTiming, MotionGroup, MotionWarp, RiseMotion } from './fall-motion'
 export { AFTER_GESTURES, AFTER_GESTURE_REACH, afterGestureAt, afterGestureWeightAt } from './after-bump'
 export type { AfterGesture, AfterGestureRules } from './after-bump'
