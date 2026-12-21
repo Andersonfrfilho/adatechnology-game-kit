@@ -142,6 +142,10 @@ export type FightOptions = {
   readonly animationOf: (id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
   /** Called when a strike reaches its contact (once a strike). */
   readonly onContact?: (id: string) => void
+  /** The side that leads in the body's guard (`L` orthodox, the default; `R` southpaw: the guard, the punches and the front kick play in their mirror, `pure.handedAnimationOf`). Read as each clip is compiled; a change drops the compiled clips. */
+  readonly lead?: () => pure.Side
+  /** Called when the change of hands that waited for a blow to end takes place: the body asks for its clips of the new side again (as it did when the change was asked). */
+  readonly onLeadChange?: () => void
 }
 
 export type Fight = {
@@ -194,11 +198,36 @@ export const createFight = (options: FightOptions): Fight => {
   const reaches = new Map<string, number>()
   const fists = new Map<string, FistOf>()
   const feet = new Map<string, FootOf>()
+  let leading: pure.Side = options.lead?.() ?? 'L'
+  let deferred = false
+  /** The clips compiled for the side that leads now: a body that changed hands starts its clips again (once its blow is over). */
+  const leadNow = (): pure.Side => {
+    const now = options.lead?.() ?? 'L'
+    // a blow in flight is thrown to its end with the clips it started with: the change of hands waits for the guard
+    if (now !== leading && state === 'strike') {
+      deferred = true
+      return leading
+    }
+    if (now !== leading) {
+      leading = now
+      compiled.clear()
+      reaches.clear()
+      fists.clear()
+      feet.clear()
+      if (deferred) {
+        deferred = false
+        options.onLeadChange?.()
+      }
+    }
+    return now
+  }
   const compiledOf = (id: string): pure.CompiledSequence | null => {
+    const lead = leadNow()
     const hit = compiled.get(id)
     if (hit) return hit
-    const animation = options.animationOf(id)
-    if (!animation || pure.ground.isGroundAnimation(animation)) return null
+    const found = options.animationOf(id)
+    if (!found || pure.ground.isGroundAnimation(found)) return null
+    const animation = pure.handedAnimationOf(found, lead)
     const made = pure.compileSequence(skeleton, animation)
     compiled.set(id, made)
     if (FIGHT_STRIKES.includes(id)) {
@@ -328,6 +357,7 @@ export const createFight = (options: FightOptions): Fight => {
     },
     prepare(kicks = true) {
       // the kick clips made for the body come as their keys are solved (off the frame): each is compiled once it is there
+      leadNow()
       const next = [...FIGHT_MOVES, GUARD_CLIP, ...(kicks ? pure.KICK_CLIPS : [])].find((id) => !compiled.has(id) && options.animationOf(id))
       if (next === undefined) return false
       compiledOf(next)
@@ -358,9 +388,9 @@ export const createFight = (options: FightOptions): Fight => {
     get guarding() {
       return guarding
     },
-    reachOf: (id) => reaches.get(id) ?? 0,
-    fistOf: (id) => fists.get(id) ?? null,
-    footOf: (id) => feet.get(id) ?? null,
+    reachOf: (id) => (leadNow(), reaches.get(id) ?? 0),
+    fistOf: (id) => (leadNow(), fists.get(id) ?? null),
+    footOf: (id) => (leadNow(), feet.get(id) ?? null),
     morph(id) {
       if (state !== 'strike' || contacted || strike === null || !isFightKick(strike) || !pure.isKickClip(id) || id === strike) return false
       const made = compiledOf(id)

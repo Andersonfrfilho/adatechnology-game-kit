@@ -8,7 +8,7 @@ import type { MannequinBody } from './mannequin-bodies'
 import { GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import type { Fight } from './mannequin-fight'
 import { castingOf, createStepClips, hurtWeightOf, layFlinch, lookWanted, newGaze, skillOf, stepGaze } from './mannequin-npc'
-import type { GazeState, StepClips, StepPlanId } from './mannequin-npc'
+import type { Casting, GazeState, StepClips, StepPlanId } from './mannequin-npc'
 import type { FloorPlace } from './mannequin-play-logic'
 import type { OffFrame } from './off-frame'
 
@@ -30,6 +30,8 @@ export type MannequinBoutOptions = {
   readonly wanted: () => boolean
   /** The seed of the bout's choices. */
   readonly seed?: number
+  /** How body `id` is cast (its temperament, style and the side that leads in its guard): `castingOf` unless the host cast it (`MannequinPlay.cast`). */
+  readonly casting?: (id: string) => Casting
 }
 
 /** One fighter as the bench and the tests read it. */
@@ -206,14 +208,14 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
   }
 
   const cornerOf = (who: BoutBody, i: number): Corner => {
-    const casting = castingOf(who.body.id)
+    const casting = (options.casting ?? castingOf)(who.body.id)
     const lead = casting.lead ?? 'L'
     const skeleton = who.skeleton
     const corner: Corner = {
       who,
       lead,
       vitals: createFightVitals(),
-      fight: createFight({ skeleton, animationOf: (id) => options.animationOf(skeleton, id) }),
+      fight: createFight({ skeleton, animationOf: (id) => options.animationOf(skeleton, id), lead: () => lead }),
       clips: createStepClips(skeleton),
       legs: legSlotsOf(skeleton),
       shown: pure.createPose(skeleton),
@@ -531,8 +533,8 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         if ((readyOf(corners[0]) && readyOf(corners[1])) || preparing > PREPARE_AT_MOST) {
           const specs = corners.map((corner) => ({
             id: corner.who.body.id,
-            skill: skillOf(castingOf(corner.who.body.id).temperament),
-            style: castingOf(corner.who.body.id).style,
+            skill: skillOf((options.casting ?? castingOf)(corner.who.body.id).temperament),
+            style: (options.casting ?? castingOf)(corner.who.body.id).style,
             lead: corner.lead,
             hip: Math.abs(corner.who.skeleton.reference[corner.who.skeleton.index.get('ankleL')! * 3]!),
           })) as [pure.BoutFighterSpec, pure.BoutFighterSpec]

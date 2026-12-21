@@ -68,7 +68,7 @@ export type MannequinStreetOptions = {
   /** The player's body where it stands now, or null (not in play). */
   readonly player: () => StreetPlayer | null
   /** A walker bumped the player: the push it took (`MannequinPlay.pushPlayer`). */
-  readonly pushPlayer: (push: { readonly away: readonly [number, number]; readonly energy: number; readonly cause: 'bump'; readonly spin: number }) => pure.BumpKind | null
+  readonly pushPlayer: (push: { readonly away: readonly [number, number]; readonly energy: number; readonly cause: 'bump'; readonly spin: number; readonly balance: pure.ShoveBalance; readonly give: number }) => pure.BumpKind | null
   /** The kinds of the flow (default `STREET_KINDS`, their masses replaced by their bodies'), what each wants (default the flow's `WALKERS`) and the body that draws a kind (default the grid body of its id). */
   readonly kinds?: readonly PedestrianKind[]
   readonly behaviour?: PedestrianBehaviour
@@ -151,7 +151,7 @@ export const streetControlOf = (language: 'en' | 'pt-BR'): ModuleControl => ({
 /** What the street needs of the play mode: the player's body, its push, and entering it with the body alone. */
 export type StreetPlay = {
   readonly active: boolean
-  readonly avatar: { readonly skeleton: pure.Skeleton } | null
+  readonly avatar: { readonly skeleton: pure.Skeleton; readonly root: { readonly rotation: { readonly y: number } } } | null
   enter(bodyId?: string, options?: { readonly crowd?: boolean }): void
   exit(): void
   pushPlayer: MannequinStreetOptions['pushPlayer']
@@ -171,7 +171,8 @@ export const createStreetMode = (options: Omit<MannequinStreetOptions, 'THREE' |
     player: () => {
       const me = play.avatar
       const player = host()?.player()
-      return me && player ? { x: player.position[0], z: player.position[2], yaw: player.yaw, mass: me.skeleton.measures.mass, radius: player.radius ?? PLAYER_SHOULDERS } : null
+      // where the body faces (the flow's yaw: its front is (sin yaw, cos yaw)): the room's yaw is the view's, which looks down -z at 0, half a turn from the body's front
+      return me && player ? { x: player.position[0], z: player.position[2], yaw: me.root.rotation.y, mass: me.skeleton.measures.mass, radius: player.radius ?? PLAYER_SHOULDERS } : null
     },
     pushPlayer: (push) => play.pushPlayer(push),
     play,
@@ -406,8 +407,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     if (!reaction) return
     const clips = walker.clips
     if (reaction.outcome.kind === 'stagger' && reaction.stagger?.recovery) {
-      // a bump's stumble keeps its arms by the body and turns the chest (the shoulder bump); the open arms are a shove's
-      const recovery = pure.bumpRecoveryOf(reaction.stagger.recovery, reaction.request.direction, reaction.outcome)
+      // a bump's stumble keeps its arms by the body and turns the chest (the shoulder bump: `staggerOf` gives the bump's recovery); the open arms are a shove's
+      const recovery = reaction.stagger.recovery
       const sector = pure.shoveSectorOf(reaction.request.direction)
       askSteps(clips, sector, recovery.count)
       walker.stagger = { key: `${sector}:${recovery.count}`, plan: shovePlanOf(sector, recovery.count), recovery, start: [agent.x, agent.z, agent.yaw], t: 0, fallback: false, moved: false }
@@ -426,7 +427,9 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         const count = pure.SHOVE_RULES.maxSteps
         askSteps(clips, sector, count)
         const plan2 = shovePlanOf(sector, count)
-        const recovery = pure.shoveRecoveryOf(pure.shoveSectorWay(sector), { kind: 'stagger', ratio: 0.95, margin: 1, steps: count, hard: false, side: pure.shoveSideOf(pure.shoveSectorWay(sector)) })!
+        // the shove's steps with the bump's chest and arms by the body (`bumpRecoveryOf`): never the shove's open arms
+        const steps = pure.shoveRecoveryOf(pure.shoveSectorWay(sector), { kind: 'stagger', ratio: 0.95, margin: 1, steps: count, hard: false, side: pure.shoveSideOf(pure.shoveSectorWay(sector)) })!
+        const recovery = pure.bumpRecoveryOf(steps, pure.shoveSectorWay(sector), reaction.outcome)
         walker.stagger = { key: `${sector}:${count}`, plan: plan2, recovery, start: [agent.x, agent.z, agent.yaw], t: 0, fallback: true, moved: false }
         startBlend(walker, BLEND_IN)
       }
@@ -527,16 +530,10 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       pure.samplePose(clips.walk, walker.phase * clips.walkDuration, walker.shown)
       const plan = agent.reaction?.stagger
       if (agent.state === 'twist' && plan?.twist) {
-        const weight = pure.bumpTwistWeightAt(plan.twist, agent.held)
-        if (weight > 0.001) {
-          const layer = layerPoseOf(clips, plan.twist.angles)
+        // the jolt runs up the body, part after part (the pelvis first, the arms after, the head last: `bumpTwistLayersAt`)
+        for (const { angles, weight } of pure.bumpTwistLayersAt(plan.twist, agent.held)) {
+          const layer = layerPoseOf(clips, angles)
           for (let k = 3; k < walker.shown.length; k++) if (layer[k] !== 0) walker.shown[k] = walker.shown[k]! + layer[k]! * weight
-        }
-        // the head turns to the other late
-        const late = pure.bumpLateWeightAt(plan.twist, agent.held)
-        if (late > 0.001) {
-          const layer = layerPoseOf(clips, plan.twist.late)
-          for (let k = 3; k < walker.shown.length; k++) if (layer[k] !== 0) walker.shown[k] = walker.shown[k]! + layer[k]! * late
         }
       }
     }
@@ -592,7 +589,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     const reaction = bump.bump.b
     const length = Math.hypot(reaction.kick[0], reaction.kick[1])
     if (length < 1e-9) return
-    options.pushPlayer({ away: [reaction.kick[0] / length, reaction.kick[1] / length], energy: reaction.request.energy, cause: 'bump', spin: reaction.request.spin })
+    options.pushPlayer({ away: [reaction.kick[0] / length, reaction.kick[1] / length], energy: reaction.request.energy, cause: 'bump', spin: reaction.request.spin, balance: reaction.request.balance, give: reaction.request.give })
   }
 
   const clear = (): void => {

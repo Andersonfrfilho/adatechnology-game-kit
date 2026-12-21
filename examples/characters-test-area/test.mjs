@@ -161,6 +161,8 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_DEFAULT_BODY) await import(
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_BODY_VIEWS) await import('./body-views.mjs')
 // the player body's sideways gaits (side step, side run, diagonal, backwards), in shots/side
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_SIDE) await import('./side.mjs')
+// right-handed and left-handed fighters: the guards side by side, the blows and the kicks of each, a bout of a left-handed against a right-handed fighter (prints, CLAUDE.md §5)
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_CANHOTO) await import('./canhoto.mjs')
 // the weak points of the fight (defence by reading, early dodge, aim cone, pain hand, roundhouse hip, pivot pelvis), first and third person, in .omc/pontos-fracos
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_PONTOS_FRACOS) await import('./pontos-fracos.mjs')
 // the street crowd drawn on the GPU (baked skinning, instanced bones): the step time and draw calls by crowd size, in .omc/hordas-gpu

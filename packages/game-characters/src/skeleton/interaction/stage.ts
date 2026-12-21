@@ -896,7 +896,11 @@ const distanceOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[]
   if (d.kind === 'touching') return touching + d.gap
   if (d.kind === 'strike') {
     const strike = interaction.contacts.find((c): c is StrikeContact => c.kind === 'strike')
-    return strike ? Math.max(strikeDistanceOf(strike, skeletons, gesture, openings), touching + d.gap) : touching + d.gap
+    if (!strike) return touching + d.gap
+    const reach = strikeDistanceOf(strike, skeletons, gesture, openings)
+    // a blow of the two hands lands its palms where the arms reach: the gap past the touching distance is what the reach leaves over, at most `d.gap`, whatever the pair (a child's arms)
+    if (d.fitGap) return Math.max(reach, touching + Math.min(d.gap, Math.max(0, reach - touching)))
+    return Math.max(reach, touching + d.gap)
   }
   if (d.kind === 'proxemic') return Math.max(d.metres, touching + 0.1)
   // reach: how far in front of its axis each body's meeting palm is at the hold of the first meet contact, in its gesture pose

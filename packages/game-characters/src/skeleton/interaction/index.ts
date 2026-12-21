@@ -10,4 +10,4 @@ export type { HandGeometry, Participant, Placement, StagedInteraction, StagedKey
 export { CHECK_RATE, CHECK_TOLERANCE, INTERACTIONS_ACCEPTED, centreOfMass, checkInteraction, checkPair, checkStaged, failureLine, outsideHull, refusalOf, representativeBodies, solePointsOf } from './check'
 export type { BodyKind, CheckBody, CheckName, InteractionFailure, InteractionReport } from './check'
 export { DODGE_MARGIN, DUEL_ATTACKS, DUEL_DEFENCES, DUEL_DEFENCE_NAMES, DUEL_ID, DUEL_INTERACTIONS, DUEL_NAME, autoDefenceOf, duelInteraction, duelMoveOf, duelReactionOf, strikeKindOf, strikePhasesOf } from './duel'
-export type { DuelDefence, DuelDefenceChoice, DuelStance, StrikePhases } from './duel'
+export type { DuelDefence, DuelDefenceChoice, DuelLeads, DuelStance, StrikePhases } from './duel'
