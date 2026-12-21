@@ -56,7 +56,8 @@ const WARM_FOG_FAR = 100
 const KEPT_LINKED_PROGRAMS = 64
 
 type LinkCounter = { count: number; readonly programs: WebGLProgram[] }
-type BuiltProbe = { readonly probe: WarmupProbe; readonly built: ReturnType<WarmupProbe['build']> }
+/** `owned`: the probe made its materials for this warm-up alone (what an object carries), so the warm-up disposes the ones its anchors do not keep. */
+type BuiltProbe = { readonly probe: WarmupProbe; readonly built: ReturnType<WarmupProbe['build']>; readonly owned?: boolean }
 
 function register<TItem>(items: Set<TItem>, item: TItem): () => void {
   items.add(item)
@@ -266,12 +267,19 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
       if (typeof source === 'function') sources.push({ id: `carried:${object.name || object.uuid}`, source: source as WarmUpProbesSource })
     })
     const built: BuiltProbe[] = []
+    // equal objects (a street of the same house) link the same programs: the first of each key is built, not one set of probes per object
+    const keys = new Set<string>()
     for (const { id, source } of sources) {
+      const key = source.key?.() ?? null
+      if (key !== null) {
+        if (keys.has(key)) continue
+        keys.add(key)
+      }
       const probes = source()
       if (probes === null) continue
       const group = probes.group as Object3D
       const item = { group, materials: materialsUnder(group), dispose: () => probes.dispose() }
-      built.push({ probe: { id, build: () => item }, built: item })
+      built.push({ probe: { id, build: () => item }, built: item, owned: true })
     }
     return built
   }
@@ -294,10 +302,11 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
   }
 
   function removeProbes(scene: Scene, built: readonly BuiltProbe[]): void {
-    for (const { built: item } of built) {
+    for (const { built: item, owned } of built) {
       scene.remove(item.group)
       item.dispose()
-      for (const material of item.materials) anchors.offer(material)
+      // a material the anchors refuse is of a program that is kept already: its use count of the program must go down, or the program is never freed
+      for (const material of item.materials) if (!anchors.offer(material) && owned === true) material.dispose()
     }
   }
 

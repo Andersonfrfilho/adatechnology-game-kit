@@ -23,9 +23,19 @@ function breachMeshesOf(root: Object3D): Object3D[] {
   return found
 }
 
-describe('the breach warm-up probe of a house', () => {
+function activeHouse(template: string, seed = 3) {
+  const world = createDestruction({ seed: 5 })
+  const scene = new THREE.Scene()
+  const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
+  const { house } = houseOf(planOf(template, seed), { destruction: world, destructionRenderer: renderer })
+  scene.add(house.group)
+  house.destruction.activate()
+  return { house, source: house.group.userData[WARM_UP_PROBES_KEY] as WarmUpProbesSource, scene }
+}
+
+describe.each(['sobrado', 'casaA', 'mercado', 'media_terrea_moderna'])('the breach warm-up probe of a house (%s)', (template) => {
   it('the house carries the probe of its breach on its group, and every mesh a blast makes in its walls draws with a program the probe has', () => {
-    const plan = planOf('sobrado', 3)
+    const plan = planOf(template, 3)
     const world = createDestruction({ seed: 5 })
     const scene = new THREE.Scene()
     const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
@@ -54,5 +64,44 @@ describe('the breach warm-up probe of a house', () => {
     const missing = [...new Set(played.map(programKeyOf))].filter((key) => !warmed.has(key))
     expect(missing).toEqual([])
     probes!.dispose()
+  })
+
+  it('says which programs it links without building them, the same for equal houses, and nothing while the house is out of the world', () => {
+    const a = activeHouse(template)
+    const b = activeHouse(template)
+    expect(typeof a.source.key?.()).toBe('string')
+    expect(b.source.key?.()).toBe(a.source.key?.())
+    a.house.destruction.deactivate()
+    expect(a.source.key?.()).toBeNull()
+  })
+
+  it('frees both meshes of bricks it made when its probes are disposed, and gives nothing once the house released its shapes', () => {
+    const { house, source } = activeHouse(template)
+    const probes = source()!
+    const bricks = (probes.group as Object3D).children.filter((child) => (child as InstancedMesh).isInstancedMesh === true)
+    expect(bricks).toHaveLength(2)
+    const freed = bricks.map((mesh) => {
+      let count = 0
+      mesh.addEventListener('dispose', () => count++)
+      return () => count
+    })
+    probes.dispose()
+    expect(freed.map((count) => count())).toEqual([1, 1])
+    house.destruction.breach!.release()
+    expect(source()).toBeNull()
+    expect(source.key?.()).toBeNull()
+  })
+
+  it('makes a shell material that no longer reads the wall material once made: what its anchor keeps does not hold the wall', () => {
+    const { house, source } = activeHouse(template)
+    const probes = source()!
+    const shells = (probes.group as Object3D).children.filter((child) => (child as Mesh).isMesh === true && (child as InstancedMesh).isInstancedMesh !== true)
+    const before = shells.map((shell) => ((shell as Mesh).material as Material).customProgramCacheKey())
+    house.group.traverse((object) => {
+      const material = (object as Mesh).material as Material | undefined
+      if (material && !Array.isArray(material) && before.includes('breachMask' + (material.customProgramCacheKey?.() ?? ''))) material.customProgramCacheKey = () => 'changed-later'
+    })
+    expect(shells.map((shell) => ((shell as Mesh).material as Material).customProgramCacheKey())).toEqual(before)
+    probes.dispose()
   })
 })

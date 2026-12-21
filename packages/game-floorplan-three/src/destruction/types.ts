@@ -96,6 +96,8 @@ export interface BreachView {
   statistics(): { walls: number; gone: number; craters: number; flakes: number; units: number }
   /** Meshes with every material a cut of the house makes, for the host's warm-up (`userData[WARM_UP_PROBES_KEY]` of the house's group); null while no part has units. */
   warmUpProbes(): WarmUpProbes | null
+  /** Which programs `warmUpProbes` links (the kinds of wall that can be cut), without building them: two houses with the same key need one probe. Null where it has none. */
+  warmUpKey(): string | null
 }
 
 /** What undoes `follow`: the house's drawing back, the listener gone, and the per-frame painting. */

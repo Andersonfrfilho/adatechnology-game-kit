@@ -33,6 +33,9 @@
     "record": "node bin/record.mjs",
     "record-audio": "node bin/record-audio.mjs"
   },
+  "dependencies": {
+    "@adatechnology/game-contracts": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "^22.10.7",
     "@types/three": "0.128.0",

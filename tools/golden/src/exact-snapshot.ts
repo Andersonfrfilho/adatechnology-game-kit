@@ -1,3 +1,5 @@
+import { WARM_UP_PROBES_KEY } from '@adatechnology/game-contracts'
+
 import { hashText } from './scene-hash'
 
 /**
@@ -111,7 +113,7 @@ function geometryLines(g: SnapGeometry): string[] {
 // `solids` (spec 019) lists again, primitive by primitive, what the vertices already draw: a mesh that starts carrying it keeps its golden, and the golden
 // passing unrecorded says the drawing did not change a byte. What the list says is guarded by its own test (`solids-catalogue.test.ts`).
 // `warmUpProbes` (`WARM_UP_PROBES_KEY` of game-contracts) is what the host's warm-up draws once at load, not the object: a builder that starts carrying it keeps its golden.
-const PROVENANCE_KEYS = new Set(['kitOrigin', 'solids', 'warmUpProbes'])
+const PROVENANCE_KEYS = new Set(['kitOrigin', 'solids', WARM_UP_PROBES_KEY])
 function drawnUserData(userData: Fields): Fields | null {
   if (!userData) return null
   const keys = Object.keys(userData).filter((key) => !PROVENANCE_KEYS.has(key))

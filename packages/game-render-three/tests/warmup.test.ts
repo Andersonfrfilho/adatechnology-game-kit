@@ -146,6 +146,47 @@ describe('ProgramWarmup.warmUp', () => {
     expect(warmup.anchors.size).toBe(1)
   })
 
+  it('builds the probes of one key once: two equal objects of the scene (the same house twice) are one set of probes, not two', () => {
+    const scene = new THREE.Scene()
+    const sources = [0, 1, 2].map((n) => {
+      const source = vi.fn(() => ({ group: new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial()), dispose: vi.fn() }))
+      const holder = new THREE.Group()
+      holder.userData[WARM_UP_PROBES_KEY] = Object.assign(source, { key: () => (n === 2 ? 'breach:other' : 'breach:wall') })
+      scene.add(holder)
+      return source
+    })
+    const { renderer } = fakeRenderer()
+
+    createProgramWarmup(THREE).warmUp(renderer, scene, new THREE.PerspectiveCamera())
+
+    expect(sources.map((source) => source.mock.calls.length)).toEqual([1, 0, 1])
+  })
+
+  it('disposes the carried materials its anchors refuse (their program is kept by another), and never the one a registered probe made', () => {
+    const scene = new THREE.Scene()
+    const kept = new THREE.MeshLambertMaterial()
+    const refused = new THREE.MeshLambertMaterial()
+    const holder = new THREE.Group()
+    holder.userData[WARM_UP_PROBES_KEY] = () => ({ group: new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), kept), new THREE.Mesh(new THREE.BoxGeometry(), refused)), dispose: vi.fn() })
+    scene.add(holder)
+    const registered = fakeProbe('registered')
+    const { renderer } = fakeRenderer()
+    // every material was drawn with the one program 'p'
+    Object.assign(renderer, { properties: { get: () => ({ programs: new Map([['p', {}]]) }) } })
+    const keptDispose = vi.spyOn(kept, 'dispose')
+    const refusedDispose = vi.spyOn(refused, 'dispose')
+    const warmup = createProgramWarmup(THREE)
+    warmup.register(registered.probe)
+
+    warmup.warmUp(renderer, scene, new THREE.PerspectiveCamera())
+
+    expect(warmup.anchors.size).toBe(1)
+    // the registered probe's material holds the program; the two carried ones are refused and disposed, the registered one is left alone
+    expect(keptDispose).toHaveBeenCalledTimes(1)
+    expect(refusedDispose).toHaveBeenCalledTimes(1)
+    expect(registered.disposeMaterial).not.toHaveBeenCalled()
+  })
+
   it('plays each effect for its frames, renders after every step and stops it, then inits textures', () => {
     const scene = new THREE.Scene()
     const { renderer } = fakeRenderer()

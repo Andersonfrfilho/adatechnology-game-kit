@@ -321,6 +321,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
     let lod = 0
     let paintsWaitForFlush = false
     const unitGeometry = new THREE.BoxGeometry(1, 1, 1)
+    let released = false
     let lumpShape: THREE_NS.BufferGeometry | null = null
     /** A broken stone of unit size: an icosahedron with its corners pushed in and out, flat-shaded so its facets read as fractures. */
     const lumpGeometry = (): THREE_NS.BufferGeometry => {
@@ -521,8 +522,11 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
      */
     function shellMaterial(base: THREE_NS.Material, mask: WallMask, toHouse: { value: THREE_NS.Matrix4 }): THREE_NS.Material {
       const material = base.clone()
+      // the hook and the key are read now, not through `base` later: the clone the warm-up keeps for its program must not hold the wall's material (and its textures)
+      const baseCompile = base.onBeforeCompile as ((sh: THREE_NS.WebGLProgramParametersWithUniforms) => void) | undefined
+      const baseKey = base.customProgramCacheKey?.() ?? ''
       material.onBeforeCompile = (sh: THREE_NS.WebGLProgramParametersWithUniforms) => {
-        (base.onBeforeCompile as ((sh: THREE_NS.WebGLProgramParametersWithUniforms) => void) | undefined)?.(sh)
+        baseCompile?.(sh)
         sh.uniforms.uToHouse = toHouse
         sh.uniforms.uMask = { value: mask.texture }
         sh.uniforms.uMaskRect = { value: mask.rect }
@@ -536,7 +540,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
             + '  vec2 mUv = vec2((dot(vHousePos, uMaskAlong) - uMaskRect.x) / uMaskRect.z, (dot(vHousePos, uMaskUp) - uMaskRect.y) / uMaskRect.w);\n'
             + '  if (mUv.x >= 0.0 && mUv.x <= 1.0 && mUv.y >= 0.0 && mUv.y <= 1.0 && texture2D(uMask, mUv).r > 0.5) discard;')
       }
-      material.customProgramCacheKey = () => 'breachMask' + (base.customProgramCacheKey?.() ?? '')
+      material.customProgramCacheKey = () => 'breachMask' + baseKey
       return material
     }
 
@@ -1085,13 +1089,31 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
      * wall that can be cut (one triangle of the wall, its very attributes), and the units laid bare, instanced with and without colours, lit and casting, as play
      * draws them. Made by the makers of play (`shellMaterial`, `unitsMaterial`), so the programs are the same. Null while no part of the house has units.
      */
-    function warmUpProbes(): WarmUpProbes | null {
+    function cuttableWalls(): Map<THREE_NS.Material, StructureRangeItem> {
       const hosts = new Set<string>()
       for (const part of structure.parts) if (specOf(part.id)?.units) for (const host of hostsOf(part.id)) hosts.add(host)
       const walls = new Map<THREE_NS.Material, StructureRangeItem>()
       for (const host of hosts) {
         for (const it of structure.meshesOf(host)) if (it.mesh && !walls.has(it.mesh.material as THREE_NS.Material)) walls.set(it.mesh.material as THREE_NS.Material, it as StructureRangeItem)
       }
+      return walls
+    }
+
+    /** What makes three link another program for a shell: the wall material's kind, key, texture, colours, faces, blending and fog, and the mesh's shadow. The units' programs are the same in every house. */
+    function warmUpKey(): string | null {
+      if (released) return null
+      const kinds = new Set<string>()
+      for (const [base, it] of cuttableWalls()) {
+        const m = base as THREE_NS.Material & { map?: unknown; vertexColors?: boolean; fog?: boolean }
+        kinds.add([m.type, m.customProgramCacheKey?.() ?? '', !!m.map, m.vertexColors === true, m.side, m.transparent, m.fog === true, it.mesh.castShadow, it.mesh.receiveShadow].join('|'))
+      }
+      return kinds.size === 0 ? null : `breach:${[...kinds].sort().join(';')}`
+    }
+
+    function warmUpProbes(): WarmUpProbes | null {
+      // after `release` the shapes are freed: drawing the probes would send them to the GPU again with nobody left to free them
+      if (released) return null
+      const walls = cuttableWalls()
       if (walls.size === 0) return null
       const data = new Uint8Array(4)
       const texture = new THREE.DataTexture(data, 2, 2, THREE.RedFormat)
@@ -1111,8 +1133,10 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         group.add(shellProbe)
       }
       const units = unitsMaterial(mask)
+      const brickMeshes: THREE_NS.InstancedMesh[] = []
       for (const isColoured of [true, false]) {
         const bricks = new THREE.InstancedMesh(unitGeometry, units, 1)
+        brickMeshes.push(bricks)
         bricks.setMatrixAt(0, tmp.m.identity())
         if (isColoured) bricks.setColorAt(0, tmp.c.setHex(0xffffff))
         bricks.castShadow = true
@@ -1125,6 +1149,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         // the materials stay: the warm-up keeps them, and the last material of a program disposed frees the program
         dispose: () => {
           for (const g of geometries) g.dispose()
+          for (const bricks of brickMeshes) bricks.dispose()
           texture.dispose()
         },
       }
@@ -1160,6 +1185,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
        * throws the bits and leaves its patch out. Call it once the spec is known.
        */
       claim(): void {
+        released = false
         paintQueues.add(queue)
         cutPainters.add(cutPainter)
         for (const q of opts.spec()?.parts ?? []) {
@@ -1227,8 +1253,9 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       },
       flush,
       warmUpProbes,
+      warmUpKey,
       /** Takes this house's painting out of the renderer's queue (the house goes away) and frees the unit shapes on the GPU; `claim` puts it back (three.js uploads the shapes again when drawn). */
-      release(): void { paintQueues.delete(queue); cutPainters.delete(cutPainter); unitGeometry.dispose(); lumpShape?.dispose() },
+      release(): void { released = true; paintQueues.delete(queue); cutPainters.delete(cutPainter); unitGeometry.dispose(); lumpShape?.dispose() },
       /** The painting of this house alone. */
       deferredQueue: (): DeferredQueue => queue,
       /** The wall has damage drawn. */
