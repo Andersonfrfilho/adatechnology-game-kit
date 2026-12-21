@@ -1,12 +1,11 @@
 import type * as THREE_NS from 'three'
 
-import { createBestBuilder } from '@adatechnology/game-characters-three'
-import { UNDEAD_TYPES, undeadCrowdPack } from '@adatechnology/game-characters-undead'
+import { createMannequinHorde, createOffFrame } from '@adatechnology/game-characters-three'
+import type { MannequinHorde } from '@adatechnology/game-characters-three'
+import { UNDEAD_MANNEQUIN_LOOKS, undeadCrowdPack } from '@adatechnology/game-characters-undead'
 import type { NavObstacleSource } from '@adatechnology/game-contracts'
-import { CELL, CROWD_PHYSICS_DEFAULTS, bindNavObstacles, createCivilians, createCrowd, createNavGrid, createRng } from '@adatechnology/game-crowd'
+import { CELL, CROWD_PHYSICS_DEFAULTS, bindNavObstacles, createCivilians, createCrowd, createNavGrid } from '@adatechnology/game-crowd'
 import type { Civilians, Crowd, NavGrid } from '@adatechnology/game-crowd'
-import { createCrowdRenderer } from '@adatechnology/game-crowd-three'
-import type { CrowdRenderer } from '@adatechnology/game-crowd-three'
 import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 import type { Player } from '@adatechnology/game-player'
 import type { PlanRect } from '@adatechnology/game-urban'
@@ -20,19 +19,21 @@ const NAV_GRID_SIZE = 480
 const CROWD_CAPACITY_MARGIN = 64
 /** How high a parked vehicle stands in the walk grid, metres. */
 export const VEHICLE_HEIGHT = 1.6
-const BODY_BAKE_SEED = 11
+/** The least speed the horde chases at (m/s): it runs at the player (owner, 2026-12-21), the mannequin's run clip. */
+const HORDE_RUN_SPEED = 3
 
 export type Horde = {
   readonly crowd: Crowd
   /** The civilians among the horde (`?teste=fuga`), or none. */
   readonly civilians: Civilians | undefined
-  readonly renderer: CrowdRenderer
+  /** The bodies: the mannequin of `game-characters-three` on the GPU, the undead look of `game-characters-undead`. */
+  readonly renderer: MannequinHorde
   readonly grid: NavGrid
   /** Brings `count` more agents into a zone of the site, from the crowd's own stream. */
   release(zoneId: string, count: number): number
   /** One fixed step of the crowd: who sees, hears and chases whom. */
   step(dt: number, context: { readonly nightFactor: number; readonly viewYaw: number }): void
-  /** One frame of the drawing: the bodies, the corpses, the levels of detail. */
+  /** One frame of the drawing: the bodies, the corpses, the people among them. */
   draw(dt: number, viewYaw: number): void
   dispose(): void
 }
@@ -72,8 +73,9 @@ export function createDistrictGrid(solids: DistrictSolids): NavGrid {
 const isInside = (rects: readonly PlanRect[], x: number, z: number): boolean => rects.some((rect) => x >= rect[0] && x <= rect[2] && z >= rect[1] && z <= rect[3])
 
 /**
- * The horde of the district: the crowd of `game-crowd` with the undead pack of `game-characters-undead` on the district's grid, its bodies baked by the Bestiary builder of
- * `game-characters-three` and drawn in a few draw calls by `game-crowd-three`. Each zone of the site gets its share of the zombies, from the crowd's own seeded stream: same seed, same horde.
+ * The horde of the district: the crowd of `game-crowd` with the undead pack of `game-characters-undead` on the district's grid, hunting the player wherever it is and running at it
+ * (`hunt`), its bodies the mannequin of `game-characters-three` drawn on the GPU in a few draw calls (`createMannequinHorde`, the undead look `UNDEAD_MANNEQUIN_LOOKS`). Each zone of the site
+ * gets its share of the zombies, from the crowd's own seeded stream: same seed, same horde.
  */
 export function createHorde({ THREE, world, site, zombies, zones, grid, obstacles, keepOut, target, reserve = 0, civilians: civilianParams }: HordeParams): Horde {
   const crowd = createCrowd({
@@ -83,25 +85,24 @@ export function createHorde({ THREE, world, site, zombies, zones, grid, obstacle
     capacity: zombies + reserve + CROWD_CAPACITY_MARGIN,
     water: (x, z) => world.ground.terrain.waterAt(x, z) !== null,
     physics: { ...CROWD_PHYSICS_DEFAULTS, ...(world.workers.coordinator ? { workers: world.workers.coordinator } : { worker: 'off' as const }) },
+    hunt: { always: true, minChaseSpeed: HORDE_RUN_SPEED },
   })
   crowd.target = target
   // the houses stand in the grid as their walls and doors: a zombie walks round a wall, comes in through an open door or gate, and hits a closed one until it breaks
   const houseObstacles = bindNavObstacles(crowd, obstacles)
   const civilians = civilianParams ? createCivilians(crowd, { people: civilianParams.scene.people, buildings: civilianParams.scene.buildings, waypoints: civilianParams.scene.waypoints, hour: () => civilianParams.hour }) : undefined
-  const best = createBestBuilder(THREE, { types: UNDEAD_TYPES.map((card) => ({ name: card.name['pt-BR'] ?? card.id, eye: Number.parseInt(card.eye.color, 16) })), random: createRng(BODY_BAKE_SEED) })
-  const renderer = createCrowdRenderer(THREE, {
+  // the bake of the bodies and the fall's keys off the frame, in the page's worker coordinator (CLAUDE.md §14)
+  const offFrame = createOffFrame(() => world.workers.coordinator ?? undefined, 'district horde')
+  const renderer = createMannequinHorde({
+    THREE,
+    scene: world.view.scene,
     crowd,
-    builders: {
-      buildBest: (spec, lod) => {
-        best.setLOD(lod)
-        return best.build(spec)
-      },
-      topMaterial: () => best.topM(),
-    },
-    typeName: (type) => UNDEAD_TYPES.find((card) => card.id === type.id)?.name['pt-BR'] ?? type.id,
-    ...(civilianParams ? { civilians: { list: () => civilians?.list ?? [], body: (civilian) => civilianParams.scene.bodies[civilian.k % civilianParams.scene.bodies.length]! } } : {}),
+    solve: offFrame.solve,
+    looks: UNDEAD_MANNEQUIN_LOOKS,
+    groundAt: (x, z) => world.ground.at(x, z),
+    ...(civilians ? { civilians: () => civilians.list } : {}),
   })
-  world.view.scene.add(renderer.group)
+  void renderer.warm()
   const zoneOf = new Map(site.hordes.map((zone) => [zone.id, zone]))
   const release = (zoneId: string, count: number): number => {
     const zone = zoneOf.get(zoneId)
@@ -132,7 +133,6 @@ export function createHorde({ THREE, world, site, zombies, zones, grid, obstacle
     },
     dispose() {
       houseObstacles.dispose()
-      world.view.scene.remove(renderer.group)
       renderer.dispose()
       crowd.dispose()
     },

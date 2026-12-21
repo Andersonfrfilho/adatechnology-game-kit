@@ -2,7 +2,6 @@ import type * as THREE_NS from 'three'
 
 import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 import type { CivilianBuilding, CivilianSpec } from '@adatechnology/game-crowd'
-import type { BakeSpec } from '@adatechnology/game-characters-three'
 import type { LampShares } from '@adatechnology/game-urban'
 import type { UtilityNetworks } from '@adatechnology/game-urban/networks'
 import type { ZoneFog } from '@adatechnology/game-weather-three'
@@ -19,12 +18,11 @@ import type { Prop, Site } from './site'
 /** The two views of the district: the third person over the shoulder (`?camera=third`) and the first person. There is no view from above. */
 export type CameraChoice = 'shoulder' | 'first'
 
-/** Civilians on the street with the horde on them: who they are, the places they walk between (`waypoints` gives each its points), the bodies they are drawn from and the agents set loose among them. */
+/** Civilians on the street with the horde on them: who they are, the places they walk between (`waypoints` gives each its points) and the agents set loose among them. Each is drawn as the mannequin (`createMannequinHorde`). */
 export type CivilianScene = {
   readonly people: readonly CivilianSpec[]
   readonly buildings: Readonly<Record<string, CivilianBuilding>>
   readonly waypoints: (building: CivilianBuilding) => [number, number][]
-  readonly bodies: readonly BakeSpec[]
   /** Points where an agent of the horde is released at the start. */
   readonly agents: readonly (readonly [x: number, z: number])[]
 }

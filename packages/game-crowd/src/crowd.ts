@@ -61,7 +61,15 @@ export type CrowdOptions = {
   readonly target?: CrowdTarget | null
   /** Contact, pressure, balance, mounds, thrown bodies and personality: all off by default, and then the horde is the game's, bit for bit. */
   readonly physics?: CrowdPhysicsOptions
+  /** How the agents hunt the target (default: by their senses, the game's). */
+  readonly hunt?: CrowdHunt
 }
+/**
+ * How the agents hunt the target. By default an agent chases only what it sees, hears or smells, and gives up after `loseAfter` s without it (the game's). `always`: every agent that is not
+ * busy (a wanderer, a seeker of a sound) chases the target as long as it lives, wherever it is, and never loses it (a battle scene: the horde comes at the player). `minChaseSpeed` (m/s) is the
+ * least chase speed of an agent at its spawn (a horde that runs); the stream of draws is the same with or without it.
+ */
+export type CrowdHunt = { readonly always?: boolean; readonly minChaseSpeed?: number }
 export type Crowd = {
   readonly store: CrowdStore
   readonly pack: CrowdPack
@@ -156,6 +164,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const GC = grid.cell
   const FW = grid.n
   const physics = resolvePhysics(options.physics)
+  const huntAlways = options.hunt?.always === true
+  const minChaseSpeed = options.hunt?.minChaseSpeed ?? 0
   const flowCells = options.flow?.cellsPerStep ?? (physics.deterministic || !options.flow?.clock ? DETERMINISTIC_FLOW_CELLS : undefined)
   const seed32 = (options.seed ?? 1) >>> 0
   let serial = 0
@@ -295,7 +305,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.build[i] = (bb < 0.3 ? 0.85 + R() * 0.1 : bb < 0.8 ? 0.95 + R() * 0.13 : 1.08 + R() * 0.17) * (C.build || (C.scale ? 1.3 : 1))
     const heavy = bb >= 0.8
     const thin = bb < 0.3
-    Z.chaseSpeed[i] = C.speed.chase * A.speed * (thin ? 1.05 : heavy ? 0.9 : 1) * (0.92 + R() * 0.16)
+    Z.chaseSpeed[i] = Math.max(minChaseSpeed, C.speed.chase * A.speed * (thin ? 1.05 : heavy ? 0.9 : 1) * (0.92 + R() * 0.16))
     Z.wanderSpeed[i] = C.speed.wander * A.speed * (0.8 + R() * 0.4)
     Z.hpMax[i] = Z.hp[i] = C.health * A.health * (thin ? 0.9 : heavy ? 1.15 : 1)
     Z.headHp[i] = pack.segments.head
@@ -1070,6 +1080,11 @@ export function createCrowd(options: CrowdOptions): Crowd {
         }
       }
       Z.cooldown[i]! -= dt
+      // the battle's hunt: whoever is not busy chases the target while it lives (`CrowdHunt.always`)
+      if (huntAlways && alive && (Z.state[i] === STATE.WANDER || Z.state[i] === STATE.SEEKING_SOUND)) {
+        Z.state[i] = STATE.CHASE
+        Z.lost[i] = 0
+      }
       if (Z.alertIn[i]! > 0) {
         Z.alertIn[i]! -= dt
         if (Z.alertIn[i]! <= 0 && Z.state[i] === 0 && !tr.soundSeeker) {
@@ -1101,7 +1116,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
             if (Z.state[i] === 0) groan(i, d)
             Z.state[i] = STATE.CHASE
             Z.lost[i] = 0
-          } else if (Z.state[i] === STATE.CHASE) {
+          } else if (Z.state[i] === STATE.CHASE && !huntAlways) {
             Z.lost[i]! += tdt
             if (Z.lost[i]! > N.loseAfter) {
               Z.state[i] = 0

@@ -189,9 +189,6 @@ importers:
       '@adatechnology/game-crowd':
         specifier: workspace:*
         version: link:../../packages/game-crowd
-      '@adatechnology/game-crowd-three':
-        specifier: workspace:*
-        version: link:../../packages/game-crowd-three
       '@adatechnology/game-destruction':
         specifier: workspace:*
         version: link:../../packages/game-destruction

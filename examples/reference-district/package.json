@@ -17,7 +17,6 @@
     "@adatechnology/game-characters-undead": "workspace:*",
     "@adatechnology/game-contracts": "workspace:*",
     "@adatechnology/game-crowd": "workspace:*",
-    "@adatechnology/game-crowd-three": "workspace:*",
     "@adatechnology/game-destruction": "workspace:*",
     "@adatechnology/game-floorplan": "workspace:*",
     "@adatechnology/game-floorplan-commercial": "workspace:*",

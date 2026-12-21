@@ -10,7 +10,7 @@ import type { Fight } from './mannequin-fight'
 import { castingOf, createStepClips, hurtWeightOf, layFlinch, lookWanted, newGaze, skillOf, stepGaze } from './mannequin-npc'
 import type { Casting, GazeState, StepClips, StepPlanId } from './mannequin-npc'
 import type { FloorPlace } from './mannequin-play-logic'
-import type { OffFrame } from './off-frame'
+import type { OffFrame } from '../runtime/off-frame'
 
 /**
  * The bout of the play mode (owner, 2026-12-19: "monte uma simulação de dois npcs lutando sério até um cair desmaiado"): two bodies of the area walk to the middle and fight until one is knocked
