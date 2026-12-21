@@ -1,7 +1,8 @@
 // The player's combo from clicks in a row (owner, 2026-12-21: "estou clicando com o mouse várias vezes com o golpe e ele não parte para o combo"), recorded in the browser, first and third
 // person (CLAUDE.md §5): the room's punch (`room.use()`, what the left click does with bare hands) pressed during each blow chains jab, cross, hook and uppercut; each next blow starts in the
 // window of the one before (`createStrikeChain` of game-player: 60 % into its way back), never back on the guard. Close frames around each seam (3 frames before, at it, 3 and 6 after), the
-// right-handed player and the left-handed one (Shift+H), against an adult body in its guard. The room is stepped by hand (`update(1/60)` in one task, then held), so the frames are exact.
+// right-handed player and the left-handed one (Shift+H), against an adult body in its guard (defensive: it blocks). The third person is a debug camera over the player's shoulder (the
+// room's own third-person camera stands far back in this area) and one across the two; the first person is the room's. The room is stepped by hand (`update(1/60)` in one task, then held), so the frames are exact.
 // CB_URL opens a page served here; prints go to CB_OUT (default .omc/combo-jogador/shots), index.json beside them. Run: node build.mjs && node combo.mjs (file://, the network blocked).
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -16,7 +17,7 @@ import { openRoomPage } from '../../tools/check-area/contact-sheet.mjs'
  * The part of `window.__mannequin` this script drives.
  * @typedef {{
  *   others: Other[], status: string, ready(): Promise<void>, act(id: string): boolean, setHandedness(hand: string): void, cast(id: string, temperament: string, style?: string, hand?: string): boolean,
- *   strikeReach(id: string): number,
+ *   strikeReach(id: string): number, fight: { hits: number, landed: number, blocked: number, dodged: number },
  *   avatar: { root: { position: { x: number, z: number } }, eye(): { y: number }, lead(): string, fight: { started: number, contacts: number, strike: string | null, timeline: Timeline | null, fistOf(id: string): { hand: string } | null } },
  * }} Play
  */
@@ -41,7 +42,7 @@ if (!chromium) {
 
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area', ...(url ? { url } : {}) })
 const { page: tab } = opened
-/** The adult body the player punches: in its guard (`block`), it takes the blows. */
+/** The adult body the player punches: defensive, in its guard (`block`), it blocks what it can and takes the rest. */
 const WHO = 'tall_m'
 /** The share of a blow's way back the next one may start in (`STRIKE_CHAIN_DEFAULTS.window` of game-player). */
 const WINDOW = 0.4
@@ -108,7 +109,8 @@ const state = () =>
     const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
     const fight = w.__mannequin.play.avatar.fight
     const line = fight.timeline
-    return { strike: fight.strike, started: fight.started, contacts: fight.contacts, time: line ? Number(line.time.toFixed(3)) : null, toGuard: line ? Number((line.times.end - line.times.start - line.time).toFixed(3)) : null }
+    const { hits, landed, blocked, dodged } = w.__mannequin.play.fight
+    return { strike: fight.strike, started: fight.started, contacts: fight.contacts, time: line ? Number(line.time.toFixed(3)) : null, toGuard: line ? Number((line.times.end - line.times.start - line.time).toFixed(3)) : null, hits, landed, blocked, dodged }
   })
 /** The hand the player's strike `id` is thrown with (`Fight.fistOf`). @param {string} id */
 const handOf = (id) => run((who) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar.fight.fistOf(who)?.hand, id)
@@ -124,9 +126,9 @@ const standAt = (d, height) =>
     },
     [WHO, d, height],
   )
-/** A debug camera across the line between the player and the body, on the side with no other body (the body in front of the player is the one asked). */
-const sideView = () =>
-  run((who) => {
+/** A debug camera on the player and the body: `side` across the line between them, `shoulder` behind the player over its shoulder, on the body's front. @param {'side' | 'shoulder'} kind */
+const debugView = (kind) =>
+  run((/** @type {[string, string]} */ [who, k]) => {
     const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
     const me = w.__mannequin.play.avatar.root.position
     const body = w.__mannequin.play.others.find((other) => other.id === who && !other.pair)
@@ -136,8 +138,14 @@ const sideView = () =>
     const length = Math.hypot(ax, az) || 1
     const mx = (me.x + body.x) / 2
     const mz = (me.z + body.z) / 2
-    w.__testRoom.setDebugCamera({ position: [mx - (az / length) * 2.4, 1.2, mz + (ax / length) * 2.4], target: [mx, 1.05, mz], fov: 50 })
-  }, WHO)
+    const ux = ax / length
+    const uz = az / length
+    w.__testRoom.setDebugCamera(
+      k === 'side'
+        ? { position: [mx - uz * 2.4, 1.2, mz + ux * 2.4], target: [mx, 1.05, mz], fov: 50 }
+        : { position: [me.x - ux * 0.9 - uz * 0.7, 1.75, me.z - uz * 0.9 + ux * 0.7], target: [body.x, 1.2, body.z], fov: 55 },
+    )
+  }, [WHO, kind])
 const clearDebug = () => run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setDebugCamera(null))
 /** Writes `text` on the print. @param {string} text */
 const caption = (text) =>
@@ -159,16 +167,17 @@ const moment = async (tag, note, firstToo) => {
   const numbers = await state()
   await caption(`${note} | ${numbers.strike} t=${numbers.time}s, guarda em ${numbers.toGuard}s`)
   await camera('third')
-  await sideView()
-  await tab.waitForTimeout(500)
+  await debugView('side')
+  await tab.waitForTimeout(700)
   await shot(`lado-${tag}.png`, `side view, ${note}`, numbers)
+  await debugView('shoulder')
+  await tab.waitForTimeout(700)
+  await shot(`3a-${tag}.png`, `third person over the shoulder, ${note}`, numbers)
   await clearDebug()
-  await tab.waitForTimeout(300)
-  await shot(`3a-${tag}.png`, `third person, ${note}`, numbers)
   if (firstToo) {
     await camera('first')
+    await tab.waitForTimeout(300)
     await shot(`1a-${tag}.png`, `first person, ${note}`, numbers)
-    await camera('third')
   }
 }
 const NAMES = /** @type {const} */ ({ right: 'destro', left: 'canhoto' })
@@ -193,10 +202,10 @@ try {
   await tab.waitForTimeout(250)
   await tab.keyboard.up('KeyW')
   // nobody fights back: the body in front holds its guard and takes the blows, the others stay out of it
-  await run(() => {
+  await run((who) => {
     const play = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play
-    for (const other of play.others) if (!other.pair) play.cast(other.id, 'untrained', 'block')
-  })
+    for (const other of play.others) if (!other.pair) play.cast(other.id, other.id === who ? 'defensive' : 'untrained', 'block')
+  }, WHO)
   await frames(600)
   const reach = await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.strikeReach('jab'))
   const near = reach - 0.1
@@ -207,7 +216,7 @@ try {
     await run((p) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.setHandedness(p), player)
     await frames(240)
     await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.ready())
-    await standAt(near, 1.3)
+    await standAt(near, 1.45)
     await frames(90)
     // let go of the scripted view (a lowered eye hides the own body): one frame of W
     await tab.keyboard.down('KeyW')
