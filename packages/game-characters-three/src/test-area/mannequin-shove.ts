@@ -65,6 +65,8 @@ export type Shoved = {
 export type ShoveLayer = {
   /** Lays the recovery's arms and trunk, `seconds` after the push, over `pose` (the root left alone). */
   lay(pose: Float64Array, recovery: pure.ShoveRecovery, seconds: number): void
+  /** Lays a bump's jolt (`pure.bumpTwistOf`: the pelvis, the trunk and the arms turning one after the other, the head late), `seconds` after the contact, over `pose`. */
+  jolt(pose: Float64Array, twist: pure.BumpTwist, seconds: number): void
   /** Lays the sway of a body that stands firm, `seconds` after the push. */
   sway(pose: Float64Array, seconds: number): void
 }
@@ -91,6 +93,30 @@ export const createShoveLayer = (skeleton: pure.Skeleton): ShoveLayer => {
       const sway = pure.shoveResistAt(seconds)
       add(pose, sway.angles, sway.weight)
     },
+    jolt(pose, twist, seconds) {
+      // part after part up the body, the head last (`bumpTwistLayersAt`)
+      for (const layer of pure.bumpTwistLayersAt(twist, seconds)) add(pose, layer.angles, layer.weight)
+    },
+  }
+}
+
+/** A push on the player from outside the area's bodies (`MannequinPlay.pushPlayer`): the way it is thrown (world x, z), the energy, the cause and, for a bump, the turn, the base and the give `pure.bumpOf` read. */
+export type PlayerPush = {
+  readonly away: readonly [number, number]
+  readonly energy: number
+  readonly cause: 'shove' | 'bump'
+  readonly spin?: number
+  readonly balance?: pure.ShoveBalance
+  readonly give?: number
+}
+
+/** The player's jolt of a bump as the avatar plays it (`MannequinAvatar.setStumble`): the layer's jolt over the gait as it is (the legs walk on), done at the jolt's end. */
+export const twistSourceOf = (twist: pure.BumpTwist, layer: ShoveLayer): AvatarStumbleSource => {
+  let t = 0
+  return (pose, dt) => {
+    t += dt
+    layer.jolt(pose, twist, t)
+    return { done: t >= twist.seconds }
   }
 }
 

@@ -217,30 +217,34 @@ const SIDE_RUN = sideSteps('side_run', 'Side gallop', 'Galope lateral', 0.62, { 
   flight: true,
 })
 
+/** The name of `joint.axis` as seen in a mirror: the sided joint swaps with its other side (`shoulderL.flexion` is `shoulderR.flexion`), a central one keeps its name. */
+const mirrorName = (name: string): string => {
+  const [joint, axis] = name.split('.') as [string, string]
+  const side = joint.slice(-1)
+  if (side === 'L' || side === 'R') return `${joint.slice(0, -1)}${side === 'L' ? 'R' : 'L'}.${axis}`
+  return name
+}
+/** Whether a joint's angle changes sign in a mirror: a central joint's turn about the long axis or bend to a side (a sided joint reads the same number on the other side). */
+const mirrorNegates = (name: string): boolean => {
+  const [joint, axis] = name.split('.') as [string, string]
+  const side = joint.slice(-1)
+  return side !== 'L' && side !== 'R' && (axis === 'twist' || axis === 'lateralFlexion')
+}
+/** The angles of a key as seen in a mirror (`mirrorSequence`). */
+export const mirrorAngles = (angles: Readonly<Record<string, number>>): Record<string, number> =>
+  Object.fromEntries(Object.entries(angles).map(([name, value]) => [mirrorName(name), mirrorNegates(name) ? -value : value]))
+
 /**
  * A sequence as seen in a mirror (owner, 2026-12-18): left and right swap (`shoulderL.flexion` is `shoulderR.flexion`: both sides read the same numbers for the same movement) and the central joints' twist and lateral
  * flexion change sign. The mirrored sideways gait travels to the other side with the other foot leading. It is made once, here, in the data: no clip is mirrored while it plays.
  */
-export const mirrorSequence = (source: DemoSequence, id: string, en: string, pt: string): DemoSequence => {
-  const swap = (name: string): string => {
-    const [joint, axis] = name.split('.') as [string, string]
-    const side = joint.slice(-1)
-    if (side === 'L' || side === 'R') return `${joint.slice(0, -1)}${side === 'L' ? 'R' : 'L'}.${axis}`
-    return name
-  }
-  const central = (name: string): boolean => {
-    const [joint, axis] = name.split('.') as [string, string]
-    const side = joint.slice(-1)
-    return side !== 'L' && side !== 'R' && (axis === 'twist' || axis === 'lateralFlexion')
-  }
-  return {
-    ...source,
-    id,
-    name: { en, 'pt-BR': pt },
-    keys: source.keys.map((k) => ({ ...k, angles: Object.fromEntries(Object.entries(k.angles).map(([name, value]) => [swap(name), central(name) ? -value : value])), ...(k.label === source.name.en ? { label: en } : {}) })),
-    ...(source.side ? { side: { ...source.side, lead: source.side.lead === 'L' ? ('R' as const) : ('L' as const) } } : {}),
-  }
-}
+export const mirrorSequence = (source: DemoSequence, id: string, en: string, pt: string): DemoSequence => ({
+  ...source,
+  id,
+  name: { en, 'pt-BR': pt },
+  keys: source.keys.map((k) => ({ ...k, angles: mirrorAngles(k.angles), ...(k.label === source.name.en ? { label: en } : {}) })),
+  ...(source.side ? { side: { ...source.side, lead: source.side.lead === 'L' ? ('R' as const) : ('L' as const) } } : {}),
+})
 const SIDE_STEP_RIGHT = mirrorSequence(SIDE_STEP, 'side_step_right', 'Side step (right)', 'Passo lateral (direita)')
 const SIDE_RUN_RIGHT = mirrorSequence(SIDE_RUN, 'side_run_right', 'Side gallop (right)', 'Galope lateral (direita)')
 

@@ -33,8 +33,8 @@ export type InteractionDistance =
   | { readonly kind: 'reach' }
   /** The front profiles (torso, neck, head) touch, plus `gap` metres: an embrace. */
   | { readonly kind: 'touching'; readonly gap: number }
-  /** As far as the first `strike` contact's fist reaches its target at the contact, the arm a little short of straight; never closer than the front profiles plus `gap`. */
-  | { readonly kind: 'strike'; readonly gap: number }
+  /** As far as the first `strike` contact's fist reaches its target at the contact, the arm a little short of straight; never closer than the front profiles plus `gap`; with `fitGap` the gap is only what the hand's reach leaves over the touching distance (at most `gap`), for a blow whose palms must land whatever the pair's arms. */
+  | { readonly kind: 'strike'; readonly gap: number; readonly fitGap?: boolean }
 
 /** The hands of two participants meet palm to palm half way between them (a handshake; later a high five or a fist bump), at the mean height of their elbows plus `lift`. */
 export type MeetContact = {

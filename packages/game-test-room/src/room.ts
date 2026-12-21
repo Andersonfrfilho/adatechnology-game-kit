@@ -1671,22 +1671,26 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /**
    * A shove of the player by a module that does not fell it (`shovePlayer`): the player is carried along the way over its length (eased as a stepping plan's pelvis is: `smooth`), stopped by what is in
    * the way (`moveBy`); the view snaps back (`SHOVE_JOLT`, declared) and sways a little over the same seconds, then settles where it was (the sway is the change of a windowed sine, so it returns to nothing).
+   * Over the shoulder neither (`RoomPlayerShove.view`): the body shows the push, and the sway turns the player's yaw, which the third person's body follows.
    */
   const SHOVE_JOLT = { minDeg: 6, maxDeg: 14, swayDeg: 2.5, swayHz: 2.2 } as const
-  let shoveNow: { readonly away: readonly [number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; t: number; moved: number; swayed: number } | null = null
+  let shoveNow: { readonly away: readonly [number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; readonly viewed: boolean; t: number; moved: number; swayed: number } | null = null
   let playerShoveCount = 0
   const shovePlayer = (shove: RoomPlayerShove): void => {
     if (seating.seat || moduleKnock || player.knocked) return
     const length = Math.hypot(shove.away[0], shove.away[2]) || 1
     const strength = Math.min(1, Math.max(0, shove.strength))
-    shoveNow = { away: [shove.away[0] / length, shove.away[2] / length], distance: Math.max(0, shove.distance), seconds: Math.max(0.1, shove.seconds), strength, t: 0, moved: 0, swayed: 0 }
+    const viewed = shove.view === 'always' || !thirdActive()
+    shoveNow = { away: [shove.away[0] / length, shove.away[2] / length], distance: Math.max(0, shove.distance), seconds: Math.max(0.1, shove.seconds), strength, viewed, t: 0, moved: 0, swayed: 0 }
     playerShoveCount++
-    const angle = ((SHOVE_JOLT.minDeg + (SHOVE_JOLT.maxDeg - SHOVE_JOLT.minDeg) * strength) * Math.PI) / 180
-    const jolt = blowJoltOf({ direction: [shoveNow.away[0], 0, shoveNow.away[1]], strength: 0.5 }, player.yaw)
-    const norm = Math.hypot(jolt.pitch, jolt.yaw, jolt.roll) || 1
-    player.jolt((jolt.pitch / norm) * angle, (jolt.yaw / norm) * angle, (jolt.roll / norm) * angle, Math.min(0.8, shoveNow.seconds))
-    ui?.hurtFlash(0.2 + 0.4 * strength)
-    action('player_module_shoved', t('act.player_module_shoved', { strength: num(strength, 2) }), { data: { strength, distance: shoveNow.distance, seconds: shoveNow.seconds, away: [...shoveNow.away] } })
+    if (viewed) {
+      const angle = ((SHOVE_JOLT.minDeg + (SHOVE_JOLT.maxDeg - SHOVE_JOLT.minDeg) * strength) * Math.PI) / 180
+      const jolt = blowJoltOf({ direction: [shoveNow.away[0], 0, shoveNow.away[1]], strength: 0.5 }, player.yaw)
+      const norm = Math.hypot(jolt.pitch, jolt.yaw, jolt.roll) || 1
+      player.jolt((jolt.pitch / norm) * angle, (jolt.yaw / norm) * angle, (jolt.roll / norm) * angle, Math.min(0.8, shoveNow.seconds))
+      ui?.hurtFlash(0.2 + 0.4 * strength)
+    }
+    action('player_module_shoved', t('act.player_module_shoved', { strength: num(strength, 2) }), { data: { strength, distance: shoveNow.distance, seconds: shoveNow.seconds, away: [...shoveNow.away], viewed } })
   }
   const stepShove = (dt: number): void => {
     const shove = shoveNow
@@ -1703,8 +1707,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     shove.moved = to
     // the sway: a sine in a window that is 0 at both ends, turned into the change since the last step (the view returns to where it was looking)
     const swayAt = (x: number): number => Math.sin(Math.PI * x) ** 2 * Math.sin(2 * Math.PI * SHOVE_JOLT.swayHz * x * shove.seconds)
-    const sway = ((SHOVE_JOLT.swayDeg * Math.PI) / 180) * shove.strength * swayAt(u)
-    player.turnBy(0, sway - shove.swayed)
+    const sway = shove.viewed ? ((SHOVE_JOLT.swayDeg * Math.PI) / 180) * shove.strength * swayAt(u) : 0
+    if (sway !== shove.swayed) player.turnBy(0, sway - shove.swayed)
     shove.swayed = sway
     if (shove.t >= shove.seconds) shoveNow = null
   }

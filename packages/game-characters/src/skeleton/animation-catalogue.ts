@@ -1,8 +1,7 @@
 import attackClips from './clips/attack-clips.json'
 import strikeTiming from './clips/strike-timing.json'
-import { DEMO_SEQUENCES, jointSweeps, mirrorSequence } from './demo-sequences'
+import { DEMO_SEQUENCES, jointSweeps } from './demo-sequences'
 import type { DemoSequence, SequenceKey } from './demo-sequences'
-import type { Side } from './joints'
 import type { Skeleton } from './skeleton'
 
 type Names = Readonly<Record<'en' | 'pt-BR', string>>
@@ -203,10 +202,3 @@ export const animationCategoriesIn = (animations: readonly BodyAnimation[]): Ani
 
 /** A key label in the locale (`windup` → `Preparação`), or the label itself when the animation has no caption for it. */
 export const captionOf = (animation: BodyAnimation, label: string, locale: 'en' | 'pt-BR'): string => animation.captions?.[label]?.[locale] ?? label
-
-/**
- * The fighting guard (`fight_guard`) with the lead on `lead`'s side: the clip is the orthodox guard (the left fist and the left foot ahead); a southpaw (`R`) stands in its mirror
- * (`mirrorSequence`: left and right swap, the spine's twist turns the other way). The strikes are still the orthodox ones (owner, 2026-12-19: handedness comes later).
- */
-export const fightGuardOf = (guard: BodyAnimation, lead: Side): BodyAnimation =>
-  lead === 'L' ? guard : { ...guard, ...mirrorSequence(guard, `${guard.id}_southpaw`, `${guard.name.en} (southpaw)`, `${guard.name['pt-BR']} (canhoto)`) }

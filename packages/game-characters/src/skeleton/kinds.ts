@@ -9,7 +9,7 @@ import type { GroundSequenceKey } from './ground/clips'
 import { BODY_INTERACTIONS } from './interaction/catalogue'
 import type { BodyInteraction } from './interaction/contract'
 import { duelInteraction } from './interaction/duel'
-import type { DuelDefenceChoice, DuelStance } from './interaction/duel'
+import type { DuelDefenceChoice, DuelLeads, DuelStance } from './interaction/duel'
 import { interactionDistance, stageInteraction, stagedKeysOf } from './interaction/stage'
 import type { StagedKeys } from './interaction/stage'
 import type { BodyMeasures } from './measures'
@@ -74,11 +74,11 @@ export const steppingKeysKind: TaskKind<SteppingKeysJob, SteppingKeysResult> = O
 /** An interaction named as plain data: one of the catalogue (`BODY_INTERACTIONS`, by id) or a duel (`duelInteraction` of these arguments). */
 export type InteractionRef =
   | { readonly kind: 'catalogue'; readonly id: string }
-  | { readonly kind: 'duel'; readonly attack: string; readonly defence: DuelDefenceChoice; readonly skill: SkillLevel; readonly stance: DuelStance }
+  | { readonly kind: 'duel'; readonly attack: string; readonly defence: DuelDefenceChoice; readonly skill: SkillLevel; readonly stance: DuelStance; readonly leads?: DuelLeads }
 
 /** The interaction a reference names. */
 export const interactionOfRef = (ref: InteractionRef): BodyInteraction => {
-  if (ref.kind === 'duel') return duelInteraction(ref.attack, ref.defence, ref.skill, ref.stance)
+  if (ref.kind === 'duel') return duelInteraction(ref.attack, ref.defence, ref.skill, ref.stance, ref.leads)
   const found = BODY_INTERACTIONS.find((entry) => entry.id === ref.id)
   if (!found) throw new Error(`characters.stage-interaction: ${ref.id} is not an interaction of the catalogue`)
   return found

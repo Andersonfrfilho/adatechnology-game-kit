@@ -141,6 +141,8 @@ export type PedestrianNumbers = {
   /** A body moved by the flow (a stumble's steps ended, `moveBy`) walks there in the engine at most this fast (m/s), never through what is in the way, for at most `shiftSeconds`. */
   readonly shiftSpeed: number
   readonly shiftSeconds: number
+  /** How loose a body's trunk is at a contact (`BumpBody.give` of game-characters), drawn evenly between the two from the flow's seed for each body of each contact (chosen). */
+  readonly give: readonly [number, number]
 }
 
 export const PEDESTRIAN_DEFAULTS: PedestrianNumbers = Object.freeze({
@@ -167,6 +169,7 @@ export const PEDESTRIAN_DEFAULTS: PedestrianNumbers = Object.freeze({
   touch: 0.022,
   shiftSpeed: 3,
   shiftSeconds: 0.6,
+  give: Object.freeze([0.35, 1] as const),
 })
 
 /** The street's kinds when none are given: adults of a typical spread (mass, shoulders: half the breadth over the hanging arms, ~0.25 m (the arms of two bodies passing side by side do not overlap); walking 1.1 to 1.6 m/s, the usual range of free walking). */
@@ -276,6 +279,9 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   const aftermath = options.aftermath ?? AFTERMATH_RULES
   // its own stream: the choice of what a body does after a bump does not move the walks
   const afterRandom = createRng((Math.imul(options.seed, 0x9e3779b1) + 77) >>> 0)
+  // and its own for how loose each body is at a contact (`BumpBody.give`): who turns of two that meet does not move the walks either
+  const giveRandom = createRng((Math.imul(options.seed, 0x85ebca6b) + 131) >>> 0)
+  const giveOf = (): number => N.give[0] + giveRandom() * (N.give[1] - N.give[0])
   const random = createRng(options.seed)
   const loop = options.physics.loop
   const world = loop.world
@@ -377,6 +383,11 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     const outcome = reaction.outcome
     if (outcome.kind === 'none') {
       stats.none++
+      // shrugged off (felt, not turned): it still looks at the other, the drawing turning the head late; one already reacting keeps its own look
+      if (reaction.request.energy >= rules.feltFrom && agent.reaction === null && agent.lookAt === null) {
+        agent.lookAt = other
+        agent.look = rules.look
+      }
       return
     }
     // a body already down or stumbling keeps what it is doing (a second bump in the same breath is not played over it)
@@ -623,9 +634,11 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       inContact.add(key)
       if (!fresh || (last !== undefined && time - last < N.pairCooldown)) return null
       const prepared = (agent: Pedestrian, ox: number, oz: number): boolean => agent.distracted === 0 && agent.state === 'walking' && sees(agent, ox, oz)
+      const giveA = giveOf()
+      const giveB = giveOf()
       return pure.bumpOf(
-        { place: [a.x, a.z], velocity: [a.vx, a.vz], yaw: a.yaw, mass: a.kind.mass, prepared: prepared(a, bx, bz) },
-        { place: [bx, bz], velocity: [bvx, bvz], yaw: byaw, mass: bmass, prepared: b === 'player' ? Math.abs(Math.atan2(Math.sin(Math.atan2(a.x - bx, a.z - bz) - byaw), Math.cos(Math.atan2(a.x - bx, a.z - bz) - byaw))) < Math.PI / 3 : prepared(agents[b]!, a.x, a.z) },
+        { place: [a.x, a.z], velocity: [a.vx, a.vz], yaw: a.yaw, mass: a.kind.mass, prepared: prepared(a, bx, bz), give: giveA },
+        { place: [bx, bz], velocity: [bvx, bvz], yaw: byaw, mass: bmass, give: giveB, prepared: b === 'player' ? Math.abs(Math.atan2(Math.sin(Math.atan2(a.x - bx, a.z - bz) - byaw), Math.cos(Math.atan2(a.x - bx, a.z - bz) - byaw))) < Math.PI / 3 : prepared(agents[b]!, a.x, a.z) },
         rules,
       )
     }
