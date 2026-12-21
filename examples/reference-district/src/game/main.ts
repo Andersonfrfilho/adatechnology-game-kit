@@ -135,7 +135,6 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
         player.pose(context.dt, context.alpha)
         houses.update(context.dt, context.simTime, world.view.camera.position)
         weather.update(context.dt)
-        houses.update(context.dt, context.simTime, world.view.camera.position)
         streets.drawn.animate(context.simTime)
         lines.update(context.simTime, world.view.camera.position)
         horde.draw(context.dt, player.view.yaw)
