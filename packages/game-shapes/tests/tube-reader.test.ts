@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { tubeArraysNear, tubeNearReader } from '../src'
-import type { TubeArrays, TubeGaps, TubeNearReader, TubeShape } from '../src'
+import type { TubeArrays, TubeCrater, TubeGaps, TubeHole, TubeNearReader, TubeShape } from '../src'
 import { burstAsks, POLES, seeded } from './fixtures/tube-gaps'
 
 type P = readonly [number, number, number]
@@ -147,4 +147,64 @@ describe('a tube asked round after round, read by one reader a tube (tubeNearRea
     const plain = tubeNearReader(tube, {}, a)
     expect(same(plain.near([1, 0, 1], [-1, 0, -1]), tubeArraysNear(tube, {}, [1, 0, 1], [-1, 0, -1]))).toBeNull()
   })
+})
+
+describe('a round asked reads again only what its gaps change (tubeNearReader, CLAUDE.md §15, §16)', () => {
+  it('reads what a fresh read gives, bit for bit, with blocks a charge blew out beside the blocks rounds went through, round after round', () => {
+    let reads = 0
+    for (let seed = 30; seed < 46; seed++) {
+      const tube = POLES[seed % POLES.length]!
+      const asks = burstAsks(seed, tube, [12, 24, 36][seed % 3]!, 0.25)
+      let prior: TubeNearReader | undefined
+      const rnd = seeded(seed * 17 + 3)
+      for (const gaps of asks) {
+        const reader = tubeNearReader(tube, gaps, prior)
+        for (const read of readsOf(tube, gaps, rnd)) {
+          const diff = same(reader.near(read[0], read[1], read[2]), tubeArraysNear(tube, gaps, read[0], read[1], read[2]))
+          expect(diff, `seed ${seed}, ${gaps.craters?.length} craters, ${gaps.holes?.length} holes`).toBeNull()
+          reads++
+        }
+        prior = reader
+      }
+    }
+    expect(reads).toBeGreaterThan(300)
+  }, 300_000)
+
+  it('a burst through the wall, a block out each round, follows round after round the triangles round its gaps, not the flakes they cut across the stretch (triangles flooded)', () => {
+    // a burst through the pole's wall as a rifle's goes: every round through, its entry, its exit's scab and the block it broke out (`craterTubeMesh`,
+    // `holeTubeMesh`), each read where it went in as the renderer reads it (`readsOf`), by one reader a tube; each round checked against a fresh read
+    let kept = 0, fresh = 0, keptSized = 0, freshSized = 0
+    for (const seed of [2, 5, 8, 13]) {
+      const tube = POLES[seed % 2]!
+      const rnd = seeded(seed)
+      const { wall } = tube
+      const aim = rnd() * Math.PI * 2
+      const craters: TubeCrater[] = []
+      const holes: TubeHole[] = []
+      let reader: TubeNearReader | undefined
+      for (let i = 0; i < 30; i++) {
+        const angle = aim + (rnd() - 0.5) * 0.8, y = (rnd() - 0.5) * 0.16, caliber = 0.00545
+        craters.push({ angle, y, radius: caliber * (3.4 / 1.5), depth: wall * 0.42, face: 1, seed: rnd(), caliber, penetration: wall })
+        craters.push({ angle: angle + (rnd() - 0.5) * 0.02, y: y + (rnd() - 0.5) * 0.01, radius: caliber * (3.4 / 1.5) * 1.8, depth: wall * 0.6, face: -1, seed: rnd(), exit: true })
+        holes.push({ angle, width: wall * (1 + rnd() * 0.3), y0: y - wall / 2, y1: y + wall / 2 })
+        const gaps = { holes: [...holes], craters: [...craters] }
+        reader = tubeNearReader(tube, gaps, reader)
+        const alone = tubeNearReader(tube, gaps)
+        for (const read of readsOf(tube, gaps, seeded(seed * 100 + i))) {
+          expect(same(reader.near(read[0], read[1], read[2]), alone.near(read[0], read[1], read[2])), `seed ${seed}, round ${i}`).toBeNull()
+        }
+        if (i < 10) continue
+        kept += reader.flooded
+        fresh += alone.flooded
+        keptSized += reader.sized
+        freshSized += alone.sized
+      }
+    }
+    // (before, a block a round went through was taken to reach as far as a blind breach's scab, half the stretch and more, and every flake a round cut was
+    // followed again across the stretch: a round followed and sized as many triangles as a fresh read, 139 919 of 139 919. Now a block a round went through
+    // reaches only itself, and of a flake a round cut only what the cut changed is followed again: 0.79 of them followed, 0.47 sized)
+    expect(fresh).toBeGreaterThan(0)
+    expect(kept * 10, `${kept} triangles flooded against ${fresh}`).toBeLessThan(fresh * 9)
+    expect(keptSized * 10, `${keptSized} pieces sized against ${freshSized}`).toBeLessThan(freshSized * 6)
+  }, 300_000)
 })

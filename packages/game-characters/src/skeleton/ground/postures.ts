@@ -455,7 +455,7 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   ],
   roll_over: (m) => [
     {
-      angles: { 'pelvis.flexion': 150, 'hip.flexion': 80, 'knee.flexion': 90, ...TUCKED, 'shoulder.flexion': 70, 'elbow.flexion': 70 },
+      angles: { 'pelvis.flexion': 150, 'hip.flexion': 80, 'knee.flexion': 90, ...TUCKED, 'shoulder.flexion': 120, 'elbow.flexion': 70 },
       free: ['pelvis.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
       touch: [['trunk', 'upperArmL', 'upperArmR']],
       place: [{ parts: ['head'], above: rollHeadClearanceOf(m.stature) }],

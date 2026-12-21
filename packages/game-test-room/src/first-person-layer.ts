@@ -4,6 +4,7 @@
  */
 import type * as THREE_NS from 'three'
 import { FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
+import { NEUTRAL_FOG_FAR, NEUTRAL_FOG_NEAR } from '@adatechnology/game-render-three'
 
 export type FirstPersonLayerParams = {
   readonly THREE: typeof THREE_NS
@@ -14,6 +15,8 @@ export type FirstPersonLayerParams = {
 /** Draws the layer through the eye `camera` with the lens `fov` (degrees). */
 export const createFirstPersonLayer = ({ THREE, gl, scene }: FirstPersonLayerParams): ((camera: THREE_NS.PerspectiveCamera, fov: number) => void) => {
   const lens = new THREE.PerspectiveCamera(72, 1, 0.01, 30)
+  // the layer is drawn without the world's fog through the neutral fog, not `null`: no fog is a program of its own for every lit material, linked for the gun and the arms alone
+  const noFog = new THREE.Fog(0, NEUTRAL_FOG_NEAR, NEUTRAL_FOG_FAR)
   lens.layers.set(FIRST_PERSON_LAYER)
   let passes = 0
   return (camera, fov) => {
@@ -36,7 +39,7 @@ export const createFirstPersonLayer = ({ THREE, gl, scene }: FirstPersonLayerPar
     const { background, fog } = scene
     renderer.autoClear = false
     scene.background = null
-    scene.fog = null
+    scene.fog = noFog
     renderer.clearDepth()
     renderer.render(scene, lens)
     scene.background = background

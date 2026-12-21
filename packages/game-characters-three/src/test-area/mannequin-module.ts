@@ -30,28 +30,6 @@ export const PLAY_TOGGLE = 'play'
 /** The bench's button that turns the player's fighting hand (`MannequinPlay.setHandedness`). */
 export const HAND_TOGGLE = 'handedness'
 export const PLAY_BODY = 'play_body'
-/** The bench's button (and the 0 key) that gives the room its old body back to compare with the mannequin, and back. */
-export const OLD_BODY_TOGGLE = 'old_body'
-/** The keys that do the same from the keyboard, on both areas of the characters page: the 0 of the digit row (the other digits throw the strikes) and of the numpad. */
-const OLD_BODY_KEYS: readonly string[] = ['Digit0', 'Numpad0']
-
-/** Calls `then` on a press of one of the keys `codes` anywhere on the page but in a text field, the room not seeing it; answers what takes the listener off, or null where there is no page. */
-const listenFor = (codes: readonly string[], then: () => void): (() => void) | null => {
-  const target = globalThis as { addEventListener?: (type: string, listener: (event: KeyboardEvent) => void, capture: boolean) => void; removeEventListener?: (type: string, listener: (event: KeyboardEvent) => void, capture: boolean) => void }
-  if (!target.addEventListener || !target.removeEventListener) return null
-  const listener = (event: KeyboardEvent): void => {
-    const from = event.target as { tagName?: string; isContentEditable?: boolean } | null
-    if (!codes.includes(event.code) || event.ctrlKey || event.metaKey || event.altKey) return
-    if (from && (from.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(from.tagName ?? ''))) return
-    // the room's 0 picks the tenth tool: here the key is this one's alone
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    if (!event.repeat) then()
-  }
-  target.addEventListener('keydown', listener, true)
-  return () => target.removeEventListener!('keydown', listener, true)
-}
-
 export { mannequinGridOf, mannequinMeasuresOf, mannequinRowOf, MANNEQUIN_BODY_GROUPS } from './mannequin-bodies'
 export type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
 export type MannequinBodyId = string
@@ -102,9 +80,8 @@ export type MannequinTestOptions = {
   /** The room's player body (`TestRoom.setAvatar`, passed in by the page: the module imports no room): with it the area has a play mode ('Jogar' on the bench, `play`). */
   readonly playerAvatar?: MannequinPlayerSlot
   /**
-   * The mannequin is the room's body from the start, not only after 'Jogar': in this area the bodies about and the pair are laid and the player's body is the mannequin, in the
-   * areas given to `bodyIn` the player's body alone. The digit row throws the strikes and the actions (the room's tool bar gives way to them; 0 swaps in the old body, which has the tool bar back), the bench's 'Jogar' button becomes the button
-   * that gives the old body back to compare with. Needs `playerAvatar`.
+   * The mannequin is the room's body from the start, not only after 'Jogar': in this area the bodies about and the pair are laid and the player's body is the mannequin. The digit row
+   * throws the strikes and the actions (the room's tool bar gives way to them). There is no old body to go back to. Needs `playerAvatar`.
    */
   readonly defaultBody?: boolean
 }
@@ -201,11 +178,6 @@ export type MannequinTestModule = TestableModule & {
   readonly play: MannequinPlay | null
   /** The street of the play mode (the bench's `street`: 10, 30 or 60 walkers crossing it, the bumps): `mannequin-street.ts`. */
   readonly street: MannequinStreet | null
-  /** The old body of the room instead of the mannequin (`defaultBody`), or the mannequin again: what the bench's button and the 0 key do. */
-  useOldBody(on: boolean): void
-  readonly oldBody: boolean
-  /** Makes the player's body the mannequin alone (no bodies about) while `area` is the open area: wraps its `area()`; `defaultBody` only. */
-  bodyIn(area: { area?: TestableModule['area'] }): void
 }
 
 /**
@@ -222,10 +194,6 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   let intimateParts = true
   const settings = { skill: pure.DEFAULT_SKILL as pure.SkillLevel, sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: BODY_LEVELS.length - 1, group: 'current' as MannequinBodyGroup, speed: 1, time: 0, paused: false, weapon: '', hands: 2 as 1 | 2, handed: 'R' as 'R' | 'L', blow: '' }
   let host: ModuleHost | null = null
-  /** The old body is the room's (`useOldBody`), so the mannequin is not put in. */
-  let oldBody = false
-  /** An area of another module that asked for the player's body alone is open (`bodyIn`). */
-  let bodyArea = false
   /** Where the player ends once this area is opened (its view's eye): the bodies about are laid round the player only when it has got there. */
   let awaitedAt: { x: number; z: number } | null = null
   /**
@@ -887,7 +855,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
 
   // ---- the play mode: the player walks as a mannequin among others (the row, the stage and the board are put away meanwhile) ------------------------------------------------
   const playMode: MannequinPlay | null = options.playerAvatar
-    ? createMannequinPlay({ locale, host: () => (shown || bodyArea || playMode?.active ? host : null), slot: options.playerAvatar, solve: solveOff, ready: offFrame.ready, grid: GRID, skeletonOf: skeletonOfBody, skill: () => settings.skill, animationOf: (skeleton, id) => (pure.isKickClip(id) ? (pure.kickKeysReady(skeleton, id) ? pure.kickAnimationOf(skeleton, id) : undefined) : sequencesOf(skeleton).find((animation) => animation.id === id)) })
+    ? createMannequinPlay({ locale, host: () => (shown || playMode?.active ? host : null), slot: options.playerAvatar, solve: solveOff, ready: offFrame.ready, grid: GRID, skeletonOf: skeletonOfBody, skill: () => settings.skill, animationOf: (skeleton, id) => (pure.isKickClip(id) ? (pure.kickKeysReady(skeleton, id) ? pure.kickAnimationOf(skeleton, id) : undefined) : sequencesOf(skeleton).find((animation) => animation.id === id)) })
     : null
   // the street: walkers crossing in front of the player and the bumps, a mode of the play mode (its body, cameras and push): `mannequin-street.ts`
   const street: MannequinStreet | null = playMode ? createStreetMode({ play: playMode, host: () => host, ...(options.streetGround ? { ground: options.streetGround } : {}), grid: GRID, skeletonOf: skeletonOfBody, animationOf: (skeleton, id) => sequencesOf(skeleton).find((animation) => animation.id === id), solve: solveOff }) : null
@@ -902,15 +870,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     else playMode.enter()
     setClutter(!playMode.active)
   }
-  const useOldBody = (on: boolean): void => {
-    if (!playMode || oldBody === on) return
-    oldBody = on
-    if (on && playMode.active) playMode.exit()
-    if (on && shown) setClutter(true)
-  }
-  /** `defaultBody`: puts the mannequin in as the room's body when this area is open (with the bodies about) or an area given to `bodyIn` is (alone). */
+  /** `defaultBody`: puts the mannequin in as the room's body when this area is open (with the bodies about). */
   const keepBody = (): void => {
-    if (!options.defaultBody || !playMode || oldBody || playMode.active || !host) return
+    if (!options.defaultBody || !playMode || playMode.active || !host) return
     if (shown) {
       // opening, the player is moved to the view after the area is laid: the bodies are laid round it where it ends
       const player = host.player()
@@ -918,7 +880,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       awaitedAt = null
       playMode.enter()
       setClutter(false)
-    } else if (bodyArea) playMode.enter(undefined, { crowd: false })
+    }
   }
 
   const onChange = (change: BenchChange): void => {
@@ -935,7 +897,6 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       }
       // the hand the player fights with (right-handed, orthodox; left-handed, southpaw), in play: the same as Shift+H
       if (change.id === HAND_TOGGLE) return void playMode?.setHandedness(playMode.handedness === 'right' ? 'left' : 'right')
-      if (change.id === OLD_BODY_TOGGLE) return useOldBody(!oldBody)
       // in play the action buttons act on the body in front of the player, and the swap turns who acts
       if (change.id === ASSISTED_SWAP) return playMode?.active ? playMode.toggleTheyAct() : swapActor()
       if (change.id.startsWith(ASSISTED_PREFIX)) return void (playMode?.active ? playMode.act(change.id.slice(ASSISTED_PREFIX.length)) : act(change.id.slice(ASSISTED_PREFIX.length)))
@@ -1369,7 +1330,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       return { placements: [], view: { eye, target: [0, 0.95, stageZOf() / 2] } }
     },
     controls: (): ModuleControl[] => [
-      ...(playMode?.controls(PLAY_TOGGLE, PLAY_BODY, options.defaultBody ? { id: OLD_BODY_TOGGLE, name: language === 'en' ? 'Old body (compare) / mannequin · 0' : 'Corpo antigo (comparar) / boneco · 0' } : undefined) ?? []),
+      ...(playMode?.controls(PLAY_TOGGLE, PLAY_BODY) ?? []),
       ...(street ? [streetControlOf(language)] : []),
       { kind: 'number', id: 'level', name: text.level, min: 1, max: BODY_LEVELS.length, step: 1, default: BODY_LEVELS.length },
       { kind: 'choice', id: 'category', name: text.category, options: categoryOptions, default: categoryOf('walk') },
@@ -1557,25 +1518,12 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     },
     play: playMode,
     street,
-    useOldBody,
-    get oldBody() {
-      return oldBody
-    },
-    bodyIn(other) {
-      const open = other.area
-      if (!open || !options.defaultBody) return
-      other.area = (...args) => {
-        bodyArea = true
-        return open.call(other, ...args)
-      }
-    },
     get row() {
       return row
     },
     attach(lent) {
       host = lent
       const stopChange = lent.bench?.onChange(onChange)
-      const stopKey = options.defaultBody ? listenFor(OLD_BODY_KEYS, () => useOldBody(!oldBody)) : null
       const stopFrame = lent.onFrame((dt) => {
         keepBody()
         if (playMode?.active) {
@@ -1588,14 +1536,12 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         if (dimmed.size > 0 || sun) applyGrazing()
       })
       const stopClear = lent.onClear?.(() => {
-        // the body alone of another area goes with it (this area's own goes in `hide`)
+        // the body of the player goes with the area (this area's own goes in `hide`)
         if (!shown) playMode?.exit()
-        bodyArea = false
         awaitedAt = null
         hide()
       })
       return () => {
-        stopKey?.()
         stopChange?.()
         stopFrame()
         stopClear?.()
