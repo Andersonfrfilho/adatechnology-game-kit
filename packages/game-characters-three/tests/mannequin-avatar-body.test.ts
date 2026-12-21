@@ -263,7 +263,8 @@ describe('the head follows the camera pitch', () => {
     const { avatar, settleAt } = await standing()
     settleAt(-0.7, { down: true })
     const prone = frontPitch(head(avatar))
-    settleAt(0, { down: true })
+    // the lying clip breathes (BREATH_SECONDS = 4): its head moves a little with the chest, so the two readings must be a whole number of breaths apart, the same breath phase
+    for (let i = 0; i < 240; i++) avatar.update(DT, { ...still, down: true, pitch: 0 })
     expect(prone).toBeCloseTo(frontPitch(head(avatar)), 6)
   })
 })

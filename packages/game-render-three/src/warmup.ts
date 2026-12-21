@@ -50,7 +50,10 @@ function chunksOf<TItem>(items: readonly TItem[], size: number): TItem[][] {
 const WARM_FOG_DENSITY = 0.01
 const WARM_FOG_FAR = 100
 
-type LinkCounter = { count: number }
+/** Programs kept to name what linked after the warm-up (`linkedKeysSince`): the count goes on, but a context that links for hours does not hold every freed `WebGLProgram` (CLAUDE.md §8). */
+const KEPT_LINKED_PROGRAMS = 64
+
+type LinkCounter = { count: number; readonly programs: WebGLProgram[] }
 type BuiltProbe = { readonly probe: WarmupProbe; readonly built: ReturnType<WarmupProbe['build']> }
 
 function register<TItem>(items: Set<TItem>, item: TItem): () => void {
@@ -62,13 +65,15 @@ function countLinks(context: WarmupContext, counters: WeakMap<WarmupContext, Lin
   const existing = counters.get(context)
   if (existing !== undefined) {
     existing.count = 0
+    existing.programs.length = 0
     return
   }
-  const counter: LinkCounter = { count: 0 }
+  const counter: LinkCounter = { count: 0, programs: [] }
   counters.set(context, counter)
   const original = context.linkProgram.bind(context)
   context.linkProgram = (program) => {
     counter.count++
+    if (counter.programs.length < KEPT_LINKED_PROGRAMS) counter.programs.push(program)
     original(program)
   }
 }
@@ -184,22 +189,40 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
     const root = effect.root?.()
     const restore = root === null || root === undefined ? (): void => undefined : drawOnly(scene, root)
     try {
-      playFrames(renderer, scene, camera, effect, surface)
+      playFrames(renderer, scene, camera, effect, surface, root ?? scene)
     } finally {
       restore()
     }
   }
 
-  function playFrames(renderer: WarmupRenderer, scene: Scene, camera: Camera, effect: EffectWarmup, surface: WebGLRenderTarget): void {
+  /**
+   * Plays the effect and draws each frame with frustum culling off for everything under `drawn` (the effect's `root`; the whole scene when it has none, which then is drawn
+   * whole each frame too): it plays at a point of the world the camera may be looking away from at load, and a mesh the camera does not see (a shock's shell and ring, a
+   * solid particle) links its program only when it is drawn, which would then be the first blast of play. What a step makes is picked in the same frame, after the step and
+   * before the draw; the undo puts culling back on the ones that had it.
+   */
+  function playFrames(renderer: WarmupRenderer, scene: Scene, camera: Camera, effect: EffectWarmup, surface: WebGLRenderTarget, drawn: Object3D): void {
+    const culled = new Set<Object3D>()
     effect.play()
     try {
       for (let frame = 0; frame < (effect.frames ?? DEFAULT_EFFECT_FRAMES); frame++) {
         effect.step(EFFECT_STEP_SECONDS)
+        drawn.traverse((object) => {
+          if (object.frustumCulled) {
+            object.frustumCulled = false
+            culled.add(object)
+          }
+        })
         renderer.setRenderTarget(surface)
         renderer.render(scene, camera)
       }
     } finally {
-      effect.stop()
+      // culling comes back even when the effect's `stop` throws
+      try {
+        effect.stop()
+      } finally {
+        culled.forEach((object) => (object.frustumCulled = true))
+      }
     }
   }
 
@@ -246,24 +269,24 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
   }
 
   function drawState(renderer: WarmupRenderer, scene: Scene, camera: Camera, at: { readonly index: number; readonly options: WarmupOptions; readonly surface: WebGLRenderTarget }): void {
-    // the depth and distance programs carry no fog: every caster once, in the first state, is enough
-    const restoreCasters = at.index === 0 && at.options.shadowCasters !== 'visible' ? drawEveryCaster(scene) : (): void => undefined
+    // the compile already covers the fog variants: later states only draw what they drew, and shadow maps and GPU uploads are not redone for nothing
+    const restoreCulling = at.index === 0 ? drawEverything(scene, at.options.shadowCasters !== 'visible') : (): void => undefined
     try {
       draw(renderer, scene, camera, at.surface)
     } finally {
-      restoreCasters()
+      restoreCulling()
     }
   }
 
   /**
-   * Turns off frustum culling of every shadow caster and returns the undo: three r160 links a caster's depth (or distance) program only when the
-   * shadow pass draws it, and that pass culls by the light's shadow camera. A caster outside it at load (the sun's box follows the player) would
-   * link its program the first time it enters the box, in play.
+   * Turns off frustum culling of every object of the scene and returns the undo: three r160 links a program only when its object is drawn, and an object outside the
+   * camera at load (behind it, or past the edge) would link it the first time it comes into view, in play. A shadow caster is also culled by the light's shadow camera in the
+   * shadow pass (the sun's box follows the player), so its depth and distance programs need it too; `casters: false` (`shadowCasters: 'visible'`) leaves those culled.
    */
-  function drawEveryCaster(scene: Scene): () => void {
+  function drawEverything(scene: Scene, casters: boolean): () => void {
     const culled: Object3D[] = []
     scene.traverse((object) => {
-      if (object.castShadow && object.frustumCulled) {
+      if (object.frustumCulled && (casters || !object.castShadow)) {
         object.frustumCulled = false
         culled.push(object)
       }
@@ -320,15 +343,19 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
         renderer.setRenderTarget(null)
         yield 'yield'
       }
-      scene.fog = originalFog
       if (options.scope !== 'scene') {
-        for (const effect of effects) {
-          playEffect(renderer, scene, camera, effect, surface)
-          renderer.setRenderTarget(null)
-          yield 'yield'
+        // an effect's programs are keyed by the fog like the scene's: it is played in each state the scene was drawn in
+        for (const state of states) {
+          setFog(scene, state)
+          for (const effect of effects) {
+            playEffect(renderer, scene, camera, effect, surface)
+            renderer.setRenderTarget(null)
+            yield 'yield'
+          }
         }
         for (const texture of textures) renderer.initTexture(texture)
       }
+      scene.fog = originalFog
     } finally {
       restoreDraws()
       scene.fog = originalFog
@@ -386,6 +413,11 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
     },
     linkedSince(renderer) {
       return linkCounters.get(renderer.getContext())?.count ?? 0
+    },
+    linkedKeysSince(renderer) {
+      const linked = linkCounters.get(renderer.getContext())?.programs ?? []
+      const known = (renderer.info.programs ?? []) as ReadonlyArray<{ program?: WebGLProgram; cacheKey?: string }>
+      return linked.map((program) => known.find((each) => each.program === program)?.cacheKey ?? '(program no longer held)')
     },
   }
 }

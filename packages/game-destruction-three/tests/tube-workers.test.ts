@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDestruction } from '@adatechnology/game-destruction'
-import { tubeGeometry, tubeOf } from '@adatechnology/game-shapes-three'
+import { tubeGeometry, tubeGeometryOf, tubeOf } from '@adatechnology/game-shapes-three'
+import type { TubeData } from '@adatechnology/game-shapes-three'
+import { tubeArraysNear } from '@adatechnology/game-shapes'
 import type { DestructibleSpec, DestructionEvent } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '../src/renderer'
 import { craterTubeMesh } from '../src/tube-hole'
@@ -206,15 +208,23 @@ describe('a tube drawn in a worker (shapes.tube, CLAUDE.md §14)', () => {
     expect(bytesOf(there.mesh.geometry)).toBe(bytesOf(here.mesh.geometry))
   })
 
-  it('is built here when the world traces the drawn faces before the worker answers: the shot meets the faces asked, whenever the worker answers', () => {
+  it('is not built when the world traces the drawn faces before the worker answers: the shot meets the faces asked, read near it, and the worker draws the tube', async () => {
     const trace = (b: ReturnType<typeof build>) =>
-      (b.renderer as unknown as { traceSurface: (q: object) => { distance: number } | null | undefined }).traceSurface({ object: 'pole', part: 'stretch', origin: [0, Y, 6], direction: [0, 0, -1], near: 0, far: 12 })
+      (b.renderer as unknown as { traceSurface: (q: object) => { distance: number; normal: number[] } | null | undefined }).traceSurface({ object: 'pole', part: 'stretch', origin: [0, Y, 6], direction: [0, 0, -1], near: 0, far: 12 })
     const here = build()
     roundWith(here)
     const there = build(true, coordinator())
+    const before = bytesOf(there.mesh.geometry)
     roundWith(there)
+    const { builds } = countBuilds(there.mesh)
     const met = trace(there)
-    expect(met?.distance).toBe(trace(here)?.distance)
+    const drawn = trace(here)
+    expect(met?.distance).toBe(drawn?.distance)
+    expect(met?.normal).toEqual(drawn?.normal)
+    expect(builds(), 'the trace builds nothing').toBe(0)
+    expect(bytesOf(there.mesh.geometry)).toBe(before)
+    await turns()
+    there.renderer.update(1 / 60)
     expect(bytesOf(there.mesh.geometry)).toBe(bytesOf(here.mesh.geometry))
   })
 
@@ -429,6 +439,122 @@ describe('the same simulation and the same drawing whenever the workers answer (
   }, 120000)
 })
 
+/**
+ * A coordinator whose every answer comes `late` updates after the tube was handed to it (a worker slower than the rounds of a burst come), and the arrays it gave back:
+ * a drawing made of one of them is the worker's, any other tube drawn was built on the main thread.
+ */
+const slowWorkers = (late: number): { readonly coordinator: WorkerCoordinator; readonly frame: () => Promise<void>; readonly answered: Set<ArrayLike<number>> } => {
+  const waiting: Array<{ left: number; answer: () => void }> = []
+  const answered = new Set<ArrayLike<number>>()
+  const coordinator = {
+    run: (kind: typeof shapesTubeKind, input: Parameters<typeof shapesTubeKind.run>[0], signal?: AbortSignal) =>
+      new Promise((resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        waiting.push({
+          left: late,
+          answer: () => {
+            const arrays = kind.run(input)
+            answered.add(arrays.positions)
+            resolve(arrays)
+          },
+        })
+      }),
+    warm: () => Promise.resolve(),
+    scheduleOf: (kind: typeof shapesTubeKind) => kind,
+  } as unknown as WorkerCoordinator
+  const frame = async (): Promise<void> => {
+    for (const job of [...waiting]) {
+      if (job.left-- > 0) continue
+      waiting.splice(waiting.indexOf(job), 1)
+      job.answer()
+    }
+    for (let i = 0; i < 4; i++) await Promise.resolve()
+  }
+  return { coordinator, frame, answered }
+}
+
+/** How far behind `point` (world), against `n`, the drawing of `tube` on `mesh`'s place lies (metres; Infinity with no face within 3 cm): read on the triangles near it. */
+const faceBehind = (mesh: THREE.Mesh, tube: TubeData, point: THREE.Vector3, n: THREE.Vector3): number => {
+  const inverse = mesh.matrixWorld.clone().invert()
+  const from = point.clone().addScaledVector(n, 0.03)
+  const a = from.clone().applyMatrix4(inverse), z = point.clone().addScaledVector(n, -0.03).applyMatrix4(inverse)
+  const { gaps, ...shape } = tube
+  const near = new THREE.Mesh(tubeGeometryOf(THREE, tubeArraysNear(shape, gaps, [a.x, a.y, a.z], [z.x, z.y, z.z]), shape, gaps), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+  near.matrixAutoUpdate = false
+  near.matrixWorld.copy(mesh.matrixWorld)
+  const hit = new THREE.Raycaster(from, n.clone().negate(), 0, 0.06).intersectObject(near, false)[0]
+  return hit ? hit.distance - 0.03 : Infinity
+}
+
+describe('a burst into a pole whose tube is drawn in a worker (CLAUDE.md §14)', () => {
+  /**
+   * A PKM's 60 rounds, one every 5 updates (some 700 a minute), spread round the aim as a burst is, with the tubes drawn by workers that answer `late` updates after
+   * each ask. Counts the tubes built on the main thread, and after every update the age (in updates) of the oldest crater asked and not drawn yet.
+   */
+  const burst = async (late: number): Promise<{ mainBuilds: number; oldest: number; floating: number; drawn: string; asked: string }> => {
+    const slow = slowWorkers(late)
+    const b = build(true, slow.coordinator)
+    let mainBuilds = 0
+    let current = b.mesh.geometry
+    Object.defineProperty(b.mesh, 'geometry', {
+      configurable: true,
+      get: () => current,
+      set: (g: THREE.BufferGeometry) => {
+        if (tubeOf(g) && !slow.answered.has(g.getAttribute('position').array as ArrayLike<number>)) mainBuilds++
+        current = g
+      },
+    })
+    const mv = (b.renderer as unknown as { bounds: Map<string, { parts: Map<string, { meshes: Array<{ pendingTube?: TubeData; decals: Array<{ obj: THREE.Object3D; lift?: number }> }> }> }> }).bounds.get('pole')!.parts.get('stretch')!.meshes[0]!
+    // the updates a mark had its middle off the drawing the tube asked gives (no face within its lift and 2 mm behind it)
+    let floating = 0
+    // the update each crater was asked in (craters are only ever added after those asked before)
+    const askedAt: number[] = []
+    let oldest = 0
+    let s = 7
+    const rnd = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32
+    for (let k = 0; k < 60 * 5 + 80; k++) {
+      if (k < 60 * 5 && k % 5 === 0) b.world.shoot([(rnd() - 0.5) * 0.08, Y + (rnd() - 0.5) * 0.08, 6], [0, 0, -1], 2000, 7.62, 'test')
+      b.world.update(1 / 60)
+      await slow.frame()
+      b.renderer.update(1 / 60)
+      const drawn = tubeOf(b.mesh.geometry)?.gaps?.craters?.length ?? 0
+      const asked = mv.pendingTube?.gaps?.craters?.length ?? drawn
+      while (askedAt.length < asked) askedAt.push(k)
+      if (drawn < asked) oldest = Math.max(oldest, k - askedAt[drawn]!)
+      const tube = mv.pendingTube ?? tubeOf(b.mesh.geometry)!
+      b.mesh.updateWorldMatrix(true, false)
+      for (const decal of mv.decals) {
+        decal.obj.updateMatrix()
+        const n = new THREE.Vector3(0, 0, 1).applyQuaternion(decal.obj.quaternion).transformDirection(b.mesh.matrixWorld)
+        const middle = new THREE.Vector3().applyMatrix4(decal.obj.matrix).applyMatrix4(b.mesh.matrixWorld)
+        if (!(faceBehind(b.mesh, tube, middle, n) <= (decal.lift ?? 0) + 0.002)) floating++
+      }
+    }
+    const tube = tubeOf(b.mesh.geometry)!
+    const { gaps, ...shape } = tube
+    return { mainBuilds, oldest, floating, drawn: bytesOf(b.mesh.geometry), asked: bytesOf(tubeGeometry(THREE, shape, gaps)) }
+  }
+
+  it('draws every crater from the worker within about twice its delay, though it answers slower than the rounds come: no tube built on the main thread, none cancelled', async () => {
+    const late = 10
+    const slow = await burst(late)
+    // (one tube of the pole in the worker at a time: a crater asked just after one was sent waits for that answer and then for its own, two of the worker's delays and the
+    // update each answer is drawn in)
+    expect(slow.oldest, `updates the oldest crater waited undrawn, worker ${late} updates late`).toBeLessThanOrEqual(2 * late + 2)
+    expect(slow.mainBuilds, 'tubes built on the main thread in the burst').toBe(0)
+    expect(slow.floating, 'updates a mark had its middle in the air over the tube asked (§12)').toBe(0)
+    expect(slow.drawn, 'what is drawn in the end is the tube asked').toBe(slow.asked)
+    console.info(`burst, worker ${late} updates late: ${slow.mainBuilds} tubes built on the main thread, oldest crater undrawn ${slow.oldest} updates`)
+  }, 300_000)
+
+  it('with a worker quicker than the rounds, draws every crater from its answer: none built on the main thread (it was built here once a round)', async () => {
+    const quick = await burst(3)
+    expect(quick.mainBuilds, 'tubes built on the main thread in the burst').toBe(0)
+    expect(quick.oldest).toBeLessThanOrEqual(4)
+    expect(quick.drawn).toBe(quick.asked)
+  }, 300_000)
+})
+
 describe('the tubes waiting, read every update and every round (no allocation per frame, CLAUDE.md §15)', () => {
   it('takeTubes and flushTubes walk nothing when no tube waits', () => {
     const b = build(true)
@@ -462,4 +588,91 @@ describe('the marks on a tube drawn anew', () => {
     expect(craterTubeMesh(THREE, mv, [0, Y, OUTER], 0.0114, false, { caliber: 0.0076, penetration: WALL }, (m, build) => (visuals as unknown as { deferTube: (m: unknown, b: () => void) => void }).deferTube(m, build))).toBe(true)
     expect(mv.decals).toEqual([far])
   })
+
+  it('a mark whose edge, not its middle, lies where a crater comes after it goes too: no edge of a mark hangs over the hole (§12)', () => {
+    const visuals = new Visuals(THREE, false, 1000)
+    const mesh = tubeMesh(true)
+    new THREE.Group().add(mesh).updateMatrixWorld(true)
+    const mv = visuals.makeMeshVis(mesh, 'pole')
+    const n = new THREE.Vector3(0, 0, 1)
+    // a spall 3 cm round, and one 30 cm away
+    visuals.addSpall(mv, new THREE.Vector3(0, Y, OUTER), n, 0.03, 0x999999, 1)
+    visuals.addSpall(mv, new THREE.Vector3(0, Y + 0.3, OUTER), n, 0.03, 0x999999, 2)
+    const far = mv.decals[1]!
+    // a round 4.5 cm above the first spall's middle: its crater (2.6 cm round) takes the spall's upper edge and leaves the face under its middle as it was
+    const sink = (b: () => void) => (visuals as unknown as { deferTube: (m: unknown, b: () => void) => void }).deferTube(mv, b)
+    const middle = mesh.geometry
+    expect(craterTubeMesh(THREE, mv, [0, Y + 0.045, OUTER], 0.0114, false, { caliber: 0.0076, penetration: WALL }, (_m, build) => sink(build))).toBe(true)
+    expect(mesh.geometry).not.toBe(middle)
+    expect(mv.decals).toEqual([far])
+  })
+})
+
+describe('a mark laid on a pole whose tube is asked and not drawn yet (CLAUDE.md §12, §13)', () => {
+  const never = (): WorkerCoordinator => ({ run: () => new Promise(() => {}), warm: () => Promise.resolve(), scheduleOf: (k: unknown) => k }) as unknown as WorkerCoordinator
+  const at = new THREE.Vector3(OUTER, Y + 0.3, 0)
+  const n = new THREE.Vector3(1, 0, 0)
+  /** A spall 3 cm round on the side of the pole a round left whole, laid while its tube waits in a worker, and the same laid once the tube is drawn. */
+  const inWorker = () => {
+    const b = build(true, never())
+    const visuals = (b.renderer as unknown as { visuals: Visuals }).visuals
+    const mv = (b.renderer as unknown as { bounds: Map<string, { parts: Map<string, { meshes: ReturnType<Visuals['makeMeshVis']>[] }> }> }).bounds.get('pole')!.parts.get('stretch')!.meshes[0]!
+    b.world.shoot([0, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
+    b.world.update(1 / 60)
+    b.renderer.update(1 / 60)
+    const waiting = !!(visuals as unknown as { askedTubeOf: (m: THREE.Mesh) => unknown }).askedTubeOf(b.mesh)
+    visuals.addSpall(mv, at, n, 0.03, 0x888888, 5)
+    const mark = mv.decals[mv.decals.length - 1]!
+    visuals.flushTubes()
+    visuals.addSpall(mv, at, n, 0.03, 0x888888, 5)
+    return { mesh: b.mesh, waiting, mark, after: mv.decals[mv.decals.length - 1]! }
+  }
+  /** The same, laid in the batch that holds the tube a round's crater asked (as while a round's events are applied), drawn at its end. */
+  const inBatch = () => {
+    const visuals = new Visuals(THREE, false, 1000)
+    const mesh = tubeMesh(true)
+    new THREE.Group().add(mesh).updateMatrixWorld(true)
+    const mv = visuals.makeMeshVis(mesh, 'pole')
+    const sink = (b: () => void) => (visuals as unknown as { deferTube: (m: unknown, b: () => void) => void }).deferTube(mv, b)
+    let waiting = false
+    let mark: (typeof mv.decals)[number] | undefined
+    visuals.batchRebuilds(() => {
+      expect(craterTubeMesh(THREE, mv, [0, Y, OUTER], 0.0114, false, { caliber: 0.0076, penetration: WALL }, (_m, build) => sink(build))).toBe(true)
+      waiting = !!(visuals as unknown as { askedTubeOf: (m: THREE.Mesh) => unknown }).askedTubeOf(mesh)
+      visuals.addSpall(mv, at, n, 0.03, 0x888888, 5)
+      mark = mv.decals[mv.decals.length - 1]
+    })
+    visuals.addSpall(mv, at, n, 0.03, 0x888888, 5)
+    return { mesh, waiting, mark: mark!, after: mv.decals[mv.decals.length - 1]! }
+  }
+  /** How far off the drawn face each vertex of `mark` lies, along the mark's normal (metres; Infinity where no face is under it). */
+  const offFace = (mesh: THREE.Mesh, mark: { obj: THREE.Object3D }, n: THREE.Vector3): number[] => {
+    mesh.updateMatrixWorld(true)
+    mark.obj.updateMatrix()
+    const pa = (mark.obj as THREE.Mesh).geometry.getAttribute('position')
+    const ray = new THREE.Raycaster()
+    const out: number[] = []
+    for (let i = 0; i < pa.count; i++) {
+      const p = new THREE.Vector3().fromBufferAttribute(pa, i).applyMatrix4(mark.obj.matrix).applyMatrix4(mesh.matrixWorld)
+      ray.set(p.clone().addScaledVector(n, 0.01), n.clone().negate())
+      ray.far = 0.03
+      const hit = ray.intersectObject(mesh, false)[0]
+      out.push(hit ? hit.distance - 0.01 : Infinity)
+    }
+    return out
+  }
+  for (const where of ['in a worker', 'held by the batch'] as const) {
+    it(`is laid over the face of the tube asked ${where}, not as a flat plate: each vertex within lift + 0.5 mm of the face once drawn, as a mark laid then`, () => {
+      const { mesh, waiting, mark, after } = where === 'in a worker' ? inWorker() : inBatch()
+      expect(waiting, 'the tube waits when the mark is laid').toBe(true)
+      expect((mark as { geometry?: unknown }).geometry, 'conformed').toBeTruthy()
+      const lift = (mark as { lift?: number }).lift ?? 0
+      expect(mark).not.toBe(after)
+      for (const off of offFace(mesh, mark, n)) {
+        expect(off).toBeGreaterThanOrEqual(0)
+        expect(off).toBeLessThanOrEqual(lift + 0.0005)
+      }
+      expect(Array.from((mark.obj as THREE.Mesh).geometry.getAttribute('position').array)).toEqual(Array.from((after.obj as THREE.Mesh).geometry.getAttribute('position').array))
+    })
+  }
 })

@@ -669,6 +669,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     update(dt, state) {
       clock += dt
       // down on the floor (a knockout): the ground clip alone, put on the floor by its own frame
+      const wasDown = isDown
       const laid = downSource?.(pose, dt) ?? null
       isDown = laid !== null
       if (laid) {
@@ -687,6 +688,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         return
       }
       stepAir(dt, state)
+      if (wasDown) {
+        // up from the floor: the gait's choice is from before the body went down (a crouch the first C of C C began would play `crouch_to_stand` over the finished rise: the body stood, dipped and stood again); it goes on from the floor's pose as from `prone`, into the stance the room asks for
+        move = null
+        choice = { id: 'prone', rate: 1 }
+        playing = { id: 'prone', compiled: null, time: 0 }
+      }
       if (!air?.committed) choose(state)
       const root = mannequin.root
       if (feet && dt > 0) {
