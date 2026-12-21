@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { WARM_UP_PROBES_KEY } from '@adatechnology/game-contracts'
 
 import { type WarmupContext, type WarmupRenderer, createLightBudget, createMaterialPool, createProgramWarmup } from '../src'
 import { THREE } from './helpers'
@@ -115,6 +116,34 @@ describe('ProgramWarmup.warmUp', () => {
     expect(budget.check(renderer, scene).ok).toBe(true)
     scene.fog = null
     expect(budget.check(renderer, scene).ok).toBe(false)
+  })
+
+  it('draws the probes an object of the scene carries (userData.warmUpProbes) with the scene, then takes them out, disposes them and keeps their materials', () => {
+    const scene = new THREE.Scene()
+    const house = new THREE.Group()
+    const shellMaterial = new THREE.MeshLambertMaterial()
+    const disposeMaterial = vi.spyOn(shellMaterial, 'dispose')
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(), shellMaterial)
+    const dispose = vi.fn()
+    // what a house of a module's area makes only at the first shot on its walls: no host registered it
+    house.userData[WARM_UP_PROBES_KEY] = vi.fn(() => ({ group: shell, dispose }))
+    const bare = new THREE.Group()
+    bare.userData[WARM_UP_PROBES_KEY] = () => null
+    scene.add(house, bare)
+    const { renderer } = fakeRenderer()
+    const drawn: boolean[] = []
+    renderer.render.mockImplementation(() => drawn.push(shell.parent === scene))
+    const warmup = createProgramWarmup(THREE)
+
+    warmup.warmUp(renderer, scene, new THREE.PerspectiveCamera(), { fogStates: ['none', 'linear'] })
+
+    expect(house.userData[WARM_UP_PROBES_KEY]).toHaveBeenCalledTimes(1)
+    expect(drawn).toEqual([true, true])
+    expect(shell.parent).toBeNull()
+    expect(scene.children).toEqual([house, bare])
+    expect(dispose).toHaveBeenCalledTimes(1)
+    expect(disposeMaterial).not.toHaveBeenCalled()
+    expect(warmup.anchors.size).toBe(1)
   })
 
   it('plays each effect for its frames, renders after every step and stops it, then inits textures', () => {
