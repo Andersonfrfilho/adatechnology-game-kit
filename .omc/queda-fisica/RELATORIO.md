@@ -405,3 +405,37 @@ Detalhes:
 - **Cabeça nos tombos moles para trás:** bate a 6,6 m/s. Com os braços presos durante a queda, eles não amortecem mais nada. Isso é coerente com um nocaute, mas é forte.
 - **Quedas de frente:** a mudança no empurrão (os braços agora recebem parte dele) mudou os números. A queda com as duas mãos não chega a bater a cabeça; a pelve vai de 1,1 a 1,3 m.
 - **Prancha de prints (`sheet.png`):** com mais de 100 prints o navegador fechava. Agora ela mostra só os 48 primeiros; os demais ficam na pasta.
+
+## 10. Rodada 4 (2026-12-21): bonecos atravessando os móveis da sala
+
+**Causa.** Os ragdolls já estavam no mesmo mundo do Jolt da sala, e a camada `character` colide com `static` e `prop`. Quem atravessava eram os bonecos fora da física:
+- a 4ª coluna da grade (`placeOf`, x = -3,6) nascia dentro da estante da sala (x = -3,5);
+- os pedestres (`walk`) andavam sem olhar nada;
+- a queda por clipe (`createClipFall` + `stepKnock`) deslizava pelo chão sem checar nada;
+- o boneco que vira ragdoll nascia onde o boneco de pé estava, ou seja, dentro do móvel.
+
+**Correção, só com o SDK.** A física da sala responde com `overlapShape`/`overlapSphere`, camadas `static` e `prop`. Não foi criado mundo paralelo.
+- `settle`: o boneco posto num lugar (grade, multidão, `place`) vai para o ponto livre mais perto, procurado em anéis de 30 cm até 4 m, longe dos outros bonecos. Isso acontece ao nascer e antes de cair.
+- `walk`: a cada 0,12 s o pedestre olha à frente com uma cápsula de 40 cm. Se o caminho está bloqueado, tenta virar ±45°, ±90°, ±135° e 180°; se tudo estiver bloqueado, para.
+- `createClipFall({ blocked })`, em game-characters: o arremesso por clipe que levaria o corpo para dentro de um móvel para onde estava e não desliza mais.
+- API: `inFurniture`, `furnitureAt` e `place`.
+
+**Medição** (`game-physics-jolt/tests/active-fall-furniture.test.ts`; cada parte é a cápsula do Jolt onde o motor a tem, como 9 esferas):
+
+| caso | penetração máx. | móvel |
+|---|---|---|
+| empurrão → estante fixa | 1,0 cm (o `penetration` do motor: 1,0 cm) | — |
+| empurrão → estante solta 60 kg | 2,6 cm | tomba (90°) |
+| empurrão → armário baixo 150 kg / 12 kg | 1,4 / 1,3 cm | anda 0,2 cm / 3,9 cm |
+| explosão → estante solta 60 kg | 1,9 cm | tomba |
+
+Limites do teste: 4 cm pela cápsula e 2 cm pelo motor. Atravessar a estante daria dezenas de cm.
+
+**Página** (`r5b/cenas`, seção `estante`):
+- 16 na grade: 0 dentro dos móveis;
+- multidão andando 5 s, amostrada a cada 0,25 s: 0 dentro dos móveis (antes do olhar mais largo, 1 pedestre raspava a quina da mesa);
+- prints `estante-empurrao-*` e `estante-explosao-*`, de lado e de cima: o corpo bate na lateral da estante e cai ao lado dela, sem entrar.
+
+**Fica:**
+- o levantar volta aos clipes, que não olham os móveis: um corpo caído colado a um móvel pode encostar ao levantar;
+- `tests/duel-handedness.test.ts` (game-characters) falha em 19 > 18 também sem esta mudança: é anterior a ela.

@@ -3,6 +3,7 @@ import type { ActiveFall, BraceKind, ClipFall, FallMetrics, FallState, SweepFrom
 import { DEFAULT_BLAST_IMPULSE, knockOf } from '@adatechnology/game-contracts'
 import type { BlastSource, Knock, ModuleArea, ModuleControl, ModuleHost, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
 import { isPhysicsServices, KIT_RAGDOLL_SOLVER } from '@adatechnology/game-physics'
+import type { BodyId, Quat, QueryFilter, ShapeDesc } from '@adatechnology/game-physics'
 
 import { createMannequin } from '../mannequin'
 import { createOffFrame } from './off-frame'
@@ -42,6 +43,12 @@ export type QuedaFisicaApi = {
   /** Where every body's pelvis is drawn now (x, y, z), and the first body's wrists' height (m): the checks of a hit that keeps the bodies where they are, and of an arm left in the air. */
   readonly pelvises: readonly (readonly [number, number, number])[]
   readonly wrists: readonly [number, number]
+  /** How many standing or walking bodies are inside the room's furniture now (the same check that places them: 0 always). */
+  readonly inFurniture: number
+  /** Whether a standing body at (x, z) would be inside the room's furniture. */
+  furnitureAt(x: number, z: number): boolean
+  /** Stands the first body at (x, z) facing `heading` (radians about +y), its fall taken out: a fall against a piece of furniture. */
+  place(at: readonly [number, number], heading: number): void
   /** Puts the bodies back standing where they were made. */
   reset(): void
   /** Changes how many bodies stand (1, 4, 8 or 16): the ones that leave go out of the physics world and the scene. */
@@ -97,6 +104,16 @@ const FROM_RIGHT: readonly [number, number] = [1, 0]
 
 /** The crowd: how many, the square they walk in (half side, m), the share that runs, and the walk's and the run's speeds (m/s: a stride of about 1.5 m in the walk's 1.1 s cycle, 2.4 m in the run's 0.7 s). */
 const CROWD = { count: 24, half: 7, runners: 0.3, walk: 1.4, run: 3.4 } as const
+/** The furniture a body must not stand, walk or slide into: the room's fixed and loose scenery. */
+const FURNITURE = { layers: ['static', 'prop'] } as const satisfies QueryFilter
+/** A standing adult for the furniture check: 20 cm over the floor to 1.8 m. */
+const STANDING = { kind: 'capsule', halfHeight: 0.55, radius: 0.25 } as const satisfies ShapeDesc
+/** The walker's look ahead is wider (40 cm): one passing a corner at a slant keeps its shoulder off it. */
+const PASSING = { kind: 'capsule', halfHeight: 0.55, radius: 0.4 } as const satisfies ShapeDesc
+const UPRIGHT: Quat = [0, 0, 0, 1]
+/** A walker looks ahead this often (s), and turns by the first of these (rad) that is free. */
+const LOOK_EVERY = 0.12
+const TURNS = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, (3 * Math.PI) / 4, (-3 * Math.PI) / 4, Math.PI]
 /** The crowd's bodies: four builds (`bodyMeasuresOf`), every person one of them. */
 const PROFILES = [
   { stature: 1.58, sex: 'female', age: 34 },
@@ -155,6 +172,9 @@ type Body = {
   scared: boolean
   outcome: { distance: number; speed: number; fate: CrowdOutcome['fate']; from: [number, number] } | null
   alive: boolean
+  /** Checked against the room's furniture since it was last put somewhere (`settle`); and, walking, seconds to its next look ahead. */
+  placed: boolean
+  look: number
 }
 
 /** The place of body `index` of `count`: a grid of four columns toward -x and rows along z, the first at the origin. */
@@ -227,6 +247,8 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
   let offFrame: ReturnType<typeof createOffFrame> | null = null
   let stopPhase: (() => void) | null = null
   let bodies: Body[] = []
+  /** The bodies a furniture query finds (cleared by each query). */
+  const found: BodyId[] = []
   let wanted = 1
   let scenario: 'grid' | 'crowd' = 'grid'
   let conscious = true
@@ -285,7 +307,7 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     const skeleton = skeletons[profile]!
     const mannequin = createMannequin(skeleton, { THREE, chestProfile: 'auto' })
     ;(lent.scene as THREE_NS.Object3D).add(mannequin.root)
-    const body: Body = { at, heading, profile, fall: null, clip: null, mannequin, posed: pure.createPosedSkeleton(skeleton), before: pure.createPosedSkeleton(skeleton), speed: 0, gait: 0, scared: false, outcome: null, alive: true }
+    const body: Body = { at, heading, profile, fall: null, clip: null, mannequin, posed: pure.createPosedSkeleton(skeleton), before: pure.createPosedSkeleton(skeleton), speed: 0, gait: 0, scared: false, outcome: null, alive: true, placed: false, look: 0 }
     standPose(body, body.posed)
     body.before.position.set(body.posed.position)
     body.before.orientation.set(body.posed.orientation)
@@ -314,7 +336,11 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
 
   const makeGrid = (): void => {
     if (!host) return
-    for (let i = bodies.length; i < wanted; i++) bodies.push(makeBody(0, placeOf(i, wanted), 0))
+    for (let i = bodies.length; i < wanted; i++) {
+      const body = makeBody(0, placeOf(i, wanted), 0)
+      bodies.push(body)
+      settle(body)
+    }
   }
 
   const makeCrowd = (): void => {
@@ -326,6 +352,7 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
       body.speed = draw() < CROWD.runners ? CROWD.run : CROWD.walk
       body.gait = draw() * 2
       bodies.push(body)
+      settle(body)
     }
   }
 
@@ -347,7 +374,10 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
                 body.clip.beforeStep(h)
                 body.at[0] = body.clip.at[0]!
                 body.at[1] = body.clip.at[1]!
-              } else if (body.speed > 0) walk(body, h)
+              } else {
+                if (!body.placed) settle(body)
+                if (body.speed > 0) walk(body, h)
+              }
             }
           },
         },
@@ -370,9 +400,56 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     return true
   }
 
-  /** A walker one step on: along its heading, turning back at the edge of the square; a scared one runs away from the blast. */
+  /**
+   * Whether a standing adult at (x, z) would be inside the room's furniture or walls: a capsule from 20 cm over the floor to 1.8 m, asked of the room's own physics
+   * (`overlapShape`, layers static and prop: the scenery's bodies, the same world the dolls fall in). The floor is under it, so it is never counted.
+   */
+  const standingBlocked = (x: number, z: number, shape: ShapeDesc = STANDING): boolean => {
+    const services = host?.physics
+    if (!isPhysicsServices(services)) return false
+    return services.world.overlapShape(shape, [x, 1, z], UPRIGHT, found, FURNITURE) > 0
+  }
+
+  /** Whether a body down or flying (by clip) at (x, z) would be inside furniture: a sphere at the height of a lying or tumbling trunk. */
+  const lyingBlocked = (x: number, z: number): boolean => {
+    const services = host?.physics
+    if (!isPhysicsServices(services)) return false
+    return services.world.overlapSphere([x, 0.45, z], 0.3, found, FURNITURE) > 0
+  }
+
+  /** A standing body put somewhere (a grid place, a crowd spawn) moves to the nearest free spot when that is inside furniture or on another body: rings of 30 cm out to 4 m. */
+  const settle = (body: Body): void => {
+    // with no physics yet it waits for the first step that has it
+    if (!isPhysicsServices(host?.physics)) return
+    body.placed = true
+    const clear = (x: number, z: number): boolean => !standingBlocked(x, z) && bodies.every((other) => other === body || Math.hypot(other.at[0] - x, other.at[1] - z) > 0.6)
+    const [x0, z0] = body.at
+    if (!standingBlocked(x0, z0)) return
+    for (let r = 0.3; r <= 4; r += 0.3) {
+      const steps = Math.ceil((2 * Math.PI * r) / 0.3)
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2
+        const x = x0 + Math.cos(a) * r
+        const z = z0 + Math.sin(a) * r
+        if (clear(x, z)) {
+          body.at = [x, z]
+          return
+        }
+      }
+    }
+  }
+
+  /** A walker one step on: along its heading, turning back at the edge of the square; a scared one runs away from the blast. Furniture ahead turns it aside, or stops it. */
   const walk = (body: Body, h: number): void => {
     body.gait += h
+    body.look -= h
+    if (body.look <= 0) {
+      body.look = LOOK_EVERY
+      const ahead = 0.35 + body.speed * LOOK_EVERY
+      const way = TURNS.find((turn) => !standingBlocked(body.at[0] + Math.sin(body.heading + turn) * ahead, body.at[1] + Math.cos(body.heading + turn) * ahead, PASSING))
+      if (way === undefined) return
+      body.heading += way
+    }
     body.at[0] += Math.sin(body.heading) * body.speed * h
     body.at[1] += Math.cos(body.heading) * body.speed * h
     if (Math.abs(body.at[0]) > CROWD.half + 3 || Math.abs(body.at[1]) > CROWD.half + 3) body.heading = Math.atan2(-body.at[0], -body.at[1])
@@ -421,7 +498,7 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     const n = Math.hypot(way[0], way[1]) || 1
     const plan = pure.fallOf(skeleton, { direction: [(c * way[0] - s * way[1]) / n, (s * way[0] + c * way[1]) / n], cause, energy: 1 })
     if (!plan) return false
-    body.clip = createClipFall({ skeleton, at: body.at, heading: body.heading, plan, ...(knock ? { knock } : {}), stays })
+    body.clip = createClipFall({ skeleton, at: body.at, heading: body.heading, plan, ...(knock ? { knock } : {}), stays, blocked: lyingBlocked })
     return true
   }
 
@@ -442,6 +519,8 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     const dolls = nearest()
     for (const body of bodies) {
       if (kept.has(body)) continue
+      // a body put somewhere this frame is out of the furniture before it falls
+      if (!body.placed) settle(body)
       if (dolls.has(body)) {
         body.fall = dollFor(body, dolls.size)
         if (body.fall) hit(body.fall, body)
@@ -464,7 +543,9 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     for (const body of bodies.splice(wanted)) body.mannequin.dispose()
     bodies.forEach((body, i) => {
       body.at = placeOf(i, wanted)
+      body.placed = false
     })
+    for (const body of bodies) settle(body)
     makeGrid()
     physicsWindow.clear()
     time = 0
@@ -645,6 +726,21 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     },
     get crowd() {
       return { peak, people: crowdPeople() }
+    },
+    get inFurniture() {
+      return bodies.filter((body) => !body.fall && (!body.clip || body.clip.state === 'standing') && standingBlocked(body.at[0], body.at[1])).length
+    },
+    furnitureAt: (x, z) => standingBlocked(x, z),
+    place(at, heading) {
+      const body = bodies[0]
+      if (!body) return
+      body.fall?.dispose()
+      body.fall = null
+      body.clip = null
+      body.at = [at[0], at[1]]
+      body.heading = heading
+      body.placed = false
+      time = 0
     },
     reset,
     setBodies,

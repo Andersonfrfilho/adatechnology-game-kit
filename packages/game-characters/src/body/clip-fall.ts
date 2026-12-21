@@ -41,8 +41,19 @@ const clipOf = (skeleton: Skeleton, id: string): { readonly animation: GroundAni
   return clip
 }
 
-/** `plan` played for a body standing at `at` facing `heading` (radians about +y); `knock` carries it, `stays` keeps it down (dead or out). */
-export const createClipFall = (params: { readonly skeleton: Skeleton; readonly at: readonly [number, number]; readonly heading: number; readonly plan: FallPlan; readonly knock?: Knock; readonly stays?: boolean }): ClipFall => {
+/**
+ * `plan` played for a body standing at `at` facing `heading` (radians about +y); `knock` carries it, `stays` keeps it down (dead or out). `blocked` says whether a body
+ * at (x, z) would be inside something solid (the host asks its physics): a knock that would carry it in stops where it was, and slides no more.
+ */
+export const createClipFall = (params: {
+  readonly skeleton: Skeleton
+  readonly at: readonly [number, number]
+  readonly heading: number
+  readonly plan: FallPlan
+  readonly knock?: Knock
+  readonly stays?: boolean
+  readonly blocked?: (x: number, z: number) => boolean
+}): ClipFall => {
   const { skeleton, heading, plan, knock } = params
   const down = clipOf(skeleton, plan.down)
   const up = clipOf(skeleton, plan.up)
@@ -61,7 +72,15 @@ export const createClipFall = (params: { readonly skeleton: Skeleton; readonly a
     beforeStep(h) {
       t += h
       if (knock) {
+        const x = where.x
+        const z = where.z
         stepKnock(knock, where, h, () => 0, !params.stays)
+        if ((where.x !== x || where.z !== z) && params.blocked?.(where.x, where.z)) {
+          where.x = x
+          where.z = z
+          knock.velocity[0] = 0
+          knock.velocity[2] = 0
+        }
         at[0] = where.x
         at[1] = where.z
       }

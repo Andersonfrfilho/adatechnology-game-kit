@@ -120,6 +120,52 @@ try {
   await run(() => /** @type {any} */ (window).__testRoom.setCameraMode('first'))
   if (await run(() => Boolean(document.querySelector('.tr-keys.open')))) await tab.keyboard.press('F1')
 
+  // 00. the room's furniture (round 5): no body stands inside it (16 in the grid, whose fourth column is where the bookcase stands; the crowd walking), and a body shoved and
+  // one thrown by a blast into the bookcase (x -3.5) stop on it: side and top at the touch, 0.5 s after and at rest
+  if (want('estante')) {
+    await run(() => /** @type {any} */ (window).__quedaFisica.setBodies(16))
+    await tab.waitForTimeout(500)
+    numbers.estanteGrade = await run(() => /** @type {any} */ (window).__quedaFisica.inFurniture)
+    check(numbers.estanteGrade === 0, `16 bodies in the grid: ${numbers.estanteGrade} inside the furniture`)
+    await shoot('estante-0grade', 'the grid of 16: the fourth column steps out of the bookcase', [['cima', { position: [-2.7, 9, 0.01], target: [-2.7, 0, 0], fov: 70 }]])
+    const SIDE = { position: [-3.1, 1.2, 3.2], target: [-3.1, 0.6, 0], fov: 60 }
+    const TOP = { position: [-3.1, 4, 0.01], target: [-3.1, 0, 0], fov: 60 }
+    const views = /** @type {const} */ ([['lado', SIDE], ['cima', TOP]])
+    for (const [id, note, hit] of /** @type {const} */ ([
+      ['estante-empurrao', 'shoved (limp) into the bookcase', () => /** @type {any} */ (window).__quedaFisica.push([-1, 0], 160, false)],
+      ['estante-explosao', 'thrown by a blast into the bookcase', () => /** @type {any} */ (window).__quedaFisica.blast([1, 0], 2.5, 2, false)],
+    ])) {
+      await run(() => /** @type {any} */ (window).__quedaFisica.setBodies(1))
+      await run(() => /** @type {any} */ (window).__quedaFisica.place([-2.4, 0], Math.PI / 2))
+      await tab.waitForTimeout(300)
+      await run(hit)
+      await until((w) => w.__quedaFisica.time > 0.45)
+      await shoot(`${id}-1`, `${note}: 0.45 s`, views)
+      await resume()
+      await until((w) => w.__quedaFisica.time > 1)
+      await shoot(`${id}-2`, `${note}: 1 s`, views)
+      await resume()
+      await until((w) => (w.__quedaFisica.metrics?.restAt ?? -1) >= 0 || w.__quedaFisica.time > 6)
+      await shoot(`${id}-3`, `${note}: at rest`, views)
+      numbers[id] = { pelvis: await pelvis(), metrics: await metrics() }
+      await resume()
+    }
+    await run(() => /** @type {any} */ (window).__quedaFisica.crowdReset())
+    let inside = 0
+    for (let k = 0; k < 20; k++) {
+      await tab.waitForTimeout(250)
+      const now = await run(() => {
+        const q = /** @type {any} */ (window).__quedaFisica
+        return { n: q.inFurniture, at: q.pelvises.filter((/** @type {number[]} */ p) => q.furnitureAt(p[0], p[2])).map((/** @type {number[]} */ p) => p.map((v) => +v.toFixed(2))) }
+      })
+      if (now.n > 0) console.log(`queda-fisica-cenas: in the furniture at ${k * 0.25} s: ${JSON.stringify(now.at)}`)
+      inside = Math.max(inside, now.n)
+    }
+    numbers.estanteMultidao = inside
+    check(inside === 0, `the crowd walking 5 s: at most ${inside} inside the furniture`)
+    await run(() => /** @type {any} */ (window).__quedaFisica.setBodies(1))
+  }
+
   // 0. the crowd from the bench's buttons, clicked (the owner's way): a fall where the walkers are, the charge, the blast and a second one
   if (want('multidao-botoes')) {
     const button = (/** @type {string | RegExp} */ text, nth = 0) => tab.locator('button.tr-btn', { hasText: text }).nth(nth)
