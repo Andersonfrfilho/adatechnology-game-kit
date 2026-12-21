@@ -414,7 +414,7 @@ export async function openRoomPage({ chromium, pageFile, query = '', url: served
 
 /**
  * The recorder of one area: `sheet` lays and photographs one sheet, `finish` writes shots/index.json and shots/sanity.json.
- * @param {{ page: any, context: any, outDir: string, area: string, seed: string, catalogue: { count: number, source: string }, knownDefectsFile: string, classifySink?: (id: string, lowestPointM: number) => { what: string, extra: Record<string, unknown> } | null }} options
+ * @param {{ page: any, context: any, outDir: string, area: string, seed: string, catalogue: { count: number, source: string }, knownDefectsFile?: string, classifySink?: (id: string, lowestPointM: number) => { what: string, extra: Record<string, unknown> } | null }} options
  */
 export function createSheetRecorder({ page, context, outDir, area, seed, catalogue, knownDefectsFile, classifySink }) {
   mkdirSync(outDir, { recursive: true })
@@ -422,7 +422,7 @@ export function createSheetRecorder({ page, context, outDir, area, seed, catalog
   for (const name of readdirSync(outDir)) if (/^\d\d-.*\.png$/.test(name)) rmSync(join(outDir, name))
   /** @type {{ id: string, what: string }[]} */
   let ledger = []
-  try { ledger = JSON.parse(readFileSync(knownDefectsFile, 'utf8')) } catch { ledger = [] }
+  try { ledger = knownDefectsFile ? JSON.parse(readFileSync(knownDefectsFile, 'utf8')) : [] } catch { ledger = [] }
   /** @param {string} id @param {string[]} kinds */
   const isLedgered = (id, kinds) => Array.isArray(ledger) && ledger.some((item) => item.id === id && kinds.includes(item.what))
   /** @type {any[]} */

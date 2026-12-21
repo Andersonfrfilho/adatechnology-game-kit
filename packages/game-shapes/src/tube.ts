@@ -1255,9 +1255,14 @@ const nearCells = (f: TubeFrame, grid: StretchGrid, offset: number, from: readon
     const columns = new Uint8Array(total)
     const xa = fx + dx * u0, za = fz + dz * u0, xb = fx + dx * u1, zb = fz + dz * u1
     // a span that may pass the axis turns all round; otherwise it turns less than half round, one way, from its first point to its last, and a point within
-    // `reach` of it and no nearer the axis than the stretch's points is turned at most `aside` past either end
-    const all = rMin <= reach + 1e-9
-    const aside = all ? 0 : Math.asin(reach / rMin)
+    // `reach` of it is turned at most `aside` past either end: the asin of `reach` over the farther from the axis of the two, so over the nearer the span comes
+    // to it or `rMin`, whichever is farther (a mark's read round the outer face is not taken all round because the bore less a wall is nearer than its reach)
+    const ex = xb - xa, ez = zb - za
+    const e2 = ex * ex + ez * ez
+    const u = e2 < 1e-15 ? 0 : Math.min(1, Math.max(0, -(xa * ex + za * ez) / e2))
+    const inner = Math.max(rMin, Math.hypot(xa + ex * u, za + ez * u))
+    const all = inner <= reach + 1e-9
+    const aside = all ? 0 : Math.asin(reach / inner)
     const start = mod(Math.atan2(xa, za))
     const sweep = turnBetween(Math.atan2(xb, zb), Math.atan2(xa, za))
     const from0 = mod((sweep < 0 ? start + sweep : start) - aside)

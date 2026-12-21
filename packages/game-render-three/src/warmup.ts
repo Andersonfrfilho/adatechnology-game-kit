@@ -1,3 +1,5 @@
+import { WARM_UP_PROBES_KEY } from '@adatechnology/game-contracts'
+import type { WarmUpProbesSource } from '@adatechnology/game-contracts'
 import type { BufferGeometry, Camera, Material, Object3D, Scene, WebGLRenderTarget } from 'three'
 
 import { fogStateOf, lightSignature } from './lights/scene-state'
@@ -246,10 +248,41 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
     return object
   }
 
-  function buildProbes(materials: readonly Material[] | undefined): BuiltProbe[] {
+  function buildProbes(scene: Scene, materials: readonly Material[] | undefined): BuiltProbe[] {
     const built = [...probes].map((probe) => ({ probe, built: probe.build() }))
     if (materials !== undefined && materials.length > 0) built.push(materialsProbe(materials))
+    return [...built, ...carriedProbes(scene)]
+  }
+
+  /**
+   * The probes the objects of the scene carry (`userData[WARM_UP_PROBES_KEY]`): what an object makes only at its first hit (the shell and the bricks of a cut wall), drawn
+   * with the scene by every host that warms it. Only a host that registered a probe used to link them: a house of a module's area linked its breach programs in the frame
+   * of the first shot on its walls (one ~150 ms frame per shot on the integrated GPU, 2026-12-21).
+   */
+  function carriedProbes(scene: Scene): BuiltProbe[] {
+    const sources: Array<{ readonly id: string; readonly source: WarmUpProbesSource }> = []
+    scene.traverse((object) => {
+      const source = object.userData[WARM_UP_PROBES_KEY] as unknown
+      if (typeof source === 'function') sources.push({ id: `carried:${object.name || object.uuid}`, source: source as WarmUpProbesSource })
+    })
+    const built: BuiltProbe[] = []
+    for (const { id, source } of sources) {
+      const probes = source()
+      if (probes === null) continue
+      const group = probes.group as Object3D
+      const item = { group, materials: materialsUnder(group), dispose: () => probes.dispose() }
+      built.push({ probe: { id, build: () => item }, built: item })
+    }
     return built
+  }
+
+  function materialsUnder(group: Object3D): Material[] {
+    const found = new Set<Material>()
+    group.traverse((object) => {
+      const material = (object as { material?: Material | Material[] }).material
+      for (const each of Array.isArray(material) ? material : material ? [material] : []) found.add(each)
+    })
+    return [...found]
   }
 
   function addProbes(scene: Scene, built: readonly BuiltProbe[]): void {
@@ -328,7 +361,7 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
       const light = object as { castShadow?: boolean; shadow?: { needsUpdate: boolean } }
       if (light.castShadow === true && light.shadow !== undefined) light.shadow.needsUpdate = true
     })
-    const built = buildProbes(options.materials)
+    const built = buildProbes(scene, options.materials)
     const surface = target ?? offScreenSurface(renderer)
     let restoreDraws = (): void => undefined
     try {

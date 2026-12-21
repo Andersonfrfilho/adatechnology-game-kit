@@ -1097,12 +1097,12 @@
       1
      ],
      "min": {
-      "deg": -5,
-      "estimate": "subtalar inversion and eversion: ~5/5 from a study card, not reliable (T0.1 noRuler)"
+      "deg": -20,
+      "estimate": "foot eversion: between AAOS 15 (Greene & Heckman, The Clinical Measurement of Joint Motion, AAOS 1994; reproduced in Hendriks et al. 2020, Plast Reconstr Surg Glob Open, suppl. table, specs/027 T0.1 [S8]) and Kapandji 25 to 30 (The Physiology of the Joints, vol. 2), both from memory only: neither row was opened (T0.1 noRuler), the subtalar and the transverse tarsal joints together (the skeleton's ankle is the foot's only joint below the talocrural one; the subtalar joint alone, ~5, left the sole of a wide stance on its edge: 2026-12-20)"
      },
      "max": {
-      "deg": 5,
-      "estimate": "subtalar inversion and eversion: ~5/5 from a study card, not reliable (T0.1 noRuler)"
+      "deg": 35,
+      "estimate": "foot inversion: AAOS 35 (Greene & Heckman 1994; reproduced in Hendriks et al. 2020, specs/027 T0.1 [S8]) from memory only: the row was not opened (T0.1 noRuler), the subtalar and the transverse tarsal joints together (the skeleton's ankle is the foot's only joint below the talocrural one; the subtalar joint alone, ~5, left the sole of a wide stance on its edge: 2026-12-20)"
      }
     }
    ]
