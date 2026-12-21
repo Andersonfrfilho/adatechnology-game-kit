@@ -10,5 +10,7 @@ export const sweptOver = <T>(all: readonly T[], sample: readonly T[]): readonly 
 
 /** Every item in the daily run; on a push every `STRIDE`th one and the ones of the known list (which must keep failing). */
 const STRIDE = 16
+/** A hand-picked run (`SWEEP_IDS`, `SWEEP_FROM`, `SWEEP_LIMIT`) already chose its list: the sample must not cut it again. */
+const NARROWED = ['SWEEP_IDS', 'SWEEP_FROM', 'SWEEP_LIMIT'].some((name) => process.env[name] !== undefined && process.env[name] !== '')
 export const itemsSwept = <T extends { readonly id: string }>(all: readonly T[], known: ReadonlySet<string>): readonly T[] =>
-  FULL_SWEEP ? all : all.filter((item, at) => at % STRIDE === 0 || known.has(item.id))
+  FULL_SWEEP || NARROWED ? all : all.filter((item, at) => at % STRIDE === 0 || known.has(item.id))

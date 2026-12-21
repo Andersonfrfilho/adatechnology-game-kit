@@ -161,6 +161,9 @@ async function main() {
     // the frame times against the last main that passed here; the first run, or main unchanged, compares with itself (absolute targets in the report)
     const base = state.lastPassed && state.lastPassed !== sha ? state.lastPassed : sha
     results.push(run({ name: 'perf-gate', command: 'node', args: ['tools/gpu/perf-gate.mjs'], env: { ...quiet, PERF_GATE_BASE: base } }))
+    // the mannequin's heavy sweeps over every body, head, item and sequence (CI's push runs a sample, tests/helpers/full-sweep.ts; the assertions are the same, only the list walked changes)
+    // before room-explosion (hours long): the service's 8 h limit (the run of 12-21 took 7 h 33) must not cut it
+    results.push(run({ name: 'characters-full-sweep', command: 'pnpm', args: ['--filter', '@adatechnology/game-characters-three', 'exec', 'vitest', 'run', ...FULL_SWEEP_FILES], env: { ...quiet, CHARACTERS_FULL_SWEEP: '1' } }))
     // spec 008 B6: the physics of the house explosion against its budget, at 1x CPU (blocks) and at 2x, 4x and 6x (reported: the proxy for a weaker machine)
     // FRAME_PARTS=1 arms the explosion-frame gate (f0 and the frames after it, in the page's deadline mode) at the cost of a render per frame in the stage pass; a base in another mode is not compared and is rewritten
     // the base keeps the best of the passing nights (room-explosion-base.mjs): copying each night over it let a slow drift pass forever
@@ -193,9 +196,13 @@ async function main() {
   if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'frame-cost-kb', command: 'pnpm', args: ['--filter', '@adatechnology/cleanup-check-tool', 'exec', 'vitest', 'run', 'tests/frame-cost.test.ts'], env: { ...quiet, FRAME_COST_KB: '1' } }))
   // the ms of closing the fingers on a gun through a reload, judged (CI judges only the units of work, which are exact: the clock failed on a loaded runner; the test's header)
   if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'finger-wrap-ms', command: 'pnpm', args: ['--filter', '@adatechnology/game-weapons-three', 'exec', 'vitest', 'run', 'tests/finger-wrap-cost.test.ts'], env: { ...quiet, FINGER_WRAP_MS: '1' } }))
-  // the mannequin's heavy sweeps over every body, head, item and sequence (CI's push runs one body of each, tests/helpers/full-sweep.ts; the assertions are the same, only the list walked changes)
-  if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'characters-full-sweep', command: 'pnpm', args: ['--filter', '@adatechnology/game-characters-three', 'exec', 'vitest', 'run', ...FULL_SWEEP_FILES], env: { ...quiet, CHARACTERS_FULL_SWEEP: '1' } }))
   const failed = results.filter((result) => !result.ok)
+  // the other failures of the list fail most days (browser-checks, perf-gate, room-explosion); this one is new, so it gets its own line and notice
+  const sweep = failed.find((result) => result.name === 'characters-full-sweep')
+  if (sweep) {
+    note(`\n**CHARACTERS FULL SWEEP FAILED** (log: ${sweep.log}): a body, head, item or sequence the push's sample did not walk broke`)
+    notify('game-kit: mannequin full sweep FAILED', `see ${sweep.log}`)
+  }
   const status =failed.length ? `FAILED ${failed.map((result) => result.name).join(', ')}` : 'PASSED'
   writeFileSync(join(reportDir, 'STATUS'), `${status} ${sha}\n`)
   note(`\n**${status}**`)

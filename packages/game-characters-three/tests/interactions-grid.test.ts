@@ -19,7 +19,7 @@ import { GRID_ROW } from './helpers/mannequin-row'
  * What may fail: nothing, but for the debt written below (the failures this PR could not remove yet, by interaction): the count can only go down. Every failure is written to
  * `interactions-grid.log` beside this test (interaction, pair, check, frame, body, joint, value and limit).
  *
- * Mode: a push (CI) plays each interaction on ONE pair, the adult of the middle (average_m) with itself; the daily run (`tools/gpu/nightly-gpu.mjs`, `CHARACTERS_FULL_SWEEP=1`) plays every ordered
+ * Mode: a push (CI) plays each interaction on ONE pair, gynoid_m with itself (the pair the debt below is measured on); the daily run (`tools/gpu/nightly-gpu.mjs`, `CHARACTERS_FULL_SWEEP=1`) plays every ordered
  * pair of the representative set. The debt below is the set's, so a sample can only be under it; the assertions are the same (tests/helpers/full-sweep.ts).
  */
 const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ id: body.id, skeleton: pure.buildSkeleton(mannequinMeasuresOf(body)) })))
@@ -98,8 +98,7 @@ describe('interactions between bodies over the grid of bodies', () => {
    * through `checkPair`, the step `checkInteraction` takes for each pair; then one test per interaction holds the sum of its pairs to its debt, so the debt stays per interaction.
    */
   const ALL_PAIRS = BODIES.flatMap((a) => BODIES.map((b) => [`${a.id} x ${b.id}`, a, b] as const))
-  const MIDDLE = GRID_ROW.filter((body) => body.id === 'average_m').map((body) => ({ id: body.id, skeleton: pure.buildSkeleton(mannequinMeasuresOf(body)) }))[0]!
-  const PAIRS = sweptOver(ALL_PAIRS, [[`${MIDDLE.id} x ${MIDDLE.id}`, MIDDLE, MIDDLE] as const])
+  const PAIRS = sweptOver(ALL_PAIRS, ALL_PAIRS.filter(([name]) => name === 'gynoid_m x gynoid_m'))
   const lines: string[] = []
   describe.each([...pure.interaction.BODY_INTERACTIONS, ...pure.interaction.DUEL_INTERACTIONS].map((entry) => [entry.id, entry] as const))('"%s"', (id, entry) => {
     const failures: pure.interaction.InteractionFailure[] = []
