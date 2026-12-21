@@ -248,6 +248,8 @@ try {
   ]
   /** @type {string[]} */
   const failures = []
+  /** The player's frames after each contact (`playerDown` and the view): what the room played, in the index. @type {Record<string, unknown>} */
+  const falls = {}
   /** @type {Record<string, unknown>[]} */
   const eyeGaps = []
   for (const [index, { how, gait, expect, frames: times, walker: walkerExpect }] of process.env.OMBRO_ONLY === 'reacoes' || process.env.OMBRO_ONLY === 'fila' ? [] : PLAYER_CASES.entries()) {
@@ -363,8 +365,7 @@ try {
       }, how === 'lado' && !cross)
       const before = (await stats()).flow.playerBumps
       await resume()
-      const driving = how === 'lado' || how === 'atras' || how === 'frente'
-      if (driving) {
+      if (how === 'lado' || how === 'atras' || how === 'frente') {
         if (gait === 'correndo') await tab.keyboard.down('ShiftLeft')
         await tab.keyboard.down('KeyW')
       }
@@ -385,6 +386,21 @@ try {
       const name = `${String(5 + index * 2 + m).padStart(2, '0')}-jogador-${how}-${gait}-${mode === 'first' ? '1a' : '3a'}`
       /** @type {{ jolt: boolean, stumble: boolean, down: boolean }} */
       const seen = { jolt: false, stumble: false, down: false }
+      // the keys are let go at the contact (the room is held on its frame): the player does not keep running into the one it met, and a fall is the contact's, not the key's
+      const driving = how === 'lado' || how === 'atras' || how === 'frente'
+      if (driving) {
+        await tab.keyboard.up('KeyW')
+        if (gait === 'correndo') await tab.keyboard.up('ShiftLeft')
+      }
+      // where the two were and how fast the walker went at the contact (a contact the player did not make by running into it shows here)
+      const meeting = await run((/** @type {number} */ id) => {
+        const w = /** @type {Page} */ (/** @type {unknown} */ (window))
+        const one = /** @type {any} */ (w.__mannequin.street.flow.agents[id])
+        return { player: [...w.__testRoom.playerPosition], walker: [one.x, one.z], walkerV: [one.vx, one.vz], state: one.state }
+      }, hit ? hit.a : 0)
+      console.log(`esbarrao-ombro: ${how}/${gait}/${mode}: at the contact ${JSON.stringify(meeting)}, flow time ${hit?.time}`)
+      /** The player's fall as the room says it, frame by frame: seconds after the contact, `playerDown` (its phase: down, lying, rise...) and the first-person view's quaternion. @type {{ at: number, down: unknown, view: number[] }[]} */
+      const fall = []
       for (const [k, at] of times.entries()) {
         if (at > 0) await until((w, t) => w.__mannequin.street.stats.time >= t, t0 + at, 30000).catch(() => undefined)
         const one = await walker(hit ? hit.a : 0)
@@ -399,16 +415,16 @@ try {
         // the first-person eye against the walker's body: its distance to the walker's axis less the walker's shoulders (the street's radius, 0.22 m); under 0 the eye is inside the body
         const eyeGap = me.eye.length ? Math.hypot(me.eye[0] - one.x, me.eye[2] - one.z) - 0.22 : NaN
         if (mode === 'first') eyeGaps.push({ print: `${name}-${k + 1}`, eyeGap: +eyeGap.toFixed(3) })
-        if (mode === 'third') await debugCamera([(me.position[0] + one.x) / 2 + 2.6, 1.6, (me.position[2] + one.z) / 2 + (how === 'costas' ? 1.2 : -1.6)], [(me.position[0] + one.x) / 2, 1.0, (me.position[2] + one.z) / 2], 55)
+        fall.push({ at, down: me.down, view: me.view.map((v) => +v.toFixed(4)) })
+        // third person: the camera follows the player's capsule (beside it: from the south when it runs along the street, from the east when it runs across), whether it stands, lies or rises
+        if (mode === 'third' && driving) await debugCamera(how === 'lado' ? [me.position[0] + 3.4, 1.7, me.position[2]] : [me.position[0], 1.7, me.position[2] - 3.4], [me.position[0], 0.9, me.position[2]], 55)
+        else if (mode === 'third') await debugCamera([(me.position[0] + one.x) / 2 + 2.6, 1.6, (me.position[2] + one.z) / 2 + (how === 'costas' ? 1.2 : -1.6)], [(me.position[0] + one.x) / 2, 1.0, (me.position[2] + one.z) / 2], 55)
         else await frames()
         await shot(`${name}-${k + 1}.png`, `${how === 'lado' ? 'the player into a walker\'s shoulder' : how === 'atras' ? 'the player running into a walker\'s back' : how === 'frente' ? 'the player running head on into a walker' : 'a walker into the player\'s back'}, ${gait}, ${at} s after the contact, ${mode} person`, { kinds: hit?.kinds, energies: hit?.energies, closing: hit?.closing, walker: one.state, jolt: me.jolt, stumble: me.stumble, down: me.down, view: me.view.map((v) => +v.toFixed(4)), eyeGap: +eyeGap.toFixed(3) })
         await clearDebug()
         await resume()
       }
-      if (driving) {
-        await tab.keyboard.up('KeyW')
-        if (gait === 'correndo') await tab.keyboard.up('ShiftLeft')
-      }
+      falls[`${how}-${gait}-${mode}`] = { kinds: hit?.kinds, energies: hit?.energies, closing: hit?.closing, frames: fall }
       // what the player did, asserted: the flow's kind for it, and its body playing it (the jolt, the steps, down on the floor)
       const kind = hit?.kinds[1]
       const shown = kind === 'twist' ? seen.jolt : kind === 'stagger' ? seen.stumble : kind === 'fall' ? seen.down : true
@@ -480,6 +496,7 @@ try {
     }
   }
   report.eyeGaps = eyeGaps
+  report.falls = falls
   report.failures = failures
   await camera('third')
   await run(() => /** @type {Page} */ (/** @type {unknown} */ (window)).__mannequin.street.stop())
