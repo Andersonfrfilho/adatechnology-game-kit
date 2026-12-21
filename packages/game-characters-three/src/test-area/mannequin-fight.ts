@@ -271,6 +271,10 @@ export const createFight = (options: FightOptions): Fight => {
   let started = 0
   let contacts = 0
   let guarding = false
+  /** The strike a chained one blends from, still playing its way back (its own arc back to the guard, not a straight line from the pose it had), and its clock; null otherwise. */
+  let prev: pure.CompiledSequence | null = null
+  let prevAt = 0
+  let prevEnd = 0
 
   /** The second of the strike playing (on its own clock, from its `setup`) its window opens at: the next one may start. */
   const opens = (): number => opensAtOf(times!.contact - times!.start, times!.end - times!.start)
@@ -281,9 +285,16 @@ export const createFight = (options: FightOptions): Fight => {
     // from whatever the body does: the layer's own pose when it is on, else the weight's rise does the blending
     if (raw > 0.001) {
       from.set(pose)
+      // chained from a strike fully its own (no blend left in it), the blend is from that strike going on with its retraction: the hand that struck goes back the clip's way
+      prev = chained && fade >= 1 && clip && times ? clip : null
+      prevAt = times ? times.start + time : 0
+      prevEnd = times ? times.end : 0
       fade = 0
       fadeLength = state === 'strike' ? FIGHT_BLEND_CHAIN : FIGHT_BLEND_IN
-    } else fade = 1
+    } else {
+      fade = 1
+      prev = null
+    }
     clip = made
     times = strikeTimesOf(made.sequence)
     time = chained ? times.drive - times.start : 0
@@ -299,6 +310,7 @@ export const createFight = (options: FightOptions): Fight => {
       const t = state === 'strike' ? times!.start + Math.min(time, times!.end - times!.start - 1e-6) : time
       pure.samplePose(clip, t, target)
     }
+    if (prev) pure.samplePose(prev, Math.min(prevAt, prevEnd - 1e-6), from)
     const w = smoothstep(fade)
     for (let k = 0; k < pose.length; k++) pose[k] = from[k]! + (target[k]! - from[k]!) * w
   }
@@ -341,7 +353,9 @@ export const createFight = (options: FightOptions): Fight => {
       for (let k = 0; k < mask.length; k++) mask[k] = legs[k] ? legsShare : 1
       if (state === 'off') return
       time += dt
+      prevAt += dt
       fade = Math.min(1, fade + dt / fadeLength)
+      if (fade >= 1) prev = null
       raw = Math.min(1, Math.max(0, raw + (leaving ? -dt / FIGHT_BLEND_OUT : dt / FIGHT_BLEND_IN)))
       if (state === 'strike') {
         if (!contacted && time >= times!.contact - times!.start) {
