@@ -81,6 +81,8 @@ export type ActiveDoll = {
   readonly torque: Float64Array
   /** Per body: its capsule's radius (m). */
   readonly radius: Float64Array
+  /** Per body: its mass (kg). */
+  readonly mass: Float64Array
   readonly rigidBodies: number
   readonly joints3d: number
 }
@@ -165,6 +167,7 @@ export const createActiveDoll = (world: SeamWorld, skeleton: Skeleton, posed: Po
   const centre = new Float64Array(n * 3)
   const torque = new Float64Array(n)
   const radii = new Float64Array(n)
+  const masses = new Float64Array(n)
   const at = (joint: string): Vec3 => {
     const i = skeleton.index.get(joint)
     if (i === undefined) throw new Error(`active doll: no joint ${joint}`)
@@ -206,7 +209,7 @@ export const createActiveDoll = (world: SeamWorld, skeleton: Skeleton, posed: Po
       shape: { kind: 'capsule', halfHeight, radius },
       position: middle,
       rotation: q,
-      mass: m.segments[def.segment].mass * def.share,
+      mass: (masses[b] = m.segments[def.segment].mass * def.share),
       layer: 'character',
       angularDamping: 0.3,
       linearDamping: 0.05,
@@ -233,7 +236,7 @@ export const createActiveDoll = (world: SeamWorld, skeleton: Skeleton, posed: Po
     return { body, parent: def.parent, joint }
   })
   const made = world.createRagdoll({ parts, stabilize: true, solverSteps })
-  const doll: ActiveDoll = { skeleton, ragdoll: made.id, bodies: made.bodies, joints, bodyOf, local, centre, torque, radius: radii, rigidBodies: made.bodies.length, joints3d: made.joints.length }
+  const doll: ActiveDoll = { skeleton, ragdoll: made.id, bodies: made.bodies, joints, bodyOf, local, centre, torque, radius: radii, mass: masses, rigidBodies: made.bodies.length, joints3d: made.joints.length }
   placeActiveDoll(world, doll, posed)
   return doll
 }
@@ -251,6 +254,24 @@ export const placeActiveDoll = (world: SeamWorld, doll: ActiveDoll, posed: Posed
     const id = doll.bodies[b]!
     world.setPose(id, [posed.position[i * 3]! + P[0]!, posed.position[i * 3 + 1]! + P[1]!, posed.position[i * 3 + 2]! + P[2]!], [Q[0]!, Q[1]!, Q[2]!, Q[3]!], true)
     world.setVelocity(id, [0, 0, 0], [0, 0, 0])
+  }
+}
+
+/**
+ * Every body to where `posed` puts its joint, moving as the joint moved from `before` over `dt` seconds (each body's own speed, from its centre in both poses): a walking or running body
+ * hands its motion to the doll with no jump of pose or speed. The turn's speed is left out (the limbs' swing is slow beside the step).
+ */
+export const placeActiveDollMoving = (world: SeamWorld, doll: ActiveDoll, posed: PosedSkeleton, before: PosedSkeleton, dt: number): void => {
+  placeActiveDoll(world, doll, posed)
+  if (!(dt > 0)) return
+  for (let b = 0; b < doll.bodies.length; b++) {
+    const i = doll.joints[b]!
+    const cx = doll.centre[b * 3]!, cy = doll.centre[b * 3 + 1]!, cz = doll.centre[b * 3 + 2]!
+    rotate(P, 0, posed.orientation, i * 4, cx, cy, cz)
+    const nx = posed.position[i * 3]! + P[0]!, ny = posed.position[i * 3 + 1]! + P[1]!, nz = posed.position[i * 3 + 2]! + P[2]!
+    rotate(P, 0, before.orientation, i * 4, cx, cy, cz)
+    const bx = before.position[i * 3]! + P[0]!, by = before.position[i * 3 + 1]! + P[1]!, bz = before.position[i * 3 + 2]! + P[2]!
+    world.setVelocity(doll.bodies[b]!, [(nx - bx) / dt, (ny - by) / dt, (nz - bz) / dt], [0, 0, 0])
   }
 }
 

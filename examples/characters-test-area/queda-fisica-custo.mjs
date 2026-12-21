@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
 
-import { createActiveFall, getUpStartsOf, skeleton as pure } from '../../packages/game-characters/dist/index.js'
+import { createActiveFall, createClipFall, getUpStartsOf, skeleton as pure } from '../../packages/game-characters/dist/index.js'
 import { KIT_WORLD } from '../../packages/game-physics/dist/index.js'
 import { createJoltEngine } from '../../packages/game-physics-jolt/dist/index.js'
 
@@ -27,6 +27,16 @@ const adult = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.75, sex: 'male
 let t0 = performance.now()
 const starts = getUpStartsOf(adult)
 const startsMs = performance.now() - t0
+// the same starts for a body whose clips were solved elsewhere (a worker: `groundKeysKind`) and seeded: what the page pays on the frame now
+const seeded = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.75, sex: 'male', age: 30 }))
+for (const start of starts) pure.ground.seedGroundKeys(seeded, start.id, start.animation.keys)
+t0 = performance.now()
+getUpStartsOf(seeded)
+const seededStartsMs = performance.now() - t0
+// the fall clips of the bodies left out of the physics (solved here, as the worker would)
+for (const id of pure.fallClipIdsOf('shove')) void pure.ground.groundAnimationsOf(adult).find((a) => a.id === id)?.keys
+/** The page's policy after the fix: the 8 nearest bodies are dolls (light passes above 4), the rest fall by clip. */
+const PHYSICS_N = 8
 
 /** @param {number[]} values */
 const stats = (values) => {
@@ -43,13 +53,21 @@ const SOLVERS = { kit: { velocity: 20, position: 8 }, light: { velocity: 6, posi
  * @param {boolean} conscious
  * @param {keyof typeof SOLVERS} solver
  */
-const measure = async (count, conscious, solver) => {
+const measure = async (count, conscious, solver, policy = 'all') => {
   const engine = await createJoltEngine()
   const world = engine.createWorld(KIT_WORLD)
   world.createBody({ shape: { kind: 'box', half: [60, 0.5, 60] }, motion: 'static', position: [0, -0.5, 0], user: -1 })
   const posed = pure.createPosedSkeleton(adult)
   const side = Math.ceil(Math.sqrt(count))
-  const falls = Array.from({ length: count }, (_, i) => createActiveFall({ world, skeleton: adult, at: [(i % side) * 3, Math.floor(i / side) * 3], starts, solverSteps: SOLVERS[solver] }))
+  const dolls = policy === 'all' ? count : Math.min(count, PHYSICS_N)
+  const solverOf = policy === 'all' ? SOLVERS[solver] : dolls > 4 ? SOLVERS.light : SOLVERS.kit
+  const falls = Array.from({ length: dolls }, (_, i) => createActiveFall({ world, skeleton: adult, at: [(i % side) * 3, Math.floor(i / side) * 3], starts, solverSteps: solverOf }))
+  /** @type {any[]} */
+  const clips = []
+  for (let i = dolls; i < count; i++) {
+    const plan = pure.fallOf(adult, { direction: [0, i % 2 ? 1 : -1], cause: 'shove', energy: 1 })
+    if (plan) clips.push(createClipFall({ skeleton: adult, at: [(i % side) * 3, Math.floor(i / side) * 3], heading: 0, plan }))
+  }
   t0 = performance.now()
   falls.forEach((fall, i) => fall.push(i % 2 ? [0, 0, 160] : [0, 0, -160], conscious))
   const takeoverMs = (performance.now() - t0) / count
@@ -62,6 +80,7 @@ const measure = async (count, conscious, solver) => {
     for (let k = 0; k < STEPS_PER_FRAME; k++) {
       t0 = performance.now()
       for (const fall of falls) fall.beforeStep(STEP)
+      for (const clip of clips) clip.beforeStep(STEP)
       c += performance.now() - t0
       t0 = performance.now()
       world.step(STEP)
@@ -69,6 +88,7 @@ const measure = async (count, conscious, solver) => {
     }
     t0 = performance.now()
     for (const fall of falls) fall.pose(posed)
+    for (const clip of clips) clip.pose(posed)
     read.push(performance.now() - t0)
     step.push(s / STEPS_PER_FRAME)
     control.push(c)
@@ -76,7 +96,7 @@ const measure = async (count, conscious, solver) => {
   for (const fall of falls) fall.dispose()
   world.dispose()
   const frame = step.map((s, i) => s * STEPS_PER_FRAME + (control[i] ?? 0) + (read[i] ?? 0))
-  return { count, conscious, solver, takeoverMs: +takeoverMs.toFixed(3), stepMs: stats(step), controlMsPerFrame: stats(control), readMsPerFrame: stats(read), frameMs: stats(frame) }
+  return { count, conscious, solver, policy, dolls, clips: clips.length, takeoverMs: +takeoverMs.toFixed(3), stepMs: stats(step), controlMsPerFrame: stats(control), readMsPerFrame: stats(read), frameMs: stats(frame) }
 }
 
 /** Wasm memory taken by more dolls (Jolt's own count of its heap: total minus free; the slope over two counts is the size of one) and the JS heap they keep. */
@@ -116,16 +136,16 @@ const memory = async () => {
 const results = []
 for (let s = 0; s < samples; s++) {
   for (const count of COUNTS) {
-    for (const [conscious, solver] of /** @type {const} */ ([[true, 'kit'], [false, 'kit'], [true, 'light']])) {
+    for (const [conscious, solver, policy] of /** @type {const} */ ([[true, 'kit', 'all'], [false, 'kit', 'all'], [true, 'light', 'all'], [true, 'kit', 'nearest'], [false, 'kit', 'nearest']])) {
       const load = loadavg()[0] ?? 0
-      const row = await measure(count, conscious, solver)
+      const row = await measure(count, conscious, solver, policy)
       results.push({ sample: s, load1: +load.toFixed(2), ...row })
-      console.log(`sample ${s} load ${load.toFixed(1)}  ${String(count).padStart(2)} bodies ${conscious ? 'motors' : 'limp  '} ${solver.padEnd(5)}  step ${row.stepMs.mean.toFixed(2)} ms (p95 ${row.stepMs.p95.toFixed(2)})  frame ${row.frameMs.mean.toFixed(2)} ms (p95 ${row.frameMs.p95.toFixed(2)})  control ${row.controlMsPerFrame.mean.toFixed(2)}  read ${row.readMsPerFrame.mean.toFixed(2)}  takeover ${row.takeoverMs.toFixed(2)} ms/body`)
+      console.log(`sample ${s} load ${load.toFixed(1)}  ${String(count).padStart(2)} bodies ${conscious ? 'motors' : 'limp  '} ${solver.padEnd(5)} ${policy.padEnd(7)}  step ${row.stepMs.mean.toFixed(2)} ms (p95 ${row.stepMs.p95.toFixed(2)})  frame ${row.frameMs.mean.toFixed(2)} ms (p95 ${row.frameMs.p95.toFixed(2)})  control ${row.controlMsPerFrame.mean.toFixed(2)}  read ${row.readMsPerFrame.mean.toFixed(2)}  takeover ${row.takeoverMs.toFixed(2)} ms/body`)
     }
   }
 }
 const mem = await memory()
-console.log(`memory per doll: wasm ${mem.perDoll?.wasmBytes} B, js ${mem.perDoll?.jsBytes} B (gc ${mem.gcExposed ? 'on' : 'off: run with --expose-gc'}); ${mem.parts.rigidBodies} bodies, ${mem.parts.joints} joints; get-up starts solved in ${startsMs.toFixed(0)} ms`)
+console.log(`memory per doll: wasm ${mem.perDoll?.wasmBytes} B, js ${mem.perDoll?.jsBytes} B (gc ${mem.gcExposed ? 'on' : 'off: run with --expose-gc'}); ${mem.parts.rigidBodies} bodies, ${mem.parts.joints} joints; get-up starts solved in ${startsMs.toFixed(0)} ms, from seeded keys ${seededStartsMs.toFixed(1)} ms`)
 const file = join(out, `custo-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
-writeFileSync(file, JSON.stringify({ world: KIT_WORLD, stepsPerFrame: STEPS_PER_FRAME, frames: FRAMES, startsMs: +startsMs.toFixed(1), results, memory: mem, node: process.version }, null, 2))
+writeFileSync(file, JSON.stringify({ world: KIT_WORLD, stepsPerFrame: STEPS_PER_FRAME, frames: FRAMES, startsMs: +startsMs.toFixed(1), seededStartsMs: +seededStartsMs.toFixed(1), results, memory: mem, node: process.version }, null, 2))
 console.log(file)

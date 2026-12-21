@@ -106,3 +106,5 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_HORDAS_GPU) {
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_QUEDA_FISICA) await import('./queda-fisica.mjs')
 // its controls (keys and bench buttons, the numbers of the bench): 4 bodies shoved from the front, 16 and back to 1
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_QUEDA_FISICA) await import('./queda-fisica-controles.mjs')
+// the second round: the blast that throws, the sweeps, the forward ways, the faint, the blow to the stomach, the body that dies trying to get up, the blast in the crowd: .omc/queda-fisica/cenas
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_QUEDA_FISICA) await import('./queda-fisica-cenas.mjs')

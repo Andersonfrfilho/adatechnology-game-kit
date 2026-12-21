@@ -68,7 +68,8 @@ try {
   await tab.keyboard.press('Digit4')
   check((await api()).bodies === 16, 'key 4: 16 bodies')
   await tab.keyboard.press('ArrowDown')
-  check((await api()).stats.active === 16, 'shove from behind: 16 bodies in the ragdoll')
+  const sixteen = (await api()).stats
+  check(sixteen.active + sixteen.clip === 16 && sixteen.active <= 8, `shove from behind: 16 bodies down, ${sixteen.active} in physics (the nearest, at most 8) and ${sixteen.clip} by clip`)
   await tab.keyboard.press('Digit1')
   const back = await api()
   check(back.bodies === 1 && back.stats.active === 0, 'key 1: back to 1 body, standing, the others out of the world')

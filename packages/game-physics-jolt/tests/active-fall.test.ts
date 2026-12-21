@@ -13,19 +13,22 @@ const adult = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.75, sex: 'male
 const starts = getUpStartsOf(adult)
 
 /** Runs a fall to its end (standing or `seconds` out), frame by frame at 60 Hz over the kit's 120 Hz world; the lowest the head went and the state at the end. */
-const run = async (hit: 'push' | 'blast' | 'limp', seconds = 12): Promise<{ state: string; lowestHead: number; farthest: number; metrics: ReturnType<typeof createActiveFall>['metrics'] }> => {
+const run = async (hit: 'push' | 'blast' | 'limp' | 'sweep' | 'faint' | 'die', seconds = 12): Promise<{ state: string; lowestHead: number; farthest: number; metrics: ReturnType<typeof createActiveFall>['metrics'] }> => {
   const engine = await createJoltEngine()
   const world = engine.createWorld(KIT_WORLD)
   ground(world)
   const fall = createActiveFall({ world, skeleton: adult, at: [0, 0], starts })
   if (hit === 'blast') expect(fall.blast({ point: [0, 0.3, -2.5], energy: 0, tnt: 2, radius: 12 })).toBe(true)
+  else if (hit === 'sweep') fall.sweep('behind', true)
+  else if (hit === 'faint') fall.faint('back')
+  else if (hit === 'die') fall.riseAndDie()
   else fall.push([0, 0, -160], hit === 'push')
   const posed = pure.createPosedSkeleton(adult)
   const head = adult.index.get('head')!
   const pelvis = adult.index.get('pelvis')!
   let lowestHead = Infinity
   let farthest = 0
-  for (let t = 0; t < seconds && fall.state !== 'standing'; t += FRAME) {
+  for (let t = 0; t < seconds && fall.state !== 'standing' && !(hit === 'die' && fall.state === 'dead' && fall.metrics.restAt > 0 && t > 8); t += FRAME) {
     for (let s = 0; s < Math.round(FRAME / STEP); s++) {
       fall.beforeStep(STEP)
       world.step(STEP)
@@ -53,5 +56,29 @@ describe('active fall (prototype): a ragdoll driven to a pose, with a control on
     expect(farthest).toBeGreaterThan(1)
     expect(metrics.clip).not.toBe('')
     expect(state).toBe('standing')
+  }, 60_000)
+
+  it('the blast gives the doll the speed the kit gives the body (`knockOf` at the chest), spread over the parts by mass and distance', async () => {
+    const { metrics } = await run('blast')
+    expect(metrics.predictedSpeed).toBeGreaterThan(2)
+    expect(Math.abs(metrics.launchSpeed - metrics.predictedSpeed) / metrics.predictedSpeed).toBeLessThan(0.05)
+  }, 60_000)
+
+  it('a sweep from behind lands the hip first and the body gets up', async () => {
+    const { state, metrics } = await run('sweep')
+    expect(metrics.firstTouch).toBe('pelvis')
+    expect(state).toBe('standing')
+  }, 60_000)
+
+  it('a faint drops the body where it stood (the pelvis moves under half a metre)', async () => {
+    const { metrics } = await run('faint')
+    expect(metrics.restShiftM).toBeGreaterThanOrEqual(0)
+    expect(metrics.restShiftM).toBeLessThan(0.5)
+  }, 60_000)
+
+  it('a body that tries to get up and dies goes limp from the half kneel without a pop and stays down', async () => {
+    const { state, metrics } = await run('die', 16)
+    expect(state).toBe('dead')
+    expect(metrics.jumpDeg.dying ?? 0).toBeLessThan(15)
   }, 60_000)
 })
