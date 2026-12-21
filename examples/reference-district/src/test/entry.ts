@@ -25,7 +25,7 @@ const container = document.getElementById('app')
 if (!container) throw new Error('the page has no #app')
 const choice = parsePageChoice(location.search)
 const scripts = parseScripts(scriptsJson)
-const stressPlan = choice.isStress ? parseStressPlan(stressJson) : undefined
+const stressPlan = choice.isStress ? parseStressPlan(stressJson, choice.stressCase) : undefined
 const started = startDistrictSession(THREE, districtOptionsOf({ scripts, choice, container, ...(stressPlan ? { stress: stressOptionsOf(stressPlan) } : {}) }), {
   onStart: (district) => {
     window.__district = createProbe(district, choice, scripts, stressPlan)

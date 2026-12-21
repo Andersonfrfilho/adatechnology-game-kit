@@ -22,6 +22,8 @@ export type PageChoice = {
   readonly showWarnings: boolean
   /** `?cena=estresse`: the stress scene (data/recorte-1.stress.json) on the night of `pior`: the body still at its spot, the horde, the aircraft, the scripted shots and blasts. */
   readonly isStress: boolean
+  /** `&caso=curto`: the short isolated shots of the stress scene with the body still; the default is the five-minute script (`longo`). */
+  readonly stressCase: 'longo' | 'curto'
 }
 
 export const DEFAULT_SCENARIO: ScenarioId = 'tipico'
@@ -62,6 +64,7 @@ export function parsePageChoice(search: string): PageChoice {
     test: query.get('teste') === 'fuga' ? 'fuga' : undefined,
     showWarnings: query.get('avisos') !== '0',
     isStress,
+    stressCase: query.get('caso') === 'curto' ? 'curto' : 'longo',
   }
 }
 
@@ -82,7 +85,7 @@ export function zonesOfScript(script: Script): readonly string[] {
 export const yawToward = (from: { readonly x: number; readonly z: number }, to: { readonly x: number; readonly z: number }): number => Math.atan2(-(to.x - from.x), -(to.z - from.z))
 
 /** The options of the district for a scenario: the zombies, the weather and the hour the scripts file gives it, the start of the script's path looking along it. */
-export function districtOptionsOf({ scripts, choice, container, stress }: { readonly scripts: Scripts; readonly choice: PageChoice; readonly container: HTMLElement; readonly stress?: Pick<DistrictOptions, 'start' | 'hordeZones' | 'extraProps' | 'standPoles'> }): DistrictOptions {
+export function districtOptionsOf({ scripts, choice, container, stress }: { readonly scripts: Scripts; readonly choice: PageChoice; readonly container: HTMLElement; readonly stress?: Pick<DistrictOptions, 'start' | 'hordeZones' | 'extraProps' | 'standPoles' | 'zombies' | 'hordeReserve'> }): DistrictOptions {
   const settings = scripts.scenarios[choice.scenario]
   const script = scriptOf(scripts, choice.scenario)
   const [first, second] = script.path

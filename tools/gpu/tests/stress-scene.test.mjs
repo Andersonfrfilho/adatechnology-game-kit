@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { OUTSIDE, SYSTEM_GROUPS, freshPathOf, invalidReasonsOf, percentileOf, roundOrderOf, summaryOf, traceSliceOf } from '../stress-scene.mjs'
+import { OUTSIDE, SYSTEM_GROUPS, phaseSummariesOf, phaseTableOf, freshPathOf, invalidReasonsOf, percentileOf, roundOrderOf, summaryOf, traceSliceOf } from '../stress-scene.mjs'
 
 const LIMITS = { startLoad: 3, endLoad: 4, anyGpu: false }
 const INTEL = { renderer: 'ANGLE (Intel, Mesa Intel(R) Graphics (ARL), OpenGL 4.6)', tier: 'integrated' }
@@ -20,7 +20,7 @@ test('a round counts only on a quiet machine, the integrated GPU and an isolated
 })
 
 /** @param {number} frame @param {number} ms @param {Record<string, number>} [systems] @param {string[]} [actions] @returns {import('../stress-scene.mjs').StressFrame} */
-const frameOf = (frame, ms, systems = {}, actions = []) => ({ frame, t: frame / 30, ms, systems, queues: /** @type {Record<string, number>} */ (frame === 2 ? { 'queue:destruction.tubes': 3 } : {}), substeps: 2, droppedSeconds: 0, calls: 100 + frame, triangles: 1000, particles: frame, pieces: 0, fragments: 0, decals: 0, bodies: 10, activeBodies: 1, zombies: 2000, alive: true, actions })
+const frameOf = (frame, ms, systems = {}, actions = []) => ({ frame, t: frame / 30, ms, systems, queues: /** @type {Record<string, number>} */ (frame === 2 ? { 'queue:destruction.tubes': 3 } : {}), substeps: 2, droppedSeconds: 0, calls: 100 + frame, triangles: 1000, particles: frame, pieces: 0, fragments: 0, decals: 0, bodies: 10, activeBodies: 1, zombies: 2000, alive: true, px: 0, pz: 0, actions })
 
 test('the summary reads the worst frame, p99, the frames over 33 and 100 ms and each group at the worst frame', () => {
   const frames = [frameOf(0, 20, { desenho: 8 }), frameOf(1, 30, { desenho: 9 }), frameOf(2, 140, { desenho: 10, destruicao: 120 }, ['rpg7-poste']), frameOf(3, 40, { desenho: 9 })]
@@ -61,4 +61,11 @@ test('a report never writes over another, and the rounds alternate the pages', (
     rmSync(dir, { recursive: true })
   }
   assert.deepEqual(roundOrderOf(['a', 'b'], 2).map((entry) => entry.page), ['a', 'b', 'b', 'a'])
+})
+
+test('each phase is told apart: the frames whose second falls in it', () => {
+  const frames = [frameOf(15, 20), frameOf(30, 25), frameOf(45, 200, { destruicao: 190 }), frameOf(60, 30)]
+  const phases = phaseSummariesOf(frames, [{ id: 'a', from: 0, to: 1 }, { id: 'b', from: 1, to: 2 }], 33)
+  assert.deepEqual(phases.map((phase) => [phase.id, phase.frames, phase.worst, phase.over100]), [['a', 2, 25, 0], ['b', 2, 200, 1]])
+  assert.match(phaseTableOf(phases), /\| b \| 2 \| .* \| 200\.0 \| 1 \| 1 \| destruicao 190\.0/)
 })
