@@ -29,8 +29,31 @@ if (!chromium) {
 }
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
 const { page: tab } = opened
-/** @param {(...args: any[]) => any} fn @param {any} [arg] */
-const run = (fn, arg) => tab.evaluate(fn, arg)
+/**
+ * What the page exposes that this script reads, typed to the parts it uses (the room's `TestRoom` and the characters area's `window.__mannequin`).
+ * @typedef {{ x: number, y: number, z: number }} Xyz
+ * @typedef {{ getWorldPosition(out: Xyz): Xyz, position: Xyz & { constructor: new () => Xyz } }} Node
+ * @typedef {{ root: { position: Xyz, rotation: { y: number } }, eye(): Xyz, guard(on: boolean): boolean }} PlayAvatar
+ * @typedef {{
+ *   others: { id: string, x: number, z: number, yaw: number, pair: boolean }[], status: string, ready(): Promise<void>, avatar: PlayAvatar, cast(id: string, temperament: string): boolean,
+ *   kick(kind: string, lead?: boolean): boolean, setKickRoll(roll: (() => number) | null): void
+ * }} Play
+ * @typedef {{
+ *   select(id: string): void, ready(): Promise<void>, seek(t: number): void, durationOf(id: string): number, stage: { nodes: Map<string, Node>, setLayers(layers: Record<string, boolean>): void },
+ *   setRowPlays(on: boolean): void, setRowVisible(on: boolean): void, setStageVisible(on: boolean, row: boolean): void, setBody(id: string): void, turn(yaw: number): void, play: Play
+ * }} Mannequin
+ * @typedef {{
+ *   paused: boolean, resume(): void, pause(): void, update(dt: number): void, environment: { set(values: Record<string, number>): void }, bench(id: string): { act(action: string): void },
+ *   setCameraMode(mode: 'first' | 'third'): void, setDebugCamera(view: { position: number[], target: number[], fov: number } | null): void, look(eye: number[], target: number[]): void
+ * }} TestRoom
+ * @typedef {{ __testRoom: TestRoom, __mannequin: Mannequin }} RoomWindow
+ */
+/**
+ * Runs `fn` in the page with `arg`.
+ * @template T, A
+ * @param {(arg: A) => T | Promise<T>} fn @param {A} [arg] @returns {Promise<T>}
+ */
+const run = (fn, arg) => /** @type {Promise<T>} */ (tab.evaluate(fn, /** @type {A} */ (arg)))
 /** @type {string[]} */
 const strips = []
 const SIZE = 560
@@ -65,18 +88,18 @@ const compose = async (images, across, width) => {
 const strip = async (file, id, times, direction, height, span) => {
   const viewport = tab.viewportSize() ?? { width: 1600, height: 900 }
   const clip = { x: Math.round((viewport.width - SIZE) / 2), y: Math.round((viewport.height - SIZE) / 2), width: SIZE, height: SIZE }
-  await run(async (s) => { const m = /** @type {any} */ (window).__mannequin; m.select(s); await m.ready() }, id)
+  await run(async (s) => { const m = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin; m.select(s); await m.ready() }, id)
   /** @type {string[]} */
   const tiles = []
   for (const t of times) {
-    await run((at) => /** @type {any} */ (window).__mannequin.seek(at), t)
+    await run((at) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.seek(at), t)
     await tab.waitForTimeout(300)
-    const pelvis = await run(() => { const n = /** @type {any} */ (window).__mannequin.stage.nodes.get('pelvis'); const p = n.getWorldPosition(new n.position.constructor()); return [p.x, p.y, p.z] })
+    const pelvis = await run(() => { const n = /** @type {Node} */ (/** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.stage.nodes.get('pelvis')); const p = n.getWorldPosition(new n.position.constructor()); return [p.x, p.y, p.z] })
     const fov = 12
     const distance = span / 2 / Math.tan((fov * Math.PI) / 360)
     const length = Math.hypot(...direction)
     const target = [pelvis[0], height, pelvis[2]]
-    await run(([e, at, f]) => /** @type {any} */ (window).__testRoom.setDebugCamera({ position: e, target: at, fov: f }), [target.map((v, k) => v + (direction[k] / length) * distance), target, fov])
+    await run((/** @type {[number[], number[], number]} */ [e, at, f]) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setDebugCamera({ position: e, target: at, fov: f }), /** @type {[number[], number[], number]} */ ([target.map((v, k) => v + (direction[k] / length) * distance), target, fov]))
     await tab.waitForTimeout(500)
     tiles.push((await tab.screenshot({ clip })).toString('base64'))
   }
@@ -87,7 +110,7 @@ const strip = async (file, id, times, direction, height, span) => {
 }
 /** Times spread over a clip: `count` of them from 0 to its end (the end left out). @param {string} id @param {number} count @param {number} [from] @param {number} [to] */
 const spread = async (id, count, from = 0, to = 1) => {
-  const duration = await run(async (s) => { const m = /** @type {any} */ (window).__mannequin; m.select(s); await m.ready(); return m.durationOf(s) }, id)
+  const duration = await run(async (s) => { const m = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin; m.select(s); await m.ready(); return m.durationOf(s) }, id)
   return Array.from({ length: count }, (_, k) => duration * (from + ((to - from) * k) / count))
 }
 /** The play-mode print, saved and kept for the sheet. @param {string} file */
@@ -99,13 +122,13 @@ const shot = async (file) => {
 }
 /** @param {'first' | 'third'} mode */
 const camera = async (mode) => {
-  await run((m) => /** @type {any} */ (window).__testRoom.setCameraMode(m), mode)
+  await run((m) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setCameraMode(m), mode)
   await tab.waitForTimeout(500)
 }
 
 try {
   await run(() => {
-    const room = /** @type {any} */ (window).__testRoom
+    const room = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom
     const canvas = document.querySelector('canvas')
     const app = document.getElementById('app')
     if (app) for (const element of app.querySelectorAll('*')) if (element !== canvas && !element.contains(canvas)) /** @type {HTMLElement} */ (element).style.visibility = 'hidden'
@@ -113,83 +136,84 @@ try {
     room.environment.set({ nightFactor: 0, rain: 0, windX: 0, windZ: 0, windSpeed: 0, gust: 0, wetness: 0 })
   })
   await tab.waitForTimeout(2000)
-  await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setRowPlays(false); m.setRowVisible(false); m.setStageVisible(true, false); m.stage.setLayers({}) })
+  await run(() => { const m = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin; m.setRowPlays(false); m.setRowVisible(false); m.setStageVisible(true, false); m.stage.setLayers({}) })
 
   // ---- 1. the stage body, close up ---------------------------------------------------------------------------------------------------------------------------------------------
-  await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), 'average_m')
-  await run((y) => /** @type {any} */ (window).__mannequin.turn(y), 0)
+  await run((b) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.setBody(b), 'average_m')
+  await run((y) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.turn(y), 0)
   await strip('passo-lateral-homem-frente.png', 'side_step', await spread('side_step', 6), [0, 0.15, 1], 0.4, 1.35)
   await strip('corrida-lateral-homem-frente.png', 'side_run', await spread('side_run', 6), [0, 0.15, 1], 0.4, 1.35)
-  await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), 'child')
+  await run((b) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.setBody(b), 'child')
   await strip('rolamento-crianca-lado.png', 'roll_forward', Array.from({ length: 8 }, (_, k) => 1.7 + k * 0.12), [1, 0.1, 0], 0.4, 1.6)
   await strip('guarda-crianca.png', 'fight_guard', [0], [0, 0, 1], 0.75, 1.4)
-  await run((y) => /** @type {any} */ (window).__mannequin.turn(y), -Math.PI / 2)
+  await run((y) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.turn(y), -Math.PI / 2)
   await strip('guarda-crianca-lado.png', 'fight_guard', [0], [0, 0, 1], 0.75, 1.4)
-  await run((y) => /** @type {any} */ (window).__mannequin.turn(y), 0)
-  await run(() => /** @type {any} */ (window).__testRoom.setDebugCamera(null))
+  await run((y) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.turn(y), 0)
+  await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setDebugCamera(null))
 
   // ---- 2. the play mode: the side step in the guard, the side walk ----------------------------------------------------------------------------------------------------------------
-  await run(() => /** @type {any} */ (window).__testRoom.bench('mannequin_area').act('play'))
+  await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.bench('mannequin_area').act('play'))
   await run(async () => {
-    const play = /** @type {any} */ (window).__mannequin.play
+    const play = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play
     for (let i = 0; i < 600 && play.status.includes('montando'); i++) await new Promise((resolve) => setTimeout(resolve, 50))
     await play.ready()
   })
-  await run(() => { const play = /** @type {any} */ (window).__mannequin.play; for (const other of play.others) if (!other.pair) play.cast(other.id, 'untrained') })
+  await run(() => { const play = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play; for (const other of play.others) if (!other.pair) play.cast(other.id, 'untrained') })
   for (const [tag, guard] of /** @type {[string, boolean][]} */ ([['guarda', true], ['andando', false]])) {
     await camera('third')
-    await run((g) => /** @type {any} */ (window).__mannequin.play.avatar.guard(g), guard)
+    await run((g) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar.guard(g), guard)
     await tab.waitForTimeout(800)
     await tab.keyboard.down('KeyA')
     for (let k = 0; k < 4; k++) {
       await tab.waitForTimeout(180)
-      await run(() => /** @type {any} */ (window).__testRoom.pause())
+      await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.pause())
       // close, from the body's front and a little to its side, low: both legs and the feet on the floor
       await run(() => {
-        const w = /** @type {any} */ (window)
+        const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
         const root = w.__mannequin.play.avatar.root
         const yaw = root.rotation.y + 0.35
         w.__testRoom.setDebugCamera({ position: [root.position.x + Math.sin(yaw) * 2.4, 0.75, root.position.z + Math.cos(yaw) * 2.4], target: [root.position.x, 0.45, root.position.z], fov: 40 })
       })
       await tab.waitForTimeout(300)
       await shot(`3a-passo-lateral-${tag}-${k + 1}.png`)
-      await run(() => /** @type {any} */ (window).__testRoom.setDebugCamera(null))
-      await run(() => /** @type {any} */ (window).__testRoom.resume())
+      await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setDebugCamera(null))
+      await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.resume())
     }
     await camera('first')
     // the view down at the feet from where the eyes are: nearly straight down, 0.2 m ahead and 0.35 m to the left (the way A goes), past the trunk and the guard
     await run(() => {
-      const w = /** @type {any} */ (window)
+      const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
       const avatar = w.__mannequin.play.avatar
       const eye = avatar.eye()
       const yaw = avatar.root.rotation.y
       w.__testRoom.look([eye.x, eye.y, eye.z], [eye.x + Math.sin(yaw) * 0.2 + Math.cos(yaw) * 0.35, 0, eye.z + Math.cos(yaw) * 0.2 - Math.sin(yaw) * 0.35])
     })
     await tab.waitForTimeout(300)
-    await run(() => /** @type {any} */ (window).__testRoom.pause())
+    await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.pause())
     await shot(`1a-passo-lateral-${tag}.png`)
-    await run(() => /** @type {any} */ (window).__testRoom.resume())
+    await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.resume())
     await tab.keyboard.up('KeyA')
     await tab.waitForTimeout(600)
   }
-  await run(() => /** @type {any} */ (window).__mannequin.play.avatar.guard(false))
+  await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar.guard(false))
 
   // ---- 3. the sweep (J) on the old man, stepped frame by frame: the foot out to the side, then across in front, the leg straight and low --------------------------------------------
   await camera('third')
   await tab.waitForTimeout(1500)
   await run(() => {
-    const w = /** @type {any} */ (window)
-    const body = w.__mannequin.play.others.find((/** @type {any} */ other) => other.id === 'elder_m' && !other.pair)
+    const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
+    const body = w.__mannequin.play.others.find((other) => other.id === 'elder_m' && !other.pair)
     const eye = w.__mannequin.play.avatar.eye().y
+    if (!body) throw new Error('pe-apoio: no old man in the play mode')
     w.__testRoom.look([body.x + Math.sin(body.yaw) * 0.85, eye, body.z + Math.cos(body.yaw) * 0.85], [body.x, 0.4, body.z])
     w.__mannequin.play.setKickRoll(() => 0.01)
   })
   await tab.waitForTimeout(1500)
-  await run(() => { const w = /** @type {any} */ (window); w.__testRoom.pause(); w.__mannequin.play.kick('sweep') })
+  await run(() => { const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)); w.__testRoom.pause(); w.__mannequin.play.kick('sweep') })
   for (const [tag, count] of /** @type {[string, number][]} */ ([['1-recolhe', 7], ['2-varre', 6], ['3-contato', 8]])) {
-    await run((n) => { const room = /** @type {any} */ (window).__testRoom; room.resume(); for (let i = 0; i < n; i++) room.update(1 / 60); room.pause() }, count)
+    await run((n) => { const room = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom; room.resume(); for (let i = 0; i < n; i++) room.update(1 / 60); room.pause() }, count)
     await run(() => {
-      const w = /** @type {any} */ (window)
+      const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
       const me = w.__mannequin.play.avatar.root.position
       const yaw = w.__mannequin.play.avatar.root.rotation.y
       // from the player's left-front, low, at its feet
@@ -197,13 +221,13 @@ try {
     })
     await tab.waitForTimeout(500)
     await shot(`rasteira-${tag}-lado.png`)
-    await run(() => /** @type {any} */ (window).__testRoom.setDebugCamera(null))
+    await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setDebugCamera(null))
     await tab.waitForTimeout(300)
     await shot(`3a-rasteira-${tag}.png`)
   }
   await camera('first')
   await shot('1a-rasteira-contato.png')
-  await run(() => { const w = /** @type {any} */ (window); w.__mannequin.play.setKickRoll(null); w.__testRoom.resume() })
+  await run(() => { const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)); w.__mannequin.play.setKickRoll(null); w.__testRoom.resume() })
 
   writeFileSync(join(out, 'sheet.png'), Buffer.from(await compose(strips, false, 2400), 'base64'))
   if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)

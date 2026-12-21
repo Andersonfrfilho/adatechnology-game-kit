@@ -62,6 +62,8 @@ const ROUNDS = 3
 /** The share of the cycle over which a foot's place goes from the ankle's height (in swing) to the sole's lowest point (in contact), at its landing and at its lift. */
 const HOLD_RAMP = 0.06
 
+/** The soft minimum's scratch: one height per ring of a foot's sole, grown to the body's ring count (`Skeleton.support`) the first time a body has more. */
+let rings = new Float64Array(0)
 /** How soft the lowest point of a sole is taken, metres (`softLowest`). */
 const SOFT = 0.001
 /**
@@ -72,22 +74,20 @@ const SOFT = 0.001
 const softLowest = (skeleton: Skeleton, posed: PosedSkeleton, side: Side): number => {
   const { support } = skeleton
   const { orientation: q, position } = posed
-  if (RINGS.length < support.length / SUPPORT_STRIDE) RINGS = new Float64Array(support.length / SUPPORT_STRIDE)
+  if (rings.length < support.length / SUPPORT_STRIDE) rings = new Float64Array(support.length / SUPPORT_STRIDE)
   let lowest = Infinity
   let count = 0
   for (let r = 0; r < support.length; r += SUPPORT_STRIDE) {
     const j = support[r]!
     if (skeleton.defs[j]!.side !== side) continue
     const y = position[j * 3 + 1]! + rotatedY(q, j * 4, support[r + 1]!, support[r + 2]!, support[r + 3]!) - Math.hypot(rotatedY(q, j * 4, support[r + 4]!, support[r + 5]!, support[r + 6]!), rotatedY(q, j * 4, support[r + 7]!, support[r + 8]!, support[r + 9]!))
-    RINGS[count++] = y
+    rings[count++] = y
     if (y < lowest) lowest = y
   }
   let sum = 0
-  for (let k = 0; k < count; k++) sum += Math.exp(-(RINGS[k]! - lowest) / SOFT)
+  for (let k = 0; k < count; k++) sum += Math.exp(-(rings[k]! - lowest) / SOFT)
   return lowest - SOFT * Math.log(sum)
 }
-/** The soft minimum's scratch: one height per ring of a foot's sole, grown to the body's ring count (`Skeleton.support`) the first time a body has more. */
-let RINGS = new Float64Array(0)
 /** The y of the vector (x, y, z) turned by the unit quaternion at `q[o..o+3]`. */
 const rotatedY = (q: Float64Array, o: number, x: number, y: number, z: number): number => {
   const qx = q[o]!, qy = q[o + 1]!, qz = q[o + 2]!, qw = q[o + 3]!

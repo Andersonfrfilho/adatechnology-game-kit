@@ -96,7 +96,8 @@ const walkWith = async (keys: readonly string[], seconds = 3) => {
 
 /**
  * Plays `steps` (the keys held for so many frames each) on the player body `body` and answers how far a planted ankle slid at most (the ruler of `walkWith`, or with `scaled` the body's own: within
- * 4 mm times its stature over 1.76 m of the lowest its ankle went), how many plants there were, and the largest change of the side clip's weight in a frame. Measured from frame `from`.
+ * 4 mm times its stature over 1.76 m of the lowest its ankle went), how many plants there were, the largest change of the side clip's weight in a frame, and the share of the frames with both
+ * ankles over the band (the body in the air). Measured from frame `from`.
  */
 const script = async (steps: readonly { readonly keys: readonly string[]; readonly frames: number }[], body?: string, scaled = false, from = 40) => {
   const h = open()
@@ -156,7 +157,10 @@ const script = async (steps: readonly { readonly keys: readonly string[]; readon
     })
     if (first !== null && worst > 0) slides.push(worst)
   })
-  return { slide: Math.max(0, ...slides), plants: slides.length, jump, stature }
+  const lows = heights.map((list) => (scaled ? Math.min(...list) : 0.073 * avatar.root.scale.y))
+  const band = 0.004 * (scaled ? share : 1)
+  const airborne = heights[0]!.filter((y, k) => y >= lows[0]! + band && heights[1]![k]! >= lows[1]! + band).length / Math.max(1, heights[0]!.length)
+  return { slide: Math.max(0, ...slides), plants: slides.length, jump, stature, airborne }
 }
 
 describe('the player body goes sideways', () => {
@@ -206,20 +210,37 @@ describe('the player body goes sideways', () => {
 
   // A to D and back every 18 and every 6 frames (0.3 and 0.1 s): the sideways clip turns over to the other side's through a cross-fade, its weight never jumps (under 0.4 a frame), and no planted foot
   // slides more than it did before the travel's mean was left unnormalized. Every 18 frames: main read 18.9 cm by this ruler (17.0 to 17.9 now; the first fix 27.4, the weight jumping 1.0 in a frame as the
-  // mean went through zero). Every 6 frames the ruler sees the last 8 frames only: main read 0.15 cm because its side weight sagged to 0.7 and the feet were in the air; now the side clip stays and the
-  // planted foot of a body jerked left and right every 0.1 s reads 2.0 to 3.3 cm, so the bar there is 4 cm, above main's (said in the review's answer, 2026-12-20)
+  // mean went through zero). Every 6 frames, 40 frames of A then 16 turns, all of them measured: main read 21.9 cm with half the frames in the air (its side weight sagged and the feet hung); now 11.4 cm
+  // with 2 frames of 96 in the air. The 11 cm left are a debt (2026-12-20): a body jerked left and right every 0.1 s has its feet turned over by the clip faster than they can step, the cure a reversal
+  // that plants the lead foot and pushes off it
   it.each([
-    ['every 18 frames', 18, 0.19],
-    ['every 6 frames', 6, 0.04],
-  ] as const)('A and D in turn %s: the side clip turns over without a jump, the planted foot no worse than before', async (_name, every, bar) => {
-    const run = await script(Array.from({ length: 8 }, (_, i) => ({ keys: [i % 2 ? 'KeyD' : 'KeyA'], frames: every })))
+    ['every 18 frames', [], 18, 8, 0.19],
+    ['every 6 frames', [{ keys: ['KeyA'], frames: 40 }], 6, 16, 0.12],
+  ] as const)('A and D in turn %s: the side clip turns over without a jump, the feet on the floor, the planted foot no worse than before', async (_name, lead, every, turns, bar) => {
+    const run = await script([...lead, ...Array.from({ length: turns }, (_, i) => ({ keys: [i % 2 ? 'KeyD' : 'KeyA'], frames: every }))])
     expect(run.jump).toBeLessThan(0.4)
+    expect(run.airborne).toBeLessThanOrEqual(0.05)
     expect(run.slide).toBeLessThanOrEqual(bar)
   }, SLOW)
 
+  // the stop out of the side step at every phase of its cycle (A held 40 to 82 frames, a cycle every 0.72 s): the room stops the body dead with its feet where the clip had them, up to 0.64 m apart, and the
+  // cross-fade into the rest slid them up to 22.4 cm (main 1.3 to 6.4, its feet hanging over much of it); the feet now step to the rest one after the other (`SETTLE_STEP`): 1.3 to 2.9 cm. The bar is 7 cm,
+  // main's level
+  it.each(Array.from({ length: 8 }, (_, k) => 40 + 6 * k))('stopping after %i frames of A: the feet step together, no planted foot slides over 7 cm', async (frames) => {
+    const run = await script(
+      [
+        { keys: ['KeyA'], frames },
+        { keys: [], frames: 60 },
+      ],
+      undefined,
+      false,
+      frames,
+    )
+    expect(run.slide).toBeLessThanOrEqual(0.07)
+  }, SLOW)
+
   // going on to the left after a stop: the cross-fade from the feet together into the side step's clip at its first key (its stance at its widest) slid both planted feet 22 cm (the review's 23.6; main
-  // 4.2); the start from standing now takes the phase the clip lifts its lead foot at. Measured from the start again (frame 90). The stop itself is not held here: the cross-fade from the side step into
-  // the rest slides the feet by how wide the stance was at that frame (4 to 28 cm by the phase; main too), a debt: a stop that closes the feet first
+  // 4.2); the start from standing now takes the phase the clip lifts its lead foot at. Measured from the start again (frame 90; the stop is the test above)
   it('going on with A after a stop: the planted foot slides no more than 4.2 cm', async () => {
     const run = await script(
       [

@@ -153,6 +153,20 @@ const TRAVEL_THROUGH = 0.3
 const TRAVEL_FROM = 0.08
 /** The seconds the weight of the sideways clip follows its share of the travel over: it comes in and goes out, and a reversal turns it over, in about a quarter of a second, never a jump. */
 const SIDE_FADE = 0.08
+/**
+ * The stop out of a sideways gait: the room stops the body dead, and the feet were where the side clip had them, up to 0.64 m apart; cross-faded to the rest they slid up to 22 cm over the
+ * floor (reviewer, 2026-12-20). A body closes a wide stance by stepping: each foot in turn rises and steps to its place in the rest while the other stands, `SETTLE_STEP` seconds each (the CMU
+ * walking turns of `stepping.ts` swing a foot 0.23 to 0.58 s over a turn; a closing step is short, and both are done in half a second, before a body that goes on again half a second later is still
+ * stepping). A foot already within `SETTLE_NEAR` metres of its place does not step.
+ */
+const SETTLE_STEP = 0.22
+const SETTLE_NEAR = 0.02
+/** The share of a settle step at each end over which the foot only rises off its place or comes down onto it (as the side gait's swing). */
+const SETTLE_HELD = 0.2
+/** The knee's extra bend at the middle of a settle step, degrees, the hip's flexion and the ankle's dorsiflexion half of it each (the shank stays upright, the sole level): the foot rises about 5 cm. */
+const SETTLE_KNEE = 40
+/** Frames the body stood still (its feet moved less than `TRAVEL_FROM`) with the sideways clip in before the settle starts: one is a reversal's turning point. */
+const SETTLE_STILL = 2
 
 /**
  * Whether a body went backwards by this step of its feet (`moved`, metres) facing `yaw` (its root's `rotation.y`: the front is +z turned by it): the step's share along the front
@@ -486,6 +500,25 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let fromRest = false
   /** The share to the left of the last step the feet took (`travelOf`): through a reversal the mean has no direction, and the side is this step's. */
   let stepLeft = 0
+  /** The stop out of a sideways gait (`SETTLE_STEP`): the legs as the body stopped, the feet that step in their order, the seconds since; and the frames the body has stood still. */
+  let settle: { readonly frozen: Float64Array; readonly order: readonly ('L' | 'R')[]; t: number } | null = null
+  let still = 0
+  const settleSlots = (['L', 'R'] as const).map((s) => {
+    const all: number[] = []
+    for (const base of ['hip', 'knee', 'ankle', 'toes']) {
+      const i = skeleton.index.get(`${base}${s}`)
+      if (i !== undefined) for (let k = 0; k < skeleton.slotCount[i]!; k++) all.push(skeleton.slot[i]! + k)
+    }
+    return { all, hip: pure.poseSlot(skeleton, `hip${s}`, 'flexion'), knee: pure.poseSlot(skeleton, `knee${s}`, 'flexion'), ankle: pure.poseSlot(skeleton, `ankle${s}`, 'dorsiflexion') }
+  })
+  /** The pelvis' own angles and its shift along the floor: they turn both feet about it, so they go to the rest with the last settle step, the standing foot then near the pelvis (a turn moves it least). */
+  const settlePelvis = [0, 2, ...Array.from({ length: skeleton.slotCount[pelvis]! }, (_, k) => skeleton.slot[pelvis]! + k)]
+  /** Each ankle's place in the rest, from the pelvis (x, z): where a settle step puts it. */
+  const restAnkles = (() => {
+    const at = pure.createPosedSkeleton(skeleton)
+    pure.poseSkeleton(skeleton, rest, at, false)
+    return ankles.map((a) => [at.position[a * 3]! - at.position[pelvis * 3]!, at.position[a * 3 + 2]! - at.position[pelvis * 3 + 2]!] as const)
+  })()
   const sidePose = pure.createPose(skeleton)
   let lowFoot = -1
   let stepped: 'left' | 'right' | null = null
@@ -709,8 +742,26 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           travel.left += (way.left - travel.left) * follow
           stepLeft = way.left
         }
+        still = way ? 0 : still + 1
       }
       feet = { x: root.position.x, z: root.position.z }
+      // the body stopped with the sideways clip in: its feet step to the rest one after the other (`SETTLE_STEP`); moving again, jumping or crouching takes the pose from where the settle has it
+      if (settle && (still === 0 || air?.committed || move || (choice.id !== 'idle' && choice.id !== 'walk' && choice.id !== 'run'))) {
+        settle = null
+        from.set(pose)
+        fade = 0
+        fadeSeconds = CROSS_FADE
+      } else if (!settle && still >= SETTLE_STILL && sideWeight > 0.5 && !air?.committed && !move) {
+        // the foot higher off the floor steps first (it is lifting already), then the other; one already at its place stays
+        const order = ([0, 1] as const)
+          .filter((k) => {
+            const a = ankles[k]! * 3
+            return Math.hypot(posed.position[a]! - posed.position[pelvis * 3]! - restAnkles[k]![0], posed.position[a + 2]! - posed.position[pelvis * 3 + 2]! - restAnkles[k]![1]) > SETTLE_NEAR
+          })
+          .sort((a, b) => posed.position[ankles[b]! * 3 + 1]! - posed.position[ankles[a]! * 3 + 1]!)
+          .map((k) => (k === 0 ? 'L' : 'R') as 'L' | 'R')
+        settle = { frozen: Float64Array.from(pose), order, t: 0 }
+      }
       // an upright gait whose travel is across the body's front blends in the sideways clip of the same pace (the phase is shared: the left foot lands at 0 in both)
       let side: pure.CompiledSequence | null = null
       let sideOffset = 0
@@ -774,6 +825,29 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
       const w = smoothstep(fade)
       for (let k = 0; k < pose.length; k++) pose[k] = from[k]! + (target[k]! - from[k]!) * w
+      if (settle) {
+        settle.t += dt
+        const done = settle.t / SETTLE_STEP
+        for (const s of ['L', 'R'] as const) {
+          const slots = settleSlots[s === 'L' ? 0 : 1]!
+          const n = settle.order.indexOf(s)
+          // a foot that does not step goes to the rest over the whole settle (it is within `SETTLE_NEAR` of its place)
+          const u = n < 0 ? Math.min(1, done / Math.max(1, settle.order.length)) : Math.min(1, Math.max(0, done - n))
+          const share = smoothstep(Math.min(1, Math.max(0, n < 0 ? u : (u - SETTLE_HELD) / (1 - 2 * SETTLE_HELD))))
+          for (const k of slots.all) pose[k] = settle.frozen[k]! + (rest[k]! - settle.frozen[k]!) * share
+          if (n >= 0 && u > 0 && u < 1) {
+            const bend = SETTLE_KNEE * Math.sin(Math.PI * u) ** 2
+            pose[slots.knee] = pose[slots.knee]! + bend
+            pose[slots.hip] = pose[slots.hip]! + bend / 2
+            pose[slots.ankle] = pose[slots.ankle]! + bend / 2
+          }
+        }
+        const last = Math.max(0, settle.order.length - 1)
+        const turn = smoothstep(Math.min(1, Math.max(0, settle.order.length === 0 ? done : done - last)))
+        for (const k of settlePelvis) pose[k] = settle.frozen[k]! + (rest[k]! - settle.frozen[k]!) * turn
+        // the steps made and the rest's own cross-fade over: the legs are the clip's again
+        if (done >= Math.max(1, settle.order.length) && choice.id === 'idle' && fade >= 1) settle = null
+      }
       let lids = 0
       let weightOfAction = 0
       if (source) {

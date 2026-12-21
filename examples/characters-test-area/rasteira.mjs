@@ -31,7 +31,9 @@ const { page: tab } = opened
  * @typedef {{ x: number, y: number, z: number }} Xyz
  * @typedef {{ position: Xyz, rotation: { y: number } }} Placed
  * @typedef {{ landed: number, missed: number, trips: number, falls: number, dodged: number, blocked: number }} KickCounts
- * @typedef {{ root: Placed, eye(): Xyz, guard(on: boolean): boolean, aimed: { shortBy: number } | null }} PlayAvatar
+ * @typedef {Xyz & { clone(): Vec }} Vec
+ * @typedef {{ getWorldPosition(out: Vec): Vec }} Node
+ * @typedef {{ root: Placed, eye(): Vec, guard(on: boolean): boolean, aimed: { shortBy: number } | null, mannequin: { nodes: Map<string, Node> } }} PlayAvatar
  * @typedef {{
  *   others: { id: string, x: number, z: number, yaw: number, pair: boolean }[], status: string, ready(): Promise<void>, avatar: PlayAvatar, cast(id: string, temperament: string): boolean,
  *   kick(kind: string, lead?: boolean): boolean, setKickRoll(roll: (() => number) | null): void, fight: { strike: string | null, kicks: KickCounts },
@@ -168,13 +170,18 @@ try {
       if (contact) {
         await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setDebugCamera(null))
         await run((/** @type {'first'} */ m) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setCameraMode(m), 'first')
-        // the view down at the old man's feet from where the eyes are: the sweeping foot in it
-        await run((id) => {
+        // the view from the eyes at the sweeping foot (the ankle farther from the body's root) and past it at the old man's feet: looked at straight down at the old man, the player's own
+        // hip, bent over the sweep, filled the view (reviewer, 2026-12-20)
+        await run(() => {
           const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
-          const body = w.__mannequin.play.others.find((other) => other.id === id)
-          const eye = w.__mannequin.play.avatar.eye()
-          if (body) w.__testRoom.look([eye.x, eye.y, eye.z], [body.x, 0.05, body.z])
-        }, TARGET)
+          const avatar = w.__mannequin.play.avatar
+          const eye = avatar.eye()
+          const root = avatar.root.position
+          const feet = ['ankleL', 'ankleR'].map((id) => avatar.mannequin.nodes.get(id)?.getWorldPosition(eye.clone()))
+          const foot = feet.reduce((a, b) => (!a || (b && Math.hypot(b.x - root.x, b.z - root.z) > Math.hypot(a.x - root.x, a.z - root.z)) ? b : a), undefined)
+          const at = avatar.eye()
+          if (foot) w.__testRoom.look([at.x, at.y, at.z], [foot.x, foot.y, foot.z])
+        })
         await run(() => { const room = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom; room.resume(); room.update(0); room.pause() })
         await tab.waitForTimeout(400)
         await shot('1a-rasteira-contato.png')
