@@ -1010,6 +1010,8 @@ export class Visuals {
     // (the meshes read last first out: a burst on one pole keeps its reader, the oldest beyond `TUBE_READERS` lets go of its own, CLAUDE.md §8)
     const at = this.tubeReaders.indexOf(mv)
     if (at >= 0) this.tubeReaders.splice(at, 1)
+    // a mesh whose reader went with it (a severed piece gone, `severMesh`) frees its place
+    for (let i = this.tubeReaders.length - 1; i >= 0; i--) if (this.tubeReaders[i]!.tubeReader === undefined) this.tubeReaders.splice(i, 1)
     this.tubeReaders.push(mv)
     while (this.tubeReaders.length > TUBE_READERS) delete this.tubeReaders.shift()!.tubeReader
     const known = mv.tubeReader

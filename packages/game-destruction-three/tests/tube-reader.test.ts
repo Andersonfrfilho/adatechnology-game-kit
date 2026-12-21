@@ -95,7 +95,7 @@ describe('the readers of tubes asked are kept for the poles read last only (CLAU
       delete mv.pendingTube
     }
     const kept = poles.filter((mv) => mv.tubeReader !== undefined)
-    expect(kept.length).toBeLessThanOrEqual(4)
+    expect(kept.length).toBe(4)
     expect(kept).toEqual(poles.slice(-kept.length))
   })
 })
