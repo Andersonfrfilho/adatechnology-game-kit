@@ -424,9 +424,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       startBlend(walker, BLEND_IN)
     } else if (reaction.outcome.kind === 'fall') {
       const side = reaction.outcome.side
-      // a blow's fall is limp, as a knockout's (never the lying down of a sweep, never the shove's open arms); a bump's is a shove's
-      const limp = reaction.limp === true && pure.fallReady(clips.skeleton, 'knockout')
-      const plan = limp ? pure.fallOf(clips.skeleton, { ...reaction.request, cause: 'knockout' }) : pure.fallReady(clips.skeleton, 'bump', side) ? pure.fallOf(clips.skeleton, reaction.request) : null
+      // a blow's fall is limp, as a knockout's (never the lying down of a sweep, never the shove's open arms): while its clips are not back there is no plan (it stumbles below), never a shove's fall; a bump's is a shove's
+      const plan = reaction.limp === true ? (pure.fallReady(clips.skeleton, 'knockout') ? pure.fallOf(clips.skeleton, { ...reaction.request, cause: 'knockout' }) : null) : pure.fallReady(clips.skeleton, 'bump', side) ? pure.fallOf(clips.skeleton, reaction.request) : null
       if (plan) {
         walker.down = { plan, phase: 'fall', t: 0, from: Float64Array.from(walker.shown) }
         const fall = downClipOf(clips, plan.down).animation.duration / plan.rate

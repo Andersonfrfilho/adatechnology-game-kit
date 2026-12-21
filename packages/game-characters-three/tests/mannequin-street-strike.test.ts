@@ -24,20 +24,23 @@ const REACH = 1.2
 const CONE = (35 * Math.PI) / 180
 
 /** A street of one walker at rest, the player 0.8 m in front of it looking at it (the room's yaw 0 looks down -z: the player is at +z of the walker). */
-const laid = async (drawn = false): Promise<{ street: ReturnType<typeof createMannequinStreet>; frame: (seconds: number) => void; player: { x: number; z: number; yaw: number }; away: { x: number; z: number; yaw: number }; dispose: () => void }> => {
+const laid = async (drawn = false, withhold = false): Promise<{ street: ReturnType<typeof createMannequinStreet>; frame: (seconds: number) => void; player: { x: number; z: number; yaw: number }; away: { x: number; z: number; yaw: number }; dispose: () => void }> => {
   const world = (await createJoltEngine()).createWorld(KIT_WORLD)
   world.createBody({ shape: { kind: 'box', half: [60, 0.5, 60] }, motion: 'static', position: [0, -0.5, 0], user: -1 })
   const loop = createPhysicsLoop(world)
+  // a body of its own whose limp fall clips the worker has not solved yet (`withhold`: their keys never come back)
+  const fresh = new Map<string, pure.Skeleton>()
   const street = createMannequinStreet({
     THREE: () => THREE,
     scene: () => new THREE.Scene(),
     physics: () => loop,
     grid: GRID_ROW,
-    skeletonOf: skeletonOfBody,
+    skeletonOf: withhold ? (body) => (fresh.get(body.id) ?? (fresh.set(body.id, pure.buildSkeleton(mannequinMeasuresOf(body))), fresh.get(body.id)!)) : skeletonOfBody,
     animationOf: (skeleton, id) => [...pure.bodyAnimationsOf(skeleton), ...pure.ground.groundAnimationsOf(skeleton)].find((animation) => animation.id === id),
-    solve: (_kind, _input, here, wanted, apply, settled) =>
+    solve: (_kind, input, here, wanted, apply, settled) =>
       setTimeout(() => {
-        if (wanted()) apply(here())
+        const clip = (input as { clip?: string }).clip
+        if (wanted() && !(withhold && clip?.startsWith('knockout_'))) apply(here())
         settled()
       }, 0),
     player: () => null,
@@ -171,6 +174,21 @@ describe('a blow of the player on a walker of the street', () => {
     expect([...clips].every((clip) => clip.startsWith('knockout_'))).toBe(true)
     expect(clips.has('lie_down')).toBe(false)
     expect(inAttention).toBe(0)
+    run.dispose()
+  }, 240_000)
+
+  it('while the limp clips are not back a blow never falls as a shove does: no shove_fall_ and no lie_down, it stumbles', async () => {
+    const run = await laid(true, true)
+    const walker = run.street.flow!.agents[0]!
+    walker.yaw = 0
+    expect(run.street.strike({ ...kickBlowOf('sweep', 'foot'), player: run.player, reach: REACH, angle: CONE })?.kind).toBe('fall')
+    const clips = new Set<string>()
+    for (let f = 0; f < 60 * 4; f++) {
+      run.frame(1 / 60)
+      const down = run.street.walker(0)?.down
+      if (down) clips.add(down.split(':')[0]!)
+    }
+    expect([...clips]).toEqual([])
     run.dispose()
   }, 240_000)
 })

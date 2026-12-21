@@ -2986,7 +2986,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     hits++
     lastHit = `street ${struck.id}`
     // a blow it shrugged off reached it, but did not land
-    if (struck.kind !== 'none') landedOn()
+    if (struck.kind && struck.kind !== 'none') landedOn()
     return true
   }
   /** A strike reached its contact: the body in reach reacts where it stands (answered at the blow's set-up, or from the cached staging; not cached yet: asked for, no reaction this time). */
