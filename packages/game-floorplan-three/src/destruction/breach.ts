@@ -1099,13 +1099,22 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       return walls
     }
 
-    /** What makes three link another program for a shell: the wall material's kind, key, texture, colours, faces, blending and fog, and the mesh's shadow. The units' programs are the same in every house. */
+    /**
+     * What makes three link another program for a shell: the wall material's kind, key, each map it holds (`map`, `normalMap`, `bumpMap`...), colours, faces, blending,
+     * `alphaTest`, `flatShading`, `dithering`, `toneMapped` and fog, the attributes of the wall's geometry as the probe copies them (name and size: `uv`, a colour of 3 or 4
+     * channels, `normal`) and the mesh's shadow. The units' programs are the same in every house.
+     */
     function warmUpKey(): string | null {
       if (released) return null
       const kinds = new Set<string>()
       for (const [base, it] of cuttableWalls()) {
-        const m = base as THREE_NS.Material & { map?: unknown; vertexColors?: boolean; fog?: boolean }
-        kinds.add([m.type, m.customProgramCacheKey?.() ?? '', !!m.map, m.vertexColors === true, m.side, m.transparent, m.fog === true, it.mesh.castShadow, it.mesh.receiveShadow].join('|'))
+        const m = base as THREE_NS.Material & Record<string, unknown>
+        const maps = Object.keys(m).filter((name) => (name === 'map' || name.endsWith('Map')) && !!m[name]).sort()
+        const attributes = Object.entries(it.mesh.geometry.attributes).map(([name, attr]) => `${name}${attr.itemSize}`).sort()
+        kinds.add([
+          m.type, m.customProgramCacheKey?.() ?? '', maps.join(','), m.vertexColors === true, m.side, m.transparent, (m.alphaTest as number) > 0, m.flatShading === true,
+          m.dithering === true, m.toneMapped !== false, m.fog === true, attributes.join(','), it.mesh.castShadow, it.mesh.receiveShadow,
+        ].join('|'))
       }
       return kinds.size === 0 ? null : `breach:${[...kinds].sort().join(';')}`
     }

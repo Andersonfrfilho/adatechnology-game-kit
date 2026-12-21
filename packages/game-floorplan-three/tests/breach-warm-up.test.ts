@@ -105,3 +105,33 @@ describe.each(['sobrado', 'casaA', 'mercado', 'media_terrea_moderna'])('the brea
     probes.dispose()
   })
 })
+
+describe('the dedupe key of the breach warm-up', () => {
+  const keyOf = (template: string) => activeHouse(template).source.key!()
+
+  it('differs between houses whose walls link other programs, and is the same between equal houses', () => {
+    const keys = new Map(['sobrado', 'casaA', 'mercado', 'media_terrea_moderna'].map((template) => [template, keyOf(template)]))
+    expect(keys.get('mercado')).not.toBe(keys.get('sobrado'))
+    expect(new Set(keys.values()).size).toBeGreaterThan(1)
+    expect(keyOf('sobrado')).toBe(keys.get('sobrado'))
+  })
+
+  it('differs for the same material when the geometry the probe copies has no uv or has a colour of 4 channels', () => {
+    const base = activeHouse('sobrado')
+    const plain = base.source.key!()
+    const meshesOf = (house: typeof base.house) => {
+      const found: Mesh[] = []
+      house.group.traverse((object) => { if ((object as Mesh).isMesh === true) found.push(object as Mesh) })
+      return found
+    }
+    const noUv = activeHouse('sobrado')
+    for (const mesh of meshesOf(noUv.house)) mesh.geometry.deleteAttribute('uv')
+    expect(noUv.source.key!()).not.toBe(plain)
+    const rgba = activeHouse('sobrado')
+    for (const mesh of meshesOf(rgba.house)) {
+      const position = mesh.geometry.getAttribute('position')
+      mesh.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.count * 4), 4))
+    }
+    expect(rgba.source.key!()).not.toBe(plain)
+  })
+})
