@@ -136,12 +136,12 @@ export const EXAMPLES = [
   },
   {
     name: 'characters-test-area',
-    title: 'Área de personagens',
-    summary: 'Os 13 tipos de morto-vivo e as profissões como corpos que a sala atinge: cada um tem o modelo de dano por segmento (corte na junta, osso quebrado que balança, perna que manca e rasteja, cabeça que mata, granada por raio), colete e capacete, ferimentos, olhos que brilham e o andar de cada tipo. Fileira de tiro com cinco corpos para a penetração e uma multidão instanciada de até mil. A bancada troca o modelo de penetração, a regra de morte, o golpe (calibres, facão, machado, granada a 1, 3 e 6 m), a proteção, o momento do zumbi e a pose, morde até virar (acelerado) e liga cápsulas, juntas, vetores de velocidade e só os olhos.',
-    controls: 'Mesmos controles da sala de testes · a bancada tem o golpe, a proteção, o modelo de penetração e as ações curar, matar, morder e pôr 100 ou 1000 na multidão (leste)',
+    title: 'Área do boneco',
+    summary: 'O boneco anatômico, único corpo desta sala: uma fileira de bonecos dos extremos (altura, idade, gordura, músculo) e um palco onde roda uma animação do catálogo, com as camadas de leitura (pele, músculos, ossos). Jogando, o boneco é o corpo do jogador entre os outros: golpes, chutes, defesa, esquiva, empurrão, nocaute, luta entre dois bonecos, esbarrões numa rua de pedestres, deitar e rastejar, canhoto e destro, e as interações de dois bonecos (aceno, aperto de mão, conversa).',
+    controls: 'Mesmos controles da sala de testes · 1-5 golpes, 6-8 interações, 9 quem age · K e J chutes · botão direito guarda · C agacha e deita · Shift+L luta · Shift+H canhoto/destro · a bancada troca a animação, o corpo e as camadas',
     url: 'characters-test-area/',
     ready: 'window.__testRoom && window.__charactersReport',
-    setup: `(() => { const r = window.__testRoom; for (let t = 0; t < 1.2; t += 0.02) r.update(0.02); r.look([0, 5.5, 13], [0, 0.6, 3]); r.update(0.02) })()`,
+    setup: `(() => { const r = window.__testRoom; for (let t = 0; t < 1.2; t += 0.02) r.update(0.02) })()`,
     areas: [],
   },
   {
