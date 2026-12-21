@@ -3,6 +3,7 @@ import { createFightVitals } from '@adatechnology/game-player'
 import type { FightVitals } from '@adatechnology/game-player'
 
 import type { Mannequin } from '../mannequin'
+import { fallRiseClipIdsOf, handedFallOf } from './mannequin-fall-rise'
 import { aimWeightOf, naturalSpeedOf } from './mannequin-avatar'
 import type { MannequinBody } from './mannequin-bodies'
 import { GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
@@ -241,7 +242,8 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       breath: i * 1.3,
     }
     for (const id of STEP_IDS(lead)) corner.clips.want(id)
-    for (const clip of pure.fallClipIdsOf('knockout')) askGround(skeleton, clip)
+    // the knockout's clips, its one-leg rises with the leg of the corner's strong side ahead (`mannequin-fall-rise.ts`)
+    for (const clip of fallRiseClipIdsOf(['knockout'], pure.handednessOfLead(lead))) askGround(skeleton, clip)
     for (const clip of kickClipsOf(lead)) askKick(skeleton, clip)
     return corner
   }
@@ -350,7 +352,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         const corner = corners[event.who]!
         const request: pure.FallRequest = { direction: event.direction, cause: 'knockout', energy: 1 }
         const seed = pure.fallSeedOf(request, `${corner.who.body.id}#${++falls}`)
-        const plan = pure.fallReady(corner.who.skeleton, 'knockout') ? pure.fallOf(corner.who.skeleton, request, seed) : null
+        const plan = pure.fallReady(corner.who.skeleton, 'knockout') ? pure.fallOf(corner.who.skeleton, handedFallOf(request, pure.handednessOfLead(corner.lead), corner.vitals.tiredness()), seed) : null
         log.push(`${corner.who.body.id}: ${event.cause === 'stun' ? 'KO' : 'KO (saúde)'}`)
         if (!plan) continue
         const skeleton = corner.who.skeleton

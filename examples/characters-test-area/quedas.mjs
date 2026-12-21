@@ -36,6 +36,8 @@ if (!chromium) {
  */
 const SCENES = [
   { tag: 'rasteira', note: 'sweep from behind: the feet go out, down on the left side, the arm takes it; rise from the side', request: { cause: 'sweep', direction: [0, 1], outcome: 'complete' }, fall: [0.1, 0.25, 0.35, 0.45, 0.55, 0.7, 1.0], rise: [2.3, 2.74, 3.45, 3.86, 4.06, 4.47, 7.15] },
+  // the sweep's fall every 0.05 s, to print in profile (QUEDAS_VIEW=left): the support knee gives before the body goes down (review, 2026-12-21)
+  { tag: 'rasteira-perfil', note: 'sweep from behind, every 0.05 s: the support knee bends as the feet go out', request: { cause: 'sweep', direction: [0, 1], outcome: 'complete' }, fall: Array.from({ length: 12 }, (_, i) => +(0.05 + i * 0.05).toFixed(2)), rise: [], only: true },
   { tag: 'rasteira-frente', note: 'sweep from in front: the feet go out ahead, down on the back, the arms slap the floor; rise from the back', request: { cause: 'sweep', direction: [0, -1], outcome: 'complete' }, fall: [0.1, 0.25, 0.35, 0.45, 0.55, 0.7, 1.0], rise: [2.55, 2.99, 3.7, 4.11, 4.31, 4.72, 7.4] },
   { tag: 'nocaute-costas', note: 'knockout from the guard onto the back; rise from the back', request: { cause: 'knockout', direction: [0, -1] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [2.55, 2.99, 3.7, 4.11, 4.31, 4.72, 7.4] },
   { tag: 'nocaute-lado', note: 'knockout from the guard onto the left side; rise from the side', request: { cause: 'knockout', direction: [1, -0.2] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [2.3, 2.74, 3.45, 3.86, 4.06, 4.47, 7.15] },
@@ -89,16 +91,17 @@ const fixAnchor = async () => {
     return { x: root.position.x, z: root.position.z, yaw: root.rotation.y }
   })
 }
-/** A debug camera 3 m off the body's right side (QUEDAS_VIEW=front: 3 m in front of it), at the height of a standing chest, looking at the place it fell. */
-const front = process.env.QUEDAS_VIEW === 'front'
+/** A debug camera 3 m off the body's right side (QUEDAS_VIEW=front: 3 m in front of it; QUEDAS_VIEW=left: off its left side, the profile of a fall to the left), at the height of a standing chest, looking at the place it fell. */
+const viewFrom = process.env.QUEDAS_VIEW ?? 'right'
 const sideView = () =>
   run(
-    ([a, ahead]) => {
+    ([a, from]) => {
       const w = /** @type {any} */ (window)
-      const position = ahead ? [a.x + Math.sin(a.yaw) * 3, 1.0, a.z + Math.cos(a.yaw) * 3] : [a.x - Math.cos(a.yaw) * 3, 1.0, a.z + Math.sin(a.yaw) * 3]
+      const side = from === 'left' ? -1 : 1
+      const position = from === 'front' ? [a.x + Math.sin(a.yaw) * 3, 1.0, a.z + Math.cos(a.yaw) * 3] : [a.x - side * Math.cos(a.yaw) * 3, 1.0, a.z + side * Math.sin(a.yaw) * 3]
       w.__testRoom.setDebugCamera({ position, target: [a.x, 0.55, a.z], fov: 50 })
     },
-    [anchor, front],
+    [anchor, viewFrom],
   )
 /** Prints of this moment, the room held: the side view close, then the first person. @param {string} tag @param {string} note */
 const moment = async (tag, note) => {
