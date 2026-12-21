@@ -104,3 +104,5 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_HORDAS_GPU) {
 }
 // the physical-fall prototype (poc/queda-fisica, `?queda=fisica`): a shove and a blast on an active ragdoll, six moments each, third person and side: .omc/queda-fisica/shots
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_QUEDA_FISICA) await import('./queda-fisica.mjs')
+// its controls (keys and bench buttons, the numbers of the bench): 4 bodies shoved from the front, 16 and back to 1
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_QUEDA_FISICA) await import('./queda-fisica-controles.mjs')

@@ -2,7 +2,7 @@
 // `CharactersArea.loadInto(room)` loads it and opens its area (`mannequin_area`, whichever `?area=` the page is given). The old characters module (13 undead, the professions,
 // their scenarios and checks) is not on this page: `src/characters-module.js` keeps its factory for the pages that still use it.
 import { AGE_PRESETS } from '@adatechnology/game-characters-people'
-import { MANNEQUIN_AREA_ID, QUEDA_FISICA_AREA_ID, createMannequinTestModule, createQuedaFisicaModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
+import { MANNEQUIN_AREA_ID, QUEDA_FISICA_AREA_ID, createMannequinTestModule, createQuedaFisicaModule, quedaFisicaHelp, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
 import { wallPiece } from '@adatechnology/game-floorplan-three'
 import { attachStreetStretch } from '@adatechnology/game-kit-scene/stretch'
 import { createArsenal } from '@adatechnology/game-weapons'
@@ -27,6 +27,7 @@ export function loadInto(room, options = {}) {
     const queda = createQuedaFisicaModule({ locale: lang })
     const report = room.loadModule(queda)
     Object.assign(globalThis, { __quedaFisica: queda.quedaFisica })
+    room.addKeyHelp?.(quedaFisicaHelp(lang))
     room.openArea(QUEDA_FISICA_AREA_ID)
     return report
   }
