@@ -3,15 +3,18 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { HAIR_STYLES, createMannequin, hairCutOf } from '../src/mannequin'
+import { sweptOver } from './helpers/full-sweep'
 
 /**
  * The hair never goes under the skin (CLAUDE.md section 13): not only its vertices but every point of its faces stands off the skull of the head as drawn by at least the gap the
  * shell is built with (2 mm), for children of every age, both sexes and the extremes of build, in every cut and with the head neutral, back and to the side. The faces
  * of the shell are flat between their vertices and the skull is round: where the hairline steps down at the temple the rows of two neighbouring columns are tens of millimetres
  * apart, and a face across them was a chord under the skull that showed the skin through the hair as two drops (worst on a child, whose head is the smallest).
+ * Mode: a push (CI) measures ONE body (average M, the adult of the middle) in every cut; the daily run (`tools/gpu/nightly-gpu.mjs`, `CHARACTERS_FULL_SWEEP=1`) measures the six, same assertions
+ * (tests/helpers/full-sweep.ts).
  */
 const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, poseSlot } = pure
-const BODIES = [
+const ALL_BODIES = [
   { name: 'child of the area (6, 1.10 m, build 0.72)', stature: 1.1, sex: 'male', age: 6, build: 0.72 },
   { name: 'toddler (3)', stature: 0.95, sex: 'male', age: 3, build: 1 },
   { name: 'girl of 12', stature: 1.5, sex: 'female', age: 12, build: 1.2 },
@@ -19,6 +22,7 @@ const BODIES = [
   { name: 'average F', stature: 1.63, sex: 'female', age: 30, build: 1 },
   { name: 'short thin F', stature: 1.4, sex: 'female', age: 30, build: 0.75 },
 ] as const
+const BODIES = sweptOver(ALL_BODIES, [ALL_BODIES[3]])
 const STYLES = HAIR_STYLES.filter((style) => style !== 'none')
 /** The head's poses in degrees of the neck and head joints (their ranges are +-30 and +-15 of flexion and of lateral flexion): neutral, back, forward and to each side. */
 const POSES: readonly (readonly [string, Readonly<Record<string, number>>])[] = [

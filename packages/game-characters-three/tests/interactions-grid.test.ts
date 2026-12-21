@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { mannequinMeasuresOf } from '../src/testing'
+import { sweptOver } from './helpers/full-sweep'
 import { GRID_ROW } from './helpers/mannequin-row'
 
 /**
@@ -17,6 +18,9 @@ import { GRID_ROW } from './helpers/mannequin-row'
  *
  * What may fail: nothing, but for the debt written below (the failures this PR could not remove yet, by interaction): the count can only go down. Every failure is written to
  * `interactions-grid.log` beside this test (interaction, pair, check, frame, body, joint, value and limit).
+ *
+ * Mode: a push (CI) plays each interaction on ONE pair, the adult of the middle (average_m) with itself; the daily run (`tools/gpu/nightly-gpu.mjs`, `CHARACTERS_FULL_SWEEP=1`) plays every ordered
+ * pair of the representative set. The debt below is the set's, so a sample can only be under it; the assertions are the same (tests/helpers/full-sweep.ts).
  */
 const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ id: body.id, skeleton: pure.buildSkeleton(mannequinMeasuresOf(body)) })))
 /**
@@ -93,7 +97,9 @@ describe('interactions between bodies over the grid of bodies', () => {
    * One test per ordered pair (a run of a whole interaction holds the worker for a minute and more on CI, past the 60 s vitest gives its own RPC: "Timeout calling onTaskUpdate"),
    * through `checkPair`, the step `checkInteraction` takes for each pair; then one test per interaction holds the sum of its pairs to its debt, so the debt stays per interaction.
    */
-  const PAIRS = BODIES.flatMap((a) => BODIES.map((b) => [`${a.id} x ${b.id}`, a, b] as const))
+  const ALL_PAIRS = BODIES.flatMap((a) => BODIES.map((b) => [`${a.id} x ${b.id}`, a, b] as const))
+  const MIDDLE = GRID_ROW.filter((body) => body.id === 'average_m').map((body) => ({ id: body.id, skeleton: pure.buildSkeleton(mannequinMeasuresOf(body)) }))[0]!
+  const PAIRS = sweptOver(ALL_PAIRS, [[`${MIDDLE.id} x ${MIDDLE.id}`, MIDDLE, MIDDLE] as const])
   const lines: string[] = []
   describe.each([...pure.interaction.BODY_INTERACTIONS, ...pure.interaction.DUEL_INTERACTIONS].map((entry) => [entry.id, entry] as const))('"%s"', (id, entry) => {
     const failures: pure.interaction.InteractionFailure[] = []
@@ -107,7 +113,7 @@ describe('interactions between bodies over the grid of bodies', () => {
     })
 
     it('every pair of the representative set: no more failures than the debt', () => {
-      expect(pairs).toBe(BODIES.length * BODIES.length)
+      expect(pairs).toBe(PAIRS.length)
       lines.push(`${id}: ${pairs} pairs, ${frames} frames, ${failures.length} failures`, ...failures.map(pure.interaction.failureLine))
       writeFileSync(join(__dirname, 'interactions-grid.log'), `${lines.join('\n')}\n`)
       expect(failures.length, failures.slice(0, 12).map(pure.interaction.failureLine).join('\n')).toBeLessThanOrEqual(DEBT[id] ?? 0)

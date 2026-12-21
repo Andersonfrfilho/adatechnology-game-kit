@@ -21,6 +21,17 @@ import { gpuLockIsFree, judgePushes, readProcesses } from './push-guard.mjs'
 import { assertNightlyBuildsItsOwnPage, baseSkipReportOf, trySaveBase } from './room-explosion-base.mjs'
 import { parseSummaryLines } from './suite-runner.mjs'
 
+/** The files of game-characters-three that walk every body, head, item or sequence only when CHARACTERS_FULL_SWEEP=1 (tests/helpers/full-sweep.ts); a push runs one of each. */
+const FULL_SWEEP_FILES = [
+  'tests/mannequin-ground.test.ts',
+  'tests/mannequin-no-overlap.test.ts',
+  'tests/interactions-grid.test.ts',
+  'tests/outfit-interpenetration.test.ts',
+  'tests/mannequin-hair-skull.test.ts',
+  'tests/sweep/aim-grab-sweep.test.ts',
+  'tests/sweep/hand-grip-sweep.test.ts',
+  'tests/sweep/hand-orientation-sweep.test.ts',
+]
 /** The explosives the daily run times in the room (`room-explosion`): the C4 keeps the report and base names it always had, the others get theirs. */
 const NIGHTLY_EXPLOSIVES = /** @type {const} */ (['c4', 'm67'])
 
@@ -182,6 +193,8 @@ async function main() {
   if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'frame-cost-kb', command: 'pnpm', args: ['--filter', '@adatechnology/cleanup-check-tool', 'exec', 'vitest', 'run', 'tests/frame-cost.test.ts'], env: { ...quiet, FRAME_COST_KB: '1' } }))
   // the ms of closing the fingers on a gun through a reload, judged (CI judges only the units of work, which are exact: the clock failed on a loaded runner; the test's header)
   if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'finger-wrap-ms', command: 'pnpm', args: ['--filter', '@adatechnology/game-weapons-three', 'exec', 'vitest', 'run', 'tests/finger-wrap-cost.test.ts'], env: { ...quiet, FINGER_WRAP_MS: '1' } }))
+  // the mannequin's heavy sweeps over every body, head, item and sequence (CI's push runs one body of each, tests/helpers/full-sweep.ts; the assertions are the same, only the list walked changes)
+  if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'characters-full-sweep', command: 'pnpm', args: ['--filter', '@adatechnology/game-characters-three', 'exec', 'vitest', 'run', ...FULL_SWEEP_FILES], env: { ...quiet, CHARACTERS_FULL_SWEEP: '1' } }))
   const failed = results.filter((result) => !result.ok)
   const status =failed.length ? `FAILED ${failed.map((result) => result.name).join(', ')}` : 'PASSED'
   writeFileSync(join(reportDir, 'STATUS'), `${status} ${sha}\n`)

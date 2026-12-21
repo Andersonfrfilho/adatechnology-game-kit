@@ -83,7 +83,8 @@ The suites that open the whole test room (`test-room`, `scene`, `cost`, `leak`) 
 `main`, not on every push: `tools/gpu/nightly-gpu.mjs` checks out the newest `origin/main` in `~/.cache/adatechnology-game-kit/nightly-worktree`, waits
 until the machine is idle and on the charger, builds it and runs them under the GPU lock, comparing the frame times with the last `main` that passed on
 this machine. Each run writes `~/Documents/personal/adatechnology-game-kit-shots/nightly/YYYY-MM-DD/` (`summary.md`, one log per step, `STATUS`) and a
-failure raises a desktop notice. From the main checkout:
+failure raises a desktop notice. The same run walks the mannequin's heavy sweeps over every body, head, item and sequence (`characters-full-sweep` step: `CHARACTERS_FULL_SWEEP=1`, files listed
+in `FULL_SWEEP_FILES` of `nightly-gpu.mjs`); a push's CI runs the same tests on one sample (`packages/game-characters-three/tests/helpers/full-sweep.ts`). From the main checkout:
 
 ```sh
 sh tools/gpu/systemd/install-nightly.sh       # turn it on: user systemd timer, every day at 04:30 (a missed run runs at the next boot)

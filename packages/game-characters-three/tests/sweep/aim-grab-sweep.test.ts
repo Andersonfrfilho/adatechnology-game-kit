@@ -5,19 +5,21 @@
  * junto da caixa do item. Montado à mão pelo teste, o item perdia campos que a página tem (a vassoura sem `supportGripDistance`, 2026-12-07): a varredura passava e a página não.
  * Um cabo de vassoura deitado tem 2,4 cm: a mira tem de cair nele, não no centro da caixa (que é chão).
  * O que ainda falha fica em `aim-grab-known.json` com a causa medida, e a lista só diminui. Medir só uma parte: `SWEEP_IDS=broom,broomstick`, ou `SWEEP_FROM=<n> SWEEP_LIMIT=30`.
+ * Quanto roda: o push (CI) roda 1 de cada 16 itens mais os da lista conhecida; a rodada diária (`tools/gpu/nightly-gpu.mjs`, `CHARACTERS_FULL_SWEEP=1`) roda o catálogo inteiro, com as mesmas asserções (tests/helpers/full-sweep.ts).
  */
 import { createGoodsItems, GOODS_ITEMS, goodsText } from '@adatechnology/game-items-goods'
 import { createItemsTestModule } from '@adatechnology/game-items-three'
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
+import { itemsSwept } from '../helpers/full-sweep'
 import { frames, settle, setup } from '../support/hand-measure'
 import known from './aim-grab-known.json'
 
 const FROM = Number(process.env.SWEEP_FROM ?? 0)
 const LIMIT = Number(process.env.SWEEP_LIMIT ?? Infinity)
 const ONLY = process.env.SWEEP_IDS?.split(',')
-const holdable = GOODS_ITEMS.filter((item) => !ONLY || ONLY.includes(item.id)).filter((item) => (item.size as readonly number[]).every((side) => side > 0)).slice(FROM, FROM + LIMIT)
+const holdable = itemsSwept(GOODS_ITEMS.filter((item) => !ONLY || ONLY.includes(item.id)).filter((item) => (item.size as readonly number[]).every((side) => side > 0)).slice(FROM, FROM + LIMIT), new Set(Object.keys(known.ids)))
 
 /** The eye above and behind the point it aims at (m): a player standing over a thing on the floor, looking down at it. */
 const EYE_ABOVE = 1.55

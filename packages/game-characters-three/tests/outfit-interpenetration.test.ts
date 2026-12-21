@@ -6,10 +6,13 @@ import { wearSlotsOf } from '@adatechnology/game-items'
 
 import { createPlayerAvatar, type OutfitSlot } from '../src'
 import { TUCK_CLEARANCE } from '../src/player/outfit-tuck'
+import { sweptOver } from './helpers/full-sweep'
 
 /**
  * What is worn never goes through the body or through what else is worn, for the whole catalogue: the hair stays under every head covering, the arms of every pair of
  * glasses stay off every head, every shoe stays inside every trouser leg. Measured on the drawn triangles: a ray from the middle of the part through each point.
+ * Mode: a push (CI) measures ONE head (seed 4242, the man of the middle) with every hair style and every catalogue item; the daily run (`tools/gpu/nightly-gpu.mjs`, `CHARACTERS_FULL_SWEEP=1`)
+ * measures every head, same assertions (tests/helpers/full-sweep.ts).
  */
 
 type Avatar = ReturnType<typeof createPlayerAvatar>
@@ -18,7 +21,8 @@ type Row = (typeof GOODS_ITEMS)[number]
 const HAIR = 0x2a1e16
 const HAIR_STYLES = ['short', 'bun', 'long', 'buzz', 'bald', 'afro'] as const
 /** Bodies with different heads: the drawn head width and height come from the seed, and the woman's head is smaller. */
-const HEADS = [{ seed: 4242 }, { seed: 7, fem: true }, { seed: 91 }] as const
+const ALL_HEADS = [{ seed: 4242 }, { seed: 7, fem: true }, { seed: 91 }] as const
+const HEADS = sweptOver(ALL_HEADS, [ALL_HEADS[0]])
 /** Every head with every hair style, then with the hair styles the crown is measured under: the cases of the hair sweeps, one `it` each. */
 const HEAD_STYLES = HEADS.flatMap((head) => HAIR_STYLES.map((style) => ({ head, style })))
 const CROWN_HEAD_STYLES = HEADS.flatMap((head) => (['short', 'bun', 'afro'] as const).map((style) => ({ head, style })))
@@ -168,7 +172,7 @@ describe('hair beside a piece standing on a covering (10.19a)', () => {
 })
 
 /** The heads a covering is measured on: the three above and seed 1, whose drawn head is the smallest of the defaults. */
-const COVERED_HEADS = [{ seed: 1 }, ...HEADS] as const
+const COVERED_HEADS = sweptOver([{ seed: 1 }, ...ALL_HEADS] as const, [ALL_HEADS[0]])
 const COVERED_HEAD_STYLES = COVERED_HEADS.flatMap((head) => HAIR_STYLES.map((style) => ({ head, style })))
 const SKIN_HEAD_STYLES = COVERED_HEADS.flatMap((head) => (['short', 'afro'] as const).map((style) => ({ head, style })))
 

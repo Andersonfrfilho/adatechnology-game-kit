@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
+import { sweptOver } from './helpers/full-sweep'
 import { CHILD_PRESET, MANNEQUIN_ROW } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
 
@@ -18,6 +19,8 @@ const SAMPLES = 32
  * Stage and row never share space (the owner saw the walking body pass through a standing one: the stage stood at the origin, inside the middle body of the row), and the
  * whole row plays the sequence in place, so no body's sweep may enter a neighbour's. The box of each body is swept over the whole of every demo sequence (the union of its
  * boxes at every sample), as drawn: the world box of the meshes.
+ * Mode: a push (CI) puts one body on the stage (average_m) and plays every 8th sequence (and the walk); the daily run (`tools/gpu/nightly-gpu.mjs`, `CHARACTERS_FULL_SWEEP=1`) puts both bodies
+ * on the stage and plays every sequence, same assertions (tests/helpers/full-sweep.ts).
  */
 describe('mannequin area: no body enters another over any sequence', () => {
   const container = document.createElement('div')
@@ -47,11 +50,13 @@ describe('mannequin area: no body enters another over any sequence', () => {
     return swept
   }
 
+  const SEQUENCES = sweptOver(module.sequenceIds, module.sequenceIds.filter((id, at) => at % 8 === 0 || id === 'walk'))
+
   // one test per sequence: the whole row is skinned at every sample, twice, and a synchronous test of all of them (63-65 s on CI after the groin's chains and thigh contact,
   // groin.ts, 2026-12-15) held the worker past vitest's 60 s RPC timeout ("Timeout calling onTaskUpdate", an unhandled error that fails the run with every test green)
-  it.each(module.sequenceIds.map((id) => [id] as const))('the stage body never meets a row body, whichever body is on the stage: %s', async (id) => {
+  it.each(SEQUENCES.map((id) => [id] as const))('the stage body never meets a row body, whichever body is on the stage: %s', async (id) => {
     const meetings: string[] = []
-    for (const body of [MANNEQUIN_ROW[0]!.id, 'average_m' as const]) {
+    for (const body of sweptOver([MANNEQUIN_ROW[0]!.id, 'average_m' as const], ['average_m' as const])) {
       const [stage, ...row] = await sweep(id, body)
       row.forEach((rowBox, i) => {
         if (rowBox.intersectsBox(stage!)) meetings.push(`${id} / stage ${body} meets row ${MANNEQUIN_ROW[i]!.id}`)
@@ -61,7 +66,7 @@ describe('mannequin area: no body enters another over any sequence', () => {
     // a ground clip's keys for the whole row are awaited now (a belly crawl: 15 to 20 s a body in Node), so the time counts
   }, 600_000)
 
-  it.each(module.sequenceIds.map((id) => [id] as const))('no row body meets another: %s', async (id) => {
+  it.each(SEQUENCES.map((id) => [id] as const))('no row body meets another: %s', async (id) => {
     const meetings: string[] = []
     const [, ...row] = await sweep(id, 'average_m')
     for (let i = 0; i < row.length; i++) for (let j = i + 1; j < row.length; j++) if (row[i]!.intersectsBox(row[j]!)) meetings.push(`${id}: ${MANNEQUIN_ROW[i]!.id} meets ${MANNEQUIN_ROW[j]!.id}`)

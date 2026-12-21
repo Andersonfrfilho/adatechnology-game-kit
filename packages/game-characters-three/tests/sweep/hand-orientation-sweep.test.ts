@@ -2,12 +2,14 @@
  * Varredura da orientação na mão: todo item do catálogo que se segura fica na mão como a pegada pedida (`gripOfItem`) manda, nas duas mãos dominantes, na terceira pessoa:
  * a rotação do item em relação à mão alcançada é a da pegada (erro ≤ 5°), a palma olha para o item, e um item longo (duas mãos) tem as duas mãos no mesmo cabo (o eixo do cabo passa pelo punho de trabalho: a caixa do item não é o cabo de uma pá ou de um taco).
  * Medir só uma parte: `SWEEP_IDS=shovel,hoe`, ou `SWEEP_FROM=<n> SWEEP_LIMIT=30 vitest run tests/sweep/hand-orientation-sweep.test.ts`.
+ * Quanto roda: o push (CI) roda 1 de cada 16 itens mais os da lista conhecida; a rodada diária (`tools/gpu/nightly-gpu.mjs`, `CHARACTERS_FULL_SWEEP=1`) roda o catálogo inteiro, com as mesmas asserções (tests/helpers/full-sweep.ts).
  */
 import { HAND_FIST } from '@adatechnology/game-contracts'
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
+import { itemsSwept } from '../helpers/full-sweep'
 import { basisOf, holdingAny, middleOf, settle } from '../support/hand-measure'
 import type { Side } from '../support/hand-measure'
 
@@ -18,7 +20,7 @@ const FROM = Number(process.env.SWEEP_FROM ?? 0)
 const LIMIT = Number(process.env.SWEEP_LIMIT ?? Infinity)
 
 const ONLY = process.env.SWEEP_IDS?.split(',')
-const holdable = GOODS_ITEMS.filter((item) => !ONLY || ONLY.includes(item.id)).filter((item) => (item.size as readonly number[]).every((side) => side > 0)).slice(FROM, FROM + LIMIT)
+const holdable = itemsSwept(GOODS_ITEMS.filter((item) => !ONLY || ONLY.includes(item.id)).filter((item) => (item.size as readonly number[]).every((side) => side > 0)).slice(FROM, FROM + LIMIT), new Set())
 
 const quaternionOf = (pose: readonly number[]): THREE.Quaternion => new THREE.Quaternion(pose[0], pose[1], pose[2], pose[3])
 
