@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { fightMoveOf } from '../src/test-area/mannequin-avatar'
-import { MANNEQUIN_AREA_ID, OLD_BODY_TOGGLE, createMannequinTestModule } from '../src/testing'
+import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
 
@@ -14,7 +14,7 @@ const stubRenderer = (): THREE.WebGLRenderer => {
   return { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
 }
 
-/** An area of another module (the characters area stands for it): the mannequin asks for its player body alone there when it is given to `bodyIn`. */
+/** An area of another module (a plain one): the mannequin is not the body there, the room's own body is. */
 const otherArea = (id: string): TestableModule => ({
   id,
   name: id,
@@ -25,7 +25,7 @@ const otherArea = (id: string): TestableModule => ({
   attach: () => () => undefined,
 })
 
-/** The room's page: the old body of the room page, the mannequin module with its default body, and the areas the page opens. */
+/** The room's page: the body of the room page, the mannequin module with its default body, and the areas the page opens. */
 const open = (area: string | null = MANNEQUIN_AREA_ID) => {
   const old: RoomAvatar = { root: new THREE.Group(), update: () => undefined }
   const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false, avatar: old })
@@ -48,10 +48,7 @@ const open = (area: string | null = MANNEQUIN_AREA_ID) => {
       },
     },
   })
-  const characters = otherArea('characters_like')
   const plain = otherArea('plain')
-  module.bodyIn(characters)
-  expect(room.loadModule(characters as never).problems).toEqual([])
   expect(room.loadModule(plain as never).problems).toEqual([])
   expect(room.loadModule(module as never).problems).toEqual([])
   if (area) room.openArea(area)
@@ -83,19 +80,27 @@ describe('the mannequin as the room body from the start, on this page', () => {
     expect(play.others.filter((other) => other.pair)).toHaveLength(2)
   })
 
-  it('has the mannequin alone as the body of an area given to bodyIn, and gives the old body back in an area that is not', async () => {
-    const { room, play, old, frames, settle } = open('characters_like')
+  it('registers no old body when the mannequin area opens: no zombie_* or person_* item, and the checks that run are the mannequin area\'s own', async () => {
+    const { module, room, frames, settle } = open()
     frames(2)
-    expect(play.active).toBe(true)
+    await settle()
+    const ids = module.items('en').map((item) => item.id)
+    expect(ids.filter((id) => /^(zombie_|person_)/.test(id))).toEqual([])
+    const modules = new Set(room.log.entries().map((entry) => (entry.data as { module?: string } | undefined)?.module).filter(Boolean))
+    expect(modules.has('characters_area')).toBe(false)
+    expect([...modules].every((id) => id === MANNEQUIN_AREA_ID || id === 'plain')).toBe(true)
+  })
+
+  it('gives the room body back in an area that is not the mannequin\'s, and the mannequin again on coming back', async () => {
+    const { room, play, old, frames, settle } = open()
+    frames(2)
     await settle()
     expect(room.avatar).toBe(play.avatar)
-    expect(play.others).toHaveLength(0)
     room.openArea('plain')
     expect(play.active).toBe(false)
     frames(3)
     expect(play.active).toBe(false)
     expect(room.avatar).toBe(old)
-    // and back in the mannequin area, with its bodies
     room.openArea(MANNEQUIN_AREA_ID)
     frames(2)
     await settle()
@@ -103,29 +108,8 @@ describe('the mannequin as the room body from the start, on this page', () => {
     expect(play.others.filter((other) => !other.pair)).toHaveLength(4)
   })
 
-  it('swaps to the old body and back (the bench button and the 0 key of the numpad), off by default', async () => {
-    const { module, room, play, old, frames, settle } = open()
-    frames(2)
-    await settle()
-    expect(module.oldBody).toBe(false)
-    room.bench(MANNEQUIN_AREA_ID)!.act(OLD_BODY_TOGGLE)
-    expect(module.oldBody).toBe(true)
-    expect(play.active).toBe(false)
-    expect(room.avatar).toBe(old)
-    expect(module.row.filter((mannequin) => mannequin.root.visible).length).toBeGreaterThan(0)
-    frames(5)
-    // the old body stays while it is asked for
-    expect(play.active).toBe(false)
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Numpad0' }))
-    expect(module.oldBody).toBe(false)
-    frames(2)
-    await settle()
-    expect(play.active).toBe(true)
-    expect(room.avatar).toBe(play.avatar)
-  })
-
-  it('the digit row throws the strikes (the numpad too) and 0 swaps the body; with the old body the digits are the room tool bar again', async () => {
-    const { module, room, play, frames, settle } = open()
+  it('the digit row throws the strikes (the numpad too), and 0 is not a swap of body any more', async () => {
+    const { room, play, frames, settle } = open()
     frames(2)
     await settle()
     const at = room.playerPosition
@@ -145,13 +129,10 @@ describe('the mannequin as the room body from the start, on this page', () => {
     expect(play.status).toContain('1-5')
     expect(play.status).not.toContain('Num')
     frames(200)
-    expect(press('Digit0').defaultPrevented).toBe(true)
-    expect(module.oldBody).toBe(true)
-    expect(play.active).toBe(false)
-    // the old body: the digit is the room's again
-    expect(press('Digit1').defaultPrevented).toBe(false)
-    press('Digit0')
-    expect(module.oldBody).toBe(false)
+    // 0 is not the mannequin's key: the room has it, and nothing swaps the body
+    expect(press('Digit0').defaultPrevented).toBe(false)
+    expect(play.active).toBe(true)
+    expect(room.avatar).toBe(play.avatar)
   })
 })
 
