@@ -13,8 +13,7 @@ const vt = createVehiclesThree(THREE, { kit })
 const bounds = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 }
 const STEP = 1 / 60
 
-const spinning = (built: ReturnType<typeof vt.build>): { o: THREE.Object3D; axis: 'x' | 'y' | 'z'; v: number; track?: boolean; hook?: boolean }[] =>
-  (built.context as unknown as { spin: { o: THREE.Object3D; axis: 'x' | 'y' | 'z'; v: number; track?: boolean; hook?: boolean }[] }).spin.filter((s) => !s.track && !s.hook)
+const spinning = (built: ReturnType<typeof vt.build>) => kit.spinners(built.context!)
 
 describe('aircraft flight', () => {
   it('the kit tick turns the rotors of a helicopter and the propeller of a plane', () => {
@@ -66,6 +65,30 @@ describe('aircraft flight', () => {
     // the rotor turned by about v * flight time
     const s = spins[0]!
     expect(Math.abs(s.o.rotation[s.axis])).toBeGreaterThan(10)
+  })
+
+  it('shows the rotor between two steps: its angle is interpolated like the pose', () => {
+    const built = vt.build('attack_helicopter', { quality: 'high' })
+    const flight = createAircraftFlight(THREE, kit, built, createFlyBy({ kind: 'helicopter', bounds, seed: 5 }))
+    const s = [...kit.spinners(built.context!)].sort((a, b) => b.v - a.v)[0]!
+    flight.step(STEP)
+    flight.render(1)
+    const start = s.o.rotation[s.axis]
+    flight.step(STEP)
+    flight.render(0)
+    expect(s.o.rotation[s.axis]).toBeCloseTo(start, 9)
+    flight.render(0.5)
+    const mid = s.o.rotation[s.axis]
+    flight.render(1)
+    const end = s.o.rotation[s.axis]
+    expect(end - start).toBeGreaterThan(0.1)
+    expect(mid).toBeCloseTo((start + end) / 2, 9)
+    // the next step goes on from the angle of the step, not from the one shown
+    flight.render(0.25)
+    flight.step(STEP)
+    flight.render(1)
+    expect(s.o.rotation[s.axis] - end).toBeCloseTo(end - start, 6)
+    flight.dispose()
   })
 
   it('banks right into a right turn and pitches nose up in the climb of a plane', () => {

@@ -5,6 +5,7 @@ import type { FlightPose, FlyByOptions } from '../src'
 
 const bounds = { minX: -100, maxX: 100, minZ: -80, maxZ: 80 }
 const inside = (p: { x: number; z: number }): boolean => p.x >= bounds.minX && p.x <= bounds.maxX && p.z >= bounds.minZ && p.z <= bounds.maxZ
+const wrap = (a: number): number => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 const poses = (o: FlyByOptions, step = 0.1): FlightPose[] => {
   const f = createFlyBy(o)
   const out: FlightPose[] = [{ ...f.pose }]
@@ -38,24 +39,39 @@ describe('flight path', () => {
     })
   }
 
-  it('a plane keeps its speed, banks into its turns and stays within the bank limit', () => {
+  it('a plane keeps its speed and stays within the bank limit', () => {
     const list = poses({ kind: 'plane', bounds, seed: 9, weave: 0.2, speed: 60, maxBank: 0.5 })
     for (const p of list) expect(p.speed).toBeCloseTo(60, 6)
-    const banks = list.map((p) => p.roll)
-    expect(Math.max(...banks.map(Math.abs))).toBeGreaterThan(0.01)
-    expect(Math.max(...banks.map(Math.abs))).toBeLessThanOrEqual(0.5 + 1e-9)
-    // the bank follows the turn: heading falling (turning right) is a positive roll
-    let agree = 0, total = 0
-    for (let i = 1; i < list.length; i++) {
-      const dyaw = Math.atan2(Math.sin(list[i]!.yaw - list[i - 1]!.yaw), Math.cos(list[i]!.yaw - list[i - 1]!.yaw))
-      if (Math.abs(dyaw) > 5e-3 && Math.abs(list[i]!.roll) > 0.03 && Math.abs(list[i]!.roll) < 0.49) {
-        total++
-        if (Math.sign(dyaw) === -Math.sign(list[i]!.roll)) agree++
-      }
-    }
-    expect(total).toBeGreaterThan(5)
-    expect(agree / total).toBeGreaterThan(0.9)
+    const top = Math.max(...list.map((p) => Math.abs(p.roll)))
+    expect(top).toBeGreaterThan(0.01)
+    expect(top).toBeLessThanOrEqual(0.5 + 1e-9)
   })
+
+  for (const kind of ['plane', 'helicopter'] as const) {
+    it(`${kind}: banks into its turns (the sign of the roll is the side of the turn, every step outside a dead band)`, () => {
+      let checked = 0
+      for (let seed = 1; seed <= 30; seed++) {
+        const list = poses({ kind, bounds, seed, weave: 0.2 }, 1 / 60)
+        for (let i = 1; i < list.length - 1; i++) {
+          // central difference of the heading: turning right (heading falling) is a positive roll
+          const dyaw = wrap(list[i + 1]!.yaw - list[i - 1]!.yaw)
+          if (Math.abs(dyaw) < 5e-4 || Math.abs(list[i]!.roll) < 0.003) continue
+          checked++
+          expect(Math.sign(list[i]!.roll), `seed ${seed} step ${i}`).toBe(-Math.sign(dyaw))
+        }
+      }
+      expect(checked).toBeGreaterThan(500)
+    })
+
+    it(`${kind}: the roll is continuous (no jump between two 1/60 s steps) across seeds`, () => {
+      let worst = 0
+      for (let seed = 1; seed <= 30; seed++) {
+        const list = poses({ kind, bounds, seed, weave: 0.2, hover: kind === 'helicopter' ? 3 : 0 }, 1 / 60)
+        for (let i = 1; i < list.length; i++) worst = Math.max(worst, Math.abs(list[i]!.roll - list[i - 1]!.roll) * 60)
+      }
+      expect(worst).toBeLessThanOrEqual(1.5)
+    })
+  }
 
   it('a plane that takes off from beyond the edge climbs with its nose up', () => {
     const list = poses({ kind: 'plane', bounds, seed: 4, startAltitude: 5, altitude: 100, weave: 0 })

@@ -111,6 +111,9 @@ const DEFAULTS = {
 const CURVE_STEPS = 24
 /** Distance each side of a point over which the heading and the slope are measured, metres. */
 const LOOK = 4
+/** Spacing of the turn-rate table, metres, and the seconds of flight over which the bank is eased. */
+const TURN_CELL = 2
+const BANK_LAG = 0.75
 /** Speed under which a helicopter counts as hovering for the drift, m/s. */
 const HOVER_SPEED = 3
 
@@ -260,6 +263,42 @@ export function createFlightPath(options: FlightPathOptions): FlightPath {
     return Math.atan2(pt.x - x0, pt.z - z0)
   }
 
+  // The heading along the path, smoothed once here. The Catmull-Rom curve is only C1, so its curvature jumps at every waypoint, and a bank computed
+  // from it would jump too. Two box filters over the distance flown in `BANK_LAG` seconds make the heading smooth enough that its derivative, the turn
+  // the bank follows, eases in and out like a real one. The yaw posted is this same heading, so the bank always leans to the side the nose turns to.
+  const cells = Math.ceil(length / TURN_CELL) + 1
+  let heads = new Float64Array(cells)
+  for (let k = 0; k < cells; k++) {
+    // within LOOK of an end the heading window would fall off the path: use the nearest full one
+    const h = headingAt(clamp(k * TURN_CELL, LOOK, Math.max(LOOK, length - LOOK)))
+    heads[k] = k === 0 ? h : heads[k - 1]! + wrap(h - heads[k - 1]!)
+  }
+  const half = Math.max(1, Math.round((speed * BANK_LAG) / TURN_CELL / 2))
+  for (let pass = 0; pass < 2; pass++) {
+    const prefix = new Float64Array(cells + 1)
+    for (let k = 0; k < cells; k++) prefix[k + 1] = prefix[k]! + heads[k]!
+    const next = new Float64Array(cells)
+    for (let k = 0; k < cells; k++) {
+      // the window shrinks at the ends so the filter does not pull in what is past them
+      const w = Math.min(half, k, cells - 1 - k)
+      next[k] = (prefix[k + w + 1]! - prefix[k - w]!) / (2 * w + 1)
+    }
+    heads = next
+  }
+  const headAt = (s: number): number => {
+    const f = clamp(s, 0, length) / TURN_CELL
+    const k = Math.min(cells - 2, Math.floor(f))
+    return heads[k]! + (heads[k + 1]! - heads[k]!) * (f - k)
+  }
+  // rad per metre: the slope of the smoothed heading at each cell, interpolated between cells so the bank has no steps
+  const turns = new Float64Array(cells)
+  for (let k = 0; k < cells; k++) turns[k] = (heads[Math.min(cells - 1, k + 1)]! - heads[Math.max(0, k - 1)]!) / ((Math.min(cells - 1, k + 1) - Math.max(0, k - 1)) * TURN_CELL)
+  const turnAt = (s: number): number => {
+    const f = clamp(s, 0, length) / TURN_CELL
+    const k = Math.min(cells - 2, Math.floor(f))
+    return turns[k]! + (turns[k + 1]! - turns[k]!) * (f - k)
+  }
+
   return {
     kind,
     waypoints,
@@ -281,8 +320,8 @@ export function createFlightPath(options: FlightPathOptions): FlightPath {
       const acc = tt >= duration ? 0 : seg.acc
       place(s)
       const x = pt.x, y = pt.y, z = pt.z
-      const yaw = headingAt(s)
-      const turn = wrap(headingAt(s + LOOK) - headingAt(s - LOOK)) / (2 * LOOK) // rad per metre
+      const yaw = headAt(s)
+      const turn = turnAt(s)
       place(s - LOOK)
       const yBack = pt.y, xBack = pt.x, zBack = pt.z
       place(s + LOOK)
@@ -341,12 +380,18 @@ export function createFlyBy(options: FlyByOptions): FlyBy {
   const hz = (bounds.maxZ - bounds.minZ) / 2
   const reach = Math.hypot(hx, hz) + (options.offscreen ?? 80)
   const inAngle = rand() * Math.PI * 2
-  const outAngle = inAngle + Math.PI + (rand() - 0.5) * (Math.PI / 3)
   const entry = { x: cx + Math.sin(inAngle) * reach, z: cz + Math.cos(inAngle) * reach }
-  const exit = { x: cx + Math.sin(outAngle) * reach, z: cz + Math.cos(outAngle) * reach }
   // over the scene: a point inside the middle half of it
   const over = { x: cx + (rand() - 0.5) * hx, z: cz + (rand() - 0.5) * hz }
-  const weave = (options.weave ?? (kind === 'plane' ? 0.12 : 0)) * reach
+  // the aircraft leaves straight on through that point: a bend at cruise speed needs a turn radius of v2 / (g tan(bank)), far wider than a scene, so
+  // the crossing is a straight line and the sway below is the only turning (and it is sized to what the bank allows)
+  const lead = Math.hypot(over.x - entry.x, over.z - entry.z) || 1
+  const run = reach + 2 * Math.hypot(hx, hz)
+  const exit = { x: over.x + ((over.x - entry.x) / lead) * run, z: over.z + ((over.z - entry.z) / lead) * run }
+  const cruise = options.speed ?? d.speed
+  // sway of amplitude A over a leg of length L has a peak curvature A (2 pi / L)^2: keep it under 60% of what the greatest bank turns at this speed
+  const feasible = ((0.6 * GRAVITY * Math.tan(options.maxBank ?? d.maxBank)) / (cruise * cruise)) * (lead / (2 * Math.PI)) ** 2
+  const weave = Math.min((options.weave ?? (kind === 'plane' ? 0.12 : 0)) * reach, feasible)
   const side = rand() < 0.5 ? -1 : 1
   const waypoints: FlightWaypoint[] = [{ x: entry.x, y: options.startAltitude ?? altitude, z: entry.z }]
   const across = (a: { x: number; z: number }, b: { x: number; z: number }, sign: number): FlightWaypoint => {

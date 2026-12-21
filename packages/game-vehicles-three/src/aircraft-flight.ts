@@ -7,7 +7,7 @@
  * Rotors and propellers exist only in full detail (`quality: 'high'`): the lite fusion welds them into the body, so a lite aircraft flies without turning.
  * Do not tick the same context yourself: `step` does it.
  */
-import type { Group, Object3D } from 'three'
+import type { Group } from 'three'
 import type { VehicleKit } from '@adatechnology/game-vehicles'
 import type { FlyBy, FlightPose } from '@adatechnology/game-vehicles-driving'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
@@ -15,7 +15,7 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 import type { BuiltVehicle } from './build'
 
 /** What the flight needs of the kit: the tick that turns the spinning parts. */
-export type AircraftKit = Pick<VehicleKit, 'tick'>
+export type AircraftKit = Pick<VehicleKit, 'tick' | 'spinners'>
 
 export interface AircraftFlightOptions {
   /** What to do when the aircraft leaves: `hide` keeps it for `restart` (default), `dispose` frees it for good. */
@@ -41,7 +41,6 @@ export interface AircraftFlight {
   dispose(): void
 }
 
-type Spinner = { o: Object3D; axis: 'x' | 'y' | 'z'; v: number; track?: boolean; hook?: boolean }
 type Euler = { set(x: number, y: number, z: number, order: string): unknown }
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
@@ -59,7 +58,8 @@ export function createAircraftFlight(
   // the vehicle's group stands on y = 0; hang it from its middle so the attitude turns it about its centre
   built.group.position.y -= built.height / 2
   root.add(built.group)
-  const spinners = ((built.context as unknown as { spin?: Spinner[] } | null)?.spin ?? []).filter((s) => !s.track && !s.hook).map((s) => ({ spin: s, nominal: s.v }))
+  // each rotor keeps the angle of the last step and the one before, so `render` can show it between them instead of at the step's
+  const spinners = (built.context ? kit.spinners(built.context) : []).map((spin) => ({ spin, nominal: spin.v, before: spin.o.rotation[spin.axis], now: spin.o.rotation[spin.axis] }))
   let active = true
   let freed = false
 
@@ -88,9 +88,16 @@ export function createAircraftFlight(
     step(dt) {
       if (!active) return false
       const pose = flyBy.step(dt)
-      for (const s of spinners) s.spin.v = s.nominal * pose.rotor
+      for (const s of spinners) {
+        s.spin.v = s.nominal * pose.rotor
+        s.spin.o.rotation[s.spin.axis] = s.now
+      }
       const context = built.context
       if (context) kit.tick(context, dt)
+      for (const s of spinners) {
+        s.before = s.now
+        s.now = s.spin.o.rotation[s.spin.axis]
+      }
       if (pose.done) {
         leave()
         return false
@@ -98,7 +105,10 @@ export function createAircraftFlight(
       return true
     },
     render(alpha) {
-      if (!freed) place(flyBy.previous, flyBy.pose, Math.min(1, Math.max(0, alpha)))
+      if (freed) return
+      const t = Math.min(1, Math.max(0, alpha))
+      place(flyBy.previous, flyBy.pose, t)
+      for (const s of spinners) s.spin.o.rotation[s.spin.axis] = lerp(s.before, s.now, t)
     },
     restart(next) {
       if (freed) throw new Error('the aircraft was freed')
