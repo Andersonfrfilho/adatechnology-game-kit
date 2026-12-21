@@ -1,3 +1,5 @@
+import type { Vec3 } from './destruction'
+
 /**
  * The push a blast gives a standing body, from the physics of the blast wave and not from a game coupling: the impulse of the wave per square metre at a distance from a charge of
  * `tnt` kg of TNT equivalent (Kinney and Graham's fit of the side-on impulse, scaled by the cube root of the charge), reflected on the body, over the area the body shows the wave,
@@ -8,8 +10,16 @@
 export interface BlastImpulseOptions {
   /** Square metres of the body the wave meets: about 1.75 m tall by 0.4 m wide (default 0.7). */
   readonly bodyArea?: number
-  /** How much of the push goes up: the direction is `(away, lift)` normalised (default 0.15: the wave runs along the ground). */
+  /**
+   * A game tilt added on top of the direction of the wave (`blastDirection`): the direction is `(wave + (0, lift, 0))` normalised (default 0: the wave alone, from the charge to the
+   * body and off the ground, already lifts a body standing over a charge on the floor and pushes one level with the charge sideways).
+   */
   readonly lift?: number
+  /**
+   * The share of a charge's wave the ground sends back up, as the charge of its mirror image under the ground (default 0.8). A charge on the ground is one hemispherical wave of 1.8
+   * times its charge on ordinary ground (2 on a rigid one): UFC 3-340-02, "Structures to Resist the Effects of Accidental Explosions" (2008), chapter 2, surface burst.
+   */
+  readonly groundReflection?: number
   /** Below this speed (m/s) the body does not move (default 0.3). */
   readonly minSpeed?: number
   /**
@@ -19,7 +29,7 @@ export interface BlastImpulseOptions {
   readonly tntPerJoule?: number
 }
 
-export const DEFAULT_BLAST_IMPULSE: Readonly<Required<BlastImpulseOptions>> = { bodyArea: 0.7, lift: 0.15, minSpeed: 0.3, tntPerJoule: 0.24 / 200000 }
+export const DEFAULT_BLAST_IMPULSE: Readonly<Required<BlastImpulseOptions>> = { bodyArea: 0.7, lift: 0, groundReflection: 0.8, minSpeed: 0.3, tntPerJoule: 0.24 / 200000 }
 
 /** Closest distance (m) the fit is read at by default: inside it the charge is in contact and the body is torn apart anyway (a caller that loads a part next to the charge passes a smaller `nearest`). */
 const NEAREST = 0.3
@@ -69,4 +79,43 @@ export function bodyImpulse(tnt: number, distance: number): number {
 export function blastBodySpeed(tnt: number, distance: number, mass: number, reach = 1, options: BlastImpulseOptions = {}): number {
   const area = options.bodyArea ?? DEFAULT_BLAST_IMPULSE.bodyArea
   return (bodyImpulse(tnt, distance) * area * Math.max(0, reach)) / Math.max(mass, 1)
+}
+
+/**
+ * The unit direction the wave of `tnt` kg at `point` pushes a body at `target`, standing over the ground at height `ground` (undefined: no ground is known, the direct wave only). It is the
+ * direction of the summed impulse of two waves, each along its own ray and as strong as `bodyImpulse` at its own length: the direct wave from the charge, and the wave the ground
+ * reflects, which comes from the charge's mirror image under the ground with `groundReflection` of its charge (the image method of a reflecting plane; UFC 3-340-02, chapter 2).
+ * A charge on the ground and its image are one point: the wave is a hemisphere and pushes along the ray from the charge, so a body standing over it is thrown up and one far
+ * away is swept along the ground. A charge level with the chest pushes sideways, lifted only by the weaker wave the ground sends back. It changes with no jump as the charge rises.
+ * `lift` is a game tilt added on top. Straight on the charge there is no ray: the push goes up.
+ */
+export function blastDirection(tnt: number, point: Vec3, target: Vec3, ground?: number, lift = 0, groundReflection = DEFAULT_BLAST_IMPULSE.groundReflection): Vec3 {
+  const dx = target[0] - point[0]
+  const dy = target[1] - point[1]
+  const dz = target[2] - point[2]
+  const distance = Math.hypot(dx, dy, dz)
+  if (distance <= 1e-4) return [0, 1, 0]
+  let ux = dx / distance
+  let uy = dy / distance
+  let uz = dz / distance
+  const image = ground === undefined ? 0 : ground - Math.max(0, point[1] - ground)
+  const iy = target[1] - image
+  const length = Math.hypot(dx, iy, dz)
+  // a charge under the ground's surface is taken at it: its image is itself
+  if (ground !== undefined && groundReflection > 0 && tnt > 0 && length > 1e-4) {
+    const direct = bodyImpulse(tnt, distance)
+    const reflected = bodyImpulse(groundReflection * tnt, length)
+    const x = ux * direct + (dx / length) * reflected
+    const y = uy * direct + (iy / length) * reflected
+    const z = uz * direct + (dz / length) * reflected
+    const norm = Math.hypot(x, y, z)
+    if (norm > 1e-9) {
+      ux = x / norm
+      uy = y / norm
+      uz = z / norm
+    }
+  }
+  uy += lift
+  const total = Math.hypot(ux, uy, uz)
+  return total > 1e-9 ? [ux / total, uy / total, uz / total] : [0, 1, 0]
 }

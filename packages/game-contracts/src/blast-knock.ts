@@ -1,4 +1,4 @@
-import { blastBodySpeed, DEFAULT_BLAST_IMPULSE } from './blast-impulse'
+import { blastBodySpeed, blastDirection, DEFAULT_BLAST_IMPULSE } from './blast-impulse'
 import type { BlastImpulseOptions } from './blast-impulse'
 import type { BlastShoveOptions, BlastSource } from './blast-shove'
 import type { Vec3 } from './destruction'
@@ -50,7 +50,7 @@ export const bodyMass = (height: number, build = 1): number => 70 * (height / 1.
  * What a blast does to a body standing at `feet`, of `mass` kg. Undefined when the blast does not reach it or does nothing to it.
  *
  * The body is pushed by the blast wave (`blastBodySpeed`, from the charge `blast.tnt`, or from `energy` by `tntPerJoule`), taken at the chest and cut by `reach`, the share that got through
- * cover. It is floored when that push is `KNOCK_DOWN_SPEED` or more, or when it stands inside `lethalRadius` with the blast reaching it (the fragments and the overpressure fell it where it
+ * cover, in the direction of the wave at the chest with the ground under the feet reflecting it (`blastDirection`). It is floored when that push is `KNOCK_DOWN_SPEED` or more, or when it stands inside `lethalRadius` with the blast reaching it (the fragments and the overpressure fell it where it
  * stands). It is stunned for a while inside the radius. `options` are the shove numbers of the host's loose items; only their `minSpeed` applies to a body.
  */
 export function knockOf(blast: BlastSource, feet: Vec3, mass: number, options?: BlastShoveOptions, impulse: BlastImpulseOptions = {}): Knock | undefined {
@@ -71,11 +71,10 @@ export function knockOf(blast: BlastSource, feet: Vec3, mass: number, options?: 
   const edge = 1 - distance / blast.radius
   const stunSeconds = struck ? STUN_SECONDS * edge * edge * reach : 0
   if (speed === 0 && !wounded && stunSeconds < 0.25) return undefined
-  // straight above or below the centre there is no "away": the push goes up
+  // the wave's direction at the chest, the ground under the feet reflecting it: up over a charge on the floor, sideways from one level with the chest
   const horizontal = Math.hypot(dx, dz)
-  const away: Vec3 = horizontal > 1e-4 ? [dx / horizontal, o.lift, dz / horizontal] : [0, 1, 0]
-  const length = Math.hypot(away[0], away[1], away[2])
-  const velocity: [number, number, number] = [(away[0] / length) * speed, (away[1] / length) * speed, (away[2] / length) * speed]
+  const direction = blastDirection(tnt, blast.point, chest, feet[1], o.lift, o.groundReflection)
+  const velocity: [number, number, number] = [direction[0] * speed, direction[1] * speed, direction[2] * speed]
   return {
     velocity,
     airborne: velocity[1] > 0.5,

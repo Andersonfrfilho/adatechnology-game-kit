@@ -130,7 +130,8 @@ describe('a blast on the player', () => {
     room.look([0, 1.7, -2], [0, 1.7, -6])
     const sheet = room.spawn('steel_sheet', [0, 0, sheetZ], 0).objectId
     run(room, 0.5)
-    charge(room, [0, 0, -0.8], 5)
+    // the charge level with the chest throws the body flat into the sheet; one on the floor this close throws it up over the sheet's top (`blastDirection`)
+    charge(room, [0, 1, -0.8], 5)
     run(room, 3)
     const slam = room.log.entries().find((e) => e.type === 'player_slammed' && e.data?.against === 'obstacle')
     expect(slam?.objectId).toBe(sheet)

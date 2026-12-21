@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyImpulse, blastBodySpeed, knockOf, sideOnImpulse, sideOnOverpressure, KNOCK_DOWN_SPEED } from '../src'
+import { bodyImpulse, blastBodySpeed, blastDirection, blastShove, knockOf, sideOnImpulse, sideOnOverpressure, KNOCK_CHEST, KNOCK_DOWN_SPEED } from '../src'
 
 const feet = (x: number) => [x, 0, 0] as [number, number, number]
 const at = (tnt: number, lethalRadius: number, radius: number) => ({ point: [0, 0.1, 0] as [number, number, number], energy: 0, radius, tnt, lethalRadius })
@@ -53,5 +53,82 @@ describe('sideOnOverpressure', () => {
     expect(sideOnOverpressure(1, 2)).toBeGreaterThan(sideOnOverpressure(1, 4))
     expect(sideOnOverpressure(8, 8)).toBeCloseTo(sideOnOverpressure(1, 4), 6)
     expect(sideOnOverpressure(0, 4)).toBe(0)
+  })
+})
+
+describe('the direction of the wave on a body: from the charge to the chest, the ground reflecting it', () => {
+  const ADULT = 70
+  /** Degrees above the horizontal the knock throws an adult whose feet are `x` m from a charge of `tnt` kg at `height` m over the ground. */
+  const angleOf = (tnt: number, x: number, height: number): number => {
+    const v = knockOf({ point: [0, height, 0], energy: 0, radius: 50, tnt }, [x, 0, 0], ADULT)!.velocity
+    return (Math.atan2(v[1], Math.hypot(v[0], v[2])) * 180) / Math.PI
+  }
+
+  it('a charge on the ground under the body throws it up: 8 kg at 1 m leaves at the angle of the ray to the chest, over 40 degrees, and lifts the centre of mass metres', () => {
+    const angle = angleOf(8, 1, 0)
+    expect(angle).toBeCloseTo((Math.atan2(KNOCK_CHEST, 1) * 180) / Math.PI, 6)
+    expect(angle).toBeGreaterThan(40)
+    const v = knockOf({ point: [0, 0, 0], energy: 0, radius: 50, tnt: 8 }, [1, 0, 0], ADULT)!.velocity
+    expect((v[1] * v[1]) / (2 * 9.81)).toBeGreaterThan(2)
+    // right under the chest the push is straight up
+    const under = knockOf({ point: [0, 0, 0], energy: 0, radius: 50, tnt: 2 }, [0, 0, 0], ADULT)!.velocity
+    expect(under[1]).toBeGreaterThan(0)
+    expect(Math.hypot(under[0], under[2])).toBeLessThan(1e-9)
+  })
+
+  it('a charge level with the chest pushes mostly sideways: under half the angle of the same charge on the ground at 1 m, under 25 degrees at every distance', () => {
+    for (const tnt of [0.5, 2, 8]) {
+      expect(angleOf(tnt, 1, KNOCK_CHEST)).toBeLessThan(angleOf(tnt, 1, 0) / 2)
+      for (const x of [1, 2.5, 5]) {
+        expect(angleOf(tnt, x, KNOCK_CHEST)).toBeLessThan(25)
+        // only the wave the ground sends back lifts it
+        expect(angleOf(tnt, x, KNOCK_CHEST)).toBeGreaterThan(0)
+      }
+    }
+    // with no ground reflection it is flat
+    const flat = knockOf({ point: [0, KNOCK_CHEST, 0], energy: 0, radius: 50, tnt: 8 }, [2.5, 0, 0], ADULT, undefined, { groundReflection: 0 })!.velocity
+    expect(Math.abs(flat[1])).toBeLessThan(1e-9)
+  })
+
+  it('a farther body is swept along the ground: the angle falls with the distance', () => {
+    expect(angleOf(8, 2.5, 0)).toBeLessThan(angleOf(8, 1, 0))
+    expect(angleOf(8, 5, 0)).toBeLessThan(angleOf(8, 2.5, 0))
+    expect(angleOf(8, 5, 0)).toBeLessThan(15)
+  })
+
+  it('changes with no jump as the charge rises from the ground past the chest', () => {
+    let last = angleOf(8, 2.5, 0)
+    for (let h = 0.01; h <= 2.5; h += 0.01) {
+      const angle = angleOf(8, 2.5, h)
+      expect(Math.abs(angle - last)).toBeLessThan(0.5)
+      last = angle
+    }
+    // a charge raised by a hair is the charge on the ground
+    expect(angleOf(8, 2.5, 1e-6)).toBeCloseTo(angleOf(8, 2.5, 0), 4)
+    // and a charge under the ground's surface is taken at it
+    expect(angleOf(8, 2.5, -0.05)).toBeGreaterThan(angleOf(8, 2.5, 0))
+  })
+
+  it('only the direction changes: the speed is the wave at the chest, as before', () => {
+    for (const tnt of [0.5, 2, 8])
+      for (const x of [1, 2.5, 5])
+        for (const height of [0, 0.3, KNOCK_CHEST, 2]) {
+          const v = knockOf({ point: [0, height, 0], energy: 0, radius: 50, tnt }, [x, 0, 0], ADULT)!.velocity
+          expect(Math.hypot(v[0], v[1], v[2])).toBeCloseTo(blastBodySpeed(tnt, Math.hypot(x, KNOCK_CHEST - height), ADULT), 9)
+        }
+  })
+
+  it('is one rule for every body: the shove of a loose thing standing on the same ground takes the same direction, plus its own lift', () => {
+    const blast = { point: [0, 0.2, 0] as [number, number, number], energy: 0, radius: 20, tnt: 2 }
+    const chest: [number, number, number] = [1.5, KNOCK_CHEST, 0]
+    const knock = knockOf(blast, [1.5, 0, 0], ADULT)!.velocity
+    const shove = blastShove(blast, { position: chest, mass: ADULT, area: 0.7, ground: 0 }, { lift: 0 })!
+    const speed = Math.hypot(...knock)
+    for (let i = 0; i < 3; i++) expect(shove.direction[i]!).toBeCloseTo(knock[i]! / speed, 9)
+    expect(blastDirection(2, blast.point, chest, 0)).toEqual(shove.direction)
+    // without a ground the shove keeps the direct ray: the rule it had
+    const loose = blastShove({ ...blast, energy: 200000 }, { position: chest, mass: 5 }, { lift: 0 })!
+    const d = Math.hypot(1.5, KNOCK_CHEST - 0.2)
+    expect(loose.direction[1]).toBeCloseTo((KNOCK_CHEST - 0.2) / d, 9)
   })
 })

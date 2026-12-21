@@ -1,4 +1,4 @@
-import { bodyImpulse, DEFAULT_BLAST_IMPULSE } from './blast-impulse'
+import { blastDirection, bodyImpulse, DEFAULT_BLAST_IMPULSE } from './blast-impulse'
 import type { Vec3 } from './destruction'
 
 /**
@@ -12,7 +12,7 @@ export interface BlastShoveOptions {
   readonly coupling?: number
   /** Fastest a body is thrown, in m/s, at the centre of the blast (default 20). */
   readonly maxSpeed?: number
-  /** How much of the push goes up: the direction is `(away, lift)` normalised from the horizontal outward direction (default 0.3). */
+  /** How much of the push goes up: the direction is `(wave, lift)` normalised from the direction of the wave (`blastDirection`) (default 0.3). */
   readonly lift?: number
   /** Below this speed (m/s) nothing moves: a heavy thing far from a small blast stays where it is (default 0.3). */
   readonly minSpeed?: number
@@ -54,9 +54,14 @@ const clampShare = (share: number): number => Math.min(1, Math.max(0, share))
  * `sqrt(reach) * min(maxSpeed, sqrt(2 * energy * coupling / mass)) * (1 - distance / radius) ^ 2`. Undefined when the body is outside the radius or the speed is under `minSpeed`.
  * A target that says its `area` (m2 it shows the wave) is pushed by the blast wave itself instead (`bodyImpulse`: Kinney-Graham impulse of the charge `blast.tnt`, or of `energy` by
  * `tntPerJoule`, reflected on that area, divided by the mass): a 2 kg shovel 0.8 m from a hand grenade gets a few m/s, not the cap. `maxSpeed` still caps it (a light thing next to the charge would otherwise tunnel through what stands in its way); `coupling` and `falloffPower` do not apply.
+ * The direction is the wave's (`blastDirection`): with the `ground` under the target (its height) the ground's reflected wave joins the direct one, as it does for a body (`knockOf`).
  * The same rule moves the loose items and furniture of the test room and the people of the characters module, so a game that tunes the options tunes all of them.
  */
-export function blastShove(blast: BlastSource, target: { readonly position: Vec3; readonly mass: number; readonly area?: number }, options: BlastShoveOptions = {}): BlastShove | undefined {
+export function blastShove(
+  blast: BlastSource,
+  target: { readonly position: Vec3; readonly mass: number; readonly area?: number; readonly ground?: number },
+  options: BlastShoveOptions = {},
+): BlastShove | undefined {
   const o = { ...DEFAULT_BLAST_SHOVE, ...options }
   const dx = target.position[0] - blast.point[0]
   const dy = target.position[1] - blast.point[1]
@@ -72,8 +77,6 @@ export function blastShove(blast: BlastSource, target: { readonly position: Vec3
       ? Math.min(o.maxSpeed, (bodyImpulse(blast.tnt ?? blast.energy * DEFAULT_BLAST_IMPULSE.tntPerJoule, distance) * target.area * reach) / mass)
       : Math.sqrt(reach) * Math.min(o.maxSpeed, Math.sqrt((2 * blast.energy * o.coupling) / mass)) * falloff
   if (!(speed >= o.minSpeed)) return undefined
-  // straight above or below the centre there is no "away": the push goes up
-  const direction: Vec3 = distance > 1e-4 ? [dx / distance, dy / distance + o.lift, dz / distance] : [0, 1, 0]
-  const length = Math.hypot(direction[0], direction[1], direction[2])
-  return { speed, direction: [direction[0] / length, direction[1] / length, direction[2] / length], distance, falloff }
+  const direction = blastDirection(blast.tnt ?? blast.energy * DEFAULT_BLAST_IMPULSE.tntPerJoule, blast.point, target.position, target.ground, o.lift)
+  return { speed, direction, distance, falloff }
 }
