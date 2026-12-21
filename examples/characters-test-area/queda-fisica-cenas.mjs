@@ -48,7 +48,7 @@ const until = (test, arg, timeout = 180000) =>
   )
 /** The body stands at the origin facing +z; the room's table stands at x 2.5 m, so the side view stays this side of it. */
 const SIDE = { position: [1.9, 0.8, -0.3], target: [0, 0.4, -0.3], fov: 75 }
-const FRONT = { position: [0, 1.4, 2.4], target: [0, 0.4, -0.3], fov: 62 }
+const FRONT = { position: [1.0, 2.2, 4.6], target: [0, 0.3, 0.4], fov: 55 }
 /** The blast throws the body toward -z for metres: a side view far back. */
 const FLIGHT = { position: [2.2, 1.4, -3.5], target: [0, 0.5, -3.5], fov: 100 }
 const CROWD_TOP = { position: [0, 24, 0.01], target: [0, 0, 0], fov: 60 }

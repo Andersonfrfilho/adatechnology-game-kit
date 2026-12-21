@@ -19,7 +19,7 @@ import type { THREE_NS, Three } from '../three'
 export const QUEDA_FISICA_AREA_ID = 'queda_fisica_area'
 
 /** One person of the crowd after a blast: how far it stood from the charge, how far it went, and what became of it. */
-export type CrowdOutcome = { readonly distance: number; readonly moved: number; readonly speed: number; readonly physics: boolean; readonly fate: 'walks' | 'scared' | 'clip' | 'up' | 'out' | 'dead' }
+export type CrowdOutcome = { readonly distance: number; readonly moved: number; readonly speed: number; readonly physics: boolean; readonly fate: 'walks' | 'scared' | 'clip' | 'up' | 'out' | 'dead'; readonly takeoverDeg: number; readonly peakHeight: number }
 
 export type QuedaFisicaApi = {
   /** The room's physics is there, the get-up clips are solved (off the frame) and the bodies stand. */
@@ -103,6 +103,8 @@ const PROFILES = [
 ] as const
 /** The charge's lethal radius (m) per cube root of kg of TNT: inside it the damage model takes the blast whole (`Hit.lethalRadius`). Declared for the page. */
 const LETHAL_PER_CBRT = 1.2
+/** Two dolls closer than this (m) at the blast would start inside each other. */
+const CROWD_GAP = 0.6
 /** Seconds of stun over which a thrown body is out (it does not get up). */
 const OUT_STUN = 2.5
 
@@ -237,6 +239,8 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
   let peak: QuedaFisicaStats | null = null
   /** The frame clock: the sum of the frames' seconds the host gives `onFrame`. */
   let clock = 0
+  /** The last frame's seconds: the walkers' two last poses are this far apart (the doll takes their speed from them). */
+  let frameDt = 1 / 60
   const hud = createQuedaFisicaHud()
   let hudAt = 0
   const physicsWindow = createWindow()
@@ -527,10 +531,12 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
         continue
       }
       const out = !body.alive || knock.wounded === true || (knock.stunSeconds ?? 0) > OUT_STUN
-      if (hardest.has(body)) {
+      // two walkers crossing would make two dolls inside each other (the solver throws them apart): the second falls by clip
+      const crowded = bodies.some((other) => other !== body && other.fall?.doll && Math.hypot(other.at[0] - body.at[0], other.at[1] - body.at[1]) < CROWD_GAP)
+      if (hardest.has(body) && !crowded) {
         body.fall = dollFor(body, hardest.size)
         if (body.fall) {
-          body.fall.blast(source, { conscious: !out, from: { posed: body.posed, before: body.before, dt: 1 / 60 } })
+          body.fall.blast(source, { conscious: !out, from: { posed: body.posed, before: body.before, dt: frameDt } })
           if (out && body.alive) body.fall.stayDown()
           body.outcome = { distance: d, speed, fate: !body.alive ? 'dead' : out ? 'out' : 'up', from }
           continue
@@ -561,7 +567,7 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
       if (!o) return []
       const m = body.fall?.metrics
       const moved = m ? (m.restShiftM >= 0 ? m.restShiftM : m.pelvisShiftM) : Math.hypot(body.at[0] - o.from[0], body.at[1] - o.from[1])
-      return [{ distance: o.distance, moved, speed: o.speed, physics: body.fall !== null, fate: o.fate }]
+      return [{ distance: o.distance, moved, speed: o.speed, physics: body.fall !== null, fate: o.fate, takeoverDeg: m?.takeoverDeg ?? 0, peakHeight: m?.peakHeight ?? 0 }]
     })
 
   const api: QuedaFisicaApi = {
@@ -736,6 +742,7 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
       ask()
       const stopFrame = lent.onFrame((dt) => {
         if (dt > 0) {
+          frameDt = dt
           clock += dt
           frameWindow.add(clock, dt)
         }

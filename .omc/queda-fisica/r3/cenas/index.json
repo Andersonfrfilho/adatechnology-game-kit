@@ -1,0 +1,284 @@
+{
+  "prints": [
+    {
+      "file": "multidao-1antes-cima.png",
+      "note": "the crowd walking and running"
+    },
+    {
+      "file": "multidao-1antes-lado.png",
+      "note": "the crowd walking and running"
+    },
+    {
+      "file": "multidao-2impulso-cima.png",
+      "note": "blast of 8 kg at the centre: the impulse"
+    },
+    {
+      "file": "multidao-2impulso-lado.png",
+      "note": "blast of 8 kg at the centre: the impulse"
+    },
+    {
+      "file": "multidao-3pico-cima.png",
+      "note": "peak of the flight"
+    },
+    {
+      "file": "multidao-3pico-lado.png",
+      "note": "peak of the flight"
+    },
+    {
+      "file": "multidao-4pouso-cima.png",
+      "note": "landing"
+    },
+    {
+      "file": "multidao-4pouso-lado.png",
+      "note": "landing"
+    },
+    {
+      "file": "multidao-5depois-cima.png",
+      "note": "5 s after"
+    },
+    {
+      "file": "multidao-5depois-lado.png",
+      "note": "5 s after"
+    }
+  ],
+  "numbers": {
+    "multidao": {
+      "peak": {
+        "physicsMean": 5.913333332290252,
+        "physicsP95": 10.5,
+        "frameMs": 50.000000000000014,
+        "fps": 19.999999999999993,
+        "active": 8,
+        "clip": 7,
+        "bodies": 24
+      },
+      "people": [
+        {
+          "distance": 8.125612513575788,
+          "moved": 0.47331611960902653,
+          "speed": 2.573501119332254,
+          "physics": false,
+          "fate": "clip",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 5.427504801443908,
+          "moved": 1.2876947235162257,
+          "speed": 3.6188443760563698,
+          "physics": false,
+          "fate": "clip",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 4.2076051783725905,
+          "moved": 1.8501963934790169,
+          "speed": 4.361686852310391,
+          "physics": false,
+          "fate": "clip",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 2.6137172283008505,
+          "moved": 3.6497928323162343,
+          "speed": 6.046868027434562,
+          "physics": true,
+          "fate": "out",
+          "takeoverDeg": 0,
+          "peakHeight": 1.061498478287518
+        },
+        {
+          "distance": 4.2069682465034095,
+          "moved": 4.136148258054651,
+          "speed": 5.474417985715796,
+          "physics": true,
+          "fate": "out",
+          "takeoverDeg": 0,
+          "peakHeight": 0.8781072590839377
+        },
+        {
+          "distance": 7.6952622527309185,
+          "moved": 7.536666666666646,
+          "speed": 2.4209499902779985,
+          "physics": false,
+          "fate": "scared",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 2.9096030885312425,
+          "moved": 5.701841412704442,
+          "speed": 6.398584491560914,
+          "physics": true,
+          "fate": "out",
+          "takeoverDeg": 0,
+          "peakHeight": 1.020957453947365
+        },
+        {
+          "distance": 6.978891675186964,
+          "moved": 6.459999999999998,
+          "speed": 2.092427969509213,
+          "physics": false,
+          "fate": "scared",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 3.4095804248094983,
+          "moved": 5.875247367654325,
+          "speed": 6.867453397067937,
+          "physics": true,
+          "fate": "out",
+          "takeoverDeg": 0,
+          "peakHeight": 0.8789901907274825
+        },
+        {
+          "distance": 6.789443510771288,
+          "moved": 0.5567437335893379,
+          "speed": 2.793600072738552,
+          "physics": false,
+          "fate": "clip",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 7.025161170888395,
+          "moved": 10.483333333333311,
+          "speed": 2.420145071758752,
+          "physics": false,
+          "fate": "scared",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 5.9679867497816375,
+          "moved": 0.4491938080020396,
+          "speed": 2.5062928551121955,
+          "physics": false,
+          "fate": "clip",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 6.571698464405361,
+          "moved": 0.7647404734146164,
+          "speed": 3.2791758975686105,
+          "physics": false,
+          "fate": "clip",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 3.5970586690664974,
+          "moved": 4.099465820054644,
+          "speed": 5.743767751857077,
+          "physics": true,
+          "fate": "out",
+          "takeoverDeg": 0,
+          "peakHeight": 0.9566365039817445
+        },
+        {
+          "distance": 7.94414155894769,
+          "moved": 11.04999999999998,
+          "speed": 2.103797727533223,
+          "physics": false,
+          "fate": "scared",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 6.307520576885802,
+          "moved": 9.236666666666638,
+          "speed": 2.350906235852997,
+          "physics": false,
+          "fate": "scared",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 7.193198206107098,
+          "moved": 0.6225829331302729,
+          "speed": 2.9559378052843157,
+          "physics": false,
+          "fate": "clip",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 2.2308912519874524,
+          "moved": 8.07283138817981,
+          "speed": 8.885314382967788,
+          "physics": true,
+          "fate": "dead",
+          "takeoverDeg": 0,
+          "peakHeight": 0.9477839631737561
+        },
+        {
+          "distance": 3.25702579850075,
+          "moved": 2.575550049052288,
+          "speed": 5.733845203206436,
+          "physics": true,
+          "fate": "out",
+          "takeoverDeg": 0,
+          "peakHeight": 0.9749736707229016
+        },
+        {
+          "distance": 8.641599393278645,
+          "moved": 6.799999999999986,
+          "speed": 1.641924446738578,
+          "physics": false,
+          "fate": "scared",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 3.4658689841503176,
+          "moved": 6.41783381313996,
+          "speed": 6.751965015664448,
+          "physics": true,
+          "fate": "out",
+          "takeoverDeg": 0,
+          "peakHeight": 0.8721193077601139
+        },
+        {
+          "distance": 7.961421121776871,
+          "moved": 7.593333333333336,
+          "speed": 2.329386328892876,
+          "physics": false,
+          "fate": "scared",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 8.909782424589489,
+          "moved": 7.366666666666659,
+          "speed": 1.8492093478866378,
+          "physics": false,
+          "fate": "scared",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        },
+        {
+          "distance": 6.822506016011202,
+          "moved": 7.366666666666659,
+          "speed": 2.147591272909501,
+          "physics": false,
+          "fate": "scared",
+          "takeoverDeg": 0,
+          "peakHeight": 0
+        }
+      ]
+    },
+    "multidaoStats": {
+      "physicsMean": 1.7916666659216085,
+      "physicsP95": 6.800000011920929,
+      "frameMs": 49.99756097560964,
+      "fps": 20.000975657349187,
+      "active": 0,
+      "clip": 7,
+      "bodies": 24
+    }
+  }
+}

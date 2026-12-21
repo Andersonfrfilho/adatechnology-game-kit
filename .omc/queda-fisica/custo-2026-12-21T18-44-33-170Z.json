@@ -1,0 +1,1290 @@
+{
+  "world": {
+    "fixedStep": 0.008333333333333333,
+    "velocityIterations": 32,
+    "positionIterations": 2,
+    "sleepAfter": 0.5,
+    "sleepSpeed": 0.08,
+    "penetrationSlop": 0.002,
+    "maxPushOut": 0.002,
+    "slipSpeed": 0.02,
+    "contactReportSpeed": 0.5,
+    "maxContacts": 4096,
+    "maxBodies": 8192
+  },
+  "stepsPerFrame": 2,
+  "frames": 90,
+  "startsMs": 3293.7,
+  "seededStartsMs": 1.3,
+  "results": [
+    {
+      "sample": 0,
+      "load1": 32.29,
+      "count": 1,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 1,
+      "clips": 0,
+      "takeoverMs": 7.008,
+      "stepMs": {
+        "mean": 0.807,
+        "p95": 1.708,
+        "max": 6.239
+      },
+      "controlMsPerFrame": {
+        "mean": 0.096,
+        "p95": 0.494,
+        "max": 2.15
+      },
+      "readMsPerFrame": {
+        "mean": 0.09,
+        "p95": 0.43,
+        "max": 1.759
+      },
+      "frameMs": {
+        "mean": 1.8,
+        "p95": 3.715,
+        "max": 15.103
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.29,
+      "count": 1,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 1,
+      "clips": 0,
+      "takeoverMs": 0.861,
+      "stepMs": {
+        "mean": 0.778,
+        "p95": 1.234,
+        "max": 1.387
+      },
+      "controlMsPerFrame": {
+        "mean": 0.02,
+        "p95": 0.052,
+        "max": 0.108
+      },
+      "readMsPerFrame": {
+        "mean": 0.022,
+        "p95": 0.029,
+        "max": 0.066
+      },
+      "frameMs": {
+        "mean": 1.597,
+        "p95": 2.507,
+        "max": 2.816
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.29,
+      "count": 1,
+      "conscious": true,
+      "solver": "light",
+      "policy": "all",
+      "dolls": 1,
+      "clips": 0,
+      "takeoverMs": 0.815,
+      "stepMs": {
+        "mean": 0.283,
+        "p95": 0.34,
+        "max": 1.171
+      },
+      "controlMsPerFrame": {
+        "mean": 0.033,
+        "p95": 0.075,
+        "max": 0.481
+      },
+      "readMsPerFrame": {
+        "mean": 0.022,
+        "p95": 0.042,
+        "max": 0.167
+      },
+      "frameMs": {
+        "mean": 0.622,
+        "p95": 1.013,
+        "max": 2.389
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.29,
+      "count": 1,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 1,
+      "clips": 0,
+      "takeoverMs": 0.666,
+      "stepMs": {
+        "mean": 0.623,
+        "p95": 1.317,
+        "max": 3.331
+      },
+      "controlMsPerFrame": {
+        "mean": 0.025,
+        "p95": 0.074,
+        "max": 0.177
+      },
+      "readMsPerFrame": {
+        "mean": 0.017,
+        "p95": 0.033,
+        "max": 0.045
+      },
+      "frameMs": {
+        "mean": 1.288,
+        "p95": 2.746,
+        "max": 6.771
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.29,
+      "count": 1,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 1,
+      "clips": 0,
+      "takeoverMs": 0.617,
+      "stepMs": {
+        "mean": 0.694,
+        "p95": 0.911,
+        "max": 1.801
+      },
+      "controlMsPerFrame": {
+        "mean": 0.018,
+        "p95": 0.033,
+        "max": 0.09
+      },
+      "readMsPerFrame": {
+        "mean": 0.015,
+        "p95": 0.018,
+        "max": 0.022
+      },
+      "frameMs": {
+        "mean": 1.421,
+        "p95": 1.853,
+        "max": 3.631
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.29,
+      "count": 4,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 4,
+      "clips": 0,
+      "takeoverMs": 0.663,
+      "stepMs": {
+        "mean": 2.004,
+        "p95": 2.629,
+        "max": 3.13
+      },
+      "controlMsPerFrame": {
+        "mean": 0.089,
+        "p95": 0.186,
+        "max": 0.444
+      },
+      "readMsPerFrame": {
+        "mean": 0.058,
+        "p95": 0.076,
+        "max": 0.151
+      },
+      "frameMs": {
+        "mean": 4.155,
+        "p95": 5.414,
+        "max": 6.47
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.29,
+      "count": 4,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 4,
+      "clips": 0,
+      "takeoverMs": 0.874,
+      "stepMs": {
+        "mean": 2.917,
+        "p95": 3.759,
+        "max": 4.455
+      },
+      "controlMsPerFrame": {
+        "mean": 0.079,
+        "p95": 0.141,
+        "max": 0.749
+      },
+      "readMsPerFrame": {
+        "mean": 0.057,
+        "p95": 0.07,
+        "max": 0.099
+      },
+      "frameMs": {
+        "mean": 5.971,
+        "p95": 7.603,
+        "max": 9.045
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.29,
+      "count": 4,
+      "conscious": true,
+      "solver": "light",
+      "policy": "all",
+      "dolls": 4,
+      "clips": 0,
+      "takeoverMs": 0.427,
+      "stepMs": {
+        "mean": 0.798,
+        "p95": 1.083,
+        "max": 1.271
+      },
+      "controlMsPerFrame": {
+        "mean": 0.066,
+        "p95": 0.144,
+        "max": 0.247
+      },
+      "readMsPerFrame": {
+        "mean": 0.046,
+        "p95": 0.055,
+        "max": 0.086
+      },
+      "frameMs": {
+        "mean": 1.708,
+        "p95": 2.246,
+        "max": 2.768
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.29,
+      "count": 4,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 4,
+      "clips": 0,
+      "takeoverMs": 0.352,
+      "stepMs": {
+        "mean": 2.073,
+        "p95": 2.849,
+        "max": 3.135
+      },
+      "controlMsPerFrame": {
+        "mean": 0.078,
+        "p95": 0.168,
+        "max": 0.419
+      },
+      "readMsPerFrame": {
+        "mean": 0.06,
+        "p95": 0.079,
+        "max": 0.104
+      },
+      "frameMs": {
+        "mean": 4.285,
+        "p95": 5.872,
+        "max": 6.432
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.29,
+      "count": 4,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 4,
+      "clips": 0,
+      "takeoverMs": 0.464,
+      "stepMs": {
+        "mean": 2.964,
+        "p95": 4.079,
+        "max": 5.272
+      },
+      "controlMsPerFrame": {
+        "mean": 0.079,
+        "p95": 0.149,
+        "max": 1.36
+      },
+      "readMsPerFrame": {
+        "mean": 0.055,
+        "p95": 0.086,
+        "max": 0.419
+      },
+      "frameMs": {
+        "mean": 6.062,
+        "p95": 8.36,
+        "max": 10.644
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.29,
+      "count": 8,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 8,
+      "clips": 0,
+      "takeoverMs": 0.574,
+      "stepMs": {
+        "mean": 3.87,
+        "p95": 4.817,
+        "max": 5.314
+      },
+      "controlMsPerFrame": {
+        "mean": 0.132,
+        "p95": 0.234,
+        "max": 0.519
+      },
+      "readMsPerFrame": {
+        "mean": 0.09,
+        "p95": 0.112,
+        "max": 0.16
+      },
+      "frameMs": {
+        "mean": 7.964,
+        "p95": 9.803,
+        "max": 11.23
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.29,
+      "count": 8,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 8,
+      "clips": 0,
+      "takeoverMs": 0.314,
+      "stepMs": {
+        "mean": 5.625,
+        "p95": 6.771,
+        "max": 8.889
+      },
+      "controlMsPerFrame": {
+        "mean": 0.123,
+        "p95": 0.213,
+        "max": 1.729
+      },
+      "readMsPerFrame": {
+        "mean": 0.091,
+        "p95": 0.108,
+        "max": 0.154
+      },
+      "frameMs": {
+        "mean": 11.465,
+        "p95": 13.719,
+        "max": 18.059
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.9,
+      "count": 8,
+      "conscious": true,
+      "solver": "light",
+      "policy": "all",
+      "dolls": 8,
+      "clips": 0,
+      "takeoverMs": 0.28,
+      "stepMs": {
+        "mean": 1.775,
+        "p95": 2.123,
+        "max": 2.444
+      },
+      "controlMsPerFrame": {
+        "mean": 0.124,
+        "p95": 0.233,
+        "max": 0.383
+      },
+      "readMsPerFrame": {
+        "mean": 0.087,
+        "p95": 0.099,
+        "max": 0.251
+      },
+      "frameMs": {
+        "mean": 3.761,
+        "p95": 4.407,
+        "max": 5.078
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.9,
+      "count": 8,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 8,
+      "clips": 0,
+      "takeoverMs": 0.478,
+      "stepMs": {
+        "mean": 2.352,
+        "p95": 3.485,
+        "max": 5.644
+      },
+      "controlMsPerFrame": {
+        "mean": 0.191,
+        "p95": 0.444,
+        "max": 1.455
+      },
+      "readMsPerFrame": {
+        "mean": 0.126,
+        "p95": 0.171,
+        "max": 0.712
+      },
+      "frameMs": {
+        "mean": 5.021,
+        "p95": 7.404,
+        "max": 11.955
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.9,
+      "count": 8,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 8,
+      "clips": 0,
+      "takeoverMs": 0.601,
+      "stepMs": {
+        "mean": 2.198,
+        "p95": 2.473,
+        "max": 2.577
+      },
+      "controlMsPerFrame": {
+        "mean": 0.096,
+        "p95": 0.186,
+        "max": 0.233
+      },
+      "readMsPerFrame": {
+        "mean": 0.088,
+        "p95": 0.096,
+        "max": 0.112
+      },
+      "frameMs": {
+        "mean": 4.579,
+        "p95": 5.077,
+        "max": 5.288
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.9,
+      "count": 16,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 16,
+      "clips": 0,
+      "takeoverMs": 0.567,
+      "stepMs": {
+        "mean": 7.872,
+        "p95": 10.095,
+        "max": 14.617
+      },
+      "controlMsPerFrame": {
+        "mean": 0.267,
+        "p95": 0.471,
+        "max": 2.797
+      },
+      "readMsPerFrame": {
+        "mean": 0.206,
+        "p95": 0.29,
+        "max": 1.456
+      },
+      "frameMs": {
+        "mean": 16.218,
+        "p95": 20.892,
+        "max": 32.142
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.9,
+      "count": 16,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 16,
+      "clips": 0,
+      "takeoverMs": 0.219,
+      "stepMs": {
+        "mean": 11.465,
+        "p95": 15.909,
+        "max": 19.39
+      },
+      "controlMsPerFrame": {
+        "mean": 0.208,
+        "p95": 0.417,
+        "max": 1.059
+      },
+      "readMsPerFrame": {
+        "mean": 0.192,
+        "p95": 0.276,
+        "max": 0.448
+      },
+      "frameMs": {
+        "mean": 23.332,
+        "p95": 32.225,
+        "max": 39.646
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.91,
+      "count": 16,
+      "conscious": true,
+      "solver": "light",
+      "policy": "all",
+      "dolls": 16,
+      "clips": 0,
+      "takeoverMs": 0.289,
+      "stepMs": {
+        "mean": 3.369,
+        "p95": 4.067,
+        "max": 4.859
+      },
+      "controlMsPerFrame": {
+        "mean": 0.251,
+        "p95": 0.413,
+        "max": 2.097
+      },
+      "readMsPerFrame": {
+        "mean": 0.19,
+        "p95": 0.225,
+        "max": 1.377
+      },
+      "frameMs": {
+        "mean": 7.178,
+        "p95": 8.653,
+        "max": 10.655
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.91,
+      "count": 16,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 8,
+      "clips": 8,
+      "takeoverMs": 0.132,
+      "stepMs": {
+        "mean": 1.724,
+        "p95": 2.3,
+        "max": 3.213
+      },
+      "controlMsPerFrame": {
+        "mean": 0.156,
+        "p95": 0.271,
+        "max": 2.563
+      },
+      "readMsPerFrame": {
+        "mean": 0.261,
+        "p95": 0.356,
+        "max": 2.33
+      },
+      "frameMs": {
+        "mean": 3.865,
+        "p95": 5.33,
+        "max": 7.689
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 32.91,
+      "count": 16,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 8,
+      "clips": 8,
+      "takeoverMs": 0.132,
+      "stepMs": {
+        "mean": 2.123,
+        "p95": 2.916,
+        "max": 3.887
+      },
+      "controlMsPerFrame": {
+        "mean": 0.112,
+        "p95": 0.192,
+        "max": 0.911
+      },
+      "readMsPerFrame": {
+        "mean": 0.211,
+        "p95": 0.252,
+        "max": 0.359
+      },
+      "frameMs": {
+        "mean": 4.569,
+        "p95": 6.179,
+        "max": 8.22
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 32.91,
+      "count": 1,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 1,
+      "clips": 0,
+      "takeoverMs": 0.414,
+      "stepMs": {
+        "mean": 0.718,
+        "p95": 1.281,
+        "max": 1.438
+      },
+      "controlMsPerFrame": {
+        "mean": 0.031,
+        "p95": 0.068,
+        "max": 0.769
+      },
+      "readMsPerFrame": {
+        "mean": 0.017,
+        "p95": 0.021,
+        "max": 0.132
+      },
+      "frameMs": {
+        "mean": 1.484,
+        "p95": 2.598,
+        "max": 2.907
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 32.91,
+      "count": 1,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 1,
+      "clips": 0,
+      "takeoverMs": 0.432,
+      "stepMs": {
+        "mean": 0.834,
+        "p95": 1.274,
+        "max": 1.61
+      },
+      "controlMsPerFrame": {
+        "mean": 0.012,
+        "p95": 0.024,
+        "max": 0.036
+      },
+      "readMsPerFrame": {
+        "mean": 0.015,
+        "p95": 0.018,
+        "max": 0.062
+      },
+      "frameMs": {
+        "mean": 1.694,
+        "p95": 2.574,
+        "max": 3.251
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 32.91,
+      "count": 1,
+      "conscious": true,
+      "solver": "light",
+      "policy": "all",
+      "dolls": 1,
+      "clips": 0,
+      "takeoverMs": 0.573,
+      "stepMs": {
+        "mean": 0.33,
+        "p95": 0.648,
+        "max": 1.002
+      },
+      "controlMsPerFrame": {
+        "mean": 0.019,
+        "p95": 0.047,
+        "max": 0.136
+      },
+      "readMsPerFrame": {
+        "mean": 0.014,
+        "p95": 0.019,
+        "max": 0.022
+      },
+      "frameMs": {
+        "mean": 0.693,
+        "p95": 1.337,
+        "max": 2.043
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 32.91,
+      "count": 1,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 1,
+      "clips": 0,
+      "takeoverMs": 0.475,
+      "stepMs": {
+        "mean": 0.599,
+        "p95": 0.997,
+        "max": 1.251
+      },
+      "controlMsPerFrame": {
+        "mean": 0.017,
+        "p95": 0.031,
+        "max": 0.085
+      },
+      "readMsPerFrame": {
+        "mean": 0.015,
+        "p95": 0.019,
+        "max": 0.074
+      },
+      "frameMs": {
+        "mean": 1.23,
+        "p95": 2.02,
+        "max": 2.531
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 32.91,
+      "count": 1,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 1,
+      "clips": 0,
+      "takeoverMs": 1.322,
+      "stepMs": {
+        "mean": 0.831,
+        "p95": 1.801,
+        "max": 2.932
+      },
+      "controlMsPerFrame": {
+        "mean": 0.013,
+        "p95": 0.031,
+        "max": 0.049
+      },
+      "readMsPerFrame": {
+        "mean": 0.014,
+        "p95": 0.019,
+        "max": 0.072
+      },
+      "frameMs": {
+        "mean": 1.689,
+        "p95": 3.633,
+        "max": 5.897
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 32.91,
+      "count": 4,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 4,
+      "clips": 0,
+      "takeoverMs": 0.441,
+      "stepMs": {
+        "mean": 2.51,
+        "p95": 3.899,
+        "max": 4.025
+      },
+      "controlMsPerFrame": {
+        "mean": 0.073,
+        "p95": 0.158,
+        "max": 0.211
+      },
+      "readMsPerFrame": {
+        "mean": 0.06,
+        "p95": 0.073,
+        "max": 0.418
+      },
+      "frameMs": {
+        "mean": 5.153,
+        "p95": 7.931,
+        "max": 8.186
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 32.91,
+      "count": 4,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 4,
+      "clips": 0,
+      "takeoverMs": 0.262,
+      "stepMs": {
+        "mean": 3.315,
+        "p95": 6.059,
+        "max": 9.964
+      },
+      "controlMsPerFrame": {
+        "mean": 0.054,
+        "p95": 0.099,
+        "max": 0.149
+      },
+      "readMsPerFrame": {
+        "mean": 0.051,
+        "p95": 0.078,
+        "max": 0.154
+      },
+      "frameMs": {
+        "mean": 6.734,
+        "p95": 12.242,
+        "max": 20.084
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 32.91,
+      "count": 4,
+      "conscious": true,
+      "solver": "light",
+      "policy": "all",
+      "dolls": 4,
+      "clips": 0,
+      "takeoverMs": 0.296,
+      "stepMs": {
+        "mean": 0.942,
+        "p95": 1.338,
+        "max": 1.682
+      },
+      "controlMsPerFrame": {
+        "mean": 0.065,
+        "p95": 0.111,
+        "max": 0.208
+      },
+      "readMsPerFrame": {
+        "mean": 0.05,
+        "p95": 0.071,
+        "max": 0.08
+      },
+      "frameMs": {
+        "mean": 1.998,
+        "p95": 2.835,
+        "max": 3.479
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 32.91,
+      "count": 4,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 4,
+      "clips": 0,
+      "takeoverMs": 0.431,
+      "stepMs": {
+        "mean": 2.347,
+        "p95": 4.19,
+        "max": 4.372
+      },
+      "controlMsPerFrame": {
+        "mean": 0.077,
+        "p95": 0.161,
+        "max": 0.29
+      },
+      "readMsPerFrame": {
+        "mean": 0.056,
+        "p95": 0.078,
+        "max": 0.105
+      },
+      "frameMs": {
+        "mean": 4.827,
+        "p95": 8.5,
+        "max": 8.866
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 32.91,
+      "count": 4,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 4,
+      "clips": 0,
+      "takeoverMs": 0.278,
+      "stepMs": {
+        "mean": 2.799,
+        "p95": 3.363,
+        "max": 3.407
+      },
+      "controlMsPerFrame": {
+        "mean": 0.049,
+        "p95": 0.093,
+        "max": 0.118
+      },
+      "readMsPerFrame": {
+        "mean": 0.045,
+        "p95": 0.05,
+        "max": 0.096
+      },
+      "frameMs": {
+        "mean": 5.692,
+        "p95": 6.804,
+        "max": 6.887
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 32.91,
+      "count": 8,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 8,
+      "clips": 0,
+      "takeoverMs": 0.461,
+      "stepMs": {
+        "mean": 3.884,
+        "p95": 4.858,
+        "max": 5.824
+      },
+      "controlMsPerFrame": {
+        "mean": 0.119,
+        "p95": 0.205,
+        "max": 0.525
+      },
+      "readMsPerFrame": {
+        "mean": 0.089,
+        "p95": 0.103,
+        "max": 0.117
+      },
+      "frameMs": {
+        "mean": 7.976,
+        "p95": 9.875,
+        "max": 11.875
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 33.24,
+      "count": 8,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 8,
+      "clips": 0,
+      "takeoverMs": 0.249,
+      "stepMs": {
+        "mean": 5.917,
+        "p95": 7.734,
+        "max": 9.532
+      },
+      "controlMsPerFrame": {
+        "mean": 0.109,
+        "p95": 0.216,
+        "max": 0.594
+      },
+      "readMsPerFrame": {
+        "mean": 0.1,
+        "p95": 0.131,
+        "max": 0.173
+      },
+      "frameMs": {
+        "mean": 12.042,
+        "p95": 15.684,
+        "max": 19.379
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 33.24,
+      "count": 8,
+      "conscious": true,
+      "solver": "light",
+      "policy": "all",
+      "dolls": 8,
+      "clips": 0,
+      "takeoverMs": 0.229,
+      "stepMs": {
+        "mean": 1.799,
+        "p95": 2.096,
+        "max": 2.132
+      },
+      "controlMsPerFrame": {
+        "mean": 0.113,
+        "p95": 0.201,
+        "max": 0.304
+      },
+      "readMsPerFrame": {
+        "mean": 0.087,
+        "p95": 0.099,
+        "max": 0.102
+      },
+      "frameMs": {
+        "mean": 3.798,
+        "p95": 4.349,
+        "max": 4.414
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 33.24,
+      "count": 8,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 8,
+      "clips": 0,
+      "takeoverMs": 0.24,
+      "stepMs": {
+        "mean": 1.789,
+        "p95": 2.079,
+        "max": 2.725
+      },
+      "controlMsPerFrame": {
+        "mean": 0.124,
+        "p95": 0.197,
+        "max": 1.192
+      },
+      "readMsPerFrame": {
+        "mean": 0.087,
+        "p95": 0.099,
+        "max": 0.101
+      },
+      "frameMs": {
+        "mean": 3.79,
+        "p95": 4.319,
+        "max": 6.741
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 33.24,
+      "count": 8,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 8,
+      "clips": 0,
+      "takeoverMs": 0.303,
+      "stepMs": {
+        "mean": 2.179,
+        "p95": 2.466,
+        "max": 2.475
+      },
+      "controlMsPerFrame": {
+        "mean": 0.091,
+        "p95": 0.181,
+        "max": 0.208
+      },
+      "readMsPerFrame": {
+        "mean": 0.085,
+        "p95": 0.091,
+        "max": 0.131
+      },
+      "frameMs": {
+        "mean": 4.534,
+        "p95": 5.069,
+        "max": 5.091
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 33.24,
+      "count": 16,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 16,
+      "clips": 0,
+      "takeoverMs": 0.318,
+      "stepMs": {
+        "mean": 7.63,
+        "p95": 9.617,
+        "max": 11.447
+      },
+      "controlMsPerFrame": {
+        "mean": 0.225,
+        "p95": 0.397,
+        "max": 0.957
+      },
+      "readMsPerFrame": {
+        "mean": 0.178,
+        "p95": 0.224,
+        "max": 0.266
+      },
+      "frameMs": {
+        "mean": 15.663,
+        "p95": 19.524,
+        "max": 24.093
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 33.24,
+      "count": 16,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "all",
+      "dolls": 16,
+      "clips": 0,
+      "takeoverMs": 0.199,
+      "stepMs": {
+        "mean": 10.581,
+        "p95": 13.236,
+        "max": 14.114
+      },
+      "controlMsPerFrame": {
+        "mean": 0.213,
+        "p95": 0.36,
+        "max": 3.077
+      },
+      "readMsPerFrame": {
+        "mean": 0.169,
+        "p95": 0.214,
+        "max": 0.298
+      },
+      "frameMs": {
+        "mean": 21.545,
+        "p95": 27.033,
+        "max": 28.577
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 33.14,
+      "count": 16,
+      "conscious": true,
+      "solver": "light",
+      "policy": "all",
+      "dolls": 16,
+      "clips": 0,
+      "takeoverMs": 0.279,
+      "stepMs": {
+        "mean": 3.205,
+        "p95": 3.941,
+        "max": 6.18
+      },
+      "controlMsPerFrame": {
+        "mean": 0.212,
+        "p95": 0.391,
+        "max": 0.698
+      },
+      "readMsPerFrame": {
+        "mean": 0.167,
+        "p95": 0.209,
+        "max": 0.339
+      },
+      "frameMs": {
+        "mean": 6.79,
+        "p95": 8.295,
+        "max": 13.109
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 33.14,
+      "count": 16,
+      "conscious": true,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 8,
+      "clips": 8,
+      "takeoverMs": 0.132,
+      "stepMs": {
+        "mean": 1.563,
+        "p95": 2.012,
+        "max": 2.093
+      },
+      "controlMsPerFrame": {
+        "mean": 0.114,
+        "p95": 0.203,
+        "max": 0.727
+      },
+      "readMsPerFrame": {
+        "mean": 0.194,
+        "p95": 0.234,
+        "max": 0.311
+      },
+      "frameMs": {
+        "mean": 3.433,
+        "p95": 4.35,
+        "max": 4.845
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 33.14,
+      "count": 16,
+      "conscious": false,
+      "solver": "kit",
+      "policy": "nearest",
+      "dolls": 8,
+      "clips": 8,
+      "takeoverMs": 0.126,
+      "stepMs": {
+        "mean": 2.049,
+        "p95": 2.408,
+        "max": 2.48
+      },
+      "controlMsPerFrame": {
+        "mean": 0.093,
+        "p95": 0.186,
+        "max": 0.202
+      },
+      "readMsPerFrame": {
+        "mean": 0.213,
+        "p95": 0.235,
+        "max": 0.838
+      },
+      "frameMs": {
+        "mean": 4.404,
+        "p95": 5.091,
+        "max": 5.226
+      }
+    }
+  ],
+  "memory": {
+    "rows": [
+      {
+        "dolls": 250,
+        "wasmBytes": 7166696,
+        "jsBytes": 12991504
+      },
+      {
+        "dolls": 500,
+        "wasmBytes": 14332472,
+        "jsBytes": 26368344
+      },
+      {
+        "dolls": 1000,
+        "wasmBytes": 28663424,
+        "jsBytes": 53090600
+      }
+    ],
+    "perDoll": {
+      "wasmBytes": 28662,
+      "jsBytes": 53445
+    },
+    "parts": {
+      "rigidBodies": 16,
+      "joints": 15
+    },
+    "gcExposed": true
+  },
+  "node": "v24.22.0"
+}

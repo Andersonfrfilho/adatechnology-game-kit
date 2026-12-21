@@ -180,3 +180,163 @@ o controle de equilíbrio (cambalear), que é o maior trabalho e o que separa is
 - `packages/game-characters-three/src/test-area/queda-fisica-module.ts`, `examples/characters-test-area/src/entry.js` (`?queda=fisica`)
 - `examples/characters-test-area/queda-fisica.mjs` (prints, ligado ao `test.mjs`), `queda-fisica-custo.mjs` (custo; `QUEDA_FISICA_CUSTO=1`)
 - `.omc/queda-fisica/diag.test.ts` + `diag.log` (qualidade; roda com alias para o `src` do game-characters)
+
+## 8. Rodada 2 (2026-12-21, pedidos do dono depois de testar a página)
+
+Números de Node (`.omc/queda-fisica/diag2.test.ts`, log `diag2.log`) e do banco (`queda-fisica-custo.mjs`, JSON
+`custo-2026-12-21T18-44-33-170Z.json`). A máquina estava com **carga 32–33** (outros agentes; §15: só indicativo). Os prints estão em
+`.omc/queda-fisica/cenas/` e `.omc/queda-fisica/r2/` (a segunda tem a câmera da frente recuada e a multidão sem ragdolls sobrepostos).
+
+### 8.1 Explosão que arremessa
+
+Cada parte do ragdoll sai com `blastBodySpeed` (`game-contracts/src/blast-impulse.ts:69`) para a **própria distância** até a carga
+(as mais perto saem mais rápido, então o corpo gira no ar). Depois tudo é escalado para que o momento das partes seja igual ao do corpo
+inteiro que `knockOf` dá no peito (`blast-knock.ts:57-70`, peito a `KNOCK_CHEST` 1,1 m). Com isso a velocidade do centro de massa
+fica igual à do kit: medida contra prevista abaixo, erro menor que 0,5 %. A direção é a do kit: horizontal para longe da carga, com
+`lift` 0,15 (`blast-impulse.ts:22`, `blast-knock.ts:84-88`). O corpo vai mole no ar. Se estiver consciente, os reflexos voltam quando
+o tronco desce abaixo de 0,6 m.
+
+Um adulto de 1,75 m e 70 kg, de frente para a carga, com a carga a 0,3 m do chão. "Altura" é o pico do centro de massa (que começa em
+0,96 m). "Pouso" é a distância do centro de massa quando o tronco toca o chão. "Repouso" é a distância da pelve quando o corpo para.
+
+| carga | distância | prevista (kit) m/s | saída medida m/s | altura máx m | pouso m | repouso m | cabeça no contato m/s |
+|---|---|---|---|---|---|---|---|
+| 0,5 kg | 1 m | 2,40 | 2,39 | 0,97 | 1,43 | 1,86 | 3,7 |
+| 0,5 kg | 2,5 m | 1,05 | 1,05 | 0,96 | 1,02 | 1,45 | 4,1 |
+| 0,5 kg | 5 m | 0,50 | 0,50 | 0,96 | 0,99 | 1,16 | 0,5 |
+| 2 kg | 1 m | 5,75 | 5,73 | 0,99 | 2,95 | 3,82 | 6,2 |
+| 2 kg | 2,5 m | 2,87 | 2,87 | 0,97 | 1,41 | 1,90 | 4,9 |
+| 2 kg | 5 m | 1,33 | 1,33 | 0,96 | 0,99 | 1,49 | 5,1 |
+| 8 kg | 1 m | 11,91 | 11,87 | 1,08 | 6,55 | 13,13 | 11,4 |
+| 8 kg | 2,5 m | 7,40 | 7,40 | 1,02 | 3,91 | 5,54 | 7,9 |
+| 8 kg | 5 m | 3,63 | 3,63 | 0,98 | 1,82 | 2,50 | 4,4 |
+
+**O corpo quase não sobe**: no máximo 12 cm acima de onde começou. Isso vem do modelo do kit, não do ragdoll. O empurrão é
+horizontal (`lift` 0,15), então a 12 m/s a velocidade vertical é de 1,8 m/s. O corpo é **varrido** para longe (13 m com 8 kg a 1 m), o
+pé prende no chão e ele tomba. Não é arremessado para cima. Para "voar" de verdade, o `lift` teria que crescer perto da carga (a onda
+refletida no chão empurra para cima). Essa decisão é do modelo do kit (`blast-knock`) e não do ragdoll. Não mudei.
+
+### 8.2 Lag com 16 corpos
+
+Onde vai o tempo com 16 ragdolls (todos em física, solver do kit 20/8), por quadro de 2 passos:
+
+- **física**: 15–23 ms no banco (com carga 33; com carga 18 eram 8–13 ms);
+- **`driveRagdoll`** e controle: 0,1–0,2 ms;
+- **ler a pose**: 0,1–0,2 ms;
+- **montar as poses de levantar**: 3,3 s **num quadro só**, na primeira queda de cada esqueleto.
+
+E o que o banco não mede: cada boneco tem **115 malhas e 54 mil triângulos**. Com 16 corpos são 1.840 draw calls e 870 mil triângulos
+por quadro, fora as sombras. Na GPU integrada da Intel do dono, isso **provavelmente pesa mais que a física**. Não está resolvido.
+
+O que entrou, do mais barato ao mais caro:
+
+- (a) Os motores só são reescritos quando o alvo ou a força mudam (a força em passos de 1/50). O ragdoll mole parado sai do laço: os
+  motores ficam desligados, os corpos dormem e só o relógio anda.
+- (b) Acima de 4 ragdolls, o solver usa o passe leve (6/2), automático e com chave na bancada. A qualidade fica igual (seção 4).
+- (c) Só os **N mais perto da câmera** viram ragdoll (N padrão 8; a bancada oferece 1, 4, 8, 16 e 24). Os outros caem pelos clipes
+  de chão (`fallOf` + `createClipFall`, puro, em `game-characters`), e a explosão os arrasta como o kit arrasta um corpo derrubado
+  (`stepKnock`). O mostrador mostra quantos corpos estão em física e quantos em clipe, o N e se o solver leve está ligado.
+- (d) As chaves dos clipes de levantar e de queda são resolvidas **fora do quadro**: `groundKeysKind` pelo coordenador `host.workers`
+  (§14), via `createOffFrame`, como o `mannequin-play` já faz. Montar as poses de levantar com as chaves já semeadas leva **1,3 ms**,
+  contra **3.294 ms** resolvendo no quadro. A página só fica `ready` quando as chaves chegam.
+
+ms por quadro, média (p95), duas amostras na **mesma** rodada (carga 32–33). "Antes" é tudo em física com o solver do kit. "Depois" é
+a política da página (N=8 mais perto, solver leve acima de 4, o resto por clipe):
+
+| corpos | antes, com motor | depois, com motor | antes, mole | depois, mole |
+|---|---|---|---|---|
+| 1 | 1,80 (3,71) / 1,48 (2,60) | 1,29 (2,75) / 1,23 (2,02) | 1,60 / 1,69 | 1,42 / 1,69 |
+| 4 | 4,16 (5,41) / 5,15 (7,93) | 4,29 (5,87) / 4,83 (8,50) | 5,97 / 6,73 | 6,06 / 5,69 |
+| 8 | 7,96 (9,80) / 7,98 (9,88) | 5,02 (7,40) / 3,79 (4,32) | 11,46 / 12,04 | 4,58 / 4,53 |
+| 16 | 16,22 (20,89) / 15,66 (19,52) | 3,87 (5,33) / 3,43 (4,35) | 23,33 / 21,55 | 4,57 / 4,40 |
+
+Com 16 corpos, a física cai **cerca de 4 vezes** (a de 16 fica abaixo da de 8 de antes). Com 4 corpos nada muda: são 4 ragdolls com o
+solver do kit. Na página, o ms da física no pico da multidão (os 2 s depois da explosão, 8 ragdolls e 8 clipes) foi de **6,4 ms de
+média e 8,9 ms de p95**, com GL por software e carga alta.
+
+### 8.3 Reações (poses-alvo pelos motores; `active-reactions.ts`)
+
+Todas são uma lista de poses-alvo. Cada pose fica até uma parte tocar o chão (mão, joelho, quadril, tronco) ou até o tempo acabar.
+Nada vem de clipe. Os números são de Node, com o adulto de 1,75 m. "1º toque" é a primeira parte que toca o chão, fora os pés.
+"Desloc." é a pelve no plano do chão, no repouso.
+
+| reação | 1º toque | cabeça no contato m/s | desloc. m | observação |
+|---|---|---|---|---|
+| rasteira por trás, consciente | **pelve** | 2,73 | 0,79 | joelhos cedem, uma mão vai para trás, o queixo encolhe |
+| rasteira por trás, mole | punho | 0,71 | 0,26 | |
+| rasteira da esquerda, consciente | punho esq. | 1,15 | 0,93 | cai de lado sobre a mão |
+| rasteira da direita, consciente | punho dir. | 1,12 | 0,93 | |
+| rasteira da esq./dir., mole | joelho | 3,40 / 3,55 | 0,82 / 0,86 | |
+| frente, duas mãos (cotovelos cedem) | punho | 3,0 | 1,63 | |
+| frente, uma mão | punho dir. | 2,46 | 1,58 | o outro ombro chega depois |
+| frente, joelhos primeiro (empurrão de 70 N·s) | **joelho** | cabeça não toca | 0,80 | a regra só escolhe abaixo de 1,2 m/s; com 160 N·s a mão chega antes e a cabeça bate a 5,9 m/s |
+| frente, mão e antebraço rolando | joelho | 1,25 | 1,20 | |
+| desmaio (trás / esq. / dir.) | joelho | 0,37 / 0,45 / não toca | **0,41 / 0,31 / 0,32** | cai no lugar, sem passo |
+| golpe no estômago (1 mão, dir.) | punho | 1,44 | 0,54 | |
+| golpe no estômago (2 mãos, dir., apoia a mão) | lombar | 1,58 | 0,49 | |
+| tenta levantar e morre | joelho (no desmaio) | 0,37 | 0,41 | maior salto por quadro no desabar: **11°** |
+
+A regra da queda de frente (`BRACE_RULE`, configurável) funciona assim: se o empurrão tem mais de 40 % de componente lateral, o corpo
+rola; abaixo de 1,2 m/s, vai de joelhos; caso contrário, sorteia pela semente (35 % uma mão, do lado da queda ou do lado dominante) e
+nos outros casos usa as duas mãos. A bancada força cada variação.
+
+**O que ficou ruim:**
+
+- O **desmaio sempre termina de costas**. O pedido era tombar para um lado ou para trás. A tentativa de dobrar mais o joelho de um lado
+  piorou a velocidade da cabeça (2,9 m/s), e voltei atrás.
+- O **golpe no estômago** faz o tronco dobrar sobre a barriga, leva as mãos ao estômago e cede os joelhos, mas o corpo **senta para
+  trás** e termina deitado de costas e encolhido, não de lado. O primeiro toque é a lombar. Tentei manter as coxas em pé para ir de
+  joelhos ao chão, mas a cabeça passou a bater a 4,4 m/s, e voltei atrás.
+- **Tentar levantar e morrer** usa o clipe de levantar até o meio-joelho, que é o pé de pelve em 30 % da altura. Ali o ragdoll assume,
+  com os motores na pose do clipe, e a força cai até zero em 1,2 s. No primeiro passo, o solver traz a pose do clipe para dentro dos
+  limites das juntas do ragdoll: sem cuidado, a pelve gira 32° de uma vez. Por isso o desenho passa do clipe para o ragdoll em 0,25 s.
+  O maior salto ficou em 11° por quadro. A "mão na coxa" é a que o clipe tem: não fiz pose própria, porque o levantar de uma perna está
+  na `feat/boneco-quedas-naturais`, que não toquei. Ligação com a vida: `createActiveFall({ alive })`. Quando o corpo não está vivo,
+  fica no chão. O `riseAndDie()` faz a tentativa. O `alive` pode vir de `FightVitals` ou do `body.alive` do modelo de dano.
+- As acelerações dos membros puxados pelos motores chegam a 20–45° por quadro nas reações. É movimento rápido de verdade, não estalo,
+  mas aparece.
+
+### 8.4 Explosão na multidão
+
+São 24 pessoas de quatro perfis (1,58 m mulher, 1,68 m mulher, 1,76 m homem, 1,90 m homem). Cerca de 30 % correm. Andam e correm com
+os ciclos `walk` e `run` do boneco (`DEMO_SEQUENCES`), a 1,4 m/s e 3,4 m/s, numa praça de 14 m.
+
+Quando a carga explode no centro:
+
+- os **N com mais energia** (`knockOf`) viram ragdoll a partir da pose e da velocidade de cada osso (`placeActiveDollMoving`: a
+  velocidade de cada parte vem das duas últimas poses);
+- os outros derrubados caem por clipe e são arrastados por `stepKnock`;
+- quem só é empurrado foge correndo;
+- quem fica fora do raio continua andando.
+
+O modelo de dano (`person.hit` explosivo, que passa por `segmentBlast`) decide quem morre e fica no chão. Quem está nocauteado
+(`wounded`, ou atordoado por mais de 2,5 s) também fica no chão. Os outros levantam.
+
+Não há cambaleio para quem é empurrado mas não cai: ele foge correndo. O `game-crowd` não foi usado. As pessoas são bonecos ricos
+andando pelos clipes do kit, não o fluxo de pedestres; 24 bonecos de 115 malhas cada já pesam no desenho.
+
+Distância à carga contra a distância percorrida, com 8 kg (prints e `index.json` em `.omc/queda-fisica/r3/cenas`):
+
+| distância à carga m | velocidade do kit m/s | percorrido m | como caiu |
+|---|---|---|---|
+| 2,2 | 8,9 | 8,1 | ragdoll, morto |
+| 2,6 / 2,9 / 3,3 / 3,4 / 3,5 / 3,6 / 4,2 | 6,1 / 6,4 / 5,7 / 6,9 / 6,8 / 5,7 / 5,5 | 3,7 / 5,7 / 2,6 / 5,9 / 6,4 / 4,1 / 4,1 | ragdoll, nocauteado |
+| 4,2 / 5,4 / 6,0 / 6,6 / 6,8 / 7,2 / 8,1 | 4,4 / 3,6 / 2,5 / 3,3 / 2,8 / 3,0 / 2,6 | 1,9 / 1,3 / 0,5 / 0,8 / 0,6 / 0,6 / 0,5 | clipe (`stepKnock` arrasta) |
+| 6,3 a 8,9 (8 pessoas) | 1,6 a 2,4 | (correm para longe) | não cai, foge |
+
+Nenhum ragdoll saiu com salto de pose da caminhada (`takeoverDeg` 0,0 nos 8). No pico, a física ficou em **5,9 ms de média e 10,5 ms
+de p95**, com 8 ragdolls e 7 clipes, GL por software e carga 22.
+
+Dois problemas da primeira rodada estão corrigidos. A velocidade de cada parte saía das duas últimas poses divididas por 1/60 s,
+enquanto o quadro real era de 50 ms com GL por software: andar virava correr a 10 m/s, e um corpo voou 36 m. Agora a divisão usa o
+tempo do quadro de verdade, e cada parte fica limitada a 10 m/s. O outro: dois pedestres que se cruzam podiam virar ragdolls um dentro
+do outro. Agora, um pedestre a menos de 0,6 m de outro ragdoll cai por clipe.
+
+### 8.5 Recomendação (atualizada)
+
+A física não é mais o gargalo com 16 corpos: com N=8 e o solver leve, ficou em 3–5 ms por quadro. O próximo lag a atacar é o
+**desenho**: 115 malhas por boneco. A proposta é um nível de detalhe para corpos longe da câmera, com malha mesclada por segmento ou o
+corpo instanciado de `game-characters-three`.
+
+Isso precisa ser medido na máquina do dono, com o mostrador (ms da física e do quadro) e com o `webgl.info.render.calls`, antes de
+mexer.

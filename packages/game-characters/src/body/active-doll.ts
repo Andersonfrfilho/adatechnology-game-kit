@@ -257,11 +257,14 @@ export const placeActiveDoll = (world: SeamWorld, doll: ActiveDoll, posed: Posed
   }
 }
 
+/** The fastest a part of a walking or running body moves (m/s): a sprinter's foot in the swing is about 10. */
+const MOVING_MOST = 10
+
 /**
  * Every body to where `posed` puts its joint, moving as the joint moved from `before` over `dt` seconds (each body's own speed, from its centre in both poses): a walking or running body
  * hands its motion to the doll with no jump of pose or speed. The turn's speed is left out (the limbs' swing is slow beside the step).
  */
-export const placeActiveDollMoving = (world: SeamWorld, doll: ActiveDoll, posed: PosedSkeleton, before: PosedSkeleton, dt: number): void => {
+export const placeActiveDollMoving = (world: SeamWorld, doll: ActiveDoll, posed: PosedSkeleton, before: PosedSkeleton, dt: number, most = MOVING_MOST): void => {
   placeActiveDoll(world, doll, posed)
   if (!(dt > 0)) return
   for (let b = 0; b < doll.bodies.length; b++) {
@@ -271,7 +274,12 @@ export const placeActiveDollMoving = (world: SeamWorld, doll: ActiveDoll, posed:
     const nx = posed.position[i * 3]! + P[0]!, ny = posed.position[i * 3 + 1]! + P[1]!, nz = posed.position[i * 3 + 2]! + P[2]!
     rotate(P, 0, before.orientation, i * 4, cx, cy, cz)
     const bx = before.position[i * 3]! + P[0]!, by = before.position[i * 3 + 1]! + P[1]!, bz = before.position[i * 3 + 2]! + P[2]!
-    world.setVelocity(doll.bodies[b]!, [(nx - bx) / dt, (ny - by) / dt, (nz - bz) / dt], [0, 0, 0])
+    const vx = (nx - bx) / dt
+    const vy = (ny - by) / dt
+    const vz = (nz - bz) / dt
+    // a pose that jumped between the two frames (a walker turned on the spot) is not a speed: held to `most`
+    const k = Math.min(1, most / (Math.hypot(vx, vy, vz) || 1))
+    world.setVelocity(doll.bodies[b]!, [vx * k, vy * k, vz * k], [0, 0, 0])
   }
 }
 
