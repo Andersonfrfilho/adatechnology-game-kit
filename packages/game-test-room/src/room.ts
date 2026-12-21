@@ -1688,10 +1688,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     ui?.hurtFlash(0.2 + 0.4 * strength)
     action('player_module_shoved', t('act.player_module_shoved', { strength: num(strength, 2) }), { data: { strength, distance: shoveNow.distance, seconds: shoveNow.seconds, away: [...shoveNow.away] } })
   }
-  const movePlayerBy = (dx: number, dz: number): void => {
-    if (seating.seat || !Number.isFinite(dx) || !Number.isFinite(dz)) return
-    player.moveBy(dx, dz)
-  }
   const stepShove = (dt: number): void => {
     const shove = shoveNow
     if (!shove) return
@@ -5116,7 +5112,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     strikePlayer,
     knockOutPlayer,
     shovePlayer,
-    movePlayerBy,
     get playerShoves() {
       return { count: playerShoveCount, now: shoveNow ? { seconds: shoveNow.t, of: shoveNow.seconds } : null }
     },

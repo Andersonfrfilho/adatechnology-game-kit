@@ -69,8 +69,6 @@ export function loadInto(room, options = {}) {
     knocked: (/** @type {import('@adatechnology/game-test-room').RoomPlayerKnock} */ knock) => room.knockOutPlayer?.(knock),
     // shoved and kept its feet (a stumble): the room carries the player and snaps and sways the view; the third-person body stumbles by itself
     shoved: (/** @type {import('@adatechnology/game-test-room').RoomPlayerShove} */ shove) => room.shovePlayer?.(shove),
-    // a body down whose fall carried its pelvis away: the room moves the player to where the pelvis lies
-    moveBy: (/** @type {number} */ dx, /** @type {number} */ dz) => room.movePlayerBy?.(dx, dz),
     // the third person: the keys, the view and the body's heading (Shift + S runs toward the camera facing it; the middle button or Home brings the camera behind the body)
     view: room.viewControl,
   }

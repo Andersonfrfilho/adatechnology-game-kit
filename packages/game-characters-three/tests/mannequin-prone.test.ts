@@ -145,7 +145,6 @@ const open = () => {
       },
       clear: () => room.setAvatar(before),
       struck: (hit) => room.strikePlayer(hit),
-      moveBy: (dx, dz) => room.movePlayerBy(dx, dz),
     },
   })
   expect(room.loadModule(module as never).problems).toEqual([])
@@ -196,45 +195,6 @@ describe('the play mode on the floor', () => {
     play.enter(undefined, { crowd: false })
     await settle()
     expect(play.prone?.state).toBe('up')
-  }, 600000)
-
-  it('a sweep that carried the pelvis away hands over to lying with the place moved under the pelvis: the pelvis does not slide back over the floor (review, 2026-12-20: 24 cm)', async () => {
-    const { room, play, frames, settle } = open()
-    play.enter(undefined, { crowd: false })
-    await settle()
-    for (let i = 0; i < 4000 && !play.prone?.ready; i++) {
-      frames(10)
-      await play.ready()
-    }
-    expect(play.prone?.ready).toBe(true)
-    // the sweep's clips are solved off the frame too: it goes once they are there
-    let went = false
-    for (let i = 0; i < 4000 && !went; i++) {
-      went = play.fallPlayer({ cause: 'sweep', direction: [0, 1], outcome: 'complete' })
-      if (!went) {
-        frames(10)
-        await play.ready()
-      }
-    }
-    expect(went).toBe(true)
-    const root = (room.avatar as unknown as { root: THREE.Object3D }).root
-    const pelvis = play.avatar!.mannequin.nodes.get('pelvis')!
-    const at = new THREE.Vector3()
-    const track: { readonly down: boolean; readonly pelvis: readonly [number, number]; readonly root: readonly [number, number] }[] = []
-    frames(900, () => {
-      pelvis.getWorldPosition(at)
-      track.push({ down: play.playerDown !== null, pelvis: [at.x, at.z], root: [root.position.x, root.position.z] })
-      return track.length > 60 && !track[track.length - 61]!.down
-    })
-    const handoff = track.findIndex((frame, i) => i > 0 && !frame.down && track[i - 1]!.down)
-    expect(handoff).toBeGreaterThan(0)
-    expect(play.prone?.state).toBe('prone')
-    const before = track[handoff - 1]!
-    const away = (a: readonly [number, number], b: readonly [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1])
-    // the place followed the pelvis (the sweep carried it some 20 cm): the root moved, and the pelvis stayed where the fall left it for the second after
-    expect(away(track[handoff + 5]!.root, before.root)).toBeGreaterThan(0.05)
-    const drift = Math.max(...track.slice(handoff, handoff + 60).map((frame) => away(frame.pelvis, before.pelvis)))
-    expect(drift).toBeLessThan(0.02)
   }, 600000)
 })
 
