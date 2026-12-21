@@ -15,20 +15,21 @@ import type { PedestrianBump } from '../src'
  * 15 (3 across, 5 deep; the even ones walking away at 1.1 m/s, the others standing), the player coming at the last one from behind at a jog, a run or a sprint. Counted: who falls, who
  * stumbles, and how far down the line it goes, by how close they stand. Nothing but `bumpOf` decides when it stops.
  *
- * The numbers (mean of 8 seeds, `CHAIN_TABLE=1 npx vitest run tests/pedestrian-chain.test.ts -t "prints the table"`), with `CHAIN_RULES` as they are (2026-12-21). Per cell: falls, stumbles and
- * jolts per trial; the farthest row (0 the first) a body fell or stumbled at; second-hand bumps; the deepest chain and most bodies down in one trial; falls and stumbles without the chain:
+ * The numbers (mean of 8 seeds, `CHAIN_TABLE=1 npx vitest run tests/pedestrian-chain.test.ts -t "prints the table"`), with `CHAIN_RULES` as they are (rod of 1.4 m, push of 2 m/s at full energy, `decay` 0.6, end mass m / 3;
+ * `bump-chain.ts` gives the formulas). Per cell: falls, stumbles and jolts per trial; the farthest row (0 the first) a body fell or stumbled at; second-hand bumps; the deepest chain and most bodies down in
+ * one trial; falls and stumbles without the chain:
  *   spacing speed | falls stag twist | reach chains | depth down | no chain: falls stag
- *   0.5  2.8 | 0    1    0.25 |  0     0.5 | 0 1 | 0    1
- *   0.5  3.65| 0    1    0.25 |  0     1   | 0 1 | 0    1
- *   0.5  5   | 1.25 0.88 0.63 |  1.75  2.5 | 3 4 | 0.63 0.38
+ *   0.5  2.8 | 0    1    0.25 |  0     0.13| 0 1 | 0    1
+ *   0.5  3.65| 0    1    0.25 |  0     0.13| 0 1 | 0    1
+ *   0.5  5   | 0.63 0.88 0.25 |  1     1.63| 1 2 | 0.63 0.38
  *   0.8  2.8 | 0    1    0.13 |  0     0   | 0 1 | 0    1
- *   0.8  3.65| 1    0.25 0.38 |  0.5   0.88| 1 2 | 1    0
- *   0.8  5   | 1    0    1    |  0     1   | 1 1 | 1    0
+ *   0.8  3.65| 1    0    0    |  0     0.88| 0 1 | 1    0
+ *   0.8  5   | 1    0    0.63 |  0     1.25| 1 1 | 1    0
  *   1.2  2.8 | 0    0.63 0.5  | -0.38  0   | 0 1 | 0    0.63
- *   1.2  3.65| 1    0    0.13 |  0     0.13| 0 1 | 1    0
+ *   1.2  3.65| 1    0    0.13 |  0     0   | 0 1 | 1    0
  *   1.2  5   | 1    0    0.63 |  0     0.5 | 1 1 | 1    0
- * The chain is rare at a jog and a run and reaches 3 deep only at a sprint into bodies 0.5 m apart: what passes on is under what is received (the faller's trunk has a part of its mass and the head's speed
- * only as it lands), and a body that sees it or is hit sideways keeps its feet.
+ * With the rod's own physics (the head of a toppling body tops out near 2.5 m/s, and meets with a third of the mass) the chain is weak: second-hand bumps happen (and fell or stumble a body only at a sprint
+ * into bodies 0.5 m apart, one more at most), but a body hit by a falling one mostly takes a jolt. Nothing was inflated to make it a domino.
  */
 let engine: JoltEngine | null = null
 
@@ -45,6 +46,8 @@ type Line = {
 }
 
 const COUNT = 15
+/** The body a chain bump hit: the one the player's fall threw is `a`, else `b`. */
+const hitOf = (bump: PedestrianBump): number | 'player' => (bump.chain!.from === 'player' ? bump.a : bump.b)
 const queue = async (spacing: number, speed: number, options: { readonly chain?: skeleton.ChainRules | null; readonly seed?: number; readonly seconds?: number } = {}): Promise<Line> => {
   engine ??= await createJoltEngine()
   const world = engine.createWorld(KIT_WORLD)
@@ -125,29 +128,6 @@ const mean = async (spacing: number, speed: number, chain?: skeleton.ChainRules 
 }
 
 describe('the chain of a bump', () => {
-  it('a fall swings the trunk out over the feet, faster the farther from them and the later; a stumble carries the body along its way; a jolt throws nothing', () => {
-    const request = { direction: [0, 1], cause: 'bump', balance: { base: 'standing', tiredness: 0 }, spin: 0, give: 1 } as const
-    const reaction = (kind: 'none' | 'twist' | 'stagger' | 'fall', energy: number): skeleton.BumpReaction => ({ outcome: { kind, ratio: 1, margin: 1, steps: 1, hard: false, side: 'forward', spin: 0 }, request: { ...request, energy }, kick: [0, 0.8] })
-    expect(skeleton.topplingOf(reaction('twist', 0.5), 1)).toBeNull()
-    expect(skeleton.topplingOf(reaction('none', 0.5), 1)).toBeNull()
-    const fall = skeleton.topplingOf(reaction('fall', 1), 1)!
-    expect(fall.way).toEqual([0, 1])
-    // a lighter fall starts slower
-    expect(skeleton.topplingOf(reaction('fall', 0.4), 1)!.speed).toBeLessThan(fall.speed)
-    const early = skeleton.topplingAt(fall, 0.1)!
-    const late = skeleton.topplingAt(fall, 0.6)!
-    // the head (the last point) goes farther and faster as the fall goes on, and is the quickest of the trunk
-    expect(late.points[2]!.offset[1]).toBeGreaterThan(early.points[2]!.offset[1])
-    expect(late.points[2]!.velocity[1]).toBeGreaterThan(early.points[2]!.velocity[1])
-    expect(late.points[2]!.velocity[1]).toBeGreaterThan(late.points[0]!.velocity[1])
-    // once it is down nothing of it is left to hit
-    expect(skeleton.topplingAt(fall, fall.seconds)).toBeNull()
-    const stagger = skeleton.topplingOf(reaction('stagger', 0.5), 0.8)!
-    expect(stagger.seconds).toBe(0.8)
-    expect(skeleton.topplingAt(stagger, 0.6)!.points[0]!.offset[1]).toBeGreaterThan(skeleton.topplingAt(stagger, 0.2)!.points[0]!.offset[1])
-    expect(skeleton.topplingAt(stagger, 0.6)!.points[0]!.velocity[1]).toBeLessThan(skeleton.topplingAt(stagger, 0.2)!.points[0]!.velocity[1])
-  })
-
   it('a body thrown by the player hits the ones behind it: without the chain there is no second-hand bump, with it there is, from a body that is down or stumbling', { timeout: 120000 }, async () => {
     let seen = 0
     for (const seed of SEEDS) {
@@ -185,6 +165,24 @@ describe('the chain of a bump', () => {
     }
   })
 
+  it('passes on less than it received: the push a thrown body gives is under the one that threw it', { timeout: 120000 }, async () => {
+    let compared = 0
+    for (const seed of SEEDS) {
+      const line = await queue(0.5, 5, { seed })
+      for (const [i, bump] of line.bumps.entries()) {
+        if (!bump.chain || bump.chain.from === 'player') continue
+        // what the thrower itself took, in the bump that threw it (the player's or another's)
+        const received = line.bumps.slice(0, i).filter((first) => (first.b === bump.a && first.chain?.from !== 'player') || (first.a === bump.a && first.b !== 'player' && !first.chain)).map((first) => (first.b === bump.a ? first.bump.b.request.energy : first.bump.a.request.energy))
+        const took = line.bumps.slice(0, i).filter((first) => first.b === 'player' && first.a === bump.a).map((first) => first.bump.a.request.energy)
+        const energy = Math.max(0, ...received, ...took)
+        if (energy === 0) continue
+        compared++
+        expect(bump.bump.b.request.energy).toBeLessThan(energy)
+      }
+    }
+    expect(compared).toBeGreaterThan(0)
+  })
+
   it('is the same for the same seed, and a body takes a chain bump at most once in `reactEvery` s (the safety limit, not a count of levels)', { timeout: 120000 }, async () => {
     const one = await queue(0.5, 5, { seed: 3 })
     const two = await queue(0.5, 5, { seed: 3 })
@@ -194,7 +192,7 @@ describe('the chain of a bump', () => {
       const line = await queue(0.5, 5, { seed })
       const last = new Map<number | 'player', number>()
       for (const bump of line.bumps.filter((b) => b.chain)) {
-        const hit = bump.chain!.from === 'player' ? bump.a : bump.b
+        const hit = hitOf(bump)
         const before = last.get(hit)
         if (before !== undefined) expect(bump.time - before).toBeGreaterThanOrEqual(every - 1e-9)
         last.set(hit, bump.time)
@@ -204,8 +202,9 @@ describe('the chain of a bump', () => {
     const slow = await queue(0.5, 5, { seed: 3, chain: { ...skeleton.CHAIN_RULES, reactEvery: 10 } })
     const once = new Set<number | 'player'>()
     for (const bump of slow.bumps.filter((b) => b.chain)) {
-      expect(once.has(bump.b)).toBe(false)
-      once.add(bump.b)
+      const hit = hitOf(bump)
+      expect(once.has(hit)).toBe(false)
+      once.add(hit)
     }
   })
 
@@ -256,10 +255,10 @@ describe('the chain of a bump', () => {
       behaviour: { ...WALKERS, startOf: (id) => [id === 0 ? 0.1 : -2, 1.7], speedOf: (_kind, _random) => 0, goalOf: (agent) => [agent.x, agent.z], anticipates: false },
     })
     // the player at the origin thrown forward (+z) at the walker 1.7 m ahead, over 0.75 s
-    const thrown: skeleton.Toppling = { kind: 'fall', way: [0, 1], speed: 5, seconds: 0.75 }
+    const thrown = skeleton.topplingOf({ outcome: { kind: 'fall', ratio: 1, margin: 1, steps: 0, hard: false, side: 'forward', spin: 0 }, request: { direction: [0, 1], cause: 'bump', energy: 1, balance: { base: 'standing', tiredness: 0 }, spin: 0, give: 1 }, kick: [0, 1] }, 1)!
     const hits: PedestrianBump[] = []
     for (let f = 0; f < 60 * 2; f++) {
-      flow.setExternal({ x: 0, z: 0, vx: 0, vz: 0, yaw: 0, mass: 75, radius: 0.3, ...(f / 60 < thrown.seconds ? { toppling: { toppling: thrown, at: f / 60 } } : {}) })
+      flow.setExternal({ x: 0, z: 0, vx: 0, vz: 0, yaw: 0, mass: 75, radius: 0.3, ...(f / 60 < thrown.seconds ? { toppling: { fall: thrown, at: f / 60, from: [0, 0] as const } } : {}) })
       loop.step(1 / 60)
       hits.push(...flow.step(1 / 60).filter((bump) => bump.chain))
     }

@@ -69,7 +69,7 @@ export type MannequinStreetOptions = {
   /** The player's body where it stands now, or null (not in play). */
   readonly player: () => StreetPlayer | null
   /** A walker bumped the player: the push it took (`MannequinPlay.pushPlayer`). */
-  readonly pushPlayer: (push: { readonly away: readonly [number, number]; readonly energy: number; readonly cause: 'bump'; readonly spin: number; readonly balance: pure.ShoveBalance; readonly give: number }) => pure.BumpKind | null
+  readonly pushPlayer: (push: { readonly away: readonly [number, number]; readonly energy: number; readonly cause: 'bump'; readonly spin: number; readonly balance: pure.ShoveBalance; readonly give: number; readonly took?: (seconds: number) => void }) => pure.BumpKind | null
   /** The kinds of the flow (default `STREET_KINDS`, their masses replaced by their bodies'), what each wants (default the flow's `WALKERS`) and the body that draws a kind (default the grid body of its id). */
   readonly kinds?: readonly PedestrianKind[]
   readonly behaviour?: PedestrianBehaviour
@@ -288,7 +288,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
   let playerVelocity: [number, number] = [0, 0]
   let playerImpact: [number, number] = [0, 0]
   /** The player thrown down or off its feet by a walker's bump, and when (`clock`): its trunk topples onto the walkers it falls on, as a walker's does (`bump-chain.ts`). */
-  let playerThrown: { readonly toppling: pure.Toppling; readonly since: number } | null = null
+  let playerThrown: { readonly fall: pure.Toppling; readonly since: number; readonly from: readonly [number, number]; readonly generation: number } | null = null
 
   const bodyOf = options.bodyOf ?? ((kind: PedestrianKind): MannequinBody => options.grid.find((body) => body.id === kind.id) ?? options.grid.find((body) => body.id === 'average_m') ?? options.grid[0]!)
   const kinds = (options.kinds ?? STREET_KINDS).map((kind) => ({ ...kind, mass: options.skeletonOf(bodyOf(kind)).measures.mass }))
@@ -612,11 +612,15 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     const reaction = bump.bump.b
     const length = Math.hypot(reaction.kick[0], reaction.kick[1])
     if (length < 1e-9) return
-    const kind = options.pushPlayer({ away: [reaction.kick[0] / length, reaction.kick[1] / length], energy: reaction.request.energy, cause: 'bump', spin: reaction.request.spin, balance: reaction.request.balance, give: reaction.request.give })
+    // how long its stumble lasts is the room's (the steps' plan): it tells it as it takes the push
+    let stumbleSeconds = 1
+    const kind = options.pushPlayer({ took: (seconds) => { stumbleSeconds = seconds }, away: [reaction.kick[0] / length, reaction.kick[1] / length], energy: reaction.request.energy, cause: 'bump', spin: reaction.request.spin, balance: reaction.request.balance, give: reaction.request.give })
     // what the player did (its own stance may say more than the flow's read) is what it throws on the others
     if (kind === 'fall' || kind === 'stagger') {
-      const toppling = pure.topplingOf({ ...reaction, outcome: { ...reaction.outcome, kind } }, 1)
-      playerThrown = toppling ? { toppling, since: clock } : null
+      const generation = bump.chain?.generation ?? 0
+      const fall = pure.topplingOf({ ...reaction, outcome: { ...reaction.outcome, kind } }, stumbleSeconds, undefined, generation)
+      const place = options.player()
+      playerThrown = fall && place ? { fall, since: clock, from: [place.x, place.z], generation } : null
     }
   }
 
@@ -764,7 +768,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
           playerImpact = [playerImpact[0] + (playerVelocity[0] - playerImpact[0]) * ki, playerImpact[1] + (playerVelocity[1] - playerImpact[1]) * ki]
         }
         lastPlayer = { x: player.x, z: player.z }
-        flow.setExternal({ x: player.x, z: player.z, vx: playerVelocity[0], vz: playerVelocity[1], yaw: player.yaw, mass: player.mass, radius: player.radius, skin: PLAYER_SKIN, impact: playerImpact, ...(playerThrown && clock - playerThrown.since < playerThrown.toppling.seconds ? { toppling: { toppling: playerThrown.toppling, at: clock - playerThrown.since } } : {}) })
+        flow.setExternal({ x: player.x, z: player.z, vx: playerVelocity[0], vz: playerVelocity[1], yaw: player.yaw, mass: player.mass, radius: player.radius, skin: PLAYER_SKIN, impact: playerImpact, ...(playerThrown && clock - playerThrown.since < playerThrown.fall.seconds ? { toppling: { fall: playerThrown.fall, at: clock - playerThrown.since, from: playerThrown.from, generation: playerThrown.generation } } : {}) })
       } else flow.setExternal(null)
       const f0 = performance.now()
       const made = flow.step(dt)
