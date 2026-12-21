@@ -1,10 +1,10 @@
 // @ts-check
 // The stress scene's ruler: does the whole game hold 30 fps (33 ms a frame, worst frame and p99) on the integrated GPU? Opt-in, never CI (CLAUDE.md §9).
 //   node tools/gpu/stress-scene.mjs            (takes ~/.cache/adatechnology-game-kit/perf-measure.lock itself, as every measure does)
-// The page is the reference district at `?cena=estresse` (examples/reference-district/data/recorte-1.stress.json): the night of `pior` (heavy rain, zone fog, failing lamps) with the 2000 zombies,
-// the houses, the parked cars, a motorcycle, two helicopters and a turboprop of the fleet parked in the street, the body standing still with the camera fixed, and a fixed sequence fired through the
-// SDK, in two cases. `longo` (the gate): five minutes of play in six phases (arriving on foot in third and first person with the view turning, among the parked cars and aircraft, the
-// shooting at poles, wall, car and horde, the blasts at house, pole, cars and helicopter, the horde's reserve invading, the aftermath), the time told per phase as well as in all. `curto`
+// The page is the reference district at `?cena=estresse` (examples/reference-district/data/recorte-1.stress.json), in two cases. `longo` (the gate): the battle of `?cena=batalha`
+// (src/test/battle.ts and battle-plan.ts) measured as it plays: five minutes in six phases of the player and armed survivors at a street barricade against the horde's waves, gunfire, grenades
+// and rockets on cars, poles and walls, a helicopter flying in, hovering and leaving, planes crossing, cars burning, the fall back to a second line, the camera cutting between third person,
+// first person and wide shots, the time told per phase as well as in all. `curto`
 // (diagnosis): the body still, a pistol at a pole, an AK-12 burst at it and at a brick lot wall, an RPG-7 warhead at the pole and an M67 at the wall. The page runs on its own loop (the game's frames,
 // rAF-paced, the frame budget in its deadline mode); the probe (`src/test/stress.ts`) writes every frame down: its wall time (start of a frame to the next one's: what the player sees), each group of
 // scheduler systems (exclusive time, `scheduler.systemProbe`), each deferred queue (`queue:<id>`, the change of its `spentMs`), the draw calls, particles, pieces and bodies.

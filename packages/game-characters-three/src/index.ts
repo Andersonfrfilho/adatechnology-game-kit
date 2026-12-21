@@ -130,4 +130,6 @@ export { HORDE_CLIPS, PLAIN_HORDE_LOOKS, createMannequinHorde, hordeKindOf, samp
 export type { HordeCivilian, HordeCrowd, HordeFrame, HordeLook, MannequinHorde, MannequinHordeOptions } from './runtime/mannequin-horde'
 export { createOffFrame } from './runtime/off-frame'
 export type { OffFrame } from './runtime/off-frame'
-export type { MannequinAvatar, MannequinAvatarState } from './test-area/mannequin-avatar'
+export type { AvatarHeld, MannequinAvatar, MannequinAvatarState } from './test-area/mannequin-avatar'
+export { createSurvivorBodies } from './runtime/survivor-bodies'
+export type { SurvivorBodies, SurvivorBodiesOptions, SurvivorLook } from './runtime/survivor-bodies'

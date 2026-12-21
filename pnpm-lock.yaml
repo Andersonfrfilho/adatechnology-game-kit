@@ -264,6 +264,9 @@ importers:
       '@adatechnology/game-vehicles':
         specifier: workspace:*
         version: link:../../packages/game-vehicles
+      '@adatechnology/game-vehicles-driving':
+        specifier: workspace:*
+        version: link:../../packages/game-vehicles-driving
       '@adatechnology/game-vehicles-fleet':
         specifier: workspace:*
         version: link:../../packages/game-vehicles-fleet
@@ -273,6 +276,9 @@ importers:
       '@adatechnology/game-weapons':
         specifier: workspace:*
         version: link:../../packages/game-weapons
+      '@adatechnology/game-weapons-three':
+        specifier: workspace:*
+        version: link:../../packages/game-weapons-three
       '@adatechnology/game-weather':
         specifier: workspace:*
         version: link:../../packages/game-weather

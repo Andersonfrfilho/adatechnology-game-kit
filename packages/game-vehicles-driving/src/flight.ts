@@ -403,7 +403,14 @@ export function createFlyBy(options: FlyByOptions): FlyBy {
   waypoints.push({ x: over.x, y: altitude, z: over.z, ...(kind === 'helicopter' && (options.hover ?? 0) > 0 ? { hold: options.hover } : {}) })
   if (weave > 0) waypoints.push(across(over, exit, -side))
   waypoints.push({ x: exit.x, y: options.endAltitude ?? altitude, z: exit.z })
-  const path = createFlightPath({ kind, waypoints, seed: options.seed, speed: options.speed, accel: options.accel, maxBank: options.maxBank, maxPitch: options.maxPitch })
+  return flyAlong(createFlightPath({ kind, waypoints, seed: options.seed, speed: options.speed, accel: options.accel, maxBank: options.maxBank, maxPitch: options.maxPitch }))
+}
+
+/**
+ * A flight along a path the host wrote (`createFlightPath`: its own waypoints, a helicopter's holds over the scene), stepped like a fly-by: what `createAircraftFlight` of
+ * `game-vehicles-three` flies. `createFlyBy` is this along the path it makes up from the scene's bounds.
+ */
+export function flyAlong(path: FlightPath): FlyBy {
   const pose = path.sample(0)
   const previous = path.sample(0)
   let time = 0

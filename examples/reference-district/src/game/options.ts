@@ -12,6 +12,7 @@ import type { Houses } from './assemble/houses'
 import type { DistrictHud } from './assemble/hud'
 import type { PlayerRig } from './assemble/player'
 import type { Horde } from './assemble/horde'
+import type { Props } from './assemble/props'
 import type { DistrictLoadingText } from './loading'
 import type { Prop, Site } from './site'
 
@@ -89,6 +90,8 @@ export type District = {
   /** The weather held for the run: a probe may force another state. */
   readonly weather: KitWeather
   readonly houses: Houses
+  /** The loose pieces and parked vehicles of the site, and the fleet they are built from. */
+  readonly props: Props
   readonly horde: Horde
   readonly player: PlayerRig
   readonly hud: DistrictHud

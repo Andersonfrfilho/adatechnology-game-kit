@@ -164,6 +164,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
     power: mapPower,
     weather,
     houses,
+    props,
     horde,
     player,
     hud,

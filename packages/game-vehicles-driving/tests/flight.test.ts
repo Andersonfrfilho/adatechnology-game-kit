@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createFlightPath, createFlyBy } from '../src'
+import { createFlightPath, createFlyBy, flyAlong } from '../src'
 import type { FlightPose, FlyByOptions } from '../src'
 
 const bounds = { minX: -100, maxX: 100, minZ: -80, maxZ: 80 }
@@ -128,5 +128,17 @@ describe('flight path', () => {
     f.reset()
     expect(f.time).toBe(0)
     expect(f.pose).toEqual(p0)
+  })
+})
+
+describe('flyAlong', () => {
+  it('flies a path the host wrote: it hovers over the hold and leaves', () => {
+    const path = createFlightPath({ kind: 'helicopter', waypoints: [{ x: -300, y: 40, z: 0 }, { x: 0, y: 25, z: 0, hold: 10 }, { x: 300, y: 60, z: 0 }] })
+    const flight = flyAlong(path)
+    let hovered = 0
+    while (!flight.done && flight.time < path.duration + 1) if (flight.step(1 / 30).hovering) hovered += 1 / 30
+    expect(hovered).toBeGreaterThan(8)
+    expect(flight.done).toBe(true)
+    expect(flight.pose.x).toBeCloseTo(300, 0)
   })
 })

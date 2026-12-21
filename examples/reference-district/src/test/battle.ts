@@ -1,0 +1,371 @@
+import { createHeldRig, createOffFrame, createSurvivorBodies } from '@adatechnology/game-characters-three'
+import type { SurvivorBodies } from '@adatechnology/game-characters-three'
+import { SustainedFires } from '@adatechnology/game-contracts'
+import type { Shot, Vec3 } from '@adatechnology/game-contracts'
+import { createSurvivors, shootThrough } from '@adatechnology/game-crowd'
+import type { Survivor, Survivors } from '@adatechnology/game-crowd'
+import { createArsenal } from '@adatechnology/game-weapons'
+import type { WeaponState } from '@adatechnology/game-weapons'
+import { createFirearmInHand, createWeaponAudio, createWorldEffects } from '@adatechnology/game-weapons-three'
+import type { FirearmInHand } from '@adatechnology/game-weapons-three'
+import { createFlightPath, flyAlong } from '@adatechnology/game-vehicles-driving'
+import { createAircraftFlight } from '@adatechnology/game-vehicles-three'
+import type { AircraftFlight } from '@adatechnology/game-vehicles-three'
+
+import type { CameraChoice, District } from '../game/options'
+import type { BattleCamera, BattleEvent, BattlePlan } from './battle-plan'
+import { BATTLE_PLAN } from './battle-plan'
+import { createExplosives } from './explosives'
+import { yawToward } from './scenario'
+
+/** What the page and the measure read of the running battle. */
+export type BattleRun = {
+  /** Seconds of simulation since the start. */
+  readonly time: number
+  readonly done: boolean
+  /** The phase the battle is in. */
+  readonly phase: string
+  /** The camera's shot now (`shoulder`, `first`, `wide`, `follow`). */
+  readonly shot: string
+  /** What happened so far: the horde's dead, rounds fired, hits on bodies, survivors standing, the aircraft in the air, cars burning. */
+  info(): BattleInfo
+  dispose(): void
+}
+
+export type BattleInfo = {
+  readonly kills: number
+  readonly rounds: number
+  readonly hits: number
+  readonly survivors: number
+  readonly survivorStates: readonly string[]
+  readonly aircraft: ReadonlyArray<{ readonly id: string; readonly active: boolean; readonly x: number; readonly y: number; readonly z: number; readonly rotors: number }>
+  readonly burning: number
+  readonly zombies: number
+  readonly revives: number
+}
+
+const PLAYER_ID = 'jogador'
+const EYE_HEIGHT = 1.55
+/** The player does not die of the survivors' reach: the horde's own hold and bites (`game-player`) hurt it, and a body that dies is stood up where it fell. */
+const PLAYER_HP = 1e9
+const LAUNCH_SPEED = 115
+const LAUNCH_HEIGHT = 1.5
+const FIRE_HEIGHT = 0.9
+const FIRE_SIZE = 2.4
+/** How far ahead of the eye the wide shots ease to their place, per second (the cut is a cut; the follow shot eases). */
+const FOLLOW_RATE = 4
+const ARRIVED = 0.6
+const BLOOD_EFFECT = 'blood_hit'
+
+type Gunner = { readonly survivor: Survivor<Shot>; readonly weapon: string; readonly firearm: FirearmInHand | null }
+
+/**
+ * Runs the battle on the district's live loop (`BATTLE_PLAN`): the survivors (`createSurvivors` of `game-crowd`) and the player (a survivor too, its body the rig's: the view turns to
+ * what it aims at) fire their guns of `game-weapons` down the same path (`shootThrough`: the bodies of the horde, then the walls), the grenades and the rockets go off through the SDK
+ * (`createExplosives`), the aircraft fly (`createAircraftFlight` over `flyAlong`), the cars a blast reached burn (`SustainedFires`), and the camera cuts between the player's views and wide
+ * shots. Every step of it is in the fixed step (`fixedSimulate`); the drawing in `lateSimulate`.
+ */
+export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN): BattleRun {
+  const { world, player: rig, horde, THREE } = district
+  const camera = world.view.camera
+  const scene = world.view.scene
+  const arsenal = createArsenal({ seed: plan.seed, locale: 'pt-BR' })
+  const groundAt = (x: number, z: number): number => world.ground.at(x, z)
+  const handOf = (): Vec3 => [rig.player.state.x, rig.player.state.y + EYE_HEIGHT, rig.player.state.z]
+  const pointOf = (to: readonly [number, number], height: number): Vec3 => [to[0], groundAt(to[0], to[1]) + height, to[1]]
+  const fires = new SustainedFires(() => world.effects)
+  const burning = new Set<string>()
+  const cars = plan.props.filter((prop) => prop.kind === 'vehicle')
+  const explosives = createExplosives({
+    district,
+    arsenal,
+    handOf,
+    pointOf,
+    onBlast(detonation) {
+      for (const car of cars) if (Math.hypot(car.at[0] - detonation.point[0], car.at[1] - detonation.point[2]) <= plan.burnRadius) burning.add(car.id)
+    },
+  })
+  const worldEffects = createWorldEffects({ arsenal })
+  const audio = world.sound.audio ? createWeaponAudio(0.6, { engine: world.sound.audio }) : null
+  const gun = (weapon: string): WeaponState => arsenal.create(weapon, { reserve: plan.reserve })
+  const categoryOf = (weapon: string): string => arsenal.weapons.get(weapon)?.category ?? 'rifle'
+  let rounds = 0
+  let hits = 0
+  let revives = 0
+
+  // the player is a survivor of the fight too: its gun fires down the same path, its body is the rig's
+  const members = [
+    { id: PLAYER_ID, x: rig.player.state.x, z: rig.player.state.z, yaw: rig.view.yaw + Math.PI, gun: gun(plan.playerWeapon), auto: true, hp: PLAYER_HP },
+    ...plan.survivors.map((spec) => ({ id: spec.id, x: spec.at[0], z: spec.at[1], yaw: Math.PI / 2, gun: gun(spec.weapon), auto: spec.auto })),
+  ]
+  const weaponOf = new Map<string, string>([[PLAYER_ID, plan.playerWeapon], ...plan.survivors.map((spec) => [spec.id, spec.weapon] as const)])
+  const firearms = new Map<string, FirearmInHand>()
+  /** The muzzle energy of each gunner's last round, for its gunshot. */
+  const energyOf = new Map<string, number>()
+  const shoot = (survivor: Survivor<Shot>, shot: Shot): void => {
+    rounds++
+    energyOf.set(survivor.id, shot.energy)
+    const hit = shootThrough(horde.crowd, world.destruction.world, shot, { groundAt, source: 'player' })
+    if (hit) {
+      hits++
+      world.effects.play({ effect: BLOOD_EFFECT, point: hit.point, direction: shot.direction, param: 1 })
+    }
+  }
+  const survivors: Survivors<Shot> = createSurvivors(horde.crowd, {
+    members,
+    shoot,
+    groundAt,
+    numbers: { range: plan.range, stalledMargin: plan.stalledMargin },
+    lineOfSight(from, to) {
+      const dx = to[0] - from[0]
+      const dy = to[1] - from[1]
+      const dz = to[2] - from[2]
+      const length = Math.hypot(dx, dy, dz)
+      return length < 1e-6 || world.destruction.world.raycast(from, [dx / length, dy / length, dz / length], length * 0.95) === null
+    },
+  })
+  const playerEntry = survivors.list[0] as Survivor<Shot>
+  const others = survivors.list.slice(1)
+  const gunners: Gunner[] = survivors.list.map((survivor) => ({ survivor, weapon: weaponOf.get(survivor.id) ?? plan.playerWeapon, firearm: null }))
+
+  // the bodies: the survivors as mannequins with their gun in the hands, the player's own mannequin with its gun
+  const offFrame = createOffFrame(() => world.workers.coordinator ?? undefined, 'battle survivors')
+  const bodies: SurvivorBodies = createSurvivorBodies({
+    THREE,
+    scene,
+    survivors: others,
+    groundAt,
+    solve: offFrame.solve,
+    looks: plan.survivors.map((spec) => ({ body: { sex: spec.sex } })),
+    toolOf(survivor) {
+      const firearm = createFirearmInHand({ THREE, weapon: weaponOf.get(survivor.id) ?? plan.playerWeapon })
+      firearms.set(survivor.id, firearm)
+      return firearm
+    },
+  })
+  const playerFirearm = createFirearmInHand({ THREE, weapon: plan.playerWeapon })
+  firearms.set(PLAYER_ID, playerFirearm)
+  const playerHeld = createHeldRig(rig.avatar.skeleton, rig.avatar.mannequin, playerFirearm)
+  rig.avatar.setHeld(playerHeld)
+  for (const gunner of gunners) (gunner as { firearm: FirearmInHand | null }).firearm = firearms.get(gunner.survivor.id) ?? null
+
+  // the aircraft: full detail (the rotors and the propeller turn), flown along the plan's waypoints, kept for the next pass
+  const aircraft = new Map<string, AircraftFlight>()
+  const fly = (event: Extract<BattleEvent, { kind: 'aircraft' }>): void => {
+    const flyBy = flyAlong(createFlightPath({ kind: event.flight, waypoints: event.waypoints, seed: event.id, ...(event.speed === undefined ? {} : { speed: event.speed }) }))
+    const known = aircraft.get(event.id)
+    if (known) {
+      known.restart(flyBy)
+      return
+    }
+    const { vehicles } = district.props
+    const built = vehicles.build(event.ref, { quality: 'high', seed: plan.seed })
+    const flight = createAircraftFlight(THREE, vehicles.kit, built, flyBy, { onLeave: 'hide' })
+    scene.add(flight.root)
+    aircraft.set(event.id, flight)
+  }
+
+  // the camera: the player's views, or a shot of its own placed after the rig's (a cut), or one that follows an aircraft
+  let cameraShot: BattleCamera = { mode: rig.camera.mode === 'first' ? 'first' : 'shoulder' }
+  const look = new THREE.Vector3()
+  const lookNow = new THREE.Vector3()
+  let isCut = true
+  const setCamera = (next: BattleCamera): void => {
+    cameraShot = next
+    isCut = true
+    if (next.mode === 'first' || next.mode === 'shoulder') rig.setMode(next.mode as CameraChoice)
+    else rig.setMode('shoulder')
+  }
+
+  // the player's run to the second line: the rig walks it (keys held by the script), the view along the way
+  let playerGoal: readonly [number, number] | null = null
+  const runPlayer = (): void => {
+    if (!playerGoal) return
+    const { state } = rig.player
+    if (Math.hypot(playerGoal[0] - state.x, playerGoal[1] - state.z) < ARRIVED) {
+      playerGoal = null
+      rig.held.forward = 0
+      rig.held.run = false
+      return
+    }
+    rig.view.yaw = yawToward({ x: state.x, z: state.z }, { x: playerGoal[0], z: playerGoal[1] })
+    rig.held.forward = 1
+    rig.held.run = true
+  }
+
+  const run = (event: BattleEvent): void => {
+    switch (event.kind) {
+      case 'release':
+        horde.release(event.zone, event.count)
+        return
+      case 'grenade':
+        explosives.throwFrom({ at: time, kind: 'throw', explosive: 'm67', to: event.target }, 0)
+        return
+      case 'rpg': {
+        const by = survivors.list.find((survivor) => survivor.id === event.by && survivor.alive) ?? playerEntry
+        const from: Vec3 = [by.x, groundAt(by.x, by.z) + LAUNCH_HEIGHT, by.z]
+        const to = pointOf(event.target, event.height)
+        explosives.launch('pg7v', from, to, LAUNCH_SPEED, 0)
+        const length = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) || 1
+        world.effects.play({ effect: 'launcher_backblast', point: from, direction: [(from[0] - to[0]) / length, (from[1] - to[1]) / length, (from[2] - to[2]) / length] })
+        audio?.launch('rocket', 1, Math.hypot(camera.position.x - from[0], camera.position.z - from[2]))
+        return
+      }
+      case 'fallback':
+        playerGoal = event.player
+        for (const [id, spot] of Object.entries(event.survivors)) survivors.moveTo(id, spot[0], spot[1])
+        return
+      case 'aircraft':
+        fly(event)
+        return
+      case 'camera':
+        setCamera(event)
+        return
+    }
+  }
+
+  let time = 0
+  let isDone = false
+  let nextEvent = 0
+  const muzzleAt = new THREE.Vector3()
+  const stops = [
+    // before the horde's step: the script's events, the player's run, the player's place in the fight
+    world.frame.add(
+      (context) => {
+        if (isDone) return
+        const dt = context.dt
+        time += dt
+        while (nextEvent < plan.events.length && (plan.events[nextEvent]?.at ?? Infinity) <= time) run(plan.events[nextEvent++] as BattleEvent)
+        if (!rig.player.state.alive) {
+          // the body that dies is stood up where it fell, looking the way it looked (the fight goes on in the frame)
+          const { x, z } = rig.player.state
+          const { yaw, pitch } = rig.view
+          rig.backToStart()
+          rig.player.state.x = x
+          rig.player.state.z = z
+          rig.snap()
+          rig.view.yaw = yaw
+          rig.view.pitch = pitch
+          revives++
+        }
+        runPlayer()
+        playerEntry.x = rig.player.state.x
+        playerEntry.z = rig.player.state.z
+        for (const flight of aircraft.values()) flight.step(dt)
+        if (time >= plan.seconds) isDone = true
+      },
+      { phase: 'fixedSimulate', order: 400, id: 'battle.director' },
+    ),
+    // after the horde's step: the survivors aim and fire at where the horde is now
+    world.frame.add(
+      (context) => {
+        survivors.update(context.dt)
+        // the player's view turns with its aim, unless it is running to the second line
+        if (!playerGoal) {
+          rig.view.yaw = playerEntry.yaw + Math.PI
+          rig.view.pitch = Math.max(-0.35, Math.min(0.35, playerEntry.pitch))
+        }
+        // one flash and one gunshot a step for each gun that fired (the rounds of the step in it)
+        for (const gunner of gunners) {
+          const { survivor, firearm } = gunner
+          if (survivor.fired === 0) continue
+          const direction: Vec3 = [Math.sin(survivor.yaw) * Math.cos(survivor.pitch), Math.sin(survivor.pitch), Math.cos(survivor.yaw) * Math.cos(survivor.pitch)]
+          let origin: Vec3 = [survivor.x, groundAt(survivor.x, survivor.z) + 1.42, survivor.z]
+          if (firearm) {
+            firearm.model.localToWorld(muzzleAt.set(firearm.muzzle.x, firearm.muzzle.y, firearm.muzzle.z))
+            origin = [muzzleAt.x, muzzleAt.y, muzzleAt.z]
+          }
+          worldEffects.handle({ type: 'shot', weapon: gunner.weapon, shots: survivor.fired, recoil: [0, 0], rounds: survivor.fired, origin, direction }, world.effects)
+          audio?.shot(energyOf.get(survivor.id) ?? 0, categoryOf(gunner.weapon), { distance: Math.hypot(camera.position.x - origin[0], camera.position.y - origin[1], camera.position.z - origin[2]), position: origin })
+        }
+      },
+      { phase: 'fixedSimulate', order: 1600, id: 'battle.survivors' },
+    ),
+    world.frame.add(
+      (context) => {
+        for (const flight of aircraft.values()) flight.render(context.alpha)
+        bodies.update(context.dt)
+        fires.begin()
+        for (const car of cars) if (burning.has(car.id)) fires.burn({ key: `battle:${car.id}`, kind: 'fire', pos: [car.at[0], groundAt(car.at[0], car.at[1]) + FIRE_HEIGHT, car.at[1]], size: FIRE_SIZE, intensity: 1, ownSmoke: 1.2 })
+        fires.settle()
+      },
+      { phase: 'lateSimulate', order: 99, id: 'battle.draw' },
+    ),
+    // the camera's own shots, after the rig placed it and before the horde is drawn from it
+    world.frame.add(
+      (context) => {
+        if (cameraShot.mode === 'wide') {
+          camera.position.set(cameraShot.eye[0], cameraShot.eye[1], cameraShot.eye[2])
+          camera.lookAt(cameraShot.look[0], cameraShot.look[1], cameraShot.look[2])
+        } else if (cameraShot.mode === 'follow') {
+          const flight = aircraft.get(cameraShot.aircraft)
+          camera.position.set(cameraShot.eye[0], cameraShot.eye[1], cameraShot.eye[2])
+          if (flight?.active) look.copy(flight.root.position)
+          else look.set(90, 10, 0)
+          if (isCut) lookNow.copy(look)
+          else lookNow.lerp(look, Math.min(1, FOLLOW_RATE * context.dt))
+          camera.lookAt(lookNow)
+        }
+        isCut = false
+      },
+      { phase: 'lateSimulate', order: 100.5, id: 'battle.camera' },
+    ),
+  ]
+
+  const phaseOf = (): string => plan.phases.find((phase) => time >= phase.from && time < phase.to)?.id ?? plan.phases[plan.phases.length - 1]?.id ?? ''
+  const distanceOf = (agent: number): number => Math.hypot((horde.crowd.store.x[agent] ?? 0) - playerEntry.x, (horde.crowd.store.z[agent] ?? 0) - playerEntry.z)
+  const frontOf = (): { readonly metres: number; readonly at: readonly [number, number] } => {
+    let nearest = Infinity
+    let at: [number, number] = [0, 0]
+    for (let agent = 0; agent < horde.crowd.store.n; agent++) {
+      const distance = distanceOf(agent)
+      if (distance >= nearest) continue
+      nearest = distance
+      at = [Math.round(horde.crowd.store.x[agent] ?? 0), Math.round(horde.crowd.store.z[agent] ?? 0)]
+    }
+    return { metres: Math.round(nearest), at }
+  }
+  const inRangeOf = (): number => {
+    let count = 0
+    for (let agent = 0; agent < horde.crowd.store.n; agent++) if (distanceOf(agent) < plan.range) count++
+    return count
+  }
+  return {
+    get time() {
+      return time
+    },
+    get done() {
+      return isDone
+    },
+    get phase() {
+      return phaseOf()
+    },
+    get shot() {
+      return cameraShot.mode
+    },
+    info: () => ({
+      kills: horde.crowd.stats.kills,
+      rounds,
+      hits,
+      survivors: others.filter((survivor) => survivor.alive).length,
+      survivorStates: survivors.list.map((survivor) => `${survivor.id}:${survivor.state}:${Math.round(survivor.hp)}:${survivor.gun.ammo}/${survivor.gun.reserve}`),
+      aircraft: [...aircraft.entries()].map(([id, flight]) => ({ id, active: flight.active, x: flight.root.position.x, y: flight.root.position.y, z: flight.root.position.z, rotors: flight.rotors })),
+      burning: burning.size,
+      zombies: horde.crowd.store.n,
+      // how far the horde's front is from the player, metres, and how many run within the survivors' range: the fight is in the frame
+      front: frontOf(),
+      inRange: inRangeOf(),
+      revives,
+    }),
+    dispose() {
+      stops.forEach((stop) => stop())
+      explosives.dispose()
+      fires.clear()
+      rig.avatar.setHeld(null)
+      playerHeld.dispose()
+      bodies.dispose()
+      for (const flight of aircraft.values()) flight.dispose()
+      audio?.dispose()
+    },
+  }
+}
