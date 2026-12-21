@@ -1,7 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { ModuleControl, ModuleHost } from '@adatechnology/game-contracts'
 import { STREET_KINDS, createPedestrianFlow } from '@adatechnology/game-crowd'
-import type { Pedestrian, PedestrianBehaviour, PedestrianBump, PedestrianFlow, PedestrianKind, PedestrianStats, StreetLayout } from '@adatechnology/game-crowd'
+import type { Pedestrian, PedestrianBehaviour, PedestrianBlow, PedestrianBump, PedestrianFlow, PedestrianKind, PedestrianStats, StreetLayout } from '@adatechnology/game-crowd'
 import { isPhysicsServices } from '@adatechnology/game-physics'
 import type { PhysicsLoop } from '@adatechnology/game-physics'
 
@@ -11,6 +11,7 @@ import { bakeOf, createMannequinCrowd } from '../mannequin-gpu'
 import type { CrowdBody, MannequinCrowd } from '../mannequin-gpu'
 import type { MannequinBody } from './mannequin-bodies'
 import { naturalSpeedOf } from './mannequin-avatar'
+import { facingIndexOf } from './mannequin-play-logic'
 import { lookWanted, newGaze, stepGaze } from './mannequin-npc'
 import type { GazeState } from './mannequin-npc'
 import { createShoveLayer, shovePlanOf } from './mannequin-shove'
@@ -99,8 +100,16 @@ export type StreetTiming = {
   readonly clipsPerSecond: number
 }
 
+/**
+ * A blow of the player at the walkers (owner, 2026-12-21: "estou batendo neles e nada acontece"): where the player stands and looks (the room's yaw, as `facingIndexOf` reads it), how far its
+ * blow reaches and the angle of the cone it hits in (the same test the bodies about take: `HIT_REACH_EXTRA`, `HIT_ANGLE`), and the force (`PedestrianBlow`).
+ */
+export type StreetBlow = Omit<PedestrianBlow, 'away' | 'from'> & { readonly player: { readonly x: number; readonly z: number; readonly yaw: number }; readonly reach: number; readonly angle: number }
+
 export type MannequinStreet = {
   readonly active: boolean
+  /** The nearest walker on its feet in the blow's reach and cone takes it (`PedestrianFlow.strike`): its id and what it did to it; null when the blow reached nobody (or the street is not laid). */
+  strike(blow: StreetBlow): { readonly id: number; readonly kind: pure.BumpKind | null } | null
   /** The bench's choice (`STREET_CONTROL`: '0' off, or how many walkers): the play mode entered with the player's body alone (`entered` then puts the area's other things away) and the street laid. */
   pick(value: string, entered: () => void): void
   /** Lays `count` walkers on a street centred at `centre` (default 6 m in front of the player), seeded. */
@@ -134,7 +143,7 @@ export type MannequinStreet = {
   }
   resetTiming(): void
   /** A walker as drawn: its place, yaw, state, the look (degrees, the head's yaw from the body's front) and who it looks at. */
-  walker(id: number): { readonly x: number; readonly z: number; readonly yaw: number; readonly state: string; readonly head: number; readonly lookAt: number | 'player' | null; readonly reaction: string | null; readonly built: boolean } | null
+  walker(id: number): { readonly x: number; readonly z: number; readonly yaw: number; readonly state: string; readonly head: number; readonly lookAt: number | 'player' | null; readonly reaction: string | null; readonly built: boolean; readonly down: string | null; readonly pose: Float64Array } | null
 }
 
 /** The bench's choice of the street: how many walkers cross in front of the player ('0' off). */
@@ -314,11 +323,11 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       },
     )
   }
-  /** Asks the worker for the ground clips of every way a bump may fell this body (the shove's: `fallClipIdsOf('bump')`). */
+  /** Asks the worker for the ground clips of every way a bump may fell this body (the shove's, `fallClipIdsOf('bump')`, and the limp ones of a blow, `'knockout'`). */
   const askFalls = (clips: BodyClips): void => {
     if (clips.fallAsked) return
     clips.fallAsked = true
-    for (const clip of pure.fallClipIdsOf('bump')) {
+    for (const clip of new Set([...pure.fallClipIdsOf('bump'), ...pure.fallClipIdsOf('knockout')])) {
       if (pure.ground.groundKeysReady(clips.skeleton, clip)) continue
       clipsAsked++
       options.solve(
@@ -415,7 +424,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       startBlend(walker, BLEND_IN)
     } else if (reaction.outcome.kind === 'fall') {
       const side = reaction.outcome.side
-      const plan = pure.fallReady(clips.skeleton, 'bump', side) ? pure.fallOf(clips.skeleton, reaction.request) : null
+      // a blow's fall is limp, as a knockout's (never the lying down of a sweep, never the shove's open arms): while its clips are not back there is no plan (it stumbles below), never a shove's fall; a bump's is a shove's
+      const plan = reaction.limp === true ? (pure.fallReady(clips.skeleton, 'knockout') ? pure.fallOf(clips.skeleton, { ...reaction.request, cause: 'knockout' }) : null) : pure.fallReady(clips.skeleton, 'bump', side) ? pure.fallOf(clips.skeleton, reaction.request) : null
       if (plan) {
         walker.down = { plan, phase: 'fall', t: 0, from: Float64Array.from(walker.shown) }
         const fall = downClipOf(clips, plan.down).animation.duration / plan.rate
@@ -778,6 +788,14 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         gpu: crowd?.kinds ?? [],
       }
     },
+    strike(blow) {
+      if (!flow) return null
+      const standing = flow.agents.filter((agent) => agent.state !== 'fall')
+      const hit = standing[facingIndexOf(blow.player, standing, blow.reach, blow.angle)]
+      if (!hit) return null
+      const { player, reach: _reach, angle: _angle, ...force } = blow
+      return { id: hit.id, kind: flow.strike(hit.id, { ...force, from: [player.x, player.z] }) }
+    },
     showDrawing(which) {
       if (drawing !== 'both') return
       showing = which
@@ -819,6 +837,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         lookAt: walker.agent.look > 0 ? walker.agent.lookAt : null,
         reaction: walker.agent.reaction?.outcome.kind ?? null,
         built,
+        down: walker.down ? `${walker.down.plan.down}:${walker.down.phase}` : null,
+        pose: walker.shown,
       }
     },
   }
