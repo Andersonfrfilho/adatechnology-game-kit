@@ -1,5 +1,5 @@
 export { MANNEQUIN_HELPERS, TRAINING_CLIPS, bakeMannequin, startBake, trainingPosesOf } from './bake'
-export type { BakeLook, BakeOptions, BakePhase, BakeRun, BakedMannequin, SurfaceSignature } from './bake'
+export type { BakeLook, BakeOptions, BakePhase, BakeRun, BakedMannequin, MannequinClothes, SurfaceSignature } from './bake'
 export { createSkinnedBatch, skinMaterial } from './batch'
 export type { SkinnedBatch, SkinnedBatchOptions } from './batch'
 export { bakeOf, bakedMannequinOf, createMannequinCrowd } from './crowd'

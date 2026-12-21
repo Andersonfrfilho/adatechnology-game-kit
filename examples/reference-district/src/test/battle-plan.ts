@@ -33,6 +33,8 @@ export type BattlePlan = {
   readonly playerWeapon: string
   /** Rounds each gun carries besides its magazine. */
   readonly reserve: number
+  /** Rounds a survivor out of ammunition takes from the player's box (it runs to the player, takes them and runs back to its post). */
+  readonly resupply: number
   /** How far a survivor picks a zombie to shoot, metres: short of the haze, so the horde runs up the street into the frame before it falls. */
   readonly range: number
   /** How far past `range` a survivor shoots the horde held still on its own dead (the jam behind the mound of the ones shot at the edge of the range), metres. */
@@ -85,7 +87,8 @@ export const BATTLE_PLAN: BattlePlan = {
   seconds: 300,
   start: { x: 64, z: 0.4, lookAt: [100, 0] },
   playerWeapon: 'ak_12',
-  reserve: 330,
+  reserve: 240,
+  resupply: 90,
   range: 11,
   stalledMargin: 6,
   survivors: [

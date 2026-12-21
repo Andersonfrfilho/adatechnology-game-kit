@@ -4,7 +4,7 @@ import { SustainedFires } from '@adatechnology/game-contracts'
 import { createTracers } from '@adatechnology/game-render-three'
 import type { Shot, Vec3 } from '@adatechnology/game-contracts'
 import { createSurvivors, shootThrough } from '@adatechnology/game-crowd'
-import type { Survivor, Survivors } from '@adatechnology/game-crowd'
+import type { CrowdTarget, Survivor, Survivors } from '@adatechnology/game-crowd'
 import { createArsenal } from '@adatechnology/game-weapons'
 import type { WeaponState } from '@adatechnology/game-weapons'
 import { createFirearmInHand, createWeaponAudio, createWorldEffects } from '@adatechnology/game-weapons-three'
@@ -47,8 +47,11 @@ export type BattleInfo = {
 
 const PLAYER_ID = 'jogador'
 const EYE_HEIGHT = 1.55
-/** The player does not die of the survivors' reach: the horde's own hold and bites (`game-player`) hurt it, and a body that dies is stood up where it fell. */
+/** The scene's player is the script's: it does not die, the horde's reach and blows land on its entry (never on the rig's `game-player`, whose hold and death prompts are the game's). */
 const PLAYER_HP = 1e9
+/** Metres beside the player a survivor stops to take rounds, and how near it takes them. */
+const SUPPLY_SIDE = 0.9
+const SUPPLY_REACH = 1.4
 const LAUNCH_SPEED = 115
 const LAUNCH_HEIGHT = 1.5
 const FIRE_HEIGHT = 0.9
@@ -141,6 +144,69 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
   })
   const playerEntry = survivors.list[0] as Survivor<Shot>
   const others = survivors.list.slice(1)
+  // the horde's target is the scripted player: where the rig's body stands, its blows on the battle's entry (a hold is a bite's worth of `game-player`: no prompt to break free, nobody to press it)
+  // its state is its own: where it stands is the rig's, what the horde writes on it (a burn, a hold) never reaches the rig's `game-player`
+  const rigState = rig.player.state
+  const scriptedPlayer: CrowdTarget = {
+    state: {
+      get x() {
+        return rigState.x
+      },
+      get z() {
+        return rigState.z
+      },
+      get y() {
+        return rigState.y
+      },
+      get floor() {
+        return rigState.floor
+      },
+      get yaw() {
+        return rigState.yaw
+      },
+      get crouch() {
+        return rigState.crouch
+      },
+      alive: true,
+      turned: false,
+      bleeding: 0,
+      scentTimer: 0,
+      screamBoost: 0,
+      grabbedBy: -1,
+      blind: 0,
+      burnTimer: 0,
+    },
+    grab: () => void (playerEntry.hp -= rig.player.numbers.biteDamage),
+    hurt: (amount) => void (playerEntry.hp -= amount),
+    knock: () => undefined,
+    release: () => undefined,
+  }
+  horde.crowd.target = scriptedPlayer
+  // a survivor out of rounds runs to the player (who carries the box), takes `resupply` rounds and runs back to its post; the player's own gun is filled from the box
+  const gunOf = new Map(members.map((member) => [member.id, member.gun] as const))
+  const posts = new Map<string, readonly [number, number]>(plan.survivors.map((spec) => [spec.id, spec.at] as const))
+  const fetching = new Set<string>()
+  const resupply = (): void => {
+    const playerGun = gunOf.get(PLAYER_ID)
+    if (playerGun && playerGun.ammo + playerGun.reserve === 0) playerGun.reserve = plan.resupply
+    for (const survivor of others) {
+      const gunHeld = gunOf.get(survivor.id)
+      if (!survivor.alive || !gunHeld) {
+        fetching.delete(survivor.id)
+        continue
+      }
+      if (!fetching.has(survivor.id)) {
+        if (gunHeld.ammo + gunHeld.reserve > 0) continue
+        fetching.add(survivor.id)
+      }
+      survivors.moveTo(survivor.id, playerEntry.x, playerEntry.z + (survivor.z > playerEntry.z ? SUPPLY_SIDE : -SUPPLY_SIDE))
+      if (Math.hypot(survivor.x - playerEntry.x, survivor.z - playerEntry.z) > SUPPLY_REACH) continue
+      gunHeld.reserve = plan.resupply
+      fetching.delete(survivor.id)
+      const post = posts.get(survivor.id)
+      if (post) survivors.moveTo(survivor.id, post[0], post[1])
+    }
+  }
   const gunners: Gunner[] = survivors.list.map((survivor) => ({ survivor, weapon: weaponOf.get(survivor.id) ?? plan.playerWeapon, firearm: null }))
 
   // the bodies: the survivors as mannequins with their gun in the hands, the player's own mannequin with its gun
@@ -229,7 +295,10 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
       }
       case 'fallback':
         playerGoal = event.player
-        for (const [id, spot] of Object.entries(event.survivors)) survivors.moveTo(id, spot[0], spot[1])
+        for (const [id, spot] of Object.entries(event.survivors)) {
+          posts.set(id, spot)
+          survivors.moveTo(id, spot[0], spot[1])
+        }
         return
       case 'aircraft':
         fly(event)
@@ -267,6 +336,7 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
         runPlayer()
         playerEntry.x = rig.player.state.x
         playerEntry.z = rig.player.state.z
+        resupply()
         for (const flight of aircraft.values()) flight.step(dt)
         if (time >= plan.seconds) isDone = true
       },

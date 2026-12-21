@@ -6,7 +6,7 @@ import type { Corpse, CrowdStore } from '@adatechnology/game-crowd'
 import { defaultHairOf } from '../mannequin'
 import type { HairStyle, MannequinColors } from '../mannequin'
 import { createMannequinCrowd } from '../mannequin-gpu'
-import type { CrowdBody, CrowdLook, CrowdSolve, MannequinCrowd } from '../mannequin-gpu'
+import type { CrowdBody, CrowdLook, CrowdSolve, MannequinClothes, MannequinCrowd } from '../mannequin-gpu'
 import { naturalSpeedOf } from '../test-area/mannequin-avatar'
 import type { THREE_NS, Three } from '../three'
 import { animationsFor, askGroundKeys, playerSkeletonOf, solveHere } from './player-mannequin'
@@ -26,8 +26,19 @@ import { animationsFor, askGroundKeys, playerSkeletonOf, solveHere } from './pla
  * much). The kinds of body are `looks` (default a man and a woman of the mannequin's own colours): an agent's kind is a function of its height, so its corpse is the same body.
  */
 
-/** A kind of body of the horde: its sex, the colours of its mannequin (`MannequinColors`: the skin tone of an undead look) and its hair (default the sex's usual cut). */
-export type HordeLook = { readonly sex: 'male' | 'female'; readonly colors?: Partial<MannequinColors>; readonly hair?: HairStyle }
+/**
+ * A kind of body of the horde: its sex, its stature (metres, default the sex's median) and build (girths only, default 1), the colours of its mannequin (`MannequinColors`: the skin tone of
+ * an undead look, the hair's colour), its hair (default the sex's usual cut; `none` is bald) and the clothes painted on its skin (`MannequinClothes`). Each kind is one bake and its own
+ * batches: a few draw calls per kind.
+ */
+export type HordeLook = {
+  readonly sex: 'male' | 'female'
+  readonly stature?: number
+  readonly build?: number
+  readonly colors?: Partial<MannequinColors>
+  readonly hair?: HairStyle
+  readonly clothes?: MannequinClothes
+}
 
 /** What the drawing reads of the crowd (`Crowd` of `game-crowd` is one). */
 export type HordeCrowd = {
@@ -177,14 +188,15 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   let alive = true
   const skeletons = new Map<string, pure.Skeleton>()
   const kindOf = (look: HordeLook): Kind => {
-    let skeleton = skeletons.get(look.sex)
-    if (!skeleton) skeletons.set(look.sex, (skeleton = playerSkeletonOf({ sex: look.sex })))
+    const body = `${look.sex}|${look.stature ?? ''}|${look.build ?? ''}`
+    let skeleton = skeletons.get(body)
+    if (!skeleton) skeletons.set(body, (skeleton = playerSkeletonOf({ sex: look.sex, ...(look.stature === undefined ? {} : { stature: look.stature }), ...(look.build === undefined ? {} : { build: look.build }) })))
     const animationOf = animationsFor(skeleton)
     const extra = HORDE_CLIPS.strikes.flatMap((id) => {
       const animation = animationOf(id)
       return animation ? [pure.compileSequence(skeleton, animation)] : []
     })
-    const crowdLook: CrowdLook = { hair: look.hair ?? defaultHairOf({ sex: look.sex, age: 30 }), ...(look.colors ? { colors: look.colors } : {}), extra }
+    const crowdLook: CrowdLook = { hair: look.hair ?? defaultHairOf({ sex: look.sex, age: 30 }), ...(look.colors ? { colors: look.colors } : {}), ...(look.clothes ? { clothes: look.clothes } : {}), extra }
     return { look, skeleton, crowdLook, idle: null, walk: null, run: null, strikes: [], fall: null, walkSpeed: 1, runSpeed: 2.4, ready: false }
   }
   const kinds: Kind[] = looks.map(kindOf)

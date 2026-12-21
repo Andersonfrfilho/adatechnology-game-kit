@@ -7,7 +7,7 @@ import type { HairStyle } from '../mannequin/hair'
 import type { MannequinColors } from '../mannequin/kit'
 import type { THREE_NS, Three } from '../three'
 import { startBake, trainingPosesOf } from './bake'
-import type { BakedMannequin } from './bake'
+import type { BakedMannequin, MannequinClothes } from './bake'
 import { createSkinnedBatch } from './batch'
 import type { SkinnedBatch } from './batch'
 
@@ -27,7 +27,7 @@ import type { SkinnedBatch } from './batch'
 export type CrowdBody = { readonly kind: number; readonly batch: number; readonly slot: number }
 
 /** A kind of body's look: its hair, the colours of its mannequin (a skin tone: the undead's pallor) and the clips its weights are fitted over besides the training ones. */
-export type CrowdLook = { readonly hair?: HairStyle; readonly colors?: Partial<MannequinColors>; readonly extra?: readonly pure.CompiledSequence[] }
+export type CrowdLook = { readonly hair?: HairStyle; readonly colors?: Partial<MannequinColors>; readonly clothes?: MannequinClothes; readonly extra?: readonly pure.CompiledSequence[] }
 
 /** A heavy job off the frame (the area's `OffFrame.solve`): in the worker coordinator, or `here` on this thread. */
 export type CrowdSolve = <In, Out>(kind: TaskKind<In, Out>, input: In, here: () => Out, wanted: () => boolean, apply: (out: Out) => void, settled: () => void) => void
@@ -75,7 +75,8 @@ type BakedEntry = Bake & { readonly baked: BakedMannequin }
 const bakes = new WeakMap<pure.Skeleton, Map<string, Bake>>()
 
 const colorsKeyOf = (colors: Partial<MannequinColors> | undefined): string => (colors ? Object.entries(colors).sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => `${key}:${value}`).join(';') : '')
-const keyOf = (look: CrowdLook): string => `${look.hair ?? ''}|${colorsKeyOf(look.colors)}|${(look.extra ?? []).map((clip) => clip.sequence.id).join(',')}`
+const clothesKeyOf = (clothes: MannequinClothes | undefined): string => (clothes ? `${clothes.upper ?? ''}/${clothes.lower ?? ''}/${clothes.torn ?? 0}/${clothes.patch ?? ''}` : '')
+const keyOf = (look: CrowdLook): string => `${look.hair ?? ''}|${colorsKeyOf(look.colors)}|${clothesKeyOf(look.clothes)}|${(look.extra ?? []).map((clip) => clip.sequence.id).join(',')}`
 
 const DEFAULT_MAX_ROWS = 2048
 const DEFAULT_SLICE_MS = 8
@@ -99,7 +100,7 @@ export const bakeOf = (THREE: Three, skeleton: pure.Skeleton, look: CrowdLook, o
   const key = keyOf(look)
   const found = byLook.get(key)
   if (found) return found
-  const run = startBake(THREE, skeleton, { chestProfile: 'auto', ...(look.hair ? { hair: look.hair } : {}), ...(look.colors ? { colors: look.colors } : {}), poses: trainingPosesOf(skeleton, { ...(look.extra ? { extra: look.extra } : {}) }) })
+  const run = startBake(THREE, skeleton, { chestProfile: 'auto', ...(look.hair ? { hair: look.hair } : {}), ...(look.colors ? { colors: look.colors } : {}), ...(look.clothes ? { clothes: look.clothes } : {}), poses: trainingPosesOf(skeleton, { ...(look.extra ? { extra: look.extra } : {}) }) })
   let resolve = (): void => undefined
   let reject: (error: unknown) => void = () => undefined
   const entry: Bake = { baked: null, ms: 0, longestSliceMs: 0, done: new Promise<void>((yes, no) => ((resolve = yes), (reject = no))), users: new Set(), retired: [] }
