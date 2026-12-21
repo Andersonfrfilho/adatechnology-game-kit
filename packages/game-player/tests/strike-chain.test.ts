@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { STRIKE_CHAIN_DEFAULTS, createStrikeChain } from '../src/strike-chain'
+import { STRIKE_CHAIN_DEFAULTS, createStrikeChain, opensAtOf } from '../src/strike-chain'
 
-// a blow: 0.5 s to its impact, 0.4 s back to the guard; its window opens 60 % into the way back
+// a blow: 0.5 s to its impact, 0.4 s back to the guard; its window opens at its impact (the default: the next punch leaves as the first lands)
 const IMPACT = 0.5
 const BACK = 0.4
 const OPENS = IMPACT + BACK * (1 - STRIKE_CHAIN_DEFAULTS.window)
@@ -32,7 +32,12 @@ const drive = (times: readonly number[], until = 6): { steps: number[]; at: numb
 }
 
 describe('the strike chain (a fighter pressing the punch)', () => {
-  it('a press while a blow plays is kept and thrown when the way back is 60 % done, not lost nor at once', () => {
+  it('a press while a blow plays is kept and thrown at its contact, not lost nor at once; a narrower window opens later in the way back', () => {
+    expect(OPENS).toBe(IMPACT)
+    expect(opensAtOf(IMPACT, IMPACT + BACK, { window: 0.4 })).toBeCloseTo(IMPACT + 0.6 * BACK, 9)
+    const narrow = createStrikeChain({ window: 0.4 })
+    narrow.thrown(0, IMPACT, BACK)
+    expect(narrow.opensAt).toBeCloseTo(IMPACT + 0.6 * BACK, 9)
     const chain = createStrikeChain()
     expect(chain.press(0)).toBe('now')
     chain.thrown(0, IMPACT, BACK)
@@ -88,5 +93,18 @@ describe('the strike chain (a fighter pressing the punch)', () => {
     expect(chain.kept).toBe(0)
     expect(chain.due(0.3)).toBe(false)
     expect(chain.step(0.3, STEPS, RESET)).toBe(0)
+  })
+
+  it('a kept press its tool could not throw yet (its own rate) is put back and given again, never more than `keep`', () => {
+    const chain = createStrikeChain()
+    chain.press(0)
+    chain.thrown(0, IMPACT, BACK)
+    expect(chain.press(0.1)).toBe('kept')
+    expect(chain.due(IMPACT)).toBe(true)
+    chain.putBack()
+    chain.putBack()
+    expect(chain.kept).toBe(1)
+    expect(chain.due(IMPACT + 1 / 60)).toBe(true)
+    expect(chain.due(IMPACT + 2 / 60)).toBe(false)
   })
 })

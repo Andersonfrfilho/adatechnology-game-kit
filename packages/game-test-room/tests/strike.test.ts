@@ -692,10 +692,10 @@ describe('clicks in a row chain the combo (owner, 2026-12-21: "estou clicando co
     ],
     reset: 1,
   }
-  // each blow: 0.3 s to its impact, back on its guard 0.4 s after it; its window opens 60 % into the way back (0.54 s from its start)
+  // each blow: 0.3 s to its impact, back on its guard 0.4 s after it; its window opens at its impact (`STRIKE_CHAIN_DEFAULTS` of game-player: the next punch leaves as the first lands)
   const IMPACT = 0.3
   const END = 0.7
-  const OPENS = IMPACT + (END - IMPACT) * 0.6
+  const OPENS = IMPACT
   const chained = (lead?: 'L' | 'R') => {
     const avatar = fakeAvatar({ jab: IMPACT, punch_right: IMPACT, hook: IMPACT, uppercut: IMPACT })
     avatar.strikePhases = () => ({ strike: 0.15, impact: IMPACT, recover: 0.35, end: END })
@@ -741,13 +741,37 @@ describe('clicks in a row chain the combo (owner, 2026-12-21: "estou clicando co
   it('ten clicks mashed during one blow throw two blows: the first click kept counts, the rest are let go', () => {
     const { avatar, room } = chained()
     room.use()
+    // nine more, a frame apart: all during the blow, before its window at its impact
     const answers = Array.from({ length: 9 }, () => {
-      run(room, 0.03)
+      run(room, 1 / 60)
       return room.use()
     })
     expect(answers.filter((answer) => answer === 'cooldown')).toHaveLength(8)
     run(room, 2)
     expect(avatar.struck).toEqual(['jab', 'punch_right'])
+  })
+
+  it('fists (a punch tool of the combo) chain the same way: a click during the blow is kept, not lost to the cooldown, and thrown once the fist\'s own rate lets it', () => {
+    const { avatar, room } = chained()
+    room.setTool('fists')
+    run(room, 0.5)
+    room.use()
+    run(room, 0.1)
+    expect(room.use()).toBe('ok')
+    run(room, 1)
+    expect(avatar.struck).toEqual(['jab', 'punch_right'])
+    // a held button does not repeat into the chain
+    expect(room.log.entries({ type: 'melee' })).toHaveLength(2)
+  })
+
+  it('a click kept while the player is knocked down, seated or on a ladder is let go: the body throws nothing from the floor', () => {
+    const { avatar, room } = chained()
+    room.use()
+    run(room, 0.1)
+    expect(room.use()).toBe('ok')
+    room.knockOutPlayer({ away: [0, 0, 1], lieSeconds: 2 })
+    run(room, 1.5)
+    expect(avatar.struck).toEqual(['jab'])
   })
 
   it('a southpaw body (`lead` R) throws the same chain with the other hands: the jab stays the lead hand\'s', () => {

@@ -1,6 +1,6 @@
 // The player's combo from clicks in a row (owner, 2026-12-21: "estou clicando com o mouse várias vezes com o golpe e ele não parte para o combo"), recorded in the browser, first and third
 // person (CLAUDE.md §5): the room's punch (`room.use()`, what the left click does with bare hands) pressed during each blow chains jab, cross, hook and uppercut; each next blow starts in the
-// window of the one before (`createStrikeChain` of game-player: 60 % into its way back), never back on the guard. Close frames around each seam (3 frames before, at it, 3 and 6 after), the
+// window of the one before (`createStrikeChain` of game-player: at its contact), from its drive, never back on the guard. Close frames around each seam (3 frames before, at it, 3 and 6 after), the
 // right-handed player and the left-handed one (Shift+H), against an adult body in its guard (defensive: it blocks). The third person is a debug camera over the player's shoulder (the
 // room's own third-person camera stands far back in this area) and one across the two; the first person is the room's. The room is stepped by hand (`update(1/60)` in one task, then held), so the frames are exact.
 // CB_URL opens a page served here; prints go to CB_OUT (default .omc/combo-jogador/shots), index.json beside them. Run: node build.mjs && node combo.mjs (file://, the network blocked).
@@ -44,8 +44,8 @@ const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mann
 const { page: tab } = opened
 /** The adult body the player punches: defensive, in its guard (`block`), it blocks what it can and takes the rest. */
 const WHO = 'tall_m'
-/** The share of a blow's way back the next one may start in (`STRIKE_CHAIN_DEFAULTS.window` of game-player). */
-const WINDOW = 0.4
+/** The share of a blow's way back the next one may start in (`STRIKE_CHAIN_DEFAULTS.window` of game-player: 1, from its contact). */
+const WINDOW = 1
 /** @type {{ file: string, note: string, numbers?: unknown }[]} */
 const prints = []
 /** @template A, R @param {(arg: A) => R | Promise<R>} fn @param {A} [arg] @returns {Promise<R>} */

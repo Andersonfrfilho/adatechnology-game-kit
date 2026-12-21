@@ -84,9 +84,10 @@ const result = vitals.take({ zone: 'head', force: 0.78, blocked: false }) // { d
 vitals.step(dt, true) // every frame of the fight
 ```
 
-`createStrikeChain(rules?)` is the input of a fighter's blows: a press while a blow plays is kept and thrown when that blow is `window` (40 %) of its way back from the end
-(the next one's drive meets the fist coming back, the guard is not reached in between); one press is kept (`keep`), the rest are let go; `step(now, length, reset)` gives
-the combo step of the blow thrown now, going on while the blow before is less than `reset` seconds back on its guard. The test room drives its bare-hands punch with it.
+`createStrikeChain(rules?)` is the input of a fighter's blows, the one rule for every body that chains them (the test room's clicks, the mannequin's fighting layer): a press while a
+blow plays is kept and thrown when that blow opens its `window` (the share of its way back, counted from the end, in which the next may start; 1 by default: from its contact, so the
+next punch leaves as the first lands); one press is kept (`keep`), the rest are let go; `step(now, length, reset)` gives the combo step of the blow thrown now, going on while the
+blow before is less than `reset` seconds back on its guard. `opensAtOf(impact, end, rules?)` is the same window for a caller that counts its own clock.
 
 ```ts
 const chain = createStrikeChain()

@@ -260,7 +260,8 @@ if (runs('hands')) {
   /** @type {Record<string, string>} */
   const fpExpect = { 'bare-hands': 'relaxed', fists: 'fists', pistol: 'hold', rifle: 'hold', m4: 'hold', 'rifle-reload': 'hold', 'pistol-reload': 'hold', 'pistol-reload-empty': 'hold', 'm4-reload-empty': 'hold', 'ak-reload-empty': 'hold', 'shotgun-pump': 'hold', punch: 'fists', shove: 'relaxed', 'shove-wall': 'relaxed', kick: 'relaxed', 'kick-left': 'relaxed', 'kick-right': 'relaxed' }
   /** @type {Record<string, string>} */
-  const fpPlaying = { punch: 'punch_right', shove: 'shove_two_hands', kick: 'front_kick', 'kick-left': 'front_kick', 'kick-right': 'front_kick', 'shove-wall': 'shove_two_hands', 'punch-third': 'punch_right' }
+  // the page starts with the punch combo on (`?combo=0` turns it off): the first punch is its first step, the jab
+  const fpPlaying = { punch: 'jab', shove: 'shove_two_hands', kick: 'front_kick', 'kick-left': 'front_kick', 'kick-right': 'front_kick', 'shove-wall': 'shove_two_hands', 'punch-third': 'jab' }
   let fpOk = true
   for (const lang of ['pt-BR', 'en']) {
     await page.goto(`${url}?ui=0&lang=${lang}`, { timeout: 180000 })

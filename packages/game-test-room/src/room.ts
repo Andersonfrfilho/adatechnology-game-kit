@@ -2409,6 +2409,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const combo = options.strikeCombo
   let comboOn = !!combo && options.strikeComboOn === true
   const strikeChain = createStrikeChain()
+  /** The tools whose presses go through `strikeChain`: the bare hands always (a press while a punch plays waits for it, it never piles up), the punch tools and the combo's. */
+  const chainsBlows = (id: string): boolean => id === 'hand' || punchTools.has(id) || !!combo?.tools.includes(id)
+  /** A kept press is being thrown (`strikeChain.due`): it does not press the chain again. */
+  let throwingKept = false
   const setStrikeCombo = (on: boolean): void => {
     if (!combo || on === comboOn) return
     comboOn = on
@@ -2459,8 +2463,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (seconds !== null && clip !== undefined) firstPersonArms?.play?.(clip, limb)
     if (leg && seconds !== null && kickLeg === 'alternate') nextLeg = leg === 'right' ? 'left' : 'right'
     if (!step && !side && !held && hand && seconds !== null && punchHand === 'alternate') nextHand = hand === 'right' ? 'left' : 'right'
-    // a punch of the bare hands or of a combo's tool: the next press waits for this one's way back (`strikeChain`), and the combo goes on from its end
-    if (punchTools.has(id) || combo?.tools.includes(id)) {
+    // a punch of the bare hands, of a punch tool or of a combo's tool: the next press waits for this one's window (`strikeChain`), and the combo goes on from its end
+    if (chainsBlows(id)) {
       const phases = clip === undefined || seconds === null ? null : (avatar?.strikePhases?.(clip) ?? null)
       strikeChain.thrown(simTime, seconds ?? 0, phases?.end === undefined ? 0 : phases.end - phases.impact)
     }
@@ -2700,10 +2704,15 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const cat = state.def.category
     if (cat === 'hand') {
       // a press while a punch plays is kept for the end of its way back (one: the rest are let go), so a quick second click is the next blow of the combo, not lost
-      const pressed = strikeChain.press(simTime)
+      const pressed = throwingKept ? 'now' : strikeChain.press(simTime)
       if (pressed !== 'now') return pressed === 'kept' ? 'ok' : 'cooldown'
       strikeUse({ kind: 'melee', damage: 'blunt', energy: 25, radius: 0.1, reach: 0.8, origin: [aimO[0], aimO[1], aimO[2]], direction: [aimD[0], aimD[1], aimD[2]] }, 'hand')
       return 'ok'
+    }
+    // a click of a punch tool (fists, brass knuckles, a combo's tool) while its blow plays is kept for that blow's window, as the bare hands' is; a held button does not repeat it
+    if (hand === 'R' && !held && !throwingKept && chainsBlows(id)) {
+      const pressed = strikeChain.press(simTime)
+      if (pressed !== 'now') return pressed === 'kept' ? 'ok' : 'cooldown'
     }
     if (strikes.some((strike) => strike.key === strikeKeyOf(id, hand))) return 'cooldown' // the blow of this tool is still on its way
     const res = state.trigger([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], dt, held, 'player')
@@ -4040,10 +4049,18 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     simTime += dt
     walkPlan = stepWalkPlan({ plan: walkPlan, dt, player, camera })
     stepStrikes(dt)
-    // the punch kept while the last one played goes now that its way back is near its end; with something in the hands by then it is let go
-    if (strikeChain.due(simTime)) {
-      if (tool.def.category === 'hand' && !heldPiece && !push.active) useTool(dt, false)
-      else strikeChain.clear()
+    // the punch kept while the last one played goes in that one's window; down, seated or on a ladder the body throws nothing and the kept press is let go, and with
+    // something else in the hands by then too
+    if (player.knocked || moduleKnock || seating.seat || climbing.step) {
+      if (strikeChain.kept > 0) strikeChain.clear()
+    } else if (strikeChain.due(simTime)) {
+      if (!heldPiece && !push.active && (tool.def.category === 'hand' || chainsBlows(toolId))) {
+        throwingKept = true
+        const status = useTool(dt, false)
+        throwingKept = false
+        // the tool's own pace (a fist's rate) refused it this frame: kept for the next
+        if (status === 'cooldown') strikeChain.putBack()
+      } else strikeChain.clear()
     }
     updateAnimations(dt)
     updateItemUse(dt)

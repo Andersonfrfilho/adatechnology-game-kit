@@ -5,8 +5,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { ASSISTED_BLEND_IN, ASSISTED_BLEND_OUT } from '../src/test-area/assisted'
-import { STRIKE_CHAIN_DEFAULTS } from '@adatechnology/game-player'
-import { FIGHT_BLEND_OUT, FIGHT_STRIKES, GUARD_HOLD, createFight } from '../src/test-area/mannequin-fight'
+import { FIGHT_BLEND_CHAIN, FIGHT_BLEND_OUT, FIGHT_STRIKES, GUARD_HOLD, createFight } from '../src/test-area/mannequin-fight'
 import { MAX_RATE, MIN_RATE, locomotionOf, naturalSpeedOf, walkedBackwards } from '../src/test-area/mannequin-avatar'
 import type { GaitSpeeds } from '../src/test-area/mannequin-avatar'
 import { CANCEL_DISTANCE, cancelTimeline, facingIndexOf, newTimeline, otherPlaceOf, playPhaseOf, stepToward } from '../src/test-area/mannequin-play-logic'
@@ -226,55 +225,79 @@ describe('the fighting layer', () => {
     expect(worst).toBeLessThan(single * 1.25)
   })
 
-  it('chains a combo from the window of each blow (60 % of its way back, `createStrikeChain`): the next one starts before the guard, no step past a strike thrown alone from the guard', () => {
+  it('chains a combo in the window of each blow (`opensAtOf` of game-player, the rule of the room\'s clicks: its contact), each from its drive: a punch every 0.2 to 0.35 s, the free hand back in its guard by the next contact, no step past a strike thrown alone', () => {
     const singles = FIGHT_STRIKES.map((id) => {
       const one = inGuard()
       one.press(id)
       return worstStep(one, 60)
     })
     const single = Math.max(...singles)
+    // the hand that does not strike, at a blow's contact: how far its wrist is from the head (the guard covers the chin), the blow thrown alone from the guard and in the chain
+    const posed = pure.createPosedSkeleton(skeleton)
+    const freeHandOf = (layer: ReturnType<typeof make>): number => {
+      const free = layer.fistOf(layer.strike!)!.hand === 'L' ? 'R' : 'L'
+      pure.poseSkeleton(skeleton, layer.pose, posed, true)
+      const w = skeleton.index.get(`wrist${free}`)! * 3
+      const h = skeleton.index.get('head')! * 3
+      return Math.hypot(posed.end[w]! - posed.position[h]!, posed.end[w + 1]! - posed.position[h + 1]!, posed.end[w + 2]! - posed.position[h + 2]!)
+    }
+    /** The blow playing reaches its contact in the next frame. */
+    const nearContact = (layer: ReturnType<typeof make>): boolean => {
+      const line = layer.timeline
+      if (!line) return false
+      const left = line.times.contact - line.times.start - line.time
+      return left > 0 && left <= 1 / 60 + 1e-9
+    }
+    const alone = new Map<string, number>()
+    for (const id of FIGHT_STRIKES.slice(0, 4)) {
+      const one = inGuard()
+      one.press(id)
+      while (!nearContact(one)) one.step(1 / 60, false)
+      alone.set(id, freeHandOf(one))
+    }
     const chain = ['jab', 'punch_right', 'hook', 'uppercut']
     const fight = inGuard()
-    // the next press goes when the room's chain opens it: the blow's impact plus 60 % of its way from the impact to its end (`blowPhasesOf`, what the room reads as `strikePhases`)
-    const opensOf = (id: string): number => {
-      const phases = fight.phasesOf(id)!
-      expect(phases.end).toBeGreaterThan(phases.impact)
-      return phases.impact + (phases.end - phases.impact) * (1 - STRIKE_CHAIN_DEFAULTS.window)
-    }
     const effect = (): Float64Array => fight.pose.map((value, k) => value * fight.weight * fight.mask[k]!)
+    const begun = fight.started
+    // each next press right after the one before starts: kept, thrown in its window
     fight.press(chain[0]!)
-    let n = 0
-    let since = 0
+    const starts: number[] = [0]
+    const freeHand: number[] = []
     let worst = 0
     let seam = 0
     let fromSeam = Infinity
-    let away = Infinity
     let before = effect()
-    for (let frame = 0; frame < 240; frame++) {
-      since += 1 / 60
-      if (n < chain.length - 1 && since >= opensOf(chain[n]!) - 1e-9) {
-        // how far the body is from its guard when the next one starts (the guard is the clip's first and last pose): it never gets back to it
-        const timeline = fight.timeline!
-        away = Math.min(away, timeline.times.end - timeline.times.start - timeline.time)
-        n++
-        fight.press(chain[n]!)
-        since = 0
+    for (let frame = 1; frame <= 150; frame++) {
+      const n = fight.started - begun - 1
+      if (n === starts.length - 1 && n < chain.length - 1 && fight.press(chain[n + 1]!) === null) throw new Error('not thrown')
+      fight.step(1 / 60, false)
+      if (fight.started - begun - 1 > n) {
+        starts.push(frame)
         fromSeam = 0
       }
-      fight.step(1 / 60, false)
+      // the hand that does not strike, the frame before this blow's contact (at the contact the next one starts): as close to the head as when the blow is thrown alone
+      if (nearContact(fight) && freeHand.length < fight.started - begun) freeHand.push(freeHandOf(fight) - alone.get(fight.strike!)!)
       const now = effect()
       let step = 0
       for (let k = 0; k < now.length; k++) step = Math.max(step, Math.abs(now[k]! - before[k]!))
       worst = Math.max(worst, step)
-      // the blend into the next one (`FIGHT_BLEND_CHAIN`, 0.2 s: 12 frames)
-      if (fromSeam < 12) seam = Math.max(seam, step)
+      // the blend into the next one (`FIGHT_BLEND_CHAIN`)
+      if (fromSeam < Math.round(FIGHT_BLEND_CHAIN * 60)) seam = Math.max(seam, step)
       fromSeam++
       before = now
     }
-    console.log(`fight: combo chained from the window: worst step ${worst.toFixed(2)}, at the seams ${seam.toFixed(2)}, strike alone ${single.toFixed(2)} degrees a frame; ${(away * 1000).toFixed(0)} ms short of the guard at the earliest seam`)
-    expect(fight.started).toBe(1 + chain.length)
-    expect(fight.contacts).toBe(1 + chain.length)
-    expect(away).toBeGreaterThan(0.05)
+    // the first is thrown from the guard (its set-up too); the ones chained after it from their drive
+    const gaps = starts.slice(2).map((at, k) => (at - starts[k + 1]!) / 60)
+    console.log(`fight: combo chained at the contact: ${chain.join(', ')}, the chained ones ${gaps.map((gap) => gap.toFixed(3)).join(' s, ')} s apart; worst step ${worst.toFixed(2)}, at the seams ${seam.toFixed(2)}, strike alone ${single.toFixed(2)} degrees a frame; the free hand at each contact farther from the head than in the blow alone by ${freeHand.map((d) => (d * 100).toFixed(1)).join(', ')} cm (alone: ${[...alone].map(([id, d]) => `${id} ${(d * 100).toFixed(1)}`).join(', ')} cm)`)
+    expect(fight.started - begun).toBe(chain.length)
+    expect(fight.contacts - begun).toBe(chain.length)
+    // a punch every 0.2 to 0.35 s, as a boxer's combination (the retraction of one, 0.12 to 0.21 s, is the drive of the next; the clips' drive is 150 ms, their throw the measured one)
+    for (const gap of gaps) {
+      expect(gap).toBeGreaterThanOrEqual(0.2)
+      expect(gap).toBeLessThanOrEqual(0.35)
+    }
+    expect(freeHand).toHaveLength(chain.length)
+    for (const d of freeHand) expect(d).toBeLessThan(0.03)
     expect(seam).toBeLessThanOrEqual(single)
     expect(worst).toBeLessThanOrEqual(single)
   })
