@@ -41,6 +41,13 @@ type Mesh = THREE_NS.Mesh
 
 const POS_ATTR = 'position'
 
+/**
+ * How many meshes keep the reader of their tube asked (`Visuals.tubeReaderOf`): the ones read last. A reader holds what it read of a pole's broken stretch (2 to 28 MB
+ * measured on a pole shot all over, PR #967), so a street shot pole after pole would hold hundreds of MB; a burst reads one pole at a time and a spray across a few, so
+ * four keep every reader a burst reads again and its inheritance from ask to ask, and a pole left for longer starts over from its gaps when shot again.
+ */
+const TUBE_READERS = 4
+
 function positionAttr(geo: THREE_NS.BufferGeometry): THREE_NS.BufferAttribute | null {
   const a = geo.getAttribute(POS_ATTR) as THREE_NS.BufferAttribute | THREE_NS.InterleavedBufferAttribute | undefined
   return a && !(a as THREE_NS.InterleavedBufferAttribute).isInterleavedBufferAttribute ? (a as THREE_NS.BufferAttribute) : null
@@ -1000,6 +1007,11 @@ export class Visuals {
    */
   private tubeReaderOf(mv: MeshVis): TubeNearReader {
     const tube = mv.pendingTube!
+    // (the meshes read last first out: a burst on one pole keeps its reader, the oldest beyond `TUBE_READERS` lets go of its own, CLAUDE.md §8)
+    const at = this.tubeReaders.indexOf(mv)
+    if (at >= 0) this.tubeReaders.splice(at, 1)
+    this.tubeReaders.push(mv)
+    while (this.tubeReaders.length > TUBE_READERS) delete this.tubeReaders.shift()!.tubeReader
     const known = mv.tubeReader
     if (known?.tube === tube) return known
     const reader = tubeNearReader(tube, tube.gaps, known)
@@ -1994,6 +2006,8 @@ export class Visuals {
 
   /** Plain tubes of the tubes asked (their shapes with no gaps), for what reads a tube's place and not its drawing (`tubeShapeOf`). Never drawn: nothing on the GPU to free. */
   private readonly plainTubes = new WeakMap<TubeData, THREE_NS.BufferGeometry>()
+  /** The meshes with a reader of their tube asked, the one read last at the end (`tubeReaderOf`): never more than `TUBE_READERS`. */
+  private readonly tubeReaders: MeshVis[] = []
 
   /**
    * What a mesh's place is read from: for a mesh drawn as a tube, the plain tube of its shape (game-shapes-three `tubeGeometry` with no gaps; the gaps only ever sink its faces
@@ -2388,6 +2402,8 @@ export class Visuals {
     this.dropTube(mv)
     delete mv.pendingTube
     delete mv.tubeReader
+    const at = this.tubeReaders.indexOf(mv)
+    if (at >= 0) this.tubeReaders.splice(at, 1)
   }
 
   /** Bring one mesh back to how it was when it was bound. */
