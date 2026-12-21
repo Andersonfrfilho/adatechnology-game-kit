@@ -5,6 +5,8 @@ const DEFAULT_MIN_EVERY_FRAMES = 4
 
 export interface QueueEntry {
   readonly queue: DeferredQueue
+  /** What the probe is told around a run of it (`queue:<id>`), made once: nothing a frame. */
+  readonly probeId: string
   readonly phase: 'present' | 'idle'
   readonly priority: number
   readonly minEveryFrames: number
@@ -23,6 +25,7 @@ export interface QueueEntry {
 export function createQueueEntry(queue: DeferredQueue, options: DeferredQueueOptions): QueueEntry {
   return {
     queue,
+    probeId: `queue:${queue.id}`,
     phase: options.phase ?? 'idle',
     priority: options.priority,
     minEveryFrames: options.minEveryFrames ?? DEFAULT_MIN_EVERY_FRAMES,
