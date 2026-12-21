@@ -61,7 +61,8 @@ describe('the pedestrian flow', () => {
     // 19 since a body that stands has no velocity for the others to read (and the bumper is who advanced); 14 before; 14 was since the stop-and-stare draw left the flow's stream for the aftermath's own (`aftermath.ts`) and the bodies' radius grew 3 cm to the width over the hanging arms (2026-12-20)
     // 26 since a light bump is shrugged off by a body with little give or who walked into the other or braced (`BumpRules.shrugBelow`, `give` drawn per contact; the turn it lets in is `keep` of
     // `bumpOf`: its give, less its stride into the other and less when it braced, `braceTurn`): it walks on at its pace instead of slowing for a jolt (2026-12-20)
-    expect(one.stats.bumps).toBe(26)
+    // 22 since a walker dead ahead of a body steps to the side that has room, not always to its right (the kerb held that dodge: `roomAlong`; 2026-12-21): fewer bumps, none of them new (measured: 22 with only that dodge on, `stuckAfter: Infinity`, and 22 with the passage too: it does not come into play in this seed)
+    expect(one.stats.bumps).toBe(22)
     // each bump is two reactions (the one who bumps feels it too): jolts, stumbles, falls or nothing felt
     const s = one.stats
     expect(s.none + s.twists + s.staggers + s.falls).toBeLessThanOrEqual(s.bumps * 2)
@@ -244,5 +245,99 @@ describe('the pedestrian flow', () => {
     expect(['fall', 'stagger']).toContain(bump!.a.outcome.kind)
     expect(bump!.b.outcome.ratio).toBeLessThan(bump!.a.outcome.ratio)
     expect(STREET_KINDS.length).toBeGreaterThan(0)
+  })
+  it('bumps the walker whose back a runner runs into, with the runner stopped by its capsule at its skin: the walker is not pushed out of the way first and it stumbles or falls', async () => {
+    // owner, 2026-12-21: "quando corro e esbarro de costas não tem interação". The player's capsule rests 2.8 cm beyond the radii (measured in the room, `FlowExternal.skin`), and the separation used to hurry the walker ahead and aside
+    const trial = async (speed: number): Promise<{ kinds: string[]; walkerSpeed: number; contacts: number }> => {
+      const { flow, frame } = await walk({ seed: 4, count: 1, numbers: { distractedChance: 0 } })
+      const walker = flow.agents[0]!
+      for (let f = 0; f < 60; f++) frame(1 / 60)
+      const ahead: readonly [number, number] = [Math.sin(walker.yaw), Math.cos(walker.yaw)]
+      let x = walker.x - ahead[0] * 3
+      let z = walker.z - ahead[1] * 3
+      const kinds: string[] = []
+      let fastest = 0
+      for (let f = 0; f < 240; f++) {
+        // the capsule stops the runner at the walker's radius, the player's own (0.3 m) and the skin: it keeps the speed it came with, the flow reads it
+        const rest = walker.kind.radius + 0.3 + 0.028
+        const d = Math.hypot(walker.x - x, walker.z - z)
+        const stopped = d <= rest
+        flow.setExternal({ x, z, vx: ahead[0] * speed, vz: ahead[1] * speed, yaw: walker.yaw, mass: 75, radius: 0.3, skin: 0.028 })
+        for (const bump of frame(1 / 60)) if (bump.b === 'player') kinds.push(bump.bump.a.outcome.kind)
+        fastest = Math.max(fastest, Math.hypot(walker.vx, walker.vz))
+        if (!stopped) {
+          x += (ahead[0] * speed) / 60
+          z += (ahead[1] * speed) / 60
+          // never inside: the capsule holds it at the skin
+          const back = Math.hypot(walker.x - x, walker.z - z)
+          if (back < rest) {
+            x = walker.x - ((walker.x - x) / back) * rest
+            z = walker.z - ((walker.z - z) / back) * rest
+          }
+        }
+      }
+      return { kinds, walkerSpeed: fastest, contacts: kinds.length }
+    }
+    const run = await trial(5)
+    expect(run.contacts).toBe(1)
+    expect(['stagger', 'fall']).toContain(run.kinds[0])
+    // the walker kept its own pace to the contact: the runner's separation push does not make it sprint off
+    expect(run.walkerSpeed).toBeLessThan(1.7)
+    // the same walker is not touched by a walk of the same player behind it that never catches up
+    expect((await trial(1.0)).contacts).toBe(0)
+  })
+  it('never jams at a player standing in a narrow street: no walker held for more than 2 s by it, and the flow keeps crossing its line (counted by windows of time)', { timeout: 200000 }, async () => {
+    // owner, 2026-12-21: "tem um momento que meu personagem trava outros": a line of walkers pressed behind and beside the player, none passing. A street 2.8 m wide with the player standing in its
+    // middle (0.6 m of the 2.4 the walkers may use) and 30 walkers going both ways: the lane left is one body wide. Held is read the way the flow reads it, by where the body went (not by the speed it
+    // asked for), over a walker that is walking, within 3 m of the player and not at its goal
+    const trial = async (numbers: Partial<typeof PEDESTRIAN_DEFAULTS>): Promise<{ longest: number; held: number; crossed: number[] }> => {
+      const { flow, world, frame } = await walk({
+        seed: 3,
+        count: 30,
+        numbers,
+        street: { centre: [0, 0], length: 20, width: 2.8 },
+        behaviour: { ...WALKERS, goalOf: (a, street, random) => [street.centre[0] + (a.x > 0 ? -1 : 1) * (street.length / 2 - 0.8), street.centre[1] + (random() - 0.5) * 0.2] },
+      })
+      const player = world.createCharacter({ position: [0, 0, 0], radius: 0.3, halfHeight: 0.55, mass: 75, strength: 400, shadow: 'character' })
+      const feet = new Float64Array(3)
+      const last = new Map<number, readonly [number, number]>()
+      const side = new Map<number, boolean>()
+      const still = new Map<number, number>()
+      const crossed = [0, 0, 0, 0]
+      let longest = 0
+      const held = new Set<number>()
+      for (let f = 0; f < 60 * 40; f++) {
+        world.moveCharacter(player, 0, 0, 1 / 60)
+        world.readCharacter(player, feet, 0)
+        flow.setExternal({ x: feet[0]!, z: feet[2]!, vx: 0, vz: 0, yaw: 0, mass: 75, radius: 0.3 })
+        frame(1 / 60)
+        for (const a of flow.agents) {
+          const before = last.get(a.id)
+          last.set(a.id, [a.x, a.z])
+          const east = a.x > feet[0]!
+          if (side.has(a.id) && side.get(a.id) !== east) crossed[Math.min(3, Math.floor(f / 600))]!++
+          side.set(a.id, east)
+          if (!before || a.state !== 'walking' || Math.hypot(a.x - feet[0]!, a.z - feet[2]!) >= 3 || Math.hypot(a.goal[0] - a.x, a.goal[1] - a.z) < 1.5) {
+            still.set(a.id, 0)
+            continue
+          }
+          if ((Math.hypot(a.x - before[0], a.z - before[1]) * 60) < 0.1) {
+            const t = (still.get(a.id) ?? 0) + 1 / 60
+            still.set(a.id, t)
+            longest = Math.max(longest, t)
+            if (t > 2) held.add(a.id)
+          } else still.set(a.id, 0)
+        }
+      }
+      return { longest, held: held.size, crossed }
+    }
+    const kept = await trial({})
+    const jammed = await trial({ stuckAfter: Infinity })
+    // with the way out (asking passage) none is held over 2 s and walkers keep crossing the player's line in every 10 s; without it, some are held for seconds
+    expect(kept.held).toBe(0)
+    expect(kept.longest).toBeLessThanOrEqual(2)
+    for (const count of kept.crossed) expect(count).toBeGreaterThan(0)
+    expect(jammed.held).toBeGreaterThan(0)
+    expect(jammed.longest).toBeGreaterThan(2)
   })
 })

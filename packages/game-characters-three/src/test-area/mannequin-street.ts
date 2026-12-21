@@ -131,7 +131,7 @@ export type MannequinStreet = {
     readonly built: number
     readonly flow: Readonly<PedestrianStats> | null
     readonly time: number
-    readonly bumps: readonly { readonly time: number; readonly a: number; readonly b: number | 'player'; readonly kinds: readonly [string, string] }[]
+    readonly bumps: readonly { readonly time: number; readonly a: number; readonly b: number | 'player'; readonly kinds: readonly [string, string]; readonly energies: readonly [number, number]; readonly closing: number }[]
     readonly timing: StreetTiming
     readonly clipsAsked: number
     readonly clipsDone: number
@@ -235,6 +235,16 @@ type Walker = {
 
 /** The player's half shoulder width when the host does not say the radius of its capsule. */
 const PLAYER_SHOULDERS = 0.22
+/** How fast the speed the flow reads off the player follows the player's own (1/s). */
+const PLAYER_SPEED_FOLLOW = 10
+/**
+ * How fast the speed the bump reads (`FlowExternal.impact`) falls once the player slows (1/s; it rises as the other does). CHOSEN, 2026-12-21: "quando corro e esbarro de costas não tem
+ * interação": a runner that meets a body is stopped by its capsule in the same frame, so the speed it met it at would drop to a walk's before the flow, which decides at its own step, read it, and
+ * a run into someone's back bumped like a stroll. A half second keeps the speed the body arrived with through the contact; the steering never reads it (a player standing has no speed to them).
+ */
+const PLAYER_IMPACT_FALL = 2
+/** How far beyond the two radii the player's capsule rests from a walker's (m; `FlowExternal.skin`): measured in this room, 0.558 to 0.564 m between axes against the radii 0.23 and 0.3 (2.8 to 3.4 cm), 3.6 cm taken. */
+const PLAYER_SKIN = 0.036
 /** Seconds a walker blends from the pose it had into a new state (into a stumble, back to the walk). */
 const BLEND_IN = 0.12
 const BLEND_OUT = 0.3
@@ -259,7 +269,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
   let clock = 0
   const bodyClips = new Map<pure.Skeleton, BodyClips>()
   let queue: Walker[] = []
-  const bumps: { time: number; a: number; b: number | 'player'; kinds: [string, string] }[] = []
+  const bumps: { time: number; a: number; b: number | 'player'; kinds: [string, string]; energies: [number, number]; closing: number }[] = []
   let clipsAsked = 0
   let clipsDone = 0
   const waiters: (() => void)[] = []
@@ -276,6 +286,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
   // the player's speed, from its moves between frames
   let lastPlayer: { x: number; z: number } | null = null
   let playerVelocity: [number, number] = [0, 0]
+  let playerImpact: [number, number] = [0, 0]
 
   const bodyOf = options.bodyOf ?? ((kind: PedestrianKind): MannequinBody => options.grid.find((body) => body.id === kind.id) ?? options.grid.find((body) => body.id === 'average_m') ?? options.grid[0]!)
   const kinds = (options.kinds ?? STREET_KINDS).map((kind) => ({ ...kind, mass: options.skeletonOf(bodyOf(kind)).measures.mass }))
@@ -737,11 +748,15 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       const player = options.player()
       if (player) {
         if (lastPlayer && dt > 0) {
-          const k = 1 - Math.exp(-dt * 10)
-          playerVelocity = [playerVelocity[0] + ((player.x - lastPlayer.x) / dt - playerVelocity[0]) * k, playerVelocity[1] + ((player.z - lastPlayer.z) / dt - playerVelocity[1]) * k]
+          const measured: [number, number] = [(player.x - lastPlayer.x) / dt, (player.z - lastPlayer.z) / dt]
+          const k = 1 - Math.exp(-dt * PLAYER_SPEED_FOLLOW)
+          playerVelocity = [playerVelocity[0] + (measured[0] - playerVelocity[0]) * k, playerVelocity[1] + (measured[1] - playerVelocity[1]) * k]
+          const slowing = Math.hypot(playerVelocity[0], playerVelocity[1]) < Math.hypot(playerImpact[0], playerImpact[1])
+          const ki = 1 - Math.exp(-dt * (slowing ? PLAYER_IMPACT_FALL : PLAYER_SPEED_FOLLOW))
+          playerImpact = [playerImpact[0] + (playerVelocity[0] - playerImpact[0]) * ki, playerImpact[1] + (playerVelocity[1] - playerImpact[1]) * ki]
         }
         lastPlayer = { x: player.x, z: player.z }
-        flow.setExternal({ x: player.x, z: player.z, vx: playerVelocity[0], vz: playerVelocity[1], yaw: player.yaw, mass: player.mass, radius: player.radius })
+        flow.setExternal({ x: player.x, z: player.z, vx: playerVelocity[0], vz: playerVelocity[1], yaw: player.yaw, mass: player.mass, radius: player.radius, skin: PLAYER_SKIN, impact: playerImpact })
       } else flow.setExternal(null)
       const f0 = performance.now()
       const made = flow.step(dt)
@@ -750,7 +765,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       for (const bump of made) {
         const a = bump.bump.a.outcome.kind
         const b = bump.bump.b.outcome.kind
-        bumps.push({ time: bump.time, a: bump.a, b: bump.b, kinds: [a, b] })
+        bumps.push({ time: bump.time, a: bump.a, b: bump.b, kinds: [a, b], energies: [bump.bump.a.request.energy, bump.bump.b.request.energy], closing: bump.bump.closing })
         if (bumps.length > 200) bumps.shift()
         if (bump.b === 'player') playerBumped(bump)
       }
