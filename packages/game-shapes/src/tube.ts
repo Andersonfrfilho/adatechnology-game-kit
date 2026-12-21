@@ -891,9 +891,9 @@ const askedStretch = (grid: StretchGrid, kept: AskedCache = askedCache(grid)): S
 /**
  * One side (`k`) of the broken stretch drawn into `o`: each face sunk where the craters and the broken edges of the holes take it, open where the two faces meet through
  * the wall, and the ends of the tube inside the stretch. `only` (row, column of the side) leaves out the cells it does not want: the triangles drawn are those of the
- * whole side, in its order, without the rest.
+ * whole side, in its order, without the rest. `span` (first and last row `only` wants) keeps the walk to those rows.
  */
-const drawSide = (grid: StretchGrid, st: Stretch, k: number, o: TubeOut, only?: (i: number, j: number) => boolean): void => {
+const drawSide = (grid: StretchGrid, st: Stretch, k: number, o: TubeOut, only?: (i: number, j: number) => boolean, span?: readonly [number, number]): void => {
   const { f, rows, cols, total, gi, rowY, faces, sunk } = grid
   const { n, h, wall, angle, outerAt, innerAt } = f
   const { vertex, index } = o
@@ -1052,7 +1052,8 @@ const drawSide = (grid: StretchGrid, st: Stretch, k: number, o: TubeOut, only?: 
       const f = [...ring.slice(from), ...ring.slice(0, from)]
       for (let w = 1; w + 1 < f.length; w++) facet(f[0]!, f[w]!, f[w + 1]!)
     }
-    for (let i = 0; i < rows; i++) {
+    const last = span ? span[1] : rows - 1
+    for (let i = span ? span[0] : 0; i <= last; i++) {
       for (let j = 0; j < cols; j++) {
         if (only && !only(i, j)) continue
         // top-left, bottom-left, top-right, bottom-right, as `side` lays a band; a triangle wholly where the wall is open is not drawn
@@ -1138,7 +1139,7 @@ const drawSide = (grid: StretchGrid, st: Stretch, k: number, o: TubeOut, only?: 
  * The tube drawn into `o`: its plain bands and ends, then each side of its broken stretch. `pick`, given the grid of the stretch, says how the stretch is read and which
  * of its sides and cells are drawn (`tubeArraysNear`); without it every side is drawn whole (`tubeArrays`).
  */
-const drawTube = (f: TubeFrame, o: TubeOut, pick?: (grid: StretchGrid) => { readonly st: Stretch; readonly sides: readonly number[]; readonly only: (k: number, i: number, j: number) => boolean }, made?: StretchGrid): void => {
+const drawTube = (f: TubeFrame, o: TubeOut, pick?: (grid: StretchGrid) => { readonly st: Stretch; readonly sides: readonly number[]; readonly only: (k: number, i: number, j: number) => boolean; readonly span: readonly [number, number] }, made?: StretchGrid): void => {
   const { h } = f
   const [lo, hi] = stretchOf(f)
   if (!(hi > lo)) {
@@ -1164,8 +1165,8 @@ const drawTube = (f: TubeFrame, o: TubeOut, pick?: (grid: StretchGrid) => { read
     for (let k = 0; k < f.n; k++) drawSide(grid, st, k, o)
     return
   }
-  const { st, sides, only } = pick(grid)
-  for (const k of sides) drawSide(grid, st, k, o, (i, j) => only(k, i, j))
+  const { st, sides, only, span } = pick(grid)
+  for (const k of sides) drawSide(grid, st, k, o, (i, j) => only(k, i, j), span)
 }
 
 /**
@@ -1195,11 +1196,29 @@ export function tubeArraysNear(tube: TubeShape, gaps: TubeGaps | undefined, from
   return tubeNearReader(tube, gaps).near(from, to, reach)
 }
 
+/** The turn of each column of a stretch from +z towards +x, where its points lie on the sides' chords (the drawing's points lie on the lines out from them): it depends on the grid alone, so it is made once. */
+const gridTurns = new WeakMap<StretchGrid, readonly number[]>()
+const turnsOf = (f: TubeFrame, grid: StretchGrid): readonly number[] => {
+  const known = gridTurns.get(grid)
+  if (known) return known
+  const { cols, total } = grid
+  const { angle } = f
+  const turnOf = (J: number): number => {
+    const k = Math.floor(J / cols), t = (J % cols) / cols
+    const a = Math.atan2(Math.sin(angle(k)) + (Math.sin(angle(k + 1)) - Math.sin(angle(k))) * t, Math.cos(angle(k)) + (Math.cos(angle(k + 1)) - Math.cos(angle(k))) * t)
+    return a < 0 ? a + Math.PI * 2 : a
+  }
+  const turns: number[] = []
+  for (let J = 0; J <= total; J++) turns.push(turnOf(J % total))
+  gridTurns.set(grid, turns)
+  return turns
+}
+
 /** The sides and cells of the broken stretch (`grid`) the segment `from` to `to` (the frame of the tube's geometry, `offset` in it) may meet, or within `reach` of it. */
-const nearCells = (f: TubeFrame, grid: StretchGrid, offset: number, from: readonly [number, number, number], to: readonly [number, number, number], reach: number): { readonly sides: readonly number[]; readonly only: (k: number, i: number, j: number) => boolean } => {
+const nearCells = (f: TubeFrame, grid: StretchGrid, offset: number, from: readonly [number, number, number], to: readonly [number, number, number], reach: number): { readonly sides: readonly number[]; readonly only: (k: number, i: number, j: number) => boolean; readonly span: readonly [number, number] } => {
   const fx = from[0], fy = from[1] - offset, fz = from[2]
   const dx = to[0] - fx, dy = to[1] - offset - fy, dz = to[2] - fz
-  const { h, wall, n, angle } = f
+  const { h, wall, n } = f
   const { rows, cols, total, y0, y1 } = grid
   // what the stretch's triangles can reach: no point of them is farther from the axis than the outer face plus the deepest a face is sunk into the other, nor
   // nearer than the bore less that (a triangle's middle is nearer than its corners by at most the cosine of half a side)
@@ -1235,18 +1254,12 @@ const nearCells = (f: TubeFrame, grid: StretchGrid, offset: number, from: readon
       }
     }
   }
-  // the turn of each column of the stretch from +z towards +x, where its points lie on the sides' chords (the drawing's points lie on the lines out from them)
-  const turnOf = (J: number): number => {
-    const k = Math.floor(J / cols), t = (J % cols) / cols
-    const a = Math.atan2(Math.sin(angle(k)) + (Math.sin(angle(k + 1)) - Math.sin(angle(k))) * t, Math.cos(angle(k)) + (Math.cos(angle(k + 1)) - Math.cos(angle(k))) * t)
-    return a < 0 ? a + Math.PI * 2 : a
-  }
-  const turns: number[] = []
-  for (let J = 0; J <= total; J++) turns.push(turnOf(J % total))
+  const turns = turnsOf(f, grid)
   const TAU = Math.PI * 2
   const mod = (x: number): number => ((x % TAU) + TAU) % TAU
   const marked = new Uint8Array(total)
   const rowsOf: Array<readonly [number, number, Uint8Array]> = []
+  let firstRow = rows, lastRow = -1
   for (const [u0, u1] of spans) {
     const ya = fy + dy * u0, yb = fy + dy * u1
     const iLo = Math.max(0, Math.floor((Math.min(ya, yb) - reach - y0) / row) - NEAR_MARGIN)
@@ -1274,6 +1287,8 @@ const nearCells = (f: TubeFrame, grid: StretchGrid, offset: number, from: readon
     }
     for (let J = 0; J < total; J++) if (columns[J]) marked[J] = 1
     rowsOf.push([iLo, iHi, columns])
+    firstRow = Math.min(firstRow, iLo)
+    lastRow = Math.max(lastRow, iHi)
   }
   const sides: number[] = []
   for (let k = 0; k < n; k++) {
@@ -1284,7 +1299,7 @@ const nearCells = (f: TubeFrame, grid: StretchGrid, offset: number, from: readon
     }
   }
   const only = (k: number, i: number, j: number): boolean => rowsOf.some(([iLo, iHi, columns]) => i >= iLo && i <= iHi && columns[k * cols + j] === 1)
-  return { sides, only }
+  return { sides, only, span: [firstRow, lastRow] }
 }
 
 /**
