@@ -90,27 +90,35 @@ try {
   for (const { mode, views } of plan) {
     await placeCamera(null)
     await camera(mode)
-    for (const gait of /** @type {const} */ (['parado', 'andando'])) {
-      for (const [name, degrees] of /** @type {const} */ ([['reto', 0], ['baixo', -75], ['cima', 70]])) {
-        await pitchTo(degrees)
-        if (gait === 'andando') await tab.keyboard.down('KeyW')
-        await tab.waitForTimeout(gait === 'andando' ? 900 : 1200)
-        await pitchTo(degrees)
-        await tab.waitForTimeout(700)
-        await run(() => /** @type {any} */ (window).__testRoom.pause())
-        const row = await wrists()
-        for (const view of views) {
-          await placeCamera(view)
-          await tab.waitForTimeout(400)
-          const file = `${mode === 'first' ? '1a' : '3a'}-${gait}-${name}${view ? `-${view === 'side' ? 'lado' : 'tras'}` : ''}.png`
-          await tab.screenshot({ path: join(out, file) })
-          prints.push({ file, note: `${mode} person, ${gait}, view ${name} (${degrees} degrees)${view ? `, seen from the ${view}` : ''}`, wrists: row })
-          console.log(`olhar-baixo: ${file} wrists ${JSON.stringify(row)}`)
-        }
-        await placeCamera(null)
-        await run(() => /** @type {any} */ (window).__testRoom.resume())
-        if (gait === 'andando') await tab.keyboard.up('KeyW')
+    /** @type {{ gait: string, name: string, degrees: number, guard?: boolean, crouch?: boolean }[]} */
+    const cases = []
+    for (const gait of ['parado', 'andando']) for (const [name, degrees] of /** @type {const} */ ([['reto', 0], ['baixo', -75], ['cima', 70]])) cases.push({ gait, name, degrees })
+    // the guard held (and the low guard, the view down) and the crouch looking down: the arms there are the guard's and the crouch's, not hanging
+    cases.push({ gait: 'parado', name: 'guarda', degrees: 0, guard: true }, { gait: 'parado', name: 'guarda-baixa', degrees: -75, guard: true }, { gait: 'parado', name: 'agachado-baixo', degrees: -75, crouch: true })
+    for (const { gait, name, degrees, guard, crouch } of cases) {
+      await pitchTo(degrees)
+      if (guard) await run(() => /** @type {any} */ (window).__mannequin.play.avatar.guard(true))
+      if (crouch) await tab.keyboard.down('KeyC')
+      if (gait === 'andando') await tab.keyboard.down('KeyW')
+      await tab.waitForTimeout(gait === 'andando' ? 900 : 1200)
+      await pitchTo(degrees)
+      await tab.waitForTimeout(700)
+      await run(() => /** @type {any} */ (window).__testRoom.pause())
+      const row = await wrists()
+      for (const view of views) {
+        await placeCamera(view)
+        await tab.waitForTimeout(400)
+        const file = `${mode === 'first' ? '1a' : '3a'}-${gait}-${name}${view ? `-${view === 'side' ? 'lado' : 'tras'}` : ''}.png`
+        await tab.screenshot({ path: join(out, file) })
+        prints.push({ file, note: `${mode} person, ${gait}, view ${name} (${degrees} degrees)${view ? `, seen from the ${view}` : ''}`, wrists: row })
+        console.log(`olhar-baixo: ${file} wrists ${JSON.stringify(row)}`)
       }
+      await placeCamera(null)
+      await run(() => /** @type {any} */ (window).__testRoom.resume())
+      if (gait === 'andando') await tab.keyboard.up('KeyW')
+      if (crouch) await tab.keyboard.up('KeyC')
+      if (guard) await run(() => /** @type {any} */ (window).__mannequin.play.avatar.guard(false))
+      await tab.waitForTimeout(600)
     }
   }
   writeFileSync(join(out, '../olhar-baixo.json'), JSON.stringify(prints, null, 1))
