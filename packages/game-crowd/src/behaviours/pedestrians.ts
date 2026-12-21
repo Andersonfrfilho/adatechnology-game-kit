@@ -237,6 +237,9 @@ export type PedestrianFlowOptions = {
   readonly onComplaint?: (complaint: PedestrianComplaint) => void
 }
 
+/** A blow landing on a body of the flow (`PedestrianFlow.strike`). */
+export type PedestrianBlow = { readonly away: readonly [number, number]; readonly energy?: number; readonly impulse?: number; readonly fell?: boolean; readonly spin?: number }
+
 /** The counts of a flow: bumps (between walkers and with the player) and what they did to each body (one bump is two reactions),. */
 export type PedestrianStats = { bumps: number; playerBumps: number; none: number; twists: number; staggers: number; falls: number; stops: number; glances: number; follows: number; apologies: number }
 
@@ -259,6 +262,13 @@ export type PedestrianFlow = {
    * this frame is read one frame late (at 60 Hz, 1/60 s: the player moves 7.5 cm running).
    */
   setExternal(external: FlowExternal | null): void
+  /**
+   * A blow of the external body (the player: a punch, a kick, a shove) lands on body `id`: it reacts as a bump does (`BumpReaction`: shrugs, jolts, stumbles or falls by the energy, where it was hit
+   * from and how it stood) and then does what the aftermath says (stops and complains, glances, follows), the one who hit being who it looks at. `away` is the way the blow throws it (world, unit);
+   * `energy` (0 to 1, `pure.shoveEnergyOf`) or `impulse` (N s, read against the body's own mass) its force; `fell` throws it down whatever the force (a sweep). Answers what it did to the body (`'none'`
+   * shrugged off), or null when the body was already stumbling or down (a second blow in the same breath is not played over it).
+   */
+  strike(id: number, blow: PedestrianBlow): pure.BumpKind | null
   /** Holds body `id` in its state `seconds` more (the drawing knows how long its fall clips really last). */
   holdFor(id: number, seconds: number): void
   /** Moves body `id` by (dx, dz) world metres (where a getting up left it), inside the street: it walks there in the engine (`shiftSpeed`), stopped by what is in the way, never put inside it. */
@@ -731,6 +741,21 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     },
     setExternal(next) {
       external = next
+    },
+    strike(id, blow) {
+      const agent = agents[id]
+      if (!agent) return null
+      const length = Math.hypot(blow.away[0], blow.away[1])
+      const away: readonly [number, number] = length > 1e-9 ? [blow.away[0] / length, blow.away[1] / length] : [Math.sin(agent.yaw), Math.cos(agent.yaw)]
+      const direction = pure.bumpFrameOf(away, agent.yaw)
+      const energy = blow.fell ? 1 : Math.max(0, Math.min(1, blow.impulse !== undefined ? pure.shoveEnergyOf(blow.impulse, agent.kind.mass) : (blow.energy ?? 0)))
+      const spin = blow.spin ?? 0
+      const balance: pure.ShoveBalance = { base: pure.bumpBaseOf(Math.hypot(agent.vx, agent.vz), direction, false, rules), tiredness: 0 }
+      const outcome = pure.bumpOutcomeOf(energy, direction, balance, spin, rules)
+      const dv = energy * pure.SHOVE_RULES.fullSpeed
+      const before = agent.reaction
+      react(agent, 'player', { outcome, request: { direction, cause: 'bump', energy, balance, spin, give: 1 }, kick: [away[0] * dv, away[1] * dv] }, false)
+      return outcome.kind === 'none' ? 'none' : agent.reaction !== before ? outcome.kind : null
     },
     holdFor(id, seconds) {
       const agent = agents[id]

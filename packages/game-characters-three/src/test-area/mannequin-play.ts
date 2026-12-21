@@ -13,6 +13,8 @@ import type { Fight } from './mannequin-fight'
 import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP } from './mannequin-avatar'
 import type { AvatarDownSource, AvatarHit, MannequinAvatar, StrikeAim } from './mannequin-avatar'
 import { createMannequinBout } from './mannequin-bout'
+import { kickBlowOf, punchBlowOf, shoveBlowOf } from './mannequin-street-blows'
+import type { StreetBlow } from './mannequin-street'
 import { SHOVE_CLIP_SAMPLES, SHOVE_CLIP_WAIT, SHOVE_CONE, SHOVE_COUNTS, SHOVE_REACH, SHOVE_SECTORS_AHEAD, createShoveLayer, shoveBalanceOf, shoveImpulseOf, shovePlanIdOf, shovePlanOf, stumbleSourceOf, twistSourceOf, wayInFrame } from './mannequin-shove'
 import type { PlayerPush, ShoveLayer, Shoved } from './mannequin-shove'
 import { createSlipLayer, slipSideOf } from './mannequin-slip'
@@ -124,6 +126,8 @@ export type MannequinPlayOptions = {
   readonly skeletonOf: (body: MannequinBody) => pure.Skeleton
   readonly animationOf: (skeleton: pure.Skeleton, id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
   readonly skill: () => pure.SkillLevel
+  /** The blows that reach no body about land on the walkers of the street (`MannequinStreet.strike`), when the area has one. */
+  readonly strikeStreet?: (blow: StreetBlow) => { readonly id: number; readonly kind: pure.BumpKind | null } | null
   /** Which keys throw the strikes and the staged actions: the digit row and the numpad (default, the room's own tool keys give way while the mode is on) or the numpad alone (the room's tool bar keeps the digit row). */
   readonly keys?: 'digits' | 'numpad'
 }
@@ -1354,6 +1358,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const thrown = playerKick
     if (!me || !thrown || thrown.id !== id) return
     const other = thrown.other
+    if (!other && avatar) {
+      strikeStreet(kickReachOf(avatar.fight, id) + KICK_REACH_EXTRA, HIT_ANGLE, kickBlowOf(thrown.target))
+      return
+    }
     if (!other || other === running?.other) return
     const npc = other.npc
     const met = npc?.kickMet?.n === thrown.n ? npc.kickMet.defence : 'take'
@@ -2013,7 +2021,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!shove || !avatar) return
     const bodies = others.filter((other) => other.npc && !other.npc.down)
     const found = bodies[facingIndexOf(playerPlace(), bodies.map((other) => other.place), SHOVE_REACH, (SHOVE_CONE * Math.PI) / 180)]
-    if (!found?.npc) return
+    if (!found?.npc) {
+      strikeStreet(SHOVE_REACH, (SHOVE_CONE * Math.PI) / 180, shoveBlowOf(shove.impulse))
+      return
+    }
     shoveCount.landed++
     lastHit = nameOf(found.body)
     shoveNpc(found, found.npc, wayOf(playerPlace(), found.place), shove.impulse)
@@ -2972,6 +2983,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       blend: 0,
     })
   }
+  /** A blow with no body about to take it: the walkers of the street do (`options.strikeStreet`), the same reach and cone. */
+  const strikeStreet = (reach: number, angle: number, force: Omit<StreetBlow, 'player' | 'reach' | 'angle'>): void => {
+    const struck = options.strikeStreet?.({ ...force, player: playerPlace(), reach, angle })
+    if (!struck) return
+    hits++
+    landed++
+    lastHit = `street ${struck.id}`
+  }
   /** A strike reached its contact: the body in reach reacts where it stands (answered at the blow's set-up, or from the cached staging; not cached yet: asked for, no reaction this time). */
   const hit = (id: string): void => {
     if (pure.isKickClip(id)) {
@@ -2986,7 +3005,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // the room's own kick has no duel staging: nobody takes or answers it (`struck`)
     if (!FIGHT_STRIKES.includes(id)) return
     const other = targetOf(id)
-    if (!other || other === running?.other) return
+    if (!other) {
+      // nobody about in reach: a walker of the street takes it, in the same reach and cone
+      const zone = playerStrike?.id === id && playerStrike.target !== 'head' ? 'body' : 'head'
+      strikeStreet((avatar?.fight.reachOf(id) || 1) + HIT_REACH_EXTRA, HIT_ANGLE, punchBlowOf(BLOW_STRENGTH[id] ?? 0.6, zone))
+      return
+    }
+    if (other === running?.other) return
     // the fist stopped short of the point it aims at: the blow does not arrive
     if (shortOf(id, other, false) > FIST_TOLERANCE) return
     hits++

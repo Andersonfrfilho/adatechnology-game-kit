@@ -133,6 +133,8 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_NOCAUTE) await import('./no
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_EMPURRAO) await import('./empurrao.mjs')
 // bumps on a street of walkers (the flow from above with 10 and 30, two shoulders brushing, the player running into a walker in both cameras, the one bumped looking) and the cost of 10/30/60: .omc/esbarroes
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ESBARROES) await import('./esbarroes.mjs')
+// the player's punch, kick, sweep and shove on the walkers of the street (the reaction, the fall, back in the flow; first and third person): .omc/golpes-rua
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GOLPES_RUA) await import('./golpes-rua.mjs')
 // the shoulder bump (two bodies twisting chest and head, arms by the body, light and medium, close third person; the three things done after it; the player bumping in both cameras): .omc/esbarrao-ombro
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ESBARRAO_OMBRO) await import('./esbarrao-ombro.mjs')
 // lying down with C twice, crawling, getting up, the dive and a shove from behind ending prone (first, third person and side): .omc/chao-c-duplo

@@ -1,7 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { ModuleControl, ModuleHost } from '@adatechnology/game-contracts'
 import { STREET_KINDS, createPedestrianFlow } from '@adatechnology/game-crowd'
-import type { Pedestrian, PedestrianBehaviour, PedestrianBump, PedestrianFlow, PedestrianKind, PedestrianStats, StreetLayout } from '@adatechnology/game-crowd'
+import type { Pedestrian, PedestrianBehaviour, PedestrianBlow, PedestrianBump, PedestrianFlow, PedestrianKind, PedestrianStats, StreetLayout } from '@adatechnology/game-crowd'
 import { isPhysicsServices } from '@adatechnology/game-physics'
 import type { PhysicsLoop } from '@adatechnology/game-physics'
 
@@ -11,6 +11,7 @@ import { bakeOf, createMannequinCrowd } from '../mannequin-gpu'
 import type { CrowdBody, MannequinCrowd } from '../mannequin-gpu'
 import type { MannequinBody } from './mannequin-bodies'
 import { naturalSpeedOf } from './mannequin-avatar'
+import { facingIndexOf } from './mannequin-play-logic'
 import { lookWanted, newGaze, stepGaze } from './mannequin-npc'
 import type { GazeState } from './mannequin-npc'
 import { createShoveLayer, shovePlanOf } from './mannequin-shove'
@@ -99,8 +100,16 @@ export type StreetTiming = {
   readonly clipsPerSecond: number
 }
 
+/**
+ * A blow of the player at the walkers (owner, 2026-12-21: "estou batendo neles e nada acontece"): where the player stands and looks (the room's yaw, as `facingIndexOf` reads it), how far its
+ * blow reaches and the angle of the cone it hits in (the same test the bodies about take: `HIT_REACH_EXTRA`, `HIT_ANGLE`), and the force (`PedestrianBlow`).
+ */
+export type StreetBlow = Omit<PedestrianBlow, 'away'> & { readonly player: { readonly x: number; readonly z: number; readonly yaw: number }; readonly reach: number; readonly angle: number }
+
 export type MannequinStreet = {
   readonly active: boolean
+  /** The nearest walker on its feet in the blow's reach and cone takes it (`PedestrianFlow.strike`): its id and what it did to it; null when the blow reached nobody (or the street is not laid). */
+  strike(blow: StreetBlow): { readonly id: number; readonly kind: pure.BumpKind | null } | null
   /** The bench's choice (`STREET_CONTROL`: '0' off, or how many walkers): the play mode entered with the player's body alone (`entered` then puts the area's other things away) and the street laid. */
   pick(value: string, entered: () => void): void
   /** Lays `count` walkers on a street centred at `centre` (default 6 m in front of the player), seeded. */
@@ -777,6 +786,14 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         bodyDrawCalls: (crowd?.drawCalls ?? 0) + (drawing === 'gpu' || showing === 'gpu' ? 0 : walkers.reduce((sum, walker) => sum + (walker.mannequin ? walker.richCalls : 0), 0)),
         gpu: crowd?.kinds ?? [],
       }
+    },
+    strike(blow) {
+      if (!flow) return null
+      const standing = flow.agents.filter((agent) => agent.state !== 'fall')
+      const hit = standing[facingIndexOf(blow.player, standing, blow.reach, blow.angle)]
+      if (!hit) return null
+      const { player, reach: _reach, angle: _angle, ...force } = blow
+      return { id: hit.id, kind: flow.strike(hit.id, { ...force, away: [hit.x - player.x, hit.z - player.z] }) }
     },
     showDrawing(which) {
       if (drawing !== 'both') return
