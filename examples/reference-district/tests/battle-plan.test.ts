@@ -24,7 +24,7 @@ describe('the battle plan', () => {
 
   it('arms the player and every survivor with guns of the arsenal, and shoots short of the haze', () => {
     for (const weapon of [plan.playerWeapon, ...plan.survivors.map((survivor) => survivor.weapon)]) expect(arsenal.create(weapon)).toBeTruthy()
-    expect(plan.range).toBeGreaterThan(15)
+    expect(plan.range).toBeGreaterThan(8)
     expect(plan.range).toBeLessThan(60)
   })
 

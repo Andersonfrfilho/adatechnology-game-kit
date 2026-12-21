@@ -42,4 +42,58 @@ describe('createFirearmInHand', () => {
       rig.dispose()
     })
   }
+
+  it('ak_12 aimed from the eye (first person): the bore on the eye\'s line, under the eye, both hands on it', () => {
+    const mannequin = createMannequin(skeleton, { THREE })
+    const firearm = createFirearmInHand({ THREE, weapon: 'ak_12' })
+    const rig = createHeldRig(skeleton, mannequin, firearm)
+    const pose = pure.createPose(skeleton)
+    const posed = pure.createPosedSkeleton(skeleton)
+    pure.poseSkeleton(skeleton, pose, posed, true)
+    const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.05, 100)
+    // the eye of the body, looking down +z (the body's ahead)
+    camera.position.set(0, 1.62, 0.1)
+    camera.lookAt(0, 1.62, 10)
+    camera.updateMatrixWorld(true)
+    // the body stands bladed under its eye, as the avatar turns it (`HeldTool.blade`)
+    mannequin.root.rotation.y = -firearm.blade
+    firearm.setView({ camera, root: mannequin.root })
+    rig.apply(pose, posed, null, 0)
+    mannequin.apply(posed)
+    mannequin.root.updateMatrixWorld(true)
+    const muzzle = firearm.model.localToWorld(new THREE.Vector3(firearm.muzzle.x, firearm.muzzle.y, firearm.muzzle.z))
+    const rear = firearm.model.localToWorld(new THREE.Vector3(firearm.muzzle.x - 0.3, firearm.muzzle.y, firearm.muzzle.z))
+    const along = muzzle.clone().sub(rear).normalize()
+    expect(along.z).toBeGreaterThan(0.98)
+    expect(Math.abs(muzzle.x)).toBeLessThan(0.06)
+    // `muzzle` is the middle of the box's height at its front (the magazine and the optic stretch it): under the eye, within a hand's width
+    expect(muzzle.y).toBeLessThan(1.62)
+    expect(muzzle.y).toBeGreaterThan(1.42)
+    expect(rig.reach.R.positionError).toBeLessThan(0.05)
+    expect(rig.reach.L.positionError).toBeLessThan(0.08)
+    rig.dispose()
+  })
+
+  it('ak_12 kicks back and up with the rounds and comes back; a magazine change lowers it and takes the support hand away from the forend', () => {
+    const { rig, firearm } = holding('ak_12')
+    const frame = { position: [0.18, 1.4, 0] as [number, number, number], quaternion: [0, 0, 0, 1] as [number, number, number, number] }
+    const other = { position: [-0.18, 1.4, 0] as [number, number, number], quaternion: [0, 0, 0, 1] as [number, number, number, number] }
+    const at = (): THREE.Vector3 => firearm.placed.offset.clone()
+    const still = (firearm.place(frame, other, null, 0), at())
+    const supportStill = [...firearm.place(frame, other, null, 0).L!.position]
+    firearm.update(1 / 60, { fired: 1, reloading: false })
+    firearm.place(frame, other, null, 0)
+    const kicked = at()
+    expect(still.distanceTo(kicked)).toBeGreaterThan(0.015)
+    for (let k = 0; k < 30; k++) firearm.update(1 / 60, { fired: 0, reloading: false })
+    firearm.place(frame, other, null, 0)
+    expect(still.distanceTo(at())).toBeLessThan(0.002)
+    for (let k = 0; k < 60; k++) firearm.update(1 / 60, { fired: 0, reloading: true })
+    const reloading = firearm.place(frame, other, null, 0)
+    expect(at().y).toBeLessThan(still.y - 0.05)
+    const moved = Math.hypot(...reloading.L!.position.map((value, axis) => value - supportStill[axis]!))
+    expect(moved).toBeGreaterThan(0.1)
+    rig.dispose()
+  })
 })
+

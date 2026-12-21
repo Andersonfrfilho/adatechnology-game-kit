@@ -1,6 +1,7 @@
 import type { Vec3 } from '@adatechnology/game-contracts'
 
 import type { CrowdStore } from '../store'
+import defaults from '../data/defaults.json'
 import { BALANCE } from '../types'
 
 /**
@@ -104,7 +105,7 @@ export type SurvivorNumbers = {
   readonly walk: number
   readonly run: number
   readonly runFrom: number
-  /** Metres within which an agent standing reaches it, and the health it takes a second. */
+  /** Metres within which an agent standing reaches it (by default the horde's own `attackRange`, the reach it bites the player at), and the health it takes a second. */
   readonly reach: number
   readonly bite: number
 }
@@ -125,7 +126,7 @@ export const SURVIVOR_DEFAULTS: SurvivorNumbers = {
   walk: 1.4,
   run: 3.6,
   runFrom: 4,
-  reach: 0.85,
+  reach: defaults.numbers.attackRange,
   bite: 22,
 }
 

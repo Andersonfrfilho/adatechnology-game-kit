@@ -1,6 +1,7 @@
 import { createHeldRig, createOffFrame, createSurvivorBodies } from '@adatechnology/game-characters-three'
 import type { SurvivorBodies } from '@adatechnology/game-characters-three'
 import { SustainedFires } from '@adatechnology/game-contracts'
+import { createTracers } from '@adatechnology/game-render-three'
 import type { Shot, Vec3 } from '@adatechnology/game-contracts'
 import { createSurvivors, shootThrough } from '@adatechnology/game-crowd'
 import type { Survivor, Survivors } from '@adatechnology/game-crowd'
@@ -56,6 +57,8 @@ const FIRE_SIZE = 2.4
 const FOLLOW_RATE = 4
 const ARRIVED = 0.6
 const BLOOD_EFFECT = 'blood_hit'
+/** Metres a tracer runs when its round meets nothing. */
+const TRACER_REACH = 120
 
 type Gunner = { readonly survivor: Survivor<Shot>; readonly weapon: string; readonly firearm: FirearmInHand | null }
 
@@ -102,14 +105,26 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
   const firearms = new Map<string, FirearmInHand>()
   /** The muzzle energy of each gunner's last round, for its gunshot. */
   const energyOf = new Map<string, number>()
+  // the tracers: a streak from the drawn muzzle to where the round stopped (a body, the world, or its reach)
+  const tracers = createTracers(THREE, scene)
+  const tracerFrom = new THREE.Vector3()
+  /** Rounds the player fired since its gun was last drawn (the kick of its body). */
+  let playerFired = 0
   const shoot = (survivor: Survivor<Shot>, shot: Shot): void => {
     rounds++
     energyOf.set(survivor.id, shot.energy)
+    if (survivor.id === PLAYER_ID) playerFired++
     const hit = shootThrough(horde.crowd, world.destruction.world, shot, { groundAt, source: 'player' })
     if (hit) {
       hits++
-      world.effects.play({ effect: BLOOD_EFFECT, point: hit.point, direction: shot.direction, param: 1 })
+      // the recipe is laid out around a creature standing at its origin (the spray at chest height above it): it plays at the feet of the body hit, not at the hit
+      world.effects.play({ effect: BLOOD_EFFECT, point: [hit.point[0], groundAt(hit.point[0], hit.point[2]), hit.point[2]], direction: shot.direction, param: 1 })
     }
+    const wall = hit ? null : world.destruction.world.raycast(shot.origin, shot.direction, TRACER_REACH)
+    const reach = hit ? hit.distance : wall ? wall.distance : TRACER_REACH
+    const firearm = firearms.get(survivor.id)
+    const from: Vec3 = firearm ? firearm.model.localToWorld(tracerFrom.set(firearm.muzzle.x, firearm.muzzle.y, firearm.muzzle.z)).toArray() : shot.origin
+    tracers.draw(from, [shot.origin[0] + shot.direction[0] * reach, shot.origin[1] + shot.direction[1] * reach, shot.origin[2] + shot.direction[2] * reach], false)
   }
   const survivors: Survivors<Shot> = createSurvivors(horde.crowd, {
     members,
@@ -145,6 +160,7 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
   })
   const playerFirearm = createFirearmInHand({ THREE, weapon: plan.playerWeapon })
   firearms.set(PLAYER_ID, playerFirearm)
+  const playerView = { camera, root: rig.avatar.root }
   const playerHeld = createHeldRig(rig.avatar.skeleton, rig.avatar.mannequin, playerFirearm)
   rig.avatar.setHeld(playerHeld)
   for (const gunner of gunners) (gunner as { firearm: FirearmInHand | null }).firearm = firearms.get(gunner.survivor.id) ?? null
@@ -285,6 +301,11 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
       (context) => {
         for (const flight of aircraft.values()) flight.render(context.alpha)
         bodies.update(context.dt)
+        tracers.update(context.dt, () => null)
+        // the player's gun: its kick and its magazine change, aimed down the sights from the eye in the first person
+        playerFirearm.update(context.dt, { fired: playerFired, reloading: playerEntry.state === 'reload' || playerEntry.state === 'clear' })
+        playerFired = 0
+        playerFirearm.setView(cameraShot.mode === 'first' && playerEntry.alive ? playerView : null)
         fires.begin()
         for (const car of cars) if (burning.has(car.id)) fires.burn({ key: `battle:${car.id}`, kind: 'fire', pos: [car.at[0], groundAt(car.at[0], car.at[1]) + FIRE_HEIGHT, car.at[1]], size: FIRE_SIZE, intensity: 1, ownSmoke: 1.2 })
         fires.settle()
@@ -360,6 +381,7 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
     dispose() {
       stops.forEach((stop) => stop())
       explosives.dispose()
+      tracers.dispose()
       fires.clear()
       rig.avatar.setHeld(null)
       playerHeld.dispose()

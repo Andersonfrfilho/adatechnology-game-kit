@@ -12,10 +12,11 @@ import type { PlayerMannequinBody } from './player-mannequin'
  * The armed survivors of `game-crowd` (`createSurvivors`) drawn as mannequins with their gun in the hands: each survivor is the player's own body (`createPlayerMannequin`, the same avatar:
  * CLAUDE.md §17) with the gun of `game-weapons-three` (`createFirearmInHand`, given as `toolOf`: this package does not import it) held by `createHeldRig` (the arms reach its grips, the
  * fingers close on them, the gun placed from the shoulders the way the player's gun is). What the survivor does picks what the body plays:
- * - standing, aiming, firing, reloading: the rest pose with the gun shouldered on the target, the neck and the chest following the aim's pitch;
+ * - aiming and firing: the gun shouldered on the target, the neck and the chest following the aim's pitch, each round kicking the gun into the shoulder (`HeldTool.update`, the arms follow);
+ *   every other survivor (`crouchers`) fires from a crouch behind the cover, the knees bent;
+ * - reloading or clearing a stoppage: crouched behind the cover, the gun turned and lowered, the support hand at the magazine (`HeldTool.update`);
  * - moving to a spot: the walk or the run of the catalogue by its speed, the gun carried;
  * - dead: the knockout fall of the avatar (never `lie_down`), held on the floor; the gun leaves the hands.
- * The firing kick and the reload are not clips of the catalogue yet (listed in the PR: §18): the gun stays shouldered through them.
  */
 
 export type SurvivorLook = { readonly body: PlayerMannequinBody; readonly colors?: Partial<MannequinColors>; readonly hair?: HairStyle }
@@ -31,6 +32,8 @@ export type SurvivorBodiesOptions = {
   readonly looks?: readonly SurvivorLook[]
   readonly groundAt?: (x: number, z: number) => number
   readonly solve?: CrowdSolve
+  /** Whether the survivor at `index` fires from a crouch (default every second one). */
+  readonly crouchers?: (index: number) => boolean
 }
 
 export type SurvivorBodies = {
@@ -46,6 +49,7 @@ const DEFAULT_LOOKS: readonly SurvivorLook[] = [{ body: { sex: 'male' } }, { bod
 export function createSurvivorBodies(options: SurvivorBodiesOptions): SurvivorBodies {
   const looks = options.looks ?? DEFAULT_LOOKS
   const groundAt = options.groundAt ?? (() => 0)
+  const crouchers = options.crouchers ?? ((index: number) => index % 2 === 1)
   const entries: Array<{ readonly avatar: MannequinAvatar; readonly rig: HeldRig; holding: boolean }> = options.survivors.map((survivor, index) => {
     const look = looks[index % looks.length] as SurvivorLook
     const avatar = createPlayerMannequin({ THREE: options.THREE, body: look.body, ...(look.colors ? { colors: look.colors } : {}), ...(look.hair ? { hair: look.hair } : {}), ...(options.solve ? { solve: options.solve } : {}) })
@@ -71,7 +75,10 @@ export function createSurvivorBodies(options: SurvivorBodiesOptions): SurvivorBo
         avatar.root.position.set(survivor.x, groundAt(survivor.x, survivor.z), survivor.z)
         // the mannequin looks down its +z; the survivor's yaw is the crowd's (forward (sin, cos))
         avatar.root.rotation.set(0, survivor.yaw, 0)
-        avatar.update(dt, { speed: survivor.speed, running: survivor.state === 'move' && survivor.speed > 2.5, crouch: false, down: !survivor.alive, pitch: survivor.alive ? survivor.pitch : 0 })
+        const busy = survivor.state === 'reload' || survivor.state === 'clear'
+        if (entry.holding) entry.rig.tool.update?.(dt, { fired: survivor.fired, reloading: busy })
+        const crouch = survivor.alive && survivor.state !== 'move' && (busy || crouchers(index))
+        avatar.update(dt, { speed: survivor.speed, running: survivor.state === 'move' && survivor.speed > 2.5, crouch, down: !survivor.alive, pitch: survivor.alive ? survivor.pitch : 0 })
       }
     },
     dispose() {

@@ -46,6 +46,8 @@ export type HordeParams = {
   readonly zones: readonly string[]
   /** Room for agents released after the start (default none). */
   readonly reserve?: number
+  /** The least speed the horde chases at, m/s (default `HORDE_RUN_SPEED`). */
+  readonly runSpeed?: number
   readonly grid: NavGrid
   /** The houses' walls, lot walls, doors and gates (`createHouseNavObstacles`): written into the grid and followed as doors open and walls are cut. */
   readonly obstacles: NavObstacleSource
@@ -77,7 +79,7 @@ const isInside = (rects: readonly PlanRect[], x: number, z: number): boolean => 
  * (`hunt`), its bodies the mannequin of `game-characters-three` drawn on the GPU in a few draw calls (`createMannequinHorde`, the undead look `UNDEAD_MANNEQUIN_LOOKS`). Each zone of the site
  * gets its share of the zombies, from the crowd's own seeded stream: same seed, same horde.
  */
-export function createHorde({ THREE, world, site, zombies, zones, grid, obstacles, keepOut, target, reserve = 0, civilians: civilianParams }: HordeParams): Horde {
+export function createHorde({ THREE, world, site, zombies, zones, grid, obstacles, keepOut, target, reserve = 0, runSpeed = HORDE_RUN_SPEED, civilians: civilianParams }: HordeParams): Horde {
   const crowd = createCrowd({
     pack: undeadCrowdPack(),
     seed: site.seed,
@@ -85,7 +87,7 @@ export function createHorde({ THREE, world, site, zombies, zones, grid, obstacle
     capacity: zombies + reserve + CROWD_CAPACITY_MARGIN,
     water: (x, z) => world.ground.terrain.waterAt(x, z) !== null,
     physics: { ...CROWD_PHYSICS_DEFAULTS, ...(world.workers.coordinator ? { workers: world.workers.coordinator } : { worker: 'off' as const }) },
-    hunt: { always: true, minChaseSpeed: HORDE_RUN_SPEED },
+    hunt: { always: true, minChaseSpeed: runSpeed },
   })
   crowd.target = target
   // the houses stand in the grid as their walls and doors: a zombie walks round a wall, comes in through an open door or gate, and hits a closed one until it breaks

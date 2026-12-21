@@ -28,6 +28,8 @@ export interface HeldTool {
   readonly placed?: HeldAnchor
   /** The turn about the vertical a placed tool stands with, radians (a long gun's bladed stance): the body turns by minus it to put the tool on its aim (`MannequinAvatar`). */
   readonly blade?: number
+  /** The tool's own motion in the hands for a step of `dt` s (a gun: the kick of `fired` rounds, the magazine change while `reloading`); the arms follow it by their IK. */
+  update?(dt: number, motion: { readonly fired: number; readonly reloading: boolean }): void
   /** The motion of a blow by name, for the hand that works the tool; opaque to the body, which hands it back to `place`. */
   motionOf(name: string): object | undefined
   /**

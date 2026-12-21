@@ -1896,6 +1896,9 @@ importers:
       '@adatechnology/game-contracts':
         specifier: workspace:^
         version: link:../game-contracts
+      '@adatechnology/game-shapes-three':
+        specifier: workspace:^
+        version: link:../game-shapes-three
     devDependencies:
       '@types/node':
         specifier: ^22.10.7

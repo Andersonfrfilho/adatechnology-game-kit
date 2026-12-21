@@ -4,11 +4,12 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { buildWeaponModelById } from '../models'
 import type { WeaponModel } from '../models'
+import { sightLineOf } from '../models/sight-line'
 import { BODY_HOLD, limitSupportSpan, placeOnBody } from './body-hold'
 import { HAND_HOLD, createTargetsScratch, fistRound, handedHold, holdOfModel, targetsInto } from './hand-hold'
 import type { HandAnchor, Hold } from './hand-hold'
 import type { MeleeHaft } from './melee-in-hand'
-import { heldOnBody } from './view-hold'
+import { VIEW_HOLD, heldOnBody, placeInView, viewKindOf } from './view-hold'
 
 type Three = typeof THREE_NS
 
@@ -43,6 +44,13 @@ export interface FirearmInHand {
   readonly muzzle: { readonly x: number; readonly y: number; readonly z: number }
   /** The turn about the vertical the gun is placed with, radians (a long gun's bladed stance, 0 for a handgun): a body turns its yaw by minus this to put the bore on its aim. */
   readonly blade: number
+  /**
+   * Aimed from an eye (the first person: the body seen from its own eye): the gun is put on the line of `camera`'s eye down its sights (`placeInView`, the viewmodel's aim) and both hands
+   * reach it there; `root` is the body's root, whose space `place` answers in. Null: the gun at the shoulder, aimed down the body's own line (the third person).
+   */
+  setView(view: { readonly camera: THREE_NS.Camera; readonly root: THREE_NS.Object3D } | null): void
+  /** The gun's own motion in the hands, a step of `dt` s: `fired` rounds kick it back and up into the shoulder (the arms follow), `reloading` takes the support hand to the magazine with the gun turned and lowered. */
+  update(dt: number, motion: { readonly fired: number; readonly reloading: boolean }): void
   /** A gun has no blow: always undefined. */
   motionOf(name: string): undefined
   /** Places the gun from the shoulders' frames (`body`: the working shoulder's pocket, -z the aim) and returns what the hands are asked for, in the same space. */
@@ -60,6 +68,18 @@ const SUPPORT_HALF = 0.02
  * stance leaves a rifle's forend past a short arm). The gun is placed from the shoulders turned this much toward the support side; the body turns back by `blade` to aim.
  */
 const BLADE_TURN = 0.4
+/**
+ * The kick of a round into the shoulder: metres back and radians up per round, how much of it is left after a second, and the most it adds up to (a burst rides up, then holds). A 5.45 mm
+ * rifle's free recoil is about 3.5 J; the shoulder takes it as a push of 2 to 4 cm and a muzzle rise of 2 to 4 degrees that the shooter brings back within 0.15 to 0.2 s.
+ */
+const KICK = { back: 0.025, up: 0.05, decay: 1e-6, most: 3 }
+/** A magazine change: the gun turned about its length and lowered toward the chest, the support hand at the magazine well; how fast it eases in and out (per second). */
+/**
+ * How far down the sights the gun is brought in the first person (0 the hip, 1 the eye on the sights, `placeInView`): short of the eye, so the gun shows in the view under the line of the
+ * eye, its bore on that line's direction (an optic at the eye fills the view with its tube; the room's viewmodel draws that through a lens of its own).
+ */
+const VIEW_AIM = 0.7
+const RELOAD = { roll: 0.45, down: 0.12, pull: 0.12, pitch: -0.25, ease: 4 }
 
 /** An anchor of the model moved onto `part`, its offset in the model root's frame (the anchors of moving parts are on those parts). */
 const anchorOn = (THREE: Three, model: WeaponModel, anchor: HandAnchor | null | undefined, part: THREE_NS.Object3D): HandAnchor | null => {
@@ -132,6 +152,55 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const bladeTurn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), blade)
   const bladed = new THREE.Quaternion()
   const frame: { position: HoldFrame['position']; quaternion: HoldFrame['quaternion']; reach?: number } = { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }
+  // the first person: the gun on the eye's line, down its sights
+  const kind = viewKindOf(built.parts, false)
+  const sightLine = sightLineOf(THREE, built, VIEW_HOLD[kind].eye)
+  const restBox = box.clone()
+  const noOffset = new THREE.Vector3()
+  const rootInverse = new THREE.Matrix4()
+  let view: { readonly camera: THREE_NS.Camera; readonly root: THREE_NS.Object3D } | null = null
+  // the kick (rounds' worth, decaying) and the magazine change (0..1, eased)
+  let kick = 0
+  let reload = 0
+  const magazine = anchorOn(THREE, built, (side === 'L' ? handedHold(base, 'L') : base).leftMagazine, proxy)
+  const reloadHold: Hold | null = magazine ? (side === 'L' ? { ...hold, right: magazine } : { ...hold, left: magazine }) : null
+  const reloadScratch = createTargetsScratch(THREE)
+  const turn = new THREE.Quaternion()
+  const xAxis = new THREE.Vector3(1, 0, 0)
+  const zAxis = new THREE.Vector3(0, 0, 1)
+  /** The kick and the magazine change laid on the placed gun, in the hand's frame (-z the aim, x right, y up). */
+  const moveInHand = (): void => {
+    if (kick > 1e-4) {
+      hand.translateZ(KICK.back * kick)
+      hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, KICK.up * kick))
+    }
+    if (reload > 1e-4) {
+      const k = reload * reload * (3 - 2 * reload)
+      hand.translateY(-RELOAD.down * k)
+      hand.translateZ(RELOAD.pull * k)
+      hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, RELOAD.pitch * k))
+      hand.quaternion.multiply(turn.setFromAxisAngle(zAxis, (side === 'L' ? -1 : 1) * RELOAD.roll * k))
+    }
+    hand.updateMatrixWorld(true)
+  }
+  /** The support hand on its way to the magazine, by the change's share: its target moved toward the magazine's (in place). */
+  const toMagazine = (targets: HandTargets): void => {
+    if (!reloadHold || reload <= 1e-4) return
+    const at = targetsInto(reloadHold, rootQuaternion, reloadScratch)[supportSide]
+    const held = targets[supportSide]
+    if (!at || !held) return
+    const k = reload * reload * (3 - 2 * reload)
+    for (let axis = 0; axis < 3; axis++) held.position[axis] = held.position[axis]! + (at.position[axis]! - held.position[axis]!) * k
+    const dot = held.quaternion[0] * at.quaternion[0] + held.quaternion[1] * at.quaternion[1] + held.quaternion[2] * at.quaternion[2] + held.quaternion[3] * at.quaternion[3]
+    const sign = dot < 0 ? -1 : 1
+    let length = 0
+    for (let axis = 0; axis < 4; axis++) {
+      held.quaternion[axis] = held.quaternion[axis]! + (sign * at.quaternion[axis]! - held.quaternion[axis]!) * k
+      length += held.quaternion[axis]! * held.quaternion[axis]!
+    }
+    length = Math.sqrt(length) || 1
+    for (let axis = 0; axis < 4; axis++) held.quaternion[axis] = held.quaternion[axis]! / length
+  }
 
   return {
     id: weapon,
@@ -146,18 +215,43 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     blade,
     muzzle: { x: box.max.x, y: (box.min.y + box.max.y) / 2, z: 0 },
     motionOf: () => undefined,
+    setView(next) {
+      view = next
+    },
+    update(dt, motion) {
+      kick = Math.min(KICK.most, kick * Math.pow(KICK.decay, dt) + motion.fired)
+      reload = Math.max(0, Math.min(1, reload + (motion.reloading ? 1 : -1) * RELOAD.ease * dt))
+    },
     place(body, other) {
+      if (view) {
+        // aimed from the eye: the viewmodel's aim down the sights, then taken into the body's root space (where the hands are asked for)
+        placeInView({ THREE, hand, holder, camera: view.camera, right: working, box: restBox, kind, aim: VIEW_AIM, offset: noOffset, sightLine, ...(side === 'L' ? { mirror: true } : {}) })
+        view.root.updateMatrixWorld(true)
+        rootInverse.copy(view.root.matrixWorld).invert()
+        hand.matrix.premultiply(rootInverse).decompose(hand.position, hand.quaternion, hand.scale)
+        hand.updateMatrixWorld(true)
+        moveInHand()
+        proxy.getWorldQuaternion(rootQuaternion)
+        proxy.getWorldPosition(placed.offset)
+        placed.quaternion.copy(rootQuaternion)
+        const aimed = targetsInto(hold, rootQuaternion, scratch)
+        slideIntoReach(aimed, other)
+        toMagazine(aimed)
+        return aimed
+      }
       // the bladed stance: the gun is placed from the working shoulder turned toward the support side, so the support arm reaches the forend; the body stands turned the other way (`blade`)
       bladed.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]).premultiply(bladeTurn)
       frame.position = body.position
       frame.quaternion = [bladed.x, bladed.y, bladed.z, bladed.w]
       placeOnBody(heldOnBody({ THREE, hand, holder, frame, rear, lengthMetres, parts: built.parts, hold, oneHand: false, mirror: side === 'L' }))
       hand.updateMatrixWorld(true)
+      moveInHand()
       proxy.getWorldQuaternion(rootQuaternion)
       proxy.getWorldPosition(placed.offset)
       placed.quaternion.copy(rootQuaternion)
       const targets = targetsInto(hold, rootQuaternion, scratch)
       slideIntoReach(targets, other)
+      toMagazine(targets)
       // a long gun's forend past the span of the hands: the support hand slides back along it (the viewmodel's own rule)
       return limitSupportSpan(targets, side)
     },

@@ -34,6 +34,8 @@ export type DistrictOptions = {
   readonly zombies: number
   /** Agents the crowd has room for beyond `zombies`: the ones a scripted run releases later (default none). */
   readonly hordeReserve?: number
+  /** The horde's least running speed, m/s (default the district's 3: the mannequin's run). */
+  readonly hordeRunSpeed?: number
   /** Ids of the horde zones of the site to fill (default all of them). */
   readonly hordeZones?: readonly string[]
   /** A state of `game-weather` held for the whole run (`overcast`, `heavy_rain`...). */
