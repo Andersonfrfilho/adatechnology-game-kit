@@ -75,7 +75,7 @@ const until = (test, arg, timeout = 60000) =>
   )
 const flowTime = () => run(() => /** @type {any} */ (window).__mannequin.street.stats.time)
 /** The walker's flow state and reaction now. */
-const walker = () => run(() => { const w = /** @type {any} */ (window); const one = w.__mannequin.street.walker(0); const agent = w.__mannequin.street.flow.agents[0]; return { x: one.x, z: one.z, state: agent.state, reaction: agent.reaction?.outcome.kind ?? null, drawn: one.reaction, lookAt: agent.lookAt, after: agent.after?.kind ?? null } })
+const walker = () => run(() => { const w = /** @type {any} */ (window); const one = w.__mannequin.street.walker(0); const agent = w.__mannequin.street.flow.agents[0]; return { x: one.x, z: one.z, state: agent.state, reaction: agent.reaction?.outcome.kind ?? null, drawn: one.reaction, down: one.down, drawnState: one.state, lookAt: agent.lookAt, after: agent.after?.kind ?? null } })
 const CENTRE = /** @type {[number, number]} */ ([0, 14])
 /** How far the player stands from the walker (m): within every blow's reach. */
 const NEAR = 0.8
@@ -181,9 +181,9 @@ try {
 
   // ---- the blows, third and first person ------------------------------------------------------------------------------------------------------------------------------------------
   let seed = 30
-  for (const mode of /** @type {const} */ (['third', 'first'])) {
+  for (const mode of /** @type {const} */ (['third', 'first']).filter((m) => !process.env.GOLPES_MODE || m === process.env.GOLPES_MODE)) {
     await camera(mode)
-    for (const blow of BLOWS) {
+    for (const blow of BLOWS.filter((b) => !process.env.GOLPES_ONLY || b.tag === process.env.GOLPES_ONLY)) {
       await stage(seed++)
       const suffix = mode === 'first' ? '1a' : '3a'
       // thrown until it is thrown (the kick's clips are solved off the frame): a blow that is not thrown yet answers false
@@ -204,7 +204,7 @@ try {
       for (const [name, at] of /** @type {const} */ ([['impacto', 0], ['reage', 0.25], ['recupera', 0.9], ['depois', 1.8]])) {
         await until((w, t) => w.__mannequin.street.stats.time >= t, t0 + at, 30000).catch(() => undefined)
         const one = await walker()
-        const numbers = { time: +((await flowTime()) - t0).toFixed(2), state: one.state, reaction: one.reaction, drawn: one.drawn, after: one.after }
+        const numbers = { time: +((await flowTime()) - t0).toFixed(2), state: one.state, reaction: one.reaction, drawn: one.drawn, down: one.down, drawnState: one.drawnState, after: one.after }
         if (mode === 'third') await debugCamera([one.x + 3, 1.3, one.z - NEAR / 2], [one.x, 0.95, one.z - NEAR / 2], 50)
         else await frames()
         await shot(`${blow.tag}-${name}-${suffix}.png`, `${blow.note} on a walker of the street, ${name}, ${mode} person`, numbers)

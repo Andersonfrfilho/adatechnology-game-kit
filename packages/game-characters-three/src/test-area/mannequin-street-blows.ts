@@ -2,23 +2,28 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import type { PedestrianBlow } from '@adatechnology/game-crowd'
 
 /**
- * How hard the player's blows land on the walkers of the street (owner, 2026-12-21: "estou batendo neles e nada está acontecendo"): the force of `PedestrianFlow.strike` (0 to 1 of the shove's
- * scale: a standing body falls at 0.5) of a punch, a kick and a shove. The blow is read as a bump is: a light one jolts, a firm one stumbles, a hard one throws down. All of it CHOSEN (nothing
- * measured), one object a game patches.
+ * How hard the player's blows land on the walkers of the street (owner, 2026-12-21: "estou batendo neles e nada está acontecendo"): each blow is an impulse (N s) = the effective mass of what
+ * strikes (the fist with the forearm behind it, the leg) times its speed at the contact, read by `PedestrianFlow.strike` against the walker's own mass, as the shove's is. A head blow hard
+ * enough knocks the body out (a chance that rises with the force, `BLOW_RULES`). All CHOSEN (nothing measured), one object a game patches.
  */
 export const STREET_BLOWS = Object.freeze({
-  /** A punch: the strength the play gives each (`BLOW_STRENGTH`, 0 to 1) times this, and a head blow times `head` more. A jab stumbles, a cross or a hook to the head throws down. */
-  punch: 0.6,
-  head: 1.2,
-  /** A kick by where it goes (the force of the whole kick): the trunk and the ribs stumble hard, the thigh jolts. The sweep (the foot) always throws down. */
-  kick: Object.freeze({ trunk: 0.45, ribs: 0.4, thigh: 0.25, foot: 0 } as const),
+  /** A punch: the effective mass (kg) and the speed (m/s) at the contact of each of the player's strikes (the jab is the light one). */
+  fist: Object.freeze({ mass: 4, speed: Object.freeze({ jab: 6.5, punch_right: 9, hook: 8.5, uppercut: 8 }) as Readonly<Record<string, number>>, fallback: 8 }),
+  /** A kick: the effective mass of the leg (kg) and the speed of the foot (m/s) by the kick, the thigh kick (the player looking down) a half of it. */
+  leg: Object.freeze({ mass: 7, speed: Object.freeze({ front: 8, side: 9, round: 10.5 }) as Readonly<Record<string, number>>, thigh: 0.5 }),
 })
 
-/** The force of a punch of `strength` (0 to 1) at the head or the body. */
-export const punchBlowOf = (strength: number, zone: 'head' | 'body', rules: typeof STREET_BLOWS = STREET_BLOWS): Omit<PedestrianBlow, 'away'> => ({ energy: Math.min(1, strength * rules.punch * (zone === 'head' ? rules.head : 1)) })
+type Force = Omit<PedestrianBlow, 'from'>
 
-/** The force of a kick at `target`; the sweep (the foot) throws the body down. */
-export const kickBlowOf = (target: pure.KickTarget, rules: typeof STREET_BLOWS = STREET_BLOWS): Omit<PedestrianBlow, 'away'> => (target === 'foot' ? { fell: true } : { energy: rules.kick[target] })
+/** The force of the player's punch `id` at the head or the body. */
+export const punchBlowOf = (id: string, zone: 'head' | 'body', rules: typeof STREET_BLOWS = STREET_BLOWS): Force => ({ impulse: rules.fist.mass * (rules.fist.speed[id] ?? rules.fist.fallback), zone })
+
+/** The force of a kick of `kind` at `target`; the sweep (the foot) throws the body down. */
+export const kickBlowOf = (kind: pure.KickKind, target: pure.KickTarget, rules: typeof STREET_BLOWS = STREET_BLOWS): Force => {
+  if (target === 'foot') return { fell: true, zone: 'legs' }
+  const impulse = rules.leg.mass * (rules.leg.speed[kind] ?? rules.leg.speed.front!) * (target === 'thigh' ? rules.leg.thigh : 1)
+  return { impulse, zone: target === 'thigh' ? 'legs' : 'body' }
+}
 
 /** The force of the player's shove: its impulse (N s), read against the walker's own mass. */
-export const shoveBlowOf = (impulse: number): Omit<PedestrianBlow, 'away'> => ({ impulse })
+export const shoveBlowOf = (impulse: number): Force => ({ impulse, zone: 'body' })

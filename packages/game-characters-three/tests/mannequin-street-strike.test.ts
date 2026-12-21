@@ -24,7 +24,7 @@ const REACH = 1.2
 const CONE = (35 * Math.PI) / 180
 
 /** A street of one walker at rest, the player 0.8 m in front of it looking at it (the room's yaw 0 looks down -z: the player is at +z of the walker). */
-const laid = async (): Promise<{ street: ReturnType<typeof createMannequinStreet>; frame: (seconds: number) => void; player: { x: number; z: number; yaw: number }; away: { x: number; z: number; yaw: number }; dispose: () => void }> => {
+const laid = async (drawn = false): Promise<{ street: ReturnType<typeof createMannequinStreet>; frame: (seconds: number) => void; player: { x: number; z: number; yaw: number }; away: { x: number; z: number; yaw: number }; dispose: () => void }> => {
   const world = (await createJoltEngine()).createWorld(KIT_WORLD)
   world.createBody({ shape: { kind: 'box', half: [60, 0.5, 60] }, motion: 'static', position: [0, -0.5, 0], user: -1 })
   const loop = createPhysicsLoop(world)
@@ -44,17 +44,25 @@ const laid = async (): Promise<{ street: ReturnType<typeof createMannequinStreet
     pushPlayer: () => null,
     kinds: [STREET_KINDS[0]!],
   })
+  if (drawn) await street.warm()
   street.start(1, { seed: 5, centre: [0, 0], drawing: 'gpu' })
-  // the flow in the loop, no drawing (the bodies are built by `street.step`, which this test does not call: the drawing of the reaction is measured in the browser, `golpes-rua.mjs`)
+  // the flow in the loop; the bodies are drawn (`street.step`) only when asked: most of these tests read the flow, the browser's `golpes-rua.mjs` the print
   const frame = (seconds: number): void => {
     for (let t = 0; t < seconds - 1e-9; t += 1 / 60) {
       loop.step(1 / 60)
-      street.flow!.step(1 / 60)
+      if (drawn) street.step(1 / 60)
+      else street.flow!.step(1 / 60)
+    }
+  }
+  if (drawn) {
+    while (street.stats.built < 1 || street.stats.clipsDone < street.stats.clipsAsked) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      frame(1 / 60)
     }
   }
   // it stands: the flow decides nothing for it until it is struck
   const agent = street.flow!.agents[0]!
-  Object.assign(agent, { vx: 0, vz: 0, distracted: 1000, nextRoll: 1000 })
+  Object.assign(agent, { vx: 0, vz: 0, cruise: 0, distracted: 1000, nextRoll: 1000 })
   frame(0.05)
   const at = { x: agent.x, z: agent.z }
   return { street, frame, player: { x: at.x, z: at.z + 0.8, yaw: 0 }, away: { x: at.x, z: at.z - 0.8, yaw: 0 }, dispose: () => { street.stop(); world.dispose() } }
@@ -65,7 +73,7 @@ describe('a blow of the player on a walker of the street', () => {
     const run = await laid()
     const walker = run.street.flow!.agents[0]!
     walker.yaw = 0
-    const hit = run.street.strike({ ...punchBlowOf(0.5, 'body'), player: run.player, reach: REACH, angle: CONE })
+    const hit = run.street.strike({ ...punchBlowOf('jab', 'body'), player: run.player, reach: REACH, angle: CONE })
     expect(hit?.id).toBe(0)
     expect(['twist', 'stagger']).toContain(hit?.kind)
     run.frame(0.1)
@@ -76,8 +84,8 @@ describe('a blow of the player on a walker of the street', () => {
     run.dispose()
   }, 120_000)
 
-  it('a strong blow throws it down: a cross to the head, a sweep, a shove; and it gets up again', async () => {
-    for (const force of [punchBlowOf(0.8, 'head'), kickBlowOf('foot'), shoveBlowOf(90)]) {
+  it('a strong blow throws it down: a knocking cross to the head, a sweep, a shove; and it gets up again', async () => {
+    for (const force of [punchBlowOf('punch_right', 'head'), kickBlowOf('sweep', 'foot'), shoveBlowOf(90)]) {
       const run = await laid()
       const walker = run.street.flow!.agents[0]!
       walker.yaw = 0
@@ -87,7 +95,7 @@ describe('a blow of the player on a walker of the street', () => {
       expect(walker.state).toBe('fall')
       expect(walker.reaction?.outcome.kind).toBe('fall')
       // a body on the floor is not struck again
-      expect(run.street.strike({ ...punchBlowOf(0.8, 'head'), player: run.player, reach: REACH, angle: CONE })).toBeNull()
+      expect(run.street.strike({ ...punchBlowOf('punch_right', 'head'), player: run.player, reach: REACH, angle: CONE })).toBeNull()
       run.frame(15)
       expect(walker.state).not.toBe('fall')
       run.dispose()
@@ -98,8 +106,8 @@ describe('a blow of the player on a walker of the street', () => {
     const run = await laid()
     const walker = run.street.flow!.agents[0]!
     const far = { ...run.player, z: run.player.z + 2 }
-    expect(run.street.strike({ ...punchBlowOf(0.8, 'head'), player: far, reach: REACH, angle: CONE })).toBeNull()
-    expect(run.street.strike({ ...punchBlowOf(0.8, 'head'), player: { ...run.player, yaw: Math.PI }, reach: REACH, angle: CONE })).toBeNull()
+    expect(run.street.strike({ ...punchBlowOf('punch_right', 'head'), player: far, reach: REACH, angle: CONE })).toBeNull()
+    expect(run.street.strike({ ...punchBlowOf('punch_right', 'head'), player: { ...run.player, yaw: Math.PI }, reach: REACH, angle: CONE })).toBeNull()
     run.frame(0.2)
     expect(walker.reaction).toBeNull()
     expect(walker.state).toBe('walking')
@@ -111,7 +119,7 @@ describe('a blow of the player on a walker of the street', () => {
       const run = await laid()
       const walker = run.street.flow!.agents[0]!
       walker.yaw = 0
-      const hit = run.street.strike({ ...punchBlowOf(0.5, 'body'), player: run.player, reach: REACH, angle: CONE })
+      const hit = run.street.strike({ ...punchBlowOf('jab', 'body'), player: run.player, reach: REACH, angle: CONE })
       const states: string[] = []
       for (let i = 0; i < 60; i++) {
         run.frame(0.25)
@@ -122,5 +130,47 @@ describe('a blow of the player on a walker of the street', () => {
       return seen
     }
     expect(await once()).toEqual(await once())
+  }, 240_000)
+
+  it('goes down limp (a knockout clip, never the lying down of the sweep), arms by the body while the legs still stand, and the street draws it', async () => {
+    const run = await laid(true)
+    const walker = run.street.flow!.agents[0]!
+    walker.yaw = 0
+    // a jab then a cross: the second one while it stumbles throws it down
+    expect(run.street.strike({ energy: 0.3, player: run.player, reach: REACH, angle: CONE })?.kind).toBe('stagger')
+    run.frame(0.3)
+    expect(run.street.strike({ ...punchBlowOf('punch_right', 'head'), player: run.player, reach: REACH, angle: CONE })?.kind).toBe('fall')
+    const skeleton = skeletonOfBody(GRID_ROW.find((body) => body.id === 'average_m')!)
+    const posed = pure.createPosedSkeleton(skeleton)
+    const at = (id: string): number[] => {
+      const j = skeleton.index.get(id)! * 3
+      return [posed.position[j]!, posed.position[j + 1]!, posed.position[j + 2]!]
+    }
+    /** How much a limb points up (-1 down, 0 level): from its upper joint to its lower. */
+    const rise = (a: string, b: string): number => {
+      const u = at(a)
+      const v = at(b)
+      return (v[1]! - u[1]!) / Math.hypot(v[0]! - u[0]!, v[1]! - u[1]!, v[2]! - u[2]!)
+    }
+    const clips = new Set<string>()
+    let seen = 0
+    let inAttention = 0
+    for (let f = 0; f < 60 * 12; f++) {
+      run.frame(1 / 60)
+      const one = run.street.walker(0)!
+      if (!one.down) continue
+      seen++
+      clips.add(one.down.split(':')[0]!)
+      pure.poseSkeleton(skeleton, one.pose, posed, false)
+      // a pose of attention: the arms out level while the legs stand straight (the shove's open arms in the first 0.6 s of the fall)
+      const arms = Math.max(rise('shoulderL', 'elbowL'), rise('shoulderR', 'elbowR'))
+      const legs = Math.min(rise('hipL', 'kneeL'), rise('hipR', 'kneeR'))
+      if (seen < 36 && arms > -0.5 && legs < -0.85) inAttention++
+    }
+    expect(seen).toBeGreaterThan(60)
+    expect([...clips].every((clip) => clip.startsWith('knockout_'))).toBe(true)
+    expect(clips.has('lie_down')).toBe(false)
+    expect(inAttention).toBe(0)
+    run.dispose()
   }, 240_000)
 })
