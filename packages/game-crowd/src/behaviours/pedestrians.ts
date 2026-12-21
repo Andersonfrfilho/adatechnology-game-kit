@@ -138,6 +138,25 @@ export type PedestrianNumbers = {
    * together stands at the skin; 2 mm over it. Wider counts the brushes of two walkers sliding past each other as bumps (5 cm doubled the bumps of seed 1 and left no stumble).
    */
   readonly touch: number
+  /**
+   * The player's capsule rests a little farther from a walker's than two walkers' do (measured in the street room, 2026-12-21: 0.558 m between axes against 0.53 of the two radii, 2.8 cm, where
+   * the walkers' skin is 2 cm), so a runner pressed into a walker's back stood 6 mm outside `touch` and never bumped. Added to `touch` for the body from outside.
+   */
+  readonly outsideSkin: number
+  /**
+   * The separation (the crowd's push away from a close body) does not work against a body that comes at a walker faster than a walk (owner, 2026-12-21: "quando corro e esbarro de costas não tem
+   * interação"): the walker has no time to step out of a runner's way, yet the push made it hurry ahead and sidestep, and the runner slid off its capsule without touching it. The push of the body from
+   * outside fades from full at `separationFades[0]` m/s of closing to none at `separationFades[1]`.
+   */
+  readonly separationFades: readonly [number, number]
+  /**
+   * A walker that has gone less than `stuckSpeed` m/s for `stuckAfter` seconds with somewhere to go (owner, 2026-12-21: "tem um momento que meu personagem trava outros": five walkers lined up
+   * behind and beside a player at the kerb, none passing) is held by the others' steering, not by what it wants: it asks passage, steps to the side with the more room at 0.7 of its pace with 0.5
+   * ahead, and the separation from the others does not answer it, so it passes with a light brush (a bump like any, felt by the engine's skin) instead of waiting. Chosen: a second is longer than
+   * any dodge takes and short of the two the owner calls a jam.
+   */
+  readonly stuckAfter: number
+  readonly stuckSpeed: number
   /** A body moved by the flow (a stumble's steps ended, `moveBy`) walks there in the engine at most this fast (m/s), never through what is in the way, for at most `shiftSeconds`. */
   readonly shiftSpeed: number
   readonly shiftSeconds: number
@@ -167,6 +186,10 @@ export const PEDESTRIAN_DEFAULTS: PedestrianNumbers = Object.freeze({
   height: 1.7,
   strength: 400,
   touch: 0.022,
+  outsideSkin: 0.02,
+  separationFades: Object.freeze([2, 3.5] as const),
+  stuckAfter: 1,
+  stuckSpeed: 0.1,
   shiftSpeed: 3,
   shiftSeconds: 0.6,
   give: Object.freeze([0.35, 1] as const),
@@ -366,6 +389,15 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   /** The pairs in contact (they touched and are not `releaseGap` apart yet). */
   const inContact = new Set<string>()
   const cosView = Math.cos((N.fieldOfView * Math.PI) / 180)
+  /** How far (m) from (x, z) the street's edge is along the unit way (dx, dz): the room a body has to step that way before the kerb holds it. */
+  const roomAlong = (x: number, z: number, dx: number, dz: number): number => {
+    const tx = dx > 1e-6 ? (street.centre[0] + hl - x) / dx : dx < -1e-6 ? (street.centre[0] - hl - x) / dx : Infinity
+    const tz = dz > 1e-6 ? (street.centre[1] + hw - z) / dz : dz < -1e-6 ? (street.centre[1] - hw - z) / dz : Infinity
+    return Math.max(0, Math.min(tx, tz))
+  }
+  /** Seconds each body has gone slower than `stuckSpeed` while it wants to walk, and where each was at the last decision. */
+  const stalled = new Float64Array(agents.length)
+  const lastAt = new Float64Array(agents.length * 2).fill(Number.NaN)
 
   const sees = (agent: Pedestrian, x: number, z: number): boolean => {
     const dx = x - agent.x
@@ -471,7 +503,12 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     time = (steps + 1) * flowStep
     // ---- the wanted velocity of each walker ------------------------------------------------------------------------------------------------------------------------------
     const wanted: [number, number][] = []
-    for (const agent of agents) {
+    for (const [i, agent] of agents.entries()) {
+      // how long it has made no way (by where the engine has it, not by what it wanted)
+      const moved = Number.isNaN(lastAt[i * 2]!) ? Infinity : Math.hypot(agent.x - lastAt[i * 2]!, agent.z - lastAt[i * 2 + 1]!) / dt
+      lastAt[i * 2] = agent.x
+      lastAt[i * 2 + 1] = agent.z
+      stalled[i] = agent.state === 'walking' && agent.cruise > 0.5 && moved < N.stuckSpeed ? stalled[i]! + dt : 0
       agent.look = Math.max(0, agent.look - dt)
       if (agent.look === 0) agent.lookAt = null
       // the lapses of attention
@@ -560,6 +597,11 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
             sx = -Math.cos(agent.yaw)
             sz = Math.sin(agent.yaw)
           }
+          // dead ahead, the right is only a custom: the kerb does not hold the dodge in a dead end, it steps to the side that has the room
+          if (miss < 0.05 && roomAlong(agent.x, agent.z, sx, sz) < room && roomAlong(agent.x, agent.z, -sx, -sz) > roomAlong(agent.x, agent.z, sx, sz)) {
+            sx = -sx
+            sz = -sz
+          }
           const sl = Math.hypot(sx, sz) || 1
           const urgency = (1 - tca / N.horizon) * (1 - miss / room)
           ax += (sx / sl) * urgency
@@ -591,7 +633,31 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         }
       }
       for (const other of agents) if (other !== agent) separate(other.x, other.z, other.kind.radius)
-      if (external) separate(external.x, external.z, external.radius)
+      if (stalled[i]! > N.stuckAfter) {
+        // held by the others' steering: it asks passage (see `stuckAfter`)
+        const rx = Math.cos(agent.yaw)
+        const rz = -Math.sin(agent.yaw)
+        const side = roomAlong(agent.x, agent.z, rx, rz) >= roomAlong(agent.x, agent.z, -rx, -rz) ? 1 : -1
+        wx = (rx * side * 0.7 + Math.sin(agent.yaw) * 0.5) * agent.cruise
+        wz = (rz * side * 0.7 + Math.cos(agent.yaw) * 0.5) * agent.cruise
+        wanted.push([wx, wz])
+        continue
+      }
+      if (external) {
+        // how fast the body from outside comes at this walker (m/s, relative); a runner's push is not answered by stepping out of its way
+        const ex = agent.x - external.x
+        const ez = agent.z - external.z
+        const ed = Math.hypot(ex, ez) || 1
+        const coming = ((external.vx - agent.vx) * ex + (external.vz - agent.vz) * ez) / ed
+        const [from, to] = N.separationFades
+        const fade = Math.max(0, Math.min(1, (to - coming) / (to - from)))
+        const before = [sx, sz] as const
+        sx = 0
+        sz = 0
+        separate(external.x, external.z, external.radius)
+        sx = before[0] + sx * fade
+        sz = before[1] + sz * fade
+      }
       wanted.push([wx + sx * N.separationPush, wz + sz * N.separationPush])
     }
     // ---- the velocity it walks at (the engine moves it) and its turn ----------------------------------------------------------------------------------------------------
@@ -622,7 +688,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     // ---- contacts: the bodies whose shoulders meet bump (once a touch); the engine keeps them apart -----------------------------------------------------------------
     const contact = (a: Pedestrian, bx: number, bz: number, bvx: number, bvz: number, byaw: number, bmass: number, bradius: number, key: string, b: number | 'player'): pure.Bump | null => {
       const d = Math.hypot(bx - a.x, bz - a.z)
-      const reach = a.kind.radius + bradius + N.touch
+      const reach = a.kind.radius + bradius + N.touch + (b === 'player' ? N.outsideSkin : 0)
       // a pair stays touching until it is a hand apart again (`releaseGap`): only a new touch bumps
       if (d >= reach) {
         if (d > reach + N.releaseGap) inContact.delete(key)

@@ -10,8 +10,8 @@ import type { FootMove, Stepping } from './stepping'
  * is the shape of the answer: a body pushed off its balance takes steps in the way it is pushed (a stepping reaction) until it recovers, and falls when it runs out of base.
  */
 
-/** How the body stands when it is pushed: `guard` (braced, the feet apart along the line of the push), `standing` (at ease), `one-leg` (its weight on one foot: a kick, a check), `turned` (its back to the one who pushes: not braced). */
-export type ShoveBase = 'guard' | 'standing' | 'one-leg' | 'turned'
+/** How the body stands when it is pushed: `guard` (braced, the feet apart along the line of the push), `standing` (at ease), `one-leg` (its weight on one foot: a kick, a check), `turned` (its back to the one who pushes: not braced), `running` (a runner that braces for what it sees: no double support to plant in guard, no better margin than a body at ease). */
+export type ShoveBase = 'guard' | 'standing' | 'one-leg' | 'turned' | 'running'
 
 /** What the body brings to the push: how it stands and how tired it is (0 fresh to 1 spent: `FightVitals.tiredness()`). */
 export type ShoveBalance = { readonly base: ShoveBase; readonly tiredness: number }
@@ -61,7 +61,7 @@ export type ShoveRules = {
 
 /** The numbers of a shove, chosen (a game patches this object). */
 export const SHOVE_RULES: ShoveRules = Object.freeze({
-  margin: Object.freeze({ guard: 0.7, standing: 0.5, 'one-leg': 0.28, turned: 0.32 }),
+  margin: Object.freeze({ guard: 0.7, standing: 0.5, 'one-leg': 0.28, turned: 0.32, running: 0.5 }),
   direction: Object.freeze({ back: 1, side: 0.8, forward: 0.62 }),
   tiredCut: 0.4,
   resistBelow: 0.4,
