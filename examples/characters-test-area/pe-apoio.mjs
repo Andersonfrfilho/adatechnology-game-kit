@@ -144,10 +144,27 @@ try {
     for (let k = 0; k < 4; k++) {
       await tab.waitForTimeout(180)
       await run(() => /** @type {any} */ (window).__testRoom.pause())
+      // close, from the body's front and a little to its side, low: both legs and the feet on the floor
+      await run(() => {
+        const w = /** @type {any} */ (window)
+        const root = w.__mannequin.play.avatar.root
+        const yaw = root.rotation.y + 0.35
+        w.__testRoom.setDebugCamera({ position: [root.position.x + Math.sin(yaw) * 2.4, 0.75, root.position.z + Math.cos(yaw) * 2.4], target: [root.position.x, 0.45, root.position.z], fov: 40 })
+      })
+      await tab.waitForTimeout(300)
       await shot(`3a-passo-lateral-${tag}-${k + 1}.png`)
+      await run(() => /** @type {any} */ (window).__testRoom.setDebugCamera(null))
       await run(() => /** @type {any} */ (window).__testRoom.resume())
     }
     await camera('first')
+    // the view down at the feet from where the eyes are: nearly straight down, 0.2 m ahead and 0.35 m to the left (the way A goes), past the trunk and the guard
+    await run(() => {
+      const w = /** @type {any} */ (window)
+      const avatar = w.__mannequin.play.avatar
+      const eye = avatar.eye()
+      const yaw = avatar.root.rotation.y
+      w.__testRoom.look([eye.x, eye.y, eye.z], [eye.x + Math.sin(yaw) * 0.2 + Math.cos(yaw) * 0.35, 0, eye.z + Math.cos(yaw) * 0.2 - Math.sin(yaw) * 0.35])
+    })
     await tab.waitForTimeout(300)
     await run(() => /** @type {any} */ (window).__testRoom.pause())
     await shot(`1a-passo-lateral-${tag}.png`)

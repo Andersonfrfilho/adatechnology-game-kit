@@ -144,6 +144,15 @@ export const sideBlendOf = (front: number, left: number, strides: { readonly gai
 export const SIDE_FROM = 0.05
 /** The seconds the way the body went is smoothed over: a key pressed or released turns the travel in a few frames, the clips blend over this. */
 const TRAVEL_FOLLOW = 0.08
+/**
+ * The mean of the way the feet went (`travel`, not normalized) shorter than this is a reversal going through (W to S, A to D): its direction is the rounding's, so the sideways clip in play and its
+ * side are kept until it is longer again. Chosen: half the way from a key to the opposite one takes about 0.1 s at `TRAVEL_FOLLOW`.
+ */
+const TRAVEL_THROUGH = 0.3
+/** Steps of the feet slower than this (m/s: the body's `MOVING_OFF`) are not a way: the room settling a body that stopped turns it a millimetre either way. */
+const TRAVEL_FROM = 0.08
+/** The seconds the weight of the sideways clip follows its share of the travel over: it comes in and goes out, and a reversal turns it over, in about a quarter of a second, never a jump. */
+const SIDE_FADE = 0.08
 
 /**
  * Whether a body went backwards by this step of its feet (`moved`, metres) facing `yaw` (its root's `rotation.y`: the front is +z turned by it): the step's share along the front
@@ -473,6 +482,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let sideToward: 'left' | 'right' = 'left'
   let sideClip: string | null = null
   let sideWeight = 0
+  /** The gait was started this frame from a body standing (not from another gait): a sideways start takes the phase its clip lifts the lead foot at. */
+  let fromRest = false
+  /** The share to the left of the last step the feet took (`travelOf`): through a reversal the mean has no direction, and the side is this step's. */
+  let stepLeft = 0
   const sidePose = pure.createPose(skeleton)
   let lowFoot = -1
   let stepped: 'left' | 'right' | null = null
@@ -499,6 +512,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     fadeSeconds = CROSS_FADE
     const before = playing.compiled
     if (before && next.compiled && isGait(playing.id) && isGait(next.id)) next.time = (playing.time / before.sequence.duration) * next.compiled.sequence.duration
+    fromRest = !isGait(playing.id) && isGait(next.id)
     playing = next
   }
   const choose = (state: MannequinAvatarState): void => {
@@ -688,11 +702,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (feet && dt > 0) {
         const moved = { x: root.position.x - feet.x, z: root.position.z - feet.z }
         backwards = walkedBackwards(moved, root.rotation.y, backwards)
-        const way = travelOf(moved, root.rotation.y)
+        const way = Math.hypot(moved.x, moved.z) > TRAVEL_FROM * dt ? travelOf(moved, root.rotation.y) : null
         if (way) {
           const follow = 1 - Math.exp(-dt / TRAVEL_FOLLOW)
           travel.front += (way.front - travel.front) * follow
           travel.left += (way.left - travel.left) * follow
+          stepLeft = way.left
         }
       }
       feet = { x: root.position.x, z: root.position.z }
@@ -700,9 +715,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       let side: pure.CompiledSequence | null = null
       let sideOffset = 0
       let rate = choice.rate
-      sideWeight = 0
-      if (!air?.committed && !move && (choice.id === 'walk' || choice.id === 'run') && Math.abs(travel.left) > SIDE_FROM && playing.compiled) {
-        if (Math.abs(travel.left) > SIDE_SWITCH) sideToward = travel.left > 0 ? 'left' : 'right'
+      // the share of the travel across the body's front is read off the direction of the mean (normalized); a mean too short to have one (a reversal going through) keeps the clip it had
+      const length = Math.hypot(travel.front, travel.left)
+      const through = length < TRAVEL_THROUGH
+      const across = through ? 0 : Math.abs(travel.left) / length
+      let wanted = 0
+      const hadSide = sideClip !== null
+      if (!air?.committed && !move && (choice.id === 'walk' || choice.id === 'run') && playing.compiled && (through ? sideClip !== null : across > SIDE_FROM)) {
+        // the side: the mean's, or through a reversal the last step's (A and D in turn faster than the mean follows turn the clip over at each)
+        if (through ? Math.abs(stepLeft) > SIDE_SWITCH : across > SIDE_SWITCH) sideToward = (through ? stepLeft : travel.left) > 0 ? 'left' : 'right'
         // a gait played backwards plays the sideways clip of the other side backwards: its feet then go the way of this travel
         const variant = (sideToward === 'left') !== (backwards && isGait(playing.id)) ? 'left' : 'right'
         const id = SIDE_CLIPS[choice.id][variant]
@@ -710,15 +731,19 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const gaitStride = speeds[choice.id] * playing.compiled.sequence.duration
         const sideStride = sideStrides.get(id)
         if (side && sideStride) {
-          const length = Math.hypot(travel.front, travel.left)
-          const blend = sideBlendOf(travel.front / length, travel.left / length, { gait: gaitStride, side: sideStride })
-          sideWeight = blend.side
+          // through a reversal the blend is the side clip alone (the mean has no direction to share out)
+          const blend = through ? sideBlendOf(0, 1, { gait: gaitStride, side: sideStride }) : sideBlendOf(travel.front / length, travel.left / length, { gait: gaitStride, side: sideStride })
+          wanted = blend.side
           sideOffset = variant === 'right' ? 0.5 : 0
+          // a sideways start from standing: the clips start at the lead foot's landing, its stance at its widest, and the cross-fade from the feet together slid both feet 22 cm over the floor;
+          // a body steps off sideways by lifting the lead foot, so the shared phase starts where the side clip lifts it (the end of its stance)
+          if (fromRest && side.sequence.side) playing.time = ((((side.sequence.side.stance[0] - sideOffset) % 1) + 1) % 1) * playing.compiled.sequence.duration
           // the shared phase advances so that the blended feet go back at the speed of the body: the gait clip's own rate is that phase's, over its duration
           // the rate is the gait clip's; the sideways clip plays at it times its duration over the gait's (the gallop's 0.62 s against the run's 0.7), so the bounds hold the rate the blend shows
           const shown = blend.gait + (blend.side * side.sequence.duration) / playing.compiled.sequence.duration
           rate = Math.min(MAX_RATE / shown, Math.max(MIN_RATE / shown, state.speed * blend.perMetre * playing.compiled.sequence.duration))
           if (id !== sideClip) {
+            // the other side's clip (a key to the opposite one): the pose cross-fades from where it was
             if (sideClip !== null && sideWeight > 0.1) {
               from.set(pose)
               fade = 0
@@ -728,7 +753,17 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           }
         } else side = null
       }
-      if (!side) sideClip = null
+      // the clip that stops being wanted fades out over `SIDE_FADE` (the gait the body plays still under it); without a gait clip to share the phase with it goes at once (the rest's cross-fade covers it)
+      if (!side && sideClip !== null && playing.compiled && !air?.committed && !move) side = compiledOf(sideClip)
+      // a gait just started (its own cross-fade from the rest still running) takes the side clip's share at once: the pose is blending in already, and a weight easing in under it left the feet sliding
+      const follow = !hadSide && fade < 1 ? 1 : dt > 0 ? 1 - Math.exp(-dt / SIDE_FADE) : 0
+      sideWeight = side && playing.compiled ? sideWeight + (wanted - sideWeight) * follow : 0
+      if (!side || (wanted === 0 && sideWeight < 0.01)) {
+        side = null
+        sideClip = null
+        sideWeight = 0
+      } else sideOffset = sideClip !== null && SIDE_TOWARD.get(sideClip) === 'right' ? 0.5 : 0
+      fromRest = false
       if (!air?.committed) playing.time += dt * (move ? 1 : rate * (backwards && isGait(playing.id) ? -1 : 1))
       else if (air.phase === 'land') playing.time += dt
       fade = Math.min(1, fade + dt / fadeSeconds)

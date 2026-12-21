@@ -1,7 +1,7 @@
 // The sweep (J) in the browser (owner, 2026-12-20: "a rasteira mal aparece", and whether its contact meets the other body's foot): the player sweeps the old man standing 0.8 m in front, the luck
 // of the sweep set to fall (`setKickRoll`), stepped frame by frame. Read every frame: the kick counts of the play mode (landed, missed, trips, falls), how far the sweeping foot stopped from the
 // foot it aims at (`avatar.aimed.shortBy`) and whether the old man went down (`npcOf(id).kick.down`). Close prints in the third person from the player's left-front, low, at the feet, and one
-// in the first person at the contact. Fails (exit 1) when the contact does not land or no fall follows.
+// in the first person at the contact. Throws when the contact does not land or no fall follows.
 // Prints go to examples/characters-test-area/shots/rasteira/ (or RASTEIRA_OUT), with sheet.png stacking them. Run: node build.mjs && node rasteira.mjs. Software GL, file:// with the network blocked.
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -26,8 +26,29 @@ if (!chromium) {
 }
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
 const { page: tab } = opened
-/** @param {(...args: any[]) => any} fn @param {any} [arg] */
-const run = (fn, arg) => tab.evaluate(fn, arg)
+/**
+ * What the page exposes that this script reads, typed to the parts it uses (the room's `TestRoom` and the characters area's `window.__mannequin`).
+ * @typedef {{ x: number, y: number, z: number }} Xyz
+ * @typedef {{ position: Xyz, rotation: { y: number } }} Placed
+ * @typedef {{ landed: number, missed: number, trips: number, falls: number, dodged: number, blocked: number }} KickCounts
+ * @typedef {{ root: Placed, eye(): Xyz, guard(on: boolean): boolean, aimed: { shortBy: number } | null }} PlayAvatar
+ * @typedef {{
+ *   others: { id: string, x: number, z: number, yaw: number, pair: boolean }[], status: string, ready(): Promise<void>, avatar: PlayAvatar, cast(id: string, temperament: string): boolean,
+ *   kick(kind: string, lead?: boolean): boolean, setKickRoll(roll: (() => number) | null): void, fight: { strike: string | null, kicks: KickCounts },
+ *   npcOf(id: string): { kick: { down: string | null } } | null
+ * }} Play
+ * @typedef {{
+ *   paused: boolean, resume(): void, pause(): void, update(dt: number): void, environment: { set(values: Record<string, number>): void }, bench(id: string): { act(action: string): void },
+ *   setCameraMode(mode: 'first' | 'third'): void, setDebugCamera(view: { position: number[], target: number[], fov: number } | null): void, look(eye: number[], target: number[]): void
+ * }} TestRoom
+ * @typedef {{ __testRoom: TestRoom, __mannequin: { play: Play, setRowPlays(on: boolean): void, setRowVisible(on: boolean): void } }} RoomWindow
+ */
+/**
+ * Runs `fn` in the page with `arg`.
+ * @template T, A
+ * @param {(arg: A) => T | Promise<T>} fn @param {A} [arg] @returns {Promise<T>}
+ */
+const run = (fn, arg) => /** @type {Promise<T>} */ (tab.evaluate(fn, /** @type {A} */ (arg)))
 /** @type {string[]} */
 const prints = []
 const TARGET = 'elder_m'
@@ -62,7 +83,7 @@ const shot = async (file) => {
 /** The camera low at the player's side, square to the line it faces the old man along, looking at the point 0.4 m ahead of the player's feet (between its feet and the old man's); set once before the kick. */
 const closeCamera = () =>
   run(() => {
-    const w = /** @type {any} */ (window)
+    const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
     const me = w.__mannequin.play.avatar.root.position
     const yaw = w.__mannequin.play.avatar.root.rotation.y
     const at = [me.x + Math.sin(yaw) * 0.4, me.z + Math.cos(yaw) * 0.4]
@@ -74,7 +95,7 @@ const closeCamera = () =>
  */
 const step = () =>
   run((id) => {
-    const w = /** @type {any} */ (window)
+    const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
     const room = w.__testRoom
     room.resume()
     room.update(1 / 60)
@@ -88,7 +109,7 @@ const step = () =>
 let failed = ''
 try {
   await run(() => {
-    const room = /** @type {any} */ (window).__testRoom
+    const room = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom
     const canvas = document.querySelector('canvas')
     const app = document.getElementById('app')
     if (app) for (const element of app.querySelectorAll('*')) if (element !== canvas && !element.contains(canvas)) /** @type {HTMLElement} */ (element).style.visibility = 'hidden'
@@ -96,35 +117,36 @@ try {
     room.environment.set({ nightFactor: 0, rain: 0, windX: 0, windZ: 0, windSpeed: 0, gust: 0, wetness: 0 })
   })
   await tab.waitForTimeout(2000)
-  await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setRowPlays(false); m.setRowVisible(false) })
-  await run(() => /** @type {any} */ (window).__testRoom.bench('mannequin_area').act('play'))
+  await run(() => { const m = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin; m.setRowPlays(false); m.setRowVisible(false) })
+  await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.bench('mannequin_area').act('play'))
   await run(async () => {
-    const play = /** @type {any} */ (window).__mannequin.play
+    const play = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play
     for (let i = 0; i < 600 && play.status.includes('montando'); i++) await new Promise((resolve) => setTimeout(resolve, 50))
     await play.ready()
   })
-  await run((id) => { const play = /** @type {any} */ (window).__mannequin.play; for (const other of play.others) if (!other.pair) play.cast(other.id, 'untrained'); play.cast(id, 'untrained') }, TARGET)
-  await run((/** @type {'third'} */ m) => /** @type {any} */ (window).__testRoom.setCameraMode(m), 'third')
+  await run((id) => { const play = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play; for (const other of play.others) if (!other.pair) play.cast(other.id, 'untrained'); play.cast(id, 'untrained') }, TARGET)
+  await run((/** @type {'third'} */ m) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setCameraMode(m), 'third')
   // squared up to the old man (its fall's ground clips are asked then), 0.8 m from it
   const placePlayer = () =>
     run((id) => {
-      const w = /** @type {any} */ (window)
-      const body = w.__mannequin.play.others.find((/** @type {any} */ other) => other.id === id)
+      const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
+      const body = w.__mannequin.play.others.find((other) => other.id === id)
+      if (!body) throw new Error(`no body ${id} standing about`)
       const eye = w.__mannequin.play.avatar.eye().y
       w.__testRoom.look([body.x + Math.sin(body.yaw) * 0.8, eye, body.z + Math.cos(body.yaw) * 0.8], [body.x, 0.4, body.z])
     }, TARGET)
   await placePlayer()
-  await run(() => /** @type {any} */ (window).__mannequin.play.avatar.guard(true))
+  await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar.guard(true))
   await tab.waitForTimeout(2500)
-  await run(async () => { await /** @type {any} */ (window).__mannequin.play.ready() })
-  await run(() => /** @type {any} */ (window).__mannequin.play.avatar.guard(false))
+  await run(async () => { await /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.ready() })
+  await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.avatar.guard(false))
   await tab.waitForTimeout(800)
   await placePlayer()
   await tab.waitForTimeout(800)
-  await run(() => { const w = /** @type {any} */ (window); w.__testRoom.pause(); w.__mannequin.play.setKickRoll(() => 0.99) })
+  await run(() => { const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)); w.__testRoom.pause(); w.__mannequin.play.setKickRoll(() => 0.99) })
   await closeCamera()
   const before = await step()
-  const thrown = await run(() => /** @type {any} */ (window).__mannequin.play.kick('sweep'))
+  const thrown = await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.kick('sweep'))
   if (!thrown) throw new Error('the sweep was not thrown (its clip not solved yet)')
   /** @type {string[]} */
   const log = []
@@ -144,11 +166,19 @@ try {
       await tab.waitForTimeout(400)
       await shot(`3a-rasteira-perto-${String(f).padStart(2, '0')}${contact ? '-contato' : ''}${fellAt > 0 && f > fellAt ? '-queda' : ''}.png`)
       if (contact) {
-        await run(() => /** @type {any} */ (window).__testRoom.setDebugCamera(null))
-        await run((/** @type {'first'} */ m) => /** @type {any} */ (window).__testRoom.setCameraMode(m), 'first')
+        await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setDebugCamera(null))
+        await run((/** @type {'first'} */ m) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setCameraMode(m), 'first')
+        // the view down at the old man's feet from where the eyes are: the sweeping foot in it
+        await run((id) => {
+          const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
+          const body = w.__mannequin.play.others.find((other) => other.id === id)
+          const eye = w.__mannequin.play.avatar.eye()
+          if (body) w.__testRoom.look([eye.x, eye.y, eye.z], [body.x, 0.05, body.z])
+        }, TARGET)
+        await run(() => { const room = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom; room.resume(); room.update(0); room.pause() })
         await tab.waitForTimeout(400)
         await shot('1a-rasteira-contato.png')
-        await run((/** @type {'third'} */ m) => /** @type {any} */ (window).__testRoom.setCameraMode(m), 'third')
+        await run((/** @type {'third'} */ m) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setCameraMode(m), 'third')
         await closeCamera()
       }
     }
@@ -168,7 +198,4 @@ try {
 } finally {
   await opened.browser.close()
 }
-if (failed) {
-  console.error(`rasteira: ${failed}`)
-  process.exit(1)
-}
+if (failed) throw new Error(`rasteira: ${failed}`)

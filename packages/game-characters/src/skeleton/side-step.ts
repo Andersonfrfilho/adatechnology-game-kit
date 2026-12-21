@@ -72,6 +72,7 @@ const SOFT = 0.001
 const softLowest = (skeleton: Skeleton, posed: PosedSkeleton, side: Side): number => {
   const { support } = skeleton
   const { orientation: q, position } = posed
+  if (RINGS.length < support.length / SUPPORT_STRIDE) RINGS = new Float64Array(support.length / SUPPORT_STRIDE)
   let lowest = Infinity
   let count = 0
   for (let r = 0; r < support.length; r += SUPPORT_STRIDE) {
@@ -85,7 +86,8 @@ const softLowest = (skeleton: Skeleton, posed: PosedSkeleton, side: Side): numbe
   for (let k = 0; k < count; k++) sum += Math.exp(-(RINGS[k]! - lowest) / SOFT)
   return lowest - SOFT * Math.log(sum)
 }
-const RINGS = new Float64Array(256)
+/** The soft minimum's scratch: one height per ring of a foot's sole, grown to the body's ring count (`Skeleton.support`) the first time a body has more. */
+let RINGS = new Float64Array(0)
 /** The y of the vector (x, y, z) turned by the unit quaternion at `q[o..o+3]`. */
 const rotatedY = (q: Float64Array, o: number, x: number, y: number, z: number): number => {
   const qx = q[o]!, qy = q[o + 1]!, qz = q[o + 2]!, qw = q[o + 3]!
@@ -288,94 +290,94 @@ export const sideGaitLegs = (skeleton: Skeleton, gait: SideGait, seconds: number
   const above = new Float64Array(n)
   const below = new Float64Array(n)
   for (let round = 0; round < ROUNDS; round++) {
-  above.fill(0)
-  below.fill(0)
-  // two passes round the loop: the second starts every leg from where the cycle's last key left it
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < n; i++) {
-      for (const side of ['L', 'R'] as const) {
-        const foot = side === gait.lead ? feet[i]![0] : feet[i]![1]
-        const leg = legs[side]
-        work.set(poses[i]!)
-        target[0] = sign * foot.u
-        target[1] = -(depth[i]! + floorDrop - length) + foot.lift
-        target[2] = restZ
-        target[3] = 0
-        target[4] = 0
-        target[5] = heading
-        const w: readonly [number, number, number] = [ROLL[1] + foot.hold * (ROLL[0] - ROLL[1]), PITCH[1] + foot.hold * (PITCH[0] - PITCH[1]), HEADING[1] + foot.hold * (HEADING[0] - HEADING[1])]
-        // the start: the last answer for the leg (the key before, or the cycle's last on the second pass), else the leg spread straight
-        const from = lastSolved[side]
-        if (from) angles.set(from)
-        else {
-          angles.fill(0)
-          angles[1] = ((Math.atan2(target[0]! - (side === 'L' ? 1 : -1) * halfHips, -target[1]!) / DEG) * (side === 'L' ? 1 : -1))
-        }
-        // the knee starts bent: at a straight knee the leg's length does not change with it, and the step would never bend it
-        angles[2] = Math.max(angles[2]!, KNEE_START)
-        let miss = missAt(side, w, foot.hold)
-        let damping = 1e-9
-        for (let it = 0; it < ITERATIONS && miss > TOLERANCE; it++) {
-          missAt(side, w, foot.hold)
-          for (let k = 0; k < UNKNOWNS; k++) {
-            const saved = work[leg.slots[k]!]!
-            work[leg.slots[k]!] = saved + PROBE_DEGREES
-            state(side, probe, foot.hold)
-            work[leg.slots[k]!] = saved
-            for (let m = 0; m < RESIDUALS; m++) {
-              const weight = m < 3 ? PLACE : w[m - 3]!
-              jacobian[m * UNKNOWNS + k] = ((probe[m]! - now[m]!) / PROBE_DEGREES) * weight
-            }
+    above.fill(0)
+    below.fill(0)
+    // two passes round the loop: the second starts every leg from where the cycle's last key left it
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < n; i++) {
+        for (const side of ['L', 'R'] as const) {
+          const foot = side === gait.lead ? feet[i]![0] : feet[i]![1]
+          const leg = legs[side]
+          work.set(poses[i]!)
+          target[0] = sign * foot.u
+          target[1] = -(depth[i]! + floorDrop - length) + foot.lift
+          target[2] = restZ
+          target[3] = 0
+          target[4] = 0
+          target[5] = heading
+          const w: readonly [number, number, number] = [ROLL[1] + foot.hold * (ROLL[0] - ROLL[1]), PITCH[1] + foot.hold * (PITCH[0] - PITCH[1]), HEADING[1] + foot.hold * (HEADING[0] - HEADING[1])]
+          // the start: the last answer for the leg (the key before, or the cycle's last on the second pass), else the leg spread straight
+          const from = lastSolved[side]
+          if (from) angles.set(from)
+          else {
+            angles.fill(0)
+            angles[1] = ((Math.atan2(target[0]! - (side === 'L' ? 1 : -1) * halfHips, -target[1]!) / DEG) * (side === 'L' ? 1 : -1))
           }
-          const before = Float64Array.from(angles)
-          let accepted = false
-          for (let tries = 0; tries < 12 && !accepted; tries++) {
-            const normal = new Float64Array(UNKNOWNS * UNKNOWNS)
-            const rhs = new Float64Array(UNKNOWNS)
-            for (let a = 0; a < UNKNOWNS; a++) {
-              for (let b = 0; b < UNKNOWNS; b++) for (let m = 0; m < RESIDUALS; m++) normal[a * UNKNOWNS + b] = normal[a * UNKNOWNS + b]! + jacobian[m * UNKNOWNS + a]! * jacobian[m * UNKNOWNS + b]!
-              normal[a * UNKNOWNS + a] = normal[a * UNKNOWNS + a]! + damping
-              for (let m = 0; m < RESIDUALS; m++) rhs[a] = rhs[a]! - jacobian[m * UNKNOWNS + a]! * residual[m]!
-            }
-            solve(normal, rhs, step, UNKNOWNS)
-            for (let k = 0; k < UNKNOWNS; k++) angles[k] = before[k]! + step[k]!
-            confine(leg)
-            const next = missAt(side, w, foot.hold)
-            if (next < miss) {
-              miss = next
-              damping = Math.max(1e-9, damping / 3)
-              accepted = true
-            } else {
-              damping *= 10
-              angles.set(before)
-            }
-          }
-          if (!accepted) break
-        }
-        confine(leg)
-        lastSolved[side] = Float64Array.from(angles)
-        if (pass === 1) {
-          solved[side][i] = Float64Array.from(angles)
-          if (foot.contact && foot.hold > 0.5) {
+          // the knee starts bent: at a straight knee the leg's length does not change with it, and the step would never bend it
+          angles[2] = Math.max(angles[2]!, KNEE_START)
+          let miss = missAt(side, w, foot.hold)
+          let damping = 1e-9
+          for (let it = 0; it < ITERATIONS && miss > TOLERANCE; it++) {
             missAt(side, w, foot.hold)
-            const off = residual[1]! / PLACE
-            above[i] = Math.max(above[i]!, off)
-            below[i] = Math.min(below[i]!, off)
+            for (let k = 0; k < UNKNOWNS; k++) {
+              const saved = work[leg.slots[k]!]!
+              work[leg.slots[k]!] = saved + PROBE_DEGREES
+              state(side, probe, foot.hold)
+              work[leg.slots[k]!] = saved
+              for (let m = 0; m < RESIDUALS; m++) {
+                const weight = m < 3 ? PLACE : w[m - 3]!
+                jacobian[m * UNKNOWNS + k] = ((probe[m]! - now[m]!) / PROBE_DEGREES) * weight
+              }
+            }
+            const before = Float64Array.from(angles)
+            let accepted = false
+            for (let tries = 0; tries < 12 && !accepted; tries++) {
+              const normal = new Float64Array(UNKNOWNS * UNKNOWNS)
+              const rhs = new Float64Array(UNKNOWNS)
+              for (let a = 0; a < UNKNOWNS; a++) {
+                for (let b = 0; b < UNKNOWNS; b++) for (let m = 0; m < RESIDUALS; m++) normal[a * UNKNOWNS + b] = normal[a * UNKNOWNS + b]! + jacobian[m * UNKNOWNS + a]! * jacobian[m * UNKNOWNS + b]!
+                normal[a * UNKNOWNS + a] = normal[a * UNKNOWNS + a]! + damping
+                for (let m = 0; m < RESIDUALS; m++) rhs[a] = rhs[a]! - jacobian[m * UNKNOWNS + a]! * residual[m]!
+              }
+              solve(normal, rhs, step, UNKNOWNS)
+              for (let k = 0; k < UNKNOWNS; k++) angles[k] = before[k]! + step[k]!
+              confine(leg)
+              const next = missAt(side, w, foot.hold)
+              if (next < miss) {
+                miss = next
+                damping = Math.max(1e-9, damping / 3)
+                accepted = true
+              } else {
+                damping *= 10
+                angles.set(before)
+              }
+            }
+            if (!accepted) break
+          }
+          confine(leg)
+          lastSolved[side] = Float64Array.from(angles)
+          if (pass === 1) {
+            solved[side][i] = Float64Array.from(angles)
+            if (foot.contact && foot.hold > 0.5) {
+              missAt(side, w, foot.hold)
+              const off = residual[1]! / PLACE
+              above[i] = Math.max(above[i]!, off)
+              below[i] = Math.min(below[i]!, off)
+            }
           }
         }
       }
     }
-  }
-  if (round === ROUNDS - 1) break
-  // the pelvis goes down by what a foot ends above its place (or up by what it ends below); smoothed as the heights were
-  const shift = new Float64Array(n)
-  // a foot that hangs over the floor lowers the pelvis (the other one bends to it); else one that would end under it raises the pelvis
-  for (let i = 0; i < n; i++) shift[i] = above[i]! > 0 ? above[i]! : below[i]!
-  for (let pass = 0; pass < SMOOTHING; pass++) {
-    const before = Float64Array.from(shift)
-    for (let i = 0; i < n; i++) shift[i] = (before[(i + n - 1) % n]! + 2 * before[i]! + before[(i + 1) % n]!) / 4
-  }
-  for (let i = 0; i < n; i++) depth[i] = depth[i]! - shift[i]!
+    if (round === ROUNDS - 1) break
+    // the pelvis goes down by what a foot ends above its place (or up by what it ends below); smoothed as the heights were
+    const shift = new Float64Array(n)
+    // a foot that hangs over the floor lowers the pelvis (the other one bends to it); else one that would end under it raises the pelvis
+    for (let i = 0; i < n; i++) shift[i] = above[i]! > 0 ? above[i]! : below[i]!
+    for (let pass = 0; pass < SMOOTHING; pass++) {
+      const before = Float64Array.from(shift)
+      for (let i = 0; i < n; i++) shift[i] = (before[(i + n - 1) % n]! + 2 * before[i]! + before[(i + 1) % n]!) / 4
+    }
+    for (let i = 0; i < n; i++) depth[i] = depth[i]! - shift[i]!
   }
   poses.forEach((pose, i) => {
     for (const side of ['L', 'R'] as const) {
