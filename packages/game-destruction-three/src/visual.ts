@@ -1187,7 +1187,7 @@ export class Visuals {
     // a mesh that waits for a tube is laid on as the tube asked (`onFaceHit`), so the mark is laid over that tube's face round it, not the old drawing's
     // (CLAUDE.md §12, §13): only its triangles within reach of the mark are laid, as a round's are, and the face under the mark is read on them
     const asked = this.askedTubeOf(mesh)
-    const shape = asked ? this.askedAround(asked, t.centre, t.normal, radius + probe) : mesh.geometry
+    const shape = asked ? this.askedAround(asked, t.centre, radius + probe) : mesh.geometry
     try {
       const under = asked ? this.askedFace(mesh, face, t.normal) : face
       // only a curved face (a pole, a pipe drawn smooth) needs the mark laid over it: on a flat one (a wall, a slab) the plate is the mark, and nothing is read
@@ -1199,18 +1199,18 @@ export class Visuals {
   }
 
   /**
-   * The tube `mv` is asked to be drawn as, laid on the stand-in (`standOf`) round a mark: the triangles of it within `reach` (world) of the segment through `centre`
-   * along `normal` (game-shapes `tubeNearReader`, `tubeReaderOf`: the numbers and order `tubeArrays` gives them, moved by its offset as `tubeGeometryOf` moves them), with their
+   * The tube `mv` is asked to be drawn as, laid on the stand-in (`standOf`) round a mark: the triangles of it within `reach` (world) of `centre` (game-shapes `tubeNearReader`, `tubeReaderOf`: the numbers and order `tubeArrays` gives them, moved by its offset as `tubeGeometryOf` moves them), with their
    * normals. Held until `releaseStand`.
    */
-  private askedAround(mv: MeshVis, centre: THREE_NS.Vector3, normal: THREE_NS.Vector3, reach: number): THREE_NS.BufferGeometry {
+  private askedAround(mv: MeshVis, centre: THREE_NS.Vector3, reach: number): THREE_NS.BufferGeometry {
     const t = this.standOf()
     const tube = mv.pendingTube!
     const mesh = mv.mesh
     t.inverse.copy(mesh.matrixWorld).invert()
-    const from = t.from.copy(centre).addScaledVector(normal, reach).applyMatrix4(t.inverse)
-    const to = t.to.copy(centre).addScaledVector(normal, -reach).applyMatrix4(t.inverse)
-    const arrays = this.tubeReaderOf(mv).near([from.x, from.y, from.z], [to.x, to.y, to.z], reach / (mesh.matrixWorld.getMaxScaleOnAxis() || 1))
+    // what is laid round the mark lies within `reach` of its middle (`trianglesNear`, the rays of `laidOver` and `askedFace`): the read is that ball, not a segment
+    // `reach` long each way along the normal, whose inner end comes so near the axis that the read is taken all round the pole (game-shapes `tubeNearReader`)
+    const at = t.from.copy(centre).applyMatrix4(t.inverse)
+    const arrays = this.tubeReaderOf(mv).near([at.x, at.y, at.z], [at.x, at.y, at.z], reach / (mesh.matrixWorld.getMaxScaleOnAxis() || 1))
     const position = new this.THREE.BufferAttribute(arrays.positions, 3)
     const offset = tube.offset ?? 0
     if (offset !== 0) position.applyMatrix4(t.lift.makeTranslation(0, offset, 0))
