@@ -5,6 +5,7 @@ import type { DestructibleSpec } from '@adatechnology/game-destruction'
 import { tubeGeometry } from '@adatechnology/game-shapes-three'
 import { createDestructionRenderer } from '../src/renderer'
 import { Visuals } from '../src/visual'
+import type { MeshVis } from '../src/internal'
 import { physicsOption } from './setup-physics'
 
 /**
@@ -44,7 +45,7 @@ function markOf(m: THREE.Mesh): string {
 }
 
 /** Every mark laid on the pole by the rounds, in the order laid. */
-function marksOf(): string[] {
+function marksOf(between?: (visuals: Visuals, mv: MeshVis) => void): string[] {
   const world = createDestruction({ seed: 3 })
   world.add(spec(), { id: 'pole' })
   const scene = new THREE.Scene()
@@ -65,6 +66,14 @@ function marksOf(): string[] {
     laid.push(markOf((decal as { obj: THREE.Mesh }).obj))
     return add.call(this, mv, decal)
   }
+  const conformed = proto.conformed!
+  if (between) {
+    // (a ray met on the same pole between two marks of a batch, as a round's hole is: `drawnExit` of another shot, while the tube still waits)
+    proto.conformed = function (this: Visuals, ...a: unknown[]) {
+      between(this, a[0] as MeshVis)
+      return conformed.apply(this, a)
+    }
+  }
   try {
     for (const [x, dy, energy, caliber] of ROUNDS) {
       world.shoot([x, Y + dy, 6], [0, 0, -1], energy, caliber, 'test')
@@ -75,6 +84,7 @@ function marksOf(): string[] {
     }
   } finally {
     proto.addDecal = add
+    proto.conformed = conformed
   }
   return laid
 }
@@ -110,5 +120,18 @@ describe('a mark on a pole reads the tube once for all its rays', () => {
     expect(got).toEqual(LAID)
     // a read of the tube is one `askedAround` (the ball round a mark) or one `raycastTubeAsked` (a ray on its own): 224 reading a ray each, 44 reading it once for the rays of a mark
     expect(calls.around + calls.ray, 'reads of the tube asked').toBeLessThan(LAID.length * 4)
+  }, 120_000)
+
+  it('lays the marks the same when a ray on the same pole is met between two of them, the tube waiting in a worker (CLAUDE.md §12)', () => {
+    let traced = 0
+    const got = marksOf((visuals, mv) => {
+      // the tube asked is in a worker (`tubeJobs`): `traceMeshes` reads it on its own stand-in and empties it, and must not empty the one a mark's read is held on
+      const lists = visuals as unknown as { tubeJobs: Map<MeshVis, unknown>; tubeBuilds: Map<MeshVis, unknown> }
+      if (!mv.pendingTube || (lists.tubeJobs.size === 0 && lists.tubeBuilds.size === 0)) return
+      traced++
+      expect(visuals.traceMeshes([mv], { origin: [0, Y, 6], direction: [0, 0, -1], near: 0, far: 20 }, true)).not.toBeNull()
+    }).map(hashOf)
+    expect(traced, 'rays met between the marks').toBeGreaterThan(0)
+    expect(got).toEqual(LAID)
   }, 120_000)
 })
