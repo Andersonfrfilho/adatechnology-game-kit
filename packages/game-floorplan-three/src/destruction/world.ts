@@ -1,6 +1,7 @@
 import type * as THREE_NS from 'three';
 import { markPositionsWritten } from '@adatechnology/game-shapes-three';
-import type { DestructionEvent } from '@adatechnology/game-contracts';
+import { WARM_UP_PROBES_KEY } from '@adatechnology/game-contracts';
+import type { DestructionEvent, WarmUpProbes } from '@adatechnology/game-contracts';
 import type { DestructionWorld } from '@adatechnology/game-destruction';
 import type { Kernel, Shared, WaterApi } from '../kernel-types.js';
 import type { Damageable, HousePart } from '../types.js';
@@ -27,6 +28,8 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
         D.renderer = R; D.spec = null;
         let hidden: ReadonlySet<THREE_NS.Object3D> = new Set(), absent: ReadonlySet<string> = new Set();
         const breach = createBreachView({ house, structure, spec: () => D.spec, deferPaint: true, ...(cfg.breachPaintBudgetMs !== undefined ? { paintBudgetMs: cfg.breachPaintBudgetMs } : {}) }); D.breach = breach;
+        // a cut makes its shell and bricks at the first shot: every host that warms the scene links their programs with the house, not in that frame
+        root.userData[WARM_UP_PROBES_KEY] = (): WarmUpProbes | null => (D.active ? breach.warmUpProbes() : null);
         D.onEvent = fn => { listeners.add(fn); return () => listeners.delete(fn); };
         const pieceId = (p: HousePart): string | null => (structure.byId.has(p.id) ? p.id : p.type === 'water_tank' && structure.byId.has('water_tank') ? 'water_tank' : null);
         for (const p of Object.values(parts)) if (p.damageable) { const id = pieceId(p); if (id) { if (!facets.has(id)) facets.set(id, []); facets.get(id)!.push(p.damageable); } }

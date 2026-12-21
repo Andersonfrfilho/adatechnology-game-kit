@@ -669,6 +669,7 @@ const logFrameGate = (measure, verdict, isPhysicsCompared) => {
  *   waitForFunction: (fn: () => unknown, arg: null, options?: object) => Promise<unknown>,
  *   evaluate: <R, A>(fn: (arg: A) => R | Promise<R>, arg: A) => Promise<R>,
  *   context: () => { newCDPSession: (page: Page) => Promise<CdpSession> },
+ *   screenshot: (options: { path: string }) => Promise<unknown>,
  *   close: () => Promise<void>,
  * }} Page
  * @typedef {{ newPage: (options?: object) => Promise<Page>, version: () => string, close: () => Promise<void> }} Browser

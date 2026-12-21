@@ -117,7 +117,7 @@ describe('a tube read near a ray (tubeArraysNear): the faces the drawn tube has,
     }
   }, 300_000)
 
-  it('with a reach, lays every triangle of the drawing whose box comes within it of where a mark is laid round a crater, in its order (the face under the mark)', () => {
+  it('with a reach, lays every triangle of the drawing with a point within it of where a mark is laid round a crater, in its order (the face under the mark)', () => {
     for (const seed of [3, 8, 21, 47, 60]) {
       const tube = POLES[seed % POLES.length]!
       const gaps = burstGaps(seed, tube, [1, 4, 12, 30, 60][seed % 5]!)
@@ -143,17 +143,70 @@ describe('a tube read near a ray (tubeArraysNear): the faces the drawn tube has,
           last = next!
         }
         const near = new Set(read)
+        // (what `conformed` lays the mark on: the rays it casts lie within `reach` of the mark's middle, so a triangle whose box only comes that near, its face
+        // farther, is never met by one of them, read or not)
+        const mark = new THREE.Vector3(centre[0], centre[1], centre[2])
+        const triangle = new THREE.Triangle(), closest = new THREE.Vector3()
         for (let t = 0; t < whole.index.length; t += 3) {
-          let gap2 = 0
-          for (let axis = 0; axis < 3; axis++) {
-            const v = [0, 1, 2].map((k) => whole.positions[whole.index[t + k]! * 3 + axis]!)
-            const d = Math.max(Math.min(...v) - centre[axis]!, 0, centre[axis]! - Math.max(...v))
-            gap2 += d * d
-          }
-          if (gap2 <= reach * reach) expect(near.has(keys[t / 3]!), `seed ${seed}: a triangle within ${reach.toFixed(3)} m of the mark at ${angle.toFixed(3)}, ${y.toFixed(3)} is not read`).toBe(true)
+          triangle.a.fromArray(whole.positions, whole.index[t]! * 3)
+          triangle.b.fromArray(whole.positions, whole.index[t + 1]! * 3)
+          triangle.c.fromArray(whole.positions, whole.index[t + 2]! * 3)
+          if (triangle.closestPointToPoint(mark, closest).distanceTo(mark) <= reach) expect(near.has(keys[t / 3]!), `seed ${seed}: a triangle within ${reach.toFixed(3)} m of the mark at ${angle.toFixed(3)}, ${y.toFixed(3)} is not read`).toBe(true)
         }
       }
     }
+  }, 300_000)
+
+  it('reads round a mark wider than the bore less a wall only the columns near it, not the whole ring (a rifle crater on a spun pole, CLAUDE.md §15)', () => {
+    // (`conformed` reads a rifle's crater as its radius plus a probe: 8 to 10 cm on the street's pole, more than the bore less the wall the stretch's points may
+    // sink, ~7 cm, which once made every such read lay the whole ring of the stretch on the main thread, 17 000 to 20 000 triangles a round in the street)
+    let read = 0, ring = 0
+    for (const seed of [3, 8, 21, 47, 60]) {
+      const tube = POLES[seed % POLES.length]!
+      const gaps = burstGaps(seed, tube, [1, 4, 12, 30, 60][seed % 5]!)
+      const whole = tubeArrays(tube, gaps)
+      const keys = trianglesOf(whole)
+      const at = new Map<string, number[]>()
+      keys.forEach((key, i) => (at.get(key) ?? at.set(key, []).get(key)!).push(i))
+      const off = tube.offset ?? 0
+      const rnd = seeded(seed * 11 + 5)
+      for (const c of gaps.craters ?? []) {
+        if (c.face !== 1) continue
+        const angle = c.angle + (rnd() - 0.5) * 0.2
+        const y = c.y + (rnd() - 0.5) * 0.04
+        const r = tube.radiusBottom + ((tube.radiusTop - tube.radiusBottom) * (y + tube.height / 2)) / tube.height
+        const centre = [Math.sin(angle) * r, y, Math.cos(angle) * r] as const
+        const reach = 0.08 + rnd() * 0.02
+        // read as `conformed` reads it now: the ball of `reach` round the mark's middle
+        const near = trianglesOf(tubeArraysNear(tube, gaps, [centre[0], y + off, centre[2]], [centre[0], y + off, centre[2]], reach))
+        // the drawing's own triangles in its order, every one with a point within reach of the mark among them
+        let last = -1
+        for (const key of near) {
+          const next = (at.get(key) ?? []).find((i) => i > last)
+          expect(next, `seed ${seed}: a triangle read round the mark is not the drawing's next one`).toBeDefined()
+          last = next!
+        }
+        const got = new Set(near)
+        const mark = new THREE.Vector3(centre[0], centre[1], centre[2])
+        const triangle = new THREE.Triangle(), closest = new THREE.Vector3()
+        const corner = (k: number, v: THREE.Vector3): THREE.Vector3 => v.fromArray(whole.positions, whole.index[k]! * 3)
+        for (let t = 0; t < whole.index.length; t += 3) {
+          corner(t, triangle.a)
+          corner(t + 1, triangle.b)
+          corner(t + 2, triangle.c)
+          // what the mark is laid on: a triangle with a point within reach of its middle (the rays `conformed` casts lie in that ball)
+          const gap = triangle.closestPointToPoint(mark, closest).distanceTo(mark)
+          if (gap <= reach) expect(got.has(keys[t / 3]!), `seed ${seed}: a triangle ${gap.toFixed(4)} m from the mark at ${angle.toFixed(3)}, ${y.toFixed(3)} (reach ${reach.toFixed(3)}) is not read`).toBe(true)
+          // the ring: the drawing's triangles in the rows the read spans, all round
+          const low = Math.min(triangle.a.y, triangle.b.y, triangle.c.y), high = Math.max(triangle.a.y, triangle.b.y, triangle.c.y)
+          if (high >= y - reach && low <= y + reach) ring++
+        }
+        read += near.length
+      }
+    }
+    expect(ring).toBeGreaterThan(0)
+    // a mark's read lays the columns within its reach: well under half the ring of its rows (the whole ring before)
+    expect(read / ring).toBeLessThan(0.5)
   }, 300_000)
 
   it('meets the same faces through a breach (blocks gone, the bore showing), on a stump cut off a pole and by its ends', () => {

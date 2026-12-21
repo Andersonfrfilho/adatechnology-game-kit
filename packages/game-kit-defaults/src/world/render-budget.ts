@@ -6,6 +6,7 @@ import {
   createLightBudget,
   createMaterialPool,
   createProgramWarmup,
+  createFog,
   createStaticBatchQueue,
   shadowCasterProbes,
   spriteProbes,
@@ -18,8 +19,12 @@ import type { ThreeNamespace } from './view'
 
 /** Slots of the light budget (perf.mjs on a real GPU: p50 and p99 of every phase the same as with 13 and 3, and the fixed cost of the light loop is lost in the noise). */
 const DEFAULT_LIGHT_SIZES = { point: 16, spot: 4, pointShadows: 0, hemisphere: 1 } as const
-/** The fog the scene may be in while the world runs: none, the weather's linear fog and its exponential one. */
-const WARMED_FOG_STATES = ['none', 'linear', 'exp2'] as const
+/**
+ * The fog the scene may be in while the world runs: the weather's linear fog and its exponential one. Never `none`: the world's scene always has a fog, the neutral one
+ * that fogs nothing when no one asked for one (`createRenderBudget`), because three keys the fog's presence into every program and each state is a whole set of
+ * programs to link at load (a third of the 156 the bare world linked; ~28 s of the 85 s warm-up of sala-casas on an Intel Mesa GPU, 2026-12-21).
+ */
+const WARMED_FOG_STATES = ['linear', 'exp2'] as const
 const WARMED_FIRE_EFFECTS = 1
 
 export type KitWorldRenderBudget = {
@@ -74,6 +79,8 @@ export function createRenderBudget(options: {
 }): KitWorldRenderBudget {
   const { THREE, scene, camera, gl } = options
   const lights = createLightBudget(THREE, scene, { ...DEFAULT_LIGHT_SIZES, ...options.lightSizes })
+  // no fog is the neutral one, not `null`: the same programs as the weather's linear fog (`WARMED_FOG_STATES`)
+  if (scene.fog === null) createFog(THREE, scene, { stable: true }).clear()
   const warmup = createProgramWarmup(THREE)
   const pools: RenderPools = { geometries: createGeometryPool(), materials: createMaterialPool({ anchors: warmup.anchors, renderer: gl }) }
   const staticBatchQueue = createStaticBatchQueue({ id: DEFERRED_QUEUE_ID.STATIC_BATCH })

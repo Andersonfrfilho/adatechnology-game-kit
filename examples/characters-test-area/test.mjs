@@ -70,6 +70,10 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ESBARRAO_OMBRO) await impor
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_DEITAR) await import('./deitar.mjs')
 // the free walk in third person (Shift+S turns and runs to the camera) and the camera recentred behind the body: shots/terceira-livre
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_TERCEIRA_LIVRE) await import('./terceira-livre.mjs')
+// the planted foot of the side step and the side run (stage, close, and the play mode with and without the guard, first and third person), the child's roll and guard: shots/pe-apoio
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_PE_APOIO) await import('./pe-apoio.mjs')
+// the sweep (J) on the old man: the contact lands and the fall follows (fails when not), close prints in third and first person: shots/rasteira
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_RASTEIRA) await import('./rasteira.mjs')
 // the ground clips (crouch, kneel, sit): the man, the woman and the child in each held posture, front, side and three quarters, in shots/ground
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GROUND) await import('./ground.mjs')
 // the mannequin's hair cuts: every cut of each body in shots/mannequin-hair, and the toe-touch with the hair falling
