@@ -103,13 +103,13 @@ export function createMarkLayer(THREE: ThreeLib, options: MarkLayerOptions): Mar
     return (instanced.blood ??= attach(createInstanced(bloodGeometry, bloodMaterial, options.maxBlood ?? DEFAULT_MAX_BLOOD)))
   }
   function scrapeMesh(): THREE_NS.InstancedMesh {
-    return (instanced.scrape ??= attach(createInstanced(scrapeGeometry, scrapeMaterial, SCRAPE_LIMIT)))
+    return (instanced.scrape ??= attach(createInstanced(scrapeGeometry, scrapeMaterial, SCRAPE_LIMIT, true)))
   }
   function rockMesh(): THREE_NS.InstancedMesh {
-    return (instanced.rock ??= attach(createInstanced(options.rockGeometry, rockMaterial(), options.maxRocks ?? DEFAULT_MAX_ROCKS), true))
+    return (instanced.rock ??= attach(createInstanced(options.rockGeometry, rockMaterial(), options.maxRocks ?? DEFAULT_MAX_ROCKS, true), true))
   }
   function plateMesh(): THREE_NS.InstancedMesh {
-    return (instanced.plate ??= attach(createInstanced(options.plateGeometry, rockMaterial(), options.maxRocks ?? DEFAULT_MAX_ROCKS), true))
+    return (instanced.plate ??= attach(createInstanced(options.plateGeometry, rockMaterial(), options.maxRocks ?? DEFAULT_MAX_ROCKS, true), true))
   }
   function attach(mesh: THREE_NS.InstancedMesh, castShadow = false): THREE_NS.InstancedMesh {
     mesh.castShadow = castShadow
@@ -129,8 +129,10 @@ export function createMarkLayer(THREE: ThreeLib, options: MarkLayerOptions): Mar
   const color = new THREE.Color()
   const up = new THREE.Vector3(0, 1, 0)
 
-  function createInstanced(geometry: THREE_NS.BufferGeometry, material: THREE_NS.Material, capacity: number): THREE_NS.InstancedMesh {
+  /** `coloured`: the per-instance colour exists from the start (three adds it on the first `setColorAt`, and the program of a mesh with it is another one: made in the first mark, in play). */
+  function createInstanced(geometry: THREE_NS.BufferGeometry, material: THREE_NS.Material, capacity: number, coloured = false): THREE_NS.InstancedMesh {
     const mesh = new THREE.InstancedMesh(geometry, material, capacity)
+    if (coloured) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
     mesh.count = 0
     mesh.frustumCulled = false
     mesh.receiveShadow = true

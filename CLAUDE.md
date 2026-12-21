@@ -59,6 +59,7 @@ todos: cada um diz no próprio `description` quando entra e quando não entra. A
 | Parede, muro, pilar, viga, laje, fundação, casa, prédio | `engenheiro-estrutural` |
 | Geometria de qualquer peça desenhada | `revisor-z-fighting` |
 | Pose, clipe, IK, pegada, golpe, recarga, arremesso, uso da mão, esqueleto de pessoa | `revisor-anatomia` |
+| Clipe, mistura, transição, reação (queda, levantar, esbarrão, empurrão, golpe), andar ou parado de pessoa ou bicho: se parece vivo ou robô | `revisor-naturalidade` |
 | Zumbi, infectado, horda, multidão, animal | `revisor-monstros` |
 | Material, fratura, destroço, explosão, fogo, fumaça, líquido, terreno deformável | `revisor-destruicao-vfx` |
 | História, papel, elenco, crônica, ficha, simulação de vida, texto, decisão de NPC | `revisor-historias-npcs` |

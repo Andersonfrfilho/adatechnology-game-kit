@@ -125,6 +125,29 @@ const waitPhase = async (clip, period, phase) => {
     return Math.min(d, w.__phase.p - d) < 0.06
   }, 20000)
 }
+/** The lowest and the highest height of the pelvis (m) over the next `ms` of the room running, read every frame. @param {number} ms */
+const sampledPelvis = (ms) =>
+  run(
+    (/** @type {number} */ span) =>
+      new Promise((resolve) => {
+        const w = /** @type {any} */ (window)
+        const avatar = w.__mannequin.play.avatar
+        const vector = new (avatar.root.position.constructor)()
+        let min = Infinity
+        let max = -Infinity
+        const begun = performance.now()
+        const frame = () => {
+          avatar.root.updateMatrixWorld(true)
+          const y = avatar.mannequin.nodes.get('pelvis').getWorldPosition(vector).y
+          min = Math.min(min, y)
+          max = Math.max(max, y)
+          if (performance.now() - begun < span) requestAnimationFrame(frame)
+          else resolve({ min, max })
+        }
+        requestAnimationFrame(frame)
+      }),
+    ms,
+  )
 /** Presses C once, quickly (the room latches the crouch on the release). */
 const tapC = async () => {
   await tab.keyboard.down('KeyC')
@@ -160,6 +183,7 @@ try {
   await tab.keyboard.up('KeyW')
   await until((w) => w.__mannequin.play.prone?.ready === true, 240000)
   await wait(1500)
+  const standing = (await numbersNow()).pelvis ?? 0
 
   // ---- 1. crouch: C once --------------------------------------------------------------------------------------------------------------------------------------------------
   await tapC()
@@ -222,8 +246,25 @@ try {
   await wait(1300)
   await moment('7-levantando-b', 'getting up: on the knees, rising to the crouch')
   await waitState('up')
-  await wait(1200)
-  await moment('8-de-pe', 'on its feet again', ['third'])
+  // 2 s from the first frame on its feet: the pelvis must not dip (owner, 2026-12-20: it stood, crouched and stood again), sampled every frame
+  const pelvisAfterUp = await sampledPelvis(2000)
+  console.log(`deitar: pelvis over the 2 s after the rise: ${pelvisAfterUp.min.toFixed(3)} to ${pelvisAfterUp.max.toFixed(3)} m (standing ${standing.toFixed(3)})`)
+  if (pelvisAfterUp.min < standing - 0.03) throw new Error(`deitar: the body dipped to ${pelvisAfterUp.min.toFixed(3)} m after getting up (standing ${standing.toFixed(3)})`)
+  await moment('8-de-pe', 'on its feet again (2 s after the rise: no crouch and stand again)', ['first', 'third'])
+  // the crouch it lay down from is the one it gets up to, at once: crouched, C C, C: the body stops in the crouch and does not come up to its feet first
+  await tapC()
+  await wait(1500)
+  await doubleC()
+  await waitState('prone')
+  await wait(800)
+  await tapC()
+  await waitState('up')
+  const pelvisCrouched = await sampledPelvis(2000)
+  console.log(`deitar: crouched before, pelvis over the 2 s after the rise: ${pelvisCrouched.min.toFixed(3)} to ${pelvisCrouched.max.toFixed(3)} m`)
+  if (pelvisCrouched.max > standing - 0.15) throw new Error(`deitar: the body that lay down crouched came up to ${pelvisCrouched.max.toFixed(3)} m (standing ${standing.toFixed(3)})`)
+  await moment('8b-agachado-depois', 'crouched before C C: gets up to the crouch and stays in it', ['first', 'third'])
+  await tapC()
+  await wait(1500)
 
   // ---- 5. dive: running + C C ---------------------------------------------------------------------------------------------------------------------------------------------
   await tab.keyboard.down('Shift')
