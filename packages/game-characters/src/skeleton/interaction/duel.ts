@@ -720,7 +720,7 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
     ],
     duration,
     roles: [attacker, defender],
-    distance: { kind: 'strike', gap: 0.1 },
+    distance: { kind: 'strike', gap: 0.1, ...(TWO_HANDED.has(attack) ? { fitGap: true } : {}) },
     contacts,
     gaze: [
       { who: 0, at: 1, spans: [[0, duration]], ease: 0.2 },
