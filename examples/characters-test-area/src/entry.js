@@ -2,7 +2,7 @@
 // `CharactersArea.loadInto(room)` loads it and opens its area (`mannequin_area`, whichever `?area=` the page is given). The old characters module (13 undead, the professions,
 // their scenarios and checks) is not on this page: `src/characters-module.js` keeps its factory for the pages that still use it.
 import { AGE_PRESETS } from '@adatechnology/game-characters-people'
-import { MANNEQUIN_AREA_ID, createMannequinTestModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
+import { MANNEQUIN_AREA_ID, QUEDA_FISICA_AREA_ID, createMannequinTestModule, createQuedaFisicaModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
 import { wallPiece } from '@adatechnology/game-floorplan-three'
 import { attachStreetStretch } from '@adatechnology/game-kit-scene/stretch'
 import { createArsenal } from '@adatechnology/game-weapons'
@@ -22,6 +22,14 @@ export function loadInto(room, options = {}) {
   // crouching in third person moves the body, not the camera: the shoulder view keeps its standing height (the room's default lowers it, as the team game did)
   if (room.setThirdPerson && room.thirdPerson) room.setThirdPerson({ crouchUp: room.thirdPerson.up })
   registerBodyMaterial(/** @type {{ readonly materials: Map<string, unknown> }} */ (/** @type {unknown} */ (room.world)))
+  // the physical-fall prototype (poc/queda-fisica) takes the page alone, behind `?queda=fisica`: the mannequin area and its keys are not loaded
+  if (new URLSearchParams(globalThis.location?.search ?? '').get('queda') === 'fisica') {
+    const queda = createQuedaFisicaModule({ locale: lang })
+    const report = room.loadModule(queda)
+    Object.assign(globalThis, { __quedaFisica: queda.quedaFisica })
+    room.openArea(QUEDA_FISICA_AREA_ID)
+    return report
+  }
   // the anatomical mannequin (spec 027) is the page's only area, `mannequin_area`; the checks reach it as `window.__mannequin`
   // the melee weapons and tools of the arsenal in the hands of the bodies, assembled by the weapons SDK as the game does (selectors: weapon, blow, hands, handedness)
   const tools = createMannequinTools({ arsenal: createArsenal({ locale: lang }), items: itemModels })

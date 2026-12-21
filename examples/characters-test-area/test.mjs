@@ -102,3 +102,5 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_HORDAS_GPU) {
   process.env.HORDAS_PHASES ??= 'bake,compare,crouch,rua'
   await import('./hordas-gpu.mjs')
 }
+// the physical-fall prototype (poc/queda-fisica, `?queda=fisica`): a shove and a blast on an active ragdoll, six moments each, third person and side: .omc/queda-fisica/shots
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_QUEDA_FISICA) await import('./queda-fisica.mjs')
