@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { DEFAULT_SKILL, bodyAnimationsOf, fightGuardOf } from '../src/skeleton/animation-catalogue'
+import { DEFAULT_SKILL, bodyAnimationsOf } from '../src/skeleton/animation-catalogue'
+import { fightGuardOf } from '../src/skeleton/handedness'
 import {
   FACE_BLOCKS_TO_GO_LOW,
   HIGH_GUARD_TESTS,

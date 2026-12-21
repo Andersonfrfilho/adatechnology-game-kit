@@ -166,6 +166,10 @@ export type MannequinAvatarOptions = {
   readonly sex: 'male' | 'female'
   /** The animation of the catalogue for this body by id (`bodyAnimationsOf` and the ground clips). */
   readonly animationOf: (id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
+  /** The side that leads in the body's guard (`L` orthodox, the default; `R` a left-handed body's southpaw): its guard, punches and front kick are the mirror (`pure.handedAnimationOf`). Read live. */
+  readonly lead?: () => pure.Side
+  /** Called when a change of hands that waited for a blow to end takes place (`FightOptions.onLeadChange`). */
+  readonly onLeadChange?: () => void
 }
 
 /**
@@ -216,11 +220,12 @@ export type StrikeLimb = { readonly leg?: 'left' | 'right'; readonly hand?: 'lef
  * guard); the kick is the front kick (its clip kicks with the right leg, so the left leg's kick plays the same one); the shove, the duel's own ids and the body's kick clips go through. Null for a clip this
  * body does not throw (a melee tool's swing).
  */
-export const fightMoveOf = (clipId: string, limb?: StrikeLimb): string | null => {
+export const fightMoveOf = (clipId: string, limb?: StrikeLimb, lead: pure.Side = 'L'): string | null => {
   // a kick clip made for the body (`pure.KICK_CLIPS`) names its own leg
   if (pure.isKickClip(clipId)) return clipId
   if (!FIGHT_MOVES.includes(clipId)) return null
-  return clipId === 'punch_right' && limb?.hand === 'left' ? 'jab' : clipId
+  // the lead hand's punch is the jab: the left hand of the orthodox guard, the right hand of the southpaw's
+  return clipId === 'punch_right' && limb?.hand === (lead === 'L' ? 'left' : 'right') ? 'jab' : clipId
 }
 
 export type MannequinAvatar = {
@@ -421,7 +426,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let isDown = false
   let contactListener: ((id: string) => void) | null = null
   let strikeListener: ((id: string, toContact: number) => void) | null = null
-  const fight = createFight({ skeleton, animationOf: options.animationOf, onContact: (id) => contactListener?.(id) })
+  const leadOf = (): pure.Side => options.lead?.() ?? 'L'
+  const fight = createFight({ skeleton, animationOf: options.animationOf, lead: leadOf, ...(options.onLeadChange ? { onLeadChange: options.onLeadChange } : {}), onContact: (id) => contactListener?.(id) })
   let heldYaw: number | null = null
   /** The blow taken last, while it shows: seconds since it, where it landed. */
   let hurt: { t: number; readonly place: ReturnType<typeof hurtPlaceOf>; readonly target: string; readonly body: pure.BodyBlowPlace | null; readonly kick: pure.KickPlace | null } | null = null
@@ -430,15 +436,17 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const kickBlow = pure.createKickReactionLayer(skeleton)
   /** The low guard: its pose (solved once, from the first pose of the guard clip), the level the view asks for and how much of it shows. */
   let lowPose: Float64Array | null = null
+  let lowLead: pure.Side = 'L'
   let guardLevel: pure.GuardLevel = 'high'
   let lowGuard = 0
   const legs = legSlotsOf(skeleton)
   const lowPoseOf = (): Float64Array | null => {
-    if (lowPose) return lowPose
+    if (lowPose && lowLead === leadOf()) return lowPose
     const animation = options.animationOf(GUARD_CLIP)
     if (!animation || pure.ground.isGroundAnimation(animation)) return null
     const guard = pure.createPose(skeleton)
-    pure.samplePose(pure.compileSequence(skeleton, animation), 0, guard)
+    lowLead = leadOf()
+    pure.samplePose(pure.compileSequence(skeleton, pure.handedAnimationOf(animation, lowLead)), 0, guard)
     lowPose = pure.createPose(skeleton)
     pure.lowGuardPoseOf(skeleton, pure.interaction.bodyShellOf(skeleton), guard, lowPose)
     return lowPose
@@ -847,13 +855,13 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return isDown
     },
     strike(clipId, limb) {
-      const id = fightMoveOf(clipId, limb)
+      const id = fightMoveOf(clipId, limb, leadOf())
       const toContact = id === null ? null : fight.press(id)
       if (id !== null && toContact !== null) strikeListener?.(id, toContact)
       return toContact
     },
     strikePhases(clipId) {
-      const id = fightMoveOf(clipId)
+      const id = fightMoveOf(clipId, undefined, leadOf())
       return id === null ? null : fight.phasesOf(id)
     },
     onStrike(listener) {

@@ -255,7 +255,7 @@ export function frontProfile(shell: BodyShell, posed: PosedSkeleton, out: Float6
   // the arms' capsules, their front skin along each segment (a bin's worth of steps)
   const { capsules } = shell
   const { position } = posed
-  for (let c = 0; c < capsules.length; c += 3) {
+  for (let c = 0; c < capsules.length; c += CAPSULE) {
     const j = capsules[c]!
     const k = capsules[c + 1]!
     const radius = capsules[c + 2]!
