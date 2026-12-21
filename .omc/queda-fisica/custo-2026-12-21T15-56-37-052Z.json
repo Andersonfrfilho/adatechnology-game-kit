@@ -1,0 +1,721 @@
+{
+  "world": {
+    "fixedStep": 0.008333333333333333,
+    "velocityIterations": 32,
+    "positionIterations": 2,
+    "sleepAfter": 0.5,
+    "sleepSpeed": 0.08,
+    "penetrationSlop": 0.002,
+    "maxPushOut": 0.002,
+    "slipSpeed": 0.02,
+    "contactReportSpeed": 0.5,
+    "maxContacts": 4096,
+    "maxBodies": 8192
+  },
+  "stepsPerFrame": 2,
+  "frames": 90,
+  "startsMs": 1682,
+  "results": [
+    {
+      "sample": 0,
+      "load1": 19.12,
+      "count": 1,
+      "conscious": true,
+      "solver": "kit",
+      "takeoverMs": 3.647,
+      "stepMs": {
+        "mean": 0.336,
+        "p95": 0.445,
+        "max": 3.059
+      },
+      "controlMsPerFrame": {
+        "mean": 0.051,
+        "p95": 0.069,
+        "max": 1.159
+      },
+      "readMsPerFrame": {
+        "mean": 0.024,
+        "p95": 0.075,
+        "max": 0.252
+      },
+      "frameMs": {
+        "mean": 0.747,
+        "p95": 1.046,
+        "max": 7.311
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 18.31,
+      "count": 1,
+      "conscious": false,
+      "solver": "kit",
+      "takeoverMs": 0.415,
+      "stepMs": {
+        "mean": 0.362,
+        "p95": 0.464,
+        "max": 0.479
+      },
+      "controlMsPerFrame": {
+        "mean": 0.007,
+        "p95": 0.013,
+        "max": 0.054
+      },
+      "readMsPerFrame": {
+        "mean": 0.01,
+        "p95": 0.016,
+        "max": 0.027
+      },
+      "frameMs": {
+        "mean": 0.741,
+        "p95": 0.942,
+        "max": 0.996
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 18.31,
+      "count": 1,
+      "conscious": true,
+      "solver": "light",
+      "takeoverMs": 0.407,
+      "stepMs": {
+        "mean": 0.145,
+        "p95": 0.171,
+        "max": 0.247
+      },
+      "controlMsPerFrame": {
+        "mean": 0.03,
+        "p95": 0.023,
+        "max": 1.309
+      },
+      "readMsPerFrame": {
+        "mean": 0.011,
+        "p95": 0.016,
+        "max": 0.075
+      },
+      "frameMs": {
+        "mean": 0.331,
+        "p95": 0.413,
+        "max": 1.674
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 18.31,
+      "count": 4,
+      "conscious": true,
+      "solver": "kit",
+      "takeoverMs": 0.361,
+      "stepMs": {
+        "mean": 0.987,
+        "p95": 1.349,
+        "max": 1.664
+      },
+      "controlMsPerFrame": {
+        "mean": 0.049,
+        "p95": 0.061,
+        "max": 0.219
+      },
+      "readMsPerFrame": {
+        "mean": 0.031,
+        "p95": 0.04,
+        "max": 0.098
+      },
+      "frameMs": {
+        "mean": 2.053,
+        "p95": 2.772,
+        "max": 3.41
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 18.31,
+      "count": 4,
+      "conscious": false,
+      "solver": "kit",
+      "takeoverMs": 0.31,
+      "stepMs": {
+        "mean": 1.624,
+        "p95": 2.193,
+        "max": 2.398
+      },
+      "controlMsPerFrame": {
+        "mean": 0.026,
+        "p95": 0.038,
+        "max": 0.077
+      },
+      "readMsPerFrame": {
+        "mean": 0.031,
+        "p95": 0.04,
+        "max": 0.042
+      },
+      "frameMs": {
+        "mean": 3.306,
+        "p95": 4.443,
+        "max": 4.861
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 18.31,
+      "count": 4,
+      "conscious": true,
+      "solver": "light",
+      "takeoverMs": 0.529,
+      "stepMs": {
+        "mean": 0.703,
+        "p95": 0.902,
+        "max": 1.316
+      },
+      "controlMsPerFrame": {
+        "mean": 0.061,
+        "p95": 0.088,
+        "max": 0.199
+      },
+      "readMsPerFrame": {
+        "mean": 0.039,
+        "p95": 0.048,
+        "max": 0.051
+      },
+      "frameMs": {
+        "mean": 1.508,
+        "p95": 1.922,
+        "max": 2.87
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 18.31,
+      "count": 8,
+      "conscious": true,
+      "solver": "kit",
+      "takeoverMs": 0.227,
+      "stepMs": {
+        "mean": 2.642,
+        "p95": 3.831,
+        "max": 3.947
+      },
+      "controlMsPerFrame": {
+        "mean": 0.109,
+        "p95": 0.207,
+        "max": 0.246
+      },
+      "readMsPerFrame": {
+        "mean": 0.084,
+        "p95": 0.097,
+        "max": 0.836
+      },
+      "frameMs": {
+        "mean": 5.477,
+        "p95": 7.882,
+        "max": 8.086
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 18.31,
+      "count": 8,
+      "conscious": false,
+      "solver": "kit",
+      "takeoverMs": 0.279,
+      "stepMs": {
+        "mean": 2.907,
+        "p95": 3.373,
+        "max": 4.266
+      },
+      "controlMsPerFrame": {
+        "mean": 0.036,
+        "p95": 0.053,
+        "max": 0.067
+      },
+      "readMsPerFrame": {
+        "mean": 0.047,
+        "p95": 0.054,
+        "max": 0.068
+      },
+      "frameMs": {
+        "mean": 5.896,
+        "p95": 6.82,
+        "max": 8.628
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 18.31,
+      "count": 8,
+      "conscious": true,
+      "solver": "light",
+      "takeoverMs": 0.242,
+      "stepMs": {
+        "mean": 1.01,
+        "p95": 1.208,
+        "max": 1.275
+      },
+      "controlMsPerFrame": {
+        "mean": 0.083,
+        "p95": 0.136,
+        "max": 0.636
+      },
+      "readMsPerFrame": {
+        "mean": 0.048,
+        "p95": 0.056,
+        "max": 0.069
+      },
+      "frameMs": {
+        "mean": 2.152,
+        "p95": 2.62,
+        "max": 3.111
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 18.31,
+      "count": 16,
+      "conscious": true,
+      "solver": "kit",
+      "takeoverMs": 0.158,
+      "stepMs": {
+        "mean": 3.983,
+        "p95": 5.364,
+        "max": 5.651
+      },
+      "controlMsPerFrame": {
+        "mean": 0.142,
+        "p95": 0.19,
+        "max": 0.382
+      },
+      "readMsPerFrame": {
+        "mean": 0.094,
+        "p95": 0.109,
+        "max": 0.125
+      },
+      "frameMs": {
+        "mean": 8.201,
+        "p95": 10.962,
+        "max": 11.509
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 18.31,
+      "count": 16,
+      "conscious": false,
+      "solver": "kit",
+      "takeoverMs": 0.173,
+      "stepMs": {
+        "mean": 6.149,
+        "p95": 7.808,
+        "max": 10.848
+      },
+      "controlMsPerFrame": {
+        "mean": 0.07,
+        "p95": 0.102,
+        "max": 0.126
+      },
+      "readMsPerFrame": {
+        "mean": 0.092,
+        "p95": 0.118,
+        "max": 0.146
+      },
+      "frameMs": {
+        "mean": 12.461,
+        "p95": 15.789,
+        "max": 21.914
+      }
+    },
+    {
+      "sample": 0,
+      "load1": 18.31,
+      "count": 16,
+      "conscious": true,
+      "solver": "light",
+      "takeoverMs": 0.185,
+      "stepMs": {
+        "mean": 1.911,
+        "p95": 2.338,
+        "max": 2.498
+      },
+      "controlMsPerFrame": {
+        "mean": 0.145,
+        "p95": 0.193,
+        "max": 0.349
+      },
+      "readMsPerFrame": {
+        "mean": 0.095,
+        "p95": 0.115,
+        "max": 0.13
+      },
+      "frameMs": {
+        "mean": 4.062,
+        "p95": 4.956,
+        "max": 5.259
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 18.31,
+      "count": 1,
+      "conscious": true,
+      "solver": "kit",
+      "takeoverMs": 0.276,
+      "stepMs": {
+        "mean": 0.283,
+        "p95": 0.369,
+        "max": 0.395
+      },
+      "controlMsPerFrame": {
+        "mean": 0.01,
+        "p95": 0.013,
+        "max": 0.036
+      },
+      "readMsPerFrame": {
+        "mean": 0.007,
+        "p95": 0.008,
+        "max": 0.009
+      },
+      "frameMs": {
+        "mean": 0.583,
+        "p95": 0.755,
+        "max": 0.804
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 18.31,
+      "count": 1,
+      "conscious": false,
+      "solver": "kit",
+      "takeoverMs": 0.297,
+      "stepMs": {
+        "mean": 0.377,
+        "p95": 0.475,
+        "max": 0.487
+      },
+      "controlMsPerFrame": {
+        "mean": 0.004,
+        "p95": 0.007,
+        "max": 0.012
+      },
+      "readMsPerFrame": {
+        "mean": 0.007,
+        "p95": 0.007,
+        "max": 0.008
+      },
+      "frameMs": {
+        "mean": 0.764,
+        "p95": 0.959,
+        "max": 0.984
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 18.31,
+      "count": 1,
+      "conscious": true,
+      "solver": "light",
+      "takeoverMs": 0.255,
+      "stepMs": {
+        "mean": 0.141,
+        "p95": 0.161,
+        "max": 0.166
+      },
+      "controlMsPerFrame": {
+        "mean": 0.011,
+        "p95": 0.013,
+        "max": 0.034
+      },
+      "readMsPerFrame": {
+        "mean": 0.007,
+        "p95": 0.008,
+        "max": 0.014
+      },
+      "frameMs": {
+        "mean": 0.3,
+        "p95": 0.343,
+        "max": 0.352
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 18.31,
+      "count": 4,
+      "conscious": true,
+      "solver": "kit",
+      "takeoverMs": 0.304,
+      "stepMs": {
+        "mean": 1.032,
+        "p95": 1.434,
+        "max": 1.544
+      },
+      "controlMsPerFrame": {
+        "mean": 0.037,
+        "p95": 0.06,
+        "max": 0.091
+      },
+      "readMsPerFrame": {
+        "mean": 0.024,
+        "p95": 0.028,
+        "max": 0.031
+      },
+      "frameMs": {
+        "mean": 2.126,
+        "p95": 2.925,
+        "max": 3.15
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 18.31,
+      "count": 4,
+      "conscious": false,
+      "solver": "kit",
+      "takeoverMs": 0.168,
+      "stepMs": {
+        "mean": 1.322,
+        "p95": 1.717,
+        "max": 1.926
+      },
+      "controlMsPerFrame": {
+        "mean": 0.016,
+        "p95": 0.025,
+        "max": 0.029
+      },
+      "readMsPerFrame": {
+        "mean": 0.021,
+        "p95": 0.025,
+        "max": 0.031
+      },
+      "frameMs": {
+        "mean": 2.679,
+        "p95": 3.472,
+        "max": 3.891
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 18.31,
+      "count": 4,
+      "conscious": true,
+      "solver": "light",
+      "takeoverMs": 0.201,
+      "stepMs": {
+        "mean": 0.415,
+        "p95": 0.509,
+        "max": 0.556
+      },
+      "controlMsPerFrame": {
+        "mean": 0.033,
+        "p95": 0.055,
+        "max": 0.104
+      },
+      "readMsPerFrame": {
+        "mean": 0.021,
+        "p95": 0.026,
+        "max": 0.03
+      },
+      "frameMs": {
+        "mean": 0.884,
+        "p95": 1.085,
+        "max": 1.24
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 18.31,
+      "count": 8,
+      "conscious": true,
+      "solver": "kit",
+      "takeoverMs": 0.122,
+      "stepMs": {
+        "mean": 1.721,
+        "p95": 2.173,
+        "max": 2.221
+      },
+      "controlMsPerFrame": {
+        "mean": 0.061,
+        "p95": 0.087,
+        "max": 0.144
+      },
+      "readMsPerFrame": {
+        "mean": 0.04,
+        "p95": 0.05,
+        "max": 0.054
+      },
+      "frameMs": {
+        "mean": 3.543,
+        "p95": 4.436,
+        "max": 4.538
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 17.01,
+      "count": 8,
+      "conscious": false,
+      "solver": "kit",
+      "takeoverMs": 0.123,
+      "stepMs": {
+        "mean": 2.678,
+        "p95": 3.354,
+        "max": 3.694
+      },
+      "controlMsPerFrame": {
+        "mean": 0.031,
+        "p95": 0.045,
+        "max": 0.055
+      },
+      "readMsPerFrame": {
+        "mean": 0.041,
+        "p95": 0.049,
+        "max": 0.059
+      },
+      "frameMs": {
+        "mean": 5.43,
+        "p95": 6.811,
+        "max": 7.469
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 17.01,
+      "count": 8,
+      "conscious": true,
+      "solver": "light",
+      "takeoverMs": 0.172,
+      "stepMs": {
+        "mean": 1.279,
+        "p95": 1.642,
+        "max": 1.681
+      },
+      "controlMsPerFrame": {
+        "mean": 0.094,
+        "p95": 0.132,
+        "max": 0.218
+      },
+      "readMsPerFrame": {
+        "mean": 0.061,
+        "p95": 0.071,
+        "max": 0.075
+      },
+      "frameMs": {
+        "mean": 2.713,
+        "p95": 3.442,
+        "max": 3.528
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 17.01,
+      "count": 16,
+      "conscious": true,
+      "solver": "kit",
+      "takeoverMs": 0.141,
+      "stepMs": {
+        "mean": 3.994,
+        "p95": 5.865,
+        "max": 6.239
+      },
+      "controlMsPerFrame": {
+        "mean": 0.148,
+        "p95": 0.225,
+        "max": 0.659
+      },
+      "readMsPerFrame": {
+        "mean": 0.094,
+        "p95": 0.114,
+        "max": 0.117
+      },
+      "frameMs": {
+        "mean": 8.23,
+        "p95": 11.976,
+        "max": 12.968
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 17.01,
+      "count": 16,
+      "conscious": false,
+      "solver": "kit",
+      "takeoverMs": 0.114,
+      "stepMs": {
+        "mean": 6.468,
+        "p95": 8.055,
+        "max": 8.27
+      },
+      "controlMsPerFrame": {
+        "mean": 0.073,
+        "p95": 0.116,
+        "max": 0.125
+      },
+      "readMsPerFrame": {
+        "mean": 0.097,
+        "p95": 0.117,
+        "max": 0.137
+      },
+      "frameMs": {
+        "mean": 13.106,
+        "p95": 16.301,
+        "max": 16.723
+      }
+    },
+    {
+      "sample": 1,
+      "load1": 17.01,
+      "count": 16,
+      "conscious": true,
+      "solver": "light",
+      "takeoverMs": 0.105,
+      "stepMs": {
+        "mean": 1.753,
+        "p95": 2.154,
+        "max": 2.364
+      },
+      "controlMsPerFrame": {
+        "mean": 0.131,
+        "p95": 0.177,
+        "max": 0.276
+      },
+      "readMsPerFrame": {
+        "mean": 0.088,
+        "p95": 0.107,
+        "max": 0.115
+      },
+      "frameMs": {
+        "mean": 3.726,
+        "p95": 4.524,
+        "max": 4.948
+      }
+    }
+  ],
+  "memory": {
+    "rows": [
+      {
+        "dolls": 250,
+        "wasmBytes": 7166696,
+        "jsBytes": 12391568
+      },
+      {
+        "dolls": 500,
+        "wasmBytes": 14332472,
+        "jsBytes": 25099648
+      },
+      {
+        "dolls": 1000,
+        "wasmBytes": 28663424,
+        "jsBytes": 50394016
+      }
+    ],
+    "perDoll": {
+      "wasmBytes": 28662,
+      "jsBytes": 50589
+    },
+    "parts": {
+      "rigidBodies": 16,
+      "joints": 15
+    },
+    "gcExposed": true
+  },
+  "node": "v24.22.0"
+}

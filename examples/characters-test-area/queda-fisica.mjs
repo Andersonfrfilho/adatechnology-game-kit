@@ -62,7 +62,9 @@ const moment = async (fall, moment, note) => {
   const read = await numbers()
   for (const [view, camera] of VIEWS) {
     await run((c) => /** @type {any} */ (window).__testRoom.setDebugCamera(c), camera)
-    await tab.waitForTimeout(250)
+    // the held room still draws, but software GL draws about two frames a second: wait for three frames past the camera change
+    await run(() => { /** @type {any} */ (window).__shotFrame = /** @type {any} */ (window).__testRoom.webgl?.info.render.frame ?? 0 })
+    await tab.waitForFunction(() => { const w = /** @type {any} */ (window); return !w.__testRoom.webgl || w.__testRoom.webgl.info.render.frame >= w.__shotFrame + 3 }, null, { timeout: 30000, polling: 100 })
     const file = `${fall}-${moment}-${view}.png`
     await tab.screenshot({ path: join(out, file) })
     prints.push({ file, note, numbers: read })

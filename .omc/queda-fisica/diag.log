@@ -1,0 +1,251 @@
+== push conscious
+t=0.00 conscious s=0.80 pelvis=(-0.00,0.92,-0.09) head.y=1.59 handL.y=0.85
+t=0.50 conscious s=0.30 pelvis=(0.00,0.12,-0.82) head.y=0.13 handL.y=0.04
+t=1.00 conscious s=0.30 pelvis=(0.00,0.11,-0.89) head.y=0.20 handL.y=0.04
+t=1.50 recovering s=0.72 pelvis=(0.00,0.10,-0.91) head.y=0.15 handL.y=0.15
+t=2.00 recovering s=0.90 pelvis=(0.00,0.10,-0.91) head.y=0.13 handL.y=0.30
+t=2.50 clip s=0.90 pelvis=(0.00,0.17,-0.91) head.y=0.55 handL.y=0.57
+t=3.00 clip s=0.90 pelvis=(0.00,0.20,-0.91) head.y=0.84 handL.y=0.35
+t=3.50 clip s=0.90 pelvis=(0.00,0.23,-0.94) head.y=0.82 handL.y=0.26
+t=4.00 clip s=0.90 pelvis=(0.00,0.55,-0.94) head.y=0.99 handL.y=0.35
+t=4.50 clip s=0.90 pelvis=(0.00,0.72,-0.82) head.y=1.05 handL.y=0.41
+t=5.00 clip s=0.90 pelvis=(0.00,0.89,-0.71) head.y=1.50 handL.y=0.76
+t=5.50 clip s=0.90 pelvis=(0.00,0.93,-0.59) head.y=1.61 handL.y=0.84
+end standing {"clip":"knockout_get_up_back","pelvisErrorDeg":1.4308148692705929,"pelvisClip":"knockout_get_up_back","candidates":{"knockout_get_up_back":{"pelvis":1.4308148692705929,"pose":42.72936639040569},"get_up":{"pelvis":171.41025032584196,"pose":147.5968601888106},"shove_get_up_forward":{"pelvis":178.41483047475523,"pose":129.65793473855032},"shove_get_up_back":{"pelvis":66.58801110905813,"pose":63.929470115620866}},"trackDeg":11.714933422888977,"takeoverDeg":0,"handoffMeanDeg":7.554251303423145,"handoffMaxDeg":14.918405330797219,"handoffGapM":0.014196430935370666,"jumpDeg":{"conscious":34.33632501601258,"recovering":12.54569179699766,"blending":2.5680991475442223,"clip":2.8514474253935727,"standing":0},"headTouchSpeed":2.156462959326552,"handsFirst":true,"restAt":1.1583333333333317,"standAt":5.775000000000077}
+== push limp
+t=0.00 unconscious s=0.00 pelvis=(-0.00,0.93,-0.05) head.y=1.58 handL.y=0.85
+t=0.50 unconscious s=0.00 pelvis=(0.00,0.30,-0.92) head.y=0.09 handL.y=0.09
+t=1.00 unconscious s=0.00 pelvis=(0.01,0.39,-1.06) head.y=0.09 handL.y=0.06
+t=1.50 unconscious s=0.00 pelvis=(0.00,0.21,-1.09) head.y=0.09 handL.y=0.12
+t=2.00 unconscious s=0.00 pelvis=(-0.01,0.08,-1.07) head.y=0.09 handL.y=0.17
+t=2.50 unconscious s=0.00 pelvis=(-0.01,0.08,-1.07) head.y=0.09 handL.y=0.17
+t=3.00 unconscious s=0.00 pelvis=(-0.01,0.08,-1.07) head.y=0.09 handL.y=0.17
+t=3.50 recovering s=0.57 pelvis=(-0.01,0.11,-1.03) head.y=0.13 handL.y=0.33
+t=4.00 recovering s=0.90 pelvis=(-0.01,0.10,-1.07) head.y=0.13 handL.y=0.37
+t=4.50 clip s=0.90 pelvis=(-0.01,0.15,-1.08) head.y=0.44 handL.y=0.54
+t=5.00 clip s=0.90 pelvis=(-0.01,0.21,-1.08) head.y=0.86 handL.y=0.41
+t=5.50 clip s=0.90 pelvis=(-0.01,0.21,-1.09) head.y=0.80 handL.y=0.26
+t=6.00 clip s=0.90 pelvis=(-0.01,0.49,-1.13) head.y=0.97 handL.y=0.33
+t=6.50 clip s=0.90 pelvis=(-0.01,0.71,-0.99) head.y=1.04 handL.y=0.41
+t=7.00 clip s=0.90 pelvis=(-0.01,0.87,-0.91) head.y=1.43 handL.y=0.71
+t=7.50 clip s=0.90 pelvis=(-0.01,0.93,-0.75) head.y=1.61 handL.y=0.84
+end standing {"clip":"knockout_get_up_back","pelvisErrorDeg":28.336736323794472,"pelvisClip":"knockout_get_up_back","candidates":{"knockout_get_up_back":{"pelvis":28.336736323794472,"pose":44.429990286769545},"get_up":{"pelvis":144.5047081911168,"pose":158.5033043368243},"shove_get_up_forward":{"pelvis":154.67961960302634,"pose":148.32315215655666},"shove_get_up_back":{"pelvis":39.6824936756706,"pose":72.21974577142358}},"trackDeg":0,"takeoverDeg":0,"handoffMeanDeg":4.382186727647993,"handoffMaxDeg":9.002721680292245,"handoffGapM":0.014845634720795697,"jumpDeg":{"unconscious":31.83953197463444,"recovering":19.602120238232043,"blending":2.924424252576003,"clip":2.6048023822740496,"standing":0},"headTouchSpeed":5.596773902640405,"handsFirst":false,"restAt":2.2249999999999948,"standAt":7.85000000000018}
+== push forward conscious
+t=0.00 conscious s=0.80 pelvis=(-0.00,0.93,0.04) head.y=1.58 handL.y=0.85
+t=0.50 conscious s=0.80 pelvis=(0.00,0.49,1.27) head.y=0.37 handL.y=0.05
+t=1.00 conscious s=0.30 pelvis=(0.00,0.17,1.63) head.y=0.09 handL.y=0.03
+t=1.50 recovering s=0.60 pelvis=(0.00,0.16,1.63) head.y=0.09 handL.y=0.03
+t=2.00 recovering s=0.90 pelvis=(0.00,0.16,1.63) head.y=0.09 handL.y=0.03
+t=2.50 clip s=0.90 pelvis=(0.00,0.34,1.53) head.y=0.53 handL.y=0.02
+t=3.00 clip s=0.90 pelvis=(0.00,0.41,1.32) head.y=0.59 handL.y=0.02
+t=3.50 clip s=0.90 pelvis=(0.00,0.48,1.33) head.y=0.60 handL.y=0.02
+t=4.00 clip s=0.90 pelvis=(0.00,0.47,1.31) head.y=1.05 handL.y=0.34
+t=4.50 clip s=0.90 pelvis=(0.00,0.57,1.20) head.y=1.24 handL.y=0.50
+t=5.00 clip s=0.90 pelvis=(0.00,0.76,0.54) head.y=1.17 handL.y=0.50
+t=5.50 clip s=0.90 pelvis=(0.00,0.80,0.45) head.y=1.27 handL.y=0.58
+t=6.00 clip s=0.90 pelvis=(0.00,0.93,0.63) head.y=1.61 handL.y=0.84
+end standing {"clip":"get_up","pelvisErrorDeg":2.6906564282254677,"pelvisClip":"get_up","candidates":{"knockout_get_up_back":{"pelvis":175.50906676190522,"pose":159.22769350382706},"get_up":{"pelvis":2.6906564282254677,"pose":51.161165067616686},"shove_get_up_forward":{"pelvis":7.503719126683173,"pose":59.05183412786213},"shove_get_up_back":{"pelvis":107.4983203417021,"pose":117.71114735421351}},"trackDeg":11.375466502123476,"takeoverDeg":0,"handoffMeanDeg":50.392004384827665,"handoffMaxDeg":171.10099262798295,"handoffGapM":0.04239553930557352,"jumpDeg":{"conscious":21.53561320784704,"recovering":3.168145037460289,"blending":11.088128357091085,"clip":3.955232465187462,"standing":0.01603585355872321},"headTouchSpeed":3.0669620549694283,"handsFirst":true,"restAt":1.2166666666666648,"standAt":6.133333333333428}
+== push forward limp
+t=0.00 unconscious s=0.00 pelvis=(-0.00,0.93,0.04) head.y=1.57 handL.y=0.86
+t=0.50 unconscious s=0.00 pelvis=(0.00,0.27,1.15) head.y=0.09 handL.y=0.56
+t=1.00 unconscious s=0.00 pelvis=(0.00,0.33,1.20) head.y=0.09 handL.y=0.21
+t=1.50 unconscious s=0.00 pelvis=(0.00,0.32,1.20) head.y=0.09 handL.y=0.03
+t=2.00 unconscious s=0.00 pelvis=(0.00,0.32,1.20) head.y=0.09 handL.y=0.03
+t=2.50 unconscious s=0.00 pelvis=(0.00,0.32,1.20) head.y=0.09 handL.y=0.03
+t=3.00 recovering s=0.52 pelvis=(0.00,0.11,1.24) head.y=0.16 handL.y=0.06
+t=3.50 recovering s=0.90 pelvis=(-0.00,0.11,1.19) head.y=0.30 handL.y=0.03
+t=4.00 clip s=0.90 pelvis=(-0.00,0.31,1.11) head.y=0.50 handL.y=0.02
+t=4.50 clip s=0.90 pelvis=(-0.01,0.41,0.88) head.y=0.59 handL.y=0.02
+t=5.00 clip s=0.90 pelvis=(-0.01,0.48,0.89) head.y=0.59 handL.y=0.02
+t=5.50 clip s=0.90 pelvis=(-0.01,0.47,0.87) head.y=1.00 handL.y=0.31
+t=6.00 clip s=0.90 pelvis=(-0.01,0.54,0.79) head.y=1.21 handL.y=0.47
+t=6.50 clip s=0.90 pelvis=(-0.04,0.77,0.15) head.y=1.21 handL.y=0.53
+t=7.00 clip s=0.90 pelvis=(-0.04,0.78,-0.01) head.y=1.22 handL.y=0.55
+t=7.50 clip s=0.90 pelvis=(-0.04,0.93,0.18) head.y=1.61 handL.y=0.84
+end standing {"clip":"get_up","pelvisErrorDeg":5.71795201915597,"pelvisClip":"shove_get_up_forward","candidates":{"knockout_get_up_back":{"pelvis":178.55942400288794,"pose":151.75900516536655},"get_up":{"pelvis":5.71795201915597,"pose":59.923139838318484},"shove_get_up_forward":{"pelvis":4.456890796315435,"pose":64.7876978594985},"shove_get_up_back":{"pelvis":110.54021588249338,"pose":126.57989911391962}},"trackDeg":0,"takeoverDeg":0,"handoffMeanDeg":7.346656003912102,"handoffMaxDeg":22.614448553919882,"handoffGapM":0.013252434286704126,"jumpDeg":{"unconscious":41.57520822048445,"recovering":22.102974698373043,"blending":4.37104748045607,"clip":4.829528834356603,"standing":0.0000017075472925031877},"headTouchSpeed":5.200355263975428,"handsFirst":false,"restAt":1.7499999999999962,"standAt":7.675000000000171}
+== push side conscious
+t=0.00 conscious s=0.80 pelvis=(0.04,0.93,-0.02) head.y=1.59 handL.y=0.82
+t=0.50 conscious s=0.30 pelvis=(1.20,0.18,-0.24) head.y=0.33 handL.y=0.07
+t=1.00 conscious s=0.30 pelvis=(1.29,0.13,-0.38) head.y=0.11 handL.y=0.04
+t=1.50 conscious s=0.30 pelvis=(1.28,0.10,-0.41) head.y=0.12 handL.y=0.05
+t=2.00 conscious s=0.30 pelvis=(1.28,0.10,-0.41) head.y=0.12 handL.y=0.05
+t=2.50 conscious s=0.30 pelvis=(1.28,0.10,-0.41) head.y=0.12 handL.y=0.06
+t=3.00 recovering s=0.22 pelvis=(1.28,0.10,-0.41) head.y=0.11 handL.y=0.06
+t=3.50 recovering s=0.90 pelvis=(1.27,0.10,-0.35) head.y=0.13 handL.y=0.45
+t=4.00 blending s=0.90 pelvis=(1.28,0.11,-0.35) head.y=0.19 handL.y=0.42
+t=4.50 clip s=0.90 pelvis=(1.28,0.21,-0.35) head.y=0.82 handL.y=0.53
+t=5.00 clip s=0.90 pelvis=(1.28,0.18,-0.35) head.y=0.78 handL.y=0.25
+t=5.50 clip s=0.90 pelvis=(1.33,0.37,-0.38) head.y=0.91 handL.y=0.29
+t=6.00 clip s=0.90 pelvis=(1.23,0.68,-0.32) head.y=1.04 handL.y=0.39
+t=6.50 clip s=0.90 pelvis=(1.18,0.79,-0.29) head.y=1.25 handL.y=0.56
+t=7.00 clip s=0.90 pelvis=(1.03,0.93,-0.20) head.y=1.60 handL.y=0.84
+t=7.50 clip s=0.90 pelvis=(1.00,0.93,-0.18) head.y=1.61 handL.y=0.84
+end standing {"clip":"knockout_get_up_back","pelvisErrorDeg":11.973392260527463,"pelvisClip":"knockout_get_up_back","candidates":{"knockout_get_up_back":{"pelvis":11.973392260527463,"pose":37.91039947019555},"get_up":{"pelvis":160.8679990671953,"pose":156.6759131156925},"shove_get_up_forward":{"pelvis":171.0429183486923,"pose":141.51995838235842},"shove_get_up_back":{"pelvis":56.045755196533634,"pose":72.38246428530668}},"trackDeg":7.632838061158311,"takeoverDeg":0,"handoffMeanDeg":9.036528625593425,"handoffMaxDeg":20.99231708822628,"handoffGapM":0.01387956519058628,"jumpDeg":{"conscious":30.659441951285768,"recovering":20.477013623811914,"blending":2.779595160146141,"clip":3.0642091277441903,"standing":0},"headTouchSpeed":1.4299157142782783,"handsFirst":true,"restAt":2.9083333333333257,"standAt":7.525000000000164}
+== push side limp
+t=0.00 unconscious s=0.00 pelvis=(0.03,0.94,-0.00) head.y=1.58 handL.y=0.83
+t=0.50 unconscious s=0.00 pelvis=(1.30,0.27,-0.01) head.y=0.43 handL.y=0.03
+t=1.00 unconscious s=0.00 pelvis=(1.55,0.25,0.14) head.y=0.10 handL.y=0.03
+t=1.50 unconscious s=0.00 pelvis=(1.55,0.19,0.22) head.y=0.10 handL.y=0.03
+t=2.00 unconscious s=0.00 pelvis=(1.55,0.17,0.24) head.y=0.10 handL.y=0.03
+t=2.50 unconscious s=0.00 pelvis=(1.55,0.14,0.25) head.y=0.10 handL.y=0.03
+t=3.00 unconscious s=0.00 pelvis=(1.55,0.14,0.25) head.y=0.10 handL.y=0.03
+t=3.50 unconscious s=0.00 pelvis=(1.55,0.14,0.25) head.y=0.10 handL.y=0.03
+t=4.00 recovering s=0.75 pelvis=(1.54,0.17,0.17) head.y=0.13 handL.y=0.03
+t=4.50 recovering s=0.90 pelvis=(1.49,0.12,0.29) head.y=0.18 handL.y=0.05
+t=5.00 clip s=0.90 pelvis=(1.34,0.38,0.28) head.y=0.57 handL.y=0.02
+t=5.50 clip s=0.90 pelvis=(1.17,0.40,0.30) head.y=0.59 handL.y=0.02
+t=6.00 clip s=0.90 pelvis=(1.18,0.47,0.30) head.y=0.60 handL.y=0.02
+t=6.50 clip s=0.90 pelvis=(1.15,0.47,0.30) head.y=1.11 handL.y=0.39
+t=7.00 clip s=0.90 pelvis=(0.99,0.63,0.31) head.y=1.29 handL.y=0.54
+t=7.50 clip s=0.90 pelvis=(0.33,0.74,0.37) head.y=1.10 handL.y=0.45
+t=8.00 clip s=0.90 pelvis=(0.33,0.84,0.37) head.y=1.37 handL.y=0.65
+t=8.50 clip s=0.90 pelvis=(0.50,0.93,0.36) head.y=1.61 handL.y=0.84
+end standing {"clip":"get_up","pelvisErrorDeg":15.32929206017485,"pelvisClip":"shove_get_up_forward","candidates":{"knockout_get_up_back":{"pelvis":167.0008235314841,"pose":147.22349157198076},"get_up":{"pelvis":15.32929206017485,"pose":73.0901470785135},"shove_get_up_forward":{"pelvis":13.08933035309476,"pose":84.5859683752529},"shove_get_up_back":{"pelvis":112.47213285766917,"pose":130.14217799823666}},"trackDeg":0,"takeoverDeg":0,"handoffMeanDeg":45.3245134457166,"handoffMaxDeg":149.3081430092716,"handoffGapM":0.00227927728823632,"jumpDeg":{"unconscious":38.95323707810828,"recovering":22.25048915327127,"blending":9.719516070345477,"clip":8.277908066256945,"standing":0},"headTouchSpeed":3.024365085513054,"handsFirst":true,"restAt":1.7083333333333297,"standAt":8.558333333333488}
+== blast
+t=0.00 unconscious s=0.00 pelvis=(0.00,0.94,0.05) head.y=1.61 handL.y=0.85
+t=0.50 unconscious s=0.00 pelvis=(0.00,0.26,1.37) head.y=0.85 handL.y=0.09
+t=1.00 unconscious s=0.00 pelvis=(0.00,0.12,1.75) head.y=0.10 handL.y=0.03
+t=1.50 unconscious s=0.00 pelvis=(0.00,0.12,1.75) head.y=0.10 handL.y=0.03
+t=2.00 unconscious s=0.00 pelvis=(0.00,0.12,1.75) head.y=0.10 handL.y=0.03
+t=2.50 recovering s=0.43 pelvis=(0.00,0.11,1.74) head.y=0.16 handL.y=0.06
+t=3.00 recovering s=0.90 pelvis=(0.01,0.12,1.65) head.y=0.20 handL.y=0.05
+t=3.50 clip s=0.90 pelvis=(0.01,0.28,1.50) head.y=0.47 handL.y=0.02
+t=4.00 clip s=0.90 pelvis=(-0.01,0.41,1.26) head.y=0.59 handL.y=0.02
+t=4.50 clip s=0.90 pelvis=(-0.01,0.48,1.26) head.y=0.59 handL.y=0.02
+t=5.00 clip s=0.90 pelvis=(-0.01,0.47,1.25) head.y=0.94 handL.y=0.26
+t=5.50 clip s=0.90 pelvis=(-0.01,0.51,1.18) head.y=1.19 handL.y=0.45
+t=6.00 clip s=0.90 pelvis=(-0.05,0.78,0.59) head.y=1.24 handL.y=0.56
+t=6.50 clip s=0.90 pelvis=(-0.07,0.77,0.36) head.y=1.17 handL.y=0.51
+t=7.00 clip s=0.90 pelvis=(-0.05,0.93,0.54) head.y=1.60 handL.y=0.84
+end standing {"clip":"get_up","pelvisErrorDeg":14.302952195262456,"pelvisClip":"shove_get_up_forward","candidates":{"knockout_get_up_back":{"pelvis":172.85554436387838,"pose":141.52342213503036},"get_up":{"pelvis":14.302952195262456,"pose":54.53258474532608},"shove_get_up_forward":{"pelvis":4.12792284836868,"pose":70.30225216082275},"shove_get_up_back":{"pelvis":119.12522559335278,"pose":139.55343764449398}},"trackDeg":0,"takeoverDeg":0,"handoffMeanDeg":15.78694879357208,"handoffMaxDeg":68.61176430039326,"handoffGapM":0.02002889950513559,"jumpDeg":{"unconscious":30.956009039068448,"recovering":13.174810093267732,"blending":5.761901256238445,"clip":4.6785885257599995,"standing":0.01603585364963567},"headTouchSpeed":3.4462848446774363,"handsFirst":true,"restAt":1.2916666666666645,"standAt":7.216666666666815}
+== light push conscious
+t=0.00 conscious s=0.80 pelvis=(-0.00,0.92,-0.09) head.y=1.59 handL.y=0.84
+t=0.50 conscious s=0.30 pelvis=(0.00,0.12,-0.82) head.y=0.13 handL.y=0.04
+t=1.00 conscious s=0.30 pelvis=(0.00,0.11,-0.88) head.y=0.20 handL.y=0.04
+t=1.50 recovering s=0.83 pelvis=(0.00,0.10,-0.90) head.y=0.14 handL.y=0.26
+t=2.00 blending s=0.90 pelvis=(0.00,0.11,-0.90) head.y=0.14 handL.y=0.33
+t=2.50 clip s=0.90 pelvis=(0.00,0.18,-0.90) head.y=0.63 handL.y=0.58
+t=3.00 clip s=0.90 pelvis=(0.00,0.19,-0.90) head.y=0.82 handL.y=0.32
+t=3.50 clip s=0.90 pelvis=(0.00,0.26,-0.94) head.y=0.84 handL.y=0.26
+t=4.00 clip s=0.90 pelvis=(0.00,0.58,-0.92) head.y=1.01 handL.y=0.36
+t=4.50 clip s=0.90 pelvis=(0.00,0.73,-0.81) head.y=1.07 handL.y=0.43
+t=5.00 clip s=0.90 pelvis=(0.00,0.91,-0.68) head.y=1.54 handL.y=0.79
+t=5.50 clip s=0.90 pelvis=(0.00,0.93,-0.58) head.y=1.61 handL.y=0.84
+end standing {"clip":"knockout_get_up_back","pelvisErrorDeg":1.2363747383518682,"pelvisClip":"knockout_get_up_back","candidates":{"knockout_get_up_back":{"pelvis":1.2363747383518682,"pose":43.151634862874324},"get_up":{"pelvis":171.6042407245958,"pose":147.98264661637165},"shove_get_up_forward":{"pelvis":178.22083971817398,"pose":130.19519868043278},"shove_get_up_back":{"pelvis":66.78199548309945,"pose":64.11539748059602}},"trackDeg":11.679192782597841,"takeoverDeg":0,"handoffMeanDeg":7.660439750249992,"handoffMaxDeg":15.226490081177277,"handoffGapM":0.014005144392876534,"jumpDeg":{"conscious":32.42861573659196,"recovering":14.047369919104703,"blending":2.717865249330551,"clip":2.5985450165035,"standing":0.0000017075472925031877},"headTouchSpeed":2.166405807328567,"handsFirst":true,"restAt":1.0999999999999985,"standAt":5.7166666666667405}
+== light push limp
+t=0.00 unconscious s=0.00 pelvis=(-0.00,0.93,-0.05) head.y=1.59 handL.y=0.85
+t=0.50 unconscious s=0.00 pelvis=(-0.00,0.30,-0.93) head.y=0.09 handL.y=0.08
+t=1.00 unconscious s=0.00 pelvis=(-0.08,0.33,-1.11) head.y=0.09 handL.y=0.06
+t=1.50 unconscious s=0.00 pelvis=(-0.24,0.11,-1.10) head.y=0.09 handL.y=0.13
+t=2.00 unconscious s=0.00 pelvis=(-0.24,0.10,-1.10) head.y=0.09 handL.y=0.17
+t=2.50 unconscious s=0.00 pelvis=(-0.24,0.09,-1.10) head.y=0.09 handL.y=0.20
+t=3.00 recovering s=0.58 pelvis=(-0.15,0.11,-1.03) head.y=0.12 handL.y=0.45
+t=3.50 recovering s=0.90 pelvis=(-0.06,0.11,-1.05) head.y=0.13 handL.y=0.32
+t=4.00 clip s=0.90 pelvis=(-0.07,0.15,-1.06) head.y=0.45 handL.y=0.55
+t=4.50 clip s=0.90 pelvis=(-0.07,0.20,-1.06) head.y=0.86 handL.y=0.40
+t=5.00 clip s=0.90 pelvis=(-0.07,0.21,-1.07) head.y=0.80 handL.y=0.26
+t=5.50 clip s=0.90 pelvis=(-0.07,0.50,-1.11) head.y=0.97 handL.y=0.33
+t=6.00 clip s=0.90 pelvis=(-0.07,0.71,-0.97) head.y=1.04 handL.y=0.41
+t=6.50 clip s=0.90 pelvis=(-0.07,0.87,-0.88) head.y=1.44 handL.y=0.71
+t=7.00 clip s=0.90 pelvis=(-0.07,0.93,-0.73) head.y=1.61 handL.y=0.84
+end standing {"clip":"knockout_get_up_back","pelvisErrorDeg":20.52438335881065,"pelvisClip":"knockout_get_up_back","candidates":{"knockout_get_up_back":{"pelvis":20.52438335881065,"pose":59.70169334498683},"get_up":{"pelvis":152.3459180552696,"pose":157.3369428078055},"shove_get_up_forward":{"pelvis":162.4731731913515,"pose":147.51867255920095},"shove_get_up_back":{"pelvis":47.62995138062943,"pose":88.45219804196083}},"trackDeg":0,"takeoverDeg":0,"handoffMeanDeg":6.906444835599135,"handoffMaxDeg":10.278764970613844,"handoffGapM":0.010331107214883284,"jumpDeg":{"unconscious":33.402567689460575,"recovering":20.81475641583771,"blending":2.965412983010338,"clip":3.2479639415086674,"standing":0.0000017075472925031877},"headTouchSpeed":5.333356233227556,"handsFirst":false,"restAt":1.716666666666663,"standAt":7.341666666666821}
+== light blast
+t=0.00 unconscious s=0.00 pelvis=(0.00,0.94,0.05) head.y=1.61 handL.y=0.85
+t=0.50 unconscious s=0.00 pelvis=(0.00,0.25,1.38) head.y=0.85 handL.y=0.10
+t=1.00 unconscious s=0.00 pelvis=(0.00,0.12,1.81) head.y=0.10 handL.y=0.03
+t=1.50 unconscious s=0.00 pelvis=(0.00,0.11,1.81) head.y=0.10 handL.y=0.03
+t=2.00 unconscious s=0.00 pelvis=(0.00,0.11,1.81) head.y=0.10 handL.y=0.03
+t=2.50 recovering s=0.40 pelvis=(0.00,0.12,1.80) head.y=0.14 handL.y=0.05
+t=3.00 recovering s=0.90 pelvis=(0.00,0.11,1.69) head.y=0.20 handL.y=0.00
+t=3.50 blending s=0.90 pelvis=(-0.01,0.26,1.52) head.y=0.45 handL.y=0.02
+t=4.00 clip s=0.90 pelvis=(-0.00,0.41,1.26) head.y=0.59 handL.y=0.02
+t=4.50 clip s=0.90 pelvis=(-0.00,0.48,1.27) head.y=0.59 handL.y=0.02
+t=5.00 clip s=0.90 pelvis=(-0.00,0.47,1.25) head.y=0.92 handL.y=0.25
+t=5.50 clip s=0.90 pelvis=(-0.00,0.50,1.19) head.y=1.18 handL.y=0.44
+t=6.00 clip s=0.90 pelvis=(0.01,0.78,0.61) head.y=1.26 handL.y=0.57
+t=6.50 clip s=0.90 pelvis=(0.01,0.76,0.36) head.y=1.16 handL.y=0.49
+t=7.00 clip s=0.90 pelvis=(0.01,0.93,0.54) head.y=1.60 handL.y=0.83
+end standing {"clip":"get_up","pelvisErrorDeg":12.058372474512128,"pelvisClip":"shove_get_up_forward","candidates":{"knockout_get_up_back":{"pelvis":175.1000947434733,"pose":143.93609841026543},"get_up":{"pelvis":12.058372474512128,"pose":56.46592535510439},"shove_get_up_forward":{"pelvis":1.8830525970948686,"pose":71.19300904919801},"shove_get_up_back":{"pelvis":116.88067372013717,"pose":140.86717735691968}},"trackDeg":0,"takeoverDeg":0,"handoffMeanDeg":6.6534088693249736,"handoffMaxDeg":22.703270778867896,"handoffGapM":0.011380720332083288,"jumpDeg":{"unconscious":27.47473415687191,"recovering":20.500968792454746,"blending":4.533387303542415,"clip":4.084227982405397,"standing":0.01603585355872321},"headTouchSpeed":2.9334429914351787,"handsFirst":true,"restAt":1.3083333333333311,"standAt":7.233333333333483}
+== sweep back s=0.4 f=10
+t=0.00 conscious s=0.40 pelvis=(-0.00,0.93,-0.05) head.y=1.58 handL.y=0.85
+t=0.50 conscious s=0.30 pelvis=(0.00,0.21,-0.92) head.y=0.09 handL.y=0.08
+t=1.00 conscious s=0.30 pelvis=(-0.02,0.09,-1.04) head.y=0.10 handL.y=0.04
+t=1.50 recovering s=0.32 pelvis=(-0.02,0.09,-1.04) head.y=0.12 handL.y=0.04
+t=2.00 recovering s=0.90 pelvis=(-0.03,0.10,-1.04) head.y=0.11 handL.y=0.07
+t=2.50 blending s=0.90 pelvis=(-0.03,0.12,-1.04) head.y=0.24 handL.y=0.40
+t=3.00 clip s=0.90 pelvis=(-0.03,0.21,-1.04) head.y=0.84 handL.y=0.50
+t=3.50 clip s=0.90 pelvis=(-0.03,0.18,-1.04) head.y=0.79 handL.y=0.25
+t=4.00 clip s=0.90 pelvis=(-0.03,0.40,-1.10) head.y=0.93 handL.y=0.30
+t=4.50 clip s=0.90 pelvis=(-0.03,0.69,-0.97) head.y=1.04 handL.y=0.40
+t=5.00 clip s=0.90 pelvis=(-0.03,0.82,-0.91) head.y=1.30 handL.y=0.61
+t=5.50 clip s=0.90 pelvis=(-0.03,0.93,-0.74) head.y=1.61 handL.y=0.84
+end standing {"clip":"knockout_get_up_back","pelvisErrorDeg":20.6826348923816,"pelvisClip":"knockout_get_up_back","candidates":{"knockout_get_up_back":{"pelvis":20.6826348923816,"pose":43.47998561936402},"get_up":{"pelvis":152.15877959217462,"pose":159.31938683637537},"shove_get_up_forward":{"pelvis":162.33369904551864,"pose":138.0321691870751},"shove_get_up_back":{"pelvis":47.33653185782872,"pose":71.43852053312351}},"trackDeg":25.27592152235416,"takeoverDeg":0,"handoffMeanDeg":23.015146607375517,"handoffMaxDeg":65.4850304375045,"handoffGapM":0.017113833971293874,"jumpDeg":{"conscious":33.12361621050281,"recovering":8.27302998931218,"blending":3.603749435434326,"clip":3.495792235205261,"standing":0},"headTouchSpeed":5.6941201615891694,"handsFirst":false,"restAt":1.358333333333331,"standAt":5.975000000000087}
+== sweep back s=0.4 f=25
+t=0.00 conscious s=0.40 pelvis=(-0.00,0.93,-0.07) head.y=1.58 handL.y=0.85
+t=0.50 conscious s=0.30 pelvis=(0.00,0.10,-0.86) head.y=0.19 handL.y=0.06
+t=1.00 conscious s=0.30 pelvis=(0.00,0.11,-0.92) head.y=0.20 handL.y=0.04
+t=1.50 recovering s=0.60 pelvis=(-0.00,0.10,-0.94) head.y=0.15 handL.y=0.09
+t=2.00 recovering s=0.90 pelvis=(-0.00,0.10,-0.93) head.y=0.13 handL.y=0.29
+t=2.50 clip s=0.90 pelvis=(-0.00,0.15,-0.93) head.y=0.46 handL.y=0.55
+t=3.00 clip s=0.90 pelvis=(-0.00,0.20,-0.93) head.y=0.85 handL.y=0.39
+t=3.50 clip s=0.90 pelvis=(-0.00,0.21,-0.95) head.y=0.80 handL.y=0.26
+t=4.00 clip s=0.90 pelvis=(-0.00,0.51,-0.98) head.y=0.98 handL.y=0.33
+t=4.50 clip s=0.90 pelvis=(-0.00,0.71,-0.85) head.y=1.04 handL.y=0.41
+t=5.00 clip s=0.90 pelvis=(-0.00,0.87,-0.76) head.y=1.45 handL.y=0.72
+t=5.50 clip s=0.90 pelvis=(-0.00,0.93,-0.61) head.y=1.61 handL.y=0.84
+end standing {"clip":"knockout_get_up_back","pelvisErrorDeg":0.6240506694158722,"pelvisClip":"knockout_get_up_back","candidates":{"knockout_get_up_back":{"pelvis":0.6240506694158722,"pose":40.97580708585828},"get_up":{"pelvis":172.21699522278325,"pose":146.12892689955214},"shove_get_up_forward":{"pelvis":177.60808568468664,"pose":127.89774697026456},"shove_get_up_back":{"pelvis":67.39475992361426,"pose":64.22260957876567}},"trackDeg":17.847351558295927,"takeoverDeg":0,"handoffMeanDeg":7.443174060917896,"handoffMaxDeg":14.46920338741565,"handoffGapM":0.014277678472917277,"jumpDeg":{"conscious":34.41205948952911,"recovering":12.893394532538528,"blending":2.7045536292318078,"clip":2.598545016502939,"standing":0},"headTouchSpeed":5.455332451971629,"handsFirst":false,"restAt":1.2166666666666648,"standAt":5.833333333333413}
+== sweep back s=0.4 f=40
+t=0.00 conscious s=0.40 pelvis=(0.00,0.93,-0.08) head.y=1.58 handL.y=0.85
+t=0.50 conscious s=0.30 pelvis=(0.00,0.11,-0.86) head.y=0.21 handL.y=0.06
+t=1.00 conscious s=0.30 pelvis=(0.00,0.10,-0.87) head.y=0.41 handL.y=0.03
+t=1.50 recovering s=0.15 pelvis=(0.00,0.10,-0.88) head.y=0.38 handL.y=0.03
+t=2.00 recovering s=0.90 pelvis=(0.00,0.15,-0.88) head.y=0.70 handL.y=0.05
+t=2.50 blending s=0.90 pelvis=(0.00,0.15,-0.88) head.y=0.77 handL.y=0.09
+t=3.00 clip s=0.90 pelvis=(0.00,0.20,-0.88) head.y=0.81 handL.y=0.25
+t=3.50 clip s=0.90 pelvis=(0.00,0.36,-0.95) head.y=0.90 handL.y=0.29
+t=4.00 clip s=0.90 pelvis=(0.00,0.71,-0.80) head.y=1.04 handL.y=0.41
+t=4.50 clip s=0.90 pelvis=(0.00,0.92,-0.64) head.y=1.57 handL.y=0.81
+end standing {"clip":"shove_get_up_back","pelvisErrorDeg":59.16264076226151,"pelvisClip":"knockout_get_up_back","candidates":{"knockout_get_up_back":{"pelvis":8.856448165820009,"pose":52.49705524297349},"get_up":{"pelvis":163.9848880145283,"pose":134.6959718686269},"shove_get_up_forward":{"pelvis":174.15980751249873,"pose":115.81159299835801},"shove_get_up_back":{"pelvis":59.16264076226151,"pose":48.911683480165976}},"trackDeg":15.511271701529596,"takeoverDeg":0,"handoffMeanDeg":13.302405708794092,"handoffMaxDeg":20.739226455687188,"handoffGapM":0.029767452172414124,"jumpDeg":{"conscious":37.0636517923034,"recovering":9.580032095576707,"blending":3.9888332262198416,"clip":4.480362066036255,"standing":0},"headTouchSpeed":5.569029620664055,"handsFirst":false,"restAt":1.441666666666664,"standAt":4.9583333333333695}
+== sweep back s=0.8 f=10
+t=0.00 conscious s=0.80 pelvis=(-0.00,0.93,-0.06) head.y=1.59 handL.y=0.85
+t=0.50 conscious s=0.30 pelvis=(-0.00,0.10,-0.86) head.y=0.12 handL.y=0.09
+t=1.00 conscious s=0.30 pelvis=(-0.00,0.09,-0.87) head.y=0.10 handL.y=0.05
+t=1.50 recovering s=0.55 pelvis=(0.00,0.10,-0.88) head.y=0.13 handL.y=0.05
+t=2.00 recovering s=0.90 pelvis=(-0.00,0.10,-0.87) head.y=0.11 handL.y=0.09
+t=2.50 clip s=0.90 pelvis=(-0.00,0.15,-0.87) head.y=0.42 handL.y=0.54
+t=3.00 clip s=0.90 pelvis=(-0.00,0.21,-0.87) head.y=0.86 handL.y=0.41
+t=3.50 clip s=0.90 pelvis=(-0.00,0.20,-0.88) head.y=0.80 handL.y=0.26
+t=4.00 clip s=0.90 pelvis=(-0.00,0.49,-0.92) head.y=0.97 handL.y=0.33
+t=4.50 clip s=0.90 pelvis=(-0.00,0.71,-0.78) head.y=1.04 handL.y=0.41
+t=5.00 clip s=0.90 pelvis=(-0.00,0.86,-0.70) head.y=1.43 handL.y=0.70
+t=5.50 clip s=0.90 pelvis=(-0.00,0.93,-0.55) head.y=1.61 handL.y=0.84
+end standing {"clip":"knockout_get_up_back","pelvisErrorDeg":19.33963260528914,"pelvisClip":"knockout_get_up_back","candidates":{"knockout_get_up_back":{"pelvis":19.33963260528914,"pose":42.38042861427711},"get_up":{"pelvis":153.50184000198956,"pose":163.95554942792992},"shove_get_up_forward":{"pelvis":163.67675844073278,"pose":144.64230393773815},"shove_get_up_back":{"pelvis":48.67961262971636,"pose":73.08595218098715}},"trackDeg":20.449796088254132,"takeoverDeg":0,"handoffMeanDeg":23.23123756502518,"handoffMaxDeg":67.98970866777113,"handoffGapM":0.017431861563456066,"jumpDeg":{"conscious":34.58371189077797,"recovering":8.978709108178672,"blending":3.7224697472831005,"clip":3.2512127614960638,"standing":0.0000017075472925031877},"headTouchSpeed":6.060169851085629,"handsFirst":false,"restAt":1.2416666666666647,"standAt":5.858333333333414}
+== sweep back s=0.8 f=25
+t=0.00 conscious s=0.80 pelvis=(-0.00,0.92,-0.09) head.y=1.59 handL.y=0.85
+t=0.50 conscious s=0.30 pelvis=(0.00,0.12,-0.82) head.y=0.13 handL.y=0.04
+t=1.00 conscious s=0.30 pelvis=(0.00,0.11,-0.89) head.y=0.20 handL.y=0.04
+t=1.50 recovering s=0.72 pelvis=(0.00,0.10,-0.91) head.y=0.15 handL.y=0.15
+t=2.00 recovering s=0.90 pelvis=(0.00,0.10,-0.91) head.y=0.13 handL.y=0.30
+t=2.50 clip s=0.90 pelvis=(0.00,0.17,-0.91) head.y=0.55 handL.y=0.57
+t=3.00 clip s=0.90 pelvis=(0.00,0.20,-0.91) head.y=0.84 handL.y=0.35
+t=3.50 clip s=0.90 pelvis=(0.00,0.23,-0.94) head.y=0.82 handL.y=0.26
+t=4.00 clip s=0.90 pelvis=(0.00,0.55,-0.94) head.y=0.99 handL.y=0.35
+t=4.50 clip s=0.90 pelvis=(0.00,0.72,-0.82) head.y=1.05 handL.y=0.41
+t=5.00 clip s=0.90 pelvis=(0.00,0.89,-0.71) head.y=1.50 handL.y=0.76
+t=5.50 clip s=0.90 pelvis=(0.00,0.93,-0.59) head.y=1.61 handL.y=0.84
+end standing {"clip":"knockout_get_up_back","pelvisErrorDeg":1.4308148692705929,"pelvisClip":"knockout_get_up_back","candidates":{"knockout_get_up_back":{"pelvis":1.4308148692705929,"pose":42.72936639040569},"get_up":{"pelvis":171.41025032584196,"pose":147.5968601888106},"shove_get_up_forward":{"pelvis":178.41483047475523,"pose":129.65793473855032},"shove_get_up_back":{"pelvis":66.58801110905813,"pose":63.929470115620866}},"trackDeg":11.714933422888977,"takeoverDeg":0,"handoffMeanDeg":7.554251303423145,"handoffMaxDeg":14.918405330797219,"handoffGapM":0.014196430935370666,"jumpDeg":{"conscious":34.33632501601258,"recovering":12.54569179699766,"blending":2.5680991475442223,"clip":2.8514474253935727,"standing":0},"headTouchSpeed":2.156462959326552,"handsFirst":true,"restAt":1.1583333333333317,"standAt":5.775000000000077}
+== sweep back s=0.8 f=40
+t=0.00 conscious s=0.80 pelvis=(-0.00,0.92,-0.10) head.y=1.59 handL.y=0.85
+t=0.50 conscious s=0.30 pelvis=(0.00,0.16,-0.81) head.y=0.20 handL.y=0.04
+t=1.00 conscious s=0.30 pelvis=(0.00,0.10,-0.85) head.y=0.30 handL.y=0.03
+t=1.50 conscious s=0.30 pelvis=(0.00,0.10,-0.84) head.y=0.36 handL.y=0.03
+t=2.00 recovering s=0.83 pelvis=(0.00,0.11,-0.89) head.y=0.15 handL.y=0.25
+t=2.50 blending s=0.90 pelvis=(0.00,0.11,-0.90) head.y=0.14 handL.y=0.39
+t=3.00 clip s=0.90 pelvis=(0.00,0.18,-0.90) head.y=0.63 handL.y=0.58
+t=3.50 clip s=0.90 pelvis=(0.00,0.19,-0.90) head.y=0.82 handL.y=0.32
+t=4.00 clip s=0.90 pelvis=(0.00,0.26,-0.94) head.y=0.84 handL.y=0.26
+t=4.50 clip s=0.90 pelvis=(0.00,0.58,-0.92) head.y=1.01 handL.y=0.36
+t=5.00 clip s=0.90 pelvis=(0.00,0.73,-0.81) head.y=1.07 handL.y=0.43
+t=5.50 clip s=0.90 pelvis=(0.00,0.91,-0.68) head.y=1.54 handL.y=0.79
+t=6.00 clip s=0.90 pelvis=(0.00,0.93,-0.58) head.y=1.61 handL.y=0.84
+end standing {"clip":"knockout_get_up_back","pelvisErrorDeg":7.596486627379598,"pelvisClip":"knockout_get_up_back","candidates":{"knockout_get_up_back":{"pelvis":7.596486627379598,"pose":47.97483451368919},"get_up":{"pelvis":165.2448587931957,"pose":135.6274961998783},"shove_get_up_forward":{"pelvis":175.41977782247812,"pose":116.5714863078588},"shove_get_up_back":{"pelvis":60.422615034450196,"pose":52.21337473805918}},"trackDeg":10.05430895842921,"takeoverDeg":0,"handoffMeanDeg":3.905064543658849,"handoffMaxDeg":7.541661878309951,"handoffGapM":0.013236881501817344,"jumpDeg":{"conscious":34.52038547487065,"recovering":16.27214916072262,"blending":2.8221400449963925,"clip":2.5985450165035,"standing":0},"headTouchSpeed":-1,"handsFirst":false,"restAt":1.5999999999999968,"standAt":6.216666666666765}
