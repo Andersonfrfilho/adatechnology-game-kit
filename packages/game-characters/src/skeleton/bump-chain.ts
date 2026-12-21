@@ -8,6 +8,7 @@
  * The formulas are the textbook's; the numbers of `CHAIN_RULES` (length, push, decay) are CHOSEN, one exported object a game patches.
  */
 import type { BumpReaction } from './bump'
+import type { ShoveBase } from './shove'
 
 /** The numbers of a chain. */
 export type ChainRules = {
@@ -25,6 +26,12 @@ export type ChainRules = {
   readonly trunkMass: number
   /** A stumble carries the body this fast (m/s) along the way it was thrown while its steps last (at full energy, times `decay` per body). */
   readonly staggerSpeed: number
+  /** The share of the impulse a pressed body takes up before it moves (`BumpRules.absorb`'s place): a body with another against it on the far side has no slack for its soft tissue and its arms, the push goes through it. Lower than `absorb`. */
+  readonly pressedAbsorb: number
+  /** How near (m, beyond the shoulders touching) another body on the far side makes a body pressed: the arms and the clothes between them. */
+  readonly pressedGap: number
+  /** The base of a pressed body (see `pressedAbsorb`): it cannot set its feet apart or step, so it stands as on one leg (`ShoveBase`'s margins: 0.28 against 0.5 at ease). */
+  readonly pressedBase: ShoveBase
   /** A body reacts to a chain bump at most once in this many seconds: the chain cannot oscillate between two bodies. */
   readonly reactEvery: number
 }
@@ -38,6 +45,9 @@ export const CHAIN_RULES: ChainRules = Object.freeze({
   decay: 0.6,
   trunkMass: 1 / 3,
   staggerSpeed: 1.4,
+  pressedAbsorb: 0.2,
+  pressedGap: 0.15,
+  pressedBase: 'one-leg',
   reactEvery: 1,
 })
 

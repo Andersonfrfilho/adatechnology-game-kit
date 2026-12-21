@@ -25,7 +25,7 @@ export type { Civilian, CivilianBuilding, CivilianEventMap, CivilianEventName, C
 export { HERD_DEFAULTS, HERD_ROLES, createHerd } from './behaviours/herd'
 export type { Herd, HerdAnimal, HerdAnimalSpec, HerdEventMap, HerdEventName, HerdNumbers, HerdOptions, HerdRole } from './behaviours/herd'
 export { carrionCenter, createFlock } from './behaviours/flock'
-export { PEDESTRIAN_DEFAULTS, STREET_KINDS, WALKERS, createPedestrianFlow } from './behaviours/pedestrians'
+export { PEDESTRIAN_DEFAULTS, STREET_KINDS, WALKERS, createPedestrianFlow, pressedCrowd } from './behaviours/pedestrians'
 export type { FlowExternal, Pedestrian, PedestrianBehaviour, PedestrianBlow, PedestrianBump, PedestrianComplaint, PedestrianFlow, PedestrianFlowOptions, PedestrianKind, PedestrianNumbers, PedestrianPhysics, PedestrianReaction, PedestrianState, PedestrianStats, StreetLayout } from './behaviours/pedestrians'
 export type { Flock, FlockBird, FlockMode, FlockOptions } from './behaviours/flock'
 export { bindInfection } from './behaviours/infection'

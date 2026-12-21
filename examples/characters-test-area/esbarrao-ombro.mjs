@@ -1,6 +1,6 @@
 // The shoulder bump and what comes after (owner, 2026-12-20: "ombros e torcendo, empurrando"): two walkers brushing shoulders light and medium in a sequence of frames (close third person), the player
 // bumping a walker, walking and running, and a walker into the player's back (first and third person), and the three reactions after (stop and complain, complain walking on, follow). The reactions' poses are staged on the flow's own fields (the decision is unit tested).
-// OMBRO_ONLY=player runs only the player's prints (OMBRO_ONLY=costas only its bump from behind), OMBRO_ONLY=reacoes only the three reactions and the player's, OMBRO_ONLY=fila only the dense flow round a player at the kerb, OMBRO_ONLY=cadeia only the chain (the player runs into a cluster of 15: OMBRO_SPACING, OMBRO_SEED). Prints go to .omc/esbarrao-ombro/shots (or OMBRO_OUT/shots). Run: node build.mjs && node esbarrao-ombro.mjs.
+// OMBRO_ONLY=player runs only the player's prints (OMBRO_ONLY=costas only its bump from behind), OMBRO_ONLY=reacoes only the three reactions and the player's, OMBRO_ONLY=fila only the dense flow round a player at the kerb, OMBRO_ONLY=cadeia only the chain (the player runs into a cluster of 15: OMBRO_SPACING, OMBRO_SEED), OMBRO_ONLY=densa only the pressed crowd (the room's `dense` street of 36, 4.6 people/m2: the player runs into it; OMBRO_SEED). Prints go to .omc/esbarrao-ombro/shots (or OMBRO_OUT/shots). Run: node build.mjs && node esbarrao-ombro.mjs.
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -27,9 +27,9 @@ if (!chromium) {
 
 /** @typedef {{ x: number, z: number, yaw: number, head: number, state: string }} Drawn A walker as the street draws it. */
 /** @typedef {{ x: number, z: number, cruise: number, goal: number[], [field: string]: unknown }} Flowing A body of the flow (the staging writes its fields). */
-/** @typedef {{ time: number, built: number, clipsDone: number, clipsAsked: number, bumps: { a: number, b: number | 'player', kinds: string[], energies: number[], closing: number, chain: number, time: number }[], flow: { playerBumps: number } }} StreetStats */
+/** @typedef {{ time: number, built: number, clipsDone: number, clipsAsked: number, bumps: { a: number, b: number | 'player', kinds: string[], energies: number[], closing: number, chain: number, time: number }[], flow: { playerBumps: number, chainDepth: number } }} StreetStats */
 /** @typedef {{ pause(): void, resume(): void, paused: boolean, setCameraMode(mode: string): void, setDebugCamera(camera: { position: number[], target: number[], fov: number } | null): void, look(from: number[], to: number[]): void, playerPosition: number[], environment: { set(values: Record<string, number>): void }, bench(id: string): { set(key: string, value: string): void, act(action: string): void } | null }} Room */
-/** @typedef {{ start(count: number, options: { seed: number, centre: number[] }): void, ready(): Promise<void>, stop(): void, stats: StreetStats, walker(id: number): Drawn, flow: { agents: Flowing[], moveBy(id: number, dx: number, dz: number): void } }} Street */
+/** @typedef {{ start(count: number, options: { seed: number, centre: number[], pressed?: boolean }): void, ready(): Promise<void>, stop(): void, stats: StreetStats, walker(id: number): Drawn, flow: { agents: Flowing[], moveBy(id: number, dx: number, dz: number): void } }} Street */
 /** @typedef {Window & { __testRoom: Room, __mannequin: { street: Street, play: { status: string, ready(): Promise<void> } }, __chase: number | null, __chaseLoop?: boolean, __drive?: { crossing: boolean, meet: number, speed: number, last: number[][], going: boolean, v: number, pace: number } | null, __driveLoop?: boolean }} Page The test page's own handles. */
 
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
@@ -167,7 +167,7 @@ try {
   })
   await camera('third')
   const FRAMES = /** @type {const} */ ([-0.3, 0.05, 0.2, 0.4, 0.7, 1.1])
-  if (process.env.OMBRO_ONLY !== 'player' && process.env.OMBRO_ONLY !== 'costas' && process.env.OMBRO_ONLY !== 'fila' && process.env.OMBRO_ONLY !== 'cadeia') {
+  if (process.env.OMBRO_ONLY !== 'player' && process.env.OMBRO_ONLY !== 'costas' && process.env.OMBRO_ONLY !== 'fila' && process.env.OMBRO_ONLY !== 'cadeia' && process.env.OMBRO_ONLY !== 'densa') {
   // ---- 1. the sequence of a light (both walking) and a medium (one jogging) shoulder bump, close third person
   for (const [name, speed] of process.env.OMBRO_ONLY === 'reacoes' ? [] : /** @type {const} */ ([['leve', 1.4], ['medio', 2.8]])) {
     const hit = /** @type {any} */ (await stageShoulder(speed))
@@ -252,7 +252,7 @@ try {
   const falls = {}
   /** @type {Record<string, unknown>[]} */
   const eyeGaps = []
-  for (const [index, { how, gait, expect, frames: times, walker: walkerExpect }] of process.env.OMBRO_ONLY === 'reacoes' || process.env.OMBRO_ONLY === 'fila' || process.env.OMBRO_ONLY === 'cadeia' ? [] : PLAYER_CASES.entries()) {
+  for (const [index, { how, gait, expect, frames: times, walker: walkerExpect }] of process.env.OMBRO_ONLY === 'reacoes' || process.env.OMBRO_ONLY === 'fila' || process.env.OMBRO_ONLY === 'cadeia' || process.env.OMBRO_ONLY === 'densa' ? [] : PLAYER_CASES.entries()) {
     // OMBRO_ONLY=costas: only the bumps from behind
     if (process.env.OMBRO_ONLY === 'costas' && how !== 'costas') continue
     // OMBRO_CASE=<how>-<gait> (lado-correndo...): only that case
@@ -570,6 +570,61 @@ try {
     console.log(`esbarrao-ombro: cadeia: spacing ${spacing} seed ${seed}, first ${JSON.stringify(first?.kinds)}, chain bumps ${last?.chain}, most bodies down or stumbling at once ${worst} of 15`)
     if (!last || last.chain < 1) failures.push(`cadeia: no second-hand bump (spacing ${spacing}, seed ${seed})`)
     if (worst >= 15) failures.push('cadeia: the whole cluster went down')
+    await run(() => /** @type {Page} */ (/** @type {unknown} */ (window)).__mannequin.street.stop())
+  }
+  // ---- 6. the pressed crowd (owner, 2026-12-21: "Físico, mas multidão mais densa"): the room's `dense` street (36 standing, shoulders touching, 4.6 people/m2, laid by the bench's choice as a player does it),
+  // the player runs into the nearest row from the south at the room's run and lets go of the keys at the contact. From above and from the third person beside it. Asserted: the chain goes past one level.
+  if (process.env.OMBRO_ONLY === 'densa') {
+    const seed = Number(process.env.OMBRO_SEED ?? 1)
+    await resume()
+    await until((w) => /** @type {any} */ (w.__mannequin.play).playerDown === null, null, 20000).catch(() => undefined)
+    await resume()
+    await run(([c, s]) => {
+      const w = /** @type {Page} */ (/** @type {unknown} */ (window))
+      w.__testRoom.bench('mannequin_area')?.set('street', 'dense')
+      w.__mannequin.street.start(36, { seed: s, centre: c, pressed: true })
+      w.__testRoom.look([c[0], 1.6, c[1] - 6.5], [c[0], 1.2, c[1]])
+    }, [CENTRE, seed])
+    await run(() => /** @type {Page} */ (/** @type {unknown} */ (window)).__mannequin.street.ready())
+    await camera('third')
+    const before = (await stats()).flow.playerBumps
+    await resume()
+    await tab.keyboard.down('ShiftLeft')
+    await tab.keyboard.down('KeyW')
+    const met = await until((w, n) => w.__mannequin.street.stats.flow.playerBumps > n, before, 30000).then(() => true, () => false)
+    await tab.keyboard.up('KeyW')
+    await tab.keyboard.up('ShiftLeft')
+    if (!met) throw new Error('esbarrao-ombro: the player never reached the pressed crowd')
+    const first = (await stats()).bumps.filter((/** @type {any} */ b) => b.b === 'player').pop()
+    const t0 = first ? first.time : await flowTime()
+    /** @type {{ at: number, states: string[], chain: number, depth: number }[]} */
+    const timeline = []
+    for (const at of [0.25, 0.6, 1.0, 1.6, 3.5]) {
+      await until((w, t) => w.__mannequin.street.stats.time >= t, t0 + at, 30000).catch(() => undefined)
+      const now = await run(() => {
+        const w = /** @type {Page} */ (/** @type {unknown} */ (window))
+        const s = w.__mannequin.street
+        return { bodies: s.flow.agents.map((/** @type {any} */ a) => ({ x: a.x, z: a.z, state: a.state })), chains: s.stats.bumps.filter((/** @type {any} */ b) => b.chain > 0).map((/** @type {any} */ b) => b.chain), depth: s.stats.flow.chainDepth }
+      })
+      const mz = now.bodies.reduce((/** @type {number} */ sum, /** @type {any} */ b) => sum + b.z, 0) / now.bodies.length
+      timeline.push({ at, states: now.bodies.map((/** @type {any} */ b) => b.state), chain: now.chains.length, depth: now.depth })
+      const marks = { states: now.bodies.map((/** @type {any} */ b) => b.state[0]).join(''), chainBumps: now.chains.length, depth: now.depth }
+      await debugCamera([CENTRE[0], 9, mz - 0.5], [CENTRE[0], 0, mz], 50)
+      await debugCamera([CENTRE[0], 9, mz - 0.5], [CENTRE[0], 0, mz], 50)
+      await tab.waitForTimeout(400)
+      await shot(`40-densa-cima-${String(timeline.length)}.png`, `the pressed crowd from above, ${at} s after the contact (seed ${seed})`, marks)
+      await debugCamera([CENTRE[0] - 3.6, 3.2, mz - 4.2], [CENTRE[0], 0.7, mz], 55)
+      await debugCamera([CENTRE[0] - 3.6, 3.2, mz - 4.2], [CENTRE[0], 0.7, mz], 55)
+      await tab.waitForTimeout(400)
+      await shot(`41-densa-terceira-${String(timeline.length)}.png`, `the pressed crowd in the third person, ${at} s after the contact (seed ${seed})`, marks)
+      await clearDebug()
+      await resume()
+    }
+    const last = timeline[timeline.length - 1]
+    const worst = Math.max(...timeline.map((frame) => frame.states.filter((state) => state !== 'walking' && state !== 'staring').length))
+    report.densa = { seed, first: first ? { kinds: first.kinds, closing: first.closing } : null, timeline, worstDown: worst, chainBumps: last?.chain ?? 0, depth: last?.depth ?? 0 }
+    console.log(`esbarrao-ombro: densa: seed ${seed}, first ${JSON.stringify(first?.kinds)}, chain bumps ${last?.chain}, deepest chain ${last?.depth}, most bodies down or stumbling at once ${worst} of 36`)
+    if (!last || last.depth < 2) failures.push(`densa: the chain did not pass one level (seed ${seed})`)
     await run(() => /** @type {Page} */ (/** @type {unknown} */ (window)).__mannequin.street.stop())
   }
   report.eyeGaps = eyeGaps

@@ -1,6 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { ModuleControl, ModuleHost } from '@adatechnology/game-contracts'
-import { STREET_KINDS, createPedestrianFlow } from '@adatechnology/game-crowd'
+import { STREET_KINDS, createPedestrianFlow, pressedCrowd } from '@adatechnology/game-crowd'
 import type { Pedestrian, PedestrianBehaviour, PedestrianBlow, PedestrianBump, PedestrianFlow, PedestrianKind, PedestrianStats, StreetLayout } from '@adatechnology/game-crowd'
 import { isPhysicsServices } from '@adatechnology/game-physics'
 import type { PhysicsLoop } from '@adatechnology/game-physics'
@@ -112,8 +112,8 @@ export type MannequinStreet = {
   strike(blow: StreetBlow): { readonly id: number; readonly kind: pure.BumpKind | null } | null
   /** The bench's choice (`STREET_CONTROL`: '0' off, or how many walkers): the play mode entered with the player's body alone (`entered` then puts the area's other things away) and the street laid. */
   pick(value: string, entered: () => void): void
-  /** Lays `count` walkers on a street centred at `centre` (default 6 m in front of the player), seeded. */
-  start(count: number, options?: { readonly seed?: number; readonly centre?: readonly [number, number]; readonly length?: number; readonly width?: number; readonly drawing?: StreetDrawing }): void
+  /** Lays `count` walkers on a street centred at `centre` (default 6 m in front of the player), seeded. With `pressed` they are a pressed crowd (`pressedCrowd` of game-crowd: standing, shoulders touching, 4.6 people/m2). */
+  start(count: number, options?: { readonly seed?: number; readonly centre?: readonly [number, number]; readonly length?: number; readonly width?: number; readonly drawing?: StreetDrawing; readonly pressed?: boolean }): void
   /** With `drawing: 'both'`: which of the two drawings shows (the same bodies in the same pose). */
   showDrawing(which: 'gpu' | 'rich'): void
   /** Bakes the street's kinds of body for the GPU off the frame (the area's load, before the street is laid); resolves when they are baked. */
@@ -148,12 +148,14 @@ export type MannequinStreet = {
 
 /** The bench's choice of the street: how many walkers cross in front of the player ('0' off). */
 export const STREET_CONTROL = 'street'
-export const STREET_COUNTS: readonly string[] = ['0', '10', '30', '60']
+/** 'dense' is the pressed crowd of 36 (a queue, a show): the one where the chain of a fall becomes a domino. */
+export const STREET_DENSE = 'dense'
+export const STREET_COUNTS: readonly string[] = ['0', '10', '30', '60', STREET_DENSE]
 export const streetControlOf = (language: 'en' | 'pt-BR'): ModuleControl => ({
   kind: 'choice',
   id: STREET_CONTROL,
   name: language === 'en' ? 'Street: walkers (bumps)' : 'Rua: pedestres (esbarrões)',
-  options: STREET_COUNTS.map((count) => ({ id: count, name: count === '0' ? (language === 'en' ? 'off' : 'desligado') : count })),
+  options: STREET_COUNTS.map((count) => ({ id: count, name: count === '0' ? (language === 'en' ? 'off' : 'desligado') : count === STREET_DENSE ? (language === 'en' ? 'pressed crowd (36)' : 'multidão espremida (36)') : count })),
   default: '0',
 })
 
@@ -543,8 +545,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         // its feet under it again: it stands where the steps left it and stares
         place = [agent.x, agent.z, agent.yaw]
       }
-    } else if (agent.state === 'staring' || agent.state === 'fall') {
-      // standing, breathing (the rest pose)
+    } else if (agent.state === 'staring' || agent.state === 'fall' || (agent.state === 'walking' && agent.cruise === 0)) {
+      // standing, breathing (the rest pose); a body that does not walk at all (a queue, a pressed crowd) stands, it does not hold a stride
       walker.shown.fill(0, 3)
     } else {
       // walking: the walk at the speed the flow gives it (its cadence follows the speed), a jolt of the trunk laid over it
@@ -674,7 +676,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       return active
     },
     pick(value, entered) {
-      const count = Number(value)
+      const pressed = value === STREET_DENSE
+      const count = pressed ? 36 : Number(value)
       if (!(count > 0)) return street.stop()
       const play = options.play
       if (play) {
@@ -682,7 +685,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         play.enter(undefined, { crowd: false })
         entered()
       }
-      street.start(count, { seed: 1 })
+      street.start(count, { seed: 1, ...(pressed ? { pressed } : {}) })
     },
     start(count, startOptions = {}) {
       clear()
@@ -695,7 +698,9 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       // the walkers walk in the host's physics (game-crowd's flow: capsules of the engine); a host without it gets no street
       const loop = options.physics()
       if (!loop) return
-      flow = createPedestrianFlow({ seed: startOptions.seed ?? 1, count, kinds, ...(options.behaviour ? { behaviour: options.behaviour } : {}), street: { centre, length, width }, physics: { loop } })
+      const crowd = startOptions.pressed ? pressedCrowd({ seed: startOptions.seed ?? 1 }) : null
+      const behaviour = crowd?.behaviour ?? options.behaviour
+      flow = createPedestrianFlow({ seed: startOptions.seed ?? 1, count, kinds, ...(behaviour ? { behaviour } : {}), ...(crowd ? { numbers: crowd.numbers } : {}), street: { centre, length, width }, physics: { loop } })
       active = true
       clock = 0
       playerThrown = null
