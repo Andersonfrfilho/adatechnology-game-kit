@@ -776,8 +776,9 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
       const shotPrefix = isPole ? process.env.ROOM_EXPLOSION_SHOT : undefined
       if (shotPrefix) {
         await page.evaluate((poleKind) => {
-          const room = /** @type {any} */ (/** @type {any} */ (window).__testRoom)
-          const [x = 0, , z = 0] = /** @type {any} */ (window).__roomExplosion.spot
+          const host = /** @type {{ __testRoom: { look(position: number[], target: number[]): void, update(dt: number): void, scene: object, camera: object, webgl: { render(scene: object, camera: object): void } }, __roomExplosion: { spot: number[] } }} */ (/** @type {unknown} */ (window))
+          const room = host.__testRoom
+          const [x = 0, , z = 0] = host.__roomExplosion.spot
           if (poleKind === 'pole-rpg') room.look([x - 5, 1.6, z + 7.5], [x - 0.08, 1.33, z + 0.15])
           else room.look([x - 4, 1.6, z + 6], [x, 1.0, z + 0.1])
           room.update(1 / 60)
