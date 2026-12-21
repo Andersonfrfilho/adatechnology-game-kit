@@ -710,19 +710,42 @@ const wholeStretch = (grid: StretchGrid): Stretch => {
   }
 }
 
-/** A flake of a face at a level, as `askedStretch` follows it: the triangles of it in their order, whether its size makes it a flat, and how far the pass over its triangles has come. */
-interface Flake {
-  readonly ids: readonly number[]
+/** A flake as `askedStretch` keeps it: followed, and whole (`VALID`); cut by the gaps asked since, what is left of it not followed again yet (`CUT`); or given up (`DROPPED`). */
+const VALID = 0
+const CUT = 1
+const DROPPED = 2
+
+/**
+ * A flake of a face at a level, as `askedStretch` follows it: the triangles of it in their order, with the size of its piece in each (`area`, `edge`) and what each says
+ * of it (`marks`: `DEEP` under the floor a round crushed, `KILLER` where the other face may come close enough to stop it being a flat), whether its size makes it a flat,
+ * the triangles the pass over it asks (`killers`, in their order) and how far that pass has come in the round asked (`epoch`). A flake cut by the gaps asked since it was
+ * followed (`state` `CUT`) keeps the triangles of it they cut (`cut`, their keys dropped), and once what is left of it is looked at (`settled`), the small pieces of it
+ * the cut split off (`apart`, their keys dropped too) and the triangles cut beside the rest (`front`): the rest is taken whole into the flake that reaches it
+ * (`forward`), not followed again.
+ */
+interface Flake extends FlakeRows {
+  readonly killers: Int32Array
   readonly flat: boolean
   scan: number
   killedAt: number
+  epoch: number
+  state: number
+  cut: Set<number> | null
+  settled: boolean
+  front: number[] | null
+  apart: Set<number> | null
+  forward: Flake | null
+  taken: number
 }
+
+const DEEP = 1
+const KILLER = 2
 
 /**
  * What `askedStretch` has read of a stretch, by point and triangle of its grid: each point (`cells`, `fields` and `roughs`, NaN not read yet), whether the wall stays in
  * each triangle (`whole`: 0 not read, 1 no, 2 yes), the size of each piece of a flake (`pieces`, by triangle and level) and the flakes by triangle and level. A
- * `TubeNearReader` keeps it from one read to the next and passes it on to the reader of the next gaps asked of the same tube where they did not change (`flooded`: the
- * triangles its flakes were followed through, `sized`: the pieces it sized).
+ * `TubeNearReader` keeps it from one read to the next and passes it on to the reader of the next gaps asked of the same tube where they did not change (`epoch`: the
+ * gaps asked so far; `floods`: the flakes followed; `flooded`: the triangles its flakes were followed through, `sized`: the pieces it sized).
  */
 interface AskedCache {
   readonly cells: Array<Sunk | undefined>
@@ -731,6 +754,8 @@ interface AskedCache {
   readonly whole: Uint8Array
   readonly pieces: readonly [Map<number, readonly [number, number]>, Map<number, readonly [number, number]>]
   readonly flakes: readonly [Map<number, Flake>, Map<number, Flake>]
+  epoch: number
+  floods: number
   flooded: number
   sized: number
 }
@@ -745,9 +770,49 @@ const askedCache = (grid: StretchGrid): AskedCache => {
     whole: new Uint8Array(grid.rows * grid.total * 2),
     pieces: [new Map(), new Map()],
     flakes: [new Map(), new Map()],
+    epoch: 0,
+    floods: 0,
     flooded: 0,
     sized: 0,
   }
+}
+
+/** The flake a key is in now (`forward`: a cut flake taken into another), or none where its flake was given up. */
+const flakeAt = (map: Map<number, Flake>, key: number): Flake | undefined => {
+  const known = map.get(key)
+  if (!known) return undefined
+  let fl = known
+  while (fl.forward) fl = fl.forward
+  if (fl !== known) map.set(key, fl)
+  return fl.state === DROPPED ? undefined : fl
+}
+
+/** A flake's triangles in their order, with the size of its piece in each and what each says of it (`Flake`). */
+interface FlakeRows {
+  readonly ids: Int32Array
+  readonly area: Float64Array
+  readonly edge: Float64Array
+  readonly marks: Uint8Array
+}
+
+/** The six triangles round a point of a stretch's grid (`askedStretch`'s `pointTris`): the row and column of each one's cell off the point's, and its half. */
+const ROUND_DI = [-1, 0, -1, 0, 0, -1] as const
+const ROUND_DJ = [0, 0, -1, 0, -1, -1] as const
+const ROUND_HALF = [0, 0, 0, 1, 1, 1] as const
+
+/** Two lists of a flake's triangles in their order, with what each keeps of them, as one in their order. */
+const mergeParts = (p: FlakeRows, q: FlakeRows): FlakeRows => {
+  const n = p.ids.length + q.ids.length
+  const out = { ids: new Int32Array(n), area: new Float64Array(n), edge: new Float64Array(n), marks: new Uint8Array(n) }
+  for (let a = 0, b = 0, k = 0; k < n; k++) {
+    const src = b >= q.ids.length || (a < p.ids.length && p.ids[a]! < q.ids[b]!) ? p : q
+    const w = src === p ? a++ : b++
+    out.ids[k] = src.ids[w]!
+    out.area[k] = src.area[w]!
+    out.edge[k] = src.edge[w]!
+    out.marks[k] = src.marks[w]!
+  }
+  return out
 }
 
 /**
@@ -825,42 +890,241 @@ const askedStretch = (grid: StretchGrid, kept: AskedCache = askedCache(grid)): S
     if (id & 1) return e === 0 ? at(i - 1, J, 0) : e === 1 ? at(i, J + 1, 0) : at(i, J, 0)
     return e === 0 ? at(i, J - 1, 1) : e === 1 ? at(i, J, 1) : at(i + 1, J, 1)
   }
+  // the triangles a flake's level `lv` of face `fi` joins the triangle `id` to (across its edges and round its points), each handed to `visit` (`id` itself among them)
+  const joined = (fi: 0 | 1, id: number, lv: number, visit: (other: number) => void): void => {
+    const t = grid.triOf(id)
+    for (let e = 0; e < 3; e++) {
+      const other = across(id, e)
+      if (other < 0 || !whole(id) || !whole(other)) continue
+      const fg = field(fi, t[e]!), fo = field(fi, t[(e + 1) % 3]!)
+      if (lv < Math.floor(Math.min(fg, fo)) || lv > Math.floor(Math.max(fg, fo))) continue
+      visit(other)
+    }
+    // (the triangles round a point, two of each half round it as `pointTris` gives them, without a list made for each: a triangle may come more than once)
+    for (const g of t) {
+      if (Math.floor(field(fi, g)) !== lv) continue
+      const i = Math.floor(g / total), J = g % total
+      for (let k = 0; k < 6; k++) {
+        const ri = i + ROUND_DI[k]!
+        if (ri < 0 || ri >= rows) continue
+        const other = (ri * total + (((J + ROUND_DJ[k]!) % total) + total) % total) * 2 + ROUND_HALF[k]!
+        if (whole(other)) visit(other)
+      }
+    }
+  }
+  /**
+   * What is left of a flake the gaps asked since cut: each piece of it lies beside a triangle cut (the flake was one piece), and a triangle it keeps joins the same
+   * triangles it joined (the gaps changed none of them: `carried`), so the triangles it joins are its own, kept or cut. Its triangles beside the cut are followed
+   * through those it keeps, a triangle a piece in turn, pieces that meet made one, until at most one piece is still growing: each piece that stopped is all of a piece
+   * of what is left, followed whole, and is followed again with the flake that reaches it (`apart`, its keys dropped); the one still growing is the rest of the
+   * flake, taken whole into the flake that reaches it with the triangles cut beside it (`front`). So it costs the pieces the cut split off, not the flake.
+   */
+  const settle = (fi: 0 | 1, fl: Flake, lv: number): void => {
+    const map = flakes[fi]
+    const cut = fl.cut!
+    const own = (x: number): boolean => flakeAt(map, x * LEVELS + lv) === fl
+    const beside: number[] = []
+    for (const y of cut) {
+      if (!whole(y)) continue
+      joined(fi, y, lv, (x) => {
+        if (own(x)) beside.push(x)
+      })
+    }
+    // (each piece: its triangles, the next to follow, and the piece it was made one with)
+    const pieceOf = new Map<number, number>()
+    const ids: number[][] = []
+    const next: number[] = []
+    const into: number[] = []
+    const root = (p: number): number => {
+      while (into[p] !== p) p = into[p] = into[into[p]!]!
+      return p
+    }
+    for (const x of beside) {
+      if (pieceOf.has(x)) continue
+      pieceOf.set(x, ids.length)
+      into.push(ids.length)
+      next.push(0)
+      ids.push([x])
+    }
+    const growing = (): number[] => ids.map((_, p) => p).filter((p) => root(p) === p && next[p]! < ids[p]!.length)
+    let live = growing()
+    while (live.length > 1) {
+      for (const p of live) {
+        if (root(p) !== p || next[p]! >= ids[p]!.length) continue
+        const id = ids[p]![next[p]!++]!
+        kept.flooded++
+        joined(fi, id, lv, (x) => {
+          if (!own(x)) return
+          const q = pieceOf.get(x)
+          if (q === undefined) {
+            // (to the piece it is part of now: it may have been made one with a larger since)
+            const now = root(p)
+            pieceOf.set(x, now)
+            ids[now]!.push(x)
+            return
+          }
+          const r = root(q), mine = root(p)
+          if (r === mine) return
+          // (two pieces meet: they are one, the larger's; the smaller's triangles still to follow are followed as the larger's)
+          const [big, small] = ids[r]!.length >= ids[mine]!.length ? [r, mine] : [mine, r]
+          ids[big]!.push(...ids[small]!.slice(next[small]!))
+          next[small] = ids[small]!.length
+          into[small] = big
+        })
+      }
+      live = growing()
+    }
+    const rest = live.length === 1 ? live[0]! : -1
+    // the triangles cut beside each piece, from its triangles beside the cut
+    const frontOf = (piece: number): number[] => {
+      const front = new Set<number>()
+      for (const x of beside) {
+        if (root(pieceOf.get(x)!) !== piece) continue
+        joined(fi, x, lv, (y) => {
+          if (cut.has(y)) front.add(y)
+        })
+      }
+      return [...front]
+    }
+    // each piece that stopped growing is a flake cut of its own, all of it followed: taken whole as the rest is, with the size of its pieces read off the flake's
+    const stopped = new Map<number, number[]>()
+    for (const [x, p] of pieceOf) {
+      const r = root(p)
+      if (r === rest) continue
+      const list = stopped.get(r)
+      if (list) list.push(x)
+      else stopped.set(r, [x])
+    }
+    for (const [piece, list] of stopped) {
+      const ids = Int32Array.from(list).sort()
+      const rows: FlakeRows = { ids, area: new Float64Array(ids.length), edge: new Float64Array(ids.length), marks: new Uint8Array(ids.length) }
+      ids.forEach((id, w) => {
+        let lo = 0, hi = fl.ids.length - 1
+        while (lo < hi) {
+          const m = (lo + hi) >> 1
+          if (fl.ids[m]! < id) lo = m + 1
+          else hi = m
+        }
+        rows.area[w] = fl.area[lo]!
+        rows.edge[w] = fl.edge[lo]!
+        rows.marks[w] = fl.marks[lo]!
+      })
+      const part: Flake = {
+        ...rows, killers: new Int32Array(0), flat: false, scan: 0, killedAt: -1, epoch: kept.epoch, state: CUT, cut: new Set(), settled: true,
+        front: frontOf(piece), apart: null, forward: null, taken: 0,
+      }
+      for (const id of ids) map.set(id * LEVELS + lv, part)
+      fl.apart ??= new Set()
+      for (const id of ids) fl.apart.add(id)
+    }
+    fl.settled = true
+    if (rest < 0) {
+      fl.state = DROPPED
+      return
+    }
+    fl.front = frontOf(rest)
+  }
+  // the triangles cut beside what is left of a cut flake, once that is known to be one piece; none for a flake given up
+  const leftOf = (fi: 0 | 1, fl: Flake, lv: number): readonly number[] | null => {
+    if (!fl.settled) settle(fi, fl, lv)
+    return fl.state === CUT ? fl.front : null
+  }
+  // the triangles of a flake taken whole into another, less those cut and the small pieces split off
+  const keptOf = (fl: Flake): FlakeRows => {
+    const cut = fl.cut!, apart = fl.apart
+    const gone = (id: number): boolean => cut.has(id) || (apart !== null && apart.has(id))
+    let n = 0
+    for (let w = 0; w < fl.ids.length; w++) if (!gone(fl.ids[w]!)) n++
+    const out = { ids: new Int32Array(n), area: new Float64Array(n), edge: new Float64Array(n), marks: new Uint8Array(n) }
+    for (let w = 0, k = 0; w < fl.ids.length; w++) {
+      if (gone(fl.ids[w]!)) continue
+      out.ids[k] = fl.ids[w]!
+      out.area[k] = fl.area[w]!
+      out.edge[k] = fl.edge[w]!
+      out.marks[k] = fl.marks[w]!
+      k++
+    }
+    return out
+  }
   const flakeOf = (fi: 0 | 1, start: number, lv: number): Flake => {
-    const known = flakes[fi].get(start * LEVELS + lv)
-    if (known) return known
-    const F = (g: number): number => field(fi, g)
-    const seen = new Set<number>([start])
-    const stack = [start]
+    const map = flakes[fi]
+    const known = flakeAt(map, start * LEVELS + lv)
+    if (known && known.state === VALID) return known
+    const seen = new Set<number>()
+    const stack: number[] = []
+    const taken: Flake[] = []
+    const token = ++kept.floods
+    // a triangle of a flake the gaps cut, not cut itself: what is left of that flake comes whole, and the triangles cut beside it are followed
+    const take = (other: number): boolean => {
+      let fl = flakeAt(map, other * LEVELS + lv)
+      // (looking at what is left may split this triangle off into a piece of its own: then that piece is the one taken)
+      while (fl && fl.state === CUT && !fl.settled) {
+        leftOf(fi, fl, lv)
+        fl = flakeAt(map, other * LEVELS + lv)
+      }
+      if (!fl || fl.state !== CUT) return false
+      if (fl.taken === token) return true
+      fl.taken = token
+      taken.push(fl)
+      for (const y of fl.front!) reach(y)
+      return true
+    }
     const reach = (other: number): void => {
-      if (seen.has(other) || !whole(other)) return
+      if (seen.has(other) || take(other)) return
       seen.add(other)
       stack.push(other)
     }
+    reach(start)
     while (stack.length > 0) {
       const id = stack.pop()!
       kept.flooded++
-      const t = grid.triOf(id)
-      for (let e = 0; e < 3; e++) {
-        const other = across(id, e)
-        if (other < 0 || !whole(id) || !whole(other)) continue
-        const g = t[e]!, o = t[(e + 1) % 3]!
-        if (lv < Math.floor(Math.min(F(g), F(o))) || lv > Math.floor(Math.max(F(g), F(o)))) continue
-        reach(other)
-      }
-      for (const g of t) if (Math.floor(F(g)) === lv) for (const other of pointTris(g)) reach(other)
+      joined(fi, id, lv, reach)
     }
-    const ids = [...seen].sort((a, b) => a - b)
-    const fl = faces[fi]
-    let area = 0, edge = 0, deep = false
-    for (const id of ids) {
+    // the triangles followed, each sized and marked, and those of the flakes taken whole, in their order
+    const fl = faces[fi], other = (1 - fi) as 0 | 1
+    const F = (g: number): number => field(fi, g)
+    const own = Int32Array.from(seen).sort()
+    let parts: FlakeRows[] = [{ ids: own, area: new Float64Array(own.length), edge: new Float64Array(own.length), marks: new Uint8Array(own.length) }]
+    own.forEach((id, w) => {
       const t = grid.triOf(id)
-      if (t.some((g) => fl.cuts[lv]! > (fl.out === 1 ? cell(g).floorOut : cell(g).floorIn))) deep = true
       const [a, p] = pieceSize(fi, t, id, lv, F)
-      area += a
-      edge += p
+      parts[0]!.area[w] = a
+      parts[0]!.edge[w] = p
+      let m = t.some((g) => fl.cuts[lv]! > (fl.out === 1 ? cell(g).floorOut : cell(g).floorIn)) ? DEEP : 0
+      // (the other face there, as deep as it may be drawn: a flat of its deepest level, or its rough face; short of the wall, this triangle never stops the flake)
+      let most = -Infinity
+      for (const g of t) most = Math.max(most, rough(other, g), faces[other].cuts[Math.floor(field(other, g))] ?? NaN)
+      if (!(fl.cuts[lv]! + most < f.wall * 0.96)) m |= KILLER
+      parts[0]!.marks[w] = m
+    })
+    for (const t of taken) parts.push(keptOf(t))
+    while (parts.length > 1) {
+      const next: FlakeRows[] = []
+      for (let w = 0; w + 1 < parts.length; w += 2) next.push(mergeParts(parts[w]!, parts[w + 1]!))
+      if (parts.length % 2) next.push(parts[parts.length - 1]!)
+      parts = next
     }
-    const flake: Flake = { ids, flat: area >= 1.02 * Math.PI * STONE ** 2 && (2 * area) / edge >= 1.02 * FLAKE_WIDE && !deep, scan: 0, killedAt: -1 }
-    for (const id of ids) flakes[fi].set(id * LEVELS + lv, flake)
+    const all = parts[0]!
+    let area = 0, edge = 0, deep = false, killers = 0
+    for (let w = 0; w < all.ids.length; w++) {
+      area += all.area[w]!
+      edge += all.edge[w]!
+      if (all.marks[w]! & DEEP) deep = true
+      if (all.marks[w]! & KILLER) killers++
+    }
+    const ks = new Int32Array(killers)
+    for (let w = 0, k = 0; w < all.ids.length; w++) if (all.marks[w]! & KILLER) ks[k++] = all.ids[w]!
+    const flake: Flake = {
+      ...all, killers: ks, flat: area >= 1.02 * Math.PI * STONE ** 2 && (2 * area) / edge >= 1.02 * FLAKE_WIDE && !deep,
+      scan: 0, killedAt: -1, epoch: kept.epoch, state: VALID, cut: null, settled: false, front: null, apart: null, forward: null, taken: 0,
+    }
+    for (const id of own) map.set(id * LEVELS + lv, flake)
+    for (const t of taken) {
+      t.forward = flake
+      t.cut = null
+      t.front = null
+      t.apart = null
+    }
     return flake
   }
   // whether the flake `lv` of face `fi` in the triangle `id` is a flat as the pass found it when it came to the triangle `before`
@@ -871,12 +1135,18 @@ const askedStretch = (grid: StretchGrid, kept: AskedCache = askedCache(grid)): S
     passTo(fi, lv, flake, before)
     return flake.killedAt < 0 || flake.killedAt >= before
   }
-  // the pass over the flake's triangles before `before`: in each, it stops being a flat where it and the deepest of the other face there (as that was then) meet through the wall
+  // the pass over the flake's triangles before `before`: in each, it stops being a flat where it and the deepest of the other face there (as that was then) meet through
+  // the wall. It asks only the triangles where the other face may come that close (`killers`), the pass starting over each round asked (the other face may have changed)
   const passTo = (fi: 0 | 1, lv: number, flake: Flake, before: number): void => {
+    if (flake.epoch !== kept.epoch) {
+      flake.epoch = kept.epoch
+      flake.scan = 0
+      flake.killedAt = -1
+    }
     const other = (1 - fi) as 0 | 1
     const cuts = faces[other].cuts
-    while (flake.killedAt < 0 && flake.scan < flake.ids.length && flake.ids[flake.scan]! < before) {
-      const id = flake.ids[flake.scan]!
+    while (flake.killedAt < 0 && flake.scan < flake.killers.length && flake.killers[flake.scan]! < before) {
+      const id = flake.killers[flake.scan]!
       const t = grid.triOf(id)
       const ft = t.map((g) => field(other, g))
       let d = Math.max(...t.map((g) => rough(other, g)))
@@ -1419,10 +1689,28 @@ const carried = (was: TubeShape, prior: NearState, tube: TubeShape, grid: Stretc
   }
   f.holes.forEach((h, i) => {
     if (i < pf.holes.length && old.shot[i] === grid.shot[i]) return
-    // (a hole reaches its scab's blur, `SPALL_KERNEL` of it, moved by the edge's noise, and a broken edge's lips as deep as the wall round it)
     const high = h.y1 - h.y0
+    const mid = (y: number): number => f.outerAt(y) - wall / 2
+    if (i >= pf.holes.length && grid.shot[i]) {
+      // a new block a round went through (its craters in it) changes the wall only inside it (`goneShot`: its rounds' cones meet there) and, in a blind breach
+      // beside it, the breach's edge: the blur of the blocks gone (`mask`, `HOLE_KERNEL` of it round its middle) and the lips torn into them (`inBlocks`, as far
+      // as a lip bites: under 0.65 of the wall and a stone). Its scab's blur (`share`) is a blind breach's only
+      add(reachOf(grid, h.angle, (h.y0 + h.y1) / 2, h.width / 2, high / 2, mid))
+      const least = Math.min(mid(-f.h / 2), mid(f.h / 2))
+      const bite = wall + STONE
+      f.holes.forEach((b, j) => {
+        if (grid.shot[j] || j === i) return
+        const across = b.width / 2 + Math.max(((1 + HOLE_KERNEL) / 2) * h.width, h.width / 2 + bite)
+        const up = (b.y1 - b.y0) / 2 + Math.max(((1 + HOLE_KERNEL) / 2) * high, high / 2 + bite)
+        if (Math.abs(turnBetween(b.angle, h.angle)) * least > across || Math.abs((b.y0 + b.y1) / 2 - (h.y0 + h.y1) / 2) > up) return
+        add(reachOf(grid, b.angle, (b.y0 + b.y1) / 2, b.width / 2, (b.y1 - b.y0) / 2, mid))
+      })
+      return
+    }
+    // (a blind hole, or one a round now went through, reaches its scab's blur, `SPALL_KERNEL` of it, moved by the edge's noise, and a broken edge's lips as deep
+    // as the wall round it)
     const more = wall + STONE + 2 * HOLE_WARP
-    add(reachOf(grid, h.angle, (h.y0 + h.y1) / 2, ((1 + SPALL_KERNEL) / 2) * h.width + more, ((1 + SPALL_KERNEL) / 2) * high + more, (y) => f.outerAt(y) - wall / 2))
+    add(reachOf(grid, h.angle, (h.y0 + h.y1) / 2, ((1 + SPALL_KERNEL) / 2) * h.width + more, ((1 + SPALL_KERNEL) / 2) * high + more, mid))
   })
   const kept = prior.kept
   if (!kept) return null
@@ -1458,19 +1746,30 @@ const carried = (was: TubeShape, prior: NearState, tube: TubeShape, grid: Stretc
       }
     }
   }
-  // a flake none of whose triangles is touched is the same flake; the pass over it starts over (`Flake`: one object for all its keys, looked at once)
-  const carry = (map: Map<number, Flake>): Map<number, Flake> => {
-    const moved = new Map<Flake, Flake | null>()
-    const out = new Map<number, Flake>()
-    for (const [key, fl] of map) {
-      let m = moved.get(fl)
-      if (m === undefined) {
-        m = fl.ids.some((id) => touched[id] === 1) ? null : { ids: fl.ids, flat: fl.flat, scan: 0, killedAt: -1 }
-        moved.set(fl, m)
+  // a flake none of whose triangles is touched is the same flake (the pass over it starts over in the round, `passTo`); one they cut keeps what it has left, taken
+  // whole into the flake that reaches it where that is one piece (`askedStretch`), however many gaps cut it before it is reached
+  for (let id = 0; id < touched.length; id++) {
+    if (!touched[id]) continue
+    for (const fi of [0, 1] as const) {
+      const map = kept.flakes[fi]
+      for (let lv = 0; lv < LEVELS; lv++) {
+        const key = id * LEVELS + lv
+        const fl = flakeAt(map, key)
+        if (fl) {
+          if (fl.state === VALID) {
+            fl.state = CUT
+            fl.cut = new Set()
+          }
+          fl.cut!.add(id)
+          fl.settled = false
+          fl.front = null
+        }
+        map.delete(key)
       }
-      if (m) out.set(key, m)
     }
-    return out
   }
-  return { cells: kept.cells, fields: kept.fields, roughs: kept.roughs, whole: kept.whole, pieces: kept.pieces, flakes: [carry(kept.flakes[0]), carry(kept.flakes[1])], flooded: 0, sized: 0 }
+  kept.epoch++
+  kept.flooded = 0
+  kept.sized = 0
+  return kept
 }
