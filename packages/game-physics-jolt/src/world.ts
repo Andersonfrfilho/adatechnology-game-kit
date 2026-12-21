@@ -18,6 +18,7 @@ import type {
   QueryFilter,
   Quat,
   RagdollDesc,
+  RagdollDrive,
   RagdollId,
   RayHit,
   Rolling,
@@ -45,7 +46,7 @@ import type { EarlySleeper } from './early-sleep'
 import { createStandIn } from './stand-ins'
 import type { StandIn } from './stand-ins'
 import { roll, touch, updateFriction } from './friction'
-import { breakJoints, createGroup, createJoint, createRagdoll, jointAngles, releaseGroup, removeJoint, removeRagdoll } from './joints'
+import { breakJoints, createGroup, createJoint, createRagdoll, driveRagdoll, jointAngles, releaseGroup, removeJoint, removeRagdoll } from './joints'
 import { boundsCastAll, contactBodies, overlapShape, overlapSphere, penetration, rayAll, rayFirst, sphereCastAll } from './queries'
 import { HullSet } from './hull-cache'
 import { createRagdollCache, releaseRagdollCache } from './ragdoll-cache'
@@ -809,6 +810,10 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
 
   removeRagdoll(id: RagdollId): void {
     removeRagdoll(this, id)
+  }
+
+  driveRagdoll(id: RagdollId, drive: RagdollDrive | null): void {
+    driveRagdoll(this, id, drive)
   }
 
   removeJoint(id: JointId): void {

@@ -215,6 +215,19 @@ export interface RagdollDesc {
 
 export type RagdollId = number & { readonly __ragdoll: unique symbol }
 
+/**
+ * The motors of a ragdoll's joints driven to a pose (the active ragdoll: pose driving, as Jolt's `Ragdoll::DriveToPoseUsingMotors`): each joint's motor turns its part
+ * toward `rotations` with a spring of `frequency` (Hz) and `damping` (ratio), no harder than its part's `maxTorque`.
+ */
+export interface RagdollDrive {
+  /** Per part (in part order, 4 numbers each: x, y, z, w), the rotation of the part's body against its parent part's body it is driven to; the root's is not read. */
+  readonly rotations: ArrayLike<number>
+  readonly frequency: number
+  readonly damping: number
+  /** Per part, the most torque (N m) its joint's motor gives; 0 leaves that joint limp. */
+  readonly maxTorque: ArrayLike<number>
+}
+
 export interface WheelDesc {
   /** Attachment in the chassis frame (top of the suspension travel). */
   readonly position: Vec3
@@ -583,6 +596,8 @@ export interface PhysicsWorld {
   /** Its bodies (in part order) and its joints (one per part but the root, in part order), for reading poses and `jointAngles`. */
   createRagdoll(desc: RagdollDesc): { readonly id: RagdollId; readonly bodies: readonly BodyId[]; readonly joints: readonly JointId[] }
   removeRagdoll(id: RagdollId): void
+  /** Drives the motors of a ragdoll's joints to a pose (`RagdollDrive`); `null` turns them off (limp). Optional: an engine without joint motors leaves it out. */
+  driveRagdoll?(id: RagdollId, drive: RagdollDrive | null): void
   /** Disable contact between sub-ids of a group. Returns the group id. */
   createGroup(subCount: number, disabledPairs: ReadonlyArray<readonly [number, number]>): number
   /** Lets go of a group made by `createGroup` once none of its bodies is left (remove them first): the id may come back from the next `createGroup`. */

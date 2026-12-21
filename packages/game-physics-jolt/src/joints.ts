@@ -1,7 +1,7 @@
 import type JoltNS from 'jolt-physics/wasm-compat'
 
 import { DEFAULT_MATERIAL } from '@adatechnology/game-physics'
-import type { BodyId, JointDesc, JointId, RagdollDesc, RagdollId, RagdollJoint, Vec3 } from '@adatechnology/game-physics'
+import type { BodyId, JointDesc, JointId, RagdollDesc, RagdollDrive, RagdollId, RagdollJoint, Vec3 } from '@adatechnology/game-physics'
 
 import { layerOf } from './constants'
 import type { BodyEntry, JointEntry, RagdollEntry } from './entries'
@@ -181,13 +181,15 @@ export const createRagdoll = (w: JoltWorldHost, desc: RagdollDesc): { readonly i
     return key as BodyId
   })
   const joints: JointId[] = []
+  const jointParts: number[] = []
   let k = 0
-  for (const part of desc.parts) {
-    if (!part.joint) continue
+  desc.parts.forEach((part, index) => {
+    if (!part.joint) return
     joints.push(addJointEntry(w, ragdoll.GetConstraint(k++), { kind: part.joint.kind, breakImpulse: Infinity }))
-  }
+    jointParts.push(index)
+  })
   const id = w.nextRagdoll++ as RagdollId
-  const owner: RagdollEntry = { ragdoll, bodies, joints, severed: [] }
+  const owner: RagdollEntry = { ragdoll, bodies, joints, severed: [], jointParts }
   for (const joint of joints) (w.joints.get(joint) as JointEntry).owner = owner
   w.ragdolls.set(id, owner)
   return { id, bodies, joints }
@@ -206,10 +208,78 @@ export const removeRagdoll = (w: JoltWorldHost, id: RagdollId): void => {
     w.forget(b)
   }
   for (const constraint of e.severed) w.system.AddConstraint(constraint)
+  if (e.motors) w.J.destroy(e.motors.target)
   // destroying the ragdoll destroys its bodies and constraints and lets go of its settings
   e.ragdoll.RemoveFromPhysicsSystem()
   w.J.destroy(e.ragdoll)
   w.ragdolls.delete(id)
+}
+
+const MOTOR_FIELDS = 3
+
+/** Writes one motor's spring and torque limit (the spring settings come by value: read, change, write back). */
+const writeMotor = (settings: JoltNS.MotorSettings, torque: number, frequency: number, damping: number): void => {
+  const spring = settings.get_mSpringSettings()
+  spring.mFrequency = frequency
+  spring.mDamping = damping
+  settings.set_mSpringSettings(spring)
+  settings.mMaxTorqueLimit = torque
+  settings.mMinTorqueLimit = -torque
+}
+
+/**
+ * Pose driving: each joint's motor (swing and twist of a swing-twist, the hinge's) turns its part to the rotation against its parent that `drive` gives, as Jolt's
+ * `Ragdoll::DriveToPoseUsingMotors` does (`SetTargetOrientationBS`; that one call skips hinges, this loop drives them too). Spring and torque are written only when they change.
+ * `null` turns every motor off. A severed joint is skipped.
+ */
+export const driveRagdoll = (w: JoltWorldHost, id: RagdollId, drive: RagdollDrive | null): void => {
+  const e = w.ragdolls.get(id)
+  if (!e) return
+  const J = w.J
+  if (!e.motors) e.motors = { target: new J.Quat(0, 0, 0, 1), written: new Float64Array(e.joints.length * MOTOR_FIELDS).fill(Number.NaN), on: false }
+  const motors = e.motors
+  if (!drive) {
+    if (!motors.on) return
+    for (const joint of e.joints) {
+      const j = w.joints.get(joint)
+      j?.swing?.SetSwingMotorState(J.EMotorState_Off)
+      j?.swing?.SetTwistMotorState(J.EMotorState_Off)
+      j?.hinge?.SetMotorState(J.EMotorState_Off)
+    }
+    motors.written.fill(Number.NaN)
+    motors.on = false
+    return
+  }
+  if (!motors.on) e.ragdoll.Activate()
+  motors.on = true
+  const r = drive.rotations
+  for (let k = 0; k < e.joints.length; k++) {
+    const j = w.joints.get(e.joints[k] as JointId)
+    if (!j) continue
+    const part = e.jointParts[k] as number
+    const torque = drive.maxTorque[part] ?? 0
+    const o = k * MOTOR_FIELDS
+    const changed = motors.written[o] !== torque || motors.written[o + 1] !== drive.frequency || motors.written[o + 2] !== drive.damping
+    const state = torque > 0 ? J.EMotorState_Position : J.EMotorState_Off
+    if (changed) {
+      motors.written[o] = torque
+      motors.written[o + 1] = drive.frequency
+      motors.written[o + 2] = drive.damping
+      if (j.swing) {
+        writeMotor(j.swing.GetSwingMotorSettings(), torque, drive.frequency, drive.damping)
+        writeMotor(j.swing.GetTwistMotorSettings(), torque, drive.frequency, drive.damping)
+        j.swing.SetSwingMotorState(state)
+        j.swing.SetTwistMotorState(state)
+      } else if (j.hinge) {
+        writeMotor(j.hinge.GetMotorSettings(), torque, drive.frequency, drive.damping)
+        j.hinge.SetMotorState(state)
+      }
+    }
+    if (torque <= 0) continue
+    motors.target.Set(r[part * 4] ?? 0, r[part * 4 + 1] ?? 0, r[part * 4 + 2] ?? 0, r[part * 4 + 3] ?? 1)
+    if (j.swing) j.swing.SetTargetOrientationBS(motors.target)
+    else j.hinge?.SetTargetOrientationBS(motors.target)
+  }
 }
 
 export const removeJoint = (w: JoltWorldHost, id: JointId): void => {

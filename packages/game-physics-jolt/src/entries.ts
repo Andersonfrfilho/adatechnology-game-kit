@@ -67,6 +67,17 @@ export interface RagdollEntry {
   readonly joints: readonly JointId[]
   /** Its joints taken out of the system by `removeJoint`: put back just before the ragdoll leaves, which removes every joint it made. */
   readonly severed: JoltNS.TwoBodyConstraint[]
+  /** The part each of `joints` moves (its child body), in part order. */
+  readonly jointParts: readonly number[]
+  /** Its motors once driven (`driveRagdoll`): the quaternion handed to Jolt and the settings last written, so an unchanged drive writes nothing. */
+  motors?: RagdollMotors
+}
+
+export interface RagdollMotors {
+  readonly target: JoltNS.Quat
+  /** Per joint: the torque, the frequency and the damping last written (NaN: never). */
+  readonly written: Float64Array
+  on: boolean
 }
 
 export interface VehicleEntry {
