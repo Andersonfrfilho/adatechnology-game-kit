@@ -153,6 +153,77 @@ describe('ProgramWarmup.warmUp', () => {
     expect([room.visible, lamp.visible, off.visible, puff.visible]).toEqual([true, true, false, true])
   })
 
+  it('draws what an effect makes with culling off, so a mesh the camera is not looking at still links its program, and puts culling back after', () => {
+    const scene = new THREE.Scene()
+    const effects = new THREE.Group()
+    scene.add(effects)
+    const early = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())
+    const offCulling = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())
+    offCulling.frustumCulled = false
+    effects.add(early, offCulling)
+    // a shock's pair of meshes is made in the first step of the effect, not before it plays
+    const made = new THREE.Mesh(new THREE.SphereGeometry(), new THREE.MeshBasicMaterial())
+    const { renderer } = fakeRenderer()
+    const warmup = createProgramWarmup(THREE)
+    warmup.registerEffect({ id: 'm67', frames: 2, root: () => effects, play: vi.fn(), step: () => effects.add(made), stop: vi.fn() })
+    const culledAtDraw: boolean[][] = []
+    renderer.render.mockImplementation(() => culledAtDraw.push([early, offCulling, made].map((object) => object.frustumCulled)))
+    warmup.warmUp(renderer, scene, new THREE.PerspectiveCamera())
+    // the scene's own draw first (culling as it is), then the two frames of the effect: the mesh made by the step is not culled in either
+    expect(culledAtDraw.slice(1)).toEqual([
+      [false, false, false],
+      [false, false, false],
+    ])
+    expect([early.frustumCulled, offCulling.frustumCulled, made.frustumCulled]).toEqual([true, false, true])
+  })
+
+  it('puts frustum culling back even when the effect\'s stop throws', () => {
+    const scene = new THREE.Scene()
+    const effects = new THREE.Group()
+    const puff = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())
+    effects.add(puff)
+    scene.add(effects)
+    const { renderer } = fakeRenderer()
+    const warmup = createProgramWarmup(THREE)
+    warmup.registerEffect({ id: 'm67', frames: 1, root: () => effects, play: vi.fn(), step: vi.fn(), stop: () => { throw new Error('stop failed') } })
+    expect(() => warmup.warmUp(renderer, scene, new THREE.PerspectiveCamera())).toThrow('stop failed')
+    expect(puff.frustumCulled).toBe(true)
+  })
+
+  it('plays each effect in every fog state the scene is warmed in, then puts the scene fog back', () => {
+    const scene = new THREE.Scene()
+    const { renderer } = fakeRenderer()
+    const warmup = createProgramWarmup(THREE)
+    const fogs: string[] = []
+    const fogOf = (): string => (scene.fog === null ? 'none' : (scene.fog as { isFogExp2?: boolean }).isFogExp2 === true ? 'exp2' : 'linear')
+    warmup.registerEffect({ id: 'm67', frames: 1, play: () => fogs.push(fogOf()), step: vi.fn(), stop: vi.fn() })
+    warmup.warmUp(renderer, scene, new THREE.PerspectiveCamera(), { fogStates: ['none', 'linear', 'exp2'] })
+    expect(fogs).toEqual(['none', 'linear', 'exp2'])
+    expect(scene.fog).toBeNull()
+  })
+
+  it('names the programs linked after warmUp by their three.js cache key', () => {
+    const { renderer, context, programs } = fakeRenderer()
+    const warmup = createProgramWarmup(THREE)
+    warmup.warmUp(renderer, new THREE.Scene(), new THREE.PerspectiveCamera())
+    expect(warmup.linkedKeysSince(renderer)).toEqual([])
+    const shock = {} as WebGLProgram
+    const gone = {} as WebGLProgram
+    programs.push({ program: shock, cacheKey: 'shock-shell,fog:none' })
+    context.linkProgram(shock)
+    context.linkProgram(gone)
+    expect(warmup.linkedKeysSince(renderer)).toEqual(['shock-shell,fog:none', '(program no longer held)'])
+  })
+
+  it('keeps at most 64 linked programs to name, but counts them all', () => {
+    const { renderer, context } = fakeRenderer()
+    const warmup = createProgramWarmup(THREE)
+    warmup.warmUp(renderer, new THREE.Scene(), new THREE.PerspectiveCamera())
+    for (let index = 0; index < 100; index++) context.linkProgram({} as WebGLProgram)
+    expect(warmup.linkedSince(renderer)).toBe(100)
+    expect(warmup.linkedKeysSince(renderer)).toHaveLength(64)
+  })
+
   it('refuses an instanced shadow caster with a depth material but no distance material', () => {
     const scene = new THREE.Scene()
     const { renderer } = fakeRenderer()

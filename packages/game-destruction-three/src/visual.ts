@@ -17,17 +17,20 @@ import { CRATER_VARIANTS, craterFan, craterOutline, craterPose } from './crater-
 import { DEFERRED_QUEUE_ID } from '@adatechnology/game-contracts'
 import type { DeferredQueue, WorkerCoordinator } from '@adatechnology/game-contracts'
 import { shapesTubeKind } from '@adatechnology/game-shapes/worker-kinds'
-import { tubeGeometry, type TubeArrays, type TubeData } from '@adatechnology/game-shapes-three'
-import { buildTube, takeTube, tubeDataOf } from './tube-hole'
+import { tubeArraysNear } from '@adatechnology/game-shapes'
+import { tubeGeometry, tubeGeometryOf, type TubeArrays, type TubeData } from '@adatechnology/game-shapes-three'
+import { buildTube, swapGeometry, takeTube, tubeDataOf } from './tube-hole'
 
 /**
- * A tube handed to the workers: what it was asked as (the mesh's `pendingTube` then), how to drop it, the updates it has waited, its arrays once they are back, and whether it is
- * past its kind's `latencyFrames` and waits for its turn in `Visuals.tubeQueue` (`due`).
+ * The tube of a mesh in the workers, one at a time: what it was asked as (the mesh's `pendingTube` then), how to drop it, the updates since the oldest crater it holds not
+ * drawn yet was asked, the updates since the first ask that came after it and waits for its answer (`queued`, -1 with none: only the latest ask is sent then, the mesh's
+ * `pendingTube`), its arrays once they are back, and whether it is past its kind's `latencyFrames` and waits for its turn in `Visuals.tubeQueue` (`due`).
  */
 interface TubeJobState {
   readonly tube: TubeData
   readonly abort: AbortController
   waited: number
+  queued: number
   arrays: TubeArrays | null
   failed: boolean
   due: boolean
@@ -850,7 +853,11 @@ export class Visuals {
     this.ray.near = 0
     this.ray.far = 2 * DECAL_SNAP
     const hits: THREE_NS.Intersection[] = []
-    this.meshRays.raycast(mesh, this.ray, hits)
+    // a mesh that waits for a tube is looked at as the tube asked (as a round meets it, `traceMeshes`): no mark over a hole asked and not drawn yet, and one where a face
+    // is asked goes on that face, not on the old drawing (CLAUDE.md §12)
+    const asked = this.askedTubeOf(mesh)
+    if (asked) this.raycastTubeAsked(asked, this.ray, hits)
+    else this.meshRays.raycast(mesh, this.ray, hits)
     // a wall the house cut where it was shot is drawn by a mesh of its own next to the merged one (`breach-shell` of the house renderer); where it is
     // cut (`userData.cutAt`), the mark goes on what shows through (`userData.behind`: the bricks)
     for (const c of mesh.parent?.children ?? []) {
@@ -869,13 +876,22 @@ export class Visuals {
     }
     // `drawn`: something drawn is there (the mesh, or what a drawing shows in its place), even a face turned across the shot (a leafy crown, a rounded
     // cushion: the mark stays on the world's point, on the drawing); with nothing within reach, the world's point is in the air beside the drawing
+    // (a face of the tube asked numbers the vertices of the triangles read near the ray, not the mesh's: `conformed` reads it again on the tube asked round the mark)
     return { point: best ? best.point : worldPoint, hit: best?.object === mesh ? best : null, drawn: met }
   }
 
+  /** The part drawn by `mesh` when it waits for a tube held by the batch or in a worker (`waitsTube`), else null. Nothing waiting walks nothing. */
+  private askedTubeOf(mesh: Mesh): MeshVis | null {
+    if (this.tubeJobs.size === 0 && this.tubeBuilds.size === 0) return null
+    for (const mv of this.tubeJobs.keys()) if (mv.mesh === mesh && this.waitsTube(mv, true)) return mv
+    for (const mv of this.tubeBuilds.keys()) if (mv.mesh === mesh && this.waitsTube(mv, true)) return mv
+    return null
+  }
+
   /** Whether `hit`, the face a mark was just laid on (`onFace`), is a curved one: its corners' normals part (a pole drawn smooth), where a flat face's are one. */
-  private isCurvedFace(mesh: Mesh, hit: THREE_NS.Intersection | null): boolean {
+  private isCurvedFace(mesh: Mesh, geometry: THREE_NS.BufferGeometry, hit: THREE_NS.Intersection | null): boolean {
     const face = hit?.object === mesh ? hit.face : null
-    const normals = mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute | undefined
+    const normals = geometry.getAttribute('normal') as THREE_NS.BufferAttribute | undefined
     if (!face || !normals) return false
     const t = this.conform
     t.a.fromBufferAttribute(normals, face.a)
@@ -884,8 +900,12 @@ export class Visuals {
     return Math.min(t.a.dot(t.b), t.b.dot(t.c), t.c.dot(t.a)) < CURVED_FACE_DOT
   }
 
-  /** The nearest face of `meshes` along a ray between `near` and `far` (world), with its world normal turned against the ray; null when the ray meets none of them. */
-  traceMeshes(meshes: readonly MeshVis[], query: { readonly origin: Vec3; readonly direction: Vec3; readonly near: number; readonly far: number }): { distance: number; normal: Vec3 } | null {
+  /**
+   * The nearest face of `meshes` along a ray between `near` and `far` (world), with its world normal turned against the ray; null when the ray meets none of them. A tube
+   * asked and not drawn yet is read as it is asked (`raycastTubeAsked`), as if drawn first: the tubes in the workers always (`settleTubeJobs`), and with `held` those the
+   * running batch holds too (`flushTubes`); none of them is built.
+   */
+  traceMeshes(meshes: readonly MeshVis[], query: { readonly origin: Vec3; readonly direction: Vec3; readonly near: number; readonly far: number }, held: boolean): { distance: number; normal: Vec3 } | null {
     const [ox, oy, oz] = query.origin
     const [dx, dy, dz] = query.direction
     this.ray.set(new this.THREE.Vector3(ox, oy, oz), new this.THREE.Vector3(dx, dy, dz))
@@ -895,7 +915,8 @@ export class Visuals {
     for (const mv of meshes) {
       this.flushRebuilds(false, mv.mesh)
       mv.mesh.updateWorldMatrix(true, false)
-      this.meshRays.raycast(mv.mesh, this.ray, hits)
+      if (this.waitsTube(mv, held)) this.raycastTubeAsked(mv, this.ray, hits)
+      else this.meshRays.raycast(mv.mesh, this.ray, hits)
     }
     let best: THREE_NS.Intersection | null = null
     for (const h of hits) if (h.face && (!best || h.distance < best.distance)) best = h
@@ -903,6 +924,72 @@ export class Visuals {
     const n = best.face.normal.clone().transformDirection(best.object.matrixWorld)
     if (n.x * dx + n.y * dy + n.z * dz > 0) n.negate()
     return { distance: best.distance, normal: [n.x, n.y, n.z] }
+  }
+
+  /**
+   * Whether `mv` would be drawn as the tube it was asked and not drawn yet (`pendingTube`) by drawing the tubes in the workers (`settleTubeJobs`: it is in one), or with
+   * `held` by drawing those the running batch holds too (`flushTubes`: it is held by the batch or in a worker). Either draws exactly `tubeGeometry` of that tube.
+   */
+  private waitsTube(mv: MeshVis, held: boolean): boolean {
+    return !!mv.pendingTube && (this.tubeJobs.has(mv) || (held && this.tubeBuilds.has(mv)))
+  }
+
+  /**
+   * The stand-in a ray meets a tube asked and not drawn yet on (`raycastTubeAsked`), never in a scene nor drawn: its one geometry (its bounds kept, a sphere no ray misses:
+   * the whole tube's are not known) and its scratch, made once; between two rays it holds nothing of a mesh.
+   */
+  private tubeStand: { readonly mesh: Mesh; readonly geometry: THREE_NS.BufferGeometry; readonly idle: THREE_NS.Material; readonly inverse: THREE_NS.Matrix4; readonly lift: THREE_NS.Matrix4; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3 } | null = null
+
+  private standOf(): NonNullable<Visuals['tubeStand']> {
+    if (this.tubeStand) return this.tubeStand
+    const THREE = this.THREE
+    const geometry = new THREE.BufferGeometry()
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity)
+    const idle = new THREE.MeshBasicMaterial()
+    const mesh = new THREE.Mesh(geometry, idle)
+    mesh.matrixAutoUpdate = false
+    this.tubeStand = { mesh, geometry, idle, inverse: new THREE.Matrix4(), lift: new THREE.Matrix4(), from: new THREE.Vector3(), to: new THREE.Vector3() }
+    return this.tubeStand
+  }
+
+  /**
+   * A ray on the tube `mv` is asked to be drawn as (`waitsTube`), not on what it draws now, without drawing the tube: only the triangles of it the ray's segment may meet
+   * are laid (game-shapes `tubeArraysNear`, the numbers `tubeArrays` gives them, in its order, moved by the tube's offset as `tubeGeometryOf` moves them) and the ray is
+   * cast on those with the mesh's place and material. Each hit is the one the tube drawn gives: the same point, distance and face (`tube-near.test.ts`,
+   * `trace-tube-asked.test.ts`), so what reads where a round meets the wall (`traceSurface`, `drawnExit`) does not depend on when a worker answers, and the tube is drawn
+   * once, by the worker or its queue (CLAUDE.md §14), not again here for every round of a burst.
+   */
+  private raycastTubeAsked(mv: MeshVis, raycaster: THREE_NS.Raycaster, hits: THREE_NS.Intersection[]): void {
+    const t = this.standOf()
+    const tube = mv.pendingTube!
+    const mesh = mv.mesh
+    const ray = raycaster.ray
+    t.inverse.copy(mesh.matrixWorld).invert()
+    // as far as the ray may go and still meet the tube: its far end, or past the whole tube from where it starts (an endless ray)
+    const centre = t.to.set(0, tube.offset ?? 0, 0).applyMatrix4(mesh.matrixWorld)
+    const span = Math.hypot(tube.height / 2, Math.max(tube.radiusTop, tube.radiusBottom) + tube.wall) * mesh.matrixWorld.getMaxScaleOnAxis()
+    const reach = Math.min(raycaster.far, ray.origin.distanceTo(centre) + 2 * span) / (ray.direction.length() || 1)
+    const from = t.from.copy(ray.origin).applyMatrix4(t.inverse)
+    const to = t.to.copy(ray.direction).multiplyScalar(reach).add(ray.origin).applyMatrix4(t.inverse)
+    const arrays = tubeArraysNear(tube, tube.gaps, [from.x, from.y, from.z], [to.x, to.y, to.z])
+    if (arrays.index.length === 0) return
+    const geometry = t.geometry
+    const position = new this.THREE.BufferAttribute(arrays.positions, 3)
+    // (moved as `tubeGeometryOf` moves a tube's arrays: `translate`, the same matrix on the same floats)
+    const offset = tube.offset ?? 0
+    if (offset !== 0) position.applyMatrix4(t.lift.makeTranslation(0, offset, 0))
+    geometry.setAttribute('position', position)
+    geometry.setIndex(new this.THREE.BufferAttribute(arrays.index, 1))
+    const stand = t.mesh
+    stand.material = mesh.material
+    stand.matrixWorld.copy(mesh.matrixWorld)
+    const first = hits.length
+    stand.raycast(raycaster, hits)
+    for (let i = first; i < hits.length; i++) hits[i]!.object = mesh
+    // (the stand-in keeps no vertices nor material of a mesh that may be discarded later, CLAUDE.md §8)
+    geometry.deleteAttribute('position')
+    geometry.setIndex(null)
+    stand.material = t.idle
   }
 
   /** Decal pose in mesh space: position and a rotation taking +Z to the surface normal. */
@@ -1058,8 +1145,6 @@ export class Visuals {
     const mesh = mv.mesh
     const { base, lift, face } = look
     if ((mv.host && !mv.loose) || !(mesh as { isMesh?: boolean }).isMesh || !mesh.geometry?.attributes?.position) return null
-    // only a curved face (a pole, a pipe drawn smooth) needs the mark laid over it: on a flat one (a wall, a slab) the plate is the mark, and nothing is read
-    if (!this.isCurvedFace(mesh, face)) return null
     this.flushRebuilds(false, mesh)
     mesh.updateWorldMatrix(true, false)
     disc.updateMatrix()
@@ -1070,10 +1155,82 @@ export class Visuals {
     t.centre.set(0, 0, 0).applyMatrix4(t.toWorld)
     const radius = t.at.set(1, 0, 0).applyMatrix4(t.toWorld).distanceTo(t.centre)
     const probe = Math.min(radius, DECAL_SNAP) + DECAL_SNAP
+    // a mesh that waits for a tube is laid on as the tube asked (`onFaceHit`), so the mark is laid over that tube's face round it, not the old drawing's
+    // (CLAUDE.md §12, §13): only its triangles within reach of the mark are laid, as a round's are, and the face under the mark is read on them
+    const asked = this.askedTubeOf(mesh)
+    const shape = asked ? this.askedAround(asked, t.centre, t.normal, radius + probe) : mesh.geometry
+    try {
+      const under = asked ? this.askedFace(mesh, face, t.normal) : face
+      // only a curved face (a pole, a pipe drawn smooth) needs the mark laid over it: on a flat one (a wall, a slab) the plate is the mark, and nothing is read
+      if (!this.isCurvedFace(mesh, shape, under)) return null
+      return this.laidOver(mesh, shape, under, { base, lift, radius, probe })
+    } finally {
+      if (asked) this.releaseStand()
+    }
+  }
+
+  /**
+   * The tube `mv` is asked to be drawn as, laid on the stand-in (`standOf`) round a mark: the triangles of it within `reach` (world) of the segment through `centre`
+   * along `normal` (game-shapes `tubeArraysNear`, the numbers and order `tubeArrays` gives them, moved by its offset as `tubeGeometryOf` moves them), with their
+   * normals. Held until `releaseStand`.
+   */
+  private askedAround(mv: MeshVis, centre: THREE_NS.Vector3, normal: THREE_NS.Vector3, reach: number): THREE_NS.BufferGeometry {
+    const t = this.standOf()
+    const tube = mv.pendingTube!
+    const mesh = mv.mesh
+    t.inverse.copy(mesh.matrixWorld).invert()
+    const from = t.from.copy(centre).addScaledVector(normal, reach).applyMatrix4(t.inverse)
+    const to = t.to.copy(centre).addScaledVector(normal, -reach).applyMatrix4(t.inverse)
+    const arrays = tubeArraysNear(tube, tube.gaps, [from.x, from.y, from.z], [to.x, to.y, to.z], reach / (mesh.matrixWorld.getMaxScaleOnAxis() || 1))
+    const position = new this.THREE.BufferAttribute(arrays.positions, 3)
+    const offset = tube.offset ?? 0
+    if (offset !== 0) position.applyMatrix4(t.lift.makeTranslation(0, offset, 0))
+    t.geometry.setAttribute('position', position)
+    t.geometry.setAttribute('normal', new this.THREE.BufferAttribute(arrays.normals, 3))
+    t.geometry.setIndex(new this.THREE.BufferAttribute(arrays.index, 1))
+    return t.geometry
+  }
+
+  /** The stand-in lets go of the tube laid on it (`askedAround`): it keeps nothing of a mesh that may be discarded later (CLAUDE.md §8). */
+  private releaseStand(): void {
+    const t = this.standOf()
+    t.geometry.deleteAttribute('position')
+    t.geometry.deleteAttribute('normal')
+    t.geometry.setIndex(null)
+    t.mesh.material = t.idle
+  }
+
+  /**
+   * The face `hit` (met on the tube asked, `onFaceHit`) among the triangles laid on the stand-in round the mark (`askedAround`): met again by the same ray along the
+   * mark's `normal`, the one nearest where `onFaceHit` looks and turned to it, as it picks.
+   */
+  private askedFace(mesh: Mesh, hit: THREE_NS.Intersection | null, normal: THREE_NS.Vector3): THREE_NS.Intersection | null {
+    if (hit?.object !== mesh) return null
+    const t = this.standOf()
+    t.mesh.material = mesh.material
+    t.mesh.matrixWorld.copy(mesh.matrixWorld)
+    this.ray.set(t.from.copy(hit.point).addScaledVector(normal, DECAL_SNAP), t.to.copy(normal).negate())
+    this.ray.near = 0
+    this.ray.far = 2 * DECAL_SNAP
+    const hits: THREE_NS.Intersection[] = []
+    t.mesh.raycast(this.ray, hits)
+    let best: THREE_NS.Intersection | null = null
+    for (const h of hits) {
+      if (h.face && h.face.normal.clone().transformDirection(mesh.matrixWorld).dot(normal) <= 0.3) continue
+      if (!best || Math.abs(h.distance - DECAL_SNAP) < Math.abs(best.distance - DECAL_SNAP)) best = h
+    }
+    if (best) best.object = mesh
+    return best
+  }
+
+  /** `conformed` past its checks: the mark laid over the curved face `face` of `shape` (the mesh's geometry, or the tube it is asked as), placed as `mesh`. */
+  private laidOver(mesh: Mesh, shape: THREE_NS.BufferGeometry, face: THREE_NS.Intersection | null, look: { base: THREE_NS.BufferGeometry | undefined; lift: number; radius: number; probe: number }): THREE_NS.BufferGeometry | null {
+    const { base, lift, radius, probe } = look
+    const t = this.conform
     this.ray.near = 0
     this.ray.far = 2 * probe
     // the triangles of the face under the mark, read once (a pole's stretch is a few hundred): each vertex of the mark is then tried against those only
-    const tris = this.trianglesNear(mesh, t.centre, radius + probe)
+    const tris = this.trianglesNear(mesh, shape, t.centre, radius + probe)
     const ray = this.ray.ray
     /** Lays the point `t.at` on the face along the mark's normal, `lift` off it; false when the face is not under it. */
     const layOnFace = (): boolean => {
@@ -1099,7 +1256,7 @@ export class Visuals {
       return true
     }
     const grid = this.trianglesOver(tris, t.fromWorld)
-    const steps = conformSteps(radius, this.faceBend(mesh, face))
+    const steps = conformSteps(radius, this.faceBend(mesh, shape, face))
     const geometry = base ? base.clone() : new this.THREE.RingGeometry(0, 1, steps.sides, steps.rings)
     const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
     let bent = false
@@ -1124,11 +1281,11 @@ export class Visuals {
     return geometry
   }
 
-  /** The world corners (9 numbers a triangle) of the triangles of `mesh` whose box comes within `reach` of `centre`. */
-  private trianglesNear(mesh: Mesh, centre: THREE_NS.Vector3, reach: number): number[] {
+  /** The world corners (9 numbers a triangle) of the triangles of `geometry`, placed as `mesh`, whose box comes within `reach` of `centre`. */
+  private trianglesNear(mesh: Mesh, geometry: THREE_NS.BufferGeometry, centre: THREE_NS.Vector3, reach: number): number[] {
     const out: number[] = []
-    const position = mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
-    const index = mesh.geometry.getIndex()
+    const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
+    const index = geometry.getIndex()
     const count = index ? index.count : position.count
     const corner = (k: number, v: THREE_NS.Vector3): THREE_NS.Vector3 => v.fromBufferAttribute(position, index ? index.getX(k) : k).applyMatrix4(mesh.matrixWorld)
     const t = this.conform
@@ -1173,10 +1330,10 @@ export class Visuals {
   }
 
   /** How much `hit`, the curved face a mark is laid on, bends: radians its drawn normal turns a metre across it (1 / its radius for a pole). */
-  private faceBend(mesh: Mesh, hit: THREE_NS.Intersection | null): number {
+  private faceBend(mesh: Mesh, geometry: THREE_NS.BufferGeometry, hit: THREE_NS.Intersection | null): number {
     const face = hit?.object === mesh ? hit.face : null
-    const normals = mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute | undefined
-    const position = mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
+    const normals = geometry.getAttribute('normal') as THREE_NS.BufferAttribute | undefined
+    const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
     if (!face || !normals) return 0
     const t = this.conform
     const corners = [face.a, face.b, face.c] as const
@@ -1605,32 +1762,49 @@ export class Visuals {
     if (under && mv.mesh.geometry !== before) this.dropLooseMarks(mv, under)
   }
 
-  /** How far behind a mark's middle, along its normal, the mesh's drawn face lies (metres; Infinity with no face within `DECAL_SNAP`). */
-  private faceUnder(mv: MeshVis, decal: Decal): number {
+  /**
+   * How far behind each point of a mark, along its normal, the mesh's drawn face lies (metres; Infinity with no face within `DECAL_SNAP`): its middle and its outline
+   * (the corners and the middles of the sides of its drawing's box on its face), so a mark whose edge only reaches over a crater is seen there too.
+   */
+  private faceUnder(mv: MeshVis, decal: Decal): number[] {
     const mesh = mv.mesh
     mesh.updateWorldMatrix(true, false)
-    this.a.copy(decal.obj.position).applyMatrix4(mesh.matrixWorld)
-    this.b.set(0, 0, 1).applyQuaternion(decal.obj.quaternion).transformDirection(mesh.matrixWorld)
-    this.ray.set(this.a.addScaledVector(this.b, DECAL_SNAP), this.b.negate())
-    this.ray.near = 0
-    this.ray.far = 2 * DECAL_SNAP
-    const hits: THREE_NS.Intersection[] = []
-    this.meshRays.raycast(mesh, this.ray, hits)
-    return hits.reduce((best, h) => Math.min(best, h.distance - DECAL_SNAP), Infinity)
+    const obj = decal.obj
+    obj.updateMatrix()
+    const drawn = (obj as Mesh).geometry ?? decal.geometry
+    if (drawn && !drawn.boundingBox) drawn.computeBoundingBox()
+    const box = drawn?.boundingBox
+    const spots: Array<readonly [number, number]> = [[0, 0]]
+    if (box && !box.isEmpty()) {
+      const xs = [box.min.x, (box.min.x + box.max.x) / 2, box.max.x], ys = [box.min.y, (box.min.y + box.max.y) / 2, box.max.y]
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (i !== 1 || j !== 1) spots.push([xs[i]!, ys[j]!])
+    }
+    this.b.set(0, 0, 1).applyQuaternion(obj.quaternion).transformDirection(mesh.matrixWorld)
+    const back = this.b.clone().negate()
+    return spots.map(([x, y]) => {
+      this.a.set(x, y, 0).applyMatrix4(obj.matrix).applyMatrix4(mesh.matrixWorld)
+      this.ray.set(this.a.addScaledVector(this.b, DECAL_SNAP), back)
+      this.ray.near = 0
+      this.ray.far = 2 * DECAL_SNAP
+      const hits: THREE_NS.Intersection[] = []
+      this.meshRays.raycast(mesh, this.ray, hits)
+      return hits.reduce((best, h) => Math.min(best, h.distance - DECAL_SNAP), Infinity)
+    })
   }
 
   /**
-   * The marks of a mesh drawn anew as a tube that no longer lie on its face (`under`: where the face lay behind each before): a mark laid on the wall as it was drawn (a spall
-   * of the world, a crater's shadow) before a crater or a block asked of it in the same frame, or still in a worker, was drawn, and the face under it sank or opened since.
-   * One whose face moved more than `LOOSE_MARK_REACH` goes (the crater drawn in the wall is the mark there now): nothing hangs in the air over a hole (CLAUDE.md §12).
+   * The marks of a mesh drawn anew as a tube that no longer lie on its face (`under`: where the face lay behind each point of each before): a mark laid on the wall as it
+   * was drawn (a spall of the world, a crater's shadow) before a crater or a block asked of it in the same frame, or still in a worker, was drawn, and the face under it
+   * sank or opened since. One with any point (its middle or its outline) whose face moved more than `LOOSE_MARK_REACH` goes (the crater drawn in the wall is the mark
+   * there now): nothing hangs in the air over a hole, not even the edge of a mark (CLAUDE.md §12).
    */
-  private dropLooseMarks(mv: MeshVis, under: readonly number[]): void {
+  private dropLooseMarks(mv: MeshVis, under: ReadonlyArray<readonly number[]>): void {
     const kept = mv.decals.slice()
     for (let i = kept.length - 1; i >= 0; i--) {
       const decal = kept[i]!
       const before = under[i]!
       const now = this.faceUnder(mv, decal)
-      if (before === now || Math.abs(now - before) <= LOOSE_MARK_REACH) continue
+      if (now.every((d, k) => d === before[k] || Math.abs(d - before[k]!) <= LOOSE_MARK_REACH)) continue
       this.disposeDecal(decal)
       mv.decals.splice(mv.decals.indexOf(decal), 1)
     }
@@ -1686,19 +1860,30 @@ export class Visuals {
         this.redrawTube(mv, build)
         continue
       }
-      this.dropTube(mv)
-      const { gaps, ...shape } = tube
-      const job: TubeJobState = { tube, abort: new AbortController(), waited: 0, arrays: null, failed: false, due: false }
-      this.tubeJobs.set(mv, job)
-      this.tubeWorkers.run(shapesTubeKind, gaps ? { shape, gaps } : { shape }, job.abort.signal).then(
-        (arrays) => {
-          job.arrays = arrays
-        },
-        () => {
-          job.failed = true
-        },
-      )
+      // one tube of a mesh in the workers at a time: an ask that comes while one is there waits for its answer (only the latest ask is sent then, `takeTubes`) and
+      // never cancels it, so a burst faster than the worker still draws its craters as the answers come (CLAUDE.md §12, §14)
+      const running = this.tubeJobs.get(mv)
+      if (running) {
+        if (running.queued < 0) running.queued = 0
+        continue
+      }
+      this.sendTube(mv, tube, 0)
     }
+  }
+
+  /** `tube` handed to the workers for `mv`, the oldest of its craters not drawn yet asked `waited` updates ago. */
+  private sendTube(mv: MeshVis, tube: TubeData, waited: number): void {
+    const { gaps, ...shape } = tube
+    const job: TubeJobState = { tube, abort: new AbortController(), waited, queued: -1, arrays: null, failed: false, due: false }
+    this.tubeJobs.set(mv, job)
+    this.tubeWorkers!.run(shapesTubeKind, gaps ? { shape, gaps } : { shape }, job.abort.signal).then(
+      (arrays) => {
+        job.arrays = arrays
+      },
+      () => {
+        job.failed = true
+      },
+    )
   }
 
   /** The job of `mv` in the workers dropped (its answer thrown away when it comes). */
@@ -1751,7 +1936,8 @@ export class Visuals {
     const mv = this.overdueTubes[0]!
     const job = this.tubeJobs.get(mv)!
     this.dropTube(mv)
-    const arrays = job.arrays
+    // (the answer of an older ask than the latest is not what the mesh is to draw: the latest is built)
+    const arrays = mv.pendingTube === job.tube ? job.arrays : null
     this.redrawTube(mv, arrays ? () => takeTube(this.THREE, mv, job.tube, arrays) : () => buildTube(this.THREE, mv))
   }
 
@@ -1765,14 +1951,23 @@ export class Visuals {
     if (this.tubeJobs.size === 0) return
     const due = this.tubeDueFrames()
     for (const [mv, job] of [...this.tubeJobs]) {
-      if (mv.pendingTube !== job.tube) {
+      const latest = mv.pendingTube
+      if (!latest) {
         this.dropTube(mv)
         continue
       }
+      if (job.queued >= 0) job.queued++
       if (job.arrays) {
         const arrays = job.arrays
         this.dropTube(mv)
-        this.redrawTube(mv, () => takeTube(this.THREE, mv, job.tube, arrays))
+        if (latest === job.tube) {
+          this.redrawTube(mv, () => takeTube(this.THREE, mv, job.tube, arrays))
+          continue
+        }
+        // the answer of an ask the mesh was asked again since: drawn (its craters show now), and the latest ask sent, as old as the first that waited for it
+        const { gaps, ...shape } = job.tube
+        this.redrawTube(mv, () => swapGeometry(mv, tubeGeometryOf(this.THREE, arrays, shape, gaps)))
+        this.sendTube(mv, latest, Math.max(0, job.queued))
         continue
       }
       if (job.due || (!job.failed && ++job.waited <= due)) continue
