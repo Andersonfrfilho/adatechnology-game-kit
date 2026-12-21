@@ -92,7 +92,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
   scene.add(lines.drawn.root)
   await step('houses')
   const houses = createHouses({ THREE, world, scene, lots, isNight })
-  const props = createProps({ THREE, world, scene, site })
+  const props = createProps({ THREE, world, scene, site: options.extraProps === undefined ? site : { ...site, props: [...site.props, ...options.extraProps] } })
   const missing = options.warnings === false ? undefined : createMissingBoxes(THREE, site.missing)
   if (missing) scene.add(missing.group)
 
@@ -114,7 +114,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
   const weather = attachWeather(THREE, world, { state: options.weather, hour: options.hour, seed: site.seed, ...(options.fog === undefined ? {} : { fog: options.fog }) })
 
   // the power of the map (game-kit-scene): the poles promoted into the world when a blow reaches them, the signals, cameras and houses following the grid
-  const mapPower = attachPowerNetworks(world, { THREE, generated: networks, drawn: lines.drawn, houses, lamps: lines.drawn, modularPoles: new Map(urban.modularPoles.list().map((spec) => [spec.id, spec])), scene })
+  const mapPower = attachPowerNetworks(world, { THREE, generated: networks, drawn: lines.drawn, houses, lamps: lines.drawn, modularPoles: new Map(urban.modularPoles.list().map((spec) => [spec.id, spec])), scene, ...(options.standPoles === true ? { standPoles: true } : {}) })
   // the street of the preset: the networks' underground answering the blows (cut in the same grid), the rain running along each street, the parking (game-kit-defaults)
   const street = attachStreet(world, { THREE, generated: networks, streets: streetSpecsOf({ plan, generated: networks, lots }), houses, lamps: lines.drawn, power: mapPower.grid, weather: () => weather.weather.sample(), seed: site.seed, scene })
   for (const [x0, z0, x1, z1] of street.footprints) grid.fillRect(x0, z0, x1, z1, CELL.SOLID, VEHICLE_HEIGHT)
@@ -130,18 +130,24 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
       { phase: 'fixedSimulate', order: 500, id: 'district.player' },
     ),
     world.frame.add((context) => horde.step(context.dt, { nightFactor, viewYaw: player.view.yaw }), { phase: 'fixedSimulate', order: 1500, id: 'district.horde' }),
+    // one system per owner, in the order they always ran: a measure reads each one's time (`scheduler.systemProbe`)
+    world.frame.add((context) => player.pose(context.dt, context.alpha), { phase: 'lateSimulate', order: 100, id: 'district.player-pose' }),
     world.frame.add(
       (context) => {
-        player.pose(context.dt, context.alpha)
         houses.update(context.dt, context.simTime, world.view.camera.position)
         weather.update(context.dt)
+      },
+      { phase: 'lateSimulate', order: 101, id: 'district.houses-weather' },
+    ),
+    world.frame.add(
+      (context) => {
         streets.drawn.animate(context.simTime)
         lines.update(context.simTime, world.view.camera.position)
-        horde.draw(context.dt, player.view.yaw)
-        hud.frame()
       },
-      { phase: 'lateSimulate', order: 100, id: 'district.frame' },
+      { phase: 'lateSimulate', order: 102, id: 'district.streets' },
     ),
+    world.frame.add((context) => horde.draw(context.dt, player.view.yaw), { phase: 'lateSimulate', order: 103, id: 'district.horde-draw' }),
+    world.frame.add(() => hud.frame(), { phase: 'lateSimulate', order: 104, id: 'district.hud' }),
   ]
   await step('warmUp')
   world.warmUp()

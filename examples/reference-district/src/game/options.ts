@@ -14,7 +14,7 @@ import type { DistrictHud } from './assemble/hud'
 import type { PlayerRig } from './assemble/player'
 import type { Horde } from './assemble/horde'
 import type { DistrictLoadingText } from './loading'
-import type { Site } from './site'
+import type { Prop, Site } from './site'
 
 /** The two views of the district: the third person over the shoulder (`?camera=third`) and the first person. There is no view from above. */
 export type CameraChoice = 'shoulder' | 'first'
@@ -52,6 +52,10 @@ export type DistrictOptions = {
   readonly civilians?: CivilianScene
   /** Where the player stands and which way the view looks (yaw 0 looks toward -z). Default: the main street, looking east. */
   readonly start?: { readonly x: number; readonly z: number; readonly yaw: number }
+  /** Vehicles and props beyond the site's, put in by the same path as the site's (`createProps`: the fleet's model standing as its destructible). Default none. */
+  readonly extraProps?: readonly Prop[]
+  /** Stands every pole in the destruction world from the start (`attachPowerNetworks({ standPoles })`), so a shot stops on them; by default only a blast brings a pole into the world. */
+  readonly standPoles?: boolean
   /** `'underground'`: the downtown's power runs under its sidewalks in a duct bank (pad transformers, light columns, no wires); the periphery keeps its poles. Default overhead everywhere. */
   readonly power?: 'overhead' | 'underground'
   /** Where the kit's recorded sounds are served (default `./sfx/`); `null` plays the recipes only; `false` makes a silent world. */
