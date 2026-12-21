@@ -102,7 +102,8 @@ Rodada B extra (pole-mg, par 5, sem A válido, fora da tabela): soma 57671.9 ms,
 ## Regressão do `pole-mg` depois do #960: o leitor do tubo pedido (`perf/leitor-tubo`)
 
 O #960 fez o tiro ler o tubo pedido perto do raio (`tubeArraysNear`) em vez de montá-lo. Cada leitura inundava de novo as lascas inteiras do trecho quebrado
-(`askedStretch`: `flatBefore` → `flakeOf`, e por `passTo` as da outra face): ~790 leituras por rodada, ~41 ms cada, e `destrEvents` foi de ~2,2 s a ~29 s.
+(`askedStretch`: `flatBefore` → `flakeOf`, e por `passTo` as da outra face): ~790 leituras por rodada, ~41 ms cada, e `destrEvents` foi de ~2,2 s a ~29 s (bisect de
+outra sessão, sem par alternado: indicativo).
 
 **Correção (game-shapes):** `tubeNearReader(tube, gaps, before?)` guarda o que leu (pontos, triângulos inteiros, tamanho de cada pedaço de lasca, lascas) entre as
 leituras do mesmo pedido; o leitor do pedido seguinte da mesma malha herda tudo o que as crateras e furos novos não alcançam (1,35 do raio da cratera; o alcance da
@@ -110,8 +111,10 @@ casca de um furo e da parede) e só refaz a vizinhança deles. Os bytes são os 
 `raycastTubeAsked` e `askedAround` leem pelo leitor da malha (`MeshVis.tubeReader`), solto em `forgetTube` (malha restaurada ou descartada, §8).
 
 **Medição.** Régua `tools/gpu/room-explosion.mjs`, cenário `pole-mg`, `FRAME_PARTS=1`, modo de prazo, 1x, pacejado, página servida `--isolate`, variante `page`, sob
-`flock perf-measure.lock`, carga de 1 min < 3 no início e < 4 no fim. A = `35e07eb8f` (a main na base do PR), B = cabeça de `perf/leitor-tubo`; cada lado num worktree próprio
-(`pnpm build`, `check:area room --room`, `check:area floorplan`). 3 pares alternados (A B B A A B). Arquivos em `medicoes/regressao-mg/` (JSON em gzip; `analyze.mjs` lê os
+`flock perf-measure.lock`, carga de 1 min < 3 no início e < 4 no fim. A = `35e07eb8f` (a main na base do PR), B = `a179e7b27` (`perf/leitor-tubo`); `pageBuild` null nos JSON (a página de área não leva carimbo), o commit de cada
+lado vem do `build.log` (copiado em `medicoes/regressao-mg/`); cada lado num worktree próprio
+(`pnpm build`, `check:area room --room`, `check:area floorplan`). 3 pares alternados (A B B A A B). Modo de prazo nos quadros comuns; cada rajada é `room.use(1)`,
+60 passos num quadro, fora do prazo: custo relativo de CPU entre A e B, não quadro que o jogador vê. Arquivos em `medicoes/regressao-mg/` (JSON em gzip; `analyze.mjs` lê os
 JSON descompactados e o `queue.log`).
 
 pole-mg — n = A 3, B 3 (ms, mediana [mín–máx])
@@ -141,6 +144,6 @@ pole-mg — n = A 3, B 3 (ms, mediana [mín–máx])
 Carga 1 min (início→fim): A 1:2.57→1.94 4:1.69→1.52 5:1.52→1.85; B 2:1.94→1.94 3:1.94→1.69 6:1.85→1.83
 pageSha256 A 54d87b475d79, B 2c2c0d8982e8; GPU ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5070 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)
 
-`destrEvents` cai de 30,6 s para 4,2 s (−86%), a pior rajada de 14,9 s para 2,7 s. Ainda fica ~2 s acima do que era antes do #960 (~2,2 s), mas o `update` inteiro
-(14,2 s) fica abaixo do de antes do #960 (~19,3 s no bisect), porque o tubo continua sem ser montado no quadro. O que resta no leitor é o desenho das células perto
+`destrEvents` cai de 30,6 s para 4,2 s (−86%), a pior rajada de 14,9 s para 2,7 s. Antes do #960 eram ~2,2 s de `destrEvents` e ~19,3 s de `update` (indicativo, de
+outra sessão, sem par alternado): o leitor fica acima no primeiro e abaixo no segundo (14,2 s), porque o tubo continua sem ser montado no quadro. O que resta no leitor é o desenho das células perto
 de cada raio e a nova inundação das lascas grandes que a cratera nova toca (as do mesmo campo de crateras); não medido à parte nesta rodada.
