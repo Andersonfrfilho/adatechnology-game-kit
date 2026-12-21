@@ -88,6 +88,9 @@ export function createHorde({ THREE, world, site, zombies, zones, grid, obstacle
     water: (x, z) => world.ground.terrain.waterAt(x, z) !== null,
     physics: { ...CROWD_PHYSICS_DEFAULTS, ...(world.workers.coordinator ? { workers: world.workers.coordinator } : { worker: 'off' as const }) },
     hunt: { always: true, minChaseSpeed: runSpeed },
+    // the player is a body the horde presses on, not a place it walks into: the reach at which `game-player` pushes the bodies apart (the horde no longer shoves it down the street;
+    // its weight passes through the crowd's pressure)
+    numbers: { targetBody: target.numbers.pushApartRadius },
   })
   crowd.target = target
   // the houses stand in the grid as their walls and doors: a zombie walks round a wall, comes in through an open door or gate, and hits a closed one until it breaks

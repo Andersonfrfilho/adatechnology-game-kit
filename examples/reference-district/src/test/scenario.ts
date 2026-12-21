@@ -10,7 +10,7 @@ export type PageChoice = {
   /** `?lang=en` writes the HUD in English; the default is `pt-BR`. */
   readonly locale: 'pt-BR' | 'en'
   readonly camera: CameraChoice
-  /** `?roteiro=1`: the page starts with an empty street and the script releases the horde (the determinism run). */
+  /** `?roteiro=1`: the page starts with an empty street and the script releases the horde (the determinism run); in the battle, the scripted player and camera (the prints, the stress measure). */
   readonly isScripted: boolean
   /** `?estado=clear` and `?hora=21.5`: hold another weather state and hour than the scenario's (the prints of the sky). */
   readonly weather: string | undefined
@@ -19,7 +19,7 @@ export type PageChoice = {
   readonly power: 'overhead' | 'underground'
   /** `?teste=fuga`: civilians run from the horde along the main street, drawn and moved with it (the measurement and the print of the escape). */
   readonly test: 'fuga' | undefined
-  /** `?avisos=0` hides the yellow warning boxes of the pieces the cut still lacks; they show by default. */
+  /** `?avisos=0` hides the yellow warning boxes of the pieces the cut still lacks; they show by default, except in the battle and the stress scene (a debug view there: `?avisos=1`). */
   readonly showWarnings: boolean
   /** `?cena=estresse`: the stress scene (data/recorte-1.stress.json) on the night of `pior`: the body still at its spot, the horde, the aircraft, the scripted shots and blasts. */
   readonly isStress: boolean
@@ -70,7 +70,7 @@ export function parsePageChoice(search: string): PageChoice {
     hour: hourOf(query.get('hora')),
     power: query.get('energia') === 'enterrada' ? 'underground' : 'overhead',
     test: query.get('teste') === 'fuga' ? 'fuga' : undefined,
-    showWarnings: query.get('avisos') !== '0',
+    showWarnings: isBattle || isStress ? query.get('avisos') === '1' : query.get('avisos') !== '0',
     isStress,
     stressCase,
     isBattle,

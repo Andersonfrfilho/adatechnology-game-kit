@@ -35,6 +35,8 @@ export type BattlePlan = {
   readonly reserve: number
   /** Rounds a survivor out of ammunition takes from the player's box (it runs to the player, takes them and runs back to its post). */
   readonly resupply: number
+  /** The survivors' health (the bite of the horde takes `bite` a second per body at arm's length, `game-crowd`): veterans in cover, so the line holds as a group until the collapse. */
+  readonly survivorHp: number
   /** How far a survivor picks a zombie to shoot, metres: short of the haze, so the horde runs up the street into the frame before it falls. */
   readonly range: number
   /** How far past `range` a survivor shoots the horde held still on its own dead (the jam behind the mound of the ones shot at the edge of the range), metres. */
@@ -89,17 +91,19 @@ export const BATTLE_PLAN: BattlePlan = {
   playerWeapon: 'ak_12',
   reserve: 240,
   resupply: 90,
-  range: 11,
+  survivorHp: 260,
+  range: 20,
   stalledMargin: 6,
   survivors: [
-    { id: 'sobrevivente-1', at: [67.5, -3.4], weapon: 'ak_12', auto: true, sex: 'male' },
-    { id: 'sobrevivente-2', at: [68, -1.2], weapon: 'ak_12', auto: true, sex: 'female' },
-    { id: 'sobrevivente-3', at: [68, 1.6], weapon: 'glock_17', auto: false, sex: 'male' },
-    { id: 'sobrevivente-4', at: [67.5, 3.6], weapon: 'ak_12', auto: true, sex: 'female' },
+    // each one where it can fire: over the sandbags (0.6 m) at the curbs, through the gap between the two barricades (1.8 m: nobody shoots over them) in the middle
+    { id: 'sobrevivente-1', at: [70, -4.1], weapon: 'ak_12', auto: true, sex: 'male' },
+    { id: 'sobrevivente-2', at: [70.3, -0.8], weapon: 'ak_12', auto: true, sex: 'female' },
+    { id: 'sobrevivente-3', at: [70.3, 1.0], weapon: 'glock_17', auto: false, sex: 'male' },
+    { id: 'sobrevivente-4', at: [70, 4.2], weapon: 'ak_12', auto: true, sex: 'female' },
   ],
   zombies: 260,
   hordeZones: ['road_east_wide', 'road_far_wide'],
-  reserveAgents: 2400,
+  reserveAgents: 2600,
   hordeRunSpeed: 4.6,
   props: [
     { id: 'battle_barricade_north', kind: 'prop', ref: 'barricade', at: [71.5, -2.2], ry: 1.5708 },
@@ -128,22 +132,22 @@ export const BATTLE_PLAN: BattlePlan = {
     { at: 24, kind: 'aircraft', id: 'aviao', ref: 'light_attack_turboprop', flight: 'plane', waypoints: PLANE_PASS, speed: 85 },
     { at: 29, kind: 'camera', mode: 'follow', aircraft: 'aviao', eye: [64, 1.8, 6] },
     // 2: the first wave, overlapping releases from both ends of the street
-    { at: 30, kind: 'release', zone: 'road_far_wide', count: 300 },
+    { at: 30, kind: 'release', zone: 'road_far_wide', count: 200 },
     { at: 34, kind: 'camera', ...CLOSE_STREET },
-    { at: 42, kind: 'release', zone: 'road_east_wide', count: 200 },
+    { at: 42, kind: 'release', zone: 'road_east_wide', count: 150 },
     { at: 44, kind: 'grenade', target: [90, 0] },
     { at: 46, kind: 'camera', mode: 'first' },
     { at: 58, kind: 'camera', mode: 'shoulder' },
-    { at: 62, kind: 'release', zone: 'road_far_wide', count: 250 },
+    { at: 62, kind: 'release', zone: 'road_far_wide', count: 150 },
     { at: 68, kind: 'camera', ...CLOSE_BARRICADE },
     { at: 74, kind: 'rpg', by: 'sobrevivente-2', target: [82, -4.6], height: 0.8 },
     { at: 78, kind: 'camera', mode: 'shoulder' },
     // 3: the helicopter comes, hovers over the horde and the defenders, and leaves
     { at: 82, kind: 'aircraft', id: 'helicoptero', ref: 'attack_helicopter', flight: 'helicopter', waypoints: HELICOPTER_PASS, speed: 30 },
-    { at: 88, kind: 'release', zone: 'road_east_wide', count: 250 },
+    { at: 88, kind: 'release', zone: 'road_east_wide', count: 120 },
     { at: 92, kind: 'camera', mode: 'follow', aircraft: 'helicoptero', eye: [60, 2.2, 6.5] },
     { at: 104, kind: 'camera', ...CLOSE_STREET },
-    { at: 112, kind: 'release', zone: 'road_far_wide', count: 250 },
+    { at: 112, kind: 'release', zone: 'road_far_wide', count: 120 },
     { at: 114, kind: 'camera', mode: 'first' },
     { at: 118, kind: 'grenade', target: [86, -1] },
     { at: 124, kind: 'camera', ...CLOSE_BARRICADE },
@@ -152,8 +156,8 @@ export const BATTLE_PLAN: BattlePlan = {
     { at: 138, kind: 'camera', mode: 'shoulder' },
     { at: 140, kind: 'rpg', by: 'sobrevivente-4', target: [91, 2.9], height: 0.8 },
     // 4: the second wave, both ends at once: the ammunition runs low, the horde reaches the barricade
-    { at: 148, kind: 'release', zone: 'road_far_wide', count: 300 },
-    { at: 150, kind: 'release', zone: 'road_east_wide', count: 250 },
+    { at: 148, kind: 'release', zone: 'road_far_wide', count: 150 },
+    { at: 150, kind: 'release', zone: 'road_east_wide', count: 120 },
     { at: 152, kind: 'camera', ...CLOSE_SECOND_LINE },
     { at: 158, kind: 'camera', ...CLOSE_STREET },
     { at: 162, kind: 'grenade', target: [82, 1] },
@@ -167,18 +171,21 @@ export const BATTLE_PLAN: BattlePlan = {
     // 5: the barricade gives: everyone back to the second line
     { at: 206, kind: 'fallback', player: [46, 0.5], survivors: { 'sobrevivente-1': [48.5, -3.6], 'sobrevivente-2': [49, -1.4], 'sobrevivente-3': [49, 1.6], 'sobrevivente-4': [48.5, 3.7] } },
     { at: 206, kind: 'camera', ...CLOSE_SECOND_LINE },
-    { at: 214, kind: 'release', zone: 'road_east_wide', count: 200 },
+    { at: 214, kind: 'release', zone: 'road_east_wide', count: 150 },
     { at: 216, kind: 'camera', mode: 'shoulder' },
     { at: 226, kind: 'aircraft', id: 'aviao', ref: 'light_attack_turboprop', flight: 'plane', waypoints: PLANE_PASS, speed: 90 },
     { at: 230, kind: 'rpg', by: 'sobrevivente-4', target: [79, -8.2], height: 1.4 },
     { at: 232, kind: 'camera', mode: 'first' },
+    { at: 236, kind: 'release', zone: 'road_far_wide', count: 250 },
     { at: 244, kind: 'camera', ...CLOSE_SECOND_LINE },
     { at: 246, kind: 'grenade', target: [62, 0] },
-    // 6: the last line
+    // 6: the collapse: the last waves break the second line, the player runs with whoever is left
+    { at: 248, kind: 'release', zone: 'road_east_wide', count: 300 },
     { at: 256, kind: 'camera', ...WIDE_FALLBACK },
-    { at: 260, kind: 'release', zone: 'road_far_wide', count: 200 },
+    { at: 260, kind: 'release', zone: 'road_far_wide', count: 300 },
     { at: 262, kind: 'camera', mode: 'shoulder' },
-    { at: 272, kind: 'grenade', target: [60, -1] },
+    { at: 270, kind: 'fallback', player: [35, 0.5], survivors: { 'sobrevivente-1': [37.5, -2.6], 'sobrevivente-2': [38, -0.8], 'sobrevivente-3': [38, 1.8], 'sobrevivente-4': [37.5, 3.4] } },
+    { at: 272, kind: 'grenade', target: [52, -1] },
     { at: 276, kind: 'camera', mode: 'first' },
     { at: 286, kind: 'camera', ...CLOSE_SECOND_LINE },
   ],

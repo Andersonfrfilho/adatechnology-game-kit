@@ -1,7 +1,7 @@
 // @ts-check
 // The stress scene's ruler: does the whole game hold 30 fps (33 ms a frame, worst frame and p99) on the integrated GPU? Opt-in, never CI (CLAUDE.md §9).
 //   node tools/gpu/stress-scene.mjs            (takes ~/.cache/adatechnology-game-kit/perf-measure.lock itself, as every measure does)
-// The page is the reference district at `?cena=estresse` (examples/reference-district/data/recorte-1.stress.json), in two cases. `longo` (the gate): the battle of `?cena=batalha`
+// The page is the reference district at `?cena=estresse` (examples/reference-district/data/recorte-1.stress.json), in two cases. `longo` (the gate): the scripted battle of `?cena=batalha&roteiro=1`
 // (src/test/battle.ts and battle-plan.ts) measured as it plays: five minutes in six phases of the player and armed survivors at a street barricade against the horde's waves, gunfire, grenades
 // and rockets on cars, poles and walls, a helicopter flying in, hovering and leaving, planes crossing, cars burning, the fall back to a second line, the camera cutting between third person,
 // first person and wide shots, the time told per phase as well as in all. `curto`

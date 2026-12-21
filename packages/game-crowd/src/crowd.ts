@@ -1303,6 +1303,25 @@ export function createCrowd(options: CrowdOptions): Crowd {
           }
         }
       } else if (Z.stuck[i]! > 0) Z.stuck[i]! -= dt
+      // the target's body (`targetBody`, its radius; 0, the game's horde, lets the agents through it): an agent on its level never stands inside it (pressed against it, the load passes
+      // through the pressure, `playerPressure`)
+      if (N.targetBody > 0 && P && P.state.alive && Z.state[i] !== STATE.AIRBORNE && Math.abs(P.state.y - Z.y[i]!) < N.attackHeight) {
+        const ox = Z.x[i]! - P.state.x
+        const oz = Z.z[i]! - P.state.z
+        const keep = N.separation * Z.build[i]! + N.targetBody
+        const o2 = ox * ox + oz * oz
+        if (o2 < keep * keep) {
+          const o = Math.sqrt(o2)
+          const ux = o > 1e-6 ? ox / o : -Math.sin(Z.yaw[i]!)
+          const uz = o > 1e-6 ? oz / o : -Math.cos(Z.yaw[i]!)
+          const bx = P.state.x + ux * keep
+          const bz = P.state.z + uz * keep
+          if (!blockedAt(i, bx, bz)) {
+            Z.x[i] = bx
+            Z.z[i] = bz
+          }
+        }
+      }
       // a closed door in the way: hits it (10 per blow every 1.5 s; brute x3)
       if (hitCell >= 0 && Z.state[i] === STATE.CHASE && doors.at(hitCell) >= 0) {
         Z.attackTimer[i]! -= dt

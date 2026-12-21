@@ -52,3 +52,21 @@ describe('CrowdHunt', () => {
     }
   })
 })
+
+describe('targetBody', () => {
+  const hordeAround = (targetBody: number) => {
+    const crowd = createCrowd({ pack, seed: 7, grid: createNavGrid({ size: 160, border: false }), capacity: 64, hunt: { always: true, minChaseSpeed: 3 }, numbers: { targetBody } })
+    crowd.target = targetAt(0, 0)
+    const walker = crowd.typeIndex('walker')
+    for (let k = 0; k < 24; k++) crowd.spawn(Math.cos(k) * (3 + (k % 3)), Math.sin(k) * (3 + (k % 3)), walker)
+    for (let k = 0; k < 240; k++) crowd.update(1 / 30)
+    return crowd
+  }
+  const nearest = (crowd: ReturnType<typeof hordeAround>): number => Math.min(...Array.from({ length: crowd.store.n }, (_, i) => Math.hypot(crowd.store.x[i]!, crowd.store.z[i]!)))
+
+  it('keeps every agent of the horde pressing on the target out of its body; 0 (the game) lets them through', () => {
+    const kept = hordeAround(0.3)
+    expect(nearest(kept)).toBeGreaterThanOrEqual(0.3 + kept.numbers.separation * 0.8 - 1e-6)
+    expect(nearest(hordeAround(0))).toBeLessThan(0.3 + kept.numbers.separation * 0.8)
+  })
+})

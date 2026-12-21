@@ -2,7 +2,7 @@ import { undeadCrowdPack } from '@adatechnology/game-characters-undead'
 import type { Vec3 } from '@adatechnology/game-contracts'
 import { describe, expect, it } from 'vitest'
 
-import { createCrowd, createNavGrid, createSurvivors, shootCrowd } from '../src'
+import { CELL, createCrowd, createNavGrid, createSurvivors, shootCrowd } from '../src'
 import type { CrowdPack, SurvivorGun } from '../src'
 
 const pack = undeadCrowdPack() as unknown as CrowdPack
@@ -64,6 +64,15 @@ describe('createSurvivors', () => {
     for (let k = 0; k < 120 && crowd.stats.kills === 0; k++) survivors.update(1 / 30)
     expect(crowd.stats.kills).toBeGreaterThanOrEqual(1)
     expect(gun.pulls).toBeGreaterThan(0)
+  })
+
+  it('leaves a manual member (the player) to the host: it neither turns nor fires by itself', () => {
+    const crowd = crowdWith([[0, 20]])
+    const gun = gunOf(30, 0)
+    const survivors = createSurvivors(crowd, { members: [{ id: 'player', x: 0, z: 0, yaw: 1, gun, auto: true, manual: true }], shoot: (_survivor, shot) => void shootCrowd(crowd, shot) })
+    for (let k = 0; k < 120; k++) survivors.update(1 / 30)
+    expect(gun.pulls).toBe(0)
+    expect(survivors.list[0]!.yaw).toBe(1)
   })
 
   it('reloads when the magazine is empty and fires again; holds fire when nothing is in sight', () => {
@@ -161,5 +170,33 @@ describe('createSurvivors', () => {
     expect(survivors.list[1]!.alive).toBe(true)
     expect(survivors.list[1]!.x).toBeCloseTo(60, 1)
     expect(fastest).toBeGreaterThan(3)
+  })
+
+  it('stands and moves only on free ground of the grid of the crowd: never inside a car, whether placed, sent into it or across it', () => {
+    const crowd = crowdWith([])
+    // a parked car, 4 m by 2 m, solid in the walk grid as the horde sees it
+    const car = [2, -1, 6, 1] as const
+    crowd.grid.fillRect(car[0], car[1], car[2], car[3], CELL.SOLID, 1.6)
+    const survivors = createSurvivors(crowd, {
+      members: [
+        { id: 'inside', x: 4, z: 0, gun: gunOf(30, 0), auto: true },
+        { id: 'across', x: -2, z: 0.2, gun: gunOf(30, 0), auto: true },
+      ],
+      shoot: () => undefined,
+    })
+    const body = 0.3
+    const isInside = (x: number, z: number): boolean => x > car[0] - body + 1e-6 && x < car[2] + body - 1e-6 && z > car[1] - body + 1e-6 && z < car[3] + body - 1e-6
+    survivors.moveTo('across', 10, 0.2)
+    let k = 0
+    for (; k < 600; k++) {
+      if (k === 300) survivors.moveTo('inside', 4, 0)
+      survivors.update(1 / 30)
+      for (const survivor of survivors.list) expect(isInside(survivor.x, survivor.z), `${survivor.id} at ${survivor.x.toFixed(2)}, ${survivor.z.toFixed(2)} (step ${k})`).toBe(false)
+    }
+    // the one sent across stops against the car (it slides along a side, it does not route round it), and the one sent into the car stands beside it
+    expect(survivors.list[1]!.x).toBeLessThanOrEqual(car[0] - body)
+    expect(survivors.list[1]!.x).toBeGreaterThan(car[0] - body - 0.5)
+    // and gives that spot up, so it fights where it stands instead of running into the car for good (a runner picks no target)
+    expect(survivors.list[1]!.state).not.toBe('move')
   })
 })

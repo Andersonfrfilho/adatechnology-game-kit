@@ -18,7 +18,7 @@ declare global {
     __district?: DistrictProbe
     /** Set when it could not come up: the message. */
     __districtError?: string
-    /** The battle running on `?cena=batalha` (it starts by itself with the page). */
+    /** The battle running on `?cena=batalha` (it starts by itself with the page: played, or scripted with `&roteiro=1`). */
     __battle?: BattleRun
   }
 }
@@ -37,7 +37,8 @@ const started = startDistrictSession(THREE, districtOptionsOf({ scripts, choice,
     window.__district = createProbe(district, choice, scripts, stressPlan)
     // the battle starts with the page, no console needed; the stress scene starts it with its measure (`startStress`), so the measure sees it from its first second
     window.__battle?.dispose()
-    window.__battle = choice.isBattle && !choice.isStress ? startBattle(district) : undefined
+    // `?cena=batalha` is played; `&roteiro=1` runs the scripted player and camera (the prints)
+    window.__battle = choice.isBattle && !choice.isStress ? startBattle(district, BATTLE_PLAN, { scripted: choice.isScripted }) : undefined
   },
 })
 // the page's first screen is static markup (build.mjs) drawn before this bundle ran; startDistrict has drawn the live card in its first line, so the markup goes

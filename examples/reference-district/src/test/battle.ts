@@ -47,11 +47,15 @@ export type BattleInfo = {
 
 const PLAYER_ID = 'jogador'
 const EYE_HEIGHT = 1.55
-/** The scene's player is the script's: it does not die, the horde's reach and blows land on its entry (never on the rig's `game-player`, whose hold and death prompts are the game's). */
+/** The scripted player (`roteiro=1`) does not die: the horde's reach and blows land on its entry (never on the rig's `game-player`, whose hold and death prompts are the game's). */
 const PLAYER_HP = 1e9
-/** Metres beside the player a survivor stops to take rounds, and how near it takes them. */
+/** Metres beside the box a survivor stops to take rounds, and how near it takes them. */
 const SUPPLY_SIDE = 0.9
 const SUPPLY_REACH = 1.4
+/** Seconds a survivor sent to the box stands still before it takes its rounds where it is (it can get no nearer). */
+const SUPPLY_STUCK = 0.6
+/** Metres a second under which a survivor on its way counts as standing still (pressed against a car, a wall). */
+const SUPPLY_CREEP = 0.2
 const LAUNCH_SPEED = 115
 const LAUNCH_HEIGHT = 1.5
 const FIRE_HEIGHT = 0.9
@@ -63,6 +67,24 @@ const BLOOD_EFFECT = 'blood_hit'
 /** Metres a tracer runs when its round meets nothing. */
 const TRACER_REACH = 120
 
+/** The keys of the playable battle: R reloads the player's gun (the trigger is the left button, with the mouse taken by a click). */
+const RELOAD_KEY = 'KeyR'
+/** Metres from the ammunition box within which the player's gun is filled from it. */
+const BOX_REACH = 2.5
+/** Metres behind the player's spot (down the street, away from the horde) the box stands. */
+const BOX_BEHIND = 3
+/** Radians the scripted view looks up at most. */
+const VIEW_UP = 0.12
+
+export type BattleOptions = {
+  /**
+   * `true` (`?cena=batalha&roteiro=1`, the prints and the stress measure): the player is the script's (it aims and fires by itself, runs to the second line, cannot die) and the camera
+   * cuts by the plan. `false` (`?cena=batalha`): the player plays: the game's controls and camera, the left button fires the player's gun, R reloads, the box at the line refills it; the horde
+   * hurts the player's `game-player`, which comes back at the barricade when it dies. The survivors, the waves, the blasts and the aircraft run on the same timeline in both.
+   */
+  readonly scripted?: boolean
+}
+
 type Gunner = { readonly survivor: Survivor<Shot>; readonly weapon: string; readonly firearm: FirearmInHand | null }
 
 /**
@@ -71,7 +93,8 @@ type Gunner = { readonly survivor: Survivor<Shot>; readonly weapon: string; read
  * (`createExplosives`), the aircraft fly (`createAircraftFlight` over `flyAlong`), the cars a blast reached burn (`SustainedFires`), and the camera cuts between the player's views and wide
  * shots. Every step of it is in the fixed step (`fixedSimulate`); the drawing in `lateSimulate`.
  */
-export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN): BattleRun {
+export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN, options: BattleOptions = {}): BattleRun {
+  const scripted = options.scripted ?? true
   const { world, player: rig, horde, THREE } = district
   const camera = world.view.camera
   const scene = world.view.scene
@@ -101,8 +124,8 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
 
   // the player is a survivor of the fight too: its gun fires down the same path, its body is the rig's
   const members = [
-    { id: PLAYER_ID, x: rig.player.state.x, z: rig.player.state.z, yaw: rig.view.yaw + Math.PI, gun: gun(plan.playerWeapon), auto: true, hp: PLAYER_HP },
-    ...plan.survivors.map((spec) => ({ id: spec.id, x: spec.at[0], z: spec.at[1], yaw: Math.PI / 2, gun: gun(spec.weapon), auto: spec.auto })),
+    { id: PLAYER_ID, x: rig.player.state.x, z: rig.player.state.z, yaw: rig.view.yaw + Math.PI, gun: gun(plan.playerWeapon), auto: true, hp: PLAYER_HP, manual: !scripted },
+    ...plan.survivors.map((spec) => ({ id: spec.id, x: spec.at[0], z: spec.at[1], yaw: Math.PI / 2, gun: gun(spec.weapon), auto: spec.auto, hp: plan.survivorHp })),
   ]
   const weaponOf = new Map<string, string>([[PLAYER_ID, plan.playerWeapon], ...plan.survivors.map((spec) => [spec.id, spec.weapon] as const)])
   const firearms = new Map<string, FirearmInHand>()
@@ -181,26 +204,36 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
     knock: () => undefined,
     release: () => undefined,
   }
-  horde.crowd.target = scriptedPlayer
-  // a survivor out of rounds runs to the player (who carries the box), takes `resupply` rounds and runs back to its post; the player's own gun is filled from the box
+  // the playable player is the rig's own `game-player`: the horde holds and hurts it as in the game
+  if (scripted) horde.crowd.target = scriptedPlayer
+  // a survivor out of rounds runs to the ammunition box, takes `resupply` rounds and runs back to its post
   const gunOf = new Map(members.map((member) => [member.id, member.gun] as const))
   const posts = new Map<string, readonly [number, number]>(plan.survivors.map((spec) => [spec.id, spec.at] as const))
-  const fetching = new Set<string>()
-  const resupply = (): void => {
+  /** The survivors sent to the box, and the seconds each has stood still on the way (one that cannot get nearer takes its rounds where it stopped). */
+  const fetching = new Map<string, number>()
+  // the ammunition box stands behind the line the group holds (`BOX_BEHIND` metres behind the player's spot, the start and then each line it falls back to); the scripted player refills
+  // its own gun when it runs dry, the playable one at the box
+  const box: [number, number] = [plan.start.x - BOX_BEHIND, plan.start.z]
+  const resupply = (dt: number): void => {
     const playerGun = gunOf.get(PLAYER_ID)
-    if (playerGun && playerGun.ammo + playerGun.reserve === 0) playerGun.reserve = plan.resupply
+    const supplyX = box[0]
+    const supplyZ = box[1]
+    if (playerGun && playerGun.reserve === 0 && (scripted ? playerGun.ammo === 0 : Math.hypot(playerEntry.x - box[0], playerEntry.z - box[1]) < BOX_REACH)) playerGun.reserve = plan.resupply
     for (const survivor of others) {
       const gunHeld = gunOf.get(survivor.id)
       if (!survivor.alive || !gunHeld) {
         fetching.delete(survivor.id)
         continue
       }
-      if (!fetching.has(survivor.id)) {
+      const still = fetching.get(survivor.id)
+      if (still === undefined) {
         if (gunHeld.ammo + gunHeld.reserve > 0) continue
-        fetching.add(survivor.id)
+        fetching.set(survivor.id, 0)
+        survivors.moveTo(survivor.id, supplyX, supplyZ + (survivor.z > supplyZ ? SUPPLY_SIDE : -SUPPLY_SIDE))
+        continue
       }
-      survivors.moveTo(survivor.id, playerEntry.x, playerEntry.z + (survivor.z > playerEntry.z ? SUPPLY_SIDE : -SUPPLY_SIDE))
-      if (Math.hypot(survivor.x - playerEntry.x, survivor.z - playerEntry.z) > SUPPLY_REACH) continue
+      fetching.set(survivor.id, survivor.speed > SUPPLY_CREEP ? 0 : still + dt)
+      if (Math.hypot(survivor.x - supplyX, survivor.z - supplyZ) > SUPPLY_REACH && (fetching.get(survivor.id) ?? 0) < SUPPLY_STUCK) continue
       gunHeld.reserve = plan.resupply
       fetching.delete(survivor.id)
       const post = posts.get(survivor.id)
@@ -294,7 +327,9 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
         return
       }
       case 'fallback':
-        playerGoal = event.player
+        if (scripted) playerGoal = event.player
+        box[0] = event.player[0] - BOX_BEHIND
+        box[1] = event.player[1]
         for (const [id, spot] of Object.entries(event.survivors)) {
           posts.set(id, spot)
           survivors.moveTo(id, spot[0], spot[1])
@@ -304,7 +339,7 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
         fly(event)
         return
       case 'camera':
-        setCamera(event)
+        if (scripted) setCamera(event)
         return
     }
   }
@@ -313,6 +348,49 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
   let isDone = false
   let nextEvent = 0
   const muzzleAt = new THREE.Vector3()
+  // the playable player's trigger: the left button while the mouse is taken (the rig's click), R reloads; the round leaves the eye along the view (the crosshair)
+  let triggerDown = false
+  let triggerWas = false
+  const canvas = world.view.domElement
+  const onMouseDown = (event: MouseEvent): void => {
+    if (event.button === 0 && canvas && document.pointerLockElement === canvas) triggerDown = true
+  }
+  const onMouseUp = (event: MouseEvent): void => {
+    if (event.button === 0) triggerDown = false
+  }
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.code === RELOAD_KEY && !scripted) playerEntry.gun.reload()
+  }
+  if (!scripted) {
+    window.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('keydown', onKeyDown)
+  }
+  const eye: Vec3 = [0, 0, 0]
+  const view: Vec3 = [0, 0, 0]
+  const viewDirection = new THREE.Vector3()
+  const firePlayer = (dt: number): void => {
+    playerEntry.yaw = rig.view.yaw + Math.PI
+    playerEntry.pitch = -rig.view.pitch
+    if (!rig.player.state.alive || !triggerDown) {
+      if (triggerWas) playerEntry.gun.release()
+      triggerWas = false
+      if (playerEntry.state !== 'reload') playerEntry.state = 'idle'
+      return
+    }
+    camera.getWorldDirection(viewDirection)
+    eye[0] = camera.position.x
+    eye[1] = camera.position.y
+    eye[2] = camera.position.z
+    view[0] = viewDirection.x
+    view[1] = viewDirection.y
+    view[2] = viewDirection.z
+    const { shots } = playerEntry.gun.trigger(eye, view, dt, triggerWas)
+    triggerWas = true
+    for (const shot of shots) shoot(playerEntry, shot)
+    playerEntry.fired = shots.length
+    if (playerEntry.state !== 'reload') playerEntry.state = shots.length > 0 ? 'fire' : 'aim'
+  }
   const stops = [
     // before the horde's step: the script's events, the player's run, the player's place in the fight
     world.frame.add(
@@ -321,7 +399,13 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
         const dt = context.dt
         time += dt
         while (nextEvent < plan.events.length && (plan.events[nextEvent]?.at ?? Infinity) <= time) run(plan.events[nextEvent++] as BattleEvent)
-        if (!rig.player.state.alive) {
+        if (!rig.player.state.alive && !scripted) {
+          // the player who dies comes back at the barricade (the start), its gun full: the fight goes on around it
+          rig.backToStart()
+          const playerGun = gunOf.get(PLAYER_ID)
+          if (playerGun) playerGun.reserve = Math.max(playerGun.reserve, plan.resupply)
+          revives++
+        } else if (!rig.player.state.alive) {
           // the body that dies is stood up where it fell, looking the way it looked (the fight goes on in the frame)
           const { x, z } = rig.player.state
           const { yaw, pitch } = rig.view
@@ -336,7 +420,7 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
         runPlayer()
         playerEntry.x = rig.player.state.x
         playerEntry.z = rig.player.state.z
-        resupply()
+        resupply(dt)
         for (const flight of aircraft.values()) flight.step(dt)
         if (time >= plan.seconds) isDone = true
       },
@@ -346,10 +430,13 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
     world.frame.add(
       (context) => {
         survivors.update(context.dt)
-        // the player's view turns with its aim, unless it is running to the second line
-        if (!playerGoal) {
+        if (!scripted) firePlayer(context.dt)
+        // the scripted player's view turns with its aim, unless it is running to the second line
+        if (scripted && !playerGoal) {
           rig.view.yaw = playerEntry.yaw + Math.PI
-          rig.view.pitch = Math.max(-0.35, Math.min(0.35, playerEntry.pitch))
+          // the survivor's pitch is up-positive, the view's down-positive (`game-camera`); the view rises at most `VIEW_UP` over the level when the target climbs the pile (the frame
+          // stays on the horde, not the sky)
+          rig.view.pitch = Math.max(-VIEW_UP, Math.min(0.35, -playerEntry.pitch))
         }
         // one flash and one gunshot a step for each gun that fired (the rounds of the step in it)
         for (const gunner of gunners) {
@@ -375,7 +462,7 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
         // the player's gun: its kick and its magazine change, aimed down the sights from the eye in the first person
         playerFirearm.update(context.dt, { fired: playerFired, reloading: playerEntry.state === 'reload' || playerEntry.state === 'clear' })
         playerFired = 0
-        playerFirearm.setView(cameraShot.mode === 'first' && playerEntry.alive ? playerView : null)
+        playerFirearm.setView((scripted ? cameraShot.mode === 'first' : rig.camera.isFirstPerson()) && playerEntry.alive ? playerView : null)
         fires.begin()
         for (const car of cars) if (burning.has(car.id)) fires.burn({ key: `battle:${car.id}`, kind: 'fire', pos: [car.at[0], groundAt(car.at[0], car.at[1]) + FIRE_HEIGHT, car.at[1]], size: FIRE_SIZE, intensity: 1, ownSmoke: 1.2 })
         fires.settle()
@@ -450,6 +537,9 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN):
     }),
     dispose() {
       stops.forEach((stop) => stop())
+      window.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('keydown', onKeyDown)
       explosives.dispose()
       tracers.dispose()
       fires.clear()

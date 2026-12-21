@@ -1,5 +1,6 @@
 import type { Vec3 } from '@adatechnology/game-contracts'
 
+import type { NavGrid } from '../grid'
 import type { CrowdStore } from '../store'
 import defaults from '../data/defaults.json'
 import { BALANCE } from '../types'
@@ -40,6 +41,8 @@ export type SurvivorSpec<TShot = unknown> = {
   readonly auto: boolean
   /** Health points (default 100). */
   readonly hp?: number
+  /** Driven by the host (a player): it does not pick, turn, aim, fire or walk by itself; the step only runs its gun's clock and the horde's reach on it. */
+  readonly manual?: boolean
 }
 
 export type Survivor<TShot = unknown> = {
@@ -108,6 +111,12 @@ export type SurvivorNumbers = {
   /** Metres within which an agent standing reaches it (by default the horde's own `attackRange`, the reach it bites the player at), and the health it takes a second. */
   readonly reach: number
   readonly bite: number
+  /** The radius of a survivor's body on the walk grid, metres: no part of it stands in a solid cell (a car, a wall, a barricade). */
+  readonly body: number
+  /** How far a spot in a solid cell is moved to free ground at most, metres. */
+  readonly freeSearch: number
+  /** Seconds a survivor walks without getting closer to its spot (an obstacle it only slides along) before it gives the spot up and fights where it stands. */
+  readonly giveUp: number
 }
 
 export const SURVIVOR_DEFAULTS: SurvivorNumbers = {
@@ -128,6 +137,9 @@ export const SURVIVOR_DEFAULTS: SurvivorNumbers = {
   runFrom: 4,
   reach: defaults.numbers.attackRange,
   bite: 22,
+  body: 0.3,
+  freeSearch: 6,
+  giveUp: 1.5,
 }
 
 /** How tall an agent stands per unit of the store's `height` (`CROWD_BODY.standing` of the shots), metres. */
@@ -143,14 +155,42 @@ export type Survivors<TShot = unknown> = {
 
 const wrap = (angle: number): number => angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2))
 
-export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore }, options: SurvivorsOptions<TShot>): Survivors<TShot> {
+export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; readonly grid?: NavGrid }, options: SurvivorsOptions<TShot>): Survivors<TShot> {
   const numbers: SurvivorNumbers = { ...SURVIVOR_DEFAULTS, ...options.numbers }
+  // the walk grid of the crowd (the horde's own obstacles: the buildings, the vehicles, the props): a survivor stands and walks only where its whole body is on free ground
+  const grid = crowd.grid
+  const isFree = (x: number, z: number): boolean => {
+    if (!grid) return true
+    const r = numbers.body
+    return !grid.blocked(x, z) && !grid.blocked(x + r, z) && !grid.blocked(x - r, z) && !grid.blocked(x, z + r) && !grid.blocked(x, z - r)
+  }
+  const freePoint = { x: 0, z: 0 }
+  /** The free point nearest `(x, z)` in rings of a quarter metre (the point itself when free; itself too when nothing is free within `freeSearch`). */
+  const nearestFree = (x: number, z: number): { x: number; z: number } => {
+    freePoint.x = x
+    freePoint.z = z
+    if (isFree(x, z)) return freePoint
+    for (let ring = 0.25; ring <= numbers.freeSearch; ring += 0.25) {
+      const steps = Math.ceil((ring * Math.PI * 2) / 0.25)
+      for (let k = 0; k < steps; k++) {
+        const angle = (k / steps) * Math.PI * 2
+        const px = x + Math.cos(angle) * ring
+        const pz = z + Math.sin(angle) * ring
+        if (!isFree(px, pz)) continue
+        freePoint.x = px
+        freePoint.z = pz
+        return freePoint
+      }
+    }
+    return freePoint
+  }
   const groundAt = options.groundAt ?? (() => 0)
   const list: Survivor<TShot>[] = []
-  const inner: Array<{ spot: { x: number; z: number } | null; picked: number; targetId: number; trigger: number; held: boolean; fresh: boolean; auto: boolean }> = []
+  const inner: Array<{ spot: { x: number; z: number } | null; picked: number; targetId: number; trigger: number; held: boolean; fresh: boolean; auto: boolean; manual: boolean; stuck: number }> = []
   for (const spec of options.members) {
-    list.push({ id: spec.id, gun: spec.gun, x: spec.x, z: spec.z, yaw: spec.yaw ?? 0, speed: 0, pitch: 0, hp: spec.hp ?? 100, alive: true, state: 'idle', target: -1, deadFor: 0, fired: 0 })
-    inner.push({ spot: null, picked: 0, targetId: 0, trigger: 0, held: false, fresh: false, auto: spec.auto })
+    const start = nearestFree(spec.x, spec.z)
+    list.push({ id: spec.id, gun: spec.gun, x: start.x, z: start.z, yaw: spec.yaw ?? 0, speed: 0, pitch: 0, hp: spec.hp ?? 100, alive: true, state: 'idle', target: -1, deadFor: 0, fired: 0 })
+    inner.push({ spot: null, picked: 0, targetId: 0, trigger: 0, held: false, fresh: false, auto: spec.auto, manual: spec.manual === true, stuck: 0 })
   }
   const origin: Vec3 = [0, 0, 0]
   const aimPoint: Vec3 = [0, 0, 0]
@@ -224,7 +264,10 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore }, op
     moveTo(id, x, z) {
       const at = list.findIndex((survivor) => survivor.id === id)
       const state = inner[at]
-      if (state) state.spot = { x, z }
+      if (!state) return
+      const free = nearestFree(x, z)
+      state.spot = { x: free.x, z: free.z }
+      state.stuck = 0
     },
     update(dt) {
       const { store } = crowd
@@ -252,6 +295,12 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore }, op
             continue
           }
         }
+        if (own.manual) {
+          survivor.gun.update(dt)
+          if (survivor.gun.reloading) survivor.state = 'reload'
+          else if (survivor.state === 'reload') survivor.state = 'idle'
+          continue
+        }
         // the move to a spot: walked, run when far; it holds the gun on the target while it walks, not while it runs
         let isRunning = false
         survivor.speed = 0
@@ -263,9 +312,25 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore }, op
           else {
             isRunning = distance > numbers.runFrom
             const speed = Math.min(distance / dt, isRunning ? numbers.run : numbers.walk)
-            survivor.x += (dx / distance) * speed * dt
-            survivor.z += (dz / distance) * speed * dt
-            survivor.speed = speed
+            // a step into a solid cell slides along it (one axis), or stops
+            const nx = survivor.x + (dx / distance) * speed * dt
+            const nz = survivor.z + (dz / distance) * speed * dt
+            const fromX = survivor.x
+            const fromZ = survivor.z
+            if (isFree(nx, nz)) {
+              survivor.x = nx
+              survivor.z = nz
+            } else if (isFree(nx, survivor.z)) survivor.x = nx
+            else if (isFree(survivor.x, nz)) survivor.z = nz
+            // the speed it really made over the ground (a slide along an obstacle is slower, a blocked step none): the gait and the host read it
+            survivor.speed = Math.hypot(survivor.x - fromX, survivor.z - fromZ) / dt
+            // a spot it does not get closer to (blocked, or only sliding along a car): given up after `giveUp`, it fights from where it stands
+            const closer = distance - Math.hypot(own.spot.x - survivor.x, own.spot.z - survivor.z)
+            own.stuck = closer > speed * dt * 0.25 ? 0 : own.stuck + dt
+            if (own.stuck >= numbers.giveUp) {
+              own.spot = null
+              own.stuck = 0
+            }
             if (isRunning) survivor.yaw += wrap(Math.atan2(dx, dz) - survivor.yaw) * Math.min(1, numbers.turn * dt)
           }
         }
