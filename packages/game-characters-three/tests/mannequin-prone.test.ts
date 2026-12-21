@@ -342,7 +342,7 @@ describe('getting up from the floor (owner, 2026-12-20: "depois de levantar comp
     }
     // crouched before C C: the rise ends in the crouch (the half crouch key) and goes on crouched: the pelvis never comes up to the standing height
     tap()
-    frames(40)
+    frames(90) // the crouch settles (0.49 m) before it is the reference
     const crouched = pelvisY()
     expect(crouched).toBeLessThan(standing - 0.2)
     await apart()

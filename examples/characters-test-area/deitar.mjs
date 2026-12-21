@@ -250,7 +250,7 @@ try {
   const pelvisAfterUp = await sampledPelvis(2000)
   console.log(`deitar: pelvis over the 2 s after the rise: ${pelvisAfterUp.min.toFixed(3)} to ${pelvisAfterUp.max.toFixed(3)} m (standing ${standing.toFixed(3)})`)
   if (pelvisAfterUp.min < standing - 0.03) throw new Error(`deitar: the body dipped to ${pelvisAfterUp.min.toFixed(3)} m after getting up (standing ${standing.toFixed(3)})`)
-  await moment('8-de-pe', 'on its feet again (2 s after the rise: no crouch and stand again)', ['third'])
+  await moment('8-de-pe', 'on its feet again (2 s after the rise: no crouch and stand again)', ['first', 'third'])
   // the crouch it lay down from is the one it gets up to, at once: crouched, C C, C: the body stops in the crouch and does not come up to its feet first
   await tapC()
   await wait(1500)
