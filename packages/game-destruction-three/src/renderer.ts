@@ -29,7 +29,8 @@ import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plat
 import { severMesh, unsever } from './sever-mesh'
 import { discardObject3D, type TubeData } from '@adatechnology/game-shapes-three'
 import { shapesTubeKind } from '@adatechnology/game-shapes/worker-kinds'
-import { craterTubeMesh, holeTubeMesh, isTubeGeometry, type TubeBuild } from './tube-hole'
+import { holeTubeMesh, isOwnTube, isTubeGeometry, tubeCraterAt, tubeDataOf, type TubeBuild } from './tube-hole'
+import { standardTubeMaskProbes, TUBE_MASK_PROBES, type MaskLook, type TubeMask } from './tube-mask'
 import { builtSolidsOf, isPassable, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
 import { BodyFires } from './body-fires'
@@ -102,6 +103,8 @@ const CRATER_LIGHTEN = 0.12
 const CRATER_DEPTH_SHARE = 0.5
 const CRATER_DEPTH_SHADE = 0.55
 const CRATER_DEPTH_SEED = 0x7f4a7c15
+/** How deep a coat off a tube's face sinks it on the mask (a share of the wall): a crater of the face, never part of a hole (`TubeMask`, `paint`). */
+const SPALL_TUBE_DEPTH = 0.3
 const WOOD_RIM = 1.5
 /** The colour of bare steel where the material gives none of its own (`visual.innerColor`): the bare metal of the sparks and slivers a round throws off sheet metal. */
 const BARE_STEEL = 0xc4c8cc
@@ -1097,6 +1100,7 @@ class Renderer implements DestructionRenderer {
           this.fittedBoxes.delete(mv)
           // a tube still asked of a mesh of the object is given up with it (CLAUDE.md §8)
           this.visuals.forgetTube(mv)
+          this.visuals.unbindMesh(mv)
         }
       }
       if (b.frozen) this.thawRoot(b)
@@ -2787,8 +2791,30 @@ class Renderer implements DestructionRenderer {
    * under plaster), never a flat disc (bugs-rua R34).
    */
   private drawCrater(mv: MeshVis, point: THREE_NS.Vector3, normal: THREE_NS.Vector3, radius: number, core: number, seed: number): void {
+    // a tube of its own (a spun pole) takes it on its damage mask: no mark laid over its curved face, nothing of it read
+    if (this.maskTubeCrater(mv, point, radius, core, seed)) return
     this.visuals.addSpall(mv, point, normal, radius, lighten(core, CRATER_LIGHTEN), seed)
     this.visuals.addGapShadow(mv, point, normal, radius * CRATER_DEPTH_SHARE, shadeHex(core, CRATER_DEPTH_SHADE), seed ^ CRATER_DEPTH_SEED)
+  }
+
+  /** The colours of a crater in a material whose inside is `core` (`drawCrater`'s two): fresh at the rim, the shadow of its depth further in. */
+  private craterLook(core: number): MaskLook {
+    return { fresh: lighten(core, CRATER_LIGHTEN), deep: shadeHex(core, CRATER_DEPTH_SHADE) }
+  }
+
+  /** `drawCrater` on the mask of the tube `mv` draws (`Visuals.markTube`, `paint`: colour and relief only); false when `mv` is not a tube of its own or the point is off its wall. */
+  private maskTubeCrater(mv: MeshVis, point: THREE_NS.Vector3, radius: number, core: number, seed: number): boolean {
+    const tube = isOwnTube(mv) ? tubeDataOf(mv) : null
+    if (!tube) return false
+    const at = point.clone().applyMatrix4(new this.THREE.Matrix4().copy(mv.mesh.matrixWorld).invert())
+    const offset = tube.offset ?? 0
+    const along = at.y - offset
+    const outer = tube.radiusBottom + ((tube.radiusTop - tube.radiusBottom) * (along + tube.height / 2)) / tube.height
+    const r = Math.hypot(at.x, at.z)
+    if (Math.abs(along) > tube.height / 2 || r < outer - 2 * tube.wall || r > outer + tube.wall) return false
+    const face = r > outer - tube.wall / 2 ? 1 : -1
+    this.visuals.markTube(mv, { angle: Math.atan2(at.x, at.z), y: at.y, radius, depth: tube.wall * SPALL_TUBE_DEPTH, face, seed: (seed >>> 0) / 2 ** 32, exit: false, paint: true }, this.craterLook(core))
+    return true
   }
 
   /** The bare metal round a hole in sheet metal: as it is, or shaded where the paint is as light as it (the bowl of the dent faces away from the light). */
@@ -3125,7 +3151,7 @@ class Renderer implements DestructionRenderer {
       if (mv) byMesh.set(mv, [...(byMesh.get(mv) ?? []), unit])
     }
     let changed = false
-    for (const [mv, blocks] of byMesh) if (holeTubeMesh(this.THREE, mv, blocks, ev.fragments[0]?.velocity, this.tubeBuild)) changed = true
+    for (const [mv, blocks] of byMesh) if (holeTubeMesh(this.THREE, mv, blocks, ev.fragments[0]?.velocity, this.tubeBuild, (holes, tube) => this.visuals.roundsIn(mv, holes, tube))) changed = true
     if (changed) this.staticDirty.add(ev.object)
     return true
   }
@@ -3143,7 +3169,13 @@ class Renderer implements DestructionRenderer {
   /** A round's crater (or its scab, `exit`) in the wall of the tube of `pv` nearest the point (`craterTubeMesh`); false when `pv` is not drawn as a tube there. */
   private craterTube(pv: PartVis, point: Vec3, hole: Hole, exit: boolean): boolean {
     const mv = this.nearestMesh(pv, new this.THREE.Vector3(point[0], point[1], point[2]))
-    return !!mv && craterTubeMesh(this.THREE, mv, point, hole.diameter, exit, hole, this.tubeBuild)
+    const found = mv ? tubeCraterAt(this.THREE, mv, point, hole.diameter, exit, hole) : null
+    if (!mv || !found) return false
+    // drawn on the tube's damage mask, in the frame of the batch (its texture stamped): the tube is built again only when the world knocks a block out (`holeTube`)
+    const { crater, tube } = found
+    const def = this.world.materials.get(pv.material)
+    this.visuals.markTube(mv, { ...crater, y: crater.y + (tube.offset ?? 0), exit: crater.exit === true }, this.craterLook(def?.visual?.innerColor ?? fallbackColor(def)))
+    return true
   }
 
   /**
@@ -3160,6 +3192,7 @@ class Renderer implements DestructionRenderer {
     const ranged: MeshVis[] = []
     // a tube asked of a mesh and not drawn yet goes with its clone (`sever` leaves the tubes waiting): the side that went is cut from the tube the mesh is to be drawn as
     const asked = new Map<Mesh, TubeData>()
+    const masked = new Map<Mesh, TubeMask>()
     for (const mv of pv.meshes) {
       const mesh = mv.mesh
       if (mv.hidden || Array.isArray(mesh.material) || !mesh.parent) continue
@@ -3175,12 +3208,19 @@ class Renderer implements DestructionRenderer {
       mesh.parent.add(clone)
       clones.push(clone)
       if (mv.pendingTube) asked.set(clone, mv.pendingTube)
+      // the side that goes draws the rounds it took on a mask of its own (the mesh's frame is the clone's): it starts from the material the mesh was bound with
+      if (mv.tubeMask) {
+        clone.material = mv.origMaterial
+        masked.set(clone, mv.tubeMask)
+      }
     }
     if (clones.length === 0) return
     const into = this.makePartVis(pv.home, ev.into, pv.material, clones.map((mesh) => ({ mesh })), new Map())
     for (const mv of into.meshes) {
       const tube = asked.get(mv.mesh)
       if (tube) mv.pendingTube = tube
+      const mask = masked.get(mv.mesh)
+      if (mask) for (const crater of mask.craters) this.visuals.markTube(mv, { ...crater }, mask.look)
     }
     into.cutFrom = ev.part
     b.parts.set(ev.into, into)
@@ -5446,7 +5486,7 @@ class Renderer implements DestructionRenderer {
   }
 
   // The last warm-up keeps its materials until the next one: a material that does not use lights keeps the program of the lights it was first drawn with, so each warm-up needs materials of its own.
-  private warmProbes: { readonly group: THREE_NS.Group; readonly geometry: readonly THREE_NS.BufferGeometry[]; readonly materials: THREE_NS.Material[] } | undefined
+  private warmProbes: { readonly group: THREE_NS.Group; readonly geometry: readonly THREE_NS.BufferGeometry[]; readonly materials: THREE_NS.Material[]; readonly release: () => void } | undefined
 
   warmUpProbes(): WarmUpProbes {
     this.releaseWarmProbes()
@@ -5474,8 +5514,17 @@ class Renderer implements DestructionRenderer {
       group.add(mesh)
     }
     group.add(...this.fragments.warmMeshes())
+    // a pole's damage mask (`TubeMask`): its masked material, its shadow's and the ring of a hole, linked at load, not at the first round on a pole the street binds then
+    const tubes = standardTubeMaskProbes(T)
+    const tubeGroup = tubes.group as THREE_NS.Group
+    tubeGroup.traverse((object) => {
+      const material = (object as THREE_NS.Mesh).material as THREE_NS.Material | undefined
+      if (material && !materials.includes(material)) materials.push(material)
+    })
+    tubeGroup.name = TUBE_MASK_PROBES
+    group.add(tubeGroup)
     for (const probe of group.children) probe.frustumCulled = false
-    this.warmProbes = { group, geometry: [geometry, tearGeometry, paintedGeometry], materials }
+    this.warmProbes = { group, geometry: [geometry, tearGeometry, paintedGeometry], materials, release: tubes.dispose }
     return { group, dispose: () => {} }
   }
 
@@ -5509,6 +5558,7 @@ class Renderer implements DestructionRenderer {
     if (!this.warmProbes) return
     for (const geometry of this.warmProbes.geometry) geometry.dispose()
     for (const material of this.warmProbes.materials) material.dispose()
+    this.warmProbes.release()
     this.warmProbes = undefined
   }
 
