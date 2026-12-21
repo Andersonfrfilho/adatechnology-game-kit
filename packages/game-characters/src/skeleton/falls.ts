@@ -46,8 +46,21 @@ export type FallRequest = {
 /** The numbers measured for a fall (CMU 90_17, 90_18): the pelvis under `pelvisBelow` of the stature `within` seconds after the body leaves its feet. */
 export const FALL_MEASURED = { pelvisBelow: 0.45, within: 0.27 } as const
 
-/** The ground clips a sweep's fall plays: down onto the floor face first, the hands taking it (`skeleton/ground`: `fall_forward`, ending where `lie_down` ends), then up again (`get_up`). */
-export const FALL_CLIPS = { down: 'fall_forward', up: 'get_up' } as const
+/**
+ * The ground clips of a sweep's fall by the way it throws the body (`sweepSideOf`) and the rise after each (owner, 2026-12-21: "rasteira tira o pé de apoio"): the feet go out from under it and
+ * it drops onto its back or a side, never face first, the arms out to take the floor; up as from a knockout there. No fall plays `lie_down` (a body that lies down on purpose).
+ */
+export const SWEEP_CLIPS = {
+  back: { down: 'sweep_fall_back', up: 'knockout_get_up_back' },
+  left: { down: 'sweep_fall_left', up: 'knockout_get_up_left' },
+  right: { down: 'sweep_fall_right', up: 'knockout_get_up_right' },
+} as const
+/** The side a sweep throws a body to (`SWEEP_CLIPS`): back when it goes mostly backwards, else the side it goes to (+x the body's left; thrown forward, the side it leans to: never face first). */
+export const sweepSideOf = (direction: readonly [number, number]): keyof typeof SWEEP_CLIPS => {
+  const [x, z] = direction
+  if (z < 0 && -z >= Math.abs(x)) return 'back'
+  return x >= 0 ? 'left' : 'right'
+}
 
 /** Seconds a felled body lies before it gets up (declared: long enough to read as down, short enough not to stall a fight). */
 export const FALL_LIE = 1.2
@@ -130,7 +143,10 @@ export type StaggerPlan = {
   readonly twist?: BumpTwist
 }
 
-/** The ground clips a fall for `request` plays (`FALL_CLIPS` for a sweep, `KNOCKOUT_CLIPS` by side for a knockout), or null for a cause not made yet. */
+/**
+ * The ground clips a fall for `request` plays, by cause (`SWEEP_CLIPS` and `KNOCKOUT_CLIPS` by side, `SHOVE_CLIPS` by the shove's outcome; a bump as a shove), or null for a cause not made
+ * yet or a push that does not fell: the API any body that falls uses (the room's player and bodies, the street's), with `fallClipIdsOf` for the clips to ask ahead.
+ */
 export const fallClipsOf = (request: Pick<FallRequest, 'cause' | 'direction'> & Partial<Pick<FallRequest, 'energy' | 'balance'>>): { readonly down: string; readonly up: string } | null => {
   if (request.cause === 'knockout') return KNOCKOUT_CLIPS[knockoutSideOf(request.direction)]
   if (request.cause === 'shove' || request.cause === 'bump') {
@@ -138,7 +154,7 @@ export const fallClipsOf = (request: Pick<FallRequest, 'cause' | 'direction'> & 
     const outcome = shoveOutcomeOf(request.energy ?? 1, request.direction, request.balance)
     return outcome.kind === 'fall' ? SHOVE_CLIPS[shoveClipKeyOf(outcome.side, outcome.hard)] : null
   }
-  return request.cause === 'sweep' ? FALL_CLIPS : null
+  return request.cause === 'sweep' ? SWEEP_CLIPS[sweepSideOf(request.direction)] : null
 }
 
 /** Every ground clip a fall of `cause` may play (a knockout: each side's): what a caller asks off the frame ahead of the fall. */
@@ -152,7 +168,7 @@ export const fallClipIdsOf = (cause: FallCause, side?: ShoveSide): readonly stri
     return [...new Set([...keys.flatMap((key) => [SHOVE_CLIPS[key].down, SHOVE_CLIPS[key].up]), ...partial])]
   }
   // a sweep may end on the hands and knees (`PARTIAL_CLIPS`)
-  return cause === 'sweep' ? [FALL_CLIPS.down, FALL_CLIPS.up, PARTIAL_CLIPS.down, PARTIAL_CLIPS.up] : []
+  return cause === 'sweep' ? [...Object.values(SWEEP_CLIPS).flatMap((clips) => [clips.down, clips.up]), PARTIAL_CLIPS.down, PARTIAL_CLIPS.up] : []
 }
 
 /** Whether a body's fall clips are there (solved, or seeded from a worker: `groundKeysKind`): `fallOf` reads them. `cause` defaults to the sweep's. */
@@ -164,7 +180,7 @@ export const fallReady = (skeleton: Skeleton, cause: FallCause = 'sweep', side?:
 /** The style a cause falls in (`fall-motion.ts`): a bump that fells goes down as a shove does. */
 export const fallStyleOf = (cause: FallCause): FallStyle => (cause === 'bump' ? 'shove' : cause)
 /** The style of a fall clip by its id (the sweep's, a shove's, else a knockout's). */
-const styleOfClip = (clip: string): FallStyle => (clip === FALL_CLIPS.down || clip === 'lie_down' ? 'sweep' : clip.startsWith('shove_') ? 'shove' : 'knockout')
+const styleOfClip = (clip: string): FallStyle => (clip.startsWith('sweep_') ? 'sweep' : clip.startsWith('shove_') ? 'shove' : 'knockout')
 
 const RATES = new WeakMap<Skeleton, Map<string, number>>()
 /**
@@ -172,7 +188,7 @@ const RATES = new WeakMap<Skeleton, Map<string, number>>()
  * leaves its balance (a sweep's; `FALL_MEASURED_KNOCKOUT`, `FALL_MEASURED_SHOVE` for a knockout's and a shove's clips) as the fall is played: with the joints in sequence and the descent
  * accelerating (`createFallMotion`). Reads the ground clip's keys (solved on first use, or seeded): ask once they are ready (`fallReady`). Kept per body and clip.
  */
-export const fallRateOf = (skeleton: Skeleton, clip: string = FALL_CLIPS.down): number => {
+export const fallRateOf = (skeleton: Skeleton, clip: string = SWEEP_CLIPS.back.down): number => {
   let rates = RATES.get(skeleton)
   if (!rates) RATES.set(skeleton, (rates = new Map()))
   let rate = rates.get(clip)
@@ -214,7 +230,7 @@ export const fallPelvisHeightAt = (skeleton: Skeleton, plan: FallPlan, seconds: 
 }
 
 /**
- * How body `skeleton` falls for `request`, or null for a cause not made yet (`FALL_CAUSES_MADE`). A sweep fells the body face first at the measured fall; a knockout lays it limp on its back or a
+ * How body `skeleton` falls for `request`, or null for a cause not made yet (`FALL_CAUSES_MADE`). A sweep fells the body onto its back or a side (`sweepSideOf`) at the measured fall; a knockout lays it limp on its back or a
  * side, the way the blow throws it (`knockoutSideOf`), a little slower (`FALL_MEASURED_KNOCKOUT`), and it lies `KNOCKOUT_LIE` s before it gets up. A fall that is not a knockout may end on the
  * hands and knees (`fallOutcomeOf` with `seed`, the request's by default: a game salts it with who fell and the count; `outcome` sets it, a test that
  * measures one of them; a knockout or a body thrown back or to a side is never partial), the body up again from there (`PARTIAL_CLIPS`).

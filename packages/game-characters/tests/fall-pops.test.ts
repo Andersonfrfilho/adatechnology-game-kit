@@ -55,6 +55,7 @@ const RISE_CEILING = { degrees: 12, metres: 0.065 } as const
 
 const FALLS: readonly [string, pure.FallRequest, pure.FallOutcome | undefined][] = [
   ['sweep', { direction: [0, 1], cause: 'sweep', energy: 1 }, 'complete'],
+  ['sweep from in front', { direction: [0, -1], cause: 'sweep', energy: 1 }, 'complete'],
   ['sweep caught on the hands', { direction: [0, 1], cause: 'sweep', energy: 0.4 }, 'partial'],
   ['shove from behind', { direction: [0, 1], cause: 'shove', energy: 1 }, 'complete'],
   ['shove from behind caught on the hands', { direction: [0, 1], cause: 'shove', energy: 0.9 }, 'partial'],

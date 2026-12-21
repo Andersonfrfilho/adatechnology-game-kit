@@ -71,6 +71,9 @@ export type GroundPostureId =
   | 'ko_side_l'
   | 'ko_seat_side_r'
   | 'ko_side_r'
+  | 'sweep_off_back'
+  | 'sweep_off_l'
+  | 'sweep_off_r'
   | 'shove_lean_back'
   | 'shove_seat_hands'
   | 'shove_lean_forward'
@@ -345,6 +348,38 @@ const shoveProp = (): readonly Spec[] => [
 const shoveLeanSide = (): readonly Spec[] => [
   { angles: { 'hip.flexion': 15, 'knee.flexion': 25, 'lumbar.lateralFlexion': 14, 'thoracic.lateralFlexion': 10, 'neck.lateralFlexion': -6, ...ARMS_BALANCE }, free: ['ankle.dorsiflexion', 'root.x', 'root.z'], touch: FEET_FLAT },
 ]
+/**
+ * A sweep (owner, 2026-12-21: "rasteira tira o pé de apoio"; "precisa adicionar animações de quedas, não usar a de deitar"): the feet go out from under the body the way the sweep takes them
+ * and the body, with nothing under its weight, drops onto the hip or the back, the arms going out to slap the floor, the chin in. Off the feet: toward the back (`sweep_off_back`) the legs go
+ * out ahead and the pelvis tips back over the heel left on the floor; to the left side (`sweep_off_l`; `_r` the mirror) the right leg goes out to the right and the body tips onto the left
+ * foot, the left arm out toward the floor. The landings are the shove's and the knockout's (`shove_seat_hands`, `shove_prop_*`, `ko_supine`, `ko_side_*`). Declared angles inside the ranges
+ * (no source gives them); the timing is the measured sweep (`FALL_MEASURED`: CMU 90_17, 90_18).
+ */
+const SWEEP_ARMS = { 'shoulder.flexion': 45, 'shoulder.abduction': 40, 'elbow.flexion': 20 } as const
+const SWEEP_OFF_SIDE: readonly Spec[] = [
+  {
+    angles: {
+      'pelvis.lateralFlexion': 30, 'hipL.flexion': 45, 'kneeL.flexion': 65, 'hipR.flexion': 25, 'hipR.abduction': 35, 'kneeR.flexion': 10, 'lumbar.lateralFlexion': -8, 'lumbar.flexion': 10,
+      'neck.flexion': 20, 'neck.lateralFlexion': -15, 'shoulderL.flexion': 20, 'shoulderL.abduction': 55, 'elbowL.flexion': 15, 'shoulderR.flexion': 30, 'shoulderR.abduction': 15, 'elbowR.flexion': 40,
+    },
+    free: ['ankleL.dorsiflexion', 'root.x', 'root.z'],
+    touch: [['heelL', 'ballL']],
+    balance: false,
+  },
+]
+const SWEEP_POSTURES = {
+  sweep_off_back: (): readonly Spec[] => [
+    {
+      angles: { 'pelvis.flexion': -25, 'hipL.flexion': 60, 'kneeL.flexion': 10, 'hipR.flexion': 30, 'kneeR.flexion': 20, 'lumbar.flexion': 12, 'neck.flexion': 25, ...SWEEP_ARMS },
+      free: ['ankleR.dorsiflexion', 'root.x', 'root.z'],
+      touch: [['heelR', 'ballR']],
+      balance: false,
+    },
+  ],
+  sweep_off_l: (): readonly Spec[] => SWEEP_OFF_SIDE,
+  sweep_off_r: (): readonly Spec[] => mirrored(SWEEP_OFF_SIDE),
+} as const
+
 const SHOVE_POSTURES = {
   // leaning back off the feet that stay: the knees give a little, the trunk goes back, the arms open (the instant the hands go behind it)
   shove_lean_back: (): readonly Spec[] => [
@@ -758,6 +793,7 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
     },
   ],
   ...KO_POSTURES,
+  ...SWEEP_POSTURES,
   ...SHOVE_POSTURES,
   sit_long: (): readonly Spec[] => [
     {

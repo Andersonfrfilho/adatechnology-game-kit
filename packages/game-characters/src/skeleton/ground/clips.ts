@@ -228,6 +228,23 @@ const knockoutSideRise = (side: 'l' | 'r'): GroundClipDef => ({
     ...riseFromFours(side, 1.1, 0.95, 0.65),
   ],
 })
+/** A sweep's fall to a side (`side`: the body's left or right; the other leg is the one the sweep took): off the foot of that side, onto the hip and the hand, down on that side. */
+const sweepSideFall = (side: 'l' | 'r'): GroundClipDef => ({
+  id: side === 'l' ? 'sweep_fall_left' : 'sweep_fall_right',
+  name: side === 'l' ? { en: 'Swept down (falls on the left side)', 'pt-BR': 'Rasteira (cai de lado, esquerda)' } : { en: 'Swept down (falls on the right side)', 'pt-BR': 'Rasteira (cai de lado, direita)' },
+  sources: ['cmu90falls'],
+  loop: false,
+  keys: () => {
+    const hip: readonly GroundPart[] = side === 'l' ? ['buttockL'] : ['buttockR']
+    return [
+      key('stand', 0, 'stand'),
+      key(side === 'l' ? 'sweep_off_l' : 'sweep_off_r', 0.2, 'swept', { dynamic: true }),
+      key(side === 'l' ? 'shove_prop_l' : 'shove_prop_r', 0.25, 'catch', { anchor: hip, dynamic: true }),
+      key(side === 'l' ? 'hip_roll_l' : 'hip_roll_r', 0.15, 'side', { anchor: hip, dynamic: true }),
+      key(side === 'l' ? 'ko_side_l' : 'ko_side_r', 0.2, 'side', { anchor: hip, dynamic: true }),
+    ]
+  },
+})
 const KNOCKOUT_CLIPS: readonly GroundClipDef[] = [
   {
     id: 'knockout_back',
@@ -485,20 +502,23 @@ export const GROUND_CLIPS: readonly GroundClipDef[] = [
       ...riseFromFours('l', 1.12, 0.952, 0.65),
     ],
   },
-  // The fall of a sweep (owner, 2026-12-20: "a queda está muito robotizada"): the legs taken, the body pitches forward, the hands go out and take the floor, it slumps onto its chest, face down where
-  // the player lies after it (`lie_down`'s end, `get_up` from there). Played at the rate of `FALL_MEASURED` (`falls.ts`), whatever these times are; `fallMotionOf` lays the overlap and the gravity on it.
+  // The falls of a sweep (owner, 2026-12-21: "rasteira tira o pé de apoio"; "precisa adicionar animações de quedas, não usar a de deitar"): the feet go out from under the body and it drops,
+  // fast, onto the hip or the back, the arms out to slap the floor; it ends where a knockout's does (`ko_supine`, `ko_side_*`) and gets up as from there (`SWEEP_CLIPS` of `falls.ts`). Played at
+  // the rate of `FALL_MEASURED` (CMU 90_17, 90_18), whatever these times are; `fallMotionOf` lays the overlap and the gravity on it.
   {
-    id: 'fall_forward',
-    name: { en: 'Swept down (falls face first, the hands take it)', 'pt-BR': 'Rasteira (cai de frente, as mãos amortecem)' },
+    id: 'sweep_fall_back',
+    name: { en: 'Swept down (the feet go out ahead, falls on the back)', 'pt-BR': 'Rasteira (os pés saem à frente, cai de costas)' },
     sources: ['cmu90falls'],
     loop: false,
     keys: () => [
       key('stand', 0, 'stand'),
-      key('shove_lean_forward', 0.2, 'lean', { anchor: FEET, dynamic: true }),
-      key('all_fours', 0.3, 'catch', { anchor: HAND_PARTS, dynamic: true }),
-      key('prone_rest', 0.3, 'prone', { anchor: HAND_PARTS, dynamic: true }),
+      key('sweep_off_back', 0.2, 'swept', { dynamic: true }),
+      key('shove_seat_hands', 0.3, 'seat', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
+      key('ko_supine', 0.3, 'lie', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
     ],
   },
+  sweepSideFall('l'),
+  sweepSideFall('r'),
   ...KNOCKOUT_CLIPS,
   ...SHOVE_CLIPS,
 ]

@@ -28,19 +28,21 @@ if (!chromium) {
 
 /**
  * The scenes: a fall of the player's body (`fallPlayer`: the cause and the way it is thrown in its own frame, +x its left, +z its front), the seconds after it to print the fall at, and the
- * seconds of its rise to print it at (the rise of a sweep is the player's own, on C, from lying face down).
+ * seconds of its rise to print it at (the rise of a shove from behind is the player's own, on C, from lying face down; owner, 2026-12-21: "subir um depois o outro"): on the hands and
+ * knees, on both knees, the half kneel with the hand on the thigh, the back foot off the floor, the hand still pushing with that foot in the air, the full squat on both flat feet, standing.
  * @type {{ tag: string, note: string, request: { cause: string, direction: [number, number], energy?: number, outcome?: 'partial' | 'complete' }, guard?: boolean, fall: number[], rise: number[], onC?: boolean }[]}
  */
 const SCENES = [
-  { tag: 'rasteira', note: 'sweep: face first, the hands take it; rise from the face (C)', request: { cause: 'sweep', direction: [0, 1], outcome: 'complete' }, fall: [0.08, 0.2, 0.3, 0.38, 0.48, 0.7, 1.1], rise: [0.6, 1.2, 1.8, 2.1, 2.4, 3.0, 3.6], onC: true },
-  { tag: 'nocaute-costas', note: 'knockout from the guard onto the back; rise from the back', request: { cause: 'knockout', direction: [0, -1] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [0.5, 0.95, 1.4, 2.1, 2.75, 3.1, 3.7] },
-  { tag: 'nocaute-lado', note: 'knockout from the guard onto the left side; rise from the side', request: { cause: 'knockout', direction: [1, -0.2] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [0.4, 0.8, 1.3, 2.1, 2.3, 2.8, 3.3] },
-  { tag: 'empurrao-tras', note: 'shove back: seated on the hands; rise from the seat', request: { cause: 'shove', direction: [0, -1], energy: 0.7 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.5, 0.9, 1.3, 1.9, 2.7, 3.0, 3.6] },
-  { tag: 'empurrao-lado', note: 'shove to the right: on the hip, the hand props it; rise from the hip', request: { cause: 'shove', direction: [-1, 0], energy: 0.9 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.4, 0.75, 1.1, 1.8, 2.3, 2.7, 3.3] },
-  { tag: 'parcial-rasteira', note: 'a light sweep caught on the hands and knees: up again from there', request: { cause: 'sweep', direction: [0, 1], energy: 0.4, outcome: 'partial' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.0], rise: [0.3, 0.85, 1.0, 1.1, 1.25, 1.7, 2.2] },
-  { tag: 'empurrao-frente', note: 'a hard shove from behind all the way down: the hands take it, on the face; rise from the face (C)', request: { cause: 'shove', direction: [0, 1], energy: 0.9, outcome: 'complete' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.6, 1.2, 1.8, 2.1, 2.4, 3.0, 3.6], onC: true },
-  { tag: 'parcial-empurrao', note: 'a shove from behind caught on the hands and knees: up again from there', request: { cause: 'shove', direction: [0, 1], energy: 0.9, outcome: 'partial' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.0], rise: [0.3, 0.85, 1.0, 1.1, 1.25, 1.7, 2.2] },
-  { tag: 'esbarrao', note: 'a hard bump from the right: down on the left hip; rise from the hip', request: { cause: 'bump', direction: [1, 0.2], energy: 1 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.4, 0.75, 1.1, 1.8, 2.3, 2.7, 3.3] },
+  { tag: 'rasteira', note: 'sweep from behind: the feet go out, down on the left side, the arm takes it; rise from the side', request: { cause: 'sweep', direction: [0, 1], outcome: 'complete' }, fall: [0.05, 0.1, 0.15, 0.2, 0.27, 0.4, 0.8], rise: [1.7, 2.14, 2.85, 3.26, 3.46, 3.87, 4.65] },
+  { tag: 'rasteira-frente', note: 'sweep from in front: the feet go out ahead, down on the back, the arms slap the floor; rise from the back', request: { cause: 'sweep', direction: [0, -1], outcome: 'complete' }, fall: [0.05, 0.1, 0.15, 0.2, 0.27, 0.4, 0.8], rise: [1.95, 2.39, 3.1, 3.51, 3.71, 4.12, 4.9] },
+  { tag: 'nocaute-costas', note: 'knockout from the guard onto the back; rise from the back', request: { cause: 'knockout', direction: [0, -1] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [1.95, 2.39, 3.1, 3.51, 3.71, 4.12, 4.9] },
+  { tag: 'nocaute-lado', note: 'knockout from the guard onto the left side; rise from the side', request: { cause: 'knockout', direction: [1, -0.2] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [1.7, 2.14, 2.85, 3.26, 3.46, 3.87, 4.65] },
+  { tag: 'empurrao-tras', note: 'shove back: seated on the hands; rise from the seat', request: { cause: 'shove', direction: [0, -1], energy: 0.7 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [1.95, 2.39, 3.1, 3.51, 3.71, 4.12, 4.9] },
+  { tag: 'empurrao-lado', note: 'shove to the right: on the hip, the hand props it; rise from the hip', request: { cause: 'shove', direction: [-1, 0], energy: 0.9 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [1.8, 2.24, 2.95, 3.36, 3.56, 3.97, 4.75] },
+  { tag: 'parcial-rasteira', note: 'a light sweep caught on the hands and knees: up again from there', request: { cause: 'sweep', direction: [0, 1], energy: 0.4, outcome: 'partial' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.0], rise: [0.3, 0.99, 1.7, 2.11, 2.31, 2.72, 3.55] },
+  { tag: 'empurrao-frente', note: 'a hard shove from behind all the way down: the hands take it, on the face; rise from the face (C)', request: { cause: 'shove', direction: [0, 1], energy: 0.9, outcome: 'complete' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.96, 1.41, 2.1, 2.54, 2.74, 3.15, 3.9], onC: true },
+  { tag: 'parcial-empurrao', note: 'a shove from behind caught on the hands and knees: up again from there', request: { cause: 'shove', direction: [0, 1], energy: 0.9, outcome: 'partial' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.0], rise: [0.3, 0.99, 1.7, 2.11, 2.31, 2.72, 3.55] },
+  { tag: 'esbarrao', note: 'a hard bump from the right: down on the left hip; rise from the hip', request: { cause: 'bump', direction: [1, 0.2], energy: 1 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [1.8, 2.24, 2.95, 3.36, 3.56, 3.97, 4.75] },
 ]
 
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
