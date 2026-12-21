@@ -111,6 +111,13 @@ describe('the direction of the wave on a body: from the charge to the chest, the
           last = v
         }
       }
+    // and away from the contact the angle itself turns smoothly: under half a degree per centimetre of height
+    let lastAngle = angleOf(8, 2.5, 0)
+    for (let h = 0.01; h <= 2.5; h += 0.01) {
+      const angle = angleOf(8, 2.5, h)
+      expect(Math.abs(angle - lastAngle)).toBeLessThan(0.5)
+      lastAngle = angle
+    }
     // a charge right in the chest pushes up, with the reflected wave
     const inside = velocityOf(2, 0, KNOCK_CHEST)
     expect(inside[1]).toBeGreaterThan(0)
