@@ -318,6 +318,8 @@ interface StretchGrid {
   readonly cols: number
   readonly total: number
   readonly levels: number
+  /** Whether a round went through each hole (a crater of each face in it): what the wall round the hole is, by it. */
+  readonly shot: readonly boolean[]
   readonly gi: (i: number, J: number) => number
   readonly rowY: (i: number) => number
   readonly sunk: (a: number, y: number) => Sunk
@@ -557,7 +559,7 @@ const stretchGrid = (f: TubeFrame, y0: number, y1: number): StretchGrid => {
   // a piece is keyed by its triangle and its level, one key a level of either face: a face's field never passes its cuts (`fieldOf`), so a wall of any thickness has a
   // key for every flake (64 fixed levels ran out past ~0.29 m of wall, 4.75 mm flakes, and joined flakes of two triangles)
   const levels = Math.max(...faces.map((fl) => fl.cuts.length)) + 1
-  return { f, y0, y1, rows, cols, total, levels, gi, rowY, sunk, cellAt, baseOf: flatPoint, triOf, faces, fieldOf, roughOf, pieceSize }
+  return { f, y0, y1, rows, cols, total, levels, shot, gi, rowY, sunk, cellAt, baseOf: flatPoint, triOf, faces, fieldOf, roughOf, pieceSize }
 }
 
 /**
@@ -708,42 +710,89 @@ const wholeStretch = (grid: StretchGrid): Stretch => {
   }
 }
 
+/** A flake of a face at a level, as `askedStretch` follows it: the triangles of it in their order, whether its size makes it a flat, and how far the pass over its triangles has come. */
+interface Flake {
+  readonly ids: readonly number[]
+  readonly flat: boolean
+  scan: number
+  killedAt: number
+}
+
+/**
+ * What `askedStretch` has read of a stretch, by point and triangle of its grid: each point (`cells`, `fields` and `roughs`, NaN not read yet), whether the wall stays in
+ * each triangle (`whole`: 0 not read, 1 no, 2 yes), the size of each piece of a flake (`pieces`, by triangle and level) and the flakes by triangle and level. A
+ * `TubeNearReader` keeps it from one read to the next and passes it on to the reader of the next gaps asked of the same tube where they did not change (`flooded`: the
+ * triangles its flakes were followed through, `sized`: the pieces it sized).
+ */
+interface AskedCache {
+  readonly cells: Array<Sunk | undefined>
+  readonly fields: readonly [Float64Array, Float64Array]
+  readonly roughs: readonly [Float64Array, Float64Array]
+  readonly whole: Uint8Array
+  readonly pieces: readonly [Map<number, readonly [number, number]>, Map<number, readonly [number, number]>]
+  readonly flakes: readonly [Map<number, Flake>, Map<number, Flake>]
+  flooded: number
+  sized: number
+}
+
+const askedCache = (grid: StretchGrid): AskedCache => {
+  const points = (grid.rows + 1) * grid.total
+  const unread = (): Float64Array => new Float64Array(points).fill(NaN)
+  return {
+    cells: new Array<Sunk | undefined>(points),
+    fields: [unread(), unread()],
+    roughs: [unread(), unread()],
+    whole: new Uint8Array(grid.rows * grid.total * 2),
+    pieces: [new Map(), new Map()],
+    flakes: [new Map(), new Map()],
+    flooded: 0,
+    sized: 0,
+  }
+}
+
 /**
  * The stretch read only where it is asked (`tubeArraysNear`): a point when a triangle reads it, a flake when a triangle drawn reads it, from the triangles its level joins
  * (across their edges and round their points, as `wholeStretch` joins them), its size summed triangle by triangle in their order. Whether a flake that is a flat stays
  * one is what the pass over every triangle in their order (`wholeStretch`) left it: it is followed back only through the triangles that flake lies in, each asking the
- * other face's flakes there as they were before it. Every number is the one `wholeStretch` reads.
+ * other face's flakes there as they were before it. Every number is the one `wholeStretch` reads. What it reads is kept in `kept`.
  */
-const askedStretch = (grid: StretchGrid): Stretch => {
+const askedStretch = (grid: StretchGrid, kept: AskedCache = askedCache(grid)): Stretch => {
   const { rows, total, levels: LEVELS, faces, f } = grid
-  const cells = new Map<number, Sunk>()
+  const { cells, fields, roughs, pieces, flakes } = kept
   const cell = (g: number): Sunk => {
-    let c = cells.get(g)
+    let c = cells[g]
     if (!c) {
       c = grid.cellAt(g)
-      cells.set(g, c)
+      cells[g] = c
     }
     return c
   }
-  const fields = [new Map<number, number>(), new Map<number, number>()] as const
   const field = (fi: 0 | 1, g: number): number => {
-    let v = fields[fi].get(g)
-    if (v === undefined) {
+    let v = fields[fi][g]!
+    if (Number.isNaN(v)) {
       v = grid.fieldOf(fi, cell(g))
-      fields[fi].set(g, v)
+      fields[fi][g] = v
     }
     return v
   }
-  const roughs = new Map<number, readonly [number, number]>()
   const rough = (fi: 0 | 1, g: number): number => {
-    let r = roughs.get(g)
-    if (!r) {
-      r = grid.roughOf(cell(g))
-      roughs.set(g, r)
+    let r = roughs[fi][g]!
+    if (Number.isNaN(r)) {
+      const both = grid.roughOf(cell(g))
+      roughs[0][g] = both[0]
+      roughs[1][g] = both[1]
+      r = both[fi]
     }
-    return r[fi]
+    return r
   }
-  const whole = (id: number): boolean => grid.triOf(id).every((g) => !cell(g).open)
+  const whole = (id: number): boolean => {
+    let w = kept.whole[id]!
+    if (w === 0) {
+      w = grid.triOf(id).every((g) => !cell(g).open) ? 2 : 1
+      kept.whole[id] = w
+    }
+    return w === 2
+  }
   // the triangles a point of the grid is in, in their order (two of each half round it, as `grid.triOf` lays them)
   const pointTris = (g: number): readonly number[] => {
     const i = Math.floor(g / total), J = g % total
@@ -756,34 +805,47 @@ const askedStretch = (grid: StretchGrid): Stretch => {
     return ids.sort((a, b) => a - b)
   }
   const edgeTris = (g: number, o: number): readonly number[] => pointTris(g).filter((id) => grid.triOf(id).includes(o))
-  /** A flake of a face at a level: the triangles of it in their order, whether its size makes it a flat, and how far the pass over its triangles has come. */
-  interface Flake {
-    readonly ids: readonly number[]
-    readonly flat: boolean
-    scan: number
-    killedAt: number
+  // the size of the piece of a flake in a triangle (`grid.pieceSize`), each read once
+  const pieceSize = (fi: 0 | 1, t: readonly number[], id: number, lv: number, F: (g: number) => number): readonly [number, number] => {
+    const key = id * LEVELS + lv
+    let size = pieces[fi].get(key)
+    if (!size) {
+      size = grid.pieceSize(fi, t, id, lv, F, whole, edgeTris)
+      pieces[fi].set(key, size)
+      kept.sized++
+    }
+    return size
   }
-  const flakes = [new Map<number, Flake>(), new Map<number, Flake>()] as const
+  // the triangle across each edge of a triangle (`grid.triOf`'s order: its first, second and third edge), -1 past the ends of the stretch: the one `edgeTris` gives
+  // besides it, read off the grid
+  const across = (id: number, e: number): number => {
+    const c = id >> 1
+    const i = Math.floor(c / total), J = c % total
+    const at = (ri: number, rJ: number, half: number): number => (ri < 0 || ri >= rows ? -1 : (ri * total + (((rJ % total) + total) % total)) * 2 + half)
+    if (id & 1) return e === 0 ? at(i - 1, J, 0) : e === 1 ? at(i, J + 1, 0) : at(i, J, 0)
+    return e === 0 ? at(i, J - 1, 1) : e === 1 ? at(i, J, 1) : at(i + 1, J, 1)
+  }
   const flakeOf = (fi: 0 | 1, start: number, lv: number): Flake => {
     const known = flakes[fi].get(start * LEVELS + lv)
     if (known) return known
     const F = (g: number): number => field(fi, g)
     const seen = new Set<number>([start])
     const stack = [start]
+    const reach = (other: number): void => {
+      if (seen.has(other) || !whole(other)) return
+      seen.add(other)
+      stack.push(other)
+    }
     while (stack.length > 0) {
       const id = stack.pop()!
+      kept.flooded++
       const t = grid.triOf(id)
-      const reach = (other: number): void => {
-        if (seen.has(other) || !whole(other)) return
-        seen.add(other)
-        stack.push(other)
-      }
       for (let e = 0; e < 3; e++) {
+        const other = across(id, e)
+        if (other < 0 || !whole(id) || !whole(other)) continue
         const g = t[e]!, o = t[(e + 1) % 3]!
-        const list = edgeTris(g, o)
-        if (list.length < 2 || !whole(list[0]!) || !whole(list[1]!)) continue
         if (lv < Math.floor(Math.min(F(g), F(o))) || lv > Math.floor(Math.max(F(g), F(o)))) continue
-        for (const other of list) if (other !== id) reach(other)
+        reach(other)
       }
       for (const g of t) if (Math.floor(F(g)) === lv) for (const other of pointTris(g)) reach(other)
     }
@@ -793,7 +855,7 @@ const askedStretch = (grid: StretchGrid): Stretch => {
     for (const id of ids) {
       const t = grid.triOf(id)
       if (t.some((g) => fl.cuts[lv]! > (fl.out === 1 ? cell(g).floorOut : cell(g).floorIn))) deep = true
-      const [a, p] = grid.pieceSize(fi, t, id, lv, F, whole, edgeTris)
+      const [a, p] = pieceSize(fi, t, id, lv, F)
       area += a
       edge += p
     }
@@ -1076,7 +1138,7 @@ const drawSide = (grid: StretchGrid, st: Stretch, k: number, o: TubeOut, only?: 
  * The tube drawn into `o`: its plain bands and ends, then each side of its broken stretch. `pick`, given the grid of the stretch, says how the stretch is read and which
  * of its sides and cells are drawn (`tubeArraysNear`); without it every side is drawn whole (`tubeArrays`).
  */
-const drawTube = (f: TubeFrame, o: TubeOut, pick?: (grid: StretchGrid) => { readonly st: Stretch; readonly sides: readonly number[]; readonly only: (k: number, i: number, j: number) => boolean }): void => {
+const drawTube = (f: TubeFrame, o: TubeOut, pick?: (grid: StretchGrid) => { readonly st: Stretch; readonly sides: readonly number[]; readonly only: (k: number, i: number, j: number) => boolean }, made?: StretchGrid): void => {
   const { h } = f
   const [lo, hi] = stretchOf(f)
   if (!(hi > lo)) {
@@ -1096,7 +1158,7 @@ const drawTube = (f: TubeFrame, o: TubeOut, pick?: (grid: StretchGrid) => { read
     side(f, o, -1, hi, h / 2)
     ring(f, o, h / 2, 1)
   }
-  const grid = stretchGrid(f, lo, hi)
+  const grid = made ?? stretchGrid(f, lo, hi)
   if (!pick) {
     const st = wholeStretch(grid)
     for (let k = 0; k < f.n; k++) drawSide(grid, st, k, o)
@@ -1130,93 +1192,265 @@ const NEAR_MARGIN = 1
  * With `reach` (metres) it lays too the cells within that of the segment: the face under a mark laid on the tube, round where it is laid.
  */
 export function tubeArraysNear(tube: TubeShape, gaps: TubeGaps | undefined, from: readonly [number, number, number], to: readonly [number, number, number], reach = 0): TubeArrays {
-  const f = frameOf(tube, gaps)
-  const o = tubeOut()
-  const offset = tube.offset ?? 0
+  return tubeNearReader(tube, gaps).near(from, to, reach)
+}
+
+/** The sides and cells of the broken stretch (`grid`) the segment `from` to `to` (the frame of the tube's geometry, `offset` in it) may meet, or within `reach` of it. */
+const nearCells = (f: TubeFrame, grid: StretchGrid, offset: number, from: readonly [number, number, number], to: readonly [number, number, number], reach: number): { readonly sides: readonly number[]; readonly only: (k: number, i: number, j: number) => boolean } => {
   const fx = from[0], fy = from[1] - offset, fz = from[2]
   const dx = to[0] - fx, dy = to[1] - offset - fy, dz = to[2] - fz
-  drawTube(f, o, (grid) => {
-    const { h, wall, n, angle } = f
-    const { rows, cols, total, y0, y1 } = grid
-    // what the stretch's triangles can reach: no point of them is farther from the axis than the outer face plus the deepest a face is sunk into the other, nor
-    // nearer than the bore less that (a triangle's middle is nearer than its corners by at most the cosine of half a side)
-    const sunkMost = wall + AGGREGATE + STONE
-    const rMax = Math.max(f.outerAt(-h / 2), f.outerAt(h / 2)) + sunkMost
-    const rMin = Math.max(0, Math.min(f.innerAt(-h / 2), f.innerAt(h / 2)) - sunkMost) * Math.cos(Math.PI / n)
-    const row = (y1 - y0) / rows
-    // the parts of the segment (shares of it) within the band of the stretch and within `r` of the axis, or past it
-    const between = (lo: number, hi: number, a: number, b: number): [number, number] | null => {
-      if (Math.abs(b) < 1e-15) return a >= lo && a <= hi ? [0, 1] : null
-      const t0 = (lo - a) / b, t1 = (hi - a) / b
-      return [Math.min(t0, t1), Math.max(t0, t1)]
+  const { h, wall, n, angle } = f
+  const { rows, cols, total, y0, y1 } = grid
+  // what the stretch's triangles can reach: no point of them is farther from the axis than the outer face plus the deepest a face is sunk into the other, nor
+  // nearer than the bore less that (a triangle's middle is nearer than its corners by at most the cosine of half a side)
+  const sunkMost = wall + AGGREGATE + STONE
+  const rMax = Math.max(f.outerAt(-h / 2), f.outerAt(h / 2)) + sunkMost
+  const rMin = Math.max(0, Math.min(f.innerAt(-h / 2), f.innerAt(h / 2)) - sunkMost) * Math.cos(Math.PI / n)
+  const row = (y1 - y0) / rows
+  // the parts of the segment (shares of it) within the band of the stretch and within `r` of the axis, or past it
+  const between = (lo: number, hi: number, a: number, b: number): [number, number] | null => {
+    if (Math.abs(b) < 1e-15) return a >= lo && a <= hi ? [0, 1] : null
+    const t0 = (lo - a) / b, t1 = (hi - a) / b
+    return [Math.min(t0, t1), Math.max(t0, t1)]
+  }
+  const within = (r: number): [number, number] | null => {
+    const qa = dx * dx + dz * dz, qb = fx * dx + fz * dz, qc = fx * fx + fz * fz - r * r
+    if (qa < 1e-15) return qc <= 0 ? [0, 1] : null
+    const disc = qb * qb - qa * qc
+    if (disc < 0) return null
+    const root = Math.sqrt(disc)
+    return [(-qb - root) / qa, (-qb + root) / qa]
+  }
+  const band = between(y0 - row - reach, y1 + row + reach, fy, dy)
+  const near = within(rMax + reach)
+  const spans: Array<[number, number]> = []
+  if (band && near) {
+    const lo = Math.max(0, band[0], near[0]), hi = Math.min(1, band[1], near[1])
+    const hollow = rMin - reach > 0 ? within(rMin - reach) : null
+    if (hi >= lo) {
+      if (!hollow || hollow[1] <= lo || hollow[0] >= hi) spans.push([lo, hi])
+      else {
+        if (hollow[0] > lo) spans.push([lo, hollow[0]])
+        if (hollow[1] < hi) spans.push([hollow[1], hi])
+      }
     }
-    const within = (r: number): [number, number] | null => {
-      const qa = dx * dx + dz * dz, qb = fx * dx + fz * dz, qc = fx * fx + fz * fz - r * r
-      if (qa < 1e-15) return qc <= 0 ? [0, 1] : null
-      const disc = qb * qb - qa * qc
-      if (disc < 0) return null
-      const root = Math.sqrt(disc)
-      return [(-qb - root) / qa, (-qb + root) / qa]
+  }
+  // the turn of each column of the stretch from +z towards +x, where its points lie on the sides' chords (the drawing's points lie on the lines out from them)
+  const turnOf = (J: number): number => {
+    const k = Math.floor(J / cols), t = (J % cols) / cols
+    const a = Math.atan2(Math.sin(angle(k)) + (Math.sin(angle(k + 1)) - Math.sin(angle(k))) * t, Math.cos(angle(k)) + (Math.cos(angle(k + 1)) - Math.cos(angle(k))) * t)
+    return a < 0 ? a + Math.PI * 2 : a
+  }
+  const turns: number[] = []
+  for (let J = 0; J <= total; J++) turns.push(turnOf(J % total))
+  const TAU = Math.PI * 2
+  const mod = (x: number): number => ((x % TAU) + TAU) % TAU
+  const marked = new Uint8Array(total)
+  const rowsOf: Array<readonly [number, number, Uint8Array]> = []
+  for (const [u0, u1] of spans) {
+    const ya = fy + dy * u0, yb = fy + dy * u1
+    const iLo = Math.max(0, Math.floor((Math.min(ya, yb) - reach - y0) / row) - NEAR_MARGIN)
+    const iHi = Math.min(rows - 1, Math.floor((Math.max(ya, yb) + reach - y0) / row) + NEAR_MARGIN)
+    if (iHi < iLo) continue
+    const columns = new Uint8Array(total)
+    const xa = fx + dx * u0, za = fz + dz * u0, xb = fx + dx * u1, zb = fz + dz * u1
+    // a span that may pass the axis turns all round; otherwise it turns less than half round, one way, from its first point to its last, and a point within
+    // `reach` of it and no nearer the axis than the stretch's points is turned at most `aside` past either end
+    const all = rMin <= reach + 1e-9
+    const aside = all ? 0 : Math.asin(reach / rMin)
+    const start = mod(Math.atan2(xa, za))
+    const sweep = turnBetween(Math.atan2(xb, zb), Math.atan2(xa, za))
+    const from0 = mod((sweep < 0 ? start + sweep : start) - aside)
+    const length = Math.abs(sweep) + 2 * aside + 1e-9
+    for (let J = 0; J < total; J++) {
+      const width = mod(turns[J + 1]! - turns[J]!)
+      if (!all && mod(turns[J]! - from0) > length && mod(from0 - turns[J]!) > width + 1e-9) continue
+      for (let m = -NEAR_MARGIN; m <= NEAR_MARGIN; m++) columns[(((J + m) % total) + total) % total] = 1
     }
-    const band = between(y0 - row - reach, y1 + row + reach, fy, dy)
-    const near = within(rMax + reach)
-    const spans: Array<[number, number]> = []
-    if (band && near) {
-      const lo = Math.max(0, band[0], near[0]), hi = Math.min(1, band[1], near[1])
-      const hollow = rMin - reach > 0 ? within(rMin - reach) : null
-      if (hi >= lo) {
-        if (!hollow || hollow[1] <= lo || hollow[0] >= hi) spans.push([lo, hi])
-        else {
-          if (hollow[0] > lo) spans.push([lo, hollow[0]])
-          if (hollow[1] < hi) spans.push([hollow[1], hi])
+    for (let J = 0; J < total; J++) if (columns[J]) marked[J] = 1
+    rowsOf.push([iLo, iHi, columns])
+  }
+  const sides: number[] = []
+  for (let k = 0; k < n; k++) {
+    for (let j = 0; j < cols; j++) {
+      if (!marked[k * cols + j]) continue
+      sides.push(k)
+      break
+    }
+  }
+  const only = (k: number, i: number, j: number): boolean => rowsOf.some(([iLo, iHi, columns]) => i >= iLo && i <= iHi && columns[k * cols + j] === 1)
+  return { sides, only }
+}
+
+/**
+ * A tube asked with its gaps, read near segments (`near`: what `tubeArraysNear` gives, the same bytes) as many times as it is asked: what it read of the broken stretch
+ * (its points, each flake followed across it) is kept from one read to the next, so a flake is followed once for the tube asked, not once a read. Given the reader of
+ * the gaps asked of the same tube `before` (gaps only grow: the craters and holes of `before` and more), it takes over what that one read wherever the gaps added do
+ * not reach (a crater 1.35 of its radius round it, `stretchGrid`'s `sunk`; a hole its scab's reach and the wall's), so a round costs the flakes round it, not the whole
+ * stretch broken; with another shape, other gaps, or another stretch (a gap that reaches past it) it starts over. Either way `before` is left with nothing kept (it
+ * still reads, from the start). `flooded`: how many triangles its flakes were followed through, `sized`: how many pieces of them it sized, for the tests.
+ */
+export interface TubeNearReader {
+  readonly tube: TubeShape
+  readonly gaps: TubeGaps | undefined
+  readonly flooded: number
+  readonly sized: number
+  near(from: readonly [number, number, number], to: readonly [number, number, number], reach?: number): TubeArrays
+}
+
+/** What a reader keeps: its frame, the grid of its broken stretch (null when nothing is broken), what it read of it and the stretch reading through that. */
+interface NearState {
+  readonly f: TubeFrame
+  readonly grid: StretchGrid | null
+  kept: AskedCache | null
+  st: Stretch | null
+}
+
+const nearStates = new WeakMap<TubeNearReader, NearState>()
+
+export function tubeNearReader(tube: TubeShape, gaps: TubeGaps | undefined, before?: TubeNearReader): TubeNearReader {
+  const f = frameOf(tube, gaps)
+  const [lo, hi] = stretchOf(f)
+  const grid = hi > lo ? stretchGrid(f, lo, hi) : null
+  const prior = before ? nearStates.get(before) : undefined
+  const state: NearState = { f, grid, kept: prior && grid ? carried(before!.tube, prior, tube, grid) : null, st: null }
+  // (what `before` kept is this reader's now, or no one's: one reader of a tube holds what was read of it)
+  if (prior) {
+    prior.kept = null
+    prior.st = null
+  }
+  const offset = tube.offset ?? 0
+  const reader: TubeNearReader = {
+    tube,
+    gaps,
+    get flooded() {
+      return state.kept?.flooded ?? 0
+    },
+    get sized() {
+      return state.kept?.sized ?? 0
+    },
+    near(from, to, reach = 0) {
+      const o = tubeOut()
+      drawTube(f, o, (g) => ({ st: (state.st ??= askedStretch(g, (state.kept ??= askedCache(g)))), ...nearCells(f, g, offset, from, to, reach) }), grid ?? undefined)
+      return arraysOf(o)
+    },
+  }
+  nearStates.set(reader, state)
+  return reader
+}
+
+const sameShape = (a: TubeShape, b: TubeShape): boolean =>
+  a.radiusTop === b.radiusTop && a.radiusBottom === b.radiusBottom && a.height === b.height && a.segments === b.segments && a.wall === b.wall && (a.offset ?? 0) === (b.offset ?? 0)
+
+const sameHole = (a: TubeHole, b: TubeHole): boolean => a.angle === b.angle && a.width === b.width && a.y0 === b.y0 && a.y1 === b.y1
+
+const sameCrater = (a: TubeCrater, b: TubeCrater): boolean =>
+  a.angle === b.angle && a.y === b.y && a.radius === b.radius && a.depth === b.depth && a.face === b.face && a.seed === b.seed && a.exit === b.exit && a.caliber === b.caliber && a.penetration === b.penetration
+
+/** The points of a stretch a gap may change: rows `i0` to `i1`, and by column all round whether it is in it. */
+interface Reach {
+  readonly i0: number
+  readonly i1: number
+  readonly cols: Uint8Array
+}
+
+/**
+ * The points of `grid` within `across` (metres, along the wall at the radius `radius` gives) of the turn `angle` and within `up` of the height `y`, with a row and a
+ * hair of room for the rounding: never fewer than a gap there changes.
+ */
+const reachOf = (grid: StretchGrid, angle: number, y: number, across: number, up: number, radius: (y: number) => number): Reach | null => {
+  const { y0, y1, rows, total } = grid
+  const row = (y1 - y0) / rows
+  const i0 = Math.max(0, Math.floor((y - up - y0) / row) - 1)
+  const i1 = Math.min(rows, Math.ceil((y + up - y0) / row) + 1)
+  if (i1 < i0) return null
+  const ya = Math.max(y0, y - up), yb = Math.min(y1, y + up)
+  const least = Math.min(radius(ya), radius(yb))
+  const cols = new Uint8Array(total)
+  const turn = least > 0 ? across / least : Infinity
+  for (let J = 0; J < total; J++) {
+    const [x, , z] = grid.baseOf(J)
+    if (turn >= Math.PI || Math.abs(turnBetween(Math.atan2(x, z), angle)) <= turn * (1 + 1e-6) + 1e-9) cols[J] = 1
+  }
+  return { i0, i1, cols }
+}
+
+/**
+ * What the reader of the gaps `prior` read that the reader of `tube` (`grid` its stretch) reads the same: none (null) unless `tube` is `was` with gaps that only add to
+ * its gaps over the same stretch. A point is kept where no gap added (nor a hole a round now went through) reaches it; a flake where none reaches a point of its
+ * triangles or of those round them (what following it and sizing it read). The pass over each flake kept starts over: whether it stays a flat depends on the other
+ * face's flakes, which may have changed.
+ */
+const carried = (was: TubeShape, prior: NearState, tube: TubeShape, grid: StretchGrid): AskedCache | null => {
+  const old = prior.grid
+  if (!old || !sameShape(was, tube) || old.y0 !== grid.y0 || old.y1 !== grid.y1 || old.rows !== grid.rows) return null
+  const pf = prior.f, f = grid.f
+  if (f.holes.length < pf.holes.length || f.craters.length < pf.craters.length) return null
+  if (!pf.holes.every((h, i) => sameHole(h, f.holes[i]!)) || !pf.craters.every((c, i) => sameCrater(c, f.craters[i]!))) return null
+  const reaches: Reach[] = []
+  const add = (r: Reach | null): void => {
+    if (r) reaches.push(r)
+  }
+  const { wall } = f
+  for (const c of f.craters.slice(pf.craters.length)) {
+    // (`sunk` passes a crater from 1.35 of its radius round it, measured on the face it is in)
+    const R = c.radius * 1.35
+    add(reachOf(grid, c.angle, c.y, R, R, c.face === 1 ? f.outerAt : f.innerAt))
+  }
+  f.holes.forEach((h, i) => {
+    if (i < pf.holes.length && old.shot[i] === grid.shot[i]) return
+    // (a hole reaches its scab's blur, `SPALL_KERNEL` of it, moved by the edge's noise, and a broken edge's lips as deep as the wall round it)
+    const high = h.y1 - h.y0
+    const more = wall + STONE + 2 * HOLE_WARP
+    add(reachOf(grid, h.angle, (h.y0 + h.y1) / 2, ((1 + SPALL_KERNEL) / 2) * h.width + more, ((1 + SPALL_KERNEL) / 2) * high + more, (y) => f.outerAt(y) - wall / 2))
+  })
+  const kept = prior.kept
+  if (!kept) return null
+  const { rows, total, levels: LEVELS } = grid
+  // the points a gap added reaches are read again
+  for (const r of reaches) {
+    for (let i = r.i0; i <= r.i1; i++) {
+      for (let J = 0; J < total; J++) {
+        if (!r.cols[J]) continue
+        const g = i * total + J
+        kept.cells[g] = undefined
+        for (const fi of [0, 1] as const) {
+          kept.fields[fi][g] = NaN
+          kept.roughs[fi][g] = NaN
         }
       }
     }
-    // the turn of each column of the stretch from +z towards +x, where its points lie on the sides' chords (the drawing's points lie on the lines out from them)
-    const turnOf = (J: number): number => {
-      const k = Math.floor(J / cols), t = (J % cols) / cols
-      const a = Math.atan2(Math.sin(angle(k)) + (Math.sin(angle(k + 1)) - Math.sin(angle(k))) * t, Math.cos(angle(k)) + (Math.cos(angle(k + 1)) - Math.cos(angle(k))) * t)
-      return a < 0 ? a + Math.PI * 2 : a
-    }
-    const turns: number[] = []
-    for (let J = 0; J <= total; J++) turns.push(turnOf(J % total))
-    const TAU = Math.PI * 2
-    const mod = (x: number): number => ((x % TAU) + TAU) % TAU
-    const marked = new Uint8Array(total)
-    const rowsOf: Array<readonly [number, number, Uint8Array]> = []
-    for (const [u0, u1] of spans) {
-      const ya = fy + dy * u0, yb = fy + dy * u1
-      const iLo = Math.max(0, Math.floor((Math.min(ya, yb) - reach - y0) / row) - NEAR_MARGIN)
-      const iHi = Math.min(rows - 1, Math.floor((Math.max(ya, yb) + reach - y0) / row) + NEAR_MARGIN)
-      if (iHi < iLo) continue
-      const columns = new Uint8Array(total)
-      const xa = fx + dx * u0, za = fz + dz * u0, xb = fx + dx * u1, zb = fz + dz * u1
-      // a span that may pass the axis turns all round; otherwise it turns less than half round, one way, from its first point to its last, and a point within
-      // `reach` of it and no nearer the axis than the stretch's points is turned at most `aside` past either end
-      const all = rMin <= reach + 1e-9
-      const aside = all ? 0 : Math.asin(reach / rMin)
-      const start = mod(Math.atan2(xa, za))
-      const sweep = turnBetween(Math.atan2(xb, zb), Math.atan2(xa, za))
-      const from0 = mod((sweep < 0 ? start + sweep : start) - aside)
-      const length = Math.abs(sweep) + 2 * aside + 1e-9
+  }
+  // and the triangles with a point among them or round one of theirs (what the wall staying in a triangle, a flake's way across it and its piece's size read)
+  const touched = new Uint8Array(rows * total * 2)
+  for (const r of reaches) {
+    for (let i = Math.max(0, r.i0 - 2); i <= Math.min(rows - 1, r.i1 + 1); i++) {
       for (let J = 0; J < total; J++) {
-        const width = mod(turns[J + 1]! - turns[J]!)
-        if (!all && mod(turns[J]! - from0) > length && mod(from0 - turns[J]!) > width + 1e-9) continue
-        for (let m = -NEAR_MARGIN; m <= NEAR_MARGIN; m++) columns[(((J + m) % total) + total) % total] = 1
-      }
-      for (let J = 0; J < total; J++) if (columns[J]) marked[J] = 1
-      rowsOf.push([iLo, iHi, columns])
-    }
-    const sides: number[] = []
-    for (let k = 0; k < n; k++) {
-      for (let j = 0; j < cols; j++) {
-        if (!marked[k * cols + j]) continue
-        sides.push(k)
-        break
+        let near = false
+        for (let m = -1; m <= 2 && !near; m++) near = r.cols[(((J + m) % total) + total) % total] === 1
+        if (!near) continue
+        for (let half = 0; half < 2; half++) {
+          const id = (i * total + J) * 2 + half
+          touched[id] = 1
+          kept.whole[id] = 0
+          for (let lv = 0; lv < LEVELS; lv++) for (const fi of [0, 1] as const) kept.pieces[fi].delete(id * LEVELS + lv)
+        }
       }
     }
-    const only = (k: number, i: number, j: number): boolean => rowsOf.some(([iLo, iHi, columns]) => i >= iLo && i <= iHi && columns[k * cols + j] === 1)
-    return { st: askedStretch(grid), sides, only }
-  })
-  return arraysOf(o)
+  }
+  // a flake none of whose triangles is touched is the same flake; the pass over it starts over (`Flake`: one object for all its keys, looked at once)
+  const carry = (map: Map<number, Flake>): Map<number, Flake> => {
+    const moved = new Map<Flake, Flake | null>()
+    const out = new Map<number, Flake>()
+    for (const [key, fl] of map) {
+      let m = moved.get(fl)
+      if (m === undefined) {
+        m = fl.ids.some((id) => touched[id] === 1) ? null : { ids: fl.ids, flat: fl.flat, scan: 0, killedAt: -1 }
+        moved.set(fl, m)
+      }
+      if (m) out.set(key, m)
+    }
+    return out
+  }
+  return { cells: kept.cells, fields: kept.fields, roughs: kept.roughs, whole: kept.whole, pieces: kept.pieces, flakes: [carry(kept.flakes[0]), carry(kept.flakes[1])], flooded: 0, sized: 0 }
 }
