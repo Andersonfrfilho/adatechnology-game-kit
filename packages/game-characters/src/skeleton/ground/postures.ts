@@ -255,10 +255,16 @@ const ARMS_ON_FLOOR = { 'shoulder.flexion': -10, 'shoulder.abduction': 45, 'shou
 const ARMS_SIDE = { 'shoulderL.flexion': 85, 'shoulderL.abduction': -15, 'elbowL.flexion': 25, 'shoulderR.flexion': 40, 'shoulderR.abduction': -25, 'elbowR.flexion': 30 } as const
 /** The knees given way under a body knocked out: the hips and the knees fold, the pelvis tips back, the spine and the neck slump, the head on the chest, the arms hanging. */
 const KO_BUCKLE = { 'pelvis.flexion': -8, 'hip.flexion': 30, 'knee.flexion': 55, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'neck.flexion': 28, 'head.flexion': 10, ...ARMS_LIMP } as const
-/** Down hard on a hip: the pelvis tipped to that side (`lateral` degrees, + the left), the legs folded, the trunk following, the arms trailing (limp: they land where the body puts them; the upper one hangs across the front). */
+/** Down hard on a hip: the pelvis tipped to that side (`lateral` degrees, + the left), the legs folded, the trunk slumped after it, the arms hanging (limp: they land where the body puts them). */
 const koSeatSide = (lateral: number): readonly Spec[] => [
   {
-    angles: { 'pelvis.lateralFlexion': lateral, 'pelvis.flexion': -15, 'hip.flexion': 60, 'knee.flexion': 85, 'lumbar.lateralFlexion': 10, 'thoracic.lateralFlexion': 10, 'neck.lateralFlexion': 20, ...ARMS_TRAILING, 'shoulderR.abduction': -25, 'shoulderR.flexion': 30, 'elbowR.flexion': 35 },
+    // slumped (the spine and the head fall forward, no tone holds the trunk up) and the arms hanging from the shoulders (review, 2026-12-21: upright on the knees with an arm held out
+    // ahead read as a body with tone)
+    angles: {
+      'pelvis.lateralFlexion': lateral, 'pelvis.flexion': -15, 'hip.flexion': 60, 'knee.flexion': 85, 'lumbar.lateralFlexion': 10, 'thoracic.lateralFlexion': 10, 'lumbar.flexion': 20, 'thoracic.flexion': 15,
+      // the upper arm drawn by its weight down across the body, toward the floor it falls to
+      'neck.flexion': 30, 'neck.lateralFlexion': 20, ...ARMS_LIMP, 'shoulderR.abduction': -20, 'elbowR.flexion': 25,
+    },
     free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
     touch: [['buttockL', 'thighL']],
   },
@@ -317,12 +323,15 @@ const KO_POSTURES = {
 
 /**
  * The shove falls (owner, 2026-12-20: "empurrão forte: o corpo cai sentado ou de costas, com as mãos amortecendo; diferente do nocaute, em que cai mole"). A body that goes off its balance
- * keeps its tone: it leans away from the push with the arms open and thrown back for balance (`shove_lean_*`), then the hands go behind it and take the fall as it sits down
+ * keeps its tone: it leans away from the push with the arms reaching forward and down (`shove_lean_*`), then the hands go behind it and take the fall as it sits down
  * (`shove_seat_hands`, the palms on the floor), or to the side it is pushed to (`shove_prop_*`: on the hip, the near hand propped on the floor, the other arm forward and a little out), or forward onto the hands
  * and knees (`all_fours`: a push from behind). Declared angles inside the ranges (no source gives them); the timing is `FALL_MEASURED_SHOVE` of `falls.ts`; the falls are dynamic (no balance).
  */
-/** The arms open out for balance as the body is pushed off its feet (40 degrees out: at 70 the hands rose to the shoulders' height while the trunk still stood upright). */
-const ARMS_BALANCE = { 'shoulder.flexion': 15, 'shoulder.abduction': 40, 'shoulder.internalRotation': -15, 'elbow.flexion': 25 } as const
+/**
+ * The arms reach forward and down to cushion as the body is pushed off its feet: the shoulders flexed, out at most 20 degrees (review, 2026-12-21: at 40 out, with the legs still straight,
+ * the arms opened in a cross; at 70 the hands rose to the shoulders' height while the trunk still stood upright).
+ */
+const ARMS_BALANCE = { 'shoulder.flexion': 20, 'shoulder.abduction': 18, 'shoulder.internalRotation': 5, 'elbow.flexion': 30 } as const
 /** The arms thrown back behind the body to take a fall onto the buttocks: the shoulders extended, the elbows nearly straight, the palms turned to the floor, the wrists extended. */
 const ARMS_BEHIND = { 'shoulder.flexion': -35, 'shoulder.abduction': 18, 'elbow.flexion': 8, 'forearm.pronation': 74, 'wrist.flexion': -60 } as const
 const SHOVE_ARM_FREE = ['shoulder.flexion', 'shoulder.abduction', 'shoulder.internalRotation', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'wrist.radialDeviation'] as const
@@ -355,12 +364,20 @@ const shoveLeanSide = (): readonly Spec[] => [
  * foot, the left arm out toward the floor. The landings are the shove's and the knockout's (`shove_seat_hands`, `shove_prop_*`, `ko_supine`, `ko_side_*`). Declared angles inside the ranges
  * (no source gives them); the timing is the measured sweep (`FALL_MEASURED`: CMU 90_17, 90_18).
  */
-const SWEEP_ARMS = { 'shoulder.flexion': 45, 'shoulder.abduction': 40, 'elbow.flexion': 20 } as const
+/**
+ * The arms off a sweep to the back, not mirrored (review, 2026-12-21: both arms held out ahead alike do not cushion): the left hand reaches behind and out for the floor, the palm down, the
+ * right arm forward and in, the elbow bent.
+ */
+const SWEEP_ARMS_BACK = {
+  'shoulderL.flexion': -25, 'shoulderL.abduction': 35, 'elbowL.flexion': 10, 'forearmL.pronation': 60, 'wristL.flexion': -30,
+  'shoulderR.flexion': 40, 'shoulderR.abduction': 20, 'elbowR.flexion': 45,
+} as const
 const SWEEP_OFF_SIDE: readonly Spec[] = [
   {
     angles: {
-      'pelvis.lateralFlexion': 30, 'hipL.flexion': 45, 'kneeL.flexion': 65, 'hipR.flexion': 25, 'hipR.abduction': 35, 'kneeR.flexion': 10, 'lumbar.lateralFlexion': -8, 'lumbar.flexion': 10,
-      'neck.flexion': 20, 'neck.lateralFlexion': -15, 'shoulderL.flexion': 20, 'shoulderL.abduction': 55, 'elbowL.flexion': 15, 'shoulderR.flexion': 30, 'shoulderR.abduction': 15, 'elbowR.flexion': 40,
+      'pelvis.lateralFlexion': 30, 'hipL.flexion': 45, 'kneeL.flexion': 65, 'hipR.flexion': 25, 'hipR.abduction': 35, 'kneeR.flexion': 25, 'lumbar.lateralFlexion': -8, 'lumbar.flexion': 10,
+      // the near hand out and a little behind, for the floor; the far arm forward and in
+      'neck.flexion': 20, 'neck.lateralFlexion': -15, 'shoulderL.flexion': -10, 'shoulderL.abduction': 50, 'elbowL.flexion': 10, 'forearmL.pronation': 50, 'shoulderR.flexion': 30, 'shoulderR.abduction': 15, 'elbowR.flexion': 40,
     },
     free: ['ankleL.dorsiflexion', 'root.x', 'root.z'],
     touch: [['heelL', 'ballL']],
@@ -370,7 +387,8 @@ const SWEEP_OFF_SIDE: readonly Spec[] = [
 const SWEEP_POSTURES = {
   sweep_off_back: (): readonly Spec[] => [
     {
-      angles: { 'pelvis.flexion': -25, 'hipL.flexion': 60, 'kneeL.flexion': 10, 'hipR.flexion': 30, 'kneeR.flexion': 20, 'lumbar.flexion': 12, 'neck.flexion': 25, ...SWEEP_ARMS },
+      // the support leg (right) gives at the knee as the weight drops on it, the swept one goes out ahead
+      angles: { 'pelvis.flexion': -25, 'hipL.flexion': 60, 'kneeL.flexion': 15, 'hipR.flexion': 40, 'kneeR.flexion': 45, 'lumbar.flexion': 12, 'neck.flexion': 25, ...SWEEP_ARMS_BACK },
       free: ['ankleR.dorsiflexion', 'root.x', 'root.z'],
       touch: [['heelR', 'ballR']],
       balance: false,

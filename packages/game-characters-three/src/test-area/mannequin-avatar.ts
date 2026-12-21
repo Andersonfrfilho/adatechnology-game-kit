@@ -454,8 +454,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let stumbleSource: AvatarStumbleSource | null = null
   let isDown = false
   /** Where the pelvis was (the body's frame) in the last frame down that did not pin it, and the offset a pinned clip eases out from it (seconds into `PIN_EASE`). */
-  let unpinned: { x: number; z: number } | null = null
-  let pinEase: { x: number; z: number; t: number } | null = null
+  // kept, not made each frame (§15): `has` says whether it holds a place
+  const unpinned = { has: false, x: 0, z: 0 }
+  const pinEase = { has: false, x: 0, z: 0, t: 0 }
   let contactListener: ((id: string) => void) | null = null
   let strikeListener: ((id: string, toContact: number) => void) | null = null
   const leadOf = (): pure.Side => options.lead?.() ?? 'L'
@@ -743,21 +744,28 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, laid.animation, laid.t, posed)
         const at = pelvis * 3
         if (laid.pin) {
-          if (unpinned) pinEase = { ...unpinned, t: 0 }
-          unpinned = null
+          if (unpinned.has) {
+            pinEase.has = true
+            pinEase.x = unpinned.x
+            pinEase.z = unpinned.z
+            pinEase.t = 0
+          }
+          unpinned.has = false
           let x = 0
           let z = 0
-          if (pinEase) {
+          if (pinEase.has) {
             pinEase.t += dt
             const w = 1 - smoothstep(Math.min(1, pinEase.t / PIN_EASE))
             x = pinEase.x * w
             z = pinEase.z * w
-            if (w <= 0) pinEase = null
+            if (w <= 0) pinEase.has = false
           }
           pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, x - posed.position[at]!, z - posed.position[at + 2]!)
         } else {
-          unpinned = { x: posed.position[at]!, z: posed.position[at + 2]! }
-          pinEase = null
+          unpinned.has = true
+          unpinned.x = posed.position[at]!
+          unpinned.z = posed.position[at + 2]!
+          pinEase.has = false
         }
         mannequin.apply(posed, inhaleAt(clock))
         mannequin.setEyelids(laid.lids)
@@ -766,8 +774,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         feet = { x: mannequin.root.position.x, z: mannequin.root.position.z }
         return
       }
-      unpinned = null
-      pinEase = null
+      unpinned.has = false
+      pinEase.has = false
       stepAir(dt, state)
       if (wasDown) {
         // up from the floor: the gait's choice is from before the body went down (a crouch the first C of C C began would play `crouch_to_stand` over the finished rise: the body stood, dipped and stood again); it goes on from the floor's pose as from `prone`, into the stance the room asks for

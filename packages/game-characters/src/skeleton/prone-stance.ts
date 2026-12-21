@@ -154,12 +154,12 @@ export const createProneStance = (times: () => ProneTimes): ProneStance => {
 
 /**
  * The falls that end face down, or on the hands and knees one step from it, by the clip they fall with: a body that falls like that lies where the player can take it from (crawl, get up); the
- * other falls (the seat, the back, a side, a knockout) end in the clips' own rises. The value is the posture of the `lie_down` clip the fall ends in, which the lie-down is played from to reach
- * the floor (`null`: it already ends lying).
+ * other falls (the seat, the back, a side, a knockout, a sweep) end in the clips' own rises. The value is a posture the fall ends in to go on from to the floor; every fall made ends lying
+ * (`null`), none goes on into `lie_down` (owner, 2026-12-21: a fall is not lying down; `tests/fall-not-lie-down.test.ts`).
  */
 export const FALL_ENDS_PRONE: Readonly<Record<string, 'all_fours' | null>> = {
   shove_fall_prone: null,
 }
 
-/** Whether the fall of `plan` ends where the player takes the body over lying face down (`FALL_ENDS_PRONE`; a partial fall gets straight up: never), and the posture of `lie_down` to continue from (null: none to continue). */
+/** Whether the fall of `plan` ends where the player takes the body over lying face down (`FALL_ENDS_PRONE`; a partial fall gets straight up: never), and the posture to continue from (null: the fall already ends lying; no fall goes on into `lie_down`). */
 export const fallEndsProne = (plan: Pick<FallPlan, 'down' | 'partial'>): { readonly from: 'all_fours' | null } | null => (!plan.partial && plan.down in FALL_ENDS_PRONE ? { from: FALL_ENDS_PRONE[plan.down]! } : null)

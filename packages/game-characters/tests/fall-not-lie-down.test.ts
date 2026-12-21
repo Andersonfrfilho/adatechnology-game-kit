@@ -37,6 +37,22 @@ describe('a fall never plays the lie-down', () => {
     expect(planned, cause).toBeGreaterThan(0)
   }, 120000)
 
+  it('a sweep is never caught on the hands and knees: every way, every energy, 200 seeds, the plan falls with a sweep clip (review, 2026-12-21: 10% ended face first on all fours)', () => {
+    const downs = Object.values(pure.SWEEP_CLIPS).map((clips) => clips.down)
+    for (const direction of DIRECTIONS)
+      for (const energy of [0.3, 0.6, 1])
+        for (let i = 0; i < 200; i++) {
+          const request: pure.FallRequest = { direction, cause: 'sweep', energy }
+          const plan = pure.fallOf(MAN, request, pure.fallSeedOf(request, `body#${i}`))!
+          const at = `${direction.map((v) => v.toFixed(2)).join(',')} ${energy} seed ${i}`
+          expect(downs, at).toContain(plan.down)
+          expect(plan.partial, at).toBeUndefined()
+        }
+    // asked for a partial one, a sweep still goes all the way down
+    expect(downs).toContain(pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 0.4 }, undefined, 'partial')!.down)
+    expect(pure.fallClipIdsOf('sweep')).not.toContain(pure.PARTIAL_CLIPS.down)
+  }, 120000)
+
   it('a sweep drops the body on its back or a side, fast (the measured fall), the feet out from under it first', () => {
     for (const side of ['back', 'left', 'right'] as const) {
       const clips = pure.SWEEP_CLIPS[side]

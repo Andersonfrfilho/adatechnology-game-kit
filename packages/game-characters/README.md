@@ -92,7 +92,8 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   bent over the ribs, the leg giving, the swept leg carried out: `KICK_LEG_REACTION`, `KICK_PUSH`); `sweepOutcomeOf(weightOnFoot, luck)` trips a body or takes it down, and
   the generic fall takes it down. Tests: `tests/kicks.test.ts`.
 - Falls and staggers (`skeleton/falls.ts`), one contract for every cause that takes a body off its feet: `fallOf(skeleton, { direction, cause, energy })` answers a `FallPlan` (the ground clips
-  `FALL_CLIPS`: `lie_down` then `get_up`, the way down played at `fallRateOf(skeleton)`, lying `FALL_LIE` s) and `staggerOf(request, leg?)` the stumble a body recovers from (`StaggerPlan`: angles
+  of the cause and the way it throws the body, `fallClipsOf(request)`; every one a cause may play, `fallClipIdsOf(cause)`; a sweep's are `SWEEP_CLIPS` by `sweepSideOf(direction)`: off the
+  feet onto the back or a side, never face first nor on the hands and knees, and no fall plays `lie_down`; the way down played at `fallRateOf(skeleton, clip)`, lying `FALL_LIE` s) and `staggerOf(request, leg?)` the stumble a body recovers from (`StaggerPlan`: angles
   for the leg that goes, the other and the trunk, and its seconds). Causes: `sweep`, `knockout`, `shove` and `bump` (all made: `FALL_CAUSES_MADE`).
   A knockout falls limp to the side the blow pushes (`knockoutSideOf(direction)`: `KNOCKOUT_CLIPS` back, left or right; the knees give, the arms do not cushion, the head follows), slightly
   slower than a sweep (`FALL_MEASURED_KNOCKOUT`: the pelvis under 45 % within 0.32 s, a body that does not brace), lies `KNOCKOUT_LIE` (4 s) and gets up slowly in 3.7 to 3.8 s

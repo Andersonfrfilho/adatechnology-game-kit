@@ -169,8 +169,8 @@ export const fallClipIdsOf = (cause: FallCause, side?: ShoveSide): readonly stri
     const partial = side === undefined || side === 'forward' ? [PARTIAL_CLIPS.down, PARTIAL_CLIPS.up] : []
     return [...new Set([...keys.flatMap((key) => [SHOVE_CLIPS[key].down, SHOVE_CLIPS[key].up]), ...partial])]
   }
-  // a sweep may end on the hands and knees (`PARTIAL_CLIPS`)
-  return cause === 'sweep' ? [...Object.values(SWEEP_CLIPS).flatMap((clips) => [clips.down, clips.up]), PARTIAL_CLIPS.down, PARTIAL_CLIPS.up] : []
+  // a sweep is always complete (`completeChanceOf`): on its back or a side, never on the hands and knees
+  return cause === 'sweep' ? Object.values(SWEEP_CLIPS).flatMap((clips) => [clips.down, clips.up]) : []
 }
 
 /** Whether a body's fall clips are there (solved, or seeded from a worker: `groundKeysKind`): `fallOf` reads them. `cause` defaults to the sweep's. */
@@ -235,7 +235,7 @@ export const fallPelvisHeightAt = (skeleton: Skeleton, plan: FallPlan, seconds: 
  * How body `skeleton` falls for `request`, or null for a cause not made yet (`FALL_CAUSES_MADE`). A sweep fells the body onto its back or a side (`sweepSideOf`) at the measured fall; a knockout lays it limp on its back or a
  * side, the way the blow throws it (`knockoutSideOf`), a little slower (`FALL_MEASURED_KNOCKOUT`), and it lies `KNOCKOUT_LIE` s before it gets up. A fall that is not a knockout may end on the
  * hands and knees (`fallOutcomeOf` with `seed`, the request's by default: a game salts it with who fell and the count; `outcome` sets it, a test that
- * measures one of them; a knockout or a body thrown back or to a side is never partial), the body up again from there (`PARTIAL_CLIPS`).
+ * measures one of them; a knockout, a sweep or a body thrown back or to a side is never partial), the body up again from there (`PARTIAL_CLIPS`).
  */
 export const fallOf = (skeleton: Skeleton, request: FallRequest, seed = fallSeedOf(request), outcome: FallOutcome = fallOutcomeOf(request, seed)): FallPlan | null => {
   const clips = fallClipsOf(request)

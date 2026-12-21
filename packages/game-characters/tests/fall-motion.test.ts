@@ -43,7 +43,6 @@ describe('fall motion: the arms of a body with tone', () => {
   it('go out with the pitch of the trunk: while the trunk leans less than 20 degrees both wrists stay 10 cm under the shoulders (no sleepwalker arms held out level)', () => {
     const plans: [string, pure.FallPlan][] = [
       ['sweep', pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 1 }, undefined, 'complete')!],
-      ['sweep, caught on the hands', pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 0.4 }, undefined, 'partial')!],
       ['shove from behind', pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: 1 }, undefined, 'complete')!],
       ['shove from behind, caught on the hands', pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: 0.9 }, undefined, 'partial')!],
       ['shove back', pure.fallOf(MAN, { direction: [0, -1], cause: 'shove', energy: 0.7 })!],
@@ -66,8 +65,8 @@ describe('fall motion: the arms of a body with tone', () => {
       (Math.acos(Math.max(-1, Math.min(1, (a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!) / (Math.hypot(a[0]!, a[1]!, a[2]!) * Math.hypot(b[0]!, b[1]!, b[2]!))))) * 180) / Math.PI
     const plans: [string, pure.FallPlan][] = [
       ['sweep', pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 1 }, undefined, 'complete')!],
-      ['sweep, caught on the hands', pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 0.4 }, undefined, 'partial')!],
       ['shove from behind', pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: 1 }, undefined, 'complete')!],
+      ['shove from behind, caught on the hands', pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: 0.9 }, undefined, 'partial')!],
       ['shove back', pure.fallOf(MAN, { direction: [0, -1], cause: 'shove', energy: 0.7 })!],
       ['shove to a side', pure.fallOf(MAN, { direction: [-1, 0], cause: 'shove', energy: 0.9 })!],
     ]
@@ -350,4 +349,58 @@ describe('rise motion: the arms push', () => {
     const [pelvis, head] = heights(before + (into - before) * 0.4)
     expect((pelvis - pelvis0) / (pelvis1 - pelvis0), 'the hip ahead of the head').toBeGreaterThan((head - head0) / (head1 - head0) + 0.05)
   }, 60000)
+})
+
+describe('fall motion: the arms of a shove do not open in a cross', () => {
+  it('while the body still stands (the pelvis over half its height) with a knee straight (within 25 degrees), no upper arm goes more than 30 degrees out to the side, in every shove fall (review, 2026-12-21: at 44 the arms opened in a cross over straight legs)', () => {
+    const unit = (a: readonly number[]): number[] => {
+      const l = Math.hypot(a[0]!, a[1]!, a[2]!)
+      return [a[0]! / l, a[1]! / l, a[2]! / l]
+    }
+    const sub = (a: readonly number[], b: readonly number[]): number[] => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!]
+    const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!
+    const degrees = (r: number): number => (r * 180) / Math.PI
+    const plans: [string, pure.FallPlan][] = [
+      ['back', pure.fallOf(MAN, { direction: [0, -1], cause: 'shove', energy: 0.7 })!],
+      ['back, hard (flat)', pure.fallOf(MAN, { direction: [0, -1], cause: 'shove', energy: 1 })!],
+      ['to the left', pure.fallOf(MAN, { direction: [1, 0], cause: 'shove', energy: 0.9 })!],
+      ['to the right', pure.fallOf(MAN, { direction: [-1, 0], cause: 'shove', energy: 0.9 })!],
+      ['from behind', pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: 1 }, undefined, 'complete')!],
+      ['from behind, caught on the hands', pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: 0.9 }, undefined, 'partial')!],
+    ]
+    for (const [name, plan] of plans) {
+      expect(plan.down, name).toMatch(/^shove_fall_/)
+      const frames = framesOf(plan)
+      const standing = jointAt(frames[0]!.posed, 'pelvis')[1]
+      for (const f of frames) {
+        if (jointAt(f.posed, 'pelvis')[1] < standing / 2) continue
+        const knee = (side: 'L' | 'R'): number =>
+          degrees(Math.acos(Math.min(1, dot(unit(sub(jointAt(f.posed, `knee${side}`), jointAt(f.posed, `hip${side}`))), unit(sub(jointAt(f.posed, `ankle${side}`), jointAt(f.posed, `knee${side}`)))))))
+        if (Math.min(knee('L'), knee('R')) > 25) continue
+        const across = unit(sub(jointAt(f.posed, 'shoulderL'), jointAt(f.posed, 'shoulderR')))
+        for (const [side, sign] of [['L', 1], ['R', -1]] as const) {
+          const out = degrees(Math.asin(sign * dot(unit(sub(jointAt(f.posed, `elbow${side}`), jointAt(f.posed, `shoulder${side}`))), across)))
+          expect(out, `${name}: the ${side} upper arm out at ${f.seconds.toFixed(2)} s`).toBeLessThan(30)
+        }
+      }
+    }
+  }, 120000)
+})
+
+describe('fall motion: a knockout to a side is limp', () => {
+  it('while the pelvis is still over 30 cm the arms hang: no wrist more than 25 cm ahead of its shoulder nor over it (review, 2026-12-21: kneeling upright with the arms out ahead, an arm raised)', () => {
+    for (const direction of [[1, -0.2], [-1, -0.2]] as const) {
+      const plan = pure.fallOf(MAN, { direction, cause: 'knockout', energy: 1 })!
+      expect(plan.down).toMatch(/^knockout_(left|right)$/)
+      for (const f of framesOf(plan)) {
+        if (jointAt(f.posed, 'pelvis')[1] < 0.3) continue
+        for (const side of ['L', 'R'] as const) {
+          const [wrist, shoulder] = [jointAt(f.posed, `wrist${side}`), jointAt(f.posed, `shoulder${side}`)]
+          const at = `${plan.down}: the ${side} wrist at ${f.seconds.toFixed(2)} s`
+          expect(wrist[2] - shoulder[2], `${at}, ahead`).toBeLessThan(0.25)
+          expect(wrist[1] - shoulder[1], `${at}, up`).toBeLessThan(0)
+        }
+      }
+    }
+  }, 120000)
 })

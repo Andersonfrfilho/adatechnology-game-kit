@@ -72,11 +72,14 @@ describe('shove fall: the hands take it', () => {
       expect(hand[1], `hand ${side} height`).toBeLessThan(0.14)
       expect(hand[2], `hand ${side} behind the pelvis`).toBeLessThan(pelvis[2] - 0.05)
     }
-    // on the way the arms open (lean): a hand well off the floor and out to the side, where a limp fall has them hanging
+    // on the way the arms reach forward and down to cushion (lean): a hand well off the floor and ahead of its shoulder, where a limp fall has them hanging under it; not opened in a
+    // cross (review, 2026-12-21: the arms out to the sides over straight legs)
     const lean = labelAt(body, clip, 'lean')
     const open = at(body, clip, lean, 'wristL')
+    const shoulder = at(body, clip, lean, 'shoulderL')
     expect(open[1]).toBeGreaterThan(0.6)
-    expect(Math.abs(open[0]) - Math.abs(at(body, clip, lean, 'pelvis')[0])).toBeGreaterThan(0.35)
+    expect(open[2] - shoulder[2], 'the hand ahead of the shoulder').toBeGreaterThan(0.3)
+    expect(Math.abs(open[0]) - Math.abs(shoulder[0]), 'the hand out of the shoulder').toBeLessThan(0.25)
   }, 40000)
 
   it('puts both palms on the floor in the seat (the posture meets its hands variant), not only near it', () => {

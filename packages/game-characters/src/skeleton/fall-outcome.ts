@@ -5,14 +5,13 @@ import type { ShoveBalance, ShoveBase } from './shove'
  * How far a fall goes (owner, 2026-12-20: "pode ter quedas onde ele cai de 4 e consegue subir novamente, e outras quedas completas"): a body that keeps some tone catches itself on the hands
  * and knees (`partial`: the trunk never reaches the floor, it gets straight up from there), or goes all the way down (`complete`). The energy of the push, the sweep or the bump, how the body
  * stood and how tired it was, and the fall's seed decide it: deterministic, the same request and seed give the same outcome. A knockout is always complete (nothing holds the body up). A
- * partial fall goes forward onto the hands: thrown back or to a side the body goes down (sits, lies on its side) as before.
+ * partial fall goes forward onto the hands: thrown back or to a side the body goes down (sits, lies on its side) as before. A sweep is always complete: it takes the feet out ahead, so the
+ * body goes down on its back or a side (`SWEEP_CLIPS`), never forward onto the hands (review, 2026-12-21: 10% of sweeps ended on the hands and knees, falling face first).
  */
 export type FallOutcome = 'partial' | 'complete'
 
 /** The numbers of the outcome (CHOSEN, no source gives them): the chance a fall is complete for each cause, how the energy and the balance raise it. */
 export const FALL_OUTCOME_RULES = {
-  /** A sweep: the chance at no energy and what a full one adds (a strong sweep 0.9: it tends to be complete). */
-  sweep: { base: 0.35, energy: 0.55 },
   /** A shove or a bump that fells: the chance at the threshold and what the push over it adds (up to twice the threshold), more when it is hard (a weak one tends to be partial). */
   shove: { base: 0.1, over: 0.4, hard: 0.3 },
   /** What tiredness (0 to 1) adds. */
@@ -31,12 +30,11 @@ export type FallOutcomeRequest = {
 
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x)
 
-/** The chance (0 to 1) that a fall for `request` goes all the way down (`FALL_OUTCOME_RULES`); 1 for a knockout and for a body thrown back or to a side. */
+/** The chance (0 to 1) that a fall for `request` goes all the way down (`FALL_OUTCOME_RULES`); 1 for a knockout, a sweep and a body thrown back or to a side. */
 export const completeChanceOf = (request: FallOutcomeRequest): number => {
-  if (request.cause === 'knockout') return 1
+  if (request.cause === 'knockout' || request.cause === 'sweep') return 1
   const balance = request.balance ?? { base: 'standing', tiredness: 0 }
   const lean = FALL_OUTCOME_RULES.tired * clamp01(balance.tiredness) + FALL_OUTCOME_RULES.stance[balance.base]
-  if (request.cause === 'sweep') return clamp01(FALL_OUTCOME_RULES.sweep.base + FALL_OUTCOME_RULES.sweep.energy * clamp01(request.energy) + lean)
   // a shove or a bump: only one that throws the body forward can end on its hands
   if (shoveSideOf(request.direction) !== 'forward') return 1
   const outcome = shoveOutcomeOf(request.energy, request.direction, balance)

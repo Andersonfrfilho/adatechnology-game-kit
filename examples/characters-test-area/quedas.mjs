@@ -30,7 +30,8 @@ if (!chromium) {
  * The scenes: a fall of the player's body (`fallPlayer`: the cause and the way it is thrown in its own frame, +x its left, +z its front), the seconds after it to print the fall at, and the
  * seconds of its rise to print it at (0.6 s past the clip's keys: the room starts the rise that much after it reads the phase; the rise of a shove from behind is the player's own, on C, from lying face down; owner, 2026-12-21: "subir um depois o outro"): on the hands and
  * knees, on both knees, the half kneel with the hand on the thigh, the back foot off the floor, the hand still pushing with that foot in the air, the full squat on both flat feet, standing.
- * @type {{ tag: string, note: string, request: { cause: string, direction: [number, number], energy?: number, outcome?: 'partial' | 'complete' }, guard?: boolean, fall: number[], rise: number[], onC?: boolean }[]}
+ * A scene with `only` plays when QUEDAS_ONLY names it (a dense sheet of one stretch).
+ * @type {{ tag: string, note: string, request: { cause: string, direction: [number, number], energy?: number, outcome?: 'partial' | 'complete' }, guard?: boolean, fall: number[], rise: number[], onC?: boolean, only?: boolean }[]}
  */
 const SCENES = [
   { tag: 'rasteira', note: 'sweep from behind: the feet go out, down on the left side, the arm takes it; rise from the side', request: { cause: 'sweep', direction: [0, 1], outcome: 'complete' }, fall: [0.1, 0.25, 0.35, 0.45, 0.55, 0.7, 1.0], rise: [2.3, 2.74, 3.45, 3.86, 4.06, 4.47, 7.15] },
@@ -38,8 +39,9 @@ const SCENES = [
   { tag: 'nocaute-costas', note: 'knockout from the guard onto the back; rise from the back', request: { cause: 'knockout', direction: [0, -1] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [2.55, 2.99, 3.7, 4.11, 4.31, 4.72, 7.4] },
   { tag: 'nocaute-lado', note: 'knockout from the guard onto the left side; rise from the side', request: { cause: 'knockout', direction: [1, -0.2] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [2.3, 2.74, 3.45, 3.86, 4.06, 4.47, 7.15] },
   { tag: 'empurrao-tras', note: 'shove back: seated on the hands; rise from the seat', request: { cause: 'shove', direction: [0, -1], energy: 0.7 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [2.55, 2.99, 3.7, 4.11, 4.31, 4.72, 7.4] },
+  // the seat to the hands and knees every 0.1 s (review, 2026-12-21: show there is no pop on the way)
+  { tag: 'empurrao-tras-denso', note: 'shove back: from the seat over the hip onto the hands and knees, every 0.1 s', request: { cause: 'shove', direction: [0, -1], energy: 0.7 }, fall: [], rise: Array.from({ length: 23 }, (_, i) => +(0.6 + i * 0.1).toFixed(1)), only: true },
   { tag: 'empurrao-lado', note: 'shove to the right: on the hip, the hand props it; rise from the hip', request: { cause: 'shove', direction: [-1, 0], energy: 0.9 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [2.4, 2.84, 3.55, 3.96, 4.16, 4.57, 7.25] },
-  { tag: 'parcial-rasteira', note: 'a light sweep caught on the hands and knees: up again from there', request: { cause: 'sweep', direction: [0, 1], energy: 0.4, outcome: 'partial' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.0], rise: [0.9, 1.59, 2.3, 2.71, 2.91, 3.32, 6.05] },
   { tag: 'empurrao-frente', note: 'a hard shove from behind all the way down: the hands take it, on the face; rise from the face (C)', request: { cause: 'shove', direction: [0, 1], energy: 0.9, outcome: 'complete' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [1.56, 2.01, 2.7, 3.14, 3.34, 3.75, 6.4], onC: true },
   { tag: 'parcial-empurrao', note: 'a shove from behind caught on the hands and knees: up again from there', request: { cause: 'shove', direction: [0, 1], energy: 0.9, outcome: 'partial' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.0], rise: [0.9, 1.59, 2.3, 2.71, 2.91, 3.32, 6.05] },
   { tag: 'esbarrao', note: 'a hard bump from the right: down on the left hip; rise from the hip', request: { cause: 'bump', direction: [1, 0.2], energy: 1 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [2.4, 2.84, 3.55, 3.96, 4.16, 4.57, 7.25] },
@@ -81,12 +83,17 @@ const fixAnchor = async () => {
     return { x: root.position.x, z: root.position.z, yaw: root.rotation.y }
   })
 }
-/** A debug camera 3 m off the body's right side, at the height of a standing chest, looking at the place it fell. */
+/** A debug camera 3 m off the body's right side (QUEDAS_VIEW=front: 3 m in front of it), at the height of a standing chest, looking at the place it fell. */
+const front = process.env.QUEDAS_VIEW === 'front'
 const sideView = () =>
-  run((a) => {
-    const w = /** @type {any} */ (window)
-    w.__testRoom.setDebugCamera({ position: [a.x - Math.cos(a.yaw) * 3, 1.0, a.z + Math.sin(a.yaw) * 3], target: [a.x, 0.55, a.z], fov: 50 })
-  }, anchor)
+  run(
+    ([a, ahead]) => {
+      const w = /** @type {any} */ (window)
+      const position = ahead ? [a.x + Math.sin(a.yaw) * 3, 1.0, a.z + Math.cos(a.yaw) * 3] : [a.x - Math.cos(a.yaw) * 3, 1.0, a.z + Math.sin(a.yaw) * 3]
+      w.__testRoom.setDebugCamera({ position, target: [a.x, 0.55, a.z], fov: 50 })
+    },
+    [anchor, front],
+  )
 /** Prints of this moment, the room held: the side view close, then the first person. @param {string} tag @param {string} note */
 const moment = async (tag, note) => {
   await pause()
@@ -176,7 +183,7 @@ try {
   await until((w) => w.__mannequin.play.prone?.ready === true, 240000)
 
   // QUEDAS_ONLY=<tag>,<tag> plays those scenes alone
-  for (const scene of SCENES.filter((s) => !process.env.QUEDAS_ONLY || process.env.QUEDAS_ONLY.split(',').includes(s.tag))) {
+  for (const scene of SCENES.filter((s) => (process.env.QUEDAS_ONLY ? process.env.QUEDAS_ONLY.split(',').includes(s.tag) : !s.only))) {
     // the clips of the fall: asked by the first call, the fall goes once they are there
     await run(() => /** @type {any} */ (window).__mannequin.play.avatar.fight.guard(false))
     await wait(800)

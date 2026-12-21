@@ -6,37 +6,40 @@ import { skeleton as pure } from '../src/index'
 // straight up; which one a fall is reads the energy, the balance and the seed.
 const MAN = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1, muscularity: 'medium' }))
 const SEEDS = Array.from({ length: 200 }, (_, i) => pure.fallSeedOf({ direction: [0, 1], energy: 0.5 }, `body#${i}`))
+/** A shove from behind that fells and is partial or complete over the seeds. */
+const MIDDLING = 0.9
 const shareComplete = (request: pure.FallRequest): number => SEEDS.filter((seed) => pure.fallOutcomeOf(request, seed) === 'complete').length / SEEDS.length
 
 describe('fall outcome: on the hands and knees or all the way down', () => {
-  it('a knockout always goes all the way down; a body thrown back always does too (it cannot land on its hands)', () => {
+  it('a knockout always goes all the way down; a sweep and a body thrown back always do too (they cannot land on their hands)', () => {
     expect(shareComplete({ direction: [0.3, 1], cause: 'knockout', energy: 0.2 })).toBe(1)
+    for (const energy of [0.2, 0.4, 1]) expect(shareComplete({ direction: [0, 1], cause: 'sweep', energy, balance: { base: 'guard', tiredness: 0 } })).toBe(1)
     expect(shareComplete({ direction: [0, -1], cause: 'shove', energy: 0.4 })).toBe(1)
   })
 
-  it('a weak shove from behind tends to the hands and knees, a strong sweep all the way down; a middling one shows both over the seeds', () => {
+  it('a weak shove from behind tends to the hands and knees, a hard one all the way down; a middling one shows both over the seeds', () => {
     const margin = pure.shoveOutcomeOf(1, [0, 1]).margin
     expect(shareComplete({ direction: [0, 1], cause: 'shove', energy: margin * 1.05 })).toBeLessThan(0.35)
-    expect(shareComplete({ direction: [0, 1], cause: 'sweep', energy: 1 })).toBeGreaterThan(0.75)
-    const middling = shareComplete({ direction: [0, 1], cause: 'sweep', energy: 0.4 })
+    expect(shareComplete({ direction: [0, 1], cause: 'shove', energy: 1, balance: { base: 'one-leg', tiredness: 1 } })).toBeGreaterThan(0.75)
+    const middling = shareComplete({ direction: [0, 1], cause: 'shove', energy: MIDDLING })
     expect(middling).toBeGreaterThan(0.2)
     expect(middling).toBeLessThan(0.8)
   })
 
   it('tired or on one leg the body goes down further; the outcome is the same for the same request and seed', () => {
-    const request: pure.FallRequest = { direction: [0, 1], cause: 'sweep', energy: 0.4 }
+    const request: pure.FallRequest = { direction: [0, 1], cause: 'shove', energy: MIDDLING }
     expect(shareComplete({ ...request, balance: { base: 'one-leg', tiredness: 1 } })).toBeGreaterThan(shareComplete(request))
     for (const seed of SEEDS.slice(0, 20)) expect(pure.fallOutcomeOf(request, seed)).toBe(pure.fallOutcomeOf(request, seed))
   })
 
   it('a partial plan falls with the hands-and-knees clips, gets straight up and is never handed to the prone stance', () => {
-    const seed = SEEDS.find((s) => pure.fallOutcomeOf({ direction: [0, 1], cause: 'sweep', energy: 0.4 }, s) === 'partial')!
-    const plan = pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 0.4 }, seed)!
+    const seed = SEEDS.find((s) => pure.fallOutcomeOf({ direction: [0, 1], cause: 'shove', energy: MIDDLING }, s) === 'partial')!
+    const plan = pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: MIDDLING }, seed)!
     expect(plan.partial).toBe(true)
     expect([plan.down, plan.up]).toEqual([pure.PARTIAL_CLIPS.down, pure.PARTIAL_CLIPS.up])
     expect(plan.lie).toBe(pure.PARTIAL_LIE)
     expect(pure.fallEndsProne(plan)).toBeNull()
-    for (const id of [plan.down, plan.up]) expect(pure.fallClipIdsOf('sweep')).toContain(id)
+    for (const id of [plan.down, plan.up]) expect(pure.fallClipIdsOf('shove')).toContain(id)
   }, 120000)
 })
 
@@ -63,10 +66,10 @@ describe('fall outcome: the two ends of a push from behind (the same for a body 
 
 describe('fall outcome: the partial fall as played', () => {
   const ground = pure.ground.groundOf(MAN)
-  const seed = SEEDS.find((s) => pure.fallOutcomeOf({ direction: [0, 1], cause: 'sweep', energy: 0.4 }, s) === 'partial')!
+  const seed = SEEDS.find((s) => pure.fallOutcomeOf({ direction: [0, 1], cause: 'shove', energy: MIDDLING }, s) === 'partial')!
   /** The pelvis height and the lowest point of the hands and of each knee over the floor, frame by frame at 60 Hz: the fall, the breath on the hands and knees, the rise. */
   const played = (): { t: number; phase: 'fall' | 'rise'; pelvis: number; trunk: number; hands: number; kneeL: number; kneeR: number }[] => {
-    const plan = pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 0.4 }, seed)!
+    const plan = pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: MIDDLING }, seed)!
     const down = pure.ground.groundAnimationsOf(MAN).find((a) => a.id === plan.down)!
     const up = pure.ground.groundAnimationsOf(MAN).find((a) => a.id === plan.up)!
     const motion = pure.fallMotionOf(MAN, plan)
