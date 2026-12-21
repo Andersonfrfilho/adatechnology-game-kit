@@ -26,7 +26,7 @@ if (!chromium) {
 }
 
 /** @typedef {{ x: number, z: number, yaw: number, head: number, state: string }} Drawn A walker as the street draws it. */
-/** @typedef {{ x: number, z: number, cruise: number, [field: string]: unknown }} Flowing A body of the flow (the staging writes its fields). */
+/** @typedef {{ x: number, z: number, cruise: number, goal: number[], [field: string]: unknown }} Flowing A body of the flow (the staging writes its fields). */
 /** @typedef {{ time: number, built: number, clipsDone: number, clipsAsked: number, bumps: { a: number, b: number | 'player', kinds: string[], energies: number[], closing: number, time: number }[], flow: { playerBumps: number } }} StreetStats */
 /** @typedef {{ pause(): void, resume(): void, paused: boolean, setCameraMode(mode: string): void, setDebugCamera(camera: { position: number[], target: number[], fov: number } | null): void, look(from: number[], to: number[]): void, playerPosition: number[], environment: { set(values: Record<string, number>): void }, bench(id: string): { set(key: string, value: string): void, act(action: string): void } | null }} Room */
 /** @typedef {{ start(count: number, options: { seed: number, centre: number[] }): void, ready(): Promise<void>, stop(): void, stats: StreetStats, walker(id: number): Drawn, flow: { agents: Flowing[], moveBy(id: number, dx: number, dz: number): void } }} Street */
