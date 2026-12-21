@@ -427,7 +427,9 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         const count = pure.SHOVE_RULES.maxSteps
         askSteps(clips, sector, count)
         const plan2 = shovePlanOf(sector, count)
-        const recovery = pure.shoveRecoveryOf(pure.shoveSectorWay(sector), { kind: 'stagger', ratio: 0.95, margin: 1, steps: count, hard: false, side: pure.shoveSideOf(pure.shoveSectorWay(sector)) })!
+        // the shove's steps with the bump's chest and arms by the body (`bumpRecoveryOf`): never the shove's open arms
+        const steps = pure.shoveRecoveryOf(pure.shoveSectorWay(sector), { kind: 'stagger', ratio: 0.95, margin: 1, steps: count, hard: false, side: pure.shoveSideOf(pure.shoveSectorWay(sector)) })!
+        const recovery = pure.bumpRecoveryOf(steps, pure.shoveSectorWay(sector), reaction.outcome)
         walker.stagger = { key: `${sector}:${count}`, plan: plan2, recovery, start: [agent.x, agent.z, agent.yaw], t: 0, fallback: true, moved: false }
         startBlend(walker, BLEND_IN)
       }
@@ -528,16 +530,10 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       pure.samplePose(clips.walk, walker.phase * clips.walkDuration, walker.shown)
       const plan = agent.reaction?.stagger
       if (agent.state === 'twist' && plan?.twist) {
-        const weight = pure.bumpTwistWeightAt(plan.twist, agent.held)
-        if (weight > 0.001) {
-          const layer = layerPoseOf(clips, plan.twist.angles)
+        // the jolt runs up the body, part after part (the pelvis first, the arms after, the head last: `bumpTwistLayersAt`)
+        for (const { angles, weight } of pure.bumpTwistLayersAt(plan.twist, agent.held)) {
+          const layer = layerPoseOf(clips, angles)
           for (let k = 3; k < walker.shown.length; k++) if (layer[k] !== 0) walker.shown[k] = walker.shown[k]! + layer[k]! * weight
-        }
-        // the head turns to the other late
-        const late = pure.bumpLateWeightAt(plan.twist, agent.held)
-        if (late > 0.001) {
-          const layer = layerPoseOf(clips, plan.twist.late)
-          for (let k = 3; k < walker.shown.length; k++) if (layer[k] !== 0) walker.shown[k] = walker.shown[k]! + layer[k]! * late
         }
       }
     }

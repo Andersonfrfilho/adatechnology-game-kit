@@ -135,29 +135,66 @@ describe('the player bumped', () => {
     expect(down).toBe(true)
   }, 300000)
 
-  it('a bump from behind stumbles the player forward with the hands under the shoulders, by the body and not behind it: the arms never open', async () => {
-    const { play, frames, joint, worldOf } = await entered('third')
-    const kind = play.pushPlayer({ away: worldOf([0.1, 1]), energy: 0.15, cause: 'bump', spin: 0.3, balance: { base: 'turned', tiredness: 0 }, give: 1 })
-    expect(kind).toBe('stagger')
-    let worstOut = 0
-    let worstUp = -Infinity
-    let worstBack = -Infinity
-    let stumbled = 0
-    frames(150, () => {
-      if (!play.playerStumble) return
-      stumbled++
+  /** A walker `walker` m/s into the back of the player going `player` m/s where its body faces (`pure.bumpOf` with the street's speeds), as the street hands it to the player. */
+  const fromBehind = (avatar: () => MannequinAvatar, walker: number, player: number) => {
+    const yaw = avatar().root.rotation.y
+    const front: readonly [number, number] = [Math.sin(yaw), Math.cos(yaw)]
+    const bump = pure.bumpOf(
+      { place: [-front[0] * 0.45 + front[1] * 0.04, -front[1] * 0.45 - front[0] * 0.04], velocity: [front[0] * walker, front[1] * walker], yaw, mass: 75 },
+      { place: [0, 0], velocity: [front[0] * player, front[1] * player], yaw, mass: avatar().skeleton.measures.mass },
+    )
+    const r = bump.b
+    const length = Math.hypot(r.kick[0], r.kick[1])
+    return { bump, push: { away: [r.kick[0] / length, r.kick[1] / length] as const, energy: r.request.energy, cause: 'bump' as const, spin: r.request.spin, balance: r.request.balance, give: r.request.give } }
+  }
+  /** The hands over `count` frames while `playing()`: the most a wrist is out from its hip, up toward its shoulder and behind it (metres), and the frames seen. */
+  const handsOver = (frames: (count: number, each?: (frame: number) => boolean | void) => number, joint: (id: string) => readonly [number, number, number], playing: () => boolean, count: number) => {
+    let out = 0
+    let up = -Infinity
+    let back = -Infinity
+    let seen = 0
+    frames(count, () => {
+      if (!playing()) return
+      seen++
       for (const side of ['L', 'R']) {
         const wrist = joint(`wrist${side}`)
         const shoulder = joint(`shoulder${side}`)
-        worstOut = Math.max(worstOut, Math.abs(wrist[0] - joint(`hip${side}`)[0]))
-        worstUp = Math.max(worstUp, wrist[1] - shoulder[1])
-        worstBack = Math.max(worstBack, shoulder[2] - wrist[2])
+        out = Math.max(out, Math.abs(wrist[0] - joint(`hip${side}`)[0]))
+        up = Math.max(up, wrist[1] - shoulder[1])
+        back = Math.max(back, shoulder[2] - wrist[2])
       }
     })
-    console.log(`bump-player: from behind, ${stumbled} frames stumbling: the wrists at most ${(worstOut * 100).toFixed(1)} cm out from the hip, ${(worstUp * 100).toFixed(1)} cm from the shoulder's height, ${(worstBack * 100).toFixed(1)} cm behind the shoulder`)
-    expect(stumbled).toBeGreaterThan(20)
-    expect(worstOut).toBeLessThanOrEqual(0.25)
-    expect(worstUp).toBeLessThan(-0.2)
-    expect(worstBack).toBeLessThan(0.05)
+    return { out, up, back, seen }
+  }
+
+  it('a walker at 1.6 m/s into the back of the player walking at 1.0 (the street\'s speeds): a jolt in the back, the hands under the shoulders and by the body, never open', async () => {
+    const { play, frames, joint, avatar } = await entered('third')
+    const { bump, push } = fromBehind(avatar, 1.6, 1.0)
+    expect(bump.b.request.balance.base).toBe('turned')
+    const kind = play.pushPlayer(push)
+    expect(kind).toBe(bump.b.outcome.kind)
+    expect(kind).toBe('twist')
+    const hands = handsOver(frames, joint, () => play.playerJolt !== null, 60)
+    console.log(`bump-player: walker 1.6 into the back of the player at 1.0: ${kind} (ratio ${bump.b.outcome.ratio.toFixed(2)}), ${hands.seen} frames: the wrists at most ${(hands.out * 100).toFixed(1)} cm out, ${(hands.up * 100).toFixed(1)} cm from the shoulder's height, ${(hands.back * 100).toFixed(1)} cm behind`)
+    expect(hands.seen).toBeGreaterThan(20)
+    expect(hands.out).toBeLessThanOrEqual(0.25)
+    expect(hands.up).toBeLessThan(-0.2)
+    // the trunk is thrown forward before the arms follow (the overlap: the arms 50 ms after the thoracic), so the hands trail a little behind the shoulder joint for a few frames: never past the
+    // back of the chest (about 10 cm behind the joint), never out
+    expect(hands.back).toBeLessThan(0.1)
+  }, 300000)
+
+  it('a walker at 1.4 m/s into the back of the player standing: it stumbles forward in steps with the hands by the body, the arms never open', async () => {
+    const { play, frames, joint, avatar } = await entered('third')
+    const { bump, push } = fromBehind(avatar, 1.4, 0)
+    const kind = play.pushPlayer(push)
+    expect(kind).toBe(bump.b.outcome.kind)
+    expect(kind).toBe('stagger')
+    const hands = handsOver(frames, joint, () => play.playerStumble !== null, 150)
+    console.log(`bump-player: walker 1.4 into the back of the player standing: ${kind} (ratio ${bump.b.outcome.ratio.toFixed(2)}), ${hands.seen} frames stumbling: the wrists at most ${(hands.out * 100).toFixed(1)} cm out, ${(hands.up * 100).toFixed(1)} cm from the shoulder's height, ${(hands.back * 100).toFixed(1)} cm behind`)
+    expect(hands.seen).toBeGreaterThan(20)
+    expect(hands.out).toBeLessThanOrEqual(0.25)
+    expect(hands.up).toBeLessThan(-0.2)
+    expect(hands.back).toBeLessThan(0.05)
   }, 300000)
 })

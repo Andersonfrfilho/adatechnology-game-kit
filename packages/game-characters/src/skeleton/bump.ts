@@ -67,6 +67,17 @@ export type BumpRules = {
   /** The head turns to the one who bumped it, late (`headDelay` s after the contact), by `joint.axis` at the peak. */
   readonly head: Readonly<Record<string, number>>
   readonly headDelay: number
+  /**
+   * The jolt runs up the body, not all at once (the overlap of the parts): the pelvis and the legs first, then the lumbar, the thoracic and the arms, each this many seconds after the contact (the head
+   * last, `headDelay`). Chosen: 50 ms apart, so each part reaches its fastest a few frames after the one under it.
+   */
+  readonly lags: Readonly<Record<BumpTwistGroup, number>>
+  /** From behind the trunk is thrown forward, not round: the chest turns only this share of the turn (`turn`), the rest goes into a forward lean (`behindLean`, degrees over thoracic and lumbar) and a knee that gives (`behindGive`, on the side of the contact). */
+  readonly behindTurn: number
+  readonly behindLean: number
+  readonly behindGive: Readonly<Record<string, number>>
+  /** A body that shrugs a bump off still looks at the other, late: its head's turn (`head`) times this. */
+  readonly shrugLook: number
   /** The jolt's lean of the trunk away from the contact at a push at `twistBelow` (degrees, flexion back for a push from the front, the sign follows the push's depth). */
   readonly lean: number
   /** The jolt: up in `twistRise` s, back over the rest of `twistSeconds` (seconds, at the full; a lighter jolt is shorter, down to `twistLeast` of it). */
@@ -96,14 +107,19 @@ export const BUMP_RULES: BumpRules = Object.freeze({
   thoracicMax: 24,
   armContact: Object.freeze({ 'shoulder.flexion': -22, 'shoulder.abduction': -8, 'elbow.flexion': 6 }),
   armFree: Object.freeze({ 'shoulder.flexion': 10, 'shoulder.abduction': -2, 'elbow.flexion': 14 }),
-  armBehind: Object.freeze({ 'shoulder.flexion': 12, 'shoulder.abduction': -4, 'elbow.flexion': 24 }),
-  armBalance: Object.freeze({ 'shoulder.flexion': 18, 'shoulder.abduction': 10, 'elbow.flexion': 30 }),
+  armBehind: Object.freeze({ 'shoulder.flexion': 20, 'shoulder.abduction': -4, 'elbow.flexion': 24 }),
+  armBalance: Object.freeze({ 'shoulder.flexion': 24, 'shoulder.abduction': 10, 'elbow.flexion': 30 }),
   behindFrom: 0.5,
   braceTurn: 0.5,
   shrugBelow: 0.15,
   shrugSpin: 0.12,
   head: Object.freeze({ 'neck.twist': 24, 'head.twist': 10 }),
   headDelay: 0.2,
+  lags: Object.freeze({ legs: 0, pelvis: 0, lumbar: 0.05, thoracic: 0.1, arms: 0.15 }),
+  behindTurn: 0.4,
+  behindLean: 9,
+  behindGive: Object.freeze({ 'hip.flexion': 5, 'knee.flexion': 12, 'ankle.dorsiflexion': 6 }),
+  shrugLook: 0.6,
   lean: 6,
   twistRise: 0.15,
   twistSeconds: 0.8,
@@ -273,12 +289,48 @@ export const bumpOf = (a: BumpBody, b: BumpBody, rules: BumpRules = BUMP_RULES, 
 }
 
 /** The jolt of a bump as a body plays it: the angles laid over its pose at the peak (degrees by `joint.axis`; the chest's turn, the arms folded, the lean), the head's own angles (it turns late, `lateBy` s after the contact) and how long it lasts. */
-export type BumpTwist = { readonly angles: Readonly<Record<string, number>>; readonly late: Readonly<Record<string, number>>; readonly lateBy: number; readonly rise: number; readonly seconds: number }
+/** The parts of the body a jolt runs through, in order (`BumpRules.lags`); the head is the jolt's `late`. */
+export type BumpTwistGroup = 'legs' | 'pelvis' | 'lumbar' | 'thoracic' | 'arms'
+/** One part of a jolt: its angles at the peak and how late it starts (seconds after the contact). */
+export type BumpTwistPart = { readonly group: BumpTwistGroup; readonly angles: Readonly<Record<string, number>>; readonly lateBy: number }
+/**
+ * The jolt of a bump as a body plays it: all its angles at the peak (`angles`) and the same angles split into the parts that play them one after the other (`parts`, each `lateBy` its lag), the head's own
+ * angles (`late`, `lateBy` s after the contact) and how long it lasts. Play it by `bumpTwistLayersAt`.
+ */
+export type BumpTwist = {
+  readonly angles: Readonly<Record<string, number>>
+  readonly parts: readonly BumpTwistPart[]
+  readonly late: Readonly<Record<string, number>>
+  readonly lateBy: number
+  readonly rise: number
+  readonly seconds: number
+}
+
+/** The part a joint of a jolt belongs to (`joint.axis`, either side). */
+const twistGroupOf = (name: string): BumpTwistGroup => {
+  const joint = name.slice(0, name.indexOf('.')).replace(/[LR]$/, '')
+  if (joint === 'pelvis' || joint === 'lumbar' || joint === 'thoracic') return joint
+  if (joint === 'hip' || joint === 'knee' || joint === 'ankle') return 'legs'
+  return 'arms'
+}
+
+/** The angles of a jolt split into its parts (`BumpRules.lags`), in the order they move. */
+const twistPartsOf = (angles: Readonly<Record<string, number>>, rules: BumpRules): BumpTwistPart[] => {
+  const by = new Map<BumpTwistGroup, Record<string, number>>()
+  for (const [name, value] of Object.entries(angles)) {
+    if (Math.abs(value) < 1e-9) continue
+    const group = twistGroupOf(name)
+    let part = by.get(group)
+    if (!part) by.set(group, (part = {}))
+    part[name] = value
+  }
+  return [...by.entries()].map(([group, part]) => ({ group, angles: part, lateBy: rules.lags[group] })).sort((a, b) => a.lateBy - b.lateBy)
+}
 
 /** The side of the contact in the body's frame: +1 its left, -1 its right (the side the other body is on: where the friction turned the trunk, else where the push came from). */
 export const bumpSideOf = (direction: readonly [number, number], spin: number): 1 | -1 => (Math.abs(spin) > 0.05 ? (spin > 0 ? 1 : -1) : direction[0] > 0.05 ? -1 : 1)
 
-/** The chest's turn (degrees, total) of a bump whose push is `ratio` of the body's margin: `turn[0]` for the lightest to `turn[1]` at the margin. */
+/** The chest's turn (degrees, total) of a bump whose push is `ratio` of the body's margin: `turn[0]` for the lightest to `turn[1]` at the margin (from behind, `behindTurn` of it). */
 export const bumpTurnOf = (ratio: number, rules: BumpRules = BUMP_RULES): number => rules.turn[0] + (rules.turn[1] - rules.turn[0]) * Math.max(0, Math.min(1, ratio))
 
 /** `joint.axis` of a base name for one side of a body (`L` its left): `shoulder.flexion` -> `shoulderL.flexion`. */
@@ -314,13 +366,28 @@ export const bumpTwistOf = (direction: readonly [number, number], outcome: Pick<
   // the lean: back (negative flexion) when thrown back (z < 0), forward from behind, half of it across
   const sign = z <= -0.2 ? 1 : z >= 0.2 ? -1 : 0.5
   const side = bumpSideOf(direction, outcome.spin)
-  const angles = shoulderAnglesOf(bumpTurnOf(outcome.ratio, rules), side, Math.min(1, outcome.ratio), rules, bumpFromBehind(direction, rules))
-  angles['thoracic.flexion'] = -rules.lean * share * sign * 0.6
-  angles['lumbar.flexion'] = -rules.lean * share * sign * 0.4
+  const behind = bumpFromBehind(direction, rules)
+  const angles = shoulderAnglesOf(bumpTurnOf(outcome.ratio, rules) * (behind ? rules.behindTurn : 1), side, Math.min(1, outcome.ratio), rules, behind)
+  // from behind the turn taken off goes into the trunk thrown forward and a knee of the side of the contact giving under it
+  const lean = rules.lean + (behind ? rules.behindLean : 0)
+  angles['thoracic.flexion'] = -lean * share * sign * 0.6
+  angles['lumbar.flexion'] = -lean * share * sign * 0.4
+  if (behind) for (const [name, value] of Object.entries(rules.behindGive)) angles[sidedName(name, side > 0 ? 'L' : 'R')] = value * share
   const late: Record<string, number> = {}
   for (const [name, value] of Object.entries(rules.head)) late[name] = value * side
   const strength = Math.max(share, Math.abs(outcome.spin))
-  return { angles, late, lateBy: rules.headDelay, rise: rules.twistRise, seconds: rules.twistSeconds * (rules.twistLeast + (1 - rules.twistLeast) * strength) }
+  return { angles, parts: twistPartsOf(angles, rules), late, lateBy: rules.headDelay, rise: rules.twistRise, seconds: rules.twistSeconds * (rules.twistLeast + (1 - rules.twistLeast) * strength) }
+}
+
+/**
+ * The jolt of a body that shrugs a bump off (`none`): no part of it turns, the head alone looks at the other, late (`shrugLook` of the jolt's head turn, `headDelay` after the contact), over a light
+ * jolt's time. `direction` and `spin` say where the other is (`bumpSideOf`).
+ */
+export const bumpShrugOf = (direction: readonly [number, number], spin: number, rules: BumpRules = BUMP_RULES): BumpTwist => {
+  const side = bumpSideOf(direction, spin)
+  const late: Record<string, number> = {}
+  for (const [name, value] of Object.entries(rules.head)) late[name] = value * side * rules.shrugLook
+  return { angles: {}, parts: [], late, lateBy: rules.headDelay, rise: rules.twistRise, seconds: rules.twistSeconds * rules.twistLeast + rules.headDelay }
 }
 
 /**
@@ -329,7 +396,8 @@ export const bumpTwistOf = (direction: readonly [number, number], outcome: Pick<
  */
 export const bumpRecoveryOf = (recovery: ShoveRecovery, direction: readonly [number, number], outcome: Pick<BumpOutcome, 'ratio' | 'spin'>, rules: BumpRules = BUMP_RULES): ShoveRecovery => {
   const side = bumpSideOf(direction, outcome.spin)
-  const all = shoulderAnglesOf(bumpTurnOf(outcome.ratio, rules), side, Math.min(1, outcome.ratio), rules, bumpFromBehind(direction, rules))
+  const behind = bumpFromBehind(direction, rules)
+  const all = shoulderAnglesOf(bumpTurnOf(outcome.ratio, rules) * (behind ? rules.behindTurn : 1), side, Math.min(1, outcome.ratio), rules, behind)
   const arms: Record<string, number> = {}
   const trunk: Record<string, number> = { ...recovery.trunk }
   for (const [name, value] of Object.entries(all)) (name.startsWith('shoulder') || name.startsWith('elbow') ? arms : trunk)[name] = value
@@ -345,3 +413,15 @@ export const bumpTwistWeightAt = (twist: Pick<BumpTwist, 'rise' | 'seconds'>, se
 /** The weight (0 to 1) of the head's turn a jolt's `seconds` after the contact: it starts `lateBy` s late and is back with the rest by `seconds`. */
 export const bumpLateWeightAt = (twist: Pick<BumpTwist, 'rise' | 'seconds' | 'lateBy'>, seconds: number): number =>
   bumpTwistWeightAt({ rise: twist.rise, seconds: twist.seconds - twist.lateBy }, seconds - twist.lateBy)
+
+/** The layers of a jolt `seconds` after the contact: each part's angles with its weight (it starts its `lateBy` late and is back with the rest by `seconds`), the head last; the weights 0 left out. */
+export const bumpTwistLayersAt = (twist: BumpTwist, seconds: number): { readonly angles: Readonly<Record<string, number>>; readonly weight: number }[] => {
+  const layers: { readonly angles: Readonly<Record<string, number>>; readonly weight: number }[] = []
+  for (const part of twist.parts) {
+    const weight = bumpLateWeightAt({ rise: twist.rise, seconds: twist.seconds, lateBy: part.lateBy }, seconds)
+    if (weight > 0.001) layers.push({ angles: part.angles, weight })
+  }
+  const head = bumpLateWeightAt(twist, seconds)
+  if (head > 0.001) layers.push({ angles: twist.late, weight: head })
+  return layers
+}

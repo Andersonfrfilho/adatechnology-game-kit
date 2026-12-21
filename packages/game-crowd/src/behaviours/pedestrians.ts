@@ -383,6 +383,11 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     const outcome = reaction.outcome
     if (outcome.kind === 'none') {
       stats.none++
+      // shrugged off (felt, not turned): it still looks at the other, the drawing turning the head late; one already reacting keeps its own look
+      if (reaction.request.energy >= rules.feltFrom && agent.reaction === null && agent.lookAt === null) {
+        agent.lookAt = other
+        agent.look = rules.look
+      }
       return
     }
     // a body already down or stumbling keeps what it is doing (a second bump in the same breath is not played over it)

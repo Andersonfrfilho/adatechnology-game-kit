@@ -59,7 +59,8 @@ describe('the pedestrian flow', () => {
     // engine walks them (2026-12-20): two capsules never sink into each other, they touch only pressed at the engine's skin, and the separation turns them before that; 15 since the end of
     // a stumble walks the body to where its steps left it instead of putting it there
     // 19 since a body that stands has no velocity for the others to read (and the bumper is who advanced); 14 before; 14 was since the stop-and-stare draw left the flow's stream for the aftermath's own (`aftermath.ts`) and the bodies' radius grew 3 cm to the width over the hanging arms (2026-12-20)
-    // 26 since a light bump is shrugged off by a body with little give or who walked into the other or braced (`BumpRules.shrugBelow`, `give` drawn per contact): it walks on at its pace instead of slowing for a jolt (2026-12-20)
+    // 26 since a light bump is shrugged off by a body with little give or who walked into the other or braced (`BumpRules.shrugBelow`, `give` drawn per contact; the turn it lets in is `keep` of
+    // `bumpOf`: its give, less its stride into the other and less when it braced, `braceTurn`): it walks on at its pace instead of slowing for a jolt (2026-12-20)
     expect(one.stats.bumps).toBe(26)
     // each bump is two reactions (the one who bumps feels it too): jolts, stumbles, falls or nothing felt
     const s = one.stats

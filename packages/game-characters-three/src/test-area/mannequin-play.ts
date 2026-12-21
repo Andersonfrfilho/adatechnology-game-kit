@@ -2141,7 +2141,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const bumped = cause === 'bump' ? pure.bumpOutcomeOf(energy, direction, balance, spin, pure.BUMP_RULES, undefined, request.give) : null
     askPlayerFall()
     if (bumped && (bumped.kind === 'twist' || bumped.kind === 'none')) {
-      if (bumped.kind === 'none') return 'none'
+      if (bumped.kind === 'none') {
+        // shrugged off: the trunk does not turn, the head still looks at the other, late
+        if (energy >= pure.BUMP_RULES.feltFrom && playerShoveLayer && !me.stumbling) me.setStumble(twistSourceOf(pure.bumpShrugOf(direction, spin), playerShoveLayer))
+        return 'none'
+      }
       // a bump's jolt: the body's trunk turns, the shoulder of the contact going back (the walkers' own: `staggerOf`), and the player walks on; the view sways with it in the first person only (the room)
       const twist = pure.staggerOf(request)?.twist ?? null
       if (twist && playerShoveLayer && !me.stumbling) {
