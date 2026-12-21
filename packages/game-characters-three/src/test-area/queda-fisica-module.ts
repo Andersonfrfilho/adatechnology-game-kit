@@ -1,4 +1,4 @@
-import { BRACE_KINDS, createActiveFall, createCharacters, createClipFall, GET_UP_CLIPS, getUpStartsOf, placeTurned, skeleton as pure } from '@adatechnology/game-characters'
+import { BRACE_KINDS, createActiveFall, createCharacters, createClipFall, GET_UP_CLIPS, getUpStartsOf, placeTurned, skeleton as pure, skinning } from '@adatechnology/game-characters'
 import type { ActiveFall, BraceKind, ClipFall, FallMetrics, FallState, SweepFrom } from '@adatechnology/game-characters'
 import { DEFAULT_BLAST_IMPULSE, knockOf } from '@adatechnology/game-contracts'
 import type { BlastSource, Knock, ModuleArea, ModuleControl, ModuleHost, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
@@ -6,6 +6,8 @@ import { isPhysicsServices, KIT_RAGDOLL_SOLVER } from '@adatechnology/game-physi
 import type { BodyId, Quat, QueryFilter, ShapeDesc } from '@adatechnology/game-physics'
 
 import { createMannequin } from '../mannequin'
+import { createMannequinCrowd } from '../mannequin-gpu'
+import type { CrowdBody, CrowdLook, MannequinCrowd } from '../mannequin-gpu'
 import { createOffFrame } from './off-frame'
 import { createQuedaFisicaHud } from './queda-fisica-hud'
 import type { Mannequin } from '../mannequin'
@@ -49,6 +51,8 @@ export type QuedaFisicaApi = {
   furnitureAt(x: number, z: number): boolean
   /** Stands the first body at (x, z) facing `heading` (radians about +y), its fall taken out: a fall against a piece of furniture. */
   place(at: readonly [number, number], heading: number): void
+  /** Whether the last blast's explosion was drawn (the host's effects played it). */
+  readonly blastShown: boolean
   /** Puts the bodies back standing where they were made. */
   reset(): void
   /** Changes how many bodies stand (1, 4, 8 or 16): the ones that leave go out of the physics world and the scene. */
@@ -80,6 +84,9 @@ const BLAST_DISTANCE = 2.5
 const BLAST_TNT = 2
 const BLAST_HEIGHT = 0.3
 const BLAST_RADIUS = 30
+/** The explosion drawn (game-vfx's catalogue, the room's C4) and its charge in kg of TNT (game-weapons' `c4`): the bench's charge grows it by the cube root. */
+const BLAST_EFFECT = 'c4'
+const BLAST_EFFECT_TNT = 0.76
 export const BODY_COUNTS: readonly number[] = [1, 4, 8, 16]
 const TNT_CHOICES: readonly number[] = [0.5, 2, 8]
 const DISTANCE_CHOICES: readonly number[] = [1, 2.5, 5]
@@ -164,6 +171,8 @@ type Body = {
   fall: ActiveFall | null
   clip: ClipFall | null
   readonly mannequin: Mannequin
+  /** Its row in the GPU bodies once its kind is baked (the rich mannequin is hidden then); null before, or when the GPU bodies cannot draw. */
+  gpu: CrowdBody | null
   readonly posed: pure.PosedSkeleton
   readonly before: pure.PosedSkeleton
   /** Crowd only: m/s along its heading, its gait's clock, and after the blast its outcome. */
@@ -245,6 +254,7 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
   /** The get-up starts per skeleton, built once its four get-up clips are solved (off the frame: `groundKeysKind` through the coordinator, §14). */
   const starts: (ReturnType<typeof getUpStartsOf> | null)[] = skeletons.map(() => null)
   let offFrame: ReturnType<typeof createOffFrame> | null = null
+  let drawn: MannequinCrowd | null = null
   let stopPhase: (() => void) | null = null
   let bodies: Body[] = []
   /** The bodies a furniture query finds (cleared by each query). */
@@ -263,6 +273,8 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
   let crowdAt = -1
   /** A crowd blast asked before the crowd's clips were solved: its charge, fired when they are (-1: none). */
   let pendingBlast = -1
+  /** Whether the last blast's explosion played (the host's effects took it). */
+  let shown = false
   let peak: QuedaFisicaStats | null = null
   /** The frame clock: the sum of the frames' seconds the host gives `onFrame`. */
   let clock = 0
@@ -274,10 +286,18 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
   const frameWindow = createWindow()
   const characters = createCharacters()
 
+  /** The GPU bodies' look of a build: its gaits fit the weights of the bake (the falls are near enough the clips the rich mannequin is fit to). */
+  const lookOf = (profile: number): CrowdLook => ({ extra: [gaits[profile]!.walk, gaits[profile]!.run].filter((g): g is pure.CompiledSequence => g !== null) })
+
   const ask = (): void => {
     const lent = host
     if (!lent || offFrame) return
     offFrame = createOffFrame(() => lent.workers, 'queda-fisica')
+    // the bodies drawn on the GPU (game-characters-three's mannequin crowd: one draw per kind, the bones in a texture): the rich mannequin skins its trunk, neck and anatomy on the
+    // main thread, about 1 ms a body a frame (16 bodies: 15 to 24 ms, the lag of round 4). Each kind bakes off the frame; until then, or without WebGL2, the rich one draws
+    const solver = offFrame
+    drawn = createMannequinCrowd(lent.THREE as Three, () => (host?.scene as THREE_NS.Object3D | undefined) ?? null, { solve: (kind, input, here, wanted, apply, settled) => solver.solve(kind, input, here, wanted, apply, settled) })
+    skeletons.forEach((skeleton, profile) => void drawn!.warm(skeleton, lookOf(profile)))
     const clips = [...new Set([...GET_UP_CLIPS.map((c) => c.id), ...pure.fallClipIdsOf('knockout'), ...pure.fallClipIdsOf('shove'), ...pure.fallClipIdsOf('sweep')])]
     skeletons.forEach((skeleton) => {
       for (const clip of clips) {
@@ -307,7 +327,7 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     const skeleton = skeletons[profile]!
     const mannequin = createMannequin(skeleton, { THREE, chestProfile: 'auto' })
     ;(lent.scene as THREE_NS.Object3D).add(mannequin.root)
-    const body: Body = { at, heading, profile, fall: null, clip: null, mannequin, posed: pure.createPosedSkeleton(skeleton), before: pure.createPosedSkeleton(skeleton), speed: 0, gait: 0, scared: false, outcome: null, alive: true, placed: false, look: 0 }
+    const body: Body = { at, heading, profile, fall: null, clip: null, mannequin, gpu: null, posed: pure.createPosedSkeleton(skeleton), before: pure.createPosedSkeleton(skeleton), speed: 0, gait: 0, scared: false, outcome: null, alive: true, placed: false, look: 0 }
     standPose(body, body.posed)
     body.before.position.set(body.posed.position)
     body.before.orientation.set(body.posed.orientation)
@@ -330,6 +350,7 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
       body.fall?.dispose()
       // the mannequin's dispose takes it out of the scene and releases it (`discardObject3D`)
       body.mannequin.dispose()
+      if (body.gpu) drawn?.remove(body.gpu)
     }
     bodies = []
   }
@@ -540,7 +561,10 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
       body.fall = null
       body.clip = null
     }
-    for (const body of bodies.splice(wanted)) body.mannequin.dispose()
+    for (const body of bodies.splice(wanted)) {
+      body.mannequin.dispose()
+      if (body.gpu) drawn?.remove(body.gpu)
+    }
     bodies.forEach((body, i) => {
       body.at = placeOf(i, wanted)
       body.placed = false
@@ -568,10 +592,24 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     hitAll((fall) => fall.push([(direction[0] / length) * impulse, 0, (direction[1] / length) * impulse], !limp, way), () => direction, limp ? 'knockout' : 'shove')
   }
 
+  /**
+   * The blast seen: the host's explosion (game-vfx, `EffectSink.play`, the same the room's charges play) of a C4 charge grown to `charge` kg of TNT by the cube root
+   * (Hopkinson), at `point`. False when the host has no effects or did not play it (unknown id, the layer off, the area's cap).
+   */
+  const showBlast = (point: readonly [number, number, number], charge: number): boolean => {
+    const effects = host?.effects
+    if (!effects) return false
+    shown = effects.play({ effect: BLAST_EFFECT, point: [point[0], point[1], point[2]], scale: Math.cbrt(charge / BLAST_EFFECT_TNT), seed: ++seed }) !== null
+    return shown
+  }
+
   const blastAll = (from: readonly [number, number], at: number, charge: number, awake = conscious): boolean => {
     const length = Math.hypot(from[0], from[1]) || 1
     let hit = false
     const sourceOf = (body: Body): BlastSource => ({ point: [body.at[0] + (from[0] / length) * at, BLAST_HEIGHT, body.at[1] + (from[1] / length) * at], energy: 0, tnt: charge, radius: BLAST_RADIUS })
+    // each body takes its blast at the same distance (the bench's), so the grid's are one per body; one explosion is drawn, where they are on average
+    const centre = bodies.reduce((sum, body) => [sum[0] + body.at[0] / bodies.length, sum[1] + body.at[1] / bodies.length], [0, 0])
+    if (bodies.length > 0) showBlast([centre[0] + (from[0] / length) * at, BLAST_HEIGHT, centre[1] + (from[1] / length) * at], charge)
     hitAll(
       (fall, body) => {
         hit = fall.blast(sourceOf(body), { conscious: awake }) || hit
@@ -604,6 +642,7 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     }
     pendingBlast = -1
     const source: BlastSource = { point: [0, BLAST_HEIGHT, 0], energy: 0, tnt: charge, radius: BLAST_RADIUS, lethalRadius: LETHAL_PER_CBRT * Math.cbrt(charge) }
+    showBlast(source.point, charge)
     const energy = charge / DEFAULT_BLAST_IMPULSE.tntPerJoule
     // every body where it is now: a second blast throws again the ones already down in physics (a body lying by clip stays as it lies)
     const knocks = bodies.map((body) => ({ body, knock: lyingByClip(body) ? undefined : knockOf(source, [body.at[0], 0, body.at[1]], skeletons[body.profile]!.measures.mass) }))
@@ -726,6 +765,9 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     },
     get crowd() {
       return { peak, people: crowdPeople() }
+    },
+    get blastShown() {
+      return shown
     },
     get inFurniture() {
       return bodies.filter((body) => !body.fall && (!body.clip || body.clip.state === 'standing') && standingBlocked(body.at[0], body.at[1])).length
@@ -914,8 +956,17 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
             }
           } else if (body.clip) body.clip.pose(body.posed)
           else standPose(body, body.posed)
-          body.mannequin.apply(body.posed)
+          if (!body.gpu && drawn?.supported) {
+            body.gpu = drawn.add(skeletons[body.profile]!, lookOf(body.profile), bodies.length)
+            if (body.gpu) body.mannequin.root.visible = false
+          }
+          if (body.gpu && drawn?.supported) drawn.set(body.gpu, body.posed, skinning.ORIGIN)
+          else {
+            body.mannequin.root.visible = true
+            body.mannequin.apply(body.posed)
+          }
         }
+        drawn?.commit()
       })
       // the keys of the page: in the capture phase, so the room's own bindings of the same keys (the hotbar digits) stay out of the way
       const onKey = (event: KeyboardEvent): void => {
@@ -936,6 +987,8 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
         stopPhase?.()
         stopPhase = null
         disposeBodies()
+        drawn?.dispose()
+        drawn = null
         offFrame = null
         host = null
       }

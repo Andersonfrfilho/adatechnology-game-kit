@@ -118,6 +118,9 @@ const moved = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - (b[i]?.[0]
 try {
   await tab.waitForFunction(() => /** @type {any} */ (window).__quedaFisica?.ready === true, null, { timeout: 240000 })
   await run(() => /** @type {any} */ (window).__testRoom.setCameraMode('first'))
+  // the blasts' fireball and smoke (game-vfx, round 4b) are drawn hidden here: these prints read the bodies, and a 2 to 8 kg charge's smoke covers them for seconds
+  // (the explosion itself is printed by .omc/queda-fisica/lag.mjs)
+  await run(() => { const root = /** @type {any} */ (window).__testRoom.effects?.root; if (root) root.visible = false })
   if (await run(() => Boolean(document.querySelector('.tr-keys.open')))) await tab.keyboard.press('F1')
 
   // 00. the room's furniture (round 5): no body stands inside it (16 in the grid, whose fourth column is where the bookcase stands; the crowd walking), and a body shoved and

@@ -1,0 +1,410 @@
+{
+  "gpu": "ANGLE (Intel, Mesa Intel(R) Graphics (ARL), OpenGL 4.6)",
+  "view": [
+    1920,
+    1080
+  ],
+  "results": [
+    {
+      "name": "Enter, 1 body (first blast of the page)",
+      "before": {
+        "frames": 59,
+        "meanMs": 16.7,
+        "p95Ms": 16.7
+      },
+      "after": {
+        "frames": 122,
+        "meanMs": 16.7,
+        "p95Ms": 16.8,
+        "maxMs": 16.8,
+        "under30fps": 0
+      },
+      "worst": [
+        {
+          "i": 36,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 1.6,
+          "vfxPresent": 0,
+          "render": 2.4,
+          "dt": 16.8,
+          "programs": 131
+        },
+        {
+          "i": 39,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 1.7,
+          "vfxPresent": 0,
+          "render": 2.4,
+          "dt": 16.8,
+          "programs": 131
+        },
+        {
+          "i": 57,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 1.9,
+          "vfxPresent": 0,
+          "render": 3.2,
+          "dt": 16.8,
+          "programs": 131
+        },
+        {
+          "i": 66,
+          "vfxUpdate": 0,
+          "module:module.frame#0:queda_fisica_area": 1.7,
+          "vfxPresent": 0,
+          "render": 2.8,
+          "dt": 16.8,
+          "programs": 131
+        }
+      ],
+      "programsLinked": 0,
+      "sources": {
+        "vfxUpdate": {
+          "firstFramesMs": 0.4,
+          "maxFrameMs": 0.3,
+          "meanAfterMs": 0.11,
+          "meanBeforeMs": 0.15
+        },
+        "module:module.frame#0:queda_fisica_area": {
+          "firstFramesMs": 13.3,
+          "maxFrameMs": 7.1,
+          "meanAfterMs": 1.77,
+          "meanBeforeMs": 1.25
+        },
+        "vfxPresent": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.1,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0
+        },
+        "render": {
+          "firstFramesMs": 7.9,
+          "maxFrameMs": 5.9,
+          "meanAfterMs": 2.72,
+          "meanBeforeMs": 2.42
+        }
+      }
+    },
+    {
+      "name": "Enter, 1 body (again)",
+      "before": {
+        "frames": 59,
+        "meanMs": 16.7,
+        "p95Ms": 16.8
+      },
+      "after": {
+        "frames": 120,
+        "meanMs": 16.7,
+        "p95Ms": 16.8,
+        "maxMs": 16.8,
+        "under30fps": 0
+      },
+      "worst": [
+        {
+          "i": 25,
+          "vfxUpdate": 0.2,
+          "module:module.frame#0:queda_fisica_area": 1.3,
+          "vfxPresent": 0,
+          "render": 1.9,
+          "dt": 16.8,
+          "programs": 131
+        },
+        {
+          "i": 34,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 1.4,
+          "vfxPresent": 0,
+          "render": 1.9,
+          "dt": 16.8,
+          "programs": 131
+        },
+        {
+          "i": 67,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 1.2,
+          "vfxPresent": 0,
+          "render": 1.9,
+          "dt": 16.8,
+          "programs": 131
+        },
+        {
+          "i": 108,
+          "vfxUpdate": 0,
+          "module:module.frame#0:queda_fisica_area": 1.4,
+          "vfxPresent": 0,
+          "render": 2.7,
+          "dt": 16.8,
+          "programs": 131
+        }
+      ],
+      "programsLinked": 0,
+      "sources": {
+        "vfxUpdate": {
+          "firstFramesMs": 0.2,
+          "maxFrameMs": 0.3,
+          "meanAfterMs": 0.1,
+          "meanBeforeMs": 0.12
+        },
+        "module:module.frame#0:queda_fisica_area": {
+          "firstFramesMs": 4.2,
+          "maxFrameMs": 2.3,
+          "meanAfterMs": 1.35,
+          "meanBeforeMs": 1.05
+        },
+        "vfxPresent": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0
+        },
+        "render": {
+          "firstFramesMs": 7.3,
+          "maxFrameMs": 3.7,
+          "meanAfterMs": 2.29,
+          "meanBeforeMs": 2.44
+        }
+      }
+    },
+    {
+      "name": "Enter, 16 bodies (8 in physics)",
+      "before": {
+        "frames": 31,
+        "meanMs": 31.7,
+        "p95Ms": 33.4
+      },
+      "after": {
+        "frames": 49,
+        "meanMs": 42.2,
+        "p95Ms": 50.1,
+        "maxMs": 66.7,
+        "under30fps": 34
+      },
+      "worst": [
+        {
+          "i": 21,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 26.9,
+          "vfxPresent": 0,
+          "render": 12.9,
+          "dt": 66.7,
+          "programs": 131
+        },
+        {
+          "i": 24,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 22.8,
+          "vfxPresent": 0,
+          "render": 13.8,
+          "dt": 50.1,
+          "programs": 131
+        },
+        {
+          "i": 20,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 28.1,
+          "vfxPresent": 0,
+          "render": 11.5,
+          "dt": 50.1,
+          "programs": 131
+        },
+        {
+          "i": 30,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 20.5,
+          "vfxPresent": 0,
+          "render": 11.8,
+          "dt": 50.1,
+          "programs": 131
+        }
+      ],
+      "programsLinked": 0,
+      "sources": {
+        "vfxUpdate": {
+          "firstFramesMs": 0.2,
+          "maxFrameMs": 0.2,
+          "meanAfterMs": 0.09,
+          "meanBeforeMs": 0.13
+        },
+        "module:module.frame#0:queda_fisica_area": {
+          "firstFramesMs": 62.5,
+          "maxFrameMs": 28.1,
+          "meanAfterMs": 21.92,
+          "meanBeforeMs": 17.55
+        },
+        "vfxPresent": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.1,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0.01
+        },
+        "render": {
+          "firstFramesMs": 12.8,
+          "maxFrameMs": 17.9,
+          "meanAfterMs": 11.59,
+          "meanBeforeMs": 11.7
+        }
+      }
+    },
+    {
+      "name": "panel button \"Explosão perto dos corpos (Enter)\"",
+      "before": {
+        "frames": 34,
+        "meanMs": 29.4,
+        "p95Ms": 33.4
+      },
+      "after": {
+        "frames": 66,
+        "meanMs": 37.6,
+        "p95Ms": 50,
+        "maxMs": 50.1,
+        "under30fps": 35
+      },
+      "worst": [
+        {
+          "i": 45,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 20.5,
+          "vfxPresent": 0,
+          "render": 8.9,
+          "dt": 50.1,
+          "programs": 131
+        },
+        {
+          "i": 27,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 21.2,
+          "vfxPresent": 0,
+          "render": 12.8,
+          "dt": 50.1,
+          "programs": 131
+        },
+        {
+          "i": 31,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 21.1,
+          "vfxPresent": 0,
+          "render": 9.1,
+          "dt": 50.1,
+          "programs": 131
+        },
+        {
+          "i": 10,
+          "vfxUpdate": 0,
+          "module:module.frame#0:queda_fisica_area": 15.1,
+          "vfxPresent": 0,
+          "render": 11.5,
+          "dt": 50,
+          "programs": 131
+        }
+      ],
+      "programsLinked": 0,
+      "sources": {
+        "vfxUpdate": {
+          "firstFramesMs": 0.4,
+          "maxFrameMs": 0.2,
+          "meanAfterMs": 0.09,
+          "meanBeforeMs": 0.1
+        },
+        "module:module.frame#0:queda_fisica_area": {
+          "firstFramesMs": 47.6,
+          "maxFrameMs": 25.3,
+          "meanAfterMs": 19.9,
+          "meanBeforeMs": 16.06
+        },
+        "vfxPresent": {
+          "firstFramesMs": 0.1,
+          "maxFrameMs": 0.1,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0
+        },
+        "render": {
+          "firstFramesMs": 34.4,
+          "maxFrameMs": 14.8,
+          "meanAfterMs": 10.79,
+          "meanBeforeMs": 10.9
+        }
+      }
+    },
+    {
+      "name": "= in the crowd (24 people)",
+      "before": {
+        "frames": 18,
+        "meanMs": 54.6,
+        "p95Ms": 66.7
+      },
+      "after": {
+        "frames": 35,
+        "meanMs": 61.4,
+        "p95Ms": 66.7,
+        "maxMs": 83.3,
+        "under30fps": 34
+      },
+      "worst": [
+        {
+          "i": 29,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 32.3,
+          "vfxPresent": 0,
+          "render": 15,
+          "dt": 83.3,
+          "programs": 126
+        },
+        {
+          "i": 0,
+          "vfxUpdate": 0.1,
+          "module:module.frame#0:queda_fisica_area": 32.2,
+          "vfxPresent": 0,
+          "render": 18.7,
+          "dt": 66.7,
+          "programs": 126
+        },
+        {
+          "i": 9,
+          "vfxUpdate": 0.2,
+          "module:module.frame#0:queda_fisica_area": 32.7,
+          "vfxPresent": 0,
+          "render": 15.8,
+          "dt": 66.7,
+          "programs": 126
+        },
+        {
+          "i": 13,
+          "vfxUpdate": 0.2,
+          "module:module.frame#0:queda_fisica_area": 33.8,
+          "vfxPresent": 0,
+          "render": 16.3,
+          "dt": 66.7,
+          "programs": 126
+        }
+      ],
+      "programsLinked": 0,
+      "sources": {
+        "vfxUpdate": {
+          "firstFramesMs": 0.3,
+          "maxFrameMs": 0.2,
+          "meanAfterMs": 0.1,
+          "meanBeforeMs": 0.09
+        },
+        "module:module.frame#0:queda_fisica_area": {
+          "firstFramesMs": 96.6,
+          "maxFrameMs": 36.6,
+          "meanAfterMs": 32.79,
+          "meanBeforeMs": 33.52
+        },
+        "vfxPresent": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0.01
+        },
+        "render": {
+          "firstFramesMs": 36.6,
+          "maxFrameMs": 22.2,
+          "meanAfterMs": 16.74,
+          "meanBeforeMs": 18.18
+        }
+      }
+    }
+  ],
+  "errors": []
+}

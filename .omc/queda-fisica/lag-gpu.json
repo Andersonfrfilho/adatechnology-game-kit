@@ -1,0 +1,808 @@
+{
+  "gpu": "ANGLE (Intel, Mesa Intel(R) Graphics (ARL), OpenGL 4.6)",
+  "view": [
+    1920,
+    1080
+  ],
+  "results": [
+    {
+      "name": "Enter, 1 body (first blast of the page)",
+      "before": {
+        "frames": 60,
+        "meanMs": 16.7,
+        "p95Ms": 16.7
+      },
+      "after": {
+        "frames": 121,
+        "meanMs": 16.7,
+        "p95Ms": 16.8,
+        "maxMs": 16.8,
+        "under30fps": 0
+      },
+      "worst": [
+        {
+          "i": 107,
+          "vfxUpdate": 0.3,
+          "module:module.frame#0:queda_fisica_area": 0,
+          "vfxPresent": 0,
+          "render": 2,
+          "qf:standPose": 0,
+          "qf:apply": 0,
+          "qf:dollPose": 0,
+          "physicsStep": 2.04,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 7,
+          "vfxUpdate": 0.5,
+          "module:module.frame#0:queda_fisica_area": 0.2,
+          "vfxPresent": 0,
+          "render": 4,
+          "qf:standPose": 0,
+          "qf:apply": 0,
+          "qf:dollPose": 0.1,
+          "physicsStep": 0.62,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 15,
+          "vfxUpdate": 0.6,
+          "module:module.frame#0:queda_fisica_area": 0.1,
+          "vfxPresent": 0,
+          "render": 4,
+          "qf:standPose": 0,
+          "qf:apply": 0,
+          "qf:dollPose": 0.1,
+          "physicsStep": 0.75,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 22,
+          "vfxUpdate": 0.7,
+          "module:module.frame#0:queda_fisica_area": 0.1,
+          "vfxPresent": 0,
+          "render": 3,
+          "qf:standPose": 0,
+          "qf:apply": 0,
+          "qf:dollPose": 0.1,
+          "physicsStep": 0.85,
+          "dt": 16.8,
+          "programs": 133
+        }
+      ],
+      "programsLinked": 0,
+      "sources": {
+        "vfxUpdate": {
+          "firstFramesMs": 1.6,
+          "maxFrameMs": 1.3,
+          "meanAfterMs": 0.55,
+          "meanBeforeMs": 0.16
+        },
+        "module:module.frame#0:queda_fisica_area": {
+          "firstFramesMs": 0.9,
+          "maxFrameMs": 0.4,
+          "meanAfterMs": 0.1,
+          "meanBeforeMs": 0.07
+        },
+        "vfxPresent": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.1,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0
+        },
+        "render": {
+          "firstFramesMs": 10.7,
+          "maxFrameMs": 4.6,
+          "meanAfterMs": 2.43,
+          "meanBeforeMs": 2.82
+        },
+        "qf:standPose": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0.03
+        },
+        "qf:apply": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.1,
+          "meanAfterMs": 0.01,
+          "meanBeforeMs": 0.02
+        },
+        "physicsStep": {
+          "firstFramesMs": 1.54,
+          "maxFrameMs": 2.18,
+          "meanAfterMs": 1.4,
+          "meanBeforeMs": 0.46
+        },
+        "vfxSpawn": {
+          "firstFramesMs": 1.7,
+          "maxFrameMs": 1.7,
+          "meanAfterMs": 0.01,
+          "meanBeforeMs": 0
+        },
+        "qf:dollPose": {
+          "firstFramesMs": 0.8,
+          "maxFrameMs": 0.4,
+          "meanAfterMs": 0.07,
+          "meanBeforeMs": 0
+        }
+      }
+    },
+    {
+      "name": "Enter, 1 body (again)",
+      "before": {
+        "frames": 59,
+        "meanMs": 16.7,
+        "p95Ms": 16.7
+      },
+      "after": {
+        "frames": 121,
+        "meanMs": 16.7,
+        "p95Ms": 16.7,
+        "maxMs": 16.8,
+        "under30fps": 0
+      },
+      "worst": [
+        {
+          "i": 80,
+          "vfxUpdate": 0.4,
+          "module:module.frame#0:queda_fisica_area": 0,
+          "vfxPresent": 0,
+          "render": 2.3,
+          "qf:standPose": 0,
+          "qf:apply": 0,
+          "qf:dollPose": 0,
+          "physicsStep": 1.14,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 86,
+          "vfxUpdate": 0.3,
+          "module:module.frame#0:queda_fisica_area": 0.1,
+          "vfxPresent": 0,
+          "render": 2.4,
+          "qf:standPose": 0,
+          "qf:apply": 0,
+          "qf:dollPose": 0,
+          "physicsStep": 1.19,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 6,
+          "vfxUpdate": 0.4,
+          "module:module.frame#0:queda_fisica_area": 0,
+          "vfxPresent": 0,
+          "render": 2.3,
+          "qf:standPose": 0,
+          "qf:apply": 0,
+          "qf:dollPose": 0,
+          "physicsStep": 0.42,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 18,
+          "vfxUpdate": 0.4,
+          "module:module.frame#0:queda_fisica_area": 0.2,
+          "vfxPresent": 0,
+          "qf:standPose": 0,
+          "qf:apply": 0.1,
+          "qf:dollPose": 0.1,
+          "physicsStep": 0.54,
+          "dt": 16.8,
+          "programs": 133
+        }
+      ],
+      "programsLinked": 0,
+      "sources": {
+        "vfxUpdate": {
+          "firstFramesMs": 1.3,
+          "maxFrameMs": 0.7,
+          "meanAfterMs": 0.41,
+          "meanBeforeMs": 0.23
+        },
+        "module:module.frame#0:queda_fisica_area": {
+          "firstFramesMs": 0.1,
+          "maxFrameMs": 0.2,
+          "meanAfterMs": 0.06,
+          "meanBeforeMs": 0.07
+        },
+        "vfxPresent": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.1,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0
+        },
+        "render": {
+          "firstFramesMs": 4.6,
+          "maxFrameMs": 4.1,
+          "meanAfterMs": 1.57,
+          "meanBeforeMs": 1.76
+        },
+        "qf:standPose": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0.04
+        },
+        "qf:apply": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.1,
+          "meanAfterMs": 0.02,
+          "meanBeforeMs": 0.01
+        },
+        "qf:dollPose": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.2,
+          "meanAfterMs": 0.03,
+          "meanBeforeMs": 0
+        },
+        "physicsStep": {
+          "firstFramesMs": 1.11,
+          "maxFrameMs": 1.49,
+          "meanAfterMs": 0.94,
+          "meanBeforeMs": 0.36
+        },
+        "vfxSpawn": {
+          "firstFramesMs": 1.4,
+          "maxFrameMs": 1.4,
+          "meanAfterMs": 0.01,
+          "meanBeforeMs": 0
+        }
+      }
+    },
+    {
+      "name": "Enter, 16 bodies (8 in physics)",
+      "before": {
+        "frames": 59,
+        "meanMs": 16.7,
+        "p95Ms": 16.8
+      },
+      "after": {
+        "frames": 122,
+        "meanMs": 16.7,
+        "p95Ms": 16.7,
+        "maxMs": 16.8,
+        "under30fps": 0
+      },
+      "worst": [
+        {
+          "i": 64,
+          "vfxUpdate": 0.5,
+          "module:module.frame#0:queda_fisica_area": 0.3,
+          "vfxPresent": 0,
+          "render": 5.1,
+          "qf:standPose": 0,
+          "qf:apply": 0.1,
+          "qf:dollPose": 0,
+          "qf:clipPose": 0.1,
+          "physicsStep": 2.62,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 70,
+          "vfxUpdate": 0.2,
+          "module:module.frame#0:queda_fisica_area": 0.3,
+          "vfxPresent": 0,
+          "render": 3.4,
+          "qf:standPose": 0,
+          "qf:apply": 0,
+          "qf:dollPose": 0,
+          "qf:clipPose": 0.2,
+          "physicsStep": 2.77,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 76,
+          "vfxUpdate": 0.3,
+          "module:module.frame#0:queda_fisica_area": 0.2,
+          "vfxPresent": 0,
+          "render": 3.5,
+          "qf:standPose": 0,
+          "qf:apply": 0.1,
+          "qf:dollPose": 0,
+          "qf:clipPose": 0.1,
+          "physicsStep": 2.94,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 108,
+          "vfxUpdate": 0.5,
+          "module:module.frame#0:queda_fisica_area": 0.5,
+          "vfxPresent": 0,
+          "render": 4.8,
+          "qf:standPose": 0,
+          "qf:apply": 0,
+          "qf:dollPose": 0.2,
+          "qf:clipPose": 0.2,
+          "physicsStep": 3.3,
+          "dt": 16.8,
+          "programs": 133
+        }
+      ],
+      "programsLinked": 0,
+      "sources": {
+        "vfxUpdate": {
+          "firstFramesMs": 1.3,
+          "maxFrameMs": 1,
+          "meanAfterMs": 0.45,
+          "meanBeforeMs": 0.22
+        },
+        "module:module.frame#0:queda_fisica_area": {
+          "firstFramesMs": 1.6,
+          "maxFrameMs": 0.8,
+          "meanAfterMs": 0.36,
+          "meanBeforeMs": 0.21
+        },
+        "vfxPresent": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.1,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0
+        },
+        "render": {
+          "firstFramesMs": 8.9,
+          "maxFrameMs": 10.6,
+          "meanAfterMs": 3.5,
+          "meanBeforeMs": 3.12
+        },
+        "qf:standPose": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0.11
+        },
+        "qf:apply": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.4,
+          "meanAfterMs": 0.06,
+          "meanBeforeMs": 0.04
+        },
+        "qf:dollPose": {
+          "firstFramesMs": 0.4,
+          "maxFrameMs": 0.4,
+          "meanAfterMs": 0.13,
+          "meanBeforeMs": 0
+        },
+        "physicsStep": {
+          "firstFramesMs": 1.07,
+          "maxFrameMs": 3.31,
+          "meanAfterMs": 2.22,
+          "meanBeforeMs": 0.27
+        },
+        "vfxSpawn": {
+          "firstFramesMs": 1,
+          "maxFrameMs": 1,
+          "meanAfterMs": 0.01,
+          "meanBeforeMs": 0
+        },
+        "qf:clipPose": {
+          "firstFramesMs": 1,
+          "maxFrameMs": 0.4,
+          "meanAfterMs": 0.13,
+          "meanBeforeMs": 0
+        }
+      }
+    },
+    {
+      "name": "blast() of the page API, 16 bodies (the same as Enter, its call timed)",
+      "before": {
+        "frames": 59,
+        "meanMs": 16.7,
+        "p95Ms": 16.8
+      },
+      "after": {
+        "frames": 121,
+        "meanMs": 16.7,
+        "p95Ms": 16.8,
+        "maxMs": 16.8,
+        "under30fps": 0
+      },
+      "worst": [
+        {
+          "i": 54,
+          "vfxUpdate": 0.5,
+          "module:module.frame#0:queda_fisica_area": 0.4,
+          "vfxPresent": 0,
+          "render": 5.2,
+          "qf:standPose": 0,
+          "qf:apply": 0.2,
+          "qf:dollPose": 0,
+          "qf:clipPose": 0.1,
+          "physicsStep": 2.01,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 57,
+          "vfxUpdate": 0.5,
+          "module:module.frame#0:queda_fisica_area": 0.4,
+          "vfxPresent": 0,
+          "qf:standPose": 0,
+          "qf:apply": 0.2,
+          "qf:dollPose": 0.2,
+          "qf:clipPose": 0,
+          "physicsStep": 2.17,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 84,
+          "vfxUpdate": 0.4,
+          "module:module.frame#0:queda_fisica_area": 0.4,
+          "vfxPresent": 0,
+          "render": 4.9,
+          "qf:standPose": 0,
+          "qf:apply": 0.1,
+          "qf:dollPose": 0.1,
+          "qf:clipPose": 0.1,
+          "physicsStep": 3.34,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 93,
+          "vfxUpdate": 0.6,
+          "module:module.frame#0:queda_fisica_area": 0.3,
+          "vfxPresent": 0,
+          "render": 5.6,
+          "qf:standPose": 0,
+          "qf:apply": 0.1,
+          "qf:dollPose": 0,
+          "qf:clipPose": 0.1,
+          "physicsStep": 3.71,
+          "dt": 16.8,
+          "programs": 133
+        }
+      ],
+      "programsLinked": 0,
+      "sources": {
+        "vfxUpdate": {
+          "firstFramesMs": 1.7,
+          "maxFrameMs": 0.8,
+          "meanAfterMs": 0.49,
+          "meanBeforeMs": 0.3
+        },
+        "module:module.frame#0:queda_fisica_area": {
+          "firstFramesMs": 1.2,
+          "maxFrameMs": 0.6,
+          "meanAfterMs": 0.37,
+          "meanBeforeMs": 0.25
+        },
+        "vfxPresent": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0
+        },
+        "qf:standPose": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0.14
+        },
+        "qf:apply": {
+          "firstFramesMs": 0.1,
+          "maxFrameMs": 0.4,
+          "meanAfterMs": 0.06,
+          "meanBeforeMs": 0.07
+        },
+        "qf:dollPose": {
+          "firstFramesMs": 0.3,
+          "maxFrameMs": 0.4,
+          "meanAfterMs": 0.14,
+          "meanBeforeMs": 0
+        },
+        "qf:clipPose": {
+          "firstFramesMs": 0.4,
+          "maxFrameMs": 0.4,
+          "meanAfterMs": 0.13,
+          "meanBeforeMs": 0
+        },
+        "physicsStep": {
+          "firstFramesMs": 1.23,
+          "maxFrameMs": 3.85,
+          "meanAfterMs": 2.33,
+          "meanBeforeMs": 0.33
+        },
+        "render": {
+          "firstFramesMs": 10.6,
+          "maxFrameMs": 6.8,
+          "meanAfterMs": 3.09,
+          "meanBeforeMs": 3.26
+        },
+        "vfxSpawn": {
+          "firstFramesMs": 1.5,
+          "maxFrameMs": 1.5,
+          "meanAfterMs": 0.01,
+          "meanBeforeMs": 0
+        },
+        "action": {
+          "firstFramesMs": 5.7,
+          "maxFrameMs": 5.7,
+          "meanAfterMs": 0.05,
+          "meanBeforeMs": 0
+        }
+      }
+    },
+    {
+      "name": "panel button \"Explosão perto dos corpos (Enter)\"",
+      "before": {
+        "frames": 59,
+        "meanMs": 16.7,
+        "p95Ms": 16.8
+      },
+      "after": {
+        "frames": 126,
+        "meanMs": 16.7,
+        "p95Ms": 16.8,
+        "maxMs": 16.8,
+        "under30fps": 0
+      },
+      "worst": [
+        {
+          "i": 60,
+          "vfxUpdate": 0.6,
+          "module:module.frame#0:queda_fisica_area": 0.5,
+          "vfxPresent": 0,
+          "render": 5.4,
+          "qf:standPose": 0,
+          "qf:apply": 0.1,
+          "qf:dollPose": 0.2,
+          "qf:clipPose": 0.1,
+          "physicsStep": 2.25,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 81,
+          "vfxUpdate": 0.5,
+          "module:module.frame#0:queda_fisica_area": 0.2,
+          "vfxPresent": 0,
+          "qf:standPose": 0,
+          "qf:apply": 0,
+          "qf:dollPose": 0,
+          "qf:clipPose": 0.1,
+          "physicsStep": 3.1,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 87,
+          "vfxUpdate": 0.3,
+          "module:module.frame#0:queda_fisica_area": 0.4,
+          "vfxPresent": 0,
+          "render": 5.5,
+          "qf:standPose": 0,
+          "qf:apply": 0.1,
+          "qf:dollPose": 0,
+          "qf:clipPose": 0.2,
+          "physicsStep": 3.27,
+          "dt": 16.8,
+          "programs": 133
+        },
+        {
+          "i": 111,
+          "vfxUpdate": 0.7,
+          "module:module.frame#0:queda_fisica_area": 0.5,
+          "vfxPresent": 0,
+          "render": 4.4,
+          "qf:standPose": 0,
+          "qf:apply": 0,
+          "qf:dollPose": 0.2,
+          "qf:clipPose": 0,
+          "physicsStep": 3.47,
+          "dt": 16.8,
+          "programs": 133
+        }
+      ],
+      "programsLinked": 0,
+      "sources": {
+        "vfxUpdate": {
+          "firstFramesMs": 0.9,
+          "maxFrameMs": 1.1,
+          "meanAfterMs": 0.53,
+          "meanBeforeMs": 0.25
+        },
+        "module:module.frame#0:queda_fisica_area": {
+          "firstFramesMs": 0.8,
+          "maxFrameMs": 0.8,
+          "meanAfterMs": 0.39,
+          "meanBeforeMs": 0.21
+        },
+        "vfxPresent": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0
+        },
+        "render": {
+          "firstFramesMs": 11.5,
+          "maxFrameMs": 9.8,
+          "meanAfterMs": 3.4,
+          "meanBeforeMs": 3.36
+        },
+        "qf:standPose": {
+          "firstFramesMs": 0.4,
+          "maxFrameMs": 0.2,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0.12
+        },
+        "qf:apply": {
+          "firstFramesMs": 0.2,
+          "maxFrameMs": 0.3,
+          "meanAfterMs": 0.06,
+          "meanBeforeMs": 0.06
+        },
+        "qf:dollPose": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.4,
+          "meanAfterMs": 0.14,
+          "meanBeforeMs": 0
+        },
+        "qf:clipPose": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.3,
+          "meanAfterMs": 0.12,
+          "meanBeforeMs": 0
+        },
+        "physicsStep": {
+          "firstFramesMs": 0.93,
+          "maxFrameMs": 3.48,
+          "meanAfterMs": 2.18,
+          "meanBeforeMs": 0.32
+        },
+        "vfxSpawn": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 1.7,
+          "meanAfterMs": 0.01,
+          "meanBeforeMs": 0
+        }
+      }
+    },
+    {
+      "name": "= in the crowd (24 people)",
+      "before": {
+        "frames": 59,
+        "meanMs": 16.7,
+        "p95Ms": 16.8
+      },
+      "after": {
+        "frames": 121,
+        "meanMs": 16.7,
+        "p95Ms": 16.7,
+        "maxMs": 16.8,
+        "under30fps": 0
+      },
+      "worst": [
+        {
+          "i": 64,
+          "vfxUpdate": 0.2,
+          "module:module.frame#0:queda_fisica_area": 0.3,
+          "vfxPresent": 0,
+          "render": 6.1,
+          "qf:standPose": 0.1,
+          "qf:apply": 0,
+          "qf:dollPose": 0,
+          "qf:clipPose": 0,
+          "physicsStep": 1.8,
+          "dt": 16.8,
+          "programs": 127
+        },
+        {
+          "i": 73,
+          "vfxUpdate": 0.4,
+          "module:module.frame#0:queda_fisica_area": 0.3,
+          "vfxPresent": 0,
+          "qf:standPose": 0.1,
+          "qf:apply": 0.1,
+          "qf:dollPose": 0.1,
+          "qf:clipPose": 0,
+          "physicsStep": 2.05,
+          "dt": 16.8,
+          "programs": 127
+        },
+        {
+          "i": 76,
+          "vfxUpdate": 0.3,
+          "module:module.frame#0:queda_fisica_area": 0.3,
+          "vfxPresent": 0,
+          "render": 5.3,
+          "qf:standPose": 0.2,
+          "qf:apply": 0,
+          "qf:dollPose": 0.1,
+          "qf:clipPose": 0,
+          "physicsStep": 2.14,
+          "dt": 16.8,
+          "programs": 127
+        },
+        {
+          "i": 17,
+          "vfxUpdate": 0.5,
+          "module:module.frame#0:queda_fisica_area": 0.4,
+          "vfxPresent": 0,
+          "render": 5.5,
+          "qf:standPose": 0.1,
+          "qf:apply": 0.2,
+          "qf:dollPose": 0.1,
+          "qf:clipPose": 0,
+          "physicsStep": 0.55,
+          "dt": 16.8,
+          "programs": 127
+        }
+      ],
+      "programsLinked": 0,
+      "sources": {
+        "vfxUpdate": {
+          "firstFramesMs": 1.3,
+          "maxFrameMs": 0.8,
+          "meanAfterMs": 0.43,
+          "meanBeforeMs": 0.22
+        },
+        "module:module.frame#0:queda_fisica_area": {
+          "firstFramesMs": 1.4,
+          "maxFrameMs": 0.7,
+          "meanAfterMs": 0.42,
+          "meanBeforeMs": 0.38
+        },
+        "vfxPresent": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.1,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0
+        },
+        "render": {
+          "firstFramesMs": 5.8,
+          "maxFrameMs": 8.9,
+          "meanAfterMs": 3.94,
+          "meanBeforeMs": 3.64
+        },
+        "qf:standPose": {
+          "firstFramesMs": 0.8,
+          "maxFrameMs": 0.5,
+          "meanAfterMs": 0.22,
+          "meanBeforeMs": 0.25
+        },
+        "qf:apply": {
+          "firstFramesMs": 0.2,
+          "maxFrameMs": 0.3,
+          "meanAfterMs": 0.08,
+          "meanBeforeMs": 0.06
+        },
+        "qf:dollPose": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0.2,
+          "meanAfterMs": 0.05,
+          "meanBeforeMs": 0
+        },
+        "qf:clipPose": {
+          "firstFramesMs": 0,
+          "maxFrameMs": 0,
+          "meanAfterMs": 0,
+          "meanBeforeMs": 0
+        },
+        "physicsStep": {
+          "firstFramesMs": 0.77,
+          "maxFrameMs": 3.18,
+          "meanAfterMs": 1.7,
+          "meanBeforeMs": 0.23
+        },
+        "vfxSpawn": {
+          "firstFramesMs": 1.2,
+          "maxFrameMs": 1.2,
+          "meanAfterMs": 0.01,
+          "meanBeforeMs": 0
+        }
+      }
+    }
+  ],
+  "errors": []
+}

@@ -439,3 +439,46 @@ Limites do teste: 4 cm pela cápsula e 2 cm pelo motor. Atravessar a estante dar
 **Fica:**
 - o levantar volta aos clipes, que não olham os móveis: um corpo caído colado a um móvel pode encostar ao levantar;
 - `tests/duel-handedness.test.ts` (game-characters) falha em 19 > 18 também sem esta mudança: é anterior a ela.
+
+## 11. Rodada 4b (2026-12-21): explosão invisível e lag nas explosões
+
+**Explosão invisível: causa.** A PoC nunca chamava efeito nenhum. `blastAll` e `crowdBlast` só davam o empurrão (`knockOf`, `fall.blast`). Agora o módulo chama `showBlast`, que usa o `host.effects.play` do SDK: o mesmo game-vfx da sala, efeito `c4`, com a escala da carga da bancada pela raiz cúbica (Hopkinson), relativa aos 0,76 kg de TNT do C4 de game-weapons.
+- Enter e o botão do painel: uma explosão no ponto médio dos pontos de explosão de cada corpo.
+- `=`: uma explosão no centro da praça.
+- API: `blastShown`.
+
+Prints em `r6-gpu/`, terceira pessoa:
+- `explosao-1clarao`: clarão e bola de fogo;
+- `explosao-2depois-0.3s`: fumaça;
+- `explosao-lado-*`: corpo, ou 16 corpos, junto da explosão.
+
+**Lag: medição.** Script `lag.mjs` (força no git) com o GPU da máquina, `ANGLE (Intel, Mesa Intel(R) Graphics (ARL))`, a mesma integrada do dono, em 1920×1080. Os tempos são medidos dentro da página, envolvendo os próprios métodos: `effects.play`/`update`, `webgl.render`, o quadro de cada módulo e as partes do quadro da PoC. Os quadros vêm do rAF, que é limitado a 16,7 ms pelo vsync.
+
+| ação | antes: quadro parado | antes: média / p95 / máx depois | quadros > 33 ms | agora: média / p95 / máx | > 33 ms |
+|---|---|---|---|---|---|
+| Enter, 1 corpo | 16,7 | 16,7 / 16,8 / 16,8 | 0 | 16,7 / 16,8 / 16,8 | 0 |
+| Enter, 16 corpos (8 em física) | 31,7 | 42,2 / 50,1 / 66,7 | 34 | 16,7 / 16,7 / 16,8 | 0 |
+| botão "Explosão perto dos corpos" (16) | 29,4 | 37,6 / 50,0 / 50,1 | 35 | 16,7 / 16,8 / 16,8 | 0 |
+| `=` na multidão (24) | 54,6 | 61,4 / 66,7 / 83,3 | 34 | 16,7 / 16,7 / 16,8 | 0 |
+
+**As 3 maiores causas** (ms de CPU por quadro, antes):
+1. **`mannequin.apply` do manequim rico** (game-characters-three): pele do tronco, pescoço e anatomia na thread principal, cerca de 1 ms por corpo por quadro.
+   - Dá 14,7 ms parado e 19,5 ms (pico de 23,6) depois da explosão com 16 corpos; 30 ms (pico de 33) com a multidão.
+   - Era o lag já com o boneco parado. A explosão só somava a física e a pose dos corpos.
+2. **Render do three.js**: 10 a 15,6 ms por quadro com os manequins ricos (muitas malhas por corpo, mais as sombras).
+3. **Física dos ragdolls depois da explosão**: média de 1,3 a 2,4 ms por quadro (antes 0,2). Criar os 8 ragdolls (o handoff) custa 5,7 ms num quadro só.
+
+O que pesa pouco:
+- VFX: o spawn custa 1,0 a 1,7 ms num quadro e o update 0,3 a 0,5 ms por quadro.
+- Shaders: 0 programas novos na explosão, porque a sala já aquece os shaders.
+- Estilhaços e destruição: 0, nenhum item perto.
+
+**Correção, só com o SDK.** Os corpos são desenhados pelo `createMannequinCrowd` de game-characters-three (`mannequin-gpu`, o mesmo da rua de pedestres): uma chamada de desenho por tipo de corpo e os ossos numa textura. O bake de cada tipo roda fora do quadro (`OffFrame.solve`).
+- Até o bake terminar, ou sem WebGL2, o manequim rico continua desenhando.
+- Depois da troca: `apply` com 16 corpos em média de 0,06 ms, render de 3 a 3,5 ms, e o quadro do módulo em até 0,8 ms.
+- Não escalonei a criação dos ragdolls em 2 ou 3 quadros: os 5,7 ms já cabem no quadro.
+
+**Fica:**
+- Na grade, cada corpo leva a sua explosão à mesma distância (o teste de bancada), mas só uma é desenhada, no ponto médio. Os corpos longe dela voam como se a explosão estivesse ao lado deles.
+- A fumaça do C4 escalado para 2 kg é grande e dura 7 s: cobre a cena por uns segundos.
+- O manequim do GPU não pisca nem respira como o rico.
