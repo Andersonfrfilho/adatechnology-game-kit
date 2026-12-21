@@ -3,7 +3,7 @@ import { centreOfMass } from '../interaction/check'
 import type { BodyMeasures } from '../measures'
 import { createPosedSkeleton, poseSkeleton } from '../skeleton'
 import type { PosedSkeleton, Skeleton } from '../skeleton'
-import { GROUND_POSTURES, GROUND_SOURCES } from './postures'
+import { GROUND_POSTURES, GROUND_SOURCES, rollHeadClearanceOf } from './postures'
 import type { GroundPostureId } from './postures'
 import type { GroundSequenceKey } from './sequence-key'
 import { CRAWL_HANDS_KNEES, CRAWL_PRONE, cycleKeysOf } from './crawl'
@@ -588,6 +588,12 @@ const anchorOf = (volume: GroundVolume, posed: PosedSkeleton, elements: Int32Arr
  * of `skeleton-ground-side-roll.test.ts`: a point on the floor slides at most a millimetre over a log roll, 1.2 cm over a side roll, the toes as the body tips over them; 7.5 degrees let them slide 2.2 cm).
  */
 const ROLL_STEP = 5
+/** How many degrees of the pelvis' turn a forward or backward roll goes between two of its in-between keys (`flexionRollKeys`). */
+const FLEXION_ROLL_STEP = 5
+/** What the in-betweens of a forward or backward roll may move to keep the head clear: the spine rounds, the arms push or tuck, the legs fold. */
+const ROLL_BETWEEN_FREE: readonly string[] = ['lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'knee.flexion', 'shoulder.flexion', 'elbow.flexion']
+/** The parts a rolling body may rest on between its keys (one contact: whichever is lowest). */
+const ROLL_SUPPORT: readonly GroundPart[] = ['handL', 'fingersL', 'handR', 'fingersR', 'ballL', 'ballR', 'toesL', 'toesR', 'upperArmL', 'upperArmR', 'trunk', 'pelvis', 'buttockL', 'buttockR']
 
 /** Rotates `v` by the unit quaternion at `q[o..o+3]` (x, y, z, w), or by its inverse, into `out`. */
 const rotateBy = (q: Float64Array, o: number, v: readonly number[], inverse: boolean, out: number[]): void => {
@@ -625,6 +631,96 @@ const pointOf = (posed: PosedSkeleton, point: { readonly joint: number; readonly
   const out = [0, 0, 0]
   rotateBy(posed.orientation, point.joint * 4, point.local, false, out)
   return [posed.position[point.joint * 3]! + out[0]!, posed.position[point.joint * 3 + 2]! + out[2]!]
+}
+
+/**
+ * The in-betweens of a forward or backward roll (the pelvis' flexion) between the postures `a` and `b` of a body (owner, 2026-12-20: "a cabeça encosta no chão no rolamento"), as `u` (0 at `a`, 1 at
+ * `b`) and the solved key. The blend of two roll postures alone passes through frames where the head is the lowest point of the body (0.2 s between `roll_tuck` and `roll_shoulders`, man and children
+ * alike): each in-between keeps the blend's angles, rounds the spine further if it must (never less than the blend) and moves the arms and the legs (the declared angles pull them back to the blend) so
+ * the body rests on whichever of its hands, feet, upper arms, trunk and buttocks is lowest with the head `rollHeadClearanceOf` the stature off the floor, as the posture keys `rollKeys` makes for the
+ * sideways rolls. One in-between every `FLEXION_ROLL_STEP` degrees of the angle that moves most, and one more half way between two whose blend still lowers the head (where the weight goes from the
+ * hands onto the back), down to a quarter step. Solved in the order of the forward roll, each from the one before, so the backward roll passes through the very same poses.
+ */
+const ROLL_BETWEENS = new WeakMap<Skeleton, Map<string, readonly { readonly u: number; readonly key: SolvedKey }[]>>()
+function flexionRollBetweens(skeleton: Skeleton, aId: GroundPostureId, a: SolvedKey, bId: GroundPostureId, b: SolvedKey): readonly { readonly u: number; readonly key: SolvedKey }[] {
+  const forward = (b.angles['pelvis.flexion'] ?? 0) >= (a.angles['pelvis.flexion'] ?? 0)
+  const id = forward ? `${aId}>${bId}` : `${bId}>${aId}`
+  let cache = ROLL_BETWEENS.get(skeleton)
+  if (!cache) ROLL_BETWEENS.set(skeleton, (cache = new Map()))
+  let made = cache.get(id)
+  if (!made) {
+    made = solveFlexionRoll(skeleton, forward ? a : b, forward ? b : a)
+    cache.set(id, made)
+  }
+  return forward ? made : made.map(({ u, key }) => ({ u: 1 - u, key })).reverse()
+}
+
+function solveFlexionRoll(skeleton: Skeleton, a: SolvedKey, b: SolvedKey): { readonly u: number; readonly key: SolvedKey }[] {
+  const volume = groundOf(skeleton).volume
+  const names = [...new Set([...Object.keys(a.angles), ...Object.keys(b.angles)])]
+  const turn = Math.max(...names.map((name) => Math.abs((b.angles[name] ?? 0) - (a.angles[name] ?? 0))))
+  const steps = Math.max(2, Math.ceil(turn / FLEXION_ROLL_STEP))
+  const clearance = rollHeadClearanceOf(skeleton.measures.stature)
+  const heights = new Float64Array(GROUND_PARTS.length)
+  const head = partIndex('head')
+  const headOf = (posed: PosedSkeleton): number => {
+    partHeights(volume, posed, heights)
+    return heights[head]!
+  }
+  /** The in-between rests on its contact with the head off the floor (the touch band short of the clearance asked: the search stops within half of it). */
+  const clear = (key: SolvedKey): boolean => key.gap <= TOUCH_BAND && headOf(key.posed) >= clearance - TOUCH_BAND
+  const blendOf = (from: Readonly<Record<string, number>>, to: Readonly<Record<string, number>>, u: number): Record<string, number> => {
+    const angles: Record<string, number> = {}
+    for (const name of names) angles[name] = (from[name] ?? 0) * (1 - u) + (to[name] ?? 0) * u
+    return angles
+  }
+  const startOf = (key: SolvedKey): Record<string, number> => {
+    const start: Record<string, number> = {}
+    for (const name of ROLL_BETWEEN_FREE) {
+      const [joint, axis] = name.split('.') as [string, string]
+      const value = key.angles[name] ?? key.angles[`${joint}L.${axis}`]
+      if (value !== undefined) start[name] = value
+    }
+    return start
+  }
+  const solveAt = (u: number, near: SolvedKey | null): SolvedKey => {
+    const angles = blendOf(a.angles, b.angles, u)
+    const spec: GroundKeySpec = {
+      angles,
+      free: [...ROLL_BETWEEN_FREE, 'root.x', 'root.z'],
+      touch: [ROLL_SUPPORT],
+      place: [{ parts: ['head'], above: clearance }],
+      // the spine only rounds further than the blend (a back straightened to lift the head off the floor is not a roll)
+      bounds: { 'lumbar.flexion': [angles['lumbar.flexion'] ?? 0, 90], 'thoracic.flexion': [angles['thoracic.flexion'] ?? 0, 90] },
+    }
+    // from the blend (the search stays near it); where that leaves the head down, from the in-between next to it, then from the spread of starts
+    let key = solveGroundKey(volume, spec, 120, true)
+    if (!clear(key) && near) key = solveGroundKey(volume, { ...spec, start: startOf(near) }, 120, true)
+    if (!clear(key)) key = solveGroundKey(volume, spec)
+    return key
+  }
+  const out: { u: number; key: SolvedKey }[] = []
+  let near: SolvedKey | null = null
+  for (let s = 1; s < steps; s++) {
+    const key = solveAt(s / steps, near)
+    out.push({ u: s / steps, key })
+    near = key
+  }
+  // half way between two neighbours (the postures at the ends included) whose blend lowers the head under the clearance: one more, solved from the nearer of the two
+  const posed = createPosedSkeleton(skeleton)
+  for (let depth = 0; depth < 2; depth++) {
+    const all = [{ u: 0, key: a }, ...out, { u: 1, key: b }]
+    for (let i = 0; i + 1 < all.length; i++) {
+      const [left, right] = [all[i]!, all[i + 1]!]
+      poseSkeleton(skeleton, declaredPose(skeleton, blendOf(left.key.angles, right.key.angles, 0.5)), posed, false)
+      groundBody(volume, posed)
+      if (headOf(posed) >= clearance - TOUCH_BAND) continue
+      const u = (left.u + right.u) / 2
+      out.push({ u, key: solveAt(u, left.u > 0 ? left.key : right.key) })
+    }
+    out.sort((x, y) => x.u - y.u)
+  }
+  return out
 }
 
 /**
@@ -695,6 +791,12 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
     }
     return { keys: out, at }
   }
+  /** A forward or backward roll from the key before to `solved` (`flexionRollBetweens`, the same in-betweens both ways), each in-between placed over the floor as the posture keys are (`rollPlace`). */
+  const flexionRollKeys = (solved: Solved, t0: number, span: number, posture: GroundPostureId): GroundSequenceKey[] =>
+    flexionRollBetweens(skeleton, previous!.id, previous!.solved, posture, solved).map(({ u, key: between }) => {
+      const [dx, dz] = rollPlace({ ...between, variant: 0, met: true }, 'flexion')
+      return { t: t0 + span * u, angles: between.angles, root: [between.root[0] + dx, between.root[1], between.root[2] + dz] as const, posture, holdUntil: 0, anchor: null, anchorAt: [0, 0] as const, through: true, between: true, dynamic: true }
+    })
   for (const k of keys) {
     const solved = ground.posture(k.posture)
     let anchor: Int32Array | null = null
@@ -736,6 +838,7 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
       out.push(...roll.keys)
       rolled = [roll.at[0] - solved.root[0], roll.at[1] - solved.root[2]]
     }
+    if (previous && span > 0 && k.roll === 'flexion') out.push(...flexionRollKeys(solved, t, span, k.posture))
     const [dx, dz]: [number, number] = k.returns && previous ? [at[0] - solved.root[0], at[1] - solved.root[2]] : rolled ? rolled : k.roll === 'flexion' && previous ? rollPlace(solved, k.roll) : place(solved, anchor, anchorAt)
     t += span
     const root = [solved.root[0] + dx, solved.root[1], solved.root[2] + dz] as const

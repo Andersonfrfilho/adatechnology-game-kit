@@ -37,18 +37,18 @@ describe.each(BODIES)('the roll over the shoulders of "%s"', (_name, skeleton) =
  * The whole clip, not only its keys (review 2026-12-20: the keys held and the frames between them did not): every frame of the forward and the backward roll, sampled at 60 a second and placed on the floor
  * as the player does (`placeGroundFrame`), has the head above the floor (`HEAD_FLOOR`, a share of the stature).
  *
- * DEBT (`it.fails` below, red on purpose): between the keys `roll_tuck` and `roll_shoulders` (the body upside down: the pelvis goes from 98 to 179 degrees of flexion in 0.2 s) the head is the lowest
- * point and `groundBody` puts it ON the floor, for 0.2 s (man, child 6 and 10, forward and backward roll: 0.0 cm at 2.08 s of the forward one). The keys hold (above); the frames the blend of the keys
- * passes through do not. The fix is in-between keys for the forward roll as `rollKeys` makes them for the sideways one, solved with the head clear (the rounded back carrying the weight on the shoulders),
- * which `roll_tuck` to `roll_back` do not have (the flexion rolls are blended, not solved). Taken out when they are: this test then passes and `it.fails` turns it red.
+ * Between the keys `roll_tuck` and `roll_shoulders` (the body upside down: the pelvis goes from 98 to 179 degrees of flexion in 0.2 s) the blend of the keys put the head ON the floor for 0.2 s (man,
+ * child 6 and 10, forward and backward: 0.0 cm). The flexion rolls now get in-between keys solved with the head clear (`flexionRollBetweens` of `ground/clips.ts`: the spine at least as rounded as
+ * the blend, the hands, the shoulders and the back carrying the weight), one every 5 degrees of the joint that turns most; the lowest the head goes is 2.7 to 4.5 cm (2026-12-20), so the floor of
+ * 1.8 % of the stature (2.1 cm for the child of 6, 3.2 for the man) holds every body.
  */
-const HEAD_FLOOR = 0
+const HEAD_FLOOR = 0.018
 
 describe.each(BODIES)('the head along the whole roll of "%s"', (_name, skeleton) => {
   const ground = groundOf(skeleton)
   const head = GROUND_PARTS.indexOf('head')
   for (const id of ['roll_forward', 'roll_backward'] as const) {
-    it.fails(`${id}: the head is above the floor in every frame`, () => {
+    it(`${id}: the head is above the floor in every frame`, () => {
       const animation = groundAnimationsOf(skeleton).find((candidate) => candidate.id === id)!
       const compiled = compileSequence(skeleton, animation)
       const pose = createPose(skeleton)
