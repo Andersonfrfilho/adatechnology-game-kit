@@ -293,8 +293,11 @@ export interface ModuleArea {
  * left; absent is the right, the hand of a tool held alone. A `tool` event with `hand: 'L'` puts the left hand's tool in it, and one with an empty `weapon` lets the left hand go. Hosts emit what they support; modules ignore what they do not need. The
  * names are of a tool's cycle, not of a firearm: a nail gun, a chainsaw or a hose has modes, faults and a safety too.
  */
-/** Seconds from the start of a blow at which its strike starts, its impact lands and its recovery begins: the events of the body clip it plays (`clipPhases` of game-characters-people). */
-export type BlowPhases = { readonly strike: number; readonly impact: number; readonly recover: number }
+/**
+ * Seconds from the start of a blow at which its strike starts, its impact lands and its recovery begins: the events of the body clip it plays (`clipPhases` of game-characters-people);
+ * `end`, when the body knows it, the second it is back on its guard (the clip's end), which a fighter's next blow chains from (`createStrikeChain` of game-player).
+ */
+export type BlowPhases = { readonly strike: number; readonly impact: number; readonly recover: number; readonly end?: number }
 
 /** Whose arms a reach is tried on (`ModuleHost.trialReach`): the ones drawn in the view, or the body's. */
 export type ReachTrialOf = 'drawn' | 'body'

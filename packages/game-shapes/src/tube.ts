@@ -1604,7 +1604,8 @@ export function tubeNearReader(tube: TubeShape, gaps: TubeGaps | undefined, befo
   const grid = hi > lo ? stretchGrid(f, lo, hi) : null
   const prior = before ? nearStates.get(before) : undefined
   const state: NearState = { f, grid, kept: prior && grid ? carried(before!.tube, prior, tube, grid) : null, st: null }
-  // (what `before` kept is this reader's now, or no one's: one reader of a tube holds what was read of it)
+  // (what `before` kept is this reader's now, or no one's: one reader of a tube holds what was read of it. Safe: `tubeReaderOf` swaps the reader for this one, so `before`
+  // is no longer asked; if it were, it would read again, lazily, as a fresh one: only slower, the same triangles)
   if (prior) {
     prior.kept = null
     prior.st = null
