@@ -98,3 +98,52 @@ Rodada B extra (pole-mg, par 5, sem A válido, fora da tabela): soma 57671.9 ms,
 - **RPG (5 pares): pior quadro 138 ms → 74 ms; quadros acima de 100 ms: 3 → 0.** Os três maiores módulos do pior quadro (`worstFrames`, par 3): A `vfxSim` 87,6, `joltStep` 18,2, `renderCpu` 9,9 ms; B `joltStep` 27,7, `groundFallback` 15,7, `renderCpu` 10,4 ms. Neste cenário e GPU o RPG não reproduz os ~2,3 s relatados antes (Intel integrado, Jolt single). Na soma dos 660 quadros, `vfxSim` e `readBack` caem (−523 e −245 ms), mas o total dos quadros: **sem diferença mensurável** (as faixas se sobrepõem; ganho abaixo de 3 ms por quadro exigiria carga < 1,5, e a medição foi com carga < 3).
 - A dispersão de `joltStep` (A 673 a 1147 ms no RPG) mostra o ruído entre sessões.
 - Não medido: 4x de estrangulamento; sem base (`ROOM_EXPLOSION_BASE`): os cenários `pole-*` são opt-in e não bloqueiam. `pole-*+storm` ignora o clima (o aviso sai na régua).
+
+## Regressão do `pole-mg` depois do #960: o leitor do tubo pedido (`perf/leitor-tubo`)
+
+O #960 fez o tiro ler o tubo pedido perto do raio (`tubeArraysNear`) em vez de montá-lo. Cada leitura inundava de novo as lascas inteiras do trecho quebrado
+(`askedStretch`: `flatBefore` → `flakeOf`, e por `passTo` as da outra face): ~790 leituras por rodada, ~41 ms cada, e `destrEvents` foi de ~2,2 s a ~29 s (bisect de
+outra sessão, sem par alternado: indicativo).
+
+**Correção (game-shapes):** `tubeNearReader(tube, gaps, before?)` guarda o que leu (pontos, triângulos inteiros, tamanho de cada pedaço de lasca, lascas) entre as
+leituras do mesmo pedido; o leitor do pedido seguinte da mesma malha herda tudo o que as crateras e furos novos não alcançam (1,35 do raio da cratera; o alcance da
+casca de um furo e da parede) e só refaz a vizinhança deles. Os bytes são os do cálculo do zero (`tube-reader.test.ts`, `Object.is`). Em `game-destruction-three`,
+`raycastTubeAsked` e `askedAround` leem pelo leitor da malha (`MeshVis.tubeReader`), solto em `forgetTube` (malha restaurada ou descartada, §8).
+
+**Medição.** Régua `tools/gpu/room-explosion.mjs`, cenário `pole-mg`, `FRAME_PARTS=1`, modo de prazo, 1x, pacejado, página servida `--isolate`, variante `page`, sob
+`flock perf-measure.lock`, carga de 1 min < 3 no início e < 4 no fim. A = `35e07eb8f` (a main na base do PR), B = `a179e7b27` (`perf/leitor-tubo`); `pageBuild` null nos JSON (a página de área não leva carimbo), o commit de cada
+lado vem do `build.log` (copiado em `medicoes/regressao-mg/`); cada lado num worktree próprio
+(`pnpm build`, `check:area room --room`, `check:area floorplan`). 3 pares alternados (A B B A A B). Modo de prazo nos quadros comuns; cada rajada é `room.use(1)`,
+60 passos num quadro, fora do prazo: custo relativo de CPU entre A e B, não quadro que o jogador vê. Arquivos em `medicoes/regressao-mg/` (JSON em gzip; `analyze.mjs` lê os
+JSON descompactados e o `queue.log`).
+
+pole-mg — n = A 3, B 3 (ms, mediana [mín–máx])
+
+| medida | A (main) | B (leitor do tubo) | B−A |
+|---|---|---|---|
+| **destrEvents (soma)** | 30645.9 [28830.8–30958.7] | 4185.8 [4184.9–4224.9] | -26460.1 |
+| **soma das rajadas e quadros** | 43319.4 [41962.2–43742.4] | 15238.7 [14639.9–15455.8] | -28080.8 |
+| **pior rajada de 1 s** | 14908.4 [13318.6–14983.8] | 2731 [2726.5–2840.7] | -12177.3 |
+| destrEvents na pior rajada | 13062.8 [11447.9–13118.9] | 1414.9 [1413.7–1426.1] | -11647.9 |
+| update | 41819.2 [40105.3–42261] | 14208.7 [13576.2–14397.1] | -27610.5 |
+| pt:world | 51.2 [51.2–53] | 50.6 [49–50.7] | -0.6 |
+| pt:fragments | 547 [543.7–555.7] | 551.8 [537.9–556.4] | 4.8 |
+| pt:destrOwn | 24.1 [17.5–25.7] | 16.6 [16.3–17.8] | -7.4 |
+| pt:vfxSim | 3391.2 [3319.4–3465.8] | 3395.4 [3387.4–3419.3] | 4.2 |
+| pt:vfxLayers | 135.6 [135.2–136.6] | 138.3 [137.7–138.6] | 2.7 |
+| pt:audio | 272 [270.2–274.6] | 250.1 [249.6–253.4] | -21.8 |
+| pt:modules | 229.7 [229.6–233.8] | 225.2 [224.9–235.2] | -4.5 |
+| pt:matrices | 239.9 [238.1–241.1] | 238.2 [237–245.2] | -1.7 |
+| pt:stagesOut | 40.2 [32.6–40.9] | 33 [32.4–34.2] | -7.2 |
+| pt:action | 2756.9 [2754.2–2767.9] | 1426 [1409.5–1441.4] | -1330.9 |
+| pt:sysInput | 24.1 [22.8–26] | 21.5 [21.1–21.7] | -2.6 |
+| pt:sysPresent | 49.3 [49.1–50.3] | 47.6 [47.3–48.3] | -1.7 |
+| pt:sysOther | 26.2 [25.5–26.7] | 25.2 [24.8–25.5] | -1 |
+| pt:queues | 2274.2 [2188.5–2362] | 2354.8 [1815.5–2592.8] | 80.6 |
+
+Carga 1 min (início→fim): A 1:2.57→1.94 4:1.69→1.52 5:1.52→1.85; B 2:1.94→1.94 3:1.94→1.69 6:1.85→1.83
+pageSha256 A 54d87b475d79, B 2c2c0d8982e8; GPU ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5070 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)
+
+`destrEvents` cai de 30,6 s para 4,2 s (−86%), a pior rajada de 14,9 s para 2,7 s. Antes do #960 eram ~2,2 s de `destrEvents` e ~19,3 s de `update` (indicativo, de
+outra sessão, sem par alternado): o leitor fica acima no primeiro e abaixo no segundo (14,2 s), porque o tubo continua sem ser montado no quadro. O que resta no leitor é o desenho das células perto
+de cada raio e a nova inundação das lascas grandes que a cratera nova toca (as do mesmo campo de crateras); não medido à parte nesta rodada.

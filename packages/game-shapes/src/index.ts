@@ -55,5 +55,5 @@ export { applyStencil, catmullClarkStep, packStencil, refineGrid, unpackStencil 
 export type { CatmullClarkStep, PackedStencil, Stencil } from './subdivision'
 export { catmullClarkLimit } from './limit'
 export type { CatmullClarkLimit } from './limit'
-export { tubeArrays, tubeArraysNear } from './tube'
-export type { TubeArrays, TubeCrater, TubeData, TubeGaps, TubeHole, TubeShape } from './tube'
+export { tubeArrays, tubeArraysNear, tubeNearReader } from './tube'
+export type { TubeArrays, TubeCrater, TubeData, TubeGaps, TubeHole, TubeNearReader, TubeShape } from './tube'
