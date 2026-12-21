@@ -4524,7 +4524,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       position: player.position,
       yaw: player.yaw,
       pitch: player.pitch,
-      crouching: false,
+      crouching: crouchForced || player.crouching,
       speed: player.speed,
       running: player.running,
       radius: PLAYER_RADIUS,

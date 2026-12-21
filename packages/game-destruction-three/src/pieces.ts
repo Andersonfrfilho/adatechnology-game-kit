@@ -208,6 +208,8 @@ interface Solid {
   half: Vec3
   /** Radius of the box around its centre: a point farther than it on the ground plane misses it. */
   r: number
+  /** The cells of the grid it was put in by `gridSurfaces` (x from, x to, z from, z to): when its circle covers others, the grid is stale. */
+  readonly g: [number, number, number, number]
 }
 
 /** How far a box reaches from its centre along the world axis `k` (a function of the module: a closure made per call was made per pair per update). */
@@ -309,6 +311,8 @@ export class PieceSystem {
   /** `solids` and `surfaces` must be written again from the list: a piece came, went, or changed its parts. */
   private layoutDirty = true
   private reshaped = false
+  /** A surface's circle now covers other cells than the ones the grid put it in (`gridMoved`): `gridSurfaces` is needed. Pieces that move inside their cells leave the grid as it is. */
+  private gridStale = false
   /** The time each piece was made (`keepFar`: how old it is). */
   private readonly bornAt = new WeakMap<PieceBody, number>()
   private keptAt = -Infinity
@@ -1006,9 +1010,10 @@ export class PieceSystem {
     // its elements twice and the surfaces anew for each (90 MB in 200 updates of the debris bench, most of the collector's pauses)
     this.measures++
     this.reshaped = this.layoutDirty
+    this.gridStale = false
     this.awake.walk(this.measureAwake)
     if (this.reshaped) this.writeLayout()
-    else if (this.awake.items.length > 0) this.gridSurfaces()
+    else if (this.gridStale) this.gridSurfaces()
     this.awake.settle(this.isSettled)
   }
 
@@ -1037,6 +1042,18 @@ export class PieceSystem {
       if (rec.list.length !== 1) rec.list.length = 1
     } else this.measureParts(rec, parts)
     if (rec.from !== from || rec.list.length !== count || rec.list[0] !== first) this.reshaped = true
+    else if (!this.gridStale) for (const one of rec.list) if (this.gridMoved(one)) this.gridStale = true
+  }
+
+  /** Whether the circle of `one` covers other cells than the ones `gridSurfaces` put it in (the lists hold the boxes themselves, so a move inside the cells is read as it is). */
+  private gridMoved(one: Solid): boolean {
+    const g = one.g
+    return (
+      Math.floor((one.c[0] - one.r) / SURFACE_CELL) !== g[0] ||
+      Math.floor((one.c[0] + one.r) / SURFACE_CELL) !== g[1] ||
+      Math.floor((one.c[2] - one.r) / SURFACE_CELL) !== g[2] ||
+      Math.floor((one.c[2] + one.r) / SURFACE_CELL) !== g[3]
+    )
   }
 
   /** `solids`, `surfaces` and the maps by body written from the pieces' records, in the order of the list. */
@@ -1067,7 +1084,7 @@ export class PieceSystem {
   private measured(body: PieceBody): MeasuredBody {
     let rec = this.records.get(body)
     if (!rec) {
-      rec = { whole: { body, c: [0, 0, 0], e: new Array<number>(16).fill(0), half: body.halfExtents, r: 0 }, parts: [], from: undefined, squares: [], list: [], stamp: 0 }
+      rec = { whole: { body, c: [0, 0, 0], e: new Array<number>(16).fill(0), half: body.halfExtents, r: 0, g: [0, 0, 0, 0] }, parts: [], from: undefined, squares: [], list: [], stamp: 0 }
       this.records.set(body, rec)
     }
     return rec
@@ -1079,7 +1096,7 @@ export class PieceSystem {
     if (rec.from !== parts) {
       rec.from = parts
       rec.squares = parts.map(squareBoxOf)
-      rec.parts = parts.map(() => ({ body: w.body, c: [0, 0, 0], e: w.e, half: w.half, r: 0 }))
+      rec.parts = parts.map(() => ({ body: w.body, c: [0, 0, 0], e: w.e, half: w.half, r: 0, g: [0, 0, 0, 0] }))
     }
     const e = w.e
     for (let i = 0; i < rec.parts.length; i++) {
@@ -1100,6 +1117,7 @@ export class PieceSystem {
    * count at the end: emptied and pushed again, every list was made anew each measure (31 MB in 200 updates of the debris bench).
    */
   private gridSurfaces(): void {
+    this.gridStale = false
     this.cellCounts.fill(0)
     this.wideSurfaces.length = 0
     for (const one of this.surfaces) {
@@ -1107,6 +1125,10 @@ export class PieceSystem {
       const x1 = Math.floor((one.c[0] + one.r) / SURFACE_CELL)
       const z0 = Math.floor((one.c[2] - one.r) / SURFACE_CELL)
       const z1 = Math.floor((one.c[2] + one.r) / SURFACE_CELL)
+      one.g[0] = x0
+      one.g[1] = x1
+      one.g[2] = z0
+      one.g[3] = z1
       if (x1 - x0 > SURFACE_CELLS_ACROSS || z1 - z0 > SURFACE_CELLS_ACROSS) {
         this.wideSurfaces.push(one)
         continue

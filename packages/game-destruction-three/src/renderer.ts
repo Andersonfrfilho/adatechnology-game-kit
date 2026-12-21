@@ -76,6 +76,8 @@ const COLLAPSE_CLOUD_KG = 1000
 /** Colour of bare rebar (the cages' material) and of a bar that came down; the steel of a bar weighs this much per cubic metre when the catalogue has no steel. */
 const REBAR_COLOR = 0x74665c
 const STEEL_DENSITY = 7850
+/** Kinds of host material the warm-up draws painted (vertex colours on): a world has a handful, a cap keeps a catalogue of hundreds from drawing hundreds of probes. */
+const MAX_PAINTED_PROBES = 32
 /** Kilograms a cubic metre of a lump of concrete a bar held, when the catalogue has no density for the part's material. */
 const CONCRETE_DENSITY = 2400
 /** Metres around a unit that came out within which its decals go too: the plaster over it and the ragged edge that breaks with it. */
@@ -2662,7 +2664,7 @@ class Renderer implements DestructionRenderer {
     const at = this.markedPoint(ev, b, ev.worldPoint)
     // the exit is found on the wall as it is drawn now: a tube still waiting in this batch for the gaps asked of it is not built for it (the gaps that wait are this
     // round's on the face it went in by; a burst of 30 rounds gives the very craters it gave when the tube was built first, tube-hole.test.ts). One of an earlier batch
-    // still in a worker is drawn first (`drawnExit`): the exit does not depend on when the worker answers
+    // still in a worker is read as asked (`drawnExit`): the exit does not depend on when the worker answers
     const exit = ev.exitPoint ? this.drawnExit(pv, at, this.markedPoint(ev, b, ev.exitPoint)) : undefined
     const round: RoundOfHole = { through: ev.hole.through, ...(ev.direction ? { direction: ev.direction } : {}), ...(ev.energyLeft === undefined ? {} : { energy: ev.energyLeft }) }
     // a part drawn as a tube (a spun pole) takes the round as a crater in its wall where it went in and a wider scab where it came out, not a mark on its face
@@ -2724,9 +2726,8 @@ class Renderer implements DestructionRenderer {
     const far = Math.hypot(dx, dy, dz)
     if (far < 1e-6 || pv.meshes.some((mv) => (!!mv.host && !mv.loose) || this.visuals.drawnElsewhere(mv))) return exit
     const direction: Vec3 = [dx / far, dy / far, dz / far]
-    // the tubes of earlier batches still in a worker are drawn first: the exit is then read on the wall it is read on with no worker, whenever the worker answers
-    this.visuals.settleTubeJobs(pv.meshes)
-    const hit = this.visuals.traceMeshes(pv.meshes.filter((mv) => this.visuals.shown(mv)), { origin: exit, direction, near: 0, far })
+    // a tube of an earlier batch still in a worker is read as it is asked, near the ray, not built (`Visuals.traceMeshes`): the exit is the one read with no worker
+    const hit = this.visuals.traceMeshes(pv.meshes.filter((mv) => this.visuals.shown(mv)), { origin: exit, direction, near: 0, far }, false)
     return hit ? [exit[0] + direction[0] * hit.distance, exit[1] + direction[1] * hit.distance, exit[2] + direction[2] * hit.distance] : exit
   }
 
@@ -3706,9 +3707,8 @@ class Renderer implements DestructionRenderer {
     if (!pv || pv.meshes.length === 0 || pv.meshes.some((mv) => (!!mv.host && !mv.loose) || this.visuals.drawnElsewhere(mv))) return undefined
     const shown = pv.meshes.filter((mv) => this.visuals.shown(mv))
     if (shown.length === 0) return undefined
-    // the world reads the faces as they are asked, whenever a worker answers: a tube not drawn yet is built here first (the same bytes)
-    this.visuals.flushTubes(shown)
-    return this.visuals.traceMeshes(shown, query)
+    // the world reads the faces as they are asked, whenever a worker answers: a tube not drawn yet is read near the ray, not built (`Visuals.traceMeshes`)
+    return this.visuals.traceMeshes(shown, query, true)
   }
 
   /** The piece of a group split off hangs on its hinge (`hingeOf`), when it had one; on a plastic hinge it leans against the moment of the steel, which the `yield` events update. */
@@ -5446,7 +5446,7 @@ class Renderer implements DestructionRenderer {
   }
 
   // The last warm-up keeps its materials until the next one: a material that does not use lights keeps the program of the lights it was first drawn with, so each warm-up needs materials of its own.
-  private warmProbes: { readonly group: THREE_NS.Group; readonly geometry: THREE_NS.BufferGeometry; readonly materials: THREE_NS.Material[] } | undefined
+  private warmProbes: { readonly group: THREE_NS.Group; readonly geometry: readonly THREE_NS.BufferGeometry[]; readonly materials: THREE_NS.Material[] } | undefined
 
   warmUpProbes(): WarmUpProbes {
     this.releaseWarmProbes()
@@ -5454,18 +5454,60 @@ class Renderer implements DestructionRenderer {
     const T = this.THREE
     const geometry = new T.BufferGeometry()
     geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(6), 3))
-    const materials = [kit.discMaterial().clone(), kit.patchMaterial(0x808080).clone(), kit.lineMaterial(0x000000).clone()]
+    // the tear a round opens in a cloth cover is drawn with vertex colours (`tearDecal`): its own program, with no uv
+    const tearGeometry = new T.BufferGeometry()
+    tearGeometry.setAttribute('position', new T.BufferAttribute(new Float32Array(9), 3))
+    tearGeometry.setAttribute('color', new T.BufferAttribute(new Float32Array(9), 3))
+    // a merged host mesh painted by heat or char gets its own copy of the host's material with `vertexColors` on (`visual.ts`, `ensureColors`): one probe per kind of material the
+    // bound hosts have (a map, DoubleSide, a transparent or flat-shaded one are other programs), and a plain lit one for a world that bound none yet
+    const paintedGeometry = new T.BufferGeometry()
+    for (const name of ['position', 'normal', 'color']) paintedGeometry.setAttribute(name, new T.BufferAttribute(new Float32Array(9), 3))
+    paintedGeometry.setAttribute('uv', new T.BufferAttribute(new Float32Array(6), 2))
+    const painted = this.paintedHostMaterials()
+    const materials = [kit.discMaterial().clone(), kit.patchMaterial(0x808080).clone(), kit.lineMaterial(0x000000).clone(), kit.tearMaterial().clone(), ...painted.map((each) => each.material)]
     const group = new T.Group()
-    group.add(new T.Mesh(kit.discGeometry(), materials[0]), new T.Mesh(kit.discGeometry(), materials[1]), new T.LineSegments(geometry, materials[2] as THREE_NS.LineBasicMaterial))
+    group.add(new T.Mesh(kit.discGeometry(), materials[0]), new T.Mesh(kit.discGeometry(), materials[1]), new T.LineSegments(geometry, materials[2] as THREE_NS.LineBasicMaterial), new T.Mesh(tearGeometry, materials[3]))
+    for (const { material, cast, receive } of painted) {
+      const mesh = new T.Mesh(paintedGeometry, material)
+      mesh.castShadow = cast
+      mesh.receiveShadow = receive
+      group.add(mesh)
+    }
     group.add(...this.fragments.warmMeshes())
     for (const probe of group.children) probe.frustumCulled = false
-    this.warmProbes = { group, geometry, materials }
+    this.warmProbes = { group, geometry: [geometry, tearGeometry, paintedGeometry], materials }
     return { group, dispose: () => {} }
+  }
+
+  /** A clone with `vertexColors` on of each kind of material the bound hosts are drawn with (by what makes another program), and whether such a mesh casts and receives shadows. */
+  private paintedHostMaterials(): Array<{ material: THREE_NS.Material; cast: boolean; receive: boolean }> {
+    const kinds = new Map<string, { material: THREE_NS.Material; cast: boolean; receive: boolean }>()
+    for (const bound of this.bounds.values()) {
+      bound.root.traverse((object) => {
+        const mesh = object as THREE_NS.Mesh
+        if (mesh.isMesh !== true || (mesh as THREE_NS.InstancedMesh).isInstancedMesh === true || (mesh as THREE_NS.SkinnedMesh).isSkinnedMesh === true) return
+        for (const source of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+          const lit = source as THREE_NS.MeshStandardMaterial
+          if (!('vertexColors' in lit) || kinds.size >= MAX_PAINTED_PROBES) continue
+          // everything that makes another program: the kind, the state, each texture slot that is filled (`...Map`: map, normal, roughness, emissive, ao, bump...), the fog, the defines and the host's own key
+          const maps = Object.keys(lit).filter((name) => name.endsWith('Map') && (lit as unknown as Record<string, unknown>)[name]).sort()
+          const extras = [lit.map ? 'map' : '', lit.aoMap ? 'ao' : '', lit.lightMap ? 'light' : ''].join()
+          const defines = Object.entries((lit as { defines?: Record<string, unknown> }).defines ?? {}).map(([name, value]) => `${name}=${String(value)}`).sort().join(',')
+          const key = [lit.type, lit.side, lit.transparent, lit.flatShading, lit.alphaTest > 0, lit.depthWrite, lit.fog, maps.join(), extras, defines, lit.customProgramCacheKey(), mesh.castShadow, mesh.receiveShadow].join('|')
+          if (kinds.has(key)) continue
+          const material = lit.clone()
+          material.vertexColors = true
+          kinds.set(key, { material, cast: mesh.castShadow, receive: mesh.receiveShadow })
+        }
+      })
+    }
+    if (kinds.size === 0) kinds.set('plain', { material: new this.THREE.MeshStandardMaterial({ vertexColors: true }), cast: true, receive: true })
+    return [...kinds.values()]
   }
 
   private releaseWarmProbes(): void {
     if (!this.warmProbes) return
-    this.warmProbes.geometry.dispose()
+    for (const geometry of this.warmProbes.geometry) geometry.dispose()
     for (const material of this.warmProbes.materials) material.dispose()
     this.warmProbes = undefined
   }

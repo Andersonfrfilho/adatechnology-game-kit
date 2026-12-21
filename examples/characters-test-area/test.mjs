@@ -157,3 +157,11 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_DEFAULT_BODY) await import(
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_BODY_VIEWS) await import('./body-views.mjs')
 // the player body's sideways gaits (side step, side run, diagonal, backwards), in shots/side
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_SIDE) await import('./side.mjs')
+// the weak points of the fight (defence by reading, early dodge, aim cone, pain hand, roundhouse hip, pivot pelvis), first and third person, in .omc/pontos-fracos
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_PONTOS_FRACOS) await import('./pontos-fracos.mjs')
+// the street crowd drawn on the GPU (baked skinning, instanced bones): the step time and draw calls by crowd size, in .omc/hordas-gpu
+// here only the prints: the perf phase re-runs itself under the machine's measure lock and exits, so it is run by hand (HORDAS_PHASES=perf node hordas-gpu.mjs)
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_HORDAS_GPU) {
+  process.env.HORDAS_PHASES ??= 'bake,compare,crouch,rua'
+  await import('./hordas-gpu.mjs')
+}
