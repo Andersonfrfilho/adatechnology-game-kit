@@ -19,6 +19,12 @@ test('a round counts only on a quiet machine, the integrated GPU and an isolated
   assert.match(invalidReasonsOf({ loadStart: 1, loadEnd: 1, gpu: { renderer: 'SwiftShader', tier: 'integrated' }, isolated: false, errors: ['x'] }, { ...LIMITS, anyGpu: true }).join(';'), /software.*isolamento.*erro/)
 })
 
+test('a round with any frame out of the budget deadline mode is invalid', () => {
+  const round = { loadStart: 1, loadEnd: 1, gpu: INTEL, isolated: true, errors: [] }
+  assert.deepEqual(invalidReasonsOf({ ...round, frames: [{ mode: 'deadline' }, { mode: 'deadline' }] }, LIMITS), [])
+  assert.match(invalidReasonsOf({ ...round, frames: [{ mode: 'deadline' }, { mode: 'quota' }] }, LIMITS).join(';'), /1 quadro\(s\) fora do modo deadline/)
+})
+
 /** @param {number} frame @param {number} ms @param {Record<string, number>} [systems] @param {string[]} [actions] @returns {import('../stress-scene.mjs').StressFrame} */
 const frameOf = (frame, ms, systems = {}, actions = []) => ({ frame, t: frame / 30, ms, systems, queues: /** @type {Record<string, number>} */ (frame === 2 ? { 'queue:destruction.tubes': 3 } : {}), substeps: 2, droppedSeconds: 0, calls: 100 + frame, triangles: 1000, particles: frame, pieces: 0, fragments: 0, decals: 0, bodies: 10, activeBodies: 1, zombies: 2000, alive: true, px: 0, pz: 0, actions })
 

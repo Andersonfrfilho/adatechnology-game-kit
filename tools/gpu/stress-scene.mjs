@@ -36,6 +36,8 @@ import { flockExists, lockDecision, rerunUnderLock, waitForQuietMachine } from '
 /** The groups of systems a frame is told in (`STRESS_SYSTEMS` of examples/reference-district/src/test/stress.ts, same order). */
 export const SYSTEM_GROUPS = ['desenho', 'fisica', 'destruicao', 'mundo', 'hordaIA', 'hordaDesenho', 'jogador', 'casasClima', 'ruaRedes', 'tiros', 'outros']
 export const LONG_FRAME_MS = 100
+/** The mode of the frame budget the game runs in (`GAME_BUDGET_MODE` of examples/reference-district/src/test/stress.ts). */
+export const GAME_BUDGET_MODE = 'deadline'
 /** The row of what no system nor queue holds in a frame (GPU and display wait, GC, the browser). */
 export const OUTSIDE = 'foraDosSistemas'
 export const TRACE_CATEGORIES = ['devtools.timeline', 'blink.user_timing', 'v8.execute', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'disabled-by-default-v8.cpu_profiler', 'gpu']
@@ -44,8 +46,8 @@ export const TRACE_CATEGORIES = ['devtools.timeline', 'blink.user_timing', 'v8.e
 export const percentileOf = (sorted, share) => (sorted.length === 0 ? 0 : (sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(share * sorted.length) - 1))] ?? 0))
 
 /**
- * Whether a round counts: the load under the start and end limits, the integrated GPU (unless any is allowed), the page cross-origin isolated, the body alive to the end, no page error.
- * @param {{ loadStart: number, loadEnd: number, gpu: { renderer: string, tier: string }, isolated: boolean, errors: string[] }} round
+ * Whether a round counts: the load under the start and end limits, the integrated GPU (unless any is allowed), the page cross-origin isolated, every frame in the budget's deadline mode (the game's), no page error.
+ * @param {{ loadStart: number, loadEnd: number, gpu: { renderer: string, tier: string }, isolated: boolean, errors: string[], frames?: Array<{ mode?: string }> }} round
  * @param {{ startLoad: number, endLoad: number, anyGpu: boolean }} limits
  * @returns {string[]} the reasons it does not count (empty: it counts)
  */
@@ -57,11 +59,13 @@ export const invalidReasonsOf = (round, limits) => {
   else if (!limits.anyGpu && round.gpu.tier !== 'integrated') reasons.push(`GPU ${round.gpu.tier} (${round.gpu.renderer}): o piso é a integrada`)
   if (!round.isolated) reasons.push('página sem isolamento entre origens')
   if (round.errors.length > 0) reasons.push(`${round.errors.length} erro(s) na página`)
+  const outOfDeadline = (round.frames ?? []).filter((frame) => frame.mode !== GAME_BUDGET_MODE).length
+  if (outOfDeadline > 0) reasons.push(`${outOfDeadline} quadro(s) fora do modo ${GAME_BUDGET_MODE} do orçamento (o do jogo)`)
   return reasons
 }
 
 /**
- * @typedef {{ frame: number, t: number, ms: number, systems: Record<string, number>, queues: Record<string, number>, substeps: number, droppedSeconds: number, calls: number, triangles: number, particles: number, pieces: number, fragments: number, decals: number, bodies: number, activeBodies: number, zombies: number, alive: boolean, px: number, pz: number, actions: string[] }} StressFrame
+ * @typedef {{ frame: number, t: number, ms: number, systems: Record<string, number>, queues: Record<string, number>, mode?: string, substeps: number, droppedSeconds: number, calls: number, triangles: number, particles: number, pieces: number, fragments: number, decals: number, bodies: number, activeBodies: number, zombies: number, alive: boolean, px: number, pz: number, actions: string[] }} StressFrame
  */
 
 /**
@@ -298,7 +302,7 @@ async function main() {
       await context.close()
       const summary = summaryOf(result.frames, limitMs)
       const phases = phaseSummariesOf(result.frames, plan?.phases ?? [], limitMs)
-      const invalid = invalidReasonsOf({ loadStart, loadEnd, gpu, isolated, errors }, limits)
+      const invalid = invalidReasonsOf({ loadStart, loadEnd, gpu, isolated, errors, frames: result.frames }, limits)
       if (quiet.busy) invalid.push('máquina ocupada (a espera pela carga acabou)')
       const traces = []
       if (trace && result.longMarks.length > 0) {

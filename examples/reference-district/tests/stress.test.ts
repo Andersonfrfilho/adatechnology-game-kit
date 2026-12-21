@@ -1,8 +1,10 @@
+import { createArsenal } from '@adatechnology/game-weapons'
 import { describe, expect, it } from 'vitest'
 
 import { DataError } from '../src/game/read'
 import { parsePageChoice } from '../src/test/scenario'
-import { STRESS_SYSTEMS, parseStressPlan, stressOptionsOf } from '../src/test/stress'
+import { STRESS_SYSTEMS, createStressDriver, parseStressPlan, stressOptionsOf } from '../src/test/stress'
+import type { StressHost, StressPlan } from '../src/test/stress'
 import { readJson, site } from './helpers'
 
 const short = parseStressPlan(readJson('recorte-1.stress.json'), 'curto')
@@ -56,5 +58,49 @@ describe('the stress scene (?cena=estresse)', () => {
 
   it('tells the time in the groups the ruler reads (tools/gpu/stress-scene.mjs SYSTEM_GROUPS)', () => {
     expect(STRESS_SYSTEMS).toEqual(['desenho', 'fisica', 'destruicao', 'mundo', 'hordaIA', 'hordaDesenho', 'jogador', 'casasClima', 'ruaRedes', 'tiros', 'outros'])
+  })
+})
+
+const STEP = 1 / 60
+
+/** Plays `seconds` of a case's script against a host that writes every call down (a horde that walks by the clock of the steps, a body that dies now and then), and returns the list. */
+function eventsOf(plan: StressPlan, seconds: number): string[] {
+  const events: string[] = []
+  let step = 0
+  const round = (value: number): string => value.toFixed(6)
+  const host: StressHost = {
+    handOf: () => [10 + step * 0.001, 1.55, 20],
+    pointOf: (to, height) => [to[0], height, to[1]],
+    nearestAgent: () => [100 + (step % 600) * 0.1, 40],
+    shoot: (origin, direction, energy, caliber) => void events.push(`${step} shot ${[...origin, ...direction].map(round).join(',')} ${round(energy)} ${caliber}`),
+    move: (move) => void events.push(`${step} move ${JSON.stringify(move)}`),
+    turn: () => undefined,
+    release: (zone, count) => void events.push(`${step} release ${zone} ${count}`),
+    blast: (action) => void events.push(`${step} ${action.kind} ${action.explosive} ${action.target.join(',')}`),
+    isAlive: () => step % 5000 !== 4999,
+    revive: () => void events.push(`${step} revive`),
+  }
+  const driver = createStressDriver(plan, host, createArsenal({ seed: plan.seed, locale: 'pt-BR' }), (action) => void events.push(`${step} begin ${plan.actions[action]?.label}`))
+  for (; step < seconds / STEP; step++) driver.step(STEP)
+  return events
+}
+
+describe('the stress script is deterministic', () => {
+  it('the short case, twice with the same seed, makes the same calls', () => {
+    const first = eventsOf(short, short.seconds)
+    expect(first.filter((event) => event.includes(' shot ')).length).toBeGreaterThan(0)
+    expect(first.filter((event) => event.includes(' begin ')).length).toBe(short.actions.length)
+    expect(eventsOf(short, short.seconds)).toEqual(first)
+  })
+
+  it('the first minutes of the long case (walk, shots at the horde, grenades, rockets), twice, make the same calls', () => {
+    const first = eventsOf(long, 160)
+    for (const kind of [' move ', ' shot ', ' detonate ', ' throw ']) expect(first.some((event) => event.includes(kind))).toBe(true)
+    expect(eventsOf(long, 160)).toEqual(first)
+  })
+
+  it('another seed changes the shots (the seed is what the script varies by)', () => {
+    const shots = (seed: number): string[] => eventsOf({ ...short, seed }, short.seconds).filter((event) => event.includes(' shot '))
+    expect(shots(short.seed + 1)).not.toEqual(shots(short.seed))
   })
 })

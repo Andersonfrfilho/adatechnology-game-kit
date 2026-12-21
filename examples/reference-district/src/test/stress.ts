@@ -1,6 +1,6 @@
 import type { Vec3 } from '@adatechnology/game-destruction'
 import { createArsenal } from '@adatechnology/game-weapons'
-import type { WeaponState } from '@adatechnology/game-weapons'
+import type { Arsenal, WeaponState } from '@adatechnology/game-weapons'
 import type { PlanPoint } from '@adatechnology/game-urban'
 
 import type { CameraChoice, District, DistrictOptions } from '../game/options'
@@ -178,6 +178,8 @@ export type StressFrame = {
   readonly systems: Readonly<Record<StressSystem, number>>
   /** Time of each deferred queue in this frame (`queue:<id>`, the change of its `spentMs`). */
   readonly queues: Readonly<Record<string, number>>
+  /** The budget's mode in this frame (`stats.budget.mode`): the ruler counts only the game's own, `deadline`. */
+  readonly mode: string
   readonly substeps: number
   readonly droppedSeconds: number
   readonly calls: number
@@ -218,9 +220,19 @@ export type StressRun = {
 
 /** A frame over this is marked in the page's timeline, for the trace the ruler keeps. */
 export const LONG_FRAME_MS = 100
+/** The mode the game's frame budget runs in; a frame in any other one makes the round invalid (the ruler reads `StressFrame.mode`). */
+export const GAME_BUDGET_MODE = 'deadline'
 const EYE_HEIGHT = 1.55
 const BETWEEN_PULLS_SECONDS = 0.4
 const RESERVE_ROUNDS = 300
+/** The most frames per second of simulation the log holds room for (the log is allocated once, before the measure; a frame past it is counted, not kept). */
+const LOG_FRAMES_PER_SECOND = 240
+const LOG_SLACK_FRAMES = 600
+/** Scheduler system ids the probe tells apart (the page has ~40; the ones past this share the last slot). */
+const MAX_SLOTS = 256
+const MAX_DEPTH = 64
+/** The counts of a frame, in the order the log writes them. */
+const COUNT_FIELDS = ['substeps', 'droppedSeconds', 'calls', 'triangles', 'particles', 'pieces', 'fragments', 'decals', 'bodies', 'activeBodies', 'zombies', 'px', 'pz'] as const
 
 const unit = (vector: Vec3): Vec3 => {
   const length = Math.hypot(vector[0], vector[1], vector[2]) || 1
@@ -230,89 +242,65 @@ const unit = (vector: Vec3): Vec3 => {
 type Gauges = { stats?: () => { fragments?: number; particles?: number; pieces?: number; decals?: number } }
 type Bodies = { world?: { bodyCount?: number; activeCount?: number } }
 
+/** What the script acts on: the page's body, horde and explosives in the game, anything that writes the calls down in a test. */
+export type StressHost = {
+  handOf(): Vec3
+  pointOf(to: readonly [number, number], height: number): Vec3
+  /** The live agent of the horde nearest the body, or null when none is left. */
+  nearestAgent(): PlanPoint | null
+  shoot(origin: Vec3, direction: Vec3, energy: number, caliber: number): void
+  /** Holds what the move names (`turn` is the driver's own). */
+  move(move: StressMove): void
+  /** Turns the view by `radians`. */
+  turn(radians: number): void
+  release(zone: string, count: number): void
+  blast(action: StressBlast & { readonly at: number; readonly label: string }): void
+  isAlive(): boolean
+  /** The body died: stand it up where it fell. */
+  revive(): void
+}
+
+export type StressDriver = {
+  /** Seconds of simulation since the start. */
+  readonly time: number
+  readonly done: boolean
+  readonly revives: number
+  /** One fixed step: the moves, releases and actions due, the guns held. */
+  step(dt: number): void
+}
+
 /**
- * Runs the stress scene's measure on the live page loop (the game's own frames, rAF-paced, the frame budget in its deadline mode). At its second of simulation each move holds the body's walk, view and
- * camera (`rig.held`, `rig.view`, `rig.setMode`: what the keys and the mouse hold in a game), each release brings the reserve of the horde in (`horde.release`), and each action fires through the SDK
- * (the arsenal's weapon into the destruction world, `createExplosives` for the charges and the grenades). A body that dies is stood up where it fell (`backToStart` and back to its spot), so the camera
- * stays the script's. Every frame is written down with the time of each scheduler system (`scheduler.systemProbe`, exclusive: a system's time does not hold another's).
+ * The script of a case, by the step: at its second of simulation each move holds the body's walk and view, each release brings the reserve in, each action begins (`onBegin` gets its index in the plan)
+ * and each gun fires through the SDK. It reads no clock and no random number besides the plan's seed (the arsenal's), so the same plan and seed give the same calls (`tests/stress.test.ts`).
  */
-export function startStress(district: District, plan: StressPlan): StressRun {
-  const { world, player: rig, horde } = district
-  const { scheduler } = world.frame
-  const arsenal = createArsenal({ seed: plan.seed, locale: 'pt-BR' })
-  const handOf = (): Vec3 => [rig.player.state.x, rig.player.state.y + EYE_HEIGHT, rig.player.state.z]
-  const pointOf = (to: readonly [number, number], height: number): Vec3 => [to[0], world.ground.at(to[0], to[1]) + height, to[1]]
-  const explosives = createExplosives({ district, arsenal, handOf, pointOf })
-  const frames: StressFrame[] = []
-  const longMarks: string[] = []
-  const totals = new Map<string, { ms: number; worst: number }>()
-  const pending: string[] = []
+export function createStressDriver(plan: StressPlan, host: StressHost, arsenal: Arsenal, onBegin: (action: number) => void): StressDriver {
   const firing: Array<{ readonly action: StressAction & StressFire; readonly gun: WeaponState; pulls: number; held: number; wait: number }> = []
-  let started = new Set<StressAction>()
-  let time = 0
-  let isDone = false
-  let begunNow: string[] = []
-  let turn = 0
-  let revives = 0
+  const started = new Set<StressAction>()
   const moves = [...plan.moves]
   const releases = [...plan.releases]
-
-  // exclusive time per system id: a system never runs inside another, but the probe is a stack all the same
-  const open: Array<{ id: string; at: number }> = []
-  let frameTimes = new Map<string, number>()
-  const probe: NonNullable<typeof scheduler.systemProbe> = {
-    enter(id) {
-      open.push({ id, at: performance.now() })
-    },
-    leave(id) {
-      const entry = open.pop()
-      if (!entry || entry.id !== id) return
-      const spent = performance.now() - entry.at
-      frameTimes.set(id, (frameTimes.get(id) ?? 0) + spent)
-      const outer = open[open.length - 1]
-      if (outer) outer.at += spent
-    },
-  }
-  const previousProbe = scheduler.systemProbe
-  scheduler.systemProbe = probe
-
-  /** The live agent of the horde nearest the body, or null when none is left. */
-  function nearestAgent(): PlanPoint | null {
-    const { store } = horde.crowd
-    const { x, z } = rig.player.state
-    let best: PlanPoint | null = null
-    let bestDistance = Infinity
-    for (let agent = 0; agent < store.n; agent++) {
-      if ((store.hp[agent] ?? 0) <= 0) continue
-      const distance = Math.hypot((store.x[agent] ?? 0) - x, (store.z[agent] ?? 0) - z)
-      if (distance < bestDistance) {
-        bestDistance = distance
-        best = [store.x[agent] ?? 0, store.z[agent] ?? 0]
-      }
-    }
-    return best
-  }
+  let time = 0
+  let isDone = false
+  let turn = 0
+  let revives = 0
 
   const aimAt = (target: PlanPoint, height: number): { origin: Vec3; direction: Vec3 } => {
-    const origin = handOf()
-    const to = pointOf(target, height)
+    const origin = host.handOf()
+    const to = host.pointOf(target, height)
     return { origin, direction: unit([to[0] - origin[0], to[1] - origin[1], to[2] - origin[2]]) }
   }
 
-  function begin(action: StressAction): void {
-    begunNow.push(action.label)
+  function begin(action: StressAction, index: number): void {
+    onBegin(index)
     if (action.kind === 'fire') {
       firing.push({ action, gun: arsenal.create(action.weapon, { reserve: RESERVE_ROUNDS }), pulls: 0, held: 0, wait: 0 })
       return
     }
-    const event = { at: action.at, explosive: action.explosive, to: action.target }
-    if (action.kind === 'detonate') explosives.place({ ...event, kind: 'detonate' }, frames.length)
-    else explosives.throwFrom({ ...event, kind: 'throw' }, frames.length)
+    host.blast(action)
   }
 
   function fire(entry: (typeof firing)[number], dt: number): boolean {
     const { action, gun } = entry
-    const target = action.target === 'horda' ? nearestAgent() : action.target
+    const target = action.target === 'horda' ? host.nearestAgent() : action.target
     if (!target) return false
     const { origin, direction } = aimAt(target, action.height)
     let isHeld = false
@@ -328,75 +316,201 @@ export function startStress(district: District, plan: StressPlan): StressRun {
       entry.pulls++
     }
     const result = gun.trigger(origin, direction, dt, isHeld)
-    for (const shot of result.shots) world.destruction.world.shoot(shot.origin, shot.direction, shot.energy, shot.caliber, 'player')
+    for (const shot of result.shots) host.shoot(shot.origin, shot.direction, shot.energy, shot.caliber)
     gun.update(dt)
     return action.seconds !== undefined ? entry.held < action.seconds : entry.pulls < (action.rounds ?? 0)
   }
 
-  function applyMove(move: StressMove): void {
-    const { held, view, player } = rig
-    if (move.place) {
-      player.state.x = move.place[0]
-      player.state.z = move.place[1]
-      rig.snap()
-    }
-    if (move.forward !== undefined) held.forward = move.forward
-    if (move.right !== undefined) held.right = move.right
-    if (move.run !== undefined) held.run = move.run
-    if (move.turn !== undefined) turn = move.turn
-    if (move.yaw !== undefined) view.yaw = move.yaw
-    if (move.lookAt) view.yaw = yawToward({ x: player.state.x, z: player.state.z }, { x: move.lookAt[0], z: move.lookAt[1] })
-    if (move.mode) rig.setMode(move.mode)
-  }
-
-  /** The body died: it stands up where it fell, looking the same way, and the script goes on. */
-  function revive(): void {
-    const { x, z } = rig.player.state
-    const { yaw, pitch } = rig.view
-    const held = { ...rig.held }
-    rig.backToStart()
-    rig.player.state.x = x
-    rig.player.state.z = z
-    rig.snap()
-    rig.view.yaw = yaw
-    rig.view.pitch = pitch
-    Object.assign(rig.held, held)
-    revives++
-  }
-
-  const stopActions = world.frame.add(
-    (context) => {
+  return {
+    get time() {
+      return time
+    },
+    get done() {
+      return isDone
+    },
+    get revives() {
+      return revives
+    },
+    step(dt) {
       if (isDone) return
-      time += context.dt
-      while (moves[0] && moves[0].at <= time) applyMove(moves.shift() as StressMove)
-      rig.view.yaw += turn * context.dt
+      time += dt
+      while (moves[0] && moves[0].at <= time) {
+        const move = moves.shift() as StressMove
+        if (move.turn !== undefined) turn = move.turn
+        host.move(move)
+      }
+      host.turn(turn * dt)
       while (releases[0] && releases[0].at <= time) {
         const release = releases.shift()
-        if (release) horde.release(release.zone, release.count)
+        if (release) host.release(release.zone, release.count)
       }
-      if (!rig.player.state.alive) revive()
-      for (const action of plan.actions) {
+      if (!host.isAlive()) {
+        host.revive()
+        revives++
+      }
+      for (const [index, action] of plan.actions.entries()) {
         if (started.has(action) || action.at > time) continue
         started.add(action)
-        begin(action)
+        begin(action, index)
       }
-      for (const entry of [...firing]) if (!fire(entry, context.dt)) firing.splice(firing.indexOf(entry), 1)
+      for (let at = firing.length - 1; at >= 0; at--) if (!fire(firing[at] as (typeof firing)[number], dt)) firing.splice(at, 1)
       if (time >= plan.seconds) isDone = true
     },
-    { phase: 'fixedSimulate', order: 400, id: 'stress.actions' },
-  )
+  }
+}
 
+/**
+ * Runs the stress scene's measure on the live page loop (the game's own frames, rAF-paced, the frame budget in its deadline mode). The script (`createStressDriver`) holds the body's walk, view and camera
+ * (`rig.held`, `rig.view`, `rig.setMode`: what the keys and the mouse hold in a game), brings the horde's reserve in (`horde.release`) and fires through the SDK (the arsenal's weapon into the destruction world,
+ * `createExplosives` for the charges and the grenades). A body that dies is stood up where it fell (`backToStart` and back to its spot), so the camera stays the script's. Every frame is written down with the
+ * time of each scheduler system (`scheduler.systemProbe`, exclusive: a system's time does not hold another's) and the budget's mode, into arrays allocated before the measure: the probe allocates nothing per
+ * frame of its own (the SDK's `stats()` and the renderer's gauges still return their objects), and the frame objects are made once, by `result()`.
+ */
+export function startStress(district: District, plan: StressPlan): StressRun {
+  const { world, player: rig, horde } = district
+  const { scheduler } = world.frame
+  const arsenal = createArsenal({ seed: plan.seed, locale: 'pt-BR' })
+  const handOf = (): Vec3 => [rig.player.state.x, rig.player.state.y + EYE_HEIGHT, rig.player.state.z]
+  const pointOf = (to: readonly [number, number], height: number): Vec3 => [to[0], world.ground.at(to[0], to[1]) + height, to[1]]
+  const explosives = createExplosives({ district, arsenal, handOf, pointOf })
+  const longMarks: string[] = []
+  const pending: string[] = []
+
+  // the log: one row per frame, in arrays made now
+  const capacity = Math.ceil(plan.seconds * LOG_FRAMES_PER_SECOND) + LOG_SLACK_FRAMES
+  const groups = STRESS_SYSTEMS.length
+  const clock = new Float64Array(capacity * 2) // t, ms
+  const counts = new Float64Array(capacity * COUNT_FIELDS.length)
+  const spentBy = new Float64Array(capacity * groups)
+  const aliveAt = new Uint8Array(capacity)
+  const modeAt = new Uint8Array(capacity)
+  const modes: string[] = []
+  const queueColumns = new Map<string, Float64Array>()
+  const beganFrame = new Int32Array(plan.actions.length)
+  const beganAction = new Int32Array(plan.actions.length)
+  let began = 0
+  let rows = 0
+  let lost = 0
+
+  // exclusive time per system id: a system never runs inside another, but the probe is a stack all the same
+  const slotOf = new Map<string, number>()
+  const slotIds: string[] = []
+  const slotGroup = new Int32Array(MAX_SLOTS)
+  const slotMs = new Float64Array(MAX_SLOTS)
+  const slotTotal = new Float64Array(MAX_SLOTS)
+  const slotWorst = new Float64Array(MAX_SLOTS)
+  const openSlot = new Int32Array(MAX_DEPTH)
+  const openAt = new Float64Array(MAX_DEPTH)
+  let depth = 0
+  const nowGroups = new Float64Array(groups)
+  const slotFor = (id: string): number => {
+    const known = slotOf.get(id)
+    if (known !== undefined) return known
+    const slot = Math.min(slotIds.length, MAX_SLOTS - 1)
+    if (slot === slotIds.length) {
+      slotIds.push(id)
+      slotGroup[slot] = STRESS_SYSTEMS.indexOf(groupOf(id))
+    }
+    slotOf.set(id, slot)
+    return slot
+  }
+  const probe: NonNullable<typeof scheduler.systemProbe> = {
+    enter(id) {
+      if (depth >= MAX_DEPTH) return
+      openSlot[depth] = slotFor(id)
+      openAt[depth] = performance.now()
+      depth++
+    },
+    leave(id) {
+      if (depth === 0 || openSlot[depth - 1] !== slotFor(id)) return
+      depth--
+      const spent = performance.now() - (openAt[depth] ?? 0)
+      const slot = openSlot[depth] ?? 0
+      slotMs[slot] = (slotMs[slot] ?? 0) + spent
+      if (depth > 0) openAt[depth - 1] = (openAt[depth - 1] ?? 0) + spent
+    },
+  }
+  const previousProbe = scheduler.systemProbe
+  scheduler.systemProbe = probe
+
+  const rigHost: StressHost = {
+    handOf,
+    pointOf,
+    nearestAgent() {
+      const { store } = horde.crowd
+      const { x, z } = rig.player.state
+      let best: PlanPoint | null = null
+      let bestDistance = Infinity
+      for (let agent = 0; agent < store.n; agent++) {
+        if ((store.hp[agent] ?? 0) <= 0) continue
+        const distance = Math.hypot((store.x[agent] ?? 0) - x, (store.z[agent] ?? 0) - z)
+        if (distance < bestDistance) {
+          bestDistance = distance
+          best = [store.x[agent] ?? 0, store.z[agent] ?? 0]
+        }
+      }
+      return best
+    },
+    shoot: (origin, direction, energy, caliber) => world.destruction.world.shoot(origin, direction, energy, caliber, 'player'),
+    move(move) {
+      const { held, view, player } = rig
+      if (move.place) {
+        player.state.x = move.place[0]
+        player.state.z = move.place[1]
+        rig.snap()
+      }
+      if (move.forward !== undefined) held.forward = move.forward
+      if (move.right !== undefined) held.right = move.right
+      if (move.run !== undefined) held.run = move.run
+      if (move.yaw !== undefined) view.yaw = move.yaw
+      if (move.lookAt) view.yaw = yawToward({ x: player.state.x, z: player.state.z }, { x: move.lookAt[0], z: move.lookAt[1] })
+      if (move.mode) rig.setMode(move.mode)
+    },
+    turn: (radians) => void (rig.view.yaw += radians),
+    release: (zone, count) => horde.release(zone, count),
+    blast(action) {
+      const event = { at: action.at, explosive: action.explosive, to: action.target }
+      if (action.kind === 'detonate') explosives.place({ ...event, kind: 'detonate' }, rows)
+      else explosives.throwFrom({ ...event, kind: 'throw' }, rows)
+    },
+    isAlive: () => rig.player.state.alive,
+    revive() {
+      const { x, z } = rig.player.state
+      const { yaw, pitch } = rig.view
+      const held = { ...rig.held }
+      rig.backToStart()
+      rig.player.state.x = x
+      rig.player.state.z = z
+      rig.snap()
+      rig.view.yaw = yaw
+      rig.view.pitch = pitch
+      Object.assign(rig.held, held)
+    },
+  }
+  const driver = createStressDriver(plan, rigHost, arsenal, (action) => {
+    if (began < beganFrame.length) {
+      beganFrame[began] = rows
+      beganAction[began] = action
+      began++
+    }
+  })
+  const stopActions = world.frame.add((context) => driver.step(context.dt), { phase: 'fixedSimulate', order: 400, id: 'stress.actions' })
+
+  // each queue's time this frame: the change of its `spentMs`, written in the queue's column at `row` (a negative row only reads, to start the counting)
   const queueSpent = new Map<string, number>()
-  const readQueues = (): Record<string, number> => {
-    const spent: Record<string, number> = {}
-    for (const queue of scheduler.stats().budget.queues) {
+  const readQueues = (queues: ReturnType<typeof scheduler.stats>['budget']['queues'], row: number): void => {
+    for (let at = 0; at < queues.length; at++) {
+      const queue = queues[at]
+      if (!queue) continue
       const was = queueSpent.get(queue.id)
       queueSpent.set(queue.id, queue.spentMs)
-      if (was !== undefined && queue.spentMs > was) spent[`queue:${queue.id}`] = queue.spentMs - was
+      if (row < 0 || was === undefined || queue.spentMs <= was) continue
+      let column = queueColumns.get(queue.id)
+      if (!column) queueColumns.set(queue.id, (column = new Float64Array(capacity)))
+      column[row] = queue.spentMs - was
     }
-    return spent
   }
-  readQueues()
+  readQueues(scheduler.stats().budget.queues, -1)
   const gauges = world.destruction.renderer as unknown as Gauges
   const loop = world.physics.loop as unknown as Bodies | null
   let frameStart = performance.now()
@@ -408,48 +522,55 @@ export function startStress(district: District, plan: StressPlan): StressRun {
       const now = performance.now()
       const ms = now - frameStart
       frameStart = now
-      const systems = Object.fromEntries(STRESS_SYSTEMS.map((group) => [group, 0])) as Record<StressSystem, number>
-      for (const [id, spent] of frameTimes) {
-        systems[groupOf(id)] += spent
-        const total = totals.get(id) ?? { ms: 0, worst: 0 }
-        total.ms += spent
-        total.worst = Math.max(total.worst, spent)
-        totals.set(id, total)
+      nowGroups.fill(0)
+      for (let slot = 0; slot < slotIds.length; slot++) {
+        const spent = slotMs[slot] ?? 0
+        if (spent === 0) continue
+        slotMs[slot] = 0
+        const group = slotGroup[slot] ?? 0
+        nowGroups[group] = (nowGroups[group] ?? 0) + spent
+        slotTotal[slot] = (slotTotal[slot] ?? 0) + spent
+        if (spent > (slotWorst[slot] ?? 0)) slotWorst[slot] = spent
       }
-      frameTimes = new Map()
       const stats = scheduler.stats()
-      const counts = gauges.stats?.() ?? {}
-      const info = world.view.gl.info.render
-      if (frames.length > 0 || time > 0) {
-        frames.push({
-          frame: frames.length,
-          t: time,
-          ms,
-          systems,
-          queues: readQueues(),
-          substeps: stats.substepsLastFrame,
-          droppedSeconds: stats.droppedSeconds - lastDropped,
-          calls: info.calls,
-          triangles: info.triangles,
-          particles: counts.particles ?? 0,
-          pieces: counts.pieces ?? 0,
-          fragments: counts.fragments ?? 0,
-          decals: counts.decals ?? 0,
-          bodies: loop?.world?.bodyCount ?? 0,
-          activeBodies: loop?.world?.activeCount ?? 0,
-          zombies: horde.crowd.store.n,
-          alive: rig.player.state.alive,
-          px: rig.player.state.x,
-          pz: rig.player.state.z,
-          actions: begunNow,
-        })
+      if (rows === 0 && driver.time === 0) {
+        readQueues(stats.budget.queues, -1)
+      } else if (rows < capacity) {
+        const row = rows++
+        const counted = gauges.stats?.() ?? {}
+        const info = world.view.gl.info.render
+        clock[row * 2] = driver.time
+        clock[row * 2 + 1] = ms
+        const base = row * COUNT_FIELDS.length
+        counts[base] = stats.substepsLastFrame
+        counts[base + 1] = stats.droppedSeconds - lastDropped
+        counts[base + 2] = info.calls
+        counts[base + 3] = info.triangles
+        counts[base + 4] = counted.particles ?? 0
+        counts[base + 5] = counted.pieces ?? 0
+        counts[base + 6] = counted.fragments ?? 0
+        counts[base + 7] = counted.decals ?? 0
+        counts[base + 8] = loop?.world?.bodyCount ?? 0
+        counts[base + 9] = loop?.world?.activeCount ?? 0
+        counts[base + 10] = horde.crowd.store.n
+        counts[base + 11] = rig.player.state.x
+        counts[base + 12] = rig.player.state.z
+        for (let group = 0; group < groups; group++) spentBy[row * groups + group] = nowGroups[group] ?? 0
+        aliveAt[row] = rig.player.state.alive ? 1 : 0
+        const mode = stats.budget.mode
+        let modeId = modes.indexOf(mode)
+        if (modeId < 0) modeId = modes.push(mode) - 1
+        modeAt[row] = modeId
+        readQueues(stats.budget.queues, row)
         if (ms > LONG_FRAME_MS) {
-          const mark = `stress-long:${frames.length - 1}:${ms.toFixed(1)}`
+          const mark = `stress-long:${row}:${ms.toFixed(1)}`
           performance.mark(mark)
           longMarks.push(mark)
         }
-      } else readQueues()
-      begunNow = []
+      } else {
+        lost++
+        readQueues(stats.budget.queues, -1)
+      }
       lastDropped = stats.droppedSeconds
     },
     { phase: 'input', order: -2_000_000, id: 'stress.frame' },
@@ -462,21 +583,55 @@ export function startStress(district: District, plan: StressPlan): StressRun {
   }
   return {
     get time() {
-      return time
+      return driver.time
     },
     get done() {
-      return isDone
+      return driver.done
     },
     result() {
-      if (isDone) stop()
-      const systemTotals = Object.fromEntries([...totals].map(([id, total]) => [id, { ...total, group: groupOf(id) }]))
+      if (driver.done) stop()
+      const frames: StressFrame[] = []
+      let nextBegan = 0
+      for (let row = 0; row < rows; row++) {
+        const systems = Object.fromEntries(STRESS_SYSTEMS.map((group, at) => [group, spentBy[row * groups + at] ?? 0])) as Record<StressSystem, number>
+        const queues: Record<string, number> = {}
+        for (const [id, column] of queueColumns) if ((column[row] ?? 0) > 0) queues[`queue:${id}`] = column[row] ?? 0
+        const actions: string[] = []
+        while (nextBegan < began && (beganFrame[nextBegan] ?? 0) <= row) actions.push(plan.actions[beganAction[nextBegan] ?? 0]?.label ?? '')
+        const field = (at: number): number => counts[row * COUNT_FIELDS.length + at] ?? 0
+        frames.push({
+          frame: row,
+          t: clock[row * 2] ?? 0,
+          ms: clock[row * 2 + 1] ?? 0,
+          mode: modes[modeAt[row] ?? 0] ?? '',
+          systems,
+          queues,
+          substeps: field(0),
+          droppedSeconds: field(1),
+          calls: field(2),
+          triangles: field(3),
+          particles: field(4),
+          pieces: field(5),
+          fragments: field(6),
+          decals: field(7),
+          bodies: field(8),
+          activeBodies: field(9),
+          zombies: field(10),
+          alive: aliveAt[row] === 1,
+          px: field(11),
+          pz: field(12),
+          actions,
+        })
+        nextBegan += actions.length
+      }
+      const systemTotals = Object.fromEntries(slotIds.map((id, slot) => [id, { ms: slotTotal[slot] ?? 0, worst: slotWorst[slot] ?? 0, group: STRESS_SYSTEMS[slotGroup[slot] ?? 0] ?? 'outros' }]))
       if (explosives.open() > 0) pending.push(`${explosives.open()} explosive(s) still flying or waiting when the measure ended`)
-      return { frames, systemTotals, longMarks, pending, revives }
+      if (lost > 0) pending.push(`${lost} frame(s) past the log's room (${capacity}) were not written down`)
+      return { frames, systemTotals, longMarks, pending, revives: driver.revives }
     },
     dispose() {
       stop()
       explosives.dispose()
-      started = new Set()
     },
   }
 }
