@@ -221,7 +221,8 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     },
     strikePhases: (clipId) => {
       const clip = strikes.get(clipId)
-      return clip ? phasesOfClip(clip) : null
+      const phases = clip ? phasesOfClip(clip) : null
+      return clip && phases ? { ...phases, end: clip.duration } : null
     },
   }
 }

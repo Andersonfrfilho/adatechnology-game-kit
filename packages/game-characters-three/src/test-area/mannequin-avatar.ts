@@ -277,8 +277,10 @@ export type MannequinAvatar = {
    * clip is missing. This is the room's own call (`RoomAvatar.strike`) too: the room's clip ids and its `hand` or `leg` are read by `fightMoveOf`.
    */
   strike(clipId: string, options?: StrikeLimb): number | null
-  /** The stroke, impact and recovery seconds of the room's blow `clipId` on this body (`RoomAvatar.strikePhases`), or null for a clip it does not throw. */
-  strikePhases(clipId: string): { readonly strike: number; readonly impact: number; readonly recover: number } | null
+  /** The stroke, impact, recovery and end seconds of the room's blow `clipId` on this body (`RoomAvatar.strikePhases`), or null for a clip it does not throw. */
+  strikePhases(clipId: string): { readonly strike: number; readonly impact: number; readonly recover: number; readonly end: number } | null
+  /** The side that leads in its guard now (`RoomAvatar.lead`: the room throws a combo's steps with the other hands for a southpaw). */
+  lead(): pure.Side
   /** Calls `listener` with the id and the seconds to contact of every strike or kick thrown, whoever asked (null stops it). */
   onStrike(listener: ((id: string, toContact: number) => void) | null): void
   /** The fighting layer (its state, the strike playing, the contacts reached, the reach of each strike): read-only for whoever plays the strikes. */
@@ -864,6 +866,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const id = fightMoveOf(clipId, undefined, leadOf())
       return id === null ? null : fight.phasesOf(id)
     },
+    lead: () => leadOf(),
     onStrike(listener) {
       strikeListener = listener
     },

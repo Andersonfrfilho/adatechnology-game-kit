@@ -1,3 +1,4 @@
+import { PUNCH_COMBO } from '@adatechnology/game-characters-people'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import type { TestableModule } from '@adatechnology/game-contracts'
@@ -26,9 +27,9 @@ const otherArea = (id: string): TestableModule => ({
 })
 
 /** The room's page: the old body of the room page, the mannequin module with its default body, and the areas the page opens. */
-const open = (area: string | null = MANNEQUIN_AREA_ID) => {
+const open = (area: string | null = MANNEQUIN_AREA_ID, extra: Pick<Parameters<typeof createTestRoom>[0], 'strikeCombo' | 'strikeComboOn'> = {}) => {
   const old: RoomAvatar = { root: new THREE.Group(), update: () => undefined }
-  const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false, avatar: old })
+  const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false, avatar: old, ...extra })
   // as the page does: the slot hands the body to the room and gives back the one it had
   let before: RoomAvatar | null = null
   let playing = false
@@ -222,6 +223,49 @@ describe('the room blows through the mannequin body', () => {
     const landedJab = landedAfter(room, frames, 1)!
     console.log(`room jab: the clip's contact in ${second.toFixed(3)} s, the room's blow landed after ${landedJab.toFixed(3)} s`)
     expect(Math.abs(landedJab - second)).toBeLessThan(2.5 / 60)
+  })
+
+  /** The page's combo on: clicks every `every` frames from the first, `count` of them (one every half second: each lands during the blow before, kept for its window); answers the strikes the body started, in order, and the frames they started at. */
+  const clicked = async (count: number, every: number, southpaw = false) => {
+    const { room, play, frames, settle } = open(MANNEQUIN_AREA_ID, { strikeCombo: PUNCH_COMBO, strikeComboOn: true })
+    frames(2)
+    await settle()
+    faceAway(room, frames)
+    if (southpaw) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyH', shiftKey: true }))
+    room.setTool('hand')
+    frames(30)
+    const fight = play.avatar!.fight
+    const started: Array<{ id: string; frame: number }> = []
+    let seen = fight.started
+    for (let frame = 0; frame < 240; frame++) {
+      if (frame % every === 0 && frame / every < count) room.use()
+      frames(1)
+      if (fight.started > seen) {
+        seen = fight.started
+        started.push({ id: fight.strike!, frame })
+      }
+    }
+    return { room, avatar: play.avatar!, started }
+  }
+
+  it('clicks in a row during the blows chain the combo of the room (jab, cross, hook, uppercut), each from the way back of the one before, and each lands', async () => {
+    // owner, 2026-12-21: "estou clicando com o mouse várias vezes com o golpe e ele não parte para o combo"
+    const { room, started } = await clicked(4, 30)
+    console.log(`room combo on the mannequin: ${started.map((entry) => `${entry.id}@${entry.frame}`).join(', ')}`)
+    expect(started.map((entry) => entry.id)).toEqual(['jab', 'punch_right', 'hook', 'uppercut'])
+    expect(room.log.entries({ type: 'melee' })).toHaveLength(4)
+  })
+
+  it('ten clicks mashed during the first blow throw two blows, the next step of the chain', async () => {
+    const { started } = await clicked(10, 2)
+    expect(started.map((entry) => entry.id)).toEqual(['jab', 'punch_right'])
+  })
+
+  it('a left-handed body (Shift+H, southpaw) throws the same chain mirrored: the jab and the hook with the right hand, the cross and the uppercut with the left', async () => {
+    const { avatar, started } = await clicked(4, 30, true)
+    expect(avatar.lead()).toBe('R')
+    expect(started.map((entry) => entry.id)).toEqual(['jab', 'punch_right', 'hook', 'uppercut'])
+    expect(['jab', 'punch_right', 'hook', 'uppercut'].map((id) => avatar.fight.fistOf(id)?.hand)).toEqual(['R', 'L', 'R', 'L'])
   })
 
   it('lands the room kick at the impact of the front kick, with the legs even while walking', async () => {

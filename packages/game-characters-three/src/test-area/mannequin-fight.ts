@@ -50,11 +50,14 @@ export const strikeTimesOf = (animation: { readonly id: string; readonly duratio
   return { start: at('setup'), contact, end: animation.duration }
 }
 
-/** The seconds, from the start of a blow's clip, of its stroke, its impact and its recovery (`BlowPhases` of the room): the keys labelled `throw` or `strike`, the contact, and `retraction` or `recover`. */
-export const blowPhasesOf = (animation: Parameters<typeof strikeTimesOf>[0]): { readonly strike: number; readonly impact: number; readonly recover: number } => {
+/**
+ * The seconds, from the start of a blow's clip, of its stroke, its impact, its recovery and its end back on the guard (`BlowPhases` of the room): the keys labelled `throw` or `strike`, the
+ * contact, `retraction` or `recover`, and the clip's end.
+ */
+export const blowPhasesOf = (animation: Parameters<typeof strikeTimesOf>[0]): { readonly strike: number; readonly impact: number; readonly recover: number; readonly end: number } => {
   const times = strikeTimesOf(animation)
   const labelled = (...labels: string[]): number => animation.keys.find((entry) => entry.label !== undefined && labels.includes(entry.label))?.t ?? times.contact
-  return { strike: labelled('throw', 'strike') - times.start, impact: times.contact - times.start, recover: labelled('retraction', 'recover') - times.start }
+  return { strike: labelled('throw', 'strike') - times.start, impact: times.contact - times.start, recover: labelled('retraction', 'recover') - times.start, end: times.end - times.start }
 }
 
 const LEG_BASES: ReadonlySet<string> = new Set(['pelvis', 'hip', 'knee', 'ankle', 'toes'])
@@ -177,8 +180,8 @@ export type Fight = {
    * kick plays, its contact is past, or `id`'s clip is not there.
    */
   morph(id: string): boolean
-  /** The stroke, impact and recovery seconds of move `id` from its start (`blowPhasesOf`), or null for an id that is not thrown here or whose clip is missing. */
-  phasesOf(id: string): { readonly strike: number; readonly impact: number; readonly recover: number } | null
+  /** The stroke, impact, recovery and end seconds of move `id` from its start (`blowPhasesOf`), or null for an id that is not thrown here or whose clip is missing. */
+  phasesOf(id: string): ReturnType<typeof blowPhasesOf> | null
   /**
    * Holds the guard up (`on`) for as long as it is held, from whatever the body does (a strike playing ends on it); let go, it eases back after `GUARD_RELEASE` s. The player's guard
    * on the right button with bare hands.

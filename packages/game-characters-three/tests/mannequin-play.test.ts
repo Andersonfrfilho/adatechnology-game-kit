@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { ASSISTED_BLEND_IN, ASSISTED_BLEND_OUT } from '../src/test-area/assisted'
+import { STRIKE_CHAIN_DEFAULTS } from '@adatechnology/game-player'
 import { FIGHT_BLEND_OUT, FIGHT_STRIKES, GUARD_HOLD, createFight } from '../src/test-area/mannequin-fight'
 import { MAX_RATE, MIN_RATE, locomotionOf, naturalSpeedOf, walkedBackwards } from '../src/test-area/mannequin-avatar'
 import type { GaitSpeeds } from '../src/test-area/mannequin-avatar'
@@ -223,6 +224,59 @@ describe('the fighting layer', () => {
     expect(combo.started).toBe(4)
     expect(combo.contacts).toBe(4)
     expect(worst).toBeLessThan(single * 1.25)
+  })
+
+  it('chains a combo from the window of each blow (60 % of its way back, `createStrikeChain`): the next one starts before the guard, no step past a strike thrown alone from the guard', () => {
+    const singles = FIGHT_STRIKES.map((id) => {
+      const one = inGuard()
+      one.press(id)
+      return worstStep(one, 60)
+    })
+    const single = Math.max(...singles)
+    const chain = ['jab', 'punch_right', 'hook', 'uppercut']
+    const fight = inGuard()
+    // the next press goes when the room's chain opens it: the blow's impact plus 60 % of its way from the impact to its end (`blowPhasesOf`, what the room reads as `strikePhases`)
+    const opensOf = (id: string): number => {
+      const phases = fight.phasesOf(id)!
+      expect(phases.end).toBeGreaterThan(phases.impact)
+      return phases.impact + (phases.end - phases.impact) * (1 - STRIKE_CHAIN_DEFAULTS.window)
+    }
+    const effect = (): Float64Array => fight.pose.map((value, k) => value * fight.weight * fight.mask[k]!)
+    fight.press(chain[0]!)
+    let n = 0
+    let since = 0
+    let worst = 0
+    let seam = 0
+    let fromSeam = Infinity
+    let away = Infinity
+    let before = effect()
+    for (let frame = 0; frame < 240; frame++) {
+      since += 1 / 60
+      if (n < chain.length - 1 && since >= opensOf(chain[n]!) - 1e-9) {
+        // how far the body is from its guard when the next one starts (the guard is the clip's first and last pose): it never gets back to it
+        const timeline = fight.timeline!
+        away = Math.min(away, timeline.times.end - timeline.times.start - timeline.time)
+        n++
+        fight.press(chain[n]!)
+        since = 0
+        fromSeam = 0
+      }
+      fight.step(1 / 60, false)
+      const now = effect()
+      let step = 0
+      for (let k = 0; k < now.length; k++) step = Math.max(step, Math.abs(now[k]! - before[k]!))
+      worst = Math.max(worst, step)
+      // the blend into the next one (`FIGHT_BLEND_CHAIN`, 0.2 s: 12 frames)
+      if (fromSeam < 12) seam = Math.max(seam, step)
+      fromSeam++
+      before = now
+    }
+    console.log(`fight: combo chained from the window: worst step ${worst.toFixed(2)}, at the seams ${seam.toFixed(2)}, strike alone ${single.toFixed(2)} degrees a frame; ${(away * 1000).toFixed(0)} ms short of the guard at the earliest seam`)
+    expect(fight.started).toBe(1 + chain.length)
+    expect(fight.contacts).toBe(1 + chain.length)
+    expect(away).toBeGreaterThan(0.05)
+    expect(seam).toBeLessThanOrEqual(single)
+    expect(worst).toBeLessThanOrEqual(single)
   })
 
   it('starts the buffered strike at the contact of the one playing, and one at once after the contact', () => {
