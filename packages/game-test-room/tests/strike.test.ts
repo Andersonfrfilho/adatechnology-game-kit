@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import type { HandTargets } from '@adatechnology/game-contracts'
-import type { RoomAvatar, RoomReachView } from '../src'
+import type { RoomAvatar, RoomReachView, TestRoomItem } from '../src'
 import { DEFAULT_STRIKE_CLIPS } from '../src'
 import { makeRoom, stubRenderer } from './helpers'
+import { demoItems } from './fixtures/demo-items'
 
 type Fake = RoomAvatar & {
   struck: string[]
@@ -53,6 +54,24 @@ const fakeAvatar = (impacts: Record<string, number> = { punch_right: 0.16, shove
   }
 }
 
+/** A stool with one seat, for the press kept while the player sits down. */
+const STOOL_HEIGHT = 0.45
+const stool: TestRoomItem = {
+  id: 'stool',
+  name: 'Stool',
+  group: 'Furniture',
+  build: (T) => {
+    const root = new T.Group()
+    const seat = new T.Mesh(new T.BoxGeometry(0.4, 0.06, 0.4), new T.MeshStandardMaterial())
+    seat.name = 'seat'
+    seat.position.y = STOOL_HEIGHT - 0.03
+    root.add(seat)
+    return root
+  },
+  spec: { name: 'stool', parts: [{ id: 'seat', material: 'wood_hard', mass: 4, shape: { kind: 'box', size: [0.4, 0.06, 0.4] }, position: [0, STOOL_HEIGHT - 0.03, 0] }], joints: [] },
+  movable: false,
+  seats: [{ id: 'top', pose: 'sit', pos: [0, STOOL_HEIGHT, 0], ry: 0, exit: [0, 0, 0.6] }],
+}
 const run = (room: ReturnType<typeof makeRoom>, seconds: number): void => {
   for (let i = 0; i < Math.round(seconds * 60); i++) room.update(1 / 60)
 }
@@ -677,5 +696,133 @@ describe('the hands can probe the room', () => {
     expect(toward!).toBeGreaterThan(0.1)
     expect(toward!).toBeLessThan(1.2)
     expect(probe([-0.6, 0.2, -4.18], [-1, 0, 0], 3)).toBeNull()
+  })
+})
+
+describe('clicks in a row chain the combo (owner, 2026-12-21: "estou clicando com o mouse várias vezes com o golpe e ele não parte para o combo")', () => {
+  const COMBO = {
+    id: 'punch_combo',
+    tools: ['hand', 'fists'],
+    steps: [
+      { clip: 'jab', hand: 'left' as const },
+      { clip: 'punch_right', hand: 'right' as const },
+      { clip: 'hook', hand: 'left' as const },
+      { clip: 'uppercut', hand: 'right' as const },
+    ],
+    reset: 1,
+  }
+  // each blow: 0.3 s to its impact, back on its guard 0.4 s after it; its window opens at its impact (`STRIKE_CHAIN_DEFAULTS` of game-player: the next punch leaves as the first lands)
+  const IMPACT = 0.3
+  const END = 0.7
+  const OPENS = IMPACT
+  const chained = (lead?: 'L' | 'R') => {
+    const avatar = fakeAvatar({ jab: IMPACT, punch_right: IMPACT, hook: IMPACT, uppercut: IMPACT })
+    avatar.strikePhases = () => ({ strike: 0.15, impact: IMPACT, recover: 0.35, end: END })
+    if (lead) avatar.lead = () => lead
+    const room = makeRoom({ strikeCombo: COMBO, strikeComboOn: true })
+    room.setAvatar(avatar)
+    run(room, 0.5)
+    return { avatar, room }
+  }
+  /** The simulated seconds, from the first, each blow started at (`strike` entries of the log). */
+  const startsOf = (room: Room): number[] => {
+    const at = room.log.entries({ type: 'strike' }).map((entry) => entry.t)
+    return at.map((t) => t - at[0]!)
+  }
+
+  it('a second and a third click during the blow throw the next steps of the chain, in its order, each from the window of the one before', () => {
+    const { avatar, room } = chained()
+    room.use()
+    run(room, 0.1)
+    expect(room.use()).toBe('ok') // kept, not lost
+    expect(avatar.struck).toEqual(['jab'])
+    run(room, OPENS)
+    expect(avatar.struck).toEqual(['jab', 'punch_right'])
+    room.use()
+    run(room, OPENS + 0.05)
+    expect(avatar.struck).toEqual(['jab', 'punch_right', 'hook'])
+    expect(avatar.hands).toEqual(['left', 'right', 'left'])
+    const starts = startsOf(room)
+    expect(starts[1]).toBeCloseTo(OPENS, 1)
+    // every blow lands: one melee a blow
+    run(room, 1)
+    expect(room.log.entries({ type: 'melee' })).toHaveLength(3)
+  })
+
+  it('a click after the pause of the reset starts the chain over', () => {
+    const { avatar, room } = chained()
+    room.use()
+    run(room, END + COMBO.reset + 0.2)
+    room.use()
+    expect(avatar.struck).toEqual(['jab', 'jab'])
+  })
+
+  it('ten clicks mashed during one blow throw two blows: the first click kept counts, the rest are let go', () => {
+    const { avatar, room } = chained()
+    room.use()
+    // nine more, a frame apart: all during the blow, before its window at its impact
+    const answers = Array.from({ length: 9 }, () => {
+      run(room, 1 / 60)
+      return room.use()
+    })
+    expect(answers.filter((answer) => answer === 'cooldown')).toHaveLength(8)
+    run(room, 2)
+    expect(avatar.struck).toEqual(['jab', 'punch_right'])
+  })
+
+  it('fists (a punch tool of the combo) chain the same way: a click during the blow is kept, not lost to the cooldown, and thrown once the fist\'s own rate lets it', () => {
+    const { avatar, room } = chained()
+    room.setTool('fists')
+    run(room, 0.5)
+    room.use()
+    run(room, 0.1)
+    expect(room.use()).toBe('ok')
+    run(room, 1)
+    expect(avatar.struck).toEqual(['jab', 'punch_right'])
+    // a held button does not repeat into the chain
+    expect(room.log.entries({ type: 'melee' })).toHaveLength(2)
+  })
+
+  it('a click kept while the player is knocked down is let go: the body throws nothing from the floor, nor once it is back on its feet', () => {
+    const { avatar, room } = chained()
+    room.use()
+    run(room, 0.1)
+    expect(room.use()).toBe('ok')
+    room.knockOutPlayer({ away: [0, 0, 1], lieSeconds: 2 })
+    run(room, 1.5)
+    expect(avatar.struck).toEqual(['jab'])
+    // up again: the kept click was dropped, not held for later
+    for (let i = 0; i < 10 * 60 && room.playerKnock; i++) room.update(1 / 60)
+    expect(room.playerKnock).toBeNull()
+    run(room, 1)
+    expect(avatar.struck).toEqual(['jab'])
+  })
+
+  it('a click kept when the player sits down is let go: nothing is thrown from the seat, nor once it stands', () => {
+    const avatar = fakeAvatar({ jab: IMPACT, punch_right: IMPACT, hook: IMPACT, uppercut: IMPACT })
+    avatar.strikePhases = () => ({ strike: 0.15, impact: IMPACT, recover: 0.35, end: END })
+    const room = makeRoom({ strikeCombo: COMBO, strikeComboOn: true, catalog: [...demoItems('en'), stool], scenery: { table: null, shelf: null } })
+    room.setAvatar(avatar)
+    const { objectId } = room.spawn('stool', [0, 0, -1], 0)
+    run(room, 0.5)
+    room.use()
+    run(room, 0.1)
+    expect(room.use()).toBe('ok')
+    expect(room.sit(objectId)).not.toBeNull()
+    run(room, 1)
+    expect(avatar.struck).toEqual(['jab'])
+    expect(room.stand()).toBe(true)
+    run(room, 2)
+    expect(avatar.struck).toEqual(['jab'])
+  })
+
+  it('a southpaw body (`lead` R) throws the same chain with the other hands: the jab stays the lead hand\'s', () => {
+    const { avatar, room } = chained('R')
+    for (let i = 0; i < 4; i++) {
+      room.use()
+      run(room, OPENS + 0.05)
+    }
+    expect(avatar.struck).toEqual(['jab', 'punch_right', 'hook', 'uppercut'])
+    expect(avatar.hands).toEqual(['right', 'left', 'right', 'left'])
   })
 })

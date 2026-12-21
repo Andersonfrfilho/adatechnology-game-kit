@@ -300,8 +300,10 @@ export type MannequinAvatar = {
    * clip is missing. This is the room's own call (`RoomAvatar.strike`) too: the room's clip ids and its `hand` or `leg` are read by `fightMoveOf`.
    */
   strike(clipId: string, options?: StrikeLimb): number | null
-  /** The stroke, impact and recovery seconds of the room's blow `clipId` on this body (`RoomAvatar.strikePhases`), or null for a clip it does not throw. */
-  strikePhases(clipId: string): { readonly strike: number; readonly impact: number; readonly recover: number } | null
+  /** The stroke, impact, recovery and end seconds of the room's blow `clipId` on this body (`RoomAvatar.strikePhases`), or null for a clip it does not throw. */
+  strikePhases(clipId: string): { readonly strike: number; readonly impact: number; readonly recover: number; readonly end: number } | null
+  /** The side that leads in its guard now (`RoomAvatar.lead`: the room throws a combo's steps with the other hands for a southpaw). */
+  lead(): pure.Side
   /** Calls `listener` with the id and the seconds to contact of every strike or kick thrown, whoever asked (null stops it). */
   onStrike(listener: ((id: string, toContact: number) => void) | null): void
   /** The fighting layer (its state, the strike playing, the contacts reached, the reach of each strike): read-only for whoever plays the strikes. */
@@ -370,6 +372,8 @@ export const pitchShare = (flexion: number, at: { readonly neck: number; readonl
   return { neck: neckMore, head, thoracic: room('thoracic', flexion - cervical) }
 }
 
+/** The share of the thoracic bow of a look down the shoulders take back, so the arms go on hanging down instead of swinging back with the bowed trunk. */
+const ARM_HANG_KEPT = 0.85
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
 /** The way each sideways clip goes: to the body's left or to its right. */
 const SIDE_TOWARD: ReadonlyMap<string, 'left' | 'right'> = new Map([
@@ -537,6 +541,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     return { min: skeleton.min[i * 3]!, max: skeleton.max[i * 3]! }
   }
   const pitchSlots = { neck: slotOf('neck'), head: slotOf('head'), thoracic: slotOf('thoracic') }
+  // the shoulder's x turns the same way as the thoracic's (positive forward, degrees): the bow given back is a plain subtraction of the trunk's flexion from the arm's
+  const shoulders = ['shoulderL', 'shoulderR'].map((name) => ({ slot: slotOf(name), range: jointRange(name) }))
+  let pitchW = 0 // the weight the view's pitch is laid with, eased so a body coming out of a jump or a fall does not snap its trunk and shoulders to the look in one frame
   const pitchRanges = { neck: jointRange('neck'), head: jointRange('head'), thoracic: jointRange('thoracic') }
   let headPitch: number | null = null
   /** The jump or the fall in play: the clip, its flight window, how long the feet have been off the floor, and whether the room's jump left the floor (it rose) or the body walked off an edge. */
@@ -601,6 +608,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     pose[pitchSlots.neck] = pose[pitchSlots.neck]! + share.neck
     pose[pitchSlots.head] = pose[pitchSlots.head]! + share.head
     pose[pitchSlots.thoracic] = pose[pitchSlots.thoracic]! + share.thoracic
+    // the arms hang from the trunk: a trunk bowed forward would carry them back with it (down along its own axis), so the shoulders give back the bow and the arms stay hanging
+    for (const { slot, range } of shoulders) pose[slot] = Math.max(range.min, Math.min(range.max, pose[slot]! + share.thoracic * ARM_HANG_KEPT))
   }
   const flightOf = (compiled: pure.CompiledSequence): { readonly takeoff: number; readonly touchdown: number } => compiled.sequence.motion?.flight ?? { takeoff: 0, touchdown: compiled.sequence.duration }
   /** Where the clip's own clock is while the feet are off the floor: a jump's flight window stretched onto the room's flight time, a fall's first part held short of its contact. */
@@ -892,7 +901,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
       const fought = fight.weight > 0 && choice.id !== 'prone' ? fight.weight : 0
       const pitchWeight = choice.id === 'prone' || air?.committed ? 0 : 1 - Math.max(weightOfAction, fought)
-      layPitch(dt, state.pitch ?? 0, pitchWeight)
+      pitchW = dt <= 0 ? pitchWeight : pitchW + (pitchWeight - pitchW) * (1 - Math.exp(-PITCH_FOLLOW * dt))
+      layPitch(dt, state.pitch ?? 0, pitchW)
       // a blow taken: the flinch, and the hand on the place hit (not while the hands fight: the guard and the strikes keep them)
       if (hurt) {
         hurt.t += dt
@@ -977,6 +987,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const id = fightMoveOf(clipId, undefined, leadOf())
       return id === null ? null : fight.phasesOf(id)
     },
+    lead: () => leadOf(),
     onStrike(listener) {
       strikeListener = listener
     },

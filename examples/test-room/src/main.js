@@ -15,7 +15,7 @@
 //   ?graphics=0|1       the player's graphics settings (the Gráficos button: presets, options, automatic mode, the 3 s calibration of the first load, kept in the
 //                       browser). On by default; off by default under automation (navigator.webdriver), so the checks keep the fixed look; ?graphics=1 turns it on there
 //   ?ui=0               hide the panels
-//   ?combo=1            start with the punch combo on (N toggles it: jab, cross, hook, uppercut)
+//   ?combo=0            start with the punch combo off (on by default, owner 2026-12-21: clicks in a row chain jab, cross, hook, uppercut; N toggles it)
 //   ?cam=third          start in third person (V toggles 1st/3rd person at any time; the player's body is in the room)
 //   ?third=1.2,0.45,1.7 the over-the-shoulder view of third person: distance behind, shoulder, height (the room's `thirdPerson`; default the team game's)
 //   ?bodySlots=hip,back where the body puts a weapon away to free the hands (default hip and the long gun's own sling, which every list but the empty one
@@ -153,7 +153,7 @@ const room = explainingBootErrors(locale, () => createTestRoom({
   strikeCombo: PUNCH_COMBO,
   // the first-person view draws arms of its own with the tool in the hands (the viewmodel), over the world with the lens of the tool; the body keeps its arms in third person
   firstPersonArms: createFirstPersonArms(THREE, { rig: { elbowView: [null, null] }, hideWhenIdle: true, clips: defaultCharacterClips().firstPersonClips }),
-  strikeComboOn: params.get('combo') === '1',
+  strikeComboOn: params.get('combo') !== '0',
   ...(params.has('third') ? { thirdPerson: (([back, side, up]) => ({ back, side, up }))((params.get('third') ?? '').split(',').map(Number)) } : {}),
   ...(params.has('bodySlots') ? { bodySlots: (params.get('bodySlots') ?? '').split(',').filter(Boolean) } : {}),
   // the default page has every ground to try, in lots before the wall; a page that asked for something in particular has the plain floor its tests expect
