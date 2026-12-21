@@ -1,0 +1,21 @@
+{
+  "note": "A cena de estresse (?cena=estresse): a noite de chuva e neblina do pior caso com a horda inteira na rua, mais a moto, os helicópteros e o avião da frota parados na rua, e uma sequência fixa de tiros e explosões com a câmera parada. É cena de medição (tools/gpu/stress-scene.mjs), não mapa de jogo.",
+  "seed": 1977,
+  "spot": { "x": 67, "z": 1, "lookAt": [76, -6] },
+  "hordeZones": ["street_east", "street_far"],
+  "vehicles": [
+    { "id": "stress_motorcycle", "kind": "vehicle", "ref": "commuter_motorcycle", "at": [71.5, -1.2], "ry": 0.6 },
+    { "id": "stress_attack_helicopter", "kind": "vehicle", "ref": "attack_helicopter", "at": [88, 0], "ry": 1.5708 },
+    { "id": "stress_transport_helicopter", "kind": "vehicle", "ref": "transport_helicopter", "at": [104, 0], "ry": 1.5708 },
+    { "id": "stress_turboprop", "kind": "vehicle", "ref": "light_attack_turboprop", "at": [124, 0], "ry": 1.5708 }
+  ],
+  "settleSeconds": 6,
+  "seconds": 24,
+  "actions": [
+    { "at": 2, "label": "pistola-poste", "kind": "fire", "weapon": "glock_17", "target": [74, -5.4], "height": 1.4, "rounds": 3, "shot": 0.3 },
+    { "at": 4, "label": "ak12-poste", "kind": "fire", "weapon": "ak_12", "target": [74, -5.4], "height": 1.6, "seconds": 2, "shot": 1.2 },
+    { "at": 7, "label": "ak12-mureta", "kind": "fire", "weapon": "ak_12", "target": [71, -7.5], "height": 0.7, "seconds": 2, "shot": 1.2 },
+    { "at": 10.5, "label": "rpg7-poste", "kind": "detonate", "explosive": "pg7v", "target": [74, -4.9], "shot": 0.25 },
+    { "at": 12.5, "label": "granada-mureta", "kind": "throw", "explosive": "m67", "target": [71, -6.9], "shot": 5.3 }
+  ]
+}

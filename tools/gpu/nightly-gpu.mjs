@@ -9,6 +9,7 @@
 //   NIGHTLY_REF=<ref>                           measure another ref (default origin/main)
 //   NIGHTLY_REPORTS=<dir>                       where the dated folders go (default ~/Documents/personal/adatechnology-game-kit-shots/nightly)
 //   NIGHTLY_MAX_LOAD=2  NIGHTLY_WAIT_MIN=240    the 1-minute load it waits below, and for how long at most
+//   NIGHTLY_STRESS=1                            also run the stress scene (stress-scene.mjs, the 33 ms floor on the integrated GPU); off until the owner approves the gate
 //   NIGHTLY_STALE_PUSH_MIN=90                   a `git push` older than this, or only waiting on a lock, or running while nobody holds gpu.lock, does not hold the run back
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -176,6 +177,8 @@ async function main() {
       }
     }
   }
+  // the stress scene (the reference district at ?cena=estresse: worst frame and p99 at or under 33 ms on the integrated GPU), opt-in until the owner approves it as a gate
+  if (process.env.NIGHTLY_STRESS === '1' && results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'stress-scene', command: 'node', args: ['tools/gpu/stress-scene.mjs'], env: { ...quiet, STRESS_OUT_DIR: join(reportDir, 'stress-scene'), STRESS_WAIT_MIN: '30' } }))
   // the broken catalogue left 60 s (no GPU; minutes, so never on a push): nothing still moving, rising or through the floor
   if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'soak-broken', command: 'node', args: ['tools/ci/soak-broken.mjs', '--seconds', '60'], env: quiet }))
   // the KB each catalogue item allocates a frame at rest, judged (CI judges only the counts: the bytes move from run to run with what ran before; tools/cleanup-check/README.md)
