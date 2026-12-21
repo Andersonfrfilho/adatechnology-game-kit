@@ -151,7 +151,7 @@ export const streetControlOf = (language: 'en' | 'pt-BR'): ModuleControl => ({
 /** What the street needs of the play mode: the player's body, its push, and entering it with the body alone. */
 export type StreetPlay = {
   readonly active: boolean
-  readonly avatar: { readonly skeleton: pure.Skeleton } | null
+  readonly avatar: { readonly skeleton: pure.Skeleton; readonly root: { readonly rotation: { readonly y: number } } } | null
   enter(bodyId?: string, options?: { readonly crowd?: boolean }): void
   exit(): void
   pushPlayer: MannequinStreetOptions['pushPlayer']
@@ -171,7 +171,8 @@ export const createStreetMode = (options: Omit<MannequinStreetOptions, 'THREE' |
     player: () => {
       const me = play.avatar
       const player = host()?.player()
-      return me && player ? { x: player.position[0], z: player.position[2], yaw: player.yaw, mass: me.skeleton.measures.mass, radius: player.radius ?? PLAYER_SHOULDERS } : null
+      // where the body faces (the flow's yaw: its front is (sin yaw, cos yaw)): the room's yaw is the view's, which looks down -z at 0, half a turn from the body's front
+      return me && player ? { x: player.position[0], z: player.position[2], yaw: me.root.rotation.y, mass: me.skeleton.measures.mass, radius: player.radius ?? PLAYER_SHOULDERS } : null
     },
     pushPlayer: (push) => play.pushPlayer(push),
     play,
