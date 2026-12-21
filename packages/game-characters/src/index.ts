@@ -40,7 +40,7 @@ export type { ActiveFall, ActiveFallParams, FallFrom, FallMetrics, FallState, Fa
 export { createClipFall } from './body/clip-fall'
 export { placeTurned } from './body/active-fall'
 export type { ClipFall, ClipFallState } from './body/clip-fall'
-export { BRACE_KINDS, BRACE_RULE, braceOf, braceScript, faintScript, SWEEP_FROM, SWEEP_IMPULSE, sweepScript, sweepWay, WINDED_PUSH, windedScript } from './body/active-reactions'
+export { BRACE_KINDS, BRACE_RULE, braceOf, braceScript, FAINT_ODDS, FAINT_WAYS, faintScript, faintWayOf, RELAXED_ANGLES, riseAndDieScript, SWEEP_FROM, SWEEP_IMPULSE, sweepScript, sweepWay, WINDED_PUSH, windedScript } from './body/active-reactions'
 export type { BraceKind, BraceRule, FaintWay, FallPhase, FallScript, FallTouch, Side as FallSide, SweepFrom, WindedDraws } from './body/active-reactions'
 export type { CreateDollParams, Doll, DollPart, DollTier } from './body/doll'
 export { cutSegment, tearOff } from './body/dismember'

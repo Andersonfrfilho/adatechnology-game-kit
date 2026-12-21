@@ -340,3 +340,68 @@ corpo instanciado de `game-characters-three`.
 
 Isso precisa ser medido na máquina do dono, com o mostrador (ms da física e do quadro) e com o `webgl.info.render.calls`, antes de
 mexer.
+
+## 9. Rodada 3 (2026-12-21, feedback do dono na página publicada)
+
+Prints: `r4/cenas/` (botões da multidão, quedas de lado e para trás, rasteiras, frente) e `r4b/cenas/` (desmaio, tenta levantar e morre, empurrão para trás mole, estômago), cada um com `index.json`. Números de Node: `diag3.test.ts` → `diag3.log`.
+
+### 9.1 Causas
+
+1. **Botões da multidão sem efeito.** Os botões disparam a ação (cliques reais no Playwright funcionaram). O problema é que a explosão não fazia nada em dois casos. Primeiro, se vinha antes de os clipes das quatro silhuetas da multidão estarem resolvidos no worker: não havia ragdoll nem clipe, e nada acontecia. Segundo, numa segunda explosão: quem já tinha caído era pulado, e quem estava de pé tinha fugido. Agora uma explosão pedida antes fica pendente e dispara assim que os clipes ficam prontos. Na segunda, os ragdolls que já estão no chão são arremessados de novo de onde estão.
+2. **A multidão voltava para a fila numa queda.** `act()` chamava `setBodies(wanted)` (a grade) em qualquer tecla de queda. Agora a queda age em cada corpo onde ele está: o ragdoll parte da pose e da velocidade atuais (`ActiveFallParams.from`), e quem já está deitado por clipe fica como está. Só Backspace reinicia.
+3. **Braços para cima logo depois de cair.** Eram três causas:
+   - O clipe do kit `knockout_get_up_back` começa com os braços levantados (punhos a 0,45 m do chão com o peito a 0,12 m). Os motores puxavam o corpo de costas para essa pose logo depois da queda. O clipe saiu das opções de levantar; de costas, o corpo agora senta (`shove_get_up_back`).
+   - Num corpo mole os braços giravam por cima da cabeça como pêndulo enquanto o tronco caía: os dois punhos chegavam a 0,7 m acima do peito no contato. Agora os braços recebem uma parte do empurrão, na proporção da massa, e ficam presos enquanto a pelve desce (`fallingArms`). As pernas continuam soltas.
+   - A pose de proteção continuava ativa depois de o corpo estar no chão.
+4. **Braço no ar no repouso.** Havia duas causas. Com o corpo mole (motor 0), o atrito das juntas segurava um braço equilibrado em pé enquanto o boneco "dormia" (punhos a 0,4–0,8 m no repouso). Além disso, a pose de proteção continuava ativa a 0,3 de força depois do pouso. Agora:
+   - o corpo mole mantém um tônus de 0,05 em direção a `RELAXED_ANGLES` (braços ao longo do corpo);
+   - o corpo consciente solta a guarda 0,25 s depois do pouso.
+5. **Bug encontrado no caminho:** o ragdoll em repouso dorme e o motor sozinho não o acorda. As reações novas que começavam no chão não se mexiam. Agora cada fase dá um impulso desprezível nas partes para acordá-las.
+6. **Sementes:** sementes seguidas davam o mesmo primeiro sorteio (0,63, 0,73, 0,72...), então a fileira inteira escolhia o mesmo jeito de cair. Agora a semente é espalhada pelo multiplicador de Knuth.
+
+### 9.2 Números (Node, adulto de 1,75 m; `diag3.log`)
+
+Altura do punho no repouso, em m (pedido: espessura do corpo ou menos):
+
+| queda | antes | depois |
+|---|---|---|
+| empurrão para trás, mole | 0,40 / 0,40 | 0,23 / 0,23 |
+| empurrão de lado, mole | 0,30 (braço de cima) | 0,09 |
+| empurrão de lado, consciente | 0,37 / 0,28 | 0,04 / 0,17 |
+| desmaio | 0,76 / 0,51 | 0,03 / 0,04 |
+| tenta levantar e morre | 0,80 | 0,03 |
+| rasteiras e quedas de frente | até 0,41 | ≤ 0,15 |
+
+Mãos acima do peito no contato com o chão (quedas moles): eram 0,7–0,87 m e agora ficam em 0,26–0,30 m.
+
+### 9.3 Desmaio (`faintScript`, `faintWayOf`)
+
+- Os braços e a cabeça ficam sem motor (`loose`) desde o início.
+- Os joelhos cedem primeiro: a primeira parte a tocar o chão é sempre um joelho. O tronco dobra no quadril sobre os joelhos e tomba, com um pequeno empurrão de equilíbrio para o lado sorteado.
+- Sorteio pela semente: 55 % frente-lado, 35 % lado, 10 % de costas.
+- Cabeça sem proteção: bate a 2,3–3,6 m/s.
+- Pelve no contato do joelho: cerca de 0,14 m do ponto de partida. No repouso: 0,75–1,0 m (deitado de frente, a pelve fica a um comprimento de coxa à frente dos joelhos) e 0,4 m de costas.
+
+### 9.4 Tenta levantar e morre (`riseAndDieScript`)
+
+A sequência inteira é em física, sem clipe e sem troca de pose:
+
+1. Cai de frente (desmaio de frente).
+2. As mãos vêm para baixo dos ombros e os braços empurram. O peito sobe 0,42 m e, pela semente, um joelho vem para baixo do quadril.
+3. Os braços tremem, cedem, e o corpo desaba sem proteção.
+4. Pela semente, há uma segunda tentativa mais fraca.
+5. Fica morto.
+
+Detalhes:
+- Deitado de costas, o corpo primeiro rola para um lado.
+- Com o torque nominal do boneco (0,8) o peito não sobe: sobe 2 cm. O empurrão usa `riseEffort` 1,5.
+- Maior salto por quadro (página a ~20 fps): 62° em `reacting` e 0° em `dead`. É o movimento rápido do braço a 20 fps, não um salto de pose; o teste do Jolt garante menos de 45° a 120 Hz.
+
+### 9.5 O que ainda não ficou bom
+
+- **Empurrão para trás, mole:** termina com as mãos ao lado da cabeça (punhos a 0,17–0,23 m), em pose de "rendição". Não ficam mais apontadas para o céu, mas também não estão ao longo do corpo.
+- **Desmaio de costas (10 %):** cai sentado sobre os calcanhares e tomba para trás com as pernas dobradas por baixo.
+- **Golpe no estômago:** sem mudança; continua terminando de costas, encolhido, com uma mão na barriga (punho a 0,29–0,34 m).
+- **Cabeça nos tombos moles para trás:** bate a 6,6 m/s. Com os braços presos durante a queda, eles não amortecem mais nada. Isso é coerente com um nocaute, mas é forte.
+- **Quedas de frente:** a mudança no empurrão (os braços agora recebem parte dele) mudou os números. A queda com as duas mãos não chega a bater a cabeça; a pelve vai de 1,1 a 1,3 m.
+- **Prancha de prints (`sheet.png`):** com mais de 100 prints o navegador fechava. Agora ela mostra só os 48 primeiros; os demais ficam na pasta.

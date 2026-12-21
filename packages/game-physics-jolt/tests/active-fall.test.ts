@@ -70,15 +70,17 @@ describe('active fall (prototype): a ragdoll driven to a pose, with a control on
     expect(state).toBe('standing')
   }, 60_000)
 
-  it('a faint drops the body where it stood (the pelvis moves under half a metre)', async () => {
+  it('a faint drops the body where it stood, the knees first (at rest the pelvis lies out from the heels by about a thigh, not thrown)', async () => {
     const { metrics } = await run('faint')
     expect(metrics.restShiftM).toBeGreaterThanOrEqual(0)
-    expect(metrics.restShiftM).toBeLessThan(0.5)
+    expect(metrics.restShiftM).toBeLessThan(0.7)
+    expect(metrics.firstTouch.startsWith('knee')).toBe(true)
   }, 60_000)
 
-  it('a body that tries to get up and dies goes limp from the half kneel without a pop and stays down', async () => {
+  it('a body that tries to get up and dies pushes up from the floor in physics, gives way and stays down, with no pop', async () => {
     const { state, metrics } = await run('die', 16)
     expect(state).toBe('dead')
-    expect(metrics.jumpDeg.dying ?? 0).toBeLessThan(15)
+    expect(metrics.reaction.startsWith('rise-and-die')).toBe(true)
+    expect(Math.max(...Object.values(metrics.jumpDeg))).toBeLessThan(45)
   }, 60_000)
 })

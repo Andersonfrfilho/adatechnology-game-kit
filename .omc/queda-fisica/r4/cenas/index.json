@@ -1,0 +1,1114 @@
+{
+  "prints": [
+    {
+      "file": "botoes-1andando-cima.png",
+      "note": "the crowd walking, before the faint button"
+    },
+    {
+      "file": "botoes-2desmaio-cima.png",
+      "note": "the faint button in the crowd: everyone faints where they were walking"
+    },
+    {
+      "file": "botoes-3desmaio-depois-cima.png",
+      "note": "the crowd 2.5 s after the faint button"
+    },
+    {
+      "file": "botoes-4explosao-cima.png",
+      "note": "the blast button with 8 kg: the flight"
+    },
+    {
+      "file": "botoes-5segunda-cima.png",
+      "note": "a second blast, clicked: the bodies already down in physics are thrown again where they lie"
+    },
+    {
+      "file": "rasteira-tras-1contato-lado.png",
+      "note": "sweep from behind, conscious: first touch"
+    },
+    {
+      "file": "rasteira-tras-2contato+0.2s-lado.png",
+      "note": "sweep from behind, conscious: 0.2 s after the first touch"
+    },
+    {
+      "file": "rasteira-tras-3contato+0.5s-lado.png",
+      "note": "sweep from behind, conscious: 0.5 s after the first touch"
+    },
+    {
+      "file": "rasteira-tras-4repouso-lado.png",
+      "note": "sweep from behind, conscious: at rest, wrists 0.04 / 0.05 m"
+    },
+    {
+      "file": "rasteira-tras-4repouso-frente.png",
+      "note": "sweep from behind, conscious: at rest, wrists 0.04 / 0.05 m"
+    },
+    {
+      "file": "rasteira-tras-4repouso-cima.png",
+      "note": "sweep from behind, conscious: at rest, wrists 0.04 / 0.05 m"
+    },
+    {
+      "file": "rasteira-esquerda-1contato-lado.png",
+      "note": "sweep from the left, conscious: first touch"
+    },
+    {
+      "file": "rasteira-esquerda-2contato+0.2s-lado.png",
+      "note": "sweep from the left, conscious: 0.2 s after the first touch"
+    },
+    {
+      "file": "rasteira-esquerda-3contato+0.5s-lado.png",
+      "note": "sweep from the left, conscious: 0.5 s after the first touch"
+    },
+    {
+      "file": "rasteira-esquerda-4repouso-lado.png",
+      "note": "sweep from the left, conscious: at rest, wrists 0.04 / 0.06 m"
+    },
+    {
+      "file": "rasteira-esquerda-4repouso-frente.png",
+      "note": "sweep from the left, conscious: at rest, wrists 0.04 / 0.06 m"
+    },
+    {
+      "file": "rasteira-esquerda-4repouso-cima.png",
+      "note": "sweep from the left, conscious: at rest, wrists 0.04 / 0.06 m"
+    },
+    {
+      "file": "rasteira-tras-mole-1contato-lado.png",
+      "note": "sweep from behind, limp: first touch"
+    },
+    {
+      "file": "rasteira-tras-mole-2contato+0.2s-lado.png",
+      "note": "sweep from behind, limp: 0.2 s after the first touch"
+    },
+    {
+      "file": "rasteira-tras-mole-3contato+0.5s-lado.png",
+      "note": "sweep from behind, limp: 0.5 s after the first touch"
+    },
+    {
+      "file": "rasteira-tras-mole-4repouso-lado.png",
+      "note": "sweep from behind, limp: at rest, wrists 0.04 / 0.04 m"
+    },
+    {
+      "file": "rasteira-tras-mole-4repouso-frente.png",
+      "note": "sweep from behind, limp: at rest, wrists 0.04 / 0.04 m"
+    },
+    {
+      "file": "rasteira-tras-mole-4repouso-cima.png",
+      "note": "sweep from behind, limp: at rest, wrists 0.04 / 0.04 m"
+    },
+    {
+      "file": "frente-duas-maos-1contato-lado.png",
+      "note": "forward, both hands: first touch"
+    },
+    {
+      "file": "frente-duas-maos-2contato+0.2s-lado.png",
+      "note": "forward, both hands: 0.2 s after the first touch"
+    },
+    {
+      "file": "frente-duas-maos-3contato+0.5s-lado.png",
+      "note": "forward, both hands: 0.5 s after the first touch"
+    },
+    {
+      "file": "frente-duas-maos-4repouso-lado.png",
+      "note": "forward, both hands: at rest, wrists 0.05 / 0.05 m"
+    },
+    {
+      "file": "frente-duas-maos-4repouso-frente.png",
+      "note": "forward, both hands: at rest, wrists 0.05 / 0.05 m"
+    },
+    {
+      "file": "frente-duas-maos-4repouso-cima.png",
+      "note": "forward, both hands: at rest, wrists 0.05 / 0.05 m"
+    },
+    {
+      "file": "frente-uma-mao-1contato-lado.png",
+      "note": "forward, one hand: first touch"
+    },
+    {
+      "file": "frente-uma-mao-2contato+0.2s-lado.png",
+      "note": "forward, one hand: 0.2 s after the first touch"
+    },
+    {
+      "file": "frente-uma-mao-3contato+0.5s-lado.png",
+      "note": "forward, one hand: 0.5 s after the first touch"
+    },
+    {
+      "file": "frente-uma-mao-4repouso-lado.png",
+      "note": "forward, one hand: at rest, wrists 0.04 / 0.04 m"
+    },
+    {
+      "file": "frente-uma-mao-4repouso-frente.png",
+      "note": "forward, one hand: at rest, wrists 0.04 / 0.04 m"
+    },
+    {
+      "file": "frente-uma-mao-4repouso-cima.png",
+      "note": "forward, one hand: at rest, wrists 0.04 / 0.04 m"
+    },
+    {
+      "file": "frente-joelhos-1contato-lado.png",
+      "note": "forward, knees first (light shove): first touch"
+    },
+    {
+      "file": "frente-joelhos-2contato+0.2s-lado.png",
+      "note": "forward, knees first (light shove): 0.2 s after the first touch"
+    },
+    {
+      "file": "frente-joelhos-3contato+0.5s-lado.png",
+      "note": "forward, knees first (light shove): 0.5 s after the first touch"
+    },
+    {
+      "file": "frente-joelhos-4repouso-lado.png",
+      "note": "forward, knees first (light shove): at rest, wrists 0.04 / 0.04 m"
+    },
+    {
+      "file": "frente-joelhos-4repouso-frente.png",
+      "note": "forward, knees first (light shove): at rest, wrists 0.04 / 0.04 m"
+    },
+    {
+      "file": "frente-joelhos-4repouso-cima.png",
+      "note": "forward, knees first (light shove): at rest, wrists 0.04 / 0.04 m"
+    },
+    {
+      "file": "frente-rolando-1contato-lado.png",
+      "note": "forward, forearm and roll: first touch"
+    },
+    {
+      "file": "frente-rolando-2contato+0.2s-lado.png",
+      "note": "forward, forearm and roll: 0.2 s after the first touch"
+    },
+    {
+      "file": "frente-rolando-3contato+0.5s-lado.png",
+      "note": "forward, forearm and roll: 0.5 s after the first touch"
+    },
+    {
+      "file": "frente-rolando-4repouso-lado.png",
+      "note": "forward, forearm and roll: at rest, wrists 0.03 / 0.04 m"
+    },
+    {
+      "file": "frente-rolando-4repouso-frente.png",
+      "note": "forward, forearm and roll: at rest, wrists 0.03 / 0.04 m"
+    },
+    {
+      "file": "frente-rolando-4repouso-cima.png",
+      "note": "forward, forearm and roll: at rest, wrists 0.03 / 0.04 m"
+    },
+    {
+      "file": "lado-consciente-1contato-lado.png",
+      "note": "shove to its left, conscious: first touch"
+    },
+    {
+      "file": "lado-consciente-2contato+0.2s-lado.png",
+      "note": "shove to its left, conscious: 0.2 s after the first touch"
+    },
+    {
+      "file": "lado-consciente-3contato+0.5s-lado.png",
+      "note": "shove to its left, conscious: 0.5 s after the first touch"
+    },
+    {
+      "file": "lado-consciente-4repouso-lado.png",
+      "note": "shove to its left, conscious: at rest, wrists 0.04 / 0.13 m"
+    },
+    {
+      "file": "lado-consciente-4repouso-frente.png",
+      "note": "shove to its left, conscious: at rest, wrists 0.04 / 0.13 m"
+    },
+    {
+      "file": "lado-consciente-4repouso-cima.png",
+      "note": "shove to its left, conscious: at rest, wrists 0.04 / 0.13 m"
+    },
+    {
+      "file": "lado-mole-1contato-lado.png",
+      "note": "shove to its right, limp: first touch"
+    },
+    {
+      "file": "lado-mole-2contato+0.2s-lado.png",
+      "note": "shove to its right, limp: 0.2 s after the first touch"
+    },
+    {
+      "file": "lado-mole-3contato+0.5s-lado.png",
+      "note": "shove to its right, limp: 0.5 s after the first touch"
+    },
+    {
+      "file": "lado-mole-4repouso-lado.png",
+      "note": "shove to its right, limp: at rest, wrists 0.11 / 0.06 m"
+    },
+    {
+      "file": "lado-mole-4repouso-frente.png",
+      "note": "shove to its right, limp: at rest, wrists 0.11 / 0.06 m"
+    },
+    {
+      "file": "lado-mole-4repouso-cima.png",
+      "note": "shove to its right, limp: at rest, wrists 0.11 / 0.06 m"
+    },
+    {
+      "file": "tras-consciente-1contato-lado.png",
+      "note": "shove backward, conscious: first touch"
+    },
+    {
+      "file": "tras-consciente-2contato+0.2s-lado.png",
+      "note": "shove backward, conscious: 0.2 s after the first touch"
+    },
+    {
+      "file": "tras-consciente-3contato+0.5s-lado.png",
+      "note": "shove backward, conscious: 0.5 s after the first touch"
+    },
+    {
+      "file": "tras-consciente-4repouso-lado.png",
+      "note": "shove backward, conscious: at rest, wrists 0.04 / 0.04 m"
+    },
+    {
+      "file": "tras-consciente-4repouso-frente.png",
+      "note": "shove backward, conscious: at rest, wrists 0.04 / 0.04 m"
+    },
+    {
+      "file": "tras-consciente-4repouso-cima.png",
+      "note": "shove backward, conscious: at rest, wrists 0.04 / 0.04 m"
+    },
+    {
+      "file": "tras-mole-1contato-lado.png",
+      "note": "shove backward, limp: first touch"
+    },
+    {
+      "file": "tras-mole-2contato+0.2s-lado.png",
+      "note": "shove backward, limp: 0.2 s after the first touch"
+    },
+    {
+      "file": "tras-mole-3contato+0.5s-lado.png",
+      "note": "shove backward, limp: 0.5 s after the first touch"
+    },
+    {
+      "file": "tras-mole-4repouso-lado.png",
+      "note": "shove backward, limp: at rest, wrists 0.17 / 0.17 m"
+    },
+    {
+      "file": "tras-mole-4repouso-frente.png",
+      "note": "shove backward, limp: at rest, wrists 0.17 / 0.17 m"
+    },
+    {
+      "file": "tras-mole-4repouso-cima.png",
+      "note": "shove backward, limp: at rest, wrists 0.17 / 0.17 m"
+    },
+    {
+      "file": "morre-1-lado.png",
+      "note": "tries to get up and dies: the hands come under the shoulders"
+    },
+    {
+      "file": "morre-1-frente.png",
+      "note": "tries to get up and dies: the hands come under the shoulders"
+    },
+    {
+      "file": "morre-2-lado.png",
+      "note": "tries to get up and dies: the arms push: the chest off the floor"
+    },
+    {
+      "file": "morre-2-frente.png",
+      "note": "tries to get up and dies: the arms push: the chest off the floor"
+    },
+    {
+      "file": "morre-3-lado.png",
+      "note": "tries to get up and dies: the arms shake"
+    },
+    {
+      "file": "morre-3-frente.png",
+      "note": "tries to get up and dies: the arms shake"
+    },
+    {
+      "file": "morre-4-lado.png",
+      "note": "tries to get up and dies: the arms give"
+    },
+    {
+      "file": "morre-4-frente.png",
+      "note": "tries to get up and dies: the arms give"
+    },
+    {
+      "file": "morre-5-lado.png",
+      "note": "tries to get up and dies: down flat, no guard"
+    },
+    {
+      "file": "morre-5-frente.png",
+      "note": "tries to get up and dies: down flat, no guard"
+    },
+    {
+      "file": "morre-6fica-lado.png",
+      "note": "it stays down"
+    },
+    {
+      "file": "morre-6fica-frente.png",
+      "note": "it stays down"
+    },
+    {
+      "file": "morre-6fica-cima.png",
+      "note": "it stays down"
+    },
+    {
+      "file": "desmaio-1-1contato-lado.png",
+      "note": "faint where it stands (seed 1): first touch"
+    },
+    {
+      "file": "desmaio-1-2contato+0.2s-lado.png",
+      "note": "faint where it stands (seed 1): 0.2 s after the first touch"
+    },
+    {
+      "file": "desmaio-1-3contato+0.5s-lado.png",
+      "note": "faint where it stands (seed 1): 0.5 s after the first touch"
+    },
+    {
+      "file": "desmaio-1-4repouso-lado.png",
+      "note": "faint where it stands (seed 1): at rest, wrists 0.08 / 0.09 m"
+    },
+    {
+      "file": "desmaio-1-4repouso-frente.png",
+      "note": "faint where it stands (seed 1): at rest, wrists 0.08 / 0.09 m"
+    },
+    {
+      "file": "desmaio-1-4repouso-cima.png",
+      "note": "faint where it stands (seed 1): at rest, wrists 0.08 / 0.09 m"
+    },
+    {
+      "file": "desmaio-2-1contato-lado.png",
+      "note": "faint where it stands (seed 2): first touch"
+    },
+    {
+      "file": "desmaio-2-2contato+0.2s-lado.png",
+      "note": "faint where it stands (seed 2): 0.2 s after the first touch"
+    },
+    {
+      "file": "desmaio-2-3contato+0.5s-lado.png",
+      "note": "faint where it stands (seed 2): 0.5 s after the first touch"
+    },
+    {
+      "file": "desmaio-2-4repouso-lado.png",
+      "note": "faint where it stands (seed 2): at rest, wrists 0.03 / 0.03 m"
+    },
+    {
+      "file": "desmaio-2-4repouso-frente.png",
+      "note": "faint where it stands (seed 2): at rest, wrists 0.03 / 0.03 m"
+    },
+    {
+      "file": "desmaio-2-4repouso-cima.png",
+      "note": "faint where it stands (seed 2): at rest, wrists 0.03 / 0.03 m"
+    },
+    {
+      "file": "desmaio-3-1contato-lado.png",
+      "note": "faint where it stands (seed 3): first touch"
+    },
+    {
+      "file": "desmaio-3-2contato+0.2s-lado.png",
+      "note": "faint where it stands (seed 3): 0.2 s after the first touch"
+    },
+    {
+      "file": "desmaio-3-3contato+0.5s-lado.png",
+      "note": "faint where it stands (seed 3): 0.5 s after the first touch"
+    },
+    {
+      "file": "desmaio-3-4repouso-lado.png",
+      "note": "faint where it stands (seed 3): at rest, wrists 0.03 / 0.03 m"
+    },
+    {
+      "file": "desmaio-3-4repouso-frente.png",
+      "note": "faint where it stands (seed 3): at rest, wrists 0.03 / 0.03 m"
+    },
+    {
+      "file": "desmaio-3-4repouso-cima.png",
+      "note": "faint where it stands (seed 3): at rest, wrists 0.03 / 0.03 m"
+    },
+    {
+      "file": "desmaio-4-1contato-lado.png",
+      "note": "faint where it stands (seed 4): first touch"
+    },
+    {
+      "file": "desmaio-4-2contato+0.2s-lado.png",
+      "note": "faint where it stands (seed 4): 0.2 s after the first touch"
+    },
+    {
+      "file": "desmaio-4-3contato+0.5s-lado.png",
+      "note": "faint where it stands (seed 4): 0.5 s after the first touch"
+    },
+    {
+      "file": "desmaio-4-4repouso-lado.png",
+      "note": "faint where it stands (seed 4): at rest, wrists 0.03 / 0.03 m"
+    },
+    {
+      "file": "desmaio-4-4repouso-frente.png",
+      "note": "faint where it stands (seed 4): at rest, wrists 0.03 / 0.03 m"
+    },
+    {
+      "file": "desmaio-4-4repouso-cima.png",
+      "note": "faint where it stands (seed 4): at rest, wrists 0.03 / 0.03 m"
+    },
+    {
+      "file": "estomago-1contato-lado.png",
+      "note": "blow to the stomach: first touch"
+    },
+    {
+      "file": "estomago-2contato+0.2s-lado.png",
+      "note": "blow to the stomach: 0.2 s after the first touch"
+    },
+    {
+      "file": "estomago-3contato+0.5s-lado.png",
+      "note": "blow to the stomach: 0.5 s after the first touch"
+    },
+    {
+      "file": "estomago-4repouso-lado.png",
+      "note": "blow to the stomach: at rest, wrists 0.34 / 0.04 m"
+    },
+    {
+      "file": "estomago-4repouso-frente.png",
+      "note": "blow to the stomach: at rest, wrists 0.34 / 0.04 m"
+    },
+    {
+      "file": "estomago-4repouso-cima.png",
+      "note": "blow to the stomach: at rest, wrists 0.34 / 0.04 m"
+    }
+  ],
+  "numbers": {
+    "crowdFaintShiftM": 0.33075094034875024,
+    "crowdButtons": {
+      "people": 24,
+      "physics": 8,
+      "secondThrown": 12
+    },
+    "rasteira-tras": {
+      "clip": "shove_get_up_back",
+      "pelvisErrorDeg": 75.06393302589757,
+      "pelvisClip": "shove_get_up_back",
+      "candidates": {
+        "get_up": {
+          "pelvis": 179.87350827054772,
+          "pose": 156.8246051745079
+        },
+        "shove_get_up_forward": {
+          "pelvis": 169.93891423312252,
+          "pose": 138.24310907871643
+        },
+        "shove_get_up_back": {
+          "pelvis": 75.06393302589757,
+          "pose": 79.71374529063704
+        }
+      },
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "reacting": 36.63229604866154,
+        "conscious": 21.435284449689295,
+        "recovering": 2.9601554512317834
+      },
+      "headTouchSpeed": 3.112443013397171,
+      "handsFirst": true,
+      "restAt": 1.716666666666663,
+      "standAt": -1,
+      "reaction": "sweep-behind",
+      "firstTouch": "pelvis",
+      "pelvisShiftM": 0.8032799718194038,
+      "restShiftM": 0.8032799718194038,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.03822656908927895,
+        0.052083443079968476
+      ]
+    },
+    "rasteira-esquerda": {
+      "clip": "shove_get_up_forward",
+      "pelvisErrorDeg": 119.23983873491976,
+      "pelvisClip": "shove_get_up_back",
+      "candidates": {
+        "get_up": {
+          "pelvis": 120.19278794231587,
+          "pose": 113.55391893099608
+        },
+        "shove_get_up_forward": {
+          "pelvis": 119.23983873491976,
+          "pose": 109.35571788544945
+        },
+        "shove_get_up_back": {
+          "pelvis": 84.66765622531159,
+          "pose": 116.67492744580963
+        }
+      },
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "reacting": 36.62354822145167,
+        "conscious": 39.52797437834453,
+        "recovering": 1.0731954442539526
+      },
+      "headTouchSpeed": 1.973774001281699,
+      "handsFirst": true,
+      "restAt": 3.57499999999999,
+      "standAt": -1,
+      "reaction": "sweep-left",
+      "firstTouch": "wristL",
+      "pelvisShiftM": 0.9320290619353752,
+      "restShiftM": 0.9311671072167668,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.036758095974552624,
+        0.0637417255291732
+      ]
+    },
+    "rasteira-tras-mole": {
+      "clip": "",
+      "pelvisErrorDeg": 0,
+      "pelvisClip": "",
+      "candidates": {},
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "unconscious": 51.284156334392556
+      },
+      "headTouchSpeed": 6.721858647142995,
+      "handsFirst": false,
+      "restAt": 1.274999999999998,
+      "standAt": -1,
+      "reaction": "",
+      "firstTouch": "neck",
+      "pelvisShiftM": 0.26651451563084966,
+      "restShiftM": 0.2514693644613066,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.038176767791851675,
+        0.03810924860486034
+      ]
+    },
+    "frente-duas-maos": {
+      "clip": "shove_get_up_forward",
+      "pelvisErrorDeg": 9.204074845565415,
+      "pelvisClip": "get_up",
+      "candidates": {
+        "get_up": {
+          "pelvis": 0.9837763980760723,
+          "pose": 41.97651268588477
+        },
+        "shove_get_up_forward": {
+          "pelvis": 9.204074845565415,
+          "pose": 39.91692344995215
+        },
+        "shove_get_up_back": {
+          "pelvis": 105.79310405842666,
+          "pose": 120.16521976507933
+        }
+      },
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "reacting": 51.37759306402982,
+        "conscious": 16.305484940274656,
+        "recovering": 0.5680911261185074
+      },
+      "headTouchSpeed": -1,
+      "handsFirst": false,
+      "restAt": 1.3166666666666644,
+      "standAt": -1,
+      "reaction": "brace-two-hands",
+      "firstTouch": "wristL",
+      "pelvisShiftM": 1.1226366982320561,
+      "restShiftM": 1.1225687490690548,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.046515418073616956,
+        0.04654112497266917
+      ]
+    },
+    "frente-uma-mao": {
+      "clip": "get_up",
+      "pelvisErrorDeg": 0.16603573550384826,
+      "pelvisClip": "get_up",
+      "candidates": {
+        "get_up": {
+          "pelvis": 0.16603573550384826,
+          "pose": 48.02640022709202
+        },
+        "shove_get_up_forward": {
+          "pelvis": 10.01952157754098,
+          "pose": 53.93501163512116
+        },
+        "shove_get_up_back": {
+          "pelvis": 104.97759402976234,
+          "pose": 125.31434962724842
+        }
+      },
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "reacting": 42.78256618723725,
+        "conscious": 14.625487055782703,
+        "recovering": 2.354163486992175
+      },
+      "headTouchSpeed": -1,
+      "handsFirst": false,
+      "restAt": 1.4916666666666638,
+      "standAt": -1,
+      "reaction": "brace-one-hand-R",
+      "firstTouch": "wristL",
+      "pelvisShiftM": 1.2977093527539896,
+      "restShiftM": 1.2975061277887356,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.03642812296738217,
+        0.038023712584546496
+      ]
+    },
+    "frente-joelhos": {
+      "clip": "get_up",
+      "pelvisErrorDeg": 16.959631090516236,
+      "pelvisClip": "shove_get_up_forward",
+      "candidates": {
+        "get_up": {
+          "pelvis": 16.959631090516236,
+          "pose": 55.339662293966306
+        },
+        "shove_get_up_forward": {
+          "pelvis": 9.090562875597834,
+          "pose": 62.14863477426818
+        },
+        "shove_get_up_back": {
+          "pelvis": 119.7344219994195,
+          "pose": 126.58412187269886
+        }
+      },
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "reacting": 36.154443400508484,
+        "conscious": 15.195628427061697,
+        "recovering": 8.95362111080657
+      },
+      "headTouchSpeed": 2.0161843511451245,
+      "handsFirst": true,
+      "restAt": 2.0333333333333288,
+      "standAt": -1,
+      "reaction": "brace-knees",
+      "firstTouch": "kneeL",
+      "pelvisShiftM": 0.7376334477640019,
+      "restShiftM": 0.7376334477640019,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.035613739168597704,
+        0.03560396876226213
+      ]
+    },
+    "frente-rolando": {
+      "clip": "shove_get_up_forward",
+      "pelvisErrorDeg": 37.80805659922556,
+      "pelvisClip": "shove_get_up_forward",
+      "candidates": {
+        "get_up": {
+          "pelvis": 39.517580908680756,
+          "pose": 80.46000647649177
+        },
+        "shove_get_up_forward": {
+          "pelvis": 37.80805659922556,
+          "pose": 75.16915561899177
+        },
+        "shove_get_up_back": {
+          "pelvis": 111.44118033066377,
+          "pose": 130.09670950894142
+        }
+      },
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "reacting": 39.80792373021717,
+        "conscious": 25.62867490430875,
+        "recovering": 0.04839273846052169
+      },
+      "headTouchSpeed": 3.436800303530205,
+      "handsFirst": true,
+      "restAt": 1.4833333333333305,
+      "standAt": -1,
+      "reaction": "brace-roll-R",
+      "firstTouch": "kneeL",
+      "pelvisShiftM": 0.99080533307559,
+      "restShiftM": 0.9907358827300549,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.034810029708401316,
+        0.03774314104101163
+      ]
+    },
+    "lado-consciente": {
+      "clip": "shove_get_up_forward",
+      "pelvisErrorDeg": 125.75811718680224,
+      "pelvisClip": "shove_get_up_back",
+      "candidates": {
+        "get_up": {
+          "pelvis": 123.2226888724113,
+          "pose": 117.2832619564759
+        },
+        "shove_get_up_forward": {
+          "pelvis": 125.75811718680224,
+          "pose": 111.87679753163496
+        },
+        "shove_get_up_back": {
+          "pelvis": 67.2564035230584,
+          "pose": 112.96840263227345
+        }
+      },
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "conscious": 64.31378607725858,
+        "recovering": 0.46167148423727095
+      },
+      "headTouchSpeed": 1.1240936447690102,
+      "handsFirst": true,
+      "restAt": 1.63333333333333,
+      "standAt": -1,
+      "reaction": "",
+      "firstTouch": "wristL",
+      "pelvisShiftM": 1.418997128702073,
+      "restShiftM": 1.4185519971173242,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.03711992939793419,
+        0.13301781744025
+      ]
+    },
+    "lado-mole": {
+      "clip": "",
+      "pelvisErrorDeg": 0,
+      "pelvisClip": "",
+      "candidates": {},
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "unconscious": 81.62776357015896
+      },
+      "headTouchSpeed": 3.7955138446473424,
+      "handsFirst": true,
+      "restAt": 1.8499999999999959,
+      "standAt": -1,
+      "reaction": "",
+      "firstTouch": "wristR",
+      "pelvisShiftM": 1.4799980706985876,
+      "restShiftM": 1.4799328722331104,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.1126312360848348,
+        0.05900664681703965
+      ]
+    },
+    "tras-consciente": {
+      "clip": "shove_get_up_back",
+      "pelvisErrorDeg": 76.94750628808805,
+      "pelvisClip": "shove_get_up_back",
+      "candidates": {
+        "get_up": {
+          "pelvis": 178.24291379690206,
+          "pose": 155.77909534416338
+        },
+        "shove_get_up_forward": {
+          "pelvis": 168.05533645630177,
+          "pose": 130.40300516926385
+        },
+        "shove_get_up_back": {
+          "pelvis": 76.94750628808805,
+          "pose": 64.2189767061428
+        }
+      },
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "conscious": 46.95491903697604,
+        "recovering": 2.297138665207649
+      },
+      "headTouchSpeed": 3.017942279987776,
+      "handsFirst": true,
+      "restAt": 1.224999999999998,
+      "standAt": -1,
+      "reaction": "",
+      "firstTouch": "pelvis",
+      "pelvisShiftM": 0.9504025285123223,
+      "restShiftM": 0.9503402665972869,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.03905461256323651,
+        0.036451747768066256
+      ]
+    },
+    "tras-mole": {
+      "clip": "",
+      "pelvisErrorDeg": 0,
+      "pelvisClip": "",
+      "candidates": {},
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "unconscious": 46.2244095592232
+      },
+      "headTouchSpeed": 6.5915304548879785,
+      "handsFirst": false,
+      "restAt": 1.6666666666666632,
+      "standAt": -1,
+      "reaction": "",
+      "firstTouch": "neck",
+      "pelvisShiftM": 0.9771664152007313,
+      "restShiftM": 0.9771664152007313,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.1705354974926975,
+        0.1702730043237744
+      ]
+    },
+    "morreReaction": "rise-and-die-knee-R-again",
+    "morre": {
+      "clip": "",
+      "pelvisErrorDeg": 0,
+      "pelvisClip": "",
+      "candidates": {},
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "reacting": 50.47204311268716,
+        "unconscious": 42.83918880660058,
+        "dead": 0.016377562069785967
+      },
+      "headTouchSpeed": 3.5592766747150906,
+      "handsFirst": true,
+      "restAt": 1.7499999999999962,
+      "standAt": -1,
+      "reaction": "rise-and-die-knee-R-again",
+      "firstTouch": "kneeL",
+      "pelvisShiftM": 0.9793164789897332,
+      "restShiftM": 0.9792967397324833,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1
+    },
+    "desmaio-1": {
+      "clip": "",
+      "pelvisErrorDeg": 0,
+      "pelvisClip": "",
+      "candidates": {},
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "reacting": 43.87597949186383,
+        "unconscious": 43.53378954285204
+      },
+      "headTouchSpeed": 0.7262957346065867,
+      "handsFirst": true,
+      "restAt": 2.2249999999999948,
+      "standAt": -1,
+      "reaction": "faint-back",
+      "firstTouch": "kneeL",
+      "pelvisShiftM": 0.35741505978168503,
+      "restShiftM": 0.22645022352175162,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.08322847516696195,
+        0.08585949218309877
+      ]
+    },
+    "desmaio-2": {
+      "clip": "",
+      "pelvisErrorDeg": 0,
+      "pelvisClip": "",
+      "candidates": {},
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "reacting": 50.469080629912014,
+        "unconscious": 39.94593274063493
+      },
+      "headTouchSpeed": 3.556468415882385,
+      "handsFirst": true,
+      "restAt": 1.7499999999999962,
+      "standAt": -1,
+      "reaction": "faint-front-R",
+      "firstTouch": "kneeL",
+      "pelvisShiftM": 0.9788192550105463,
+      "restShiftM": 0.9788023193773255,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.028685588466771182,
+        0.0320542623477992
+      ]
+    },
+    "desmaio-3": {
+      "clip": "",
+      "pelvisErrorDeg": 0,
+      "pelvisClip": "",
+      "candidates": {},
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "reacting": 50.55959939198392,
+        "unconscious": 40.44560160493259
+      },
+      "headTouchSpeed": 3.483993972080679,
+      "handsFirst": true,
+      "restAt": 1.799999999999996,
+      "standAt": -1,
+      "reaction": "faint-front-L",
+      "firstTouch": "kneeL",
+      "pelvisShiftM": 0.9782768234732636,
+      "restShiftM": 0.9782036743318502,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.030673586632007907,
+        0.029653407916540336
+      ]
+    },
+    "desmaio-4": {
+      "clip": "",
+      "pelvisErrorDeg": 0,
+      "pelvisClip": "",
+      "candidates": {},
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "reacting": 50.54665004200325,
+        "unconscious": 44.484566771376734
+      },
+      "headTouchSpeed": 3.5859200786680367,
+      "handsFirst": true,
+      "restAt": 1.8416666666666626,
+      "standAt": -1,
+      "reaction": "faint-front-L",
+      "firstTouch": "kneeL",
+      "pelvisShiftM": 0.9837423848404246,
+      "restShiftM": 0.9837220790638561,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.027421481211997167,
+        0.03293309078604383
+      ]
+    },
+    "estomago": {
+      "clip": "shove_get_up_back",
+      "pelvisErrorDeg": 79.76202468769183,
+      "pelvisClip": "shove_get_up_back",
+      "candidates": {
+        "get_up": {
+          "pelvis": 169.56379050320564,
+          "pose": 165.33904032009997
+        },
+        "shove_get_up_forward": {
+          "pelvis": 162.64584780715373,
+          "pose": 138.47522534630994
+        },
+        "shove_get_up_back": {
+          "pelvis": 79.76202468769183,
+          "pose": 86.60787298129443
+        }
+      },
+      "trackDeg": 0,
+      "takeoverDeg": 0,
+      "handoffMeanDeg": 0,
+      "handoffMaxDeg": 0,
+      "handoffGapM": 0,
+      "jumpDeg": {
+        "reacting": 53.11145962913085,
+        "conscious": 13.025128308580967,
+        "recovering": 5.113359023398635
+      },
+      "headTouchSpeed": 1.4879215204929717,
+      "handsFirst": true,
+      "restAt": 2.8749999999999925,
+      "standAt": -1,
+      "reaction": "winded-1-R",
+      "firstTouch": "elbowR",
+      "pelvisShiftM": 0.535713591964798,
+      "restShiftM": 0.5288593160320074,
+      "predictedSpeed": -1,
+      "launchSpeed": -1,
+      "peakHeight": -1,
+      "landingDistance": -1,
+      "wristsAtRest": [
+        0.3431106417354586,
+        0.03800998599286632
+      ]
+    }
+  }
+}

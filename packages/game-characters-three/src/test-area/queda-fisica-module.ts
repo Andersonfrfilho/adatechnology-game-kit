@@ -39,6 +39,9 @@ export type QuedaFisicaApi = {
   readonly crowd: { readonly peak: QuedaFisicaStats | null; readonly people: readonly CrowdOutcome[] }
   /** Every body's metrics (the ones in the physics), for the tables. */
   readonly allMetrics: readonly (FallMetrics | null)[]
+  /** Where every body's pelvis is drawn now (x, y, z), and the first body's wrists' height (m): the checks of a hit that keeps the bodies where they are, and of an arm left in the air. */
+  readonly pelvises: readonly (readonly [number, number, number])[]
+  readonly wrists: readonly [number, number]
   /** Puts the bodies back standing where they were made. */
   reset(): void
   /** Changes how many bodies stand (1, 4, 8 or 16): the ones that leave go out of the physics world and the scene. */
@@ -236,6 +239,8 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
   let time = 0
   let seed = 1
   let crowdAt = -1
+  /** A crowd blast asked before the crowd's clips were solved: its charge, fired when they are (-1: none). */
+  let pendingBlast = -1
   let peak: QuedaFisicaStats | null = null
   /** The frame clock: the sum of the frames' seconds the host gives `onFrame`. */
   let clock = 0
@@ -395,13 +400,17 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     ensure()
   }
 
-  /** A doll for `body`, or null when its get-up clips are not solved yet. */
+  /** A doll for `body`, or null when its get-up clips are not solved yet. In the crowd it starts where the body is now, in its pose and at its speed (a walker, or a body already down). */
   const dollFor = (body: Body, dolls: number): ActiveFall | null => {
     const services = host?.physics
     const s = startsOf(body.profile)
     if (!isPhysicsServices(services) || !s) return null
-    return createActiveFall({ world: services.world, skeleton: skeletons[body.profile]!, at: body.at, heading: body.heading, starts: s, seed: ++seed, solverSteps: solverFor(dolls), alive: () => body.alive })
+    const from = scenario === 'crowd' ? { posed: body.posed, before: body.before, dt: frameDt } : undefined
+    return createActiveFall({ world: services.world, skeleton: skeletons[body.profile]!, at: body.at, heading: body.heading, starts: s, seed: ++seed, solverSteps: solverFor(dolls), alive: () => body.alive, ...(from ? { from } : {}) })
   }
+
+  /** In the crowd, a body down by clip stays as it lies when another hit comes (a new clip would stand it up first). */
+  const lyingByClip = (body: Body): boolean => scenario === 'crowd' && body.clip !== null && body.clip.state !== 'standing'
 
   /** `body` falls by clip (`fallOf`, in its own frame), carried by `knock` when a blast threw it. False when its clips are not there yet. */
   const clipFor = (body: Body, way: readonly [number, number], cause: pure.FallRequest['cause'], knock?: Knock, stays = false): boolean => {
@@ -418,9 +427,21 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
 
   /** Every body of the grid takes the hit: the nearest `physicsN` as dolls (`hit`), the rest by clip (`way`, `cause`). */
   const hitAll = (hit: (fall: ActiveFall, body: Body) => void, way: (body: Body) => readonly [number, number], cause: pure.FallRequest['cause'], stays = false): void => {
-    reset()
+    // in the crowd the bodies are hit where they are: the dolls and the walkers go on from their pose, the ones lying by clip stay (only the grid stands everyone up again)
+    const kept = new Set(bodies.filter(lyingByClip))
+    if (scenario === 'crowd') {
+      for (const body of bodies) {
+        if (kept.has(body)) continue
+        body.fall?.dispose()
+        body.fall = null
+        body.clip = null
+      }
+      time = 0
+      ensure()
+    } else reset()
     const dolls = nearest()
     for (const body of bodies) {
+      if (kept.has(body)) continue
       if (dolls.has(body)) {
         body.fall = dollFor(body, dolls.size)
         if (body.fall) hit(body.fall, body)
@@ -495,10 +516,16 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
   const crowdBlast = (charge = tnt): void => {
     if (scenario !== 'crowd') return
     const services = host?.physics
-    if (!isPhysicsServices(services)) return
+    // the crowd's clips are solved off the frame: a blast asked before they are there waits for them (it did nothing at all before)
+    if (!isPhysicsServices(services) || !api.crowdReady) {
+      pendingBlast = charge
+      return
+    }
+    pendingBlast = -1
     const source: BlastSource = { point: [0, BLAST_HEIGHT, 0], energy: 0, tnt: charge, radius: BLAST_RADIUS, lethalRadius: LETHAL_PER_CBRT * Math.cbrt(charge) }
     const energy = charge / DEFAULT_BLAST_IMPULSE.tntPerJoule
-    const knocks = bodies.map((body) => ({ body, knock: body.fall || body.clip ? undefined : knockOf(source, [body.at[0], 0, body.at[1]], skeletons[body.profile]!.measures.mass) }))
+    // every body where it is now: a second blast throws again the ones already down in physics (a body lying by clip stays as it lies)
+    const knocks = bodies.map((body) => ({ body, knock: lyingByClip(body) ? undefined : knockOf(source, [body.at[0], 0, body.at[1]], skeletons[body.profile]!.measures.mass) }))
     const hardest = new Set(
       knocks
         .filter((k) => k.knock?.down)
@@ -507,6 +534,7 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
         .map((k) => k.body),
     )
     for (const { body, knock } of knocks) {
+      if (lyingByClip(body)) continue
       const from: [number, number] = [body.at[0], body.at[1]]
       const d = Math.hypot(body.at[0], body.at[1])
       // the damage model takes the blast (`segmentBlast` through the person's `hit`): a body it kills stays down
@@ -534,13 +562,20 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
       // two walkers crossing would make two dolls inside each other (the solver throws them apart): the second falls by clip
       const crowded = bodies.some((other) => other !== body && other.fall?.doll && Math.hypot(other.at[0] - body.at[0], other.at[1] - body.at[1]) < CROWD_GAP)
       if (hardest.has(body) && !crowded) {
+        body.fall?.dispose()
+        body.clip = null
         body.fall = dollFor(body, hardest.size)
         if (body.fall) {
-          body.fall.blast(source, { conscious: !out, from: { posed: body.posed, before: body.before, dt: frameDt } })
+          body.fall.blast(source, { conscious: !out })
           if (out && body.alive) body.fall.stayDown()
           body.outcome = { distance: d, speed, fate: !body.alive ? 'dead' : out ? 'out' : 'up', from }
           continue
         }
+      }
+      // a doll not among the hardest hit this time keeps going as it was
+      if (body.fall) {
+        body.outcome = { distance: d, speed, fate: body.outcome?.fate ?? 'out', from }
+        continue
       }
       clipFor(body, [knock.away?.[0] ?? body.at[0], knock.away?.[2] ?? body.at[1]], 'knockout', knock, out)
       body.outcome = { distance: d, speed, fate: 'clip', from }
@@ -556,6 +591,7 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     physicsWindow.clear()
     time = 0
     crowdAt = -1
+    pendingBlast = -1
     peak = null
     ensure()
     host?.bench?.look(CROWD_VIEW.eye, CROWD_VIEW.target)
@@ -585,6 +621,18 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
     },
     get allMetrics() {
       return bodies.map((body) => body.fall?.metrics ?? null)
+    },
+    get pelvises() {
+      return bodies.map((body): [number, number, number] => {
+        const i = skeletons[body.profile]!.index.get('pelvis')! * 3
+        return [body.posed.position[i]!, body.posed.position[i + 1]!, body.posed.position[i + 2]!]
+      })
+    },
+    get wrists(): [number, number] {
+      const body = bodies[0]
+      if (!body) return [0, 0]
+      const skeleton = skeletons[body.profile]!
+      return [body.posed.position[skeleton.index.get('wristL')! * 3 + 1]!, body.posed.position[skeleton.index.get('wristR')! * 3 + 1]!]
     },
     get time() {
       return time
@@ -628,7 +676,6 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
 
   /** What a button or a key does. The `conscious` flag is the bench's switch: off, the shove leaves the body limp. */
   const act = (what: Act): void => {
-    if (scenario === 'crowd' && what !== 'crowdBlast' && what !== 'crowdReset' && what !== 'limp') setBodies(wanted)
     if (what === 'front') pushAll(FROM_FRONT, shove, !conscious)
     else if (what === 'behind') pushAll(FROM_BEHIND, shove, !conscious)
     else if (what === 'left') pushAll(FROM_LEFT, shove, !conscious)
@@ -746,6 +793,7 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
           clock += dt
           frameWindow.add(clock, dt)
         }
+        if (pendingBlast >= 0) crowdBlast(pendingBlast)
         if (crowdAt >= 0 && !peak && clock - crowdAt >= WINDOW) peak = stats()
         if (clock - hudAt >= HUD_EVERY) {
           hudAt = clock
@@ -760,8 +808,15 @@ export const createQuedaFisicaModule = (options: { readonly locale?: string } = 
         for (const body of bodies) {
           body.before.position.set(body.posed.position)
           body.before.orientation.set(body.posed.orientation)
-          if (body.fall) body.fall.pose(body.posed)
-          else if (body.clip) body.clip.pose(body.posed)
+          if (body.fall) {
+            body.fall.pose(body.posed)
+            // in the crowd a body is where its doll is: the next hit finds it there
+            if (scenario === 'crowd') {
+              const pelvis = skeletons[body.profile]!.index.get('pelvis')! * 3
+              body.at[0] = body.posed.position[pelvis]!
+              body.at[1] = body.posed.position[pelvis + 2]!
+            }
+          } else if (body.clip) body.clip.pose(body.posed)
           else standPose(body, body.posed)
           body.mannequin.apply(body.posed)
         }

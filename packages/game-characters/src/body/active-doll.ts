@@ -296,7 +296,7 @@ export const createActiveDollDrive = (doll: ActiveDoll): ActiveDollDrive => {
 }
 
 /** Sets the motors toward `target` (the animation's pose) at `strength` 0 (limp: motors off) to 1: it scales the spring (`frequency` Hz at 1) and every joint's torque. */
-export const driveActiveDoll = (world: SeamWorld, doll: ActiveDoll, drive: ActiveDollDrive, target: PosedSkeleton, strength: number, frequency: number): void => {
+export const driveActiveDoll = (world: SeamWorld, doll: ActiveDoll, drive: ActiveDollDrive, target: PosedSkeleton, strength: number, frequency: number, share?: ArrayLike<number>): void => {
   if (!world.driveRagdoll) throw new Error('active doll: the physics engine has no joint motors (driveRagdoll)')
   if (strength <= 0) {
     world.driveRagdoll(doll.ragdoll, null)
@@ -307,7 +307,8 @@ export const driveActiveDoll = (world: SeamWorld, doll: ActiveDoll, drive: Activ
   drive.frequency = Math.round(frequency * strength * 10) / 10
   for (let b = 0; b < doll.bodies.length; b++) {
     const parent = ACTIVE_DOLL_BODIES[b]!.parent
-    drive.maxTorque[b] = doll.torque[b]! * strength
+    // `share`: a part of the body with its own share of the strength (0: loose)
+    drive.maxTorque[b] = doll.torque[b]! * strength * (share ? share[b]! : 1)
     if (parent < 0) continue
     quatMulConj(drive.rotations, b * 4, drive.world, parent * 4, drive.world, b * 4)
   }

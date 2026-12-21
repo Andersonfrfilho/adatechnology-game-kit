@@ -10,7 +10,7 @@ import { createPose, createPosedSkeleton, poseSkeleton, poseSlot } from '../skel
 import type { PosedSkeleton, Skeleton } from '../skeleton/skeleton'
 import { ACTIVE_DOLL_BODIES, activeDollSpeed, activeDollTracking, createActiveDoll, createActiveDollDrive, driveActiveDoll, placeActiveDoll, placeActiveDollMoving, quatAngle, readActiveDoll } from './active-doll'
 import type { ActiveDoll, ActiveDollDrive } from './active-doll'
-import { BRACE_RULE, braceOf, braceScript, faintScript, sweepScript, sweepWay, SWEEP_IMPULSE, WINDED_PUSH, windedScript } from './active-reactions'
+import { BRACE_RULE, braceOf, braceScript, faintScript, faintWayOf, RELAXED_ANGLES, riseAndDieScript, sweepScript, sweepWay, SWEEP_IMPULSE, WINDED_PUSH, windedScript } from './active-reactions'
 import type { BraceKind, BraceRule, FaintWay, FallScript, FallTouch, Side, SweepFrom } from './active-reactions'
 
 /**
@@ -23,11 +23,13 @@ import type { BraceKind, BraceRule, FaintWay, FallScript, FallTouch, Side, Sweep
  * `reacting`: a reaction's target poses (`active-reactions.ts`) one after another; `dying`: a body too hurt to stand starts to get up (the get-up clip to the half kneel), the motors take it
  * from there and fade, and it goes down limp; `dead`: it stays there.
  */
-export type FallState = 'animated' | 'conscious' | 'unconscious' | 'reacting' | 'recovering' | 'blending' | 'clip' | 'dying' | 'dead' | 'standing'
+export type FallState = 'animated' | 'conscious' | 'unconscious' | 'reacting' | 'recovering' | 'blending' | 'clip' | 'dead' | 'standing'
 
-/** The get-up clips there are, by the way the body lies at their start. */
+/**
+ * The get-up clips there are, by the way the body lies at their start. The kit's `knockout_get_up_back` is left out: its first pose has the arms raised (the wrists 0.45 m off the floor
+ * with the chest at 0.12 m), and the motors pulled a body lying on its back into it right after the fall (the arms went up). A body on its back sits up into `shove_get_up_back`.
+ */
 export const GET_UP_CLIPS: readonly { readonly id: string; readonly lying: string }[] = [
-  { id: 'knockout_get_up_back', lying: 'de costas' },
   { id: 'get_up', lying: 'de bruços' },
   { id: 'shove_get_up_forward', lying: 'de quatro' },
   { id: 'shove_get_up_back', lying: 'sentado' },
@@ -56,14 +58,30 @@ export type FallTuning = {
   readonly frequency: number
   /** A conscious body thrown by a blast is limp in the air; its reflexes come back when its lowest trunk part is this low (m, at 1.75 m) and coming down. */
   readonly reflexBelow: number
-  /** Dying: the get-up clip stops when its pelvis is this share of the stature high (the half kneel), and the motors fade over `fade` seconds. */
-  readonly failPelvis: number
-  readonly fade: number
+  /**
+   * The tone a limp body keeps (0..1 of the motors, toward `RELAXED_ANGLES`): with none the joints' friction holds a limb balanced upright and the doll falls asleep that way (an arm left
+   * standing in the air); this little lets the limbs fall over by their weight and lie.
+   */
+  readonly slack: number
+  /**
+   * While a limp body is still coming down (its trunk not yet on the floor, its pelvis dropping): the trunk and the legs keep `fallingSlack`, the arms `fallingArms`. With the arms as slack as the rest they
+   * swing up over the head as the shoulders drop back (a pendulum whose pivot falls away: measured, both wrists 0.7 m above the chest at the touch, the arms pointing at the sky), and
+   * that was the first pose on the floor; held this much they come down along the body. The legs stay slack: the body does not fall like a board.
+   */
+  readonly fallingSlack: number
+  readonly fallingArms: number
+  /** Seconds a conscious body keeps its guard after its trunk is on the floor; then it lets go toward `RELAXED_ANGLES` (the arm on top falls onto the body). */
+  readonly guardFor: number
+  /**
+   * The strength of the last try of a body that dies (`riseAndDieScript`): the doll's torques at 1 do not lift its chest off the floor on its arms (measured: 0.8 moves it 2 cm), an
+   * all-out push takes more. Above 1 the motors' torques go past the doll's nominal ones by this much.
+   */
+  readonly riseEffort: number
   /** Seconds a fainted body lies before it gets up. */
   readonly faintLie: number
 }
 
-export const FALL_TUNING: FallTuning = { conscious: 0.8, landed: 0.3, recover: 0.9, gather: 0.9, blend: 0.3, settleSpeed: 0.3, settleFor: 0.4, lie: 1, longest: 4, measure: false, frequency: 25, reflexBelow: 0.6, failPelvis: 0.3, fade: 1.2, faintLie: 2.5 }
+export const FALL_TUNING: FallTuning = { conscious: 0.8, landed: 0.3, recover: 0.9, gather: 0.9, blend: 0.3, settleSpeed: 0.3, settleFor: 0.4, lie: 1, longest: 4, measure: false, frequency: 25, reflexBelow: 0.6, slack: 0.05, fallingSlack: 0.05, fallingArms: 1, guardFor: 0.25, riseEffort: 1.5, faintLie: 2.5 }
 
 export type FallMetrics = {
   /** The clip chosen to get up (the nearest whole pose: mean angle of the 16 body joints, the yaw fitted on the pelvis) and how far its first pelvis was from the body's (degrees, yaw free). */
@@ -107,6 +125,8 @@ type GetUpStart = { readonly id: string; readonly animation: GroundAnimation; re
 
 const DEG = 180 / Math.PI
 const HIT_IMPULSE_SHARE = [0.7, 0.3] as const
+/** The arms' bodies (upper arms, forearms, hands). */
+const ARM_BODIES = [4, 5, 6, 7, 8, 9] as const
 
 const angleSlot = (skeleton: Skeleton, name: string): number => {
   const [joint, axis] = name.split('.') as [string, string]
@@ -211,8 +231,14 @@ const LANDED_HEIGHT = 0.3
 const FLOOR_BAND = 0.03
 /** A knee this low (its joint, m at 1.75 m: the kneecap's thickness and a little) is on the floor. */
 const KNEE_BAND = 0.08
-/** Seconds the drawing takes from the clip's last pose to the doll's when a dying body's doll takes over. */
-const DYING_EASE = 0.25
+/** A limp body whose pelvis comes down faster than this (m/s) is dropping (`FallTuning.fallingArms`). */
+const FALLING_SPEED = 0.5
+/** And the first moments of a limp fall from a hit (s), before the pelvis has started down: the shove's first tenths are when the arms would start their swing (not after a reaction, whose body may already be folded on the floor). */
+const FALLING_FIRST = 0.3
+/** The impulse (N s) that wakes a sleeping part when a new phase starts: nothing it would show. */
+const WAKE: Vec3 = [0, 1e-6, 0]
+/** The share of the strength each body keeps in a `loose` phase: the arms and the head without motors. */
+const LOOSE_SHARE = Float64Array.from(ACTIVE_DOLL_BODIES, (_, b) => (b >= 3 && b <= 9 ? 0 : 1))
 
 /** Where a body was a moment ago and is now (a walking or running body taken by the physics): the doll starts from this pose with each part's speed (`placeActiveDollMoving`). */
 export type FallFrom = { readonly posed: PosedSkeleton; readonly before: PosedSkeleton; readonly dt: number }
@@ -235,13 +261,13 @@ export type ActiveFall = {
   blast(source: BlastSource, options?: { readonly conscious?: boolean; readonly from?: FallFrom }): boolean
   /** A sweep of the feet from `from` (the body's own frame): the shins and the feet are kicked out, the trunk falls with no base. `conscious`: the reflexes (`sweepScript`); else limp. */
   sweep(from: SweepFrom, conscious?: boolean): void
-  /** A faint where the body stands (`faintScript`), back or to a side (drawn from the seed when left out). */
+  /** A faint where the body stands (`faintScript`): forward over a side, to a side or (rarely) on its back, from the seed and the body's lean when left out. */
   faint(way?: FaintWay): void
   /** Winded by a blow to the stomach (`windedScript`): the draws come from the seed when left out. */
   winded(draws?: Partial<{ readonly hands: 1 | 2; readonly hand: Side; readonly side: Side; readonly support: boolean }>): void
   /** Knocked out for good: when it comes to rest it stays down (a body the host's damage left alive but out). */
   stayDown(): void
-  /** Too hurt to stand: the next time it gets up it stops at the half kneel and goes down limp, and stays (a body standing first goes down limp). */
+  /** Too hurt to stand: the next time it would get up it tries from the floor (`riseAndDieScript`), the arms give, it drops and stays (a body standing goes down face first). */
   riseAndDie(): void
   /** Before each fixed step of the physics (`h` seconds): the motors, the clocks. */
   beforeStep(h: number): void
@@ -270,6 +296,8 @@ export type ActiveFallParams = {
    * Left out: alive.
    */
   readonly alive?: () => boolean
+  /** Where the body is now when it is not standing still at `at` (a walker, or a body already down): every hit takes the doll from this pose and its speed. */
+  readonly from?: FallFrom
 }
 
 const mulberry32 = (seed: number): (() => number) => {
@@ -287,7 +315,8 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
   const { world, skeleton, at, heading = 0 } = params
   const tuning: FallTuning = { ...FALL_TUNING, ...params.tuning }
   const rule = params.brace ?? BRACE_RULE
-  const draw = mulberry32(params.seed ?? 1)
+  // the seed spread first (Knuth's multiplier): consecutive seeds gave close first draws (0.63, 0.73, 0.72...), so the bodies of a row all chose the same way
+  const draw = mulberry32(Math.imul(params.seed ?? 1, 2654435761))
   const starts = params.starts ?? getUpStartsOf(skeleton)
   const count = skeleton.count
   const scale = skeleton.measures.stature / 1.75
@@ -339,7 +368,13 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
   let doomed = false
   /** Knocked out for good: it does not get up (`stayDown`). */
   let stay = false
-  let failAt = 0
+  /** The target is `RELAXED_ANGLES` (the limbs let go); `loose`: the arms and the head have no motors (a `loose` phase). */
+  let lax = false
+  let loose = false
+  let landedClock = -1
+  /** A limp body still coming down: the arms held more than the rest (`fallingArms`). */
+  let falling = false
+  const fallingShare = Float64Array.from(ACTIVE_DOLL_BODIES, (_, b) => (b >= 4 && b <= 9 ? 1 : tuning.fallingSlack / Math.max(tuning.fallingArms, 1e-6)))
   let lieFor = tuning.lie
   let tracking = false
   const startPelvis: [number, number] = [0, 0]
@@ -356,7 +391,7 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
     // a fiftieth of strength: a ramp writes the motors a few times, not every step
     const q = Math.round(s * 50) / 50
     if (q === driven && !targetDirty) return
-    driveActiveDoll(world, doll, drive, target, q, tuning.frequency)
+    driveActiveDoll(world, doll, drive, target, q, tuning.frequency, loose ? LOOSE_SHARE : falling && state === 'unconscious' ? fallingShare : undefined)
     driven = q
     targetDirty = false
   }
@@ -369,9 +404,18 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
     }
     poseSkeleton(skeleton, pose, target, false)
     targetDirty = true
+    lax = false
   }
 
-  const takeOver = (from?: FallFrom): ActiveDoll => {
+  /** The limbs let go: toward `RELAXED_ANGLES` (the arms along the body), all the motors on. */
+  const relax = (): void => {
+    setTarget(RELAXED_ANGLES)
+    loose = false
+    lax = true
+  }
+
+  const takeOver = (given?: FallFrom): ActiveDoll => {
+    const from = given ?? params.from
     const start = from?.posed ?? stand
     if (!doll) {
       doll = createActiveDoll(world, skeleton, start, params.solverSteps)
@@ -381,6 +425,9 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
     driven = -1
     targetDirty = true
     script = null
+    loose = false
+    lax = false
+    landedClock = -1
     flying = false
     tracking = false
     lieFor = tuning.lie
@@ -474,17 +521,6 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
     if (!best) return
     pivot = [best.start.position[pelvis * 3]!, 0, best.start.position[pelvis * 3 + 2]!]
     to = [drawn.position[pelvis * 3]!, drawn.position[pelvis * 3 + 2]!]
-    if (doomed) {
-      // where the clip has the pelvis at the half kneel: the try stops there
-      failAt = best.animation.duration * 0.5
-      for (let t = 0; t < best.animation.duration; t += 1 / 30) {
-        sampleClip(t, placed)
-        if (placed.position[pelvis * 3 + 1]! >= tuning.failPelvis * skeleton.measures.stature) {
-          failAt = t
-          break
-        }
-      }
-    }
     // the joints that are not bodies turn from the pose they had to the clip's over the gathering; the motors pull the bodies to the clip's first pose
     copyPosed(target, lookFrom)
     copyPosed(best.start, target)
@@ -564,6 +600,7 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
         world.readPose(doll.bodies[b]!, scratch, 0)
         if (scratch[1]! < LANDED_HEIGHT * scale) landed = true
       }
+      if (landed) landedClock = clock
       if (landed && tracking) metrics.landingDistance = Math.hypot(COM[0]! - startCom[0], COM[2]! - startCom[1])
     }
   }
@@ -586,6 +623,9 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
     phaseSince = 0
     const p = script.phases[k]!
     setTarget(p.angles)
+    loose = p.loose === true
+    // a doll at rest sleeps, and the motors alone do not wake it: a touch of impulse does
+    for (const body of doll.bodies) world.addImpulse(body, WAKE)
     if (p.push) {
       const [x, z] = worldFrame(p.push[0], p.push[2])
       world.addImpulse(doll.bodies[2]!, [x, p.push[1], z])
@@ -611,29 +651,32 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
     else enter(script.after === 'guard' ? 'conscious' : 'unconscious')
   }
 
-  const startDying = (h: number): void => {
-    sampleClip(since + tuning.blend, frozen)
-    sampleClip(since + tuning.blend - h, placed)
-    // the clip lays the knee and the hand on the floor at their joints: the capsules would start inside it and be thrown out (a pop of the whole body). Up by the deepest one, both poses.
-    let deepest = 0
-    for (const def of ACTIVE_DOLL_BODIES) {
-      const i = skeleton.index.get(def.joint)!
-      deepest = Math.min(deepest, Math.min(frozen.position[i * 3 + 1]!, frozen.end[i * 3 + 1]!) - def.radius * scale - 0.005)
+  /**
+   * A body too hurt to stand tries all the same (`riseAndDieScript`): face down it pushes up from there, on its back it rolls to a side first. One knee under it or not, a second try or not,
+   * from the seed. It stays down after.
+   */
+  const tryAndDie = (): void => {
+    if (!doll) return
+    readActiveDoll(world, doll, target, drawn)
+    // the chest's forward axis (z of the reference pose) in the world: up, the body lies on its back
+    const t = skeleton.index.get('thoracic')! * 4
+    const [qx, qy, qz, qw] = [drawn.orientation[t]!, drawn.orientation[t + 1]!, drawn.orientation[t + 2]!, drawn.orientation[t + 3]!]
+    const faceUp = 2 * (qy * qz - qw * qx) > 0.3
+    const side: Side = draw() < 0.5 ? 'L' : 'R'
+    stay = true
+    startScript(riseAndDieScript(draw() < 0.5 ? side : null, draw() < 0.5, tuning.riseEffort, faceUp ? side : null))
+  }
+
+  /** The body would get up now: a dead or knocked-out one stays, a doomed one tries and dies, the others take the nearest get-up clip. */
+  const getUp = (): void => {
+    if (staysDown()) return
+    if (doomed) {
+      doomed = false
+      tryAndDie()
+      return
     }
-    for (let i = 0; i < count; i++) {
-      frozen.position[i * 3 + 1] = frozen.position[i * 3 + 1]! - deepest
-      frozen.end[i * 3 + 1] = frozen.end[i * 3 + 1]! - deepest
-      placed.position[i * 3 + 1] = placed.position[i * 3 + 1]! - deepest
-      placed.end[i * 3 + 1] = placed.end[i * 3 + 1]! - deepest
-    }
-    doll = createActiveDoll(world, skeleton, frozen, params.solverSteps)
-    drive = createActiveDollDrive(doll)
-    driven = -1
-    placeActiveDollMoving(world, doll, frozen, placed, h)
-    copyPosed(frozen, target)
-    targetDirty = true
-    firstDollFrame = true
-    enter('dying')
+    chooseGetUp()
+    enter('recovering')
   }
 
   const beforeStep = (h: number): void => {
@@ -642,8 +685,7 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
     if (state === 'blending') {
       if (since >= tuning.blend) enter('clip')
     } else if (state === 'clip' && chosen) {
-      if (doomed && since + tuning.blend >= failAt) startDying(h)
-      else if (since + tuning.blend >= chosen.animation.duration) {
+      if (since + tuning.blend >= chosen.animation.duration) {
         metrics.standAt = clock
         enter('standing')
       }
@@ -674,43 +716,33 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
           return
         }
       }
-      strength = landed ? tuning.landed : tuning.conscious
+      // on the floor a while: the guard goes (the arm on top falls onto the body); winded, the hands stay on the belly
+      if (landed && !lax && clock - landedClock >= tuning.guardFor && !metrics.reaction.startsWith('winded')) relax()
+      // let go, the body lies by its weight with the same little tone as a limp one
+      strength = lax ? tuning.slack : landed ? tuning.landed : tuning.conscious
       driveTo(strength)
       if (tuning.measure && !landed && since > 0.1) {
         trackSum += activeDollTracking(world, doll, drive) * DEG
         trackSteps++
         metrics.trackDeg = trackSum / trackSteps
       }
-      if (settle(h)) {
-        if (!staysDown()) {
-          chooseGetUp()
-          enter('recovering')
-        }
-      }
+      if (settle(h)) getUp()
     } else if (state === 'unconscious') {
-      strength = 0
-      driveTo(0)
-      // at rest the motors are off and the bodies sleep: only the clock runs
+      // limp, with the little tone that lets a limb fall over instead of standing balanced on its joint
+      if (!lax) relax()
+      // dropping: the trunk not on the floor yet and the pelvis coming down (a body folded on its heels is not dropping: its arms would stand up along the trunk)
+      world.readVelocity(doll.bodies[0]!, scratch, 0)
+      falling = !landed && ((since < FALLING_FIRST && !script) || scratch[1]! < -FALLING_SPEED)
+      strength = falling ? tuning.fallingArms : tuning.slack
+      driveTo(strength)
+      // at rest the motors are not written again and the bodies sleep: only the clock runs
       if (still >= tuning.settleFor) {
         still += h
-        if (still >= tuning.settleFor + lieFor) {
-          chooseGetUp()
-          enter('recovering')
-        }
+        if (still >= tuning.settleFor + lieFor) getUp()
         return
       }
       watchContacts()
-      if (settle(h) && still >= tuning.settleFor + lieFor) {
-        if (!staysDown()) {
-          chooseGetUp()
-          enter('recovering')
-        }
-      } else if (since >= tuning.longest + lieFor) {
-        if (!staysDown()) {
-          chooseGetUp()
-          enter('recovering')
-        }
-      }
+      if ((settle(h) && still >= tuning.settleFor + lieFor) || since >= tuning.longest + lieFor) getUp()
     } else if (state === 'recovering') {
       strength = tuning.recover * Math.min(1, since / (tuning.gather * 0.5))
       driveTo(strength)
@@ -740,13 +772,10 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
         drive = null
         enter('blending')
       }
-    } else if (state === 'dying') {
-      strength = tuning.recover * Math.max(0, 1 - since / tuning.fade)
-      driveTo(strength)
-      if (since >= tuning.fade) enter('dead')
     } else if (state === 'dead') {
-      strength = 0
-      driveTo(0)
+      if (!lax) relax()
+      strength = tuning.slack
+      driveTo(strength)
       if (still < tuning.settleFor) settle(h)
     }
   }
@@ -780,8 +809,6 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
       readActiveDoll(world, doll, look, out)
     } else if (doll) {
       readActiveDoll(world, doll, target, out)
-      // the solver puts the clip's pose inside the doll's joint limits on its first step (the pelvis turns ~30 degrees at once): the drawing goes there over `DYING_EASE`
-      if (state === 'dying' && since < DYING_EASE) blendInto(frozen, out, since / DYING_EASE, out)
     } else if (state === 'blending') {
       sampleClip(since, placed)
       blendInto(frozen, placed, Math.min(1, since / tuning.blend), out)
@@ -836,12 +863,19 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
         const chosenBrace = brace === 'auto' ? braceOf(way, speed, draw(), rule) : { kind: brace, side: lean }
         if (chosenBrace) startScript(braceScript(chosenBrace.kind, chosenBrace.side, tuning.conscious))
       }
-      world.addImpulse(d.bodies[2]!, [impulse[0] * HIT_IMPULSE_SHARE[0], impulse[1] * HIT_IMPULSE_SHARE[0], impulse[2] * HIT_IMPULSE_SHARE[0]])
-      world.addImpulse(d.bodies[1]!, [impulse[0] * HIT_IMPULSE_SHARE[1], impulse[1] * HIT_IMPULSE_SHARE[1], impulse[2] * HIT_IMPULSE_SHARE[1]])
+      // the arms rest on the trunk and the shoulder girdle carries them: they take their share by mass and leave with the chest (a shove on the chest alone left them behind, so
+      // they swung up over the head as the trunk dropped)
+      let arms = 0
+      let carried = d.mass[1]! + d.mass[2]!
+      for (const b of ARM_BODIES) arms += d.mass[b]!
+      carried += arms
+      for (const b of ARM_BODIES) world.addImpulse(d.bodies[b]!, [(impulse[0] * d.mass[b]!) / carried, (impulse[1] * d.mass[b]!) / carried, (impulse[2] * d.mass[b]!) / carried])
+      const trunk = 1 - arms / carried
+      for (const [b, share] of [[2, HIT_IMPULSE_SHARE[0]], [1, HIT_IMPULSE_SHARE[1]]] as const) world.addImpulse(d.bodies[b]!, [impulse[0] * share * trunk, impulse[1] * share * trunk, impulse[2] * share * trunk])
     },
     blast(source, options = {}) {
       const mass = skeleton.measures.mass
-      const from = options.from
+      const from = options.from ?? params.from
       const feet: Vec3 = from ? [from.posed.position[pelvis * 3]!, 0, from.posed.position[pelvis * 3 + 2]!] : [at[0], 0, at[1]]
       const knock = knockOf(source, [feet[0], feet[1], feet[2]], mass)
       if (!knock) return false
@@ -904,8 +938,11 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
     },
     faint(way) {
       limp()
-      const ways: readonly FaintWay[] = ['back', 'L', 'R']
-      startScript(faintScript(way ?? ways[Math.floor(draw() * 3)]!))
+      // the balance of the moment: the side the body leans to now (its chest off its feet), else the draw
+      world.readPose(doll!.bodies[2]!, scratch, 0)
+      const [lx] = bodyFrame(scratch[0]! - at[0], scratch[2]! - at[1])
+      const lean: Side | null = Math.abs(scratch[0]! - at[0]) + Math.abs(scratch[2]! - at[1]) > 0.05 ? (lx > 0 ? 'L' : 'R') : null
+      startScript(faintScript(way ?? faintWayOf(draw(), lean, draw() < 0.5 ? 'L' : 'R')))
       lieFor = tuning.faintLie
     },
     winded(draws = {}) {
@@ -923,8 +960,9 @@ export const createActiveFall = (params: ActiveFallParams): ActiveFall => {
     riseAndDie() {
       doomed = true
       if (state === 'animated' || state === 'standing') {
+        // standing: it goes down first (face down, so the try starts from the floor)
         limp()
-        startScript(faintScript('back'))
+        startScript(faintScript(draw() < 0.5 ? 'front-L' : 'front-R'))
         lieFor = tuning.lie
       }
     },

@@ -22,6 +22,8 @@ export type FallPhase = {
   readonly most?: number
   /** An impulse (N s) on the chest at the start of the phase, in the body's frame. */
   readonly push?: readonly [number, number, number]
+  /** The arms and the head go loose (their motors off): no guard, they fall by their weight. */
+  readonly loose?: boolean
 }
 
 export type FallScript = {
@@ -155,20 +157,78 @@ export const sweepScript = (from: SweepFrom, hand: Side, strength: number): Fall
   }
 }
 
-/** Which way a fainting body ends: on its back, or to one side. */
-export type FaintWay = 'back' | Side
+/** Which way a fainting body goes: forward over a side (the most), to a side, or on its back (rare). */
+export type FaintWay = 'front-L' | 'front-R' | 'L' | 'R' | 'back'
+export const FAINT_WAYS: readonly FaintWay[] = ['front-L', 'front-R', 'L', 'R', 'back']
+
+/** The odds of each way of a faint (`faintWayOf`): forward over a side, to a side, the rest on the back. */
+export const FAINT_ODDS = { front: 0.55, side: 0.35 } as const
+
+/** The way a faint goes for `draw` (0..1, the fall's seed) and `lean`, the side the body leans to now (the balance of the moment; null: the draw picks). */
+export const faintWayOf = (draw: number, lean: Side | null, side: Side): FaintWay => {
+  const to = lean ?? side
+  if (draw < FAINT_ODDS.front) return to === 'L' ? 'front-L' : 'front-R'
+  if (draw < FAINT_ODDS.front + FAINT_ODDS.side) return to
+  return 'back'
+}
+
+/** The pose a body lets itself into on the floor: the arms along the body, the elbows and the knees a little bent. A conscious body after the fall and a limp one at rest go there, weakly. */
+export const RELAXED_ANGLES: Readonly<Record<string, number>> = both({ 'shoulder*.abduction': 10, 'elbow*.flexion': 20, 'hip*.flexion': 10, 'knee*.flexion': 15 })
 
 /**
- * A faint: the tone goes where the body stands. The knees give first and the body folds down over its own feet, the trunk tips back or to a side as it goes; the motors only shape the
- * fold and fade fast (`fade` seconds), no reflex at all.
+ * A faint: the tone goes all at once. The knees give first and the body comes down almost straight (the pelvis onto the heels), the trunk folds and tips the way `way` says (forward over a side
+ * most of the time, to a side, on its back rarely), with a small lean of the balance at that moment. The arms are loose from the start (no guard) and the head hits unprotected; the legs' motors
+ * only shape the drop and fade within `fade` seconds.
  */
-export const faintScript = (way: FaintWay, fade = 0.6): FallScript => {
-  const tip: Record<string, number> = way === 'back' ? { 'lumbar.flexion': -10, 'thoracic.flexion': -5 } : { 'lumbar.lateralFlexion': 15 * toward(way), 'thoracic.lateralFlexion': 10 * toward(way), 'lumbar.flexion': 15 }
+export const faintScript = (way: FaintWay, fade = 0.5): FallScript => {
+  const side: Side | null = way === 'back' ? null : way.endsWith('L') ? 'L' : 'R'
+  const forward = way.startsWith('front')
+  const s = side ? toward(side) : 0
+  const lean: Record<string, number> = way === 'back' ? { 'lumbar.flexion': 0 } : { 'lumbar.flexion': forward ? 45 : 20, 'thoracic.flexion': forward ? 25 : 10, 'lumbar.lateralFlexion': 15 * s, 'thoracic.lateralFlexion': 12 * s }
+  // the balance of the moment: a small push the way it tips (N s at the chest, body frame), forward over a side, to a side, or back
+  const tip: readonly [number, number, number] = way === 'back' ? [0, 0, -6] : forward ? [5 * s, 0, 16] : [14 * s, 0, 4]
   return {
     id: `faint-${way}`,
     after: 'limp',
-    phases: [{ angles: { ...both({ 'hip*.flexion': 95, 'knee*.flexion': 125, 'ankle*.dorsiflexion': 20, 'shoulder*.abduction': 5 }), 'neck.flexion': 25, 'head.flexion': 10, ...tip }, strength: 0.5, fadeTo: 0, seconds: fade }],
+    phases: [
+      // the knees go: the body drops nearly straight down, the pelvis over the heels; forward or to a side the trunk stays over the knees (it folds at the hips), on its back it sinks behind
+      // the feet
+      way === 'back'
+        ? { angles: both({ 'hip*.flexion': 70, 'knee*.flexion': 120, 'ankle*.dorsiflexion': 20 }), strength: 0.45, fadeTo: 0.3, seconds: 0.25, loose: true }
+        : { angles: { ...both({ 'hip*.flexion': forward ? 105 : 95, 'knee*.flexion': 125, 'ankle*.dorsiflexion': 20 }), 'lumbar.flexion': forward ? 35 : 20, 'thoracic.flexion': forward ? 20 : 10 }, strength: 0.45, fadeTo: 0.3, seconds: 0.25, loose: true },
+      // the trunk folds and tips; the motors fade out
+      { angles: { ...both({ 'hip*.flexion': way === 'back' ? 25 : forward ? 100 : 80, 'knee*.flexion': way === 'back' ? 50 : 120, 'ankle*.dorsiflexion': way === 'back' ? 0 : 20 }), ...lean }, strength: 0.3, fadeTo: 0, seconds: fade, loose: true, push: tip },
+    ],
   }
+}
+
+/**
+ * A body too hurt to stand tries anyway and dies: lying face down or on a side, the hands come under the shoulders, the arms push and the chest leaves the floor (with `knee` one knee comes
+ * under the hips), the arms shake and give, and it drops flat with no guard. `again`: a second, weaker try. Then limp for good. `strength` is the conscious strength. `roll`: lying on its
+ * back, it first rolls over that side onto its front (the far arm and leg cross over).
+ */
+export const riseAndDieScript = (knee: Side | null, again: boolean, strength: number, roll: Side | null = null): FallScript => {
+  const hands = both({ 'shoulder*.flexion': 0, 'shoulder*.abduction': 60, 'elbow*.flexion': 100, 'wrist*.flexion': -60 })
+  const pushUp = (elbow: number): Record<string, number> => both({ 'shoulder*.flexion': 75, 'shoulder*.abduction': 30, 'elbow*.flexion': elbow, 'wrist*.flexion': -70 })
+  const leg: Record<string, number> = knee ? { [`hip${knee}.flexion`]: 70, [`hip${knee}.abduction`]: 15, [`knee${knee}.flexion`]: 110 } : {}
+  const face = { 'neck.flexion': -25, 'head.flexion': -10 }
+  const tryOnce = (s: number, high: number): FallPhase[] => [
+    // the hands come under the shoulders
+    { angles: { ...hands, ...face }, strength: s * 0.4, fadeTo: s * 0.7, seconds: 0.6 },
+    // the arms push: the chest leaves the floor
+    { angles: { ...pushUp(high), ...leg, ...face, 'lumbar.flexion': -10 }, strength: s * 0.7, fadeTo: s, seconds: 0.9 },
+    // the arms shake: they give a little and push again, weaker each time
+    { angles: { ...pushUp(high + 30), ...leg, ...face }, strength: s * 0.8, seconds: 0.18 },
+    { angles: { ...pushUp(high + 5), ...leg, ...face }, strength: s * 0.9, seconds: 0.18 },
+    { angles: { ...pushUp(high + 40), ...leg, ...face }, strength: s * 0.7, seconds: 0.18 },
+    { angles: { ...pushUp(high + 15), ...leg, ...face }, strength: s * 0.75, seconds: 0.18 },
+    // the arms give: down flat, the head with them, no guard
+    { angles: {}, strength: 0, seconds: 1.2, loose: true },
+  ]
+  const over: FallPhase[] = roll
+    ? [{ angles: { ...arm(other(roll), 100, -30, 30), [`hip${other(roll)}.flexion`]: 60, [`hip${other(roll)}.abduction`]: -20, [`knee${other(roll)}.flexion`]: 60, 'thoracic.twist': 25 * toward(roll), 'neck.lateralFlexion': 20 * toward(roll) }, strength: strength * 0.7, seconds: 0.8, push: [8 * toward(roll), 6, 0] }]
+    : []
+  return { id: `rise-and-die${roll ? `-roll-${roll}` : ''}${knee ? `-knee-${knee}` : ''}${again ? '-again' : ''}`, after: 'limp', phases: [...over, ...tryOnce(strength, 15), ...(again ? tryOnce(strength * 0.7, 45) : [])] }
 }
 
 /** The draws of a blow to the stomach: one hand or both on it, the side it tips to, and whether a hand reaches the floor first. */
