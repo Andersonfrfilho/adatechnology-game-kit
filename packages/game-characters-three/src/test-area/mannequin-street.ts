@@ -122,7 +122,7 @@ export type MannequinStreet = {
     readonly built: number
     readonly flow: Readonly<PedestrianStats> | null
     readonly time: number
-    readonly bumps: readonly { readonly time: number; readonly a: number; readonly b: number | 'player'; readonly kinds: readonly [string, string]; readonly energies: readonly [number, number]; readonly closing: number }[]
+    readonly bumps: readonly { readonly time: number; readonly a: number; readonly b: number | 'player'; readonly kinds: readonly [string, string]; readonly energies: readonly [number, number]; readonly closing: number; readonly chain: number }[]
     readonly timing: StreetTiming
     readonly clipsAsked: number
     readonly clipsDone: number
@@ -260,7 +260,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
   let clock = 0
   const bodyClips = new Map<pure.Skeleton, BodyClips>()
   let queue: Walker[] = []
-  const bumps: { time: number; a: number; b: number | 'player'; kinds: [string, string]; energies: [number, number]; closing: number }[] = []
+  const bumps: { time: number; a: number; b: number | 'player'; kinds: [string, string]; energies: [number, number]; closing: number; chain: number }[] = []
   let clipsAsked = 0
   let clipsDone = 0
   const waiters: (() => void)[] = []
@@ -278,6 +278,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
   let lastPlayer: { x: number; z: number } | null = null
   let playerVelocity: [number, number] = [0, 0]
   let playerImpact: [number, number] = [0, 0]
+  /** The player thrown down or off its feet by a walker's bump, and when (`clock`): its trunk topples onto the walkers it falls on, as a walker's does (`bump-chain.ts`). */
+  let playerThrown: { readonly toppling: pure.Toppling; readonly since: number } | null = null
 
   const bodyOf = options.bodyOf ?? ((kind: PedestrianKind): MannequinBody => options.grid.find((body) => body.id === kind.id) ?? options.grid.find((body) => body.id === 'average_m') ?? options.grid[0]!)
   const kinds = (options.kinds ?? STREET_KINDS).map((kind) => ({ ...kind, mass: options.skeletonOf(bodyOf(kind)).measures.mass }))
@@ -600,7 +602,12 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     const reaction = bump.bump.b
     const length = Math.hypot(reaction.kick[0], reaction.kick[1])
     if (length < 1e-9) return
-    options.pushPlayer({ away: [reaction.kick[0] / length, reaction.kick[1] / length], energy: reaction.request.energy, cause: 'bump', spin: reaction.request.spin, balance: reaction.request.balance, give: reaction.request.give })
+    const kind = options.pushPlayer({ away: [reaction.kick[0] / length, reaction.kick[1] / length], energy: reaction.request.energy, cause: 'bump', spin: reaction.request.spin, balance: reaction.request.balance, give: reaction.request.give })
+    // what the player did (its own stance may say more than the flow's read) is what it throws on the others
+    if (kind === 'fall' || kind === 'stagger') {
+      const toppling = pure.topplingOf({ ...reaction, outcome: { ...reaction.outcome, kind } }, 1)
+      playerThrown = toppling ? { toppling, since: clock } : null
+    }
   }
 
   const clear = (): void => {
@@ -677,6 +684,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       flow = createPedestrianFlow({ seed: startOptions.seed ?? 1, count, kinds, ...(options.behaviour ? { behaviour: options.behaviour } : {}), street: { centre, length, width }, physics: { loop } })
       active = true
       clock = 0
+      playerThrown = null
       // the street as the kit lays it (game-kit-scene's bare stretch: game-urban's asphalt and the kerbs of `attachStreet`), the kerb stones just outside the walkers' band
       const scene = options.scene()
       if (scene && options.ground) floor = options.ground({ THREE: options.THREE(), scene, frame: { x0: centre[0] - length / 2, x1: centre[0] + length / 2, axisZ: centre[1], halfRoad: width / 2 }, seed: startOptions.seed ?? 1, roadColor: 0x9a968c })
@@ -746,7 +754,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
           playerImpact = [playerImpact[0] + (playerVelocity[0] - playerImpact[0]) * ki, playerImpact[1] + (playerVelocity[1] - playerImpact[1]) * ki]
         }
         lastPlayer = { x: player.x, z: player.z }
-        flow.setExternal({ x: player.x, z: player.z, vx: playerVelocity[0], vz: playerVelocity[1], yaw: player.yaw, mass: player.mass, radius: player.radius, skin: PLAYER_SKIN, impact: playerImpact })
+        flow.setExternal({ x: player.x, z: player.z, vx: playerVelocity[0], vz: playerVelocity[1], yaw: player.yaw, mass: player.mass, radius: player.radius, skin: PLAYER_SKIN, impact: playerImpact, ...(playerThrown && clock - playerThrown.since < playerThrown.toppling.seconds ? { toppling: { toppling: playerThrown.toppling, at: clock - playerThrown.since } } : {}) })
       } else flow.setExternal(null)
       const f0 = performance.now()
       const made = flow.step(dt)
@@ -755,9 +763,10 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       for (const bump of made) {
         const a = bump.bump.a.outcome.kind
         const b = bump.bump.b.outcome.kind
-        bumps.push({ time: bump.time, a: bump.a, b: bump.b, kinds: [a, b], energies: [bump.bump.a.request.energy, bump.bump.b.request.energy], closing: bump.bump.closing })
+        bumps.push({ time: bump.time, a: bump.a, b: bump.b, kinds: [a, b], energies: [bump.bump.a.request.energy, bump.bump.b.request.energy], closing: bump.bump.closing, chain: bump.chain?.generation ?? 0 })
         if (bumps.length > 200) bumps.shift()
-        if (bump.b === 'player') playerBumped(bump)
+        // the walkers the player's own fall threw are the player's doing: it takes nothing from them
+        if (bump.b === 'player' && bump.chain?.from !== 'player') playerBumped(bump)
       }
       for (const walker of walkers) stepWalker(walker, dt)
       if (crowd) {

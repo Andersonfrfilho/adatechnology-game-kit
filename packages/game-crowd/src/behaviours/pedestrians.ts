@@ -96,6 +96,8 @@ export type FlowExternal = {
   readonly skin?: number
   /** The velocity the body arrived at the contact with, when it is not the one it has now (a runner stopped by the capsule in the same frame): read by the bump only, never by the steering. */
   readonly impact?: readonly [number, number]
+  /** The body is going down or stumbling (a toppling the host reads from its own fall: `pure.topplingOf`) and how long ago it began (seconds): its trunk then takes space beyond the feet and falls on whoever is there, as a walker's does. The same object for the whole fall. */
+  readonly toppling?: { readonly toppling: pure.Toppling; readonly at: number }
 }
 
 /** A bump of the flow: when (seconds of flow time), the two bodies (`b` may be the player), where they touched, and what it did to each. */
@@ -105,6 +107,8 @@ export type PedestrianBump = {
   readonly b: number | 'player'
   readonly at: readonly [number, number]
   readonly bump: pure.Bump
+  /** Set when the bump is a body thrown by another one falling on this one (not a meeting of two walkers): who threw it (`a`, or the player when `b` is `'player'` and `a` the one hit) and how many bodies the push went through (1 the first one hit by a body that was itself hit by a walker or the player). */
+  readonly chain?: { readonly from: number | 'player'; readonly generation: number }
 }
 
 /** What each body of a flow wants: the next destination of a body that reached its own, the speed it walks at, and whether it looks ahead and steps round the others. */
@@ -112,6 +116,8 @@ export type PedestrianBehaviour = {
   readonly id: string
   goalOf(agent: Pedestrian, street: StreetLayout, random: () => number): [number, number]
   speedOf(kind: PedestrianKind, random: () => number): number
+  /** Where body `id` starts, when the scenario lays the bodies out (a queue, a cluster) instead of the flow drawing a free place for each. */
+  startOf?(id: number, street: StreetLayout): readonly [number, number]
   readonly anticipates: boolean
 }
 
@@ -270,13 +276,15 @@ export type PedestrianFlowOptions = {
   readonly behaviour?: PedestrianBehaviour
   readonly numbers?: Partial<PedestrianNumbers>
   readonly bump?: pure.BumpRules
+  /** What a body that falls or stumbles does to the ones it reaches (`CHAIN_RULES` by default); null: a body thrown by a bump hits nobody (the flow before the chain). */
+  readonly chain?: pure.ChainRules | null
   readonly aftermath?: AftermathRules
   /** Called when a body complains (stops and complains, or complains walking on). */
   readonly onComplaint?: (complaint: PedestrianComplaint) => void
 }
 
 /** The counts of a flow: bumps (between walkers and with the player) and what they did to each body (one bump is two reactions),. */
-export type PedestrianStats = { bumps: number; playerBumps: number; none: number; twists: number; staggers: number; falls: number; stops: number; glances: number; follows: number; apologies: number }
+export type PedestrianStats = { bumps: number; playerBumps: number; none: number; twists: number; staggers: number; falls: number; stops: number; glances: number; follows: number; apologies: number; chains: number; chainDepth: number }
 
 export type PedestrianFlow = {
   readonly agents: readonly Pedestrian[]
@@ -314,6 +322,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   const kinds = options.kinds ?? STREET_KINDS
   const behaviour = options.behaviour ?? WALKERS
   const rules = options.bump ?? pure.BUMP_RULES
+  const chain = options.chain === undefined ? pure.CHAIN_RULES : options.chain
   const aftermath = options.aftermath ?? AFTERMATH_RULES
   // its own stream: the choice of what a body does after a bump does not move the walks
   const afterRandom = createRng((Math.imul(options.seed, 0x9e3779b1) + 77) >>> 0)
@@ -339,9 +348,10 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   for (let id = 0; id < options.count; id++) {
     const kind = kindOf()
     // a place on the street not on top of another body (a few draws, then wherever the last one fell)
-    let x = 0
-    let z = 0
-    for (let tries = 0; tries < 24; tries++) {
+    const start = behaviour.startOf?.(id, street)
+    let x = start?.[0] ?? 0
+    let z = start?.[1] ?? 0
+    for (let tries = 0; !start && tries < 24; tries++) {
       x = street.centre[0] + (random() * 2 - 1) * hl
       z = street.centre[1] + (random() * 2 - 1) * hw
       if (agents.every((other) => Math.hypot(other.x - x, other.z - z) > 0.9)) break
@@ -398,7 +408,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   let external: FlowExternal | null = null
   let time = 0
   let steps = 0
-  const stats: PedestrianStats = { bumps: 0, playerBumps: 0, none: 0, twists: 0, staggers: 0, falls: 0, stops: 0, glances: 0, follows: 0, apologies: 0 }
+  const stats: PedestrianStats = { bumps: 0, playerBumps: 0, none: 0, twists: 0, staggers: 0, falls: 0, stops: 0, glances: 0, follows: 0, apologies: 0, chains: 0, chainDepth: 0 }
   /** The flow time each pair last touched (key `a:b`, `a:player`): a pair still touching does not bump again. */
   const touched = new Map<string, number>()
   /** The pairs in contact (they touched and are not `releaseGap` apart yet). */
@@ -418,6 +428,13 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   /** How fast each body wanted to go at the last decision (m/s): a body that wanted to stand is not held. */
   const wantedSpeed = new Float64Array(agents.length)
   const lastAt = new Float64Array(agents.length * 2).fill(Number.NaN)
+  /** The body each one was thrown as by its last bump (a fall or a stumble), seconds into it, and how many bodies the push went through to reach it (0: a walker or the player hit it). */
+  const toppling: (pure.Toppling | null)[] = agents.map(() => null)
+  const toppleAt = new Float64Array(agents.length)
+  const generation = new Int32Array(agents.length)
+  /** The flow time each body last took a chain bump, and the bodies each toppling already hit (one body is hit once by one fall). */
+  const lastChain = new Float64Array(agents.length).fill(-Infinity)
+  const hitBy = new WeakMap<pure.Toppling, Set<number | 'player'>>()
 
   const sees = (agent: Pedestrian, x: number, z: number): boolean => {
     const dx = x - agent.x
@@ -426,12 +443,15 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     return d < 1e-6 || (dx * Math.sin(agent.yaw) + dz * Math.cos(agent.yaw)) / d >= cosView
   }
 
+  /** Whether a walker saw the contact coming: not distracted, walking and the other within its view. */
+  const prepared = (agent: Pedestrian, ox: number, oz: number): boolean => agent.distracted === 0 && agent.state === 'walking' && sees(agent, ox, oz)
+
   /** What one bump does to a body of the flow: its state and hold, the look at the other, the stumble's shift, and the counts. */
   /** Bodies that will stare once their reaction is over. */
   const staring = new Set<number>()
   /** The complaints of this step: delivered to the host from `step()`, outside the engine's phase. */
   const complaints: PedestrianComplaint[] = []
-  const react = (agent: Pedestrian, other: number | 'player', reaction: pure.BumpReaction, bumper: boolean): void => {
+  const react = (agent: Pedestrian, other: number | 'player', reaction: pure.BumpReaction, bumper: boolean, through = 0): void => {
     const outcome = reaction.outcome
     if (outcome.kind === 'none') {
       stats.none++
@@ -451,6 +471,8 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     const stagger = outcome.kind === 'fall' ? null : pure.staggerOf(reaction.request)
     agent.reaction = { with: other, outcome, request: reaction.request, stagger }
     agent.held = 0
+    generation[agent.id] = through
+    stats.chainDepth = Math.max(stats.chainDepth, through)
     if (outcome.kind === 'twist') {
       stats.twists++
       agent.state = 'twist'
@@ -474,6 +496,12 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       agent.vx = 0
       agent.vz = 0
     }
+    // a body thrown goes on as a moving mass for the ones in its way (`bump-chain.ts`)
+    toppleAt[agent.id] = 0
+    const thrown = chain && outcome.kind !== 'twist' ? pure.topplingOf(reaction, agent.hold, chain) : null
+    toppling[agent.id] = thrown
+    // it goes away from the one that threw it: it does not hit it back
+    if (thrown) hitBy.set(thrown, new Set([other]))
     // what it does after (`aftermath.ts`): the bumper may apologise; the one bumped stops and complains, complains walking on, or follows
     const plan = bumper ? apologyOf(afterRandom, aftermath) : aftermathOf(Math.min(1, outcome.ratio), agent.temper, afterRandom, aftermath)
     if (!plan) return
@@ -742,7 +770,6 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       const fresh = !inContact.has(key)
       inContact.add(key)
       if (!fresh || (last !== undefined && time - last < N.pairCooldown)) return null
-      const prepared = (agent: Pedestrian, ox: number, oz: number): boolean => agent.distracted === 0 && agent.state === 'walking' && sees(agent, ox, oz)
       const giveA = giveOf()
       const giveB = giveOf()
       return pure.bumpOf(
@@ -774,6 +801,56 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         bumps.push({ time, a: i, b: 'player', at: [(a.x + external.x) / 2, (a.z + external.z) / 2], bump })
         react(a, 'player', bump.a, bumperOf(a, { ...external, distracted: 0 }, 'a'))
       }
+    }
+    if (chain) {
+      // ---- the chain: a body thrown (a fall, a stumble) is a moving mass for the bodies its trunk reaches; `bumpOf` says what that does ---------------------------------
+      /** One body thrown (feet at `x`, `z`, `at` s into it) against the others: each is hit once by it, and a body takes a chain bump once in `reactEvery` s. */
+      const throwAgainst = (thrown: pure.Toppling, at: number, x: number, z: number, yaw: number, mass: number, from: number | 'player', through: number): void => {
+        const state = pure.topplingAt(thrown, at, chain)
+        if (!state) return
+        const hit = hitBy.get(thrown) ?? new Set<number | 'player'>()
+        hitBy.set(thrown, hit)
+        const body = (point: pure.TopplingPoint, px: number, pz: number): pure.BumpBody => ({ place: [px, pz], velocity: point.velocity, yaw, mass: mass * state.mass, prepared: false, give: giveOf() })
+        /** The first point of the trunk within reach of a body at (ox, oz): it and where it is. */
+        const near = (ox: number, oz: number, radius: number): { readonly point: pure.TopplingPoint; readonly at: readonly [number, number] } | null => {
+          for (const point of state.points) {
+            const px = x + point.offset[0]
+            const pz = z + point.offset[1]
+            if (Math.hypot(ox - px, oz - pz) < chain.trunkRadius + radius) return { point, at: [px, pz] }
+          }
+          return null
+        }
+        for (const target of agents) {
+          if (target.id === from || hit.has(target.id) || target.state === 'fall' || target.state === 'stagger' || time - lastChain[target.id]! < chain.reactEvery) continue
+          const reached = near(target.x, target.z, target.kind.radius)
+          if (!reached) continue
+          const at_ = reached.at
+          const bump = pure.bumpOf(body(reached.point, at_[0], at_[1]), { place: [target.x, target.z], velocity: [target.vx, target.vz], yaw: target.yaw, mass: target.kind.mass, give: giveOf(), prepared: prepared(target, at_[0], at_[1]) }, rules)
+          if (bump.closing <= 0) continue
+          hit.add(target.id)
+          lastChain[target.id] = time
+          stats.chains++
+          bumps.push(from === 'player' ? { time, a: target.id, b: 'player', at: at_, bump: { ...bump, a: bump.b, b: bump.a }, chain: { from, generation: through } } : { time, a: from, b: target.id, at: at_, bump, chain: { from, generation: through } })
+          react(target, from, bump.b, false, through)
+        }
+        if (from === 'player' || !external || hit.has('player')) return
+        const reached = near(external.x, external.z, external.radius)
+        if (!reached) return
+        const onto = reached.at
+        const bump = pure.bumpOf(body(reached.point, onto[0], onto[1]), { place: [external.x, external.z], velocity: external.impact ?? [external.vx, external.vz], yaw: external.yaw, mass: external.mass, give: giveOf(), prepared: Math.abs(Math.atan2(Math.sin(Math.atan2(onto[0] - external.x, onto[1] - external.z) - external.yaw), Math.cos(Math.atan2(onto[0] - external.x, onto[1] - external.z) - external.yaw))) < Math.PI / 3 }, rules)
+        if (bump.closing <= 0) return
+        hit.add('player')
+        stats.chains++
+        stats.playerBumps++
+        bumps.push({ time, a: from, b: 'player', at: onto, bump: { ...bump, a: bump.b, b: bump.a }, chain: { from, generation: through } })
+      }
+      for (const agent of agents) {
+        const thrown = toppling[agent.id]
+        if (!thrown) continue
+        toppleAt[agent.id] = toppleAt[agent.id]! + dt
+        throwAgainst(thrown, toppleAt[agent.id]!, agent.x, agent.z, agent.yaw, agent.kind.mass, agent.id, generation[agent.id]! + 1)
+      }
+      if (external?.toppling) throwAgainst(external.toppling.toppling, external.toppling.at, external.x, external.z, external.yaw, external.mass, 'player', 1)
     }
     steps++
     return bumps
