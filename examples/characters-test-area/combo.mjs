@@ -169,9 +169,15 @@ const moment = async (tag, note, firstToo) => {
   await camera('third')
   await debugView('side')
   await tab.waitForTimeout(700)
+  // set again: under load the camera switch of the line above can land after the first one
+  await debugView('side')
+  await tab.waitForTimeout(200)
   await shot(`lado-${tag}.png`, `side view, ${note}`, numbers)
   await debugView('shoulder')
   await tab.waitForTimeout(700)
+  // set again: under load the camera switch of the line above can land after the first one
+  await debugView('shoulder')
+  await tab.waitForTimeout(200)
   await shot(`3a-${tag}.png`, `third person over the shoulder, ${note}`, numbers)
   await clearDebug()
   if (firstToo) {
@@ -216,7 +222,7 @@ try {
     await run((p) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.setHandedness(p), player)
     await frames(240)
     await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.ready())
-    await standAt(near, 1.45)
+    await standAt(near + 0.1, 1.45)
     await frames(90)
     // let go of the scripted view (a lowered eye hides the own body): one frame of W
     await tab.keyboard.down('KeyW')
