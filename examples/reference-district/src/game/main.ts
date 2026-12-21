@@ -136,7 +136,6 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
       (context) => {
         houses.update(context.dt, context.simTime, world.view.camera.position)
         weather.update(context.dt)
-        houses.update(context.dt, context.simTime, world.view.camera.position)
       },
       { phase: 'lateSimulate', order: 101, id: 'district.houses-weather' },
     ),
