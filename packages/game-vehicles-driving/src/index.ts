@@ -38,3 +38,5 @@ export type { DriveStatus, PhysicsInputMapper, PhysicsInputOptions, PhysicsInput
 export { resistanceImpulse } from './physics-resistance'
 export { createRunOver } from './physics-run-over'
 export type { RunOver, RunOverAgents, RunOverCrowd, RunOverHit, RunOverOptions, RunOverVehicle } from './physics-run-over'
+export { createFlightPath, createFlyBy } from './flight'
+export type { AircraftKind, FlightPath, FlightPathOptions, FlightPose, FlightWaypoint, FlyBy, FlyByOptions } from './flight'
