@@ -3,6 +3,8 @@ import type { CharacterId, PhysicsLoop } from '@adatechnology/game-physics'
 
 import { CROWD_DEFAULTS } from '../crowd'
 import { createRng } from '../rng'
+import { BLOW_RULES, knockoutChanceOf } from './blows'
+import type { BlowRules, BlowZone } from './blows'
 import { AFTERMATH_RULES, aftermathOf, apologyOf, temperOf } from './aftermath'
 import type { AftermathPlan, AftermathRules } from './aftermath'
 
@@ -78,6 +80,8 @@ export type PedestrianReaction = {
   readonly outcome: pure.BumpOutcome
   readonly request: pure.BumpReaction['request']
   readonly stagger: pure.StaggerPlan | null
+  /** A blow's fall (`PedestrianFlow.strike`): the body goes down limp, as a knockout does, not as a shove does (its arms by the body, the knees giving first). */
+  readonly limp?: boolean
 }
 
 /** A body outside the flow it walks among (the player): where it is, how fast it goes, where it faces, its mass and shoulders, and whether it sees what is ahead. */
@@ -233,8 +237,24 @@ export type PedestrianFlowOptions = {
   readonly numbers?: Partial<PedestrianNumbers>
   readonly bump?: pure.BumpRules
   readonly aftermath?: AftermathRules
+  /** What the blows of an outside body do (default `BLOW_RULES`). */
+  readonly blows?: BlowRules
   /** Called when a body complains (stops and complains, or complains walking on). */
   readonly onComplaint?: (complaint: PedestrianComplaint) => void
+}
+
+/** A blow landing on a body of the flow (`PedestrianFlow.strike`). */
+export type PedestrianBlow = {
+  /** Where the blow comes from (world x, z): the way it throws the body is from there to it, and whether the body saw it coming. Or `away` (the way it is thrown, world, unit). */
+  readonly from?: readonly [number, number]
+  readonly away?: readonly [number, number]
+  /** The force: `impulse` (N s, read against the body's mass, by where it lands and with a spread) or a plain `energy` (0 to 1). */
+  readonly impulse?: number
+  readonly energy?: number
+  readonly zone?: BlowZone
+  /** Throws the body down whatever the force (a sweep). */
+  readonly fell?: boolean
+  readonly spin?: number
 }
 
 /** The counts of a flow: bumps (between walkers and with the player) and what they did to each body (one bump is two reactions),. */
@@ -259,6 +279,13 @@ export type PedestrianFlow = {
    * this frame is read one frame late (at 60 Hz, 1/60 s: the player moves 7.5 cm running).
    */
   setExternal(external: FlowExternal | null): void
+  /**
+   * A blow of the external body (the player: a punch, a kick, a shove) lands on body `id`: it reacts as a bump does (`BumpReaction`: shrugs, jolts, stumbles or falls by the energy, where it was hit
+   * from and how it stood) and then does what the aftermath says (stops and complains, glances, follows), the one who hit being who it looks at. `away` is the way the blow throws it (world, unit);
+   * `energy` (0 to 1, `pure.shoveEnergyOf`) or `impulse` (N s, read against the body's own mass) its force; `fell` throws it down whatever the force (a sweep). Answers what it did to the body (`'none'`
+   * shrugged off), or null when the body was already stumbling or down (a second blow in the same breath is not played over it).
+   */
+  strike(id: number, blow: PedestrianBlow): pure.BumpKind | null
   /** Holds body `id` in its state `seconds` more (the drawing knows how long its fall clips really last). */
   holdFor(id: number, seconds: number): void
   /** Moves body `id` by (dx, dz) world metres (where a getting up left it), inside the street: it walks there in the engine (`shiftSpeed`), stopped by what is in the way, never put inside it. */
@@ -277,9 +304,12 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   const behaviour = options.behaviour ?? WALKERS
   const rules = options.bump ?? pure.BUMP_RULES
   const aftermath = options.aftermath ?? AFTERMATH_RULES
+  const blows = options.blows ?? BLOW_RULES
   // its own stream: the choice of what a body does after a bump does not move the walks
   const afterRandom = createRng((Math.imul(options.seed, 0x9e3779b1) + 77) >>> 0)
   // and its own for how loose each body is at a contact (`BumpBody.give`): who turns of two that meet does not move the walks either
+  // and its own for the spread of a blow and the roll of a knockout: the blows of the player do not move the walks either
+  const blowRandom = createRng((Math.imul(options.seed, 0xc2b2ae35) + 211) >>> 0)
   const giveRandom = createRng((Math.imul(options.seed, 0x85ebca6b) + 131) >>> 0)
   const giveOf = (): number => N.give[0] + giveRandom() * (N.give[1] - N.give[0])
   const random = createRng(options.seed)
@@ -379,7 +409,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   const staring = new Set<number>()
   /** The complaints of this step: delivered to the host from `step()`, outside the engine's phase. */
   const complaints: PedestrianComplaint[] = []
-  const react = (agent: Pedestrian, other: number | 'player', reaction: pure.BumpReaction, bumper: boolean): void => {
+  const react = (agent: Pedestrian, other: number | 'player', reaction: pure.BumpReaction, bumper: boolean, blow = false): void => {
     const outcome = reaction.outcome
     if (outcome.kind === 'none') {
       stats.none++
@@ -390,14 +420,15 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       }
       return
     }
-    // a body already down or stumbling keeps what it is doing (a second bump in the same breath is not played over it)
-    if (agent.state === 'fall' || agent.state === 'stagger') return
+    // a body already down or stumbling keeps what it is doing (a second bump in the same breath is not played over it); a blow on one stumbling can still throw it down (it is off balance)
+    if (agent.state === 'fall' || (agent.state === 'stagger' && !(blow && outcome.kind === 'fall'))) return
+    if (agent.state === 'stagger') endSteps(agent)
     // a bump during a stop or a gesture: what it was about to do is dropped, the new bump decides again
     staring.delete(agent.id)
     agent.after = null
     agent.pending = null
     const stagger = outcome.kind === 'fall' ? null : pure.staggerOf(reaction.request)
-    agent.reaction = { with: other, outcome, request: reaction.request, stagger }
+    agent.reaction = { with: other, outcome, request: reaction.request, stagger, ...(blow ? { limp: true } : {}) }
     agent.held = 0
     if (outcome.kind === 'twist') {
       stats.twists++
@@ -731,6 +762,31 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     },
     setExternal(next) {
       external = next
+    },
+    strike(id, blow) {
+      const agent = agents[id]
+      if (!agent) return null
+      const way: readonly [number, number] = blow.from ? [agent.x - blow.from[0], agent.z - blow.from[1]] : (blow.away ?? [Math.sin(agent.yaw), Math.cos(agent.yaw)])
+      const length = Math.hypot(way[0], way[1])
+      const away: readonly [number, number] = length > 1e-9 ? [way[0] / length, way[1] / length] : [Math.sin(agent.yaw), Math.cos(agent.yaw)]
+      const direction = pure.bumpFrameOf(away, agent.yaw)
+      // the force: an impulse over the body's own mass (a spread each blow), or a plain energy; where it lands moves the body more or less
+      const spread = 1 + (blowRandom() * 2 - 1) * blows.spread
+      const roll = blowRandom()
+      const impact = blow.impulse !== undefined ? pure.shoveEnergyOf(blow.impulse * spread, agent.kind.mass) : Math.max(0, blow.energy ?? 0)
+      const knockedOut = blow.zone === 'head' && blow.impulse !== undefined && roll < knockoutChanceOf(impact, blows)
+      const energy = blow.fell || knockedOut ? 1 : Math.min(1, impact * blows.zone[blow.zone ?? 'body'])
+      const spin = blow.spin ?? 0
+      // braced if it saw it coming (as at a bump); a body already stumbling stands on one leg; one with its back to it is caught turned
+      const prepared = agent.distracted === 0 && agent.state === 'walking' && (!blow.from || sees(agent, blow.from[0], blow.from[1]))
+      const base = agent.state === 'stagger' || agent.state === 'twist' ? 'one-leg' : pure.bumpBaseOf(Math.hypot(agent.vx, agent.vz), direction, prepared, rules)
+      const balance: pure.ShoveBalance = { base, tiredness: 0 }
+      const outcome = pure.bumpOutcomeOf(energy, direction, balance, spin, rules)
+      const before = agent.reaction
+      // the speed it changed by (`BumpReaction.kick`)
+      const dv = blow.impulse !== undefined ? (blow.impulse * spread) / agent.kind.mass : energy * pure.SHOVE_RULES.fullSpeed
+      react(agent, 'player', { outcome, request: { direction, cause: 'bump', energy, balance, spin, give: 1 }, kick: [away[0] * dv, away[1] * dv] }, false, true)
+      return outcome.kind === 'none' ? 'none' : agent.reaction !== before ? outcome.kind : null
     },
     holdFor(id, seconds) {
       const agent = agents[id]
