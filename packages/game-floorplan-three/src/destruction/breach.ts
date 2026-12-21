@@ -2,7 +2,7 @@ import { DEFERRED_QUEUE_ID, drainDetached } from '@adatechnology/game-contracts'
 import { BREACH_GRID_CAP } from '@adatechnology/game-destruction'
 import { markPositionsWritten } from '@adatechnology/game-shapes-three'
 import type * as THREE_NS from 'three'
-import type { DeferredQueue, DestructionEvent, PartUnits } from '@adatechnology/game-contracts'
+import type { DeferredQueue, DestructionEvent, PartUnits, WarmUpProbes } from '@adatechnology/game-contracts'
 import type { Kernel, Shared } from '../kernel-types.js'
 
 import type { BreachChange, BreachViewOptions, HouseStructurePart, StructureRangeItem } from './types.js'
@@ -321,6 +321,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
     let lod = 0
     let paintsWaitForFlush = false
     const unitGeometry = new THREE.BoxGeometry(1, 1, 1)
+    let released = false
     let lumpShape: THREE_NS.BufferGeometry | null = null
     /** A broken stone of unit size: an icosahedron with its corners pushed in and out, flat-shaded so its facets read as fractures. */
     const lumpGeometry = (): THREE_NS.BufferGeometry => {
@@ -515,6 +516,34 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
     const findRiders = (hostId: string): readonly string[] =>
       structure.parts.filter((q) => q.id !== hostId && specOf(q.id)?.units && hostsOf(q.id).includes(hostId) && !structure.meshesOf(q.id).some((it) => it.mesh)).map((q) => q.id)
 
+    /**
+     * The clone of a wall's material that a shell draws with: it discards what `mask` cuts, through the matrix `toHouse` (the shell's space to the house's). The one
+     * maker of the shell's material: the shells of play and the house's warm-up probe (`warmUpProbes`) take it here, so the probe links the very programs of play.
+     */
+    function shellMaterial(base: THREE_NS.Material, mask: WallMask, toHouse: { value: THREE_NS.Matrix4 }): THREE_NS.Material {
+      const material = base.clone()
+      // the hook and the key are read now, not through `base` later: the clone the warm-up keeps for its program must not hold the wall's material (and its textures)
+      const baseCompile = base.onBeforeCompile as ((sh: THREE_NS.WebGLProgramParametersWithUniforms) => void) | undefined
+      const baseKey = base.customProgramCacheKey?.() ?? ''
+      material.onBeforeCompile = (sh: THREE_NS.WebGLProgramParametersWithUniforms) => {
+        baseCompile?.(sh)
+        sh.uniforms.uToHouse = toHouse
+        sh.uniforms.uMask = { value: mask.texture }
+        sh.uniforms.uMaskRect = { value: mask.rect }
+        sh.uniforms.uMaskAlong = { value: axisVector(mask.axes.along) }
+        sh.uniforms.uMaskUp = { value: axisVector(mask.axes.up) }
+        sh.vertexShader = sh.vertexShader
+          .replace('void main() {', 'uniform mat4 uToHouse;\nvarying vec3 vHousePos;\nvoid main() {')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHousePos = (uToHouse * vec4(transformed, 1.0)).xyz;')
+        sh.fragmentShader = sh.fragmentShader
+          .replace('void main() {', 'uniform sampler2D uMask;\nuniform vec4 uMaskRect;\nuniform vec3 uMaskAlong;\nuniform vec3 uMaskUp;\nvarying vec3 vHousePos;\nvoid main() {\n'
+            + '  vec2 mUv = vec2((dot(vHousePos, uMaskAlong) - uMaskRect.x) / uMaskRect.z, (dot(vHousePos, uMaskUp) - uMaskRect.y) / uMaskRect.w);\n'
+            + '  if (mUv.x >= 0.0 && mUv.x <= 1.0 && mUv.y >= 0.0 && mUv.y <= 1.0 && texture2D(uMask, mUv).r > 0.5) discard;')
+      }
+      material.customProgramCacheKey = () => 'breachMask' + baseKey
+      return material
+    }
+
     /** The wall's range of the merged mesh as a mesh of its own, same transform, with a clone of its material that discards what the mask cuts. */
     function shell(it: StructureRangeItem, mask: WallMask) {
       const g0 = it.mesh.geometry, g = new THREE.BufferGeometry()
@@ -529,25 +558,8 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         g.setIndex(new THREE.BufferAttribute(ix, 1))
       }
       g.computeBoundingBox(); g.computeBoundingSphere()
-      const base = it.mesh.material as THREE_NS.Material
-      const material = base.clone()
       const toHouse = { value: new THREE.Matrix4() }
-      material.onBeforeCompile = (sh: THREE_NS.WebGLProgramParametersWithUniforms) => {
-        (base.onBeforeCompile as ((sh: THREE_NS.WebGLProgramParametersWithUniforms) => void) | undefined)?.(sh)
-        sh.uniforms.uToHouse = toHouse
-        sh.uniforms.uMask = { value: mask.texture }
-        sh.uniforms.uMaskRect = { value: mask.rect }
-        sh.uniforms.uMaskAlong = { value: axisVector(mask.axes.along) }
-        sh.uniforms.uMaskUp = { value: axisVector(mask.axes.up) }
-        sh.vertexShader = sh.vertexShader
-          .replace('void main() {', 'uniform mat4 uToHouse;\nvarying vec3 vHousePos;\nvoid main() {')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHousePos = (uToHouse * vec4(transformed, 1.0)).xyz;')
-        sh.fragmentShader = sh.fragmentShader
-          .replace('void main() {', 'uniform sampler2D uMask;\nuniform vec4 uMaskRect;\nuniform vec3 uMaskAlong;\nuniform vec3 uMaskUp;\nvarying vec3 vHousePos;\nvoid main() {\n'
-            + '  vec2 mUv = vec2((dot(vHousePos, uMaskAlong) - uMaskRect.x) / uMaskRect.z, (dot(vHousePos, uMaskUp) - uMaskRect.y) / uMaskRect.w);\n'
-            + '  if (mUv.x >= 0.0 && mUv.x <= 1.0 && mUv.y >= 0.0 && mUv.y <= 1.0 && texture2D(uMask, mUv).r > 0.5) discard;')
-      }
-      material.customProgramCacheKey = () => 'breachMask' + (base.customProgramCacheKey?.() ?? '')
+      const material = shellMaterial(it.mesh.material as THREE_NS.Material, mask, toHouse)
       const mesh = new THREE.Mesh(g, material)
       mesh.name = 'breach-shell'
       mesh.userData.breachMask = mask
@@ -1072,6 +1084,86 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       view.mask.texture.dispose(); view.core.texture.dispose()
     }
 
+    /**
+     * Throwaway meshes with every material a cut of this house makes (`WarmUpProbes`, drawn once by the host's warm-up): a shell with the material of each kind of
+     * wall that can be cut (one triangle of the wall, its very attributes), and the units laid bare, instanced with and without colours, lit and casting, as play
+     * draws them. Made by the makers of play (`shellMaterial`, `unitsMaterial`), so the programs are the same. Null while no part of the house has units.
+     */
+    function cuttableWalls(): Map<THREE_NS.Material, StructureRangeItem> {
+      const hosts = new Set<string>()
+      for (const part of structure.parts) if (specOf(part.id)?.units) for (const host of hostsOf(part.id)) hosts.add(host)
+      const walls = new Map<THREE_NS.Material, StructureRangeItem>()
+      for (const host of hosts) {
+        for (const it of structure.meshesOf(host)) if (it.mesh && !walls.has(it.mesh.material as THREE_NS.Material)) walls.set(it.mesh.material as THREE_NS.Material, it as StructureRangeItem)
+      }
+      return walls
+    }
+
+    /**
+     * What makes three link another program for a shell: the wall material's kind, key, each map it holds (`map`, `normalMap`, `bumpMap`...), colours, faces, blending,
+     * `alphaTest`, `flatShading`, `dithering`, `toneMapped` and fog, the attributes of the wall's geometry as the probe copies them (name and size: `uv`, a colour of 3 or 4
+     * channels, `normal`) and the mesh's shadow. The units' programs are the same in every house.
+     */
+    function warmUpKey(): string | null {
+      if (released) return null
+      const kinds = new Set<string>()
+      for (const [base, it] of cuttableWalls()) {
+        const m = base as THREE_NS.Material & Record<string, unknown>
+        const maps = Object.keys(m).filter((name) => (name === 'map' || name.endsWith('Map')) && !!m[name]).sort()
+        const attributes = Object.entries(it.mesh.geometry.attributes).map(([name, attr]) => `${name}${attr.itemSize}`).sort()
+        kinds.add([
+          m.type, m.customProgramCacheKey?.() ?? '', maps.join(','), m.vertexColors === true, m.side, m.transparent, (m.alphaTest as number) > 0, m.flatShading === true,
+          m.dithering === true, m.toneMapped !== false, m.fog === true, attributes.join(','), it.mesh.castShadow, it.mesh.receiveShadow,
+        ].join('|'))
+      }
+      return kinds.size === 0 ? null : `breach:${[...kinds].sort().join(';')}`
+    }
+
+    function warmUpProbes(): WarmUpProbes | null {
+      // after `release` the shapes are freed: drawing the probes would send them to the GPU again with nobody left to free them
+      if (released) return null
+      const walls = cuttableWalls()
+      if (walls.size === 0) return null
+      const data = new Uint8Array(4)
+      const texture = new THREE.DataTexture(data, 2, 2, THREE.RedFormat)
+      const mask: WallMask = { data, texture, w: 2, h: 2, axes: { along: 0, up: 1, across: 2 }, start: 0, len: 1, y0: 0, height: 1, rect: new THREE.Vector4(0, 0, 1, 1) }
+      const group = new THREE.Group()
+      const geometries: THREE_NS.BufferGeometry[] = []
+      for (const [base, it] of walls) {
+        const g = new THREE.BufferGeometry()
+        for (const [name, attr] of Object.entries(it.mesh.geometry.attributes)) {
+          const k = attr.itemSize
+          g.setAttribute(name, new THREE.BufferAttribute(attr.array.slice(it.v0 * k, (it.v0 + 3) * k), k))
+        }
+        geometries.push(g)
+        const shellProbe = new THREE.Mesh(g, shellMaterial(base, mask, { value: new THREE.Matrix4() }))
+        shellProbe.castShadow = it.mesh.castShadow
+        shellProbe.receiveShadow = it.mesh.receiveShadow
+        group.add(shellProbe)
+      }
+      const units = unitsMaterial(mask)
+      const brickMeshes: THREE_NS.InstancedMesh[] = []
+      for (const isColoured of [true, false]) {
+        const bricks = new THREE.InstancedMesh(unitGeometry, units, 1)
+        brickMeshes.push(bricks)
+        bricks.setMatrixAt(0, tmp.m.identity())
+        if (isColoured) bricks.setColorAt(0, tmp.c.setHex(0xffffff))
+        bricks.castShadow = true
+        bricks.receiveShadow = true
+        group.add(bricks)
+      }
+      group.traverse((node) => (node.frustumCulled = false))
+      return {
+        group,
+        // the materials stay: the warm-up keeps them, and the last material of a program disposed frees the program
+        dispose: () => {
+          for (const g of geometries) g.dispose()
+          for (const bricks of brickMeshes) bricks.dispose()
+          texture.dispose()
+        },
+      }
+    }
+
     return {
       /** The drawn walls that draw `partId` (its host; for a pillar under their plaster, each wall it stands in): where its marks go. */
       hosts(partId: string): string[] { return [...hostsOf(partId)] },
@@ -1102,6 +1194,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
        * throws the bits and leaves its patch out. Call it once the spec is known.
        */
       claim(): void {
+        released = false
         paintQueues.add(queue)
         cutPainters.add(cutPainter)
         for (const q of opts.spec()?.parts ?? []) {
@@ -1168,8 +1261,10 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         dropped.length = 0
       },
       flush,
+      warmUpProbes,
+      warmUpKey,
       /** Takes this house's painting out of the renderer's queue (the house goes away) and frees the unit shapes on the GPU; `claim` puts it back (three.js uploads the shapes again when drawn). */
-      release(): void { paintQueues.delete(queue); cutPainters.delete(cutPainter); unitGeometry.dispose(); lumpShape?.dispose() },
+      release(): void { released = true; paintQueues.delete(queue); cutPainters.delete(cutPainter); unitGeometry.dispose(); lumpShape?.dispose() },
       /** The painting of this house alone. */
       deferredQueue: (): DeferredQueue => queue,
       /** The wall has damage drawn. */

@@ -348,7 +348,7 @@ export type MannequinPlay = {
   /** The jolt of a bump the player's body plays now (seconds into it, of its length), or null. */
   readonly playerJolt: { readonly seconds: number; readonly of: number } | null
   /** The bench's controls of the mode: the button that enters and leaves it (`toggle`) and the choice of the player's body (`body`). */
-  controls(toggle: string, body: string, replacing?: { readonly id: string; readonly name: string }): ModuleControl[]
+  controls(toggle: string, body: string): ModuleControl[]
   /** The status line on the bench. */
   readonly metric: ModuleMetric
 }
@@ -3611,8 +3611,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     get status() {
       return status
     },
-    controls: (toggle, body, replacing) => [
-      replacing ? { kind: 'action', ...replacing } : { kind: 'action', id: toggle, name: locale === 'en' ? 'Play (walk as a mannequin) / exit' : 'Jogar (andar como boneco) / sair' },
+    controls: (toggle, body) => [
+      { kind: 'action', id: toggle, name: locale === 'en' ? 'Play (walk as a mannequin) / exit' : 'Jogar (andar como boneco) / sair' },
       { kind: 'action', id: PLAY_BOUT, name: locale === 'en' ? 'Bout: two bodies fight until a knockout / stop · Shift+L' : 'Luta: dois bonecos lutam até o nocaute / parar · Shift+L' },
       { kind: 'choice', id: body, name: locale === 'en' ? 'Your body (play)' : 'Seu corpo (jogar)', options: options.grid.map((entry) => ({ id: entry.id, name: entry.id })), default: bodyId },
     ],
