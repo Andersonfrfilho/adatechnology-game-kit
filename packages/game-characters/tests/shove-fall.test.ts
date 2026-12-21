@@ -125,11 +125,13 @@ describe('shove fall: the clock', () => {
     expect(durationOf(MAN, plan.down) / plan.rate).toBeLessThan(1.25)
   }, 30000)
 
-  it('gets up in 2 to 4 s from the seat, the hip and the hands and knees', () => {
-    for (const clip of ['shove_get_up_back', 'shove_get_up_left', 'shove_get_up_forward']) {
+  // from the seat and the hip up to 5 s (owner, 2026-12-21): the back foot's own step (the knee up, the foot folded, set down beside the other, never dragged) does not fit in 4 s after the
+  // roll onto the belly; from the hands and knees there is no roll, so 4 s still holds
+  it('gets up in 2 to 5 s from the seat and the hip, in 2 to 4 s from the hands and knees', () => {
+    for (const [clip, most] of [['shove_get_up_back', 5], ['shove_get_up_left', 5], ['shove_get_up_forward', 4]] as const) {
       const seconds = durationOf(MAN, clip)
       expect(seconds, clip).toBeGreaterThan(2)
-      expect(seconds, clip).toBeLessThan(4)
+      expect(seconds, clip).toBeLessThan(most)
     }
   }, 40000)
 })

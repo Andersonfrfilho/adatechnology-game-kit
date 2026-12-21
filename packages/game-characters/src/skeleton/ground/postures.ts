@@ -86,13 +86,21 @@ export type GroundPostureId =
   | 'kneel_swing_m'
   | 'kneel_step'
   | 'kneel_step_m'
+  | 'kneel_push'
+  | 'kneel_push_m'
+  | 'kneel_off'
+  | 'kneel_off_m'
   | 'crouch_hand'
   | 'crouch_hand_m'
+  | 'crouch_set'
+  | 'crouch_set_m'
   | 'squat_flat'
   | 'prone_turn_l'
   | 'prone_turn_r'
   | 'supine_turn_l'
   | 'roll_side_l'
+  | 'hip_roll_l'
+  | 'hip_roll_r'
   | 'hip_side_l'
   | 'hip_side_r'
   | 'roll_side_r'
@@ -177,6 +185,8 @@ const mirrored = (variants: readonly Spec[]): readonly Spec[] =>
     ...(spec.bounds ? { bounds: Object.fromEntries(Object.entries(spec.bounds).map(([name, [low, high]]) => [swapSide(name), sideways(name) ? ([-high, -low] as const) : ([low, high] as const)])) } : {}),
     ...(spec.touch ? { touch: spec.touch.map((entry) => (typeof entry === 'string' ? (swapSide(entry) as GroundPart) : entry.map((part) => swapSide(part) as GroundPart))) } : {}),
     ...(spec.clear ? { clear: spec.clear.map((part) => swapSide(part) as GroundPart) } : {}),
+    // the parts held over the floor too: left as they were, the mirror of a step lifted the kneeling foot and set the swinging one on the floor
+    ...(spec.place ? { place: spec.place.map((held) => ({ ...held, parts: held.parts.map((part) => swapSide(part) as GroundPart) })) } : {}),
   }))
 
 /**
@@ -259,6 +269,21 @@ const koSide = (lateral: number): readonly Spec[] => [
 /** Down on the left side off a propped hip (`hip_side_l`; `_r` the mirror): both knees a little bent, the arms by the body. The step of the roll after a shove onto the hip: with the under leg long (as `ko_side_l`) the propped hip lifted the pelvis 3 cm over both ends on the way to it. */
 const HIP_SIDE: readonly Spec[] = [
   { angles: { 'pelvis.lateralFlexion': 90, 'hip.flexion': 25, 'knee.flexion': 35, 'ankle.dorsiflexion': -20, 'neck.lateralFlexion': 25, ...ARMS_SIDE }, free: ['root.x', 'root.z'] },
+]
+/**
+ * Halfway from a propped hip down onto the side (`hip_roll_l`; `_r` the mirror): the pelvis tipped 55 degrees, the hip and the thigh on the floor, the legs long in front and in a little,
+ * the under hand off the floor and drawn in to the chest. Straight from the propped hip to the side the under foot went down into the floor on the way and held the body up on it, the pelvis
+ * 15 cm over both ends; with the knees bent the knee did, and with the under hand left out the hand did (7 cm). Declared angles.
+ */
+const HIP_ROLL: readonly Spec[] = [
+  {
+    angles: {
+      'pelvis.lateralFlexion': 55, 'pelvis.flexion': -15, 'hip.flexion': 95, 'hip.abduction': -15, 'knee.flexion': 40, 'ankle.dorsiflexion': -20, 'lumbar.lateralFlexion': 6, 'neck.lateralFlexion': 18,
+      'shoulderL.flexion': 80, 'shoulderL.abduction': 0, 'elbowL.flexion': 60, 'shoulderR.flexion': 30, 'shoulderR.abduction': -10, 'elbowR.flexion': 30,
+    },
+    free: ['ankle.dorsiflexion', 'root.x', 'root.z'],
+    touch: [['buttockL', 'thighL']],
+  },
 ]
 const KO_POSTURES = {
   ko_buckle: (): readonly Spec[] => [{ angles: KO_BUCKLE, free: ['ankle.dorsiflexion', 'root.x', 'root.z'], touch: FEET_FLAT }],
@@ -380,10 +405,10 @@ const KNEEL_ONE_HAND: readonly Spec[] = [
  * both knees and the half kneel (the foot comes through under the body). From both knees straight to the half kneel the swinging foot went through the floor and the floor lifted the body 18 cm.
  * Declared angles (no source gives them); dynamic (one knee and the toes behind it are no base to balance on).
  */
-/** `lean` the pelvis tipped forward, `out` the thigh out to the side (degrees); `lift` the foot over the floor (metres; with it the pelvis held within 10 degrees of `lean`). */
-const kneelSwing = (hip: number, knee: number, lean = 15, ankle = -30, lift = 0, out = 0): readonly Spec[] => [
+/** `lean` the pelvis tipped forward, `out` the thigh out to the side, `hike` the pelvis tipped up on the swinging side (degrees, - up); `lift` the foot over the floor (metres; with it the pelvis held within 10 degrees of `lean`). */
+const kneelSwing = (hip: number, knee: number, lean = 15, ankle = -30, lift = 0, out = 0, hike = 0): readonly Spec[] => [
   {
-    angles: { 'pelvis.flexion': lean, 'hipL.flexion': hip, 'hipL.abduction': out, 'kneeL.flexion': knee, 'ankleL.dorsiflexion': ankle, 'hipR.flexion': -5, ...KNEELING_R, 'lumbar.flexion': 10, 'shoulderL.flexion': 20, 'elbowL.flexion': 40, 'shoulderR.flexion': 15, 'elbowR.flexion': 25 },
+    angles: { 'pelvis.flexion': lean, 'pelvis.lateralFlexion': hike, 'hipL.flexion': hip, 'hipL.abduction': out, 'kneeL.flexion': knee, 'ankleL.dorsiflexion': ankle, 'hipR.flexion': -5, ...KNEELING_R, 'lumbar.flexion': 10, 'shoulderL.flexion': 20, 'elbowL.flexion': 40, 'shoulderR.flexion': 15, 'elbowR.flexion': 25 },
     free: ['pelvis.flexion', 'hipR.flexion', 'root.x', 'root.z'],
     touch: ['kneeR', 'toesR'],
     clear: ['heelL', 'ballL', 'toesL', 'kneeL'],
@@ -391,15 +416,43 @@ const kneelSwing = (hip: number, knee: number, lean = 15, ankle = -30, lift = 0,
   },
 ]
 /**
- * The knee just off the floor, the heel drawn up to the buttock (`kneel_tuck`); the knee up as in the half kneel with the foot still folded behind it and the trunk back a little over the
- * kneeling leg (`kneel_swing`); the foot swung through under the knee to just over the floor in front (`kneel_step`), and down into the half kneel. The thigh goes out 30 degrees as it comes up
- * (`out`): straight up, the folded foot swept the floor on the way and lifted the body 7 cm. No pose with the knee between the floor and its height in the half kneel keeps the folded foot off
- * the floor, so the knee comes up to that height before the foot comes through: through the half kneel straight from the knee down, the solved in-betweens jumped 34 degrees in a frame and the
- * blend lifted the body 17 cm; to 85 degrees with the trunk forward the knee went 11 cm over its place in the half kneel (a marching step).
+ * The knee just off the floor, the heel drawn up to the buttock (`kneel_tuck`); the knee up nearly to its height in the half kneel with the foot still folded behind it and the trunk back a
+ * little over the kneeling leg (`kneel_swing`); the foot swung through under the knee to 5 cm over the floor in front (`kneel_step`), and down into the half kneel. The thigh goes out 30 degrees
+ * and the pelvis hikes 15 on that side as the knee comes up (`out`, `hike`): straight up the folded foot swept the floor on the way and lifted the body 7 cm. No pose with the knee between the
+ * floor and its height in the half kneel keeps the folded foot off the floor, so the knee comes up before the foot comes through, at most 6 cm over its place in the half kneel (owner,
+ * 2026-12-21; the foot passes at least 2 cm off the floor): through the half kneel straight from the knee down the solved in-betweens jumped 34 degrees in a frame; the thigh at 102 degrees put
+ * the knee 11 cm over its place (a marching step), at 78 it is 5 cm. The thigh at 30 in the tuck took the knee forward with the toes still on the floor (they slid 1.7 cm a frame); at 15 they lift.
  */
-const KNEEL_TUCK = kneelSwing(30, 150, 15, -30, 0, 30)
-const KNEEL_SWING = kneelSwing(90, 150, 0, 10, 0.02, 30)
-const KNEEL_STEP = kneelSwing(88, 98, -4, 0, 0.025)
+const KNEEL_TUCK = kneelSwing(15, 150, 15, -30, 0, 30, -15)
+const KNEEL_SWING = kneelSwing(78, 150, -10, 20, 0.05, 30, -15)
+// the hand on its way to the front knee: half of the turn of the forearm onto it (in one step from the foot coming through to the hand on the knee it turned 12 degrees in a frame)
+const KNEEL_STEP: readonly Spec[] = kneelSwing(86, 98, -4, 0, 0.05).map((spec) => ({ ...spec, angles: { ...spec.angles, 'shoulderL.internalRotation': 15, 'elbowL.flexion': 60, 'forearmL.pronation': 40 } }))
+/**
+ * The back knee off the floor, its toes where they knelt (`kneel_push`; `_m` the mirror): the half kneel's front leg and hand on the thigh, the back leg bent to 90 degrees on its toes, the
+ * pelvis up over both feet. The toes push off from there: straight from the kneel to the crouch on the front foot the body went forward over the toes still on the floor and they slid 3 cm a frame.
+ * The back hip at 7 degrees keeps the feet as far apart as in the half kneel (at 0 they went 5 cm further, at 15 6 cm closer). Declared angles.
+ */
+const KNEEL_PUSH: readonly Spec[] = [
+  {
+    ...KNEEL_ONE_HAND[0]!,
+    angles: { ...KNEEL_ONE_HAND[0]!.angles, 'hipR.flexion': 7, 'kneeR.flexion': 90 },
+    free: ['pelvis.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'ankleR.dorsiflexion', 'root.x', 'root.z'],
+    touch: ['heelL', 'ballL', 'toesR'],
+    clear: ['kneeR'],
+  },
+]
+/** The back foot off the floor from `kneel_push` (`kneel_off`; `_m` the mirror): the knee folds and lifts the toes straight up as the thigh starts forward (35 degrees of its 120 to the crouch: in one step the thigh turned 13 degrees in a frame; with the toes flat at 0 they flicked 12 a frame). Declared angles. */
+const KNEEL_OFF: readonly Spec[] = [
+  {
+    ...KNEEL_PUSH[0]!,
+    angles: { ...KNEEL_PUSH[0]!.angles, 'hipR.flexion': 25, 'kneeR.flexion': 135, 'ankleR.dorsiflexion': -30, 'toesR.extension': 20 },
+    free: ['pelvis.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'root.x', 'root.z'],
+    touch: ['heelL', 'ballL'],
+    clear: ['kneeR', 'heelR', 'ballR', 'toesR'],
+    place: [{ parts: ['heelR', 'archR', 'ballR', 'toesR'], above: 0.03 }],
+    balance: false,
+  },
+]
 /**
  * Up off the back knee into a crouch on the front foot (`crouch_hand`; `_m` the mirror; owner, 2026-12-20: "primeiro ele deveria agachar ajudando com a mão"): the left foot flat where it landed,
  * the left hand still pushing on that knee as in the half kneel, the right knee off the floor and its foot lifted (it comes up and is set down beside the other, never dragged). Declared
@@ -408,7 +461,7 @@ const KNEEL_STEP = kneelSwing(88, 98, -4, 0, 0.025)
 const CROUCH_HAND: readonly Spec[] = [
   {
     angles: {
-      'pelvis.flexion': 45, 'hipL.flexion': 110, 'kneeL.flexion': 110, 'hipR.flexion': 90, 'hipR.abduction': 30, 'kneeR.flexion': 150, 'ankleR.dorsiflexion': 30, 'lumbar.flexion': 15, 'thoracic.flexion': 8,
+      'pelvis.flexion': 45, 'pelvis.lateralFlexion': 15, 'hipL.flexion': 110, 'kneeL.flexion': 110, 'hipR.flexion': 120, 'hipR.abduction': 15, 'kneeR.flexion': 150, 'ankleR.dorsiflexion': 20, 'lumbar.flexion': 15, 'thoracic.flexion': 8,
       'shoulderL.flexion': 18, 'shoulderL.abduction': -6, 'shoulderL.internalRotation': 30, 'elbowL.flexion': 82, 'forearmL.pronation': 74, 'wristL.flexion': -15,
       'shoulderR.flexion': 40, 'shoulderR.abduction': 15, 'elbowR.flexion': 30,
     },
@@ -416,6 +469,17 @@ const CROUCH_HAND: readonly Spec[] = [
     touch: ['heelL', 'ballL'],
     clear: ['kneeR', 'heelR', 'ballR', 'toesR'],
     place: [{ parts: ['heelR', 'archR', 'ballR', 'toesR'], above: 0.03 }],
+  },
+]
+/**
+ * The back foot brought beside the front one, just over the floor where it lands in the full squat (`crouch_set`; `_m` the mirror): from the crouch on one foot the foot comes through
+ * under its knee and stops 3 cm over its place, then goes straight down (`squat_flat`); brought straight to the squat it touched the floor behind its place and slid 8 cm a frame onto it.
+ */
+const CROUCH_SET: readonly Spec[] = [
+  {
+    ...CROUCH_HAND[0]!,
+    angles: { ...CROUCH_HAND[0]!.angles, 'pelvis.flexion': 45, 'pelvis.lateralFlexion': 0, 'hipL.flexion': 105, 'kneeL.flexion': 100, 'hipR.flexion': 120, 'hipR.abduction': 0, 'kneeR.flexion': 95, 'ankleR.dorsiflexion': 20 },
+    place: [{ parts: ['heelR', 'archR', 'ballR', 'toesR'], above: 0.025 }],
   },
 ]
 /**
@@ -497,8 +561,14 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   kneel_swing: () => KNEEL_SWING,
   kneel_swing_m: () => mirrored(KNEEL_SWING),
   kneel_step: () => KNEEL_STEP,
+  kneel_push: () => KNEEL_PUSH,
+  kneel_push_m: () => mirrored(KNEEL_PUSH),
+  kneel_off: () => KNEEL_OFF,
+  kneel_off_m: () => mirrored(KNEEL_OFF),
   crouch_hand: () => CROUCH_HAND,
   crouch_hand_m: () => mirrored(CROUCH_HAND),
+  crouch_set: () => CROUCH_SET,
+  crouch_set_m: () => mirrored(CROUCH_SET),
   kneel_step_m: () => mirrored(KNEEL_STEP),
   // three quarters onto the belly from the side: the step of a roll from the side onto the belly
   prone_turn_l: () => PRONE_TURN,
@@ -506,6 +576,8 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   // a quarter off the back onto the left side: the step of a roll from the back onto the side
   supine_turn_l: () => SUPINE_TURN,
   roll_side_l: () => ROLL_SIDE,
+  hip_roll_l: () => HIP_ROLL,
+  hip_roll_r: () => mirrored(HIP_ROLL),
   hip_side_l: () => HIP_SIDE,
   hip_side_r: () => mirrored(HIP_SIDE),
   roll_side_r: () => mirrored(ROLL_SIDE),

@@ -297,8 +297,9 @@ describe('rise motion: the arms push', () => {
     const knee = half.posture.endsWith('_m') ? 'kneeR' : 'kneeL'
     const frames = riseFrames(id)
     const planted = frames.reduce((best, f) => (Math.abs(f.t - half.t) < Math.abs(best.t - half.t) ? f : best))
-    // up to the thigh level it went 11 cm over its place, the foot hanging under it
-    for (const f of frames.filter((x) => x.t > from && x.t < half.t)) expect(jointAt(f.posed, knee)[1], `${id} ${knee} at ${f.t.toFixed(2)} s`).toBeLessThan(jointAt(planted.posed, knee)[1] + 0.03)
+    // up to the thigh level it went 11 cm over its place, the foot hanging under it, near the height of the hand. 6 cm and not 3 (owner, 2026-12-21): the foot passes under the knee in the
+    // air, at least 2 cm off the floor (`rise-base.test.ts`: a foot does not drag), and the knee has to be that much higher for it
+    for (const f of frames.filter((x) => x.t > from && x.t < half.t)) expect(jointAt(f.posed, knee)[1], `${id} ${knee} at ${f.t.toFixed(2)} s`).toBeLessThan(jointAt(planted.posed, knee)[1] + 0.06)
   }, 120000)
 
   it.each(['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_right', 'shove_get_up_forward'])('%s: no hand over its shoulder anywhere in the rise (the arms push and balance low)', (id) => {

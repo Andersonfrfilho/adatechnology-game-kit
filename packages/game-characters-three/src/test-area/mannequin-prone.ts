@@ -77,7 +77,7 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
   const times = (): pure.ProneTimes => {
     const lie = clipOf(PRONE_CLIPS.lie).animation.duration
     const rise = clipOf(PRONE_CLIPS.rise).animation
-    return { lie: Math.max(0.1, lie - start), rise: rise.duration, riseToCrouch: timeOf(PRONE_CLIPS.rise, 'crouch_half') || timeOf(PRONE_CLIPS.rise, 'kneel_one_hand') || rise.duration }
+    return { lie: Math.max(0.1, lie - start), rise: rise.duration, riseToCrouch: timeOf(PRONE_CLIPS.rise, 'squat_flat') || timeOf(PRONE_CLIPS.rise, 'crouch_half') || timeOf(PRONE_CLIPS.rise, 'kneel_one_hand') || rise.duration }
   }
   const stance = pure.createProneStance(times)
   const hip = skeleton.measures.hipHeight
