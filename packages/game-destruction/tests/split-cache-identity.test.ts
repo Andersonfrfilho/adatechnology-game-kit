@@ -135,7 +135,9 @@ describe('split caches: the same world as measuring everything again', () => {
     // when a hole came to say its round's caliber and how deep it went (`Hole.caliber`, `penetration`), met here with the members cast in blocks of the lines above; and
     // again when a blast came to crush a member cast in blocks by the work of its wave on the face toward it (`crushMember` with `WaveWork.shock`), not to empty every
     // layer behind a disc of fixed reach (`blastUnits`): the blast by the north pillars takes their near face, not through them; and again when the blocks of a member
-    // came to be cast as deep as they are wide (`unitDepth`), and the far face of a member to spall by UFC 3-340-02 §4-55 (`concreteSpall`)
-    expect(hash).toBe('8b860f45eff1ceb30fc5358f27906bb010beced6afb3e135b11b164744a2bb4c')
+    // came to be cast as deep as they are wide (`unitDepth`), and the far face of a member to spall by UFC 3-340-02 §4-55 (`concreteSpall`); and again when a gun's
+    // round on a reinforced part came to take only its crater (two calibres deep), its tunnel and the scab of a face it went through, a block coming out once the
+    // craters dug across it (`ROUND_CRATER_CALIBRES`, `PartRuntime.cellDug`), and its crater to say how deep it is (`spall.depth`)
+    expect(hash).toBe('e0f2ea106ea698ff39cc2101170ceb268d10cf3ab652b9bae06db201fc3ac483')
   })
 })
