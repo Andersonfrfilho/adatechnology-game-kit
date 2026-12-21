@@ -286,7 +286,7 @@ describe('the pedestrian flow', () => {
     // the same walker is not touched by a walk of the same player behind it that never catches up
     expect((await trial(1.0)).contacts).toBe(0)
   })
-  it('never jams at a player standing in a narrow street: over six seeds the passage leaves under half (chain on) or a quarter (chain off) of the walkers held that the old rule held, and the flow keeps crossing its line', { timeout: 200000 }, async () => {
+  it('never jams at a player standing in a narrow street: on the owner seed (3) at most one held under 3 s (chain on) and none over 2 s (chain off); over six seeds the passage leaves under half (chain on) or a quarter (chain off) of the walkers held that the old rule held, and the flow keeps crossing its line', { timeout: 200000 }, async () => {
     // owner, 2026-12-21: "tem um momento que meu personagem trava outros": a line of walkers pressed behind and beside the player, none passing. A street 2.8 m wide with the player standing in its
     // middle (0.6 m of the 2.4 the walkers may use) and 30 walkers going both ways: the lane left is one body wide. Held is read the way the flow reads it, by where the body went (not by the speed it
     // asked for), over a walker that is walking, within 3 m of the player and not at its goal
@@ -335,10 +335,18 @@ describe('the pedestrian flow', () => {
       return { longest, held: held.size, crossed }
     }
     // The jam is a chaotic thing: one seed jams where the next does not (measured, longest s / bodies held, [chain on, chain off] with the passage and without it:
-    //   seed 1: 6.9/18 5.5/9   |  25.6/25 34.4/28      seed 2: 2.3/1 1.3/0   |  1.3/0 1.3/0      seed 3: 5.7/10 1.7/0  |  5.7/10 9.8/16
-    //   seed 4: 1.1/0 1.1/0    |  4.2/4 4.2/4          seed 5: 2.4/2 2.4/2   |  26.7/23 32.3/28  seed 6: 3.2/2 3.2/2   |  27.8/22 27.8/22)
-    // so what holds is a share, over seeds: the passage leaves under a half of the bodies held without it with the chain on (33 against 84) and under a quarter with it off (13 against 98), and every
+    //   seed 1: 5.0/4 5.5/9    |  34.4/27 34.4/28      seed 2: 2.3/1 1.3/0   |  1.3/0 1.3/0      seed 3: 2.1/1 1.7/0   |  27.3/27 9.8/16
+    //   seed 4: 1.1/0 1.1/0    |  4.2/4 4.2/4          seed 5: 2.4/2 2.4/2   |  26.7/26 32.3/28  seed 6: 3.2/2 3.2/2   |  27.8/22 27.8/22)
+    // so what holds over seeds is a share: the passage leaves under a half of the bodies held without it with the chain on (10 against 106) and under a quarter with it off (13 against 98), and every
     // tenth of the 40 s has walkers crossing the player's line. Two walkers meeting head on in the lane between the player and the kerb (0.8 m: axes 0.55 m apart at most, two bodies need 0.5) are what is left
+    // seed 3, the owner's street: with the passage at most one body held, for under 3 s, with the chain on (two walkers head on in the lane, measured 2.07 s); none and 2 s with it off (as on main).
+    // The chain's pressed body (no slack, on one leg) belongs to a pressed crowd only: read on walkers in single file it made a fall that held this lane (5.7 s, 10 held)
+    const owner = await trial({}, undefined, 3)
+    expect(owner.held).toBeLessThanOrEqual(1)
+    expect(owner.longest).toBeLessThanOrEqual(3)
+    const ownerOff = await trial({}, null, 3)
+    expect(ownerOff.held).toBe(0)
+    expect(ownerOff.longest).toBeLessThanOrEqual(2)
     const seeds = [1, 2, 3, 4, 5, 6]
     for (const [chain, share] of [[undefined, 0.5], [null, 0.25]] as const) {
       let kept = 0

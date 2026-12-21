@@ -26,7 +26,7 @@ export type ChainRules = {
   readonly trunkMass: number
   /** A stumble carries the body this fast (m/s) along the way it was thrown while its steps last (at full energy, times `decay` per body). */
   readonly staggerSpeed: number
-  /** The share of the impulse a pressed body takes up before it moves (`BumpRules.absorb`'s place): a body with another against it on the far side has no slack for its soft tissue and its arms, the push goes through it. Lower than `absorb`. */
+  /** The share of the impulse a pressed body takes up before it moves (`BumpRules.absorb`'s place): a body with another against it on the far side has no slack for its soft tissue and its arms, the push goes through it. Lower than `absorb`. A host decides where bodies are pressed (game-crowd: only a pressed crowd, `crowdedGap` set). */
   readonly pressedAbsorb: number
   /** How near (m, beyond the shoulders touching) another body on the far side makes a body pressed: the arms and the clothes between them. */
   readonly pressedGap: number

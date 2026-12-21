@@ -155,7 +155,7 @@ export type PedestrianNumbers = {
   readonly releaseGap: number
   /** Seconds a fall holds a body (down, lying, getting up: the shove's fall clips, about 0.5 + `SHOVE_LIE` + 3) when the drawing does not say. */
   readonly downSeconds: number
-  /** How near (m, beyond the shoulders touching) a body in the way it was thrown leaves a stumbling body no room for its steps (`packed`); 0 (the default) turns the rule off: a street of walkers falls where it stumbled before; a pressed crowd sets it (the room's `dense` street, 0.15: the arms and the clothes between two bodies). */
+  /** How near (m, beyond the shoulders touching) a body in the way it was thrown leaves a stumbling body no room for its steps (`packed`); 0 (the default) turns the rule off, and the chain's pressed body (`ChainRules.pressedAbsorb`, `pressedBase`) with it: a street of walkers falls where it stumbled before; a pressed crowd sets it (the room's `dense` street, 0.15: the arms and the clothes between two bodies). */
   readonly crowdedGap: number
   /** The engine's capsule of a body: its height (metres, its radius the kind's shoulders) and the most force it pushes a loose thing with (N, `CharacterDesc.strength`). */
   readonly height: number
@@ -900,8 +900,12 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     }
     if (chain) {
       // ---- the chain: a body thrown (a fall, a stumble) is a moving mass for the bodies its trunk reaches; `bumpOf` says what that does ---------------------------------
-      /** Whether a body hit from (px, pz) is pressed: another touching it on the far side, so the push has nowhere to give. */
+      /**
+       * Whether a body hit from (px, pz) is pressed: another touching it on the far side, so the push has nowhere to give. Only in a pressed crowd (`crowdedGap` set, `pressedCrowd`): walkers
+       * in single file on a street have room to give and step, and reading them as pressed turned a narrow lane's stumbles into falls that held the lane (seed 3 of the narrow-street test: 5.7 s and 10 held, against 2.1 s and 1 without it).
+       */
       const isPressed = (target: Pedestrian, px: number, pz: number): boolean => {
+        if (N.crowdedGap <= 0) return false
         const dx = target.x - px
         const dz = target.z - pz
         const d = Math.hypot(dx, dz) || 1
