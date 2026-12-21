@@ -144,6 +144,29 @@ export const sideBlendOf = (front: number, left: number, strides: { readonly gai
 export const SIDE_FROM = 0.05
 /** The seconds the way the body went is smoothed over: a key pressed or released turns the travel in a few frames, the clips blend over this. */
 const TRAVEL_FOLLOW = 0.08
+/**
+ * The mean of the way the feet went (`travel`, not normalized) shorter than this is a reversal going through (W to S, A to D): its direction is the rounding's, so the sideways clip in play and its
+ * side are kept until it is longer again. Chosen: half the way from a key to the opposite one takes about 0.1 s at `TRAVEL_FOLLOW`.
+ */
+const TRAVEL_THROUGH = 0.3
+/** Steps of the feet slower than this (m/s: the body's `MOVING_OFF`) are not a way: the room settling a body that stopped turns it a millimetre either way. */
+const TRAVEL_FROM = 0.08
+/** The seconds the weight of the sideways clip follows its share of the travel over: it comes in and goes out, and a reversal turns it over, in about a quarter of a second, never a jump. */
+const SIDE_FADE = 0.08
+/**
+ * The stop out of a sideways gait: the room stops the body dead, and the feet were where the side clip had them, up to 0.64 m apart; cross-faded to the rest they slid up to 22 cm over the
+ * floor (reviewer, 2026-12-20). A body closes a wide stance by stepping: each foot in turn rises and steps to its place in the rest while the other stands, `SETTLE_STEP` seconds each (the CMU
+ * walking turns of `stepping.ts` swing a foot 0.23 to 0.58 s over a turn; a closing step is short, and both are done in half a second, before a body that goes on again half a second later is still
+ * stepping). A foot already within `SETTLE_NEAR` metres of its place does not step.
+ */
+const SETTLE_STEP = 0.22
+const SETTLE_NEAR = 0.02
+/** The share of a settle step at each end over which the foot only rises off its place or comes down onto it (as the side gait's swing). */
+const SETTLE_HELD = 0.2
+/** The knee's extra bend at the middle of a settle step, degrees, the hip's flexion and the ankle's dorsiflexion half of it each (the shank stays upright, the sole level): the foot rises about 5 cm. */
+const SETTLE_KNEE = 40
+/** Frames the body stood still (its feet moved less than `TRAVEL_FROM`) with the sideways clip in before the settle starts: one is a reversal's turning point. */
+const SETTLE_STILL = 2
 
 /**
  * Whether a body went backwards by this step of its feet (`moved`, metres) facing `yaw` (its root's `rotation.y`: the front is +z turned by it): the step's share along the front
@@ -349,6 +372,8 @@ export const pitchShare = (flexion: number, at: { readonly neck: number; readonl
   return { neck: neckMore, head, thoracic: room('thoracic', flexion - cervical) }
 }
 
+/** The share of the thoracic bow of a look down the shoulders take back, so the arms go on hanging down instead of swinging back with the bowed trunk. */
+const ARM_HANG_KEPT = 0.85
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
 /** The way each sideways clip goes: to the body's left or to its right. */
 const SIDE_TOWARD: ReadonlyMap<string, 'left' | 'right'> = new Map([
@@ -473,12 +498,39 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** Where the room put the feet last frame, and whether the body went backwards (the gait then plays backwards: the clips walk forward). */
   let feet: { x: number; z: number } | null = null
   let backwards = false
-  /** The way the feet went, in the body's frame, smoothed (`TRAVEL_FOLLOW`): along its front and to its left, a unit vector. */
+  /**
+   * The way the feet went, in the body's frame, smoothed (`TRAVEL_FOLLOW`): along its front and to its left, the running mean of the unit steps (not normalized: a reversal, W to S or A to D,
+   * shortens it through zero instead of turning it round through the side; normalized every frame it did, the rounding left over across the travel grown to a whole side walk in two seconds
+   * of a straight S, and the side clip played under a body walking straight back: its planted foot slid 10 cm).
+   */
   const travel = { front: 1, left: 0 }
   /** The side the body goes to while it goes sideways (kept between `SIDE_SWITCH`), and the sideways clip playing with its weight. */
   let sideToward: 'left' | 'right' = 'left'
   let sideClip: string | null = null
   let sideWeight = 0
+  /** The gait was started this frame from a body standing (not from another gait): a sideways start takes the phase its clip lifts the lead foot at. */
+  let fromRest = false
+  /** The share to the left of the last step the feet took (`travelOf`): through a reversal the mean has no direction, and the side is this step's. */
+  let stepLeft = 0
+  /** The stop out of a sideways gait (`SETTLE_STEP`): the legs as the body stopped, the feet that step in their order, the seconds since; and the frames the body has stood still. */
+  let settle: { readonly frozen: Float64Array; readonly order: readonly ('L' | 'R')[]; t: number } | null = null
+  let still = 0
+  const settleSlots = (['L', 'R'] as const).map((s) => {
+    const all: number[] = []
+    for (const base of ['hip', 'knee', 'ankle', 'toes']) {
+      const i = skeleton.index.get(`${base}${s}`)
+      if (i !== undefined) for (let k = 0; k < skeleton.slotCount[i]!; k++) all.push(skeleton.slot[i]! + k)
+    }
+    return { all, hip: pure.poseSlot(skeleton, `hip${s}`, 'flexion'), knee: pure.poseSlot(skeleton, `knee${s}`, 'flexion'), ankle: pure.poseSlot(skeleton, `ankle${s}`, 'dorsiflexion') }
+  })
+  /** The pelvis' own angles and its shift along the floor: they turn both feet about it, so they go to the rest with the last settle step, the standing foot then near the pelvis (a turn moves it least). */
+  const settlePelvis = [0, 2, ...Array.from({ length: skeleton.slotCount[pelvis]! }, (_, k) => skeleton.slot[pelvis]! + k)]
+  /** Each ankle's place in the rest, from the pelvis (x, z): where a settle step puts it. */
+  const restAnkles = (() => {
+    const at = pure.createPosedSkeleton(skeleton)
+    pure.poseSkeleton(skeleton, rest, at, false)
+    return ankles.map((a) => [at.position[a * 3]! - at.position[pelvis * 3]!, at.position[a * 3 + 2]! - at.position[pelvis * 3 + 2]!] as const)
+  })()
   const sidePose = pure.createPose(skeleton)
   let lowFoot = -1
   let stepped: 'left' | 'right' | null = null
@@ -489,6 +541,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     return { min: skeleton.min[i * 3]!, max: skeleton.max[i * 3]! }
   }
   const pitchSlots = { neck: slotOf('neck'), head: slotOf('head'), thoracic: slotOf('thoracic') }
+  // the shoulder's x turns the same way as the thoracic's (positive forward, degrees): the bow given back is a plain subtraction of the trunk's flexion from the arm's
+  const shoulders = ['shoulderL', 'shoulderR'].map((name) => ({ slot: slotOf(name), range: jointRange(name) }))
+  let pitchW = 0 // the weight the view's pitch is laid with, eased so a body coming out of a jump or a fall does not snap its trunk and shoulders to the look in one frame
   const pitchRanges = { neck: jointRange('neck'), head: jointRange('head'), thoracic: jointRange('thoracic') }
   let headPitch: number | null = null
   /** The jump or the fall in play: the clip, its flight window, how long the feet have been off the floor, and whether the room's jump left the floor (it rose) or the body walked off an edge. */
@@ -505,6 +560,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     fadeSeconds = CROSS_FADE
     const before = playing.compiled
     if (before && next.compiled && isGait(playing.id) && isGait(next.id)) next.time = (playing.time / before.sequence.duration) * next.compiled.sequence.duration
+    fromRest = !isGait(playing.id) && isGait(next.id)
     playing = next
   }
   const choose = (state: MannequinAvatarState): void => {
@@ -552,6 +608,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     pose[pitchSlots.neck] = pose[pitchSlots.neck]! + share.neck
     pose[pitchSlots.head] = pose[pitchSlots.head]! + share.head
     pose[pitchSlots.thoracic] = pose[pitchSlots.thoracic]! + share.thoracic
+    // the arms hang from the trunk: a trunk bowed forward would carry them back with it (down along its own axis), so the shoulders give back the bow and the arms stay hanging
+    for (const { slot, range } of shoulders) pose[slot] = Math.max(range.min, Math.min(range.max, pose[slot]! + share.thoracic * ARM_HANG_KEPT))
   }
   const flightOf = (compiled: pure.CompiledSequence): { readonly takeoff: number; readonly touchdown: number } => compiled.sequence.motion?.flight ?? { takeoff: 0, touchdown: compiled.sequence.duration }
   /** Where the clip's own clock is while the feet are off the floor: a jump's flight window stretched onto the room's flight time, a fall's first part held short of its contact. */
@@ -701,24 +759,46 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (feet && dt > 0) {
         const moved = { x: root.position.x - feet.x, z: root.position.z - feet.z }
         backwards = walkedBackwards(moved, root.rotation.y, backwards)
-        const way = travelOf(moved, root.rotation.y)
+        const way = Math.hypot(moved.x, moved.z) > TRAVEL_FROM * dt ? travelOf(moved, root.rotation.y) : null
         if (way) {
           const follow = 1 - Math.exp(-dt / TRAVEL_FOLLOW)
           travel.front += (way.front - travel.front) * follow
           travel.left += (way.left - travel.left) * follow
-          const length = Math.hypot(travel.front, travel.left)
-          travel.front /= length
-          travel.left /= length
+          stepLeft = way.left
         }
+        still = way ? 0 : still + 1
       }
       feet = { x: root.position.x, z: root.position.z }
+      // the body stopped with the sideways clip in: its feet step to the rest one after the other (`SETTLE_STEP`); moving again, jumping or crouching takes the pose from where the settle has it
+      if (settle && (still === 0 || air?.committed || move || (choice.id !== 'idle' && choice.id !== 'walk' && choice.id !== 'run'))) {
+        settle = null
+        from.set(pose)
+        fade = 0
+        fadeSeconds = CROSS_FADE
+      } else if (!settle && still >= SETTLE_STILL && sideWeight > 0.5 && !air?.committed && !move) {
+        // the foot higher off the floor steps first (it is lifting already), then the other; one already at its place stays
+        const order = ([0, 1] as const)
+          .filter((k) => {
+            const a = ankles[k]! * 3
+            return Math.hypot(posed.position[a]! - posed.position[pelvis * 3]! - restAnkles[k]![0], posed.position[a + 2]! - posed.position[pelvis * 3 + 2]! - restAnkles[k]![1]) > SETTLE_NEAR
+          })
+          .sort((a, b) => posed.position[ankles[b]! * 3 + 1]! - posed.position[ankles[a]! * 3 + 1]!)
+          .map((k) => (k === 0 ? 'L' : 'R') as 'L' | 'R')
+        settle = { frozen: Float64Array.from(pose), order, t: 0 }
+      }
       // an upright gait whose travel is across the body's front blends in the sideways clip of the same pace (the phase is shared: the left foot lands at 0 in both)
       let side: pure.CompiledSequence | null = null
       let sideOffset = 0
       let rate = choice.rate
-      sideWeight = 0
-      if (!air?.committed && !move && (choice.id === 'walk' || choice.id === 'run') && Math.abs(travel.left) > SIDE_FROM && playing.compiled) {
-        if (Math.abs(travel.left) > SIDE_SWITCH) sideToward = travel.left > 0 ? 'left' : 'right'
+      // the share of the travel across the body's front is read off the direction of the mean (normalized); a mean too short to have one (a reversal going through) keeps the clip it had
+      const length = Math.hypot(travel.front, travel.left)
+      const through = length < TRAVEL_THROUGH
+      const across = through ? 0 : Math.abs(travel.left) / length
+      let wanted = 0
+      const hadSide = sideClip !== null
+      if (!air?.committed && !move && (choice.id === 'walk' || choice.id === 'run') && playing.compiled && (through ? sideClip !== null : across > SIDE_FROM)) {
+        // the side: the mean's, or through a reversal the last step's (A and D in turn faster than the mean follows turn the clip over at each)
+        if (through ? Math.abs(stepLeft) > SIDE_SWITCH : across > SIDE_SWITCH) sideToward = (through ? stepLeft : travel.left) > 0 ? 'left' : 'right'
         // a gait played backwards plays the sideways clip of the other side backwards: its feet then go the way of this travel
         const variant = (sideToward === 'left') !== (backwards && isGait(playing.id)) ? 'left' : 'right'
         const id = SIDE_CLIPS[choice.id][variant]
@@ -726,12 +806,19 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const gaitStride = speeds[choice.id] * playing.compiled.sequence.duration
         const sideStride = sideStrides.get(id)
         if (side && sideStride) {
-          const blend = sideBlendOf(travel.front, travel.left, { gait: gaitStride, side: sideStride })
-          sideWeight = blend.side
+          // through a reversal the blend is the side clip alone (the mean has no direction to share out)
+          const blend = through ? sideBlendOf(0, 1, { gait: gaitStride, side: sideStride }) : sideBlendOf(travel.front / length, travel.left / length, { gait: gaitStride, side: sideStride })
+          wanted = blend.side
           sideOffset = variant === 'right' ? 0.5 : 0
+          // a sideways start from standing: the clips start at the lead foot's landing, its stance at its widest, and the cross-fade from the feet together slid both feet 22 cm over the floor;
+          // a body steps off sideways by lifting the lead foot, so the shared phase starts where the side clip lifts it (the end of its stance)
+          if (fromRest && side.sequence.side) playing.time = ((((side.sequence.side.stance[0] - sideOffset) % 1) + 1) % 1) * playing.compiled.sequence.duration
           // the shared phase advances so that the blended feet go back at the speed of the body: the gait clip's own rate is that phase's, over its duration
-          rate = Math.min(MAX_RATE, Math.max(MIN_RATE, state.speed * blend.perMetre * playing.compiled.sequence.duration))
+          // the rate is the gait clip's; the sideways clip plays at it times its duration over the gait's (the gallop's 0.62 s against the run's 0.7), so the bounds hold the rate the blend shows
+          const shown = blend.gait + (blend.side * side.sequence.duration) / playing.compiled.sequence.duration
+          rate = Math.min(MAX_RATE / shown, Math.max(MIN_RATE / shown, state.speed * blend.perMetre * playing.compiled.sequence.duration))
           if (id !== sideClip) {
+            // the other side's clip (a key to the opposite one): the pose cross-fades from where it was
             if (sideClip !== null && sideWeight > 0.1) {
               from.set(pose)
               fade = 0
@@ -741,7 +828,17 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           }
         } else side = null
       }
-      if (!side) sideClip = null
+      // the clip that stops being wanted fades out over `SIDE_FADE` (the gait the body plays still under it); without a gait clip to share the phase with it goes at once (the rest's cross-fade covers it)
+      if (!side && sideClip !== null && playing.compiled && !air?.committed && !move) side = compiledOf(sideClip)
+      // a gait just started (its own cross-fade from the rest still running) takes the side clip's share at once: the pose is blending in already, and a weight easing in under it left the feet sliding
+      const follow = !hadSide && fade < 1 ? 1 : dt > 0 ? 1 - Math.exp(-dt / SIDE_FADE) : 0
+      sideWeight = side && playing.compiled ? sideWeight + (wanted - sideWeight) * follow : 0
+      if (!side || (wanted === 0 && sideWeight < 0.01)) {
+        side = null
+        sideClip = null
+        sideWeight = 0
+      } else sideOffset = sideClip !== null && SIDE_TOWARD.get(sideClip) === 'right' ? 0.5 : 0
+      fromRest = false
       if (!air?.committed) playing.time += dt * (move ? 1 : rate * (backwards && isGait(playing.id) ? -1 : 1))
       else if (air.phase === 'land') playing.time += dt
       fade = Math.min(1, fade + dt / fadeSeconds)
@@ -752,6 +849,29 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
       const w = smoothstep(fade)
       for (let k = 0; k < pose.length; k++) pose[k] = from[k]! + (target[k]! - from[k]!) * w
+      if (settle) {
+        settle.t += dt
+        const done = settle.t / SETTLE_STEP
+        for (const s of ['L', 'R'] as const) {
+          const slots = settleSlots[s === 'L' ? 0 : 1]!
+          const n = settle.order.indexOf(s)
+          // a foot that does not step goes to the rest over the whole settle (it is within `SETTLE_NEAR` of its place)
+          const u = n < 0 ? Math.min(1, done / Math.max(1, settle.order.length)) : Math.min(1, Math.max(0, done - n))
+          const share = smoothstep(Math.min(1, Math.max(0, n < 0 ? u : (u - SETTLE_HELD) / (1 - 2 * SETTLE_HELD))))
+          for (const k of slots.all) pose[k] = settle.frozen[k]! + (rest[k]! - settle.frozen[k]!) * share
+          if (n >= 0 && u > 0 && u < 1) {
+            const bend = SETTLE_KNEE * Math.sin(Math.PI * u) ** 2
+            pose[slots.knee] = pose[slots.knee]! + bend
+            pose[slots.hip] = pose[slots.hip]! + bend / 2
+            pose[slots.ankle] = pose[slots.ankle]! + bend / 2
+          }
+        }
+        const last = Math.max(0, settle.order.length - 1)
+        const turn = smoothstep(Math.min(1, Math.max(0, settle.order.length === 0 ? done : done - last)))
+        for (const k of settlePelvis) pose[k] = settle.frozen[k]! + (rest[k]! - settle.frozen[k]!) * turn
+        // the steps made and the rest's own cross-fade over: the legs are the clip's again
+        if (done >= Math.max(1, settle.order.length) && choice.id === 'idle' && fade >= 1) settle = null
+      }
       let lids = 0
       let weightOfAction = 0
       if (source) {
@@ -781,7 +901,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
       const fought = fight.weight > 0 && choice.id !== 'prone' ? fight.weight : 0
       const pitchWeight = choice.id === 'prone' || air?.committed ? 0 : 1 - Math.max(weightOfAction, fought)
-      layPitch(dt, state.pitch ?? 0, pitchWeight)
+      pitchW = dt <= 0 ? pitchWeight : pitchW + (pitchWeight - pitchW) * (1 - Math.exp(-PITCH_FOLLOW * dt))
+      layPitch(dt, state.pitch ?? 0, pitchW)
       // a blow taken: the flinch, and the hand on the place hit (not while the hands fight: the guard and the strikes keep them)
       if (hurt) {
         hurt.t += dt
