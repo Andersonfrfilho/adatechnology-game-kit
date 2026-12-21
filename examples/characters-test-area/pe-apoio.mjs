@@ -33,7 +33,7 @@ const { page: tab } = opened
  * What the page exposes that this script reads, typed to the parts it uses (the room's `TestRoom` and the characters area's `window.__mannequin`).
  * @typedef {{ x: number, y: number, z: number }} Xyz
  * @typedef {{ getWorldPosition(out: Xyz): Xyz, position: Xyz & { constructor: new () => Xyz } }} Node
- * @typedef {{ root: { position: Xyz, rotation: { y: number } }, eye(): Xyz, guard(on: boolean): boolean }} PlayAvatar
+ * @typedef {{ root: { position: Xyz, rotation: { y: number } }, eye(): Xyz, guard(on: boolean): boolean, mannequin: { nodes: Map<string, Node> } }} PlayAvatar
  * @typedef {{
  *   others: { id: string, x: number, z: number, yaw: number, pair: boolean }[], status: string, ready(): Promise<void>, avatar: PlayAvatar, cast(id: string, temperament: string): boolean,
  *   kick(kind: string, lead?: boolean): boolean, setKickRoll(roll: (() => number) | null): void
@@ -226,6 +226,17 @@ try {
     await shot(`3a-rasteira-${tag}.png`)
   }
   await camera('first')
+  // the view from the eyes at the sweeping foot (the ankle farther from the root): straight ahead the player's own hip, bent over the sweep, fills it
+  await run(() => {
+    const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
+    const avatar = w.__mannequin.play.avatar
+    const root = avatar.root.position
+    const feet = ['ankleL', 'ankleR'].map((id) => avatar.mannequin.nodes.get(id)?.getWorldPosition(avatar.eye()))
+    const foot = feet.reduce((a, b) => (!a || (b && Math.hypot(b.x - root.x, b.z - root.z) > Math.hypot(a.x - root.x, a.z - root.z)) ? b : a), undefined)
+    const eye = avatar.eye()
+    if (foot) w.__testRoom.look([eye.x, eye.y, eye.z], [foot.x, foot.y, foot.z])
+  })
+  await tab.waitForTimeout(300)
   await shot('1a-rasteira-contato.png')
   await run(() => { const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)); w.__mannequin.play.setKickRoll(null); w.__testRoom.resume() })
 
