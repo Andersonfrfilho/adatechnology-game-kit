@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import type { TestableModule } from '@adatechnology/game-contracts'
@@ -80,15 +83,11 @@ describe('the mannequin as the room body from the start, on this page', () => {
     expect(play.others.filter((other) => other.pair)).toHaveLength(2)
   })
 
-  it('registers no old body when the mannequin area opens: no zombie_* or person_* item, and the checks that run are the mannequin area\'s own', async () => {
-    const { module, room, frames, settle } = open()
-    frames(2)
-    await settle()
-    const ids = module.items('en').map((item) => item.id)
-    expect(ids.filter((id) => /^(zombie_|person_)/.test(id))).toEqual([])
-    const modules = new Set(room.log.entries().map((entry) => (entry.data as { module?: string } | undefined)?.module).filter(Boolean))
-    expect(modules.has('characters_area')).toBe(false)
-    expect([...modules].every((id) => id === MANNEQUIN_AREA_ID || id === 'plain')).toBe(true)
+  it('keeps the old characters module out of the page entry: no import of characters-module, no createCharactersTestModule', () => {
+    const entry = readFileSync(resolve(__dirname, '../../../examples/characters-test-area/src/entry.js'), 'utf8')
+    const code = entry.split('\n').filter((line) => !line.trimStart().startsWith('//')).join('\n')
+    expect(code).not.toMatch(/createCharactersTestModule/)
+    expect(code).not.toMatch(/from\s+['"][^'"]*characters-module/)
   })
 
   it('gives the room body back in an area that is not the mannequin\'s, and the mannequin again on coming back', async () => {

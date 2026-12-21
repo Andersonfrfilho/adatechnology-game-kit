@@ -36,7 +36,7 @@ if (!chromium) {
 
 const opened = await openRoomPage({ chromium, pageFile: page })
 try {
-  const recorder = createSheetRecorder({ page: opened.page, context: opened.context, outDir: join(here, 'shots'), knownDefectsFile: join(here, 'known-defects.json'), area: 'characters', seed: 'none (the player body only)', catalogue: { count: 0, source: 'none: the page has no catalogue, the player body is recorded by locomotion.mjs' } })
+  const recorder = createSheetRecorder({ page: opened.page, context: opened.context, outDir: join(here, 'shots'), area: 'characters', seed: 'none (the player body only)', catalogue: { count: 0, source: 'none: the page has no catalogue, the player body is recorded by locomotion.mjs' } })
   let number = 0
   // the player body: walk, run, crouch strips and the foot numbers at 0 to 7 m/s (T0.1 and T0.2)
   const player = await recordPlayerLocomotion({ opened, outDir: join(here, 'shots'), firstNumber: number, recorder })
