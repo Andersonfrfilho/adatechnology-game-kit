@@ -83,10 +83,10 @@ The suites that open the whole test room (`test-room`, `scene`, `cost`, `leak`) 
 `main`, not on every push: the service runs `tools/gpu/nightly-launcher.mjs` (a copy that `install-nightly.sh` leaves in `~/.cache/adatechnology-game-kit/`, so it
 never depends on the folder it was installed from), which fetches and checks out the newest `origin/main` in `~/.cache/adatechnology-game-kit/nightly-worktree` and runs the
 `tools/gpu/nightly-gpu.mjs` of that commit (the list of steps is always main's, even from a stale or bare checkout; `node tools/gpu/nightly-launcher.mjs <repo> --dry-run`
-only syncs and prints the commit and the script). It waits
+only prints the commit and the steps, without touching the worktree; with no network the fetch is retried 3 times and the run goes on with the local `origin/main`). It waits
 until the machine is idle and on the charger, builds it and runs them under the GPU lock, comparing the frame times with the last `main` that passed on
 this machine. Each run writes `~/Documents/personal/adatechnology-game-kit-shots/nightly/YYYY-MM-DD/` (`summary.md`, one log per step, `STATUS`) and a
-failure raises a desktop notice. From the main checkout:
+failure raises a desktop notice. From any worktree up to date with main:
 
 ```sh
 sh tools/gpu/systemd/install-nightly.sh       # turn it on (run it again to refresh the unit and the launcher copy): user systemd timer, every day at 04:30 (a missed run runs at the next boot)

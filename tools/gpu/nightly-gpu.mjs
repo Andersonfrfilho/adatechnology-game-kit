@@ -128,9 +128,16 @@ async function underLock() {
 }
 
 async function main() {
-  git(['fetch', '-q', 'origin', 'main'])
+  let fetchFailed = ''
+  try {
+    git(['fetch', '-q', 'origin', 'main'])
+  } catch (error) {
+    fetchFailed = error instanceof Error ? error.message.split('\n')[0] : String(error)
+    console.warn(`nightly: fetch failed (${fetchFailed}); using the local ${ref}`)
+  }
   const sha = git(['rev-parse', ref])
   const state = readState()
+  if (fetchFailed) note(`fetch failed (${fetchFailed}): measured the local ${ref}, which may be stale`)
   let baseSkipNotified = state.baseSkipNotified ?? []
   note(`commit: ${sha} (${ref}); compared with the last main that passed here: ${state.lastPassed ?? 'none yet'}`)
   checkout(sha)

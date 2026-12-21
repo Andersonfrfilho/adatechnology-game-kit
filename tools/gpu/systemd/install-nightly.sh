@@ -22,7 +22,7 @@ case "${1:-on}" in
     mkdir -p "$units" "$cache"
     # the service runs this copy, which runs the nightly-gpu.mjs of origin/main: it does not depend on the checkout it was installed from
     launcher="$cache/nightly-launcher.mjs"
-    cp "$here/nightly-launcher.mjs" "$launcher"
+    cp "$here/../nightly-launcher.mjs" "$launcher"
     node_dir=$(dirname "$(command -v node)")
     sed -e "s|@REPO@|$repo|g" -e "s|@LAUNCHER@|$launcher|g" -e "s|@NODE@|$(command -v node)|g" -e "s|@NODE_PATH@|$node_dir:$(dirname "$(command -v pnpm)")|g" "$here/game-kit-nightly-gpu.service" > "$units/game-kit-nightly-gpu.service"
     cp "$here/game-kit-nightly-gpu.timer" "$units/"

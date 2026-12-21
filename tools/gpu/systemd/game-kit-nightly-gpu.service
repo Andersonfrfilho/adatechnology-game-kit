@@ -2,6 +2,8 @@
 # Installed by tools/gpu/systemd/install-nightly.sh, which fills @REPO@, @LAUNCHER@, @NODE@ and @NODE_PATH@.
 # It runs the launcher (a copy kept in the cache folder), which runs the nightly-gpu.mjs of the newest origin/main, so an old checkout never sets the steps.
 [Unit]
+After=network-online.target
+Wants=network-online.target
 Description=game-kit: GPU daily run on main (browser suites and frame budgets)
 
 [Service]
