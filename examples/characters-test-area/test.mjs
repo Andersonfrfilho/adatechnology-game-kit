@@ -68,6 +68,8 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ESBARROES) await import('./
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ESBARRAO_OMBRO) await import('./esbarrao-ombro.mjs')
 // lying down with C twice, crawling, getting up, the dive and a shove from behind ending prone (first, third person and side): .omc/chao-c-duplo
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_DEITAR) await import('./deitar.mjs')
+// the arms of the player's body while the view looks down, level and up (they go on hanging, the trunk bows alone), standing and walking, both cameras: .omc/olhar-baixo
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_OLHAR_BAIXO) await import('./olhar-baixo.mjs')
 // the free walk in third person (Shift+S turns and runs to the camera) and the camera recentred behind the body: shots/terceira-livre
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_TERCEIRA_LIVRE) await import('./terceira-livre.mjs')
 // the planted foot of the side step and the side run (stage, close, and the play mode with and without the guard, first and third person), the child's roll and guard: shots/pe-apoio
