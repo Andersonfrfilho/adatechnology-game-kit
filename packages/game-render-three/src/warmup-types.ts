@@ -110,6 +110,8 @@ export interface ProgramWarmup {
   warmUpAsync(renderer: WarmupRenderer, scene: Scene, camera: Camera, options?: WarmupOptions): Promise<WarmupReport>
   /** Calls to `gl.linkProgram` since warmUp: should stay 0. Counts the calls, not `info.programs.length`, which can hide a release and relink. */
   linkedSince(renderer: WarmupRenderer): number
+  /** The three.js cache key of each program linked since warmUp, in link order (what the key says: material kind, defines, light counts, fog): which programs still link in play. A program freed since reads `(program no longer held)`. */
+  linkedKeysSince(renderer: WarmupRenderer): string[]
   /** The anchor set: materials that are never disposed while the warmup lives. Pools and probes hand theirs here. */
   readonly anchors: MaterialAnchors
 }

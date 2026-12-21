@@ -292,3 +292,77 @@ describe('the stance from every state on its feet (owner, 2026-12-20: with the g
     expect(play.prone?.state).toBe('lying')
   }, 900000)
 })
+
+describe('getting up from the floor (owner, 2026-12-20: "depois de levantar completamente ele agacha e volta novamente")', () => {
+  it('a body that lay down from its feet ends the rise standing and stays standing: the pelvis does not dip in the 2 s after, lying still or crawling', async () => {
+    const { room, play, frames, settle } = open()
+    play.enter(undefined, { crowd: false })
+    await settle()
+    for (let i = 0; i < 4000 && !play.prone?.ready; i++) {
+      frames(10)
+      await play.ready()
+    }
+    expect(play.prone?.ready).toBe(true)
+    const body = (): MannequinAvatar => room.avatar as unknown as MannequinAvatar
+    const pelvisY = (): number => body().mannequin.nodes.get('pelvis')!.getWorldPosition(new THREE.Vector3()).y
+    const key = (type: 'keydown' | 'keyup', code: string): boolean => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }))
+    const apart = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 350))
+    const tap = (): void => {
+      key('keydown', 'KeyC')
+      frames(3)
+      key('keyup', 'KeyC')
+    }
+    frames(60)
+    const standing = pelvisY()
+    for (const crawl of [false, true]) {
+      await apart()
+      tap()
+      frames(4)
+      tap()
+      expect(play.prone?.state).toBe('lying')
+      frames(900, () => play.prone?.state === 'prone')
+      if (crawl) {
+        key('keydown', 'KeyW')
+        frames(900, () => play.prone?.state === 'crawling')
+        frames(60)
+      }
+      await apart()
+      tap()
+      expect(play.prone?.state).toBe('rising')
+      if (crawl) key('keyup', 'KeyW')
+      frames(1500, () => play.prone?.state === 'up')
+      expect(play.prone?.state).toBe('up')
+      // from the first frame on its feet to 2 s after: it never goes under the standing height by more than a breath
+      let lowest = Infinity
+      frames(120, () => {
+        lowest = Math.min(lowest, pelvisY())
+      })
+      expect(lowest, crawl ? 'getting up from the crawl' : 'getting up from lying still').toBeGreaterThan(standing - 0.03)
+      await apart()
+    }
+    // crouched before C C: the rise ends in the crouch (the half crouch key) and goes on crouched: the pelvis never comes up to the standing height
+    tap()
+    frames(90) // the crouch settles (0.49 m) before it is the reference
+    const crouched = pelvisY()
+    expect(crouched).toBeLessThan(standing - 0.2)
+    await apart()
+    tap()
+    frames(4)
+    tap()
+    expect(play.prone?.state).toBe('lying')
+    frames(900, () => play.prone?.state === 'prone')
+    await apart()
+    tap()
+    let highest = -Infinity
+    frames(1500, () => {
+      highest = Math.max(highest, pelvisY())
+      return play.prone?.state === 'up'
+    })
+    expect(play.prone?.state).toBe('up')
+    frames(120, () => {
+      highest = Math.max(highest, pelvisY())
+    })
+    expect(highest, 'getting up from lying that began crouched').toBeLessThan(standing - 0.15)
+    expect(pelvisY()).toBeLessThan(standing - 0.2)
+  }, 900000)
+})

@@ -178,7 +178,7 @@ export const WEATHERS = /** @type {const} */ (['none', 'storm', 'fog'])
 
 /**
  * Runs inside the page. Stage `prepare` builds the house and settles it (at full speed: the build is not the measurement); stage `run` fires the explosion and times the physics of each frame.
- * @param {{ stage: 'prepare', weather: string, kind: string } | { stage: 'run', kind: string, frames: number, frameSeconds: number, stageLabels?: string[], frameLabels?: string[], isRendered?: boolean, paceMs?: number, isF0Late?: boolean, budgetMode?: 'quota' | 'deadline', explosive?: string, systemLabels?: Record<string, string>, labelledQueues?: string[] }} job
+ * @param {{ stage: 'prepare', weather: string, kind?: string } | { stage: 'run', kind: string, frames: number, frameSeconds: number, stageLabels?: string[], frameLabels?: string[], isRendered?: boolean, paceMs?: number, isF0Late?: boolean, budgetMode?: 'quota' | 'deadline', explosive?: string, systemLabels?: Record<string, string>, labelledQueues?: string[] }} job
  * @returns {Promise<number[][] | undefined>} per frame: [physics ms, loop step, piece update, wake queue, whole update, render, ...one column per `stageLabels`, ...per `frameLabels` and then FRAME_EXTRAS (only with `frameLabels`)]
  */
 export async function inPage(job) {
@@ -191,7 +191,7 @@ export async function inPage(job) {
   const POLE_ID = 'net:pole:main_street:03'
   const PKM_AIMS = [[-0.1, 1.0, 0.1], [0.1, 1.4, 0.1], [-0.1, 0.6, 0.1], [0.12, 1.8, 0.1], [-0.12, 1.2, 0.1], [0, 0.8, 0.1]]
   const wait = (/** @type {number} */ ms) => new Promise((done) => setTimeout(done, ms))
-  if (job.stage === 'prepare' && job.kind.startsWith('pole-')) {
+  if (job.stage === 'prepare' && job.kind?.startsWith('pole-')) {
     // the houses room opens its area by itself (`sala-casas.html`): wait for the pole, stop the page's loop, take the tool and let the draw time pass
     for (let tries = 0; tries < 600 && !room.world.serialize().objects.some((object) => object.id === POLE_ID); tries++) await wait(500)
     const pole = room.world.serialize().objects.find((object) => object.id === POLE_ID)
