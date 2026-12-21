@@ -247,6 +247,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
   /** Walkers of each kind of body (skeleton and hair): the capacity of its GPU batch. */
   let kindCounts = new Map<pure.Skeleton, Map<string, number>>()
   let clock = 0
+  /** The falls so far: each fall's seed is salted with who fell and this count (`pure.fallSeedOf`), so two falls of a walker differ and every run is alike. */
+  let falls = 0
   const bodyClips = new Map<pure.Skeleton, BodyClips>()
   let queue: Walker[] = []
   const bumps: { time: number; a: number; b: number | 'player'; kinds: [string, string] }[] = []
@@ -414,7 +416,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       startBlend(walker, BLEND_IN)
     } else if (reaction.outcome.kind === 'fall') {
       const side = reaction.outcome.side
-      const plan = pure.fallReady(clips.skeleton, 'bump', side) ? pure.fallOf(clips.skeleton, reaction.request) : null
+      const ready = pure.fallReady(clips.skeleton, 'bump', side)
+      const plan = ready ? pure.fallOf(clips.skeleton, reaction.request, pure.fallSeedOf(reaction.request, `${agent.id}#${++falls}`)) : null
       if (plan) {
         walker.down = { plan, phase: 'fall', t: 0, from: Float64Array.from(walker.shown) }
         const fall = downClipOf(clips, plan.down).animation.duration / plan.rate
@@ -669,6 +672,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       flow = createPedestrianFlow({ seed: startOptions.seed ?? 1, count, kinds, ...(options.behaviour ? { behaviour: options.behaviour } : {}), street: { centre, length, width }, physics: { loop } })
       active = true
       clock = 0
+      falls = 0
       // the street as the kit lays it (game-kit-scene's bare stretch: game-urban's asphalt and the kerbs of `attachStreet`), the kerb stones just outside the walkers' band
       const scene = options.scene()
       if (scene && options.ground) floor = options.ground({ THREE: options.THREE(), scene, frame: { x0: centre[0] - length / 2, x1: centre[0] + length / 2, axisZ: centre[1], halfRoad: width / 2 }, seed: startOptions.seed ?? 1, roadColor: 0x9a968c })

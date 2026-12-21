@@ -270,3 +270,5 @@ The quality select does not recreate the destruction renderer; it only changes t
 ## The player shoved
 
 `room.shovePlayer({ away, distance, seconds, strength })` moves the player's body away along `away` (a smoothstep through `moveBy`), jolts the view back and sways it (`turnBy`); `room.playerShoves` counts them. A module's player slot (`shoved`) calls it when a body shoves the player. The fall that follows a strong shove is the module's (`knocked`).
+
+`room.movePlayerBy(dx, dz)` moves the player at once (world metres, through `moveBy`: stopped by what is in the way). A module's player slot (`moveBy`) calls it when a body down takes its pelvis over its place after a fall that carried it (a sweep's travel): the place follows the pelvis instead of the pelvis sliding back.

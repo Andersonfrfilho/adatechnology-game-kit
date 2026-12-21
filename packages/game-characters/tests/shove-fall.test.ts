@@ -38,7 +38,8 @@ describe('shove fall: the way it goes', () => {
     // the clips a way asks off the frame
     expect(pure.fallClipIdsOf('shove', 'left')).toEqual(['shove_fall_left', 'shove_get_up_left'])
     expect(pure.fallClipIdsOf('shove', 'back')).toEqual(['shove_fall_back', 'shove_get_up_back', 'shove_fall_flat', 'knockout_get_up_back'])
-    expect(pure.fallClipIdsOf('shove')).toHaveLength(10)
+    // every way's (a push from behind all the way down to the belly and up from it, `get_up`, and caught on the hands and knees, `PARTIAL_CLIPS`)
+    expect(pure.fallClipIdsOf('shove')).toHaveLength(12)
     expect(pure.FALL_CAUSES_MADE).toContain('shove')
   })
 

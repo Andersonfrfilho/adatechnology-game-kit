@@ -164,6 +164,8 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
   let stage: BoutView['stage'] = 'preparing'
   let preparing = 0
   let clock = 0
+  /** The knockouts so far: each fall's seed is salted with who fell and this count (`pure.fallSeedOf`), so two knockouts of a body differ and every run is alike. */
+  let falls = 0
   let centre = { x: 0, z: 0 }
   const log: string[] = []
   const AIM = new Float64Array(6)
@@ -344,7 +346,9 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         other.hurt = { zone: event.move.zone, kick, body, t: 0 }
       } else if (event.type === 'knockout') {
         const corner = corners[event.who]!
-        const plan = pure.fallReady(corner.who.skeleton, 'knockout') ? pure.fallOf(corner.who.skeleton, { direction: event.direction, cause: 'knockout', energy: 1 }) : null
+        const request: pure.FallRequest = { direction: event.direction, cause: 'knockout', energy: 1 }
+        const seed = pure.fallSeedOf(request, `${corner.who.body.id}#${++falls}`)
+        const plan = pure.fallReady(corner.who.skeleton, 'knockout') ? pure.fallOf(corner.who.skeleton, request, seed) : null
         log.push(`${corner.who.body.id}: ${event.cause === 'stun' ? 'KO' : 'KO (saúde)'}`)
         if (!plan) continue
         const skeleton = corner.who.skeleton
@@ -352,7 +356,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         const up = options.animationOf(skeleton, plan.up) as pure.ground.GroundAnimation
         const downCompiled = pure.compileSequence(skeleton, down)
         const upCompiled = pure.compileSequence(skeleton, up)
-        corner.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(corner.shown), down, up, downCompiled, upCompiled, motion: pure.fallMotionOf(skeleton, plan, downCompiled), rise: pure.createRiseMotion(skeleton, upCompiled, up) }
+        corner.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(corner.shown), down, up, downCompiled, upCompiled, motion: pure.fallMotionOf(skeleton, plan, downCompiled, true, seed), rise: pure.createRiseMotion(skeleton, upCompiled, up) }
         corner.attack = null
         corner.hurt = null
       }
@@ -510,6 +514,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     start(bodies, at) {
       centre = { x: at.x, z: at.z }
       clock = 0
+      falls = 0
       preparing = 0
       stage = 'preparing'
       log.length = 0

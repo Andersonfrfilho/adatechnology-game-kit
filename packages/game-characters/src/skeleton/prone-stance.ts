@@ -160,7 +160,7 @@ export const createProneStance = (times: () => ProneTimes): ProneStance => {
 export const FALL_ENDS_PRONE: Readonly<Record<string, 'all_fours' | null>> = {
   lie_down: null,
   fall_forward: null,
-  shove_fall_forward: 'all_fours',
+  shove_fall_prone: null,
 }
 
 /** Whether the fall of `plan` ends where the player takes the body over lying face down (`FALL_ENDS_PRONE`; a partial fall gets straight up: never), and the posture of `lie_down` to continue from (null: none to continue). */

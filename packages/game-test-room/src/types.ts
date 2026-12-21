@@ -812,6 +812,11 @@ export interface TestRoom {
    * view snaps back and sways (`strength` 0 to 1: `SHOVE_JOLT`), and the controller does not walk meanwhile. A shove that fells the player is `knockOutPlayer` (without `blackout`).
    */
   shovePlayer(shove: RoomPlayerShove): void
+  /**
+   * A module moves the player `dx`, `dz` metres (world, horizontal) at once, stopped by what is in the way as a walk is: a body down whose fall carried its pelvis away from its place (the
+   * travel of a sweep) has its place follow the pelvis when it starts to crawl, so the body does not slide back over it.
+   */
+  movePlayerBy(dx: number, dz: number): void
   /** The shoves of modules the player took (`shovePlayer`): how many, and the one carrying the player now (seconds into it of its length) or null. */
   readonly playerShoves: { readonly count: number; readonly now: { readonly seconds: number; readonly of: number } | null }
   /** Adds a line to the key help (F1 or ?) for what a page adds to the room's keys (its digits, its buttons): answers the function that takes it off. */

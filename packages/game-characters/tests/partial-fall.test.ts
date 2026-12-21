@@ -40,6 +40,27 @@ describe('fall outcome: on the hands and knees or all the way down', () => {
   }, 120000)
 })
 
+describe('fall outcome: the two ends of a push from behind (the same for a body of the area)', () => {
+  it('all the way down it ends on the belly and gets up from there; caught it ends on the hands and knees and gets up from them', () => {
+    const push: pure.FallRequest = { direction: [0, 1], cause: 'shove', energy: 0.9 }
+    const complete = pure.fallOf(MAN, push, undefined, 'complete')!
+    const partial = pure.fallOf(MAN, push, undefined, 'partial')!
+    expect(complete.partial).toBeUndefined()
+    expect(partial.partial).toBe(true)
+    expect(complete.down).not.toBe(partial.down)
+    const ends = (id: string): string => pure.ground.groundAnimationsOf(MAN).find((a) => a.id === id)!.keys.at(-1)!.posture
+    expect(ends(complete.down)).toBe('prone_rest')
+    expect(ends(partial.down)).toBe('all_fours')
+    const end = (id: string): number => pure.ground.groundAnimationsOf(MAN).find((a) => a.id === id)!.duration - 1e-3
+    expect(pure.groundPelvisHeightAt(MAN, complete.down, end(complete.down))).toBeLessThan(0.3)
+    expect(pure.groundPelvisHeightAt(MAN, partial.down, end(partial.down))).toBeGreaterThan(0.4)
+    // a body of the area gets up by the plan's own rise: from the belly, or from the hands and knees
+    expect(complete.up).toBe('get_up')
+    expect(partial.up).toBe(pure.PARTIAL_CLIPS.up)
+    expect(pure.fallClipIdsOf('shove', 'forward')).toEqual(expect.arrayContaining([complete.down, complete.up, partial.down, partial.up]))
+  }, 120000)
+})
+
 describe('fall outcome: the partial fall as played', () => {
   const ground = pure.ground.groundOf(MAN)
   const seed = SEEDS.find((s) => pure.fallOutcomeOf({ direction: [0, 1], cause: 'sweep', energy: 0.4 }, s) === 'partial')!

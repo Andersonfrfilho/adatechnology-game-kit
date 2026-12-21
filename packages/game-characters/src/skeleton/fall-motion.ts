@@ -109,6 +109,11 @@ export const KNOCKOUT_TONE_LOSS = 0.1
 export const LIMP_ARMS_DROP = 0.3
 /** The weight a layer held over the pose (the guard, a stance, a check, a hurt) keeps `seconds` after a knockout: none after `KNOCKOUT_TONE_LOSS`. */
 export const toneAfterKnockout = (seconds: number): number => Math.max(0, 1 - Math.max(0, seconds) / KNOCKOUT_TONE_LOSS)
+/**
+ * How far ahead of the trunk the arms of a body with tone go (a share of the clip): they reach out as the body pitches, not before. Ahead on their own (`reach` from the start) both arms were out
+ * level at the shoulders while the trunk still stood upright (a sleepwalker's arms).
+ */
+export const FALL_ARMS_AHEAD = 0.1
 /** Seconds each group blends from the pose the body had when it fell (a body with tone: the clip's own arms come in as fast as the legs). */
 const FROM_BLEND: Readonly<Record<MotionGroup, number>> = { legs: 0.07, pelvis: 0.08, trunk: 0.1, head: 0.13, arms: 0.1 }
 
@@ -228,7 +233,18 @@ export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence,
   const settle = Math.max(latest * duration + FALL_REBOUND.period * 2, duration + FALL_ROCK_TIME.gone)
   const limp = style === 'knockout'
 
+  const ARMS = MOTION_GROUPS.indexOf('arms')
+  const TRUNK = MOTION_GROUPS.indexOf('trunk')
   const progressOf = (g: number, p: number, seconds: number): number => {
+    // with tone the arms go out with the trunk's pitch (`FALL_ARMS_AHEAD`); limp they fall on their own
+    if (g === ARMS && !limp) {
+      const own = groupProgressOf(g, p, seconds)
+      const trunk = groupProgressOf(TRUNK, p, seconds)
+      return own < 1 ? Math.min(own, trunk + FALL_ARMS_AHEAD) : own
+    }
+    return groupProgressOf(g, p, seconds)
+  }
+  const groupProgressOf = (g: number, p: number, seconds: number): number => {
     const t = timing[g]!
     const q = clamp01((p - t.from) / Math.max(1e-6, t.to - t.from))
     let s = warpOf(t.warp, q)

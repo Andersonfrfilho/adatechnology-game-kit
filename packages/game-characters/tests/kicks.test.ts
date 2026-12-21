@@ -322,7 +322,7 @@ describe('the sweep', () => {
   }, 30000)
 
   it('takes a swept body down through the generic fall: the pelvis under 45% of the stature in about 0.27 s (CMU 90_17, 90_18), then up again', () => {
-    const plan = pure.fallOf(WOMAN, { direction: [0, -1], cause: 'sweep', energy: 1 })!
+    const plan = pure.fallOf(WOMAN, { direction: [0, -1], cause: 'sweep', energy: 1 }, undefined, 'complete')!
     expect(plan).toMatchObject({ down: pure.FALL_CLIPS.down, up: pure.FALL_CLIPS.up, lie: pure.FALL_LIE })
     expect(plan.rate).toBeGreaterThan(1)
     const fall = pure.FALL_MEASURED

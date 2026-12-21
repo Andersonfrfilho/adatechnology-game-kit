@@ -388,7 +388,11 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       wish.z += dz
       walker.read(now)
       const feet = now[1] as number
-      const [x, z] = stepOut({ blocked: (bx, bz, radius) => blockedAt(bx, bz, radius, feet, 'all'), outside }, [now[0] as number, now[2] as number], dx, dz)
+      // as `canStand`: the arena's edge keeps in a body inside it; one beyond it already (an area laid outside) is held by what is in its way only, or it could not be moved at all there
+      const beyond = outside(now[0] as number, now[2] as number)
+      const off = (bx: number, bz: number): boolean => outside(bx, bz) && !beyond
+      const test = { blocked: (bx: number, bz: number, radius: number) => off(bx, bz) || obstructedTest(bx, bz, radius, feet, 'all') || meetsVehicle(bx, bz, feet), outside: off }
+      const [x, z] = stepOut(test, [now[0] as number, now[2] as number], dx, dz)
       walker.teleport([x, feet, z])
       resync()
     },

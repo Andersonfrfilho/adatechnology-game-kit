@@ -166,6 +166,11 @@ export type MannequinAvatarOptions = {
   readonly sex: 'male' | 'female'
   /** The animation of the catalogue for this body by id (`bodyAnimationsOf` and the ground clips). */
   readonly animationOf: (id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
+  /**
+   * Moves the body's place `dx`, `dz` metres (world) at once (the room's player: `TestRoom.movePlayerBy`): a body down that takes its pelvis over its place (`pin`) after a clip that carried it
+   * (a fall's travel) has its place follow the pelvis instead of the pelvis sliding back. Left out, or where the room could not move it all the way, the pelvis eases over `PIN_EASE`.
+   */
+  readonly moveBy?: (dx: number, dz: number) => void
 }
 
 /**
@@ -343,7 +348,10 @@ export const pitchShare = (flexion: number, at: { readonly neck: number; readonl
 }
 
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
-/** Seconds a body down that takes its pelvis over its place (`pin`) after a clip that carried it (a fall's travel) eases it there: at once, the pelvis jumped the travel in one frame (24 cm, a sweep). */
+/**
+ * Seconds a body down that takes its pelvis over its place (`pin`) after a clip that carried it (a fall's travel) eases there what its place did not follow (`moveBy`: the room moves the place to
+ * the pelvis, a wall can stop it short): at once, the pelvis jumped the travel in one frame (24 cm, a sweep).
+ */
 const PIN_EASE = 0.5
 /** The way each sideways clip goes: to the body's left or to its right. */
 const SIDE_TOWARD: ReadonlyMap<string, 'left' | 'right'> = new Map([
@@ -424,6 +432,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** Where the pelvis was (the body's frame) in the last frame down that did not pin it, and the offset a pinned clip eases out from it (seconds into `PIN_EASE`). */
   let unpinned: { x: number; z: number } | null = null
   let pinEase: { x: number; z: number; t: number } | null = null
+  /** Where the pelvis lay (world) when the place was asked to follow it (`moveBy`): the next frame the ease starts from what the place did not cover. */
+  let pinAnchor: { x: number; z: number } | null = null
   let contactListener: ((id: string) => void) | null = null
   let strikeListener: ((id: string, toContact: number) => void) | null = null
   const fight = createFight({ skeleton, animationOf: options.animationOf, onContact: (id) => contactListener?.(id) })
@@ -674,21 +684,43 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, laid.animation, laid.t, posed)
         const at = pelvis * 3
         if (laid.pin) {
-          if (unpinned) pinEase = { ...unpinned, t: 0 }
+          const root = mannequin.root
+          const c = Math.cos(root.rotation.y)
+          const sn = Math.sin(root.rotation.y)
+          if (unpinned) {
+            pinEase = { ...unpinned, t: 0 }
+            if (options.moveBy) {
+              // the place follows the pelvis (world: the body's frame turned by its yaw); this frame the pelvis stays where the clip left it, the room has the root here already
+              const wx = unpinned.x * c + unpinned.z * sn
+              const wz = -unpinned.x * sn + unpinned.z * c
+              pinAnchor = { x: root.position.x + wx, z: root.position.z + wz }
+              options.moveBy(wx, wz)
+            }
+          } else if (pinAnchor && pinEase) {
+            // what the place did not cover (nothing, but where a wall stopped it) is eased from here
+            const dx = pinAnchor.x - root.position.x
+            const dz = pinAnchor.z - root.position.z
+            pinEase = { x: dx * c - dz * sn, z: dx * sn + dz * c, t: 0 }
+            pinAnchor = null
+          }
           unpinned = null
           let x = 0
           let z = 0
-          if (pinEase) {
+          if (pinEase && !pinAnchor) {
             pinEase.t += dt
             const w = 1 - smoothstep(Math.min(1, pinEase.t / PIN_EASE))
             x = pinEase.x * w
             z = pinEase.z * w
             if (w <= 0) pinEase = null
+          } else if (pinEase) {
+            x = pinEase.x
+            z = pinEase.z
           }
           pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, x - posed.position[at]!, z - posed.position[at + 2]!)
         } else {
           unpinned = { x: posed.position[at]!, z: posed.position[at + 2]! }
           pinEase = null
+          pinAnchor = null
         }
         mannequin.apply(posed, inhaleAt(clock))
         mannequin.setEyelids(laid.lids)
@@ -699,6 +731,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
       unpinned = null
       pinEase = null
+      pinAnchor = null
       stepAir(dt, state)
       if (!air?.committed) choose(state)
       const root = mannequin.root

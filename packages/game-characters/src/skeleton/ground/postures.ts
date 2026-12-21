@@ -88,6 +88,8 @@ export type GroundPostureId =
   | 'prone_turn_r'
   | 'supine_turn_l'
   | 'roll_side_l'
+  | 'hip_side_l'
+  | 'hip_side_r'
   | 'roll_side_r'
 
 export const GROUND_SOURCES = {
@@ -242,7 +244,12 @@ const koSeatSide = (lateral: number): readonly Spec[] => [
 ]
 /** Lying on its left side (the pelvis tipped over 90 degrees to the left), the knees a little bent, the arms where the fall left them, the head on the floor. */
 const koSide = (lateral: number): readonly Spec[] => [
-  { angles: { 'pelvis.lateralFlexion': lateral, 'hip.flexion': 25, 'knee.flexion': 35, 'ankle.dorsiflexion': -20, 'neck.lateralFlexion': 25, ...ARMS_SIDE }, free: ['root.x', 'root.z'] },
+  // the under leg (the left) long, the upper one bent across it: with both knees drawn up the body on its side read as a ball
+  { angles: { 'pelvis.lateralFlexion': lateral, 'hip.flexion': 5, 'knee.flexion': 10, 'hipR.flexion': 35, 'kneeR.flexion': 45, 'ankle.dorsiflexion': -20, 'neck.lateralFlexion': 25, ...ARMS_SIDE }, free: ['root.x', 'root.z'] },
+]
+/** Down on the left side off a propped hip (`hip_side_l`; `_r` the mirror): both knees a little bent, the arms by the body. The step of the roll after a shove onto the hip: with the under leg long (as `ko_side_l`) the propped hip lifted the pelvis 3 cm over both ends on the way to it. */
+const HIP_SIDE: readonly Spec[] = [
+  { angles: { 'pelvis.lateralFlexion': 90, 'hip.flexion': 25, 'knee.flexion': 35, 'ankle.dorsiflexion': -20, 'neck.lateralFlexion': 25, ...ARMS_SIDE }, free: ['root.x', 'root.z'] },
 ]
 const KO_POSTURES = {
   ko_buckle: (): readonly Spec[] => [{ angles: KO_BUCKLE, free: ['ankle.dorsiflexion', 'root.x', 'root.z'], touch: FEET_FLAT }],
@@ -277,7 +284,8 @@ const KO_POSTURES = {
  * (`shove_seat_hands`, the palms on the floor), or to the side it is pushed to (`shove_prop_*`: on the hip, the near hand propped on the floor, the other arm forward and a little out), or forward onto the hands
  * and knees (`all_fours`: a push from behind). Declared angles inside the ranges (no source gives them); the timing is `FALL_MEASURED_SHOVE` of `falls.ts`; the falls are dynamic (no balance).
  */
-const ARMS_BALANCE = { 'shoulder.flexion': 15, 'shoulder.abduction': 70, 'shoulder.internalRotation': -15, 'elbow.flexion': 25 } as const
+/** The arms open out for balance as the body is pushed off its feet (40 degrees out: at 70 the hands rose to the shoulders' height while the trunk still stood upright). */
+const ARMS_BALANCE = { 'shoulder.flexion': 15, 'shoulder.abduction': 40, 'shoulder.internalRotation': -15, 'elbow.flexion': 25 } as const
 /** The arms thrown back behind the body to take a fall onto the buttocks: the shoulders extended, the elbows nearly straight, the palms turned to the floor, the wrists extended. */
 const ARMS_BEHIND = { 'shoulder.flexion': -35, 'shoulder.abduction': 18, 'elbow.flexion': 8, 'forearm.pronation': 74, 'wrist.flexion': -60 } as const
 const SHOVE_ARM_FREE = ['shoulder.flexion', 'shoulder.abduction', 'shoulder.internalRotation', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'wrist.radialDeviation'] as const
@@ -455,6 +463,8 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   // a quarter off the back onto the left side: the step of a roll from the back onto the side
   supine_turn_l: () => SUPINE_TURN,
   roll_side_l: () => ROLL_SIDE,
+  hip_side_l: () => HIP_SIDE,
+  hip_side_r: () => mirrored(HIP_SIDE),
   roll_side_r: () => mirrored(ROLL_SIDE),
   // the left knee down beside the right, its heel drawn up behind toward the buttock (the foot off the floor): the pass from one knee to both, on three supports
   kneel_lift_l: () => [

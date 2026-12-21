@@ -128,13 +128,14 @@ const riseFromFours = (side: 'l' | 'r', toKneel: number, toStand: number, crouch
 }
 /**
  * Over onto the hands and knees from the floor (`from`: flat on the back, on a hip, already on the side): off the back a quarter onto the side (`supine_turn_l`) and onto it, or from the hip down
- * onto the side (`ko_side_*`; off the back `roll_side_l`, the under leg straight and the upper one across it: from the propped hip it lifted the pelvis 3 cm over both ends), three quarters onto the belly with the shoulder and the hip still down (`prone_turn_*`), onto the belly (`prone_rest`), and the hands push the body up onto the
+ * onto the side (`hip_side_*`, both knees a little bent; off the back `roll_side_l`, the under leg straight and the upper one across it: from the propped hip it lifted the pelvis 3 cm over
+ * both ends), three quarters onto the belly with the shoulder and the hip still down (`prone_turn_*`), onto the belly (`prone_rest`), and the hands push the body up onto the
  * knees (`all_fours`). Straight from a hip to the hands and knees the body stood up on its feet; straight from the back or the side onto the belly the trunk turned half sat up in the air (a
  * ball, the pelvis 16 cm over both ends): every quarter of the roll has its key, the body low on the floor between them. `toSide`, `toProne`, `toFours` the seconds of each part.
  */
 const overToFours = (side: 'l' | 'r', from: 'back' | 'hip' | 'side', toSide: number, toProne: number, toFours: number): readonly GroundClipKey[] => [
   ...(from === 'back' ? [key('supine_turn_l', toSide * 0.5, 'turn', { dynamic: true }), key('roll_side_l', toSide * 0.5, 'side', { dynamic: true })] : []),
-  ...(from === 'hip' ? [key(side === 'l' ? 'ko_side_l' : 'ko_side_r', toSide, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true })] : []),
+  ...(from === 'hip' ? [key(side === 'l' ? 'hip_side_l' : 'hip_side_r', toSide, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true })] : []),
   key(side === 'l' ? 'prone_turn_l' : 'prone_turn_r', toProne * 0.5, 'over', { dynamic: true }),
   key('prone_rest', toProne * 0.5, 'over', { carried: true }),
   key('all_fours', toFours, 'fours', { anchor: HAND_PARTS, carried: true }),
@@ -324,6 +325,19 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
       key('stand', 0, 'stand'),
       key('shove_lean_forward', 0.2, 'lean', { anchor: FEET, dynamic: true }),
       key('all_fours', 0.3, 'catch', { anchor: HAND_PARTS, dynamic: true }),
+    ],
+  },
+  {
+    id: 'shove_fall_prone',
+    name: { en: 'Shoved down from behind (all the way, onto the belly)', 'pt-BR': 'Empurrão por trás (cai de quatro e vai de bruços)' },
+    sources: ['cmu90falls'],
+    loop: false,
+    // the hands and knees take it (as `shove_fall_forward`), then the arms give and the body goes down onto its chest and belly: the fall all the way down from behind (`fallOutcomeOf`: complete)
+    keys: () => [
+      key('stand', 0, 'stand'),
+      key('shove_lean_forward', 0.2, 'lean', { anchor: FEET, dynamic: true }),
+      key('all_fours', 0.3, 'catch', { anchor: HAND_PARTS, dynamic: true }),
+      key('prone_rest', 0.35, 'down', { anchor: HAND_PARTS, carried: true }),
     ],
   },
   {

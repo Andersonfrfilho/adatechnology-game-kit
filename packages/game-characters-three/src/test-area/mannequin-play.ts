@@ -101,6 +101,8 @@ export type MannequinPlayerSlot = {
    * the third-person body stumbles by itself (`MannequinAvatar.setStumble`). A shove that fells the player is `knocked`, without the blackout.
    */
   shoved?(shove: { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly strength: number }): void
+  /** Moves the player `dx`, `dz` metres (world) at once (`TestRoom.movePlayerBy`): the body down's place follows where its fall carried the pelvis (`MannequinAvatarOptions.moveBy`). */
+  moveBy?(dx: number, dz: number): void
   /** The room's view and body heading (`TestRoom.viewControl`): with it, Shift + a direction far from the front turns the body and runs there, and the middle button or Home brings the camera behind it (`third-free.ts`). */
   readonly view?: ThirdFreeView
 }
@@ -1396,8 +1398,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const c = Math.cos(other.place.yaw)
       const sn = Math.sin(other.place.yaw)
       const request: pure.FallRequest = { direction: [(dx * c - dz * sn) / length, (dx * sn + dz * c) / length], cause: 'sweep', energy: 1 }
-      const seed = seedOf(other.body.id, request)
-      const plan = outcome === 'fall' && npc.fallRate > 0 ? pure.fallOf(other.skeleton, request, seed) : null
+      const goesDown = outcome === 'fall' && npc.fallRate > 0
+      const seed = goesDown ? seedOf(other.body.id, request) : 0
+      const plan = goesDown ? pure.fallOf(other.skeleton, request, seed) : null
       if (plan) {
         kickCount.falls++
         npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed }
@@ -1992,8 +1995,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.armedUntil = clock + 3
     if (outcome.kind === 'fall') {
       const request: pure.FallRequest = { direction, cause: 'shove', energy, balance }
-      const seed = seedOf(other.body.id, request)
-      const plan = pure.fallReady(other.skeleton, 'shove', outcome.side) ? pure.fallOf(other.skeleton, request, seed) : null
+      const ready = pure.fallReady(other.skeleton, 'shove', outcome.side)
+      const seed = ready ? seedOf(other.body.id, request) : 0
+      const plan = ready ? pure.fallOf(other.skeleton, request, seed) : null
       if (plan) {
         shoveCount.felled++
         npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed }
@@ -2341,6 +2345,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       skeleton,
       mannequin,
       sex: body.sex,
+      moveBy: (dx, dz) => options.slot.moveBy?.(dx, dz),
       animationOf: (id) => {
         const animation = options.animationOf(skeleton, id)
         // the prone breath of a body that is down: its keys are solved off the frame the first time it is asked for

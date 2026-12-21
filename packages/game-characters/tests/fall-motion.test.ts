@@ -31,13 +31,36 @@ const framesOf = (plan: pure.FallPlan, from?: Float64Array, rocks = true): { sec
 }
 
 const PLANS = (): readonly pure.FallPlan[] => [
-  pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 1 })!,
+  pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 1 }, undefined, 'complete')!,
   pure.fallOf(MAN, { direction: [0, -1], cause: 'knockout', energy: 1 })!,
   pure.fallOf(MAN, { direction: [1, -0.2], cause: 'knockout', energy: 1 })!,
   pure.fallOf(MAN, { direction: [0, -1], cause: 'shove', energy: 0.7 })!,
   pure.fallOf(MAN, { direction: [-1, 0], cause: 'shove', energy: 0.9 })!,
-  pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: 1 })!,
+  pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: 1 }, undefined, 'complete')!,
 ]
+
+describe('fall motion: the arms of a body with tone', () => {
+  it('go out with the pitch of the trunk: while the trunk leans less than 20 degrees both wrists stay 10 cm under the shoulders (no sleepwalker arms held out level)', () => {
+    const plans: [string, pure.FallPlan][] = [
+      ['sweep', pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 1 }, undefined, 'complete')!],
+      ['sweep, caught on the hands', pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 0.4 }, undefined, 'partial')!],
+      ['shove from behind', pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: 1 }, undefined, 'complete')!],
+      ['shove from behind, caught on the hands', pure.fallOf(MAN, { direction: [0, 1], cause: 'shove', energy: 0.9 }, undefined, 'partial')!],
+      ['shove back', pure.fallOf(MAN, { direction: [0, -1], cause: 'shove', energy: 0.7 })!],
+      ['shove to a side', pure.fallOf(MAN, { direction: [-1, 0], cause: 'shove', energy: 0.9 })!],
+    ]
+    for (const [name, plan] of plans) {
+      for (const f of framesOf(plan)) {
+        const [pelvis, neck] = [jointAt(f.posed, 'pelvis'), jointAt(f.posed, 'neck')]
+        const lean = (Math.acos((neck[1] - pelvis[1]) / Math.hypot(neck[0] - pelvis[0], neck[1] - pelvis[1], neck[2] - pelvis[2])) * 180) / Math.PI
+        if (lean >= 20) continue
+        for (const side of ['L', 'R'] as const) {
+          expect(jointAt(f.posed, `wrist${side}`)[1], `${name}: wrist${side} at ${f.seconds.toFixed(3)} s (the trunk ${lean.toFixed(0)} degrees)`).toBeLessThan(jointAt(f.posed, `shoulder${side}`)[1] - 0.1)
+        }
+      }
+    }
+  }, 120000)
+})
 
 describe('fall motion: the joints in sequence', () => {
   it('the groups move at different frames: the knees give first, the trunk and the head start after them; half way down the trunk and the head lag the pelvis, the head lands last', () => {
@@ -96,7 +119,7 @@ describe('fall motion: gravity', () => {
   it('keeps the measured descent: the pelvis under 45 % of the stature in 0.27 s (sweep), 0.32 s (knockout), 0.45 s (shove), as played', () => {
     const stature = MAN.measures.stature
     for (const [plan, measured] of [
-      [pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 1 })!, pure.FALL_MEASURED],
+      [pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 1 }, undefined, 'complete')!, pure.FALL_MEASURED],
       [pure.fallOf(MAN, { direction: [0, -1], cause: 'knockout', energy: 1 })!, pure.FALL_MEASURED_KNOCKOUT],
       [pure.fallOf(MAN, { direction: [0, -1], cause: 'shove', energy: 0.7 })!, pure.FALL_MEASURED_SHOVE],
     ] as const) {
@@ -278,8 +301,8 @@ describe('rise motion: the arms push', () => {
     }
   }, 60000)
 
-  it('in the last push the hip leads and the head comes last', () => {
-    const animation = animationOf('get_up')
+  it.each(['get_up', 'knockout_get_up_back', 'shove_get_up_left'])('%s: in the last push the hip leads and the head comes last', (id) => {
+    const animation = animationOf(id)
     const compiled = pure.compileSequence(MAN, animation)
     const motion = pure.createRiseMotion(MAN, compiled, animation)
     const into = animation.keys.find((k) => !k.between && k.posture === 'stand')!.t
