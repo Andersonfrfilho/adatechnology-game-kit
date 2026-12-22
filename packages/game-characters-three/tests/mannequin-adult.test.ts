@@ -77,3 +77,31 @@ it('reserves automatic muscular profiles for strong bodies', () => {
     expect(['muscular', 'defined', 'bulky'].includes(profileForBody(body)), body.id).toBe(body.muscularity === 'strong')
   }
 })
+
+it.each(['female', 'male'] as const)('maps areolas to adult skin and respects the display control, %s', (sex) => {
+  const adult = build(sex, 30).mannequin
+  const teenager = build(sex, 17).mannequin
+  const materialOf = (m: Mannequin) => (m.root.getObjectByName('skin:thoracic') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material
+  const material = materialOf(adult)
+  const pigment = material.map
+  expect(pigment).toBeInstanceOf(THREE.DataTexture)
+  expect(materialOf(teenager).map).toBeNull()
+  adult.setLevel('skin', { intimateParts: false })
+  expect(material.map).toBeNull()
+  adult.setLevel('skin', { intimateParts: true })
+  expect(material.map).toBe(pigment)
+  adult.dispose()
+  teenager.dispose()
+})
+
+it('moves the gluteal skin with both footfalls and restores it at rest', () => {
+  const { mannequin, posed } = build('female', 30)
+  const position = (mannequin.root.getObjectByName('skin:pelvis') as THREE.Mesh).geometry.getAttribute('position')
+  mannequin.apply(posed)
+  const rest = position.array.slice()
+  mannequin.apply(posed, 0, 1, 0)
+  expect(position.array.some((value, index) => index % 3 === 1 && value !== rest[index])).toBe(true)
+  mannequin.apply(posed)
+  expect(position.array).toEqual(rest)
+  mannequin.dispose()
+})

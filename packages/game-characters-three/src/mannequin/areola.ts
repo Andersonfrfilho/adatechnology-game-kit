@@ -1,0 +1,57 @@
+import type { THREE_NS, Three } from '../three'
+
+/** Pigment mapped onto the chest itself. Rest-pose UVs keep it on the skin as the chest moves. */
+export const applyAreolaPigment = (
+  THREE: Three,
+  mesh: THREE_NS.Mesh,
+  skin: THREE_NS.MeshStandardMaterial,
+  centreX: number,
+  centreY: number,
+  radius: number,
+): THREE_NS.MeshStandardMaterial => {
+  const position = mesh.geometry.getAttribute('position')
+  let centreZ = 0
+  let closest = Infinity
+  for (let v = 0; v < position.count; v++) {
+    const z = position.getZ(v)
+    if (z <= 0) continue
+    const distance = Math.hypot(Math.abs(position.getX(v)) - centreX, position.getY(v) - centreY)
+    if (distance < closest) {
+      closest = distance
+      centreZ = z
+    }
+  }
+  const centreAngle = Math.atan2(centreX, centreZ)
+  const extent = radius * 4
+  const surfaceRadius = Math.hypot(centreX, centreZ)
+  const uv = new Float32Array(position.count * 2)
+  for (let v = 0; v < position.count; v++) {
+    const angle = Math.atan2(Math.abs(position.getX(v)), position.getZ(v))
+    uv[v * 2] = 0.5 + ((angle - centreAngle) * surfaceRadius) / extent
+    uv[v * 2 + 1] = 0.5 + (position.getY(v) - centreY) / extent
+  }
+  mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+
+  const size = 64
+  const pixels = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const r = Math.hypot((x + 0.5) / size - 0.5, (y + 0.5) / size - 0.5) * 4
+    const edge = Math.min(1, Math.max(0, (1 - r) / 0.25))
+    const intensity = edge * edge * (3 - 2 * edge)
+    const i = (x + y * size) * 4
+    pixels[i] = 255 - 53 * intensity
+    pixels[i + 1] = 255 - 79 * intensity
+    pixels[i + 2] = 255 - 92 * intensity
+    pixels[i + 3] = 255
+  }
+  const map = new THREE.DataTexture(pixels, size, size)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.minFilter = THREE.LinearMipmapLinearFilter
+  map.magFilter = THREE.LinearFilter
+  map.generateMipmaps = true
+  map.needsUpdate = true
+  const material = skin.clone()
+  material.map = map
+  mesh.material = material
+  return material
+}

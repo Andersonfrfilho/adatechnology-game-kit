@@ -1,3 +1,4 @@
+import { softTissueGait } from '../mannequin/soft-tissue'
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
@@ -834,7 +835,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (stageFloor) pure.ground.placeGroundFrame(stageFloor.volume, stageFloor.animation, settings.time, posed.value)
     stageRig?.apply(pose.value, posed.value, stageRig.tool.motionOf(settings.blow) ?? null, share(settings.time))
     // Two footfalls per locomotion cycle, with a small delay after contact. Seeking samples the same deformation as playback.
-    const gait = settings.sequence === 'walk' ? 0.72 : settings.sequence === 'run' ? 1 : 0
+    const gait = softTissueGait(settings.sequence)
     const phase = gait ? (2 * Math.PI * settings.time) / compiled.sequence.duration : 0
     const bounce = gait * Math.sin(2 * phase - 0.65)
     const sway = gait * Math.sin(phase - 0.35)
