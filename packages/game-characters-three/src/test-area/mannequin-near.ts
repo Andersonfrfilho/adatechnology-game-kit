@@ -20,17 +20,17 @@ export const solidOf = (into: pure.ClearanceBody, skeleton: pure.Skeleton, posed
   return into
 }
 
-/** The bodies near the player for its arms to keep out of: `each` visits the ones standing, asked every frame; the list is one, filled again (it grows to the most bodies ever near). */
-export const createArmsAround = (me: () => { readonly x: number; readonly z: number }, each: (visit: (body: Standing) => void) => void): ArmsAround => {
+/** The bodies near the player for its arms to keep out of: `each` visits the ones standing (`arms` false: only its head and trunk count, as for one that strikes: a guard does not give way to the fist it stops), asked every frame; the list is one, filled again (it grows to the most bodies ever near). */
+export const createArmsAround = (me: () => { readonly x: number; readonly z: number }, each: (visit: (body: Standing, arms?: boolean) => void) => void): ArmsAround => {
   const bodies: pure.ClearanceBody[] = []
   let count = 0
   let x = 0
   let z = 0
-  const visit = (body: Standing): void => {
+  const visit = (body: Standing, arms = true): void => {
     if (Math.hypot(body.place.x - x, body.place.z - z) > ARMS_NEAR) return
     const known = bodies[count]
-    if (known) solidOf(known, body.skeleton, body.posed, body.place.x, 0, body.place.z, body.place.yaw, true)
-    else bodies.push({ skeleton: body.skeleton, posed: body.posed, x: body.place.x, y: 0, z: body.place.z, yaw: body.place.yaw, arms: true })
+    if (known) solidOf(known, body.skeleton, body.posed, body.place.x, 0, body.place.z, body.place.yaw, arms)
+    else bodies.push({ skeleton: body.skeleton, posed: body.posed, x: body.place.x, y: 0, z: body.place.z, yaw: body.place.yaw, arms })
     count++
   }
   return {

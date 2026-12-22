@@ -956,7 +956,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The bodies standing near the player, as its arms keep out of them; none while a staged action has both bodies. */
   const armsAround = createArmsAround(playerPlace, (visit) => {
     if (running) return
-    for (const other of others) if (!other.npc?.down) visit(other)
+    for (const other of others) if (!other.npc?.down) visit(other, !other.npc?.attack)
     for (const other of pair?.bodies ?? []) visit(other)
   })
   const walkOf = (other: Other): NonNullable<Other['walk']> => {

@@ -200,6 +200,8 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
       const p = posed.position
       let part = weight
       let drawn = 0
+      let straight = 0
+      let strayX = 0, strayY = 0, strayZ = 0
       if (short && short.share > 0) {
         // how far along from its guard to its contact the clip has the fist
         const gx = short.guard[0]! * cos + short.guard[2]! * sin, gy = short.guard[1]!, gz = -short.guard[0]! * sin + short.guard[2]! * cos
@@ -207,14 +209,19 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
         const along = ((p[knuckle]! - gx) * wx + (p[knuckle + 1]! - gy) * wy + (p[knuckle + 2]! - gz) * wz) / Math.max(1e-9, wx * wx + wy * wy + wz * wz)
         short.along = Math.min(1, Math.max(0, along))
         part = weight + short.share * (short.weight * short.along - weight)
+        // where the clip strays from that line (its arc, the trunk's turn), taken out as the fist comes to the contact: it ends on the aim
+        straight = short.share * short.weight * short.along ** 4
+        strayX = p[knuckle]! - gx - short.along * wx
+        strayY = p[knuckle + 1]! - gy - short.along * wy
+        strayZ = p[knuckle + 2]! - gz - short.along * wz
         // drawn back as far as its guard is too near the aim, from the blow's first part until the clip takes it forward
         const near = short.load - Math.hypot(aim[0]! - gx, aim[1]! - gy, aim[2]! - gz)
         if (near > 0) drawn = near * short.share * short.weight * (1 - short.along) * Math.min(1, weight * LOAD_RISE)
       }
       // where the clip has the knuckles now, moved by the share of the way from the clip's knuckles at the contact to the aim
-      let kx = p[knuckle]! + part * (aim[0]! - contactKnuckle[0]!)
-      let ky = p[knuckle + 1]! + part * (aim[1]! - contactKnuckle[1]!)
-      let kz = p[knuckle + 2]! + part * (aim[2]! - contactKnuckle[2]!)
+      let kx = p[knuckle]! + part * (aim[0]! - contactKnuckle[0]!) - straight * strayX
+      let ky = p[knuckle + 1]! + part * (aim[1]! - contactKnuckle[1]!) - straight * strayY
+      let kz = p[knuckle + 2]! + part * (aim[2]! - contactKnuckle[2]!) - straight * strayZ
       if (drawn > 0) {
         const bx = p[shoulder]! - aim[0]!, by = p[shoulder + 1]! - aim[1]!, bz = p[shoulder + 2]! - aim[2]!
         const share = drawn / Math.max(1e-6, Math.hypot(bx, by, bz))
