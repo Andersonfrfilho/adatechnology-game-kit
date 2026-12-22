@@ -142,7 +142,7 @@ const DODGE: Readonly<Record<'slip' | 'duck' | 'pull', { readonly angles: Readon
   },
   // the duck (bob and weave): the knees bend deep and the hips go back under a trunk that stays nearly upright (it drops under the fist, not into the partner), the eyes on the partner
   duck: {
-    angles: { 'hipL.flexion': 40, 'hipR.flexion': 40, 'kneeL.flexion': 60, 'kneeR.flexion': 60, 'ankleL.dorsiflexion': 15, 'ankleR.dorsiflexion': 15, 'lumbar.flexion': 6, 'thoracic.flexion': 4, 'neck.flexion': -6 },
+    angles: { 'hipL.flexion': 40, 'hipR.flexion': 40, 'kneeL.flexion': 60, 'kneeR.flexion': 60, 'pelvis.flexion': 20, 'lumbar.flexion': 10, 'thoracic.flexion': 6, 'neck.flexion': -20 },
     side: [],
     root: [0, -0.06],
   },
@@ -531,7 +531,7 @@ const dodgeReachOf = (self: Skeleton, partner: Skeleton, guard: Float64Array, an
     asked.set(guard)
     addAngles(self, asked, angles, k)
     poseSkeleton(self, asked, posed)
-    if (k > 1 && slots.some((slot) => slot >= 0 && posed.clamped[slot])) return k - DODGE_SCALE_STEP
+    if (k > 1 && slots.some((slot) => slot >= 0 && posed.clamped[slot])) { console.log('DBG clamp', target, k, Object.keys(angles).filter((n, i) => slots[i]! >= 0 && posed.clamped[slots[i]!])); return k - DODGE_SCALE_STEP }
     const poseAt = (t: number, out: Float64Array): number => {
       out.set(guard)
       if (t < 1) return 0
@@ -542,7 +542,8 @@ const dodgeReachOf = (self: Skeleton, partner: Skeleton, guard: Float64Array, an
     }
     plantFeet(self, 1, poseAt, [], [], [], planted)
     poseSkeleton(self, pose, posed)
-    if (depthIn(shell, posed, x, y, z, { head: true }, fist + DODGE_MARGIN + DODGE_SLACK) <= 0) return k
+    if (target === 'jaw') { const h = self.index.get('head')! * 3; console.log('DBG k', k.toFixed(1), 'depth', depthIn(shell, posed, x, y, z, { head: true }, fist + DODGE_MARGIN + DODGE_SLACK).toFixed(3), 'head', posed.position[h]!.toFixed(3), posed.position[h + 1]!.toFixed(3), posed.position[h + 2]!.toFixed(3), 'fist', x.toFixed(3), y.toFixed(3), z.toFixed(3)) }
+    if (depthIn(shell, posed, x, y, z, { head: true }, fist + DODGE_MARGIN + DODGE_SLACK) <= 0) { console.log('DBG clear', target, k); return k }
   }
   return DODGE_SCALE_MAX
 }
