@@ -214,6 +214,27 @@ describe('the pedestrian flow', () => {
     }
   })
 
+  it('held by the others in the middle of that turn, it still turns before it walks', async () => {
+    const { flow, frame } = await walk({ seed: 4, count: 1, numbers: { distractedChance: 1, distracted: [100, 100], attentionEvery: [0.01, 0.01] } })
+    const walker = flow.agents[0]!
+    for (let f = 0; f < 90; f++) frame(1 / 60)
+    const cruise = walker.cruise
+    Object.assign(walker, { state: 'fall', hold: 0.1, held: 0, vx: 0, vz: 0 })
+    frame(1 / 60)
+    flow.moveBy(walker.id, 0, 0, Math.PI)
+    let widest = 0
+    for (let f = 0; f < 240; f++) {
+      // no way to go for a third of a second, just up
+      walker.cruise = f > 8 && f < 28 ? 0 : cruise
+      frame(1 / 60)
+      if (walker.state !== 'walking' || Math.hypot(walker.vx, walker.vz) < 0.1) continue
+      const off = Math.atan2(walker.vx, walker.vz) - walker.yaw
+      widest = Math.max(widest, Math.abs(Math.atan2(Math.sin(off), Math.cos(off))))
+    }
+    expect((widest * 180) / Math.PI).toBeLessThan(62)
+    expect(Math.hypot(walker.vx, walker.vz)).toBeGreaterThan(0.5)
+  })
+
   it('a body that stops to complain turns to the other only once it is up: holding it for its getting up holds the stare too', async () => {
     const { flow, frame } = await walk({ seed: 4, count: 1, numbers: { distractedChance: 1, distracted: [100, 100], attentionEvery: [0.01, 0.01] } })
     const walker = flow.agents[0]!

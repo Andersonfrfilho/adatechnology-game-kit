@@ -13,4 +13,6 @@ Em primeira pessoa (ou com a arma na mão) a vista gira junto com o corpo durant
 
 O pedestre que levanta virado só anda depois de estar a menos de 60 graus do caminho, e quem para para reclamar só se vira depois de de pé. `FreeWalk.turned` passa a não devolver nada e a partir da vista atual quando o corpo a seguia. `Player.update` da sala aceita o tempo do tombo à parte (parado na pausa). A rasteira em primeira pessoa só levanta a vista no fim da subida.
 
+Ao levantar, o lugar do jogador vai até onde o quadril ficou (`RoomViewControl.moveBy`, novo: anda pelo chão e para no que está no caminho) antes de o corpo voltar ao rumo, então ele fica de pé onde levantou, sem o salto de até 1 m nem o escorregão. Se uma parede segura o jogador, o corpo volta para o lado livre aos poucos. `moveBy` do jogador da sala passa a funcionar também em áreas fora da borda da arena (antes não saía do lugar, nem quando empurrado). O pedestre virado por ter levantado continua virando antes de andar mesmo que os outros o segurem no meio do giro.
+
 Dívida conhecida: no empurrão de lado o ponto mais arrastado do corpo ainda soma 33,5 cm no giro (homem de 1,76 m; a meta era 30).

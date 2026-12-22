@@ -187,13 +187,86 @@ export const RISE_BACK_SECONDS = 1.5
  */
 export const RISE_VIEW_RATE = 2 * Math.PI
 
-/** How far (0 to 1) the way back to the heading of before the fall is at time `t` of a rise: the last `RISE_BACK_SECONDS`, after the turn over on the floor, eased. */
-export const risenBackAt = (animation: pure.ground.GroundAnimation, t: number): number => {
+/** The turn left (radians) that a rise may end with: less than a frame of its own turning. */
+const RISE_TURN_LEFT = (2 * Math.PI) / 180
+
+/** When (seconds into the rise) the way back to the heading of before the fall starts: the last `RISE_BACK_SECONDS`, after the turn over on the floor. */
+const backFromOf = (animation: pure.ground.GroundAnimation): number => {
   let from = animation.duration - RISE_BACK_SECONDS
   for (const key of animation.keys) if (key.axis !== undefined && key.t > from) from = key.t
+  return from
+}
+
+/** How far (0 to 1) the way back to the heading of before the fall is at time `t` of a rise, eased (`backFromOf`). */
+export const risenBackAt = (animation: pure.ground.GroundAnimation, t: number): number => {
+  const from = backFromOf(animation)
   const u = Math.min(1, Math.max(0, (t - from) / Math.max(1e-6, animation.duration - from)))
   return u * u * (3 - 2 * u)
 }
+
+/** How far (0 to 1) the player's place has come to its hips at time `t` of a rise: all of it before the way back starts (`backFromOf`), so the body turns about its own hips, eased. */
+export const carriedAt = (animation: pure.ground.GroundAnimation, t: number): number => {
+  const u = Math.min(1, Math.max(0, t / Math.max(1e-6, backFromOf(animation))))
+  return u * u * (3 - 2 * u)
+}
+
+/**
+ * The player's place brought under its hips as it gets up. The clips of the ground move the hips away from where the body fell (half a metre from the back), and the body stands, and turns, about its
+ * place: left behind, the hips swung round it with the turn and jumped back to it standing. The room moves the player there (`moveBy`: as a walk, stopped by what is in the way) a little each frame
+ * and the hips stay where the clip has them in the world; what a wall does not let the place cover, the body comes back over the same seconds, so it never stands up inside it.
+ * With no `moveBy` (a room that cannot) the clip is drawn as it is.
+ */
+export const createRiseCarry = (view: () => { moveBy?(dx: number, dz: number): void } | null) => {
+  /** The hips from the place, in the world; the clip's own in the body's frame the frame before. */
+  let offX = 0
+  let offZ = 0
+  let lastX = 0
+  let lastZ = 0
+  let begun = false
+  let share = 0
+  let next = 0
+  const out = { x: 0, z: 0 }
+  return {
+    /** The rise is at `t`: how much of the way the place has to have come by now. */
+    at(animation: pure.ground.GroundAnimation, t: number): void {
+      next = carriedAt(animation, t)
+    },
+    /** The clip has the hips at (`x`, `z`) of the body's frame, from where they stand at rest, the body turned `yaw`: where to draw them (the same object every frame), the place moved on. */
+    hips(x: number, z: number, yaw: number): { readonly x: number; readonly z: number } {
+      const c = Math.cos(yaw)
+      const s = Math.sin(yaw)
+      const dx = begun ? x - lastX : x
+      const dz = begun ? z - lastZ : z
+      begun = true
+      lastX = x
+      lastZ = z
+      offX += dx * c + dz * s
+      offZ += dz * c - dx * s
+      out.x = offX * c - offZ * s
+      out.z = offX * s + offZ * c
+      const room = view()
+      if (room?.moveBy && next > share) {
+        // what is left goes down as the share does; once it is all there the place goes with the hips
+        const by = (next - share) / (1 - share)
+        const goX = offX * by
+        const goZ = offZ * by
+        offX -= goX
+        offZ -= goZ
+        if (next < 1) share = next
+        room.moveBy(goX, goZ)
+      }
+      return out
+    },
+    reset(): void {
+      offX = 0
+      offZ = 0
+      begun = false
+      share = 0
+      next = 0
+    },
+  }
+}
+export type RiseCarry = ReturnType<typeof createRiseCarry>
 
 const toward = (from: number, to: number, most: number): number => from + Math.max(-most, Math.min(most, to - from))
 
@@ -220,6 +293,11 @@ export const createRiseView = (view: () => { readonly thirdPerson: boolean; read
         applied = next
       }
       return before + back
+    },
+    /** Whether the view and the body are still turning back at the end of a rise (the view came into the first person in its last instants): the body stands at the clip's end until they are there. */
+    turning(animation: pure.ground.GroundAnimation): boolean {
+      const at = view()
+      return at !== null && (!at.thirdPerson || at.armed) && Math.max(Math.abs(applied), Math.abs(pure.ground.endHeadingOf(animation) - back)) > RISE_TURN_LEFT
     },
     /** The rise is over: what is left of its turn, for a body seen from outside to stand with (none from its own eyes: the view is back). */
     end(animation: pure.ground.GroundAnimation): number {

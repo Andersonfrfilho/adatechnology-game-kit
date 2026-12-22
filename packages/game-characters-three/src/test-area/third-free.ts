@@ -20,6 +20,8 @@ export type ThirdFreeView = {
   readonly crouching: boolean
   readonly armed: boolean
   turnBy(pitch: number, yaw: number): void
+  /** Moves the player over the floor (world metres), stopped by what is in the way; without it a body getting up keeps its place where it fell. */
+  moveBy?(dx: number, dz: number): void
   setBodyHeading(heading: (() => { readonly yaw: number; readonly free: boolean } | null) | null, only?: () => { readonly yaw: number; readonly free: boolean } | null): void
 }
 

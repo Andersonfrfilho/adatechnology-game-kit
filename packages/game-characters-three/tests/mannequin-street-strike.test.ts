@@ -9,7 +9,7 @@ import { createMannequinStreet } from '../src/test-area/mannequin-street'
 import { kickBlowOf, punchBlowOf, shoveBlowOf } from '../src/test-area/mannequin-street-blows'
 import { mannequinMeasuresOf } from '../src/testing'
 import { GRID_ROW } from './helpers/mannequin-row'
-import { hipYawOf, turnBetween } from './support/hip-yaw'
+import { hipPlaceOf, hipYawOf, turnBetween } from './support/hip-yaw'
 
 /**
  * The player's blows on the walkers of the street (2026-12-21: "estou batendo neles e nada está acontecendo"): the nearest walker in the blow's reach and cone takes it as a bump's reaction, the
@@ -107,7 +107,7 @@ describe('a blow of the player on a walker of the street', () => {
     }
   }, 240_000)
 
-  it('getting up, its hips keep their heading from the last frame on the floor to the first standing', async () => {
+  it('getting up, its hips keep their heading and place from the last frame on the floor to the first standing', async () => {
     // the rich drawing: its joints are objects of the scene
     const run = await laid(true, false, 'rich')
     const walker = run.street.flow!.agents[0]!
@@ -117,12 +117,19 @@ describe('a blow of the player on a walker of the street', () => {
     run.frame(0.1)
     let last = Number.NaN
     let first = Number.NaN
+    const place = new THREE.Vector2()
+    const before = new THREE.Vector2()
     for (let f = 0; f < 60 * 20 && Number.isNaN(first); f++) {
       run.frame(1 / 60)
       const yaw = hipYawOf(run.scene)
-      if (run.street.walker(0)!.down) last = yaw
-      else first = yaw
+      hipPlaceOf(run.scene, place)
+      if (run.street.walker(0)!.down) {
+        last = yaw
+        before.copy(place)
+      } else first = yaw
     }
+    // and their place: the flow walks the walker there, the drawing does not jump
+    expect(place.distanceTo(before)).toBeLessThan(0.05)
     expect(Math.abs(turnBetween(last, first))).toBeLessThan((20 * Math.PI) / 180)
     // it did get up facing another way than it walked
     expect(Math.abs(turnBetween(Math.PI / 2, walker.yaw))).toBeGreaterThan(Math.PI / 4)

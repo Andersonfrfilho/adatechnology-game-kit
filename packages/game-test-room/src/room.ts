@@ -5254,6 +5254,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         return armedForced ?? tool.def.action.kind === 'firearm'
       },
       turnBy: (pitch, yaw) => player.turnBy(pitch, yaw),
+      moveBy(dx, dz) {
+        if (!seating.seat) player.moveBy(dx, dz)
+      },
       setBodyHeading(heading, only) {
         if (heading === null && only !== undefined && bodyHeading !== only) return
         bodyHeading = heading

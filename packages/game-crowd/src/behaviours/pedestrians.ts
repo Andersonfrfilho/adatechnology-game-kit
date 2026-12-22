@@ -487,6 +487,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   /** Seconds each body has gone slower than `stuckSpeed` while it wants to walk, and where each was at the last decision. */
   const stalled = new Float64Array(agents.length)
   /** A body turned by its getting up stands and turns to its way before it walks (`WALK_AFTER_TURN`): walked at once, it slid backwards or sideways while it turned. */
+  // 1 while it turns, 2 while it has no way to turn to (held by the others: that counts for asking passage)
   const turning = new Uint8Array(agents.length)
   /** The `held` of a body until which it is still getting up (`holdFor`): it does not turn to stare before. */
   const upAt = new Float64Array(agents.length)
@@ -650,7 +651,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       const moved = Number.isNaN(lastAt[i * 2]!) ? Infinity : Math.hypot(agent.x - lastAt[i * 2]!, agent.z - lastAt[i * 2 + 1]!) / dt
       lastAt[i * 2] = agent.x
       lastAt[i * 2 + 1] = agent.z
-      stalled[i] = agent.state === 'walking' && turning[i] === 0 && Number.isNaN(target[i * 2]!) && wantedSpeed[i]! > 0.5 * agent.cruise && moved < N.stuckSpeed ? stalled[i]! + dt : 0
+      stalled[i] = agent.state === 'walking' && turning[i] !== 1 && Number.isNaN(target[i * 2]!) && wantedSpeed[i]! > 0.5 * agent.cruise && moved < N.stuckSpeed ? stalled[i]! + dt : 0
       if (passing[i]! > 0) {
         if ((passing[i] = passing[i]! - dt) <= 0) passWait[i] = N.passageCooldown
       } else {
@@ -837,10 +838,13 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     for (const [i, agent] of agents.entries()) {
       const [wx, wz] = wanted[i]!
       if (agent.state === 'stagger' || agent.state === 'fall' || agent.state === 'staring') continue
-      if (turning[i] === 1) {
-        const off = Math.atan2(wx, wz) - agent.yaw
+      if (turning[i] !== 0) {
+        // with no way to go (held by the others) it stands as it is and turns once it has one
+        const wants = Math.hypot(wx, wz) > 0.2
+        const off = wants ? Math.atan2(wx, wz) - agent.yaw : 0
         const delta = Math.atan2(Math.sin(off), Math.cos(off))
-        if (Math.hypot(wx, wz) > 0.2 && Math.abs(delta) > WALK_AFTER_TURN) {
+        if (!wants || Math.abs(delta) > WALK_AFTER_TURN) {
+          turning[i] = wants ? 1 : 2
           const most = N.turnRate * dt
           agent.yaw += Math.max(-most, Math.min(most, delta))
           agent.vx = 0
