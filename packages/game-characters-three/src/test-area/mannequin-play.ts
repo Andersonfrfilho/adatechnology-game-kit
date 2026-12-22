@@ -2497,6 +2497,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     playerLead = lead
     lastKickKey = -10
     askPlayerClips?.()
+    // the rises of the other strong side are other clips (`fallClipIdsOf`): asked again
+    playerFallAsked = false
   }
 
   // ---- the mode --------------------------------------------------------------------------------------------------------------------------------------------------------
