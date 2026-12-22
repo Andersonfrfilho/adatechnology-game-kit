@@ -1,4 +1,3 @@
-import { samplePose } from './demo-sequences'
 import type { CompiledSequence } from './demo-sequences'
 import type { GroundAnimation } from './ground/clips'
 import type { GroundPostureId } from './ground/postures'
@@ -344,7 +343,7 @@ export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence,
 
 const SIDES = new WeakMap<Skeleton, Int8Array>()
 /** The side of every pose slot of the arms (`1` the left arm's, `-1` the right's, `0` the rest). */
-const armSidesOf = (skeleton: Skeleton): Int8Array => {
+export const armSidesOf = (skeleton: Skeleton): Int8Array => {
   let sides = SIDES.get(skeleton)
   if (sides) return sides
   sides = new Int8Array(skeleton.poseSize)
@@ -380,71 +379,4 @@ export const fallProgressBelow = (skeleton: Skeleton, compiled: CompiledSequence
     if (pelvisAt(pose, t) < height) return p
   }
   return 1
-}
-
-/** The windows of each group in every step of a rise (shares of the step's time): the hip leads, the trunk and the head come after (the head last), the arms with the hip. */
-export const RISE_OVERLAP: Readonly<Record<MotionGroup, readonly [number, number]>> = { legs: [0, 0.9], pelvis: [0, 0.86], trunk: [0.07, 0.95], head: [0.14, 1], arms: [0, 0.88] }
-/** The last push up (into standing): the hand stays on the thigh while the hip rises and lets go late, the head comes up last. */
-export const RISE_LAST_PUSH: Readonly<Record<MotionGroup, readonly [number, number]>> = { legs: [0, 0.85], pelvis: [0, 0.8], trunk: [0.15, 1], head: [0.25, 1], arms: [0.3, 1] }
-/** Up out of a crouch into standing: the legs straighten first with the trunk still bent over the knees (the hip rises ahead), the pelvis and the trunk come up after, the head last. */
-export const RISE_FROM_CROUCH: Readonly<Record<MotionGroup, readonly [number, number]>> = { legs: [0, 0.8], pelvis: [0.1, 0.9], trunk: [0.2, 1], head: [0.3, 1], arms: [0.3, 1] }
-/** A step whose two ends both have the hands on the floor keeps the arms and the trunk with the hip (the hands stay where they are); only the head comes after. */
-export const RISE_HANDS_DOWN: Readonly<Record<MotionGroup, readonly [number, number]>> = { legs: [0, 1], pelvis: [0, 1], trunk: [0, 1], head: [0.1, 1], arms: [0, 1] }
-const HANDS_DOWN: ReadonlySet<GroundPostureId> = new Set<GroundPostureId>(['prone_rest', 'all_fours', 'plank', 'shove_seat_hands', 'shove_prop_l', 'shove_prop_r', 'prone_knee_l', 'prone_knee_r', 'seat_slide_r', 'seat_slide_l', 'seat_bend_r', 'seat_bend_l', 'seat_knees_r', 'seat_knees_l', 'seat_lift_r', 'seat_lift_l', 'seat_step_r', 'seat_step_l'])
-
-/** A rise as a body plays it: the pose at a time of the clip (its own pace) with the groups in sequence, and the time to place the frame at. */
-export type RiseMotion = { readonly duration: number; sample(t: number, pose: Float64Array): number }
-
-/** The rise of body `skeleton` along ground clip `animation` (compiled: `compiled`): every step between two stopping keys with the groups in sequence (`RISE_OVERLAP`). */
-export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence, animation: GroundAnimation, seed = 0.5): RiseMotion => {
-  const groups = motionGroupSlotsOf(skeleton)
-  const sides = armSidesOf(skeleton)
-  const right = new Float64Array(skeleton.poseSize)
-  // one arm a little ahead of the other in every step, by the seed (`FALL_ARMS.side`)
-  const twin = Math.sin(seed * 91.7 + 3.1) * 43758.5453
-  const armShift = FALL_ARMS.side * ((twin - Math.floor(twin)) * 2 - 1)
-  const stops: number[] = []
-  for (let i = 0; i < compiled.times.length; i++) if (compiled.through[i] !== 1) stops.push(i)
-  const windows = stops.slice(1).map((end, j) => {
-    const a = animation.keys[stops[j]!]!.posture
-    const b = animation.keys[end]!.posture
-    if (a === b) return null
-    if (HANDS_DOWN.has(a) && HANDS_DOWN.has(b)) return RISE_HANDS_DOWN
-    if (b === 'stand') return a === 'crouch_half' || a === 'squat_flat' ? RISE_FROM_CROUCH : RISE_LAST_PUSH
-    return RISE_OVERLAP
-  })
-  const buffers = MOTION_GROUPS.map(() => new Float64Array(skeleton.poseSize))
-  const duration = compiled.times[compiled.times.length - 1]!
-  return {
-    duration,
-    sample(t, pose) {
-      const time = Math.min(duration - 1e-6, Math.max(0, t))
-      let j = 0
-      while (j < stops.length - 2 && time > compiled.times[stops[j + 1]!]!) j++
-      const window = windows[j]
-      if (!window) {
-        samplePose(compiled, time, pose)
-        return time
-      }
-      const t0 = compiled.times[stops[j]!]!
-      const t1 = compiled.times[stops[j + 1]!]!
-      const u = t1 > t0 ? (time - t0) / (t1 - t0) : 1
-      let placeAt = time
-      // the arms' share of the step bent one way for one arm and the other way for the other (`armShift`): both start and end the step with the rest, one a little ahead in between
-      const timeOf = (g: number, shift: number): number => {
-        const [a, b] = window[MOTION_GROUPS[g]!]
-        const q = clamp01((u - a) / (b - a)) ** (1 - 4 * shift)
-        return Math.min(duration - 1e-6, t0 + (t1 - t0) * q)
-      }
-      for (let g = 0; g < MOTION_GROUPS.length; g++) {
-        const arms = MOTION_GROUPS[g] === 'arms'
-        const at = timeOf(g, arms ? armShift : 0)
-        samplePose(compiled, at, buffers[g]!)
-        if (arms) samplePose(compiled, timeOf(g, -armShift), right)
-        if (MOTION_GROUPS[g] === 'pelvis') placeAt = at
-      }
-      for (let k = 0; k < pose.length; k++) pose[k] = sides[k] === -1 ? right[k]! : buffers[groups[k]!]![k]!
-      return Math.min(duration - 1e-6, placeAt)
-    },
-  }
 }
