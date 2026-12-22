@@ -1,4 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
+import { WARM_UP_PROBES_KEY } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import type { THREE_NS, Three } from '../three'
@@ -26,6 +27,10 @@ import { CHEST_PROFILES, PROFILES_BY_SEX, profileForBody } from './chest-profile
 import type { ChestProfile } from './chest-profiles'
 import { lowerTrunk, midlineHeldAt } from './pelvis'
 import { createBlinker } from './blink'
+import { createMannequinShot } from './shot-ray'
+import type { MannequinShot } from './shot-ray'
+import { createBulletHoles } from './wounds-shader'
+import type { MannequinBulletHoles } from './wounds-shader'
 
 export { HAIR_STYLES, MANNEQUIN_COLORS }
 export type { HairAnchor, HairStyle, MannequinColors }
@@ -74,6 +79,10 @@ export type Mannequin = {
   setBreath(depth: number): void
   /** The foot breadth the body was drawn with, metres (the foot measure). */
   readonly footWidth: number
+  /** A bullet's ray against the drawn skin in the current pose: entry, exit and skin anchors (shot-ray.ts). */
+  readonly shot: MannequinShot
+  /** Bullet holes drawn by the shader on the skin, at the anchors `shot` gives; nothing is patched until the first one (wounds-shader.ts). */
+  readonly holes: MannequinBulletHoles
   dispose(): void
 }
 
@@ -2492,11 +2501,17 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const nodeOf = defs.map((def) => nodes.get(def.id)!)
 
   skinAtRest.skin = restSkinOf(root)
-  return {
+  const shot = createMannequinShot(THREE, root, nodes)
+  const holes = createBulletHoles(THREE, shot.restPieces)
+  // found by the warm-up of any host that draws the body: the bullet holes' programs are linked at load, not at the first shot
+  root.userData[WARM_UP_PROBES_KEY] = holes.warmUpProbes
+  const made: Mannequin = {
     root,
     nodes,
     layers,
     footWidth,
+    shot,
+    holes,
     get hairAnchors() {
       return anchors
     },
@@ -2554,4 +2569,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       kit.materials.clear()
     },
   }
+  BY_ROOT.set(root, made)
+  return made
 }
+
+const BY_ROOT = new WeakMap<THREE_NS.Object3D, Mannequin>()
+/** The mannequin whose `root` this object is, if it is one: what a ray through a whole scene reads each body by. */
+export const mannequinOfRoot = (object: THREE_NS.Object3D): Mannequin | undefined => BY_ROOT.get(object)

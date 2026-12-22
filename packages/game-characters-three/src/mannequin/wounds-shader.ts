@@ -1,0 +1,228 @@
+import type { WarmUpProbesSource } from '@adatechnology/game-contracts'
+
+import type { THREE_NS, Three } from '../three'
+import type { MannequinShotHit, RestPiece, SkinAnchor } from './shot-ray'
+
+/**
+ * Bullet holes drawn by the shader on the mannequin's skin: no geometry is cut. A hole lives in the body's rest frame (`SkinAnchor.restPosition`), every skin vertex carries its
+ * as-built position and normal in that frame, so the hole sticks to the skin in any pose and is continuous over the seams between pieces. Nothing is added to the body (no attribute,
+ * no patched material) until the first hole; the programs of the patched materials are linked before it, by the host's warm-up (`warmUpProbes`). The materials of a mannequin are its own (`createKit` per body), so a hole never shows on another body.
+ */
+export type BulletHole = {
+  readonly anchor: SkinAnchor
+  /** Bullet diameter, metres (9 mm is 0.00901). */
+  readonly calibre: number
+  readonly kind: 'entry' | 'exit'
+}
+
+export type MannequinBulletHoles = {
+  /** At most `MAX_BULLET_HOLES` at once: the next one takes the oldest's place. False for an anchor of another body. */
+  add(hole: BulletHole): boolean
+  /** The entry and, when the round went through, the exit of one `MannequinShot.ray` hit. */
+  addShot(shot: { readonly hit: MannequinShotHit; readonly calibre: number }): void
+  readonly count: number
+  clear(): void
+}
+
+export const MAX_BULLET_HOLES = 16
+/** Drawn radius per bullet diameter. Skin stretches and closes back: an entry reads about the calibre across; a handgun exit is torn, about twice as wide (drawing ratios). */
+const RADIUS_PER_CALIBRE = { entry: 0.5, exit: 0.9 } as const
+
+const VERTEX_DECLARATIONS = `
+attribute vec3 woundRest;
+attribute vec3 woundNormal;
+varying vec3 vWoundRest;
+varying vec3 vWoundNormal;
+`
+const VERTEX_BODY = `
+vWoundRest = woundRest;
+vWoundNormal = woundNormal;
+`
+const FRAGMENT_DECLARATIONS = `
+uniform vec4 uWoundAt[${MAX_BULLET_HOLES}];
+uniform vec4 uWoundAxis[${MAX_BULLET_HOLES}];
+uniform int uWoundCount;
+varying vec3 vWoundRest;
+varying vec3 vWoundNormal;
+// smooth noise around the circle (-1 to 1), periodic so the outline closes on itself
+float woundNoise(float angle, float lobes, float seed) {
+  float k = (angle / 6.2831853 + 0.5) * lobes;
+  float from = fract(sin(mod(floor(k), lobes) * 127.1 + seed * 311.7) * 43758.5453);
+  float to = fract(sin(mod(floor(k) + 1.0, lobes) * 127.1 + seed * 311.7) * 43758.5453);
+  return mix(from, to, smoothstep(0.0, 1.0, fract(k))) * 2.0 - 1.0;
+}
+`
+/** The colours are linear albedo. A hole is met only where the skin faces the way it did at the hit and lies near its tangent plane: never the far side of a limb, nor the piece beside it. */
+const FRAGMENT_COLOR = `
+float woundDeep = 0.0;
+float woundWet = 0.0;
+{
+  // the direction to the eye, its part along the skin carried into the rest frame by the screen derivatives (the depth seen into a hole)
+  vec3 q0 = dFdx(-vViewPosition);
+  vec3 q1 = dFdy(-vViewPosition);
+  vec3 r0 = dFdx(vWoundRest);
+  vec3 r1 = dFdy(vWoundRest);
+  float woundPixel = length(fwidth(vWoundRest));
+  vec3 toEye = normalize(vViewPosition);
+  float g00 = dot(q0, q0);
+  float g01 = dot(q0, q1);
+  float g11 = dot(q1, q1);
+  float det = g00 * g11 - g01 * g01;
+  vec2 along = det > 0.0 ? vec2(g11 * dot(toEye, q0) - g01 * dot(toEye, q1), g00 * dot(toEye, q1) - g01 * dot(toEye, q0)) / det : vec2(0.0);
+  vec3 eyeAlong = along.x * r0 + along.y * r1;
+  float facing = sqrt(max(1.0 - dot(eyeAlong, eyeAlong), 0.12));
+  float stain = 0.0;
+  float rim = 0.0;
+  float collar = 0.0;
+  float inside = 0.0;
+  float bottom = 0.0;
+  for (int i = 0; i < ${MAX_BULLET_HOLES}; i++) {
+    if (i >= uWoundCount) break;
+    vec3 axis = uWoundAxis[i].xyz;
+    if (dot(vWoundNormal, axis) < 0.3 * length(vWoundNormal) || dot(vWoundNormal, vWoundNormal) == 0.0) continue;
+    float exitSide = uWoundAxis[i].w;
+    float radius = uWoundAt[i].w;
+    float reach = radius * mix(2.6, 3.0, exitSide);
+    vec3 d = vWoundRest - uWoundAt[i].xyz;
+    float out_ = dot(d, axis);
+    if (abs(out_) > reach * 0.6 + 0.004) continue;
+    vec3 t = d - axis * out_;
+    float far = length(t);
+    if (far > reach * 1.6) continue;
+    vec3 t1 = normalize(cross(axis, abs(axis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+    vec3 t2 = cross(axis, t1);
+    float a = atan(dot(t, t2), dot(t, t1));
+    float seed = fract(sin(dot(uWoundAt[i].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453) * 6.2831;
+    float jag = mix(0.12 * woundNoise(a, 9.0, seed), 0.38 * woundNoise(a, 5.0, seed) + 0.22 * woundNoise(a, 13.0, seed + 1.7), exitSide);
+    float edge = radius * (1.0 + jag);
+    float blot = reach * (1.0 + 0.35 * woundNoise(a, 7.0, seed + 3.1) + 0.2 * woundNoise(a, 17.0, seed + 5.3));
+    stain = max(stain, (1.0 - smoothstep(blot * 0.45, blot, far)));
+    rim = max(rim, exitSide * (1.0 - smoothstep(edge * 1.25, edge * 1.7 + woundPixel, far)));
+    collar = max(collar, 1.0 - smoothstep(edge * 1.35, edge * 1.75 + woundPixel, far));
+    float hole = 1.0 - smoothstep(edge - woundPixel, edge + woundPixel, far);
+    inside = max(inside, hole);
+    bottom = max(bottom, hole * (1.0 - smoothstep(0.55, 1.15, length(t - eyeAlong * (radius * 1.3 / facing)) / edge)));
+  }
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.004, 0.003), stain * 0.85);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.014, 0.01), collar * 0.9);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.016, 0.012), rim);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.002, 0.002), inside);
+  woundWet = max(stain, rim) * (1.0 - inside);
+  woundDeep = inside * (0.35 + 0.63 * bottom);
+}
+`
+const FRAGMENT_ROUGHNESS = `
+roughnessFactor = mix(mix(roughnessFactor, 0.28, woundWet), 1.0, woundDeep);
+`
+const FRAGMENT_LIGHT = `
+outgoingLight *= 1.0 - woundDeep;
+`
+
+/** `source` with `code` put after (or before) the three.js chunk `chunk`. */
+const inject = (source: string, chunk: string, code: string, before = false): string => source.replace(`#include <${chunk}>`, before ? `${code}#include <${chunk}>` : `#include <${chunk}>${code}`)
+
+const createUniforms = (THREE: Three) => ({
+  uWoundAt: { value: Array.from({ length: MAX_BULLET_HOLES }, () => new THREE.Vector4()) },
+  uWoundAxis: { value: Array.from({ length: MAX_BULLET_HOLES }, () => new THREE.Vector4()) },
+  uWoundCount: { value: 0 },
+})
+
+const patch = (THREE: Three, material: THREE_NS.Material, uniforms: ReturnType<typeof createUniforms>): void => {
+  // what the material already does is kept and runs first
+  const compile = material.onBeforeCompile
+  const cacheKey = material.customProgramCacheKey
+  const ownKey = cacheKey !== THREE.Material.prototype.customProgramCacheKey
+  const compiled = compile.toString()
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer)
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = inject(VERTEX_DECLARATIONS + shader.vertexShader, 'begin_vertex', VERTEX_BODY)
+    let fragment = inject(FRAGMENT_DECLARATIONS + shader.fragmentShader, 'color_fragment', FRAGMENT_COLOR)
+    fragment = inject(fragment, 'roughnessmap_fragment', FRAGMENT_ROUGHNESS)
+    shader.fragmentShader = inject(fragment, 'opaque_fragment', FRAGMENT_LIGHT, true)
+  }
+  material.customProgramCacheKey = () => `${ownKey ? cacheKey.call(material) : compiled}|bullet-holes`
+  material.needsUpdate = true
+}
+
+const materialsOf = (mesh: THREE_NS.Mesh): readonly THREE_NS.Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material])
+
+/**
+ * The patched programs without a hole: a twin of each skin material, patched like the first hole patches the real one (same program key), on a mesh of the skin's own geometry.
+ * The host's warm-up draws them when the body is loaded and keeps a twin per program, so the first shot links nothing. The patch changes no depth or distance program.
+ */
+const probesOf = (THREE: Three, pieces: readonly RestPiece[]) => {
+  const group = new THREE.Group()
+  const uniforms = createUniforms(THREE)
+  const twins = new Set<THREE_NS.Material>()
+  for (const { mesh } of pieces) {
+    for (const material of materialsOf(mesh)) {
+      if (twins.has(material)) continue
+      twins.add(material)
+      const twin = material.clone()
+      // `clone` leaves the shader hooks behind
+      twin.onBeforeCompile = material.onBeforeCompile
+      twin.customProgramCacheKey = material.customProgramCacheKey
+      patch(THREE, twin, uniforms)
+      const probe = new THREE.Mesh(mesh.geometry, twin)
+      probe.castShadow = mesh.castShadow
+      probe.receiveShadow = mesh.receiveShadow
+      group.add(probe)
+    }
+  }
+  // the geometries are the body's own and the materials are the warm-up's to keep or dispose
+  return { group, dispose: () => void group.clear() }
+}
+
+/** `pieces`: the skin the shot reads, with its as-built vertices (`createMannequinShot`). */
+export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece[]): MannequinBulletHoles & { readonly warmUpProbes: WarmUpProbesSource } => {
+  const uniforms = createUniforms(THREE)
+  let next = 0
+  let ids: Set<string> | null = null
+
+  /** The first hole: the rest attributes on every piece of skin and the patch on every material they are drawn with. */
+  const prepare = (): Set<string> => {
+    const materials = new Set<THREE_NS.Material>()
+    const found = new Set<string>()
+    for (const { id, mesh, positions, matrix } of pieces()) {
+      found.add(id)
+      const rest = new THREE.BufferGeometry()
+      rest.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(positions), 3))
+      rest.setIndex(mesh.geometry.index)
+      rest.computeVertexNormals()
+      rest.applyMatrix4(matrix)
+      mesh.geometry.setAttribute('woundRest', rest.getAttribute('position'))
+      mesh.geometry.setAttribute('woundNormal', rest.getAttribute('normal'))
+      for (const material of materialsOf(mesh)) materials.add(material)
+    }
+    for (const material of materials) patch(THREE, material, uniforms)
+    return found
+  }
+
+  const add = ({ anchor, calibre, kind }: BulletHole): boolean => {
+    ids ??= prepare()
+    if (!ids.has(anchor.mesh)) return false
+    uniforms.uWoundAt.value[next]!.set(...(anchor.restPosition as [number, number, number]), calibre * RADIUS_PER_CALIBRE[kind])
+    uniforms.uWoundAxis.value[next]!.set(...(anchor.restNormal as [number, number, number]), kind === 'exit' ? 1 : 0)
+    next = (next + 1) % MAX_BULLET_HOLES
+    uniforms.uWoundCount.value = Math.min(MAX_BULLET_HOLES, uniforms.uWoundCount.value + 1)
+    return true
+  }
+
+  return {
+    add,
+    // a body already shot draws its patched materials itself
+    warmUpProbes: () => (ids ? null : probesOf(THREE, pieces())),
+    addShot({ hit, calibre }) {
+      add({ anchor: hit.anchor, calibre, kind: 'entry' })
+      if (hit.exit) add({ anchor: hit.exit.anchor, calibre, kind: 'exit' })
+    },
+    get count() {
+      return uniforms.uWoundCount.value
+    },
+    clear() {
+      next = 0
+      uniforms.uWoundCount.value = 0
+    },
+  }
+}

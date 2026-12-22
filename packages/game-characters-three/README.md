@@ -97,6 +97,12 @@ The adult-only pelvic details are stylised. The complete mannequin shows the pen
 
 Walking and running supply the last two parameters of `mannequin.apply(posed, inhale, bounce, sway)` from the stride phase. Pass zero for both to return to rest. Shape controls change the rendered surface and leave the skeleton, reference measurements and mass unchanged.
 
+## Bullet ray against the skin
+
+`mannequin.shot.ray({ origin, direction, maxDistance, pass?, ignored? })` (the `SurfaceRay` of `game-contracts`, world space) answers the first pass through the drawn skin in the current pose: the entry (`part`, `point`, `normal`, `distance`, `pathLen`), the `exit` on the far side, every `parts` crossed, and a skin `anchor` for each side (piece id, triangle, barycentric weights, rest position and normal). `mannequin.shot.resolve(anchor)` gives the anchor's point and normal in whatever pose the body is now. Only the shown pieces the body was built with are read (no hair, organs, anatomy or held tools); nothing runs until a ray is asked. `restPosition` is in the frame of the body as built, before any pose (the inner thighs' press is not in it).
+
+`mannequin.holes.addShot({ hit, calibre })` (or `add({ anchor, calibre, kind })`) draws bullet holes in the skin's shader, no geometry cut: torn rim, depth seen from the angle of view, a small stain; an exit is wider and ragged. At most `MAX_BULLET_HOLES` (16) per body, the oldest replaced; `clear()` takes them off. A body never shot gets no attribute and no material patch. The patched shader programs are linked at load, not at the first shot: the body carries its warm-up probes (`WARM_UP_PROBES_KEY` in `root.userData`), which the warm-up of any host draws with the scene (`game-render-three`); the first hole on each body still builds its rest attributes on the spot (about 7 ms measured). In the characters area, the bench's 'Atirar 9 mm' (crosshair) or the `.` key (pointer, when the mouse is free) shoots whatever mannequin is aimed at.
+
 ## Geometry
 
 The builders (`createPersonBuilder`, `createBestBuilder`, `bakeBody`, `buildInstancedBody`, `createFlyingLimbs`, `createEye`) draw with

@@ -29,12 +29,13 @@ for (const p of [...packages, 'game-contracts']) {
 }
 if (!existsSync(join(pkg('game-kit-scene'), 'dist/stretch.js'))) throw new Error('game-kit-scene is not built: run pnpm -r build first')
 
-const result = await esbuild.build({
-  entryPoints: [join(here, 'src/entry.js')],
+const bundleOf = async (entry, globalName) =>
+  (await esbuild.build({
+  entryPoints: [join(here, entry)],
   bundle: true,
   write: false,
   format: 'iife',
-  globalName: 'CharactersArea',
+  globalName,
   platform: 'browser',
   target: 'es2020',
   minify: true,
@@ -42,12 +43,13 @@ const result = await esbuild.build({
   alias: {
     ...Object.fromEntries([...packages, 'game-contracts'].map((p) => [`@adatechnology/${p}`, join(pkg(p), 'dist/index.js')])),
     '@adatechnology/game-characters-three/testing': join(pkg('game-characters-three'), 'dist/testing.js'),
+    '@adatechnology/game-weapons-three/testing': join(pkg('game-weapons-three'), 'dist/testing.js'),
     // the street the walkers cross, as the kit lays it (game-kit-scene's own entry: no fleet, no vegetation)
     '@adatechnology/game-kit-scene/stretch': join(pkg('game-kit-scene'), 'dist/stretch.js'),
   },
-})
+})).outputFiles[0].text
 mkdirSync(join(here, 'dist'), { recursive: true })
-const bundle = result.outputFiles[0].text
+const bundle = await bundleOf('src/entry.js', 'CharactersArea')
 writeFileSync(join(here, 'dist/characters-area.js'), bundle)
 console.log(`dist/characters-area.js ${(bundle.length / 1024).toFixed(0)} KB`)
 
@@ -59,6 +61,10 @@ if (existsSync(roomHtml)) {
   const html = withArea(page, bundle, boot)
   writeFileSync(join(here, 'dist/sala-personagens.html'), html)
   console.log(`dist/sala-personagens.html ${(html.length / 1024).toFixed(0)} KB`)
+  // the shooting range: mannequin targets and pistols (src/range.js)
+  const range = withArea(page, await bundleOf('src/range.js', 'ShootingRange'), `window.__rangeReport = ShootingRange.loadInto(window.__testRoom)`)
+  writeFileSync(join(here, 'dist/sala-tiro.html'), range)
+  console.log(`dist/sala-tiro.html ${(range.length / 1024).toFixed(0)} KB`)
 } else {
   console.log(`room page not found at ${roomHtml}: build examples/test-room first or set ROOM_HTML to build dist/sala-personagens.html`)
 }
