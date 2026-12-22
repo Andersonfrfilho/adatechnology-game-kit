@@ -42,13 +42,19 @@ describe('the duel with the leads', () => {
 
   /**
    * Failures per pairing of leads on the grid (man 1.75 m attacks, woman 1.63 m defends), measured 2026-12-20. A ceiling that can only go down, as `INTERACTIONS_ACCEPTED`. Before `frontProfile` read the capsules with the wrong stride, the measure was LL 23, RR 16, RL 20 and LR 28 (it
-   * stood the bodies 9 cm too close, in block and dodge 0.838 against 0.930 m, the orthodox ones too).
+   * stood the bodies 9 cm too close, in block and dodge 0.838 against 0.930 m, the orthodox ones too). Lowered on 2026-12-22 from 22/15/18/16 (the duck under the hook takes the head out of its line).
    */
-  const ACCEPTED = { LL: 22, RL: 15, LR: 18, RR: 16 } as const
+  const ACCEPTED = { LL: 5, RL: 4, LR: 6, RR: 5 } as const
   const cases = { LL: {}, RL: { attacker: 'R' }, LR: { defender: 'R' }, RR: { attacker: 'R', defender: 'R' } } as const satisfies Record<string, pure.interaction.DuelLeads>
 
   it.each(Object.keys(ACCEPTED) as (keyof typeof ACCEPTED)[])('the %s pairing of leads fails no more than its measured ceiling', (name) => {
     expect(failuresOf(cases[name]).length).toBeLessThanOrEqual(ACCEPTED[name])
+  }, 120_000)
+
+  it.each(Object.keys(ACCEPTED) as (keyof typeof ACCEPTED)[])('the duck takes the head out of the hook, the feet planted and the weight over them (%s)', (name) => {
+    const failures = failuresOf(cases[name]).filter((line) => line.startsWith('hook/dodge'))
+    // the one left is the attacker's own balance in the hook, not the duck's
+    expect(failures.filter((line) => !/ balance t=\S+ a \(attacker\)/.test(line))).toEqual([])
   }, 120_000)
 
   // KNOWN GAP (found, not closed): with both leads southpaw the staged keys and the placement are the exact mirror of the orthodox duel (distance equal to 1e-12), but the arm solve of the contact
