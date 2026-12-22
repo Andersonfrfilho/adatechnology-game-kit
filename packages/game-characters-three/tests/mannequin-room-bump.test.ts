@@ -1,6 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
+import type { ModuleHost } from '@adatechnology/game-contracts'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -34,8 +35,18 @@ const open = () => {
       shoved: (shove) => room.shovePlayer(shove),
     },
   })
+  // the host the room lends the module (its `holdPlayer`: a seat, a vehicle)
+  let lent: ModuleHost | null = null
+  const attach = module.attach!.bind(module)
+  Object.assign(module, {
+    attach: (host: ModuleHost) => {
+      lent = host
+      return attach(host)
+    },
+  })
   expect(room.loadModule(module as never).problems).toEqual([])
   room.openArea(MANNEQUIN_AREA_ID)
+  const host = (): ModuleHost => lent!
   const play = module.play!
   const frames = (count: number, each?: (frame: number) => boolean | void): number => {
     for (let i = 0; i < count; i++) {
@@ -69,7 +80,7 @@ const open = () => {
     })
     return least
   }
-  return { room, play, frames, settle, bodyOf, lookAt, bumpsOf, nearest }
+  return { room, play, frames, settle, bodyOf, lookAt, bumpsOf, nearest, host }
 }
 
 const press = (type: 'keydown' | 'keyup', code: string): void => {
@@ -182,7 +193,7 @@ describe('the player bumps the bodies about of the room', () => {
     expect(bumpsOf(id, before)).toEqual([])
   }, 300000)
 
-  it('a pair still touching does not bump again within the cooldown; a player put against a body (the room\'s look) bumps nothing', async () => {
+  it('a pair still touching does not bump again within the cooldown', async () => {
     const { play, frames, bodyOf, lookAt, bumpsOf } = await entered()
     const id = 'tall_m'
     lookAt(bodyOf(id), 'front', 1.5)
@@ -201,14 +212,56 @@ describe('the player bumps the bodies about of the room', () => {
     press('keyup', 'KeyW')
     console.log(`room-bump: a second touch within the cooldown: ${bumpsOf(id, before).length} bumps`)
     expect(bumpsOf(id, before).length).toBe(1)
-    // put against the other side of another body: no speed, nothing to play
-    frames(200)
-    const other = 'elder_m'
+  }, 300000)
+
+  /** The player carried toward body `id` by the room's `look`, `step` metres a frame from 2 m until it stands at the separation (3 m/s at 0.05). */
+  const carry = (opened: Opened, id: string, step: number): void => {
+    const body = opened.bodyOf(id)
+    for (let at = 2; at > 0.5 - 1e-6; at -= step) {
+      opened.lookAt(body, 'front', Math.max(0.5, at))
+      opened.frames(1)
+    }
+    opened.frames(20)
+  }
+
+  it('a player put against a body (the room\'s look, a jump of its place) bumps nothing; carried there at 3 m/s it does', async () => {
+    const opened = await entered()
+    const { play, bodyOf, lookAt, bumpsOf, frames } = opened
+    const id = 'elder_m'
+    lookAt(bodyOf(id), 'front', 3)
+    frames(10)
     const at = play.roomBumps.length
-    lookAt(bodyOf(other), 'front', 0.5)
+    const shrugs = play.roomShrugs
+    lookAt(bodyOf(id), 'front', 0.5)
     frames(60)
-    expect(bumpsOf(other, at)).toEqual([])
-    expect(play.shovedOf(other)).toBeNull()
+    console.log(`room-bump: put against ${id}: ${bumpsOf(id, at).length} bumps, ${play.roomShrugs - shrugs} touches with nothing to play`)
+    expect(bumpsOf(id, at)).toEqual([])
+    expect(play.roomShrugs - shrugs).toBe(1)
+    expect(play.shovedOf(id)).toBeNull()
+    // the control: the same place reached at 3 m/s is a bump
+    lookAt(bodyOf(id), 'front', 3)
+    frames(120)
+    carry(opened, id, 0.05)
+    console.log(`room-bump: carried into ${id} at 3 m/s: ${JSON.stringify(bumpsOf(id, at))}`)
+    expect(bumpsOf(id, at).length).toBe(1)
+  }, 300000)
+
+  it('the player held (a seat, a vehicle: the host\'s holdPlayer) bumps nothing; let go, the same move does', async () => {
+    const opened = await entered()
+    const { play, bumpsOf, host } = opened
+    const id = 'tall_m'
+    const at = play.roomBumps.length
+    host().holdPlayer!(true)
+    expect(host().playerHeld!()).toBe(true)
+    carry(opened, id, 0.05)
+    console.log(`room-bump: held, carried into ${id}: ${bumpsOf(id, at).length} bumps`)
+    expect(bumpsOf(id, at)).toEqual([])
+    host().holdPlayer!(false)
+    opened.lookAt(opened.bodyOf(id), 'front', 3)
+    opened.frames(120)
+    carry(opened, id, 0.05)
+    console.log(`room-bump: let go, carried into ${id}: ${bumpsOf(id, at).length} bumps`)
+    expect(bumpsOf(id, at).length).toBe(1)
   }, 300000)
 
   it('a body in the middle of its own blow is not bumped: the blow goes on, and the player takes nothing from it', async () => {

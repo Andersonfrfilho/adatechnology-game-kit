@@ -10,8 +10,12 @@ import type { ImpactNumbers, ImpactTracker, PedestrianNumbers } from '@adatechno
  * the street, both bodies answering. No three.js, no state of the mode: the mode calls `step` each frame with the bodies that can take a bump now and plays the two reactions it gets back.
  */
 
-/** A body about as the bump reads it: its id, where it stands (world x, z; `yaw` its turn, the front (sin yaw, cos yaw)), its mass (kg) and whether it minds what is ahead (it braces for a bump it sees coming). */
-export type RoomBumpBody = { readonly id: string; readonly x: number; readonly z: number; readonly yaw: number; readonly mass: number; readonly attentive: boolean }
+/**
+ * A body about as the bump reads it: its id, where it stands (world x, z; `yaw` its turn, the front (sin yaw, cos yaw)), its mass (kg), whether it minds what is ahead (it braces for a bump it sees
+ * coming) and whether it can take a bump now (`bumpable`: false while it is busy with a blow, a stumble, a reaction). A body that cannot is still read: its contact and the time of its last touch
+ * are kept, so a bump, the stumble it gave and the same contact once it is over are one touch, not two.
+ */
+export type RoomBumpBody = { readonly id: string; readonly x: number; readonly z: number; readonly yaw: number; readonly mass: number; readonly attentive: boolean; readonly bumpable: boolean }
 /** The player as the bump reads it: where it stands and where its body faces (the avatar's turn, not the view's), its mass, and whether it minds what is ahead. */
 export type RoomBumpPlayer = { readonly x: number; readonly z: number; readonly yaw: number; readonly mass: number; readonly attentive: boolean }
 /** A bump of the frame: the body `id` and the SDK's answer (`a` the player, `b` the body). */
@@ -30,8 +34,8 @@ export type RoomBumperOptions = {
 
 export type RoomBumper = {
   /**
-   * One frame: the player (null: no body walked, or it is in a vehicle) and the bodies that can be bumped now (a body busy, down or in a fight is left out, and its pair forgotten); the bumps of
-   * the frame. The speeds are read every frame the player is given, whatever the bodies.
+   * One frame: the player (null: no body walked, or it is in a vehicle or a seat) and the bodies about (one busy comes with `bumpable` false; one left out, down or gone, is forgotten); the
+   * bumps of the frame. The speeds are read every frame the player is given, whatever the bodies.
    */
   step(dt: number, player: RoomBumpPlayer | null, bodies: readonly RoomBumpBody[]): RoomBump[]
   /** Forgets the speeds and the contacts (the mode left, the bodies laid again). */
@@ -74,7 +78,8 @@ export const createRoomBumper = (separation: number, options: RoomBumperOptions 
         let tracker = bodySpeeds.get(body.id)
         if (!tracker) bodySpeeds.set(body.id, (tracker = createImpactTracker(impact)))
         tracker.step(body.x, body.z, dt)
-        if (latch.touch(body.id, Math.hypot(body.x - me.x, body.z - me.z), reach, time) !== 'fresh') continue
+        // a busy body's touch is read all the same (its last touch is kept), it bumps nothing
+        if (latch.touch(body.id, Math.hypot(body.x - me.x, body.z - me.z), reach, time) !== 'fresh' || !body.bumpable) continue
         made.push({
           id: body.id,
           bump: pure.bumpOf(

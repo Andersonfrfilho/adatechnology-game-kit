@@ -346,6 +346,8 @@ export type MannequinPlay = {
   shovedOf(id: string): { readonly kind: pure.ShoveKind | 'twist'; readonly steps: number; readonly ratio: number; readonly seconds: number; readonly stepping: boolean } | null
   /** The player's bumps against the bodies about (`mannequin-room-bump.ts`), the last 50: the body (`pair:<id>` for one of the pair), what it did to the player (null: the player could not take it) and to the body, the closing speed (m/s). */
   readonly roomBumps: readonly { readonly id: string; readonly player: pure.BumpKind | null; readonly body: pure.BumpKind; readonly closing: number }[]
+  /** The touches of the player and a body about that did nothing to either (both shrugged it off, or no closing speed: the player put against it), counted apart from `roomBumps`. */
+  readonly roomShrugs: number
   /** The player's stumble now (steps, seconds into it), or null. */
   readonly playerStumble: { readonly steps: number; readonly seconds: number } | null
   /** The jolt of a bump the player's body plays now (seconds into it, of its length), or null. */
@@ -1951,6 +1953,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The player walking or running into a body about: both answer as a walker of the street does (`mannequin-room-bump.ts`). */
   const roomBumper = createRoomBumper(SEPARATION)
   const roomBumps: { readonly id: string; readonly player: pure.BumpKind | null; readonly body: pure.BumpKind; readonly closing: number }[] = []
+  let roomShrugs = 0
   /** The player's shove thrown last (its impulse) while its palms are on their way, and an impulse a script gives the next one. */
   let playerShove: { readonly impulse: number } | null = null
   let shoveOverride: number | null = null
@@ -3443,7 +3446,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     for (const other of pair?.bodies ?? []) if (!other.npc?.down) nearest = Math.min(nearest, Math.hypot(other.place.x - x, other.place.z - z))
     return nearest
   }
-  /** The player's bumps of the frame against the bodies about standing (not in an action, not in the bout): the player and the body each take theirs. */
   /**
    * The player's bumps of the frame against the bodies about that can take one (standing, not busy with a blow, a kick, a stumble or a reaction, not in an action or the bout) and the pair's (its
    * script goes on under a jolt of the trunk): the player and the body each take theirs, or neither. None while the player throws a blow, is down or on the floor, or is held (a seat, a vehicle).
@@ -3455,15 +3457,21 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const held = host?.playerHeld?.() === true || (host?.seating?.current ?? null) !== null
     const playing = me && !held && !playerDown && !playerShoveFall && prone?.stance.active !== true
     const striking = me?.fight.state === 'strike'
-    const bodies = striking ? [] : [...others.filter((other) => other.npc && !npcBusy(other, other.npc) && !other.npc.knockedWay && !other.npc.vitals.state.knockedOut && other !== running?.other && !boutBodies.includes(other)), ...(pair?.bodies ?? [])]
+    // the bodies about standing (one down, knocked out, in an action or the bout is left out: its contact is forgotten) and the pair's; a busy one, or any while the player strikes, takes none
+    const bodies = [...others.filter((other) => other.npc && !other.npc.down && !other.npc.knockedWay && !other.npc.vitals.state.knockedOut && other !== running?.other && !boutBodies.includes(other)), ...(pair?.bodies ?? [])]
     // the pair's bodies are keyed apart: a body of the pair may be of the same grid body as one standing about
     const keyOf = (other: Other): string => (other.npc ? other.body.id : `pair:${other.body.id}`)
-    const read = bodies.map((other) => ({ id: keyOf(other), x: other.place.x, z: other.place.z, yaw: other.place.yaw, mass: other.skeleton.measures.mass, attentive: other.npc ? other.npc.shoved === null : false }))
+    const read = bodies.map((other) => ({ id: keyOf(other), x: other.place.x, z: other.place.z, yaw: other.place.yaw, mass: other.skeleton.measures.mass, attentive: other.npc ? other.npc.shoved === null : false, bumpable: !striking && !(other.npc && npcBusy(other, other.npc)) }))
     const made = roomBumper.step(dt, playing ? { x: player.x, z: player.z, yaw: me.root.rotation.y, mass: me.skeleton.measures.mass, attentive: playerStumble === null && playerJolt === null } : null, read)
     for (const { id, bump } of made) {
       const other = bodies.find((entry) => keyOf(entry) === id)
-      // nothing for either to play (a touch with no closing speed: the player put against it)
-      if (!other || (bump.a.outcome.kind === 'none' && bump.b.outcome.kind === 'none')) continue
+      if (!other) continue
+      if (bump.a.outcome.kind === 'none' && bump.b.outcome.kind === 'none') {
+        // nothing for either to play (a brush both shrug off, a player put against it): counted apart, as the street counts its `none`; a body that was met at some speed asks its fall's clips
+        roomShrugs++
+        if (other.npc && !other.npc.fallAsked && bump.closing > 0.05) askFall(other, other.npc)
+        continue
+      }
       if (other.npc) {
         if (!bumpNpc(other, other.npc, bump.b)) continue
       } else if (bump.b.outcome.kind !== 'none') {
@@ -3635,6 +3643,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     },
     get roomBumps() {
       return [...roomBumps]
+    },
+    get roomShrugs() {
+      return roomShrugs
     },
     shovedOf(id) {
       const shoved = others.find((entry) => entry.body.id === id)?.npc?.shoved
