@@ -122,6 +122,19 @@ const forward = new THREE.Vector3()
 /** The elevation the room's camera looks at, degrees. */
 const viewElevation = (): number => Math.asin(room.camera.getWorldDirection(forward).y) / DEG
 const withinView = (degrees: number): number => Math.max(VIEW_DOWN, Math.min(VIEW_UP, degrees))
+/** The open ends of the arms: the upper arm is not drawn, so a forearm drawn with its elbow in the view shows its cut (owner, 2026-12-22). */
+const ELBOWS = ['L', 'R'] as const
+const frustum = new THREE.Frustum()
+const elbowAt = new THREE.Vector3()
+/** The sides whose forearm or hand `camera` draws with the elbow in its view. */
+const cutArms = (camera: THREE.PerspectiveCamera, drawn: readonly THREE.Mesh[]): string[] => {
+  frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+  return ELBOWS.filter((side) => {
+    if (!frustum.containsPoint(body().mannequin.nodes.get(`elbow${side}`)!.getWorldPosition(elbowAt))) return false
+    const wrist = body().mannequin.nodes.get(`wrist${side}`)!
+    return drawn.some((mesh) => mesh.parent === wrist)
+  })
+}
 const TRUNK = new Set(['head', 'neck', 'thoracic', 'lumbar', 'pelvis', 'shoulderL', 'shoulderR'])
 const CASES = [
   { name: 'shoved from the front', cause: 'shove', direction: [0, -1], crouched: false },
@@ -153,6 +166,7 @@ const fallAndRise = async ({ name, cause, direction: way, crouched }: Case): Pro
   const trunk: string[] = []
   let limbs = 0
   const hollow: string[] = []
+  const cut: string[] = []
   let up = 0
   const head = { low: 0, high: 0 }
   const view = { low: 0, high: 0 }
@@ -175,7 +189,9 @@ const fallAndRise = async ({ name, cause, direction: way, crouched }: Case): Pro
     if (frame % EVERY !== 0) continue
     if (body().down) {
       // the lower body is drawn whole or not at all: no shin without its thigh
-      const own = drawnBy(room.camera).map((mesh) => mesh.name)
+      const pieces = drawnBy(room.camera)
+      for (const side of cutArms(room.camera as THREE.PerspectiveCamera, pieces)) cut.push(`${side} at ${(frame * FRAME).toFixed(2)} s`)
+      const own = pieces.map((mesh) => mesh.name)
       expect(own.includes('skin:shank'), name).toBe(own.includes('skin:pelvis'))
       // only for the player's own eyes: the shadow, a mirror and any other camera still draw the chest
       const others = drawnBy(OTHER)
@@ -188,7 +204,7 @@ const fallAndRise = async ({ name, cause, direction: way, crouched }: Case): Pro
       if (ray.inside) hollow.push(at)
     }
   }
-  console.log(`own trunk: ${name}: ${trunk.length} rays on the trunk (${trunk.slice(0, 2).join('; ')}), ${hollow.length} inside a part (${hollow.slice(0, 3).join('; ')}), ${limbs} on the limbs`)
+  console.log(`own trunk: ${name}: ${trunk.length} rays on the trunk (${trunk.slice(0, 2).join('; ')}), ${hollow.length} inside a part (${hollow.slice(0, 3).join('; ')}), ${limbs} on the limbs, ${cut.length} readings with a cut arm`)
   const turned = `${name}: head ${head.low.toFixed(1)}..${head.high.toFixed(1)}, view ${view.low.toFixed(1)}..${view.high.toFixed(1)} degrees`
   console.log(`own view: ${turned}`)
   // the view goes where the head does, in every fall, up to its limits
@@ -200,6 +216,7 @@ const fallAndRise = async ({ name, cause, direction: way, crouched }: Case): Pro
   expect(up, name).toBe(60)
   expect.soft(trunk.length, `${name}: ${trunk.slice(0, 3).join('; ')}`).toBe(0)
   expect.soft(hollow.length, `${name}: ${hollow.slice(0, 3).join('; ')}`).toBe(0)
+  expect.soft(cut.length, `${name}: forearm cut at the elbow in the view, ${cut.slice(0, 4).join('; ')}`).toBe(0)
   // up again, the chest is drawn for its own eyes too (looking down shows it)
   const own = drawnBy(room.camera)
   for (const mesh of chest()) expect(own, name).toContain(mesh)
