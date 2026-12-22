@@ -1,6 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { ModuleControl, ModuleHost } from '@adatechnology/game-contracts'
-import { PEDESTRIAN_DEFAULTS, STREET_KINDS, createPedestrianFlow, pressedCrowd } from '@adatechnology/game-crowd'
+import { IMPACT_DEFAULTS, PEDESTRIAN_DEFAULTS, STREET_KINDS, createImpactTracker, createPedestrianFlow, pressedCrowd } from '@adatechnology/game-crowd'
 import type { Pedestrian, PedestrianBehaviour, PedestrianBlow, PedestrianBump, PedestrianFlow, PedestrianKind, PedestrianStats, StreetLayout } from '@adatechnology/game-crowd'
 import { isPhysicsServices } from '@adatechnology/game-physics'
 import type { PhysicsLoop } from '@adatechnology/game-physics'
@@ -241,14 +241,11 @@ type Walker = {
 
 /** The player's half shoulder width when the host does not say the radius of its capsule. */
 const PLAYER_SHOULDERS = 0.22
-/** How fast the speed the flow reads off the player follows the player's own (1/s). */
-const PLAYER_SPEED_FOLLOW = 10
 /**
- * How fast the speed the bump reads (`FlowExternal.impact`) falls once the player slows (1/s; it rises as the other does). CHOSEN, 2026-12-21: "quando corro e esbarro de costas não tem
- * interação": a runner that meets a body is stopped by its capsule in the same frame, so the speed it met it at would drop to a walk's before the flow, which decides at its own step, read it, and
- * a run into someone's back bumped like a stroll. A half second keeps the speed the body arrived with through the contact; the steering never reads it (a player standing has no speed to them).
+ * The player's speeds as the flow reads them (`createImpactTracker` of game-crowd, its `IMPACT_DEFAULTS`: the speed it arrived at the contact with is kept through it). No teleport cut here: the
+ * street has always read every move of the player as a speed.
  */
-const PLAYER_IMPACT_FALL = 2
+const PLAYER_IMPACT = { ...IMPACT_DEFAULTS, teleport: Infinity }
 /** How far beyond the two radii the player's capsule rests from a walker's (m; `FlowExternal.skin`): measured in this room, 0.558 to 0.564 m between axes against the radii 0.23 and 0.3 (2.8 to 3.4 cm), 3.6 cm taken. */
 const PLAYER_SKIN = 0.036
 /** Seconds a walker blends from the pose it had into a new state (into a stumble, back to the walk). */
@@ -290,9 +287,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
   let windowClips = 0
   let stepTimes: number[] = []
   // the player's speed, from its moves between frames
-  let lastPlayer: { x: number; z: number } | null = null
-  let playerVelocity: [number, number] = [0, 0]
-  let playerImpact: [number, number] = [0, 0]
+  const playerSpeed = createImpactTracker(PLAYER_IMPACT)
   /** The player thrown down or off its feet by a walker's bump, and when (`clock`): its trunk topples onto the walkers it falls on, as a walker's does (`bump-chain.ts`). */
   let playerThrown: { readonly fall: pure.Toppling; readonly since: number; readonly from: readonly [number, number]; readonly generation: number } | null = null
 
@@ -793,16 +788,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       // the player among the walkers: its place and speed this frame
       const player = options.player()
       if (player) {
-        if (lastPlayer && dt > 0) {
-          const measured: [number, number] = [(player.x - lastPlayer.x) / dt, (player.z - lastPlayer.z) / dt]
-          const k = 1 - Math.exp(-dt * PLAYER_SPEED_FOLLOW)
-          playerVelocity = [playerVelocity[0] + (measured[0] - playerVelocity[0]) * k, playerVelocity[1] + (measured[1] - playerVelocity[1]) * k]
-          const slowing = Math.hypot(playerVelocity[0], playerVelocity[1]) < Math.hypot(playerImpact[0], playerImpact[1])
-          const ki = 1 - Math.exp(-dt * (slowing ? PLAYER_IMPACT_FALL : PLAYER_SPEED_FOLLOW))
-          playerImpact = [playerImpact[0] + (playerVelocity[0] - playerImpact[0]) * ki, playerImpact[1] + (playerVelocity[1] - playerImpact[1]) * ki]
-        }
-        lastPlayer = { x: player.x, z: player.z }
-        flow.setExternal({ x: player.x, z: player.z, vx: playerVelocity[0], vz: playerVelocity[1], yaw: player.yaw, mass: player.mass, radius: player.radius, skin: PLAYER_SKIN, impact: playerImpact, ...(playerThrown && clock - playerThrown.since < playerThrown.fall.seconds ? { toppling: { fall: playerThrown.fall, at: clock - playerThrown.since, from: playerThrown.from, generation: playerThrown.generation } } : {}) })
+        playerSpeed.step(player.x, player.z, dt)
+        flow.setExternal({ x: player.x, z: player.z, vx: playerSpeed.velocity[0], vz: playerSpeed.velocity[1], yaw: player.yaw, mass: player.mass, radius: player.radius, skin: PLAYER_SKIN, impact: playerSpeed.impact, ...(playerThrown && clock - playerThrown.since < playerThrown.fall.seconds ? { toppling: { fall: playerThrown.fall, at: clock - playerThrown.since, from: playerThrown.from, generation: playerThrown.generation } } : {}) })
       } else flow.setExternal(null)
       const f0 = performance.now()
       const made = flow.step(dt)
