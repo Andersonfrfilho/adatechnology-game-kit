@@ -165,6 +165,7 @@ export const restoreState = (w: JoltWorldHost, data: Uint8Array): boolean => {
   w.clearIgnored()
   for (let n = next(); n > 0; n--) w.addIgnoredKey(next())
   w.rollers.clear()
+  w.feet.clear()
   for (let n = next(); n > 0; n--) {
     const key = next()
     const coefficient = nextFloat()

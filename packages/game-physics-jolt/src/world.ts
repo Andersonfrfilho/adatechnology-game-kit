@@ -169,6 +169,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   stepCount = 0
   /** Bodies with rolling resistance (`BodyDesc.rolling`), by body key. */
   readonly rollers = new Map<number, Rolling>()
+  /** The lowest contact point of each rolling body in the step it was recorded, by body key (`roll` turns it about it). */
+  readonly feet = new Map<number, { x: number; y: number; z: number; rx: number; ry: number; rz: number; step: number; on: number }>()
   /** The bodies the kit asked to be swept (`BodyDesc.continuous`), by body key, and whether Jolt sweeps them now: only while they touch nothing that moves (`settleSweeps`). */
   readonly sweepers = new Map<number, boolean>()
   /** The bodies that sleep by their own rule (`BodyDesc.sleep`), by body key. */
@@ -179,6 +181,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   readonly shortestTurnStep: number
   /** Jolt's share of an overlap it pushes out in a step (`perStep`), as the world was made with it. */
   private baumgarte = 0.2
+  /** How far (m) a shape's default rounding may leave its sharp faces past it: the penetration slop (`shapeSettings`). */
+  private roundingError = Infinity
   readonly gravity: number
 
   constructor(J: Jolt, desc: WorldDesc, threading: JoltThreading = SINGLE_THREAD, onDispose?: () => void) {
@@ -246,6 +250,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (desc.maxPushOut !== undefined) ps.mMaxPenetrationDistance = desc.maxPushOut
     this.system.SetPhysicsSettings(ps)
     this.baumgarte = ps.mBaumgarte
+    this.roundingError = ps.mPenetrationSlop
     this.v2 = new J.Vec3(0, 0, 0)
     this.r1 = new J.RVec3(0, 0, 0)
     this.q1 = new J.Quat(0, 0, 0, 1)
@@ -281,7 +286,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
       held.AddRef()
       return held
     }
-    return centred ? makeCentredShape(this.J, this.v2, shape, hulls) : makeShape(this.J, this.v2, shape, hulls)
+    return centred ? makeCentredShape(this.J, this.v2, shape, hulls, this.roundingError) : makeShape(this.J, this.v2, shape, hulls, this.roundingError)
   }
 
   // Bodies ------------------------------------------------------------------------------------------------------------------------------
@@ -509,6 +514,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.partners.delete(id)
     this.points.delete(id)
     this.rollers.delete(id)
+    this.feet.delete(id)
     this.sweepers.delete(id)
     this.earlySleepers.delete(id)
     this.standIns.get(id)?.dispose()

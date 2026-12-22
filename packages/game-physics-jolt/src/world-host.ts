@@ -94,6 +94,8 @@ export interface JoltWorldHost {
   readonly points: Map<number, { xyz: Float32Array; n: number; step: number }>
   stepCount: number
   readonly rollers: Map<number, Rolling>
+  /** The lowest contact point of each rolling body in the step it was recorded (its foot: what `roll` turns it about), by body key. */
+  readonly feet: Map<number, { x: number; y: number; z: number; rx: number; ry: number; rz: number; step: number; on: number }>
   /** The bodies the kit asked to be swept, by body key, and whether Jolt sweeps them now (`settleSweeps`). */
   readonly sweepers: Map<number, boolean>
   /** The bodies that sleep by their own rule (`BodyDesc.sleep`), by body key. */

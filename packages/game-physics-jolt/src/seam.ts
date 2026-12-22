@@ -6,8 +6,6 @@ import type { BodyEntry } from './entries'
 
 /** How far (m) under the top face of a slab a contact still counts as on its lip, and from an edge a contact still counts as on it. */
 const LIP_BAND = 0.01
-/** Under this vertical share of the penetration axis a contact is the slab's side, not its top. */
-const TOP_AXIS = 0.9
 /** How far (m) apart two slab tops may be and still be one surface; how far (m) past an edge the neighbour is looked for. */
 const COPLANAR = 0.001
 const PROBE = 0.005
@@ -94,19 +92,35 @@ export class SlabIndex {
 }
 
 /**
- * A ghost contact: a contact on an inner edge of the ground, the edge two level tiles share, whose penetration axis leans away from the vertical because the engine reads it
- * from the body's core and the edge. A body rolling over the seam is pushed back as if it had hit a step. The real contact is the neighbour slab's, so this one is dropped;
- * the contact on a top face, on the outer edge of the ground, on a corner with no neighbour or against a slab at another height is never touched.
+ * A contact on an inner edge of the ground, the edge two level tiles share, is a contact with the ground's top face, as Jolt makes a contact on a mesh's inner edge one on
+ * the face (its active edges). The engine reads a body near that edge against the edge itself (the body's core to the edge), so the contact's axis leans and its points are
+ * the edge's: a can rolling over the seam was pushed up and back by the slab ahead as by a step (it hopped 7 mm), and a bed's rail lying on the seam rocked between the two.
+ * The ground there is one flat floor:
+ * - the body's point of the contact past this slab's edge is over the neighbour, which holds it up there with its own contact: this one is dropped;
+ * - over this slab, the contact is turned into the face's: its axis the face's normal, its point on the slab the one right under the body's point, its depth the body's
+ *   point under the top (negative: the gap). The contact is that one point (its faces cleared, the manifold is not clipped from faces found for the leaning axis).
+ * The contact on a top face, on the outer edge of the ground, on a corner with no neighbour, under the lip or against a slab at another height is never touched.
+ * Whether the contact is dropped.
  */
-export const isSeamContact = (J: typeof JoltNS, index: SlabIndex, slab: BodyEntry, slabIsFirst: boolean, baseOffset: number, collision: number): boolean => {
+export const seamContactDropped = (J: typeof JoltNS, index: SlabIndex, slab: BodyEntry, slabIsFirst: boolean, baseOffset: number, collision: number): boolean => {
   const result = J.wrapPointer(collision, J.CollideShapeResult)
   const axis = result.mPenetrationAxis
-  const length = Math.hypot(axis.GetX(), axis.GetY(), axis.GetZ())
-  if (length < 1e-9 || Math.abs(axis.GetY()) / length >= TOP_AXIS) return false
-  const point = slabIsFirst ? result.mContactPointOn1 : result.mContactPointOn2
+  if (axis.GetX() === 0 && axis.GetZ() === 0) return false
   const heap = J.HEAPF32
   const base = baseOffset >> 2
-  const top = (slab.slab as Slab).top
-  if (point.GetY() + (heap[base + 1] as number) <= top - LIP_BAND) return false
-  return index.onSharedEdge(slab, point.GetX() + (heap[base] as number), point.GetZ() + (heap[base + 2] as number))
+  const bx = heap[base] as number, by = heap[base + 1] as number, bz = heap[base + 2] as number
+  const point = slabIsFirst ? result.mContactPointOn1 : result.mContactPointOn2
+  const s = slab.slab as Slab
+  if (point.GetY() + by <= s.top - LIP_BAND) return false
+  if (!index.onSharedEdge(slab, point.GetX() + bx, point.GetZ() + bz)) return false
+  const own = slabIsFirst ? result.mContactPointOn2 : result.mContactPointOn1
+  const x = own.GetX() + bx, z = own.GetZ() + bz
+  if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) return true
+  // the axis moves shape 2 out of shape 1: up when the slab is shape 1, down when it is shape 2
+  axis.Set(0, slabIsFirst ? 1 : -1, 0)
+  point.Set(own.GetX(), s.top - by, own.GetZ())
+  result.mPenetrationDepth = s.top - (own.GetY() + by)
+  result.mShape1Face.clear()
+  result.mShape2Face.clear()
+  return false
 }

@@ -144,9 +144,36 @@ export const roll = (w: JoltWorldHost, dt: number): void => {
     surface.rolling = rolling.coefficient
     surface.damping = 0
     w.partners.get(key)?.forEach(softest)
-    const impulse = rollingImpulse({ spin, per, mass: 1 / e.invMass, gravity: w.gravity, coefficient: surface.rolling, radius: rolling.radius, damping: (rolling.damping ?? 0) + surface.damping, dt })
-    w.v2.Set((-wx / spin) * impulse, (-wy / spin) * impulse, (-wz / spin) * impulse)
+    const mass = 1 / e.invMass
+    const damping = (rolling.damping ?? 0) + surface.damping
+    const foot = w.feet.get(key)
+    if (!foot || foot.step !== w.stepCount) {
+      // no contact point of its own this step (touching only through a sleeping partner): about the centre
+      const impulse = rollingImpulse({ spin, per, mass, gravity: w.gravity, coefficient: surface.rolling, radius: rolling.radius, damping, dt })
+      w.v2.Set((-wx / spin) * impulse, (-wy / spin) * impulse, (-wz / spin) * impulse)
+      w.bi.AddAngularImpulse(e.id, w.v2)
+      continue
+    }
+    // Coulomb: the moment C_rr m g r against the spin, through the centre; the contact's friction turns it into the moment about the foot, as on a rolling body
+    const coulomb = rollingImpulse({ spin, per, mass, gravity: w.gravity, coefficient: surface.rolling, radius: rolling.radius, damping: 0, dt })
+    // the damping (a share of the spin per second, `Material.rollingDamping`) slows the turning about the foot, the lowest contact point: the spin `dw` it takes and,
+    // with it, the centre's speed about the foot, dw (n x r), r from the foot to the centre as the contact found them (the inertia about the foot, I + m r^2, parallel axes). Taken from the
+    // spin alone, the contact gave the m r^2 part back: a solid can kept a third of its damping, a piece rocking high over its foot next to nothing.
+    const dw = (spin - coulomb * per) * (1 - Math.exp(-damping * dt))
+    const take = coulomb + dw / per
+    w.v2.Set((-wx / spin) * take, (-wy / spin) * take, (-wz / spin) * take)
     w.bi.AddAngularImpulse(e.id, w.v2)
+    const rx = foot.rx, ry = foot.ry, rz = foot.rz
+    const k = (-dw * mass) / spin
+    w.v2.Set(k * (wy * rz - wz * ry), k * (wz * rx - wx * rz), k * (wx * ry - wy * rx))
+    w.bi.AddImpulse(e.id, w.v2)
+    // what it rolls on takes the opposite push at the foot (a can rolling on a can in the air: the pair keeps its momentum)
+    const under = w.bodies.get(foot.on)
+    if (under && under.invMass > 0) {
+      w.v2.Set(-w.v2.GetX(), -w.v2.GetY(), -w.v2.GetZ())
+      w.r1.Set(foot.x, foot.y, foot.z)
+      w.bi.AddImpulse(under.id, w.v2, w.r1)
+    }
   }
   surface.world = null
 }
