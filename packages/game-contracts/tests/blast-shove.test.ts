@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { blastShove, DEFAULT_BLAST_SHOVE } from '../src'
+import { blastDirection, blastShove, DEFAULT_BLAST_SHOVE } from '../src'
 
 const BLAST = { point: [0, 0, 0] as [number, number, number], energy: 200_000, radius: 14 }
 const dist = (x: number): number => Math.hypot(x, 0.2)
@@ -64,5 +64,27 @@ describe('blastShove of a target that shows an area to the wave', () => {
     expect(shovel(0.08, 4)!.speed).toBeCloseTo(shovel(0.08)!.speed / 2, 6)
     expect(blastShove(grenade, { position: [0.8, 0, 0], mass: 2, area: 0.08 }, { coupling: 0.5 })!.speed).toBeCloseTo(shovel(0.08)!.speed, 6)
     expect(blastShove(grenade, { position: [0.8, 0, 0], mass: 2, area: 0.08 }, { maxSpeed: 3 })!.speed).toBe(3)
+  })
+})
+
+describe('a thing resting on its ground', () => {
+  const chair = (point: [number, number, number], options = {}) => blastShove({ point, energy: 0, radius: 20, tnt: 2 }, { position: [1.5, 0.4, 0], mass: 8, area: 0.3, ground: 0 }, { lift: 0, ...options })
+
+  it('a charge above it pushes it along the ground, never into it: the share that goes down is the ground\'s', () => {
+    const over = chair([0, 2, 0])!
+    expect(over.direction[1]).toBe(0)
+    expect(Math.hypot(...over.direction)).toBeCloseTo(1, 12)
+    const free = blastShove({ point: [0, 2, 0], energy: 0, radius: 20, tnt: 2 }, { position: [1.5, 0.4, 0], mass: 8, area: 0.3 }, { lift: 0 })!
+    expect(over.speed).toBeLessThan(free.speed)
+    const wave = blastDirection(2, [0, 2, 0], [1.5, 0.4, 0], 0)
+    expect(wave[1]).toBeLessThan(0)
+    expect(over.speed).toBeCloseTo(free.speed * Math.hypot(wave[0], wave[2]), 9)
+  })
+
+  it('the ground under it reflects as much as the options say', () => {
+    const flat = chair([0, 0.4, 0], { groundReflection: 0 })!
+    expect(flat.direction[1]).toBeCloseTo(0, 12)
+    expect(chair([0, 0.4, 0])!.direction[1]).toBeGreaterThan(0.05)
+    expect(DEFAULT_BLAST_SHOVE.groundReflection).toBe(0.8)
   })
 })

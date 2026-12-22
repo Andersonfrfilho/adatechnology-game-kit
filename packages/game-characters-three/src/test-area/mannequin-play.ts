@@ -2224,6 +2224,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const clip = playerSteps?.clip(id) ?? null
     if (clip && playerShoveLayer) me.setStumble(stumbleSourceOf(me.skeleton, clip, recovery, playerShoveLayer))
     playerStumble = { steps: outcome.steps, t: 0, end: recovery.end }
+    push.took?.(plan.duration)
     options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: Math.hypot(plan.pelvis.shift[0], plan.pelvis.shift[1]), seconds: plan.duration, strength: Math.min(1, outcome.ratio) })
     return 'stagger'
   }
