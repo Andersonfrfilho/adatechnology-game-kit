@@ -16,8 +16,8 @@ const wallModule = (from: number): TestableModule<ScenarioContext> => ({
 })
 
 describe('a module moves the player over the floor', () => {
-  /** How far (m) the player goes when a module moves it 1 cm a frame for a second, a wall `wallAt` metres ahead or a walker of a street standing `walkerAt` metres ahead (none left out). */
-  const push = async (from: number, wallAt?: number, walkerAt?: number): Promise<number> => {
+  /** How far (m) the player goes when a module moves it `step` a frame for `steps` frames (1 cm, a second), as it is right after the last one, a wall `wallAt` metres ahead or a walker of a street standing `walkerAt` metres ahead (none left out). */
+  const push = async (from: number, wallAt?: number, walkerAt?: number, { steps = 60, step = 0.01 } = {}): Promise<number> => {
     const world = (await createJoltEngine()).createWorld({ ...KIT_WORLD })
     const room = makeRoom({ physics: createPhysicsLoop(world) })
     try {
@@ -25,9 +25,9 @@ describe('a module moves the player over the floor', () => {
       room.look([from, 1.6, 0], [from, 1.6, -3])
       room.update(1 / 60)
       if (walkerAt !== undefined) world.createCharacter({ position: [from + walkerAt, 0, 0], radius: 0.25, halfHeight: 0.6, mass: 75, strength: 400, shadow: 'character' })
-      for (let f = 0; f < 60; f++) {
-        room.viewControl.moveBy(0.01, 0)
-        room.update(1 / 60)
+      for (let f = 0; f < steps; f++) {
+        if (f > 0) room.update(1 / 60)
+        room.viewControl.moveBy(step, 0)
       }
       return room.playerPosition[0] - from
     } finally {
@@ -44,10 +44,12 @@ describe('a module moves the player over the floor', () => {
   }, 60_000)
 
   it('stops at a walker of the street, never put inside it; already against one it still goes away', async () => {
-    // the shoulders touch at 0.8 - 0.25 - 0.3 m
-    const stopped = await push(0, undefined, 0.8)
-    expect(stopped).toBeGreaterThan(0.15)
-    expect(stopped).toBeLessThan(0.26)
+    // the shoulders touch at 0.8 - 0.25 - 0.3 m; one long step (a slow frame) is not mended by the engine's own sweep of the frames after it
+    for (const long of [{ steps: 1, step: 0.4 }, { steps: 60, step: 0.01 }]) {
+      const stopped = await push(0, undefined, 0.8, long)
+      expect(stopped).toBeGreaterThan(0.15)
+      expect(stopped).toBeLessThan(0.26)
+    }
     expect(await push(0, undefined, -0.4)).toBeGreaterThan(0.55)
   }, 60_000)
 })
