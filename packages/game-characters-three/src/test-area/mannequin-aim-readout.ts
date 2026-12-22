@@ -22,10 +22,12 @@ export type AimReadout = {
   hide(): void
 }
 
-/** Chosen: the reach of the reading from the shoulder (metres, a long arm with a short blade) and its opening to each side (degrees). */
-const READ_REACH = 1.2
+/** Chosen: the reach of the reading from the shoulder (metres: down to the feet of a body at arm's length, which a kick reaches from the hip) and its opening to each side (degrees). */
+const READ_REACH = 1.6
 const READ_OPENING = 60
 const DOT_RADIUS = 0.014
+/** The dot is this much larger in third person, seen from about four metres. */
+const THIRD_DOT = 3
 const DOT_DIRECT = 0x4dff88
 const DOT_NEAR = 0xffb84d
 
@@ -89,11 +91,15 @@ export const createAimReadout = (locale: Locale, host: () => ModuleHost | null):
         look[c] = -camera[8 + c]!
       }
       const player = at.player()
+      const target = player.cameraMode === 'third' ? at.aimTarget?.() : null
       shoulder ??= new THREE.Vector3()
       avatar.mannequin.nodes.get('shoulderR')?.getWorldPosition(shoulder)
       origin[0] = shoulder.x
       origin[1] = shoulder.y
       origin[2] = shoulder.z
+      // in third person the aim leaves the eye for the point of the world the crosshair is on, as the room's shots do: the shoulder camera stands to the side, and its own line never meets a body
+      // nearer to the player than that
+      if (target) for (let c = 0; c < 3; c++) look[c] = target[c]! - eye[c]!
       bodies.length = 0
       for (const list of [others, pair]) for (const { skeleton, posed, place } of list) bodies.push({ skeleton, posed, frame: { x: place.x, y: 0, z: place.z, yaw: place.yaw } })
       // the room's player looks along (-sin yaw, -cos yaw)
@@ -108,6 +114,7 @@ export const createAimReadout = (locale: Locale, host: () => ModuleHost | null):
       dot.visible = picked !== null
       if (!picked) return
       dot.position.set(picked.point[0]!, picked.point[1]!, picked.point[2]!)
+      dot.scale.setScalar(target ? THIRD_DOT : 1)
       dot.material.color.setHex(picked.direct ? DOT_DIRECT : DOT_NEAR)
     },
     hide() {

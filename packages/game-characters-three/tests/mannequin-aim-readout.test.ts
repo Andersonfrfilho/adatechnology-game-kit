@@ -32,6 +32,13 @@ describe('the reading of the aim', () => {
     expect(dot.position.z).toBeLessThan(-0.6)
     expect(dot.position.y).toBeGreaterThan(1.15)
     expect(dot.position.y).toBeLessThan(1.35)
+    // in third person the aim goes from the eye to the point the crosshair is on: here past the body to the right of the one before the eye
+    const third = { THREE, scene, camera, player: () => ({ yaw: 0, cameraMode: 'third' }), aimTarget: () => [3, -0.35, -4] } as unknown as ModuleHost
+    const beside = createAimReadout('pt-BR', () => third)
+    beside.show(avatar, [body, { ...body, place: { x: 0.65, z: -0.8, yaw: 0 } }], [])
+    const dots = scene.children.filter((child) => child.name === 'play-aim-contact')
+    expect(dots[1]!.position.x).toBeGreaterThan(0.4)
+    beside.hide()
     readout.show(avatar, [{ ...body, place: { x: 0, z: -4, yaw: 0 } }], [])
     expect(dot.visible).toBe(false)
     readout.hide()
