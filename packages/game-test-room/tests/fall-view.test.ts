@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createFallView, FALL_PITCH_DOWN_MAX, FALL_PITCH_UP_MAX } from '../src/fall-view'
+import { createFallView, FALL_PITCH_DOWN_MAX, FALL_PITCH_UP_HEADLESS, FALL_PITCH_UP_MAX } from '../src/fall-view'
 
 const DEG = Math.PI / 180
 const FRAME = 1 / 60
@@ -29,7 +29,7 @@ describe('the first-person view of a fall', () => {
   // `FALL_TURN_RATE` in pitch and in roll at once: 1.67° each in a frame, 2.36° together
   it('never snaps: under 2.5 degrees a frame, the head turning at once', () => {
     for (const faceDown of [false, true]) expect(run(() => null, faceDown).turn).toBeLessThan(2.5)
-    expect(run(() => 90 * DEG).turn).toBeLessThan(8)
+    expect(run(() => 90 * DEG).turn).toBeLessThan(2.5)
   })
 
   it('never turns up past the limit, even lying on the back looking at the sky', () => {
@@ -38,6 +38,12 @@ describe('the first-person view of a fall', () => {
     expect(end).toBeGreaterThan(20)
     // the horizon stays on the screen: the turn up is under half the height of a 60° lens
     expect(highest).toBeLessThan(30)
+  })
+
+  it('keeps the old 60 degrees up for a body that does not say where its head faces: its trunk, not hidden, stays out of the view', () => {
+    const { end } = run(() => null)
+    expect(end).toBeGreaterThan(55)
+    expect(end).toBeLessThanOrEqual(FALL_PITCH_UP_HEADLESS / DEG + 1e-6)
   })
 
   it('goes further down than up: a face to the floor sees the floor', () => {

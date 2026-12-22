@@ -5,7 +5,7 @@ import type { Vec3 } from '@adatechnology/game-destruction'
 import type { BodyId, PhysicsServices } from '@adatechnology/game-physics'
 import type { Scheduler } from '@adatechnology/game-runtime'
 
-import { createFallView, FALL_PITCH_DOWN_MAX, FALL_PITCH_UP_MAX } from './fall-view'
+import { createFallView, FALL_PITCH_DOWN_MAX, FALL_PITCH_UP_HEADLESS, FALL_PITCH_UP_MAX } from './fall-view'
 import { directionFactorOf } from './avatar'
 import type { RoomAvatarGaits, RoomAvatarProne } from './avatar'
 import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED } from './locomotion'
@@ -401,7 +401,10 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     }
     let next = pitch - dy * LOOK
     // falling, the mouse does not take the view past the fall's limits (from past them already it only comes back)
-    if (fallNow > 0) next = Math.max(Math.min(pitch, -FALL_PITCH_DOWN_MAX - fallView.pitch), Math.min(Math.max(pitch, FALL_PITCH_UP_MAX - fallView.pitch), next))
+    if (fallNow > 0) {
+      const up = fallState.head === null ? FALL_PITCH_UP_HEADLESS : FALL_PITCH_UP_MAX
+      next = Math.max(Math.min(pitch, -FALL_PITCH_DOWN_MAX - fallView.pitch), Math.min(Math.max(pitch, up - fallView.pitch), next))
+    }
     pitch = Math.max(lookLimit?.pitchMin ?? pitchLow, Math.min(lookLimit?.pitchMax ?? pitchHigh, next))
   }
   const onLockChange = (): void => {
