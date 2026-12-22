@@ -797,6 +797,8 @@ export interface TestRoom {
    * second), the edge of the screen flashes, the body plays its hit reaction (`RoomAvatar.hitBy`, in both views), and it is counted (`playerHits`) and logged.
    */
   strikePlayer(hit: RoomBodyHit): void
+  /** The body sounds asked for (swings, hits, jumps, falls), oldest first, the last 64: what the checks count. */
+  readonly bodySoundsPlayed: readonly string[]
   /** The blows the player's body took (`strikePlayer`), the last one, and the jolt of the view now (degrees). */
   readonly playerHits: { readonly count: number; readonly last: RoomBodyHit | null; readonly jolt: number }
   /**
