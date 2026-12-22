@@ -5,7 +5,6 @@ import type { BodyDesc, BodyId, JointId, Rolling, SensorEvent, ShapeDesc } from 
 import type { Contacts } from './contact-rows'
 import type { Jolt } from './constants'
 import type { EarlySleeper } from './early-sleep'
-import type { HullSet } from './hull-cache'
 import type { RagdollCache } from './ragdoll-cache'
 import type { SlabIndex } from './seam'
 import type { BodyEntry, JointEntry, JoltCharacter, RagdollEntry, VehicleEntry, WatchedContacts } from './entries'
@@ -100,8 +99,7 @@ export interface JoltWorldHost {
   /** The bodies that sleep by their own rule (`BodyDesc.sleep`), by body key. */
   readonly earlySleepers: Map<number, EarlySleeper>
   readonly gravity: number
-  /** `moving`: a compound's box children are exact (`shapeSettings`); `exact`: so is the shape itself, a child of a moving compound. */
-  makeShape(shape: ShapeDesc, centred?: boolean, hulls?: HullSet, moving?: boolean, exact?: boolean): JoltNS.Shape
+  makeShape(shape: ShapeDesc, centred?: boolean): JoltNS.Shape
   createBody(desc: BodyDesc): BodyId
   removeBody(id: BodyId): void
   forget(id: number): void

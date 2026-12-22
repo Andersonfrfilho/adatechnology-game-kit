@@ -6,24 +6,14 @@ import { HEIGHT_BLOCK, NO_COLLISION, NO_TAG } from './constants'
 import type { Jolt } from './constants'
 import type { HullSet } from './hull-cache'
 
-/**
- * Jolt's settings for a shape of the contract; `scratch` is a vector the caller owns and reuses. `exact`: a box with square edges (no convex radius, unless the shape
- * gives one); `moving`: a compound's box children are exact, its body being one that moves.
- *
- * Jolt finds a contact on the rounded shape but takes the contact's points from the sharp face it clips (`GetSupportingFace`): a corner rounded by r lies r (sqrt 3 - 1)
- * under the rounded surface. A body of one shape rests only on a face, where the two agree (and the rounding carries it over a seam of the ground as over one floor). A
- * moving compound is held up by its other children, so a child's corner or edge can be what it rests on (a broken branch on two twigs and a corner of its foliage). Rounded
- * by 5 cm, that corner met the ground 3.7 cm deep each time it touched: the solver pushed it out (raised the piece, energy from nothing), the rounded corner then no longer
- * touched, the piece fell back, and it rocked and walked for good. Its boxes are made exact, the shape the contact is found on the one its points are taken from (a
- * cylinder's side is exact as it is: only its rim is rounded).
- */
-export const shapeSettings = (J: Jolt, scratch: JoltNS.Vec3, shape: ShapeDesc, hulls?: HullSet, exact = false, moving = false): JoltNS.ShapeSettings => {
+/** Jolt's settings for a shape of the contract; `scratch` is a vector the caller owns and reuses. */
+export const shapeSettings = (J: Jolt, scratch: JoltNS.Vec3, shape: ShapeDesc, hulls?: HullSet): JoltNS.ShapeSettings => {
   switch (shape.kind) {
     case 'box': {
       const smallest = Math.min(shape.half[0], shape.half[1], shape.half[2])
       scratch.Set(shape.half[0], shape.half[1], shape.half[2])
       // the convex radius rounds the edges; kept under a fifth of the thinnest half so a 4 cm plate stays a plate
-      return new J.BoxShapeSettings(scratch, shape.convexRadius ?? (exact ? 0 : Math.min(0.05, smallest * 0.2)))
+      return new J.BoxShapeSettings(scratch, shape.convexRadius ?? Math.min(0.05, smallest * 0.2))
     }
     case 'sphere':
       return new J.SphereShapeSettings(shape.radius)
@@ -52,7 +42,7 @@ export const shapeSettings = (J: Jolt, scratch: JoltNS.Vec3, shape: ShapeDesc, h
           addReusedHull(J, scratch, s, child, hulls)
           continue
         }
-        const inner = shapeSettings(J, scratch, child.shape, undefined, moving)
+        const inner = shapeSettings(J, scratch, child.shape)
         // a compound answers a sub-shape's user data with its inner shape's own (the one given to `AddShape` is read back through `GetCompoundUserData`)
         inner.mUserData = (child.tag ?? -1) >>> 0
         const r = child.rotation ?? [0, 0, 0, 1]
@@ -126,9 +116,9 @@ const heightFieldSettings = (J: Jolt, shape: Extract<ShapeDesc, { kind: 'heightf
   return s
 }
 
-/** A shape made from its settings, with one reference the caller owns (`Release` it once a body took its own); `exact` and `moving` as `shapeSettings`'s. */
-export const makeShape = (J: Jolt, scratch: JoltNS.Vec3, shape: ShapeDesc, hulls?: HullSet, exact = false, moving = false): JoltNS.Shape => {
-  const settings = shapeSettings(J, scratch, shape, hulls, exact, moving)
+/** A shape made from its settings, with one reference the caller owns (`Release` it once a body took its own). */
+export const makeShape = (J: Jolt, scratch: JoltNS.Vec3, shape: ShapeDesc, hulls?: HullSet): JoltNS.Shape => {
+  const settings = shapeSettings(J, scratch, shape, hulls)
   // a plain shape answers its user data as the sub-shape's `tag`: all ones read back as -1 (`| 0`), "no part"
   settings.mUserData = NO_TAG
   const result = settings.Create()
@@ -146,15 +136,15 @@ export const makeShape = (J: Jolt, scratch: JoltNS.Vec3, shape: ShapeDesc, hulls
 }
 
 /** The shape with its centre of mass moved to the origin: Jolt takes a compound's centre of mass from its parts' volumes, the kit puts it where it measured it. */
-export const makeCentredShape = (J: Jolt, scratch: JoltNS.Vec3, shape: ShapeDesc, hulls?: HullSet, moving = false): JoltNS.Shape => {
-  const plain = makeShape(J, scratch, shape, hulls, false, moving)
+export const makeCentredShape = (J: Jolt, scratch: JoltNS.Vec3, shape: ShapeDesc, hulls?: HullSet): JoltNS.Shape => {
+  const plain = makeShape(J, scratch, shape, hulls)
   const centre = plain.GetCenterOfMass()
   const x = centre.GetX()
   const y = centre.GetY()
   const z = centre.GetZ()
   if (Math.hypot(x, y, z) < 1e-5) return plain
   plain.Release()
-  const inner = shapeSettings(J, scratch, shape, hulls, false, moving)
+  const inner = shapeSettings(J, scratch, shape, hulls)
   inner.mUserData = NO_TAG
   const offset = new J.Vec3(-x, -y, -z)
   const settings = new J.OffsetCenterOfMassShapeSettings(offset, inner)

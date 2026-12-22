@@ -104,8 +104,7 @@ export const setChildShape = (w: JoltWorldHost, id: BodyId, child: number, shape
     const q = sub.GetRotation()
     const rotation = pose?.rotation ?? ([q.GetX(), q.GetY(), q.GetZ(), q.GetW()] as const)
     const tag = sub.mUserData
-    // a child of a moving compound is exact, as `shapeSettings` makes them
-    const made = w.makeShape(shape, false, undefined, false, e.invMass > 0)
+    const made = w.makeShape(shape)
     made.SetUserData(tag)
     w.v1.Set(position[0], position[1], position[2])
     w.q1.Set(rotation[0], rotation[1], rotation[2], rotation[3])
@@ -126,7 +125,7 @@ export const addChildShape = (w: JoltWorldHost, id: BodyId, shape: ShapeDesc, po
   const mutable = mutableOf(w, id, e)
   const handle = e.nextHandle as number
   e.nextHandle = handle + 1
-  const made = w.makeShape(shape, false, undefined, false, e.invMass > 0)
+  const made = w.makeShape(shape)
   // a compound answers a child's tag with its inner shape's own user data (as `shapeSettings` gives a tagged child)
   made.SetUserData(tag >>> 0)
   const rotation = pose.rotation ?? [0, 0, 0, 1]
