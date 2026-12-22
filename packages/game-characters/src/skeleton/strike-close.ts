@@ -40,7 +40,7 @@ export type CloseStrikeConfig = {
   readonly unfoldRate: number
 }
 
-export const CLOSE_STRIKE_DEFAULTS: CloseStrikeConfig = { shortFrom: 0.95, shortFull: 0.7, shortForce: 0.4, shortLoad: 0.16, shortLeast: 0.45, shortTurnBack: 40, shortTurnHit: 20, shortTurnRate: 500, foldRate: 20, strikeFoldRate: 25, unfoldRate: 2, armFold: 0.5, nearArms: 1.8 }
+export const CLOSE_STRIKE_DEFAULTS: CloseStrikeConfig = { shortFrom: 0.95, shortFull: 0.7, shortForce: 0.4, shortLoad: 0.16, shortLeast: 0.45, shortTurnBack: 40, shortTurnHit: 20, shortTurnRate: 500, foldRate: 25, strikeFoldRate: 40, unfoldRate: 2, armFold: 0.5, nearArms: 1.8 }
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x))
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)

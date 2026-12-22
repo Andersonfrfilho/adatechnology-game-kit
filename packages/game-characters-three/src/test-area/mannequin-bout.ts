@@ -239,7 +239,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       kickLayer: pure.createKickReactionLayer(skeleton),
       arms: pure.createFightArms(skeleton),
       clearance: pure.createArmClearance(skeleton),
-      solid: [{ skeleton, posed, x: 0, y: 0, z: 0, yaw: 0, arms: i === 1 }],
+      solid: [{ skeleton, posed, x: 0, y: 0, z: 0, yaw: 0, arms: false }],
       shell: pure.interaction.bodyShellOf(skeleton),
       guardPose: null,
       lowPose: null,
@@ -489,7 +489,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     if (corner.attack) aim(corner, other, dt)
     else corner.arms.settle(shown, corner.fight.weight, dt)
     const { x, z, yaw } = other.who.place
-    solidOf(other.solid[0], other.who.skeleton, other.posed, x, 0, z, yaw, other.solid[0].arms)
+    solidOf(other.solid[0], other.who.skeleton, other.posed, x, 0, z, yaw, corner === corners?.[0] && !other.attack)
     corner.clearance.clear(shown, true, place, other.solid, other.down ? 0 : 1, corner.attack?.hand ?? 'L', dt)
     pure.poseSkeleton(skeleton, shown, corner.posed)
     const mannequin = corner.who.mannequin
