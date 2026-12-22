@@ -4241,6 +4241,20 @@ class Renderer implements DestructionRenderer {
     return out.length > 0 ? { floor, points: out } : null
   }
 
+  /**
+   * The height of what a body of `half` extents turned by `q`, its centre at `c`, rests on: the ground, a fixed top or a piece (not `objectId` itself) within `BROKEN_GAP` under
+   * its lowest point, read under its centre; undefined when it is in the air. A blast's shove reads it as the ground that reflects the wave and takes what goes down (`blastShove`).
+   */
+  private supportUnder(objectId: string, c: { x: number; y: number; z: number }, half: readonly number[], q: { x: number; y: number; z: number; w: number }): number | undefined {
+    // the vertical row of the rotation: how far the box reaches down from its centre
+    const r0 = 2 * (q.x * q.y + q.w * q.z)
+    const r1 = 1 - 2 * (q.x * q.x + q.z * q.z)
+    const r2 = 2 * (q.y * q.z - q.w * q.x)
+    const low = c.y - (Math.abs(r0) * half[0]! + Math.abs(r1) * half[1]! + Math.abs(r2) * half[2]!)
+    const under = Math.max(this.groundAt(c.x, c.z), this.staticTopAtBut(objectId, c.x, c.z, low, BROKEN_GAP), this.pieceSys.topAt(c.x, c.z, low, BROKEN_GAP, objectId))
+    return under >= low - BROKEN_GAP ? under : undefined
+  }
+
   /** Whether the ground, a fixed top or a piece (not `objectId` itself) is within `BROKEN_GAP` under the point (x, z) of a foot at height `y`. */
   private holdsAt(objectId: string, x: number, z: number, y: number): boolean {
     return Math.max(this.groundAt(x, z), this.staticTopAtBut(objectId, x, z, y, BROKEN_GAP), this.pieceSys.topAt(x, z, y, BROKEN_GAP, objectId)) >= y - BROKEN_GAP
@@ -4790,7 +4804,12 @@ class Renderer implements DestructionRenderer {
       const distance = c.distanceTo(this.v2.set(p[0], p[1], p[2]))
       if (distance > ev.radius) return
       const area = this.waveArea(pc.objectId, pc.halfExtents, pc.root.quaternion, c, p)
-      const hit = blastShove({ point: p, energy, radius: ev.radius, reach: reachOf(pc.objectId, [c.x, c.y, c.z]) }, { position: [c.x, c.y, c.z], mass: pc.mass, ...(area !== undefined ? { area } : {}) }, this.o.blastShove)
+      const ground = this.supportUnder(pc.objectId, c, pc.halfExtents, pc.root.quaternion)
+      const hit = blastShove(
+        { point: p, energy, radius: ev.radius, reach: reachOf(pc.objectId, [c.x, c.y, c.z]) },
+        { position: [c.x, c.y, c.z], mass: pc.mass, ...(area !== undefined ? { area } : {}), ...(ground !== undefined ? { ground } : {}) },
+        this.o.blastShove,
+      )
       if (!hit) return
       const spread = Math.min(...pc.halfExtents)
       const momentum = hit.speed * pc.mass
@@ -4906,7 +4925,12 @@ class Renderer implements DestructionRenderer {
       const distance = world.distanceTo(this.v2.set(point[0], point[1], point[2]))
       if (distance > radius) continue
       const area = this.waveArea(b.id, half, b.root.quaternion, world, point)
-      const hit = blastShove({ point, energy, radius, reach: reachOf(b.id, [world.x, world.y, world.z]) }, { position: [world.x, world.y, world.z], mass, ...(area !== undefined ? { area } : {}) }, this.o.blastShove)
+      const ground = this.supportUnder(b.id, world, half, b.root.quaternion)
+      const hit = blastShove(
+        { point, energy, radius, reach: reachOf(b.id, [world.x, world.y, world.z]) },
+        { position: [world.x, world.y, world.z], mass, ...(area !== undefined ? { area } : {}), ...(ground !== undefined ? { ground } : {}) },
+        this.o.blastShove,
+      )
       // what orders them is the distance to the player when there is one, else to the blast
       const rank = focus ? Math.hypot(world.x - focus[0], world.y - focus[1], world.z - focus[2]) : distance
       if (hit) candidates.push({ b, world, half, mass, hit, size: 2 * Math.max(...half), distance: rank })
