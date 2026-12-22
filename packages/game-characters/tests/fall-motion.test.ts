@@ -238,7 +238,8 @@ describe('rise motion: the arms push', () => {
     return frames
   }
 
-  it.each(['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_forward'])('%s: a hand on the floor pushing for a good part of it, then the half kneel and up', (id) => {
+  // the rise from the seat goes up through a squat, never the half kneel or a roll onto the belly (owner, 2026-12-21: "o movimento lateral é deitar novamente"): `seat-rise.test.ts`
+  it.each(['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_left', 'shove_get_up_forward'])('%s: a hand on the floor pushing for a good part of it, then the half kneel and up', (id) => {
     const frames = riseFrames(id)
     const handDown = frames.filter((f) => Math.min(jointAt(f.posed, 'wristL')[1], jointAt(f.posed, 'wristR')[1]) < 0.1)
     // the wrist a hand's breadth over the floor: the palm on it
@@ -248,7 +249,7 @@ describe('rise motion: the arms push', () => {
     for (const f of frames) for (const part of ['wristL', 'wristR', 'ankleL', 'ankleR', 'toesL', 'toesR']) expect(jointAt(f.posed, part)[1], `${id} ${part} at ${f.t.toFixed(2)}`).toBeGreaterThan(-0.005)
   }, 120000)
 
-  it.each(['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_right', 'shove_get_up_forward'])('%s: every step up to the half kneel stays under its two ends (no pop up onto the feet, no ball rolled in the air, no hump as the foot comes forward)', (id) => {
+  it.each(['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_left', 'shove_get_up_right', 'shove_get_up_forward'])('%s: every step up to the half kneel stays under its two ends (no pop up onto the feet, no ball rolled in the air, no hump as the foot comes forward)', (id) => {
     const animation = animationOf(id)
     const knee = animation.keys.find((k) => !k.between && k.label === 'knee')!
     const frames = riseFrames(id)
@@ -268,7 +269,7 @@ describe('rise motion: the arms push', () => {
     }
   }, 120000)
 
-  it.each(['knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_right'])('%s: the roll onto the belly takes the shoulder and the hip over together, the legs long (not curled into a ball)', (id) => {
+  it.each(['knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_left', 'shove_get_up_right'])('%s: the roll onto the belly takes the shoulder and the hip over together, the legs long (not curled into a ball)', (id) => {
     const animation = animationOf(id)
     const ROLL: readonly string[] = ['supine_turn_l', 'roll_side_l', 'roll_side_r', 'prone_turn_l', 'prone_turn_r']
     const from = animation.keys.find((k) => !k.between && ROLL.includes(k.posture))!.t
