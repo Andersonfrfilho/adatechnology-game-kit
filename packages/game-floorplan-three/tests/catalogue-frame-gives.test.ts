@@ -146,13 +146,13 @@ describe('every piece of the catalogue that stands on the feet it has left is dr
         if (!was || was.length !== now.length) continue
         for (let i = 0; i < now.length; i++) down = Math.max(down, was[i]! - now[i]!)
       }
-      seen.push(type)
       const lean = THREE.MathUtils.radToDeg(new THREE.Vector3(0, 1, 0).angleTo(new THREE.Vector3(0, 1, 0).transformDirection(root.matrixWorld)))
       if (GOES_OVER.has(type)) {
         if (lean < OVER || down > 1e-3) wrong.push(`${type}: goes over and is drawn straight, leans ${lean.toFixed(1)} degrees, drawn ${(down * 1000).toFixed(1)} mm down`)
         renderer.dispose?.()
         continue
       }
+      seen.push(type)
       if (down < most / 2 || down > most * 1.5 + 1e-3) wrong.push(`${type}: its frame says ${(most * 1000).toFixed(1)} mm down without ${foot}, drawn ${(down * 1000).toFixed(1)} mm`)
       renderer.dispose?.()
     }
