@@ -42,6 +42,24 @@ describe('up off the belly one leg first', () => {
     for (const id of ['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'shove_get_up_left', 'shove_get_up_right', pure.ground.tiredRiseIdOf('get_up', 'r', false), pure.ground.tiredRiseIdOf('get_up', 'l', true)]) expect(ids).toContain(id)
   })
 
+  it('a body that names its hand brings its strong knee off the belly first, firm or on one leg, whatever way it fell (`fallOf`)', () => {
+    const firm = new Set<string>()
+    for (const handedness of ['right', 'left'] as const)
+      for (const cause of ['shove', 'knockout', 'sweep'] as const)
+        for (let a = 0; a < 8; a++)
+          for (let seed = 1; seed <= 40; seed++) {
+            const direction = [Math.sin((a * Math.PI) / 4), Math.cos((a * Math.PI) / 4)] as const
+            const plan = pure.fallOf(MAN, { cause, direction, energy: 0.9, handedness }, seed, 'complete')
+            const rise = plan && RISES.find((r) => r.id === plan.up)
+            if (!rise) continue
+            if (plan.rise === 'firm') firm.add(rise.id)
+            const knee = rise.keys.find((k) => k.posture.startsWith('prone_knee_'))!.posture
+            expect(knee, `${handedness} ${cause} ${a} ${seed}: ${rise.id}`).toBe(handedness === 'right' ? 'prone_knee_r' : 'prone_knee_l')
+          }
+    // the firm forms among them: off the back, a side and a hip, and face down, both hands
+    for (const id of ['knockout_get_up_back', 'knockout_get_up_back_firm_r', 'shove_get_up_left', 'shove_get_up_left_firm_r', 'shove_get_up_right_firm_l', 'get_up', 'get_up_firm_r']) expect([...firm], id).toContain(id)
+  })
+
   it.each(RISES.map((a) => a.id))('%s: the leading knee passes 90 degrees before the other passes 45', (id) => {
     const animation = RISES.find((a) => a.id === id)!
     const lead = animation.keys.find((k) => k.posture.startsWith('prone_knee_'))!.posture.endsWith('_r') ? 'R' : 'L'
