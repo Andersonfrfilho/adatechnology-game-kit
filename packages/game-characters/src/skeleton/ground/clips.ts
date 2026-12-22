@@ -7,10 +7,11 @@ import { GROUND_POSTURES, GROUND_SOURCES, rollHeadClearanceOf } from './postures
 import type { GroundPostureId } from './postures'
 import type { GroundSequenceKey } from './sequence-key'
 import { CRAWL_HANDS_KNEES, CRAWL_PRONE, cycleKeysOf } from './crawl'
+import { contactOf, pointOf, rollShift } from './contact-roll'
 import type { CycleGait } from './crawl'
 import { TOUCH_BAND, declaredPose, meets, solveGroundKey, solveGroundPosture } from './solve'
 import type { GroundKeySpec, SolvedKey } from './solve'
-import { ELEMENT_STRIDE, GROUND_PARTS, centreInto, groundBody, groundVolumeOf, lowestPointOf, partHeights, partIndex, shiftBody } from './volume'
+import { ELEMENT_STRIDE, GROUND_PARTS, centreInto, groundBody, groundVolumeOf, partHeights, partIndex, shiftBody } from './volume'
 import type { GroundPart, GroundVolume } from './volume'
 
 type Names = Readonly<Record<'en' | 'pt-BR', string>>
@@ -712,50 +713,16 @@ const anchorOf = (volume: GroundVolume, posed: PosedSkeleton, elements: Int32Arr
  * of `skeleton-ground-side-roll.test.ts`: a point on the floor slides at most a millimetre over a log roll, 1.2 cm over a side roll, the toes as the body tips over them; 7.5 degrees let them slide 2.2 cm).
  */
 const ROLL_STEP = 5
+/** Where each pose of a turn over goes over the floor (`turnOver` in `groundKeysOf`): posed, and its own root in; the shift of that root out. */
+type TurnPlace = (posed: PosedSkeleton, root: readonly number[]) => [number, number]
+/** A body whose centre of mass is under this height (metres) lies on the floor: a turn between two such postures rolls over the floor (`turnOver` in `groundKeysOf`). */
+const TURN_LYING = 0.3
 /** How many degrees of the pelvis' turn a forward or backward roll goes between two of its in-between keys (`flexionRollKeys`). */
 const FLEXION_ROLL_STEP = 5
 /** What the in-betweens of a forward or backward roll may move to keep the head clear: the spine rounds, the arms push or tuck, the legs fold. */
 const ROLL_BETWEEN_FREE: readonly string[] = ['lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'knee.flexion', 'shoulder.flexion', 'elbow.flexion']
 /** The parts a rolling body may rest on between its keys (one contact: whichever is lowest). */
 const ROLL_SUPPORT: readonly GroundPart[] = ['handL', 'fingersL', 'handR', 'fingersR', 'ballL', 'ballR', 'toesL', 'toesR', 'upperArmL', 'upperArmR', 'trunk', 'pelvis', 'buttockL', 'buttockR']
-
-/** Rotates `v` by the unit quaternion at `q[o..o+3]` (x, y, z, w), or by its inverse, into `out`. */
-const rotateBy = (q: Float64Array, o: number, v: readonly number[], inverse: boolean, out: number[]): void => {
-  const s = inverse ? -1 : 1
-  const qx = s * q[o]!, qy = s * q[o + 1]!, qz = s * q[o + 2]!, qw = q[o + 3]!
-  const [x, y, z] = v as [number, number, number]
-  const tx = 2 * (qy * z - qz * y)
-  const ty = 2 * (qz * x - qx * z)
-  const tz = 2 * (qx * y - qy * x)
-  out[0] = x + qw * tx + qy * tz - qz * ty
-  out[1] = y + qw * ty + qz * tx - qx * tz
-  out[2] = z + qw * tz + qx * ty - qy * tx
-}
-
-/** The point of a posed body on the floor (the lowest point of its lowest element) as a point of the body: the joint that carries it and where it is in that joint's frame. */
-const contactOf = (volume: GroundVolume, posed: PosedSkeleton): { readonly joint: number; readonly local: readonly number[] } => {
-  let lowest = Infinity
-  let element = 0
-  for (let e = 0; e < volume.count; e++) {
-    const y = lowestPointOf(volume, posed, e, P, 0)
-    if (y < lowest) {
-      lowest = y
-      element = e
-    }
-  }
-  lowestPointOf(volume, posed, element, P, 0)
-  const joint = volume.elements[element * ELEMENT_STRIDE]!
-  const local = [0, 0, 0]
-  rotateBy(posed.orientation, joint * 4, [P[0]! - posed.position[joint * 3]!, P[1]! - posed.position[joint * 3 + 1]!, P[2]! - posed.position[joint * 3 + 2]!], true, local)
-  return { joint, local }
-}
-
-/** Where a point of the body (`contactOf`) is in a posed body, x and z. */
-const pointOf = (posed: PosedSkeleton, point: { readonly joint: number; readonly local: readonly number[] }): [number, number] => {
-  const out = [0, 0, 0]
-  rotateBy(posed.orientation, point.joint * 4, point.local, false, out)
-  return [posed.position[point.joint * 3]! + out[0]!, posed.position[point.joint * 3 + 2]! + out[2]!]
-}
 
 /**
  * The in-betweens of a forward or backward roll (the pelvis' flexion) between the postures `a` and `b` of a body (owner, 2026-12-20: "a cabeça encosta no chão no rolamento"), as `u` (0 at `a`, 1 at
@@ -921,6 +888,45 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
       const [dx, dz] = rollPlace({ ...between, variant: 0, met: true }, 'flexion')
       return { t: t0 + span * u, angles: between.angles, root: [between.root[0] + dx, between.root[1], between.root[2] + dz] as const, posture, holdUntil: 0, anchor: null, anchorAt: [0, 0] as const, through: true, between: true, dynamic: true }
     })
+  /**
+   * A turn over on the floor from the key before to `solved` (a dynamic step: a carried one keeps its balanced in-betweens and the contacts they hold), nothing held in place (a part held, the
+   * buttock of a hip rolled onto its side, keeps its own placing) and the body lying at both ends (its centre of mass under `TURN_LYING`): the body rolls over the parts it rests on (`rollShift`)
+   * instead of turning about its root (owner, 2026-12-22: "a forma que ele gira no chão, deslizando": off the back onto the belly what was on the floor slid 1.5 to 2.7 m, up to 8.4 cm a frame).
+   * Returns the placing of each pose of the turn in order (posed, and its own root): from the pose before it, without slipping. Null for any other transition.
+   */
+  const turnOver = (solved: Solved): TurnPlace | null => {
+    if (!previous || previous.height >= TURN_LYING) return null
+    centreOfMass(skeleton, solved.posed, COM)
+    if (COM[1]! >= TURN_LYING) return null
+    let before = previous.solved.posed
+    let x = previous.solved.root[0] + previous.dx
+    let z = previous.solved.root[2] + previous.dz
+    return (posed, root) => {
+      const [sx, sz] = rollShift(ground.volume, before, posed)
+      x += sx
+      z += sz
+      before = posed
+      return [x - root[0]!, z - root[2]!]
+    }
+  }
+  /** The in-betweens of a turn over (`turnOver`): the angles blend, one every `ROLL_STEP` degrees of the angle that moves most, each on the floor and placed by `turn`. */
+  const turnKeys = (solved: Solved, turn: TurnPlace, t0: number, span: number, posture: GroundPostureId): GroundSequenceKey[] => {
+    const from = previous!.solved.angles
+    const to = solved.angles
+    const names = [...new Set([...Object.keys(from), ...Object.keys(to)])]
+    const steps = Math.max(2, Math.ceil(Math.max(...names.map((n) => Math.abs((to[n] ?? 0) - (from[n] ?? 0)))) / ROLL_STEP))
+    const keys: GroundSequenceKey[] = []
+    for (let s = 1; s < steps; s++) {
+      const u = s / steps
+      const angles: Record<string, number> = {}
+      for (const name of names) angles[name] = (from[name] ?? 0) * (1 - u) + (to[name] ?? 0) * u
+      const posed = grounded(angles)
+      const root = [posed.angles[0]!, posed.angles[1]!, posed.angles[2]!]
+      const [dx, dz] = turn(posed, root)
+      keys.push({ t: t0 + span * u, angles, root: [root[0]! + dx, root[1]!, root[2]! + dz], posture, holdUntil: 0, anchor: null, anchorAt: [0, 0], through: true, between: true, dynamic: true })
+    }
+    return keys
+  }
   for (const k of keys) {
     const solved = ground.posture(k.posture)
     let anchor: Int32Array | null = null
@@ -932,6 +938,8 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
       anchorAt = [Q[0]! + previous.dx, Q[2]! + previous.dz]
     }
     const span = k.after * scale
+    const turn: TurnPlace | null = previous && span > 0 && k.dynamic && !k.carried && !anchor && !k.roll && !k.returns && previous.id !== k.posture ? turnOver(solved) : null
+    if (turn) out.push(...turnKeys(solved, turn, t, span, k.posture))
     if (previous && span > 0 && previous.id !== k.posture && (!k.dynamic || k.carried) && !k.roll) {
       // the balanced in-betweens, at even steps of the transition's progress; the body passes through them without stopping (`through`)
       let before: Solved | undefined = k.carried ? previous.solved : undefined
@@ -963,7 +971,7 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
       rolled = [roll.at[0] - solved.root[0], roll.at[1] - solved.root[2]]
     }
     if (previous && span > 0 && k.roll === 'flexion') out.push(...flexionRollKeys(solved, t, span, k.posture))
-    const [dx, dz]: [number, number] = k.returns && previous ? [at[0] - solved.root[0], at[1] - solved.root[2]] : rolled ? rolled : k.roll === 'flexion' && previous ? rollPlace(solved, k.roll) : place(solved, anchor, anchorAt)
+    const [dx, dz]: [number, number] = k.returns && previous ? [at[0] - solved.root[0], at[1] - solved.root[2]] : rolled ? rolled : k.roll === 'flexion' && previous ? rollPlace(solved, k.roll) : turn ? turn(solved.posed, solved.root) : place(solved, anchor, anchorAt)
     t += span
     const root = [solved.root[0] + dx, solved.root[1], solved.root[2] + dz] as const
     const holdUntil = t + (k.hold ?? 0) * scale

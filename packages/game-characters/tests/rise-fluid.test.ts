@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest'
+
+import { skeleton as pure } from '../src/index'
+
+/**
+ * A rise from the floor moves as a person does (owner, 2026-12-22: "a subida da queda está muito robotizada", "a forma que ele gira no chão, deslizando"). Played as `samplePose` plays the keys,
+ * the body stopped dead at every posture of a rise (10 to 15 stops, every joint arriving at once) and a body turning over on the floor turned about its root, everything on the floor sliding
+ * (1.5 to 2.7 m summed over the turn). As a body plays it (`createRiseMotion`), 120 frames a second, one adult man: it stops only where a posture is held, the head and the arms come after the
+ * hip, and what is on the floor in a turn rolls instead of sliding.
+ */
+const MAN = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1, muscularity: 'medium' }))
+const ground = pure.ground.groundOf(MAN)
+const V = ground.volume
+const HZ = 120
+const TRACK = ['pelvis', 'thoracic', 'head', 'wristL', 'wristR'].map((j) => MAN.index.get(j)! * 3)
+const RISES = ['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_forward', 'shove_get_up_left_tired_l', 'knockout_get_up_back_tired_r_wobble']
+const TURNS = ['knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_right']
+/** The postures a body turns over through on the floor. */
+const TURNING = ['supine_turn_l', 'roll_side_l', 'prone_turn_l', 'prone_turn_r']
+
+type Frame = { readonly t: number; readonly posed: pure.PosedSkeleton; readonly pose: Float64Array }
+const playOf = (id: string): { animation: pure.ground.GroundAnimation; compiled: pure.CompiledSequence; frames: Frame[]; duration: number } => {
+  const animation = pure.ground.groundAnimationsOf(MAN).find((a) => a.id === id)!
+  const compiled = pure.compileSequence(MAN, animation)
+  const motion = pure.createRiseMotion(MAN, compiled, animation)
+  const pose = pure.createPose(MAN)
+  const frames: Frame[] = []
+  for (let i = 0; i / HZ < motion.duration; i++) {
+    const at = motion.sample(i / HZ, pose)
+    const posed = pure.createPosedSkeleton(MAN)
+    pure.poseSkeleton(MAN, pose, posed, false)
+    pure.ground.placeGroundFrame(V, animation, at, posed)
+    frames.push({ t: i / HZ, posed, pose: Float64Array.from(pose) })
+  }
+  return { animation, compiled, frames, duration: motion.duration }
+}
+
+/** The points of the body on the floor in a frame (the lowest point of each element within 1.5 cm of it), as points of the body: the joint and where in its frame. */
+const P = new Float64Array(3)
+const rotate = (q: Float64Array, o: number, v: readonly number[], inverse: boolean): number[] => {
+  const s = inverse ? -1 : 1
+  const [qx, qy, qz, qw] = [s * q[o]!, s * q[o + 1]!, s * q[o + 2]!, q[o + 3]!]
+  const [x, y, z] = v as [number, number, number]
+  const [tx, ty, tz] = [2 * (qy * z - qz * y), 2 * (qz * x - qx * z), 2 * (qx * y - qy * x)]
+  return [x + qw * tx + qy * tz - qz * ty, y + qw * ty + qz * tx - qx * tz, z + qw * tz + qx * ty - qy * tx]
+}
+const onFloor = (posed: pure.PosedSkeleton): { joint: number; local: number[] }[] => {
+  const out: { joint: number; local: number[] }[] = []
+  for (let e = 0; e < V.count; e++) {
+    if (pure.ground.lowestPointOf(V, posed, e, P, 0) > 0.015) continue
+    const joint = V.elements[e * pure.ground.ELEMENT_STRIDE]!
+    out.push({ joint, local: rotate(posed.orientation, joint * 4, [P[0]! - posed.position[joint * 3]!, P[1]! - posed.position[joint * 3 + 1]!, P[2]! - posed.position[joint * 3 + 2]!], true) })
+  }
+  return out
+}
+const worldOf = (posed: pure.PosedSkeleton, point: { joint: number; local: number[] }): number[] => {
+  const o = rotate(posed.orientation, point.joint * 4, point.local, false)
+  return [posed.position[point.joint * 3]! + o[0]!, posed.position[point.joint * 3 + 1]! + o[1]!, posed.position[point.joint * 3 + 2]! + o[2]!]
+}
+
+describe('a rise moves as a person does', () => {
+  it.each(RISES)('%s: no stop-and-go (the body still only where a posture is held), and as long as the clip', (id) => {
+    const { animation, frames, duration } = playOf(id)
+    expect(duration).toBeCloseTo(animation.duration, 9)
+    const speeds = TRACK.map((j) => frames.map((f, i) => (i === 0 ? 0 : Math.hypot(f.posed.position[j]! - frames[i - 1]!.posed.position[j]!, f.posed.position[j + 1]! - frames[i - 1]!.posed.position[j + 1]!, f.posed.position[j + 2]! - frames[i - 1]!.posed.position[j + 2]!) * HZ)))
+    const peaks = speeds.map((s) => Math.max(...s))
+    const holds = animation.keys.filter((k) => !k.between && k.holdUntil > k.t + 1e-6).map((k) => [k.t - 0.03, k.holdUntil + 0.03] as const)
+    const stops: string[] = []
+    let still = false
+    for (let i = 1; i < frames.length; i++) {
+      const t = frames[i]!.t
+      // every part tracked under 5 % of its fastest, away from the ends and from a hold
+      const now = t > 0.15 && t < duration - 0.15 && !holds.some(([a, b]) => t >= a && t <= b) && speeds.every((s, j) => s[i]! < 0.05 * peaks[j]!)
+      if (now && !still) stops.push(t.toFixed(2))
+      still = now
+    }
+    // played as the keys are: 10 to 17 stops in a rise; left, the bottom of the squat before the last push, the hands and knees, a wobble turning back up
+    expect(stops.length, `${id}: stops at ${stops.join(', ')} s`).toBeLessThanOrEqual(6)
+  }, 120000)
+
+  it.each(RISES)('%s: the joints in sequence, not all at once (the head and the arms after the hip)', (id) => {
+    const { animation, compiled, frames } = playOf(id)
+    const groups = pure.motionGroupSlotsOf(MAN)
+    const G = pure.MOTION_GROUPS
+    const keys = animation.keys.map((k, i) => ({ k, i })).filter(({ k }) => !k.between)
+    const lag: Record<'head' | 'arms', number[]> = { head: [], arms: [] }
+    for (let s = 1; s < keys.length; s++) {
+      const [a, b] = [compiled.poses[keys[s - 1]!.i]!, compiled.poses[keys[s]!.i]!]
+      if (keys[s]!.k.t - keys[s - 1]!.k.t < 1e-6) continue
+      /** When group `g` is half way from the step's first posture to its last (null: it moves under 2 degrees). */
+      const half = (g: number): number | null => {
+        let n2 = 0
+        for (let k = 3; k < a.length; k++) if (groups[k] === g) n2 += (b[k]! - a[k]!) ** 2
+        if (n2 < 4) return null
+        for (const f of frames) {
+          if (f.t < keys[s - 1]!.k.t - 0.05) continue
+          let d = 0
+          for (let k = 3; k < a.length; k++) if (groups[k] === g) d += (f.pose[k]! - a[k]!) * (b[k]! - a[k]!)
+          if (d / n2 >= 0.5) return f.t
+        }
+        return null
+      }
+      const hip = half(G.indexOf('pelvis')) ?? half(G.indexOf('legs'))
+      if (hip === null) continue
+      for (const group of ['head', 'arms'] as const) {
+        const at = half(G.indexOf(group))
+        if (at !== null) lag[group].push(at - hip)
+      }
+    }
+    const mean = (x: number[]): number => x.reduce((p, q) => p + q, 0) / x.length
+    // played as the keys are, every group of joints went from one posture to the next together: the head 24 ms behind the hip at most, the arms ahead of it
+    expect(mean(lag.head), `${id}: the head after the hip, s`).toBeGreaterThan(0.045)
+    expect(mean(lag.arms), `${id}: the arms after the hip, s`).toBeGreaterThan(0.025)
+  }, 120000)
+
+  it.each(TURNS)('%s: turning over on the floor rolls on what is on it, it does not slide', (id) => {
+    const { animation, frames } = playOf(id)
+    const first = animation.keys.find((k) => !k.between && TURNING.includes(k.posture))!
+    const from = animation.keys.filter((k) => !k.between && k.t < first.t).at(-1)!.t
+    const to = animation.keys.find((k) => !k.between && k.posture === 'prone_rest' && k.t > first.t)!.t
+    let slide = 0
+    let most = 0
+    for (let i = 1; i < frames.length; i++) {
+      const [f0, f1] = [frames[i - 1]!, frames[i]!]
+      if (f0.t < from || f1.t > to) continue
+      // the points on the floor in a frame and still on it in the next: how far they went, on average
+      let sum = 0
+      let n = 0
+      for (const point of onFloor(f0.posed)) {
+        const [a, b] = [worldOf(f0.posed, point), worldOf(f1.posed, point)]
+        if (b[1]! > 0.02) continue
+        sum += Math.hypot(b[0]! - a[0]!, b[2]! - a[2]!)
+        n++
+      }
+      const step = n ? sum / n : 0
+      slide += step
+      most = Math.max(most, step)
+    }
+    // turned about the root, 1.47 to 2.68 m over the turn and up to 8.4 cm in a frame; rolling, 1.1 to 1.4 m (what is left: a foot dragged as the legs swing over, the turn onto the belly that keeps its
+    // balanced in-betweens)
+    expect(slide, `${id}: slid over the turn, m`).toBeLessThan(1.45)
+    expect(most, `${id}: the most in a frame, m`).toBeLessThan(0.06)
+  }, 120000)
+})
