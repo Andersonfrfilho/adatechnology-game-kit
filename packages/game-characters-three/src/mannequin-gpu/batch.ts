@@ -7,51 +7,89 @@ import type { BakedMannequin } from './bake'
 const { BONE_FLOATS, BONE_TEXELS } = skinning
 
 /**
- * Every body of one kind drawn on the GPU in one call per surface (spec of the hordes, 2026-12-20): the baked mannequin (`bake.ts`) as an instanced geometry, and a float texture with a row
- * per body and three texels per bone (the bones `packBones` writes). The vertex shader reads its body's row (`gl_InstanceID`), sums its four bones by weight and moves the vertex and its
- * normal; the rest is three's own lit material (the same `MeshStandardMaterial` the rich mannequin draws with, its colour per vertex). The CPU only writes the bones: no skinning, no
- * matrices of 113 pieces.
+ * Every body of one kind drawn on the GPU in one call per surface and level of detail (spec of the hordes, 2026-12-20): the baked mannequin (`bake.ts`) as an instanced geometry per level
+ * (the same attributes, each level its own index: `lod.ts`), and a float texture with a row per body and three texels per bone (the bones `packBones` writes). Each level draws the rows a
+ * per-instance attribute lists (`gRow`); the vertex shader reads its body's row, sums its four bones by weight and moves the vertex and its normal; the rest is three's own lit material (the
+ * same `MeshStandardMaterial` the rich mannequin draws with, its colour per vertex). The CPU only writes the bones: no skinning, no matrices of 113 pieces.
  *
- * The whole texture goes up on each commit with bodies: three r160 has no partial texture upload (`addUpdateRange` is for buffer attributes only), so a batch is made for about the bodies of
- * its kind (the crowd sizes it) and never for many more. The batch is invisible to rays (`raycast` does nothing: its geometry sits at the body's rest at the origin) and is culled by a
- * sphere around the bodies' places, made again on each commit.
+ * A body's level is chosen at `commit` by its distance to the view (`LEVEL_DISTANCES`), with a band of `LEVEL_HYSTERESIS` around each threshold so a body at the edge does not flip
+ * between two levels; a still body (a corpse on the floor: `setStill`) takes one level less, and only the `fullBudget` nearest of the bodies in the full level's range keep it, the
+ * others the next level (`budgetFullLevel`: the crowd counts every batch together, a body that has it keeps it while it is among the nearest `budget + band`). Only the rows written since the last upload go up, once per frame, before the first level draws: one `texSubImage2D` over the rows `[first, last]` that changed among
+ * the drawn ones (three r160 uploads a `DataTexture` whole: its `addUpdateRange` is for buffer attributes only); nothing when no body moved. The batch is invisible to rays (`raycast`
+ * does nothing: its geometry sits at the body's rest at the origin) and each level is culled by a sphere around its bodies' places, made again on each commit.
  */
 
 /** The radius around a body's place that holds its mesh in any pose (arms up, a fall, a lunge), in metres. */
 const BODY_REACH = 1.6
 
+/**
+ * The distances (metres from the view) past which a body takes the next level: the full mesh up to 8 m (its face and hands seen), the fingers merged up to 20 m, the far mesh up to 50 m,
+ * past it the fewest triangles (a few pixels tall).
+ */
+export const LEVEL_DISTANCES: readonly number[] = [8, 20, 50]
+/** The share of a threshold a body goes past it before changing level (both ways): 10 % at 8 m is 7.2 to 8.8 m. */
+export const LEVEL_HYSTERESIS = 0.1
+/** The bodies drawn at the full level at most (the nearest moving ones in its range): a horde pressed on the player has hundreds within 8 m, and each costs 54 thousand triangles. */
+export const FULL_LEVEL_BUDGET = 20
+
+/** Where the bodies are seen from (the camera on the ground plane). */
+export type BatchView = { readonly x: number; readonly z: number }
+
 export type SkinnedBatch = {
+  /** The full level's mesh; the other levels hang under it (`levels`). Hiding it hides them all. */
   readonly mesh: THREE_NS.Mesh
+  /** The mesh of each level, the full one first. */
+  readonly levels: readonly THREE_NS.Mesh[]
   readonly max: number
   /** Bodies drawn (the first `count` rows). */
   readonly count: number
-  /** Draw calls the batch makes when it draws (one per surface; none when empty or hidden). */
+  /** Bodies drawn at each level in the last commit. */
+  readonly perLevel: readonly number[]
+  /** Draw calls the batch makes when it draws (one per surface and level with bodies; none when empty or hidden). */
   readonly drawCalls: number
+  /** Triangles the batch draws (its bodies times their level's triangles). */
+  readonly triangles: number
+  /** Bytes of bones sent to the GPU since the last commit (0 when nothing moved), and since the batch was made. */
+  readonly uploadedBytes: number
+  readonly uploadedTotal: number
   /** Writes body `slot`'s bones: its skeleton posed and its place. */
   set(slot: number, posed: skinning.BonePose, place: skinning.BodyPlace): void
   /** Copies body `from`'s bones into `to` (a body removed: the last one takes its row). */
   copy(from: number, to: number): void
-  /** Draws the first `count` bodies with the bones written since the last commit. */
-  commit(count: number): void
+  /** A body that does not move (a corpse held on the floor): one level less than its distance says. */
+  setStill(slot: number, still: boolean): void
+  /** Draws the first `count` bodies with the bones written since the last commit, each at the level of its distance to `view` (none: the full mesh), at most `fullBudget` at the full one. */
+  commit(count: number, view?: BatchView | null): void
+  /** `commit` in steps, for a crowd that budgets the full level over its batches: the levels by distance, then `budgetFullLevel`, then `build`. */
+  choose(count: number, view?: BatchView | null): void
+  build(): void
+  /** After `choose`: the level of row `slot`, its distance to the view, whether it had the full level in the last commit; `demote` gives it the next level. */
+  levelOf(slot: number): number
+  distanceOf(slot: number): number
+  wasFull(slot: number): boolean
+  demote(slot: number): void
   /** False once a frame drew it on a renderer without WebGL2 (no float texture read by `texelFetch`): the bodies must be drawn some other way. */
   readonly supported: boolean
-  /** Frees the bone texture and the materials; the geometry (its attributes shared with every batch of the kind) goes to `releaseGeometry` (default: disposed). */
+  /** Frees the bone texture and the materials; the geometries (their attributes shared with every batch of the kind) go to `releaseGeometry` (default: disposed). */
   dispose(): void
 }
 
 export type SkinnedBatchOptions = {
+  /** The bodies of the batch at the full level at most (default `FULL_LEVEL_BUDGET`; the crowd budgets its batches together instead). */
+  readonly fullBudget?: number
   /** Who frees the batch's geometry: the crowd counts the batches of a kind and frees them when the last one leaves (`crowd.ts`). */
   readonly releaseGeometry?: (geometry: THREE_NS.BufferGeometry) => void
 }
 
-/** The shader text: the bone rows of the body read by instance, the blend of four, applied to the vertex and its normal (three's `skinbase`, `skinnormal` and `skinning` steps). */
+/** The shader text: the bone row of the body its instance draws (`gRow`), the blend of four, applied to the vertex and its normal (three's `skinbase`, `skinnormal` and `skinning` steps). */
 export const SKIN_DECLARATIONS = `
 attribute vec4 gSkinIndex;
 attribute vec4 gSkinWeight;
+attribute float gRow;
 uniform highp sampler2D gBones;
 mat4 gBone(float bone) {
   int x = int(bone) * ${BONE_TEXELS};
-  int y = gl_InstanceID;
+  int y = int(gRow);
   return mat4(texelFetch(gBones, ivec2(x, y), 0), texelFetch(gBones, ivec2(x + 1, y), 0), texelFetch(gBones, ivec2(x + 2, y), 0), vec4(0.0, 0.0, 0.0, 1.0));
 }
 `
@@ -74,6 +112,66 @@ export const skinMaterial = <M extends THREE_NS.Material>(material: M, bones: { 
   return material
 }
 
+/** The rows of a budget's ranking (grown when the crowd grows, never per frame). */
+export type BudgetScratch = { keys: Float64Array; batch: Int32Array; slot: Int32Array }
+export const createBudgetScratch = (): BudgetScratch => ({ keys: new Float64Array(0), batch: new Int32Array(0), slot: new Int32Array(0) })
+
+/** Index bits of a ranking key: the distance in millimetres above them, the candidate below. */
+const KEY_SPAN = 2 ** 20
+
+/**
+ * Keeps the full level for the `budget` nearest bodies that `choose` put there, over `batches` together; the others take the next level. A body that had the full level keeps it while it
+ * is among the nearest `budget + band` (a quarter of the budget, at least 2), so two bodies at about the same distance do not swap levels every frame. No allocation unless the crowd
+ * grew past `scratch`.
+ */
+export const budgetFullLevel = (batches: readonly SkinnedBatch[], budget: number, scratch: BudgetScratch): void => {
+  let n = 0
+  for (const batch of batches) n += batch.count
+  if (scratch.keys.length < n) {
+    const size = Math.max(n, scratch.keys.length * 2, 64)
+    scratch.keys = new Float64Array(size)
+    scratch.batch = new Int32Array(size)
+    scratch.slot = new Int32Array(size)
+  }
+  const { keys } = scratch
+  let candidates = 0
+  for (let b = 0; b < batches.length; b++) {
+    const batch = batches[b]!
+    for (let i = 0; i < batch.count; i++) {
+      if (batch.levelOf(i) !== 0) continue
+      scratch.batch[candidates] = b
+      scratch.slot[candidates] = i
+      keys[candidates] = Math.min(1e7, Math.round(batch.distanceOf(i) * 1000)) * KEY_SPAN + candidates
+      candidates++
+    }
+  }
+  if (candidates <= budget) return
+  keys.fill(Infinity, candidates)
+  keys.sort()
+  const band = budget + Math.max(2, Math.ceil(budget / 4))
+  // the ones that had it first, then the nearest new ones while there is room
+  let kept = 0
+  for (let r = 0; r < candidates; r++) {
+    const c = keys[r]! % KEY_SPAN
+    const batch = batches[scratch.batch[c]!]!
+    if (r < band && batch.wasFull(scratch.slot[c]!)) kept++
+    else scratch.batch[c] = -1 - scratch.batch[c]!
+  }
+  for (let r = 0; r < candidates; r++) {
+    const c = keys[r]! % KEY_SPAN
+    const b = scratch.batch[c]!
+    if (b >= 0) continue
+    if (kept < budget) {
+      kept++
+      continue
+    }
+    batches[-1 - b]!.demote(scratch.slot[c]!)
+  }
+}
+
+/** What the upload reads of the renderer (three's `WebGLRenderer`). */
+type UploadRenderer = Pick<THREE_NS.WebGLRenderer, 'capabilities' | 'properties' | 'state' | 'getContext'>
+
 /** A batch of `max` bodies of the baked kind. */
 export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: number, options: SkinnedBatchOptions = {}): SkinnedBatch => {
   const width = baked.bones * BONE_TEXELS
@@ -85,36 +183,137 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
   texture.generateMipmaps = false
   texture.needsUpdate = true
   const bones: { value: THREE_NS.Texture } = { value: texture }
-  const geometry = new THREE.InstancedBufferGeometry()
-  for (const [name, attribute] of Object.entries(baked.geometry.attributes)) geometry.setAttribute(name, attribute)
-  geometry.setIndex(baked.geometry.index)
-  for (const group of baked.geometry.groups) geometry.addGroup(group.start, group.count, group.materialIndex)
-  geometry.instanceCount = 0
-  geometry.boundingSphere = new THREE.Sphere()
-  // the attributes are the kind's, shared with its other batches: the discard of the mesh leaves the geometry to `releaseGeometry`
-  markShared(geometry)
   const materials = baked.signatures.map((signature) => skinMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: signature.roughness, metalness: signature.metalness, side: signature.side }), bones))
-  const mesh = new THREE.Mesh(geometry, materials)
-  mesh.frustumCulled = true
-  mesh.name = 'mannequin-gpu-batch'
-  mesh.raycast = () => undefined
+  const levelCount = Math.max(1, baked.levels.length)
+  const rowLists: Float32Array[] = []
+  const rowAttributes: THREE_NS.InstancedBufferAttribute[] = []
+  const levels: THREE_NS.Mesh[] = []
+  const levelTriangles: number[] = []
   let supported = true
-  mesh.onBeforeRender = (renderer) => {
-    if (!renderer.capabilities.isWebGL2) supported = false
+  // the rows written since the last upload (none: `dirtyLast < dirtyFirst`)
+  let dirtyFirst = rows
+  let dirtyLast = -1
+  let count = 0
+  let uploadedBytes = 0
+  let uploadedTotal = 0
+  const rowBytes = width * 4 * Float32Array.BYTES_PER_ELEMENT
+  /** Sends the rows written among the drawn ones, once per frame before the first level draws. */
+  const upload = (renderer: UploadRenderer): void => {
+    if (!renderer.capabilities.isWebGL2) {
+      supported = false
+      return
+    }
+    const last = Math.min(dirtyLast, count - 1)
+    if (last < dirtyFirst) return
+    const first = dirtyFirst
+    const own = renderer.properties.get(texture) as { __webglTexture?: WebGLTexture }
+    // not on the GPU yet: three sends it whole on its first draw (`needsUpdate` at creation)
+    if (!own.__webglTexture) {
+      dirtyFirst = rows
+      dirtyLast = -1
+      return
+    }
+    // the rows written past the bodies drawn stay to send when they are drawn
+    if (dirtyLast > last) dirtyFirst = last + 1
+    else {
+      dirtyFirst = rows
+      dirtyLast = -1
+    }
+    const gl = renderer.getContext() as WebGL2RenderingContext
+    renderer.state.bindTexture(gl.TEXTURE_2D, own.__webglTexture)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0)
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
+    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, first, width, last - first + 1, gl.RGBA, gl.FLOAT, data, first * width * 4)
+    uploadedBytes = (last - first + 1) * rowBytes
+    uploadedTotal += uploadedBytes
   }
+  const sourceAttributes = Object.entries(baked.geometry.attributes)
+  for (let n = 0; n < levelCount; n++) {
+    const level = baked.levels[n]
+    const geometry = new THREE.InstancedBufferGeometry()
+    for (const [name, attribute] of sourceAttributes) geometry.setAttribute(name, attribute)
+    geometry.setIndex(level ? level.index : baked.geometry.index)
+    for (const group of level ? level.groups : baked.geometry.groups) geometry.addGroup(group.start, group.count, group.materialIndex)
+    const list = new Float32Array(rows)
+    const attribute = new THREE.InstancedBufferAttribute(list, 1)
+    attribute.setUsage(THREE.DynamicDrawUsage)
+    geometry.setAttribute('gRow', attribute)
+    geometry.instanceCount = 0
+    geometry.boundingSphere = new THREE.Sphere()
+    // the attributes are the kind's, shared with its other batches: the discard of the mesh leaves the geometry to `releaseGeometry`
+    markShared(geometry)
+    const mesh = new THREE.Mesh(geometry, materials)
+    mesh.frustumCulled = true
+    mesh.name = n === 0 ? 'mannequin-gpu-batch' : `mannequin-gpu-batch:level-${n}`
+    mesh.raycast = () => undefined
+    mesh.onBeforeRender = (renderer) => upload(renderer)
+    if (n > 0) {
+      mesh.visible = false
+      levels[0]!.add(mesh)
+    }
+    levels.push(mesh)
+    rowLists.push(list)
+    rowAttributes.push(attribute)
+    levelTriangles.push(level ? level.triangles : baked.triangles)
+  }
+  const mesh = levels[0]!
   const extended = { position: new Float64Array(baked.bones * 3), orientation: new Float64Array(baked.bones * 4) }
   const joints = baked.bones - baked.helpers.length
   const rowFloats = baked.bones * BONE_FLOATS
   const places = new Float64Array(rows * 3)
-  let count = 0
-  return {
+  // each row's level (`fresh`: none yet, chosen without the band), its distance to the view, whether it is still and had the full level; the bodies of each level in the last commit
+  const levelOf = new Uint8Array(rows)
+  const fresh = new Uint8Array(rows).fill(1)
+  const distance = new Float64Array(rows)
+  const still = new Uint8Array(rows)
+  const hadFull = new Uint8Array(rows)
+  const ownBudget = options.fullBudget ?? FULL_LEVEL_BUDGET
+  const scratch = createBudgetScratch()
+  const self: SkinnedBatch[] = []
+  const perLevel: number[] = new Array<number>(levelCount).fill(0)
+  const thresholds = LEVEL_DISTANCES.slice(0, levelCount - 1)
+  const markDirty = (slot: number): void => {
+    if (slot < dirtyFirst) dirtyFirst = slot
+    if (slot > dirtyLast) dirtyLast = slot
+  }
+  /** The level by distance (the band around each threshold from the level it had: a still body's is one above), then one more when still. */
+  const levelAt = (slot: number, view: BatchView): number => {
+    const d = Math.hypot(places[slot * 3]! - view.x, places[slot * 3 + 2]! - view.z)
+    distance[slot] = d
+    let level = levelOf[slot]!
+    if (fresh[slot]) {
+      level = 0
+      while (level < thresholds.length && d > thresholds[level]!) level++
+    } else {
+      if (still[slot] && level > 0) level--
+      while (level > 0 && d < thresholds[level - 1]! * (1 - LEVEL_HYSTERESIS)) level--
+      while (level < thresholds.length && d > thresholds[level]! * (1 + LEVEL_HYSTERESIS)) level++
+    }
+    return still[slot] ? Math.min(thresholds.length, level + 1) : level
+  }
+  const batch: SkinnedBatch = {
     mesh,
+    levels,
     max: rows,
     get count() {
       return count
     },
+    perLevel,
     get drawCalls() {
-      return count > 0 && mesh.visible ? baked.signatures.length : 0
+      return mesh.visible ? perLevel.reduce((calls, n) => calls + (n > 0 ? baked.signatures.length : 0), 0) : 0
+    },
+    get triangles() {
+      return perLevel.reduce((sum, n, level) => sum + n * levelTriangles[level]!, 0)
+    },
+    get uploadedBytes() {
+      return uploadedBytes
+    },
+    get uploadedTotal() {
+      return uploadedTotal
     },
     get supported() {
       return supported
@@ -127,46 +326,98 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
       places[slot * 3] = place.x
       places[slot * 3 + 1] = place.y ?? 0
       places[slot * 3 + 2] = place.z
+      markDirty(slot)
     },
     copy(from, to) {
       if (from < 0 || from >= rows || to < 0 || to >= rows || from === to) return
       data.copyWithin(to * rowFloats, from * rowFloats, (from + 1) * rowFloats)
       places.copyWithin(to * 3, from * 3, from * 3 + 3)
+      levelOf[to] = levelOf[from]!
+      fresh[to] = fresh[from]!
+      still[to] = still[from]!
+      hadFull[to] = hadFull[from]!
+      fresh[from] = 1
+      still[from] = 0
+      markDirty(to)
     },
-    commit(next) {
+    setStill(slot, is) {
+      if (slot >= 0 && slot < rows) still[slot] = is ? 1 : 0
+    },
+    commit(next, view) {
+      batch.choose(next, view)
+      if (view && Number.isFinite(ownBudget)) budgetFullLevel(self, ownBudget, scratch)
+      batch.build()
+    },
+    choose(next, view) {
       count = Math.max(0, Math.min(rows, next))
-      geometry.instanceCount = count
-      if (count === 0) return
-      texture.needsUpdate = true
-      // the sphere around the places, with a body's reach
-      let minX = Infinity
-      let minY = Infinity
-      let minZ = Infinity
-      let maxX = -Infinity
-      let maxY = -Infinity
-      let maxZ = -Infinity
+      uploadedBytes = 0
       for (let i = 0; i < count; i++) {
-        const x = places[i * 3]!
-        const y = places[i * 3 + 1]!
-        const z = places[i * 3 + 2]!
-        minX = Math.min(minX, x)
-        minY = Math.min(minY, y)
-        minZ = Math.min(minZ, z)
-        maxX = Math.max(maxX, x)
-        maxY = Math.max(maxY, y)
-        maxZ = Math.max(maxZ, z)
+        hadFull[i] = !fresh[i] && levelOf[i] === 0 ? 1 : 0
+        levelOf[i] = view ? levelAt(i, view) : 0
+        fresh[i] = 0
       }
-      const sphere = geometry.boundingSphere
-      if (!sphere) return
-      sphere.center.set((minX + maxX) / 2, (minY + maxY) / 2 + 0.9, (minZ + maxZ) / 2)
-      sphere.radius = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) / 2 + BODY_REACH
+      for (let i = count; i < rows && !fresh[i]; i++) fresh[i] = 1
+    },
+    levelOf: (slot) => levelOf[slot]!,
+    distanceOf: (slot) => distance[slot]!,
+    wasFull: (slot) => hadFull[slot] === 1,
+    demote(slot) {
+      if (levelOf[slot] === 0 && levelCount > 1) levelOf[slot] = 1
+    },
+    build() {
+      perLevel.fill(0)
+      for (let i = 0; i < count; i++) {
+        const level = levelOf[i]!
+        rowLists[level]![perLevel[level]!] = i
+        perLevel[level]!++
+      }
+      for (let n = 0; n < levelCount; n++) {
+        const drawn = perLevel[n]!
+        const level = levels[n]!
+        const geometry = level.geometry as THREE_NS.InstancedBufferGeometry
+        geometry.instanceCount = drawn
+        if (n > 0) level.visible = drawn > 0
+        if (drawn === 0) continue
+        const attribute = rowAttributes[n]!
+        attribute.clearUpdateRanges()
+        attribute.addUpdateRange(0, drawn)
+        attribute.needsUpdate = true
+        // the sphere around the places of the level's bodies, with a body's reach
+        const list = rowLists[n]!
+        let minX = Infinity
+        let minY = Infinity
+        let minZ = Infinity
+        let maxX = -Infinity
+        let maxY = -Infinity
+        let maxZ = -Infinity
+        for (let k = 0; k < drawn; k++) {
+          const i = list[k]!
+          const x = places[i * 3]!
+          const y = places[i * 3 + 1]!
+          const z = places[i * 3 + 2]!
+          minX = Math.min(minX, x)
+          minY = Math.min(minY, y)
+          minZ = Math.min(minZ, z)
+          maxX = Math.max(maxX, x)
+          maxY = Math.max(maxY, y)
+          maxZ = Math.max(maxZ, z)
+        }
+        const sphere = geometry.boundingSphere
+        if (!sphere) continue
+        sphere.center.set((minX + maxX) / 2, (minY + maxY) / 2 + 0.9, (minZ + maxZ) / 2)
+        sphere.radius = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) / 2 + BODY_REACH
+      }
     },
     dispose() {
-      // the materials go with the mesh (CLAUDE.md §8); the bone texture is a uniform, not a map the walk finds; the geometry is the kind's (see `releaseGeometry`)
+      // the materials go with the meshes (CLAUDE.md §8); the bone texture is a uniform, not a map the walk finds; the geometries are the kind's (see `releaseGeometry`)
       discardObject3D(mesh)
       texture.dispose()
-      if (options.releaseGeometry) options.releaseGeometry(geometry)
-      else geometry.dispose()
+      for (const level of levels) {
+        if (options.releaseGeometry) options.releaseGeometry(level.geometry)
+        else level.geometry.dispose()
+      }
     },
   }
+  self.push(batch)
+  return batch
 }

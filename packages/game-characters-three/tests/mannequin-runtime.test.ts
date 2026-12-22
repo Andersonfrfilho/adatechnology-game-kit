@@ -98,6 +98,10 @@ describe('the horde as mannequins', () => {
     let found = false
     for (let v = 0; v < colors.count && !found; v++) found = Math.abs(colors.getX(v) - pallor.r) < 1e-3 && Math.abs(colors.getY(v) - pallor.g) < 1e-3 && Math.abs(colors.getZ(v) - pallor.b) < 1e-3
     expect(found).toBe(true)
+    // the horde passes the camera to the crowd: the near body is the full mesh, the far one (still some 20 m away) a lower level of detail
+    const full = mesh.geometry.index!.count / 3
+    expect(horde.triangles).toBeGreaterThan(full)
+    expect(horde.triangles).toBeLessThan(full * 1.2)
     crowd.kill(near)
     horde.update(1 / 30, frame)
     expect(crowd.corpses.entries.length).toBe(1)

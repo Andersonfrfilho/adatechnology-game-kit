@@ -747,7 +747,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       for (const walker of walkers) stepWalker(walker, dt)
       if (crowd) {
         const c0 = performance.now()
-        crowd.commit()
+        // the levels of detail by the distance to the player (the camera follows it)
+        crowd.commit(player)
         applyMs += performance.now() - c0
         if (!crowd.supported) fallBackToRich()
       }
