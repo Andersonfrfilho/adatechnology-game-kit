@@ -142,21 +142,26 @@ export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShap
   }
   const drawn = (ring: Ring, apex: number, medial: number, styled = false): [number, number][] => {
     const { points, arc, side } = wallOf(ring)
-    const mound = moundOf(front, medial, Math.min(front.halfBase, side - front.nippleToMidline))
+    const lifted = styled && shaping.profile === 'lifted'
+    const strength = lifted ? shaping.lowerCurve ?? 1 : 1
+    const extra = Math.max(0, strength - 1)
+    const lowerShape = extra > 0 ? { ...front, softness: front.softness * (1 + 0.3 * extra) } : front
+    const mound = moundOf(lowerShape, medial, Math.min(front.halfBase, side - front.nippleToMidline))
     const height = ring.y - nippleY
     // Keep the apex and the attachment fixed while filling out the upper curve.
     const v = shaping.roundUpper && height > 0 ? height * (1 - 0.28 * (1 - smooth(height / front.above))) : height
     const style = CHEST_PROFILES[styled ? shaping.profile ?? 'measured' : 'measured']
     const centre = front.nippleToMidline + (style.offset + (styled ? shaping.spacing ?? 0 : 0)) * front.halfBase
     let h = v + style.drop * front.below * (1 - smooth(Math.abs(height) / (height < 0 ? front.below : front.above)))
-    if (styled && shaping.profile === 'lifted' && h < 0) {
-      // Keep the raised apex and the fold fixed as volume fills the lower arc.
-      const strength = shaping.lowerCurve ?? 1
+    let lowerFullness = 1
+    if (lifted && h < 0) {
       const lower = -h / front.below
       if (lower < 1) {
-        const rounded = lower - 0.26 * Math.min(strength, 1) * Math.sin(Math.PI * lower) ** 2
-        const extra = 1.5 * Math.max(0, strength - 1)
-        h = -front.below * rounded / (1 + extra * (1 - rounded))
+        const bell = Math.sin(Math.PI * lower) ** 2
+        h += front.below * 0.26 * Math.min(strength, 1) * bell
+        // Add the extra projection midway along the arc. Keep its tangent
+        // at the fold instead of compressing the entire turn into the edge.
+        lowerFullness += 0.14 * extra * bell
       }
     }
     return points.map(([x, z], k): [number, number] => {
@@ -181,7 +186,7 @@ export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShap
       }
       // Soften the outer edge of the lower pole as it joins the rib cage.
       const fall = shaping.roundUpper ? smooth(-height / front.below) * smooth(Math.abs(Math.abs(s) - centre) / front.halfBase) : 0
-      return [x, z + apex * projection * lift ** (style.fullness + fall)]
+      return [x, z + apex * projection * lowerFullness * lift ** (style.fullness + fall)]
     })
   }
   const chest = rings.reduce((best, ring) => (Math.abs(ring.y - nippleY) < Math.abs(best.y - nippleY) ? ring : best))
