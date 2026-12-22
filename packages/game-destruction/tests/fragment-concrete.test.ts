@@ -181,6 +181,7 @@ describe('a gun round against concrete and brick is what it was', () => {
     // changes only if a gun round's path changes (shootRay without a flight, ballistic without a piece): it is origin/main's, recorded again when the crater in the bare
     // concrete came to say the face it is in (the `normal` of its `spall`) and to be as wide as the one a round breaks through a unit (bugs-rua R34): the path is the same
     // (recorded again when a hole came to say its round's caliber and how deep it went: without those two the hash is the one before, eca828cab5e02)
-    expect(hashOf(JSON.stringify(shots))).toBe('9cb23577daef1')
+    // (recorded again when the crater of a round came to say how deep it is, `spall.depth`: without it the hash is the one before, 9cb23577daef1)
+    expect(hashOf(JSON.stringify(shots))).toBe('2a51d18ad9a0d')
   })
 })

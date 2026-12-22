@@ -193,10 +193,11 @@ const PANEL_POINTS: readonly (readonly [number, number])[] = [[0, 0], [-0.3, 0],
 const PANEL_POINTS_LOADED = 4
 /**
  * Shots on a reinforced member (a pillar, a beam) wear its section at the height they hit, band by band (`MEMBER_BAND` along its length). Each round takes out
- * a cone of concrete as deep as it goes into concrete (its `penetration.concrete`, or its energy over the material's resistance; at most the depth of the
- * member along the shot) and `MEMBER_CRATER_CALIBRES` calibres across (never wider than deep): about 80 cm³ for a 7.62x39 rifle round, 290 cm³ for a .50,
- * 16 cm³ for a 9 mm and 1 cm³ for a buckshot pellet. Craters past the cover add up in the block they land in until it breaks off and bares its bars (`MEMBER_UNIT_LOSS`), and the member is cut there
- * past `MEMBER_CUT_LOSS`: 20 to 30 rifle rounds or 5 to 10 rounds of .50 on the same place of a 15 cm pillar; a pistol or a shotgun practically never.
+ * the crater of its face (a cone `ROUND_CRATER_CALIBRES` deep and `MEMBER_CRATER_CALIBRES` calibres across, never wider than the round goes in), the tunnel of its
+ * calibre as deep as it goes into concrete (its `penetration.concrete`, or its energy over the material's resistance; at most the depth of the member along the
+ * shot) and, when it goes through, the scab of the far face: about 15 cm³ for a 7.62x51 into a pillar, 23 cm³ for one through the wall of a spun pole. Craters past
+ * the cover add up in the block they land in until they dug across it and it breaks off and bares its bars (`PartRuntime.cellDug`), and the member is cut there
+ * past `MEMBER_CUT_LOSS`.
  */
 const MEMBER_BAND = 0.1
 const MEMBER_CRATER_CALIBRES = 3.4
@@ -209,7 +210,20 @@ const MEMBER_CUT_LOSS = 0.9
  * a span. A fixed count of bands broke a pillar as far out as a pole.
  */
 const CUT_CRACK_REACH = 0.5
-/** Share of a unit of a reinforced member (a block of its concrete between the bars) the craters in it take before it breaks off: about three rifle rounds in one place. */
+/**
+ * Depth of the crater a round breaks out of the face of concrete, in calibres: the cratering region of the penetration models is about two calibres deep, past it the
+ * round only bores a tunnel of its own calibre (Forrestal, Altman, Cargile and Hanchak, "An empirical equation for penetration depth of ogive-nose projectiles into
+ * concrete targets", Int. J. Impact Eng. 15(4), 1994; Li, Reid, Wen and Ahmad, "Local impact effects of hard missiles on concrete targets", Int. J. Impact Eng. 32,
+ * 2005, §2). A round that goes through takes a scab of the same cone out of the far face (the scabbing of the modified NDRC, Kennedy 1976, cited from Li et al. 2005).
+ * On a reinforced part (its cage holds the concrete between the bars) a round takes only that: a unit comes out when the craters of the rounds in it dug across it
+ * (`PartRuntime.cellDug`): a 7.62 (1.5 cm) through the 5 cm wall of a spun pole breaks a block out at the second round in the same place, a 5.56 (1.1 cm) at the third,
+ * the 15 cm block of a pillar after ten rifle rounds.
+ */
+const ROUND_CRATER_CALIBRES = 2
+/**
+ * Share of a unit of a reinforced member (a block of its concrete between the bars) the craters of the pieces of a case (a grenade, a pipe bomb) take before it breaks
+ * off: the pieces of a blast come in a storm on one place, and a blast keeps the wear it had (a gun's round digs its own crater, `ROUND_CRATER_CALIBRES`).
+ */
 const MEMBER_UNIT_LOSS = 0.12
 /**
  * How far into a part (metres, along the ray) the cells a ray enters are looked up (`insideChip`): the face it meets lies on the side of the cells there, so the
@@ -862,12 +876,21 @@ const measureSections = (p: PartRT, cells: ReadonlyArray<{ readonly center: Vec3
   const upright = Math.abs(up[1]) > 0.7 ? v : Math.abs(rotateVec(p.q, [0, 0, 0].map((_, k) => (k === u ? 1 : 0)) as Vec3)[1]) > 0.7 ? u : -1
   const along = (role === 'wall' || role === 'partition' || role === 'column') && upright >= 0 ? upright : p.dims[u] >= p.dims[v] ? u : v
   const across = along === u ? v : u
+  const depth = 3 - along - across
   const lying = along !== upright || upright < 0
+  const ring = ringOf(p)
   for (const c of cells) {
     if (lying && borne?.(c.center, along)) continue
     // the pieces whose span along the length overlaps this one's centre: what is gone across the section there (overlapping pieces count once)
+    const level = cells.filter((d) => Math.abs(d.center[along] - c.center[along]) < d.size[along] / 2 + 1e-6)
+    // a member cast in layers of blocks (a pillar, a pole: `unitDepth`) lost the area of its section the blocks out took, not the whole depth behind each: a block
+    // of the cover off the face of a 20 cm pillar takes a quarter of its section, not the half the width of it would say (the core behind it still carries)
+    if (ring || level.some((d) => d.size[depth] < p.dims[depth] - 1e-6)) {
+      visit(c, along, Math.min(1, unionArea(level, across, depth) / (ring ? ringArea(ring) : p.dims[across] * p.dims[depth])))
+      continue
+    }
     const spans: Array<[number, number]> = []
-    for (const d of cells) if (Math.abs(d.center[along] - c.center[along]) < d.size[along] / 2 + 1e-6) spans.push([d.center[across] - d.size[across] / 2, d.center[across] + d.size[across] / 2])
+    for (const d of level) spans.push([d.center[across] - d.size[across] / 2, d.center[across] + d.size[across] / 2])
     spans.sort((a, b) => a[0] - b[0])
     let gone = 0, end = -Infinity
     for (const [a, b] of spans) {
@@ -877,6 +900,23 @@ const measureSections = (p: PartRT, cells: ReadonlyArray<{ readonly center: Vec3
     }
     visit(c, along, Math.min(1, gone / Math.max(p.dims[across], 1e-6)))
   }
+}
+/** The area the boxes cover on the plane of the axes `a` and `b` (overlapping boxes count once). */
+const unionArea = (boxes: ReadonlyArray<{ readonly center: Vec3; readonly size: Vec3 }>, a: number, b: number): number => {
+  const edges = [...new Set(boxes.flatMap((x) => [x.center[a] - x.size[a] / 2, x.center[a] + x.size[a] / 2]))].sort((m, n) => m - n)
+  let area = 0
+  for (let k = 0; k + 1 < edges.length; k++) {
+    const mid = (edges[k]! + edges[k + 1]!) / 2
+    const spans = boxes.filter((x) => Math.abs(mid - x.center[a]) < x.size[a] / 2).map((x): [number, number] => [x.center[b] - x.size[b] / 2, x.center[b] + x.size[b] / 2]).sort((m, n) => m[0] - n[0])
+    let covered = 0, end = -Infinity
+    for (const [lo, hi] of spans) {
+      if (hi <= end) continue
+      covered += hi - Math.max(lo, end)
+      end = hi
+    }
+    area += covered * (edges[k + 1]! - edges[k]!)
+  }
+  return area
 }
 /** How far (m) a hosted part's box may stand out of its host's and still be inside it: the cap of a slanted pipe cut at a face. */
 const HOSTED_TOLERANCE = 0.02
@@ -4487,9 +4527,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * A crater in the bare surface of a part (concrete): the surface around the hit flakes off with its dust, drawn as a spall of the core (`layer` -1), on the face
    * the round hit (`normal`, world): a square pillar has no thin axis to find it by, and a crater laid on the guessed face was laid nowhere (bugs-rua R34).
    */
-  const crater = (o: ObjRT, p: PartRT, wp: Vec3, normal: Vec3, radius: number, src?: string) => {
+  const crater = (o: ObjRT, p: PartRT, wp: Vec3, normal: Vec3, radius: number, src?: string, depth?: number) => {
     markDamaged(p)
-    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: -1, point: wp, area: Math.PI * radius * radius, normal: [normal[0], normal[1], normal[2]] })
+    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: -1, point: wp, area: Math.PI * radius * radius, normal: [normal[0], normal[1], normal[2]], ...(depth !== undefined ? { depth } : {}) })
     debris(o, p, p.mat.breakDebris, wp, normal, 6, 1.5, src)
     setStage(o, p, 1, {}, src)
   }
@@ -4972,7 +5012,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /**
    * A round on a reinforced member wears its section where it lands (`MEMBER_CRATER_CALIBRES`, `MEMBER_CUT_LOSS`): returns false for any other part, which
-   * takes the shot unit by unit (`chipUnits`). Past the cover the bars show there; the block of concrete the craters wear breaks off (`MEMBER_UNIT_LOSS`); past
+   * takes the shot unit by unit (`chipUnits`). Past the cover the bars show there; the block of concrete the craters dug across breaks off (`cellDug`); past
    * the cut the band's concrete comes out (what is above stays on its bars), and what rested on the member no longer bears on it.
    */
   /** The point of a member's axis `at` metres along its `along` axis from its middle (part frame): where a band cut through it holds its hinge. */
@@ -5010,6 +5050,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return near
   }
 
+  /** Metres across the unit `cell` along the shot `ld` (part frame), its sides along the member `along` left out: how deep the craters must dig to break it out. */
+  const cellAcross = (cell: UnitCell, ld: Vec3, along: number): number => {
+    let across = Infinity
+    for (let a = 0; a < 3; a++) if (a !== along && Math.abs(ld[a]) > 1e-3) across = Math.min(across, cell.size[a] / Math.abs(ld[a]))
+    return across
+  }
+
   /** How far along the unit `d` from `from`, inside the box of `size` centred on the origin, the line leaves it. */
   const rayOutOfBox = (from: Vec3, d: Vec3, size: Vec3): number => {
     let far = Infinity
@@ -5020,7 +5067,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return Math.max(0, far)
   }
 
-  const wearMember = (o: ObjRT, p: PartRT, entry: Vec3, d: Vec3, E: number, caliber: number, penMm: number | undefined, src?: string): boolean => {
+  // `through`: a gun's round went through the part (undefined for a piece of a case, which wears as a blast does)
+  const wearMember = (o: ObjRT, p: PartRT, entry: Vec3, d: Vec3, E: number, caliber: number, penMm: number | undefined, through: boolean | undefined, src?: string): boolean => {
     const ring = ringOf(p)
     if (!p.spec.reinforcement || !p.spec.units || !isMember(memberDims(p), p.spec.structure?.role) || p.st.stripped || isLost(p) || (p.spec.shape.kind !== 'box' && !ring)) return false
     const along = alongOf(p)
@@ -5032,9 +5080,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     for (let a = 0; a < 3; a++) if (a !== along && Math.abs(ld[a]) > 1e-3) depth = Math.min(depth, p.dims[a] / Math.abs(ld[a]))
     if (!Number.isFinite(depth)) return true
     const into = (penMm ?? E / Math.max(p.mat.penetration, 1e-6)) / 1000
-    const h = Math.min(into, depth)
+    // a tube's wall is what the round crosses before the bore, not the whole round of it
+    const round = through !== undefined
+    const h = Math.min(into, depth, round && ring ? ring.outer - ring.inner : Infinity)
     const r = Math.min((MEMBER_CRATER_CALIBRES * caliber) / 1000, h)
-    const volume = (Math.PI / 3) * r * r * h
+    // a round: the crater of the face, the tunnel of its calibre past it and the scab of the far face when it went through; a piece of a case: a cone as deep as it went
+    const dug = round ? Math.min((ROUND_CRATER_CALIBRES * caliber) / 1000, h) : h
+    const cone = (Math.PI / 3) * r * r * dug
+    const volume = round ? cone + Math.PI * (caliber / 2000) ** 2 * (h - dug) + (through ? cone : 0) : cone
     // a tube's section is the ring of its wall
     const section = ring ? ringArea(ring) : p.dims.reduce((product, size, a) => (a === along ? product : product * size), 1)
     const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
@@ -5049,7 +5102,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const grid = gridOf(p)
     const gone = (p.rt.chips ??= {})
     if (before >= 1 || after < MEMBER_CUT_LOSS) {
-      // the craters past the cover add up in the block of concrete they land in: past `MEMBER_UNIT_LOSS` it breaks off there, the bars and the blocks
+      // the craters past the cover add up in the block of concrete they land in: once they dug across it, it breaks off there, the bars and the blocks
       // around it stay (a pellet or a pistol round only pits the cover)
       if (h <= REBAR_COVER) return true
       // the block the round meets first along its way: the one it entered, or past a block already gone the one behind it (a layered member, `unitDepth`)
@@ -5065,9 +5118,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
       if (hit < 0) return true
       const wear = (p.rt.cellWear ??= {})
+      const dugIn = (p.rt.cellDug ??= {})
       const cell = grid[hit]!
       wear[hit] = (wear[hit] ?? 0) + volume
-      // a block at the face the round came in by is cover: it spalls off at `MEMBER_UNIT_LOSS`. One behind it (past a block already out) is held between the bars
+      if (round) dugIn[hit] = (dugIn[hit] ?? 0) + dug * (through ? 2 : 1)
+      // a block at the face the round came in by is cover: it spalls off once the craters dug across it. One behind it (past a block already out) is held between the bars
       // and the blocks round it, with no free face to spall from: the craters wear the section there (`MEMBER_CUT_LOSS`), and it goes with the band when that is cut
       const back = rayOutOfBox(lp, vec.scale(ld, -1), p.dims)
       const surface = vec.madd(lp, ld, -back)
@@ -5075,7 +5130,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       let behind = false
       for (let i = 0; i < grid.length && !behind && !ring; i++) if (gone[i] === -1 && rayIntoBox(surface, ld, grid[i]!.center, grid[i]!.size) < back + nearest) behind = true
       const block = cell.size[0] * cell.size[1] * cell.size[2]
-      if (behind || wear[hit]! < MEMBER_UNIT_LOSS * block) return true
+      // a tube's block is cut from a grid over its round, a sliver of it at the edge: the craters must dig across the wall there, not across the sliver
+      if (behind || (round ? dugIn[hit]! < (ring ? ring.outer - ring.inner : cellAcross(cell, ld, along)) : wear[hit]! < MEMBER_UNIT_LOSS * block)) return true
       // the cover of the block that broke off goes out of the section whole, not only the craters in it: the concrete of it outside the stirrups (`REBAR_COVER` deep
       // from each face) carries nothing once it spalled. What of it lies inside the cage is core, held by the stirrups, and only goes with the band when that is cut
       const coverOf = (k: number): number => {
@@ -5131,16 +5187,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * (`craterAcross`) goes through the unit, the rest of it stays in the wall, and its bits fly out of both faces (most out of the far one, along the shot). A unit whose
    * craters took most of its face (`CRATER_SPENT`) lets its rest go. Each gives a `chip` event with the piece that came out and its fragments
    * (`PartState.chipped`), and what goes through it passes. The face area that came out adds up like through damage (`addBreach`), so enough of it
-   * close together opens the part. A reinforced part keeps its units (the cage holds them: it crumbles in a breach).
+   * close together opens the part. A reinforced part keeps its units (the cage holds them: it crumbles in a breach): a round (`round`: its calibre and how
+   * deep it went, m) takes only its crater out of the unit it lands on, none of the units round it, and the unit comes out once the craters dug across it
+   * (`ROUND_CRATER_CALIBRES`, `PartRuntime.cellDug`).
    */
-  const chipUnits = (o: ObjRT, p: PartRT, kind: 'ballistic' | 'blunt', wp: Vec3, hitEnergy: number, dir: Vec3 | null, radius: number, src?: string) => {
+  const chipUnits = (o: ObjRT, p: PartRT, kind: 'ballistic' | 'blunt', wp: Vec3, hitEnergy: number, dir: Vec3 | null, radius: number, src?: string, round?: { readonly caliber: number; readonly into: number; readonly through: boolean }) => {
     const bonded = bondedPlate(o, p)
     if ((!bonded && (!p.spec.units || !p.staged)) || chipEnergy <= 0 || p.st.stripped || isLost(p) || (p.st.stage ?? 0) >= 2) return
     // the material says what a blow of this kind takes out of it: joules per kg of a unit, and the part of each blow that only scars the surface
     const rule = p.mat.hits?.[kind]
     const perKg = rule?.unitJoules ?? chipEnergy
-    const energy = hitEnergy - (rule?.floor ?? 0)
-    if (perKg <= 0 || energy <= 0) return
+    const energy = Math.max(0, hitEnergy - (rule?.floor ?? 0))
+    // a round on a reinforced part: the cage holds the concrete between its bars, the round breaks out only its crater
+    const armed = kind === 'ballistic' && !!p.spec.reinforcement && round !== undefined
+    if (perKg <= 0 || (energy <= 0 && !armed)) return
     const [u, v] = planeAxes(p.thin)
     const lp = toLocal(p.pos, p.q, objLocal(o, wp))
     const grid = gridOf(p)
@@ -5155,6 +5215,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (!laidAt(p, worn, i)) continue
       const gap = Math.hypot(Math.max(0, Math.abs(lp[u] - cell.center[u]) - cell.size[u] / 2), Math.max(0, Math.abs(lp[v] - cell.center[v]) - cell.size[v] / 2))
       if (gap > radius) continue
+      if (armed) {
+        if (gap > 0) continue
+        const dugIn = (p.rt.cellDug ??= {})
+        dugIn[i] = (dugIn[i] ?? 0) + Math.min(ROUND_CRATER_CALIBRES * round.caliber, round.into, cell.size[p.thin]) * (round.through ? 2 : 1)
+        if (dugIn[i]! < cell.size[p.thin]) continue
+        worn[i] = -1
+        out.push({ ...cell, crater: true } as UnitCell)
+        continue
+      }
       const share = gap === 0 ? 1 : CHIP_SPLASH * (1 - gap / radius)
       const total = (worn[i] ?? 0) + energy * share
       const mass = p.mat.density * cell.size[0] * cell.size[1] * cell.size[2]
@@ -7319,6 +7388,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return at ? { at, d: null } : undefined
   }
 
+  /** The part stands on something under it (its ground, or a part lower than it it rests on), not only hangs from what is over it by its bars (`hangsFrom`). */
+  const standsOnBelow = (o: ObjRT, p: PartRT): boolean => {
+    if (p.anchored) return true
+    const i = o.idx.get(p.spec.id)!
+    const y = partXf(o, p).c[1]
+    return (o.byPart.get(p.spec.id) ?? []).some((j) => {
+      if (j.st.open) return false
+      const k = restsOn(o, j, i)
+      return k >= 0 && partXf(o, o.parts[k]!).c[1] < y
+    })
+  }
+
   /** The part the overload of its own load is breaking now (`overloadRate` in `update`): only that failure gives way at the weakest section (`weakestCut`). */
   let overloading: PartRT | null = null
 
@@ -7444,8 +7525,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       hingeDrop(o, p, src)
       return
     }
-    // what stood on it lets go of it (`giveAtCut`); a member its own load overloaded where a blow wore it parts at its weakest section (`weakestCut`)
-    if (!force && (giveAtCut(o, p, src) || (overloading === p && giveAtCut(o, p, src, weakestCut(p))))) return
+    // what stood on it lets go of it (`giveAtCut`); a member its own load overloaded where a blow wore it parts at its weakest section (`weakestCut`), there: the
+    // joint at its other end, which nothing hit, stays (a pillar worn at its foot gave way at its top, the bond beam let go of it with no cut in the pillar). Only a
+    // member its load presses onto what is under it is crushed at a section; a stretch hanging on its bars from what is over it lets go of that, as before
+    const weakest = overloading === p ? weakestCut(p) : undefined
+    if (!force && ((weakest && standsOnBelow(o, p) && giveAtCut(o, p, src, weakest)) || giveAtCut(o, p, src) || (weakest && giveAtCut(o, p, src, weakest)))) return
     // a roof of loose tiles breaks into the tiles it is laid of, a handful at a time, not into a few plates of the whole pane
     if (!force && isTiledCover(p)) {
       crumbleMasonry(o, p, src)
@@ -7787,7 +7871,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (p.layers.length > 0) spallOuter(o, p, entry, face, n, Math.max(0.03, (caliber / 1000) * 4), src, (caliber / 1000) * TEAR_CALIBERS)
     // the crater in the bare face is the one the round breaks through a unit (`craterAcross`: 6 cm for a pistol round, 10 for a rifle round), not a second size
     // twice as wide (a 7.62 drew a crater 22 cm across on a pillar, bugs-rua R34)
-    else if (mat.hits?.ballistic?.crater) crater(o, p, entry, n, craterAcross(E) / 2, src)
+    else if (mat.hits?.ballistic?.crater) crater(o, p, entry, n, craterAcross(E) / 2, src, piece ? undefined : Math.min((ROUND_CRATER_CALIBRES * caliber) / 1000, reach))
     const brittle = mat.ductility < 0.3
     const ratio = Ep / Math.max(thr, 1e-6)
     const crackLen = clamp(0.03 + ratio * 0.2, 0.03, 0.8)
@@ -7829,8 +7913,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     } else addHole(o, p, entry, n, caliber / 1000, false, undefined, src, shot)
     debris(o, p, mat.hitDebris, entry, n, clamp(Math.round(E / 60) + 2, 2, 14), clamp(Math.sqrt(E) / 6, 1, 8), src)
     // a bullet only wears the joints of the part it hits, by the energy the part absorbed (a through-and-through shot transfers little), and only along
-    // the stretch of each joint it shakes
-    wearJoints(o, p, (penetrated ? thr : E) * 0.02 * weight, undefined, 0, src, true, BULLET_JOINT_SPAN)
+    // the stretch of each joint it shakes. A member worn where the rounds land (`wornLocally`) takes them in craters there: they shake only a joint within that
+    // stretch of them, not one at its other end (rifle rounds at a pillar's foot let go of the rafter on its top, 2.5 m up, with no cut in the pillar)
+    const local = wornLocally(p)
+    wearJoints(o, p, (penetrated ? thr : E) * 0.02 * weight, local ? entry : undefined, local ? BULLET_JOINT_SPAN / 2 : 0, src, true, BULLET_JOINT_SPAN)
     // a round that goes through a ductile shell (sheet metal, a plastic wall) punches a clean hole and leaves in it only the energy it took to cross it: a 9 mm through a
     // 3 mm plastic bin leaves 24 of its 500 J. So does a hollow shell of a material that tears (a cardboard box, a carton): the round punches through its thin wall and
     // leaves a hole, it does not shred the box. Brittle, fibrous and layered materials (glass, wood, a solid stack of paper, masonry) take the whole shock, as before.
@@ -7852,7 +7938,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (shellShare > 0 && !isLost(p)) yieldShell(o, p, shellShare, entry, d, src)
     if (!isLost(p)) tearAt(o, p, 'ballistic', entry, penetrated ? exitPoint : undefined, d, E, caliber / 1000, src)
     // a wall of units: the unit hit takes what the bullet left in it (all of it when the bullet stopped), and comes out when it took enough
-    if (!wearMember(o, p, entry, d, E, caliber, penMm, src)) chipUnits(o, p, 'ballistic', entry, penetrated ? Math.min(E, Math.max(thr, E * 0.5)) : E, d, Math.max(0.05, (caliber / 1000) * 8), src)
+    // a gun's round digs its own crater in a reinforced part; a piece of a case wears it as the blast it came with does
+    if (!wearMember(o, p, entry, d, E, caliber, penMm, piece ? undefined : penetrated, src)) {
+      chipUnits(o, p, 'ballistic', entry, penetrated ? Math.min(E, Math.max(thr, E * 0.5)) : E, d, Math.max(0.05, (caliber / 1000) * 8), src, piece ? undefined : { caliber: caliber / 1000, into: reach, through: penetrated })
+    }
     return { penetrated, exitEnergy: penetrated ? (penMm !== undefined ? E * (1 - thr / Ep) : E - thr / (hard ? piercing : 1)) : 0, exitPoint, damage: dmg }
   }
 
