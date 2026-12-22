@@ -78,7 +78,7 @@ const BALL_MARGIN = 0.05
 /** How much nearer the whole fold brings the shoulder to a target on the floor, metres at a hip height of 1 m. */
 const FOLD_REACH = 0.3
 const PLAN_PASSES = 5
-const FIT_PASSES = 14
+const FIT_PASSES = 40
 /** What is left of the depth each time the legs do not go that deep. */
 const EASE_OFF = 0.97
 
@@ -113,6 +113,8 @@ export type StoopPlan = {
   readonly down: number
   /** How far the target stays out of the limb's reach with the body down, metres: 0 within reach; the step to take before the blow. */
   readonly shortBy: number
+  /** Whether the legs had the range for all the stoop the target asks; false: the body stays shallower, as low as the feet allow (a target well to the side: turn the body to it first). */
+  readonly fits: boolean
 }
 
 export type StrikeStoop = {
@@ -476,6 +478,7 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
   let reach = 0
   let beyond = 0
   let shortBy = 0
+  let fitted = true
 
   /** Adds a swing (`a`, `b`) to the two swing angles of joint `j` in `pose`, kept inside its cone. */
   const swing = (pose: Float64Array, j: number, a: number, b: number): void => {
@@ -641,7 +644,11 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
       else if (isArm) goal[FOLDED] = Math.min(1, goal[FOLDED]! + gap / (FOLD_REACH * measures.hipHeight))
     }
     // the last word is the joints': no deeper than the legs go with the feet where they are
-    for (let pass = 0; pass < FIT_PASSES && !tryGoal(); pass++) for (let k = DEPTH; k < FOLDED; k++) goal[k] = goal[k]! * EASE_OFF
+    fitted = tryGoal()
+    for (let pass = 0, fits = fitted; pass < FIT_PASSES && !fits; pass++) {
+      for (let k = DEPTH; k < LOOK; k++) goal[k] = goal[k]! * EASE_OFF
+      fits = tryGoal()
+    }
     shortBy = Math.max(0, gapOf() + reach * (REACH_SHARE - 1))
     turn(contact, 0, now.orientation, striker * 4, carried, 0)
     for (let k = 0; k < 3; k++) contact[k] = contact[k]! + now.position[striker * 3 + k]!
@@ -715,7 +722,7 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
       recoverIn = request.recoverIn
       phase = 'down'
       setOff(request.contactIn)
-      return { depth: goal[DEPTH]!, down: stoopSecondsOf(skeleton, goal[DEPTH]!).down, shortBy }
+      return { depth: goal[DEPTH]!, down: stoopSecondsOf(skeleton, goal[DEPTH]!).down, shortBy, fits: fitted }
     },
     retarget(at) {
       if (phase !== 'down' || span - elapsed < COMMIT) return
