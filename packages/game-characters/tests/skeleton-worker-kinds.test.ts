@@ -99,6 +99,10 @@ describe('the skeleton’s solves in a worker (CLAUDE.md §14)', () => {
       made.participants.forEach((p, i) => expect(firstDifference(p.opening, direct.participants[i]!.opening)).toBeNull())
       expect(firstDifference(made.animations.map((a) => a.keys), direct.animations.map((a) => a.keys))).toBeNull()
       made.compiled.forEach((c, i) => expect(firstDifference({ times: c.times, poses: c.poses, lids: c.lids, through: c.through }, { times: direct.compiled[i]!.times, poses: direct.compiled[i]!.poses, lids: direct.compiled[i]!.lids, through: direct.compiled[i]!.through })).toBeNull())
+      // the gesture keys come with the answer: the main thread places the bodies without making them again (a role's keys are most of the time of `stagedInteractionOf`)
+      const unsolvable = { ...interaction, roles: interaction.roles.map((role) => ({ ...role, keys: () => { throw new Error('the gesture was made again') } })) }
+      const placed = pure.interaction.stagedInteractionOf(unsolvable, job.measures.map(pure.buildSkeleton), solved)
+      expect(placed.participants.map((p) => p.placement)).toEqual(direct.participants.map((p) => p.placement))
     }
   }, 60000)
 

@@ -746,6 +746,8 @@ export type StagedInteraction = {
   /** One animation per participant, in the participants' order: the role's gesture with the contacts solved and the gaze turned, sampled into keys. */
   readonly animations: readonly BodyAnimation[]
   readonly compiled: readonly CompiledSequence[]
+  /** Each role's gesture keys, before the contacts were solved (what the bodies are placed by): `stagedKeysOf` carries them so `stagedInteractionOf` need not make them again. */
+  readonly gestures: readonly (readonly SequenceKey[])[]
 }
 
 /** A hand meeting another half way stays this share of its length off each body's front (declared: the hand and the partner's crossing it). */
@@ -933,10 +935,11 @@ const distanceOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[]
 }
 
 /** Each role's keys and its gesture (the role's own animation, before any contact is solved), in role order. */
-const gesturesOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[]): { roleKeys: (readonly SequenceKey[])[]; gesture: CompiledSequence[] } => {
+/** Each role's gesture keys for these bodies (`role.keys`: the heavy part, a planted strike solves its legs) and compiled; `known` takes keys made before for bodies of the same measures. */
+const gesturesOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[], known?: readonly (readonly SequenceKey[])[]): { roleKeys: (readonly SequenceKey[])[]; gesture: CompiledSequence[] } => {
   if (skeletons.length !== interaction.roles.length) throw new Error(`interaction ${interaction.id}: ${interaction.roles.length} roles, ${skeletons.length} bodies`)
   const count = skeletons.length
-  const roleKeys = interaction.roles.map((role, i) => role.keys(skeletons[i]!, skeletons[(i + 1) % count]!))
+  const roleKeys = interaction.roles.map((role, i) => known?.[i] ?? role.keys(skeletons[i]!, skeletons[(i + 1) % count]!))
   const gesture = roleKeys.map((keys, i) => compileSequence(skeletons[i]!, { id: `${interaction.id}.${interaction.roles[i]!.id}`, name: interaction.name, duration: interaction.duration, keys }))
   return { roleKeys, gesture }
 }
@@ -1213,7 +1216,7 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
       keysOut[i]!.push({ t, angles, root: [pose[0]!, pose[1]!, pose[2]!], lids: lids[i]!, ...(label !== undefined ? { label } : {}) })
     }
   }
-  return stagedOf(interaction, skeletons, all, distance, keysOut)
+  return stagedOf(interaction, skeletons, all, distance, keysOut, roleKeys)
 }
 
 /** The bodies placed `distance` apart, each one's opening pose with its gaze at 0 s turned (the head a strike is thrown at looks at the attacker). */
@@ -1225,7 +1228,7 @@ const placeParticipants = (interaction: BodyInteraction, skeletons: readonly Ske
 }
 
 /** The staged interaction made of each role's solved keys: one ordinary animation per body, compiled for it. */
-const stagedOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[], participants: readonly Participant[], distance: number, keys: readonly (readonly SequenceKey[])[]): StagedInteraction => {
+const stagedOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[], participants: readonly Participant[], distance: number, keys: readonly (readonly SequenceKey[])[], gestures: readonly (readonly SequenceKey[])[]): StagedInteraction => {
   const animations: BodyAnimation[] = interaction.roles.map((role, i) => ({
     id: `${interaction.id}.${role.id}`,
     name: { en: `${interaction.name.en}: ${role.name.en}`, 'pt-BR': `${interaction.name['pt-BR']}: ${role.name['pt-BR']}` },
@@ -1237,14 +1240,17 @@ const stagedOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[], 
     events: [],
     source: interaction.sources.join(' | '),
   }))
-  return { interaction, participants, distance, animations, compiled: animations.map((animation, i) => compileSequence(skeletons[i]!, animation)) }
+  return { interaction, participants, distance, animations, compiled: animations.map((animation, i) => compileSequence(skeletons[i]!, animation)), gestures }
 }
 
-/** What the staging of an interaction solved, as plain data (a worker's answer, `characters.stage-interaction`): the distance the bodies stand at and each role's keys. */
-export type StagedKeys = { readonly distance: number; readonly keys: readonly (readonly SequenceKey[])[] }
+/**
+ * What the staging of an interaction solved, as plain data (a worker's answer, `characters.stage-interaction`): the distance the bodies stand at, each role's keys and each role's
+ * gesture keys (the placing's; without them `stagedInteractionOf` makes them again, which is most of its time).
+ */
+export type StagedKeys = { readonly distance: number; readonly keys: readonly (readonly SequenceKey[])[]; readonly gestures?: readonly (readonly SequenceKey[])[] }
 
 /** The plain data of a staged interaction (`StagedKeys`). */
-export const stagedKeysOf = (staged: StagedInteraction): StagedKeys => ({ distance: staged.distance, keys: staged.animations.map((animation) => animation.keys) })
+export const stagedKeysOf = (staged: StagedInteraction): StagedKeys => ({ distance: staged.distance, keys: staged.animations.map((animation) => animation.keys), gestures: staged.gestures })
 
 /**
  * The staged interaction of these bodies from keys solved elsewhere (`stageInteraction` in a worker, for skeletons of the same measures): the bodies placed at the solved distance
@@ -1252,8 +1258,8 @@ export const stagedKeysOf = (staged: StagedInteraction): StagedKeys => ({ distan
  */
 export function stagedInteractionOf(interaction: BodyInteraction, skeletons: readonly Skeleton[], solved: StagedKeys): StagedInteraction {
   if (solved.keys.length !== interaction.roles.length) throw new Error(`interaction ${interaction.id}: ${interaction.roles.length} roles, ${solved.keys.length} solved`)
-  const { gesture } = gesturesOf(interaction, skeletons)
-  return stagedOf(interaction, skeletons, placeParticipants(interaction, skeletons, gesture, solved.distance), solved.distance, solved.keys)
+  const { roleKeys, gesture } = gesturesOf(interaction, skeletons, solved.gestures)
+  return stagedOf(interaction, skeletons, placeParticipants(interaction, skeletons, gesture, solved.distance), solved.distance, solved.keys, roleKeys)
 }
 
 const FIST = new Float64Array(9)

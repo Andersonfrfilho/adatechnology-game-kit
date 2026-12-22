@@ -46,8 +46,10 @@ export const warmPlay = async (): Promise<void> => {
 
 /**
  * What one cold opening of the play mode may take (area, mode, every staging and ground clip of the bodies about solved on the main thread). Measured 2026-12-22 on a machine
- * at load 40 to 46: 105 to 158 s (open 13-21 s, ready 83-110 s, the rest the frames). A budget that only goes down: a heavier opening is a regression to fix, not a budget to raise.
+ * at load 40 to 46: 105 to 158 s (open 13-21 s, ready 83-110 s, the rest the frames); after the cold opening of the page was cut (perf/abertura-fria: the player's clips past its
+ * first steps after the bodies, the gesture keys in the staging's answer), 75 s at load 8 to 10 and 107 s at load 20. Here (no workers) the work is the same: the ground clips
+ * (45 s, 34 s of them the player's crawl) and the stagings (32 s). A budget that only goes down: a heavier opening is a regression to fix, not a budget to raise.
  */
-export const WARM_PLAY_BUDGET_MS = 180_000
+export const WARM_PLAY_BUDGET_MS = 160_000
 /** The hook's time: the budget and the margin for the error above to be the one that reports. */
 export const WARM_PLAY_MS = WARM_PLAY_BUDGET_MS + 30_000
