@@ -38,8 +38,11 @@ const levelOf = (energyJ: number): number => Math.max(0.5, Math.min(1, 0.5 + ene
 
 /** The voice group (`VOICE_GROUPS` of game-audio) of the blows between others: a few at once, none far away. The player's own are never held back. */
 export const BLOW_GROUP = 'body_blow'
-/** The level of a swing, under the hit it leads to and under the knock on a guard (measured offline, peak dBFS of a jab: swing -28, hit -22 to -23, blocked -27). */
-const SWING_VOLUME = 0.45
+/** The group of the swings between others: apart from the hits, so a new swing never cuts an impact. */
+export const BLOW_SWING_GROUP = 'body_swing'
+const SWING_VOLUME = 0.8
+/** The swings of a punch and of a kick, under the hit they lead to and under the knock on a guard (measured offline, peak dBFS of a jab: swing -28, hit -22 to -23, blocked -27). */
+const LIMB_SWING_VOLUME = 0.45
 
 /** Metres of ground per footfall when no body says where its feet are: a walking stride, a running one. */
 export const STRIDE_METRES: Readonly<Record<GaitId, number>> = { walk: 0.72, run: 1.05 }
@@ -76,7 +79,8 @@ export function createBodySounds(audio: AudioEngine | null): BodySounds {
   return {
     swing(blow, position, delay = 0, bystanders = false) {
       const id = swingSoundId(blow)
-      if (id) play(id, position, SWING_VOLUME, delay, bystanders ? BLOW_GROUP : undefined)
+      const volume = blow === 'punch' || blow === 'kick' ? LIMB_SWING_VOLUME : SWING_VOLUME
+      if (id) play(id, position, volume, delay, bystanders ? BLOW_SWING_GROUP : undefined)
     },
     hit(blow, target, position, energyJ, how = {}) {
       const id = how.blocked ? blockedSoundId(blow) : hitSoundId(blow, target)

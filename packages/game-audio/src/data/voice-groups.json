@@ -4,7 +4,15 @@
     "maxDistance": 30,
     "steal": true,
     "sources": [
-      "sdk: the swings and hits of fights between others (a bout, a pair, a crowd) share six voices, the newest first, none past 30 m; the player's own never"
+      "sdk: the hits of fights between others (a bout, a pair, a crowd) share six voices, the newest first, none past 30 m; the player's own never"
+    ]
+  },
+  "body_swing": {
+    "maxConcurrent": 3,
+    "maxDistance": 30,
+    "steal": true,
+    "sources": [
+      "sdk: the swings of fights between others have three voices of their own, so a new swing never cuts a hit; the player's own never"
     ]
   },
   "undead_voice": {

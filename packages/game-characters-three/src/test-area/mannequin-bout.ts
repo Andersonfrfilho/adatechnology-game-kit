@@ -3,6 +3,7 @@ import { createFightVitals } from '@adatechnology/game-player'
 import type { FightVitals } from '@adatechnology/game-player'
 
 import type { Mannequin } from '../mannequin'
+import { CHEST_HEIGHT, HEAD_SHARE } from './mannequin-blow-sounds'
 import type { BlowSounds } from './mannequin-blow-sounds'
 import { fallRiseClipIdsOf, handedFallOf } from './mannequin-fall-rise'
 import { aimWeightOf, naturalSpeedOf } from './mannequin-avatar'
@@ -23,9 +24,6 @@ import type { OffFrame } from './off-frame'
  */
 
 /** A body the bout takes over: its grid entry, skeleton, mannequin, where it stands and its rest pose. */
-/** Where a fighter's sounds come from when not the head (metres over the floor). */
-const BOUT_SOUND_HEIGHT = 1.25
-
 export type BoutBody = { readonly body: MannequinBody; readonly skeleton: pure.Skeleton; readonly mannequin: Mannequin; readonly place: FloorPlace; readonly rest: Float64Array }
 
 export type MannequinBoutOptions = {
@@ -351,7 +349,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         if (log.length > LOG_KEPT) log.shift()
         // a slip and a miss touch nothing
         if (event.outcome === 'landed' || event.outcome === 'blocked') {
-          const height = event.move.zone === 'head' ? other.who.skeleton.measures.stature * 0.92 : BOUT_SOUND_HEIGHT
+          const height = event.move.zone === 'head' ? other.who.skeleton.measures.stature * HEAD_SHARE : CHEST_HEIGHT
           options.blows?.landed(pure.boutClipOf(event.move, by.lead), event.move.zone === 'head' ? 'head' : 'body', [other.who.place.x, height, other.who.place.z], event.move.force, { blocked: event.outcome === 'blocked' })
         }
         if (event.outcome !== 'landed') continue

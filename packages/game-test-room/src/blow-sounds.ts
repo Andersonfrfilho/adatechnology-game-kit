@@ -15,13 +15,20 @@ export type RoomBlowSounds = {
   onWorld(claim: BlowClaim | undefined, sound: () => void): void
   /** Once a frame, after the bodies moved. */
   step(): void
+  /** Forgets the blows in the air (the room was reset: they never land). */
+  reset(): void
 }
 
 /** Claims kept open: a blow or two in the air at a time. */
 const OPEN_CLAIMS = 4
 
 export function createRoomBlowSounds(sounds: BodySounds): RoomBlowSounds {
+  /** The blows a module's body may still meet: one leaves when it is claimed, or when the frame it had after landing is over. */
   const open: BlowClaim[] = []
+  const close = (claim: BlowClaim): void => {
+    const at = open.indexOf(claim)
+    if (at >= 0) open.splice(at, 1)
+  }
   let throwing: BlowClaim | null = null
   let held: Array<{ claim: BlowClaim; frames: number; sound: () => void }> = []
   return {
@@ -36,22 +43,26 @@ export function createRoomBlowSounds(sounds: BodySounds): RoomBlowSounds {
       },
       hit(blow, target, position, force) {
         if (force.from === 'player') {
-          const claim = open.find((entry) => entry.blow === blow && !entry.claimed)
-          if (claim) claim.claimed = true
+          const claim = open.find((entry) => entry.blow === blow)
+          if (claim) {
+            claim.claimed = true
+            close(claim)
+          }
         }
         sounds.hit(blow, target, position, force.energyJ, { blocked: force.blocked, bystanders: !force.from && !force.to })
       },
     },
     claim(blow, strike) {
       const claim: BlowClaim = { blow, watched: false, claimed: false }
-      open.push(claim)
-      if (open.length > OPEN_CLAIMS) open.shift()
       throwing = claim
       try {
         strike()
       } finally {
         throwing = null
       }
+      // a blow no module's body observed is nothing to claim: kept, it would take the hit of a later one
+      if (claim.watched) open.push(claim)
+      if (open.length > OPEN_CLAIMS) open.shift()
       return claim
     },
     onWorld(claim, sound) {
@@ -64,9 +75,14 @@ export function createRoomBlowSounds(sounds: BodySounds): RoomBlowSounds {
       held = held.filter((entry) => {
         if (entry.claim.claimed) return false
         if (entry.frames-- > 0) return true
+        close(entry.claim)
         entry.sound()
         return false
       })
+    },
+    reset() {
+      open.length = 0
+      held = []
     },
   }
 }

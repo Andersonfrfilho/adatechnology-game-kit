@@ -1471,6 +1471,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     pending = []
     strikes = []
+    blowSounds.reset()
     rng = 12345
     kit.liquids.filmRandom.seed = 1
     kit.ground.resetFire()
@@ -2374,6 +2375,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const u = id === 'kick' ? footRay(use) : bodyReach(use)
     const r = rayWorld(u.origin, u.direction, u.reach)
     if (!r) {
+      // nothing of the world met: a module's body still has its frame to claim the blow, and then it is over
+      blowSounds.onWorld(claim, () => undefined)
       action('melee', t('act.melee.miss', { weapon: w }), { data: { weapon: id } })
       return
     }

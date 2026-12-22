@@ -16,7 +16,7 @@ import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP } from '
 import type { AvatarDownSource, AvatarHit, MannequinAvatar, StrikeAim } from './mannequin-avatar'
 import { createMannequinBout } from './mannequin-bout'
 import { kickBlowOf, punchBlowOf, shoveBlowOf } from './mannequin-street-blows'
-import { createBlowSounds } from './mannequin-blow-sounds'
+import { CHEST_HEIGHT, HEAD_SHARE, createBlowSounds } from './mannequin-blow-sounds'
 import type { StreetBlow } from './mannequin-street'
 import { SHOVE_CLIP_SAMPLES, SHOVE_CLIP_WAIT, SHOVE_CONE, SHOVE_COUNTS, SHOVE_REACH, SHOVE_SECTORS_AHEAD, createShoveLayer, shoveBalanceOf, shoveImpulseOf, shovePlanIdOf, shovePlanOf, stumbleSourceOf, twistSourceOf, wayInFrame } from './mannequin-shove'
 import type { PlayerPush, ShoveLayer, Shoved } from './mannequin-shove'
@@ -426,9 +426,6 @@ const BACK_AFTER = 0.5
 const COUNTER_ANGLE = 20
 /** The player's guard covers a blow from a body within this angle of the front of the player's body (radians, 60 degrees). */
 const GUARD_COVER = (60 * Math.PI) / 180
-/** Where a body's sounds come from when no joint says: the chest (metres over the floor), the head (a share of the stature). */
-const CHEST_HEIGHT = 1.25
-const HEAD_SHARE = 0.92
 /** How hard each blow lands on the player (0 to 1, declared: the jab is the light one; `AvatarHit.strength`). */
 const BLOW_STRENGTH: Readonly<Record<string, number>> = { jab: 0.5, punch_right: 0.8, hook: 0.75, uppercut: 0.75, shove_two_hands: 0.4 }
 /**
@@ -2018,7 +2015,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let fightAt = -Infinity
   let knockouts = 0
   let playerKnockouts = 0
-  /** The force of blow `id` (0 to 1): the bout's (`pure.BOUT_MOVES`, by its clip), a kick's by its kind. */
   const blows = createBlowSounds(() => options.host()?.bodySounds)
   const chestOf = (place: { readonly x: number; readonly z: number }): Vec3 => [place.x, CHEST_HEIGHT, place.z]
   const headOf = (other: Other): Vec3 => [other.place.x, other.skeleton.measures.stature * HEAD_SHARE, other.place.z]
@@ -2034,6 +2030,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     toWorld(playerTarget(me).frame, me.drawn.position.subarray(joint * 3, joint * 3 + 3), out)
     return [out[0]!, out[1]!, out[2]!]
   }
+  /** The force of blow `id` (0 to 1): the bout's (`pure.BOUT_MOVES`, by its clip), a kick's by its kind. */
   const forceOf = (id: string): number => {
     const kick = pure.kickOfClip(id)
     if (kick) return KICK_FORCE[kick.kind]
@@ -3269,7 +3266,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (low) {
       const npc = other.npc
       const me = avatar
-      if (!npc || !me) return
+      // a body of the pair takes no reaction, but the fist met it (`hits` counted it)
+      if (!npc || !me) return blows.landed(id, 'body', strikingPointOf(id, other), forceOf(id), { from: 'player' })
       if (lowBlocks(npc, playerStrike!.n)) {
         blocked++
         lowStops++
@@ -3462,11 +3460,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       endAction()
       return
     }
-    if (FIGHT_STRIKES.includes(now.action.id)) {
-      const me = chestOf(player)
-      const them = headOf(now.other)
-      blows.staged(now.timeline, { strike: now.action.id, local: now.at.local, skill: options.skill(), attacker: now.theyAct ? them : me, target: now.theyAct ? me : them, ...(now.theyAct ? { to: 'player' } : { from: 'player' }) }, forceOf(now.action.id))
-    }
     const sampled = pure.samplePose(now.staged.compiled[now.otherRole]!, now.at.local, now.other.pose)
     const w = now.at.weight
     for (let k = 0; k < now.other.pose.length; k++) now.other.pose[k] = now.other.rest[k]! + (now.other.pose[k]! - now.other.rest[k]!) * w
@@ -3581,7 +3574,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       play.at = playPhaseOf(play.timeline, clock, staged.interaction.duration)
     }
     if (play.at.phase === 'done') return
-    if (FIGHT_STRIKES.includes(entry.action)) blows.staged(play.timeline, { strike: entry.action, local: play.at.local, skill: options.skill(), attacker: headOf(play.bodies[entry.order[0]]!), target: headOf(play.bodies[entry.order[1]]!) }, forceOf(entry.action))
+    if (FIGHT_STRIKES.includes(entry.action)) blows.staged(play.timeline, { strike: entry.action, local: play.at.local, skill: options.skill(), attacker: play.bodies[entry.order[0]]!, target: play.bodies[entry.order[1]]!, placeOf: headOf }, forceOf(entry.action))
     /*
      * The track comes in over the pose the body stands in (its stance), and the place with it: the pelvis the track moves is where the stance's steps took it, so the place goes to the
      * staging's as the track's pelvis comes in (the two add up to where it stands), and back as it goes out; what is left of the way to the places goes with them (under 2 cm a body).

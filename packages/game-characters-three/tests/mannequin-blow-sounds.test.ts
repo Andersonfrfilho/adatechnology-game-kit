@@ -1,8 +1,9 @@
 import { createTestRoom } from '@adatechnology/game-test-room'
-import type { RoomAvatar } from '@adatechnology/game-test-room'
+import type { RoomAvatar, TestRoomItem } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
+import { createBlowSounds } from '../src/test-area/mannequin-blow-sounds'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
@@ -17,10 +18,29 @@ const stubRenderer = (): THREE.WebGLRenderer => {
   return { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
 }
 
+const WALL_HEIGHT = 2.2
+const WALL_DEPTH = 0.08
+/** A brick wall of the room, to stand right behind a body. */
+const backWall: TestRoomItem = {
+  id: 'back_wall',
+  name: 'Wall',
+  group: 'Construction',
+  build: (T) => {
+    const root = new T.Group()
+    const slab = new T.Mesh(new T.BoxGeometry(1.2, WALL_HEIGHT, WALL_DEPTH), new T.MeshStandardMaterial())
+    slab.name = 'slab'
+    slab.position.y = WALL_HEIGHT / 2
+    root.add(slab)
+    return root
+  },
+  spec: { name: 'back_wall', parts: [{ id: 'slab', material: 'brick', mass: 300, shape: { kind: 'box', size: [1.2, WALL_HEIGHT, WALL_DEPTH] }, position: [0, WALL_HEIGHT / 2, 0] }], joints: [] },
+  movable: false,
+}
+
 const open = async () => {
   const container = document.body.appendChild(document.createElement('div'))
   const renderer = stubRenderer()
-  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [], renderer, ui: false })
+  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [backWall], renderer, ui: false })
   let before: RoomAvatar | null = null
   const module = createMannequinTestModule({
     child: CHILD_PRESET,
@@ -65,7 +85,12 @@ const open = async () => {
     if (on) renderer.domElement.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true }))
     else window.dispatchEvent(new MouseEvent('mouseup', { button: 2 }))
   }
-  return { room, container, play, frames, standAt, heard, guard }
+  /** The room's own left click, as the player's mouse makes it. */
+  const click = (): void => {
+    renderer.domElement.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }))
+    window.dispatchEvent(new MouseEvent('mouseup', { button: 0 }))
+  }
+  return { room, container, play, frames, standAt, heard, guard, click, bodyOf }
 }
 
 const hits = (ids: readonly string[]): string[] => ids.filter((id) => !id.endsWith('_swing'))
@@ -221,4 +246,137 @@ describe('the sound of a blow that lands', () => {
     expect([...ids]).toContain('punch_swing')
     expect([...ids]).toContain('punch_hit_face')
   }, 600000)
+})
+
+describe('the sound of a blow thrown by the room\'s own click', () => {
+  it('after a miss, a punch on a body with a wall behind it sounds the body alone; the wall sounds only when it is met', async () => {
+    const { room, play, frames, standAt, heard, click, bodyOf } = await open()
+    const id = 'average_f'
+    expect(play.cast(id, 'untrained')).toBe(true)
+    room.setTool('hand')
+    frames(60)
+    const near = play.strikeReach('punch_right') - 0.1
+    const body = bodyOf(id)
+    // the air: nothing within reach of the room or of a body
+    room.look([body.x, 1.6, body.z + 6], [body.x, 3, body.z + 9])
+    frames(30)
+    heard()
+    click()
+    frames(120)
+    expect(heard()).toEqual(['punch_swing'])
+
+    const fx = Math.sin(body.yaw)
+    const fz = Math.cos(body.yaw)
+    room.spawn('back_wall', [body.x - fx * 0.12, 0, body.z - fz * 0.12], body.yaw)
+    standAt(id, near)
+    frames(120)
+    heard()
+    const hitsBefore = play.fight.hits
+    click()
+    frames(120)
+    expect(play.fight.hits).toBe(hitsBefore + 1)
+    expect(hits(heard())).toEqual(['punch_hit_face'])
+
+    // the same wall with no body in the way is what sounds
+    room.look([body.x - fx * 0.7, 1.4, body.z - fz * 0.7], [body.x, 1.4, body.z])
+    frames(180)
+    heard()
+    click()
+    frames(120)
+    expect(hits(heard())).toEqual(['punch_hit_object'])
+  }, 300000)
+
+  it('is silent until the fist reaches its contact', async () => {
+    const { room, play, frames, standAt, heard, click } = await open()
+    const id = 'average_f'
+    expect(play.cast(id, 'untrained')).toBe(true)
+    room.setTool('hand')
+    frames(60)
+    standAt(id, play.strikeReach('punch_right') - 0.1)
+    frames(120)
+    heard()
+    const before = play.fight.contacts
+    click()
+    const early: string[] = []
+    frames(120, () => {
+      if (play.fight.contacts > before) return true
+      early.push(...heard())
+      return false
+    })
+    expect(play.fight.contacts).toBe(before + 1)
+    expect(hits(early)).toEqual([])
+    frames(3)
+    expect(hits(heard())).toEqual(['punch_hit_face'])
+  }, 300000)
+
+  it('a punch to the body of one of the pair sounds', async () => {
+    const { room, play, frames, heard, click } = await open()
+    room.setTool('hand')
+    frames(60)
+    const near = play.strikeReach('punch_right') - 0.1
+    let sounded = false
+    for (let i = 0; i < 10 && !sounded; i++) {
+      const [mine, partner] = play.pair!.bodies
+      // from the side away from the partner, so the one in front is this body
+      const dx = mine!.place.x - partner!.place.x
+      const dz = mine!.place.z - partner!.place.z
+      const length = Math.hypot(dx, dz) || 1
+      room.look([mine!.place.x + (dx / length) * near, 1.6, mine!.place.z + (dz / length) * near], [mine!.place.x, 0.9, mine!.place.z])
+      frames(2)
+      const before = play.fight.hits
+      heard()
+      click()
+      frames(60)
+      const now = heard()
+      if (play.fight.hits > before) {
+        expect(now).toContain('punch_hit_body')
+        sounded = true
+      }
+      frames(60)
+    }
+    expect(sounded).toBe(true)
+  }, 300000)
+
+  it('a staged punch of the pair sounds its swing and its hit once each', async () => {
+    const { play, frames, heard } = await open()
+    frames(60)
+    let entry = 0
+    let asked: string[] = []
+    let found: string[] | null = null
+    const read = (): boolean => {
+      const pair = play.pair
+      const now = heard()
+      if (!pair) return false
+      if (pair.entry !== entry) {
+        if (asked.some((id) => id.startsWith('punch_'))) found = asked
+        entry = pair.entry
+        asked = []
+      }
+      asked.push(...now)
+      return found !== null
+    }
+    // the stagings are solved off the frame: they arrive between the frames
+    for (let i = 0; i < 400 && !found; i++) {
+      await play.ready()
+      frames(20, read)
+    }
+    expect([...found!].sort()).toEqual(['punch_hit_face', 'punch_swing'])
+  }, 600000)
+})
+
+describe('the sounds of a staged blow', () => {
+  it('reads the track once and asks where the bodies are only when it sounds', () => {
+    const asked: string[] = []
+    const blows = createBlowSounds(() => ({ swing: () => void asked.push('swing'), hit: () => void asked.push('hit') }))
+    const track = {}
+    let skillReads = 0
+    let placed = 0
+    for (let frame = 0; frame <= 120; frame++) {
+      const local = frame / 60
+      blows.staged(track, { strike: 'jab', local, get skill() { skillReads++; return 'trained' as const }, attacker: 0, target: 1, placeOf: (who: number) => (placed++, [who, 1.5, 0]) }, 0.5)
+    }
+    expect(asked).toEqual(['swing', 'hit'])
+    expect(skillReads).toBe(1)
+    expect(placed).toBe(2)
+  })
 })
