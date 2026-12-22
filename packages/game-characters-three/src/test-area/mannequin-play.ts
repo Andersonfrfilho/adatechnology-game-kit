@@ -2075,6 +2075,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!npc.fallAsked) askFall(other, npc)
     if (outcome.kind === 'none') return true
     if (outcome.kind !== 'twist') dropWork(other, npc)
+    else npc.turn = null
     const shoveOutcome: pure.ShoveOutcome = { kind: outcome.kind === 'twist' ? 'resist' : outcome.kind, ratio: outcome.ratio, margin: outcome.margin, steps: outcome.steps, hard: outcome.hard, side: outcome.side }
     // the fall as every fall of a body of the room: its handedness and tiredness, seeded by who fell (`npcFallOf`, `seedOf`)
     const ready = outcome.kind === 'fall' ? fallReadinessOf(other.skeleton, 'bump', outcome.side, npcHandOf(npc)) : null
@@ -2137,6 +2138,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** A body doing something of its own now (a blow, a kick, one taken, down, stumbling, shoving, reacting, turning): it does not start a shove, nor take a bump. */
   const npcBusy = (other: Other, npc: Npc): boolean =>
     npc.attack !== null || npc.kick !== null || npc.hurt !== null || npc.kicked !== null || npc.down !== null || npc.shoved !== null || npc.shoving !== null || reactions.has(other) || npc.turn !== null
+  /** Busy for a bump: as `npcBusy`, but a body turning on its feet (a slow turn, a pivot) still takes one and the bump ends the turn (`bumpNpc`): it turns as it notices a player running up from behind. */
+  const npcBumpBusy = (other: Other, npc: Npc): boolean =>
+    npc.attack !== null || npc.kick !== null || npc.hurt !== null || npc.kicked !== null || npc.down !== null || npc.shoved !== null || npc.shoving !== null || reactions.has(other)
   /** A body in the fight weighs a shove at the player pressed against it, once every `SHOVE_EVERY` s (`pure.npcWantsShove`). */
   const weighShove = (other: Other, npc: Npc, near: number, err: number): void => {
     if (clock < npc.shoveNext) return
@@ -3513,7 +3517,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const bodies = [...others.filter((other) => other.npc && !other.npc.down && !other.npc.knockedWay && !other.npc.vitals.state.knockedOut && other !== running?.other && !boutBodies.includes(other)), ...(pair?.bodies ?? [])]
     // the pair's bodies are keyed apart: a body of the pair may be of the same grid body as one standing about
     const keyOf = (other: Other): string => (other.npc ? other.body.id : `pair:${other.body.id}`)
-    const read = bodies.map((other) => ({ id: keyOf(other), x: other.place.x, z: other.place.z, yaw: other.place.yaw, mass: other.skeleton.measures.mass, attentive: other.npc ? other.npc.shoved === null : false, bumpable: !striking && !(other.npc && npcBusy(other, other.npc)) }))
+    const read = bodies.map((other) => ({ id: keyOf(other), x: other.place.x, z: other.place.z, yaw: other.place.yaw, mass: other.skeleton.measures.mass, attentive: other.npc ? other.npc.shoved === null : false, bumpable: !striking && !(other.npc && npcBumpBusy(other, other.npc)) }))
     const made = roomBumper.step(dt, playing ? { x: player.x, z: player.z, yaw: me.root.rotation.y, mass: me.skeleton.measures.mass, attentive: playerStumble === null && playerJolt === null } : null, read)
     for (const { id, bump } of made) {
       const other = bodies.find((entry) => keyOf(entry) === id)
