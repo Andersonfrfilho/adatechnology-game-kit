@@ -3,6 +3,7 @@ import type { DestructionWorld, RayBroadPhase, Vec3 } from '@adatechnology/game-
 import { AwakeList } from './awake-list'
 import { PoseTrail } from './pose-trail'
 import type { PartBox, PieceBody, PieceFriction, PieceSweepHit } from './internal'
+import { calmSleepers } from './calm'
 import { HINGE_SECONDS, isStillMotion, squareBoxOf } from './internal'
 import { GROUND_ROLLING_DAMPING, PIECE_ROLLING_DAMPING } from './friction'
 import { boxesApartAlongGround, levelBoxesApart, shapeContact } from './piece-contacts'
@@ -289,6 +290,7 @@ const pairFriction = (a: PieceFriction | undefined, b: PieceFriction | null): Pi
 export class PieceSystem {
   readonly list: PieceBody[] = []
   private time = 0
+  private calmChecked = 0
   private generations = 0
   private readonly p: THREE_NS.Vector3
   private readonly dq: THREE_NS.Quaternion
@@ -760,6 +762,7 @@ export class PieceSystem {
   reset(): void {
     this.clear()
     this.time = 0
+    this.calmChecked = 0
   }
 
   /** World position of the centre of mass. */
@@ -1275,6 +1278,13 @@ export class PieceSystem {
     return touching >= FACE_CORNERS
   }
 
+  /** The rule that ends a rock (`calmSleepers`): what has stayed in place sleeps there, and wakes as what the engine put to sleep does. */
+  private sleepCalm(): void {
+    const dt = this.time - this.calmChecked
+    this.calmChecked = this.time
+    if (dt > 0) for (const b of calmSleepers(this.list, dt, (b) => this.centerOf(b, this.p), (b) => this.onSteepSupport(b))) this.sleep(b)
+  }
+
   /** The piece sleeps where it lies: its speeds are dropped, nothing moves it. */
   private sleep(b: PieceBody): void {
     b.restPoints = undefined
@@ -1292,6 +1302,7 @@ export class PieceSystem {
    * itself, it answers to every point that holds it.
    */
   private keepBudget(): void {
+    this.sleepCalm()
     const most = this.o.maxAwake
     if (most === undefined || !Number.isFinite(most)) return
     let awake = 0
