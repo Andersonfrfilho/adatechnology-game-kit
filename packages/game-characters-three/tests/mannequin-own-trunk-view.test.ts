@@ -156,6 +156,9 @@ const fallAndRise = async ({ name, cause, direction: way, crouched }: Case): Pro
     up = body().down ? 0 : up + 1
     if (frame % EVERY !== 0) continue
     if (body().down) {
+      // the lower body is drawn whole or not at all: no shin without its thigh
+      const own = drawnBy(room.camera).map((mesh) => mesh.name)
+      expect(own.includes('skin:shank'), name).toBe(own.includes('skin:pelvis'))
       // only for the player's own eyes: the shadow, a mirror and any other camera still draw the chest
       const others = drawnBy(OTHER)
       for (const mesh of chest()) expect(others, name).toContain(mesh)

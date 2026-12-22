@@ -1,13 +1,15 @@
+import type { skeleton as pure } from '@adatechnology/game-characters'
+
 import { createHeadHider } from '../player/head-hiding'
 import type { AvatarViewMode } from '../player/head-hiding'
 import type { Mannequin } from '../mannequin'
 import type { THREE_NS, Three } from '../three'
 
-/** The joints whose own drawables are hidden from the eyes of a body down: the chest, and the arms down to the elbow (what is left shows the forearm and the hand). */
+/** The joints hidden from the eyes of a body down: the chest, and the arms down to the elbow (what is left shows the forearm and the hand). */
 const UPPER_JOINTS = ['thoracic', 'shoulderL', 'shoulderR', 'elbowL', 'elbowR'] as const
-/** The joints of the lower trunk (their own drawables) and the legs (all that hangs from the hips). */
+/** The lower trunk; the legs, from the hips to the toes, go with it (the thighs are one skin with the pelvis). */
 const LOWER_JOINTS = ['lumbar', 'pelvis'] as const
-const LEGS = ['hipL', 'hipR'] as const
+const HIPS = ['hipL', 'hipR'] as const
 /** The hips are in the view up to this far out of its middle (1 is its edge): the flesh about the joint reaches the view before the joint does. */
 const HIPS_IN_VIEW = 1.25
 
@@ -22,10 +24,12 @@ export type DownView = {
  * Without the chest the waist is an open shell, so the lower body goes whole, from the first frame its hips would be in the view until the body is up (it does not come and go).
  * Every other camera (the shadow, a mirror, the third person) draws the whole body.
  */
-export const createDownView = (THREE: Three, mannequin: Mannequin): DownView => {
-  const nodeOf = (id: string): THREE_NS.Object3D[] => [mannequin.nodes.get(id)].filter((node) => node !== undefined)
-  const ownMeshes = (id: string): THREE_NS.Object3D[] => nodeOf(id).flatMap((node) => node.children.filter((child) => (child as THREE_NS.Mesh).isMesh))
-  const hips = LEGS.flatMap(nodeOf)
+export const createDownView = (THREE: Three, mannequin: Mannequin, skeleton: pure.Skeleton): DownView => {
+  // every joint's node hangs from the root of the mannequin, never from its parent joint's
+  const nodesOf = (ids: Iterable<string>): THREE_NS.Object3D[] => [...ids].map((id) => mannequin.nodes.get(id)).filter((node) => node !== undefined)
+  const legs = new Set<string>(HIPS)
+  for (const { id, parent } of skeleton.defs) if (parent !== null && legs.has(parent)) legs.add(id)
+  const hips = nodesOf(HIPS)
   const at = new THREE.Vector3()
   let hipsSeen = false
   /** Read as each piece is drawn: the camera is put at the eyes after the body moved. */
@@ -38,8 +42,8 @@ export const createDownView = (THREE: Three, mannequin: Mannequin): DownView => 
     }
     return hipsSeen
   }
-  const upper = createHeadHider(UPPER_JOINTS.flatMap(ownMeshes))
-  const lower = createHeadHider([...LOWER_JOINTS.flatMap(ownMeshes), ...hips], seesHips)
+  const upper = createHeadHider(nodesOf(UPPER_JOINTS))
+  const lower = createHeadHider(nodesOf([...LOWER_JOINTS, ...legs]), seesHips)
   return {
     set(down, mode, camera) {
       if (!down) hipsSeen = false

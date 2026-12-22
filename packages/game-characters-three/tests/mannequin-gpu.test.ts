@@ -324,6 +324,42 @@ describe('the crowd', () => {
     crowd.dispose()
   })
 
+  it('preserves chest and glute motion in the bake and tracks it per adult, including after a slot moves', () => {
+    const scene = new THREE.Scene()
+    const crowd = createMannequinCrowd(THREE, () => scene)
+    const idle = crowd.add(skeleton, {}, 2)!
+    const moving = crowd.add(skeleton, {}, 2)!
+    const geometry = batchesIn(scene)[0]!.geometry
+    const position = geometry.getAttribute('position')
+    const delta = geometry.getAttribute('gBounceDelta')
+    let chest = 0
+    let glutes = 0
+    for (let v = 0; v < position.count; v++) {
+      const z = position.getZ(v)
+      if (z > 0 && position.getY(v) > 1) chest = Math.max(chest, Math.abs(delta.getY(v)))
+      if (z < 0 && position.getY(v) < 1) glutes = Math.max(glutes, Math.abs(delta.getY(v)))
+    }
+    expect(chest).toBeGreaterThan(0.001)
+    expect(glutes).toBeGreaterThan(0.001)
+
+    const pose = restOf(skeleton)
+    const dt = 1 / 60
+    const tissue = geometry.getAttribute('gTissueMotion')
+    crowd.set(idle, posed, ORIGIN, dt)
+    crowd.set(moving, pose, ORIGIN, dt)
+    pose.position[skeleton.index.get('thoracic')! * 3 + 1]! -= 0.06
+    crowd.set(idle, posed, ORIGIN, dt)
+    crowd.set(moving, pose, ORIGIN, dt)
+    expect(tissue.getX(idle.slot)).toBe(0)
+    const response = tissue.getX(moving.slot)
+    expect(response).toBeGreaterThan(0)
+    crowd.remove(idle)
+    expect(tissue.getX(moving.slot)).toBe(response)
+    for (let frame = 0; frame < 180; frame++) crowd.set(moving, pose, ORIGIN, dt)
+    expect(tissue.getX(moving.slot)).toBe(0)
+    crowd.dispose()
+  })
+
   it('takes a body out by moving the last body of its batch into its row', () => {
     const scene = new THREE.Scene()
     const crowd = createMannequinCrowd(THREE, () => scene)
@@ -444,6 +480,8 @@ describe('the street drawn on the GPU', () => {
     expect(stats.gpu[0]!.bodies).toBe(6)
     const [mesh] = batchesIn(scene)
     expect(mesh).toBeDefined()
+    const motion = mesh!.geometry.getAttribute('gTissueMotion')
+    expect(motion.array.slice(0, 12).some((value) => Math.abs(value) > 0.01)).toBe(true)
     const freed: string[] = []
     bonesOf(mesh!).addEventListener('dispose', () => freed.push('texture'))
     mesh!.geometry.addEventListener('dispose', () => freed.push('geometry'))

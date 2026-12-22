@@ -264,6 +264,7 @@ export type MannequinAvatar = {
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
   /** The elevation the head faces, radians from the level (`RoomAvatar.headElevation`). */
   headElevation(): number
+  viewEye(out?: THREE_NS.Vector3): THREE_NS.Vector3
   setView(mode: 'first' | 'third', camera: THREE_NS.Object3D | null): void
   footfall(): 'left' | 'right' | null
   /** Draws its own arms in the first-person view (`RoomAvatar.ownArms`): the room hides the page's first-person arms while it is worn. */
@@ -445,8 +446,24 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const action = pure.createPose(skeleton)
   const posed = pure.createPosedSkeleton(skeleton)
   const hider = createHeadHider(HEAD_NODES.map((id) => mannequin.nodes.get(id)).filter((node): node is THREE_NS.Object3D => node !== undefined))
-  const downView = createDownView(options.THREE, mannequin)
+  const downView = createDownView(options.THREE, mannequin, skeleton)
   const view: { mode: AvatarViewMode; camera: THREE_NS.Object3D | null } = { mode: 'third', camera: null }
+  const eyeL = mannequin.nodes.get('eyeL')!
+  const eyeR = mannequin.nodes.get('eyeR')!
+  const eyeAt = new options.THREE.Vector3()
+  const settledEye = new options.THREE.Vector3()
+  const eyeCorrection = new options.THREE.Vector3()
+  let eyeReady = false
+  let eyeRelease = 0
+  const readEye = (out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(eyeL.position).add(eyeR.position).multiplyScalar(0.5)
+  const settleViewEye = (dt: number, gait: boolean): void => {
+    readEye(eyeAt)
+    // Filter the pose in the body's frame. Root translation and mouse look never acquire a delay.
+    eyeRelease = dt <= 0 || dt > 0.12 ? 0 : gait ? 0.2 : Math.max(0, eyeRelease - dt)
+    if (!eyeReady || eyeRelease === 0) settledEye.copy(eyeAt)
+    else settledEye.lerp(eyeAt, -Math.expm1(-dt / (gait ? 0.14 : 0.045)))
+    eyeReady = true
+  }
   const ankles = [skeleton.index.get('ankleL')!, skeleton.index.get('ankleR')!]
   let choice: LocomotionChoice = { id: 'idle', rate: 1 }
   let playing: Playing = { id: 'idle', compiled: null, time: 0 }
@@ -777,8 +794,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           unpinned.z = posed.position[at + 2]!
           pinEase.has = false
         }
-        mannequin.apply(posed, inhaleAt(clock))
+        mannequin.apply(posed, inhaleAt(clock), 0, 0, dt)
         mannequin.setEyelids(laid.lids)
+        // the smoothed eye of the walk (`viewEye`) is of before the fall: down, the eye is the head's
+        eyeReady = false
+        settleViewEye(0, false)
         from.set(pose)
         // the body is where the room has it: the walk's detector of travel starts from here when it gets up, not from where it stood before it lay down
         feet = { x: mannequin.root.position.x, z: mannequin.root.position.z }
@@ -961,22 +981,21 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
-      mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35))
+      mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35), dt)
       mannequin.setEyelids(lids)
       if (heldYaw !== null) mannequin.root.rotation.y = heldYaw
       footOnFloor()
+      const groundedView = !air && !state.airborne && !move && !state.down && choice.id !== 'prone'
+      settleViewEye(groundedView ? dt : 0, groundedView && isGait(playing.id))
     },
     headElevation,
-    eye(out) {
-      const at = out ?? new options.THREE.Vector3()
-      const left = mannequin.nodes.get('eyeL')!
-      const right = mannequin.nodes.get('eyeR')!
-      left.getWorldPosition(at)
-      const x = at.x
-      const y = at.y
-      const z = at.z
-      right.getWorldPosition(at)
-      return at.set((x + at.x) / 2, (y + at.y) / 2, (z + at.z) / 2)
+    eye(out = new options.THREE.Vector3()) {
+      return mannequin.root.localToWorld(readEye(out))
+    },
+    viewEye(out = new options.THREE.Vector3()) {
+      readEye(out)
+      if (eyeReady) out.add(eyeCorrection.subVectors(settledEye, out).clampLength(0, 0.045))
+      return mannequin.root.localToWorld(out)
     },
     setView(mode, camera) {
       hider.setView(mode, camera)

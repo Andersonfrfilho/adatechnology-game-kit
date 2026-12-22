@@ -6,6 +6,8 @@ import { DEFAULT_GROUND_LAYOUT, GROUND_BURST_MAX, GROUND_ID, createKitWorldSync,
 import { MIN_PIECE_MASS_KG, dragSoundKey, impactKey, impactSoundKeys, specFromObject3D } from '@adatechnology/game-destruction-three'
 import { bodyMass, FIRST_PERSON_LAYER, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, surfaceOfMaterial } from '@adatechnology/game-contracts'
 import type { ClipSample, ControlledHand, HostGesture } from '@adatechnology/game-contracts'
+import { createRoomBlowSounds } from './blow-sounds'
+import type { BlowClaim } from './blow-sounds'
 import { blowOfTool, createBodySounds, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
 import { arbitrateHands, createStrikeChain, dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
@@ -301,6 +303,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
 
   // the body's own sounds (jump, landing, the swing and the knuckles, sole or blade of a blow); the footsteps are the player module's, on the footfalls the room sends
   const bodySounds = createBodySounds(audio)
+  const blowSounds = createRoomBlowSounds(bodySounds)
 
   // a blast moves what is heavy but not nailed down: the renderer makes it a piece the moment the shove reaches it
   kit.destruction.shoveable((objectId) => {
@@ -1469,6 +1472,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     pending = []
     strikes = []
+    blowSounds.reset()
     rng = 12345
     kit.liquids.filmRandom.seed = 1
     kit.ground.resetFire()
@@ -1681,7 +1685,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (seating.seat || moduleKnock || player.knocked) return
     const length = Math.hypot(shove.away[0], shove.away[2]) || 1
     const strength = Math.min(1, Math.max(0, shove.strength))
-    const viewed = shove.view === 'always' || !thirdActive()
+    const viewed = shove.view === 'always' || (shove.view !== 'none' && !thirdActive())
     shoveNow = { away: [shove.away[0] / length, shove.away[2] / length], distance: Math.max(0, shove.distance), seconds: Math.max(0.1, shove.seconds), strength, viewed, t: 0, moved: 0, swayed: 0 }
     playerShoveCount++
     if (viewed) {
@@ -2367,24 +2371,31 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (length < 1e-6) return use
     return { ...use, origin, direction: [dx / length, dy / length, dz / length] }
   }
-  const meleeUse = (use: Extract<Use, { kind: 'melee' }>, id = toolId, motion?: string): void => {
+  const meleeUse = (use: Extract<Use, { kind: 'melee' }>, id = toolId, motion?: string, claim?: BlowClaim): void => {
     const w = toolName(id)
     const u = id === 'kick' ? footRay(use) : bodyReach(use)
     const r = rayWorld(u.origin, u.direction, u.reach)
     if (!r) {
+      // nothing of the world met: a module's body still has its frame to claim the blow, and then it is over
+      blowSounds.onWorld(claim, () => undefined)
       action('melee', t('act.melee.miss', { weapon: w }), { data: { weapon: id } })
       return
     }
     const hit = withSweep(useToHit(u, r.point, r.normal)!, { weapon: id, motion, forward: u.direction })
     const result = world.hitPart(r.object, r.part, { ...hit, source: 'player' })
     // a blow that leaves no mark (a punch on solid wood, a kick on the ground) still meets the surface: its impact sounds, by material and blow
-    if (!result.events.some((e) => MARK_EVENTS.has(e.type))) {
-      const material = world.part(r.object, r.part)?.material ?? heaviestMaterial(r.object) ?? ''
-      const def = world.materials.get(material)
-      playSound(impactKey(def), r.point, Math.min(0.8, 0.25 + u.energy / 400), impactSoundKeys(material, def, hit.type))
-    }
+    const marked = result.events.some((e) => MARK_EVENTS.has(e.type))
+    const material = world.part(r.object, r.part)?.material ?? heaviestMaterial(r.object) ?? ''
     const blow = blowOfTool(id, toolDef(id)?.category ?? '')
-    if (blow) bodySounds.hit(blow, blowTarget(r), r.point as Vec3, u.energy)
+    const target = blowTarget(r)
+    // a module's body in the way of the blow takes it: the world behind it does not sound (`createRoomBlowSounds`)
+    blowSounds.onWorld(claim, () => {
+      if (!marked) {
+        const def = world.materials.get(material)
+        playSound(impactKey(def), r.point, Math.min(0.8, 0.25 + u.energy / 400), impactSoundKeys(material, def, hit.type))
+      }
+      if (blow) bodySounds.hit(blow, target, r.point as Vec3, u.energy)
+    })
     pushByBlow(r.object, u.direction, u.energy, r.point)
     action('melee', t('act.melee.hit', { weapon: w, energy: num(u.energy, 0), where: hitWhere(r), dist: num(r.distance, 1) }), {
       objectId: r.object,
@@ -2459,7 +2470,13 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const held = lastHand.targets?.R && !lastHand.targets.L ? 'right' : lastHand.targets?.L && !lastHand.targets.R ? 'left' : undefined
     const hand = side ? side.hand : step ? step.hand : punchTools.has(id) ? (held ?? (punchHand === 'alternate' ? nextHand : punchHand)) : familyBlow && options.dominantHand === 'L' ? 'left' : undefined
     const limb = leg ? { leg } : hand ? { hand } : undefined
-    const seconds = clip === undefined ? null : (avatar?.strike?.(clip, limb) ?? null)
+    const blow = blowOfTool(id, toolDef(id)?.category ?? '')
+    let thrown: number | null = null
+    const throwClip = (): void => {
+      thrown = clip === undefined ? null : (avatar?.strike?.(clip, limb) ?? null)
+    }
+    const claim = blow ? blowSounds.claim(blow, throwClip) : (throwClip(), undefined)
+    const seconds = thrown as number | null
     // the first-person arms play the same blow (their clip of that id, same length and impact), so the fist, the push and the foot are seen in the view too
     if (seconds !== null && clip !== undefined) firstPersonArms?.play?.(clip, limb)
     if (leg && seconds !== null && kickLeg === 'alternate') nextLeg = leg === 'right' ? 'left' : 'right'
@@ -2469,7 +2486,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const phases = clip === undefined || seconds === null ? null : (avatar?.strikePhases?.(clip) ?? null)
       strikeChain.thrown(simTime, seconds ?? 0, phases?.end === undefined ? 0 : phases.end - phases.impact)
     }
-    const blow = blowOfTool(id, toolDef(id)?.category ?? '')
     // the swing's loudest part meets the contact: it starts `swingLead` before the clip's impact (counted in the room's time, so slow motion keeps it), or now
     const lead = blow ? swingLead(blow) : 0
     const swing = blow ? (): void => bodySounds.swing(blow, player.position) : undefined
@@ -2492,7 +2508,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       land: () => {
         if (leg) legAim()
         else aim()
-        meleeUse({ ...u, origin: [aimO[0], aimO[1], aimO[2]], direction: [aimD[0], aimD[1], aimD[2]] }, id, familyBlow?.motion)
+        meleeUse({ ...u, origin: [aimO[0], aimO[1], aimO[2]], direction: [aimD[0], aimD[1], aimD[2]] }, id, familyBlow?.motion, claim)
       },
     })
   }
@@ -4132,6 +4148,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (!isPaused) pushByPlayer(dt)
     else player.takeWish()
     stepAvatar(isPaused ? 0 : dt)
+    blowSounds.step()
     stepFeet(isPaused ? 0 : dt)
     const baseTilt = restTilt()
     if (tiltKey || heldTilt !== baseTilt) {
@@ -4516,6 +4533,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     dominantHand: () => options.dominantHand ?? 'R',
     ...(graphics ? { graphics: graphics.host } : {}),
     ...(audioSink ? { audio: audioSink } : {}),
+    bodySounds: blowSounds.host,
     environment,
     rainCover,
     groundAt,
@@ -5140,6 +5158,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     setAvatar,
     get avatar() {
       return avatar
+    },
+    get bodySoundsPlayed() {
+      return [...bodySounds.played]
     },
     strikePlayer,
     knockOutPlayer,
