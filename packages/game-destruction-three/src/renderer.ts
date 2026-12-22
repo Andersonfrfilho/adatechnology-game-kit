@@ -203,6 +203,10 @@ const STAND_LEAN = 0.1
 const EDGE_NUDGE = 1
 /** Cosine of the lean (2.5°) up to which a piece of furniture still stands as built for its frame to be solved (`frameGive`): the 1:40 (1.4°) out of plumb a floor may have and the play of a foot on it. */
 const UPRIGHT_COS = 0.999
+/** How far (m) the middle of a sagged piece may go down before it has fallen off the feet its sag was solved on: past the play of a frame settling on them. */
+const SAG_FALL = 0.05
+/** Cosine of the lean (15°) past which a sagged piece goes over: on the feet it has left it rocks up to 6° and back (a shelf unit), or comes to rest leaning 7° on them (a sofa). */
+const SAG_LEAN_COS = 0.966
 const TIP_MIN_HEIGHT = 0.3
 const TIP_NARROW = 0.3
 /**
@@ -728,6 +732,10 @@ class Renderer implements DestructionRenderer {
   private readonly settlement: SettlementView
   /** The furniture whose frame said it would go over, watched until it comes to rest (`Bound.sagAtRest`). */
   private readonly sagging: Bound[] = []
+  /** The furniture drawn gone down by its sag, with the height (m) its piece's middle had then: falling or going over, it stands on its feet no more (`releaseLostSags`). */
+  private readonly sagged = new Map<Bound, number>()
+  /** Written over by `leansWithin` and `releaseSag`. */
+  private readonly turned: THREE_NS.Quaternion
   private readonly fragments: FragmentSystem
   /** Count of the bodies made for big debris: each gets an id of its own. */
   private debrisMade = 0
@@ -826,6 +834,7 @@ class Renderer implements DestructionRenderer {
     // the kernel warm in every worker before the first pole breaks (CLAUDE.md §14): a cold one may take past the kind's `latencyFrames` and be built here after all
     o.tubeWorkers?.warm([shapesTubeKind]).catch(() => undefined)
     this.settlement = new SettlementView(THREE, this.visuals)
+    this.turned = new THREE.Quaternion()
     this.ground = new GroundSpots(THREE, o.scene, this.groundAt, 48)
     if (!o.vfx) warnOnce('game-destruction-three.own-effects-world', 'game-destruction-three made an effects world of its own because the host lent none (options.vfx); pass the host effects so the effects share one budget')
     this.vfx = stampSource(o.vfx ?? createVfx({ profile: this.quality, gravity: this.gravity, groundAt: this.groundAt, sprites: { capacity: maxParticles, density: this.low ? 0.6 : 1 } }), () => this.emitting)
@@ -1103,6 +1112,7 @@ class Renderer implements DestructionRenderer {
       if (b.frozen) this.thawRoot(b)
     }
     this.loosed.delete(objectId)
+    if (b) this.sagged.delete(b)
     this.bounds.delete(objectId)
   }
 
@@ -1640,6 +1650,7 @@ class Renderer implements DestructionRenderer {
     // a settling object keeps moving between its (throttled) `settle` events
     for (const b of this.bounds.values()) if (b.soilNode && this.world.state(b.id)?.soil?.status === 'yielding') this.onSettle(b.id)
     if (this.sagging.length > 0) this.drawSagAtRest()
+    if (this.sagged.size > 0) this.releaseLostSags()
     this.settlement.update(dt)
     this.cost = this.sampleCost()
     this.advanceWakes(dt)
@@ -3796,6 +3807,8 @@ class Renderer implements DestructionRenderer {
     drainLiquids(nb)
     const meshes = this.meshesOf(nb)
     if (meshes.length === 0) return
+    // cut off the frame it sagged with, it sags no more: straight again before it is measured
+    const bend = this.releaseSag(nb, true)
     const { half, center } = this.measure(group, meshes)
     let vel: Vec3 = [0, 0, 0]
     let ang: Vec3 = [0, 0, 0]
@@ -3822,6 +3835,7 @@ class Renderer implements DestructionRenderer {
     const furniture = kitOriginOf(from.root)?.kind === 'furniture'
     if (!resting && (this.splittingAtLoad || furniture) && !piece.round) this.setContacts(nb, piece, meshes.filter((mv) => this.visuals.shown(mv)))
     if (!resting && furniture) this.tipIfTopHeavy(nb)
+    bend()
     this.o.onPiece?.(piece)
   }
 
@@ -3842,6 +3856,12 @@ class Renderer implements DestructionRenderer {
     const structural = UNCHECKED_KINDS.has(this.kindOf(b))
     const body = b.piece ?? this.pieceSys.get(objectId)
     if (body) {
+      const isStill = !structural && !body.held && kitOriginOf(b.root)?.kind === 'furniture' && Math.hypot(...body.velocity) <= UNDERMINED_STILL
+      // standing upright its frame says how it settles on the legs left (spec 023); lying, or of a material that does not say how stiff it is, the balance rule
+      const give = isStill && this.upright(b) ? this.frameGive(b) : null
+      // the frame cannot say how it gives on what is left (the last foot broke, or it lies): the sag it had drawn goes, before what is left is measured
+      // (and so does the bend of one that had gone already, still going straight)
+      const bend = !give && (isStill || !this.sagged.has(b)) ? this.releaseSag(b, true) : undefined
       // a piece is the box of what is left of it: the legs that broke off no longer hold it up
       const { half, center } = this.measure(b.root, left)
       body.halfExtents = half
@@ -3855,12 +3875,11 @@ class Renderer implements DestructionRenderer {
       }
       body.sleeping = false
       // furniture lying still on what is left of its legs (a bed with one shot off) is on the line between the two beside the gap: it goes down that way
-      if (!structural && !body.round && !body.held && kitOriginOf(b.root)?.kind === 'furniture' && Math.hypot(...body.velocity) <= UNDERMINED_STILL) {
-        // standing upright its frame says how it settles on the legs left (spec 023); lying, or of a material that does not say how stiff it is, the balance rule
-        const give = this.upright(b) ? this.frameGive(b) : null
+      if (isStill && !body.round) {
         if (give) this.settleFrame(b, body, give)
         else this.goOverIfBalanced(b, body, left)
       }
+      bend?.()
       return
     }
     // what is still set in the ground or fixed to a wall (a pole, a mast) stands by its own load path too, however little of its foot is drawn
@@ -3934,8 +3953,13 @@ class Renderer implements DestructionRenderer {
 
   /** Whether `b` stands as it was built, within `UPRIGHT_COS` of the vertical: its frame is solved standing on its lowest parts. */
   private upright(b: Bound): boolean {
-    const { x, z } = b.root.getWorldQuaternion(new this.THREE.Quaternion())
-    return 1 - 2 * (x * x + z * z) >= UPRIGHT_COS
+    return this.leansWithin(b, UPRIGHT_COS)
+  }
+
+  /** Whether `b` leans from the vertical it was built on by no more than the angle of cosine `cos`. */
+  private leansWithin(b: Bound, cos: number): boolean {
+    const { x, z } = b.root.getWorldQuaternion(this.turned)
+    return 1 - 2 * (x * x + z * z) >= cos
   }
 
   /** The piece of `b` takes what its frame gave (`frameGive`): its weight where the sag put it, and the turn the frame's release starts about the edge of its feet. */
@@ -3949,7 +3973,7 @@ class Renderer implements DestructionRenderer {
     // sag is kept for when it comes to rest still standing
     if (!spin || spin.energy < spin.barrier) {
       delete b.sagAtRest
-      this.settlement.follow(b.soilNode ?? b.root, this.sagOf(b, give), 'sagged')
+      this.drawSag(b, body, this.sagOf(b, give))
     } else {
       if (!b.sagAtRest) this.sagging.push(b)
       b.sagAtRest = this.sagOf(b, give)
@@ -3969,8 +3993,55 @@ class Renderer implements DestructionRenderer {
       if (sag && b.piece && !b.piece.sleeping && this.bounds.get(b.id) === b) continue
       this.sagging.splice(i, 1)
       delete b.sagAtRest
-      if (sag && b.piece?.sleeping && this.bounds.get(b.id) === b && this.upright(b)) this.settlement.follow(b.soilNode ?? b.root, sag, 'sagged')
+      if (sag && b.piece?.sleeping && this.bounds.get(b.id) === b && this.upright(b)) this.drawSag(b, b.piece, sag)
     }
+  }
+
+  /** Draws the sag of the frame of `b`, standing as `body` stands now. */
+  private drawSag(b: Bound, body: PieceBody, sag: Array<readonly [PartVis, PartSettlement | undefined]>): void {
+    this.settlement.follow(b.soilNode ?? b.root, sag, 'sagged')
+    this.sagged.set(b, this.pieceSys.centerOf(body, this.v1).y)
+  }
+
+  /** The furniture whose sag is drawn and that fell or went over since: it falls as it was drawn, straight, and is met by its boards as they are then. */
+  private releaseLostSags(): void {
+    for (const [b, height] of this.sagged) {
+      const body = b.piece
+      if (!body || this.bounds.get(b.id) !== b) {
+        this.sagged.delete(b)
+        continue
+      }
+      if (body.sleeping || (this.leansWithin(b, SAG_LEAN_COS) && this.pieceSys.centerOf(body, this.v1).y > height - SAG_FALL)) continue
+      const bend = this.releaseSag(b, false)
+      const left = this.meshesOf(b).filter((mv) => this.visuals.shown(mv))
+      const { half, center } = this.measure(b.root, left)
+      body.halfExtents = half
+      this.pieceSys.setCenter(body, center)
+      if (!body.round) this.setContacts(b, body, left)
+      bend()
+    }
+  }
+
+  /**
+   * The sag of `b`'s frame goes, drawn or still to be drawn: the frame it was of is no more. Its boards are straight when this returns, to be measured; the answer draws
+   * what is left of their bend, which goes over the next moments (`SettlementView.release`). `carried`: the piece takes the pose its boards were drawn in, with the speed
+   * it had, so what falls does so from where it was seen, not from where it was built.
+   */
+  private releaseSag(b: Bound, carried: boolean): () => void {
+    delete b.sagAtRest
+    this.sagged.delete(b)
+    const node = b.soilNode ?? b.root
+    const released = this.settlement.release(node, [...b.parts.values()].filter((pv) => pv.gone === 'none'), 'sagged', carried)
+    if (!released) return () => {}
+    if (carried) {
+      // from the frame the sag is drawn in to the world, where the root of a piece is
+      const inverse = new this.THREE.Matrix4().copy(node.matrixWorld).invert()
+      const moved = released.lie.premultiply(node.matrixWorld).multiply(inverse)
+      b.root.position.applyMatrix4(moved)
+      b.root.quaternion.premultiply(this.turned.setFromRotationMatrix(moved))
+      b.root.updateMatrixWorld(true)
+    }
+    return released.bend
   }
 
   /** The parts of `b` still drawn, each with how far down the frame's sag takes it (`AssemblyFlex.settlement`). */
@@ -5356,7 +5427,12 @@ class Renderer implements DestructionRenderer {
   private restoreHome(home: string): void {
     const homeBound = this.bounds.get(home)
     // what stood under it is read again on its next first break (the floor or the furniture may have changed since)
-    if (homeBound) homeBound.stoodWhole = undefined
+    if (homeBound) {
+      homeBound.stoodWhole = undefined
+      // it stands whole: no sag of its frame is drawn, nor waits to be
+      this.sagged.delete(homeBound)
+      delete homeBound.sagAtRest
+    }
     // what comes back whole is enclosed again
     for (const b of [...this.bounds.values()]) {
       for (const [pid, pv] of [...b.parts]) {

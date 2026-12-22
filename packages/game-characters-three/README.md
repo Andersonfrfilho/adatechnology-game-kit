@@ -95,7 +95,7 @@ The bench starts with `chestProfile: 'auto'` on both the stage and the compariso
 
 The adult-only pelvic details are stylised. The complete mannequin shows the penis and scrotum or the vulva shaped directly on the pelvic skin. The organ and combined levels show the penis and testes or the vaginal canal. Call `mannequin.setLevel('skin', { intimateParts: false })` to hide these details across subsequent levels. Setting it to true restores them. No such details are built below age 18.
 
-Walking and running supply the last two parameters of `mannequin.apply(posed, inhale, bounce, sway)` from the stride phase. Pass zero for both to return to rest. Shape controls change the rendered surface and leave the skeleton, reference measurements and mass unchanged.
+Pass frame time in seconds as the fifth argument to `mannequin.apply(posed, inhale, bounce, sway, frameSeconds)` to let the skin react to changes in the pose. The room also supplies footfall signals for gaits. With a stationary pose the response settles on its own. Pass zero or omit frame time to reset the response when seeking. Explicit bounce and sway are still available to callers. Shape controls change the rendered surface and leave the skeleton, reference measurements and mass unchanged.
 
 ## Geometry
 
@@ -119,6 +119,8 @@ The bench's "Rua: pedestres (esbarrões)" (`street`: 10, 30 or 60) enters the pl
 The bake runs off the frame (CLAUDE.md §14): slices of at most 8 ms between frames (building the rich mannequin is one slice), and the fit goes to the worker as `skinning.skinWeightsKind` through the area's `solve`. `crowd.warm(skeleton, look)` (the street's `warm()`, called when the area opens) starts it before the bodies are wanted; `add` gives null until it is done.
 
 `createSkinnedBatch` draws every body of a kind in one call per surface: a float texture with a row of bones per body (`packBones`, three texels a bone), read by `gl_InstanceID` in the vertex shader of three's own `MeshStandardMaterial`. A batch is culled by a sphere around its bodies' places and ignores rays. `createMannequinCrowd(THREE, scene, { solve, maxRows })` keeps the bakes per skeleton and the batches per kind: a kind gets another batch past `maxRows` bodies (the bone texture's rows: give it the renderer's `capabilities.maxTextureSize`, default 2048, the least WebGL2 allows). `remove(body)` moves the last body of the batch into its row. The batches of a kind share the bake's attributes, which go when the last batch leaves.
+
+The bake also records chest and glute displacement from the adult mannequin for vertical bounce and lateral sway. Pass elapsed seconds as the fourth argument to `crowd.set(body, posed, place, dt)` each frame to enable the same damped pose response as the rich mannequin. The street does this for each walker, including the dense crowd preset. The vertex shader applies the two per-body coefficients before bone skinning in the same draw calls. Omitting the elapsed time resets the motion for static or seeked poses.
 
 **Fallback.** Without WebGL2 (no float texture read by `texelFetch`), a batch reports `supported: false` after its first frame and the street draws every walker rich instead (`drawing: 'rich'`). The whole bone texture goes up on each frame with bodies: three r160 has no partial texture upload.
 

@@ -1,6 +1,7 @@
 import { skinning } from '@adatechnology/game-characters'
 import { discardObject3D, markShared } from '@adatechnology/game-shapes-three'
 
+import type { SoftTissueMotion } from '../mannequin/soft-tissue'
 import type { THREE_NS, Three } from '../three'
 import type { BakedMannequin } from './bake'
 
@@ -9,7 +10,7 @@ const { BONE_FLOATS, BONE_TEXELS } = skinning
 /**
  * Every body of one kind drawn on the GPU in one call per surface (spec of the hordes, 2026-12-20): the baked mannequin (`bake.ts`) as an instanced geometry, and a float texture with a row
  * per body and three texels per bone (the bones `packBones` writes). The vertex shader reads its body's row (`gl_InstanceID`), sums its four bones by weight and moves the vertex and its
- * normal; the rest is three's own lit material (the same `MeshStandardMaterial` the rich mannequin draws with, its colour per vertex). The CPU only writes the bones: no skinning, no
+ * normal; a per-instance attribute drives secondary deformation before skinning. The rest is three's own lit material (the same `MeshStandardMaterial` the rich mannequin draws with, its colour per vertex). The CPU writes the bones and motion coefficients: no skinning, no
  * matrices of 113 pieces.
  *
  * The whole texture goes up on each commit with bodies: three r160 has no partial texture upload (`addUpdateRange` is for buffer attributes only), so a batch is made for about the bodies of
@@ -28,7 +29,7 @@ export type SkinnedBatch = {
   /** Draw calls the batch makes when it draws (one per surface; none when empty or hidden). */
   readonly drawCalls: number
   /** Writes body `slot`'s bones: its skeleton posed and its place. */
-  set(slot: number, posed: skinning.BonePose, place: skinning.BodyPlace): void
+  set(slot: number, posed: skinning.BonePose, place: skinning.BodyPlace, motion?: SoftTissueMotion): void
   /** Copies body `from`'s bones into `to` (a body removed: the last one takes its row). */
   copy(from: number, to: number): void
   /** Draws the first `count` bodies with the bones written since the last commit. */
@@ -48,6 +49,9 @@ export type SkinnedBatchOptions = {
 export const SKIN_DECLARATIONS = `
 attribute vec4 gSkinIndex;
 attribute vec4 gSkinWeight;
+attribute vec3 gBounceDelta;
+attribute vec3 gSwayDelta;
+attribute vec2 gTissueMotion;
 uniform highp sampler2D gBones;
 mat4 gBone(float bone) {
   int x = int(bone) * ${BONE_TEXELS};
@@ -58,7 +62,10 @@ mat4 gBone(float bone) {
 export const SKIN_BASE = 'mat4 gSkin = gSkinWeight.x * gBone(gSkinIndex.x) + gSkinWeight.y * gBone(gSkinIndex.y) + gSkinWeight.z * gBone(gSkinIndex.z) + gSkinWeight.w * gBone(gSkinIndex.w);'
 // the rows are the matrix's columns here: v * M is (dot(v, row 0), dot(v, row 1), dot(v, row 2), 1)
 export const SKIN_NORMAL = 'objectNormal = (vec4(objectNormal, 0.0) * gSkin).xyz;'
-export const SKIN_POSITION = 'transformed = (vec4(transformed, 1.0) * gSkin).xyz;'
+export const SKIN_POSITION = `
+transformed += gBounceDelta * gTissueMotion.x + gSwayDelta * gTissueMotion.y;
+transformed = (vec4(transformed, 1.0) * gSkin).xyz;
+`
 
 /** Puts the skinning into one of three's materials (its vertex shader's skinning steps replaced: the material itself has no `skinning`). */
 export const skinMaterial = <M extends THREE_NS.Material>(material: M, bones: { value: THREE_NS.Texture }): M => {
@@ -87,6 +94,9 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
   const bones: { value: THREE_NS.Texture } = { value: texture }
   const geometry = new THREE.InstancedBufferGeometry()
   for (const [name, attribute] of Object.entries(baked.geometry.attributes)) geometry.setAttribute(name, attribute)
+  const tissue = new THREE.InstancedBufferAttribute(new Float32Array(rows * 2), 2)
+  tissue.setUsage(THREE.DynamicDrawUsage)
+  geometry.setAttribute('gTissueMotion', tissue)
   geometry.setIndex(baked.geometry.index)
   for (const group of baked.geometry.groups) geometry.addGroup(group.start, group.count, group.materialIndex)
   geometry.instanceCount = 0
@@ -119,11 +129,12 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
     get supported() {
       return supported
     },
-    set(slot, posed, place) {
+    set(slot, posed, place, motion) {
       if (slot < 0 || slot >= rows) return
       skinning.extendPose(posed, joints, baked.helpers, extended)
       // a row is `width` texels of 4 numbers: exactly the 12 numbers of each bone in order
       skinning.packBones(baked.bind, extended, place, data, slot * rowFloats)
+      tissue.setXY(slot, motion?.bounce ?? 0, motion?.sway ?? 0)
       places[slot * 3] = place.x
       places[slot * 3 + 1] = place.y ?? 0
       places[slot * 3 + 2] = place.z
@@ -131,6 +142,7 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
     copy(from, to) {
       if (from < 0 || from >= rows || to < 0 || to >= rows || from === to) return
       data.copyWithin(to * rowFloats, from * rowFloats, (from + 1) * rowFloats)
+      tissue.setXY(to, tissue.getX(from), tissue.getY(from))
       places.copyWithin(to * 3, from * 3, from * 3 + 3)
     },
     commit(next) {
@@ -138,6 +150,7 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
       geometry.instanceCount = count
       if (count === 0) return
       texture.needsUpdate = true
+      tissue.needsUpdate = true
       // the sphere around the places, with a body's reach
       let minX = Infinity
       let minY = Infinity

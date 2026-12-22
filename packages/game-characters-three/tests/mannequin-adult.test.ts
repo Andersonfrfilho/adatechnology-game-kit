@@ -132,3 +132,20 @@ it('hides the relief of the lifted profile with the skin detail control', () => 
   expect(mesh.material.bumpMap).toBe(relief)
   mannequin.dispose()
 })
+
+it('applies secondary motion on take-off and lets both regions settle', () => {
+  const { mannequin, posed } = build('female', 30, { chestProfile: 'lifted' })
+  const hips = (mannequin.root.getObjectByName('skin:pelvis') as THREE.Mesh).geometry.getAttribute('position')
+  const frame = 1 / 60
+  mannequin.apply(posed, 0, 0, 0, frame)
+  const chestAtRest = chest(mannequin)
+  const hipsAtRest = hips.array.slice()
+  mannequin.root.position.y += 0.025
+  mannequin.apply(posed, 0, 0, 0, frame)
+  expect(chest(mannequin)).not.toEqual(chestAtRest)
+  expect(hips.array).not.toEqual(hipsAtRest)
+  for (let i = 0; i < 90; i++) mannequin.apply(posed, 0, 0, 0, frame)
+  expect(chest(mannequin)).toEqual(chestAtRest)
+  expect(hips.array).toEqual(hipsAtRest)
+  mannequin.dispose()
+})
