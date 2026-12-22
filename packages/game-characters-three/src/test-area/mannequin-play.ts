@@ -806,10 +806,21 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         const measures = skeletons.map((skeleton) => skeleton.measures)
         const solvedKey = JSON.stringify([ref, measures])
         const solved = SOLVED_STAGINGS.get(solvedKey)
+        if (solved) {
+          // solved before in this page: no job for the workers nor for the main thread, the staging is laid in a microtask (as an answer comes, never inside the ask)
+          queueMicrotask(() => {
+            asked.delete(key)
+            if (!active) return
+            stagedCache.set(key, pure.interaction.stagedInteractionOf(interaction, skeletons, solved))
+            if (stagedCache.size > STAGED_KEPT) stagedCache.delete(stagedCache.keys().next().value!)
+            then()
+          })
+          return
+        }
         options.solve(
           pure.stageInteractionKind,
           { interaction: ref, measures },
-          () => solved ?? pure.interaction.stagedKeysOf(pure.interaction.stageInteraction(interaction, skeletons)),
+          () => pure.interaction.stagedKeysOf(pure.interaction.stageInteraction(interaction, skeletons)),
           () => active,
           (keys) => {
             SOLVED_STAGINGS.set(solvedKey, keys)

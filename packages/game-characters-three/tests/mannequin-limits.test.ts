@@ -102,19 +102,19 @@ describe('joint ranges in every frame', () => {
       mannequin.root.updateMatrixWorld(true)
       head.getWorldPosition(centre)
       forward.set(0, 0, 1).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()))
-      let seen = 0
+      const seen: string[] = []
       mannequin.root.traverse((object) => {
-        if (!/^(lip-.*|nose-.*|mouth|brow)$/.test(object.name)) return
+        if (!/^(lip-.*|mouth|brow)$/.test(object.name)) return
         object.getWorldPosition(piece)
         expect(piece.sub(centre).dot(forward), `${axis} ${value}: ${object.name} on the face side`).toBeGreaterThan(-0.02)
-        seen++
+        seen.push(object.name)
       })
-      // the nose is part of the skin since the anatomy bench port (c1109223c): the pieces are the two lips, the mouth and the two brows
-      expect(seen).toBeGreaterThanOrEqual(5)
+      // the nose is part of the skin since the anatomy bench port (c1109223c): the pieces are the two brows, the two lips and the mouth
+      expect(seen.sort()).toEqual(['brow', 'brow', 'lip-lower', 'lip-upper', 'mouth'])
     }
     // and in the head's own frame the face pieces sit in front, whatever the pose
     mannequin.root.traverse((object) => {
-      if (/^(lip-.*|nose-.*|brow)$/.test(object.name)) expect(object.position.z, object.name).toBeGreaterThan(0)
+      if (/^(lip-.*|brow)$/.test(object.name)) expect(object.position.z, object.name).toBeGreaterThan(0)
     })
     mannequin.dispose()
   })
