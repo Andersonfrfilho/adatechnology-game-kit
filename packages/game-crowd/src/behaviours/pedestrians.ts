@@ -368,8 +368,8 @@ export type PedestrianFlow = {
   strike(id: number, blow: PedestrianBlow): pure.BumpKind | null
   /** Holds body `id` in its state `seconds` more (the drawing knows how long its fall clips really last). */
   holdFor(id: number, seconds: number): void
-  /** Moves body `id` by (dx, dz) world metres (where a getting up left it), inside the street: it walks there in the engine (`shiftSpeed`), stopped by what is in the way, never put inside it. */
-  moveBy(id: number, dx: number, dz: number): void
+  /** Moves body `id` by (dx, dz) world metres (where a getting up left it), inside the street: it walks there in the engine (`shiftSpeed`), stopped by what is in the way, never put inside it, turned `turn` radians (a body that turned over on the floor gets up facing another way). */
+  moveBy(id: number, dx: number, dz: number, turn?: number): void
   /** Milliseconds the flow spent inside the loop's last frame: its decisions and the engine moving its bodies (`moveCharacter`, the sweeps of each capsule). A measure, never an input. */
   readonly frameMs: number
   /** Takes the bodies out of the engine and the flow out of the loop. */
@@ -1051,9 +1051,11 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       const agent = agents[id]
       if (agent && agent.state !== 'walking') agent.hold = Math.max(agent.hold, seconds)
     },
-    moveBy(id, dx, dz) {
+    moveBy(id, dx, dz, turn = 0) {
       const agent = agents[id]
-      if (agent) placeAt(id, agent.x + dx, agent.z + dz)
+      if (!agent) return
+      agent.yaw += turn
+      placeAt(id, agent.x + dx, agent.z + dz)
     },
     dispose() {
       removePhase()

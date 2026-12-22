@@ -128,6 +128,8 @@ export type FreeWalkState = {
 export type FreeWalk = {
   step(input: FreeWalkInput): FreeWalkState
   readonly state: FreeWalkState
+  /** Something else turned the body (it got up from the floor facing another way) `by` radians from where it faces: it holds that facing as one with the keys let go. False when the free walk is off. */
+  turned(viewYaw: number, by: number): boolean
   /** Lets go of the turn (the view was recentred, or reset). */
   release(): void
 }
@@ -150,6 +152,17 @@ export const createFreeWalk = (rules: FreeWalkRules = FREE_WALK): FreeWalk => {
   return {
     get state() {
       return state
+    },
+    turned(viewYaw, by) {
+      if (!known) return false
+      yaw = wrapAngle(yaw + by)
+      target = yaw
+      latched = true
+      wished = false
+      viewAtWish = viewYaw
+      damp.velocity = 0
+      state = { bodyYaw: yaw, latched, facing: target, free: false }
+      return true
     },
     release() {
       latched = false

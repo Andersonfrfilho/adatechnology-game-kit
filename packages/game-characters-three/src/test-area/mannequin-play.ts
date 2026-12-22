@@ -1620,7 +1620,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const z = other.posed.position[pelvis + 2]! - restZ
       const c = Math.cos(other.place.yaw)
       const s = Math.sin(other.place.yaw)
-      other.place = { ...other.place, x: other.place.x + x * c + z * s, z: other.place.z - x * s + z * c }
+      // (facing where the turn over on the floor left it: it turns to the player by steps after, as any body turned away)
+      other.place = { x: other.place.x + x * c + z * s, z: other.place.z - x * s + z * c, yaw: other.place.yaw + pure.ground.endHeadingOf(up.animation) }
       if (down.plan.request.cause === 'knockout' || npc.vitals.state.knockedOut) npc.vitals.wake()
       npc.down = null
       npc.groundKicked = null
@@ -2288,6 +2289,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     if (advanceDown(me.skeleton, down, dt)) {
       playerDown = null
+      // seen from outside the body stands facing where the turn over on the floor left it, and turns back to the view as the free walk does (its first frame is drawn before the room reads it)
+      const turned = pure.ground.endHeadingOf(downClipOf(me.skeleton, down.plan.up).animation)
+      if (turned !== 0 && thirdFree?.turned(turned)) me.root.rotation.y += turned
       if (playerVitals.state.knockedOut) playerVitals.wake()
       me.setDown(prone?.source ?? null)
       return null

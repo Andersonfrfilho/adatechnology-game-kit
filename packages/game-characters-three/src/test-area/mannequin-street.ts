@@ -523,7 +523,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         const z = walker.posed.position[pelvis + 2]! - skeleton.reference[pelvis + 2]!
         const c = Math.cos(agent.yaw)
         const s = Math.sin(agent.yaw)
-        flow?.moveBy(agent.id, x * c + z * s, -x * s + z * c)
+        flow?.moveBy(agent.id, x * c + z * s, -x * s + z * c, pure.ground.endHeadingOf(up.animation))
         flow?.holdFor(agent.id, 0)
         walker.down = null
         startBlend(walker, BLEND_OUT)

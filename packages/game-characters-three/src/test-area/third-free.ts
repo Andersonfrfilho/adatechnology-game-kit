@@ -33,6 +33,8 @@ export type ThirdFree = {
   step(dt: number, nearest: number, fighting?: boolean, held?: boolean, off?: boolean): void
   /** Brings the camera behind the body. False outside the third person. */
   recenter(): boolean
+  /** The body got up from the floor turned `heading` radians from where it faced: it faces there until the view or a key takes it. False outside the third person (the body follows the view). */
+  turned(heading: number): boolean
   readonly state: pure.FreeWalkState
   readonly recentering: boolean
 }
@@ -70,6 +72,10 @@ export const createThirdFree = (options: { readonly view: () => ThirdFreeView | 
       return recentre.active
     },
     recenter,
+    turned(by) {
+      const view = options.view()
+      return view?.thirdPerson === true && !view.armed && walk.turned(view.yaw, by)
+    },
     attach() {
       const view = options.view()
       view?.setBodyHeading(heading)

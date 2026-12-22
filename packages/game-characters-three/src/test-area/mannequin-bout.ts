@@ -388,7 +388,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       const place = fighter.place
       const c = Math.cos(place.yaw)
       const s = Math.sin(place.yaw)
-      fighter.place = { ...place, x: place.x + x * c + z * s, z: place.z - x * s + z * c }
+      fighter.place = { x: place.x + x * c + z * s, z: place.z - x * s + z * c, yaw: place.yaw + pure.ground.endHeadingOf(down.up) }
       corner.down = null
     }
   }

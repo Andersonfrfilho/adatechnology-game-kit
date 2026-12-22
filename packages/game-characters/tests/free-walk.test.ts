@@ -109,6 +109,19 @@ describe('free walk in the third person (owner, 2026-12-20)', () => {
     expect(Math.max(...yaws.map((yaw, i) => Math.abs(yaw - (i === 0 ? Math.PI : yaws[i - 1]!))))).toBeLessThan(15 * DEG)
   })
 
+  it('holds the facing something else turned it to (up from the floor facing away), and gives it back to the view with no jump', () => {
+    const walk = createFreeWalk()
+    expect(walk.turned(0, Math.PI)).toBe(false)
+    run(walk, 5, { forward: 0, right: 0, running: false })
+    expect(walk.turned(0, 150 * DEG)).toBe(true)
+    run(walk, 30, { forward: 0, right: 0, running: false })
+    expect(walk.state.bodyYaw!).toBeCloseTo(150 * DEG, 6)
+    // a step forward takes the body back to the view, turning
+    const yaws = run(walk, 60, { forward: 1, right: 0, running: false })
+    expect(Math.max(...yaws.map((yaw, i) => Math.abs(yaw - (i === 0 ? 150 * DEG : yaws[i - 1]!))))).toBeLessThan(15 * DEG)
+    expect(walk.state.bodyYaw).toBeNull()
+  })
+
   it('lets go outside the third person', () => {
     const walk = createFreeWalk()
     run(walk, 40, { forward: -1, right: 0, running: true })
