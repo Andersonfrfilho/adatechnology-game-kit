@@ -4,6 +4,7 @@ import { drainDetached } from '@adatechnology/game-contracts'
 import type { DeferredQueue, TaskKind } from '@adatechnology/game-contracts'
 
 import type { HairStyle } from '../mannequin/hair'
+import { createSoftTissueMotion } from '../mannequin/soft-tissue'
 import type { THREE_NS, Three } from '../three'
 import { startBake, trainingPosesOf } from './bake'
 import type { BakedMannequin } from './bake'
@@ -47,7 +48,7 @@ export type MannequinCrowd = {
   add(skeleton: pure.Skeleton, look: CrowdLook, capacity: number): CrowdBody | null
   /** Takes the body out: the last body of its batch takes its row (its handle changes with it). */
   remove(body: CrowdBody): void
-  set(body: CrowdBody, posed: skinning.BonePose, place: skinning.BodyPlace): void
+  set(body: CrowdBody, posed: skinning.BonePose, place: skinning.BodyPlace, frameSeconds?: number): void
   commit(): void
   /** Shows or hides every batch (the rich bodies drawn instead, for a comparison). */
   setVisible(visible: boolean): void
@@ -160,7 +161,7 @@ export const bakedMannequinOf = (THREE: Three, skeleton: pure.Skeleton, look: Cr
   return entry
 }
 
-type Body = { kind: number; batch: number; slot: number }
+type Body = { kind: number; batch: number; slot: number; motion?: ReturnType<typeof createSoftTissueMotion> }
 
 type Kind = { readonly skeleton: pure.Skeleton; readonly key: string; readonly bake: BakedEntry; readonly capacity: number; readonly batches: { readonly batch: SkinnedBatch; readonly bodies: Body[] }[] }
 
@@ -205,6 +206,7 @@ export const createMannequinCrowd = (THREE: Three, scene: () => THREE_NS.Object3
       }
       const bodies = entry.batches[batch]!.bodies
       const body: Body = { kind, batch, slot: bodies.length }
+      if (skeleton.measures.age >= 18) body.motion = createSoftTissueMotion(skeleton)
       bodies.push(body)
       return body
     },
@@ -220,8 +222,11 @@ export const createMannequinCrowd = (THREE: Three, scene: () => THREE_NS.Object3
       }
       own.slot = -1
     },
-    set(body, posed, place) {
-      kinds[body.kind]?.batches[body.batch]?.batch.set(body.slot, posed, place)
+    set(body, posed, place, frameSeconds = 0) {
+      const holder = kinds[body.kind]?.batches[body.batch]
+      const own = holder?.bodies[body.slot]
+      if (!holder || own !== body) return
+      holder.batch.set(body.slot, posed, place, own.motion?.(posed, place.y ?? 0, frameSeconds))
     },
     commit() {
       for (const kind of kinds) for (const { batch, bodies } of kind.batches) batch.commit(bodies.length)

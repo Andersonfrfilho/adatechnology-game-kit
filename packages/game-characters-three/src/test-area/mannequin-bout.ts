@@ -403,7 +403,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     }
   }
   /** Draws a body down: its ground clip on the floor (`placeGroundFrame`), the first instants blended from the pose it had standing. */
-  const poseDown = (corner: Corner, place: FloorPlace): void => {
+  const poseDown = (corner: Corner, place: FloorPlace, dt: number): void => {
     const down = corner.down!
     const skeleton = corner.who.skeleton
     const falling = down.phase === 'fall'
@@ -418,7 +418,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     const mannequin = corner.who.mannequin
     mannequin.root.position.set(place.x, 0, place.z)
     mannequin.root.rotation.y = place.yaw
-    mannequin.apply(corner.posed, inhaleAt(clock + corner.breath))
+    mannequin.apply(corner.posed, inhaleAt(clock + corner.breath), 0, 0, dt)
     // out cold, the eyes are shut; coming to, they open
     mannequin.setEyelids(down.phase === 'rise' ? Math.max(0, 1 - down.t / 0.8) : down.phase === 'lie' ? 1 : Math.min(1, down.t / 0.15))
   }
@@ -486,7 +486,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     const mannequin = corner.who.mannequin
     mannequin.root.position.set(place.x, 0, place.z)
     mannequin.root.rotation.y = place.yaw
-    mannequin.apply(corner.posed, inhaleAt(clock + corner.breath))
+    mannequin.apply(corner.posed, inhaleAt(clock + corner.breath), 0, 0, dt)
     mannequin.setEyelids(0)
   }
   /** Draws both bodies as they stand while the bout waits for its clips. */
@@ -577,7 +577,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         if (corner.down) {
           stepDown(corner, fighter, dt)
           if (corner.down) {
-            poseDown(corner, fighter.place)
+            poseDown(corner, fighter.place, dt)
             continue
           }
         }
