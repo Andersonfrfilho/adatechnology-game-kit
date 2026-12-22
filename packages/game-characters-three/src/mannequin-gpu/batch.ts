@@ -13,7 +13,8 @@ const { BONE_FLOATS, BONE_TEXELS } = skinning
  * same `MeshStandardMaterial` the rich mannequin draws with, its colour per vertex). The CPU only writes the bones: no skinning, no matrices of 113 pieces.
  *
  * A body's level is chosen at `commit` by its distance to the view (`LEVEL_DISTANCES`), with a band of `LEVEL_HYSTERESIS` around each threshold so a body at the edge does not flip
- * between two levels. Only the rows written since the last upload go up, once per frame, before the first level draws: one `texSubImage2D` over the rows `[first, last]` that changed among
+ * between two levels; a still body (a corpse on the floor: `setStill`) takes one level less, and only the `fullBudget` nearest of the bodies in the full level's range keep it, the
+ * others the next level (`budgetFullLevel`: the crowd counts every batch together, a body that has it keeps it while it is among the nearest `budget + band`). Only the rows written since the last upload go up, once per frame, before the first level draws: one `texSubImage2D` over the rows `[first, last]` that changed among
  * the drawn ones (three r160 uploads a `DataTexture` whole: its `addUpdateRange` is for buffer attributes only); nothing when no body moved. The batch is invisible to rays (`raycast`
  * does nothing: its geometry sits at the body's rest at the origin) and each level is culled by a sphere around its bodies' places, made again on each commit.
  */
@@ -28,6 +29,8 @@ const BODY_REACH = 1.6
 export const LEVEL_DISTANCES: readonly number[] = [8, 20, 50]
 /** The share of a threshold a body goes past it before changing level (both ways): 10 % at 8 m is 7.2 to 8.8 m. */
 export const LEVEL_HYSTERESIS = 0.1
+/** The bodies drawn at the full level at most (the nearest moving ones in its range): a horde pressed on the player has hundreds within 8 m, and each costs 54 thousand triangles. */
+export const FULL_LEVEL_BUDGET = 20
 
 /** Where the bodies are seen from (the camera on the ground plane). */
 export type BatchView = { readonly x: number; readonly z: number }
@@ -53,8 +56,18 @@ export type SkinnedBatch = {
   set(slot: number, posed: skinning.BonePose, place: skinning.BodyPlace): void
   /** Copies body `from`'s bones into `to` (a body removed: the last one takes its row). */
   copy(from: number, to: number): void
-  /** Draws the first `count` bodies with the bones written since the last commit, each at the level of its distance to `view` (none: the full mesh). */
+  /** A body that does not move (a corpse held on the floor): one level less than its distance says. */
+  setStill(slot: number, still: boolean): void
+  /** Draws the first `count` bodies with the bones written since the last commit, each at the level of its distance to `view` (none: the full mesh), at most `fullBudget` at the full one. */
   commit(count: number, view?: BatchView | null): void
+  /** `commit` in steps, for a crowd that budgets the full level over its batches: the levels by distance, then `budgetFullLevel`, then `build`. */
+  choose(count: number, view?: BatchView | null): void
+  build(): void
+  /** After `choose`: the level of row `slot`, its distance to the view, whether it had the full level in the last commit; `demote` gives it the next level. */
+  levelOf(slot: number): number
+  distanceOf(slot: number): number
+  wasFull(slot: number): boolean
+  demote(slot: number): void
   /** False once a frame drew it on a renderer without WebGL2 (no float texture read by `texelFetch`): the bodies must be drawn some other way. */
   readonly supported: boolean
   /** Frees the bone texture and the materials; the geometries (their attributes shared with every batch of the kind) go to `releaseGeometry` (default: disposed). */
@@ -62,6 +75,8 @@ export type SkinnedBatch = {
 }
 
 export type SkinnedBatchOptions = {
+  /** The bodies of the batch at the full level at most (default `FULL_LEVEL_BUDGET`; the crowd budgets its batches together instead). */
+  readonly fullBudget?: number
   /** Who frees the batch's geometry: the crowd counts the batches of a kind and frees them when the last one leaves (`crowd.ts`). */
   readonly releaseGeometry?: (geometry: THREE_NS.BufferGeometry) => void
 }
@@ -95,6 +110,63 @@ export const skinMaterial = <M extends THREE_NS.Material>(material: M, bones: { 
   }
   material.customProgramCacheKey = () => 'mannequin-gpu-skin'
   return material
+}
+
+/** The rows of a budget's ranking (grown when the crowd grows, never per frame). */
+export type BudgetScratch = { keys: Float64Array; batch: Int32Array; slot: Int32Array }
+export const createBudgetScratch = (): BudgetScratch => ({ keys: new Float64Array(0), batch: new Int32Array(0), slot: new Int32Array(0) })
+
+/** Index bits of a ranking key: the distance in millimetres above them, the candidate below. */
+const KEY_SPAN = 2 ** 20
+
+/**
+ * Keeps the full level for the `budget` nearest bodies that `choose` put there, over `batches` together; the others take the next level. A body that had the full level keeps it while it
+ * is among the nearest `budget + band` (a quarter of the budget, at least 2), so two bodies at about the same distance do not swap levels every frame. No allocation unless the crowd
+ * grew past `scratch`.
+ */
+export const budgetFullLevel = (batches: readonly SkinnedBatch[], budget: number, scratch: BudgetScratch): void => {
+  let n = 0
+  for (const batch of batches) n += batch.count
+  if (scratch.keys.length < n) {
+    const size = Math.max(n, scratch.keys.length * 2, 64)
+    scratch.keys = new Float64Array(size)
+    scratch.batch = new Int32Array(size)
+    scratch.slot = new Int32Array(size)
+  }
+  const { keys } = scratch
+  let candidates = 0
+  for (let b = 0; b < batches.length; b++) {
+    const batch = batches[b]!
+    for (let i = 0; i < batch.count; i++) {
+      if (batch.levelOf(i) !== 0) continue
+      scratch.batch[candidates] = b
+      scratch.slot[candidates] = i
+      keys[candidates] = Math.min(1e7, Math.round(batch.distanceOf(i) * 1000)) * KEY_SPAN + candidates
+      candidates++
+    }
+  }
+  if (candidates <= budget) return
+  keys.fill(Infinity, candidates)
+  keys.sort()
+  const band = budget + Math.max(2, Math.ceil(budget / 4))
+  // the ones that had it first, then the nearest new ones while there is room
+  let kept = 0
+  for (let r = 0; r < candidates; r++) {
+    const c = keys[r]! % KEY_SPAN
+    const batch = batches[scratch.batch[c]!]!
+    if (r < band && batch.wasFull(scratch.slot[c]!)) kept++
+    else scratch.batch[c] = -1 - scratch.batch[c]!
+  }
+  for (let r = 0; r < candidates; r++) {
+    const c = keys[r]! % KEY_SPAN
+    const b = scratch.batch[c]!
+    if (b >= 0) continue
+    if (kept < budget) {
+      kept++
+      continue
+    }
+    batches[-1 - b]!.demote(scratch.slot[c]!)
+  }
 }
 
 /** What the upload reads of the renderer (three's `WebGLRenderer`). */
@@ -185,28 +257,37 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
   const joints = baked.bones - baked.helpers.length
   const rowFloats = baked.bones * BONE_FLOATS
   const places = new Float64Array(rows * 3)
-  // each row's level (`fresh`: none yet, chosen without the band), and the bodies of each level in the last commit
+  // each row's level (`fresh`: none yet, chosen without the band), its distance to the view, whether it is still and had the full level; the bodies of each level in the last commit
   const levelOf = new Uint8Array(rows)
   const fresh = new Uint8Array(rows).fill(1)
+  const distance = new Float64Array(rows)
+  const still = new Uint8Array(rows)
+  const hadFull = new Uint8Array(rows)
+  const ownBudget = options.fullBudget ?? FULL_LEVEL_BUDGET
+  const scratch = createBudgetScratch()
+  const self: SkinnedBatch[] = []
   const perLevel: number[] = new Array<number>(levelCount).fill(0)
   const thresholds = LEVEL_DISTANCES.slice(0, levelCount - 1)
   const markDirty = (slot: number): void => {
     if (slot < dirtyFirst) dirtyFirst = slot
     if (slot > dirtyLast) dirtyLast = slot
   }
+  /** The level by distance (the band around each threshold from the level it had: a still body's is one above), then one more when still. */
   const levelAt = (slot: number, view: BatchView): number => {
     const d = Math.hypot(places[slot * 3]! - view.x, places[slot * 3 + 2]! - view.z)
+    distance[slot] = d
     let level = levelOf[slot]!
     if (fresh[slot]) {
       level = 0
       while (level < thresholds.length && d > thresholds[level]!) level++
-      return level
+    } else {
+      if (still[slot] && level > 0) level--
+      while (level > 0 && d < thresholds[level - 1]! * (1 - LEVEL_HYSTERESIS)) level--
+      while (level < thresholds.length && d > thresholds[level]! * (1 + LEVEL_HYSTERESIS)) level++
     }
-    while (level > 0 && d < thresholds[level - 1]! * (1 - LEVEL_HYSTERESIS)) level--
-    while (level < thresholds.length && d > thresholds[level]! * (1 + LEVEL_HYSTERESIS)) level++
-    return level
+    return still[slot] ? Math.min(thresholds.length, level + 1) : level
   }
-  return {
+  const batch: SkinnedBatch = {
     mesh,
     levels,
     max: rows,
@@ -245,21 +326,43 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
       places.copyWithin(to * 3, from * 3, from * 3 + 3)
       levelOf[to] = levelOf[from]!
       fresh[to] = fresh[from]!
+      still[to] = still[from]!
+      hadFull[to] = hadFull[from]!
       fresh[from] = 1
+      still[from] = 0
       markDirty(to)
     },
+    setStill(slot, is) {
+      if (slot >= 0 && slot < rows) still[slot] = is ? 1 : 0
+    },
     commit(next, view) {
+      batch.choose(next, view)
+      if (view && Number.isFinite(ownBudget)) budgetFullLevel(self, ownBudget, scratch)
+      batch.build()
+    },
+    choose(next, view) {
       count = Math.max(0, Math.min(rows, next))
       uploadedBytes = 0
+      for (let i = 0; i < count; i++) {
+        hadFull[i] = !fresh[i] && levelOf[i] === 0 ? 1 : 0
+        levelOf[i] = view ? levelAt(i, view) : 0
+        fresh[i] = 0
+      }
+      for (let i = count; i < rows && !fresh[i]; i++) fresh[i] = 1
+    },
+    levelOf: (slot) => levelOf[slot]!,
+    distanceOf: (slot) => distance[slot]!,
+    wasFull: (slot) => hadFull[slot] === 1,
+    demote(slot) {
+      if (levelOf[slot] === 0 && levelCount > 1) levelOf[slot] = 1
+    },
+    build() {
       perLevel.fill(0)
       for (let i = 0; i < count; i++) {
-        const level = view ? levelAt(i, view) : 0
-        levelOf[i] = level
-        fresh[i] = 0
+        const level = levelOf[i]!
         rowLists[level]![perLevel[level]!] = i
         perLevel[level]!++
       }
-      for (let i = count; i < rows && !fresh[i]; i++) fresh[i] = 1
       for (let n = 0; n < levelCount; n++) {
         const drawn = perLevel[n]!
         const level = levels[n]!
@@ -307,4 +410,6 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
       }
     },
   }
+  self.push(batch)
+  return batch
 }

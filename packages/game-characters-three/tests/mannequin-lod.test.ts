@@ -2,7 +2,7 @@ import { skeleton as pure, skinning } from '@adatechnology/game-characters'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { LEVEL_DISTANCES, LEVEL_HYSTERESIS, MANNEQUIN_LEVELS, bakedMannequinOf, createMannequinCrowd, createSkinnedBatch } from '../src/mannequin-gpu'
+import { FULL_LEVEL_BUDGET, LEVEL_DISTANCES, LEVEL_HYSTERESIS, MANNEQUIN_LEVELS, bakedMannequinOf, createMannequinCrowd, createSkinnedBatch } from '../src/mannequin-gpu'
 import type { BakedMannequin } from '../src/mannequin-gpu'
 import { mannequinMeasuresOf } from '../src/testing'
 import { GRID_ROW } from './helpers/mannequin-row'
@@ -162,6 +162,33 @@ describe('a batch with levels', () => {
     batch.dispose()
   })
 
+  it('keeps the full level for the nearest `fullBudget` bodies only; one that has it keeps it while among the nearest budget + band (no swap between two at the same distance)', () => {
+    const batch = createSkinnedBatch(THREE, baked, 10, { fullBudget: 3 })
+    const levelsAt = (xs: readonly number[]): number[] => {
+      xs.forEach((x, slot) => batch.set(slot, posed, { x, z: 0, yaw: 0 }))
+      batch.commit(xs.length, view)
+      return xs.map((_, slot) => batch.levelOf(slot))
+    }
+    // eight bodies within 8 m: the three nearest full, the others the next level
+    expect(levelsAt([1, 2, 3, 4, 5, 6, 7, 7.5])).toEqual([0, 0, 0, 1, 1, 1, 1, 1])
+    // the fourth comes nearer than the third: the third keeps it (it is within the band), no swap
+    expect(levelsAt([1, 2, 3.6, 3.5, 5, 6, 7, 7.5])).toEqual([0, 0, 0, 1, 1, 1, 1, 1])
+    // the third goes past the band (the 6th nearest of a budget of 3 + 2): the nearest without it takes it
+    expect(levelsAt([1, 2, 6.5, 3.5, 5, 6, 7, 7.5])).toEqual([0, 0, 1, 0, 1, 1, 1, 1])
+    batch.dispose()
+  })
+
+  it('draws a still body (a corpse) one level lower, out of the full level\'s budget', () => {
+    const batch = createSkinnedBatch(THREE, baked, 3, { fullBudget: 1 })
+    ;[2, 3, 30].forEach((x, slot) => batch.set(slot, posed, { x, z: 0, yaw: 0 }))
+    batch.setStill(0, true)
+    batch.setStill(2, true)
+    for (let f = 0; f < 3; f++) batch.commit(3, view)
+    // the corpse at 2 m is level 1; the living body at 3 m has the budget of one; the corpse at 30 m is level 3
+    expect([0, 1, 2].map((slot) => batch.levelOf(slot))).toEqual([1, 0, 3])
+    batch.dispose()
+  })
+
   it('sends only the bone rows written among the bodies drawn, once a frame, and nothing when nothing moved (it sent the whole texture every frame)', () => {
     const rows = 2048
     const batch = createSkinnedBatch(THREE, baked, rows)
@@ -240,5 +267,22 @@ describe('the crowd with levels', () => {
     expect(crowd.triangles).toBeLessThan(full / 8)
     crowd.dispose()
     expect(scene.children).toHaveLength(0)
+  })
+
+  it('budgets the full level over every kind and batch together: a press of 60 bodies within 8 m has the default budget at full', () => {
+    const kinds = ['average_m', 'average_f'].map(skeletonOf)
+    for (const skeleton of kinds) bakedMannequinOf(THREE, skeleton, {})
+    const scene = new THREE.Scene()
+    const crowd = createMannequinCrowd(THREE, () => scene, { maxRows: 16 })
+    for (let n = 0; n < 60; n++) {
+      const skeleton = kinds[n % 2]!
+      const body = crowd.add(skeleton, {}, 30)!
+      const angle = n * 0.7
+      crowd.set(body, restOf(skeleton), { x: Math.cos(angle) * (1 + (n % 7)), z: Math.sin(angle) * (1 + (n % 7)), yaw: 0 })
+    }
+    crowd.commit({ x: 0, z: 0 })
+    expect(crowd.kinds.reduce((sum, kind) => sum + kind.perLevel[0]!, 0)).toBe(FULL_LEVEL_BUDGET)
+    expect(crowd.kinds.reduce((sum, kind) => sum + kind.perLevel[1]!, 0)).toBe(60 - FULL_LEVEL_BUDGET)
+    crowd.dispose()
   })
 })

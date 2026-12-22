@@ -8,7 +8,7 @@ import type { MannequinColors } from '../mannequin/kit'
 import type { THREE_NS, Three } from '../three'
 import { startBake, trainingPosesOf } from './bake'
 import type { BakedMannequin, MannequinClothes } from './bake'
-import { createSkinnedBatch } from './batch'
+import { FULL_LEVEL_BUDGET, budgetFullLevel, createBudgetScratch, createSkinnedBatch } from './batch'
 import type { BatchView, SkinnedBatch } from './batch'
 
 /**
@@ -38,6 +38,8 @@ export type MannequinCrowdOptions = {
   readonly maxRows?: number
   /** The longest slice of a bake, ms (default 8). */
   readonly sliceMs?: number
+  /** The bodies of the whole crowd at the full level at most: the nearest moving ones (default `FULL_LEVEL_BUDGET`). */
+  readonly fullBudget?: number
 }
 
 export type CrowdKindStats = { readonly bodies: number; readonly batches: number; readonly vertices: number; readonly triangles: number; readonly levelTriangles: readonly number[]; readonly perLevel: readonly number[]; readonly bones: number; readonly fit: BakedMannequin['fit']; readonly bakeMs: number; readonly longestSliceMs: number }
@@ -50,7 +52,9 @@ export type MannequinCrowd = {
   /** Takes the body out: the last body of its batch takes its row (its handle changes with it). */
   remove(body: CrowdBody): void
   set(body: CrowdBody, posed: skinning.BonePose, place: skinning.BodyPlace): void
-  /** Hands the frame's bones to the GPU, each body at the level of detail of its distance to `view` (the camera; none: every body at the full mesh). */
+  /** A body that does not move (a corpse held on the floor) is drawn one level of detail lower. */
+  setStill(body: CrowdBody, still: boolean): void
+  /** Hands the frame's bones to the GPU, each body at the level of detail of its distance to `view` (the camera; none: every body at the full mesh), the full level for the `fullBudget` nearest. */
   commit(view?: BatchView | null): void
   /** Shows or hides every batch (the rich bodies drawn instead, for a comparison). */
   setVisible(visible: boolean): void
@@ -177,6 +181,9 @@ export const createMannequinCrowd = (THREE: Three, scene: () => THREE_NS.Object3
   const kinds: Kind[] = []
   const maxRows = Math.max(1, options.maxRows ?? DEFAULT_MAX_ROWS)
   let visible = true
+  const fullBudget = options.fullBudget ?? FULL_LEVEL_BUDGET
+  const scratch = createBudgetScratch()
+  const all: SkinnedBatch[] = []
   const bakeOptions = { ...(options.solve ? { solve: options.solve } : {}), ...(options.sliceMs !== undefined ? { sliceMs: options.sliceMs } : {}) }
 
   const releaseOf = (bake: Bake) => (geometry: THREE_NS.BufferGeometry) => {
@@ -207,6 +214,7 @@ export const createMannequinCrowd = (THREE: Three, scene: () => THREE_NS.Object3
       let batch = entry.batches.findIndex((b) => b.bodies.length < b.batch.max)
       if (batch < 0) {
         const made = createSkinnedBatch(THREE, entry.bake.baked, Math.min(maxRows, entry.capacity), { releaseGeometry: releaseOf(entry.bake) })
+        all.push(made)
         for (const level of made.levels) entry.bake.users.add(level.geometry)
         made.mesh.visible = visible
         scene()?.add(made.mesh)
@@ -215,6 +223,7 @@ export const createMannequinCrowd = (THREE: Three, scene: () => THREE_NS.Object3
       const bodies = entry.batches[batch]!.bodies
       const body: Body = { kind, batch, slot: bodies.length }
       bodies.push(body)
+      entry.batches[batch]!.batch.setStill(body.slot, false)
       return body
     },
     remove(body) {
@@ -232,8 +241,13 @@ export const createMannequinCrowd = (THREE: Three, scene: () => THREE_NS.Object3
     set(body, posed, place) {
       kinds[body.kind]?.batches[body.batch]?.batch.set(body.slot, posed, place)
     },
+    setStill(body, still) {
+      kinds[body.kind]?.batches[body.batch]?.batch.setStill(body.slot, still)
+    },
     commit(view) {
-      for (const kind of kinds) for (const { batch, bodies } of kind.batches) batch.commit(bodies.length, view)
+      for (const kind of kinds) for (const { batch, bodies } of kind.batches) batch.choose(bodies.length, view)
+      if (view) budgetFullLevel(all, fullBudget, scratch)
+      for (const batch of all) batch.build()
     },
     setVisible(next) {
       visible = next
@@ -261,6 +275,7 @@ export const createMannequinCrowd = (THREE: Three, scene: () => THREE_NS.Object3
     dispose() {
       for (const kind of kinds) for (const { batch } of kind.batches) batch.dispose()
       kinds.length = 0
+      all.length = 0
     },
   }
 }

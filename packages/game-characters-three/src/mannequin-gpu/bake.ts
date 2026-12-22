@@ -517,6 +517,8 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
         position: geometry.getAttribute('position').array,
         skinIndex: geometry.getAttribute('gSkinIndex').array,
         skinWeight: geometry.getAttribute('gSkinWeight').array,
+        color: geometry.getAttribute('color').array,
+        normal: geometry.getAttribute('normal').array,
         index: geometry.index!.array,
         groups: made.levels[0]!.groups,
         boneRest: made.bind.position,

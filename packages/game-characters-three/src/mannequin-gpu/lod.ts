@@ -5,11 +5,13 @@
  * body exactly as the full mesh does, and only its index differs (the batch draws every level from the same attributes).
  *
  * The clusters never cross bodies' parts: a vertex is in the region of its heaviest bone, and a bone closer than `merge` metres to its parent joins the parent's region (the fingers join the
- * hand at the middle level, the hand and the foot their limb at the low one). Two parts that touch at rest (a hand by the thigh) stay apart when the body moves.
+ * hand at the middle level, the hand and the foot their limb at the low one). Two parts that touch at rest (a hand by the thigh) stay apart when the body moves. Nor do they cross colours
+ * (the hair and the scalp under it, the eyes and the face, the shirt and the skin: a cluster of both would take one's colour in patches) or sides (the vertices facing opposite ways, by the
+ * octant of their normal, at the levels seen near, `sides`: the two faces of a thin shell do not fold into one with the light from the wrong side).
  */
 
-/** How one level is made: the cell of the clusters and the length under which a bone joins its parent's region, metres. */
-export type MannequinLevelSpec = { readonly cell: number; readonly merge: number }
+/** How one level is made: the cell of the clusters and the length under which a bone joins its parent's region, metres; `sides`: the vertices facing opposite octants apart. */
+export type MannequinLevelSpec = { readonly cell: number; readonly merge: number; readonly sides?: boolean }
 
 /** A group of the level's index (the full mesh's surfaces: the same material index). */
 export type LevelGroup = { readonly start: number; readonly count: number; readonly materialIndex: number }
@@ -17,11 +19,11 @@ export type LevelGroup = { readonly start: number; readonly count: number; reado
 export type MannequinLevel = { readonly index: Uint32Array; readonly groups: readonly LevelGroup[]; readonly triangles: number; readonly spec: MannequinLevelSpec | null }
 
 /**
- * The levels past the full mesh (level 0, about 54 to 62 thousand triangles): about 5 thousand with the fingers merged into the hand (the middle distance), about 1.5 thousand (far)
- * and about 500 with the feet merged into the shins (the farthest, a few pixels tall). Measured on the mannequins of the grid (`tests/mannequin-lod.test.ts`).
+ * The levels past the full mesh (level 0, about 54 to 62 thousand triangles): about 5 thousand with the fingers merged into the hand and the two sides of thin shells apart (the
+ * middle distance), about 1.5 thousand (far) and about 500 with the feet merged into the shins (the farthest, a few pixels tall). Measured on the mannequins of the grid (`tests/mannequin-lod.test.ts`).
  */
 export const MANNEQUIN_LEVELS: readonly MannequinLevelSpec[] = [
-  { cell: 0.03, merge: 0.1 },
+  { cell: 0.045, merge: 0.1, sides: true },
   { cell: 0.06, merge: 0.1 },
   { cell: 0.12, merge: 0.16 },
 ]
@@ -33,6 +35,9 @@ export type LevelSource = {
   /** 4 bones and 4 weights per vertex. */
   readonly skinIndex: ArrayLike<number>
   readonly skinWeight: ArrayLike<number>
+  /** 3 per vertex (the colour and the normal at rest), when the clusters keep colours and sides apart. */
+  readonly color?: ArrayLike<number>
+  readonly normal?: ArrayLike<number>
   readonly index: ArrayLike<number>
   readonly groups: readonly LevelGroup[]
   /** The bones' joints at rest (3 per bone) and their parents (-1 for the root). */
@@ -40,8 +45,11 @@ export type LevelSource = {
   readonly parent: ArrayLike<number>
 }
 
-/** Cells per axis in a key (the body spans a few metres: 2^10 cells of 1 cm or more). */
-const AXIS = 1024
+/** Cells per axis in a key (the body spans about 2 m: 256 cells of 2 cm or more). */
+const AXIS = 256
+/** Colours told apart in a key (beyond it the rest share the last), and the octants of a normal. */
+const COLOURS = 64
+const SIDES = 8
 const HALF = AXIS / 2
 
 /** One level of the mesh by `spec` (see the file's note). */
@@ -62,6 +70,8 @@ export const simplifyMannequin = (source: LevelSource, spec: MannequinLevelSpec)
   }
   const cluster = new Int32Array(vertices)
   const keys = new Map<number, number>()
+  const colours = new Map<number, number>()
+  const { color, normal } = source
   const sum: number[] = []
   for (let v = 0; v < vertices; v++) {
     let heaviest = 0
@@ -73,7 +83,15 @@ export const simplifyMannequin = (source: LevelSource, spec: MannequinLevelSpec)
     const cx = Math.min(AXIS - 1, Math.max(0, Math.floor(x / spec.cell) + HALF))
     const cy = Math.min(AXIS - 1, Math.max(0, Math.floor(y / spec.cell) + HALF))
     const cz = Math.min(AXIS - 1, Math.max(0, Math.floor(z / spec.cell) + HALF))
-    const key = ((cx * AXIS + cy) * AXIS + cz) * bones + region[bone < bones ? bone : 0]!
+    let tone = 0
+    if (color) {
+      const quantized = Math.round(color[v * 3]! * 63) * 4096 + Math.round(color[v * 3 + 1]! * 63) * 64 + Math.round(color[v * 3 + 2]! * 63)
+      let id = colours.get(quantized)
+      if (id === undefined) colours.set(quantized, (id = Math.min(COLOURS - 1, colours.size)))
+      tone = id
+    }
+    const side = normal && spec.sides ? (normal[v * 3]! < 0 ? 1 : 0) + (normal[v * 3 + 1]! < 0 ? 2 : 0) + (normal[v * 3 + 2]! < 0 ? 4 : 0) : 0
+    const key = ((((cx * AXIS + cy) * AXIS + cz) * bones + region[bone < bones ? bone : 0]!) * COLOURS + tone) * SIDES + side
     let c = keys.get(key)
     if (c === undefined) {
       c = keys.size

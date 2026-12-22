@@ -64,6 +64,8 @@ export type MannequinHordeOptions = {
   readonly farEvery?: number
   /** The rows of a batch at most (the renderer's `capabilities.maxTextureSize`; default 2048). */
   readonly maxRows?: number
+  /** The bodies drawn at the full level of detail at most, the nearest moving ones (default `FULL_LEVEL_BUDGET` of the mannequin crowd); the corpses are drawn a level lower. */
+  readonly fullBudget?: number
   /** The living people among the horde (`createCivilians` of game-crowd: `Civilians.list`), drawn walking or running by their speed; the dead, the turned and the gone are not. */
   readonly civilians?: () => readonly HordeCivilian[]
   /** The kinds of body of the living (default `PLAIN_HORDE_LOOKS`); a civilian's kind is its `k` over them. */
@@ -187,7 +189,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   const fullRate = options.fullRate ?? 25
   const farEvery = Math.max(1, Math.round(options.farEvery ?? 3))
   const solve = options.solve
-  const gpu: MannequinCrowd = createMannequinCrowd(THREE, () => scene, { ...(solve ? { solve } : {}), ...(options.maxRows !== undefined ? { maxRows: options.maxRows } : {}) })
+  const gpu: MannequinCrowd = createMannequinCrowd(THREE, () => scene, { ...(solve ? { solve } : {}), ...(options.maxRows !== undefined ? { maxRows: options.maxRows } : {}), ...(options.fullBudget !== undefined ? { fullBudget: options.fullBudget } : {}) })
   let alive = true
   const skeletons = new Map<string, pure.Skeleton>()
   const kindOf = (look: HordeLook): Kind => {
@@ -404,6 +406,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         if (!had) {
           body = gpu.add(kind.skeleton, kind.crowdLook, store.capacity)
           if (!body) continue
+          // a corpse falls once and holds on the floor: a level of detail lower than a body on its feet
+          gpu.setStill(body, true)
           corpseBodies.set(entry.id, { body, kind: k, seen: frameNo })
         } else had.seen = frameNo
         drawn++
