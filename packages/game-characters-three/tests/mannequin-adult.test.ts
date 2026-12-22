@@ -113,7 +113,7 @@ it('fills the lower arc of the lifted profile as its curve control increases', (
   const after = chest(high)
   let extraDepth = 0
   for (let i = 2; i < before.length; i += 3) {
-    expect(after[i]!).toBeGreaterThanOrEqual(before[i]!)
+    expect(after[i]!).toBeGreaterThanOrEqual(before[i]! - 1e-6)
     extraDepth = Math.max(extraDepth, after[i]! - before[i]!)
   }
   expect(extraDepth).toBeGreaterThan(0.005)

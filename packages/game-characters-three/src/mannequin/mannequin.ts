@@ -1349,6 +1349,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       (S.chestFront.nippleToMidline + (preset.offset + spacing) * S.chestFront.halfBase) * 0.88,
       S.torso.chest.height - at('thoracic').position.y - preset.drop * S.chestFront.below,
       S.chestFront.halfBase * (adultFemale ? 0.23 : 0.16),
+      profile === 'lifted',
     )
     : undefined
   const areolaMap = areolaMaterial?.map

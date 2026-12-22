@@ -8,8 +8,10 @@ export const applyAreolaPigment = (
   centreX: number,
   centreY: number,
   radius: number,
+  fitToApex = false,
 ): THREE_NS.MeshStandardMaterial => {
   const position = mesh.geometry.getAttribute('position')
+  let surfaceX = centreX
   let centreZ = 0
   let closest = Infinity
   for (let v = 0; v < position.count; v++) {
@@ -21,9 +23,25 @@ export const applyAreolaPigment = (
       centreZ = z
     }
   }
-  const centreAngle = Math.atan2(centreX, centreZ)
+  if (fitToApex) {
+    // Place the pigment on the most projected point of the same ring.
+    // Restrict the search to the mound so the sternal wall cannot win.
+    let rowDistance = Infinity
+    for (let v = 0; v < position.count; v++) rowDistance = Math.min(rowDistance, Math.abs(position.getY(v) - centreY))
+    let apex = -Infinity
+    for (let v = 0; v < position.count; v++) {
+      const x = Math.abs(position.getX(v))
+      const z = position.getZ(v)
+      if (Math.abs(position.getY(v) - centreY) > rowDistance + 1e-6 || Math.abs(x - centreX) > 2 * radius) continue
+      if (z > 0 && z > apex) {
+        apex = centreZ = z
+        surfaceX = x
+      }
+    }
+  }
+  const centreAngle = Math.atan2(surfaceX, centreZ)
   const extent = radius * 4
-  const surfaceRadius = Math.hypot(centreX, centreZ)
+  const surfaceRadius = Math.hypot(surfaceX, centreZ)
   const uv = new Float32Array(position.count * 2)
   for (let v = 0; v < position.count; v++) {
     const angle = Math.atan2(Math.abs(position.getX(v)), position.getZ(v))
