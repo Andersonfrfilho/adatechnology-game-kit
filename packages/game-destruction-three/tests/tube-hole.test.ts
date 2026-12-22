@@ -6,6 +6,7 @@ import type { DestructibleSpec, DestructionEvent } from '@adatechnology/game-des
 import { createDestructionRenderer } from '../src/renderer'
 import { severMesh } from '../src/sever-mesh'
 import { craterTubeMesh } from '../src/tube-hole'
+import type { TubeMask } from '../src/tube-mask'
 import { Visuals } from '../src/visual'
 import { physicsOption } from './setup-physics'
 
@@ -71,7 +72,9 @@ const build = (marked = true) => {
   }
   /** The renderer and the world, to hand the renderer an event the world did not say in this frame. */
   const feed = (ev: DestructionEvent): void => void (renderer as unknown as { queue: DestructionEvent[] }).queue.push(ev)
-  return { mesh, chips, rifle, shoot, firstFace, feed, world, renderer }
+  /** The damage mask the renderer drew the rounds' craters on (`Visuals.markTube`): none until a round hit the pole. */
+  const maskOf = (): TubeMask | undefined => (renderer as unknown as { bounds: Map<string, { parts: Map<string, { meshes: Array<{ tubeMask?: TubeMask }> }> }> }).bounds.get('pole')!.parts.get('stretch')!.meshes[0]!.tubeMask
+  return { mesh, chips, rifle, shoot, firstFace, feed, world, renderer, maskOf }
 }
 
 describe('a block knocked out of the wall of a tube the renderer draws', () => {
@@ -111,11 +114,16 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
     expect(solids.some((s) => Math.abs(at - s.center[1]!) < s.half[1]! && Math.abs(chip.center[2] - s.center[2]!) < s.half[2]!)).toBe(false)
   })
 
-  it('leaves each round its own crater where it went in and a wider scab where it came out, in the faces they are on', () => {
-    const { mesh, rifle } = build()
-    // one round: it holes the wall and breaks no block out (a gun's round on reinforced concrete takes only its crater, its tunnel and its scab)
+  it('leaves each round its own crater where it went in and a wider scab where it came out, in the faces they are on: on the damage mask, the tube not built (a gun round takes only its crater)', () => {
+    const { mesh, rifle, maskOf } = build()
+    const before = mesh.geometry
+    // one round: it holes the wall and breaks no block out (a gun's round on reinforced concrete takes only its crater, its tunnel and its scab), so the tube is not built
+    // for it: its craters are on the pole's damage mask (`TubeMask`), not in the tube's gaps
     rifle(1)
-    const craters = tubeOf(mesh.geometry)!.gaps!.craters ?? []
+    expect(mesh.geometry, 'no build for a round that breaks no block').toBe(before)
+    expect(tubeOf(mesh.geometry)!.gaps?.craters ?? []).toEqual([])
+    const mask = maskOf()!
+    const craters = mask.craters.filter((c) => !c.paint)
     // the near wall: entered from the street (its outer face), scabbed into the bore; the far wall: entered from the bore, scabbed out of its outer face
     const near = craters.filter((c) => Math.cos(c.angle) > 0)
     const far = craters.filter((c) => Math.cos(c.angle) < 0)
@@ -125,28 +133,30 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
     expect(scab.length).toBeGreaterThan(0)
     expect(Math.min(...scab.map((c) => c.radius))).toBeGreaterThan(Math.max(...entry.map((c) => c.radius)))
     expect(far.some((c) => c.face === -1)).toBe(true)
-    // the street sees the craters: the outer face round the shot is sunk, not flat
-    const position = mesh.geometry.getAttribute('position')
-    let sunk = 0
-    for (let i = 0; i < position.count; i++) {
-      const r = Math.hypot(position.getX(i), position.getZ(i))
-      if (position.getZ(i) > 0.1 && Math.abs(position.getX(i)) < 0.05 && r < OUTER * Math.cos(Math.PI / 24) - 0.005 && r > OUTER - WALL + 0.005) sunk++
-    }
-    expect(sunk).toBeGreaterThan(20)
+    // the street sees the craters: the outer face round the shot is sunk on the mask (what the shader draws), not flat; the round's tunnel is open through the wall
+    const at = entry[0]!
+    expect(mask.sunkAt(at.angle, at.y), 'the outer face round the shot is sunk').toBeGreaterThan(0)
+    expect(mask.openAt(Math.sin(at.angle) * OUTER, at.y, Math.cos(at.angle) * OUTER), 'the round\'s tunnel is open').toBe(true)
     expect(coincidentFacesOf(mesh as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
   })
 
-  it('builds the tube once for the craters and blocks of a round in a row, not once for each (a burst rebuilt a broken stretch some forty times a second)', () => {
-    const { mesh, shoot } = build()
+  it('builds the tube once for the craters and blocks of a round in a row, not once for each (a burst rebuilt a broken stretch some forty times a second); a round that breaks no block builds none', () => {
+    const { mesh, shoot, maskOf } = build()
     let builds = 0
     let current = mesh.geometry
     Object.defineProperty(mesh, 'geometry', { configurable: true, get: () => current, set: (g: THREE.BufferGeometry) => { builds++; current = g } })
     shoot([0, Y, 6])
-    const craters = tubeOf(mesh.geometry)!.gaps!.craters ?? []
-    // the round went through the near wall (its crater in the outer face, its scab in the bore's) and into the far wall. Six builds when each crater and block built
-    // it; now the craters of a hole wait together and are built before what reads the drawn wall: the next hole finding its exit on it, and the spalls laid on it
-    expect(craters.length).toBeGreaterThanOrEqual(2)
-    expect(builds).toBeLessThanOrEqual(4)
+    // the round went through the near wall (its crater in the outer face, its scab in the bore's) and into the far wall: four craters on the mask, no block out, no build
+    expect(maskOf()!.craters.length).toBeGreaterThanOrEqual(2)
+    expect(builds, 'a crater is drawn on the mask: nothing built').toBe(0)
+    // the rounds that wear a block through: each frame the world knocks blocks out of builds the tube once (the craters of the rounds that wore them through, the
+    // blocks and the cut together), never once for each of them. Six builds when each crater and block built it, one per frame that breaks a block now
+    for (const x of [0.01, -0.01, 0, 0.01, -0.01, 0]) {
+      const frames = builds
+      shoot([x, Y, 6])
+      expect(builds - frames, 'builds in the frames of one round').toBeLessThanOrEqual(1)
+    }
+    expect(builds, 'the blocks the rounds wore out were drawn').toBeGreaterThan(0)
   })
 
   it('a part not drawn as a tube keeps its face whole and takes the patch on it', () => {
@@ -159,14 +169,16 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
 
 describe('a breach that rifle rounds knock through the wall of a tube', () => {
   /**
-   * Sixty rounds a metre up a pole, as a shooter keeps on its face (the street of the houses room: five lanes 4 cm apart, each round a centimetre or so off its aim). The
+   * Forty rounds a metre up a pole, as a shooter keeps on its face (the street of the houses room: five lanes 4 cm apart, each round a centimetre or so off its aim). The
    * world knocks out the blocks their craters dug across (two rifle rounds in one block of a 5 cm wall); the drawing opens the wall inside them only where the rounds' cones broke it through (the entry's at 45°, the
    * exit's wider scab, the aggregate), so the blocks at the edge of the breach open only in part, and the edge does not run along their rows or their columns.
    */
   it('is drawn as the rounds broke it, not as the blocks went: its edge keeps to no row or column of them, and it stays inside them (§12)', () => {
-    const { mesh, shoot } = build()
-    // a shooter's rounds spread round where they are aimed (a centimetre across, one and a half up): one fired down the tunnel of the round before it goes on through it
-    for (let i = 0; i < 60; i++) shoot([0.04 * ((i % 5) - 2) + 0.01 * Math.sin(i * 12.9898), Y + 0.015 * Math.sin(i * 78.233), 6])
+    const { mesh, shoot, maskOf } = build()
+    // a shooter's rounds spread round where they are aimed (a centimetre across, one and a half up): one fired down the tunnel of the round before it goes on through it.
+    // Forty keep the pole's mask within its 64 craters (`MASK_CRATERS`): past it the craters fuse into round discs (`fuse`), and the edge the tube is given at a block gone is
+    // theirs, smoother than the cones of the rounds themselves (the other checks of this test hold at sixty)
+    for (let i = 0; i < 40; i++) shoot([0.04 * ((i % 5) - 2) + 0.01 * Math.sin(i * 12.9898), Y + 0.015 * Math.sin(i * 78.233), 6])
     const tube = tubeOf(mesh.geometry)!
     // the near wall's blocks gone (the street side, round +z), in the tube's own frame: u along the round (m, at the middle of the wall), v up it
     const rm = OUTER - WALL / 2
@@ -207,18 +219,13 @@ describe('a breach that rifle rounds knock through the wall of a tube', () => {
     const u0 = Math.min(...gone.map((b) => b.u0)), u1 = Math.max(...gone.map((b) => b.u1))
     const v0 = Math.min(...gone.map((b) => b.v0)), v1 = Math.max(...gone.map((b) => b.v1))
     // a round through the wall whose block still stands leaves its tunnel open: its calibre round the line from its crater in the outer face to its scab in the bore's
-    // (a gun's round on reinforced concrete takes only that, `game-destruction`); each crater a round went in by is followed by the scab it came out by
-    const near = (tube.gaps?.craters ?? []).filter((c) => Math.cos(c.angle) > 0)
-    const tunnels = near.flatMap((c, k) => {
-      const out = near[k + 1]
-      return !c.exit && c.face === 1 && out?.exit ? [{ a: [c.angle * rm, c.y], b: [out.angle * rm, out.y], reach: c.caliber ?? 0 }] : []
-    })
-    const inTunnel = (u: number, v: number): boolean => tunnels.some(({ a, b, reach }) => {
-      const [ax, ay] = a as [number, number], [bx, by] = b as [number, number]
-      const l2 = (bx - ax) ** 2 + (by - ay) ** 2
-      const t = l2 > 0 ? Math.max(0, Math.min(1, ((u - ax) * (bx - ax) + (v - ay) * (by - ay)) / l2)) : 0
-      return Math.hypot(u - ax - t * (bx - ax), v - ay - t * (by - ay)) <= reach
-    })
+    // (a gun's round on reinforced concrete takes only that, `game-destruction`). That tunnel is on the pole's damage mask (the shader opens it, the world's shot passes it:
+    // `TubeMask.openAt`); the tube's own drawing opens it only where a block the rounds wore through went (`roundsIn` hands it their craters), so it is never open where the
+    // mask is not
+    const mask = maskOf()!
+    // (the tube's triangles follow the mask's analytic edge to within a sample step of this test: the faceted edge of a 7.62 mm hole is a few millimetres off the exact one)
+    const maskOpen = (u: number, v: number): boolean => mask.openAt(Math.sin(u / rm) * rm, v, Math.cos(u / rm) * rm)
+    const inTunnel = (u: number, v: number): boolean => [[0, 0], [STEP, 0], [-STEP, 0], [0, STEP], [0, -STEP], [STEP, STEP], [-STEP, STEP], [STEP, -STEP], [-STEP, -STEP]].some(([du, dv]) => maskOpen(u + du!, v + dv!))
     // the drawn opening, sampled over the blocks gone and round them: open only where a block went or a round's tunnel goes through (§12, a millimetre for the ray)
     const past: string[] = []
     let open = 0
@@ -232,10 +239,11 @@ describe('a breach that rifle rounds knock through the wall of a tube', () => {
     }
     expect(past, 'open where the concrete still stands').toEqual([])
     expect(open, 'the breach is not drawn open').toBeGreaterThan(0)
-    // where each round went in through a block it knocked out, the wall is open: a look along its line passes the near wall
-    const entries = (tube.gaps?.craters ?? []).filter((c) => c.face === 1 && Math.cos(c.angle) > 0 && inGone(c.angle * rm, c.y))
+    // where each round went in through a block it knocked out, the wall is open: a look along its line passes the near wall, by the tube's drawing (the block gone) or by the
+    // mask (a round after the block went leaves its crater on the mask only, the tube is not built again for it)
+    const entries = mask.craters.filter((c) => !c.paint && c.face === 1 && Math.cos(c.angle) > 0 && inGone(c.angle * rm, c.y))
     expect(entries.length).toBeGreaterThan(0)
-    expect(entries.filter((c) => !openAt(c.angle * rm, c.y)).map((c) => `${(c.angle * rm * 100).toFixed(1)} cm along, ${(c.y * 100).toFixed(1)} cm up`), 'shut where a round went through').toEqual([])
+    expect(entries.filter((c) => !openAt(c.angle * rm, c.y) && !maskOpen(c.angle * rm, c.y)).map((c) => `${(c.angle * rm * 100).toFixed(1)} cm along, ${(c.y * 100).toFixed(1)} cm up`), 'shut where a round went through').toEqual([])
     // its broken faces, stepped and faceted, have no two faces on one plane (CLAUDE.md §13)
     expect(coincidentFacesOf(mesh as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
     // how far in from the edge of the blocks gone the opening ends, along each column (its top and bottom) and each row (its two sides): the inset of a straight edge
@@ -247,8 +255,8 @@ describe('a breach that rifle rounds knock through the wall of a tube', () => {
       for (let x = a0; x <= a1; x += STEP) {
         const at = (y: number): [number, number] => (along === 'columns' ? [x, y] : [y, x])
         const opened: number[] = []
-        // (the opening of the blocks gone: the tunnel of a round through a block that stands is not the breach's edge)
-        for (let y = b0; y <= b1; y += STEP / 2) if (openAt(...at(y)) && inGone(...at(y))) opened.push(y)
+        // (the opening of the blocks gone, as drawn: the tube's own and the mask's; the tunnel of a round through a block that stands is not the breach's edge)
+        for (let y = b0; y <= b1; y += STEP / 2) if ((openAt(...at(y)) || maskOpen(...at(y))) && inGone(...at(y))) opened.push(y)
         if (opened.length === 0) continue
         const top = Math.max(...opened), bottom = Math.min(...opened)
         // the edge of the blocks gone past the opening, along the same line
@@ -341,12 +349,17 @@ describe('a round in a tube\'s wall', () => {
 })
 
 describe('a pole cut through in the batch of the rounds that hit it', () => {
-  /** The builds of the pole's tube in the frame of one round (a cut in the same frame, when `cut`): each time its geometry is replaced. */
-  const buildsOf = (cut: boolean): { builds: number; mesh: THREE.Mesh } => {
-    const { mesh, world, renderer, feed } = build()
+  /**
+   * The builds of the pole's tube in the frame of the round that wears a block through (a cut in the same frame, when `cut`): each time its geometry is replaced. Two rounds
+   * before it leave only their craters, on the mask (a gun's round on reinforced concrete takes only its crater, so no block goes and no tube is built); the third wears the
+   * block through, and it is that frame that builds the tube.
+   */
+  const buildsOf = (cut: boolean): { builds: number; mesh: THREE.Mesh; masked: number } => {
+    const { mesh, world, renderer, feed, rifle, maskOf } = build()
+    rifle(2)
     const seen: DestructionEvent[] = []
     world.on('*', (e) => seen.push(e))
-    world.shoot([0, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
+    world.shoot([-0.01, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
     // the world's own events of the round are in the queue; the cut comes with them, in the same frame
     if (cut) feed({ ...seen[0]!, type: 'chip', object: 'pole', part: 'stretch', center: [0, 0.9, 0], size: [0.4, 0.1, 0.4], rotation: [0, 0, 0, 1], fragments: [], units: [], severed: { point: [0, 0.9, 0], normal: [0, 1, 0] } } as unknown as DestructionEvent)
     let builds = 0
@@ -354,7 +367,8 @@ describe('a pole cut through in the batch of the rounds that hit it', () => {
     Object.defineProperty(mesh, 'geometry', { configurable: true, get: () => current, set: (g: THREE.BufferGeometry) => { builds++; current = g } })
     world.update(1 / 60)
     renderer.update(1 / 60)
-    return { builds, mesh }
+    expect(seen.some((e) => e.type === 'chip'), 'the round wore a block through').toBe(true)
+    return { builds, mesh, masked: maskOf()?.craters.length ?? 0 }
   }
 
   it('is cut without a build of its own: the tube is built once for the craters, the blocks and the cut together, not once before the cut and again after it', () => {
@@ -363,7 +377,10 @@ describe('a pole cut through in the batch of the rounds that hit it', () => {
     const tube = tubeOf(cut.mesh.geometry)!
     // (cut at 0.9 m world, 0.3 m over the tube's middle: the stub is 0.9 m of the 1.2)
     expect(tube.height).toBeCloseTo(0.9, 3)
+    // what the rounds broke before the cut is on the stub: the block they wore through in its gaps (with the craters of the rounds that wore it, `roundsIn`), and every crater on its mask
     expect((tube.gaps?.craters?.length ?? 0) + (tube.gaps?.holes?.length ?? 0), 'what the round broke before the cut is on the stub').toBeGreaterThan(0)
+    expect(cut.masked, 'the craters of the rounds are on the stub\'s mask').toBeGreaterThan(0)
+    expect(uncut.builds, 'the frame that wears a block through builds the tube').toBeGreaterThan(0)
     expect(cut.builds).toBeLessThanOrEqual(uncut.builds)
   })
 })

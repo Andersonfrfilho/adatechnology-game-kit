@@ -44,8 +44,11 @@ function markOf(m: THREE.Mesh): string {
   return [m.position, m.quaternion, m.scale].map((v) => v.toArray().map(round).join(',')).join('|') + `|${m.renderOrder}|${corners.length}|${h}`
 }
 
-/** Every mark laid on the pole by the rounds, in the order laid. */
-function marksOf(between?: (visuals: Visuals, mv: MeshVis) => void): string[] {
+/** The numbers of one crater laid on the pole's damage mask (rounded to a micrometre), as it is laid. */
+const craterOf = (c: Record<string, unknown>): string => Object.keys(c).sort().map((k) => `${k}=${typeof c[k] === 'number' ? round(c[k] as number) : String(c[k])}`).join(',')
+
+/** Every mark laid over the pole's face by the rounds, in the order laid, and every crater they laid on its damage mask (`Visuals.markTube`), in the order laid. */
+function marksOf(between?: (visuals: Visuals, mv: MeshVis) => void, rounds: typeof ROUNDS = ROUNDS): { laid: string[]; craters: string[] } {
   const world = createDestruction({ seed: 3 })
   world.add(spec(), { id: 'pole' })
   const scene = new THREE.Scene()
@@ -66,16 +69,16 @@ function marksOf(between?: (visuals: Visuals, mv: MeshVis) => void): string[] {
     laid.push(markOf((decal as { obj: THREE.Mesh }).obj))
     return add.call(this, mv, decal)
   }
-  const conformed = proto.conformed!
-  if (between) {
-    // (a ray met on the same pole between two marks of a batch, as a round's hole is: `drawnExit` of another shot, while the tube still waits)
-    proto.conformed = function (this: Visuals, ...a: unknown[]) {
-      between(this, a[0] as MeshVis)
-      return conformed.apply(this, a)
-    }
+  const markTube = proto.markTube!
+  const craters: string[] = []
+  proto.markTube = function (this: Visuals, ...a: unknown[]) {
+    // (a ray met on the same pole between two craters of a batch, as a round's hole is: `drawnExit` of another shot, while the tube still waits)
+    between?.(this, a[0] as MeshVis)
+    craters.push(craterOf(a[1] as Record<string, unknown>))
+    return markTube.apply(this, a)
   }
   try {
-    for (const [x, dy, energy, caliber] of ROUNDS) {
+    for (const [x, dy, energy, caliber] of rounds) {
       world.shoot([x, Y + dy, 6], [0, 0, -1], energy, caliber, 'test')
       for (let k = 0; k < 3; k++) {
         world.update(1 / 60)
@@ -84,9 +87,9 @@ function marksOf(between?: (visuals: Visuals, mv: MeshVis) => void): string[] {
     }
   } finally {
     proto.addDecal = add
-    proto.conformed = conformed
+    proto.markTube = markTube
   }
-  return laid
+  return { laid, craters }
 }
 
 const hashOf = (text: string): number => {
@@ -110,12 +113,36 @@ describe('the rounds on a pole lay no mark over its face: their craters are on i
     proto.raycastTubeAsked = function (this: unknown, ...a: unknown[]) { calls.ray++; return ray.apply(this, a) }
     let got: number[]
     try {
-      got = marksOf().map(hashOf)
+      got = marksOf().laid.map(hashOf)
     } finally {
       proto.askedAround = around
       proto.raycastTubeAsked = ray
     }
     expect(got, 'marks laid on the pole').toEqual([])
     expect(calls.around + calls.ray, 'reads of the tube asked').toBe(0)
+  }, 120_000)
+
+  /**
+   * What the old second test kept (marks laid the same when a ray on the same pole is met between two of them, the tube waiting in a worker, CLAUDE.md §12): the rounds' marks
+   * are the craters on the mask now, so it is those that a ray met between two of them must leave as they are (`LAID`, the hashes of the marks laid over the face, could not
+   * stay: the mask leaves none). A block worn through by the rounds asks the tube (`pendingTube`) and the ray is met while it waits.
+   */
+  it('lays the craters on the mask the same when a ray on the same pole is met between two of them, the tube waiting (CLAUDE.md §12)', () => {
+    // three rounds a centimetre apart wear a block through (a gun's round takes only its crater: the rounds of `ROUNDS`, spread over the pole, wear none), then the rest
+    const worn: typeof ROUNDS = [[0, 0, 2000, 7.62], [0.01, 0, 2000, 7.62], [-0.01, 0, 2000, 7.62], ...ROUNDS]
+    const plain = marksOf(undefined, worn).craters
+    expect(plain.length, 'craters laid on the mask').toBeGreaterThan(worn.length)
+    let traced = 0
+    const got = marksOf((visuals, mv) => {
+      // the tube asked is waiting (`tubeJobs`, `tubeBuilds`): `traceMeshes` reads it on its own stand-in and empties it, and must not empty the one a later round is held on
+      const lists = visuals as unknown as { tubeJobs: Map<MeshVis, unknown>; tubeBuilds: Map<MeshVis, unknown> }
+      if (!mv.pendingTube || (lists.tubeJobs.size === 0 && lists.tubeBuilds.size === 0)) return
+      traced++
+      // (the ray may pass through a breach the rounds made: it answers null there, as a shot does)
+      visuals.traceMeshes([mv], { origin: [0, Y, 6], direction: [0, 0, -1], near: 0, far: 20 }, true)
+    }, worn)
+    expect(traced, 'rays met between the craters').toBeGreaterThan(0)
+    expect(got.laid, 'marks laid over the face').toEqual([])
+    expect(got.craters.map(hashOf)).toEqual(plain.map(hashOf))
   }, 120_000)
 })
