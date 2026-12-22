@@ -6,6 +6,7 @@ import type { BodyId } from '@adatechnology/game-physics'
 import { POINTS_PER_BODY } from './constants'
 import type { Jolt } from './constants'
 import type { BodyEntry } from './entries'
+import { facesOnRounding, resultLayout } from './rounded-face'
 import { seamContactDropped } from './seam'
 import { rotated, vec3At } from './vec3'
 import { recordWatched } from './watched-contacts'
@@ -176,18 +177,19 @@ export const makeListener = (w: JoltWorldHost): JoltNS.ContactListenerJS => {
   // the bodies come as heap addresses: entries are found by them, so a contact asks Jolt only for what it must (one call across the wasm boundary costs as
   // much as the rest of the rule; a wall waking at once makes thousands of contacts in one step)
   const pair = { e1: null as unknown as BodyEntry, e2: null as unknown as BodyEntry }
+  const layout = resultLayout(J)
   listener.OnContactValidate = (body1: number, body2: number, baseOffset: number, collision: number) => {
-    if (w.ignored.size === 0 && w.slabs.size === 0) return J.ValidateResult_AcceptAllContactsForThisBodyPair
     const e1 = w.byPointer.get(body1)
     const e2 = w.byPointer.get(body2)
     if (!e1 || !e2) return J.ValidateResult_AcceptAllContactsForThisBodyPair
-    if (w.ignored.has(w.pairKey(e1.key, e2.key))) return J.ValidateResult_RejectAllContactsForThisBodyPair
-    // a pair with a slab is asked about each of its contacts: a compound's other children may touch the seam too
+    if (w.ignored.size > 0 && w.ignored.has(w.pairKey(e1.key, e2.key))) return J.ValidateResult_RejectAllContactsForThisBodyPair
+    // each contact of the pair is asked about, not the pair once: the other parts of a compound may touch the seam, or rest on a corner, too
     if (w.slabs.size > 0 && (e1.slab || e2.slab)) {
       const dropped = e1.slab ? seamContactDropped(J, w.slabs, e1, true, baseOffset, collision) : seamContactDropped(J, w.slabs, e2, false, baseOffset, collision)
-      return dropped ? J.ValidateResult_RejectContact : J.ValidateResult_AcceptContact
+      if (dropped) return J.ValidateResult_RejectContact
     }
-    return J.ValidateResult_AcceptAllContactsForThisBodyPair
+    facesOnRounding(J, layout, collision, w.penetrationSlop)
+    return J.ValidateResult_AcceptContact
   }
   listener.OnContactAdded = (body1: number, body2: number, manifold: number, settings: number) => {
     const e1 = w.byPointer.get(body1)

@@ -181,8 +181,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   readonly shortestTurnStep: number
   /** Jolt's share of an overlap it pushes out in a step (`perStep`), as the world was made with it. */
   private baumgarte = 0.2
-  /** How far (m) a shape's default rounding may leave its sharp faces past it: the penetration slop (`shapeSettings`). */
-  private roundingError = Infinity
+  readonly penetrationSlop: number
   readonly gravity: number
 
   constructor(J: Jolt, desc: WorldDesc, threading: JoltThreading = SINGLE_THREAD, onDispose?: () => void) {
@@ -250,7 +249,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (desc.maxPushOut !== undefined) ps.mMaxPenetrationDistance = desc.maxPushOut
     this.system.SetPhysicsSettings(ps)
     this.baumgarte = ps.mBaumgarte
-    this.roundingError = ps.mPenetrationSlop
+    this.penetrationSlop = ps.mPenetrationSlop
     this.v2 = new J.Vec3(0, 0, 0)
     this.r1 = new J.RVec3(0, 0, 0)
     this.q1 = new J.Quat(0, 0, 0, 1)
@@ -286,9 +285,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
       held.AddRef()
       return held
     }
-    // [DEBUG-b7e1]
-    const error = process.env.DBG_CAP === 'none' ? Infinity : this.roundingError
-    return centred ? makeCentredShape(this.J, this.v2, shape, hulls, error) : makeShape(this.J, this.v2, shape, hulls, error)
+    return centred ? makeCentredShape(this.J, this.v2, shape, hulls) : makeShape(this.J, this.v2, shape, hulls)
   }
 
   // Bodies ------------------------------------------------------------------------------------------------------------------------------
@@ -431,11 +428,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     const out: BodyId[] = []
     try {
       for (let i = 0; i < descs.length; i++) {
-        // [DEBUG-b7e1] DBG_CAP=dyn: the cap only on moving bodies; DBG_CAP=none: never
-        const keep = this.roundingError
-        if (process.env.DBG_CAP === 'none' || (process.env.DBG_CAP === 'dyn' && descs[i].motion === 'static')) this.roundingError = Infinity
         const shape = this.makeShape(descs[i].shape, descs[i].centreAtOrigin === true && descs[i].motion === 'dynamic' && descs[i].mass !== undefined)
-        this.roundingError = keep
         const s = this.settingsFor(descs[i], shape)
         let body: JoltNS.Body
         try {

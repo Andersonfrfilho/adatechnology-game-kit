@@ -123,38 +123,15 @@ export const rollingImpulse = (o: { readonly spin: number; readonly per: number;
 }
 
 /**
- * Rolling resistance, after each fixed step: a body that touches something loses the angular impulse of `rollingImpulse` against its spin. C_rr is the larger of the body's own
+ * Rolling resistance, before each fixed step (from the contacts of the last one): a body that touches something loses the angular impulse of `rollingImpulse` against its spin. C_rr is the larger of the body's own
  * and of what it touches (`Material.rolling`: the softer surface decides); the damping is the body's own (`Rolling.damping`) plus the largest of what it touches
  * (`Material.rollingDamping`: both surfaces lose energy). Its contact's friction carries the change to its speed, as a rolling body's does.
  */
-
-// [DEBUG-b7e1] energy the rolling impulses add, per body
-const DBG_KE = typeof process !== 'undefined' && process.env.DBG_KE === '1'
-const DBG_PUSH = typeof process !== 'undefined' && process.env.DBG_PUSH === '1'
-export const dbgGain = new Map<number, { up: number; down: number; n: number; m: number }>()
-;(globalThis as Record<string, unknown>).__dbgGain = dbgGain
-const dbgBefore = new Map<number, number>()
-const keOf = (e: { invMass: number; body: { GetLinearVelocity(): { GetX(): number; GetY(): number; GetZ(): number }; GetAngularVelocity(): { GetX(): number; GetY(): number; GetZ(): number }; GetInverseInertia(): { Multiply3x3(v: unknown): { GetX(): number; GetY(): number; GetZ(): number } } } }, v2: { Set(x: number, y: number, z: number): void }): number => {
-  const v = e.body.GetLinearVelocity()
-  const lin = 0.5 * (v.GetX() ** 2 + v.GetY() ** 2 + v.GetZ() ** 2) / e.invMass
-  const a = e.body.GetAngularVelocity()
-  const wx = a.GetX(), wy = a.GetY(), wz = a.GetZ()
-  // exact: the world inverse inertia's columns, inverted, w . I w
-  const col = (x: number, y: number, z: number): number[] => { v2.Set(x, y, z); const c = e.body.GetInverseInertia().Multiply3x3(v2); return [c.GetX(), c.GetY(), c.GetZ()] }
-  const c0 = col(1, 0, 0), c1 = col(0, 1, 0), c2 = col(0, 0, 1)
-  const m = [[c0[0], c1[0], c2[0]], [c0[1], c1[1], c2[1]], [c0[2], c1[2], c2[2]]] as number[][]
-  const det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
-  // solve Iinv x = w by Cramer: x = I w
-  const solve = (k: number): number => { const t = m.map((row, i) => row.map((v, j) => (j === k ? [wx, wy, wz][i] : v))); return (t[0][0] * (t[1][1] * t[2][2] - t[1][2] * t[2][1]) - t[0][1] * (t[1][0] * t[2][2] - t[1][2] * t[2][0]) + t[0][2] * (t[1][0] * t[2][1] - t[1][1] * t[2][0])) / det }
-  return lin + 0.5 * (wx * solve(0) + wy * solve(1) + wz * solve(2))
-}
 export const roll = (w: JoltWorldHost, dt: number): void => {
-  if (DBG_KE) dbgBefore.clear()
   surface.world = w
   for (const [key, rolling] of w.rollers) {
     const e = w.bodies.get(key)
     if (!e || e.invMass === 0 || !e.body.IsActive() || !w.touching(key as BodyId)) continue
-    if (DBG_KE) dbgBefore.set(key, keOf(e as never, w.v2))
     const a = e.body.GetAngularVelocity()
     let wx = a.GetX(), wy = a.GetY(), wz = a.GetZ()
     let radius = rolling.radius
@@ -215,18 +192,6 @@ export const roll = (w: JoltWorldHost, dt: number): void => {
     // rocking high over its foot next to nothing). A push at the centre instead, read off the foot found before the step had moved the body, did work of its own (a
     // broken tree rocking on its trunk took 1.7 J from it over the run) and that tree rocked on for good; a couple against the spin only ever takes energy away.
     const rx = foot.rx, ry = foot.ry, rz = foot.rz
-    if (DBG_PUSH) {
-      // [DEBUG-b7e1] the WIP's push at the centre, for the measure
-      const c0 = rollingImpulse({ spin, per, mass, gravity: w.gravity, coefficient: surface.rolling, radius, damping: 0, dt })
-      const d0 = (spin - c0 * per) * (1 - Math.exp(-damping * dt))
-      const t0 = c0 + d0 / per
-      w.v2.Set((-wx / spin) * t0, (-wy / spin) * t0, (-wz / spin) * t0)
-      w.bi.AddAngularImpulse(e.id, w.v2)
-      const k0 = (-d0 * mass) / spin
-      w.v2.Set(k0 * (wy * rz - wz * ry), k0 * (wz * rx - wx * rz), k0 * (wx * ry - wy * rx))
-      w.bi.AddImpulse(e.id, w.v2)
-      continue
-    }
     const along = (rx * wx + ry * wy + rz * wz) / spin
     const perFoot = 1 / (1 / per + mass * Math.max(0, rx * rx + ry * ry + rz * rz - along * along))
     const coulomb = rollingImpulse({ spin, per: perFoot, mass, gravity: w.gravity, coefficient: surface.rolling, radius, damping: 0, dt })
@@ -242,14 +207,4 @@ export const roll = (w: JoltWorldHost, dt: number): void => {
     }
   }
   surface.world = null
-  if (DBG_KE) for (const [key, k0] of dbgBefore) {
-    const e = w.bodies.get(key)
-    if (!e) continue
-    const d = keOf(e as never, w.v2) - k0
-    const g = dbgGain.get(key) ?? { up: 0, down: 0, n: 0, m: 1 / e.invMass }
-    if (d > 0) g.up += d
-    else g.down -= d
-    g.n++
-    dbgGain.set(key, g)
-  }
 }

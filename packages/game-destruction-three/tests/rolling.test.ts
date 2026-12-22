@@ -241,9 +241,23 @@ describe('cans knock each other', () => {
     const b = addCan(s, 'b', [0.2, CAN_RADIUS + 0.001, 0])
     // rolling from the start: v = w r
     a.piece.angularVelocity[2] = -2 / CAN_RADIUS
-    run(s.renderer, 0.5, () => expect(b.root.position.x - a.root.position.x).toBeGreaterThan(2 * CAN_RADIUS - 0.006))
-    // knocked on, not nudged: it goes on more than two and a half cans' widths in the time left (it leaves sliding and rolls on at v / (1 + k), held back by the floor)
-    expect(b.root.position.x - 0.2).toBeGreaterThan(2.5 * 2 * CAN_RADIUS)
+    let time = 0
+    let struck = { at: 0, speed: 0 }
+    run(s.renderer, 0.5, () => {
+      time += 1 / 60
+      expect(b.root.position.x - a.root.position.x).toBeGreaterThan(2 * CAN_RADIUS - 0.006)
+      if (b.piece.velocity[0] > struck.speed) struck = { at: time, speed: b.piece.velocity[0] }
+    })
+    // knocked on, not nudged: it leaves sliding and rolls on at v / (1 + k), held back by the floor. So it goes at least as far as if it rolled at that speed from the knock
+    // on, slowing at b + d v (`slows at` above). It was two and a half widths (033113efb), measured with a third of the damping (taken from the spin alone, not about the foot)
+    const k = b.piece.round?.inertia ?? 0
+    const b0 = (G * 0.015) / (1 + k)
+    const d = (surfaceOf('steel')?.rollingDamping ?? 0) + GROUND_ROLLING_DAMPING
+    const left = 0.5 - struck.at
+    const rolled = ((struck.speed / (1 + k) + b0 / d) * (1 - Math.exp(-d * left))) / d - (b0 / d) * left
+    console.info('KNOCK', struck, k, rolled, b.root.position.x - 0.2)
+    expect(rolled).toBeGreaterThan(2 * CAN_RADIUS)
+    expect(b.root.position.x - 0.2).toBeGreaterThan(rolled)
     expect(b.piece.velocity[0]).toBeGreaterThan(a.piece.velocity[0])
   })
 
