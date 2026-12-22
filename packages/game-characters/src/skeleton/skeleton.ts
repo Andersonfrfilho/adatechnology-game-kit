@@ -348,7 +348,8 @@ export const jointsUnder = (skeleton: Skeleton, roots: readonly number[]): Int32
   return Int32Array.from(out)
 }
 
-/** Copies the posed joints `only[from..to)` (place, turn and end; not the angles) of one posed skeleton into another. No allocation. */
+/** Copies the posed joints `only[from..to)` (place, turn and end; not the angles) of one posed skeleton into another: `angles` and `clamped` of `out`
+ * do not hold until its next whole pose (`poseSkeleton`). No allocation. */
 export const copyJoints = (source: PosedSkeleton, out: PosedSkeleton, only: Int32Array, from: number, to: number): void => {
   for (let listed = from; listed < to; listed++) {
     const j = only[listed]!
@@ -444,7 +445,8 @@ export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedS
 /**
  * The forward kinematics of some joints of a pose, before the body stands on the floor: the joints `only[from..to)` (parents before children; every joint when `only` is null, `from` 0 and `to` the
  * count). The parent of a joint listed must be posed already in `out`, by this call or an earlier one: a solver that moves one angle poses again the joints under it alone and gets the same bytes as
- * the whole body. `out.clamped` is only ever set here (`poseSkeleton` clears it). Returns how many angles of these joints were clamped. No allocation.
+ * the whole body. `out.clamped` is only ever set here (`poseSkeleton` clears it), so after a partial pose or a
+ * `copyJoints` back, `out.angles` and `out.clamped` do not hold until the next whole pose. Returns how many angles of these joints were clamped. No allocation.
  */
 export const poseJoints = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, only: Int32Array | null, from: number, to: number): number => {
   const { parent, offset, endOffset, slot, slotCount, axis, min, max, reference, glide } = skeleton

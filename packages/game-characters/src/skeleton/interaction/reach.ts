@@ -12,7 +12,8 @@ import type { PosedSkeleton, Skeleton } from '../skeleton'
 /** A point carried by a joint: where it is in the reference pose (world metres); posed, it moves rigidly with the joint. */
 export type ReachPoint = { readonly joint: string; readonly at: readonly [number, number, number] }
 
-/** How deep point `point` (its index in the solver's points), at (x, y, z) in the body's own frame, is inside something it must stay out of, metres; 0 outside. */
+/** How deep point `point` (its index in the solver's points), at (x, y, z) in the body's own frame, is inside something it must stay out of, metres; 0 outside. It must be a pure function of its
+ * arguments: it is not called again for a point the moved angle does not carry, and it cannot read `ReachSolver.posed` during a solve (that is only brought up to date at the end). */
 export type DepthOf = (x: number, y: number, z: number, point: number) => number
 
 export type ReachSolver = {
