@@ -10,6 +10,8 @@ const SAMPLES_PER_SECOND = 60
  * skeleton by posing it through the sequences. Radial, so it holds for any yaw the checks turn the bodies to. The skin is not in it: the mannequin adds its own thickness.
  */
 export function jointReachOf(skeleton: pure.Skeleton): number {
+  const known = REACHES.get(skeleton)
+  if (known !== undefined) return known
   const posed = pure.createPosedSkeleton(skeleton)
   const pose = pure.createPose(skeleton)
   let reach = 0
@@ -27,8 +29,14 @@ export function jointReachOf(skeleton: pure.Skeleton): number {
       read()
     }
   }
+  REACHES.set(skeleton, reach)
   return reach
 }
+/**
+ * The reach read for each skeleton (it compiles and poses every animation of the catalogue: 2 to 3 s a body, 20 s for the row): the area opened again on the page's same skeletons
+ * (`skeletonOfMannequinBody`) reads it from here.
+ */
+const REACHES = new WeakMap<pure.Skeleton, number>()
 
 /**
  * How far along x and along z of its own origin any joint or segment end of the body goes in a ground clip (a crouch, a roll), metres: the clip travels the body over the floor (a
