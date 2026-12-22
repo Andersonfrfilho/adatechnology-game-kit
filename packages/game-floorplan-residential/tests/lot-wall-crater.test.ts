@@ -27,6 +27,9 @@ function craterAtLotCorner(id: string, depth: number): { piles: number; lost: st
   return { piles: piles.length, lost }
 }
 
+/** The wall's corner is down: its bored pile lost the ground and the pillar that stood on it fell with it. */
+const fallen = (lost: string[]): boolean => lost.some((part) => part.startsWith('lot_pile_')) && lost.some((part) => part.startsWith('lot_column_'))
+
 describe('a crater at the corner of the lot', () => {
   for (const id of ['townhouse', 'mansion', 'high_end_contemporary']) {
     it(`${id}: a crater that leaves the pile its length keeps the wall standing`, () => {
@@ -34,11 +37,16 @@ describe('a crater at the corner of the lot', () => {
       expect(piles).toBeGreaterThan(0)
       expect(lost).toEqual([])
     })
+    // the pile is 1.8 m long under a head 0.3 m down: it holds while 1.8 m x 0.5^(1/3) = 1.43 m of it is left, that is a bowl 0.67 m deep over its axis
+    it(`${id}: a crater just short of the limit keeps the wall standing, one just past it brings the pile and the pillar on it down`, () => {
+      expect(craterAtLotCorner(id, 0.6).lost).toEqual([])
+      expect(fallen(craterAtLotCorner(id, 0.75).lost)).toBe(true)
+    })
     it(`${id}: a crater that leaves 10 cm of the pile in the ground, short of its tip, brings the wall down`, () => {
-      expect(craterAtLotCorner(id, 2).lost.length).toBeGreaterThan(0)
+      expect(fallen(craterAtLotCorner(id, 2).lost)).toBe(true)
     })
     it(`${id}: a crater past the tip brings the wall down`, () => {
-      expect(craterAtLotCorner(id, 2.6).lost.length).toBeGreaterThan(0)
+      expect(fallen(craterAtLotCorner(id, 2.6).lost)).toBe(true)
     })
   }
 })

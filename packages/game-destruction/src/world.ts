@@ -352,7 +352,7 @@ const BLOW_JOINT_SPAN = 0.25
 const laidInUnits = (spec: PartSpec): boolean => !!spec.units && !spec.reinforcement
 /** Metres a part has to go down for the ground loss to report it again (a `subside` event). */
 const SUBSIDE_MIN = 0.001
-/** A buried foundation part at least this many times taller than wide is a shaft (a bored pile, a stake) held along its length; a ground beam, a footing or a raft is not. */
+/** A foundation part at least this many times taller than wide is a shaft (a bored pile, a stake) held along its length; a ground beam, a footing or a raft is not. */
 const SHAFT_SLENDERNESS = 2
 /** A part cracks again from settlement only when the distortion grows past this times what it already took. */
 const DISTORTION_GROWTH = 1.2
@@ -622,8 +622,8 @@ interface Bearer {
   i: number
   embed: number
   ground: JointRT[]
-  /** Metres of a buried vertical shaft (a bored pile, a stake): a foundation part taller than it is wide that lies wholly under the surface. The soil round its length holds it, not the soil under its tip. */
-  shaft?: number
+  /** A vertical shaft (a bored pile, a stake): a foundation part at least `SHAFT_SLENDERNESS` times taller than wide. The soil round its length holds it, not the soil under its tip: `length` is what of it is in the ground, `head` how deep its top is under the surface (0 when it stands out of it). */
+  shaft?: { length: number; head: number }
 }
 
 /** What a ground loss left under a bearer: by slice along its long axis, whether it is void and how far it sank (m). */
@@ -2416,8 +2416,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const footed = p.spec.structure?.role === 'wall' || p.spec.structure?.role === 'column'
       const box = aabbOf(p.spec.shape, p.pos, p.q)
       const height = box.max[1] - box.min[1]
-      const buried = tops.length > 0 && box.max[1] <= Math.max(...tops) + SUPPORT_TOLERANCE
-      const shaft = p.spec.structure?.role === 'foundation' && buried && height >= SHAFT_SLENDERNESS * Math.max(box.max[0] - box.min[0], box.max[2] - box.min[2]) ? height : undefined
+      const surface = tops.length ? Math.max(...tops) : box.max[1]
+      const head = Math.max(0, surface - box.max[1])
+      const slender = p.spec.structure?.role === 'foundation' && height >= SHAFT_SLENDERNESS * Math.max(box.max[0] - box.min[0], box.max[2] - box.min[2])
+      const shaft = slender && depth > head ? { length: depth - head, head } : undefined
       out.push({ p, i, ground, embed: footed ? Math.max(depth, groundCfg.footingDepth) : depth, ...(shaft ? { shaft } : {}) })
     })
     return out
@@ -2437,9 +2439,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (b.shaft) {
       // a buried shaft is held along its length: what the bowl leaves of it in the ground decides, not what is under its tip (`shaftHolds`)
       const axis: Vec3 = toWorld(o.st.position, o.st.rotation, [(box.min[0] + box.max[0]) / 2, box.min[1], (box.min[2] + box.max[2]) / 2])
-      const left = shaftEmbedmentAfter(loss, Math.hypot(axis[0] - loss.x, axis[2] - loss.z), b.embed)
-      const gone = shaftHolds(left, b.shaft, soilCfg.pileSafety) ? 0 : 1
-      return { long: 0, step: box.max[0] - box.min[0], slices: [{ void: gone === 1, drop: 0, cut: b.shaft - left }], voidBox: null, share: gone, drop: 0, deepest: axis }
+      const left = shaftEmbedmentAfter(loss, Math.hypot(axis[0] - loss.x, axis[2] - loss.z), b.embed, b.shaft.head)
+      const gone = shaftHolds(left, b.shaft.length, soilCfg.pileSafety) ? 0 : 1
+      return { long: 0, step: box.max[0] - box.min[0], slices: [{ void: gone === 1, drop: 0, cut: b.shaft.length - left }], voidBox: null, share: gone, drop: 0, deepest: axis }
     }
     const long = box.max[0] - box.min[0] >= box.max[2] - box.min[2] ? 0 : 2
     const across = long === 0 ? 2 : 0

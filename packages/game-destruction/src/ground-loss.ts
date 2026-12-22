@@ -42,15 +42,18 @@ export const undercutAt = (loss: GroundLoss, r: number, embed: number, spread: n
 }
 
 /**
- * Metres of a buried shaft (a bored pile, a stake) still in the ground after `loss`, the shaft's axis being `r` metres from the bowl's centre: from its tip, `tipDepth`
- * metres under the surface, up to the floor of the bowl over it (`bowlDepth`). The soil round the shaft above that floor is gone, whatever the tip still has under it.
+ * Metres of a shaft (a bored pile, a stake) still in the ground after `loss`, its axis being `r` metres from the bowl's centre: from its tip, `tipDepth` metres under
+ * the surface, up to the floor of the bowl over it (`bowlDepth`) or to its head (`headDepth`, metres under the surface), whichever is deeper. The soil round the shaft
+ * above the bowl's floor is gone, whatever the tip still has under it.
  */
-export const shaftEmbedmentAfter = (loss: GroundLoss, r: number, tipDepth: number): number => Math.max(0, tipDepth - bowlDepth(loss, r))
+export const shaftEmbedmentAfter = (loss: GroundLoss, r: number, tipDepth: number, headDepth = 0): number => Math.max(0, tipDepth - Math.max(headDepth, bowlDepth(loss, r)))
 
 /**
- * Whether a shaft of `length` metres whose embedment is cut to `left` still holds what it held at rest. A short rigid shaft takes the sideways load on the passive
- * soil along its buried length: its ultimate moment is `Kp gamma d L^3 / 2` (Broms, 1964), so it goes with the cube of the buried length. It was sized with the
- * global factor `safety` (2 for a pile: NBR 6122), so the load it carries is `1 / safety` of that moment at full length and it holds while `(left / length)^3 >= 1 / safety`.
+ * Whether a shaft of `length` metres in the ground whose embedment is cut to `left` still holds what it held at rest. A short rigid shaft takes the sideways load on
+ * the passive soil along its buried length: its ultimate moment is `Kp gamma d L^3 / 2` (Broms, 1964), so it goes with the cube of the buried length. The load it
+ * carries is taken as `1 / safety` of that moment at full length, `safety` being the global factor of a pile (2, NBR 6122, `SOIL_DEFAULTS.pileSafety`): the norm gives
+ * none for the sideways load, and the rows of `LOT_PILE_TABLE` are a building-practice estimate that names none. So it holds while `(left / length)^3 >= 1 / safety`.
+ * The bowl also lifts the point the load acts at, which this leaves out: it counts on the factor to cover it.
  */
 export const shaftHolds = (left: number, length: number, safety: number): boolean => length > 0 && safety > 0 && (left / length) ** 3 >= 1 / safety - 1e-9
 

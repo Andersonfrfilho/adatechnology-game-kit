@@ -470,6 +470,9 @@ describe('a buried shaft (a bored pile) is held along its length, not under its 
     expect(shaftEmbedmentAfter(loss(2), 0, 2.1)).toBeCloseTo(0.1, 6)
     expect(shaftEmbedmentAfter(loss(2), 3, 2.1)).toBeCloseTo(2.1, 6)
     expect(shaftEmbedmentAfter(loss(3), 0, 2.1)).toBe(0)
+    // a bowl above the head takes nothing of the shaft: only what is under the head counts
+    expect(shaftEmbedmentAfter(loss(0.2), 0, 2.1, 0.3)).toBeCloseTo(1.8, 6)
+    expect(shaftEmbedmentAfter(loss(1), 0, 2.1, 0.3)).toBeCloseTo(1.1, 6)
   })
 
   it('holds while (left / length)^3 keeps 1 / safety of its moment (Broms, safety 2)', () => {
