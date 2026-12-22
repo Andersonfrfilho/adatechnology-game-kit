@@ -318,6 +318,8 @@ export interface Bound {
    * its anchored parts. Once the world lets go of it (its anchors lost), what is left of it falls like anything else that stands on nothing.
    */
   laidFixed?: boolean
+  /** Whether the whole object stood on the ground, a fixed top or a piece when its first break came, before the parts that went were taken off it (`DestructionRenderer.noteStoodWhole`). */
+  stoodWhole?: boolean
 }
 
 /** What a moving piece ran into (`PieceSystemOptions.sweep`). */
