@@ -50,6 +50,9 @@ const SCENES = [
   { tag: 'descansado-destro', note: 'shove back, rested, right-handed: the firm rise, right knee first, through the full squat (forced)', request: { cause: 'shove', direction: [0, -1], energy: 0.7, tiredness: 0, rise: 'firm' }, fall: [1.1], rise: [0.05, 0.6, 1.0, 1.5, 1.95, 2.3, 3.2], only: true },
   { tag: 'descansado-canhoto', note: 'shove back, rested, left-handed: the firm rise, left knee first (forced)', request: { cause: 'shove', direction: [0, -1], energy: 0.7, tiredness: 0, rise: 'firm' }, hand: 'left', fall: [1.1], rise: [0.05, 0.6, 1.0, 1.5, 1.95, 2.3, 3.2], only: true },
   { tag: 'bambeada-destro', note: 'shove back, tired, right-handed, the front knee gives for a moment on the way up', request: { cause: 'shove', direction: [0, -1], energy: 0.5, tiredness: 0.5, rise: 'one-leg', wobble: true }, fall: [1.1], rise: [2.5, 3.05, 3.3, 3.6, 4.0, 4.9], only: true },
+  // the whole rise every 0.3 s (owner, 2026-12-22: "a subida da queda está muito robotizada", "a forma que ele gira no chão, deslizando"): turning over on the floor and up, the hip first, the head last
+  { tag: 'levantar-costas', note: 'knockout onto the back: the whole rise, every 0.3 s', request: { cause: 'knockout', direction: [0, -1] }, guard: true, fall: [], rise: Array.from({ length: 18 }, (_, i) => +(0.3 + i * 0.3).toFixed(1)), only: true },
+  { tag: 'levantar-empurrao', note: 'shove back, rested: the whole rise, every 0.3 s', request: { cause: 'shove', direction: [0, -1], energy: 0.7, tiredness: 0, rise: 'firm' }, fall: [], rise: Array.from({ length: 18 }, (_, i) => +(0.3 + i * 0.3).toFixed(1)), only: true },
   { tag: 'empurrao-lado', note: 'shove to the right: on the hip, the hand props it; rise from the hip', request: { cause: 'shove', direction: [-1, 0], energy: 0.9 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [2.4, 2.84, 3.55, 3.96, 4.16, 4.57, 7.25] },
   { tag: 'empurrao-frente', note: 'a hard shove from behind all the way down: the hands take it, on the face; rise from the face (C)', request: { cause: 'shove', direction: [0, 1], energy: 0.9, outcome: 'complete' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [1.56, 2.01, 2.7, 3.14, 3.34, 3.75, 6.4], onC: true },
   // up off the belly one knee first (owner, 2026-12-22: "não com uma perna dobrando primeiro que a outra — as duas juntas"): the hands push the chest up, the strong side's knee under its hip, then the other
@@ -227,6 +230,12 @@ try {
       await wait(900)
     }
     await run((h) => /** @type {any} */ (window).__mannequin.play.setHandedness(h), scene.hand ?? 'right')
+    // a step before each scene: the room's controller lays the first-person view by the body only once it has taken input (the one step at the start came before the clips were ready, and the
+    // first-person prints stayed where the room opened, at a standing eye height, as in `jogador-cai.mjs`)
+    await tab.keyboard.down('KeyW')
+    await wait(250)
+    await tab.keyboard.up('KeyW')
+    await wait(800)
     // a crowd around the player: a street of `street` walkers laid about it
     if (scene.street) {
       await run((n) => {
