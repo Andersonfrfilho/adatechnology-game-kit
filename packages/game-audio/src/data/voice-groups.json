@@ -1,4 +1,12 @@
 {
+  "body_blow": {
+    "maxConcurrent": 6,
+    "maxDistance": 30,
+    "steal": true,
+    "sources": [
+      "sdk: the swings and hits of fights between others (a bout, a pair, a crowd) share six voices, the newest first, none past 30 m; the player's own never"
+    ]
+  },
   "undead_voice": {
     "maxConcurrent": 5,
     "cooldown": 0.25,

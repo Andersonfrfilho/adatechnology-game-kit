@@ -3,6 +3,7 @@ import { createFightVitals } from '@adatechnology/game-player'
 import type { FightVitals } from '@adatechnology/game-player'
 
 import type { Mannequin } from '../mannequin'
+import type { BlowSounds } from './mannequin-blow-sounds'
 import { fallRiseClipIdsOf, handedFallOf } from './mannequin-fall-rise'
 import { aimWeightOf, naturalSpeedOf } from './mannequin-avatar'
 import type { MannequinBody } from './mannequin-bodies'
@@ -22,6 +23,9 @@ import type { OffFrame } from './off-frame'
  */
 
 /** A body the bout takes over: its grid entry, skeleton, mannequin, where it stands and its rest pose. */
+/** Where a fighter's sounds come from when not the head (metres over the floor). */
+const BOUT_SOUND_HEIGHT = 1.25
+
 export type BoutBody = { readonly body: MannequinBody; readonly skeleton: pure.Skeleton; readonly mannequin: Mannequin; readonly place: FloorPlace; readonly rest: Float64Array }
 
 export type MannequinBoutOptions = {
@@ -33,6 +37,8 @@ export type MannequinBoutOptions = {
   readonly seed?: number
   /** How body `id` is cast (its temperament, style and the side that leads in its guard): `castingOf` unless the host cast it (`MannequinPlay.cast`). */
   readonly casting?: (id: string) => Casting
+  /** The sounds of the blows (`createBlowSounds`): the two swing and hit with them; left out, a silent bout. */
+  readonly blows?: BlowSounds
 }
 
 /** One fighter as the bench and the tests read it. */
@@ -335,6 +341,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         if (corner.fight.press(clip) === null) continue
         const hand = pure.boutSideOf(event.move, corner.lead)
         corner.arms[hand]?.reset()
+        options.blows?.thrown(clip, [corner.who.place.x, BOUT_SOUND_HEIGHT, corner.who.place.z], event.move.contact / Math.max(0.3, corner.vitals.speed()))
         corner.attack = event.move.kind === 'punch' ? { move: event.move, hand, started: corner.fight.started, aim: new Float64Array(3), frozen: false } : null
       } else if (event.type === 'contact') {
         const by = corners[event.by]!
@@ -342,6 +349,11 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         const name = by.who.body.id
         log.push(`${name}: ${event.move.id} → ${event.outcome}`)
         if (log.length > LOG_KEPT) log.shift()
+        // a slip and a miss touch nothing
+        if (event.outcome === 'landed' || event.outcome === 'blocked') {
+          const height = event.move.zone === 'head' ? other.who.skeleton.measures.stature * 0.92 : BOUT_SOUND_HEIGHT
+          options.blows?.landed(pure.boutClipOf(event.move, by.lead), event.move.zone === 'head' ? 'head' : 'body', [other.who.place.x, height, other.who.place.z], event.move.force, { blocked: event.outcome === 'blocked' })
+        }
         if (event.outcome !== 'landed') continue
         const hand = pure.boutSideOf(event.move, by.lead)
         const side = facingSideOf(by.who.place.yaw, hand, other.who.place.yaw)

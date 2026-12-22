@@ -1,6 +1,6 @@
 import { BODY_FOLEY_BANK } from '@adatechnology/game-audio'
 import type { AudioEngine } from '@adatechnology/game-audio'
-import { SWING_LEAD_SECONDS, hitSoundId, landSoundId, swingSoundId } from '@adatechnology/game-contracts'
+import { SWING_LEAD_SECONDS, blockedSoundId, hitSoundId, landSoundId, swingSoundId } from '@adatechnology/game-contracts'
 import type { BlowId, BlowTarget, GaitId, SurfaceId, Vec3 } from '@adatechnology/game-contracts'
 
 /** How each melee tool of the arsenal strikes, by tool id; a tool not here goes by its category (`melee_blade` cuts, `melee_blunt` and `hand` knock). */
@@ -36,14 +36,26 @@ export function blowOfTool(id: string, category: string, table: Readonly<Record<
 /** Joules of a blow to its level: a jab (about 40 J) is 0.6, a full swing of a sledgehammer (400 J and up) is 1. */
 const levelOf = (energyJ: number): number => Math.max(0.5, Math.min(1, 0.5 + energyJ / 800))
 
+/** The voice group (`VOICE_GROUPS` of game-audio) of the blows between others: a few at once, none far away. The player's own are never held back. */
+export const BLOW_GROUP = 'body_blow'
+/**
+ * The level of a swing, under the hit it leads to (measured offline, peak dBFS at a jab: swing -28, hit on the face -22, on the body -23, blocked -29), and the share of the hit's level a
+ * blocked one keeps.
+ */
+const SWING_VOLUME = 0.45
+const BLOCKED_LEVEL = 0.75
+
 /** Metres of ground per footfall when no body says where its feet are: a walking stride, a running one. */
 export const STRIDE_METRES: Readonly<Record<GaitId, number>> = { walk: 0.72, run: 1.05 }
 
 export type BodySounds = {
   /** The swing of a blow through the air, `delay` seconds from now (its loudest part `SWING_LEAD_SECONDS` later); nothing for a blow without one. */
-  swing(blow: BlowId, position: Vec3, delay?: number): void
-  /** The body's side of a blow that landed (knuckles, sole, blade, club) on a body, a head or an object; the material's own impact plays beside it. */
-  hit(blow: BlowId, target: Exclude<BlowTarget, 'air'>, position: Vec3, energyJ: number): void
+  swing(blow: BlowId, position: Vec3, delay?: number, bystanders?: boolean): void
+  /**
+   * The body's side of a blow that landed (knuckles, sole, blade, club) on a body, a head or an object; the material's own impact plays beside it. A `blocked` one is only the
+   * dull knock on the guard (`blockedSoundId`), quieter. A `bystanders` one is between two others: it shares their voices (`BLOW_GROUP`).
+   */
+  hit(blow: BlowId, target: Exclude<BlowTarget, 'air'>, position: Vec3, energyJ: number, how?: { readonly blocked?: boolean; readonly bystanders?: boolean }): void
   jump(position: Vec3): void
   /** The feet meet the floor after a fall of `speed` m/s on `surface`. */
   land(surface: SurfaceId, speed: number, position: Vec3): void
@@ -60,18 +72,19 @@ export const SLAM_HURT_SPEED = 3.5
 export function createBodySounds(audio: AudioEngine | null): BodySounds {
   audio?.register(BODY_FOLEY_BANK)
   const played: string[] = []
-  const play = (id: string, position: Vec3, volume: number, delay = 0): void => {
+  const play = (id: string, position: Vec3, volume: number, delay = 0, group?: string): void => {
     played.push(id)
     if (played.length > 64) played.shift()
-    audio?.play(id, { position, volume, urgent: true, ...(delay > 0 ? { delay } : {}) })
+    audio?.play(id, { position, volume, urgent: true, ...(delay > 0 ? { delay } : {}), ...(group ? { group } : {}) })
   }
   return {
-    swing(blow, position, delay = 0) {
+    swing(blow, position, delay = 0, bystanders = false) {
       const id = swingSoundId(blow)
-      if (id) play(id, position, 0.8, delay)
+      if (id) play(id, position, SWING_VOLUME, delay, bystanders ? BLOW_GROUP : undefined)
     },
-    hit(blow, target, position, energyJ) {
-      play(hitSoundId(blow, target), position, levelOf(energyJ))
+    hit(blow, target, position, energyJ, how = {}) {
+      const id = how.blocked ? blockedSoundId(blow) : hitSoundId(blow, target)
+      play(id, position, levelOf(energyJ) * (how.blocked ? BLOCKED_LEVEL : 1), 0, how.bystanders ? BLOW_GROUP : undefined)
     },
     jump: (position) => play('jump', position, 0.6),
     land: (surface, speed, position) => play(landSoundId(surface, speed), position, Math.min(1, 0.45 + speed / 8)),
