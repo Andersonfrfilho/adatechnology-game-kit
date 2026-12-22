@@ -43,7 +43,7 @@ export type DrawnKerbs = {
 
 /**
  * The kerb of a street and the stones round its planting beds, as boxes of one shared material, standing on the ground at the road's level. A bed's lawn is the ground's own zone (the terrain);
- * these are the stones that hold it. Each stone is one mesh: the street is a few dozen of them.
+ * these are the stones that hold it (none on the side a bed lies against a kerb: the kerb is its border). Each stone is one mesh: the street is a few dozen of them.
  */
 export function drawKerbs(THREE: Three, { kerbs, beds, height = KERB_HEIGHT, lowered = [], gutters = [] }: KerbParams): DrawnKerbs {
   const material = new THREE.MeshStandardMaterial({ color: KERB_COLOR, roughness: 0.9 })
@@ -95,7 +95,9 @@ export function drawKerbs(THREE: Three, { kerbs, beds, height = KERB_HEIGHT, low
     gutterStrips.add(mesh)
   }
   const t = KERB_WIDTH * 0.66
-  const round = beds.flatMap(([x0, z0, x1, z1]): Rect[] => [[x0 - t, z0 - t, x1 + t, z0], [x0 - t, z1, x1 + t, z1 + t], [x0 - t, z0, x0, z1], [x1, z0, x1 + t, z1]])
+  // a bed against the kerb has the kerb for its border: its own stone there would lie inside it, its faces in the kerb's planes
+  const inside = (stone: Rect, kerbRect: Rect): boolean => stone[0] >= kerbRect[0] - 1e-6 && stone[1] >= kerbRect[1] - 1e-6 && stone[2] <= kerbRect[2] + 1e-6 && stone[3] <= kerbRect[3] + 1e-6
+  const round = beds.flatMap(([x0, z0, x1, z1]): Rect[] => [[x0 - t, z0 - t, x1 + t, z0], [x0 - t, z1, x1 + t, z1 + t], [x0 - t, z0, x0, z1], [x1, z0, x1 + t, z1]]).filter((stone) => !kerbs.some((kerbRect) => inside(stone, kerbRect)))
   const kerb = stones(kerbs, 'street:kerb')
   if (loweredStones.length > 0) kerb.add(...loweredStones)
   return {
