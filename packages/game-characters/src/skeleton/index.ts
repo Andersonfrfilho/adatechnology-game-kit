@@ -28,9 +28,11 @@ export { BODY_BLOW_AT, BODY_BLOW_REACTION, FACE_BLOCKS_TO_GO_LOW, HIGH_GUARD_TES
   bodyLeadOf, bodyHurtPlaceOf, bodyTargetOf, createBodyBlowLayer, guardCoversBlow, guardLevelOf, lowBlockPointOf, lowGuardPoseOf } from './body-blows'
 export type { BlowHeight, BodyBlowLayer, BodyBlowPlace, BodyBlowTarget, GuardLevel, GuardRead } from './body-blows'
 export type { StrikeArm } from './strike-arm'
-export { ALL_KICK_KINDS, KICK_CLIPS, KICK_KINDS, KICK_MEASURED, KICK_PLAN, carriedPointOf, isKickClip, kickAnimationOf, kickClipId, kickDurationOf, kickGuardPoseOf, kickKeysOf, kickKeysReady, kickLegOf,
+export { ALL_KICK_KINDS, GROUND_KICK_KINDS, KICK_CLIPS, KICK_KINDS, KICK_MEASURED, KICK_PLAN, carriedPointOf, isKickClip, kickAnimationOf, kickClipId, kickDurationOf, kickGuardPoseOf, kickKeysOf, kickKeysReady, kickLegOf,
   kickOfClip, kickPointOf, seedKickKeys, solveKickKeys } from './kicks'
 export type { KickKind, KickLimb } from './kicks'
+export { GROUND_KICK, GROUND_KICK_REACTION, GROUND_KICK_REGIONS, groundKickAimOf, groundKickKindOf, groundKickPointsOf, groundKickReactionWeightOf, groundKickRegionOf, layGroundKickReaction } from './ground-kick'
+export type { GroundKickRegion } from './ground-kick'
 export { DEFENCE_READING, SLIP_HOLD, SLIP_RETURN, defenceReadingOf, guardAnswerOf, guardRaisedOf, kickAnswerOf, readingOutcomeOf, slipWeightOf } from './defence-read'
 export type { DefenceReading, GuardAnswer, KickRead, PunchHeight } from './defence-read'
 export { KICK_GLIDE, KICK_LEG_REACTION, KICK_LIFT_SHARE, KICK_PUSH, KICK_REACTION_SECONDS, KICK_RIBS_ACROSS, KICK_TAKEN, KICK_THIGH_AT, KICK_TRUNK_FOLD, SWEEP_FALL_WEIGHT, SWEEP_TRIP_LUCK,

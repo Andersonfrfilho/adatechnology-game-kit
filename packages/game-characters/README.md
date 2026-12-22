@@ -91,6 +91,12 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   the raised shin (`kickCheckPoseOf`), a step back or aside (`stepAsideOf`), the lifted foot, or take it (`KICK_TAKEN`); `createKickReactionLayer` lays a kick taken (folded over the trunk,
   bent over the ribs, the leg giving, the swept leg carried out: `KICK_LEG_REACTION`, `KICK_PUSH`); `sweepOutcomeOf(weightOnFoot, luck)` trips a body or takes it down, and
   the generic fall takes it down. Tests: `tests/kicks.test.ts`.
+- Kicks at a body on the floor (`skeleton/ground-kick.ts`, owner 2026-12-21: "chutar quem está no chão"): two more kick clips made the same way, `kick_stomp_*` (the knee raised over the
+  body, the heel driven down) and `kick_low_*` (the leg swung from behind, the instep at about 0.25 m; `GROUND_KICK_KINDS`, numbers CHOSEN inside the kicks' measured timing);
+  `groundKickKindOf(distance)` stomps a body near and kicks low one farther (`GROUND_KICK`), `groundKickPointsOf(skeleton, posed)` gives the top of the head and of the ribs as the body lies,
+  `groundKickRegionOf(eye, look, points)` the one under the look, `groundKickAimOf(kind, region, top, way)` where the foot goes (the stomp on the top, the low kick on the near side: it stops
+  on the body, never in it), and `layGroundKickReaction(skeleton, pose, region, side, groundKickReactionWeightOf(t))` the body curling up (the ribs) or turning its head away (the head).
+  Tests: `tests/ground-kick.test.ts`.
 - Falls and staggers (`skeleton/falls.ts`), one contract for every cause that takes a body off its feet: `fallOf(skeleton, { direction, cause, energy })` answers a `FallPlan` (the ground clips
   of the cause and the way it throws the body, `fallClipsOf(request)`; every one a cause may play, `fallClipIdsOf(cause)`; a sweep's are `SWEEP_CLIPS` by `sweepSideOf(direction)`: off the
   feet onto the back or a side, never face first nor on the hands and knees, and no fall plays `lie_down`; the way down played at `fallRateOf(skeleton, clip)`, lying `FALL_LIE` s; with
