@@ -12,6 +12,7 @@ const NEUTRAL_MASS = 70
  * The steepest step of the mound between two neighbouring cells, millimetres, and the passes that bring it down: a heap of bodies has an angle of repose, so the bodies stacked higher
  * than this over a neighbour slide down onto it. Without it the dead of a horde that comes single file stack in the cells of its path into a ridge as high as `maxHeight` and one cell wide,
  * a wall no one climbs (a step past half a metre blocks a walker), and the horde jams behind its own dead. Under the half metre a walker steps up, so a mound is a slope it climbs.
+ * Design values, no source (no angle of repose of a heap of bodies is measured): 300 mm a cell and 4 passes, chosen under the half-metre step.
  */
 const REPOSE_MILLIMETRES = 300
 const REPOSE_PASSES = 4

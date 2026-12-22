@@ -54,6 +54,8 @@ export type SkinnedBatch = {
   readonly uploadedTotal: number
   /** Writes body `slot`'s bones: its skeleton posed and its place. */
   set(slot: number, posed: skinning.BonePose, place: skinning.BodyPlace): void
+  /** Moves body `slot`'s bones, as they are, to a new place (the turn about y and the offset from the place it was written at): a body whose pose is not written this frame still goes where it is. */
+  move(slot: number, place: skinning.BodyPlace): void
   /** Copies body `from`'s bones into `to` (a body removed: the last one takes its row). */
   copy(from: number, to: number): void
   /** A body that does not move (a corpse held on the floor): one level less than its distance says. */
@@ -265,6 +267,7 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
   const joints = baked.bones - baked.helpers.length
   const rowFloats = baked.bones * BONE_FLOATS
   const places = new Float64Array(rows * 3)
+  const yaws = new Float64Array(rows)
   // each row's level (`fresh`: none yet, chosen without the band), its distance to the view, whether it is still and had the full level; the bodies of each level in the last commit
   const levelOf = new Uint8Array(rows)
   const fresh = new Uint8Array(rows).fill(1)
@@ -326,12 +329,45 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
       places[slot * 3] = place.x
       places[slot * 3 + 1] = place.y ?? 0
       places[slot * 3 + 2] = place.z
+      yaws[slot] = place.yaw
+      markDirty(slot)
+    },
+    move(slot, place) {
+      if (slot < 0 || slot >= rows) return
+      const ox = places[slot * 3]!
+      const oy = places[slot * 3 + 1]!
+      const oz = places[slot * 3 + 2]!
+      const ny = place.y ?? 0
+      const turn = place.yaw - yaws[slot]!
+      if (turn === 0 && ox === place.x && oy === ny && oz === place.z) return
+      // each bone's world matrix taken back to the old place, turned about y by the difference (the convention of `packBones`: x' = c x + s z, z' = -s x + c z) and set at the new place
+      const c = Math.cos(turn)
+      const s = Math.sin(turn)
+      const end = (slot + 1) * rowFloats
+      for (let o = slot * rowFloats; o < end; o += BONE_FLOATS) {
+        for (let k = 0; k < 3; k++) {
+          const a = data[o + k]!
+          const b = data[o + 8 + k]!
+          data[o + k] = c * a + s * b
+          data[o + 8 + k] = -s * a + c * b
+        }
+        const tx = data[o + 3]! - ox
+        const tz = data[o + 11]! - oz
+        data[o + 3] = c * tx + s * tz + place.x
+        data[o + 7] = data[o + 7]! - oy + ny
+        data[o + 11] = -s * tx + c * tz + place.z
+      }
+      places[slot * 3] = place.x
+      places[slot * 3 + 1] = ny
+      places[slot * 3 + 2] = place.z
+      yaws[slot] = place.yaw
       markDirty(slot)
     },
     copy(from, to) {
       if (from < 0 || from >= rows || to < 0 || to >= rows || from === to) return
       data.copyWithin(to * rowFloats, from * rowFloats, (from + 1) * rowFloats)
       places.copyWithin(to * 3, from * 3, from * 3 + 3)
+      yaws[to] = yaws[from]!
       levelOf[to] = levelOf[from]!
       fresh[to] = fresh[from]!
       still[to] = still[from]!

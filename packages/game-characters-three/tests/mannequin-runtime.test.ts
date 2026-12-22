@@ -80,7 +80,7 @@ describe('the horde as mannequins', () => {
     const scene = new THREE.Group()
     const horde = createMannequinHorde({ THREE, scene, crowd, looks: [UNDEAD_MANNEQUIN_LOOKS[0]!], drawDistance: 80, nearAll: 80 })
     await horde.warm()
-    expect(horde.kinds[0]).toEqual({ ready: true, fall: true, clips: ['walk', 'run', ...HORDE_CLIPS.strikes] })
+    expect(horde.kinds[0]).toEqual({ ready: true, fall: true, clips: ['walk', 'run', ...HORDE_CLIPS.strikes], rises: Object.values(pure.KNOCKOUT_CLIPS).map((clips) => clips.up) })
     const frame = { camera: { x: 0, z: 2 }, viewYaw: 0, target: { x: 0, z: 0, alive: true } }
     for (let k = 0; k < 45; k++) {
       crowd.update(1 / 30)

@@ -67,7 +67,8 @@ export type CrowdOptions = {
 /**
  * How the agents hunt the target. By default an agent chases only what it sees, hears or smells, and gives up after `loseAfter` s without it (the game's). `always`: every agent that is not
  * busy (a wanderer, a seeker of a sound) chases the target as long as it lives, wherever it is, and never loses it (a battle scene: the horde comes at the player). `minChaseSpeed` (m/s) is the
- * least chase speed of an agent at its spawn (a horde that runs); the stream of draws is the same with or without it.
+ * least chase speed of an agent at its spawn (a horde that runs); the stream of draws is the same with or without it. Both are options of a scene, design values with no source: the kit sets
+ * neither (default off).
  */
 export type CrowdHunt = { readonly always?: boolean; readonly minChaseSpeed?: number }
 export type Crowd = {

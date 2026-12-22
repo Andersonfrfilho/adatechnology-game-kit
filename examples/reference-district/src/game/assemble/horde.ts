@@ -19,7 +19,7 @@ const NAV_GRID_SIZE = 480
 const CROWD_CAPACITY_MARGIN = 64
 /** How high a parked vehicle stands in the walk grid, metres. */
 export const VEHICLE_HEIGHT = 1.6
-/** The least speed the horde chases at (m/s): it runs at the player (owner, 2026-12-21), the mannequin's run clip. */
+/** The least speed the horde chases at (m/s): it runs at the player (owner, 2026-12-21), the mannequin's run clip. Design value of the scene, no source (a jog). */
 const HORDE_RUN_SPEED = 3
 /** Radius of the sphere a dead body is tested with against the camera's frustum (m): its length lying down, so one half in view counts as in view. */
 const CORPSE_BOUNDS_RADIUS = 1.2

@@ -157,6 +157,21 @@ describe('a batch with levels', () => {
     batch.dispose()
   })
 
+  it('moves a body\'s bones as they are to a new place: the same rows as writing them there (a far body skips its pose, never its place)', () => {
+    const batch = createSkinnedBatch(THREE, baked, 2)
+    const shader = { uniforms: {} as Record<string, { value: THREE.DataTexture }>, vertexShader: '', fragmentShader: '' }
+    ;(batch.mesh.material as THREE.Material[])[0]!.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer)
+    const data = shader.uniforms.gBones!.value.image.data as unknown as Float32Array
+    const rowFloats = baked.bones * skinning.BONE_FLOATS
+    batch.set(0, posed, { x: 3, y: 0.2, z: -4, yaw: 0.4 })
+    batch.move(0, { x: 41, y: -0.5, z: 17, yaw: -2.1 })
+    batch.set(1, posed, { x: 41, y: -0.5, z: 17, yaw: -2.1 })
+    let worst = 0
+    for (let k = 0; k < rowFloats; k++) worst = Math.max(worst, Math.abs(data[k]! - data[rowFloats + k]!))
+    expect(worst).toBeLessThan(1e-4)
+    batch.dispose()
+  })
+
   it('changes a body\'s level only past a band around the threshold (no flip at the edge)', () => {
     const batch = createSkinnedBatch(THREE, baked, 1)
     const at = (x: number): number => {

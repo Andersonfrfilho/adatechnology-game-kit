@@ -52,6 +52,8 @@ export type MannequinCrowd = {
   /** Takes the body out: the last body of its batch takes its row (its handle changes with it). */
   remove(body: CrowdBody): void
   set(body: CrowdBody, posed: skinning.BonePose, place: skinning.BodyPlace): void
+  /** Moves the body's bones, as they were last written, to a new place (its pose not written this frame: a far body's bones skipped, never its place). */
+  move(body: CrowdBody, place: skinning.BodyPlace): void
   /** A body that does not move (a corpse held on the floor) is drawn one level of detail lower. */
   setStill(body: CrowdBody, still: boolean): void
   /** Hands the frame's bones to the GPU, each body at the level of detail of its distance to `view` (the camera; none: every body at the full mesh), the full level for the `fullBudget` nearest. */
@@ -240,6 +242,9 @@ export const createMannequinCrowd = (THREE: Three, scene: () => THREE_NS.Object3
     },
     set(body, posed, place) {
       kinds[body.kind]?.batches[body.batch]?.batch.set(body.slot, posed, place)
+    },
+    move(body, place) {
+      kinds[body.kind]?.batches[body.batch]?.batch.move(body.slot, place)
     },
     setStill(body, still) {
       kinds[body.kind]?.batches[body.batch]?.batch.setStill(body.slot, still)

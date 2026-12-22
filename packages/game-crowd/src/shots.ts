@@ -15,9 +15,10 @@ import type { CrowdCaliber, CrowdDamageResult, CrowdHit, Region } from './types'
  * a body nearer than the wall takes it and the round stops there; no body hit, the round goes on into the world (`DestructionWorld.shoot`: holes, dents, sparks).
  */
 
-/** Metres: a body's radius, how tall it stands per unit of the store's `height`, how tall it is lying or crawling. */
+/** Metres: a body's radius, how tall it stands per unit of the store's `height`, how tall it is lying or crawling. Design values, no source (a body's hit cylinder, chosen). */
 export const CROWD_BODY = { radius: 0.28, standing: 1.75, down: 0.45 } as const
-/** The share of a body's height over which the ray meets the head, the torso; under the torso, the legs. A torso hit farther than `armOut` metres off the middle is an arm. */
+/** The share of a body's height over which the ray meets the head, the torso; under the torso, the legs. A torso hit farther than `armOut` metres off the middle is an arm. Design values, no
+ * source (the cuts of a cylinder, not the anthropometry's segment lengths). */
 const HEAD_FROM = 0.86
 const TORSO_FROM = 0.5
 const ARM_OUT = 0.17
