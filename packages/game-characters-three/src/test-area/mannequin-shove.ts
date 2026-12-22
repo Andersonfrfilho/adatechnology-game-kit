@@ -56,6 +56,8 @@ export type Shoved = {
   /** The clip the steps play, asked for: started once it is solved (`started`), or given up after `SHOVE_CLIP_WAIT` s. */
   readonly clip: { readonly id: StepPlanId; readonly plan: pure.Stepping } | null
   started: boolean
+  /** A bump's jolt of the trunk (`pure.bumpTwistOf`: no steps, the body stands where it is), played over its length instead of the sway. */
+  readonly twist?: pure.BumpTwist
 }
 
 /**
