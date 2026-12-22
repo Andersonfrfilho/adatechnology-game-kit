@@ -1,3 +1,5 @@
+import type { RollingPart } from '@adatechnology/game-physics'
+
 import type { JoltWorldHost } from './world-host'
 
 /**
@@ -46,6 +48,15 @@ export const saveState = (w: JoltWorldHost): Uint8Array => {
     pushFloat(rolling?.coefficient ?? 0)
     pushFloat(rolling?.radius ?? 0)
     pushFloat(rolling?.damping ?? 0)
+    const parts = rolling?.parts ?? []
+    own.push(rolling?.parts ? parts.length + 1 : 0)
+    for (const part of parts) {
+      own.push(part.tag)
+      pushFloat(part.radius)
+      pushFloat(part.axis[0])
+      pushFloat(part.axis[1])
+      pushFloat(part.axis[2])
+    }
   }
   pushFloat(w.stepCount)
   const walkers = [...w.characters.keys()].sort(byKey)
@@ -171,7 +182,12 @@ export const restoreState = (w: JoltWorldHost, data: Uint8Array): boolean => {
     const coefficient = nextFloat()
     const radius = nextFloat()
     const damping = nextFloat()
-    w.rollers.set(key, damping > 0 ? { coefficient, radius, damping } : { coefficient, radius })
+    // the round parts, one more than their count (0: round as a whole)
+    const counted = next()
+    const parts: RollingPart[] = []
+    for (let i = 1; i < counted; i++) parts.push({ tag: next(), radius: nextFloat(), axis: [nextFloat(), nextFloat(), nextFloat()] })
+    const base = damping > 0 ? { coefficient, radius, damping } : { coefficient, radius }
+    w.rollers.set(key, counted > 0 ? { ...base, parts } : base)
   }
   w.stepCount = nextFloat()
   if (p < data.length - 4) restoreCharacters(w, next, nextFloat)

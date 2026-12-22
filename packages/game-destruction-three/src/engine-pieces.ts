@@ -30,7 +30,7 @@ import type { PartBox, PieceBody, PieceRound, PieceSweepHit } from './internal'
 import type { GroundTileInfo } from './types'
 import { mergeFlushBoxes } from './merge-flush-boxes'
 import { GROUND_ROLLING_DAMPING, PIECE_ROLLING_DAMPING } from './friction'
-import { roundPartsRadius } from './round-parts'
+import { roundPartsOf, roundPartsRadius } from './round-parts'
 
 export type { StaticSolid } from './engine-statics'
 
@@ -978,12 +978,18 @@ export class EnginePieces {
   }
 
   /**
-   * A round piece rolls to a stop by its surface's rolling resistance (the adapter's rule; the engine has none). Round is its shape: the `round` of the piece, or parts
-   * that are all cylinders (a valve knob cut off a shower), which roll on the widest of them; without it such a knob rolled 9 m and was still rolling 8 s later.
+   * A round piece rolls to a stop by its surface's rolling resistance (the adapter's rule; the engine has none). Round is its shape: the `round` of the piece, or its
+   * round parts, on which it rolls contact by contact (a valve knob cut off a shower rolled 9 m and was still rolling 8 s later without it; a broken tree lying on its
+   * trunk rocked on it for good, its foliage box past the rim).
    */
   private rollingOf(b: PieceBody): Rolling | undefined {
-    const radius = b.round?.radius ?? roundPartsRadius(b.partBoxes)
-    return radius === undefined ? undefined : { coefficient: b.friction?.rolling ?? ROLLING_RESISTANCE, radius, damping: b.friction?.rollingDamping ?? PIECE_ROLLING_DAMPING }
+    const coefficient = b.friction?.rolling ?? ROLLING_RESISTANCE
+    const damping = b.friction?.rollingDamping ?? PIECE_ROLLING_DAMPING
+    if (b.round) return { coefficient, radius: b.round.radius, damping }
+    // a body of parts rolls on its round parts only, each contact on its own (the tags are the indices of the parts `shapeOf` makes the compound from)
+    const parts = b.partBoxes && b.partBoxes.length > 0 ? roundPartsOf(mergeFlushBoxes(b.partBoxes)) : undefined
+    if (!parts) return undefined
+    return { coefficient, radius: Math.max(...parts.map((p) => p.radius)), damping, parts }
   }
 
   private material(b: PieceBody): Material {

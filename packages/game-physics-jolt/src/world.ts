@@ -170,7 +170,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   /** Bodies with rolling resistance (`BodyDesc.rolling`), by body key. */
   readonly rollers = new Map<number, Rolling>()
   /** The lowest contact point of each rolling body in the step it was recorded, by body key (`roll` turns it about it). */
-  readonly feet = new Map<number, { x: number; y: number; z: number; rx: number; ry: number; rz: number; step: number; on: number }>()
+  readonly feet = new Map<number, { x: number; y: number; z: number; rx: number; ry: number; rz: number; step: number; on: number; part: number; across: number }>()
   /** The bodies the kit asked to be swept (`BodyDesc.continuous`), by body key, and whether Jolt sweeps them now: only while they touch nothing that moves (`settleSweeps`). */
   readonly sweepers = new Map<number, boolean>()
   /** The bodies that sleep by their own rule (`BodyDesc.sleep`), by body key. */
@@ -286,7 +286,9 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
       held.AddRef()
       return held
     }
-    return centred ? makeCentredShape(this.J, this.v2, shape, hulls, this.roundingError) : makeShape(this.J, this.v2, shape, hulls, this.roundingError)
+    // [DEBUG-b7e1]
+    const error = process.env.DBG_CAP === 'none' ? Infinity : this.roundingError
+    return centred ? makeCentredShape(this.J, this.v2, shape, hulls, error) : makeShape(this.J, this.v2, shape, hulls, error)
   }
 
   // Bodies ------------------------------------------------------------------------------------------------------------------------------
@@ -429,7 +431,11 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     const out: BodyId[] = []
     try {
       for (let i = 0; i < descs.length; i++) {
+        // [DEBUG-b7e1] DBG_CAP=dyn: the cap only on moving bodies; DBG_CAP=none: never
+        const keep = this.roundingError
+        if (process.env.DBG_CAP === 'none' || (process.env.DBG_CAP === 'dyn' && descs[i].motion === 'static')) this.roundingError = Infinity
         const shape = this.makeShape(descs[i].shape, descs[i].centreAtOrigin === true && descs[i].motion === 'dynamic' && descs[i].mass !== undefined)
+        this.roundingError = keep
         const s = this.settingsFor(descs[i], shape)
         let body: JoltNS.Body
         try {
@@ -1003,6 +1009,9 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
 
   /** One step of `h` with no accumulator and no clearing: the loop's (`createPhysicsLoop`) calls this once per fixed step and `clearEvents` once per frame. */
   stepFixed(h: number): void {
+    // the rolling resistance is a couple on the turning about the foot (`roll`): given before the step, from the contacts of the last one, so the step's contact carries
+    // it to the foot; given after it, the speed read at the end of the step had not caught up with the spin taken yet
+    if (this.rollers.size > 0) roll(this, h)
     this.stepCount++
     for (const standIn of this.standIns.values()) standIn.step(h)
     // which bodies are swept is settled once, for the fixed step: by step h, as without the cut (a cut step would let a body move n times faster along with
@@ -1014,9 +1023,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (n > 1) this.perStep(n)
     for (let i = 0; i < n; i++) this.iface.Step(h / n, 1)
     if (n > 1) this.perStep(1)
-    // by fixed step, not by call (the result does not depend on how the caller cuts its time), on the solver's speeds, before the rolling impulse
+    // by fixed step, not by call (the result does not depend on how the caller cuts its time), on the solver's speeds
     updateFriction(this)
-    if (this.rollers.size > 0) roll(this, h)
     if (this.earlySleepers.size > 0) sleepEarly(this, h)
     breakJoints(this, h)
     if (this.vehicles.size > 0) settleVehicles(this, h)

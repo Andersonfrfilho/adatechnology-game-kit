@@ -7,7 +7,7 @@ import { POINTS_PER_BODY } from './constants'
 import type { Jolt } from './constants'
 import type { BodyEntry } from './entries'
 import { seamContactDropped } from './seam'
-import { vec3At } from './vec3'
+import { rotated, vec3At } from './vec3'
 import { recordWatched } from './watched-contacts'
 import type { JoltWorldHost } from './world-host'
 
@@ -99,12 +99,32 @@ const recordPoints = (w: JoltWorldHost, key: number, m: JoltNS.ContactManifold, 
  * where it was before (a can at 2 m/s is 3 cm further on, and that arm turned the damping into a push up off the floor).
  */
 const recordFoot = (w: JoltWorldHost, key: number, other: number, m: JoltNS.ContactManifold, onFirst: boolean): void => {
-  if (!w.rollers.has(key)) return
+  const rolling = w.rollers.get(key)
+  if (!rolling) return
   const e = w.bodies.get(key)
   if (!e) return
+  // a body that rolls only on some of its parts (`Rolling.parts`) has a foot only where one of them touches: the sub-shape of this contact on its side, by its tag
+  let part = -1
+  if (rolling.parts) {
+    const tag = e.body.GetShape().GetSubShapeUserData(onFirst ? m.mSubShapeID1 : m.mSubShapeID2) | 0
+    // a plain loop: asked for every contact of every rolling body each step (§15, no closure)
+    for (let i = 0; i < rolling.parts.length && part < 0; i++) if (rolling.parts[i]?.tag === tag) part = i
+    if (part < 0) return
+  }
+  // the share of the contact's load the round surface carries as a roller: the normal across the part's axis (1 on its side, 0 on its flat end, where it pivots, not rolls)
+  let across = 1
+  const round = part >= 0 ? rolling.parts?.[part] : undefined
+  if (round) {
+    const q = e.body.GetRotation()
+    const axis = rotated(q.GetX(), q.GetY(), q.GetZ(), q.GetW(), round.axis)
+    const n = vec3At(w.J, m.mWorldSpaceNormal)
+    const heap = w.J.HEAPF32
+    const along = (heap[n] as number) * axis[0] + (heap[n + 1] as number) * axis[1] + (heap[n + 2] as number) * axis[2]
+    across = Math.sqrt(Math.max(0, 1 - along * along))
+  }
   let foot = w.feet.get(key)
   if (!foot) {
-    foot = { x: 0, y: Infinity, z: 0, rx: 0, ry: 0, rz: 0, step: -1, on: 0 }
+    foot = { x: 0, y: Infinity, z: 0, rx: 0, ry: 0, rz: 0, step: -1, on: 0, part: -1, across: 1 }
     w.feet.set(key, foot)
   }
   if (foot.step !== w.stepCount) {
@@ -126,6 +146,8 @@ const recordFoot = (w: JoltWorldHost, key: number, other: number, m: JoltNS.Cont
   }
   if (lowest < 0) return
   foot.on = other
+  foot.part = part
+  foot.across = across
   const at = vec3At(J, e.body.GetCenterOfMassPosition())
   foot.rx = (heap[at] as number) - foot.x
   foot.ry = (heap[at + 1] as number) - foot.y

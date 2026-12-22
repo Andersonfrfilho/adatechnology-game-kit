@@ -1,7 +1,7 @@
 import { FIXED_LAYERS } from '@adatechnology/game-physics'
 import type { BodyId, Material } from '@adatechnology/game-physics'
 
-import { vec3At } from './vec3'
+import { rotated, vec3At } from './vec3'
 import type { JoltWorldHost } from './world-host'
 
 /**
@@ -127,13 +127,60 @@ export const rollingImpulse = (o: { readonly spin: number; readonly per: number;
  * and of what it touches (`Material.rolling`: the softer surface decides); the damping is the body's own (`Rolling.damping`) plus the largest of what it touches
  * (`Material.rollingDamping`: both surfaces lose energy). Its contact's friction carries the change to its speed, as a rolling body's does.
  */
+
+// [DEBUG-b7e1] energy the rolling impulses add, per body
+const DBG_KE = typeof process !== 'undefined' && process.env.DBG_KE === '1'
+const DBG_PUSH = typeof process !== 'undefined' && process.env.DBG_PUSH === '1'
+export const dbgGain = new Map<number, { up: number; down: number; n: number; m: number }>()
+;(globalThis as Record<string, unknown>).__dbgGain = dbgGain
+const dbgBefore = new Map<number, number>()
+const keOf = (e: { invMass: number; body: { GetLinearVelocity(): { GetX(): number; GetY(): number; GetZ(): number }; GetAngularVelocity(): { GetX(): number; GetY(): number; GetZ(): number }; GetInverseInertia(): { Multiply3x3(v: unknown): { GetX(): number; GetY(): number; GetZ(): number } } } }, v2: { Set(x: number, y: number, z: number): void }): number => {
+  const v = e.body.GetLinearVelocity()
+  const lin = 0.5 * (v.GetX() ** 2 + v.GetY() ** 2 + v.GetZ() ** 2) / e.invMass
+  const a = e.body.GetAngularVelocity()
+  const wx = a.GetX(), wy = a.GetY(), wz = a.GetZ()
+  // exact: the world inverse inertia's columns, inverted, w . I w
+  const col = (x: number, y: number, z: number): number[] => { v2.Set(x, y, z); const c = e.body.GetInverseInertia().Multiply3x3(v2); return [c.GetX(), c.GetY(), c.GetZ()] }
+  const c0 = col(1, 0, 0), c1 = col(0, 1, 0), c2 = col(0, 0, 1)
+  const m = [[c0[0], c1[0], c2[0]], [c0[1], c1[1], c2[1]], [c0[2], c1[2], c2[2]]] as number[][]
+  const det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+  // solve Iinv x = w by Cramer: x = I w
+  const solve = (k: number): number => { const t = m.map((row, i) => row.map((v, j) => (j === k ? [wx, wy, wz][i] : v))); return (t[0][0] * (t[1][1] * t[2][2] - t[1][2] * t[2][1]) - t[0][1] * (t[1][0] * t[2][2] - t[1][2] * t[2][0]) + t[0][2] * (t[1][0] * t[2][1] - t[1][1] * t[2][0])) / det }
+  return lin + 0.5 * (wx * solve(0) + wy * solve(1) + wz * solve(2))
+}
 export const roll = (w: JoltWorldHost, dt: number): void => {
+  if (DBG_KE) dbgBefore.clear()
   surface.world = w
   for (const [key, rolling] of w.rollers) {
     const e = w.bodies.get(key)
     if (!e || e.invMass === 0 || !e.body.IsActive() || !w.touching(key as BodyId)) continue
+    if (DBG_KE) dbgBefore.set(key, keOf(e as never, w.v2))
     const a = e.body.GetAngularVelocity()
-    const wx = a.GetX(), wy = a.GetY(), wz = a.GetZ()
+    let wx = a.GetX(), wy = a.GetY(), wz = a.GetZ()
+    let radius = rolling.radius
+    const foot = w.feet.get(key)
+    // it rolls on what its foot is on: against its spin relative to that body when the body moves (two cans rolling on each other), else the couple pair does work
+    const under = foot && foot.step === w.stepCount ? w.bodies.get(foot.on) : undefined
+    const moving = under !== undefined && under.invMass > 0
+    if (moving) {
+      const b = under.body.GetAngularVelocity()
+      wx -= b.GetX()
+      wy -= b.GetY()
+      wz -= b.GetZ()
+    }
+    if (rolling.parts) {
+      // it rolls only on its round parts: on the one its foot is on this step (`recordFoot` keeps only those), against the spin about that part's axis, with its radius;
+      // touching through anything else (a box of it, a sleeping partner alone) it does not roll there, and the contact's friction is all there is
+      const part = foot && foot.step === w.stepCount ? rolling.parts[foot.part] : undefined
+      if (!part) continue
+      const q = e.body.GetRotation()
+      const along = rotated(q.GetX(), q.GetY(), q.GetZ(), q.GetW(), part.axis)
+      const s = wx * along[0] + wy * along[1] + wz * along[2]
+      wx = s * along[0]
+      wy = s * along[1]
+      wz = s * along[2]
+      radius = part.radius
+    }
     const spin = Math.hypot(wx, wy, wz)
     if (spin < 1e-6) continue
     // spin taken away per unit of angular impulse against it: n . I^-1 n
@@ -141,39 +188,68 @@ export const roll = (w: JoltWorldHost, dt: number): void => {
     const iw = e.body.GetInverseInertia().Multiply3x3(w.v2)
     const per = (iw.GetX() * wx + iw.GetY() * wy + iw.GetZ() * wz) / spin
     if (per <= 0) continue
+    // the relative spin the couple pair takes per unit: the two bodies' together
+    let pair = per
+    if (moving) {
+      const iu = under.body.GetInverseInertia().Multiply3x3(w.v2)
+      pair += (iu.GetX() * wx + iu.GetY() * wy + iu.GetZ() * wz) / spin
+    }
     surface.rolling = rolling.coefficient
     surface.damping = 0
     w.partners.get(key)?.forEach(softest)
     const mass = 1 / e.invMass
-    const damping = (rolling.damping ?? 0) + surface.damping
-    const foot = w.feet.get(key)
+    // on a round part, the share of the load it carries as a roller (`recordFoot`); a body round as a whole carries it all
+    const share = rolling.parts && foot ? foot.across : 1
+    surface.rolling *= share
+    const damping = ((rolling.damping ?? 0) + surface.damping) * share
     if (!foot || foot.step !== w.stepCount) {
       // no contact point of its own this step (touching only through a sleeping partner): about the centre
-      const impulse = rollingImpulse({ spin, per, mass, gravity: w.gravity, coefficient: surface.rolling, radius: rolling.radius, damping, dt })
+      const impulse = rollingImpulse({ spin, per, mass, gravity: w.gravity, coefficient: surface.rolling, radius, damping, dt })
       w.v2.Set((-wx / spin) * impulse, (-wy / spin) * impulse, (-wz / spin) * impulse)
       w.bi.AddAngularImpulse(e.id, w.v2)
       continue
     }
-    // Coulomb: the moment C_rr m g r against the spin, through the centre; the contact's friction turns it into the moment about the foot, as on a rolling body
-    const coulomb = rollingImpulse({ spin, per, mass, gravity: w.gravity, coefficient: surface.rolling, radius: rolling.radius, damping: 0, dt })
-    // the damping (a share of the spin per second, `Material.rollingDamping`) slows the turning about the foot, the lowest contact point: the spin `dw` it takes and,
-    // with it, the centre's speed about the foot, dw (n x r), r from the foot to the centre as the contact found them (the inertia about the foot, I + m r^2, parallel axes). Taken from the
-    // spin alone, the contact gave the m r^2 part back: a solid can kept a third of its damping, a piece rocking high over its foot next to nothing.
-    const dw = (spin - coulomb * per) * (1 - Math.exp(-damping * dt))
-    const take = coulomb + dw / per
+    // Both terms are a couple against the spin (a moment, no push): the contact's friction carries it to the foot, so it slows the turning about the foot, the lowest
+    // contact point, through the inertia about it, I + m r^2 (parallel axes, r the foot's distance from the axis through the centre). Coulomb: C_rr m g r. The damping (a
+    // share of that turning per second, `Material.rollingDamping`): taken against I alone, the contact gave the m r^2 part back (a solid can kept a third of it, a piece
+    // rocking high over its foot next to nothing). A push at the centre instead, read off the foot found before the step had moved the body, did work of its own (a
+    // broken tree rocking on its trunk took 1.7 J from it over the run) and that tree rocked on for good; a couple against the spin only ever takes energy away.
+    const rx = foot.rx, ry = foot.ry, rz = foot.rz
+    if (DBG_PUSH) {
+      // [DEBUG-b7e1] the WIP's push at the centre, for the measure
+      const c0 = rollingImpulse({ spin, per, mass, gravity: w.gravity, coefficient: surface.rolling, radius, damping: 0, dt })
+      const d0 = (spin - c0 * per) * (1 - Math.exp(-damping * dt))
+      const t0 = c0 + d0 / per
+      w.v2.Set((-wx / spin) * t0, (-wy / spin) * t0, (-wz / spin) * t0)
+      w.bi.AddAngularImpulse(e.id, w.v2)
+      const k0 = (-d0 * mass) / spin
+      w.v2.Set(k0 * (wy * rz - wz * ry), k0 * (wz * rx - wx * rz), k0 * (wx * ry - wy * rx))
+      w.bi.AddImpulse(e.id, w.v2)
+      continue
+    }
+    const along = (rx * wx + ry * wy + rz * wz) / spin
+    const perFoot = 1 / (1 / per + mass * Math.max(0, rx * rx + ry * ry + rz * rz - along * along))
+    const coulomb = rollingImpulse({ spin, per: perFoot, mass, gravity: w.gravity, coefficient: surface.rolling, radius, damping: 0, dt })
+    const dw = (spin - coulomb * perFoot) * (1 - Math.exp(-damping * dt))
+    // never more than stops the relative spin before the contact is solved (it would turn it round)
+    const take = Math.min(coulomb + dw / perFoot, spin / pair)
     w.v2.Set((-wx / spin) * take, (-wy / spin) * take, (-wz / spin) * take)
     w.bi.AddAngularImpulse(e.id, w.v2)
-    const rx = foot.rx, ry = foot.ry, rz = foot.rz
-    const k = (-dw * mass) / spin
-    w.v2.Set(k * (wy * rz - wz * ry), k * (wz * rx - wx * rz), k * (wx * ry - wy * rx))
-    w.bi.AddImpulse(e.id, w.v2)
-    // what it rolls on takes the opposite push at the foot (a can rolling on a can in the air: the pair keeps its momentum)
-    const under = w.bodies.get(foot.on)
-    if (under && under.invMass > 0) {
+    // what it rolls on takes the opposite couple (a can rolling on a can in the air: the pair keeps its angular momentum)
+    if (moving) {
       w.v2.Set(-w.v2.GetX(), -w.v2.GetY(), -w.v2.GetZ())
-      w.r1.Set(foot.x, foot.y, foot.z)
-      w.bi.AddImpulse(under.id, w.v2, w.r1)
+      w.bi.AddAngularImpulse(under.id, w.v2)
     }
   }
   surface.world = null
+  if (DBG_KE) for (const [key, k0] of dbgBefore) {
+    const e = w.bodies.get(key)
+    if (!e) continue
+    const d = keOf(e as never, w.v2) - k0
+    const g = dbgGain.get(key) ?? { up: 0, down: 0, n: 0, m: 1 / e.invMass }
+    if (d > 0) g.up += d
+    else g.down -= d
+    g.n++
+    dbgGain.set(key, g)
+  }
 }
