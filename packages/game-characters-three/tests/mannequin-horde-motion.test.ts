@@ -65,6 +65,23 @@ describe('the horde: no two in step', () => {
   })
 })
 
+describe('the living among the horde: no two in step either', () => {
+  it('civilians of the same body running at the same speed from the same frame do not share their phase (their id draws it)', async () => {
+    const people = Array.from({ length: 6 }, (_, k) => ({ id: `civil-${k}`, k: 0, x: k * 2, z: 0, yaw: 0, vx: 0, vz: 4.6, state: 'flee' }))
+    const horde = createMannequinHorde({ THREE, scene: new THREE.Group(), crowd: { store: createStore(1), corpses: { entries: [] } }, looks: [LOOK], civilians: () => people, drawDistance: 200, nearAll: 200 })
+    await horde.warm()
+    const shared = new Array<number>(5).fill(0)
+    const frames = 120
+    for (let f = 0; f < frames; f++) {
+      horde.update(DT, FRAME)
+      for (let i = 0; i < 5; i++) if (horde.civilianPoseOf(people[i]!) === horde.civilianPoseOf(people[i + 1]!)) shared[i]!++
+    }
+    expect(horde.civilianPoseOf(people[0]!)).not.toBeNull()
+    for (const count of shared) expect(count / frames).toBeLessThan(0.5)
+    horde.dispose()
+  })
+})
+
 describe('the horde: every change of clip fades', () => {
   it('walk, run, strike, fall, get-up and run again: no frame moves a bone much more than the clips themselves do', async () => {
     const { store, entries, horde } = await sceneOf(1)

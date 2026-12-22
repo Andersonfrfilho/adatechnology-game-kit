@@ -52,7 +52,7 @@ export type MannequinCrowd = {
   /** Takes the body out: the last body of its batch takes its row (its handle changes with it). */
   remove(body: CrowdBody): void
   set(body: CrowdBody, posed: skinning.BonePose, place: skinning.BodyPlace): void
-  /** Moves the body's bones, as they were last written, to a new place (its pose not written this frame: a far body's bones skipped, never its place). */
+  /** Moves the body to a new place without a new pose: only its root is sent (a far body's bones skipped, never its place). */
   move(body: CrowdBody, place: skinning.BodyPlace): void
   /** A body that does not move (a corpse held on the floor) is drawn one level of detail lower. */
   setStill(body: CrowdBody, still: boolean): void

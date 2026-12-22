@@ -1,6 +1,6 @@
 import { CORPSE_SINK_DEPTH, skeleton as pure } from '@adatechnology/game-characters'
 import type { skinning } from '@adatechnology/game-characters'
-import { BALANCE, BALANCE_DEFAULTS, STATE, unit } from '@adatechnology/game-crowd'
+import { BALANCE, BALANCE_DEFAULTS, STATE, mix32, unit } from '@adatechnology/game-crowd'
 import type { Corpse, CrowdStore } from '@adatechnology/game-crowd'
 
 import { defaultHairOf } from '../mannequin'
@@ -77,8 +77,8 @@ export type MannequinHordeOptions = {
   readonly civilianLooks?: readonly HordeLook[]
 }
 
-/** What the drawing reads of a civilian (`Civilian` of game-crowd is one). */
-export type HordeCivilian = { readonly k: number; readonly x: number; readonly z: number; readonly yaw: number; readonly vx: number; readonly vz: number; readonly state: string }
+/** What the drawing reads of a civilian (`Civilian` of game-crowd is one): `id` is stable for its life (its phase and cadence are drawn from it). */
+export type HordeCivilian = { readonly id: string; readonly k: number; readonly x: number; readonly z: number; readonly yaw: number; readonly vx: number; readonly vz: number; readonly state: string }
 
 /** The states of a civilian that are not drawn as one (a corpse is the ledger's, a turned one an agent). */
 const NOT_A_PERSON: ReadonlySet<string> = new Set(['dead', 'undead', 'gone'])
@@ -105,6 +105,8 @@ export type MannequinHorde = {
   clipOf(i: number): string
   /** The pose agent `i` showed in the last frame its bones were written (null when it is not drawn). */
   poseOf(i: number): skinning.BonePose | null
+  /** The pose a living civilian was last written with (null when it is not drawn). */
+  civilianPoseOf(civilian: HordeCivilian): skinning.BonePose | null
   /** The pose corpse `id` of the ledger was last written with (null when it is not drawn). */
   corpsePoseOf(id: number): skinning.BonePose | null
   dispose(): void
@@ -250,6 +252,13 @@ const poseFor = (skeleton: pure.Skeleton): skinning.BonePose => ({ position: new
 /** `pose` if it has room for `skeleton`'s bones, else a new one (made once per row, never per frame). */
 const fitted = (pose: skinning.BonePose | null, skeleton: pure.Skeleton): skinning.BonePose => (pose && pose.position.length === skeleton.count * 3 ? pose : poseFor(skeleton))
 
+/** A stable 32-bit identity of a name (FNV-1a, then the crowd's `mix32`): a civilian's, made once when it is first drawn. */
+const identityOfName = (name: string): number => {
+  let hash = 0x811c9dc5
+  for (let k = 0; k < name.length; k++) hash = Math.imul(hash ^ name.charCodeAt(k), 0x01000193)
+  return mix32(hash >>> 0)
+}
+
 /** The strike of the kind an agent throws (the cross or the jab), by its identity. */
 const strikeOf = (identity: number, kind: Kind): number => Math.floor(unit(identity, 0, SALT.STRIKE) * kind.strikes.length) % kind.strikes.length
 
@@ -297,7 +306,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   }
   const kinds: Kind[] = looks.map(kindOf)
   const civilianKinds: Kind[] = options.civilians ? (options.civilianLooks && options.civilianLooks.length > 0 ? options.civilianLooks : PLAIN_HORDE_LOOKS).map(kindOf) : []
-  const civilianBodies = new Map<HordeCivilian, { readonly body: CrowdBody; t: number; seen: number }>()
+  const civilianBodies = new Map<HordeCivilian, { readonly body: CrowdBody; t: number; seen: number; readonly cadence: number; running: boolean; pose: skinning.BonePose | null }>()
 
   // per agent (by its index in the store): its body, its kind, its clip and that clip's clock (a gait's: its phase, 0 to 1), whose it is (`identity`), its cadence, the side it falls to,
   // the seconds since its clip changed, the pose it showed then (`from`) and the mix it shows during the fade (`mixed`), and what it showed last (`shown`: a sample or its `mixed`)
@@ -722,14 +731,17 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         if (!held) {
           const body = gpu.add(kind.skeleton, kind.crowdLook, store.capacity)
           if (!body) continue
-          civilianBodies.set(civilian, (held = { body, t: 0, seen: frameNo }))
+          // its own phase and cadence from its id, as an agent's from its identity
+          const id = identityOfName(civilian.id)
+          civilianBodies.set(civilian, (held = { body, t: unit(id, 0, SALT.PHASE), seen: frameNo, cadence: 1 + RATE_SPREAD * (2 * unit(id, 0, SALT.RATE) - 1), running: false, pose: null }))
         } else held.seen = frameNo
         const speed = Math.hypot(civilian.vx, civilian.vz)
-        const running = speed > Math.sqrt(kind.walkSpeed * kind.runSpeed) && kind.run !== null
+        const running = speed > Math.sqrt(kind.walkSpeed * kind.runSpeed) + (held.running ? -GAIT_BAND / 2 : GAIT_BAND / 2) && kind.run !== null
+        held.running = running
         const table = speed < MOVING ? null : running ? kind.run : kind.walk
         let pose = kind.idle!.frames[0]!
         if (table) {
-          held.t = (held.t + (dt * Math.min(MAX_RATE, Math.max(MIN_RATE, speed / (running ? kind.runSpeed : kind.walkSpeed)))) / table.duration) % 1
+          held.t = (held.t + (dt * held.cadence * Math.min(MAX_RATE, Math.max(MIN_RATE, speed / (running ? kind.runSpeed : kind.walkSpeed)))) / table.duration) % 1
           pose = frameAt(table, held.t * table.duration)
         }
         drawn++
@@ -737,6 +749,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         place.z = civilian.z
         place.y = groundAt ? groundAt(civilian.x, civilian.z) : 0
         place.yaw = civilian.yaw
+        held.pose = pose
         gpu.set(held.body, pose, place)
       }
       for (const [civilian, held] of civilianBodies)
@@ -775,6 +788,9 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     },
     poseOf(i) {
       return bodies[i] ? shown[i]! : null
+    },
+    civilianPoseOf(civilian) {
+      return civilianBodies.get(civilian)?.pose ?? null
     },
     corpsePoseOf(id) {
       return corpseBodies.get(id)?.last ?? null

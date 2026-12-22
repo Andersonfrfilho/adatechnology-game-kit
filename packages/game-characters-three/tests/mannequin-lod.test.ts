@@ -157,21 +157,6 @@ describe('a batch with levels', () => {
     batch.dispose()
   })
 
-  it('moves a body\'s bones as they are to a new place: the same rows as writing them there (a far body skips its pose, never its place)', () => {
-    const batch = createSkinnedBatch(THREE, baked, 2)
-    const shader = { uniforms: {} as Record<string, { value: THREE.DataTexture }>, vertexShader: '', fragmentShader: '' }
-    ;(batch.mesh.material as THREE.Material[])[0]!.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer)
-    const data = shader.uniforms.gBones!.value.image.data as unknown as Float32Array
-    const rowFloats = baked.bones * skinning.BONE_FLOATS
-    batch.set(0, posed, { x: 3, y: 0.2, z: -4, yaw: 0.4 })
-    batch.move(0, { x: 41, y: -0.5, z: 17, yaw: -2.1 })
-    batch.set(1, posed, { x: 41, y: -0.5, z: 17, yaw: -2.1 })
-    let worst = 0
-    for (let k = 0; k < rowFloats; k++) worst = Math.max(worst, Math.abs(data[k]! - data[rowFloats + k]!))
-    expect(worst).toBeLessThan(1e-4)
-    batch.dispose()
-  })
-
   it('changes a body\'s level only past a band around the threshold (no flip at the edge)', () => {
     const batch = createSkinnedBatch(THREE, baked, 1)
     const at = (x: number): number => {
@@ -222,6 +207,8 @@ describe('a batch with levels', () => {
     const batch = createSkinnedBatch(THREE, baked, rows)
     const rowBytes = baked.bones * BONE_TEXELS * 4 * 4
     const { sent, own, renderer } = recorder()
+    // the bone texture's calls (the roots' go apart: a texel a row)
+    const bonesSent = (): typeof sent => sent.filter((call) => call.bytes === call.rows * rowBytes)
     const shader = { uniforms: {} as Record<string, unknown>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }
     ;(batch.mesh.material as THREE.Material[])[0]!.onBeforeCompile(shader as unknown as Parameters<THREE.Material['onBeforeCompile']>[0], renderer)
     const texture = (shader.uniforms.gBones as { value: THREE.DataTexture }).value
@@ -233,39 +220,58 @@ describe('a batch with levels', () => {
     // the first frame: three sends the texture whole on its first draw (not ours to send)
     own.__webglTexture = undefined
     frame(10, 10)
-    expect(sent).toHaveLength(0)
+    expect(bonesSent()).toHaveLength(0)
     own.__webglTexture = {}
     const version = texture.version
     // 10 bodies moved of a texture of 2048 rows: 10 rows, one call for every level
     frame(10, 10)
-    expect(sent).toEqual([{ y: 0, rows: 10, bytes: 10 * rowBytes }])
+    expect(bonesSent()).toEqual([{ y: 0, rows: 10, bytes: 10 * rowBytes }])
     expect(batch.uploadedBytes).toBe(10 * rowBytes)
     // proportional to the bodies drawn, never the texture's size
     sent.length = 0
     frame(100, 100)
-    expect(sent.reduce((sum, call) => sum + call.bytes, 0)).toBe(100 * rowBytes)
+    expect(bonesSent().reduce((sum, call) => sum + call.bytes, 0)).toBe(100 * rowBytes)
     expect(batch.uploadedBytes).toBeLessThan((rows * rowBytes) / 10)
     // nothing moved: nothing sent
     sent.length = 0
     frame(100, 0)
-    expect(sent).toHaveLength(0)
+    expect(bonesSent()).toHaveLength(0)
     expect(batch.uploadedBytes).toBe(0)
     // a row written past the bodies drawn waits until it is drawn
     batch.set(150, posed, { x: 1, z: 0, yaw: 0 })
     frame(100, 0)
-    expect(sent).toHaveLength(0)
+    expect(bonesSent()).toHaveLength(0)
     // rows written past the bodies drawn (added, not drawn yet): each sent once the batch draws it, the farther one kept after the nearer goes up
     batch.set(101, posed, { x: 2, z: 0, yaw: 0 })
     frame(100, 0)
-    expect(sent).toHaveLength(0)
+    expect(bonesSent()).toHaveLength(0)
     frame(102, 0)
-    expect(sent).toEqual([{ y: 101, rows: 1, bytes: rowBytes }])
+    expect(bonesSent()).toEqual([{ y: 101, rows: 1, bytes: rowBytes }])
     sent.length = 0
     frame(151, 0)
     // one range, from past the row already sent up to row 150 (the rows between go with it)
-    expect(sent).toEqual([{ y: 102, rows: 49, bytes: 49 * rowBytes }])
+    expect(bonesSent()).toEqual([{ y: 102, rows: 49, bytes: 49 * rowBytes }])
     // three never sends the whole texture again
     expect(texture.version).toBe(version)
+    batch.dispose()
+  })
+
+  it('a body that only moves sends its root, never its bones: N far bodies moving without a new pose send N roots a frame (they sent N bone rows)', () => {
+    const n = 50
+    const batch = createSkinnedBatch(THREE, baked, n)
+    const { sent, renderer } = recorder()
+    const rootBytes = 4 * 4
+    for (let slot = 0; slot < n; slot++) batch.set(slot, posed, { x: 30 + slot, z: 0, yaw: 0 })
+    batch.commit(n, view)
+    for (const level of batch.levels) draw(level, renderer)
+    for (let f = 1; f <= 3; f++) {
+      sent.length = 0
+      for (let slot = 0; slot < n; slot++) batch.move(slot, { x: 30 + slot + f * 0.1, z: f * 0.05, yaw: f * 0.02 })
+      batch.commit(n, view)
+      for (const level of batch.levels) draw(level, renderer)
+      expect(sent).toEqual([{ y: 0, rows: n, bytes: n * rootBytes }])
+      expect(batch.uploadedBytes).toBe(n * rootBytes)
+    }
     batch.dispose()
   })
 
