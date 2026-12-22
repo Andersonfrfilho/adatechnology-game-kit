@@ -281,9 +281,9 @@ export type MannequinAvatar = {
   readonly headPitch: number
   /**
    * Compiles the next clip the body walks with that is not compiled yet (one per call: a gait clip takes up to 35 ms, so a caller spreads them over frames) and answers whether
-   * one was left. A clip not compiled when it is first asked for is compiled then.
+   * one was left. A clip not compiled when it is first asked for is compiled then. `only` compiles the next of those clips alone (and not its fighting layer's after them).
    */
-  prepare(): boolean
+  prepare(only?: readonly string[]): boolean
   /** The clip playing now and its rate. */
   readonly locomotion: LocomotionChoice
   /** The sideways clip blended into the gait now and its weight (0 to 1: the share of the pose that is the side step's), or null while the body goes straight. */
@@ -387,6 +387,8 @@ export const pitchShare = (flexion: number, at: { readonly neck: number; readonl
 /** The share of the thoracic bow of a look down the shoulders take back, so the arms go on hanging down instead of swinging back with the bowed trunk. */
 const ARM_HANG_KEPT = 0.85
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
+/** Seconds a body down that takes its pelvis over its place (`pin`) after a clip that carried it (a fall's travel) eases it there: at once, the pelvis jumped the travel in one frame (24 cm, a sweep). */
+const PIN_EASE = 0.5
 /** The way each sideways clip goes: to the body's left or to its right. */
 const SIDE_TOWARD: ReadonlyMap<string, 'left' | 'right'> = new Map([
   ['side_step', 'left'],
@@ -464,6 +466,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let stumbleSource: AvatarStumbleSource | null = null
   let held: AvatarHeld | null = null
   let isDown = false
+  /** Where the pelvis was (the body's frame) in the last frame down that did not pin it, and the offset a pinned clip eases out from it (seconds into `PIN_EASE`). */
+  // kept, not made each frame (§15): `has` says whether it holds a place
+  const unpinned = { has: false, x: 0, z: 0 }
+  const pinEase = { has: false, x: 0, z: 0, t: 0 }
   let contactListener: ((id: string) => void) | null = null
   let strikeListener: ((id: string, toContact: number) => void) | null = null
   const leadOf = (): pure.Side => options.lead?.() ?? 'L'
@@ -749,9 +755,30 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         fight.step(dt, false)
         pure.poseSkeleton(skeleton, pose, posed, false)
         pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, laid.animation, laid.t, posed)
+        const at = pelvis * 3
         if (laid.pin) {
-          const at = pelvis * 3
-          pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, -posed.position[at]!, -posed.position[at + 2]!)
+          if (unpinned.has) {
+            pinEase.has = true
+            pinEase.x = unpinned.x
+            pinEase.z = unpinned.z
+            pinEase.t = 0
+          }
+          unpinned.has = false
+          let x = 0
+          let z = 0
+          if (pinEase.has) {
+            pinEase.t += dt
+            const w = 1 - smoothstep(Math.min(1, pinEase.t / PIN_EASE))
+            x = pinEase.x * w
+            z = pinEase.z * w
+            if (w <= 0) pinEase.has = false
+          }
+          pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, x - posed.position[at]!, z - posed.position[at + 2]!)
+        } else {
+          unpinned.has = true
+          unpinned.x = posed.position[at]!
+          unpinned.z = posed.position[at + 2]!
+          pinEase.has = false
         }
         mannequin.apply(posed, inhaleAt(clock))
         mannequin.setEyelids(laid.lids)
@@ -760,6 +787,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         feet = { x: mannequin.root.position.x, z: mannequin.root.position.z }
         return
       }
+      unpinned.has = false
+      pinEase.has = false
       stepAir(dt, state)
       if (wasDown) {
         // up from the floor: the gait's choice is from before the body went down (a crouch the first C of C C began would play `crouch_to_stand` over the finished rise: the body stood, dipped and stood again); it goes on from the floor's pose as from `prone`, into the stance the room asks for
@@ -963,10 +992,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       stepped = null
       return foot
     },
-    prepare() {
-      const next = AVATAR_CLIPS.find((id) => !compiledClips.has(id) && options.animationOf(id))
+    prepare(only) {
+      const next = (only ?? AVATAR_CLIPS).find((id) => !compiledClips.has(id) && options.animationOf(id))
       // its kick clips are compiled as their keys come (the play mode), not here: they come late, off the frame
-      if (next === undefined) return fight.prepare(false)
+      if (next === undefined) return only ? false : fight.prepare(false)
       compiledOf(next)
       return true
     },

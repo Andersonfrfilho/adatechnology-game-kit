@@ -3,6 +3,7 @@ import { createFightVitals } from '@adatechnology/game-player'
 import type { FightVitals } from '@adatechnology/game-player'
 
 import type { Mannequin } from '../mannequin'
+import { fallRiseClipIdsOf, handedFallOf } from './mannequin-fall-rise'
 import { aimWeightOf, naturalSpeedOf } from './mannequin-avatar'
 import type { MannequinBody } from './mannequin-bodies'
 import { GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
@@ -96,7 +97,7 @@ const STEP_IDS = (lead: 'L' | 'R'): StepPlanId[] => [
 ]
 const LOG_KEPT = 6
 
-type Down = { phase: 'fall' | 'lie' | 'rise'; t: number; readonly plan: pure.FallPlan; readonly from: Float64Array; readonly down: pure.ground.GroundAnimation; readonly up: pure.ground.GroundAnimation; readonly downCompiled: pure.CompiledSequence; readonly upCompiled: pure.CompiledSequence }
+type Down = { phase: 'fall' | 'lie' | 'rise'; t: number; readonly plan: pure.FallPlan; readonly from: Float64Array; readonly down: pure.ground.GroundAnimation; readonly up: pure.ground.GroundAnimation; readonly downCompiled: pure.CompiledSequence; readonly upCompiled: pure.CompiledSequence; readonly motion: pure.FallMotion; readonly rise: pure.RiseMotion }
 
 type Corner = {
   readonly who: BoutBody
@@ -166,6 +167,8 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
   let stage: BoutView['stage'] = 'preparing'
   let preparing = 0
   let clock = 0
+  /** The knockouts so far: each fall's seed is salted with who fell and this count (`pure.fallSeedOf`), so two knockouts of a body differ and every run is alike. */
+  let falls = 0
   let centre = { x: 0, z: 0 }
   const log: string[] = []
   const AIM = new Float64Array(6)
@@ -204,7 +207,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
   const kickClipsOf = (lead: 'L' | 'R'): string[] => pure.BOUT_MOVES.filter((move) => move.kind === 'kick').map((move) => pure.boutClipOf(move, lead))
   const readyOf = (corner: Corner): boolean => {
     const skeleton = corner.who.skeleton
-    return pure.fallReady(skeleton, 'knockout') && kickClipsOf(corner.lead).every((clip) => pure.kickKeysReady(skeleton, clip)) && corner.clips.waiting === 0
+    return pure.fallReady(skeleton, 'knockout', undefined, pure.handednessOfLead(corner.lead)) && kickClipsOf(corner.lead).every((clip) => pure.kickKeysReady(skeleton, clip)) && corner.clips.waiting === 0
   }
 
   const cornerOf = (who: BoutBody, i: number): Corner => {
@@ -239,7 +242,8 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       breath: i * 1.3,
     }
     for (const id of STEP_IDS(lead)) corner.clips.want(id)
-    for (const clip of pure.fallClipIdsOf('knockout')) askGround(skeleton, clip)
+    // the knockout's clips, its one-leg rises with the leg of the corner's strong side ahead (`mannequin-fall-rise.ts`)
+    for (const clip of fallRiseClipIdsOf(['knockout'], pure.handednessOfLead(lead))) askGround(skeleton, clip)
     for (const clip of kickClipsOf(lead)) askKick(skeleton, clip)
     return corner
   }
@@ -268,7 +272,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
   /** The fall times of a fighter thrown `direction`: its knockout clips (fall at the plan's rate, the lie, the rise). */
   const fallTimesOf = (corner: Corner, direction: readonly [number, number]): pure.BoutFallTimes => {
     const skeleton = corner.who.skeleton
-    if (!pure.fallReady(skeleton, 'knockout')) return { fall: 0.9, lie: pure.KNOCKOUT_LIE, rise: 3.8 }
+    if (!pure.fallReady(skeleton, 'knockout', undefined, pure.handednessOfLead(corner.lead))) return { fall: 0.9, lie: pure.KNOCKOUT_LIE, rise: 3.8 }
     const clips = pure.fallClipsOf({ cause: 'knockout', direction })!
     const groundOf = (id: string): pure.ground.GroundAnimation => options.animationOf(skeleton, id) as pure.ground.GroundAnimation
     return { fall: groundOf(clips.down).duration / pure.fallRateOf(skeleton, clips.down), lie: pure.KNOCKOUT_LIE, rise: groundOf(clips.up).duration }
@@ -346,13 +350,17 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         other.hurt = { zone: event.move.zone, kick, body, t: 0 }
       } else if (event.type === 'knockout') {
         const corner = corners[event.who]!
-        const plan = pure.fallReady(corner.who.skeleton, 'knockout') ? pure.fallOf(corner.who.skeleton, { direction: event.direction, cause: 'knockout', energy: 1 }) : null
+        const request: pure.FallRequest = { direction: event.direction, cause: 'knockout', energy: 1 }
+        const seed = pure.fallSeedOf(request, `${corner.who.body.id}#${++falls}`)
+        const plan = pure.fallReady(corner.who.skeleton, 'knockout', undefined, pure.handednessOfLead(corner.lead)) ? pure.fallOf(corner.who.skeleton, handedFallOf(request, pure.handednessOfLead(corner.lead), corner.vitals.tiredness()), seed) : null
         log.push(`${corner.who.body.id}: ${event.cause === 'stun' ? 'KO' : 'KO (saúde)'}`)
         if (!plan) continue
         const skeleton = corner.who.skeleton
         const down = options.animationOf(skeleton, plan.down) as pure.ground.GroundAnimation
         const up = options.animationOf(skeleton, plan.up) as pure.ground.GroundAnimation
-        corner.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(corner.shown), down, up, downCompiled: pure.compileSequence(skeleton, down), upCompiled: pure.compileSequence(skeleton, up) }
+        const downCompiled = pure.compileSequence(skeleton, down)
+        const upCompiled = pure.compileSequence(skeleton, up)
+        corner.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(corner.shown), down, up, downCompiled, upCompiled, motion: pure.fallMotionOf(skeleton, plan, downCompiled, true, seed), rise: pure.createRiseMotion(skeleton, upCompiled, up) }
         corner.attack = null
         corner.hurt = null
       }
@@ -390,14 +398,10 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     const skeleton = corner.who.skeleton
     const falling = down.phase === 'fall'
     const animation = down.phase === 'rise' ? down.up : down.down
-    const compiled = down.phase === 'rise' ? down.upCompiled : down.downCompiled
-    const t = falling ? Math.min(down.t * down.plan.rate, animation.duration - 1e-6) : down.phase === 'lie' ? animation.duration - 1e-6 : Math.min(down.t, animation.duration - 1e-6)
-    pure.samplePose(compiled, t, corner.shown)
-    const blend = falling && down.t < 0.08 ? down.t / 0.08 : 1
-    if (blend < 1) {
-      for (let k = 3; k < corner.shown.length; k++) corner.shown[k] = down.from[k]! + (corner.shown[k]! - down.from[k]!) * blend
-      pure.poseSkeleton(skeleton, corner.shown, corner.posed)
-    } else {
+    // the SDK's motion: the joints in sequence, the descent accelerating, the rebound at the impact, the limp arms falling from the guard; getting up, the hip first and the head last
+    const t = down.phase === 'rise' ? down.rise.sample(down.t, corner.shown) : down.motion.sample(falling ? down.t : down.motion.duration + down.t, corner.shown, falling ? down.from : null)
+    if (falling && down.t < 0.08) pure.poseSkeleton(skeleton, corner.shown, corner.posed)
+    else {
       pure.poseSkeleton(skeleton, corner.shown, corner.posed, false)
       pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, animation, t, corner.posed)
     }
@@ -514,6 +518,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     start(bodies, at) {
       centre = { x: at.x, z: at.z }
       clock = 0
+      falls = 0
       preparing = 0
       stage = 'preparing'
       log.length = 0

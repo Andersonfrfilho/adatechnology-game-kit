@@ -8,6 +8,7 @@ import { FIGHT_TURN_OVER, HEAR_DISTANCE, HEAR_REACTION, PIVOT_ANGLES, lookLimits
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { suiteRoomPhysics } from './support/room-physics'
+import { WARM_PLAY_MS, warmPlay } from './support/warm-play'
 
 const DEG = Math.PI / 180
 const yawDelta = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a))
@@ -66,6 +67,9 @@ const open = () => {
  * quarter turn, about the middle of its base) as soon as the player is more than 15 degrees off its front; out of a fight the head leads and the body turns by two slow steps, as before.
  */
 const average = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1, muscularity: 'medium' }))
+
+// the play mode's solves once for the file, outside every test's own time (support/warm-play.ts)
+beforeAll(warmPlay, WARM_PLAY_MS)
 
 describe('the pivot of a body in a fight, as numbers', () => {
   it('turns a quarter in 0.3 s (the owner asked for 0.3 to 0.4), less for less, by plans the worker solves like a step turn (a `Stepping`)', () => {

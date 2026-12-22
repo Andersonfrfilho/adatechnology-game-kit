@@ -321,6 +321,8 @@ export interface Bound {
    * its anchored parts. Once the world lets go of it (its anchors lost), what is left of it falls like anything else that stands on nothing.
    */
   laidFixed?: boolean
+  /** Whether the whole object stood on the ground, a fixed top or a piece when its first break came, before the parts that went were taken off it (`DestructionRenderer.noteStoodWhole`). */
+  stoodWhole?: boolean
 }
 
 /** What a moving piece ran into (`PieceSystemOptions.sweep`). */
@@ -336,6 +338,8 @@ export interface PieceSweepHit {
 }
 
 /** A piece on the ground no point of which moves faster than this (m/s), and that turns slower than `STILL_SPIN` (rad/s), is still (`isStillMotion`). */
+/** Seconds a piece held up at an angle must have kept its tilt (`PieceBody.steady`) before the kit stops pushing it and it may sleep. */
+export const STEADY_SECONDS = 1.5
 export const STILL_SPEED = 0.12
 export const STILL_SPIN = 0.45
 

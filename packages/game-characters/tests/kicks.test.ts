@@ -166,7 +166,8 @@ describe('kick clips held to the motion capture', () => {
   }, 120000)
 
   it('names the clips of both guards and both legs, and reads them back', () => {
-    expect(pure.KICK_CLIPS).toHaveLength(16)
+    // six kinds (the four of the fight, the low kick and the stomp at a body on the floor), both legs, both guards
+    expect(pure.KICK_CLIPS).toHaveLength(24)
     expect(pure.kickClipId('round', 'R')).toBe('kick_round_R')
     expect(pure.kickClipId('front', 'L', 'R')).toBe('kick_front_L_southpaw')
     expect(pure.kickOfClip('kick_side_L_southpaw')).toEqual({ kind: 'side', side: 'L', lead: 'R' })
@@ -322,15 +323,16 @@ describe('the sweep', () => {
   }, 30000)
 
   it('takes a swept body down through the generic fall: the pelvis under 45% of the stature in about 0.27 s (CMU 90_17, 90_18), then up again', () => {
-    const plan = pure.fallOf(WOMAN, { direction: [0, -1], cause: 'sweep', energy: 1 })!
-    expect(plan).toMatchObject({ down: pure.FALL_CLIPS.down, up: pure.FALL_CLIPS.up, lie: pure.FALL_LIE })
+    const plan = pure.fallOf(WOMAN, { direction: [0, -1], cause: 'sweep', energy: 1 }, undefined, 'complete')!
+    // swept from in front (thrown back): the feet go out ahead and it drops on its back (owner, 2026-12-21: never the lie-down)
+    expect(plan).toMatchObject({ down: pure.SWEEP_CLIPS.back.down, up: pure.SWEEP_CLIPS.back.up, lie: pure.FALL_LIE })
     expect(plan.rate).toBeGreaterThan(1)
     const fall = pure.FALL_MEASURED
     expect(pure.KICK_MEASURED.fall).toBe(fall)
     const stature = WOMAN.measures.stature
-    // at the rate the fall plays at, the pelvis is under 45% of the stature at the measured time and not long before it
-    expect(pure.groundPelvisHeightAt(WOMAN, plan.down, (fall.within + 0.01) * plan.rate)).toBeLessThan(fall.pelvisBelow * stature)
-    expect(pure.groundPelvisHeightAt(WOMAN, plan.down, (fall.within - 0.05) * plan.rate)).toBeGreaterThan(fall.pelvisBelow * stature)
+    // as the fall plays (`fallMotionOf`: the joints in sequence, the descent accelerating), the pelvis is under 45% of the stature at the measured time and not long before it
+    expect(pure.fallPelvisHeightAt(WOMAN, plan, fall.within + 0.01)).toBeLessThan(fall.pelvisBelow * stature)
+    expect(pure.fallPelvisHeightAt(WOMAN, plan, fall.within - 0.05)).toBeGreaterThan(fall.pelvisBelow * stature)
     // it gets up: the getting up ends standing, the pelvis back at its height
     const up = pure.ground.groundAnimationsOf(WOMAN).find((a) => a.id === plan.up)!
     const standing = pure.createPosedSkeleton(WOMAN)

@@ -905,6 +905,7 @@ class Renderer implements DestructionRenderer {
       gravity: this.gravity,
       scene: o.scene,
       maxAwake: o.maxAwakePieces ?? Infinity,
+      ...(o.calmSleep === false ? { calmSleep: false } : {}),
       ...(o.tilesUnderParts ? { tilesUnderParts: true } : {}),
       ...(o.heldIgnores ? { heldIgnores: o.heldIgnores } : {}),
       ...(o.groundWorker ? { groundWorker: o.groundWorker } : {}),
@@ -2314,7 +2315,10 @@ class Renderer implements DestructionRenderer {
     this.releaseBatched(ev.object)
     this.hitPoints.note(ev, this.time)
     this.revealEnclosed(ev)
-    if (ev.type === 'fracture' || ev.type === 'detach' || ev.type === 'collapse' || ev.type === 'burnout' || ev.type === 'destroyed') this.broken.add(ev.object)
+    if (ev.type === 'fracture' || ev.type === 'detach' || ev.type === 'collapse' || ev.type === 'burnout' || ev.type === 'destroyed') {
+      this.noteStoodWhole(ev.object)
+      this.broken.add(ev.object)
+    }
     switch (ev.type) {
       case 'damage':
         if (ev.damageType === 'heat' || ev.damageType === 'fire' || ev.damageType === 'explosive') this.activate(ev.object, ev.part)
@@ -4107,23 +4111,36 @@ class Renderer implements DestructionRenderer {
     }
   }
 
+  /** The world boxes of every mesh the object draws, shown or not. */
+  private wholeBoxesOf(b: Bound): Array<[number, number, number, number, number, number]> {
+    const whole = new this.THREE.Box3()
+    const out: Array<[number, number, number, number, number, number]> = []
+    for (const pv of b.parts.values()) {
+      for (const mv of pv.meshes) {
+        this.visuals.worldBox(mv, whole)
+        if (!whole.isEmpty()) out.push([whole.min.x, whole.min.y, whole.min.z, whole.max.x, whole.max.y, whole.max.z])
+      }
+    }
+    return out
+  }
+
+  /** Before the first break takes a part off an object that is no piece, whether it stood on something whole (`Bound.stoodWhole`): what `releaseIfFloating` reads once its feet are gone. */
+  private noteStoodWhole(objectId: string): void {
+    const b = this.bounds.get(objectId)
+    if (!this.autoSplit || !b || b.stoodWhole !== undefined || b.piece || b.isSplit || this.pieceSys.get(objectId) || UNCHECKED_KINDS.has(this.kindOf(b)) || this.heldByWorld(objectId)) return
+    b.stoodWhole = this.standsOn(objectId, this.wholeBoxesOf(b))
+  }
+
   /** What a break left with no support (no anchor held, nothing under it) is let go as the break reaches it; `checkBroken` then finds nothing for it to release. */
   private releaseIfFloating(objectId: string): boolean {
     const b = this.bounds.get(objectId)
     if (!b || b.piece || this.pieceSys.get(objectId) || !this.autoSplit || UNCHECKED_KINDS.has(this.kindOf(b)) || this.heldByWorld(objectId)) return false
     const boxes = this.shownBoxes(objectId)
     if (boxes.length === 0) return false
-    // the object as it was whole (it has not moved: it is no piece): one that hung (a wall cabinet, a lamp) is held by what it hangs on, not checked here, while its anchors hold
-    const whole = new this.THREE.Box3()
-    const wholeBoxes: Array<[number, number, number, number, number, number]> = []
-    for (const pv of b.parts.values()) {
-      for (const mv of pv.meshes) {
-        this.visuals.worldBox(mv, whole)
-        if (!whole.isEmpty()) wholeBoxes.push([whole.min.x, whole.min.y, whole.min.z, whole.max.x, whole.max.y, whole.max.z])
-      }
-    }
+    // the object as it was whole (it has not moved: it is no piece): one that hung (a wall cabinet, a lamp) is held by what it hangs on, not checked here, while its anchors hold.
+    // What stood is read before the first break took a part off (`noteStoodWhole`): the parts that went are no longer drawn by it, and its panel alone, up on its posts, looks hung.
     // what hung by its anchors and lost them (heldByWorld is false by now) is checked as what is left of it, not as it was whole: it never stood on anything
-    if ((!b.laidFixed && !this.standsOn(objectId, wholeBoxes)) || this.standsOn(objectId, boxes)) return false
+    if ((!b.laidFixed && !(b.stoodWhole ?? this.standsOn(objectId, this.wholeBoxesOf(b)))) || this.standsOn(objectId, boxes)) return false
     const piece = this.makePiece(objectId)
     ;(b.piece ?? (piece as PieceBody)).apart = true
     this.setContacts(b, b.piece ?? (piece as PieceBody), this.meshesOf(b).filter((mv) => this.visuals.shown(mv)))
@@ -5378,6 +5395,8 @@ class Renderer implements DestructionRenderer {
 
   private restoreHome(home: string): void {
     const homeBound = this.bounds.get(home)
+    // what stood under it is read again on its next first break (the floor or the furniture may have changed since)
+    if (homeBound) homeBound.stoodWhole = undefined
     // what comes back whole is enclosed again
     for (const b of [...this.bounds.values()]) {
       for (const [pid, pv] of [...b.parts]) {
