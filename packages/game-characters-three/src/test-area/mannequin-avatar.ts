@@ -2,8 +2,10 @@ import { softTissueGait } from '../mannequin/soft-tissue'
 import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { createHeadHider } from '../player/head-hiding'
+import type { AvatarViewMode } from '../player/head-hiding'
 import { FIGHT_MOVES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import { createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
+import { createDownView } from './mannequin-down-view'
 import { createHeadElevation } from './mannequin-head-elevation'
 import type { Fight } from './mannequin-fight'
 import type { ProneView } from './mannequin-prone'
@@ -443,6 +445,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const action = pure.createPose(skeleton)
   const posed = pure.createPosedSkeleton(skeleton)
   const hider = createHeadHider(HEAD_NODES.map((id) => mannequin.nodes.get(id)).filter((node): node is THREE_NS.Object3D => node !== undefined))
+  const downView = createDownView(options.THREE, mannequin)
+  const view: { mode: AvatarViewMode; camera: THREE_NS.Object3D | null } = { mode: 'third', camera: null }
   const ankles = [skeleton.index.get('ankleL')!, skeleton.index.get('ankleR')!]
   let choice: LocomotionChoice = { id: 'idle', rate: 1 }
   let playing: Playing = { id: 'idle', compiled: null, time: 0 }
@@ -743,6 +747,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const wasDown = isDown
       const laid = downSource?.(pose, dt) ?? null
       isDown = laid !== null
+      if (isDown !== wasDown) downView.set(isDown, view.mode, view.camera)
       if (laid) {
         fight.step(dt, false)
         pure.poseSkeleton(skeleton, pose, posed, false)
@@ -975,6 +980,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     setView(mode, camera) {
       hider.setView(mode, camera)
+      view.mode = mode
+      view.camera = camera
+      downView.set(isDown, mode, camera)
     },
     footfall() {
       const foot = stepped

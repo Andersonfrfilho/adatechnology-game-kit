@@ -1,6 +1,7 @@
 // The first-person view of the player felled (shove from behind, from the front, from the side, a sweep): the view follows the body's eye, never snaps to the sky (CLAUDE.md §5).
 // Every frame of the fall is read from the room's camera: the pitch and the yaw (degrees), the eye's height, and the turn since the frame before, normalised to 60 frames a second
-// (a software-GL machine draws far slower than that). With PRINTS=1 it also prints the first-person view at three moments of each fall.
+// (a software-GL machine draws far slower than that). With PRINTS=1 it also prints the first-person view of each fall as it is drawn, never pausing the room: every 0.1 s for the first 1.2 s, then every 0.2 s
+// until the player is on its feet (a fall that ends face down gets up on C). ONLY=<case,case> runs some of the falls.
 // Out: CAMERA_QUEDA_OUT (default examples/characters-test-area/shots/camera-queda): <case>.json with the frames, summary.json with the largest turn per frame and the largest pitch.
 // Run: node build.mjs && node camera-queda.mjs. Software GL, file:// with the network blocked.
 import { createRequire } from 'node:module'
@@ -25,7 +26,7 @@ if (!chromium) {
   process.exit(0)
 }
 const prints = process.env.PRINTS === '1'
-const only = process.env.ONLY
+const only = process.env.ONLY ? process.env.ONLY.split(',') : null
 
 /** The falls: the way each is thrown in the body's frame (x its left, z its front). */
 const CASES = /** @type {const} */ ([
@@ -33,9 +34,14 @@ const CASES = /** @type {const} */ ([
   { id: 'empurrao-frente', cause: 'shove', direction: [0, -1] },
   { id: 'empurrao-lado', cause: 'shove', direction: [1, 0] },
   { id: 'rasteira', cause: 'sweep', direction: [0, -1] },
+  { id: 'nocaute', cause: 'knockout', direction: [0, -1] },
+  { id: 'rasteira-agachado', cause: 'sweep', direction: [0, -1], crouched: true },
+  { id: 'rasteira-armado', cause: 'sweep', direction: [0, -1], tool: 'ak_47' },
 ])
-/** Seconds after the fall at which the prints are taken. */
-const MOMENTS = [0.15, 0.4, 1.0]
+/** The prints: seconds between two up to `dense`, seconds between two after it, and the size they are kept at. */
+const PRINT = { dense: 1.2, every: 0.1, after: 0.2, width: 800, height: 450 }
+/** The longest a fall is printed for, seconds (a knockout lies over 4 and gets up in 5). */
+const PRINT_SECONDS = 16
 /** Seconds of the fall read (the fall, the lie and the start of the rise). */
 const SECONDS = 4
 
@@ -62,11 +68,11 @@ const until = (test, timeout = 60000) =>
 const summary = {}
 try {
   for (const fall of CASES) {
-    if (only && fall.id !== only) continue
+    if (only && !only.includes(fall.id)) continue
     // each fall on a fresh page: a fall that ends face down leaves the player lying
     opened = await open()
     tab = opened.page
-    await run(() => {
+    await run((/** @type {typeof PRINT} */ print) => {
       const w = /** @type {any} */ (window)
       const canvas = document.querySelector('canvas')
       const app = document.getElementById('app')
@@ -90,15 +96,29 @@ try {
       requestAnimationFrame(tick)
       // what is drawn: the camera the scene is rendered with, read as each frame is drawn (the first pass of a frame is the main view)
       let drawn = -1
+      // the prints: the canvas copied once the frame is drawn (a microtask, before the browser clears it), so no print holds the room
+      const small = document.createElement('canvas')
+      small.width = print.width
+      small.height = print.height
+      w.__prints = []
+      w.__printing = null
+      const copy = () => {
+        const at = clock.t - w.__printing.start
+        if (at < w.__printing.next) return
+        w.__printing.next = at + (at < print.dense ? print.every : print.after) - 0.01
+        small.getContext('2d')?.drawImage(/** @type {HTMLCanvasElement} */ (canvas), 0, 0, print.width, print.height)
+        w.__prints.push({ t: +at.toFixed(2), phase: w.__mannequin.play.playerDown ?? w.__mannequin.play.prone?.state ?? 'up', image: small.toDataURL('image/png') })
+      }
       w.__testRoom.scene.onBeforeRender = (/** @type {unknown} */ _renderer, /** @type {unknown} */ _scene, /** @type {any} */ cam) => {
         if (!w.__recording || drawn === clock.frames) return
         drawn = clock.frames
+        if (w.__printing) queueMicrotask(copy)
         const q = cam.getWorldQuaternion(cam.quaternion.clone())
         const pos = cam.getWorldPosition(cam.position.clone())
         const e = new (cam.rotation.constructor)().setFromQuaternion(q, 'YXZ')
         frames.push({ phase: w.__mannequin.play.playerDown, t: clock.t, pitch: (e.x * 180) / Math.PI, yaw: (e.y * 180) / Math.PI, y: pos.y, knock: w.__testRoom.playerKnock ? [+w.__testRoom.playerKnock.lying.toFixed(2), +w.__testRoom.playerKnock.lieLeft.toFixed(2)] : null, prone: w.__mannequin.play.prone?.state ?? null, head: (w.__testRoom.avatar?.headElevation?.() ?? 0) * 180 / Math.PI, q: [q.x, q.y, q.z, q.w] })
       }
-    })
+    }, PRINT)
     await wait(1500)
     await run(() => /** @type {any} */ (window).__testRoom.bench('mannequin_area').act('play'))
     await run(async () => {
@@ -113,6 +133,8 @@ try {
     await tab.keyboard.down('KeyW')
     await tab.waitForFunction((/** @type {number} */ y) => Math.abs(/** @type {any} */ (window).__testRoom.camera.position.y - y) > 0.02, openedAt, { timeout: 60000, polling: 'raf' })
     await tab.keyboard.up('KeyW')
+    if ('tool' in fall) await run((id) => /** @type {any} */ (window).__testRoom.setTool(id), fall.tool)
+    if ('crouched' in fall) await tab.keyboard.down('KeyC')
     await wait(800)
     await run(() => {
       const w = /** @type {any} */ (window)
@@ -122,28 +144,43 @@ try {
     /** @type {boolean} */
     let felled = false
     for (let i = 0; i < 100 && !felled; i++) {
-      felled = await run((f) => /** @type {any} */ (window).__mannequin.play.fallPlayer({ cause: f.cause, direction: f.direction, energy: 1.2, outcome: 'down' }), fall)
+      felled = await run((f) => /** @type {any} */ (window).__mannequin.play.fallPlayer({ cause: f.cause, direction: f.direction, energy: 1.2, outcome: 'complete' }), fall)
       if (!felled) await wait(200)
     }
     if (!felled) throw new Error(`camera-queda: ${fall.id} never felled the player`)
     const start = await run(() => /** @type {any} */ (window).__roomClock.t)
     console.log(`camera-queda: ${fall.id} felled; mode ${await run(() => /** @type {any} */ (window).__testRoom.cameraMode)}, paused ${await run(() => /** @type {any} */ (window).__testRoom.paused)}`)
-    if (prints) {
-      for (const seconds of MOMENTS) {
-        await run((target) => void (/** @type {any} */ (window).__target = target), start + seconds)
-        // the room is not held: paused, the knock that times the fallen view goes on while the body waits, and the print shows a view the game never has
-        await until((w) => w.__roomClock.t >= w.__target, 60000)
-        await tab.screenshot({ path: join(out, `1a-${fall.id}-${seconds}.png`) })
-      }
-    }
+    if ('crouched' in fall) await tab.keyboard.up('KeyC')
+    if (prints) await run((from) => void (/** @type {any} */ (window).__printing = { start: from, next: 0 }), start)
     await run((target) => void (/** @type {any} */ (window).__target = target), start + SECONDS)
     await until((w) => w.__roomClock.t >= w.__target, 90000)
     /** @type {{ phase: string | null, t: number, pitch: number, yaw: number, y: number, knock: number[] | null, prone: string | null, head: number, q: number[] }[]} */
     const frames = await run(() => {
       const w = /** @type {any} */ (window)
-      w.__recording = false
-      return w.__frames.slice()
+      const read = w.__frames.slice()
+      // the prints go on by the same reading of the frames drawn
+      w.__recording = w.__printing !== null
+      return read
     })
+    if (prints) {
+      await run((target) => void (/** @type {any} */ (window).__target = target), start + PRINT_SECONDS)
+      await until((w) => w.__mannequin.play.playerDown === null || w.__roomClock.t >= w.__target, 300000)
+      if (await run(() => /** @type {any} */ (window).__mannequin.play.prone?.state === 'prone')) {
+        await tab.keyboard.press('KeyC', { delay: 200 })
+        await until((w) => w.__mannequin.play.prone?.state !== 'prone' || w.__roomClock.t >= w.__target, 60000)
+      }
+      await until((w) => (w.__mannequin.play.playerDown === null && (w.__mannequin.play.prone?.state ?? 'up') === 'up') || w.__roomClock.t >= w.__target, 300000)
+      await wait(500)
+      /** @type {{ t: number, phase: string, image: string }[]} */
+      const taken = await run(() => {
+        const w = /** @type {any} */ (window)
+        w.__recording = false
+        w.__printing = null
+        return w.__prints
+      })
+      for (const shot of taken) writeFileSync(join(out, `1a-${fall.id}-${shot.t.toFixed(2).padStart(5, '0')}-${shot.phase}.png`), Buffer.from(shot.image.split(',')[1] ?? '', 'base64'))
+      console.log(`camera-queda: ${fall.id}: ${taken.length} prints, the last at ${taken[taken.length - 1]?.t} s`)
+    }
     let maxTurn60 = 0
     let maxTurnRaw = 0
     const rows = frames.map((f, i) => {
