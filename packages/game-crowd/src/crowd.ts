@@ -718,6 +718,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     variant: Z.variant[i]!,
     skin: Z.skin[i]!,
     seed,
+    vx: Z.vx[i]! + Z.pushX[i]!,
+    vz: Z.vz[i]! + Z.pushZ[i]!,
   })
   const corpseAdd = (i: number, draw: () => number = R): void => void corpses.add(corpseOf(i, draw() * 10))
 

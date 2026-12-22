@@ -6,7 +6,7 @@ import type { Corpse } from '@adatechnology/game-crowd'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { STRIKE_STEP, animationsFor, createMannequinHorde, fallSideOf, playerSkeletonOf, sampleClip, strikeEnterOf, strikeReachOf } from '../src'
+import { STRIKE_STEP, animationsFor, createMannequinHorde, deathSlideOf, fallSideOf, playerSkeletonOf, sampleClip, strikeEnterOf, strikeReachOf } from '../src'
 import type { HordeCrowd, MannequinHorde } from '../src'
 import { CROSS_FADE } from '../src/test-area/mannequin-avatar'
 
@@ -109,6 +109,15 @@ describe('the horde: every change of clip fades', () => {
       }
     }
     expect([...new Set(clips)]).toEqual(['walk', 'run', 'strike', 'fall', 'rise'])
+    // the fall's own largest step is the collapse right after it starts (off balance), inside the fade: read it from the knockout tables (a sample a frame at most)
+    const skeleton = playerSkeletonOf({ sex: LOOK.sex, stature: LOOK.stature, build: LOOK.build })
+    const animationOf = animationsFor(skeleton)
+    let collapse = 0
+    for (const clips of Object.values(pure.KNOCKOUT_CLIPS)) {
+      const animation = animationOf(clips.down)!
+      const table = sampleClip(skeleton, animation, Math.max(2, Math.ceil(animation.duration * 30)), false)
+      for (let k = 1; k < table.frames.length; k++) collapse = Math.max(collapse, step(table.frames[k - 1]!.position, table.frames[k]!.position))
+    }
     // each clip's own largest step, away from its changes (the frames of the fade excluded)
     const fadeFrames = Math.ceil(CROSS_FADE / DT) + 1
     const own = new Map<string, number>()
@@ -118,6 +127,7 @@ describe('the horde: every change of clip fades', () => {
       const since = f - (changes[changes.length - 1] ?? -fadeFrames)
       if (since >= fadeFrames) own.set(clips[f]!, Math.max(own.get(clips[f]!) ?? 0, steps[f]!))
     }
+    own.set('fall', Math.max(own.get('fall') ?? 0, collapse))
     for (const at of changes) {
       const bound = Math.max(own.get(clips[at - 1]!) ?? 0, own.get(clips[at]!) ?? 0) * 1.25
       const worst = Math.max(...steps.slice(at, at + fadeFrames))
@@ -132,6 +142,58 @@ describe('the horde: every change of clip fades', () => {
     expect(corpse).not.toBeNull()
     expect(step(running, corpse!.position)).toBeLessThan((own.get('run') ?? 0) * 1.25)
     horde.dispose()
+  })
+})
+
+describe('the horde: a runner that dies goes down with its run', () => {
+  it('is off balance at once (never upright 0.3 s) and its root goes on at the speed it died with, then slides to a stop', async () => {
+    const { store, entries, horde } = await sceneOf(1)
+    const speed = 4.6
+    store.renderSpeed[0] = speed
+    store.vz[0] = speed
+    for (let t = 0; t < 1; t += DT) {
+      store.z[0]! += speed * DT
+      horde.update(DT, FRAME)
+    }
+    expect(horde.clipOf(0)).toBe('run')
+    const skeleton = playerSkeletonOf({ sex: LOOK.sex, stature: LOOK.stature, build: LOOK.build })
+    const pelvis = skeleton.index.get('pelvis')! * 3 + 1
+    const standing = horde.poseOf(0)!.position[pelvis]!
+    // the step it dies in moves it once more (the crowd kills after it moves): the corpse lies there
+    const x = store.x[0]!
+    const z = store.z[0]! + speed * DT
+    store.n = 0
+    const entry = { id: 1, age: 0, sink: 0, data: { x, z, yaw: 0, height: 1, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: 1, named: 0, vx: 0, vz: speed } }
+    entries.push(entry)
+    let upright = 0
+    let last = store.z[0]!
+    const speeds: number[] = []
+    for (let f = 0; f < 150; f++) {
+      horde.update(DT, FRAME)
+      entry.age += DT
+      if (horde.corpsePoseOf(1)!.position[pelvis]! > standing * 0.9) upright = (f + 1) * DT
+      const place = horde.corpsePlaceOf(1)!
+      speeds.push((place.z - last) / DT)
+      last = place.z
+    }
+    // the old drawing: the knockout clip from its start (0.24 s upright) after a fade from the run, the corpse still where it died
+    expect(upright).toBeLessThan(0.12)
+    // the root goes on at the speed of the run (no stop on death), never speeds up, and stops on the ground
+    expect(speeds[0]!).toBeGreaterThan(speed * 0.9)
+    for (let f = 1; f < speeds.length; f++) expect(speeds[f]!).toBeLessThanOrEqual(speeds[f - 1]! + 1e-6)
+    expect(speeds[speeds.length - 1]!).toBe(0)
+    const slid = last - z
+    expect(slid).toBeGreaterThan(1)
+    expect(slid).toBeLessThan(3.5)
+    horde.dispose()
+  })
+
+  it('the slide keeps the speed until the trunk lands, then brakes by friction to a stop', () => {
+    expect(deathSlideOf(4, 0.3, 0.2).distance).toBeCloseTo(0.8, 9)
+    const end = deathSlideOf(4, 0.3, 10)
+    expect(end.moving).toBe(false)
+    expect(deathSlideOf(4, 0.3, 0.3 + 4 / (0.6 * 9.81) - 0.01).moving).toBe(true)
+    expect(end.distance).toBeCloseTo(1.2 + 16 / (2 * 0.6 * 9.81), 9)
   })
 })
 

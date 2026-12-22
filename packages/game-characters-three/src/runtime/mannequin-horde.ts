@@ -109,6 +109,8 @@ export type MannequinHorde = {
   civilianPoseOf(civilian: HordeCivilian): skinning.BonePose | null
   /** The pose corpse `id` of the ledger was last written with (null when it is not drawn). */
   corpsePoseOf(id: number): skinning.BonePose | null
+  /** Where corpse `id` was last drawn (its place in the ledger and the slide of the motion it died with), or null. */
+  corpsePlaceOf(id: number): { readonly x: number; readonly z: number } | null
   dispose(): void
 }
 
@@ -138,6 +140,46 @@ const STRIKE_LEAVE = 0.5
 const CORPSE_PACE_SPREAD = 0.15
 /** Metres within which a corpse new this frame is the agent that left its row this frame (the same body: its pose, its motion). */
 const CORPSE_MATCH = 1
+/**
+ * Design values, no source: a fall begins where the pelvis has sunk under `OFF_BALANCE` of its standing height (the knees have given: the first 0.24 s of a knockout clip are a body still
+ * upright, which a body that dies running is not), the trunk lands when the pelvis is under `LANDED` of it, and a body that lands moving slides on the ground with `SLIDE_FRICTION` (a
+ * clothed body on a street) until it stops.
+ */
+const OFF_BALANCE = 0.9
+const LANDED = 0.4
+const SLIDE_FRICTION = 0.6
+const GRAVITY = 9.81
+
+/** The seconds of a fall table at which the body is off balance and at which its trunk lands (`OFF_BALANCE`, `LANDED`), read from its pelvis. */
+const fallMarksOf = (skeleton: pure.Skeleton, table: Table): { readonly start: number; readonly landed: number } => {
+  const pelvis = skeleton.index.get('pelvis')!
+  const n = table.frames.length
+  const standing = table.frames[0]!.position[pelvis * 3 + 1]!
+  const at = (k: number): number => (k / Math.max(1, n - 1)) * table.duration
+  let start = -1
+  let landed = table.duration
+  for (let k = 0; k < n; k++) {
+    const y = table.frames[k]!.position[pelvis * 3 + 1]!
+    if (start < 0 && y < standing * OFF_BALANCE) start = at(k)
+    if (y < standing * LANDED) {
+      landed = at(k)
+      break
+    }
+  }
+  return { start: Math.max(0, start), landed }
+}
+
+/**
+ * How far a body that died moving at `speed` m/s has gone `age` seconds later: at its speed until its trunk lands (`landing` s), then sliding to a stop under `SLIDE_FRICTION`; and whether it
+ * still moves.
+ */
+export const deathSlideOf = (speed: number, landing: number, age: number): { readonly distance: number; readonly moving: boolean } => {
+  const flight = Math.min(age, landing)
+  const brake = SLIDE_FRICTION * GRAVITY
+  const stop = speed / brake
+  const sliding = Math.min(Math.max(0, age - landing), stop)
+  return { distance: speed * flight + speed * sliding - 0.5 * brake * sliding * sliding, moving: age < landing + stop }
+}
 /** Below this speed (m/s) the motion of a body does not say where it falls: its identity does. */
 const FALL_MOTION = 0.5
 /** The salts of the draws by identity (the drawing's own: `unit` of game-crowd, never the crowd's stream). */
@@ -151,7 +193,14 @@ const FADE_DONE = 1e9
 type ClipCode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7
 
 /** A clip sampled for one body: its posed skeletons from 0 to `duration` (a cycle: the last sample is the first's neighbour). */
-type Table = { readonly frames: readonly skinning.BonePose[]; readonly duration: number; readonly cyclic: boolean }
+type Table = {
+  readonly frames: readonly skinning.BonePose[]
+  readonly duration: number
+  readonly cyclic: boolean
+  /** A fall's: the second the body is off balance (it starts there: a body that dies or is knocked down while moving is already going) and the second its trunk lands. */
+  readonly start?: number
+  readonly landed?: number
+}
 
 type Kind = {
   readonly look: HordeLook
@@ -344,7 +393,19 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     side: new Uint8Array(LEAVERS),
   }
   let lastN = 0
-  type CorpseDrawn = { readonly body: CrowdBody; readonly kind: number; seen: number; readonly side: number; readonly pace: number; readonly from: skinning.BonePose | null; readonly mixed: skinning.BonePose | null; last: skinning.BonePose | null }
+  type CorpseDrawn = {
+    readonly body: CrowdBody
+    readonly kind: number
+    seen: number
+    readonly side: number
+    readonly pace: number
+    readonly from: skinning.BonePose | null
+    readonly mixed: skinning.BonePose | null
+    last: skinning.BonePose | null
+    /** Where it was last drawn (the ledger's place and the slide of its death's motion). */
+    x: number
+    z: number
+  }
   const corpseBodies = new Map<number, CorpseDrawn>()
   // the poses of corpses gone, to the next (a death is an event, not a frame: still, nothing made per death once the pool holds enough)
   const spare: skinning.BonePose[] = []
@@ -409,7 +470,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         const clips = pure.fallClipsOf({ cause: HORDE_CLIPS.fall.cause, direction: SIDE_DIRECTION[side] })
         if (!clips) return
         // the clip's own time over its measured pace: the table's seconds are the fall's
-        kind.falls[n] = await ground(clips.down, (table) => table.duration / Math.max(1e-6, pure.fallRateOf(kind.skeleton, clips.down)))
+        const down = await ground(clips.down, (table) => table.duration / Math.max(1e-6, pure.fallRateOf(kind.skeleton, clips.down)))
+        kind.falls[n] = down ? { ...down, ...fallMarksOf(kind.skeleton, down) } : null
         kind.rises[n] = await ground(clips.up, () => getUpSeconds)
         if (n === 0) kind.fall = kind.falls[0]!
       }),
@@ -538,7 +600,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       else if (next === 4) clipT[i] = unit(id, 1, SALT.STRIKE) * kind.strikes[strikeOf(id, kind)]!.duration
       else if (next === 5) {
         side[i] = fallSideOf(store.vx[i]! + store.pushX[i]!, store.vz[i]! + store.pushZ[i]!, store.renderYaw[i]!, id)
-        clipT[i] = 0
+        // a body knocked down is already off balance: the fall starts there (its motion is the crowd's: it slides on the push)
+        clipT[i] = fallOf(kind, side[i]!).start ?? 0
       } else if (next === 6) clipT[i] = kind.rises[side[i]!] ? 0 : was === 5 ? Math.min(clipT[i]!, fallOf(kind, side[i]!).duration) : fallOf(kind, side[i]!).duration
       clip[i] = next
     }
@@ -694,18 +757,28 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
             copyPose(leaver.pose[found]!, was)
             mix = takePose(kind.skeleton)
           }
-          const n = found >= 0 ? fallSideOf(leaver.vx[found]!, leaver.vz[found]!, leaver.yaw[found]!, id) : fallSideOf(0, 0, data.yaw, id)
-          held = { body, kind: k, seen: frameNo, side: n, pace: 1 + CORPSE_PACE_SPREAD * (2 * unit(id, 0, SALT.PACE) - 1), from: was, mixed: mix, last: null }
+          // the motion it died with: the ledger's (the crowd's velocity and push), else the one the drawing saw
+          const vx = data.vx ?? (found >= 0 ? leaver.vx[found]! : 0)
+          const vz = data.vz ?? (found >= 0 ? leaver.vz[found]! : 0)
+          const n = fallSideOf(vx, vz, data.yaw, id)
+          held = { body, kind: k, seen: frameNo, side: n, pace: 1 + CORPSE_PACE_SPREAD * (2 * unit(id, 0, SALT.PACE) - 1), from: was, mixed: mix, last: null, x: data.x, z: data.z }
           corpseBodies.set(entry.id, held)
         } else held.seen = frameNo
         drawn++
         const fall = fallOf(kind, held.side)
-        const t = entry.age * held.pace
-        // past the fall (and its fade) the pose holds: its bones are written again only when it is new, still falling or sinking
-        if (!isNew && entry.sink === 0 && t > fall.duration + 0.1 && entry.age > CROSS_FADE) continue
-        place.x = data.x
-        place.z = data.z
-        place.y = (groundAt ? groundAt(data.x, data.z) : 0) - entry.sink * CORPSE_SINK_DEPTH
+        // the fall from where the body is off balance, at the corpse's pace; the body goes on at the speed it died with until its trunk lands, then slides to a stop
+        const start = fall.start ?? 0
+        const t = start + entry.age * held.pace
+        const speed = Math.hypot(data.vx ?? 0, data.vz ?? 0)
+        const slide = deathSlideOf(speed, Math.max(0, ((fall.landed ?? fall.duration) - start) / held.pace), entry.age)
+        // past the fall, the slide and the fade the pose holds: its bones are written again only when it is new, still falling, sliding or sinking
+        if (!isNew && entry.sink === 0 && t > fall.duration + 0.1 && !slide.moving && entry.age > CROSS_FADE) continue
+        const along = speed > 1e-6 ? slide.distance / speed : 0
+        place.x = data.x + (data.vx ?? 0) * along
+        place.z = data.z + (data.vz ?? 0) * along
+        held.x = place.x
+        held.z = place.z
+        place.y = (groundAt ? groundAt(place.x, place.z) : 0) - entry.sink * CORPSE_SINK_DEPTH
         place.yaw = data.yaw
         let pose = frameAt(fall, t)
         if (held.from && held.mixed && entry.age < CROSS_FADE) {
@@ -794,6 +867,10 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     },
     corpsePoseOf(id) {
       return corpseBodies.get(id)?.last ?? null
+    },
+    corpsePlaceOf(id) {
+      const held = corpseBodies.get(id)
+      return held ? { x: held.x, z: held.z } : null
     },
     dispose() {
       alive = false
