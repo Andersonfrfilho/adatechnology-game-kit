@@ -120,3 +120,15 @@ it('fills the lower arc of the lifted profile as its curve control increases', (
   low.dispose()
   high.dispose()
 })
+
+it('hides the relief of the lifted profile with the skin detail control', () => {
+  const { mannequin } = build('female', 30, { chestProfile: 'lifted' })
+  const mesh = mannequin.root.getObjectByName('skin:thoracic') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+  const relief = mesh.material.bumpMap!
+  expect(relief).toBeInstanceOf(THREE.DataTexture)
+  mannequin.setLevel('skin', { intimateParts: false })
+  expect(mesh.material.bumpMap).toBeNull()
+  mannequin.setLevel('skin', { intimateParts: true })
+  expect(mesh.material.bumpMap).toBe(relief)
+  mannequin.dispose()
+})

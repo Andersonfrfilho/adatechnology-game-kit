@@ -1353,7 +1353,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     )
     : undefined
   const areolaMap = areolaMaterial?.map
-  if (areolaMaterial && !intimateParts) areolaMaterial.map = null
+  const areolaRelief = areolaMaterial?.bumpMap
+  if (areolaMaterial && !intimateParts) {
+    areolaMaterial.map = null
+    areolaMaterial.bumpMap = null
+  }
   const skinMaterials = [kit.material('body'), kit.material('lid')]
   if (areolaMaterial) skinMaterials.push(areolaMaterial)
   let level = 'skin'
@@ -1374,7 +1378,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       }
     }
     pelvic?.show(next, intimateParts)
-    if (areolaMaterial) areolaMaterial.map = intimateParts ? areolaMap! : null
+    if (areolaMaterial) {
+      areolaMaterial.map = intimateParts ? areolaMap ?? null : null
+      areolaMaterial.bumpMap = intimateParts ? areolaRelief ?? null : null
+    }
     for (const skin of skinMaterials) {
       skin.opacity = next.skin
       skin.transparent = next.skin < 1
@@ -2539,7 +2546,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     dispose() {
       anatomy.dispose()
       root.parent?.remove(root)
-      if (areolaMaterial && !areolaMaterial.map) areolaMap?.dispose()
+      if (areolaMaterial && !areolaMaterial.map) {
+        areolaMap?.dispose()
+        areolaRelief?.dispose()
+      }
       discardObject3D(root)
       kit.materials.clear()
     },

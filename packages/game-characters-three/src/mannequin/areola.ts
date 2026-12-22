@@ -52,15 +52,23 @@ export const applyAreolaPigment = (
 
   const size = 64
   const pixels = new Uint8Array(size * size * 4)
+  const relief = fitToApex ? new Uint8Array(pixels.length) : undefined
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const r = Math.hypot((x + 0.5) / size - 0.5, (y + 0.5) / size - 0.5) * 4
     const edge = Math.min(1, Math.max(0, (1 - r) / 0.25))
     const intensity = edge * edge * (3 - 2 * edge)
+    const centre = Math.max(0, 1 - (r / 0.36) ** 2) ** 2
+    const tint = fitToApex ? intensity * (0.76 + 0.24 * edge) + 0.24 * centre : intensity
     const i = (x + y * size) * 4
-    pixels[i] = 255 - 53 * intensity
-    pixels[i + 1] = 255 - 79 * intensity
-    pixels[i + 2] = 255 - 92 * intensity
+    pixels[i] = 255 - 53 * tint
+    pixels[i + 1] = 255 - 79 * tint
+    pixels[i + 2] = 255 - 92 * tint
     pixels[i + 3] = 255
+    if (relief) {
+      const height = Math.round(255 * (0.88 * centre + 0.12 * intensity))
+      relief[i] = relief[i + 1] = relief[i + 2] = height
+      relief[i + 3] = 255
+    }
   }
   const map = new THREE.DataTexture(pixels, size, size)
   map.colorSpace = THREE.SRGBColorSpace
@@ -70,6 +78,15 @@ export const applyAreolaPigment = (
   map.needsUpdate = true
   const material = skin.clone()
   material.map = map
+  if (relief) {
+    const bump = new THREE.DataTexture(relief, size, size)
+    bump.minFilter = THREE.LinearMipmapLinearFilter
+    bump.magFilter = THREE.LinearFilter
+    bump.generateMipmaps = true
+    bump.needsUpdate = true
+    material.bumpMap = bump
+    material.bumpScale = radius * 0.15
+  }
   mesh.material = material
   return material
 }
