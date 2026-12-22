@@ -100,6 +100,9 @@ export const GROUND_CAPTIONS: Readonly<Record<string, Names>> = {
   seat: { en: 'down hard', 'pt-BR': 'senta no chão' },
   lean: { en: 'off balance', 'pt-BR': 'perde o equilíbrio' },
   catch: { en: 'the hands take the fall', 'pt-BR': 'as mãos amortecem' },
+  bend: { en: 'one knee up, the other hand down', 'pt-BR': 'dobra uma perna, apoia a outra mão' },
+  both: { en: 'both knees up, both hands down', 'pt-BR': 'dobra a outra perna, apoia a outra mão' },
+  over: { en: 'the weight over the feet', 'pt-BR': 'o peso sobre os pés' },
 }
 
 const FEET: readonly GroundPart[] = ['ballL', 'ballR']
@@ -338,6 +341,87 @@ const shoveSideRise = (side: 'l' | 'r'): GroundClipDef => ({
     ...riseFromFours(side, 1.1, 0.95, 0.65),
   ],
 })
+/**
+ * The rise from the seat (owner, 2026-12-21: "se ele cai sentado de frente, para subir ele deveria dobrar a perna direita mantendo a esquerda reta e apoiar a mão esquerda, daí dobrar a
+ * esquerda e apoiar a outra mão e então ir levantando"; "o movimento lateral é deitar novamente"): never over onto a side and the hands and knees. `side` the strong side (`r` a right-handed
+ * body: its right knee comes up first, the left hand goes down; `l` the mirror). Firm: both knees up with the feet side by side, the weight forward over them into a full squat with the hands
+ * still behind (`seat_lift`), the full squat on flat feet (`squat_flat`) and up on that base. The pelvis only goes up from the seat; about 2.6 s (the owner's "3 a 5 s" from lying, shorter
+ * from sitting).
+ */
+const SEAT_UP_START: readonly GroundClipKey[] = [key('shove_seat_hands', 0, 'catch', { hold: 0.15 })]
+const seatRiseStart = (side: 'l' | 'r'): readonly GroundClipKey[] => [
+  ...SEAT_UP_START,
+  // the in-betweens keep the seat and the other hand down with the legs, the trunk and that arm's shoulder and elbow (the wrist, solved too, ran past its range)
+  key(`seat_bend_${side}`, 0.45, 'bend', { anchor: ['buttockL', 'buttockR'], carried: true, track: seatBendTrack(side) }),
+]
+const seatBendTrack = (side: 'l' | 'r'): readonly string[] => {
+  const strong = side === 'r' ? 'R' : 'L'
+  const other = side === 'r' ? 'L' : 'R'
+  return ['pelvis.flexion', 'lumbar.flexion', `hip${strong}.flexion`, `knee${strong}.flexion`, `ankle${strong}.dorsiflexion`, `hip${other}.flexion`, `shoulder${other}.flexion`, `shoulder${other}.abduction`, `elbow${other}.flexion`]
+}
+/** From the seat to the full squat with the hands behind: the strong knee up and the other hand down, the other knee up and the strong hand down, the weight forward over the feet. */
+const seatRiseToSquat = (side: 'l' | 'r'): readonly GroundClipKey[] => [
+  ...seatRiseStart(side),
+  key(`seat_knees_${side}`, 0.4, 'both', { anchor: [...strongFoot(side), 'buttockL', 'buttockR'], carried: true }),
+  key(`seat_lift_${side}`, 0.5, 'over', { anchor: ['heelL', 'ballL', 'heelR', 'ballR'], carried: true }),
+]
+/** The strong foot, which holds its place from the moment it comes down to standing. */
+const strongFoot = (side: 'l' | 'r'): readonly GroundPart[] => (side === 'l' ? ['heelL', 'ballL'] : ['heelR', 'ballR'])
+/** The id of the firm rise from the seat for a body of strong side `side` (`shove_get_up_back` the right-handed one, the default). */
+export const SEAT_RISE = 'shove_get_up_back'
+export const seatRiseIdOf = (side: 'l' | 'r'): string => (side === 'r' ? SEAT_RISE : `${SEAT_RISE}_firm_l`)
+/** The firm rise `up` for a body of strong side `side`: the seat's has a left-handed mirror (`seatRiseIdOf`), every other firm rise is the same for both hands. */
+export const firmRiseIdOf = (up: string, side: 'l' | 'r'): string => (up === SEAT_RISE ? seatRiseIdOf(side) : up)
+function seatRise(side: 'l' | 'r'): GroundClipDef {
+  return {
+    id: seatRiseIdOf(side),
+    name: side === 'r' ? { en: 'Get up after a shove (from sitting)', 'pt-BR': 'Levantar do empurrão (sentado)' } : { en: 'Get up after a shove (from sitting, left-handed)', 'pt-BR': 'Levantar do empurrão (sentado, canhoto)' },
+    sources: ['schwickert2016', 'vansant1988'],
+    loop: false,
+    startsWhere: 'shove_fall_back',
+    keys: () => [
+      ...seatRiseToSquat(side),
+      key('squat_flat', 0.45, 'crouch', { anchor: ['ballL', 'ballR'], carried: true }),
+      key('stand', 0.65, 'stand', { anchor: ['heelL', 'ballL', 'heelR', 'ballR'], carried: true, hold: 0.2 }),
+    ],
+  }
+}
+/**
+ * The tired form of the rise from the seat, one leg after the other (`tiredRiseIdOf(SEAT_RISE, side, wobble)`): as the firm one into the full squat with the hands behind, then the strong foot
+ * comes up and ahead in the air (`seat_step`, `seat_reach`) and comes down flat with the strong hand on its thigh, the other foot on its ball where it was (`seat_lunge`), the body goes up over the strong leg with the
+ * back foot lifted (`seat_rise`; `wobble`: the knee gives for a moment, `seat_sag`) and that foot is brought forward and set down beside the other (the tired rise's `rise_close`, `rise_set`), standing. No full squat
+ * on flat feet after the hands leave the floor.
+ */
+const seatRiseTired = (side: 'l' | 'r', wobble: boolean): GroundClipDef => {
+  const firm = seatRise(side)
+  const m = side === 'r' ? '_m' : ''
+  const front = strongFoot(side)
+  const back: readonly GroundPart[] = side === 'r' ? ['ballL', 'toesL'] : ['ballR', 'toesR']
+  return {
+    ...firm,
+    id: tiredRiseIdOf(SEAT_RISE, side, wobble),
+    name: { en: `Get up after a shove (from sitting, tired, one leg after the other${wobble ? ', wobbling' : ''})`, 'pt-BR': `Levantar do empurrão (sentado, cansado, uma perna depois a outra${wobble ? ', bambeando' : ''})` },
+    keys: () => [
+      ...seatRiseToSquat(side),
+      key(`seat_step_${side}`, 0.35, 'step', { anchor: back, dynamic: true }),
+      // the pelvis comes from behind the feet up over the back one: in 0.25 s it went 8.6 cm a frame
+      key(`seat_reach_${side}`, 0.45, 'step', { anchor: back, dynamic: true }),
+      key(`seat_lunge_${side}`, 0.2, 'over', { anchor: back, dynamic: true }),
+      key(`seat_rise_${side}`, 0.55, 'rise', { anchor: front, dynamic: true }),
+      ...(wobble
+        ? [
+            key(`seat_sag_${side}`, 0.25, 'rise', { anchor: front, dynamic: true }),
+            key(`seat_rise_${side}`, 0.3, 'rise', { anchor: front, dynamic: true, hold: 0.1 }),
+          ]
+        : []),
+      // the back foot brought forward with the knee up, level (straight from behind to beside the other its toes scraped the floor half way), then just over its place
+      key(`rise_close${m}` as GroundPostureId, 0.3, 'stand', { anchor: front, dynamic: true }),
+      key(`rise_set${m}` as GroundPostureId, 0.2, 'stand', { anchor: front, dynamic: true }),
+      key('stand', 0.35, 'stand', { anchor: front, carried: true, hold: 0.2 }),
+    ],
+  }
+}
+
 const SHOVE_CLIPS: readonly GroundClipDef[] = [
   {
     id: 'shove_fall_back',
@@ -350,20 +434,7 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
       key('shove_seat_hands', 0.3, 'catch', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
     ],
   },
-  {
-    id: 'shove_get_up_back',
-    name: { en: 'Get up after a shove (from sitting)', 'pt-BR': 'Levantar do empurrão (sentado)' },
-    sources: ['schwickert2016', 'vansant1988'],
-    loop: false,
-    startsWhere: 'shove_fall_back',
-    // seated on the hands: the trunk turns to the left, the left hand takes the weight on the hip, down onto the left side, over onto the belly, up onto the hands and knees, the left foot forward, the hand on the thigh, up
-    keys: () => [
-      key('shove_seat_hands', 0, 'catch', { hold: 0.15 }),
-      key('shove_prop_l', 0.4, 'push', { anchor: ['buttockL'], dynamic: true }),
-      ...overToFours('l', 'hip', 0.4, 0.6, 0.4),
-      ...riseFromFours('l', 1.1, 0.95, 0.65),
-    ],
-  },
+  seatRise('r'),
   {
     id: 'shove_fall_flat',
     name: { en: 'Shoved down hard (sits, the hands take it, then goes back flat)', 'pt-BR': 'Empurrão forte (cai sentado e vai de costas)' },
@@ -1126,8 +1197,11 @@ export const GROUND_CLIPS: readonly GroundClipDef[] = [
   ...FIRM_GROUND_CLIPS,
   ...TIRED_RISE_BASES.flatMap((id) => {
     const def = FIRM_GROUND_CLIPS.find((d) => d.id === id)!
-    return (['l', 'r'] as const).flatMap((side) => [tiredRiseOf(def, side, false), tiredRiseOf(def, side, true)])
+    // the seat's has its own (no turn onto a side), the rest end as the firm rise from the hands and knees
+    const tired = id === SEAT_RISE ? seatRiseTired : (side: 'l' | 'r', wobble: boolean) => tiredRiseOf(def, side, wobble)
+    return (['l', 'r'] as const).flatMap((side) => [tired(side, false), tired(side, true)])
   }),
+  seatRise('l'),
 ]
 
 /** The ground clips for one body, in selector order: the chains of postures, then the cycles. The keys are solved the first time they are read (a body that never plays a ground clip solves nothing). */

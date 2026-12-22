@@ -117,6 +117,22 @@ export type GroundPostureId =
   | 'hip_side_l'
   | 'hip_side_r'
   | 'roll_side_r'
+  | 'seat_bend_r'
+  | 'seat_bend_l'
+  | 'seat_knees_r'
+  | 'seat_knees_l'
+  | 'seat_lift_r'
+  | 'seat_lift_l'
+  | 'seat_step_r'
+  | 'seat_step_l'
+  | 'seat_reach_r'
+  | 'seat_reach_l'
+  | 'seat_lunge_r'
+  | 'seat_lunge_l'
+  | 'seat_rise_r'
+  | 'seat_rise_l'
+  | 'seat_sag_r'
+  | 'seat_sag_l'
 
 export const GROUND_SOURCES = {
   hemmerich2006: 'Hemmerich A et al. Hip, knee, and ankle kinematics of high range of motion activities of daily living. J Orthop Res 2006;24(4):770-781, doi:10.1002/jor.20114',
@@ -627,6 +643,140 @@ const SUPINE_TURN: readonly Spec[] = [
   },
 ]
 
+/**
+ * Up from the seat without turning onto a side (owner, 2026-12-21: "se ele cai sentado de frente, para subir ele deveria dobrar a perna direita mantendo a esquerda reta e apoiar a mão
+ * esquerda, daí dobrar a esquerda e apoiar a outra mão e então ir levantando"; "o movimento lateral é deitar novamente"). The postures of a right-handed body (`_r`; `_l` the mirror, a
+ * left-handed one): the strong side's knee comes up with its foot flat ahead, the other leg long, the other hand on the floor beside the hip and the strong hand off it on the knee
+ * (`seat_bend`); then the other knee comes up too beside it and the strong hand goes down beside its hip (`seat_knees`); the weight goes forward over the feet with the hands still
+ * pushing behind, the buttocks off the floor, into a full squat (`seat_lift`). The one-leg rise goes on from there: the strong foot steps ahead in the air (`seat_step`), comes down with
+ * the strong hand on its thigh and the other foot on its ball where it was (`seat_lunge`), and the body goes up over the front leg with the back foot lifted (`seat_rise`; `seat_sag` the
+ * front knee giving for a moment). The pelvis stays square all the way (no lateral flexion or twist): the trunk never rolls onto a side. Declared angles (no source gives them), solved
+ * to the floor for each body.
+ */
+const SEAT_ARM_BEHIND_L = { 'shoulderL.flexion': -25, 'shoulderL.abduction': 20, 'elbowL.flexion': 8, 'forearmL.pronation': 74, 'wristL.flexion': -60 } as const
+const SEAT_ARM_BEHIND_R = { 'shoulderR.flexion': -25, 'shoulderR.abduction': 20, 'elbowR.flexion': 8, 'forearmR.pronation': 74, 'wristR.flexion': -60 } as const
+const SEAT_ARM_FREE_L = ['shoulderL.flexion', 'shoulderL.abduction', 'elbowL.flexion', 'wristL.flexion'] as const
+const SEAT_ARM_FREE_R = ['shoulderR.flexion', 'shoulderR.abduction', 'elbowR.flexion', 'wristR.flexion'] as const
+/** The palms on the floor keep 5 degrees inside the wrist's range: from the fall's seat the curve into the first key ran 2 past it. */
+const SEAT_MARGIN = 5
+/** The strong (right) knee up with its foot flat ahead, the left leg long, the left hand down beside the hip, the right hand on the right knee. */
+const SEAT_BEND: readonly Spec[] = [
+  {
+    angles: {
+      'pelvis.flexion': -15, 'hipL.flexion': 75, 'kneeL.flexion': 5, 'ankleL.dorsiflexion': -20, 'hipR.flexion': 100, 'kneeR.flexion': 115, 'lumbar.flexion': 10, 'neck.flexion': 10,
+      ...SEAT_ARM_BEHIND_L, 'shoulderR.flexion': 45, 'shoulderR.abduction': 5, 'elbowR.flexion': 45,
+    },
+    free: ['pelvis.flexion', 'lumbar.flexion', 'hipL.flexion', 'hipR.flexion', 'kneeR.flexion', 'ankleR.dorsiflexion', ...SEAT_ARM_FREE_L, 'root.x', 'root.z'],
+    margin: SEAT_MARGIN,
+    touch: ['buttockL', 'buttockR', 'heelR', 'ballR', ['heelL', 'shankL'], ['handL', 'fingersL']],
+  },
+]
+/** Both knees up, both feet flat side by side, both hands down beside the hips. */
+const SEAT_KNEES: readonly Spec[] = [
+  {
+    angles: { 'pelvis.flexion': -15, 'hip.flexion': 100, 'knee.flexion': 115, 'lumbar.flexion': 10, 'neck.flexion': 10, ...SEAT_ARM_BEHIND_L, ...SEAT_ARM_BEHIND_R },
+    free: ['pelvis.flexion', 'lumbar.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', ...SEAT_ARM_FREE_L, ...SEAT_ARM_FREE_R, 'root.x', 'root.z'],
+    margin: SEAT_MARGIN,
+    touch: ['buttockL', 'buttockR', 'heelL', 'ballL', 'heelR', 'ballR', ['handL', 'fingersL'], ['handR', 'fingersR']],
+  },
+]
+/** The weight forward over both feet, the buttocks off the floor, the hands still pushing behind: a full squat. */
+const SEAT_LIFT: readonly Spec[] = [
+  {
+    angles: { 'pelvis.flexion': 10, 'hip.flexion': 115, 'knee.flexion': 125, 'lumbar.flexion': 15, 'neck.flexion': 5, ...SEAT_ARM_BEHIND_L, ...SEAT_ARM_BEHIND_R },
+    free: ['pelvis.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', ...SEAT_ARM_FREE_L, ...SEAT_ARM_FREE_R, 'root.x', 'root.z'],
+    margin: SEAT_MARGIN,
+    touch: ['heelL', 'ballL', 'heelR', 'ballR', ['handL', 'fingersL'], ['handR', 'fingersR']],
+    clear: ['buttockL', 'buttockR'],
+  },
+  {
+    angles: { 'pelvis.flexion': 10, 'hip.flexion': 115, 'knee.flexion': 125, 'lumbar.flexion': 15, 'neck.flexion': 5, 'toes.extension': 40, ...SEAT_ARM_BEHIND_L, ...SEAT_ARM_BEHIND_R },
+    free: ['pelvis.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'toes.extension', ...SEAT_ARM_FREE_L, ...SEAT_ARM_FREE_R, 'root.x', 'root.z'],
+    margin: SEAT_MARGIN,
+    touch: ['ballL', 'toesL', 'ballR', 'toesR', ['handL', 'fingersL'], ['handR', 'fingersR']],
+    clear: ['buttockL', 'buttockR'],
+  },
+]
+/** From the full squat the right foot comes straight up off the floor, 4 cm, the knee lifting it (it goes ahead in the next step) (forward along the floor at once its heel scraped it), the weight on the left foot and the hands behind (the one-leg rise's first step). */
+const SEAT_STEP: readonly Spec[] = [
+  {
+    angles: {
+      'pelvis.flexion': 10, 'hipL.flexion': 115, 'kneeL.flexion': 125, 'hipR.flexion': 125, 'kneeR.flexion': 128, 'ankleR.dorsiflexion': 0, 'lumbar.flexion': 15, 'neck.flexion': 5,
+      ...SEAT_ARM_BEHIND_L, ...SEAT_ARM_BEHIND_R,
+    },
+    free: ['pelvis.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', ...SEAT_ARM_FREE_L, ...SEAT_ARM_FREE_R, 'root.x', 'root.z'],
+    margin: SEAT_MARGIN,
+    touch: ['heelL', 'ballL', ['handL', 'fingersL'], ['handR', 'fingersR']],
+    clear: ['buttockL', 'buttockR', 'heelR', 'archR', 'ballR', 'toesR'],
+    place: [{ parts: ['heelR', 'archR', 'ballR', 'toesR'], above: 0.04 }],
+  },
+]
+/** The right hand on the right thigh above the knee (the push of the last rise: `RISE_HAND`'s mirror). */
+const SEAT_HAND_ON_THIGH_R = { 'shoulderR.flexion': 18, 'shoulderR.abduction': -6, 'shoulderR.internalRotation': 30, 'elbowR.flexion': 82, 'forearmR.pronation': 74, 'wristR.flexion': -15 } as const
+/** The right foot down flat ahead, the weight over it and the left ball where that foot was, the right hand on the right thigh, the left hand off the floor (it pushed the body over the feet) and forward. */
+const SEAT_LUNGE_SPEC: Spec = {
+  angles: {
+    'pelvis.flexion': 40, 'hipL.flexion': 75, 'kneeL.flexion': 120, 'ankleL.dorsiflexion': -15, 'toesL.extension': 40, 'hipR.flexion': 100, 'kneeR.flexion': 85, 'lumbar.flexion': 15, 'thoracic.flexion': 8,
+    'shoulderL.flexion': 30, 'shoulderL.abduction': 10, 'elbowL.flexion': 30, ...SEAT_HAND_ON_THIGH_R,
+  },
+  free: ['pelvis.flexion', 'lumbar.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'toesL.extension', 'hipR.flexion', 'kneeR.flexion', 'ankleR.dorsiflexion', 'root.x', 'root.z'],
+  touch: ['heelR', 'ballR', ['ballL', 'toesL']],
+  clear: ['buttockL', 'buttockR', 'kneeL', 'heelL'],
+  // the back foot under the pelvis, its thigh forward (straight down, the back foot would be a half kneel's stride behind, far from where the squat left it)
+  bounds: { 'hipL.flexion': [50, 110], 'pelvis.flexion': [30, 60] },
+  balance: true,
+}
+// a second start further over the front foot, where the solver stopped a centimetre short of the balance from the first (a man, a heavy body)
+const SEAT_LUNGE: readonly Spec[] = [SEAT_LUNGE_SPEC, { ...SEAT_LUNGE_SPEC, angles: { ...SEAT_LUNGE_SPEC.angles, 'pelvis.flexion': 50, 'lumbar.flexion': 20 } }]
+/**
+ * The right foot just over the place it lands on in `seat_lunge`, 2.5 cm (`seat_reach`): its leg at about the angles the lunge solves to (on the man, the woman and the elder within 3 degrees), the
+ * rest of the body solved over the left ball. Straight from the foot lifted in the squat to the lunge it came down still going forward and slid 2 cm a frame on the floor.
+ */
+const SEAT_REACH: readonly Spec[] = [
+  {
+    ...SEAT_LUNGE_SPEC,
+    angles: { ...SEAT_LUNGE_SPEC.angles, 'pelvis.flexion': 33, 'hipR.flexion': 110, 'kneeR.flexion': 89, 'ankleR.dorsiflexion': 5 },
+    free: ['pelvis.flexion', 'lumbar.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'toesL.extension', 'root.x', 'root.z'],
+    touch: [['ballL', 'toesL']],
+    clear: ['buttockL', 'buttockR', 'kneeL', 'heelL', 'heelR', 'archR', 'ballR', 'toesR'],
+    place: [{ parts: ['heelR', 'archR', 'ballR', 'toesR'], above: 0.025 }],
+    balance: false,
+  },
+]
+/** Up over the right leg, the hand on the thigh, the left foot lifted 3 cm over the floor (it comes beside the right one after): `hip` and `knee` the front leg's, `lean` the pelvis tipped forward. */
+const seatRise = (hip: number, knee: number, lean: number): readonly Spec[] => [
+  {
+    angles: {
+      'pelvis.flexion': lean, 'hipR.flexion': hip, 'kneeR.flexion': knee, 'hipL.flexion': 75, 'kneeL.flexion': 115, 'ankleL.dorsiflexion': -10, 'lumbar.flexion': 12, 'thoracic.flexion': 6,
+      ...SEAT_HAND_ON_THIGH_R, 'shoulderL.flexion': 20, 'shoulderL.abduction': 10, 'elbowL.flexion': 30,
+    },
+    free: ['pelvis.flexion', 'hipR.flexion', 'kneeR.flexion', 'ankleR.dorsiflexion', 'root.x', 'root.z'],
+    touch: ['heelR', 'ballR'],
+    clear: ['kneeL', 'heelL', 'archL', 'ballL', 'toesL'],
+    place: [{ parts: ['heelL', 'archL', 'ballL', 'toesL'], above: 0.03 }],
+  },
+]
+const SEAT_RISE = seatRise(70, 70, 30)
+const SEAT_SAG = seatRise(90, 95, 35)
+const SEAT_RISE_POSTURES = {
+  seat_bend_r: (): readonly Spec[] => SEAT_BEND,
+  seat_bend_l: (): readonly Spec[] => mirrored(SEAT_BEND),
+  seat_knees_r: (): readonly Spec[] => SEAT_KNEES,
+  seat_knees_l: (): readonly Spec[] => mirrored(SEAT_KNEES),
+  seat_lift_r: (): readonly Spec[] => SEAT_LIFT,
+  seat_lift_l: (): readonly Spec[] => mirrored(SEAT_LIFT),
+  seat_step_r: (): readonly Spec[] => SEAT_STEP,
+  seat_step_l: (): readonly Spec[] => mirrored(SEAT_STEP),
+  seat_reach_r: (): readonly Spec[] => SEAT_REACH,
+  seat_reach_l: (): readonly Spec[] => mirrored(SEAT_REACH),
+  seat_lunge_r: (): readonly Spec[] => SEAT_LUNGE,
+  seat_lunge_l: (): readonly Spec[] => mirrored(SEAT_LUNGE),
+  seat_rise_r: (): readonly Spec[] => SEAT_RISE,
+  seat_rise_l: (): readonly Spec[] => mirrored(SEAT_RISE),
+  seat_sag_r: (): readonly Spec[] => SEAT_SAG,
+  seat_sag_l: (): readonly Spec[] => mirrored(SEAT_SAG),
+} as const
+
 /** The postures, each a function of the body (none needs more than the measures today; the strategies of the clips do). */
 export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures) => readonly Spec[]>> = {
   stand: () => [{ angles: {}, touch: FEET_FLAT, free: ['root.x', 'root.z'] }],
@@ -885,6 +1035,7 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   ...KO_POSTURES,
   ...SWEEP_POSTURES,
   ...SHOVE_POSTURES,
+  ...SEAT_RISE_POSTURES,
   sit_long: (): readonly Spec[] => [
     {
       angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 10, 'shoulder.flexion': -10, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 74, 'wrist.flexion': -60, 'neck.flexion': 10 },
