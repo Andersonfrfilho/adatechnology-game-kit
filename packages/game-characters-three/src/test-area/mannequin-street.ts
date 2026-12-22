@@ -1,6 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { ModuleControl, ModuleHost } from '@adatechnology/game-contracts'
-import { STREET_KINDS, createPedestrianFlow, pressedCrowd } from '@adatechnology/game-crowd'
+import { PEDESTRIAN_DEFAULTS, STREET_KINDS, createPedestrianFlow, pressedCrowd } from '@adatechnology/game-crowd'
 import type { Pedestrian, PedestrianBehaviour, PedestrianBlow, PedestrianBump, PedestrianFlow, PedestrianKind, PedestrianStats, StreetLayout } from '@adatechnology/game-crowd'
 import { isPhysicsServices } from '@adatechnology/game-physics'
 import type { PhysicsLoop } from '@adatechnology/game-physics'
@@ -15,6 +15,8 @@ import { facingIndexOf } from './mannequin-play-logic'
 import { lookWanted, newGaze, stepGaze } from './mannequin-npc'
 import type { GazeState } from './mannequin-npc'
 import { createShoveLayer, shovePlanOf } from './mannequin-shove'
+import { carriedPlace, drawnFootprintOf, riseCarryOf } from './street-settle'
+import type { RiseCarry } from './street-settle'
 import type { ShoveLayer } from './mannequin-shove'
 import type { OffFrame } from './off-frame'
 import type { THREE_NS, Three } from '../three'
@@ -143,7 +145,7 @@ export type MannequinStreet = {
   }
   resetTiming(): void
   /** A walker as drawn: its place, yaw, state, the look (degrees, the head's yaw from the body's front) and who it looks at. */
-  walker(id: number): { readonly x: number; readonly z: number; readonly yaw: number; readonly state: string; readonly head: number; readonly lookAt: number | 'player' | null; readonly reaction: string | null; readonly built: boolean; readonly down: string | null; readonly pose: Float64Array } | null
+  walker(id: number): { readonly x: number; readonly z: number; readonly yaw: number; readonly state: string; readonly head: number; readonly lookAt: number | 'player' | null; readonly reaction: string | null; readonly built: boolean; readonly down: string | null; readonly pose: Float64Array; readonly pelvis: readonly [number, number, number] } | null
 }
 
 /** The bench's choice of the street: how many walkers cross in front of the player ('0' off). */
@@ -228,6 +230,8 @@ type Walker = {
   /** A stumble's steps playing: `fallback` when they stand for a fall whose clips are not back (the flow does not move the body then: it is moved by the steps' shift once they end). */
   stagger: { readonly key: string; readonly plan: pure.Stepping; readonly recovery: pure.ShoveRecovery; readonly start: readonly [number, number, number]; t: number; readonly fallback: boolean; moved: boolean } | null
   down: { readonly plan: pure.FallPlan; phase: 'fall' | 'lie' | 'rise'; t: number; readonly from: Float64Array } | null
+  /** On its feet again: where it rose, drawn there until the flow's body reaches it (`street-settle.ts`). */
+  carry: RiseCarry | null
   /** The pose it had when its state changed, blended away over `blendFor` seconds. */
   readonly from: Float64Array
   blend: number
@@ -519,8 +523,14 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         const z = walker.posed.position[pelvis + 2]! - skeleton.reference[pelvis + 2]!
         const c = Math.cos(agent.yaw)
         const s = Math.sin(agent.yaw)
-        flow?.moveBy(agent.id, x * c + z * s, -x * s + z * c)
+        const dx = x * c + z * s
+        const dz = -x * s + z * c
+        flow?.moveBy(agent.id, dx, dz)
         flow?.holdFor(agent.id, 0)
+        // the clip's root goes into the place: the standing pose after it has none, and the body is drawn where it rose until the flow's body is there
+        walker.shown[0] = 0
+        walker.shown[2] = 0
+        walker.carry = riseCarryOf(agent.x + dx, agent.z + dz, agent.x, agent.z)
         walker.down = null
         startBlend(walker, BLEND_OUT)
       }
@@ -591,6 +601,12 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       else walker.head = 0
       pure.poseSkeleton(skeleton, walker.shown, walker.posed)
     }
+    // the frame it rose in is still drawn in the getting up's last pose (its root in it): the carry starts with the next
+    if (walker.carry && !grounded) {
+      const carried = walker.stagger || walker.down ? null : carriedPlace(walker.carry, agent.x, agent.z, dt)
+      if (carried) place = [carried[0], carried[1], place[2]]
+      else walker.carry = null
+    }
     const t1 = performance.now()
     walker.place.x = place[0]
     walker.place.z = place[1]
@@ -603,6 +619,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     }
     if (walker.gpu && crowd) crowd.set(walker.gpu, walker.posed, walker.place)
     if (mannequin || walker.gpu) drawn++
+    // a body down takes the floor it is drawn on: the flow's walkers step round that (`lieAt`)
+    if (walker.down) flow?.lieAt(agent.id, drawnFootprintOf(skeleton, walker.posed.position, walker.place, PEDESTRIAN_DEFAULTS.lyingRadius))
     const t2 = performance.now()
     poseMs += t1 - t0
     applyMs += t2 - t1
@@ -624,6 +642,16 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       const place = options.player()
       playerThrown = fall && place ? { fall, since: clock, from: [place.x, place.z], generation } : null
     }
+  }
+
+  /** Where the walker's pelvis is drawn in the world (the posed skeleton turned by its yaw and set at its place). */
+  const drawnPelvisOf = (walker: Walker): [number, number, number] => {
+    const pelvis = walker.clips.skeleton.index.get('pelvis')! * 3
+    const x = walker.posed.position[pelvis]!
+    const z = walker.posed.position[pelvis + 2]!
+    const c = Math.cos(walker.place.yaw)
+    const s = Math.sin(walker.place.yaw)
+    return [walker.place.x + x * c + z * s, walker.posed.position[pelvis + 1]!, walker.place.z - x * s + z * c]
   }
 
   const clear = (): void => {
@@ -735,6 +763,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
           drawn: null,
           stagger: null,
           down: null,
+          carry: null,
           from: pure.createPose(skeleton),
           blend: 1,
           blendFor: 1,
@@ -872,6 +901,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         built,
         down: walker.down ? `${walker.down.plan.down}:${walker.down.phase}` : null,
         pose: walker.shown,
+        pelvis: drawnPelvisOf(walker),
       }
     },
   }

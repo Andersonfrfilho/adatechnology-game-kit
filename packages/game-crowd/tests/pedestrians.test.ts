@@ -341,10 +341,12 @@ describe('the pedestrian flow', () => {
     // tenth of the 40 s has walkers crossing the player's line. Two walkers meeting head on in the lane between the player and the kerb (0.8 m: axes 0.55 m apart at most, two bodies need 0.5) are what is left
     // seed 3, the owner's street: with the passage at most one body held, for under 3 s, with the chain on (two walkers head on in the lane, measured 2.07 s); none and 2 s with it off (as on main).
     // The chain's pressed body (no slack, on one leg) belongs to a pressed crowd only: read on walkers in single file it made a fall that held this lane (5.7 s, 10 held)
-    const owner = await trial({}, undefined, 3)
+    // the owner's seed is read as it was measured, a body down not taking the floor (`lyingFloor: false`): seed 3 has one fall at 9 s (chain off) and from it the walks are another street (the
+    // bodies are where they were on main to the frame before it); the share over six seeds below is read with the floor taken (the default)
+    const owner = await trial({ lyingFloor: false }, undefined, 3)
     expect(owner.held).toBeLessThanOrEqual(1)
     expect(owner.longest).toBeLessThanOrEqual(3)
-    const ownerOff = await trial({}, null, 3)
+    const ownerOff = await trial({ lyingFloor: false }, null, 3)
     expect(ownerOff.held).toBe(0)
     expect(ownerOff.longest).toBeLessThanOrEqual(2)
     const seeds = [1, 2, 3, 4, 5, 6]

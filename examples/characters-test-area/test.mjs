@@ -66,6 +66,8 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_EMPURRAO) await import('./e
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ESBARROES) await import('./esbarroes.mjs')
 // the player's punch, kick, sweep and shove on the walkers of the street (the reaction, the fall, back in the flow; first and third person): .omc/golpes-rua
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GOLPES_RUA) await import('./golpes-rua.mjs')
+// the crowd and its falls (the player running into a heavy walker falls in both cameras, walkers stepping round a body on the floor from above, a body getting up without a slide): .omc/multidao-quedas
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_MULTIDAO_QUEDAS) await import('./multidao-quedas.mjs')
 // the shoulder bump (two bodies twisting chest and head, arms by the body, light and medium, close third person; the three things done after it; the player bumping in both cameras): .omc/esbarrao-ombro
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ESBARRAO_OMBRO) await import('./esbarrao-ombro.mjs')
 // lying down with C twice, crawling, getting up, the dive and a shove from behind ending prone (first, third person and side): .omc/chao-c-duplo
