@@ -79,6 +79,64 @@ describe('createWalker: the player body in the loop (spec 008 TS.9f)', () => {
     world.dispose()
   })
 
+  it('jumps as high from something it touches on its way up as from the floor: the jump sets the speed, it does not add to what is left of the last one', { timeout: 60000 }, async () => {
+    const { world, walker, run, feet } = await scene()
+    run(0.5)
+    expect(walker.jump()).toBe(true)
+    // the step of the jump has not been taken: the feet are still on the floor, as on a shoulder brushed on the way up
+    expect(walker.supported()).toBe(true)
+    expect(walker.jump()).toBe(true)
+    let peak = 0
+    for (let i = 0; i < Math.round(1 / H); i++) {
+      run(H)
+      peak = Math.max(peak, heightOf(walker, feet))
+    }
+    expect(Math.abs(peak - 0.81)).toBeLessThan(0.02)
+    world.dispose()
+  })
+
+  it('jumps the same running, up a ramp and off a lift going up, and a shove that is faster than a jump keeps its speed', { timeout: 60000 }, async () => {
+    const peakOf = async (prepare: (world: PhysicsWorld, walker: Walker, run: (seconds: number) => void) => void): Promise<number> => {
+      const { world, walker, run, feet } = await scene()
+      prepare(world, walker, run)
+      const from = heightOf(walker, feet)
+      expect(walker.jump()).toBe(true)
+      let peak = 0
+      for (let i = 0; i < Math.round(1.5 / H); i++) {
+        run(H)
+        peak = Math.max(peak, heightOf(walker, feet))
+      }
+      world.dispose()
+      return peak - from
+    }
+    const running = await peakOf((_world, walker, run) => {
+      walker.setIntent(0, -5)
+      run(0.5)
+    })
+    const ramp = await peakOf((world, walker, run) => {
+      world.createBody({ shape: { kind: 'box', half: [2, 0.1, 6] }, motion: 'static', position: [0, 1, -6], rotation: [Math.sin(0.1), 0, 0, Math.cos(0.1)], user: -1 })
+      walker.setIntent(0, -2)
+      run(2)
+      walker.setIntent(0, 0)
+      run(0.2)
+    })
+    const lift = await peakOf((world, _walker, run) => {
+      const plate = world.createBody({ shape: { kind: 'box', half: [1, 0.1, 1] }, motion: 'kinematic', position: [0, -0.1, 0], user: -1 })
+      for (let i = 1; i <= 60; i++) {
+        world.moveKinematic(plate, [0, -0.1 + i * H, 0], [0, 0, 0, 1], H)
+        run(H)
+      }
+      world.setVelocity(plate, [0, 0, 0], [0, 0, 0])
+    })
+    const thrown = await peakOf((_world, walker, run) => {
+      run(0.5)
+      walker.push([0, 75 * 6, 0])
+    })
+    console.log(`walker: jump running ${running.toFixed(2)} m, up a ramp ${ramp.toFixed(2)} m, off a lift ${lift.toFixed(2)} m, thrown up at 6 m/s ${thrown.toFixed(2)} m`)
+    for (const rise of [running, ramp, lift]) expect(Math.abs(rise - 0.81)).toBeLessThan(0.03)
+    expect(Math.abs(thrown - 36 / (2 * 9.81))).toBeLessThan(0.05)
+  })
+
   it('crouches under a 1.3 m beam and cannot stand up there: the stance stays', { timeout: 60000 }, async () => {
     const { world, walker, run, feet } = await scene()
     world.createBody({ shape: { kind: 'box', half: [2, 0.1, 1] }, motion: 'static', position: [0, 1.4, -4], user: -1 })

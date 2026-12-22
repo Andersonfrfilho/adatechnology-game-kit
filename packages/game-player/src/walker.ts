@@ -10,6 +10,8 @@ export type WalkerStance = 'standing' | 'crouched' | 'prone'
 
 /** A stance is this fraction of the standing height: 1.80, 1.20 and 0.60 m for a person 1.80 m tall. */
 const STANCE_HEIGHT_RATIO: Readonly<Record<WalkerStance, number>> = { standing: 1, crouched: 2 / 3, prone: 1 / 3 }
+/** The engine's own (`CharacterDesc.gravity`), m/s². */
+const DEFAULT_GRAVITY = 9.81
 const NO_ROTATION: Quat = [0, 0, 0, 1]
 /** The probe sits this much (m) above the feet: the floor it will stand on touches the capsule and is not an overlap. */
 const PROBE_LIFT = 0.03
@@ -89,6 +91,13 @@ export const createWalker = (services: WalkerServices, options: WalkerOptions): 
   let intentZ = 0
   let stance: WalkerStance = 'standing'
   let parked = false
+  const gravity = options.gravity ?? DEFAULT_GRAVITY
+  /** The upward speed (m/s) the engine has of the walker's own jumps and shoves, kept in step with it: a jump sets the speed, so it takes what is left of the last one off. */
+  let rise = 0
+  const shove = (impulse: Vec3): void => {
+    rise += impulse[1] / mass
+    world.pushCharacter(id, impulse)
+  }
 
   const create = (feet: Vec3): CharacterId =>
     world.createCharacter({
@@ -113,6 +122,7 @@ export const createWalker = (services: WalkerServices, options: WalkerOptions): 
       beforeStep: (h) => {
         if (parked) return
         previous.set(current)
+        rise = rise <= 0 && world.characterSupported(id) ? 0 : rise - gravity * h
         world.moveCharacter(id, intentX, intentZ, h)
         world.readCharacter(id, current, 0)
       },
@@ -142,7 +152,8 @@ export const createWalker = (services: WalkerServices, options: WalkerOptions): 
     },
     jump: () => {
       if (parked || !world.characterSupported(id)) return false
-      world.pushCharacter(id, [0, mass * WALKER_JUMP_SPEED, 0])
+      // what it stands on may be a shoulder it brushed on its way up (2026-12-22, jumping into a pressed crowd: two jumps added up threw it 3.8 m high)
+      shove([0, mass * Math.max(0, WALKER_JUMP_SPEED - rise), 0])
       return true
     },
     setStance: (next) => {
@@ -151,7 +162,7 @@ export const createWalker = (services: WalkerServices, options: WalkerOptions): 
       stance = next
       return true
     },
-    push: (impulse) => world.pushCharacter(id, impulse),
+    push: shove,
     supported: () => world.characterSupported(id),
     read: (out) => {
       out[0] = current[0] as number
@@ -165,6 +176,7 @@ export const createWalker = (services: WalkerServices, options: WalkerOptions): 
     teleport: (feet) => {
       if (parked) return
       world.teleportCharacter(id, feet)
+      rise = 0
       world.readCharacter(id, current, 0)
       previous.set(current)
     },
@@ -178,6 +190,7 @@ export const createWalker = (services: WalkerServices, options: WalkerOptions): 
       for (const feet of candidates) {
         if (!fitsAt(feet)) continue
         id = create(feet)
+        rise = 0
         parked = false
         world.readCharacter(id, current, 0)
         previous.set(current)

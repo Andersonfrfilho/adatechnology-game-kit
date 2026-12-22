@@ -1,5 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
-import type { BodyId, CharacterId, PhysicsLoop } from '@adatechnology/game-physics'
+import type { BodyId, CharacterId, Layer, PhysicsLoop } from '@adatechnology/game-physics'
 
 import { CROWD_DEFAULTS } from '../crowd'
 import { createRng } from '../rng'
@@ -225,6 +225,29 @@ const CORPSE_TOLERANCE = 0.1
  * and a box made there passed over the middle of a player down on the floor and held it between two bodies (2026-12-22); going there it pushes it. CHOSEN: the fastest the heels of a fall go (0.13 m a step of 1/60 s): at 60 frames a second the box is where the body is drawn.
  */
 const CORPSE_SPEED = 8
+/**
+ * The body from outside thrown down over a body down is not lifted as that one gets up (2026-12-22: it rose to 1.7 m and stayed there): it slides off, at `TIP_SPEED` (m/s), to the nearest free floor,
+ * and the box under it neither moves nor grows meanwhile. The floor is looked for again every `TIP_LOOK` seconds, in `TIP_WAYS` ways, `TIP_STRIDE` to `TIP_FAR` metres off. CHOSEN: slower than a
+ * walk, off a body 0.36 m wide in under half a second.
+ */
+const TIP_SPEED = 1
+const TIP_LOOK = 0.25
+const TIP_WAYS = 16
+const TIP_STRIDE = 0.15
+const TIP_FAR = 1.8
+/** The ball (m) that must fit on the floor for it to be free, and the smaller one that must pass over what is down on the way there. */
+const TIP_FIT = 0.2
+const TIP_PASS = 0.12
+/** How much higher (m) a body is than its box before it is growing (under `CORPSE_TOLERANCE`, which makes the box again), the half height of the slab over the box where someone on it is, and how high over it only someone standing is. */
+const TIP_RISE = 0.02
+const TIP_REACH = 0.05
+const TIP_STANDING = 0.9
+const TIP_SOLID: readonly Layer[] = ['static', 'debris', 'prop', 'vehicle', 'character']
+const NO_SPIN = [0, 0, 0] as const
+/** Feet this far (m) over the highest step a walker climbs (`stepHeight`) are on a body down, not on a kerb. */
+const ABOVE_STEP = 0.02
+/** A walker on a body down is on it this far (m) past its rounded footprint: the corner of the box (0.41 of its half width). */
+const ON_CORNER = 0.08
 const onGrid = (v: number): number => Math.round(v / LIE_GRID) * LIE_GRID
 const quantized = (footprint: LyingFootprint): LyingFootprint => ({ from: [onGrid(footprint.from[0]), onGrid(footprint.from[1])], to: [onGrid(footprint.to[0]), onGrid(footprint.to[1])], radius: footprint.radius, ...(footprint.height === undefined ? {} : { height: footprint.height }) })
 
@@ -499,6 +522,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   const bodies: CharacterId[] = agents.map((agent) =>
     world.createCharacter({ position: [agent.x, floor, agent.z], radius: agent.kind.radius, halfHeight: Math.max(0, N.height / 2 - agent.kind.radius), mass: agent.kind.mass, strength: N.strength, ...(N.lyingFloor ? { stepHeight: N.stepHeight } : {}), shadow: 'character' }),
   )
+  const shadows = bodies.map((body) => world.characterBody(body)!)
   const feet = new Float64Array(3)
   // a body down is a capsule as low as its shoulders are wide (a ball of its radius): no standing column where it lies, its box (`corpses`) is what bars the way, as high as the body still is; it stands again once it fits
   const standing = agents.map((agent) => ({ radius: agent.kind.radius, halfHeight: Math.max(0, N.height / 2 - agent.kind.radius) }))
@@ -507,10 +531,15 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   // where a body moved by the flow is walking to (NaN: nowhere) and the seconds it has left
   const target = new Float64Array(agents.length * 2).fill(Number.NaN)
   const targetFor = new Float64Array(agents.length)
+  /** The walkers (the first `raisedCount`) whose feet are higher than a step (`ABOVE_STEP`): on a body down. */
+  const raised = new Int32Array(agents.length)
+  let raisedCount = 0
   /** Where the engine has each body now. */
   const readBodies = (): void => {
+    raisedCount = 0
     for (let i = 0; i < agents.length; i++) {
       world.readCharacter(bodies[i]!, feet, 0)
+      if (feet[1]! > floor + N.stepHeight + ABOVE_STEP) raised[raisedCount++] = i
       agents[i]!.x = feet[0]!
       agents[i]!.z = feet[2]!
     }
@@ -658,6 +687,96 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     if (body === null || body === undefined) return
     if (world.has(body)) world.removeBody(body)
     corpses[i] = null
+    setTipping(i, null)
+  }
+  /** The body from outside on each body down it is sliding off (null: none), where their boxes stay meanwhile (`readPose`), the way it slides (world, m/s; 0 0 no floor is free) and the flow time it looks for it again. */
+  const tipping: (BodyId | null)[] = agents.map(() => null)
+  const tipAt = new Float64Array(agents.length * 7)
+  const tipWay: [number, number, number] = [0, 0, 0]
+  let tipLook = 0
+  const found: BodyId[] = []
+  /** The way to the nearest free floor from (x, z), over what is `top` high, into `tipWay`. */
+  const wayOff = (x: number, z: number, top: number): void => {
+    tipWay[0] = tipWay[2] = 0
+    let nearest = Infinity
+    for (let k = 0; k < TIP_WAYS; k++) {
+      const angle = (k / TIP_WAYS) * 2 * Math.PI
+      const dx = Math.sin(angle)
+      const dz = Math.cos(angle)
+      for (let d = TIP_STRIDE; d <= TIP_FAR && d < nearest; d += TIP_STRIDE) {
+        const px = x + dx * d
+        const pz = z + dz * d
+        if (world.overlapSphere([px, top + TIP_REACH + TIP_FIT, pz], TIP_PASS, found, { layers: TIP_SOLID }) > 0) break
+        if (world.overlapSphere([px, floor + TIP_REACH + TIP_FIT, pz], TIP_FIT, found, { layers: TIP_SOLID }) > 0) continue
+        nearest = d
+        tipWay[0] = dx * TIP_SPEED
+        tipWay[2] = dz * TIP_SPEED
+      }
+    }
+  }
+  /** The body from outside when it is on body `i`'s box and slides off it (lying on it, or on it in any way as it grows), else null. */
+  const tips = (i: number, footprint: LyingFootprint): BodyId | null => {
+    const body = corpses[i]
+    if (!external || body === null || body === undefined) return null
+    nearestOnFootprintInto(footprint, external.x, external.z, near)
+    if (near.d > external.radius + footprint.radius + 0.5) return null
+    const height = heightOf(i)
+    const grows = height > corpseHeight[i]! + TIP_RISE
+    // (still going down: what is on it goes down with it)
+    if (!grows && height > 2 * footprint.radius + TIP_RISE) return null
+    const at = i * 7
+    if (tipping[i] === null) world.readPose(body, tipAt, at)
+    const top = floor + corpseHeight[i]!
+    // (its own ball may stand out of the top of the box, with who is on it on the ball)
+    const reach = Math.max(TIP_REACH, (floor + 2 * agents[i]!.kind.radius - top) / 2 + TIP_REACH)
+    const over = (y: number): boolean => world.overlapShape({ kind: 'box', half: [footprint.radius, reach, corpseHalf[i]! + footprint.radius] }, [tipAt[at]!, y, tipAt[at + 2]!], [0, tipAt[at + 4]!, 0, tipAt[at + 6]!], found, { layers: ['agent'] }) > 0
+    if (!grows && over(top + TIP_STANDING)) return null
+    if (!over(top + reach)) return null
+    const rider = found[0]!
+    if (time >= tipLook) {
+      wayOff(external.x, external.z, top)
+      tipLook = time + TIP_LOOK
+    }
+    return rider
+  }
+  /** Body `i` is slid off by `rider` from now on (null: by none). Its own ball stands out of the top of its box: the rider lies on the box, not on it. */
+  const setTipping = (i: number, rider: BodyId | null): void => {
+    const last = tipping[i]!
+    if (last === rider) return
+    if (last !== null && world.has(last)) world.ignorePair(shadows[i]!, last, false)
+    if (rider !== null) world.ignorePair(shadows[i]!, rider, true)
+    tipping[i] = rider
+  }
+  /**
+   * The walkers the engine put on top of each body down (it was made or grew under them): they come down through it to the floor and do not meet it, neither its box nor its ball, until they are off
+   * it (the flow walks them out along the floor, `keepOff`). Left there they went up with it to 1.7 m as it got up, while they were drawn on the floor.
+   */
+  const crossed: number[][] = agents.map(() => [])
+  /** (two bodies are each in the other's list when both are down: they meet again when both let go) */
+  const meetAgain = (i: number, id: number): void => {
+    if (!crossed[id]!.includes(i)) world.ignorePair(shadows[i]!, shadows[id]!, false)
+  }
+  const comeDown = (i: number, box: BodyId, footprint: LyingFootprint): void => {
+    const over = crossed[i]!
+    for (let k = over.length - 1; k >= 0; k--) {
+      const agent = agents[over[k]!]!
+      nearestOnFootprintInto(footprint, agent.x, agent.z, near)
+      if (near.d < footprint.radius + agent.kind.radius + ON_CORNER) world.ignorePair(box, shadows[agent.id]!, true)
+      else {
+        world.ignorePair(box, shadows[agent.id]!, false)
+        over.splice(k, 1)
+        meetAgain(i, agent.id)
+      }
+    }
+    for (let k = 0; k < raisedCount; k++) {
+      const agent = agents[raised[k]!]!
+      if (agent.id === i || over.includes(agent.id)) continue
+      nearestOnFootprintInto(footprint, agent.x, agent.z, near)
+      if (near.d >= footprint.radius + agent.kind.radius + ON_CORNER) continue
+      world.ignorePair(box, shadows[agent.id]!, true)
+      world.ignorePair(shadows[i]!, shadows[agent.id]!, true)
+      over.push(agent.id)
+    }
   }
   const layDown = (): void => {
     lyingCount = 0
@@ -666,6 +785,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       downAt[i] = footprint
       if (!footprint) {
         dropCorpse(i)
+        for (const id of crossed[i]!.splice(0)) meetAgain(i, id)
         if (agents[i]!.state !== 'fall') risen[i] = 0
         continue
       }
@@ -673,6 +793,8 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       footprintPointsInto(footprint, N.lyingLook, lookPoints[i]!)
       // its capsule goes low as the box takes its place (after it, the box would be in the capsule's way)
       if (!setLow(i, true)) continue
+      setTipping(i, tips(i, footprint))
+      if (tipping[i] !== null) continue
       followEnds(i, footprint)
       corpsePlace(i)
       if (Math.abs(place.half - corpseHalf[i]!) * 2 > CORPSE_TOLERANCE || Math.abs(place.height - corpseHeight[i]!) > CORPSE_TOLERANCE) dropCorpse(i)
@@ -682,6 +804,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         corpseHeight[i] = place.height
         corpses[i] = world.createBody({ shape: { kind: 'box', half: [footprint.radius, place.height / 2, place.half + footprint.radius] }, motion: 'kinematic', position: [...place.position], rotation: [...place.rotation], layer: 'character', user: -1 })
       } else world.moveKinematic(body, place.position, place.rotation, flowStep)
+      comeDown(i, corpses[i]!, footprint)
     }
   }
   /** Body `i`'s velocity kept off every body down but its own (`keepOff`); answers the bodies down it is against (the same array each call: read it before the next). */
@@ -1226,6 +1349,22 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   let engineSteps = 0
   let spent = 0
   let frameMs = 0
+  // the box under someone sliding off stays where it is and only its top runs, as a belt (what stands on a body is carried at that body's velocity); before the `actors`, so whoever walks sees it
+  const removeTips = loop.add(
+    {
+      beforeStep: () => {
+        for (let k = 0; k < lyingCount; k++) {
+          const i = lyingIds[k]!
+          const body = corpses[i]
+          if (tipping[i] === null || body === null || body === undefined) continue
+          const at = i * 7
+          world.setPose(body, [tipAt[at]!, tipAt[at + 1]!, tipAt[at + 2]!], [tipAt[at + 3]!, tipAt[at + 4]!, tipAt[at + 5]!, tipAt[at + 6]!], true)
+          world.setVelocity(body, tipWay, NO_SPIN)
+        }
+      },
+    },
+    'crowd',
+  )
   const removePhase = loop.add(
     {
       beforeStep: (h) => {
@@ -1344,6 +1483,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     heightOf,
     numbers: N,
     dispose() {
+      removeTips()
       removePhase()
       removeRead()
       for (let i = 0; i < agents.length; i++) dropCorpse(i)
