@@ -5362,8 +5362,8 @@ class Renderer implements DestructionRenderer {
         if (pv.home !== home) continue
         this.settlement.forget(pv)
         if (pv.cutFrom !== undefined) {
-          // a side of a member a cut parted (`onSever`): the member comes back whole, drawn by its own meshes
-          for (const mv of pv.meshes) this.visuals.restoreMesh(mv)
+          // a side of a member a cut parted (`onSever`): the member comes back whole, drawn by its own meshes; the clones go as they are
+          for (const mv of pv.meshes) this.visuals.forgetMesh(mv)
           discardObject3D(pv.meshes.map((mv) => mv.mesh))
           b.parts.delete(pid)
           continue

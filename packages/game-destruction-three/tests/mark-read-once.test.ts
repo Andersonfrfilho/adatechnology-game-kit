@@ -95,10 +95,14 @@ const hashOf = (text: string): number => {
   return h
 }
 
-/** The hash of each mark laid by `ROUNDS`, taken from the code that read the tube a ray (20 marks: spall, gap shadow and hole of the rounds that left a mark). */
+/**
+ * The hash of each mark laid by `ROUNDS`, taken from the code that read the tube a ray (20 marks: spall, gap shadow and hole of the rounds that left a mark). Recorded
+ * again (22 marks) when a gun's round on reinforced concrete came to take only its crater, its tunnel and its scab, breaking no block out at the first round
+ * (`game-destruction` `ROUND_CRATER_CALIBRES`): more rounds meet the wall instead of passing through a block gone.
+ */
 const LAID: readonly number[] = [
-  -1040209398, 293858660, 1970179102, -1195313038, 1424491449, 1528684439, -964412743, 1006356457, 355445508, -1391339455, 974199668, -2067955586, -1049196646, 520720207,
-  881268122, 1221959256, 1638825701, -1003187908, -1357707586, 1483539870,
+  -361079602, -1700953528, 23465719, 929187127, 1312886445, -663374221, 592589066, 1481742870, 173199236, 1534225551, -1918114862, 512639994, 1970752917, 1263366995,
+  1948359918, -1491684988, 2013452520, -1386937312, -1357707586, 1483539870, 1741092090, -295773745,
 ]
 
 describe('a mark on a pole reads the tube once for all its rays', () => {
