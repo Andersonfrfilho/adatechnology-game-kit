@@ -2,7 +2,7 @@
 '@adatechnology/game-characters': minor
 '@adatechnology/game-characters-three': patch
 '@adatechnology/game-crowd': minor
-'@adatechnology/game-test-room': patch
+'@adatechnology/game-test-room': minor
 ---
 
 Levantar do chão sem paradas e girar no chão como quem rola. O corpo que vira de costas ou de lado para a barriga mantém a cabeça apontada para onde estava (antes girava 90 a 180 graus sobre o chão, como um ponteiro) e por isso levanta olhando para outro lado: quem põe o corpo de pé depois de um `*_get_up_*` soma `ground.endHeadingOf(animação)` ao giro do corpo. O jogador em terceira pessoa, os bonecos, a luta e os pedestres da sala já fazem isso.
@@ -13,6 +13,6 @@ Em primeira pessoa (ou com a arma na mão) a vista gira junto com o corpo durant
 
 O pedestre que levanta virado só anda depois de estar a menos de 60 graus do caminho, e quem para para reclamar só se vira depois de de pé. `FreeWalk.turned` passa a não devolver nada e a partir da vista atual quando o corpo a seguia. `Player.update` da sala aceita o tempo do tombo à parte (parado na pausa). A rasteira em primeira pessoa só levanta a vista no fim da subida.
 
-Ao levantar, o lugar do jogador vai até onde o quadril ficou (`RoomViewControl.moveBy`, novo: anda pelo chão e para no que está no caminho) antes de o corpo voltar ao rumo, então ele fica de pé onde levantou, sem o salto de até 1 m nem o escorregão. Se uma parede segura o jogador, o corpo volta para o lado livre aos poucos. Funciona também nas áreas fora da borda da arena. O pedestre virado por ter levantado continua virando antes de andar mesmo que os outros o segurem no meio do giro.
+Ao levantar, o lugar do jogador vai até onde o quadril ficou (`RoomViewControl.moveBy`, novo: anda pelo chão e para no que está no caminho) antes de o corpo voltar ao rumo, então ele fica de pé onde levantou, sem o salto de até 1 m nem o escorregão. Se uma parede segura o jogador, o corpo volta para o lado livre aos poucos. Funciona também nas áreas fora da borda da arena, numa sala com motor de física. Sala sem `moveBy` mantém o comportamento antigo. O pedestre virado por ter levantado continua virando antes de andar mesmo que os outros o segurem no meio do giro.
 
 Dívida conhecida: no empurrão de lado o ponto mais arrastado do corpo ainda soma 33,5 cm no giro (homem de 1,76 m; a meta era 30).
