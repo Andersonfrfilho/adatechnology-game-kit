@@ -217,8 +217,8 @@ export const WORKER_KIND_DEFAULTS = {
   // draws it; ~250 ms a kind of body. `background` under every clip a body waits for; 120 frames (2 s at 60 Hz) is its deadline, `keep-waiting` past it (never back on the main thread)
   [WORKER_KIND_ID.CHARACTER_SKIN_WEIGHTS]: { lane: 'background', priority: 60, latencyFrames: 120, late: 'keep-waiting' },
   // how far a body's joints go from its axis over every animation of the catalogue (`characters.joint-reach`, the mannequin area's row spacing): asked when the area opens, which
-  // spaces the row by the bodies' rest reach until the answer comes; 2 to 3 s a body. `build`, `keep-waiting`: with a worker it never falls back onto the main thread
-  [WORKER_KIND_ID.CHARACTER_JOINT_REACH]: { lane: 'build', priority: 90, latencyFrames: 600, late: 'keep-waiting' },
+  // spaces the row by a provisional reach until the answers come; 2 to 3 s a body. `build`, `keep-waiting`: with a worker it never falls back onto the main thread
+  [WORKER_KIND_ID.CHARACTER_JOINT_REACH]: { lane: 'build', priority: 90, late: 'keep-waiting' },
 } as const satisfies Readonly<Record<string, WorkerKindSchedule>>
 
 /** The name of the error an awaited job with a transferred input (`transferAwaitedInput`) rejects with when its worker died holding it. */

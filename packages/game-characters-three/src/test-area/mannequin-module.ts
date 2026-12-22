@@ -167,7 +167,7 @@ export type MannequinTestModule = TestableModule & {
    */
   checkGrid(ids?: readonly string[]): Promise<readonly pure.interaction.InteractionReport[]>
   /**
-   * Resolves when nothing the area asked for is still being solved: the keys of the ground clip picked (`select`) for every body, and the staging of the interaction or action
+   * Resolves when nothing the area asked for is still being solved: the joint reach of the row (asked when the row is laid; `play.ready()` does not wait for it), the keys of the ground clip picked (`select`) for every body, and the staging of the interaction or action
    * picked (`selectInteraction`, `act`). Those are solved off the frame (the page's worker coordinator, or one job per macrotask without one): until they come the bodies stand at
    * rest and the status line says how many are ready. A check that reads the keys or the pair right after picking awaits it first.
    */
@@ -331,14 +331,16 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     }
     return missing
   }
+  /** The reach has an off-frame count of its own: `ready()` waits for it, the play mode (`play.ready()`) does not. */
+  const reachFrame = createOffFrame(() => host?.workers, 'mannequin area')
   /** The row bodies whose joint reach is asked for and not back yet. */
   const reachAsked = new WeakSet<pure.Skeleton>()
-  /** The joint reach of each row body that lacks it asked for off the frame (once each); the row is laid again by it as each comes back (`reachArrived`). */
+  /** The joint reach of each row body that lacks it asked for off the frame (once each); the row is laid again once all are back (`reachArrived`). */
   const askReach = (): void => {
     for (const skeleton of new Set(rowSkeletons)) {
       if (knownReachOf(skeleton) !== undefined || reachAsked.has(skeleton)) continue
       reachAsked.add(skeleton)
-      solveOff(
+      reachFrame.solve(
         pure.jointReachKind,
         { measures: skeleton.measures },
         () => pure.jointReachOf(skeleton),
@@ -351,12 +353,21 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       )
     }
   }
-  /** A body's joint reach came back: the row and the stage in front of it are laid again by it (the keys of the clip playing keep their travel). */
+  /**
+   * A body's joint reach came back: once every row body has its own, the row and what stands in front of it are laid again by them, in one move (the keys of the clip playing
+   * keep their travel). Until then the row keeps the provisional reaches.
+   */
   const reachArrived = (): void => {
-    if (rowSkeletons.length === 0) return
-    rowJoints = rowSkeletons.map((skeleton) => knownReachOf(skeleton) ?? pure.restReachOf(skeleton))
+    if (rowSkeletons.length === 0 || rowSkeletons.some((skeleton) => knownReachOf(skeleton) === undefined)) return
+    const joints = rowSkeletons.map((skeleton) => knownReachOf(skeleton)!)
+    if (joints.every((joint, i) => joint === rowJoints[i])) return
+    rowJoints = joints
     reserveRow()
-    placeStage()
+    // with a pair on the stage the label is the pair's: only the pair and its label move with the row
+    if (!pairMode) return placeStage()
+    if (stage) stage.root.position.z = stageZOf()
+    if (pair) pair.group.position.z = stageZOf()
+    if (label) label.position.z = stageZOf()
   }
   /** What the status line says while something is solved (`preparando 3/10`), '' with nothing pending. */
   let preparing = ''
@@ -601,8 +612,11 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       rowLabels[i]!.position.x = rowX[i]!
     })
     if (host && board) {
+      // the new board stays as the old one was: the play mode keeps it put away
+      const { visible } = board
       removeBoard(host.scene as THREE_NS.Object3D)
       buildBoard(host.THREE as Three, host.scene as THREE_NS.Object3D)
+      board!.visible = visible
     }
   }
   const removeBoard = (scene: THREE_NS.Object3D): void => {
@@ -679,12 +693,11 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     })
     // how far each body goes from its axis in any sequence: the joints' reach over the sequences, plus the skin, read on the drawn body at rest (its box beyond its joints at rest)
     const box = new THREE.Box3()
-    // the reach over every animation takes 2 to 3 s a body: the row is spaced by the bodies' rest reach now and by the animations' once it comes back (`askReach`)
-    rowJoints = rowSkeletons.map((skeleton) => knownReachOf(skeleton) ?? pure.restReachOf(skeleton))
+    // the reach over every animation takes 2 to 3 s a body: the row is spaced by a provisional reach that covers it (by stature) and by the animations' once every body's comes back (`askReach`)
+    rowJoints = rowSkeletons.map((skeleton) => knownReachOf(skeleton) ?? pure.provisionalReachOf(skeleton))
     rowSkins = row.map((mannequin, index) => {
       mannequin.root.updateMatrixWorld(true)
       box.setFromObject(mannequin.root)
-      const rest = rowRest[index]!
       const restReach = pure.restReachOf(rowSkeletons[index]!)
       return Math.max(0, Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) - restReach)
     })
@@ -1563,7 +1576,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     },
     gridIds: GRID.map((body) => body.id),
     checkGrid,
-    ready: offFrame.ready,
+    ready: () => Promise.all([offFrame.ready(), reachFrame.ready()]).then(() => undefined),
     get preparing() {
       return preparing
     },

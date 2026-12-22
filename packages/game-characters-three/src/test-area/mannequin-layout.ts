@@ -1,16 +1,11 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
-/** Most samples of one sequence read for the reach (a long sweep is read at a coarser step than a stride). */
-const MAX_SAMPLES = 120
-/** At least this many samples a second of a sequence, so a fast cycle (the run, 0.7 s) is read finer than the stride. */
-const SAMPLES_PER_SECOND = 60
-
 /**
  * The joint reach (`pure.jointReachOf`: it compiles and poses every animation of the catalogue, 2 to 3 s a body, 20 s for the row) already read for each skeleton, by the area's
  * `characters.joint-reach` job or here: the area opened again on the page's same skeletons (`skeletonOfMannequinBody`) reads it from here.
  */
 const REACHES = new WeakMap<pure.Skeleton, number>()
-/** The joint reach of the skeleton if it was read, else `undefined` (the area spaces the row by `pure.restReachOf` until it comes back). */
+/** The joint reach of the skeleton if it was read, else `undefined` (the area spaces the row by `pure.provisionalReachOf` until it comes back). */
 export const knownReachOf = (skeleton: pure.Skeleton): number | undefined => REACHES.get(skeleton)
 /** Keeps the joint reach read for the skeleton (off the frame, or by `pure.jointReachOf` itself). */
 export const seedReach = (skeleton: pure.Skeleton, reach: number): void => {
@@ -27,7 +22,7 @@ export function groundSweepOf(skeleton: pure.Skeleton, animation: pure.ground.Gr
   const posed = pure.createPosedSkeleton(skeleton)
   const pose = pure.createPose(skeleton)
   const compiled = pure.compileSequence(skeleton, animation)
-  const samples = Math.min(MAX_SAMPLES, Math.ceil(animation.duration * SAMPLES_PER_SECOND))
+  const samples = Math.min(pure.REACH_MAX_SAMPLES, Math.ceil(animation.duration * pure.REACH_SAMPLES_PER_SECOND))
   let x = 0
   let z = 0
   for (let k = 0; k <= samples; k++) {

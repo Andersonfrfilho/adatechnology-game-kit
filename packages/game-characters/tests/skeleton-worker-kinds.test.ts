@@ -121,11 +121,18 @@ describe('the skeleton’s solves in a worker (CLAUDE.md §14)', () => {
     const report = await checkTaskKind(pure.jointReachKind, samples, [nodeSpawn(WORKER)])
     expect(report.problems).toEqual([])
     expect(pure.solveJointReach(samples[1]!)).toBe(pure.jointReachOf(pure.buildSkeleton(WOMAN)))
-    // the rest reach (what the row is spaced by until the answer comes) is a real distance below it: a body at rest holds no more than the animations ever take it to
+    // a body at rest holds no more than the animations ever take it to
     const reach = pure.solveJointReach(samples[0]!)
     const rest = pure.restReachOf(pure.buildSkeleton(MAN))
     expect(rest).toBeGreaterThan(0.1)
     expect(rest).toBeLessThanOrEqual(reach)
+    // the provisional reach (what the row is spaced by until the answer comes) covers it, without much to spare, from a small child to past the tallest adult
+    for (const [stature, age] of [[0.9, 3], [1.1, 6], [1.76, 30], [2.1, 30]] as const) {
+      const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf({ stature, sex: 'male', age, build: 1, muscularity: 'medium' }))
+      const over = pure.provisionalReachOf(skeleton) / pure.jointReachOf(skeleton)
+      expect(over).toBeGreaterThanOrEqual(1)
+      expect(over).toBeLessThan(1.05)
+    }
     expect(pure.jointReachKind).toMatchObject({ id: WORKER_KIND_ID.CHARACTER_JOINT_REACH, ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_JOINT_REACH], lane: 'build', late: 'keep-waiting' })
   }, 240000)
 

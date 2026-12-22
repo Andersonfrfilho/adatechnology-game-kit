@@ -57,7 +57,7 @@ export type { Bump, BumpBody, BumpKind, BumpOutcome, BumpReaction, BumpRules, Bu
 export type { KickDefence, KickLeg, KickPlace, KickReactionLayer, KickTarget, SweepOutcome } from './kick-fight'
 export { HAND_FRAME, applyClosure, closureOf, handFrameQuaternion, palmOfWrist, wristOfHand } from './hand-grip'
 export type { Closure, Haft } from './hand-grip'
-export { jointReachOf, restReachOf } from './joint-reach'
+export { REACH_MAX_SAMPLES, REACH_SAMPLES_PER_SECOND, jointReachOf, provisionalReachOf, restReachOf } from './joint-reach'
 export { groundKeysKind, interactionOfRef, jointReachKind, kickKeysKind, solveJointReach, solveKickKeysJob, meanDistanceOf, solveGroundKeys, solveStagedKeys, solveSteppingKeys, stageInteractionKind, steppingKeysKind } from './kinds'
 export type { GroundKeysJob, GroundKeysResult, InteractionRef, JointReachJob, KickKeysJob, KickKeysResult, MeanDistance, StageInteractionJob, SteppingKeysJob, SteppingKeysResult } from './kinds'
 export * as interaction from './interaction/index'
