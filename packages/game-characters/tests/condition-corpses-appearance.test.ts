@@ -71,7 +71,7 @@ describe('corpses', () => {
     expect(ledger.entries.map((entry) => entry.data)).toEqual(['a', 'd', 'c'])
   })
 
-  it('with every corpse in view nothing is taken away: the ledger overflows and waits, then sinks one the moment it is out of view', () => {
+  it('with every corpse in view nothing is taken away: the ledger overflows and waits, then sinks one only while it is out of view', () => {
     const ledger = createCorpseLedger<number>({ max: 5, seconds: 1000, sinkSeconds: 1 })
     for (let index = 0; index < 9; index++) ledger.add(index)
     for (let step = 0; step < 50; step++) expect(ledger.update(0.1, () => true)).toEqual([])
@@ -79,9 +79,15 @@ describe('corpses', () => {
     expect(ledger.entries.every((entry) => !entry.sinking && entry.sink === 0)).toBe(true)
     ledger.update(0.1, (n) => n !== 3)
     expect(ledger.entries.filter((entry) => entry.sinking).map((entry) => entry.data)).toEqual([3])
-    for (let step = 0; step < 20; step++) ledger.update(0.1, () => true)
+    // back in view half way down: it stays where it is, and no other one is taken in its place
+    ledger.update(0.5, (n) => n !== 3)
+    for (let step = 0; step < 50; step++) expect(ledger.update(0.1, () => true)).toEqual([])
+    expect(ledger.count).toBe(9)
+    expect(ledger.entries.filter((entry) => entry.sinking).map((entry) => [entry.data, entry.sink])).toEqual([[3, 0.5]])
+    // out of view again: it goes on from there and leaves
+    expect(ledger.update(0.4, (n) => n !== 3)).toEqual([])
+    expect(ledger.update(0.2, (n) => n !== 3)).toEqual([3])
     expect(ledger.count).toBe(8)
-    expect(ledger.entries.some((entry) => entry.data === 3)).toBe(false)
   })
 
   it('respects the cap out of view: the corpses over it are the oldest, one sinking each, none removed before its sink is done', () => {

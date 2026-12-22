@@ -65,6 +65,7 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   (`characters.stage-interaction`) stages an interaction named as plain data (`InteractionRef`: a catalogue id or a duel) for two bodies' measures, at a given distance or the
   mean of what other interactions ask (`MeanDistance`), and `skeleton.interaction.stagedInteractionOf(interaction, skeletons, keys)` places the bodies and compiles the keys.
   Lane `build`, `keep-waiting`; the same bytes as on the main thread (`tests/skeleton-worker-kinds.test.ts`, `checkTaskKind`).
+- `skeleton.jointReachKind` (`characters.joint-reach`, lane `build`, `keep-waiting`, same entries) reads how far a body's joints go from its axis over every animation (`jointReachOf`, 2 to 3 s a body); `provisionalReachOf(skeleton)` covers it by stature, without reading any animation, until the answer comes (the mannequin area's row spacing).
 - Blows to the body (`skeleton/body-blows.ts`): `skeleton.guardLevelOf(pitchDeg)` and `skeleton.blowHeightOf(pitchDeg)` (looking down past `LOW_LOOK` degrees, the guard and the
   punches go low); `skeleton.guardCoversBlow(level, height)` (the high guard covers the face, the low one the trunk); `skeleton.blowHeightFor(read)` (a high guard that stopped
   `HIGH_GUARD_TESTS` face blow, or `FACE_BLOCKS_TO_GO_LOW` face blows blocked in a row, send a fighter to the body), `skeleton.bodyLeadOf(reaching, last)` (it takes turns between the stomach and the ribs) and
@@ -106,7 +107,9 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   A knockout falls limp to the side the blow pushes (`knockoutSideOf(direction)`: `KNOCKOUT_CLIPS` back, left or right; the knees give, the arms do not cushion, the head follows), slightly
   slower than a sweep (`FALL_MEASURED_KNOCKOUT`: the pelvis under 45 % within 0.32 s, a body that does not brace), lies `KNOCKOUT_LIE` (4 s) and gets up slowly in 3.7 to 3.8 s
   (`knockout_get_up_back`, `_left`, `_right`); a sweep's `get_up` rises in 4.0 s (the owner's 3 to 5 s, near the 3.7 s lie-to-stand median of Schwickert 2016). `fallClipIdsOf(cause)` lists the
-  clips a caller asks off the frame ahead of a fall; `fallReady(skeleton, cause)` says they are there.
+  clips a caller asks off the frame ahead of a fall; `fallReady(skeleton, cause)` says they are there. A rise is played with `createRiseMotion(skeleton, compiled, clip)`
+  (`skeleton/rise-motion.ts`): one smooth curve through the keys (no stop at a posture a joint goes on through), the hip first and the trunk, the arms and the head after it (`RISE_DELAY`, off
+  while a hand pushes on the floor or the body lies), the last push in its windows; a turn over on the floor rolls on what rests on it (`ground/contact-roll.ts`) instead of turning about the root.
 - A bout of two bodies (`skeleton/bout.ts`, pure and seeded): `createBout({ seed, fighters, vitals, places?, centre?, moves?, fallTimes?, canStep? })` walks both to the middle (on the line
   between where they start), and each fights by its skill: jabs, crosses, hooks, uppercuts, blows to the body and kicks (`BOUT_MOVES`: zone, force, reach and clip times), blocks high or low,
   slips, steps in and out and pivots (`boutStepPlanOf`: the area's own steps), tires and is rocked, until one is knocked out by its vitals (a port, `BoutVitals`: game-player's
