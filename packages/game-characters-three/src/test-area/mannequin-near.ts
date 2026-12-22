@@ -1,0 +1,47 @@
+import type { skeleton as pure } from '@adatechnology/game-characters'
+
+import type { ArmsAround } from './mannequin-avatar'
+
+/** A body standing in the area, as the arms of another keep out of it. */
+type Standing = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly place: { readonly x: number; readonly z: number; readonly yaw: number } }
+
+/** Bodies farther than this from the one that fights are not listed (metres): no arm gets there (`pure.createArmClearance` looks closer, by the body's own arm). */
+export const ARMS_NEAR = 1.6
+
+/** `body` as another's arms keep out of it (`arms`: its arms too), written over `into`. */
+export const solidOf = (into: pure.ClearanceBody, skeleton: pure.Skeleton, posed: pure.PosedSkeleton, x: number, y: number, z: number, yaw: number, arms: boolean): pure.ClearanceBody => {
+  into.skeleton = skeleton
+  into.posed = posed
+  into.x = x
+  into.y = y
+  into.z = z
+  into.yaw = yaw
+  into.arms = arms
+  return into
+}
+
+/** The bodies near the player for its arms to keep out of: `each` visits the ones standing, asked every frame; the list is one, filled again (it grows to the most bodies ever near). */
+export const createArmsAround = (me: () => { readonly x: number; readonly z: number }, each: (visit: (body: Standing) => void) => void): ArmsAround => {
+  const bodies: pure.ClearanceBody[] = []
+  let count = 0
+  let x = 0
+  let z = 0
+  const visit = (body: Standing): void => {
+    if (Math.hypot(body.place.x - x, body.place.z - z) > ARMS_NEAR) return
+    const known = bodies[count]
+    if (known) solidOf(known, body.skeleton, body.posed, body.place.x, 0, body.place.z, body.place.yaw, true)
+    else bodies.push({ skeleton: body.skeleton, posed: body.posed, x: body.place.x, y: 0, z: body.place.z, yaw: body.place.yaw, arms: true })
+    count++
+  }
+  return {
+    bodies,
+    count: () => {
+      const place = me()
+      x = place.x
+      z = place.z
+      count = 0
+      each(visit)
+      return count
+    },
+  }
+}

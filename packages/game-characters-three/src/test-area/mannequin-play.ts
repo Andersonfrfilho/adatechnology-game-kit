@@ -15,6 +15,7 @@ import type { DownState } from './mannequin-fall-rise'
 import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP } from './mannequin-avatar'
 import type { AvatarDownSource, AvatarHit, MannequinAvatar, StrikeAim } from './mannequin-avatar'
 import { createMannequinBout } from './mannequin-bout'
+import { ARMS_NEAR, createArmsAround, solidOf } from './mannequin-near'
 import { kickBlowOf, punchBlowOf, shoveBlowOf } from './mannequin-street-blows'
 import { CHEST_HEIGHT, HEAD_SHARE, createBlowSounds } from './mannequin-blow-sounds'
 import type { StreetBlow } from './mannequin-street'
@@ -581,9 +582,10 @@ type Npc = {
   guard: Float64Array | null
   /** The hand on the place hurt. */
   readonly hand: HurtHand
-  /** Its own blows: the fighting layer the player's body throws with (made at its first), the arm that aims them (`createStrikeArm`, the player's own), the one playing and the last's end. */
+  /** Its own blows: the fighting layer the player's body throws with (made at its first), the arms that aim them (`createFightArms`, the player's own) and keep out of the player, the one playing and the last's end. */
   fight: Fight | null
-  readonly strikeArms: Partial<Record<'L' | 'R', pure.StrikeArm>>
+  readonly arms: pure.FightArms
+  readonly clearance: pure.ArmClearance
   attack: OwnStrike | null
   lastBlow: OwnBlow | null
   /** Seconds the player has been near it in guard, the wait before it strikes first (`leadWaitOf`), the blows thrown so far (the wait's seed), and whether it stepped in for this one. */
@@ -881,7 +883,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     guard: null,
     hand: createHurtHand(skeleton),
     fight: null,
-    strikeArms: {},
+    arms: pure.createFightArms(skeleton),
+    clearance: pure.createArmClearance(skeleton),
     attack: null,
     lastBlow: null,
     lead: 0,
@@ -948,6 +951,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     poseOther(other, 0)
     return other
   }
+  /** The player's body as the arms of the bodies about keep out of it (its arms keep out of theirs: `armsAround`). */
+  const PLAYER_SOLID: pure.ClearanceBody[] = []
+  /** The bodies standing near the player, as its arms keep out of them; none while a staged action has both bodies. */
+  const armsAround = createArmsAround(playerPlace, (visit) => {
+    if (running) return
+    for (const other of others) if (!other.npc?.down) visit(other)
+    for (const other of pair?.bodies ?? []) visit(other)
+  })
   const walkOf = (other: Other): NonNullable<Other['walk']> => {
     if (other.walk) return other.walk
     const animation = options.animationOf(other.skeleton, 'walk')!
@@ -968,7 +979,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     other.shown.set(other.pose)
     if (other.jolt) other.jolt.layer.jolt(other.shown, other.jolt.twist, other.jolt.t)
-    if (layered && other.npc) layerNpc(other, other.npc)
+    if (layered && other.npc) layerNpc(other, other.npc, dt)
     pure.poseSkeleton(other.skeleton, other.shown, other.posed)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
@@ -1000,7 +1011,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     return npc.lowPose
   }
   /** The body's own layers over the track it plays: the guard, its low guard, its own blow, the flinch (or the fold of a blow to the body), the steps of a turn, of backing away or of stepping in, the look, the aimed fist and the hand on the place hurt. */
-  const layerNpc = (other: Other, npc: Npc): void => {
+  const layerNpc = (other: Other, npc: Npc, dt: number): void => {
     const { skeleton, shown } = other
     const reaction = reactions.get(other)
     // the guard: hands up before a blow, half up when wary; while the body answers, its track brings its own and this goes out as the track comes in
@@ -1052,10 +1063,17 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (npc.kicked) npc.kickLayer.lay(shown, npc.kicked.place, kickReactionWeightOf(npc.kicked.t, pure.KICK_REACTION_SECONDS[pure.kickTargetOfPlace(npc.kicked.place)]))
     // toward the player from wherever the guard, a staged track or a step left the head (a guard turns the trunk to the side; added on top, the look went past the player)
     npc.head = pure.applyGazeToward(skeleton, shown, lookWanted(npc.range, npc.gaze.yaw, npc.gaze.pitch))
-    if (npc.attack) aimOwn(other, npc, npc.attack)
+    if (npc.attack) aimOwn(other, npc, npc.attack, dt)
+    else if (npc.fight) npc.arms.settle(shown, npc.fight.weight, dt)
     if (npc.kick) aimOwnKick(other, npc, npc.kick)
     if (npc.hurt && hurtWeight > 0.001) npc.handError = npc.hand.reach(shown, other.posed, other.rest, npc.hurt.place, hurtWeight, guardPoseOf(other, npc))
     else npc.handError = null
+    // its arms (the guard, a blow, the hand on the place hurt) stop on the player that stands against it
+    const me = avatar
+    if (me && !playerDown && (npc.armed > 0.01 || hurtWeight > 0.001 || (npc.fight?.weight ?? 0) > 0) && distanceOf(other) < ARMS_NEAR) {
+      PLAYER_SOLID[0] = solidOf((PLAYER_SOLID[0] ??= { skeleton: me.skeleton, posed: me.drawn, x: 0, y: 0, z: 0, yaw: 0, arms: false }), me.skeleton, me.drawn, me.root.position.x, me.root.position.y, me.root.position.z, me.root.rotation.y, false)
+      npc.clearance.clear(shown, true, other.place, PLAYER_SOLID, 1, npc.attack?.hand ?? 'L', dt)
+    } else npc.clearance.reset()
   }
   const startRun = (other: Other, npc: Npc, id: StepPlanId, as: 'turn' | 'back' | 'advance'): boolean => {
     npc.clips.want(id)
@@ -1170,7 +1188,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       npc.faceBlocked = 0
       npc.lastBody = target
     }
-    npc.strikeArms[fist.hand]?.reset()
+    npc.arms.begin(fist)
     npc.armedUntil = clock + 3
     npc.lead = 0
     npc.stepped = false
@@ -1187,7 +1205,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
    * The arm of `other`'s blow taken from its clip to the player (`createStrikeArm`, the player's own aiming): to the player's face or guard as it is now until `AIM_COMMIT` before the contact,
    * then to where it was. At the contact: the blow lands if the knuckles are within `FIST_TOLERANCE` of the face (or of the guard held up: blocked), else it missed.
    */
-  const aimOwn = (other: Other, npc: Npc, attack: OwnStrike): void => {
+  const aimOwn = (other: Other, npc: Npc, attack: OwnStrike, dt: number): void => {
     const fight = npc.fight
     const timeline = fight?.timeline
     const fist = fight?.fistOf(attack.id)
@@ -1202,21 +1220,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (toContact <= AIM_COMMIT) attack.frozen = true
     }
     const weight = fight.weight * aimWeightOf(timeline.time, times.contact - times.start, times.end - times.start)
-    const arm = (npc.strikeArms[attack.hand] ??= pure.createStrikeArm(other.skeleton, attack.hand))
-    if (weight >= 1e-3) {
-      toFrame(frameOf(other), attack.aim, LOCAL)
-      attack.shortBy = arm.aim(other.shown, true, LOCAL, weight, fist.knuckle)
-    }
+    toFrame(frameOf(other), attack.aim, LOCAL)
+    attack.shortBy = npc.arms.aim(other.shown, true, LOCAL, weight, fight.weight, dt)
     if (!attack.contact) return
     attack.contact = false
-    landOwn(other, npc, attack, arm)
+    landOwn(other, npc, attack)
   }
   /** `other`'s blow at its contact: on the player's guard (blocked), on its face (the room is told: `struck`), or nowhere (missed). */
-  const landOwn = (other: Other, npc: Npc, attack: OwnStrike, arm: pure.StrikeArm): void => {
+  const landOwn = (other: Other, npc: Npc, attack: OwnStrike): void => {
     const me = avatar
     const kind = pure.interaction.strikeKindOf(attack.id)
     if (!me || !kind) return
-    toWorld(frameOf(other), arm.knuckle, KNUCKLE_AT)
+    toWorld(frameOf(other), npc.arms.knuckle, KNUCKLE_AT)
     const offOf = (block: boolean): number => (ownLandingOf(other, attack, block, FACE_AT) ? Math.hypot(KNUCKLE_AT[0]! - FACE_AT[0]!, KNUCKLE_AT[1]! - FACE_AT[1]!, KNUCKLE_AT[2]! - FACE_AT[2]!) : Infinity)
     const onGuard = playerBlocks(other, attack.target) ? offOf(true) : Infinity
     const onFace = offOf(false)
@@ -1236,10 +1251,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       return
     }
     const zone: FightZone = attack.target === 'head' ? 'head' : attack.target
-    blows.landed(attack.id, attack.target === 'head' ? 'head' : 'body', KNUCKLE_AT, forceOf(attack.id), { to: 'player', blocked: outcome === 'blocked' })
+    blows.landed(attack.id, attack.target === 'head' ? 'head' : 'body', KNUCKLE_AT, forceOf(attack.id, npc.arms.room), { to: 'player', blocked: outcome === 'blocked' })
     if (outcome === 'blocked') {
       guarded++
-      playerTakes(other, zone, attack.id, true, attack.hand)
+      playerTakes(other, zone, attack.id, true, attack.hand, npc.arms.room)
       return
     }
     taken++
@@ -1252,10 +1267,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const length = Math.hypot(dx, dy, dz) || 1
     // a blow to the body lands on the stomach or on the ribs of the player's side that faces the fist; one to the stomach folds the body (the first-person view jolts down)
     const place = attack.target === 'head' ? kind.target : pure.bodyBlowPlaceOf(attack.target, facingSideOf(other.place.yaw, attack.hand, me.root.rotation.y))
-    const hit: AvatarHit = { direction: [dx / length, dy / length, dz / length], strength: BLOW_STRENGTH[attack.id] ?? 0.6, place, fold: attack.target === 'stomach' }
+    const hit: AvatarHit = { direction: [dx / length, dy / length, dz / length], strength: (BLOW_STRENGTH[attack.id] ?? 0.6) * pure.shortForceOf(npc.arms.room), place, fold: attack.target === 'stomach' }
     if (options.slot.struck) options.slot.struck(hit)
     else me.hitBy(hit)
-    playerTakes(other, zone, attack.id, false, attack.hand)
+    playerTakes(other, zone, attack.id, false, attack.hand, npc.arms.room)
   }
   /** What `npc` reads of the player's guard now (`GuardRead`) and where its next blow goes. */
   const readOf = (npc: Npc): { readonly guard: pure.GuardLevel | null; readonly faceBlocked: number; readonly next: pure.BlowHeight } => {
@@ -2044,11 +2059,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     toWorld(playerTarget(me).frame, me.drawn.position.subarray(joint * 3, joint * 3 + 3), out)
     return [out[0]!, out[1]!, out[2]!]
   }
-  /** The force of blow `id` (0 to 1): the bout's (`pure.BOUT_MOVES`, by its clip), a kick's by its kind. */
-  const forceOf = (id: string): number => {
+  /** The force of blow `id` (0 to 1): the bout's (`pure.BOUT_MOVES`, by its clip), a kick's by its kind; a blow thrown short, with less than its `room`, lands with less (`pure.shortForceOf`). */
+  const forceOf = (id: string, room = 1): number => {
     const kick = pure.kickOfClip(id)
     if (kick) return KICK_FORCE[kick.kind]
-    return pure.BOUT_MOVES.find((move) => move.clip === id)?.force ?? 0.6
+    return (pure.BOUT_MOVES.find((move) => move.clip === id)?.force ?? 0.6) * pure.shortForceOf(room)
   }
   const zoneOfKick = (target: pure.KickTarget): FightZone => (target === 'trunk' ? 'stomach' : target === 'ribs' ? 'ribs' : 'thigh')
   /** The way from `from` to `to` on the floor, unit (world). */
@@ -2076,10 +2091,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const npcTakes = (other: Other, zone: FightZone, id: string, blocked: boolean, hand?: 'L' | 'R'): void => {
     const npc = other.npc
     fightAt = clock
-    blows.landed(id, zone === 'head' ? 'head' : 'body', strikingPointOf(id, other), forceOf(id), { from: 'player', blocked })
+    blows.landed(id, zone === 'head' ? 'head' : 'body', strikingPointOf(id, other), forceOf(id, avatar?.strikeRoom), { from: 'player', blocked })
     if (!npc || npc.down || npc.vitals.state.knockedOut) return
     if (!npc.fallAsked) askFall(other, npc)
-    if (!npc.vitals.take({ zone, force: forceOf(id), blocked }).knockout) return
+    if (!npc.vitals.take({ zone, force: forceOf(id, avatar?.strikeRoom), blocked }).knockout) return
     knockouts++
     npc.knockedWay = pushOf(id, hand, wayOf(playerPlace(), other.place), other.place.yaw)
     fellNpc(other, npc)
@@ -2304,12 +2319,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }, playerRise.clipIds())
   }
   /** A blow of `from` reached the player (`blocked`: on its guard): its vitals take it; a knockout lays it down. */
-  const playerTakes = (from: Other, zone: FightZone, id: string, blocked: boolean, hand?: 'L' | 'R'): void => {
+  const playerTakes = (from: Other, zone: FightZone, id: string, blocked: boolean, hand?: 'L' | 'R', room = 1): void => {
     fightAt = clock
     if (playerDown || playerVitals.state.knockedOut) return
     askPlayerFall()
     if (blocked) playerVitals.spend('block')
-    if (!playerVitals.take({ zone, force: forceOf(id), blocked }).knockout) return
+    if (!playerVitals.take({ zone, force: forceOf(id, room), blocked }).knockout) return
     playerKnockouts++
     playerKnockedWay = pushOf(id, hand, wayOf(from.place, playerPlace()), avatar?.root.rotation.y ?? 0)
     // the tone goes: the guard drops (its fall's motion lets the arms fall from where they were)
@@ -2641,6 +2656,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     made.onStrikeContact((id) => hit(id))
     // every strike goes at the body in reach: its face (or its guard, when it blocks)
     made.aimStrikes((id, hand) => strikeAimOf(id, hand))
+    // from too near, its arms stop on the bodies about
+    made.keepArmsOut(armsAround)
     // every blow thrown, the key's or the room's own (its punch and its kick): the bodies in reach answer it
     made.onStrike((id, toContact) => struck(id, toContact))
     // the clips the body first walks with, one per frame, before the bodies about are drawn: the first walk never waits for its clip; the rest of its clips (the crouch, the
@@ -3338,7 +3355,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const npc = other.npc
       const me = avatar
       // a body of the pair takes no reaction, but the fist met it (`hits` counted it)
-      if (!npc || !me) return blows.landed(id, 'body', strikingPointOf(id, other), forceOf(id), { from: 'player' })
+      if (!npc || !me) return blows.landed(id, 'body', strikingPointOf(id, other), forceOf(id, avatar?.strikeRoom), { from: 'player' })
       if (lowBlocks(npc, playerStrike!.n)) {
         blocked++
         lowStops++
@@ -3370,7 +3387,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     const staged = stagingOfStrike(id, other)
     // the fist arrived: it sounds even when the reaction is not staged yet (`npcTakes` sounds it otherwise)
-    if (!staged) return blows.landed(id, 'head', strikingPointOf(id, other), forceOf(id), { from: 'player' })
+    if (!staged) return blows.landed(id, 'head', strikingPointOf(id, other), forceOf(id, avatar?.strikeRoom), { from: 'player' })
     // the receiver's own clock puts the contact of the blow at now: it starts at the contact of the duel's strike; a body already reacting blends from the pose it has
     const npc = other.npc
     reactions.set(other, {
