@@ -110,7 +110,7 @@ const ACEITAS = {
   uppercut: { cabeca: ['head'], peito: ['ribsL', 'ribsR', 'stomach'], barriga: ['stomach'] },
 }
 
-const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
+const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area&mira=1' })
 const { page: tab, browser, errors } = opened
 /** @param {(...args: any[]) => any} fn @param {any} [arg] */
 const run = (fn, arg) => tab.evaluate(fn, arg)
@@ -287,7 +287,7 @@ const jogar = async (c) => {
     await idle(3)
     mira = await mirar(c.regiao)
   }
-  const antes = await run(() => ({ distancia: /** @type {any} */ (window).__aceite.distance(), linha: /** @type {any} */ (window).__aceite.aims(), estado: null }))
+  const antes = await run(() => ({ distancia: /** @type {any} */ (window).__aceite.distance(), linha: /** @type {any} */ (window).__aceite.aims(), mostrador: /** @type {HTMLElement | null} */ (document.querySelector('[data-testid="mannequin-aim"]'))?.dataset.region ?? null }))
   await run(() => /** @type {any} */ (window).__aceite.start())
   const lado = /** @type {'L' | 'R'} */ (c.golpe === 'soco2' || c.golpe === 'soco4' ? 'R' : 'L')
   let tocou = false
@@ -351,7 +351,7 @@ try {
     const w = /** @type {any} */ (window)
     document.querySelector('.tr-keys')?.classList.remove('open')
     const canvas = document.querySelector('canvas')
-    for (const element of document.body.querySelectorAll('*')) if (element !== canvas && !element.contains(canvas)) /** @type {HTMLElement} */ (element).style.visibility = 'hidden'
+    for (const element of document.body.querySelectorAll('*')) if (element !== canvas && !element.contains(canvas) && !element.closest('[data-testid="mannequin-aim"]')) /** @type {HTMLElement} */ (element).style.visibility = 'hidden'
     if (w.__testRoom.paused) w.__testRoom.resume()
     w.__testRoom.environment.set({ nightFactor: 0, rain: 0, windX: 0, windZ: 0, windSpeed: 0, gust: 0, wetness: 0 })
     w.__testRoom.bench('mannequin_area').act('play')
