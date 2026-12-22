@@ -1986,7 +1986,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     for (let v = 0; v < position.count; v++) {
       const x = position.getX(v), y = position.getY(v), z = position.getZ(v)
       if (z < S.torso.chest.front * 0.52) continue
-      const vertical = (y - nippleY) / (y < nippleY ? shape.below : shape.above)
+      const peakY = nippleY - preset.drop * shape.below
+      const vertical = (y - peakY) / (y < peakY ? shape.below : shape.above)
       const centre = shape.nippleToMidline + (preset.offset + spacing) * shape.halfBase
       const side = (Math.abs(x) - centre * 0.88) / (shape.halfBase * 0.9)
       const weight = 1 - smooth(Math.hypot(side, vertical))
