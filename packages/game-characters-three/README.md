@@ -95,7 +95,7 @@ The bench starts with `chestProfile: 'auto'` on both the stage and the compariso
 
 The adult-only pelvic details are stylised. The complete mannequin shows the penis and scrotum or the vulva shaped directly on the pelvic skin. The organ and combined levels show the penis and testes or the vaginal canal. Call `mannequin.setLevel('skin', { intimateParts: false })` to hide these details across subsequent levels. Setting it to true restores them. No such details are built below age 18.
 
-Walking and running supply the last two parameters of `mannequin.apply(posed, inhale, bounce, sway)` from the stride phase. Pass zero for both to return to rest. Shape controls change the rendered surface and leave the skeleton, reference measurements and mass unchanged.
+Pass frame time in seconds as the fifth argument to `mannequin.apply(posed, inhale, bounce, sway, frameSeconds)` to let the skin react to changes in the pose. The room also supplies footfall signals for gaits. With a stationary pose the response settles on its own. Pass zero or omit frame time to reset the response when seeking. Explicit bounce and sway are still available to callers. Shape controls change the rendered surface and leave the skeleton, reference measurements and mass unchanged.
 
 ## Geometry
 

@@ -13,6 +13,7 @@ import { createHairGravity } from './hair-gravity'
 import type { HairGravity, HairHang } from './hair-gravity'
 import type { HairStyle } from './hair'
 import { applyAreolaPigment } from './areola'
+import { createSoftTissueAxis } from './soft-tissue'
 import { MANNEQUIN_COLORS, createKit } from './kit'
 import type { MannequinColors, V3 } from './kit'
 import { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'
@@ -59,8 +60,9 @@ export type Mannequin = {
   readonly nodes: ReadonlyMap<string, THREE_NS.Object3D>
   readonly hairAnchors: readonly HairAnchor[]
   readonly layers: ReadingLayersHandle
-  /** Copies the joint transforms of the posed skeleton into the nodes (the only thing that writes them) and refreshes the layers that are on. */
-  apply(posed: pure.PosedSkeleton, inhale?: number, bounce?: number, sway?: number): void
+  /** Copies the pose into the mannequin. Pass frame time in seconds for secondary motion inferred from the pose.
+   * Zero resets that motion when seeking. */
+  apply(posed: pure.PosedSkeleton, inhale?: number, bounce?: number, sway?: number, frameSeconds?: number): void
   /** Eyelids, 0 open to 1 closed. */
   setEyelids(closed: number): void
   setHair(style: HairStyle): void
@@ -2492,6 +2494,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const nodeOf = defs.map((def) => nodes.get(def.id)!)
 
   skinAtRest.skin = restSkinOf(root)
+  let tissueWasTimed = false
+  const tissueVertical = createSoftTissueAxis()
+  const tissueLateral = createSoftTissueAxis()
+  const pelvisOffset = index.get('pelvis')! * 3
+  const chestOffset = index.get('thoracic')! * 3
+  const wristLOffset = index.get('wristL')! * 3
+  const wristROffset = index.get('wristR')! * 3
+
   return {
     root,
     nodes,
@@ -2500,7 +2510,21 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     get hairAnchors() {
       return anchors
     },
-    apply(posed, inhale, bounce = 0, sway = 0) {
+    apply(posed, inhale, bounce = 0, sway = 0, frameSeconds = 0) {
+      if (m.age >= 18 && (frameSeconds > 0 || tissueWasTimed)) {
+        tissueWasTimed = frameSeconds > 0
+        const p = posed.position
+        // Follow the two supporting joints. Arm gestures also transmit a small
+        // share into the trunk, and forward bends contribute to the vertical response.
+        const height = root.position.y + 0.48 * p[pelvisOffset + 1]! + 0.42 * p[chestOffset + 1]!
+          + 0.05 * (p[wristLOffset + 1]! + p[wristROffset + 1]!) - 0.20 * (p[chestOffset + 2]! - p[pelvisOffset + 2]!)
+        const lateral = 0.48 * p[pelvisOffset]! + 0.42 * p[chestOffset]!
+          + 0.05 * (p[wristLOffset]! + p[wristROffset]!)
+        const vertical = tissueVertical(height, frameSeconds)
+        const sideways = tissueLateral(lateral, frameSeconds)
+        if (vertical !== 0) bounce = Math.max(-1, Math.min(1, bounce + vertical))
+        if (sideways !== 0) sway = Math.max(-1, Math.min(1, sway + sideways))
+      }
       // read straight from the posed arrays: passing each number to set() boxed it whenever the call was not inlined
       for (let i = 0; i < count; i++) {
         const node = nodeOf[i]!

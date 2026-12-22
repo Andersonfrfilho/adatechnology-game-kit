@@ -950,9 +950,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     other.mannequin.dispose()
   }
   /** Poses a body from its `pose` (or the rest pose breathing when `pose` was left at rest), at its place; `layered` lays the body's own layers over it (`layerNpc`). */
-  const poseOther = (other: Other, lids: number, layered = false): void => {
+  const poseOther = (other: Other, lids: number, layered = false, dt = 0): void => {
     if (other.npc?.down) {
-      poseDown(other, other.npc, other.npc.down)
+      poseDown(other, other.npc, other.npc.down, dt)
       other.mannequin.setEyelids(Math.max(lids, downLids(other.npc.down)))
       return
     }
@@ -962,7 +962,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     pure.poseSkeleton(other.skeleton, other.shown, other.posed)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
-    other.mannequin.apply(other.posed, inhaleAt(clock + other.breath))
+    other.mannequin.apply(other.posed, inhaleAt(clock + other.breath), 0, 0, dt)
     other.mannequin.setEyelids(lids)
   }
   // ---- the people standing about -----------------------------------------------------------------------------------------------------------------------------------
@@ -1615,7 +1615,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The eyelids of a body down: closed while a knockout lays it out, half open as it gets up. */
   const downLids = (down: Down): number => (down.plan.request.cause !== 'knockout' ? 0 : down.phase === 'rise' ? Math.max(0, 0.6 - down.t * 0.3) : down.phase === 'lie' ? 1 : Math.min(1, down.t * 4))
   /** Draws a body down: its ground clip placed on the floor (`placeGroundFrame`); the first instants blend from the pose it had, standing. */
-  const poseDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>): void => {
+  const poseDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>, dt: number): void => {
     const at = sampleDown(other.skeleton, down, other.shown, down.phase === 'fall' ? down.from : null)
     // a kick taken on the floor: the body curls up or turns its head away, laid over the lying pose
     const kicked = npc.groundKicked
@@ -1627,7 +1627,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
-    other.mannequin.apply(other.posed, inhaleAt(clock + other.breath))
+    other.mannequin.apply(other.posed, inhaleAt(clock + other.breath), 0, 0, dt)
   }
   /** One frame of a body down: it falls (fast: the plan's `rate`), lies the plan's `lie` s, gets up; on its feet it stands where the getting up left it, wary. */
   const stepDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>, dt: number): void => {
@@ -1991,7 +1991,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       other.walkTime += moved / walk.speed
       pure.samplePose(walk.compiled, other.walkTime, other.pose)
     } else other.pose.set(other.rest)
-    poseOther(other, 0)
+    poseOther(other, 0, false, dt)
     return arrived
   }
 
@@ -3463,7 +3463,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const sampled = pure.samplePose(now.staged.compiled[now.otherRole]!, now.at.local, now.other.pose)
     const w = now.at.weight
     for (let k = 0; k < now.other.pose.length; k++) now.other.pose[k] = now.other.rest[k]! + (now.other.pose[k]! - now.other.rest[k]!) * w
-    poseOther(now.other, sampled * w)
+    poseOther(now.other, sampled * w, false, dt)
   }
 
   // ---- the pair that plays on its own ------------------------------------------------------------------------------------------------------------------------------------
@@ -3514,7 +3514,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         }
       }
     }
-    poseOther(other, 0)
+    poseOther(other, 0, false, dt)
     return walker.run !== null || walker.queue.length > 0
   }
   const stepPair = (play: PairPlay, dt: number): void => {
@@ -3528,7 +3528,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         staging.ask(() => undefined)
         play.bodies.forEach((other, i) => {
           other.pose.set(play.walkers[i]!.base)
-          poseOther(other, 0)
+          poseOther(other, 0, false, dt)
         })
         return
       }
@@ -3588,7 +3588,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       other.place = { x: from.x + (to.x - from.x) * w, z: from.z + (to.z - from.z) * w, yaw: from.yaw + yawDelta(from.yaw, to.yaw) * w }
       const lids = pure.samplePose(staged.compiled[role]!, play.at.local, other.pose)
       for (let k = 0; k < other.pose.length; k++) other.pose[k] = base[k]! + (other.pose[k]! - base[k]!) * w
-      poseOther(other, lids * w)
+      poseOther(other, lids * w, false, dt)
     })
   }
 
@@ -3618,7 +3618,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         other.pose[k] = reaction.from[k]! + (track - reaction.from[k]!) * into
       }
       other.lids = lids * out
-      if (!other.npc) poseOther(other, other.lids)
+      if (!other.npc) poseOther(other, other.lids, false, dt)
     }
   }
 
@@ -3728,7 +3728,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     for (const other of others) {
       if (other === running?.other || boutBodies.includes(other)) continue
       if (other.npc) npcStep(other, other.npc, dt, player)
-      poseOther(other, other.lids, true)
+      poseOther(other, other.lids, true, dt)
     }
     facing = running ? running.other : (others[facingIndexOf(player, others.map((other) => other.place))] ?? null)
     showMarker()

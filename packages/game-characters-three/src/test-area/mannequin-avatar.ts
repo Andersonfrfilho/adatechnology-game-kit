@@ -768,7 +768,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           unpinned.z = posed.position[at + 2]!
           pinEase.has = false
         }
-        mannequin.apply(posed, inhaleAt(clock))
+        mannequin.apply(posed, inhaleAt(clock), 0, 0, dt)
         mannequin.setEyelids(laid.lids)
         from.set(pose)
         // the body is where the room has it: the walk's detector of travel starts from here when it gets up, not from where it stood before it lay down
@@ -952,7 +952,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
-      mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35))
+      mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35), dt)
       mannequin.setEyelids(lids)
       if (heldYaw !== null) mannequin.root.rotation.y = heldYaw
       footOnFloor()

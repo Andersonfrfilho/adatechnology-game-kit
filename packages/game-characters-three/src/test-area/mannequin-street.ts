@@ -603,7 +603,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     if (mannequin) {
       mannequin.root.position.set(place[0], 0, place[1])
       mannequin.root.rotation.y = place[2]
-      mannequin.apply(walker.posed, inhaleAt(clock + walker.breath))
+      mannequin.apply(walker.posed, inhaleAt(clock + walker.breath), 0, 0, dt)
     }
     if (walker.gpu && crowd) crowd.set(walker.gpu, walker.posed, walker.place)
     if (mannequin || walker.gpu) drawn++
