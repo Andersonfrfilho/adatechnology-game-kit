@@ -46,6 +46,14 @@ export const RISE_LAST_PUSH: Readonly<Record<MotionGroup, readonly [number, numb
 export const RISE_LEG_CARRY = 0.3
 /** The share of its speed the trunk, the arms and the head carry into a hold and out of it (the settle and the shift of the weight over legs that hold still; 0 a statue). */
 export const RISE_HOLD_CARRY = 0.5
+/**
+ * Up off the seat (the step the buttocks leave the floor in, from sitting): the trunk leans forward ahead of the pelvis leaving the floor, the flexion-momentum phase of a rise from sitting (the trunk
+ * flexes before seat-off: Schenkman 1990), and the head follows the trunk. Seconds the trunk and the arms play ahead of the pelvis around the end of that step, the head `RISE_SEAT_HEAD` less, over
+ * `RISE_SEAT_SPAN` seconds each side (a bump: the clock of a group never runs backwards).
+ */
+export const RISE_SEAT_LEAD = 0.15
+export const RISE_SEAT_HEAD = 0.15
+export const RISE_SEAT_SPAN = 0.3
 /** A posture whose centre of mass is under this height over its lowest point lies on the floor (metres). */
 const LYING = 0.3
 /** A hand or a foot this close to the lowest point of the body is on the floor (metres). */
@@ -56,6 +64,7 @@ const DELAY_RATE = 240
 const partsOf = (names: readonly string[]): number[] => names.map((p) => GROUND_PARTS.indexOf(p as (typeof GROUND_PARTS)[number]))
 const HAND_PARTS = partsOf(['handL', 'fingersL', 'handR', 'fingersR'])
 const FOOT_PARTS = partsOf(['heelL', 'ballL', 'toesL', 'heelR', 'ballR', 'toesR'])
+const SEAT_PARTS = partsOf(['buttockL', 'buttockR'])
 
 /** A rise as a body plays it: the pose at a time of the clip (its own pace) with the groups in sequence, and the time to place the frame at. */
 export type RiseMotion = { readonly duration: number; sample(t: number, pose: Float64Array): number }
@@ -67,9 +76,9 @@ export type RiseMotion = { readonly duration: number; sample(t: number, pose: Fl
 const HANDS_DOWN: ReadonlySet<GroundPostureId> = new Set<GroundPostureId>(['prone_rest', 'all_fours', 'plank', 'shove_seat_hands', 'shove_prop_l', 'shove_prop_r', 'prone_knee_l', 'prone_knee_r', 'seat_slide_r', 'seat_slide_l', 'seat_bend_r', 'seat_bend_l', 'seat_knees_r', 'seat_knees_l', 'seat_lift_r', 'seat_lift_l', 'seat_step_r', 'seat_step_l'])
 
 /** What a posture has on the floor: whether it lies, a hand, and which parts of its feet (a bit each of `FOOT_PARTS`). */
-type Contact = { readonly lying: boolean; readonly hand: boolean; readonly feet: number }
+type Contact = { readonly lying: boolean; readonly hand: boolean; readonly feet: number; readonly seat: boolean }
 /** A step between two keys the body stops at in the clip: its seconds, the key it ends at, what it keeps on the floor all through, whether it is the last push up, whether a foot comes down at its end or is down all through it. */
-type Step = { readonly from: number; readonly to: number; readonly end: number; readonly lying: boolean; readonly hand: boolean; readonly last: boolean; readonly lands: boolean; readonly planted: boolean }
+type Step = { readonly from: number; readonly to: number; readonly end: number; readonly lying: boolean; readonly hand: boolean; readonly last: boolean; readonly lands: boolean; readonly planted: boolean; readonly seatOff: boolean }
 
 /** What a posture of body `skeleton` has on the floor (`Contact`). */
 const contactOf = (skeleton: Skeleton, id: GroundPostureId, cache: Map<GroundPostureId, Contact>): Contact => {
@@ -83,7 +92,7 @@ const contactOf = (skeleton: Skeleton, id: GroundPostureId, cache: Map<GroundPos
   const com = new Float64Array(3)
   centreOfMass(skeleton, posed, com)
   const down = (part: number): boolean => heights[part]! - lowest < DOWN
-  found = { lying: com[1]! - lowest < LYING, hand: HAND_PARTS.some(down) || HANDS_DOWN.has(id), feet: FOOT_PARTS.reduce((bits, part, n) => (down(part) ? bits | (1 << n) : bits), 0) }
+  found = { lying: com[1]! - lowest < LYING, hand: HAND_PARTS.some(down) || HANDS_DOWN.has(id), feet: FOOT_PARTS.reduce((bits, part, n) => (down(part) ? bits | (1 << n) : bits), 0), seat: SEAT_PARTS.some(down) }
   cache.set(id, found)
   return found
 }
@@ -113,6 +122,7 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
       last: animation.keys[end]!.posture === 'stand',
       lands: (b.feet & ~a.feet) !== 0,
       planted: (a.feet & b.feet) !== 0,
+      seatOff: a.seat && !b.seat && !a.lying,
     }
   })
   /** The last push up: the step into standing from a posture that is not standing (not the hold after it), with its windows. */
@@ -204,11 +214,25 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
       return v * end * end * (3 - 2 * end) * laneDelay[lane]!
     })
   })
+  // the trunk ahead of the pelvis off the seat (`RISE_SEAT_LEAD`): a lead taken off the delay, the head a little behind the trunk
+  const seatOffs = steps.filter((step) => step.seatOff).map((step) => step.from)
+  const leadOf = (lane: number): number => {
+    const group = groupOf(lane)
+    return group === 'trunk' ? RISE_SEAT_LEAD : group === 'head' ? RISE_SEAT_LEAD - RISE_SEAT_HEAD : 0
+  }
+  const leadAt = (lane: number, t: number): number => {
+    let lead = 0
+    for (const at of seatOffs) {
+      const u = Math.abs(t - at) / RISE_SEAT_SPAN
+      if (u < 1) lead += leadOf(lane) * Math.cos((u * Math.PI) / 2) ** 2
+    }
+    return lead
+  }
   const delayAt = (lane: number, t: number): number => {
     const x = t * DELAY_RATE
     const i = Math.min(samples - 2, Math.floor(x))
     const table = delays[lane]!
-    return table[i]! + (table[i + 1]! - table[i]!) * (x - i)
+    return table[i]! + (table[i + 1]! - table[i]!) * (x - i) - leadAt(lane, t)
   }
 
   // each slot kept within its range, widened to the keys it goes between (the carry into a hold goes past the posture, never past where the joint can go)
@@ -252,7 +276,7 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
           for (let n = 0; n < slots.length; n++) pose[slots[n]!] = scratch[slots[n]!]!
           continue
         }
-        const at = Math.max(0, time - delayAt(lane, time))
+        const at = Math.min(duration - 1e-6, Math.max(0, time - delayAt(lane, time)))
         if (lane === PELVIS) placeAt = at
         writeAt(at, slots, pose)
       }

@@ -381,7 +381,7 @@ const seatBendTrack = (side: 'l' | 'r'): readonly string[] => {
 const seatRiseToSquat = (side: 'l' | 'r'): readonly GroundClipKey[] => [
   ...seatRiseStart(side),
   key(`seat_knees_${side}`, 0.4, 'both', { anchor: [...strongFoot(side), 'buttockL', 'buttockR'], carried: true }),
-  key(`seat_lift_${side}`, 0.5, 'over', { anchor: ['heelL', 'ballL', 'heelR', 'ballR'], carried: true }),
+  key(`seat_lift_${side}`, 0.5, 'over', { anchor: ['heelL', 'ballL', 'heelR', 'ballR'], dynamic: true }),
 ]
 /** The strong foot, which holds its place from the moment it comes down to standing. */
 const strongFoot = (side: 'l' | 'r'): readonly GroundPart[] => (side === 'l' ? ['heelL', 'ballL'] : ['heelR', 'ballR'])

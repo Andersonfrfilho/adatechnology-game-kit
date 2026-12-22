@@ -81,7 +81,8 @@ describe('a rise moves as a person does', () => {
     expect(stops.length, `${id}: stops at ${stops.join(', ')} s`).toBeLessThanOrEqual(6)
   }, 120000)
 
-  it.each(RISES)('%s: the joints in sequence, not all at once (the head and the arms after the hip)', (id) => {
+  // the rises from the seat are held to their own order below: up off the seat the trunk leads the hip (the flexion-momentum phase), so "the head after the hip" does not hold for them
+  it.each(RISES.filter((id) => !SEATED.includes(id)))('%s: the joints in sequence, not all at once (the head and the arms after the hip)', (id) => {
     const { animation, compiled, frames } = playOf(id)
     const groups = pure.motionGroupSlotsOf(MAN)
     const G = pure.MOTION_GROUPS
@@ -161,5 +162,40 @@ describe('a rise moves as a person does', () => {
     // measured 0.0 degrees both (2026-12-22): the seated sequence played by this layer turns nowhere
     expect(hi - lo, `${id}: the hips' heading, degrees`).toBeLessThan(2)
     expect(tilt, `${id}: the hips' tilt, degrees`).toBeLessThan(2)
+  }, 120000)
+
+  it.each(SEATED)('%s: up off the seat the trunk leans forward before the pelvis leaves the floor, and the head follows the trunk', (id) => {
+    // a rise from sitting: the trunk flexes forward first and its momentum carries the body off the seat (the flexion-momentum phase, before seat-off: Schenkman 1990), the head after it. Played
+    // as the keys were, the seated in-betweens held the trunk back until the last 0.06 s of the step and then the trunk and the pelvis went together (34 degrees and 11 cm in 0.05 s)
+    const { frames } = playOf(id)
+    const J = (name: string): number => MAN.index.get(name)! * 3
+    const seat = frames[0]!.posed.position[J('pelvis') + 1]!
+    const lift = frames.findIndex((f) => f.posed.position[J('pelvis') + 1]! > seat + 0.02)
+    expect(lift, `${id}: the pelvis off the seat`).toBeGreaterThan(0)
+    /** How far back from upright (degrees) the line from `from` to `to` leans, in the body's own forward direction (from the line of the hips). */
+    const backOf = (f: Frame, from: string, to: string): number => {
+      const p = f.posed.position
+      const [rx, rz] = [p[J('hipR')]! - p[J('hipL')]!, p[J('hipR') + 2]! - p[J('hipL') + 2]!]
+      const along = ((p[J(to)]! - p[J(from)]!) * -rz + (p[J(to) + 2]! - p[J(from) + 2]!) * rx) / Math.hypot(rx, rz)
+      return (Math.atan2(along, p[J(to) + 1]! - p[J(from) + 1]!) * 180) / Math.PI
+    }
+    /** When a line starts forward for the push: the last time it is at its farthest back in the second before the seat-off. */
+    const startOf = (from: string, to: string): number => {
+      let best = lift
+      for (let i = lift; i >= 0 && frames[i]!.t > frames[lift]!.t - 1; i--) if (backOf(frames[i]!, from, to) > backOf(frames[best]!, from, to)) best = i
+      return frames[best]!.t
+    }
+    const trunk = startOf('pelvis', 'neck')
+    /** When a line has gone half its way forward from where it was at the trunk's start to 0.4 s past the seat-off. */
+    const halfOf = (from: string, to: string): number => {
+      const a = frames.findIndex((f) => f.t >= trunk)
+      const b = Math.min(frames.length - 1, frames.findIndex((f) => f.t >= frames[lift]!.t + 0.4))
+      const [start, end] = [backOf(frames[a]!, from, to), backOf(frames[b]!, from, to)]
+      for (let i = a; i <= b; i++) if ((backOf(frames[i]!, from, to) - start) / (end - start) >= 0.5) return frames[i]!.t
+      return frames[b]!.t
+    }
+    // measured (2026-12-22, adult man): the trunk 0.2 s before the seat-off, the head half way forward 0.05 s after the trunk
+    expect(frames[lift]!.t - trunk, `${id}: the trunk forward before the seat-off, s`).toBeGreaterThan(0.1)
+    expect(halfOf('neck', 'head') - halfOf('pelvis', 'neck'), `${id}: the head after the trunk, s`).toBeGreaterThan(0.03)
   }, 120000)
 })
