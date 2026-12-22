@@ -87,7 +87,7 @@ export function createBlasts(ctx: PhysicsContext, hooks: BlastHooks): Blasts {
     let falloff = 0
     for (let b = 0; b < blasts.length; b++) {
       const blast = blasts[b]!
-      const shove = blastShove({ point: blast.point as [number, number, number], energy: blast.energy, radius: blast.radius, reach: reaches?.[b] ?? 1 }, { position, mass: store.mass[i]! }, options.shove)
+      const shove = blastShove({ point: blast.point as [number, number, number], energy: blast.energy, radius: blast.radius, reach: reaches?.[b] ?? 1 }, { position, mass: store.mass[i]!, ground: store.y[i]! }, options.shove)
       if (!shove) continue
       vx += shove.speed * shove.direction[0]
       vy += shove.speed * shove.direction[1]

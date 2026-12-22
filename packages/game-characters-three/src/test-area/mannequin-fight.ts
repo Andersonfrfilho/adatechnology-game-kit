@@ -1,9 +1,11 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
+import { opensAtOf } from '@adatechnology/game-player'
 
 /**
  * The fighting layer of the player's body in the play mode of the mannequin area: a strike (keys 1 to 5: the duel's strikes) is thrown at once, in the air, from whatever the body is
- * doing; after it the body stays in the fighting guard for a few seconds, then eases back to the rest or the walk. A press after the contact of a strike starts the next one at once
- * (a short cross-fade from the pose it has), a press before it waits for the contact (one slot). The layer is a pose and a per-slot mask: the trunk, the neck, the head, the
+ * doing; after it the body stays in the fighting guard for a few seconds, then eases back to the rest or the walk. A press once the strike playing opens its window (`opensAtOf` of
+ * game-player, the rule the room's clicks follow: its contact) starts the next one at once, from that one's drive (the set-up from the guard is skipped: the hips turn out of the
+ * blow coming back), with a short cross-fade from the pose it has; a press before it waits for the window (one slot). The layer is a pose and a per-slot mask: the trunk, the neck, the head, the
  * clavicles and the arms always take it, the pelvis and the legs only while the body stands still (walking, the legs keep the gait).
  */
 
@@ -25,8 +27,11 @@ export const GUARD_HOLD = 3
 export const GUARD_RELEASE = 0.15
 /** Seconds to blend into a strike from whatever the body does (the rest, the walk, the guard). */
 export const FIGHT_BLEND_IN = 0.08
-/** Seconds to blend from one strike into the next, pressed after the first one's contact: its fist is out, so the way back to the guard is the way the retraction takes (the measured 0.12 to 0.21 s of the strikes). */
-export const FIGHT_BLEND_CHAIN = 0.2
+/**
+ * Seconds to blend from one strike into the next, thrown in the first one's window (its contact) from its drive: the fist of the first comes back within the measured retraction
+ * (0.12 to 0.21 s) while the hips turn for the next, and the blend is over before the next one's throw (its fastest step stays the strike's own).
+ */
+export const FIGHT_BLEND_CHAIN = 0.15
 /** Seconds to ease out of the guard back to the rest or the walk. */
 export const FIGHT_BLEND_OUT = 0.4
 /** Seconds the legs take to pass between the gait (walking) and the fight pose (standing still). */
@@ -34,8 +39,11 @@ export const LEGS_BLEND = 0.15
 
 export type FightState = 'off' | 'guard' | 'strike'
 
-/** Where a strike clip's own clock is: it starts at its `setup` key (the guard before it is the idle), makes contact at `contact` and ends on the guard at the clip's end. */
-export type StrikeTimes = { readonly start: number; readonly contact: number; readonly end: number }
+/**
+ * Where a strike clip's own clock is: it starts at its `setup` key (the guard before it is the idle), turns the hips at `drive` (the `setup` key's for a clip without one: a kick),
+ * makes contact at `contact` and ends on the guard at the clip's end. A strike chained from the one before starts at its `drive`.
+ */
+export type StrikeTimes = { readonly start: number; readonly drive: number; readonly contact: number; readonly end: number }
 
 export const strikeTimesOf = (animation: { readonly id: string; readonly duration: number; readonly keys: readonly { readonly t: number; readonly label?: string }[]; readonly events?: readonly { readonly t: number; readonly type: string }[] }): StrikeTimes => {
   const at = (label: string): number => {
@@ -47,14 +55,18 @@ export const strikeTimesOf = (animation: { readonly id: string; readonly duratio
   const impact = animation.events?.find((event) => event.type === 'impact')
   const contact = animation.keys.some((entry) => entry.label === 'contact') ? at('contact') : impact?.t
   if (contact === undefined) throw new Error(`strikeTimesOf: ${animation.id} has no contact key or impact event`)
-  return { start: at('setup'), contact, end: animation.duration }
+  const start = at('setup')
+  return { start, drive: animation.keys.find((entry) => entry.label === 'drive')?.t ?? start, contact, end: animation.duration }
 }
 
-/** The seconds, from the start of a blow's clip, of its stroke, its impact and its recovery (`BlowPhases` of the room): the keys labelled `throw` or `strike`, the contact, and `retraction` or `recover`. */
-export const blowPhasesOf = (animation: Parameters<typeof strikeTimesOf>[0]): { readonly strike: number; readonly impact: number; readonly recover: number } => {
+/**
+ * The seconds, from the start of a blow's clip, of its stroke, its impact, its recovery and its end back on the guard (`BlowPhases` of the room): the keys labelled `throw` or `strike`, the
+ * contact, `retraction` or `recover`, and the clip's end.
+ */
+export const blowPhasesOf = (animation: Parameters<typeof strikeTimesOf>[0]): { readonly strike: number; readonly impact: number; readonly recover: number; readonly end: number } => {
   const times = strikeTimesOf(animation)
   const labelled = (...labels: string[]): number => animation.keys.find((entry) => entry.label !== undefined && labels.includes(entry.label))?.t ?? times.contact
-  return { strike: labelled('throw', 'strike') - times.start, impact: times.contact - times.start, recover: labelled('retraction', 'recover') - times.start }
+  return { strike: labelled('throw', 'strike') - times.start, impact: times.contact - times.start, recover: labelled('retraction', 'recover') - times.start, end: times.end - times.start }
 }
 
 const LEG_BASES: ReadonlySet<string> = new Set(['pelvis', 'hip', 'knee', 'ankle', 'toes'])
@@ -177,8 +189,8 @@ export type Fight = {
    * kick plays, its contact is past, or `id`'s clip is not there.
    */
   morph(id: string): boolean
-  /** The stroke, impact and recovery seconds of move `id` from its start (`blowPhasesOf`), or null for an id that is not thrown here or whose clip is missing. */
-  phasesOf(id: string): { readonly strike: number; readonly impact: number; readonly recover: number } | null
+  /** The stroke, impact, recovery and end seconds of move `id` from its start (`blowPhasesOf`), or null for an id that is not thrown here or whose clip is missing. */
+  phasesOf(id: string): ReturnType<typeof blowPhasesOf> | null
   /**
    * Holds the guard up (`on`) for as long as it is held, from whatever the body does (a strike playing ends on it); let go, it eases back after `GUARD_RELEASE` s. The player's guard
    * on the right button with bare hands.
@@ -259,18 +271,33 @@ export const createFight = (options: FightOptions): Fight => {
   let started = 0
   let contacts = 0
   let guarding = false
+  /** The strike a chained one blends from, still playing its way back (its own arc back to the guard, not a straight line from the pose it had), and its clock; null otherwise. */
+  let prev: pure.CompiledSequence | null = null
+  let prevAt = 0
+  let prevEnd = 0
 
+  /** The second of the strike playing (on its own clock, from its `setup`) its window opens at: the next one may start. */
+  const opens = (): number => opensAtOf(times!.contact - times!.start, times!.end - times!.start)
   const begin = (id: string): void => {
     const made = compiledOf(id)!
+    // thrown in the window of the one playing, it starts from its drive: the hips turn out of the blow coming back, not from a set-up in the guard
+    const chained = state === 'strike'
     // from whatever the body does: the layer's own pose when it is on, else the weight's rise does the blending
     if (raw > 0.001) {
       from.set(pose)
+      // chained from a strike fully its own (no blend left in it), the blend is from that strike going on with its retraction: the hand that struck goes back the clip's way
+      prev = chained && fade >= 1 && clip && times ? clip : null
+      prevAt = times ? times.start + time : 0
+      prevEnd = times ? times.end : 0
       fade = 0
       fadeLength = state === 'strike' ? FIGHT_BLEND_CHAIN : FIGHT_BLEND_IN
-    } else fade = 1
+    } else {
+      fade = 1
+      prev = null
+    }
     clip = made
     times = strikeTimesOf(made.sequence)
-    time = 0
+    time = chained ? times.drive - times.start : 0
     contacted = false
     buffered = null
     leaving = false
@@ -283,6 +310,7 @@ export const createFight = (options: FightOptions): Fight => {
       const t = state === 'strike' ? times!.start + Math.min(time, times!.end - times!.start - 1e-6) : time
       pure.samplePose(clip, t, target)
     }
+    if (prev) pure.samplePose(prev, Math.min(prevAt, prevEnd - 1e-6), from)
     const w = smoothstep(fade)
     for (let k = 0; k < pose.length; k++) pose[k] = from[k]! + (target[k]! - from[k]!) * w
   }
@@ -309,13 +337,13 @@ export const createFight = (options: FightOptions): Fight => {
       const made = isFightMove(id) ? compiledOf(id) : null
       if (!made || !compiledOf(GUARD_CLIP)) return null
       const own = strikeTimesOf(made.sequence)
-      const toContact = own.contact - own.start
-      if (state === 'strike' && !contacted) {
+      if (state === 'strike' && (!contacted || time < opens())) {
         buffered = id
-        return times!.contact - times!.start - time + toContact
+        return opens() - time + own.contact - own.drive
       }
+      const chained = state === 'strike'
       begin(id)
-      return toContact
+      return own.contact - (chained ? own.drive : own.start)
     },
     step(dt, walking) {
       // a kick is thrown with the legs: they are the layer's even while the body walks
@@ -325,7 +353,9 @@ export const createFight = (options: FightOptions): Fight => {
       for (let k = 0; k < mask.length; k++) mask[k] = legs[k] ? legsShare : 1
       if (state === 'off') return
       time += dt
+      prevAt += dt
       fade = Math.min(1, fade + dt / fadeLength)
+      if (fade >= 1) prev = null
       raw = Math.min(1, Math.max(0, raw + (leaving ? -dt / FIGHT_BLEND_OUT : dt / FIGHT_BLEND_IN)))
       if (state === 'strike') {
         if (!contacted && time >= times!.contact - times!.start) {
@@ -333,7 +363,7 @@ export const createFight = (options: FightOptions): Fight => {
           contacts++
           options.onContact?.(strike!)
         }
-        if (buffered && contacted) begin(buffered)
+        if (buffered && contacted && time >= opens()) begin(buffered)
         else if (time >= times!.end - times!.start) {
           // the strike ends on the guard, which is where the guard idle begins
           state = 'guard'

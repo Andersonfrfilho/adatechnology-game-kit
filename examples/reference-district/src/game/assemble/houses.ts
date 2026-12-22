@@ -146,6 +146,27 @@ export type HousesParams = {
 const NIGHT_ROOM_LIGHTS = 4
 const NIGHT_OUTSIDE_LIGHTS = 2
 
+type Focus = { readonly x: number; readonly y: number; readonly z: number }
+type HousesUpdateParams = {
+  readonly houses: readonly { update(dt: number, time: number): void }[]
+  readonly plan: (focus: Focus) => void
+  readonly rooms: ((focus: Focus) => void) | undefined
+}
+
+/** The per-frame step of the houses, called once a frame (`main.ts`): the LOD replans every `PLAN_EVERY_SECONDS` of game time, the houses animate by `dt`, the night rooms read the focus. No allocation per frame. */
+export function createHousesUpdate({ houses, plan, rooms }: HousesUpdateParams): Houses['update'] {
+  let sincePlan = PLAN_EVERY_SECONDS
+  return (dt, time, focus) => {
+    sincePlan += dt
+    if (sincePlan >= PLAN_EVERY_SECONDS) {
+      sincePlan = 0
+      plan(focus)
+    }
+    for (const house of houses) house.update(dt, time)
+    rooms?.(focus)
+  }
+}
+
 export function createHouses({ THREE, world, scene, lots, isNight }: HousesParams): Houses {
   // made once the houses stand (it reads their placed walls); a door that opens before then has nothing to tell yet
   const route: { obstacles?: HouseNavObstacles } = {}
@@ -180,7 +201,6 @@ export function createHouses({ THREE, world, scene, lots, isNight }: HousesParam
   const stopHouseLights = houseLights
     ? world.frame.add(() => houseLights.update(houseObjects, world.view.camera.position), { phase: 'present', order: 20, id: 'district.house-lights' })
     : undefined
-  let sincePlan = PLAN_EVERY_SECONDS
   // at night the rooms whose lamps are on (and whose grid is up) light their windows through a few slots of the world's light budget, near the camera
   const rooms = isNight === true ? renderer.lighting({ scene, n: NIGHT_ROOM_LIGHTS, shadows: 0, external: NIGHT_OUTSIDE_LIGHTS, budget: world.lights }) : undefined
   return {
@@ -193,15 +213,11 @@ export function createHouses({ THREE, world, scene, lots, isNight }: HousesParam
     setLotWater(lot, on) {
       return setLotWater({ list, lot, on })
     },
-    update(dt, time, focus) {
-      sincePlan += dt
-      if (sincePlan >= PLAN_EVERY_SECONDS) {
-        sincePlan = 0
-        planLod(list.map((placed) => placed.house), focus, HOUSE_DRAW_CALL_BUDGET)
-      }
-      for (const placed of list) placed.house.update(dt, time)
-      rooms?.update(list.map((placed) => placed.house), { x: focus.x, y: focus.y, z: focus.z })
-    },
+    update: createHousesUpdate({
+      houses: houseObjects,
+      plan: (focus) => planLod(houseObjects, focus, HOUSE_DRAW_CALL_BUDGET),
+      rooms: rooms ? (focus) => rooms.update(houseObjects, focus) : undefined,
+    }),
     dispose() {
       stopHouseLights?.()
       navObstacles.dispose()

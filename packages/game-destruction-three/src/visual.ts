@@ -1010,16 +1010,22 @@ export class Visuals {
    */
   private tubeStand: { readonly mesh: Mesh; readonly geometry: THREE_NS.BufferGeometry; readonly idle: THREE_NS.Material; readonly inverse: THREE_NS.Matrix4; readonly lift: THREE_NS.Matrix4; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3 } | null = null
 
-  private standOf(): NonNullable<Visuals['tubeStand']> {
-    if (this.tubeStand) return this.tubeStand
+  /** The stand-in of a ray on its own (`raycastTubeAsked`), apart from the one a mark's read is held on (`markRead`): a ray met between two marks of a batch (`traceMeshes`) empties its own, not the read. */
+  private rayStand: Visuals['tubeStand'] = null
+
+  private standOf(own = false): NonNullable<Visuals['tubeStand']> {
+    const held = own ? this.rayStand : this.tubeStand
+    if (held) return held
     const THREE = this.THREE
     const geometry = new THREE.BufferGeometry()
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity)
     const idle = new THREE.MeshBasicMaterial()
     const mesh = new THREE.Mesh(geometry, idle)
     mesh.matrixAutoUpdate = false
-    this.tubeStand = { mesh, geometry, idle, inverse: new THREE.Matrix4(), lift: new THREE.Matrix4(), from: new THREE.Vector3(), to: new THREE.Vector3() }
-    return this.tubeStand
+    const made = { mesh, geometry, idle, inverse: new THREE.Matrix4(), lift: new THREE.Matrix4(), from: new THREE.Vector3(), to: new THREE.Vector3() }
+    if (own) this.rayStand = made
+    else this.tubeStand = made
+    return made
   }
 
   /**
@@ -1030,7 +1036,7 @@ export class Visuals {
    * once, by the worker or its queue (CLAUDE.md §14), not again here for every round of a burst.
    */
   private raycastTubeAsked(mv: MeshVis, raycaster: THREE_NS.Raycaster, hits: THREE_NS.Intersection[], tube: TubeData = mv.pendingTube!): void {
-    const t = this.standOf()
+    const t = this.standOf(true)
     const mesh = mv.mesh
     const ray = raycaster.ray
     t.inverse.copy(mesh.matrixWorld).invert()

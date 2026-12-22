@@ -64,10 +64,14 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_NOCAUTE) await import('./no
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_EMPURRAO) await import('./empurrao.mjs')
 // bumps on a street of walkers (the flow from above with 10 and 30, two shoulders brushing, the player running into a walker in both cameras, the one bumped looking) and the cost of 10/30/60: .omc/esbarroes
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ESBARROES) await import('./esbarroes.mjs')
+// the player's punch, kick, sweep and shove on the walkers of the street (the reaction, the fall, back in the flow; first and third person): .omc/golpes-rua
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GOLPES_RUA) await import('./golpes-rua.mjs')
 // the shoulder bump (two bodies twisting chest and head, arms by the body, light and medium, close third person; the three things done after it; the player bumping in both cameras): .omc/esbarrao-ombro
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ESBARRAO_OMBRO) await import('./esbarrao-ombro.mjs')
 // lying down with C twice, crawling, getting up, the dive and a shove from behind ending prone (first, third person and side): .omc/chao-c-duplo
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_DEITAR) await import('./deitar.mjs')
+// the arms of the player's body while the view looks down, level and up (they go on hanging, the trunk bows alone), standing and walking, both cameras: .omc/olhar-baixo
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_OLHAR_BAIXO) await import('./olhar-baixo.mjs')
 // the free walk in third person (Shift+S turns and runs to the camera) and the camera recentred behind the body: shots/terceira-livre
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_TERCEIRA_LIVRE) await import('./terceira-livre.mjs')
 // the planted foot of the side step and the side run (stage, close, and the play mode with and without the guard, first and third person), the child's roll and guard: shots/pe-apoio
@@ -94,6 +98,8 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_BODY_VIEWS) await import('.
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_SIDE) await import('./side.mjs')
 // right-handed and left-handed fighters: the guards side by side, the blows and the kicks of each, a bout of a left-handed against a right-handed fighter (prints, CLAUDE.md §5)
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_CANHOTO) await import('./canhoto.mjs')
+// the player's combo from clicks in a row (jab, cross, hook, uppercut), close frames at each seam, right- and left-handed, first and third person, in .omc/combo-jogador/shots
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_COMBO) await import('./combo.mjs')
 // the weak points of the fight (defence by reading, early dodge, aim cone, pain hand, roundhouse hip, pivot pelvis), first and third person, in .omc/pontos-fracos
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_PONTOS_FRACOS) await import('./pontos-fracos.mjs')
 // the street crowd drawn on the GPU (baked skinning, instanced bones): the step time and draw calls by crowd size, in .omc/hordas-gpu
