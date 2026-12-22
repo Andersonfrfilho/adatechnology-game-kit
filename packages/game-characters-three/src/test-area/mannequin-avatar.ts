@@ -3,6 +3,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { createHeadHider } from '../player/head-hiding'
 import { FIGHT_MOVES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import { createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
+import { createHeadElevation } from './mannequin-head-elevation'
 import type { Fight } from './mannequin-fight'
 import type { ProneView } from './mannequin-prone'
 import type { Mannequin } from '../mannequin'
@@ -258,6 +259,8 @@ export type MannequinAvatar = {
   readonly skeleton: pure.Skeleton
   update(dt: number, state: MannequinAvatarState): void
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /** The elevation the head faces, radians from the level (`RoomAvatar.headElevation`). */
+  headElevation(): number
   setView(mode: 'first' | 'third', camera: THREE_NS.Object3D | null): void
   footfall(): 'left' | 'right' | null
   /** Draws its own arms in the first-person view (`RoomAvatar.ownArms`): the room hides the page's first-person arms while it is worn. */
@@ -414,6 +417,7 @@ export const PLAYER_GAITS = {
 
 export const createMannequinAvatar = (options: MannequinAvatarOptions): MannequinAvatar => {
   const { skeleton, mannequin } = options
+  const headElevation = createHeadElevation(options.THREE, mannequin)
   const compiledClips = new Map<string, pure.CompiledSequence>()
   const speeds: Record<keyof GaitSpeeds, number> = { walk: 1, run: 2.4, crouch_walk: 0.6, crouch_run: 1.3 }
   /** The metres a cycle of each sideways clip takes the body (its natural speed times its duration). */
@@ -956,6 +960,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (heldYaw !== null) mannequin.root.rotation.y = heldYaw
       footOnFloor()
     },
+    headElevation,
     eye(out) {
       const at = out ?? new options.THREE.Vector3()
       const left = mannequin.nodes.get('eyeL')!

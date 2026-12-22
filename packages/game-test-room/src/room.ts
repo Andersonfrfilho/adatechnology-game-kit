@@ -614,6 +614,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       return gaits && bodyHeading?.()?.free && cameraMode === 'third' ? { walk: gaits.walk, run: gaits.run, crouchWalk: gaits.crouchWalk } : gaits
     },
     proneOf: () => avatar?.prone?.() ?? null,
+    headElevationOf: () => avatar?.headElevation?.() ?? null,
     crouchKeys: options.crouch?.keys, afterView: () => placeEye(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
     onSlam: (event) => slamPlayer(event),
     onFeet: (event) => {

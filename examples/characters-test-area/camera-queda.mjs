@@ -39,8 +39,11 @@ const MOMENTS = [0.15, 0.4, 1.0]
 /** Seconds of the fall read (the fall, the lie and the start of the rise). */
 const SECONDS = 4
 
-const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
-const { page: tab } = opened
+const open = () => openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
+/** @type {Awaited<ReturnType<typeof open>>} */
+let opened
+/** @type {Awaited<ReturnType<typeof open>>['page']} */
+let tab
 /** @param {(...args: any[]) => any} fn @param {any} [arg] */
 const run = (fn, arg) => tab.evaluate(fn, arg)
 const wait = (/** @type {number} */ ms) => tab.waitForTimeout(ms)
@@ -59,55 +62,59 @@ const until = (test, timeout = 60000) =>
 /** @type {Record<string, { frames: number, maxTurn60: number, maxTurnRaw: number, maxPitch: number, minPitch: number, endPitch: number }>} */
 const summary = {}
 try {
-  await run(() => {
-    const w = /** @type {any} */ (window)
-    const canvas = document.querySelector('canvas')
-    const app = document.getElementById('app')
-    if (app) for (const element of app.querySelectorAll('*')) if (element !== canvas && !element.contains(canvas)) /** @type {HTMLElement} */ (element).style.visibility = 'hidden'
-    if (w.__testRoom.paused) w.__testRoom.resume()
-    w.__testRoom.environment.set({ nightFactor: 0, rain: 0, windX: 0, windZ: 0, windSpeed: 0, gust: 0, wetness: 0 })
-    const clock = { t: 0, last: performance.now(), frames: 0 }
-    w.__roomClock = clock
-    // what the first-person camera did each frame: time (s of room time), pitch and yaw (degrees, YXZ), eye height, the quaternion
-    /** @type {{ phase: string | null, t: number, pitch: number, yaw: number, y: number, q: number[] }[]} */
-    const frames = []
-    w.__frames = frames
-    w.__recording = false
-    const tick = () => {
-      const at = performance.now()
-      if (!w.__testRoom.paused) clock.t += Math.min(0.05, (at - clock.last) / 1000)
-      clock.last = at
-      clock.frames++
-      if (w.__recording) {
-        const cam = w.__testRoom.camera
-        cam.updateMatrixWorld(true)
-        // the camera may hang from a rig: its world pose is what is drawn
+  for (const fall of CASES) {
+    if (only && fall.id !== only) continue
+    // each fall on a fresh page: a fall that ends face down leaves the player lying
+    opened = await open()
+    tab = opened.page
+    await run(() => {
+      const w = /** @type {any} */ (window)
+      const canvas = document.querySelector('canvas')
+      const app = document.getElementById('app')
+      if (app) for (const element of app.querySelectorAll('*')) if (element !== canvas && !element.contains(canvas)) /** @type {HTMLElement} */ (element).style.visibility = 'hidden'
+      if (w.__testRoom.paused) w.__testRoom.resume()
+      w.__testRoom.environment.set({ nightFactor: 0, rain: 0, windX: 0, windZ: 0, windSpeed: 0, gust: 0, wetness: 0 })
+      const clock = { t: 0, last: performance.now(), frames: 0 }
+      w.__roomClock = clock
+      // what the first-person camera did each frame: time (s of room time), pitch and yaw (degrees, YXZ), eye height, the quaternion
+      /** @type {{ phase: string | null, t: number, pitch: number, yaw: number, y: number, head: number, q: number[] }[]} */
+      const frames = []
+      w.__frames = frames
+      w.__recording = false
+      const tick = () => {
+        const at = performance.now()
+        if (!w.__testRoom.paused) clock.t += Math.min(0.05, (at - clock.last) / 1000)
+        clock.last = at
+        clock.frames++
+        requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+      // what is drawn: the camera the scene is rendered with, read as each frame is drawn (the first pass of a frame is the main view)
+      let drawn = -1
+      w.__testRoom.scene.onBeforeRender = (/** @type {unknown} */ _renderer, /** @type {unknown} */ _scene, /** @type {any} */ cam) => {
+        if (!w.__recording || drawn === clock.frames) return
+        drawn = clock.frames
         const q = cam.getWorldQuaternion(cam.quaternion.clone())
         const pos = cam.getWorldPosition(cam.position.clone())
         const e = new (cam.rotation.constructor)().setFromQuaternion(q, 'YXZ')
-        frames.push({ phase: w.__mannequin.play.playerDown, t: clock.t, pitch: (e.x * 180) / Math.PI, yaw: (e.y * 180) / Math.PI, y: pos.y, q: [q.x, q.y, q.z, q.w] })
+        frames.push({ phase: w.__mannequin.play.playerDown, t: clock.t, pitch: (e.x * 180) / Math.PI, yaw: (e.y * 180) / Math.PI, y: pos.y, head: (w.__testRoom.avatar?.headElevation?.() ?? 0) * 180 / Math.PI, q: [q.x, q.y, q.z, q.w] })
       }
-      requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  })
-  await wait(1500)
-  await run(() => /** @type {any} */ (window).__testRoom.bench('mannequin_area').act('play'))
-  await run(async () => {
-    const play = /** @type {any} */ (window).__mannequin.play
-    for (let i = 0; i < 600 && play.status.includes('montando'); i++) await new Promise((resolve) => setTimeout(resolve, 50))
-    await play.ready()
-  })
-  await run(() => /** @type {any} */ (window).__testRoom.setCameraMode('first'))
-  for (const fall of CASES) {
-    if (only && fall.id !== only) continue
+    })
+    await wait(1500)
+    await run(() => /** @type {any} */ (window).__testRoom.bench('mannequin_area').act('play'))
+    await run(async () => {
+      const play = /** @type {any} */ (window).__mannequin.play
+      for (let i = 0; i < 600 && play.status.includes('montando'); i++) await new Promise((resolve) => setTimeout(resolve, 50))
+      await play.ready()
+    })
+    await run(() => /** @type {any} */ (window).__testRoom.setCameraMode('first'))
     // a first step: the room's controller lays the first-person view by the body only once it has taken input
+    // held until the camera left the view the area opened on (a slow machine may draw no step within a fixed wait)
+    const openedAt = await run(() => /** @type {any} */ (window).__testRoom.camera.position.y)
     await tab.keyboard.down('KeyW')
-    await wait(250)
+    await until(new Function('w', `return Math.abs(w.__testRoom.camera.position.y - ${openedAt}) > 0.02`), 60000)
     await tab.keyboard.up('KeyW')
     await wait(800)
-    // up and still before the next fall
-    await until((w) => !w.__mannequin.play.playerDown && w.__mannequin.play.prone?.stance?.active !== true, 90000)
     await run(() => {
       const w = /** @type {any} */ (window)
       w.__frames.length = 0
@@ -139,7 +146,7 @@ try {
     }
     await run((target) => void (/** @type {any} */ (window).__target = target), start + SECONDS)
     await until((w) => w.__roomClock.t >= w.__target, 90000)
-    /** @type {{ phase: string | null, t: number, pitch: number, yaw: number, y: number, q: number[] }[]} */
+    /** @type {{ phase: string | null, t: number, pitch: number, yaw: number, y: number, head: number, q: number[] }[]} */
     const frames = await run(() => {
       const w = /** @type {any} */ (window)
       w.__recording = false
@@ -158,15 +165,16 @@ try {
       }
       maxTurnRaw = Math.max(maxTurnRaw, turn)
       maxTurn60 = Math.max(maxTurn60, turn60)
-      return { phase: f.phase, t: +(f.t - start).toFixed(3), pitch: +f.pitch.toFixed(2), yaw: +f.yaw.toFixed(2), eye: +f.y.toFixed(3), turn: +turn.toFixed(2), turn60: +turn60.toFixed(2) }
+      return { phase: f.phase, t: +(f.t - start).toFixed(3), pitch: +f.pitch.toFixed(2), yaw: +f.yaw.toFixed(2), eye: +f.y.toFixed(3), head: +f.head.toFixed(1), turn: +turn.toFixed(2), turn60: +turn60.toFixed(2) }
     })
     const pitches = rows.map((r) => r.pitch)
     summary[fall.id] = { frames: rows.length, maxTurn60: +maxTurn60.toFixed(2), maxTurnRaw: +maxTurnRaw.toFixed(2), maxPitch: Math.max(...pitches), minPitch: Math.min(...pitches), endPitch: pitches[pitches.length - 1] ?? 0 }
     writeFileSync(join(out, `${fall.id}.json`), `${JSON.stringify(rows)}\n`)
     console.log(`camera-queda: ${fall.id} ${JSON.stringify(summary[fall.id])}`)
+    if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)
+    await opened.browser.close()
   }
-  if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)
   writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`)
 } finally {
-  await opened.browser.close()
+  await opened?.browser.close()
 }

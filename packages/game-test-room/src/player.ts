@@ -5,6 +5,7 @@ import type { Vec3 } from '@adatechnology/game-destruction'
 import type { BodyId, PhysicsServices } from '@adatechnology/game-physics'
 import type { Scheduler } from '@adatechnology/game-runtime'
 
+import { createFallView } from './fall-view'
 import { directionFactorOf } from './avatar'
 import type { RoomAvatarGaits, RoomAvatarProne } from './avatar'
 import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED } from './locomotion'
@@ -61,6 +62,8 @@ export interface PlayerOptions {
   gaitsOf?: () => RoomAvatarGaits | null
   /** The body lies face down (`RoomAvatar.prone`), asked every step: the speed it crawls at and the eye's height over the feet, or null on its feet. */
   proneOf?: () => RoomAvatarProne | null
+  /** The elevation of the body's head (`RoomAvatar.headElevation`): a fall turns the view where it faces. */
+  headElevationOf?: () => number | null
   /** `KeyboardEvent.code`s that crouch (default `['KeyC']`): a tap stays crouched until the next tap, a longer press crouches while held. Ctrl is not one by default: Ctrl+W closes the tab and no page can stop it. */
   crouchKeys?: readonly string[]
   /** Height of the ground the player walks on (a crater, a heap). Default flat at 0. */
@@ -211,12 +214,8 @@ const RUN = 6.2
 const LOOK = 0.0022
 /** How far the view pitches up or down when no body limits it, radians. */
 const PITCH_LIMIT = 1.5
-/** Height of the eye (m above the floor) of a body lying on its back, where the view turns up to (radians above the level), and how far it rolls to one side. */
+/** Height of the eye (m above the floor) of a body lying on the floor (`fall-view.ts` turns the view). */
 const LYING_EYE = 0.3
-const LYING_PITCH = 1.05
-const LYING_ROLL = 0.35
-/** Where the view of a body fallen face down turns to: below the level, at the ground under the face (radians). */
-const LYING_PITCH_FACE_DOWN = -1.05
 /** The sway of a stunned view: radians of pitch and roll at full stun, reached with `STUN_FULL` seconds or more left. */
 const STUN_PITCH = 0.05
 const STUN_ROLL = 0.08
@@ -327,9 +326,10 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   let nod = 0
   /** Which way the view rolls when the body falls: toward the side the shove came from. */
   let rollSide = 1
+  const fallView = createFallView()
   const apply = (): void => {
     const lying = knocked?.lying ?? 0
-    // a fall eases in: the eye goes down to the floor and the view turns up to the sky, a little onto one side (on its back, thrown away from the blast)
+    // a fall eases in: the eye goes down to the floor; the turn of the view is `fallView`'s, stepped with the time
     const fallen = lying * lying * (3 - 2 * lying)
     // a stunned head sways: slow, uneven, fading as the stun wears off
     const sway = Math.min(1, stunLeft / STUN_FULL)
@@ -339,7 +339,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     jolted.pitch = jolt.pitch * share
     jolted.yaw = jolt.yaw * share
     jolted.roll = jolt.roll * share
-    euler.set(pitch - nod * (1 - fallen) + ((knockedForward ? LYING_PITCH_FACE_DOWN : LYING_PITCH) - pitch) * fallen + swayPitch + jolted.pitch, yaw + jolted.yaw, LYING_ROLL * rollSide * fallen + swayRoll + jolted.roll, 'YXZ')
+    euler.set(pitch - nod * (1 - fallen) + fallView.pitch + swayPitch + jolted.pitch, yaw + jolted.yaw, fallView.roll + swayRoll + jolted.roll, 'YXZ')
     cam.quaternion.setFromEuler(euler)
     const upright = eye - CROUCH_DROP * crouch - squatShoulder(squatNow, squatMove)[0] - bend + riseNow
     const standing = upright + (proneEye - upright) * prone
@@ -535,6 +535,11 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     apply()
   }
 
+  const stepFallView = (dt: number): void => {
+    const lying = knocked?.lying ?? 0
+    fallView.step(dt, { look: pitch, fallen: lying * lying * (3 - 2 * lying), head: o.headElevationOf?.() ?? null, faceDown: knockedForward, rollSide })
+  }
+
   return {
     get walkIntent() {
       return walkKeys()
@@ -661,6 +666,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       return stunLeft
     },
     update(dt) {
+      stepFallView(dt)
       returnRecoil(dt)
       if (jolt.seconds > 0) {
         jolt.t += dt
@@ -711,6 +717,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     },
     setPose(position, yw, pt) {
       knocked = null
+      fallView.reset()
       // a view set on purpose is where the kicks come back to
       recoilDebt.pitch = 0
       recoilDebt.yaw = 0
@@ -721,6 +728,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     },
     look(position, target) {
       knocked = null
+      fallView.reset()
       // a view set on purpose is where the kicks come back to
       recoilDebt.pitch = 0
       recoilDebt.yaw = 0
