@@ -53,8 +53,10 @@ export const AIM_RULES = { regionHold: 0.025, bodyHold: 2, tieAngle: 1, tieDista
 
 export type AimBody = {
   readonly skeleton: Skeleton
-  /** The body as it stands or lies, in `frame`. The body is told from the others by this object: keep it from frame to frame. */
+  /** The body as it stands or lies, in `frame`. */
   readonly posed: PosedSkeleton
+  /** What tells the body from the others from one frame to the next: `posed` when left out. Bodies that share a `posed` (a crowd drawn from a few poses) need one each. */
+  readonly id?: string | number | object | undefined
   /** Where its own frame is in the world: the feet's place, turned `yaw` radians about +y (its front +z). */
   readonly frame: { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number }
 }
@@ -68,10 +70,10 @@ export type AimLine = {
   /** The heading of who strikes, radians, and how far to each side of it the blow goes, degrees (180: all round). A region under the origin counts at any heading. */
   readonly yaw: number
   readonly opening: number
-  /** Metres from the origin to the contact; `min` 0 when left out. */
+  /** Metres from the origin to the contact; `min` 0 when left out. `Infinity` is any distance; a NaN reaches nobody. */
   readonly min?: number
   readonly max: number
-  /** The regions the blow takes, all when left out. */
+  /** The regions the blow takes, all when left out; an empty list takes none: nobody is picked. */
   readonly regions?: readonly AimRegion[] | undefined
 }
 
@@ -79,7 +81,10 @@ export type AimedRegion<B extends AimBody = AimBody> = {
   body: B
   region: AimRegion
   segment: SegmentId
-  /** Whether the line itself meets the region; false when the region is only the nearest (the line passes beside it, or what it meets is out of reach or not taken). */
+  /**
+   * Whether the line itself meets the body on any region taken and in reach: on a border the region held may be the one beside. False when the region is only the nearest (the line passes beside
+   * the body, or what it meets of it is out of reach or not taken).
+   */
   direct: boolean
   /** False only when none of the regions taken is in reach though the body is: the contact is then the one nearest to the reach. */
   inReach: boolean
@@ -114,8 +119,11 @@ type Piece = {
   /** Whether the line meets it through its ends too: the foot's heel and toe end. Any other piece ends on the next, and a line inside the body on its way from one to the other has not met its skin. */
   readonly open: boolean
 }
-/** Where on a region the contact is: the share of the way along `piece`, and the shares of the half breadth it stays between. */
-type Middle = { readonly piece: Piece; readonly along: number; readonly low: number; readonly high: number }
+/**
+ * Where on a region the contact is: the share of the way along `piece`, on the side facing the blow. The trunk's front narrows to its middle at that height, the ribs having the sides: from the
+ * side its contact goes round the flank on `flank`, the piece next to it that has the whole breadth (`flankAlong` of the way along), by the ring the two share.
+ */
+type Middle = { readonly piece: Piece; readonly along: number; readonly flank: Piece | undefined; readonly flankAlong: number }
 type Surfaces = { readonly rows: Float64Array; readonly count: number; readonly pieces: readonly Piece[]; readonly middles: readonly Middle[] }
 
 const REGION_INDEX = new Map(AIM_REGIONS.map((region, i) => [region, i]))
@@ -143,21 +151,22 @@ const buildSurfaces = (skeleton: Skeleton): Surfaces => {
     pieces.push(piece)
     return piece
   }
-  const middle = (region: AimRegion, piece: Piece, along: number, low = -1, high = 1): void => {
-    middles[REGION_INDEX.get(region)!] = { piece, along, low, high }
+  const middle = (region: AimRegion, piece: Piece, along: number, flank?: Piece, flankAlong = 0): void => {
+    middles[REGION_INDEX.get(region)!] = { piece, along, flank, flankAlong }
   }
   const spine = [partIndex('pelvis'), partIndex('trunk'), partIndex('neck')]
   // bottom to top: the hips, the iliac crest, the waist, the lower ribs, the chest, the shoulders, the neck's base, the neck's two ends
   const torso = elements.filter((e) => spine.includes(partOf(e)) && isRing(e)).map(element)
   middle('pelvis', add('pelvis', torso[0]!, torso[1]!), 0.4)
-  add('stomach', torso[1]!, torso[2]!)
-  middle('stomach', add('stomach', torso[2]!, torso[3]!, -SIDE_FROM, SIDE_FROM), 0.6, -0.4, 0.4)
-  for (const [region, low, high, sign] of [['ribsL', SIDE_FROM, 1, 1], ['ribsR', -1, -SIDE_FROM, -1]] as const) {
-    middle(region, add(region, torso[2]!, torso[3]!, low, high), 0.85, sign > 0 ? 0.75 : -0.95, sign > 0 ? 0.95 : -0.75)
+  const loin = add('stomach', torso[1]!, torso[2]!)
+  middle('stomach', add('stomach', torso[2]!, torso[3]!, -SIDE_FROM, SIDE_FROM), 0.6, loin, 0.85)
+  for (const [region, low, high] of [['ribsL', SIDE_FROM, 1], ['ribsR', -1, -SIDE_FROM]] as const) {
+    middle(region, add(region, torso[2]!, torso[3]!, low, high), 0.85)
     add(region, torso[3]!, torso[4]!, low, high)
   }
-  middle('chest', add('chest', torso[3]!, torso[4]!, -SIDE_FROM, SIDE_FROM), 0.9, -0.4, 0.4)
-  for (let k = 4; k < torso.length - 2; k++) add('chest', torso[k]!, torso[k + 1]!)
+  const breast = add('chest', torso[3]!, torso[4]!, -SIDE_FROM, SIDE_FROM)
+  middle('chest', breast, 0.9, add('chest', torso[4]!, torso[5]!), 0.1)
+  for (let k = 5; k < torso.length - 2; k++) add('chest', torso[k]!, torso[k + 1]!)
   middle('neck', add('neck', torso[torso.length - 2]!, torso[torso.length - 1]!), 0.5)
   const ellipsoid = (region: AimRegion, part: Parameters<typeof partIndex>[0]): Piece => {
     const row = element(elements.find((e) => partOf(e) === partIndex(part) && !isRing(e))!)
@@ -232,6 +241,11 @@ const poseRows = (surfaces: Surfaces, posed: PosedSkeleton): void => {
 
 // ---- the line against a surface. Numbers go through the arrays below: one returned from a call that is not inlined is boxed
 
+/**
+ * The numbers of the `AimLine` of the pick, read once: the least and the most reach, the cosine of the opening, the heading (x, z, world). Read off the object for every region they were boxed
+ * each time, once callers hand in lines of several shapes.
+ */
+const LIMITS = new Float64Array(5)
 /** The line (eye, unit direction), the blow's origin and its heading along the floor (x, z), in the body's frame. */
 const EYE = new Float64Array(3)
 const DIR = new Float64Array(3)
@@ -243,8 +257,11 @@ const RING = new Float64Array(12)
 const AT = new Float64Array(1)
 /** A vector in the ring's own terms: shares of the two half axes, and of the way along. */
 const LOCAL = new Float64Array(3)
-/** What the line makes of a piece: the point of its skin (3), whether it meets it, how far along the line, the angle off the line (radians), whether the point is on the far side. */
-const MET = new Float64Array(7)
+/**
+ * What the line makes of a piece: the point of its skin (3), whether it meets it, how far along the line, the angle off the line (radians), whether the point is on the far side, whether it goes into the piece
+ * through its end (from the piece beside it, or right on the seam of the two, where neither has its skin met) or grazes it and how far along the line that is.
+ */
+const MET = new Float64Array(9)
 
 /** The ring `AT[0]` of the way from ring `from` to ring `to`, into `RING`. */
 const ringAt = (from: number, to: number): void => {
@@ -288,6 +305,8 @@ const meetLoft = (piece: Piece): void => {
   let u = 0.5
   let crossed = false
   let inEnd = false
+  let entered = 0
+  let grazed = false
   let x = 0
   let y = 1
   for (let turn = 0; turn < TURNS; turn++) {
@@ -301,7 +320,7 @@ const meetLoft = (piece: Piece): void => {
     const b = ox * dx + oy * dy
     const inside = b * b - a * (ox * ox + oy * oy - 1)
     crossed = false
-    if (inside <= 0) break
+    if (!(inside > 0)) break
     const root = Math.sqrt(inside)
     let enter = Math.max(0, (-b - root) / a)
     inEnd = false
@@ -314,6 +333,8 @@ const meetLoft = (piece: Piece): void => {
     } else if (ow < 0 || ow > 1) break
     if (enter > leave) break
     crossed = true
+    grazed = true
+    entered = enter
     u = Math.max(0, Math.min(1, ow + enter * dw))
     x = ox + enter * dx
     y = oy + enter * dy
@@ -343,6 +364,8 @@ const meetLoft = (piece: Piece): void => {
   const h = Math.sqrt(x * x + y * y)
   x = h > 1e-9 ? x / h : 0
   y = h > 1e-9 ? y / h : 1
+  MET[7] = grazed && !(crossed && (open || !inEnd)) && x >= low && x <= high ? 1 : 0
+  MET[8] = entered
   if (inEnd && !open) crossed = false
   if (x < low || x > high) {
     // the part of the ring the region has, its end nearest to where the line is
@@ -378,6 +401,7 @@ const meetEllipsoid = (row: number): void => {
   const inside = od * od - dd * (oo - 1)
   const root = Math.sqrt(Math.max(0, inside))
   MET[6] = 0
+  MET[7] = 0
   if (inside > 0 && -od + root > 0) {
     const t = Math.max(0, (-od - root) / dd)
     for (let c = 0; c < 3; c++) MET[c] = EYE[c]! + DIR[c]! * t
@@ -408,9 +432,14 @@ const REGIONS = AIM_REGIONS.length
 const CONTACT = new Float64Array(REGIONS * 6)
 const DISTANCE = new Float64Array(REGIONS)
 
+/** The contact on the trunk's front leaves its middle height for the flank from this share of the half breadth, to be on it where the ribs start. */
+const FLANK_FROM = 0.4
+/** The contact on the ribs stays past this share of the half breadth. */
+const RIBS_FROM = 0.75
+
 /** The middle of region `r` on the side facing `FROM`, on its skin, and the normal there, into `CONTACT`. */
 const contactOf = (r: number, middle: Middle): void => {
-  const { from, to } = middle.piece
+  let { from, to } = middle.piece
   const o = r * 6
   let nx = 0, ny = 0, nz = 0
   if (from === to) {
@@ -430,14 +459,39 @@ const contactOf = (r: number, middle: Middle): void => {
     CONTACT[o + 1] = POSED[p + 1]! + vy / h
     CONTACT[o + 2] = POSED[p + 2]! + vz / h
   } else {
-    AT[0] = middle.along
+    let along = middle.along
+    AT[0] = along
     ringAt(from, to)
     const vx = FROM[0]! - RING[0]!, vy = FROM[1]! - RING[1]!, vz = FROM[2]! - RING[2]!
     let x = (vx * RING[3]! + vy * RING[4]! + vz * RING[5]!) / (RING[3]! ** 2 + RING[4]! ** 2 + RING[5]! ** 2)
     let y = (vx * RING[6]! + vy * RING[7]! + vz * RING[8]!) / (RING[6]! ** 2 + RING[7]! ** 2 + RING[8]! ** 2)
     const h = Math.sqrt(x * x + y * y)
-    x = Math.max(middle.low, Math.min(middle.high, h > 1e-9 ? x / h : 0))
-    y = (y < 0 ? -1 : 1) * Math.sqrt(1 - x * x)
+    x = h > 1e-9 ? x / h : 0
+    y = h > 1e-9 ? y / h : 1
+    const { flank } = middle
+    if (flank !== undefined) {
+      const aside = Math.abs(x)
+      if (aside > FLANK_FROM) {
+        // round to the flank: along the front to the ring shared with the piece beside it, then on that piece; no jump anywhere on the way
+        const shared = flank.from === to ? 1 : 0
+        if (aside < SIDE_FROM) along += ((shared - along) * (aside - FLANK_FROM)) / (SIDE_FROM - FLANK_FROM)
+        else {
+          along = 1 - shared + (middle.flankAlong - 1 + shared) * Math.min(1, (aside - SIDE_FROM) / (SIDE_FROM - FLANK_FROM))
+          from = flank.from
+          to = flank.to
+        }
+        AT[0] = along
+        ringAt(from, to)
+      }
+    } else if (middle.piece.low > -1 || middle.piece.high < 1) {
+      // the ribs, on their own side of the body: from the other side the edge toward the front or the back the blow comes from, by the middle of the side between the two
+      const own = middle.piece.low > -1 ? 1 : -1
+      if (x * own < RIBS_FROM) {
+        const edge = Math.sqrt(1 - RIBS_FROM * RIBS_FROM)
+        y = edge * Math.max(-1, Math.min(1, y / edge))
+        x = own * Math.sqrt(1 - y * y)
+      }
+    }
     const a = from * ROW
     const b = to * ROW
     // the way round the ring and the way along the skin: the normal is square to both
@@ -477,6 +531,8 @@ const ANGLE = new Float64Array(REGIONS)
 /** What the line passing by a region is worth to it, the least the likeliest. */
 const COST = new Float64Array(REGIONS)
 const USABLE = new Uint8Array(REGIONS)
+/** How far along the line it goes into the body by the end of a piece, `Infinity` when it does not. */
+const SEAM = new Float64Array(1)
 /** A forearm or a hand gives the aim up to what it is held in front of. */
 const GIVES_WAY = Uint8Array.from(AIM_REGIONS.map((region) => (region.startsWith('forearm') || region.startsWith('hand') ? 1 : 0)))
 /** A body reaches this share of its stature from its pelvis at most (an arm straight up): past the reach and this, no surface of it is looked at. */
@@ -512,7 +568,7 @@ const chooseRegion = (held: number): number => {
 }
 
 export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => {
-  let heldBody: PosedSkeleton | null = null
+  let heldBody: AimBody['id'] | null = null
   let heldRegion = -1
   let looked = 0
   let best = createPick()
@@ -520,12 +576,15 @@ export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => 
   const kept = createPick()
   let out: AimedRegion<B> | null = null
 
+  const idOf = (body: AimBody): AimBody['id'] => body.id ?? body.posed
+
   /** Whether the contact of `r` is where the blow goes: its reach and its opening. */
-  const inReach = (r: number, line: AimLine): boolean => {
-    if (DISTANCE[r]! > line.max || DISTANCE[r]! < (line.min ?? 0)) return false
+  const inReach = (r: number): boolean => {
+    if (!(DISTANCE[r]! <= LIMITS[1]! && DISTANCE[r]! >= LIMITS[0]!)) return false
+    if (LIMITS[2]! <= -1) return true
     const dx = CONTACT[r * 6]! - FROM[0]!, dz = CONTACT[r * 6 + 2]! - FROM[2]!
     const flat = Math.sqrt(dx * dx + dz * dz)
-    return flat < UNDERFOOT || dx * HEADING[0]! + dz * HEADING[1]! >= flat * Math.cos(Math.min(180, line.opening) * RAD)
+    return flat < UNDERFOOT || dx * HEADING[0]! + dz * HEADING[1]! >= flat * LIMITS[2]!
   }
 
   /** Looks at body `i` along the line and writes what it picks of it into `pick`; `pick.region` is -1 when the body is out of reach. */
@@ -538,18 +597,18 @@ export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => 
     FROM[1] = line.origin[1]! - frame.y
     FROM[2] = ox * s + oz * c
     const px = posed.position[0]! - FROM[0]!, py = posed.position[1]! - FROM[1]!, pz = posed.position[2]! - FROM[2]!
-    const span = line.max + SPAN_OF_STATURE * skeleton.measures.stature
-    if (px * px + py * py + pz * pz > span * span) return
+    const span = LIMITS[1]! + SPAN_OF_STATURE * skeleton.measures.stature
+    if (!(px * px + py * py + pz * pz <= span * span)) return
     const surfaces = surfacesOf(skeleton)
     poseRows(surfaces, posed)
-    const wx = Math.sin(line.yaw), wz = Math.cos(line.yaw)
+    const wx = LIMITS[3]!, wz = LIMITS[4]!
     HEADING[0] = wx * c - wz * s
     HEADING[1] = wx * s + wz * c
     let anyone = false
     let usable = false
     for (let r = 0; r < REGIONS; r++) {
       contactOf(r, surfaces.middles[r]!)
-      const reached = inReach(r, line)
+      const reached = inReach(r)
       const taken = line.regions === undefined || line.regions.includes(AIM_REGIONS[r]!)
       anyone = anyone || reached
       USABLE[r] = reached && taken ? 1 : 0
@@ -558,12 +617,11 @@ export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => 
     if (!anyone) return
     if (!usable) {
       // somebody in reach, but by none of the regions the blow takes: the one the least out of its reach
-      const min = line.min ?? 0
       let nearest = -1
       let least = Infinity
       for (let r = 0; r < REGIONS; r++) {
         if (line.regions !== undefined && !line.regions.includes(AIM_REGIONS[r]!)) continue
-        const over = Math.max(0, DISTANCE[r]! - line.max, min - DISTANCE[r]!)
+        const over = Math.max(0, DISTANCE[r]! - LIMITS[1]!, LIMITS[0]! - DISTANCE[r]!)
         if (over < least) {
           least = over
           nearest = r
@@ -589,6 +647,8 @@ export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => 
       OFF[r] = Infinity
       DEPTH[r] = 0
     }
+    let met = false
+    SEAM[0] = Infinity
     for (let p = 0; p < surfaces.pieces.length; p++) {
       const piece = surfaces.pieces[p]!
       const r = piece.region
@@ -597,6 +657,8 @@ export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => 
       if (piece.from === piece.to) meetEllipsoid(piece.from)
       else meetLoft(piece)
       const hit = MET[3]!
+      if (hit) met = true
+      if (MET[7] && MET[8]! < SEAM[0]!) SEAM[0] = MET[8]!
       const off = MET[5]! * range + MET[6]! * FAR_SIDE
       const cost = off + DEPTH_WEIGHT * MET[4]!
       if (hit < HIT[r]! || (hit === HIT[r] && (hit ? MET[4]! >= DEPTH[r]! : cost >= COST[r]!))) continue
@@ -606,14 +668,26 @@ export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => 
       OFF[r] = off
       ANGLE[r] = MET[5]!
     }
-    const region = chooseRegion(posed === heldBody ? heldRegion : -1)
+    // right on a seam: on the body, unless the line got there through a region the blow does not take
+    if (!met && SEAM[0]! < Infinity) {
+      met = true
+      for (let p = 0; p < surfaces.pieces.length; p++) {
+        const piece = surfaces.pieces[p]!
+        if (USABLE[piece.region]) continue
+        looked++
+        if (piece.from === piece.to) meetEllipsoid(piece.from)
+        else meetLoft(piece)
+        if (MET[3] && MET[4]! < SEAM[0]!) met = false
+      }
+    }
+    const region = chooseRegion(idOf(body) === heldBody ? heldRegion : -1)
     pick.body = i
     pick.region = region
     pick.reached = usable
     for (let k = 0; k < 6; k++) pick.at[k] = CONTACT[region * 6 + k]!
     pick.at[6] = DISTANCE[region]!
-    pick.at[7] = ANGLE[region]!
-    pick.at[8] = HIT[region]!
+    pick.at[7] = met ? 0 : ANGLE[region]!
+    pick.at[8] = met ? 1 : 0
   }
 
   /** Whether `a` is picked over `b`: in reach by a region taken, then met by the line, then nearer to it, then nearer to the blow's origin. */
@@ -642,12 +716,17 @@ export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => 
     },
     pick(bodies, line) {
       looked = 0
+      LIMITS[0] = line.min ?? 0
+      LIMITS[1] = line.max
+      LIMITS[2] = line.opening >= 180 ? -1 : Math.cos(line.opening * RAD)
+      LIMITS[3] = Math.sin(line.yaw)
+      LIMITS[4] = Math.cos(line.yaw)
       best.region = -1
       kept.region = -1
       for (let i = 0; i < bodies.length; i++) {
         look(bodies[i]!, i, line, spare)
         if (spare.region < 0) continue
-        if (bodies[i]!.posed === heldBody) copy(spare, kept)
+        if (idOf(bodies[i]!) === heldBody) copy(spare, kept)
         if (!beats(spare, best)) continue
         const old = best
         best = spare
@@ -665,7 +744,7 @@ export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => 
       }
       const body = bodies[best.body]!
       const region = AIM_REGIONS[best.region]!
-      heldBody = body.posed
+      heldBody = idOf(body)
       heldRegion = best.region
       out ??= { body, region, segment: AIM_REGION_SEGMENT[region], direct: false, inReach: true, distance: 0.5, point: new Float64Array(3), normal: new Float64Array(3) }
       out.body = body

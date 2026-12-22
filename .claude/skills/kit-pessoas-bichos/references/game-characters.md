@@ -61,7 +61,9 @@ kit.penetrateLine(shot, [{ character: a, part: 'torso', distance: 3 }, ...])  //
 - Escolhe corpo, região e ponto de contato pela linha da mira, **por região** e nunca por ponto exato; `null` só sem ninguém ao alcance. Não conhece punho, chute nem arma. Um `RegionAim` por atacante
   (guarda a escolha para não piscar); o objeto devolvido é reaproveitado.
 - `pick(corpos, { eye, look, origin, yaw, opening, min, max, regions })`: `eye`/`look` são da mira (olho ou câmera), `origin` é de onde sai o golpe (ombro, quadril) e o alcance conta dele. `yaw` em
-  radianos, `opening` em graus para cada lado. Devolve `body`, `region`, `segment`, `direct` (a linha toca a região, ou é só a mais próxima), `inReach`, `distance`, `point`, `normal`.
+  radianos, `opening` em graus para cada lado. Devolve `body`, `region`, `segment`, `direct` (a linha toca o corpo numa região aceita e ao alcance; senão a região é só a mais próxima), `inReach`, `distance`, `point`, `normal`.
+- Golpe em curso: seguir o corpo e a região em que ele começou com um segundo `RegionAim`: `pick([corpo], { ..., opening: 180, max: Infinity, regions: [região] })`; escolher de novo a cada quadro troca de alvo.
+- `regions: []` e `max: NaN` devolvem `null`. Corpos que dividem o mesmo `posed` (horda) precisam de `id` próprio.
 - Punho: `origin` no ombro, `max` ~0,95, `regions: ['head','neck','chest','ribsL','ribsR','stomach','pelvis']`, age sempre. Faca: `min` 0,25, `max` ~1,15, todas as regiões, e corta só se `direct`.
 - Vocabulário: `AIM_REGIONS` (os `SegmentId`, com o tronco dividido em `chest`, `ribsL`, `ribsR`, `stomach`); `AIM_REGION_SEGMENT` e `AIM_REGION_BODY` levam ao dano e às 6 regiões da multidão;
   `SEGMENT_OF_JOINT` leva qualquer junta do esqueleto (dedos também) ao seu `SegmentId`. Não criar outra lista.
