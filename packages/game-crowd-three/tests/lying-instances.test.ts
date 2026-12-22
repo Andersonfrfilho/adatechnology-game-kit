@@ -74,3 +74,14 @@ describe('a corpse that sinks into the ground is lowered by its progress, in eve
     expect(sinking.plain[0]!.y).toBeCloseTo(-down, 9)
   })
 })
+
+describe('a corpse older than its life keeps its height (it goes by sinking, never by shrinking)', () => {
+  it('agent, plain and held bodies of 0 s, 870 s, 930 s and 1200 s are drawn at the same height', () => {
+    const lyingAt: LyingBodies = { torso: (id, out) => (id === 7 ? (out.set([1.5, 0.2, 2, 0, 0, 0, 1]), true) : false), anchor: () => ANCHOR }
+    const heights = [0, 870, 930, 1200].map((age) => {
+      const { agents, plain } = draw([{ id: 7, age, data: corpse(0) }, { id: 8, age, data: corpse(0) }, { id: 9, age, data: corpse(-1) }], lyingAt)
+      return [...agents, ...plain.map((i) => ({ i }))].map(({ i }) => i.b[0])
+    })
+    for (const at of heights) expect(at).toEqual([1.8 / 1.8, 1.8 / 1.8, 1.8])
+  })
+})
