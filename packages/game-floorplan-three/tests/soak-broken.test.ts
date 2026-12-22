@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../src'
 import { fakeDocument } from './helpers/fake-document'
+import { interactives } from './helpers/interactives'
 import { physicsOption } from './setup-physics'
 
 /** Seconds simulated after the last break (`tools/ci/soak-broken.mjs --seconds`); unset, this file is skipped: it is the nightly soak, never a push's test (CLAUDE.md §9). */
@@ -41,27 +42,27 @@ type Kind = 'climbing' | 'moving' | 'sunk'
 
 /**
  * The pieces of the catalogue that the soak found wrong when it was written (2026-11-28), and how: debt, which only goes down. A piece fixed leaves the list; a new piece,
- * or a new kind of fault on a listed one, never enters it. (The showers' valve knob rolled for ever until it had rolling resistance; it stops in about 11 s.) A door of the china cabinet and a wall of the outbuilding sleep half under
- * the floor; splinters of the others skid metres across the floor and hop up again after they had landed.
+ * or a new kind of fault on a listed one, never enters it. (The showers' valve knob rolled for ever until it had rolling resistance; it stops in about 11 s.)
+ * `car_small` and `outbuilding` have no builder the soak can call any more: they stay counted until one is soaked and found right.
  */
 const KNOWN: Readonly<Record<string, readonly Kind[]>> = {
-  armchair: ['climbing'],
-  armchair_high: ['climbing'],
-  blinds: ['climbing'],
   car_small: ['sunk'],
-  china_cabinet: ['sunk'],
   garden_bed: ['climbing'],
-  gourmet_counter: ['climbing'],
   outbuilding: ['sunk'],
   swing: ['sunk'],
   tree_small: ['climbing'],
-  wall_ac: ['climbing'],
 }
 
 interface Watched {
   low: number
   at: THREE.Vector3
   size: number
+}
+
+/** The mesh is drawn: it and every parent up to the scene are visible (a torn mark under a broken part's hidden mesh goes with it, and is never seen). */
+function isDrawn(node: THREE.Object3D): boolean {
+  for (let at: THREE.Object3D | null = node; at; at = at.parent) if (!at.visible) return false
+  return true
 }
 
 /** Every fragment mesh and every loose piece of the scene, with its heights now. */
@@ -74,7 +75,7 @@ function looseOf(scene: THREE.Scene, renderer: Renderer): Loose[] {
     // what it draws, to the vertex: a box of a round part (a stool's seat, a lamp's foot) tilted dips its corners under the floor the part never reaches
     const drawn = new THREE.Box3()
     piece.root.traverse((node) => {
-      if (node instanceof THREE.Mesh && node.visible) drawn.expandByObject(node, true)
+      if (node instanceof THREE.Mesh && isDrawn(node)) drawn.expandByObject(node, true)
     })
     if (drawn.isEmpty()) continue
     found.push({ node: piece.root, what: `the loose piece ${piece.objectId}`, middle: (drawn.min.y + drawn.max.y) / 2, bottom: drawn.min.y })
@@ -103,7 +104,7 @@ class Faults {
 
 /** The furniture `type` in a world of its own, every part broken one after the other from the floor up as the shots do; `step` runs one frame. */
 function breakToTheEnd(type: string, step: (seconds: number) => void, world: ReturnType<typeof createDestruction>, id: string): void {
-  const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+  const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
   step(1)
   const parts = [...made.spec.parts].sort((a, b) => (a.position?.[1] ?? 0) - (b.position?.[1] ?? 0))
   for (const part of parts) {
@@ -119,7 +120,7 @@ function breakToTheEnd(type: string, step: (seconds: number) => void, world: Ret
 
 /** What of `type`, broken to the end and then left `SECONDS` s, did wrong: still moving in the last second, climbing after it came down, or through the floor. */
 function soaked(type: string): Faults {
-  const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+  const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
   const scene = new THREE.Scene()
   const world = createDestruction()
   const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
@@ -163,7 +164,7 @@ function soaked(type: string): Faults {
 
 function builds(type: string): boolean {
   try {
-    furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+    furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
     return true
   } catch {
     return false
