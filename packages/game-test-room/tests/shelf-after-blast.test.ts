@@ -64,6 +64,7 @@ describe('the shelf of the room after a blast (§12)', () => {
       }
     }
     run(room, 10)
+    expect(['upright_1', 'upright_2'].map((part) => room.world.part('shelf', part)?.status)).toEqual(['broken', 'broken'])
     expect(hanging(room)).toEqual([])
     const board = room.renderer.pieces().find((p) => room.world.state(p.objectId)?.parts.some((part) => part.id === 'board_1'))
     expect(room.renderer.shownBoxes(board!.objectId)[0]![1]).toBeLessThan(1.5)

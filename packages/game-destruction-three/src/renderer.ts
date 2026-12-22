@@ -902,6 +902,7 @@ class Renderer implements DestructionRenderer {
       gravity: this.gravity,
       scene: o.scene,
       maxAwake: o.maxAwakePieces ?? Infinity,
+      ...(o.calmSleep === false ? { calmSleep: false } : {}),
       ...(o.tilesUnderParts ? { tilesUnderParts: true } : {}),
       ...(o.heldIgnores ? { heldIgnores: o.heldIgnores } : {}),
       ...(o.groundWorker ? { groundWorker: o.groundWorker } : {}),
