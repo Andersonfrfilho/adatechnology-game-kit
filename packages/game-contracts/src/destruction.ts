@@ -1039,7 +1039,8 @@ export type DestructionEvent =
   | (EventBase & { type: 'collapse'; parts: string[]; mass: number })
   /** The outer coat of a layered part came off at `point` (`layer` indexes `PartSpec.layers`; `area` in m²); `layer` -1 is a crater in the bare core (`MaterialHit.crater`). */
   /** `normal`: world outward normal of the face the coat came off when that face is across a thick axis (a part covered all round), and always the face a crater (`layer` -1) is in; without it the face is one across the thin axis, found from the drawn box. */
-  | (EventBase & { type: 'spall'; part: string; layer: number; point: Vec3; area: number; normal?: Vec3 })
+  /** `depth`: metres deep a crater (`layer` -1) a round left in the face of a reinforced part goes, when the world knows it. */
+  | (EventBase & { type: 'spall'; part: string; layer: number; point: Vec3; area: number; normal?: Vec3; depth?: number })
   /**
    * A staged part changed stage. At stage 2 `opening` is where the breach is and `fragments` the unit-sized pieces that came out (the part is not
    * removed: draw the fragments and cut the opening, do not hide the part). Stage 3 follows a `fracture` or a `collapse`.

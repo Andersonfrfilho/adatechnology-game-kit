@@ -448,6 +448,8 @@ const HIT_REACH_EXTRA = 0.3
 const HIT_ANGLE = (35 * Math.PI) / 180
 /** A fist lands only if the arm's reach takes the knuckles to within this of the point they are aimed at (metres): past it the blow stops short and hits nothing. */
 const FIST_TOLERANCE = 0.03
+/** The player's clips compiled before the bodies about are laid: the walk and the run of the first press of W (the rest come once the mode is built: `later`). */
+const FIRST_PLAYER_CLIPS: readonly string[] = ['walk', 'run']
 /** Stagings kept (the oldest goes first). */
 const STAGED_KEPT = 128
 /**
@@ -762,6 +764,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const reactions = new Map<Other, Reaction>()
   /** Building the mode one piece per frame (a body drawn, a clip compiled), so entering never holds a frame for all of it. */
   let queue: (() => void)[] = []
+  /**
+   * What the mode compiles once it is built, one piece per frame (the player's clips past its first steps, its fighting layer's): the mode is playable without them (a clip
+   * asked for before its turn is compiled then), and `ready()` waits for them too.
+   */
+  let later: (() => void)[] = []
   const waiters: (() => void)[] = []
   const cleanups: (() => void)[] = []
   let marker: { ring: THREE_NS.Mesh; label: THREE_NS.Sprite; shownFor: Other | null } | null = null
@@ -2494,14 +2501,19 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     made.aimStrikes((id, hand) => strikeAimOf(id, hand))
     // every blow thrown, the key's or the room's own (its punch and its kick): the bodies in reach answer it
     made.onStrike((id, toContact) => struck(id, toContact))
-    // the clips the body walks with, one per frame, before the bodies about are drawn: the first walk or crouch never waits for its clip
+    // the clips the body first walks with, one per frame, before the bodies about are drawn: the first walk never waits for its clip; the rest of its clips (the crouch, the
+    // jumps, the side steps, its blows) one per frame once the mode is built (cold, the 20 of them held the bodies about seconds back: a clip asked for sooner is compiled then)
+    const prepareFirst = (): void => {
+      if (avatar === made && made.prepare(FIRST_PLAYER_CLIPS)) queue.unshift(prepareFirst)
+    }
     const prepare = (): void => {
-      if (avatar === made && made.prepare()) queue.unshift(prepare)
+      if (avatar === made && made.prepare()) later.unshift(prepare)
     }
     // its clips and its kicks: the clips of both legs, solved off the frame; each one compiled in the frame its keys come (not through the queue, which `ready()` waits on). Keys already there (the
     // body made again) leave the clip to be compiled when it is first thrown. Asked again when the body changes hands (`setHandedness`): the southpaw's kicks are other clips
     askPlayerClips = (): void => {
-      queue.unshift(prepare)
+      queue.unshift(prepareFirst)
+      later.unshift(prepare)
       let asking = true
       preparePlayerKicks(made, (id) => {
         if (!asking && avatar === made) made.strikePhases(id)
@@ -2696,6 +2708,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     endAction()
     pending = null
     queue = []
+    later = []
     prewarmKeys.clear()
     for (const stop of cleanups.splice(0)) stop()
     thirdFree = null
@@ -3481,7 +3494,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     return ASSISTED_ACTIONS.find((action) => action.id === id)?.name[locale] ?? ''
   }
   const settle = (): void => {
-    if (queue.length > 0 || !active) {
+    if (queue.length > 0 || later.length > 0 || !active) {
       if (!active) for (const resolve of waiters.splice(0)) resolve()
       return
     }
@@ -3536,7 +3549,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const step = (dt: number): void => {
     if (!active) return
     clock += dt
-    queue.shift()?.()
+    if (queue.length > 0) queue.shift()!()
+    else later.shift()?.()
     const player = playerPlace()
     playerEyeY = avatar ? avatar.eye((eyeVector ??= new THREE.Vector3())).y : 1.6
     // the step clips of the bodies about, a few samples a frame
@@ -3546,8 +3560,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     while (budget > 0 && playerSteps?.work()) budget--
     // and what is left on the clips asked for later (the pivots), once every clip the mode needs is solved
     for (const other of others) while (budget > 0 && other.npc?.clips.work(true)) budget--
-    // the clips of the bodies' own blows, one a frame once the mode is laid
-    if (queue.length === 0) others.some((other) => other.npc?.fight?.prepare() === true)
+    // the clips of the bodies' own blows, one a frame once the mode is laid and the player's clips are in (one compile a frame, not two)
+    if (queue.length === 0 && later.length === 0) others.some((other) => other.npc?.fight?.prepare() === true)
     playerVitals.step(dt, avatar !== null && avatar.fight.state !== 'off')
     if (playerKnockedWay) fellPlayer()
     if (playerShoveFall) fellPlayerByShove()
@@ -3802,7 +3816,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       { kind: 'choice', id: body, name: locale === 'en' ? 'Your body (play)' : 'Seu corpo (jogar)', options: options.grid.map((entry) => ({ id: entry.id, name: entry.id })), default: bodyId },
     ],
     metric: { id: 'play_status', name: locale === 'en' ? 'Play' : 'Jogar', read: () => status },
-    ready: () => (!active || queue.length === 0 ? options.ready() : new Promise<void>((resolve) => waiters.push(resolve))),
+    ready: () => (!active || (queue.length === 0 && later.length === 0) ? options.ready() : new Promise<void>((resolve) => waiters.push(resolve))),
     step,
   }
 }
