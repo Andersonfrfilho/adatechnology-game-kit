@@ -203,6 +203,8 @@ const STAND_LEAN = 0.1
 const EDGE_NUDGE = 1
 /** Cosine of the lean (2.5°) up to which a piece of furniture still stands as built for its frame to be solved (`frameGive`): the 1:40 (1.4°) out of plumb a floor may have and the play of a foot on it. */
 const UPRIGHT_COS = 0.999
+/** How far (m) the middle of a sagged piece may go down before it has fallen off the feet its sag was solved on: past the play of a frame settling on them. */
+const SAG_FALL = 0.05
 const TIP_MIN_HEIGHT = 0.3
 const TIP_NARROW = 0.3
 /**
@@ -728,6 +730,8 @@ class Renderer implements DestructionRenderer {
   private readonly settlement: SettlementView
   /** The furniture whose frame said it would go over, watched until it comes to rest (`Bound.sagAtRest`). */
   private readonly sagging: Bound[] = []
+  /** The furniture drawn gone down by its sag, with the height (m) its piece's middle had then: falling or going over, it stands on its feet no more (`releaseLostSags`). */
+  private readonly sagged = new Map<Bound, number>()
   private readonly fragments: FragmentSystem
   /** Count of the bodies made for big debris: each gets an id of its own. */
   private debrisMade = 0
@@ -1640,6 +1644,7 @@ class Renderer implements DestructionRenderer {
     // a settling object keeps moving between its (throttled) `settle` events
     for (const b of this.bounds.values()) if (b.soilNode && this.world.state(b.id)?.soil?.status === 'yielding') this.onSettle(b.id)
     if (this.sagging.length > 0) this.drawSagAtRest()
+    if (this.sagged.size > 0) this.releaseLostSags()
     this.settlement.update(dt)
     this.cost = this.sampleCost()
     this.advanceWakes(dt)
@@ -3823,6 +3828,8 @@ class Renderer implements DestructionRenderer {
     if (!resting && (this.splittingAtLoad || furniture) && !piece.round) this.setContacts(nb, piece, meshes.filter((mv) => this.visuals.shown(mv)))
     if (!resting && furniture) this.tipIfTopHeavy(nb)
     this.o.onPiece?.(piece)
+    // cut off the frame it sagged with, it sags no more
+    this.releaseSag(nb)
   }
 
   /**
@@ -3861,8 +3868,7 @@ class Renderer implements DestructionRenderer {
         if (give) this.settleFrame(b, body, give)
         else {
           // the frame cannot say how it gives on what is left (the last foot broke, or it lies): the sag it had drawn goes, it lies on its boards as they are
-          delete b.sagAtRest
-          this.settlement.release(b.soilNode ?? b.root, b.parts.values(), 'sagged')
+          this.releaseSag(b)
           this.goOverIfBalanced(b, body, left)
         }
       }
@@ -3954,7 +3960,7 @@ class Renderer implements DestructionRenderer {
     // sag is kept for when it comes to rest still standing
     if (!spin || spin.energy < spin.barrier) {
       delete b.sagAtRest
-      this.settlement.follow(b.soilNode ?? b.root, this.sagOf(b, give), 'sagged')
+      this.drawSag(b, body, this.sagOf(b, give))
     } else {
       if (!b.sagAtRest) this.sagging.push(b)
       b.sagAtRest = this.sagOf(b, give)
@@ -3974,8 +3980,31 @@ class Renderer implements DestructionRenderer {
       if (sag && b.piece && !b.piece.sleeping && this.bounds.get(b.id) === b) continue
       this.sagging.splice(i, 1)
       delete b.sagAtRest
-      if (sag && b.piece?.sleeping && this.bounds.get(b.id) === b && this.upright(b)) this.settlement.follow(b.soilNode ?? b.root, sag, 'sagged')
+      if (sag && b.piece?.sleeping && this.bounds.get(b.id) === b && this.upright(b)) this.drawSag(b, b.piece, sag)
     }
+  }
+
+  /** Draws the sag of the frame of `b`, standing as `body` stands now. */
+  private drawSag(b: Bound, body: PieceBody, sag: Array<readonly [PartVis, PartSettlement | undefined]>): void {
+    this.settlement.follow(b.soilNode ?? b.root, sag, 'sagged')
+    this.sagged.set(b, this.pieceSys.centerOf(body, new this.THREE.Vector3()).y)
+  }
+
+  /** The furniture whose sag is drawn and that fell or went over since: it lies on its boards, and what it had sagged to would hang under the floor. */
+  private releaseLostSags(): void {
+    for (const [b, height] of this.sagged) {
+      const body = b.piece
+      if (this.bounds.get(b.id) === b && body && this.upright(b) && this.pieceSys.centerOf(body, this.v1).y > height - SAG_FALL) continue
+      this.sagged.delete(b)
+      if (this.bounds.get(b.id) === b) this.releaseSag(b)
+    }
+  }
+
+  /** The sag of `b`'s frame goes, drawn or still to be drawn: the frame it was of is no more. */
+  private releaseSag(b: Bound): void {
+    delete b.sagAtRest
+    this.sagged.delete(b)
+    this.settlement.release(b.soilNode ?? b.root, b.parts.values(), 'sagged')
   }
 
   /** The parts of `b` still drawn, each with how far down the frame's sag takes it (`AssemblyFlex.settlement`). */

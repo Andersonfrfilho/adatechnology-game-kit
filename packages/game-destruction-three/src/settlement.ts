@@ -69,6 +69,8 @@ export class SettlementView {
       if (line) undone.push([pv, { from: line.from, to: line.to, drop: line.drop.map(() => 0) }])
     }
     this.follow(root, undone, cause)
+    // at once: eased, it would be drawn under the floor for as long as it went
+    for (const [pv] of undone) this.finish(pv)
   }
 
   /** Whether `pv` is still going down (`finish` would draw the rest of it on its meshes). */
