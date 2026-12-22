@@ -28,7 +28,7 @@ if (!chromium) {
 const prints = process.env.PRINTS === '1'
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null
 
-/** The falls: the way each is thrown in the body's frame (x its left, z its front). */
+/** The falls: the way each is thrown in the body's frame (x its left, z its front). `tool` arms the player in the room's rules only: this page loads no weapon module, so no weapon is drawn. */
 const CASES = /** @type {const} */ ([
   { id: 'empurrao-costas', cause: 'shove', direction: [0, 1] },
   { id: 'empurrao-frente', cause: 'shove', direction: [0, -1] },
