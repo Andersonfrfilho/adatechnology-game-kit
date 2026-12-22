@@ -41,6 +41,7 @@ const STANDING_HEIGHT = 1.8
 const PROBE_LIFT = 0.03
 const NO_ROTATION: Quat = [0, 0, 0, 1]
 const VEHICLE_LAYER: readonly Layer[] = ['vehicle']
+const SOMEONE_LAYER: readonly Layer[] = ['character']
 const STANDING_CAPSULE = { kind: 'capsule', halfHeight: (STANDING_HEIGHT - 2 * PLAYER_RADIUS) / 2, radius: PLAYER_RADIUS } as const
 const STEP_HEIGHT = 0.4
 /** Per second, how fast the eye settles after the feet stepped up. */
@@ -66,8 +67,14 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
   const { loop, world } = engine.services
   const { blocked: blockedTest, obstructed: obstructedTest, outside } = createBlockedTest(o)
   const inVehicle: BodyId[] = []
+  const someone: BodyId[] = []
   /** A car's bodies stop the walker's own capsule here, not the walker's sweeps (a car does not stop on its `agent` shadow, so the sweeps ignore it): the capsule at the wanted place meets one. */
   const meetsVehicle = (x: number, z: number, feet: number): boolean => world.overlapShape(STANDING_CAPSULE, [x, feet + PROBE_LIFT + STANDING_CAPSULE.halfHeight + STANDING_CAPSULE.radius, z], NO_ROTATION, inVehicle, { layers: VEHICLE_LAYER }) > 0
+  /** Whether a body of `radius` at (x, z) is inside someone of the world (a walker of a street, on its feet or down): the walker's own sweep stops at them, a place set at once (`moveBy`) does not. */
+  const meetsSomeone = (x: number, z: number, radius: number, feet: number): boolean => {
+    const halfHeight = STANDING_CAPSULE.halfHeight + STANDING_CAPSULE.radius - radius
+    return world.overlapShape({ kind: 'capsule', halfHeight, radius }, [x, feet + PROBE_LIFT + halfHeight + radius, z], NO_ROTATION, someone, { layers: SOMEONE_LAYER }) > 0
+  }
   const blockedAt: typeof blockedTest = (x, z, radius, feet, footing) => blockedTest(x, z, radius, feet, footing) || (footing !== 'none' && meetsVehicle(x, z, feet))
   const floorAt = (x: number, z: number): number => o.floorAt?.(x, z) ?? 0
   const stepHeight = engine.stepHeight ?? STEP_HEIGHT
@@ -391,7 +398,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       // asked to (`beyondEdge`), as `canStand`: a body beyond the arena's edge already (an area laid outside) is held by what is in its way only, or it could not be moved at all there
       const beyond = beyondEdge && outside(now[0] as number, now[2] as number)
       const off = (bx: number, bz: number): boolean => !beyond && outside(bx, bz)
-      const blocked = (bx: number, bz: number, radius: number): boolean => off(bx, bz) || obstructedTest(bx, bz, radius, feet, 'all') || meetsVehicle(bx, bz, feet)
+      const blocked = (bx: number, bz: number, radius: number): boolean => off(bx, bz) || obstructedTest(bx, bz, radius, feet, 'all') || meetsVehicle(bx, bz, feet) || meetsSomeone(bx, bz, radius, feet)
       const [x, z] = stepOut({ blocked, outside: off }, [now[0] as number, now[2] as number], dx, dz)
       walker.teleport([x, feet, z])
       resync()

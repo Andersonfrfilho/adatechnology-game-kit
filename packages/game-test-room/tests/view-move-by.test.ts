@@ -16,14 +16,15 @@ const wallModule = (from: number): TestableModule<ScenarioContext> => ({
 })
 
 describe('a module moves the player over the floor', () => {
-  /** How far (m) the player goes when a module moves it 1 cm a frame for a second, a wall `wallAt` metres ahead (none left out). */
-  const push = async (from: number, wallAt?: number): Promise<number> => {
+  /** How far (m) the player goes when a module moves it 1 cm a frame for a second, a wall `wallAt` metres ahead or a walker of a street standing `walkerAt` metres ahead (none left out). */
+  const push = async (from: number, wallAt?: number, walkerAt?: number): Promise<number> => {
     const world = (await createJoltEngine()).createWorld({ ...KIT_WORLD })
     const room = makeRoom({ physics: createPhysicsLoop(world) })
     try {
       if (wallAt !== undefined) expect(room.loadModule(wallModule(from + wallAt)).problems).toEqual([])
       room.look([from, 1.6, 0], [from, 1.6, -3])
       room.update(1 / 60)
+      if (walkerAt !== undefined) world.createCharacter({ position: [from + walkerAt, 0, 0], radius: 0.25, halfHeight: 0.6, mass: 75, strength: 400, shadow: 'character' })
       for (let f = 0; f < 60; f++) {
         room.viewControl.moveBy(0.01, 0)
         room.update(1 / 60)
@@ -40,5 +41,13 @@ describe('a module moves the player over the floor', () => {
     const stopped = await push(from, 0.6)
     expect(stopped).toBeGreaterThan(0.2)
     expect(stopped).toBeLessThan(0.31)
+  }, 60_000)
+
+  it('stops at a walker of the street, never put inside it; already against one it still goes away', async () => {
+    // the shoulders touch at 0.8 - 0.25 - 0.3 m
+    const stopped = await push(0, undefined, 0.8)
+    expect(stopped).toBeGreaterThan(0.15)
+    expect(stopped).toBeLessThan(0.26)
+    expect(await push(0, undefined, -0.4)).toBeGreaterThan(0.55)
   }, 60_000)
 })
