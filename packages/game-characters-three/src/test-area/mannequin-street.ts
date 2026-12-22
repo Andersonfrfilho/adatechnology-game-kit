@@ -1,6 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { ModuleControl, ModuleHost } from '@adatechnology/game-contracts'
-import { STREET_KINDS, createPedestrianFlow } from '@adatechnology/game-crowd'
+import { STREET_KINDS, createPedestrianFlow, pressedCrowd } from '@adatechnology/game-crowd'
 import type { Pedestrian, PedestrianBehaviour, PedestrianBlow, PedestrianBump, PedestrianFlow, PedestrianKind, PedestrianStats, StreetLayout } from '@adatechnology/game-crowd'
 import { isPhysicsServices } from '@adatechnology/game-physics'
 import type { PhysicsLoop } from '@adatechnology/game-physics'
@@ -69,7 +69,7 @@ export type MannequinStreetOptions = {
   /** The player's body where it stands now, or null (not in play). */
   readonly player: () => StreetPlayer | null
   /** A walker bumped the player: the push it took (`MannequinPlay.pushPlayer`). */
-  readonly pushPlayer: (push: { readonly away: readonly [number, number]; readonly energy: number; readonly cause: 'bump'; readonly spin: number; readonly balance: pure.ShoveBalance; readonly give: number }) => pure.BumpKind | null
+  readonly pushPlayer: (push: { readonly away: readonly [number, number]; readonly energy: number; readonly cause: 'bump'; readonly spin: number; readonly balance: pure.ShoveBalance; readonly give: number; readonly took?: (seconds: number) => void }) => pure.BumpKind | null
   /** The kinds of the flow (default `STREET_KINDS`, their masses replaced by their bodies'), what each wants (default the flow's `WALKERS`) and the body that draws a kind (default the grid body of its id). */
   readonly kinds?: readonly PedestrianKind[]
   readonly behaviour?: PedestrianBehaviour
@@ -112,8 +112,8 @@ export type MannequinStreet = {
   strike(blow: StreetBlow): { readonly id: number; readonly kind: pure.BumpKind | null } | null
   /** The bench's choice (`STREET_CONTROL`: '0' off, or how many walkers): the play mode entered with the player's body alone (`entered` then puts the area's other things away) and the street laid. */
   pick(value: string, entered: () => void): void
-  /** Lays `count` walkers on a street centred at `centre` (default 6 m in front of the player), seeded. */
-  start(count: number, options?: { readonly seed?: number; readonly centre?: readonly [number, number]; readonly length?: number; readonly width?: number; readonly drawing?: StreetDrawing }): void
+  /** Lays `count` walkers on a street centred at `centre` (default 6 m in front of the player), seeded. With `pressed` they are a pressed crowd (`pressedCrowd` of game-crowd: standing, shoulders touching, 4.6 people/m2). */
+  start(count: number, options?: { readonly seed?: number; readonly centre?: readonly [number, number]; readonly length?: number; readonly width?: number; readonly drawing?: StreetDrawing; readonly pressed?: boolean }): void
   /** With `drawing: 'both'`: which of the two drawings shows (the same bodies in the same pose). */
   showDrawing(which: 'gpu' | 'rich'): void
   /** Bakes the street's kinds of body for the GPU off the frame (the area's load, before the street is laid); resolves when they are baked. */
@@ -131,7 +131,7 @@ export type MannequinStreet = {
     readonly built: number
     readonly flow: Readonly<PedestrianStats> | null
     readonly time: number
-    readonly bumps: readonly { readonly time: number; readonly a: number; readonly b: number | 'player'; readonly kinds: readonly [string, string]; readonly energies: readonly [number, number]; readonly closing: number }[]
+    readonly bumps: readonly { readonly time: number; readonly a: number; readonly b: number | 'player'; readonly kinds: readonly [string, string]; readonly energies: readonly [number, number]; readonly closing: number; readonly chain: number }[]
     readonly timing: StreetTiming
     readonly clipsAsked: number
     readonly clipsDone: number
@@ -148,12 +148,14 @@ export type MannequinStreet = {
 
 /** The bench's choice of the street: how many walkers cross in front of the player ('0' off). */
 export const STREET_CONTROL = 'street'
-export const STREET_COUNTS: readonly string[] = ['0', '10', '30', '60']
+/** 'dense' is the pressed crowd of 36 (a queue, a show): the one where the chain of a fall becomes a domino. */
+export const STREET_DENSE = 'dense'
+export const STREET_COUNTS: readonly string[] = ['0', '10', '30', '60', STREET_DENSE]
 export const streetControlOf = (language: 'en' | 'pt-BR'): ModuleControl => ({
   kind: 'choice',
   id: STREET_CONTROL,
   name: language === 'en' ? 'Street: walkers (bumps)' : 'Rua: pedestres (esbarrões)',
-  options: STREET_COUNTS.map((count) => ({ id: count, name: count === '0' ? (language === 'en' ? 'off' : 'desligado') : count })),
+  options: STREET_COUNTS.map((count) => ({ id: count, name: count === '0' ? (language === 'en' ? 'off' : 'desligado') : count === STREET_DENSE ? (language === 'en' ? 'pressed crowd (36)' : 'multidão espremida (36)') : count })),
   default: '0',
 })
 
@@ -269,7 +271,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
   let clock = 0
   const bodyClips = new Map<pure.Skeleton, BodyClips>()
   let queue: Walker[] = []
-  const bumps: { time: number; a: number; b: number | 'player'; kinds: [string, string]; energies: [number, number]; closing: number }[] = []
+  const bumps: { time: number; a: number; b: number | 'player'; kinds: [string, string]; energies: [number, number]; closing: number; chain: number }[] = []
   let clipsAsked = 0
   let clipsDone = 0
   const waiters: (() => void)[] = []
@@ -287,6 +289,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
   let lastPlayer: { x: number; z: number } | null = null
   let playerVelocity: [number, number] = [0, 0]
   let playerImpact: [number, number] = [0, 0]
+  /** The player thrown down or off its feet by a walker's bump, and when (`clock`): its trunk topples onto the walkers it falls on, as a walker's does (`bump-chain.ts`). */
+  let playerThrown: { readonly fall: pure.Toppling; readonly since: number; readonly from: readonly [number, number]; readonly generation: number } | null = null
 
   const bodyOf = options.bodyOf ?? ((kind: PedestrianKind): MannequinBody => options.grid.find((body) => body.id === kind.id) ?? options.grid.find((body) => body.id === 'average_m') ?? options.grid[0]!)
   const kinds = (options.kinds ?? STREET_KINDS).map((kind) => ({ ...kind, mass: options.skeletonOf(bodyOf(kind)).measures.mass }))
@@ -541,8 +545,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         // its feet under it again: it stands where the steps left it and stares
         place = [agent.x, agent.z, agent.yaw]
       }
-    } else if (agent.state === 'staring' || agent.state === 'fall') {
-      // standing, breathing (the rest pose)
+    } else if (agent.state === 'staring' || agent.state === 'fall' || (agent.state === 'walking' && agent.cruise === 0)) {
+      // standing, breathing (the rest pose); a body that does not walk at all (a queue, a pressed crowd) stands, it does not hold a stride
       walker.shown.fill(0, 3)
     } else {
       // walking: the walk at the speed the flow gives it (its cadence follows the speed), a jolt of the trunk laid over it
@@ -610,7 +614,16 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     const reaction = bump.bump.b
     const length = Math.hypot(reaction.kick[0], reaction.kick[1])
     if (length < 1e-9) return
-    options.pushPlayer({ away: [reaction.kick[0] / length, reaction.kick[1] / length], energy: reaction.request.energy, cause: 'bump', spin: reaction.request.spin, balance: reaction.request.balance, give: reaction.request.give })
+    // how long its stumble lasts is the room's (the steps' plan): it tells it as it takes the push
+    let stumbleSeconds = 1
+    const kind = options.pushPlayer({ took: (seconds) => { stumbleSeconds = seconds }, away: [reaction.kick[0] / length, reaction.kick[1] / length], energy: reaction.request.energy, cause: 'bump', spin: reaction.request.spin, balance: reaction.request.balance, give: reaction.request.give })
+    // what the player did (its own stance may say more than the flow's read) is what it throws on the others
+    if (kind === 'fall' || kind === 'stagger') {
+      const generation = bump.chain?.generation ?? 0
+      const fall = pure.topplingOf({ ...reaction, outcome: { ...reaction.outcome, kind } }, stumbleSeconds, undefined, generation)
+      const place = options.player()
+      playerThrown = fall && place ? { fall, since: clock, from: [place.x, place.z], generation } : null
+    }
   }
 
   const clear = (): void => {
@@ -663,7 +676,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       return active
     },
     pick(value, entered) {
-      const count = Number(value)
+      const pressed = value === STREET_DENSE
+      const count = pressed ? 36 : Number(value)
       if (!(count > 0)) return street.stop()
       const play = options.play
       if (play) {
@@ -671,7 +685,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         play.enter(undefined, { crowd: false })
         entered()
       }
-      street.start(count, { seed: 1 })
+      street.start(count, { seed: 1, ...(pressed ? { pressed } : {}) })
     },
     start(count, startOptions = {}) {
       clear()
@@ -684,9 +698,12 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       // the walkers walk in the host's physics (game-crowd's flow: capsules of the engine); a host without it gets no street
       const loop = options.physics()
       if (!loop) return
-      flow = createPedestrianFlow({ seed: startOptions.seed ?? 1, count, kinds, ...(options.behaviour ? { behaviour: options.behaviour } : {}), street: { centre, length, width }, physics: { loop } })
+      const crowd = startOptions.pressed ? pressedCrowd({ seed: startOptions.seed ?? 1 }) : null
+      const behaviour = crowd?.behaviour ?? options.behaviour
+      flow = createPedestrianFlow({ seed: startOptions.seed ?? 1, count, kinds, ...(behaviour ? { behaviour } : {}), ...(crowd ? { numbers: crowd.numbers } : {}), street: { centre, length, width }, physics: { loop } })
       active = true
       clock = 0
+      playerThrown = null
       // the street as the kit lays it (game-kit-scene's bare stretch: game-urban's asphalt and the kerbs of `attachStreet`), the kerb stones just outside the walkers' band
       const scene = options.scene()
       if (scene && options.ground) floor = options.ground({ THREE: options.THREE(), scene, frame: { x0: centre[0] - length / 2, x1: centre[0] + length / 2, axisZ: centre[1], halfRoad: width / 2 }, seed: startOptions.seed ?? 1, roadColor: 0x9a968c })
@@ -756,7 +773,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
           playerImpact = [playerImpact[0] + (playerVelocity[0] - playerImpact[0]) * ki, playerImpact[1] + (playerVelocity[1] - playerImpact[1]) * ki]
         }
         lastPlayer = { x: player.x, z: player.z }
-        flow.setExternal({ x: player.x, z: player.z, vx: playerVelocity[0], vz: playerVelocity[1], yaw: player.yaw, mass: player.mass, radius: player.radius, skin: PLAYER_SKIN, impact: playerImpact })
+        flow.setExternal({ x: player.x, z: player.z, vx: playerVelocity[0], vz: playerVelocity[1], yaw: player.yaw, mass: player.mass, radius: player.radius, skin: PLAYER_SKIN, impact: playerImpact, ...(playerThrown && clock - playerThrown.since < playerThrown.fall.seconds ? { toppling: { fall: playerThrown.fall, at: clock - playerThrown.since, from: playerThrown.from, generation: playerThrown.generation } } : {}) })
       } else flow.setExternal(null)
       const f0 = performance.now()
       const made = flow.step(dt)
@@ -765,9 +782,10 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       for (const bump of made) {
         const a = bump.bump.a.outcome.kind
         const b = bump.bump.b.outcome.kind
-        bumps.push({ time: bump.time, a: bump.a, b: bump.b, kinds: [a, b], energies: [bump.bump.a.request.energy, bump.bump.b.request.energy], closing: bump.bump.closing })
+        bumps.push({ time: bump.time, a: bump.a, b: bump.b, kinds: [a, b], energies: [bump.bump.a.request.energy, bump.bump.b.request.energy], closing: bump.bump.closing, chain: bump.chain?.generation ?? 0 })
         if (bumps.length > 200) bumps.shift()
-        if (bump.b === 'player') playerBumped(bump)
+        // the walkers the player's own fall threw are the player's doing: it takes nothing from them
+        if (bump.b === 'player' && bump.chain?.from !== 'player') playerBumped(bump)
       }
       for (const walker of walkers) stepWalker(walker, dt)
       if (crowd) {
