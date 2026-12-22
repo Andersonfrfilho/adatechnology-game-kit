@@ -1,4 +1,4 @@
-import { INSTANCE_POSES, walkGait } from '@adatechnology/game-characters'
+import { CORPSE_SINK_DEPTH, INSTANCE_POSES, walkGait } from '@adatechnology/game-characters'
 import type { InstancePose } from '@adatechnology/game-characters'
 import { STAGGER_POSE } from '@adatechnology/game-characters-three'
 import { MISSING, STATE } from '@adatechnology/game-crowd'
@@ -125,7 +125,7 @@ export type CrowdInstances = {
   /** Writes the agents seen this frame, keeps each one's level of detail and attack pose in the store (`lod`, `attackPose`) and returns how many went out. */
   agents(store: CrowdStore, variants: readonly VariantSize[], frame: CrowdFrame, sink: CrowdInstanceSink): number
   /** Writes the bodies on the ground: an agent's on its variant, the others on the plain batch. `life` is the seconds a body lasts (the crowd's `corpseSeconds`). */
-  corpses(entries: readonly { readonly id?: number; readonly age: number; readonly data: Corpse }[], variants: readonly VariantSize[], frame: CrowdFrame, life: number, sink: CrowdInstanceSink, plain: PlainCorpseSink): void
+  corpses(entries: readonly { readonly id?: number; readonly age: number; readonly sink?: number; readonly data: Corpse }[], variants: readonly VariantSize[], frame: CrowdFrame, life: number, sink: CrowdInstanceSink, plain: PlainCorpseSink): void
   /** Writes the civilians that are still people (not dead, turned or gone); `colorOf` gives each one's shirt. */
   civilians(list: readonly Civilian[], colorOf: (civilian: Civilian) => number, sink: (civilian: Civilian, instance: CrowdInstance) => void): void
 }
@@ -301,7 +301,8 @@ export function createCrowdInstances(options: CrowdInstancesOptions): CrowdInsta
       const cx = frame.camera.x
       const cz = frame.camera.z
       const [nearEdge, middleEdge] = fitCorpseEdges(entries, cx, cz, frame.detailScale ?? 1)
-      for (const { id, age: t, data: C } of entries) {
+      for (const { id, age: t, sink: sunk = 0, data: C } of entries) {
+        const down = sunk * CORPSE_SINK_DEPTH
         const dark = Math.min(1, t / life)
         const shade = 1 - dark * N.corpseDarken
         const fade = t > life - N.corpseFade ? (life - t) / N.corpseFade : 1
@@ -311,7 +312,7 @@ export function createCrowdInstances(options: CrowdInstancesOptions): CrowdInsta
           const feet = feetOfTorso(frame.lying.anchor(C))
           const V = C.variant >= 0 ? variants[C.variant]! : { s: 1, bulk: 1 }
           const distance = Math.hypot(C.x - cx, C.z - cz)
-          const instance: CrowdInstance = { a: [feet.position[0], feet.position[2], 0, C.seed], b: [(C.height / V.s) * fade, C.build / V.bulk, 0, pose.walk], c, color: C.color, shade, eye: null, y: feet.position[1], rotation: feet.rotation }
+          const instance: CrowdInstance = { a: [feet.position[0], feet.position[2], 0, C.seed], b: [(C.height / V.s) * fade, C.build / V.bulk, 0, pose.walk], c, color: C.color, shade, eye: null, y: feet.position[1] - down, rotation: feet.rotation }
           if (C.variant < 0) plain(instance)
           else sink(C.variant, distance < nearEdge ? 0 : distance < middleEdge ? 1 : 2, instance)
           continue
@@ -323,10 +324,10 @@ export function createCrowdInstances(options: CrowdInstancesOptions): CrowdInsta
           const dz = C.z - cz
           const distance = Math.hypot(dx, dz)
           const l = distance < nearEdge ? 0 : distance < middleEdge ? 1 : 2
-          sink(C.variant, l, { a: [C.x, C.z, C.yaw, C.seed], b: [(C.height / V.s) * fade, C.build / V.bulk, Math.min(1, t * N.corpseRise), pose.corpse], c, color: C.color, shade, eye: null, y: 0 })
+          sink(C.variant, l, { a: [C.x, C.z, C.yaw, C.seed], b: [(C.height / V.s) * fade, C.build / V.bulk, Math.min(1, t * N.corpseRise), pose.corpse], c, color: C.color, shade, eye: null, y: 0 - down })
           continue
         }
-        plain({ a: [C.x, C.z, C.yaw, C.seed], b: [C.height * fade, C.build, Math.min(1, t * N.corpseRise), pose.corpse], c, color: C.color, shade, eye: null, y: 0 })
+        plain({ a: [C.x, C.z, C.yaw, C.seed], b: [C.height * fade, C.build, Math.min(1, t * N.corpseRise), pose.corpse], c, color: C.color, shade, eye: null, y: 0 - down })
       }
     },
     civilians(list, colorOf, sink) {

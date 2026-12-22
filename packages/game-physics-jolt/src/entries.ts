@@ -30,6 +30,8 @@ export interface BodyEntry {
   readonly slab?: Slab
   mutable?: JoltNS.MutableCompoundShape
   handles?: number[]
+  /** The handle the next child added to it gets (`addChildShape`). */
+  nextHandle?: number
   /** What its turn sweeps, by the shape it had when `turnSteps` last read it. */
   turn?: TurnShape
 }

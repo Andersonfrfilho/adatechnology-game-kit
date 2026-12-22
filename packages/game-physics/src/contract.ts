@@ -629,6 +629,12 @@ export interface PhysicsWorld {
    * inertia stay: change them with `setMassProperties`.
    */
   setChildShape(id: BodyId, child: number, shape: ShapeDesc | null, pose?: { readonly position: Vec3; readonly rotation?: Quat }): void
+  /**
+   * Adds a child to a compound body, put at `pose` in the body's frame, its `tag` coming back on queries and contacts (-1 without one): returns its handle for `setChildShape`
+   * (one past every handle the body had: a handle is never given twice). The body's bounds follow; the kit's mass and inertia stay. What changes a fixed object part by part
+   * (the parts of a house in a few bodies, not one each) fills its compound over a few updates this way.
+   */
+  addChildShape(id: BodyId, shape: ShapeDesc, pose: { readonly position: Vec3; readonly rotation?: Quat }, tag?: number): number
   /** A dynamic body's mass, inertia and (when given) centre of mass from now on. */
   setMassProperties(id: BodyId, properties: MassProperties): void
   /** Swept collision (`linearCast`: nothing gets through a thin wall) or the plain kind: a fast car, a fast part, a plane. */

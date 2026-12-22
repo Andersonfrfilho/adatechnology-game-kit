@@ -1,12 +1,13 @@
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { LAND_MOVING, LAND_STILL, ROOM_JUMP_AIR } from '../src/test-area/mannequin-avatar'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
+import { WARM_PLAY_MS, warmPlay } from './support/warm-play'
 
 const stubRenderer = (): THREE.WebGLRenderer => {
   const dom = document.createElement('canvas')
@@ -50,6 +51,9 @@ const frontPitch = (node: THREE.Object3D): number => {
   const q = node.getWorldQuaternion(new THREE.Quaternion())
   return Math.asin(new THREE.Vector3(0, 0, 1).applyQuaternion(q).y)
 }
+
+// the play mode's solves once for the file, outside every test's own time (support/warm-play.ts)
+beforeAll(warmPlay, WARM_PLAY_MS)
 
 describe('the jump and the landing of the player body', () => {
   /** How high over the root the lowest toe joint is: the ball of the foot on the floor reads about the same standing still. */

@@ -72,7 +72,7 @@ export type PhysicsContext = {
   releasePileStep(i: number): void
   corpseOf(i: number, seed: number): Corpse
   /** The bodies on the ground (the ledger), for the mound. */
-  corpseList(): readonly { readonly data: Corpse }[]
+  corpseList(): readonly { readonly data: Corpse; readonly sink: number }[]
   addCorpse(corpse: Corpse): void
   groundAt(cell: number, y: number): number
   /** Mound height in mm at a grid cell (0 with the mound off). */

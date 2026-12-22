@@ -278,4 +278,8 @@
 "best/Devorador:d3:l0.5":{"hash":"de7584bf","objects":80},
 "bake/Devorador":{"hash":"aafb108f","objects":1},
 "instanced/5":{"hash":"63464d9e","objects":1},
-"instanced/8":{"hash":"c0c4edb6","objects":1}}
+"instanced/8":{"hash":"c0c4edb6","objects":1},
+"mannequin-gpu/male:level-0":{"hash":"9b3d8386","objects":1},
+"mannequin-gpu/male:level-1":{"hash":"4b467b10","objects":1},
+"mannequin-gpu/male:level-2":{"hash":"75c46e19","objects":1},
+"mannequin-gpu/male:level-3":{"hash":"3657849a","objects":1}}

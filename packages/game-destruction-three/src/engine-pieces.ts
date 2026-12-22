@@ -25,7 +25,7 @@ import type { PieceSpan, RestingLoad } from './engine-load'
 import { createEngineRayBroadPhase } from './engine-rays'
 import { EngineStatics } from './engine-statics'
 import type { StaticSolid } from './engine-statics'
-import { HINGE_RELEASE, isStillMotion } from './internal'
+import { HINGE_RELEASE, STEADY_SECONDS, isStillMotion } from './internal'
 import type { PartBox, PieceBody, PieceRound, PieceSweepHit } from './internal'
 import type { GroundTileInfo } from './types'
 import { mergeFlushBoxes } from './merge-flush-boxes'
@@ -216,7 +216,6 @@ const GAINING_SECONDS = 0.25
 /** A piece taken as a point: `isStillMotion` then reads its middle and its turn alone. */
 const NO_REACH: readonly number[] = [0, 0, 0]
 const STEADY_TURN = 0.1
-const STEADY_SECONDS = 1.5
 /** A piece on a narrow support that has not turned for this long (s) is propped by something its contact points do not read as support (a tent of two plates on their edges). */
 const PROPPED_SECONDS = 0.3
 /** What is left of its friction while propped: it slips, and gravity, not the kit's push, brings it down. */
@@ -1204,12 +1203,31 @@ export class EnginePieces {
     const c = this.centre(b)
     const found = this.overlapped
     this.world.overlapShape(this.shapeOf(b), [c.x, c.y, c.z], [q.x, q.y, q.z, q.w], found, BORN_INSIDE)
+    // a compound of many parts of an object: only the parts round the piece leave it, and the piece passes through those, not through the whole object
+    const r = Math.hypot(b.halfExtents[0], b.halfExtents[1], b.halfExtents[2])
+    this.isolated(found, [c.x - r, c.y - r, c.z - r], [c.x + r, c.y + r, c.z + r])
     for (const id of found) {
       if (id === link.id || link.through?.includes(id) || !this.holdsFixed(id)) continue
       this.world.ignorePair(link.id, id, true)
       ;(link.through ??= []).push(id)
     }
     if (link.through?.length) this.passing.add(b)
+  }
+
+  /** `found` with each compound of the fixed things in it replaced by the bodies of its parts round the box (min, max), which leave it (`EngineStatics.isolate`). */
+  private isolated(found: BodyId[], min: Vec3, max: Vec3): void {
+    const count = found.length
+    let kept = 0
+    // what a compound gives is put at the end, and kept as it is
+    for (let i = 0; i < found.length; i++) {
+      const id = found[i] as BodyId
+      if (i < count && this.statics.isCompound(id)) {
+        found.push(...this.statics.isolate(id, min, max))
+        continue
+      }
+      found[kept++] = id
+    }
+    found.length = kept
   }
 
   /** A body debris may be made inside and pass through: a fixed part, a parked vehicle's stand-in box, or another piece of debris. */
@@ -1223,7 +1241,8 @@ export class EnginePieces {
     this.world.overlapShape({ kind: 'box', half: [CUT_REACH, CUT_REACH, CUT_REACH] }, point, [0, 0, 0, 1], found, BORN_INSIDE)
     // the stub is the part the cut is in, all of it: a stretch of a member reaches up to the seam the piece above stood on, past the cut by more than any reach
     const stub = b.hinge?.plastic?.stub
-    if (stub) for (const id of this.statics.ids) if (this.statics.ownerOf.get(id) === stub.object && this.statics.partOf.get(id) === stub.part) found.push(id)
+    this.isolated(found, [point[0] - CUT_REACH, point[1] - CUT_REACH, point[2] - CUT_REACH], [point[0] + CUT_REACH, point[1] + CUT_REACH, point[2] + CUT_REACH])
+    if (stub) found.push(...this.statics.bodiesOfPart(stub.object, stub.part))
     for (const id of found) {
       if (id === link.id || link.through?.includes(id) || !this.statics.ids.has(id)) continue
       this.world.ignorePair(link.id, id, true)

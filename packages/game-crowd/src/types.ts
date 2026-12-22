@@ -212,4 +212,7 @@ export type Corpse = {
   readonly skin: number
   readonly seed: number
   readonly named: number
+  /** The body's velocity when it died (its run and the push on it, m/s): the drawing carries it into the fall. Absent for a body that was not moving as an agent (a civilian). */
+  readonly vx?: number
+  readonly vz?: number
 }

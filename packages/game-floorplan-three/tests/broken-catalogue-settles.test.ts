@@ -36,7 +36,7 @@ const reversedStatics = (world: SeamWorld): SeamWorld => {
 }
 
 /** What of the piece, every part of it broken one after the other from the floor up, still moves `SETTLED` s later: 'debris' (its fragments), 'piece' (a loose piece), or null. */
-function unsettled(type: string, reversed = false): string | null {
+function unsettled(type: string, { reversed = false, calmSleep = true } = {}): string | null {
   let made: ReturnType<typeof furnitureSpec>
   try {
     made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, interactives, options: { chairs: false } })
@@ -45,7 +45,7 @@ function unsettled(type: string, reversed = false): string | null {
   }
   const scene = new THREE.Scene()
   const world = createDestruction()
-  const renderer = createDestructionRenderer(THREE, { physics: reversed ? reversedStatics(physicsOption()) : physicsOption(), scene, world })
+  const renderer = createDestructionRenderer(THREE, { physics: reversed ? reversedStatics(physicsOption()) : physicsOption(), scene, world, calmSleep })
   const id = world.add(made.spec, { id: type })
   const root = made.build(THREE)
   scene.add(root)
@@ -102,7 +102,14 @@ describe('every piece of furniture of the catalogue, broken to the end', () => {
   // corner of its foliage box, rocked for good) passed in one order and failed in the other
   for (const type of types) {
     it(`${type}: the same with the fixed bodies made in the reverse order`, () => {
-      expect(unsettled(type, true)).toBe(KNOWN[type] ?? null)
+      expect(unsettled(type, { reversed: true })).toBe(KNOWN[type] ?? null)
+    })
+  }
+
+  // the rule that puts a piece to sleep after 2 s in place (`calmSleep`) is a net, not the cure: a bed comes to rest by its model alone
+  for (const type of ['single_bed', 'double_bed', 'queen_bed', 'king_bed']) {
+    it(`${type}: settles with the calm rule off`, () => {
+      expect(unsettled(type, { calmSleep: false })).toBeNull()
     })
   }
 

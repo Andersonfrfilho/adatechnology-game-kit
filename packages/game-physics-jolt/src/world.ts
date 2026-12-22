@@ -56,7 +56,7 @@ import { SINGLE_THREAD } from './threading'
 import type { JoltThreading } from './threading'
 import type { JoltWorldHost } from './world-host'
 import { SHORTEST_TURN_STEP, settleSweeps, turnSteps } from './sweep'
-import { moveCentreOfMass, createSharedShape, releaseSharedShape, setChildShape } from './shared-shapes'
+import { addChildShape, moveCentreOfMass, createSharedShape, releaseSharedShape, setChildShape } from './shared-shapes'
 import { applyBuoyancy } from './buoyancy'
 import { createVehicle, driveVehicle, rebuildVehicle, removeVehicle, settleVehicles, vehicleBody, vehicleWheels, wheelContacts } from './vehicles'
 import { readContacts, watchContacts } from './watched-contacts'
@@ -537,6 +537,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     const made = this.shapeWith(shape, e.centred, this.hullsFor(id, shape))
     e.mutable = undefined
     e.handles = undefined
+    e.nextHandle = undefined
     const dynamic = e.body.IsDynamic()
     // a kinematic body (held in a hand) keeps the new mass too: it takes it when it is let go (`setMotion`)
     if (mass) e.kitMass = mass
@@ -882,6 +883,12 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   setChildShape(id: BodyId, child: number, shape: ShapeDesc | null, pose?: { readonly position: Vec3; readonly rotation?: Quat }): void {
     setChildShape(this, id, child, shape, pose)
     this.standIns.get(id)?.refit(boundsBoxOf(this.entry(id).body))
+  }
+
+  addChildShape(id: BodyId, shape: ShapeDesc, pose: { readonly position: Vec3; readonly rotation?: Quat }, tag?: number): number {
+    const handle = addChildShape(this, id, shape, pose, tag ?? -1)
+    this.standIns.get(id)?.refit(boundsBoxOf(this.entry(id).body))
+    return handle
   }
 
   setMassProperties(id: BodyId, properties: MassProperties): void {

@@ -21,6 +21,15 @@ export interface HeldTool {
   readonly workingNow: HeldAnchor
   readonly support: HeldAnchor | null
   readonly hafts: { readonly working: HeldHaft; readonly support: HeldHaft | null }
+  /**
+   * A tool placed on the body rather than hung on the hand (a gun at the aim, its stock in the shoulder): where the last `place` put the model, in the frames' space (the body's). The rig
+   * puts the model there and both hands reach for its grips, so the arm's own limits move the hand, never the tool. Absent, the model hangs on the working wrist (a blade follows the hand).
+   */
+  readonly placed?: HeldAnchor
+  /** The turn about the vertical a placed tool stands with, radians (a long gun's bladed stance): the body turns by minus it to put the tool on its aim (`MannequinAvatar`). */
+  readonly blade?: number
+  /** The tool's own motion in the hands for a step of `dt` s (a gun: the kick of `fired` rounds, the magazine change while `reloading`); the arms follow it by their IK. */
+  update?(dt: number, motion: { readonly fired: number; readonly reloading: boolean }): void
   /** The motion of a blow by name, for the hand that works the tool; opaque to the body, which hands it back to `place`. */
   motionOf(name: string): object | undefined
   /**

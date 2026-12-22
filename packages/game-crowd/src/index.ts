@@ -6,7 +6,7 @@
  */
 export { CROWD_DEFAULTS, createCrowd } from './crowd'
 export { relocateCorpse } from './corpse-relocate'
-export type { Corpse, Crowd, CrowdBand, CrowdNumbers, CrowdOptions, CrowdPlugin, CrowdUpdateContext, CrowdView, MigrationOptions, PlayerCrowdLike } from './crowd'
+export type { Corpse, Crowd, CrowdBand, CrowdHunt, CrowdNumbers, CrowdOptions, CrowdPlugin, CrowdUpdateContext, CrowdView, MigrationOptions, PlayerCrowdLike } from './crowd'
 export { DOOR_DEFAULTS, createDoors } from './doors'
 export type { Door, DoorEventMap, DoorEventName, DoorNumbers, Doors } from './doors'
 export { CELL, createNavGrid } from './grid'
@@ -34,7 +34,7 @@ export { bindInfection } from './behaviours/infection'
 export type { InfectionBinding, InfectionBindingOptions, InfectionModelLike } from './behaviours/infection'
 export { BALANCE, FALL_CAUSE } from './types'
 export { mix32, unit, identityOf } from './identity'
-export { CROWD_PHYSICS_DEFAULTS, resolvePhysics } from './physics/options'
+export { BALANCE_DEFAULTS, CROWD_PHYSICS_DEFAULTS, resolvePhysics } from './physics/options'
 export type {
   CrowdBalanceOptions,
   CrowdBlastOptions,
@@ -65,5 +65,9 @@ export { createDoorBodies } from './engine-doors'
 export type { DoorBodies, DoorBodiesOptions } from './engine-doors'
 export { AFTERMATH_RULES, aftermathChancesOf, aftermathOf, apologyOf, temperOf } from './behaviours/aftermath'
 export type { AftermathKind, AftermathPlan, AftermathRules } from './behaviours/aftermath'
+export { CROWD_BODY, crowdCaliberOf, rayHitCrowd, shootCrowd, shootThrough } from './shots'
+export type { CrowdRayHit, CrowdRayOptions, CrowdShot, CrowdShotHit, ShotCrowd, ShotWorld, WorldShot } from './shots'
+export { SURVIVOR_DEFAULTS, createSurvivors } from './behaviours/survivors'
+export type { Survivor, SurvivorGun, SurvivorNumbers, SurvivorSpec, SurvivorState, Survivors, SurvivorsOptions } from './behaviours/survivors'
 export { BLOW_RULES, knockoutChanceOf } from './behaviours/blows'
 export type { BlowRules, BlowZone } from './behaviours/blows'
