@@ -36,10 +36,14 @@ export type { DefenceReading, GuardAnswer, KickRead, PunchHeight } from './defen
 export { KICK_GLIDE, KICK_LEG_REACTION, KICK_LIFT_SHARE, KICK_PUSH, KICK_REACTION_SECONDS, KICK_RIBS_ACROSS, KICK_TAKEN, KICK_THIGH_AT, KICK_TRUNK_FOLD, SWEEP_FALL_WEIGHT, SWEEP_TRIP_LUCK,
   createKickLeg, createKickReactionLayer, kickCheckPoseOf, kickDefenceOf, kickDefencesOf, kickLooksLow, kickPlaceOf, kickSideOn, kickTargetOf, kickTargetOfPlace, kickTargetPointOf,
   sweepOutcomeOf, sweptFootOf, weightOnFootOf } from './kick-fight'
-export { FALL_CAUSES_MADE, FALL_CLIPS, FALL_LIE, FALL_MEASURED, FALL_MEASURED_KNOCKOUT, FALL_MEASURED_SHOVE, KNOCKOUT_CLIPS, KNOCKOUT_LIE, SHOVE_CLIPS, SHOVE_LIE, fallClipIdsOf, fallClipsOf, fallOf, fallRateOf, fallReady, groundPelvisHeightAt, knockoutSideOf, shoveClipKeyOf, staggerOf } from './falls'
+export { FALL_CAUSES_MADE, FALL_LIE, FALL_MEASURED, FALL_MEASURED_KNOCKOUT, FALL_MEASURED_SHOVE, KNOCKOUT_CLIPS, KNOCKOUT_LIE, PARTIAL_CLIPS, PARTIAL_LIE, SHOVE_CLIPS, SWEEP_CLIPS, SHOVE_LIE, fallClipIdsOf, fallClipsOf, fallMotionOf, fallOf, fallPelvisHeightAt, fallRateOf, fallReady, fallStyleOf, groundPelvisHeightAt, knockoutSideOf, shoveClipKeyOf, staggerOf, sweepSideOf } from './falls'
 export { SHOVE_NPC, SHOVE_RULES, SHOVE_SECTORS, npcWantsShove, shoveDirectionShareOf, shoveEnergyOf, shoveLayerWeightAt, shoveOutcomeOf, shoveRecoveryOf, shoveResistAt, shoveSectorOf, shoveSectorPlanOf, shoveSectorWay, shoveSideOf, shoveStepsOf, shoveWayOf } from './shove'
 export type { NpcShoveInput, NpcShoveRules, ShoveBalance, ShoveBase, ShoveKind, ShoveOutcome, ShoveRecovery, ShoveRules, ShoveSide } from './shove'
 export type { FallCause, FallPlan, FallRequest, StaggerPlan } from './falls'
+export { FALL_OUTCOME_RULES, RISE_FORM_RULES, completeChanceOf, fallOutcomeOf, oneLegChanceOf, riseFormOf } from './fall-outcome'
+export type { FallOutcome, FallOutcomeRequest, RiseBody, RiseForm } from './fall-outcome'
+export { FALL_ARMS, FALL_BOUNCE, FALL_OVERLAP, FALL_REBOUND, FALL_ROCK, FALL_ROCK_TIME, KNOCKOUT_TONE_LOSS, LIMP_ARMS_DROP, MOTION_GROUPS, RISE_HANDS_DOWN, RISE_LAST_PUSH, RISE_OVERLAP, createFallMotion, createRiseMotion, fallProgressBelow, fallSeedOf, motionGroupOf, motionGroupSlotsOf, toneAfterKnockout } from './fall-motion'
+export type { FallMotion, FallStyle, GroupTiming, MotionGroup, MotionWarp, RiseMotion } from './fall-motion'
 export { AFTER_GESTURES, AFTER_GESTURE_REACH, afterGestureAt, afterGestureWeightAt } from './after-bump'
 export type { AfterGesture, AfterGestureRules } from './after-bump'
 export { FALL_ENDS_PRONE, PRONE_RULES, createProneStance, fallEndsProne } from './prone-stance'

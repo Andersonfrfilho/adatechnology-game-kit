@@ -177,6 +177,26 @@ describe('a blow of the player on a walker of the street', () => {
     run.dispose()
   }, 240_000)
 
+  it('knocked out, it gets up one leg after the other, the leg of its strong side ahead (its handedness by its id)', async () => {
+    const run = await laid(true)
+    const walker = run.street.flow!.agents[0]!
+    walker.yaw = 0
+    expect(run.street.strike({ energy: 0.3, player: run.player, reach: REACH, angle: CONE })?.kind).toBe('stagger')
+    run.frame(0.3)
+    expect(run.street.strike({ ...punchBlowOf('punch_right', 'head'), player: run.player, reach: REACH, angle: CONE })?.kind).toBe('fall')
+    let rise: string | null = null
+    for (let f = 0; f < 60 * 12 && !rise; f++) {
+      run.frame(1 / 60)
+      rise = run.street.walker(0)!.rise
+    }
+    const side = pure.handednessOfSeed(walker.id) === 'left' ? 'l' : 'r'
+    expect(rise).toMatch(new RegExp(`^knockout_get_up_(back|left|right)_tired_${side}(_wobble)?$`))
+    const skeleton = skeletonOfBody(GRID_ROW.find((body) => body.id === 'average_m')!)
+    const lunge = pure.ground.groundAnimationsOf(skeleton).find((a) => a.id === rise)!.keys.some((k) => k.posture === (side === 'l' ? 'rise_lunge' : 'rise_lunge_m'))
+    expect(lunge, `${rise}: the ${side} leg ahead`).toBe(true)
+    run.dispose()
+  }, 240_000)
+
   it('while the limp clips are not back a blow never falls as a shove does: no shove_fall_ and no lie_down, it stumbles', async () => {
     const run = await laid(true, true)
     const walker = run.street.flow!.agents[0]!

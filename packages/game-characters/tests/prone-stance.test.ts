@@ -152,10 +152,12 @@ describe('the stance on the floor', () => {
 const MAN = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1, muscularity: 'medium' }))
 
 describe('the falls that end lying', () => {
-  it('are the face-first ones: a sweep and a shove from behind; the seat, the back and the sides get up by their own clips', () => {
-    const sweep = pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 1 })!
-    expect(pure.fallEndsProne(sweep)).toEqual({ from: null })
-    expect(pure.fallEndsProne({ down: pure.SHOVE_CLIPS.forward.down })).toEqual({ from: 'all_fours' })
+  it('are the face-first ones: a shove from behind; a sweep (on the back or a side, owner 2026-12-21), the seat, the back and the sides get up by their own clips', () => {
+    const sweep = pure.fallOf(MAN, { direction: [0, 1], cause: 'sweep', energy: 1 }, undefined, 'complete')!
+    expect(pure.fallEndsProne(sweep)).toBeNull()
+    // a shove from behind all the way down ends on the belly; caught on the hands and knees (partial) it gets straight up
+    expect(pure.fallEndsProne({ down: pure.SHOVE_CLIPS.forward.down })).toEqual({ from: null })
+    expect(pure.fallEndsProne({ down: pure.PARTIAL_CLIPS.down, partial: true })).toBeNull()
     for (const clips of [pure.SHOVE_CLIPS.back, pure.SHOVE_CLIPS.flat, pure.SHOVE_CLIPS.left, pure.SHOVE_CLIPS.right, pure.KNOCKOUT_CLIPS.back, pure.KNOCKOUT_CLIPS.left]) {
       expect(pure.fallEndsProne(clips)).toBeNull()
     }
