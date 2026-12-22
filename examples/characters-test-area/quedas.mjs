@@ -227,6 +227,12 @@ try {
       await wait(900)
     }
     await run((h) => /** @type {any} */ (window).__mannequin.play.setHandedness(h), scene.hand ?? 'right')
+    // a step before each scene: the room's controller lays the first-person view by the body only once it has taken input (the one step at the start came before the clips were ready, and the
+    // first-person prints stayed where the room opened, at a standing eye height, as in `jogador-cai.mjs`)
+    await tab.keyboard.down('KeyW')
+    await wait(250)
+    await tab.keyboard.up('KeyW')
+    await wait(800)
     // a crowd around the player: a street of `street` walkers laid about it
     if (scene.street) {
       await run((n) => {
