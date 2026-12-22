@@ -146,13 +146,17 @@ export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShap
     const strength = lifted ? shaping.lowerCurve ?? 1 : 1
     const extra = Math.max(0, strength - 1)
     const lowerShape = extra > 0 ? { ...front, softness: front.softness * (1 + 0.3 * extra) } : front
-    const mound = moundOf(lowerShape, medial, Math.min(front.halfBase, side - front.nippleToMidline))
     const height = ring.y - nippleY
     // Keep the apex and the attachment fixed while filling out the upper curve.
     const upperRoundness = lifted ? 0.41 : 0.28
     const v = shaping.roundUpper && height > 0 ? height * (1 - upperRoundness * (1 - smooth(height / front.above))) : height
     const style = CHEST_PROFILES[styled ? shaping.profile ?? 'measured' : 'measured']
     const centre = front.nippleToMidline + (style.offset + (styled ? shaping.spacing ?? 0 : 0)) * front.halfBase
+    // Extend only the outer half, with room for the surface to fade into the flank.
+    const lateral = lifted
+      ? Math.min(1.32 * front.halfBase, 0.9 * Math.max(0, side - centre))
+      : Math.min(front.halfBase, side - front.nippleToMidline)
+    const mound = moundOf(lowerShape, medial, lateral)
     let h = v + style.drop * front.below * (1 - smooth(Math.abs(height) / (height < 0 ? front.below : front.above)))
     let lowerFullness = 1
     if (lifted && h < 0) {
