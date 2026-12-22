@@ -10,7 +10,7 @@ export function seatPhysics(store: CrowdStore, i: number, born: { readonly seed:
   store.mass[i] = born.baseMass * store.height[i]! * store.build[i]! ** 2
   store.balance[i] = BALANCE.STANDING
   store.balanceTimer[i] = store.pushX[i] = store.pushZ[i] = store.pressure[i] = store.field[i] = store.fieldPrev[i] = store.aimX[i] = store.aimZ[i] = store.directShove[i] = store.leanX[i] = store.leanZ[i] = 0
-  store.fallCause[i] = 0
+  store.fallCause[i] = store.fallSide[i] = store.landed[i] = 0
   store.blastStep[i] = -1
   store.thrown[i] = -1
   store.wounds[i] = 0

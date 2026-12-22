@@ -218,4 +218,14 @@ export type Corpse = {
   readonly vz?: number
   /** Metres it slid from where it died to `x`, `z`, along its velocity (absent: it lies where it died, or where a blast left it). */
   readonly slid?: number
+  /** Whose body it was (`store.identity`). Absent for a body that was not an agent. */
+  readonly identity?: number
+  /** The side it lies on (`FALL_SIDE`): the one it had already gone down to, or the one its last motion throws it to. The one source of it, whoever draws the body and whenever. */
+  readonly side?: number
+  /**
+   * How it stood when it died (`BALANCE`) and for how many seconds: on its feet it falls now; `FALLEN`, it had been going down for that long; `GETTING_UP`, it goes limp that far into the
+   * rise (from `side`) and ends on whatever side of it that pose is turned to; `THROWN`, it came down from a flight and lies from the landing. Absent: on its feet.
+   */
+  readonly balance?: number
+  readonly balanceSeconds?: number
 }

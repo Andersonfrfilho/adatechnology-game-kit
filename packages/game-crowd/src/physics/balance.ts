@@ -1,3 +1,4 @@
+import { fallSideOf } from '../fall-side'
 import { SALT, unit } from '../identity'
 import { BALANCE, FALL_CAUSE, STATE } from '../types'
 import type { PhysicsContext } from './context'
@@ -81,6 +82,8 @@ export function createBalance(ctx: PhysicsContext): Balance {
     store.balance[i] = BALANCE.FALLEN
     store.balanceTimer[i] = 0
     store.fallCause[i] = cause
+    store.fallSide[i] = fallSideOf(store.vx[i]! + store.pushX[i]!, store.vz[i]! + store.pushZ[i]!, store.renderYaw[i]!, store.identity[i]!)
+    store.landed[i] = 0
     store.vx[i] = store.vz[i] = 0
     store.pushX[i]! /= GROUND_MASS_FACTOR
     store.pushZ[i]! /= GROUND_MASS_FACTOR

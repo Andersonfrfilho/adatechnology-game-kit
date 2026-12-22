@@ -1,7 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { skinning } from '@adatechnology/game-characters'
 import { UNDEAD_MANNEQUIN_LOOKS } from '@adatechnology/game-characters-undead'
-import { BALANCE, STATE, createStore, identityOf } from '@adatechnology/game-crowd'
+import { BALANCE, STATE, createStore, fallSideOf, identityOf } from '@adatechnology/game-crowd'
 import type { Corpse } from '@adatechnology/game-crowd'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -53,6 +53,7 @@ const populate = (): void => {
   store.n = LOOKS.length * AGENTS
   for (let i = 0; i < store.n; i++) {
     store.identity[i] = identityOf(11, i)
+    store.fallSide[i] = fallSideOf(0, 0, 0, store.identity[i]!)
     store.height[i] = AGENT_HEIGHT(Math.floor(i / AGENTS))
     store.x[i] = i * 2
     store.z[i] = 0
@@ -206,7 +207,7 @@ describe('the horde: a change of clip keeps a body a body', () => {
         set(from)
         run(seconds, 'before')
         const count = store.n
-        for (let i = 0; i < count; i++) entries.push({ id: i + 1, age: 0, sink: 0, data: { x: store.x[i]!, z: store.z[i]!, yaw: 0, height: store.height[i]!, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: i + 1, named: 0 } })
+        for (let i = 0; i < count; i++) entries.push({ id: i + 1, age: 0, sink: 0, data: { x: store.x[i]!, z: store.z[i]!, yaw: 0, height: store.height[i]!, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: i + 1, named: 0, identity: store.identity[i]!, side: store.fallSide[i]!, balance: store.balance[i]!, balanceSeconds: store.balance[i] === BALANCE.STANDING ? 0 : seconds } })
         store.n = 0
         for (let f = 0; f < FADE_FRAMES; f++) {
           horde.update(DT, FRAME)

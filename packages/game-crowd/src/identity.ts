@@ -36,4 +36,5 @@ export const SALT = {
   AGGRESSION: 0xc2a97,
   IDLE: 0xd3e08,
   GAIT: 0xe4f19,
+  FALL_SIDE: 0x51de4,
 } as const

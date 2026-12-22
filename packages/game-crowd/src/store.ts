@@ -78,6 +78,10 @@ export const createStore = (capacity: number) => {
     balance: u8(),
     balanceTimer: f32(),
     fallCause: u8(),
+    /** The side it went down to (`FALL_SIDE`), chosen by its motion the moment it left its feet; kept until the next fall. */
+    fallSide: u8(),
+    /** 1 for a body on the ground that came down from a flight: it lay from the landing, it did not fall from its feet. */
+    landed: u8(),
     identity: new Uint32Array(capacity),
     stability: f32(),
     tripFactor: f32(),
@@ -106,6 +110,6 @@ export const AGENT_FIELDS = [
   'x', 'z', 'vx', 'vz', 'yaw', 'phase', 'type', 'age', 'outfit', 'height', 'build', 'chaseSpeed', 'wanderSpeed', 'hp', 'hpMax', 'headHp', 'missing', 'helmet', 'state', 'stateTimer', 'lost', 'attackTimer',
   'band', 'next', 'wx', 'wz', 'crawl', 'limp', 'color', 'skin', 'alertIn', 'cooldown', 'y', 'floor', 'floorLocked', 'vy', 'abilityTimer', 'eaten', 'stuck', 'stepCell', 'burn', 'hunts', 'named', 'dvx', 'dvz',
   'steering', 'renderYaw', 'renderSpeed', 'pause', 'lod', 'variant', 'attackPose', 'arms', 'stepDir',
-  'pushX', 'pushZ', 'mass', 'pressure', 'field', 'fieldPrev', 'aimX', 'aimZ', 'directShove', 'blastStep', 'balance', 'balanceTimer', 'fallCause', 'identity', 'stability', 'tripFactor', 'driveFactor', 'reaction',
+  'pushX', 'pushZ', 'mass', 'pressure', 'field', 'fieldPrev', 'aimX', 'aimZ', 'directShove', 'blastStep', 'balance', 'balanceTimer', 'fallCause', 'fallSide', 'landed', 'identity', 'stability', 'tripFactor', 'driveFactor', 'reaction',
   'cadenceFactor', 'aggression', 'idle', 'gaitStyle', 'wounds', 'leanX', 'leanZ', 'shoveX', 'shoveZ', 'thrown', 'prevX', 'prevZ', 'prevY',
 ] as const satisfies readonly (keyof Arrays)[]

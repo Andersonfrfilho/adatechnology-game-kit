@@ -2,6 +2,7 @@ import { createCorpseLedger } from '@adatechnology/game-characters'
 import type { CorpseLedger } from '@adatechnology/game-characters'
 
 import { restingCorpse } from './corpse-rest'
+import { fallSideOf } from './fall-side'
 import defaults from './data/defaults.json'
 import { createDoors } from './doors'
 import type { Doors } from './doors'
@@ -707,21 +708,31 @@ export function createCrowd(options: CrowdOptions): Crowd {
   }
 
   // ----- corpses -----
-  const corpseOf = (i: number, seed: number): Corpse => ({
-    x: Z.x[i]!,
-    z: Z.z[i]!,
-    yaw: Z.renderYaw[i]!,
-    height: Z.height[i]!,
-    build: Z.build[i]!,
-    named: Z.named[i]!,
-    missing: Z.missing[i]!,
-    color: Z.color[i]!,
-    variant: Z.variant[i]!,
-    skin: Z.skin[i]!,
-    seed,
-    vx: Z.vx[i]! + Z.pushX[i]!,
-    vz: Z.vz[i]! + Z.pushZ[i]!,
-  })
+  const corpseOf = (i: number, seed: number): Corpse => {
+    const vx = Z.vx[i]! + Z.pushX[i]!
+    const vz = Z.vz[i]! + Z.pushZ[i]!
+    const balance = Z.balance[i]!
+    const isDown = balance === BALANCE.FALLEN || balance === BALANCE.GETTING_UP || balance === BALANCE.THROWN
+    return {
+      x: Z.x[i]!,
+      z: Z.z[i]!,
+      yaw: Z.renderYaw[i]!,
+      height: Z.height[i]!,
+      build: Z.build[i]!,
+      named: Z.named[i]!,
+      missing: Z.missing[i]!,
+      color: Z.color[i]!,
+      variant: Z.variant[i]!,
+      skin: Z.skin[i]!,
+      seed,
+      vx,
+      vz,
+      identity: Z.identity[i]!,
+      side: isDown ? Z.fallSide[i]! : fallSideOf(vx, vz, Z.renderYaw[i]!, Z.identity[i]!),
+      balance: balance === BALANCE.FALLEN && Z.landed[i] ? BALANCE.THROWN : balance,
+      balanceSeconds: Z.balanceTimer[i]!,
+    }
+  }
   const corpseAdd = (i: number, draw: () => number = R): void => void corpses.add(restingCorpse(corpseOf(i, draw() * 10), grid.blocked))
 
   // ----- abilities (G 67265 zAbility). true: it took care of the movement -----

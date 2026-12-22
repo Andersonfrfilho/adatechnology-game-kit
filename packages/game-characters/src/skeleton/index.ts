@@ -39,7 +39,7 @@ export { KICK_GLIDE, KICK_LEG_REACTION, KICK_LIFT_SHARE, KICK_PUSH, KICK_REACTIO
   createKickLeg, createKickReactionLayer, kickCheckPoseOf, kickDefenceOf, kickDefencesOf, kickLooksLow, kickPlaceOf, kickSideOn, kickTargetOf, kickTargetOfPlace, kickTargetPointOf,
   sweepOutcomeOf, sweptFootOf, weightOnFootOf } from './kick-fight'
 export { groundClipSecondsOf, knockoutRiseSecondsOf } from './clip-seconds'
-export { createMixablePose, mixPoses, mixablePoseOf } from './pose-mix'
+export { createMixablePose, liftPose, mixPoses, mixablePoseOf, tumblePose } from './pose-mix'
 export type { MixablePose } from './pose-mix'
 export { FALL_CAUSES_MADE, FALL_LIE, FALL_MEASURED, FALL_MEASURED_KNOCKOUT, FALL_MEASURED_SHOVE, KNOCKOUT_CLIPS, KNOCKOUT_LIE, PARTIAL_CLIPS, PARTIAL_LIE, SHOVE_CLIPS, SWEEP_CLIPS, SHOVE_LIE, fallClipIdsOf, fallClipsOf, fallMotionOf, fallOf, fallPelvisHeightAt, fallRateOf, fallReady, fallStyleOf, groundPelvisHeightAt, knockoutSideOf, shoveClipKeyOf, staggerOf, sweepSideOf } from './falls'
 export { SHOVE_NPC, SHOVE_RULES, SHOVE_SECTORS, npcWantsShove, shoveDirectionShareOf, shoveEnergyOf, shoveLayerWeightAt, shoveOutcomeOf, shoveRecoveryOf, shoveResistAt, shoveSectorOf, shoveSectorPlanOf, shoveSectorWay, shoveSideOf, shoveStepsOf, shoveWayOf } from './shove'

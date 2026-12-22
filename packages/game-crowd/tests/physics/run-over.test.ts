@@ -197,7 +197,8 @@ describe('T6.26: cars run over the crowd (veiculos.md 7.8)', () => {
     // ids of their bodies, so any body made before the corpses (a hull's stand-in boxes, even a still box far
     // away) shifts the ids and gives another, equally reproducible, scene. Record the new hash when a change
     // adds or removes a body on purpose; a hash that differs between the two runs is the real failure.
-    expect(first.hash).toBe('3d627eff')
+    // f19270eb: the two fields more of the store (`fallSide`, `landed`); left out of the hash it is 3d627eff again
+    expect(first.hash).toBe('f19270eb')
   })
 
   it('the heap is what it was after three warm-up cycles: makes and throws away the run-over, the agents and the corpses', { timeout: 120000 }, async () => {

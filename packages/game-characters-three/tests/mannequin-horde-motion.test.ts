@@ -136,7 +136,7 @@ describe('the horde: every change of clip fades', () => {
     // the death: the corpse falls from the pose the runner showed, not from a body standing at rest
     const running = Float64Array.from(horde.poseOf(0)!.position)
     store.n = 0
-    entries.push({ id: 1, age: 0, sink: 0, data: { x: store.x[0]!, z: store.z[0]!, yaw: 0, height: 1, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: 1, named: 0 } })
+    entries.push({ id: 1, age: 0, sink: 0, data: { identity: store.identity[0]!, x: store.x[0]!, z: store.z[0]!, yaw: 0, height: 1, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: 1, named: 0 } })
     horde.update(DT, FRAME)
     const corpse = horde.corpsePoseOf(1)
     expect(corpse).not.toBeNull()
@@ -164,7 +164,7 @@ describe('the horde: a runner that dies goes down with its run', () => {
     const z = store.z[0]! + speed * DT
     store.n = 0
     const way = deathSlideOf(speed, CROWD_DEFAULTS.numbers.corpseLandingSeconds, Number.POSITIVE_INFINITY).distance
-    const entry = { id: 1, age: 0, sink: 0, data: { x, z: z + way, slid: way, yaw: 0, height: 1, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: 1, named: 0, vx: 0, vz: speed } }
+    const entry = { id: 1, age: 0, sink: 0, data: { x, z: z + way, slid: way, yaw: 0, height: 1, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: 1, named: 0, identity: store.identity[0]!, vx: 0, vz: speed } }
     entries.push(entry)
     let upright = 0
     let last = store.z[0]!
@@ -216,6 +216,8 @@ describe('the horde: the get-up is its own clip', () => {
   it('a body getting up plays the knockout get-up of the side it fell to, at the clip\'s own pace, and the crowd waits for it', async () => {
     const { store, horde } = await sceneOf(1)
     expect(horde.kinds[0]!.rises.length).toBe(3)
+    // the crowd says the side as the body goes down (`store.fallSide`)
+    store.fallSide[0] = fallSideOf(0, 0, 0, store.identity[0]!)
     store.balance[0] = BALANCE.FALLEN
     for (let t = 0; t < 1; t += DT) horde.update(DT, FRAME)
     store.balance[0] = BALANCE.GETTING_UP
@@ -223,7 +225,7 @@ describe('the horde: the get-up is its own clip', () => {
     const frames = Math.round(seconds / DT)
     for (let f = 0; f < frames; f++) horde.update(DT, FRAME)
     expect(horde.clipOf(0)).toBe('rise')
-    const side = (['back', 'left', 'right'] as const)[fallSideOf(0, 0, 0, store.identity[0]!)]!
+    const side = (['back', 'left', 'right'] as const)[store.fallSide[0]!]!
     const up = pure.KNOCKOUT_CLIPS[side].up
     const skeleton = playerSkeletonOf({ sex: LOOK.sex, stature: LOOK.stature, build: LOOK.build })
     const animationOf = animationsFor(skeleton)
