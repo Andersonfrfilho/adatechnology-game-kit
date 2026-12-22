@@ -42,6 +42,7 @@ const mutableOf = (w: JoltWorldHost, id: BodyId, e: BodyEntry): JoltNS.MutableCo
 const keepMutable = (e: BodyEntry, mutable: JoltNS.MutableCompoundShape): JoltNS.MutableCompoundShape => {
   e.mutable = mutable
   e.handles ??= Array.from({ length: mutable.GetNumSubShapes() }, (_, i) => i)
+  e.nextHandle ??= e.handles.length
   return mutable
 }
 
@@ -113,6 +114,27 @@ export const setChildShape = (w: JoltWorldHost, id: BodyId, child: number, shape
   // the kit's mass and inertia are kept (`setMassProperties` changes them) and the centre of mass has not moved: putting the body where it is brings its bounds and the
   // broadphase up to date. `NotifyShapeChanged` does the same and leaves 8 bytes in the wasm heap a call (jolt-physics 1.1.1), which the heap tests do not allow
   w.bi.SetPositionAndRotation(e.id, e.body.GetPosition(), e.body.GetRotation(), J.EActivation_DontActivate)
+}
+
+/** Adds one child to a compound body (see `PhysicsWorld.addChildShape`); its handle is the next the body gives. */
+export const addChildShape = (w: JoltWorldHost, id: BodyId, shape: ShapeDesc, pose: { readonly position: Vec3; readonly rotation?: Quat }, tag: number): number => {
+  const J = w.J
+  const e = w.entry(id)
+  const mutable = mutableOf(w, id, e)
+  const handle = e.nextHandle as number
+  e.nextHandle = handle + 1
+  const made = w.makeShape(shape)
+  // a compound answers a child's tag with its inner shape's own user data (as `shapeSettings` gives a tagged child)
+  made.SetUserData(tag >>> 0)
+  const rotation = pose.rotation ?? [0, 0, 0, 1]
+  w.v1.Set(pose.position[0], pose.position[1], pose.position[2])
+  w.q1.Set(rotation[0], rotation[1], rotation[2], rotation[3])
+  mutable.AddShape(w.v1, w.q1, made, tag >>> 0)
+  made.Release()
+  ;(e.handles as number[]).push(handle)
+  // as `setChildShape`: putting the body where it is brings its bounds and the broadphase up to date
+  w.bi.SetPositionAndRotation(e.id, e.body.GetPosition(), e.body.GetRotation(), J.EActivation_DontActivate)
+  return handle
 }
 
 /**
