@@ -1,9 +1,12 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
+import { WORKER_KIND_ID } from '@adatechnology/game-contracts'
+import type { TaskKind, WorkerCoordinator } from '@adatechnology/game-contracts'
 import { createTestRoom } from '@adatechnology/game-test-room'
+import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
+import { MANNEQUIN_AREA_ID, PLAY_TOGGLE, clearMannequinSkeletons, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET, MANNEQUIN_ROW } from './helpers/mannequin-row'
 import { MANNEQUIN_BODY_GROUPS, mannequinRowOf } from '../src/testing'
 import { roomPhysics } from './support/room-physics'
@@ -156,4 +159,101 @@ describe('mannequin area', () => {
     expect(sceneChildren()).toBe(withPair - 1)
     // every interaction and duel staged once, awaited (the same solves the area always made)
   }, 600_000)
+
+  describe('the joint reach of the row comes from the coordinator (CLAUDE.md §14)', () => {
+    /** A coordinator that holds every joint-reach job until the test answers it, and runs the other kinds at once. */
+    const holdingWorkers = () => {
+      const held: { run: () => number; answer: (reach: number) => void }[] = []
+      const workers = {
+        run: <In, Out>(kind: TaskKind<In, Out>, input: In): Promise<Out> =>
+          kind.id === WORKER_KIND_ID.CHARACTER_JOINT_REACH
+            ? new Promise<Out>((resolve) => held.push({ run: () => kind.run(input) as number, answer: (reach) => resolve(reach as Out) }))
+            : yieldToLoop().then(() => kind.run(input)),
+        tick: () => undefined,
+      } as unknown as WorkerCoordinator
+      return { workers, held }
+    }
+    const open = (playable = false) => {
+      clearMannequinSkeletons()
+      const { workers, held } = holdingWorkers()
+      const container = document.body.appendChild(document.createElement('div'))
+      const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false, workers })
+      let before: RoomAvatar | null = null
+      const playerAvatar = {
+        set: (avatar: unknown) => {
+          before ??= room.avatar
+          room.setAvatar(avatar as RoomAvatar)
+        },
+        clear: () => room.setAvatar(before),
+      }
+      const module = createMannequinTestModule({ locale: 'en', child: CHILD_PRESET, ...(playable ? { playerAvatar } : {}) })
+      expect(room.loadModule(module as never).problems).toEqual([])
+      room.openArea(MANNEQUIN_AREA_ID)
+      for (let i = 0; i < 3; i++) room.update(1 / 60)
+      const places = (): number[] => module.row.map((mannequin) => mannequin.root.position.x)
+      return { room, module, held, places }
+    }
+    const ONE_METRE = 1
+
+    it('opens without reading it, by a provisional reach that covers every animation, and lays the row again once, when the last one comes', async () => {
+      const { module, held, places } = open()
+      expect(held).toHaveLength(MANNEQUIN_ROW.length)
+      const provisional = [...module.rowReaches]
+      const placed = places()
+      const reaches = held.map((job) => job.run())
+      for (const [i, job] of held.slice(0, -1).entries()) {
+        job.answer(reaches[i]!)
+        await yieldToLoop()
+        expect(places()).toEqual(placed)
+      }
+      held.at(-1)!.answer(reaches.at(-1)!)
+      await module.ready()
+      expect(places()).not.toEqual(placed)
+      module.rowReaches.forEach((reach, i) => expect(reach).toBeLessThanOrEqual(provisional[i]!))
+      clearMannequinSkeletons()
+    }, 300_000)
+
+    it('keeps the height board put away in the play mode, which does not wait for the reach', async () => {
+      const { room, module, held } = open(true)
+      const board = () => room.scene.getObjectByName('height-scale')!
+      room.bench(MANNEQUIN_AREA_ID)!.act(PLAY_TOGGLE)
+      expect(board().visible).toBe(false)
+      for (let i = 0; i < 40; i++) room.update(1 / 60)
+      await module.play!.ready()
+      const before = board()
+      for (const job of held) job.answer(ONE_METRE)
+      await module.ready()
+      // laid again (a new board), still put away
+      expect(board()).not.toBe(before)
+      expect(board().visible).toBe(false)
+      room.bench(MANNEQUIN_AREA_ID)!.act(PLAY_TOGGLE)
+      expect(board().visible).toBe(true)
+      clearMannequinSkeletons()
+    }, 900_000)
+
+    it('asks once when the area is closed and opened again before the answers, and lays the row by them', async () => {
+      const { room, module, held, places } = open()
+      room.openArea('another_area')
+      room.openArea(MANNEQUIN_AREA_ID)
+      expect(held).toHaveLength(MANNEQUIN_ROW.length)
+      const placed = places()
+      for (const job of held) job.answer(ONE_METRE)
+      await module.ready()
+      expect(places()).not.toEqual(placed)
+      clearMannequinSkeletons()
+    })
+
+    it('moves the pair on the stage with the row when the answers come during an interaction', async () => {
+      const { module, held } = open()
+      module.selectInteraction('handshake')
+      await yieldToLoop()
+      expect(module.pair).not.toBeNull()
+      const before = module.stageZ
+      for (const job of held) job.answer(ONE_METRE)
+      await module.ready()
+      expect(module.stageZ).not.toBe(before)
+      expect(module.pair!.group.position.z).toBe(module.stageZ)
+      clearMannequinSkeletons()
+    })
+  })
 })
