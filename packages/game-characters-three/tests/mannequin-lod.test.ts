@@ -226,6 +226,16 @@ describe('a batch with levels', () => {
     batch.set(150, posed, { x: 1, z: 0, yaw: 0 })
     frame(100, 0)
     expect(sent).toHaveLength(0)
+    // rows written past the bodies drawn (added, not drawn yet): each sent once the batch draws it, the farther one kept after the nearer goes up
+    batch.set(101, posed, { x: 2, z: 0, yaw: 0 })
+    frame(100, 0)
+    expect(sent).toHaveLength(0)
+    frame(102, 0)
+    expect(sent).toEqual([{ y: 101, rows: 1, bytes: rowBytes }])
+    sent.length = 0
+    frame(151, 0)
+    // one range, from past the row already sent up to row 150 (the rows between go with it)
+    expect(sent).toEqual([{ y: 102, rows: 49, bytes: 49 * rowBytes }])
     // three never sends the whole texture again
     expect(texture.version).toBe(version)
     batch.dispose()

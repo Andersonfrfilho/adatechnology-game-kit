@@ -206,11 +206,19 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
     const last = Math.min(dirtyLast, count - 1)
     if (last < dirtyFirst) return
     const first = dirtyFirst
-    dirtyFirst = rows
-    dirtyLast = -1
     const own = renderer.properties.get(texture) as { __webglTexture?: WebGLTexture }
     // not on the GPU yet: three sends it whole on its first draw (`needsUpdate` at creation)
-    if (!own.__webglTexture) return
+    if (!own.__webglTexture) {
+      dirtyFirst = rows
+      dirtyLast = -1
+      return
+    }
+    // the rows written past the bodies drawn stay to send when they are drawn
+    if (dirtyLast > last) dirtyFirst = last + 1
+    else {
+      dirtyFirst = rows
+      dirtyLast = -1
+    }
     const gl = renderer.getContext() as WebGL2RenderingContext
     renderer.state.bindTexture(gl.TEXTURE_2D, own.__webglTexture)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
