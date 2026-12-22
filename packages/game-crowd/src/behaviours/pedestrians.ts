@@ -72,6 +72,12 @@ export type Pedestrian = {
   /** What it does once its reaction is over (`aftermath.ts`), waiting (`pending`) and playing (`after`: the gesture at `t` s of its `seconds`, the other body on `side`, +1 its left). */
   pending: AftermathPlan | null
   after: { readonly kind: AftermathPlan['kind']; readonly gesture: AftermathPlan['gesture']; readonly seconds: number; readonly side: 1 | -1; t: number } | null
+  /**
+   * Seconds left of the passage it asked, held by the others (`stuckAfter`), 0 none, and the side it slips to (`passSide`: +1 its left, -1 its right, chosen once when it asks): while it lasts it
+   * goes with its shoulder turned, the engine has it as thick as its chest (`sideways`) and the drawing turns its trunk.
+   */
+  passing: number
+  passSide: 1 | -1
 }
 
 /** A complaint (the event for the audio and the dialogue: no voice here): who (`id`) complains about whom (`with`), what it does, and when (flow time). */
@@ -188,17 +194,31 @@ export type PedestrianNumbers = {
    * right), -1 its left. Both step to their own side, so two that meet head on step apart and not into each other; the kerb does not turn that round (the one at the kerb holds there, the other
    * takes the rest of the lane). A body coming at it (within 60 degrees of straight at it) within `keepShare` of the room the two need (the shoulders and the clearance) is passed on that side,
    * however the miss falls; held facing it, the separation's push back takes it to that side instead. 0 keeps no side (the flow before 2026-12-22: only a body dead ahead passed on the right).
-   * CHOSEN (keepShare 0.3, measured on `tests/narrow-lane.test.ts` and seeds 1 to 3 of a free street): 0.6 forced walkers across each other's way in a free street (bumps 94 against 82 without a side),
-   * 0.3 left fewer bumps than none (73) and no walker held in the lane.
+   * CHOSEN (keepShare 0.3, measured on seeds 1 to 3 of a free street): 0.6 forced walkers across each other's way (bumps 94 against 82 without a side), 0.3 left about as many as none.
    */
   readonly keepSide: 1 | -1 | 0
   readonly keepShare: number
+  /**
+   * A still thing (going slower than `headOnSpeed`: the player standing, one who stopped) within `keepStill` of the room is passed on that side too, unless the kerb leaves no way round it there:
+   * walkers going both ways then pass a player standing in a narrow street on their own side, a lane each way. CHOSEN 0.6 (a still thing does not step aside, the walker makes the whole dodge):
+   * in `tests/narrow-lane.test.ts`, seeds 1 to 40, 2 held and 1.52 s at the most against 6 and 3.7 s with 0.3.
+   */
+  readonly keepStill: number
+  /** One comes the other way when it goes against a walker's front faster than `headOnSpeed` (m/s) and within `headOnCone` (the cosine: 0.5, 60 degrees) of straight at it. */
+  readonly headOnSpeed: number
+  readonly headOnCone: number
+  /**
+   * A walker held (`stuckAfter`) by one that stopped to stare in front of it (its shoulders within `giveWayGap` m of the other's, within `giveWayCone`, the cosine, of its front) ends that stop: the
+   * one staring walks on. A stop nobody waits behind lasts all its seconds.
+   */
+  readonly giveWayGap: number
+  readonly giveWayCone: number
   /** A passage lasts this long (seconds) and a body that has made one does not ask another for `passageCooldown` s: a jam is a rare thing to get out of, not a way to walk through the others. */
   readonly passageFor: number
   readonly passageCooldown: number
   /**
    * A body asking passage turns its shoulder to slip by (owner, 2026-12-22: "virar o ombro para passar"): seen from the side it is as thick as its chest, not as wide as its shoulders, so the
-   * engine's capsule is this share of its radius while the passage lasts (CHOSEN: 0.75, a chest about 0.38 m deep against 0.5 m of shoulders). 1 turns it off.
+   * engine's capsule is this share of its radius while the passage lasts, in (0, 1] (CHOSEN: 0.75, a chest about 0.38 m deep against 0.5 m of shoulders). 1 turns it off.
    */
   readonly sideways: number
   /** A body moved by the flow (a stumble's steps ended, `moveBy`) walks there in the engine at most this fast (m/s), never through what is in the way, for at most `shiftSeconds`. */
@@ -264,6 +284,11 @@ export const PEDESTRIAN_DEFAULTS: PedestrianNumbers = Object.freeze({
   stuckSpeed: 0.1,
   keepSide: 1,
   keepShare: 0.3,
+  keepStill: 0.6,
+  headOnSpeed: 0.3,
+  giveWayGap: 0.3,
+  giveWayCone: 0.5,
+  headOnCone: 0.5,
   passageFor: 1.2,
   passageCooldown: 2,
   sideways: 0.75,
@@ -442,6 +467,7 @@ export type PedestrianFlow = {
 /** A flow of `count` bodies on a street, seeded (`seed`): `kinds` and `behaviour` say who they are and what they want (`STREET_KINDS` and `WALKERS` by default). */
 export const createPedestrianFlow = (options: PedestrianFlowOptions): PedestrianFlow => {
   const N: PedestrianNumbers = { ...PEDESTRIAN_DEFAULTS, ...options.numbers }
+  if (!(N.sideways > 0 && N.sideways <= 1)) throw new RangeError(`pedestrians: sideways is a share of the radius in (0, 1], got ${N.sideways}`)
   const street: StreetLayout = { centre: options.street?.centre ?? [0, 0], length: options.street?.length ?? 20, width: options.street?.width ?? 7 }
   const kinds = options.kinds ?? STREET_KINDS
   const behaviour = options.behaviour ?? WALKERS
@@ -485,7 +511,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       z = street.centre[1] + (random() * 2 - 1) * hw
       if (agents.every((other) => Math.hypot(other.x - x, other.z - z) > 0.9)) break
     }
-    const agent: Pedestrian = { id, kind, x, z, vx: 0, vz: 0, yaw: 0, cruise: behaviour.speedOf(kind, random), goal: [x, z], state: 'walking', hold: 0, held: 0, reaction: null, look: 0, lookAt: null, distracted: 0, nextRoll: between(N.attentionEvery), shift: [0, 0], temper: temperOf(options.seed, id), pending: null, after: null }
+    const agent: Pedestrian = { id, kind, x, z, vx: 0, vz: 0, yaw: 0, cruise: behaviour.speedOf(kind, random), goal: [x, z], state: 'walking', hold: 0, held: 0, reaction: null, look: 0, lookAt: null, distracted: 0, nextRoll: between(N.attentionEvery), shift: [0, 0], temper: temperOf(options.seed, id), pending: null, after: null, passing: 0, passSide: 1 }
     agent.goal = behaviour.goalOf(agent, street, random)
     agent.yaw = Math.atan2(agent.goal[0] - x, agent.goal[1] - z)
     agent.vx = Math.sin(agent.yaw) * agent.cruise
@@ -503,7 +529,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   // a body asking passage turns its shoulder: as thick as its chest (`sideways`)
   const sideways = agents.map((agent) => ({ radius: agent.kind.radius * N.sideways, halfHeight: Math.max(0, N.height / 2 - agent.kind.radius * N.sideways) }))
   /** The shape each body has in the engine: 0 standing, 1 low (down), 2 sideways (passing). */
-  const isLow = new Uint8Array(agents.length)
+  const shapeOf = new Uint8Array(agents.length)
   // where a body moved by the flow is walking to (NaN: nowhere) and the seconds it has left
   const target = new Float64Array(agents.length * 2).fill(Number.NaN)
   const targetFor = new Float64Array(agents.length)
@@ -553,8 +579,11 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   /** Seconds each body has gone slower than `stuckSpeed` while it wants to walk, and where each was at the last decision. */
   const stalled = new Float64Array(agents.length)
   /** Seconds left of each body's passage and of the wait before it may ask for another. */
-  const passing = new Float64Array(agents.length)
   const passWait = new Float64Array(agents.length)
+  /** A passage asked this step: its side is chosen once, at the start (chosen each step, two sides of about the same room turned it from one to the other and it went nowhere). */
+  const passFresh = new Uint8Array(agents.length)
+  /** Bodies the host holds in their state (`holdFor`: the drawing knows how long its clips last): no walker's wait cuts that short. Cleared when the body walks again. */
+  const hostHeld = new Uint8Array(agents.length)
   /** How fast each body wanted to go at the last decision (m/s): a body that wanted to stand is not held. */
   const wantedSpeed = new Float64Array(agents.length)
   const lastAt = new Float64Array(agents.length * 2).fill(Number.NaN)
@@ -637,6 +666,18 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       if (body === null || body === undefined) corpses[i] = world.createBody({ shape: { kind: 'box', half: [footprint.radius, footprint.radius, place.half + footprint.radius] }, motion: 'kinematic', position: [...place.position], rotation: [...place.rotation], layer: 'corpse', user: -1 })
       else world.moveKinematic(body, place.position, place.rotation, flowStep)
     }
+  }
+  /** Whether body `i` is beside a body down (its shoulders within a hand of the floor it takes): it does not turn its shoulder there, the turn would take it into the body lying on the floor. */
+  const besideDown = (i: number): boolean => {
+    const agent = agents[i]!
+    for (let k = 0; k < lyingCount; k++) {
+      const id = lyingIds[k]!
+      if (id === i) continue
+      const footprint = downAt[id]!
+      nearestOnFootprintInto(footprint, agent.x, agent.z, near)
+      if (near.d < agent.kind.radius + footprint.radius + N.releaseGap) return true
+    }
+    return false
   }
   /** Body `i`'s velocity kept off every body down but its own (`keepOff`); answers the bodies down it is against (the same array each call: read it before the next). */
   const offTheDown = (i: number, velocity: [number, number], dt: number): readonly number[] => {
@@ -801,10 +842,10 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     return (at.x - agent.x) * Math.cos(agent.yaw) - (at.z - agent.z) * Math.sin(agent.yaw) >= 0 ? 1 : -1
   }
 
-  /** Whether a body going at (ovx, ovz) comes the other way at one facing `yaw`: against its front faster than 0.3 m/s, and within `cone` (the cosine) of straight at it. */
-  const headOn = (yaw: number, ovx: number, ovz: number, cone: number): boolean => {
+  /** Whether a body going at (ovx, ovz) comes the other way at one facing `yaw`: against its front faster than `headOnSpeed`, and within `headOnCone` (the cosine) of straight at it. */
+  const headOn = (yaw: number, ovx: number, ovz: number): boolean => {
     const against = -(ovx * Math.sin(yaw) + ovz * Math.cos(yaw))
-    return against > 0.3 && against > cone * Math.hypot(ovx, ovz)
+    return against > N.headOnSpeed && against > N.headOnCone * Math.hypot(ovx, ovz)
   }
   const tick = (dt: number): PedestrianBump[] => {
     const bumps: PedestrianBump[] = []
@@ -818,21 +859,24 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       lastAt[i * 2] = agent.x
       lastAt[i * 2 + 1] = agent.z
       stalled[i] = agent.state === 'walking' && Number.isNaN(target[i * 2]!) && wantedSpeed[i]! > 0.5 * agent.cruise && moved < N.stuckSpeed ? stalled[i]! + dt : 0
-      if (stalled[i]! > N.stuckAfter) {
-        // a body that stopped to stare in its way gives way: held there by it, the walker's wait cuts the stop short and it walks on (in a lane one body wide a stop holds everyone behind it)
+      if (behaviour.anticipates && stalled[i]! > N.stuckAfter) {
+        // a body that stopped to stare in its way gives way (`giveWayGap`): held there by it, the walker's wait cuts the stop short and it walks on (in a lane one body wide a stop holds everyone
+        // behind it). Only a walker that looks ahead asks it (a horde does not wait on anyone), and only of one in front of it
         for (const other of agents) {
-          if (other.state !== 'staring' || other.hold <= 0) continue
+          if (other.state !== 'staring' || other.hold <= 0 || hostHeld[other.id]) continue
           const ox = other.x - agent.x
           const oz = other.z - agent.z
-          if (Math.hypot(ox, oz) < agent.kind.radius + other.kind.radius + 0.3 && ox * Math.sin(agent.yaw) + oz * Math.cos(agent.yaw) > 0) other.hold = 0
+          const d = Math.hypot(ox, oz)
+          if (d < agent.kind.radius + other.kind.radius + N.giveWayGap && ox * Math.sin(agent.yaw) + oz * Math.cos(agent.yaw) > N.giveWayCone * d) other.hold = 0
         }
       }
-      if (passing[i]! > 0) {
-        if ((passing[i] = passing[i]! - dt) <= 0) passWait[i] = N.passageCooldown
+      if (agent.passing > 0) {
+        if ((agent.passing = Math.max(0, agent.passing - dt)) === 0) passWait[i] = N.passageCooldown
       } else {
         passWait[i] = Math.max(0, passWait[i]! - dt)
         if (stalled[i]! > N.stuckAfter && passWait[i] === 0) {
-          passing[i] = N.passageFor
+          agent.passing = N.passageFor
+          passFresh[i] = 1
           stalled[i] = 0
         }
       }
@@ -849,7 +893,11 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         agent.held += dt
         agent.hold -= dt
         const reactionEnd = agent.reaction?.stagger?.seconds ?? (agent.state === 'fall' ? N.downSeconds : 0)
-        if (staring.has(agent.id) && agent.state !== 'staring' && agent.held >= reactionEnd) {
+        // a fall the host holds (`holdFor`: its clips last longer than `downSeconds`) is down until the host's hold ends, then it stops and stares its seconds
+        const hostDown = agent.state === 'fall' && hostHeld[agent.id] === 1
+        const hostUp = hostDown && agent.hold <= 0 && staring.has(agent.id) && agent.pending?.kind === 'stop'
+        if (hostUp) agent.hold = agent.pending!.seconds
+        if (staring.has(agent.id) && agent.state !== 'staring' && agent.held >= reactionEnd && (!hostDown || hostUp)) {
           // its feet back under it: it stops and stares
           endSteps(agent)
           agent.state = 'staring'
@@ -859,6 +907,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         if (agent.hold <= 0) {
           endSteps(agent)
           staring.delete(agent.id)
+          hostHeld[agent.id] = 0
           agent.state = 'walking'
           agent.reaction = null
           agent.held = 0
@@ -923,15 +972,23 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
           let sz = -mz
           // one coming the other way: both keep their side, whichever way the miss falls (it steps apart from the other, who steps to its own); the kerb holds it there, the other takes the rest
           // (within 60 degrees of straight at it: one crossing its way is passed by the miss, as before)
-          const oncoming = headOn(agent.yaw, ovx, ovz, 0.5)
-          if (miss < 0.05 || (oncoming && N.keepSide !== 0 && miss < room * N.keepShare)) {
+          const oncoming = headOn(agent.yaw, ovx, ovz)
+          const still = ovx * ovx + ovz * ovz < N.headOnSpeed * N.headOnSpeed
+          if (miss < 0.05 || (N.keepSide !== 0 && (oncoming ? miss < room * N.keepShare : still && miss < room * N.keepStill))) {
             sx = -Math.cos(agent.yaw) * (N.keepSide || 1)
             sz = Math.sin(agent.yaw) * (N.keepSide || 1)
           }
-          // a still thing dead ahead: the side is only a custom, the kerb does not hold the dodge in a dead end, it steps to the side that has the room
-          if ((!oncoming || N.keepSide === 0) && miss < 0.05 && roomAlong(agent.x, agent.z, sx, sz) < room && roomAlong(agent.x, agent.z, -sx, -sz) > roomAlong(agent.x, agent.z, sx, sz)) {
-            sx = -sx
-            sz = -sz
+          // a still thing: the side is only a custom, the kerb does not hold the dodge in a dead end. The way round it on that side needs `room` beyond where the thing is across it; with less
+          // room than that before the kerb and more the other way, it steps the other way
+          if (N.keepSide !== 0 ? !oncoming && still : miss < 0.05) {
+            const sl0 = Math.hypot(sx, sz) || 1
+            const across = (mx * sx + mz * sz) / sl0
+            const here = roomAlong(agent.x, agent.z, sx / sl0, sz / sl0) - (room + across)
+            const there = roomAlong(agent.x, agent.z, -sx / sl0, -sz / sl0) - (room - across)
+            if (N.keepSide === 0 ? roomAlong(agent.x, agent.z, sx, sz) < room && roomAlong(agent.x, agent.z, -sx, -sz) > roomAlong(agent.x, agent.z, sx, sz) : here < 0 && there > here) {
+              sx = -sx
+              sz = -sz
+            }
           }
           const sl = Math.hypot(sx, sz) || 1
           const urgency = (1 - tca / N.horizon) * (1 - miss / room)
@@ -960,21 +1017,26 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       let sz = 0
       const fwdX = Math.sin(agent.yaw)
       const fwdZ = Math.cos(agent.yaw)
-      const separate = (ox: number, oz: number, radius: number, ovx = 0, ovz = 0): void => {
+      const separate = (ox: number, oz: number, radius: number, ovx = 0, ovz = 0, standing = false): void => {
         const ex = agent.x - ox
         const ez = agent.z - oz
         const e2 = ex * ex + ez * ez
         const rr = N.separation * ((agent.kind.radius + radius) / 0.22)
-        if (e2 < rr * rr * 1.6 && e2 > 1e-6) {
+        // a body standing still (on its feet, slower than `headOnSpeed`: the player, one who stopped; a body down keeps the crowd's reach) is kept at the room a walker steps round it with
+        // (`clearance`), not at the crowd's reach: in a lane narrower than that reach (a player standing in a street 2.8 m wide pushed walkers 0.98 m from its centre, the whole lane) it
+        // pushed both ways to the kerb, in single file head on
+        const still = standing && N.keepSide !== 0 && ovx * ovx + ovz * ovz < N.headOnSpeed * N.headOnSpeed
+        const reach = still ? Math.min(rr * 1.26, agent.kind.radius + radius + N.clearance) : rr * 1.26
+        if (e2 < (still ? reach * reach : rr * rr * 1.6) && e2 > 1e-6) {
           const e = Math.sqrt(e2)
-          const w = (rr * 1.26 - e) / e
+          const w = (reach - e) / e
           let px = ex * w
           let pz = ez * w
           // held facing one coming the other way, the push does not hold it back (two pushed back stand facing each other, the push of each cancelling the walk of the other): the push it
           // would have had backwards takes it to its side (`keepSide`), as the other is taken to its own. Walking, it still slows as it passes close; a body that does not look ahead (a horde,
           // a pressed crowd) keeps no side
           const back = px * fwdX + pz * fwdZ
-          if (behaviour.anticipates && N.keepSide !== 0 && stalled[i]! > 0 && back < 0 && headOn(agent.yaw, ovx, ovz, 0)) {
+          if (behaviour.anticipates && N.keepSide !== 0 && stalled[i]! > 0 && back < 0 && headOn(agent.yaw, ovx, ovz)) {
             px += -back * fwdX + back * fwdZ * N.keepSide
             pz += -back * fwdZ - back * fwdX * N.keepSide
           }
@@ -989,9 +1051,9 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         if (footprint) {
           nearestOnFootprintInto(footprint, agent.x, agent.z, near)
           separate(near.x, near.z, footprint.radius)
-        } else separate(other.x, other.z, other.kind.radius, other.vx, other.vz)
+        } else separate(other.x, other.z, other.kind.radius, other.vx, other.vz, true)
       }
-      if (passing[i]! > 0) {
+      if (agent.passing > 0) {
         // held by the others' steering: it asks passage (see `stuckAfter`), to the side with the room, bodies there counted
         const rx = Math.cos(agent.yaw)
         const rz = -Math.sin(agent.yaw)
@@ -1008,7 +1070,11 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
           if (external) count(external.x, external.z)
           return room
         }
-        const side = roomOf(1) >= roomOf(-1) ? 1 : -1
+        if (passFresh[i]) {
+          agent.passSide = roomOf(1) >= roomOf(-1) ? 1 : -1
+          passFresh[i] = 0
+        }
+        const side = agent.passSide
         wx = (rx * side * 0.7 + fx * 0.5) * agent.cruise
         wz = (rz * side * 0.7 + fz * 0.5) * agent.cruise
         wanted.push([wx, wz])
@@ -1025,7 +1091,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         const before = [sx, sz] as const
         sx = 0
         sz = 0
-        separate(external.x, external.z, external.radius)
+        separate(external.x, external.z, external.radius, external.vx, external.vz, !external.toppling)
         sx = before[0] + sx * fade
         sz = before[1] + sz * fade
       }
@@ -1217,8 +1283,8 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         if (engineSteps++ % every === 0) pending.push(...tick(flowStep))
         for (let i = 0; i < agents.length; i++) {
           const agent = agents[i]!
-          const low = agent.state === 'fall' ? 1 : passing[i]! > 0 && N.sideways < 1 && agent.state === 'walking' ? 2 : 0
-          if (low !== isLow[i] && world.setCharacterShape(bodies[i]!, low === 1 ? lying[i]! : low === 2 ? sideways[i]! : standing[i]!)) isLow[i] = low
+          const shape = agent.state === 'fall' ? 1 : agent.passing > 0 && N.sideways < 1 && agent.state === 'walking' && !besideDown(i) ? 2 : 0
+          if (shape !== shapeOf[i] && world.setCharacterShape(bodies[i]!, shape === 1 ? lying[i]! : shape === 2 ? sideways[i]! : standing[i]!)) shapeOf[i] = shape
           const toward = towardTarget(i, h)
           const sent: [number, number] | null = toward ? [toward[0], toward[1]] : null
           // a body the flow sends somewhere (the end of a stumble, a getting up) does not go through a body down either
@@ -1292,7 +1358,10 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     },
     holdFor(id, seconds) {
       const agent = agents[id]
-      if (agent && agent.state !== 'walking') agent.hold = Math.max(agent.hold, seconds)
+      if (agent && agent.state !== 'walking') {
+        agent.hold = Math.max(agent.hold, seconds)
+        hostHeld[id] = 1
+      }
     },
     moveBy(id, dx, dz) {
       const agent = agents[id]

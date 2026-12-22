@@ -62,9 +62,9 @@ describe('the pedestrian flow', () => {
     // 26 since a light bump is shrugged off by a body with little give or who walked into the other or braced (`BumpRules.shrugBelow`, `give` drawn per contact; the turn it lets in is `keep` of
     // `bumpOf`: its give, less its stride into the other and less when it braced, `braceTurn`): it walks on at its pace instead of slowing for a jolt (2026-12-20)
     // 22 since a walker dead ahead of a body steps to the side that has room, not always to its right (the kerb held that dodge: `roomAlong`; 2026-12-21): fewer bumps, none of them new (measured: 22 with only that dodge on, `stuckAfter: Infinity`, and 22 with the passage too: it does not come into play in this seed)
-    // 24 since two that meet head on keep their side (`keepSide`), one held behind a stop cuts it short and a passage turns the shoulder (2026-12-22): the walks are another street from the
-    // first of them; over seeds 1 to 3 the bumps are fewer (73 against 82), and 22 comes back with `keepSide: 0, sideways: 1`
-    expect(one.stats.bumps).toBe(24)
+    // 23 since walkers keep their side (`keepSide`: one coming head on and a still thing passed on it, a body standing still kept at the clearance), one held behind a stop cuts it short, a
+    // passage chooses its side once and turns the shoulder, and a fall the host holds stays down (2026-12-22): the walks are another street from the first of them (22, as before, with `keepSide: 0`)
+    expect(one.stats.bumps).toBe(23)
     // each bump is two reactions (the one who bumps feels it too): jolts, stumbles, falls or nothing felt
     const s = one.stats
     expect(s.none + s.twists + s.staggers + s.falls).toBeLessThanOrEqual(s.bumps * 2)
@@ -288,7 +288,7 @@ describe('the pedestrian flow', () => {
     // the same walker is not touched by a walk of the same player behind it that never catches up
     expect((await trial(1.0)).contacts).toBe(0)
   })
-  it('never jams at a player standing in a narrow street: on the owner seed (3) at most one held under 3 s (chain on) and none over 2 s (chain off), with a body down taking the floor at most two held under 2.5 s; over six seeds the passage leaves under half (chain on) or a quarter (chain off) of the walkers held that the old rule held, and the flow keeps crossing its line', { timeout: 200000 }, async () => {
+  it('never jams at a player standing in a narrow street: on the owner seed (3) at most one held under 3 s (chain on) and none over 2 s (chain off), with a body down taking the floor at most two held under 2.5 s; over six seeds the passage and the side kept leave under a twentieth of the walkers held that the old rule held, and the flow keeps crossing its line', { timeout: 200000 }, async () => {
     // owner, 2026-12-21: "tem um momento que meu personagem trava outros": a line of walkers pressed behind and beside the player, none passing. A street 2.8 m wide with the player standing in its
     // middle (0.6 m of the 2.4 the walkers may use) and 30 walkers going both ways: the lane left is one body wide. Held is read the way the flow reads it, by where the body went (not by the speed it
     // asked for), over a walker that is walking, within 3 m of the player and not at its goal
@@ -353,7 +353,9 @@ describe('the pedestrian flow', () => {
     //   seed 1: 5.0/4 5.5/9    |  34.4/27 34.4/28      seed 2: 2.3/1 1.3/0   |  1.3/0 1.3/0      seed 3: 2.1/1 1.7/0   |  27.3/27 9.8/16
     //   seed 4: 1.1/0 1.1/0    |  4.2/4 4.2/4          seed 5: 2.4/2 2.4/2   |  26.7/26 32.3/28  seed 6: 3.2/2 3.2/2   |  27.8/22 27.8/22)
     // so what holds over seeds is a share: the passage leaves under a half of the bodies held without it with the chain on (10 against 106) and under a quarter with it off (13 against 98), and every
-    // tenth of the 40 s has walkers crossing the player's line. Two walkers meeting head on in the lane between the player and the kerb (0.8 m: axes 0.55 m apart at most, two bodies need 0.5) are what is left
+    // tenth of the 40 s has walkers crossing the player's line. Since walkers keep their side (`keepSide`, 2026-12-22) the passage and the side leave none held over 2 s in the six seeds (0 against
+    // 106 with the chain on, 0 against 98 with it off, the old rule measuring as it did): the share is under a twentieth both ways.
+    // Before the side, two walkers meeting head on in the lane between the player and the kerb (0.8 m: axes 0.55 m apart at most, two bodies need 0.5) were what was left
     // seed 3, the owner's street: with the passage at most one body held, for under 3 s, with the chain on (two walkers head on in the lane, measured 2.07 s); none and 2 s with it off (as on main).
     // The chain's pressed body (no slack, on one leg) belongs to a pressed crowd only: read on walkers in single file it made a fall that held this lane (5.7 s, 10 held)
     // the owner's seed is read as it was measured, a body down not taking the floor (`lyingFloor: false`): seed 3 has one fall at 9 s (chain off) and from it the walks are another street (the
@@ -379,7 +381,7 @@ describe('the pedestrian flow', () => {
     expect(floor.far + floorOff.far).toBeLessThanOrEqual(1)
     for (const count of [...floor.crossed, ...floorOff.crossed]) expect(count).toBeGreaterThan(0)
     const seeds = [1, 2, 3, 4, 5, 6]
-    for (const [chain, share] of [[undefined, 0.5], [null, 0.25]] as const) {
+    for (const [chain, share] of [[undefined, 0.05], [null, 0.05]] as const) {
       let kept = 0
       let jammed = 0
       const crossed = [0, 0, 0, 0]
@@ -387,9 +389,10 @@ describe('the pedestrian flow', () => {
         const withPassage = await trial({}, chain, seed)
         kept += withPassage.held
         withPassage.crossed.forEach((count, window) => (crossed[window] = crossed[window]! + count))
-        // the old rule: no passage, no side kept and no shoulder turned (`keepSide: 0`, `sideways: 1`: the flow before 2026-12-22, a stop cut short by none)
-        jammed += (await trial({ stuckAfter: Infinity, keepSide: 0, sideways: 1 }, chain, seed)).held
+        // the old rule: no passage and no side kept (`keepSide: 0`: the flow before 2026-12-22; without the passage no shoulder turns and no stop is cut short)
+        jammed += (await trial({ stuckAfter: Infinity, keepSide: 0 }, chain, seed)).held
       }
+      console.log(`never-jams six seeds chain ${chain === null ? 'off' : 'on'}: kept ${kept}, jammed ${jammed}`)
       expect(jammed, `chain ${chain === null ? 'off' : 'on'}`).toBeGreaterThan(40)
       expect(kept, `chain ${chain === null ? 'off' : 'on'}`).toBeLessThan(jammed * share)
       for (const count of crossed) expect(count).toBeGreaterThan(0)

@@ -146,7 +146,7 @@ export type MannequinStreet = {
   }
   resetTiming(): void
   /** A walker as drawn: its place, yaw, state, the look (degrees, the head's yaw from the body's front) and who it looks at. */
-  walker(id: number): { readonly x: number; readonly z: number; readonly yaw: number; readonly state: string; readonly head: number; readonly lookAt: number | 'player' | null; readonly reaction: string | null; readonly built: boolean; readonly down: string | null; readonly rise: string | null; readonly pose: Float64Array; readonly pelvis: readonly [number, number, number] } | null
+  walker(id: number): { readonly x: number; readonly z: number; readonly yaw: number; readonly state: string; readonly head: number; readonly lookAt: number | 'player' | null; readonly reaction: string | null; readonly sideways: number; readonly built: boolean; readonly down: string | null; readonly rise: string | null; readonly pose: Float64Array; readonly pelvis: readonly [number, number, number] } | null
 }
 
 /** The bench's choice of the street: how many walkers cross in front of the player ('0' off). */
@@ -238,8 +238,13 @@ type Walker = {
   blend: number
   blendFor: number
   state: string
+  /** How far its shoulder is turned to slip by (0 to 1, following the flow's `passing`) and the chest's turn at the full slip (degrees, + its front to the left). */
+  sideways: number
+  sideTurn: number
 }
 
+/** Seconds the shoulder takes to turn for a passage, and to turn back (CHOSEN: a quarter of a second, a step). */
+const SIDEWAYS_EASE = 0.25
 /** The player's half shoulder width when the host does not say the radius of its capsule. */
 const PLAYER_SHOULDERS = 0.22
 /**
@@ -575,7 +580,25 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
           for (let k = 3; k < walker.shown.length; k++) if (layer[k] !== 0) walker.shown[k] = walker.shown[k]! + layer[k]! * weight
         }
       }
+      // asking passage it slips by with its shoulder turned (the flow's capsule is as thick as its chest then): its shoulders along its way, the chest square to it. The passage's step already
+      // turns the body toward the side it slips to (it walks there at a slant); the chest turns the rest of the way, eased in and out over `SIDEWAYS_EASE` s
+      walker.sideways = Math.max(0, Math.min(1, walker.sideways + (agent.passing > 0 ? dt : -dt) / SIDEWAYS_EASE))
+      if (agent.passing > 0) {
+        const way = Math.atan2(agent.goal[0] - agent.x, agent.goal[1] - agent.z)
+        const slant = Math.atan2(Math.sin(agent.yaw - way), Math.cos(agent.yaw - way)) * DEG
+        // the chest square to the way, on the side the body already turned to (the slip's side when it walks straight)
+        const square = slant !== 0 ? Math.sign(slant) * 90 : agent.passSide * 90
+        walker.sideTurn = Math.max(-pure.SIDEWAYS_TURN, Math.min(pure.SIDEWAYS_TURN, square - slant))
+      }
+      if (walker.sideways > 0 && walker.sideTurn !== 0) {
+        // in tenths of the ease and whole degrees: the layer's poses are kept by their angles (`layerPoseOf`), a few of them, not one each frame
+        const eased = Math.round(walker.sideways * walker.sideways * (3 - 2 * walker.sideways) * 10) / 10
+        const layer = layerPoseOf(clips, pure.sidewaysAnglesOf(walker.sideTurn > 0 ? 1 : -1, eased, Math.round(Math.abs(walker.sideTurn) / 5) * 5))
+        for (let k = 3; k < walker.shown.length; k++) if (layer[k] !== 0) walker.shown[k] = walker.shown[k]! + layer[k]!
+      }
     }
+    // down, stumbling or standing: no shoulder turned (the next passage turns it again from nothing)
+    if (agent.state !== 'walking' && agent.state !== 'twist') walker.sideways = 0
     if (!grounded && !walker.stagger && agent.after?.gesture) {
       // what it does after the bump (stop and complain, glance back walking, apologise): the gesture's angles laid over the pose
       const after = agent.after
@@ -773,6 +796,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
           blend: 1,
           blendFor: 1,
           state: 'walking',
+          sideways: 0,
+          sideTurn: 0,
         }
       })
       queue = [...walkers]
@@ -895,6 +920,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         head: walker.head,
         lookAt: walker.agent.look > 0 ? walker.agent.lookAt : null,
         reaction: walker.agent.reaction?.outcome.kind ?? null,
+        sideways: walker.sideways * Math.sign(walker.sideTurn),
         built,
         down: walker.down ? `${walker.down.plan.down}:${walker.down.phase}` : null,
         // the clip it gets up with (firm, or one leg after the other: `mannequin-fall-rise.ts`)

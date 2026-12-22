@@ -165,4 +165,32 @@ describe('in the flow', () => {
     expect(widest).toBeGreaterThan(0.3)
     expect(widest).toBeLessThan(1.5)
   })
+
+  it('keeps a stop its seconds when nobody is held behind it, and cuts it short when a walker that looks ahead is held behind it in a lane (a horde waits on no one)', { timeout: 60000 }, async () => {
+    /** A stop of 3 s in a lane 0.4 m wide (no way round it) and a walker 0.75 m behind it walking on (`behind`) or away; answers how long the stop lasted (s). */
+    const stop = async (behind: boolean, anticipates: boolean): Promise<number> => {
+      const walked = await walk({ seed: 2, count: 2, street: { length: 14, width: 1 }, kinds: [STREET_KINDS[0]!], behaviour: { ...WALKERS, anticipates } })
+      place(walked, [[0, 0, 0], [1, behind ? -0.75 : -4, 0]])
+      const { flow } = walked
+      const [stopped, walker] = flow.agents
+      Object.assign(stopped!, { state: 'staring', hold: 3, after: { kind: 'stop', gesture: 'complain', seconds: 3, side: 1, t: 0 }, goal: [6, 0] })
+      // slow, so it presses against the stop without a bump to throw it
+      Object.assign(walker!, { goal: behind ? [6, 0] : [-6, 0], yaw: behind ? Math.PI / 2 : -Math.PI / 2, cruise: 0.5, vx: 0, vz: 0 })
+      let stood = 0
+      for (let t = 0; t < 5 && stopped!.state === 'staring'; t += 1 / 60) {
+        walked.frame(1 / 60)
+        stood += 1 / 60
+      }
+      expect(flow.stats.bumps).toBe(0)
+      walked.release()
+      return stood
+    }
+    // nobody behind it: all its seconds
+    expect(await stop(false, true)).toBeGreaterThan(2.95)
+    // a walker held behind it: the stop ends once it has been held `stuckAfter` (0.7 s; it reaches the stop first, measured 1.8 s in all)
+    const cut = await stop(true, true)
+    expect(cut).toBeLessThan(2.4)
+    // a body that does not look ahead (a horde) does not ask it
+    expect(await stop(true, false)).toBeGreaterThan(2.95)
+  })
 })
