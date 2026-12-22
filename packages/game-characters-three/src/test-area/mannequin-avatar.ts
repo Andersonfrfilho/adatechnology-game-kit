@@ -216,6 +216,8 @@ export type AvatarStumbleSource = (pose: Float64Array, dt: number) => { readonly
 
 /** Where a strike's knuckles go, in the world (x, y, z into `out`), asked every frame from the strike's start to its end; false when there is nothing there any more (the strike then plays as its clip). */
 export type StrikeAim = (out: Float64Array) => boolean
+/** The bodies near an avatar's arms: the first `count()` of `bodies` as they stand this frame (asked once a frame; the list is kept and filled again). */
+export type ArmsAround = { readonly bodies: readonly pure.ClearanceBody[]; count(): number }
 /** What a strike is thrown at, picked at its start from its id and its hand (a kick: its leg): null throws it in the air. */
 export type StrikeAimSource = (id: string, hand: 'L' | 'R') => StrikeAim | null
 /** The aimed strike playing: its id, its hand, how much of the way to the aim the fist is taken (0 the clip, 1 on the aim: at the contact), and how far the knuckles stopped from where they were asked to go this frame (metres: past the arm's reach, or a joint's range). */
@@ -318,6 +320,10 @@ export type MannequinAvatar = {
    * points there and stops short.
    */
   aimStrikes(source: StrikeAimSource | null): void
+  /** The bodies its arms keep out of while it fights (`pure.createArmClearance`), or null: a blow from too near stops on their skin, its elbow bent. */
+  keepArmsOut(around: ArmsAround | null): void
+  /** The room the blow playing has, as a share of its clip's extension (`pure.strikeRoomOf`; 1 with nothing aimed at). */
+  readonly strikeRoom: number
   /** The aimed strike playing, or null (a strike in the air, or none). */
   readonly aimed: AimedStrike | null
   /**
@@ -509,7 +515,13 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** The aimed strike as `aimed` reads it: one object, filled every frame (null while none is aimed). */
   const aimState: { id: string; hand: 'L' | 'R'; weight: number; shortBy: number } = { id: '', hand: 'L', weight: 0, shortBy: 0 }
   let aimed: typeof aimState | null = null
-  const arms: Partial<Record<'L' | 'R', pure.StrikeArm>> = {}
+  const arms = pure.createFightArms(skeleton)
+  const clearance = pure.createArmClearance(skeleton)
+  /** The bodies the arms keep out of while it fights (`keepArmsOut`), and where this body stands for it: one object, filled every frame. */
+  let around: ArmsAround | null = null
+  /** The seconds of this frame, for the fists' own rates. */
+  let frameSeconds = 0
+  const standing = { x: 0, y: 0, z: 0, yaw: 0 }
   /** The legs that aim the kicks (`pure.createKickLeg`), by leg and kind: made at the first kick of each. */
   const kickLegs = new Map<string, pure.KickLeg>()
   const kickLegOf = (leg: 'L' | 'R', kind: pure.KickKind): pure.KickLeg => {
@@ -705,14 +717,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const limb = fist ?? (foot ? { hand: foot.leg, knuckle: foot.point } : null)
       const point = id !== null && limb && aimSource ? aimSource(id, limb.hand) : null
       aim = id !== null && limb && point ? { id, hand: limb.hand, knuckle: limb.knuckle, point, kick: foot?.kind ?? null } : null
-      if (aim && !aim.kick) arms[aim.hand]?.reset()
+      arms.begin(fist)
     }
     const timeline = fight.timeline
     if (!aim || !timeline || fight.strike !== aim.id || choice.id === 'prone') {
       aimed = null
       // a blow the clip alone throws (nothing to aim at): its hand never goes back behind the plane of the chest either
-      const thrown = fight.state === 'strike' && fight.strike !== null && choice.id !== 'prone' ? fight.fistOf(fight.strike) : null
-      if (thrown) (arms[thrown.hand] ??= pure.createStrikeArm(skeleton, thrown.hand)).lock(pose, stand)
+      if (choice.id === 'prone') return
+      if (fight.state === 'strike') arms.aim(pose, stand, null, 0, fight.weight, frameSeconds)
+      else arms.settle(pose, fight.weight, frameSeconds)
       return
     }
     const times = timeline.times
@@ -722,7 +735,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     aimState.weight = weight
     aimState.shortBy = 0
     aimed = aimState
-    if (weight < 1e-3 || !aim.point(aimPoint)) return
+    if ((aim.kick && weight < 1e-3) || !aim.point(aimPoint)) return
     // the aim in the body's frame as it stands: the root's place and turn taken off
     const root = mannequin.root
     const c = Math.cos(root.rotation.y)
@@ -732,7 +745,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     aimLocal[0] = dx * c - dz * s
     aimLocal[1] = aimPoint[1]! - root.position.y
     aimLocal[2] = dx * s + dz * c
-    aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : (arms[aim.hand] ??= pure.createStrikeArm(skeleton, aim.hand)).aim(pose, stand, aimLocal, weight, aim.knuckle)
+    aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, frameSeconds)
   }
   return {
     root: mannequin.root,
@@ -965,7 +978,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
       const ground = playing.id === PRONE_CLIP && playing.compiled ? pure.ground.groundOf(skeleton).volume : null
       const stand = ground ? false : air?.committed ? true : side ? pure.standOf(side.sequence) : playing.compiled ? pure.standOf(playing.compiled.sequence) : true
+      frameSeconds = dt
       aimArm(stand)
+      if (around && fight.weight > 0 && choice.id !== 'prone') {
+        const root = mannequin.root
+        standing.x = root.position.x
+        standing.y = root.position.y
+        standing.z = root.position.z
+        standing.yaw = root.rotation.y
+        clearance.clear(pose, stand, standing, around.bodies, around.count(), fight.fistOf(fight.strike ?? '')?.hand ?? 'L', dt)
+      } else clearance.reset()
       pure.poseSkeleton(skeleton, pose, posed, stand)
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
       const gait = softTissueGait(playing.id)
@@ -1041,6 +1063,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     fight,
     onStrikeContact(listener) {
       contactListener = listener
+    },
+    keepArmsOut(next) {
+      around = next
+    },
+    get strikeRoom() {
+      return arms.room
     },
     aimStrikes(source) {
       aimSource = source
