@@ -545,7 +545,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         const s = Math.sin(agent.yaw)
         const dx = x * c + z * s
         const dz = -x * s + z * c
-        flow?.moveBy(agent.id, dx, dz)
+        flow?.moveBy(agent.id, dx, dz, pure.ground.endHeadingOf(up.animation))
         flow?.holdFor(agent.id, 0)
         // the clip's root goes into the place: the standing pose after it has none, and the body is drawn where it rose until the flow's body is there
         walker.shown[0] = 0

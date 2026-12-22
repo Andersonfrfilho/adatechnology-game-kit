@@ -304,6 +304,8 @@ export const STREET_KINDS: readonly PedestrianKind[] = Object.freeze([
   Object.freeze({ id: 'elder_m', mass: 72, radius: 0.24, speed: Object.freeze([0.9, 1.2] as const), share: 0.1 }),
 ])
 
+/** A body turned by its getting up walks once it is within this of its way (rad); until then it turns where it stands. */
+const WALK_AFTER_TURN = Math.PI / 3
 const EDGES = ['west', 'east', 'south', 'north'] as const
 type Edge = (typeof EDGES)[number]
 const edgeOf = (street: StreetLayout, x: number, z: number): Edge => {
@@ -444,8 +446,8 @@ export type PedestrianFlow = {
    * nothing), 0 the moment it is on its feet: it takes the floor it lies on until then, and a body that will stop and complain does so after it, for as long as the stop lasts.
    */
   holdFor(id: number, seconds: number): void
-  /** Moves body `id` by (dx, dz) world metres (where a getting up left it), inside the street: it walks there in the engine (`shiftSpeed`), stopped by what is in the way, never put inside it. */
-  moveBy(id: number, dx: number, dz: number): void
+  /** Moves body `id` by (dx, dz) world metres (where a getting up left it), inside the street: it walks there in the engine (`shiftSpeed`), stopped by what is in the way, never put inside it, turned `turn` radians (a body that turned over on the floor gets up facing another way). */
+  moveBy(id: number, dx: number, dz: number, turn?: number): void
   /**
    * Where body `id` lies while it is down, as the drawing has it (its feet and its head on the floor: `lying.ts`), or null to let the flow lay it along the way it was thrown. Read while it is down
    * only, once a flow step (`layDown`), and kept on a grid of `LIE_GRID` metres: a drawing that poses its bodies at the frames of the screen hands a place that changes with the frame rate, and the
@@ -581,6 +583,9 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   }
   /** Seconds each body has gone slower than `stuckSpeed` while it wants to walk, and where each was at the last decision. */
   const stalled = new Float64Array(agents.length)
+  /** A body turned by its getting up stands and turns to its way before it walks (`WALK_AFTER_TURN`): walked at once, it slid backwards or sideways while it turned. */
+  // 1 while it turns, 2 while it has no way to turn to (held by the others: that counts for asking passage)
+  const turning = new Uint8Array(agents.length)
   /** Seconds left of each body's passage and of the wait before it may ask for another. */
   const passing = new Float64Array(agents.length)
   const passWait = new Float64Array(agents.length)
@@ -979,7 +984,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       const moved = Number.isNaN(lastAt[i * 2]!) ? Infinity : Math.hypot(agent.x - lastAt[i * 2]!, agent.z - lastAt[i * 2 + 1]!) / dt
       lastAt[i * 2] = agent.x
       lastAt[i * 2 + 1] = agent.z
-      stalled[i] = agent.state === 'walking' && Number.isNaN(target[i * 2]!) && wantedSpeed[i]! > 0.5 * agent.cruise && moved < N.stuckSpeed ? stalled[i]! + dt : 0
+      stalled[i] = agent.state === 'walking' && turning[i] !== 1 && Number.isNaN(target[i * 2]!) && wantedSpeed[i]! > 0.5 * agent.cruise && moved < N.stuckSpeed ? stalled[i]! + dt : 0
       if (passing[i]! > 0) {
         if ((passing[i] = passing[i]! - dt) <= 0) passWait[i] = N.passageCooldown
       } else {
@@ -1181,6 +1186,21 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     for (const [i, agent] of agents.entries()) {
       const [wx, wz] = wanted[i]!
       if (agent.state === 'stagger' || agent.state === 'fall' || agent.state === 'staring') continue
+      if (turning[i] !== 0) {
+        // with no way to go (held by the others) it stands as it is and turns once it has one
+        const wants = Math.hypot(wx, wz) > 0.2
+        const off = wants ? Math.atan2(wx, wz) - agent.yaw : 0
+        const delta = Math.atan2(Math.sin(off), Math.cos(off))
+        if (!wants || Math.abs(delta) > WALK_AFTER_TURN) {
+          turning[i] = wants ? 1 : 2
+          const most = N.turnRate * dt
+          agent.yaw += Math.max(-most, Math.min(most, delta))
+          agent.vx = 0
+          agent.vz = 0
+          continue
+        }
+        turning[i] = 0
+      }
       agent.vx += (wx - agent.vx) * k
       agent.vz += (wz - agent.vz) * k
       // the street's edges hold it in
@@ -1459,7 +1479,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       if (agent.lookAt !== null) agent.look = Math.max(0, agent.look + hold - agent.hold)
       agent.hold = hold
     },
-    moveBy(id, dx, dz) {
+    moveBy(id, dx, dz, turn = 0) {
       const agent = agents[id]
       if (!agent) return
       // moved while down: it is getting up there, its body leaves the floor it took
@@ -1467,6 +1487,8 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         risen[id] = 1
         dropCorpse(id)
       }
+      agent.yaw += turn
+      if (turn !== 0) turning[id] = 1
       placeAt(id, agent.x + dx, agent.z + dz)
     },
     lieAt(id, footprint) {

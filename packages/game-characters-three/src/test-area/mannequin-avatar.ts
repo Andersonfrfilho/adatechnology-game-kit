@@ -2,7 +2,6 @@ import { softTissueGait } from '../mannequin/soft-tissue'
 import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { createHeadHider } from '../player/head-hiding'
-import { createAvatarRise } from './avatar-rise'
 import { FIGHT_MOVES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import { createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
 import type { Fight } from './mannequin-fight'
@@ -195,8 +194,6 @@ export type MannequinAvatarOptions = {
   readonly lead?: () => pure.Side
   /** Called when a change of hands that waited for a blow to end takes place (`FightOptions.onLeadChange`). */
   readonly onLeadChange?: () => void
-  /** The body got up from the floor at `to` (world x and z, where its getting up left it): the host walks the player there; the body is drawn there until it is (`avatar-rise.ts`). */
-  readonly rose?: (to: readonly [number, number]) => void
 }
 
 /**
@@ -209,6 +206,8 @@ export type AvatarDownSource = (pose: Float64Array, dt: number) => {
   readonly lids: number
   /** The pelvis stays over the body's place whatever the clip does with it (a body lying down the player walks about: its place is the pelvis, the room walks it). */
   readonly pin?: boolean
+  /** Where the hips are drawn, given where the clip has them in the body's frame, from where they stand at rest, and the body's yaw (a rise that brings the body's place under them: `createRiseCarry`). */
+  readonly carry?: { hips(x: number, z: number, yaw: number): { readonly x: number; readonly z: number } } | null
 } | null
 
 /**
@@ -474,7 +473,6 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const pelvis = skeleton.index.get('pelvis')!
   let stumbleSource: AvatarStumbleSource | null = null
   let isDown = false
-  const rise = createAvatarRise()
   /** Where the pelvis was (the body's frame) in the last frame down that did not pin it, and the offset a pinned clip eases out from it (seconds into `PIN_EASE`). */
   // kept, not made each frame (§15): `has` says whether it holds a place
   const unpinned = { has: false, x: 0, z: 0 }
@@ -784,6 +782,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           }
           pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, x - posed.position[at]!, z - posed.position[at + 2]!)
         } else {
+          if (laid.carry) {
+            const restX = skeleton.reference[at]!
+            const restZ = skeleton.reference[at + 2]!
+            const hips = laid.carry.hips(posed.position[at]! - restX, posed.position[at + 2]! - restZ, mannequin.root.rotation.y)
+            pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, hips.x + restX - posed.position[at]!, hips.z + restZ - posed.position[at + 2]!)
+            // the pose the standing body goes on from has them there too
+            pose[0] = hips.x
+            pose[2] = hips.z
+          }
           unpinned.has = true
           unpinned.x = posed.position[at]!
           unpinned.z = posed.position[at + 2]!
@@ -805,9 +812,6 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         move = null
         choice = { id: 'prone', rate: 1 }
         playing = { id: 'prone', compiled: null, time: 0 }
-        // the getting up's root goes into the place: the player is walked where the body rose (`avatar-rise.ts`)
-        const at = { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: mannequin.root.rotation.y }
-        options.rose?.(rise.rose(posed.position, skeleton.reference, pelvis, at, [pose, from]))
       }
       if (!air?.committed) choose(state)
       const root = mannequin.root
@@ -975,8 +979,6 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       aimArm(stand)
       pure.poseSkeleton(skeleton, pose, posed, stand)
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
-      const carried = rise.shift({ x: root.position.x, z: root.position.z, yaw: root.rotation.y }, dt)
-      if (carried) pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, carried[0], carried[1])
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
       mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35), dt)

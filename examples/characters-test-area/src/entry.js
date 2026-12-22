@@ -11,9 +11,6 @@ import { itemModels } from '@adatechnology/game-items-three'
 
 export { createMannequinTestModule, registerBodyMaterial }
 
-/** Seconds the room walks the player to where its body got up (chosen: a few frames, the body drawn still there meanwhile, so the first-person view does not jump). */
-const RISE_WALK_SECONDS = 0.25
-
 /** Creates the mannequin module for the room's locale (`?lang=en` or pt-BR), puts the body material in the room's world, loads it and opens its area. Returns the room's module report. */
 /**
  * @param {import('@adatechnology/game-test-room').TestRoom} room
@@ -49,8 +46,6 @@ export function loadInto(room, options = {}) {
     knocked: (/** @type {import('@adatechnology/game-test-room').RoomPlayerKnock} */ knock) => room.knockOutPlayer?.(knock),
     // shoved and kept its feet (a stumble): the room carries the player and snaps and sways the view; the third-person body stumbles by itself
     shoved: (/** @type {import('@adatechnology/game-test-room').RoomPlayerShove} */ shove) => room.shovePlayer?.(shove),
-    // up from the floor where the getting up left the body: the room walks the player there, the body stays where it rose (`avatar-rise.ts`)
-    rose: (/** @type {readonly [number, number]} */ to) => room.walk?.([to[0], 0, to[1]], RISE_WALK_SECONDS),
     // the third person: the keys, the view and the body's heading (Shift + S runs toward the camera facing it; the middle button or Home brings the camera behind the body)
     view: room.viewControl,
   }
