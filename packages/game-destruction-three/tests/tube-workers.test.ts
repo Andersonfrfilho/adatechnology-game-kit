@@ -310,7 +310,8 @@ describe('a tube drawn in a worker (shapes.tube, CLAUDE.md §14)', () => {
     const jobs = (visuals as unknown as { tubeJobs: Map<unknown, { abort: AbortController }> }).tubeJobs
     expect(jobs.size, 'the stub and the side that went wait for their drawing').toBe(2)
     const aborts = [...jobs.values()].map((job) => job.abort.signal)
-    const clone = there.mesh.parent!.children.find((o) => o !== there.mesh && (o as THREE.Mesh).isMesh) as THREE.Mesh
+    // the side that went, by its part (a rebar cage a round bared is a mesh of the same parent too)
+    const clone = there.mesh.parent!.children.find((o) => o.userData.destructionPart === 'stretch.cut1') as THREE.Mesh
     const cloneBuilds = countBuilds(clone)
     there.renderer.restore('pole')
     expect(jobs.size).toBe(0)

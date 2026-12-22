@@ -6,7 +6,7 @@ import { createFallMotion, fallProgressBelow, fallSeedOf } from './fall-motion'
 import { completeChanceOf, fallOutcomeOf, riseFormOf } from './fall-outcome'
 import type { FallOutcome, RiseForm } from './fall-outcome'
 import type { FallMotion, FallStyle } from './fall-motion'
-import { TIRED_RISE_BASES, groundAnimationsOf, groundKeysReady, groundOf, placeGroundFrame, tiredRiseIdOf } from './ground/clips'
+import { TIRED_RISE_BASES, firmRiseIdOf, groundAnimationsOf, groundKeysReady, groundOf, placeGroundFrame, tiredRiseIdOf } from './ground/clips'
 import type { GroundAnimation } from './ground/clips'
 import { shoveOutcomeOf, shoveRecoveryOf } from './shove'
 import type { ShoveBalance, ShoveRecovery, ShoveSide } from './shove'
@@ -174,8 +174,8 @@ export const fallClipIdsOf = (cause: FallCause, side?: ShoveSide, handedness?: H
   // a body that names its handedness may rise on one leg: its strong side's tired rises, with and without the wobble
   if (!handedness) return ids
   const lead = handedness === 'left' ? 'l' : 'r'
-  const tired = ids.filter((id) => (TIRED_RISE_BASES as readonly string[]).includes(id)).flatMap((id) => [tiredRiseIdOf(id, lead, false), tiredRiseIdOf(id, lead, true)])
-  return [...ids, ...tired]
+  const tired = ids.filter((id) => (TIRED_RISE_BASES as readonly string[]).includes(id)).flatMap((id) => [firmRiseIdOf(id, lead), tiredRiseIdOf(id, lead, false), tiredRiseIdOf(id, lead, true)])
+  return [...new Set([...ids, ...tired])]
 }
 const firmFallClipIdsOf = (cause: FallCause, side?: ShoveSide): readonly string[] => {
   if (cause === 'knockout') return Object.values(KNOCKOUT_CLIPS).flatMap((clips) => [clips.down, clips.up])
@@ -265,8 +265,10 @@ export const fallOf = (skeleton: Skeleton, request: FallRequest, seed = fallSeed
   if (!request.handedness || !(TIRED_RISE_BASES as readonly string[]).includes(plan.up)) return plan
   // the rise: firm, or on one leg with the strong side's leg ahead (`riseFormOf`)
   const rise = riseFormOf(request, skeleton.measures, seed)
-  if (rise.form === 'firm') return { ...plan, rise: 'firm' }
-  return { ...plan, up: tiredRiseIdOf(plan.up, request.handedness === 'left' ? 'l' : 'r', rise.wobble), rise: 'one-leg', ...(rise.wobble ? { wobble: true } : {}) }
+  const lead = request.handedness === 'left' ? 'l' : 'r'
+  // firm from the seat the strong knee comes up first (`seatRiseIdOf`): the left-handed body's is the mirror
+  if (rise.form === 'firm') return { ...plan, up: firmRiseIdOf(plan.up, lead), rise: 'firm' }
+  return { ...plan, up: tiredRiseIdOf(plan.up, lead, rise.wobble), rise: 'one-leg', ...(rise.wobble ? { wobble: true } : {}) }
 }
 
 /**

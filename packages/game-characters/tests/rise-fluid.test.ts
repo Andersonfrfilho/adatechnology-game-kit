@@ -14,7 +14,10 @@ const V = ground.volume
 const HZ = 120
 const TRACK = ['pelvis', 'thoracic', 'head', 'wristL', 'wristR'].map((j) => MAN.index.get(j)! * 3)
 const RISES = ['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_forward', 'shove_get_up_left_tired_l', 'knockout_get_up_back_tired_r_wobble']
-const TURNS = ['knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_right']
+// (`shove_get_up_back` rises from the seat over the strong knee since `fix/levantar-sentado-joelho`: it turns over nowhere, below)
+const TURNS = ['knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_right']
+/** The rises from the seat (owner, 2026-12-21: the strong knee up, the hands down, no turn onto a side). */
+const SEATED = ['shove_get_up_back', 'shove_get_up_back_tired_l', 'shove_get_up_back_tired_r']
 /** The postures a body turns over through on the floor. */
 const TURNING = ['supine_turn_l', 'roll_side_l', 'prone_turn_l', 'prone_turn_r']
 
@@ -140,5 +143,23 @@ describe('a rise moves as a person does', () => {
     // balanced in-betweens)
     expect(slide, `${id}: slid over the turn, m`).toBeLessThan(1.45)
     expect(most, `${id}: the most in a frame, m`).toBeLessThan(0.06)
+  }, 120000)
+
+  it.each(SEATED)('%s: up from the seat without turning onto a side (the line of the hips keeps its heading and stays level)', (id) => {
+    const { frames } = playOf(id)
+    const [l, r] = ['hipL', 'hipR'].map((j) => MAN.index.get(j)! * 3) as [number, number]
+    let lo = Infinity
+    let hi = -Infinity
+    let tilt = 0
+    for (const { posed } of frames) {
+      const [dx, dy, dz] = [posed.position[r]! - posed.position[l]!, posed.position[r + 1]! - posed.position[l + 1]!, posed.position[r + 2]! - posed.position[l + 2]!]
+      const heading = (Math.atan2(dz, dx) * 180) / Math.PI
+      lo = Math.min(lo, heading)
+      hi = Math.max(hi, heading)
+      tilt = Math.max(tilt, Math.abs((Math.asin(dy / Math.hypot(dx, dy, dz)) * 180) / Math.PI))
+    }
+    // measured 0.0 degrees both (2026-12-22): the seated sequence played by this layer turns nowhere
+    expect(hi - lo, `${id}: the hips' heading, degrees`).toBeLessThan(2)
+    expect(tilt, `${id}: the hips' tilt, degrees`).toBeLessThan(2)
   }, 120000)
 })

@@ -60,6 +60,12 @@ const FOOT_PARTS = partsOf(['heelL', 'ballL', 'toesL', 'heelR', 'ballR', 'toesR'
 /** A rise as a body plays it: the pose at a time of the clip (its own pace) with the groups in sequence, and the time to place the frame at. */
 export type RiseMotion = { readonly duration: number; sample(t: number, pose: Float64Array): number }
 
+/**
+ * The postures whose hands push on the floor (or on the thigh, rising from a seat) as the body goes through them: a step between two of them keeps the trunk and the arms with the hip, as one
+ * whose hands touch the floor at both ends (the seated rise of `fix/levantar-sentado-joelho`: over the dominant knee, the hands down on the way).
+ */
+const HANDS_DOWN: ReadonlySet<GroundPostureId> = new Set<GroundPostureId>(['prone_rest', 'all_fours', 'plank', 'shove_seat_hands', 'shove_prop_l', 'shove_prop_r', 'prone_knee_l', 'prone_knee_r', 'seat_slide_r', 'seat_slide_l', 'seat_bend_r', 'seat_bend_l', 'seat_knees_r', 'seat_knees_l', 'seat_lift_r', 'seat_lift_l', 'seat_step_r', 'seat_step_l'])
+
 /** What a posture has on the floor: whether it lies, a hand, and which parts of its feet (a bit each of `FOOT_PARTS`). */
 type Contact = { readonly lying: boolean; readonly hand: boolean; readonly feet: number }
 /** A step between two keys the body stops at in the clip: its seconds, the key it ends at, what it keeps on the floor all through, whether it is the last push up, whether a foot comes down at its end or is down all through it. */
@@ -77,7 +83,7 @@ const contactOf = (skeleton: Skeleton, id: GroundPostureId, cache: Map<GroundPos
   const com = new Float64Array(3)
   centreOfMass(skeleton, posed, com)
   const down = (part: number): boolean => heights[part]! - lowest < DOWN
-  found = { lying: com[1]! - lowest < LYING, hand: HAND_PARTS.some(down), feet: FOOT_PARTS.reduce((bits, part, n) => (down(part) ? bits | (1 << n) : bits), 0) }
+  found = { lying: com[1]! - lowest < LYING, hand: HAND_PARTS.some(down) || HANDS_DOWN.has(id), feet: FOOT_PARTS.reduce((bits, part, n) => (down(part) ? bits | (1 << n) : bits), 0) }
   cache.set(id, found)
   return found
 }
