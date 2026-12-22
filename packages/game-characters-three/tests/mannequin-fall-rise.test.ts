@@ -1,7 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import { describe, expect, it } from 'vitest'
 
-import { createPlayerFallRise, fallRiseClipIdsOf, handedFallOf } from '../src/test-area/mannequin-fall-rise'
+import { createPlayerFallRise, createRiseView, fallRiseClipIdsOf, handedFallOf } from '../src/test-area/mannequin-fall-rise'
 
 /**
  * The rooms' falls carry the body's handedness (owner, 2026-12-21: "uma perna depois a outra"): a knockout in the bout or in the room gets up one leg after the other, the leg of the strong side
@@ -47,4 +47,34 @@ describe('a knockout of a fighter gets up one leg after the other, its strong si
     expect(wobbling.up).toMatch(/_tired_r_wobble$/)
     expect(rise.clipIds()).toContain(wobbling.up)
   }, 120000)
+})
+
+describe('the view of the player as its body rolls over to get up', () => {
+  const animation = pure.ground.groundAnimationsOf(MAN).find((a) => a.id === 'knockout_get_up_back')!
+  const heading = pure.ground.endHeadingOf(animation)
+  /** Plays the rise: the view's yaw, and the body's (its root set to the view's before each frame, as the room does). */
+  const play = (thirdPerson: boolean): { view: number; bodies: number[]; steps: number[]; left: number } => {
+    let yaw = 0
+    const steps: number[] = []
+    const rise = createRiseView(() => ({ thirdPerson, armed: false, turnBy: (_, by) => { yaw += by; steps.push(Math.abs(by)) } }))
+    const bodies: number[] = []
+    for (let t = 0; t < animation.duration; t += 1 / 60) bodies.push(yaw - rise.step(animation, t))
+    return { view: yaw, bodies, steps, left: rise.end(animation) }
+  }
+
+  it('from its own eyes the view goes round with the body, with no jump, and ends where the body stands; the body itself stays where it lies', () => {
+    expect(Math.abs(heading)).toBeCloseTo(Math.PI, 1)
+    const { view, bodies, steps, left } = play(false)
+    expect(view).toBeCloseTo(heading, 6)
+    expect(left).toBeCloseTo(0, 6)
+    expect(Math.max(...bodies.map(Math.abs))).toBeLessThan(1e-9)
+    // half a turn in 1.2 s: 4.3 degrees a frame at the fastest
+    expect((Math.max(...steps) * 180) / Math.PI).toBeLessThan(5)
+  })
+
+  it('from outside the camera stays and the whole turn is the body\'s', () => {
+    const { view, left } = play(true)
+    expect(view).toBe(0)
+    expect(left).toBeCloseTo(heading, 6)
+  })
 })

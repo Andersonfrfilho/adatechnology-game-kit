@@ -161,3 +161,51 @@ export const loseToneOf = (body: ToneLayers, dt: number = pure.KNOCKOUT_TONE_LOS
   body.kicked = null
   body.fight = null
 }
+
+/** How far (radians) a rise has turned the body about the vertical at time `t`: from none to `pure.ground.endHeadingOf`, eased over the turn over on the floor (the keys with an `axis`). */
+export const risenTurnAt = (animation: pure.ground.GroundAnimation, t: number): number => {
+  const heading = pure.ground.endHeadingOf(animation)
+  if (heading === 0) return 0
+  let from = 0
+  let to = 0
+  let turning = false
+  for (const key of animation.keys) {
+    if (key.axis !== undefined) {
+      turning = true
+      to = key.t
+    } else if (!turning) from = key.t
+  }
+  const u = Math.min(1, Math.max(0, (t - from) / Math.max(1e-6, to - from)))
+  return heading * u * u * (3 - 2 * u)
+}
+
+/**
+ * The player's view as its body gets up facing another way than it fell. Seen from its own eyes (or armed: the body follows the view) the view turns with the body as it rolls over: left where it
+ * was it looked back into its own trunk, and the body jumped round to it once standing. From outside the camera stays and the body keeps its facing (`ThirdFree.turned`). The body's root has the
+ * view's yaw every frame: what the view turned by is taken back from it.
+ */
+export const createRiseView = (view: () => { readonly thirdPerson: boolean; readonly armed: boolean; turnBy(pitch: number, yaw: number): void } | null) => {
+  let applied = 0
+  return {
+    /** One frame of the rise: turns the view, and returns what to take off the body's yaw this frame (its root was set before the view turned). */
+    step(animation: pure.ground.GroundAnimation, t: number): number {
+      const before = applied
+      const at = view()
+      if (at && (!at.thirdPerson || at.armed)) {
+        const next = risenTurnAt(animation, t)
+        if (next !== applied) at.turnBy(0, next - applied)
+        applied = next
+      }
+      return before
+    },
+    /** The rise is over: what is left of its turn, for the body to stand with. */
+    end(animation: pure.ground.GroundAnimation): number {
+      const left = pure.ground.endHeadingOf(animation) - applied
+      applied = 0
+      return left
+    },
+    reset(): void {
+      applied = 0
+    },
+  }
+}

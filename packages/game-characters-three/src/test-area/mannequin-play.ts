@@ -10,7 +10,7 @@ import { ASSISTED_ACTIONS, ASSISTED_BLEND_OUT } from './assisted'
 import type { AssistedAction } from './assisted'
 import { FIGHT_BLEND_IN, FIGHT_STRIKES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import type { Fight } from './mannequin-fight'
-import { createFallSeeds, createPlayerFallRise, fallReadinessOf, fallRequestFor, fallRiseClipIdsOf, handedFallOf, loseToneOf, riseAtLastOf, sampleDownOf } from './mannequin-fall-rise'
+import { createFallSeeds, createPlayerFallRise, createRiseView, fallReadinessOf, fallRequestFor, fallRiseClipIdsOf, handedFallOf, loseToneOf, riseAtLastOf, sampleDownOf } from './mannequin-fall-rise'
 import type { DownState } from './mannequin-fall-rise'
 import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP } from './mannequin-avatar'
 import type { AvatarDownSource, AvatarHit, MannequinAvatar, StrikeAim } from './mannequin-avatar'
@@ -1994,6 +1994,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let playerVitals = createFightVitals()
   let playerDown: (Down & { readonly from: Float64Array; begun: boolean; readonly handoff: { readonly from: 'all_fours' | null } | null }) | null = null
   let playerFallAsked = false
+  /** From its own eyes the view turns with the body that rolls over to get up. */
+  const riseView = createRiseView(() => options.slot.view ?? null)
   // its falls carry its handedness and tiredness (`mannequin-fall-rise.ts`)
   const playerHandOf = (): pure.Handedness => pure.handednessOfLead(playerLead)
   const playerRise = createPlayerFallRise({ handedness: playerHandOf, tiredness: () => playerVitals.tiredness() })
@@ -2314,8 +2316,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (advanceDown(me.skeleton, down, dt, (request, seed) => playerRise.planOf(me.skeleton, request, seed))) {
       playerDown = null
       // seen from outside the body stands facing where the turn over on the floor left it, and turns back to the view as the free walk does (its first frame is drawn before the room reads it)
-      const turned = pure.ground.endHeadingOf(downClipOf(me.skeleton, down.plan.up).animation)
-      if (turned !== 0 && thirdFree?.turned(turned)) me.root.rotation.y += turned
+      const turned = riseView.end(downClipOf(me.skeleton, down.plan.up).animation)
+      if (Math.abs(turned) > 1e-6 && thirdFree?.turned(turned)) me.root.rotation.y += turned
       if (playerVitals.state.knockedOut) playerVitals.wake()
       me.setDown(prone?.source ?? null)
       return null
@@ -2328,6 +2330,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       return prone.source(pose, dt)
     }
     const at = sampleDown(me.skeleton, down, pose, down.phase === 'fall' ? down.from : null)
+    if (down.phase === 'rise') me.root.rotation.y -= riseView.step(at.animation, at.t)
+    else riseView.reset()
     return { animation: at.animation, t: at.t, lids: downLids(down) }
   }
   /** The player's shove-fall waiting for its clips (the way in its frame, the push's energy and balance, the way in the world, when) and its stumble. */
