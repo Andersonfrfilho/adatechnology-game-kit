@@ -877,3 +877,42 @@ Measured (3p, right hand, machete chop aimed level, a throwaway probe):
 
 Next (design, not a limit): one reach model. Either the chain carries the shoulder blade (the shoulder slid toward the wrist by up to `protraction`, in the march and in the
 playback, as the reverted 5ad3d2499 did), or the shells' `far` becomes the chain's. Then trace the two-hand drift.
+
+### 13.9 Step 2, the impact solved on the chain (2026-12-22): measured, stopped
+
+Base `01969f274` (main), `aim-strike` + `strike-on-arm` locally: 177 of 185 fail, the same as CI; the bulk is "aimed past its reach: off the line of the aim". A probe (3p and 1p, right hand,
+machete chop, aimed level, open air) logged every `fits` the decision asks and every hold `heldOnChain` tries. Three changes, each measured on its own run:
+
+| hypothesis | change | eye-line hold found (pass 0) | at the bracket's far end (P 0.85 m from the shoulder) | nearer (P 0.60–0.66 m) |
+|---|---|---|---|---|
+| base | wrist gap ≤ 10 mm (§13.8) | none | wrist gap ≥ 117 mm | wrist gap ≥ 107 mm |
+| H1 | accept by the striking point of the FK'd tool, `\|FK(S)·G·strikePoint − P\| ≤ 25 mm` (§13.3.1 as written) | none | point off ≥ 179 mm | point off ≥ 320 mm |
+| H2 | H1 + the shoulder slid toward the wrist by up to `ARM_REACH.protraction` (§13.8 "next") | none | wrist gap 7 mm, point off ≥ 70 mm, hand turn left ≥ 64° | point off ≥ 129 mm, turn left ≥ 83° |
+| H3 | H2 + a third hold variable: the edge tilted about the tool by up to ±57° (`CHORD_LEAD` 0.5) | none | — | — |
+
+What the numbers say:
+- In the impact's chest (the body's trial at the impact) the eye's line passes **≥ 0.60 m from the working shoulder at its closest**, in 3p (camera behind and over the head: at d = 0.33 m
+  the point is 0.36 m behind the chest and 0.49 m above the shoulder) and in 1p alike (0.599 m). The chain reaches the wrist 0.554 m (+ palm); the striking point of a held machete
+  reaches ~0.75 m (the blade leaves the fist across the forearm). So the reachable band of the eye's line is a few centimetres, at the far end of the bracket.
+- With the shoulder blade (H2) the reach stops binding (wrist gap 7 mm), and the **hand's turn** binds: no turn the hold search asks there is in the wrist's and forearm's ranges
+  (≥ 64° left over), so the tool held by the drawn hand points elsewhere and its striking point is ≥ 70 mm off. A third search variable (H3) does not change it.
+- §13.3.2's "P slides back along the aim line to the farthest point the chain holds" assumes such a point exists. For an aim taken from the eye (3p camera or 1p head) and a
+  chop's turn, it does not: every point of the line is either out of the chain's reach or out of the hand's turn. The old decision found holds only because the body trial's turn gap
+  was absorbed by turning the tool about the point (the tool left the palm: the 134 failures of #797).
+
+So step 2 cannot land as §13.3.1–2 says, and step 1 alone stays red (aim-strike 120). Open for the owner (not decided in code): (a) let the trunk carry the impact (the trial's
+lean and turn solved together with the chain, the shoulder carried toward the line), (b) let the past-reach blow land on the line from the pivot (pass 1), which changes what
+`aim-strike` asks for the open air and must be written in its header, or (c) revert #797's drawing and 9af88de56 until (a) exists. Probe and runs:
+`/tmp/claude-1000/prints/sala-casas-lag/golpe-passo2/` (`probe*.log`, `experimentos-h1-h3.diff`).
+
+### 13.10 Parked (owner, 2026-12-22): a pause, not a drop
+
+The new mannequin does not hold weapons yet and step 2 does not close (§13.9), so the half that was in main left it red (393 failures in 14 suites of game-weapons-three). Until steps 1 and 2 land together:
+
+- 9af88de56 (§13.8) is reverted, and `box-fx` no longer draws a family blow from the stroke's table (`createStrikeBlow`, the prepared decision, the support's shift and the `blows_*` metrics are out of it):
+  the blow is the authored motion with `seat`, `clearOfHead`, `keepInReach` and `askTheArm` on, as before #797. The libraries stay, not wired: `fx/strike-blow.ts`, `fx/strike-stroke.ts`, `fx/strike-point.ts`,
+  `strike-decision` and `strike-hand-path` of game-weapons, `arm-chain` of game-characters.
+- §12.10 (c4de534f9, the left 1p carry mirrored) is reverted too: the authored left motions were written on the old carry, and on the mirrored one 10 left-handed 1p blows of `edge-forward` lose their edge. The
+  defect it fixed is back: in 1p, left hand, hammer, skillet, baseball bat, nail bat, iron pipe, crowbar, sledgehammer and pickaxe carry the edge 180° off.
+- The suites that measure only that drawing left with it and come back with it: `aim-strike`, `strike-on-arm`, `strike-arm-track`, `strike-track-rest`, `blow-prepared`, `strike-pose-through-blow`,
+  `strike-clear-of-body`, `left-carry-mirror`, `arm-pin`. On the authored motion `strike-clear-of-body` fails 16 of 39 (the tool goes into the body in 3p): a defect older than #797, unguarded again while this is parked.
