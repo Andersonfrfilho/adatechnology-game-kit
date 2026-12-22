@@ -274,14 +274,14 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (this.listener) this.system.SetContactListener(this.listener)
   }
 
-  makeShape(shape: ShapeDesc, centred = false, hulls?: HullSet): JoltNS.Shape {
+  makeShape(shape: ShapeDesc, centred = false, hulls?: HullSet, moving = false, exact = false): JoltNS.Shape {
     if (shape.kind === 'shared') {
       const held = this.sharedShapes.get(shape.id)
       if (!held) throw new Error(`game-physics-jolt: no shared shape ${shape.id}`)
       held.AddRef()
       return held
     }
-    return centred ? makeCentredShape(this.J, this.v2, shape, hulls) : makeShape(this.J, this.v2, shape, hulls)
+    return centred ? makeCentredShape(this.J, this.v2, shape, hulls, moving) : makeShape(this.J, this.v2, shape, hulls, exact, moving)
   }
 
   // Bodies ------------------------------------------------------------------------------------------------------------------------------
@@ -390,7 +390,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
 
   createBody(desc: BodyDesc): BodyId {
     const hulls = desc.shape.kind === 'compound' && desc.shape.reuseHulls ? new HullSet() : undefined
-    const shape = this.shapeWith(desc.shape, desc.centreAtOrigin === true && desc.motion === 'dynamic' && desc.mass !== undefined, hulls)
+    const shape = this.shapeWith(desc.shape, desc.centreAtOrigin === true && desc.motion === 'dynamic' && desc.mass !== undefined, hulls, desc.motion === 'dynamic')
     const s = this.settingsFor(desc, shape)
     const body = this.bi.CreateBody(s)
     this.J.destroy(s)
@@ -424,7 +424,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     const out: BodyId[] = []
     try {
       for (let i = 0; i < descs.length; i++) {
-        const shape = this.makeShape(descs[i].shape, descs[i].centreAtOrigin === true && descs[i].motion === 'dynamic' && descs[i].mass !== undefined)
+        const shape = this.makeShape(descs[i].shape, descs[i].centreAtOrigin === true && descs[i].motion === 'dynamic' && descs[i].mass !== undefined, undefined, descs[i].motion === 'dynamic')
         const s = this.settingsFor(descs[i], shape)
         let body: JoltNS.Body
         try {
@@ -492,9 +492,9 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   }
 
   /** The shape made, and the hulls it used kept for the body's next one (`hulls` undefined: none kept). */
-  private shapeWith(shape: ShapeDesc, centred: boolean, hulls: HullSet | undefined): JoltNS.Shape {
+  private shapeWith(shape: ShapeDesc, centred: boolean, hulls: HullSet | undefined, moving: boolean): JoltNS.Shape {
     try {
-      return this.makeShape(shape, centred, hulls)
+      return this.makeShape(shape, centred, hulls, moving)
     } finally {
       hulls?.finish()
     }
@@ -522,7 +522,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
    */
   setShape(id: BodyId, shape: ShapeDesc, mass?: { readonly mass: number; readonly inertia?: Vec3 }): void {
     const e = this.entry(id)
-    const made = this.shapeWith(shape, e.centred, this.hullsFor(id, shape))
+    const made = this.shapeWith(shape, e.centred, this.hullsFor(id, shape), e.invMass > 0)
     e.mutable = undefined
     e.handles = undefined
     e.nextHandle = undefined
