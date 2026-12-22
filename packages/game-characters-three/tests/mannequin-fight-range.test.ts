@@ -55,16 +55,16 @@ const open = () => {
     await ready
   }
   const bodyOf = (id: string) => play.others.find((other) => other.id === id && !other.pair)!
-  const standAt = (id: string, at: number): void => {
+  const standAt = (id: string, at: number, height = 1.4): void => {
     const body = bodyOf(id)
-    room.look([body.x + Math.sin(body.yaw) * at, 1.6, body.z + Math.cos(body.yaw) * at], [body.x, 1.4, body.z])
+    room.look([body.x + Math.sin(body.yaw) * at, 1.6, body.z + Math.cos(body.yaw) * at], [body.x, height, body.z])
   }
-  const squareUp = (id: string, at: number): void => {
-    standAt(id, 3.4)
+  const squareUp = (id: string, at: number, height = 1.4): void => {
+    standAt(id, 3.4, height)
     frames(2)
     expect(play.act('jab')).toBe(true)
     frames(40)
-    standAt(id, at)
+    standAt(id, at, height)
   }
   const avatar = (): MannequinAvatar => room.avatar as unknown as MannequinAvatar
   /** A body about's joints as drawn (world). */
@@ -254,17 +254,19 @@ describe('the real guard', () => {
     expect(play.cast(id, 'defensive')).toBe(true)
     frames(120)
     const reach = play.strikeReach('jab')
+    // looking at the face: the guard covers the head, and a punch goes to the region under the aim
+    const face = play.npcOf(id)!.skeleton.measures.eyeHeight - 0.05
     // from the edge of the player's reach (its jab does not get to the face, the body does not answer it) inward: the first jab that arrives arrives on the raised guard
     let found: { at: number; glove: number; face: number } | null = null
     for (let at = reach + 0.25; at >= reach - 0.15 && !found; at -= 0.03) {
-      squareUp(id, at)
+      squareUp(id, at, face)
       frames(30)
       expect(play.npcOf(id)!.armed, 'the guard up').toBeGreaterThan(0.85)
       const before = { hits: play.fight.hits, stops: play.fight.guardStops, landed: play.fight.landed }
       expect(play.act('jab')).toBe(true)
       let shot: { glove: number; face: number } | null = null
       frames(90, () => {
-        standAt(id, at)
+        standAt(id, at, face)
         if (play.fight.hits > before.hits && !shot) {
           const knuckle = playerPoints(['middleMCPL'])[0]!
           const [wristR, knuckleR, wristL, knuckleL, eyeL, eyeR] = npcPoints(id, ['wristR', 'middleMCPR', 'wristL', 'middleMCPL', 'eyeL', 'eyeR'])

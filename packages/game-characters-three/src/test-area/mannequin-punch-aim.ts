@@ -1,0 +1,130 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+import type { FightZone } from '@adatechnology/game-player'
+
+/**
+ * Where the player's punches go (owner, 2026-12-22: "é por região mesmo"; with somebody in reach a blow always lands): when a punch is thrown, the aim picks the body and the region of it
+ * (`pure.createRegionAim`) among those the punch takes (`pure.punchRegionsOf`), and both are kept until the punch ends; the point on the region follows the body.
+ */
+
+/** A body as the aim needs it: its object is kept from frame to frame, `place` is where it stands now. */
+type Standing = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly place: { readonly x: number; readonly z: number; readonly yaw: number } }
+type Frame = { x: number; y: number; z: number; yaw: number }
+
+/** How far to each side of the player's front a punch finds a body, degrees; at the contact the point may have gone `PUNCH_DRIFT` further. */
+export const PUNCH_OPENING = 50
+export const PUNCH_DRIFT = 15
+/** A body whose face looks at least this much toward the fist (the cosine) is hit on the face, else on the side of the head it shows. */
+const FACE_SHOWS = 0.3
+const EVERY_SIDE = 180
+
+/** The vitals' zone of a punch to `region`: the chest counts as the ribs (the same cage), a shoulder or an upper arm as a limb (the thigh's numbers). */
+export const punchZoneOf = (region: pure.AimRegion): FightZone => {
+  if (region.startsWith('upperArm')) return 'thigh'
+  const answer = pure.punchAnswerOf(region)
+  return answer === 'head' || answer === 'stomach' ? answer : 'ribs'
+}
+
+export type PunchLock<B extends Standing> = { readonly body: B; readonly region: pure.AimRegion; readonly answer: pure.PunchAnswer; readonly zone: FightZone; readonly aimed: pure.AimBody }
+
+export type PunchThrow<B extends Standing> = {
+  readonly strike: string
+  readonly bodies: readonly B[]
+  /** The eye and the way it looks (world). */
+  readonly eye: ArrayLike<number>
+  readonly look: ArrayLike<number>
+  /** The fist's shoulder at the contact (world), the player's front (radians, the body's) and how far the knuckles go from the shoulder. */
+  readonly shoulder: ArrayLike<number>
+  readonly yaw: number
+  readonly arm: number
+  /** How much farther than the arm a body is still thrown at (metres): it or the player may come nearer before the contact. */
+  readonly extra: number
+  /** The side of a body turned to `yaw` that faces the fist (+1 its left), and whether its head is within the fist's height. */
+  readonly sideOf: (yaw: number) => number
+  readonly headInReach: (body: B) => boolean
+}
+
+export type PunchAim<B extends Standing> = {
+  /** The body and the region a punch thrown now goes to; null with nobody in reach (it goes in the air) or for a blow that is not a punch. */
+  lock(thrown: PunchThrow<B>): PunchLock<B> | null
+  /** The point of the region locked as its body stands now, on the side facing `shoulder` (world), `skin` metres out of its surface, into `out`. */
+  follow(lock: PunchLock<B>, shoulder: ArrayLike<number>, skin: number, out: Float64Array): void
+  /** Where a punch to the trunk stops on the body's low guard: the forearm across from the fist of `hand`, at the height of the region (`pure.lowBlockPointOf`). */
+  onLowGuard(lock: PunchLock<B>, hand: 'L' | 'R', shoulder: ArrayLike<number>, skin: number, out: Float64Array): void
+  /** Whether the blow lands on the face (`strikeLandingOf`) and not on the back or the side of the head: the region is the head and the body looks toward `shoulder`. */
+  onFace(lock: PunchLock<B>, shoulder: ArrayLike<number>): boolean
+}
+
+export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
+  const aim = pure.createRegionAim()
+  const follower = pure.createRegionAim()
+  const only: pure.AimBody[] = []
+  const regionOnly: pure.AimRegion[] = []
+  const LOOK = [0, 0, 1]
+  const LOCAL = new Float64Array(6)
+
+  const frameNow = (lock: PunchLock<B>): Frame => {
+    const frame = lock.aimed.frame as Frame
+    const { x, z, yaw } = lock.body.place
+    frame.x = x
+    frame.z = z
+    frame.yaw = yaw
+    return frame
+  }
+  const contactOf = (lock: PunchLock<B>, shoulder: ArrayLike<number>): pure.AimedRegion => {
+    frameNow(lock)
+    only[0] = lock.aimed
+    regionOnly[0] = lock.region
+    // every distance and every side: the region is there whatever the body did since
+    return follower.pick(only, { eye: shoulder, look: LOOK, origin: shoulder, yaw: 0, opening: EVERY_SIDE, max: Infinity, regions: regionOnly })!
+  }
+
+  return {
+    lock(thrown) {
+      const { strike, eye, look, shoulder, yaw, arm, extra } = thrown
+      const either = pure.punchRegionsOf(strike, 1)
+      if (!either) return null
+      const both = [...new Set([...either, ...pure.punchRegionsOf(strike, -1)!])]
+      const seen = thrown.bodies.map((body): pure.AimBody => ({ skeleton: body.skeleton, posed: body.posed, frame: { x: body.place.x, y: 0, z: body.place.z, yaw: body.place.yaw } }))
+      const pick = (bodies: readonly pure.AimBody[], regions: readonly pure.AimRegion[], max: number, opening = PUNCH_OPENING): { readonly body: pure.AimBody; readonly region: pure.AimRegion; readonly inReach: boolean } | null => {
+        aim.reset()
+        const found = aim.pick(bodies, { eye, look, origin: shoulder, yaw, opening, max, regions })
+        return found && { body: found.body, region: found.region, inReach: found.inReach }
+      }
+      // the arm's own reach first: with a body there the punch lands on it, on a region the arm gets to
+      const near = pick(seen, both, arm)
+      const who = near?.inReach ? near : pick(seen, both, arm + extra)
+      if (!who) return null
+      const body = thrown.bodies[seen.indexOf(who.body)]!
+      const allowed = (regions: readonly pure.AimRegion[]): readonly pure.AimRegion[] => (thrown.headInReach(body) ? regions : regions.filter((region) => pure.punchAnswerOf(region) !== 'head'))
+      const natural = allowed(pure.punchRegionsOf(strike, thrown.sideOf(body.place.yaw))!)
+      // the regions of the punch on the side it comes from; the far side only when the arm gets to nothing else. The body is in front: any part of it is, up to where the contact is still taken
+      let region = who.region
+      for (const [regions, max] of [[natural, arm], [allowed(both), arm], [natural, arm + extra]] as const) {
+        const found = pick([who.body], regions, max, PUNCH_OPENING + PUNCH_DRIFT / 2)
+        if (found) region = found.region
+        if (found?.inReach) break
+      }
+      return { body, region, answer: pure.punchAnswerOf(region), zone: punchZoneOf(region), aimed: who.body }
+    },
+    follow(lock, shoulder, skin, out) {
+      const { point, normal } = contactOf(lock, shoulder)
+      for (let c = 0; c < 3; c++) out[c] = point[c]! + normal[c]! * skin
+    },
+    onLowGuard(lock, hand, shoulder, skin, out) {
+      const height = contactOf(lock, shoulder).point[1]!
+      const { x, z, yaw } = frameNow(lock)
+      const c = Math.cos(yaw), s = Math.sin(yaw)
+      const dx = shoulder[0]! - x, dz = shoulder[2]! - z
+      pure.lowBlockPointOf(lock.body.skeleton, lock.body.posed, hand === 'R' ? 'L' : 'R', height, dx * c - dz * s, shoulder[1]!, dx * s + dz * c, skin, LOCAL)
+      out[0] = x + LOCAL[0]! * c + LOCAL[2]! * s
+      out[1] = LOCAL[1]!
+      out[2] = z - LOCAL[0]! * s + LOCAL[2]! * c
+    },
+    onFace(lock, shoulder) {
+      if (lock.region !== 'head') return false
+      const { x, z, yaw } = lock.body.place
+      const dx = shoulder[0]! - x, dz = shoulder[2]! - z
+      return dx * Math.sin(yaw) + dz * Math.cos(yaw) >= FACE_SHOWS * Math.hypot(dx, dz)
+    },
+  }
+}

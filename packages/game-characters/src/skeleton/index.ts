@@ -35,6 +35,8 @@ export { GROUND_KICK, GROUND_KICK_REACTION, GROUND_KICK_REGIONS, groundKickAimOf
 export type { GroundKickRegion } from './ground-kick'
 export { AIM_REGIONS, AIM_REGION_BODY, AIM_REGION_SEGMENT, AIM_RULES, SEGMENT_OF_JOINT, createRegionAim } from './aim-region'
 export type { AimBody, AimLine, AimRegion, AimedRegion, RegionAim } from './aim-region'
+export { PUNCH_PLACES, punchAnswerOf, punchRegionsOf } from './punch-regions'
+export type { PunchAnswer, PunchPlace } from './punch-regions'
 export { DEFENCE_READING, SLIP_HOLD, SLIP_RETURN, defenceReadingOf, guardAnswerOf, guardRaisedOf, kickAnswerOf, readingOutcomeOf, slipWeightOf } from './defence-read'
 export type { DefenceReading, GuardAnswer, KickRead, PunchHeight } from './defence-read'
 export { KICK_GLIDE, KICK_LEG_REACTION, KICK_LIFT_SHARE, KICK_PUSH, KICK_REACTION_SECONDS, KICK_RIBS_ACROSS, KICK_TAKEN, KICK_THIGH_AT, KICK_TRUNK_FOLD, SWEEP_FALL_WEIGHT, SWEEP_TRIP_LUCK,
