@@ -912,7 +912,8 @@ The new mannequin does not hold weapons yet and step 2 does not close (§13.9), 
 - 9af88de56 (§13.8) is reverted, and `box-fx` no longer draws a family blow from the stroke's table (`createStrikeBlow`, the prepared decision, the support's shift and the `blows_*` metrics are out of it):
   the blow is the authored motion with `seat`, `clearOfHead`, `keepInReach` and `askTheArm` on, as before #797. The libraries stay, not wired: `fx/strike-blow.ts`, `fx/strike-stroke.ts`, `fx/strike-point.ts`,
   `strike-decision` and `strike-hand-path` of game-weapons, `arm-chain` of game-characters.
-- §12.10 (c4de534f9, the left 1p carry mirrored) is reverted too: the authored left motions were written on the old carry, and on the mirrored one 10 left-handed 1p blows of `edge-forward` lose their edge. The
-  defect it fixed is back: in 1p, left hand, hammer, skillet, baseball bat, nail bat, iron pipe, crowbar, sledgehammer and pickaxe carry the edge 180° off.
-- The suites that measure only that drawing left with it and come back with it: `aim-strike`, `strike-on-arm`, `strike-arm-track`, `strike-track-rest`, `blow-prepared`, `strike-pose-through-blow`,
-  `strike-clear-of-body`, `left-carry-mirror`, `arm-pin`. On the authored motion `strike-clear-of-body` fails 16 of 39 (the tool goes into the body in 3p): a defect older than #797, unguarded again while this is parked.
+- §12.10 (c4de534f9, the left 1p carry mirrored) is reverted too: the authored left motions were written on the old carry, and on the mirrored one 10 left-handed 1p blows of `edge-forward` lose their edge (measured again 2026-12-22).
+  The defect it fixed is back: in 1p, left hand, `left-carry-mirror` fails 7 of 38 on this code (police baton, baseball bat, nail bat, iron pipe, crowbar, sledgehammer, pickaxe).
+- The suites that measure only that drawing left with it and come back with it: `aim-strike`, `strike-on-arm`, `strike-arm-track`, `strike-track-rest`, `strike-arm-playback`, `blow-prepared`, `blow-prepared-pending`,
+  `strike-pose-through-blow` (on the authored motion 34 of 38 tool and hand pairs fail its elbow, blade-plane and tip measures, ceiling 20), `left-carry-mirror`, `arm-pin`.
+- `strike-clear-of-body` stays: on the authored motion all 39 cases pass, the tool out of the head, the trunk and the legs, and its ledger of 16 known cases is empty.
