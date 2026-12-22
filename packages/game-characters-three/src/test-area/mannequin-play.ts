@@ -2454,7 +2454,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     held.clear()
     keptC = false
     // the clips of lying down, the crawl and getting up, solved off the frame (the crawl's cycle takes a while): the keys of C take no press before
-    askFallClips(skeleton, () => undefined, () => undefined, [PRONE_CLIPS.crawl], PRONE_PRESS_CLIPS)
+    // with the player's one-leg rises (`playerRise.clipIds()`): `fallReady` with its handedness waits on them, so asked only at the first push they would hold its first fall back
+    askFallClips(skeleton, () => undefined, () => undefined, [PRONE_CLIPS.crawl, ...playerRise.clipIds()], PRONE_PRESS_CLIPS)
     playerVitals = createFightVitals()
     playerDown = null
     playerKnockedWay = null
