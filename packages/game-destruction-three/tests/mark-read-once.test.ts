@@ -9,8 +9,8 @@ import type { MeshVis } from '../src/internal'
 import { physicsOption } from './setup-physics'
 
 /**
- * A mark laid on a pole whose tube waits to be drawn (`Visuals.askedAround`) reads that tube once, for all its rays (`decalPose`, `conformed`, `keepOnFace`): the marks
- * must lie where, and turn as, they did when each ray read the tube on its own. The digests below were taken from that code (one read a ray), shot by shot.
+ * A mark laid on a pole whose tube waits to be drawn (`Visuals.askedAround`) reads that tube once, for all its rays (`decalPose`, `conformed`, `keepOnFace`). The rounds of a
+ * burst on a pole laid such marks; they are drawn on its damage mask now and lay none.
  */
 const OUTER = 0.2
 const WALL = 0.05
@@ -95,14 +95,13 @@ const hashOf = (text: string): number => {
   return h
 }
 
-/** The hash of each mark laid by `ROUNDS`, taken from the code that read the tube a ray (20 marks: spall, gap shadow and hole of the rounds that left a mark). */
-const LAID: readonly number[] = [
-  -1040209398, 293858660, 1970179102, -1195313038, 1424491449, 1528684439, -964412743, 1006356457, 355445508, -1391339455, 974199668, -2067955586, -1049196646, 520720207,
-  881268122, 1221959256, 1638825701, -1003187908, -1357707586, 1483539870,
-]
-
-describe('a mark on a pole reads the tube once for all its rays', () => {
-  it('lays every mark where and as it was laid reading the tube a ray, with a fraction of the reads', () => {
+/**
+ * The rounds' craters on a pole were laid as marks over its curved face (20 of them for `ROUNDS`: spall, gap shadow and hole of each round that left one), each reading
+ * the tube asked: 224 reads of it reading a ray each, 44 once the rays of a mark shared one. They are drawn on the pole's damage mask now (`TubeMask`, tube-mask.test.ts):
+ * no mark, no read. What a mark laid on a tube asked reads is kept by tube-workers.test.ts ("a mark laid on a pole whose tube is asked and not drawn yet").
+ */
+describe('the rounds on a pole lay no mark over its face: their craters are on its damage mask', () => {
+  it('lays no mark and reads no tube for the rounds that laid 20 marks and read the tube 44 times', () => {
     const calls = { around: 0, ray: 0 }
     const proto = Visuals.prototype as unknown as Record<string, (...a: unknown[]) => unknown>
     const around = proto.askedAround!
@@ -116,10 +115,8 @@ describe('a mark on a pole reads the tube once for all its rays', () => {
       proto.askedAround = around
       proto.raycastTubeAsked = ray
     }
-    // (the poses: where each mark lies, how it turns and the corners it is bent to over the face; a change of one is a mark that moved)
-    expect(got).toEqual(LAID)
-    // a read of the tube is one `askedAround` (the ball round a mark) or one `raycastTubeAsked` (a ray on its own): 224 reading a ray each, 44 reading it once for the rays of a mark
-    expect(calls.around + calls.ray, 'reads of the tube asked').toBeLessThan(LAID.length * 4)
+    expect(got, 'marks laid on the pole').toEqual([])
+    expect(calls.around + calls.ray, 'reads of the tube asked').toBe(0)
   }, 120_000)
 
   it('lays the marks the same when a ray on the same pole is met between two of them, the tube waiting in a worker (CLAUDE.md §12)', () => {

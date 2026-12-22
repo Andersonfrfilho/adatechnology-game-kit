@@ -119,9 +119,17 @@ export const tubeDataOf = (mv: MeshVis): TubeData | null => (mv.host || mv.range
  * Blocks (world space: centre and size) knocked out of the wall of a mesh drawn as a tube (`isTubeGeometry`): each opens the wall where it was (`TubeHole`: its angle
  * round the tube, its width along it, its heights), the tube is built again once with them (`tubeGeometry`: a broken, rounded edge, the bore showing), and the solid
  * of that side loses the block's height (CLAUDE.md §12: nothing undrawn collides). A block that blew out of the face (`flight` outward, a charge) scabs the cover
- * round it. False when the mesh is drawn from a shared host, or no block was in its wall that was not open already.
+ * round it. The craters of the rounds that wore the new blocks through (`roundsIn`: those the renderer drew on the mesh's damage mask, not in the tube) go into the tube
+ * with them, so the gap's edge is their cones'. False when the mesh is drawn from a shared host, or no block was in its wall that was not open already.
  */
-export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, blocks: ReadonlyArray<{ readonly center: readonly number[]; readonly size: readonly number[] }>, flight?: readonly number[], when: TubeBuild = buildNow): boolean => {
+export const holeTubeMesh = (
+  THREE: typeof THREE_NS,
+  mv: MeshVis,
+  blocks: ReadonlyArray<{ readonly center: readonly number[]; readonly size: readonly number[] }>,
+  flight?: readonly number[],
+  when: TubeBuild = buildNow,
+  roundsIn?: (holes: readonly TubeHole[], tube: TubeData) => readonly TubeCrater[],
+): boolean => {
   const tube = ownTube(mv)
   if (!tube) return false
   const mesh = mv.mesh
@@ -158,6 +166,8 @@ export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, blocks: Readon
     }
   }
   if (added === 0) return false
+  // the craters of the rounds that wore the blocks through (kept on the mesh's damage mask, `TubeMask`, not in the tube): the edge of the gap is their cones'
+  if (roundsIn) craters.push(...roundsIn(holes.slice(holes.length - added), tube))
   rebuild(THREE, mv, tube, holes, craters, when)
   if (solids) mesh.userData.solids = solids
   return true
@@ -172,15 +182,27 @@ export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, blocks: Readon
  * the point is off its wall.
  */
 export const craterTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly number[], diameter: number, exit: boolean, round: Pick<Hole, 'caliber' | 'penetration'> = {}, when: TubeBuild = buildNow): boolean => {
+  const found = tubeCraterAt(THREE, mv, point, diameter, exit, round)
+  if (!found) return false
+  const { tube, crater } = found
+  rebuild(THREE, mv, tube, tube.gaps?.holes ?? [], [...(tube.gaps?.craters ?? []), crater], when)
+  return true
+}
+
+/**
+ * The crater `craterTubeMesh` asks of the tube `mv` draws for a round at the world `point` (its entry, or its scab with `exit`), with that tube; null when the mesh is
+ * not its own tube or the point is off its wall. Read from the tube's shape alone (`userData.tube`, or the tube asked): no face of the drawing is read.
+ */
+export const tubeCraterAt = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly number[], diameter: number, exit: boolean, round: Pick<Hole, 'caliber' | 'penetration'> = {}): { readonly tube: TubeData; readonly crater: TubeCrater } | null => {
   const tube = ownTube(mv)
-  if (!tube || !(diameter > 0)) return false
+  if (!tube || !(diameter > 0)) return null
   const mesh = mv.mesh
   const at = new THREE.Vector3(point[0], point[1], point[2]).applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert())
   at.y -= tube.offset ?? 0
   const { height: h, wall } = tube
   const outer = tube.radiusBottom + ((tube.radiusTop - tube.radiusBottom) * (at.y + h / 2)) / h
   const radius = Math.hypot(at.x, at.z)
-  if (Math.abs(at.y) > h / 2 || radius < outer - wall * (1 + WALL_REACH) || radius > outer + wall * WALL_REACH) return false
+  if (Math.abs(at.y) > h / 2 || radius < outer - wall * (1 + WALL_REACH) || radius > outer + wall * WALL_REACH) return null
   const crater: TubeCrater = {
     angle: Math.atan2(at.x, at.z),
     y: at.y,
@@ -192,6 +214,8 @@ export const craterTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: reado
     ...(round.caliber === undefined ? {} : { caliber: round.caliber }),
     ...(exit || round.penetration === undefined ? {} : { penetration: round.penetration }),
   }
-  rebuild(THREE, mv, tube, tube.gaps?.holes ?? [], [...(tube.gaps?.craters ?? []), crater], when)
-  return true
+  return { tube, crater }
 }
+
+/** Whether `mv` draws a tube of its own the renderer may break (`ownTube`): not a range of a merged mesh, not hidden, one material. */
+export const isOwnTube = (mv: MeshVis): boolean => ownTube(mv) !== null

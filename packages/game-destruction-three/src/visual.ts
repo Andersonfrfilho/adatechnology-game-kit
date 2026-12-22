@@ -14,13 +14,14 @@ import { pushFittedBoxes } from './fitted-boxes'
 import { stairCrackPath, stairCrackStrip } from './stair-crack'
 import { raggedHoleGeometry, sameTear, tearDecal, type TearLook } from './cloth-tear'
 import { CRATER_VARIANTS, craterFan, craterOutline, craterPose } from './crater-look'
-import { DEFERRED_QUEUE_ID } from '@adatechnology/game-contracts'
+import { DEFERRED_QUEUE_ID, WARM_UP_PROBES_KEY } from '@adatechnology/game-contracts'
 import type { DeferredQueue, WorkerCoordinator } from '@adatechnology/game-contracts'
 import { shapesTubeKind } from '@adatechnology/game-shapes/worker-kinds'
 import { tubeNearReader } from '@adatechnology/game-shapes'
 import type { TubeNearReader } from '@adatechnology/game-shapes'
-import { tubeGeometry, tubeGeometryOf, type TubeArrays, type TubeData } from '@adatechnology/game-shapes-three'
+import { tubeGeometry, tubeGeometryOf, tubeOf, type TubeArrays, type TubeCrater, type TubeData, type TubeHole } from '@adatechnology/game-shapes-three'
 import { buildTube, swapGeometry, takeTube, tubeDataOf } from './tube-hole'
+import { TubeMask, TubeMaskKit, tubeMaskProbes, type MaskCrater, type MaskLook } from './tube-mask'
 
 /**
  * The tube of a mesh in the workers, one at a time: what it was asked as (the mesh's `pendingTube` then), how to drop it, the updates since the oldest crater it holds not
@@ -322,6 +323,13 @@ export class Visuals {
   private readonly marked = new WeakMap<Mesh, MeshVis[]>()
   /** Total live decals across meshes (kept in sync by add/remove). */
   decalCount = 0
+  /** What the tubes' damage masks share (`TubeMask`): made at the first round on a tube, freed with the renderer. */
+  private maskKit: TubeMaskKit | null = null
+  /** The warm-up sources this put on the tube meshes it bound (`userData[WARM_UP_PROBES_KEY]`), taken off when they are unbound (`unbindMesh`). */
+  private readonly maskProbes = new WeakSet<object>()
+  /** Scratch of `traceMeshes` for the masks: the world to a mesh's frame, and a hit's point in it. */
+  private readonly maskInverse: THREE_NS.Matrix4
+  private readonly maskPoint: THREE_NS.Vector3
 
   constructor(
     private readonly THREE: typeof THREE_NS,
@@ -329,6 +337,8 @@ export class Visuals {
     private readonly decalCap: number,
   ) {
     this.kit = new DecalKit(THREE)
+    this.maskInverse = new THREE.Matrix4()
+    this.maskPoint = new THREE.Vector3()
     this.a = tmpV(THREE)
     this.b = tmpV(THREE)
     this.m4 = new THREE.Matrix4()
@@ -401,7 +411,50 @@ export class Visuals {
       glowK: 0,
     }
     host?.sharers.push(mv)
+    // a tube of its own draws rounds on a mask (`markTube`): its programs are linked at load with the scene, not at the first round (game-contracts `WARM_UP_PROBES_KEY`)
+    if (!range && tubeOf(mesh.geometry) && !Array.isArray(mesh.material) && mesh.userData[WARM_UP_PROBES_KEY] === undefined) {
+      const base = mesh.material
+      const source = tubeMaskProbes(this.THREE, mesh, () => base)
+      this.maskProbes.add(source)
+      mesh.userData[WARM_UP_PROBES_KEY] = source
+    }
     return mv
+  }
+
+  /** The mesh leaves the renderer: the warm-up source it was given goes with it. */
+  unbindMesh(mv: MeshVis): void {
+    const source = mv.mesh.userData[WARM_UP_PROBES_KEY] as object | undefined
+    if (source && this.maskProbes.has(source)) delete mv.mesh.userData[WARM_UP_PROBES_KEY]
+  }
+
+  /**
+   * A crater (or a coat off) on the tube `mv` draws, drawn on its damage mask (`TubeMask`): the material cloned and given the mask at the first one, the texture
+   * stamped and uploaded, nothing of the tube read nor built. Answers whether the wall is open in its middle now.
+   */
+  markTube(mv: MeshVis, crater: MaskCrater, look: MaskLook): boolean {
+    let mask = mv.tubeMask
+    if (!mask) {
+      const tube = tubeDataOf(mv)
+      if (!tube || Array.isArray(mv.mesh.material)) return false
+      this.ownMaterial(mv)
+      this.maskKit ??= new TubeMaskKit(this.THREE)
+      mask = new TubeMask(this.THREE, mv.mesh, tube, look, this.maskKit)
+      mv.tubeMask = mask
+    }
+    return mask.add(crater)
+  }
+
+  /** The craters of the rounds on `mv`'s mask that lie in the blocks `holes` opened, for the tube built with them (`holeTubeMesh`'s `roundsIn`). */
+  roundsIn(mv: MeshVis, holes: readonly TubeHole[], tube: TubeData): readonly TubeCrater[] {
+    return mv.tubeMask?.roundsIn(holes, tube) ?? []
+  }
+
+  /** The mask of `mv` freed (its texture, its shadow materials, its rings): the mesh restored or discarded (CLAUDE.md §8). */
+  private forgetMask(mv: MeshVis): void {
+    const mask = mv.tubeMask
+    if (!mask) return
+    delete mv.tubeMask
+    mask.dispose()
   }
 
   vertexCount(mv: MeshVis): number {
@@ -980,8 +1033,10 @@ export class Visuals {
     for (const mv of meshes) {
       this.flushRebuilds(false, mv.mesh)
       mv.mesh.updateWorldMatrix(true, false)
+      const first = hits.length
       if (this.waitsTube(mv, held)) this.raycastTubeAsked(mv, this.ray, hits)
       else this.meshRays.raycast(mv.mesh, this.ray, hits)
+      if (mv.tubeMask && hits.length > first) this.passMask(mv, hits, first)
     }
     let best: THREE_NS.Intersection | null = null
     for (const h of hits) if (h.face && (!best || h.distance < best.distance)) best = h
@@ -989,6 +1044,19 @@ export class Visuals {
     const n = best.face.normal.clone().transformDirection(best.object.matrixWorld)
     if (n.x * dx + n.y * dy + n.z * dz > 0) n.negate()
     return { distance: best.distance, normal: [n.x, n.y, n.z] }
+  }
+
+  /** The hits of `mv` from `first` on where its mask has the wall open taken out: a round passes the hole a round before it opened, as the drawing shows it. */
+  private passMask(mv: MeshVis, hits: THREE_NS.Intersection[], first: number): void {
+    const mask = mv.tubeMask!
+    const inverse = this.maskInverse.copy(mv.mesh.matrixWorld).invert()
+    let kept = first
+    for (let i = first; i < hits.length; i++) {
+      const h = hits[i]!
+      const p = this.maskPoint.copy(h.point).applyMatrix4(inverse)
+      if (!mask.openAt(p.x, p.y, p.z)) hits[kept++] = h
+    }
+    hits.length = kept
   }
 
   /**
@@ -2498,6 +2566,7 @@ export class Visuals {
   /** Bring one mesh back to how it was when it was bound. */
   restoreMesh(mv: MeshVis): void {
     this.forgetTube(mv)
+    this.forgetMask(mv)
     if (mv.merged) {
       this.restoreRanged(mv)
       return
@@ -2545,5 +2614,7 @@ export class Visuals {
   dispose(): void {
     for (const mv of [...this.tubeJobs.keys()]) this.dropTube(mv)
     this.kit.dispose()
+    this.maskKit?.dispose()
+    this.maskKit = null
   }
 }
