@@ -4086,7 +4086,7 @@ class Renderer implements DestructionRenderer {
   /** Before the first break takes a part off an object that is no piece, whether it stood on something whole (`Bound.stoodWhole`): what `releaseIfFloating` reads once its feet are gone. */
   private noteStoodWhole(objectId: string): void {
     const b = this.bounds.get(objectId)
-    if (!b || b.stoodWhole !== undefined || b.piece || b.isSplit || this.pieceSys.get(objectId) || UNCHECKED_KINDS.has(this.kindOf(b)) || this.heldByWorld(objectId)) return
+    if (!this.autoSplit || !b || b.stoodWhole !== undefined || b.piece || b.isSplit || this.pieceSys.get(objectId) || UNCHECKED_KINDS.has(this.kindOf(b)) || this.heldByWorld(objectId)) return
     b.stoodWhole = this.standsOn(objectId, this.wholeBoxesOf(b))
   }
 
@@ -5354,6 +5354,8 @@ class Renderer implements DestructionRenderer {
 
   private restoreHome(home: string): void {
     const homeBound = this.bounds.get(home)
+    // what stood under it is read again on its next first break (the floor or the furniture may have changed since)
+    if (homeBound) homeBound.stoodWhole = undefined
     // what comes back whole is enclosed again
     for (const b of [...this.bounds.values()]) {
       for (const [pid, pv] of [...b.parts]) {

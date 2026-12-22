@@ -32,6 +32,8 @@ describe('a steel sheet whose feet the blast takes does not stay in the air (§1
     const near = (box: readonly number[]): boolean => box[0]! > -2 && box[3]! < 2 && box[2]! > -5 && box[5]! < -2
     const boxes = ids.flatMap((id) => room.renderer.shownBoxes(id).filter(near).map((box) => ({ id, box })))
     const sheetBox = room.renderer.shownBoxes(sheet)
+    // the panel is still drawn by the sheet: an empty list would pass the check below on nothing
+    expect(sheetBox.length).toBeGreaterThan(0)
     // the panel itself is on the floor, not hanging at the 0.6 m it had over its feet
     for (const box of sheetBox) expect(box[1]).toBeLessThan(0.05)
     // and so is every other piece of it: on the floor or on the top of another
