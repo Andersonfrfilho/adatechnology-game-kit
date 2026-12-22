@@ -6,37 +6,16 @@ const MAX_SAMPLES = 120
 const SAMPLES_PER_SECOND = 60
 
 /**
- * How far from its own vertical axis any joint or segment end of the body goes over every animation of the catalogue (`bodyAnimationsOf`: the demo sequences, the ported clips and the sweep of every joint), metres, read from the pure
- * skeleton by posing it through the sequences. Radial, so it holds for any yaw the checks turn the bodies to. The skin is not in it: the mannequin adds its own thickness.
- */
-export function jointReachOf(skeleton: pure.Skeleton): number {
-  const known = REACHES.get(skeleton)
-  if (known !== undefined) return known
-  const posed = pure.createPosedSkeleton(skeleton)
-  const pose = pure.createPose(skeleton)
-  let reach = 0
-  const read = (): void => {
-    for (let i = 0; i < skeleton.count; i++) {
-      reach = Math.max(reach, Math.hypot(posed.position[i * 3]!, posed.position[i * 3 + 2]!), Math.hypot(posed.end[i * 3]!, posed.end[i * 3 + 2]!))
-    }
-  }
-  for (const sequence of pure.bodyAnimationsOf(skeleton)) {
-    const compiled = pure.compileSequence(skeleton, sequence)
-    const samples = Math.min(MAX_SAMPLES, Math.ceil(sequence.duration * SAMPLES_PER_SECOND))
-    for (let k = 0; k <= samples; k++) {
-      pure.sampleSequence(compiled, (k / samples) * sequence.duration, pose)
-      pure.poseSkeleton(skeleton, pose, posed, pure.standOf(sequence))
-      read()
-    }
-  }
-  REACHES.set(skeleton, reach)
-  return reach
-}
-/**
- * The reach read for each skeleton (it compiles and poses every animation of the catalogue: 2 to 3 s a body, 20 s for the row): the area opened again on the page's same skeletons
- * (`skeletonOfMannequinBody`) reads it from here.
+ * The joint reach (`pure.jointReachOf`: it compiles and poses every animation of the catalogue, 2 to 3 s a body, 20 s for the row) already read for each skeleton, by the area's
+ * `characters.joint-reach` job or here: the area opened again on the page's same skeletons (`skeletonOfMannequinBody`) reads it from here.
  */
 const REACHES = new WeakMap<pure.Skeleton, number>()
+/** The joint reach of the skeleton if it was read, else `undefined` (the area spaces the row by `pure.restReachOf` until it comes back). */
+export const knownReachOf = (skeleton: pure.Skeleton): number | undefined => REACHES.get(skeleton)
+/** Keeps the joint reach read for the skeleton (off the frame, or by `pure.jointReachOf` itself). */
+export const seedReach = (skeleton: pure.Skeleton, reach: number): void => {
+  REACHES.set(skeleton, reach)
+}
 
 /**
  * How far along x and along z of its own origin any joint or segment end of the body goes in a ground clip (a crouch, a roll), metres: the clip travels the body over the floor (a

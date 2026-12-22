@@ -13,7 +13,7 @@ import { HRA_ANATOMY_CREDIT } from '../mannequin/anatomy/credits'
 import { ANATOMY_CREDITS, BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
 import { ASSISTED_ACTIONS, ASSISTED_PREFIX, ASSISTED_SWAP, assistedDistanceRefs, assistedPhaseOf } from './assisted'
-import { groundSweepOf, jointReachOf, rowCentres } from './mannequin-layout'
+import { groundSweepOf, knownReachOf, rowCentres, seedReach } from './mannequin-layout'
 import { createOffFrame } from './off-frame'
 import { createMannequinPlay, PLAY_BOUT } from './mannequin-play'
 import type { MannequinPlay, MannequinPlayerSlot } from './mannequin-play'
@@ -331,6 +331,33 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     }
     return missing
   }
+  /** The row bodies whose joint reach is asked for and not back yet. */
+  const reachAsked = new WeakSet<pure.Skeleton>()
+  /** The joint reach of each row body that lacks it asked for off the frame (once each); the row is laid again by it as each comes back (`reachArrived`). */
+  const askReach = (): void => {
+    for (const skeleton of new Set(rowSkeletons)) {
+      if (knownReachOf(skeleton) !== undefined || reachAsked.has(skeleton)) continue
+      reachAsked.add(skeleton)
+      solveOff(
+        pure.jointReachKind,
+        { measures: skeleton.measures },
+        () => pure.jointReachOf(skeleton),
+        () => rowSkeletons.includes(skeleton),
+        (out) => {
+          seedReach(skeleton, out)
+          reachArrived()
+        },
+        () => reachAsked.delete(skeleton),
+      )
+    }
+  }
+  /** A body's joint reach came back: the row and the stage in front of it are laid again by it (the keys of the clip playing keep their travel). */
+  const reachArrived = (): void => {
+    if (rowSkeletons.length === 0) return
+    rowJoints = rowSkeletons.map((skeleton) => knownReachOf(skeleton) ?? pure.restReachOf(skeleton))
+    reserveRow()
+    placeStage()
+  }
   /** What the status line says while something is solved (`preparando 3/10`), '' with nothing pending. */
   let preparing = ''
   const setPreparing = (words: string): void => {
@@ -542,14 +569,18 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     reserveRow()
     groundStatus()
   }
+  /** The stage body, its label and the obstacle placed in front of the row. */
+  const placeStage = (): void => {
+    if (stage) stage.root.position.z = stageZOf()
+    if (stageSkeleton) label?.position.set(0, stageSkeleton.measures.stature + 0.3, stageZOf())
+    obstacle?.place(stageZOf(), yaw)
+  }
   /** A body's keys came back: the row plays once every row body has them (laid again by the clip's travel, the stage in front of it), the stage body once it has its own. */
   const groundArrived = (): void => {
     if (!shown || pairMode) return
     if (rowPending && askGround(rowSkeletons, settings.sequence) === 0) {
       compileRow()
-      if (stage) stage.root.position.z = stageZOf()
-      if (stageSkeleton) label?.position.set(0, stageSkeleton.measures.stature + 0.3, stageZOf())
-      obstacle?.place(stageZOf(), yaw)
+      placeStage()
     }
     if (!compiled && stage) compileStage()
     groundStatus()
@@ -648,16 +679,17 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     })
     // how far each body goes from its axis in any sequence: the joints' reach over the sequences, plus the skin, read on the drawn body at rest (its box beyond its joints at rest)
     const box = new THREE.Box3()
-    rowJoints = rowSkeletons.map((skeleton) => jointReachOf(skeleton))
+    // the reach over every animation takes 2 to 3 s a body: the row is spaced by the bodies' rest reach now and by the animations' once it comes back (`askReach`)
+    rowJoints = rowSkeletons.map((skeleton) => knownReachOf(skeleton) ?? pure.restReachOf(skeleton))
     rowSkins = row.map((mannequin, index) => {
       mannequin.root.updateMatrixWorld(true)
       box.setFromObject(mannequin.root)
       const rest = rowRest[index]!
-      let restReach = 0
-      for (let j = 0; j < rowSkeletons[index]!.count; j++) restReach = Math.max(restReach, Math.hypot(rest.position[j * 3]!, rest.position[j * 3 + 2]!), Math.hypot(rest.end[j * 3]!, rest.end[j * 3 + 2]!))
+      const restReach = pure.restReachOf(rowSkeletons[index]!)
       return Math.max(0, Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) - restReach)
     })
     compileRow()
+    askReach()
     settleTool()
     rowRigs = row.map((mannequin, index) => holdRig(rowSkeletons[index]!, mannequin))
     buildBoard(THREE, scene)

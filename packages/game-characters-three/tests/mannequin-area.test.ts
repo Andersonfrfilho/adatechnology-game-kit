@@ -21,6 +21,30 @@ const yieldToLoop = (): Promise<void> => new Promise((resolve) => setImmediate(r
 
 /** The mannequin area (spec 027 T1.3c): the row of the extremes and the stage that plays every demo sequence. */
 describe('mannequin area', () => {
+  it('opens without reading the joint reach of the row, lays the row by the rest reach and lays it again by the animations\' once it comes back (CLAUDE.md §14)', async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
+    const module = createMannequinTestModule({ locale: 'en', child: CHILD_PRESET })
+    expect(room.loadModule(module as never).problems).toEqual([])
+    // reading the reach of the 10 bodies is 20 s here: the area opens and draws without it
+    const opening = performance.now()
+    room.openArea(MANNEQUIN_AREA_ID)
+    for (let i = 0; i < 3; i++) room.update(1 / 60)
+    expect(performance.now() - opening).toBeLessThan(10_000)
+    const provisional = [...module.rowReaches]
+    const placed = module.row.map((mannequin) => mannequin.root.position.x)
+    expect(provisional).toHaveLength(MANNEQUIN_ROW.length)
+    expect(provisional.every((reach) => reach > 0)).toBe(true)
+    expect(module.row.every((mannequin) => mannequin.root.visible && mannequin.root.parent !== null)).toBe(true)
+    await module.ready()
+    const final = [...module.rowReaches]
+    // every animation takes a joint at least as far as the body at rest, and the row is laid again by it
+    final.forEach((reach, i) => expect(reach).toBeGreaterThanOrEqual(provisional[i]!))
+    expect(final.some((reach, i) => reach > provisional[i]!)).toBe(true)
+    expect(module.row.map((mannequin) => mannequin.root.position.x)).not.toEqual(placed)
+  }, 300_000)
+
   it('loads, lays the row and plays every sequence', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
