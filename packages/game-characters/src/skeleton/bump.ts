@@ -153,6 +153,8 @@ export type BumpBody = {
   readonly prepared?: boolean
   readonly tiredness?: number
   readonly give?: number
+  /** The base it stands on when the bump finds it, if it is not the one `bumpBaseOf` reads (a body pressed by another has no room for its feet: on one leg). */
+  readonly base?: ShoveBase
 }
 
 /** What a bump does to one body: the outcome (`BumpOutcome`), the request a fall or a stumble is asked with (`fallOf`, `staggerOf` of the cause `bump`), and how long it looks at the other. */
@@ -268,7 +270,7 @@ export const bumpOf = (a: BumpBody, b: BumpBody, rules: BumpRules = BUMP_RULES, 
     const share = strideShareOf(body.velocity, toward, rules)
     const energy = Math.min(1, (normalImpulse / Math.max(1e-6, body.mass) / shove.fullSpeed) * (1 - share))
     const speed = Math.hypot(body.velocity[0], body.velocity[1])
-    const balance: ShoveBalance = { base: bumpBaseOf(speed, direction, body.prepared === true, rules), tiredness: body.tiredness ?? 0 }
+    const balance: ShoveBalance = { base: body.base ?? bumpBaseOf(speed, direction, body.prepared === true, rules), tiredness: body.tiredness ?? 0 }
     // the torque about the spine of the friction at the shoulder that touches (the side toward the other, r = toward x shoulder): its sign turns the front left (+) or right (-)
     const r = bumpFrameOf(toward, body.yaw)
     const f = bumpFrameOf(drag, body.yaw)

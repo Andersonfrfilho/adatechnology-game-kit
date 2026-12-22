@@ -16,7 +16,7 @@ describe('the full state of the crowd after N steps is pinned', () => {
       if (step === BLAST_STEP) scene.crowd.blast(mortarAt(scene.crowd))
     })
     expect(COMPRESS_STEPS).toBe(BLAST_STEP)
-    expect(hashCrowdState(scene.crowd)).toBe('7979b7a6')
+    expect(hashCrowdState(scene.crowd)).toBe('9bc28c28')
   })
 
   it('800 agents packed against a wall with the target behind it, 300 steps', () => {

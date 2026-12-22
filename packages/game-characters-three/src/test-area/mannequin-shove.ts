@@ -110,6 +110,8 @@ export type PlayerPush = {
   readonly spin?: number
   readonly balance?: pure.ShoveBalance
   readonly give?: number
+  /** Told how long the player's stumble lasts (seconds), when the push makes it stumble. */
+  readonly took?: (seconds: number) => void
 }
 
 /** The player's jolt of a bump as the avatar plays it (`MannequinAvatar.setStumble`): the layer's jolt over the gait as it is (the legs walk on), done at the jolt's end. */

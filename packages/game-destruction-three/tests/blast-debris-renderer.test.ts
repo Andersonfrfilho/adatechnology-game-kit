@@ -108,3 +108,32 @@ describe('the debris of a blast (spec 008 D4)', () => {
     expect(renderer.pieces().length).toBe(4)
   })
 })
+
+describe('the shove of a piece resting on the ground reads the ground (blastDirection, one rule with the bodies)', () => {
+  const lone = () => {
+    const { renderer, pieces } = crates(1, 0.5, {})
+    return { renderer, piece: pieces[0]! }
+  }
+
+  it('a charge on the floor beside it throws it up along the ray, a charge above it pushes it along the floor and never into it', () => {
+    const floor = lone()
+    floor.renderer.explode([0.5, 0, 0], 4_000_000, 10, { visual: false })
+    const low = floor.piece.velocity
+    expect(Math.hypot(...low)).toBeGreaterThan(0.5)
+    expect(low[1]).toBeGreaterThan(0.1 * Math.hypot(low[0], low[2]))
+    const above = lone()
+    above.renderer.explode([0.5, 2, 0], 4_000_000, 10, { visual: false })
+    const high = above.piece.velocity
+    expect(Math.hypot(high[0], high[2])).toBeGreaterThan(0.5)
+    expect(high[1]).toBeGreaterThanOrEqual(-1e-6)
+  })
+
+  it('a piece in the air keeps the direct ray: nothing under it takes the push', () => {
+    const { renderer, pieces } = crates(1, 0.5, {})
+    const piece = pieces[0]!
+    piece.root.position.y = 3
+    piece.root.updateMatrixWorld(true)
+    renderer.explode([0.5, 4.5, 0], 4_000_000, 10, { visual: false })
+    expect(piece.velocity[1]).toBeLessThan(-0.5)
+  })
+})
