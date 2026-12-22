@@ -420,9 +420,21 @@ describe('the play mode on the mannequin area', () => {
     expect(building()).toBe(false)
     expect(play.others.filter((other) => !other.pair)).toHaveLength(4)
     expect(play.others.filter((other) => other.pair)).toHaveLength(2)
-    // the walk and the run are there for the first press of W; the crouch is not compiled yet (a frame each, after the bodies)
+    // the walk and the run are there for the first press of W
     expect(play.avatar!.prepare(['walk', 'run'])).toBe(false)
-    expect(play.avatar!.prepare(['crouch_idle'])).toBe(true)
+    // playable while the rest of its clips still come: W walks (out of the way of the bodies about, which stand ahead), and a strike is thrown at once
+    const at = room.playerPosition
+    room.look([at[0], 1.6, at[2]], [at[0], 1.6, at[2] + 5])
+    const press = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(new KeyboardEvent(type, { code }))
+    press('keydown', 'KeyW')
+    frames(4)
+    expect(play.avatar!.locomotion.id).toBe('walk')
+    press('keyup', 'KeyW')
+    expect(play.act('jab')).toBe(true)
+    frames(1)
+    expect(play.avatar!.fight.state).toBe('strike')
+    // and all of it inside the window: the last of the player's clips is not compiled yet (a frame each, after the bodies)
+    expect(play.avatar!.prepare(['side_run_right'])).toBe(true)
     await settle()
     expect(play.avatar!.prepare()).toBe(false)
   })

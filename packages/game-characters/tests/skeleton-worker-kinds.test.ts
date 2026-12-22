@@ -103,6 +103,8 @@ describe('the skeleton’s solves in a worker (CLAUDE.md §14)', () => {
       const unsolvable = { ...interaction, roles: interaction.roles.map((role) => ({ ...role, keys: () => { throw new Error('the gesture was made again') } })) }
       const placed = pure.interaction.stagedInteractionOf(unsolvable, job.measures.map(pure.buildSkeleton), solved)
       expect(placed.participants.map((p) => p.placement)).toEqual(direct.participants.map((p) => p.placement))
+      // an answer whose gestures do not match the roles is refused, as one whose keys do not
+      expect(() => pure.interaction.stagedInteractionOf(interaction, job.measures.map(pure.buildSkeleton), { ...solved, gestures: solved.gestures!.slice(1) })).toThrow(/gestures/)
     }
   }, 60000)
 
