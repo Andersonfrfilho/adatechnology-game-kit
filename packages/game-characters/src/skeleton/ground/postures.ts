@@ -112,6 +112,8 @@ export type GroundPostureId =
   | 'prone_turn_r'
   | 'supine_turn_l'
   | 'roll_side_l'
+  | 'prone_tuck_l'
+  | 'prone_tuck_r'
   | 'hip_roll_l'
   | 'hip_roll_r'
   | 'hip_side_l'
@@ -632,6 +634,20 @@ const PRONE_TURN: readonly Spec[] = [
   },
 ]
 
+/**
+ * From three quarters onto the belly (`prone_tuck_l`; `_r` the mirror): the chest down on the floor, the pelvis still a little tipped, both knees bent so the feet are up off the floor as the hip
+ * goes over, and the legs stretch out long after it (owner, 2026-12-22: "a forma que ele gira no chão, deslizando": with the under leg long its toes dragged 19 cm over the floor from
+ * `prone_turn_*` onto the belly; with the upper knee only a little bent its toes dragged 67 cm as the leg stretched out).
+ */
+const PRONE_TUCK: readonly Spec[] = [
+  {
+    ...PRONE_TURN[0]!,
+    angles: { ...PRONE_TURN[0]!.angles, 'pelvis.lateralFlexion': 30, 'pelvis.flexion': 80, 'kneeL.flexion': 85, 'hipR.flexion': 10, 'kneeR.flexion': 70 },
+    touch: [['trunk', 'upperArmL'], ['pelvis', 'thighL', 'kneeL']],
+    bounds: { ...PRONE_TURN[0]!.bounds, 'pelvis.lateralFlexion': [10, 60] },
+  },
+]
+
 /** On the left side in the middle of a roll (`roll_side_l`; `_r` the mirror): as the knocked-out body on its side (`ko_side_l`) but the under leg almost straight and the upper one bent across it. */
 const ROLL_SIDE: readonly Spec[] = [
   { angles: { 'pelvis.lateralFlexion': 90, 'hip.flexion': 5, 'knee.flexion': 10, 'hipR.flexion': 35, 'kneeR.flexion': 45, 'ankle.dorsiflexion': -20, 'neck.lateralFlexion': 25, ...ARMS_FOLDED }, free: ['root.x', 'root.z'] },
@@ -888,6 +904,8 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   // a quarter off the back onto the left side: the step of a roll from the back onto the side
   supine_turn_l: () => SUPINE_TURN,
   roll_side_l: () => ROLL_SIDE,
+  prone_tuck_l: () => PRONE_TUCK,
+  prone_tuck_r: () => mirrored(PRONE_TUCK),
   hip_roll_l: () => HIP_ROLL,
   hip_roll_r: () => mirrored(HIP_ROLL),
   hip_side_l: () => HIP_SIDE,

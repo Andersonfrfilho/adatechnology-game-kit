@@ -1,4 +1,3 @@
-import type { BodyAnimation } from '../animation-catalogue'
 import { samplePose } from '../demo-sequences'
 import type { CompiledSequence, SequenceKey } from '../demo-sequences'
 import { createPose, createPosedSkeleton, poseSkeleton } from '../skeleton'
@@ -7,12 +6,10 @@ import type { BodyInteraction, HandSide, InteractionContact, MeetContact, PhaseW
 import { createReachSolver } from './reach'
 import { gesturesOf, stagedOf } from './staged'
 import type { StagedKeys } from './staged'
+import type { HandGeometry, Participant, Placement, StagedInteraction } from './staged-types'
 import type { ReachPoint, ReachSolver } from './reach'
 import { PROFILE_BIN, PROFILE_BINS, armTrunkDepths, armTrunkSamples, backPoint, bodyShellOf, depthIn, frontPoint, frontProfile, headPoint, touchingDistance } from './shell'
 import type { BodyShell, ShellParts } from './shell'
-
-/** Where a participant stands: its own axis at (x, z) on the floor, turned `yaw` radians about the vertical (three.js `rotation.y`: yaw 0 looks to +z). */
-export type Placement = { readonly x: number; readonly z: number; readonly yaw: number }
 
 /**
  * `count` bodies on a ring, each facing its centre, the facing ones `distance` apart (Kendon's F-formation: the bodies around a shared space). Two bodies stand on the z axis,
@@ -66,13 +63,6 @@ const directionToWorld = (p: Placement, x: number, y: number, z: number, out: Fl
 /** The points of one hand, carried by the wrist: the palm centre, the knuckle of the middle finger and a point 5 cm out of the palm along its normal. */
 export const HAND_POINTS = 3
 const NORMAL_OUT = 0.05
-export type HandGeometry = {
-  /** Reference positions of the palm centre, the knuckle and the normal point. */
-  readonly palm: readonly [number, number, number]
-  readonly knuckle: readonly [number, number, number]
-  readonly normal: readonly [number, number, number]
-  readonly thickness: number
-}
 const sideLetter = (side: HandSide): 'L' | 'R' => (side === 'left' ? 'L' : 'R')
 /** The palm faces the thigh in the reference pose: toward +x for the right hand (the body's left), -x for the left. */
 const palmFacing = (side: HandSide): number => (side === 'right' ? 1 : -1)
@@ -131,25 +121,6 @@ export function handTargets(hand: HandGeometry, side: HandSide, palm: ArrayLike<
 
 // ---- the participants ---------------------------------------------------------------------------------------------------------------------------------------------------
 
-/** One body of a staged interaction and what the staging and the check read from it. */
-export type Participant = {
-  readonly skeleton: Skeleton
-  readonly shell: BodyShell
-  readonly placement: Placement
-  readonly hands: Readonly<Record<HandSide, HandGeometry>>
-  /** The reach points of the solver: the three points of the right hand, of the left hand, then the elbow, the forearm's middle and the middle fingertip of each side, then the thumbs' bases and knuckles. */
-  readonly points: readonly ReachPoint[]
-  /** The skin's radius around each reach point (half the palm's thickness, the forearm's, a finger's), metres: what keeps out of a partner is the skin, not the centre line. */
-  readonly radii: Float64Array
-  /** The body as it stands at the start of the interaction (its gesture at 0 s): the line a strike is thrown along (`StrikeContact` `miss`). */
-  readonly opening: PosedSkeleton
-  /** How deep each point of the arms' skin lies in the body's own trunk in the reference pose (`armTrunkDepths`), metres: the soft tissue the resting arm presses into, what the same point of a posed arm may press. */
-  readonly restTrunk: Float64Array
-  /** The skin radius of each reach point that has a place on the shell's arm capsules (the ones the self check reads), 0 for the others (fingers, thumbs): what keeps the point out of the body's own trunk. */
-  readonly selfRadii: Float64Array
-  /** How deep each reach point's skin (`selfRadii`) lies in the body's own trunk in the reference pose, metres. */
-  readonly restPoints: Float64Array
-}
 const TRUNK_ONLY = { torso: true } as const
 const TORSO_AND_HEAD = { torso: true, head: true } as const
 const ALL_PARTS = { torso: true, head: true, arms: true } as const
@@ -740,18 +711,6 @@ const aimTargets = (contact: AimContact, t: number, all: readonly Participant[],
 
 // ---- staging ------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-export type StagedInteraction = {
-  readonly interaction: BodyInteraction
-  readonly participants: readonly Participant[]
-  /** Between the facing axes, metres. */
-  readonly distance: number
-  /** One animation per participant, in the participants' order: the role's gesture with the contacts solved and the gaze turned, sampled into keys. */
-  readonly animations: readonly BodyAnimation[]
-  readonly compiled: readonly CompiledSequence[]
-  /** Each role's gesture keys, before the contacts were solved (what the bodies are placed by): `stagedKeysOf` carries them so `stagedInteractionOf` need not make them again. */
-  readonly gestures: readonly (readonly SequenceKey[])[]
-}
-
 /** A hand meeting another half way stays this share of its length off each body's front (declared: the hand and the partner's crossing it). */
 const HAND_CLEAR = 0.6
 
@@ -1220,6 +1179,7 @@ const placeParticipants = (interaction: BodyInteraction, skeletons: readonly Ske
 }
 
 export type { StagedKeys } from './staged'
+export type { HandGeometry, Participant, Placement, StagedInteraction } from './staged-types'
 
 /** The plain data of a staged interaction (`StagedKeys`). */
 export const stagedKeysOf = (staged: StagedInteraction): StagedKeys => ({ distance: staged.distance, keys: staged.animations.map((animation) => animation.keys), gestures: staged.gestures })

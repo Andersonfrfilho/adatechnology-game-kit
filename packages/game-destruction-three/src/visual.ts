@@ -1769,12 +1769,12 @@ export class Visuals {
    * Moves the part's vertices and its marks down by `dropAt(world point)` metres (negative: up), where each of them is: a part that settled more at
    * one end tilts. Writes the geometry unless `write` is false (several parts of one merged mesh are then written once by `commit`).
    */
-  sink(mv: MeshVis, dropAt: (world: THREE_NS.Vector3) => number, write = true): boolean {
+  sink(mv: MeshVis, dropAt: (world: THREE_NS.Vector3) => number, write = true, toward?: THREE_NS.Vector3): boolean {
     if (!this.ownGeometry(mv)) return false
     const mesh = mv.mesh
     mesh.updateWorldMatrix(true, false)
     const scale = mesh.matrixWorld.getMaxScaleOnAxis() || 1
-    const down = this.b.set(0, -1, 0).transformDirection(this.m4.copy(mesh.matrixWorld).invert())
+    const down = (toward ? this.b.copy(toward) : this.b.set(0, -1, 0)).transformDirection(this.m4.copy(mesh.matrixWorld).invert())
     const work = (mv.host ? mv.host.work : mv.work) as Float32Array
     const from = mv.range ? mv.range[0] * 3 : 0
     const to = mv.range ? mv.range[1] * 3 : work.length

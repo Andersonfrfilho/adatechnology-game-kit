@@ -9,8 +9,8 @@ const LIP = 18
 const SPOUT = 16
 
 export type CascadeParams = {
-  /** Each grate: its middle (x, z) and the ends of the gutter the water arrives from (-1 from smaller x, +1 from larger, both, or none). */
-  readonly inlets: readonly { readonly x: number; readonly z: number; readonly from: readonly (-1 | 1)[] }[]
+  /** Each grate: its middle (x, z), the height of the road it lies in (`y`, default 0) and the ends of the gutter the water arrives from (-1 from smaller x, +1 from larger, both, or none). */
+  readonly inlets: readonly { readonly x: number; readonly y?: number; readonly z: number; readonly from: readonly (-1 | 1)[] }[]
   readonly downspouts: readonly (readonly [number, number])[]
 }
 
@@ -88,15 +88,15 @@ export function createCascade(THREE: Three, params: CascadeParams, clock: { valu
     seedValue = (seedValue * 16807) % 2147483647
     return (seedValue - 1) / 2147483646
   }
-  const add = (x: number, z: number, kind: number, along: number, index: number): void => {
-    position.set([x, 0, z], at * 3)
+  const add = (x: number, z: number, kind: number, along: number, index: number, y = 0): void => {
+    position.set([x, y, z], at * 3)
     seed.set([along, next(), next(), kind], at * 4)
     owner[at] = index
     at++
   }
   params.inlets.forEach((inlet, index) => {
-    if (inlet.from.length > 0) for (let n = 0; n < INFLOW; n++) add(inlet.x, inlet.z, 0, inlet.from[n % inlet.from.length]!, index)
-    for (let n = 0; n < LIP; n++) add(inlet.x, inlet.z, 1, next(), index)
+    if (inlet.from.length > 0) for (let n = 0; n < INFLOW; n++) add(inlet.x, inlet.z, 0, inlet.from[n % inlet.from.length]!, index, inlet.y)
+    for (let n = 0; n < LIP; n++) add(inlet.x, inlet.z, 1, next(), index, inlet.y)
   })
   const spoutBase = params.inlets.length
   params.downspouts.forEach(([x, z], index) => {

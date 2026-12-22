@@ -3,7 +3,7 @@ import { compileSequence } from '../demo-sequences'
 import type { CompiledSequence, SequenceKey } from '../demo-sequences'
 import type { Skeleton } from '../skeleton'
 import type { BodyInteraction } from './contract'
-import type { Participant, StagedInteraction } from './stage'
+import type { Participant, StagedInteraction } from './staged-types'
 
 // The parts of a staging that are made again from a worker's answer (`stagedInteractionOf`): each role's gesture, and the staging of the solved keys.
 
