@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { ASSISTED_BLEND_IN, ASSISTED_BLEND_OUT } from '../src/test-area/assisted'
 import { FIGHT_BLEND_CHAIN, FIGHT_BLEND_OUT, FIGHT_STRIKES, GUARD_HOLD, createFight } from '../src/test-area/mannequin-fight'
@@ -12,9 +12,13 @@ import { CANCEL_DISTANCE, cancelTimeline, facingIndexOf, newTimeline, otherPlace
 import { MANNEQUIN_AREA_ID, PLAY_TOGGLE, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
+import { WARM_PLAY_MS, warmPlay } from './support/warm-play'
 
 const SPEEDS: GaitSpeeds = { walk: 1, run: 2.4, crouch_walk: 0.6, crouch_run: 1.3 }
 const still = { speed: 0, running: false, crouch: false, down: false }
+
+// the play mode's solves once for the file, outside every test's own time (support/warm-play.ts)
+beforeAll(warmPlay, WARM_PLAY_MS)
 
 describe('the clip the player body walks with', () => {
   it('stands still breathing, walks, runs on Shift or by speed, and keeps the feet on the floor by the rate', () => {

@@ -55,8 +55,9 @@ const lastPushOf = (animation: pure.ground.GroundAnimation): number => {
 }
 
 describe('a rise ends on its feet without dragging them', () => {
+  // the rise from the seat goes up from a squat without the half kneel or the hands and knees (owner, 2026-12-21: "o movimento lateral é deitar novamente"): `seat-rise.test.ts`
   it('covers every rise through the half kneel', () => {
-    expect(RISES.map((a) => a.id)).toEqual(expect.arrayContaining(['get_up', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_right', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right']))
+    expect(RISES.map((a) => a.id)).toEqual(expect.arrayContaining(['get_up', 'shove_get_up_left', 'shove_get_up_right', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right']))
   })
 
   it.each(RISES.map((a) => a.id))('%s: from the kneel on, a foot on the floor stays where it is (no step drags it)', (id) => {
@@ -105,9 +106,11 @@ describe('a rise ends on its feet without dragging them', () => {
     }
   }, 120000)
 
+  // the seat's tired forms do not go through the half kneel (`seat-rise.test.ts`): among all the clips
   it('every firm rise from the hands and knees has its tired forms, each leg ahead, with and without the wobble', () => {
+    const ALL = pure.ground.groundAnimationsOf(MAN).map((a) => a.id)
     for (const base of pure.ground.TIRED_RISE_BASES)
-      for (const side of ['l', 'r'] as const) for (const wobble of [false, true]) expect(TIRED.map((a) => a.id)).toContain(pure.ground.tiredRiseIdOf(base, side, wobble))
+      for (const side of ['l', 'r'] as const) for (const wobble of [false, true]) expect(ALL).toContain(pure.ground.tiredRiseIdOf(base, side, wobble))
   })
 
   it.each(TIRED.map((a) => a.id))('%s: one leg after the other: never on both flat feet low (no full squat), the leg of its side ahead, the back foot off the floor until it closes the base', (id) => {
