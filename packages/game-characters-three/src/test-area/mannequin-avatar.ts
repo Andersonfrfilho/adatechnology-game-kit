@@ -1,6 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { createHeadHider } from '../player/head-hiding'
+import { createAvatarRise } from './avatar-rise'
 import { FIGHT_MOVES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import { createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
 import type { Fight } from './mannequin-fight'
@@ -193,6 +194,8 @@ export type MannequinAvatarOptions = {
   readonly lead?: () => pure.Side
   /** Called when a change of hands that waited for a blow to end takes place (`FightOptions.onLeadChange`). */
   readonly onLeadChange?: () => void
+  /** The body got up from the floor at `to` (world x and z, where its getting up left it): the host walks the player there; the body is drawn there until it is (`avatar-rise.ts`). */
+  readonly rose?: (to: readonly [number, number]) => void
 }
 
 /**
@@ -451,6 +454,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const pelvis = skeleton.index.get('pelvis')!
   let stumbleSource: AvatarStumbleSource | null = null
   let isDown = false
+  const rise = createAvatarRise()
   let contactListener: ((id: string) => void) | null = null
   let strikeListener: ((id: string, toContact: number) => void) | null = null
   const leadOf = (): pure.Side => options.lead?.() ?? 'L'
@@ -753,6 +757,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         move = null
         choice = { id: 'prone', rate: 1 }
         playing = { id: 'prone', compiled: null, time: 0 }
+        // the getting up's root goes into the place: the player is walked where the body rose (`avatar-rise.ts`)
+        const at = { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: mannequin.root.rotation.y }
+        options.rose?.(rise.rose(posed.position, skeleton.reference, pelvis, at, [pose, from]))
       }
       if (!air?.committed) choose(state)
       const root = mannequin.root
@@ -920,6 +927,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       aimArm(stand)
       pure.poseSkeleton(skeleton, pose, posed, stand)
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
+      const carried = rise.shift({ x: root.position.x, z: root.position.z, yaw: root.rotation.y }, dt)
+      if (carried) pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, carried[0], carried[1])
       const gait = playing.id === 'walk' ? 0.72 : playing.id === 'run' ? 1 : 0
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
       mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35))

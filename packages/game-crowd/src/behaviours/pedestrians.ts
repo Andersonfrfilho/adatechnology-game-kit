@@ -607,9 +607,12 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
 
   /** The player braces for what is within 60 degrees of its front (the body from outside is read narrower than a walker's field: it is the host's body, whose view the flow does not know). */
   const cosBrace = Math.cos(Math.PI / 3)
-  /** Whether the body from outside saw a contact at (ox, oz) coming: the point within its view (the same field as a walker's). */
+  /**
+   * Whether the body from outside saw a contact at (ox, oz) coming, by the walkers' rule (`prepared`): on its feet (not going down or stumbling, `toppling`, as a walker's state is `walking`) and
+   * the point within its view (owner, 2026-12-21: "cai se pego de surpresa": into its back or its side it does not brace, and falls as a walker surprised does).
+   */
   const playerPrepared = (ox: number, oz: number): boolean => {
-    if (!external) return false
+    if (!external || external.toppling) return false
     const dx = ox - external.x
     const dz = oz - external.z
     const d = Math.hypot(dx, dz)

@@ -3,8 +3,10 @@
 //   measure: the player running (Shift+W) at walkers, head on and into their backs, many times: what the flow read (the player's outcome, its energy) and what the room did with it (pushPlayer's answer, down or not);
 //   player:  the player running into a walker until it goes down, first and third person;
 //   lying:   a body down on a street of walkers from above, the walkers stepping round it (and the deepest any went into it, cm);
-//   rise:    a walker getting up, its pelvis as drawn frame by frame through the end of the getting up (the largest leap a frame, cm).
-// Prints go to .omc/multidao-quedas/shots (or MULTIDAO_OUT/shots), the numbers to shots/index.json. Phases: MULTIDAO_PHASES=measure,player,lying,rise (default all).
+//   rise:    a walker getting up, its pelvis as drawn frame by frame through the end of the getting up (the largest leap a frame, cm);
+//   surprise: "cai se pego de surpresa": the player running backwards (Shift+S facing away) into a walker falls, running at it head on (Shift+W) it stumbles; first and third person, and the rate;
+//   avatarRise: the player getting up after a fall, its pelvis as drawn frame by frame (no slide back to where it fell: the most a frame and a second later, cm).
+// Prints go to .omc/multidao-quedas/shots (or MULTIDAO_OUT/shots), the numbers to shots/index.json. Phases: MULTIDAO_PHASES=measure,player,lying,rise,surprise,avatarRise (default all).
 // Run: node build.mjs && node multidao-quedas.mjs. File:// with the network blocked.
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -17,7 +19,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const page = join(here, 'dist/sala-personagens.html')
 const root = process.env.MULTIDAO_OUT ?? join(here, '../../.omc/multidao-quedas')
 const out = join(root, 'shots')
-const phases = new Set((process.env.MULTIDAO_PHASES ?? 'measure,player,lying,rise').split(','))
+const phases = new Set((process.env.MULTIDAO_PHASES ?? 'measure,player,lying,rise,surprise,avatarRise').split(','))
 if (!existsSync(page)) {
   console.log('multidao-quedas: no room page (build examples/test-room and run node build.mjs): skipped')
   process.exit(0)
@@ -89,7 +91,8 @@ const CENTRE = /** @type {[number, number]} */ ([0, 14])
 /**
  * A street of ten walkers: one (with `heavy` the first of the heaviest kind, `full_m`, else walker 0) on the player's line 1.5 m in front of it walking toward it (`toward`) or away from it, distracted
  * (it does not step aside) or not; the others cross far behind it. The player chases it running (Shift+W) until the flow counts its bump; answers what the flow read and what the room did.
- * @param {{ toward: boolean, distracted: boolean, offset: number, seed: number, heavy?: boolean }} stage
+ * With `backwards` the player faces away from it and runs backwards (Shift+S): it does not see it coming.
+ * @param {{ toward: boolean, distracted: boolean, offset: number, seed: number, heavy?: boolean, backwards?: boolean }} stage
  */
 const runAt = async (stage) => {
   // with `heavy`, the first seed from `seed` whose street has a body of the heaviest kind
@@ -133,28 +136,31 @@ const runAt = async (stage) => {
     }
     return chosen
   }, [CENTRE[0], CENTRE[1], stage])
-  await run((t) => {
+  await run(([t, back]) => {
     const w = /** @type {any} */ (window)
     w.__chase = t
+    w.__chaseBack = back
     if (!w.__chaseLoop) {
       w.__chaseLoop = true
       const go = () => {
         if (w.__chase !== null && !w.__testRoom.paused) {
           const p = w.__testRoom.playerPosition
           const one = w.__mannequin.street.walker(w.__chase)
-          if (one) w.__testRoom.look([p[0], p[1], p[2]], [one.x, p[1] - 0.25, one.z])
+          // backwards it looks away from the walker (its back to it)
+          if (one) w.__testRoom.look([p[0], p[1], p[2]], w.__chaseBack ? [2 * p[0] - one.x, p[1] - 0.25, 2 * p[2] - one.z] : [one.x, p[1] - 0.25, one.z])
         }
         requestAnimationFrame(go)
       }
       requestAnimationFrame(go)
     }
-  }, target)
+  }, [target, stage.backwards === true])
   await resume()
   const before = (await stats()).flow.playerBumps
+  const key = stage.backwards ? 'KeyS' : 'KeyW'
   await tab.keyboard.down('ShiftLeft')
-  await tab.keyboard.down('KeyW')
+  await tab.keyboard.down(key)
   const reached = await tab.waitForFunction((/** @type {number} */ n) => /** @type {any} */ (window).__mannequin.street.stats.flow.playerBumps > n, before, { timeout: 20000, polling: 'raf' }).then(() => true).catch(() => false)
-  await tab.keyboard.up('KeyW')
+  await tab.keyboard.up(key)
   await tab.keyboard.up('ShiftLeft')
   await run(() => void (/** @type {any} */ (window).__chase = null))
   await tab.waitForTimeout(1500)
@@ -327,6 +333,103 @@ try {
     await clearDebug()
     await resume()
     await run(() => /** @type {any} */ (window).__mannequin.street.stop())
+  }
+
+  if (phases.has('surprise')) {
+    // ---- "cai se pego de surpresa": backwards into a walker it falls, head on it stumbles (first person: the body faces the view, so Shift+S runs backwards); the rate over a few runs
+    await camera('first')
+    /** @type {unknown[]} */
+    const rows = []
+    for (const backwards of [true, false]) {
+      for (let k = 0; k < 4; k++) {
+        const seen = /** @type {any} */ (await runAt({ toward: true, distracted: true, offset: 0.04 * k, seed: 31 + k, backwards }))
+        const row = { backwards, kind: seen.kind, reached: seen.reached, impact: +seen.impact.toFixed(2), flow: seen.hit ? seen.hit.kinds : null, room: seen.pushes, down: seen.down !== null }
+        rows.push(row)
+        console.log(`multidao-quedas: surprise ${JSON.stringify(row)}`)
+        await run(() => /** @type {any} */ (window).__mannequin.street.stop())
+        await tab.waitForFunction(() => /** @type {any} */ (window).__mannequin.play.playerDown === null, null, { timeout: 30000, polling: 'raf' }).catch(() => undefined)
+      }
+    }
+    report.surprise = rows
+    // the prints: backwards (it goes down) and head on (it stumbles), each held at its moment, in the first person and then over the shoulder
+    for (const backwards of [true, false]) {
+      for (const mode of /** @type {const} */ (['first', 'third'])) {
+        await camera('first')
+        await run((b) => {
+          const w = /** @type {any} */ (window)
+          w.__held = null
+          const play = w.__mannequin.play
+          // held some frames into the fall (or the stumble), the body on its way
+          let into = 0
+          const hold = () => {
+            if (b ? play.playerDown === 'fall' : play.playerStumble !== null) into++
+            if (w.__held === null && into >= (b ? 22 : 14)) {
+              w.__held = true
+              w.__testRoom.pause()
+            } else if (w.__held === null) requestAnimationFrame(hold)
+          }
+          requestAnimationFrame(hold)
+        }, backwards)
+        const seen = /** @type {any} */ (await runAt({ toward: true, distracted: true, offset: 0, seed: 31, backwards }))
+        const held = await run(() => /** @type {any} */ (window).__held === true)
+        if (mode === 'third') {
+          await run(() => /** @type {any} */ (window).__testRoom.setCameraMode('third'))
+          const me = await run(() => /** @type {any} */ (window).__testRoom.playerPosition)
+          await debugCamera([me[0] + 2.8, 1.5, me[2] - 1.4], [me[0], 0.8, me[2]], 55)
+        } else await frames()
+        const tag = backwards ? 'costas-cai' : 'frente-cambaleia'
+        await shot(`04-surpresa-${tag}-${mode === 'first' ? '1a' : '3a'}.png`, `the player running ${backwards ? 'backwards into a walker: down' : 'head on into a walker: stumbles'} (${mode} person)`, { held, flow: seen.hit?.kinds ?? null, room: seen.pushes })
+        await clearDebug()
+        await resume()
+        await run(() => /** @type {any} */ (window).__mannequin.street.stop())
+        await tab.waitForFunction(() => /** @type {any} */ (window).__mannequin.play.playerDown === null, null, { timeout: 30000, polling: 'raf' }).catch(() => undefined)
+      }
+    }
+    await camera('third')
+  }
+
+  if (phases.has('avatarRise')) {
+    // ---- the player getting up: its pelvis as drawn frame by frame from the end of the fall to a second after it is up (no slide back to where it fell), and a print on its feet
+    await camera('third')
+    const rise = await run(async () => {
+      const w = /** @type {any} */ (window)
+      const play = w.__mannequin.play
+      // a run into a walker from its side (`pure.bumpOf` at 4.5 m/s, the player on one leg): the room's own fall
+      const yaw = w.__testRoom.avatar.root.rotation.y
+      const kind = play.pushPlayer({ away: [-Math.sin(yaw), -Math.cos(yaw)], energy: 0.9, cause: 'bump', spin: 0, balance: { base: 'one-leg', tiredness: 0 }, give: 1 })
+      const pelvisAt = () => {
+        const me = w.__testRoom.avatar
+        const i = me.skeleton.index.get('pelvis') * 3
+        const p = me.drawn.position
+        const c = Math.cos(me.root.rotation.y)
+        const s = Math.sin(me.root.rotation.y)
+        return [me.root.position.x + p[i] * c + p[i + 2] * s, me.root.position.z - p[i] * s + p[i + 2] * c]
+      }
+      /** @type {number[][]} */
+      const trace = []
+      let ended = -1
+      let wasDown = false
+      for (let f = 0; f < 60 * 16; f++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+        trace.push(pelvisAt())
+        if (play.playerDown !== null) wasDown = true
+        else if (wasDown && ended < 0) ended = trace.length - 1
+        if (ended >= 0 && trace.length > ended + 60) break
+      }
+      let leap = 0
+      for (let k = Math.max(1, ended - 10); k < trace.length; k++) leap = Math.max(leap, Math.hypot(trace[k][0] - trace[k - 1][0], trace[k][1] - trace[k - 1][1]))
+      const last = trace[trace.length - 1]
+      const p = w.__testRoom.playerPosition
+      return { kind, ended, leapCm: +(leap * 100).toFixed(2), driftCm: ended >= 0 ? +(Math.hypot(last[0] - trace[ended][0], last[1] - trace[ended][1]) * 100).toFixed(2) : null, playerOffCm: +(Math.hypot(p[0] - last[0], p[2] - last[1]) * 100).toFixed(2) }
+    })
+    report.avatarRise = rise
+    console.log(`multidao-quedas: avatarRise ${JSON.stringify(rise)}`)
+    await pause()
+    const me = await run(() => /** @type {any} */ (window).__testRoom.playerPosition)
+    await debugCamera([me[0] + 2.6, 1.4, me[2] - 2], [me[0], 0.9, me[2]], 50)
+    await shot('05-jogador-levanta-no-lugar.png', 'the player up again where it got up (no slide back)', rise)
+    await clearDebug()
+    await resume()
   }
 
   if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)

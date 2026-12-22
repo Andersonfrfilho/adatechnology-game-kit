@@ -103,6 +103,8 @@ export type MannequinPlayerSlot = {
    * the third-person body stumbles by itself (`MannequinAvatar.setStumble`). A shove that fells the player is `knocked`, without the blackout.
    */
   shoved?(shove: { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly strength: number }): void
+  /** The player's body got up from the floor at `to` (world x and z, where its getting up left it, `avatar-rise.ts`): the room walks the player there (`TestRoom.walk`). */
+  rose?(to: readonly [number, number]): void
   /** The room's view and body heading (`TestRoom.viewControl`): with it, Shift + a direction far from the front turns the body and runs there, and the middle button or Home brings the camera behind it (`third-free.ts`). */
   readonly view?: ThirdFreeView
 }
@@ -2339,6 +2341,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       sex: body.sex,
       lead: () => playerLead,
       onLeadChange: () => askPlayerClips?.(),
+      rose: (to) => options.slot.rose?.(to),
       animationOf: (id) => {
         const animation = options.animationOf(skeleton, id)
         // the prone breath of a body that is down: its keys are solved off the frame the first time it is asked for

@@ -684,7 +684,7 @@ export interface TestRoom {
   pause(): void
   resume(): void
   readonly paused: boolean
-  /** Walk the player in a straight line to the floor position `to` (x and z; y is ignored) over `seconds` of simulated time, during the next `step()` / frames. Colliders still block. 0 seconds moves at once. */
+  /** Walk the player in a straight line to the floor position `to` (x and z, its place: in the third person not the camera's; y is ignored) over `seconds` of simulated time, during the next `step()` / frames. Colliders still block. 0 seconds moves at once. */
   walk(to: Vec3, seconds: number): void
   /** 0.25x simulation speed. */
   setSlowMotion(on: boolean): void
