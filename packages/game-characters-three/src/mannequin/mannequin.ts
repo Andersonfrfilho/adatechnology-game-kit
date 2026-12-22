@@ -2498,7 +2498,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const tissueVertical = createSoftTissueAxis()
   const tissueLateral = createSoftTissueAxis()
   const pelvisOffset = index.get('pelvis')! * 3
-  const chestOffset = index.get('thoracic')! * 3
+  const chestIndex = index.get('thoracic')!
+  const chestOffset = chestIndex * 3
+  const chestRotation = chestIndex * 4
   const wristLOffset = index.get('wristL')! * 3
   const wristROffset = index.get('wristR')! * 3
 
@@ -2514,12 +2516,17 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       if (m.age >= 18 && (frameSeconds > 0 || tissueWasTimed)) {
         tissueWasTimed = frameSeconds > 0
         const p = posed.position
+        const q = posed.orientation
+        const qx = q[chestRotation]!, qy = q[chestRotation + 1]!, qz = q[chestRotation + 2]!, qw = q[chestRotation + 3]!
+        // Include turns of the chest even when its centre holds still.
+        const frontY = 2 * (qy * qz - qx * qw)
+        const frontX = 2 * (qx * qz + qy * qw)
         // Follow the two supporting joints. Arm gestures also transmit a small
         // share into the trunk, and forward bends contribute to the vertical response.
         const height = root.position.y + 0.48 * p[pelvisOffset + 1]! + 0.42 * p[chestOffset + 1]!
-          + 0.05 * (p[wristLOffset + 1]! + p[wristROffset + 1]!) - 0.20 * (p[chestOffset + 2]! - p[pelvisOffset + 2]!)
+          + 0.05 * (p[wristLOffset + 1]! + p[wristROffset + 1]!) - 0.20 * (p[chestOffset + 2]! - p[pelvisOffset + 2]!) + 0.06 * frontY
         const lateral = 0.48 * p[pelvisOffset]! + 0.42 * p[chestOffset]!
-          + 0.05 * (p[wristLOffset]! + p[wristROffset]!)
+          + 0.05 * (p[wristLOffset]! + p[wristROffset]!) + 0.06 * frontX
         const vertical = tissueVertical(height, frameSeconds)
         const sideways = tissueLateral(lateral, frameSeconds)
         if (vertical !== 0) bounce = Math.max(-1, Math.min(1, bounce + vertical))
