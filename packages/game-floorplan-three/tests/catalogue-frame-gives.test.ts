@@ -87,6 +87,11 @@ const drawn = (root: THREE.Object3D): Map<THREE.Mesh, Float32Array> => {
 /** The sag (m) below which nothing is looked for: a tenth of a millimetre is no drawing. */
 const SHOWS = 2e-4
 
+/** The pieces the frame says stay on the feet they have left and the engine takes over all the same, to lie at 45°: they fall as they were built, with no sag of a frame that stands no more. */
+const GOES_OVER: ReadonlySet<string> = new Set(['pergola'])
+/** The lean (degrees) past which a piece went over: on the feet left the others lean 7° at most (`sofa_xl`). */
+const OVER = 30
+
 /**
  * The corner of the room's table is drawn gone down when it stands on three legs (`table-loses-a-leg.test.ts`). The drawing is the renderer's, for every piece whose
  * frame can be told: so every piece of the catalogue that the frame says stays on the feet it has left, with a foot gone, is drawn gone down by what the frame says. A
@@ -142,6 +147,12 @@ describe('every piece of the catalogue that stands on the feet it has left is dr
         for (let i = 0; i < now.length; i++) down = Math.max(down, was[i]! - now[i]!)
       }
       seen.push(type)
+      const lean = THREE.MathUtils.radToDeg(new THREE.Vector3(0, 1, 0).angleTo(new THREE.Vector3(0, 1, 0).transformDirection(root.matrixWorld)))
+      if (GOES_OVER.has(type)) {
+        if (lean < OVER || down > 1e-3) wrong.push(`${type}: goes over and is drawn straight, leans ${lean.toFixed(1)} degrees, drawn ${(down * 1000).toFixed(1)} mm down`)
+        renderer.dispose?.()
+        continue
+      }
       if (down < most / 2 || down > most * 1.5 + 1e-3) wrong.push(`${type}: its frame says ${(most * 1000).toFixed(1)} mm down without ${foot}, drawn ${(down * 1000).toFixed(1)} mm`)
       renderer.dispose?.()
     }
