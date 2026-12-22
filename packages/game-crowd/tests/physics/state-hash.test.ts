@@ -17,7 +17,8 @@ describe('the full state of the crowd after N steps is pinned', () => {
     })
     expect(COMPRESS_STEPS).toBe(BLAST_STEP)
     // 44e5917b: the two changes to the crowd together, each recorded alone before (the battle's pile ramp: 2a2bd9ad; main's blows, via estaticos-compostos: 9bc28c28)
-    expect(hashCrowdState(scene.crowd)).toBe('44e5917b')
+    // b562ae35: a body that dies running lies where its slide ends, stopped at obstacles (corpse-rest.ts), and the mound the horde climbs is there; without that rest this scene hashes 44e5917b
+    expect(hashCrowdState(scene.crowd)).toBe('b562ae35')
   })
 
   it('800 agents packed against a wall with the target behind it, 300 steps', () => {
