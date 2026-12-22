@@ -1,0 +1,120 @@
+import { ANTHROPOMETRY_REFERENCE, skeleton as pure } from '@adatechnology/game-characters'
+
+import { createMannequin, defaultHairOf } from '../mannequin'
+import type { HairStyle, MannequinColors } from '../mannequin'
+import type { CrowdSolve } from '../mannequin-gpu'
+import { PRONE_CLIP, createMannequinAvatar } from '../test-area/mannequin-avatar'
+import type { MannequinAvatar } from '../test-area/mannequin-avatar'
+import type { Three } from '../three'
+
+/**
+ * The player's body as the mannequin, in a game (owner, 2026-12-21: "o boneco novo é o único corpo"): the skeleton of `game-characters` built from the body's measures, the rich mannequin drawn
+ * from it and the avatar that walks it (`createMannequinAvatar`: the rest breathing, the walk and the run at the rate that keeps the feet on the floor, the crouch, the jump, the fall, the strikes,
+ * the head hidden in first person). The same avatar the test room wears (CLAUDE.md §17), here with no room: the page puts `root` at the body's feet and calls `update` every frame.
+ *
+ * The ground clips (the prone breath of a body that is down) are solved off the frame (CLAUDE.md §14) through `solve` (the page's worker coordinator, `createOffFrame`); until they are back the
+ * body that is down holds its last gait pose.
+ */
+
+/** The body the player is: its sex and, left out, the adult median of the sex (`ANTHROPOMETRY_REFERENCE`), a medium build and muscle. */
+export type PlayerMannequinBody = {
+  readonly sex: 'male' | 'female'
+  /** Standing stature, metres (default the sex's median). */
+  readonly stature?: number
+  readonly age?: number
+  readonly build?: number
+  readonly muscularity?: pure.Muscularity
+}
+
+export type PlayerMannequinOptions = {
+  readonly THREE: Three
+  /** Default the median adult man. */
+  readonly body?: PlayerMannequinBody
+  readonly colors?: Partial<MannequinColors>
+  /** Default the body's usual cut (`defaultHairOf`). */
+  readonly hair?: HairStyle
+  /** Solves a ground clip's keys off the frame (`OffFrame.solve`); left out, they are solved on this thread one per macrotask. */
+  readonly solve?: CrowdSolve
+}
+
+const ADULT_AGE = 30
+/** The ground clips the player's body asks for ahead: the breath lying down. */
+const GROUND_AHEAD: readonly string[] = [PRONE_CLIP]
+
+/** Solves on this thread, one job per macrotask (no coordinator given). */
+export const solveHere: CrowdSolve = (_kind, _input, here, wanted, apply, settled) => {
+  setTimeout(() => {
+    if (wanted()) apply(here())
+    settled()
+  }, 0)
+}
+
+/** The skeleton of a body from its measures (`bodyMeasuresOf`), the defaults filled in. */
+export const playerSkeletonOf = (body: PlayerMannequinBody = { sex: 'male' }): pure.Skeleton =>
+  pure.buildSkeleton(
+    pure.bodyMeasuresOf({
+      sex: body.sex,
+      stature: body.stature ?? ANTHROPOMETRY_REFERENCE.body.referenceStatureMm[body.sex] / 1000,
+      age: body.age ?? ADULT_AGE,
+      build: body.build ?? 1,
+      muscularity: body.muscularity ?? 'medium',
+    }),
+  )
+
+/**
+ * The animation of the catalogue for a body by id: the clips of `bodyAnimationsOf` (read once), the kicks once their keys are there, the ground clips (their keys asked off the frame by the
+ * caller before they are played).
+ */
+export const animationsFor = (skeleton: pure.Skeleton): ((id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined) => {
+  const catalogue = new Map<string, pure.BodyAnimation | pure.ground.GroundAnimation>()
+  for (const animation of pure.bodyAnimationsOf(skeleton)) catalogue.set(animation.id, animation)
+  let ground: Map<string, pure.ground.GroundAnimation> | null = null
+  return (id) => {
+    if (pure.isKickClip(id)) return pure.kickKeysReady(skeleton, id) ? pure.kickAnimationOf(skeleton, id) : undefined
+    const found = catalogue.get(id)
+    if (found) return found
+    ground ??= new Map(pure.ground.groundAnimationsOf(skeleton).map((animation) => [animation.id, animation]))
+    return ground.get(id)
+  }
+}
+
+/** Asks the keys of ground clip `id` of `skeleton` off the frame (once per call: the caller asks each once). */
+export const askGroundKeys = (skeleton: pure.Skeleton, id: string, animationOf: (id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined, solve: CrowdSolve, wanted: () => boolean, settled: () => void = () => undefined): void => {
+  if (pure.ground.groundKeysReady(skeleton, id)) {
+    settled()
+    return
+  }
+  solve(
+    pure.groundKeysKind,
+    { measures: skeleton.measures, clip: id },
+    () => ({ clip: id, keys: (animationOf(id) as pure.ground.GroundAnimation).keys }),
+    wanted,
+    (out) => pure.ground.seedGroundKeys(skeleton, out.clip, out.keys),
+    settled,
+  )
+}
+
+/** The player's body as the mannequin (see the file's note). `dispose` gives its meshes back (CLAUDE.md §8). */
+export const createPlayerMannequin = (options: PlayerMannequinOptions): MannequinAvatar => {
+  const body = options.body ?? { sex: 'male' }
+  const skeleton = playerSkeletonOf(body)
+  const mannequin = createMannequin(skeleton, {
+    THREE: options.THREE,
+    chestProfile: 'auto',
+    hair: options.hair ?? defaultHairOf({ sex: body.sex, age: body.age ?? ADULT_AGE }),
+    ...(options.colors ? { colors: options.colors } : {}),
+  })
+  mannequin.root.name = 'player-mannequin'
+  const animationOf = animationsFor(skeleton)
+  let alive = true
+  const solve = options.solve ?? solveHere
+  for (const id of GROUND_AHEAD) askGroundKeys(skeleton, id, animationOf, solve, () => alive)
+  const avatar = createMannequinAvatar({ THREE: options.THREE, skeleton, mannequin, sex: body.sex, animationOf })
+  const dispose = avatar.dispose.bind(avatar)
+  return Object.assign(avatar, {
+    dispose() {
+      alive = false
+      dispose()
+    },
+  })
+}

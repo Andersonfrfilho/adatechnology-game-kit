@@ -79,10 +79,17 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     reach[side].iterations = solved.iterations
   }
   const wrist = mannequin.nodes.get(`wrist${workingSide}`)!
-  wrist.add(tool.model)
+  // a tool placed on the body stands in the body's frame (the mannequin's root); any other hangs on the working wrist
+  const holder = tool.placed ? mannequin.root : wrist
+  holder.add(tool.model)
 
   /** The model on the working wrist: the frame of the grip (the hand's) in the model, inverted. */
   const hang = (): void => {
+    if (tool.placed) {
+      tool.model.position.copy(tool.placed.offset)
+      tool.model.quaternion.copy(tool.placed.quaternion)
+      return
+    }
     const grip = tool.workingNow
     gripAt[0] = grip.offset.x
     gripAt[1] = grip.offset.y
@@ -135,7 +142,12 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
       }
       // the tool is carried by the working hand, so the support hand closes on the tool where it really is (the working arm may fall short of its target), not where it was meant to be
       const support = tool.hands === 2 ? tool.support : null
-      if (support && targets[supportSide]) {
+      const supportTarget = targets[supportSide]
+      if (tool.placed && support && supportTarget) {
+        // the tool is where it was placed: the support hand goes to its grip there
+        pure.wristOfHand(palm[supportSide], supportSide, supportTarget.position, supportTarget.quaternion, wristPosition, wristQuaternion)
+        reachOf(supportSide, pose)
+      } else if (support && supportTarget) {
         pure.poseSkeleton(skeleton, pose, posed, false)
         hang()
         const wristAt = skeleton.index.get(`wrist${workingSide}`)! * 3
@@ -173,7 +185,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
       hang()
     },
     dispose() {
-      wrist.remove(tool.model)
+      holder.remove(tool.model)
       tool.dispose()
     },
   }

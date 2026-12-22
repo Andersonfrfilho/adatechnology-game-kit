@@ -181,6 +181,13 @@ export const walkedBackwards = (moved: { readonly x: number; readonly z: number 
 }
 
 /** An action laid over the walk (an interaction with another body): writes its pose into `pose` and answers how much of it the body takes (0 the walk, 1 the action) and the eyelids. */
+/** What `setHeld` lays over the pose: `HeldRig` of this package is one. */
+export type AvatarHeld = {
+  apply(pose: Float64Array, posed: pure.PosedSkeleton, motion: object | null, share: number): void
+  /** The tool's bladed stance (`HeldTool.blade`): `update` turns the body by minus it about the vertical, after the caller's yaw of the frame, so the bore is on the aim. */
+  readonly tool?: { readonly blade?: number }
+}
+
 export type AvatarActionSource = (pose: Float64Array, dt: number) => { readonly weight: number; readonly lids: number }
 
 export type MannequinAvatarOptions = {
@@ -284,6 +291,11 @@ export type MannequinAvatar = {
   readonly side: { readonly clip: string; readonly weight: number } | null
   /** Lays an action over the walk (null takes it off). */
   setAction(source: AvatarActionSource | null): void
+  /**
+   * Puts a tool in the hands (`createHeldRig`: a gun of `game-weapons-three`, `createFirearmInHand`, or a tool of the hand): after the walk and the other layers each frame the arms reach for
+   * its grips and the fingers close on them, the tool placed from the shoulders as they stand (on its feet only: a body down or prone lets it go). Null empties the hands.
+   */
+  setHeld(rig: AvatarHeld | null): void
   /** Puts the body down on the floor by `source` (a knockout), whatever the walk and the fighting layer do; null brings it back to them. */
   setDown(source: AvatarDownSource | null): void
   /** The body is down by `setDown` now. */
@@ -453,6 +465,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let proneNow: ProneView | null = null
   const pelvis = skeleton.index.get('pelvis')!
   let stumbleSource: AvatarStumbleSource | null = null
+  let held: AvatarHeld | null = null
   let isDown = false
   /** Where the pelvis was (the body's frame) in the last frame down that did not pin it, and the offset a pinned clip eases out from it (seconds into `PIN_EASE`). */
   // kept, not made each frame (§15): `has` says whether it holds a place
@@ -950,11 +963,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       aimArm(stand)
       pure.poseSkeleton(skeleton, pose, posed, stand)
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
+      // the tool in the hands: the arms reach for its grips from the shoulders as they stand now (a body down or lying lets it go)
+      if (held && !ground && !downSource) held.apply(pose, posed, null, 0)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
       mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35))
       mannequin.setEyelids(lids)
       if (heldYaw !== null) mannequin.root.rotation.y = heldYaw
+      // a long gun at the aim: the body stands bladed, the support shoulder ahead (the caller set the yaw of the aim this frame)
+      if (held && !ground && !downSource) mannequin.root.rotation.y -= held.tool?.blade ?? 0
       footOnFloor()
     },
     eye(out) {
@@ -997,6 +1014,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     setProne(next) {
       proneNow = next
+    },
+    setHeld(next) {
+      held = next
     },
     setStumble(next) {
       stumbleSource = next

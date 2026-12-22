@@ -6,6 +6,8 @@ export interface Impact {
   body: BodyId
   /** The body it met in that blow. */
   other: BodyId
+  /** The compound child of `body` that took it (`RayHit.tag`), -1 for a plain shape and unless `perPart`. */
+  tag: number
   /** The engine's estimate of the blow (N s). */
   impulse: number
   /** The speed (m/s) the two closed at along the normal. */
@@ -25,6 +27,8 @@ export interface ImpactReaderOptions {
   /** Bodies whose blows are not told at all, as if they had met nothing (asked for every contact row). Default none. */
   readonly ignores?: (other: BodyId) => boolean
   readonly onImpact: (impact: Impact) => void
+  /** One blow per child of a compound (by its tag), not per body: a static compound holding many parts of an object (a house's) tells each part's strongest blow. */
+  readonly perPart?: boolean
 }
 
 const DEFAULT_BODIES_MAX = 64
@@ -41,22 +45,25 @@ export const createImpactReader = (loop: PhysicsLoop, options: ImpactReaderOptio
   while (size < capacity * 2) size *= 2
   const mask = size - 1
   const tableKey = new Int32Array(size)
+  const tableTag = new Int32Array(size)
   const tableStamp = new Uint32Array(size)
   const tableSlot = new Int32Array(size)
   let stamp = 0
   let told = 0
   const bodies = new Int32Array(capacity)
+  const tags = new Int32Array(capacity)
   const others = new Int32Array(capacity)
   const impulses = new Float32Array(capacity)
   const approaches = new Float32Array(capacity)
   const points = new Float32Array(capacity * 3)
   const normals = new Float32Array(capacity * 3)
-  const impact: Impact = { body: 0 as BodyId, other: 0 as BodyId, impulse: 0, approach: 0, point: [0, 0, 0], normal: [0, 0, 0] }
+  const impact: Impact = { body: 0 as BodyId, other: 0 as BodyId, tag: -1, impulse: 0, approach: 0, point: [0, 0, 0], normal: [0, 0, 0] }
+  const perPart = options.perPart === true
 
-  const keep = (c: ContactBuffer, body: number, other: number, row: number, sign: number): void => {
+  const keep = (c: ContactBuffer, body: number, other: number, tag: number, row: number, sign: number): void => {
     if (options.ignores?.(other as BodyId)) return
-    let at = Math.imul(body, 0x9e3779b1) & mask
-    while (tableStamp[at] === stamp && tableKey[at] !== body) at = (at + 1) & mask
+    let at = (Math.imul(body, 0x9e3779b1) ^ Math.imul(tag + 1, 0x85ebca6b)) & mask
+    while (tableStamp[at] === stamp && (tableKey[at] !== body || tableTag[at] !== tag)) at = (at + 1) & mask
     let slot: number
     if (tableStamp[at] === stamp) slot = tableSlot[at]!
     else {
@@ -64,9 +71,11 @@ export const createImpactReader = (loop: PhysicsLoop, options: ImpactReaderOptio
       slot = told++
       tableStamp[at] = stamp
       tableKey[at] = body
+      tableTag[at] = tag
       tableSlot[at] = slot
       impulses[slot] = 0
       bodies[slot] = body
+      tags[slot] = tag
     }
     if (c.impulse[row]! <= impulses[slot]!) return
     others[slot] = other
@@ -84,13 +93,14 @@ export const createImpactReader = (loop: PhysicsLoop, options: ImpactReaderOptio
     told = 0
     for (let row = 0; row < c.count; row++) {
       if (c.impulse[row]! < options.minImpulse) continue
-      keep(c, c.a[row]!, c.b[row]!, row, 1)
-      keep(c, c.b[row]!, c.a[row]!, row, -1)
+      keep(c, c.a[row]!, c.b[row]!, perPart ? c.tagA[row]! : -1, row, 1)
+      keep(c, c.b[row]!, c.a[row]!, perPart ? c.tagB[row]! : -1, row, -1)
     }
     const count = told
     for (let slot = 0; slot < count; slot++) {
       impact.body = bodies[slot] as BodyId
       impact.other = others[slot] as BodyId
+      impact.tag = tags[slot]!
       impact.impulse = impulses[slot]!
       impact.approach = approaches[slot]!
       for (let k = 0; k < 3; k++) {

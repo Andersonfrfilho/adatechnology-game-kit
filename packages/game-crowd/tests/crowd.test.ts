@@ -120,6 +120,18 @@ describe('createCrowd', () => {
     expect(log).toContain('release')
   })
 
+  it('the dead over the cap sink out of the player\'s view and are never taken in view (updateCorpses)', () => {
+    const crowd = createCrowd({ pack, seed: 5, capacity: 4, numbers: { corpsesMax: 3, corpseSinkSeconds: 2 } })
+    for (let k = 0; k < 6; k++) crowd.corpses.add({ x: k, z: 0, yaw: 0, height: 1, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: k * 0.1, named: 0 })
+    const all = (): boolean => true
+    for (let step = 0; step < 100; step++) crowd.updateCorpses(0.1, all)
+    expect(crowd.corpses.count).toBe(6)
+    const lookingLeft = (x: number): boolean => x < 3
+    for (let step = 0; step < 100; step++) crowd.updateCorpses(0.1, lookingLeft)
+    expect(crowd.corpses.entries.map((entry) => entry.data.x)).toEqual([0, 1, 2])
+    expect(crowd.corpses.entries.every((entry) => entry.sink === 0)).toBe(true)
+  })
+
   it('a type without traits never uses a special move, and a plugin adds one', () => {
     const calm: CrowdType = { id: 'calm', weight: 1, health: 50, speed: { wander: 1, chase: 2 }, damage: 1, bite: 0, multipliers: { head: 1, torso: 1, arms: 1, legs: 1 }, perception: { sight: 0, hearing: 0, smell: 0 }, traits: {} }
     const calls: number[] = []

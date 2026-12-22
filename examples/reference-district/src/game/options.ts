@@ -2,7 +2,6 @@ import type * as THREE_NS from 'three'
 
 import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 import type { CivilianBuilding, CivilianSpec } from '@adatechnology/game-crowd'
-import type { BakeSpec } from '@adatechnology/game-characters-three'
 import type { LampShares } from '@adatechnology/game-urban'
 import type { UtilityNetworks } from '@adatechnology/game-urban/networks'
 import type { ZoneFog } from '@adatechnology/game-weather-three'
@@ -13,18 +12,18 @@ import type { Houses } from './assemble/houses'
 import type { DistrictHud } from './assemble/hud'
 import type { PlayerRig } from './assemble/player'
 import type { Horde } from './assemble/horde'
+import type { Props } from './assemble/props'
 import type { DistrictLoadingText } from './loading'
 import type { Prop, Site } from './site'
 
 /** The two views of the district: the third person over the shoulder (`?camera=third`) and the first person. There is no view from above. */
 export type CameraChoice = 'shoulder' | 'first'
 
-/** Civilians on the street with the horde on them: who they are, the places they walk between (`waypoints` gives each its points), the bodies they are drawn from and the agents set loose among them. */
+/** Civilians on the street with the horde on them: who they are, the places they walk between (`waypoints` gives each its points) and the agents set loose among them. Each is drawn as the mannequin (`createMannequinHorde`). */
 export type CivilianScene = {
   readonly people: readonly CivilianSpec[]
   readonly buildings: Readonly<Record<string, CivilianBuilding>>
   readonly waypoints: (building: CivilianBuilding) => [number, number][]
-  readonly bodies: readonly BakeSpec[]
   /** Points where an agent of the horde is released at the start. */
   readonly agents: readonly (readonly [x: number, z: number])[]
 }
@@ -35,6 +34,8 @@ export type DistrictOptions = {
   readonly zombies: number
   /** Agents the crowd has room for beyond `zombies`: the ones a scripted run releases later (default none). */
   readonly hordeReserve?: number
+  /** The horde's least running speed, m/s (default the district's 3: the mannequin's run). */
+  readonly hordeRunSpeed?: number
   /** Ids of the horde zones of the site to fill (default all of them). */
   readonly hordeZones?: readonly string[]
   /** A state of `game-weather` held for the whole run (`overcast`, `heavy_rain`...). */
@@ -91,6 +92,8 @@ export type District = {
   /** The weather held for the run: a probe may force another state. */
   readonly weather: KitWeather
   readonly houses: Houses
+  /** The loose pieces and parked vehicles of the site, and the fleet they are built from. */
+  readonly props: Props
   readonly horde: Horde
   readonly player: PlayerRig
   readonly hud: DistrictHud

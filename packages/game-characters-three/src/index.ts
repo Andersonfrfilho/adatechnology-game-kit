@@ -125,3 +125,13 @@ export type { HeldAnchor, HeldHaft, HeldRig, HeldTool, MannequinTools, ToolChoic
 export type { BulletHole, MannequinBulletHoles } from './mannequin'
 export type { AnatomyLayer, AnatomyMeshInfo, AnatomyPieceInfo, BodyLevel, HairAnchor, HairCut, HairStyle, HairWearer, LayerColors, Mannequin, MannequinColors, MannequinOptions, MannequinShot, MannequinShotHit, ReadingLayers, ReadingLayersHandle, ShotPoint, SkinAnchor } from './mannequin'
 export * as mannequinGpu from './mannequin-gpu'
+/** The mannequin in a game (no test room): the player's body, the horde drawn on the GPU, the heavy solves off the frame. */
+export { animationsFor, askGroundKeys, createPlayerMannequin, playerSkeletonOf } from './runtime/player-mannequin'
+export type { PlayerMannequinBody, PlayerMannequinOptions } from './runtime/player-mannequin'
+export { GAIT_BAND, HORDE_CLIPS, PLAIN_HORDE_LOOKS, RATE_SPREAD, STRIKE_STEP, createMannequinHorde, deathSlideOf, fallSideOf, hordeKindOf, sampleClip, strikeEnterOf, strikeReachOf } from './runtime/mannequin-horde'
+export type { HordeCivilian, HordeCrowd, HordeFrame, HordeLook, MannequinHorde, MannequinHordeOptions } from './runtime/mannequin-horde'
+export { createOffFrame } from './runtime/off-frame'
+export type { OffFrame } from './runtime/off-frame'
+export type { AvatarHeld, MannequinAvatar, MannequinAvatarState } from './test-area/mannequin-avatar'
+export { createSurvivorBodies } from './runtime/survivor-bodies'
+export type { SurvivorBodies, SurvivorBodiesOptions, SurvivorLook } from './runtime/survivor-bodies'

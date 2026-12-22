@@ -17,7 +17,7 @@ import { lookWanted, newGaze, stepGaze } from './mannequin-npc'
 import type { GazeState } from './mannequin-npc'
 import { createShoveLayer, shovePlanOf } from './mannequin-shove'
 import type { ShoveLayer } from './mannequin-shove'
-import type { OffFrame } from './off-frame'
+import type { OffFrame } from '../runtime/off-frame'
 import type { THREE_NS, Three } from '../three'
 
 /**
@@ -787,7 +787,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       for (const walker of walkers) stepWalker(walker, dt)
       if (crowd) {
         const c0 = performance.now()
-        crowd.commit()
+        // the levels of detail by the distance to the player (the camera follows it)
+        crowd.commit(player)
         applyMs += performance.now() - c0
         if (!crowd.supported) fallBackToRich()
       }

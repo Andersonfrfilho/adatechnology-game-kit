@@ -61,7 +61,16 @@ export type CrowdOptions = {
   readonly target?: CrowdTarget | null
   /** Contact, pressure, balance, mounds, thrown bodies and personality: all off by default, and then the horde is the game's, bit for bit. */
   readonly physics?: CrowdPhysicsOptions
+  /** How the agents hunt the target (default: by their senses, the game's). */
+  readonly hunt?: CrowdHunt
 }
+/**
+ * How the agents hunt the target. By default an agent chases only what it sees, hears or smells, and gives up after `loseAfter` s without it (the game's). `always`: every agent that is not
+ * busy (a wanderer, a seeker of a sound) chases the target as long as it lives, wherever it is, and never loses it (a battle scene: the horde comes at the player). `minChaseSpeed` (m/s) is the
+ * least chase speed of an agent at its spawn (a horde that runs); the stream of draws is the same with or without it. Both are options of a scene, design values with no source: the kit sets
+ * neither (default off).
+ */
+export type CrowdHunt = { readonly always?: boolean; readonly minChaseSpeed?: number }
 export type Crowd = {
   readonly store: CrowdStore
   readonly pack: CrowdPack
@@ -102,7 +111,8 @@ export type Crowd = {
   kill(i: number, headshot?: boolean): void
   /** The blood trail of the target, for the trackers (G 67238 `trailUpdate`). */
   updateTrail(dt: number, target?: CrowdTarget | null): void
-  updateCorpses(dt: number): void
+  /** Ages the corpses; over the cap (400) or past their life the oldest one `visible(x, z)` does not see sinks into the ground and goes; none in view is ever taken (no `visible`: none is in view). */
+  updateCorpses(dt: number, visible?: (x: number, z: number) => boolean): void
   /** Keeps the count near `target` from the edge, removes the excess out of sight and sends a migration now and then (G 67158). */
   updatePopulation(dt: number, view: CrowdView, options?: { readonly target?: number; readonly migration?: MigrationOptions | null }): void
   /** Spawns one agent `minD` to `maxD` m from the target, out of the view (G 67141 `spawnAway`). */
@@ -156,6 +166,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const GC = grid.cell
   const FW = grid.n
   const physics = resolvePhysics(options.physics)
+  const huntAlways = options.hunt?.always === true
+  const minChaseSpeed = options.hunt?.minChaseSpeed ?? 0
   const flowCells = options.flow?.cellsPerStep ?? (physics.deterministic || !options.flow?.clock ? DETERMINISTIC_FLOW_CELLS : undefined)
   const seed32 = (options.seed ?? 1) >>> 0
   let serial = 0
@@ -208,7 +220,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const typeIndexById = new Map(types.map((type, index) => [type.id, index]))
   const noises: { x: number; z: number; r: number }[] = []
   const stats: Crowd['stats'] = { bands: [0, 0, 0, 0], slots: 0, kills: 0, heads: 0, physics: createPhysicsStats() }
-  const corpses = createCorpseLedger<Corpse>({ max: N.corpsesMax, seconds: N.corpseSeconds })
+  const corpses = createCorpseLedger<Corpse>({ max: N.corpsesMax, seconds: N.corpseSeconds, sinkSeconds: N.corpseSinkSeconds })
+  // the host's view of the ground (`updateCorpses`): a corpse in it is never taken away; one function made once, so a step allocates nothing
+  let corpseView: ((x: number, z: number) => boolean) | null = null
+  const corpseSeen = (corpse: Corpse): boolean => corpseView !== null && corpseView(corpse.x, corpse.z)
   const trail: { x: number; z: number; t: number }[] = []
   let trailLast = { x: 1e9, z: 1e9 }
   const killQ: number[] = []
@@ -295,7 +310,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.build[i] = (bb < 0.3 ? 0.85 + R() * 0.1 : bb < 0.8 ? 0.95 + R() * 0.13 : 1.08 + R() * 0.17) * (C.build || (C.scale ? 1.3 : 1))
     const heavy = bb >= 0.8
     const thin = bb < 0.3
-    Z.chaseSpeed[i] = C.speed.chase * A.speed * (thin ? 1.05 : heavy ? 0.9 : 1) * (0.92 + R() * 0.16)
+    Z.chaseSpeed[i] = Math.max(minChaseSpeed, C.speed.chase * A.speed * (thin ? 1.05 : heavy ? 0.9 : 1) * (0.92 + R() * 0.16))
     Z.wanderSpeed[i] = C.speed.wander * A.speed * (0.8 + R() * 0.4)
     Z.hpMax[i] = Z.hp[i] = C.health * A.health * (thin ? 0.9 : heavy ? 1.15 : 1)
     Z.headHp[i] = pack.segments.head
@@ -703,6 +718,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     variant: Z.variant[i]!,
     skin: Z.skin[i]!,
     seed,
+    vx: Z.vx[i]! + Z.pushX[i]!,
+    vz: Z.vz[i]! + Z.pushZ[i]!,
   })
   const corpseAdd = (i: number, draw: () => number = R): void => void corpses.add(corpseOf(i, draw() * 10))
 
@@ -1070,6 +1087,11 @@ export function createCrowd(options: CrowdOptions): Crowd {
         }
       }
       Z.cooldown[i]! -= dt
+      // the battle's hunt: whoever is not busy chases the target while it lives (`CrowdHunt.always`)
+      if (huntAlways && alive && (Z.state[i] === STATE.WANDER || Z.state[i] === STATE.SEEKING_SOUND)) {
+        Z.state[i] = STATE.CHASE
+        Z.lost[i] = 0
+      }
       if (Z.alertIn[i]! > 0) {
         Z.alertIn[i]! -= dt
         if (Z.alertIn[i]! <= 0 && Z.state[i] === 0 && !tr.soundSeeker) {
@@ -1101,7 +1123,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
             if (Z.state[i] === 0) groan(i, d)
             Z.state[i] = STATE.CHASE
             Z.lost[i] = 0
-          } else if (Z.state[i] === STATE.CHASE) {
+          } else if (Z.state[i] === STATE.CHASE && !huntAlways) {
             Z.lost[i]! += tdt
             if (Z.lost[i]! > N.loseAfter) {
               Z.state[i] = 0
@@ -1288,6 +1310,25 @@ export function createCrowd(options: CrowdOptions): Crowd {
           }
         }
       } else if (Z.stuck[i]! > 0) Z.stuck[i]! -= dt
+      // the target's body (`targetBody`, its radius; 0, the game's horde, lets the agents through it): an agent on its level never stands inside it (pressed against it, the load passes
+      // through the pressure, `playerPressure`)
+      if (N.targetBody > 0 && P && P.state.alive && Z.state[i] !== STATE.AIRBORNE && Math.abs(P.state.y - Z.y[i]!) < N.attackHeight) {
+        const ox = Z.x[i]! - P.state.x
+        const oz = Z.z[i]! - P.state.z
+        const keep = N.separation * Z.build[i]! + N.targetBody
+        const o2 = ox * ox + oz * oz
+        if (o2 < keep * keep) {
+          const o = Math.sqrt(o2)
+          const ux = o > 1e-6 ? ox / o : -Math.sin(Z.yaw[i]!)
+          const uz = o > 1e-6 ? oz / o : -Math.cos(Z.yaw[i]!)
+          const bx = P.state.x + ux * keep
+          const bz = P.state.z + uz * keep
+          if (!blockedAt(i, bx, bz)) {
+            Z.x[i] = bx
+            Z.z[i] = bz
+          }
+        }
+      }
       // a closed door in the way: hits it (10 per blow every 1.5 s; brute x3)
       if (hitCell >= 0 && Z.state[i] === STATE.CHASE && doors.at(hitCell) >= 0) {
         Z.attackTimer[i]! -= dt
@@ -1448,7 +1489,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
     damage,
     kill: (i, headshot = false) => kill(i, headshot),
     updateTrail,
-    updateCorpses: (dt) => void corpses.update(dt),
+    updateCorpses: (dt, visible) => {
+      corpseView = visible ?? null
+      corpses.update(dt, corpseSeen)
+    },
     updatePopulation,
     spawnAway,
     pileBlast,
