@@ -110,7 +110,8 @@ export type Crowd = {
   kill(i: number, headshot?: boolean): void
   /** The blood trail of the target, for the trackers (G 67238 `trailUpdate`). */
   updateTrail(dt: number, target?: CrowdTarget | null): void
-  updateCorpses(dt: number): void
+  /** Ages the corpses; over the cap (400) or past their life the oldest one `visible(x, z)` does not see sinks into the ground and goes; none in view is ever taken (no `visible`: none is in view). */
+  updateCorpses(dt: number, visible?: (x: number, z: number) => boolean): void
   /** Keeps the count near `target` from the edge, removes the excess out of sight and sends a migration now and then (G 67158). */
   updatePopulation(dt: number, view: CrowdView, options?: { readonly target?: number; readonly migration?: MigrationOptions | null }): void
   /** Spawns one agent `minD` to `maxD` m from the target, out of the view (G 67141 `spawnAway`). */
@@ -218,7 +219,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const typeIndexById = new Map(types.map((type, index) => [type.id, index]))
   const noises: { x: number; z: number; r: number }[] = []
   const stats: Crowd['stats'] = { bands: [0, 0, 0, 0], slots: 0, kills: 0, heads: 0, physics: createPhysicsStats() }
-  const corpses = createCorpseLedger<Corpse>({ max: N.corpsesMax, seconds: N.corpseSeconds })
+  const corpses = createCorpseLedger<Corpse>({ max: N.corpsesMax, seconds: N.corpseSeconds, sinkSeconds: N.corpseSinkSeconds })
+  // the host's view of the ground (`updateCorpses`): a corpse in it is never taken away; one function made once, so a step allocates nothing
+  let corpseView: ((x: number, z: number) => boolean) | null = null
+  const corpseSeen = (corpse: Corpse): boolean => corpseView !== null && corpseView(corpse.x, corpse.z)
   const trail: { x: number; z: number; t: number }[] = []
   let trailLast = { x: 1e9, z: 1e9 }
   const killQ: number[] = []
@@ -1482,7 +1486,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
     damage,
     kill: (i, headshot = false) => kill(i, headshot),
     updateTrail,
-    updateCorpses: (dt) => void corpses.update(dt),
+    updateCorpses: (dt, visible) => {
+      corpseView = visible ?? null
+      corpses.update(dt, corpseSeen)
+    },
     updatePopulation,
     spawnAway,
     pileBlast,

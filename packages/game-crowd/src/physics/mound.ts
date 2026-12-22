@@ -78,9 +78,12 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
       addBody(store.x[i]!, store.z[i]!, store.renderYaw[i]!, Math.round(options.bodyThickness * store.build[i]! * 1000), store.identity[i]!, i)
     }
     const reach = options.corpseRadius * options.corpseRadius
-    for (const { data } of ctx.corpseList()) {
+    for (const { data, sink } of ctx.corpseList()) {
+      // a corpse over the cap that the player waits to look away from can outnumber the room made for them: the surplus lies flat on the ground
+      if (entries.count + CELLS_PER_BODY > entryCapacity) break
       if ((data.x - ctx.centre.x) ** 2 + (data.z - ctx.centre.z) ** 2 > reach) continue
-      addBody(data.x, data.z, data.yaw, Math.round(options.corpseThickness * data.build * 1000), mix32(Math.floor(data.seed * BODY_IDENTITY_SCALE)), -1)
+      // a sinking body is lower in the heap by as much as it has sunk
+      addBody(data.x, data.z, data.yaw, Math.round(options.corpseThickness * data.build * 1000 * (1 - sink)), mix32(Math.floor(data.seed * BODY_IDENTITY_SCALE)), -1)
     }
   }
 

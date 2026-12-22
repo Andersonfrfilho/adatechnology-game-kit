@@ -43,7 +43,7 @@ export type HordeLook = {
 /** What the drawing reads of the crowd (`Crowd` of `game-crowd` is one). */
 export type HordeCrowd = {
   readonly store: CrowdStore
-  readonly corpses: { readonly entries: readonly { readonly id: number; readonly age: number; readonly data: Corpse }[] }
+  readonly corpses: { readonly entries: readonly { readonly id: number; readonly age: number; readonly sink: number; readonly data: Corpse }[] }
 }
 
 export type MannequinHordeOptions = {
@@ -72,6 +72,9 @@ export type MannequinHordeOptions = {
 
 /** What the drawing reads of a civilian (`Civilian` of game-crowd is one). */
 export type HordeCivilian = { readonly k: number; readonly x: number; readonly z: number; readonly yaw: number; readonly vx: number; readonly vz: number; readonly state: string }
+
+/** How far under the ground a body is when it has finished sinking (m): more than its thickness, so it is gone from sight. */
+const CORPSE_SINK_DEPTH = 0.6
 
 /** The states of a civilian that are not drawn as one (a corpse is the ledger's, a turned one an agent). */
 const NOT_A_PERSON: ReadonlySet<string> = new Set(['dead', 'undead', 'gone'])
@@ -405,10 +408,10 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         } else had.seen = frameNo
         drawn++
         // past the fall the pose holds: its bones are written again only when it is new or still falling
-        if (had && entry.age > kind.fall.duration + 0.1) continue
+        if (had && entry.sink === 0 && entry.age > kind.fall.duration + 0.1) continue
         place.x = data.x
         place.z = data.z
-        place.y = groundAt ? groundAt(data.x, data.z) : 0
+        place.y = (groundAt ? groundAt(data.x, data.z) : 0) - entry.sink * CORPSE_SINK_DEPTH
         place.yaw = data.yaw
         gpu.set(body!, frameAt(kind.fall, entry.age), place)
       }

@@ -1,15 +1,24 @@
 import type { CorpseOptions } from './types'
 
+/** How long a corpse takes to sink out of sight (s). */
+const DEFAULT_SINK_SECONDS = 4
+
 export type CorpseEntry<TData> = {
   /** Stable while it lasts, never reused (a counter): the ledger swaps the removed for the last and overwrites the oldest when full, so an index names no corpse for long. */
   readonly id: number
   /** Seconds since it fell. */
   age: number
+  /** How far it has sunk into the ground, 0 (standing on it) to 1 (gone): the drawing lowers the body by it. Only a corpse the player does not see starts to sink. */
+  sink: number
+  /** The ledger's own: the corpse is going (over the cap or past its life) and `sink` is running. A sinking corpse is not counted against the cap. */
+  sinking: boolean
+  /** The ledger's own: what `visible` said in the last step that needed it. */
+  seen: boolean
   readonly data: TData
 }
 
-/** Why a corpse left the ledger: past its life, taken away (eaten, dragged off), overwritten by a new one when the ledger was full, or the ledger was cleared. */
-export type CorpseRemoval = 'expired' | 'taken' | 'replaced' | 'cleared'
+/** Why a corpse left the ledger: it finished sinking into the ground (over the cap or past its life), was taken away (eaten, dragged off), or the ledger was cleared. */
+export type CorpseRemoval = 'sunk' | 'taken' | 'cleared'
 
 /** What follows the ledger: the body a corpse has in the physics world is made and removed by these. Called as it happens, in the ledger's order. */
 export type CorpseListener<TData> = {
@@ -20,10 +29,14 @@ export type CorpseListener<TData> = {
 export type CorpseLedger<TData> = {
   readonly entries: readonly CorpseEntry<TData>[]
   readonly count: number
-  /** Adds a corpse; when the ledger is full the oldest one is replaced. Returns the replaced data, if any. */
-  add(data: TData): TData | undefined
-  /** Ages every corpse by `dt` seconds and removes the ones past their life (swap with the last, like the game). Returns the removed data. */
-  update(dt: number): TData[]
+  /** Adds a corpse. Over the cap nothing is replaced here: `update` sinks the oldest one the player does not see. */
+  add(data: TData): void
+  /**
+   * Ages every corpse by `dt` seconds and moves the sinking ones down. Over the cap, and past their life, the OLDEST corpses for which `visible(data)` is false start to sink (a few
+   * seconds, `sink` 0..1) and leave the ledger when done (swap with the last, like the game); a corpse in view is never taken away: with all of them in view the ledger waits and overflows.
+   * Without `visible` nothing is in view. Returns the data of the corpses that left, in a list reused by the next call (no allocation per step).
+   */
+  update(dt: number, visible?: (data: TData) => boolean): TData[]
   /** Takes one corpse away (eaten, searched and dragged off): the last one moves into its place, like the game's `CP`. Returns its data. */
   remove(index: number): TData | undefined
   clear(): void
@@ -33,9 +46,11 @@ export type CorpseLedger<TData> = {
   subscribe(listener: CorpseListener<TData>): () => void
 }
 
-/** The bodies left on the ground: capped (400) and gone after a lifetime (900 s); generic over what each one carries. */
+/** The bodies left on the ground: capped (400, over it the oldest unseen sinks), gone after a lifetime (900 s) the same way; generic over what each one carries. */
 export const createCorpseLedger = <TData>(options: CorpseOptions): CorpseLedger<TData> => {
   const entries: CorpseEntry<TData>[] = []
+  const removed: TData[] = []
+  const sinkSeconds = options.sinkSeconds ?? DEFAULT_SINK_SECONDS
   const listeners = new Set<CorpseListener<TData>>()
   let nextId = 1
   const announceAdded = (entry: CorpseEntry<TData>): void => {
@@ -50,32 +65,46 @@ export const createCorpseLedger = <TData>(options: CorpseOptions): CorpseLedger<
       return entries.length
     },
     add(data) {
-      if (entries.length < options.max) {
-        const added = { id: nextId++, age: 0, data }
-        entries.push(added)
-        announceAdded(added)
-        return undefined
-      }
-      let oldest = 0
-      for (let index = 1; index < entries.length; index++) if ((entries[index] as CorpseEntry<TData>).age > (entries[oldest] as CorpseEntry<TData>).age) oldest = index
-      const evicted = entries[oldest] as CorpseEntry<TData>
-      const added = { id: nextId++, age: 0, data }
-      entries[oldest] = added
-      announceRemoved(evicted, 'replaced')
+      const added: CorpseEntry<TData> = { id: nextId++, age: 0, sink: 0, sinking: false, seen: false, data }
+      entries.push(added)
       announceAdded(added)
-      return evicted.data
     },
-    update(dt) {
-      const removed: TData[] = []
+    update(dt, visible) {
+      removed.length = 0
+      let sinking = 0
+      let expired = false
       for (let index = 0; index < entries.length; index++) {
         const entry = entries[index] as CorpseEntry<TData>
         entry.age += dt
-        if (entry.age <= options.seconds) continue
+        if (!entry.sinking) {
+          if (entry.age > options.seconds) expired = true
+          continue
+        }
+        entry.sink = sinkSeconds > 0 ? Math.min(1, entry.sink + dt / sinkSeconds) : 1
+        if (entry.sink < 1) {
+          sinking++
+          continue
+        }
         removed.push(entry.data)
         entries[index] = entries[entries.length - 1] as CorpseEntry<TData>
         entries.pop()
-        announceRemoved(entry, 'expired')
+        announceRemoved(entry, 'sunk')
         index--
+      }
+      let standing = entries.length - sinking
+      if (standing <= options.max && !expired) return removed
+      for (const entry of entries) if (!entry.sinking) entry.seen = visible ? visible(entry.data) : false
+      for (const entry of entries)
+        if (!entry.sinking && !entry.seen && entry.age > options.seconds) {
+          entry.sinking = true
+          standing--
+        }
+      while (standing > options.max) {
+        let oldest: CorpseEntry<TData> | null = null
+        for (const entry of entries) if (!entry.sinking && !entry.seen && (oldest === null || entry.age > oldest.age)) oldest = entry
+        if (!oldest) break
+        oldest.sinking = true
+        standing--
       }
       return removed
     },

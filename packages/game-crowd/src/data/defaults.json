@@ -78,6 +78,7 @@
     "cadencePerSpeed": 0.3,
     "corpsesMax": 400,
     "corpseSeconds": 900,
+    "corpseSinkSeconds": 4,
     "trailSeconds": 120,
     "trailStep": 1.5,
     "trailMax": 200,
