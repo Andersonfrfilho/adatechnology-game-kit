@@ -306,6 +306,128 @@ describe('the contact', () => {
   })
 })
 
+describe('direct', () => {
+  /** Every surface point of the trunk and the head well inside the outline as the eye sees it: what the line meets for certain. */
+  const throughTrunk = (body: pure.AimBody, line: pure.AimLine): boolean => {
+    const shell = pure.interaction.bodyShellOf(body.skeleton)
+    const length = Math.hypot(line.look[0]!, line.look[1]!, line.look[2]!)
+    for (let t = 0.3; t < 1.8; t += 0.01) {
+      const [x, y, z] = local(body, [0, 1, 2].map((c) => line.eye[c]! + (line.look[c]! / length) * t))
+      if (pure.interaction.depthIn(shell, body.posed, x, y, z, { torso: true, head: true }) > 0.02) return true
+    }
+    return false
+  }
+
+  it('on the seam of two pieces of the trunk the line is on the body', () => {
+    const body = facing(MAN, standing(MAN), 0.8)
+    expect(pickOf([body], lineTo([-0.02, 1.24, 0.8]))?.direct).toBe(true)
+    // got there through the head, which the blow does not take: not direct
+    expect(pickOf([body], lineTo(TARGETS.neck(body), { regions: ['neck'] }, [0, 1.95, 0.55]))?.direct).toBe(false)
+  })
+
+  it.each(EVERY)('%s: sweeping the aim over the body with the region held, never lost while the line is in the trunk or the head', (_name, skeleton) => {
+    for (const angles of [{}, CROUCHED]) {
+      const body = facing(skeleton, standing(skeleton, angles), 0.8)
+      const aim = pure.createRegionAim()
+      const lost: string[] = []
+      let inside = 0
+      const top = jointAt(body, 'head')[1] + 0.1
+      const bottom = jointAt(body, 'pelvis')[1]
+      for (let row = 0; row <= 60; row++) for (let k = 0; k <= 40; k++) {
+        const across = (row % 2 ? 1 : -1) * (k / 20 - 1) * 0.2
+        const line = lineTo([across, bottom + ((top - bottom) * row) / 60, 0.8])
+        const picked = aim.pick([body], line)!
+        if (!throughTrunk(body, line)) continue
+        inside++
+        if (!picked.direct) lost.push(`${across.toFixed(3)} ${row}: ${picked.region}`)
+      }
+      expect(inside).toBeGreaterThan(200)
+      expect(lost).toEqual([])
+    }
+  })
+
+  it('held on one of two bodies side by side, it still says whether the line is on the one picked', () => {
+    const left = facing(MAN, standing(MAN), 0.9, -0.3)
+    const right = facing(MAN, standing(MAN), 0.9, 0.3)
+    const aim = pure.createRegionAim()
+    for (let i = 0; i <= 400; i++) {
+      const line = lineTo([(i % 200 < 100 ? 1 : -1) * ((i % 100) / 50 - 1) * 0.45, 1.25, 0.9])
+      const picked = aim.pick([left, right], line)!
+      if (throughTrunk(picked.body, line)) expect(picked.direct, `${line.look[0]}`).toBe(true)
+    }
+  })
+})
+
+describe('the contact from the side', () => {
+  it('goes round the trunk with the blow, no jump from the front to the back, facing the blow', () => {
+    const posed = standing(MAN)
+    for (const region of ['chest', 'stomach', 'ribsL', 'ribsR', 'pelvis'] as const) {
+      let last: number[] | null = null
+      for (let i = 0; i <= 720; i++) {
+        const body = facing(MAN, posed, 0.8, 0, (i * Math.PI) / 360)
+        const picked = pickOf([body], lineTo([0, 1.2, 0.8], { regions: [region], max: 3 }))!
+        const at = local(body, picked.point)
+        // half a degree of turn is 7 mm at the blow's origin
+        if (last) expect(Math.hypot(at[0] - last[0]!, at[1] - last[1]!, at[2] - last[2]!), `${region} at ${i / 2} degrees`).toBeLessThan(0.02)
+        last = at
+        // the ribs of the far side cannot face it
+        const away = [0, 1, 2].map((c) => SHOULDER[c]! - picked.point[c]!)
+        const facesIt = (picked.normal[0]! * away[0]! + picked.normal[1]! * away[1]! + picked.normal[2]! * away[2]!) / Math.hypot(...away)
+        if (!region.startsWith('ribs')) expect(facesIt, `${region} at ${i / 2} degrees`).toBeGreaterThan(0.5)
+      }
+    }
+  })
+
+  it('from in front the stomach and the ribs are where the blows to the body already land', () => {
+    const body = facing(MAN, standing(MAN), 0.8)
+    const out = new Float64Array(6)
+    for (const [region, target, side] of [['stomach', 'stomach', 0], ['ribsL', 'ribs', 1], ['ribsR', 'ribs', -1]] as const) {
+      pure.bodyBlowPointOf(pure.interaction.bodyShellOf(MAN), body.posed, target, side, 0, out)
+      const at = world(body, out)
+      const { point } = pickOf([body], lineTo(at, { regions: [region] }))!
+      expect(Math.hypot(point[0]! - at[0], point[1]! - at[1], point[2]! - at[2]), region).toBeLessThan(0.03)
+    }
+  })
+})
+
+describe('a blow under way, and odd input', () => {
+  const posed = standing(MAN)
+  it('is followed on the same body and region by a second aim, out of the reach and with another body nearer', () => {
+    const other = facing(WOMAN, standing(WOMAN), 0.8, 0.35)
+    const started = pure.createRegionAim().pick([facing(MAN, posed, 0.9), other], lineTo(TARGETS.stomach(facing(MAN, posed, 0.9)), { max: 1 }))!
+    expect(started.region).toBe('stomach')
+    const { region } = started
+    const follow = pure.createRegionAim()
+    for (const ahead of [0.9, 1.15, 2.5, -1]) {
+      const now = facing(MAN, posed, ahead)
+      const picked = follow.pick([now], { eye: EYE, look: [0, 0, 1], origin: SHOULDER, yaw: 0, opening: 180, max: Infinity, regions: [region] })!
+      expect(picked.body).toBe(now)
+      expect(picked.region).toBe(region)
+      expect(picked.inReach).toBe(true)
+      expect(Math.abs(picked.point[2]! - ahead)).toBeLessThan(0.2)
+    }
+  })
+
+  it('no region taken, or a reach that is not a number: nobody', () => {
+    const body = facing(MAN, posed, 0.8)
+    const line = lineTo(TARGETS.chest(body))
+    expect(pickOf([body], { ...line, regions: [] })).toBeNull()
+    expect(pickOf([body], { ...line, max: NaN })).toBeNull()
+    expect(pickOf([body], { ...line, min: NaN })).toBeNull()
+    expect(pickOf([body], { ...line, look: [NaN, 0, 1] })?.direct ?? false).toBe(false)
+  })
+
+  it('two bodies drawn from the same pose are told apart by their id', () => {
+    const left = { ...facing(MAN, posed, 0.9, -0.35), id: 'left' }
+    const right = { ...facing(MAN, posed, 0.9, 0.35), id: 'right' }
+    for (const [first, x] of [[left, -0.35], [right, 0.35]] as const) for (const order of [[left, right], [right, left]]) {
+      const aim = pure.createRegionAim()
+      aim.pick(order, lineTo([x, 1.2, 0.9]))
+      for (let i = 0; i < 10; i++) expect(aim.pick(order, lineTo([i % 2 ? 0.005 : -0.005, 1.2, 0.9]))?.body).toBe(first)
+    }
+  })
+})
+
 describe('a crowd', () => {
   const posed = Array.from({ length: 300 }, () => standing(MAN))
   const crowd = posed.map((one, i) => facing(MAN, one, 4 + Math.floor(i / 20), (i % 20) - 10))
