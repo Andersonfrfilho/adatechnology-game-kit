@@ -748,7 +748,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       if (!loop) return
       const crowd = startOptions.pressed ? pressedCrowd({ seed: startOptions.seed ?? 1 }) : null
       const behaviour = crowd?.behaviour ?? options.behaviour
-      flow = createPedestrianFlow({ seed: startOptions.seed ?? 1, count, kinds, ...(behaviour ? { behaviour } : {}), ...(crowd ? { numbers: crowd.numbers } : {}), street: { centre, length, width }, physics: { loop } })
+      flow = createPedestrianFlow({ seed: startOptions.seed ?? 1, count, kinds, ...(behaviour ? { behaviour } : {}), ...(crowd ? { numbers: crowd.numbers } : {}), street: { centre, length, width }, physics: { loop }, hostLays: true })
       active = true
       clock = 0
       falls = 0

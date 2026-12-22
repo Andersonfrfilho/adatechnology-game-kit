@@ -220,6 +220,11 @@ const LIE_GRID = 0.01
  * to 1.5 m long and 1.7 to 0.36 m high. CHOSEN: 5 cm short at each end at most, under the 8 cm a walker may go into a body down (`tests/pedestrian-lying.test.ts`).
  */
 const CORPSE_TOLERANCE = 0.1
+/**
+ * How fast the ends of a body down's box go to where the host says they are (m/s). A host answers once a frame: with a slow frame the heels of a falling body come 25 to 30 cm further back at once,
+ * and a box made there passed over the middle of a player down on the floor and held it between two bodies (2026-12-22); going there it pushes it. CHOSEN: the fastest the heels of a fall go (0.13 m a step of 1/60 s): at 60 frames a second the box is where the body is drawn.
+ */
+const CORPSE_SPEED = 8
 const onGrid = (v: number): number => Math.round(v / LIE_GRID) * LIE_GRID
 const quantized = (footprint: LyingFootprint): LyingFootprint => ({ from: [onGrid(footprint.from[0]), onGrid(footprint.from[1])], to: [onGrid(footprint.to[0]), onGrid(footprint.to[1])], radius: footprint.radius, ...(footprint.height === undefined ? {} : { height: footprint.height }) })
 
@@ -361,6 +366,11 @@ export type PedestrianFlowOptions = {
   readonly blows?: BlowRules
   /** Called when a body complains (stops and complains, or complains walking on). */
   readonly onComplaint?: (complaint: PedestrianComplaint) => void
+  /**
+   * The host draws the falls and says where each body lies (`PedestrianFlow.lieAt`): a body that falls stays on its feet in the engine until the host's first answer for that fall, as it is still drawn.
+   * Without it the flow lays the body whole along its way at once, and with a slow frame the player stood in a box nobody saw, or went over a capsule already low (2026-12-22, a frame of 0.1 s).
+   */
+  readonly hostLays?: boolean
 }
 
 /** A blow landing on a body of the flow (`PedestrianFlow.strike`). */
@@ -592,6 +602,21 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   /** The half length and the height each body down's box was made with (`CORPSE_TOLERANCE`). */
   const corpseHalf = new Float64Array(agents.length)
   const corpseHeight = new Float64Array(agents.length)
+  /** Where each body down's box has its ends now (x z of the feet, x z of the head: `CORPSE_SPEED`). */
+  const corpseEnds = new Float64Array(agents.length * 4)
+  /** Moves the ends of body `i`'s box toward `footprint`; a box not made yet begins there. */
+  const followEnds = (i: number, footprint: LyingFootprint): void => {
+    const most = corpses[i] === null ? Infinity : CORPSE_SPEED * flowStep
+    for (let k = i * 4; k < i * 4 + 4; k += 2) {
+      const end = k === i * 4 ? footprint.from : footprint.to
+      const dx = end[0] - corpseEnds[k]!
+      const dz = end[1] - corpseEnds[k + 1]!
+      const d = Math.hypot(dx, dz)
+      const share = d > most ? most / d : 1
+      corpseEnds[k] = corpseEnds[k]! + dx * share
+      corpseEnds[k + 1] = corpseEnds[k + 1]! + dz * share
+    }
+  }
   const heightOf = (i: number): number => {
     const agent = agents[i]!
     if (agent.state !== 'fall' || risen[i]) return N.height
@@ -605,18 +630,22 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   }
   /** Where a body down's box is (made once, written each flow step: the engine copies it). */
   const place = { position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0, 1] as [number, number, number, number], half: 0, height: 0 }
-  const corpsePlace = (i: number, footprint: LyingFootprint): typeof place => {
+  const corpsePlace = (i: number): typeof place => {
     const height = heightOf(i)
-    const dx = footprint.to[0] - footprint.from[0]
-    const dz = footprint.to[1] - footprint.from[1]
+    const feetX = corpseEnds[i * 4]!
+    const feetZ = corpseEnds[i * 4 + 1]!
+    const headX = corpseEnds[i * 4 + 2]!
+    const headZ = corpseEnds[i * 4 + 3]!
+    const dx = headX - feetX
+    const dz = headZ - feetZ
     const length = Math.hypot(dx, dz)
     const ux = length > 1e-6 ? dx / length : 1
     const uz = length > 1e-6 ? dz / length : 0
     // the box's z along the footprint: a turn about the vertical
     const yaw = Math.atan2(ux, uz)
-    place.position[0] = (footprint.from[0] + footprint.to[0]) / 2
+    place.position[0] = (feetX + headX) / 2
     place.position[1] = floor + height / 2
-    place.position[2] = (footprint.from[1] + footprint.to[1]) / 2
+    place.position[2] = (feetZ + headZ) / 2
     place.rotation[1] = Math.sin(yaw / 2)
     place.rotation[3] = Math.cos(yaw / 2)
     place.half = length / 2
@@ -644,7 +673,8 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       footprintPointsInto(footprint, N.lyingLook, lookPoints[i]!)
       // its capsule goes low as the box takes its place (after it, the box would be in the capsule's way)
       if (!setLow(i, true)) continue
-      corpsePlace(i, footprint)
+      followEnds(i, footprint)
+      corpsePlace(i)
       if (Math.abs(place.half - corpseHalf[i]!) * 2 > CORPSE_TOLERANCE || Math.abs(place.height - corpseHeight[i]!) > CORPSE_TOLERANCE) dropCorpse(i)
       const body = corpses[i]
       if (body === null || body === undefined) {
@@ -757,7 +787,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       fallWay[agent.id * 2] = kick > 1e-9 ? reaction.kick[0] / kick : Math.sin(agent.yaw)
       fallWay[agent.id * 2 + 1] = kick > 1e-9 ? reaction.kick[1] / kick : Math.cos(agent.yaw)
       lieGiven[agent.id] = null
-      risen[agent.id] = 0
+      risen[agent.id] = options.hostLays === true ? 1 : 0
       fallCount[agent.id] = fallCount[agent.id]! + 1
       agent.vx = 0
       agent.vz = 0
@@ -1305,7 +1335,10 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       if (footprint === 'standing') {
         risen[id] = 1
         dropCorpse(id)
-      } else lieGiven[id] = footprint && quantized(footprint)
+      } else {
+        lieGiven[id] = footprint && quantized(footprint)
+        risen[id] = 0
+      }
     },
     footprintOf,
     heightOf,

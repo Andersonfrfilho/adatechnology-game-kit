@@ -42,7 +42,7 @@ const prints = []
 const run = (fn, arg) => tab.evaluate(fn, arg)
 /** @param {string} file @param {string} note @param {unknown} [numbers] */
 const shot = async (file, note, numbers) => {
-  await tab.screenshot({ path: join(out, file) })
+  await tab.screenshot({ path: join(out, file), timeout: 180000 })
   prints.push({ file, note, numbers })
   console.log(`multidao-quedas: ${file} — ${note}${numbers ? ` ${JSON.stringify(numbers)}` : ''}`)
 }
@@ -76,6 +76,11 @@ const until = (test, arg, timeout = 60000) =>
     [test.toString(), arg],
     { timeout, polling: 'raf' },
   )
+/** Waits `seconds` of the street's own time (a slow page runs the room in slow motion). @param {number} seconds */
+const streetTime = async (seconds) => {
+  const from = await run(() => /** @type {any} */ (window).__mannequin.street.flow.time)
+  await tab.waitForFunction((/** @type {number} */ t) => /** @type {any} */ (window).__mannequin.street.flow.time >= t, from + seconds, { timeout: 180000, polling: 'raf' })
+}
 const stats = () => run(() => /** @type {any} */ (window).__mannequin.street.stats)
 /** @param {number} id */
 const walker = (id) => run((i) => /** @type {any} */ (window).__mannequin.street.walker(i), id)
@@ -161,11 +166,11 @@ const runAt = async (stage) => {
   const key = stage.backwards ? 'KeyS' : 'KeyW'
   await tab.keyboard.down('ShiftLeft')
   await tab.keyboard.down(key)
-  const reached = await tab.waitForFunction((/** @type {number} */ n) => /** @type {any} */ (window).__mannequin.street.stats.flow.playerBumps > n, before, { timeout: 20000, polling: 'raf' }).then(() => true).catch(() => false)
+  const reached = await tab.waitForFunction((/** @type {number} */ n) => /** @type {any} */ (window).__mannequin.street.stats.flow.playerBumps > n, before, { timeout: 120000, polling: 'raf' }).then(() => true).catch(() => false)
   await tab.keyboard.up(key)
   await tab.keyboard.up('ShiftLeft')
   await run(() => void (/** @type {any} */ (window).__chase = null))
-  await tab.waitForTimeout(1500)
+  await streetTime(1)
   const seen = await run(() => {
     const w = /** @type {any} */ (window)
     const hit = w.__mannequin.street.stats.bumps.filter((/** @type {any} */ b) => b.b === 'player').pop()
@@ -338,125 +343,171 @@ try {
   }
 
   if (phases.has('turn')) {
-    // ---- "pisca e teletransporta": felled by a runner into its back it falls prone; each frame from the last lying to the getting up
-    /** @type {Record<string, unknown>} */
-    const turns = {}
-    for (const mode of /** @type {const} */ (['third', 'first'])) {
-      const tag = mode === 'first' ? '1a' : '3a'
-      await camera(mode)
-      let id = -1
-      for (let attempt = 0; attempt < 8 && id < 0; attempt++) {
-        await runAt({ toward: false, distracted: true, offset: 0.03 * attempt, seed: 41 + attempt })
-        id = await run(() => /** @type {any} */ (window).__mannequin.street.flow.agents.findIndex((/** @type {any} */ a) => /** @type {any} */ (window).__mannequin.street.walker(a.id).down?.startsWith('shove_fall_prone')))
-        if (id < 0) await run(() => /** @type {any} */ (window).__mannequin.street.stop())
-      }
-      if (id < 0) {
-        console.log(`multidao-quedas: no walker fell prone in ${mode} person`)
-        continue
-      }
-      const one = await walker(id)
-      if (mode === 'third') await run(([x, z]) => /** @type {any} */ (window).__testRoom.setDebugCamera({ position: [x + 3, 1.3, z], target: [x, 0.4, z], fov: 55 }), [one.pelvis[0], one.pelvis[2]])
-      else await run(([x, z]) => { const room = /** @type {any} */ (window).__testRoom; const p = room.playerPosition; room.look([p[0], p[1], p[2]], [x, 0.2, z]) }, [one.pelvis[0], one.pelvis[2]])
-      // the pelvis every frame from here to its feet, the room held at the first frame of the getting up
-      await run((i) => {
-        const w = /** @type {any} */ (window)
-        w.__turn = { trace: [], leap: 0, at: '' }
-        const s = w.__mannequin.street
-        const go = () => {
-          const now = s.walker(i)
-          if (!now) return
-          const last = w.__turn.last
-          const d = last ? Math.hypot(now.pelvis[0] - last[0], now.pelvis[2] - last[1]) : 0
-          if (d > w.__turn.leap) Object.assign(w.__turn, { leap: d, at: now.down ?? now.state })
-          w.__turn.last = [now.pelvis[0], now.pelvis[2]]
-          if (now.down) requestAnimationFrame(go)
-          else w.__turn.done = true
-        }
-        go()
-      }, id)
-      await until((w, i) => w.__mannequin.street.walker(i).down?.endsWith(':lie'), id, 20000)
-      await shot(`06-virada-${tag}-0-deitado.png`, `a walker lying after a push from behind, ${mode} person`, { pelvis: (await walker(id)).pelvis })
-      await resume()
-      await until((w, i) => w.__mannequin.street.walker(i).down?.endsWith(':rise'), id, 20000)
-      for (let k = 1; k <= 4; k++) {
-        const seen = await walker(id)
-        await shot(`06-virada-${tag}-${k}.png`, `getting up, frame ${k}, ${mode} person`, { pelvis: seen.pelvis, down: seen.down })
-        await run(() => new Promise((resolve) => { const room = /** @type {any} */ (window).__testRoom; room.resume(); requestAnimationFrame(() => requestAnimationFrame(() => { room.pause(); resolve(undefined) })) }))
-      }
-      await resume()
-      await tab.waitForTimeout(1200)
-      await pause()
-      await shot(`06-virada-${tag}-5-meio.png`, `half way up, ${mode} person`)
-      await resume()
-      await tab.waitForFunction(() => /** @type {any} */ (window).__turn.done, null, { timeout: 30000, polling: 'raf' })
-      const turn = await run(() => ({ leapCm: +(/** @type {any} */ (window).__turn.leap * 100).toFixed(2), at: /** @type {any} */ (window).__turn.at }))
-      turns[tag] = turn
-      console.log(`multidao-quedas: turn ${tag} ${JSON.stringify(turn)}`)
-      await clearDebug()
-      await run(() => /** @type {any} */ (window).__mannequin.street.stop())
+    // ---- "pisca e teletransporta": felled by a runner into its back it falls prone; each frame from the last lying to the getting up, the same fall from the side and from the player's eyes
+    await camera('third')
+    let id = -1
+    for (let attempt = 0; attempt < 8 && id < 0; attempt++) {
+      const ran = /** @type {any} */ (await runAt({ toward: false, distracted: true, offset: 0.03 * attempt, seed: 41 + attempt }))
+      id = await run(() => /** @type {any} */ (window).__mannequin.street.flow.agents.findIndex((/** @type {any} */ a) => /** @type {any} */ (window).__mannequin.street.walker(a.id).down?.match(/^shove_fall_prone:(fall|lie)/)))
+      console.log(`multidao-quedas: turn attempt ${attempt} ${JSON.stringify({ reached: ran.reached, kinds: ran.hit?.kinds, id })}`)
+      if (id < 0) await run(() => /** @type {any} */ (window).__mannequin.street.stop())
     }
-    report.turn = turns
+    if (id < 0) throw new Error('turn: no walker fell prone: nothing was measured')
+    await pause()
+    // the pelvis every frame from here to its feet
+    await run((i) => {
+      const w = /** @type {any} */ (window)
+      w.__turn = { leap: 0, at: '' }
+      const s = w.__mannequin.street
+      const go = () => {
+        const now = s.walker(i)
+        if (!now) return
+        const last = w.__turn.last
+        const d = last ? Math.hypot(now.pelvis[0] - last[0], now.pelvis[2] - last[1]) : 0
+        if (d > w.__turn.leap) Object.assign(w.__turn, { leap: d, at: now.down ?? now.state })
+        w.__turn.last = [now.pelvis[0], now.pelvis[2]]
+        if (now.down) requestAnimationFrame(go)
+        else w.__turn.done = true
+      }
+      go()
+    }, id)
+    const first = await walker(id)
+    const [bx, , bz] = first.pelvis
+    const eyes = await run(() => [.../** @type {any} */ (window).__testRoom.playerPosition])
+    /** The room held: the frame from the side, then from the player's eyes. @param {string} tag @param {string} note */
+    const both = async (tag, note) => {
+      const seen = await walker(id)
+      const numbers = { pelvis: seen.pelvis.map((/** @type {number} */ v) => +v.toFixed(4)), down: seen.down }
+      await debugCamera([bx + 3, 1.3, bz], [bx, 0.4, bz])
+      await shot(`06-virada-3a-${tag}.png`, `${note}, from the side`, numbers)
+      await debugCamera(/** @type {[number, number, number]} */ (eyes), [bx, 0.2, bz], 75)
+      await shot(`06-virada-1a-${tag}.png`, `${note}, from the player's eyes`, numbers)
+      await clearDebug()
+    }
+    await camera('first')
+    await resume()
+    await until((w, i) => w.__mannequin.street.walker(i).down?.endsWith(':lie'), id, 180000)
+    await both('0-deitado', 'a walker lying after a push from behind')
+    await resume()
+    await until((w, i) => w.__mannequin.street.walker(i).down?.endsWith(':rise'), id, 180000)
+    for (let k = 1; k <= 4; k++) {
+      await both(String(k), `getting up, print ${k}`)
+      await run(() => new Promise((resolve) => { const room = /** @type {any} */ (window).__testRoom; room.resume(); requestAnimationFrame(() => requestAnimationFrame(() => { room.pause(); resolve(undefined) })) }))
+    }
+    await resume()
+    await streetTime(1.2)
+    await pause()
+    await both('5-meio', 'half way up')
+    await resume()
+    await tab.waitForFunction(() => /** @type {any} */ (window).__turn.done, null, { timeout: 300000, polling: 'raf' })
+    report.turn = await run(() => ({ leapCm: +(/** @type {any} */ (window).__turn.leap * 100).toFixed(2), at: /** @type {any} */ (window).__turn.at }))
+    console.log(`multidao-quedas: turn ${JSON.stringify(report.turn)}`)
+    await run(() => /** @type {any} */ (window).__mannequin.street.stop())
+    await camera('third')
   }
 
   if (phases.has('jump')) {
     // ---- "pulei na multidão espremida e atravessei": running and jumping into the pressed crowd, seen from the side
-    await camera('third')
-    await run(([x, z]) => {
-      const w = /** @type {any} */ (window)
-      w.__testRoom.bench('mannequin_area').set('street', 'dense')
-      w.__mannequin.street.start(36, { seed: 1, centre: [x, z], pressed: true })
-      w.__testRoom.look([x, 1.6, z - 4.5], [x, 1.4, z])
-    }, CENTRE)
-    await run(() => /** @type {any} */ (window).__mannequin.street.ready())
-    await run(([x, z]) => /** @type {any} */ (window).__testRoom.setDebugCamera({ position: [x + 5, 2, z - 1], target: [x, 0.8, z - 0.8], fov: 55 }), CENTRE)
-    await run(() => {
-      const w = /** @type {any} */ (window)
-      w.__inside = { frames: 0, seen: 0, highest: 0, first: null }
-      const s = w.__mannequin.street
-      const go = () => {
-        if (!s.active) return
-        const p = w.__testRoom.playerPosition
-        const feet = p[1] - 1.6
-        w.__inside.seen++
-        w.__inside.highest = Math.max(w.__inside.highest, feet)
-        for (const agent of s.flow.agents) {
-          const drawn = s.walker(agent.id)
-          const floor = drawn.down ? s.flow.footprintOf(agent.id) : null
-          let near = Math.hypot(drawn.x - p[0], drawn.z - p[2])
-          if (floor) {
-            const [ax, az] = floor.from
-            const bx = floor.to[0] - ax
-            const bz = floor.to[1] - az
-            const t = Math.max(0, Math.min(1, ((p[0] - ax) * bx + (p[2] - az) * bz) / (bx * bx + bz * bz || 1)))
-            near = Math.hypot(p[0] - ax - bx * t, p[2] - az - bz * t)
-          }
-          if (near < 0.25 && feet < (floor?.height ?? 1.7) - 0.2) {
-            w.__inside.frames++
-            w.__inside.first ??= { down: drawn.down, state: drawn.state, feet: +feet.toFixed(2), height: floor?.height ?? 1.7, near: +near.toFixed(2) }
+    /** @type {Record<string, any>} */
+    const jumps = {}
+    for (const mode of /** @type {const} */ (['third', 'first'])) {
+      const tag = mode === 'first' ? '1a' : '3a'
+      // the play mode afresh: a player thrown down before stays lying until it is told to get up
+      await run(async () => {
+        const play = /** @type {any} */ (window).__mannequin.play
+        play.exit()
+        play.enter(undefined, { crowd: false })
+        await play.ready()
+      })
+      await camera(mode)
+      await run(([x, z]) => {
+        const w = /** @type {any} */ (window)
+        w.__testRoom.bench('mannequin_area').set('street', 'dense')
+        w.__mannequin.street.start(36, { seed: 1, centre: [x, z], pressed: true })
+        w.__testRoom.look([x, 1.6, z - 3.8], [x, 1.4, z])
+      }, CENTRE)
+      await run(() => /** @type {any} */ (window).__mannequin.street.ready())
+      await run(() => {
+        const w = /** @type {any} */ (window)
+        const start = w.__testRoom.playerPosition[1]
+        w.__inside = { frames: 0, closest: Infinity, nearest: Infinity, longest: 0, seen: 0, highest: 0, first: null, last: null }
+        const s = w.__mannequin.street
+        let time = -1
+        /** Since when each body has the player in it (s of the street). @type {Map<number, number>} */
+        const since = new Map()
+        const go = () => {
+          if (!s.active) return
+          requestAnimationFrame(go)
+          // a frame of the room, not of the screen: held for a print, it draws the same one again and again
+          if (s.flow.time === time) return
+          time = s.flow.time
+          const p = w.__testRoom.playerPosition
+          const feet = p[1] - start
+          // the player's axis over its feet: standing, or down (a ball on the floor)
+          const top = w.__mannequin.play.playerDown === null ? 1.5 : 0.3
+          w.__inside.seen++
+          w.__inside.highest = Math.max(w.__inside.highest, feet)
+          for (const agent of s.flow.agents) {
+            const drawn = s.walker(agent.id)
+            const floor = drawn.down ? s.flow.footprintOf(agent.id) : null
+            const height = floor?.height ?? 1.7
+            const from = floor?.from ?? [drawn.x, drawn.z]
+            const to = floor?.to ?? from
+            // how far the player's axis is from the body as drawn: from its feet on the floor to its head, `height` up
+            let gap = Infinity
+            for (let k = 0; k <= 40; k++) {
+              const x = from[0] + ((to[0] - from[0]) * k) / 40 - p[0]
+              const z = from[1] + ((to[1] - from[1]) * k) / 40 - p[2]
+              const y = (height * k) / 40
+              gap = Math.min(gap, Math.hypot(x, z, Math.max(feet + 0.3 - y, 0, y - feet - top)))
+              w.__inside.nearest = Math.min(w.__inside.nearest, Math.hypot(x, z))
+            }
+            w.__inside.closest = Math.min(w.__inside.closest, gap)
+            if (gap >= 0.25) since.delete(agent.id)
+            else {
+              if (!since.has(agent.id)) since.set(agent.id, time)
+              w.__inside.longest = Math.max(w.__inside.longest, time - (since.get(agent.id) ?? time))
+              w.__inside.frames++
+              const now = { time: +time.toFixed(2), id: agent.id, down: drawn.down, state: drawn.state, player: w.__mannequin.play.playerDown, feet: +feet.toFixed(2), height: +height.toFixed(2), gap: +gap.toFixed(2) }
+              w.__inside.first ??= now
+              w.__inside.last = now
+            }
           }
         }
-        requestAnimationFrame(go)
+        go()
+      })
+      // running with the jump held (it jumps again as it lands); a pause lets the keys go, so they are pressed again after each print
+      const keys = ['ShiftLeft', 'KeyW', 'Space']
+      const press = async () => { for (const key of keys) { await tab.keyboard.up(key); await tab.keyboard.down(key) } }
+      await press()
+      for (let k = 1; k <= 6; k++) {
+        // the first print as it reaches the crowd, the others a third of a second of it apart
+        if (k === 1) await tab.waitForFunction(() => /** @type {any} */ (window).__inside.nearest < 0.9, null, { timeout: 30000, polling: 'raf' }).catch(() => undefined)
+        else await streetTime(0.25)
+        await pause()
+        const numbers = await run(() => ({ .../** @type {any} */ (window).__inside }))
+        if (mode === 'first') await shot(`07-pulo-1a-${k}.png`, `the player jumping into the pressed crowd, first person (${k})`, numbers)
+        else {
+          // from the side with the room held only: with the debug camera on the room does not read the keys
+          await debugCamera([CENTRE[0] + 5, 2, CENTRE[1] - 1], [CENTRE[0], 0.8, CENTRE[1] - 0.8])
+          await shot(`07-pulo-3a-${k}.png`, `the player jumping into the pressed crowd, from the side (${k})`, numbers)
+          await clearDebug()
+        }
+        await resume()
+        await press()
       }
-      go()
-    })
-    await tab.keyboard.down('ShiftLeft')
-    await tab.keyboard.down('KeyW')
-    for (let k = 1; k <= 6; k++) {
-      await tab.waitForTimeout(k === 1 ? 350 : 250)
-      await tab.keyboard.down('Space')
-      await tab.waitForTimeout(150)
-      await tab.keyboard.up('Space')
-      await pause()
-      await shot(`07-pulo-na-multidao-${k}.png`, `the player jumping into the pressed crowd, from the side (${k})`, await run(() => /** @type {any} */ (window).__inside))
-      await resume()
+      await streetTime(4)
+      for (const key of keys) await tab.keyboard.up(key)
+      jumps[tag] = await run(() => ({ .../** @type {any} */ (window).__inside, falls: /** @type {any} */ (window).__mannequin.street.stats.flow.falls, bumps: /** @type {any} */ (window).__mannequin.street.stats.flow.playerBumps }))
+      console.log(`multidao-quedas: jump ${tag} ${JSON.stringify(jumps[tag])}`)
+      await run(() => /** @type {any} */ (window).__mannequin.street.stop())
+      await tab.waitForFunction(() => /** @type {any} */ (window).__mannequin.play.playerDown === null, null, { timeout: 30000, polling: 'raf' }).catch(() => undefined)
+      if (!(jumps[tag].highest > 0.3)) throw new Error(`jump ${tag}: the player never left the floor (${jumps[tag].highest} m): nothing was measured`)
+      if (!(jumps[tag].bumps > 0)) throw new Error(`jump ${tag}: the player never reached the crowd: nothing was measured`)
+      // at the ten to twenty frames a second of this page the heels of a falling body touch the player for a frame or two before the box pushes it; staying inside is the defect
+      if (jumps[tag].longest > 0.2) throw new Error(`jump ${tag}: ${jumps[tag].longest.toFixed(2)} s inside a drawn body (${jumps[tag].frames} frames)`)
     }
-    await tab.keyboard.up('KeyW')
-    await tab.keyboard.up('ShiftLeft')
-    await tab.waitForTimeout(3000)
-    report.jump = await run(() => /** @type {any} */ (window).__inside)
-    console.log(`multidao-quedas: jump ${JSON.stringify(report.jump)}`)
-    await clearDebug()
-    await run(() => /** @type {any} */ (window).__mannequin.street.stop())
+    report.jump = jumps
   }
 
   if (phases.has('surprise')) {
