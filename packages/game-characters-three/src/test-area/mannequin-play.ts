@@ -2232,12 +2232,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     shoveCount.byNpc++
     return true
   }
-  /** A body doing something of its own now (a blow, a kick, one taken, down, stumbling, shoving, reacting, turning): it does not start a shove, nor take a bump. */
-  const npcBusy = (other: Other, npc: Npc): boolean =>
-    npc.attack !== null || npc.kick !== null || npc.hurt !== null || npc.kicked !== null || npc.down !== null || npc.shoved !== null || npc.shoving !== null || reactions.has(other) || npc.turn !== null
-  /** Busy for a bump: as `npcBusy`, but a body turning on its feet (a slow turn, a pivot) still takes one and the bump ends the turn (`bumpNpc`): it turns as it notices a player running up from behind. */
+  /** Busy for a bump: a body doing something of its own now (a blow, a kick, one taken, down, stumbling, shoving, reacting). One turning on its feet still takes a bump, which ends the turn (`bumpNpc`): it turns as it notices a player running up from behind. */
   const npcBumpBusy = (other: Other, npc: Npc): boolean =>
     npc.attack !== null || npc.kick !== null || npc.hurt !== null || npc.kicked !== null || npc.down !== null || npc.shoved !== null || npc.shoving !== null || reactions.has(other)
+  /** Busy for all else: as `npcBumpBusy`, or turning on its feet; it does not start a shove. */
+  const npcBusy = (other: Other, npc: Npc): boolean => npcBumpBusy(other, npc) || npc.turn !== null
   /** A body in the fight weighs a shove at the player pressed against it, once every `SHOVE_EVERY` s (`pure.npcWantsShove`). */
   const weighShove = (other: Other, npc: Npc, near: number, err: number): void => {
     if (clock < npc.shoveNext) return
