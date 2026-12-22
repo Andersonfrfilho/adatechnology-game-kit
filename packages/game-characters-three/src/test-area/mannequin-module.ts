@@ -187,6 +187,12 @@ export type MannequinTestModule = TestableModule & {
  * neighbour's, and the stage stands in front of the row at the distance of the row's farthest reach plus its own: stage and row never share space. The reading layers are the
  * bench's layers. Everything drawn comes from the pure skeleton.
  */
+/**
+ * One skeleton per body, made once for the page: the keys solved for a body (its ground and kick clips) are cached on its skeleton, so the stage, the row and the pair share
+ * them, and so does the area made again (opened in another room, or its module made anew): the 28 ground clips of the bodies about took 40 s to solve again on every opening.
+ */
+const SKELETONS = new Map<string, pure.Skeleton>()
+
 export function createMannequinTestModule(options: MannequinTestOptions = {}): MannequinTestModule {
   let MANNEQUIN_ROW = mannequinRowOf(options.child)
   const text = TEXT[(options.locale ?? 'pt-BR') as keyof typeof TEXT] ?? TEXT['pt-BR']
@@ -262,8 +268,6 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   /** The pair faces across x (seen side on from the front camera); `turn` turns the pair about the stage's centre on top of it. */
   const PAIR_YAW = Math.PI / 2
   let gridStatus = ''
-  /** One skeleton per body, made once: the keys solved for a body (its ground clips) are cached on its skeleton, so the stage, the row and the pair share them. */
-  const SKELETONS = new Map<string, pure.Skeleton>()
   const skeletonOfBody = (body: MannequinBody): pure.Skeleton => {
     const key = JSON.stringify(body)
     let made = SKELETONS.get(key)

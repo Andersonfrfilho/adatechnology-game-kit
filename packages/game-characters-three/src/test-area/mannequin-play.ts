@@ -451,6 +451,11 @@ const FIST_TOLERANCE = 0.03
 /** Stagings kept (the oldest goes first). */
 const STAGED_KEPT = 128
 /**
+ * The keys of the stagings solved in this page, by what they are solved from (the action's ref and the bodies' measures, which make the skeletons): a play made again (the
+ * area opened in another room, or its module made anew) takes them from here instead of solving its 46 stagings again (34 s on the main thread). The oldest goes first.
+ */
+const SOLVED_STAGINGS = new Map<string, pure.interaction.StagedKeys>()
+/**
  * Kicks (owner, 2026-12-19: "chutes, com as duas pernas"; the clips and their measures: `pure.kickAnimationOf`). The player's guard is orthodox (left lead) unless it is left-handed (Shift+H, southpaw): K kicks with the rear leg, Alt+K with
  * the lead leg. Declared: a second K within `KICK_DOUBLE` s, before the first kick's contact, turns the front kick into the side kick; a striking point within `KICK_TOLERANCE` of its target lands (a
  * foot is a wider striker than a fist); a body reaches `KICK_REACH_EXTRA` past its kick's contact point; a kick taken pushes the body over `PUSH_SECONDS`; a swept body falls and gets up by the generic fall
@@ -798,12 +803,17 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         if (asked.has(key) || stagedCache.has(key)) return
         asked.add(key)
         const interaction = action.interactionOf(skill, defence, leads)
+        const measures = skeletons.map((skeleton) => skeleton.measures)
+        const solvedKey = JSON.stringify([ref, measures])
+        const solved = SOLVED_STAGINGS.get(solvedKey)
         options.solve(
           pure.stageInteractionKind,
-          { interaction: ref, measures: skeletons.map((skeleton) => skeleton.measures) },
-          () => pure.interaction.stagedKeysOf(pure.interaction.stageInteraction(interaction, skeletons)),
+          { interaction: ref, measures },
+          () => solved ?? pure.interaction.stagedKeysOf(pure.interaction.stageInteraction(interaction, skeletons)),
           () => active,
           (keys) => {
+            SOLVED_STAGINGS.set(solvedKey, keys)
+            if (SOLVED_STAGINGS.size > STAGED_KEPT) SOLVED_STAGINGS.delete(SOLVED_STAGINGS.keys().next().value!)
             stagedCache.set(key, pure.interaction.stagedInteractionOf(interaction, skeletons, keys))
             if (stagedCache.size > STAGED_KEPT) stagedCache.delete(stagedCache.keys().next().value!)
             then()
