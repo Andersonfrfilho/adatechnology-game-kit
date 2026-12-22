@@ -23,8 +23,8 @@ import { createSlipLayer, slipSideOf } from './mannequin-slip'
 import type { Slip, SlipLayer } from './mannequin-slip'
 import type { BoutBody, BoutView, MannequinBout } from './mannequin-bout'
 import { createVitalsHud } from './mannequin-vitals-hud'
-import { groundKickAimWorldOf, groundKickChoiceOf, groundKickedOf, stepGroundKicked } from './mannequin-ground-kick'
-import type { GroundKicked, LyingBody } from './mannequin-ground-kick'
+import { groundKickAimWorldOf, groundKickChoiceOf, groundKickResultOf, lyingOf, stepGroundKicked } from './mannequin-ground-kick'
+import type { GroundKicked } from './mannequin-ground-kick'
 import { createRoomBumper } from './mannequin-room-bump'
 import type { VitalsCard, VitalsHud } from './mannequin-vitals-hud'
 import type { MannequinBody } from './mannequin-bodies'
@@ -276,7 +276,7 @@ export type MannequinPlay = {
      * Kicks at a body on the floor (owner, 2026-12-21: "chutar quem está no chão"): thrown, landed, stopped short; the last one landed: the kick, the region, how far the foot stopped from
      * the point it was aimed at on the body (metres) and the health it took (`mannequin-ground-kick.ts`).
      */
-    readonly groundKicks: { readonly thrown: number; readonly landed: number; readonly missed: number; readonly last: GroundKickLanded | null }
+    readonly groundKicks: { readonly thrown: number; readonly landed: number; readonly missed: number; /** kicks that moved a body knocked out already (no damage) */ readonly unconscious: number; readonly last: GroundKickLanded | null }
     /** The bodies about the player knocked out, and the times they knocked the player out (`createFightVitals`). */
     readonly knockouts: number
     readonly playerKnockouts: number
@@ -759,7 +759,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let playerKickStarted = -1
   /** The player's kick at a body on the floor playing (`mannequin-ground-kick.ts`), its counts and the last one landed. */
   let groundKick: { readonly id: string; readonly other: Other; readonly region: pure.GroundKickRegion; readonly kind: 'low' | 'stomp' } | null = null
-  const groundKickCount = { thrown: 0, landed: 0, missed: 0 }
+  const groundKickCount = { thrown: 0, landed: 0, missed: 0, unconscious: 0 }
   let lastGroundKick: GroundKickLanded | null = null
   let playerKick: { readonly id: string; readonly kind: pure.KickKind; readonly leg: 'L' | 'R'; readonly target: pure.KickTarget; readonly n: number; readonly other: Other | null; readonly side: number } | null = null
   const seeded = seededRoll(0x9e3779b9)
@@ -1448,29 +1448,27 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     kickTaken(other, thrown)
   }
-  /** A body of the room as it lies on the floor (down, lying or falling), or null on its feet. */
-  const lyingOf = (other: Other): LyingBody | null => {
-    const phase = other.npc?.down?.phase
-    return phase === 'lie' || phase === 'fall' ? { skeleton: other.skeleton, posed: other.posed, x: other.place.x, z: other.place.z, yaw: other.place.yaw } : null
-  }
-  /** The player's kick at a body on the floor at its contact: stopped short (the foot `KICK_TOLERANCE` off the point on the body), or taken: the region's damage, the reaction and the push.
-   * The damage is the one every blow of the room takes (`FightVitals.take`, zone head or ribs, force `KICK_FORCE[kind]`): `game-characters`' damage module (`damage/`) resolves bullets, blades and blasts on a
-   * body state and has no table for a blunt kick or a stomp, so no second rule is made; the zone health and the forces are chosen there (no source opened gives them), not measured. */
+  /** The player's kick at a body on the floor at its contact (`groundKickResultOf`): stopped short, or taken: the damage, the reaction and the push; a knockout lays the body out (it wakes when it gets up). */
   const groundKickHit = (kick: NonNullable<typeof groundKick>): void => {
     const me = avatar
     const npc = kick.other.npc
-    const lying = lyingOf(kick.other)
     const short = me?.aimed?.id === kick.id ? me.aimed.shortBy : 0
-    if (!me || !npc || !lying || short > KICK_TOLERANCE) {
+    const player = playerPlace()
+    const result = !me || !npc ? null : groundKickResultOf({ vitals: npc.vitals, region: kick.region, force: forceOf(kick.id), lying: lyingOf(kick.other), short, tolerance: KICK_TOLERANCE, x: player.x, z: player.z })
+    if (!npc || result?.outcome !== 'taken') {
       groundKickCount.missed++
       return
     }
     fightAt = clock
-    const player = playerPlace()
-    const taken = npc.vitals.take({ zone: kick.region === 'head' ? 'head' : 'ribs', force: forceOf(kick.id), blocked: false })
-    npc.groundKicked = groundKickedOf(kick.region, lying, player.x, player.z)
-    groundKickCount.landed++
-    lastGroundKick = { kind: kick.kind, region: kick.region, short, damage: taken.damage, body: kick.other.body.id }
+    npc.groundKicked = result.kicked
+    if (result.unconscious) groundKickCount.unconscious++
+    else groundKickCount.landed++
+    if (result.knockout && npc.down) {
+      knockouts++
+      // the sweep's fall becomes a knockout's: the lids shut, and `vitals.wake()` at the end of its rise
+      npc.down = { ...npc.down, plan: { ...npc.down.plan, request: { ...npc.down.plan.request, cause: 'knockout' } } }
+    }
+    lastGroundKick = { kind: kick.kind, region: kick.region, short, damage: result.damage, body: kick.other.body.id }
   }
   /** A kick landed on `other`: pushed back and folded, bent over the ribs, the leg giving; a sweep trips it, or it falls to the floor and gets up (`pure.sweepOutcomeOf`). */
   const kickTaken = (other: Other, thrown: NonNullable<typeof playerKick>): void => {
@@ -1602,8 +1600,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const c = Math.cos(other.place.yaw)
       const s = Math.sin(other.place.yaw)
       other.place = { ...other.place, x: other.place.x + x * c + z * s, z: other.place.z - x * s + z * c }
-      if (down.plan.request.cause === 'knockout') npc.vitals.wake()
+      if (down.plan.request.cause === 'knockout' || npc.vitals.state.knockedOut) npc.vitals.wake()
       npc.down = null
+      npc.groundKicked = null
       npc.wary = WARY_FOR
       npc.armedUntil = clock + 3
       keepApart(other)
@@ -1838,8 +1837,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (npc.down) {
       if (npc.groundKicked) {
         const place = { x: other.place.x, z: other.place.z }
-        if (!stepGroundKicked(npc.groundKicked, place, dt)) npc.groundKicked = null
+        const going = stepGroundKicked(npc.groundKicked, place, dt)
+        if (!going) npc.groundKicked = null
         other.place = { ...other.place, x: place.x, z: place.z }
+        if (!going) keepApart(other)
       }
       stepDown(other, npc, npc.down, dt)
       npc.fight?.step(dt, false)
@@ -3594,6 +3595,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const step = (dt: number): void => {
     if (!active) return
     clock += dt
+    // a ground kick whose strike ended or was cut (another blow, a stumble) is over
+    if (groundKick && avatar?.fight.strike !== groundKick.id) groundKick = null
     queue.shift()?.()
     const player = playerPlace()
     playerEyeY = avatar ? avatar.eye((eyeVector ??= new THREE.Vector3())).y : 1.6

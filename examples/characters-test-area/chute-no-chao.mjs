@@ -166,11 +166,8 @@ try {
   await tab.waitForTimeout(800)
   await placePlayer()
   await tab.waitForTimeout(800)
-  /** @type {string[]} */
-  const log = []
-  // the two kicks: looking at the part from that far, the kick and the region it must be
-  for (const [joint, at, kind, region] of /** @type {const} */ ([['thoracic', 0.4, 'stomp', 'ribs'], ['head', 0.7, 'low', 'head']])) {
-    // swept down: the luck set to fall, real time until he lies (a sweep that only trips him is thrown again, up to three times)
+  /** The old man swept down until he lies (the luck set to fall; a sweep that only trips him is thrown again, up to three times). @param {string} before what it is for, in the error */
+  const sweepDown = async (before) => {
     let lying = false
     for (let tries = 0; tries < 3 && !lying; tries++) {
       await placePlayer()
@@ -179,7 +176,13 @@ try {
       if (!(await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.kick('sweep')))) continue
       lying = await tab.waitForFunction((/** @type {string} */ id) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.npcOf(id)?.kick.down === 'lie', TARGET, { timeout: 30000, polling: 'raf' }).then(() => true, () => false)
     }
-    if (!lying) throw new Error(`${TARGET} was not swept down before the ${kind}`)
+    if (!lying) throw new Error(`${TARGET} was not swept down before ${before}`)
+  }
+  /** @type {string[]} */
+  const log = []
+  // the two kicks: looking at the part from that far, the kick and the region it must be
+  for (const [joint, at, kind, region] of /** @type {const} */ ([['thoracic', 0.4, 'stomp', 'ribs'], ['head', 0.7, 'low', 'head']])) {
+    await sweepDown(`the ${kind}`)
     await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.pause())
     // the player `at` m from the part, on the side it stands, looking at it
     await run((/** @type {[string, string, number]} */ [id, part, far]) => {
@@ -236,6 +239,52 @@ try {
     }
     await tab.waitForTimeout(1500)
   }
+  // first person, looking up at a body on the floor: the ordinary kick, not the ground kick (the strike thrown is read, and no ground kick is counted)
+  await run((/** @type {'third'} */ m) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setCameraMode(m), 'third')
+  await sweepDown('the kick looking up')
+  await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.pause())
+  await run((id) => {
+    const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
+    const node = w.__testRoom.scene.getObjectByName(`play-${id}`)?.getObjectByName('head')
+    if (!node) throw new Error('no head')
+    const eye = w.__mannequin.play.avatar.eye()
+    const p = node.getWorldPosition(eye.clone())
+    const me = w.__mannequin.play.avatar.root.position
+    const l = Math.hypot(me.x - p.x, me.z - p.z) || 1
+    // 0.7 m off the head, the look going level and a little up, far ahead (the target above the eyes: not down at the body)
+    const away = [(p.x - me.x) / l, (p.z - me.z) / l]
+    w.__testRoom.look([p.x - away[0] * 0.7, eye.y, p.z - away[1] * 0.7], [p.x + away[0] * 6, eye.y + 0.8, p.z + away[1] * 6])
+  }, TARGET)
+  await step()
+  const upBefore = await step()
+  await run((/** @type {'first'} */ m) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setCameraMode(m), 'first')
+  if (!(await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__mannequin.play.kick('front')))) throw new Error('the kick looking up was not thrown')
+  let upStrike = null
+  for (let f = 1; f <= 14; f++) {
+    const now = await step()
+    upStrike = now.strike ?? upStrike
+  }
+  await tab.waitForTimeout(400)
+  await shot('1c-olhando-para-cima.png')
+  const upAfter = await step()
+  console.log(`chute-no-chao: looking up: strike ${upStrike}, ground kicks thrown ${upBefore.thrown} -> ${upAfter.thrown}`)
+  log.push(`looking up: strike ${upStrike}, ground kicks thrown ${upBefore.thrown} -> ${upAfter.thrown}`)
+  if (upAfter.thrown !== upBefore.thrown || /^kick_(low|stomp)_/.test(String(upStrike))) failed ||= 'the kick looking up was a ground kick'
+  // first person, walking: the room's own camera, W held toward the old man, a few frames in (the view sways, the body is the walker's)
+  await run((/** @type {'first'} */ m) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setCameraMode(m), 'first')
+  await run((id) => {
+    const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
+    const body = w.__mannequin.play.others.find((other) => other.id === id)
+    if (!body) return
+    const eye = w.__mannequin.play.avatar.eye().y
+    w.__testRoom.look([body.x + Math.sin(body.yaw) * 3, eye, body.z + Math.cos(body.yaw) * 3], [body.x, eye, body.z])
+  }, TARGET)
+  await run(() => { const room = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom; room.resume(); room.update(1 / 60); room.pause() })
+  await run(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })))
+  for (let i = 0; i < 40; i++) await run(() => { const room = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom; room.resume(); room.update(1 / 60); room.pause() })
+  await tab.waitForTimeout(400)
+  await shot('1b-andando.png')
+  await run(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' })))
   writeFileSync(join(out, 'frames.txt'), `${log.join('\n')}\n`)
   writeFileSync(join(out, 'sheet.png'), Buffer.from(await stack(prints, 2400), 'base64'))
   if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)

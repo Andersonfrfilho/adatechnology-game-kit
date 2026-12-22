@@ -1,4 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
+import type { FightVitals } from '@adatechnology/game-player'
 
 /**
  * The player's kick at a body on the floor in the room (owner, 2026-12-21: "chutar quem está no chão"): near a body down (knocked out, or felled by a blow, a sweep, a shove), the kick key
@@ -35,8 +36,13 @@ export const groundKickTopsOf = (body: LyingBody, out: Float64Array): Float64Arr
 }
 
 const TOPS = new Float64Array(6)
-/** The body down the kicker's kick goes for (`bodies`: null for a body on its feet), or null when none lies within the ground kick's reach ahead of it. */
+/**
+ * The body down the kicker's kick goes for (`bodies`: null for a body on its feet), or null when none lies within the ground kick's reach ahead of it, or when the kicker does not look down
+ * (`pitch` < 0). Only the region under the look is chosen (the head or the ribs); a body not looked at takes the nearer region, never a hit on a third part.
+ */
 export const groundKickChoiceOf = (kicker: Kicker, bodies: readonly (LyingBody | null)[]): GroundKickChoice | null => {
+  // looking level or up (or far ahead) is the ordinary kick: the shortcut is for a look down at the floor
+  if (kicker.pitch >= 0) return null
   const ahead = [-Math.sin(kicker.yaw), -Math.cos(kicker.yaw)] as const
   const look = [ahead[0] * Math.cos(kicker.pitch), Math.sin(kicker.pitch), ahead[1] * Math.cos(kicker.pitch)]
   const eye = [kicker.x, kicker.eye, kicker.z]
@@ -92,4 +98,33 @@ export const stepGroundKicked = (kicked: GroundKicked, place: { x: number; z: nu
   place.x += kicked.way[0] * by
   place.z += kicked.way[1] * by
   return kicked.t < pure.GROUND_KICK.seconds
+}
+
+/** A body of the room as it lies on the floor (down, lying or falling), or null on its feet (`LyingBody`). */
+export const lyingOf = (other: { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly place: { readonly x: number; readonly z: number; readonly yaw: number }; readonly npc?: { readonly down: { readonly phase: string } | null } | null }): LyingBody | null => {
+  const phase = other.npc?.down?.phase
+  return phase === 'lie' || phase === 'fall' ? { skeleton: other.skeleton, posed: other.posed, x: other.place.x, z: other.place.z, yaw: other.place.yaw } : null
+}
+
+/** What a ground kick at its contact did: stopped short (`missed`), or taken (the damage it did, whether it knocked the body out, and whether the body was out already: no damage then). */
+export type GroundKickResult =
+  | { readonly outcome: 'missed' }
+  | { readonly outcome: 'taken'; readonly damage: number; readonly knockout: boolean; readonly unconscious: boolean; readonly kicked: GroundKicked }
+
+/**
+ * The ground kick at its contact on `lying` (null: it got up meanwhile = missed), the foot `short` metres off the point aimed at (over `tolerance` = missed), the kicker at (`x`, `z`). The damage is
+ * the one every blow of the room takes (`FightVitals.take`, zone head or ribs, `force`): `game-characters`' damage module (`damage/`) resolves bullets, blades and blasts on a body state and has no
+ * table for a blunt kick or a stomp, so no second rule is made; the zone health and the forces are chosen there (no source opened gives them), not measured. A body knocked out already takes no
+ * damage (its health stays where it is, never under 0) but is still moved by the kick.
+ */
+export const groundKickResultOf = (
+  input: { readonly vitals: FightVitals; readonly region: pure.GroundKickRegion; readonly force: number; readonly lying: LyingBody | null; readonly short: number; readonly tolerance: number; readonly x: number; readonly z: number },
+): GroundKickResult => {
+  const { vitals, region, lying } = input
+  if (!lying || input.short > input.tolerance) return { outcome: 'missed' }
+  const kicked = groundKickedOf(region, lying, input.x, input.z)
+  if (vitals.state.knockedOut) return { outcome: 'taken', damage: 0, knockout: false, unconscious: true, kicked }
+  const taken = vitals.take({ zone: region === 'head' ? 'head' : 'ribs', force: input.force, blocked: false })
+  vitals.state.health = Math.max(0, vitals.state.health)
+  return { outcome: 'taken', damage: taken.damage, knockout: Boolean(taken.knockout), unconscious: false, kicked }
 }

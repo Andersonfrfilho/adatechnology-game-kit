@@ -84,7 +84,7 @@ const open = () => {
     const length = Math.hypot(dx, dz) || 1
     room.look([target.x + (dx / length) * at, 1.6, target.z + (dz / length) * at], [target.x, target.y, target.z])
   }
-  return { room, play, frames, settle, sweptDown, lookAt, jointOf }
+  return { room, play, frames, settle, sweptDown, lookAt, jointOf, standAt }
 }
 
 describe('kicking a body on the floor in the play mode', () => {
@@ -123,4 +123,62 @@ describe('kicking a body on the floor in the play mode', () => {
     expect(reacted).toBeGreaterThan(region === 'ribs' ? 15 : 5)
     expect(jointOf(id, 'pelvis').distanceTo(pelvis)).toBeGreaterThan(0.02)
   }, 300000)
+
+  it('looking level or up at a body on the floor throws the ordinary kick, not the ground kick', async () => {
+    const { play, frames, settle, sweptDown, jointOf, room } = open()
+    play.enter()
+    await settle()
+    const id = 'elder_m'
+    await sweptDown(id)
+    const target = jointOf(id, 'head')
+    const player = room.camera.getWorldPosition(new THREE.Vector3())
+    const length = Math.hypot(player.x - target.x, player.z - target.z) || 1
+    // 0.7 m from the head, looking level (the eyes at the same height as the target)
+    room.look([target.x + ((player.x - target.x) / length) * 0.7, 1.6, target.z + ((player.z - target.z) / length) * 0.7], [target.x, 1.6, target.z])
+    frames(2)
+    expect(play.kick('front')).toBe(true)
+    expect(play.fight.strike).not.toMatch(/^kick_(low|stomp)_/)
+    frames(60)
+    expect(play.fight.groundKicks.thrown).toBe(0)
+  }, 300000)
+
+  it('a body swept down and knocked out by the kicks on the floor wakes when it gets up: no blow is refused afterwards, no health under 0', async () => {
+    const { play, frames, settle, sweptDown, lookAt, standAt } = open()
+    play.enter()
+    await settle()
+    const id = 'elder_m'
+    await sweptDown(id)
+    // the body is one blow from a knockout (the sweep's lie is too short for the many kicks it takes from full health)
+    const state = play.fightVitals(id)!.state
+    state.health = 5
+    lookAt(id, 'head', 0.7)
+    frames(2)
+    expect(play.kick('front')).toBe(true)
+    frames(60)
+    const vitals = () => play.npcOf(id)!.vitals
+    console.log(`knocked out by the kick: ${JSON.stringify(play.fight.groundKicks)}, health ${vitals().health}`)
+    expect(play.fight.groundKicks.landed).toBe(1)
+    expect(state.knockedOut).toBe(true)
+    expect(play.fight.knockouts).toBe(1)
+    expect(vitals().health).toBeGreaterThanOrEqual(0)
+    // lying out: a kick more moves the body but takes nothing
+    const health = vitals().health
+    lookAt(id, 'head', 0.7)
+    frames(2)
+    if (play.npcOf(id)!.kick.down === 'lie' && play.kick('front')) frames(60)
+    expect(vitals().health).toBe(health)
+    // up again: awake, so a blow takes health
+    expect(frames(1800, () => play.npcOf(id)!.kick.down === null)).toBeLessThan(1800)
+    expect(play.npcOf(id)!.vitals.knockedOut).toBe(false)
+    expect(play.npcOf(id)!.kick.groundKicked).toBeNull()
+    // and a punch takes health from it again (before the fix a body that got up knocked out stayed immune for good)
+    const before = play.npcOf(id)!.vitals.health
+    standAt(id, play.strikeReach('jab') - 0.1, 1.5)
+    frames(240)
+    const standing = play.npcOf(id)!.vitals.health
+    expect(play.act('jab')).toBe(true)
+    frames(90)
+    expect(before).toBeGreaterThan(0)
+    expect(play.npcOf(id)!.vitals.health).toBeLessThan(standing)
+  }, 600000)
 })
