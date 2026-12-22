@@ -5255,7 +5255,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       },
       turnBy: (pitch, yaw) => player.turnBy(pitch, yaw),
       moveBy(dx, dz) {
-        if (!seating.seat) player.moveBy(dx, dz)
+        if (!seating.seat) player.moveBy(dx, dz, true)
       },
       setBodyHeading(heading, only) {
         if (heading === null && only !== undefined && bodyHeading !== only) return

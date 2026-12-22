@@ -37,7 +37,7 @@ const open = (physics = roomPhysics()) => {
   })
   // the host the room lends the module: what stands in the player's way comes in by it (`addBlocker`)
   let host: ModuleHost | null = null
-  const attach = module.attach.bind(module)
+  const attach = module.attach!.bind(module)
   module.attach = (lent) => {
     host = lent
     return attach(lent)

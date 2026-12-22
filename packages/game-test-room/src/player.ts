@@ -157,8 +157,8 @@ export interface Player {
   readonly jolted: { readonly pitch: number; readonly yaw: number; readonly roll: number }
   /** Turns the view by radians that do not come back on their own (a tired arm's sway: the next step turns it back). */
   turnBy(pitch: number, yaw: number): void
-  /** Move the player by a world offset on the floor plane, stopped by the colliders and the arena limit (scripted walks). */
-  moveBy(dx: number, dz: number): void
+  /** Move the player by a world offset on the floor plane, stopped by the colliders and the arena limit (scripted walks); `beyondEdge`: a player already beyond that limit (an area laid outside) is moved too. */
+  moveBy(dx: number, dz: number, beyondEdge?: boolean): void
   /** Where the keys ask to go on the floor: a unit `[x, z]`, or `[0, 0]`. */
   readonly walkIntent: readonly [number, number]
   /** Whether a body can stand at this point (arena, colliders, blockers). */
@@ -763,8 +763,8 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       yaw += dYaw
       applyMoved()
     },
-    moveBy(dx, dz) {
-      locomotion.moveBy(dx, dz)
+    moveBy(dx, dz, beyondEdge) {
+      locomotion.moveBy(dx, dz, beyondEdge)
       applyMoved()
     },
     takeWish: () => locomotion.takeWish(),
