@@ -1,0 +1,95 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+
+/**
+ * The player's kick at a body on the floor in the room (owner, 2026-12-21: "chutar quem está no chão"): near a body down (knocked out, or felled by a blow, a sweep, a shove), the kick key
+ * throws the stomp or the low kick (`pure.groundKickKindOf`, by how far the part kicked lies) at the head or the ribs, the one under the look (`pure.groundKickRegionOf`; the nearer when the
+ * look is on neither); the foot is aimed at the top of that part (the stomp) or its near side (the low kick) as the body lies, frame by frame (`groundKickAimWorldOf`), and the body takes it:
+ * the region's damage, its reaction laid over its lying pose (`pure.layGroundKickReaction`) and a push along the kick (`stepGroundKicked`).
+ */
+
+/** A body lying, as the room places it: its skeleton, its posed body in its own frame and where it lies (x, z, yaw: its frame's +z is its front, world (sin yaw, cos yaw)). */
+export type LyingBody = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly x: number; readonly z: number; readonly yaw: number }
+/** The player as the kick reads it: where it stands, its yaw (it looks along (-sin yaw, -cos yaw)), the height of its eyes and the pitch of its look (radians, negative down). */
+export type Kicker = { readonly x: number; readonly z: number; readonly yaw: number; readonly eye: number; readonly pitch: number }
+
+/** The kick at a body down: which body (`index` of the list), its region, the kick and how far the part lies from the kicker's feet along the floor (metres). */
+export type GroundKickChoice = { readonly index: number; readonly region: pure.GroundKickRegion; readonly kind: Extract<pure.KickKind, 'low' | 'stomp'>; readonly distance: number }
+
+/** How far off the kicker's front a body down may lie and be kicked (degrees). */
+export const GROUND_KICK_AHEAD = 60
+
+const LOCAL = new Float64Array(6)
+/** The tops of the head and of the ribs of `body` in the world, into `out` (head, then ribs). */
+export const groundKickTopsOf = (body: LyingBody, out: Float64Array): Float64Array => {
+  pure.groundKickPointsOf(body.skeleton, body.posed, LOCAL)
+  const c = Math.cos(body.yaw)
+  const s = Math.sin(body.yaw)
+  for (let i = 0; i < 2; i++) {
+    const x = LOCAL[i * 3]!
+    const z = LOCAL[i * 3 + 2]!
+    out[i * 3] = body.x + x * c + z * s
+    out[i * 3 + 1] = LOCAL[i * 3 + 1]!
+    out[i * 3 + 2] = body.z - x * s + z * c
+  }
+  return out
+}
+
+const TOPS = new Float64Array(6)
+/** The body down the kicker's kick goes for (`bodies`: null for a body on its feet), or null when none lies within the ground kick's reach ahead of it. */
+export const groundKickChoiceOf = (kicker: Kicker, bodies: readonly (LyingBody | null)[]): GroundKickChoice | null => {
+  const ahead = [-Math.sin(kicker.yaw), -Math.cos(kicker.yaw)] as const
+  const look = [ahead[0] * Math.cos(kicker.pitch), Math.sin(kicker.pitch), ahead[1] * Math.cos(kicker.pitch)]
+  const eye = [kicker.x, kicker.eye, kicker.z]
+  let best: GroundKickChoice | null = null
+  bodies.forEach((body, index) => {
+    if (!body) return
+    groundKickTopsOf(body, TOPS)
+    const floorOf = (i: number): number => Math.hypot(TOPS[i * 3]! - kicker.x, TOPS[i * 3 + 2]! - kicker.z)
+    // the region under the look; with the look on neither, the nearer one
+    const aimed = pure.groundKickRegionOf(eye, look, TOPS)
+    const region: pure.GroundKickRegion = aimed ?? (floorOf(0) <= floorOf(1) ? 'head' : 'ribs')
+    const i = region === 'head' ? 0 : 1
+    const distance = floorOf(i)
+    const kind = pure.groundKickKindOf(distance)
+    if (!kind || distance < 1e-6) return
+    const cos = ((TOPS[i * 3]! - kicker.x) * ahead[0] + (TOPS[i * 3 + 2]! - kicker.z) * ahead[1]) / distance
+    if (cos < Math.cos((GROUND_KICK_AHEAD * Math.PI) / 180)) return
+    if (!best || distance < best.distance) best = { index, region, kind, distance }
+  })
+  return best
+}
+
+/** Where the foot of kick `kind` at `region` of `body` goes now (world), from the kicker at (`x`, `z`): the top (the stomp), the near side (the low kick). Into `out`. */
+export const groundKickAimWorldOf = (kind: Extract<pure.KickKind, 'low' | 'stomp'>, region: pure.GroundKickRegion, body: LyingBody, x: number, z: number, out: Float64Array): Float64Array => {
+  groundKickTopsOf(body, TOPS)
+  const i = region === 'head' ? 0 : 1
+  const dx = TOPS[i * 3]! - x
+  const dz = TOPS[i * 3 + 2]! - z
+  const length = Math.hypot(dx, dz) || 1
+  return pure.groundKickAimOf(kind, region, TOPS.subarray(i * 3, i * 3 + 3), [dx / length, dz / length], out)
+}
+
+/** A body down taking a ground kick: the region, seconds since, the side of the body the kick came from (+1 its left), the way it is pushed (world, unit) and how much of the push is done. */
+export type GroundKicked = { readonly region: pure.GroundKickRegion; t: number; readonly side: number; readonly way: readonly [number, number]; done: number }
+
+/** The ground kick taken by `body` from a kicker at (`x`, `z`). */
+export const groundKickedOf = (region: pure.GroundKickRegion, body: LyingBody, x: number, z: number): GroundKicked => {
+  const dx = body.x - x
+  const dz = body.z - z
+  const length = Math.hypot(dx, dz) || 1
+  // the kicker in the body's frame: +x its left
+  const side = Math.sign(-dx * Math.cos(body.yaw) + dz * Math.sin(body.yaw)) || 1
+  return { region, t: 0, side, way: [dx / length, dz / length], done: 0 }
+}
+
+/** One frame (`dt` s) of a ground kick taken: the push along the kick moves `place` (smooth, `pure.GROUND_KICK.push` metres in all); false once the reaction is over. */
+export const stepGroundKicked = (kicked: GroundKicked, place: { x: number; z: number }, dt: number): boolean => {
+  kicked.t += dt
+  const u = Math.min(1, kicked.t / pure.GROUND_KICK.seconds)
+  const done = u * u * (3 - 2 * u)
+  const by = (done - kicked.done) * pure.GROUND_KICK.push[kicked.region]
+  kicked.done = done
+  place.x += kicked.way[0] * by
+  place.z += kicked.way[1] * by
+  return kicked.t < pure.GROUND_KICK.seconds
+}
