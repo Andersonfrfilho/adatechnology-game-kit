@@ -1,4 +1,4 @@
-import { blastDirection, bodyImpulse, chargeOnGround, DEFAULT_BLAST_IMPULSE, restingVelocity } from './blast-impulse'
+import { blastDirection, bodyImpulse, chargeOnGround, DEFAULT_BLAST_IMPULSE, groundBurstTnt, restingVelocity } from './blast-impulse'
 import type { Vec3 } from './destruction'
 
 /**
@@ -16,6 +16,8 @@ export interface BlastShoveOptions {
   readonly lift?: number
   /** The share of the wave the ground under a target sends back up (`BlastImpulseOptions.groundReflection`, default the same 0.8). */
   readonly groundReflection?: number
+  /** How much of the surface-burst gain a target with a `ground` takes (`BlastImpulseOptions.groundBurst`, default the same 1; 0 is the free-air push). */
+  readonly groundBurst?: number
   /** Below this speed (m/s) nothing moves: a heavy thing far from a small blast stays where it is (default 0.3). */
   readonly minSpeed?: number
   /** Exponent of the falloff `(1 - distance / radius) ^ power`, the same as the damage of the destruction world (default 2). */
@@ -28,6 +30,7 @@ export const DEFAULT_BLAST_SHOVE: Readonly<Required<BlastShoveOptions>> = {
   maxSpeed: 20,
   lift: 0.3,
   groundReflection: DEFAULT_BLAST_IMPULSE.groundReflection,
+  groundBurst: DEFAULT_BLAST_IMPULSE.groundBurst,
   minSpeed: 0.3,
   falloffPower: 2,
 }
@@ -87,7 +90,7 @@ export function blastShove(
   const reach = clampShare(blast.reach ?? 1)
   const speed =
     target.area !== undefined
-      ? Math.min(o.maxSpeed, (bodyImpulse(blast.tnt ?? blast.energy * DEFAULT_BLAST_IMPULSE.tntPerJoule, distance) * target.area * reach) / mass)
+      ? Math.min(o.maxSpeed, (bodyImpulse(groundBurstTnt(blast.tnt ?? blast.energy * DEFAULT_BLAST_IMPULSE.tntPerJoule, point, target.position, target.ground, o.groundReflection, o.groundBurst), distance) * target.area * reach) / mass)
       : Math.sqrt(reach) * Math.min(o.maxSpeed, Math.sqrt((2 * blast.energy * o.coupling) / mass)) * falloff
   if (!(speed >= o.minSpeed)) return undefined
   const direction = blastDirection(blast.tnt ?? blast.energy * DEFAULT_BLAST_IMPULSE.tntPerJoule, point, target.position, target.ground, o.lift, o.groundReflection)

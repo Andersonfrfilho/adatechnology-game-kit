@@ -18,7 +18,8 @@ describe('the blast wave on a body', () => {
     const k = knockOf(at(0.24, 5, 15), feet(3), 70)!
     expect(k.down).toBe(true)
     expect(k.wounded).toBe(true)
-    expect(Math.hypot(k.velocity[0], k.velocity[2])).toBeLessThan(0.6)
+    // a grenade on the ground is a surface burst (1.8 times the charge in free air): 0.72 m/s at the chest, still far from the 2.5 m/s that floors
+    expect(Math.hypot(k.velocity[0], k.velocity[2])).toBeLessThan(0.9)
     expect(k.stunSeconds).toBeGreaterThan(1)
   })
 
@@ -97,7 +98,7 @@ describe('the direction of the wave on a body: from the charge to the chest, the
   })
 
   /** The knock's velocity on an adult whose feet are `x` m from a charge of `tnt` kg at `height` m. */
-  const velocityOf = (tnt: number, x: number, height: number): [number, number, number] => knockOf({ point: [0, height, 0], energy: 0, radius: 50, tnt }, [x, 0, 0], ADULT)!.velocity
+  const velocityOf = (tnt: number, x: number, height: number): [number, number, number] => knockOf({ point: [0, height, 0], energy: 0, radius: 50, tnt }, [x, 0, 0], ADULT, undefined, { groundBurst: 0 })!.velocity
 
   it('changes with no jump as the charge rises from the ground past the chest and over the head, beside the body and right through it', () => {
     for (const tnt of [0.5, 8])
@@ -128,7 +129,7 @@ describe('the direction of the wave on a body: from the charge to the chest, the
 
   it('a charge under the ground is read at its surface: its ray and its distance, so a buried charge pushes as one on the floor', () => {
     for (const depth of [0.05, 0.5]) {
-      const buried = knockOf({ point: [0, -depth, 0], energy: 0, radius: 50, tnt: 8 }, [2.5, 0, 0], ADULT)!.velocity
+      const buried = knockOf({ point: [0, -depth, 0], energy: 0, radius: 50, tnt: 8 }, [2.5, 0, 0], ADULT, undefined, { groundBurst: 0 })!.velocity
       const surface = velocityOf(8, 2.5, 0)
       for (let i = 0; i < 3; i++) expect(buried[i]!).toBeCloseTo(surface[i]!, 12)
     }
@@ -138,7 +139,7 @@ describe('the direction of the wave on a body: from the charge to the chest, the
     for (const tnt of [0.5, 2, 8])
       for (const height of [2, 2.2, 3, 4, 5])
         for (const x of [0, 0.5, 1, 2.5, 5]) {
-          const knock = knockOf({ point: [0, height, 0], energy: 0, radius: 50, tnt }, [x, 0, 0], ADULT)
+          const knock = knockOf({ point: [0, height, 0], energy: 0, radius: 50, tnt }, [x, 0, 0], ADULT, undefined, { groundBurst: 0 })
           if (!knock) continue
           expect(knock.velocity[1], `${tnt} kg at ${height} m, x ${x} m`).toBeGreaterThanOrEqual(0)
           // what is left is at most the push of the wave at the chest
@@ -160,6 +161,7 @@ describe('the direction of the wave on a body: from the charge to the chest, the
       for (const x of [1, 2.5, 5])
         for (const height of [0, 0.3, 0.8]) {
           const v = velocityOf(tnt, x, height)
+          // (the surface-burst gain is the next describe: here the free-air magnitude, `groundBurst` 0)
           expect(Math.hypot(v[0], v[1], v[2])).toBeCloseTo(blastBodySpeed(tnt, Math.hypot(x, KNOCK_CHEST - height), ADULT), 9)
         }
   })
@@ -179,10 +181,49 @@ describe('the direction of the wave on a body: from the charge to the chest, the
     const shove = blastShove(blast, { position: chest, mass: ADULT, area: 0.7, ground: 0 }, { lift: 0 })!
     const speed = Math.hypot(...knock)
     for (let i = 0; i < 3; i++) expect(shove.direction[i]!).toBeCloseTo(knock[i]! / speed, 9)
-    expect(blastDirection(2, blast.point, chest, 0)).toEqual(shove.direction)
+    for (let i = 0; i < 3; i++) expect(blastDirection(2, blast.point, chest, 0)[i]!).toBeCloseTo(shove.direction[i]!, 12)
     // without a ground the shove keeps the direct ray: the rule it had
     const loose = blastShove({ ...blast, energy: 200000 }, { position: chest, mass: 5 }, { lift: 0 })!
     const d = Math.hypot(1.5, KNOCK_CHEST - 0.2)
     expect(loose.direction[1]).toBeCloseTo((KNOCK_CHEST - 0.2) / d, 9)
+  })
+})
+
+describe('the surface burst: a charge on the ground pushes as 1.8 times the charge in free air', () => {
+  const person = (groundBurst?: number, tnt = 1, x = 5) =>
+    knockOf({ point: [0, 0, 0], energy: 0, radius: 60, tnt }, feet(x), 70, undefined, groundBurst === undefined ? {} : { groundBurst })
+  const speed = (k: ReturnType<typeof person>) => Math.hypot(...(k?.velocity ?? [0, 0, 0]))
+
+  it('takes the hemisphere: the speed is that of 1.8 times the charge in free air, and 0 gives the free-air push of before', () => {
+    const chest = Math.hypot(5, KNOCK_CHEST)
+    const free = speed(person(0))
+    const surface = speed(person())
+    expect(free).toBeCloseTo(blastBodySpeed(1, chest, 70), 1)
+    // the direction is that of the wave: the speed is read on the unit push, which is shorter than the push only by the share that goes into the ground (none for a charge level with the floor)
+    expect(surface / free).toBeGreaterThan(1.4)
+    expect(surface / free).toBeLessThan(1.6)
+  })
+
+  it('agrees with the Kingery-Bulmash surface curve: 1.8 times the charge reads 1.4 to 1.6 times the free-air side-on pressure at 5 m from 1 kg', () => {
+    // UFC 3-340-02 figure 2-15 (surface burst) against 2-7 (free air), Z = 5 m/kg^(1/3)
+    const ratio = sideOnOverpressure(1.8, 5) / sideOnOverpressure(1, 5)
+    expect(ratio).toBeGreaterThan(1.4)
+    expect(ratio).toBeLessThan(1.6)
+  })
+
+  it('fades as the charge rises above the ground, and a charge in the air far above the target gains almost nothing', () => {
+    const at5 = (h: number) => speed(knockOf({ point: [0, h, 0], energy: 0, radius: 60, tnt: 1 }, feet(5), 70))
+    expect(at5(0)).toBeGreaterThan(at5(3))
+    expect(at5(3)).toBeGreaterThan(at5(30) * 0.99)
+  })
+
+  it('gives a shovel with an area the same gain when its ground is known, and none without a ground', () => {
+    const blast = { point: [0, 0, 0] as [number, number, number], energy: 0, radius: 60, tnt: 1 }
+    const target = { position: [5, 0.1, 0] as [number, number, number], mass: 2, area: 0.1 }
+    const without = blastShove(blast, target)
+    const on = blastShove(blast, { ...target, ground: 0 })
+    const off = blastShove(blast, { ...target, ground: 0 }, { groundBurst: 0 })
+    expect(without && on && off).toBeTruthy()
+    expect((on?.speed ?? 0) / (off?.speed ?? 1)).toBeGreaterThan(1.4)
   })
 })

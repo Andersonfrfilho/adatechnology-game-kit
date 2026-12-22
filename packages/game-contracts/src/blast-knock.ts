@@ -1,4 +1,4 @@
-import { blastBodySpeed, blastDirection, chargeOnGround, DEFAULT_BLAST_IMPULSE, restingVelocity } from './blast-impulse'
+import { blastBodySpeed, blastDirection, chargeOnGround, DEFAULT_BLAST_IMPULSE, groundBurstTnt, restingVelocity } from './blast-impulse'
 import type { BlastImpulseOptions } from './blast-impulse'
 import type { BlastShoveOptions, BlastSource } from './blast-shove'
 import type { Vec3 } from './destruction'
@@ -65,7 +65,8 @@ export function knockOf(blast: BlastSource, feet: Vec3, mass: number, options?: 
   if (!(blast.radius > 0) || distance > blast.radius) return undefined
   const reach = Math.max(0, Math.min(1, blast.reach ?? 1))
   const tnt = blast.tnt ?? blast.energy * o.tntPerJoule
-  let speed = blastBodySpeed(tnt, distance, mass, reach, o)
+  // the charge on the ground is a surface burst: its hemisphere pushes as 1.8 times the charge in free air (`groundBurstTnt`)
+  let speed = blastBodySpeed(groundBurstTnt(tnt, point, chest, ground, o.groundReflection, o.groundBurst), distance, mass, reach, o)
   const minSpeed = impulse.minSpeed ?? options?.minSpeed ?? o.minSpeed
   if (speed < minSpeed) speed = 0
   const struck = reach >= FRAGMENT_COVER

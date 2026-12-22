@@ -71,7 +71,7 @@ describe('a thing resting on its ground', () => {
   const chair = (point: [number, number, number], options = {}) => blastShove({ point, energy: 0, radius: 20, tnt: 2 }, { position: [1.5, 0.4, 0], mass: 8, area: 0.3, ground: 0 }, { lift: 0, ...options })
 
   it('a charge above it pushes it along the ground, never into it: the share that goes down is the ground\'s', () => {
-    const over = chair([0, 2, 0])!
+    const over = chair([0, 2, 0], { groundBurst: 0 })!
     expect(over.direction[1]).toBe(0)
     expect(Math.hypot(...over.direction)).toBeCloseTo(1, 12)
     const free = blastShove({ point: [0, 2, 0], energy: 0, radius: 20, tnt: 2 }, { position: [1.5, 0.4, 0], mass: 8, area: 0.3 }, { lift: 0 })!

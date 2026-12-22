@@ -22,6 +22,13 @@ export interface BlastImpulseOptions {
    * ordinary ground, 2.0 on a rigid surface, so the image holds 0.8 (1.0 rigid).
    */
   readonly groundReflection?: number
+  /**
+   * How much of the surface-burst gain the push takes, 0..1 (default 1; 0 is the free-air push, as before). `sideOnImpulse` is the free-air fit of Kinney and Graham; a charge
+   * on the ground sends its wave into a hemisphere and a body in it takes what a charge of `1 + groundReflection` times (1.8 on ordinary ground) would give in free air
+   * (UFC 3-340-02 (2008) chapter 2; Kingery-Bulmash surface curves sit 1.4 to 1.5 times the free-air side-on pressure at 5 m from 1 kg). It fades as the charge rises above the ground
+   * (`groundBurstTnt`). The pressure that `blastBodySpeed` reads is then the surface burst's, not the free air's.
+   */
+  readonly groundBurst?: number
   /** Below this speed (m/s) the body does not move (default 0.3). */
   readonly minSpeed?: number
   /**
@@ -31,7 +38,7 @@ export interface BlastImpulseOptions {
   readonly tntPerJoule?: number
 }
 
-export const DEFAULT_BLAST_IMPULSE: Readonly<Required<BlastImpulseOptions>> = { bodyArea: 0.7, lift: 0, groundReflection: 0.8, minSpeed: 0.3, tntPerJoule: 0.24 / 200000 }
+export const DEFAULT_BLAST_IMPULSE: Readonly<Required<BlastImpulseOptions>> = { bodyArea: 0.7, lift: 0, groundReflection: 0.8, groundBurst: 1, minSpeed: 0.3, tntPerJoule: 0.24 / 200000 }
 
 /** Closest distance (m) the fit is read at by default: inside it the charge is in contact and the body is torn apart anyway (a caller that loads a part next to the charge passes a smaller `nearest`). */
 const NEAREST = 0.3
@@ -86,6 +93,20 @@ export function blastBodySpeed(tnt: number, distance: number, mass: number, reac
 /** The charge as the ground takes it: a charge under the ground's surface (buried, or its point a hair into the floor) is read at the surface, for its ray and its distance alike. */
 export function chargeOnGround(point: Vec3, ground?: number): Vec3 {
   return ground !== undefined && point[1] < ground ? [point[0], ground, point[2]] : point
+}
+
+/**
+ * The charge, in kg of TNT, a body at `target` takes the push of when the ground is known: `tnt` times `1 + groundReflection * groundBurst * share`, where `share` is the length of
+ * the direct ray over the length of the ray from the charge's image under the ground (1 for a charge on the ground, going to 0 as it rises far above it). 1.8 times the charge for a
+ * surface burst on ordinary ground: the Kinney-Graham fit is free-air, the hemisphere of a surface burst is not (UFC 3-340-02 chapter 2). Without `ground` it is `tnt`.
+ */
+export function groundBurstTnt(tnt: number, point: Vec3, target: Vec3, ground?: number, groundReflection = DEFAULT_BLAST_IMPULSE.groundReflection, groundBurst = DEFAULT_BLAST_IMPULSE.groundBurst): number {
+  if (ground === undefined || !(tnt > 0) || !(groundReflection > 0) || !(groundBurst > 0)) return tnt
+  const charge = chargeOnGround(point, ground)
+  const direct = Math.hypot(target[0] - charge[0], target[1] - charge[1], target[2] - charge[2])
+  const image = Math.hypot(target[0] - charge[0], target[1] - (2 * ground - charge[1]), target[2] - charge[2])
+  const share = image > 1e-9 ? Math.min(1, direct / image) : 1
+  return tnt * (1 + groundReflection * groundBurst * share)
 }
 
 /**
