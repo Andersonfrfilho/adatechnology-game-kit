@@ -1,6 +1,7 @@
 import { bodyShellOf } from '../interaction/shell'
 import { extentsOf } from '../measures'
 import type { LimbId } from '../measures'
+import { turnedY } from '../skeleton'
 import type { PosedSkeleton, Skeleton } from '../skeleton'
 
 /**
@@ -205,6 +206,23 @@ function lowestInto(volume: GroundVolume, posed: PosedSkeleton, e: number, out: 
   out[o + 2] = cz
 }
 
+/**
+ * Writes the lowest y of the elements `elements` (every one when null) of the posed body into `lows`, one number per element of the volume: `lowestPointOf`'s y (the same bytes)
+ * without the point. No allocation.
+ */
+export function lowsInto(volume: GroundVolume, posed: PosedSkeleton, elements: Int32Array | null, lows: Float64Array): void {
+  const s = volume.elements
+  const q = posed.orientation
+  const count = elements ? elements.length : volume.count
+  for (let k = 0; k < count; k++) {
+    const e = elements ? elements[k]! : k
+    const r = e * ELEMENT_STRIDE
+    const j = s[r]!
+    const ay = turnedY(q, j, s, r + 4, 0), by = turnedY(q, j, s, r + 7, 0), cy = turnedY(q, j, s, r + 10, 0)
+    lows[e] = posed.position[j * 3 + 1]! + turnedY(q, j, s, r + 1, 0) - Math.sqrt(ay * ay + by * by + cy * cy)
+  }
+}
+
 const LOW = new Float64Array(3)
 
 /** The centre of element `e` of the posed body (a point fixed in the body, where its lowest point rolls as the element turns) into `out` at `o` (x, y, z). No allocation. */
@@ -273,16 +291,21 @@ export function groundBody(volume: GroundVolume, posed: PosedSkeleton): number {
 }
 
 const S = new Float64Array(3)
+/** The 8 points around an ellipse `supportPoints` reads. */
+const RING_COS = Float64Array.from({ length: 8 }, (_, k) => Math.cos((k / 8) * 2 * Math.PI))
+const RING_SIN = Float64Array.from({ length: 8 }, (_, k) => Math.sin((k / 8) * 2 * Math.PI))
 
 /**
  * The points of the posed body within `band` metres of the floor, of the parts in `parts` (indices of `GROUND_PARTS`; all when null), as x, z pairs pushed to `out`: per element,
- * 8 points around each ellipse of two of its half axes. The support polygon is their convex hull. Allocates (the check and the solver, never per frame).
+ * 8 points around each ellipse of two of its half axes. The support polygon is their convex hull. `lows` are the elements' lowest y when the caller has read them already
+ * (`lowestPointOf`). Allocates (the check and the solver, never per frame).
  */
-export function supportPoints(volume: GroundVolume, posed: PosedSkeleton, parts: readonly number[] | null, band: number, out: [number, number][]): void {
+export function supportPoints(volume: GroundVolume, posed: PosedSkeleton, parts: readonly number[] | null, band: number, out: [number, number][], lows?: Float64Array): void {
   const s = volume.elements
   const p = posed.position
   for (let e = 0; e < volume.count; e++) {
     const r = e * ELEMENT_STRIDE
+    if (lows && lows[e]! > band) continue
     if (parts && !parts.includes(s[r + 13]!)) continue
     if (lowestPointOf(volume, posed, e, S, 0) > band) continue
     const j = s[r]!
@@ -296,8 +319,7 @@ export function supportPoints(volume: GroundVolume, posed: PosedSkeleton, parts:
       const bx = V[0]!, by = V[1]!, bz = V[2]!
       if (ax * ax + ay * ay + az * az === 0 || bx * bx + by * by + bz * bz === 0) continue
       for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * 2 * Math.PI
-        const c = Math.cos(a), sn = Math.sin(a)
+        const c = RING_COS[k]!, sn = RING_SIN[k]!
         if (cy + c * ay + sn * by <= band) out.push([cx + c * ax + sn * bx, cz + c * az + sn * bz])
       }
     }
