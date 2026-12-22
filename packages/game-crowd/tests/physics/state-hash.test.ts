@@ -17,7 +17,8 @@ describe('the full state of the crowd after N steps is pinned', () => {
     })
     expect(COMPRESS_STEPS).toBe(BLAST_STEP)
     // 44e5917b: the two changes to the crowd together, each recorded alone before (the battle's pile ramp: 2a2bd9ad; main's blows, via estaticos-compostos: 9bc28c28)
-    expect(hashCrowdState(scene.crowd)).toBe('44e5917b')
+    // e06ec0da: the get-up lasts the knockout rise clip of game-characters (4.97 s) instead of 1.2 s; nothing else (with 1.2 s it is 44e5917b again)
+    expect(hashCrowdState(scene.crowd)).toBe('e06ec0da')
   })
 
   it('800 agents packed against a wall with the target behind it, 300 steps', () => {
@@ -31,6 +32,7 @@ describe('the full state of the crowd after N steps is pinned', () => {
       crowd.store.state[i] = STATE.CHASE
     }
     for (let step = 0; step < 300; step++) crowd.update(1 / 60, { target, bandCentre: [0, -12] })
-    expect(hashCrowdState(crowd)).toBe('9449b822')
+    // 587b14e7: the get-up lasts the knockout rise clip (4.97 s) instead of 1.2 s; with 1.2 s it is 9449b822 again
+    expect(hashCrowdState(crowd)).toBe('587b14e7')
   })
 })

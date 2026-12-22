@@ -9,7 +9,7 @@ import type { JoltWorld } from '@adatechnology/game-physics-jolt'
 import { createRunOver } from '@adatechnology/game-vehicles-driving'
 import type { RunOverHit } from '@adatechnology/game-vehicles-driving'
 
-import { BALANCE, createAgentBodies, createCrowd, createNavGrid, FALL_CAUSE, relocateCorpse, STATE } from '../../src'
+import { BALANCE, BALANCE_DEFAULTS, createAgentBodies, createCrowd, createNavGrid, FALL_CAUSE, relocateCorpse, STATE } from '../../src'
 import type { Crowd } from '../../src'
 import { packWithBalance, physicsOptions } from './scenes'
 import { hashCrowdState } from './state-hash'
@@ -145,7 +145,7 @@ describe('T6.26: cars run over the crowd (veiculos.md 7.8)', () => {
     expect(store.z[0]!).toBeGreaterThan(slidFrom)
     scene.run(1.4)
     expect(store.balance[0]).toBe(BALANCE.GETTING_UP)
-    scene.run(1.6)
+    scene.run(BALANCE_DEFAULTS.getUpSeconds)
     expect(store.balance[0]).toBe(BALANCE.STANDING)
     expect(scene.crowd.stats.physics.falls.reduce((sum, count) => sum + count, 0)).toBe(1)
     expect([store.x[1]!, store.z[1]!]).toEqual(neighbourBefore)

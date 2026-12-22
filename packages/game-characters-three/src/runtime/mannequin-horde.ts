@@ -1,6 +1,6 @@
 import { CORPSE_SINK_DEPTH, skeleton as pure } from '@adatechnology/game-characters'
 import type { skinning } from '@adatechnology/game-characters'
-import { BALANCE, BALANCE_DEFAULTS, STATE, mix32, unit } from '@adatechnology/game-crowd'
+import { BALANCE, STATE, mix32, unit } from '@adatechnology/game-crowd'
 import type { Corpse, CrowdStore } from '@adatechnology/game-crowd'
 
 import { defaultHairOf } from '../mannequin'
@@ -19,9 +19,10 @@ import { animationsFor, askGroundKeys, playerSkeletonOf, solveHere } from './pla
  *   by a band of `GAIT_BAND` m/s around the mean of their speeds; each agent with its own phase and its own cadence (`RATE_SPREAD` around the rate), from its identity: no two step together;
  * - chasing with the target within reach of its fist (`strikeEnterOf`: the reach the strike clip measures and a step), or grabbing: a strike of the catalogue (the cross or the jab, by identity) looped;
  * - knocked down (`BALANCE.FALLEN`, `THROWN`): the limp fall of a knockout (`fallClipsOf`, cause `knockout`: never the `lie_down` clip) to the side its motion throws it, held on the floor;
- *   getting up, the knockout's own get-up clip of that side (`up`), played over the crowd's `getUpSeconds`;
+ *   getting up, the knockout's own get-up clip of that side (`up`), at its own pace (the crowd lets the body go when the longest of them is over);
  * - dead (a corpse of the ledger): the fall of the side its motion threw it, from the pose it had when it died, at a pace of its own, held on the floor while the corpse lasts.
- * Every change of clip is a cross-fade of `CROSS_FADE` s (the player's avatar's) from the pose the body showed, the death included.
+ * Every change of clip is a cross-fade of `CROSS_FADE` s (the player's avatar's) from the pose the body showed, the death included, mixed at the joints (`skeleton.mixPoses`); into a
+ * knockout (knocked down or dead) the arms have no tone and fall on the SDK's clock (`LIMP_ARMS_DROP`).
  * These are the mannequin's own clips (owner, 2026-12-21: the undead clips come later, on their own front); a kind of body that lacks one draws the rest pose for it.
  *
  * The poses are sampled once per kind of body (a table of posed skeletons per clip, built off the frame a clip per macrotask), so a frame only picks each body's sample and writes its bones.
@@ -69,8 +70,6 @@ export type MannequinHordeOptions = {
   readonly maxRows?: number
   /** The bodies drawn at the full level of detail at most, the nearest moving ones (default `FULL_LEVEL_BUDGET` of the mannequin crowd); the corpses are drawn a level lower. */
   readonly fullBudget?: number
-  /** Seconds a body takes to get up (the crowd's `balance.getUpSeconds`: it lets the body go then; default the crowd's default): the get-up clip is played over them. */
-  readonly getUpSeconds?: number
   /** The living people among the horde (`createCivilians` of game-crowd: `Civilians.list`), drawn walking or running by their speed; the dead, the turned and the gone are not. */
   readonly civilians?: () => readonly HordeCivilian[]
   /** The kinds of body of the living (default `PLAIN_HORDE_LOOKS`); a civilian's kind is its `k` over them. */
@@ -194,7 +193,7 @@ type ClipCode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7
 
 /** A clip sampled for one body: its posed skeletons from 0 to `duration` (a cycle: the last sample is the first's neighbour). */
 type Table = {
-  readonly frames: readonly skinning.BonePose[]
+  readonly frames: readonly pure.MixablePose[]
   readonly duration: number
   readonly cyclic: boolean
   /** A fall's: the second the body is off balance (it starts there: a body that dies or is knocked down while moving is already going) and the second its trunk lands. */
@@ -224,8 +223,6 @@ type Kind = {
 
 type Placed = { x: number; y: number; z: number; yaw: number }
 
-const poseOf = (posed: pure.PosedSkeleton): skinning.BonePose => ({ position: Float64Array.from(posed.position), orientation: Float64Array.from(posed.orientation) })
-
 /** A clip of the catalogue sampled for `skeleton`: `samples` evenly over its duration (a ground clip placed on the floor by its frame). */
 export const sampleClip = (skeleton: pure.Skeleton, animation: pure.BodyAnimation | pure.ground.GroundAnimation, samples: number, cyclic: boolean): Table => {
   const compiled = pure.compileSequence(skeleton, animation)
@@ -233,7 +230,7 @@ export const sampleClip = (skeleton: pure.Skeleton, animation: pure.BodyAnimatio
   const posed = pure.createPosedSkeleton(skeleton)
   const isGround = pure.ground.isGroundAnimation(animation)
   const volume = isGround ? pure.ground.groundOf(skeleton).volume : null
-  const frames: skinning.BonePose[] = []
+  const frames: pure.MixablePose[] = []
   const last = cyclic ? samples : samples - 1
   for (let k = 0; k < samples; k++) {
     const t = Math.min(animation.duration - 1e-6, (k / Math.max(1, last)) * animation.duration)
@@ -242,7 +239,7 @@ export const sampleClip = (skeleton: pure.Skeleton, animation: pure.BodyAnimatio
       pure.poseSkeleton(skeleton, pose, posed, false)
       pure.ground.placeGroundFrame(volume, animation, t, posed)
     } else pure.poseSkeleton(skeleton, pose, posed, pure.standOf(compiled.sequence))
-    frames.push(poseOf(posed))
+    frames.push(pure.mixablePoseOf(skeleton, posed))
   }
   return { frames, duration: animation.duration, cyclic }
 }
@@ -270,36 +267,15 @@ export const fallSideOf = (wx: number, wz: number, yaw: number, identity: number
   return SIDES.indexOf(pure.knockoutSideOf([bx, bz]))
 }
 
-/** `out` the mix of `a` and `b` by `w` (0: a, 1: b): positions lerped, orientations nlerped on the near hemisphere. */
-const blendPose = (a: skinning.BonePose, b: skinning.BonePose, w: number, out: skinning.BonePose): void => {
-  const ap = a.position
-  const bp = b.position
-  const op = out.position
-  for (let k = 0; k < op.length; k++) op[k] = ap[k]! + (bp[k]! - ap[k]!) * w
-  const aq = a.orientation
-  const bq = b.orientation
-  const oq = out.orientation
-  for (let k = 0; k < oq.length; k += 4) {
-    const sign = aq[k]! * bq[k]! + aq[k + 1]! * bq[k + 1]! + aq[k + 2]! * bq[k + 2]! + aq[k + 3]! * bq[k + 3]! < 0 ? -1 : 1
-    let len = 0
-    for (let c = 0; c < 4; c++) {
-      const v = aq[k + c]! + (sign * bq[k + c]! - aq[k + c]!) * w
-      oq[k + c] = v
-      len += v * v
-    }
-    len = 1 / Math.sqrt(len)
-    for (let c = 0; c < 4; c++) oq[k + c]! *= len
-  }
-}
-
-const copyPose = (from: skinning.BonePose, to: skinning.BonePose): void => {
+const copyPose = (from: pure.MixablePose, to: pure.MixablePose): void => {
   to.position.set(from.position)
   to.orientation.set(from.orientation)
+  to.angles.set(from.angles)
+  to.low = from.low
 }
 
-const poseFor = (skeleton: pure.Skeleton): skinning.BonePose => ({ position: new Float64Array(skeleton.count * 3), orientation: new Float64Array(skeleton.count * 4) })
 /** `pose` if it has room for `skeleton`'s bones, else a new one (made once per row, never per frame). */
-const fitted = (pose: skinning.BonePose | null, skeleton: pure.Skeleton): skinning.BonePose => (pose && pose.position.length === skeleton.count * 3 ? pose : poseFor(skeleton))
+const fitted = (pose: pure.MixablePose | null, skeleton: pure.Skeleton): pure.MixablePose => (pose && pose.position.length === skeleton.count * 3 && pose.angles.length === skeleton.poseSize ? pose : pure.createMixablePose(skeleton))
 
 /** A stable 32-bit identity of a name (FNV-1a, then the crowd's `mix32`): a civilian's, made once when it is first drawn. */
 const identityOfName = (name: string): number => {
@@ -312,7 +288,7 @@ const identityOfName = (name: string): number => {
 const strikeOf = (identity: number, kind: Kind): number => Math.floor(unit(identity, 0, SALT.STRIKE) * kind.strikes.length) % kind.strikes.length
 
 /** The sample of `table` at `t` seconds (a cycle wraps, a clip once holds its last). */
-const frameAt = (table: Table, t: number): skinning.BonePose => {
+const frameAt = (table: Table, t: number): pure.MixablePose => {
   const n = table.frames.length
   if (table.cyclic) {
     const u = (((t / table.duration) % 1) + 1) % 1
@@ -336,7 +312,6 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   const fullRate = options.fullRate ?? 25
   const farEvery = Math.max(1, Math.round(options.farEvery ?? 3))
   const solve = options.solve
-  const getUpSeconds = options.getUpSeconds ?? BALANCE_DEFAULTS.getUpSeconds
   const gpu: MannequinCrowd = createMannequinCrowd(THREE, () => scene, { ...(solve ? { solve } : {}), ...(options.maxRows !== undefined ? { maxRows: options.maxRows } : {}), ...(options.fullBudget !== undefined ? { fullBudget: options.fullBudget } : {}) })
   let alive = true
   const skeletons = new Map<string, pure.Skeleton>()
@@ -355,7 +330,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   }
   const kinds: Kind[] = looks.map(kindOf)
   const civilianKinds: Kind[] = options.civilians ? (options.civilianLooks && options.civilianLooks.length > 0 ? options.civilianLooks : PLAIN_HORDE_LOOKS).map(kindOf) : []
-  const civilianBodies = new Map<HordeCivilian, { readonly body: CrowdBody; t: number; seen: number; readonly cadence: number; running: boolean; pose: skinning.BonePose | null }>()
+  const civilianBodies = new Map<HordeCivilian, { readonly body: CrowdBody; t: number; seen: number; readonly cadence: number; running: boolean; pose: pure.MixablePose | null }>()
 
   // per agent (by its index in the store): its body, its kind, its clip and that clip's clock (a gait's: its phase, 0 to 1), whose it is (`identity`), its cadence, the side it falls to,
   // the seconds since its clip changed, the pose it showed then (`from`) and the mix it shows during the fade (`mixed`), and what it showed last (`shown`: a sample or its `mixed`)
@@ -371,9 +346,9 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   const cadence = new Float32Array(capacity)
   const side = new Uint8Array(capacity)
   const fade = new Float32Array(capacity).fill(FADE_DONE)
-  const from: (skinning.BonePose | null)[] = new Array<skinning.BonePose | null>(capacity).fill(null)
-  const mixed: (skinning.BonePose | null)[] = new Array<skinning.BonePose | null>(capacity).fill(null)
-  const shown: (skinning.BonePose | null)[] = new Array<skinning.BonePose | null>(capacity).fill(null)
+  const from: (pure.MixablePose | null)[] = new Array<pure.MixablePose | null>(capacity).fill(null)
+  const mixed: (pure.MixablePose | null)[] = new Array<pure.MixablePose | null>(capacity).fill(null)
+  const shown: (pure.MixablePose | null)[] = new Array<pure.MixablePose | null>(capacity).fill(null)
   // the agents that left their row this frame: whose, where, how they moved, their clip, and the pose they showed
   const leaver = {
     count: 0,
@@ -385,7 +360,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     vz: new Float32Array(LEAVERS),
     yaw: new Float32Array(LEAVERS),
     taken: new Uint8Array(LEAVERS),
-    pose: new Array<skinning.BonePose | null>(LEAVERS).fill(null),
+    pose: new Array<pure.MixablePose | null>(LEAVERS).fill(null),
     clip: new Uint8Array(LEAVERS),
     clipT: new Float32Array(LEAVERS),
     attackOn: new Uint8Array(LEAVERS),
@@ -399,17 +374,17 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     seen: number
     readonly side: number
     readonly pace: number
-    readonly from: skinning.BonePose | null
-    readonly mixed: skinning.BonePose | null
-    last: skinning.BonePose | null
+    readonly from: pure.MixablePose | null
+    readonly mixed: pure.MixablePose | null
+    last: pure.MixablePose | null
     /** Where it was last drawn (the ledger's place and the slide of its death's motion). */
     x: number
     z: number
   }
   const corpseBodies = new Map<number, CorpseDrawn>()
   // the poses of corpses gone, to the next (a death is an event, not a frame: still, nothing made per death once the pool holds enough)
-  const spare: skinning.BonePose[] = []
-  const takePose = (skeleton: pure.Skeleton): skinning.BonePose => {
+  const spare: pure.MixablePose[] = []
+  const takePose = (skeleton: pure.Skeleton): pure.MixablePose => {
     const pose = spare.pop()
     return fitted(pose ?? null, skeleton)
   }
@@ -422,7 +397,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     const animationOf = animationsFor(kind.skeleton)
     const rest = pure.createPosedSkeleton(kind.skeleton)
     pure.poseSkeleton(kind.skeleton, pure.createPose(kind.skeleton), rest)
-    kind.idle = { frames: [poseOf(rest)], duration: 1, cyclic: true }
+    kind.idle = { frames: [pure.mixablePoseOf(kind.skeleton, rest)], duration: 1, cyclic: true }
     const gait = (id: string): Table | null => {
       const animation = animationOf(id)
       return animation ? sampleClip(kind.skeleton, animation, CYCLE_SAMPLES, true) : null
@@ -450,8 +425,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   }
 
   /**
-   * Asks the keys of a knockout's clips off the frame (a down and an up for each side) and samples each once they are back: the fall at the measured pace of a knockout, the get-up over the
-   * crowd's `getUpSeconds` (the crowd lets the body go then).
+   * Asks the keys of a knockout's clips off the frame (a down and an up for each side) and samples each once they are back: the fall at the measured pace of a knockout, the get-up at the
+   * clip's own.
    */
   const fallOfKind = (kind: Kind): Promise<void> => {
     const animationOf = animationsFor(kind.skeleton)
@@ -472,7 +447,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         // the clip's own time over its measured pace: the table's seconds are the fall's
         const down = await ground(clips.down, (table) => table.duration / Math.max(1e-6, pure.fallRateOf(kind.skeleton, clips.down)))
         kind.falls[n] = down ? { ...down, ...fallMarksOf(kind.skeleton, down) } : null
-        kind.rises[n] = await ground(clips.up, () => getUpSeconds)
+        kind.rises[n] = await ground(clips.up, (table) => table.duration)
         if (n === 0) kind.fall = kind.falls[0]!
       }),
     ).then(() => {
@@ -561,7 +536,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   const fallOf = (kind: Kind, n: number): Table => kind.falls[n] ?? kind.fall!
 
   /** What agent `i` plays this frame and the sample of it; a change of clip keeps the pose it showed to fade from. */
-  const agentPose = (kind: Kind, i: number, dt: number, target: HordeFrame['target']): skinning.BonePose => {
+  const agentPose = (kind: Kind, i: number, dt: number, target: HordeFrame['target']): pure.MixablePose => {
     const store = crowd.store
     const id = owner[i]!
     const balance = store.balance[i]!
@@ -638,13 +613,25 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     }
   }
 
-  /** The pose agent `i` shows: the sample, or during a fade its mix with the pose it showed at the change (eased). */
-  const shownPose = (kind: Kind, i: number, sample: skinning.BonePose): skinning.BonePose => {
+  /**
+   * `out` the pose `seconds` into the change from `was` to `sample`: a cross-fade of `CROSS_FADE` s, eased. Into a knockout (`limp`) the arms have no tone: they fall from where they were over
+   * `LIMP_ARMS_DROP` s, as an arm dropped from the shoulder does (the rule of the SDK's fall motion).
+   */
+  const fadeInto = (skeleton: pure.Skeleton, was: pure.MixablePose, sample: pure.MixablePose, seconds: number, limp: boolean, out: pure.MixablePose): void => {
+    const u = Math.min(1, seconds / CROSS_FADE)
+    const eased = u * u * (3 - 2 * u)
+    pure.mixPoses(skeleton, was, sample, eased, out, limp ? Math.min(1, (seconds / pure.LIMP_ARMS_DROP) ** 2) : eased)
+  }
+  /** Seconds a change of clip lasts: into a knockout, until the limp arms are down. */
+  const fadeSecondsOf = (limp: boolean): number => (limp ? Math.max(CROSS_FADE, pure.LIMP_ARMS_DROP) : CROSS_FADE)
+
+  /** The pose agent `i` shows: the sample, or during a fade its mix with the pose it showed at the change. */
+  const shownPose = (kind: Kind, i: number, sample: pure.MixablePose): pure.MixablePose => {
     const was = from[i]
-    if (fade[i]! >= CROSS_FADE || !was) return sample
-    const u = fade[i]! / CROSS_FADE
+    const limp = clip[i] === 5
+    if (!was || fade[i]! >= fadeSecondsOf(limp)) return sample
     const out = (mixed[i] = fitted(mixed[i]!, kind.skeleton))
-    blendPose(was, sample, u * u * (3 - 2 * u), out)
+    fadeInto(kind.skeleton, was, sample, fade[i]!, limp, out)
     return out
   }
 
@@ -749,8 +736,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
             }
           }
           const id = found >= 0 ? leaver.identity[found]! : Math.floor(data.seed * 0x19999999) >>> 0
-          let was: skinning.BonePose | null = null
-          let mix: skinning.BonePose | null = null
+          let was: pure.MixablePose | null = null
+          let mix: pure.MixablePose | null = null
           if (found >= 0) {
             leaver.taken[found] = 1
             was = takePose(kind.skeleton)
@@ -772,7 +759,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         const speed = Math.hypot(data.vx ?? 0, data.vz ?? 0)
         const slide = deathSlideOf(speed, Math.max(0, ((fall.landed ?? fall.duration) - start) / held.pace), entry.age)
         // past the fall, the slide and the fade the pose holds: its bones are written again only when it is new, still falling, sliding or sinking
-        if (!isNew && entry.sink === 0 && t > fall.duration + 0.1 && !slide.moving && entry.age > CROSS_FADE) continue
+        if (!isNew && entry.sink === 0 && t > fall.duration + 0.1 && !slide.moving && entry.age > fadeSecondsOf(true)) continue
         const along = speed > 1e-6 ? slide.distance / speed : 0
         place.x = data.x + (data.vx ?? 0) * along
         place.z = data.z + (data.vz ?? 0) * along
@@ -781,9 +768,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         place.y = (groundAt ? groundAt(place.x, place.z) : 0) - entry.sink * CORPSE_SINK_DEPTH
         place.yaw = data.yaw
         let pose = frameAt(fall, t)
-        if (held.from && held.mixed && entry.age < CROSS_FADE) {
-          const u = entry.age / CROSS_FADE
-          blendPose(held.from, pose, u * u * (3 - 2 * u), held.mixed)
+        if (held.from && held.mixed && entry.age < fadeSecondsOf(true)) {
+          fadeInto(kind.skeleton, held.from, pose, entry.age, true, held.mixed)
           pose = held.mixed
         }
         held.last = pose

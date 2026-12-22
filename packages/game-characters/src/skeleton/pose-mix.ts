@@ -1,0 +1,97 @@
+import { MOTION_GROUPS, motionGroupSlotsOf } from './fall-motion'
+import { groundOf } from './ground/clips'
+import { lowestOf } from './ground/volume'
+import { createPose, createPosedSkeleton, poseSkeleton } from './skeleton'
+import type { PosedSkeleton, Skeleton } from './skeleton'
+
+/**
+ * A posed body kept so it can be mixed with another (a change of clip): the world bones a drawing reads, the joint angles that gave them and how high its lowest point is over the floor.
+ */
+export type MixablePose = {
+  /** World position (3 per joint) and orientation (a unit quaternion, 4 per joint). */
+  readonly position: Float64Array
+  readonly orientation: Float64Array
+  /** The angles of `PosedSkeleton.angles` (the pose layout). */
+  readonly angles: Float64Array
+  /** Metres of the body's lowest point over the floor (`lowestOf`): 0 standing on it, more in a flight. */
+  low: number
+}
+
+export const createMixablePose = (skeleton: Skeleton): MixablePose => ({ position: new Float64Array(skeleton.count * 3), orientation: new Float64Array(skeleton.count * 4), angles: new Float64Array(skeleton.poseSize), low: 0 })
+
+/** `posed` as a pose to keep (copies; made once per sample, not per frame). */
+export const mixablePoseOf = (skeleton: Skeleton, posed: PosedSkeleton): MixablePose => ({
+  position: Float64Array.from(posed.position),
+  orientation: Float64Array.from(posed.orientation),
+  angles: Float64Array.from(posed.angles),
+  low: lowestOf(groundOf(skeleton).volume, posed),
+})
+
+const SCRATCH = new WeakMap<Skeleton, { readonly pose: Float64Array; readonly posed: PosedSkeleton; readonly groups: ArrayLike<number> }>()
+const ARMS = MOTION_GROUPS.indexOf('arms')
+
+/**
+ * `out` the pose `w` of the way from `a` to `b` (0: a, 1: b), for one skeleton. The mix is made where a body moves, at its joints: each angle goes from the one to the other (inside its
+ * range, as both ends are), the pelvis turns along the shorter arc, and the body is built again down the chain, so no bone changes length (mixing the bones' world positions in a straight
+ * line pulled a forearm to a quarter of its length). It then rests as high over the floor as the two do, mixed: on it between two poses on it, never under it. `armsWeight` is the arms' own
+ * share of the way (default `w`): limp arms fall on their own clock (`LIMP_ARMS_DROP`). No allocation after a skeleton's first call; `out` is neither `a` nor `b`.
+ */
+export const mixPoses = (skeleton: Skeleton, a: MixablePose, b: MixablePose, w: number, out: MixablePose, armsWeight: number = w): void => {
+  let scratch = SCRATCH.get(skeleton)
+  if (!scratch) SCRATCH.set(skeleton, (scratch = { pose: createPose(skeleton), posed: createPosedSkeleton(skeleton), groups: motionGroupSlotsOf(skeleton) }))
+  const { pose, posed, groups } = scratch
+  for (let k = 0; k < pose.length; k++) pose[k] = a.angles[k]! + (b.angles[k]! - a.angles[k]!) * (groups[k] === ARMS ? armsWeight : w)
+  // the root (pelvis) turns and goes as a whole: built unturned here, then turned by the quaternion between the two (its angles have more than one way of saying a turn)
+  for (let k = 0; k < 3; k++) pose[k] = 0
+  for (let k = 0; k < skeleton.slotCount[0]!; k++) pose[skeleton.slot[0]! + k] = 0
+  poseSkeleton(skeleton, pose, posed, false)
+
+  const aq = a.orientation
+  const bq = b.orientation
+  const sign = aq[0]! * bq[0]! + aq[1]! * bq[1]! + aq[2]! * bq[2]! + aq[3]! * bq[3]! < 0 ? -1 : 1
+  let qx = aq[0]! + (sign * bq[0]! - aq[0]!) * w
+  let qy = aq[1]! + (sign * bq[1]! - aq[1]!) * w
+  let qz = aq[2]! + (sign * bq[2]! - aq[2]!) * w
+  let qw = aq[3]! + (sign * bq[3]! - aq[3]!) * w
+  const unit = 1 / Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+  qx *= unit
+  qy *= unit
+  qz *= unit
+  qw *= unit
+  const rootX = a.position[0]! + (b.position[0]! - a.position[0]!) * w
+  const rootY = a.position[1]! + (b.position[1]! - a.position[1]!) * w
+  const rootZ = a.position[2]! + (b.position[2]! - a.position[2]!) * w
+
+  const { position, orientation } = posed
+  const pivotX = position[0]!
+  const pivotY = position[1]!
+  const pivotZ = position[2]!
+  for (let i = 0; i < skeleton.count; i++) {
+    const x = position[i * 3]! - pivotX
+    const y = position[i * 3 + 1]! - pivotY
+    const z = position[i * 3 + 2]! - pivotZ
+    const tx = 2 * (qy * z - qz * y)
+    const ty = 2 * (qz * x - qx * z)
+    const tz = 2 * (qx * y - qy * x)
+    position[i * 3] = rootX + x + qw * tx + qy * tz - qz * ty
+    position[i * 3 + 1] = rootY + y + qw * ty + qz * tx - qx * tz
+    position[i * 3 + 2] = rootZ + z + qw * tz + qx * ty - qy * tx
+    const ox = orientation[i * 4]!
+    const oy = orientation[i * 4 + 1]!
+    const oz = orientation[i * 4 + 2]!
+    const ow = orientation[i * 4 + 3]!
+    orientation[i * 4] = qw * ox + qx * ow + qy * oz - qz * oy
+    orientation[i * 4 + 1] = qw * oy - qx * oz + qy * ow + qz * ox
+    orientation[i * 4 + 2] = qw * oz + qx * oy - qy * ox + qz * ow
+    orientation[i * 4 + 3] = qw * ow - qx * ox - qy * oy - qz * oz
+  }
+  const low = a.low + (b.low - a.low) * w
+  const lift = low - lowestOf(groundOf(skeleton).volume, posed)
+  for (let k = 0; k < position.length; k += 3) position[k + 1] = position[k + 1]! + lift
+  out.position.set(position)
+  out.orientation.set(orientation)
+  out.angles.set(posed.angles)
+  // the root's turn is its quaternion: its angles stay the nearer end's (they are not read back: the mix builds the root unturned)
+  for (let k = 0; k < skeleton.slotCount[0]!; k++) out.angles[skeleton.slot[0]! + k] = (w < 0.5 ? a : b).angles[skeleton.slot[0]! + k]!
+  out.low = low
+}

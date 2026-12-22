@@ -1,3 +1,4 @@
+import { skeleton } from '@adatechnology/game-characters'
 import type { BlastShoveOptions, WorkerCoordinator } from '@adatechnology/game-contracts'
 
 import type { OffloadTransport, PhysicsWorkerFactory } from './offload/types'
@@ -51,7 +52,7 @@ export type CrowdBalanceOptions = {
   readonly fallenMin?: number
   /** P/P_crit under which a fallen one may get up (default 0.3). */
   readonly releaseFactor?: number
-  /** Default 1.2. */
+  /** Default the longest rise from a knockout of game-characters (`skeleton.knockoutRiseSecondsOf`): the body is let go when its clip has stood it up. */
   readonly getUpSeconds?: number
   /** Seconds of the exponential mean (default 0.3). */
   readonly pressureTau?: number
@@ -189,7 +190,7 @@ export const BALANCE_DEFAULTS: Required<CrowdBalanceOptions> = {
   shoveFall: 2.5,
   fallenMin: 1.5,
   releaseFactor: 0.3,
-  getUpSeconds: 1.2,
+  getUpSeconds: skeleton.knockoutRiseSecondsOf(),
   pressureTau: 0.3,
   maxFallsPerStep: 8,
   maxFallen: 300,

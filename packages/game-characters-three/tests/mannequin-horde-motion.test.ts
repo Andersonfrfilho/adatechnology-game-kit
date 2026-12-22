@@ -12,7 +12,7 @@ import { CROSS_FADE } from '../src/test-area/mannequin-avatar'
 
 /**
  * How the horde moves (revisões de naturalidade e anatomia da batalha, 2026-12-22), read from the poses it writes, with no GPU: each agent with its own phase and cadence (no horde in step),
- * every change of clip a fade from the pose it showed (no snap), the get-up its own clip over the crowd's `getUpSeconds`, the strike at the reach of the fist.
+ * every change of clip a fade from the pose it showed (no snap), the get-up its own clip at its own pace, the strike at the reach of the fist.
  * The crowd is a store written by hand: the drawing reads only the store and the corpses' ledger.
  */
 
@@ -198,25 +198,29 @@ describe('the horde: a runner that dies goes down with its run', () => {
 })
 
 describe('the horde: the get-up is its own clip', () => {
-  it('a body getting up plays the knockout get-up of the side it fell to, over the crowd\'s getUpSeconds', async () => {
+  it('a body getting up plays the knockout get-up of the side it fell to, at the clip\'s own pace, and the crowd waits for it', async () => {
     const { store, horde } = await sceneOf(1)
     expect(horde.kinds[0]!.rises.length).toBe(3)
     store.balance[0] = BALANCE.FALLEN
     for (let t = 0; t < 1; t += DT) horde.update(DT, FRAME)
     store.balance[0] = BALANCE.GETTING_UP
-    const seconds = 0.6
+    const seconds = 2
     const frames = Math.round(seconds / DT)
     for (let f = 0; f < frames; f++) horde.update(DT, FRAME)
     expect(horde.clipOf(0)).toBe('rise')
     const side = (['back', 'left', 'right'] as const)[fallSideOf(0, 0, 0, store.identity[0]!)]!
-    const up = pure.fallClipsOf({ cause: 'knockout', direction: side === 'back' ? [0, -1] : side === 'left' ? [1, 0] : [-1, 0] })!.up
+    const up = pure.KNOCKOUT_CLIPS[side].up
     const skeleton = playerSkeletonOf({ sex: LOOK.sex, stature: LOOK.stature, build: LOOK.build })
-    const animation = animationsFor(skeleton)(up)!
+    const animationOf = animationsFor(skeleton)
+    const animation = animationOf(up)!
     const table = sampleClip(skeleton, animation, Math.max(2, Math.ceil(animation.duration * 30)), false)
     const n = table.frames.length
-    const expected: skinning.BonePose = table.frames[Math.min(n - 1, Math.round((Math.min(frames * DT, BALANCE_DEFAULTS.getUpSeconds) / BALANCE_DEFAULTS.getUpSeconds) * (n - 1)))]!
-    // past the fade the pose is the get-up's own sample (the old drawing played the fall backwards)
+    const expected: skinning.BonePose = table.frames[Math.min(n - 1, Math.round(((frames * DT) / animation.duration) * (n - 1)))]!
+    // past the fade the pose is the get-up's own sample at the clip's own time (the old drawing squeezed 4.7 to 5 s of rising into 1.2)
     expect(step(expected.position, horde.poseOf(0)!.position)).toBeLessThan(1e-6)
+    // the crowd lets the body go when the longest of the three rises is over: none is cut, whichever side it fell to
+    const longest = Math.max(...Object.values(pure.KNOCKOUT_CLIPS).map((clips) => animationOf(clips.up)!.duration))
+    expect(BALANCE_DEFAULTS.getUpSeconds).toBeCloseTo(longest, 9)
     horde.dispose()
   })
 })
