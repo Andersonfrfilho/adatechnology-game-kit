@@ -11,6 +11,7 @@ import { bakeOf, createMannequinCrowd } from '../mannequin-gpu'
 import type { CrowdBody, MannequinCrowd } from '../mannequin-gpu'
 import type { MannequinBody } from './mannequin-bodies'
 import { naturalSpeedOf } from './mannequin-avatar'
+import { fallRiseClipIdsOf, handedFallOf } from './mannequin-fall-rise'
 import { facingIndexOf } from './mannequin-play-logic'
 import { lookWanted, newGaze, stepGaze } from './mannequin-npc'
 import type { GazeState } from './mannequin-npc'
@@ -145,7 +146,7 @@ export type MannequinStreet = {
   }
   resetTiming(): void
   /** A walker as drawn: its place, yaw, state, the look (degrees, the head's yaw from the body's front) and who it looks at. */
-  walker(id: number): { readonly x: number; readonly z: number; readonly yaw: number; readonly state: string; readonly head: number; readonly lookAt: number | 'player' | null; readonly reaction: string | null; readonly built: boolean; readonly down: string | null; readonly pose: Float64Array; readonly pelvis: readonly [number, number, number] } | null
+  walker(id: number): { readonly x: number; readonly z: number; readonly yaw: number; readonly state: string; readonly head: number; readonly lookAt: number | 'player' | null; readonly reaction: string | null; readonly built: boolean; readonly down: string | null; readonly rise: string | null; readonly pose: Float64Array; readonly pelvis: readonly [number, number, number] } | null
 }
 
 /** The bench's choice of the street: how many walkers cross in front of the player ('0' off). */
@@ -270,6 +271,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
   /** Walkers of each kind of body (skeleton and hair): the capacity of its GPU batch. */
   let kindCounts = new Map<pure.Skeleton, Map<string, number>>()
   let clock = 0
+  /** The falls so far: each fall's seed is salted with who fell and this count (`pure.fallSeedOf`), so two falls of a walker differ and every run is alike. */
+  let falls = 0
   const bodyClips = new Map<pure.Skeleton, BodyClips>()
   let queue: Walker[] = []
   const bumps: { time: number; a: number; b: number | 'player'; kinds: [string, string]; energies: [number, number]; closing: number; chain: number }[] = []
@@ -341,7 +344,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
   const askFalls = (clips: BodyClips): void => {
     if (clips.fallAsked) return
     clips.fallAsked = true
-    for (const clip of new Set([...pure.fallClipIdsOf('bump'), ...pure.fallClipIdsOf('knockout')])) {
+    // with the one-leg rises of both hands (a kind of body is cast right- and left-handed: `mannequin-fall-rise.ts`)
+    for (const clip of fallRiseClipIdsOf(['bump', 'knockout'], 'both')) {
       if (pure.ground.groundKeysReady(clips.skeleton, clip)) continue
       clipsAsked++
       options.solve(
@@ -439,7 +443,12 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     } else if (reaction.outcome.kind === 'fall') {
       const side = reaction.outcome.side
       // a blow's fall is limp, as a knockout's (never the lying down of a sweep, never the shove's open arms): while its clips are not back there is no plan (it stumbles below), never a shove's fall; a bump's is a shove's
-      const plan = reaction.limp === true ? (pure.fallReady(clips.skeleton, 'knockout') ? pure.fallOf(clips.skeleton, { ...reaction.request, cause: 'knockout' }) : null) : pure.fallReady(clips.skeleton, 'bump', side) ? pure.fallOf(clips.skeleton, reaction.request) : null
+      const seed = pure.fallSeedOf(reaction.request, `${agent.id}#${++falls}`)
+      // the walker's handedness by its id: it gets up firm or one leg after the other, the leg of its strong side ahead (a knockout always on one leg)
+      const hand = pure.handednessOfSeed(agent.id)
+      const plan = reaction.limp === true
+        ? (pure.fallReady(clips.skeleton, 'knockout', undefined, hand) ? pure.fallOf(clips.skeleton, handedFallOf({ ...reaction.request, cause: 'knockout' }, hand), seed) : null)
+        : pure.fallReady(clips.skeleton, 'bump', side, hand) ? pure.fallOf(clips.skeleton, handedFallOf(reaction.request, hand), seed) : null
       if (plan) {
         walker.down = { plan, phase: 'fall', t: 0, from: Float64Array.from(walker.shown) }
         const fall = downClipOf(clips, plan.down).animation.duration / plan.rate
@@ -726,6 +735,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       flow = createPedestrianFlow({ seed: startOptions.seed ?? 1, count, kinds, ...(behaviour ? { behaviour } : {}), ...(crowd ? { numbers: crowd.numbers } : {}), street: { centre, length, width }, physics: { loop } })
       active = true
       clock = 0
+      falls = 0
       playerThrown = null
       // the street as the kit lays it (game-kit-scene's bare stretch: game-urban's asphalt and the kerbs of `attachStreet`), the kerb stones just outside the walkers' band
       const scene = options.scene()
@@ -887,6 +897,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         reaction: walker.agent.reaction?.outcome.kind ?? null,
         built,
         down: walker.down ? `${walker.down.plan.down}:${walker.down.phase}` : null,
+        // the clip it gets up with (firm, or one leg after the other: `mannequin-fall-rise.ts`)
+        rise: walker.down ? walker.down.plan.up : null,
         pose: walker.shown,
         pelvis: drawnPelvisOf(walker),
       }

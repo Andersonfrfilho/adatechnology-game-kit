@@ -1,10 +1,16 @@
 import { BUMP_RULES, bumpOutcomeOf, bumpRecoveryOf, bumpTwistOf } from './bump'
 import type { BumpTwist } from './bump'
 import { compileSequence, samplePose } from './demo-sequences'
-import { groundAnimationsOf, groundKeysReady, groundOf, placeGroundFrame } from './ground/clips'
+import type { CompiledSequence } from './demo-sequences'
+import { createFallMotion, fallProgressBelow, fallSeedOf } from './fall-motion'
+import { completeChanceOf, fallOutcomeOf, riseFormOf } from './fall-outcome'
+import type { FallOutcome, RiseForm } from './fall-outcome'
+import type { FallMotion, FallStyle } from './fall-motion'
+import { TIRED_RISE_BASES, groundAnimationsOf, groundKeysReady, groundOf, placeGroundFrame, tiredRiseIdOf } from './ground/clips'
 import type { GroundAnimation } from './ground/clips'
 import { shoveOutcomeOf, shoveRecoveryOf } from './shove'
 import type { ShoveBalance, ShoveRecovery, ShoveSide } from './shove'
+import type { Handedness } from './handedness'
 import { createPose, createPosedSkeleton, poseSkeleton } from './skeleton'
 import type { Skeleton } from './skeleton'
 
@@ -38,13 +44,31 @@ export type FallRequest = {
   readonly spin?: number
   /** How loose the trunk of a bumped body was (`BumpBody.give`): a light bump it shrugs off is no jolt; 1 when left out. */
   readonly give?: number
+  /**
+   * The body's handedness: given, the body rises on one leg most times or firm (`riseFormOf`: `RISE_FORM_RULES.oneLeg`, more when tired, old or weak; a knockout always on one leg), the leg of its strong side ahead
+   * (a right-handed body plants its right foot first); left out, every rise is the firm one (a caller that has not asked the one-leg clips ahead: `fallClipIdsOf` with the handedness).
+   */
+  readonly handedness?: Handedness
 }
 
 /** The numbers measured for a fall (CMU 90_17, 90_18): the pelvis under `pelvisBelow` of the stature `within` seconds after the body leaves its feet. */
 export const FALL_MEASURED = { pelvisBelow: 0.45, within: 0.27 } as const
 
-/** The ground clips a fall plays: down onto the floor, then up again (`skeleton/ground`: `lie_down` face first, `get_up`). The ground clips have no backward fall yet: every fall goes face first. */
-export const FALL_CLIPS = { down: 'lie_down', up: 'get_up' } as const
+/**
+ * The ground clips of a sweep's fall by the way it throws the body (`sweepSideOf`) and the rise after each (owner, 2026-12-21: "rasteira tira o pé de apoio"): the feet go out from under it and
+ * it drops onto its back or a side, never face first, the arms out to take the floor; up as from a knockout there. No fall plays `lie_down` (a body that lies down on purpose).
+ */
+export const SWEEP_CLIPS = {
+  back: { down: 'sweep_fall_back', up: 'knockout_get_up_back' },
+  left: { down: 'sweep_fall_left', up: 'knockout_get_up_left' },
+  right: { down: 'sweep_fall_right', up: 'knockout_get_up_right' },
+} as const
+/** The side a sweep throws a body to (`SWEEP_CLIPS`): back when it goes mostly backwards, else the side it goes to (+x the body's left; thrown forward, the side it leans to: never face first). */
+export const sweepSideOf = (direction: readonly [number, number]): keyof typeof SWEEP_CLIPS => {
+  const [x, z] = direction
+  if (z < 0 && -z >= Math.abs(x)) return 'back'
+  return x >= 0 ? 'left' : 'right'
+}
 
 /** Seconds a felled body lies before it gets up (declared: long enough to read as down, short enough not to stall a fight). */
 export const FALL_LIE = 1.2
@@ -69,13 +93,13 @@ export const KNOCKOUT_CLIPS = {
  * to the side, onto its hands and knees) over about 0.45 s (chosen: 0.18 s past a sweep's measured 0.27, the time the arms take to reach the floor).
  */
 export const FALL_MEASURED_SHOVE = { pelvisBelow: FALL_MEASURED.pelvisBelow, within: 0.45 } as const
-/** The ground clips of a shove's fall and the rise after each (`skeleton/ground`): seated with the hands behind (`back`), flat on the back after the seat (`flat`: a hard shove), the hip and a hand to a side, onto the hands and knees (`forward`: from behind). */
+/** The ground clips of a shove's fall and the rise after each (`skeleton/ground`): seated with the hands behind (`back`), flat on the back after the seat (`flat`: a hard shove), the hip and a hand to a side, from behind onto the hands and knees and on down onto the belly (`forward`; caught on the hands and knees and up from there it is `PARTIAL_CLIPS`). */
 export const SHOVE_CLIPS = {
   back: { down: 'shove_fall_back', up: 'shove_get_up_back' },
   flat: { down: 'shove_fall_flat', up: 'knockout_get_up_back' },
   left: { down: 'shove_fall_left', up: 'shove_get_up_left' },
   right: { down: 'shove_fall_right', up: 'shove_get_up_right' },
-  forward: { down: 'shove_fall_forward', up: 'shove_get_up_forward' },
+  forward: { down: 'shove_fall_prone', up: 'get_up' },
 } as const
 /** Seconds a body shoved down sits or lies before it gets up (chosen: a moment to find its feet, shorter than a knockout's). */
 export const SHOVE_LIE = 0.9
@@ -95,7 +119,23 @@ export const knockoutSideOf = (direction: readonly [number, number]): keyof type
  * How a body goes down and gets up: the clip it falls with played at `rate` (its own time over the measured fall), the seconds it lies (`lie`), the clip it gets up with at its own pace, and the
  * request it answers.
  */
-export type FallPlan = { readonly down: string; readonly up: string; readonly rate: number; readonly lie: number; readonly request: FallRequest }
+export type FallPlan = {
+  readonly down: string
+  readonly up: string
+  readonly rate: number
+  readonly lie: number
+  readonly request: FallRequest
+  /** The body caught itself on the hands and knees and gets straight up from there (`fallOutcomeOf`); left out, it went all the way down. */
+  readonly partial?: boolean
+  /** How it gets up (`riseFormOf`): on one leg its `up` is the tired form of the rise (`tiredRiseIdOf`); `wobble`, the front knee gives for a moment on the way. Firm when left out. */
+  readonly rise?: RiseForm
+  readonly wobble?: boolean
+}
+
+/** The ground clips of a fall the body catches on its hands and knees (`fallOutcomeOf`: `partial`): down onto them keeping its tone, and up from them (the forward shove's). */
+export const PARTIAL_CLIPS = { down: 'shove_fall_forward', up: 'shove_get_up_forward' } as const
+/** Seconds a body that caught itself on the hands and knees stays there before it gets up (chosen: a breath, then up). */
+export const PARTIAL_LIE = 0.25
 
 /**
  * The stumble a body recovers from: the leg that goes (`leg`, the body's own side), the angles laid over its pose (degrees, by `joint.axis` for the leg that goes `hit`, the other `other`, and the
@@ -114,7 +154,10 @@ export type StaggerPlan = {
   readonly twist?: BumpTwist
 }
 
-/** The ground clips a fall for `request` plays (`FALL_CLIPS` for a sweep, `KNOCKOUT_CLIPS` by side for a knockout), or null for a cause not made yet. */
+/**
+ * The ground clips a fall for `request` plays, by cause (`SWEEP_CLIPS` and `KNOCKOUT_CLIPS` by side, `SHOVE_CLIPS` by the shove's outcome; a bump as a shove), or null for a cause not made
+ * yet or a push that does not fell: the API any body that falls uses (the room's player and bodies, the street's), with `fallClipIdsOf` for the clips to ask ahead.
+ */
 export const fallClipsOf = (request: Pick<FallRequest, 'cause' | 'direction'> & Partial<Pick<FallRequest, 'energy' | 'balance'>>): { readonly down: string; readonly up: string } | null => {
   if (request.cause === 'knockout') return KNOCKOUT_CLIPS[knockoutSideOf(request.direction)]
   if (request.cause === 'shove' || request.cause === 'bump') {
@@ -122,51 +165,108 @@ export const fallClipsOf = (request: Pick<FallRequest, 'cause' | 'direction'> & 
     const outcome = shoveOutcomeOf(request.energy ?? 1, request.direction, request.balance)
     return outcome.kind === 'fall' ? SHOVE_CLIPS[shoveClipKeyOf(outcome.side, outcome.hard)] : null
   }
-  return request.cause === 'sweep' ? FALL_CLIPS : null
+  return request.cause === 'sweep' ? SWEEP_CLIPS[sweepSideOf(request.direction)] : null
 }
 
 /** Every ground clip a fall of `cause` may play (a knockout: each side's): what a caller asks off the frame ahead of the fall. */
-export const fallClipIdsOf = (cause: FallCause, side?: ShoveSide): readonly string[] => {
+export const fallClipIdsOf = (cause: FallCause, side?: ShoveSide, handedness?: Handedness): readonly string[] => {
+  const ids = firmFallClipIdsOf(cause, side)
+  // a body that names its handedness may rise on one leg: its strong side's tired rises, with and without the wobble
+  if (!handedness) return ids
+  const lead = handedness === 'left' ? 'l' : 'r'
+  const tired = ids.filter((id) => (TIRED_RISE_BASES as readonly string[]).includes(id)).flatMap((id) => [tiredRiseIdOf(id, lead, false), tiredRiseIdOf(id, lead, true)])
+  return [...ids, ...tired]
+}
+const firmFallClipIdsOf = (cause: FallCause, side?: ShoveSide): readonly string[] => {
   if (cause === 'knockout') return Object.values(KNOCKOUT_CLIPS).flatMap((clips) => [clips.down, clips.up])
   if (cause === 'shove' || cause === 'bump') {
     // one way's clips (a back shove's are the seat and the flat fall), or every way's
     const keys = side === undefined ? (Object.keys(SHOVE_CLIPS) as (keyof typeof SHOVE_CLIPS)[]) : side === 'back' ? (['back', 'flat'] as const) : [side]
-    return [...new Set(keys.flatMap((key) => [SHOVE_CLIPS[key].down, SHOVE_CLIPS[key].up]))]
+    // a push from behind may also end on the hands and knees (`PARTIAL_CLIPS`)
+    const partial = side === undefined || side === 'forward' ? [PARTIAL_CLIPS.down, PARTIAL_CLIPS.up] : []
+    return [...new Set([...keys.flatMap((key) => [SHOVE_CLIPS[key].down, SHOVE_CLIPS[key].up]), ...partial])]
   }
-  return cause === 'sweep' ? [FALL_CLIPS.down, FALL_CLIPS.up] : []
+  // a sweep is always complete (`completeChanceOf`): on its back or a side, never on the hands and knees
+  return cause === 'sweep' ? Object.values(SWEEP_CLIPS).flatMap((clips) => [clips.down, clips.up]) : []
 }
 
-/** Whether a body's fall clips are there (solved, or seeded from a worker: `groundKeysKind`): `fallOf` reads them. `cause` defaults to the sweep's. */
-export const fallReady = (skeleton: Skeleton, cause: FallCause = 'sweep', side?: ShoveSide): boolean => {
-  const ids = fallClipIdsOf(cause, side)
+/** Whether a body's fall clips are there (solved, or seeded from a worker: `groundKeysKind`): `fallOf` reads them. `cause` defaults to the sweep's. A body that names its `handedness` needs its one-leg rises too (`fallClipIdsOf`). */
+export const fallReady = (skeleton: Skeleton, cause: FallCause = 'sweep', side?: ShoveSide, handedness?: Handedness): boolean => {
+  const ids = fallClipIdsOf(cause, side, handedness)
   return ids.length > 0 && ids.every((id) => groundKeysReady(skeleton, id))
 }
 
+/** The style a cause falls in (`fall-motion.ts`): a bump that fells goes down as a shove does. */
+export const fallStyleOf = (cause: FallCause): FallStyle => (cause === 'bump' ? 'shove' : cause)
+/** The style of a fall clip by its id (the sweep's, a shove's, else a knockout's). */
+const styleOfClip = (clip: string): FallStyle => (clip.startsWith('sweep_') ? 'sweep' : clip.startsWith('shove_') ? 'shove' : 'knockout')
+
 const RATES = new WeakMap<Skeleton, Map<string, number>>()
 /**
- * The rate a body plays its fall clip at: the clip's time from standing to its pelvis under `FALL_MEASURED.pelvisBelow` of the stature, over `FALL_MEASURED.within` (a sweep's) or
- * `FALL_MEASURED_KNOCKOUT.within` (a knockout clip's). Reads the ground clip's keys (solved on first use, or seeded): ask once they are ready (`fallReady`). Kept per body and clip.
+ * The rate a body plays its fall clip at (the clip's time over the real time): the one that puts its pelvis under `FALL_MEASURED.pelvisBelow` of the stature `FALL_MEASURED.within` s after it
+ * leaves its balance (a sweep's; `FALL_MEASURED_KNOCKOUT`, `FALL_MEASURED_SHOVE` for a knockout's and a shove's clips) as the fall is played: with the joints in sequence and the descent
+ * accelerating (`createFallMotion`). Reads the ground clip's keys (solved on first use, or seeded): ask once they are ready (`fallReady`). Kept per body and clip.
  */
-export const fallRateOf = (skeleton: Skeleton, clip: string = FALL_CLIPS.down): number => {
+export const fallRateOf = (skeleton: Skeleton, clip: string = SWEEP_CLIPS.back.down): number => {
   let rates = RATES.get(skeleton)
   if (!rates) RATES.set(skeleton, (rates = new Map()))
   let rate = rates.get(clip)
   if (rate === undefined) {
-    const measured = clip === FALL_CLIPS.down ? FALL_MEASURED : clip.startsWith('shove_') ? FALL_MEASURED_SHOVE : FALL_MEASURED_KNOCKOUT
-    const reached = pelvisBelowAt(skeleton, groundClipOf(skeleton, clip), measured.pelvisBelow * skeleton.measures.stature)
-    rates.set(clip, (rate = reached / measured.within))
+    const style = styleOfClip(clip)
+    const measured = style === 'sweep' ? FALL_MEASURED : style === 'shove' ? FALL_MEASURED_SHOVE : FALL_MEASURED_KNOCKOUT
+    const animation = groundClipOf(skeleton, clip)
+    const compiled = compileSequence(skeleton, animation)
+    const posed = createPosedSkeleton(skeleton)
+    const volume = groundOf(skeleton).volume
+    const pelvis = skeleton.index.get('pelvis')! * 3
+    const share = fallProgressBelow(skeleton, compiled, animation, style, measured.pelvisBelow * skeleton.measures.stature, (pose, t) => {
+      poseSkeleton(skeleton, pose, posed, false)
+      placeGroundFrame(volume, animation, t, posed)
+      return posed.position[pelvis + 1]!
+    })
+    rates.set(clip, (rate = (animation.duration * share) / measured.within))
   }
   return rate
 }
 
+/** The motion of a planned fall (`createFallMotion`): its clip played at the plan's rate, in its cause's style, varied by its request (`fallSeedOf`, or `seed`: a game salts it with who fell and the count). `compiled` when the caller has it; `rocks` as `createFallMotion`. */
+export const fallMotionOf = (skeleton: Skeleton, plan: FallPlan, compiled?: CompiledSequence, rocks = true, seed = fallSeedOf(plan.request)): FallMotion => {
+  const animation = groundClipOf(skeleton, plan.down)
+  // a body that catches itself on its hands keeps its tone: it goes down as a shove does, whatever took it off its feet, and holds there (no roll left over)
+  return createFallMotion(skeleton, compiled ?? compileSequence(skeleton, animation), animation, plan.partial ? 'shove' : fallStyleOf(plan.request.cause), plan.rate, seed, rocks && !plan.partial)
+}
+
+/** The height of the pelvis (metres) `seconds` after a planned fall began, as it is played (`fallMotionOf`): for tests and probes. */
+export const fallPelvisHeightAt = (skeleton: Skeleton, plan: FallPlan, seconds: number): number => {
+  const animation = groundClipOf(skeleton, plan.down)
+  const motion = fallMotionOf(skeleton, plan)
+  const pose = createPose(skeleton)
+  const posed = createPosedSkeleton(skeleton)
+  const t = motion.sample(seconds, pose)
+  poseSkeleton(skeleton, pose, posed, false)
+  placeGroundFrame(groundOf(skeleton).volume, animation, t, posed)
+  return posed.position[skeleton.index.get('pelvis')! * 3 + 1]!
+}
+
 /**
- * How body `skeleton` falls for `request`, or null for a cause not made yet (`FALL_CAUSES_MADE`). A sweep fells the body face first at the measured fall; a knockout lays it limp on its back or a
- * side, the way the blow throws it (`knockoutSideOf`), a little slower (`FALL_MEASURED_KNOCKOUT`), and it lies `KNOCKOUT_LIE` s before it gets up.
+ * How body `skeleton` falls for `request`, or null for a cause not made yet (`FALL_CAUSES_MADE`). A sweep fells the body onto its back or a side (`sweepSideOf`) at the measured fall; a knockout lays it limp on its back or a
+ * side, the way the blow throws it (`knockoutSideOf`), a little slower (`FALL_MEASURED_KNOCKOUT`), and it lies `KNOCKOUT_LIE` s before it gets up. A fall that is not a knockout may end on the
+ * hands and knees (`fallOutcomeOf` with `seed`, the request's by default: a game salts it with who fell and the count; `outcome` sets it, a test that
+ * measures one of them; a knockout, a sweep or a body thrown back or to a side is never partial), the body up again from there (`PARTIAL_CLIPS`).
  */
-export const fallOf = (skeleton: Skeleton, request: FallRequest): FallPlan | null => {
+export const fallOf = (skeleton: Skeleton, request: FallRequest, seed = fallSeedOf(request), outcome: FallOutcome = fallOutcomeOf(request, seed)): FallPlan | null => {
   const clips = fallClipsOf(request)
   if (!clips || !FALL_CAUSES_MADE.includes(request.cause)) return null
-  return { down: clips.down, up: clips.up, rate: fallRateOf(skeleton, clips.down), lie: request.cause === 'knockout' ? KNOCKOUT_LIE : request.cause === 'shove' || request.cause === 'bump' ? SHOVE_LIE : FALL_LIE, request }
+  // caught on the hands and knees (`fallOutcomeOf`: by the energy, the balance and `seed`), up again from there
+  const plan: FallPlan =
+    outcome === 'partial' && completeChanceOf(request) < 1
+      ? { down: PARTIAL_CLIPS.down, up: PARTIAL_CLIPS.up, rate: fallRateOf(skeleton, PARTIAL_CLIPS.down), lie: PARTIAL_LIE, request, partial: true }
+      : { down: clips.down, up: clips.up, rate: fallRateOf(skeleton, clips.down), lie: request.cause === 'knockout' ? KNOCKOUT_LIE : request.cause === 'shove' || request.cause === 'bump' ? SHOVE_LIE : FALL_LIE, request }
+  if (!request.handedness || !(TIRED_RISE_BASES as readonly string[]).includes(plan.up)) return plan
+  // the rise: firm, or on one leg with the strong side's leg ahead (`riseFormOf`)
+  const rise = riseFormOf(request, skeleton.measures, seed)
+  if (rise.form === 'firm') return { ...plan, rise: 'firm' }
+  return { ...plan, up: tiredRiseIdOf(plan.up, request.handedness === 'left' ? 'l' : 'r', rise.wobble), rise: 'one-leg', ...(rise.wobble ? { wobble: true } : {}) }
 }
 
 /**
@@ -210,23 +310,6 @@ const groundClipOf = (skeleton: Skeleton, id: string): GroundAnimation => {
   const animation = groundAnimationsOf(skeleton).find((a) => a.id === id)
   if (!animation) throw new Error(`falls: no ground clip ${id}`)
   return animation
-}
-
-/** The first time (seconds, at the clip's own pace) the pelvis of a ground clip goes under `height`, sampled at 240 a second. */
-const pelvisBelowAt = (skeleton: Skeleton, animation: GroundAnimation, height: number): number => {
-  const compiled = compileSequence(skeleton, animation)
-  const pose = createPose(skeleton)
-  const posed = createPosedSkeleton(skeleton)
-  const volume = groundOf(skeleton).volume
-  const pelvis = skeleton.index.get('pelvis')! * 3
-  const step = 1 / 240
-  for (let t = 0; t <= animation.duration; t += step) {
-    samplePose(compiled, t, pose)
-    poseSkeleton(skeleton, pose, posed, false)
-    placeGroundFrame(volume, animation, t, posed)
-    if (posed.position[pelvis + 1]! < height) return t
-  }
-  return animation.duration
 }
 
 /** The height of the pelvis (metres) of a ground clip at time `t` (its own pace): for tests and probes. */

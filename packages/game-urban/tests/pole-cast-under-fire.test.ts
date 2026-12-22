@@ -21,8 +21,11 @@ const AT = 1.5
  * a hole already opened (the rounds would fly through it and wear nothing).
  */
 const GROUP = [0, 0.06, -0.06, 0.12, -0.12, 0.03, -0.03, 0.09, -0.09]
-/** Rounds a test fires at most before it says the pole still stands. */
-const ROUNDS = 200
+/**
+ * Rounds a test fires at most before it says the pole still stands: a rifle round takes only its crater, its tunnel and the scab of the wall (some 20 cm³ through a
+ * 5 cm wall), so the 10 cm band of the ring is cut after some 350 of them.
+ */
+const ROUNDS = 600
 
 const isCastColumn = (part: ModularPrimitive): boolean => part.role === 'column' && part.material === 'concrete'
 const CONCRETE_POLES = DEFAULT_MODULAR_SUPPORTS.filter((spec) => spec.parts.some(isCastColumn))
@@ -74,6 +77,24 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     const [hit] = world.shoot([x, AT, 6], [0, 0, -1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
     expect(hit?.point).toBeDefined()
     expect(Math.abs(hit!.point![2] - drawnFace(mastOf(spec), AT, x))).toBeLessThan(0.01)
+  })
+
+  // a gun's round on reinforced concrete takes only its crater (two calibres deep), its tunnel and the scab of the wall it goes through: thirty rounds of a 5.56 or a
+  // 7.62, each in a fresh place, break no block of the 5 cm wall out; rounds on one place break it out once their craters dug across the wall (`game-destruction`)
+  it.each([
+    ['5.56x45', { energy: 0.5 * 0.004 * 940 * 940, caliber: 5.56, penetration: { concrete: 90, steel: 4.5, brick: 180, wood: 280 } }, 3],
+    ['7.62x51', RIFLE, 2],
+  ] as const)('thirty %s rounds, each in a fresh place, break no block out; on one place a block comes out at the round its craters dig across the wall', (_name, round, needed) => {
+    const { world, events, settle } = standUp(spec)
+    const fire = (x: number, y: number): number => {
+      const from = events.length
+      world.shoot([x, y, 6], [0, 0, -1], round.energy, round.caliber, 'test', { penetration: round.penetration })
+      settle(0.05)
+      return events.slice(from).filter((e) => e.type === 'chip').length
+    }
+    for (let i = 0; i < 30; i++) expect(fire(((i % 3) - 1) * 0.07, 0.8 + Math.floor(i / 3) * 0.2), `round ${i}`).toBe(0)
+    const at = Array.from({ length: 6 }, () => fire(0, 0.5)).findIndex((n) => n > 0) + 1
+    expect(at).toBe(needed)
   })
 
   it('rifle rounds at one height hole the wall into the bore, break it out to the bars, and the cut brings the pole down whole with what it carries', () => {
@@ -262,7 +283,8 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
 describe('chipped by bursts, then cut by a rocket', () => {
   it.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s: the top the rocket parts off ends in a ragged break, not the level rows the blast took', (_id, spec) => {
     const { world, events, settle } = standUp(spec)
-    for (let i = 0; i < 30; i++) world.shoot([0.04 * ((i % 5) - 2), 1 + 0.01 * (i % 3), -5], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
+    // two bursts on the same places: a round breaks a block of the wall out only once the craters there dug across it (two 7.62 rounds)
+    for (let i = 0; i < 60; i++) world.shoot([0.04 * ((i % 5) - 2), 1 + 0.01 * (i % 3), -5], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
     settle(1)
     const [hit] = world.shoot([0, 1.3, -6], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'probe', { penetration: RIFLE.penetration })
     events.length = 0

@@ -952,8 +952,13 @@ export interface PartRuntime {
   bands?: Record<number, number>
   /** Metres of the section's perimeter the holes took out of a thin tube (a pipe, a mast's stretch): past `SHELL_SEVER_SHARE` of it the tube is cut there. */
   shellCut?: number
-  /** Concrete each unit of a reinforced member lost to craters (m³), by unit index: past `MEMBER_UNIT_LOSS` of it, that piece comes out. */
+  /** Concrete each unit of a reinforced member lost to craters (m³), by unit index: what of it is cover goes out of the section when the unit comes out. */
   cellWear?: Record<number, number>
+  /**
+   * Metres the craters of rounds dug into each unit of a reinforced part (by unit index), the scab of the far face counted when a round went through: the unit
+   * comes out when they reach across it (`ROUND_CRATER_CALIBRES`).
+   */
+  cellDug?: Record<number, number>
   /** The bars of a reinforced member that rounds cut through where its section was cut (indices into its `rebarBars`): the hinge across the cut holds only the rest. */
   severedBars?: number[]
   /**

@@ -1,0 +1,113 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+
+/**
+ * The rise after a fall in the rooms (owner, 2026-12-21: "quando estamos cansados, ou pessoas que não têm muita força, usam uma perna depois a outra"): a body's fall is asked with its handedness
+ * and its tiredness, so it gets up firm or one leg after the other with the leg of its strong side ahead (`pure.riseFormOf`; a knockout always on one leg). The clips of those rises are asked
+ * ahead with the falls' (`pure.fallClipIdsOf` with the handedness).
+ */
+
+/** Both hands: a kind of body the street casts as either. */
+const HANDS: readonly pure.Handedness[] = ['right', 'left']
+
+/** Every ground clip a fall of `causes` may play for a body of `handedness` (`both`: a skeleton shared by right- and left-handed bodies), the one-leg rises among them. */
+export const fallRiseClipIdsOf = (causes: readonly pure.FallCause[], handedness: pure.Handedness | 'both'): readonly string[] => [
+  ...new Set(causes.flatMap((cause) => (handedness === 'both' ? HANDS : [handedness]).flatMap((hand) => pure.fallClipIdsOf(cause, undefined, hand)))),
+]
+
+/** Fall `request` of a body of `handedness`, as tired as `tiredness` (0 to 1; left out, what the request says). */
+export const handedFallOf = (request: pure.FallRequest, handedness: pure.Handedness, tiredness?: number): pure.FallRequest => ({
+  ...request,
+  handedness,
+  ...(tiredness === undefined ? {} : { balance: { base: request.balance?.base ?? 'standing', tiredness } }),
+})
+
+/** The player's falls: its handedness and tiredness on every one, and what a check asks of the next (`set`: the tiredness, the one-leg rise made the wobbling one, the rise's form forced). */
+export type PlayerFallRise = {
+  set(tiredness: number | null, wobble: boolean, form?: pure.RiseForm): void
+  planOf(skeleton: pure.Skeleton, request: pure.FallRequest, seed: number): pure.FallPlan | null
+  clipIds(): readonly string[]
+}
+
+export const createPlayerFallRise = (options: { readonly handedness: () => pure.Handedness; readonly tiredness: () => number }): PlayerFallRise => {
+  let tired: number | null = null
+  let wobble = false
+  let forced: pure.RiseForm | undefined
+  return {
+    set(tiredness, wobbles, form) {
+      tired = tiredness
+      wobble = wobbles
+      forced = form
+    },
+    planOf(skeleton, request, seed) {
+      const handed = handedFallOf(request, options.handedness(), tired ?? request.balance?.tiredness ?? options.tiredness())
+      if (forced === 'firm') {
+        const { handedness: _, ...unhanded } = handed
+        const firm = pure.fallOf(skeleton, unhanded, seed)
+        return firm && { ...firm, request: handed, rise: 'firm' }
+      }
+      const natural = pure.fallOf(skeleton, handed, seed)
+      // forced onto one leg: only the rise's form changes, the fall stays as the body's tiredness made it (a rise that has no tired form stays firm)
+      const plan =
+        natural && forced === 'one-leg' && natural.rise !== 'one-leg' && (pure.ground.TIRED_RISE_BASES as readonly string[]).includes(natural.up)
+          ? { ...natural, up: pure.ground.tiredRiseIdOf(natural.up, options.handedness() === 'left' ? 'l' : 'r', false), rise: 'one-leg' as const }
+          : natural
+      return plan && wobble && plan.rise === 'one-leg' && !plan.wobble ? { ...plan, up: `${plan.up}_wobble`, wobble: true } : plan
+    },
+    clipIds: () => fallRiseClipIdsOf(['sweep', 'knockout', 'shove'], options.handedness()),
+  }
+}
+
+/** A body down: falling, lying or getting up (`t` seconds into the phase), its plan and seed, and the motions made for it (`pure.fallMotionOf`, `pure.createRiseMotion`). */
+export type DownState = { phase: 'fall' | 'lie' | 'rise'; t: number; readonly plan: pure.FallPlan; readonly seed?: number; motion?: pure.FallMotion; rise?: pure.RiseMotion }
+
+/**
+ * The seeds of a room's falls: with who fell and the count so far (`pure.fallSeedOf`, `pure.fallOutcomeOf`: on the hands and knees or all the way down), so two sweeps of a body differ and every
+ * run is alike. `want` (the test hooks) takes the next count that gives that outcome.
+ */
+export const createFallSeeds = (): ((id: string, request: pure.FallRequest, want?: pure.FallOutcome) => number) => {
+  let falls = 0
+  return (id, request, want) => {
+    let seed = pure.fallSeedOf(request, `${id}#${++falls}`)
+    for (let i = 0; want && i < 64 && pure.fallOutcomeOf(request, seed) !== want; i++) seed = pure.fallSeedOf(request, `${id}#${++falls}`)
+    return seed
+  }
+}
+
+type ClipOf = (skeleton: pure.Skeleton, id: string) => { readonly animation: pure.ground.GroundAnimation; readonly compiled: pure.CompiledSequence }
+
+/**
+ * Writes the pose of a body down into `pose` as the SDK moves it (`pure.fallMotionOf`: the joints in sequence, the descent accelerating, the rebound and the rock at the impact; the limp arms of
+ * a knockout falling from `from`, the pose it had standing; `pure.createRiseMotion` getting up, the hip first and the head last) and returns the clip and its time to place the frame at.
+ */
+export const sampleDownOf =
+  (clipOf: ClipOf) =>
+  (skeleton: pure.Skeleton, down: DownState, pose: Float64Array, from: Float64Array | null): { readonly animation: pure.ground.GroundAnimation; readonly t: number } => {
+    if (down.phase !== 'rise') {
+      const fall = clipOf(skeleton, down.plan.down)
+      const motion = (down.motion ??= pure.fallMotionOf(skeleton, down.plan, fall.compiled, true, down.seed))
+      return { animation: fall.animation, t: motion.sample(down.phase === 'fall' ? down.t : motion.duration + down.t, pose, from) }
+    }
+    const up = clipOf(skeleton, down.plan.up)
+    const rise = (down.rise ??= pure.createRiseMotion(skeleton, up.compiled, up.animation))
+    return { animation: up.animation, t: rise.sample(down.t, pose) }
+  }
+
+/** The layers held over a body's pose that a knockout lets go of (`loseToneOf`). */
+export type ToneLayers = { armed: number; low: number; check: number; stanceWeight: number; kickMet: unknown; hurt: unknown; kicked: unknown; fight: unknown }
+
+/**
+ * A body knocked out loses its tone (owner, 2026-12-20: "no nocaute as mãos ficam levantadas"): the layers held over its pose (the guard, the low guard, the check, the fighter's stance, the
+ * hurt) go to nothing in `pure.KNOCKOUT_TONE_LOSS` s (`dt` the frame's seconds; all of it at once when left out) and its fight lets go of the guard: its arms fall from where they were
+ * (`pure.fallMotionOf` reads them).
+ */
+export const loseToneOf = (body: ToneLayers, dt: number = pure.KNOCKOUT_TONE_LOSS): void => {
+  const step = dt / pure.KNOCKOUT_TONE_LOSS
+  body.armed = Math.max(0, body.armed - step)
+  body.low = Math.max(0, body.low - step)
+  body.check = Math.max(0, body.check - step)
+  body.stanceWeight = Math.max(0, body.stanceWeight - step)
+  body.kickMet = null
+  body.hurt = null
+  body.kicked = null
+  body.fight = null
+}

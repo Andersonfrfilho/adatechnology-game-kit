@@ -10,6 +10,8 @@ import { ASSISTED_ACTIONS, ASSISTED_BLEND_OUT } from './assisted'
 import type { AssistedAction } from './assisted'
 import { FIGHT_BLEND_IN, FIGHT_STRIKES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import type { Fight } from './mannequin-fight'
+import { createFallSeeds, createPlayerFallRise, fallRiseClipIdsOf, handedFallOf, loseToneOf, sampleDownOf } from './mannequin-fall-rise'
+import type { DownState } from './mannequin-fall-rise'
 import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP } from './mannequin-avatar'
 import type { AvatarDownSource, AvatarHit, MannequinAvatar, StrikeAim } from './mannequin-avatar'
 import { createMannequinBout } from './mannequin-bout'
@@ -342,10 +344,18 @@ export type MannequinPlay = {
    * its trunk was (`pure.BumpBody.give`). Answers what it did, or null when the player cannot take it now.
    */
   pushPlayer(push: PlayerPush): pure.BumpKind | null
+  /**
+   * Fells the player at once (the checks and the prints of the falls): `cause` any fall of the SDK, `direction` the way it is thrown in the body's own frame (x its left, z its front). False
+   * when it cannot now (down, lying, the clips of that fall not there yet: they are asked by the call, so a later one goes). `outcome` asks for a fall on the hands and knees (`partial`) or all
+   * the way down (the next fall count that gives it: `pure.fallOutcomeOf`); left out, the seed decides. `tiredness` (0 to 1) sets how tired the body rises (`pure.riseFormOf`); left out, its vitals'. `wobble` makes a one-leg rise the wobbling one; `rise` forces the form (left out, the seed draws it).
+   */
+  fallPlayer(request: { readonly cause: pure.FallCause; readonly direction: readonly [number, number]; readonly energy?: number; readonly outcome?: pure.FallOutcome; readonly tiredness?: number; readonly wobble?: boolean; readonly rise?: pure.RiseForm }): boolean
   /** The shoves: thrown by the player, landed on a body and what each did (stumbled, stood firm, fell), thrown at the player and how each went (stumbled, stood firm, felled it). */
   readonly shoves: { readonly thrown: number; readonly landed: number; readonly staggered: number; readonly resisted: number; readonly felled: number; readonly atPlayer: number; readonly playerStaggered: number; readonly playerResisted: number; readonly playerFelled: number; readonly byNpc: number }
   /** What a shove did to the body `id` standing about right now (its outcome, its steps, seconds into it), or null. */
   shovedOf(id: string): { readonly kind: pure.ShoveKind | 'twist'; readonly steps: number; readonly ratio: number; readonly seconds: number; readonly stepping: boolean } | null
+  /** The weights of the layers held over the pose of the body `id` standing about (its guard, low guard, kick check, fighter's stance, hurt) and whether it is knocked out: all 0 once it is (`pure.KNOCKOUT_TONE_LOSS`). */
+  layersOf(id: string): { readonly guard: number; readonly low: number; readonly check: number; readonly stance: number; readonly hurt: number; readonly knockedOut: boolean; readonly down: 'fall' | 'lie' | 'rise' | null } | null
   /** The player's bumps against the bodies about (`mannequin-room-bump.ts`), the last 50: the body (`pair:<id>` for one of the pair), what it did to the player (null: the player could not take it) and to the body, the closing speed (m/s). */
   readonly roomBumps: readonly { readonly id: string; readonly player: pure.BumpKind | null; readonly body: pure.BumpKind; readonly closing: number }[]
   /** The touches of the player and a body about that did nothing to either (both shrugged it off, or no closing speed: the player put against it), counted apart from `roomBumps`. */
@@ -617,7 +627,7 @@ type Npc = {
   kicked: { readonly place: pure.KickPlace; t: number; readonly way: readonly [number, number]; readonly push: number; done: number } | null
   readonly kickLayer: pure.KickReactionLayer
   /** Down on the floor (the generic fall, `pure.fallOf`: a sweep now): falling (its `down` clip at `rate`), lying, getting up (`up`); the pose it had when it went, blended out of. */
-  down: { phase: 'fall' | 'lie' | 'rise'; t: number; readonly plan: pure.FallPlan; readonly from: Float64Array } | null
+  down: { phase: 'fall' | 'lie' | 'rise'; t: number; readonly plan: pure.FallPlan; readonly from: Float64Array; readonly seed?: number; motion?: pure.FallMotion; rise?: pure.RiseMotion } | null
   /** The rate it falls at (`pure.fallRateOf`), once its ground clips are there (0 before); and whether they were asked for. */
   fallRate: number
   fallAsked: boolean
@@ -1239,11 +1249,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (npc.fallAsked) return
     npc.fallAsked = true
     const done = (): void => {
-      if (pure.fallReady(other.skeleton) && npc.fallRate === 0) npc.fallRate = pure.fallRateOf(other.skeleton)
+      if (pure.fallReady(other.skeleton, 'sweep', undefined, npcHandOf(npc)) && npc.fallRate === 0) npc.fallRate = pure.fallRateOf(other.skeleton)
     }
     askFallClips(other.skeleton, done, () => {
       npc.fallAsked = false
-    })
+    }, fallRiseClipIdsOf(['sweep', 'knockout', 'shove'], pure.handednessOfLead(npc.casting.lead ?? 'L')))
     done()
   }
   /** Asks off the frame the ground clips of every fall a body may take (the sweep's and the knockout's, each side's) that are not there yet. */
@@ -1424,10 +1434,15 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       // the way the body is thrown, in its own frame (the generic fall's `direction`)
       const c = Math.cos(other.place.yaw)
       const sn = Math.sin(other.place.yaw)
-      const plan = outcome === 'fall' && npc.fallRate > 0 ? pure.fallOf(other.skeleton, { direction: [(dx * c - dz * sn) / length, (dx * sn + dz * c) / length], cause: 'sweep', energy: 1 }) : null
+      const request: pure.FallRequest = { direction: [(dx * c - dz * sn) / length, (dx * sn + dz * c) / length], cause: 'sweep', energy: 1 }
+      const goesDown = outcome === 'fall' && npc.fallRate > 0
+      const seed = goesDown ? seedOf(other.body.id, request) : 0
+      const plan = goesDown ? pure.fallOf(other.skeleton, npcFallOf(npc, request), seed) : null
       if (plan) {
         kickCount.falls++
-        npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown) }
+        npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed }
+        npc.check = 0
+        npc.stanceWeight = 0
         npc.hurt = null
         npc.kicked = null
         npc.turn = null
@@ -1479,15 +1494,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     return clip
   }
-  type Down = { phase: 'fall' | 'lie' | 'rise'; t: number; readonly plan: pure.FallPlan }
-  /** Where a body down is in its clips (the plan's: a sweep's or a knockout's to its side): the clip and its time. */
-  const downAt = (skeleton: pure.Skeleton, down: Down): { readonly animation: pure.ground.GroundAnimation; readonly compiled: pure.CompiledSequence; readonly t: number } => {
-    const fall = downClipOf(skeleton, down.plan.down)
-    if (down.phase === 'fall') return { ...fall, t: Math.min(down.t * down.plan.rate, fall.animation.duration - 1e-6) }
-    if (down.phase === 'lie') return { ...fall, t: fall.animation.duration - 1e-6 }
-    const up = downClipOf(skeleton, down.plan.up)
-    return { ...up, t: Math.min(down.t, up.animation.duration - 1e-6) }
-  }
+  type Down = DownState
+  // each fall's seed, with who fell and the count (`mannequin-fall-rise.ts`), and the pose of a body down as the SDK moves it
+  const seedOf = createFallSeeds()
+  const sampleDown = sampleDownOf(downClipOf)
   /** Advances a body down `dt`: it falls (at the plan's `rate`), lies the plan's `lie` s, gets up. True once it is up. */
   const advanceDown = (skeleton: pure.Skeleton, down: Down, dt: number): boolean => {
     down.t += dt
@@ -1504,13 +1514,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const downLids = (down: Down): number => (down.plan.request.cause !== 'knockout' ? 0 : down.phase === 'rise' ? Math.max(0, 0.6 - down.t * 0.3) : down.phase === 'lie' ? 1 : Math.min(1, down.t * 4))
   /** Draws a body down: its ground clip placed on the floor (`placeGroundFrame`); the first instants blend from the pose it had, standing. */
   const poseDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>): void => {
-    const at = downAt(other.skeleton, down)
-    pure.samplePose(at.compiled, at.t, other.shown)
-    const blend = down.phase === 'fall' && down.t < DOWN_BLEND ? down.t / DOWN_BLEND : 1
-    if (blend < 1) {
-      for (let k = 3; k < other.shown.length; k++) other.shown[k] = down.from[k]! + (other.shown[k]! - down.from[k]!) * blend
-      pure.poseSkeleton(other.skeleton, other.shown, other.posed)
-    } else {
+    const at = sampleDown(other.skeleton, down, other.shown, down.phase === 'fall' ? down.from : null)
+    if (down.phase === 'fall' && down.t < DOWN_BLEND) pure.poseSkeleton(other.skeleton, other.shown, other.posed)
+    else {
       pure.poseSkeleton(other.skeleton, other.shown, other.posed, false)
       pure.ground.placeGroundFrame(pure.ground.groundOf(other.skeleton).volume, at.animation, at.t, other.posed)
     }
@@ -1761,8 +1767,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** One frame of a body standing about: where it looks, whether its body has to turn, its guard, its hurt, its own blows, what it does next. */
   const npcStep = (other: Other, npc: Npc, dt: number, player: { x: number; z: number; yaw: number }): void => {
     npc.vitals.step(dt, npc.armed > 0.5 || npc.down !== null)
-    // knocked out, its fall waiting for its clips (asked at its first blow taken): it stands, out, until they come
+    // knocked out, its fall waiting for its clips (asked at its first blow taken): it stands, out, until they come; the tone goes at once (the guard, the stance, the check drop)
     if (npc.knockedWay && !fellNpc(other, npc)) {
+      loseTone(npc, dt)
       npc.fight?.step(dt, false)
       return
     }
@@ -1878,6 +1885,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let playerVitals = createFightVitals()
   let playerDown: (Down & { readonly from: Float64Array; begun: boolean; readonly handoff: { readonly from: 'all_fours' | null } | null }) | null = null
   let playerFallAsked = false
+  // its falls carry its handedness and tiredness (`mannequin-fall-rise.ts`)
+  const playerHandOf = (): pure.Handedness => pure.handednessOfLead(playerLead)
+  const playerRise = createPlayerFallRise({ handedness: playerHandOf, tiredness: () => playerVitals.tiredness() })
   /** The player's body on the floor under its keys, the movement keys held (its crawl goes while one is) and whether the key press of C that began a stance is still down (its release is kept from the room too). */
   let prone: ProneDriver | null = null
   const held = new Set<string>()
@@ -1930,14 +1940,22 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.knockedWay = pushOf(id, hand, wayOf(playerPlace(), other.place), other.place.yaw)
     fellNpc(other, npc)
   }
+  // a body knocked out loses its tone (`mannequin-fall-rise.ts`)
+  const loseTone = (npc: Npc, dt?: number): void => loseToneOf(npc, dt)
+  /** A fall of a body of the room as it takes it: its handedness (its guard's lead) and its tiredness (`mannequin-fall-rise.ts`). */
+  const npcHandOf = (npc: Npc): pure.Handedness => pure.handednessOfLead(npc.casting.lead ?? 'L')
+  const npcFallOf = (npc: Npc, request: pure.FallRequest): pure.FallRequest => handedFallOf(request, npcHandOf(npc), npc.vitals.tiredness())
   /** A body knocked out falls (the knockout's clips to the side the blow threw it), once its clips are there; true when it went down. */
   const fellNpc = (other: Other, npc: Npc): boolean => {
     const way = npc.knockedWay
-    if (!way || !pure.fallReady(other.skeleton, 'knockout')) return false
-    const plan = pure.fallOf(other.skeleton, { direction: way, cause: 'knockout', energy: 1 })
+    if (!way || !pure.fallReady(other.skeleton, 'knockout', undefined, npcHandOf(npc))) return false
+    const request: pure.FallRequest = { direction: way, cause: 'knockout', energy: 1 }
+    const seed = seedOf(other.body.id, request)
+    const plan = pure.fallOf(other.skeleton, npcFallOf(npc, request), seed)
     if (!plan) return false
     npc.knockedWay = null
-    npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown) }
+    npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed }
+    loseTone(npc)
     npc.hurt = null
     npc.kicked = null
     npc.turn = null
@@ -1988,10 +2006,15 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     engage(npc, 0)
     npc.armedUntil = clock + 3
     if (outcome.kind === 'fall') {
-      const plan = pure.fallReady(other.skeleton, 'shove', outcome.side) ? pure.fallOf(other.skeleton, { direction, cause: 'shove', energy, balance }) : null
+      const request: pure.FallRequest = { direction, cause: 'shove', energy, balance }
+      const ready = pure.fallReady(other.skeleton, 'shove', outcome.side, npcHandOf(npc))
+      const seed = ready ? seedOf(other.body.id, request) : 0
+      const plan = ready ? pure.fallOf(other.skeleton, npcFallOf(npc, request), seed) : null
       if (plan) {
         shoveCount.felled++
-        npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown) }
+        npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed }
+        npc.check = 0
+        npc.stanceWeight = 0
         return
       }
       // its fall's clips are not there yet: it stumbles as far as a body goes
@@ -2042,10 +2065,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (outcome.kind === 'none') return true
     if (outcome.kind !== 'twist') dropWork(other, npc)
     const shoveOutcome: pure.ShoveOutcome = { kind: outcome.kind === 'twist' ? 'resist' : outcome.kind, ratio: outcome.ratio, margin: outcome.margin, steps: outcome.steps, hard: outcome.hard, side: outcome.side }
-    if (outcome.kind === 'fall' && pure.fallReady(other.skeleton, 'bump', outcome.side)) {
-      const plan = pure.fallOf(other.skeleton, request)
+    // the fall as every fall of a body of the room: its handedness and tiredness, seeded by who fell (`npcFallOf`, `seedOf`)
+    if (outcome.kind === 'fall' && pure.fallReady(other.skeleton, 'bump', outcome.side, npcHandOf(npc))) {
+      const seed = seedOf(other.body.id, request)
+      const plan = pure.fallOf(other.skeleton, npcFallOf(npc, request), seed)
       if (plan) {
-        npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown) }
+        npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed }
         return true
       }
     }
@@ -2127,7 +2152,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     playerFallAsked = true
     askFallClips(me.skeleton, () => undefined, () => {
       playerFallAsked = false
-    })
+    }, playerRise.clipIds())
   }
   /** A blow of `from` reached the player (`blocked`: on its guard): its vitals take it; a knockout lays it down. */
   const playerTakes = (from: Other, zone: FightZone, id: string, blocked: boolean, hand?: 'L' | 'R'): void => {
@@ -2138,21 +2163,25 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!playerVitals.take({ zone, force: forceOf(id), blocked }).knockout) return
     playerKnockouts++
     playerKnockedWay = pushOf(id, hand, wayOf(from.place, playerPlace()), avatar?.root.rotation.y ?? 0)
+    // the tone goes: the guard drops (its fall's motion lets the arms fall from where they were)
+    avatar?.fight.guard(false)
     fellPlayer()
   }
   /** The player knocked out falls (once its clips are there): its body plays the knockout's clips (`setDown`), the room lays the first-person view on the floor and darkens the screen. */
   const fellPlayer = (): boolean => {
     const me = avatar
     const way = playerKnockedWay
-    if (!me || !way || !pure.fallReady(me.skeleton, 'knockout')) return false
-    const plan = pure.fallOf(me.skeleton, { direction: way, cause: 'knockout', energy: 1 })
+    if (!me || !way || !pure.fallReady(me.skeleton, 'knockout', undefined, playerHandOf())) return false
+    const request: pure.FallRequest = { direction: way, cause: 'knockout', energy: 1 }
+    const seed = seedOf('player', request)
+    const plan = playerRise.planOf(me.skeleton, request, seed)
     if (!plan) return false
     // the way in the world (the room's view falls along it): the body's frame turned by its yaw
     const yaw = me.root.rotation.y
     const away = [way[0] * Math.cos(yaw) + way[1] * Math.sin(yaw), -way[0] * Math.sin(yaw) + way[1] * Math.cos(yaw)] as const
     playerKnockedWay = null
     prone?.reset()
-    playerDown = { phase: 'fall', t: 0, plan, from: pure.createPose(me.skeleton), begun: false, handoff: null }
+    playerDown = { phase: 'fall', t: 0, plan, from: pure.createPose(me.skeleton), seed, begun: false, handoff: null }
     me.setDown(playerDownSource)
     const fall = downClipOf(me.skeleton, plan.down).animation.duration / plan.rate
     const rise = downClipOf(me.skeleton, plan.up).animation.duration
@@ -2175,21 +2204,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       me.setDown(prone?.source ?? null)
       return null
     }
-    // the fall is over and ends lying: the player's body from here (it crawls, or gets up on C)
-    if (down.handoff && down.phase === 'lie' && prone) {
+    // the fall is over and ends lying (its rebound settled): the player's body from here (it crawls, or gets up on C)
+    if (down.handoff && down.phase !== 'fall' && prone && (down.phase === 'rise' || !down.motion || down.motion.duration + down.t >= down.motion.settle)) {
       playerDown = null
       me.setDown(prone.source)
       prone.takeOver(down.handoff.from)
       return prone.source(pose, dt)
     }
-    const at = downAt(me.skeleton, down)
-    pure.samplePose(at.compiled, at.t, pose)
-    const blend = down.phase === 'fall' && down.t < DOWN_BLEND ? down.t / DOWN_BLEND : 1
-    if (blend < 1) for (let k = 3; k < pose.length; k++) pose[k] = down.from[k]! + (pose[k]! - down.from[k]!) * blend
+    const at = sampleDown(me.skeleton, down, pose, down.phase === 'fall' ? down.from : null)
     return { animation: at.animation, t: at.t, lids: downLids(down) }
   }
   /** The player's shove-fall waiting for its clips (the way in its frame, the push's energy and balance, the way in the world, when) and its stumble. */
-  let playerShoveFall: { readonly way: readonly [number, number]; readonly energy: number; readonly balance: pure.ShoveBalance; readonly away: readonly [number, number]; readonly at: number } | null = null
+  let playerShoveFall: { readonly way: readonly [number, number]; readonly energy: number; readonly balance: pure.ShoveBalance; readonly away: readonly [number, number]; readonly at: number; readonly want?: pure.FallOutcome } | null = null
   let playerStumble: { readonly steps: number; t: number; readonly end: number } | null = null
   /** The step clips of the player's own body (its stumbles') and the layer of its arms. */
   let playerSteps: StepClips | null = null
@@ -2268,19 +2294,21 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const shoved = playerShoveFall
     if (!me || !shoved) return false
     const side = pure.shoveSideOf(shoved.way)
-    if (!pure.fallReady(me.skeleton, 'shove', side)) {
+    if (!pure.fallReady(me.skeleton, 'shove', side, playerHandOf())) {
       // its clips never came (failed): it stumbles instead of standing as if nothing had happened
       if (clock - shoved.at > 2) playerShoveFall = null
       return false
     }
-    const plan = pure.fallOf(me.skeleton, { direction: shoved.way, cause: 'shove', energy: shoved.energy, balance: shoved.balance })
+    const request: pure.FallRequest = { direction: shoved.way, cause: 'shove', energy: shoved.energy, balance: shoved.balance }
+    const seed = seedOf('player', request, shoved.want)
+    const plan = playerRise.planOf(me.skeleton, request, seed)
     playerShoveFall = null
     if (!plan) return false
     const yaw = me.root.rotation.y
     const away = [shoved.way[0] * Math.cos(yaw) + shoved.way[1] * Math.sin(yaw), -shoved.way[0] * Math.sin(yaw) + shoved.way[1] * Math.cos(yaw)] as const
     // a fall that ends face down (or on the hands and knees) is the player's from there: it crawls or gets up under its keys (`ProneDriver`), the view goes down by the body's own eye
     const ends = prone?.ready() ? pure.fallEndsProne(plan) : null
-    playerDown = { phase: 'fall', t: 0, plan, from: pure.createPose(me.skeleton), begun: false, handoff: ends }
+    playerDown = { phase: 'fall', t: 0, plan, from: pure.createPose(me.skeleton), seed, begun: false, handoff: ends }
     me.setStumble(null)
     playerStumble = null
     me.setDown(playerDownSource)
@@ -3641,8 +3669,48 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       return shoveOwn(other, other.npc)
     },
     pushPlayer: (push) => playerPushed(push),
+    fallPlayer(request) {
+      const me = avatar
+      if (!me || playerDown || playerShoveFall || prone?.stance.active) return false
+      playerRise.set(request.tiredness ?? null, request.wobble === true, request.rise)
+      askPlayerFall()
+      const yaw = me.root.rotation.y
+      const [x, z] = request.direction
+      const away = [x * Math.cos(yaw) + z * Math.sin(yaw), -x * Math.sin(yaw) + z * Math.cos(yaw)] as const
+      if (request.cause === 'knockout') {
+        if (!pure.fallReady(me.skeleton, 'knockout', undefined, playerHandOf())) return false
+        playerKnockedWay = request.direction
+        me.fight.guard(false)
+        return fellPlayer()
+      }
+      if (request.cause === 'sweep') {
+        if (!pure.fallReady(me.skeleton, 'sweep', undefined, playerHandOf())) return false
+        const sweep: pure.FallRequest = { direction: request.direction, cause: 'sweep', energy: request.energy ?? 1 }
+        const seed = seedOf('player', sweep, request.outcome)
+        const plan = playerRise.planOf(me.skeleton, sweep, seed)
+        if (!plan) return false
+        const ends = prone?.ready() ? pure.fallEndsProne(plan) : null
+        prone?.reset()
+        playerDown = { phase: 'fall', t: 0, plan, from: pure.createPose(me.skeleton), seed, begun: false, handoff: ends }
+        me.setStumble(null)
+        playerStumble = null
+        me.setDown(playerDownSource)
+        if (ends) me.setProne({ speed: 0, eye: PRONE_EYE * (me.skeleton.measures.stature / PRONE_EYE_STATURE), depth: 1, crouched: false })
+        else options.slot.knocked?.({ away: [away[0], 0, away[1]], lieSeconds: downClipOf(me.skeleton, plan.down).animation.duration / plan.rate + plan.lie, blackout: false })
+        return true
+      }
+      const energy = request.energy ?? 1
+      const balance: pure.ShoveBalance = { base: 'standing', tiredness: 0 }
+      if (pure.shoveOutcomeOf(energy, request.direction, balance).kind !== 'fall' || !pure.fallReady(me.skeleton, 'shove', pure.shoveSideOf(request.direction), playerHandOf())) return false
+      playerShoveFall = { way: request.direction, energy, balance, away, at: clock, ...(request.outcome ? { want: request.outcome } : {}) }
+      return fellPlayerByShove()
+    },
     get shoves() {
       return { ...shoveCount }
+    },
+    layersOf(id) {
+      const npc = others.find((entry) => entry.body.id === id)?.npc
+      return npc ? { guard: npc.armed, low: npc.low, check: npc.check, stance: npc.stanceWeight, hurt: npc.hurt ? hurtWeightOf(npc.hurt.t) : 0, knockedOut: npc.vitals.state.knockedOut, down: npc.down?.phase ?? null } : null
     },
     get roomBumps() {
       return [...roomBumps]

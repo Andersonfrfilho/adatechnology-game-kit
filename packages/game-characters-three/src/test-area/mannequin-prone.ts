@@ -77,7 +77,7 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
   const times = (): pure.ProneTimes => {
     const lie = clipOf(PRONE_CLIPS.lie).animation.duration
     const rise = clipOf(PRONE_CLIPS.rise).animation
-    return { lie: Math.max(0.1, lie - start), rise: rise.duration, riseToCrouch: timeOf(PRONE_CLIPS.rise, 'crouch_half') || rise.duration }
+    return { lie: Math.max(0.1, lie - start), rise: rise.duration, riseToCrouch: timeOf(PRONE_CLIPS.rise, 'squat_flat') || timeOf(PRONE_CLIPS.rise, 'crouch_half') || timeOf(PRONE_CLIPS.rise, 'kneel_one_hand') || rise.duration }
   }
   const stance = pure.createProneStance(times)
   const hip = skeleton.measures.hipHeight
@@ -89,9 +89,11 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
   let cycle = 0
   let crouchedAtStart = false
   let at: { clip: string; t: number } | null = null
+  let rise: pure.RiseMotion | null = null
   // lying, the breath and getting up are enough to take a press; the crawl's cycle takes longer to solve and until it is there a body that moves lies still
   const ready = options.ready ?? ((): boolean => PRONE_PRESS_CLIPS.every((id) => pure.ground.groundKeysReady(skeleton, id)))
   const crawlReady = options.crawlReady ?? ((): boolean => pure.ground.groundKeysReady(skeleton, PRONE_CLIPS.crawl))
+
   const view = (): ProneView | null => {
     const state = stance.state
     if (state === 'up') return null
@@ -136,7 +138,9 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
       cycle += crawling ? dt * Math.min(2, options.speed() / natural) : dt
       t = cycle % duration
     }
-    pure.samplePose(clip.compiled, t, pose)
+    // getting up: the SDK's rise (the hands push, the hip leads, the head comes last: `pure.createRiseMotion`); the rest as the clips have it
+    if (state === 'rising') (rise ??= pure.createRiseMotion(skeleton, clip.compiled, clip.animation)).sample(t, pose)
+    else pure.samplePose(clip.compiled, t, pose)
     blend += dt
     if (blend < PRONE_BLEND) {
       const w = smooth(blend / PRONE_BLEND)
