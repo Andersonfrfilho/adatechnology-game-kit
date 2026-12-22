@@ -109,7 +109,8 @@ describe('joint ranges in every frame', () => {
         expect(piece.sub(centre).dot(forward), `${axis} ${value}: ${object.name} on the face side`).toBeGreaterThan(-0.02)
         seen++
       })
-      expect(seen).toBeGreaterThanOrEqual(8)
+      // the nose is part of the skin since the anatomy bench port (c1109223c): the pieces are the two lips, the mouth and the two brows
+      expect(seen).toBeGreaterThanOrEqual(5)
     }
     // and in the head's own frame the face pieces sit in front, whatever the pose
     mannequin.root.traverse((object) => {
