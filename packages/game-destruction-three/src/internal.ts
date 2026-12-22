@@ -335,6 +335,8 @@ export interface PieceSweepHit {
 }
 
 /** A piece on the ground no point of which moves faster than this (m/s), and that turns slower than `STILL_SPIN` (rad/s), is still (`isStillMotion`). */
+/** Seconds a piece held up at an angle must have kept its tilt (`PieceBody.steady`) before the kit stops pushing it and it may sleep. */
+export const STEADY_SECONDS = 1.5
 export const STILL_SPEED = 0.12
 export const STILL_SPIN = 0.45
 

@@ -406,6 +406,39 @@ describe('the play mode on the mannequin area', () => {
     expect(module.row.filter((mannequin) => mannequin.root.visible)).toHaveLength(shown)
   })
 
+  it('is playable once the bodies are laid and its first steps compiled: the rest of the player clips come after, and ready() waits for them', async () => {
+    const { room, play, frames, settle } = open()
+    room.bench(MANNEQUIN_AREA_ID)!.act(PLAY_TOGGLE)
+    const building = (): boolean => /montando|laying/.test(play.status)
+    frames(1)
+    expect(building()).toBe(true)
+    let laid = 0
+    while (building() && laid < 200) {
+      frames(1)
+      laid++
+    }
+    expect(building()).toBe(false)
+    expect(play.others.filter((other) => !other.pair)).toHaveLength(4)
+    expect(play.others.filter((other) => other.pair)).toHaveLength(2)
+    // the walk and the run are there for the first press of W
+    expect(play.avatar!.prepare(['walk', 'run'])).toBe(false)
+    // playable while the rest of its clips still come: W walks (out of the way of the bodies about, which stand ahead), and a strike is thrown at once
+    const at = room.playerPosition
+    room.look([at[0], 1.6, at[2]], [at[0], 1.6, at[2] + 5])
+    const press = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(new KeyboardEvent(type, { code }))
+    press('keydown', 'KeyW')
+    frames(4)
+    expect(play.avatar!.locomotion.id).toBe('walk')
+    press('keyup', 'KeyW')
+    expect(play.act('jab')).toBe(true)
+    frames(1)
+    expect(play.avatar!.fight.state).toBe('strike')
+    // and all of it inside the window: the last of the player's clips is not compiled yet (a frame each, after the bodies)
+    expect(play.avatar!.prepare(['side_run_right'])).toBe(true)
+    await settle()
+    expect(play.avatar!.prepare()).toBe(false)
+  })
+
   it('W walks at the speed of the body own walk and plays the walk; Shift runs', async () => {
     const { room, play, frames, settle } = open()
     play.enter()
