@@ -73,6 +73,19 @@ describe('the levels of detail of a baked mannequin', () => {
       expect(level.groups.map((group) => group.materialIndex)).toEqual(baked.geometry.groups.map((group) => group.materialIndex))
       expect((level.index.array as Uint32Array).reduce((top, v) => Math.max(top, v), 0)).toBeLessThan(baked.vertices)
     }
+    // no triangle of no area in a level (the full mesh is the rich mannequin's own); the folds that z-fight are the guard's (tests/z-fighting.test.ts, `mannequin-gpu/*`)
+    const position = baked.geometry.getAttribute('position')
+    const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+    for (const level of baked.levels.slice(1)) {
+      let flat = 0
+      for (let k = 0; k < level.index.count; k += 3) {
+        a.fromBufferAttribute(position, level.index.getX(k))
+        b.fromBufferAttribute(position, level.index.getX(k + 1))
+        c.fromBufferAttribute(position, level.index.getX(k + 2))
+        if (new THREE.Triangle(a, b, c).getArea() < 1e-8) flat++
+      }
+      expect(flat).toBe(0)
+    }
   })
 
   it('keeps the body: each level covers most of the full surface and bends with the body as the full mesh does (no part torn or stretched in a run)', () => {

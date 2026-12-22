@@ -3413,17 +3413,17 @@
     },
     "characters/mannequin-gpu:average_m:level-1": {
       "draws": 2,
-      "triangles": 4990,
+      "triangles": 4976,
       "materials": 2
     },
     "characters/mannequin-gpu:average_m:level-2": {
       "draws": 2,
-      "triangles": 1563,
+      "triangles": 1553,
       "materials": 2
     },
     "characters/mannequin-gpu:average_m:level-3": {
       "draws": 2,
-      "triangles": 509,
+      "triangles": 501,
       "materials": 2
     },
     "characters/mannequin:full_f:skin_translucent": {

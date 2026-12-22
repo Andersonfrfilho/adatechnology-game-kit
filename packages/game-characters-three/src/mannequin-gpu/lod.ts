@@ -1,3 +1,6 @@
+import { coincidentFaces } from '@adatechnology/game-shapes'
+import type { CoincidentBatch } from '@adatechnology/game-shapes'
+
 /**
  * The levels of detail of a baked mannequin (`bake.ts`): the same vertices (their places, normals, colours, bones and weights), fewer triangles. A level is made by clustering the
  * vertices at rest in cells of `cell` metres, each cluster drawn by its vertex nearest the cluster's centre; a triangle whose corners fall in fewer than three clusters goes, and a
@@ -8,6 +11,10 @@
  * hand at the middle level, the hand and the foot their limb at the low one). Two parts that touch at rest (a hand by the thigh) stay apart when the body moves. Nor do they cross colours
  * (the hair and the scalp under it, the eyes and the face, the shirt and the skin: a cluster of both would take one's colour in patches) or sides (the vertices facing opposite ways, by the
  * octant of their normal, at the levels seen near, `sides`: the two faces of a thin shell do not fold into one with the light from the wrong side).
+ *
+ * A collapse can still fold the surface onto itself: four or more corners on one plane drawn by two triangles that overlap (a flat patch of the trunk, the hair over the scalp),
+ * which z-fight (CLAUDE.md §13). Each level goes through the kit's own guard (`coincidentFaces` of game-shapes, the one `tests/z-fighting.test.ts` runs) and drops the later triangle of
+ * each pair it finds, the earlier one covering the place; triangles of no area go too.
  */
 
 /** How one level is made: the cell of the clusters and the length under which a bone joins its parent's region, metres; `sides`: the vertices facing opposite octants apart. */
@@ -40,6 +47,8 @@ export type LevelSource = {
   readonly normal?: ArrayLike<number>
   readonly index: ArrayLike<number>
   readonly groups: readonly LevelGroup[]
+  /** Per material index: drawn from both sides (back-to-back faces then fight too). */
+  readonly doubleSided?: readonly boolean[]
   /** The bones' joints at rest (3 per bone) and their parents (-1 for the root). */
   readonly boneRest: ArrayLike<number>
   readonly parent: ArrayLike<number>
@@ -133,9 +142,39 @@ export const simplifyMannequin = (source: LevelSource, spec: MannequinLevelSpec)
       const key = (lo * vertices + (a + b + c - lo - hi)) * vertices + hi
       if (seen.has(key)) continue
       seen.add(key)
+      if (areaOf(position, a, b, c) < MIN_AREA) continue
       out.push(a, b, c)
     }
     groups.push({ start, count: out.length - start, materialIndex: group.materialIndex })
   }
-  return { index: Uint32Array.from(out), groups, triangles: out.length / 3, spec }
+  // the folds: a triangle per batch, so a hit names the two triangles
+  const batches: CoincidentBatch[] = []
+  for (const group of groups)
+    for (let k = group.start; k < group.start + group.count; k += 3) batches.push({ positions: position, indices: [out[k]!, out[k + 1]!, out[k + 2]!], doubleSided: source.doubleSided?.[group.materialIndex] === true })
+  const dropped = new Uint8Array(batches.length)
+  for (const hit of coincidentFaces(batches, { maxHits: Number.POSITIVE_INFINITY })) {
+    if (dropped[hit.batchA] || dropped[hit.batchB]) continue
+    dropped[Math.max(hit.batchA, hit.batchB)] = 1
+  }
+  const final: number[] = []
+  const finalGroups: LevelGroup[] = []
+  for (const group of groups) {
+    const start = final.length
+    for (let k = group.start; k < group.start + group.count; k += 3) if (!dropped[k / 3]) final.push(out[k]!, out[k + 1]!, out[k + 2]!)
+    finalGroups.push({ start, count: final.length - start, materialIndex: group.materialIndex })
+  }
+  return { index: Uint32Array.from(final), groups: finalGroups, triangles: final.length / 3, spec }
+}
+
+/** A triangle smaller than this (m², a square of 0.1 mm) has no area: it draws nothing and its normal is noise. */
+const MIN_AREA = 1e-8
+
+const areaOf = (p: ArrayLike<number>, a: number, b: number, c: number): number => {
+  const ux = p[b * 3]! - p[a * 3]!
+  const uy = p[b * 3 + 1]! - p[a * 3 + 1]!
+  const uz = p[b * 3 + 2]! - p[a * 3 + 2]!
+  const vx = p[c * 3]! - p[a * 3]!
+  const vy = p[c * 3 + 1]! - p[a * 3 + 1]!
+  const vz = p[c * 3 + 2]! - p[a * 3 + 2]!
+  return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2
 }

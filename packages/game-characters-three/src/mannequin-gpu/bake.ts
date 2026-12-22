@@ -521,6 +521,7 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
         normal: geometry.getAttribute('normal').array,
         index: geometry.index!.array,
         groups: made.levels[0]!.groups,
+        doubleSided: made.signatures.map((signature) => signature.side === THREE.DoubleSide),
         boneRest: made.bind.position,
         parent,
       },
