@@ -3859,7 +3859,12 @@ class Renderer implements DestructionRenderer {
         // standing upright its frame says how it settles on the legs left (spec 023); lying, or of a material that does not say how stiff it is, the balance rule
         const give = this.upright(b) ? this.frameGive(b) : null
         if (give) this.settleFrame(b, body, give)
-        else this.goOverIfBalanced(b, body, left)
+        else {
+          // the frame cannot say how it gives on what is left (the last foot broke, or it lies): the sag it had drawn goes, it lies on its boards as they are
+          delete b.sagAtRest
+          this.settlement.release(b.soilNode ?? b.root, b.parts.values(), 'sagged')
+          this.goOverIfBalanced(b, body, left)
+        }
       }
       return
     }

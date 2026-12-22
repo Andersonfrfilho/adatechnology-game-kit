@@ -58,6 +58,19 @@ export class SettlementView {
     }
   }
 
+  /**
+   * Takes back what `cause` has taken of the parts (or is taking them): the frame that gave is no more (its last foot broke, it lies on its boards), and what it sagged to
+   * would hang under the floor the parts now lie on, as deep as the sag was (a table top's 10 cm drawn under the ground where the piece rests).
+   */
+  release(root: THREE_NS.Object3D, parts: Iterable<PartVis>, cause: SettlementCause): void {
+    const undone: Array<readonly [PartVis, PartSettlement | undefined]> = []
+    for (const pv of parts) {
+      const line = this.moving.get(pv)?.cause === cause ? this.moving.get(pv)!.target : pv[cause]
+      if (line) undone.push([pv, { from: line.from, to: line.to, drop: line.drop.map(() => 0) }])
+    }
+    this.follow(root, undone, cause)
+  }
+
   /** Whether `pv` is still going down (`finish` would draw the rest of it on its meshes). */
   settling(pv: PartVis): boolean {
     return this.moving.has(pv)

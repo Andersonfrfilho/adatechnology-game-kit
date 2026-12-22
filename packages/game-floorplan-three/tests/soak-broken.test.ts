@@ -64,6 +64,12 @@ interface Watched {
   size: number
 }
 
+/** The mesh is drawn: it and every parent up to the scene are visible (a torn mark under a broken part's hidden mesh goes with it, and is never seen). */
+function isDrawn(node: THREE.Object3D): boolean {
+  for (let at: THREE.Object3D | null = node; at; at = at.parent) if (!at.visible) return false
+  return true
+}
+
 /** Every fragment mesh and every loose piece of the scene, with its heights now. */
 function looseOf(scene: THREE.Scene, renderer: Renderer): Loose[] {
   const found: Loose[] = []
@@ -74,7 +80,7 @@ function looseOf(scene: THREE.Scene, renderer: Renderer): Loose[] {
     // what it draws, to the vertex: a box of a round part (a stool's seat, a lamp's foot) tilted dips its corners under the floor the part never reaches
     const drawn = new THREE.Box3()
     piece.root.traverse((node) => {
-      if (node instanceof THREE.Mesh && node.visible) drawn.expandByObject(node, true)
+      if (node instanceof THREE.Mesh && isDrawn(node)) drawn.expandByObject(node, true)
     })
     if (drawn.isEmpty()) continue
     found.push({ node: piece.root, what: `the loose piece ${piece.objectId}`, middle: (drawn.min.y + drawn.max.y) / 2, bottom: drawn.min.y })
