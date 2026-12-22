@@ -75,7 +75,7 @@ import type { FloorPlace, PlayPhase, PlayTimeline } from './mannequin-play-logic
 import { pairPlacesOf, pairStepsOf, stanceStepsOf } from './mannequin-pair'
 import { PRONE_CLIPS, PRONE_PRESS_CLIPS, PRONE_EYE, PRONE_EYE_STATURE, createProneDriver } from './mannequin-prone'
 import type { ProneDriver } from './mannequin-prone'
-import { PUNCH_DRIFT, PUNCH_OPENING, createPunchAim } from './mannequin-punch-aim'
+import { PUNCH_DRIFT, PUNCH_OPENING, aimEyeOf, createPunchAim } from './mannequin-punch-aim'
 import type { PunchLock } from './mannequin-punch-aim'
 import type { PairWalker } from './mannequin-pair'
 import type { OffFrame } from './off-frame'
@@ -247,8 +247,8 @@ export type MannequinPlay = {
     readonly strike: string | null
     readonly started: number
     readonly contacts: number
-    /** The body and the region the player's punch in flight (or the last) goes to; null in the air. */
-    readonly punch: { readonly body: string; readonly region: pure.AimRegion } | null
+    /** The body and the region the player's punch in flight (or the last) goes to, whether the arm gets there, and the region under the aim it would have to stoop for; null in the air. */
+    readonly punch: { readonly body: string; readonly region: pure.AimRegion; readonly inReach: boolean; readonly stoopFor: pure.AimRegion | null } | null
     /** The blows whose contact found a body in reach: landed, blocked or dodged. */
     readonly hits: number
     readonly reacting: readonly string[]
@@ -3096,22 +3096,24 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (joint) out[1] = joint.getWorldPosition((eyeVector ??= new THREE.Vector3())).y
   }
   const FIST_SHOULDER = new Float64Array(3)
-  /** The body and the region the aim gives punch `id` as it is pressed (`PunchAim.lock`): the player's eye and look, the same in both views (the camera over the shoulder looks past the body in front). */
+  /** The body and the region the aim gives punch `id` as it is pressed (`PunchAim.lock`): along the line of the view's crosshair, the reach counted from the fist's shoulder. */
   const lockPunch = (id: string): PunchLock<Other> | null => {
     const me = avatar
     const host = options.host()
     const fist = me?.fight.fistOf(id)
     if (!me || !host || !fist) return null
-    const { yaw, pitch } = host.player()
+    const { yaw, pitch, cameraMode } = host.player()
     const { x, y, z } = (host.camera as THREE_NS.Camera).position
     // the body turns to the view as it strikes (running free in the third person it may face elsewhere at the press)
     const front = yaw + Math.PI
     fistShoulderOf(me, fist, FIST_SHOULDER, front)
+    const look = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)]
+    aimEyeOf([x, y, z], look, FIST_SHOULDER, cameraMode === 'third' ? (host.aimTarget?.() ?? null) : null, AIM_WORLD)
     return punches.lock({
       strike: id,
       bodies: [...others, ...(pair?.bodies ?? [])],
-      eye: [x, y, z],
-      look: [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)],
+      eye: AIM_WORLD,
+      look,
       shoulder: FIST_SHOULDER,
       yaw: front,
       arm: fist.arm,
@@ -3874,7 +3876,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     },
     get fight() {
       const fight = avatar?.fight
-      return { state: fight?.state ?? 'off', strike: fight?.strike ?? null, started: fight?.started ?? 0, contacts: fight?.contacts ?? 0, punch: playerStrike?.lock ? { body: playerStrike.lock.body.body.id, region: playerStrike.lock.region } : null, hits, reacting: [...reactions.keys()].map((other) => other.body.id), landed, blocked, guardStops, dodged, counters, counterHits, attacks, taken, guarded, missed, bodyAttacks, combos, bodyLanded, lowStops, kicks: { ...kickCount }, groundKicks: { ...groundKickCount, last: lastGroundKick }, knockouts, playerKnockouts }
+      return { state: fight?.state ?? 'off', strike: fight?.strike ?? null, started: fight?.started ?? 0, contacts: fight?.contacts ?? 0, punch: playerStrike?.lock ? { body: playerStrike.lock.body.body.id, region: playerStrike.lock.region, inReach: playerStrike.lock.inReach, stoopFor: playerStrike.lock.stoopFor } : null, hits, reacting: [...reactions.keys()].map((other) => other.body.id), landed, blocked, guardStops, dodged, counters, counterHits, attacks, taken, guarded, missed, bodyAttacks, combos, bodyLanded, lowStops, kicks: { ...kickCount }, groundKicks: { ...groundKickCount, last: lastGroundKick }, knockouts, playerKnockouts }
     },
     get action() {
       return running ? { id: running.action.id, other: running.other.body.id, theyAct: running.theyAct, phase: running.at.phase, local: running.at.local } : null
