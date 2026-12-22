@@ -121,6 +121,10 @@ try {
     for (let i = 0; i < 600 && play.status.includes('montando'); i++) await new Promise((resolve) => setTimeout(resolve, 50))
     await play.ready()
   })
+  // a first step: the room's controller lays the first-person view by the body only once it has taken input (without it the view stays where the room opened)
+  await tab.keyboard.down('KeyW')
+  await wait(250)
+  await tab.keyboard.up('KeyW')
   await wait(800)
   anchor = await run(() => {
     const root = /** @type {any} */ (window).__mannequin.play.avatar.root
