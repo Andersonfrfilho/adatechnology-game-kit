@@ -7,6 +7,7 @@ import { BLOW_RULES, knockoutChanceOf } from './blows'
 import type { BlowRules, BlowZone } from './blows'
 import { AFTERMATH_RULES, aftermathOf, apologyOf, temperOf } from './aftermath'
 import type { AftermathPlan, AftermathRules } from './aftermath'
+import { createContactLatch, facesWithin } from './contact'
 
 /**
  * People walking a street (owner, 2026-12-20: "o teste de esbarrões poderia ser feito em um cenário de várias pessoas caminhando"): N walkers crossing a stretch of pavement each to a destination
@@ -181,6 +182,9 @@ export type PedestrianNumbers = {
   /** How loose a body's trunk is at a contact (`BumpBody.give` of game-characters), drawn evenly between the two from the flow's seed for each body of each contact (chosen). */
   readonly give: readonly [number, number]
 }
+
+/** The player sees a walker coming within this angle of its front (radians): it braces for the bump (`BumpBody.prepared`). */
+export const PLAYER_SEES = Math.PI / 3
 
 export const PEDESTRIAN_DEFAULTS: PedestrianNumbers = Object.freeze({
   step: 1 / 30,
@@ -429,11 +433,9 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   let time = 0
   let steps = 0
   const stats: PedestrianStats = { bumps: 0, playerBumps: 0, none: 0, twists: 0, staggers: 0, falls: 0, stops: 0, glances: 0, follows: 0, apologies: 0 }
-  /** The flow time each pair last touched (key `a:b`, `a:player`): a pair still touching does not bump again. */
-  const touched = new Map<string, number>()
-  /** The pairs in contact (they touched and are not `releaseGap` apart yet). */
-  const inContact = new Set<string>()
-  const cosView = Math.cos((N.fieldOfView * Math.PI) / 180)
+  /** The pairs in contact (key `a:b`, `a:player`) and when each last touched: a pair still touching does not bump again (`contact.ts`). */
+  const contacts = createContactLatch(N)
+  const viewAngle = (N.fieldOfView * Math.PI) / 180
   /** How far (m) from (x, z) the street's edge is along the unit way (dx, dz): the room a body has to step that way before the kerb holds it. */
   const roomAlong = (x: number, z: number, dx: number, dz: number): number => {
     const tx = dx > 1e-6 ? (street.centre[0] + hl - x) / dx : dx < -1e-6 ? (street.centre[0] - hl - x) / dx : Infinity
@@ -450,10 +452,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   const lastAt = new Float64Array(agents.length * 2).fill(Number.NaN)
 
   const sees = (agent: Pedestrian, x: number, z: number): boolean => {
-    const dx = x - agent.x
-    const dz = z - agent.z
-    const d = Math.hypot(dx, dz)
-    return d < 1e-6 || (dx * Math.sin(agent.yaw) + dz * Math.cos(agent.yaw)) / d >= cosView
+    return facesWithin(agent.yaw, [agent.x, agent.z], [x, z], viewAngle)
   }
 
   /** What one bump does to a body of the flow: its state and hold, the look at the other, the stumble's shift, and the counts. */
@@ -764,21 +763,13 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       const d = Math.hypot(bx - a.x, bz - a.z)
       const reach = a.kind.radius + bradius + (b === 'player' && external?.skin !== undefined ? external.skin + 0.002 : N.touch)
       // a pair stays touching until it is a hand apart again (`releaseGap`): only a new touch bumps
-      if (d >= reach) {
-        if (d > reach + N.releaseGap) inContact.delete(key)
-        return null
-      }
-      const last = touched.get(key)
-      touched.set(key, time)
-      const fresh = !inContact.has(key)
-      inContact.add(key)
-      if (!fresh || (last !== undefined && time - last < N.pairCooldown)) return null
+      if (contacts.touch(key, d, reach, time) !== 'fresh') return null
       const prepared = (agent: Pedestrian, ox: number, oz: number): boolean => agent.distracted === 0 && agent.state === 'walking' && sees(agent, ox, oz)
       const giveA = giveOf()
       const giveB = giveOf()
       return pure.bumpOf(
         { place: [a.x, a.z], velocity: [a.vx, a.vz], yaw: a.yaw, mass: a.kind.mass, prepared: prepared(a, bx, bz), give: giveA },
-        { place: [bx, bz], velocity: b === 'player' && external?.impact ? external.impact : [bvx, bvz], yaw: byaw, mass: bmass, give: giveB, prepared: b === 'player' ? Math.abs(Math.atan2(Math.sin(Math.atan2(a.x - bx, a.z - bz) - byaw), Math.cos(Math.atan2(a.x - bx, a.z - bz) - byaw))) < Math.PI / 3 : prepared(agents[b]!, a.x, a.z) },
+        { place: [bx, bz], velocity: b === 'player' && external?.impact ? external.impact : [bvx, bvz], yaw: byaw, mass: bmass, give: giveB, prepared: b === 'player' ? facesWithin(byaw, [bx, bz], [a.x, a.z], PLAYER_SEES) : prepared(agents[b]!, a.x, a.z) },
         rules,
       )
     }
@@ -787,7 +778,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       for (let j = i + 1; j < agents.length; j++) {
         const b = agents[j]!
         if (Math.abs(b.x - a.x) > 1 || Math.abs(b.z - a.z) > 1) {
-          inContact.delete(`${i}:${j}`)
+          contacts.release(`${i}:${j}`)
           continue
         }
         const bump = contact(a, b.x, b.z, b.vx, b.vz, b.yaw, b.kind.mass, b.kind.radius, `${i}:${j}`, j)

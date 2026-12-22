@@ -10,9 +10,13 @@ import { roomPhysics } from './support/room-physics'
 
 /**
  * The player bumping the bodies about of the room (owner, 2026-12-21: "somente na multidão que o esbarrão funciona; na sala normal, quando abre, não"): walking or running into a body standing about,
- * from its front or into its back, is the street's bump (`pure.bumpOf` through `mannequin-room-bump.ts`): the player and the body each answer (a jolt of the trunk, a stumble or a fall), and a run
- * into its back can put it down. Before, the room stopped the player at the body like a wall and nothing moved.
+ * from its front or into its back, is the street's bump (`pure.bumpOf` through `mannequin-room-bump.ts`, the contacts read by game-crowd's `contact.ts`): the player and the body each answer (a jolt
+ * of the trunk, a stumble or a fall), and a run into its back can put it down. Before, the room stopped the player at the body like a wall and nothing moved. A body busy with a blow, down or
+ * getting up takes no bump (nor does the player from it); a pair still touching does not bump twice; a player put against a body (the room's `look`) bumps nothing.
  */
+
+/** The room stops the player this near a body's place (`SEPARATION` of the play mode), less a centimetre. */
+const STOPS_AT = 0.5 - 0.01
 
 const open = () => {
   const dom = document.createElement('canvas')
@@ -46,41 +50,48 @@ const open = () => {
     frames(1)
     await ready
   }
-  const bodyOf = (id: string) => play.others.find((other) => other.id === id && !other.pair)!
-  return { room, play, frames, settle, bodyOf }
+  const bodyOf = (id: string, pair = false) => ({ ...play.others.find((other) => other.id === id && other.pair === pair)! })
+  /** The player `at` metres from the body, in front of it (`front`) or behind it, looking at it. */
+  const lookAt = (body: { x: number; z: number; yaw: number }, side: 'front' | 'back', at: number): void => {
+    const sign = side === 'front' ? 1 : -1
+    room.look([body.x + Math.sin(body.yaw) * at * sign, 1.6, body.z + Math.cos(body.yaw) * at * sign], [body.x, 1.6, body.z])
+  }
+  /** The bumps with `key` since `from` (an index of `roomBumps`). */
+  const bumpsOf = (key: string, from: number) => play.roomBumps.slice(from).filter((bump) => bump.id === key)
+  /** The nearest the player came to the body `id` over `count` frames, each frame given to `each`. */
+  const nearest = (id: string, pair: boolean, count: number, each?: () => void): number => {
+    let least = Infinity
+    frames(count, () => {
+      const [x, , z] = room.playerPosition
+      const body = bodyOf(id, pair)
+      least = Math.min(least, Math.hypot(x - body.x, z - body.z))
+      each?.()
+    })
+    return least
+  }
+  return { room, play, frames, settle, bodyOf, lookAt, bumpsOf, nearest }
 }
 
 const press = (type: 'keydown' | 'keyup', code: string): void => {
   window.dispatchEvent(new KeyboardEvent(type, { code }))
 }
 
-/** The player `at` metres in front of (`front`) or behind (`back`) the body `id`, looking at it, then walking (or running) into it until a bump or `frames` frames; what each did. */
-const runInto = async (side: 'front' | 'back', run: boolean, warm = false) => {
-  const { room, play, frames, settle, bodyOf } = open()
-  play.enter()
-  await settle()
-  room.setCameraMode('third')
-  const id = 'tall_m'
-  const body = { ...bodyOf(id) }
-  const sign = side === 'front' ? 1 : -1
-  const at = 3
-  if (warm) {
-    // a first bump (walking into its front: a jolt, no guard raised) asks its fall's clips (`bumpNpc`, as a shove does); they are solved off the frame before the run
-    room.look([body.x + Math.sin(body.yaw) * 1.5, 1.6, body.z + Math.cos(body.yaw) * 1.5], [body.x, 1.6, body.z])
-    frames(10)
-    press('keydown', 'KeyW')
-    frames(90)
-    press('keyup', 'KeyW')
-    const ready = (): boolean => pure.fallReady(play.npcOf(id)!.skeleton, 'bump')
-    for (let i = 0; i < 400 && !ready(); i++) {
-      frames(5)
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    }
-    expect(ready()).toBe(true)
-    frames(240)
-    Object.assign(body, bodyOf(id))
+type Opened = ReturnType<typeof open>
+
+/** Waits until body `id`'s bump fall clips are solved (asked by its first bump, as a shove asks them). */
+const fallClipsOf = async ({ play, frames }: Opened, id: string): Promise<void> => {
+  const ready = (): boolean => pure.fallReady(play.npcOf(id)!.skeleton, 'bump')
+  for (let i = 0; i < 400 && !ready(); i++) {
+    frames(5)
+    await new Promise((resolve) => setTimeout(resolve, 20))
   }
-  room.look([body.x + Math.sin(body.yaw) * at * sign, 1.6, body.z + Math.cos(body.yaw) * at * sign], [body.x, 1.6, body.z])
+  expect(ready()).toBe(true)
+}
+
+/** The player 3 m in front of or behind the body `id`, walking (or running) into it for 2.5 s and then standing 2 s; what each did and how near the player came. */
+const runInto = async (opened: Opened, id: string, side: 'front' | 'back', run: boolean) => {
+  const { play, frames, bodyOf, lookAt, bumpsOf, nearest } = opened
+  lookAt(bodyOf(id), side, 3)
   frames(10)
   const before = play.roomBumps.length
   if (run) press('keydown', 'ShiftLeft')
@@ -88,40 +99,190 @@ const runInto = async (side: 'front' | 'back', run: boolean, warm = false) => {
   let bodyReacted = false
   let playerReacted = false
   let bodyDown = false
-  frames(150, () => {
-    const shoved = play.shovedOf(id)
-    if (shoved) bodyReacted = true
-    if (play.npcOf(id)?.kick.down) bodyDown = bodyReacted = true
-    if (play.playerJolt || play.playerStumble || play.playerDown) playerReacted = true
-  })
-  press('keyup', 'KeyW')
-  if (run) press('keyup', 'ShiftLeft')
-  frames(120, () => {
+  const seen = (): void => {
     if (play.shovedOf(id)) bodyReacted = true
     if (play.npcOf(id)?.kick.down) bodyDown = bodyReacted = true
     if (play.playerJolt || play.playerStumble || play.playerDown) playerReacted = true
-  })
-  const bumps = play.roomBumps.slice(before).filter((bump) => bump.id === id)
-  console.log(`room-bump: ${run ? 'running' : 'walking'} into the ${side} of ${id}: ${bumps.map((b) => `player ${b.player}, body ${b.body} (closing ${b.closing.toFixed(2)} m/s)`).join('; ') || 'no bump'}; the body reacted ${bodyReacted} (down ${bodyDown}), the player ${playerReacted}`)
-  return { bumps, bodyReacted, playerReacted, bodyDown }
+  }
+  const least = nearest(id, false, 150, seen)
+  press('keyup', 'KeyW')
+  if (run) press('keyup', 'ShiftLeft')
+  frames(120, seen)
+  const bumps = bumpsOf(id, before)
+  console.log(`room-bump: ${run ? 'running' : 'walking'} into the ${side} of ${id}: ${bumps.map((b) => `player ${b.player}, body ${b.body} (closing ${b.closing.toFixed(2)} m/s)`).join('; ') || 'no bump'}; the body reacted ${bodyReacted} (down ${bodyDown}), the player ${playerReacted}; the player came to ${(least * 100).toFixed(1)} cm`)
+  return { bumps, bodyReacted, playerReacted, bodyDown, least }
+}
+
+const entered = async (): Promise<Opened> => {
+  const opened = open()
+  opened.play.enter()
+  await opened.settle()
+  opened.room.setCameraMode('third')
+  return opened
 }
 
 describe('the player bumps the bodies about of the room', () => {
   for (const side of ['front', 'back'] as const) {
     for (const run of [false, true]) {
-      it(`${run ? 'running' : 'walking'} into a body's ${side}: a bump, and the body or the player answers it`, async () => {
-        const { bumps, bodyReacted, playerReacted } = await runInto(side, run)
-        expect(bumps.length).toBeGreaterThan(0)
-        expect(bumps[0]!.body !== 'none' || (bumps[0]!.player !== null && bumps[0]!.player !== 'none')).toBe(true)
-        expect(bodyReacted || playerReacted).toBe(true)
+      it(`${run ? 'running' : 'walking'} into a body's ${side}: a bump both answer, and the room still stops the player at the body`, async () => {
+        const { bumps, bodyReacted, playerReacted, least } = await runInto(await entered(), 'tall_m', side, run)
+        // one bump at the contact (a body that stepped away and is walked into again past the cooldown is a new one)
+        expect(bumps.length).toBeGreaterThanOrEqual(1)
+        const [bump] = bumps
+        expect(bump!.body !== 'none' || (bump!.player !== null && bump!.player !== 'none')).toBe(true)
+        if (bump!.body !== 'none') expect(bodyReacted).toBe(true)
+        if (bump!.player !== null && bump!.player !== 'none') expect(playerReacted).toBe(true)
+        expect(least).toBeGreaterThanOrEqual(STOPS_AT)
       }, 300000)
     }
   }
 
-  it('running into a body\'s back puts it down (its fall played, not a stumble)', async () => {
-    const { bumps, bodyDown } = await runInto('back', true, true)
-    expect(bumps.length).toBeGreaterThan(0)
+  it('running into a body\'s back puts it down (its fall played, not a stumble); down and getting up it takes no bump', async () => {
+    const opened = await entered()
+    const { play, frames, bodyOf, lookAt, bumpsOf } = opened
+    const id = 'tall_m'
+    // a first bump (walking into its front: a jolt, no guard raised) asks its fall's clips; they are solved off the frame before the run
+    lookAt(bodyOf(id), 'front', 1.5)
+    frames(10)
+    press('keydown', 'KeyW')
+    frames(90)
+    press('keyup', 'KeyW')
+    // away from it (the pair's cooldown is counted from its last touch) while the clips are solved
+    lookAt(bodyOf(id), 'front', 2)
+    await fallClipsOf(opened, id)
+    frames(240)
+    // running into its back, the keys let go at the contact
+    lookAt(bodyOf(id), 'back', 3)
+    frames(10)
+    const at = play.roomBumps.length
+    press('keydown', 'ShiftLeft')
+    press('keydown', 'KeyW')
+    frames(150, () => bumpsOf(id, at).length > 0)
+    press('keyup', 'KeyW')
+    press('keyup', 'ShiftLeft')
+    const bumps = bumpsOf(id, at)
+    let down = false
+    frames(30, () => void (down ||= play.npcOf(id)?.kick.down !== null))
+    console.log(`room-bump: running into the back of ${id}: ${JSON.stringify(bumps)}, down ${down}`)
+    expect(bumps.length).toBe(1)
     expect(bumps[0]!.body).toBe('fall')
-    expect(bodyDown).toBe(true)
+    expect(down).toBe(true)
+    // while it lies and gets up, walking into it again bumps nothing
+    const before = play.roomBumps.length
+    let downFrames = 0
+    for (let k = 0; k < 4 && play.npcOf(id)?.kick.down; k++) {
+      lookAt(bodyOf(id), 'front', 1.2)
+      frames(5)
+      press('keydown', 'KeyW')
+      frames(40, () => void (play.npcOf(id)?.kick.down && downFrames++))
+      press('keyup', 'KeyW')
+    }
+    console.log(`room-bump: walked into ${id} down for ${downFrames} frames: ${bumpsOf(id, before).length} bumps`)
+    expect(downFrames).toBeGreaterThan(20)
+    expect(bumpsOf(id, before)).toEqual([])
+  }, 300000)
+
+  it('a pair still touching does not bump again within the cooldown; a player put against a body (the room\'s look) bumps nothing', async () => {
+    const { play, frames, bodyOf, lookAt, bumpsOf } = await entered()
+    const id = 'tall_m'
+    lookAt(bodyOf(id), 'front', 1.5)
+    frames(10)
+    const before = play.roomBumps.length
+    press('keydown', 'KeyW')
+    frames(70, () => bumpsOf(id, before).length > 0)
+    press('keyup', 'KeyW')
+    expect(bumpsOf(id, before).length).toBe(1)
+    // a step back and into it again, under 1.5 s from the last touch
+    press('keydown', 'KeyS')
+    frames(12)
+    press('keyup', 'KeyS')
+    press('keydown', 'KeyW')
+    frames(30)
+    press('keyup', 'KeyW')
+    console.log(`room-bump: a second touch within the cooldown: ${bumpsOf(id, before).length} bumps`)
+    expect(bumpsOf(id, before).length).toBe(1)
+    // put against the other side of another body: no speed, nothing to play
+    frames(200)
+    const other = 'elder_m'
+    const at = play.roomBumps.length
+    lookAt(bodyOf(other), 'front', 0.5)
+    frames(60)
+    expect(bumpsOf(other, at)).toEqual([])
+    expect(play.shovedOf(other)).toBeNull()
+  }, 300000)
+
+  it('a body in the middle of its own blow is not bumped: the blow goes on, and the player takes nothing from it', async () => {
+    const { play, frames, bodyOf, lookAt, bumpsOf, room } = await entered()
+    const id = 'average_f'
+    expect(play.cast(id, 'fighter', 'block')).toBe(true)
+    frames(120)
+    // square up (a jab in the air, the guard held) near her: she strikes first
+    lookAt(bodyOf(id), 'front', 3.4)
+    frames(2)
+    expect(play.act('jab')).toBe(true)
+    frames(40)
+    lookAt(bodyOf(id), 'front', play.strikeReach('jab') - 0.1)
+    frames(300, () => play.npcOf(id)!.striking !== null)
+    const strike = play.npcOf(id)!.striking
+    expect(strike).not.toBeNull()
+    const before = play.roomBumps.length
+    // walked into her while her blow plays
+    press('keydown', 'KeyW')
+    let kept = 0
+    frames(20, () => void (play.npcOf(id)!.striking?.id === strike!.id && kept++))
+    press('keyup', 'KeyW')
+    const [x, , z] = room.playerPosition
+    const body = bodyOf(id)
+    console.log(`room-bump: walked into ${id} striking (${strike!.id}): the blow kept ${kept} frames, ${bumpsOf(id, before).length} bumps, ${(Math.hypot(x - body.x, z - body.z) * 100).toFixed(1)} cm apart`)
+    expect(bumpsOf(id, before)).toEqual([])
+    expect(kept).toBeGreaterThan(5)
+    expect(play.playerJolt).toBeNull()
+    expect(play.playerStumble).toBeNull()
+  }, 300000)
+
+  it('a shove right after a bump lands and plays (the jolt does not hold the body)', async () => {
+    const { play, frames, bodyOf, lookAt, bumpsOf } = await entered()
+    const id = 'tall_m'
+    lookAt(bodyOf(id), 'front', 1.5)
+    frames(10)
+    const before = play.roomBumps.length
+    press('keydown', 'KeyW')
+    frames(70, () => bumpsOf(id, before).length > 0)
+    press('keyup', 'KeyW')
+    expect(bumpsOf(id, before).length).toBe(1)
+    frames(3)
+    const landed = play.shoves.landed
+    expect(play.shove()).toBe(true)
+    let kind: string | null = null
+    frames(60, () => {
+      const shoved = play.shovedOf(id)
+      if (play.shoves.landed > landed && shoved && shoved.kind !== 'twist') kind = shoved.kind
+      return kind !== null
+    })
+    console.log(`room-bump: shoved after the bump: landed ${play.shoves.landed - landed}, the body ${kind}`)
+    expect(play.shoves.landed).toBe(landed + 1)
+    expect(kind).not.toBeNull()
+  }, 300000)
+
+  it('walking into a body of the pair bumps it too (a jolt over its script)', async () => {
+    const { play, frames, bodyOf, room, bumpsOf } = await entered()
+    const id = 'strong_m'
+    const before = play.roomBumps.length
+    let bumped = false
+    // follow it as it steps through its script: from 1.2 m, walking at it
+    for (let k = 0; k < 6 && !bumped; k++) {
+      const body = bodyOf(id, true)
+      const [px, , pz] = room.playerPosition
+      const dx = px - body.x
+      const dz = pz - body.z
+      const d = Math.hypot(dx, dz) || 1
+      room.look([body.x + (dx / d) * 1.2, 1.6, body.z + (dz / d) * 1.2], [body.x, 1.6, body.z])
+      frames(5)
+      press('keydown', 'KeyW')
+      frames(60, () => (bumped = bumpsOf(`pair:${id}`, before).length > 0))
+      press('keyup', 'KeyW')
+    }
+    console.log(`room-bump: into the pair's ${id}: ${JSON.stringify(bumpsOf(`pair:${id}`, before))}`)
+    expect(bumped).toBe(true)
   }, 300000)
 })
