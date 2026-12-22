@@ -65,6 +65,7 @@ kit.penetrateLine(shot, [{ character: a, part: 'torso', distance: 3 }, ...])  //
 - Punho: `origin` no ombro, `max` ~0,95, `regions: ['head','neck','chest','ribsL','ribsR','stomach','pelvis']`, age sempre. Faca: `min` 0,25, `max` ~1,15, todas as regiões, e corta só se `direct`.
 - Vocabulário: `AIM_REGIONS` (os `SegmentId`, com o tronco dividido em `chest`, `ribsL`, `ribsR`, `stomach`); `AIM_REGION_SEGMENT` e `AIM_REGION_BODY` levam ao dano e às 6 regiões da multidão;
   `SEGMENT_OF_JOINT` leva qualquer junta do esqueleto (dedos também) ao seu `SegmentId`. Não criar outra lista.
+- Ver na sala: `sala-personagens.html?area=mannequin_area&mira=1` (rótulo sob a mira e ponto no contato); prints em `examples/characters-test-area/mira.mjs`.
 
 ## Andar, condição, corpos no chão e aparência (T4.1f)
 - **Passada** (`gait/`): `walkCadence`/`walkGait` (a passada que casa com o chão; `strideFor` com `strideFromSpeed` padrão `true`), `animateProfile` (o `animate0` do Bestiário como números: devolve só as juntas que o andar escreve), `CASCADE` + `stepCascade` + `lerpPose`, `MOVES` + `blendMoves` + `humanPose` (a mistura contínua do Elenco), `crawlPose`/`deadPose`, e as 8 poses do corpo instanciado (`INSTANCE_POSES`, `encodePoseHeight`).
