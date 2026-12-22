@@ -176,8 +176,9 @@ const riseFromFoursTired = (side: 'l' | 'r', toKneel: number, toCrouch: number, 
 /**
  * Over onto the hands and knees from the floor (`from`: flat on the back, on a hip, already on the side): off the back a quarter onto the side (`supine_turn_l`) and onto it, or from the hip down
  * onto the side through the hip halfway down (`hip_roll_*`, the legs long in front: the under foot held the body 15 cm up on the floor without it; `hip_side_*`, both knees a little bent; off the back `roll_side_l`, the under leg straight and the upper one across it: from the propped hip it lifted the pelvis 3 cm over
- * both ends), three quarters onto the belly with the shoulder and the hip still down (`prone_turn_*`), onto the belly (`prone_rest`), and the hands push the body up onto the
- * knees (`all_fours`). Straight from a hip to the hands and knees the body stood up on its feet; straight from the back or the side onto the belly the trunk turned half sat up in the air (a
+ * both ends), three quarters onto the belly with the shoulder and the hip still down (`prone_turn_*`), the chest down with both knees bent and the feet up off the floor (`prone_tuck_*`: with the
+ * legs long the feet dragged 19 to 67 cm as the hip went over; carried, its in-betweens stopped short and an elbow went 22 degrees in a frame), the legs stretched out on the belly (`prone_rest`),
+ * and the hands push the body up onto the knees (`all_fours`). Straight from a hip to the hands and knees the body stood up on its feet; straight from the back or the side onto the belly the trunk turned half sat up in the air (a
  * ball, the pelvis 16 cm over both ends): every quarter of the roll has its key, the body low on the floor between them. `toSide`, `toProne`, `toFours` the seconds of each part.
  */
 const overToFours = (side: 'l' | 'r', from: 'back' | 'hip' | 'side', toSide: number, toProne: number, toFours: number): readonly GroundClipKey[] => [
@@ -189,7 +190,8 @@ const overToFours = (side: 'l' | 'r', from: 'back' | 'hip' | 'side', toSide: num
       ]
     : []),
   key(side === 'l' ? 'prone_turn_l' : 'prone_turn_r', toProne * 0.4, 'over', { dynamic: true }),
-  key('prone_rest', toProne * 0.6, 'over', { carried: true }),
+  key(side === 'l' ? 'prone_tuck_l' : 'prone_tuck_r', toProne * 0.3, 'over', { dynamic: true }),
+  key('prone_rest', toProne * 0.3, 'over', { dynamic: true }),
   ...kneesUnder(side, toFours),
 ]
 /**

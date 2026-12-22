@@ -140,10 +140,10 @@ describe('a rise moves as a person does', () => {
       slide += step
       most = Math.max(most, step)
     }
-    // turned about the root, 1.47 to 2.68 m over the turn and up to 8.4 cm in a frame; rolling, 1.1 to 1.4 m (what is left: a foot dragged as the legs swing over, the turn onto the belly that keeps its
-    // balanced in-betweens)
-    expect(slide, `${id}: slid over the turn, m`).toBeLessThan(1.45)
-    expect(most, `${id}: the most in a frame, m`).toBeLessThan(0.06)
+    // turned about the root, 1.47 to 2.68 m over the turn and up to 8.4 cm in a frame; rolling, 0.77 to 1.38 m and up to 2.8 cm; the feet up off the floor onto the belly (`prone_tuck_*`), 0.41 to
+    // 1.06 m and up to 1.8 cm (what is left: the under foot dragged as the hip turns off the side, the quarter turns off the back)
+    expect(slide, `${id}: slid over the turn, m`).toBeLessThan(1.1)
+    expect(most, `${id}: the most in a frame, m`).toBeLessThan(0.02)
   }, 120000)
 
   it.each(SEATED)('%s: up from the seat without turning onto a side (the line of the hips keeps its heading and stays level)', (id) => {
