@@ -95,6 +95,11 @@ const areas = SUITES.filter((suite) => suite.group === 'areas' && chosen.has(sui
 const steps = [{ label: 'build test-room', args: ['examples/test-room/build.mjs'], fatal: true }]
 for (const area of areas) if (area !== 'test-room') steps.push({ label: `build ${area}`, args: [`examples/${area}/build.mjs`] })
 for (const area of areas) steps.push({ label: `open ${area}`, args: [`examples/${area}/test.mjs`], env: { EXAMPLE_PART: '' }, needs: `build ${area}` })
+if (areas.includes('characters-test-area')) {
+  // the blows of the player, played with the keyboard and the mouse: what goes through a body, what lands where, what answers; and the short blows from too near
+  steps.push({ label: 'the blows of the player: the short acceptance round', args: ['examples/characters-test-area/aceite-golpes.mjs'], needs: 'build characters-test-area' })
+  steps.push({ label: 'the short blows from too near', args: ['examples/characters-test-area/soco-curto.mjs'], needs: 'build characters-test-area' })
+}
 if (areas.includes('test-room')) {
   // a round into a car: the mark lies on the panel and goes with the door; the chips of a shot pile up and stop at the player
   steps.push({ label: 'bullet holes on the car', args: ['examples/test-room/car-holes-test.mjs'], needs: 'build test-room' })
