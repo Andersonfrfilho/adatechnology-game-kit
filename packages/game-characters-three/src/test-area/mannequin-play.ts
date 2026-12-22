@@ -25,6 +25,7 @@ import { createSlipLayer, slipSideOf } from './mannequin-slip'
 import type { Slip, SlipLayer } from './mannequin-slip'
 import type { BoutBody, BoutView, MannequinBout } from './mannequin-bout'
 import { createVitalsHud } from './mannequin-vitals-hud'
+import type { AimReadout } from './mannequin-aim-readout'
 import { groundKickAimWorldOf, groundKickChoiceOf, groundKickResultOf, lyingOf, stepGroundKicked } from './mannequin-ground-kick'
 import type { GroundKicked } from './mannequin-ground-kick'
 import { createRoomBumper } from './mannequin-room-bump'
@@ -139,6 +140,8 @@ export type MannequinPlayOptions = {
   readonly strikeStreet?: (blow: StreetBlow) => { readonly id: number; readonly kind: pure.BumpKind | null } | null
   /** Which keys throw the strikes and the staged actions: the digit row and the numpad (default, the room's own tool keys give way while the mode is on) or the numpad alone (the room's tool bar keeps the digit row). */
   readonly keys?: 'digits' | 'numpad'
+  /** Reads the region under the aim on the screen (`mannequin-aim-readout.ts`); without it nothing is shown. */
+  readonly aimReadout?: AimReadout | undefined
 }
 
 /** What `enter` lays: the bodies standing about and the pair (default), or the player's body alone. */
@@ -2826,6 +2829,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     active = true
     clock = 0
     hud = createVitalsHud(locale)
+    if (options.aimReadout) cleanups.push(options.aimReadout.hide)
     buildAvatar()
     if (enterOptions.crowd !== false) lay()
     const stopBlocker = host.addBlocker?.(blockedBy)
@@ -3826,6 +3830,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     facing = running ? running.other : (others[facingIndexOf(player, others.map((other) => other.place))] ?? null)
     showMarker()
     showVitals()
+    options.aimReadout?.show(avatar, others, pair?.bodies ?? [])
     status =
       queue.length > 0
         ? text.building
