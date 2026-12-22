@@ -68,4 +68,14 @@ describe('the rise: one leg after the other most times, firm the rest', () => {
     }
     expect(pure.fallClipIdsOf('knockout').some((id) => id.includes('_tired_'))).toBe(false)
   })
+
+  it('a body that names its handedness is ready only with its one-leg rises too: without them a fall would solve a clip on the main frame', () => {
+    const fresh = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1, muscularity: 'medium' }))
+    for (const id of pure.fallClipIdsOf('knockout')) pure.ground.seedGroundKeys(fresh, id, [])
+    expect(pure.fallReady(fresh, 'knockout')).toBe(true)
+    expect(pure.fallReady(fresh, 'knockout', undefined, 'right')).toBe(false)
+    for (const id of pure.fallClipIdsOf('knockout', undefined, 'right')) pure.ground.seedGroundKeys(fresh, id, [])
+    expect(pure.fallReady(fresh, 'knockout', undefined, 'right')).toBe(true)
+    expect(pure.fallReady(fresh, 'knockout', undefined, 'left')).toBe(false)
+  })
 })

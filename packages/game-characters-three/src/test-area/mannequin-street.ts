@@ -448,8 +448,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       // the walker's handedness by its id: it gets up firm or one leg after the other, the leg of its strong side ahead (a knockout always on one leg)
       const hand = pure.handednessOfSeed(agent.id)
       const plan = reaction.limp === true
-        ? (pure.fallReady(clips.skeleton, 'knockout') ? pure.fallOf(clips.skeleton, handedFallOf({ ...reaction.request, cause: 'knockout' }, hand), seed) : null)
-        : pure.fallReady(clips.skeleton, 'bump', side) ? pure.fallOf(clips.skeleton, handedFallOf(reaction.request, hand), seed) : null
+        ? (pure.fallReady(clips.skeleton, 'knockout', undefined, hand) ? pure.fallOf(clips.skeleton, handedFallOf({ ...reaction.request, cause: 'knockout' }, hand), seed) : null)
+        : pure.fallReady(clips.skeleton, 'bump', side, hand) ? pure.fallOf(clips.skeleton, handedFallOf(reaction.request, hand), seed) : null
       if (plan) {
         walker.down = { plan, phase: 'fall', t: 0, from: Float64Array.from(walker.shown) }
         const fall = downClipOf(clips, plan.down).animation.duration / plan.rate

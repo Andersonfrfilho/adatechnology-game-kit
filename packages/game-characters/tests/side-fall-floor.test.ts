@@ -12,8 +12,8 @@ import { skeleton as pure } from '../src/index'
 const MAN = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1, muscularity: 'medium' }))
 /** The most the hip a body lies on may be over the floor, metres (more reads as floating). */
 const HIP_ABOVE = 0.02
-/** Seconds after the impact the body has settled (the rebound, `FALL_REBOUND`, gone in about 0.2 s). */
-const SETTLED = 0.3
+/** Seconds after the impact the body has settled (the rebound, `FALL_REBOUND`, just gone: the bug peaked right after it). */
+const SETTLED = 0.2
 const HIP = ['pelvis', 'buttockL', 'buttockR', 'thighL', 'thighR'].map((part) => pure.ground.GROUND_PARTS.indexOf(part as (typeof pure.ground.GROUND_PARTS)[number]))
 const ALL = pure.ground.GROUND_PARTS.map((_, i) => i)
 const SIDES = [

@@ -1238,7 +1238,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (npc.fallAsked) return
     npc.fallAsked = true
     const done = (): void => {
-      if (pure.fallReady(other.skeleton) && npc.fallRate === 0) npc.fallRate = pure.fallRateOf(other.skeleton)
+      if (pure.fallReady(other.skeleton, 'sweep', undefined, npcHandOf(npc)) && npc.fallRate === 0) npc.fallRate = pure.fallRateOf(other.skeleton)
     }
     askFallClips(other.skeleton, done, () => {
       npc.fallAsked = false
@@ -1875,7 +1875,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let playerDown: (Down & { readonly from: Float64Array; begun: boolean; readonly handoff: { readonly from: 'all_fours' | null } | null }) | null = null
   let playerFallAsked = false
   // its falls carry its handedness and tiredness (`mannequin-fall-rise.ts`)
-  const playerRise = createPlayerFallRise({ handedness: () => pure.handednessOfLead(playerLead), tiredness: () => playerVitals.tiredness() })
+  const playerHandOf = (): pure.Handedness => pure.handednessOfLead(playerLead)
+  const playerRise = createPlayerFallRise({ handedness: playerHandOf, tiredness: () => playerVitals.tiredness() })
   /** The player's body on the floor under its keys, the movement keys held (its crawl goes while one is) and whether the key press of C that began a stance is still down (its release is kept from the room too). */
   let prone: ProneDriver | null = null
   const held = new Set<string>()
@@ -1931,11 +1932,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   // a body knocked out loses its tone (`mannequin-fall-rise.ts`)
   const loseTone = (npc: Npc, dt?: number): void => loseToneOf(npc, dt)
   /** A fall of a body of the room as it takes it: its handedness (its guard's lead) and its tiredness (`mannequin-fall-rise.ts`). */
-  const npcFallOf = (npc: Npc, request: pure.FallRequest): pure.FallRequest => handedFallOf(request, pure.handednessOfLead(npc.casting.lead ?? 'L'), npc.vitals.tiredness())
+  const npcHandOf = (npc: Npc): pure.Handedness => pure.handednessOfLead(npc.casting.lead ?? 'L')
+  const npcFallOf = (npc: Npc, request: pure.FallRequest): pure.FallRequest => handedFallOf(request, npcHandOf(npc), npc.vitals.tiredness())
   /** A body knocked out falls (the knockout's clips to the side the blow threw it), once its clips are there; true when it went down. */
   const fellNpc = (other: Other, npc: Npc): boolean => {
     const way = npc.knockedWay
-    if (!way || !pure.fallReady(other.skeleton, 'knockout')) return false
+    if (!way || !pure.fallReady(other.skeleton, 'knockout', undefined, npcHandOf(npc))) return false
     const request: pure.FallRequest = { direction: way, cause: 'knockout', energy: 1 }
     const seed = seedOf(other.body.id, request)
     const plan = pure.fallOf(other.skeleton, npcFallOf(npc, request), seed)
@@ -1990,7 +1992,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.armedUntil = clock + 3
     if (outcome.kind === 'fall') {
       const request: pure.FallRequest = { direction, cause: 'shove', energy, balance }
-      const ready = pure.fallReady(other.skeleton, 'shove', outcome.side)
+      const ready = pure.fallReady(other.skeleton, 'shove', outcome.side, npcHandOf(npc))
       const seed = ready ? seedOf(other.body.id, request) : 0
       const plan = ready ? pure.fallOf(other.skeleton, npcFallOf(npc, request), seed) : null
       if (plan) {
@@ -2111,7 +2113,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const fellPlayer = (): boolean => {
     const me = avatar
     const way = playerKnockedWay
-    if (!me || !way || !pure.fallReady(me.skeleton, 'knockout')) return false
+    if (!me || !way || !pure.fallReady(me.skeleton, 'knockout', undefined, playerHandOf())) return false
     const request: pure.FallRequest = { direction: way, cause: 'knockout', energy: 1 }
     const seed = seedOf('player', request)
     const plan = playerRise.planOf(me.skeleton, request, seed)
@@ -2234,7 +2236,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const shoved = playerShoveFall
     if (!me || !shoved) return false
     const side = pure.shoveSideOf(shoved.way)
-    if (!pure.fallReady(me.skeleton, 'shove', side)) {
+    if (!pure.fallReady(me.skeleton, 'shove', side, playerHandOf())) {
       // its clips never came (failed): it stumbles instead of standing as if nothing had happened
       if (clock - shoved.at > 2) playerShoveFall = null
       return false
@@ -3577,13 +3579,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const [x, z] = request.direction
       const away = [x * Math.cos(yaw) + z * Math.sin(yaw), -x * Math.sin(yaw) + z * Math.cos(yaw)] as const
       if (request.cause === 'knockout') {
-        if (!pure.fallReady(me.skeleton, 'knockout')) return false
+        if (!pure.fallReady(me.skeleton, 'knockout', undefined, playerHandOf())) return false
         playerKnockedWay = request.direction
         me.fight.guard(false)
         return fellPlayer()
       }
       if (request.cause === 'sweep') {
-        if (!pure.fallReady(me.skeleton, 'sweep')) return false
+        if (!pure.fallReady(me.skeleton, 'sweep', undefined, playerHandOf())) return false
         const sweep: pure.FallRequest = { direction: request.direction, cause: 'sweep', energy: request.energy ?? 1 }
         const seed = seedOf('player', sweep, request.outcome)
         const plan = playerRise.planOf(me.skeleton, sweep, seed)
@@ -3600,7 +3602,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       }
       const energy = request.energy ?? 1
       const balance: pure.ShoveBalance = { base: 'standing', tiredness: 0 }
-      if (pure.shoveOutcomeOf(energy, request.direction, balance).kind !== 'fall' || !pure.fallReady(me.skeleton, 'shove', pure.shoveSideOf(request.direction))) return false
+      if (pure.shoveOutcomeOf(energy, request.direction, balance).kind !== 'fall' || !pure.fallReady(me.skeleton, 'shove', pure.shoveSideOf(request.direction), playerHandOf())) return false
       playerShoveFall = { way: request.direction, energy, balance, away, at: clock, ...(request.outcome ? { want: request.outcome } : {}) }
       return fellPlayerByShove()
     },
