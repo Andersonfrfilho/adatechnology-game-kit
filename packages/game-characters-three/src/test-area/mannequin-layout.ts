@@ -11,6 +11,17 @@ export const knownReachOf = (skeleton: pure.Skeleton): number | undefined => REA
 export const seedReach = (skeleton: pure.Skeleton, reach: number): void => {
   REACHES.set(skeleton, reach)
 }
+/**
+ * The joint reach of the skeleton, read once: the area opened again before the answers came asks for the same skeletons, and without a coordinator each of those jobs held the
+ * frame for 2 to 3 s to read what the one before it had just read. `read` is the reading itself (a test counts it).
+ */
+export const reachOf = (skeleton: pure.Skeleton, read: (skeleton: pure.Skeleton) => number = pure.jointReachOf): number => {
+  const known = REACHES.get(skeleton)
+  if (known !== undefined) return known
+  const reach = read(skeleton)
+  REACHES.set(skeleton, reach)
+  return reach
+}
 
 /**
  * How far along x and along z of its own origin any joint or segment end of the body goes in a ground clip (a crouch, a roll), metres: the clip travels the body over the floor (a

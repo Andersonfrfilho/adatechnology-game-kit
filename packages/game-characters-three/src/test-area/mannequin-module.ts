@@ -14,7 +14,7 @@ import { HRA_ANATOMY_CREDIT } from '../mannequin/anatomy/credits'
 import { ANATOMY_CREDITS, BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
 import { ASSISTED_ACTIONS, ASSISTED_PREFIX, ASSISTED_SWAP, assistedDistanceRefs, assistedPhaseOf } from './assisted'
-import { groundSweepOf, knownReachOf, rowCentres, seedReach } from './mannequin-layout'
+import { groundSweepOf, knownReachOf, reachOf, rowCentres, seedReach } from './mannequin-layout'
 import { createOffFrame } from './off-frame'
 import { createMannequinPlay, PLAY_BOUT } from './mannequin-play'
 import type { MannequinPlay, MannequinPlayerSlot } from './mannequin-play'
@@ -344,7 +344,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       reachFrame.solve(
         pure.jointReachKind,
         { measures: skeleton.measures },
-        () => pure.jointReachOf(skeleton),
+        () => reachOf(skeleton),
         () => rowSkeletons.includes(skeleton),
         (out) => {
           seedReach(skeleton, out)
