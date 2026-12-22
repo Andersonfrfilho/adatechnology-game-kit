@@ -2464,15 +2464,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       speed: () => options.host()?.player().speed ?? 0,
       moves: () => [...held].some((code) => WALK_KEYS.has(code)),
       tell: (view) => made.setProne(view),
+      riseClip: () => pure.ground.firmRiseIdOf(PRONE_CLIPS.rise, playerHandOf() === 'left' ? 'l' : 'r'),
     })
     made.setDown(prone.source)
     held.clear()
     keptC = false
-    // the clips of lying down, the crawl and getting up, solved off the frame (the crawl's cycle takes a while): the keys of C take no press before
-    // with the player's one-leg rises (`playerRise.clipIds()`): `fallReady` with its handedness waits on them, so asked only at the first push they would hold its first fall back
+    // the clips of lying down, the crawl and getting up, solved off the frame (the crawl's cycle takes a while): the keys of C take no press before. With them the rises of its own hand
+    // (`playerRise.clipIds()`: the tired ones; asked only at the push, its first fall waited for them) and the mirrored firm rises; a failure asks again (`askPlayerFall`)
     askFallClips(skeleton, () => undefined, () => {
       playerFallAsked = false
-    }, [PRONE_CLIPS.crawl, ...playerRise.clipIds()], PRONE_PRESS_CLIPS)
+    }, [PRONE_CLIPS.crawl, ...(['l', 'r'] as const).map((side) => pure.ground.firmRiseIdOf(PRONE_CLIPS.rise, side)), ...playerRise.clipIds()], PRONE_PRESS_CLIPS)
     playerVitals = createFightVitals()
     playerDown = null
     playerKnockedWay = null
@@ -2515,6 +2516,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     playerLead = lead
     lastKickKey = -10
     askPlayerClips?.()
+    // the rises of the other strong side are other clips (`fallClipIdsOf`): asked again
+    playerFallAsked = false
   }
 
   // ---- the mode --------------------------------------------------------------------------------------------------------------------------------------------------------

@@ -42,9 +42,10 @@ describe('the rise: one leg after the other most times, firm the rest', () => {
     expect(left.up).toBe(pure.ground.tiredRiseIdOf(firm, 'l', left.wobble === true))
     expect(pure.fallClipIdsOf('shove', 'back', 'right')).toContain(right.up)
     expect(pure.fallClipIdsOf('shove', 'back', 'left')).toContain(left.up)
+    // the back foot brought forward beside the strong one (`rise_close`; `_m` the right leg ahead): every one-leg rise ends so, from the hands and knees or from the seat
     const lunge = (id: string, posture: string) => pure.ground.groundAnimationsOf(MAN).find((a) => a.id === id)!.keys.some((k) => k.posture === posture)
-    expect(lunge(right.up, 'rise_lunge_m')).toBe(true)
-    expect(lunge(left.up, 'rise_lunge')).toBe(true)
+    expect(lunge(right.up, 'rise_close_m')).toBe(true)
+    expect(lunge(left.up, 'rise_close')).toBe(true)
   }, 120000)
 
   it('the wobble: now and then rested, more often the more tired, never on a firm rise', () => {

@@ -91,7 +91,8 @@ type Opened = ReturnType<typeof open>
 
 /** Waits until body `id`'s bump fall clips are solved (asked by its first bump, as a shove asks them). */
 const fallClipsOf = async ({ play, frames }: Opened, id: string): Promise<void> => {
-  const ready = (): boolean => pure.fallReady(play.npcOf(id)!.skeleton, 'bump')
+  // the clips of its own hand: a body rises with its strong knee first (`fallClipIdsOf`)
+  const ready = (): boolean => pure.fallReady(play.npcOf(id)!.skeleton, 'bump', undefined, pure.handednessOfLead(play.npcOf(id)!.leadSide))
   for (let i = 0; i < 400 && !ready(); i++) {
     frames(5)
     await new Promise((resolve) => setTimeout(resolve, 20))

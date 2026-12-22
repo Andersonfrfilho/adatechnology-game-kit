@@ -55,17 +55,23 @@ export const createPlayerFallRise = (options: { readonly handedness: () => pure.
     },
     planOf(skeleton, request, seed, firm) {
       const handed = handedFallOf(request, options.handedness(), tired ?? request.balance?.tiredness ?? options.tiredness())
-      if (forced === 'firm' || firm) {
+      const side = options.handedness() === 'left' ? 'l' : 'r'
+      if (firm && forced !== 'firm') {
+        // its hand's rises are not there yet: the firm rise every body has (`fallReady` without the hand); `riseAtLastOf` takes its hand's at the rise if it came
+        const { handedness: _, ...unhanded } = handed
+        const plan = pure.fallOf(skeleton, unhanded, seed)
+        return plan && { ...plan, request: handed }
+      }
+      if (forced === 'firm') {
         const { handedness: _, ...unhanded } = handed
         const firm = pure.fallOf(skeleton, unhanded, seed)
-        return firm && { ...firm, request: handed, rise: 'firm' }
+        // the firm rise of the body's own hand (from the seat the left-handed one is the mirror)
+        return firm && { ...firm, up: pure.ground.firmRiseIdOf(firm.up, side), request: handed, rise: 'firm' }
       }
       const natural = pure.fallOf(skeleton, handed, seed)
       // forced onto one leg: only the rise's form changes, the fall stays as the body's tiredness made it (a rise that has no tired form stays firm)
-      const plan =
-        natural && forced === 'one-leg' && natural.rise !== 'one-leg' && (pure.ground.TIRED_RISE_BASES as readonly string[]).includes(natural.up)
-          ? { ...natural, up: pure.ground.tiredRiseIdOf(natural.up, options.handedness() === 'left' ? 'l' : 'r', false), rise: 'one-leg' as const }
-          : natural
+      const base = natural && pure.ground.TIRED_RISE_BASES.find((id) => pure.ground.firmRiseIdOf(id, side) === natural.up)
+      const plan = natural && forced === 'one-leg' && natural.rise !== 'one-leg' && base ? { ...natural, up: pure.ground.tiredRiseIdOf(base, side, false), rise: 'one-leg' as const } : natural
       return plan && wobble && plan.rise === 'one-leg' && !plan.wobble ? { ...plan, up: `${plan.up}_wobble`, wobble: true } : plan
     },
     clipIds: () => fallRiseClipIdsOf(['sweep', 'knockout', 'shove'], options.handedness()),
