@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createFallView, FALL_PITCH_MAX } from '../src/fall-view'
+import { createFallView, FALL_PITCH_DOWN_MAX, FALL_PITCH_UP_MAX } from '../src/fall-view'
 
 const DEG = Math.PI / 180
 const FRAME = 1 / 60
@@ -33,8 +33,16 @@ describe('the first-person view of a fall', () => {
 
   it('never turns up past the limit, even lying on the back looking at the sky', () => {
     const { highest, end } = run(() => 90 * DEG)
-    expect(highest).toBeLessThanOrEqual(FALL_PITCH_MAX / DEG + 1e-6)
-    expect(end).toBeGreaterThan(55)
+    expect(highest).toBeLessThanOrEqual(FALL_PITCH_UP_MAX / DEG + 1e-6)
+    expect(end).toBeGreaterThan(20)
+    // the horizon stays on the screen: the turn up is under half the height of a 60° lens
+    expect(highest).toBeLessThan(30)
+  })
+
+  it('goes further down than up: a face to the floor sees the floor', () => {
+    const { end } = run(() => -90 * DEG)
+    expect(end).toBeLessThan(-55)
+    expect(end).toBeGreaterThanOrEqual(-FALL_PITCH_DOWN_MAX / DEG - 1e-6)
   })
 
   it('stays off the sky while the head does not face up', () => {

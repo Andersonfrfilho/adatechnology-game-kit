@@ -167,8 +167,8 @@ try {
     await opened.browser.close()
   }
   writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`)
-  // the guard: no turn past 8 degrees a frame (at 60 a second), no view past 60 degrees up or down (a little over for the roll in the reading)
-  const broken = Object.entries(summary).filter(([, read]) => read.maxTurn60 >= 8 || Math.max(read.maxPitch, -read.minPitch) > 61)
+  // the guard: no turn past 8 degrees a frame (at 60 a second), no view past 25 degrees up (the horizon stays on the screen) or 60 down (a little over for the roll in the reading)
+  const broken = Object.entries(summary).filter(([, read]) => read.maxTurn60 >= 8 || read.maxPitch > 27 || read.minPitch < -61)
   if (broken.length) throw new Error(`camera-queda: the view snapped or turned too far: ${JSON.stringify(broken)}`)
 } finally {
   await opened?.browser.close()

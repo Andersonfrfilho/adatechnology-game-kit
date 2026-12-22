@@ -1,5 +1,7 @@
-/** How far a falling view tips up or down (radians from the level): never the whole sky, never straight down. */
-export const FALL_PITCH_MAX = 1.05
+/** How far a falling view tips down (radians from the level): never straight down. */
+export const FALL_PITCH_DOWN_MAX = 1.05
+/** How far it tips up (radians, 25°): under half the lens's height, so the horizon stays on the screen and a fall on the back is never a frame of bare sky. */
+export const FALL_PITCH_UP_MAX = 0.436
 /** How far it rolls onto one side lying, radians. */
 export const FALL_ROLL = 0.35
 /** The fastest the fall turns the view in pitch and in roll, each (radians per second): 5° each in a 0.05 s frame. */
@@ -28,8 +30,8 @@ export type FallView = {
 }
 
 /**
- * The turn a fall gives the first-person view: it goes where the body's head faces (the sky only when the head is turned up), eased and never faster than `FALL_TURN_RATE`.
- * Without a head to follow it tips to `FALL_PITCH_MAX`, up on the back and down on the face.
+ * The turn a fall gives the first-person view: it goes where the body's head faces, up to `FALL_PITCH_UP_MAX` over the level and `FALL_PITCH_DOWN_MAX` under it, eased and never faster than `FALL_TURN_RATE`.
+ * Without a head to follow it tips to those limits, up on the back and down on the face.
  */
 export const createFallView = (): FallView => {
   let pitch = 0
@@ -47,7 +49,7 @@ export const createFallView = (): FallView => {
       return roll
     },
     step(dt, { look, fallen, head, faceDown, rollSide }) {
-      const faces = Math.max(-FALL_PITCH_MAX, Math.min(FALL_PITCH_MAX, head ?? (faceDown ? -FALL_PITCH_MAX : FALL_PITCH_MAX)))
+      const faces = Math.max(-FALL_PITCH_DOWN_MAX, Math.min(FALL_PITCH_UP_MAX, head ?? (faceDown ? -FALL_PITCH_DOWN_MAX : FALL_PITCH_UP_MAX)))
       pitch = toward(pitch, fallen > 0 ? (faces - look) * fallen : 0, dt)
       roll = toward(roll, FALL_ROLL * rollSide * fallen, dt)
     },
