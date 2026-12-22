@@ -114,6 +114,8 @@ export const setChildShape = (w: JoltWorldHost, id: BodyId, child: number, shape
   // the kit's mass and inertia are kept (`setMassProperties` changes them) and the centre of mass has not moved: putting the body where it is brings its bounds and the
   // broadphase up to date. `NotifyShapeChanged` does the same and leaves 8 bytes in the wasm heap a call (jolt-physics 1.1.1), which the heap tests do not allow
   w.bi.SetPositionAndRotation(e.id, e.body.GetPosition(), e.body.GetRotation(), J.EActivation_DontActivate)
+  // and what `NotifyShapeChanged` also did: Jolt reuses a pair's cached contacts while neither body moved, and a child that went (or changed) still held up what lay on it
+  w.bi.InvalidateContactCache(e.id)
 }
 
 /** Adds one child to a compound body (see `PhysicsWorld.addChildShape`); its handle is the next the body gives. */
@@ -134,6 +136,7 @@ export const addChildShape = (w: JoltWorldHost, id: BodyId, shape: ShapeDesc, po
   ;(e.handles as number[]).push(handle)
   // as `setChildShape`: putting the body where it is brings its bounds and the broadphase up to date
   w.bi.SetPositionAndRotation(e.id, e.body.GetPosition(), e.body.GetRotation(), J.EActivation_DontActivate)
+  w.bi.InvalidateContactCache(e.id)
   return handle
 }
 

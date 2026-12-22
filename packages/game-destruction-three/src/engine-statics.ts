@@ -435,6 +435,8 @@ export class EngineStatics {
         material: this.materialOf(m.items[0]!.solid),
         layer: 'static',
         user: 0,
+        // each child keeps its own contacts, as a body of its own did: Jolt would merge a piece's contacts with neighbouring children of one normal into one manifold
+        keepPartContacts: true,
       })),
     )
     made.forEach((m, i) => {
