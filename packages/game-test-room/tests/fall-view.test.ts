@@ -26,8 +26,9 @@ describe('the first-person view of a fall', () => {
     return { turn: turn / DEG, highest: highest / DEG, end: view.pitch / DEG, view }
   }
 
-  it('never snaps: under 8 degrees a frame, the head turning at once', () => {
-    for (const faceDown of [false, true]) expect(run(() => null, faceDown).turn).toBeLessThan(8)
+  // `FALL_TURN_RATE` in pitch and in roll at once: 1.67° each in a frame, 2.36° together
+  it('never snaps: under 2.5 degrees a frame, the head turning at once', () => {
+    for (const faceDown of [false, true]) expect(run(() => null, faceDown).turn).toBeLessThan(2.5)
     expect(run(() => 90 * DEG).turn).toBeLessThan(8)
   })
 
@@ -60,6 +61,6 @@ describe('the first-person view of a fall', () => {
       before = view.pitch
     }
     expect(view.pitch).toBe(0)
-    expect(turn / DEG).toBeLessThan(8)
+    expect(turn / DEG).toBeLessThan(2.5)
   })
 })

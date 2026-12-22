@@ -42,6 +42,9 @@ const CASES = /** @type {const} */ ([
 const PRINT = { dense: 1.2, every: 0.1, after: 0.2, width: 800, height: 450 }
 /** The longest a fall is printed for, seconds (a knockout lies over 4 and gets up in 5). */
 const PRINT_SECONDS = 16
+/** The view's limits in a fall, degrees; how short of the head's (limited) elevation it may stop (it turns at a limited rate, and a slow machine draws few frames); the least any of these falls turns it. */
+const VIEW = { up: 25, down: -60, short: 15, least: 15 }
+const withinView = (/** @type {number} */ degrees) => Math.max(VIEW.down, Math.min(VIEW.up, degrees))
 /** Seconds of the fall read (the fall, the lie and the start of the rise). */
 const SECONDS = 4
 
@@ -64,7 +67,7 @@ const until = (test, timeout = 60000) =>
     { timeout, polling: 'raf' },
   )
 
-/** @type {Record<string, { frames: number, maxTurn60: number, maxTurnRaw: number, maxPitch: number, minPitch: number, endPitch: number }>} */
+/** @type {Record<string, { frames: number, maxTurn60: number, maxTurnRaw: number, maxPitch: number, minPitch: number, endPitch: number, headLow: number, headHigh: number }>} */
 const summary = {}
 try {
   for (const fall of CASES) {
@@ -197,16 +200,26 @@ try {
       return { phase: f.phase, t: +(f.t - start).toFixed(3), pitch: +f.pitch.toFixed(2), yaw: +f.yaw.toFixed(2), eye: +f.y.toFixed(3), head: +f.head.toFixed(1), knock: f.knock, prone: f.prone, turn: +turn.toFixed(2), turn60: +turn60.toFixed(2) }
     })
     const pitches = rows.map((r) => r.pitch)
-    summary[fall.id] = { frames: rows.length, maxTurn60: +maxTurn60.toFixed(2), maxTurnRaw: +maxTurnRaw.toFixed(2), maxPitch: Math.max(...pitches), minPitch: Math.min(...pitches), endPitch: pitches[pitches.length - 1] ?? 0 }
+    const heads = rows.filter((r) => r.phase !== null).map((r) => r.head)
+    summary[fall.id] = { frames: rows.length, maxTurn60: +maxTurn60.toFixed(2), maxTurnRaw: +maxTurnRaw.toFixed(2), maxPitch: Math.max(...pitches), minPitch: Math.min(...pitches), endPitch: pitches[pitches.length - 1] ?? 0, headLow: Math.min(0, ...heads), headHigh: Math.max(0, ...heads) }
     writeFileSync(join(out, `${fall.id}.json`), `${JSON.stringify(rows)}\n`)
     console.log(`camera-queda: ${fall.id} ${JSON.stringify(summary[fall.id])}`)
     if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)
     await opened.browser.close()
   }
   writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`)
-  // the guard: no turn past 8 degrees a frame (at 60 a second), no view past 25 degrees up (the horizon stays on the screen) or 60 down (a little over for the roll in the reading)
-  const broken = Object.entries(summary).filter(([, read]) => read.maxTurn60 >= 8 || read.maxPitch > 27 || read.minPitch < -61)
-  if (broken.length) throw new Error(`camera-queda: the view snapped or turned too far: ${JSON.stringify(broken)}`)
+  // the guard: no turn past 8 degrees a frame (at 60 a second), no view past 25 degrees up (the horizon stays on the screen) or 60 down (a little over for the roll in the reading),
+  // and the view goes where the head does: a view left level while the body falls fails
+  const broken = Object.entries(summary).filter(
+    ([, read]) =>
+      read.maxTurn60 >= 8 ||
+      read.maxPitch > VIEW.up + 2 ||
+      read.minPitch < VIEW.down - 1 ||
+      Math.max(read.maxPitch, -read.minPitch) < VIEW.least ||
+      read.minPitch > withinView(read.headLow) + VIEW.short ||
+      read.maxPitch < withinView(read.headHigh) - VIEW.short,
+  )
+  if (broken.length) throw new Error(`camera-queda: the view snapped, turned too far or did not follow the fall: ${JSON.stringify(broken)}`)
 } finally {
   await opened?.browser.close()
 }

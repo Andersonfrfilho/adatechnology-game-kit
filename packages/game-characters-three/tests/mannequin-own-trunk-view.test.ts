@@ -113,6 +113,15 @@ const seen = (): { readonly name: string; readonly joint: string; readonly dista
 }
 
 const OTHER = new THREE.PerspectiveCamera()
+const DEG = Math.PI / 180
+/** The view's limits in a fall (`fall-view.ts` of the room), degrees, and how short of a limit the body's head reaches the view may stop: it turns at a limited rate. */
+const VIEW_UP = 25
+const VIEW_DOWN = -60
+const VIEW_SHORT = 12
+const forward = new THREE.Vector3()
+/** The elevation the room's camera looks at, degrees. */
+const viewElevation = (): number => Math.asin(room.camera.getWorldDirection(forward).y) / DEG
+const withinView = (degrees: number): number => Math.max(VIEW_DOWN, Math.min(VIEW_UP, degrees))
 const TRUNK = new Set(['head', 'neck', 'thoracic', 'lumbar', 'pelvis', 'shoulderL', 'shoulderR'])
 const CASES = [
   { name: 'shoved from the front', cause: 'shove', direction: [0, -1], crouched: false },
@@ -145,6 +154,8 @@ const fallAndRise = async ({ name, cause, direction: way, crouched }: Case): Pro
   let limbs = 0
   const hollow: string[] = []
   let up = 0
+  const head = { low: 0, high: 0 }
+  const view = { low: 0, high: 0 }
   for (let frame = 0; frame < 60 * 20 && up < 60; frame++) {
     frames(1)
     // it ended lying on its face: up on C
@@ -154,6 +165,13 @@ const fallAndRise = async ({ name, cause, direction: way, crouched }: Case): Pro
       key('keyup', 'KeyC')
     }
     up = body().down ? 0 : up + 1
+    // felled (not crawling): where the head faces and where the view looks
+    if (body().falling()) {
+      head.low = Math.min(head.low, body().headElevation() / DEG)
+      head.high = Math.max(head.high, body().headElevation() / DEG)
+      view.low = Math.min(view.low, viewElevation())
+      view.high = Math.max(view.high, viewElevation())
+    }
     if (frame % EVERY !== 0) continue
     if (body().down) {
       // the lower body is drawn whole or not at all: no shin without its thigh
@@ -171,6 +189,14 @@ const fallAndRise = async ({ name, cause, direction: way, crouched }: Case): Pro
     }
   }
   console.log(`own trunk: ${name}: ${trunk.length} rays on the trunk (${trunk.slice(0, 2).join('; ')}), ${hollow.length} inside a part (${hollow.slice(0, 3).join('; ')}), ${limbs} on the limbs`)
+  const turned = `${name}: head ${head.low.toFixed(1)}..${head.high.toFixed(1)}, view ${view.low.toFixed(1)}..${view.high.toFixed(1)} degrees`
+  console.log(`own view: ${turned}`)
+  // the view goes where the head does, in every fall, up to its limits
+  expect.soft(view.low, turned).toBeLessThanOrEqual(withinView(head.low) + VIEW_SHORT)
+  expect.soft(view.high, turned).toBeGreaterThanOrEqual(withinView(head.high) - VIEW_SHORT)
+  expect.soft(view.low, turned).toBeGreaterThanOrEqual(VIEW_DOWN - 1)
+  expect.soft(view.high, turned).toBeLessThanOrEqual(VIEW_UP + 1)
+  expect.soft(Math.abs(viewElevation()), turned).toBeLessThan(1)
   expect(up, name).toBe(60)
   expect.soft(trunk.length, `${name}: ${trunk.slice(0, 3).join('; ')}`).toBe(0)
   expect.soft(hollow.length, `${name}: ${hollow.slice(0, 3).join('; ')}`).toBe(0)

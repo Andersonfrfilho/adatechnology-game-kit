@@ -618,6 +618,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     proneOf: () => avatar?.prone?.() ?? null,
     headElevationOf: () => avatar?.headElevation?.() ?? null,
+    // the first person only: seen from the shoulder, a body on the floor keeps the player's own look
+    fallingOf: () => !thirdActive() && avatar?.falling?.() === true,
     crouchKeys: options.crouch?.keys, afterView: () => placeEye(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
     onSlam: (event) => slamPlayer(event),
     onFeet: (event) => {

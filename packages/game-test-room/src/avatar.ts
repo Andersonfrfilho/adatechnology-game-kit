@@ -219,6 +219,11 @@ export interface RoomAvatar {
   /** The elevation the body's head faces (radians from the level, positive up): a fall turns the first-person view there. Left out, a fall tips the view up or down by its way. */
   headElevation?(): number
   /**
+   * The body is on its way to the floor in a fall, on it or getting up from it (never lying down by choice): the first-person view follows `headElevation` while it is, also in a fall the room knows
+   * nothing of (one that ends face down, the player's from there). Without `headElevation` it turns nothing.
+   */
+  falling?(): boolean
+  /**
    * The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. With its `end` (the body
    * back on its guard) a press of the punch while a blow plays is kept and throws the next one at that blow's contact (`opensAtOf` of game-player, window 1 by default), not at the end of its way back.
    */
