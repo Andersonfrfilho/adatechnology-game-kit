@@ -605,7 +605,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       mannequin.root.rotation.y = place[2]
       mannequin.apply(walker.posed, inhaleAt(clock + walker.breath), 0, 0, dt)
     }
-    if (walker.gpu && crowd) crowd.set(walker.gpu, walker.posed, walker.place)
+    if (walker.gpu && crowd) crowd.set(walker.gpu, walker.posed, walker.place, dt)
     if (mannequin || walker.gpu) drawn++
     const t2 = performance.now()
     poseMs += t1 - t0
