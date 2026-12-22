@@ -339,7 +339,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         if (corner.fight.press(clip) === null) continue
         const hand = pure.boutSideOf(event.move, corner.lead)
         corner.arms[hand]?.reset()
-        options.blows?.thrown(clip, [corner.who.place.x, BOUT_SOUND_HEIGHT, corner.who.place.z], event.move.contact / Math.max(0.3, corner.vitals.speed()))
+        options.blows?.thrown(clip, [corner.who.place.x, CHEST_HEIGHT, corner.who.place.z], event.move.contact / Math.max(0.3, corner.vitals.speed()))
         corner.attack = event.move.kind === 'punch' ? { move: event.move, hand, started: corner.fight.started, aim: new Float64Array(3), frozen: false } : null
       } else if (event.type === 'contact') {
         const by = corners[event.by]!

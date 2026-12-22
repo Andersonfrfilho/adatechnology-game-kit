@@ -257,17 +257,25 @@ describe('the sound of a blow thrown by the room\'s own click', () => {
     frames(60)
     const near = play.strikeReach('punch_right') - 0.1
     const body = bodyOf(id)
+    // the control, away from every body: the wall the click meets sounds
+    const away: [number, number] = [body.x, body.z + 6]
+    room.spawn('back_wall', [away[0], 0, away[1]], 0)
+    room.look([away[0], 1.4, away[1] + 0.6], [away[0], 1.4, away[1]])
+    frames(60)
+    heard()
+    click()
+    frames(120)
+    expect(hits(heard())).toEqual(['punch_hit_object'])
+
     // the air: nothing within reach of the room or of a body
-    room.look([body.x, 1.6, body.z + 6], [body.x, 3, body.z + 9])
-    frames(30)
+    room.look([away[0], 1.6, away[1] + 3], [away[0], 3, away[1] + 6])
+    frames(60)
     heard()
     click()
     frames(120)
     expect(heard()).toEqual(['punch_swing'])
 
-    const fx = Math.sin(body.yaw)
-    const fz = Math.cos(body.yaw)
-    room.spawn('back_wall', [body.x - fx * 0.12, 0, body.z - fz * 0.12], body.yaw)
+    room.spawn('back_wall', [body.x - Math.sin(body.yaw) * 0.12, 0, body.z - Math.cos(body.yaw) * 0.12], body.yaw)
     standAt(id, near)
     frames(120)
     heard()
@@ -276,14 +284,6 @@ describe('the sound of a blow thrown by the room\'s own click', () => {
     frames(120)
     expect(play.fight.hits).toBe(hitsBefore + 1)
     expect(hits(heard())).toEqual(['punch_hit_face'])
-
-    // the same wall with no body in the way is what sounds
-    room.look([body.x - fx * 0.7, 1.4, body.z - fz * 0.7], [body.x, 1.4, body.z])
-    frames(180)
-    heard()
-    click()
-    frames(120)
-    expect(hits(heard())).toEqual(['punch_hit_object'])
   }, 300000)
 
   it('is silent until the fist reaches its contact', async () => {
