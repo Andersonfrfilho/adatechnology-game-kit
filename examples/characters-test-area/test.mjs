@@ -82,6 +82,8 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_PE_APOIO) await import('./p
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_RASTEIRA) await import('./rasteira.mjs')
 // the player shoved from behind falls onto the hands, first and third person: shots/jogador-cai
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_JOGADOR_CAI) await import('./jogador-cai.mjs')
+// the first-person view of the player felled never snaps nor turns past 60 degrees: shots/camera-queda
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_CAMERA_QUEDA) await import('./camera-queda.mjs')
 // kicking a body on the floor (the stomp and the low kick; fails when one does not land), third and first person: shots/chute-no-chao
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_CHUTE_NO_CHAO) await import('./chute-no-chao.mjs')
 // the cold opening of the play mode: the time to the first playable frame and to everything ready, in shots/abertura

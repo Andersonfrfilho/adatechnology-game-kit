@@ -40,8 +40,7 @@ const MOMENTS = [0.15, 0.4, 1.0]
 const SECONDS = 4
 
 const open = () => openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
-/** @type {Awaited<ReturnType<typeof open>>} */
-let opened
+let opened = /** @type {Awaited<ReturnType<typeof open>> | null} */ (null)
 /** @type {Awaited<ReturnType<typeof open>>['page']} */
 let tab
 /** @param {(...args: any[]) => any} fn @param {any} [arg] */
@@ -77,7 +76,7 @@ try {
       const clock = { t: 0, last: performance.now(), frames: 0 }
       w.__roomClock = clock
       // what the first-person camera did each frame: time (s of room time), pitch and yaw (degrees, YXZ), eye height, the quaternion
-      /** @type {{ phase: string | null, t: number, pitch: number, yaw: number, y: number, head: number, q: number[] }[]} */
+      /** @type {{ phase: string | null, t: number, pitch: number, yaw: number, y: number, knock: number[] | null, prone: string | null, head: number, q: number[] }[]} */
       const frames = []
       w.__frames = frames
       w.__recording = false
@@ -97,7 +96,7 @@ try {
         const q = cam.getWorldQuaternion(cam.quaternion.clone())
         const pos = cam.getWorldPosition(cam.position.clone())
         const e = new (cam.rotation.constructor)().setFromQuaternion(q, 'YXZ')
-        frames.push({ phase: w.__mannequin.play.playerDown, t: clock.t, pitch: (e.x * 180) / Math.PI, yaw: (e.y * 180) / Math.PI, y: pos.y, head: (w.__testRoom.avatar?.headElevation?.() ?? 0) * 180 / Math.PI, q: [q.x, q.y, q.z, q.w] })
+        frames.push({ phase: w.__mannequin.play.playerDown, t: clock.t, pitch: (e.x * 180) / Math.PI, yaw: (e.y * 180) / Math.PI, y: pos.y, knock: w.__testRoom.playerKnock ? [+w.__testRoom.playerKnock.lying.toFixed(2), +w.__testRoom.playerKnock.lieLeft.toFixed(2)] : null, prone: w.__mannequin.play.prone?.state ?? null, head: (w.__testRoom.avatar?.headElevation?.() ?? 0) * 180 / Math.PI, q: [q.x, q.y, q.z, q.w] })
       }
     })
     await wait(1500)
@@ -112,7 +111,7 @@ try {
     // held until the camera left the view the area opened on (a slow machine may draw no step within a fixed wait)
     const openedAt = await run(() => /** @type {any} */ (window).__testRoom.camera.position.y)
     await tab.keyboard.down('KeyW')
-    await until(new Function('w', `return Math.abs(w.__testRoom.camera.position.y - ${openedAt}) > 0.02`), 60000)
+    await tab.waitForFunction((/** @type {number} */ y) => Math.abs(/** @type {any} */ (window).__testRoom.camera.position.y - y) > 0.02, openedAt, { timeout: 60000, polling: 'raf' })
     await tab.keyboard.up('KeyW')
     await wait(800)
     await run(() => {
@@ -132,21 +131,14 @@ try {
     if (prints) {
       for (const seconds of MOMENTS) {
         await run((target) => void (/** @type {any} */ (window).__target = target), start + seconds)
-        await until((w) => {
-          if (w.__roomClock.t < w.__target) return false
-          w.__testRoom.pause()
-          return true
-        }, 60000)
-        await run(() => void (/** @type {any} */ (window).__framesAt = /** @type {any} */ (window).__roomClock.frames + 3))
-        await until((w) => w.__roomClock.frames >= w.__framesAt, 30000)
-        await wait(100)
+        // the room is not held: paused, the knock that times the fallen view goes on while the body waits, and the print shows a view the game never has
+        await until((w) => w.__roomClock.t >= w.__target, 60000)
         await tab.screenshot({ path: join(out, `1a-${fall.id}-${seconds}.png`) })
-        await run(() => /** @type {any} */ (window).__testRoom.resume())
       }
     }
     await run((target) => void (/** @type {any} */ (window).__target = target), start + SECONDS)
     await until((w) => w.__roomClock.t >= w.__target, 90000)
-    /** @type {{ phase: string | null, t: number, pitch: number, yaw: number, y: number, head: number, q: number[] }[]} */
+    /** @type {{ phase: string | null, t: number, pitch: number, yaw: number, y: number, knock: number[] | null, prone: string | null, head: number, q: number[] }[]} */
     const frames = await run(() => {
       const w = /** @type {any} */ (window)
       w.__recording = false
@@ -165,7 +157,7 @@ try {
       }
       maxTurnRaw = Math.max(maxTurnRaw, turn)
       maxTurn60 = Math.max(maxTurn60, turn60)
-      return { phase: f.phase, t: +(f.t - start).toFixed(3), pitch: +f.pitch.toFixed(2), yaw: +f.yaw.toFixed(2), eye: +f.y.toFixed(3), head: +f.head.toFixed(1), turn: +turn.toFixed(2), turn60: +turn60.toFixed(2) }
+      return { phase: f.phase, t: +(f.t - start).toFixed(3), pitch: +f.pitch.toFixed(2), yaw: +f.yaw.toFixed(2), eye: +f.y.toFixed(3), head: +f.head.toFixed(1), knock: f.knock, prone: f.prone, turn: +turn.toFixed(2), turn60: +turn60.toFixed(2) }
     })
     const pitches = rows.map((r) => r.pitch)
     summary[fall.id] = { frames: rows.length, maxTurn60: +maxTurn60.toFixed(2), maxTurnRaw: +maxTurnRaw.toFixed(2), maxPitch: Math.max(...pitches), minPitch: Math.min(...pitches), endPitch: pitches[pitches.length - 1] ?? 0 }
@@ -175,6 +167,9 @@ try {
     await opened.browser.close()
   }
   writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`)
+  // the guard: no turn past 8 degrees a frame (at 60 a second), no view past 60 degrees up or down (a little over for the roll in the reading)
+  const broken = Object.entries(summary).filter(([, read]) => read.maxTurn60 >= 8 || Math.max(read.maxPitch, -read.minPitch) > 61)
+  if (broken.length) throw new Error(`camera-queda: the view snapped or turned too far: ${JSON.stringify(broken)}`)
 } finally {
   await opened?.browser.close()
 }
