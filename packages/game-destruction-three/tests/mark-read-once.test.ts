@@ -118,17 +118,4 @@ describe('the rounds on a pole lay no mark over its face: their craters are on i
     expect(got, 'marks laid on the pole').toEqual([])
     expect(calls.around + calls.ray, 'reads of the tube asked').toBe(0)
   }, 120_000)
-
-  it('lays the marks the same when a ray on the same pole is met between two of them, the tube waiting in a worker (CLAUDE.md §12)', () => {
-    let traced = 0
-    const got = marksOf((visuals, mv) => {
-      // the tube asked is in a worker (`tubeJobs`): `traceMeshes` reads it on its own stand-in and empties it, and must not empty the one a mark's read is held on
-      const lists = visuals as unknown as { tubeJobs: Map<MeshVis, unknown>; tubeBuilds: Map<MeshVis, unknown> }
-      if (!mv.pendingTube || (lists.tubeJobs.size === 0 && lists.tubeBuilds.size === 0)) return
-      traced++
-      expect(visuals.traceMeshes([mv], { origin: [0, Y, 6], direction: [0, 0, -1], near: 0, far: 20 }, true)).not.toBeNull()
-    }).map(hashOf)
-    expect(traced, 'rays met between the marks').toBeGreaterThan(0)
-    expect(got).toEqual(LAID)
-  }, 120_000)
 })

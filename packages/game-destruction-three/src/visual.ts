@@ -30,6 +30,11 @@ import { TubeMask, TubeMaskKit, tubeMaskProbes, type MaskCrater, type MaskLook }
  */
 interface TubeJobState {
   readonly tube: TubeData
+  /**
+   * The latest tube asked of the mesh at the end of a batch (`sendTubes`): `tube`, or one asked since that waits for its answer. What the mesh draws between batches with no
+   * worker, so what reads the drawing as it is (`traceMeshes` not `held`) reads it, not the gaps the running batch added since (`pendingTube`).
+   */
+  latest: TubeData
   readonly abort: AbortController
   waited: number
   queued: number
@@ -1034,7 +1039,7 @@ export class Visuals {
       this.flushRebuilds(false, mv.mesh)
       mv.mesh.updateWorldMatrix(true, false)
       const first = hits.length
-      if (this.waitsTube(mv, held)) this.raycastTubeAsked(mv, this.ray, hits)
+      if (this.waitsTube(mv, held)) this.raycastTubeAsked(mv, this.ray, hits, held ? mv.pendingTube! : (this.tubeJobs.get(mv)?.latest ?? mv.pendingTube!))
       else this.meshRays.raycast(mv.mesh, this.ray, hits)
       if (mv.tubeMask && hits.length > first) this.passMask(mv, hits, first)
     }
@@ -1098,9 +1103,8 @@ export class Visuals {
    * `trace-tube-asked.test.ts`), so what reads where a round meets the wall (`traceSurface`, `drawnExit`) does not depend on when a worker answers, and the tube is drawn
    * once, by the worker or its queue (CLAUDE.md §14), not again here for every round of a burst.
    */
-  private raycastTubeAsked(mv: MeshVis, raycaster: THREE_NS.Raycaster, hits: THREE_NS.Intersection[]): void {
+  private raycastTubeAsked(mv: MeshVis, raycaster: THREE_NS.Raycaster, hits: THREE_NS.Intersection[], tube: TubeData = mv.pendingTube!): void {
     const t = this.standOf(true)
-    const tube = mv.pendingTube!
     const mesh = mv.mesh
     const ray = raycaster.ray
     t.inverse.copy(mesh.matrixWorld).invert()
@@ -1110,7 +1114,7 @@ export class Visuals {
     const reach = Math.min(raycaster.far, ray.origin.distanceTo(centre) + 2 * span) / (ray.direction.length() || 1)
     const from = t.from.copy(ray.origin).applyMatrix4(t.inverse)
     const to = t.to.copy(ray.direction).multiplyScalar(reach).add(ray.origin).applyMatrix4(t.inverse)
-    const arrays = this.tubeReaderOf(mv).near([from.x, from.y, from.z], [to.x, to.y, to.z])
+    const arrays = this.tubeReaderOf(mv, tube).near([from.x, from.y, from.z], [to.x, to.y, to.z])
     if (arrays.index.length === 0) return
     const geometry = t.geometry
     const position = new this.THREE.BufferAttribute(arrays.positions, 3)
@@ -1132,12 +1136,11 @@ export class Visuals {
   }
 
   /**
-   * The reader of the tube asked of `mv` (`pendingTube`), one a tube asked: every read of it (`raycastTubeAsked`, `askedAround`) reads what the reads before read, and
+   * The reader of `tube`, asked of `mv` (`pendingTube`, or the latest of its job, `TubeJobState.latest`), one a tube asked: every read of it (`raycastTubeAsked`, `askedAround`) reads what the reads before read, and
    * the reader of the next tube asked takes over from it what its gaps added do not reach (game-shapes `tubeNearReader`), so a round of a burst costs the flakes
    * round it, not the whole stretch broken, once, not once a read.
    */
-  private tubeReaderOf(mv: MeshVis): TubeNearReader {
-    const tube = mv.pendingTube!
+  private tubeReaderOf(mv: MeshVis, tube: TubeData): TubeNearReader {
     // (the meshes read last first out: a burst on one pole keeps its reader, the oldest beyond `TUBE_READERS` lets go of its own, CLAUDE.md §8)
     const at = this.tubeReaders.indexOf(mv)
     if (at >= 0) this.tubeReaders.splice(at, 1)
@@ -1348,7 +1351,7 @@ export class Visuals {
     // what is laid round the mark lies within `reach` of its middle (`trianglesNear`, the rays of `laidOver` and `askedFace`): the read is that ball, not a segment
     // `reach` long each way along the normal, whose inner end comes so near the axis that the read is taken all round the pole (game-shapes `tubeNearReader`)
     const at = t.from.copy(centre).applyMatrix4(t.inverse)
-    const arrays = this.tubeReaderOf(mv).near([at.x, at.y, at.z], [at.x, at.y, at.z], reach / (mesh.matrixWorld.getMaxScaleOnAxis() || 1))
+    const arrays = this.tubeReaderOf(mv, tube).near([at.x, at.y, at.z], [at.x, at.y, at.z], reach / (mesh.matrixWorld.getMaxScaleOnAxis() || 1))
     const position = new this.THREE.BufferAttribute(arrays.positions, 3)
     const offset = tube.offset ?? 0
     if (offset !== 0) position.applyMatrix4(t.lift.makeTranslation(0, offset, 0))
@@ -1947,9 +1950,10 @@ export class Visuals {
 
   /**
    * How far behind each point of a mark, along its normal, the mesh's drawn face lies (metres; Infinity with no face within `DECAL_SNAP`): its middle and its outline
-   * (the corners and the middles of the sides of its drawing's box on its face), so a mark whose edge only reaches over a crater is seen there too.
+   * (the corners and the middles of the sides of its drawing's box on its face), so a mark whose edge only reaches over a crater is seen there too. With `tube`, the face
+   * of that tube asked of the mesh and not drawn (`raycastTubeAsked`).
    */
-  private faceUnder(mv: MeshVis, decal: Decal): number[] {
+  private faceUnder(mv: MeshVis, decal: Decal, tube?: TubeData): number[] {
     const mesh = mv.mesh
     mesh.updateWorldMatrix(true, false)
     const obj = decal.obj
@@ -1970,7 +1974,8 @@ export class Visuals {
       this.ray.near = 0
       this.ray.far = 2 * DECAL_SNAP
       const hits: THREE_NS.Intersection[] = []
-      this.meshRays.raycast(mesh, this.ray, hits)
+      if (tube) this.raycastTubeAsked(mv, this.ray, hits, tube)
+      else this.meshRays.raycast(mesh, this.ray, hits)
       return hits.reduce((best, h) => Math.min(best, h.distance - DECAL_SNAP), Infinity)
     })
   }
@@ -1979,14 +1984,14 @@ export class Visuals {
    * The marks of a mesh drawn anew as a tube that no longer lie on its face (`under`: where the face lay behind each point of each before): a mark laid on the wall as it
    * was drawn (a spall of the world, a crater's shadow) before a crater or a block asked of it in the same frame, or still in a worker, was drawn, and the face under it
    * sank or opened since. One with any point (its middle or its outline) whose face moved more than `LOOSE_MARK_REACH` goes (the crater drawn in the wall is the mark
-   * there now): nothing hangs in the air over a hole, not even the edge of a mark (CLAUDE.md §12).
+   * there now): nothing hangs in the air over a hole, not even the edge of a mark (CLAUDE.md §12). With `tube`, the face now is that of the tube asked and not drawn yet.
    */
-  private dropLooseMarks(mv: MeshVis, under: ReadonlyArray<readonly number[]>): void {
+  private dropLooseMarks(mv: MeshVis, under: ReadonlyArray<readonly number[]>, tube?: TubeData): void {
     const kept = mv.decals.slice()
     for (let i = kept.length - 1; i >= 0; i--) {
       const decal = kept[i]!
       const before = under[i]!
-      const now = this.faceUnder(mv, decal)
+      const now = this.faceUnder(mv, decal, tube)
       if (now.every((d, k) => d === before[k] || Math.abs(d - before[k]!) <= LOOSE_MARK_REACH)) continue
       this.disposeDecal(decal)
       mv.decals.splice(mv.decals.indexOf(decal), 1)
@@ -2046,8 +2051,12 @@ export class Visuals {
       // one tube of a mesh in the workers at a time: an ask that comes while one is there waits for its answer (only the latest ask is sent then, `takeTubes`) and
       // never cancels it, so a burst faster than the worker still draws its craters as the answers come (CLAUDE.md §12, §14)
       const running = this.tubeJobs.get(mv)
+      // the marks the tube asked leaves off its face go now, as they go when it is built here at the end of the batch (`redrawTube`), not when a worker answers: the face
+      // before is the one drawn with no worker (the latest tube asked of the mesh, `TubeJobState.latest`), so none hangs over a crater asked meanwhile (CLAUDE.md §12, §14)
+      if (mv.decals.length > 0) this.dropLooseMarks(mv, mv.decals.map((decal) => this.faceUnder(mv, decal, running?.latest)), tube)
       if (running) {
         if (running.queued < 0) running.queued = 0
+        running.latest = tube
         continue
       }
       this.sendTube(mv, tube, 0)
@@ -2057,7 +2066,7 @@ export class Visuals {
   /** `tube` handed to the workers for `mv`, the oldest of its craters not drawn yet asked `waited` updates ago. */
   private sendTube(mv: MeshVis, tube: TubeData, waited: number): void {
     const { gaps, ...shape } = tube
-    const job: TubeJobState = { tube, abort: new AbortController(), waited, queued: -1, arrays: null, failed: false, due: false }
+    const job: TubeJobState = { tube, latest: tube, abort: new AbortController(), waited, queued: -1, arrays: null, failed: false, due: false }
     this.tubeJobs.set(mv, job)
     this.tubeWorkers!.run(shapesTubeKind, gaps ? { shape, gaps } : { shape }, job.abort.signal).then(
       (arrays) => {
@@ -2561,6 +2570,17 @@ export class Visuals {
     delete mv.tubeReader
     const at = this.tubeReaders.indexOf(mv)
     if (at >= 0) this.tubeReaders.splice(at, 1)
+  }
+
+  /**
+   * A mesh made for a part that leaves for good (the side a cut parted, `Renderer.restoreHome`), before `discardObject3D` frees what it draws: its tube given up, its decals
+   * and the geometry it was made with freed. Nothing is put back into it (`restoreMesh` would write its first geometry into a mesh that goes, CLAUDE.md §8).
+   */
+  forgetMesh(mv: MeshVis): void {
+    this.forgetTube(mv)
+    for (const d of mv.decals) this.disposeDecal(d)
+    mv.decals.length = 0
+    if (mv.ownGeo && mv.origGeometry !== mv.mesh.geometry) mv.origGeometry.dispose()
   }
 
   /** Bring one mesh back to how it was when it was bound. */

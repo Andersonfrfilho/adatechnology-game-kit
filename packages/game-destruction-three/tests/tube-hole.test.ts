@@ -59,8 +59,9 @@ const build = (marked = true) => {
       renderer.update(1 / 60)
     }
   }
+  // a rifle's rounds on one place spread by a centimetre or so: one fired down the tunnel the round before it left goes on through it and breaks nothing more
   const rifle = (rounds: number): void => {
-    for (let i = 0; i < rounds; i++) shoot([0, Y, 6])
+    for (let i = 0; i < rounds; i++) shoot([[0, 0.01, -0.01][i % 3]!, Y, 6])
   }
   /** Where a look from the street at `[x, y]` first meets the drawn tube (z), or null. */
   const firstFace = (x = 0, y = Y): number | null => {
@@ -112,7 +113,8 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
 
   it('leaves each round its own crater where it went in and a wider scab where it came out, in the faces they are on', () => {
     const { mesh, rifle } = build()
-    rifle(4)
+    // one round: it holes the wall and breaks no block out (a gun's round on reinforced concrete takes only its crater, its tunnel and its scab)
+    rifle(1)
     const craters = tubeOf(mesh.geometry)!.gaps!.craters ?? []
     // the near wall: entered from the street (its outer face), scabbed into the bore; the far wall: entered from the bore, scabbed out of its outer face
     const near = craters.filter((c) => Math.cos(c.angle) > 0)
@@ -157,13 +159,14 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
 
 describe('a breach that rifle rounds knock through the wall of a tube', () => {
   /**
-   * Thirty rounds a metre up a pole, as a shooter keeps on its face (the street of the houses room: five lanes 4 cm apart, three heights a centimetre apart). The
-   * world knocks out the blocks they wear through; the drawing opens the wall inside them only where the rounds' cones broke it through (the entry's at 45°, the
+   * Sixty rounds a metre up a pole, as a shooter keeps on its face (the street of the houses room: five lanes 4 cm apart, each round a centimetre or so off its aim). The
+   * world knocks out the blocks their craters dug across (two rifle rounds in one block of a 5 cm wall); the drawing opens the wall inside them only where the rounds' cones broke it through (the entry's at 45°, the
    * exit's wider scab, the aggregate), so the blocks at the edge of the breach open only in part, and the edge does not run along their rows or their columns.
    */
   it('is drawn as the rounds broke it, not as the blocks went: its edge keeps to no row or column of them, and it stays inside them (§12)', () => {
     const { mesh, shoot } = build()
-    for (let i = 0; i < 30; i++) shoot([0.04 * ((i % 5) - 2), Y + 0.01 * (i % 3), 6])
+    // a shooter's rounds spread round where they are aimed (a centimetre across, one and a half up): one fired down the tunnel of the round before it goes on through it
+    for (let i = 0; i < 60; i++) shoot([0.04 * ((i % 5) - 2) + 0.01 * Math.sin(i * 12.9898), Y + 0.015 * Math.sin(i * 78.233), 6])
     const tube = tubeOf(mesh.geometry)!
     // the near wall's blocks gone (the street side, round +z), in the tube's own frame: u along the round (m, at the middle of the wall), v up it
     const rm = OUTER - WALL / 2
@@ -203,7 +206,20 @@ describe('a breach that rifle rounds knock through the wall of a tube', () => {
     const STEP = 0.003
     const u0 = Math.min(...gone.map((b) => b.u0)), u1 = Math.max(...gone.map((b) => b.u1))
     const v0 = Math.min(...gone.map((b) => b.v0)), v1 = Math.max(...gone.map((b) => b.v1))
-    // the drawn opening, sampled over the blocks gone and round them: open only where a block went (§12, a millimetre for the ray)
+    // a round through the wall whose block still stands leaves its tunnel open: its calibre round the line from its crater in the outer face to its scab in the bore's
+    // (a gun's round on reinforced concrete takes only that, `game-destruction`); each crater a round went in by is followed by the scab it came out by
+    const near = (tube.gaps?.craters ?? []).filter((c) => Math.cos(c.angle) > 0)
+    const tunnels = near.flatMap((c, k) => {
+      const out = near[k + 1]
+      return !c.exit && c.face === 1 && out?.exit ? [{ a: [c.angle * rm, c.y], b: [out.angle * rm, out.y], reach: c.caliber ?? 0 }] : []
+    })
+    const inTunnel = (u: number, v: number): boolean => tunnels.some(({ a, b, reach }) => {
+      const [ax, ay] = a as [number, number], [bx, by] = b as [number, number]
+      const l2 = (bx - ax) ** 2 + (by - ay) ** 2
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((u - ax) * (bx - ax) + (v - ay) * (by - ay)) / l2)) : 0
+      return Math.hypot(u - ax - t * (bx - ax), v - ay - t * (by - ay)) <= reach
+    })
+    // the drawn opening, sampled over the blocks gone and round them: open only where a block went or a round's tunnel goes through (§12, a millimetre for the ray)
     const past: string[] = []
     let open = 0
     for (let u = u0 - 0.01; u <= u1 + 0.01; u += STEP) {
@@ -211,7 +227,7 @@ describe('a breach that rifle rounds knock through the wall of a tube', () => {
         const o = openAt(u, v)
         if (!o) continue
         open++
-        if (![[0, 0], [0.001, 0], [-0.001, 0], [0, 0.001], [0, -0.001]].some(([du, dv]) => inGone(u + du!, v + dv!))) past.push(`${(u * 100).toFixed(1)} cm along, ${(v * 100).toFixed(1)} cm up`)
+        if (![[0, 0], [0.001, 0], [-0.001, 0], [0, 0.001], [0, -0.001]].some(([du, dv]) => inGone(u + du!, v + dv!)) && !inTunnel(u, v)) past.push(`${(u * 100).toFixed(1)} cm along, ${(v * 100).toFixed(1)} cm up`)
       }
     }
     expect(past, 'open where the concrete still stands').toEqual([])
@@ -231,7 +247,8 @@ describe('a breach that rifle rounds knock through the wall of a tube', () => {
       for (let x = a0; x <= a1; x += STEP) {
         const at = (y: number): [number, number] => (along === 'columns' ? [x, y] : [y, x])
         const opened: number[] = []
-        for (let y = b0; y <= b1; y += STEP / 2) if (openAt(...at(y))) opened.push(y)
+        // (the opening of the blocks gone: the tunnel of a round through a block that stands is not the breach's edge)
+        for (let y = b0; y <= b1; y += STEP / 2) if (openAt(...at(y)) && inGone(...at(y))) opened.push(y)
         if (opened.length === 0) continue
         const top = Math.max(...opened), bottom = Math.min(...opened)
         // the edge of the blocks gone past the opening, along the same line

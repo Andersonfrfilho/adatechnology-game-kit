@@ -140,7 +140,8 @@ describe('a pipe holed at one height bends there and comes down, leaning on what
       }
     }
     run(0.5)
-    for (let k = 0; k < 100 && !events.some((e) => e.type === 'yield'); k++) {
+    // a rifle round takes only its crater (two calibres deep) and its tunnel out of the concrete: the 26 cm section is cut after some 350 of them
+    for (let k = 0; k < 600 && !events.some((e) => e.type === 'yield'); k++) {
       world.shoot([0.04 * ((k % 5) - 2), 1.0 + 0.01 * (k % 3), 6], [0, 0, -1], 2000, 7.62, 'test')
       run(0.05)
     }
@@ -199,7 +200,8 @@ describe('a pipe holed at one height bends there and comes down, leaning on what
       }
     }
     run(0.5)
-    for (let k = 0; k < 160 && !events.some((e) => e.type === 'yield'); k++) {
+    // a rifle round takes only its crater (two calibres deep) and its tunnel out of the concrete: hundreds of them before the 30 cm foot is cut
+    for (let k = 0; k < 1000 && !events.some((e) => e.type === 'yield'); k++) {
       world.shoot([0.1 * ((k % 3) - 1), 0.3 + 0.006 * (k % 4), 3], [0, 0, -1], 2000, 7.62, 'test')
       run(0.05)
     }
