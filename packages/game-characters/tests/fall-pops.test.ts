@@ -89,5 +89,6 @@ describe('no pop in a fall or a rise', () => {
       expect(pop.angle, `${id}, ${how}: ${pop.joint} at ${pop.angleAt.toFixed(2)} s`).toBeLessThan(RISE_CEILING.degrees)
       expect(pop.pelvis, `${id}, ${how}: the pelvis at ${pop.pelvisAt.toFixed(2)} s`).toBeLessThan(RISE_CEILING.metres)
     }
-  })
+    // the first rise solves the body's floor postures (cold, past 5 s on a loaded machine): the limit of `rise-fluid.test.ts`, so a slow solve does not leave the rises unchecked
+  }, 120000)
 })
