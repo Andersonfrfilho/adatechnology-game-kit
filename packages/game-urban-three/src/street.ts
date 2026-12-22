@@ -11,8 +11,11 @@ type Three = typeof THREE_NS
 type Rect = readonly [x0: number, z0: number, x1: number, z1: number]
 type Point = readonly [number, number]
 
-/** A straight street along x: its stretch, the z of its axis, half its road width and the width of its sidewalks. Side 0 is the kerb with the smaller z. */
-export type StreetFrame = { readonly x0: number; readonly x1: number; readonly axisZ: number; readonly halfRoad: number; readonly sidewalk: number }
+/**
+ * A straight street along x: its stretch, the z of its axis, half its road width and the width of its sidewalks. Side 0 is the kerb with the smaller z.
+ * `roadLevel` is the height of the road's surface (metres, default 0): a street whose road lies under its sidewalks (the street section of game-urban) says how far, and what stands on the road stands there.
+ */
+export type StreetFrame = { readonly x0: number; readonly x1: number; readonly axisZ: number; readonly halfRoad: number; readonly sidewalk: number; readonly roadLevel?: number }
 
 const sideOf = (frame: StreetFrame, z: number): 0 | 1 => (z < frame.axisZ ? 0 : 1)
 const DRAW_EVERY = 0.1
@@ -58,6 +61,7 @@ export function createStreetRunoff({ THREE, scene, frame, inlets, downspouts, be
     gutterZ: [kerbA + 0.2, kerbB - 0.2],
     sidewalkZ: [[kerbA - frame.sidewalk, kerbA], [kerbB, kerbB + frame.sidewalk]],
     road: [frame.x0, kerbA, frame.x1, kerbB],
+    ...(frame.roadLevel ? { roadLevel: frame.roadLevel } : {}),
     beds,
     inlets,
     downspouts: downspouts.map((spout) => spout.at),
@@ -128,6 +132,7 @@ export function createStreetParking({ THREE, scene, frame, inlets, hydrants = []
   }
   const bays = ([0, 1] as const).flatMap((side) => planBays(obstacles, side))
   const drawn = drawParking(THREE, { bays, kerbZ: [frame.axisZ - frame.halfRoad, frame.axisZ + frame.halfRoad] })
+  drawn.root.position.y = frame.roadLevel ?? 0
   scene.add(drawn.root)
   const cars = vehicles ? parkedCarsOf({ bays, seed, share, refs: mix }) : []
   let carsRoot: THREE_NS.Object3D | undefined
@@ -138,7 +143,7 @@ export function createStreetParking({ THREE, scene, frame, inlets, hydrants = []
       const bay = bays.find((entry) => entry.id === car.bay)!
       const vehicle = vehicles.build(car.ref, { quality: 'lite', seed: index + 1 })
       const [x, z] = drawn.centreOf(bay)
-      vehicle.group.position.set(x + car.along, 0, z)
+      vehicle.group.position.set(x + car.along, frame.roadLevel ?? 0, z)
       // a bike stands across the kerb, rear wheel to it, facing the road; a car stands along it
       if (bayKindOf(bay) === 'moto') vehicle.group.rotation.y = (bay.side === 0 ? 0 : Math.PI) + car.yaw
       else vehicle.group.rotation.y = (bay.side === 0 ? -Math.PI / 2 : Math.PI / 2) + car.yaw
