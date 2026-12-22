@@ -20,6 +20,9 @@ import { markShared, tubeOf, type TubeCrater, type TubeData } from '@adatechnolo
 
 /** The most craters a tube's mask holds: past it the nearest two of a face are fused into one that covers both (`fuse`). Bounds the mask's memory and the shader's loop. */
 export const MASK_CRATERS = 64
+/** Bands of height the shader splits a pole's craters into (`uTubeMaskBins`): a fragment reads only the craters of its band, `MASK_BAND` at most when they can be spread. */
+export const MASK_BINS = 16
+export const MASK_BAND = 16
 /** Texels (RGBA float) a crater takes in the mask: where it is and how wide; its face, depths and tunnel; whether it is a scab and the phases of its ragged edge. */
 export const CRATER_TEXELS = 3
 /** The wall is open where the sunk shares of its two faces add up to this (game-shapes `tube.ts`: `phiShot = (out + inn) / wall - 0.98`). */
@@ -32,6 +35,11 @@ export const RING_RECESS = 0.002
 const OPEN_BEARINGS = 32
 const OPEN_STEPS = 12
 const OPEN_FINE = 0.00005
+/** How many pairs of craters that open the wall `fuse` tries to prove safe before it gives up (each costs a sampling of the fused disc). */
+const FUSE_TRIES = 12
+/** Bearings and shares of its reach on which a fused disc is sampled to see it opens nothing the craters did not. */
+const FUSE_BEARINGS = 24
+const FUSE_SHARES = [0.3, 0.6, 0.9, 1] as const
 /** Rings an instanced lining starts with; it doubles when full, up to `MASK_CRATERS` (past it the nearest ring grows to take a new hole). */
 const RING_START = 8
 /** Sides of the ring lining a hole: drawn round the hole (its flat sides' middles on the circle, `RING_COVER`), never cutting into it. */
@@ -68,6 +76,8 @@ interface MaskUniforms {
   readonly uTubeMask: { value: THREE_NS.Texture }
   /** The heights (mesh's y) the craters reach between, and the outer radius `a + b·y` of the tube. */
   readonly uTubeMaskWin: { value: THREE_NS.Vector4 }
+  /** The craters (their slots, first and one past the last) a fragment in each of the `MASK_BINS` equal bands of the window reads: the craters are kept sorted by height. */
+  readonly uTubeMaskBins: { value: THREE_NS.Vector2[] }
   /** How many craters the mask holds and the wall (m). */
   readonly uTubeMaskSize: { value: THREE_NS.Vector2 }
   readonly uTubeMaskFresh: { value: THREE_NS.Color }
@@ -81,6 +91,7 @@ const TEXELS = MASK_CRATERS * CRATER_TEXELS
 // `TubeMask.sinkOf` in GLSL: the same sums on the same float texels, so the drawing opens where a round passes
 const FRAGMENT_HEAD = `uniform sampler2D uTubeMask;
 uniform vec4 uTubeMaskWin;
+uniform vec2 uTubeMaskBins[${MASK_BINS}];
 uniform vec2 uTubeMaskSize;
 varying vec3 vTubeMaskPos;
 vec4 tubeMaskCrater(float texel) {
@@ -93,9 +104,10 @@ vec4 tubeMaskAt() {
   float bearing = atan(vTubeMaskPos.x, vTubeMaskPos.z);
   float outer = uTubeMaskWin.z + uTubeMaskWin.w * y;
   float wall = uTubeMaskSize.y;
+  vec2 band = uTubeMaskBins[int(clamp(floor((y - uTubeMaskWin.x) / (uTubeMaskWin.y - uTubeMaskWin.x) * ${MASK_BINS.toFixed(1)}), 0.0, ${(MASK_BINS - 1).toFixed(1)}))];
   for (int i = 0; i < ${MASK_CRATERS}; i++) {
-    if (float(i) >= uTubeMaskSize.x) break;
-    float at = float(i * ${CRATER_TEXELS});
+    if (band.x + float(i) >= band.y) break;
+    float at = (band.x + float(i)) * ${CRATER_TEXELS.toFixed(1)};
     vec4 where = tubeMaskCrater(at);
     float reach = where.z * (1.0 + where.w);
     float dy = y - where.y;
@@ -234,6 +246,13 @@ const fused = (a: MaskCrater, b: MaskCrater, rf: number): MaskCrater => {
   }
 }
 
+/** Crater `c` into `data` at slot `k`: where it is and its reach; its face, depths and tunnel; whether it is a scab and its edge's phases (as `tubeMaskAt` reads them). */
+const packCrater = (c: MaskCrater, wall: number, data: Float32Array, k: number): void => {
+  const [p1, p2, p3] = phasesOf(c.seed)
+  const deepest = Math.min(wall, c.exit ? c.depth : Math.max(c.depth, c.penetration ?? 0))
+  data.set([c.angle, c.y, c.radius, wanderOf(c), channelOf(c), Math.min(wall, c.depth), deepest, (c.caliber ?? 0) / 2, c.exit ? 1 : 0, p1, p2, p3], k * CRATER_TEXELS * 4)
+}
+
 /** The ring lining one hole: where it is (bearing, height) and how wide. */
 interface Ring {
   angle: number
@@ -298,6 +317,8 @@ export class TubeMask {
   uploads = 0
   /** How many times two craters were fused into one (`fuse`). */
   fusions = 0
+  /** How many craters were left off a full mask because nothing could be fused without opening wall no round opened (`add`). */
+  dropped = 0
 
   constructor(
     private readonly THREE: typeof THREE_NS,
@@ -321,6 +342,7 @@ export class TubeMask {
       uTubeMask: { value: texture },
       // no crater yet: no height is in the window
       uTubeMaskWin: { value: new THREE.Vector4(1, -1, this.a, this.b) },
+      uTubeMaskBins: { value: Array.from({ length: MASK_BINS }, () => new THREE.Vector2()) },
       uTubeMaskSize: { value: new THREE.Vector2(0, this.wall) },
       uTubeMaskFresh: { value: new THREE.Color(look.fresh) },
       uTubeMaskDeep: { value: new THREE.Color(look.deep) },
@@ -344,85 +366,179 @@ export class TubeMask {
   }
 
   /**
-   * A round's crater (or a coat off, `paint`) drawn on the mask, in the mesh's frame: its texels written (the nearest two of a face fused first when the mask is full),
-   * the texture uploaded once, and a ring put in the hole when its middle is open now. Answers whether the wall opened there.
+   * A round's crater (or a coat off, `paint`) drawn on the mask, in the mesh's frame: kept in its place by height (`craters` is sorted, the shader reads a band of it),
+   * its texels written (craters fused first when the mask is full or a band holds too many), the texture uploaded once, and a ring put in the hole when its middle is
+   * open now. Answers whether the wall opened there.
    */
   add(crater: MaskCrater): boolean {
-    this.craters.push(crater)
-    const grown = this.craters.length > MASK_CRATERS ? this.fuse() : null
-    if (!grown) this.write(this.craters.length - 1)
+    let at = this.craters.length
+    while (at > 0 && this.craters[at - 1]!.y > crater.y) at--
+    this.craters.splice(at, 0, crater)
+    const grown: MaskCrater[] = []
+    let rewrite = false
+    while (this.craters.length > MASK_CRATERS || this.crowded()) {
+      const made = this.fuse()
+      if (!made) {
+        // nothing fuses without opening wall no round opened (or a hole shut): the mask is full of holes and the round that does not fit is left off (never a bigger hole)
+        if (this.craters.length > MASK_CRATERS) {
+          this.craters.splice(this.craters.indexOf(crater), 1)
+          this.dropped++
+          rewrite = true
+          this.writeFrom(0)
+          this.sync()
+          return false
+        }
+        break
+      }
+      grown.push(made)
+      rewrite = true
+    }
+    this.writeFrom(rewrite ? 0 : at)
     this.sync()
     const open = !crater.paint && this.openAtBearing(crater.angle, crater.y)
     if (open) this.lineHole(crater)
-    // the crater the fusion made may open the wall wider than the rings: they are measured again round it
-    if (grown && !grown.paint && this.openAtBearing(grown.angle, grown.y)) this.lineHole(grown)
+    // the crater a fusion made may open the wall wider than the rings: they are measured again round it
+    for (const g of grown) if (!g.paint && this.openAtBearing(g.angle, g.y)) this.lineHole(g)
     return open
   }
 
+  /** Whether some band of height holds more craters than the shader should read (`MASK_BAND`). */
+  private crowded(): boolean {
+    return this.bandsOf().ranges.some(([from, to]) => to - from > MASK_BAND)
+  }
+
   /**
-   * The mask full: the two craters of a face nearest each other become one that covers both (`fused`; coats off first, they never open the wall), so the mask stays
-   * `MASK_CRATERS` long whatever the rounds. Answers the crater made; all texels written again.
+   * The mask full or crowded: two craters of a face become one that covers both (`fused`). Coats off first, nearest first: they never open the wall. Then the craters that
+   * open it, only a pair whose fused disc opens no wall the two did not and shuts none they did (`keepsWall`, sampled): two holes of a rifle round 10 cm apart are
+   * never one 11 cm hole. Answers the crater made, the list sorted again and all texels written; none when no pair can be fused so.
    */
-  private fuse(): MaskCrater {
+  private fuse(): MaskCrater | null {
     const list = this.craters
-    let best = Infinity, bi = 0, bj = 1
+    const pairs: Array<{ i: number; j: number; score: number; paint: boolean }> = []
     for (let i = 0; i < list.length; i++) {
       const a = list[i]!
       const rf = this.faceAt(a)
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j]!
         if (channelOf(a) !== channelOf(b)) continue
-        const score = Math.hypot(turnBetween(b.angle, a.angle) * rf, b.y - a.y) * (a.paint ? 0.25 : 1)
-        if (score >= best) continue
-        best = score
-        bi = i
-        bj = j
+        pairs.push({ i, j, score: Math.hypot(turnBetween(b.angle, a.angle) * rf, b.y - a.y), paint: !!a.paint })
       }
     }
-    const a = list[bi]!
-    const grown = fused(a, list[bj]!, this.faceAt(a))
-    list[bi] = grown
-    list.splice(bj, 1)
-    this.fusions++
-    for (let k = 0; k < list.length; k++) this.write(k)
-    return grown
+    pairs.sort((p, q) => Number(q.paint) - Number(p.paint) || p.score - q.score)
+    const before = new Float32Array(list.length * CRATER_TEXELS * 4)
+    list.forEach((c, k) => packCrater(c, this.wall, before, k))
+    let tries = 0
+    for (const { i, j, paint } of pairs) {
+      const a = list[i]!
+      const grown = fused(a, list[j]!, this.faceAt(a))
+      if (!paint) {
+        if (tries++ >= FUSE_TRIES) return null
+        if (!this.keepsWall(before, i, j, grown)) continue
+      }
+      list[i] = grown
+      list.splice(j, 1)
+      list.sort((p, q) => p.y - q.y)
+      this.fusions++
+      return grown
+    }
+    return null
   }
 
-  /** Crater `k` into its texels: where it is and its reach; its face, depths and tunnel; whether it is a scab and its edge's phases (as `tubeMaskAt` reads them). */
-  private write(k: number): void {
-    const c = this.craters[k]!
-    const wall = this.wall
-    const [p1, p2, p3] = phasesOf(c.seed)
-    const deepest = Math.min(wall, c.exit ? c.depth : Math.max(c.depth, c.penetration ?? 0))
-    this.data.set([c.angle, c.y, c.radius, wanderOf(c), channelOf(c), Math.min(wall, c.depth), deepest, (c.caliber ?? 0) / 2, c.exit ? 1 : 0, p1, p2, p3], k * CRATER_TEXELS * 4)
+  /** Whether `grown` in place of craters `i` and `j` (`before` the packed list) leaves the wall open at the same points of its disc: none newly open, none shut. */
+  private keepsWall(before: Float32Array, i: number, j: number, grown: MaskCrater): boolean {
+    const n = before.length / (CRATER_TEXELS * 4)
+    const after = new Float32Array((n - 1) * CRATER_TEXELS * 4)
+    let k = 0
+    for (let m = 0; m < n; m++) {
+      if (m === j) continue
+      if (m === i) packCrater(grown, this.wall, after, k++)
+      else {
+        after.set(before.subarray(m * CRATER_TEXELS * 4, (m + 1) * CRATER_TEXELS * 4), k * CRATER_TEXELS * 4)
+        k++
+      }
+    }
+    const rf = Math.max(1e-4, this.outerAt(grown.y) - this.wall / 2)
+    const reach = reachOf(grown)
+    const same = (angle: number, y: number): boolean => this.sunkIn(before, 0, n, angle, y) >= MASK_OPEN === this.sunkIn(after, 0, n - 1, angle, y) >= MASK_OPEN
+    if (!same(grown.angle, grown.y)) return false
+    for (const share of FUSE_SHARES) {
+      for (let b = 0; b < FUSE_BEARINGS; b++) {
+        const phi = (2 * Math.PI * b) / FUSE_BEARINGS
+        if (!same(grown.angle + (share * reach * Math.cos(phi)) / rf, grown.y + share * reach * Math.sin(phi))) return false
+      }
+    }
+    return true
   }
 
-  /** The heights the craters reach between and how many there are given to the shader, the texture uploaded. */
-  private sync(): void {
-    let lo = Infinity, hi = -Infinity
-    for (const c of this.craters) {
+  /** The craters from slot `from` on into their texels (the list is sorted by height: one put in the middle moves those after it). */
+  private writeFrom(from: number): void {
+    for (let k = from; k < this.craters.length; k++) packCrater(this.craters[k]!, this.wall, this.data, k)
+  }
+
+  /**
+   * The window of heights the craters reach between and, for each of the `MASK_BINS` equal bands of it, the slots of the craters a fragment there can meet (those whose
+   * middle is within the widest reach of the band: the list is sorted, so they are the slots from the first to one past the last).
+   */
+  private bandsOf(): { readonly lo: number; readonly hi: number; readonly ranges: Array<readonly [number, number]> } {
+    const list = this.craters
+    let lo = Infinity, hi = -Infinity, widest = 0
+    for (const c of list) {
       const reach = reachOf(c)
       lo = Math.min(lo, c.y - reach)
       hi = Math.max(hi, c.y + reach)
+      widest = Math.max(widest, reach)
     }
+    const ranges: Array<readonly [number, number]> = []
+    const h = (hi - lo) / MASK_BINS
+    for (let k = 0; k < MASK_BINS; k++) {
+      let from = 0, to = 0
+      if (list.length) {
+        while (from < list.length && list[from]!.y < lo + k * h - widest) from++
+        to = from
+        while (to < list.length && list[to]!.y <= lo + (k + 1) * h + widest) to++
+      }
+      ranges.push([from, to])
+    }
+    return { lo, hi, ranges }
+  }
+
+  /** The window, the bands and how many craters there are given to the shader, the texture uploaded. */
+  private sync(): void {
+    const { lo, hi, ranges } = this.bandsOf()
     this.uniforms.uTubeMaskWin.value.set(lo, hi, this.a, this.b)
+    ranges.forEach(([from, to], k) => this.uniforms.uTubeMaskBins.value[k]!.set(from, to))
     this.uniforms.uTubeMaskSize.value.set(this.craters.length, this.wall)
     this.texture.needsUpdate = true
     this.uploads++
   }
 
+  /** The slots of the craters a fragment at height `y` reads (the band it is in, as the shader picks it): none outside the window. */
+  bandAt(y: number): readonly [number, number] {
+    const win = this.uniforms.uTubeMaskWin.value
+    if (y < win.x || y > win.y) return [0, 0]
+    const band = this.uniforms.uTubeMaskBins.value[Math.min(MASK_BINS - 1, Math.max(0, Math.floor(((y - win.x) / (win.y - win.x)) * MASK_BINS)))]!
+    return [band.x, band.y]
+  }
+
   /**
    * The two faces' sunk shares at (bearing, height of the mesh) added, as `tubeMaskAt` works them out from the same float texels: each crater's depth where it is
-   * deepest on its face. `only` keeps to those craters (the near ones of `lineHole`).
+   * deepest on its face, over the craters of the band of `y` only (`bandAt`), as the shader reads. `only` keeps to those craters (the near ones of `lineHole`; all of
+   * them to read the whole list).
    */
-  private sunkAt(angle: number, y: number, only?: readonly number[]): number {
-    const d = this.data
+  sunkAt(angle: number, y: number, only?: readonly number[]): number {
+    if (only) return this.sunkIn(this.data, 0, 0, angle, y, only)
+    const [from, to] = this.bandAt(y)
+    return this.sunkIn(this.data, from, to, angle, y)
+  }
+
+  /** The sums of `sunkAt` over slots `from` to `to` of `d` (or over `only`). */
+  private sunkIn(d: Float32Array, from: number, to: number, angle: number, y: number, only?: readonly number[]): number {
     const outer = this.outerAt(y)
     const wall = this.wall
     let r = 0, g = 0
-    const n = only ? only.length : this.craters.length
+    const n = only ? only.length : to - from
     for (let m = 0; m < n; m++) {
-      const at = (only ? only[m]! : m) * CRATER_TEXELS * 4
+      const at = (only ? only[m]! : from + m) * CRATER_TEXELS * 4
       const channel = d[at + 4]!
       if (channel > 1) continue
       const dy = y - d[at + 1]!
@@ -629,6 +745,7 @@ export const tubeMaskProbes = (THREE: typeof THREE_NS, mesh: THREE_NS.Mesh, base
     const uniforms: MaskUniforms = {
       uTubeMask: { value: texture },
       uTubeMaskWin: { value: new THREE.Vector4(1, -1, 0.1, 0) },
+      uTubeMaskBins: { value: Array.from({ length: MASK_BINS }, () => new THREE.Vector2()) },
       uTubeMaskSize: { value: new THREE.Vector2(0, 0.05) },
       uTubeMaskFresh: { value: new THREE.Color() },
       uTubeMaskDeep: { value: new THREE.Color() },

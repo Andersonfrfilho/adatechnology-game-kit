@@ -5,7 +5,7 @@ import type { DestructibleSpec, DestructionEvent } from '@adatechnology/game-des
 import { WARM_UP_PROBES_KEY, type WarmUpProbesSource } from '@adatechnology/game-contracts'
 import { coincidentFacesOf, discardObject3D, tubeGeometry } from '@adatechnology/game-shapes-three'
 import { createDestructionRenderer } from '../src/renderer'
-import { CRATER_TEXELS, MASK_CRATERS, MASK_OPEN, RING_RECESS, RING_SIDES, TUBE_MASK_PROBES, TubeMask, TubeMaskKit, type MaskCrater } from '../src/tube-mask'
+import { CRATER_TEXELS, MASK_BAND, MASK_CRATERS, MASK_OPEN, RING_RECESS, RING_SIDES, TUBE_MASK_PROBES, TubeMask, TubeMaskKit, type MaskCrater } from '../src/tube-mask'
 import type { MeshVis } from '../src/internal'
 import { physicsOption } from './setup-physics'
 
@@ -18,6 +18,9 @@ const OUTER = 0.2
 const WALL = 0.05
 const HEIGHT = 1.2
 const Y = 0.6
+
+/** The angle `a - b` in (-π, π]. */
+const turnTo = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b))
 
 /** The pole of tube-hole.test.ts; with `unit` the blocks the world wears its wall in (the wall's own size knocks one out with a rifle round, a wider one does not). */
 const tubeSpec = (unit = WALL): DestructibleSpec => ({
@@ -91,8 +94,9 @@ describe('a burst into a spun pole, drawn on its damage mask (CLAUDE.md §15: co
     expect(b.counts.conformed, 'marks laid over the curved face').toBe(0)
     expect(b.mv.decals, 'marks on the pole').toHaveLength(0)
     const mask = maskOf(b.mv)
-    expect(mask.craters.length, 'a crater on the mask for each round and each spall').toBeGreaterThanOrEqual(30)
-    expect(b.counts.marks).toBe(mask.craters.length)
+    // a band of height holds 16 craters at most (`MASK_BAND`): a burst grouped in 30 cm fuses what it must, never drops a coat or a blind crater unseen
+    expect(mask.craters.length + mask.fusions + mask.dropped, 'a crater on the mask for each round and each spall').toBeGreaterThanOrEqual(30)
+    expect(b.counts.marks).toBe(mask.craters.length + mask.fusions + mask.dropped)
   })
 
   it('30 rifle rounds: no tube read and no mark laid over the face; a tube built only for the blocks the world knocked out (`chip`), once per batch', () => {
@@ -311,24 +315,82 @@ describe('what a mask costs (perf-memoria, perf-render)', () => {
     expect(changed.length).toBeGreaterThan(0)
   })
 
-  it('keeps MASK_CRATERS craters at most whatever the rounds, the nearest fused; every hole a round opened stays open', () => {
+  it('keeps MASK_CRATERS craters at most whatever the rounds, coats fused first; every hole the mask took stays open and no wall opens where no round passed', () => {
     const { mask } = loose()
     let s = 11
     const rnd = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32
     const tunnels: Array<readonly [number, number]> = []
     for (let k = 0; k < 150; k++) {
       const angle = (rnd() - 0.5) * 1.2, y = (rnd() - 0.5) * 0.8
-      for (const c of through(angle, y, rnd())) mask.add(c)
+      const [entry, exit] = through(angle, y, rnd()) as [MaskCrater, MaskCrater]
+      if (mask.add(entry)) tunnels.push([angle, y])
+      mask.add(exit)
       // and a coat off beside it, as the renderer's `drawCrater` adds
       mask.add({ angle: angle + 0.05, y, radius: 0.015, depth: 0.3 * WALL, face: 1, seed: rnd(), exit: false, paint: true })
-      tunnels.push([angle, y])
       expect(mask.craters.length).toBeLessThanOrEqual(MASK_CRATERS)
     }
     expect(mask.fusions).toBeGreaterThan(0)
+    expect(mask.dropped, 'full of holes, the rounds that do not fit are left off').toBeGreaterThan(0)
     expect(mask.bytes).toBe(MASK_CRATERS * CRATER_TEXELS * 16)
     const r = OUTER - WALL / 2
     for (const [angle, y] of tunnels) expect(mask.openAt(r * Math.sin(angle), y, r * Math.cos(angle)), `the hole at ${angle.toFixed(3)}, ${y.toFixed(3)}`).toBe(true)
+    // no point of the wall is open farther than the tunnel's radius (and the sampling's step) from a hole a round made
+    let strays = 0
+    for (let angle = -0.8; angle <= 0.8; angle += 0.004) {
+      for (let y = -0.6; y <= 0.6; y += 0.004) {
+        if (!mask.openAt(r * Math.sin(angle), y, r * Math.cos(angle))) continue
+        if (!tunnels.some(([a, ty]) => Math.hypot(turnTo(angle, a) * r, y - ty) < 0.00762 / 2 + 0.006)) strays++
+      }
+    }
+    expect(strays, 'open points of wall no round passed').toBe(0)
     expect(mask.ringCount).toBeLessThanOrEqual(MASK_CRATERS)
+  })
+
+  it('never opens the wall between two holes: a list full of holes does not fuse them into one wider disc (revisor-destruicao-vfx)', () => {
+    const { mask } = loose()
+    // two rifle holes 10 cm apart, the nearest pair of the pole; the old fusion made one 11 cm hole of them
+    for (const y of [0, 0.1]) for (const c of through(0, y, 0.3 + y)) mask.add(c)
+    const holes: Array<readonly [number, number]> = [[0, 0], [0, 0.1]]
+    // 40 more rounds on a grid 12 cm apart or more: the list fills with holes alone
+    for (let level = 0; level < 9; level++) {
+      for (let k = 1; k < 9; k++) {
+        if (holes.length >= 42) break
+        const angle = 0.7 * k, y = -0.5 + 0.125 * level
+        if (mask.add(through(angle, y, 0.01 * (holes.length + 1))[0]!)) holes.push([angle, y])
+        mask.add(through(angle, y, 0.01 * holes.length)[1]!)
+      }
+    }
+    expect(mask.craters.length).toBeLessThanOrEqual(MASK_CRATERS)
+    const r = OUTER - WALL / 2
+    const at = (angle: number, y: number): boolean => mask.openAt(r * Math.sin(angle), y, r * Math.cos(angle))
+    expect(at(0, 0), 'the first hole').toBe(true)
+    expect(at(0, 0.1), 'the second hole').toBe(true)
+    for (const dy of [0.02, 0.05, 0.08]) expect(at(0, dy), `intact concrete ${dy} m up between them`).toBe(false)
+    for (const [angle, y] of holes) expect(at(angle, y), `the hole at ${angle.toFixed(2)}, ${y.toFixed(3)}`).toBe(true)
+  })
+
+  it('a fragment reads the craters of its band of height only (16 at most when they are spread), the same sums as the whole list (perf-render)', () => {
+    const { mask } = loose()
+    // a crater at the foot and one at the top put the whole pole in the one window of old; then 24 rounds spread between them
+    const rounds: Array<readonly [number, number]> = [[0.3, -0.56], [-0.3, 0.56]]
+    for (let k = 0; k < 24; k++) rounds.push([0.25 * Math.sin(k), -0.5 + 0.043 * k])
+    rounds.forEach(([angle, y], k) => { for (const c of through(angle, y, 0.05 * k)) mask.add(c) })
+    expect(mask.craters.length, 'no fusion yet').toBe(2 * rounds.length)
+    const all = mask.craters.map((_, k) => k)
+    const r = OUTER - WALL / 2
+    let widest = 0
+    for (let y = -0.6; y <= 0.6; y += 0.002) {
+      const [from, to] = mask.bandAt(y)
+      widest = Math.max(widest, to - from)
+      for (const [angle] of rounds) {
+        for (const da of [0, 0.01, 0.025]) {
+          expect(mask.sunkAt(angle + da, y), `the band's sum at ${y.toFixed(3)}`).toBe(mask.sunkAt(angle + da, y, all))
+        }
+      }
+    }
+    expect(widest, 'craters read by the busiest point').toBeLessThanOrEqual(MASK_BAND)
+    expect(widest).toBeGreaterThan(0)
+    for (const [angle, y] of rounds) expect(mask.openAt(r * Math.sin(angle), y, r * Math.cos(angle))).toBe(true)
   })
 })
 
