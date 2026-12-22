@@ -1,3 +1,4 @@
+import { softTissueGait } from '../mannequin/soft-tissue'
 import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { createHeadHider } from '../player/head-hiding'
@@ -274,9 +275,9 @@ export type MannequinAvatar = {
   readonly headPitch: number
   /**
    * Compiles the next clip the body walks with that is not compiled yet (one per call: a gait clip takes up to 35 ms, so a caller spreads them over frames) and answers whether
-   * one was left. A clip not compiled when it is first asked for is compiled then.
+   * one was left. A clip not compiled when it is first asked for is compiled then. `only` compiles the next of those clips alone (and not its fighting layer's after them).
    */
-  prepare(): boolean
+  prepare(only?: readonly string[]): boolean
   /** The clip playing now and its rate. */
   readonly locomotion: LocomotionChoice
   /** The sideways clip blended into the gait now and its weight (0 to 1: the share of the pose that is the side step's), or null while the body goes straight. */
@@ -949,7 +950,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       aimArm(stand)
       pure.poseSkeleton(skeleton, pose, posed, stand)
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
-      const gait = playing.id === 'walk' ? 0.72 : playing.id === 'run' ? 1 : 0
+      const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
       mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35))
       mannequin.setEyelids(lids)
@@ -975,10 +976,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       stepped = null
       return foot
     },
-    prepare() {
-      const next = AVATAR_CLIPS.find((id) => !compiledClips.has(id) && options.animationOf(id))
+    prepare(only) {
+      const next = (only ?? AVATAR_CLIPS).find((id) => !compiledClips.has(id) && options.animationOf(id))
       // its kick clips are compiled as their keys come (the play mode), not here: they come late, off the frame
-      if (next === undefined) return fight.prepare(false)
+      if (next === undefined) return only ? false : fight.prepare(false)
       compiledOf(next)
       return true
     },

@@ -25,7 +25,7 @@ import type { PieceSpan, RestingLoad } from './engine-load'
 import { createEngineRayBroadPhase } from './engine-rays'
 import { EngineStatics } from './engine-statics'
 import type { StaticSolid } from './engine-statics'
-import { HINGE_RELEASE, isStillMotion } from './internal'
+import { HINGE_RELEASE, STEADY_SECONDS, isStillMotion } from './internal'
 import type { PartBox, PieceBody, PieceRound, PieceSweepHit } from './internal'
 import type { GroundTileInfo } from './types'
 import { mergeFlushBoxes } from './merge-flush-boxes'
@@ -216,7 +216,6 @@ const GAINING_SECONDS = 0.25
 /** A piece taken as a point: `isStillMotion` then reads its middle and its turn alone. */
 const NO_REACH: readonly number[] = [0, 0, 0]
 const STEADY_TURN = 0.1
-const STEADY_SECONDS = 1.5
 /** A piece on a narrow support that has not turned for this long (s) is propped by something its contact points do not read as support (a tent of two plates on their edges). */
 const PROPPED_SECONDS = 0.3
 /** What is left of its friction while propped: it slips, and gravity, not the kit's push, brings it down. */
