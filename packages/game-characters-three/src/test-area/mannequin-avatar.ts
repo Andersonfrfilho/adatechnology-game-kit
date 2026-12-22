@@ -277,9 +277,9 @@ export type MannequinAvatar = {
   readonly headPitch: number
   /**
    * Compiles the next clip the body walks with that is not compiled yet (one per call: a gait clip takes up to 35 ms, so a caller spreads them over frames) and answers whether
-   * one was left. A clip not compiled when it is first asked for is compiled then.
+   * one was left. A clip not compiled when it is first asked for is compiled then. `only` compiles the next of those clips alone (and not its fighting layer's after them).
    */
-  prepare(): boolean
+  prepare(only?: readonly string[]): boolean
   /** The clip playing now and its rate. */
   readonly locomotion: LocomotionChoice
   /** The sideways clip blended into the gait now and its weight (0 to 1: the share of the pose that is the side step's), or null while the body goes straight. */
@@ -984,10 +984,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       stepped = null
       return foot
     },
-    prepare() {
-      const next = AVATAR_CLIPS.find((id) => !compiledClips.has(id) && options.animationOf(id))
+    prepare(only) {
+      const next = (only ?? AVATAR_CLIPS).find((id) => !compiledClips.has(id) && options.animationOf(id))
       // its kick clips are compiled as their keys come (the play mode), not here: they come late, off the frame
-      if (next === undefined) return fight.prepare(false)
+      if (next === undefined) return only ? false : fight.prepare(false)
       compiledOf(next)
       return true
     },

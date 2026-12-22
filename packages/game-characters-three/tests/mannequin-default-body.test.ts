@@ -6,12 +6,13 @@ import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import type { TestableModule } from '@adatechnology/game-contracts'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { fightMoveOf } from '../src/test-area/mannequin-avatar'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
+import { WARM_PLAY_MS, warmPlay } from './support/warm-play'
 
 const stubRenderer = (): THREE.WebGLRenderer => {
   const dom = document.createElement('canvas')
@@ -70,6 +71,9 @@ const open = (area: string | null = MANNEQUIN_AREA_ID, extra: Pick<Parameters<ty
   }
   return { module, room, play, old, frames, settle }
 }
+
+// the play mode's solves once for the file, outside every test's own time (support/warm-play.ts)
+beforeAll(warmPlay, WARM_PLAY_MS)
 
 describe('the mannequin as the room body from the start, on this page', () => {
   it('has the mannequin as the body of the mannequin area at once, with the bodies about and the pair, without pressing Jogar', async () => {
