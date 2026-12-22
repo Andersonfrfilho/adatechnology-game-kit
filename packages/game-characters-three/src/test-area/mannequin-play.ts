@@ -1156,6 +1156,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.vitals.spend('punch')
     const fist = fight.fistOf(id)
     if (!fist) return false
+    blows.thrown(id, chestOf(other.place), toContactOf(fight))
     npc.attack = { id, hand: fist.hand, kind, target, started: fight.started, aim: new Float64Array(3), frozen: false, contact: false, shortBy: 0 }
     if (target !== 'head') {
       bodyAttacks++
@@ -2028,7 +2029,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const hand = me?.fight.fistOf(id)?.hand
     const leg = me?.fight.footOf(id)?.leg
     const joint = me && (hand ? me.skeleton.index.get(`wrist${hand}`) : leg ? me.skeleton.index.get(`toes${leg}`) : undefined)
-    if (!me || joint === undefined) return chestOf(other?.place ?? playerPlace())
+    if (!me || typeof joint !== 'number') return chestOf(other?.place ?? playerPlace())
     const out = new Float64Array(3)
     toWorld(playerTarget(me).frame, me.drawn.position.subarray(joint * 3, joint * 3 + 3), out)
     return [out[0]!, out[1]!, out[2]!]

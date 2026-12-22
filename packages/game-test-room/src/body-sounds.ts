@@ -38,12 +38,8 @@ const levelOf = (energyJ: number): number => Math.max(0.5, Math.min(1, 0.5 + ene
 
 /** The voice group (`VOICE_GROUPS` of game-audio) of the blows between others: a few at once, none far away. The player's own are never held back. */
 export const BLOW_GROUP = 'body_blow'
-/**
- * The level of a swing, under the hit it leads to (measured offline, peak dBFS at a jab: swing -28, hit on the face -22, on the body -23, blocked -29), and the share of the hit's level a
- * blocked one keeps.
- */
+/** The level of a swing, under the hit it leads to and under the knock on a guard (measured offline, peak dBFS of a jab: swing -28, hit -22 to -23, blocked -27). */
 const SWING_VOLUME = 0.45
-const BLOCKED_LEVEL = 0.75
 
 /** Metres of ground per footfall when no body says where its feet are: a walking stride, a running one. */
 export const STRIDE_METRES: Readonly<Record<GaitId, number>> = { walk: 0.72, run: 1.05 }
@@ -53,7 +49,7 @@ export type BodySounds = {
   swing(blow: BlowId, position: Vec3, delay?: number, bystanders?: boolean): void
   /**
    * The body's side of a blow that landed (knuckles, sole, blade, club) on a body, a head or an object; the material's own impact plays beside it. A `blocked` one is only the
-   * dull knock on the guard (`blockedSoundId`), quieter. A `bystanders` one is between two others: it shares their voices (`BLOW_GROUP`).
+   * dull knock on the guard (`blockedSoundId`), quieter and muffled by its own recipe. A `bystanders` one is between two others: it shares their voices (`BLOW_GROUP`).
    */
   hit(blow: BlowId, target: Exclude<BlowTarget, 'air'>, position: Vec3, energyJ: number, how?: { readonly blocked?: boolean; readonly bystanders?: boolean }): void
   jump(position: Vec3): void
@@ -84,7 +80,7 @@ export function createBodySounds(audio: AudioEngine | null): BodySounds {
     },
     hit(blow, target, position, energyJ, how = {}) {
       const id = how.blocked ? blockedSoundId(blow) : hitSoundId(blow, target)
-      play(id, position, levelOf(energyJ) * (how.blocked ? BLOCKED_LEVEL : 1), 0, how.bystanders ? BLOW_GROUP : undefined)
+      play(id, position, levelOf(energyJ), 0, how.bystanders ? BLOW_GROUP : undefined)
     },
     jump: (position) => play('jump', position, 0.6),
     land: (surface, speed, position) => play(landSoundId(surface, speed), position, Math.min(1, 0.45 + speed / 8)),

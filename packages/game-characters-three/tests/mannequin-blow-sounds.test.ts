@@ -19,7 +19,8 @@ const stubRenderer = (): THREE.WebGLRenderer => {
 
 const open = async () => {
   const container = document.body.appendChild(document.createElement('div'))
-  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
+  const renderer = stubRenderer()
+  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [], renderer, ui: false })
   let before: RoomAvatar | null = null
   const module = createMannequinTestModule({
     child: CHILD_PRESET,
@@ -61,7 +62,7 @@ const open = async () => {
     return all.slice(kept)
   }
   const guard = (on: boolean): void => {
-    if (on) room.renderer.domElement.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true }))
+    if (on) renderer.domElement.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true }))
     else window.dispatchEvent(new MouseEvent('mouseup', { button: 2 }))
   }
   return { room, container, play, frames, standAt, heard, guard }
