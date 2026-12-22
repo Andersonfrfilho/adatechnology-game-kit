@@ -104,6 +104,7 @@ export const BATTLE_PLAN: BattlePlan = {
   zombies: 260,
   hordeZones: ['road_east_wide', 'road_far_wide'],
   reserveAgents: 2600,
+  // design value of the scene, no source: a trot (faster than the district's 3 m/s, under a sprint)
   hordeRunSpeed: 4.6,
   props: [
     { id: 'battle_barricade_north', kind: 'prop', ref: 'barricade', at: [71.5, -2.2], ry: 1.5708 },

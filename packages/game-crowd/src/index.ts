@@ -32,7 +32,7 @@ export { bindInfection } from './behaviours/infection'
 export type { InfectionBinding, InfectionBindingOptions, InfectionModelLike } from './behaviours/infection'
 export { BALANCE, FALL_CAUSE } from './types'
 export { mix32, unit, identityOf } from './identity'
-export { CROWD_PHYSICS_DEFAULTS, resolvePhysics } from './physics/options'
+export { BALANCE_DEFAULTS, CROWD_PHYSICS_DEFAULTS, resolvePhysics } from './physics/options'
 export type {
   CrowdBalanceOptions,
   CrowdBlastOptions,

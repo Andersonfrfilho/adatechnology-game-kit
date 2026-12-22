@@ -54,6 +54,8 @@ export type SkinnedBatch = {
   readonly uploadedTotal: number
   /** Writes body `slot`'s bones: its skeleton posed and its place. */
   set(slot: number, posed: skinning.BonePose, place: skinning.BodyPlace): void
+  /** Moves body `slot` to a new place without a new pose: only its root (place and turn, a texel) is written, its bones (in its own frame) stay. A far body skips its pose, never its place. */
+  move(slot: number, place: skinning.BodyPlace): void
   /** Copies body `from`'s bones into `to` (a body removed: the last one takes its row). */
   copy(from: number, to: number): void
   /** A body that does not move (a corpse held on the floor): one level less than its distance says. */
@@ -81,27 +83,39 @@ export type SkinnedBatchOptions = {
   readonly releaseGeometry?: (geometry: THREE_NS.BufferGeometry) => void
 }
 
-/** The shader text: the bone row of the body its instance draws (`gRow`), the blend of four, applied to the vertex and its normal (three's `skinbase`, `skinnormal` and `skinning` steps). */
+/**
+ * The shader text: the bone row of the body its instance draws (`gRow`), the blend of four, applied to the vertex and its normal (three's `skinbase`, `skinnormal` and `skinning` steps), then
+ * the body's root (`gRoots`, one texel a row: its place and its turn about y) taking it from the body's own frame to the world. The bones are in the body's frame, so a body that only moves
+ * sends its root (16 bytes), never its bones.
+ */
 export const SKIN_DECLARATIONS = `
 attribute vec4 gSkinIndex;
 attribute vec4 gSkinWeight;
 attribute float gRow;
 uniform highp sampler2D gBones;
+uniform highp sampler2D gRoots;
 mat4 gBone(float bone) {
   int x = int(bone) * ${BONE_TEXELS};
   int y = int(gRow);
   return mat4(texelFetch(gBones, ivec2(x, y), 0), texelFetch(gBones, ivec2(x + 1, y), 0), texelFetch(gBones, ivec2(x + 2, y), 0), vec4(0.0, 0.0, 0.0, 1.0));
 }
+vec3 gPlace(vec3 v, float w) {
+  vec4 r = texelFetch(gRoots, ivec2(0, int(gRow)), 0);
+  float c = cos(r.w);
+  float s = sin(r.w);
+  return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z) + w * r.xyz;
+}
 `
 export const SKIN_BASE = 'mat4 gSkin = gSkinWeight.x * gBone(gSkinIndex.x) + gSkinWeight.y * gBone(gSkinIndex.y) + gSkinWeight.z * gBone(gSkinIndex.z) + gSkinWeight.w * gBone(gSkinIndex.w);'
 // the rows are the matrix's columns here: v * M is (dot(v, row 0), dot(v, row 1), dot(v, row 2), 1)
-export const SKIN_NORMAL = 'objectNormal = (vec4(objectNormal, 0.0) * gSkin).xyz;'
-export const SKIN_POSITION = 'transformed = (vec4(transformed, 1.0) * gSkin).xyz;'
+export const SKIN_NORMAL = 'objectNormal = gPlace((vec4(objectNormal, 0.0) * gSkin).xyz, 0.0);'
+export const SKIN_POSITION = 'transformed = gPlace((vec4(transformed, 1.0) * gSkin).xyz, 1.0);'
 
 /** Puts the skinning into one of three's materials (its vertex shader's skinning steps replaced: the material itself has no `skinning`). */
-export const skinMaterial = <M extends THREE_NS.Material>(material: M, bones: { value: THREE_NS.Texture }): M => {
+export const skinMaterial = <M extends THREE_NS.Material>(material: M, bones: { value: THREE_NS.Texture }, roots: { value: THREE_NS.Texture }): M => {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.gBones = bones
+    shader.uniforms.gRoots = roots
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${SKIN_DECLARATIONS}`)
       .replace('#include <skinbase_vertex>', SKIN_BASE)
@@ -183,42 +197,32 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
   texture.generateMipmaps = false
   texture.needsUpdate = true
   const bones: { value: THREE_NS.Texture } = { value: texture }
-  const materials = baked.signatures.map((signature) => skinMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: signature.roughness, metalness: signature.metalness, side: signature.side }), bones))
+  // the root of each body: its place (x, y, z) and its turn about y, a texel a row
+  const rootData = new Float32Array(rows * 4)
+  const rootTexture = new THREE.DataTexture(rootData, 1, rows, THREE.RGBAFormat, THREE.FloatType)
+  rootTexture.minFilter = THREE.NearestFilter
+  rootTexture.magFilter = THREE.NearestFilter
+  rootTexture.generateMipmaps = false
+  rootTexture.needsUpdate = true
+  const roots: { value: THREE_NS.Texture } = { value: rootTexture }
+  const materials = baked.signatures.map((signature) => skinMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: signature.roughness, metalness: signature.metalness, side: signature.side }), bones, roots))
   const levelCount = Math.max(1, baked.levels.length)
   const rowLists: Float32Array[] = []
   const rowAttributes: THREE_NS.InstancedBufferAttribute[] = []
   const levels: THREE_NS.Mesh[] = []
   const levelTriangles: number[] = []
   let supported = true
-  // the rows written since the last upload (none: `dirtyLast < dirtyFirst`)
-  let dirtyFirst = rows
-  let dirtyLast = -1
+  // the rows written since the last upload, of the bones and of the roots (none: `last < first`)
+  const dirty = { first: rows, last: -1, rootFirst: rows, rootLast: -1 }
   let count = 0
   let uploadedBytes = 0
   let uploadedTotal = 0
   const rowBytes = width * 4 * Float32Array.BYTES_PER_ELEMENT
-  /** Sends the rows written among the drawn ones, once per frame before the first level draws. */
-  const upload = (renderer: UploadRenderer): void => {
-    if (!renderer.capabilities.isWebGL2) {
-      supported = false
-      return
-    }
-    const last = Math.min(dirtyLast, count - 1)
-    if (last < dirtyFirst) return
-    const first = dirtyFirst
-    const own = renderer.properties.get(texture) as { __webglTexture?: WebGLTexture }
-    // not on the GPU yet: three sends it whole on its first draw (`needsUpdate` at creation)
-    if (!own.__webglTexture) {
-      dirtyFirst = rows
-      dirtyLast = -1
-      return
-    }
-    // the rows written past the bodies drawn stay to send when they are drawn
-    if (dirtyLast > last) dirtyFirst = last + 1
-    else {
-      dirtyFirst = rows
-      dirtyLast = -1
-    }
+  const rootBytes = 4 * Float32Array.BYTES_PER_ELEMENT
+  /** Sends rows `[first, last]` of a texture `texels` wide; false when three has not sent it yet (it sends it whole on its first draw). */
+  const send = (renderer: UploadRenderer, target: THREE_NS.DataTexture, source: Float32Array, texels: number, first: number, last: number): boolean => {
+    const own = renderer.properties.get(target) as { __webglTexture?: WebGLTexture }
+    if (!own.__webglTexture) return false
     const gl = renderer.getContext() as WebGL2RenderingContext
     renderer.state.bindTexture(gl.TEXTURE_2D, own.__webglTexture)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
@@ -227,9 +231,42 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0)
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
     gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0)
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, first, width, last - first + 1, gl.RGBA, gl.FLOAT, data, first * width * 4)
-    uploadedBytes = (last - first + 1) * rowBytes
-    uploadedTotal += uploadedBytes
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, first, texels, last - first + 1, gl.RGBA, gl.FLOAT, source, first * texels * 4)
+    return true
+  }
+  /** Sends the rows written among the drawn ones, once per frame before the first level draws: the bones of the bodies posed, the roots of the bodies moved. */
+  const upload = (renderer: UploadRenderer): void => {
+    if (!renderer.capabilities.isWebGL2) {
+      supported = false
+      return
+    }
+    const last = Math.min(dirty.last, count - 1)
+    if (last >= dirty.first) {
+      const first = dirty.first
+      // the rows written past the bodies drawn stay to send when they are drawn
+      if (dirty.last > last) dirty.first = last + 1
+      else {
+        dirty.first = rows
+        dirty.last = -1
+      }
+      if (send(renderer, texture, data, width, first, last)) {
+        uploadedBytes += (last - first + 1) * rowBytes
+        uploadedTotal += (last - first + 1) * rowBytes
+      }
+    }
+    const rootLast = Math.min(dirty.rootLast, count - 1)
+    if (rootLast >= dirty.rootFirst) {
+      const first = dirty.rootFirst
+      if (dirty.rootLast > rootLast) dirty.rootFirst = rootLast + 1
+      else {
+        dirty.rootFirst = rows
+        dirty.rootLast = -1
+      }
+      if (send(renderer, rootTexture, rootData, 1, first, rootLast)) {
+        uploadedBytes += (rootLast - first + 1) * rootBytes
+        uploadedTotal += (rootLast - first + 1) * rootBytes
+      }
+    }
   }
   const sourceAttributes = Object.entries(baked.geometry.attributes)
   for (let n = 0; n < levelCount; n++) {
@@ -277,8 +314,26 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
   const perLevel: number[] = new Array<number>(levelCount).fill(0)
   const thresholds = LEVEL_DISTANCES.slice(0, levelCount - 1)
   const markDirty = (slot: number): void => {
-    if (slot < dirtyFirst) dirtyFirst = slot
-    if (slot > dirtyLast) dirtyLast = slot
+    if (slot < dirty.first) dirty.first = slot
+    if (slot > dirty.last) dirty.last = slot
+  }
+  const markRoot = (slot: number): void => {
+    if (slot < dirty.rootFirst) dirty.rootFirst = slot
+    if (slot > dirty.rootLast) dirty.rootLast = slot
+  }
+  /** Writes body `slot`'s root (its place and turn) and keeps its place for the levels' culling. */
+  const writeRoot = (slot: number, place: skinning.BodyPlace): void => {
+    const y = place.y ?? 0
+    const o = slot * 4
+    if (rootData[o] === Math.fround(place.x) && rootData[o + 1] === Math.fround(y) && rootData[o + 2] === Math.fround(place.z) && rootData[o + 3] === Math.fround(place.yaw)) return
+    rootData[o] = place.x
+    rootData[o + 1] = y
+    rootData[o + 2] = place.z
+    rootData[o + 3] = place.yaw
+    places[slot * 3] = place.x
+    places[slot * 3 + 1] = y
+    places[slot * 3 + 2] = place.z
+    markRoot(slot)
   }
   /** The level by distance (the band around each threshold from the level it had: a still body's is one above), then one more when still. */
   const levelAt = (slot: number, view: BatchView): number => {
@@ -321,17 +376,21 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
     set(slot, posed, place) {
       if (slot < 0 || slot >= rows) return
       skinning.extendPose(posed, joints, baked.helpers, extended)
-      // a row is `width` texels of 4 numbers: exactly the 12 numbers of each bone in order
-      skinning.packBones(baked.bind, extended, place, data, slot * rowFloats)
-      places[slot * 3] = place.x
-      places[slot * 3 + 1] = place.y ?? 0
-      places[slot * 3 + 2] = place.z
+      // a row is `width` texels of 4 numbers: exactly the 12 numbers of each bone in order, in the body's own frame (its root takes it to its place)
+      skinning.packBones(baked.bind, extended, skinning.ORIGIN, data, slot * rowFloats)
       markDirty(slot)
+      writeRoot(slot, place)
+    },
+    move(slot, place) {
+      if (slot < 0 || slot >= rows) return
+      writeRoot(slot, place)
     },
     copy(from, to) {
       if (from < 0 || from >= rows || to < 0 || to >= rows || from === to) return
       data.copyWithin(to * rowFloats, from * rowFloats, (from + 1) * rowFloats)
       places.copyWithin(to * 3, from * 3, from * 3 + 3)
+      rootData.copyWithin(to * 4, from * 4, from * 4 + 4)
+      markRoot(to)
       levelOf[to] = levelOf[from]!
       fresh[to] = fresh[from]!
       still[to] = still[from]!
@@ -412,6 +471,7 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
       // the materials go with the meshes (CLAUDE.md §8); the bone texture is a uniform, not a map the walk finds; the geometries are the kind's (see `releaseGeometry`)
       discardObject3D(mesh)
       texture.dispose()
+      rootTexture.dispose()
       for (const level of levels) {
         if (options.releaseGeometry) options.releaseGeometry(level.geometry)
         else level.geometry.dispose()

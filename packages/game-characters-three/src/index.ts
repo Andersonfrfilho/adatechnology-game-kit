@@ -126,7 +126,7 @@ export * as mannequinGpu from './mannequin-gpu'
 /** The mannequin in a game (no test room): the player's body, the horde drawn on the GPU, the heavy solves off the frame. */
 export { animationsFor, askGroundKeys, createPlayerMannequin, playerSkeletonOf } from './runtime/player-mannequin'
 export type { PlayerMannequinBody, PlayerMannequinOptions } from './runtime/player-mannequin'
-export { HORDE_CLIPS, PLAIN_HORDE_LOOKS, createMannequinHorde, hordeKindOf, sampleClip } from './runtime/mannequin-horde'
+export { GAIT_BAND, HORDE_CLIPS, PLAIN_HORDE_LOOKS, RATE_SPREAD, STRIKE_STEP, createMannequinHorde, deathSlideOf, fallSideOf, hordeKindOf, sampleClip, strikeEnterOf, strikeReachOf } from './runtime/mannequin-horde'
 export type { HordeCivilian, HordeCrowd, HordeFrame, HordeLook, MannequinHorde, MannequinHordeOptions } from './runtime/mannequin-horde'
 export { createOffFrame } from './runtime/off-frame'
 export type { OffFrame } from './runtime/off-frame'

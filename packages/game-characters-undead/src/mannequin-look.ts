@@ -6,7 +6,8 @@ import crowdData from './data/crowd.json'
  * living skin tones (light to dark) under the pallor of a body whose blood has stopped (greyed, greened, the lids darker), and the clothes they died in, torn (colour regions of the skin:
  * the mannequin has no garments on the GPU yet) in the colours of the game's civilians (`palette` of `data/crowd.json`, `jogo.js` CIVIL_COR). The joint discs take a darker shade of the
  * same skin: a uniform dried-blood red at every joint read as bracelets, not wounds.
- * Declared design values (chosen against the street's light; no source measures an undead): statures within the adult range of the kit's anthropometry, builds 0.85 to 1.3.
+ * Declared design values (chosen against the street's light; no source measures an undead), held inside the kit's anthropometry (`tests/mannequin-look.test.ts`): statures between the
+ * sex's P5 and P95 (ANSUR II, `variants.statureMm`), builds whose BMI (`bmiOfBuild`) lies between the sex's lowest record and its obese class centre (past it the class tables only extrapolate).
  */
 export type UndeadHair = 'none' | 'fade' | 'norwood_3' | 'norwood_6' | 'long_loose' | 'ponytail' | 'bun' | 'bob' | 'afro'
 
@@ -26,8 +27,8 @@ export const UNDEAD_MANNEQUIN_LOOKS: readonly UndeadMannequinLook[] = [
   // light skins under the pallor
   { sex: 'male', stature: 1.76, build: 1, hair: 'fade', colors: { body: 0x8a9078, lid: 0x5e5f50, joint: 0x6a6e5a, hair: 0x2a2018 }, clothes: { upper: cloth(1), lower: cloth(5), torn: 0.2 } },
   { sex: 'female', stature: 1.63, build: 0.95, hair: 'long_loose', colors: { body: 0x9a8f80, lid: 0x66605a, joint: 0x786e62, hair: 0x6a4a2a }, clothes: { upper: cloth(2), lower: cloth(8), torn: 0.2 } },
-  { sex: 'male', stature: 1.84, build: 1.25, hair: 'norwood_6', colors: { body: 0x95947e, lid: 0x63604f, joint: 0x72705e, hair: 0x7a7468 }, clothes: { upper: cloth(7), lower: cloth(0), torn: 0.2 } },
-  { sex: 'female', stature: 1.56, build: 1.2, hair: 'bun', colors: { body: 0xa09a86, lid: 0x6a6456, joint: 0x7c7666, hair: 0x9a8058 }, clothes: { upper: cloth(3), lower: cloth(8), torn: 0.2 } },
+  { sex: 'male', stature: 1.84, build: 1.17, hair: 'norwood_6', colors: { body: 0x95947e, lid: 0x63604f, joint: 0x72705e, hair: 0x7a7468 }, clothes: { upper: cloth(7), lower: cloth(0), torn: 0.2 } },
+  { sex: 'female', stature: 1.56, build: 1.17, hair: 'bun', colors: { body: 0xa09a86, lid: 0x6a6456, joint: 0x7c7666, hair: 0x9a8058 }, clothes: { upper: cloth(3), lower: cloth(8), torn: 0.2 } },
   // brown skins
   { sex: 'male', stature: 1.69, build: 0.9, hair: 'norwood_3', colors: { body: 0x766c58, lid: 0x4e4638, joint: 0x5a5242, hair: 0x18140f }, clothes: { upper: cloth(4), lower: cloth(1), torn: 0.2 } },
   { sex: 'female', stature: 1.7, build: 0.88, hair: 'ponytail', colors: { body: 0x7e705c, lid: 0x52483a, joint: 0x605444, hair: 0x221a12 }, clothes: { upper: cloth(6), lower: cloth(0), torn: 0.2 } },
