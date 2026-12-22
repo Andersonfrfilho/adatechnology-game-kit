@@ -26,13 +26,22 @@ describe('a knockout of a fighter gets up one leg after the other, its strong si
     }
   }, 120000)
 
-  it('the player: rested it rises firm, tired on one leg; a check can make that rise the wobbling one', () => {
+  it('the player: rested, one leg after the other most times (about 4 in 5 over 200 seeds), tired always; a check can force the form and the wobble', () => {
     let tired = 0
     const rise = createPlayerFallRise({ handedness: () => 'right', tiredness: () => tired })
     const shove: pure.FallRequest = { direction: [0, -1], cause: 'shove', energy: 0.7 }
-    expect(rise.planOf(MAN, shove, 0.4)!.rise).toBe('firm')
+    const seeds = Array.from({ length: 200 }, (_, i) => pure.fallSeedOf(shove, `player#${i}`))
+    const share = (): number => seeds.filter((seed) => rise.planOf(MAN, shove, seed)!.rise === 'one-leg').length / seeds.length
+    const rested = share()
+    expect(rested).toBeGreaterThan(0.72)
+    expect(rested).toBeLessThan(0.88)
     tired = 1
-    expect(rise.planOf(MAN, shove, 0.4)!.rise).toBe('one-leg')
+    expect(share()).toBe(1)
+    rise.set(null, false, 'firm')
+    const firm = rise.planOf(MAN, shove, seeds[0])!
+    expect(firm.rise).toBe('firm')
+    expect(firm.up).not.toMatch(/_tired_/)
+    expect(rise.clipIds()).toContain(firm.up)
     rise.set(1, true)
     const wobbling = rise.planOf(MAN, shove, 0.4)!
     expect(wobbling.up).toMatch(/_tired_r_wobble$/)

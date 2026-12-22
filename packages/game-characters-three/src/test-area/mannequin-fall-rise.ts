@@ -21,9 +21,9 @@ export const handedFallOf = (request: pure.FallRequest, handedness: pure.Handedn
   ...(tiredness === undefined ? {} : { balance: { base: request.balance?.base ?? 'standing', tiredness } }),
 })
 
-/** The player's falls: its handedness and tiredness on every one, and what a check asks of the next (`set`: the tiredness, the one-leg rise made the wobbling one). */
+/** The player's falls: its handedness and tiredness on every one, and what a check asks of the next (`set`: the tiredness, the one-leg rise made the wobbling one, the rise's form forced). */
 export type PlayerFallRise = {
-  set(tiredness: number | null, wobble: boolean): void
+  set(tiredness: number | null, wobble: boolean, form?: pure.RiseForm): void
   planOf(skeleton: pure.Skeleton, request: pure.FallRequest, seed: number): pure.FallPlan | null
   clipIds(): readonly string[]
 }
@@ -31,13 +31,21 @@ export type PlayerFallRise = {
 export const createPlayerFallRise = (options: { readonly handedness: () => pure.Handedness; readonly tiredness: () => number }): PlayerFallRise => {
   let tired: number | null = null
   let wobble = false
+  let forced: pure.RiseForm | undefined
   return {
-    set(tiredness, wobbles) {
+    set(tiredness, wobbles, form) {
       tired = tiredness
       wobble = wobbles
+      forced = form
     },
     planOf(skeleton, request, seed) {
-      const plan = pure.fallOf(skeleton, handedFallOf(request, options.handedness(), tired ?? request.balance?.tiredness ?? options.tiredness()), seed)
+      const handed = handedFallOf(request, options.handedness(), forced === 'one-leg' ? 1 : (tired ?? request.balance?.tiredness ?? options.tiredness()))
+      if (forced === 'firm') {
+        const { handedness: _, ...unhanded } = handed
+        const firm = pure.fallOf(skeleton, unhanded, seed)
+        return firm && { ...firm, request: handed, rise: 'firm' }
+      }
+      const plan = pure.fallOf(skeleton, handed, seed)
       return plan && wobble && plan.rise === 'one-leg' && !plan.wobble ? { ...plan, up: `${plan.up}_wobble`, wobble: true } : plan
     },
     clipIds: () => fallRiseClipIdsOf(['sweep', 'knockout', 'shove'], options.handedness()),

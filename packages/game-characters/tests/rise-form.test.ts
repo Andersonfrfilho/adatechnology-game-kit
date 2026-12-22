@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { skeleton as pure } from '../src/index'
 
 /**
- * Two ways up from a fall (owner, 2026-12-21): with strength, through the full squat on both flat feet (the firm rise, as before); tired or weak, one leg after the other ("quando estamos
- * cansados, ou pessoas que não têm muita força, usam uma perna depois a outra"), the leg of the strong side ahead (a right-handed body plants its right foot first), and now and then the front
- * knee gives for a moment ("pode até simular às vezes uma bambeada"). The choice reads the tiredness, the age and the build (`RISE_FORM_RULES`), by the seed.
+ * Two ways up from a fall (owner, 2026-12-21): one leg after the other most times ("com uma perna de apoio na maioria das vezes": about 4 in 5 rested, `RISE_FORM_RULES.oneLeg`), the leg of
+ * the strong side ahead (a right-handed body plants its right foot first), and now and then the front knee gives for a moment ("pode até simular às vezes uma bambeada"); the rest through the
+ * full squat on both flat feet (the firm rise). Tired, old or weak, every rise is on one leg; a knockout always. The choice reads the tiredness, the age and the build, by the seed.
  */
 const body = (age: number, muscularity: 'weak' | 'medium' | 'strong' = 'medium') => pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age, build: 1, muscularity }))
 const MAN = body(30)
@@ -13,19 +13,23 @@ const SEEDS = Array.from({ length: 200 }, (_, i) => pure.fallSeedOf({ direction:
 const shove = (tiredness: number, handedness: pure.Handedness = 'right'): pure.FallRequest => ({ direction: [0, -1], cause: 'shove', energy: 0.7, balance: { base: 'standing', tiredness }, handedness })
 const oneLegShare = (skeleton: pure.Skeleton, request: pure.FallRequest): number => SEEDS.filter((seed) => pure.fallOf(skeleton, request, seed)!.rise === 'one-leg').length / SEEDS.length
 
-describe('the rise: firm or one leg after the other', () => {
-  it('rested and strong it rises firm; tired it rises on one leg; a knockout always on one leg', () => {
-    expect(oneLegShare(MAN, shove(0))).toBe(0)
+describe('the rise: one leg after the other most times, firm the rest', () => {
+  it('rested, about 4 in 5 rises on one leg over 200 seeds (RISE_FORM_RULES.oneLeg); tired always on one leg; a knockout always on one leg', () => {
+    const rested = oneLegShare(MAN, shove(0))
+    expect(pure.RISE_FORM_RULES.oneLeg).toBe(0.8)
+    expect(rested).toBeGreaterThan(0.72)
+    expect(rested).toBeLessThan(0.88)
     expect(oneLegShare(MAN, shove(1))).toBe(1)
     expect(oneLegShare(MAN, { direction: [0, -1], cause: 'knockout', energy: 1, handedness: 'right' })).toBe(1)
     const middling = oneLegShare(MAN, shove(0.5))
-    expect(middling).toBeGreaterThan(0.2)
-    expect(middling).toBeLessThan(0.8)
+    expect(middling).toBeGreaterThan(rested)
+    expect(middling).toBeLessThan(1)
   }, 120000)
 
-  it('an old or weak body tends to one leg rested; the choice is the same for the same request, body and seed', () => {
+  it('an old or weak body always on one leg rested, a strong one rises firm more often; the choice is the same for the same request, body and seed', () => {
     expect(oneLegShare(body(80), shove(0))).toBe(1)
-    expect(oneLegShare(body(30, 'weak'), shove(0.3))).toBeGreaterThan(oneLegShare(MAN, shove(0.3)))
+    expect(oneLegShare(body(30, 'weak'), shove(0))).toBe(1)
+    expect(oneLegShare(body(30, 'strong'), shove(0))).toBeLessThan(oneLegShare(MAN, shove(0)))
     for (const seed of SEEDS.slice(0, 20)) expect(pure.fallOf(MAN, shove(0.5), seed)).toEqual(pure.fallOf(MAN, shove(0.5), seed))
   }, 120000)
 
@@ -43,9 +47,10 @@ describe('the rise: firm or one leg after the other', () => {
     expect(lunge(left.up, 'rise_lunge')).toBe(true)
   }, 120000)
 
-  it('the wobble: near none rested, more often the more tired, never on a firm rise', () => {
+  it('the wobble: now and then rested, more often the more tired, never on a firm rise', () => {
     const wobbles = (tiredness: number): number => SEEDS.filter((seed) => pure.fallOf(MAN, { direction: [0, -1], cause: 'knockout', energy: 1, handedness: 'right', balance: { base: 'standing', tiredness } }, seed)!.wobble === true).length / SEEDS.length
-    expect(wobbles(0)).toBe(0)
+    expect(wobbles(0)).toBeGreaterThan(0.03)
+    expect(wobbles(0)).toBeLessThan(0.2)
     expect(wobbles(1)).toBeGreaterThan(wobbles(0.4))
     expect(wobbles(1)).toBeGreaterThan(0.25)
     for (const seed of SEEDS) {

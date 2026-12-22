@@ -31,8 +31,8 @@ if (!chromium) {
  * seconds of its rise to print it at (0.6 s past the clip's keys: the room starts the rise that much after it reads the phase; the rise of a shove from behind is the player's own, on C, from lying face down; owner, 2026-12-21: "subir um depois o outro"): on the hands and
  * knees, on both knees, the half kneel with the hand on the thigh, the back foot off the floor, the hand still pushing with that foot in the air, the full squat on both flat feet, standing.
  * A scene with `only` plays when QUEDAS_ONLY names it (a dense sheet of one stretch).
- * `hand` the player's handedness for the scene (right when left out); `request.tiredness` how tired it rises (one leg after the other when tired), `request.wobble` the knee giving on the way.
- * @type {{ tag: string, note: string, request: { cause: string, direction: [number, number], energy?: number, outcome?: 'partial' | 'complete', tiredness?: number, wobble?: boolean }, guard?: boolean, fall: number[], rise: number[], onC?: boolean, only?: boolean, hand?: 'right' | 'left' }[]}
+ * `hand` the player's handedness for the scene (right when left out); `request.tiredness` how tired it rises (one leg after the other when tired), `request.wobble` the knee giving on the way, `request.rise` the form forced (left out, the seed draws it: one leg after the other about 4 in 5).
+ * @type {{ tag: string, note: string, request: { cause: string, direction: [number, number], energy?: number, outcome?: 'partial' | 'complete', tiredness?: number, wobble?: boolean, rise?: 'firm' | 'one-leg' }, guard?: boolean, street?: number, fall: number[], rise: number[], onC?: boolean, only?: boolean, hand?: 'right' | 'left' }[]}
  */
 const SCENES = [
   { tag: 'rasteira', note: 'sweep from behind: the feet go out, down on the left side, the arm takes it; rise from the side', request: { cause: 'sweep', direction: [0, 1], outcome: 'complete' }, fall: [0.1, 0.25, 0.35, 0.45, 0.55, 0.7, 1.0], rise: [2.3, 2.74, 3.45, 3.86, 4.06, 4.47, 7.15] },
@@ -47,11 +47,16 @@ const SCENES = [
   // the two ways up (owner, 2026-12-21): tired, one leg after the other with the strong side's leg ahead (the right-handed's right, the left-handed's left); rested, the firm rise through the squat
   { tag: 'cansado-destro', note: 'shove back, tired, right-handed: up one leg after the other, the right leg ahead', request: { cause: 'shove', direction: [0, -1], energy: 0.7, tiredness: 1 }, fall: [0.3, 1.1], rise: [3.2, 3.9, 4.35, 4.7, 5.0, 5.35, 5.7, 6.6], only: true },
   { tag: 'cansado-canhoto', note: 'shove back, tired, left-handed: up one leg after the other, the left leg ahead', request: { cause: 'shove', direction: [0, -1], energy: 0.7, tiredness: 1 }, hand: 'left', fall: [0.3, 1.1], rise: [3.2, 3.9, 4.35, 4.7, 5.0, 5.35, 5.7, 6.6], only: true },
-  { tag: 'descansado-destro', note: 'shove back, rested, right-handed: the firm rise through the full squat', request: { cause: 'shove', direction: [0, -1], energy: 0.7, tiredness: 0 }, fall: [0.3, 1.1], rise: [2.55, 2.99, 3.7, 4.11, 4.31, 4.72, 7.4], only: true },
+  { tag: 'descansado-destro', note: 'shove back, rested, right-handed: the firm rise through the full squat (1 in 5 rested, forced here)', request: { cause: 'shove', direction: [0, -1], energy: 0.7, tiredness: 0, rise: 'firm' }, fall: [0.3, 1.1], rise: [2.55, 2.99, 3.7, 4.11, 4.31, 4.72, 7.4], only: true },
   { tag: 'bambeada-destro', note: 'shove back, tired, right-handed, the front knee gives for a moment on the way up', request: { cause: 'shove', direction: [0, -1], energy: 0.7, tiredness: 1, wobble: true }, fall: [0.3, 1.1], rise: [3.2, 3.9, 4.35, 4.7, 4.95, 5.25, 5.55, 5.9, 6.25, 7.2], only: true },
   { tag: 'empurrao-lado', note: 'shove to the right: on the hip, the hand props it; rise from the hip', request: { cause: 'shove', direction: [-1, 0], energy: 0.9 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [2.4, 2.84, 3.55, 3.96, 4.16, 4.57, 7.25] },
   { tag: 'empurrao-frente', note: 'a hard shove from behind all the way down: the hands take it, on the face; rise from the face (C)', request: { cause: 'shove', direction: [0, 1], energy: 0.9, outcome: 'complete' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [1.56, 2.01, 2.7, 3.14, 3.34, 3.75, 6.4], onC: true },
   { tag: 'parcial-empurrao', note: 'a shove from behind caught on the hands and knees: up again from there', request: { cause: 'shove', direction: [0, 1], energy: 0.9, outcome: 'partial' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.0], rise: [0.9, 1.59, 2.3, 2.71, 2.91, 3.32, 6.05] },
+  // the player's side falls measured over the floor, alone and in a crowd (owner, 2026-12-21: "na sala eu caí de lado e parece que fiquei flutuando", with the crowd): the lowest point at rest
+  { tag: 'flutua-empurrao-lado', note: 'shove to the right, lying on the hip: the lowest point on the floor', request: { cause: 'shove', direction: [-1, 0], energy: 0.9 }, fall: [0.6, 0.8, 1.0, 1.6], rise: [], only: true },
+  { tag: 'flutua-esbarrao', note: 'a hard bump from the right, down on the left hip: the lowest point on the floor', request: { cause: 'bump', direction: [1, 0.2], energy: 1 }, fall: [0.6, 0.8, 1.0, 1.6], rise: [], only: true },
+  { tag: 'flutua-rasteira', note: 'sweep, down on the left side: the lowest point on the floor', request: { cause: 'sweep', direction: [0, 1], outcome: 'complete' }, fall: [0.6, 0.8, 1.0, 1.6], rise: [], only: true },
+  { tag: 'flutua-multidao', note: 'in a street of 12 walkers, a hard bump from the right, down on the left hip: the lowest point on the floor', request: { cause: 'bump', direction: [1, 0.2], energy: 1 }, street: 12, fall: [0.6, 0.8, 1.0, 1.6], rise: [], only: true },
   { tag: 'esbarrao', note: 'a hard bump from the right: down on the left hip; rise from the hip', request: { cause: 'bump', direction: [1, 0.2], energy: 1 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [2.4, 2.84, 3.55, 3.96, 4.16, 4.57, 7.25] },
 ]
 
@@ -80,7 +85,21 @@ const numbersNow = () =>
       const node = avatar.mannequin.nodes.get(id)
       return node ? +node.getWorldPosition(vector).y.toFixed(3) : null
     }
-    return { down: play.playerDown, prone: play.prone?.state ?? null, head: heightOf('head'), pelvis: heightOf('pelvis'), wristL: heightOf('wristL'), wristR: heightOf('wristR'), shoulderL: heightOf('shoulderL'), shoulderR: heightOf('shoulderR') }
+    // the lowest drawn point of the body over the floor (y 0): lying, more than 2 cm is a body floating (owner, 2026-12-21: "caí de lado e parece que fiquei flutuando")
+    /** @type {{ name: string, y: number }[]} */
+    const meshes = []
+    avatar.mannequin.root.traverse((/** @type {any} */ o) => {
+      const position = o.isMesh && o.visible ? o.geometry.attributes.position : null
+      if (!position) return
+      o.updateWorldMatrix(true, false)
+      let y = Infinity
+      for (let i = 0; i < position.count; i++) y = Math.min(y, vector.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld).y)
+      meshes.push({ name: `${o.parent?.name ?? ''}/${o.name}`, y: +y.toFixed(3) })
+    })
+    meshes.sort((a, b) => a.y - b.y)
+    const lowest = meshes[0]?.y ?? Infinity
+    w.__lowestMeshes = meshes.filter((m) => !m.name.match(/(DIP|PIP|MCP|CMC|IP)[LR]?$|^\/$|^\/\w*$/)).slice(0, 14)
+    return { down: play.playerDown, prone: play.prone?.state ?? null, lowest, lows: w.__lowestMeshes.map((/** @type {{ name: string, y: number }} */ m) => `${m.name}:${m.y}`).join(' '), rootY: +avatar.root.position.y.toFixed(3), head: heightOf('head'), pelvis: heightOf('pelvis'), wristL: heightOf('wristL'), wristR: heightOf('wristR'), shoulderL: heightOf('shoulderL'), shoulderR: heightOf('shoulderR') }
   })
 /** The point the side camera looks at and the side it stands on, fixed at the start of a scene (the body falls about it). */
 /** @type {{ x: number, z: number, yaw: number }} */
@@ -201,6 +220,17 @@ try {
       await wait(900)
     }
     await run((h) => /** @type {any} */ (window).__mannequin.play.setHandedness(h), scene.hand ?? 'right')
+    // a crowd around the player: a street of `street` walkers laid about it
+    if (scene.street) {
+      await run((n) => {
+        const w = /** @type {any} */ (window)
+        const root = w.__mannequin.play.avatar.root
+        w.__testRoom.bench('mannequin_area').set('street', String(n))
+        w.__mannequin.street.start(n, { seed: 1, centre: [root.position.x, root.position.z] })
+      }, scene.street)
+      await run(() => /** @type {any} */ (window).__mannequin.street.ready())
+      await wait(1500)
+    }
     await fixAnchor()
     await run((r) => void (/** @type {any} */ (window).__request = r), scene.request)
     await until((w) => w.__mannequin.play.fallPlayer(w.__request) === true, 240000).catch(() => console.log(`quedas: ${scene.tag}: the fall did not go`))

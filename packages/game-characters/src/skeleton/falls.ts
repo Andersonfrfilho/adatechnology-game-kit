@@ -45,7 +45,7 @@ export type FallRequest = {
   /** How loose the trunk of a bumped body was (`BumpBody.give`): a light bump it shrugs off is no jolt; 1 when left out. */
   readonly give?: number
   /**
-   * The body's handedness: given, the body rises firm or on one leg (`riseFormOf`: by `balance.tiredness`, its age and build, a knockout always on one leg), the leg of its strong side ahead
+   * The body's handedness: given, the body rises on one leg most times or firm (`riseFormOf`: `RISE_FORM_RULES.oneLeg`, more when tired, old or weak; a knockout always on one leg), the leg of its strong side ahead
    * (a right-handed body plants its right foot first); left out, every rise is the firm one (a caller that has not asked the one-leg clips ahead: `fallClipIdsOf` with the handedness).
    */
   readonly handedness?: Handedness

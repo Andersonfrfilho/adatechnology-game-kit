@@ -119,26 +119,29 @@ export const FALL_ARMS = { ahead: 0.1, side: 0.05, speed: 0.8 } as const
 /** Seconds each group blends from the pose the body had when it fell (a body with tone: the clip's own arms come in as fast as the legs). */
 const FROM_BLEND: Readonly<Record<MotionGroup, number>> = { legs: 0.07, pelvis: 0.08, trunk: 0.1, head: 0.13, arms: 0.1 }
 
-/** How a body lands, by the posture its fall ends in: on its back, sitting, on a side (`+1` its left, `-1` its right) or face down (on the hands and knees too). */
-type Landing = { readonly kind: 'back' | 'seat' | 'side' | 'front'; readonly side: number }
+/** How a body lands, by the posture its fall ends in: on its back, sitting, on a side (`+1` its left, `-1` its right), on a hip propped on its hand, or face down (on the hands and knees too). */
+type Landing = { readonly kind: 'back' | 'seat' | 'side' | 'prop' | 'front'; readonly side: number }
 const LANDINGS: Partial<Record<GroundPostureId, Landing>> = {
   ko_supine: { kind: 'back', side: 0 },
   shove_seat_hands: { kind: 'seat', side: 0 },
   ko_side_l: { kind: 'side', side: 1 },
   ko_side_r: { kind: 'side', side: -1 },
-  shove_prop_l: { kind: 'side', side: 1 },
-  shove_prop_r: { kind: 'side', side: -1 },
+  shove_prop_l: { kind: 'prop', side: 1 },
+  shove_prop_r: { kind: 'prop', side: -1 },
   all_fours: { kind: 'front', side: 0 },
   prone_rest: { kind: 'front', side: 0 },
 }
 /**
  * The rock after the impact, degrees laid over the pose by `joint.axis` (a base joint for both sides; lateral angles signed by the side landed on): the legs of a body on its back swing up and
  * fall back, a seated body rocks back and forward, a body on its side rolls a little and back, a body face down gives at the elbows. Declared (the look of CMU 90_17 and 90_18).
+ * A body on a hip propped on its hand does not roll (owner, 2026-12-21: "caí de lado e parece que fiquei flutuando": the side's roll turned the pelvis about the hand on the floor and held the
+ * hip 8 to 13 cm over it for half a second): its legs swing, its head gives, the propping elbow gives a little, the hip stays down.
  */
 export const FALL_ROCK: Readonly<Record<Landing['kind'], Readonly<Record<string, number>>>> = {
   back: { 'hip.flexion': 16, 'knee.flexion': -6, 'neck.flexion': 10, 'lumbar.flexion': 4 },
   seat: { 'lumbar.flexion': -5, 'thoracic.flexion': -3, 'hip.flexion': 8, 'neck.flexion': -9 },
   side: { 'pelvis.twist': 8, 'hip.flexion': 10, 'neck.lateralFlexion': 8 },
+  prop: { 'hip.flexion': 10, 'neck.lateralFlexion': 8, 'elbow.flexion': 6 },
   front: { 'elbow.flexion': 12, 'neck.flexion': 8, 'lumbar.flexion': 3 },
 }
 /** The rock's time to its peak (seconds after the pelvis lands) and when it is gone. */
