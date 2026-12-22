@@ -147,7 +147,13 @@ export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShap
     const v = shaping.roundUpper && height > 0 ? height * (1 - 0.28 * (1 - smooth(height / front.above))) : height
     const style = CHEST_PROFILES[styled ? shaping.profile ?? 'measured' : 'measured']
     const centre = front.nippleToMidline + (style.offset + (styled ? shaping.spacing ?? 0 : 0)) * front.halfBase
-    const h = v + style.drop * front.below * (1 - smooth(Math.abs(height) / (height < 0 ? front.below : front.above)))
+    let h = v + style.drop * front.below * (1 - smooth(Math.abs(height) / (height < 0 ? front.below : front.above)))
+    if (styled && shaping.profile === 'lifted' && h < 0) {
+      // Keep the raised apex and the fold fixed. Fill the lower arc before
+      // it turns back into the chest wall, with zero change of slope at either end.
+      const lower = Math.min(1, -h / front.below)
+      h += 0.26 * front.below * Math.sin(Math.PI * lower) ** 2
+    }
     return points.map(([x, z], k): [number, number] => {
       const frontHalf = k <= n / 4 || k >= (3 * n) / 4
       if (!frontHalf) return [x, z]
