@@ -111,15 +111,30 @@ describe('free walk in the third person (owner, 2026-12-20)', () => {
 
   it('holds the facing something else turned it to (up from the floor facing away), and gives it back to the view with no jump', () => {
     const walk = createFreeWalk()
-    expect(walk.turned(0, Math.PI)).toBe(false)
     run(walk, 5, { forward: 0, right: 0, running: false })
-    expect(walk.turned(0, 150 * DEG)).toBe(true)
+    walk.turned(0, 150 * DEG)
     run(walk, 30, { forward: 0, right: 0, running: false })
     expect(walk.state.bodyYaw!).toBeCloseTo(150 * DEG, 6)
     // a step forward takes the body back to the view, turning
     const yaws = run(walk, 60, { forward: 1, right: 0, running: false })
     expect(Math.max(...yaws.map((yaw, i) => Math.abs(yaw - (i === 0 ? 150 * DEG : yaws[i - 1]!))))).toBeLessThan(15 * DEG)
     expect(walk.state.bodyYaw).toBeNull()
+  })
+
+  it('turns from where the view is when the body followed it: moved while the body was down (not stepped), it does not turn from the old view', () => {
+    const walk = createFreeWalk()
+    run(walk, 5, { forward: 0, right: 0, running: false })
+    // the body is down: not stepped, the mouse turns the view 90 degrees and the body follows it
+    walk.turned(90 * DEG, 180 * DEG)
+    expect(walk.state.bodyYaw!).toBeCloseTo(-90 * DEG, 6)
+    run(walk, 30, { forward: 0, right: 0, running: false, viewYaw: 90 * DEG })
+    expect(walk.state.bodyYaw!).toBeCloseTo(-90 * DEG, 6)
+  })
+
+  it('turns from the view when it never stepped in the third person (fell in the first, seen from outside before getting up)', () => {
+    const walk = createFreeWalk()
+    walk.turned(30 * DEG, 180 * DEG)
+    expect(walk.state.bodyYaw!).toBeCloseTo(-150 * DEG, 6)
   })
 
   it('lets go outside the third person', () => {

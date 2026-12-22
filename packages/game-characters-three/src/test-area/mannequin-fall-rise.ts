@@ -179,33 +179,63 @@ export const risenTurnAt = (animation: pure.ground.GroundAnimation, t: number): 
   return heading * u * u * (3 - 2 * u)
 }
 
+/** The seconds at the end of the rise over which the view from the player's eyes comes back to where it looked before the fall, the body turning with it. */
+export const RISE_BACK_SECONDS = 1.5
 /**
- * The player's view as its body gets up facing another way than it fell. Seen from its own eyes (or armed: the body follows the view) the view turns with the body as it rolls over: left where it
- * was it looked back into its own trunk, and the body jumped round to it once standing. From outside the camera stays and the body keeps its facing (`ThirdFree.turned`). The body's root has the
- * view's yaw every frame: what the view turned by is taken back from it.
+ * The fastest the rise turns the view and the body back (rad/s): above the peaks of the turn over on the floor and of the way back (180 degrees in 1.2 s or more, eased: under 230 degrees a
+ * second), so it only bites when the view comes into the first person in the middle of the rise: no jump of the whole turn in a frame.
+ */
+export const RISE_VIEW_RATE = 2 * Math.PI
+
+/** How far (0 to 1) the way back to the heading of before the fall is at time `t` of a rise: the last `RISE_BACK_SECONDS`, after the turn over on the floor, eased. */
+export const risenBackAt = (animation: pure.ground.GroundAnimation, t: number): number => {
+  let from = animation.duration - RISE_BACK_SECONDS
+  for (const key of animation.keys) if (key.axis !== undefined && key.t > from) from = key.t
+  const u = Math.min(1, Math.max(0, (t - from) / Math.max(1e-6, animation.duration - from)))
+  return u * u * (3 - 2 * u)
+}
+
+const toward = (from: number, to: number, most: number): number => from + Math.max(-most, Math.min(most, to - from))
+
+/**
+ * The player's view as its body gets up facing another way than it fell. Seen from its own eyes (or armed: the body follows the view) the view turns with the body as it rolls over (left where it
+ * was it looked back into its own trunk) and comes back over the last part of the rise, the body turning with it: it stands looking where it looked before the fall (and where the mouse took it).
+ * From outside the camera stays and the body keeps its facing (`ThirdFree.turned`). The body's root has the view's yaw every frame: what the view turned by is taken back from it.
  */
 export const createRiseView = (view: () => { readonly thirdPerson: boolean; readonly armed: boolean; turnBy(pitch: number, yaw: number): void } | null) => {
+  /** What the view is turned by, and how far the body has turned back. */
   let applied = 0
+  let back = 0
   return {
     /** One frame of the rise: turns the view, and returns what to take off the body's yaw this frame (its root was set before the view turned). */
-    step(animation: pure.ground.GroundAnimation, t: number): number {
+    step(animation: pure.ground.GroundAnimation, t: number, dt: number): number {
       const before = applied
       const at = view()
       if (at && (!at.thirdPerson || at.armed)) {
-        const next = risenTurnAt(animation, t)
+        const home = pure.ground.endHeadingOf(animation) * risenBackAt(animation, t)
+        const most = RISE_VIEW_RATE * dt
+        back = toward(back, home, most)
+        const next = toward(applied, risenTurnAt(animation, t) - home, most)
         if (next !== applied) at.turnBy(0, next - applied)
         applied = next
       }
-      return before
+      return before + back
     },
-    /** The rise is over: what is left of its turn, for the body to stand with. */
+    /** The rise is over: what is left of its turn, for a body seen from outside to stand with (none from its own eyes: the view is back). */
     end(animation: pure.ground.GroundAnimation): number {
-      const left = pure.ground.endHeadingOf(animation) - applied
+      const at = view()
+      let left = pure.ground.endHeadingOf(animation) - applied - back
+      if (at && (!at.thirdPerson || at.armed)) {
+        if (applied !== 0) at.turnBy(0, -applied)
+        left = 0
+      }
       applied = 0
+      back = 0
       return left
     },
     reset(): void {
       applied = 0
+      back = 0
     },
   }
 }

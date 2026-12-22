@@ -193,6 +193,50 @@ describe('the pedestrian flow', () => {
     expect(standsTall()).toBe(true)
   })
 
+  it('does not walk off while the body still faces away from its way (turned by getting up): it turns first, never sliding backwards or sideways', async () => {
+    for (const turn of [Math.PI, Math.PI / 2, -Math.PI / 2]) {
+      const { flow, frame } = await walk({ seed: 4, count: 1, numbers: { distractedChance: 1, distracted: [100, 100], attentionEvery: [0.01, 0.01] } })
+      const walker = flow.agents[0]!
+      for (let f = 0; f < 90; f++) frame(1 / 60)
+      // down, then up again facing `turn` from where it walked
+      Object.assign(walker, { state: 'fall', hold: 0.1, held: 0, vx: 0, vz: 0 })
+      frame(1 / 60)
+      flow.moveBy(walker.id, 0, 0, turn)
+      let widest = 0
+      for (let f = 0; f < 180; f++) {
+        frame(1 / 60)
+        if (walker.state !== 'walking' || Math.hypot(walker.vx, walker.vz) < 0.1) continue
+        const off = Math.atan2(walker.vx, walker.vz) - walker.yaw
+        widest = Math.max(widest, Math.abs(Math.atan2(Math.sin(off), Math.cos(off))))
+      }
+      expect((widest * 180) / Math.PI).toBeLessThan(62)
+      expect(Math.hypot(walker.vx, walker.vz)).toBeGreaterThan(0.5)
+    }
+  })
+
+  it('a body that stops to complain turns to the other only once it is up: holding it for its getting up holds the stare too', async () => {
+    const { flow, frame } = await walk({ seed: 4, count: 1, numbers: { distractedChance: 1, distracted: [100, 100], attentionEvery: [0.01, 0.01] } })
+    const walker = flow.agents[0]!
+    for (let f = 0; f < 60; f++) frame(1 / 60)
+    // struck down again and again until it draws the one that stops to complain
+    for (let i = 0; i < 40 && !(walker.state === 'fall' && walker.pending?.kind === 'stop'); i++) {
+      Object.assign(walker, { state: 'walking', reaction: null, pending: null, hold: 0, held: 0 })
+      flow.strike(walker.id, { away: [1, 0], fell: true })
+    }
+    expect(walker.pending?.kind).toBe('stop')
+    const stare = walker.pending!.seconds
+    flow.holdFor(walker.id, 9)
+    for (let t = 0; t < 8.8; t += 1 / 60) {
+      frame(1 / 60)
+      expect(walker.state).toBe('fall')
+    }
+    for (let f = 0; f < 30; f++) frame(1 / 60)
+    expect(walker.state).toBe('staring')
+    // and the stare lasts its own seconds after the body is up
+    for (let t = 0; t < stare - 0.8; t += 1 / 60) frame(1 / 60)
+    expect(walker.state).toBe('staring')
+  })
+
   it('moves a body the flow sends somewhere by walking it there in the engine: never into another body', async () => {
     // time enough to cross the street (the default 0.6 s carries a body 1.8 m, more than any stumble)
     const { flow, frame } = await walk({ seed: 4, count: 2, numbers: { distractedChance: 1, distracted: [100, 100], attentionEvery: [0.01, 0.01], shiftSeconds: 4 } })

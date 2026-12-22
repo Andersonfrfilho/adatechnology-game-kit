@@ -88,6 +88,11 @@ describe('a rise moves as a person does', () => {
     // rises (0 or 1) and at most one in the firm ones, 8 to 17 ms: the pelvis turning from down to up as the back foot comes beside the front one
     expect(stops.length, `${id}: stops at ${stops.join(', ')} s`).toBeLessThanOrEqual(1)
     expect(longest / HZ, `${id}: the longest stop, s`).toBeLessThan(0.03)
+    // and in m/s, not only against its own peak: over the last stretch up something of the body still moves in every frame (measured 2026-12-22, the slowest frame: 78 to 85 cm/s firm, 12 to 19
+    // tired, for this man)
+    let slowest = Infinity
+    for (let i = 1; i < frames.length; i++) if (frames[i]!.t >= to - 0.6 && frames[i]!.t <= to) slowest = Math.min(slowest, Math.max(...speeds.map((s) => s[i]!)))
+    expect(slowest, `${id}: the slowest frame of the last stretch up, m/s`).toBeGreaterThan(id.includes('_tired_') ? 0.1 : 0.6)
   }, 120000)
 
   // the rises from the seat are held to their own order below: up off the seat the trunk leads the hip (the flexion-momentum phase), so "the head after the hip" does not hold for them
@@ -160,6 +165,26 @@ describe('a rise moves as a person does', () => {
     const off = Math.max(...bearings.map((b) => Math.abs(Math.atan2(Math.sin(b - bearings[0]!), Math.cos(b - bearings[0]!)))))
     expect((off * 180) / Math.PI, `${id}: the long axis turned on the floor, degrees`).toBeLessThan(2)
   }, 120000)
+
+  it.each([
+    [1.52, 'female'],
+    [1.93, 'male'],
+  ] as const)('a body of %s m (%s): every turn over ends with the hips at the heading the body is then turned by', (stature, sex) => {
+    const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf({ stature, sex, age: 30, build: 1, muscularity: 'medium' }))
+    for (const id of TURNS) {
+      const animation = pure.ground.groundAnimationsOf(skeleton).find((a) => a.id === id)!
+      const pose = pure.createPose(skeleton)
+      const motion = pure.createRiseMotion(skeleton, pure.compileSequence(skeleton, animation), animation)
+      const at = motion.sample(motion.duration - 1e-6, pose)
+      const posed = pure.createPosedSkeleton(skeleton)
+      pure.poseSkeleton(skeleton, pose, posed, false)
+      pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, animation, at, posed)
+      const [l, r] = ['hipL', 'hipR'].map((j) => skeleton.index.get(j)! * 3) as [number, number]
+      const hips = Math.atan2(-(posed.position[l + 2]! - posed.position[r + 2]!), posed.position[l]! - posed.position[r]!)
+      const off = hips - pure.ground.endHeadingOf(animation)
+      expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))), `${id}: the hips off the heading, rad`).toBeLessThan(0.02)
+    }
+  }, 240000)
 
   it.each(SEATED)('%s: up from the seat without turning onto a side (the line of the hips keeps its heading and stays level)', (id) => {
     const { frames } = playOf(id)

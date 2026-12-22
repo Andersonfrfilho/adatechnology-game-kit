@@ -52,28 +52,51 @@ describe('a knockout of a fighter gets up one leg after the other, its strong si
 describe('the view of the player as its body rolls over to get up', () => {
   const animation = pure.ground.groundAnimationsOf(MAN).find((a) => a.id === 'knockout_get_up_back')!
   const heading = pure.ground.endHeadingOf(animation)
-  /** Plays the rise: the view's yaw, and the body's (its root set to the view's before each frame, as the room does). */
-  const play = (thirdPerson: boolean): { view: number; bodies: number[]; steps: number[]; left: number } => {
+  const DEG = Math.PI / 180
+  /**
+   * Plays the rise as the room does (the body's root is set to the view's yaw before the view turns; its world facing is the root and the turn over on the floor): the view's yaw and, each frame,
+   * the body's root. `seen` the person of the view at time t.
+   */
+  const play = (seen: (t: number) => boolean): { view: number; views: number[]; roots: number[]; steps: number[]; left: number } => {
     let yaw = 0
+    let thirdPerson = seen(0)
     const steps: number[] = []
     const rise = createRiseView(() => ({ thirdPerson, armed: false, turnBy: (_, by) => { yaw += by; steps.push(Math.abs(by)) } }))
-    const bodies: number[] = []
-    for (let t = 0; t < animation.duration; t += 1 / 60) bodies.push(yaw - rise.step(animation, t))
-    return { view: yaw, bodies, steps, left: rise.end(animation) }
+    const views: number[] = []
+    const roots: number[] = []
+    for (let t = 0; t < animation.duration; t += 1 / 60) {
+      thirdPerson = seen(t)
+      const before = yaw
+      roots.push(before - rise.step(animation, t, 1 / 60))
+      views.push(yaw)
+    }
+    return { view: yaw, views, roots, steps, left: rise.end(animation) }
   }
+  const widestStep = (values: readonly number[]): number => Math.max(...values.map((v, i) => Math.abs(v - (values[i - 1] ?? 0))))
 
-  it('from its own eyes the view goes round with the body, with no jump, and ends where the body stands; the body itself stays where it lies', () => {
+  it('from its own eyes the view goes round with the body and comes back, with no jump: it stands looking where it looked before the fall', () => {
     expect(Math.abs(heading)).toBeCloseTo(Math.PI, 1)
-    const { view, bodies, steps, left } = play(false)
-    expect(view).toBeCloseTo(heading, 6)
-    expect(left).toBeCloseTo(0, 6)
-    expect(Math.max(...bodies.map(Math.abs))).toBeLessThan(1e-9)
-    // half a turn in 1.2 s: 4.3 degrees a frame at the fastest
-    expect((Math.max(...steps) * 180) / Math.PI).toBeLessThan(5)
+    const { view, views, roots, steps, left } = play(() => false)
+    expect(Math.max(...views.map(Math.abs))).toBeGreaterThan(150 * DEG)
+    expect(view).toBeCloseTo(0, 2)
+    expect(left).toBe(0)
+    // the body turns back with the view: at the end its root is the whole turn over the other way, the standing body faces as before the fall
+    expect(roots.at(-1)! + heading).toBeCloseTo(0, 2)
+    expect(widestStep(roots)).toBeLessThan(5 * DEG)
+    expect(Math.max(...steps)).toBeLessThan(5 * DEG)
+  })
+
+  it('coming into the first person in the middle of the rise, the view and the body catch up turning, not in one frame', () => {
+    for (const at of [1.6, 2.5]) {
+      const { view, views, roots } = play((t) => t < at)
+      expect(widestStep(views)).toBeLessThan(6.01 * DEG)
+      expect(widestStep(roots)).toBeLessThan(6.01 * DEG)
+      expect(view).toBeCloseTo(0, 2)
+    }
   })
 
   it('from outside the camera stays and the whole turn is the body\'s', () => {
-    const { view, left } = play(true)
+    const { view, left } = play(() => true)
     expect(view).toBe(0)
     expect(left).toBeCloseTo(heading, 6)
   })

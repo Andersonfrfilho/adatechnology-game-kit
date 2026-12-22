@@ -74,7 +74,9 @@ export const createThirdFree = (options: { readonly view: () => ThirdFreeView | 
     recenter,
     turned(by) {
       const view = options.view()
-      return view?.thirdPerson === true && !view.armed && walk.turned(view.yaw, by)
+      if (view?.thirdPerson !== true || view.armed) return false
+      walk.turned(view.yaw, by)
+      return true
     },
     attach() {
       const view = options.view()

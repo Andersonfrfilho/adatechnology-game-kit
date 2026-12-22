@@ -2330,7 +2330,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       return prone.source(pose, dt)
     }
     const at = sampleDown(me.skeleton, down, pose, down.phase === 'fall' ? down.from : null)
-    if (down.phase === 'rise') me.root.rotation.y -= riseView.step(at.animation, at.t)
+    if (down.phase === 'rise') me.root.rotation.y -= riseView.step(at.animation, at.t, dt)
     else riseView.reset()
     return { animation: at.animation, t: at.t, lids: downLids(down) }
   }
@@ -3846,7 +3846,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         playerStumble = null
         me.setDown(playerDownSource)
         if (ends) me.setProne({ speed: 0, eye: PRONE_EYE * (me.skeleton.measures.stature / PRONE_EYE_STATURE), depth: 1, crouched: false })
-        else options.slot.knocked?.({ away: [away[0], 0, away[1]], lieSeconds: downClipOf(me.skeleton, plan.down).animation.duration / plan.rate + plan.lie, blackout: false })
+        else {
+          const fall = downClipOf(me.skeleton, plan.down).animation.duration / plan.rate
+          const rise = downClipOf(me.skeleton, plan.up).animation.duration
+          options.slot.knocked?.({ away: [away[0], 0, away[1]], lieSeconds: fall + plan.lie + Math.max(0, rise - ROOM_RISE), blackout: false })
+        }
         return true
       }
       const energy = request.energy ?? 1

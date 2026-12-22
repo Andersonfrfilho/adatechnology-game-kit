@@ -4120,7 +4120,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     seating.update(dt)
     if (!seating.seat) climbing.update(dt)
     seatKey.update()
-    player.update(dt)
+    player.update(dt, isPaused ? 0 : dt)
     charge.step(isPaused ? 0 : dt, tool.def.bowDraw)
     push.step(isPaused ? 0 : dt)
     shoves.step(isPaused ? 0 : dt)
