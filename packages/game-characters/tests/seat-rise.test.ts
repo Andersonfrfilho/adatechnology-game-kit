@@ -128,12 +128,31 @@ describe('up from the seat: no turn onto a side', () => {
       expect(handDown(f, other), `${id} at ${f.t.toFixed(2)} s: the ${other} hand on the floor`).toBe(true)
       expect(handDown(f, strong), `${id} at ${f.t.toFixed(2)} s: the ${strong} hand off the floor`).toBe(false)
     }
-    // the strong heel drawn in along the floor, not lifted through the air (straight from the long leg it went 15 cm up)
-    for (const f of frames.filter((g) => g.t <= first.t)) expect(Math.min(f.height(`heel${strong}`), f.height(`ball${strong}`)), `${id} at ${f.t.toFixed(2)} s: the ${strong} foot off the floor`).toBeLessThan(0.04)
+    // the strong heel drawn in along the floor, not lifted through the air (straight from the long leg it went 15 cm up; with the strong hand on the floor, 6 cm; measured 1 mm)
+    for (const f of frames.filter((g) => g.t <= first.t)) expect(Math.min(f.height(`heel${strong}`), f.height(`ball${strong}`)), `${id} at ${f.t.toFixed(2)} s: the ${strong} foot off the floor`).toBeLessThan(0.005)
     // then the other knee comes up and the strong hand goes down: both hands on the floor before the buttocks leave it
     const both = frames.find((f) => f.t > second.t && handDown(f, strong) && handDown(f, other))
     expect(both, `${id}: both hands down after the second knee`).toBeDefined()
     expect(Math.min(both!.height('buttockL'), both!.height('buttockR'))).toBeLessThan(ON_FLOOR)
+  }, 60000)
+
+  it.each(FORMS.map((f) => [f.id, f.side] as const))('%s: every step stays between its two ends (no pop up, no dip, no hump: the pelvis within 6 cm of them, the head within 15)', (id) => {
+    const { animation, frames } = framesOf(MAN, id)
+    const nearest = (t: number): Frame => frames.reduce((best, f) => (Math.abs(f.t - t) < Math.abs(best.t - t) ? f : best))
+    const stops = animation.keys.filter((k) => !k.between)
+    for (let i = 1; i < stops.length; i++) {
+      const [a, b] = [nearest(stops[i - 1]!.t), nearest(stops[i]!.t)]
+      for (const joint of ['pelvis', 'head'] as const) {
+        const ends = [a.at(joint)[1], b.at(joint)[1]]
+        const slack = joint === 'pelvis' ? 0.06 : 0.15
+        for (const f of frames.filter((x) => x.t > a.t && x.t < b.t)) {
+          const y = f.at(joint)[1]
+          const what = `${id} ${joint} at ${f.t.toFixed(2)} s (${stops[i - 1]!.posture} to ${stops[i]!.posture})`
+          expect(y, what).toBeLessThan(Math.max(...ends) + slack)
+          expect(y, what).toBeGreaterThan(Math.min(...ends) - slack)
+        }
+      }
+    }
   }, 60000)
 
   it.each(FORMS.map((f) => [f.id, f.side] as const))('%s: once both feet are down, a foot on the floor stays where it is (no drag)', (id) => {
