@@ -62,7 +62,9 @@ describe('the pedestrian flow', () => {
     // 26 since a light bump is shrugged off by a body with little give or who walked into the other or braced (`BumpRules.shrugBelow`, `give` drawn per contact; the turn it lets in is `keep` of
     // `bumpOf`: its give, less its stride into the other and less when it braced, `braceTurn`): it walks on at its pace instead of slowing for a jolt (2026-12-20)
     // 22 since a walker dead ahead of a body steps to the side that has room, not always to its right (the kerb held that dodge: `roomAlong`; 2026-12-21): fewer bumps, none of them new (measured: 22 with only that dodge on, `stuckAfter: Infinity`, and 22 with the passage too: it does not come into play in this seed)
-    expect(one.stats.bumps).toBe(22)
+    // 24 since two that meet head on keep their side (`keepSide`), one held behind a stop cuts it short and a passage turns the shoulder (2026-12-22): the walks are another street from the
+    // first of them; over seeds 1 to 3 the bumps are fewer (73 against 82), and 22 comes back with `keepSide: 0, sideways: 1`
+    expect(one.stats.bumps).toBe(24)
     // each bump is two reactions (the one who bumps feels it too): jolts, stumbles, falls or nothing felt
     const s = one.stats
     expect(s.none + s.twists + s.staggers + s.falls).toBeLessThanOrEqual(s.bumps * 2)
@@ -385,7 +387,8 @@ describe('the pedestrian flow', () => {
         const withPassage = await trial({}, chain, seed)
         kept += withPassage.held
         withPassage.crossed.forEach((count, window) => (crossed[window] = crossed[window]! + count))
-        jammed += (await trial({ stuckAfter: Infinity }, chain, seed)).held
+        // the old rule: no passage, no side kept and no shoulder turned (`keepSide: 0`, `sideways: 1`: the flow before 2026-12-22, a stop cut short by none)
+        jammed += (await trial({ stuckAfter: Infinity, keepSide: 0, sideways: 1 }, chain, seed)).held
       }
       expect(jammed, `chain ${chain === null ? 'off' : 'on'}`).toBeGreaterThan(40)
       expect(kept, `chain ${chain === null ? 'off' : 'on'}`).toBeLessThan(jammed * share)
