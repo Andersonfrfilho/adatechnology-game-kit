@@ -133,18 +133,20 @@ const RECOIL: Readonly<Record<StrikeTarget | 'trunk', Readonly<Record<string, nu
   trunk: { 'lumbar.flexion': 10, 'thoracic.flexion': 8, 'neck.flexion': 6 },
 }
 /** The dodges, degrees (declared estimates from boxing's slip, bob and pull back): `side` angles turn toward the dodge's side (signs filled per body). */
-const DODGE: Readonly<Record<'slip' | 'duck' | 'pull', { readonly angles: Readonly<Record<string, number>>; readonly side: readonly string[]; readonly root: readonly [number, number] }>> = {
+const DODGE: Readonly<Record<'slip' | 'duck' | 'pull', { readonly angles: Readonly<Record<string, number>>; readonly side: readonly string[]; readonly root: readonly [number, number]; readonly heel?: readonly [number, number] }>> = {
   // the slip: the trunk bends and turns to the side, the knees give a little, the weight goes over the front leg's side
   slip: {
     angles: { 'lumbar.lateralFlexion': 10, 'thoracic.lateralFlexion': 13, 'neck.lateralFlexion': 8, 'thoracic.twist': 10, 'hipL.flexion': 8, 'hipR.flexion': 8, 'kneeL.flexion': 12, 'kneeR.flexion': 12 },
     side: ['lumbar.lateralFlexion', 'thoracic.lateralFlexion', 'neck.lateralFlexion', 'thoracic.twist'],
     root: [0.05, 0],
   },
-  // the duck (bob and weave): the knees bend deep and the hips go back under a trunk that stays nearly upright (it drops under the fist, not into the partner), the eyes on the partner
+  // the duck (bob): the head goes down under the hook by the knees and hips, the trunk a little forward, the eyes on the partner. The ankles are not asked (the leg solve puts them): the heels rise
+  // over the balls of the feet (`heel`, metres over the guard's, rear then front), else the rear ankle meets its dorsiflexion limit at a few degrees and the pelvis goes down 6 cm only
   duck: {
-    angles: { 'hipL.flexion': 40, 'hipR.flexion': 40, 'kneeL.flexion': 60, 'kneeR.flexion': 60, 'pelvis.flexion': 20, 'lumbar.flexion': 10, 'thoracic.flexion': 6, 'neck.flexion': -20 },
+    angles: { 'hipL.flexion': 40, 'hipR.flexion': 40, 'kneeL.flexion': 60, 'kneeR.flexion': 60, 'lumbar.flexion': 10, 'thoracic.flexion': 6, 'neck.flexion': -12, ...JSON.parse(process.env.ANG ?? '{}') },
     side: [],
     root: [0, -0.06],
+    heel: JSON.parse(process.env.HEEL ?? '[0.07,0.03]'),
   },
   // the pull back: the trunk and the head lean back over the rear leg, which bends
   pull: {
@@ -261,6 +263,7 @@ const plantFeet = (
   steps: readonly FootStep[],
   offBalance: readonly (readonly [number, number])[],
   at?: { readonly times: readonly number[]; readonly last: Float64Array },
+  heels?: (t: number) => readonly [number, number],
 ): SequenceKey[] => {
   const points = [...footPoints(self, 'L'), ...footPoints(self, 'R')]
   const solver = createReachSolver(self, [...LEG_SLOTS('L'), ...LEG_SLOTS('R')], points)
@@ -274,6 +277,8 @@ const plantFeet = (
   const com = new Float64Array(3)
   const delta = new Float64Array(self.poseSize)
   const names = slotNamesOf(self)
+  const leftToes = poseSlot(self, 'toesL', 'extension')
+  const rightToes = poseSlot(self, 'toesR', 'extension')
   // the body as it stands on the floor (a pose's root height is where its lowest sole point rests on it): a knee that bends lowers the pelvis, it does not lift the foot
   const grounded = (target: Float64Array): void => {
     poseSkeleton(self, target, posed)
@@ -315,12 +320,32 @@ const plantFeet = (
           lifted = true
         }
       }
+      const up = heels?.(t)[foot] ?? 0
       shift[foot]![0] = dx
       shift[foot]![1] = dz
       for (let p = foot * 3; p < foot * 3 + 3; p++) {
         targets[p * 3] = start[p * 3]! + dx
         targets[p * 3 + 1] = start[p * 3 + 1]! + lift
         targets[p * 3 + 2] = start[p * 3 + 2]! + dz
+      }
+      if (up > 0) {
+        // the heel rises over the ball, which stays: the ankle (and the point beside it) swing about the ball, the toes bend back to stay flat on the floor
+        const a = foot * 9
+        const b = a + 3
+        const ax = start[a]! - start[b]!
+        const ay = start[a + 1]! - start[b + 1]!
+        const az = start[a + 2]! - start[b + 2]!
+        const flat = Math.hypot(ax, az)
+        const reach = Math.hypot(flat, ay)
+        const high = Math.min(ay + up, reach * 0.99)
+        const near = Math.sqrt(reach * reach - high * high) / flat
+        for (const p of [a, a + 6]) {
+          targets[p] = targets[p]! + ax * (near - 1)
+          targets[p + 1] = targets[p + 1]! + high - ay
+          targets[p + 2] = targets[p + 2]! + az * (near - 1)
+        }
+        const toes = foot === 0 ? leftToes : rightToes
+        pose[toes] = pose[toes]! + ((Math.asin(high / reach) - Math.asin(ay / reach)) * 180) / Math.PI
       }
     }
     solver.solve(pose, targets, weights, rest, undefined, 40)
@@ -507,7 +532,7 @@ const DODGE_BY = 0.5
  * bodies. The fist, a ball of half the partner's hand breadth and a finger's half thickness whose front is on the target the strike is thrown at (the head as it stands in the guard), keeps the dodge's margin
  * and `DODGE_SLACK` off the head. A body the strike cannot reach the head of (it goes to the trunk) dodges as declared.
  */
-const dodgeReachOf = (self: Skeleton, partner: Skeleton, guard: Float64Array, angles: Angles, root: readonly [number, number], side: number, target: StrikeTarget): number => {
+const dodgeReachOf = (self: Skeleton, partner: Skeleton, guard: Float64Array, angles: Angles, root: readonly [number, number], side: number, target: StrikeTarget, heel: readonly [number, number]): number => {
   const shell = bodyShellOf(self)
   if (target === 'chest' || strikeTrunkHeightOf(partner, shell, target) !== null) return 1
   const posed = createPosedSkeleton(self)
@@ -531,7 +556,7 @@ const dodgeReachOf = (self: Skeleton, partner: Skeleton, guard: Float64Array, an
     asked.set(guard)
     addAngles(self, asked, angles, k)
     poseSkeleton(self, asked, posed)
-    if (k > 1 && slots.some((slot) => slot >= 0 && posed.clamped[slot])) { console.log('DBG clamp', target, k, Object.keys(angles).filter((n, i) => slots[i]! >= 0 && posed.clamped[slots[i]!])); return k - DODGE_SCALE_STEP }
+    if (k > 1 && slots.some((slot) => slot >= 0 && posed.clamped[slot])) return k - DODGE_SCALE_STEP
     const poseAt = (t: number, out: Float64Array): number => {
       out.set(guard)
       if (t < 1) return 0
@@ -540,10 +565,10 @@ const dodgeReachOf = (self: Skeleton, partner: Skeleton, guard: Float64Array, an
       out[2] = out[2]! + root[1] * k
       return 0
     }
-    plantFeet(self, 1, poseAt, [], [], [], planted)
-    poseSkeleton(self, pose, posed)
-    if (target === 'jaw') { const h = self.index.get('head')! * 3; console.log('DBG k', k.toFixed(1), 'depth', depthIn(shell, posed, x, y, z, { head: true }, fist + DODGE_MARGIN + DODGE_SLACK).toFixed(3), 'head', posed.position[h]!.toFixed(3), posed.position[h + 1]!.toFixed(3), posed.position[h + 2]!.toFixed(3), 'fist', x.toFixed(3), y.toFixed(3), z.toFixed(3)) }
-    if (depthIn(shell, posed, x, y, z, { head: true }, fist + DODGE_MARGIN + DODGE_SLACK) <= 0) { console.log('DBG clear', target, k); return k }
+    plantFeet(self, 1, poseAt, [], [], [], planted, (t) => (t < 1 ? [0, 0] : [heel[0] * k, heel[1] * k]))
+    // read as the body plays it: standing on the floor
+    poseSkeleton(self, pose, posed, true)
+    if (depthIn(shell, posed, x, y, z, { head: true }, fist + DODGE_MARGIN + DODGE_SLACK) <= 0) return k
   }
   return DODGE_SCALE_MAX
 }
@@ -623,6 +648,7 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
     const { steps, off, push } = staggerOf(self, partner)
     const labels: SequenceKey[] = [{ t: 0, angles: {}, label: 'guard' }]
     let poseAt: (t: number, pose: Float64Array) => number
+    let heels: ((t: number) => readonly [number, number]) | undefined
     if (defence === 'receive') {
       const trunk = strikeTrunkHeightOf(partner, bodyShellOf(self), strike.target) !== null
       const recoil: Angles = { ...RECOIL[strike.target === 'chest' ? 'chest' : trunk ? 'trunk' : strike.target] }
@@ -684,7 +710,15 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
       const start = skill === 'trained' ? Math.min(react, full - MOVE.dodge.ms / 1000) : react
       const inPlaceBy = skill === 'trained' ? full : inPlace(MOVE.dodge.ms)
       const back = phases.guard + RECOVER
-      const reach = dodgeReachOf(self, partner, guardAtContact, angles, dodge.root, side, strike.target)
+      // the heels of a duck, by foot (left, right): the rear one rises the more
+      const rear = dodge.heel ? rearFootOf(self, defenderLead) : 'right'
+      const heel: readonly [number, number] = !dodge.heel ? [0, 0] : rear === 'left' ? dodge.heel : [dodge.heel[1], dodge.heel[0]]
+      const reach = dodgeReachOf(self, partner, guardAtContact, angles, dodge.root, side, strike.target, heel)
+      if (dodge.heel)
+        heels = (t) => {
+          const w = reach * envelope(t, start, inPlaceBy, phases.guard, back)
+          return [heel[0] * w, heel[1] * w]
+        }
       labels.push({ t: round(start), angles: {}, label: strike.dodge })
       poseAt = (t, pose) => {
         const lids = samplePose(compiled, t, pose)
@@ -697,7 +731,7 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
       }
     }
     labels.push({ t: round(Math.min(duration, (defence === 'receive' && steps.length > 0 ? steps[3]!.to : phases.guard + RECOVER))), angles: {}, label: 'guard' })
-    return plantFeet(self, duration, poseAt, labels, steps, off)
+    return plantFeet(self, duration, poseAt, labels, steps, off, undefined, heels)
   }
 
   const defender: InteractionRole = {
