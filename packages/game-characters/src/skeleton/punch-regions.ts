@@ -7,7 +7,7 @@ import type { BodyBlowPlace } from './body-blows'
  * - the jab and the cross go straight ahead: anything in front between the head and the belly, either side;
  * - the hook comes round from its own side: the jaw, the neck, the shoulder and the ribs on the side that faces the fist, never the middle of the chest or the far side;
  * - the uppercut rises: the chin, the belly, and the ribs on the fist's side (a shovel hook); a chest or a shoulder is not met from below.
- * No standing punch goes under the belly: an aim at the hips or a leg lands on the belly or the ribs, whichever is nearer the aim (a leg is for the kicks; there is no crouched punch to throw at it).
+ * No punch thrown standing goes under the belly: the hips and the legs ask the body to stoop first (`PUNCH_STOOP_REGIONS`; the owner: "mirei em baixo e não abaixamos para acertar lá").
  * The forearms and the hands are no target either: they are the guard, which stops a blow on its own (`strikeGuardPointOf`, `lowBlockPointOf`).
  */
 
@@ -21,6 +21,9 @@ export const PUNCH_PLACES: Readonly<Record<string, readonly PunchPlace[]>> = {
   hook: ['head', 'neck', 'nearRibs', 'nearArm'],
   uppercut: ['head', 'stomach', 'nearRibs'],
 }
+
+/** The regions a punch only gets to with the body stooped (the knee is the top of the shin). Until the stoop is wired, a punch aimed at one lands on the nearest region it takes standing. */
+export const PUNCH_STOOP_REGIONS: readonly AimRegion[] = ['pelvis', 'thighL', 'thighR', 'shinL', 'shinR']
 
 const regionOf = (place: PunchPlace, side: number): AimRegion => {
   const near = side >= 0 ? 'L' : 'R'

@@ -11,6 +11,7 @@ describe('the regions each punch takes', () => {
         for (const region of regions) expect(skeleton.AIM_REGIONS).toContain(region)
       }
     }
+    for (const region of skeleton.PUNCH_STOOP_REGIONS) expect(skeleton.punchRegionsOf('jab', 1)).not.toContain(region)
     expect(skeleton.punchRegionsOf('hook', 1)).toEqual(['head', 'neck', 'ribsL', 'upperArmL'])
     expect(skeleton.punchRegionsOf('hook', -1)).toEqual(['head', 'neck', 'ribsR', 'upperArmR'])
     expect(skeleton.punchRegionsOf('uppercut', -1)).toEqual(['head', 'stomach', 'ribsR'])

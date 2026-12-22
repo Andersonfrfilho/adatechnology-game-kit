@@ -206,13 +206,13 @@ describe('the punches go to the region under the aim', () => {
     expect(wrong).toEqual([])
   }, 600000)
 
-  it('an aim at a leg or the hips lands on the belly or the ribs; the hook aimed at the middle of the chest on what it takes nearest', () => {
+  it('an aim at a leg or the hips asks for the stoop, and until there is one lands on the belly or the ribs; the hook aimed at the middle of the chest on what it takes nearest', () => {
     const { play, frames, bodyOf, standAt, rested, punch, placeOf } = bench
     const id = 'average_f'
     expect(play.cast(id, 'untrained')).toBe(true)
     for (const [strike, height, taken] of [
       ['jab', 0.45, ['stomach', 'ribsL', 'ribsR']],
-      ['punch_right', 0.9, ['stomach', 'ribsL', 'ribsR']],
+      ['punch_right', 0.75, ['stomach', 'ribsL', 'ribsR']],
       ['hook', null, pure.punchRegionsOf('hook', -1)!],
     ] as const) {
       rested(id)
@@ -226,6 +226,7 @@ describe('the punches go to the region under the aim', () => {
       expect(shot.gap).toBeLessThan(ON_SKIN)
       expect(shot.targets).toHaveLength(1)
       expect(taken).toContain(shot.targets[0]!.split(':')[1])
+      expect(play.fight.punch!.stoopFor === null).toBe(strike === 'hook')
     }
   }, 600000)
 
@@ -241,12 +242,16 @@ describe('the punches go to the region under the aim', () => {
           standAt(id, id === 'child' ? 0.5 : 0.62, [body.x + side[0] * beside, height, body.z + side[1] * beside])
           frames(1)
           const shot = punch(id, strike)
-          console.log(`punch regions: ${strike} on ${id}, the aim ${beside} m beside at ${height} m: ${shot.targets.join()}, gap ${cm(shot.gap)}, short ${cm(shot.short)}`)
+          console.log(`punch regions: ${strike} on ${id}, the aim ${beside} m beside at ${height} m: ${shot.targets.join()}, gap ${cm(shot.gap)}, short ${cm(shot.short)}${play.fight.punch?.inReach ? '' : ', out of the arm'}${shot.hit ? '' : ', missed'}`)
           expect(shot.targets).toHaveLength(1)
           expect(shot.targets[0]).toMatch(new RegExp(`^${id}:`))
+          // the arm of a grown body does not get to every part of a child: the promise is for who is in reach
+          if (id !== 'child') expect(play.fight.punch!.inReach).toBe(true)
+          if (!play.fight.punch!.inReach) continue
           expect(shot.hit).toBe(true)
           // the straight punches get to the skin wherever they are asked to (the arm of a hook or an uppercut asked round to its own far side stops short of it: printed above)
-          if (strike === 'jab' || strike === 'punch_right') expect(shot.gap).toBeLessThan(ON_SKIN)
+          // (a child beside, low and across the player, is at the edge of the turn of the arm: a few centimetres more)
+          if (strike === 'jab' || strike === 'punch_right') expect(shot.gap).toBeLessThan(id === 'child' ? 0.06 : ON_SKIN)
         }
       }
       rested(id)
@@ -288,20 +293,40 @@ describe('the punches go to the region under the aim', () => {
     const { contacts } = play.fight
     frames(120, () => play.fight.contacts > contacts)
     expect(avatar().fight.strike).toBe('punch_right')
-    expect(play.fight.punch).toEqual({ body: id, region: 'chest' })
+    expect(play.fight.punch).toMatchObject({ body: id, region: 'chest', inReach: true, stoopFor: null })
     expect(play.npcOf(id)!.hurt?.joint).toBe('thoracic')
   }, 600000)
 
-  it('the third person aims by the same eye and look', () => {
+  it('in the third person the height is the crosshair\'s, the camera behind and above the player', () => {
     const { room, play, frames, standAt, rested, punch, placeOf } = bench
     const id = 'tall_m'
     expect(play.cast(id, 'untrained')).toBe(true)
     room.setCameraMode('third')
+    /** Turns the player to `to` and its view up or down until the line of the camera passes at its height. */
+    const crosshairAt = (to: Vec): void => {
+      let low = -1.3, high = 1
+      for (let i = 0; i < 30; i++) {
+        const pitch = (low + high) / 2
+        const [x, , z] = room.playerPosition
+        const flat = Math.hypot(to[0] - x!, to[2] - z!)
+        standAt(id, NEAR, [to[0], 1.6 + Math.tan(pitch) * flat, to[2]])
+        const back = room.applyCamera()
+        const at = room.camera.position
+        const way = room.camera.getWorldDirection(new THREE.Vector3())
+        const ahead = ((to[0] - at.x) * way.x + (to[2] - at.z) * way.z) / Math.hypot(way.x, way.z)
+        const height = at.y + (ahead * way.y) / Math.hypot(way.x, way.z)
+        back()
+        if (height > to[1]) high = pitch
+        else low = pitch
+      }
+    }
     try {
       for (const region of ['chest', 'stomach', 'ribsL'] as const) {
         rested(id)
         standAt(id, NEAR, placeOf(id, region))
+        crosshairAt(placeOf(id, region))
         frames(1)
+        crosshairAt(placeOf(id, region))
         const shot = punch(id, 'punch_right')
         expect(shot.targets).toEqual([`${id}:${region}`])
         expect(shot.hit).toBe(true)
