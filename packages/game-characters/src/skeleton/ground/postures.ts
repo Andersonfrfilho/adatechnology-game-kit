@@ -679,12 +679,13 @@ const SEAT_BEND: readonly Spec[] = [
 const SEAT_SLIDE: readonly Spec[] = [
   {
     ...SEAT_BEND[0]!,
-    // the right hand low on the thigh on its way to the knee (from behind the hip to the knee it went over the shoulder)
-    angles: { ...SEAT_BEND[0]!.angles, 'hipR.flexion': 80, 'kneeR.flexion': 55, 'ankleR.dorsiflexion': -15, 'shoulderR.flexion': 10, 'shoulderR.abduction': 12, 'elbowR.flexion': 20 },
+    // the right hand low beside the thigh on its way to the knee (from behind the hip to the knee it went over the shoulder), off the floor (on it, the fingers propped the seat up 1 to 6 cm)
+    angles: { ...SEAT_BEND[0]!.angles, 'hipR.flexion': 80, 'kneeR.flexion': 55, 'ankleR.dorsiflexion': -15, 'shoulderR.flexion': 20, 'shoulderR.abduction': 25, 'elbowR.flexion': 40 },
     free: ['pelvis.flexion', 'hipL.flexion', 'hipR.flexion', 'kneeR.flexion', ...SEAT_ARM_FREE_L, 'root.x', 'root.z'],
     // the trunk leaning back as in the seat and the knee up (free, it sat up 32 degrees and dropped back in the next step)
     bounds: { 'pelvis.flexion': [-28, -10] },
     touch: ['buttockL', 'buttockR', 'heelR', ['heelL', 'shankL'], ['handL', 'fingersL']],
+    clear: ['handR', 'fingersR'],
   },
 ]
 /** Both knees up, both feet flat side by side, both hands down beside the hips. */

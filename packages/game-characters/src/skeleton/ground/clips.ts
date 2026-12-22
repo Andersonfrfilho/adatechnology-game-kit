@@ -197,11 +197,15 @@ const overToFours = (side: 'l' | 'r', from: 'back' | 'hip' | 'side', toSide: num
  * (`riseFromFours`' side) first; the tired forms their strong side's (`tiredRiseOf`).
  */
 const kneesUnder = (side: 'l' | 'r', seconds: number): readonly GroundClipKey[] => [
-  key(`prone_knee_${side}`, seconds * 0.55, 'knee_up', { anchor: HAND_PARTS, carried: true, track: KNEES_UNDER_TRACK }),
-  key('all_fours', seconds * 0.45, 'fours', { anchor: HAND_PARTS, carried: true, track: KNEES_UNDER_TRACK }),
+  key(`prone_knee_${side}`, seconds * 0.55, 'knee_up', { anchor: HAND_PARTS, carried: true, track: KNEE_UP_TRACK }),
+  key('all_fours', seconds * 0.45, 'fours', { anchor: HAND_PARTS, carried: true, track: FOURS_TRACK }),
 ]
-/** The angles the in-betweens of `kneesUnder` move to keep the hands on the floor: the pelvis and the arms; the legs blend (solved too, a knee went 20 to 32 degrees in a frame). */
-const KNEES_UNDER_TRACK: readonly string[] = ['pelvis.flexion', 'shoulder.flexion', 'shoulder.abduction', 'elbow.flexion', 'wrist.flexion']
+/**
+ * The angles the in-betweens of `kneesUnder` move to keep the hands on the floor: the pelvis and the arms; the legs blend (solved, a knee went 20 to 32 degrees in a frame). On to all fours
+ * the shoulders' abduction and the wrists blend too (solved, the heavy body's wrists ran past their range and a shoulder went 14 degrees in a frame).
+ */
+const KNEE_UP_TRACK: readonly string[] = ['pelvis.flexion', 'shoulder.flexion', 'shoulder.abduction', 'elbow.flexion', 'wrist.flexion']
+const FOURS_TRACK: readonly string[] = ['pelvis.flexion', 'shoulder.flexion', 'elbow.flexion']
 
 /** Stand, go down to a posture in `after` seconds with `anchor` in place, hold it, and come back up. */
 const downAndUp = (target: GroundPostureId, after: number, anchor: readonly GroundPart[], hold: number): readonly GroundClipKey[] => [
@@ -370,7 +374,7 @@ const seatRiseStart = (side: 'l' | 'r'): readonly GroundClipKey[] => [
 const seatBendTrack = (side: 'l' | 'r'): readonly string[] => {
   const strong = side === 'r' ? 'R' : 'L'
   const other = side === 'r' ? 'L' : 'R'
-  return ['pelvis.flexion', `hip${strong}.flexion`, `knee${strong}.flexion`, `ankle${strong}.dorsiflexion`, `hip${other}.flexion`, `shoulder${other}.flexion`, `shoulder${other}.abduction`, `elbow${other}.flexion`]
+  return ['pelvis.flexion', `hip${strong}.flexion`, `knee${strong}.flexion`, `ankle${strong}.dorsiflexion`, `hip${other}.flexion`, `shoulder${other}.flexion`, `elbow${other}.flexion`, `shoulder${strong}.abduction`]
 }
 /** From the seat to the full squat with the hands behind: the strong knee up and the other hand down, the other knee up and the strong hand down, the weight forward over the feet. */
 const seatRiseToSquat = (side: 'l' | 'r'): readonly GroundClipKey[] => [
