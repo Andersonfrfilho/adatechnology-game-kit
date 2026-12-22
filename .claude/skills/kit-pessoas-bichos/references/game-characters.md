@@ -57,6 +57,15 @@ kit.penetrateLine(shot, [{ character: a, part: 'torso', distance: 3 }, ...])  //
 - `setDetail('regions')` soma os segmentos (sem perda); voltar para `segments` espalha a fração da região (com perda).
 - Sem `Math.random`: só a semente do spec.
 
+## Região do corpo sob a mira (`skeleton.createRegionAim`)
+- Escolhe corpo, região e ponto de contato pela linha da mira, **por região** e nunca por ponto exato; `null` só sem ninguém ao alcance. Não conhece punho, chute nem arma. Um `RegionAim` por atacante
+  (guarda a escolha para não piscar); o objeto devolvido é reaproveitado.
+- `pick(corpos, { eye, look, origin, yaw, opening, min, max, regions })`: `eye`/`look` são da mira (olho ou câmera), `origin` é de onde sai o golpe (ombro, quadril) e o alcance conta dele. `yaw` em
+  radianos, `opening` em graus para cada lado. Devolve `body`, `region`, `segment`, `direct` (a linha toca a região, ou é só a mais próxima), `inReach`, `distance`, `point`, `normal`.
+- Punho: `origin` no ombro, `max` ~0,95, `regions: ['head','neck','chest','ribsL','ribsR','stomach','pelvis']`, age sempre. Faca: `min` 0,25, `max` ~1,15, todas as regiões, e corta só se `direct`.
+- Vocabulário: `AIM_REGIONS` (os `SegmentId`, com o tronco dividido em `chest`, `ribsL`, `ribsR`, `stomach`); `AIM_REGION_SEGMENT` e `AIM_REGION_BODY` levam ao dano e às 6 regiões da multidão;
+  `SEGMENT_OF_JOINT` leva qualquer junta do esqueleto (dedos também) ao seu `SegmentId`. Não criar outra lista.
+
 ## Andar, condição, corpos no chão e aparência (T4.1f)
 - **Passada** (`gait/`): `walkCadence`/`walkGait` (a passada que casa com o chão; `strideFor` com `strideFromSpeed` padrão `true`), `animateProfile` (o `animate0` do Bestiário como números: devolve só as juntas que o andar escreve), `CASCADE` + `stepCascade` + `lerpPose`, `MOVES` + `blendMoves` + `humanPose` (a mistura contínua do Elenco), `crawlPose`/`deadPose`, e as 8 poses do corpo instanciado (`INSTANCE_POSES`, `encodePoseHeight`).
 - **`createConditionTimeline`**: fases ordenadas com efeitos (infecção: saudável, febre, delírio, reanimado) em horas ou num relógio acelerado (`unitsPerSecond`).
