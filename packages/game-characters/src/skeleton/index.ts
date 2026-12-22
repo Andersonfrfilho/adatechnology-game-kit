@@ -28,6 +28,8 @@ export { BODY_BLOW_AT, BODY_BLOW_REACTION, FACE_BLOCKS_TO_GO_LOW, HIGH_GUARD_TES
   bodyLeadOf, bodyHurtPlaceOf, bodyTargetOf, createBodyBlowLayer, guardCoversBlow, guardLevelOf, lowBlockPointOf, lowGuardPoseOf } from './body-blows'
 export type { BlowHeight, BodyBlowLayer, BodyBlowPlace, BodyBlowTarget, GuardLevel, GuardRead } from './body-blows'
 export type { StrikeArm } from './strike-arm'
+export { createStrikeStoop, stoopDepthOf, stoopSecondsOf } from './strike-stoop'
+export type { StoopPlan, StoopRequest, StrikeStoop } from './strike-stoop'
 export { ALL_KICK_KINDS, GROUND_KICK_KINDS, KICK_CLIPS, KICK_KINDS, KICK_MEASURED, KICK_PLAN, carriedPointOf, isKickClip, kickAnimationOf, kickClipId, kickDurationOf, kickGuardPoseOf, kickKeysOf, kickKeysReady, kickLegOf,
   kickOfClip, kickPointOf, seedKickKeys, solveKickKeys } from './kicks'
 export type { KickKind, KickLimb } from './kicks'
