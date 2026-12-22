@@ -266,6 +266,7 @@ export type MannequinAvatar = {
   readonly skeleton: pure.Skeleton
   update(dt: number, state: MannequinAvatarState): void
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  viewEye(out?: THREE_NS.Vector3): THREE_NS.Vector3
   setView(mode: 'first' | 'third', camera: THREE_NS.Object3D | null): void
   footfall(): 'left' | 'right' | null
   /** Draws its own arms in the first-person view (`RoomAvatar.ownArms`): the room hides the page's first-person arms while it is worn. */
@@ -451,6 +452,22 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const action = pure.createPose(skeleton)
   const posed = pure.createPosedSkeleton(skeleton)
   const hider = createHeadHider(HEAD_NODES.map((id) => mannequin.nodes.get(id)).filter((node): node is THREE_NS.Object3D => node !== undefined))
+  const eyeL = mannequin.nodes.get('eyeL')!
+  const eyeR = mannequin.nodes.get('eyeR')!
+  const eyeAt = new options.THREE.Vector3()
+  const settledEye = new options.THREE.Vector3()
+  const eyeCorrection = new options.THREE.Vector3()
+  let eyeReady = false
+  let eyeRelease = 0
+  const readEye = (out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(eyeL.position).add(eyeR.position).multiplyScalar(0.5)
+  const settleViewEye = (dt: number, gait: boolean): void => {
+    readEye(eyeAt)
+    // Filter the pose in the body's frame. Root translation and mouse look never acquire a delay.
+    eyeRelease = dt <= 0 || dt > 0.12 ? 0 : gait ? 0.2 : Math.max(0, eyeRelease - dt)
+    if (!eyeReady || eyeRelease === 0) settledEye.copy(eyeAt)
+    else settledEye.lerp(eyeAt, -Math.expm1(-dt / (gait ? 0.14 : 0.045)))
+    eyeReady = true
+  }
   const ankles = [skeleton.index.get('ankleL')!, skeleton.index.get('ankleR')!]
   let choice: LocomotionChoice = { id: 'idle', rate: 1 }
   let playing: Playing = { id: 'idle', compiled: null, time: 0 }
@@ -781,8 +798,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           unpinned.z = posed.position[at + 2]!
           pinEase.has = false
         }
-        mannequin.apply(posed, inhaleAt(clock))
+        mannequin.apply(posed, inhaleAt(clock), 0, 0, dt)
         mannequin.setEyelids(laid.lids)
+        settleViewEye(0, false)
         from.set(pose)
         // the body is where the room has it: the walk's detector of travel starts from here when it gets up, not from where it stood before it lay down
         feet = { x: mannequin.root.position.x, z: mannequin.root.position.z }
@@ -967,23 +985,22 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (held && !ground && !downSource) held.apply(pose, posed, null, 0)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
-      mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35))
+      mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35), dt)
       mannequin.setEyelids(lids)
       if (heldYaw !== null) mannequin.root.rotation.y = heldYaw
       // a long gun at the aim: the body stands bladed, the support shoulder ahead (the caller set the yaw of the aim this frame)
       if (held && !ground && !downSource) mannequin.root.rotation.y -= held.tool?.blade ?? 0
       footOnFloor()
+      const groundedView = !air && !state.airborne && !move && !state.down && choice.id !== 'prone'
+      settleViewEye(groundedView ? dt : 0, groundedView && isGait(playing.id))
     },
-    eye(out) {
-      const at = out ?? new options.THREE.Vector3()
-      const left = mannequin.nodes.get('eyeL')!
-      const right = mannequin.nodes.get('eyeR')!
-      left.getWorldPosition(at)
-      const x = at.x
-      const y = at.y
-      const z = at.z
-      right.getWorldPosition(at)
-      return at.set((x + at.x) / 2, (y + at.y) / 2, (z + at.z) / 2)
+    eye(out = new options.THREE.Vector3()) {
+      return mannequin.root.localToWorld(readEye(out))
+    },
+    viewEye(out = new options.THREE.Vector3()) {
+      readEye(out)
+      if (eyeReady) out.add(eyeCorrection.subVectors(settledEye, out).clampLength(0, 0.045))
+      return mannequin.root.localToWorld(out)
     },
     setView(mode, camera) {
       hider.setView(mode, camera)

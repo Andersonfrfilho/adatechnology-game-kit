@@ -13,6 +13,7 @@ import { createHairGravity } from './hair-gravity'
 import type { HairGravity, HairHang } from './hair-gravity'
 import type { HairStyle } from './hair'
 import { applyAreolaPigment } from './areola'
+import { createSoftTissueMotion } from './soft-tissue'
 import { MANNEQUIN_COLORS, createKit } from './kit'
 import type { MannequinColors, V3 } from './kit'
 import { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'
@@ -59,8 +60,9 @@ export type Mannequin = {
   readonly nodes: ReadonlyMap<string, THREE_NS.Object3D>
   readonly hairAnchors: readonly HairAnchor[]
   readonly layers: ReadingLayersHandle
-  /** Copies the joint transforms of the posed skeleton into the nodes (the only thing that writes them) and refreshes the layers that are on. */
-  apply(posed: pure.PosedSkeleton, inhale?: number, bounce?: number, sway?: number): void
+  /** Copies the pose into the mannequin. Pass frame time in seconds for secondary motion inferred from the pose.
+   * Zero resets that motion when seeking. */
+  apply(posed: pure.PosedSkeleton, inhale?: number, bounce?: number, sway?: number, frameSeconds?: number): void
   /** Eyelids, 0 open to 1 closed. */
   setEyelids(closed: number): void
   setHair(style: HairStyle): void
@@ -2492,6 +2494,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const nodeOf = defs.map((def) => nodes.get(def.id)!)
 
   skinAtRest.skin = restSkinOf(root)
+  const tissueMotion = m.age >= 18 ? createSoftTissueMotion(skeleton) : undefined
+
   return {
     root,
     nodes,
@@ -2500,7 +2504,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     get hairAnchors() {
       return anchors
     },
-    apply(posed, inhale, bounce = 0, sway = 0) {
+    apply(posed, inhale, bounce = 0, sway = 0, frameSeconds = 0) {
+      if (tissueMotion) {
+        const motion = tissueMotion(posed, root.position.y, frameSeconds)
+        if (motion.bounce !== 0) bounce = Math.max(-1, Math.min(1, bounce + motion.bounce))
+        if (motion.sway !== 0) sway = Math.max(-1, Math.min(1, sway + motion.sway))
+      }
       // read straight from the posed arrays: passing each number to set() boxed it whenever the call was not inlined
       for (let i = 0; i < count; i++) {
         const node = nodeOf[i]!

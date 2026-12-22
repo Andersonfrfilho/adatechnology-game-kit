@@ -253,6 +253,13 @@ const bonesOf = (mesh: THREE.Mesh): THREE.DataTexture => {
   material.onBeforeCompile(shader as unknown as Parameters<THREE.Material['onBeforeCompile']>[0], undefined as unknown as THREE.WebGLRenderer)
   return (shader.uniforms.gBones as { value: THREE.DataTexture }).value
 }
+/** The secondary motion of a batch's mesh, a texel a row (bounce, sway): the uniform its materials read, as floats. */
+const tissueOf = (mesh: THREE.Mesh): Float32Array => {
+  const material = (mesh.material as THREE.Material[])[0]!
+  const shader = { uniforms: {} as Record<string, unknown>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }
+  material.onBeforeCompile(shader as unknown as Parameters<THREE.Material['onBeforeCompile']>[0], undefined as unknown as THREE.WebGLRenderer)
+  return (shader.uniforms.gTissue as { value: THREE.DataTexture }).value.image.data as unknown as Float32Array
+}
 const restOf = (skeleton: pure.Skeleton): pure.PosedSkeleton => {
   const out = pure.createPosedSkeleton(skeleton)
   pure.poseSkeleton(skeleton, pure.createPose(skeleton), out)
@@ -321,6 +328,43 @@ describe('the crowd', () => {
     crowd.commit()
     expect(crowd.drawCalls).toBe(6)
     expect(crowd.kinds[0]).toMatchObject({ bodies: 10, batches: 3 })
+    crowd.dispose()
+  })
+
+  it('preserves chest and glute motion in the bake and tracks it per adult, including after a slot moves', () => {
+    const scene = new THREE.Scene()
+    const crowd = createMannequinCrowd(THREE, () => scene)
+    const idle = crowd.add(skeleton, {}, 2)!
+    const moving = crowd.add(skeleton, {}, 2)!
+    const geometry = batchesIn(scene)[0]!.geometry
+    const position = geometry.getAttribute('position')
+    const delta = geometry.getAttribute('gBounceDelta')
+    let chest = 0
+    let glutes = 0
+    for (let v = 0; v < position.count; v++) {
+      const z = position.getZ(v)
+      if (z > 0 && position.getY(v) > 1) chest = Math.max(chest, Math.abs(delta.getY(v)))
+      if (z < 0 && position.getY(v) < 1) glutes = Math.max(glutes, Math.abs(delta.getY(v)))
+    }
+    expect(chest).toBeGreaterThan(0.001)
+    expect(glutes).toBeGreaterThan(0.001)
+
+    const pose = restOf(skeleton)
+    const dt = 1 / 60
+    const tissue = tissueOf(batchesIn(scene)[0]!)
+    const bounceOf = (slot: number): number => tissue[slot * 4]!
+    crowd.set(idle, posed, ORIGIN, dt)
+    crowd.set(moving, pose, ORIGIN, dt)
+    pose.position[skeleton.index.get('thoracic')! * 3 + 1]! -= 0.06
+    crowd.set(idle, posed, ORIGIN, dt)
+    crowd.set(moving, pose, ORIGIN, dt)
+    expect(bounceOf(idle.slot)).toBe(0)
+    const response = bounceOf(moving.slot)
+    expect(response).toBeGreaterThan(0)
+    crowd.remove(idle)
+    expect(bounceOf(moving.slot)).toBe(response)
+    for (let frame = 0; frame < 180; frame++) crowd.set(moving, pose, ORIGIN, dt)
+    expect(bounceOf(moving.slot)).toBe(0)
     crowd.dispose()
   })
 
@@ -444,6 +488,9 @@ describe('the street drawn on the GPU', () => {
     expect(stats.gpu[0]!.bodies).toBe(6)
     const [mesh] = batchesIn(scene)
     expect(mesh).toBeDefined()
+    const motion = tissueOf(mesh!)
+    // bounce or sway of the six rows
+    expect(motion.slice(0, 24).some((value) => Math.abs(value) > 0.01)).toBe(true)
     const freed: string[] = []
     bonesOf(mesh!).addEventListener('dispose', () => freed.push('texture'))
     mesh!.geometry.addEventListener('dispose', () => freed.push('geometry'))
