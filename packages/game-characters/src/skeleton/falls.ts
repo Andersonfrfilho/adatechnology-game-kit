@@ -266,7 +266,7 @@ export const fallOf = (skeleton: Skeleton, request: FallRequest, seed = fallSeed
   // the rise: firm, or on one leg with the strong side's leg ahead (`riseFormOf`)
   const rise = riseFormOf(request, skeleton.measures, seed)
   const lead = request.handedness === 'left' ? 'l' : 'r'
-  // firm from the seat the strong knee comes up first (`seatRiseIdOf`): the left-handed body's is the mirror
+  // firm the strong knee comes up first too, from the seat or off the belly (`firmRiseIdOf`)
   if (rise.form === 'firm') return { ...plan, up: firmRiseIdOf(plan.up, lead), rise: 'firm' }
   return { ...plan, up: tiredRiseIdOf(plan.up, lead, rise.wobble), rise: 'one-leg', ...(rise.wobble ? { wobble: true } : {}) }
 }
