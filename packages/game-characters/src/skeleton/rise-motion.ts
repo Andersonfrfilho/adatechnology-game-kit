@@ -48,12 +48,17 @@ export const RISE_LEG_CARRY = 0.3
 export const RISE_HOLD_CARRY = 0.5
 /**
  * Up off the seat (the step the buttocks leave the floor in, from sitting): the trunk leans forward ahead of the pelvis leaving the floor, the flexion-momentum phase of a rise from sitting (the trunk
- * flexes before seat-off: Schenkman 1990), and the head follows the trunk. Seconds the trunk and the arms play ahead of the pelvis around the end of that step, the head `RISE_SEAT_HEAD` less, over
- * `RISE_SEAT_SPAN` seconds each side (a bump: the clock of a group never runs backwards).
+ * flexes before seat-off: Schenkman 1990), and the head follows the trunk. Seconds the trunk plays ahead of the pelvis around the start of that step, the head `RISE_SEAT_HEAD` less, over
+ * `RISE_SEAT_SPAN` seconds each side (a bump: the clock of a group never runs backwards). The arms keep the pelvis's clock: ahead, they pushed the hands into the floor and lifted the pelvis 13 cm.
  */
 export const RISE_SEAT_LEAD = 0.15
 export const RISE_SEAT_HEAD = 0.15
 export const RISE_SEAT_SPAN = 0.3
+/**
+ * Onto all fours (the step into `all_fours` with the hands down): the arms push the chest back over the knees a little ahead of the hip, seconds at the middle of the step, eased to none at its
+ * ends. With every group on one clock the pelvis, the chest and the head turned back together as the second knee came under (the tired wobble stopped dead there, 1.82 s).
+ */
+export const RISE_FOURS_LEAD = 0.05
 /** A posture whose centre of mass is under this height over its lowest point lies on the floor (metres). */
 const LYING = 0.3
 /** A hand or a foot this close to the lowest point of the body is on the floor (metres). */
@@ -220,8 +225,15 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
     const group = groupOf(lane)
     return group === 'trunk' ? RISE_SEAT_LEAD : group === 'head' ? RISE_SEAT_LEAD - RISE_SEAT_HEAD : 0
   }
+  // the arms ahead of the hip onto all fours (`RISE_FOURS_LEAD`)
+  const ontoFours = steps.filter((step) => step.hand && !step.last && animation.keys[step.end]!.posture === 'all_fours')
   const leadAt = (lane: number, t: number): number => {
     let lead = 0
+    if (groupOf(lane) === 'arms')
+      for (const step of ontoFours) {
+        const u = Math.abs(t - (step.from + step.to) / 2) / (step.to - step.from)
+        if (u < 1) lead += RISE_FOURS_LEAD * Math.cos((u * Math.PI) / 2) ** 2
+      }
     for (const at of seatOffs) {
       const u = Math.abs(t - at) / RISE_SEAT_SPAN
       if (u < 1) lead += leadOf(lane) * Math.cos((u * Math.PI) / 2) ** 2

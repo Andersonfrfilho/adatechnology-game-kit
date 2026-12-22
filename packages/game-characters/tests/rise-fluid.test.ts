@@ -186,16 +186,27 @@ describe('a rise moves as a person does', () => {
       return frames[best]!.t
     }
     const trunk = startOf('pelvis', 'neck')
-    /** When a line has gone half its way forward from where it was at the trunk's start to 0.4 s past the seat-off. */
-    const halfOf = (from: string, to: string): number => {
-      const a = frames.findIndex((f) => f.t >= trunk)
-      const b = Math.min(frames.length - 1, frames.findIndex((f) => f.t >= frames[lift]!.t + 0.4))
-      const [start, end] = [backOf(frames[a]!, from, to), backOf(frames[b]!, from, to)]
-      for (let i = a; i <= b; i++) if ((backOf(frames[i]!, from, to) - start) / (end - start) >= 0.5) return frames[i]!.t
-      return frames[b]!.t
+    /** When the angles of a group of joints have gone half their way through the step the body leaves the seat in (from the key before the seat-off to the one after it). */
+    const { animation, compiled } = playOf(id)
+    const keys = animation.keys.map((k, i) => ({ k, i })).filter(({ k }) => !k.between)
+    const end = keys.findIndex(({ k }) => k.t >= frames[lift]!.t)
+    const [from, to] = [keys[end - 1]!, keys[end]!]
+    const groups = pure.motionGroupSlotsOf(MAN)
+    const halfOf = (group: pure.MotionGroup): number => {
+      const g = pure.MOTION_GROUPS.indexOf(group)
+      const [a, b] = [compiled.poses[from.i]!, compiled.poses[to.i]!]
+      let n2 = 0
+      for (let k = 3; k < a.length; k++) if (groups[k] === g) n2 += (b[k]! - a[k]!) ** 2
+      for (const f of frames) {
+        if (f.t < from.k.t - 0.3) continue
+        let d = 0
+        for (let k = 3; k < a.length; k++) if (groups[k] === g) d += (f.pose[k]! - a[k]!) * (b[k]! - a[k]!)
+        if (d / n2 >= 0.5) return f.t
+      }
+      return Infinity
     }
-    // measured (2026-12-22, adult man): the trunk 0.2 s before the seat-off, the head half way forward 0.05 s after the trunk
+    // measured (2026-12-22, adult man): the trunk 0.2 s before the seat-off; the head's own joints half way through the step 0.06 s after the trunk's
     expect(frames[lift]!.t - trunk, `${id}: the trunk forward before the seat-off, s`).toBeGreaterThan(0.1)
-    expect(halfOf('neck', 'head') - halfOf('pelvis', 'neck'), `${id}: the head after the trunk, s`).toBeGreaterThan(0.03)
+    expect(halfOf('head') - halfOf('trunk'), `${id}: the head after the trunk, s`).toBeGreaterThan(0.03)
   }, 120000)
 })
