@@ -14,8 +14,9 @@ type Point = readonly [number, number]
 /**
  * A straight street along x: its stretch, the z of its axis, half its road width and the width of its sidewalks. Side 0 is the kerb with the smaller z.
  * `roadLevel` is the height of the road's surface (metres, default 0): a street whose road lies under its sidewalks (the street section of game-urban) says how far, and what stands on the road stands there.
+ * `gutter` is the width of the gutter along each kerb (default 0): the bays' lines start past it.
  */
-export type StreetFrame = { readonly x0: number; readonly x1: number; readonly axisZ: number; readonly halfRoad: number; readonly sidewalk: number; readonly roadLevel?: number }
+export type StreetFrame = { readonly x0: number; readonly x1: number; readonly axisZ: number; readonly halfRoad: number; readonly sidewalk: number; readonly roadLevel?: number; readonly gutter?: number }
 
 const sideOf = (frame: StreetFrame, z: number): 0 | 1 => (z < frame.axisZ ? 0 : 1)
 const DRAW_EVERY = 0.1
@@ -131,7 +132,7 @@ export function createStreetParking({ THREE, scene, frame, inlets, hydrants = []
     corners,
   }
   const bays = ([0, 1] as const).flatMap((side) => planBays(obstacles, side))
-  const drawn = drawParking(THREE, { bays, kerbZ: [frame.axisZ - frame.halfRoad, frame.axisZ + frame.halfRoad] })
+  const drawn = drawParking(THREE, { bays, kerbZ: [frame.axisZ - frame.halfRoad, frame.axisZ + frame.halfRoad], ...(frame.gutter ? { gutter: frame.gutter } : {}) })
   drawn.root.position.y = frame.roadLevel ?? 0
   scene.add(drawn.root)
   const cars = vehicles ? parkedCarsOf({ bays, seed, share, refs: mix }) : []

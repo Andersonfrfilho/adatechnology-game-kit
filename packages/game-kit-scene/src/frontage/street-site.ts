@@ -448,7 +448,7 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
       sky: TERRAIN_SKY,
     })
 
-  const frameOf = (plan: StreetPlan): StreetFrame => ({ x0: plan.xRange[0], x1: plan.xRange[1], axisZ: plan.axisZ, halfRoad: STREET.width / 2, sidewalk: STREET.sidewalk, roadLevel: ROAD_LEVEL })
+  const frameOf = (plan: StreetPlan): StreetFrame => ({ x0: plan.xRange[0], x1: plan.xRange[1], axisZ: plan.axisZ, halfRoad: STREET.width / 2, sidewalk: STREET.sidewalk, roadLevel: ROAD_LEVEL, gutter: SECTION.rules.gutter.width })
 
   /** Where a lot's vehicle gate (garage, cargo) opens on the street: its opening along the kerb. */
   const drivewaySpansOf = (plan: StreetPlan): { readonly x0: number; readonly x1: number }[] =>

@@ -21,6 +21,10 @@ const STEP = 0.05
 
 type World = Awaited<ReturnType<typeof makeWorld>>
 
+/** The gutter's strips of the kerb group: the meshes 0.5 m deep (the stones are 0.15 m) that stand on its floor. */
+const gutterMeshesOf = (kerbRoot: THREE.Object3D, axisZ: number): THREE.Mesh[] =>
+  (kerbRoot.children as THREE.Mesh[]).filter((child) => child.isMesh && child.position.y === 0 && new THREE.Box3().setFromObject(child).getSize(new THREE.Vector3()).z > 0.4 && Math.abs(child.position.z - axisZ) < STREET.width)
+
 /** The street of one typology on a real terrain (`bounds`: a cell of 0.12 m by default, as the houses room), the site's zones laid on it as the area lays them (the last stage). */
 async function streetOn(bounds: readonly [number, number, number, number] = [-60, -40, 60, 60], template = TEMPLATE): Promise<{ readonly world: World; readonly site: StreetSite; readonly terrain: World['ground']['terrain'] }> {
   typologies()
@@ -123,7 +127,7 @@ describe('what stands on the road stands at its level', () => {
     const kerbRoot = site.drawn()!.furniture.find((root) => root.name === 'street:kerb')!
     kerbRoot.updateMatrixWorld(true)
     expect(kerbRoot.position.y).toBe(ROAD_LEVEL)
-    const gutters = kerbRoot.children.filter((child) => (child as THREE.Mesh).isMesh && child.position.y === 0 && child.name === '' && new THREE.Box3().setFromObject(child).getSize(new THREE.Vector3()).z > 0.4)
+    const gutters = gutterMeshesOf(kerbRoot, plan.axisZ)
     const spans = (side: 0 | 1): [number, number][] =>
       gutters
         .map((mesh) => new THREE.Box3().setFromObject(mesh))
@@ -145,11 +149,26 @@ describe('what stands on the road stands at its level', () => {
     }
   }, 120000)
 
-  it('the gutter and the bays painted over it share no coincident face (rule 13)', async () => {
+  it('the kerb with its gutter, the beds\' stones and the bays painted beside them share no coincident face, and the paint does not lie over the gutter (rule 13)', async () => {
     const { site } = await streetOn()
+    // every stage drawn: a group of a stage not reached is hidden, and the detector reads only what is drawn
+    site.setLevel(30)
+    const { furniture } = site.drawn()!
+    const kerbRoot = furniture.find((root) => root.name === 'street:kerb')!
+    const paint = site.parking()!.drawn.root
     const together = new THREE.Group()
-    together.add(site.drawn()!.furniture.find((root) => root.name === 'street:kerb')!.clone(), site.parking()!.drawn.root.clone())
+    together.add(kerbRoot.clone(), furniture.find((root) => root.name === 'street:beds')!.clone(), paint.clone())
     together.updateMatrixWorld(true)
     expect(coincidentFacesOf(together as never, { maxHits: Number.POSITIVE_INFINITY }).length).toBe(0)
+    // the paint is a decal (polygon offset): the detector leaves it out, so it is asked by its place: no stroke over the concrete of the gutter, which rises to the kerb and would bury it
+    kerbRoot.updateMatrixWorld(true)
+    paint.updateMatrixWorld(true)
+    const gutters = gutterMeshesOf(kerbRoot, site.plan()!.axisZ).map((mesh) => new THREE.Box3().setFromObject(mesh))
+    expect(gutters.length).toBeGreaterThan(0)
+    expect(paint.children.length).toBeGreaterThan(0)
+    for (const stroke of paint.children) {
+      const box = new THREE.Box3().setFromObject(stroke)
+      for (const gutter of gutters) expect(box.max.x <= gutter.min.x + 1e-6 || box.min.x >= gutter.max.x - 1e-6 || box.max.z <= gutter.min.z + 1e-6 || box.min.z >= gutter.max.z - 1e-6, 'a stroke of paint over the gutter').toBe(true)
+    }
   }, 120000)
 })
