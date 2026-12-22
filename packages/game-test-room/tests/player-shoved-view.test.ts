@@ -17,7 +17,7 @@ const frames = (room: ReturnType<typeof makeRoom>, seconds: number, each?: () =>
   }
 }
 /** The most the view turned (degrees) from where it looked before the shove, over the shove's seconds. */
-const turnedBy = (mode: 'first' | 'third', view?: 'first' | 'always'): { readonly most: number; readonly moved: number } => {
+const turnedBy = (mode: 'first' | 'third', view?: 'first' | 'always' | 'none'): { readonly most: number; readonly moved: number } => {
   const room = makeRoom()
   room.setAvatar(fakeAvatar())
   room.setCameraMode(mode)
@@ -44,6 +44,12 @@ describe('the view of a shoved player', () => {
     console.log(`shoved: third person, the view turned up to ${third.most.toFixed(4)} degrees, the player carried ${(third.moved * 100).toFixed(1)} cm`)
     expect(third.most).toBeLessThan(0.01)
     expect(third.moved).toBeGreaterThan(0.015)
+  })
+
+  it('keeps a first-person view steady when a crowd bump only moves the player', () => {
+    const bump = turnedBy('first', 'none')
+    expect(bump.most).toBeLessThan(0.01)
+    expect(bump.moved).toBeGreaterThan(0.015)
   })
 
   it('snaps in the third person too when the shove asks for it (`view: always`)', () => {

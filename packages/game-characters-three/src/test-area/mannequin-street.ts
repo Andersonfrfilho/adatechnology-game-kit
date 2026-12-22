@@ -635,9 +635,9 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     if (mannequin) {
       mannequin.root.position.set(place[0], 0, place[1])
       mannequin.root.rotation.y = place[2]
-      mannequin.apply(walker.posed, inhaleAt(clock + walker.breath))
+      mannequin.apply(walker.posed, inhaleAt(clock + walker.breath), 0, 0, dt)
     }
-    if (walker.gpu && crowd) crowd.set(walker.gpu, walker.posed, walker.place)
+    if (walker.gpu && crowd) crowd.set(walker.gpu, walker.posed, walker.place, dt)
     if (mannequin || walker.gpu) drawn++
     // a body down takes the floor it is drawn on: the flow's walkers step round that (`lieAt`)
     if (walker.down && flow) flow.lieAt(agent.id, drawnFootprintOf(skeleton, walker.posed, walker.place, flow.numbers.lyingRadius))
