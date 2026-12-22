@@ -138,7 +138,8 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
         const found = pick([who.body], regions, max, PUNCH_OPENING + PUNCH_DRIFT / 3)
         if (found) region = found.region
         if (found?.inReach) {
-          inReach = true
+          // found only past the arm: thrown at it all the same, not promised
+          inReach = max === arm
           break
         }
       }
