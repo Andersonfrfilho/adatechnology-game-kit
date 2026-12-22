@@ -206,6 +206,8 @@ export type AvatarDownSource = (pose: Float64Array, dt: number) => {
   readonly lids: number
   /** The pelvis stays over the body's place whatever the clip does with it (a body lying down the player walks about: its place is the pelvis, the room walks it). */
   readonly pin?: boolean
+  /** Where the hips are drawn, given where the clip has them in the body's frame, from where they stand at rest, and the body's yaw (a rise that brings the body's place under them: `createRiseCarry`). */
+  readonly carry?: { hips(x: number, z: number, yaw: number): { readonly x: number; readonly z: number } } | null
 } | null
 
 /**
@@ -793,6 +795,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           }
           pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, x - posed.position[at]!, z - posed.position[at + 2]!)
         } else {
+          if (laid.carry) {
+            const restX = skeleton.reference[at]!
+            const restZ = skeleton.reference[at + 2]!
+            const hips = laid.carry.hips(posed.position[at]! - restX, posed.position[at + 2]! - restZ, mannequin.root.rotation.y)
+            pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, hips.x + restX - posed.position[at]!, hips.z + restZ - posed.position[at + 2]!)
+            // the pose the standing body goes on from has them there too
+            pose[0] = hips.x
+            pose[2] = hips.z
+          }
           unpinned.has = true
           unpinned.x = posed.position[at]!
           unpinned.z = posed.position[at + 2]!

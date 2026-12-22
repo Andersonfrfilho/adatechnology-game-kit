@@ -20,6 +20,8 @@ export type ThirdFreeView = {
   readonly crouching: boolean
   readonly armed: boolean
   turnBy(pitch: number, yaw: number): void
+  /** Moves the player over the floor (world metres), stopped by what is in the way; without it a body getting up keeps its place where it fell. */
+  moveBy?(dx: number, dz: number): void
   setBodyHeading(heading: (() => { readonly yaw: number; readonly free: boolean } | null) | null, only?: () => { readonly yaw: number; readonly free: boolean } | null): void
 }
 
@@ -33,6 +35,8 @@ export type ThirdFree = {
   step(dt: number, nearest: number, fighting?: boolean, held?: boolean, off?: boolean): void
   /** Brings the camera behind the body. False outside the third person. */
   recenter(): boolean
+  /** The body got up from the floor turned `heading` radians from where it faced: it faces there until the view or a key takes it. False outside the third person (the body follows the view). */
+  turned(heading: number): boolean
   readonly state: pure.FreeWalkState
   readonly recentering: boolean
 }
@@ -70,6 +74,12 @@ export const createThirdFree = (options: { readonly view: () => ThirdFreeView | 
       return recentre.active
     },
     recenter,
+    turned(by) {
+      const view = options.view()
+      if (view?.thirdPerson !== true || view.armed) return false
+      walk.turned(view.yaw, by)
+      return true
+    },
     attach() {
       const view = options.view()
       view?.setBodyHeading(heading)

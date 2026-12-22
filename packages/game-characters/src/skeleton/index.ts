@@ -48,7 +48,7 @@ export { FALL_OUTCOME_RULES, RISE_FORM_RULES, completeChanceOf, fallOutcomeOf, o
 export type { FallOutcome, FallOutcomeRequest, RiseBody, RiseForm } from './fall-outcome'
 export { FALL_ARMS, FALL_BOUNCE, FALL_OVERLAP, FALL_REBOUND, FALL_ROCK, FALL_ROCK_TIME, KNOCKOUT_TONE_LOSS, LIMP_ARMS_DROP, MOTION_GROUPS, createFallMotion, fallProgressBelow, fallSeedOf, motionGroupOf, motionGroupSlotsOf, toneAfterKnockout } from './fall-motion'
 export type { FallMotion, FallStyle, GroupTiming, MotionGroup, MotionWarp } from './fall-motion'
-export { RISE_DELAY, RISE_DELAY_RAMP, RISE_END_RAMP, RISE_FOURS_LEAD, RISE_FROM_CROUCH, RISE_HOLD_CARRY, RISE_LAST_PUSH, RISE_LEG_CARRY, RISE_SEAT_HEAD, RISE_SEAT_LEAD, RISE_SEAT_SPAN, createRiseMotion } from './rise-motion'
+export { RISE_DELAY, RISE_DELAY_RAMP, RISE_END_RAMP, RISE_FOURS_LEAD, RISE_FROM_CROUCH, RISE_HOLD_CARRY, RISE_LAST_PUSH, RISE_LEG_CARRY, RISE_ONSET, RISE_SEAT_HEAD, RISE_SEAT_LEAD, RISE_SEAT_SPAN, createRiseMotion } from './rise-motion'
 export type { RiseMotion } from './rise-motion'
 export { AFTER_GESTURES, AFTER_GESTURE_REACH, afterGestureAt, afterGestureWeightAt } from './after-bump'
 export type { AfterGesture, AfterGestureRules } from './after-bump'
