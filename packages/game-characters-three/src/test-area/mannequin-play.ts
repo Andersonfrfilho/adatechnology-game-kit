@@ -2455,8 +2455,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     held.clear()
     keptC = false
     // the clips of lying down, the crawl and getting up, solved off the frame (the crawl's cycle takes a while): the keys of C take no press before. With them the rises of its own hand
-    // (`fallClipIdsOf`: the tired ones): asked only at the push, a fall waited for them and gave up after 2 s
-    askFallClips(skeleton, () => undefined, () => undefined, [PRONE_CLIPS.crawl, ...(['l', 'r'] as const).map((side) => pure.ground.firmRiseIdOf(PRONE_CLIPS.rise, side)), ...playerRise.clipIds()], PRONE_PRESS_CLIPS)
+    // (`fallClipIdsOf`: its firm and tired ones, the get-up off the belly among them; the other hand's when it changes hands): asked only at the push, a fall waited for them and gave up after 2 s
+    askFallClips(skeleton, () => undefined, () => undefined, [PRONE_CLIPS.crawl, ...playerRise.clipIds()], PRONE_PRESS_CLIPS)
     playerVitals = createFightVitals()
     playerDown = null
     playerKnockedWay = null
@@ -2498,8 +2498,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     playerLead = lead
     lastKickKey = -10
     askPlayerClips?.()
-    // the rises of the other strong side are other clips (`fallClipIdsOf`): asked again
+    // the rises of the other strong side are other clips (`fallClipIdsOf`, the get-up of C among them): asked again
     playerFallAsked = false
+    askPlayerFall()
   }
 
   // ---- the mode --------------------------------------------------------------------------------------------------------------------------------------------------------
