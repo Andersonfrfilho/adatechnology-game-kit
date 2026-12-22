@@ -509,7 +509,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     } else if (walker.down) {
       // a fall: down at the plan's rate, the lie, the getting up; on its feet it stands where the getting up left it
       const down = walker.down
-      down.t += dt
+      // someone on top of it slides off first: the getting up waits (as the flow's own time does)
+      if (down.phase === 'fall' || !flow?.pinned(agent.id)) down.t += dt
       const fall = downClipOf(clips, down.plan.down)
       if (down.phase === 'fall' && down.t * down.plan.rate >= fall.animation.duration) {
         down.phase = 'lie'

@@ -228,9 +228,13 @@ const CORPSE_SPEED = 8
 /**
  * The body from outside thrown down over a body down is not lifted as that one gets up (2026-12-22: it rose to 1.7 m and stayed there): it slides off, at `TIP_SPEED` (m/s), to the nearest free floor,
  * and the box under it neither moves nor grows meanwhile. The floor is looked for again every `TIP_LOOK` seconds, in `TIP_WAYS` ways, `TIP_STRIDE` to `TIP_FAR` metres off. CHOSEN: slower than a
- * walk, off a body 0.36 m wide in under half a second.
+ * walk, off a body 0.36 m wide in under half a second. One that walks against it (the player running over the bodies) is thrown off harder by `TIP_HARDER` (m/s²), up to over its run (`TIP_FASTEST`);
+ * the body under it waits to get up meanwhile (`PedestrianFlow.pinned`), `TIP_WAIT` seconds a fall at most: nobody holds it down for good.
  */
 const TIP_SPEED = 1
+const TIP_HARDER = 6
+const TIP_FASTEST = 8
+const TIP_WAIT = 2
 const TIP_LOOK = 0.25
 const TIP_WAYS = 16
 const TIP_STRIDE = 0.15
@@ -459,6 +463,8 @@ export type PedestrianFlow = {
   footprintOf(id: number): LyingFootprint | null
   /** How high body `id` bars the way now (metres): its height on its feet, coming down with its fall and up with its getting up (the host's `LyingFootprint.height`, or by the time of its fall). */
   heightOf(id: number): number
+  /** Whether body `id`, down, has the body from outside on top of it and waits for it to slide off (up to two seconds a fall): its time down stands still, and a host that draws the fall holds the getting up there. */
+  pinned(id: number): boolean
   /** The flow's numbers (`PEDESTRIAN_DEFAULTS` with the options' over them): a host draws and lays its bodies by them (`lyingRadius`). */
   readonly numbers: PedestrianNumbers
   /** Milliseconds the flow spent inside the loop's last frame: its decisions and the engine moving its bodies (`moveCharacter`, the sweeps of each capsule). A measure, never an input. */
@@ -694,11 +700,14 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     corpses[i] = null
     setTipping(i, null)
   }
-  /** The body from outside on each body down it is sliding off (null: none), where their boxes stay meanwhile (`readPose`), the way it slides (world, m/s; 0 0 no floor is free) and the flow time it looks for it again. */
+  /** The body from outside on each body down it is sliding off (null: none), where their boxes stay meanwhile (`readPose`), the way it slides (world, unit; 0 0 no floor is free) and the flow time it looks for it again. */
   const tipping: (BodyId | null)[] = agents.map(() => null)
   const tipAt = new Float64Array(agents.length * 7)
   const tipWay: [number, number, number] = [0, 0, 0]
   let tipLook = 0
+  /** Seconds each body has had someone sliding off it in this fall. */
+  const tipFor = new Float64Array(agents.length)
+  const pinned = (i: number): boolean => (tipping[i] ?? null) !== null && tipFor[i]! < TIP_WAIT
   const found: BodyId[] = []
   /** The way to the nearest free floor from (x, z), over what is `top` high, into `tipWay`. */
   const wayOff = (x: number, z: number, top: number): void => {
@@ -714,8 +723,8 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         if (world.overlapSphere([px, top + TIP_REACH + TIP_FIT, pz], TIP_PASS, found, { layers: TIP_SOLID }) > 0) break
         if (world.overlapSphere([px, floor + TIP_REACH + TIP_FIT, pz], TIP_FIT, found, { layers: TIP_SOLID }) > 0) continue
         nearest = d
-        tipWay[0] = dx * TIP_SPEED
-        tipWay[2] = dz * TIP_SPEED
+        tipWay[0] = dx
+        tipWay[2] = dz
       }
     }
   }
@@ -790,6 +799,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       downAt[i] = footprint
       if (!footprint) {
         dropCorpse(i)
+        tipFor[i] = 0
         for (const id of crossed[i]!.splice(0)) meetAgain(i, id)
         if (agents[i]!.state !== 'fall') risen[i] = 0
         continue
@@ -799,7 +809,10 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       // its capsule goes low as the box takes its place (after it, the box would be in the capsule's way)
       if (!setLow(i, true)) continue
       setTipping(i, tips(i, footprint))
-      if (tipping[i] !== null) continue
+      if (tipping[i] !== null) {
+        tipFor[i] = tipFor[i]! + flowStep
+        continue
+      }
       followEnds(i, footprint)
       corpsePlace(i)
       if (Math.abs(place.half - corpseHalf[i]!) * 2 > CORPSE_TOLERANCE || Math.abs(place.height - corpseHeight[i]!) > CORPSE_TOLERANCE) dropCorpse(i)
@@ -1003,7 +1016,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       }
       agent.distracted = Math.max(0, agent.distracted - dt)
       if (agent.after && (agent.after.t += dt) >= agent.after.seconds) agent.after = null
-      if (agent.state !== 'walking') {
+      if (agent.state !== 'walking' && !pinned(agent.id)) {
         agent.held += dt
         agent.hold -= dt
         const reactionEnd = agent.reaction?.stagger?.seconds ?? (agent.state === 'fall' ? agent.held + agent.hold - stopAfter(agent) : 0)
@@ -1379,7 +1392,8 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
           if (tipping[i] === null || body === null || body === undefined) continue
           const at = i * 7
           world.setPose(body, [tipAt[at]!, tipAt[at + 1]!, tipAt[at + 2]!], [tipAt[at + 3]!, tipAt[at + 4]!, tipAt[at + 5]!, tipAt[at + 6]!], true)
-          world.setVelocity(body, tipWay, NO_SPIN)
+          const speed = Math.min(TIP_FASTEST, TIP_SPEED + TIP_HARDER * tipFor[i]!)
+          world.setVelocity(body, [tipWay[0] * speed, 0, tipWay[2] * speed], NO_SPIN)
         }
       },
     },
@@ -1503,6 +1517,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     },
     footprintOf,
     heightOf,
+    pinned,
     numbers: N,
     dispose() {
       removeTips()

@@ -47,7 +47,8 @@ describe('the player down over a body that gets up', () => {
     let down = -1
     loop.add({ beforeStep: (h: number) => world.moveCharacter(me, 0, down >= 0 ? 0 : speed, h) }, 'actors')
     const track = createImpactTracker()
-    let landed = 0
+    /** The highest (m) it rested on something once down: over the floor, it was on a body. */
+    let rested = 0
     let highest = 0
     let offAt = 0
     let inside = 0
@@ -65,8 +66,8 @@ describe('the player down over a body that gets up', () => {
         walkerHighest = Math.max(walkerHighest, feet[1]!)
       }
       const since = (f - down) * frame
+      if (down >= 0 && world.characterSupported(me)) rested = Math.max(rested, at[1]!)
       if (down < 0 || since < LANDING) continue
-      if (landed === 0) landed = at[1]!
       highest = Math.max(highest, at[1]!)
       if (at[1]! > OFF) offAt = since
       for (const agent of flow.agents) {
@@ -78,12 +79,12 @@ describe('the player down over a body that gets up', () => {
       }
     }
     const still = flow.agents.filter((agent) => agent.state === 'fall' && agent.held > 6).length
-    console.log(`pedestrian-under-player: seed ${seed}, ${speed} m/s, ${frame.toFixed(3)} s: at ${landed.toFixed(2)} m after ${LANDING} s, at most ${highest.toFixed(2)} m, on the floor after ${offAt.toFixed(1)} s, ${inside} frames inside a body, walkers at most ${walkerHighest.toFixed(2)} m, ${still} still down`)
+    console.log(`pedestrian-under-player: seed ${seed}, ${speed} m/s, ${frame.toFixed(3)} s: rested at ${rested.toFixed(2)} m, at most ${highest.toFixed(2)} m, on the floor after ${offAt.toFixed(1)} s, ${inside} frames inside a body, walkers at most ${walkerHighest.toFixed(2)} m, ${still} still down`)
     flow.dispose()
     world.dispose()
     expect(down).toBeGreaterThanOrEqual(0)
     // it did fall over someone: the case is the one it is about
-    expect(landed).toBeGreaterThan(0.2)
+    expect(rested).toBeGreaterThan(0.2)
     expect(highest).toBeLessThan(0.6)
     expect(offAt).toBeLessThan(4)
     expect(inside).toBe(0)

@@ -30,23 +30,35 @@ const gapToDrawn = (floor: Floor | null, x: number, z: number, height: number, a
   return least
 }
 
+/** One for every case: solving the clips of a body is 15 s, a case 1 s; the clips are the same whoever asks. */
+const skeletons = new Map<string, pure.Skeleton>()
+
 describe('the pressed crowd of the room', () => {
+  // the last two: at which bump the player is thrown down (0: never), and the seed
   it.each([
-    ['walking', 1.6, 1 / 60, false],
-    ['running', 5, 1 / 60, false],
+    ['walking', 1.6, 1 / 60, 0, 1],
+    ['running', 5, 1 / 60, 0, 1],
     // ten frames a second (a machine under load): the engine went six steps before the drawing answered for a fall, and the player stood in the body for a second
-    ['running, slow frames', 4.4, 0.1, false],
+    ['running, slow frames', 4.4, 0.1, 0, 1],
     // thrown down at its first bump, among bodies falling back over it: it lay in the legs of one for as long as that lay there (39 frames), the box of it having leapt over the player
-    ['running and thrown down', 4.4, 1 / 60, true],
-    ['running and thrown down, slow frames', 4.4, 1 / 15, true],
-  ] as const)('lets nobody through a drawn body: the player jumps into it %s', async (name, speed, frame, falls) => {
-    const skeletons = new Map<string, pure.Skeleton>()
+    ['running and thrown down', 4.4, 1 / 60, 1, 1],
+    ['running and thrown down, slow frames', 4.4, 1 / 15, 1, 1],
+    ['running and thrown down, twenty frames a second', 4.4, 0.05, 1, 1],
+    // thrown down at its fourth bump, on top of the ones already down: as they got up it went up with them to 1.75 m and stayed there
+    ['running and thrown down on the fallen', 5, 1 / 60, 4, 1],
+    ['running and thrown down on the fallen, twenty frames a second', 5, 0.05, 4, 3],
+  ] as const)('lets nobody through a drawn body: the player jumps into it %s', async (name, speed, frame, thrownAt, seed) => {
+    const falls = thrownAt > 0
+    let bumps = 0
     const world = (await createJoltEngine()).createWorld(KIT_WORLD)
     world.createBody({ shape: { kind: 'box', half: [60, 0.5, 60] }, motion: 'static', position: [0, -0.5, 0], user: -1 })
     const loop = createPhysicsLoop(world)
     const at = new Float64Array(3)
     let playing = false
     let down = false
+    /** How high the player's feet get once down for a second (m): the bodies under it get up, it does not go up with them. */
+    let high = 0
+    let downFor = 0
     let thrown = (): void => undefined
     const track = createImpactTracker()
     const street = createMannequinStreet({
@@ -73,7 +85,7 @@ describe('the pressed crowd of the room', () => {
       kinds: [STREET_KINDS[0]!],
     })
     await street.warm()
-    street.start(36, { seed: 1, centre: [0, 0], drawing: 'gpu', pressed: true })
+    street.start(36, { seed, centre: [0, 0], drawing: 'gpu', pressed: true })
     while (street.stats.built < 36 || street.stats.clipsDone < street.stats.clipsAsked) {
       await new Promise((resolve) => setTimeout(resolve, 5))
       loop.step(1 / 60)
@@ -82,7 +94,7 @@ describe('the pressed crowd of the room', () => {
     const me = world.createCharacter({ position: [0.1, 0, -3.2], radius: 0.3, halfHeight: 0.6, mass: 75, strength: 400, stepHeight: 0.4, shadow: 'agent' })
     loop.add({ beforeStep: (h: number) => world.moveCharacter(me, 0, down ? 0 : speed, h) }, 'actors')
     // the room's player down: it lies where it fell, its capsule a third as high (`createWalker`, prone)
-    if (falls) thrown = () => void (down ||= world.setCharacterShape(me, { radius: 0.2, halfHeight: 0.1 }))
+    if (falls) thrown = () => void (++bumps >= thrownAt && (down ||= world.setCharacterShape(me, { radius: 0.2, halfHeight: 0.1 })))
     world.readCharacter(me, at, 0)
     playing = true
     let jumps = 0
@@ -96,6 +108,8 @@ describe('the pressed crowd of the room', () => {
       }
       loop.step(frame)
       world.readCharacter(me, at, 0)
+      if (down) downFor += frame
+      if (downFor > 1) high = Math.max(high, at[1]!)
       track.step(at[0]!, at[2]!, frame)
       street.step(frame)
       for (const agent of street.flow!.agents) {
@@ -111,12 +125,15 @@ describe('the pressed crowd of the room', () => {
       }
     }
     const felled = street.stats.flow!.falls
-    console.log(`street-jump: ${name}: ${jumps} jumps, ${felled} falls, player to z ${at[2]!.toFixed(2)}, ${inside} frames inside a drawn body ${first}`)
+    console.log(`street-jump: ${name}: ${jumps} jumps, ${felled} falls, player to z ${at[2]!.toFixed(2)}, ${high.toFixed(2)} m high while down, ${inside} frames inside a drawn body ${first}`)
     street.stop()
     world.dispose()
-    if (falls) expect(down).toBe(true)
-    else expect(jumps).toBeGreaterThan(0)
+    if (falls) {
+      expect(down).toBe(true)
+      expect(high).toBeLessThan(0.6)
+      expect(at[1]).toBeLessThan(0.05)
+    } else expect(jumps).toBeGreaterThan(0)
     expect(felled).toBeGreaterThan(0)
     expect(inside).toBe(0)
-  }, 240_000)
+  }, 120_000)
 })

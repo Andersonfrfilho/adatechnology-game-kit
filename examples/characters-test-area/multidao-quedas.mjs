@@ -8,7 +8,8 @@
 //   jump:    the player running and jumping into the pressed crowd, from the side: the frames its axis is inside a drawn body;
 //   surprise: "cai se pego de surpresa": the player running backwards (Shift+S facing away) into a walker falls, running at it head on (Shift+W) it stumbles; first and third person, and the rate;
 //   avatarRise: the player getting up after a fall, its pelvis as drawn frame by frame (no slide back to where it fell: the most a frame and a second later, cm).
-// Prints go to .omc/multidao-quedas/shots (or MULTIDAO_OUT/shots), the numbers to shots/index.json. Phases: MULTIDAO_PHASES=measure,player,lying,rise,turn,jump,surprise,avatarRise (default all).
+//   under:   the player jumps on a walker lying down and is thrown down there as that one starts to get up: it slides off to the floor, it is not taken up (its height, m), first and third person.
+// Prints go to .omc/multidao-quedas/shots (or MULTIDAO_OUT/shots), the numbers to shots/index.json. Phases: MULTIDAO_PHASES=measure,player,lying,rise,turn,jump,surprise,avatarRise,under (default all).
 // Run: node build.mjs && node multidao-quedas.mjs. File:// with the network blocked.
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -21,7 +22,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const page = join(here, 'dist/sala-personagens.html')
 const root = process.env.MULTIDAO_OUT ?? join(here, '../../.omc/multidao-quedas')
 const out = join(root, 'shots')
-const phases = new Set((process.env.MULTIDAO_PHASES ?? 'measure,player,lying,rise,turn,jump,surprise,avatarRise').split(','))
+const phases = new Set((process.env.MULTIDAO_PHASES ?? 'measure,player,lying,rise,turn,jump,surprise,avatarRise,under').split(','))
 if (!existsSync(page)) {
   console.log('multidao-quedas: no room page (build examples/test-room and run node build.mjs): skipped')
   process.exit(0)
@@ -605,6 +606,90 @@ try {
     await shot('05-jogador-levanta-no-lugar.png', 'the player up again where it got up (no slide back)', rise)
     await clearDebug()
     await resume()
+  }
+
+  if (phases.has('under')) {
+    // ---- the player down on top of a walker getting up: it slides off to the side and ends on the floor; the walker gets up
+    /** @type {Record<string, any>} */
+    const under = {}
+    for (const mode of /** @type {const} */ (['third', 'first'])) {
+      const tag = mode === 'first' ? '1a' : '3a'
+      // the play mode afresh: a player thrown down before stays lying until it is told to get up
+      await run(async () => {
+        const play = /** @type {any} */ (window).__mannequin.play
+        play.exit()
+        play.enter(undefined, { crowd: false })
+        await play.ready()
+      })
+      await camera(mode)
+      await street(1, CENTRE, 4, 5)
+      await run(() => {
+        const w = /** @type {any} */ (window)
+        const s = w.__mannequin.street
+        const start = w.__testRoom.playerPosition[1]
+        Object.assign(s.flow.agents[0], { vx: 0, vz: 0, cruise: 0, distracted: 1000, nextRoll: 1000 })
+        s.flow.strike(0, { away: [1, 0], fell: true })
+        w.__under = { on: -1, thrown: -1, highest: 0, late: 0, floorAt: null, feet: 0, down: null, up: false }
+        const u = w.__under
+        const go = () => {
+          if (!s.active) return
+          requestAnimationFrame(go)
+          const p = w.__testRoom.playerPosition
+          const time = s.flow.time
+          const one = s.walker(0)
+          const mid = one.pelvis
+          u.feet = +(p[1] - start).toFixed(3)
+          u.down = one.down
+          if (u.on < 0 && !w.__testRoom.paused) {
+            w.__testRoom.look([p[0], p[1], p[2]], [mid[0], p[1] - 0.6, mid[2]])
+            if (Math.hypot(mid[0] - p[0], mid[2] - p[2]) < 0.3 && u.feet > 0.15) u.on = time
+          }
+          if (u.on >= 0 && u.thrown < 0 && one.down?.endsWith(':rise')) {
+            const yaw = w.__testRoom.avatar.root.rotation.y
+            u.kind = w.__mannequin.play.pushPlayer({ away: [-Math.sin(yaw), -Math.cos(yaw)], energy: 0.9, cause: 'bump', spin: 0, balance: { base: 'one-leg', tiredness: 0 }, give: 1 })
+            u.thrown = time
+            u.thrownFrom = u.feet
+          }
+          if (u.thrown < 0) return
+          u.highest = Math.max(u.highest, u.feet)
+          if (time > u.thrown + 1) u.late = Math.max(u.late, u.feet)
+          if (u.feet > 0.03) u.floorAt = null
+          else u.floorAt ??= +(time - u.thrown).toFixed(2)
+          if (!one.down) u.up = true
+        }
+        go()
+      })
+      await resume()
+      await tab.waitForFunction(() => /** @type {any} */ (window).__under.down?.endsWith(':lie'), null, { timeout: 60000, polling: 'raf' })
+      await tab.keyboard.down('KeyW')
+      await tab.waitForFunction(() => { const w = /** @type {any} */ (window); const p = w.__testRoom.playerPosition; const m = w.__mannequin.street.walker(0).pelvis; return Math.hypot(m[0] - p[0], m[2] - p[2]) < 1.3 }, null, { timeout: 60000, polling: 'raf' })
+      await tab.keyboard.down('Space')
+      await tab.waitForFunction(() => { const u = /** @type {any} */ (window).__under; return u.on >= 0 || u.down === null }, null, { timeout: 60000, polling: 'raf' })
+      await tab.keyboard.up('Space')
+      await tab.keyboard.up('KeyW')
+      await tab.waitForFunction(() => { const u = /** @type {any} */ (window).__under; return u.thrown >= 0 || u.down === null }, null, { timeout: 60000, polling: 'raf' })
+      for (let k = 1; k <= 5; k++) {
+        if (k > 1) await streetTime(k === 5 ? 2 : 0.45)
+        await pause()
+        const numbers = await run(() => ({ .../** @type {any} */ (window).__under }))
+        if (mode === 'first') await frames()
+        else {
+          const [x, , z] = (await walker(0)).pelvis
+          await debugCamera([x + 2.6, 1.5, z - 2.4], [x, 0.4, z])
+        }
+        await shot(`08-em-cima-${tag}-${k}.png`, `the player thrown down on top of a walker getting up, ${mode} person (${k})`, numbers)
+        await clearDebug()
+        await resume()
+      }
+      await tab.waitForFunction(() => /** @type {any} */ (window).__under.up, null, { timeout: 60000, polling: 'raf' }).catch(() => undefined)
+      const seen = await run(() => ({ .../** @type {any} */ (window).__under }))
+      under[tag] = seen
+      console.log(`multidao-quedas: under ${tag} ${JSON.stringify(seen)}`)
+      await run(() => /** @type {any} */ (window).__mannequin.street.stop())
+      if (seen.thrown < 0) throw new Error(`under ${tag}: the player never lay on the body: nothing was measured`)
+      if (seen.late > 0.6 || seen.floorAt === null || !seen.up) throw new Error(`under ${tag}: taken up with the body, or one of them never got off (${JSON.stringify(seen)})`)
+    }
+    report.under = under
   }
 
   if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)
