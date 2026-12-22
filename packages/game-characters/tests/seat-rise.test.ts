@@ -128,6 +128,8 @@ describe('up from the seat: no turn onto a side', () => {
       expect(handDown(f, other), `${id} at ${f.t.toFixed(2)} s: the ${other} hand on the floor`).toBe(true)
       expect(handDown(f, strong), `${id} at ${f.t.toFixed(2)} s: the ${strong} hand off the floor`).toBe(false)
     }
+    // the strong heel drawn in along the floor, not lifted through the air (straight from the long leg it went 15 cm up)
+    for (const f of frames.filter((g) => g.t <= first.t)) expect(Math.min(f.height(`heel${strong}`), f.height(`ball${strong}`)), `${id} at ${f.t.toFixed(2)} s: the ${strong} foot off the floor`).toBeLessThan(0.04)
     // then the other knee comes up and the strong hand goes down: both hands on the floor before the buttocks leave it
     const both = frames.find((f) => f.t > second.t && handDown(f, strong) && handDown(f, other))
     expect(both, `${id}: both hands down after the second knee`).toBeDefined()

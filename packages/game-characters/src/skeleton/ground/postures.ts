@@ -117,6 +117,10 @@ export type GroundPostureId =
   | 'hip_side_l'
   | 'hip_side_r'
   | 'roll_side_r'
+  | 'prone_knee_l'
+  | 'prone_knee_r'
+  | 'seat_slide_r'
+  | 'seat_slide_l'
   | 'seat_bend_r'
   | 'seat_bend_l'
   | 'seat_knees_r'
@@ -671,6 +675,18 @@ const SEAT_BEND: readonly Spec[] = [
     touch: ['buttockL', 'buttockR', 'heelR', 'ballR', ['heelL', 'shankL'], ['handL', 'fingersL']],
   },
 ]
+/** On the way to `seat_bend`: the right heel drawn in along the floor, the knee half up (straight from the long leg to the knee up the foot went 15 cm up in the air). */
+const SEAT_SLIDE: readonly Spec[] = [
+  {
+    ...SEAT_BEND[0]!,
+    // the right hand low on the thigh on its way to the knee (from behind the hip to the knee it went over the shoulder)
+    angles: { ...SEAT_BEND[0]!.angles, 'hipR.flexion': 80, 'kneeR.flexion': 55, 'ankleR.dorsiflexion': -15, 'shoulderR.flexion': 10, 'shoulderR.abduction': 12, 'elbowR.flexion': 20 },
+    free: ['pelvis.flexion', 'hipL.flexion', 'hipR.flexion', 'kneeR.flexion', ...SEAT_ARM_FREE_L, 'root.x', 'root.z'],
+    // the trunk leaning back as in the seat and the knee up (free, it sat up 32 degrees and dropped back in the next step)
+    bounds: { 'pelvis.flexion': [-28, -10] },
+    touch: ['buttockL', 'buttockR', 'heelR', ['heelL', 'shankL'], ['handL', 'fingersL']],
+  },
+]
 /** Both knees up, both feet flat side by side, both hands down beside the hips. */
 const SEAT_KNEES: readonly Spec[] = [
   {
@@ -759,6 +775,8 @@ const seatRise = (hip: number, knee: number, lean: number): readonly Spec[] => [
 const SEAT_RISE = seatRise(70, 70, 30)
 const SEAT_SAG = seatRise(90, 95, 35)
 const SEAT_RISE_POSTURES = {
+  seat_slide_r: (): readonly Spec[] => SEAT_SLIDE,
+  seat_slide_l: (): readonly Spec[] => mirrored(SEAT_SLIDE),
   seat_bend_r: (): readonly Spec[] => SEAT_BEND,
   seat_bend_l: (): readonly Spec[] => mirrored(SEAT_BEND),
   seat_knees_r: (): readonly Spec[] => SEAT_KNEES,
@@ -776,6 +794,24 @@ const SEAT_RISE_POSTURES = {
   seat_sag_r: (): readonly Spec[] => SEAT_SAG,
   seat_sag_l: (): readonly Spec[] => mirrored(SEAT_SAG),
 } as const
+
+/**
+ * Up off the belly one leg first (owner, 2026-12-22: "a subida quando cai de frente aconteceu, mas não com uma perna dobrando primeiro que a outra — as duas juntas"): the hands push the chest up,
+ * the left knee comes up under the left hip, the right leg still long behind on its toes (`prone_knee_l`; `_r` the mirror); the other knee comes beside it into the hands and knees after.
+ * Declared angles (no source gives them), solved to the floor for each body.
+ */
+const PRONE_KNEE: readonly Spec[] = [
+  {
+    angles: {
+      'pelvis.flexion': 75, 'hipL.flexion': 85, 'kneeL.flexion': 95, 'ankleL.dorsiflexion': -35, 'hipR.flexion': 10, 'kneeR.flexion': 10, 'ankleR.dorsiflexion': -30, 'toesR.extension': 40,
+      'lumbar.flexion': -5, 'thoracic.flexion': -9, ...HEAD_AHEAD, ...ARMS_DOWN,
+    },
+    free: ['pelvis.flexion', 'pelvis.lateralFlexion', 'lumbar.flexion', 'hipL.flexion', 'kneeL.flexion', 'hipR.flexion', 'kneeR.flexion', 'ankleR.dorsiflexion', 'toesR.extension', ...ARM_FREE, 'root.x', 'root.z'],
+    touch: [...FLAT_HANDS, ['kneeL'], ['toesR', 'ballR']],
+    bounds: { ...WRIST_BOUNDS, 'pelvis.lateralFlexion': [-20, 20], 'kneeR.flexion': [0, 25], 'hipL.flexion': [70, 100] },
+    balance: true,
+  },
+]
 
 /** The postures, each a function of the body (none needs more than the measures today; the strategies of the clips do). */
 export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures) => readonly Spec[]>> = {
@@ -1036,6 +1072,8 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   ...SWEEP_POSTURES,
   ...SHOVE_POSTURES,
   ...SEAT_RISE_POSTURES,
+  prone_knee_l: (): readonly Spec[] => PRONE_KNEE,
+  prone_knee_r: (): readonly Spec[] => mirrored(PRONE_KNEE),
   sit_long: (): readonly Spec[] => [
     {
       angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 10, 'shoulder.flexion': -10, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 74, 'wrist.flexion': -60, 'neck.flexion': 10 },

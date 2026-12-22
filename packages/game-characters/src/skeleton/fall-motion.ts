@@ -390,7 +390,7 @@ export const RISE_LAST_PUSH: Readonly<Record<MotionGroup, readonly [number, numb
 export const RISE_FROM_CROUCH: Readonly<Record<MotionGroup, readonly [number, number]>> = { legs: [0, 0.8], pelvis: [0.1, 0.9], trunk: [0.2, 1], head: [0.3, 1], arms: [0.3, 1] }
 /** A step whose two ends both have the hands on the floor keeps the arms and the trunk with the hip (the hands stay where they are); only the head comes after. */
 export const RISE_HANDS_DOWN: Readonly<Record<MotionGroup, readonly [number, number]>> = { legs: [0, 1], pelvis: [0, 1], trunk: [0, 1], head: [0.1, 1], arms: [0, 1] }
-const HANDS_DOWN: ReadonlySet<GroundPostureId> = new Set<GroundPostureId>(['prone_rest', 'all_fours', 'plank', 'shove_seat_hands', 'shove_prop_l', 'shove_prop_r', 'seat_bend_r', 'seat_bend_l', 'seat_knees_r', 'seat_knees_l', 'seat_lift_r', 'seat_lift_l', 'seat_step_r', 'seat_step_l'])
+const HANDS_DOWN: ReadonlySet<GroundPostureId> = new Set<GroundPostureId>(['prone_rest', 'all_fours', 'plank', 'shove_seat_hands', 'shove_prop_l', 'shove_prop_r', 'prone_knee_l', 'prone_knee_r', 'seat_slide_r', 'seat_slide_l', 'seat_bend_r', 'seat_bend_l', 'seat_knees_r', 'seat_knees_l', 'seat_lift_r', 'seat_lift_l', 'seat_step_r', 'seat_step_l'])
 
 /** A rise as a body plays it: the pose at a time of the clip (its own pace) with the groups in sequence, and the time to place the frame at. */
 export type RiseMotion = { readonly duration: number; sample(t: number, pose: Float64Array): number }
