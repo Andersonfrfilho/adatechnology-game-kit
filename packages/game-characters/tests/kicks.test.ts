@@ -166,7 +166,8 @@ describe('kick clips held to the motion capture', () => {
   }, 120000)
 
   it('names the clips of both guards and both legs, and reads them back', () => {
-    expect(pure.KICK_CLIPS).toHaveLength(16)
+    // six kinds (the four of the fight, the low kick and the stomp at a body on the floor), both legs, both guards
+    expect(pure.KICK_CLIPS).toHaveLength(24)
     expect(pure.kickClipId('round', 'R')).toBe('kick_round_R')
     expect(pure.kickClipId('front', 'L', 'R')).toBe('kick_front_L_southpaw')
     expect(pure.kickOfClip('kick_side_L_southpaw')).toEqual({ kind: 'side', side: 'L', lead: 'R' })
