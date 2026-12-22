@@ -116,6 +116,26 @@ describe('the skeleton’s solves in a worker (CLAUDE.md §14)', () => {
     expect(pure.solveStagedKeys({ interaction: { kind: 'catalogue', id: 'conversation' }, measures: [MAN, OLD], distance: { meanOf: refs, measures: [MAN, OLD] } }).distance).toBe(pure.meanDistanceOf({ meanOf: refs, measures: [MAN, OLD] }))
   }, 60000)
 
+  it('reads the joint reach of a body in a worker_threads worker to the same bytes as on the main thread, and as the body reads it itself', async () => {
+    const samples: pure.JointReachJob[] = [{ measures: MAN }, { measures: WOMAN }]
+    const report = await checkTaskKind(pure.jointReachKind, samples, [nodeSpawn(WORKER)])
+    expect(report.problems).toEqual([])
+    expect(pure.solveJointReach(samples[1]!)).toBe(pure.jointReachOf(pure.buildSkeleton(WOMAN)))
+    // a body at rest holds no more than the animations ever take it to
+    const reach = pure.solveJointReach(samples[0]!)
+    const rest = pure.restReachOf(pure.buildSkeleton(MAN))
+    expect(rest).toBeGreaterThan(0.1)
+    expect(rest).toBeLessThanOrEqual(reach)
+    // the provisional reach (what the row is spaced by until the answer comes) covers it, without much to spare, from a small child to past the tallest adult
+    for (const [stature, age] of [[0.9, 3], [1.1, 6], [1.76, 30], [2.1, 30]] as const) {
+      const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf({ stature, sex: 'male', age, build: 1, muscularity: 'medium' }))
+      const over = pure.provisionalReachOf(skeleton) / pure.jointReachOf(skeleton)
+      expect(over).toBeGreaterThanOrEqual(1)
+      expect(over).toBeLessThan(1.05)
+    }
+    expect(pure.jointReachKind).toMatchObject({ id: WORKER_KIND_ID.CHARACTER_JOINT_REACH, ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_JOINT_REACH], lane: 'build', late: 'keep-waiting' })
+  }, 240000)
+
   it('are kinds of the build lane that keep waiting, with the schedule of the kit', () => {
     expect(pure.groundKeysKind).toMatchObject({ id: WORKER_KIND_ID.CHARACTER_GROUND_KEYS, ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_GROUND_KEYS], lane: 'build', late: 'keep-waiting' })
     expect(pure.stageInteractionKind).toMatchObject({ id: WORKER_KIND_ID.CHARACTER_STAGE_INTERACTION, ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_STAGE_INTERACTION], lane: 'build', late: 'keep-waiting' })

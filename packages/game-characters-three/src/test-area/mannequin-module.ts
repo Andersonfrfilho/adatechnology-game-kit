@@ -1,3 +1,4 @@
+import { softTissueGait } from '../mannequin/soft-tissue'
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
@@ -13,7 +14,7 @@ import { HRA_ANATOMY_CREDIT } from '../mannequin/anatomy/credits'
 import { ANATOMY_CREDITS, BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
 import { ASSISTED_ACTIONS, ASSISTED_PREFIX, ASSISTED_SWAP, assistedDistanceRefs, assistedPhaseOf } from './assisted'
-import { groundSweepOf, jointReachOf, rowCentres } from './mannequin-layout'
+import { groundSweepOf, knownReachOf, reachOf, rowCentres, seedReach } from './mannequin-layout'
 import { createOffFrame } from '../runtime/off-frame'
 import { createMannequinPlay, PLAY_BOUT } from './mannequin-play'
 import type { MannequinPlay, MannequinPlayerSlot } from './mannequin-play'
@@ -167,7 +168,7 @@ export type MannequinTestModule = TestableModule & {
    */
   checkGrid(ids?: readonly string[]): Promise<readonly pure.interaction.InteractionReport[]>
   /**
-   * Resolves when nothing the area asked for is still being solved: the keys of the ground clip picked (`select`) for every body, and the staging of the interaction or action
+   * Resolves when nothing the area asked for is still being solved: the joint reach of the row (asked when the row is laid; `play.ready()` does not wait for it), the keys of the ground clip picked (`select`) for every body, and the staging of the interaction or action
    * picked (`selectInteraction`, `act`). Those are solved off the frame (the page's worker coordinator, or one job per macrotask without one): until they come the bodies stand at
    * rest and the status line says how many are ready. A check that reads the keys or the pair right after picking awaits it first.
    */
@@ -219,7 +220,7 @@ export const clearMannequinSkeletons = (): number => {
 export function createMannequinTestModule(options: MannequinTestOptions = {}): MannequinTestModule {
   let MANNEQUIN_ROW = mannequinRowOf(options.child)
   const text = TEXT[(options.locale ?? 'pt-BR') as keyof typeof TEXT] ?? TEXT['pt-BR']
-  const chest = { female: 'auto' as ChestProfile | 'auto', male: 'auto' as ChestProfile | 'auto', spacing: 0, volume: 1, motion: 1, glutes: 1 }
+  const chest = { female: 'auto' as ChestProfile | 'auto', male: 'auto' as ChestProfile | 'auto', spacing: 0, lowerCurve: 1, volume: 1, motion: 1, glutes: 1 }
   let intimateParts = true
   const settings = { skill: pure.DEFAULT_SKILL as pure.SkillLevel, sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: BODY_LEVELS.length - 1, group: 'current' as MannequinBodyGroup, speed: 1, time: 0, paused: false, weapon: '', hands: 2 as 1 | 2, handed: 'R' as 'R' | 'L', blow: '' }
   let host: ModuleHost | null = null
@@ -330,6 +331,44 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       )
     }
     return missing
+  }
+  /** The reach has an off-frame count of its own: `ready()` waits for it, the play mode (`play.ready()`) does not. */
+  const reachFrame = createOffFrame(() => host?.workers, 'mannequin area')
+  /** The row bodies whose joint reach is asked for and not back yet. */
+  const reachAsked = new WeakSet<pure.Skeleton>()
+  /** The joint reach of each row body that lacks it asked for off the frame (once each); the row is laid again once all are back (`reachArrived`). */
+  const askReach = (): void => {
+    for (const skeleton of new Set(rowSkeletons)) {
+      if (knownReachOf(skeleton) !== undefined || reachAsked.has(skeleton)) continue
+      reachAsked.add(skeleton)
+      reachFrame.solve(
+        pure.jointReachKind,
+        { measures: skeleton.measures },
+        () => reachOf(skeleton),
+        () => rowSkeletons.includes(skeleton),
+        (out) => {
+          seedReach(skeleton, out)
+          reachArrived()
+        },
+        () => reachAsked.delete(skeleton),
+      )
+    }
+  }
+  /**
+   * A body's joint reach came back: once every row body has its own, the row and what stands in front of it are laid again by them, in one move (the keys of the clip playing
+   * keep their travel). Until then the row keeps the provisional reaches.
+   */
+  const reachArrived = (): void => {
+    if (rowSkeletons.length === 0 || rowSkeletons.some((skeleton) => knownReachOf(skeleton) === undefined)) return
+    const joints = rowSkeletons.map((skeleton) => knownReachOf(skeleton)!)
+    if (joints.every((joint, i) => joint === rowJoints[i])) return
+    rowJoints = joints
+    reserveRow()
+    // with a pair on the stage the label is the pair's: only the pair and its label move with the row
+    if (!pairMode) return placeStage()
+    if (stage) stage.root.position.z = stageZOf()
+    if (pair) pair.group.position.z = stageZOf()
+    if (label) label.position.z = stageZOf()
   }
   /** What the status line says while something is solved (`preparando 3/10`), '' with nothing pending. */
   let preparing = ''
@@ -542,14 +581,18 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     reserveRow()
     groundStatus()
   }
+  /** The stage body, its label and the obstacle placed in front of the row. */
+  const placeStage = (): void => {
+    if (stage) stage.root.position.z = stageZOf()
+    if (stageSkeleton) label?.position.set(0, stageSkeleton.measures.stature + 0.3, stageZOf())
+    obstacle?.place(stageZOf(), yaw)
+  }
   /** A body's keys came back: the row plays once every row body has them (laid again by the clip's travel, the stage in front of it), the stage body once it has its own. */
   const groundArrived = (): void => {
     if (!shown || pairMode) return
     if (rowPending && askGround(rowSkeletons, settings.sequence) === 0) {
       compileRow()
-      if (stage) stage.root.position.z = stageZOf()
-      if (stageSkeleton) label?.position.set(0, stageSkeleton.measures.stature + 0.3, stageZOf())
-      obstacle?.place(stageZOf(), yaw)
+      placeStage()
     }
     if (!compiled && stage) compileStage()
     groundStatus()
@@ -570,8 +613,11 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       rowLabels[i]!.position.x = rowX[i]!
     })
     if (host && board) {
+      // the new board stays as the old one was: the play mode keeps it put away
+      const { visible } = board
       removeBoard(host.scene as THREE_NS.Object3D)
       buildBoard(host.THREE as Three, host.scene as THREE_NS.Object3D)
+      board!.visible = visible
     }
   }
   const removeBoard = (scene: THREE_NS.Object3D): void => {
@@ -648,16 +694,16 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     })
     // how far each body goes from its axis in any sequence: the joints' reach over the sequences, plus the skin, read on the drawn body at rest (its box beyond its joints at rest)
     const box = new THREE.Box3()
-    rowJoints = rowSkeletons.map((skeleton) => jointReachOf(skeleton))
+    // the reach over every animation takes 2 to 3 s a body: the row is spaced by a provisional reach that covers it (by stature) and by the animations' once every body's comes back (`askReach`)
+    rowJoints = rowSkeletons.map((skeleton) => knownReachOf(skeleton) ?? pure.provisionalReachOf(skeleton))
     rowSkins = row.map((mannequin, index) => {
       mannequin.root.updateMatrixWorld(true)
       box.setFromObject(mannequin.root)
-      const rest = rowRest[index]!
-      let restReach = 0
-      for (let j = 0; j < rowSkeletons[index]!.count; j++) restReach = Math.max(restReach, Math.hypot(rest.position[j * 3]!, rest.position[j * 3 + 2]!), Math.hypot(rest.end[j * 3]!, rest.end[j * 3 + 2]!))
+      const restReach = pure.restReachOf(rowSkeletons[index]!)
       return Math.max(0, Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) - restReach)
     })
     compileRow()
+    askReach()
     settleTool()
     rowRigs = row.map((mannequin, index) => holdRig(rowSkeletons[index]!, mannequin))
     buildBoard(THREE, scene)
@@ -729,7 +775,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       stage.dispose()
     }
     stageSkeleton = skeletonOf(settings.body)
-    stage = createMannequin(stageSkeleton, { THREE, hair: settings.hair, chestProfile: chest[stageSkeleton.measures.sex], chestVolume: chest.volume, chestSpacing: chest.spacing, chestMotion: chest.motion, gluteVolume: chest.glutes })
+    stage = createMannequin(stageSkeleton, { THREE, hair: settings.hair, chestProfile: chest[stageSkeleton.measures.sex], chestVolume: chest.volume, chestSpacing: chest.spacing, chestLowerCurve: chest.lowerCurve, chestMotion: chest.motion, gluteVolume: chest.glutes })
     stage.root.position.set(0, 0, stageZOf())
     stage.root.rotation.y = yaw
     stage.root.visible = !pairMode
@@ -834,7 +880,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (stageFloor) pure.ground.placeGroundFrame(stageFloor.volume, stageFloor.animation, settings.time, posed.value)
     stageRig?.apply(pose.value, posed.value, stageRig.tool.motionOf(settings.blow) ?? null, share(settings.time))
     // Two footfalls per locomotion cycle, with a small delay after contact. Seeking samples the same deformation as playback.
-    const gait = settings.sequence === 'walk' ? 0.72 : settings.sequence === 'run' ? 1 : 0
+    const gait = softTissueGait(settings.sequence)
     const phase = gait ? (2 * Math.PI * settings.time) / compiled.sequence.duration : 0
     const bounce = gait * Math.sin(2 * phase - 0.65)
     const sway = gait * Math.sin(phase - 0.35)
@@ -972,13 +1018,15 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       case 'intimate_parts':
         intimateParts = value === true
         return applyLevel()
+      case 'chest_lower_curve':
       case 'chest_spacing':
       case 'glute_volume':
       case 'female':
       case 'male':
       case 'chest_volume':
       case 'chest_motion': {
-        if (change.id === 'chest_spacing') chest.spacing = Number(value)
+        if (change.id === 'chest_lower_curve') chest.lowerCurve = Number(value)
+        else if (change.id === 'chest_spacing') chest.spacing = Number(value)
         else if (change.id === 'glute_volume') chest.glutes = Number(value)
         else if (change.id === 'chest_volume') chest.volume = Number(value)
         else if (change.id === 'chest_motion') chest.motion = Number(value)
@@ -1372,6 +1420,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         options: [{ id: 'auto', name: language === 'en' ? 'Match body' : 'Automático pelo corpo' }, ...PROFILES_BY_SEX[sex].map(id => ({ id, name: CHEST_PROFILES[id][language === 'en' ? 'en' : 'pt'] }))],
       })),
       { kind: 'boolean', id: 'intimate_parts', name: language === 'en' ? 'Show intimate parts' : 'Mostrar partes íntimas', default: intimateParts },
+      { kind: 'number', id: 'chest_lower_curve', name: language === 'en' ? 'Lower breast curve (Lifted)' : 'Curva inferior dos seios (Elevados)', min: 0, max: 3, step: 0.1, default: chest.lowerCurve },
       { kind: 'number', id: 'chest_spacing', name: language === 'en' ? 'Breast spacing' : 'Distância entre os seios', min: -0.2, max: 0.3, step: 0.05, default: chest.spacing },
       { kind: 'number', id: 'chest_volume', name: language === 'en' ? 'Chest volume' : 'Volume do peito', min: 0.6, max: 1.6, step: 0.1, default: chest.volume },
       { kind: 'number', id: 'chest_motion', name: language === 'en' ? 'Chest motion' : 'Balanço do peito', min: 0, max: 2, step: 0.1, default: chest.motion },
@@ -1531,7 +1580,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     },
     gridIds: GRID.map((body) => body.id),
     checkGrid,
-    ready: offFrame.ready,
+    ready: () => Promise.all([offFrame.ready(), reachFrame.ready()]).then(() => undefined),
     get preparing() {
       return preparing
     },

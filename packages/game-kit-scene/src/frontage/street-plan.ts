@@ -4,13 +4,26 @@ import type { UtilityConnection } from '@adatechnology/game-contracts'
 import type { FloorplanResult } from '@adatechnology/game-floorplan'
 import { PUBLIC_SIDEWALK } from '@adatechnology/game-floorplan-three'
 import { connectionsInWorld } from '@adatechnology/game-floorplan-structure'
+import { STREET_SECTION_RULES, streetSection } from '@adatechnology/game-urban'
 import type { CityPlanInput, PlanRect } from '@adatechnology/game-urban'
 import { generateNetworks, validateNetworks } from '@adatechnology/game-urban/networks'
 import type { GeneratedNetworks, NetworkViolation } from '@adatechnology/game-urban/networks'
 
-export const STREET = { width: 10, sidewalk: PUBLIC_SIDEWALK, reach: 45 } as const
+/** The sidewalk is the street section's (`game-urban`: 2.00 m, the owner's decision of 13/12/2026), the one source of its width. */
+export const STREET = { width: 10, sidewalk: STREET_SECTION_RULES.sidewalk, reach: 45 } as const
+/**
+ * Where the house's own pipes end, from the lot's front (`PUBLIC_SIDEWALK` of game-floorplan-three, 1.80 m: the house's rain and sewer runs stop there, `installations-stage.ts`), and so where its connections to the
+ * street's networks stand: the pipe meets the connection. The street's sidewalk is wider (2.00 m): the connection stands in its service strip, 0.20 m inside the kerb. Until the house reads the street section, the two differ.
+ */
+const HOUSE_SIDEWALK = PUBLIC_SIDEWALK
 /** The planting strip (canteiro) on the sidewalk: its width, how far the kerb stands off the road's edge, how often a bed comes and how long it is. */
 export const PLANTING_BED = { width: 0.8, offset: 0.15, every: 10, length: 3, clear: 2.2, kerb: 0.12 } as const
+
+/** The height of the road's surface over the sidewalk's (0): the street section's `roadway`, 12 cm under it. */
+export const ROAD_LEVEL = streetSection().levels.roadway
+
+/** The ground's height at a point of a street whose axis is at `axisZ`: the road's under the carriageway, the sidewalk's (0) everywhere else. */
+export const streetGroundAt = (axisZ: number) => (_x: number, z: number): number => (Math.abs(z - axisZ) < STREET.width / 2 ? ROAD_LEVEL : 0)
 
 export type StreetHouse = {
   readonly plan: FloorplanResult
@@ -44,7 +57,7 @@ export function planStreet({ houses, seed }: { readonly houses: readonly StreetH
     const rect = lotRectOf(house)
     if (!rect) return []
     const id = `street_lot_${index}`
-    return [{ id, house, rect, connections: connectionsInWorld({ plan: house.plan, lot: id, placement: { x: house.x, z: house.z, ry: Math.PI }, kerb: STREET.sidewalk }) }]
+    return [{ id, house, rect, connections: connectionsInWorld({ plan: house.plan, lot: id, placement: { x: house.x, z: house.z, ry: Math.PI }, kerb: HOUSE_SIDEWALK }) }]
   })
   if (lots.length === 0) return undefined
   const frontZ = Math.max(...lots.map((lot) => lot.rect[3]))
@@ -60,9 +73,11 @@ export function planStreet({ houses, seed }: { readonly houses: readonly StreetH
     lines: [{ id: 'main_street', kind: 'street', width: STREET.width, points: [[centre - half, axisZ], [centre + half, axisZ]] }],
   }
   const connections = lots.flatMap((lot) => lot.connections)
+  // the road lies under the sidewalks and the lots (the street section): what the networks lay on it (covers, grates, the pipes' cover) is laid at that height
+  const groundAt = streetGroundAt(axisZ)
   const kerbZ = axisZ - STREET.width / 2
   const avoid = connections.filter((connection) => connection.network === 'power').map((connection): PlanRect => [connection.at[0] - 1.5, kerbZ - STREET.sidewalk, connection.at[0] + 1.5, kerbZ])
-  const generated = generateNetworks({ plan: city, lots: lots.map((lot) => ({ id: lot.id, rect: lot.rect })), seed, connections, avoid })
+  const generated = generateNetworks({ plan: city, lots: lots.map((lot) => ({ id: lot.id, rect: lot.rect })), seed, connections, avoid, groundAt })
   const violations = validateNetworks(generated.networks, { connections: generated.connections, surfaceAt: generated.surfaceAt, frontages: generated.frontages })
   return { lots, axisZ, xRange: [centre - half, centre + half], generated, violations, beds: bedsOf({ generated, axisZ, lots, from: centre - half, to: centre + half }) }
 }

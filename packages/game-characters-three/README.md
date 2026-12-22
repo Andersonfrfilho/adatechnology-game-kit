@@ -87,6 +87,7 @@ The bench starts with `chestProfile: 'auto'` on both the stage and the compariso
 | `female` | `chestProfile` | auto, measured, teardrop, round, asymmetric, relaxed, spaced, lateral |
 | `male` | `chestProfile` | auto, measured, natural, lean, defined, muscular, bulky, soft, heavy |
 | `chest_spacing` | `chestSpacing` | −0.2 to 0.3 times the breast half base per side, negative moves inward |
+| `chest_lower_curve` | `chestLowerCurve` | 0 to 3 for the lifted profile. Default 1 |
 | `chest_volume` | `chestVolume` | 0.6 to 1.6 times the profile projection |
 | `chest_motion` | `chestMotion` | 0 to 2, zero disables secondary motion |
 | `glute_volume` | `gluteVolume` | 0 to 1.6 times the additional female gluteal contour |

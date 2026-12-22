@@ -12,6 +12,7 @@ import { HAIR_STYLES, hairGeometry } from './hair'
 import { createHairGravity } from './hair-gravity'
 import type { HairGravity, HairHang } from './hair-gravity'
 import type { HairStyle } from './hair'
+import { applyAreolaPigment } from './areola'
 import { MANNEQUIN_COLORS, createKit } from './kit'
 import type { MannequinColors, V3 } from './kit'
 import { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'
@@ -36,6 +37,8 @@ export type MannequinOptions = {
   readonly hair?: HairStyle
   readonly chestProfile?: ChestProfile | 'auto'
   readonly chestSpacing?: number
+  /** Lower curve of the lifted chest profile, from 0 to 3. Defaults to 1. */
+  readonly chestLowerCurve?: number
   readonly showIntimateParts?: boolean
   readonly gluteVolume?: number
   readonly chestVolume?: number
@@ -305,6 +308,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const spacing = m.age >= 18 && m.sex === 'female' && Number.isFinite(options.chestSpacing)
     ? Math.max(-0.2, Math.min(0.3, options.chestSpacing!)) : 0
   const volume = scale(options.chestVolume, 0.6, 1.6)
+  const lowerCurve = scale(options.chestLowerCurve, 0, 3)
   const fullness = scale(options.gluteVolume, 0, 1.6)
   const movement = scale(options.chestMotion, 0, 2)
   const adultFemale = m.sex === 'female' && m.age >= 18
@@ -798,7 +802,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const h = base + y
           return Math.max(0, trunkCentre(h) + torsoDepth(h) / 2 - wallCentre(h) - wallDepth(h) / 2) * smooth(y / (fold - base))
         }
-        const shaped = shapeChest(rings, segments, { roundUpper: adultFemale, profile, volume, spacing, front: S.chestFront, nippleY: nippleHeight - base, recess })
+        const shaped = shapeChest(rings, segments, { roundUpper: adultFemale, profile, volume, spacing, lowerCurve, front: S.chestFront, nippleY: nippleHeight - base, recess })
         // the lower trunk's surface rounds the corners of its sections (between the axes it lies up to half a centimetre inside them): its top ring differs from the section
         // there, and the ring above, the section itself, stepped out in a few millimetres of height, a ledge around the trunk that read as a dark line under the chest. Every ring
         // here is an outline at equal steps of length (as the seam's), and the seam's difference from its section fades out smoothly by the nipple line
@@ -1339,6 +1343,23 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const pelvic = pelvicAnatomy(THREE, kit, at('pelvis'), m, lower!.rest)
   let intimateParts = options.showIntimateParts ?? true
   pelvic?.show(BODY_LEVELS[BODY_LEVELS.length - 1]!, intimateParts)
+  const areolaMaterial = m.age >= 18 && thoracicSkin && S.chestFront.form !== 'flat'
+    ? applyAreolaPigment(
+      THREE, thoracicSkin, kit.material('body'),
+      (S.chestFront.nippleToMidline + (preset.offset + spacing) * S.chestFront.halfBase) * 0.88,
+      S.torso.chest.height - at('thoracic').position.y - preset.drop * S.chestFront.below,
+      S.chestFront.halfBase * (adultFemale ? 0.23 : 0.16),
+      profile === 'lifted',
+    )
+    : undefined
+  const areolaMap = areolaMaterial?.map
+  const areolaRelief = areolaMaterial?.bumpMap
+  if (areolaMaterial && !intimateParts) {
+    areolaMaterial.map = null
+    areolaMaterial.bumpMap = null
+  }
+  const skinMaterials = [kit.material('body'), kit.material('lid')]
+  if (areolaMaterial) skinMaterials.push(areolaMaterial)
   let level = 'skin'
   const setLevel = (id: string, layers?: { readonly muscles?: boolean; readonly intimateParts?: boolean }): void => {
     const found = id === TRANSLUCENT_LEVEL.id ? TRANSLUCENT_LEVEL : BODY_LEVELS.find((entry) => entry.id === id)
@@ -1357,8 +1378,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       }
     }
     pelvic?.show(next, intimateParts)
-    for (const key of ['body', 'lid'] as const) {
-      const skin = kit.material(key)
+    if (areolaMaterial) {
+      areolaMaterial.map = intimateParts ? areolaMap ?? null : null
+      areolaMaterial.bumpMap = intimateParts ? areolaRelief ?? null : null
+    }
+    for (const skin of skinMaterials) {
       skin.opacity = next.skin
       skin.transparent = next.skin < 1
       skin.depthWrite = next.skin >= 1
@@ -1917,7 +1941,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   let foldCloud: (FoldCloud & { readonly out: Float32Array; active: boolean }) | undefined
   /** Offsets layered over the posed skin, with zero weight at the trunk seams and inner thighs. */
   const gluteMotion = (() => {
-    if (!lower) return { vertices: new Uint32Array(), weights: new Float32Array(), mask: new Uint8Array() }
+    if (!lower || m.age < 18) return { vertices: new Uint32Array(), weights: new Float32Array(), mask: new Uint8Array() }
     const { rest, hipY, drop, thighSide } = lower
     const vertices: number[] = []
     const weights: number[] = []
@@ -1973,7 +1997,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     for (let v = 0; v < position.count; v++) {
       const x = position.getX(v), y = position.getY(v), z = position.getZ(v)
       if (z < S.torso.chest.front * 0.52) continue
-      const vertical = (y - nippleY) / (y < nippleY ? shape.below : shape.above)
+      const peakY = nippleY - preset.drop * shape.below
+      const vertical = (y - peakY) / (y < peakY ? shape.below : shape.above)
       const centre = shape.nippleToMidline + (preset.offset + spacing) * shape.halfBase
       const side = (Math.abs(x) - centre * 0.88) / (shape.halfBase * 0.9)
       const weight = 1 - smooth(Math.hypot(side, vertical))
@@ -2002,10 +2027,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       array[v + 2] = rest[i * 3 + 2]! + delta * 0.3
     }
     position.needsUpdate = true
-    geometry.computeVertexNormals()
+    smoothNormals(geometry)
   }
 
-  const skinLower = (piece: NonNullable<typeof lower>, sway: number): void => {
+  const skinLower = (piece: NonNullable<typeof lower>, bounce: number, sway: number): void => {
     const pelvis = at('pelvis')
     pelvis.updateMatrix()
     const pelvisInverse = scratch.copy(pelvis.matrix).invert()
@@ -2043,11 +2068,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         out[z] = out[z]! - (1 - stretch) * gluteShape.offsets[i]!
       }
     }
-    if (sway !== 0) {
-      const amount = sway * Math.min(0.004, S.torso.hips.back * 0.035)
+    if (bounce !== 0 || sway !== 0) {
+      const amount = Math.min(0.007, S.torso.hips.back * 0.055)
+      const rise = amount * bounce * 0.65
+      const shift = amount * sway * 0.45
       for (let i = 0; i < gluteMotion.vertices.length; i++) {
         const v = gluteMotion.vertices[i]!
-        const delta = amount * gluteMotion.weights[i]!
+        const side = gluteMotion.weights[i]!
+        const delta = Math.abs(side) * rise + side * shift
         out[v + 1] = out[v + 1]! + delta
         out[v + 2] = out[v + 2]! - delta * 0.32
       }
@@ -2489,7 +2517,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       if (chestChanged) moveChest(bounce, sway)
       joinNeck?.(jawChanged || chestChanged || headMoved, jawChanged || headMoved)
       if (lower) {
-        skinLower(lower, sway)
+        skinLower(lower, bounce, sway)
         shareSeamNormals()
       }
       if (hairGravity) {
@@ -2518,6 +2546,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     dispose() {
       anatomy.dispose()
       root.parent?.remove(root)
+      if (areolaMaterial && !areolaMaterial.map) {
+        areolaMap?.dispose()
+        areolaRelief?.dispose()
+      }
       discardObject3D(root)
       kit.materials.clear()
     },
