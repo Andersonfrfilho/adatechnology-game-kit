@@ -1,0 +1,172 @@
+// The first-person view of the player felled (shove from behind, from the front, from the side, a sweep): the view follows the body's eye, never snaps to the sky (CLAUDE.md §5).
+// Every frame of the fall is read from the room's camera: the pitch and the yaw (degrees), the eye's height, and the turn since the frame before, normalised to 60 frames a second
+// (a software-GL machine draws far slower than that). With PRINTS=1 it also prints the first-person view at three moments of each fall.
+// Out: CAMERA_QUEDA_OUT (default examples/characters-test-area/shots/camera-queda): <case>.json with the frames, summary.json with the largest turn per frame and the largest pitch.
+// Run: node build.mjs && node camera-queda.mjs. Software GL, file:// with the network blocked.
+import { createRequire } from 'node:module'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { openRoomPage } from '../../tools/check-area/contact-sheet.mjs'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const page = join(here, 'dist/sala-personagens.html')
+const out = process.env.CAMERA_QUEDA_OUT ?? join(here, 'shots/camera-queda')
+if (!existsSync(page)) {
+  console.log('camera-queda: no room page (build examples/test-room and run node build.mjs): skipped')
+  process.exit(0)
+}
+mkdirSync(out, { recursive: true })
+const require = createRequire(import.meta.url)
+const { chromium } = /** @type {Partial<typeof import('playwright')>} */ (['playwright', 'playwright-core', '/opt/node-tools/node_modules/playwright'].map((id) => { try { return require(id) } catch { return null } }).find(Boolean) ?? {})
+if (!chromium) {
+  console.log('camera-queda: playwright not found: skipped')
+  process.exit(0)
+}
+const prints = process.env.PRINTS === '1'
+const only = process.env.ONLY
+
+/** The falls: the way each is thrown in the body's frame (x its left, z its front). */
+const CASES = /** @type {const} */ ([
+  { id: 'empurrao-costas', cause: 'shove', direction: [0, 1] },
+  { id: 'empurrao-frente', cause: 'shove', direction: [0, -1] },
+  { id: 'empurrao-lado', cause: 'shove', direction: [1, 0] },
+  { id: 'rasteira', cause: 'sweep', direction: [0, -1] },
+])
+/** Seconds after the fall at which the prints are taken. */
+const MOMENTS = [0.15, 0.4, 1.0]
+/** Seconds of the fall read (the fall, the lie and the start of the rise). */
+const SECONDS = 4
+
+const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
+const { page: tab } = opened
+/** @param {(...args: any[]) => any} fn @param {any} [arg] */
+const run = (fn, arg) => tab.evaluate(fn, arg)
+const wait = (/** @type {number} */ ms) => tab.waitForTimeout(ms)
+/** Waits for `test` (run in the page, `w` its window) up to `timeout` ms. @param {(w: any) => any} test @param {number} [timeout] */
+const until = (test, timeout = 60000) =>
+  tab.waitForFunction(
+    (/** @type {string} */ source) => {
+      const w = /** @type {any} */ (window)
+      // eslint-disable-next-line no-new-func
+      return new Function('w', `return (${source})(w)`)(w)
+    },
+    test.toString(),
+    { timeout, polling: 'raf' },
+  )
+
+/** @type {Record<string, { frames: number, maxTurn60: number, maxTurnRaw: number, maxPitch: number, minPitch: number, endPitch: number }>} */
+const summary = {}
+try {
+  await run(() => {
+    const w = /** @type {any} */ (window)
+    const canvas = document.querySelector('canvas')
+    const app = document.getElementById('app')
+    if (app) for (const element of app.querySelectorAll('*')) if (element !== canvas && !element.contains(canvas)) /** @type {HTMLElement} */ (element).style.visibility = 'hidden'
+    if (w.__testRoom.paused) w.__testRoom.resume()
+    w.__testRoom.environment.set({ nightFactor: 0, rain: 0, windX: 0, windZ: 0, windSpeed: 0, gust: 0, wetness: 0 })
+    const clock = { t: 0, last: performance.now(), frames: 0 }
+    w.__roomClock = clock
+    // what the first-person camera did each frame: time (s of room time), pitch and yaw (degrees, YXZ), eye height, the quaternion
+    /** @type {{ phase: string | null, t: number, pitch: number, yaw: number, y: number, q: number[] }[]} */
+    const frames = []
+    w.__frames = frames
+    w.__recording = false
+    const tick = () => {
+      const at = performance.now()
+      if (!w.__testRoom.paused) clock.t += Math.min(0.05, (at - clock.last) / 1000)
+      clock.last = at
+      clock.frames++
+      if (w.__recording) {
+        const cam = w.__testRoom.camera
+        cam.updateMatrixWorld(true)
+        // the camera may hang from a rig: its world pose is what is drawn
+        const q = cam.getWorldQuaternion(cam.quaternion.clone())
+        const pos = cam.getWorldPosition(cam.position.clone())
+        const e = new (cam.rotation.constructor)().setFromQuaternion(q, 'YXZ')
+        frames.push({ phase: w.__mannequin.play.playerDown, t: clock.t, pitch: (e.x * 180) / Math.PI, yaw: (e.y * 180) / Math.PI, y: pos.y, q: [q.x, q.y, q.z, q.w] })
+      }
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  await wait(1500)
+  await run(() => /** @type {any} */ (window).__testRoom.bench('mannequin_area').act('play'))
+  await run(async () => {
+    const play = /** @type {any} */ (window).__mannequin.play
+    for (let i = 0; i < 600 && play.status.includes('montando'); i++) await new Promise((resolve) => setTimeout(resolve, 50))
+    await play.ready()
+  })
+  await run(() => /** @type {any} */ (window).__testRoom.setCameraMode('first'))
+  for (const fall of CASES) {
+    if (only && fall.id !== only) continue
+    // a first step: the room's controller lays the first-person view by the body only once it has taken input
+    await tab.keyboard.down('KeyW')
+    await wait(250)
+    await tab.keyboard.up('KeyW')
+    await wait(800)
+    // up and still before the next fall
+    await until((w) => !w.__mannequin.play.playerDown && w.__mannequin.play.prone?.stance?.active !== true, 90000)
+    await run(() => {
+      const w = /** @type {any} */ (window)
+      w.__frames.length = 0
+      w.__recording = true
+    })
+    /** @type {boolean} */
+    let felled = false
+    for (let i = 0; i < 100 && !felled; i++) {
+      felled = await run((f) => /** @type {any} */ (window).__mannequin.play.fallPlayer({ cause: f.cause, direction: f.direction, energy: 1.2, outcome: 'down' }), fall)
+      if (!felled) await wait(200)
+    }
+    if (!felled) throw new Error(`camera-queda: ${fall.id} never felled the player`)
+    const start = await run(() => /** @type {any} */ (window).__roomClock.t)
+    console.log(`camera-queda: ${fall.id} felled; mode ${await run(() => /** @type {any} */ (window).__testRoom.cameraMode)}, paused ${await run(() => /** @type {any} */ (window).__testRoom.paused)}`)
+    if (prints) {
+      for (const seconds of MOMENTS) {
+        await run((target) => void (/** @type {any} */ (window).__target = target), start + seconds)
+        await until((w) => {
+          if (w.__roomClock.t < w.__target) return false
+          w.__testRoom.pause()
+          return true
+        }, 60000)
+        await run(() => void (/** @type {any} */ (window).__framesAt = /** @type {any} */ (window).__roomClock.frames + 3))
+        await until((w) => w.__roomClock.frames >= w.__framesAt, 30000)
+        await wait(100)
+        await tab.screenshot({ path: join(out, `1a-${fall.id}-${seconds}.png`) })
+        await run(() => /** @type {any} */ (window).__testRoom.resume())
+      }
+    }
+    await run((target) => void (/** @type {any} */ (window).__target = target), start + SECONDS)
+    await until((w) => w.__roomClock.t >= w.__target, 90000)
+    /** @type {{ phase: string | null, t: number, pitch: number, yaw: number, y: number, q: number[] }[]} */
+    const frames = await run(() => {
+      const w = /** @type {any} */ (window)
+      w.__recording = false
+      return w.__frames.slice()
+    })
+    let maxTurn60 = 0
+    let maxTurnRaw = 0
+    const rows = frames.map((f, i) => {
+      const before = frames[i - 1]
+      let turn = 0
+      let turn60 = 0
+      if (before && f.t > before.t + 1e-6) {
+        const dot = Math.min(1, Math.abs(f.q[0] * before.q[0] + f.q[1] * before.q[1] + f.q[2] * before.q[2] + f.q[3] * before.q[3]))
+        turn = (2 * Math.acos(dot) * 180) / Math.PI
+        turn60 = (turn * (1 / 60)) / (f.t - before.t)
+      }
+      maxTurnRaw = Math.max(maxTurnRaw, turn)
+      maxTurn60 = Math.max(maxTurn60, turn60)
+      return { phase: f.phase, t: +(f.t - start).toFixed(3), pitch: +f.pitch.toFixed(2), yaw: +f.yaw.toFixed(2), eye: +f.y.toFixed(3), turn: +turn.toFixed(2), turn60: +turn60.toFixed(2) }
+    })
+    const pitches = rows.map((r) => r.pitch)
+    summary[fall.id] = { frames: rows.length, maxTurn60: +maxTurn60.toFixed(2), maxTurnRaw: +maxTurnRaw.toFixed(2), maxPitch: Math.max(...pitches), minPitch: Math.min(...pitches), endPitch: pitches[pitches.length - 1] ?? 0 }
+    writeFileSync(join(out, `${fall.id}.json`), `${JSON.stringify(rows)}\n`)
+    console.log(`camera-queda: ${fall.id} ${JSON.stringify(summary[fall.id])}`)
+  }
+  if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)
+  writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`)
+} finally {
+  await opened.browser.close()
+}
