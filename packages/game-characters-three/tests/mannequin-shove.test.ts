@@ -2,12 +2,13 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { MannequinAvatar } from '../src/test-area/mannequin-avatar'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
+import { WARM_PLAY_MS, warmPlay } from './support/warm-play'
 
 /**
  * Shoves in the play mode (owner, 2026-12-20: "tecla nova de empurrar e a queda por empurrão"): the player's shove (Shift + left click, `play.shove`) makes the body in front stumble back in real steps,
@@ -71,6 +72,9 @@ const open = () => {
 }
 
 const distance = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
+
+// the play mode's solves once for the file, outside every test's own time (support/warm-play.ts)
+beforeAll(warmPlay, WARM_PLAY_MS)
 
 describe('shoves in the play mode', () => {
   it('a weak shove makes a body at ease stumble back in steps and stay on its feet; the key is Shift + left click', async () => {
