@@ -82,6 +82,89 @@ describe('a bump running', () => {
   })
 })
 
+describe('a run into someone (owner, 2026-12-21: "quando corro e esbarro de costas não tem interação; o correto seria a trombada ter um impacto maior, tanto de frente quanto de costas")', () => {
+  // the runner sees the other (braced as far as a runner can be); the other walks away from it (from behind, not seeing it) or toward it (head on, seeing it)
+  const behind = (run: number, other = WALK): pure.Bump => pure.bumpOf(body([0, 0], NORTH, run, { prepared: true }), body([0.05, 0.5], NORTH, other))
+  const headOn = (run: number, other = WALK): pure.Bump => pure.bumpOf(body([0, 0], NORTH, run, { prepared: true }), body([0.05, 0.5], SOUTH, other, { prepared: true }))
+  const stepsOf = (reaction: pure.BumpReaction): number => pure.staggerOf(reaction.request)?.recovery?.count ?? 0
+
+  it('stumbles in steps the walker it runs into the back of, and fells it over a closing speed (the harder the run, the more)', () => {
+    // a jog (2.8 m/s) into a walker's back closes at 1.4 m/s: steps; a run (5 m/s) closes at 3.6: down
+    const jog = behind(2.8)
+    expect(jog.b.outcome.kind).toBe('stagger')
+    expect(stepsOf(jog.b)).toBeGreaterThanOrEqual(1)
+    expect(behind(5).b.outcome.kind).toBe('fall')
+    expect(behind(6).b.outcome.kind).toBe('fall')
+    // the energy of the contact grows with the closing speed, from behind and head on
+    const energies = (make: (run: number) => pure.Bump): number[] => [2.8, 4, 5, 6].map((run) => make(run).b.request.energy)
+    for (const list of [energies(behind), energies(headOn)]) for (let i = 1; i < list.length; i++) expect(list[i]!).toBeGreaterThan(list[i - 1]!)
+  })
+
+  it('is felt by the runner too: it loses its step (a stumble), never a shrug, and goes down head on at a run', () => {
+    // 3.6 m/s is the room's run (Shift+W): even that into a walker's back costs the runner a step
+    expect(behind(3.6, 1.3).a.outcome.kind).toBe('stagger')
+    for (const run of [4, 5, 6]) {
+      for (const bump of [behind(run), headOn(run)]) {
+        expect(bump.a.outcome.kind, `run ${run}`).toMatch(/stagger|fall/)
+        expect(bump.a.request.balance.base).toBe(pure.BUMP_RULES.runPreparedBase)
+      }
+    }
+    expect(behind(5).a.outcome.kind).toBe('stagger')
+    expect(stepsOf(behind(5).a)).toBeGreaterThanOrEqual(1)
+    expect(headOn(5).a.outcome.kind).toBe('fall')
+    // a runner's trunk is never held: whatever the give it was drawn, the run is no brush to shrug off
+    for (const give of [0.35, 1]) expect(pure.bumpOf(body([0, 0], NORTH, 4, { give, prepared: true }), body([0.05, 0.5], SOUTH, WALK)).a.outcome.kind).not.toBe('none')
+  })
+
+  it('is harder on both than a walk, and a walk stays a light jolt (no one falls)', () => {
+    const walking = headOn(WALK)
+    expect(['twist', 'none']).toContain(walking.a.outcome.kind)
+    expect(['twist', 'none']).toContain(walking.b.outcome.kind)
+    const running = headOn(5)
+    expect(running.a.request.energy).toBeGreaterThan(walking.a.request.energy * 1.5)
+    expect(running.b.request.energy).toBeGreaterThan(walking.b.request.energy * 1.5)
+    expect(running.a.outcome.ratio).toBeGreaterThan(walking.a.outcome.ratio)
+    expect(running.b.outcome.ratio).toBeGreaterThan(walking.b.outcome.ratio)
+    // a walker into a walker's back: at most a stumble
+    expect(behind(WALK + 0.9).b.outcome.kind).not.toBe('fall')
+  })
+})
+
+describe('how often the player falls running into a pedestrian (owner, 2026-12-21: "eu não consegui cair na animação da multidão")', () => {
+  // Monte Carlo over what a crowd varies: the other's mass (adults, 50 to 110 kg), where it is across the line (up to 0.5 m), its heading (30 degrees either side), how tired both are, its give,
+  // and whether it saw the player (half of the head-on ones). The numbers are CHOSEN (no source gives the chance a runner goes down on meeting a pedestrian): before 2026-12-21 the player fell 0 %
+  // of the time in every row; after, running at a walker head on (3.65 m/s, the room's Shift+W) about two in three, a sprint always, a jog sometimes, walking never.
+  const fallsOf = (player: number, other: number, base: number): number => {
+    let seed = 7
+    const random = (): number => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296
+    let falls = 0
+    const runs = 1000
+    for (let i = 0; i < runs; i++) {
+      const tired = random() * 0.5
+      const yaw = base + (random() - 0.5) * (Math.PI / 3)
+      const them: pure.BumpBody = { place: [(random() - 0.5) * 0.4, 0.5], yaw, velocity: [Math.sin(yaw) * other, Math.cos(yaw) * other], mass: 50 + random() * 60, give: 0.35 + random() * 0.65, tiredness: tired, prepared: base === SOUTH && random() < 0.5 }
+      if (pure.bumpOf(body([0, 0], NORTH, player, { prepared: true, tiredness: tired * 0.5 }), them).a.outcome.kind === 'fall') falls++
+    }
+    return falls / runs
+  }
+
+  it('falls often running head on at a walker, always at a sprint, and almost never walking', () => {
+    expect(fallsOf(WALK, WALK, SOUTH)).toBeLessThan(0.02)
+    expect(fallsOf(WALK, 0, SOUTH)).toBeLessThan(0.02)
+    const run = fallsOf(3.65, WALK, SOUTH)
+    expect(run).toBeGreaterThan(0.4)
+    expect(run).toBeLessThan(0.9)
+    expect(fallsOf(5, WALK, SOUTH)).toBeGreaterThan(0.9)
+    // a jog is no fall most times
+    expect(fallsOf(2.8, WALK, SOUTH)).toBeLessThan(0.3)
+  })
+
+  it('is not a fall into the back of a walker at a run (it loses its step), but a sprint into one standing can be', () => {
+    expect(fallsOf(3.65, WALK, NORTH)).toBeLessThan(0.1)
+    expect(fallsOf(5, 0, NORTH)).toBeGreaterThan(0.3)
+  })
+})
+
 describe('a bump from behind', () => {
   // the other walks into this body's back: the push throws it forward
   const forward: readonly [number, number] = [0.15, 1]

@@ -6,8 +6,8 @@
 set -e
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 here=$(cd "$(dirname "$0")" && pwd)
-# the checkout this script sits in runs the job; install it from the main checkout so it outlives any worktree
-repo=$(git -C "$here" rev-parse --show-toplevel)
+# the git directory (shared by every worktree, and it works in a bare repo) is all the launcher needs, to fetch from and to add the nightly worktree to
+repo=$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)
 case "${1:-on}" in
   off)
     systemctl --user disable --now game-kit-nightly-gpu.timer 2>/dev/null || true
@@ -18,9 +18,13 @@ case "${1:-on}" in
     systemctl --user start --no-block game-kit-nightly-gpu.service
     echo "GPU daily run: started (journalctl --user -u game-kit-nightly-gpu -f)" ;;
   on)
-    mkdir -p "$units" "$HOME/.cache/adatechnology-game-kit"
+    cache="${XDG_CACHE_HOME:-$HOME/.cache}/adatechnology-game-kit"
+    mkdir -p "$units" "$cache"
+    # the service runs this copy, which runs the nightly-gpu.mjs of origin/main: it does not depend on the checkout it was installed from
+    launcher="$cache/nightly-launcher.mjs"
+    cp "$here/../nightly-launcher.mjs" "$launcher"
     node_dir=$(dirname "$(command -v node)")
-    sed -e "s|@REPO@|$repo|g" -e "s|@NODE@|$(command -v node)|g" -e "s|@NODE_PATH@|$node_dir:$(dirname "$(command -v pnpm)")|g" "$here/game-kit-nightly-gpu.service" > "$units/game-kit-nightly-gpu.service"
+    sed -e "s|@REPO@|$repo|g" -e "s|@LAUNCHER@|$launcher|g" -e "s|@NODE@|$(command -v node)|g" -e "s|@NODE_PATH@|$node_dir:$(dirname "$(command -v pnpm)")|g" "$here/game-kit-nightly-gpu.service" > "$units/game-kit-nightly-gpu.service"
     cp "$here/game-kit-nightly-gpu.timer" "$units/"
     systemctl --user daemon-reload
     systemctl --user enable --now game-kit-nightly-gpu.timer

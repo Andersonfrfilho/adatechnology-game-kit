@@ -1,4 +1,4 @@
-import { blastBodySpeed, DEFAULT_BLAST_IMPULSE } from './blast-impulse'
+import { blastBodySpeed, blastDirection, chargeOnGround, DEFAULT_BLAST_IMPULSE, restingVelocity } from './blast-impulse'
 import type { BlastImpulseOptions } from './blast-impulse'
 import type { BlastShoveOptions, BlastSource } from './blast-shove'
 import type { Vec3 } from './destruction'
@@ -50,15 +50,17 @@ export const bodyMass = (height: number, build = 1): number => 70 * (height / 1.
  * What a blast does to a body standing at `feet`, of `mass` kg. Undefined when the blast does not reach it or does nothing to it.
  *
  * The body is pushed by the blast wave (`blastBodySpeed`, from the charge `blast.tnt`, or from `energy` by `tntPerJoule`), taken at the chest and cut by `reach`, the share that got through
- * cover. It is floored when that push is `KNOCK_DOWN_SPEED` or more, or when it stands inside `lethalRadius` with the blast reaching it (the fragments and the overpressure fell it where it
+ * cover, in the direction of the wave at the chest with the `ground` (default the height of the feet) reflecting it (`blastDirection`); what of it goes down the floor under
+ * the feet takes (`restingVelocity`), and `down` is read from the whole push. A charge under the ground is read at its surface (`chargeOnGround`). It is floored when that push is `KNOCK_DOWN_SPEED` or more, or when it stands inside `lethalRadius` with the blast reaching it (the fragments and the overpressure fell it where it
  * stands). It is stunned for a while inside the radius. `options` are the shove numbers of the host's loose items; only their `minSpeed` applies to a body.
  */
-export function knockOf(blast: BlastSource, feet: Vec3, mass: number, options?: BlastShoveOptions, impulse: BlastImpulseOptions = {}): Knock | undefined {
+export function knockOf(blast: BlastSource, feet: Vec3, mass: number, options?: BlastShoveOptions, impulse: BlastImpulseOptions = {}, ground = feet[1]): Knock | undefined {
   const o = { ...DEFAULT_BLAST_IMPULSE, ...impulse }
   const chest: Vec3 = [feet[0], feet[1] + CHEST, feet[2]]
-  const dx = chest[0] - blast.point[0]
-  const dy = chest[1] - blast.point[1]
-  const dz = chest[2] - blast.point[2]
+  const point = chargeOnGround(blast.point, ground)
+  const dx = chest[0] - point[0]
+  const dy = chest[1] - point[1]
+  const dz = chest[2] - point[2]
   const distance = Math.hypot(dx, dy, dz)
   if (!(blast.radius > 0) || distance > blast.radius) return undefined
   const reach = Math.max(0, Math.min(1, blast.reach ?? 1))
@@ -71,11 +73,11 @@ export function knockOf(blast: BlastSource, feet: Vec3, mass: number, options?: 
   const edge = 1 - distance / blast.radius
   const stunSeconds = struck ? STUN_SECONDS * edge * edge * reach : 0
   if (speed === 0 && !wounded && stunSeconds < 0.25) return undefined
-  // straight above or below the centre there is no "away": the push goes up
+  // the wave's direction at the chest, the ground reflecting it: up over a charge on the floor, sideways from one level with the chest; the share that goes down goes into
+  // the floor under the feet (a charge overhead floors the body where it stands, it does not drive it into the ground)
   const horizontal = Math.hypot(dx, dz)
-  const away: Vec3 = horizontal > 1e-4 ? [dx / horizontal, o.lift, dz / horizontal] : [0, 1, 0]
-  const length = Math.hypot(away[0], away[1], away[2])
-  const velocity: [number, number, number] = [(away[0] / length) * speed, (away[1] / length) * speed, (away[2] / length) * speed]
+  const direction = blastDirection(tnt, point, chest, ground, o.lift, o.groundReflection)
+  const velocity = restingVelocity(direction, speed)
   return {
     velocity,
     airborne: velocity[1] > 0.5,

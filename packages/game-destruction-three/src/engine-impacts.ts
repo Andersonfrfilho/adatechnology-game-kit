@@ -35,6 +35,8 @@ export const createEngineImpacts = (loop: PhysicsLoop, statics: EngineStatics, d
     minImpulse: options.minImpulse ?? DEFAULT_MIN_IMPULSE,
     bodiesMax: hitsMax,
     accepts: (body: BodyId) => statics.ownerOf.has(body),
+    // a compound holds many parts of an object: each part hit is told its own blow
+    perPart: true,
     // what is left of a part that broke breaks nothing again when it lands: a blow of debris is no blow to the world
     ...(isDebris ? { ignores: isDebris } : {}),
     onImpact: (impact) => {
@@ -42,7 +44,7 @@ export const createEngineImpacts = (loop: PhysicsLoop, statics: EngineStatics, d
       // debris is no object of the world: what is left of a column that crumbled does not crack the roof it was holding up
       if (options.harmless?.(impact.other)) return
       const object = statics.ownerOf.get(impact.body)
-      const part = statics.partOf.get(impact.body)
+      const part = statics.partAt(impact.body, impact.tag)
       if (object === undefined || part === undefined || destruction.part(object, part) === null) return
       const hit: Hit = {
         type: 'blunt',
