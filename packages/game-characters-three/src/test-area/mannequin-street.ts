@@ -11,12 +11,13 @@ import { bakeOf, createMannequinCrowd } from '../mannequin-gpu'
 import type { CrowdBody, MannequinCrowd } from '../mannequin-gpu'
 import type { MannequinBody } from './mannequin-bodies'
 import { naturalSpeedOf } from './mannequin-avatar'
-import { fallRiseClipIdsOf, handedFallOf } from './mannequin-fall-rise'
+import { fallReadinessOf, fallRequestFor, fallRiseClipIdsOf, handedFallOf, riseAtLastOf } from './mannequin-fall-rise'
+import type { DownState } from './mannequin-fall-rise'
 import { facingIndexOf } from './mannequin-play-logic'
 import { lookWanted, newGaze, stepGaze } from './mannequin-npc'
 import type { GazeState } from './mannequin-npc'
 import { createShoveLayer, shovePlanOf } from './mannequin-shove'
-import { carriedPlace, drawnFootprintOf, riseCarryOf } from './street-settle'
+import { carriedPlace, drawnFootprintOf, riseCarryOf, riseOriginOf } from './street-settle'
 import type { RiseCarry } from './street-settle'
 import type { ShoveLayer } from './mannequin-shove'
 import type { OffFrame } from './off-frame'
@@ -230,7 +231,8 @@ type Walker = {
   drawn: unknown
   /** A stumble's steps playing: `fallback` when they stand for a fall whose clips are not back (the flow does not move the body then: it is moved by the steps' shift once they end). */
   stagger: { readonly key: string; readonly plan: pure.Stepping; readonly recovery: pure.ShoveRecovery; readonly start: readonly [number, number, number]; t: number; readonly fallback: boolean; moved: boolean } | null
-  down: { readonly plan: pure.FallPlan; phase: 'fall' | 'lie' | 'rise'; t: number; readonly from: Float64Array } | null
+  /** Down: the fall (`DownState`), the pose it had standing (`from`) and how far its getting up's clip is moved over the floor (its frame, x and z) to begin where the fall left it (`riseOriginOf`). */
+  down: (DownState & { readonly from: Float64Array; origin: readonly [number, number] }) | null
   /** On its feet again: where it rose, drawn there until the flow's body reaches it (`street-settle.ts`). */
   carry: RiseCarry | null
   /** The pose it had when its state changed, blended away over `blendFor` seconds. */
@@ -255,6 +257,11 @@ const BLEND_OUT = 0.3
 /** The ways and counts of the stumbles asked for ahead for each body (back and the two sides and the diagonals behind: what a bump from the front or a side makes, 1 and 2 steps). */
 const SECTORS_AHEAD: readonly number[] = [4, 2, 6, 3, 5]
 const COUNTS_AHEAD: readonly number[] = [1, 2]
+/**
+ * Seconds past its clips the flow keeps a walker down (chosen): the flow counts its own steps and the drawing its frames, a frame or two apart; the drawing ends the fall itself as the body is on
+ * its feet (`holdFor(id, 0)`), so the floor is taken until the last frame down.
+ */
+const DOWN_MARGIN = 0.25
 /** The look at the one who bumped: its pitch (degrees down: at a face of the same height, level). */
 const LOOK_PITCH = 0
 const inhaleAt = (seconds: number): number => (1 - Math.cos((2 * Math.PI * seconds) / 3)) / 2
@@ -446,14 +453,15 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       const seed = pure.fallSeedOf(reaction.request, `${agent.id}#${++falls}`)
       // the walker's handedness by its id: it gets up firm or one leg after the other, the leg of its strong side ahead (a knockout always on one leg)
       const hand = pure.handednessOfSeed(agent.id)
-      const plan = reaction.limp === true
-        ? (pure.fallReady(clips.skeleton, 'knockout', undefined, hand) ? pure.fallOf(clips.skeleton, handedFallOf({ ...reaction.request, cause: 'knockout' }, hand), seed) : null)
-        : pure.fallReady(clips.skeleton, 'bump', side, hand) ? pure.fallOf(clips.skeleton, handedFallOf(reaction.request, hand), seed) : null
+      const request = handedFallOf(reaction.limp === true ? { ...reaction.request, cause: 'knockout' } : reaction.request, hand)
+      // the fall's own clips are enough to fall: its one-leg rises may come by the rise (`riseAtLastOf`)
+      const ready = fallReadinessOf(clips.skeleton, request.cause, reaction.limp === true ? undefined : side, hand)
+      const plan = ready ? pure.fallOf(clips.skeleton, fallRequestFor(request, ready), seed) : null
       if (plan) {
-        walker.down = { plan, phase: 'fall', t: 0, from: Float64Array.from(walker.shown) }
+        walker.down = { plan, phase: 'fall', t: 0, seed, from: Float64Array.from(walker.shown), origin: [0, 0], ...(ready === 'firm' ? { pending: request } : {}) }
         const fall = downClipOf(clips, plan.down).animation.duration / plan.rate
         const rise = downClipOf(clips, plan.up).animation.duration
-        flow?.holdFor(agent.id, fall + plan.lie + rise)
+        flow?.holdFor(agent.id, fall + plan.lie + rise + DOWN_MARGIN)
       } else {
         // its fall's clips are not back yet: it stumbles as far as a body goes (as a shoved body does)
         const sector = pure.shoveSectorOf(reaction.request.direction)
@@ -464,6 +472,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         const steps = pure.shoveRecoveryOf(pure.shoveSectorWay(sector), { kind: 'stagger', ratio: 0.95, margin: 1, steps: count, hard: false, side: pure.shoveSideOf(pure.shoveSectorWay(sector)) })!
         const recovery = pure.bumpRecoveryOf(steps, pure.shoveSectorWay(sector), reaction.outcome)
         walker.stagger = { key: `${sector}:${count}`, plan: plan2, recovery, start: [agent.x, agent.z, agent.yaw], t: 0, fallback: true, moved: false }
+        // drawn on its feet: it takes no floor
+        flow?.lieAt(agent.id, 'standing')
         startBlend(walker, BLEND_IN)
       }
     }
@@ -501,14 +511,19 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       const down = walker.down
       down.t += dt
       const fall = downClipOf(clips, down.plan.down)
-      const up = downClipOf(clips, down.plan.up)
       if (down.phase === 'fall' && down.t * down.plan.rate >= fall.animation.duration) {
         down.phase = 'lie'
         down.t = 0
       } else if (down.phase === 'lie' && down.t >= down.plan.lie) {
         down.phase = 'rise'
         down.t = 0
+        // a fall made firm for want of its one-leg rises takes its rise's form now if they came
+        riseAtLastOf(skeleton, down, (request, seed) => pure.fallOf(skeleton, request, seed))
+        const { animation, compiled } = downClipOf(clips, down.plan.up)
+        flow?.holdFor(agent.id, animation.duration + DOWN_MARGIN)
+        down.origin = riseOriginOf(skeleton, animation, compiled, walker.posed, walker.shown)
       }
+      const up = downClipOf(clips, down.plan.up)
       const at = down.phase === 'fall' ? { ...fall, t: Math.min(down.t * down.plan.rate, fall.animation.duration - 1e-6) } : down.phase === 'lie' ? { ...fall, t: fall.animation.duration - 1e-6 } : { ...up, t: Math.min(down.t, up.animation.duration - 1e-6) }
       pure.samplePose(at.compiled, at.t, walker.shown)
       if (down.phase === 'fall' && down.t < BLEND_IN) {
@@ -518,6 +533,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       } else {
         pure.poseSkeleton(skeleton, walker.shown, walker.posed, false)
         pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, at.animation, at.t, walker.posed)
+        if (down.phase === 'rise') pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, walker.posed, down.origin[0], down.origin[1])
       }
       grounded = true
       if (down.phase === 'rise' && down.t >= up.animation.duration) {
@@ -624,7 +640,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     if (walker.gpu && crowd) crowd.set(walker.gpu, walker.posed, walker.place)
     if (mannequin || walker.gpu) drawn++
     // a body down takes the floor it is drawn on: the flow's walkers step round that (`lieAt`)
-    if (walker.down && flow) flow.lieAt(agent.id, drawnFootprintOf(skeleton, walker.posed.position, walker.place, flow.numbers.lyingRadius))
+    if (walker.down && flow) flow.lieAt(agent.id, drawnFootprintOf(skeleton, walker.posed, walker.place, flow.numbers.lyingRadius))
     const t2 = performance.now()
     poseMs += t1 - t0
     applyMs += t2 - t1

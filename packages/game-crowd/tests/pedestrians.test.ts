@@ -286,7 +286,7 @@ describe('the pedestrian flow', () => {
     // the same walker is not touched by a walk of the same player behind it that never catches up
     expect((await trial(1.0)).contacts).toBe(0)
   })
-  it('never jams at a player standing in a narrow street: on the owner seed (3) at most one held under 3 s (chain on) and none over 2 s (chain off), with a body down taking the floor at most two held under 2.5 s; over six seeds the passage leaves under half (chain on) or a quarter (chain off) of the walkers held that the old rule held, and the flow keeps crossing its line', { timeout: 200000 }, async () => {
+  it('never jams at a player standing in a narrow street: on the owner seed (3) at most one held under 3 s (chain on) and none over 2 s (chain off), with a body down taking the floor at most one held under 2.5 s; over six seeds the passage leaves under half (chain on) or a quarter (chain off) of the walkers held that the old rule held, and the flow keeps crossing its line', { timeout: 200000 }, async () => {
     // owner, 2026-12-21: "tem um momento que meu personagem trava outros": a line of walkers pressed behind and beside the player, none passing. A street 2.8 m wide with the player standing in its
     // middle (0.6 m of the 2.4 the walkers may use) and 30 walkers going both ways: the lane left is one body wide. Held is read the way the flow reads it, by where the body went (not by the speed it
     // asked for), over a walker that is walking, within 3 m of the player and not at its goal
@@ -362,19 +362,19 @@ describe('the pedestrian flow', () => {
     const ownerOff = await trial({ lyingFloor: false }, null, 3)
     expect(ownerOff.held).toBe(0)
     expect(ownerOff.longest).toBeLessThanOrEqual(2)
-    // the same seed as the flow runs it (a body down takes the floor it lies on, the default): measured 2.07 s / 1 held with the chain on (as without the floor) and 2.10 s / 2 held with it off,
-    // where without the floor none is held. Not held by the body down (measured: no body is down when they are held): one at the player (21.7 s, 0.4 m off it), one among the walkers by the
-    // kerb 1.3 m off the player (24.6 s); the fall at 9 s takes the floor, and from it the walks are another street, as a different seed is (the jam is chaotic: see the seeds above). So what
-    // holds over the floor: the limits measured with a margin, none held at a body down, at most the one held away from the player, and the line crossed in every tenth
+    // the same seed as the flow runs it (a body down takes the floor it lies on, the default): measured 2.07 s / 1 held with the chain on (as without the floor) and 2.02 s / 1 held with it off,
+    // where without the floor none is held (at the player, never at a body down: none is down when they are held); the fall at 9 s takes the floor, and from it the walks are another street, as a
+    // different seed is (the jam is chaotic: see the seeds above). So what holds over the floor: the limits measured with a margin, none held at a body down nor away from everything, and the line
+    // crossed in every tenth
     const floor = await trial({}, undefined, 3)
     expect(floor.held).toBeLessThanOrEqual(1)
     expect(floor.longest).toBeLessThanOrEqual(3)
     const floorOff = await trial({}, null, 3)
-    expect(floorOff.held).toBeLessThanOrEqual(2)
+    expect(floorOff.held).toBeLessThanOrEqual(1)
     expect(floorOff.longest).toBeLessThanOrEqual(2.5)
-    console.log(`never-jams seed 3 with the floor: held ${floor.held} (${floor.down} at a body down, ${floor.far} by nothing) chain on, ${floorOff.held} (${floorOff.down} at a body down, ${floorOff.far} by nothing) chain off`)
+    console.log(`never-jams seed 3 with the floor: longest ${floor.longest.toFixed(2)} and ${floorOff.longest.toFixed(2)} s, held ${floor.held} (${floor.down} at a body down, ${floor.far} by nothing) chain on, ${floorOff.held} (${floorOff.down} at a body down, ${floorOff.far} by nothing) chain off`)
     expect(floor.down + floorOff.down).toBe(0)
-    expect(floor.far + floorOff.far).toBeLessThanOrEqual(1)
+    expect(floor.far + floorOff.far).toBe(0)
     for (const count of [...floor.crossed, ...floorOff.crossed]) expect(count).toBeGreaterThan(0)
     const seeds = [1, 2, 3, 4, 5, 6]
     for (const [chain, share] of [[undefined, 0.5], [null, 0.25]] as const) {

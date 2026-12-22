@@ -127,6 +127,86 @@ describe('a body down on the street', () => {
     expect(flow.footprintOf(0)).toBeNull()
   })
 
+  it('keeps its floor for as long as the host says its fall lasts (`holdFor`), and only then stops and complains, for as long as the stop lasts, looking at the one who threw it', async () => {
+    const { flow, frame } = await walk({ seed: 2, count: 12 })
+    for (let f = 0; f < 30; f++) frame()
+    // the first body whose blow makes it stop and complain after
+    const id = flow.agents.find((agent) => flow.strike(agent.id, { away: [1, 0], fell: true }) === 'fall' && agent.pending?.kind === 'stop')?.id
+    expect(id).toBeDefined()
+    const agent = flow.agents[id!]!
+    flow.setExternal({ x: agent.x - 1.5, z: agent.z, vx: 0, vz: 0, yaw: 0, mass: 75, radius: 0.3 })
+    const stop = agent.pending!.seconds
+    flow.holdFor(id!, 9)
+    for (let f = 0; f < 60 * 8.9; f++) {
+      frame()
+      expect(flow.footprintOf(id!), `${(f / 60).toFixed(2)} s`).not.toBeNull()
+    }
+    // on its feet: the host moves it where it rose and ends the fall
+    flow.moveBy(id!, 0.1, 0)
+    flow.holdFor(id!, 0)
+    expect(flow.footprintOf(id!)).toBeNull()
+    let stared = 0
+    for (let f = 0; f < 60 * 12; f++) {
+      frame()
+      if (agent.state !== 'staring') {
+        if (stared > 0) break
+        continue
+      }
+      if (stared++ === 0) expect(agent.lookAt).toBe('player')
+    }
+    expect(Math.abs(stared / 60 - stop)).toBeLessThan(0.1)
+  })
+
+  it('is as long in the engine as it is drawn: its box is made again as the footprint the host gives grows, one at a time, and taken away on its feet', async () => {
+    engine ??= await createJoltEngine()
+    const world = engine.createWorld(KIT_WORLD)
+    world.createBody({ shape: { kind: 'box', half: [60, 0.5, 60] }, motion: 'static', position: [0, -0.5, 0], user: -1 })
+    const live = new Map<number, number>()
+    let boxes = 0
+    const createBody = world.createBody.bind(world)
+    const removeBody = world.removeBody.bind(world)
+    world.createBody = (desc) => {
+      const body = createBody(desc)
+      if (desc.motion === 'kinematic' && desc.shape.kind === 'box') {
+        boxes++
+        live.set(body, desc.shape.half[2] * 2)
+      }
+      return body
+    }
+    world.removeBody = (body) => {
+      live.delete(body)
+      removeBody(body)
+    }
+    const loop = createPhysicsLoop(world)
+    const flow = createPedestrianFlow({ seed: 2, count: 1, physics: { loop } })
+    made.push(() => {
+      flow.dispose()
+      world.dispose()
+    })
+    const frame = (): void => {
+      loop.step(1 / 60)
+      flow.step()
+    }
+    for (let f = 0; f < 30; f++) frame()
+    const agent = flow.agents[0]!
+    expect(flow.strike(0, { away: [0, 1], fell: true })).toBe('fall')
+    flow.holdFor(0, 5)
+    // standing, it is a point; in 0.6 s it lies 1.5 m long
+    for (let f = 0; f < 90; f++) {
+      const length = 0.05 + 1.45 * Math.min(1, f / 36)
+      flow.lieAt(0, { from: [agent.x, agent.z], to: [agent.x, agent.z + length], radius: 0.18 })
+      frame()
+      expect(live.size).toBeLessThanOrEqual(1)
+    }
+    expect([...live.values()][0]).toBeGreaterThan(1.5 + 0.36 - 0.12)
+    expect(boxes).toBeLessThan(20)
+    // drawn on its feet instead (`'standing'`): no floor and no box
+    flow.lieAt(0, 'standing')
+    frame()
+    expect(flow.footprintOf(0)).toBeNull()
+    expect(live.size).toBe(0)
+  })
+
   it('climbs a kerb with the floor taken (its step lowered to 0.25 m so a body down is a wall): over a 0.20 m step it walks on, against a 0.36 m one (a body lying) it stops', async () => {
     // `stepHeight` is every walker's capsule's (the engine has one per capsule, not per thing met): 0.25 m keeps the street's kerb (game-urban's `kerbHeight` 0.12 m) and a stair's riser (0.18 m)
     // climbable and a body down (0.36 m thick) a wall; something between 0.25 and 0.4 m the engine's own step would climb is a wall to a walker now, and no piece of the street is that high

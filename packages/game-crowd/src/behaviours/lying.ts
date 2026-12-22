@@ -5,8 +5,26 @@
  * slides along it). One that does not see it in time (a lapse of attention) comes up against it and may trip over it (the horde's trip rule, `TRIP_CHANCE` at `TRIP_REFERENCE_SPEED`).
  */
 
-/** A body lying on the floor: its feet (`from`) and its head (`to`), world x and z, and the half thickness of the body there (metres). */
-export type LyingFootprint = { readonly from: readonly [number, number]; readonly to: readonly [number, number]; readonly radius: number }
+/**
+ * A body lying on the floor: its feet (`from`) and its head (`to`), world x and z, and the half thickness of the body there (metres). `height` is how high it still is (metres, its highest point:
+ * it goes down as the body falls and up as it gets up); left out, the flow's own by the time of its fall (`downHeightAt`).
+ */
+export type LyingFootprint = { readonly from: readonly [number, number]; readonly to: readonly [number, number]; readonly radius: number; readonly height?: number }
+
+/** Seconds a body takes to go down and to get up when its host draws none (CHOSEN: the shove's fall and rise clips, about 0.5 and 3 s; `PedestrianNumbers.downSeconds` is their sum and the lie). */
+export const FALL_SECONDS = 0.5
+export const RISE_SECONDS = 3
+
+/**
+ * How high a body of height `standing` is `held` seconds into a fall that ends at `ends` (metres): it drops as a falling thing does, slowly at first (it is upright as it goes off its balance),
+ * lies `lying` high, and comes up evenly over its last `RISE_SECONDS` (at most three quarters of what is left after the fall: a short one still lies). Never a step: what bars the way of the ones who jump comes down with the body (owner, 2026-12-22: "pulando na multidão
+ * espremida eu atravessei os personagens": the bodies were half a metre high from the frame their fall began).
+ */
+export const downHeightAt = (held: number, ends: number, standing: number, lying: number): number => {
+  const fallen = Math.min(1, Math.max(0, held / FALL_SECONDS)) ** 2
+  const up = Math.min(1, Math.max(0, 1 - (ends - held) / Math.max(1e-6, Math.min(RISE_SECONDS, 0.75 * (ends - FALL_SECONDS)))))
+  return lying + (standing - lying) * Math.max(1 - fallen, up)
+}
 
 /**
  * The chance a walker that comes up against a body down trips over it at `TRIP_REFERENCE_SPEED`, more the faster it goes. CHOSEN: the horde's trip (`CrowdBalanceTraits.trip`) is 0.04 for each cell
