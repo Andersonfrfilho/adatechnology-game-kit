@@ -18,7 +18,7 @@ import type { PlayerMannequinBody } from './player-mannequin'
  * - reloading or clearing a stoppage: crouched behind the cover, the gun turned and lowered, the support hand at the magazine (`HeldTool.update`);
  * - moving to a spot: the walk or the run of the catalogue by its speed, the gun carried;
  * - dead: the knockout fall of the SDK (`fallOf`, its motion by `fallMotionOf`: never `lie_down`), to the side the attack throws it (`Survivor.blowX`/`blowZ`), blended from the pose it died in
- *   and held on its last posture; the body stays where and as it was drawn, the gun leaves the hands.
+ *   (entered at the height the body was at: a crouched one does not stand up to fall) and held on its last posture; the body stays where and as it was drawn, the gun leaves the hands.
  */
 
 export type SurvivorLook = { readonly body: PlayerMannequinBody; readonly colors?: Partial<MannequinColors>; readonly hair?: HairStyle }
@@ -51,24 +51,46 @@ const DEFAULT_LOOKS: readonly SurvivorLook[] = [{ body: { sex: 'male' } }, { bod
 type AnimationOf = ReturnType<typeof animationsFor>
 
 /**
- * The body of a dead survivor on the floor: the knockout fall thrown `direction` (the body's own frame), from the pose it had, then its last posture for good. Null while the clip's keys are
- * still being solved off the frame: the body goes on as it was until they are back.
+ * Seconds into the fall at which its pelvis is as low as `height`: a body that dies crouched is that far down already, and started from the top of the clip it would stand up to fall.
+ * 0 for a body as high as the clip begins.
  */
-const deathFallOf = (skeleton: pure.Skeleton, animationOf: AnimationOf, direction: readonly [number, number], who: string): AvatarDownSource => {
+const fallEntryOf = (skeleton: pure.Skeleton, animation: pure.ground.GroundAnimation, motion: pure.FallMotion, height: number): number => {
+  const posed = pure.createPosedSkeleton(skeleton)
+  const volume = pure.ground.groundOf(skeleton).volume
+  const pelvis = skeleton.index.get('pelvis')! * 3
+  const share = pure.fallProgressBelow(skeleton, pure.compileSequence(skeleton, animation), animation, 'knockout', height, (pose, t) => {
+    pure.poseSkeleton(skeleton, pose, posed, false)
+    pure.ground.placeGroundFrame(volume, animation, t, posed)
+    return posed.position[pelvis + 1]!
+  })
+  return share * motion.duration
+}
+
+/**
+ * The body of a dead survivor on the floor: the knockout fall thrown `direction` (the body's own frame), from the pose it had and the height it was at (`drawn`: the body as drawn last), then its
+ * last posture for good. Null while the clip's keys are still being solved off the frame: the body goes on as it was until they are back.
+ */
+const deathFallOf = (skeleton: pure.Skeleton, animationOf: AnimationOf, drawn: pure.PosedSkeleton, direction: readonly [number, number], who: string): AvatarDownSource => {
   const request = { cause: 'knockout', direction, energy: 1 } as const
   const down = pure.fallClipsOf(request)!.down
   const seed = pure.fallSeedOf(request, who)
-  let fall: { readonly motion: pure.FallMotion; readonly from: Float64Array; readonly laid: { readonly animation: pure.ground.GroundAnimation; t: number; readonly lids: number } } | null = null
+  let fall: { readonly motion: pure.FallMotion; readonly from: Float64Array; readonly entry: number; readonly laid: { readonly animation: pure.ground.GroundAnimation; t: number; readonly lids: number } } | null = null
   let seconds = 0
   return (pose, dt) => {
     if (!fall) {
       if (!pure.ground.groundKeysReady(skeleton, down)) return null
       const motion = pure.fallMotionOf(skeleton, pure.fallOf(skeleton, request, seed)!, undefined, true, seed)
       // the pose still holds what was drawn last: the fall starts from it
-      fall = { motion, from: Float64Array.from(pose), laid: { animation: animationOf(down) as pure.ground.GroundAnimation, t: 0, lids: 1 } }
+      const animation = animationOf(down) as pure.ground.GroundAnimation
+      const entry = fallEntryOf(skeleton, animation, motion, drawn.position[skeleton.index.get('pelvis')! * 3 + 1]!)
+      fall = { motion, from: Float64Array.from(pose), entry, laid: { animation, t: 0, lids: 1 } }
     }
     seconds += dt
-    fall.laid.t = fall.motion.sample(seconds, pose, fall.from)
+    const { motion, from, entry } = fall
+    fall.laid.t = motion.sample(entry + seconds, pose, from)
+    // entered part way down, the pose it had gives way to the clip's over what is left of the way to the floor (the root's slots are the floor's: `placeGroundFrame`)
+    const share = entry > 0 ? Math.min(1, seconds / (motion.duration - entry)) : 1
+    if (share < 1) for (let k = 3; k < pose.length; k++) pose[k] = from[k]! + (pose[k]! - from[k]!) * share * share * (3 - 2 * share)
     return fall.laid
   }
 }
@@ -112,7 +134,7 @@ export function createSurvivorBodies(options: SurvivorBodiesOptions): SurvivorBo
           // the body keeps the place and the turn it was drawn with (the blade of the gun too): the attack's way is read in that frame
           const c = Math.cos(avatar.root.rotation.y)
           const s = Math.sin(avatar.root.rotation.y)
-          avatar.setDown(deathFallOf(avatar.skeleton, entry.animationOf, [survivor.blowX * c - survivor.blowZ * s, survivor.blowX * s + survivor.blowZ * c], survivor.id))
+          avatar.setDown(deathFallOf(avatar.skeleton, entry.animationOf, avatar.drawn, [survivor.blowX * c - survivor.blowZ * s, survivor.blowX * s + survivor.blowZ * c], survivor.id))
         }
         if (survivor.alive) {
           avatar.root.position.set(survivor.x, groundAt(survivor.x, survivor.z), survivor.z)

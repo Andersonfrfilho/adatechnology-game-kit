@@ -34,7 +34,7 @@ const ATTACKS = [
   { from: 'left', thrown: [-1, 0], side: 'right' },
 ] as const
 
-type Death = { readonly headSpeed: number; readonly offBalance: number; readonly headEnd: number; readonly pelvisRise: number; readonly moved: number; readonly endError: number; readonly lateMotion: number; readonly yawChange: number }
+type Death = { readonly headRise: number; readonly headSpeed: number; readonly offBalance: number; readonly headEnd: number; readonly pelvisRise: number; readonly moved: number; readonly endError: number; readonly lateMotion: number; readonly yawChange: number }
 
 describe('a survivor who dies', () => {
   const scene = new THREE.Scene()
@@ -61,6 +61,28 @@ describe('a survivor who dies', () => {
     return Float64Array.from(posed.position)
   }
 
+  /** The fastest the head goes in the SDK's own knockout fall of `side` from standing, on the floor, as played. */
+  const clipHeadSpeedOf = (skeleton: pure.Skeleton, direction: readonly [number, number]): number => {
+    const plan = pure.fallOf(skeleton, { cause: 'knockout', direction, energy: 1 }, 0.5)!
+    const motion = pure.fallMotionOf(skeleton, plan, undefined, true, 0.5)
+    const animation = pure.ground.groundAnimationsOf(skeleton).find((entry) => entry.id === plan.down)!
+    const pose = pure.createPose(skeleton)
+    const posed = pure.createPosedSkeleton(skeleton)
+    const head = skeleton.index.get('head')! * 3
+    const before = new THREE.Vector3()
+    const now = new THREE.Vector3()
+    let fastest = 0
+    for (let k = 0; k * DT <= WATCHED; k++) {
+      const t = motion.sample(k * DT, pose)
+      pure.poseSkeleton(skeleton, pose, posed, false)
+      pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, animation, t, posed)
+      now.fromArray(posed.position, head)
+      if (k > 0) fastest = Math.max(fastest, now.distanceTo(before) / DT)
+      before.copy(now)
+    }
+    return fastest
+  }
+
   let deaths: Death[] = []
   beforeAll(() => {
     for (let k = 0; k < 90; k++) bodies.update(DT)
@@ -70,7 +92,7 @@ describe('a survivor who dies', () => {
         const i = body.skeleton.index.get(name)! * 3
         return new THREE.Vector3(body.drawn.position[i], body.drawn.position[i + 1], body.drawn.position[i + 2]).applyEuler(body.root.rotation).add(body.root.position)
       }
-      return { c, body, at, yaw: body.root.rotation.y, start: body.root.position.clone(), head: at('head'), standing: at('pelvis').y, pelvis: at('pelvis').y, headSpeed: 0, pelvisRise: 0, offBalance: Infinity, moved: 0, lateMotion: 0 }
+      return { c, body, at, yaw: body.root.rotation.y, start: body.root.position.clone(), head: at('head'), died: at('head').y, pelvis: at('pelvis').y, headRise: 0, headSpeed: 0, pelvisRise: 0, offBalance: Infinity, moved: 0, lateMotion: 0 }
     })
     for (const { c } of watched) {
       const [x, z] = c.thrown
@@ -85,6 +107,7 @@ describe('a survivor who dies', () => {
         w.headSpeed = Math.max(w.headSpeed, speed)
         if (k * DT > WATCHED - 1) w.lateMotion = Math.max(w.lateMotion, speed)
         w.head = head
+        w.headRise = Math.max(w.headRise, head.y - w.died)
         w.pelvisRise = Math.max(w.pelvisRise, pelvis.y - w.pelvis)
         w.pelvis = pelvis.y
         if (w.offBalance === Infinity && pelvis.y < pure.FALL_MEASURED_KNOCKOUT.pelvisBelow * w.body.skeleton.measures.stature) w.offBalance = k * DT
@@ -98,7 +121,7 @@ describe('a survivor who dies', () => {
         const i = w.body.skeleton.index.get(name)! * 3
         endError = Math.max(endError, Math.hypot(w.body.drawn.position[i]! - rest[i]!, w.body.drawn.position[i + 1]! - rest[i + 1]!, w.body.drawn.position[i + 2]! - rest[i + 2]!))
       }
-      return { headSpeed: w.headSpeed, offBalance: w.offBalance, headEnd: w.head.y, pelvisRise: w.pelvisRise, moved: w.moved, endError, lateMotion: w.lateMotion, yawChange: Math.abs(w.body.root.rotation.y - w.yaw) }
+      return { headRise: w.headRise, headSpeed: w.headSpeed, offBalance: w.offBalance, headEnd: w.head.y, pelvisRise: w.pelvisRise, moved: w.moved, endError, lateMotion: w.lateMotion, yawChange: Math.abs(w.body.root.rotation.y - w.yaw) }
     })
     process.stdout.write(`${JSON.stringify(cases.map((c, i) => ({ from: c.from, crouched: c.crouched, ...deaths[i] })))}\n`)
   })
@@ -106,9 +129,10 @@ describe('a survivor who dies', () => {
   for (const [index, c] of cases.entries()) {
     it(`hit from the ${c.from}${c.crouched ? ', crouched' : ''}: falls ${c.side} at the pace of a knockout and stays there`, () => {
       const death = deaths[index]!
-      const stature = bodies.bodies[index]!.skeleton.measures.stature
-      // a body falling about its feet as a rod does: its far end is never faster than sqrt(3 g L)
-      expect(death.headSpeed).toBeLessThan(Math.sqrt(3 * GRAVITY * stature))
+      // no faster than the clip it plays (a tenth over: the pose it starts from and its own seed)
+      expect(death.headSpeed).toBeLessThan(clipHeadSpeedOf(bodies.bodies[index]!.skeleton, c.thrown) * 1.1)
+      // a dead body does not come up: crouched, it falls from the crouch
+      expect(death.headRise).toBeLessThan(0.05)
       // a crouched body is under way already: only the standing one takes the whole measured drop
       if (!c.crouched) expect(death.offBalance).toBeGreaterThanOrEqual(pure.FALL_MEASURED_KNOCKOUT.within - 2 * DT)
       expect(death.offBalance).toBeLessThan(1)
@@ -117,6 +141,11 @@ describe('a survivor who dies', () => {
       expect(death.lateMotion).toBeLessThan(0.02)
       expect(death.moved).toBe(0)
       expect(death.yawChange).toBe(0)
+    })
+
+    // a body falling about its feet as a rod does: its far end is never faster than sqrt(3 g L)
+    it(`hit from the ${c.from}${c.crouched ? ', crouched' : ''}: the head is no faster than a body can fall`, () => {
+      expect(deaths[index]!.headSpeed).toBeLessThan(Math.sqrt(3 * GRAVITY * bodies.bodies[index]!.skeleton.measures.stature))
     })
   }
 })
