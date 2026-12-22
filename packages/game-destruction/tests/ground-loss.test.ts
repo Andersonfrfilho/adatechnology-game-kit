@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createDestruction, GROUND_LOSS_DEFAULTS, settlementAt, undercutAt } from '../src'
 import { judgeBeam, mergeRuns, voidRuns } from '../src/foundation-span'
 import type { BeamCheck } from '../src/foundation-span'
-import { distortionOf, relativeToChord } from '../src/ground-loss'
+import { distortionOf, relativeToChord, shaftEmbedmentAfter, shaftHolds } from '../src/ground-loss'
 import type { DestructibleSpec, DestructionEvent, GroundLoss, JointSpec, PartSpec } from '../src'
 import { ofType, runFor } from './wall-helpers'
 
@@ -460,5 +460,22 @@ describe('the drop of a settlement at a point', () => {
     expect(settlementAt(twisted, [-1, 0, 0.2])).toBeCloseTo(0.01, 12)
     // past the end the section is the end's: the distance along the line adds nothing
     expect(settlementAt(twisted, [3, 0, 0.2])).toBeCloseTo(0.03 + 0.1 * 0.2, 12)
+  })
+})
+
+describe('a buried shaft (a bored pile) is held along its length, not under its tip', () => {
+  const loss = (depth: number): GroundLoss => ({ x: 0, z: 0, radius: 3, depth, source: 'crater' })
+
+  it('keeps what the bowl leaves of it in the ground: length minus the bowl over its axis', () => {
+    expect(shaftEmbedmentAfter(loss(2), 0, 2.1)).toBeCloseTo(0.1, 6)
+    expect(shaftEmbedmentAfter(loss(2), 3, 2.1)).toBeCloseTo(2.1, 6)
+    expect(shaftEmbedmentAfter(loss(3), 0, 2.1)).toBe(0)
+  })
+
+  it('holds while (left / length)^3 keeps 1 / safety of its moment (Broms, safety 2)', () => {
+    expect(shaftHolds(1.8, 1.8, 2)).toBe(true)
+    expect(shaftHolds(1.5, 1.8, 2)).toBe(true)
+    expect(shaftHolds(1.4, 1.8, 2)).toBe(false)
+    expect(shaftHolds(0.1, 1.8, 2)).toBe(false)
   })
 })

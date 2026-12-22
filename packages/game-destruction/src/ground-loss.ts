@@ -42,6 +42,19 @@ export const undercutAt = (loss: GroundLoss, r: number, embed: number, spread: n
 }
 
 /**
+ * Metres of a buried shaft (a bored pile, a stake) still in the ground after `loss`, the shaft's axis being `r` metres from the bowl's centre: from its tip, `tipDepth`
+ * metres under the surface, up to the floor of the bowl over it (`bowlDepth`). The soil round the shaft above that floor is gone, whatever the tip still has under it.
+ */
+export const shaftEmbedmentAfter = (loss: GroundLoss, r: number, tipDepth: number): number => Math.max(0, tipDepth - bowlDepth(loss, r))
+
+/**
+ * Whether a shaft of `length` metres whose embedment is cut to `left` still holds what it held at rest. A short rigid shaft takes the sideways load on the passive
+ * soil along its buried length: its ultimate moment is `Kp gamma d L^3 / 2` (Broms, 1964), so it goes with the cube of the buried length. It was sized with the
+ * global factor `safety` (2 for a pile: NBR 6122), so the load it carries is `1 / safety` of that moment at full length and it holds while `(left / length)^3 >= 1 / safety`.
+ */
+export const shaftHolds = (left: number, length: number, safety: number): boolean => length > 0 && safety > 0 && (left / length) ** 3 >= 1 / safety - 1e-9
+
+/**
  * A settlement profile less its chord (the straight line between its two ends): what is left is how the panel bent, the deflection ratio of Burland &
  * Wroth (1974). A panel that only turned as a whole (rigid tilt) does not crack.
  */
