@@ -91,13 +91,23 @@ export class SlabIndex {
   }
 }
 
+/** Whether a contact's face on the slab is its top (three corners or more, all of them at its height), not its side or an edge. */
+const isTopFace = (face: JoltNS.CollideShapeResultFace, top: number): boolean => {
+  const count = face.size()
+  if (count < 3) return false
+  for (let i = 0; i < count; i++) if (Math.abs(face.at(i).GetY() - top) > COPLANAR) return false
+  return true
+}
+
 /**
  * A contact on an inner edge of the ground, the edge two level tiles share, is a contact with the ground's top face, as Jolt makes a contact on a mesh's inner edge one on
  * the face (its active edges). The engine reads a body near that edge against the edge itself (the body's core to the edge), so the contact's axis leans and its points are
  * the edge's: a can rolling over the seam was pushed up and back by the slab ahead as by a step (it hopped 7 mm), and a bed's rail lying on the seam rocked between the two.
- * The ground there is one flat floor:
- * - the body's point of the contact past this slab's edge is over the neighbour, which holds it up there with its own contact: this one is dropped;
- * - over this slab, the contact is turned into the face's: its axis the face's normal, its point on the slab the one right under the body's point, its depth the body's
+ * The ground there is one flat floor, and the contact's axis is the face's normal:
+ * - a flat face of the body on the slab's top face stays that: the manifold is clipped from the two faces, the part of the body's over this slab. Taken as one point, a box lying
+ *   across the seam rested on a point on each side of it, tipped by 2 degrees, or had both dropped (each slab's deepest point over the other) and sank 3 cm;
+ * - else (a corner, an edge, a can's side) the body's point of the contact past this slab's edge is over the neighbour, which holds it up there with its own contact: this one is dropped;
+ * - and over this slab the contact is the face's at that point: its point on the slab the one right under the body's point, its depth the body's
  *   point under the top (negative: the gap). The contact is that one point (its faces cleared, the manifold is not clipped from faces found for the leaning axis).
  * The contact on a top face, on the outer edge of the ground, on a corner with no neighbour, under the lip or against a slab at another height is never touched.
  * Whether the contact is dropped.
@@ -113,11 +123,17 @@ export const seamContactDropped = (J: typeof JoltNS, index: SlabIndex, slab: Bod
   const s = slab.slab as Slab
   if (point.GetY() + by <= s.top - LIP_BAND) return false
   if (!index.onSharedEdge(slab, point.GetX() + bx, point.GetZ() + bz)) return false
+  // the axis moves shape 2 out of shape 1: up when the slab is shape 1, down when it is shape 2
+  const up = slabIsFirst ? 1 : -1
+  const ownFace = slabIsFirst ? result.mShape2Face : result.mShape1Face
+  if (ownFace.size() > 2 && isTopFace(slabIsFirst ? result.mShape1Face : result.mShape2Face, s.top - by)) {
+    axis.Set(0, up, 0)
+    return false
+  }
   const own = slabIsFirst ? result.mContactPointOn2 : result.mContactPointOn1
   const x = own.GetX() + bx, z = own.GetZ() + bz
   if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) return true
-  // the axis moves shape 2 out of shape 1: up when the slab is shape 1, down when it is shape 2
-  axis.Set(0, slabIsFirst ? 1 : -1, 0)
+  axis.Set(0, up, 0)
   point.Set(own.GetX(), s.top - by, own.GetZ())
   result.mPenetrationDepth = s.top - (own.GetY() + by)
   result.mShape1Face.clear()

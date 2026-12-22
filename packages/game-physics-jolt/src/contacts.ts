@@ -183,12 +183,13 @@ export const makeListener = (w: JoltWorldHost): JoltNS.ContactListenerJS => {
     const e2 = w.byPointer.get(body2)
     if (!e1 || !e2) return J.ValidateResult_AcceptAllContactsForThisBodyPair
     if (w.ignored.size > 0 && w.ignored.has(w.pairKey(e1.key, e2.key))) return J.ValidateResult_RejectAllContactsForThisBodyPair
+    // before the seam's: it reads the faces along the axis they were found for, which the seam turns
+    facesOnRounding(J, layout, collision, w.penetrationSlop)
     // each contact of the pair is asked about, not the pair once: the other parts of a compound may touch the seam, or rest on a corner, too
     if (w.slabs.size > 0 && (e1.slab || e2.slab)) {
       const dropped = e1.slab ? seamContactDropped(J, w.slabs, e1, true, baseOffset, collision) : seamContactDropped(J, w.slabs, e2, false, baseOffset, collision)
       if (dropped) return J.ValidateResult_RejectContact
     }
-    facesOnRounding(J, layout, collision, w.penetrationSlop)
     return J.ValidateResult_AcceptContact
   }
   listener.OnContactAdded = (body1: number, body2: number, manifold: number, settings: number) => {
