@@ -128,8 +128,12 @@ describe('a rise ends on its feet without dragging them', () => {
       // from the lunge to the set the back foot is in the air: the weight goes up over the front leg alone
       if (f.t >= lunge && f.t <= set) for (const part of ['heel', 'ball', 'toes']) expect(heightOf(f, `${part}${back}`), `${id} ${part}${back} at ${f.t.toFixed(2)} s`).toBeGreaterThan(0.005)
     }
-    // the leg of its side ahead at the lunge (the body's front is +z)
+    // the leg of its side ahead at the lunge, along the body's front (square to the line of its hips: a body that turned over on the floor gets up facing another way than it fell)
     const at = frames.find((f) => f.t >= lunge)!
-    expect(at.posed.position[MAN.index.get(`ankle${side}`)! * 3 + 2]!, `${id}: the ${side} foot ahead`).toBeGreaterThan(at.posed.position[MAN.index.get(`ankle${back}`)! * 3 + 2]! + 0.2)
+    const p = at.posed.position
+    const J = (joint: string): number => MAN.index.get(joint)! * 3
+    const [rx, rz] = [p[J('hipR')]! - p[J('hipL')]!, p[J('hipR') + 2]! - p[J('hipL') + 2]!]
+    const ahead = ((p[J(`ankle${side}`)]! - p[J(`ankle${back}`)]!) * rz - (p[J(`ankle${side}`) + 2]! - p[J(`ankle${back}`) + 2]!) * rx) / Math.hypot(rx, rz)
+    expect(ahead, `${id}: the ${side} foot ahead`).toBeGreaterThan(0.2)
   }, 120000)
 })

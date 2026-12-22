@@ -833,8 +833,8 @@ const placeToWorldOf = (p: Placement, at: Float64Array): [number, number, number
   return [W[3]!, W[4]!, W[5]!]
 }
 
-/** The distance the interaction declares for these bodies, read from their gesture poses (`gesture[i]` compiled for body `i`; a strike reads the opening poses when given). */
-const distanceOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[], gesture: readonly CompiledSequence[], openings?: readonly PosedSkeleton[]): number => {
+/** The closest the two first bodies come through their gestures: the distance at which their fronts touch, metres. */
+const touchingOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[], gesture: readonly CompiledSequence[]): number => {
   // the profiles of the two first bodies at every key time: the closest they may stand
   const shells = skeletons.map(bodyShellOf)
   const posed = skeletons.map(createPosedSkeleton)
@@ -855,6 +855,14 @@ const distanceOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[]
     }
     touching = Math.max(touching, touchingDistance(profiles[0]!, profiles[1]!, 0))
   }
+  return touching
+}
+
+/**
+ * The distance the interaction declares for these bodies, read from their gesture poses (`gesture[i]` compiled for body `i`; a strike reads the opening poses when given) and
+ * `touching` (`touchingOf`).
+ */
+const distanceOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[], gesture: readonly CompiledSequence[], touching: number, openings?: readonly PosedSkeleton[]): number => {
   const d = interaction.distance
   if (d.kind === 'touching') return touching + d.gap
   if (d.kind === 'strike') {
@@ -866,6 +874,10 @@ const distanceOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[]
     return Math.max(reach, touching + d.gap)
   }
   if (d.kind === 'proxemic') return Math.max(d.metres, touching + 0.1)
+  const shells = skeletons.map(bodyShellOf)
+  const posed = skeletons.map(createPosedSkeleton)
+  const pose = skeletons.map(createPose)
+  const profiles = skeletons.map(() => new Float64Array(PROFILE_BINS))
   // reach: how far in front of its axis each body's meeting palm is at the hold of the first meet contact, in its gesture pose
   const meet = interaction.contacts.find((c): c is MeetContact => c.kind === 'meet')
   if (!meet) return touching + 0.1
@@ -897,7 +909,8 @@ const distanceOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[]
 
 /** The distance between the axes these bodies stand at for this interaction (what `stageInteraction` places them at), without solving any contact. */
 export function interactionDistance(interaction: BodyInteraction, skeletons: readonly Skeleton[]): number {
-  return distanceOf(interaction, skeletons, gesturesOf(interaction, skeletons).gesture)
+  const { gesture } = gesturesOf(interaction, skeletons)
+  return distanceOf(interaction, skeletons, gesture, touchingOf(interaction, skeletons, gesture))
 }
 
 /**
@@ -910,11 +923,12 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
   const { roleKeys, gesture } = gesturesOf(interaction, skeletons)
   const place = (distance: number): Participant[] => placeParticipants(interaction, skeletons, gesture, distance)
   // `distanceOverride`: the bodies stand where the caller keeps them (a panel of actions played on the same two bodies, none walking in or away), the contacts solved from there
-  let distance = distanceOverride ?? distanceOf(interaction, skeletons, gesture)
+  const touching = distanceOverride === undefined ? touchingOf(interaction, skeletons, gesture) : 0
+  let distance = distanceOverride ?? distanceOf(interaction, skeletons, gesture, touching)
   let all = place(distance)
   // a strike's reach is read again from the openings as they look at each other
   if (distanceOverride === undefined && interaction.distance.kind === 'strike') {
-    distance = distanceOf(interaction, skeletons, gesture, all.map((p) => p.opening))
+    distance = distanceOf(interaction, skeletons, gesture, touching, all.map((p) => p.opening))
     all = place(distance)
   }
   // a body with no hand in any contact plays its gesture as it is: its arms are where they will be, and a reaching hand keeps out of them too

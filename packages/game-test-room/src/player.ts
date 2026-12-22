@@ -146,7 +146,8 @@ export interface Player {
   readonly rise: number
   /** Held keys, by `KeyboardEvent.code`. */
   keys: ReadonlySet<string>
-  update(dt: number): void
+  /** One frame. `knockDt`, the time a knock moves on (the fall, the lie, the getting up): 0 while the world is paused, so the view does not rise from a body that stays down. */
+  update(dt: number, knockDt?: number): void
   setPose(position: Vec3, yaw: number, pitch: number): void
   /** Put the eye at `position` looking at `target`. */
   look(position: Vec3, target: Vec3): void
@@ -161,8 +162,8 @@ export interface Player {
   readonly jolted: { readonly pitch: number; readonly yaw: number; readonly roll: number }
   /** Turns the view by radians that do not come back on their own (a tired arm's sway: the next step turns it back). */
   turnBy(pitch: number, yaw: number): void
-  /** Move the player by a world offset on the floor plane, stopped by the colliders and the arena limit (scripted walks). */
-  moveBy(dx: number, dz: number): void
+  /** Move the player by a world offset on the floor plane, stopped by the colliders and the arena limit (scripted walks); `beyondEdge`: a player already beyond that limit (an area laid outside) is moved too. */
+  moveBy(dx: number, dz: number, beyondEdge?: boolean): void
   /** Where the keys ask to go on the floor: a unit `[x, z]`, or `[0, 0]`. */
   readonly walkIntent: readonly [number, number]
   /** Whether a body can stand at this point (arena, colliders, blockers). */
@@ -682,8 +683,9 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     get stunned() {
       return stunLeft
     },
-    update(dt) {
-      stepFallView(dt)
+    update(dt, knockDt = dt) {
+      // the view's fall moves on the knock's time: paused, it stays where the body is
+      stepFallView(knockDt)
       returnRecoil(dt)
       if (jolt.seconds > 0) {
         jolt.t += dt
@@ -694,7 +696,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
         stunPhase += dt * 2.4
       }
       if (knocked) {
-        stepKnocked(dt)
+        stepKnocked(knockDt)
         return
       }
       if (crouchPress) crouchPress.held += dt
@@ -789,8 +791,8 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       yaw += dYaw
       applyMoved()
     },
-    moveBy(dx, dz) {
-      locomotion.moveBy(dx, dz)
+    moveBy(dx, dz, beyondEdge) {
+      locomotion.moveBy(dx, dz, beyondEdge)
       applyMoved()
     },
     takeWish: () => locomotion.takeWish(),
