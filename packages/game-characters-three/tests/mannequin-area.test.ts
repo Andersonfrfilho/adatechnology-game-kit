@@ -48,6 +48,31 @@ describe('mannequin area', () => {
     // the same solves the area always made (a belly crawl is 15 to 20 s a body in Node), now off the frame: awaited, so the time counts (a synchronous test was never timed out)
   }, 900_000)
 
+  it('moves the chest during an animation outside the gait catalogue', async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
+    const module = createMannequinTestModule({ locale: 'en', child: CHILD_PRESET })
+    expect(room.loadModule(module as never).problems).toEqual([])
+    room.openArea(MANNEQUIN_AREA_ID)
+    module.setBody('average_f')
+    module.setRowVisible(false)
+    module.select('stand_to_crouch')
+    await module.ready()
+
+    const chest = (module.stage!.root.getObjectByName('skin:thoracic') as THREE.Mesh).geometry.getAttribute('position')
+    room.update(1 / 60)
+    const rest = chest.array.slice()
+    let moved = false
+    for (let frame = 0; frame < 60 && !moved; frame++) {
+      room.update(1 / 60)
+      moved = chest.array.some((value, i) => Math.abs(value - rest[i]!) > 1e-5)
+    }
+    expect(moved).toBe(true)
+    room.dispose()
+    container.remove()
+  })
+
   it('swaps the row for each group of bodies and back, keeping the stage and leaking nothing', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)

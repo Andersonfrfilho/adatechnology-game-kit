@@ -1,6 +1,7 @@
 import { createCorpseLedger } from '@adatechnology/game-characters'
 import type { CorpseLedger } from '@adatechnology/game-characters'
 
+import { restingCorpse } from './corpse-rest'
 import defaults from './data/defaults.json'
 import { createDoors } from './doors'
 import type { Doors } from './doors'
@@ -721,7 +722,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     vx: Z.vx[i]! + Z.pushX[i]!,
     vz: Z.vz[i]! + Z.pushZ[i]!,
   })
-  const corpseAdd = (i: number, draw: () => number = R): void => void corpses.add(corpseOf(i, draw() * 10))
+  const corpseAdd = (i: number, draw: () => number = R): void => void corpses.add(restingCorpse(corpseOf(i, draw() * 10), grid.blocked))
 
   // ----- abilities (G 67265 zAbility). true: it took care of the movement -----
   const ability = (i: number, d: number, dx: number, dz: number, tdt: number, b: number, alive: boolean): boolean => {

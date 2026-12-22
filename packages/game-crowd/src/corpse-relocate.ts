@@ -6,5 +6,5 @@ import type { Crowd } from './crowd'
  */
 export const relocateCorpse = (crowd: Pick<Crowd, 'corpses'>, move: { readonly id: number; readonly x: number; readonly z: number; readonly yaw: number }): boolean => {
   const entry = crowd.corpses.entries.find((candidate) => candidate.id === move.id)
-  return entry !== undefined && crowd.corpses.replace(move.id, { ...entry.data, x: move.x, z: move.z, yaw: move.yaw })
+  return entry !== undefined && crowd.corpses.replace(move.id, { ...entry.data, x: move.x, z: move.z, yaw: move.yaw, slid: 0 })
 }
