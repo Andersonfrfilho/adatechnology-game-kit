@@ -1453,7 +1453,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const phase = other.npc?.down?.phase
     return phase === 'lie' || phase === 'fall' ? { skeleton: other.skeleton, posed: other.posed, x: other.place.x, z: other.place.z, yaw: other.place.yaw } : null
   }
-  /** The player's kick at a body on the floor at its contact: stopped short (the foot `KICK_TOLERANCE` off the point on the body), or taken: the region's damage, the reaction and the push. */
+  /** The player's kick at a body on the floor at its contact: stopped short (the foot `KICK_TOLERANCE` off the point on the body), or taken: the region's damage, the reaction and the push.
+   * The damage is the one every blow of the room takes (`FightVitals.take`, zone head or ribs, force `KICK_FORCE[kind]`): `game-characters`' damage module (`damage/`) resolves bullets, blades and blasts on a
+   * body state and has no table for a blunt kick or a stomp, so no second rule is made; the zone health and the forces are chosen there (no source opened gives them), not measured. */
   const groundKickHit = (kick: NonNullable<typeof groundKick>): void => {
     const me = avatar
     const npc = kick.other.npc

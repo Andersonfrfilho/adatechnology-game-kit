@@ -208,19 +208,20 @@ try {
         await shot(`3a-${kind}-${region}-${String(f).padStart(2, '0')}${contact ? '-contato' : ''}.png`)
         if (contact || (contactAt > 0 && f === contactAt + 18)) {
           await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setDebugCamera(null))
-          await run((/** @type {'first'} */ m) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setCameraMode(m), 'first')
-          // the view from the eyes at the part kicked (looked at the kicking foot, the eye went down through the player's own hip): the foot comes into it from below
+          // the view from the player's eyes: the room hides its body in first person while the scripted look is off the eyes the body's lean gives (`inBody`), and the camera stood inside its
+          // shoulder, so the eyes' own point (the body as it leans into the kick) is lent to the debug camera over the body drawn, looking down at the part kicked, wide (75 deg)
           await run(([id, part]) => {
             const w = /** @type {RoomWindow} */ (/** @type {unknown} */ (window))
             const node = w.__testRoom.scene.getObjectByName(`play-${id}`)?.getObjectByName(part)
-            const at = w.__mannequin.play.avatar.eye()
-            const p = node?.getWorldPosition(at.clone())
-            if (p) w.__testRoom.look([at.x, at.y, at.z], [p.x, p.y, p.z])
+            if (!node) return
+            const eye = w.__mannequin.play.avatar.eye()
+            const p = node.getWorldPosition(eye.clone())
+            const l = Math.hypot(p.x - eye.x, p.z - eye.z) || 1
+            w.__testRoom.setDebugCamera({ position: [eye.x + ((p.x - eye.x) / l) * 0.12, eye.y, eye.z + ((p.z - eye.z) / l) * 0.12], target: [p.x, p.y, p.z], fov: 75 })
           }, [TARGET, joint])
           await run(() => { const room = /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom; room.resume(); room.update(0); room.pause() })
           await tab.waitForTimeout(400)
           await shot(`1a-${kind}-${region}-${String(f).padStart(2, '0')}${contact ? '-contato' : ''}.png`)
-          await run((/** @type {'third'} */ m) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setCameraMode(m), 'third')
           await closeCamera(joint)
         }
       }
