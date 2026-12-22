@@ -77,8 +77,10 @@ describe('a rise moves as a person does', () => {
       if (now && !still) stops.push(t.toFixed(2))
       still = now
     }
-    // played as the keys are: 10 to 17 stops in a rise; left, the bottom of the squat before the last push, the hands and knees, a wobble turning back up
-    expect(stops.length, `${id}: stops at ${stops.join(', ')} s`).toBeLessThanOrEqual(6)
+    // played as the keys are: 10 to 17 stops in a rise; 4 to 6 with the joints in sequence; 1 to 3 with the joints that start or stop at a posture going through it (`RISE_ONSET`) and only the leg
+    // of a foot set down arriving at rest (2026-12-22). Left: the bottom of the squat (the pelvis turns from down to up), the pelvis rocking back over the knees onto the hands and knees, the back
+    // foot set down in the tired rise, the wobble turning back up (4)
+    expect(stops.length, `${id}: stops at ${stops.join(', ')} s`).toBeLessThanOrEqual(id.includes('wobble') ? 4 : 3)
   }, 120000)
 
   // the rises from the seat are held to their own order below: up off the seat the trunk leads the hip (the flexion-momentum phase), so "the head after the hip" does not hold for them
