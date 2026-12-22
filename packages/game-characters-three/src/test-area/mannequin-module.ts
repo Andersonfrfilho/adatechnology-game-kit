@@ -220,7 +220,7 @@ export const clearMannequinSkeletons = (): number => {
 export function createMannequinTestModule(options: MannequinTestOptions = {}): MannequinTestModule {
   let MANNEQUIN_ROW = mannequinRowOf(options.child)
   const text = TEXT[(options.locale ?? 'pt-BR') as keyof typeof TEXT] ?? TEXT['pt-BR']
-  const chest = { female: 'auto' as ChestProfile | 'auto', male: 'auto' as ChestProfile | 'auto', spacing: 0, volume: 1, motion: 1, glutes: 1 }
+  const chest = { female: 'auto' as ChestProfile | 'auto', male: 'auto' as ChestProfile | 'auto', spacing: 0, lowerCurve: 1, volume: 1, motion: 1, glutes: 1 }
   let intimateParts = true
   const settings = { skill: pure.DEFAULT_SKILL as pure.SkillLevel, sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: BODY_LEVELS.length - 1, group: 'current' as MannequinBodyGroup, speed: 1, time: 0, paused: false, weapon: '', hands: 2 as 1 | 2, handed: 'R' as 'R' | 'L', blow: '' }
   let host: ModuleHost | null = null
@@ -730,7 +730,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       stage.dispose()
     }
     stageSkeleton = skeletonOf(settings.body)
-    stage = createMannequin(stageSkeleton, { THREE, hair: settings.hair, chestProfile: chest[stageSkeleton.measures.sex], chestVolume: chest.volume, chestSpacing: chest.spacing, chestMotion: chest.motion, gluteVolume: chest.glutes })
+    stage = createMannequin(stageSkeleton, { THREE, hair: settings.hair, chestProfile: chest[stageSkeleton.measures.sex], chestVolume: chest.volume, chestSpacing: chest.spacing, chestLowerCurve: chest.lowerCurve, chestMotion: chest.motion, gluteVolume: chest.glutes })
     stage.root.position.set(0, 0, stageZOf())
     stage.root.rotation.y = yaw
     stage.root.visible = !pairMode
@@ -973,13 +973,15 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       case 'intimate_parts':
         intimateParts = value === true
         return applyLevel()
+      case 'chest_lower_curve':
       case 'chest_spacing':
       case 'glute_volume':
       case 'female':
       case 'male':
       case 'chest_volume':
       case 'chest_motion': {
-        if (change.id === 'chest_spacing') chest.spacing = Number(value)
+        if (change.id === 'chest_lower_curve') chest.lowerCurve = Number(value)
+        else if (change.id === 'chest_spacing') chest.spacing = Number(value)
         else if (change.id === 'glute_volume') chest.glutes = Number(value)
         else if (change.id === 'chest_volume') chest.volume = Number(value)
         else if (change.id === 'chest_motion') chest.motion = Number(value)
@@ -1373,6 +1375,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         options: [{ id: 'auto', name: language === 'en' ? 'Match body' : 'Automático pelo corpo' }, ...PROFILES_BY_SEX[sex].map(id => ({ id, name: CHEST_PROFILES[id][language === 'en' ? 'en' : 'pt'] }))],
       })),
       { kind: 'boolean', id: 'intimate_parts', name: language === 'en' ? 'Show intimate parts' : 'Mostrar partes íntimas', default: intimateParts },
+      { kind: 'number', id: 'chest_lower_curve', name: language === 'en' ? 'Lower breast curve (Lifted)' : 'Curva inferior dos seios (Elevados)', min: 0, max: 3, step: 0.1, default: chest.lowerCurve },
       { kind: 'number', id: 'chest_spacing', name: language === 'en' ? 'Breast spacing' : 'Distância entre os seios', min: -0.2, max: 0.3, step: 0.05, default: chest.spacing },
       { kind: 'number', id: 'chest_volume', name: language === 'en' ? 'Chest volume' : 'Volume do peito', min: 0.6, max: 1.6, step: 0.1, default: chest.volume },
       { kind: 'number', id: 'chest_motion', name: language === 'en' ? 'Chest motion' : 'Balanço do peito', min: 0, max: 2, step: 0.1, default: chest.motion },

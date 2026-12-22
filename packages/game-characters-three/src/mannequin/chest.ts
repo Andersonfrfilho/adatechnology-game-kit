@@ -75,6 +75,7 @@ export type ChestShaping = {
   readonly volume?: number
   readonly spacing?: number
   readonly roundUpper?: boolean
+  readonly lowerCurve?: number
   readonly front: pure.ChestFront
   /** The nipple line, in the frame of the rings. */
   readonly nippleY: number
@@ -149,10 +150,14 @@ export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShap
     const centre = front.nippleToMidline + (style.offset + (styled ? shaping.spacing ?? 0 : 0)) * front.halfBase
     let h = v + style.drop * front.below * (1 - smooth(Math.abs(height) / (height < 0 ? front.below : front.above)))
     if (styled && shaping.profile === 'lifted' && h < 0) {
-      // Keep the raised apex and the fold fixed. Fill the lower arc before
-      // it turns back into the chest wall, with zero change of slope at either end.
-      const lower = Math.min(1, -h / front.below)
-      h += 0.26 * front.below * Math.sin(Math.PI * lower) ** 2
+      // Keep the raised apex and the fold fixed as volume fills the lower arc.
+      const strength = shaping.lowerCurve ?? 1
+      const lower = -h / front.below
+      if (lower < 1) {
+        const rounded = lower - 0.26 * Math.min(strength, 1) * Math.sin(Math.PI * lower) ** 2
+        const extra = 1.5 * Math.max(0, strength - 1)
+        h = -front.below * rounded / (1 + extra * (1 - rounded))
+      }
     }
     return points.map(([x, z], k): [number, number] => {
       const frontHalf = k <= n / 4 || k >= (3 * n) / 4

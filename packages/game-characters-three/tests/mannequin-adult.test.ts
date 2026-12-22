@@ -105,3 +105,18 @@ it('moves the gluteal skin with both footfalls and restores it at rest', () => {
   expect(position.array).toEqual(rest)
   mannequin.dispose()
 })
+
+it('fills the lower arc of the lifted profile as its curve control increases', () => {
+  const low = build('female', 30, { chestProfile: 'lifted', chestLowerCurve: 0 }).mannequin
+  const high = build('female', 30, { chestProfile: 'lifted', chestLowerCurve: 3 }).mannequin
+  const before = chest(low)
+  const after = chest(high)
+  let extraDepth = 0
+  for (let i = 2; i < before.length; i += 3) {
+    expect(after[i]!).toBeGreaterThanOrEqual(before[i]!)
+    extraDepth = Math.max(extraDepth, after[i]! - before[i]!)
+  }
+  expect(extraDepth).toBeGreaterThan(0.005)
+  low.dispose()
+  high.dispose()
+})

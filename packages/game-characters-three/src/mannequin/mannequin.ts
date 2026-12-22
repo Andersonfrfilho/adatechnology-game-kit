@@ -37,6 +37,8 @@ export type MannequinOptions = {
   readonly hair?: HairStyle
   readonly chestProfile?: ChestProfile | 'auto'
   readonly chestSpacing?: number
+  /** Lower curve of the lifted chest profile, from 0 to 3. Defaults to 1. */
+  readonly chestLowerCurve?: number
   readonly showIntimateParts?: boolean
   readonly gluteVolume?: number
   readonly chestVolume?: number
@@ -306,6 +308,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const spacing = m.age >= 18 && m.sex === 'female' && Number.isFinite(options.chestSpacing)
     ? Math.max(-0.2, Math.min(0.3, options.chestSpacing!)) : 0
   const volume = scale(options.chestVolume, 0.6, 1.6)
+  const lowerCurve = scale(options.chestLowerCurve, 0, 3)
   const fullness = scale(options.gluteVolume, 0, 1.6)
   const movement = scale(options.chestMotion, 0, 2)
   const adultFemale = m.sex === 'female' && m.age >= 18
@@ -799,7 +802,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const h = base + y
           return Math.max(0, trunkCentre(h) + torsoDepth(h) / 2 - wallCentre(h) - wallDepth(h) / 2) * smooth(y / (fold - base))
         }
-        const shaped = shapeChest(rings, segments, { roundUpper: adultFemale, profile, volume, spacing, front: S.chestFront, nippleY: nippleHeight - base, recess })
+        const shaped = shapeChest(rings, segments, { roundUpper: adultFemale, profile, volume, spacing, lowerCurve, front: S.chestFront, nippleY: nippleHeight - base, recess })
         // the lower trunk's surface rounds the corners of its sections (between the axes it lies up to half a centimetre inside them): its top ring differs from the section
         // there, and the ring above, the section itself, stepped out in a few millimetres of height, a ledge around the trunk that read as a dark line under the chest. Every ring
         // here is an outline at equal steps of length (as the seam's), and the seam's difference from its section fades out smoothly by the nipple line
