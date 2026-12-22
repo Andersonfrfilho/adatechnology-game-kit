@@ -190,9 +190,9 @@ const firmFallClipIdsOf = (cause: FallCause, side?: ShoveSide): readonly string[
   return cause === 'sweep' ? Object.values(SWEEP_CLIPS).flatMap((clips) => [clips.down, clips.up]) : []
 }
 
-/** Whether a body's fall clips are there (solved, or seeded from a worker: `groundKeysKind`): `fallOf` reads them. `cause` defaults to the sweep's. */
-export const fallReady = (skeleton: Skeleton, cause: FallCause = 'sweep', side?: ShoveSide): boolean => {
-  const ids = fallClipIdsOf(cause, side)
+/** Whether a body's fall clips are there (solved, or seeded from a worker: `groundKeysKind`): `fallOf` reads them. `cause` defaults to the sweep's. A body that names its `handedness` needs its one-leg rises too (`fallClipIdsOf`). */
+export const fallReady = (skeleton: Skeleton, cause: FallCause = 'sweep', side?: ShoveSide, handedness?: Handedness): boolean => {
+  const ids = fallClipIdsOf(cause, side, handedness)
   return ids.length > 0 && ids.every((id) => groundKeysReady(skeleton, id))
 }
 

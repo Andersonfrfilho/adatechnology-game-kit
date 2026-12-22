@@ -207,7 +207,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
   const kickClipsOf = (lead: 'L' | 'R'): string[] => pure.BOUT_MOVES.filter((move) => move.kind === 'kick').map((move) => pure.boutClipOf(move, lead))
   const readyOf = (corner: Corner): boolean => {
     const skeleton = corner.who.skeleton
-    return pure.fallReady(skeleton, 'knockout') && kickClipsOf(corner.lead).every((clip) => pure.kickKeysReady(skeleton, clip)) && corner.clips.waiting === 0
+    return pure.fallReady(skeleton, 'knockout', undefined, pure.handednessOfLead(corner.lead)) && kickClipsOf(corner.lead).every((clip) => pure.kickKeysReady(skeleton, clip)) && corner.clips.waiting === 0
   }
 
   const cornerOf = (who: BoutBody, i: number): Corner => {
@@ -272,7 +272,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
   /** The fall times of a fighter thrown `direction`: its knockout clips (fall at the plan's rate, the lie, the rise). */
   const fallTimesOf = (corner: Corner, direction: readonly [number, number]): pure.BoutFallTimes => {
     const skeleton = corner.who.skeleton
-    if (!pure.fallReady(skeleton, 'knockout')) return { fall: 0.9, lie: pure.KNOCKOUT_LIE, rise: 3.8 }
+    if (!pure.fallReady(skeleton, 'knockout', undefined, pure.handednessOfLead(corner.lead))) return { fall: 0.9, lie: pure.KNOCKOUT_LIE, rise: 3.8 }
     const clips = pure.fallClipsOf({ cause: 'knockout', direction })!
     const groundOf = (id: string): pure.ground.GroundAnimation => options.animationOf(skeleton, id) as pure.ground.GroundAnimation
     return { fall: groundOf(clips.down).duration / pure.fallRateOf(skeleton, clips.down), lie: pure.KNOCKOUT_LIE, rise: groundOf(clips.up).duration }
@@ -352,7 +352,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         const corner = corners[event.who]!
         const request: pure.FallRequest = { direction: event.direction, cause: 'knockout', energy: 1 }
         const seed = pure.fallSeedOf(request, `${corner.who.body.id}#${++falls}`)
-        const plan = pure.fallReady(corner.who.skeleton, 'knockout') ? pure.fallOf(corner.who.skeleton, handedFallOf(request, pure.handednessOfLead(corner.lead), corner.vitals.tiredness()), seed) : null
+        const plan = pure.fallReady(corner.who.skeleton, 'knockout', undefined, pure.handednessOfLead(corner.lead)) ? pure.fallOf(corner.who.skeleton, handedFallOf(request, pure.handednessOfLead(corner.lead), corner.vitals.tiredness()), seed) : null
         log.push(`${corner.who.body.id}: ${event.cause === 'stun' ? 'KO' : 'KO (saúde)'}`)
         if (!plan) continue
         const skeleton = corner.who.skeleton
