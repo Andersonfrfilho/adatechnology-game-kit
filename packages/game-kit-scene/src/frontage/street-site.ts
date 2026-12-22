@@ -8,12 +8,14 @@ import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 import type { VehicleKit } from '@adatechnology/game-vehicles'
 import type { AreaSite, AreaSiteGround, AreaSiteStage } from '@adatechnology/game-floorplan-three/testing'
 import { parkedMixOf } from '@adatechnology/game-vehicles-fleet'
+import { drivewayOf, streetSection } from '@adatechnology/game-urban'
+import type { Driveway } from '@adatechnology/game-urban'
 import type { PlacedTree, TreeSite, TreeViolation } from '@adatechnology/game-urban/networks'
 import type { KerbObstacles, LeakState, NetworkLeak, ParkedCar, ParkingBay, ParkingViolation, RunoffState } from '@adatechnology/game-urban/networks'
 import { buriedSewerOf } from '@adatechnology/game-floorplan-three'
 import { TERRAIN_SKY, TERRAIN_WET } from '@adatechnology/game-terrain-three'
 import { createWetness } from '@adatechnology/game-weather'
-import { KERB_WIDTH, createStreetLeaks, createStreetParking, createStreetRunoff, createStreetSewers, createStreetTrees, createUrbanThree, drawKerbs, kerbRunsOf } from '@adatechnology/game-urban-three'
+import { KERB_HEIGHT, createStreetLeaks, createStreetParking, createStreetRunoff, createStreetSewers, createStreetTrees, createUrbanThree, drawKerbs, kerbRunsOf } from '@adatechnology/game-urban-three'
 import type { GroundBlow, ParkedVehicles, StreetFrame, StreetLeaks, StreetParking, StreetRunoff, StreetSewers, StreetTrees, StreetVegetation } from '@adatechnology/game-urban-three'
 import type { DrawnBuried, DrawnKerbs, DrawnNetworks, DrawnSurface } from '@adatechnology/game-urban-three'
 
@@ -23,7 +25,7 @@ import type { PowerNetworksPack } from '../power-networks'
 import { standTrees } from '../standing-trees'
 import type { StandingTrees } from '../standing-trees'
 import { STREET_TREE_SPECIES, standParking } from '../street'
-import { STREET, planStreet } from './street-plan'
+import { ROAD_LEVEL, STREET, planStreet, streetGroundAt } from './street-plan'
 import type { StreetPlan } from './street-plan'
 
 type Vegetation = { buildLot(placements: unknown[], resolve: (id: string) => unknown, options: object): unknown; createLotObject(THREE: unknown, lot: unknown): THREE_NS.Object3D }
@@ -62,9 +64,30 @@ const CARS_FROM = 4
 /** The share of night past which the photocells light the street's lamps, the same the headlights turn on at. */
 const NIGHT_FROM = 0.3
 
+const SECTION = streetSection()
+/**
+ * The most the terrain's cell may measure for the street to be laid on it (an arena of 100 m: `max(0.1, extent / 1000)` is 0.2 m). The terrain is a grid of vertices: the 12 cm step of the kerb and the wings of
+ * a driveway's ramp (0.5 m) can only be drawn to the size of a cell. Up to this the step falls under the kerb stone (its 0.15 m) or in the one cell beside it, and a wing is two cells or more; past it a ramp
+ * would be a few steps, so the street refuses (`ground` throws) instead of laying them.
+ */
+export const STREET_MAX_CELL = 0.2
+/** The grid the street's levels are set on when the host's terrain does not say (the kit's finest cell, `game-kit-defaults`). */
+const DEFAULT_GRID = { x: 0, z: 0, cell: 0.1 } as const
+/** A kerb stone stands this far over the sidewalk it is flush with: no face of it shares the plane of the ground beside it (rule 13). */
+const KERB_TOP_LIFT = 0.002
+/** Half the length of an inlet's grate along the kerb (1.0 m, `game-urban-three` surface parts) and a little more: the gutter leaves it room. */
+const GRATE_HALF = 0.55
+
 /** What the site watches: the room's terrain (every hit that digs it comes through `applyHit`, a thrown piece's blow through `strike`) and its fluids (a severed pipe opens a tap). */
 export type StreetWorld = {
-  readonly terrain: { applyHit: (...args: never[]) => unknown; strike: (...args: never[]) => unknown; open?(opening: GroundExcavation): void }
+  readonly terrain: {
+    applyHit: (...args: never[]) => unknown
+    strike: (...args: never[]) => unknown
+    open?(opening: GroundExcavation): void
+    /** The grid of the terrain's vertices (`Terrain`): the street lays its levels on it, and refuses a cell over `STREET_MAX_CELL`. */
+    readonly bounds?: readonly [number, number, number, number]
+    readonly cellSize?: number
+  }
   /** The room's destruction world and renderer: a cover thrown by a blast is a loose piece of cast iron in them. */
   /** The room's weather (`EnvironmentBus`): the rain in mm/h and the wet of the ground, 0..1. */
   readonly environment?: { get(): { readonly rain: number; readonly wetness: number; readonly nightFactor?: number } }
@@ -182,7 +205,7 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
       const host = {
         view: { scene },
         destruction,
-        ground: { at: () => 0 },
+        ground: { at: streetGroundAt(planned.axisZ) },
         frame: { add: (system: Parameters<KitWorld['frame']['add']>[0]) => (powerSteps.add(system), () => void powerSteps.delete(system)) },
       }
       power = attachPowerNetworks(host, { THREE: T, generated: planned.generated, drawn: drawn.networks, houses: { setLotGrid: () => true }, lamps: drawn.networks, standPoles: true })
@@ -318,6 +341,43 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
     settle()
   }
 
+  /** The grid of the terrain's vertices the levels are laid on: the host's (`watch`), else the kit's finest. Throws for a cell the street cannot be laid on (`STREET_MAX_CELL`). */
+  const gridOf = (): { readonly x: number; readonly z: number; readonly cell: number } => {
+    const terrain = worldOf?.terrain
+    if (terrain?.cellSize === undefined || terrain.bounds === undefined) return DEFAULT_GRID
+    if (terrain.cellSize > STREET_MAX_CELL + 1e-9) throw new RangeError(`the street needs a terrain cell of ${STREET_MAX_CELL} m or less to lay the road 12 cm under the kerb and the ramps of the driveways, and this room's is ${terrain.cellSize} m (an arena over 100 m): use a smaller arena`)
+    return { x: terrain.bounds[0], z: terrain.bounds[1], cell: terrain.cellSize }
+  }
+
+  /**
+   * The ground zones of the driveways' ramps (`drivewayOf` of game-urban): the terrain sets the height of the vertices a zone covers and a zone falls linearly along one axis, so the ramp across the opening is one zone
+   * and each wing, which falls along the street as well as across the kerb, is one zone per column of vertices (a zone as wide as a vertex, at the column). The stones' footprint under the lowered kerb is the road's level:
+   * the lowered stone and its wings stand on it.
+   */
+  const rampsOf = (plan: StreetPlan, surface: string): GroundZone[] => {
+    const grid = gridOf()
+    const kerb = plan.axisZ - STREET.width / 2
+    const { kerbWidth, flare } = SECTION.rules
+    const { serviceWidth } = SECTION
+    // the stone's inner face, on the grid: the first vertex row at or past it is the near end of the ramp (the footprint under the stones is the rows from the next one: the road's)
+    const nearRow = grid.z + Math.ceil((kerb - kerbWidth - grid.z) / grid.cell - 1e-9) * grid.cell
+    return drivewaysOf(plan).flatMap((way): GroundZone[] => {
+      const across: readonly [number, number] = [kerb - serviceWidth, kerb - kerbWidth]
+      const top = SECTION.levels.loweredTop
+      const zones: GroundZone[] = [
+        { rect: [way.x0 - flare, nearRow + grid.cell, way.x1 + flare, kerb], surface, level: ROAD_LEVEL },
+        { rect: [way.x0, across[0], way.x1, across[1]], surface, level: 0, levelTo: top, along: 'z' },
+      ]
+      for (const [from, to] of [[way.x0 - flare, way.x0], [way.x1, way.x1 + flare]] as const) {
+        for (let column = Math.ceil((from - grid.x) / grid.cell + 1e-9); grid.x + column * grid.cell < to - 1e-9; column++) {
+          const x = grid.x + column * grid.cell
+          zones.push({ rect: [x, across[0], x, across[1]], surface, level: 0, levelTo: way.levelAt(x, kerbWidth), along: 'z' })
+        }
+      }
+      return zones
+    })
+  }
+
   const zonesAt = (at: number, plan: StreetPlan): GroundZone[] => {
     const half = STREET.width / 2
     const [x0, x1] = plan.xRange
@@ -326,10 +386,12 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
     const walks: Array<readonly [number, number, number, number]> = [[x0, kerb - STREET.sidewalk, x1, kerb], [x0, kerb + STREET.width, x1, kerb + STREET.width + STREET.sidewalk]]
     const roadSurface = at >= 2 ? ASPHALT : at >= 1 ? BASE : SUBGRADE
     const walkSurface = at >= 3 ? SIDEWALK : at >= 1 ? BASE : SUBGRADE
+    // the sidewalks stand at the terrain's own height and the road is laid after them, 12 cm under it (the street section): the road's first vertex row is the kerb's foot, the step falls in the cell under the stone
     return [
       ...walks.map((rect): GroundZone => ({ rect, surface: walkSurface })),
-      { rect: road, surface: roadSurface },
+      { rect: road, surface: roadSurface, level: ROAD_LEVEL },
       ...(at >= 3 ? plan.beds.map((rect): GroundZone => ({ rect, surface: BED_SURFACE })) : []),
+      ...rampsOf(plan, walkSurface),
     ]
   }
 
@@ -365,8 +427,9 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
     const lateral = drawn.buried.pipes.filter((pipe) => pipe.kind === 'sewer_lateral' && pipe.id.includes(lot.id)).flatMap((pipe): GroundExcavation[] => {
       const alongX = Math.abs(pipe.to[0] - pipe.from[0]) >= Math.abs(pipe.to[2] - pipe.from[2])
       const ascending = alongX ? pipe.from[0] <= pipe.to[0] : pipe.from[2] <= pipe.to[2]
-      const depth = (y: number): number => -(y - pipe.diameter / 2) + 0.1
-      const [near, far] = ascending ? [depth(pipe.from[1]), depth(pipe.to[1])] : [depth(pipe.to[1]), depth(pipe.from[1])]
+      // the dig is measured from the ground it is in: the lateral leaves the lot's (0) and ends in the road's, 12 cm under it
+      const depth = (y: number, ground: number): number => ground - (y - pipe.diameter / 2) + 0.1
+      const [near, far] = ascending ? [depth(pipe.from[1], pipe.ground[0]), depth(pipe.to[1], pipe.ground[1])] : [depth(pipe.to[1], pipe.ground[1]), depth(pipe.from[1], pipe.ground[0])]
       return [{ rect: [Math.min(pipe.from[0], pipe.to[0]) - half, Math.min(pipe.from[2], pipe.to[2]) - half, Math.max(pipe.from[0], pipe.to[0]) + half, Math.max(pipe.from[2], pipe.to[2]) + half], depth: Math.max(0.2, near), toDepth: Math.max(0.2, far), along: alongX ? 'x' : 'z' }]
     })
     return withHouse ? [...house, ...lateral] : lateral
@@ -385,11 +448,14 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
       sky: TERRAIN_SKY,
     })
 
-  const frameOf = (plan: StreetPlan): StreetFrame => ({ x0: plan.xRange[0], x1: plan.xRange[1], axisZ: plan.axisZ, halfRoad: STREET.width / 2, sidewalk: STREET.sidewalk })
+  const frameOf = (plan: StreetPlan): StreetFrame => ({ x0: plan.xRange[0], x1: plan.xRange[1], axisZ: plan.axisZ, halfRoad: STREET.width / 2, sidewalk: STREET.sidewalk, roadLevel: ROAD_LEVEL, gutter: SECTION.rules.gutter.width })
 
-  /** The lowered kerbs: where a lot's vehicle gate (garage, cargo) opens on the street, the kerb has no stone. */
-  const drivewaysOf = (plan: StreetPlan): { readonly x0: number; readonly x1: number }[] =>
+  /** Where a lot's vehicle gate (garage, cargo) opens on the street: its opening along the kerb. */
+  const drivewaySpansOf = (plan: StreetPlan): { readonly x0: number; readonly x1: number }[] =>
     plan.lots.flatMap((lot) => (lot.house.plan.lot?.gates ?? []).filter((gate) => gate.type !== 'pedestrian' && gate.side === 'front').map((gate) => ({ x0: lot.house.x - gate.u - gate.width / 2, x1: lot.house.x - gate.u + gate.width / 2 })))
+
+  /** The lowered kerbs and their access ramps (`drivewayOf` of game-urban): the stone lowered across each opening, the ramp in the service strip of the sidewalk, never in the lane. */
+  const drivewaysOf = (plan: StreetPlan): Driveway[] => drivewaySpansOf(plan).map((span) => drivewayOf(span, SECTION))
 
   /** Marked bays on both kerbs where the rules allow, the lowered kerbs' ramps and cars of the fleet in some bays (`createStreetParking`). */
   const parkOf = (T: typeof THREE_NS, plan: StreetPlan, surface: DrawnSurface, parent: THREE_NS.Object3D): StreetParking => {
@@ -402,7 +468,7 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
       frame: frameOf(plan),
       inlets: pointsOf('inlet_grate'),
       hydrants: pointsOf('hydrant'),
-      driveways: drivewaysOf(plan).map((way) => ({ ...way, side: 0 as const })),
+      driveways: drivewaySpansOf(plan).map((way) => ({ ...way, side: 0 as const })),
       ...(made ? { vehicles: made, mix: parkedMixOf(DISTRICT_KIND) } : {}),
       share: 0.55,
       seed: plan.lots.length * 1000 + Math.round(plan.xRange[0]),
@@ -411,14 +477,33 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
     return parking
   }
 
-  const drawBeds = (THREE: typeof THREE_NS, plan: StreetPlan, parent: THREE_NS.Object3D): void => {
+  const drawBeds = (THREE: typeof THREE_NS, plan: StreetPlan, surface: DrawnSurface, parent: THREE_NS.Object3D): void => {
     const [x0, x1] = plan.xRange
     const road = plan.axisZ - STREET.width / 2
-    // the kerb along the road's edge on both sides; the gutter is the road's own strip beside it
-    const gaps = drivewaysOf(plan)
-    kerbs = drawKerbs(THREE, { kerbs: [...kerbRunsOf({ x0, x1, z0: road - KERB_WIDTH, z1: road, gaps }), [x0, road + STREET.width, x1, road + STREET.width + KERB_WIDTH]], beds: plan.beds })
+    const { kerbWidth, flare, gutter } = SECTION.rules
+    const ways = drivewaysOf(plan)
+    // the kerb stone along the road's edge on both sides, its top flush with the sidewalk and its foot on the road; a lowered stone and its wings across each driveway
+    const stones = kerbRunsOf({ x0, x1, z0: road - kerbWidth, z1: road, gaps: ways.map((way) => ({ x0: way.x0 - flare, x1: way.x1 + flare })) })
+    const lowered = ways.map((way) => ({ rect: [way.kerb.x0, road - way.kerb.d1, way.kerb.x1, road - way.kerb.d0] as const, flare: way.kerb.flare }))
+    // the gutter (sarjeta) runs the whole length of both kerbs, across the opening of a lowered kerb too, and leaves each inlet's grate its room
+    const grates = surface.pieces.filter((piece) => piece.kind === 'inlet_grate').map((piece) => piece.at[0])
+    const cuts = (z: number, kerbAt: 'z0' | 'z1', depth: number): { readonly rect: readonly [number, number, number, number]; readonly kerbAt: 'z0' | 'z1' }[] => {
+      const rects: [number, number, number, number][] = []
+      let cursor = x0
+      for (const x of [...grates].sort((a, b) => a - b)) {
+        if (x - GRATE_HALF > cursor) rects.push([cursor, z, x - GRATE_HALF, z + depth])
+        cursor = Math.max(cursor, x + GRATE_HALF)
+      }
+      if (cursor < x1) rects.push([cursor, z, x1, z + depth])
+      return rects.map((rect) => ({ rect, kerbAt }))
+    }
+    const gutters = [...cuts(road, 'z0', gutter.width), ...cuts(road + STREET.width - gutter.width, 'z1', gutter.width)]
+    kerbs = drawKerbs(THREE, { kerbs: [...stones, [x0, road + STREET.width, x1, road + STREET.width + kerbWidth]], beds: plan.beds, height: KERB_HEIGHT + KERB_TOP_LIFT, lowered, gutters })
     kerbRoot = kerbs.kerb
     bedRoot = kerbs.beds
+    // the kerb and its gutter are one work (the stage's "meio-fio e sarjeta") and one drawn group, standing on the road: the road is under the sidewalk, the beds' own stones stand on the sidewalk
+    kerbRoot.add(...kerbs.gutter.children)
+    kerbRoot.position.y = ROAD_LEVEL
     parent.add(kerbRoot, bedRoot)
   }
 
@@ -441,7 +526,7 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
         return [{ from: [from[0], from[2]] as const, to: [to[0], to[2]] as const, height: Math.min(...heights) - ((edge as { sag?: number }).sag ?? 0) }]
       }),
       buried: buried.pipes.map((pipe) => ({ from: [pipe.from[0], pipe.from[2]] as const, to: [pipe.to[0], pipe.to[2]] as const, diameter: pipe.diameter })),
-      driveways: drivewaysOf(plan),
+      driveways: drivewaySpansOf(plan),
       bayEnds: runs,
     }
   }
@@ -483,7 +568,7 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
         if (rain && breach.pipes.some((pipe) => pipe.severed && /storm/.test(pipe.id))) rain.state.isGalleryBroken = true
       })
       for (const piece of surface.pieces) if (HOUSE_PIECES.has(piece.kind)) lotPieces.add(piece.id)
-      drawBeds(T, planned, parent)
+      drawBeds(T, planned, surface, parent)
       rain = runoffOf(T, planned, surface, parent)
       parked = parkOf(T, planned, surface, parent)
       const trees = drawTrees(T, planned, parent, treeSiteOf(planned, surface, buried, parked.bays))
