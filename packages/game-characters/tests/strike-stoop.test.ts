@@ -187,6 +187,97 @@ describe('the stoop', () => {
     expect(stoop.depth).toBeGreaterThan(setUp('tall', 'punch_right', 'R', 0.7, 0.85).plan.depth + 0.1)
   })
 
+  it('the plan hardly moves when the target hardly does', () => {
+    const { skeleton } = bodyOf('tall')
+    const shoulder = skeleton.index.get('shoulderR')! * 3
+    let last: number[] | null = null
+    let jumps = 0
+    for (let x = -0.5; x <= 0.5; x += 0.005) {
+      const { stoop, contactPose, posed } = setUp('tall', 'punch_right', 'R', 0.4, 0.85)
+      stoop.release()
+      stoop.step(5)
+      stoop.begin({ point: knuckleOf(skeleton, 'R').point, contactPose, target: [x, 0.4, 0.55], contactIn: CONTACT, recoverIn: RECOVER })
+      stoop.step(CONTACT)
+      const pose = contactPose.slice()
+      stoop.apply(pose, true)
+      pure.poseSkeleton(skeleton, pose, posed)
+      const now = [...posed.position.slice(shoulder, shoulder + 3)]
+      if (last && apart(now, last) > 0.02) jumps++
+      last = now
+    }
+    expect(jumps).toBe(0)
+  })
+
+  it('a target that runs to the side is followed without a lunge, and one that is not a place is not followed', () => {
+    const { skeleton, stoop, contactPose, posed } = setUp('tall', 'punch_right', 'R', 0.48, 0.85)
+    stoop.release()
+    stoop.step(5)
+    stoop.begin({ point: knuckleOf(skeleton, 'R').point, contactPose, target: [-0.3, 0.48, 0.6], contactIn: 0.4, recoverIn: RECOVER })
+    let last: number[] | null = null
+    let lastWay: number[] | null = null
+    for (let f = 1; f <= 0.4 * 60; f++) {
+      stoop.retarget(f % 5 ? [-0.3 + 3 * (f / 60), 0.48, 0.6] : [Number.NaN, 0.48, 0.6])
+      stoop.step(1 / 60)
+      const pose = contactPose.slice()
+      stoop.apply(pose, true)
+      expect(pose.every(Number.isFinite)).toBe(true)
+      pure.poseSkeleton(skeleton, pose, posed)
+      const head = at(posed, skeleton, 'head')
+      const way = last ? head.map((v, k) => (v - last![k]!) * 60) : null
+      if (way) expect(Math.hypot(...way)).toBeLessThan(4)
+      if (way && lastWay) expect(apart(way, lastWay), `frame ${f}`).toBeLessThan(1.2)
+      last = head
+      lastWay = way
+    }
+    expect(() => stoop.begin({ point: knuckleOf(skeleton, 'R').point, contactPose, target: [0, Number.NaN, 0.5], contactIn: 0.3, recoverIn: RECOVER })).toThrow(/not a place/)
+  })
+
+  it('a high blow right after one at the floor asks for the time to come up, and the head does not fly', () => {
+    const { skeleton, stoop, contactPose, posed } = setUp('tall', 'punch_right', 'R', 0.18, 0.7)
+    stoop.step(CONTACT)
+    const deep = stoop.depth
+    const plan = stoop.begin({ point: knuckleOf(skeleton, 'R').point, contactPose, target: [0, 1.5, 0.6], contactIn: 0.2, recoverIn: RECOVER })
+    expect(plan.depth).toBe(0)
+    expect(plan.down).toBeCloseTo(pure.stoopSecondsOf(skeleton, deep).up, 6)
+    let last: number[] | null = null
+    for (let f = 0; f < 60; f++) {
+      const pose = contactPose.slice()
+      stoop.apply(pose, true)
+      pure.poseSkeleton(skeleton, pose, posed)
+      if (f === 12) expect(apart([...posed.position.slice(skeleton.index.get('middleMCPR')! * 3).slice(0, 3)], [...stoop.contact])).toBeLessThan(0.001)
+      const head = at(posed, skeleton, 'head')
+      if (last) expect(apart(head, last) * 60).toBeLessThan(4)
+      last = head
+      stoop.step(1 / 60)
+    }
+    expect(stoop.depth).toBeLessThan(0.05)
+  })
+
+  it('a big belly ends the stoop before the thighs go through it', () => {
+    const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.72, sex: 'male', age: 40, build: 1.5 }))
+    const shell = pure.interaction.bodyShellOf(skeleton)
+    const animation = pure.bodyAnimationsOf(skeleton).find((a) => a.id === 'punch_right')!
+    const contactPose = pure.createPose(skeleton)
+    pure.samplePose(pure.compileSequence(skeleton, animation), animation.events.find((e) => e.type === 'impact')!.t, contactPose)
+    const stoop = pure.createStrikeStoop(skeleton)
+    const plan = stoop.begin({ point: knuckleOf(skeleton, 'R').point, contactPose, target: [0, 0.15, 0.5], contactIn: CONTACT, recoverIn: RECOVER })
+    expect(plan.fits).toBe(false)
+    expect(plan.shortBy).toBeGreaterThan(0)
+    stoop.step(CONTACT)
+    const pose = contactPose.slice()
+    stoop.apply(pose, true)
+    const posed = pure.createPosedSkeleton(skeleton)
+    pure.poseSkeleton(skeleton, pose, posed)
+    const { proximal, distal } = skeleton.measures.sections.thigh
+    for (const side of ['L', 'R']) {
+      const [h, k] = [at(posed, skeleton, `hip${side}`), at(posed, skeleton, `knee${side}`)]
+      for (let u = 0.5; u <= 1; u += 0.05) {
+        const radius = (Math.min(proximal.breadth, proximal.depth) * (1 - u) + Math.min(distal.breadth, distal.depth) * u) / 2
+        expect(pure.interaction.depthIn(shell, posed, h[0] + u * (k[0] - h[0]), h[1] + u * (k[1] - h[1]), h[2] + u * (k[2] - h[2]), { torso: true }, radius)).toBeLessThan(0.07)
+      }
+    }
+  })
+
   it('a leg only stoops for what it does not reach, and nothing happens in the air', () => {
     const { skeleton } = bodyOf('tall')
     const contactPose = pure.createPose(skeleton)
