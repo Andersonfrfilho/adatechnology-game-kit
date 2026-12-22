@@ -117,7 +117,7 @@ const DEG = Math.PI / 180
 /** The view's limits in a fall (`fall-view.ts` of the room), degrees, and how short of a limit the body's head reaches the view may stop: it turns at a limited rate. */
 const VIEW_UP = 25
 const VIEW_DOWN = -60
-const VIEW_SHORT = 12
+const VIEW_SHORT = 15
 const forward = new THREE.Vector3()
 /** The elevation the room's camera looks at, degrees. */
 const viewElevation = (): number => Math.asin(room.camera.getWorldDirection(forward).y) / DEG
@@ -165,8 +165,8 @@ const fallAndRise = async ({ name, cause, direction: way, crouched }: Case): Pro
       key('keyup', 'KeyC')
     }
     up = body().down ? 0 : up + 1
-    // felled (not crawling): where the head faces and where the view looks
-    if (body().falling()) {
+    // felled (by the play's own word, not the body's `falling`; not crawling): where the head faces and where the view looks
+    if (play.playerDown !== null) {
       head.low = Math.min(head.low, body().headElevation() / DEG)
       head.high = Math.max(head.high, body().headElevation() / DEG)
       view.low = Math.min(view.low, viewElevation())

@@ -10,8 +10,8 @@ const UPPER_JOINTS = ['thoracic', 'shoulderL', 'shoulderR', 'elbowL', 'elbowR'] 
 /** The lower trunk; the legs, from the hips to the toes, go with it (the thighs are one skin with the pelvis). */
 const LOWER_JOINTS = ['lumbar', 'pelvis'] as const
 const HIPS = ['hipL', 'hipR'] as const
-/** The hips are in the view up to this far out of its middle (1 is its edge): the flesh about the joint reaches the view before the joint does. */
-const HIPS_IN_VIEW = 1.25
+/** How far the flesh about a joint of the lower trunk reaches from it, metres: it is in the view before the joint is. */
+const FLESH = 0.25
 
 export type DownView = {
   /** Whether the body is down now, and the view it is seen with. */
@@ -29,16 +29,18 @@ export const createDownView = (THREE: Three, mannequin: Mannequin, skeleton: pur
   const nodesOf = (ids: Iterable<string>): THREE_NS.Object3D[] => [...ids].map((id) => mannequin.nodes.get(id)).filter((node) => node !== undefined)
   const legs = new Set<string>(HIPS)
   for (const { id, parent } of skeleton.defs) if (parent !== null && legs.has(parent)) legs.add(id)
-  const hips = nodesOf(HIPS)
-  const at = new THREE.Vector3()
+  const lowest = nodesOf([...HIPS, ...LOWER_JOINTS])
+  const view = new THREE.Frustum()
+  const projection = new THREE.Matrix4()
+  const flesh = new THREE.Sphere(new THREE.Vector3(), FLESH)
   let hipsSeen = false
   /** Read as each piece is drawn: the camera is put at the eyes after the body moved. */
   const seesHips = (camera: THREE_NS.Camera): boolean => {
-    for (let i = 0; i < hips.length && !hipsSeen; i++) {
-      at.setFromMatrixPosition(hips[i]!.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
-      const ahead = at.z < 0
-      at.applyMatrix4(camera.projectionMatrix)
-      hipsSeen = ahead && Math.abs(at.x) < HIPS_IN_VIEW && Math.abs(at.y) < HIPS_IN_VIEW
+    if (hipsSeen) return true
+    view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    for (let i = 0; i < lowest.length && !hipsSeen; i++) {
+      flesh.center.setFromMatrixPosition(lowest[i]!.matrixWorld)
+      hipsSeen = view.intersectsSphere(flesh)
     }
     return hipsSeen
   }

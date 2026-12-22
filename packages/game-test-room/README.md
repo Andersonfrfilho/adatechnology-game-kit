@@ -218,7 +218,7 @@ interface RoomAvatar {
 }
 ```
 
-**The first-person view of a fall.** A body that says how high its head faces (`headElevation`, radians from the level) turns the view with it while it is down: at most 25° up and 60° down, never faster than 100° a second, and back to the player's own look once up. It is down while the room's knock has it, or while the body says `falling()` (a fall the room knows nothing of: one that ends face down, from where the player crawls). Lying down by choice is not a fall.
+**The first-person view of a fall.** A body that says how high its head faces (`headElevation`, radians from the level) turns the view with it while it is down: at most 25° up and 60° down, never faster than 100° a second, and back to the player's own look once up. It is down while the room's knock has it, or while the body says `falling()` (a fall the room knows nothing of: one that ends face down, from where the player crawls). Lying down by choice is not a fall. `toRoomAvatar(createPlayerAvatar(THREE))` says neither: its view tips to 25° up on its back and 60° down on its face, and on its back its own chest shows at the bottom of the screen.
 
 Every frame the room puts `root` at the player's feet turned to where the player looks (the body's front is +z, as the catalogue items'; `rotation.y` is the yaw plus pi) and calls `update` with the ground speed of the player's movement, Shift, `armed` (a firearm is the tool in hand) and the camera `pitch` (radians, positive looking up). `crouch` and `down` are not known to the room: a player module sets them with `room.setAvatarState({ crouch, down })` (`avatarState()` reads them back). `@adatechnology/game-characters-three` has such a body: `toRoomAvatar(createPlayerAvatar(THREE))`.
 
