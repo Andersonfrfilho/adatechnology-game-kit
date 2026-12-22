@@ -146,8 +146,9 @@ describe('a rise moves as a person does', () => {
       most = Math.max(most, step)
     }
     // turned about the root, 1.47 to 2.68 m over the turn and up to 8.4 cm in a frame; rolling, 0.77 to 1.38 m and up to 2.8 cm; the feet up off the floor onto the belly (`prone_tuck_*`), 0.41 to
-    // 1.06 m and up to 1.8 cm (what is left: the under foot dragged as the hip turns off the side, the quarter turns off the back)
-    expect(slide, `${id}: slid over the turn, m`).toBeLessThan(1.1)
+    // 1.06 m and up to 1.8 cm; the under foot rolling over its edge off the side and the upper one lifted off its place, 0.32 to 0.87 m (2026-12-22; what is left: the two quarter turns off the
+    // back, 0.65 m of it, and the feet set down onto the belly)
+    expect(slide, `${id}: slid over the turn, m`).toBeLessThan(0.9)
     expect(most, `${id}: the most in a frame, m`).toBeLessThan(0.02)
     // the mean of the points on the floor hides a foot that drags while the rest rolls: the worst point alone, 2.1 to 2.6 cm in a frame measured (2026-12-22)
     expect(worst, `${id}: the most one point went in a frame, m`).toBeLessThan(0.03)

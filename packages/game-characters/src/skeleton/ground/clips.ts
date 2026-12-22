@@ -194,9 +194,9 @@ const overToFours = (side: 'l' | 'r', from: 'back' | 'hip' | 'side', toSide: num
         key(side === 'l' ? 'hip_side_l' : 'hip_side_r', toSide * 0.5, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
       ]
     : []),
-  key(side === 'l' ? 'prone_turn_l' : 'prone_turn_r', toProne * 0.4, 'over', { dynamic: true, turnsOver: true }),
+  key(side === 'l' ? 'prone_turn_l' : 'prone_turn_r', toProne * 0.35, 'over', { dynamic: true, turnsOver: true }),
   key(side === 'l' ? 'prone_tuck_l' : 'prone_tuck_r', toProne * 0.3, 'over', { dynamic: true, turnsOver: true }),
-  key('prone_rest', toProne * 0.3, 'over', { dynamic: true, turnsOver: true }),
+  key('prone_rest', toProne * 0.35, 'over', { dynamic: true, turnsOver: true }),
   ...kneesUnder(side, toFours),
 ]
 /**

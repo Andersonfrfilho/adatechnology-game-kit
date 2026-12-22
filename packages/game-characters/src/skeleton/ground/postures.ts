@@ -307,9 +307,13 @@ const koSide = (lateral: number): readonly Spec[] => [
   // waist sagging to the floor (`lumbar.lateralFlexion` -10): straight, the shoulder held the hip 7 cm off the floor
   { angles: { 'pelvis.lateralFlexion': lateral, 'lumbar.lateralFlexion': -10, 'hip.flexion': 5, 'knee.flexion': 10, 'hipR.flexion': 25, 'kneeR.flexion': 30, 'ankle.dorsiflexion': -20, 'neck.lateralFlexion': 25, ...ARMS_SIDE }, free: ['root.x', 'root.z'] },
 ]
-/** Down on the left side off a propped hip (`hip_side_l`; `_r` the mirror): both knees a little bent, the arms by the body. The step of the roll after a shove onto the hip: with the under leg long (as `ko_side_l`) the propped hip lifted the pelvis 3 cm over both ends on the way to it. */
+/**
+ * Down on the left side off a propped hip (`hip_side_l`; `_r` the mirror): both knees a little bent and the thighs still well forward, the arms by the body. The step of the roll after a shove onto the
+ * hip: with the under leg long (as `ko_side_l`) the propped hip lifted the pelvis 3 cm over both ends on the way to it; with the thighs swung back to 25 degrees the legs were dragged round over the
+ * floor on the way down from the hip (37 cm, a foot 6.9 cm in a frame; 7 cm and under 0.5 cm a frame at 60).
+ */
 const HIP_SIDE: readonly Spec[] = [
-  { angles: { 'pelvis.lateralFlexion': 90, 'hip.flexion': 25, 'knee.flexion': 35, 'ankle.dorsiflexion': -20, 'neck.lateralFlexion': 25, ...ARMS_SIDE }, free: ['root.x', 'root.z'] },
+  { angles: { 'pelvis.lateralFlexion': 90, 'hip.flexion': 60, 'knee.flexion': 35, 'ankle.dorsiflexion': -20, 'neck.lateralFlexion': 25, ...ARMS_SIDE }, free: ['root.x', 'root.z'] },
 ]
 /**
  * Halfway from a propped hip down onto the side (`hip_roll_l`; `_r` the mirror): the pelvis tipped 55 degrees, the hip and the thigh on the floor, the legs long in front and in a little,
@@ -621,11 +625,13 @@ const CROUCH_SET: readonly Spec[] = [
 ]
 /**
  * Three quarters onto the belly from lying on the left side (`prone_turn_l`; `_r` the mirror): the left shoulder and the left hip still on the floor, the chest turning down, the under leg
- * almost straight and the upper one bent across it (a roll takes the shoulder and the hip over together; with both knees drawn up it read as a body curled into a ball). The step of a roll from the side onto the belly: straight from the side to the belly the body went through a ball, the pelvis 16 cm over both (declared angles).
+ * almost straight and the upper one bent across it (a roll takes the shoulder and the hip over together; with both knees drawn up it read as a body curled into a ball). The under leg
+ * turned in and drawn up off the floor a little (`hipL.abduction` -10, `hipL.internalRotation` -20) so its foot rolls over its edge instead of being dragged round with the hip as the body goes
+ * over (owner, 2026-12-22: the toes of that foot slid 29 cm from the side to here; 12 cm so). The step of a roll from the side onto the belly: straight from the side to the belly the body went through a ball, the pelvis 16 cm over both (declared angles).
  */
 const PRONE_TURN: readonly Spec[] = [
   {
-    angles: { 'pelvis.lateralFlexion': 60, 'pelvis.flexion': 45, 'hip.flexion': 5, 'knee.flexion': 10, 'hipR.flexion': 35, 'kneeR.flexion': 45, 'ankle.dorsiflexion': -30, 'neck.lateralFlexion': 15, ...ARMS_FOLDED },
+    angles: { 'pelvis.lateralFlexion': 60, 'pelvis.flexion': 45, 'hip.flexion': 5, 'knee.flexion': 10, 'hipL.abduction': -10, 'hipL.internalRotation': -20, 'hipR.flexion': 35, 'kneeR.flexion': 45, 'ankle.dorsiflexion': -30, 'neck.lateralFlexion': 15, ...ARMS_FOLDED },
     free: ['pelvis.flexion', 'pelvis.lateralFlexion', 'root.x', 'root.z'],
     touch: [['trunk', 'upperArmL'], ['pelvis', 'buttockL', 'thighL']],
     // the arm stays near the side as the body lands on the belly (the bound holds in the in-betweens to prone_rest): free, a small body's shoulder swung back to the end of its range, and
@@ -636,13 +642,13 @@ const PRONE_TURN: readonly Spec[] = [
 
 /**
  * From three quarters onto the belly (`prone_tuck_l`; `_r` the mirror): the chest down on the floor, the pelvis still a little tipped, both knees bent so the feet are up off the floor as the hip
- * goes over, and the legs stretch out long after it (owner, 2026-12-22: "a forma que ele gira no chão, deslizando": with the under leg long its toes dragged 19 cm over the floor from
+ * goes over (the upper leg's hip kept near where it was across the under one, its knee bent up so the foot lifts off its place: bent to 85 degrees, the foot slid back 17 cm over the floor to here, 7 cm bent to 100), and the legs stretch out long after it (owner, 2026-12-22: "a forma que ele gira no chão, deslizando": with the under leg long its toes dragged 19 cm over the floor from
  * `prone_turn_*` onto the belly; with the upper knee only a little bent its toes dragged 67 cm as the leg stretched out).
  */
 const PRONE_TUCK: readonly Spec[] = [
   {
     ...PRONE_TURN[0]!,
-    angles: { ...PRONE_TURN[0]!.angles, 'pelvis.lateralFlexion': 30, 'pelvis.flexion': 80, 'kneeL.flexion': 85, 'hipR.flexion': 10, 'kneeR.flexion': 70 },
+    angles: { ...PRONE_TURN[0]!.angles, 'pelvis.lateralFlexion': 30, 'pelvis.flexion': 80, 'kneeL.flexion': 85, 'hipR.flexion': 25, 'kneeR.flexion': 100 },
     touch: [['trunk', 'upperArmL'], ['pelvis', 'thighL', 'kneeL']],
     bounds: { ...PRONE_TURN[0]!.bounds, 'pelvis.lateralFlexion': [10, 60] },
   },
