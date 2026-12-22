@@ -71,7 +71,7 @@ export interface Locomotion {
   /** Afloat (swimming), the body is held in the water where the pose put its eye, the floor far under it or not: it does not fall nor stand on what is below. */
   setAfloat(afloat: boolean): void
   canStand(x: number, z: number): boolean
-  moveBy(dx: number, dz: number): void
+  moveBy(dx: number, dz: number, beyondEdge?: boolean): void
   takeWish(): [number, number]
   /** Puts the feet at `position` (x, z; the floor is under them) with no speed; returns the floor level there. */
   place(position: Vec3): number
