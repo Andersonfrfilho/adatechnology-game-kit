@@ -199,4 +199,25 @@ describe('createSurvivors', () => {
     // and gives that spot up, so it fights where it stands instead of running into the car for good (a runner picks no target)
     expect(survivors.list[1]!.state).not.toBe('move')
   })
+  it('asks the host at most sightChecks rays a step, and a starved pick asks again next step', () => {
+    // 40 agents in front, none in sight for the host: every pick would ray all of them
+    const points: Array<[number, number]> = []
+    for (let k = 0; k < 40; k++) points.push([3 + (k % 8), -4 + Math.floor(k / 8) * 2])
+    const crowd = crowdWith(points)
+    let rays = 0
+    let most = 0
+    const members = [0, 1, 2, 3].map((k) => ({ id: `s${k}`, x: 0, z: -3 + k * 2, gun: gunOf(30, 0), auto: true }))
+    const survivors = createSurvivors(crowd, { members, shoot: () => undefined, lineOfSight: () => (rays++, false), numbers: { range: 30, sightChecks: 6 } })
+    for (let k = 0; k < 60; k++) {
+      rays = 0
+      survivors.update(1 / 30)
+      most = Math.max(most, rays)
+    }
+    expect(most).toBeGreaterThan(0)
+    expect(most).toBeLessThanOrEqual(6)
+    // a starved pick goes on next step past the ones it already asked: only the far row is in sight, and every survivor still finds it
+    const finds = createSurvivors(crowd, { members, shoot: () => undefined, lineOfSight: (_from, to) => to[0] > 9.5, numbers: { range: 30, sightChecks: 2 } })
+    for (let k = 0; k < 120; k++) finds.update(1 / 30)
+    expect(finds.list.every((survivor) => survivor.target >= 0)).toBe(true)
+  })
 })

@@ -264,19 +264,25 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN, 
   rig.avatar.setHeld(playerHeld)
   for (const gunner of gunners) (gunner as { firearm: FirearmInHand | null }).firearm = firearms.get(gunner.survivor.id) ?? null
 
-  // the aircraft: full detail (the rotors and the propeller turn), flown along the plan's waypoints, kept for the next pass
+  // the aircraft: full detail (the rotors and the propeller turn), flown along the plan's waypoints, kept for the next pass. Each one is built here, with the
+  // scene (a build of the full model takes hundreds of milliseconds, never inside a frame), hidden in the hangar until its first entry
+  const pathOf = (event: Extract<BattleEvent, { kind: 'aircraft' }>) =>
+    flyAlong(createFlightPath({ kind: event.flight, waypoints: event.waypoints, seed: event.id, ...(event.speed === undefined ? {} : { speed: event.speed }) }))
   const aircraft = new Map<string, AircraftFlight>()
-  const fly = (event: Extract<BattleEvent, { kind: 'aircraft' }>): void => {
-    const flyBy = flyAlong(createFlightPath({ kind: event.flight, waypoints: event.waypoints, seed: event.id, ...(event.speed === undefined ? {} : { speed: event.speed }) }))
-    const known = aircraft.get(event.id)
-    if (known) {
-      known.restart(flyBy)
-      return
-    }
+  const hangar = new Map<string, AircraftFlight>()
+  for (const event of plan.events) {
+    if (event.kind !== 'aircraft' || hangar.has(event.id)) continue
     const { vehicles } = district.props
     const built = vehicles.build(event.ref, { quality: 'high', seed: plan.seed })
-    const flight = createAircraftFlight(THREE, vehicles.kit, built, flyBy, { onLeave: 'hide' })
+    const flight = createAircraftFlight(THREE, vehicles.kit, built, pathOf(event), { onLeave: 'hide' })
+    flight.root.visible = false
     scene.add(flight.root)
+    hangar.set(event.id, flight)
+  }
+  const fly = (event: Extract<BattleEvent, { kind: 'aircraft' }>): void => {
+    const flight = hangar.get(event.id)
+    if (!flight) return
+    flight.restart(pathOf(event))
     aircraft.set(event.id, flight)
   }
 
@@ -546,7 +552,7 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN, 
       rig.avatar.setHeld(null)
       playerHeld.dispose()
       bodies.dispose()
-      for (const flight of aircraft.values()) flight.dispose()
+      for (const flight of hangar.values()) flight.dispose()
       audio?.dispose()
     },
   }

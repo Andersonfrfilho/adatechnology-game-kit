@@ -115,6 +115,8 @@ export type SurvivorNumbers = {
   readonly body: number
   /** How far a spot in a solid cell is moved to free ground at most, metres. */
   readonly freeSearch: number
+  /** How many lines of sight (the host's ray, the dear one) all the survivors ask in one step, at most, shared out evenly (one each at least): the rest wait for the next step. */
+  readonly sightChecks: number
   /** Seconds a survivor walks without getting closer to its spot (an obstacle it only slides along) before it gives the spot up and fights where it stands. */
   readonly giveUp: number
 }
@@ -140,6 +142,7 @@ export const SURVIVOR_DEFAULTS: SurvivorNumbers = {
   body: 0.3,
   freeSearch: 6,
   giveUp: 1.5,
+  sightChecks: 10,
 }
 
 /** How tall an agent stands per unit of the store's `height` (`CROWD_BODY.standing` of the shots), metres. */
@@ -186,11 +189,11 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
   }
   const groundAt = options.groundAt ?? (() => 0)
   const list: Survivor<TShot>[] = []
-  const inner: Array<{ spot: { x: number; z: number } | null; picked: number; targetId: number; trigger: number; held: boolean; fresh: boolean; auto: boolean; manual: boolean; stuck: number }> = []
+  const inner: Array<{ spot: { x: number; z: number } | null; picked: number; targetId: number; trigger: number; held: boolean; fresh: boolean; auto: boolean; manual: boolean; stuck: number; from: number }> = []
   for (const spec of options.members) {
     const start = nearestFree(spec.x, spec.z)
     list.push({ id: spec.id, gun: spec.gun, x: start.x, z: start.z, yaw: spec.yaw ?? 0, speed: 0, pitch: 0, hp: spec.hp ?? 100, alive: true, state: 'idle', target: -1, deadFor: 0, fired: 0 })
-    inner.push({ spot: null, picked: 0, targetId: 0, trigger: 0, held: false, fresh: false, auto: spec.auto, manual: spec.manual === true, stuck: 0 })
+    inner.push({ spot: null, picked: 0, targetId: 0, trigger: 0, held: false, fresh: false, auto: spec.auto, manual: spec.manual === true, stuck: 0, from: 0 })
   }
   const origin: Vec3 = [0, 0, 0]
   const aimPoint: Vec3 = [0, 0, 0]
@@ -212,8 +215,15 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
     return out
   }
 
-  /** The nearest living agent in range and in sight, or -1. */
-  const pick = (survivor: Survivor<TShot>): number => {
+  // the candidates of a pick, kept between steps (no allocation per pick), and the step's budget of rays
+  const near: number[] = []
+  let distance = new Float64Array(0)
+  const byDistance = (a: number, b: number): number => (distance[a] as number) - (distance[b] as number)
+  let sightsLeft = 0
+  let starved = false
+
+  /** The nearest living agent in range and in sight, or -1 (also when the step's rays ran out: `starved` tells, and it asks again next step). */
+  const pick = (survivor: Survivor<TShot>, own: { from: number }): number => {
     const { store } = crowd
     const range2 = numbers.range * numbers.range
     const stalled = numbers.range + numbers.stalledMargin
@@ -222,7 +232,8 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
     let best = -1
     let bestD = stalled2
     // nearest first: the line of sight is asked only of the ones nearer than the best in sight so far, in order of distance
-    const near: Array<[number, number]> = []
+    if (distance.length < store.n) distance = new Float64Array(Math.max(store.n, distance.length * 2))
+    near.length = 0
     for (let agent = 0; agent < store.n; agent++) {
       if ((store.hp[agent] ?? 0) <= 0) continue
       const dx = (store.x[agent] ?? 0) - survivor.x
@@ -231,12 +242,29 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
       if (d >= stalled2) continue
       const vx = store.vx[agent] ?? 0
       const vz = store.vz[agent] ?? 0
-      if (d < range2 || vx * vx + vz * vz < still2) near.push([d, agent])
+      if (d < range2 || vx * vx + vz * vz < still2) {
+        distance[agent] = d
+        near.push(agent)
+      }
     }
-    near.sort((a, b) => a[0] - b[0])
+    near.sort(byDistance)
     const lineOfSight = options.lineOfSight
-    for (const [d, agent] of near) {
+    // a pick the rays ran out on goes on next step from the place in the list it stopped at, so the same nearest hidden ones are not asked over and over
+    const from = own.from < near.length ? own.from : 0
+    own.from = 0
+    for (let k = from; k < near.length; k++) {
+      const agent = near[k] as number
+      const d = distance[agent] as number
       if (d >= bestD) break
+      // the host's ray while the step's budget lasts (not the walk grid's `losClear`: the barricade a survivor fires over or through is solid there, and it would never shoot)
+      if (lineOfSight) {
+        if (sightsLeft <= 0) {
+          starved = true
+          own.from = k
+          break
+        }
+        sightsLeft--
+      }
       if (!lineOfSight || lineOfSight(muzzleOf(survivor, origin), chestOf(store, agent, aimPoint))) {
         best = agent
         bestD = d
@@ -271,6 +299,9 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
     },
     update(dt) {
       const { store } = crowd
+      let living = 0
+      for (const survivor of list) if (survivor.alive) living++
+      const share = Math.max(1, Math.floor(numbers.sightChecks / Math.max(1, living)))
       for (let index = 0; index < list.length; index++) {
         const survivor = list[index] as Survivor<TShot>
         const own = inner[index] as (typeof inner)[number]
@@ -340,7 +371,11 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
         const lost = survivor.target >= store.n || (survivor.target >= 0 && ((store.identity[survivor.target] ?? 0) !== own.targetId || (store.hp[survivor.target] ?? 0) <= 0))
         if (own.picked <= 0 || lost) {
           own.picked = numbers.pick
-          survivor.target = isRunning ? -1 : pick(survivor)
+          starved = false
+          sightsLeft = share
+          survivor.target = isRunning ? -1 : pick(survivor, own)
+          // the step's rays ran out before it found one in sight: it asks again next step
+          if (starved && survivor.target < 0) own.picked = 0
           own.targetId = survivor.target >= 0 ? (store.identity[survivor.target] ?? 0) : 0
         }
         // a stoppage: the trigger let go and the gun cleared (a gun with a fault neither fires nor reloads)
