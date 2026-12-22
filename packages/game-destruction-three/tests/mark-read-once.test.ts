@@ -133,16 +133,38 @@ describe('the rounds on a pole lay no mark over its face: their craters are on i
     const plain = marksOf(undefined, worn).craters
     expect(plain.length, 'craters laid on the mask').toBeGreaterThan(worn.length)
     let traced = 0
+    const reads: Array<{ before: number[]; after: number[]; hit: string; again: string; laid: boolean }> = []
+    const at = new THREE.Vector3(OUTER, Y + 0.3, 0)
+    const n = new THREE.Vector3(1, 0, 0)
+    const positions = (v: Visuals, mv: MeshVis): number[] => {
+      const mark = mv.decals[mv.decals.length - 1]!
+      return Array.from((mark.obj as THREE.Mesh).geometry.getAttribute('position').array as ArrayLike<number>, round)
+    }
+    const hitOf = (v: Visuals, mv: MeshVis): string => {
+      const h = v.traceMeshes([mv], { origin: [0, Y, 6], direction: [0, 0, -1], near: 0, far: 20 }, true)
+      return h ? JSON.stringify(h, (_k, x) => (typeof x === 'number' ? round(x) : x)) : 'null'
+    }
     const got = marksOf((visuals, mv) => {
-      // the tube asked is waiting (`tubeJobs`, `tubeBuilds`): `traceMeshes` reads it on its own stand-in and empties it, and must not empty the one a later round is held on
+      // the tube asked is waiting (`tubeJobs`, `tubeBuilds`): `traceMeshes` reads it on its own stand-in and empties it, and must not empty the one a mark's read is held on
       const lists = visuals as unknown as { tubeJobs: Map<MeshVis, unknown>; tubeBuilds: Map<MeshVis, unknown> }
       if (!mv.pendingTube || (lists.tubeJobs.size === 0 && lists.tubeBuilds.size === 0)) return
       traced++
-      // (the ray may pass through a breach the rounds made: it answers null there, as a shot does)
-      visuals.traceMeshes([mv], { origin: [0, Y, 6], direction: [0, 0, -1], near: 0, far: 20 }, true)
+      // a mark laid on the tube asked, a ray met on it (the ray may pass through a breach the rounds made: it answers null there, as a shot does), the same mark laid again: the
+      // read the mark held (the stand-in of the batch) is the same after the ray, and so is what the ray finds when it is met again (`drawnExit` of the next shot)
+      visuals.addSpall(mv, at, n, 0.03, 0x888888, 5)
+      const before = positions(visuals, mv)
+      const hit = hitOf(visuals, mv)
+      const marks = mv.decals.length
+      visuals.addSpall(mv, at, n, 0.03, 0x888888, 5)
+      reads.push({ before, after: positions(visuals, mv), hit, again: hitOf(visuals, mv), laid: mv.decals.length > marks })
     }, worn)
     expect(traced, 'rays met between the craters').toBeGreaterThan(0)
-    expect(got.laid, 'marks laid over the face').toEqual([])
+    for (const r of reads) {
+      expect(r.laid, 'a mark is laid on the tube asked after a ray').toBe(true)
+      expect(r.after, 'a mark laid after a ray reads the tube as one laid before it').toEqual(r.before)
+      expect(r.again, 'a ray met again finds what it found').toBe(r.hit)
+    }
+    expect(got.laid.length, 'only the marks this test laid').toBe(2 * traced)
     expect(got.craters.map(hashOf)).toEqual(plain.map(hashOf))
   }, 120_000)
 })

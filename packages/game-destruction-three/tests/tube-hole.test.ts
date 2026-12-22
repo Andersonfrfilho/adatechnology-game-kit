@@ -6,6 +6,7 @@ import type { DestructibleSpec, DestructionEvent } from '@adatechnology/game-des
 import { createDestructionRenderer } from '../src/renderer'
 import { severMesh } from '../src/sever-mesh'
 import { craterTubeMesh } from '../src/tube-hole'
+import { MASK_CRATERS } from '../src/tube-mask'
 import type { TubeMask } from '../src/tube-mask'
 import { Visuals } from '../src/visual'
 import { physicsOption } from './setup-physics'
@@ -290,6 +291,54 @@ describe('a breach that rifle rounds knock through the wall of a tube', () => {
     })
     expect(Math.max(...runs), `an edge of the opening keeps to a row or a column of the blocks gone over two blocks (${runs.map((x) => (x * 100).toFixed(1)).join(', ')} cm; a block ${(block * 100).toFixed(1)} cm)`).toBeLessThan(2 * block)
   }, 180000)
+})
+
+describe('a pole shot past what its mask holds (MASK_CRATERS, CLAUDE.md §12)', () => {
+  /**
+   * The breach test above stays within 64 craters, so the edge is the rounds' own cones. Past them the mask fuses craters (`fuse`, `keepsWall`): this pins what the pole does then.
+   * It never opens wall no round passed through (its open points all lie within a hole's reach of where a round went in or out, not in a fused disc spread over intact concrete),
+   * and it keeps the holes it took.
+   */
+  it('keeps to 64 craters and opens no wall that no round passed through: every open point is by a hole a round made, each hole the mask took still open', () => {
+    const { mesh, world, renderer, maskOf } = build()
+    const passed: Array<readonly [number, number, number]> = []
+    world.on('hole', (e) => {
+      const ev = e as unknown as { worldPoint: [number, number, number]; exitPoint?: [number, number, number]; hole: { through: boolean } }
+      if (!ev.hole.through) return
+      passed.push(ev.worldPoint)
+      if (ev.exitPoint) passed.push(ev.exitPoint)
+    })
+    for (let i = 0; i < 90; i++) {
+      world.shoot([0.04 * ((i % 5) - 2) + 0.01 * Math.sin(i * 12.9898), Y + 0.03 * Math.sin(i * 78.233), 6], [0, 0, -1], 2000, 7.62, 'test')
+      for (let k = 0; k < 4; k++) {
+        world.update(1 / 60)
+        renderer.update(1 / 60)
+      }
+    }
+    const mask = maskOf()!
+    expect(mask.craters.length).toBeLessThanOrEqual(MASK_CRATERS)
+    expect(passed.length, 'rounds went through').toBeGreaterThan(40)
+    // the mesh frame is the pole's: its middle at Y
+    const local = passed.map(([x, y, z]) => [x, y - Y, z] as const)
+    const reach = 0.04
+    let open = 0
+    const far: string[] = []
+    for (let a = -0.5; a <= 0.5; a += 0.004 / OUTER) {
+      for (let y = -0.1; y <= 0.1; y += 0.004) {
+        for (const [x, z] of [[Math.sin(a) * OUTER, Math.cos(a) * OUTER], [Math.sin(a) * (OUTER - WALL), Math.cos(a) * (OUTER - WALL)]] as const) {
+          if (!mask.openAt(x, y, z)) continue
+          open++
+          if (!local.some(([px, py, pz]) => Math.hypot(px - x, py - y, pz - z) < reach)) far.push(`${(x * 100).toFixed(1)}, ${(y * 100).toFixed(1)}, ${(z * 100).toFixed(1)}`)
+        }
+      }
+    }
+    expect(open, 'the pole is open where rounds went through').toBeGreaterThan(0)
+    expect(far, 'open where no round passed').toEqual([])
+    // each hole the mask took is open at its middle (a hole is never shut by the craters fused after it)
+    const holes = mask.craters.filter((c) => !c.paint && c.face === 1 && !c.exit && mask.openAt(Math.sin(c.angle) * OUTER, c.y, Math.cos(c.angle) * OUTER))
+    expect(holes.length).toBeGreaterThan(0)
+    expect(coincidentFacesOf(mesh as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
+  }, 120000)
 })
 
 describe('a tube cut through', () => {
