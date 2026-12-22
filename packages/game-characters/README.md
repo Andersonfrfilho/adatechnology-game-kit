@@ -72,6 +72,24 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `skeleton.bodyComboOf(strike)` (the body blow, then the other hand to the face); `skeleton.bodyBlowPointOf` (the stomach or the ribs on the trunk's front), `skeleton.lowGuardPoseOf`
   (elbows on the flanks, forearms over the stomach, solved by reach) and `skeleton.lowBlockPointOf` (where a body blow stops on the forearm); `skeleton.createBodyBlowLayer(skeleton)`
   lays the reaction (`BODY_BLOW_REACTION`, degrees: to the stomach the trunk folds and the hips go back over still feet, to the ribs it bends over the side hit).
+- A body that stoops to land a blow low (`skeleton/strike-stoop.ts`): `createStrikeStoop(skeleton)`, one per body, a layer over the pose of any blow. Given the point that strikes (a knuckle, a
+  knife's tip, a heel: a `ReachPoint` of the reference pose), the blow's pose at its contact and the target, the pelvis goes down and back, the knees bend over feet that stay on their place, the trunk
+  leans and turns with the shoulder that strikes and the head looks at the target; down by the contact, up in the recovery, without a jump when it is interrupted or followed by another blow. A target
+  at the chest or higher leaves the pose's own bytes (`stoopDepthOf`). It does not move the striking limb: the limb's own aiming runs after it, with `stoop.contact` as its point at the contact.
+
+  ```ts
+  const stoop = skeleton.createStrikeStoop(body)            // once per body
+  const j = body.index.get('middleMCPR')! * 3               // the point that strikes, in the reference pose
+  const point = { joint: 'middleMCPR', at: [body.reference[j]!, body.reference[j + 1]!, body.reference[j + 2]!] } as const
+  // the blow starts: `target` in the body's own frame. `shortBy` is the step still missing, `down` the seconds the way down asks for (a sooner contact looks hurried)
+  const { depth, shortBy, down } = stoop.begin({ point, contactPose, target, contactIn, recoverIn })
+  // every frame, on the pose of the blow (or of the guard after it)
+  stoop.retarget(target)                                    // only while the target moves
+  stoop.step(dt)
+  stoop.apply(pose, true)
+  arm.aim(pose, true, target, weight, stoop.contact)        // `createStrikeArm`; a kick: `createKickLeg(...).aim(pose, target, weight, stoop.contact)`
+  // the blow was cut short: stoop.release()
+  ```
 - Right-handed and left-handed fighters (`skeleton/handedness.ts`): `Handedness` (`right` orthodox, the left fist and foot ahead; `left` southpaw, the right ones ahead), `leadOfHandedness`,
   `handednessOfSeed(seed, leftShare = LEFT_HANDED_SHARE)` (a body cast by its id is left-handed with the chance of `LEFT_HANDED_SHARE`, 0.11, the same each time) and `handedAnimationOf(animation, lead)`:
   the guard, the punches, the shove and the front kick are made once, orthodox, and a southpaw plays their mirror (`mirrorKeysOf`: left and right swap, the twist and the lateral flexion of the
