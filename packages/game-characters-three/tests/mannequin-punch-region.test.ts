@@ -250,7 +250,7 @@ describe('the punches go to the region under the aim', () => {
           if (!play.fight.punch!.inReach) continue
           expect(shot.hit).toBe(true)
           // the straight punches get to the skin wherever they are asked to (the arm of a hook or an uppercut asked round to its own far side stops short of it: printed above)
-          // KNOWN LIMIT: across the player and down at a child beside, the cross stops up to 7.5 cm off the skin (the turn of the arm, not its length); held only for grown bodies, printed for the child
+          // KNOWN LIMIT: across the player and down at a child beside, a straight punch stops up to about 10 cm off the skin (the turn of the arm, not its length); held only for grown bodies, printed for the child
           if (id !== 'child' && (strike === 'jab' || strike === 'punch_right')) expect(shot.gap).toBeLessThan(ON_SKIN)
         }
       }
