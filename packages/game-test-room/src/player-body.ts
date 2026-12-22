@@ -378,7 +378,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       if (outside(x, z) && !outside(now[0] as number, now[2] as number)) return false
       return !(obstructedTest(x, z, PLAYER_RADIUS, feet, 'all') || meetsVehicle(x, z, feet))
     },
-    moveBy(dx, dz) {
+    moveBy(dx, dz, beyondEdge = false) {
       if (dx === 0 && dz === 0) return
       if (walker.parked) {
         moveParked(dx, dz)
@@ -388,7 +388,11 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       wish.z += dz
       walker.read(now)
       const feet = now[1] as number
-      const [x, z] = stepOut({ blocked: (bx, bz, radius) => blockedAt(bx, bz, radius, feet, 'all'), outside }, [now[0] as number, now[2] as number], dx, dz)
+      // asked to (`beyondEdge`), as `canStand`: a body beyond the arena's edge already (an area laid outside) is held by what is in its way only, or it could not be moved at all there
+      const beyond = beyondEdge && outside(now[0] as number, now[2] as number)
+      const off = (bx: number, bz: number): boolean => !beyond && outside(bx, bz)
+      const blocked = (bx: number, bz: number, radius: number): boolean => off(bx, bz) || obstructedTest(bx, bz, radius, feet, 'all') || meetsVehicle(bx, bz, feet)
+      const [x, z] = stepOut({ blocked, outside: off }, [now[0] as number, now[2] as number], dx, dz)
       walker.teleport([x, feet, z])
       resync()
     },

@@ -158,8 +158,11 @@ export const solePointsOf = (skeleton: Skeleton, posed: PosedSkeleton, foot?: 'l
 }
 
 /** How far the point (x, z) is outside the convex hull of `points` (x, z pairs), metres; negative inside (the distance to the nearest edge). */
-export const outsideHull = (points: readonly (readonly [number, number])[], x: number, z: number): number => {
-  if (points.length < 3) return Infinity
+export const outsideHull = (points: readonly (readonly [number, number])[], x: number, z: number): number => outsideOf(hullOf(points), x, z)
+
+/** The convex hull of points on the floor, counter-clockwise; null for fewer than three points. Allocates. */
+export const hullOf = (points: readonly (readonly [number, number])[]): readonly (readonly [number, number])[] | null => {
+  if (points.length < 3) return null
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
   const cross = (o: readonly [number, number], a: readonly [number, number], b: readonly [number, number]): number => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
   const lower: (readonly [number, number])[] = []
@@ -173,7 +176,12 @@ export const outsideHull = (points: readonly (readonly [number, number])[], x: n
     while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, p) <= 0) upper.pop()
     upper.push(p)
   }
-  const hull = [...lower.slice(0, -1), ...upper.slice(0, -1)]
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)]
+}
+
+/** How far (x, z) lies outside a hull of `hullOf`, metres, negative inside; `Infinity` for no hull. */
+export const outsideOf = (hull: readonly (readonly [number, number])[] | null, x: number, z: number): number => {
+  if (!hull) return Infinity
   // counter-clockwise: inside is left of every edge; the signed distance is the largest of the edges' outward distances
   let worst = -Infinity
   for (let i = 0; i < hull.length; i++) {
