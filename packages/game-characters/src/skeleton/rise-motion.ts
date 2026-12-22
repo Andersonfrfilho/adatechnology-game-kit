@@ -85,8 +85,11 @@ type Contact = { readonly lying: boolean; readonly hand: boolean; readonly feet:
 /** A step between two keys the body stops at in the clip: its seconds, the key it ends at, what it keeps on the floor all through, whether it is the last push up, whether a foot comes down at its end or is down all through it. */
 type Step = { readonly from: number; readonly to: number; readonly end: number; readonly lying: boolean; readonly hand: boolean; readonly last: boolean; readonly lands: boolean; readonly planted: boolean; readonly seatOff: boolean }
 
-/** What a posture of body `skeleton` has on the floor (`Contact`). */
-const contactOf = (skeleton: Skeleton, id: GroundPostureId, cache: Map<GroundPostureId, Contact>): Contact => {
+/** What a posture of body `skeleton` has on the floor (`Contact`), kept per body (a rise is set up inside a frame: the postures of a body are the same every time). */
+const CONTACTS = new WeakMap<Skeleton, Map<GroundPostureId, Contact>>()
+const contactOf = (skeleton: Skeleton, id: GroundPostureId): Contact => {
+  let cache = CONTACTS.get(skeleton)
+  if (!cache) CONTACTS.set(skeleton, (cache = new Map()))
   let found = cache.get(id)
   if (found) return found
   const ground = groundOf(skeleton)
@@ -112,12 +115,11 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
   const same = (a: Float64Array, b: Float64Array): boolean => a.every((v, k) => Math.abs(v - b[k]!) < 1e-9)
 
   // the steps between the keys the body stops at in the clip
-  const contacts = new Map<GroundPostureId, Contact>()
   const stops: number[] = []
   for (let i = 0; i < count; i++) if (!animation.keys[i]!.between) stops.push(i)
   const steps: Step[] = stops.slice(1).map((end, j) => {
-    const a = contactOf(skeleton, animation.keys[stops[j]!]!.posture, contacts)
-    const b = contactOf(skeleton, animation.keys[end]!.posture, contacts)
+    const a = contactOf(skeleton, animation.keys[stops[j]!]!.posture)
+    const b = contactOf(skeleton, animation.keys[end]!.posture)
     return {
       from: times[stops[j]!]!,
       to: times[end]!,
@@ -199,21 +201,38 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
   const half = Math.ceil(reach / 2)
   const delays = lanes.map((_, lane) => {
     if (laneDelay[lane] === 0) return new Float64Array(samples)
-    const raw = Float64Array.from({ length: samples }, (_, i) => {
-      const step = steps.find((s) => i / DELAY_RATE <= s.to) ?? steps[steps.length - 1]
-      return step ? stepOf(lane, step) : 1
-    })
-    const off = (i: number): boolean => {
-      for (let j = Math.max(0, i - reach); j <= Math.min(samples - 1, i + reach); j++) if (raw[j] === 0) return true
-      return false
+    // the share at each sample, walking the steps once
+    const raw = new Float64Array(samples)
+    let at = 0
+    for (let i = 0; i < samples; i++) {
+      while (at < steps.length - 1 && i / DELAY_RATE > steps[at]!.to) at++
+      raw[i] = steps.length ? stepOf(lane, steps[at]!) : 1
     }
-    const kept = raw.map((v, i) => (off(i) ? 0 : v))
-    const box = (x: Float64Array): Float64Array =>
-      Float64Array.from(x, (_, i) => {
-        let sum = 0
-        for (let j = i - half; j <= i + half; j++) sum += x[Math.min(samples - 1, Math.max(0, j))]!
+    // none within `reach` of a sample at none: the distance to the nearest one, both ways
+    const kept = Float64Array.from(raw)
+    let last = -Infinity
+    for (let i = 0; i < samples; i++) {
+      if (raw[i] === 0) last = i
+      if (i - last <= reach) kept[i] = 0
+    }
+    last = Infinity
+    for (let i = samples - 1; i >= 0; i--) {
+      if (raw[i] === 0) last = i
+      if (last - i <= reach) kept[i] = 0
+    }
+    // a box of `2 half + 1` samples, the ends held (running sums)
+    const box = (x: Float64Array): Float64Array => {
+      const sums = new Float64Array(samples + 1)
+      for (let i = 0; i < samples; i++) sums[i + 1] = sums[i]! + x[i]!
+      return Float64Array.from(x, (_, i) => {
+        const lo = i - half
+        const hi = i + half
+        const a = Math.max(0, lo)
+        const b = Math.min(samples - 1, hi)
+        const sum = sums[b + 1]! - sums[a]! + Math.max(0, -lo) * x[0]! + Math.max(0, hi - (samples - 1)) * x[samples - 1]!
         return sum / (2 * half + 1)
       })
+    }
     return box(box(kept)).map((v, i) => {
       const end = Math.min(1, Math.max(0, (duration - i / DELAY_RATE) / RISE_END_RAMP))
       return v * end * end * (3 - 2 * end) * laneDelay[lane]!
@@ -231,7 +250,7 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
     let lead = 0
     if (groupOf(lane) === 'arms')
       for (const step of ontoFours) {
-        const u = Math.abs(t - (step.from + step.to) / 2) / (step.to - step.from)
+        const u = Math.abs(t - (step.from + step.to) / 2) / ((step.to - step.from) / 2)
         if (u < 1) lead += RISE_FOURS_LEAD * Math.cos((u * Math.PI) / 2) ** 2
       }
     for (const at of seatOffs) {

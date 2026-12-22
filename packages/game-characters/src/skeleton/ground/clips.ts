@@ -58,6 +58,11 @@ export type GroundClipKey = {
   readonly returns?: boolean
   /** The body passes through this key without stopping (the keys of a roll between its first and its last). */
   readonly through?: boolean
+  /**
+   * A dynamic step into this key turns the body over on the floor, lying at both ends: it rolls over the parts it rests on instead of turning about its root (`turnOver` in `groundKeysOf`).
+   * Only the turn over onto the hands and knees (`overToFours`) asks for it: every other clip keeps the placing it had (the log roll's arms going onto the chest went through it before).
+   */
+  readonly turnsOver?: boolean
 }
 
 export type GroundClipDef = {
@@ -182,16 +187,16 @@ const riseFromFoursTired = (side: 'l' | 'r', toKneel: number, toCrouch: number, 
  * ball, the pelvis 16 cm over both ends): every quarter of the roll has its key, the body low on the floor between them. `toSide`, `toProne`, `toFours` the seconds of each part.
  */
 const overToFours = (side: 'l' | 'r', from: 'back' | 'hip' | 'side', toSide: number, toProne: number, toFours: number): readonly GroundClipKey[] => [
-  ...(from === 'back' ? [key('supine_turn_l', toSide * 0.5, 'turn', { dynamic: true }), key('roll_side_l', toSide * 0.5, 'side', { dynamic: true })] : []),
+  ...(from === 'back' ? [key('supine_turn_l', toSide * 0.5, 'turn', { dynamic: true, turnsOver: true }), key('roll_side_l', toSide * 0.5, 'side', { dynamic: true, turnsOver: true })] : []),
   ...(from === 'hip'
     ? [
         key(side === 'l' ? 'hip_roll_l' : 'hip_roll_r', toSide * 0.5, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
         key(side === 'l' ? 'hip_side_l' : 'hip_side_r', toSide * 0.5, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
       ]
     : []),
-  key(side === 'l' ? 'prone_turn_l' : 'prone_turn_r', toProne * 0.4, 'over', { dynamic: true }),
-  key(side === 'l' ? 'prone_tuck_l' : 'prone_tuck_r', toProne * 0.3, 'over', { dynamic: true }),
-  key('prone_rest', toProne * 0.3, 'over', { dynamic: true }),
+  key(side === 'l' ? 'prone_turn_l' : 'prone_turn_r', toProne * 0.4, 'over', { dynamic: true, turnsOver: true }),
+  key(side === 'l' ? 'prone_tuck_l' : 'prone_tuck_r', toProne * 0.3, 'over', { dynamic: true, turnsOver: true }),
+  key('prone_rest', toProne * 0.3, 'over', { dynamic: true, turnsOver: true }),
   ...kneesUnder(side, toFours),
 ]
 /**
@@ -1045,7 +1050,7 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
       anchorAt = [Q[0]! + previous.dx, Q[2]! + previous.dz]
     }
     const span = k.after * scale
-    const turn: TurnPlace | null = previous && span > 0 && k.dynamic && !k.carried && !anchor && !k.roll && !k.returns && previous.id !== k.posture ? turnOver(solved) : null
+    const turn: TurnPlace | null = previous && span > 0 && k.turnsOver && k.dynamic && !k.carried && !anchor && !k.roll && !k.returns && previous.id !== k.posture ? turnOver(solved) : null
     if (turn) out.push(...turnKeys(solved, turn, t, span, k.posture))
     if (previous && span > 0 && previous.id !== k.posture && (!k.dynamic || k.carried) && !k.roll) {
       // the balanced in-betweens, at even steps of the transition's progress; the body passes through them without stopping (`through`)

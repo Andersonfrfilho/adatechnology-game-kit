@@ -124,6 +124,7 @@ describe('a rise moves as a person does', () => {
     const to = animation.keys.find((k) => !k.between && k.posture === 'prone_rest' && k.t > first.t)!.t
     let slide = 0
     let most = 0
+    let worst = 0
     for (let i = 1; i < frames.length; i++) {
       const [f0, f1] = [frames[i - 1]!, frames[i]!]
       if (f0.t < from || f1.t > to) continue
@@ -133,8 +134,10 @@ describe('a rise moves as a person does', () => {
       for (const point of onFloor(f0.posed)) {
         const [a, b] = [worldOf(f0.posed, point), worldOf(f1.posed, point)]
         if (b[1]! > 0.02) continue
-        sum += Math.hypot(b[0]! - a[0]!, b[2]! - a[2]!)
+        const d = Math.hypot(b[0]! - a[0]!, b[2]! - a[2]!)
+        sum += d
         n++
+        worst = Math.max(worst, d)
       }
       const step = n ? sum / n : 0
       slide += step
@@ -144,6 +147,8 @@ describe('a rise moves as a person does', () => {
     // 1.06 m and up to 1.8 cm (what is left: the under foot dragged as the hip turns off the side, the quarter turns off the back)
     expect(slide, `${id}: slid over the turn, m`).toBeLessThan(1.1)
     expect(most, `${id}: the most in a frame, m`).toBeLessThan(0.02)
+    // the mean of the points on the floor hides a foot that drags while the rest rolls: the worst point alone, 2.1 to 2.6 cm in a frame measured (2026-12-22)
+    expect(worst, `${id}: the most one point went in a frame, m`).toBeLessThan(0.03)
   }, 120000)
 
   it.each(SEATED)('%s: up from the seat without turning onto a side (the line of the hips keeps its heading and stays level)', (id) => {
