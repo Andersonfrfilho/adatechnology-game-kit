@@ -11,9 +11,9 @@ const DOWN = -60
 const LOOK_AT = 10 * DEG
 
 /** A player over a fake body: what it says of its head and of its fall is what the test sets. */
-const open = (): { player: Player; body: { head: number; falling: boolean }; elevation: () => number; run: (seconds: number) => void; drag: (pixels: number) => void } => {
+const open = (): { player: Player; body: { head: number; falling: boolean; atEyes: boolean }; elevation: () => number; run: (seconds: number) => void; drag: (pixels: number) => void } => {
   const camera = new THREE.PerspectiveCamera()
-  const body = { head: 0, falling: false }
+  const body = { head: 0, falling: false, atEyes: true }
   const dom = document.createElement('div')
   const player = createPlayer(THREE, {
     camera,
@@ -24,6 +24,7 @@ const open = (): { player: Player; body: { head: number; falling: boolean }; ele
     hooks: { primaryDown: () => undefined, primaryUp: () => undefined, secondary: () => undefined, key: () => undefined, wheel: () => undefined },
     headElevationOf: () => body.head,
     fallingOf: () => body.falling,
+    atEyesOf: () => body.atEyes,
   })
   player.setPose([0, 1.7, 0], 0, LOOK_AT)
   const forward = new THREE.Vector3()
@@ -113,5 +114,17 @@ describe("the player's view follows the body felled", () => {
       expect(Math.abs(elevation() - limit)).toBeLessThan(0.5)
       player.dispose()
     }
+  })
+
+  it('from outside the body a knock does not hold the mouse: the third-person camera takes the player\'s own pitch', () => {
+    const { player, body, run, drag } = open()
+    body.atEyes = false
+    body.head = -80 * DEG
+    player.knock({ velocity: [0, 0, 0], airborne: false, down: true, wounded: false, lieLeft: 3, lying: 0 })
+    run(1.5)
+    const before = player.pitch
+    drag(200)
+    expect(before - player.pitch).toBeCloseTo(200 * 0.0022, 3)
+    player.dispose()
   })
 })

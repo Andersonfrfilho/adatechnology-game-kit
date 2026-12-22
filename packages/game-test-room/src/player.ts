@@ -66,6 +66,8 @@ export interface PlayerOptions {
   headElevationOf?: () => number | null
   /** Whether the player's body is down by a fall, with or without a knock of the room (`RoomAvatar.falling`). */
   fallingOf?: () => boolean
+  /** Whether the camera is at the body's eyes (default yes). From outside, a fall does not hold the mouse to its limits: that camera takes only the player's own pitch. */
+  atEyesOf?: () => boolean
   /** `KeyboardEvent.code`s that crouch (default `['KeyC']`): a tap stays crouched until the next tap, a longer press crouches while held. Ctrl is not one by default: Ctrl+W closes the tab and no page can stop it. */
   crouchKeys?: readonly string[]
   /** Height of the ground the player walks on (a crater, a heap). Default flat at 0. */
@@ -401,7 +403,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     }
     let next = pitch - dy * LOOK
     // falling, the mouse does not take the view past the fall's limits (from past them already it only comes back)
-    if (fallNow > 0) {
+    if (fallNow > 0 && o.atEyesOf?.() !== false) {
       const up = fallState.head === null ? FALL_PITCH_UP_HEADLESS : FALL_PITCH_UP_MAX
       next = Math.max(Math.min(pitch, -FALL_PITCH_DOWN_MAX - fallView.pitch), Math.min(Math.max(pitch, up - fallView.pitch), next))
     }
