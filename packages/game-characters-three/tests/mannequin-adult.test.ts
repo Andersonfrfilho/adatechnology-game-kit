@@ -77,3 +77,58 @@ it('reserves automatic muscular profiles for strong bodies', () => {
     expect(['muscular', 'defined', 'bulky'].includes(profileForBody(body)), body.id).toBe(body.muscularity === 'strong')
   }
 })
+
+it.each(['female', 'male'] as const)('maps areolas to adult skin and respects the display control, %s', (sex) => {
+  const adult = build(sex, 30).mannequin
+  const teenager = build(sex, 17).mannequin
+  const materialOf = (m: Mannequin) => (m.root.getObjectByName('skin:thoracic') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material
+  const material = materialOf(adult)
+  const pigment = material.map
+  expect(pigment).toBeInstanceOf(THREE.DataTexture)
+  expect(materialOf(teenager).map).toBeNull()
+  adult.setLevel('skin', { intimateParts: false })
+  expect(material.map).toBeNull()
+  adult.setLevel('skin', { intimateParts: true })
+  expect(material.map).toBe(pigment)
+  adult.dispose()
+  teenager.dispose()
+})
+
+it('moves the gluteal skin with both footfalls and restores it at rest', () => {
+  const { mannequin, posed } = build('female', 30)
+  const position = (mannequin.root.getObjectByName('skin:pelvis') as THREE.Mesh).geometry.getAttribute('position')
+  mannequin.apply(posed)
+  const rest = position.array.slice()
+  mannequin.apply(posed, 0, 1, 0)
+  expect(position.array.some((value, index) => index % 3 === 1 && value !== rest[index])).toBe(true)
+  mannequin.apply(posed)
+  expect(position.array).toEqual(rest)
+  mannequin.dispose()
+})
+
+it('fills the lower arc of the lifted profile as its curve control increases', () => {
+  const low = build('female', 30, { chestProfile: 'lifted', chestLowerCurve: 0 }).mannequin
+  const high = build('female', 30, { chestProfile: 'lifted', chestLowerCurve: 3 }).mannequin
+  const before = chest(low)
+  const after = chest(high)
+  let extraDepth = 0
+  for (let i = 2; i < before.length; i += 3) {
+    expect(after[i]!).toBeGreaterThanOrEqual(before[i]! - 1e-6)
+    extraDepth = Math.max(extraDepth, after[i]! - before[i]!)
+  }
+  expect(extraDepth).toBeGreaterThan(0.005)
+  low.dispose()
+  high.dispose()
+})
+
+it('hides the relief of the lifted profile with the skin detail control', () => {
+  const { mannequin } = build('female', 30, { chestProfile: 'lifted' })
+  const mesh = mannequin.root.getObjectByName('skin:thoracic') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+  const relief = mesh.material.bumpMap!
+  expect(relief).toBeInstanceOf(THREE.DataTexture)
+  mannequin.setLevel('skin', { intimateParts: false })
+  expect(mesh.material.bumpMap).toBeNull()
+  mannequin.setLevel('skin', { intimateParts: true })
+  expect(mesh.material.bumpMap).toBe(relief)
+  mannequin.dispose()
+})

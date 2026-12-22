@@ -3,6 +3,7 @@ export const CHEST_PROFILES = {
   measured: { pt: 'Original', en: 'Original', projection: 1, offset: 0, drop: 0, fullness: 1, motion: 1 },
   teardrop: { pt: 'Gota', en: 'Teardrop', projection: 1.38, offset: -0.34, drop: 0.12, fullness: 0.84, motion: 1 },
   round: { pt: 'Redondos', en: 'Round', projection: 1.48, offset: -0.35, drop: 0, fullness: 0.7, motion: 0.82 },
+  lifted: { pt: 'Elevados', en: 'Lifted', projection: 1.53, offset: -0.08, drop: -0.34, fullness: 0.72, motion: 0.86 },
   asymmetric: { pt: 'Assimétricos', en: 'Asymmetric', projection: 1.32, offset: -0.31, drop: 0.08, fullness: 0.85, motion: 1 },
   relaxed: { pt: 'Flácidos', en: 'Relaxed', projection: 1.26, offset: -0.30, drop: 0.34, fullness: 0.93, motion: 1.23 },
   spaced: { pt: 'Espaçados', en: 'Wide set', projection: 1.35, offset: 0.04, drop: 0.07, fullness: 0.82, motion: 1 },
@@ -17,7 +18,7 @@ export const CHEST_PROFILES = {
 } as const
 export type ChestProfile = keyof typeof CHEST_PROFILES
 export const PROFILES_BY_SEX: Record<'female' | 'male', readonly ChestProfile[]> = {
-  female: ['measured', 'natural', 'teardrop', 'round', 'asymmetric', 'relaxed', 'spaced', 'lateral'],
+  female: ['measured', 'natural', 'teardrop', 'round', 'lifted', 'asymmetric', 'relaxed', 'spaced', 'lateral'],
   male: ['measured', 'natural', 'lean', 'defined', 'muscular', 'bulky', 'soft', 'heavy'],
 }
 
