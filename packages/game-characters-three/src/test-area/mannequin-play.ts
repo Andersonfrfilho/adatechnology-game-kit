@@ -108,7 +108,7 @@ export type MannequinPlayerSlot = {
    * The player was shoved and keeps its feet (`TestRoom.shovePlayer`): the first-person view snaps back and sways and the player is carried `distance` metres along `away` (world) over `seconds`;
    * the third-person body stumbles by itself (`MannequinAvatar.setStumble`). A shove that fells the player is `knocked`, without the blackout.
    */
-  shoved?(shove: { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly strength: number }): void
+  shoved?(shove: { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; readonly view?: 'none' }): void
   /** The room's view and body heading (`TestRoom.viewControl`): with it, Shift + a direction far from the front turns the body and runs there, and the middle button or Home brings the camera behind it (`third-free.ts`). */
   readonly view?: ThirdFreeView
 }
@@ -2393,7 +2393,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         me.setStumble(twistSourceOf(twist, playerShoveLayer))
         playerJolt = { t: 0, of: twist.seconds }
       }
-      options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: 0.02, seconds: twist?.seconds ?? pure.BUMP_RULES.twistSeconds, strength: Math.min(0.4, bumped.ratio) })
+      options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: 0.02, seconds: twist?.seconds ?? pure.BUMP_RULES.twistSeconds, strength: Math.min(0.4, bumped.ratio), view: 'none' })
       return 'twist'
     }
     const outcome: pure.ShoveOutcome = bumped && bumped.kind === 'stagger' ? { ...shoved, kind: 'stagger', steps: bumped.steps } : shoved
@@ -2405,7 +2405,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     if (outcome.kind === 'resist') {
       shoveCount.playerResisted++
-      options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: 0.03, seconds: 0.4, strength: 0.3 })
+      options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: 0.03, seconds: 0.4, strength: 0.3, ...(cause === 'bump' ? { view: 'none' } : {}) })
       return 'twist'
     }
     // a bump's stumble is the shove's steps with the bump's chest and arms (by the body: `staggerOf`), a shove's opens the arms
@@ -2421,7 +2421,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (clip && playerShoveLayer) me.setStumble(stumbleSourceOf(me.skeleton, clip, recovery, playerShoveLayer))
     playerStumble = { steps: outcome.steps, t: 0, end: recovery.end }
     push.took?.(plan.duration)
-    options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: Math.hypot(plan.pelvis.shift[0], plan.pelvis.shift[1]), seconds: plan.duration, strength: Math.min(1, outcome.ratio) })
+    options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: Math.hypot(plan.pelvis.shift[0], plan.pelvis.shift[1]), seconds: plan.duration, strength: Math.min(1, outcome.ratio), ...(cause === 'bump' ? { view: 'none' } : {}) })
     return 'stagger'
   }
   /** The player shoved down falls (once its clips are there): its body plays the shove's ground clips (`setDown`), the room lays the first-person view on the floor, the screen stays lit. */

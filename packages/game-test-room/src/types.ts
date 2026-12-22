@@ -975,7 +975,7 @@ export type UseStatus = TriggerResult['status']
 /** A shove of the player by a module's body that does not fell it (`TestRoom.shovePlayer`): the way it carries the player (world, horizontal), how far (metres) and for how long (seconds), how hard (0 to 1). */
 /**
  * A shove of the player (`shovePlayer`). `view` says through which camera the view snaps and sways: `first` (the default) only while the camera is the eye, since over the shoulder the body itself
- * shows the push (its stumble, its jolt) and a camera that shakes or turns with it turns the body too; `always` in both.
+ * shows the push (its stumble, its jolt) and a camera that shakes or turns with it turns the body too; `always` in both; `none` keeps only the physical movement.
  */
-export type RoomPlayerShove = { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; readonly view?: 'first' | 'always' }
+export type RoomPlayerShove = { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; readonly view?: 'first' | 'always' | 'none' }
 export type RoomPlayerKnock = { readonly away: readonly [number, number, number]; readonly lieSeconds: number; readonly blackout?: boolean }

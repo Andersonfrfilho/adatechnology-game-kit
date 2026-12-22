@@ -1684,7 +1684,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (seating.seat || moduleKnock || player.knocked) return
     const length = Math.hypot(shove.away[0], shove.away[2]) || 1
     const strength = Math.min(1, Math.max(0, shove.strength))
-    const viewed = shove.view === 'always' || !thirdActive()
+    const viewed = shove.view === 'always' || (shove.view !== 'none' && !thirdActive())
     shoveNow = { away: [shove.away[0] / length, shove.away[2] / length], distance: Math.max(0, shove.distance), seconds: Math.max(0.1, shove.seconds), strength, viewed, t: 0, moved: 0, swayed: 0 }
     playerShoveCount++
     if (viewed) {

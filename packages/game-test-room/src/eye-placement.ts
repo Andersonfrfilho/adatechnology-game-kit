@@ -85,7 +85,8 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
         scriptedAt = null
       }
       belowEye = false
-      withEye.eye(eyeAt)
+      if (avatar.viewEye) avatar.viewEye(eyeAt)
+      else withEye.eye(eyeAt)
       const dx = eyeAt.x - player.x
       const dz = eyeAt.z - player.z
       const ahead = Math.hypot(dx, dz)
