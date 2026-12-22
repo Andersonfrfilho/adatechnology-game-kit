@@ -21,6 +21,20 @@ export const handedFallOf = (request: pure.FallRequest, handedness: pure.Handedn
   ...(tiredness === undefined ? {} : { balance: { base: request.balance?.base ?? 'standing', tiredness } }),
 })
 
+/**
+ * Whether a body's fall of `cause` (`side`) can be played now: `handed` with its one-leg rises there (`pure.fallClipIdsOf` with the handedness), `firm` with only the fall's own clips (it
+ * falls and gets up firm: the rise's clips, asked last, never hold a fall back), null without them.
+ */
+export const fallReadinessOf = (skeleton: pure.Skeleton, cause: pure.FallCause, side: pure.ShoveSide | undefined, handedness: pure.Handedness): 'handed' | 'firm' | null =>
+  pure.fallReady(skeleton, cause, side, handedness) ? 'handed' : pure.fallReady(skeleton, cause, side) ? 'firm' : null
+
+/** `request` as `readiness` lets it be played: without its handedness (a firm rise) when only the fall's own clips are there. */
+export const fallRequestFor = (request: pure.FallRequest, readiness: 'handed' | 'firm'): pure.FallRequest => {
+  if (readiness === 'handed') return request
+  const { handedness: _, ...firm } = request
+  return firm
+}
+
 /** The player's falls: its handedness and tiredness on every one, and what a check asks of the next (`set`: the tiredness, the one-leg rise made the wobbling one, the rise's form forced). */
 export type PlayerFallRise = {
   set(tiredness: number | null, wobble: boolean, form?: pure.RiseForm): void

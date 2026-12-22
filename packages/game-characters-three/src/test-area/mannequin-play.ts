@@ -10,7 +10,7 @@ import { ASSISTED_ACTIONS, ASSISTED_BLEND_OUT } from './assisted'
 import type { AssistedAction } from './assisted'
 import { FIGHT_BLEND_IN, FIGHT_STRIKES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import type { Fight } from './mannequin-fight'
-import { createFallSeeds, createPlayerFallRise, fallRiseClipIdsOf, handedFallOf, loseToneOf, sampleDownOf } from './mannequin-fall-rise'
+import { createFallSeeds, createPlayerFallRise, fallReadinessOf, fallRequestFor, fallRiseClipIdsOf, handedFallOf, loseToneOf, sampleDownOf } from './mannequin-fall-rise'
 import type { DownState } from './mannequin-fall-rise'
 import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP } from './mannequin-avatar'
 import type { AvatarDownSource, AvatarHit, MannequinAvatar, StrikeAim } from './mannequin-avatar'
@@ -2005,9 +2005,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.armedUntil = clock + 3
     if (outcome.kind === 'fall') {
       const request: pure.FallRequest = { direction, cause: 'shove', energy, balance }
-      const ready = pure.fallReady(other.skeleton, 'shove', outcome.side, npcHandOf(npc))
+      const ready = fallReadinessOf(other.skeleton, 'shove', outcome.side, npcHandOf(npc))
       const seed = ready ? seedOf(other.body.id, request) : 0
-      const plan = ready ? pure.fallOf(other.skeleton, npcFallOf(npc, request), seed) : null
+      const plan = ready ? pure.fallOf(other.skeleton, fallRequestFor(npcFallOf(npc, request), ready), seed) : null
       if (plan) {
         shoveCount.felled++
         npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed }
@@ -2064,9 +2064,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (outcome.kind !== 'twist') dropWork(other, npc)
     const shoveOutcome: pure.ShoveOutcome = { kind: outcome.kind === 'twist' ? 'resist' : outcome.kind, ratio: outcome.ratio, margin: outcome.margin, steps: outcome.steps, hard: outcome.hard, side: outcome.side }
     // the fall as every fall of a body of the room: its handedness and tiredness, seeded by who fell (`npcFallOf`, `seedOf`)
-    if (outcome.kind === 'fall' && pure.fallReady(other.skeleton, 'bump', outcome.side, npcHandOf(npc))) {
+    const ready = outcome.kind === 'fall' ? fallReadinessOf(other.skeleton, 'bump', outcome.side, npcHandOf(npc)) : null
+    if (ready) {
       const seed = seedOf(other.body.id, request)
-      const plan = pure.fallOf(other.skeleton, npcFallOf(npc, request), seed)
+      const plan = pure.fallOf(other.skeleton, fallRequestFor(npcFallOf(npc, request), ready), seed)
       if (plan) {
         npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed }
         return true
