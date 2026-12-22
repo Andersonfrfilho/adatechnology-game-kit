@@ -82,7 +82,7 @@ through `shapeGeometries(THREE)` of `@adatechnology/game-shapes-three`: the same
 
 `drawKerbs(THREE, { kerbs, beds })` lays the kerb stones along a road's edge and four round each planting bed (canteiro), standing on the road's level; the bed's lawn is the ground's own zone.
 
-`lowered` adds the lowered kerb of a vehicle gate (`Driveway.kerb` of `game-urban`): the stone 5 mm over the road across the opening, tapering to the full kerb over the wings (the run of full stones leaves that gap, `kerbRunsOf`); `gutters` lays the gutter (sarjeta) beside the kerb, a concrete strip falling to it at the section's cross fall, continuous across a gate's opening. The access ramp is not drawn here: it is the sidewalk's, of `drivewayOf` (`parking.ts` lays none on the lane).
+`lowered` adds the lowered kerb of a vehicle gate (`Driveway.kerb` of `game-urban`): the stone 5 mm over the road across the opening, tapering to the full kerb over the wings (the run of full stones leaves that gap, `kerbRunsOf`); `gutters` lays the gutter (sarjeta) beside the kerb, a concrete strip falling to it at the section's cross fall, continuous across a gate's opening. The access ramp is not drawn here: it is the sidewalk's, of `drivewayOf` (`parking.ts` lays none on the lane). A street whose road lies under its sidewalks (`StreetFrame.roadLevel`, the section's `roadway`: -0.12 m) has the bay paint, the parked cars and the rain's water on the road (`drawRunoff`'s `roadLevel`) laid at that height; the host stands the kerb group on the road and the stones' top is then the sidewalk's. Default 0: the flat street of every other room.
 
 ## Runoff
 

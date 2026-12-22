@@ -1,7 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { skinning } from '@adatechnology/game-characters'
 import { UNDEAD_MANNEQUIN_LOOKS } from '@adatechnology/game-characters-undead'
-import { BALANCE, BALANCE_DEFAULTS, STATE, createStore, identityOf } from '@adatechnology/game-crowd'
+import { BALANCE, BALANCE_DEFAULTS, CROWD_DEFAULTS, STATE, createStore, identityOf } from '@adatechnology/game-crowd'
 import type { Corpse } from '@adatechnology/game-crowd'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -159,11 +159,12 @@ describe('the horde: a runner that dies goes down with its run', () => {
     const skeleton = playerSkeletonOf({ sex: LOOK.sex, stature: LOOK.stature, build: LOOK.build })
     const pelvis = skeleton.index.get('pelvis')! * 3 + 1
     const standing = horde.poseOf(0)!.position[pelvis]!
-    // the step it dies in moves it once more (the crowd kills after it moves): the corpse lies there
+    // the step it dies in moves it once more (the crowd kills after it moves): it dies there, and the ledger says where it comes to lie
     const x = store.x[0]!
     const z = store.z[0]! + speed * DT
     store.n = 0
-    const entry = { id: 1, age: 0, sink: 0, data: { x, z, yaw: 0, height: 1, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: 1, named: 0, vx: 0, vz: speed } }
+    const way = deathSlideOf(speed, CROWD_DEFAULTS.numbers.corpseLandingSeconds, Number.POSITIVE_INFINITY).distance
+    const entry = { id: 1, age: 0, sink: 0, data: { x, z: z + way, slid: way, yaw: 0, height: 1, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: 1, named: 0, vx: 0, vz: speed } }
     entries.push(entry)
     let upright = 0
     let last = store.z[0]!
@@ -185,6 +186,20 @@ describe('the horde: a runner that dies goes down with its run', () => {
     const slid = last - z
     expect(slid).toBeGreaterThan(1)
     expect(slid).toBeLessThan(3.5)
+    horde.dispose()
+  })
+
+  it('a slide the crowd stopped short against an obstacle is drawn from where it died to there, never past it', async () => {
+    const { entries, horde } = await sceneOf(0)
+    entries.push({ id: 1, age: 0, sink: 0, data: { x: 0, z: 0.9, slid: 0.9, yaw: 0, height: 1, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: 1, named: 0, vx: 0, vz: 4.6 } })
+    horde.update(DT, FRAME)
+    expect(horde.corpsePlaceOf(1)!.z).toBeCloseTo(0, 9)
+    for (let f = 0; f < 200; f++) {
+      entries[0]!.age += DT
+      horde.update(DT, FRAME)
+      expect(horde.corpsePlaceOf(1)!.z).toBeLessThanOrEqual(0.9 + 1e-9)
+    }
+    expect(horde.corpsePlaceOf(1)!.z).toBeCloseTo(0.9, 9)
     horde.dispose()
   })
 

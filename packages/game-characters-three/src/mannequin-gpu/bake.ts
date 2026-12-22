@@ -15,6 +15,7 @@ import type { LevelGroup, MannequinLevelSpec } from './lod'
  * The bake is a run of slices (`startBake`, one `BakeRun.step` per unit; whoever owns the frame times them) so no frame waits for it (CLAUDE.md §14):
  * - one slice builds the rich mannequin: the one long slice, 100 to 300 ms like any rich mannequin, which is why the street warms its kinds when the area opens;
  * - one gathers its pieces;
+ * - two slices capture the rest-space skin displacement for bounce and sway;
  * - the training poses go one per slice, each posed on the rich mannequin and the pieces it deforms on the CPU read (about 12 ms each);
  * - one slice gathers the fit's job;
  * - the fit of the weights is a pure job for the worker (`skinning.skinWeightsKind`), and only the vertices that did not follow their own joint travel (about 14 thousand of 34);
@@ -28,7 +29,7 @@ import type { LevelGroup, MannequinLevelSpec } from './lod'
 export type SurfaceSignature = { readonly side: THREE_NS.Side; readonly roughness: number; readonly metalness: number }
 
 export type BakedMannequin = {
-  /** position, normal, color, gSkinIndex (4 bones), gSkinWeight (4 weights), indexed; one group per signature. */
+  /** Indexed skin geometry, including rest-space bounce and sway deltas for each vertex. */
   readonly geometry: THREE_NS.BufferGeometry
   readonly signatures: readonly SurfaceSignature[]
   readonly bind: skinning.SkinBind
@@ -161,7 +162,7 @@ const isHair = (mesh: THREE_NS.Object3D, root: THREE_NS.Object3D): boolean => {
   return false
 }
 
-export type BakePhase = 'create' | 'gather' | 'train' | 'job' | 'fit' | 'merge' | 'lod' | 'done'
+export type BakePhase = 'create' | 'gather' | 'tissue' | 'train' | 'job' | 'fit' | 'merge' | 'lod' | 'done'
 
 /** One bake in slices (see the file's note). */
 export type BakeRun = {
@@ -199,6 +200,7 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
   let unboned = 0
   let rest = new Float32Array(0)
   let normals = new Float32Array(0)
+  const tissueDeltas: Float32Array[] = []
   let colors = new Float32Array(0)
   let home = new Int32Array(0)
   const groups = new Map<string, { signature: SurfaceSignature; indices: number[] }>()
@@ -314,7 +316,18 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
         }
       }
     }
-    phase = training.length > 0 ? 'train' : 'job'
+    phase = skeleton.measures.age >= 18 ? 'tissue' : (training.length > 0 ? 'train' : 'job')
+  }
+
+  const captureTissue = (rich: Mannequin): void => {
+    const bounce = tissueDeltas.length === 0
+    rich.apply(posed, undefined, bounce ? 1 : 0, bounce ? 0 : 1)
+    rich.root.updateMatrixWorld(true)
+    const delta = new Float32Array(rest.length)
+    for (const piece of pieces) readPiece(piece, delta, piece.first)
+    for (let i = 0; i < delta.length; i++) delta[i] = delta[i]! - rest[i]!
+    tissueDeltas.push(delta)
+    if (!bounce) phase = training.length > 0 ? 'train' : 'job'
   }
 
   /** One training pose: the rich mannequin posed, the pieces it deformed on the CPU (a vertex off its joint's bone by more than the rigid tolerance, 0.1 mm) kept. */
@@ -499,6 +512,17 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
     geometry.setAttribute('color', new THREE.BufferAttribute(colorOut, 3))
     geometry.setAttribute('gSkinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4))
     geometry.setAttribute('gSkinWeight', new THREE.BufferAttribute(skinWeight, 4))
+    for (const [axis, name] of ['gBounceDelta', 'gSwayDelta'].entries()) {
+      const delta = new Float32Array(all * 3)
+      const sourceDelta = tissueDeltas[axis]
+      if (sourceDelta) {
+        delta.set(sourceDelta)
+        extra.forEach(({ source }, n) => {
+          delta.set(sourceDelta.subarray(source * 3, source * 3 + 3), (vertices + n) * 3)
+        })
+      }
+      geometry.setAttribute(name, new THREE.BufferAttribute(delta, 3))
+    }
     geometry.setIndex(new THREE.BufferAttribute(indices, 1))
     // the rigid vertices count as such in the stats too
     const stats = weights.stats
@@ -544,6 +568,7 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
     step() {
       if (phase === 'create') create()
       else if (phase === 'gather' && mannequin) gather(mannequin)
+      else if (phase === 'tissue' && mannequin) captureTissue(mannequin)
       else if (phase === 'train' && mannequin && bind) train(mannequin, bind)
       else if (phase === 'job' && mannequin) toFit(mannequin)
       else if (phase === 'merge' && bind && fit && job) merge(bind, fit, job.vertices)

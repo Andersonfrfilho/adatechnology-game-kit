@@ -6,6 +6,9 @@ import type { StructurePart, Support } from './types'
  * The rows are an estimate by Broms' method (Broms, 1964, lateral resistance of short rigid piles in cohesionless soil) for a medium sand of φ = 30°.
  * They are building practice, not a norm: a real wall takes its pile from the soil of the lot. A wall higher than the last row has no row and is refused
  * by the validator; it never takes the nearest one.
+ *
+ * The rows name no safety factor. A crater that cuts the pile's embedment (`shaftHolds` of `game-destruction`) takes the global factor of a pile (2, NBR 6122) as the one the
+ * rows were sized with: the pile holds while the cube of what is left of its length is at least half the cube of its length (Broms: the moment goes with L³).
  */
 export interface LotPileRow {
   /** Highest wall the row serves, metres above the ground. */

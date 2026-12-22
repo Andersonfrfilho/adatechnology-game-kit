@@ -17,8 +17,9 @@ describe('the full state of the crowd after N steps is pinned', () => {
     })
     expect(COMPRESS_STEPS).toBe(BLAST_STEP)
     // 44e5917b: the two changes to the crowd together, each recorded alone before (the battle's pile ramp: 2a2bd9ad; main's blows, via estaticos-compostos: 9bc28c28)
-    // e06ec0da: the get-up lasts the knockout rise clip of game-characters (4.97 s) instead of 1.2 s; nothing else (with 1.2 s it is 44e5917b again)
-    expect(hashCrowdState(scene.crowd)).toBe('e06ec0da')
+    // the two changes together, each recorded alone before over 44e5917b: the get-up lasts the knockout rise clip of game-characters (4.97 s) instead of 1.2 s (e06ec0da), and a body that dies
+    // running lies where its slide ends, stopped at obstacles (corpse-rest.ts), with the mound the horde climbs there (b562ae35)
+    expect(hashCrowdState(scene.crowd)).toBe('b562ae35')
   })
 
   it('800 agents packed against a wall with the target behind it, 300 steps', () => {

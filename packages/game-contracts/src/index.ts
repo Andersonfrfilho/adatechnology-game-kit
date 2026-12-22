@@ -183,12 +183,12 @@ export {
   SURFACE_IDS,
   SWING_LEAD_SECONDS,
   footstepSoundId,
-  hitSoundId,
+  blockedSoundId, hitSoundId,
   isSurfaceId,
   landSoundId,
   surfaceOfMaterial,
   swingSoundId,
 } from './foley'
-export type { BlowId, BlowTarget, BodyFoleyId, BodySoundId, FootstepSoundId, GaitId, LandSoundId, LandingId, SurfaceId } from './foley'
+export type { BlowId, BlowSoundSides, BlowTarget, HostBodySounds, BodyFoleyId, BodySoundId, FootstepSoundId, GaitId, LandSoundId, LandingId, SurfaceId } from './foley'
 export { WORKER_INPUT_LOST, WORKER_KIND_DEFAULTS, WORKER_KIND_ID, WORKER_LANES, WORKER_LATE_RULES, isWorkerInputLost } from './workers'
 export type { AnyResidentKind, AnySimModule, AnyTaskKind, AnyWorkerKind, ResidentHandle, ResidentInstance, ResidentKind, SimInstance, SimModule, TaskHandle, TaskKind, WorkerCoordinator, WorkerCoordinatorStats, WorkerKindSchedule, WorkerKindStats, WorkerLane, WorkerLateRule, WorkerResultSource } from './workers'

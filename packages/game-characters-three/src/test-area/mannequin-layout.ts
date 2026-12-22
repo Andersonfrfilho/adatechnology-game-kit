@@ -1,42 +1,27 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
-/** Most samples of one sequence read for the reach (a long sweep is read at a coarser step than a stride). */
-const MAX_SAMPLES = 120
-/** At least this many samples a second of a sequence, so a fast cycle (the run, 0.7 s) is read finer than the stride. */
-const SAMPLES_PER_SECOND = 60
-
 /**
- * How far from its own vertical axis any joint or segment end of the body goes over every animation of the catalogue (`bodyAnimationsOf`: the demo sequences, the ported clips and the sweep of every joint), metres, read from the pure
- * skeleton by posing it through the sequences. Radial, so it holds for any yaw the checks turn the bodies to. The skin is not in it: the mannequin adds its own thickness.
+ * The joint reach (`pure.jointReachOf`: it compiles and poses every animation of the catalogue, 2 to 3 s a body, 20 s for the row) already read for each skeleton, by the area's
+ * `characters.joint-reach` job or here: the area opened again on the page's same skeletons (`skeletonOfMannequinBody`) reads it from here.
  */
-export function jointReachOf(skeleton: pure.Skeleton): number {
+const REACHES = new WeakMap<pure.Skeleton, number>()
+/** The joint reach of the skeleton if it was read, else `undefined` (the area spaces the row by `pure.provisionalReachOf` until it comes back). */
+export const knownReachOf = (skeleton: pure.Skeleton): number | undefined => REACHES.get(skeleton)
+/** Keeps the joint reach read for the skeleton (off the frame, or by `pure.jointReachOf` itself). */
+export const seedReach = (skeleton: pure.Skeleton, reach: number): void => {
+  REACHES.set(skeleton, reach)
+}
+/**
+ * The joint reach of the skeleton, read once: the area opened again before the answers came asks for the same skeletons, and without a coordinator each of those jobs held the
+ * frame for 2 to 3 s to read what the one before it had just read. `read` is the reading itself (a test counts it).
+ */
+export const reachOf = (skeleton: pure.Skeleton, read: (skeleton: pure.Skeleton) => number = pure.jointReachOf): number => {
   const known = REACHES.get(skeleton)
   if (known !== undefined) return known
-  const posed = pure.createPosedSkeleton(skeleton)
-  const pose = pure.createPose(skeleton)
-  let reach = 0
-  const read = (): void => {
-    for (let i = 0; i < skeleton.count; i++) {
-      reach = Math.max(reach, Math.hypot(posed.position[i * 3]!, posed.position[i * 3 + 2]!), Math.hypot(posed.end[i * 3]!, posed.end[i * 3 + 2]!))
-    }
-  }
-  for (const sequence of pure.bodyAnimationsOf(skeleton)) {
-    const compiled = pure.compileSequence(skeleton, sequence)
-    const samples = Math.min(MAX_SAMPLES, Math.ceil(sequence.duration * SAMPLES_PER_SECOND))
-    for (let k = 0; k <= samples; k++) {
-      pure.sampleSequence(compiled, (k / samples) * sequence.duration, pose)
-      pure.poseSkeleton(skeleton, pose, posed, pure.standOf(sequence))
-      read()
-    }
-  }
+  const reach = read(skeleton)
   REACHES.set(skeleton, reach)
   return reach
 }
-/**
- * The reach read for each skeleton (it compiles and poses every animation of the catalogue: 2 to 3 s a body, 20 s for the row): the area opened again on the page's same skeletons
- * (`skeletonOfMannequinBody`) reads it from here.
- */
-const REACHES = new WeakMap<pure.Skeleton, number>()
 
 /**
  * How far along x and along z of its own origin any joint or segment end of the body goes in a ground clip (a crouch, a roll), metres: the clip travels the body over the floor (a
@@ -48,7 +33,7 @@ export function groundSweepOf(skeleton: pure.Skeleton, animation: pure.ground.Gr
   const posed = pure.createPosedSkeleton(skeleton)
   const pose = pure.createPose(skeleton)
   const compiled = pure.compileSequence(skeleton, animation)
-  const samples = Math.min(MAX_SAMPLES, Math.ceil(animation.duration * SAMPLES_PER_SECOND))
+  const samples = Math.min(pure.REACH_MAX_SAMPLES, Math.ceil(animation.duration * pure.REACH_SAMPLES_PER_SECOND))
   let x = 0
   let z = 0
   for (let k = 0; k <= samples; k++) {

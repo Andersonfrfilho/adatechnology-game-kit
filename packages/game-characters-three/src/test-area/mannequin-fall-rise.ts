@@ -21,10 +21,25 @@ export const handedFallOf = (request: pure.FallRequest, handedness: pure.Handedn
   ...(tiredness === undefined ? {} : { balance: { base: request.balance?.base ?? 'standing', tiredness } }),
 })
 
+/**
+ * Whether a body's fall of `cause` (`side`) can be played now: `handed` with its one-leg rises there (`pure.fallClipIdsOf` with the handedness), `firm` with only the fall's own clips (it
+ * falls and gets up firm: the rise's clips, asked last, never hold a fall back), null without them.
+ */
+export const fallReadinessOf = (skeleton: pure.Skeleton, cause: pure.FallCause, side: pure.ShoveSide | undefined, handedness: pure.Handedness): 'handed' | 'firm' | null =>
+  pure.fallReady(skeleton, cause, side, handedness) ? 'handed' : pure.fallReady(skeleton, cause, side) ? 'firm' : null
+
+/** `request` as `readiness` lets it be played: without its handedness (a firm rise) when only the fall's own clips are there. */
+export const fallRequestFor = (request: pure.FallRequest, readiness: 'handed' | 'firm'): pure.FallRequest => {
+  if (readiness === 'handed') return request
+  const { handedness: _, ...firm } = request
+  return firm
+}
+
 /** The player's falls: its handedness and tiredness on every one, and what a check asks of the next (`set`: the tiredness, the one-leg rise made the wobbling one, the rise's form forced). */
 export type PlayerFallRise = {
   set(tiredness: number | null, wobble: boolean, form?: pure.RiseForm): void
-  planOf(skeleton: pure.Skeleton, request: pure.FallRequest, seed: number): pure.FallPlan | null
+  /** The plan of `request` (`firm`: its one-leg rises are not there yet, it gets up firm unless they come by the rise: `riseAtLastOf`). */
+  planOf(skeleton: pure.Skeleton, request: pure.FallRequest, seed: number, firm?: boolean): pure.FallPlan | null
   clipIds(): readonly string[]
 }
 
@@ -38,9 +53,15 @@ export const createPlayerFallRise = (options: { readonly handedness: () => pure.
       wobble = wobbles
       forced = form
     },
-    planOf(skeleton, request, seed) {
+    planOf(skeleton, request, seed, firm) {
       const handed = handedFallOf(request, options.handedness(), tired ?? request.balance?.tiredness ?? options.tiredness())
       const side = options.handedness() === 'left' ? 'l' : 'r'
+      if (firm && forced !== 'firm') {
+        // its hand's rises are not there yet: the firm rise every body has (`fallReady` without the hand); `riseAtLastOf` takes its hand's at the rise if it came
+        const { handedness: _, ...unhanded } = handed
+        const plan = pure.fallOf(skeleton, unhanded, seed)
+        return plan && { ...plan, request: handed }
+      }
       if (forced === 'firm') {
         const { handedness: _, ...unhanded } = handed
         const firm = pure.fallOf(skeleton, unhanded, seed)
@@ -58,7 +79,36 @@ export const createPlayerFallRise = (options: { readonly handedness: () => pure.
 }
 
 /** A body down: falling, lying or getting up (`t` seconds into the phase), its plan and seed, and the motions made for it (`pure.fallMotionOf`, `pure.createRiseMotion`). */
-export type DownState = { phase: 'fall' | 'lie' | 'rise'; t: number; readonly plan: pure.FallPlan; readonly seed?: number; motion?: pure.FallMotion; rise?: pure.RiseMotion }
+export type DownState = {
+  phase: 'fall' | 'lie' | 'rise'
+  t: number
+  plan: pure.FallPlan
+  readonly seed?: number
+  motion?: pure.FallMotion
+  rise?: pure.RiseMotion
+  /** The fall's request with its handedness, while it was made firm because its one-leg rises were not there (`fallReadinessOf`): its rise's form is chosen at the rise (`riseAtLastOf`). */
+  pending?: pure.FallRequest
+}
+
+/**
+ * The rise of a body down, chosen as it begins (after the fall and the seconds lying, when its one-leg rises have mostly come): a fall made firm for want of them (`pending`) takes the
+ * rise `planOf` gives its handed request (the same seed: the fall itself does not change) if that rise's clip is there now, else it gets up firm. `handed` or `firm` for such a fall
+ * (the caller counts the firm ones), null for any other.
+ */
+export const riseAtLastOf = (
+  skeleton: pure.Skeleton,
+  down: DownState,
+  planOf: (request: pure.FallRequest, seed: number) => pure.FallPlan | null,
+): 'handed' | 'firm' | null => {
+  const want = down.pending
+  if (!want) return null
+  delete down.pending
+  const plan = planOf(want, down.seed ?? pure.fallSeedOf(want))
+  if (!plan || !pure.ground.groundKeysReady(skeleton, plan.up)) return 'firm'
+  const { rise: _rise, wobble: _wobble, ...kept } = down.plan
+  down.plan = { ...kept, up: plan.up, ...(plan.rise ? { rise: plan.rise } : {}), ...(plan.wobble ? { wobble: true } : {}) }
+  return 'handed'
+}
 
 /**
  * The seeds of a room's falls: with who fell and the count so far (`pure.fallSeedOf`, `pure.fallOutcomeOf`: on the hands and knees or all the way down), so two sweeps of a body differ and every
