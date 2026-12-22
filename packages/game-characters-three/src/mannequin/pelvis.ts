@@ -553,11 +553,12 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     if (spec.longCleft) {
       // Continue the midline across the branching rows, tapering toward
       // the saddle instead of closing the groove at the top of the thighs.
-      const width = 0.66 * cleftHalf
-      const lower = smooth((y - crotchY) / (0.97 * (hipsY - crotchY)))
+      const width = 0.84 * cleftHalf
+      const drop = hipsY - crotchY
+      const lower = smooth((y - crotchY - 0.07 * drop) / (0.66 * drop))
       const upper = smooth((cleftTop - y) / (cleftTop - hipsY))
       const rear = smooth((hz - z) / (0.55 * hips.back))
-      dz += 0.72 * cleftDepth * lower * upper * rear * Math.max(0, 1 - (x / width) ** 2) ** 2
+      dz += 0.91 * cleftDepth * lower * upper * rear * Math.max(0, 1 - (x / width) ** 2) ** 2
     } else if (trunkSide[o] === 1) {
       const s = sectionAt(y)
       const depthHere = y >= hipsY ? (y >= cleftTop ? 0 : 1 - smooth((y - hipsY) / (cleftTop - hipsY))) : smooth((y - splitCageY) / (hipsY - splitCageY))
