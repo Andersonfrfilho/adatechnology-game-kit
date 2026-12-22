@@ -1,6 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { ModuleControl, ModuleHost } from '@adatechnology/game-contracts'
-import { IMPACT_DEFAULTS, PEDESTRIAN_DEFAULTS, STREET_KINDS, createImpactTracker, createPedestrianFlow, pressedCrowd } from '@adatechnology/game-crowd'
+import { IMPACT_DEFAULTS, STREET_KINDS, createImpactTracker, createPedestrianFlow, pressedCrowd } from '@adatechnology/game-crowd'
 import type { Pedestrian, PedestrianBehaviour, PedestrianBlow, PedestrianBump, PedestrianFlow, PedestrianKind, PedestrianStats, StreetLayout } from '@adatechnology/game-crowd'
 import { isPhysicsServices } from '@adatechnology/game-physics'
 import type { PhysicsLoop } from '@adatechnology/game-physics'
@@ -71,7 +71,7 @@ export type MannequinStreetOptions = {
   /** The player's body where it stands now, or null (not in play). */
   readonly player: () => StreetPlayer | null
   /** A walker bumped the player: the push it took (`MannequinPlay.pushPlayer`). */
-  readonly pushPlayer: (push: { readonly away: readonly [number, number]; readonly energy: number; readonly cause: 'bump'; readonly spin: number; readonly balance: pure.ShoveBalance; readonly give: number; readonly took?: (seconds: number) => void }) => pure.BumpKind | null
+  readonly pushPlayer: (push: { readonly away: readonly [number, number]; readonly energy: number; readonly cause: 'bump'; readonly spin: number; readonly balance: pure.ShoveBalance; readonly give: number; readonly flowKind: pure.BumpKind; readonly took?: (seconds: number) => void }) => pure.BumpKind | null
   /** The kinds of the flow (default `STREET_KINDS`, their masses replaced by their bodies'), what each wants (default the flow's `WALKERS`) and the body that draws a kind (default the grid body of its id). */
   readonly kinds?: readonly PedestrianKind[]
   readonly behaviour?: PedestrianBehaviour
@@ -615,7 +615,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     if (walker.gpu && crowd) crowd.set(walker.gpu, walker.posed, walker.place)
     if (mannequin || walker.gpu) drawn++
     // a body down takes the floor it is drawn on: the flow's walkers step round that (`lieAt`)
-    if (walker.down) flow?.lieAt(agent.id, drawnFootprintOf(skeleton, walker.posed.position, walker.place, PEDESTRIAN_DEFAULTS.lyingRadius))
+    if (walker.down && flow) flow.lieAt(agent.id, drawnFootprintOf(skeleton, walker.posed.position, walker.place, flow.numbers.lyingRadius))
     const t2 = performance.now()
     poseMs += t1 - t0
     applyMs += t2 - t1
@@ -629,7 +629,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     if (length < 1e-9) return
     // how long its stumble lasts is the room's (the steps' plan): it tells it as it takes the push
     let stumbleSeconds = 1
-    const kind = options.pushPlayer({ took: (seconds) => { stumbleSeconds = seconds }, away: [reaction.kick[0] / length, reaction.kick[1] / length], energy: reaction.request.energy, cause: 'bump', spin: reaction.request.spin, balance: reaction.request.balance, give: reaction.request.give })
+    const kind = options.pushPlayer({ took: (seconds) => { stumbleSeconds = seconds }, away: [reaction.kick[0] / length, reaction.kick[1] / length], energy: reaction.request.energy, cause: 'bump', spin: reaction.request.spin, balance: reaction.request.balance, give: reaction.request.give, flowKind: reaction.outcome.kind })
     // what the player did (its own stance may say more than the flow's read) is what it throws on the others
     if (kind === 'fall' || kind === 'stagger') {
       const generation = bump.chain?.generation ?? 0

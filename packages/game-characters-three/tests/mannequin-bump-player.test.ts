@@ -1,4 +1,8 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
+import { WALKERS, createPedestrianFlow } from '@adatechnology/game-crowd'
+import type { PedestrianBump } from '@adatechnology/game-crowd'
+import { KIT_WORLD, createPhysicsLoop } from '@adatechnology/game-physics'
+import { createJoltEngine } from '@adatechnology/game-physics-jolt'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
@@ -196,5 +200,53 @@ describe('the player bumped', () => {
     expect(hands.out).toBeLessThanOrEqual(0.25)
     expect(hands.up).toBeLessThan(-0.2)
     expect(hands.back).toBeLessThan(0.05)
+  }, 300000)
+
+  /**
+   * A pressed crowd's bump on the player as the flow makes it (game-crowd's `pedestrian-player-fall` staging: a walker at 1.6 m/s into the player's side, a body 3 cm off its other side, `crowdedGap`
+   * 0.15): the flow reads the player's stumble as a fall (`packed`), and the room's own read of the same push is a stumble.
+   */
+  const pressedBump = async (): Promise<{ bump: PedestrianBump; yaw: number }> => {
+    const world = (await createJoltEngine()).createWorld(KIT_WORLD)
+    world.createBody({ shape: { kind: 'box', half: [60, 0.5, 60] }, motion: 'static', position: [0, -0.5, 0], user: -1 })
+    const loop = createPhysicsLoop(world)
+    const behaviour = { ...WALKERS, id: 'staged', anticipates: false, startOf: (id: number): readonly [number, number] => (id === 0 ? [0, 1.6] : [0, -0.56]), speedOf: () => 1.6, goalOf: (agent: { readonly id: number; readonly x: number; readonly z: number }): [number, number] => (agent.id === 0 ? [0, -10] : [agent.x, agent.z]) }
+    const flow = createPedestrianFlow({ seed: 1, count: 2, behaviour, physics: { loop }, kinds: [{ id: 'average_m', mass: 78, radius: 0.27, speed: [1.6, 1.6], share: 1 }], numbers: { separationPush: 0, distractedChance: 1, distracted: [100, 100], attentionEvery: [0.01, 0.01], crowdedGap: 0.15 } })
+    Object.assign(flow.agents[1]!, { cruise: 0, vx: 0, vz: 0 })
+    const yaw = Math.PI / 2
+    try {
+      for (let f = 0; f < 120; f++) {
+        flow.setExternal({ x: 0, z: 0, vx: 0, vz: 0, yaw, mass: 72, radius: 0.22, skin: 0.02 })
+        loop.step(1 / 60)
+        for (const bump of flow.step(1 / 60)) if (bump.b === 'player' && !bump.chain) return { bump, yaw }
+      }
+      throw new Error('no bump on the player')
+    } finally {
+      flow.dispose()
+      world.dispose()
+    }
+  }
+
+  it('a pressed crowd\'s bump the flow reads as a fall puts the player down in the room (its own read is a stumble); without the flow\'s verdict it stumbles', async () => {
+    const { bump, yaw } = await pressedBump()
+    const reaction = bump.bump.b
+    expect(reaction.outcome.kind).toBe('fall')
+    const length = Math.hypot(reaction.kick[0], reaction.kick[1])
+    const pushOf = (me: MannequinAvatar, flowKind?: pure.BumpKind) => {
+      // the push as the street hands it (`playerBumped`), turned so it meets the room's body where it met the flow's
+      const turn = me.root.rotation.y - yaw
+      const c = Math.cos(turn)
+      const s = Math.sin(turn)
+      const x = reaction.kick[0] / length
+      const z = reaction.kick[1] / length
+      return { away: [x * c + z * s, -x * s + z * c] as const, energy: reaction.request.energy, cause: 'bump' as const, spin: reaction.request.spin, balance: reaction.request.balance, give: reaction.request.give, ...(flowKind ? { flowKind } : {}) }
+    }
+    const alone = await entered('third')
+    const without = alone.play.pushPlayer(pushOf(alone.avatar()))
+    const opened = await entered('third')
+    const kind = opened.play.pushPlayer(pushOf(opened.avatar(), reaction.outcome.kind))
+    console.log(`bump-player: pressed crowd, the flow ${reaction.outcome.kind}; the room without its verdict ${without}, with it ${kind}`)
+    expect(without).toBe('stagger')
+    expect(kind).toBe('fall')
   }, 300000)
 })

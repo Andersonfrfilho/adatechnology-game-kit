@@ -7,7 +7,7 @@ import type { JoltEngine } from '@adatechnology/game-physics-jolt'
 
 import { skeleton } from '@adatechnology/game-characters'
 
-import { PEDESTRIAN_DEFAULTS, STREET_KINDS, WALKERS, createPedestrianFlow } from '../src'
+import { PEDESTRIAN_DEFAULTS, STREET_KINDS, WALKERS, createPedestrianFlow, nearestOnFootprint } from '../src'
 import type { FlowExternal, Pedestrian, PedestrianBump, PedestrianFlow, PedestrianFlowOptions } from '../src'
 
 /**
@@ -290,7 +290,7 @@ describe('the pedestrian flow', () => {
     // owner, 2026-12-21: "tem um momento que meu personagem trava outros": a line of walkers pressed behind and beside the player, none passing. A street 2.8 m wide with the player standing in its
     // middle (0.6 m of the 2.4 the walkers may use) and 30 walkers going both ways: the lane left is one body wide. Held is read the way the flow reads it, by where the body went (not by the speed it
     // asked for), over a walker that is walking, within 3 m of the player and not at its goal
-    const trial = async (numbers: Partial<typeof PEDESTRIAN_DEFAULTS>, chain: null | undefined, seed: number): Promise<{ longest: number; held: number; crossed: number[] }> => {
+    const trial = async (numbers: Partial<typeof PEDESTRIAN_DEFAULTS>, chain: null | undefined, seed: number): Promise<{ longest: number; held: number; crossed: number[]; far: number; down: number }> => {
       const { flow, world, frame } = await walk({
         seed,
         count: 30,
@@ -307,6 +307,8 @@ describe('the pedestrian flow', () => {
       const crossed = [0, 0, 0, 0]
       let longest = 0
       const held = new Set<number>()
+      const far = new Set<number>()
+      const down = new Set<number>()
       for (let f = 0; f < 60 * 40; f++) {
         world.moveCharacter(player, 0, 0, 1 / 60)
         world.readCharacter(player, feet, 0)
@@ -326,13 +328,24 @@ describe('the pedestrian flow', () => {
             const t = (still.get(a.id) ?? 0) + 1 / 60
             still.set(a.id, t)
             longest = Math.max(longest, t)
-            if (t > 2) held.add(a.id)
+            if (t > 2 && !held.has(a.id)) {
+              held.add(a.id)
+              // what holds it: the gap (m) between its shoulders and the player's or a body down's surface, whichever is nearer; held a metre or more from both is held by nothing
+              let gap = Math.hypot(a.x - feet[0]!, a.z - feet[2]!) - 0.3 - a.kind.radius
+              for (const other of flow.agents) {
+                const footprint = flow.footprintOf(other.id)
+                const toBody = footprint ? nearestOnFootprint(footprint, a.x, a.z).d - footprint.radius - a.kind.radius : Infinity
+                if (toBody < gap) down.add(a.id)
+                gap = Math.min(gap, toBody)
+              }
+              if (gap > 1) far.add(a.id)
+            }
           } else still.set(a.id, 0)
         }
       }
       // one engine world per trial: Jolt's memory does not come back by itself
       for (const dispose of made.splice(0)) dispose()
-      return { longest, held: held.size, crossed }
+      return { longest, held: held.size, crossed, far: far.size, down: down.size }
     }
     // The jam is a chaotic thing: one seed jams where the next does not (measured, longest s / bodies held, [chain on, chain off] with the passage and without it:
     //   seed 1: 5.0/4 5.5/9    |  34.4/27 34.4/28      seed 2: 2.3/1 1.3/0   |  1.3/0 1.3/0      seed 3: 2.1/1 1.7/0   |  27.3/27 9.8/16
@@ -350,14 +363,18 @@ describe('the pedestrian flow', () => {
     expect(ownerOff.held).toBe(0)
     expect(ownerOff.longest).toBeLessThanOrEqual(2)
     // the same seed as the flow runs it (a body down takes the floor it lies on, the default): measured 2.07 s / 1 held with the chain on (as without the floor) and 2.10 s / 2 held with it off,
-    // where without the floor none is held. The one difference is the body down at 9 s taking the floor: lying in a lane one body wide it holds the two walkers that come up to it for about 2 s
-    // before they get round it (a body lying in the way holds a narrow lane for real); the limit is the measure with a margin, and the line is still crossed in every tenth
+    // where without the floor none is held. Not held by the body down (measured: no body is down when they are held): one at the player (21.7 s, 0.4 m off it), one among the walkers by the
+    // kerb 1.3 m off the player (24.6 s); the fall at 9 s takes the floor, and from it the walks are another street, as a different seed is (the jam is chaotic: see the seeds above). So what
+    // holds over the floor: the limits measured with a margin, none held at a body down, at most the one held away from the player, and the line crossed in every tenth
     const floor = await trial({}, undefined, 3)
     expect(floor.held).toBeLessThanOrEqual(1)
     expect(floor.longest).toBeLessThanOrEqual(3)
     const floorOff = await trial({}, null, 3)
     expect(floorOff.held).toBeLessThanOrEqual(2)
     expect(floorOff.longest).toBeLessThanOrEqual(2.5)
+    console.log(`never-jams seed 3 with the floor: held ${floor.held} (${floor.down} at a body down, ${floor.far} by nothing) chain on, ${floorOff.held} (${floorOff.down} at a body down, ${floorOff.far} by nothing) chain off`)
+    expect(floor.down + floorOff.down).toBe(0)
+    expect(floor.far + floorOff.far).toBeLessThanOrEqual(1)
     for (const count of [...floor.crossed, ...floorOff.crossed]) expect(count).toBeGreaterThan(0)
     const seeds = [1, 2, 3, 4, 5, 6]
     for (const [chain, share] of [[undefined, 0.5], [null, 0.25]] as const) {

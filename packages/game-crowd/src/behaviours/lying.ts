@@ -31,39 +31,60 @@ export const lyingAlong = (x: number, z: number, way: readonly [number, number],
   radius,
 })
 
-/** The point of the footprint's axis nearest (x, z) and how far it is (metres, from the axis: less the footprint's radius is the gap to its surface). */
-export const nearestOnFootprint = (footprint: LyingFootprint, x: number, z: number): { readonly x: number; readonly z: number; readonly d: number } => {
-  const [ax, az] = footprint.from
+/** `nearestOnFootprint` written into `out` (a walker's step reads it for every body down: nothing made). */
+export const nearestOnFootprintInto = (footprint: LyingFootprint, x: number, z: number, out: { x: number; z: number; d: number }): void => {
+  const ax = footprint.from[0]
+  const az = footprint.from[1]
   const bx = footprint.to[0] - ax
   const bz = footprint.to[1] - az
   const length2 = bx * bx + bz * bz
   const t = length2 > 1e-12 ? Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / length2)) : 0
-  const qx = ax + bx * t
-  const qz = az + bz * t
-  return { x: qx, z: qz, d: Math.hypot(x - qx, z - qz) }
+  out.x = ax + bx * t
+  out.z = az + bz * t
+  out.d = Math.hypot(x - out.x, z - out.z)
+}
+
+/** The point of the footprint's axis nearest (x, z) and how far it is (metres, from the axis: less the footprint's radius is the gap to its surface). */
+export const nearestOnFootprint = (footprint: LyingFootprint, x: number, z: number): { readonly x: number; readonly z: number; readonly d: number } => {
+  const out = { x: 0, z: 0, d: 0 }
+  nearestOnFootprintInto(footprint, x, z, out)
+  return out
 }
 
 /** How deep a body of `radius` at (x, z) is inside the footprint (metres, 0 outside). */
 export const depthIn = (footprint: LyingFootprint, x: number, z: number, radius: number): number => Math.max(0, radius + footprint.radius - nearestOnFootprint(footprint, x, z).d)
 
-/** Points along the footprint's axis at most `spacing` metres apart, ends included: what a walker looks ahead at (each a still body of the footprint's radius). */
-export const footprintPoints = (footprint: LyingFootprint, spacing: number): (readonly [number, number])[] => {
+/** `footprintPoints` written into `out` as x z pairs (its length set to them): the flow makes them once a step for each body down. */
+export const footprintPointsInto = (footprint: LyingFootprint, spacing: number, out: number[]): void => {
   const length = Math.hypot(footprint.to[0] - footprint.from[0], footprint.to[1] - footprint.from[1])
   const count = Math.max(1, Math.ceil(length / spacing))
-  const points: (readonly [number, number])[] = []
+  out.length = (count + 1) * 2
   for (let k = 0; k <= count; k++) {
     const t = k / count
-    points.push([footprint.from[0] + (footprint.to[0] - footprint.from[0]) * t, footprint.from[1] + (footprint.to[1] - footprint.from[1]) * t])
+    out[k * 2] = footprint.from[0] + (footprint.to[0] - footprint.from[0]) * t
+    out[k * 2 + 1] = footprint.from[1] + (footprint.to[1] - footprint.from[1]) * t
   }
+}
+
+/** Points along the footprint's axis at most `spacing` metres apart, ends included: what a walker looks ahead at (each a still body of the footprint's radius). */
+export const footprintPoints = (footprint: LyingFootprint, spacing: number): (readonly [number, number])[] => {
+  const flat: number[] = []
+  footprintPointsInto(footprint, spacing, flat)
+  const points: (readonly [number, number])[] = []
+  for (let k = 0; k < flat.length; k += 2) points.push([flat[k]!, flat[k + 1]!])
   return points
 }
+
+/** `keepOff`'s nearest point, kept (a walker's step asks it for every body down). */
+const keepNear = { x: 0, z: 0, d: 0 }
 
 /**
  * The velocity (vx, vz) of a body of `radius` at (x, z) for the next `dt` seconds, kept off the footprint: the share toward it that would take the body inside is taken out (it slides along the
  * body down), and a body already inside is walked out at most `out` m/s. Answers whether it touched (its surface within `touch` metres of the footprint's).
  */
 export const keepOff = (footprint: LyingFootprint, x: number, z: number, radius: number, velocity: [number, number], dt: number, touch: number, out = 1): boolean => {
-  const near = nearestOnFootprint(footprint, x, z)
+  const near = keepNear
+  nearestOnFootprintInto(footprint, x, z, near)
   const reach = radius + footprint.radius
   const gap = near.d - reach
   if (near.d < 1e-6) return true

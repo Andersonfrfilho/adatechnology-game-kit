@@ -362,8 +362,8 @@ try {
           // held some frames into the fall (or the stumble), the body on its way
           let into = 0
           const hold = () => {
-            if (b ? play.playerDown === 'fall' : play.playerStumble !== null) into++
-            if (w.__held === null && into >= (b ? 22 : 14)) {
+            if (b ? play.playerDown !== null : play.playerStumble !== null) into++
+            if (w.__held === null && into >= (b ? 14 : 10)) {
               w.__held = true
               w.__testRoom.pause()
             } else if (w.__held === null) requestAnimationFrame(hold)

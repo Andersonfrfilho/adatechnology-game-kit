@@ -15,7 +15,7 @@ import type { AvatarDownSource, AvatarHit, MannequinAvatar, StrikeAim } from './
 import { createMannequinBout } from './mannequin-bout'
 import { kickBlowOf, punchBlowOf, shoveBlowOf } from './mannequin-street-blows'
 import type { StreetBlow } from './mannequin-street'
-import { SHOVE_CLIP_SAMPLES, SHOVE_CLIP_WAIT, SHOVE_CONE, SHOVE_COUNTS, SHOVE_REACH, SHOVE_SECTORS_AHEAD, createShoveLayer, shoveBalanceOf, shoveImpulseOf, shovePlanIdOf, shovePlanOf, stumbleSourceOf, twistSourceOf, wayInFrame } from './mannequin-shove'
+import { SHOVE_CLIP_SAMPLES, SHOVE_CLIP_WAIT, SHOVE_CONE, SHOVE_COUNTS, SHOVE_REACH, SHOVE_SECTORS_AHEAD, createShoveLayer, pressedOutcomeOf, shoveBalanceOf, shoveImpulseOf, shovePlanIdOf, shovePlanOf, stumbleSourceOf, twistSourceOf, wayInFrame } from './mannequin-shove'
 import type { PlayerPush, ShoveLayer, Shoved } from './mannequin-shove'
 import { createSlipLayer, slipSideOf } from './mannequin-slip'
 import type { Slip, SlipLayer } from './mannequin-slip'
@@ -2234,7 +2234,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: 0.02, seconds: twist?.seconds ?? pure.BUMP_RULES.twistSeconds, strength: Math.min(0.4, bumped.ratio) })
       return 'twist'
     }
-    const outcome: pure.ShoveOutcome = bumped && bumped.kind === 'stagger' ? { ...shoved, kind: 'stagger', steps: bumped.steps } : shoved
+    const outcome = pressedOutcomeOf(bumped && bumped.kind === 'stagger' ? { ...shoved, kind: 'stagger', steps: bumped.steps } : shoved, push, me.fight.guarding || kicking)
     if (outcome.kind === 'fall') {
       if (cause === 'shove') shoveCount.playerFelled++
       playerShoveFall = { way: direction, energy, balance, away, at: clock }

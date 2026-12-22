@@ -7,7 +7,7 @@ import { BLOW_RULES, knockoutChanceOf } from './blows'
 import type { BlowRules, BlowZone } from './blows'
 import { AFTERMATH_RULES, aftermathOf, apologyOf, temperOf } from './aftermath'
 import type { AftermathPlan, AftermathRules } from './aftermath'
-import { TRIP_CHANCE, footprintPoints, keepOff, lyingAlong, nearestOnFootprint, tripChanceOf } from './lying'
+import { TRIP_CHANCE, footprintPointsInto, keepOff, lyingAlong, nearestOnFootprintInto, tripChanceOf } from './lying'
 import type { LyingFootprint } from './lying'
 import { createContactLatch, facesWithin } from './contact'
 
@@ -195,8 +195,8 @@ export type PedestrianNumbers = {
    * A body down takes the floor it lies on (`lying.ts`): when the host does not say where it lies (`PedestrianFlow.lieAt`), from `lyingBack` metres behind where it stood to `lyingAhead` past it along
    * the way it was thrown, `lyingRadius` thick (CHOSEN: a 1.7 m body lies about 1.6 m long, its hips near where its feet were; half the depth of a trunk). The walkers look ahead at points of it
    * `lyingLook` metres apart, and one that comes up against it trips with the horde's chance (`tripChance` at 1.4 m/s): a misstep forward (`tripEnergy` of its speed over the shove's full one).
+   * `lyingFloor` says whether a body down takes the floor at all (default true); false is the flow before 2026-12-21 (a body down was the ball of its shoulders where it stood, walked over by the others).
    */
-  /** Whether a body down takes the floor it lies on at all (default true); false is the flow before 2026-12-21 (a body down was the ball of its shoulders where it stood, walked over by the others). */
   readonly lyingFloor: boolean
   readonly lyingBack: number
   readonly lyingAhead: number
@@ -207,9 +207,16 @@ export type PedestrianNumbers = {
   /**
    * The highest step a walker's capsule climbs (m, `CharacterDesc.stepHeight`): over a kerb (0.15), under a body lying on the floor (twice `lyingRadius`, 0.36), which the engine has as a body of
    * the `corpse` layer while it is down (the walkers' capsules meet it: a walker pressed by another against a body down stops there instead of going into it). Without `lyingFloor` the engine's own (0.4).
+   * The engine has one step per capsule, not per thing met: with `lyingFloor` anything from 0.25 to 0.4 m is a wall to a walker too (game-urban's kerb is 0.12, a stair's riser 0.18: no piece of
+   * the street is that high; `tests/pedestrian-lying.test.ts`, a 0.20 m step climbed and a 0.36 m one not).
    */
   readonly stepHeight: number
 }
+
+/** The grid (metres) a host's footprint of a body down is kept on (`PedestrianFlow.lieAt`): a centimetre is below anything a walker steps round, above the drift of a pose read between frames. */
+const LIE_GRID = 0.01
+const onGrid = (v: number): number => Math.round(v / LIE_GRID) * LIE_GRID
+const quantized = (footprint: LyingFootprint): LyingFootprint => ({ from: [onGrid(footprint.from[0]), onGrid(footprint.from[1])], to: [onGrid(footprint.to[0]), onGrid(footprint.to[1])], radius: footprint.radius })
 
 /** The player sees a walker coming within this angle of its front (radians): it braces for the bump (`BumpBody.prepared`). */
 export const PLAYER_SEES = Math.PI / 3
@@ -398,10 +405,16 @@ export type PedestrianFlow = {
   holdFor(id: number, seconds: number): void
   /** Moves body `id` by (dx, dz) world metres (where a getting up left it), inside the street: it walks there in the engine (`shiftSpeed`), stopped by what is in the way, never put inside it. */
   moveBy(id: number, dx: number, dz: number): void
-  /** Where body `id` lies while it is down, as the drawing has it (its feet and its head on the floor: `lying.ts`), or null to let the flow lay it along the way it was thrown. Read while it is down only. */
+  /**
+   * Where body `id` lies while it is down, as the drawing has it (its feet and its head on the floor: `lying.ts`), or null to let the flow lay it along the way it was thrown. Read while it is down
+   * only, once a flow step (`layDown`), and kept on a grid of `LIE_GRID` metres: a drawing that poses its bodies at the frames of the screen hands a place that changes with the frame rate, and the
+   * walkers' fixed steps read it on the grid so two runs whose frames differ by less than a grid cell take the same floor (the bodies are as deterministic as what the host hands in).
+   */
   lieAt(id: number, footprint: LyingFootprint | null): void
   /** The floor body `id` takes while it is down (the host's `lieAt` or the flow's own), or null on its feet. */
   footprintOf(id: number): LyingFootprint | null
+  /** The flow's numbers (`PEDESTRIAN_DEFAULTS` with the options' over them): a host draws and lays its bodies by them (`lyingRadius`). */
+  readonly numbers: PedestrianNumbers
   /** Milliseconds the flow spent inside the loop's last frame: its decisions and the engine moving its bodies (`moveCharacter`, the sweeps of each capsule). A measure, never an input. */
   readonly frameMs: number
   /** Takes the bodies out of the engine and the flow out of the loop. */
@@ -537,7 +550,8 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   const fallWay = new Float64Array(agents.length * 2)
   const lieGiven: (LyingFootprint | null)[] = agents.map(() => null)
   const fallCount = new Int32Array(agents.length)
-  const metDown = new Set<string>()
+  /** The fall (`fallCount`) of each body down each walker last met (`walker * count + down`, 0 none): one meeting of a fall rolls one trip; it does not grow (a fall is counted from 1). */
+  const metDown = new Int32Array(agents.length * agents.length)
   /** Getting up (the host moves it where the getting up left it): it takes no floor any more. */
   const risen = new Uint8Array(agents.length)
   const footprintOf = (i: number): LyingFootprint | null => {
@@ -545,14 +559,24 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     if (!N.lyingFloor || agent.state !== 'fall' || risen[i]) return null
     return lieGiven[i] ?? lyingAlong(agent.x, agent.z, [fallWay[i * 2]!, fallWay[i * 2 + 1]!], N.lyingBack, N.lyingAhead, N.lyingRadius)
   }
-  /** The bodies down this step and where they lie (read once a flow step: the walkers step round them, the engine's steps keep off them). */
-  let lyingNow: { readonly id: number; readonly footprint: LyingFootprint }[] = []
+  /**
+   * The bodies down this step (`lyingIds`, the first `lyingCount`), where each lies (`downAt`, by id, null on its feet) and the points of it a walker looks ahead at (`lookAt_`, x z pairs, by id):
+   * made once a flow step in `layDown`, read by every walker without making anything.
+   */
+  const lyingIds = new Int32Array(agents.length)
+  let lyingCount = 0
+  const downAt: (LyingFootprint | null)[] = agents.map(() => null)
+  const lookPoints: number[][] = agents.map(() => [])
+  const near = { x: 0, z: 0, d: 0 }
+  const against: number[] = []
   /**
    * Each body down as the engine has it: a box along its footprint as high as the body is thick (`corpse` layer, kinematic: it follows the footprint as the host changes it), null on its feet or
    * getting up. A box and not a capsule: a capsule's round flank is a slope a walker's capsule walks up (8 cm into the body, measured); the box's sides are walls over its step height.
    */
   const corpses: (BodyId | null)[] = agents.map(() => null)
-  const corpsePlace = (footprint: LyingFootprint): { readonly position: [number, number, number]; readonly rotation: [number, number, number, number]; readonly half: number } => {
+  /** Where a body down's box is (made once, written each flow step: the engine copies it). */
+  const place = { position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0, 1] as [number, number, number, number], half: 0 }
+  const corpsePlace = (footprint: LyingFootprint): typeof place => {
     const dx = footprint.to[0] - footprint.from[0]
     const dz = footprint.to[1] - footprint.from[1]
     const length = Math.hypot(dx, dz)
@@ -560,8 +584,15 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     const uz = length > 1e-6 ? dz / length : 0
     // the box's z along the footprint: a turn about the vertical
     const yaw = Math.atan2(ux, uz)
-    return { position: [(footprint.from[0] + footprint.to[0]) / 2, floor + footprint.radius, (footprint.from[1] + footprint.to[1]) / 2], rotation: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], half: length / 2 }
+    place.position[0] = (footprint.from[0] + footprint.to[0]) / 2
+    place.position[1] = floor + footprint.radius
+    place.position[2] = (footprint.from[1] + footprint.to[1]) / 2
+    place.rotation[1] = Math.sin(yaw / 2)
+    place.rotation[3] = Math.cos(yaw / 2)
+    place.half = length / 2
+    return place
   }
+
   const dropCorpse = (i: number): void => {
     const body = corpses[i]
     if (body === null || body === undefined) return
@@ -569,30 +600,34 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     corpses[i] = null
   }
   const layDown = (): void => {
-    lyingNow = []
+    lyingCount = 0
     for (let i = 0; i < agents.length; i++) {
       const footprint = risen[i] ? null : footprintOf(i)
+      downAt[i] = footprint
       if (!footprint) {
         dropCorpse(i)
         if (agents[i]!.state !== 'fall') risen[i] = 0
         continue
       }
-      lyingNow.push({ id: i, footprint })
-      const place = corpsePlace(footprint)
+      lyingIds[lyingCount++] = i
+      footprintPointsInto(footprint, N.lyingLook, lookPoints[i]!)
+      corpsePlace(footprint)
       const body = corpses[i]
-      if (body === null || body === undefined) corpses[i] = world.createBody({ shape: { kind: 'box', half: [footprint.radius, footprint.radius, place.half + footprint.radius] }, motion: 'kinematic', position: place.position, rotation: place.rotation, layer: 'corpse', user: -1 })
+      if (body === null || body === undefined) corpses[i] = world.createBody({ shape: { kind: 'box', half: [footprint.radius, footprint.radius, place.half + footprint.radius] }, motion: 'kinematic', position: [...place.position], rotation: [...place.rotation], layer: 'corpse', user: -1 })
       else world.moveKinematic(body, place.position, place.rotation, flowStep)
     }
   }
-  /** Body `i`'s velocity kept off every body down but its own (`keepOff`); answers the bodies down it is against. */
-  const offTheDown = (i: number, velocity: [number, number], dt: number): number[] => {
+  /** Body `i`'s velocity kept off every body down but its own (`keepOff`); answers the bodies down it is against (the same array each call: read it before the next). */
+  const offTheDown = (i: number, velocity: [number, number], dt: number): readonly number[] => {
     const agent = agents[i]!
-    const against: number[] = []
-    for (const lying of lyingNow) {
-      if (lying.id === i) continue
-      const near = nearestOnFootprint(lying.footprint, agent.x, agent.z)
-      if (near.d > agent.kind.radius + lying.footprint.radius + 3) continue
-      if (keepOff(lying.footprint, agent.x, agent.z, agent.kind.radius, velocity, dt, N.touch)) against.push(lying.id)
+    against.length = 0
+    for (let k = 0; k < lyingCount; k++) {
+      const id = lyingIds[k]!
+      if (id === i) continue
+      const footprint = downAt[id]!
+      nearestOnFootprintInto(footprint, agent.x, agent.z, near)
+      if (near.d > agent.kind.radius + footprint.radius + 3) continue
+      if (keepOff(footprint, agent.x, agent.z, agent.kind.radius, velocity, dt, N.touch)) against.push(id)
     }
     return against
   }
@@ -639,7 +674,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     if (agents.some((o) => o !== agent && blocks(o.x, o.z, o.kind.radius)) || (agent !== 'player' && external && blocks(external.x, external.z, external.radius))) return { ...reaction, outcome: { ...reaction.outcome, kind: 'fall', steps: 0, hard: false } }
     return reaction
   }
-  const react = (agent: Pedestrian, other: number | 'player', given: pure.BumpReaction, bumper: boolean, blow = false, through = 0): void => {
+  const react = (agent: Pedestrian, other: number | 'player', given: pure.BumpReaction, bumper: boolean, blow = false, through = 0, trip = false): void => {
     const reaction = packed(agent, given)
     const outcome = reaction.outcome
     if (outcome.kind === 'none') {
@@ -699,7 +734,9 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     toppling[agent.id] = thrown
     // it goes away from the one that threw it: it does not hit it back
     if (thrown) hitBy.set(thrown, new Set([other]))
-    // what it does after (`aftermath.ts`): the bumper may apologise; the one bumped stops and complains, complains walking on, or follows
+    // what it does after (`aftermath.ts`): the bumper may apologise; the one bumped stops and complains, complains walking on, or follows. A trip over a body down, or a bump with one lying on the
+    // floor, is no one's doing: no complaint at someone on the ground
+    if (trip || (typeof other === 'number' && downAt[other] !== null)) return
     const plan = bumper ? apologyOf(afterRandom, aftermath) : aftermathOf(Math.min(1, outcome.ratio), agent.temper, afterRandom, aftermath)
     if (!plan) return
     if (plan.kind === 'follow') stats.follows++
@@ -865,7 +902,12 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         }
         for (const other of agents) if (other !== agent && other.state !== 'fall') look(other.x, other.z, other.vx, other.vz, other.kind.radius)
         // a body down is a still thing lying along the floor: it looks ahead at points of it
-        for (const lying of lyingNow) if (lying.id !== agent.id) for (const [px, pz] of footprintPoints(lying.footprint, N.lyingLook)) look(px, pz, 0, 0, lying.footprint.radius)
+        for (let k = 0; k < lyingCount; k++) {
+          const id = lyingIds[k]!
+          if (id === agent.id) continue
+          const points = lookPoints[id]!
+          for (let p = 0; p < points.length; p += 2) look(points[p]!, points[p + 1]!, 0, 0, downAt[id]!.radius)
+        }
         if (external) look(external.x, external.z, external.vx, external.vz, external.radius)
         wx += ax * speed * N.avoid
         wz += az * speed * N.avoid
@@ -892,10 +934,10 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       }
       for (const other of agents) {
         if (other === agent) continue
-        const footprint = other.state === 'fall' ? lyingNow.find((lying) => lying.id === other.id)?.footprint : undefined
+        const footprint = other.state === 'fall' ? downAt[other.id] : null
         // a body down pushes it off where it lies nearest, not off where it stood
         if (footprint) {
-          const near = nearestOnFootprint(footprint, agent.x, agent.z)
+          nearestOnFootprintInto(footprint, agent.x, agent.z, near)
           separate(near.x, near.z, footprint.radius)
         } else separate(other.x, other.z, other.kind.radius)
       }
@@ -963,9 +1005,9 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       agent.vx = velocity[0]
       agent.vz = velocity[1]
       for (const down of against) {
-        const key = `${i}:${down}:${fallCount[down]}`
-        if (metDown.has(key)) continue
-        metDown.add(key)
+        const pair = i * agents.length + down
+        if (metDown[pair] === fallCount[down]) continue
+        metDown[pair] = fallCount[down]!
         if (tripRandom() >= tripChanceOf(speed0, N.tripChance)) continue
         stats.trips++
         // a misstep over it: thrown forward (its own frame) by a share of its speed, unbraced
@@ -973,7 +1015,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         const direction: readonly [number, number] = [0, 1]
         const balance: pure.ShoveBalance = { base: 'standing', tiredness: 0 }
         const outcome = pure.bumpOutcomeOf(energy, direction, balance, 0, rules)
-        react(agent, down, { outcome, request: { direction, cause: 'bump', energy, balance, spin: 0, give: 1 }, kick: [Math.sin(agent.yaw) * energy, Math.cos(agent.yaw) * energy] }, false)
+        react(agent, down, { outcome, request: { direction, cause: 'bump', energy, balance, spin: 0, give: 1 }, kick: [Math.sin(agent.yaw) * energy, Math.cos(agent.yaw) * energy] }, false, false, 0, true)
       }
       const speed = Math.hypot(agent.vx, agent.vz)
       if (speed > 0.2) {
@@ -1213,9 +1255,10 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       placeAt(id, agent.x + dx, agent.z + dz)
     },
     lieAt(id, footprint) {
-      if (agents[id]?.state === 'fall') lieGiven[id] = footprint
+      if (agents[id]?.state === 'fall') lieGiven[id] = footprint && quantized(footprint)
     },
     footprintOf,
+    numbers: N,
     dispose() {
       removePhase()
       removeRead()

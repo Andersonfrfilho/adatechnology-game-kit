@@ -29,6 +29,8 @@ const open = (walks: boolean) => {
       },
       clear: () => room.setAvatar(before),
       shoved: (shove) => room.shovePlayer(shove),
+      // as the page wires it (`examples/characters-test-area`): down, the room lays the first-person view on the floor and raises it as the body gets up
+      knocked: (knock) => room.knockOutPlayer(knock),
       ...(walks ? { rose: (to: readonly [number, number]) => room.walk([to[0], 0, to[1]], 0.25) } : {}),
     },
   })
@@ -66,6 +68,10 @@ describe('the player gets up where its body lies', () => {
   /** Felled by a run into a walker (`pushPlayer`), then frames until a second after it is up: the most the drawn pelvis moved in a frame around the end (cm), and how far it is a second later from where it rose. */
   const fellAndRise = async (mode: 'first' | 'third', walks: boolean) => {
     const { play, frames, avatar, room } = await entered(mode, walks)
+    // a step off the scripted view (`TestRoom.look` holds the camera there until the player moves): from here the first-person camera is the body's eyes, as in play
+    const at = room.playerPosition
+    room.walk([at[0], 0, at[2] - 0.02], 0)
+    frames(20)
     const yaw = Math.PI
     const bump = pure.bumpOf(
       { place: [0, 0], velocity: [Math.sin(yaw) * 4.5, Math.cos(yaw) * 4.5], yaw, mass: avatar().skeleton.measures.mass },
@@ -83,6 +89,8 @@ describe('the player gets up where its body lies', () => {
       return [me.root.position.x + p[i]! * c + p[i + 2]! * s, me.root.position.z - p[i]! * s + p[i + 2]! * c]
     }
     const steps: number[] = []
+    /** The view (the camera) each frame, x y z: in the first person the player's eye. */
+    const views: (readonly [number, number, number])[] = []
     let last: readonly [number, number] | null = null
     let wasDown = false
     let ended = -1
@@ -92,6 +100,7 @@ describe('the player gets up where its body lies', () => {
       frames(1)
       const p = pelvisAt()
       steps.push(last ? Math.hypot(p[0] - last[0], p[1] - last[1]) * 100 : 0)
+      views.push([room.camera.position.x, room.camera.position.y, room.camera.position.z])
       last = p
       if (play.playerDown !== null) wasDown = true
       else if (wasDown && ended < 0) {
@@ -103,21 +112,30 @@ describe('the player gets up where its body lies', () => {
     }
     let atEnd = 0
     for (let f = Math.max(0, ended - 10); f < steps.length; f++) atEnd = Math.max(atEnd, steps[f]!)
+    // the view along the floor and up, the most a frame from a second before it is up to a second after (cm)
+    let viewAcross = 0
+    let viewUp = 0
+    for (let f = Math.max(1, ended - 60); f < views.length; f++) {
+      viewAcross = Math.max(viewAcross, Math.hypot(views[f]![0] - views[f - 1]![0], views[f]![2] - views[f - 1]![2]) * 100)
+      viewUp = Math.max(viewUp, Math.abs(views[f]![1] - views[f - 1]![1]) * 100)
+    }
     const drift = rose && after ? Math.hypot(after[0] - rose[0], after[1] - rose[1]) * 100 : Infinity
     const player = room.playerPosition
     const off = after ? Math.hypot(player[0] - after[0], player[2] - after[1]) * 100 : Infinity
-    return { wasDown, ended, atEnd, drift, off }
+    return { wasDown, ended, atEnd, drift, off, viewAcross, viewUp }
   }
 
   for (const mode of ['third', 'first'] as const) {
     it(`the drawn pelvis does not slide back at the end of the getting up (${mode} person); the player is walked where the body rose`, async () => {
       const seen = await fellAndRise(mode, true)
-      console.log(`avatar-rise (${mode}): up at frame ${seen.ended}, around the end at most ${seen.atEnd.toFixed(2)} cm a frame, a second later ${seen.drift.toFixed(2)} cm from where it rose, the player ${seen.off.toFixed(2)} cm from the pelvis`)
+      console.log(`avatar-rise (${mode}): up at frame ${seen.ended}, around the end at most ${seen.atEnd.toFixed(2)} cm a frame, a second later ${seen.drift.toFixed(2)} cm from where it rose, the player ${seen.off.toFixed(2)} cm from the pelvis; the view at most ${seen.viewAcross.toFixed(2)} cm a frame along the floor, ${seen.viewUp.toFixed(2)} cm up`)
       expect(seen.wasDown).toBe(true)
       expect(seen.ended).toBeGreaterThan(0)
       expect(seen.atEnd).toBeLessThan(2)
       expect(seen.drift).toBeLessThan(2)
       expect(seen.off).toBeLessThan(5)
+      // the player walked where the body rose moves the view no more than a few centimetres a frame (first person: no jolt)
+      if (mode === 'first') expect(seen.viewAcross).toBeLessThan(3)
     }, 300_000)
   }
 })

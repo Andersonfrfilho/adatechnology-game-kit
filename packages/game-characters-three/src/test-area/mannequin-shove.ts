@@ -110,9 +110,21 @@ export type PlayerPush = {
   readonly spin?: number
   readonly balance?: pure.ShoveBalance
   readonly give?: number
+  /**
+   * What the flow made of a bump on the player (`PedestrianBump`'s `outcome.kind`). Read for one thing only: a pressed crowd's fall (game-crowd's `packed`: a stumble with a body against it the way
+   * it is thrown has nowhere to go) is the flow's alone, and the room's own read of the same push is a stumble (`pressedOutcomeOf`).
+   */
+  readonly flowKind?: pure.BumpKind
   /** Told how long the player's stumble lasts (seconds), when the push makes it stumble. */
   readonly took?: (seconds: number) => void
 }
+
+/**
+ * The player's stumble of a bump the flow read as a fall (a pressed crowd, `PlayerPush.flowKind`) is that fall, as a walker's is (owner, 2026-12-21: "meu personagem correndo e trombando não está
+ * caindo, mas os outros sim"), unless its own stance says more than the flow read (`stance`: a guard up, a kick on one leg).
+ */
+export const pressedOutcomeOf = (outcome: pure.ShoveOutcome, push: PlayerPush, stance: boolean): pure.ShoveOutcome =>
+  push.cause === 'bump' && push.flowKind === 'fall' && outcome.kind === 'stagger' && !stance ? { ...outcome, kind: 'fall', steps: 0 } : outcome
 
 /** The player's jolt of a bump as the avatar plays it (`MannequinAvatar.setStumble`): the layer's jolt over the gait as it is (the legs walk on), done at the jolt's end. */
 export const twistSourceOf = (twist: pure.BumpTwist, layer: ShoveLayer): AvatarStumbleSource => {
