@@ -876,12 +876,21 @@ const measureSections = (p: PartRT, cells: ReadonlyArray<{ readonly center: Vec3
   const upright = Math.abs(up[1]) > 0.7 ? v : Math.abs(rotateVec(p.q, [0, 0, 0].map((_, k) => (k === u ? 1 : 0)) as Vec3)[1]) > 0.7 ? u : -1
   const along = (role === 'wall' || role === 'partition' || role === 'column') && upright >= 0 ? upright : p.dims[u] >= p.dims[v] ? u : v
   const across = along === u ? v : u
+  const depth = 3 - along - across
   const lying = along !== upright || upright < 0
+  const ring = ringOf(p)
   for (const c of cells) {
     if (lying && borne?.(c.center, along)) continue
     // the pieces whose span along the length overlaps this one's centre: what is gone across the section there (overlapping pieces count once)
+    const level = cells.filter((d) => Math.abs(d.center[along] - c.center[along]) < d.size[along] / 2 + 1e-6)
+    // a member cast in layers of blocks (a pillar, a pole: `unitDepth`) lost the area of its section the blocks out took, not the whole depth behind each: a block
+    // of the cover off the face of a 20 cm pillar takes a quarter of its section, not the half the width of it would say (the core behind it still carries)
+    if (ring || level.some((d) => d.size[depth] < p.dims[depth] - 1e-6)) {
+      visit(c, along, Math.min(1, unionArea(level, across, depth) / (ring ? ringArea(ring) : p.dims[across] * p.dims[depth])))
+      continue
+    }
     const spans: Array<[number, number]> = []
-    for (const d of cells) if (Math.abs(d.center[along] - c.center[along]) < d.size[along] / 2 + 1e-6) spans.push([d.center[across] - d.size[across] / 2, d.center[across] + d.size[across] / 2])
+    for (const d of level) spans.push([d.center[across] - d.size[across] / 2, d.center[across] + d.size[across] / 2])
     spans.sort((a, b) => a[0] - b[0])
     let gone = 0, end = -Infinity
     for (const [a, b] of spans) {
@@ -891,6 +900,23 @@ const measureSections = (p: PartRT, cells: ReadonlyArray<{ readonly center: Vec3
     }
     visit(c, along, Math.min(1, gone / Math.max(p.dims[across], 1e-6)))
   }
+}
+/** The area the boxes cover on the plane of the axes `a` and `b` (overlapping boxes count once). */
+const unionArea = (boxes: ReadonlyArray<{ readonly center: Vec3; readonly size: Vec3 }>, a: number, b: number): number => {
+  const edges = [...new Set(boxes.flatMap((x) => [x.center[a] - x.size[a] / 2, x.center[a] + x.size[a] / 2]))].sort((m, n) => m - n)
+  let area = 0
+  for (let k = 0; k + 1 < edges.length; k++) {
+    const mid = (edges[k]! + edges[k + 1]!) / 2
+    const spans = boxes.filter((x) => Math.abs(mid - x.center[a]) < x.size[a] / 2).map((x): [number, number] => [x.center[b] - x.size[b] / 2, x.center[b] + x.size[b] / 2]).sort((m, n) => m[0] - n[0])
+    let covered = 0, end = -Infinity
+    for (const [lo, hi] of spans) {
+      if (hi <= end) continue
+      covered += hi - Math.max(lo, end)
+      end = hi
+    }
+    area += covered * (edges[k + 1]! - edges[k]!)
+  }
+  return area
 }
 /** How far (m) a hosted part's box may stand out of its host's and still be inside it: the cap of a slanted pipe cut at a face. */
 const HOSTED_TOLERANCE = 0.02
@@ -7362,6 +7388,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return at ? { at, d: null } : undefined
   }
 
+  /** The part stands on something under it (its ground, or a part lower than it it rests on), not only hangs from what is over it by its bars (`hangsFrom`). */
+  const standsOnBelow = (o: ObjRT, p: PartRT): boolean => {
+    if (p.anchored) return true
+    const i = o.idx.get(p.spec.id)!
+    const y = partXf(o, p).c[1]
+    return (o.byPart.get(p.spec.id) ?? []).some((j) => {
+      if (j.st.open) return false
+      const k = restsOn(o, j, i)
+      return k >= 0 && partXf(o, o.parts[k]!).c[1] < y
+    })
+  }
+
   /** The part the overload of its own load is breaking now (`overloadRate` in `update`): only that failure gives way at the weakest section (`weakestCut`). */
   let overloading: PartRT | null = null
 
@@ -7487,8 +7525,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       hingeDrop(o, p, src)
       return
     }
-    // what stood on it lets go of it (`giveAtCut`); a member its own load overloaded where a blow wore it parts at its weakest section (`weakestCut`)
-    if (!force && (giveAtCut(o, p, src) || (overloading === p && giveAtCut(o, p, src, weakestCut(p))))) return
+    // what stood on it lets go of it (`giveAtCut`); a member its own load overloaded where a blow wore it parts at its weakest section (`weakestCut`), there: the
+    // joint at its other end, which nothing hit, stays (a pillar worn at its foot gave way at its top, the bond beam let go of it with no cut in the pillar). Only a
+    // member its load presses onto what is under it is crushed at a section; a stretch hanging on its bars from what is over it lets go of that, as before
+    const weakest = overloading === p ? weakestCut(p) : undefined
+    if (!force && ((weakest && standsOnBelow(o, p) && giveAtCut(o, p, src, weakest)) || giveAtCut(o, p, src) || (weakest && giveAtCut(o, p, src, weakest)))) return
     // a roof of loose tiles breaks into the tiles it is laid of, a handful at a time, not into a few plates of the whole pane
     if (!force && isTiledCover(p)) {
       crumbleMasonry(o, p, src)
@@ -7872,8 +7913,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     } else addHole(o, p, entry, n, caliber / 1000, false, undefined, src, shot)
     debris(o, p, mat.hitDebris, entry, n, clamp(Math.round(E / 60) + 2, 2, 14), clamp(Math.sqrt(E) / 6, 1, 8), src)
     // a bullet only wears the joints of the part it hits, by the energy the part absorbed (a through-and-through shot transfers little), and only along
-    // the stretch of each joint it shakes
-    wearJoints(o, p, (penetrated ? thr : E) * 0.02 * weight, undefined, 0, src, true, BULLET_JOINT_SPAN)
+    // the stretch of each joint it shakes. A member worn where the rounds land (`wornLocally`) takes them in craters there: they shake only a joint within that
+    // stretch of them, not one at its other end (rifle rounds at a pillar's foot let go of the rafter on its top, 2.5 m up, with no cut in the pillar)
+    const local = wornLocally(p)
+    wearJoints(o, p, (penetrated ? thr : E) * 0.02 * weight, local ? entry : undefined, local ? BULLET_JOINT_SPAN / 2 : 0, src, true, BULLET_JOINT_SPAN)
     // a round that goes through a ductile shell (sheet metal, a plastic wall) punches a clean hole and leaves in it only the energy it took to cross it: a 9 mm through a
     // 3 mm plastic bin leaves 24 of its 500 J. So does a hollow shell of a material that tears (a cardboard box, a carton): the round punches through its thin wall and
     // leaves a hole, it does not shred the box. Brittle, fibrous and layered materials (glass, wood, a solid stack of paper, masonry) take the whole shock, as before.

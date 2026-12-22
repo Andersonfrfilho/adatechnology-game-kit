@@ -52,7 +52,9 @@ describe('what a body bumps into does not depend on when the wall is repainted (
     expect(waiting.paintQueue.pending()).toBeGreaterThan(0)
     const first = standingOf(immediate)
     expect(standingOf(waiting)).toBe(first)
-    bothScenes(immediate, waiting, (scene) => burst(scene, 'wall_0_0', 8))
+    // the second burst goes on along the wall past the first: a 7.62 round takes only its crater out of the pillars cast in it (game-destruction
+    // `ROUND_CRATER_CALIBRES`), so it is the masonry the rounds break that changes what stands, and that takes the longer burst
+    bothScenes(immediate, waiting, (scene) => burst(scene, 'wall_0_0', 16))
     for (let step = 0; step < 6; step++) {
       expect(standingOf(waiting)).toBe(standingOf(immediate))
       tick(immediate, waiting)

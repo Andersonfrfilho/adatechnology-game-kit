@@ -125,3 +125,32 @@ describe('what does not change', () => {
     expect(chips(events)).toBeGreaterThan(0)
   })
 })
+
+describe('a round on a member shakes only the joints where it lands', () => {
+  // rifle rounds at the foot of a house's pillar let go of the rafter nailed on its top, 2.5 m up, with no cut in the pillar: the round wore every joint of the part
+  // it hit, wherever it was (`wearJoints` from `ballistic`). A member worn where the rounds land takes them in craters there, so they shake a joint within that stretch
+  it('60 rifle rounds at a pillar\'s foot leave the rafter on its top nailed on', () => {
+    const spec: DestructibleSpec = {
+      name: 'pillar',
+      parts: [
+        { id: 'footing', material: 'concrete', shape: { kind: 'box', size: [1, 0.3, 1] }, position: [0, -0.15, 0], anchored: true, structure: { role: 'foundation' } },
+        { id: 'pillar', material: 'concrete', shape: { kind: 'box', size: [0.3, 2.6, 0.14] }, position: [0, 1.3, 0], structure: { role: 'column' }, reinforcement: { ...CAGE }, units: { size: [0.1, 0.1, 0.14], bond: 'stack', mortar: 'concrete' } },
+        { id: 'rafter', material: 'wood_soft', shape: { kind: 'box', size: [0.06, 0.12, 2] }, position: [0, 2.66, 0], structure: { role: 'beam' } },
+      ],
+      joints: [
+        { a: 'pillar', b: 'footing', kind: 'rebar', bears: 'a_on_b' },
+        { a: 'rafter', b: 'pillar', kind: 'nail', bears: 'a_on_b' },
+      ],
+    }
+    const world = createDestruction({ seed: 1 })
+    const id = world.add(spec)
+    const round = ROUNDS['7.62x51']
+    for (let k = 0; k < 60; k++) {
+      world.shoot([0.01 * ((k % 3) - 1), 0.15, -3], [0, 0, 1], round.energy, round.caliber, 'test', { penetration: round.penetration })
+      world.update(1 / 30)
+    }
+    const joint = world.state(id)!.joints.find((j) => j.id === 'rafter~pillar')!
+    expect(world.part(id, 'pillar')!.chipped?.length ?? 0, 'the rounds broke the pillar\'s foot').toBeGreaterThan(0)
+    expect(joint.open, 'the rafter stays nailed on the pillar\'s top').toBe(false)
+  })
+})
