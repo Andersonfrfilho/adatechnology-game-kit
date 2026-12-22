@@ -384,11 +384,25 @@ const seatRiseToSquat = (side: 'l' | 'r'): readonly GroundClipKey[] => [
 ]
 /** The strong foot, which holds its place from the moment it comes down to standing. */
 const strongFoot = (side: 'l' | 'r'): readonly GroundPart[] => (side === 'l' ? ['heelL', 'ballL'] : ['heelR', 'ballR'])
-/** The id of the firm rise from the seat for a body of strong side `side` (`shove_get_up_back` the right-handed one, the default). */
+/** The firm rise from the seat (`shove_get_up_back`: the right knee first, the right-handed body's). */
 export const SEAT_RISE = 'shove_get_up_back'
-export const seatRiseIdOf = (side: 'l' | 'r'): string => (side === 'r' ? SEAT_RISE : `${SEAT_RISE}_firm_l`)
-/** The firm rise `up` for a body of strong side `side`: the seat's has a left-handed mirror (`seatRiseIdOf`), the face-down one a right-handed one (`get_up_firm_r`), every other firm rise is the same for both hands. */
-export const firmRiseIdOf = (up: string, side: 'l' | 'r'): string => (up === SEAT_RISE ? seatRiseIdOf(side) : up === 'get_up' && side === 'r' ? 'get_up_firm_r' : up)
+/**
+ * The knee each firm rise brings up first, from the seat or off the belly (`prone_knee_*`), in its id without a hand: the seat's the right, the face-down one's the left, the ones that roll
+ * over onto the belly the side they roll from. The form of the other strong side is `<id>_firm_<side>` (`firmRiseIdOf`); a rise not here is the same for both hands.
+ */
+const FIRM_RISE_LEADS: Readonly<Record<string, 'l' | 'r'>> = {
+  [SEAT_RISE]: 'r',
+  get_up: 'l',
+  knockout_get_up_back: 'l',
+  knockout_get_up_left: 'l',
+  knockout_get_up_right: 'r',
+  shove_get_up_left: 'l',
+  shove_get_up_right: 'r',
+}
+/** The firm rise `up` for a body of strong side `side` (owner, 2026-12-22: the strong knee first): `up` itself when its first knee is that side's (`FIRM_RISE_LEADS`), else `<up>_firm_<side>`. */
+export const firmRiseIdOf = (up: string, side: 'l' | 'r'): string => (FIRM_RISE_LEADS[up] === undefined || FIRM_RISE_LEADS[up] === side ? up : `${up}_firm_${side}`)
+/** The id of the firm rise from the seat for a body of strong side `side`. */
+export const seatRiseIdOf = (side: 'l' | 'r'): string => firmRiseIdOf(SEAT_RISE, side)
 function seatRise(side: 'l' | 'r'): GroundClipDef {
   return {
     id: seatRiseIdOf(side),
@@ -446,7 +460,7 @@ const seatRiseTired = (side: 'l' | 'r', wobble: boolean): GroundClipDef => {
  */
 function getUp(side: 'l' | 'r'): GroundClipDef {
   return {
-    id: side === 'l' ? 'get_up' : 'get_up_firm_r',
+    id: firmRiseIdOf('get_up', side),
     name: side === 'l' ? { en: 'Get up from the floor', 'pt-BR': 'Levantar do chão' } : { en: 'Get up from the floor (the right leg first)', 'pt-BR': 'Levantar do chão (a perna direita primeiro)' },
     sources: ['schwickert2016', 'vansant1988'],
     loop: false,
@@ -1201,6 +1215,15 @@ export const TIRED_RISE_BASES = [
 ] as const
 /** The id of the tired form of rise `up` (`TIRED_RISE_BASES`) with the `side` leg ahead (`l` the left), with the knee giving on the way (`wobble`) or not. */
 export const tiredRiseIdOf = (up: string, side: 'l' | 'r', wobble: boolean): string => `${up}_tired_${side}${wobble ? '_wobble' : ''}`
+/** The knee off the belly onto the hands and knees of `side` first (`kneesUnder`), whichever the rise rolled from. */
+const strongKneeOf = (keys: readonly GroundClipKey[], side: 'l' | 'r'): GroundClipKey[] => keys.map((k) => (k.posture.startsWith('prone_knee_') ? { ...k, posture: `prone_knee_${side}` as GroundPostureId } : k))
+/** The firm rise `def` of a body of strong side `side`: the strong knee off the belly first, the rest as `def`. */
+const strongKneeFirst = (def: GroundClipDef, side: 'l' | 'r'): GroundClipDef => ({
+  ...def,
+  id: firmRiseIdOf(def.id, side),
+  name: { en: `${def.name.en} (the ${side === 'r' ? 'right' : 'left'} knee first)`, 'pt-BR': `${def.name['pt-BR']} (o joelho ${side === 'r' ? 'direito' : 'esquerdo'} primeiro)` },
+  keys: (m) => strongKneeOf(def.keys(m), side),
+})
 /** The tired form of the firm rise `def`: its keys up to both knees, then `riseFromFoursTired` at the firm rise's seconds. */
 const tiredRiseOf = (def: GroundClipDef, side: 'l' | 'r', wobble: boolean): GroundClipDef => ({
   ...def,
@@ -1208,7 +1231,7 @@ const tiredRiseOf = (def: GroundClipDef, side: 'l' | 'r', wobble: boolean): Grou
   name: { en: `${def.name.en} (tired, one leg after the other${wobble ? ', wobbling' : ''})`, 'pt-BR': `${def.name['pt-BR']} (cansado, uma perna depois a outra${wobble ? ', bambeando' : ''})` },
   keys: (m) => {
     // the strong side's knee first off the belly (the firm rise brings the one of the leg it puts ahead)
-    const firm = def.keys(m).map((k) => (k.posture.startsWith('prone_knee_') ? { ...k, posture: `prone_knee_${side}` as GroundPostureId } : k))
+    const firm = strongKneeOf(def.keys(m), side)
     const knees = firm.findIndex((k) => k.posture === 'kneel_both')
     const push = firm.find((k) => k.posture === 'kneel_push' || k.posture === 'kneel_push_m')!
     return [...firm.slice(0, knees), ...riseFromFoursTired(side, firm[knees]!.after / 0.4, (push.after * 14) / 3, firm.at(-1)!.after, wobble)]
@@ -1222,8 +1245,13 @@ export const GROUND_CLIPS: readonly GroundClipDef[] = [
     const tired = id === SEAT_RISE ? seatRiseTired : (side: 'l' | 'r', wobble: boolean) => tiredRiseOf(def, side, wobble)
     return (['l', 'r'] as const).flatMap((side) => [tired(side, false), tired(side, true)])
   }),
-  seatRise('l'),
-  getUp('r'),
+  // the firm rises of the other strong side (`firmRiseIdOf`): the seat's and the face-down one's mirrored whole, the rest bring the strong knee off the belly first and go on as theirs
+  ...Object.entries(FIRM_RISE_LEADS).map(([id, lead]) => {
+    const side = lead === 'l' ? 'r' : 'l'
+    if (id === SEAT_RISE) return seatRise(side)
+    if (id === 'get_up') return getUp(side)
+    return strongKneeFirst(FIRM_GROUND_CLIPS.find((d) => d.id === id)!, side)
+  }),
 ]
 
 /** The ground clips for one body, in selector order: the chains of postures, then the cycles. The keys are solved the first time they are read (a body that never plays a ground clip solves nothing). */
