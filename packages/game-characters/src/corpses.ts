@@ -1,5 +1,8 @@
 import type { CorpseOptions } from './types'
 
+/** How far under the ground a corpse is when it has finished sinking (m): more than its thickness, so it is gone from sight. Every drawing of a corpse lowers it by `sink` times this. */
+export const CORPSE_SINK_DEPTH = 0.6
+
 /** How long a corpse takes to sink out of sight (s). */
 const DEFAULT_SINK_SECONDS = 4
 

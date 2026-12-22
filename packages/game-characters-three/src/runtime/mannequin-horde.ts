@@ -1,4 +1,4 @@
-import { skeleton as pure } from '@adatechnology/game-characters'
+import { CORPSE_SINK_DEPTH, skeleton as pure } from '@adatechnology/game-characters'
 import type { skinning } from '@adatechnology/game-characters'
 import { BALANCE, STATE } from '@adatechnology/game-crowd'
 import type { Corpse, CrowdStore } from '@adatechnology/game-crowd'
@@ -72,9 +72,6 @@ export type MannequinHordeOptions = {
 
 /** What the drawing reads of a civilian (`Civilian` of game-crowd is one). */
 export type HordeCivilian = { readonly k: number; readonly x: number; readonly z: number; readonly yaw: number; readonly vx: number; readonly vz: number; readonly state: string }
-
-/** How far under the ground a body is when it has finished sinking (m): more than its thickness, so it is gone from sight. */
-const CORPSE_SINK_DEPTH = 0.6
 
 /** The states of a civilian that are not drawn as one (a corpse is the ledger's, a turned one an agent). */
 const NOT_A_PERSON: ReadonlySet<string> = new Set(['dead', 'undead', 'gone'])
