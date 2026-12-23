@@ -89,3 +89,46 @@ describe('a punch at a body that was on the floor', () => {
     expect(jump).toBeLessThan(0.06)
   }, 600000)
 })
+
+describe('a body of the pair struck by the player', () => {
+  it('runs its blow and the carry of its pose once a frame', async () => {
+    const { createPoseCarry } = pure
+    const ran: number[] = []
+    const spy = vi.spyOn(pure, 'createPoseCarry').mockImplementation((skeleton, seconds) => {
+      const carry = createPoseCarry(skeleton, seconds)
+      const at = ran.push(0) - 1
+      return { ...carry, lay: (pose, dt) => ((ran[at] = ran[at]! + dt), carry.lay(pose, dt)) }
+    })
+    const bench = await openPunchBench()
+    const { play, room, frames } = bench
+    frames(600, () => play.pair !== null && play.pair.entry >= 1)
+    const [body] = play.pair!.bodies
+    const { avatar } = bench
+    // the first blow asks for its staging (solved off the frame): thrown again until the body answers it with one
+    for (let shot = 0; shot < 8 && play.fight.reacting.length === 0; shot++) {
+      const { x, z, yaw } = body!.place
+      const roots: THREE.Object3D[] = []
+      room.scene.traverse((o) => void (o.name.startsWith('play-') && o.position.x === x && o.position.z === z && o.getObjectByName('head') && roots.push(o)))
+      const head = roots[0]!.getObjectByName('head')!.getWorldPosition(new THREE.Vector3())
+      // from its side: its partner is in front of it
+      room.look([head.x + Math.cos(yaw) * 0.55, 1.6, head.z - Math.sin(yaw) * 0.55], [head.x, head.y, head.z])
+      frames(1)
+      const { hits } = play.fight
+      expect(play.act('punch_right')).toBe(true)
+      frames(120, () => play.fight.hits > hits)
+      if (play.fight.reacting.length === 0) {
+        frames(200, () => avatar().fight.state === 'off')
+        await play.ready()
+      }
+    }
+    expect(play.fight.reacting.length).toBeGreaterThan(0)
+    let most = 0
+    for (let i = 0; i < 20; i++) {
+      const before = [...ran]
+      frames(1)
+      most = Math.max(most, ...ran.map((total, at) => total - before[at]!))
+    }
+    spy.mockRestore()
+    expect(most).toBeLessThan(1.5 / 60)
+  }, 600000)
+})
