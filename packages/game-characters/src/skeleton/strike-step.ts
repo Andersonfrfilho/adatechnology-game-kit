@@ -34,6 +34,13 @@ export const strikeStepOf = (from: ArrayLike<number>, reach: number, target: Arr
   return Math.max(0, Math.hypot(target[0]! - from[0]!, target[2]! - from[2]!) - Math.sqrt(Math.max(0, reach * reach - up * up)))
 }
 
+/**
+ * How far a body goes for a blow of the whole body to have its room, metres along the way to who it is thrown at: `distance` is place to place, `least` what the blow needs for its trunk to stay out of the other's,
+ * `most` where it still lands from. Positive: a step in; negative: a step back; 0 between the two.
+ */
+export const strikeRoomStepOf = (distance: number, { least, most }: StrikeRoom): number => (distance > most ? distance - most : Math.min(0, distance - least))
+export type StrikeRoom = { readonly least: number; readonly most: number }
+
 export type StrikeStep = {
   /** A blow begins: it may step up to `max` metres. */
   begin(max?: number): void

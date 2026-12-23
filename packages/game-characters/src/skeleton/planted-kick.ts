@@ -60,6 +60,21 @@ export const kickBallOf = (skeleton: Skeleton, surface: KickSurface, side: Side)
 /** The shin strikes at this share of the way from the knee to the ankle. */
 const SHIN_AT = 0.72
 
+/** The air a kick needs between the two trunks at its contact, metres: the elbows, the hips turned and the knee on its way; most in the sweep, which bends over its guard. MEASURED on the clips against three bodies standing: with it no part of the trunk or the arms goes in. */
+const KICK_AIR: Readonly<Record<KickKind, number>> = { front: 0.2, side: 0.2, round: 0.25, sweep: 0.32, low: 0, stomp: 0 }
+const rooms = new WeakMap<Float64Array, number>()
+/** How near the skin in front of another body may be to the place of who kicks it with `kind`, metres: at the contact (`contactPose`, the clip's) the kicker's trunk is over its standing foot, ahead of where it stood. */
+export const kickRoomOf = (skeleton: Skeleton, kind: KickKind, contactPose: Float64Array): number => {
+  let room = rooms.get(contactPose)
+  if (room === undefined) {
+    const posed = createPosedSkeleton(skeleton)
+    poseSkeleton(skeleton, contactPose, posed)
+    room = Math.max(0, posed.position[skeleton.index.get('pelvis')! * 3 + 2]!) + skeleton.measures.sections.torso.chest.front + KICK_AIR[kind]
+    rooms.set(contactPose, room)
+  }
+  return room
+}
+
 /** How the posture of a contact is solved. All CHOSEN, but the joints' ranges, which are the skeleton's. */
 export type PlantedKickConfig = {
   /** The steps of the solve when a kick is planned, and each frame it is followed. */
@@ -73,6 +88,8 @@ export type PlantedKickConfig = {
   /** What a metre of the leg inside the other body weighs, and how near its skin the leg may come (metres, negative: pressed that much). */
   readonly avoidWeight: number
   readonly avoidGap: number
+  /** The room more the leg going back leaves a body that falls by it, metres. */
+  readonly fallGap: number
   /** What a metre of the standing foot off its place weighs. */
   readonly footWeight: number
   /**
@@ -84,7 +101,7 @@ export type PlantedKickConfig = {
   readonly wayWeight: number
   readonly wayPerDegree: number
 }
-export const PLANTED_KICK_DEFAULTS: PlantedKickConfig = { planSteps: 40, frameSteps: 3, restPerDegree: 0.0002, balance: 0.06, balanceWeight: 0.5, avoidWeight: 2, avoidGap: 0, footWeight: 6, pressed: 0.004, outSteps: 4, wayWeight: 0.15, wayPerDegree: 0.0005 }
+export const PLANTED_KICK_DEFAULTS: PlantedKickConfig = { planSteps: 40, frameSteps: 3, restPerDegree: 0.0002, balance: 0.06, balanceWeight: 0.5, avoidWeight: 2, avoidGap: 0, fallGap: 0.04, footWeight: 6, pressed: 0.004, outSteps: 4, wayWeight: 0.15, wayPerDegree: 0.0005 }
 
 export type KickerFrame = { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number }
 
@@ -121,6 +138,8 @@ export type PlantedKick = {
   lay(pose: Float64Array, stand: boolean | 'airborne', point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame, weight: number, follow?: boolean): number
   /** The middle of the striking part of a body posed as `posed` (the kicker's frame) into `out`, and how far its skin is from there (metres). */
   strikingAt(posed: PosedSkeleton, out: Float64Array): void
+  /** Takes the trunk of `pose` back out of `other` along (`x`, `z`) (unit, the kicker's frame), the whole body with it: with no room behind, the kick is short. `landed`: the leg going back too, from under a body that falls on it. The feet are the caller's (`createStepFeet`). */
+  keepTrunkOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame, x: number, z: number, landed?: boolean): void
   readonly radius: number
 }
 
@@ -146,10 +165,15 @@ const solveInto = (a: Float64Array, b: Float64Array, n: number): void => {
 
 /** The step of the numeric derivative, degrees. */
 const STEP = 0.05
-/** The points of the kicking leg kept out of the other body: along the thigh's lower half and the shin (shares), then the foot. */
+/** The points of the kicking leg kept out of the other body: along the thigh's lower half and the shin (shares). */
 const THIGH_AT = [0.6, 0.85] as const
 /** The outer edge of the sole from the ankle's line, metres. */
 const EDGE_OUT = 0.05
+/** The rings of the foot kept out of it, shares of the way from the heel's to the ball's, and the toes whose tips are (0 the big one). */
+const FOOT_RINGS = [0.2, 0.7, 0.94] as const
+const TOE_TIPS = [0, 2, 4] as const
+/** The calf goes down to this share of the shank. */
+const CALF_TO = 0.5
 const SHANK_AT = [0, 0.25, 0.5, 0.75, 1] as const
 
 export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind, config: PlantedKickConfig = PLANTED_KICK_DEFAULTS): PlantedKick => {
@@ -174,25 +198,44 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   // the fingers move nothing the solve reads: left where the pose had them
   const moved = Int32Array.from(skeleton.defs.flatMap((def, i) => (/^(index|middle|ring|little|thumb)/.test(def.id) ? [] : [i])))
   const { thigh, shank } = skeleton.measures.sections
-  const radiusAt = (u: number, limb: typeof thigh): number => {
+  const radiusAt = (u: number, limb: typeof thigh, across = Math.min): number => {
     const stations = [limb.proximal, limb.mid, limb.distal]
     let k = 0
     while (k < 1 && u > stations[k + 1]!.at) k++
     const a = stations[k]!, b = stations[k + 1]!
     const share = Math.max(0, Math.min(1, (u - a.at) / (b.at - a.at)))
-    return Math.min(a.breadth + (b.breadth - a.breadth) * share, a.depth + (b.depth - a.depth) * share) / 2
+    return across(a.breadth + (b.breadth - a.breadth) * share, a.depth + (b.depth - a.depth) * share) / 2
   }
   const edge: ReachPoint = { joint: `ankle${support}`, at: [skeleton.reference[sAnkle * 3]! + (support === 'L' ? EDGE_OUT : -EDGE_OUT), 0, skeleton.reference[sToes * 3 + 2]!] }
-  const footRadius = skeleton.reference[toes * 3 + 1]!
-  const guarded: readonly (readonly [number, number, number, number])[] = [
+  const guarded: (readonly [number, number, number, number])[] = [
     ...THIGH_AT.map((u) => [hip, knee, u, radiusAt(u, thigh)] as const),
-    ...SHANK_AT.map((u) => [knee, ankle, u, radiusAt(u, shank)] as const),
-    [ankle, toes, 0.5, footRadius],
-    [ankle, toes, 1, footRadius],
+    // the knee and the calf as thick as they are the widest way: bent, the knee's cap is ahead of the shin, and the calf behind it
+    ...SHANK_AT.map((u) => [knee, ankle, u, radiusAt(u, shank, u <= CALF_TO ? Math.max : Math.min)] as const),
   ]
+  const { foot: rings, toes: toeRings } = skeleton.sole
+  const outward = side === 'L' ? 1 : -1
+  const at = (j: number, x: number, y: number, z: number): KickBall['at'] => [skeleton.reference[j * 3]! + outward * x, skeleton.reference[j * 3 + 1]! + y, skeleton.reference[j * 3 + 2]! + z]
+  /** The foot as it is drawn: both edges of its rings at the heel, the instep and the ball, and the tips of the toes. */
+  const footBalls: readonly KickBall[] = [
+    ...FOOT_RINGS.flatMap((u) => {
+      const ring = rings[Math.round(u * (rings.length - 1))]!
+      const radius = Math.min(ring.breadth, ring.height) / 2
+      return [-1, 1].map((edgeOf) => ({ joint: `ankle${side}`, at: at(ankle, ring.cx + edgeOf * (ring.breadth / 2 - radius), ring.cy, ring.z), radius }))
+    }),
+    ...TOE_TIPS.map((k) => {
+      const tip = toeRings[k]!.at(-1)!
+      return { joint: `toes${side}`, at: at(toes, tip.cx, tip.cy, tip.z), radius: tip.height / 2 }
+    }),
+  ]
+  /** The points kept out are the leg's, then the foot's, then the trunk's. */
+  const footFrom = guarded.length
+  const trunkFrom = footFrom + footBalls.length
+  const { torso } = skeleton.measures.sections
+  guarded.push([joint('pelvis'), joint('pelvis'), 0, torso.hips.front], ...(['hipL', 'hipR'] as const).map((id) => [joint(id), joint(id), 0, radiusAt(0, thigh, Math.max)] as const), [joint('lumbar'), joint('lumbar'), 0, torso.waist.front], [joint('thoracic'), joint('thoracic'), 0, torso.chest.front])
   // the point (3), the standing ankle (3) and the edge of its sole (1), the weight (1), the leg out of the other body, the angles
   const POINT = 0, FOOT = 3, WEIGHT = 7, AVOID = 8
-  const REST = AVOID + guarded.length
+  const points = guarded.length + footBalls.length
+  const REST = AVOID + points
   const rowCount = REST + n
   const posed: PosedSkeleton = createPosedSkeleton(skeleton)
   const clip = createPose(skeleton)
@@ -230,6 +273,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   let pointCounts = 1
   let weighs = true
   let rest = config.restPerDegree
+  let gap = config.avoidGap
   const plan: KickPlan = { shortBy: 0, surface: striking.surface, depth: 0, offBalance: 0, knee: 0 }
 
   const poseStood = (pose: Float64Array, whole = false): void => {
@@ -248,11 +292,28 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     const c = Math.cos(kicker.yaw), s = Math.sin(kicker.yaw)
     return volume!.distance(kicker.x + x * c + z * s, kicker.y + y, kicker.z - x * s + z * c, AVOID_WITHIN)
   }
-  const depthOf = (k: number): number => {
-    const [a, b, u, radius] = guarded[k]!
+  const ballAt = new Float64Array(3)
+  /** The middle of guarded point `k` into `ballAt`; its radius. */
+  const readBall = (k: number): number => {
+    if (k >= footFrom && k < trunkFrom) {
+      const ball = footBalls[k - footFrom]!
+      carriedPointOf(skeleton, posed, ball, ballAt)
+      for (let c = 0; c < 3; c++) ballAt[c] = ballAt[c]! + shift[c]!
+      return ball.radius
+    }
+    const [a, b, u, radius] = guarded[k < footFrom ? k : k - footBalls.length]!
     const p = posed.position
-    const x = p[a * 3]! + (p[b * 3]! - p[a * 3]!) * u + shift[0]!, y = p[a * 3 + 1]! + (p[b * 3 + 1]! - p[a * 3 + 1]!) * u + shift[1]!, z = p[a * 3 + 2]! + (p[b * 3 + 2]! - p[a * 3 + 2]!) * u + shift[2]!
-    return Math.max(0, radius + config.avoidGap - distanceTo(x, y, z))
+    for (let c = 0; c < 3; c++) ballAt[c] = p[a * 3 + c]! + (p[b * 3 + c]! - p[a * 3 + c]!) * u + shift[c]!
+    return radius
+  }
+  const depthOf = (k: number): number => {
+    const radius = readBall(k)
+    return Math.max(0, radius + gap - distanceTo(ballAt[0]!, ballAt[1]!, ballAt[2]!))
+  }
+  const deepestOf = (from: number, to: number): number => {
+    let deepest = 0
+    for (let k = from; k < to; k++) deepest = Math.max(deepest, depthOf(k))
+    return deepest
   }
   /** How far past the standing foot (the line from its ankle to its ball) the weight is, along the floor. */
   const readBalance = (): number => {
@@ -279,7 +340,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     }
     out[FOOT + 3] = config.footWeight * (edgeHeight() + shift[1]! - stoodEdge)
     out[WEIGHT] = weighs ? config.balanceWeight * Math.max(0, readBalance() - slack) : 0
-    for (let k = 0; k < guarded.length; k++) out[AVOID + k] = volume ? config.avoidWeight * depthOf(k) : 0
+    for (let k = 0; k < points; k++) out[AVOID + k] = volume ? config.avoidWeight * depthOf(k) : 0
     let sum = 0
     for (let k = 0; k < n; k++) out[REST + k] = rest * (posed.angles[slots[k]!]! - near[slots[k]!]!)
     for (let r = 0; r < rowCount; r++) sum += out[r]! * out[r]!
@@ -399,8 +460,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   const stayOut = (pose: Float64Array, stand: boolean | 'airborne', landing: number): void => {
     poseSkeleton(skeleton, pose, posed, stand)
     shift.fill(0)
-    let deepest = 0
-    for (let k = 0; k < guarded.length; k++) deepest = Math.max(deepest, depthOf(k))
+    const deepest = deepestOf(0, trunkFrom)
     if (deepest <= config.pressed) return
     readStriking()
     goal.set(place)
@@ -437,6 +497,37 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       return striking.ball.radius
     },
     strikingAt: (body, out) => carriedPointOf(skeleton, body, striking.ball, out),
+    keepTrunkOut(pose, stand, other, frame, x, z, landed = false) {
+      volume = other
+      kicker = frame
+      shift.fill(0)
+      for (let pass = 0; pass < TRUNK_PASSES; pass++) {
+        poseSkeleton(skeleton, pose, posed, stand)
+        let deep = 0
+        let at = -1
+        for (let k = landed ? 0 : trunkFrom; k < points; k++) {
+          const depth = depthOf(k)
+          if (depth <= deep) continue
+          deep = depth
+          at = k
+        }
+        if (deep <= config.pressed) return
+        let wayX = x, wayZ = z
+        if (landed) {
+          // a body that falls may come from any side: out of it by the shortest way over the floor
+          readBall(at)
+          const [px, py, pz] = [ballAt[0]!, ballAt[1]!, ballAt[2]!]
+          const gx = distanceTo(px + PROBE, py, pz) - distanceTo(px - PROBE, py, pz), gz = distanceTo(px, py, pz + PROBE) - distanceTo(px, py, pz - PROBE)
+          const flat = Math.hypot(gx, gz)
+          if (flat > PROBE / 2) {
+            wayX = gx / flat
+            wayZ = gz / flat
+          }
+        }
+        pose[0] = pose[0]! + wayX * deep
+        pose[2] = pose[2]! + wayZ * deep
+      }
+    },
     begin(contactPose) {
       clip.set(contactPose)
       goalPose.set(contactPose)
@@ -459,6 +550,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     attempt(way, point, normal, other, frame) {
       volume = other
       kicker = frame
+      gap = config.avoidGap
       tried = balls[Math.floor(way / 2)]!
       striking = tried
       // the foot is on its way there in the first frames (`lay` stands on it): the posture is the contact's
@@ -472,8 +564,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       goalFor(point, normal, striking.ball.radius)
       solve(spare, config.planSteps)
       plan.shortBy = missed()
-      plan.depth = 0
-      for (let k = 0; k < guarded.length; k++) plan.depth = Math.max(plan.depth, volume ? depthOf(k) : 0)
+      plan.depth = volume ? deepestOf(0, points) : 0
       plan.surface = striking.surface
       plan.offBalance = Math.max(0, readBalance() - config.balance)
       plan.knee = spare[slots[n - 2]!]!
@@ -487,6 +578,8 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     lay(pose, stand, point, normal, other, frame, weight, follow = true) {
       volume = other
       kicker = frame
+      // a body that falls is a frame ahead of the leg that keeps out of it: the leg leaves it room as it goes back
+      gap = config.avoidGap + (follow ? 0 : config.fallGap * smooth(Math.min(1, (1 - weight) * FALL_ROOM_BY)))
       // where the pose has the standing foot: the posture of the contact is found standing there, the foot turned as the clip has it then
       poseSkeleton(skeleton, pose, posed, stand)
       for (let c = 0; c < 3; c++) {
@@ -528,7 +621,8 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
         readStriking()
         bring(pose, stand, KICKING, n - 1, readStriking, place[0]! + ex * by, place[1]! + ey * by, place[2]! + ez * by, CLOSE_PASSES, false)
       }
-      if (other) stayOut(pose, stand, weight * smooth(Math.max(0, left)))
+      // the blow landed, the foot is held by nothing: the leg goes round a body that falls over it
+      if (other) stayOut(pose, stand, follow ? weight * smooth(Math.max(0, left)) : 0)
       return off
     },
   }
@@ -540,6 +634,12 @@ const MOST_TURN = 25
 const AVOID_WITHIN = 0.2
 /** The passes that put the standing ankle back, and the ones that close what is left of the point. */
 const STAND_PASSES = 4
+/** The times the trunk is taken back by what is left of it in the other body. */
+const TRUNK_PASSES = 6
+/** How far to each side of a point the way out of the other body is read, metres. */
+const PROBE = 0.01
+/** The room for a body that falls is all there once the leg has come back by one over this of its way. */
+const FALL_ROOM_BY = 5
 /** The standing ankle this near its place is left there (metres): a millimetre of it brought back leans the whole body. */
 const STANDS = 0.003
 const CLOSE_PASSES = 4

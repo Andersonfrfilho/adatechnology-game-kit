@@ -60,7 +60,8 @@ kit.penetrateLine(shot, [{ character: a, part: 'torso', distance: 3 }, ...])  //
 ## Passo do golpe (`skeleton.strikeStepOf`, `createStrikeStep`, `createStepFeet`)
 
 Golpe em alguém além do alcance do membro: quanto o corpo precisa andar (o alcance é parâmetro: braço, perna, braço + lâmina), o caminho repartido até o contato e os pés que ficam no chão enquanto o
-corpo anda. Quem chama move o corpo pelas regras dele (paredes, outros corpos). Na sala: `mannequin-stride.ts` de `game-characters-three`.
+corpo anda. Quem chama move o corpo pelas regras dele (paredes, outros corpos). Golpe do corpo inteiro (chute, rasteira) também tem distância mínima: `strikeRoomStepOf(distância, { least, most })` é negativo quando
+é preciso recuar, e `kickRoomOf(esqueleto, tipo, poseDoContato)` diz o mínimo de cada chute. Na sala: `mannequin-stride.ts` de `game-characters-three`.
 
 ## Região do corpo sob a mira (`skeleton.createRegionAim`)
 - Escolhe corpo, região e ponto de contato pela linha da mira, **por região** e nunca por ponto exato; `null` só sem ninguém ao alcance. Não conhece punho, chute nem arma. Um `RegionAim` por atacante

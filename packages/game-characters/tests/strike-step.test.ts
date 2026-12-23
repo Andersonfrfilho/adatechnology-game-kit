@@ -26,6 +26,15 @@ describe('strikeStepOf', () => {
   })
 })
 
+describe('strikeRoomStepOf', () => {
+  it('steps in from past the room, back from inside it, and stays between the two', () => {
+    const room = { least: 0.8, most: 1 }
+    expect(pure.strikeRoomStepOf(1.3, room)).toBeCloseTo(0.3, 9)
+    expect(pure.strikeRoomStepOf(0.5, room)).toBeCloseTo(-0.3, 9)
+    expect(pure.strikeRoomStepOf(0.9, room)).toBeCloseTo(0, 9)
+  })
+})
+
 describe('createStrikeStep', () => {
   /** Goes to a target `far` away that gives ground at `back` m/s, `seconds` to be there; where the body and what it lacks end. */
   const run = (far: number, back: number, fps: number, seconds = 0.4) => {

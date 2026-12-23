@@ -98,8 +98,8 @@ export const openKickBench = (bench: Bench) => {
         jumped = `${WATCHED[k]!}@${i}`
       })
       if (play.fight.contacts === before && contact === Infinity || play.fight.contacts > before) deepest = Math.max(deepest, legDepth(side))
-      // the standing foot, from the stance (the first frames bring the body to its guard) to a little past the contact
-      if (i === 8) foot = jointAt(`toes${other}`)
+      // the standing foot, from the stance (the first frames of the clip, after the step, bring the body to its guard) to a little past the contact
+      if ((timeline?.time ?? 0) > 7.5 / 60) foot ??= jointAt(`toes${other}`)
       if (foot && (contact === Infinity || i < 60)) slid = Math.max(slid, Math.hypot(jointAt(`toes${other}`)[0] - foot[0], jointAt(`toes${other}`)[2] - foot[2]))
       if (play.fight.contacts > contacts && contact === Infinity) {
         // the body answers in the very frame of the contact: as it stood just before counts too

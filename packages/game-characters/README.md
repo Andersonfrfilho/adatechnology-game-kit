@@ -143,6 +143,10 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   feet.lay(pose, true, frame, frameAhead(left), contactIn, dt)              // before the arm's own aiming
   ```
 
+  A blow of the whole body has a nearest distance too: `strikeRoomStepOf(distance, { least, most })` is positive for a step in, negative for a step back. For a kick, `least` is `kickRoomOf(skeleton, kind,
+  contactPose)` plus how far the other chest is in front of its place. `createPlantedKick(...).keepTrunkOut(pose, stand, skin, frame, x, z, landed?)` is for when there is no room to step back to, and for the body
+  that falls by the leg going back.
+
 - The region under the aim (`skeleton/aim-region.ts`, owner 2026-12-22: the blows go where the aim points, "por região", and always land with somebody in reach). `createRegionAim()` keeps
   the body and the region picked (one per who strikes; `reset()` forgets them); `pick(bodies, line)` gives the body, the region, its `SegmentId`, whether the line itself meets the body on a region taken
   and in reach (`direct`: a fist acts either way, a weapon may choose to miss), the contact on the skin (the middle of the region on the side facing the blow, not the spot under the aim) and its normal, world; null only

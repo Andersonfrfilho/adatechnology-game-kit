@@ -71,7 +71,8 @@ get down, and it comes back up to the guard; where the fist asked for does not g
 A blow at a body past the arm or the leg is stepped in for (`mannequin-stride.ts`, over `skeleton.strikeStepOf`, `createStrikeStep` and `createStepFeet`): the punches, the kicks, the sweep and the shove take
 the body up to `strikeStep` metres (default `skeleton.STRIKE_STEP.max`, 0.6; 0 strikes on the spot) to where they land, there by the contact, one foot at a time and the other on the floor; a kick steps before
 its clip starts. What is in reach is the limb and that step. The room moves the player (`MannequinPlayerSlot.view.moveBy`: its walls and the other bodies stop it; without it nobody steps), and its keys go first:
-walking away calls the step off. A weapon uses the same: `strikeStepOf(shoulder, arm + blade, target)` says how far, `MannequinAvatar.strideStrikes` who moves the body.
+walking away calls the step off. A kick or a sweep from too near steps back first, as far as its clip's trunk needs (`skeleton.kickRoomOf`); with a wall behind, the sweep goes with the lead leg, which leaves the
+trunk where it is. At a body on the floor the sweep's key is the kick at who lies there. A weapon uses the same: `strikeStepOf(shoulder, arm + blade, target)` says how far, `MannequinAvatar.strideStrikes` who moves the body.
 
 ## Vitals, knockouts and the bout in the play mode
 
