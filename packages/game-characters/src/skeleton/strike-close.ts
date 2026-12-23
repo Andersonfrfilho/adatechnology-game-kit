@@ -863,6 +863,8 @@ export type FightArms = {
   aim(pose: Float64Array, stand: boolean | 'airborne', aim: ArrayLike<number> | null, weight: number, layer: number, dt: number, down?: StrikeFist | null): number
   /** Between blows (the guard): what a short one left turned of the trunk goes back. */
   settle(pose: Float64Array, layer: number, dt: number): void
+  /** Forgets the blows thrown (the body fell): no fist left to bring back, no turn of the trunk to undo. */
+  reset(): void
   /** The room of the blow playing at its last aim (`strikeRoomOf`; 1 with none). */
   readonly room: number
   /** The middle knuckles of the blow playing after its last aim (the body's frame as it stands). */
@@ -932,6 +934,15 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
       room = 1
       along = 0
       if (next) arms[next.hand].reset()
+    },
+    reset() {
+      fist = null
+      last = null
+      aimed = false
+      gone = 1
+      room = 1
+      along = 0
+      turn = 0
     },
     settle(pose, layer, dt) {
       turnTo(0, dt)

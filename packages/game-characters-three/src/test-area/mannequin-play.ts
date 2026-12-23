@@ -1053,6 +1053,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const poseOther = (other: Other, lids: number, layered = false, dt = 0): void => {
     if (other.npc?.down) {
       other.blows.reset()
+      // (the pose it had as the blow came is not carried into the one it gets up to)
+      other.carry.reset()
       poseDown(other, other.npc, other.npc.down, dt)
       other.mannequin.setEyelids(Math.max(lids, downLids(other.npc.down)))
       return
@@ -3511,7 +3513,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       headInReach: (other) => pure.interaction.strikeTrunkHeightOf(me.skeleton, shellOf(other.skeleton)) === null,
     })
     // at the hips or a leg: the body goes down for it when that gets the fist there, else the nearest region it takes standing
-    if (!lock || me.locomotion.id.startsWith('crouch')) return lock
+    if (!lock || me.locomotion.id.startsWith('crouch')) {
+      // (the point of a body on the floor, for the time the crouched punch takes to it: `struck`)
+      if (lock?.lying) punches.follow(lock, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
+      return lock
+    }
     // a body on the floor: the bare region nearest to the aim that the fist gets to
     for (const slack of isRising(lock.body) ? slacks : STILL) {
       for (const region of lock.lying ?? (lock.stoopFor ? [lock.stoopFor] : [])) {
@@ -3519,7 +3525,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         punches.follow(low, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
         const room = lock.lying ? stepRoomTo(AIM_WORLD) : undefined
         for (const k of [0, 2]) AIM_WORLD[k] = AIM_WORLD[k]! + (AIM_WORLD[k]! - FIST_SHOULDER[k]!) * (slack / Math.hypot(AIM_WORLD[0]! - FIST_SHOULDER[0]!, AIM_WORLD[2]! - FIST_SHOULDER[2]!, slack || 1))
-        if (me.stoopShortOf(id, AIM_WORLD, front, room) <= FIST_TOLERANCE) return low
+        if (me.stoopShortOf(id, AIM_WORLD, front, room) > FIST_TOLERANCE) continue
+        // (the point itself, for the time the blow takes to it: `struck`)
+        punches.follow(low, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
+        return low
       }
     }
     // an uppercut comes from under: to the trunk of somebody small, lower than its arm gets with no room left to step in, the body goes down too
@@ -4094,6 +4103,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
 
   // ---- the pair that plays on its own ------------------------------------------------------------------------------------------------------------------------------------
+  /** Poses a body of the pair, unless it is taking a blow of the player: `stepReactions` poses it then, so it runs once a frame. */
+  const posePair = (other: Other, lids: number, dt: number): void => {
+    if (!reactions.has(other)) poseOther(other, lids, false, dt)
+  }
   /** One frame of a pair body walking to its place: the step clip it takes (the legs, its place over the floor by the clip's frame), else standing breathing. True while it has steps to take. */
   const walkPair = (play: PairPlay, i: number, dt: number): boolean => {
     const other = play.bodies[i]!
@@ -4141,7 +4154,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         }
       }
     }
-    poseOther(other, 0, false, dt)
+    posePair(other, 0, dt)
     return walker.run !== null || walker.queue.length > 0
   }
   const stepPair = (play: PairPlay, dt: number): void => {
@@ -4155,7 +4168,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         staging.ask(() => undefined)
         play.bodies.forEach((other, i) => {
           other.pose.set(play.walkers[i]!.base)
-          poseOther(other, 0, false, dt)
+          posePair(other, 0, dt)
         })
         return
       }
@@ -4215,7 +4228,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       other.place = { x: from.x + (to.x - from.x) * w, z: from.z + (to.z - from.z) * w, yaw: from.yaw + yawDelta(from.yaw, to.yaw) * w }
       const lids = pure.samplePose(staged.compiled[role]!, play.at.local, other.pose)
       for (let k = 0; k < other.pose.length; k++) other.pose[k] = base[k]! + (other.pose[k]! - base[k]!) * w
-      poseOther(other, lids * w, false, dt)
+      posePair(other, lids * w, dt)
     })
   }
 
@@ -4229,6 +4242,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const over = reaction.local - reaction.end
       if (over >= ASSISTED_BLEND_OUT) {
         reactions.delete(other)
+        // (`posePair` left it to this frame)
+        if (!other.npc) poseOther(other, 0, false, dt)
         continue
       }
       reaction.blend = Math.min(1, reaction.blend + dt / reaction.blendIn)
