@@ -33,6 +33,8 @@ describe('the slide of a pistol', () => {
     const slideBox = new THREE.Box3().setFromObject(slide!)
     const rear = new THREE.Box3().setFromObject(hammer!)
     const middle = rear.getCenter(new THREE.Vector3())
+    // at the height where the hammer stands before the slide: its foot may turn far under it
+    middle.y = Math.min(rear.max.y, slideBox.max.y) - 0.005
     const along = new THREE.Vector3(1, 0, 0).transformDirection(toModel.clone().invert())
     const start = middle.clone().addScaledVector(along, -0.2)
     const reach = (across: number): number => {

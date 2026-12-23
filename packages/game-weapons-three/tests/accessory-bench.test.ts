@@ -61,8 +61,9 @@ describe('accessory bench: fit and remove per mount', () => {
     expect(optionsOf(room, 'fit_underbarrel')).toEqual(expect.arrayContaining(['none', 'gp_25']))
     expect(optionsOf(room, 'fit_underbarrel')).not.toContain('m203')
     equip(room, 'glock_17')
+    expect(optionsOf(room, 'fit_muzzle')).toContain('pistol_suppressor')
     const hidden = bench(room).controls().filter((control) => control.id.startsWith('fit_') && control.hidden).map((control) => control.id)
-    expect(hidden).toEqual(expect.arrayContaining(['fit_muzzle', 'fit_underbarrel', 'fit_sling']))
+    expect(hidden).toEqual(expect.arrayContaining(['fit_rail_left', 'fit_underbarrel', 'fit_sling']))
   })
 
   it('UGL is offered only where the weapon has its mount', () => {

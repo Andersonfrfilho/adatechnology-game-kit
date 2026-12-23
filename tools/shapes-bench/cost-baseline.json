@@ -2397,84 +2397,84 @@
       "materials": 3
     },
     "weapons/glock_17": {
-      "draws": 102,
-      "triangles": 10500,
-      "materials": 7
+      "draws": 40,
+      "triangles": 4720,
+      "materials": 8
     },
     "weapons/glock_18": {
-      "draws": 104,
-      "triangles": 10800,
-      "materials": 7
+      "draws": 42,
+      "triangles": 5376,
+      "materials": 8
     },
     "weapons/glock_19": {
-      "draws": 102,
-      "triangles": 10500,
-      "materials": 7
+      "draws": 40,
+      "triangles": 4752,
+      "materials": 8
     },
     "weapons/taurus_g2c": {
-      "draws": 64,
-      "triangles": 9012,
+      "draws": 36,
+      "triangles": 7796,
       "materials": 8
     },
     "weapons/taurus_ts9": {
-      "draws": 82,
-      "triangles": 11820,
+      "draws": 36,
+      "triangles": 10496,
       "materials": 8
     },
     "weapons/beretta_92fs": {
-      "draws": 90,
-      "triangles": 12164,
+      "draws": 46,
+      "triangles": 8616,
       "materials": 10
     },
     "weapons/sig_sauer_p226": {
-      "draws": 78,
-      "triangles": 11220,
-      "materials": 8
+      "draws": 48,
+      "triangles": 6144,
+      "materials": 9
     },
     "weapons/cz_75": {
-      "draws": 72,
-      "triangles": 10212,
-      "materials": 8
+      "draws": 48,
+      "triangles": 5616,
+      "materials": 9
     },
     "weapons/taurus_pt100": {
-      "draws": 68,
-      "triangles": 9612,
+      "draws": 38,
+      "triangles": 10468,
       "materials": 7
     },
     "weapons/colt_m1911": {
-      "draws": 92,
-      "triangles": 11836,
-      "materials": 10
-    },
-    "weapons/makarov_pm": {
-      "draws": 64,
-      "triangles": 8420,
-      "materials": 7
-    },
-    "weapons/fn_five_seven": {
-      "draws": 80,
-      "triangles": 11520,
+      "draws": 38,
+      "triangles": 5944,
       "materials": 8
     },
+    "weapons/makarov_pm": {
+      "draws": 38,
+      "triangles": 5952,
+      "materials": 8
+    },
+    "weapons/fn_five_seven": {
+      "draws": 38,
+      "triangles": 15176,
+      "materials": 9
+    },
     "weapons/desert_eagle_mark_xix": {
-      "draws": 96,
-      "triangles": 13620,
-      "materials": 6
+      "draws": 42,
+      "triangles": 5940,
+      "materials": 7
     },
     "weapons/taurus_82": {
-      "draws": 47,
-      "triangles": 6036,
-      "materials": 6
+      "draws": 39,
+      "triangles": 5508,
+      "materials": 9
     },
     "weapons/sw_686": {
-      "draws": 58,
-      "triangles": 7656,
-      "materials": 6
+      "draws": 36,
+      "triangles": 6226,
+      "materials": 9
     },
     "weapons/sw_model_29": {
-      "draws": 47,
-      "triangles": 6036,
-      "materials": 6
+      "draws": 39,
+      "triangles": 5698,
+      "materials": 9
     },
     "weapons/hk_mp5a3": {
       "draws": 110,
@@ -2802,8 +2802,8 @@
       "materials": 9
     },
     "weapons/taurus_th380": {
-      "draws": 64,
-      "triangles": 9012,
+      "draws": 40,
+      "triangles": 9100,
       "materials": 8
     },
     "weapons/mossberg_500_cruiser": {
@@ -2922,23 +2922,23 @@
       "materials": 10
     },
     "weapons/sig_sauer_p320": {
-      "draws": 82,
-      "triangles": 11820,
-      "materials": 9
+      "draws": 36,
+      "triangles": 3748,
+      "materials": 7
     },
     "weapons/hk_usp": {
-      "draws": 104,
-      "triangles": 14832,
+      "draws": 42,
+      "triangles": 5224,
       "materials": 8
     },
     "weapons/walther_p99": {
-      "draws": 176,
-      "triangles": 15552,
-      "materials": 8
+      "draws": 38,
+      "triangles": 5048,
+      "materials": 7
     },
     "weapons/colt_python": {
-      "draws": 253,
-      "triangles": 10164,
+      "draws": 41,
+      "triangles": 7068,
       "materials": 9
     },
     "weapons/fn_ps90": {
@@ -3022,8 +3022,8 @@
       "materials": 4
     },
     "weapons/pistol_22": {
-      "draws": 72,
-      "triangles": 10212,
+      "draws": 40,
+      "triangles": 10316,
       "materials": 8
     },
     "weapons/bow_compound": {

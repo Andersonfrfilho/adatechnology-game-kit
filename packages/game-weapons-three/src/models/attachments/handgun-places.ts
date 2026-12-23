@@ -5,8 +5,8 @@ import type { FramedModel, MountFrame } from './mount-frames'
 
 /** How far a piece stands off what it is on, so no two faces share a plane, and how far behind the front of the rail or the rear sight it begins, metres. */
 const GAP = { rail: 0.0004, guard: 0.004, sight: 0.003, slide: 0.002, top: 0.0003 } as const
-/** The step the underside of the gun is read at, and how much lower than the dust cover the trigger guard is at least, metres. */
-const READ = { step: 0.002, guard: 0.008 } as const
+/** The step the underside of the gun is read at, how much lower than the dust cover the trigger guard is at least, metres, and how many reads in a row make a dust cover (the tip of a recoil rod ahead of the frame is one or two). */
+const READ = { step: 0.002, guard: 0.008, run: 6 } as const
 const FAR = 0.5
 /** Room an optic needs along a slide, metres: a slide with less behind the port (or a gun whose barrel is not under it) takes it on the barrel. */
 const OPTIC = 0.046
@@ -49,16 +49,16 @@ export const handgunPlace = (THREE: typeof THREE_NS, model: FramedModel, mount: 
   if (mount === 'muzzle') return bore ? frame('root', Math.max(slideBox.max.x, bore.x) + GAP.slide, bore.y) : undefined
   if (mount === 'rail_bottom') {
     // forward from the trigger until the guard is behind; on until the frame ends
-    let top = -Infinity
     const reads: [number, number][] = []
     for (let x = boxOf(trigger).max.x; x < slideBox.max.x; x += READ.step) {
       const read = met(x, -1)
       if (!read || read.onSlide) break
       reads.push([x, read.y])
-      top = Math.max(top, read.y)
     }
+    const heights = reads.map(([, y]) => y)
+    const top = Math.max(...heights.slice(0, 1 - READ.run).map((_, i) => Math.min(...heights.slice(i, i + READ.run))))
     // the grooves of the rail stand lower than its floor: the piece lies on the lowest of them
-    const cover = reads.filter(([, y]) => y > top - READ.guard)
+    const cover = reads.filter(([, y]) => Math.abs(y - top) < READ.guard)
     const from = (cover[0]?.[0] ?? Infinity) + GAP.guard
     const low = Math.min(...cover.filter(([x]) => x >= from).map(([, y]) => y))
     return low === Infinity ? undefined : frame('root', from, low - GAP.rail)

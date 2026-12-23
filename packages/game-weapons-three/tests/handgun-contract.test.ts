@@ -42,8 +42,21 @@ describe('every handgun keeps its contract', () => {
     const model = modelOf(id)
     expect(sightLineOf(THREE, model).slope).toBeLessThan(0.001)
     if (!model.parts.hammer) return
-    model.parts.hammer.rotation.z += 0.85
+    model.parts.hammer.rotation.z += model.parts.hammerBack ?? 0.85
     expect(sightLineOf(THREE, model).slope, 'cocked').toBeLessThan(0.001)
+  })
+
+  // the hands are set by the trigger (`DIGIT`): an origin at its top put the whole hand 9.5 mm too high on one pistol
+  it.each(pistols)('$id: its trigger is measured from its middle', ({ id }) => {
+    const { root, parts } = modelOf(id)
+    root.updateMatrixWorld(true)
+    const middle = new THREE.Box3().setFromObject(parts.trigger!).getCenter(new THREE.Vector3())
+    expect(middle.distanceTo(parts.trigger!.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.005)
+  })
+
+  // as measured when the still parts were joined: 19 to 23 draw calls; ninety to a hundred and fifty before
+  it.each(handguns)('$id: draws in few calls', ({ id }) => {
+    expect(meshesOf(modelOf(id).root).length).toBeLessThanOrEqual(30)
   })
 
   it.each(pistols)('$id: the slide clears the whole round and the barrel stays with the frame', ({ id, caliber }) => {
@@ -55,7 +68,7 @@ describe('every handgun keeps its contract', () => {
   })
 
   it.each(pistols)('$id: no piece of the slide hangs in the air', ({ id }) => {
-    const model = modelOf(id)
+    const model = buildWeaponModelById(THREE, id, { apart: true })!
     model.root.updateMatrixWorld(true)
     const boxes = meshesOf(model.root).map((mesh) => ({ mesh, box: new THREE.Box3().setFromObject(mesh) }))
     const point = new THREE.Vector3()

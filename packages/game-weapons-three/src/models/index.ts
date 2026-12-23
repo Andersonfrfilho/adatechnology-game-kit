@@ -20,6 +20,7 @@ import { buildM2 } from './m2'
 import { buildMg42 } from './mg-mg42'
 import { buildP90 } from './p90'
 import { buildPs90 } from './ps90'
+import { joinParts } from './join-parts'
 import { partRegistry } from './part-registry'
 import { buildPistol } from './pistol'
 import { buildRevolver } from './revolver'
@@ -118,6 +119,8 @@ export interface BuildWeaponModelOptions {
   readonly finish?: WeaponFinish
   /** Fibre-optic sights put on a handgun instead of its own: a red end on the post, green ones at the rear. */
   readonly sights?: 'fiber'
+  /** Every piece its own mesh, as its builder drew it, for a check of each of them; the default joins what does not move (`joinParts`). */
+  readonly apart?: boolean
 }
 
 /** The gallery model of a weapon (or of the brand weapon an archetype wears, see `ARCHETYPE_MODELS`), long axis along +x, rear at the origin; undefined for melee, throwables and what nothing drew. */
@@ -128,7 +131,7 @@ export function buildWeaponModelById(THREE: typeof THREE_NS, id: string, options
   // the kit is shared: what one gun is given is not left on the next
   kit.ironSights = options.sights
   const modelOptions: ModelOptions = { L: entry.length, B: entry.barrel, cal: entry.caliber, ...entry.options }
-  if (id in ARCHETYPE_MODELS) delete modelOptions.chambers // a generic weapon holds the default six, not the brand's capacity
+  if (modelOptions.chambers && id in ARCHETYPE_MODELS) modelOptions.chambers = 6 // a generic weapon holds six, not the brand's capacity
   const coat = options.finish && coatOf(id, options.finish)
   if (coat) modelOptions.coat = coat
   if (options.worn === 'separate') modelOptions.separateWorn = true
@@ -142,6 +145,7 @@ export function buildWeaponModelById(THREE: typeof THREE_NS, id: string, options
     root.add(built.group)
     built.group.position.x = -new THREE.Box3().setFromObject(built.group).min.x
   } else root = fitLength(kit, built.group, entry.length / 1000)
+  if (contract && !options.apart) joinParts(kit, built.group, built.parts, JSON.stringify([ARCHETYPE_MODELS[id] ?? id, modelOptions, options.finish, options.sights]))
   root.name = id
   markKitOrigin(root, { owner: 'game-weapons-three', kind: 'weapon', id })
   const model: WeaponModel = { id, root, inner: built.group, parts: built.parts }

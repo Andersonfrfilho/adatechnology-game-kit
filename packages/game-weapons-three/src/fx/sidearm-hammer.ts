@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 
 import type { ModelParts } from '../models'
-import { COCKED, COCKED_REVOLVER } from './sidearm-fire'
+import { cockedOf } from './sidearm-fire'
 import { thumbHoldOf } from './sidearm-thumb'
 import type { ThumbHold } from './sidearm-thumb'
 
@@ -46,7 +46,7 @@ export const hammerHoldsOf = (THREE: Three, root: THREE_NS.Object3D, parts: Mode
   const pivot = hammer.getWorldPosition(new THREE.Vector3()).applyMatrix4(toRoot)
   // on the back of the spur, near its top
   const down = new THREE.Vector3(box.min.x + 0.002, box.max.y, 0).add(new THREE.Vector3(-0.5, 0.86, 0).multiplyScalar(THUMB))
-  const back = down.clone().sub(pivot).applyAxisAngle(new THREE.Vector3(0, 0, 1), parts.slide ? COCKED : COCKED_REVOLVER).add(pivot)
+  const back = down.clone().sub(pivot).applyAxisAngle(new THREE.Vector3(0, 0, 1), cockedOf(parts)).add(pivot)
   const hold = (thumb: THREE_NS.Vector3): HammerHold => ({ anchor: thumbHoldOf(THREE, thumb, parts.slide ? 'hammer' : 'spur', side), thumb })
   return { cock: hold(down), cocked: hold(back) }
 }

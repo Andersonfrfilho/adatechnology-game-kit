@@ -8,6 +8,7 @@ import { buildWeaponModelById } from '../models'
 import type { WeaponFinish, WeaponModel } from '../models'
 import { fitAttachmentModels } from '../models/attachments/fit'
 import type { AttachmentRig, FitAttachmentOptions } from '../models/attachments/fit'
+import { drawnSolidsOf } from '../models/drawn-solids'
 import { modelKit } from '../models/kit'
 import { sightLineOf } from '../models/sight-line'
 import { PLACE_OF, PRESS, accessoryHoldsOf } from './sidearm-accessories'
@@ -15,7 +16,7 @@ import { BODY_HOLD, limitSupportSpan, placeOnBody } from './body-hold'
 import { HAND_HOLD, createTargetsScratch, fistRound, handedHold, holdOfModel, targetsInto } from './hand-hold'
 import type { HandAnchor, Hold } from './hand-hold'
 import type { MeleeHaft } from './melee-in-hand'
-import { COCKED, COCKED_REVOLVER, createSidearmFire } from './sidearm-fire'
+import { cockedOf, createSidearmFire } from './sidearm-fire'
 import { cartridgeDrawnOf, createCylinderChange } from './sidearm-cylinder'
 import { hammerHoldsOf } from './sidearm-hammer'
 import { LEVER_OF, createSidearmLevers, isLever, leverPointsOf } from './sidearm-levers'
@@ -209,15 +210,13 @@ const HANDGUN_GRIP = { working: { turn: 0.15, along: 0.056, half: 0.02, down: 0.
 const UNDER_GRIP = { fingers: [0.66, 0.1, 0.75], roll: 0.5, over: 0.006, along: 0.056, half: 0.022, thumbUp: 0.03, thumbOff: 0.034, climb: 1.35 } as const
 /** The rake of the grip the hands' `cant` was measured on, radians. */
 const LEVEL_RAKE = -0.36
-/** Where the digits lie on a handgun, metres from its trigger: the index's pad before the trigger and a little past it, both thumbs forward along the frame under the slide on the support side, the working one round the backstrap (over the slide, its stroke would strike them). */
-const DIGIT = { triggerAhead: 0.01, triggerPast: 0.006, thumbUp: 0.024, thumbOff: 0.028, thumbAhead: -0.012, supportThumbAhead: 0.022, thumbAloneAhead: -0.04, thumbAloneUp: -0.012, clearAhead: 0.03, clearUp: 0.022, clearOff: 0.016 } as const
+/** Where the digits lie on a handgun, metres from its trigger: the index's pad before the trigger and a little past it, both thumbs forward along the frame under the slide on the support side, the support one a thumb's breadth under the working one (asked for at one height, it went over it as often as under), the working one round the backstrap (over the slide, its stroke would strike them). */
+const DIGIT = { triggerAhead: 0.01, triggerPast: 0.006, thumbUp: 0.009, supportThumbUp: -0.008, thumbOff: 0.028, thumbAhead: -0.012, supportThumbAhead: 0.022, thumbAloneAhead: -0.04, thumbAloneUp: -0.012, clearAhead: 0.03, clearUp: 0.022, clearOff: 0.016 } as const
 /** A part of the gun as a block in the model's frame: its middle, half sizes and axes. */
 type Triple = readonly [number, number, number]
 type ToolSolid = { readonly center: Triple; readonly half: Triple; readonly axes: readonly [Triple, Triple, Triple]; /** It gives way to a digit that presses it (the trigger). */ readonly gives?: boolean }
 /** The pull of a trigger: its turn about its pin (`pin` over its middle, inside the frame), the tip going back, how far back that takes the finger's pad, metres, how long it is held through a shot and how fast it is taken up and let go, seconds. */
 const PULL = { turn: 0.3, pin: 0.013, travel: 0.005, hold: 0.06, up: 0.02, back: 0.12 } as const
-/** The pieces a ring (a round trigger guard) is cut in: its own box would fill the hole the finger goes through. */
-const RING_PIECES = 10
 
 /** Every drawn part of a gun as blocks in the frame of its root: what the fingers go round. */
 const solidsOf = (THREE: Three, root: THREE_NS.Object3D, trigger: THREE_NS.Object3D | null): ToolSolid[] => {
@@ -237,27 +236,10 @@ const solidsOf = (THREE: Three, root: THREE_NS.Object3D, trigger: THREE_NS.Objec
     if (!mesh.isMesh) return
     gives = trigger !== null && (mesh === trigger || mesh.parent === trigger)
     place.multiplyMatrices(toRoot, mesh.matrixWorld)
-    const ring = mesh.geometry.type === 'TorusGeometry' ? (mesh.geometry as THREE_NS.TorusGeometry).parameters : null
-    if (ring) {
-      const step = ring.arc / RING_PIECES
-      for (let i = 0; i < RING_PIECES; i++) {
-        const angle = (i + 0.5) * step
-        const at = new THREE.Matrix4().makeRotationZ(angle).setPosition(Math.cos(angle) * ring.radius, Math.sin(angle) * ring.radius, 0)
-        add(at.premultiply(place), new THREE.Vector3(), new THREE.Vector3(ring.tube * 2, ring.radius * step, ring.tube * 2))
-      }
-      return
+    for (const { center, half, rotation } of drawnSolidsOf(THREE, mesh)) {
+      const at = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(...rotation)).setPosition(...center)
+      add(at.premultiply(place), new THREE.Vector3(), new THREE.Vector3(...half).multiplyScalar(2))
     }
-    const drawn = mesh.userData.solids as readonly { readonly center: Triple; readonly half: Triple; readonly rotation: readonly [number, number, number, number] }[] | undefined
-    if (drawn) {
-      for (const { center, half, rotation } of drawn) {
-        const at = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(...rotation)).setPosition(...center)
-        add(at.premultiply(place), new THREE.Vector3(), new THREE.Vector3(...half).multiplyScalar(2))
-      }
-      return
-    }
-    mesh.geometry.computeBoundingBox()
-    const box = mesh.geometry.boundingBox!
-    add(place, box.getCenter(new THREE.Vector3()), box.getSize(new THREE.Vector3()))
   })
   return out
 }
@@ -441,9 +423,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     working: [
       { digit: 'index' as const, at: inHand(working, trigger.x + DIGIT.triggerAhead, trigger.y, out * -DIGIT.triggerPast), pressed: inHand(working, trigger.x + DIGIT.triggerAhead - PULL.travel, trigger.y, out * -DIGIT.triggerPast), clear: inHand(working, trigger.x + DIGIT.clearAhead, trigger.y + DIGIT.clearUp, out * DIGIT.clearOff), levers: leversOwn },
       // alone, the thumb closes the fist on the far side of the grip, under the tang; with the support hand there it lies forward, out of that hand's way
-      { digit: 'thumb' as const, at: support ? inHand(working, trigger.x + DIGIT.thumbAhead, trigger.y + DIGIT.thumbUp - 0.012, -out * DIGIT.thumbOff) : thumbAlone(), along: alongGun(working), ...(support ? { alone: thumbAlone() } : {}) },
+      { digit: 'thumb' as const, at: support ? inHand(working, trigger.x + DIGIT.thumbAhead, trigger.y + DIGIT.thumbUp, -out * DIGIT.thumbOff) : thumbAlone(), along: alongGun(working), ...(support ? { alone: thumbAlone() } : {}) },
     ],
-    support: support && butt ? [{ digit: 'thumb' as const, at: inHand(support, butt.x, butt.y + UNDER_GRIP.thumbUp, -out * UNDER_GRIP.thumbOff) }] : support ? [{ digit: 'thumb' as const, at: inHand(support, trigger.x + DIGIT.supportThumbAhead, trigger.y + DIGIT.thumbUp - 0.012, -out * DIGIT.thumbOff), along: alongGun(support) }] : [],
+    support: support && butt ? [{ digit: 'thumb' as const, at: inHand(support, butt.x, butt.y + UNDER_GRIP.thumbUp, -out * UNDER_GRIP.thumbOff) }] : support ? [{ digit: 'thumb' as const, at: inHand(support, trigger.x + DIGIT.supportThumbAhead, trigger.y + DIGIT.supportThumbUp, -out * DIGIT.thumbOff), along: alongGun(support) }] : [],
   } : null
   const scratch = createTargetsScratch(THREE)
   const supportSide = side === 'L' ? 'R' : 'L'
@@ -590,9 +572,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const magazineSolids = actions && built.parts.mag ? solidsIn(THREE, built.root, built.parts.mag) : []
   const gunSolids = actions ? solidsOf(THREE, built.root, null) : []
   const hammerPart = built.parts.hammer
-  if (hammerPart) hammerPart.rotation.z += built.parts.slide ? COCKED : COCKED_REVOLVER
+  if (hammerPart) hammerPart.rotation.z += cockedOf(built.parts)
   const cockedSolids = actions && hammerHolds ? solidsOf(THREE, built.root, null) : []
-  if (hammerPart) hammerPart.rotation.z -= built.parts.slide ? COCKED : COCKED_REVOLVER
+  if (hammerPart) hammerPart.rotation.z -= cockedOf(built.parts)
   const crane = built.parts.crane
   if (crane) crane.rotation.x -= built.parts.craneOpen ?? 0
   const openSolids = cylinder ? solidsOf(THREE, built.root, null) : []

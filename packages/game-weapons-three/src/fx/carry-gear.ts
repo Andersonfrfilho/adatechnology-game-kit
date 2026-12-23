@@ -27,8 +27,8 @@ export const HOLSTER_HANG = {
 export type HolsterPlace = keyof typeof HOLSTER_HANG
 /** The hanger: a plate on the belt that goes down between the holster and the body, `behindGun` past the mouth. */
 const BACKING = { thick: 0.003, breadth: 0.05, above: 0.024, behindGun: 0.075 } as const
-/** The pouch: its wall, the room round a magazine, the share of the magazine it covers, the gap between two sleeves. */
-const POUCH = { wall: 0.0024, room: 0.001, covers: 0.72, gap: 0.005 } as const
+/** The pouch: its wall, the room round a magazine, the share of the magazine it covers, the gap between two sleeves., and how wide the sleeves side by side may be. */
+const POUCH = { wall: 0.0024, room: 0.001, covers: 0.72, gap: 0.005, widest: 0.13 } as const
 
 /** An accessory on the gun: where it is mounted and the room it takes, in the gun's frame. */
 export type Fitted = { readonly mount: string; readonly room: THREE_NS.Box3 }
@@ -75,6 +75,19 @@ export const boundsIn = (THREE: Three, root: THREE_NS.Object3D, part: THREE_NS.O
     out.union(box.copy(mesh.geometry.boundingBox!).applyMatrix4(inverse.clone().multiply(mesh.matrixWorld)))
   })
   return out
+}
+
+/** The box of the upper part of a magazine in its own frame: its body, without the base plate. */
+const topOf = (THREE: Three, magazine: THREE_NS.Object3D, whole: THREE_NS.Box3): THREE_NS.Box3 => {
+  const from = whole.min.y + (whole.max.y - whole.min.y) * 0.6
+  const inverse = magazine.matrixWorld.clone().invert()
+  const out = new THREE.Box3(), point = new THREE.Vector3(), into = new THREE.Matrix4()
+  magazine.traverse((object) => {
+    const at = (object as THREE_NS.Mesh).geometry?.getAttribute('position')
+    into.multiplyMatrices(inverse, object.matrixWorld)
+    for (let i = 0; at && i < at.count; i++) if (point.fromBufferAttribute(at, i).applyMatrix4(into).y > from) out.expandByPoint(point)
+  })
+  return out.isEmpty() ? whole : out
 }
 
 const leather = (THREE: Three, color: number, roughness: number): THREE_NS.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.05 })
@@ -258,16 +271,18 @@ export const buildPistolHolster = (THREE: Three, weapon: string, side: 'R' | 'L'
 
 /** A pouch of `count` sleeves for the magazines of a handgun, side by side, their base plates out of the top. Undefined for a weapon with no box magazine. */
 export const buildMagazinePouch = (THREE: Three, weapon: string, options: { readonly count?: number; /** The hand that takes the magazines. */ readonly hand?: 'R' | 'L' } = {}): MagazinePouch | undefined => {
-  const { count = 2, hand = 'L' } = options
+  const { hand = 'L' } = options
   const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
   const magazine = model?.parts.mag
   if (!magazine) return undefined
   const box = boundsIn(THREE, magazine, magazine)
   const size = box.getSize(new THREE.Vector3())
   const middle = box.getCenter(new THREE.Vector3())
-  const { wall, room, covers, gap } = POUCH
-  // the body of the magazine, without the lip of its base plate
-  const inside = { x: size.x + room * 2, z: size.z + room * 2, y: size.y * covers }
+  const { wall, room, covers, gap, widest } = POUCH
+  // the body of the magazine goes in the sleeve, its base plate stays out: a plate may be nearly twice as long as the body
+  const body = topOf(THREE, magazine, box)
+  const across = body.getCenter(new THREE.Vector3())
+  const inside = { x: body.max.x - body.min.x + room * 2, z: body.max.z - body.min.z + room * 2, y: size.y * covers }
   const outside = { x: inside.x + wall * 2, z: inside.z + wall * 2 }
   const root = new THREE.Group()
   root.name = `pouch:${weapon}`
@@ -287,7 +302,9 @@ export const buildMagazinePouch = (THREE: Three, weapon: string, options: { read
   const walls = new THREE.ExtrudeGeometry(sleeve, { depth: inside.y, bevelEnabled: false }).rotateX(-Math.PI / 2)
   const floor = new THREE.ExtrudeGeometry(new THREE.Shape(ring(outside.x - 0.001, outside.z - 0.001, round)), { depth: wall, bevelEnabled: false }).rotateX(-Math.PI / 2)
   const kit = modelKit(THREE)
-  const pitch = outside.x + gap
+  const pitch = Math.max(outside.x, size.x) + gap
+  // as many as were asked for and fit side by side on the belt
+  const count = Math.max(1, Math.min(options.count ?? 2, Math.floor((widest + gap) / pitch)))
   const depth = BACKING.thick + outside.z / 2 - 0.0006
   const mouth = 0.018
   const homes: Frame[] = []
@@ -308,10 +325,10 @@ export const buildMagazinePouch = (THREE: Three, weapon: string, options: { read
     for (const s of [-1, 1]) kit.cylinderZ(root, 0.0026, 0.0014, kit.M.dark, x + s * panel.x * 0.24, mouth - inside.y / 2 - panel.y * 0.36, face + 0.0024, 12)
     // base plate up; one hand finds the magazine as the mirror image of the other
     const quaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(hand === 'L' ? 0 : 1, 0, hand === 'L' ? 1 : 0), Math.PI)
-    const position = new THREE.Vector3(x, mouth - inside.y + size.y / 2 + 0.0006, depth).sub(middle.clone().applyQuaternion(quaternion))
+    const position = new THREE.Vector3(x, mouth - inside.y + size.y / 2 + 0.0006, depth).sub(new THREE.Vector3(across.x, middle.y, across.z).applyQuaternion(quaternion))
     homes.push({ position, quaternion })
   }
-  const breadth = pitch * count - gap
+  const breadth = pitch * (count - 1) + outside.x
   kit.box(root, breadth * 0.96, inside.y * 0.94, BACKING.thick, material, 0, mouth - inside.y / 2, BACKING.thick / 2)
   return { root, homes, clear: inside.y + 0.012, dispose: disposer(root, [walls, floor, material, thread]) }
 }

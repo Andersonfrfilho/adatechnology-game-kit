@@ -353,6 +353,8 @@ const REST_COST = 8e-9
 const INSIDE_COST = [2, 40, 400] as const
 const DIGIT_CLEAR = 0.001
 const DIGIT_REACH = 0.09
+/** A digit that ends farther than this from its point did not come to it, metres. */
+const DIGIT_THERE = 0.045
 /** The bends a digit's search round solids starts from (its first two joints, degrees), and how many of them are followed down. */
 const SEED_FIRST = [0, 20, 40, 60] as const
 const SEED_SECOND = [20, 50, 80] as const
@@ -457,7 +459,7 @@ export const digitTo = (skeleton: Skeleton, side: Side, { digit, at: target, alo
     settle()
     ranked.unshift({ angles: free.map(({ slot }) => pose[slot]!), at: 0 })
   }
-  let found = { at: Infinity, angles: starts[0]! }
+  let found = { at: Infinity, there: false, angles: starts[0]! }
   for (const { angles } of ranked) {
     put(angles)
     let at = Infinity
@@ -465,7 +467,9 @@ export const digitTo = (skeleton: Skeleton, side: Side, { digit, at: target, alo
       hardness = hard
       at = settle()
     }
-    if (at < found.at) found = { at, angles: free.map(({ slot }) => pose[slot]!) }
+    // a way that ends far from the point (a thumb on the wrong side of a grip) is taken only when there is no other, however free it lies
+    const there = gap() < DIGIT_THERE
+    if (there === found.there ? at < found.at : there) found = { at, there, angles: free.map(({ slot }) => pose[slot]!) }
   }
   put(found.angles)
   const left = gap()

@@ -2,8 +2,8 @@ import type * as THREE_NS from 'three'
 import type { ModelKit } from './kit'
 
 type Point = readonly [number, number]
-/** The front of a trigger guard: a half round, a soft corner, a square one, a square one hollowed for the support finger (`recurve`) or drawn out to a hook at its foot. */
-export type GuardShape = 'round' | 'soft' | 'square' | 'recurve' | 'hook'
+/** The front of a trigger guard: a half round, a soft corner, a square one or a square one hollowed for the support finger (`recurve`). */
+export type GuardShape = 'round' | 'soft' | 'square' | 'recurve'
 
 /** Thickness of the guard's band and its breadth across the pistol, metres. */
 const BAND = 0.004
@@ -18,7 +18,6 @@ const FRONTS: Readonly<Record<GuardShape, { readonly points: readonly Point[]; r
   soft: { points: [[0, 0], [0.001, 1]], radius: 0.012 },
   square: { points: [[0.001, 0], [-0.001, 1]], radius: 0.005 },
   recurve: { points: [[0.003, 0], [-0.003, 0.5], [0.003, 1]], radius: 0.006 },
-  hook: { points: [[0.005, 0], [-0.002, 0.4], [-0.001, 1]], radius: 0.004 },
 }
 
 /** The line through `points` with its inner corners rounded. */

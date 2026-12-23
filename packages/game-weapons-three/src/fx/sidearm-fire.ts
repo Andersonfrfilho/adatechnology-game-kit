@@ -5,10 +5,12 @@ import { BLOWBACK_STROKE } from '../animation/shot-clips'
 import type { ModelParts } from '../models'
 
 /** How far back a cocked hammer lies, radians, and how much of the slide's stroke has pushed it there. */
-export const COCKED = 0.85
+const COCKED = 0.85
 const COCKED_BY = 0.5
 /** A revolver's hammer goes back less: it stands against the frame. */
-export const COCKED_REVOLVER = 0.6
+const COCKED_REVOLVER = 0.6
+/** How far back this gun's hammer lies when cocked, radians. */
+export const cockedOf = (parts: ModelParts): number => parts.hammerBack ?? (parts.slide ? COCKED : COCKED_REVOLVER)
 /** Seconds: a double-action pull raises the hammer, the hammer falls, and the slide starts back once it has struck. */
 const RAISE = 0.05
 const FALL = 0.016
@@ -28,7 +30,7 @@ export const createSidearmFire = (parts: ModelParts, contract: HandgunContract |
   const { slide, hammer, hood, cylinder } = parts
   const slideRest = slide?.position.x ?? 0
   const hammerRest = hammer?.rotation.z ?? 0
-  const back = slide ? COCKED : COCKED_REVOLVER
+  const back = cockedOf(parts)
   const chambers = parts.chambers?.length ?? 6
   const raised = !slide
   const after = slide ? FALL : RAISE + FALL

@@ -33,7 +33,7 @@ const TRACE = {
   grip: [[84, 266], [113, 287], [143, 311], [153, 331], [149, 361], [127, 416], [103, 471], [77, 561], [61, 631], [57, 653], [66, 672], [178, 662], [200, 639], [306, 639], [312, 571], [332, 511], [350, 461], [356, 423], [351, 399], [372, 384], [385, 352], [389, 311], [397, 280]],
   foot: [[72, 684], [186, 670], [204, 646], [306, 642], [326, 660], [304, 682], [84, 692]],
   guard: [[360, 383], [410, 385], [500, 384], [560, 381], [588, 369], [607, 341], [614, 308], [617, 280], [624, 255]],
-  trigger: { at: [456, 272], line: [[447, 268], [462, 288], [465, 314], [472, 340], [490, 363]] },
+  trigger: { at: [464, 314], line: [[447, 268], [462, 288], [465, 314], [472, 340], [490, 363]] },
   gripAxis: { at: [230, 511], rake: -0.28, top: 320, foot: 648 },
 } as const satisfies Readonly<Record<string, unknown>>
 /** Half widths across the pistol, metres. */
@@ -62,12 +62,13 @@ const buildSlide = (kit: ModelKit, slide: THREE_NS.Group, parts: ModelParts, met
 
 const buildFrame = (kit: ModelKit, group: THREE_NS.Group, parts: ModelParts, polymer: THREE_NS.Material): void => {
   const { M, box, cylinderZ } = kit
-  drawn(kit, group, sideOutline(kit, '57:body', traced(TRACE.body), HALF.body, 0.002), polymer, [block([50, 168], [420, 287], HALF.body), block([420, 168], [680, 267], HALF.body)])
+  drawn(kit, group, sideOutline(kit, '57:body', traced(TRACE.body), HALF.body, 0.002), polymer, [block([50, 168], [420, 240], HALF.body), block([68, 240], [420, 262], HALF.body), block([112, 262], [420, 287], HALF.body), block([420, 168], [680, 267], HALF.body)])
   drawn(kit, group, sideOutline(kit, '57:dust', traced(TRACE.dust), HALF.dust, 0.0016), polymer, [block([684, 168], [960, 206], HALF.dust)])
   drawn(kit, group, sideOutline(kit, '57:rail', traced(TRACE.rail), HALF.rail, 0.0008), M.dark, [block([668, 204], [904, 230], HALF.rail)])
   for (const px of [690, 738, 786, 834, 884]) box(group, sizeOf(26), sizeOf(20), HALF.rail * 2 - 0.001, M.dark, alongOf(px), heightOf(236), 0)
   drawn(kit, group, sideOutline(kit, '57:grip', traced(TRACE.grip), HALF.grip, 0.005, { smooth: true }), polymer, [
-    block([90, 270], [396, 350], HALF.grip), block([140, 340], [360, 440], HALF.grip), block([106, 420], [344, 540], HALF.grip, TRACE.gripAxis.rake), block([72, 520], [320, 660], HALF.grip, TRACE.gripAxis.rake * 0.8),
+    // the backstrap runs in under the tang: the web of the thumb lies there
+    block([113, 270], [397, 311], HALF.grip), block([150, 311], [388, 350], HALF.grip), block([140, 340], [360, 440], HALF.grip), block([106, 420], [344, 540], HALF.grip, TRACE.gripAxis.rake), block([72, 520], [320, 660], HALF.grip, TRACE.gripAxis.rake * 0.8),
   ])
   buildBand(kit, group, traced(TRACE.guard), sizeOf(20), HALF.guard * 2, polymer)
   // the chequering down the front and the back of the grip

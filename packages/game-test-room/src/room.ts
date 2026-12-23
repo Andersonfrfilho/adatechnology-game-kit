@@ -4198,7 +4198,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       toolId,
       ammo,
       slots,
-      slot: toolIndex - page * 10,
+      slot: loadout[toolIndex] === toolId ? toolIndex - page * 10 : -1,
       page: page + 1,
       pages: Math.max(1, Math.ceil(loadout.length / 10)),
       status: simTime - statusAt < 2 ? statusLine : '',

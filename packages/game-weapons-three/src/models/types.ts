@@ -8,19 +8,19 @@ export interface ModelOptions {
   L?: number
   B?: number
   cal?: string
-  /** Pistol style (`glock`, `taurus`, `g2c`, `beretta`, `pt100`, `sig`, `cz`, `m1911`, `makarov`, `fiveseven`, `deagle`), slide height, grip length. */
+  /** Pistol style (`taurus`, `g2c`, `beretta`, `pt100`, `cz`, `fiveseven`), slide height, grip length. */
   st?: string
   h?: number
   gl?: number
   /** The exposed hammer of a pistol whose style is drawn without one. */
   hammer?: 'spur' | 'ring'
-  deagle?: number
-  /** A handgun drawn from its photo instead of by style: `p320`, `usp` or `p99` (`pistol-design.ts`), `686`, `29` or `82` (`revolver.ts`). */
+  /** A handgun drawn from its photo instead of by style: a pistol of `traces/index.ts`, `686`, `29` or `82` (`revolver.ts`). */
   design?: string
   /** Metal and furniture finish. */
   steel?: number
   /** Polished steel, as a chrome-finished pistol. */
   chrome?: number
+  sel?: number
   stain?: number
   /** The factory finish of a handgun (`finishes.ts`), over the metal its options name. */
   coat?: Coat
@@ -28,8 +28,6 @@ export interface ModelOptions {
   olive?: number
   tan?: number
   /** Selector or safety mark, cyclic rate (rpm), rounds in a burst, how unreliable (`rel`). */
-  sel?: number
-  rpm?: number
   burst?: number
   rel?: number
   /** Rifle layout. */
@@ -156,6 +154,8 @@ export interface ModelParts {
   magDir?: number
   trigger?: THREE_NS.Object3D
   hammer?: THREE_NS.Object3D
+  /** How far back the hammer lies when cocked, radians, on a gun where it is not as far as on most. */
+  hammerBack?: number
   lever?: THREE_NS.Object3D
   pump?: THREE_NS.Object3D
   belt?: THREE_NS.Object3D
