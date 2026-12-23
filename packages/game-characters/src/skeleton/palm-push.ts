@@ -59,7 +59,7 @@ export type PalmPush = {
 
 const SIDES = ['L', 'R'] as const
 /** The points of a hand the solve reads: the palm's skin, one behind it (the palm flat), one toward the fingers (the hand upright), and the ones only kept out of the other body. */
-const PER_HAND = 6
+const PER_HAND = 7
 /** From the palm to the point behind it, metres. */
 const BEHIND = 0.1
 /** The search for the skin ahead of a palm: from this far before the middle of the other body to this far past it, and how near counts as on it (metres). */
@@ -86,17 +86,17 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
     const inward = side === 'L' ? -1 : 1
     const palm = palmOfWrist(skeleton, side)
     const at = (x: number, y: number): ReachPoint => ({ joint: `wrist${side}`, at: [wrist[0] + inward * x, wrist[1] - y, wrist[2]] })
-    return [at(half, palm), at(half - BEHIND, palm), at(half, 2 * palm), { joint: `middleDIP${side}`, at: reference(`middleDIP${side}`) }, { joint: `wrist${side}`, at: wrist }, { joint: `elbow${side}`, at: reference(`elbow${side}`) }]
+    return [at(half, palm), at(half - BEHIND, palm), at(half, 2 * palm), { joint: `middleDIP${side}`, at: reference(`middleDIP${side}`) }, { joint: `wrist${side}`, at: wrist }, { joint: `elbow${side}`, at: reference(`elbow${side}`) }, { joint: `indexMCP${side}`, at: reference(`indexMCP${side}`) }]
   }
   const points = SIDES.flatMap(pointsOf)
-  const radii = [half, half, half, skeleton.measures.sections.hand.fingerBreadth / 2, half, half * 2]
+  const radii = [half, half, half, skeleton.measures.sections.hand.fingerBreadth / 2, half, half * 2, half]
   const names = [
     ...['lumbar.flexion', 'lumbar.twist', 'thoracic.flexion', 'thoracic.twist'],
     ...SIDES.flatMap((side) => [`clavicle${side}.protraction`, `shoulder${side}.flexion`, `shoulder${side}.abduction`, `shoulder${side}.internalRotation`, `elbow${side}.flexion`, `forearm${side}.pronation`, `wrist${side}.flexion`, `wrist${side}.radialDeviation`]),
   ]
-  const solver = createReachSolver(skeleton, names, points, SIDES.flatMap((_, k) => [3, 4, 5].map((n) => k * PER_HAND + n)))
+  const solver = createReachSolver(skeleton, names, points, SIDES.flatMap((_, k) => [3, 4, 5, 6].map((n) => k * PER_HAND + n)))
   const { slots } = solver
-  const weights = Float64Array.from(points, (_, k) => [1, config.flat, config.upright, 0, 0, 0][k % PER_HAND]!)
+  const weights = Float64Array.from(points, (_, k) => [1, config.flat, config.upright, 0, 0, 0, 0][k % PER_HAND]!)
   const targets = new Float64Array(points.length * 3)
   const placed = new Float64Array(points.length * 3)
   const clip = createPose(skeleton)

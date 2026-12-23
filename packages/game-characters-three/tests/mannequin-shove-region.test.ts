@@ -27,8 +27,8 @@ const check = (id: string, at: number, place: pure.PushPlace, view: 'first' | 't
   const { room, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, drawnGap } = bench
   expect(play.cast(id, 'untrained')).toBe(true)
   rested(id)
-  // it is not turning to the player any more
-  frames(900, () => play.npcOf(id)!.state === 'idle')
+  // from behind: it has done with the last shove and turned back to where it stood
+  if (round !== 0) frames(900)
   room.setCameraMode(view)
   // from behind, the same place of the back (its chest a little higher: the line of the eye comes down on it)
   const front = placeOf(id, REGION[place])
