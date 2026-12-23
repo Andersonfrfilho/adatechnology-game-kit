@@ -620,6 +620,8 @@ type Npc = {
   fight: Fight | null
   readonly arms: pure.FightArms
   readonly clearance: pure.ArmClearance
+  /** Its hips give way for its head while it folds over a blow of the player right ahead (`pure.HEAD_ROOM`). */
+  readonly headRoom: pure.HeadRoom
   attack: OwnStrike | null
   lastBlow: OwnBlow | null
   /** Seconds the player has been near it in guard, the wait before it strikes first (`leadWaitOf`), the blows thrown so far (the wait's seed), and whether it stepped in for this one. */
@@ -940,6 +942,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     fight: null,
     arms: pure.createFightArms(skeleton),
     clearance: pure.createArmClearance(skeleton),
+    headRoom: pure.createHeadRoom(skeleton),
     attack: null,
     lastBlow: null,
     lead: 0,
@@ -1025,10 +1028,19 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     other.mannequin.root.parent?.remove(other.mannequin.root)
     other.mannequin.dispose()
   }
+  /** The player as a solid the bodies about keep out of, where it is drawn now. */
+  const playerSolid = (me: MannequinAvatar): pure.ClearanceBody =>
+    (PLAYER_SOLID[0] = solidOf((PLAYER_SOLID[0] ??= { skeleton: me.skeleton, posed: me.drawn, x: 0, y: 0, z: 0, yaw: 0, arms: false }), me.skeleton, me.drawn, me.root.position.x, me.root.position.y, me.root.position.z, me.root.rotation.y, false))
+  /** A body folding over a blow keeps its head off the player's, over all it plays (not while it strikes: its fist is aimed from where it stands). */
+  const giveHeadRoom = (other: Other, npc: Npc, dt: number): void => {
+    const near = avatar && !playerDown && distanceOf(other) < ARMS_NEAR ? playerSolid(avatar) : null
+    npc.headRoom.lay(other.shown, other.place, near, !npc.attack && (npc.hurt !== null || npc.kicked !== null || other.blows.playing > 0), dt)
+  }
   /** Poses a body from its `pose` (or the rest pose breathing when `pose` was left at rest), at its place; `layered` lays the body's own layers over it (`layerNpc`). */
   const poseOther = (other: Other, lids: number, layered = false, dt = 0): void => {
     if (other.npc?.down) {
       other.blows.reset()
+      other.npc.headRoom.reset()
       poseDown(other, other.npc, other.npc.down, dt)
       other.mannequin.setEyelids(Math.max(lids, downLids(other.npc.down)))
       return
@@ -1039,6 +1051,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (layered && other.npc) layerNpc(other, other.npc, dt)
     else other.blows.lay(other.shown)
     other.carry.lay(other.shown, dt)
+    if (layered && other.npc) giveHeadRoom(other, other.npc, dt)
     pure.poseSkeleton(other.skeleton, other.shown, other.posed)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
@@ -1140,7 +1153,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // its arms (the guard, a blow, the hand on the place hurt) stop on the player that stands against it
     const me = avatar
     if (me && !playerDown && (npc.armed > 0.01 || hurtWeight > 0.001 || other.blows.playing > 0 || (npc.fight?.weight ?? 0) > 0) && distanceOf(other) < ARMS_NEAR) {
-      PLAYER_SOLID[0] = solidOf((PLAYER_SOLID[0] ??= { skeleton: me.skeleton, posed: me.drawn, x: 0, y: 0, z: 0, yaw: 0, arms: false }), me.skeleton, me.drawn, me.root.position.x, me.root.position.y, me.root.position.z, me.root.rotation.y, false)
+      playerSolid(me)
       npc.clearance.clear(shown, true, other.place, PLAYER_SOLID, 1, npc.attack?.hand ?? 'L', dt)
     } else npc.clearance.reset()
   }

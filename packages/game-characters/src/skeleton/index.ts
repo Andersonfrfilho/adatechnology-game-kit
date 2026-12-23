@@ -32,6 +32,8 @@ export type { BlowReaction, BlowReactionInput, BlowReactionLayer, BlowReactionRe
 export type { StrikeArm, StrikeShort } from './strike-arm'
 export { CLOSE_STRIKE_DEFAULTS, createArmClearance, createFightArms, shortForceOf, shortShareOf, strikeRoomOf } from './strike-close'
 export type { ArmClearance, ClearanceBody, CloseStrikeConfig, FightArms, StrikeFist } from './strike-close'
+export { HEAD_ROOM, createHeadRoom } from './head-room'
+export type { HeadRoom } from './head-room'
 export { createStrikeStoop, stoopDepthOf, stoopSecondsOf } from './strike-stoop'
 export type { StoopPlan, StoopRequest, StrikeStoop } from './strike-stoop'
 export { STRIKE_STEP, createStepFeet, createStrikeStep, strikeStepOf } from './strike-step'
