@@ -8,7 +8,8 @@ import { openPunchBench } from './helpers/punch-bench'
  * guard without a jump.
  */
 const cm = (m: number): string => `${(m * 100).toFixed(1)} cm`
-const ON_SKIN = 0.035
+/** How far the closed fist may be from the skin drawn at the contact (`fistGap`), metres. */
+const ON_SKIN = 0.02
 /** How much faster than in the same punch thrown standing the pelvis goes on the way down, and how fast at most on the way up, metres a second: faster, the body jumped. */
 const FASTER_DOWN = 0.3
 const UP_SPEED = 1.6
@@ -64,10 +65,10 @@ describe('a punch aimed low takes the body down', () => {
           frames(1)
           track()
         }
-        console.log(`punch stoop: ${strike} at the ${region} of ${id}: ${shot.targets.join()}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.drawn)}, short ${cm(shot.short)}, height ${shot.knuckle[1].toFixed(2)}, depth ${deep.toFixed(2)}, pelvis down ${cm(up - lowest)}, down at ${down.toFixed(2)} m/s (standing ${standing[shot.thrown as typeof strike].toFixed(2)}), up at ${fastest.toFixed(2)}, leg ${leg ?? '-'}, thrown ${shot.thrown}, left ${avatar().stooped.toFixed(3)}, ${shot.sounds.join('+')}`)
+        console.log(`punch stoop: ${strike} at the ${region} of ${id}: ${shot.targets.join()}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.fist)}, short ${cm(shot.short)}, height ${shot.knuckle[1].toFixed(2)}, depth ${deep.toFixed(2)}, pelvis down ${cm(up - lowest)}, down at ${down.toFixed(2)} m/s (standing ${standing[shot.thrown as typeof strike].toFixed(2)}), up at ${fastest.toFixed(2)}, leg ${leg ?? '-'}, thrown ${shot.thrown}, left ${avatar().stooped.toFixed(3)}, ${shot.sounds.join('+')}`)
         if (shot.targets.join() !== `${id}:${region}`) wrong.push(`${id} ${region}: went to ${shot.targets.join()}`)
         if (!shot.hit) wrong.push(`${id} ${region}: missed`)
-        if (shot.drawn > ON_SKIN) wrong.push(`${id} ${region}: ${cm(shot.drawn)} off the skin`)
+        if (shot.fist > ON_SKIN) wrong.push(`${id} ${region}: ${cm(shot.fist)} off the skin`)
         if ((leg !== null) !== (region !== 'pelvis')) wrong.push(`${id} ${region}: answered with ${leg ?? 'the trunk'}`)
         if (down > standing[shot.thrown as typeof strike] + FASTER_DOWN) wrong.push(`${id} ${region}: down at ${down.toFixed(2)} m/s`)
         if (fastest > UP_SPEED) wrong.push(`${id} ${region}: up at ${fastest.toFixed(2)} m/s`)
@@ -100,10 +101,10 @@ describe('a punch aimed low takes the body down', () => {
         const deep = avatar().stooped
         frames(600, () => avatar().fight.state === 'off')
         const left = ((avatar().root.rotation.y - yaw) * 180) / Math.PI
-        console.log(`punch stoop: ${strike} at ${beside} deg beside: ${shot.targets.join()} with ${shot.thrown}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.drawn)}, short ${cm(shot.short)}, depth ${deep.toFixed(2)}, turned ${turned.toFixed(0)} deg, left ${left.toFixed(1)} deg`)
+        console.log(`punch stoop: ${strike} at ${beside} deg beside: ${shot.targets.join()} with ${shot.thrown}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.fist)}, short ${cm(shot.short)}, depth ${deep.toFixed(2)}, turned ${turned.toFixed(0)} deg, left ${left.toFixed(1)} deg`)
         if (!shot.hit) wrong.push(`${strike} ${beside}: missed`)
         if (Math.abs(left) > 0.5) wrong.push(`${strike} ${beside}: stays turned ${left.toFixed(1)}`)
-        if (deep > 0 && shot.drawn > ON_SKIN) wrong.push(`${strike} ${beside}: ${cm(shot.drawn)} off the skin`)
+        if (deep > 0 && shot.fist > ON_SKIN) wrong.push(`${strike} ${beside}: ${cm(shot.fist)} off the skin`)
       }
     }
     expect(wrong).toEqual([])
@@ -114,8 +115,8 @@ describe('a punch aimed low takes the body down', () => {
     const pelvisY = (): number => avatar().drawn.position[avatar().skeleton.index.get('pelvis')! * 3 + 1]!
     const wrong: string[] = []
     const check = (what: string, shot: ReturnType<typeof punch>): void => {
-      console.log(`punch stoop: ${what}: ${shot.targets.join()} with ${shot.thrown}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.drawn)}, short ${cm(shot.short)}, depth ${avatar().stooped.toFixed(2)}`)
-      if (!shot.hit || shot.drawn > ON_SKIN || avatar().stooped < 0.05) wrong.push(what)
+      console.log(`punch stoop: ${what}: ${shot.targets.join()} with ${shot.thrown}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.fist)}, short ${cm(shot.short)}, depth ${avatar().stooped.toFixed(2)}`)
+      if (!shot.hit || shot.fist > ON_SKIN || avatar().stooped < 0.05) wrong.push(what)
     }
     expect(play.cast('average_f', 'untrained')).toBe(true)
     expect(play.cast('child', 'untrained')).toBe(true)
@@ -180,9 +181,9 @@ describe('a punch aimed low takes the body down', () => {
           frames(1)
           ever = Math.max(ever, inside(id))
         }
-        const row = `${strike} at the ${region} of ${id} from 0.5 m: ${shot.targets.join()}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.drawn)}, depth ${deep.toFixed(2)}, in the body ${cm(contact)} at the contact, ${cm(ever)} ever`
+        const row = `${strike} at the ${region} of ${id} from 0.5 m: ${shot.targets.join()}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.fist)}, depth ${deep.toFixed(2)}, in the body ${cm(contact)} at the contact, ${cm(ever)} ever`
         console.log(`punch stoop: ${row}`)
-        if (!shot.hit || shot.drawn > ON_SKIN || deep < 0.05 || contact > IN_AT_CONTACT || ever > IN_EVER) wrong.push(row)
+        if (!shot.hit || shot.fist > ON_SKIN || deep < 0.05 || contact > IN_AT_CONTACT || ever > IN_EVER) wrong.push(row)
       }
     }
     expect(wrong).toEqual([])

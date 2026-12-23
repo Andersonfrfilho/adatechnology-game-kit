@@ -57,6 +57,11 @@ kit.penetrateLine(shot, [{ character: a, part: 'torso', distance: 3 }, ...])  //
 - `setDetail('regions')` soma os segmentos (sem perda); voltar para `segments` espalha a fração da região (com perda).
 - Sem `Math.random`: só a semente do spec.
 
+## Passo do golpe (`skeleton.strikeStepOf`, `createStrikeStep`, `createStepFeet`)
+
+Golpe em alguém além do alcance do membro: quanto o corpo precisa andar (o alcance é parâmetro: braço, perna, braço + lâmina), o caminho repartido até o contato e os pés que ficam no chão enquanto o
+corpo anda. Quem chama move o corpo pelas regras dele (paredes, outros corpos). Na sala: `mannequin-stride.ts` de `game-characters-three`.
+
 ## Região do corpo sob a mira (`skeleton.createRegionAim`)
 - Escolhe corpo, região e ponto de contato pela linha da mira, **por região** e nunca por ponto exato; `null` só sem ninguém ao alcance. Não conhece punho, chute nem arma. Um `RegionAim` por atacante
   (guarda a escolha para não piscar); o objeto devolvido é reaproveitado.

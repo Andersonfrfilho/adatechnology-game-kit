@@ -35,11 +35,12 @@ export type CloseStrikeConfig = {
   readonly shortTurnRate: number
   /** The fastest a hand goes as it is drawn (metres a second, the body's frame): the fastest fist of the clips alone (the cross, 7.6 on the average man). It holds whatever moves the hand: drawn back and folded out of what it entered, an aim that changes, the arm that gives way changing. */
   readonly handSpeed: number
-  /** How fast a folded arm is let go (its whole fold is 1; a second): the hand does not jump back. */
+  /** How fast a folded arm is let go (its whole fold is 1; a second): the hand does not jump back; and the arm that strikes: held back on its way (an uppercut rising along the chest), it is on its target by the contact. */
   readonly unfoldRate: number
+  readonly strikeUnfoldRate: number
 }
 
-export const CLOSE_STRIKE_DEFAULTS: CloseStrikeConfig = { shortFrom: 0.95, shortFull: 0.7, shortForce: 0.4, shortLoad: 0.16, shortLeast: 0.45, shortTurnBack: 40, shortTurnHit: 20, shortTurnRate: 500, handSpeed: 8, unfoldRate: 2, armFold: 0.5, nearArms: 1.8 }
+export const CLOSE_STRIKE_DEFAULTS: CloseStrikeConfig = { shortFrom: 0.95, shortFull: 0.7, shortForce: 0.4, shortLoad: 0.16, shortLeast: 0.45, shortTurnBack: 40, shortTurnHit: 20, shortTurnRate: 500, handSpeed: 8, unfoldRate: 2, strikeUnfoldRate: 8, armFold: 0.5, nearArms: 1.8 }
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x))
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
@@ -324,7 +325,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   }
 
   /** A hand asked inside a head or a trunk is drawn straight back toward its own shoulder until all of it is out, the elbow bending. */
-  const drawBack = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', dt: number): void => {
+  const drawBack = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', letGo: number, dt: number): void => {
     const p = posed.position
     const { side, solver } = arm
     const knuckle = skeleton.index.get(`middleMCP${side}`)! * 3
@@ -337,7 +338,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     home[0] = p[shoulder]! - (wz / width) * HOME_AHEAD * upper - p[knuckle]!
     home[1] = p[shoulder + 1]! - HOME_BELOW * upper - p[knuckle + 1]!
     home[2] = p[shoulder + 2]! + (wx / width) * HOME_AHEAD * upper - p[knuckle + 2]!
-    let drawn = Math.max(0, arm.drawn - config.unfoldRate * dt)
+    let drawn = Math.max(0, arm.drawn - letGo * dt)
     if (!isClear(arm, null, false, PALM_FROM, drawn)) {
       let step = (1 - drawn) / FOLD_STEPS
       for (let tries = 0; tries < FOLD_STEPS; tries++) {
@@ -484,8 +485,9 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
 
   const clearArm = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', other: Float64Array | null, dt: number): void => {
     const { slots, folded } = arm
+    const letGo = other ? config.unfoldRate : config.strikeUnfoldRate
     holdSpeed(arm, arm.asked, pose, stand, dt, false)
-    drawBack(arm, pose, stand, dt)
+    drawBack(arm, pose, stand, letGo, dt)
     for (let s = 0; s < slots.length; s++) asked[s] = pose[slots[s]!]!
     const foldTo = (fold: number): void => {
       // the elbow bends first and the upper arm comes down after it: the fist goes straight back to its shoulder, it does not swing down and out
@@ -516,7 +518,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       return fold
     }
     // folded as far as it takes (`holdSpeed` keeps the hand from leaping), let go no faster than the rate
-    const least = Math.max(0, arm.fold - config.unfoldRate * dt)
+    const least = Math.max(0, arm.fold - letGo * dt)
     const knuckle = skeleton.index.get(`middleMCP${arm.side}`)! * 3
     const p = posed.position
     const x = p[knuckle]!, y = p[knuckle + 1]!, z = p[knuckle + 2]!

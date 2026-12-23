@@ -1,0 +1,221 @@
+import * as THREE from 'three'
+import { beforeAll, describe, expect, it } from 'vitest'
+
+import { openPunchBench } from './helpers/punch-bench'
+import type { Vec } from './helpers/punch-bench'
+
+/**
+ * The step of a blow (owner, 2026-12-22: with somebody in reach a blow always lands): a body too far for the arm or the leg is stepped to, the feet on the floor, there by the contact; nothing is
+ * walked through, and the player's own keys go first.
+ */
+const cm = (m: number): string => `${(m * 100).toFixed(1)} cm`
+const ON_SKIN = 0.03
+const SLIDE = 0.02
+/** The toes of a foot on the floor are within this of the lowest they were seen (metres). */
+const ON_FLOOR = 0.004
+/** An old man, a tall one and a woman. */
+const BODIES = ['elder_m', 'tall_m', 'average_f'] as const
+
+let bench: Awaited<ReturnType<typeof openPunchBench>>
+beforeAll(async () => {
+  bench = await openPunchBench()
+}, 600000)
+
+const toesNow = (): readonly [Vec, Vec] => {
+  const { avatar } = bench
+  avatar().root.updateMatrixWorld(true)
+  return ['toesL', 'toesR'].map((id) => {
+    const at = avatar().mannequin.nodes.get(id)!.getWorldPosition(new THREE.Vector3())
+    return [at.x, at.y, at.z] as Vec
+  }) as unknown as readonly [Vec, Vec]
+}
+
+/** Runs `count` frames (or until `until`) and answers how far each foot slid on the floor, metres. */
+const watched = (count: number, dt: number, until?: () => boolean) => {
+  const { room } = bench
+  const track = [toesNow()]
+  const eyes: Vec[] = []
+  for (let i = 0; i < count; i++) {
+    room.update(dt)
+    track.push(toesNow())
+    const { x, y, z } = room.camera.position
+    eyes.push([x, y, z])
+    if (until?.()) break
+  }
+  const slid = [0, 1].map((foot) => {
+    const floor = Math.min(...track.map((at) => at[foot]![1]))
+    let sum = 0
+    for (let i = 1; i < track.length; i++) {
+      const a = track[i - 1]![foot]!, b = track[i]![foot]!
+      if (Math.max(a[1], b[1]) < floor + ON_FLOOR) sum += Math.hypot(b[0] - a[0], b[2] - a[2])
+    }
+    return sum
+  })
+  return { slid: Math.max(...slid), eyes }
+}
+
+type Thrown = { readonly dt?: number; readonly before?: (frame: number) => void }
+
+/** Throws `id` at the body in front and runs to its contact. */
+const thrown = (strike: () => boolean, { dt = 1 / 60, before }: Thrown = {}) => {
+  const { play, avatar, room } = bench
+  const { contacts, hits } = play.fight
+  const from = room.playerPosition
+  expect(strike()).toBe(true)
+  let frame = 0
+  const { slid, eyes } = watched(240, dt, () => {
+    before?.(frame++)
+    return play.fight.contacts > contacts
+  })
+  expect(play.fight.contacts).toBeGreaterThan(contacts)
+  const fist = avatar().fight.fistOf(avatar().fight.strike!)
+  const to = room.playerPosition
+  return { hit: play.fight.hits > hits, skin: fist ? bench.drawnGap(bench.knuckleOf(fist.hand)) : NaN, slid, eyes, went: Math.hypot(to[0] - from[0], to[2] - from[2]), short: avatar().aimed?.shortBy ?? 0 }
+}
+
+const ready = (id: string, away: number, region: 'head' | 'stomach' | 'chest' = 'head'): void => {
+  const { rested, standAt, placeOf, frames } = bench
+  rested(id)
+  standAt(id, away, placeOf(id, region))
+  frames(20)
+  standAt(id, away, placeOf(id, region))
+  frames(2)
+}
+
+describe('the step of a punch', () => {
+  const cases = [60, 30].flatMap((fps) => (['first', 'third'] as const).flatMap((mode) => BODIES.map((id) => [fps, mode, id] as const)))
+  it.each(cases)('lands at 0.7, 1.0 and 1.3 m, the feet on the floor (%i fps, %s person, %s)', (fps, mode, id) => {
+    const { room, play } = bench
+    const wrong: string[] = []
+    try {
+      room.setCameraMode(mode)
+      expect(play.cast(id, 'untrained')).toBe(true)
+      for (const away of [0.7, 1, 1.3]) {
+        for (const [strike, region] of [['jab', 'head'], ['punch_right', 'stomach']] as const) {
+          ready(id, away, region)
+          const shot = thrown(() => play.act(strike), { dt: 1 / fps })
+          const what = `${fps} fps, ${mode}, ${id}, ${strike} at the ${region}, ${away} m`
+          console.log(`strike step: ${what}: ${shot.hit ? 'hit' : 'missed'}, skin ${cm(shot.skin)}, stepped ${cm(shot.went)}, slid ${cm(shot.slid)}, arm short ${cm(shot.short)}, ${play.fight.punch?.region}`)
+          if (!shot.hit) wrong.push(`${what}: missed`)
+          else if (shot.skin > ON_SKIN) wrong.push(`${what}: ${cm(shot.skin)} off the skin`)
+          if (shot.slid > SLIDE) wrong.push(`${what}: slid ${cm(shot.slid)}`)
+        }
+      }
+    } finally {
+      room.setCameraMode('first')
+    }
+    expect(wrong).toEqual([])
+  }, 300000)
+
+  it('six punches in a row without walking: six contacts, on a body that gives ground', () => {
+    const { play, frames } = bench
+    const wrong: string[] = []
+    expect(play.cast('elder_m', 'defensive')).toBe(true)
+    ready('elder_m', 0.7)
+    for (let k = 0; k < 6; k++) {
+      const shot = thrown(() => play.act(['jab', 'punch_right'][k % 2]!))
+      console.log(`strike step: ${k + 1} of 6: ${shot.hit ? 'hit' : 'missed'}, stepped ${cm(shot.went)}, slid ${cm(shot.slid)}`)
+      if (!shot.hit) wrong.push(`${k + 1}: missed`)
+      if (shot.slid > SLIDE) wrong.push(`${k + 1}: slid ${cm(shot.slid)}`)
+      frames(45)
+    }
+    expect(wrong).toEqual([])
+  }, 900000)
+})
+
+describe('the step of the other blows', () => {
+  const cases = (['first', 'third'] as const).flatMap((mode) => BODIES.map((id) => [mode, id] as const))
+  it.each(cases)('a kick of each kind, the sweep and the shove land from 1.0 and 1.3 m, on the standing foot (%s person, %s)', (mode, id) => {
+    const { play, avatar, frames, room } = bench
+    const wrong: string[] = []
+    try {
+      room.setCameraMode(mode)
+      expect(play.cast(id, 'untrained')).toBe(true)
+      for (const away of [1, 1.3]) {
+        for (const blow of ['front', 'round', 'side', 'sweep', 'shove'] as const) {
+          // the shove's palms and the sweep's foot go less far than a kick's
+          if (away > 1 && (blow === 'shove' || blow === 'sweep')) continue
+          frames(900, () => play.npcOf(id)!.kick.down === null && play.npcOf(id)!.kick.kicked === null && play.shovedOf(id) === null)
+          ready(id, away, 'stomach')
+          const before = { kicks: play.fight.kicks.landed, shoves: play.shoves.landed }
+          const shot = thrown(() => (blow === 'shove' ? play.shove() : play.kick(blow)))
+          const landed = blow === 'shove' ? play.shoves.landed > before.shoves : play.fight.kicks.landed > before.kicks
+          const what = `${mode}, ${id}, ${blow}, ${away} m`
+          console.log(`strike step: ${what}: ${landed ? 'landed' : 'missed'}, stepped ${cm(shot.went)}, slid ${cm(shot.slid)}, foot short ${cm(shot.short)}`)
+          if (!landed) wrong.push(`${what}: missed`)
+          if (blow !== 'shove' && shot.short > ON_SKIN) wrong.push(`${what}: ${cm(shot.short)} short`)
+          if (shot.slid > SLIDE) wrong.push(`${what}: slid ${cm(shot.slid)}`)
+          expect(avatar().down).toBe(false)
+        }
+      }
+    } finally {
+      room.setCameraMode('first')
+    }
+    expect(wrong).toEqual([])
+  }, 300000)
+})
+
+describe('what stops the step', () => {
+  it('a body that steps back while the punch comes is followed', () => {
+    const { play, bodyOf, frames } = bench
+    expect(play.cast('elder_m', 'defensive')).toBe(true)
+    ready('elder_m', 0.8)
+    expect(thrown(() => play.act('jab')).hit).toBe(true)
+    // it gives ground half a second after the block
+    frames(20)
+    const from = bodyOf('elder_m')
+    const at = [from.x, from.z] as const
+    const shot = thrown(() => play.act('punch_right'))
+    const gave = Math.hypot(bodyOf('elder_m').x - at[0], bodyOf('elder_m').z - at[1])
+    console.log(`strike step: the body gave ${cm(gave)} during the punch: ${shot.hit ? 'hit' : 'missed'}, stepped ${cm(shot.went)}`)
+    expect(gave).toBeGreaterThan(0.05)
+    expect(shot.hit).toBe(true)
+  }, 300000)
+
+  it('the keys go first: S calls the step off; without it the eye goes smoothly', () => {
+    const { play } = bench
+    expect(play.cast('average_f', 'untrained')).toBe(true)
+    ready('average_f', 1.2)
+    const smooth = thrown(() => play.act('jab')).eyes
+    const speeds = smooth.slice(1).map((eye, i) => Math.hypot(eye[0] - smooth[i]![0], eye[2] - smooth[i]![2]) * 60)
+    const jerk = Math.max(...speeds.slice(1).map((v, i) => Math.abs(v - speeds[i]!)))
+    console.log(`strike step: the eye at ${Math.max(...speeds).toFixed(2)} m/s at most, ${jerk.toFixed(2)} m/s from a frame to the next`)
+    expect(Math.max(...speeds)).toBeLessThan(2.5)
+    expect(jerk).toBeLessThan(0.5)
+    ready('average_f', 1.2)
+    const from = bench.room.playerPosition
+    const body = bench.bodyOf('average_f')
+    const far = Math.hypot(body.x - from[0], body.z - from[2])
+    try {
+      thrown(() => play.act('jab'), { before: (frame) => void (frame === 3 && window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS' }))) })
+    } finally {
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyS' }))
+    }
+    const now = bench.room.playerPosition
+    expect(Math.hypot(body.x - now[0], body.z - now[2])).toBeGreaterThan(far)
+  }, 300000)
+
+  it('nobody in reach: no step, the blow in the air', () => {
+    const { play } = bench
+    ready('average_f', 1.9)
+    const shot = thrown(() => play.act('jab'))
+    expect(shot.hit).toBe(false)
+    expect(shot.went).toBeLessThan(0.005)
+  }, 300000)
+
+  it('a wall between the two: the player stays on its side', () => {
+    const { room, host, play, bodyOf } = bench
+    ready('average_f', 1.2)
+    const me = room.playerPosition, body = bodyOf('average_f')
+    // a slab 10 cm thick across the way, in front of the player's disc
+    const dx = body.x - me[0], dz = body.z - me[2], far = Math.hypot(dx, dz)
+    const stop = host.addBlocker!((x, z, radius) => Math.abs(((x - me[0]) * dx + (z - me[2]) * dz) / far - 0.4) < 0.05 + radius)
+    try {
+      const shot = thrown(() => play.act('jab'))
+      expect(shot.hit).toBe(false)
+      expect(shot.went).toBeLessThan(0.06)
+    } finally {
+      stop()
+    }
+  }, 300000)
+})
