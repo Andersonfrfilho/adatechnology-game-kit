@@ -605,6 +605,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const guardArms = { L: armSlotsOf('L'), R: armSlotsOf('R') } as const
   const elbowBends = { L: pure.poseSlot(skeleton, 'elbowL', 'flexion'), R: pure.poseSlot(skeleton, 'elbowR', 'flexion') } as const
   let stoopGuard = 0
+  /** How much of the fist drawn back under the eye shows: the first person's view, followed. */
+  let underSeen = 0
   const aimPoint = new Float64Array(3)
   const aimLocal = new Float64Array(3)
   /** Where the room put the feet last frame, and whether the body went backwards (the gait then plays backwards: the clips walk forward). */
@@ -932,16 +934,20 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const layStoopGuard = (timeline: Fight['timeline'], dt: number): void => {
     const rear = leadOf() === 'L' ? 'R' : 'L'
     let wanted = view.mode === 'first' && stoop?.active ? 1 : 0
-    let under = 0
+    let reach = 0
     if (timeline && aim?.hand === rear) {
       const contact = timeline.times.contact - timeline.times.start
       const way = timeline.time / contact
       const [from, whole, until, gone] = UNDER_EYE_OVER
-      if (wanted > 0 && aim.id === 'punch_right') under = UNDER_EYE * smoothstep(Math.min(1, Math.max(0, Math.min((way - from) / (whole - from), (gone - way) / (gone - until)))))
+      if (stoop?.active && aim.id === 'punch_right') reach = UNDER_EYE * smoothstep(Math.min(1, Math.max(0, Math.min((way - from) / (whole - from), (gone - way) / (gone - until)))))
       wanted *= timeline.time <= contact ? 0 : 1 - aimWeightOf(timeline.time, contact, timeline.times.end - timeline.times.start)
     }
-    stoopGuard += (wanted - stoopGuard) * (1 - Math.exp((-dt * 3) / pure.interaction.duelMoveOf('block')))
-    const w = Math.max(stoopGuard, under) * fight.weight
+    const follow = 1 - Math.exp((-dt * 3) / pure.interaction.duelMoveOf('block'))
+    stoopGuard += (wanted - stoopGuard) * follow
+    // whose eyes see it: taken at once while the fist is not drawn back, followed when the view changes under it (the arm does not jump)
+    const seen = view.mode === 'first' ? 1 : 0
+    underSeen = reach > 0 ? underSeen + (seen - underSeen) * follow : seen
+    const w = Math.max(stoopGuard, reach * underSeen) * fight.weight
     const low = w > 0.001 ? lowPoseOf() : null
     if (!low) return
     for (const k of guardArms[rear]) pose[k] = pose[k]! + (low[k]! - pose[k]!) * w

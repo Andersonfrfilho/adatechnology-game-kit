@@ -269,8 +269,6 @@ export type ArmClearance = {
   knuckleOf(side: Side): Float64Array
   /** Whether an arm is still held back: `clear` goes on (with nobody near, `count` 0) until it is not, so the arm is let go little by little. */
   readonly holding: boolean
-  /** Which of the `others` of the last `clear` the head or the trunk of stopped the arm that keeps its way (its place in the list), or -1. */
-  readonly stoppedBy: number
 }
 
 /** The clearance of the arms of one body (`ArmClearance`). Made once per body; `clear` still makes small objects each call (3 to 13 KB a frame and body, measured in Node on 2026-12-23). */
@@ -327,9 +325,6 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   const byFold = new Float64Array(arms.L.all.length)
   const handAt = new Float64Array(3)
   let leading: Side = 'L'
-  /** The last body an arm was found in, and the one that stopped the arm that keeps its way (their places among the `others`; -1: none). */
-  let met = -1
-  let stoppedBy = -1
   const holding = (): boolean => arms.L.drawn > 0 || arms.R.drawn > 0 || arms.L.swing > 0 || arms.R.swing > 0 || arms.L.fold > 0 || arms.R.fold > 0 || arms.L.lowered > 0 || arms.R.lowered > 0 || arms.L.shown.behind || arms.R.shown.behind || arms.L.asked.behind || arms.R.asked.behind
   const reach = config.nearArms * (skeleton.measures.upperArm + skeleton.measures.forearm + skeleton.measures.handLength)
 
@@ -409,10 +404,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       if (other && depthInArm(other, posed, x, y, z, radius) > 0) return false
       for (let n = 0; n < near.length; n++) {
         if (!theirs) {
-          if (depthInBody(n, x, y, z, radius) > 0) {
-            met = near[n]!
-            return false
-          }
+          if (depthInBody(n, x, y, z, radius) > 0) return false
           continue
         }
         const body = bodies[near[n]!]!
@@ -805,9 +797,6 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     get holding() {
       return holding()
     },
-    get stoppedBy() {
-      return stoppedBy
-    },
     reset(pose, drawn) {
       arms.L.drawn = arms.R.drawn = arms.L.swing = arms.R.swing = arms.L.fold = arms.R.fold = arms.L.lowered = arms.R.lowered = 0
       forget(arms.L, pose, drawn)
@@ -840,9 +829,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       poseSkeleton(skeleton, pose, posed, stand)
       const j = skeleton.index.get(`middleMCP${first}`)! * 3
       const x = posed.position[j]!, y = posed.position[j + 1]!, z = posed.position[j + 2]!
-      met = -1
       clearArm(arms[first], pose, stand, null, dt)
-      stoppedBy = met
       clearArm(arms[first === 'L' ? 'R' : 'L'], pose, stand, volume.capsules[first], dt)
       return Math.hypot(arms[first].shown.knuckle[0]! - x, arms[first].shown.knuckle[1]! - y, arms[first].shown.knuckle[2]! - z)
     },
