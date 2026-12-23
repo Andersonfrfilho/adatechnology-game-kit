@@ -10,7 +10,7 @@ export interface ResultLayout {
 }
 
 /** The floats from a face's address to its first vertex (Jolt's `StaticArray<Vec3, 32>`: the count, then the vertices, 16 bytes each). */
-const VERTICES = 4
+export const VERTICES = 4
 /** The share of the way between a contact's two points that may lie across its axis (float noise) while the points are still the ones found along that axis. */
 const ACROSS_SHARE = 0.02
 /** The layout of the Jolt build in use, read off a result made for it: another build fails here, loudly, not as a wrong contact later (as `checkVec3Layout`). */
@@ -28,6 +28,31 @@ export const resultLayout = (J: Jolt): ResultLayout => {
   J.destroy(vertex)
   J.destroy(result)
   if (!matches) throw new Error('game-physics-jolt: this Jolt build does not lay a contact face out as its count and then its vertices, four floats each')
+  return layout
+}
+
+/** Where a `ContactManifold` keeps what `recordFoot` reads, in floats from its address. */
+export interface ManifoldLayout {
+  readonly offset: number
+  readonly normal: number
+  readonly points1: number
+  readonly points2: number
+}
+
+/** The layout of a contact's manifold in the Jolt build in use, checked as `resultLayout` is: its points are laid out as a face's vertices, relative to its offset. */
+export const manifoldLayout = (J: Jolt): ManifoldLayout => {
+  const manifold = new J.ContactManifold()
+  const point = new J.Vec3(1.5, -2.5, 3.5)
+  const base = J.getPointer(manifold) >> 2
+  const at = (member: unknown): number => (J.getPointer(member) >> 2) - base
+  const layout = { offset: at(manifold.mBaseOffset), normal: at(manifold.mWorldSpaceNormal), points1: at(manifold.mRelativeContactPointsOn1), points2: at(manifold.mRelativeContactPointsOn2) }
+  manifold.mRelativeContactPointsOn2.push_back(point)
+  manifold.mRelativeContactPointsOn2.push_back(point)
+  const second = base + layout.points2 + VERTICES + 4
+  const matches = J.HEAP32[base + layout.points2] === 2 && J.HEAPF32[second] === 1.5 && J.HEAPF32[second + 1] === -2.5 && J.HEAPF32[second + 2] === 3.5
+  J.destroy(point)
+  J.destroy(manifold)
+  if (!matches) throw new Error('game-physics-jolt: this Jolt build does not lay a contact\'s points out as their count and then the points, four floats each')
   return layout
 }
 

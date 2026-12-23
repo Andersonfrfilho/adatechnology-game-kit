@@ -50,6 +50,8 @@ import { boundsCastAll, contactBodies, overlapShape, overlapSphere, penetration,
 import { HullSet } from './hull-cache'
 import { createRagdollCache, releaseRagdollCache } from './ragdoll-cache'
 import { makeCentredShape, makeShape } from './shapes'
+import { manifoldLayout } from './rounded-face'
+import type { ManifoldLayout } from './rounded-face'
 import { restoreState, saveState } from './state'
 import { checkVec3Layout, vec3At } from './vec3'
 import { SINGLE_THREAD } from './threading'
@@ -170,7 +172,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   /** Bodies with rolling resistance (`BodyDesc.rolling`), by body key. */
   readonly rollers = new Map<number, Rolling>()
   /** The lowest contact point of each rolling body in the step it was recorded, by body key (`roll` turns it about it). */
-  readonly feet = new Map<number, { x: number; y: number; z: number; rx: number; ry: number; rz: number; step: number; on: number; part: number; across: number }>()
+  readonly feet = new Map<number, { y: number; rx: number; ry: number; rz: number; step: number; on: number; part: number; across: number }>()
   /** The bodies the kit asked to be swept (`BodyDesc.continuous`), by body key, and whether Jolt sweeps them now: only while they touch nothing that moves (`settleSweeps`). */
   readonly sweepers = new Map<number, boolean>()
   /** The bodies that sleep by their own rule (`BodyDesc.sleep`), by body key. */
@@ -182,6 +184,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   /** Jolt's share of an overlap it pushes out in a step (`perStep`), as the world was made with it. */
   private baumgarte = 0.2
   readonly penetrationSlop: number
+  readonly manifold: ManifoldLayout
   readonly gravity: number
 
   constructor(J: Jolt, desc: WorldDesc, threading: JoltThreading = SINGLE_THREAD, onDispose?: () => void) {
@@ -250,6 +253,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.system.SetPhysicsSettings(ps)
     this.baumgarte = ps.mBaumgarte
     this.penetrationSlop = ps.mPenetrationSlop
+    this.manifold = manifoldLayout(J)
     this.v2 = new J.Vec3(0, 0, 0)
     this.r1 = new J.RVec3(0, 0, 0)
     this.q1 = new J.Quat(0, 0, 0, 1)

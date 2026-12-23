@@ -122,6 +122,24 @@ export const rollingImpulse = (o: { readonly spin: number; readonly per: number;
   return Math.min(coulomb + damped, o.spin / o.per)
 }
 
+/** What `roll` asks `rollingImpulse` with, and the rolling bodies awake this step: reused, so a rolling body makes no garbage. */
+const asked = { spin: 0, per: 0, mass: 0, gravity: 0, coefficient: 0, radius: 0, damping: 0, dt: 0 }
+const awake: number[] = []
+const byKey = (x: number, y: number): number => x - y
+
+/** The keys of the rolling bodies awake, in key order: a body asleep is not looked at (a broken street leaves hundreds of them), and the order is the same after a restore. */
+const awakeRollers = (w: JoltWorldHost): readonly number[] => {
+  awake.length = 0
+  const ids = w.activeIds
+  w.system.GetActiveBodies(w.J.EBodyType_RigidBody, ids)
+  const n = ids.size()
+  for (let i = 0; i < n; i++) {
+    const key = ids.at(i).GetIndexAndSequenceNumber()
+    if (w.rollers.has(key)) awake.push(key)
+  }
+  return awake.sort(byKey)
+}
+
 /**
  * Rolling resistance, before each fixed step (from the contacts of the last one): a body that touches something loses the angular impulse of `rollingImpulse` against its spin. C_rr is the larger of the body's own
  * and of what it touches (`Material.rolling`: the softer surface decides); the damping is the body's own (`Rolling.damping`) plus the largest of what it touches
@@ -129,9 +147,10 @@ export const rollingImpulse = (o: { readonly spin: number; readonly per: number;
  */
 export const roll = (w: JoltWorldHost, dt: number): void => {
   surface.world = w
-  for (const [key, rolling] of w.rollers) {
+  for (const key of awakeRollers(w)) {
+    const rolling = w.rollers.get(key)
     const e = w.bodies.get(key)
-    if (!e || e.invMass === 0 || !e.body.IsActive() || !w.touching(key as BodyId)) continue
+    if (!rolling || !e || e.invMass === 0 || !w.touching(key as BodyId)) continue
     const a = e.body.GetAngularVelocity()
     let wx = a.GetX(), wy = a.GetY(), wz = a.GetZ()
     let radius = rolling.radius
@@ -179,9 +198,17 @@ export const roll = (w: JoltWorldHost, dt: number): void => {
     const share = rolling.parts && foot ? foot.across : 1
     surface.rolling *= share
     const damping = ((rolling.damping ?? 0) + surface.damping) * share
+    asked.spin = spin
+    asked.mass = mass
+    asked.gravity = w.gravity
+    asked.coefficient = surface.rolling
+    asked.radius = radius
+    asked.dt = dt
     if (!foot || foot.step !== w.stepCount) {
       // no contact point of its own this step (touching only through a sleeping partner): about the centre
-      const impulse = rollingImpulse({ spin, per, mass, gravity: w.gravity, coefficient: surface.rolling, radius, damping, dt })
+      asked.per = per
+      asked.damping = damping
+      const impulse = rollingImpulse(asked)
       w.v2.Set((-wx / spin) * impulse, (-wy / spin) * impulse, (-wz / spin) * impulse)
       w.bi.AddAngularImpulse(e.id, w.v2)
       continue
@@ -194,7 +221,9 @@ export const roll = (w: JoltWorldHost, dt: number): void => {
     const rx = foot.rx, ry = foot.ry, rz = foot.rz
     const along = (rx * wx + ry * wy + rz * wz) / spin
     const perFoot = 1 / (1 / per + mass * Math.max(0, rx * rx + ry * ry + rz * rz - along * along))
-    const coulomb = rollingImpulse({ spin, per: perFoot, mass, gravity: w.gravity, coefficient: surface.rolling, radius, damping: 0, dt })
+    asked.per = perFoot
+    asked.damping = 0
+    const coulomb = rollingImpulse(asked)
     const dw = (spin - coulomb * perFoot) * (1 - Math.exp(-damping * dt))
     // never more than stops the relative spin before the contact is solved (it would turn it round)
     const take = Math.min(coulomb + dw / perFoot, spin / pair)
