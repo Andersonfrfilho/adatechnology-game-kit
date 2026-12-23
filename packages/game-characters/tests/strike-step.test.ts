@@ -94,4 +94,24 @@ describe('createStepFeet', () => {
           expect(Math.max(before![0]![2], before![1]![2]), what).toBeGreaterThan(far)
         }
   })
+
+  it.each([30, 60])('the foot a kick stands on goes on with its step when the clip heaves it a little on the way (%i fps)', (fps) => {
+    const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf(Object.values(BODIES)[0]!))
+    const toes = skeleton.index.get('toesL')! * 3
+    const pose = pure.createPose(skeleton), posed = pure.createPosedSkeleton(skeleton)
+    pure.poseSkeleton(skeleton, pose, posed, false)
+    const from = posed.position[toes + 2]!
+    const feet = pure.createStepFeet(skeleton)
+    const far = 0.46, wait = 0.28
+    feet.begin(posed, { x: 0, z: 0, yaw: 0 }, [0, 1], 'L')
+    for (let i = 1; i <= wait * fps; i++) {
+      const t = i / fps, u = t / wait, at = far * u * u * (3 - 2 * u)
+      pose.fill(0)
+      // a kick's clip coming in has the toes of both feet 2.7 cm off the floor for a moment, the step already begun
+      if (i === 2) pose[1] = 0.027
+      feet.lay(pose, false, { x: 0, z: at, yaw: 0 }, { x: 0, z: far, yaw: 0 }, (wait - t) / pure.STRIKE_STEP.landed + 1e-3, 1 / fps)
+    }
+    pure.poseSkeleton(skeleton, pose, posed, false)
+    expect(posed.position[toes + 2]! + far).toBeCloseTo(from + far, 2)
+  })
 })
