@@ -43,6 +43,8 @@ export { GROUND_KICK, GROUND_KICK_REACTION, GROUND_KICK_REGIONS, groundKickAimOf
 export type { GroundKickRegion } from './ground-kick'
 export { GROUND_PUNCH, GROUND_PUNCH_REGIONS, createGroundPunchAim } from './ground-punch'
 export type { GroundPunchLine, GroundPunchRegions } from './ground-punch'
+export { createStrikeTouch, fistPointsOf } from './strike-touch'
+export type { StrikeTouch } from './strike-touch'
 export { AIM_REGIONS, AIM_REGION_BODY, AIM_REGION_SEGMENT, AIM_RULES, SEGMENT_OF_JOINT, createRegionAim } from './aim-region'
 export type { AimBody, AimLine, AimRegion, AimedRegion, RegionAim } from './aim-region'
 export { PUNCH_PLACES, PUNCH_STOOP_REGIONS, punchAnswerOf, punchRegionsOf } from './punch-regions'

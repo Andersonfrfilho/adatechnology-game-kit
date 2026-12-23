@@ -231,8 +231,8 @@ export type StrikeAim = {
   (out: Float64Array): boolean
   /** A punch the body turns to (`createFistStoop`): true when it also goes down for it, the point under what the fist takes standing. Left out, the body stays as it is. */
   readonly stoops?: boolean
-  /** The point is on a body lying on the floor (`FistStoop.shortOf`). */
-  readonly floor?: boolean
+  /** The point is on a body lying on the floor (`FistStoop.shortOf`): how far the player may step to it before that body is in the way, metres. */
+  readonly floor?: number | undefined
 }
 /** The bodies near an avatar's arms: the first `count()` of `bodies` as they stand this frame (asked once a frame; the list is kept and filled again). */
 export type ArmsAround = { readonly bodies: readonly pure.ClearanceBody[]; count(): number }
@@ -341,6 +341,8 @@ export type MannequinAvatar = {
   readonly fight: Fight
   /** Calls `listener` at the contact of every strike (null stops it). */
   onStrikeContact(listener: ((id: string) => void) | null): void
+  /** The same once the body is drawn as it is at that contact, in the same frame. */
+  onStrikeDrawn(listener: ((id: string) => void) | null): void
   /**
    * Aims every strike thrown from now on (null throws them in the air): at its start `source` names the point its knuckles go to, and from the set-up to the contact the arm of the strike is
    * taken from the clip's way to the way that lands the knuckles there (the arm's inverse kinematics, `pure.createArmIk`), the clip's timing and the fist's turn kept; past the arm's reach it
@@ -378,8 +380,8 @@ export type MannequinAvatar = {
   readonly drawn: pure.PosedSkeleton
   /** Holds the body turned to this yaw (the room's `rotation.y`) whatever the view does, null gives it back to the view: an action keeps the body facing the other body while the player looks round. */
   holdYaw(yaw: number | null): void
-  /** How far punch `id` stops from `target` (world) with the body going down for it, turned to it from `yaw`, and stepping in as far as it may, metres; Infinity when it does not go that low (`FistStoop.shortOf`; `floor`: at a body lying). */
-  stoopShortOf(id: string, target: ArrayLike<number>, yaw: number, floor?: boolean): number
+  /** How far punch `id` stops from `target` (world) with the body going down for it, turned to it from `yaw`, and stepping in as far as it may, metres; Infinity when it does not go that low (`FistStoop.shortOf`; `floor`: at a body lying, stepping in by that much at most). */
+  stoopShortOf(id: string, target: ArrayLike<number>, yaw: number, floor?: number): number
   /** How deep the body is down for a punch now, 0 to 1. */
   readonly stooped: number
   dispose(): void
@@ -528,10 +530,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const unpinned = { has: false, x: 0, z: 0 }
   const pinEase = { has: false, x: 0, z: 0, t: 0 }
   let contactListener: ((id: string) => void) | null = null
+  let drawnListener: ((id: string) => void) | null = null
+  let landedNow: string | null = null
   let strikeChoice: ((id: string) => string) | null = null
   let strikeListener: ((id: string, toContact: number) => void) | null = null
   const leadOf = (): pure.Side => options.lead?.() ?? 'L'
-  const fight = createFight({ skeleton, animationOf: options.animationOf, lead: leadOf, ...(options.onLeadChange ? { onLeadChange: options.onLeadChange } : {}), onContact: (id) => contactListener?.(id) })
+  const fight = createFight({ skeleton, animationOf: options.animationOf, lead: leadOf, ...(options.onLeadChange ? { onLeadChange: options.onLeadChange } : {}), onContact: (id) => {
+    landedNow = id
+    contactListener?.(id)
+  } })
   let heldYaw: number | null = null
   /** The blow taken last, while it shows: seconds since it, where it landed. */
   let hurt: { t: number; readonly place: ReturnType<typeof hurtPlaceOf>; readonly target: string; readonly body: pure.BodyBlowPlace | null; readonly kick: pure.KickPlace | null } | null = null
@@ -823,13 +830,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
    * How far the body steps in for a stooping punch at `target` (the body's frame): the shortest way from which it gets there, up to `max`, the target then as it is from there in `STOOPED`; null when it
    * does not from anywhere on that way.
    */
-  const stoopStepOf = (fist: NonNullable<ReturnType<Fight['fistOf']>>, contactPose: Float64Array, target: ArrayLike<number>, max: number, floor = false): number | null => {
+  const stoopStepOf = (fist: NonNullable<ReturnType<Fight['fistOf']>>, contactPose: Float64Array, target: ArrayLike<number>, most: number, floor?: number): number | null => {
+    const max = Math.min(most, floor ?? most)
     const flat = Math.hypot(target[0]!, target[2]!) || 1
     for (let go = 0; ; ) {
       STOOPED[0] = target[0]! * (1 - go / flat)
       STOOPED[1] = target[1]!
       STOOPED[2] = target[2]! * (1 - go / flat)
-      const short = stoopOf().shortOf(fist, contactPose, STOOPED, floor)
+      const short = stoopOf().shortOf(fist, contactPose, STOOPED, floor !== undefined)
       if (short <= STOOP_NEAR) return go
       if (go >= max) return null
       go = Math.min(max, go + (short < Infinity ? short : STOOP_TRY))
@@ -1214,6 +1222,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       footOnFloor()
       const groundedView = !air && !state.airborne && !move && !state.down && choice.id !== 'prone'
       settleViewEye(groundedView ? dt : 0, groundedView && isGait(playing.id))
+      const landed = landedNow
+      landedNow = null
+      if (landed !== null) drawnListener?.(landed)
     },
     headElevation,
     falling: () => isDown && downSource?.byChoice !== true,
@@ -1289,6 +1300,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     onStrikeContact(listener) {
       contactListener = listener
     },
+    onStrikeDrawn(listener) {
+      drawnListener = listener
+    },
     keepArmsOut(next) {
       around = next
     },
@@ -1316,7 +1330,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (!fist || !contactPose) return Infinity
       aimPoint.set(target)
       aimToLocal(yaw)
-      return strideSource && stoopStepOf(fist, contactPose, aimLocal, strideSource.max, floor) !== null ? 0 : stoopOf().shortOf(fist, contactPose, aimLocal, floor)
+      return strideSource && stoopStepOf(fist, contactPose, aimLocal, strideSource.max, floor) !== null ? 0 : stoopOf().shortOf(fist, contactPose, aimLocal, floor !== undefined)
     },
     get stooped() {
       return stoop?.active ? stoop.depth : 0
@@ -1360,6 +1374,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     dispose() {
       source = null
       contactListener = null
+      drawnListener = null
       strikeListener = null
       aimSource = null
       strideSource = null

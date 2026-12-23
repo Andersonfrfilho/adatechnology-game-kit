@@ -1,5 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
-import type { FightVitals } from '@adatechnology/game-player'
+import type { FightVitals, FightZone } from '@adatechnology/game-player'
 
 /**
  * The player's kick at a body on the floor in the room (owner, 2026-12-21: "chutar quem está no chão"): near a body down (knocked out, or felled by a blow, a sweep, a shove), the kick key
@@ -76,7 +76,7 @@ export const groundKickAimWorldOf = (kind: Extract<pure.KickKind, 'low' | 'stomp
 }
 
 /** A body down taking a ground kick: the region, seconds since, the side of the body the kick came from (+1 its left), the way it is pushed (world, unit) and how much of the push is done. */
-export type GroundKicked = { readonly region: pure.GroundKickRegion; t: number; readonly side: number; readonly way: readonly [number, number]; done: number }
+export type GroundKicked = { readonly region: pure.GroundKickRegion; t: number; readonly side: number; readonly way: readonly [number, number]; done: number; /** The share of the kick's push it takes, 1 when left out: a punch comes down on the body and does not move it. */ readonly pushed?: number }
 
 /** The ground kick taken by `body` from a kicker at (`x`, `z`). */
 export const groundKickedOf = (region: pure.GroundKickRegion, body: LyingBody, x: number, z: number): GroundKicked => {
@@ -93,7 +93,7 @@ export const stepGroundKicked = (kicked: GroundKicked, place: { x: number; z: nu
   kicked.t += dt
   const u = Math.min(1, kicked.t / pure.GROUND_KICK.seconds)
   const done = u * u * (3 - 2 * u)
-  const by = (done - kicked.done) * pure.GROUND_KICK.push[kicked.region]
+  const by = (done - kicked.done) * pure.GROUND_KICK.push[kicked.region] * (kicked.pushed ?? 1)
   kicked.done = done
   place.x += kicked.way[0] * by
   place.z += kicked.way[1] * by
@@ -127,4 +127,27 @@ export const groundKickResultOf = (
   const taken = vitals.take({ zone: region === 'head' ? 'head' : 'ribs', force: input.force, blocked: false })
   vitals.state.health = Math.max(0, vitals.state.health)
   return { outcome: 'taken', damage: taken.damage, knockout: Boolean(taken.knockout), unconscious: false, kicked }
+}
+
+/** The reaction to a kick a body on the floor answers a punch to `region` with: the head turns away, the trunk curls up; the hips, an arm or a leg have none of their own yet (null). */
+export const groundReactionOf = (region: pure.AimRegion): pure.GroundKickRegion | null => {
+  const answer = pure.punchAnswerOf(region)
+  if (answer === 'head') return 'head'
+  return answer === 'leg' || region === 'pelvis' || region.startsWith('upperArm') ? null : 'ribs'
+}
+
+/** A punch at a body on the floor that landed: the body, the region it counted on, the vitals' zone, the health it took (0 on a body out cold, as a kick) and the reaction it played. */
+export type GroundPunchLanded = { readonly body: string; readonly region: pure.AimRegion; readonly zone: FightZone; readonly damage: number; readonly reaction: pure.GroundKickRegion | null }
+
+/** The punch at its contact on `lying`: the damage of every blow of the room (`FightVitals.take`), and the kick's reaction where it has one; the puncher at (`x`, `z`). */
+export const groundPunchResultOf = (
+  input: { readonly vitals: FightVitals; readonly region: pure.AimRegion; readonly zone: FightZone; readonly force: number; readonly lying: LyingBody; readonly x: number; readonly z: number },
+): { readonly damage: number; readonly knockout: boolean; readonly kicked: GroundKicked | null } => {
+  const { vitals, region, zone, force, lying } = input
+  const reaction = groundReactionOf(region)
+  const kicked = reaction && { ...groundKickedOf(reaction, lying, input.x, input.z), pushed: 0 }
+  if (vitals.state.knockedOut) return { damage: 0, knockout: false, kicked }
+  const taken = vitals.take({ zone, force, blocked: false })
+  vitals.state.health = Math.max(0, vitals.state.health)
+  return { damage: taken.damage, knockout: Boolean(taken.knockout), kicked }
 }

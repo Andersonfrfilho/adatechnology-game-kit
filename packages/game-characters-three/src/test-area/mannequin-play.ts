@@ -26,8 +26,8 @@ import type { Slip, SlipLayer } from './mannequin-slip'
 import type { BoutBody, BoutView, MannequinBout } from './mannequin-bout'
 import { createVitalsHud } from './mannequin-vitals-hud'
 import type { AimReadout, ShownMark } from './mannequin-aim-readout'
-import { groundKickAimWorldOf, groundKickChoiceOf, groundKickResultOf, lyingOf, stepGroundKicked } from './mannequin-ground-kick'
-import type { GroundKicked } from './mannequin-ground-kick'
+import { groundKickAimWorldOf, groundKickChoiceOf, groundKickResultOf, groundPunchResultOf, lyingOf, stepGroundKicked } from './mannequin-ground-kick'
+import type { GroundKicked, GroundPunchLanded } from './mannequin-ground-kick'
 import { createRoomBumper } from './mannequin-room-bump'
 import type { VitalsCard, VitalsHud } from './mannequin-vitals-hud'
 import type { MannequinBody } from './mannequin-bodies'
@@ -76,7 +76,7 @@ import type { FloorPlace, PlayPhase, PlayTimeline } from './mannequin-play-logic
 import { pairPlacesOf, pairStepsOf, stanceStepsOf } from './mannequin-pair'
 import { PRONE_CLIPS, PRONE_PRESS_CLIPS, PRONE_EYE, PRONE_EYE_STATURE, createProneDriver } from './mannequin-prone'
 import type { ProneDriver } from './mannequin-prone'
-import { PUNCH_DRIFT, PUNCH_OPENING, aimLookOf, createPunchAim, stoopedLockOf } from './mannequin-punch-aim'
+import { PUNCH_DRIFT, PUNCH_OPENING, aimLookOf, createPunchAim, punchZoneOf, stoopedLockOf } from './mannequin-punch-aim'
 import { reachIndexOf, turnAim } from './mannequin-reach'
 import { stoopedContactOf } from './mannequin-stoop'
 import { kickStepSecondsOf } from './mannequin-stride'
@@ -293,6 +293,8 @@ export type MannequinPlay = {
      * the point it was aimed at on the body (metres) and the health it took (`mannequin-ground-kick.ts`).
      */
     readonly groundKicks: { readonly thrown: number; readonly landed: number; readonly missed: number; /** kicks that moved a body knocked out already (no damage) */ readonly unconscious: number; readonly last: GroundKickLanded | null }
+    /** The last punch that landed on a body on the floor, or null. */
+    readonly groundPunch: GroundPunchLanded | null
     /** The bodies about the player knocked out, and the times they knocked the player out (`createFightVitals`). */
     readonly knockouts: number
     readonly playerKnockouts: number
@@ -432,6 +434,9 @@ const BODY_RADIUS = 0.2
  * `front` of the measures), so two trunks facing each other keep 20 cm of air at the least. A body about that a step of its own would bring nearer is held off (`keepApart`).
  */
 const SEPARATION = 0.5
+/** The player's disc in the room (metres), and how finely the way of a step past a body lying is looked at. */
+const PLAYER_RADIUS = 0.3
+const STEP_LOOK = 0.05
 /** A step that brings the player this much nearer to a body it already touches is the last digits of a number, not a step (metres). */
 const TOUCH_SLACK = 1e-6
 /** How fast the player steps back from over a body that gets up (metres per second): a slow walk, over well before the body is on its feet. */
@@ -821,6 +826,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let groundKick: { readonly id: string; readonly other: Other; readonly region: pure.GroundKickRegion; readonly kind: 'low' | 'stomp' } | null = null
   const groundKickCount = { thrown: 0, landed: 0, missed: 0, unconscious: 0 }
   let lastGroundKick: GroundKickLanded | null = null
+  let lastGroundPunch: GroundPunchLanded | null = null
+  /** The punch whose fist stopped short of its point at the contact: it still counts if the hand drawn there is on the body (`touchHit`). */
+  let shortPunch: string | null = null
+  const touchOf = pure.createStrikeTouch()
   let playerKick: { readonly id: string; readonly kind: pure.KickKind; readonly leg: 'L' | 'R'; readonly target: pure.KickTarget; readonly n: number; readonly other: Other | null; readonly side: number } | null = null
   const seeded = seededRoll(0x9e3779b9)
   let roll: () => number = seeded
@@ -2773,6 +2782,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     options.slot.set(made)
     previous?.dispose()
     made.onStrikeContact((id) => hit(id))
+    made.onStrikeDrawn((id) => touchHit(id))
     // every strike goes at the body in reach: its face (or its guard, when it blocks)
     made.aimStrikes((id, hand) => strikeAimOf(id, hand))
     // from too near, its arms stop on the bodies about
@@ -3305,6 +3315,15 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     punches.follow({ ...lock, region: lock.marked }, AIM_ORIGIN, 0, AIM_LOOK)
     return { region: lock.marked, direct: lock.direct, point: [AIM_LOOK[0]!, AIM_LOOK[1]!, AIM_LOOK[2]!] }
   }
+  /** How far the player may step toward `at` (world) before a body is in its way (`blockedBy`), up to the longest step of a blow, metres. */
+  const stepRoomTo = (at: ArrayLike<number>): number => {
+    const { x, z } = playerPlace()
+    const dx = at[0]! - x, dz = at[2]! - z
+    const flat = Math.hypot(dx, dz) || 1
+    let go = 0
+    while (go < strideMax() && !blockedBy(x + (dx / flat) * (go + STEP_LOOK), z + (dz / flat) * (go + STEP_LOOK), PLAYER_RADIUS, [x, z])) go += STEP_LOOK
+    return go
+  }
   /** The region punch `id` is thrown at as it is pressed: on the body marked (`markNow`, `PunchAim.lock`), the reach counted from the fist's shoulder. */
   const lockPunch = (id: string): PunchLock<Other> | null => {
     const me = avatar
@@ -3332,7 +3351,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     for (const region of lock.lying ?? [lock.stoopFor]) {
       const low = stoopedLockOf(lock, region)
       punches.follow(low, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
-      if (me.stoopShortOf(id, AIM_WORLD, front, lock.lying !== null) <= FIST_TOLERANCE) return low
+      if (me.stoopShortOf(id, AIM_WORLD, front, lock.lying ? stepRoomTo(AIM_WORLD) : undefined) <= FIST_TOLERANCE) return low
     }
     return lock
   }
@@ -3415,7 +3434,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     playerStrike = pressedStrike
     const point = blowAimOf(id, hand, false, playerStrike)
     const lock = playerStrike?.lock ?? null
-    return point && lock ? Object.assign(point, { stoops: stoops(lock), floor: lock.lying !== null }) : point
+    return point && lock ? Object.assign(point, { stoops: stoops(lock), floor: lock.lying && point(AIM_WORLD) ? stepRoomTo(AIM_WORLD) : undefined }) : point
   }
   /**
    * How far short of the point strike `id` aims at the player's knuckles stop (metres, 0 when they reach it; no end to it with the point out of the player's front): the arm's reach from the shoulder as the
@@ -3573,8 +3592,47 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const playing = reactions.get(other)
     return playing ? guardLeftOf(playing) : 1
   }
+  /** The player's punch taken by a body on the floor on `region` (`groundPunchResultOf`): the damage, and the reaction laid over its lying pose; a knockout lays it out, as a kick's. */
+  const groundPunched = (other: Other, id: string, region: pure.AimRegion, zone: FightZone): void => {
+    const { npc, skeleton, posed, place } = other
+    fightAt = clock
+    blows.landed(id, zone === 'head' ? 'head' : 'body', strikingPointOf(id, other), forceOf(id, avatar?.strikeRoom), { from: 'player' })
+    if (!npc) return
+    const { x, z } = playerPlace()
+    const { damage, knockout, kicked } = groundPunchResultOf({ vitals: npc.vitals, region, zone, force: forceOf(id, avatar?.strikeRoom), lying: { skeleton, posed, x: place.x, z: place.z, yaw: place.yaw }, x, z })
+    if (kicked) npc.groundKicked = kicked
+    if (knockout && npc.down) {
+      knockouts++
+      npc.down = { ...npc.down, plan: { ...npc.down.plan, request: { ...npc.down.plan.request, cause: 'knockout' } } }
+    }
+    lastGroundPunch = { body: other.body.id, region, zone, damage, reaction: kicked?.region ?? null }
+  }
+  /**
+   * The player's body drawn at the contact of punch `id`: one that stopped short of its point (the head went back) lands all the same with the closed fist on the skin of any part of the body it was thrown at,
+   * its arms too. It counts on the region it was thrown at, or on the one touched when that is another of the trunk or a leg.
+   */
+  const touchHit = (id: string): void => {
+    const me = avatar
+    const blow = playerStrike
+    const fist = me?.fight.fistOf(id)
+    if (shortPunch !== id || !me || !fist || blow?.id !== id || !blow.lock) return
+    const { body, region } = blow.lock
+    const { joints, thick } = pure.fistPointsOf(me.skeleton, fist.hand)
+    const { x, y, z } = me.root.position
+    const points = joints.map((j) => {
+      const at = new Float64Array(3)
+      toWorld({ x, y, z, yaw: me.root.rotation.y }, me.drawn.position.subarray(j * 3, j * 3 + 3), at)
+      return at
+    })
+    const found = touchOf({ skeleton: body.skeleton, posed: body.posed, frame: frameOf(body) }, points, FIST_TOLERANCE + thick)
+    if (!found) return
+    const counted = found.region === 'head' || found.region.startsWith('forearm') || found.region.startsWith('hand') || found.region.startsWith('upperArm') ? region : found.region
+    if (counted !== region) playerStrike = { ...blow, target: punchZoneOf(counted), lock: { ...blow.lock, region: counted, answer: pure.punchAnswerOf(counted), zone: punchZoneOf(counted) } }
+    hit(id, true)
+  }
   /** A strike reached its contact: the body in reach reacts where it stands (answered at the blow's set-up, or from the cached staging; not cached yet: asked for, no reaction this time). */
-  const hit = (id: string): void => {
+  const hit = (id: string, touched = false): void => {
+    shortPunch = null
     if (pure.isKickClip(id)) {
       kickHit(id)
       return
@@ -3592,13 +3650,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (strikeStreet(id, (avatar?.fight.reachOf(id) || 1) + HIT_REACH_EXTRA, HIT_ANGLE, punchBlowOf(id, zone), other ? distanceOf(other) : Infinity, () => landed++)) return
     if (!other || other === running?.other) return
     // the fist stopped short of the point it aims at: the blow does not arrive
-    if (shortOf(id, false) > FIST_TOLERANCE) return
+    if (!touched && shortOf(id, false) > FIST_TOLERANCE) {
+      shortPunch = id
+      return
+    }
     hits++
     lastHit = nameOf(other.body)
     // a body on the floor takes it as it lies: no guard, no staged answer
     if (playerStrike?.lock?.lying) {
       landed++
-      npcTakes(other, playerStrike.target, id, false)
+      groundPunched(other, id, playerStrike.lock.region, playerStrike.target)
       return
     }
     // a blow to the body: stopped on the low guard (the body answers as after a block), or taken on the stomach or the ribs facing the fist
@@ -4145,7 +4206,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     },
     get fight() {
       const fight = avatar?.fight
-      return { state: fight?.state ?? 'off', strike: fight?.strike ?? null, started: fight?.started ?? 0, contacts: fight?.contacts ?? 0, punch: playerStrike?.lock ? { body: playerStrike.lock.body.body.id, region: playerStrike.lock.region, inReach: playerStrike.lock.inReach, stoopFor: playerStrike.lock.stoopFor } : null, hits, reacting: [...reactions.keys()].map((other) => other.body.id), landed, blocked, guardStops, dodged, counters, counterHits, attacks, taken, guarded, missed, bodyAttacks, combos, bodyLanded, lowStops, kicks: { ...kickCount }, groundKicks: { ...groundKickCount, last: lastGroundKick }, knockouts, playerKnockouts }
+      return { state: fight?.state ?? 'off', strike: fight?.strike ?? null, started: fight?.started ?? 0, contacts: fight?.contacts ?? 0, punch: playerStrike?.lock ? { body: playerStrike.lock.body.body.id, region: playerStrike.lock.region, inReach: playerStrike.lock.inReach, stoopFor: playerStrike.lock.stoopFor } : null, hits, reacting: [...reactions.keys()].map((other) => other.body.id), landed, blocked, guardStops, dodged, counters, counterHits, attacks, taken, guarded, missed, bodyAttacks, combos, bodyLanded, lowStops, kicks: { ...kickCount }, groundKicks: { ...groundKickCount, last: lastGroundKick }, groundPunch: lastGroundPunch, knockouts, playerKnockouts }
     },
     get action() {
       return running ? { id: running.action.id, other: running.other.body.id, theyAct: running.theyAct, phase: running.at.phase, local: running.at.local } : null
