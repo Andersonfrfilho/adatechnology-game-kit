@@ -5,7 +5,7 @@ import { openPunchBench } from './helpers/punch-bench'
 
 /**
  * The mark on the screen and the blow are one choice (owner, 2026-12-23): whatever the height of the view, in both cameras and from any distance, a punch goes to the region marked when it is pressed. It goes
- * elsewhere only when it does not take that region (`pure.PUNCH_PLACES`: a hook has no chest or belly, an uppercut no chest, neck or shoulder) or, past the arm, when only another part of the body is in reach;
+ * elsewhere only when it does not take that region (`pure.PUNCH_PLACES`: a hook has no chest or belly, an uppercut no chest, neck or shoulder);
  * the mark goes on showing what is aimed at.
  */
 let bench: Awaited<ReturnType<typeof openPunchBench>>
@@ -51,7 +51,7 @@ describe('the region marked is the region struck', () => {
           const row = `${view} ${away} m, ${pitch} deg, ${strike}: marked ${shown}, struck ${struck}${shot.hit ? '' : ', missed'}, fist ${(shot.fist * 100).toFixed(1)} cm off`
           console.log(`aim mark: ${row}`)
           if (shown) seen.add(shown)
-          if (shown === null ? struck !== 'air' : struck !== `${id}:${shown}` && takes(strike, shown) && !(away === 1 && !play.fight.punch?.inReach)) wrong.push(row)
+          if (shown === null ? struck !== 'air' : struck !== `${id}:${shown}` && takes(strike, shown)) wrong.push(row)
         }
       })
     } finally {
@@ -62,4 +62,35 @@ describe('the region marked is the region struck', () => {
     expect(seen).toContain('head')
     expect([...seen].some((region) => region.startsWith('thigh') || region.startsWith('shin'))).toBe(true)
   }, 600000)
+
+  it.each(['first', 'third'] as const)('the body the last punch went to, backed out of reach, is still marked and struck at; a while later neither (%s person)', (view) => {
+    const { room, play, frames, avatar, bodyOf, placeOf, rested, standAt, punch, marked } = bench
+    const id = 'average_f'
+    // past the arm and one step, within one more
+    const far = 1.7
+    expect(play.cast(id, 'untrained')).toBe(true)
+    room.setCameraMode(view)
+    try {
+      rested(id)
+      standAt(id, far, placeOf(id, 'head'))
+      frames(5)
+      expect(marked()).toBeNull()
+      standAt(id, 0.7, placeOf(id, 'head'))
+      frames(20)
+      expect(punch(id, 'jab').hit).toBe(true)
+      for (let k = 0; k < 120 && avatar().fight.state === 'strike'; k++) frames(1)
+      standAt(id, far, placeOf(id, 'head'))
+      frames(3)
+      expect(Math.hypot(bodyOf(id).x - room.playerPosition[0], bodyOf(id).z - room.playerPosition[2])).toBeCloseTo(far, 1)
+      const shown = marked()
+      expect(shown).not.toBeNull()
+      expect(punch(id, 'punch_right').targets).toEqual([`${id}:${shown}`])
+      frames(170)
+      standAt(id, far, placeOf(id, 'head'))
+      frames(3)
+      expect(marked()).toBeNull()
+    } finally {
+      room.setCameraMode('first')
+    }
+  }, 300000)
 })
