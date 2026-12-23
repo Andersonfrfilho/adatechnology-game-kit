@@ -34,7 +34,6 @@ describe('the hips pulled back from the player by a fold', () => {
     frames(120, () => play.fight.contacts > contacts)
     frames(12)
     // the fold has the hips well behind their place
-    // the fold has the hips well behind their place
     expect(hips().z).toBeLessThan(-0.15)
     const from = hips()
     if (taker === 'bout') expect(play.toggleBout()).toBe(true)
