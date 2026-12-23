@@ -50,6 +50,8 @@ import { boundsCastAll, contactBodies, overlapShape, overlapSphere, penetration,
 import { HullSet } from './hull-cache'
 import { createRagdollCache, releaseRagdollCache } from './ragdoll-cache'
 import { makeCentredShape, makeShape } from './shapes'
+import { manifoldLayout } from './rounded-face'
+import type { ManifoldLayout } from './rounded-face'
 import { restoreState, saveState } from './state'
 import { checkVec3Layout, vec3At } from './vec3'
 import { SINGLE_THREAD } from './threading'
@@ -169,6 +171,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   stepCount = 0
   /** Bodies with rolling resistance (`BodyDesc.rolling`), by body key. */
   readonly rollers = new Map<number, Rolling>()
+  /** The lowest contact point of each rolling body in the step it was recorded, by body key (`roll` turns it about it). */
+  readonly feet = new Map<number, { y: number; rx: number; ry: number; rz: number; step: number; on: number; part: number; across: number }>()
   /** The bodies the kit asked to be swept (`BodyDesc.continuous`), by body key, and whether Jolt sweeps them now: only while they touch nothing that moves (`settleSweeps`). */
   readonly sweepers = new Map<number, boolean>()
   /** The bodies that sleep by their own rule (`BodyDesc.sleep`), by body key. */
@@ -179,6 +183,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   readonly shortestTurnStep: number
   /** Jolt's share of an overlap it pushes out in a step (`perStep`), as the world was made with it. */
   private baumgarte = 0.2
+  readonly penetrationSlop: number
+  readonly manifold: ManifoldLayout
   readonly gravity: number
 
   constructor(J: Jolt, desc: WorldDesc, threading: JoltThreading = SINGLE_THREAD, onDispose?: () => void) {
@@ -246,6 +252,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (desc.maxPushOut !== undefined) ps.mMaxPenetrationDistance = desc.maxPushOut
     this.system.SetPhysicsSettings(ps)
     this.baumgarte = ps.mBaumgarte
+    this.penetrationSlop = ps.mPenetrationSlop
+    this.manifold = manifoldLayout(J)
     this.v2 = new J.Vec3(0, 0, 0)
     this.r1 = new J.RVec3(0, 0, 0)
     this.q1 = new J.Quat(0, 0, 0, 1)
@@ -509,6 +517,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.partners.delete(id)
     this.points.delete(id)
     this.rollers.delete(id)
+    this.feet.delete(id)
     this.sweepers.delete(id)
     this.earlySleepers.delete(id)
     this.standIns.get(id)?.dispose()
@@ -1004,6 +1013,9 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
 
   /** One step of `h` with no accumulator and no clearing: the loop's (`createPhysicsLoop`) calls this once per fixed step and `clearEvents` once per frame. */
   stepFixed(h: number): void {
+    // the rolling resistance is a couple on the turning about the foot (`roll`): given before the step, from the contacts of the last one, so the step's contact carries
+    // it to the foot; given after it, the speed read at the end of the step had not caught up with the spin taken yet
+    if (this.rollers.size > 0) roll(this, h)
     this.stepCount++
     for (const standIn of this.standIns.values()) standIn.step(h)
     // which bodies are swept is settled once, for the fixed step: by step h, as without the cut (a cut step would let a body move n times faster along with
@@ -1015,9 +1027,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (n > 1) this.perStep(n)
     for (let i = 0; i < n; i++) this.iface.Step(h / n, 1)
     if (n > 1) this.perStep(1)
-    // by fixed step, not by call (the result does not depend on how the caller cuts its time), on the solver's speeds, before the rolling impulse
+    // by fixed step, not by call (the result does not depend on how the caller cuts its time), on the solver's speeds
     updateFriction(this)
-    if (this.rollers.size > 0) roll(this, h)
     if (this.earlySleepers.size > 0) sleepEarly(this, h)
     breakJoints(this, h)
     if (this.vehicles.size > 0) settleVehicles(this, h)

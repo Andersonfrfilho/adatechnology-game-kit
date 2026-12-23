@@ -4,6 +4,8 @@ import { createDestruction } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
 import { describe, expect, it } from 'vitest'
 
+import type { SeamWorld } from '@adatechnology/game-physics'
+
 import { furnitureSpec } from '../src'
 import { UNSETTLED_DEBT as KNOWN } from './helpers/broken-checks'
 import { fakeDocument } from './helpers/fake-document'
@@ -23,8 +25,18 @@ const AWAKE = 0.05
 const catalog = defaultFurnitureCatalog()
 const types = [...new Set(catalog.map((entry) => entry.type))]
 
+/**
+ * The world with the fixed bodies of each batch made in the reverse order: the same bodies, other ids and another order for the solver. What is at rest only by the
+ * phase of its swing at the moment it is looked at (a broken branch that rocked for good passed in one order and failed in the other) differs between the two.
+ */
+const reversedStatics = (world: SeamWorld): SeamWorld => {
+  const create = world.createBodies.bind(world)
+  world.createBodies = (descs) => (descs.length > 1 && descs.every((d) => d.motion === 'static') ? create([...descs].reverse()).reverse() : create(descs))
+  return world
+}
+
 /** What of the piece, every part of it broken one after the other from the floor up, still moves `SETTLED` s later: 'debris' (its fragments), 'piece' (a loose piece), or null. */
-function unsettled(type: string, calmSleep = true): string | null {
+function unsettled(type: string, { reversed = false, calmSleep = true } = {}): string | null {
   let made: ReturnType<typeof furnitureSpec>
   try {
     made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, interactives, options: { chairs: false } })
@@ -33,7 +45,7 @@ function unsettled(type: string, calmSleep = true): string | null {
   }
   const scene = new THREE.Scene()
   const world = createDestruction()
-  const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world, calmSleep })
+  const renderer = createDestructionRenderer(THREE, { physics: reversed ? reversedStatics(physicsOption()) : physicsOption(), scene, world, calmSleep })
   const id = world.add(made.spec, { id: type })
   const root = made.build(THREE)
   scene.add(root)
@@ -86,10 +98,18 @@ describe('every piece of furniture of the catalogue, broken to the end', () => {
     })
   }
 
+  // the same with the fixed bodies made in the reverse order: a piece at rest only by the phase of its swing when looked at (a broken tree's branch, resting on a
+  // corner of its foliage box, rocked for good) passed in one order and failed in the other
+  for (const type of types) {
+    it(`${type}: the same with the fixed bodies made in the reverse order`, () => {
+      expect(unsettled(type, { reversed: true })).toBe(KNOWN[type] ?? null)
+    })
+  }
+
   // the rule that puts a piece to sleep after 2 s in place (`calmSleep`) is a net, not the cure: a bed comes to rest by its model alone
   for (const type of ['single_bed', 'double_bed', 'queen_bed', 'king_bed']) {
     it(`${type}: settles with the calm rule off`, () => {
-      expect(unsettled(type, false)).toBeNull()
+      expect(unsettled(type, { calmSleep: false })).toBeNull()
     })
   }
 

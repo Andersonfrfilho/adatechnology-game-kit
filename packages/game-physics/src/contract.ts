@@ -159,6 +159,20 @@ export interface Rolling {
   readonly radius: number
   /** The body's own rolling damping (1/s, `Material.rollingDamping`): while it touches something its spin decays by exp(-(own + surface's) t). Default 0. */
   readonly damping?: number
+  /**
+   * A body of several parts that rolls only on some of them (a log with its foliage, a stool's round seat): the sub-shapes (`tag`) that are round, each a cylinder of
+   * `radius` about `axis` (body frame). The resistance then acts only through a contact on one of them, against the spin about that part's axis, with its radius: lying
+   * on its trunk a broken tree rolls on the trunk, its foliage box does not stop the trunk being round; standing on a round leg it pivots on the leg's rim, which is not rolling.
+   * Absent: the whole body is round (`radius`) and rolls on any of its contacts.
+   */
+  readonly parts?: readonly RollingPart[]
+}
+
+/** A round part of a body (`Rolling.parts`): its sub-shape tag, its radius (m) and its axis in the body's frame (a unit vector). */
+export interface RollingPart {
+  readonly tag: number
+  readonly radius: number
+  readonly axis: Vec3
 }
 
 /** An opaque handle; the adapter owns what it points to. */

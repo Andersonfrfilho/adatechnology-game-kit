@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { measureFrames } from '../../game-test-room/tests/alloc/frame-alloc'
 import { isSegmentId, skeleton as pure } from '../src/index'
+import { lineReaches, solidsOf } from './helpers/aim-clearance'
 
 /**
  * The region of the body a line of aim picks (owner, 2026-12-22: the blows go where the aim points, by region, and always land with somebody in reach). The points aimed at come from the
@@ -345,6 +346,34 @@ describe('direct', () => {
       expect(lost).toEqual([])
     }
   })
+
+  it.each(EVERY)('%s: never said of a line that passes more than 5 mm off the body, always of one 3 cm or more in it', (_name, skeleton) => {
+    const off: string[] = []
+    const lost: string[] = []
+    let touching = 0
+    for (const [posture, posed] of [['standing', standing(skeleton)], ['crouched', standing(skeleton, CROUCHED)], ['lying', lying(skeleton)]] as const) {
+      const body = posture === 'lying' ? facing(skeleton, posed, 1.4, 0, Math.PI / 2) : facing(skeleton, posed, 0.8)
+      const solids = solidsOf(skeleton, posed)
+      const eye = local(body, EYE)
+      const height = posture === 'lying' ? 0.5 : skeleton.measures.stature * (posture === 'crouched' ? 0.85 : 1.05)
+      const half = posture === 'lying' ? skeleton.measures.stature * 0.65 : 0.45
+      for (let row = 0; row <= 48; row++) for (let k = 0; k <= 48; k++) {
+        const at: Vec = [half * (k / 24 - 1), (height * row) / 48, posture === 'lying' ? 1.4 : 0.8]
+        const picked = pickOf([body], lineTo(at, { max: 3 }))!
+        const to = local(body, at)
+        const length = Math.hypot(to[0] - eye[0], to[1] - eye[1], to[2] - eye[2])
+        const dir: Vec = [(to[0] - eye[0]) / length, (to[1] - eye[1]) / length, (to[2] - eye[2]) / length]
+        const line = `${posture} ${at[0].toFixed(3)} ${at[1].toFixed(3)} ${picked.region}`
+        if (picked.direct) {
+          touching++
+          if (!lineReaches(solids, eye, dir, 0.005)) off.push(line + " m=" + ([0.01, 0.02, 0.05, 0.1].find((m) => lineReaches(solids, eye, dir, m)) ?? "far"))
+        } else if (lineReaches(solids, eye, dir, -0.03)) lost.push(line)
+      }
+    }
+    expect(touching).toBeGreaterThan(500)
+    expect(off).toEqual([])
+    expect(lost).toEqual([])
+  }, 120000)
 
   it('held on one of two bodies side by side, it still says whether the line is on the one picked', () => {
     const left = facing(MAN, standing(MAN), 0.9, -0.3)
