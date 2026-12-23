@@ -290,9 +290,10 @@ export const sphereCastAll = (w: JoltWorldHost, c: Cast & { readonly radius: num
   return out.length
 }
 
-const FIXED_ONLY: QueryFilter = { layers: FIXED_LAYERS }
+/** What stands fixed that a hull collides with (`LAYER_PAIRS`): a parked car's drawn pieces (`vehiclePiece`) let a hull through. */
+const FIXED_TO_HULL: QueryFilter = { layers: FIXED_LAYERS.filter((fixed) => LAYER_PAIRS.some(([a, b]) => (a === fixed && b === 'vehicle') || (a === 'vehicle' && b === fixed))) }
 
-/** Casts a body's own shape from `lift` over where it stands by (dx, dy, dz) against what stands fixed, each hit handed to `onHit`. */
+/** Casts a body's own shape from `lift` over where it stands by (dx, dy, dz) against what stands fixed that a hull collides with, each hit handed to `onHit`. */
 export const castAgainstFixed = (w: JoltWorldHost, e: BodyEntry, lift: number, dx: number, dy: number, dz: number, onHit: (hit: JoltNS.ShapeCastResult) => void): void => {
   const J = w.J
   w.v1.Set(dx, dy, dz)
@@ -306,7 +307,7 @@ export const castAgainstFixed = (w: JoltWorldHost, e: BodyEntry, lift: number, d
   w.r1.Set(0, 0, 0)
   w.onCast = onHit
   try {
-    w.system.GetNarrowPhaseQuery().CastShape(cast, w.castSettings, w.r1, w.castCollector, w.bpFilter, filterFor(w, FIXED_ONLY), w.bodyFilter, w.shapeFilter)
+    w.system.GetNarrowPhaseQuery().CastShape(cast, w.castSettings, w.r1, w.castCollector, w.bpFilter, filterFor(w, FIXED_TO_HULL), w.bodyFilter, w.shapeFilter)
   } finally {
     w.onCast = NO_HIT
     J.destroy(cast)

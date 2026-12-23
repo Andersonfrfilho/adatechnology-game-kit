@@ -203,14 +203,19 @@ const headOn = (hit: JoltNS.ShapeCastResult): void => {
  * shorter than `shortest` (s). Jolt meets a contact 2 cm ahead at most and sweeps a body only past 0.75 of its inner radius (half a metre for a car), so a car at 19 m/s
  * went from 5 cm before a wall to 11 cm in it, or stopped at its face, by where its last step began. Only the hulls faster than that, and only the step of the crash is cut.
  * Looked for from `CRASH_DEPTH` over where the hull stands: the edges of the ground's tiles it drives over are no wall.
+ * Walks the awake bodies and asks `hulls` which are hulls: a parked car asleep is not looked at.
  */
-export const crashSteps = (w: JoltWorldHost, hulls: Iterable<number>, h: number, shortest: number): number => {
+export const crashSteps = (w: JoltWorldHost, hulls: { has(key: number): boolean }, h: number, shortest: number): number => {
   const most = Math.max(1, Math.floor(h / shortest + 1e-9))
   if (most <= 1) return 1
+  const ids = w.activeIds
+  w.system.GetActiveBodies(w.J.EBodyType_RigidBody, ids)
   let need = 1
-  for (const key of hulls) {
+  for (let i = 0, n = ids.size(); i < n; i++) {
+    const key = ids.at(i).GetIndexAndSequenceNumber()
+    if (!hulls.has(key)) continue
     const e = w.bodies.get(key)
-    if (!e || e.invMass === 0 || !e.body.IsActive()) continue
+    if (!e || e.invMass === 0) continue
     const heap = w.J.HEAPF32
     const p = vec3At(w.J, e.body.GetLinearVelocity())
     const vx = heap[p] as number, vy = heap[p + 1] as number, vz = heap[p + 2] as number
