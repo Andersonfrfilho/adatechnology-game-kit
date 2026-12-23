@@ -7,6 +7,8 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 
 /** A target this far to a side of the body's front is struck without turning to it, degrees: the shoulders do it. */
 const FACED = 12
+/** The same of a punch thrown standing: the arm goes that far across the chest by itself (`STRIKE_AIM_CONE_ACROSS` is 45). */
+const FACED_STANDING = 25
 /** The share of the way to the contact the turn takes, and the seconds it takes to turn back. */
 const TURN_SHARE = 0.6
 const TURN_BACK = 0.35
@@ -29,6 +31,8 @@ export type FistStoop = {
   shortOf(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>): number
   /** A punch begins at `target` (the body's frame as the room has it turned), `contactIn` seconds of its clip from its contact and `recoverIn` from there to its end. */
   begin(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number): void
+  /** A punch thrown standing begins at `target`: the body only turns to it, when it is well to a side. */
+  face(target: ArrayLike<number>, contactIn: number): void
   /** The punch was cut short, or the next one stands: the body comes up from where it is. */
   release(): void
   /** The body fell or left the floor: nothing of the stoop is left. */
@@ -57,9 +61,9 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
   }
   const faced = new Float64Array(3)
   /** The turn that leaves `target` in front, radians (positive to the left, as the root's yaw), and `target` in the frame turned by it, into `faced`. */
-  const faceOf = (target: ArrayLike<number>): number => {
+  const faceOf = (target: ArrayLike<number>, within = FACED): number => {
     const beside = Math.atan2(target[0]!, target[2]!)
-    const free = (FACED * Math.PI) / 180
+    const free = (within * Math.PI) / 180
     const angle = Math.sign(beside) * Math.max(0, Math.abs(beside) - free)
     const c = Math.cos(angle), s = Math.sin(angle)
     faced[0] = target[0]! * c - target[2]! * s
@@ -100,6 +104,11 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       rate = contactIn / seconds
       turnToward(angle, seconds * TURN_SHARE)
       turnBackIn = seconds
+    },
+    face(target, contactIn) {
+      release()
+      turnToward(faceOf(target, FACED_STANDING), contactIn * TURN_SHARE)
+      turnBackIn = contactIn
     },
     release,
     drop() {

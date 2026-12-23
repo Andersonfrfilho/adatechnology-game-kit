@@ -221,7 +221,7 @@ export type AvatarStumbleSource = (pose: Float64Array, dt: number) => { readonly
 /** Where a strike's knuckles go, in the world (x, y, z into `out`), asked every frame from the strike's start to its end; false when there is nothing there any more (the strike then plays as its clip). */
 export type StrikeAim = {
   (out: Float64Array): boolean
-  /** The body goes down for it (`createFistStoop`): the point is under what the fist takes standing. */
+  /** A punch the body turns to (`createFistStoop`): true when it also goes down for it, the point under what the fist takes standing. Left out, the body stays as it is. */
   readonly stoops?: boolean
 }
 /** What a strike is thrown at, picked at its start from its id and its hand (a kick: its leg): null throws it in the air. */
@@ -737,9 +737,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (aim && !aim.kick) arms[aim.hand]?.reset()
       const contactPose = id !== null && fist && point?.stoops ? fight.contactPoseOf(id) : null
       const began = fight.timeline
-      if (fist && contactPose && began && point!(aimPoint)) {
+      if (fist && began && point?.stoops !== undefined && point(aimPoint)) {
         aimToLocal(mannequin.root.rotation.y - stoopOf().turned)
-        stoopOf().begin(fist, contactPose, aimLocal, began.times.contact - began.times.start - began.time, began.times.end - began.times.contact)
+        const contactIn = began.times.contact - began.times.start - began.time
+        if (contactPose) stoopOf().begin(fist, contactPose, aimLocal, contactIn, began.times.end - began.times.contact)
+        else stoopOf().face(aimLocal, contactIn)
       } else stoop?.release()
     }
     const timeline = fight.timeline
@@ -982,7 +984,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // the legs are the gait's while the body walks, and the crouch's while it is crouched: a guard held (a click arms it) keeps the arms and the trunk, not the legs that were asked to bend
       // a punch that takes the body down waits for it, turned to what it is thrown at
       const waits = stoop?.active && fight.timeline && fight.timeline.time < fight.timeline.times.contact - fight.timeline.times.start ? stoop.rate : 1
-      if (stoop?.active) root.rotation.y += stoop.turn(dt)
+      if (stoop) root.rotation.y += stoop.turn(dt)
       fight.step(dt * waits, (choice.id !== 'idle' && choice.id !== 'crouch_idle') || state.crouch)
       if (fight.weight > 0 && choice.id !== 'prone') {
         const weight = fight.weight

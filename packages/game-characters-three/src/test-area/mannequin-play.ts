@@ -3193,7 +3193,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const strikeAimOf = (id: string, hand: 'L' | 'R'): StrikeAim | null => {
     playerStrike = pressedStrike
     const point = blowAimOf(id, hand, false, playerStrike)
-    return point && stoops(playerStrike?.lock ?? null) ? Object.assign(point, { stoops: true }) : point
+    const lock = playerStrike?.lock ?? null
+    return point && lock ? Object.assign(point, { stoops: stoops(lock) }) : point
   }
   /**
    * How far short of the point strike `id` aims at the player's knuckles stop (metres, 0 when they reach it; no end to it with the point out of the player's front): the arm's reach from the shoulder as the
