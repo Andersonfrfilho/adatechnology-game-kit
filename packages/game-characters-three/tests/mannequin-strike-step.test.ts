@@ -286,7 +286,7 @@ describe('what stops the step', () => {
   }, 300000)
 
   // KNOWN LIMIT: 60 degrees at 0.5 m is left out: turned 12 frames before the press the cross stops 3.2 cm off the skin (the other moments 1.6 to 3.0)
-  it.each([[45, 0.5], [45, 0.7], [60, 0.7]] as const)('in the third person, the view turned %i degrees off a body at %f m, at any moment about the press: the punch still lands on the skin', (degrees, away) => {
+  it.each([[45, 0.5], [45, 0.7], [60, 0.7], [-45, 0.5], [-45, 0.7]] as const)('in the third person, the view turned %i degrees off a body at %f m, at any moment about the press: the punch still lands on the skin', (degrees, away) => {
     const { play, room, frames, standAt, placeOf, rested, bodyOf, avatar } = bench
     const wrong: string[] = []
     try {
