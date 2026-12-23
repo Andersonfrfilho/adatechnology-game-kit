@@ -41,6 +41,8 @@ export type FistStoop = {
   turn(dt: number, yaw: number): number
   /** The radians it is turned from the room's yaw now. */
   readonly turned: number
+  /** The radians the turn still has to go, to the target or back. */
+  readonly turnLeft: number
   /** Lays the body going down on `pose`, `target` as it is now (null: the punch is over); the punch's fist with the body down (`FightArms.aim`), null when it is over. */
   lay(pose: Float64Array, stand: boolean | 'airborne', target: ArrayLike<number> | null, dt: number): pure.StrikeFist | null
   /** How fast the punch's clip runs until its contact (1 its own time): it waits for the body. */
@@ -161,6 +163,9 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     },
     get turned() {
       return turnNow
+    },
+    get turnLeft() {
+      return turnTo - turnNow
     },
     get rate() {
       return rate

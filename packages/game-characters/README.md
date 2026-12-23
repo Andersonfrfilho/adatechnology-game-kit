@@ -124,6 +124,21 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `groundKickRegionOf(eye, look, points)` the one under the look, `groundKickAimOf(kind, region, top, way)` where the foot goes (the stomp on the top, the low kick on the near side: it stops
   on the body, never in it), and `layGroundKickReaction(skeleton, pose, region, side, groundKickReactionWeightOf(t))` the body curling up (the ribs) or turning its head away (the head).
   Tests: `tests/ground-kick.test.ts`.
+- The step a body takes with a blow so that it lands (`skeleton/strike-step.ts`; owner, 2026-12-22: with somebody in reach a blow always lands). It knows no fist, kick, weapon or room: the reach comes in
+  as a number. `strikeStepOf(from, reach, target)` is how far the shoulder or the hip still has to go; `createStrikeStep` shares that out up to the contact, read again every frame, never past `STRIKE_STEP.max`
+  (0.35 m); `createStepFeet` keeps each foot where it stands until it steps, one at a time, and lowers the pelvis for the open legs. The caller moves the body by its own rules and tells what stopped it.
+
+  ```ts
+  const step = skeleton.createStrikeStep(), feet = skeleton.createStepFeet(body)
+  step.begin(0.35)                                                          // the longest step of this blow
+  feet.begin(drawn, frame, way)                                             // the feet as drawn last; the unit way over the floor
+  // every frame until the contact, `arm + blade` for a weapon
+  const left = skeleton.strikeStepOf(shoulder, arm + blade, target)
+  const go = step.advance(left, elapsed / (contact - skeleton.STRIKE_STEP.ready), dt)
+  step.stopped(go - move(way, go))                                          // walls, other bodies
+  feet.lay(pose, true, frame, frameAhead(left), contactIn, dt)              // before the arm's own aiming
+  ```
+
 - The region under the aim (`skeleton/aim-region.ts`, owner 2026-12-22: the blows go where the aim points, "por região", and always land with somebody in reach). `createRegionAim()` keeps
   the body and the region picked (one per who strikes; `reset()` forgets them); `pick(bodies, line)` gives the body, the region, its `SegmentId`, whether the line itself meets the body on a region taken
   and in reach (`direct`: a fist acts either way, a weapon may choose to miss), the contact on the skin (the middle of the region on the side facing the blow, not the spot under the aim) and its normal, world; null only

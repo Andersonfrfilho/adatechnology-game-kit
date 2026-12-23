@@ -263,7 +263,7 @@ const SWIVEL_PASSES = 8
 type Leg = { readonly hip: number; readonly knee: number; readonly ankle: number; readonly toes: number }
 
 /** The legs of a body solved in closed form under a pelvis put elsewhere, each foot kept on its ball where `base` has it: the heel comes up only as far as the ankle's range asks. */
-const createPlantedLegs = (skeleton: Skeleton) => {
+export const createPlantedLegs = (skeleton: Skeleton) => {
   const { slot, axis, min, max, offset } = skeleton
   const legs: readonly Leg[] = SIDES.map((side) => ({ hip: skeleton.index.get(`hip${side}`)!, knee: skeleton.index.get(`knee${side}`)!, ankle: skeleton.index.get(`ankle${side}`)!, toes: skeleton.index.get(`toes${side}`)! }))
   const foot = new Float64Array(4)

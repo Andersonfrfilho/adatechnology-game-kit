@@ -34,6 +34,8 @@ export { CLOSE_STRIKE_DEFAULTS, createArmClearance, createFightArms, shortForceO
 export type { ArmClearance, ClearanceBody, CloseStrikeConfig, FightArms, StrikeFist } from './strike-close'
 export { createStrikeStoop, stoopDepthOf, stoopSecondsOf } from './strike-stoop'
 export type { StoopPlan, StoopRequest, StrikeStoop } from './strike-stoop'
+export { STRIKE_STEP, createStepFeet, createStrikeStep, strikeStepOf } from './strike-step'
+export type { StepFeet, StepFrame, StrikeStep } from './strike-step'
 export { ALL_KICK_KINDS, GROUND_KICK_KINDS, KICK_CLIPS, KICK_KINDS, KICK_MEASURED, KICK_PLAN, carriedPointOf, isKickClip, kickAnimationOf, kickClipId, kickDurationOf, kickGuardPoseOf, kickKeysOf, kickKeysReady, kickLegOf,
   kickOfClip, kickPointOf, seedKickKeys, solveKickKeys } from './kicks'
 export type { KickKind, KickLimb } from './kicks'
