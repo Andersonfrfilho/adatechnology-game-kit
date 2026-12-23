@@ -88,6 +88,8 @@ export type DownState = {
   rise?: pure.RiseMotion
   /** The fall's request with its handedness, while it was made firm because its one-leg rises were not there (`fallReadinessOf`): its rise's form is chosen at the rise (`riseAtLastOf`). */
   pending?: pure.FallRequest
+  /** The fall was joined on its way by a body that was getting up (`pure.fallAgainOf`). */
+  readonly again?: pure.FallAgain
 }
 
 /**

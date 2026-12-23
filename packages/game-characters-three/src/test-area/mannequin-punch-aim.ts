@@ -1,13 +1,15 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { FightZone } from '@adatechnology/game-player'
 
+import { isLow } from './mannequin-hit-rising'
+
 /**
  * Where the player's punches go (owner, 2026-12-22: "é por região mesmo"; with somebody in reach a blow always lands): when a punch is thrown, the aim picks the body and the region of it
  * (`pure.createRegionAim`) among those the punch takes (`pure.punchRegionsOf`), and both are kept until the punch ends; the point on the region follows the body.
  */
 
 /** A body as the aim needs it: its object is kept from frame to frame, `place` is where it stands now. */
-type Standing = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly place: { readonly x: number; readonly z: number; readonly yaw: number }; readonly npc?: { readonly down: object | null } | null }
+type Standing = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly place: { readonly x: number; readonly z: number; readonly yaw: number }; readonly npc?: { readonly down: { readonly phase: string } | null } | null }
 type Frame = { x: number; y: number; z: number; yaw: number }
 
 /** How far to each side of the player's front a punch finds a body, degrees; at the contact the point may have gone `PUNCH_DRIFT` further. */
@@ -22,8 +24,8 @@ const REACH_SPARE = 0.02
 const STOOP_REACH = 0.3
 /** Nearer than this along the floor a region of a body lying is under the fist whichever way the player faces, metres. */
 const UNDER_ARM = 0.25
-/** A body on the floor (falling, lying or getting up) is punched where it lies bare (`pure.createGroundPunchAim`), whatever punch is thrown. */
-const isDown = (body: Standing): boolean => !!body.npc?.down
+/** A body on the floor (falling, lying or still low as it gets up: `isLow`) is punched where it lies bare (`pure.createGroundPunchAim`), whatever punch is thrown. */
+const isDown = (body: Standing): boolean => isLow(body)
 
 /** The vitals' zone of a punch to `region`: the chest counts as the ribs (the same cage), a shoulder or an upper arm as a limb (the thigh's numbers). */
 export const punchZoneOf = (region: pure.AimRegion): FightZone => {

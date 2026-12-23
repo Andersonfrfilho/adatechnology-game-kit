@@ -26,8 +26,9 @@ import type { Slip, SlipLayer } from './mannequin-slip'
 import type { BoutBody, BoutView, MannequinBout } from './mannequin-bout'
 import { createVitalsHud } from './mannequin-vitals-hud'
 import type { AimReadout, ShownMark } from './mannequin-aim-readout'
-import { groundKickAimWorldOf, groundKickChoiceOf, groundKickResultOf, groundPunchResultOf, lyingOf, stepGroundKicked } from './mannequin-ground-kick'
+import { groundKickAimWorldOf, groundKickChoiceOf, groundKickResultOf, groundKickedOf, groundPunchResultOf, stepGroundKicked } from './mannequin-ground-kick'
 import type { GroundKicked, GroundPunchLanded } from './mannequin-ground-kick'
+import { createRisingAim, downedOf, fellAgainOf, isLow, isNearlyUp, isRising, stompedOf, stoodOf } from './mannequin-hit-rising'
 import { createRoomBumper } from './mannequin-room-bump'
 import type { VitalsCard, VitalsHud } from './mannequin-vitals-hud'
 import type { MannequinBody } from './mannequin-bodies'
@@ -510,6 +511,16 @@ const KICK_TOLERANCE = 0.06
 const KICK_REACH_EXTRA = 0.3
 const PUSH_SECONDS = 0.25
 const DOWN_BLEND = 0.08
+/** Seconds a body struck as it finished getting up reads no blow, and the height the player's kicks and its shove start from (metres). Chosen. */
+const CAUGHT_FOR = 0.8
+const KICK_FROM = 0.9
+const SHOVE_FROM = 1.3
+/** CHOSEN: how much farther (metres) than where a body getting up is as a punch is pressed the fist has to get: it goes on moving until the contact. */
+const SPARE = [0.14] as const
+const STILL = [0] as const
+const RISING_SLACKS = [...SPARE, ...STILL] as const
+/** CHOSEN: how much of its recoil (seconds of it) a body struck as it gets up shows in the frame of the contact. */
+const RECOIL_SHOWN = 1 / 240
 const KICK_EVERY = 3
 /** The steps a body meets a kick with: one back (centimetres, `step:`), and out to a side (`aside:`). */
 const KICK_BACK_STEP = 30
@@ -692,6 +703,8 @@ type Npc = {
   /** The rate it falls at (`pure.fallRateOf`), once its ground clips are there (0 before); and whether they were asked for. */
   fallRate: number
   fallAsked: boolean
+  /** Until when (seconds on the mode's clock) a body struck as it finished getting up reads no blow. */
+  caughtUntil: number
   /** Its vitals in a fight, and the way the knockout blow threw it (its own frame) while its fall waits for its clips. */
   readonly vitals: FightVitals
   knockedWay: readonly [number, number] | null
@@ -824,6 +837,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let playerKickStarted = -1
   /** The player's kick at a body on the floor playing (`mannequin-ground-kick.ts`), its counts and the last one landed. */
   let groundKick: { readonly id: string; readonly other: Other; readonly region: pure.GroundKickRegion; readonly kind: 'low' | 'stomp' } | null = null
+  /** The player's kick on its way to a body still low as it gets up, and the region of it the foot goes at. */
+  let risingKick: { readonly id: string; readonly other: Other; readonly region: pure.AimRegion } | null = null
+  const risingAim = createRisingAim()
   const groundKickCount = { thrown: 0, landed: 0, missed: 0, unconscious: 0 }
   let lastGroundKick: GroundKickLanded | null = null
   let lastGroundPunch: GroundPunchLanded | null = null
@@ -985,6 +1001,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     down: null,
     fallRate: 0,
     fallAsked: false,
+    caughtUntil: 0,
     vitals: createFightVitals(),
     knockedWay: null,
     kick: null,
@@ -1011,7 +1028,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The bodies standing near the player, as its arms keep out of them; none while a staged action has both bodies. */
   const armsAround = createArmsAround(playerPlace, (visit) => {
     if (running) return
-    for (const other of others) if (!other.npc?.down) visit(other, !other.npc?.attack)
+    for (const other of others) if (!other.npc?.down || isNearlyUp(other)) visit(other, !other.npc?.attack)
     for (const other of pair?.bodies ?? []) visit(other)
   })
   const walkOf = (other: Other): NonNullable<Other['walk']> => {
@@ -1452,11 +1469,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The body the player's shove goes to: the nearest standing one its palms get to, a step in included. */
   const shoveTarget = (): Other | null => {
     const palms = avatar?.fight.fistOf(SHOVE_STRIKE)?.knuckle[2] ?? 0
-    return reachBodyOf(others.filter((other) => other.npc && !other.npc.down), Math.max(SHOVE_REACH, palms + reachExtra(0)), (SHOVE_CONE * Math.PI) / 180)
+    return reachBodyOf(others.filter((other) => other.npc && (!other.npc.down || isRising(other))), Math.max(SHOVE_REACH, palms + reachExtra(0)), (SHOVE_CONE * Math.PI) / 180)
   }
   /** The body of `bodies` a blow of the player goes to (`reachIndexOf`): the nearest in front, else the one in reach nearest to the way it looks. */
   const reachBodyOf = <T extends Other>(bodies: readonly T[], reach: number, angle: number): T | null =>
-    bodies[reachIndexOf(playerPlace(), bodies.map((other) => other.place), reach, angle, options.aimRound)] ?? null
+    bodies[reachIndexOf(playerPlace(), bodies.map((other) => (isRising(other) ? drawnPlaceOf(other) : other.place)), reach, angle, options.aimRound)] ?? null
   /** The body a kick of the player reaches now (`reachBodyOf`, the kick's reach plus `KICK_REACH_EXTRA`); the pair's bodies count. */
   const kickTargetFor = (id: string): Other | null => {
     if (!avatar) return null
@@ -1486,7 +1503,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const leg = pure.kickLegOf(lead ? 'lead' : 'rear', playerLead)
     // near a body on the floor the kick goes down at it: the stomp or the low kick, at the head or the ribs under the look
     if (kind !== 'sweep') {
-      const lying = others.map(lyingOf)
+      const lying = others.map(stompedOf)
       const choice = groundKickChoiceOf({ ...playerPlace(), eye: playerEyeY, pitch: options.host()?.player().pitch ?? 0 }, lying)
       const ground = choice ? pure.kickClipId(choice.kind, leg, playerLead) : null
       if (choice && ground && pure.kickKeysReady(me.skeleton, ground)) {
@@ -1497,6 +1514,15 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     const id = pure.kickClipId(kind, leg, playerLead)
     if (!pure.kickKeysReady(me.skeleton, id)) return false
+    // a body still low as it gets up: the kick asked for, or the one down at the floor when its foot gets there and the other's does not
+    const at = kickTargetFor(id)
+    if (at && isRising(at) && isLow(at)) {
+      const down = kind === 'sweep' ? [] : (['low', 'stomp'] as const).map((low) => pure.kickClipId(low, leg, playerLead)).filter((low) => pure.kickKeysReady(me.skeleton, low))
+      risingKick = risingKickAt(me, at, [id, ...down])
+      if (me.strike(risingKick.id) !== null) return true
+      risingKick = null
+      return false
+    }
     return me.strike(id) !== null
   }
   /** The seconds kick `id` waits for the body to step in to who it goes at (`kickStepSecondsOf`), read from the two bodies' places: 0 with nobody in reach or near enough. */
@@ -1510,6 +1536,26 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const frontOn = (me: MannequinAvatar, other: Other): number => {
     const to = bearingTo(playerPlace(), other.place)
     return Math.abs(yawDelta(me.root.rotation.y, to)) > HIT_ANGLE ? to : me.root.rotation.y
+  }
+  /** The kick of the player (one of `ids`, the one asked for first) at `other`, still low as it gets up, and the region it goes at (`createRisingAim`). */
+  const risingKickAt = (me: MannequinAvatar, other: Other, ids: readonly string[]): NonNullable<typeof risingKick> => {
+    markNow()
+    const { x, z } = playerPlace()
+    const feet = ids.map((id) => ({ id, point: me.fight.footOf(id)!.point }))
+    const reach = kickReachOf(me.fight, ids[0]!) + strideMax()
+    return { ...risingAim.kickOf(other, { eye: AIM_EYE, look: AIM_LOOK, from: [x, KICK_FROM, z], reach }, feet, strideMax(), pure.kickOfClip(ids[0]!)?.kind === 'sweep'), other }
+  }
+  /** The region of `other`, still low as it gets up, that a blow of the player from `height` over its place goes at: a bare one under the look within `reach` (`createRisingAim`). */
+  const risingRegionOf = (other: Other, height: number, reach: number, takes: (region: pure.AimRegion) => boolean = () => true): pure.AimRegion => {
+    // (the line of the look: `AIM_EYE`, `AIM_LOOK`)
+    markNow()
+    const { x, z } = playerPlace()
+    return risingAim.regionOf(other, { eye: AIM_EYE, look: AIM_LOOK, from: [x, height, z], reach }, takes)
+  }
+  /** The skin of `region` of a body getting up, toward the player at `height`, `off` metres out of it: world, into `out`. */
+  const risingPointOf = (other: Other, region: pure.AimRegion, height: number, off: number, out: Float64Array): void => {
+    const { x, z } = playerPlace()
+    risingAim.pointOf(other, region, [x, height, z], off, out)
   }
   /**
    * The player's kick `id` was thrown, `toContact` seconds from its contact: it goes for the trunk (the ribs with the roundhouse, the thigh looking down, the loaded foot with the sweep) of the body in
@@ -1525,6 +1571,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!me || !thrown) return
     const pitch = ((options.host()?.player().pitch ?? 0) * 180) / Math.PI
     const other = kickTargetFor(id)
+    if (other && isNearlyUp(other)) standUp(other)
+    else if (other && isRising(other)) {
+      if (risingKick?.id !== id) risingKick = risingKickAt(me, other, [id])
+      kickCount.thrown++
+      return
+    }
     // the thigh when the player looks at the body under its hips (`kickLooksLow`)
     const hip = other ? other.skeleton.reference[other.skeleton.index.get('hipL')! * 3 + 1]! : 0
     const target = pure.kickTargetOf(thrown.kind, other !== null && pure.kickLooksLow(playerEyeY, pitch, distanceOf(other), hip))
@@ -1539,7 +1591,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (seen) npc.engagedUntil = clock + ENGAGED_FOR
     const armed = npc.armed > 0.85
     const reaction = pure.interaction.duelReactionOf(skillOf(npc.casting.temperament)) + (armed ? 0 : UNARMED_EXTRA)
-    const busy = npc.attack !== null || npc.kick !== null || npc.down !== null || npc.kicked !== null
+    const busy = clock < npc.caughtUntil || npc.attack !== null || npc.kick !== null || npc.down !== null || npc.kicked !== null
     // it reads the kick and answers it by what it is (`pure.kickDefenceOf`); chance is only its failing (its skill's error and reaction time, `pure.DEFENCE_READING`)
     // an untrained body (hands down, no guard to raise: `defenceOf` takes every punch too) takes every kick the same: `DEFENCE_READING.untrained` is the reading of the defensive one (its skill), not a licence for the untrained to read kicks it does not read punches
     let defence: pure.KickDefence = !seen || busy || npc.casting.temperament === 'untrained' ? 'take' : pure.kickDefenceOf(thrown.kind, target, roll(), { ...pure.defenceReadingOf(skillOf(npc.casting.temperament)), reaction }, toContact)
@@ -1563,6 +1615,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (groundKick?.id === id) {
       groundKickHit(groundKick)
       groundKick = null
+      return
+    }
+    if (risingKick?.id === id) {
+      risingKickHit(risingKick)
+      risingKick = null
       return
     }
     const me = avatar
@@ -1610,14 +1667,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const npc = kick.other.npc
     const short = me?.aimed?.id === kick.id ? me.aimed.shortBy : 0
     const player = playerPlace()
-    const result = !me || !npc ? null : groundKickResultOf({ vitals: npc.vitals, region: kick.region, force: forceOf(kick.id), lying: lyingOf(kick.other), short, tolerance: KICK_TOLERANCE, x: player.x, z: player.z })
+    const result = !me || !npc ? null : groundKickResultOf({ vitals: npc.vitals, region: kick.region, force: forceOf(kick.id), lying: downedOf(kick.other), short, tolerance: KICK_TOLERANCE, x: player.x, z: player.z })
     if (!npc || result?.outcome !== 'taken') {
       groundKickCount.missed++
       return
     }
     fightAt = clock
     blows.landed(kick.id, kick.region === 'head' ? 'head' : 'body', strikingPointOf(kick.id, kick.other), forceOf(kick.id), { from: 'player' })
-    npc.groundKicked = result.kicked
+    downAgain(kick.other, npc, result.knockout || result.unconscious ? 'knockout' : 'shove', result.kicked)
     if (result.unconscious) groundKickCount.unconscious++
     else groundKickCount.landed++
     if (result.knockout && npc.down) {
@@ -1626,6 +1683,33 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       npc.down = { ...npc.down, plan: { ...npc.down.plan, request: { ...npc.down.plan.request, cause: 'knockout' } } }
     }
     lastGroundKick = { kind: kick.kind, region: kick.region, short, damage: result.damage, body: kick.other.body.id }
+  }
+  /** The player's kick at a body getting up at its contact: still low it takes it as a punch there (`groundPunched`) and goes back down, a sweep taking its legs; nearly up by then, as on its feet. */
+  const risingKickHit = ({ id, other, region }: NonNullable<typeof risingKick>): void => {
+    const me = avatar
+    const thrown = pure.kickOfClip(id)
+    if (!me || !thrown || !other.npc) return
+    if ((me.aimed?.id === id ? me.aimed.shortBy : Infinity) > KICK_TOLERANCE) {
+      kickCount.missed++
+      return
+    }
+    hits++
+    lastHit = nameOf(other.body)
+    if (isLow(other)) {
+      kickCount.landed++
+      landed++
+      groundPunched(other, id, region, punchZoneOf(region), thrown.kind === 'sweep' ? 'sweep' : 'shove')
+      return
+    }
+    if (isRising(other)) standUp(other)
+    const target = pure.kickTargetOf(thrown.kind, false)
+    npcTakes(other, zoneOfKick(target), id, false, thrown.side)
+    if (other.npc.down || other.npc.knockedWay) {
+      kickCount.landed++
+      landed++
+      return
+    }
+    kickTaken(other, { id, kind: thrown.kind, leg: thrown.side, target, n: ++playerStrikes, other, side: facingSideOf(frontOn(me, other), thrown.side, other.place.yaw) })
   }
   /** A kick landed on `other`: pushed back and folded, bent over the ribs, the leg giving; a sweep trips it, or it falls to the floor and gets up (`pure.sweepOutcomeOf`). */
   const kickTaken = (other: Other, thrown: NonNullable<typeof playerKick>): void => {
@@ -1745,6 +1829,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     else {
       pure.poseSkeleton(other.skeleton, other.shown, other.posed, false)
       pure.ground.placeGroundFrame(pure.ground.groundOf(other.skeleton).volume, at.animation, at.t, other.posed)
+      if (down.again && down.phase !== 'rise') down.again.keep(down.phase === 'fall' ? down.t : down.again.motion.duration + down.t, other.posed)
     }
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
@@ -1758,6 +1843,50 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const c = Math.cos(other.place.yaw)
     const s = Math.sin(other.place.yaw)
     return { x: other.place.x + x * c + z * s, z: other.place.z - x * s + z * c }
+  }
+  /** A body struck low as it gets up goes back down from the pose it has, by the fall of `cause` thrown away from the player (`fellAgainOf`); `kicked`: the reaction laid over it. Any other body on the floor only takes the reaction. */
+  const downAgain = (other: Other, npc: Npc, cause: pure.FallCause, kicked: GroundKicked | null): void => {
+    const again = isRising(other) && npc.down
+      ? fellAgainOf(other, {
+          down: npc.down,
+          cause,
+          away: wayOf(playerPlace(), drawnPlaceOf(other)),
+          handedness: npcHandOf(npc),
+          least: DOWN_BLEND,
+          requestOf: (request) => npcFallOf(npc, request),
+          seedOf: (request) => seedOf(other.body.id, request),
+          clipOf: downClipOf,
+        })
+      : null
+    if (!again) {
+      if (kicked) npc.groundKicked = kicked
+      return
+    }
+    other.place = again.place
+    npc.down = again.down
+    // what was left of the last reaction is in the pose it goes down from
+    npc.groundKicked = null
+    poseDown(other, npc, npc.down, 0)
+    const { x, z } = playerPlace()
+    // whatever struck it, it curls up over the way down; only begun in the frame of the contact, the skin still on the fist
+    npc.groundKicked = { ...groundKickedOf(kicked?.region ?? 'ribs', { ...other, ...other.place }, x, z), pushed: kicked ? kicked.pushed ?? 1 : 0, t: RECOIL_SHOWN - 1 / 60 }
+  }
+  /** A body nearly up is on its feet from now on, where it is drawn: struck, it answers as any body standing, but does not read this blow. */
+  const standUp = (other: Other): void => {
+    const npc = other.npc
+    if (!npc?.down) return
+    const { place, pose } = stoodOf(other)
+    if (npc.down.plan.request.cause === 'knockout' || npc.vitals.state.knockedOut) npc.vitals.wake()
+    npc.down = null
+    npc.groundKicked = null
+    npc.wary = WARY_FOR
+    npc.caughtUntil = clock + CAUGHT_FOR
+    other.place = place
+    other.shown.set(pose)
+    // the pose it has goes into the one of its feet
+    other.carry.lay(pose, 1)
+    other.carry.begin()
+    pure.poseSkeleton(other.skeleton, other.shown, other.posed)
   }
   /** The player over a body that gets up steps back, at `ROOM_TO_RISE`, until there is the separation between them (or a wall stops it): nobody gets up through anybody. */
   const giveRoomToRise = (other: Other, dt: number): void => {
@@ -1773,6 +1902,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** One frame of a body down: it falls (fast: the plan's `rate`), lies the plan's `lie` s, gets up; on its feet it stands where the getting up left it, wary. */
   const stepDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>, dt: number): void => {
+    const lay = down.phase === 'lie' && down.again ? drawnPlaceOf(other) : null
     if (advanceDown(other.skeleton, down, dt)) {
       const up = downClipOf(other.skeleton, down.plan.up)
       // where the getting up left the pelvis (the body's frame): the body stands there now, at rest
@@ -1788,6 +1918,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       npc.wary = WARY_FOR
       npc.armedUntil = clock + 3
       keepApart(other)
+    } else if (lay && down.phase === 'rise') {
+      // gone back down as it got up: it rises from where it lies, wherever the clip of the rise begins
+      poseDown(other, npc, down, 0)
+      const now = drawnPlaceOf(other)
+      other.place = { ...other.place, x: other.place.x + lay.x - now.x, z: other.place.z + lay.z - now.z }
     }
   }
   /** The kick a fighter throws first: its rear leg's front kick or roundhouse (turn about), when its clip is there and the player's trunk is in its reach (`KICK_FAR`, `KICK_NEAR`). */
@@ -2376,13 +2511,19 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const shove = playerShove
     playerShove = null
     if (!shove || !avatar) return
-    const bodies = others.filter((other) => other.npc && !other.npc.down)
+    const bodies = others.filter((other) => other.npc && (!other.npc.down || isRising(other)))
     const found = reachBodyOf(bodies, SHOVE_REACH, (SHOVE_CONE * Math.PI) / 180)
     if (strikeStreet(SHOVE_STRIKE, SHOVE_REACH, (SHOVE_CONE * Math.PI) / 180, shoveBlowOf(shove.impulse), found ? distanceOf(found) : Infinity, () => shoveCount.landed++)) return
     if (!found?.npc) return
     shoveCount.landed++
     lastHit = nameOf(found.body)
     blows.landed(SHOVE_STRIKE, 'body', strikingPointOf(SHOVE_STRIKE, found), forceOf(SHOVE_STRIKE), { from: 'player' })
+    if (isNearlyUp(found)) standUp(found)
+    if (isRising(found)) {
+      shoveCount.felled++
+      downAgain(found, found.npc, 'shove', null)
+      return
+    }
     shoveNpc(found, found.npc, wayOf(playerPlace(), found.place), shove.impulse)
   }
   const shove = (shoveOptions: { readonly impulse?: number } = {}): boolean => {
@@ -2789,6 +2930,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     made.keepArmsOut(armsAround)
     made.chooseStrike(lowStrikeOf)
     made.faceStrikes((id) => {
+      const rising = risingKick?.id === id ? risingKick : null
+      if (rising) {
+        risingPointOf(rising.other, rising.region, KICK_FROM, 0, AIM_WORLD)
+        return { x: AIM_WORLD[0]!, z: AIM_WORLD[2]!, depth: 0 }
+      }
       const other = id === SHOVE_STRIKE ? playerShove?.other : playerKick?.id === id && groundKick?.id !== id ? playerKick.other : null
       return other ? { x: other.place.x, z: other.place.z, depth: chestDepthOf(other) } : null
     })
@@ -3238,7 +3384,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const guardCovers = (other: Other, id: string): boolean => {
     const npc = other.npc
     const target = pure.interaction.strikeKindOf(id)?.target
-    if (npc === null || target === undefined || target === 'chest' || npc.armed <= 0.85 || npc.attack || npc.hurt || reactions.has(other)) return false
+    if (npc === null || target === undefined || target === 'chest' || npc.armed <= 0.85 || npc.attack || npc.hurt || clock < npc.caughtUntil || reactions.has(other)) return false
     // a body that did not see the blow thrown answers it with nothing (`defenceOf`): the guard it raises turning to the sound of it comes too late for it
     if (playerStrike?.id === id && playerStrike.blind.has(npc)) return false
     // a guard covers what comes from in front of the body (as the player's: `GUARD_COVER`), not a blow from behind it
@@ -3324,8 +3470,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     while (go < strideMax() && !blockedBy(x + (dx / flat) * (go + STEP_LOOK), z + (dz / flat) * (go + STEP_LOOK), PLAYER_RADIUS, [x, z])) go += STEP_LOOK
     return go
   }
-  /** The region punch `id` is thrown at as it is pressed: on the body marked (`markNow`, `PunchAim.lock`), the reach counted from the fist's shoulder. */
-  const lockPunch = (id: string): PunchLock<Other> | null => {
+  /** The region punch `id` is thrown at as it is pressed: on the body marked (`markNow`, `PunchAim.lock`), the reach counted from the fist's shoulder; on one getting up, with `slacks` metres to spare, the first that does. */
+  const lockPunch = (id: string, slacks: readonly number[] = RISING_SLACKS): PunchLock<Other> | null => {
     const me = avatar
     const fist = me?.fight.fistOf(id)
     const at = markNow()
@@ -3348,10 +3494,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // at the hips or a leg: the body goes down for it when that gets the fist there, else the nearest region it takes standing
     if (!lock?.stoopFor || me.locomotion.id.startsWith('crouch')) return lock
     // a body on the floor: the bare region nearest to the aim that the fist gets to
-    for (const region of lock.lying ?? [lock.stoopFor]) {
-      const low = stoopedLockOf(lock, region)
-      punches.follow(low, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
-      if (me.stoopShortOf(id, AIM_WORLD, front, lock.lying ? stepRoomTo(AIM_WORLD) : undefined) <= FIST_TOLERANCE) return low
+    for (const slack of isRising(lock.body) ? slacks : STILL) {
+      for (const region of lock.lying ?? [lock.stoopFor]) {
+        const low = stoopedLockOf(lock, region)
+        punches.follow(low, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
+        const room = lock.lying ? stepRoomTo(AIM_WORLD) : undefined
+        for (const k of [0, 2]) AIM_WORLD[k] = AIM_WORLD[k]! + (AIM_WORLD[k]! - FIST_SHOULDER[k]!) * (slack / Math.hypot(AIM_WORLD[0]! - FIST_SHOULDER[0]!, AIM_WORLD[2]! - FIST_SHOULDER[2]!, slack))
+        if (me.stoopShortOf(id, AIM_WORLD, front, room) <= FIST_TOLERANCE) return low
+      }
     }
     return lock
   }
@@ -3359,7 +3509,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const stoops = (lock: PunchLock<Other> | null): boolean => !!lock && (lock.lying !== null || lock.region === lock.stoopFor)
   /** The punch thrown when `id` is asked: at a leg the fist of `id` does not get to with the body down (the lead one at a shin), the straight of the rear hand if it does. */
   const lowStrikeOf = (id: string): string => {
-    const lock = lockPunch(id)
+    let lock = lockPunch(id)
+    if (lock && isNearlyUp(lock.body)) {
+      standUp(lock.body)
+      lock = lockPunch(id)
+    }
+    // getting up, it moves until the contact: the fist that has the way to spare
+    if (lock && isRising(lock.body)) for (const by of [id, REAR_STRAIGHT]) if (onAim(lockPunch(by, SPARE))) return by
     return lock?.stoopFor && !onAim(lock) && onAim(lockPunch(REAR_STRAIGHT)) ? REAR_STRAIGHT : id
   }
   /**
@@ -3371,10 +3527,29 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const ground = groundKick?.id === id ? groundKick : null
     if (ground) {
       return (out) => {
-        const lying = lyingOf(ground.other)
+        const lying = downedOf(ground.other)
         if (!active || !lying) return false
         const player = playerPlace()
         groundKickAimWorldOf(ground.kind, ground.region, lying, player.x, player.z, out)
+        return true
+      }
+    }
+    const rising = risingKick?.id === id ? risingKick : null
+    if (rising) {
+      return (out) => {
+        if (!active || !rising.other.npc?.down) return false
+        risingPointOf(rising.other, rising.region, KICK_FROM, 0, out)
+        return true
+      }
+    }
+    // the shove of a body still low as it gets up: the palms go down to its trunk
+    const pushed = id === SHOVE_STRIKE ? (playerShove?.other ?? null) : null
+    if (pushed && avatar && isRising(pushed)) {
+      const region = risingRegionOf(pushed, SHOVE_FROM, SHOVE_REACH, (at) => pure.punchAnswerOf(at) !== 'leg')
+      const off = pure.interaction.strikeSkinOf(avatar.skeleton)
+      return (out) => {
+        if (!active || !pushed.npc?.down) return false
+        risingPointOf(pushed, region, SHOVE_FROM, off, out)
         return true
       }
     }
@@ -3433,6 +3608,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const strikeAimOf = (id: string, hand: 'L' | 'R'): StrikeAim | null => {
     playerStrike = pressedStrike
     const point = blowAimOf(id, hand, false, playerStrike)
+    if (point && id === SHOVE_STRIKE && playerShove?.other?.npc?.down) return Object.assign(point, { stoops: true, floor: point(AIM_WORLD) ? stepRoomTo(AIM_WORLD) : undefined })
     const lock = playerStrike?.lock ?? null
     return point && lock ? Object.assign(point, { stoops: stoops(lock), floor: lock.lying && point(AIM_WORLD) ? stepRoomTo(AIM_WORLD) : undefined }) : point
   }
@@ -3505,7 +3681,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
    */
   const answerLow = (other: Other, npc: Npc, id: string, toContact: number, reached: boolean, n: number): void => {
     const news: BlowNews = { attack: id, toContact, armed: npc.armed > 0.85, sees: sees(other.place.yaw + npc.head.yaw * DEG, bearingTo(other.place, playerPlace())), inReach: reached }
-    const defence = npc.attack ? 'receive' : defenceOf({ ...npc.casting, style: 'block' }, news)
+    const defence = npc.attack || clock < npc.caughtUntil ? 'receive' : defenceOf({ ...npc.casting, style: 'block' }, news)
     npc.outcome = null
     if (defence === 'receive') return
     npc.lowAt = clock + pure.interaction.duelReactionOf(skillOf(npc.casting.temperament)) + (news.armed ? 0 : UNARMED_EXTRA)
@@ -3541,7 +3717,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const player = playerPlace()
     const news: BlowNews = { attack: id, toContact, armed: npc.armed > 0.85, sees: sees(other.place.yaw + npc.head.yaw * DEG, bearingTo(other.place, player)), inReach: reached }
     // a body throwing its own blow is committed to it: it takes the player's
-    const defence = npc.attack ? 'receive' : defenceOf(npc.casting, news)
+    const defence = npc.attack || clock < npc.caughtUntil ? 'receive' : defenceOf(npc.casting, news)
     npc.outcome = null
     const action = ASSISTED_ACTIONS.find((entry) => entry.id === id)
     const me = playerBody()
@@ -3593,14 +3769,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     return playing ? guardLeftOf(playing) : 1
   }
   /** The player's punch taken by a body on the floor on `region` (`groundPunchResultOf`): the damage, and the reaction laid over its lying pose; a knockout lays it out, as a kick's. */
-  const groundPunched = (other: Other, id: string, region: pure.AimRegion, zone: FightZone): void => {
+  const groundPunched = (other: Other, id: string, region: pure.AimRegion, zone: FightZone, cause: pure.FallCause = 'shove'): void => {
     const { npc, skeleton, posed, place } = other
     fightAt = clock
     blows.landed(id, zone === 'head' ? 'head' : 'body', strikingPointOf(id, other), forceOf(id, avatar?.strikeRoom), { from: 'player' })
     if (!npc) return
     const { x, z } = playerPlace()
     const { damage, knockout, kicked } = groundPunchResultOf({ vitals: npc.vitals, region, zone, force: forceOf(id, avatar?.strikeRoom), lying: { skeleton, posed, x: place.x, z: place.z, yaw: place.yaw }, x, z })
-    if (kicked) npc.groundKicked = kicked
+    downAgain(other, npc, npc.vitals.state.knockedOut ? 'knockout' : cause, kicked)
     if (knockout && npc.down) {
       knockouts++
       npc.down = { ...npc.down, plan: { ...npc.down.plan, request: { ...npc.down.plan.request, cause: 'knockout' } } }
@@ -3658,9 +3834,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     lastHit = nameOf(other.body)
     // a body on the floor takes it as it lies: no guard, no staged answer
     if (playerStrike?.lock?.lying) {
-      landed++
-      groundPunched(other, id, playerStrike.lock.region, playerStrike.target)
-      return
+      if (isLow(other)) {
+        landed++
+        groundPunched(other, id, playerStrike.lock.region, playerStrike.target)
+        return
+      }
+      // it got up meanwhile: it takes it as a body on its feet
+      if (isRising(other)) standUp(other)
+      playerStrike = { ...playerStrike, lock: { ...playerStrike.lock, lying: null } }
     }
     // a blow to the body: stopped on the low guard (the body answers as after a block), or taken on the stomach or the ribs facing the fist
     const low = playerStrike?.id === id && playerStrike.target !== 'head' ? playerStrike.target : null
@@ -3795,6 +3976,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // the shove: its push is decided at the palms' arrival (`shoveLanded`); the bodies in front see it coming and square up
     if (id === SHOVE_STRIKE) {
       playerShove = { impulse: shoveOverride ?? shoveImpulseOf('player', 1 - playerVitals.tiredness()), other: shoveTarget() }
+      if (playerShove.other && isNearlyUp(playerShove.other)) standUp(playerShove.other)
       shoveCount.thrown++
       for (const near of others) if (near.npc && !near.npc.down && Math.hypot(near.place.x - playerPlace().x, near.place.z - playerPlace().z) <= SHOVE_REACH + 0.5) {
         engage(near.npc, 0)
@@ -4109,6 +4291,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     clock += dt
     // a ground kick whose strike ended or was cut (another blow, a stumble) is over
     if (groundKick && avatar?.fight.strike !== groundKick.id) groundKick = null
+    if (risingKick && avatar?.fight.strike !== risingKick.id) risingKick = null
     if (queue.length > 0) queue.shift()!()
     else later.shift()?.()
     const player = playerPlace()

@@ -1,0 +1,149 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+
+import { fallReadinessOf, fallRequestFor } from './mannequin-fall-rise'
+import type { DownState } from './mannequin-fall-rise'
+import { groundKickTopsOf } from './mannequin-ground-kick'
+import type { LyingBody } from './mannequin-ground-kick'
+
+/**
+ * Blows on a body that gets up (owner, 2026-12-23: "quando a pessoa está subindo ele não tem interação com golpes"): under `pure.FALL_AGAIN.stands` of its hips' standing height it is hit as a body on the floor and
+ * goes back down (`fellAgainOf`); over it, it is on its feet where it is drawn (`stoodOf`) and answers as any body standing.
+ */
+
+type Place = { readonly x: number; readonly z: number; readonly yaw: number }
+/** A body of the room as its rise is read. */
+type Rising = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly npc?: { readonly down: { readonly phase: string } | null } | null }
+
+export const isRising = (body: Rising): boolean => body.npc?.down?.phase === 'rise'
+/** Getting up with its hips up: it counts as standing. */
+export const isNearlyUp = (body: Rising): boolean => isRising(body) && pure.hipsShareOf(body.skeleton, body.posed) >= pure.FALL_AGAIN.stands
+/** On the floor as a blow finds it: falling, lying, or getting up with its hips still low. */
+export const isLow = (body: Rising): boolean => !!body.npc?.down && !isNearlyUp(body)
+
+const TOPS = new Float64Array(6)
+/** CHOSEN: a body getting up is stomped or kicked low while the tops of its head and its ribs are under this, metres; higher, the kick asked for goes at it. */
+const STOMPED_UNDER = 0.4
+/** A body on the floor, getting up too, as a kick already on its way at it finds it (`LyingBody`); null on its feet. */
+export const downedOf = (body: Rising & { readonly place: Place }): LyingBody | null =>
+  body.npc?.down ? { skeleton: body.skeleton, posed: body.posed, x: body.place.x, z: body.place.z, yaw: body.place.yaw } : null
+/** The same for a kick about to be thrown: getting up, only while it is still flat. */
+export const stompedOf = (body: Rising & { readonly place: Place }): LyingBody | null => {
+  const lying = downedOf(body)
+  return lying && isRising(body) && Math.max(groundKickTopsOf(lying, TOPS)[1]!, TOPS[4]!) >= STOMPED_UNDER ? null : lying
+}
+
+/** Where the body is drawn: its place moved under its pelvis, turned by what the clip turned it. */
+const drawnFrameOf = (body: { readonly skeleton: pure.Skeleton; readonly shown: Float64Array; readonly posed: pure.PosedSkeleton; readonly place: Place }): Place => {
+  const { skeleton, shown, posed, place } = body
+  const p = skeleton.index.get('pelvis')! * 3
+  const x = posed.position[p]!
+  const z = posed.position[p + 2]!
+  const c = Math.cos(place.yaw), s = Math.sin(place.yaw)
+  return { x: place.x + x * c + z * s, z: place.z - x * s + z * c, yaw: place.yaw + pure.turnedInClipOf(skeleton, shown, posed) }
+}
+/** The place from which the point (`x`, `z`) of the frame of a body turned `at.yaw` is at `at`. */
+const placeUnder = (at: Place, x: number, z: number): Place => {
+  const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
+  return { x: at.x - x * c - z * s, z: at.z + x * s - z * c, yaw: at.yaw }
+}
+
+type Drawn = Parameters<typeof drawnFrameOf>[0]
+/** A body nearly up as one on its feet, drawn the same: its place, and its pose from it. */
+export const stoodOf = (body: Drawn): { readonly place: Place; readonly pose: Float64Array } => {
+  const { skeleton } = body
+  const p = skeleton.index.get('pelvis')! * 3
+  const pose = Float64Array.from(body.shown)
+  pose[0] = 0
+  pose[2] = 0
+  return { place: placeUnder(drawnFrameOf(body), skeleton.reference[p]!, skeleton.reference[p + 2]!), pose }
+}
+
+/**
+ * A body getting up goes back down from the pose it has: thrown along `away` (world) by `cause`, its clips not there yet, by the fall that felled it. The place it falls from and its new state, or null with no fall
+ * ready; `least` is how long into a fall the body is drawn by its clip alone (seconds).
+ */
+export const fellAgainOf = (
+  body: Drawn,
+  fall: {
+    readonly down: DownState
+    readonly cause: pure.FallCause
+    readonly away: readonly [number, number]
+    readonly handedness: pure.Handedness
+    readonly least: number
+    readonly requestOf: (request: pure.FallRequest) => pure.FallRequest
+    readonly seedOf: (request: pure.FallRequest) => number
+    readonly clipOf: (skeleton: pure.Skeleton, id: string) => { readonly animation: pure.ground.GroundAnimation; readonly compiled: pure.CompiledSequence }
+  },
+): { readonly place: Place; readonly down: DownState & { readonly from: Float64Array } } | null => {
+  const { skeleton, posed, shown } = body
+  const at = drawnFrameOf(body)
+  const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
+  const [x, z] = fall.away
+  const by = pure.fallAgainBy(skeleton, posed, fall.cause, [x * c - z * s, x * s + z * c])
+  for (const cause of new Set([by.cause, fall.cause, fall.down.plan.request.cause])) {
+    const readiness = fallReadinessOf(skeleton, cause, undefined, fall.handedness)
+    if (!readiness) continue
+    const request = fall.requestOf({ direction: by.direction, cause, energy: 1 })
+    const seed = fall.seedOf(request)
+    const plan = pure.fallOf(skeleton, fallRequestFor(request, readiness), seed, 'complete')
+    if (!plan) continue
+    const again = pure.fallAgainOf(skeleton, { plan, ...fall.clipOf(skeleton, plan.down), seed }, shown, posed.position[skeleton.index.get('pelvis')! * 3 + 1]!, fall.least)
+    return {
+      place: placeUnder(at, ...again.hips),
+      down: { phase: 'fall', t: again.at, plan, from: Float64Array.from(shown), seed, motion: again.motion, again, ...(readiness === 'firm' ? { pending: request } : {}) },
+    }
+  }
+  return null
+}
+
+/** CHOSEN: a kick whose clip lands its foot this near to a region (metres, the step in counted) gets there by the leg's own aiming. */
+const KICK_NEAR = 0.15
+/** What a kick or a shove goes at on a body getting up: the bare regions of it under the look (`pure.createGroundPunchAim`), and their skin. */
+export const createRisingAim = () => {
+  const bare = pure.createGroundPunchAim()
+  const skin = pure.createRegionAim()
+  const only: pure.AimBody[] = []
+  const aimed = (body: { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly place: Place }): pure.AimBody => {
+    const { x, z, yaw } = body.place
+    return { skeleton: body.skeleton, posed: body.posed, frame: { x, y: 0, z, yaw } }
+  }
+  /** The point of `region` toward `from` (world), `out` metres off its skin, into `into`. */
+  const pointOf = (body: Parameters<typeof aimed>[0], region: pure.AimRegion, from: ArrayLike<number>, off: number, into: Float64Array): void => {
+    only[0] = aimed(body)
+    skin.reset()
+    const { point, normal } = skin.pick(only, { eye: from, look: [0, -1, 0], origin: from, yaw: 0, opening: 180, max: Infinity, regions: [region] })!
+    for (let k = 0; k < 3; k++) into[k] = point[k]! + normal[k]! * off
+  }
+  const AT = new Float64Array(3)
+  return {
+    pointOf,
+    /**
+     * The kick (`feet`: the ones it may be, the one asked for first, and where the clip of each lands its foot, the kicker's frame) and the region it goes at: the first bare one from the look (of the legs, if
+     * `legs`) that a foot gets to, else what a foot is nearest to. `line.from` is over the kicker's place; it steps in up to `stride`.
+     */
+    kickOf(body: Parameters<typeof aimed>[0], line: pure.GroundPunchLine, feet: readonly { readonly id: string; readonly point: ArrayLike<number> }[], stride: number, legs: boolean): { readonly id: string; readonly region: pure.AimRegion } {
+      const { regions } = bare(aimed(body), line)
+      const limbs = regions.filter((region) => region.startsWith('shin') || region.startsWith('thigh'))
+      const bared = regions.length ? regions : (['chest'] as const)
+      // (a sweep at the legs, and at what else is bare with none of them near its foot)
+      const among = legs ? new Set([...limbs, ...bared]) : bared
+      let best = { id: feet[0]!.id, region: bared[0]! as pure.AimRegion, off: Infinity }
+      for (const region of among) {
+        pointOf(body, region, line.from, 0, AT)
+        const flat = Math.hypot(AT[0]! - line.from[0]!, AT[2]! - line.from[2]!)
+        for (const { id, point } of feet) {
+          const past = flat - Math.hypot(point[0]!, point[2]!)
+          const off = Math.hypot(past > 0 ? Math.max(0, past - stride) : past, AT[1]! - point[1]!)
+          if (off < best.off) best = { id, region, off }
+        }
+        if (best.off <= KICK_NEAR) break
+      }
+      return best
+    },
+    /** The region a blow from `from` that gets `reach` metres along the floor goes at: the bare one nearest to the look among those `takes` accepts, else any bare one, else the chest. */
+    regionOf(body: Parameters<typeof aimed>[0], line: pure.GroundPunchLine, takes: (region: pure.AimRegion) => boolean): pure.AimRegion {
+      const { regions } = bare(aimed(body), line)
+      return regions.find(takes) ?? regions[0] ?? 'chest'
+    },
+  }
+}
