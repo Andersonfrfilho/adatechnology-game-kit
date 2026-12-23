@@ -5,14 +5,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { openPunchBench } from './helpers/punch-bench'
 
 /**
- * A punch thrown at a body on the floor that is on its feet by the contact lands as a punch at a body standing (a reaction, and a fall when it knocks it out; nothing kept for the next fall).
+ * A punch thrown at a body on the floor that is on its feet by the contact lands as a punch at a body standing (a reaction, and a fall when it knocks it out; nothing kept for the next fall), and a body
+ * knocked out gets up from the floor without going back to the pose it had before the blow.
  */
 const ID = 'average_f'
 /** Frames after the body is nearly standing that the punch is pressed, so it is up before the contact. */
 const PRESSED_AFTER = 46
+const JOINTS = ['head', 'wristL', 'wristR', 'kneeL', 'kneeR', 'pelvis']
 
-/** A body knocked out on the floor. */
-const knockedDown = async () => {
+/** A body knocked out on the floor; a `fighter` has its guard up as the blow arrives. */
+const knockedDown = async (temperament: 'untrained' | 'fighter' = 'untrained') => {
   const { fallOf } = pure
   const kept = vi.spyOn(pure, 'fallOf').mockImplementation((skeleton, request, seed) => {
     const plan = fallOf(skeleton, request, seed, 'complete')
@@ -20,10 +22,11 @@ const knockedDown = async () => {
   })
   const bench = await openPunchBench()
   const { play, room, frames, rested, standAt, placeOf, punch } = bench
-  expect(play.cast(ID, 'untrained')).toBe(true)
+  expect(play.cast(ID, temperament)).toBe(true)
   rested(ID)
   standAt(ID, 0.65, placeOf(ID, 'head'))
   frames(2)
+  if (temperament === 'fighter') frames(600, () => play.npcOf(ID)!.armed > 0.9)
   play.fightVitals(ID)!.state.health = 1
   punch(ID, 'punch_right')
   for (let i = 0; i < 600 && play.npcOf(ID)!.kick.down === null; i++) {
@@ -68,5 +71,21 @@ describe('a punch at a body that was on the floor', () => {
     if (!fells) return
     frames(120, () => play.npcOf(ID)!.kick.down !== null)
     expect(play.npcOf(ID)!.kick.down).not.toBeNull()
+  }, 600000)
+
+  it('knocked out, it gets up without a jump back to the pose it had before the blow', async () => {
+    const { play, frames, node } = await knockedDown('fighter')
+    let last = JOINTS.map(node)
+    let jump = 0
+    frames(1200, () => {
+      const down = play.npcOf(ID)!.kick.down
+      const now = JOINTS.map(node)
+      if (down === null) jump = Math.max(...now.map((at, i) => at.distanceTo(last[i]!)))
+      last = now
+      return down === null
+    })
+    expect(play.npcOf(ID)!.kick.down).toBeNull()
+    console.log(`punch risen: a joint moved ${(jump * 100).toFixed(1)} cm on the first frame up`)
+    expect(jump).toBeLessThan(0.06)
   }, 600000)
 })

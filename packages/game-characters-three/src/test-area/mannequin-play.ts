@@ -1036,6 +1036,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const poseOther = (other: Other, lids: number, layered = false, dt = 0): void => {
     if (other.npc?.down) {
       other.blows.reset()
+      // (the pose it had as the blow came is not carried into the one it gets up to)
+      other.carry.reset()
       poseDown(other, other.npc, other.npc.down, dt)
       other.mannequin.setEyelids(Math.max(lids, downLids(other.npc.down)))
       return
