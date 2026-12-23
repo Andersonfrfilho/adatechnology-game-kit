@@ -62,8 +62,59 @@ export type ClearanceBody = { skeleton: Skeleton; posed: PosedSkeleton; x: numbe
 /** Segments of an arm and its closed hand between joints, each a capsule: the joints (of side `S`), the radii at the two ends. */
 const FINGERS = ['index', 'middle', 'ring', 'little'] as const
 const CAPSULE = 4
-type ArmVolume = { readonly shell: BodyShell; readonly capsules: Readonly<Record<Side, Float64Array>> }
+/** What the drawn skin has past the body's shell (`BodyShell`: an ellipsoid of a head, a trunk that ends at the hips): capsules between two points fixed to joints, 10 numbers each (`skinPlace`). */
+const SKIN = 10
+/** The first capsule is the head's (the face), the others the trunk's (a woman's bust, the hips and the thighs). */
+const FACE = 1
+type ArmVolume = { readonly shell: BodyShell; readonly capsules: Readonly<Record<Side, Float64Array>>; readonly skin: Float64Array }
 const volumes = new WeakMap<Skeleton, ArmVolume>()
+/** The capsules of `ArmVolume.skin`: joint, point off it (reference frame), radius, twice. Their proportions are the drawn skin's (`mannequin/head.ts`, `chest.ts`, `pelvis.ts` of the three.js package). */
+const skinRowsOf = (skeleton: Skeleton): Float64Array => {
+  const { measures: m, reference, index } = skeleton
+  const { head, torso, thigh } = m.sections
+  const at = (id: string): number => index.get(id)!
+  const chin = m.stature - head.height - reference[at('head') * 3 + 1]!
+  const jaw = head.face.mandibular * 0.37
+  // the cheeks and the nose, down to the chin
+  const rows = [at('head'), 0, 0.066 * head.height, 0.215 * head.length, 0.465 * head.breadth, at('head'), 0, chin + jaw, 0.275 * head.length, jaw]
+  if (m.sex === 'female') {
+    const bust = 0.4 * (torso.chest.depth / 2)
+    const y = torso.chest.height - reference[at('thoracic') * 3 + 1]!
+    const z = torso.chest.front + 0.14 * (torso.chest.depth / 2) - bust - reference[at('thoracic') * 3 + 2]!
+    rows.push(at('thoracic'), 0.27 * torso.chest.breadth, y, z, bust, at('thoracic'), -0.27 * torso.chest.breadth, y, z, bust)
+  }
+  const across = (thigh.proximal.breadth + thigh.proximal.depth) / 4
+  const low = (thigh.distal.breadth + thigh.distal.depth) / 4
+  for (const side of ['L', 'R']) rows.push(at(`hip${side}`), 0, 0, 0, across, at(`knee${side}`), 0, 0, 0, low)
+  return Float64Array.from(rows)
+}
+/** The capsules of `skin` as `posed` has them (its frame): two points and their radii, 8 numbers each. */
+const CAPSULE_AT = 8
+const skinPlace = (skin: Float64Array, posed: PosedSkeleton, out: Float64Array): void => {
+  const { position: p, orientation: q } = posed
+  for (let k = 0, o = 0; k < skin.length; k += SKIN / 2, o += CAPSULE_AT / 2) {
+    const j = skin[k]!
+    const x = skin[k + 1]!, y = skin[k + 2]!, z = skin[k + 3]!
+    const qx = q[j * 4]!, qy = q[j * 4 + 1]!, qz = q[j * 4 + 2]!, qw = q[j * 4 + 3]!
+    const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x)
+    out[o] = p[j * 3]! + x + qw * tx + qy * tz - qz * ty
+    out[o + 1] = p[j * 3 + 1]! + y + qw * ty + qz * tx - qx * tz
+    out[o + 2] = p[j * 3 + 2]! + z + qw * tz + qx * ty - qy * tx
+    out[o + 3] = skin[k + 4]!
+  }
+}
+/** How deep a ball is in the capsules `from` up to `to` of `at` (`skinPlace`). */
+const depthInSkin = (at: Float64Array, from: number, to: number, x: number, y: number, z: number, radius: number): number => {
+  let deepest = 0
+  for (let c = from * CAPSULE_AT; c < to * CAPSULE_AT; c += CAPSULE_AT) {
+    const ax = x - at[c]!, ay = y - at[c + 1]!, az = z - at[c + 2]!
+    const dx = at[c + 4]! - at[c]!, dy = at[c + 5]! - at[c + 1]!, dz = at[c + 6]! - at[c + 2]!
+    const u = clamp01((ax * dx + ay * dy + az * dz) / (dx * dx + dy * dy + dz * dz || 1))
+    const ex = ax - dx * u, ey = ay - dy * u, ez = az - dz * u
+    deepest = Math.max(deepest, at[c + 3]! + (at[c + 7]! - at[c + 3]!) * u + radius - Math.sqrt(ex * ex + ey * ey + ez * ez))
+  }
+  return deepest
+}
 const volumeOf = (skeleton: Skeleton): ArmVolume => {
   const known = volumes.get(skeleton)
   if (known) return known
@@ -82,7 +133,7 @@ const volumeOf = (skeleton: Skeleton): ArmVolume => {
     rows.push(j('thumbMCP'), j('thumbIP'), thumb, thumb)
     return Float64Array.from(rows)
   }
-  const made: ArmVolume = { shell, capsules: { L: capsulesOf('L'), R: capsulesOf('R') } }
+  const made: ArmVolume = { shell, capsules: { L: capsulesOf('L'), R: capsulesOf('R') }, skin: skinRowsOf(skeleton) }
   volumes.set(skeleton, made)
   return made
 }
@@ -109,9 +160,17 @@ const depthInArm = (capsules: Float64Array, posed: PosedSkeleton, x: number, y: 
 const UPPER_AT = [0.5, 0.75, 1] as const
 const FOREARM_AT = [0.2, 0.4, 0.6, 0.8] as const
 const HAND_JOINTS = ['wrist', ...FINGERS.flatMap((f) => [`${f}MCP`, `${f}PIP`, `${f}DIP`]), 'thumbMCP', 'thumbIP']
-/** The palm half way from the wrist to these knuckles. */
-const PALM_TO = ['indexMCP', 'littleMCP'] as const
-const POINTS = UPPER_AT.length + FOREARM_AT.length + PALM_TO.length + HAND_JOINTS.length
+/** The rest of the hand's skin, between two joints and by its share of the way (past one: beyond the second): the palm and its heel, the root of the thumb, the finger tips. */
+const HAND_FLESH = [
+  ['wrist', 'indexMCP', 0.5, 'palm'],
+  ['wrist', 'littleMCP', 0.5, 'palm'],
+  ['wrist', 'littleMCP', 0.25, 'palm'],
+  ['thumbCMC', 'thumbMCP', 0.2, 'palm'],
+  ['thumbCMC', 'thumbMCP', 0.6, 'palm'],
+  ['thumbMCP', 'thumbIP', 1.45, 'thumb'],
+  ...FINGERS.map((f) => [`${f}PIP`, `${f}DIP`, 1.7, 'finger'] as const),
+] as const
+const POINTS = UPPER_AT.length + FOREARM_AT.length + HAND_FLESH.length + HAND_JOINTS.length
 /** Where a hand is drawn back to: ahead of its shoulder, and below it (shares of the upper arm). */
 const HOME_AHEAD = 0.45
 const HOME_BELOW = 0.25
@@ -120,7 +179,7 @@ const DRAW_ITERATIONS = 8
 const PALM_FROM = UPPER_AT.length + FOREARM_AT.length
 const ELBOW_POINT = UPPER_AT.length - 1
 /** An arm this deep (metres) in the body's own trunk rests on it (the flesh gives); and the steps that take a deeper one out. */
-const OWN_TOUCH = 0.01
+const OWN_TOUCH = 0.005
 const OWN_TRIES = 4
 /** An arm folded against its own side (degrees): the elbow back and all bent, the fist before the shoulder. An arm is drawn back toward it; the forearm's turn and the wrist stay as they are. */
 const FOLDED = { flexion: -45, abduction: 15, internalRotation: -5, elbow: 150, protraction: 0 } as const
@@ -135,6 +194,7 @@ const ARM_JOINTS = ['clavicle', 'shoulder', 'elbow', 'wrist'] as const
 const SPEED_HALVES = 6
 const TRUNK = { torso: true, head: false } as const
 const HEAD = { torso: false, head: true } as const
+const BODY = { torso: true, head: true } as const
 
 /** An arm in the last frame: its angles, its middle knuckles (NaN: to be read off the angles). `known` false: there is none. `behind`: the hand has not caught up with where it was to go. */
 type ArmMemory = { readonly angles: Float64Array; readonly knuckle: Float64Array; known: boolean; behind: boolean }
@@ -202,11 +262,13 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   const armOf = (side: Side): Arm => {
     const joint = (id: string): number => skeleton.index.get(`${id}${side}`)! * 3
     const c = volume.capsules[side]
-    const { hand } = skeleton.measures.sections
+    const { hand, upperArm, forearm } = skeleton.measures.sections
+    // the elbow as wide as its hinge is drawn
+    const elbow = 0.46 * Math.min(upperArm.distal.breadth, forearm.proximal.breadth)
     const rows = [
-      ...UPPER_AT.map((share) => [joint('shoulder'), joint('elbow'), share, c[2]! + (c[3]! - c[2]!) * share]),
+      ...UPPER_AT.map((share) => [joint('shoulder'), joint('elbow'), share, share === 1 ? elbow : c[2]! + (c[3]! - c[2]!) * share]),
       ...FOREARM_AT.map((share) => [joint('elbow'), joint('wrist'), share, c[CAPSULE + 2]! + (c[CAPSULE + 3]! - c[CAPSULE + 2]!) * share]),
-      ...PALM_TO.map((id) => [joint('wrist'), joint(id), 0.5, hand.thickness / 2]),
+      ...HAND_FLESH.map(([from, to, share, part]) => [joint(from), joint(to), share, (part === 'palm' ? hand.thickness : part === 'thumb' ? hand.thumbBreadth : hand.fingerBreadth) / 2]),
       ...HAND_JOINTS.map((id) => [joint(id), joint(id), 0, id === 'wrist' ? c[CAPSULE + 3]! : (id.startsWith('thumb') ? hand.thumbBreadth : hand.fingerBreadth) / 2]),
     ]
     const all = Int32Array.from(ARM_JOINTS.flatMap((id) => {
@@ -246,6 +308,9 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   // the bodies near, in this body's frame: the turn and the shift that take a point of it to each of them
   let bodies: readonly ClearanceBody[] = []
   const near: number[] = []
+  /** The skin past the shell of each body near (`skinPlace`, its own frame), and of this one as it is posed. */
+  const skins: Float64Array[] = []
+  const ownSkin = new Float64Array((volume.skin.length / SKIN) * CAPSULE_AT)
   const turn: number[] = []
   /** What the head and the trunk of each body near moved in the last frame (its own frame), and where they were (world), by the body. */
   const lead: number[] = []
@@ -282,9 +347,17 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   const depthInBody = (n: number, x: number, y: number, z: number, radius: number): number => {
     const body = bodies[near[n]!]!
     const { shell } = volumeOf(body.skeleton)
+    const skin = skins[n]!
     const c = turn[n * 5]!, s = turn[n * 5 + 1]!, l = n * 6
     const lx = x * c + z * s + turn[n * 5 + 2]!, ly = y + turn[n * 5 + 3]!, lz = z * c - x * s + turn[n * 5 + 4]!
-    return Math.max(depthIn(shell, body.posed, lx - lead[l]!, ly - lead[l + 1]!, lz - lead[l + 2]!, HEAD, radius), depthIn(shell, body.posed, lx - lead[l + 3]!, ly - lead[l + 4]!, lz - lead[l + 5]!, TRUNK, radius))
+    const hx = lx - lead[l]!, hy = ly - lead[l + 1]!, hz = lz - lead[l + 2]!
+    const tx = lx - lead[l + 3]!, ty = ly - lead[l + 4]!, tz = lz - lead[l + 5]!
+    return Math.max(
+      depthIn(shell, body.posed, hx, hy, hz, HEAD, radius),
+      depthInSkin(skin, 0, FACE, hx, hy, hz, radius),
+      depthIn(shell, body.posed, tx, ty, tz, TRUNK, radius),
+      depthInSkin(skin, FACE, skin.length / CAPSULE_AT, tx, ty, tz, radius),
+    )
   }
   /** How deep the arm, as it is posed now, is in the heads and trunks near (metres). */
   const sunkOf = (arm: Arm): number => {
@@ -427,13 +500,13 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
         if (least > RESTING) {
           // through a head or a trunk: straight on in the body's frame (its trunk's own turn carries the arm), back toward the folded arm, or where the hand was, the one that goes in least
           let best = 0
-          for (let way = 1; way <= WAYS && least > RESTING; way++) {
-            if (pass && way === WAYS) break
-            goBy(arm, last, pose, stand, way, low, most)
+          for (let by = 1; by <= WAYS && least > RESTING; by++) {
+            if (pass && by === WAYS) break
+            goBy(arm, last, pose, stand, by, low, most)
             const sunk = strideOf(arm, last) <= most ? sunkOf(arm) : Infinity
             if (sunk < least) {
               least = sunk
-              best = way
+              best = by
             }
           }
           goBy(arm, last, pose, stand, best, low, most)
@@ -446,20 +519,22 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     last.known = true
   }
 
-  /** How deep the arm, as it is posed now, is in the body's own trunk (metres): its points from `from` up to `to`. */
-  const inOwnTrunk = (arm: Arm, from: number, to: number): number => {
+  /** How deep the arm, as it is posed now, is in the body's own trunk, thighs and head (metres): its points from `from` up to `to`. */
+  const inOwnBody = (arm: Arm, from: number, to: number): number => {
     const p = posed.position
+    skinPlace(volume.skin, posed, ownSkin)
     let deepest = 0
     for (let k = from; k < to; k++) {
       const a = arm.from[k]!, b = arm.to[k]!, u = arm.share[k]!
-      deepest = Math.max(deepest, depthIn(volume.shell, posed, p[a]! + (p[b]! - p[a]!) * u, p[a + 1]! + (p[b + 1]! - p[a + 1]!) * u, p[a + 2]! + (p[b + 2]! - p[a + 2]!) * u, TRUNK, arm.radii[k]!))
+      const x = p[a]! + (p[b]! - p[a]!) * u, y = p[a + 1]! + (p[b + 1]! - p[a + 1]!) * u, z = p[a + 2]! + (p[b + 2]! - p[a + 2]!) * u
+      deepest = Math.max(deepest, depthIn(volume.shell, posed, x, y, z, BODY, arm.radii[k]!), depthInSkin(ownSkin, 0, ownSkin.length / CAPSULE_AT, x, y, z, arm.radii[k]!))
     }
     return deepest
   }
   /** The arm out of the body's own trunk: the hand forward of the chest, the elbow out to its side with the hand where it is. Left as it was where that takes it into another body. */
   const clearOwn = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne'): void => {
-    let hand = inOwnTrunk(arm, PALM_FROM, POINTS)
-    let elbow = inOwnTrunk(arm, ELBOW_POINT, PALM_FROM)
+    let hand = inOwnBody(arm, PALM_FROM, POINTS)
+    let elbow = inOwnBody(arm, ELBOW_POINT, PALM_FROM)
     if (hand <= OWN_TOUCH && elbow <= OWN_TOUCH) return
     const p = posed.position
     const l = skeleton.index.get('shoulderL')! * 3, r = skeleton.index.get('shoulderR')! * 3
@@ -475,8 +550,8 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       rest.set(pose)
       arm.solver.solve(pose, target, one, rest, undefined, DRAW_ITERATIONS)
       poseSkeleton(skeleton, pose, posed, stand)
-      hand = inOwnTrunk(arm, PALM_FROM, POINTS)
-      elbow = inOwnTrunk(arm, ELBOW_POINT, PALM_FROM)
+      hand = inOwnBody(arm, PALM_FROM, POINTS)
+      elbow = inOwnBody(arm, ELBOW_POINT, PALM_FROM)
     }
     if (near.length === 0 || sunkOf(arm) <= Math.max(sunk, RESTING)) return
     for (let s = 0; s < arm.all.length; s++) pose[arm.all[s]!] = wanted[s]!
@@ -582,6 +657,9 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
         turn[n * 5 + 3] = (place.y ?? 0) - body.y
         turn[n * 5 + 4] = dx * s + dz * c
         readLead(n, body)
+        const { skin } = volumeOf(body.skeleton)
+        if (skins[n]?.length !== (skin.length / SKIN) * CAPSULE_AT) skins[n] = new Float64Array((skin.length / SKIN) * CAPSULE_AT)
+        skinPlace(skin, body.posed, skins[n]!)
         near.push(k)
       }
       poseSkeleton(skeleton, pose, posed, stand)
