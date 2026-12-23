@@ -41,6 +41,8 @@ export { ALL_KICK_KINDS, GROUND_KICK_KINDS, KICK_CLIPS, KICK_KINDS, KICK_MEASURE
 export type { KickKind, KickLimb } from './kicks'
 export { GROUND_KICK, GROUND_KICK_REACTION, GROUND_KICK_REGIONS, groundKickAimOf, groundKickKindOf, groundKickPointsOf, groundKickReactionWeightOf, groundKickRegionOf, layGroundKickReaction } from './ground-kick'
 export type { GroundKickRegion } from './ground-kick'
+export { GROUND_PUNCH, GROUND_PUNCH_REGIONS, createGroundPunchAim } from './ground-punch'
+export type { GroundPunchLine, GroundPunchRegions } from './ground-punch'
 export { AIM_REGIONS, AIM_REGION_BODY, AIM_REGION_SEGMENT, AIM_RULES, SEGMENT_OF_JOINT, createRegionAim } from './aim-region'
 export type { AimBody, AimLine, AimRegion, AimedRegion, RegionAim } from './aim-region'
 export { PUNCH_PLACES, PUNCH_STOOP_REGIONS, punchAnswerOf, punchRegionsOf } from './punch-regions'

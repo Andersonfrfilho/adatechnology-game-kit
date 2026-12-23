@@ -231,6 +231,8 @@ export type StrikeAim = {
   (out: Float64Array): boolean
   /** A punch the body turns to (`createFistStoop`): true when it also goes down for it, the point under what the fist takes standing. Left out, the body stays as it is. */
   readonly stoops?: boolean
+  /** The point is on a body lying on the floor (`FistStoop.shortOf`). */
+  readonly floor?: boolean
 }
 /** The bodies near an avatar's arms: the first `count()` of `bodies` as they stand this frame (asked once a frame; the list is kept and filled again). */
 export type ArmsAround = { readonly bodies: readonly pure.ClearanceBody[]; count(): number }
@@ -376,8 +378,8 @@ export type MannequinAvatar = {
   readonly drawn: pure.PosedSkeleton
   /** Holds the body turned to this yaw (the room's `rotation.y`) whatever the view does, null gives it back to the view: an action keeps the body facing the other body while the player looks round. */
   holdYaw(yaw: number | null): void
-  /** How far punch `id` stops from `target` (world) with the body going down for it, turned to it from `yaw`, and stepping in as far as it may, metres; Infinity when it does not go that low (`FistStoop.shortOf`). */
-  stoopShortOf(id: string, target: ArrayLike<number>, yaw: number): number
+  /** How far punch `id` stops from `target` (world) with the body going down for it, turned to it from `yaw`, and stepping in as far as it may, metres; Infinity when it does not go that low (`FistStoop.shortOf`; `floor`: at a body lying). */
+  stoopShortOf(id: string, target: ArrayLike<number>, yaw: number, floor?: boolean): number
   /** How deep the body is down for a punch now, 0 to 1. */
   readonly stooped: number
   dispose(): void
@@ -821,13 +823,13 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
    * How far the body steps in for a stooping punch at `target` (the body's frame): the shortest way from which it gets there, up to `max`, the target then as it is from there in `STOOPED`; null when it
    * does not from anywhere on that way.
    */
-  const stoopStepOf = (fist: NonNullable<ReturnType<Fight['fistOf']>>, contactPose: Float64Array, target: ArrayLike<number>, max: number): number | null => {
+  const stoopStepOf = (fist: NonNullable<ReturnType<Fight['fistOf']>>, contactPose: Float64Array, target: ArrayLike<number>, max: number, floor = false): number | null => {
     const flat = Math.hypot(target[0]!, target[2]!) || 1
     for (let go = 0; ; ) {
       STOOPED[0] = target[0]! * (1 - go / flat)
       STOOPED[1] = target[1]!
       STOOPED[2] = target[2]! * (1 - go / flat)
-      const short = stoopOf().shortOf(fist, contactPose, STOOPED)
+      const short = stoopOf().shortOf(fist, contactPose, STOOPED, floor)
       if (short <= STOOP_NEAR) return go
       if (go >= max) return null
       go = Math.min(max, go + (short < Infinity ? short : STOOP_TRY))
@@ -852,7 +854,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const contactIn = began.times.contact - began.times.start - began.time
         const yaw = mannequin.root.rotation.y - stoopOf().turned
         if (contactPose) {
-          const go = strideSource ? (stoopStepOf(fist, contactPose, aimLocal, strideSource.max) ?? 0) : 0
+          const go = strideSource ? (stoopStepOf(fist, contactPose, aimLocal, strideSource.max, point.floor) ?? 0) : 0
           lack.from = Math.hypot(aimLocal[0]!, aimLocal[2]!) - go
           if (go > 0) aimLocal.set(STOOPED)
         }
@@ -1308,13 +1310,13 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     get aimed() {
       return aimed
     },
-    stoopShortOf(id, target, yaw) {
+    stoopShortOf(id, target, yaw, floor) {
       const fist = fight.fistOf(id)
       const contactPose = fight.contactPoseOf(id)
       if (!fist || !contactPose) return Infinity
       aimPoint.set(target)
       aimToLocal(yaw)
-      return strideSource && stoopStepOf(fist, contactPose, aimLocal, strideSource.max) !== null ? 0 : stoopOf().shortOf(fist, contactPose, aimLocal)
+      return strideSource && stoopStepOf(fist, contactPose, aimLocal, strideSource.max, floor) !== null ? 0 : stoopOf().shortOf(fist, contactPose, aimLocal, floor)
     },
     get stooped() {
       return stoop?.active ? stoop.depth : 0

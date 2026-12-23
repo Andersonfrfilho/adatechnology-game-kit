@@ -7,7 +7,7 @@ import type { FightZone } from '@adatechnology/game-player'
  */
 
 /** A body as the aim needs it: its object is kept from frame to frame, `place` is where it stands now. */
-type Standing = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly place: { readonly x: number; readonly z: number; readonly yaw: number } }
+type Standing = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly place: { readonly x: number; readonly z: number; readonly yaw: number }; readonly npc?: { readonly down: object | null } | null }
 type Frame = { x: number; y: number; z: number; yaw: number }
 
 /** How far to each side of the player's front a punch finds a body, degrees; at the contact the point may have gone `PUNCH_DRIFT` further. */
@@ -18,6 +18,12 @@ const FACE_SHOWS = 0.3
 const EVERY_SIDE = 180
 /** The arm surely gets to what is this much inside its reach (metres): the knuckles stop on the skin, not in it, and the body breathes and sways until the contact. */
 const REACH_SPARE = 0.02
+/** What going down adds to the arm's way along the floor to a body lying, metres: the trunk leans over the feet. What no stoop gets to is let go as the punch is locked (`PunchLock.lying`). */
+const STOOP_REACH = 0.3
+/** Nearer than this along the floor a region of a body lying is under the fist whichever way the player faces, metres. */
+const UNDER_ARM = 0.25
+/** A body on the floor (falling, lying or getting up) is punched where it lies bare (`pure.createGroundPunchAim`), whatever punch is thrown. */
+const isDown = (body: Standing): boolean => !!body.npc?.down
 
 /** The vitals' zone of a punch to `region`: the chest counts as the ribs (the same cage), a shoulder or an upper arm as a limb (the thigh's numbers). */
 export const punchZoneOf = (region: pure.AimRegion): FightZone => {
@@ -38,6 +44,8 @@ export type PunchLock<B extends Standing> = {
   /** The region marked at the press, and whether the line met it: what the screen goes on showing until the punch ends. */
   readonly marked: pure.AimRegion
   readonly direct: boolean
+  /** Of a body on the floor, the regions a fist finds bare, the nearest to the aim first: the punch goes down to the first of them the body gets to. Null for one on its feet. */
+  readonly lying: readonly pure.AimRegion[] | null
   readonly aimed: pure.AimBody
   /** The way the player's body faces at the contact (radians, the body's yaw). */
   readonly front: number
@@ -116,6 +124,7 @@ const AIMED = pure.AIM_REGIONS.filter((region) => !region.startsWith('forearm') 
 export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
   const aim = pure.createRegionAim()
   const follower = pure.createRegionAim()
+  const lyingAim = pure.createGroundPunchAim()
   const only: pure.AimBody[] = []
   const regionOnly: pure.AimRegion[] = []
   const LOOK = [0, 0, 1]
@@ -146,19 +155,52 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
     return { body: found.body, region: found.region, inReach: found.inReach, direct: found.direct, point: [found.point[0]!, found.point[1]!, found.point[2]!] }
   }
 
+  const markLying = ({ bodies, eye, look, origin, yaw, arm, extra }: MarkLine<B>): AimMark<B> | null => {
+    let best: AimMark<B> | null = null
+    let nearest = Infinity
+    for (const body of bodies) {
+      if (!isDown(body)) continue
+      const aimed = aimBodyOf(body)
+      const { regions, direct } = lyingAim(aimed, { eye, look, from: origin, reach: arm + extra + STOOP_REACH })
+      const region = regions[0]
+      if (!region) continue
+      const { point } = pick([aimed], { eye, look, origin, yaw, opening: EVERY_SIDE, max: Infinity, regions: [region] })!
+      const dx = point[0] - origin[0]!, dz = point[2] - origin[2]!
+      const flat = Math.hypot(dx, dz)
+      if (flat > UNDER_ARM && dx * Math.sin(yaw) + dz * Math.cos(yaw) < flat * Math.cos((PUNCH_OPENING * Math.PI) / 180)) continue
+      if (best && (best.direct !== direct ? best.direct : nearest <= flat)) continue
+      nearest = flat
+      best = { body, region, direct, point }
+    }
+    return best
+  }
+  const markStanding = ({ bodies, eye, look, origin, yaw, arm, extra }: MarkLine<B>): AimMark<B> | null => {
+    const seen = bodies.map(aimBodyOf)
+    // who is within the arm first: with a body there the punch lands on it. In reach by a region a punch may be aimed at: a hand held up in guard puts nobody there
+    const who = pick(seen, { eye, look, origin, yaw, opening: PUNCH_OPENING, max: arm - REACH_SPARE, regions: AIMED }, true) ?? pick(seen, { eye, look, origin, yaw, opening: PUNCH_OPENING, max: arm - REACH_SPARE + extra, regions: AIMED }, true)
+    if (!who) return null
+    const { region, direct, point } = pick([who.body], { eye, look, origin, yaw, opening: EVERY_SIDE, max: Infinity, regions: AIMED })!
+    return { body: bodies[seen.indexOf(who.body)]!, region, direct, point }
+  }
+
   return {
-    mark({ bodies, eye, look, origin, yaw, arm, extra }) {
-      const seen = bodies.map(aimBodyOf)
-      // who is within the arm first: with a body there the punch lands on it. In reach by a region a punch may be aimed at: a hand held up in guard puts nobody there
-      const who = pick(seen, { eye, look, origin, yaw, opening: PUNCH_OPENING, max: arm - REACH_SPARE, regions: AIMED }, true) ?? pick(seen, { eye, look, origin, yaw, opening: PUNCH_OPENING, max: arm - REACH_SPARE + extra, regions: AIMED }, true)
-      if (!who) return null
-      const { region, direct, point } = pick([who.body], { eye, look, origin, yaw, opening: EVERY_SIDE, max: Infinity, regions: AIMED })!
-      return { body: bodies[seen.indexOf(who.body)]!, region, direct, point }
+    mark(line) {
+      const lying = markLying(line)
+      const standing = markStanding(line.bodies.some(isDown) ? { ...line, bodies: line.bodies.filter((body) => !isDown(body)) } : line)
+      // who stands takes the punch, unless the aim is on who lies
+      return standing && (standing.direct || !lying?.direct) ? standing : lying
     },
     lock(thrown) {
       const { strike, mark, eye, look, shoulder, yaw, extra } = thrown
       const { body } = mark
       const arm = thrown.arm - REACH_SPARE
+      if (isDown(body) && pure.punchRegionsOf(strike, 1)) {
+        const aimed = aimBodyOf(body)
+        const { region } = mark
+        // the one marked first: this fist may come at it from its other side
+        const lying = [region, ...lyingAim(aimed, { eye, look, from: shoulder, reach: thrown.arm + extra + STOOP_REACH }).regions.filter((other) => other !== region)]
+        return { body, region, answer: pure.punchAnswerOf(region), zone: punchZoneOf(region), inReach: false, stoopFor: region, marked: region, direct: mark.direct, lying, aimed, front: yaw }
+      }
       const either = pure.punchRegionsOf(strike, 1)
       if (!either) return null
       const both = [...new Set([...either, ...pure.punchRegionsOf(strike, -1)!])]
@@ -181,7 +223,7 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
         }
       }
       if (!region) return null
-      return { body, region, answer: pure.punchAnswerOf(region), zone: punchZoneOf(region), inReach, stoopFor: pure.PUNCH_STOOP_REGIONS.includes(mark.region) ? mark.region : null, marked: mark.region, direct: mark.direct, aimed, front: yaw }
+      return { body, region, answer: pure.punchAnswerOf(region), zone: punchZoneOf(region), inReach, stoopFor: pure.PUNCH_STOOP_REGIONS.includes(mark.region) ? mark.region : null, marked: mark.region, direct: mark.direct, lying: null, aimed, front: yaw }
     },
     follow(lock, shoulder, skin, out) {
       const { point, normal } = contactOf(lock, shoulder)
