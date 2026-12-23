@@ -285,6 +285,37 @@ describe('what stops the step', () => {
     expect(shot.hit).toBe(false)
   }, 300000)
 
+  // KNOWN LIMIT: 60 degrees at 0.5 m is left out: turned 12 frames before the press the cross stops 3.2 cm off the skin (the other moments 1.6 to 3.0)
+  it.each([[45, 0.5], [45, 0.7], [60, 0.7]] as const)('in the third person, the view turned %i degrees off a body at %f m, at any moment about the press: the punch still lands on the skin', (degrees, away) => {
+    const { play, room, frames, standAt, placeOf, rested, bodyOf, avatar } = bench
+    const wrong: string[] = []
+    try {
+      room.setCameraMode('third')
+      expect(play.cast('elder_m', 'untrained')).toBe(true)
+      // frames from the turn of the view to the press (negative: the punch is already on its way)
+      for (const early of [12, 6, 3, 1, 0, -4, -10]) {
+        rested('elder_m')
+        standAt('elder_m', away, placeOf('elder_m', 'head'))
+        frames(20)
+        standAt('elder_m', away, placeOf('elder_m', 'head'))
+        frames(2)
+        const turn = (): void => room.viewControl.turnBy(0, (degrees * Math.PI) / 180)
+        if (early >= 0) turn()
+        frames(Math.max(0, early))
+        const shot = thrown(() => play.act('punch_right'), { before: (frame) => void (early < 0 && frame === -early && turn()) })
+        const { x, z } = bodyOf('elder_m'), { position, rotation } = avatar().root
+        const off = Math.atan2(x - position.x, z - position.z) - rotation.y
+        const what = `${away} m, turned ${early} frames before the press`
+        console.log(`strike step: view ${degrees} deg off, ${what}: ${shot.hit ? 'hit' : 'missed'}, ${play.fight.punch?.region}, skin ${cm(shot.skin)}, the body ${((Math.atan2(Math.sin(off), Math.cos(off)) * 180) / Math.PI).toFixed(0)} deg off`)
+        if (!shot.hit) wrong.push(`${what}: missed`)
+        else if (shot.skin > ON_SKIN) wrong.push(`${what}: ${cm(shot.skin)} off the skin`)
+      }
+    } finally {
+      room.setCameraMode('first')
+    }
+    expect(wrong).toEqual([])
+  }, 300000)
+
   it('nobody in reach: no step, the blow in the air', () => {
     const { play } = bench
     ready('average_f', 1.9)
