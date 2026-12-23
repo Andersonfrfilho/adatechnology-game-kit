@@ -6,7 +6,7 @@
 export type CloseTemperament = 'fighter' | 'defensive' | 'untrained'
 
 export type CloseQuartersRules = {
-  /** The bodies are against each other from this near, place to place, and until they are this far apart (metres). */
+  /** The bodies are against each other from this near, place to place (a little over the 0.5 m a host keeps bodies apart by), and until they are this far apart (metres). */
   readonly near: number
   readonly clear: number
   /** Seconds against each other before a body does something about it, and seconds after it did before it does again. */
@@ -23,7 +23,7 @@ export type CloseQuartersRules = {
 }
 
 export const CLOSE_QUARTERS: CloseQuartersRules = Object.freeze({
-  near: 0.5,
+  near: 0.52,
   clear: 0.62,
   dwell: 0.25,
   cooldown: 1.5,

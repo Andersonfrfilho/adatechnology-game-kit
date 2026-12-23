@@ -64,7 +64,7 @@ corpo anda. Quem chama move o corpo pelas regras dele (paredes, outros corpos). 
 
 ## Colados na luta: pular para trás ou agarrar (`skeleton.closeActionOf`, `createBackHop`)
 - Decisão pura: `closeActionOf({ state, distance, room, tiredness, temperament, busy, roll, longest, canGrab })` devolve `hop` (com a distância), `grab` ou `none`. Um `CloseState` por par: `closeStateAfter` a cada
-  quadro, `closeStateActed` depois de agir. Colado a partir de `near` (0,5 m) e até `clear` (0,62 m); sem chão livre atrás nunca pula; números em `CLOSE_QUARTERS`.
+  quadro, `closeStateActed` depois de agir. Colado a partir de `near` (0,52 m) e até `clear` (0,62 m); sem chão livre atrás nunca pula; números em `CLOSE_QUARTERS`.
 - O pulo: `createBackHop({ skeleton, guard, distance, most })`, da guarda à guarda, dois pés. `placeAt(t)` é o recuo do corpo no chão e `poseAt(t, pose)` a pose inteira, desenhada com `stand` **falso** (o pulo tem altura
   própria: com `stand` o corpo nunca sai do chão). Pode golpear a partir de `plan.times.ready`. Limite por altura e idade em `backHopLongestOf`; números em `BACK_HOP` (escolhidos, não medidos).
 - Ainda sem ligação na sala, e o agarrão não tem animação própria (`canGrab: false` até existir). `stepBackOf` continua sendo o passo curto de recuo.
