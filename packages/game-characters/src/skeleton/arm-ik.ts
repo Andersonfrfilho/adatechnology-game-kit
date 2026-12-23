@@ -79,6 +79,10 @@ export type ArmReach = { positionError: number; angleError: number; iterations: 
 
 export type ArmIk = {
   readonly side: Side
+  /** The height the elbow leans to (the skeleton's frame, metres), as far as the hand leaves it free; null: none. */
+  elbowHeight: number | null
+  /** Where the elbow is to be (the skeleton's frame, metres), as near as the hand leaves it free: a thing worn on the forearm. It goes before `elbowHeight` and before the natural posture; null: none. */
+  elbowAt: readonly [number, number, number] | null
   /** Solves the arm of `pose` for the wrist joint at `position` with `quaternion` (x, y, z, w) in the skeleton's frame, writing the seven angles into `pose`. `freeAxis` (in the wrist's own frame): the turn about it counts for next to nothing, `angleError` is then the rest of the turn (a hand closed on a round haft may roll about it). Returns the shared `reach` it filled. */
   solve(pose: Float64Array, position: Float64Array, quaternion: Float64Array, freeAxis?: readonly [number, number, number], /** The time since the last solve: how far a crossing goes in this one. Absent: a step of it. */ seconds?: number): ArmReach
   /** Forgets the last solution: the next solve starts from the angles of the pose it is given. */
@@ -133,6 +137,11 @@ const CLEAR_FOREARM = [0.25, 0.5, 0.75, 0.95] as const
 /** How much of the way out of an obstacle one step tries (the part of it that would move the hand is taken away), and the depth that is let be, metres. */
 const CLEAR_GAIN = 2
 const CLEAR_TOLERANCE = 0.002
+
+/** How far one step takes an elbow toward the height it leans to, and how near is near enough, metres. */
+const ELBOW_STEP = 0.008
+const ELBOW_STRIDE = 0.04
+const ELBOW_NEAR = 0.003
 
 /**
  * How the arm goes from one solve to the next. `free`: straight to the target (a blow turns the arm tens of degrees a frame, and the keys of a clip lie that far apart). `steady`: it holds a thing
@@ -204,6 +213,12 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   const joints = { shoulder: skeleton.index.get(`shoulder${side}`)! * 3, elbow: skeleton.index.get(`elbow${side}`)! * 3, wrist: wrist * 3 }
   const slope = new Float64Array(N)
   const want = new Float64Array(N)
+  /** How far the elbow goes its way with each angle, metres a degree; and where it leans to. */
+  const lift = new Float64Array(N)
+  let elbowHeight: number | null = null
+  let elbowAt: readonly [number, number, number] | null = null
+  /** The way the elbow is to go, unit. */
+  const elbowWay = new Float64Array(3)
   const crash = new Float64Array(2)
   /** How deep the arm of the last `forward` is in the obstacles (metres, the points summed), into `crash[into]`. */
   const crashInto = (into: number): void => {
@@ -342,13 +357,29 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
     let iterations = 0
     let lastDistance = Infinity
     let stalled = 0
+    let leaned = elbowHeight === null && elbowAt === null
     for (; iterations < MAX_ITERATIONS; iterations++) {
       const positionError = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!)
       const angleError = Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight
-      if (positionError < POSITION_TOLERANCE && angleError < ANGLE_TOLERANCE && crash[0]! <= CLEAR_TOLERANCE) break
+      if (positionError < POSITION_TOLERANCE && angleError < ANGLE_TOLERANCE && crash[0]! <= CLEAR_TOLERANCE && leaned) break
       measureDistance()
       if (yielding) measured[0] = measured[0]! + changeCost()
-      const gained = lastDistance - measured[0]! >= STALL_GAIN
+      const elbowX = posed.position[joints.elbow]!, elbowY = posed.position[joints.elbow + 1]!, elbowZ = posed.position[joints.elbow + 2]!
+      let away = 0
+      if (elbowAt) {
+        const x = elbowAt[0] - elbowX, y = elbowAt[1] - elbowY, z = elbowAt[2] - elbowZ
+        away = Math.sqrt(x * x + y * y + z * z)
+        elbowWay[0] = x / (away || 1)
+        elbowWay[1] = y / (away || 1)
+        elbowWay[2] = z / (away || 1)
+      } else if (elbowHeight !== null) {
+        away = Math.abs(elbowHeight - elbowY)
+        elbowWay[0] = elbowWay[2] = 0
+        elbowWay[1] = Math.sign(elbowHeight - elbowY)
+      }
+      const leans = !leaned && away > ELBOW_NEAR
+      leaned = true
+      const gained = leans || lastDistance - measured[0]! >= STALL_GAIN
       stalled = gained ? 0 : stalled + 1
       if (stalled >= (yielding ? YIELD_STALL_STEPS : STALL_STEPS)) break
       // round the ends of the ranges a step may lose ground before it gains: measured against the nearest so far, which is kept
@@ -360,6 +391,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
           yields[k] = yields[k]! - 1
           for (let r = 0; r < M; r++) jacobian[r * N + k] = 0
           slope[k] = 0
+          lift[k] = 0
           continue
         }
         const kept = theta[k]!
@@ -374,6 +406,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
           if (Math.abs(theta[k]! - kept) < PROBE * 0.5) used = 0
         }
         const moved = used === 0 ? 0 : theta[k]! - kept
+        lift[k] = leans && moved !== 0 ? ((posed.position[joints.elbow]! - elbowX) * elbowWay[0]! + (posed.position[joints.elbow + 1]! - elbowY) * elbowWay[1]! + (posed.position[joints.elbow + 2]! - elbowZ) * elbowWay[2]!) / moved : 0
         theta[k] = kept
         if (moved === 0) {
           for (let r = 0; r < M; r++) jacobian[r * N + k] = 0
@@ -416,7 +449,13 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
       let steep = 0
       for (let k = 0; k < N; k++) steep += slope[k]! * slope[k]!
       const outward = steep > 1e-12 ? (CLEAR_GAIN * crash[0]!) / steep : 0
-      for (let k = 0; k < N; k++) want[k] = outward > 0 ? -outward * slope[k]! : warm && steady ? TRACKING_PULL * (anchor[k]! - theta[k]!) : POSTURE_PULL * (rest[k]! - theta[k]!)
+      for (let k = 0; k < N; k++) want[k] = outward > 0 ? -outward * slope[k]! : elbowAt ? 0 : warm && steady ? TRACKING_PULL * (anchor[k]! - theta[k]!) : POSTURE_PULL * (rest[k]! - theta[k]!)
+      if (leans) {
+        let steepness = 0
+        for (let k = 0; k < N; k++) steepness += lift[k]! * lift[k]!
+        const on = steepness > 1e-12 ? Math.min(elbowAt ? ELBOW_STRIDE : ELBOW_STEP, away) / steepness : 0
+        for (let k = 0; k < N; k++) want[k] = want[k]! + on * lift[k]!
+      }
       for (let r = 0; r < M; r++) {
         rhs[r * 2] = error[r]!
         let pull = 0
@@ -462,6 +501,18 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
 
   return {
     side,
+    get elbowAt() {
+      return elbowAt
+    },
+    set elbowAt(place) {
+      elbowAt = place
+    },
+    get elbowHeight() {
+      return elbowHeight
+    },
+    set elbowHeight(height) {
+      elbowHeight = height
+    },
     reset() {
       warm = false
       twisted = 0

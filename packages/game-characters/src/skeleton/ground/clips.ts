@@ -11,6 +11,8 @@ import { contactOf, pointOf, rollShift } from './contact-roll'
 import type { CycleGait } from './crawl'
 import { TOUCH_BAND, declaredPose, meets, solveGroundKey, solveGroundPosture } from './solve'
 import type { GroundKeySpec, SolvedKey } from './solve'
+import { AIM_KNEEL_CLIPS, AIM_KNEEL_CYCLES } from './aim-kneel'
+import { AIM_PRONE_CLIPS, AIM_PRONE_CYCLES } from './aim-prone'
 import { ELEMENT_STRIDE, GROUND_PARTS, centreInto, groundBody, groundVolumeOf, partHeights, partIndex, shiftBody } from './volume'
 import type { GroundPart, GroundVolume } from './volume'
 
@@ -1195,6 +1197,8 @@ export type GroundCycleDef = {
   readonly name: Names
   readonly sources: readonly (keyof typeof GROUND_SOURCES)[]
   readonly posture: GroundPostureId
+  /** The clip it goes on from: the body breathes where that one left it (default `lie_down`). */
+  readonly after?: string
   /** The gait (a crawl); a cycle without one is the breath of its posture. */
   readonly gait?: CycleGait
 }
@@ -1203,6 +1207,8 @@ export const GROUND_CYCLES: readonly GroundCycleDef[] = [
   { id: 'prone_idle', name: { en: 'Lying face down (breathing)', 'pt-BR': 'Deitado de bruços' }, sources: ['schwickert2016'], posture: 'prone_rest' },
   { id: 'crawl_hands_knees', name: { en: 'Crawl (hands and knees)', 'pt-BR': 'Engatinhar' }, sources: ['vansant1988'], posture: 'all_fours', gait: CRAWL_HANDS_KNEES },
   { id: 'crawl_prone', name: { en: 'Crawl (on the belly)', 'pt-BR': 'Rastejar' }, sources: ['vansant1988'], posture: 'crawl_low', gait: CRAWL_PRONE },
+  ...AIM_KNEEL_CYCLES,
+  ...AIM_PRONE_CYCLES,
 ]
 
 /** The breath of a body lying face down: 15 a minute, the back arched a degree and a half as the chest fills, the shoulder girdle up two. Declared (the lying body is still; a breath is the only thing that moves). */
@@ -1267,6 +1273,8 @@ export const GROUND_CLIPS: readonly GroundClipDef[] = [
     if (id === 'get_up') return getUp(side)
     return strongKneeFirst(FIRM_GROUND_CLIPS.find((d) => d.id === id)!, side)
   }),
+  ...AIM_KNEEL_CLIPS,
+  ...AIM_PRONE_CLIPS,
 ]
 
 /** The ground clips for one body, in selector order: the chains of postures, then the cycles. The keys are solved the first time they are read (a body that never plays a ground clip solves nothing). */
@@ -1316,7 +1324,7 @@ export const groundAnimationsOf = (skeleton: Skeleton): readonly GroundAnimation
   const cycles = GROUND_CYCLES.map((def) =>
     animation(def.id, def.name, def.sources, true, true, () => {
       const ground = groundOf(skeleton)
-      return def.gait ? cycleKeysOf(skeleton, ground.volume, def.gait, ground.posture(def.posture)) : breathKeysOf(skeleton, def.posture, endOf('lie_down'))
+      return def.gait ? cycleKeysOf(skeleton, ground.volume, def.gait, ground.posture(def.posture)) : breathKeysOf(skeleton, def.posture, endOf(def.after ?? 'lie_down'))
     }),
   )
   const all = [...chains, ...cycles]

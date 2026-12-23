@@ -1,5 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
-import { createCarrySockets, createHeldRig, createMannequin } from '@adatechnology/game-characters-three'
+import { createCarrySockets, createHeldRig, createLeanInto, createMannequin } from '@adatechnology/game-characters-three'
 import { mannequinMeasuresOf, mannequinRowOf } from '@adatechnology/game-characters-three/testing'
 import type { Vec3 } from '@adatechnology/game-contracts'
 import { HANDGUNS, SHIELDS } from '@adatechnology/game-weapons'
@@ -26,10 +26,11 @@ const holding = (weapon: string, side: 'R' | 'L', body: (typeof bodies)[number],
   for (const piece of [gun.holster, gun.pouch]) if (piece) sockets[piece.socket as 'waistR'].add(piece.root)
   const other: 'R' | 'L' = side === 'R' ? 'L' : 'R'
   const held = createShieldInHand({ THREE, side: other })
-  held.model.add(buildShieldModel(THREE))
+  held.model.add(buildShieldModel(THREE, 'ballistic_shield', other))
   held.beside(gun.tool.placed)
   const rigs = { gun: createHeldRig(skeleton, mannequin, gun.tool, { sockets }), shield: createHeldRig(skeleton, mannequin, held) }
   const posed = pure.createPosedSkeleton(skeleton)
+  const leanInto = createLeanInto(skeleton)
   let pitch = 0
   let raised = false
   const step = (): void => {
@@ -43,6 +44,7 @@ const holding = (weapon: string, side: 'R' | 'L', body: (typeof bodies)[number],
       pose[pure.poseSlot(skeleton, `knee${at}`, 'flexion')] = crouch * 1.6
     }
     pure.poseSkeleton(skeleton, pose, posed, true)
+    leanInto(pose, posed, held.lean)
     rigs.gun.apply(pose, posed, null, 0)
     rigs.shield.apply(pose, posed, null, 0)
     pure.poseSkeleton(skeleton, pose, posed, true)

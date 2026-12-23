@@ -23,6 +23,8 @@ type Place = {
   readonly off: number
   /** The parts the ray may land on (the arms hang before the hips). */
   readonly on: RegExp
+  /** The turn it has once the wearer lies on the belly, degrees: slid round the belt, out from between the hips and the floor. */
+  readonly lain?: number
 }
 
 /** The belt's line over the hip joints, metres: under the iliac crests, where a duty belt rides. */
@@ -30,11 +32,11 @@ export const BELT_ABOVE_HIP = 0.095
 const TRUNK = /pelvis|lumbar|thoracic|hip/
 const LEG = /hip|knee/
 
-const waist = (from: number, size: Place['size']): Place => ({ joint: 'pelvis', at: [0, 0, 0], from, size, off: OFF_SKIN.belt, on: TRUNK })
+const waist = (from: number, lain: number, size: Place['size']): Place => ({ joint: 'pelvis', at: [0, 0, 0], from, lain, size, off: OFF_SKIN.belt, on: TRUNK })
 const PLACES: Readonly<Record<CarrySlot, Place>> = {
   // ahead of the hip's side: further back, the elbow would have to go more than the 60 degrees a shoulder extends behind the trunk
-  waistR: waist(-64, [0.03, 0.02, 0.2]),
-  waistL: waist(64, [0.03, 0.02, 0.2]),
+  waistR: waist(-64, -100, [0.03, 0.02, 0.2]),
+  waistL: waist(64, 100, [0.03, 0.02, 0.2]),
   thighR: { joint: 'hipR', at: [0, -0.2, 0], from: -90, size: [0.045, 0.07, 0.1], off: OFF_SKIN.limb, on: LEG },
   thighL: { joint: 'hipL', at: [0, -0.2, 0], from: 90, size: [0.045, 0.07, 0.1], off: OFF_SKIN.limb, on: LEG },
   // under a holster on the hip of the same side: lower and further back, clear of its muzzle
@@ -45,14 +47,14 @@ const PLACES: Readonly<Record<CarrySlot, Place>> = {
   // on the inner side of the leg, over the ankle bones
   ankleR: { joint: 'kneeR', at: [0, -0.29, 0], from: 90, size: [0.03, 0.05, 0.05], off: OFF_SKIN.limb, on: /kneeR/ },
   ankleL: { joint: 'kneeL', at: [0, -0.29, 0], from: -90, size: [0.03, 0.05, 0.05], off: OFF_SKIN.limb, on: /kneeL/ },
-  pouchWaistR: waist(-48, [0.05, 0.03, 0.07]),
-  pouchWaistL: waist(48, [0.05, 0.03, 0.07]),
+  pouchWaistR: waist(-48, -82, [0.05, 0.03, 0.07]),
+  pouchWaistL: waist(48, 82, [0.05, 0.03, 0.07]),
   // before the belly, side by side: with a holster on each hip there is no room for them at the hips
-  pouchFrontR: waist(-26, [0.05, 0.03, 0.07]),
-  pouchFrontL: waist(26, [0.05, 0.03, 0.07]),
+  pouchFrontR: waist(-26, -56, [0.05, 0.03, 0.07]),
+  pouchFrontL: waist(26, 56, [0.05, 0.03, 0.07]),
   // what goes on the gun: at the front of the belt, between the magazines and the buckle
-  kitR: waist(-14, [0.035, 0.03, 0.09]),
-  kitL: waist(14, [0.035, 0.03, 0.09]),
+  kitR: waist(-14, -60, [0.035, 0.03, 0.09]),
+  kitL: waist(14, 60, [0.035, 0.03, 0.09]),
   pouchThighR: { joint: 'hipR', at: [0, -0.16, 0], from: -80, size: [0.05, 0.03, 0.09], off: OFF_SKIN.limb, on: LEG },
   pouchThighL: { joint: 'hipL', at: [0, -0.16, 0], from: 80, size: [0.05, 0.03, 0.09], off: OFF_SKIN.limb, on: LEG },
   // on the vest's girth: a holster before the chest lies over anything lower on the plate
@@ -64,6 +66,9 @@ const PLACES: Readonly<Record<CarrySlot, Place>> = {
 
 const RAY_FROM = 0.6
 
+/** Where a socket lies on its joint. */
+export type SocketSeat = { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
+
 export type CarrySockets = Readonly<Record<CarrySlot, THREE_NS.Object3D>>
 
 /** Makes the sockets of a body standing at rest (its joints as built, before any clip). */
@@ -71,12 +76,12 @@ export const createCarrySockets = (THREE: typeof THREE_NS, mannequin: Mannequin)
   const { root, nodes, shot } = mannequin
   root.updateMatrixWorld(true)
   const hipHeight = root.worldToLocal(nodes.get('hipL')!.getWorldPosition(new THREE.Vector3())).y
-  const socketOf = (name: CarrySlot): THREE_NS.Object3D => {
+  const seat = (name: CarrySlot, from: number, socket: THREE_NS.Object3D): void => {
     const place = PLACES[name]
     const joint = nodes.get(place.joint)!
     const middle = root.worldToLocal(joint.getWorldPosition(new THREE.Vector3())).add(new THREE.Vector3(...place.at))
     if (place.joint === 'pelvis') middle.setY(hipHeight + BELT_ABOVE_HIP)
-    const angle = (place.from * Math.PI) / 180
+    const angle = (from * Math.PI) / 180
     const out = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle))
     const side = new THREE.Vector3(0, 1, 0).cross(out)
     const ignored = (part: string): boolean => !place.on.test(part)
@@ -92,15 +97,27 @@ export const createCarrySockets = (THREE: typeof THREE_NS, mannequin: Mannequin)
       if (hit) depth = Math.max(depth, RAY_FROM - hit.distance)
     }
     if (depth === -Infinity) throw new Error(`createCarrySockets: no skin under "${name}"`)
-    const socket = new THREE.Object3D()
-    socket.name = `carry:${name}`
-    joint.add(socket)
     const world = new THREE.Matrix4().makeBasis(side, new THREE.Vector3(0, 1, 0), out).setPosition(middle.addScaledVector(out, depth + place.off)).premultiply(root.matrixWorld)
     joint.matrixWorld.clone().invert().multiply(world).decompose(socket.position, socket.quaternion, socket.scale)
+  }
+  const socketOf = (name: CarrySlot): THREE_NS.Object3D => {
+    const { joint, from, lain } = PLACES[name]
+    const socket = new THREE.Object3D()
+    socket.name = `carry:${name}`
+    nodes.get(joint)!.add(socket)
+    if (lain !== undefined) {
+      seat(name, lain, socket)
+      socket.userData.lain = { position: socket.position.clone(), quaternion: socket.quaternion.clone() } satisfies SocketSeat
+    }
+    seat(name, from, socket)
     return socket
   }
   return Object.fromEntries(CARRY_SLOTS.map((name) => [name, socketOf(name)])) as unknown as CarrySockets
 }
+
+/** The sockets of the belt before the hips, with how wide and how far down what is on them goes, metres, and where each slides to lying on the belly: what a thigh or the floor comes under. */
+export const beltGearOf = (sockets: CarrySockets): readonly { readonly socket: THREE_NS.Object3D; readonly half: number; readonly down: number; readonly lain: SocketSeat }[] =>
+  CARRY_SLOTS.filter((name) => PLACES[name].joint === 'pelvis').map((name) => ({ socket: sockets[name], half: PLACES[name].size[0], down: PLACES[name].size[2], lain: sockets[name].userData.lain as SocketSeat }))
 
 /** The block a piece of gear laid on a socket takes in the frame of the joint that carries it, for the arms to go round it (`createHeldRig`'s `worn.gear`). */
 export const gearBlock = (THREE: typeof THREE_NS, socket: THREE_NS.Object3D, gear: THREE_NS.Object3D): { joint: string; center: [number, number, number]; half: [number, number, number] } => {

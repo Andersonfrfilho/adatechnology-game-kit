@@ -41,7 +41,7 @@ export type ProneDriverOptions = {
 }
 
 /** What the room is told of the body on the floor (`RoomAvatar.prone`). */
-export type ProneView = { readonly speed: number; readonly eye: number; readonly depth: number; readonly crouched: boolean }
+export type ProneView = { readonly speed: number; readonly eye: number; readonly depth: number; readonly crouched: boolean; /** How far the view pitches from there, radians. */ readonly pitch?: { readonly down: number; readonly up: number } }
 
 export type ProneDriver = {
   readonly stance: pure.ProneStance

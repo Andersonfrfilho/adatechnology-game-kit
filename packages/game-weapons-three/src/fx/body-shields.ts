@@ -3,6 +3,7 @@ import type { ModuleHost, ToolHand } from '@adatechnology/game-contracts'
 import { WEAPONS, bashEnergy, goesWithShield, shieldOf } from '@adatechnology/game-weapons'
 import type { ShieldId } from '@adatechnology/game-weapons'
 
+import { shieldItemId } from '../models/shield'
 import { createShieldInHand } from './shield-in-hand'
 import type { ShieldInHand } from './shield-in-hand'
 
@@ -24,7 +25,7 @@ const arsenal = { weapons: new Map(WEAPONS.map((def) => [def.id, def])) }
 export const createBodyShields = (addObject: ModuleHost['addObject']): BodyShields => ({
   create({ THREE, id, side, onBlow }) {
     const contract = shieldOf(id)
-    const body = contract && addObject?.(id, { position: [0, 0, 0], carried: true })
+    const body = contract && addObject?.(shieldItemId(id as ShieldId, side), { position: [0, 0, 0], carried: true })
     if (!contract || !body) return null
     const tool = createShieldInHand({ THREE, side, id: id as ShieldId })
     tool.onBlow = (attack) => onBlow(bashEnergy(contract, attack))

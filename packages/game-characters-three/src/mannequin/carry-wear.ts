@@ -9,6 +9,9 @@ import type { Mannequin } from './mannequin'
  */
 type Three = typeof THREE_NS
 type Point = readonly [number, number]
+/** Where a sling leaves the body on each side, in the frame of the joint `joint`: the middle of its breadth and the way across it. */
+export type SlingEnd = { readonly at: THREE_NS.Vector3; readonly across: THREE_NS.Vector3 }
+export type SlingWear = CarryWear & { readonly joint: string; readonly ends: { readonly R: SlingEnd; readonly L: SlingEnd }; /** How far ahead (z of that frame) a strap lies on the chest and the belly at `x`, `y`; -Infinity off them. */ readonly frontAt: (x: number, y: number) => number }
 export type CarryWear = { readonly root: THREE_NS.Mesh | THREE_NS.Group; dispose(): void }
 
 const TRUNK = /pelvis|lumbar|thoracic|hip/
@@ -17,6 +20,11 @@ const AROUND = 72
 const BELT = { height: 0.044, inner: 0.002, outer: 0.0065, color: 0x17181a } as const
 /** The plate carrier: how far its plate's top is under the collar bones' joints and how tall it is, metres; the plates' half breadth as an angle about the trunk; the layers off the skin. */
 const VEST = { underClavicle: 0.035, tall: 0.29, half: 0.8, plate: [0.008, 0.03], girth: [0.003, 0.0065], girthTall: 0.15, strap: [0.004, 0.012], strapHalf: 0.024, strapAt: 0.082, corner: [0.42, 0.075], webbing: { rows: 4, tall: 0.024, every: 0.05, outer: 0.0318, half: 0.62 }, color: 0x3a3f33, dark: 0x2b2f27 } as const
+/**
+ * A sling over the shoulders, metres: half its breadth; its layers off the skin (`overVest` more over a vest's straps); where it leaves the body, radians from straight ahead; how high over the
+ * joint of the neck its middle runs `before` the collar bones, at the `side` and `behind`; the heights the skin is read at.
+ */
+const SLING = { half: 0.015, layers: [0.003, 0.0055], overVest: 0.012, front: 0.75, before: -0.055, side: -0.044, behind: -0.07, low: -0.12, high: 0.035, rows: 14, color: 0x17191b, chest: { wide: 0.2, high: 0.02, low: -0.5, step: 0.02 } } as const
 const STRAP = { height: 0.032, inner: 0.0015, outer: 0.0038 } as const
 
 const heightOf = (root: THREE_NS.Object3D, nodes: ReadonlyMap<string, THREE_NS.Object3D>, joint: string): number => {
@@ -104,7 +112,7 @@ const outlineOf = (mannequin: Mannequin, center: Point, heights: readonly number
 
 const span = (from: number, to: number, count: number): number[] => Array.from({ length: count }, (_, i) => from + ((to - from) * i) / (count - 1))
 
-export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly belt: () => CarryWear; readonly vest: () => CarryWear; readonly strap: (joint: 'hipR' | 'hipL' | 'kneeR' | 'kneeL', below: number) => CarryWear } => {
+export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly belt: () => CarryWear; readonly vest: () => CarryWear; readonly strap: (joint: 'hipR' | 'hipL' | 'kneeR' | 'kneeL', below: number) => CarryWear; readonly sling: (overVest: boolean) => SlingWear } => {
   const { root, nodes } = mannequin
   root.updateMatrixWorld(true)
   const materials: THREE_NS.Material[] = []
@@ -189,6 +197,78 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
         pieces.push([wallOf(THREE, sections, false), dark])
       }
       return wearOn('thoracic', 'vest', pieces)
+    },
+    // from before one collar bone, over the shoulders and behind the neck, to the other
+    sling(overVest) {
+      const joint = 'thoracic'
+      const at = root.worldToLocal(nodes.get('neck')!.getWorldPosition(new THREE.Vector3()))
+      const center: Point = [at.x, at.z]
+      const heights = span(SLING.low, SLING.high, SLING.rows)
+      const angles = span(SLING.front, Math.PI * 2 - SLING.front, 45)
+      const off = overVest ? SLING.overVest : 0
+      const [low, high] = SLING.layers
+      const sections = angles.map((a) => {
+        const [dx, dz] = [Math.sin(a), Math.cos(a)]
+        const direction = new THREE.Vector3(-dx, 0, -dz).transformDirection(root.matrixWorld).toArray()
+        // the skin from under the strap to over it: how far out it is at each height
+        const skin = heights.flatMap((y): Point[] => {
+          const origin = root.localToWorld(new THREE.Vector3(center[0] + dx * RAY_FROM, at.y + y, center[1] + dz * RAY_FROM)).toArray()
+          const hit = mannequin.shot.ray({ origin, direction, maxDistance: RAY_FROM, ignored: (part) => !/thoracic|clavicle|neck|shoulder/.test(part) })
+          return hit ? [[RAY_FROM - hit.distance, y]] : []
+        })
+        const turned = Math.abs(a - Math.PI) / (Math.PI / 2)
+        const middle = turned < 1 ? SLING.behind + (SLING.side - SLING.behind) * turned : SLING.side + (SLING.before - SLING.side) * Math.min(1, (turned - 1) / (1 - SLING.front / (Math.PI / 2)))
+        const above = Math.max(1, skin.findIndex(([, y]) => y >= middle))
+        const share = (middle - skin[above - 1]![1]) / (skin[above]![1] - skin[above - 1]![1])
+        const on: Point = [skin[above - 1]![0] + (skin[above]![0] - skin[above - 1]![0]) * share, middle]
+        /** The point of the skin half a breadth up (1) or down (-1) from the middle. */
+        const edgeOf = (way: 1 | -1): Point => {
+          let left: number = SLING.half, from = on
+          for (let i = way > 0 ? above : above - 1; i >= 0 && i < skin.length; i += way) {
+            const to = skin[i]!, far = Math.hypot(to[0] - from[0], to[1] - from[1])
+            if (far >= left) return [from[0] + ((to[0] - from[0]) * left) / far, from[1] + ((to[1] - from[1]) * left) / far]
+            left -= far
+            from = to
+          }
+          return from
+        }
+        const [under, over] = [edgeOf(-1), edgeOf(1)]
+        const [ur, uy] = [over[0] - under[0], over[1] - under[1]]
+        const long = Math.hypot(ur, uy)
+        const [nr, ny] = [uy / long, -ur / long]
+        // flat across a round shoulder: out by what the skin rises between its edges
+        const rise = Math.max(0, (on[0] - under[0]) * nr + (on[1] - under[1]) * ny)
+        const point = ([r, y]: Point, layer: number): THREE_NS.Vector3 => {
+          const out = r + nr * (layer + rise + off)
+          return new THREE.Vector3(center[0] + dx * out, at.y + y + ny * (layer + rise + off), center[1] + dz * out)
+        }
+        return { under, over, point }
+      })
+      const wear = wearOn(joint, 'sling', [[wallOf(THREE, sections.map(({ under, over, point }) => [point(under, low), point(under, high), point(over, high), point(over, low)]), false), cloth(SLING.color)]])
+      const node = nodes.get(joint)!
+      const endOf = (i: number): SlingEnd => {
+        const { under, over, point } = sections[i]!
+        const [a, b] = [over, under].map((edge) => node.worldToLocal(root.localToWorld(point(edge, (low + high) / 2)))) as [THREE_NS.Vector3, THREE_NS.Vector3]
+        return { at: a.clone().add(b).multiplyScalar(0.5), across: b.sub(a).normalize() }
+      }
+      const { wide, high: highest, low: lowest, step } = SLING.chest
+      const columns = Math.round((2 * wide) / step) + 1, rows = Math.round((highest - lowest) / step) + 1
+      const collar = endOf(0).at.y
+      const back = new THREE.Vector3(0, 0, -1).transformDirection(node.matrixWorld).toArray()
+      const front = Float32Array.from({ length: columns * rows }, (_, i) => {
+        const origin = node.localToWorld(new THREE.Vector3(-wide + (i % columns) * step, collar + lowest + Math.floor(i / columns) * step, RAY_FROM)).toArray()
+        const hit = mannequin.shot.ray({ origin, direction: back, maxDistance: RAY_FROM, ignored: (part) => !TRUNK.test(part) && !/clavicle/.test(part) })
+        return hit ? RAY_FROM - hit.distance + high + (overVest ? VEST.webbing.outer : 0) : -Infinity
+      })
+      const frontAt = (x: number, y: number): number => {
+        const column = (x + wide) / step, row = (y - collar - lowest) / step
+        if (column < 0 || column > columns - 1 || row < 0 || row > rows - 1) return -Infinity
+        const [c, r] = [Math.min(columns - 2, Math.floor(column)), Math.min(rows - 2, Math.floor(row))]
+        // the farther of the four about it: a strap bridges what is between
+        return Math.max(front[r * columns + c]!, front[r * columns + c + 1]!, front[(r + 1) * columns + c]!, front[(r + 1) * columns + c + 1]!)
+      }
+      // +x is the body's left
+      return { ...wear, joint, frontAt, ends: { L: endOf(0), R: endOf(angles.length - 1) } }
     },
     strap(joint, below) {
       const at = root.worldToLocal(nodes.get(joint)!.getWorldPosition(new THREE.Vector3()))

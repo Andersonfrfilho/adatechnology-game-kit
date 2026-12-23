@@ -19,7 +19,7 @@ import { createHolsteredWeapons } from '../fx/holstered'
 import type { WeaponFx } from '../fx'
 import { createLaserRaycast } from '../laser-raycast'
 import { ARCHETYPE_MODELS, hasWeaponModel } from '../models'
-import { buildShieldModel, shieldSpec } from '../models/shield'
+import { buildShieldModel, shieldItemId, shieldSpec } from '../models/shield'
 import type { AttachmentModelRegistry } from '../models/attachments/types'
 import { buildModeledProp, buildTripodMountedProp, modeledPropSpec } from '../modeled-prop'
 import { BODY_ACTIONS, buildProp, weaponProp } from '../props'
@@ -390,7 +390,14 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
     },
     items: () => [
       ...weaponDefs.map((def) => withThumbnail(weaponItem(def, arsenal.name(def.id), options.items, options.props), def.id)),
-      ...(Object.keys(SHIELDS) as ShieldId[]).map((id): TestableItem => ({ id, name: SHIELDS[id].name[locale === 'en' ? 'en' : 'pt-BR'], build: (THREE: unknown) => markKitOrigin(buildShieldModel(THREE as typeof THREE_NS, id), { owner: 'game-weapons-three', kind: 'weapon', id }), spec: shieldSpec(id) })),
+      ...(Object.keys(SHIELDS) as ShieldId[]).flatMap((id) => (['L', 'R'] as const).map((arm): TestableItem => {
+        const name = SHIELDS[id].name[locale === 'en' ? 'en' : 'pt-BR']
+        const itemId = shieldItemId(id, arm)
+        return {
+          id: itemId, name: arm === 'L' ? name : `${name} (${locale === 'en' ? 'right arm' : 'braço direito'})`,
+          build: (THREE: unknown) => markKitOrigin(buildShieldModel(THREE as typeof THREE_NS, id, arm), { owner: 'game-weapons-three', kind: 'weapon', id: itemId }), spec: shieldSpec(id, arm),
+        }
+      })),
       counterItem(text.counter),
       showcasePedestalItem(showcaseText.pedestal),
       ...TARGETS.map((target) => targetItem(target.id, text.targets[target.id] ?? target.id)),

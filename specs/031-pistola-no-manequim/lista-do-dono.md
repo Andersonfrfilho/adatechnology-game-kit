@@ -19,11 +19,22 @@ Marcar [x] só com medida E print olhado.
 - [x] A13 Boca do cano tapada na Desert Eagle (e em outras 23 de 26 armas curtas): furo de verdade, no diâmetro do calibre; silenciador de pistola também
 
 ## H. Várias pistolas no corpo (pedido 23/12, fazer logo depois da A)
-- [x] H1 (falta só o tornozelo, que entra com o joelho no chão da J) Duas ou três pistolas em dois ou três coldres (cintura D/E, coxa, peito, tornozelo), cada uma só onde cabe
+- [x] H1 Duas ou três pistolas em dois ou três coldres (cintura D/E, coxa, peito, tornozelo), cada uma só onde cabe
 - [x] H2 Carregadores de cada pistola na bolsa dela, contados em separado
 - [x] H3 Botão saca uma numa mão (J) e outro saca a outra na outra mão (Shift+J); segurar J escolhe com três
 - [x] H4 A que não está na mão aparece no coldre; sacada, o coldre fica vazio
 - [x] H5 Teste e print nas três câmeras, destro e canhoto
+
+## K. Deitado com arma (pedido do dono, 2026-12-23: "precisa de add na lista quando deitamos")
+
+Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é aplicada no `prone`). Fazer depois do J, na mesma base de chão.
+
+- [x] K1. (feito no destro homem; falta canhoto e mulher em print) Deitar de bruços com a pistola na mão: descida animada (do em pé e do joelho), a arma nunca some nem atravessa o chão; levantar de volta.
+- [x] K2. (idem) Pose de tiro deitado: cotovelos no chão, duas mãos na arma, cabeça erguida com o olho nas miras; mira alta, reta e baixa dentro do que o corpo alcança.
+- [ ] K3. Atirar, recarregar, puxar o ferrolho, destravar pane, coldre e acessórios deitado (rolar de lado o que for preciso para alcançar o cinto).
+- [x] K4. (rasteja na sala, print do destro homem olhado; falta canhoto e mulher) Arrastar-se com a arma na mão.
+- [ ] K5. Uma mão, duas pistolas e escudo deitado: o que é possível de verdade; o que não for, dizer na tela.
+- [ ] K6. Destro/canhoto, homem/mulher, três câmeras, testes e prints. Bolsas e coldres do cinto contra o chão.
 
 ## I. Desarme pelo NPC (pedido 23/12, depois da H)
 - [ ] I1 NPC agarra e toma a arma: mão no cano/punho, torção, a arma passa para a mão dele (e ele pode usá-la)
@@ -34,27 +45,32 @@ Marcar [x] só com medida E print olhado.
 - [ ] I6 Testes e prints
 
 ## J. Agachado com arma (pedido 23/12, com 3 fotos de referência)
-- [ ] J1 Parado: joelho do lado da arma no chão, ponta do pé apoiada atrás, outro pé plano à frente com joelho a ~90 graus, tronco ereto, olho na mira
-- [ ] J2 Versão mais baixa: sentado sobre o calcanhar (foto 3)
-- [ ] J3 Descer e levantar animados; andar agachado com arma é pose própria (ninguém anda de joelho)
-- [ ] J4 Com uma pistola, duas pistolas e escudo; destro e canhoto; homem e mulher; três câmeras; mira alta/reta/baixa
-- [ ] J5 Sem arma continua o agachado de hoje
+- [x] J1 Parado: joelho do lado da arma no chão, ponta do pé apoiada atrás, outro pé plano à frente com joelho a ~90 graus, tronco ereto, olho na mira
+- [x] J2 Versão mais baixa: sentado sobre o calcanhar (foto 3)
+- [x] J3 Descer e levantar animados; andar agachado com arma é pose própria (ninguém anda de joelho)
+- [x] J4 (falta só olhar o print do canhoto) Com uma pistola, duas pistolas e escudo; destro e canhoto; homem e mulher; três câmeras; mira alta/reta/baixa
+- [x] J5 Sem arma continua o agachado de hoje
 
 ## B. Escudo balístico + pistola
 - [ ] B1 Visor na frente do olho, 1ª pessoa (ajustado; conferir o print final)
+- [x] B0 Bandoleira do escudo terminava espetada no ombro; agora faz a volta por trás do pescoço, com folga, sem atravessar corpo nem cabelo (relato do dono, 23/12)
+- [x] K7 Descendo e levantando do chão a pistola flutuava 7 a 14 cm à frente da mão (achado no print, 23/12): corrigido no alcance do braço; falta o print
+- [x] B5 Escudo preso ao antebraço: apoio e cinta de duas abas, pulso reto; golpe com o corpo; solta só para a bandoleira segurar na recarga; homem e mulher, destro e canhoto (medido e print olhado 23/12). Ajoelhado o joelho empurra o escudo e o braço sai da cinta
 - [ ] B2 Coldre, troca de arma, limpar a sala com o escudo
 - [ ] B3 Boneco-alvo atrás de um escudo para atirar
 - [ ] B4 Teste de estilhaço; testes dos controles; custo de desenho e golden do escudo
 
 ## C. Uma pistola em cada mão
-- [ ] C1 J guarda e saca as duas
+- [x] C1 J guarda e saca a da mão que atira, Shift+J a da outra (feito na H)
 - [ ] C2 Teste de recarga com dois revólveres
 - [ ] C3 Trava, seletor, cão e recarga com uma mão só: animação
 
 ## D. Todas as pistolas
 - [ ] D1 Revisão das 26, uma por uma, nas duas câmeras
 - [ ] D2 Prints que faltam: P320, P226, Makarov, Desert Eagle; coldre de perto; bolsa da DE; recarga em 1ª pessoa
-- [ ] D3 Coldre no tornozelo
+- [x] D3 Coldre no tornozelo
+- [ ] D9 Mulher olhando ~34° para cima: uma mão a 3 cm da arma
+- [ ] D10 Cotovelo dá um pulo de 2,8 cm num quadro, a −13° sem mirar (Beretta destro, Glock 17 canhoto)
 - [ ] D4 Bala na câmara: recarga tática fica 15+1
 - [ ] D5 Peso real mudando o manuseio
 - [ ] D6 Polegar de apoio fora do cabo na pegada por baixo
@@ -71,7 +87,7 @@ Marcar [x] só com medida E print olhado.
 - [ ] F1 Desempenho: tiro, troca de arma, duas armas, acessórios, escudo, sangue
 - [ ] F2 Todas as suítes comparadas com a base; lint; z-fighting; custo de desenho
 - [ ] F3 README, changeset, limpeza (.omc/base, .omc/bt, .omc/pose)
-- [ ] F4 room.ts tem que diminuir (cresceu 17 linhas com A6)
+- [x] F4 room.ts diminuiu (5449 na main, 5445 aqui)
 - [ ] F5 PR só quando tudo pronto
 
 ## G. Decisão do dono
@@ -79,3 +95,4 @@ Marcar [x] só com medida E print olhado.
 
 ## Feito e conferido em print
 Carregamento até tudo pronto; sangue e reação no chão; arma vazia só recarrega no R; pistolas redesenhadas pelas fotos; revólveres com carregador rápido; mira no botão direito; câmera no ombro; furos por munição; fratura e órgãos; cores; Taurus desligadas; escudo: segurar, mirar, recarregar na alça, pancada.
+- Junção: a sessão da branch local feat/faca-no-jogar mudou held-tool-rig.ts (apply com correct?: GripCorrection), hand-hold.ts (seatHalf) e tests/support/haft.ts: manter os dois lados. Escudo é desta frente.

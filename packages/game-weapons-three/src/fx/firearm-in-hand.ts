@@ -106,6 +106,8 @@ export interface FirearmInHand {
   alone: boolean
   /** How much farther out from its shoulder it is held alone, metres (past the edge of a shield). */
   outward: number
+  /** How far the body is down on its elbows with it, 0..1. */
+  lying: number
   /** Seconds of the last `update`. */
   readonly elapsed: number
   /** The lever a digit of the working hand is on, how near it is and how far the lever has turned, 0..1. */
@@ -184,6 +186,10 @@ const BLADE_TURN = 0.4
 const HANDGUN_AIM = { across: 0.19, up: 0.05, ahead: 0.53 } as const
 /** One of a pair, a handgun in each hand: each arm out ahead of its own shoulder and a little in, both guns level with one another under the eyes; `lower` how far under the line of the eye. */
 const HANDGUN_PAIRED = { across: 0.05, lower: 0.05, ahead: 0.54 } as const
+/** The share of its whole length an arm holds a handgun at the most: never locked straight. */
+const ARM_STRAIGHT = 0.965
+/** Lying on the elbows the gun is held this much nearer than standing, metres: the forearms rise from the floor to it. `view` and `sights` the same before the eyes, un-aimed and aimed; `across` and `up` un-aimed: nearer the middle, where the other hand reaches. */
+const HANDGUN_PRONE = { back: 0.1, view: 0.2, sights: 0.2, across: 0.06, up: 0.02 } as const
 /** Seconds for the other hand to leave a gun, or to come to it. */
 const ALONE_SECONDS = 0.4
 /** The same for a hand that has work on it: its magazine is waiting. */
@@ -209,6 +215,8 @@ const VIEW_DOWN = { from: 0.2, full: 0.55 } as const
 /** The way to the holster goes by the working side of the trunk, the muzzle already falling. */
 const HANDGUN_BY = { across: -0.05, up: -0.3, ahead: 0.28, pitch: -0.05 } as const
 const HANDGUN_BY_CHEST = { across: -0.02, up: -0.12, ahead: 0.3, pitch: -0.05 } as const
+/** On its way to the ankle of the other leg: before the bowed trunk, not out by its side. */
+const HANDGUN_BY_ANKLE = { across: 0.1, up: -0.3, ahead: 0.14, pitch: -0.05 } as const
 /** What takes the other hand too: a gun held alone cannot be done it. */
 const NEEDS_BOTH: ReadonlySet<SidearmAction> = new Set(['fit', 'remove', 'press', 'reload', 'reload_empty', 'rack', 'clear', 'check'])
 const NOT_RELEASED = { working: 0, support: 0 } as const
@@ -527,6 +535,16 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const stance = support ? HANDGUN_AIM : HANDGUN_AIM_ONE
   const aimGrip: [number, number, number] = [-stance.across, stance.up, -stance.ahead]
   const placed = { offset: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+  const gripAt = new THREE.Vector3(), shoulderAt = new THREE.Vector3()
+  /** No farther from the shoulder than the arm goes: from the eye of a body that lies down or gets up, the gun would hang in the air ahead of the hand. */
+  const intoReach = (body: HoldFrame): void => {
+    if (!body.joint || body.reach === undefined) return
+    working.part.localToWorld(gripAt.copy(working.offset)).sub(shoulderAt.fromArray(body.joint))
+    const far = gripAt.length(), most = body.reach * ARM_STRAIGHT
+    if (far <= most) return
+    hand.position.addScaledVector(gripAt, most / far - 1)
+    hand.updateMatrixWorld(true)
+  }
   const blade = support && !handgun ? (side === 'L' ? -1 : 1) * BLADE_TURN : 0
   const bladeTurn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), blade)
   const bladed = new THREE.Quaternion()
@@ -563,6 +581,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const rootInverse = new THREE.Matrix4()
   let view: FirearmView | null = null
   let pitch = 0
+  let lying = 0
   const pitchTurn = new THREE.Quaternion()
   const bodyAt = new THREE.Vector3(), bodyHolder = new THREE.Vector3()
   const bodyTurn = new THREE.Quaternion()
@@ -577,11 +596,14 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     viewOut.x = (side === 'L' ? -1 : 1) * Math.max(0, outward - HANDGUN_PAIRED.across) * (1 - view.aim)
     if (handgun) {
       const risen = Math.min(1, Math.max(0, -view.camera.matrixWorld.elements[9]! / HANDGUN_VIEW_AHEAD.gone))
-      viewOut.z = -(HANDGUN_VIEW_AHEAD.rest + (HANDGUN_VIEW_AHEAD.sights - HANDGUN_VIEW_AHEAD.rest) * view.aim) * (1 - risen * risen * (3 - 2 * risen))
+      viewOut.z = -(HANDGUN_VIEW_AHEAD.rest + (HANDGUN_VIEW_AHEAD.sights - HANDGUN_VIEW_AHEAD.rest) * view.aim) * (1 - risen * risen * (3 - 2 * risen)) + (HANDGUN_PRONE.view + (HANDGUN_PRONE.sights - HANDGUN_PRONE.view) * view.aim) * lying
       const low = Math.min(1, Math.max(0, view.camera.matrixWorld.elements[9]! / HANDGUN_VIEW_LOW.full)) * (1 - view.aim)
       viewOut.z -= (HANDGUN_VIEW_LOW.ahead + HANDGUN_VIEW_LOW.reach * ((frame.reach ?? BODY_HOLD.reach) - BODY_HOLD.reach)) * low
       viewOut.y = HANDGUN_VIEW_LOW.up * low
       viewOut.x += (side === 'L' ? 1 : -1) * HANDGUN_VIEW_LOW.across * low
+      const resting = lying * (1 - view.aim) * (1 - low)
+      viewOut.x += (side === 'L' ? 1 : -1) * HANDGUN_PRONE.across * resting
+      viewOut.y += HANDGUN_PRONE.up * resting
     }
     placeInView({ THREE, hand, holder, camera: view.camera, right: working, box: restBox, kind, aim: view.aim, offset: viewOut, sightLine, ...(side === 'L' ? { mirror: true } : {}) })
     view.root.updateMatrixWorld(true)
@@ -711,7 +733,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const gunFrame = newFrame(), chestFrame = newFrame(), gripFrame = newFrame(), followFrame = newFrame()
   const gunBefore = new THREE.Quaternion()
   /** Where the gun goes by the trunk on its way to the holster, from the working shoulder's frame. */
-  const BY = options.carry?.holster?.place === 'chest' ? HANDGUN_BY_CHEST : HANDGUN_BY
+  const BY = ({ chest: HANDGUN_BY_CHEST, ankle: HANDGUN_BY_ANKLE } as const)[options.carry?.holster?.place as 'chest' | 'ankle'] ?? HANDGUN_BY
   const byChest = (body: HoldFrame): void => {
     const scale = (body.reach ?? BODY_HOLD.reach) / BODY_HOLD.reach
     chestFrame.quaternion.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3])
@@ -791,6 +813,12 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     },
     set outward(metres) {
       outward = metres
+    },
+    get lying() {
+      return lying
+    },
+    set lying(share) {
+      lying = share
     },
     set alone(on) {
       alone = on && support !== null
@@ -945,7 +973,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
         const one = eased(single)
         aimGrip[0] += (outward - HANDGUN_PAIRED.across - aimGrip[0]) * one
         aimGrip[1] -= HANDGUN_PAIRED.lower * one
-        const out = -stance.ahead + (stance.ahead - HANDGUN_PAIRED.ahead) * one
+        const out = -stance.ahead + (stance.ahead - HANDGUN_PAIRED.ahead) * one + HANDGUN_PRONE.back * lying
         const upAcross = carried.across + (HANDGUN_UP_ONE.across - carried.across) * one
         const across = aimGrip[0], level = aimGrip[1]
         aimGrip[0] = across + (-upAcross - across) * up
@@ -982,6 +1010,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
         hand.quaternion.premultiply(gunBefore)
         hand.updateMatrixWorld(true)
       }
+      if (handgun) intoReach(body)
       proxy.getWorldQuaternion(rootQuaternion)
       proxy.getWorldPosition(placed.offset)
       placed.quaternion.copy(rootQuaternion)

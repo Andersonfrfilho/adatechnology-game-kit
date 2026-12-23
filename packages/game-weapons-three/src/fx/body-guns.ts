@@ -59,7 +59,7 @@ export interface BodyGuns {
   readonly shownOff: BodyGun | null
   finishesOf(weapon: string): readonly string[]
   /** The handguns a menu offers, by name: the real ones, not the generic guns that stand for a calibre. */
-  handguns(): readonly { readonly id: string; readonly name: string }[]
+  handguns(): readonly { readonly id: string; readonly name: string; /** It goes in a holster on the ankle too. */ readonly ankle: boolean }[]
   /** How far the right button has the sights to the eye, 0..1. */
   aim(): number
   /** The weapons module lends what it has; null when it goes. */
@@ -101,7 +101,8 @@ export const createBodyGuns = (): BodyGuns => {
       const taken = works ? takenBy(weapon) : []
       const kit = pouch && hands === 2 && taken.some(({ kind }) => kind !== 'magazine') ? buildAccessoryPouch(THREE) : undefined
       const kitSocket = `kit${other}`
-      const holsterSocket = `${place}${low && place === 'thigh' ? 'Low' : ''}${side}`
+      // on the ankle it is on the inner side of the other leg: that one is ahead when the body kneels for it
+      const holsterSocket = `${place}${low && place === 'thigh' ? 'Low' : ''}${place === 'ankle' ? other : side}`
       const pouchSocket = `${POUCH_SOCKET[pouchPlace]}${other}`
       const profile = soundProfileOf(weapon, family)
       const tool = createFirearmInHand({
@@ -142,7 +143,7 @@ export const createBodyGuns = (): BodyGuns => {
         },
       }
     },
-    handguns: () => WEAPONS.filter((def) => def.id in HANDGUNS && Boolean(def.maker) && !def.offMenu).map(({ id, name = id }) => ({ id, name })),
+    handguns: () => WEAPONS.filter((def) => def.id in HANDGUNS && Boolean(def.archetype) && !def.offMenu).map(({ id, name = id }) => ({ id, name, ankle: HANDGUNS[id]!.size === 'compact' })),
     show(gun, off = false) {
       if (off) shownOff = gun
       else shown = gun

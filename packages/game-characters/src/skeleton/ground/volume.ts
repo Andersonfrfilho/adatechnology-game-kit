@@ -219,17 +219,20 @@ export function centreInto(volume: GroundVolume, posed: PosedSkeleton, e: number
   out[o + 2] = p[j * 3 + 2]! + V[2]!
 }
 
-/** Moves the whole posed body over the floor by (dx, dz): every joint, every bone end, and the root the pose reads (`angles[0]`, `angles[2]`). No allocation. */
-export function shiftBody(volume: GroundVolume, posed: PosedSkeleton, dx: number, dz: number): void {
+/** Moves the whole posed body over the floor by (dx, dz), and up by dy: every joint, every bone end, and the root the pose reads (`angles[0..2]`). No allocation. */
+export function shiftBody(volume: GroundVolume, posed: PosedSkeleton, dx: number, dz: number, dy = 0): void {
   const { position, end, angles } = posed
   const count = volume.skeleton.count
   for (let i = 0; i < count; i++) {
     position[i * 3] = position[i * 3]! + dx
+    position[i * 3 + 1] = position[i * 3 + 1]! + dy
     position[i * 3 + 2] = position[i * 3 + 2]! + dz
     end[i * 3] = end[i * 3]! + dx
+    end[i * 3 + 1] = end[i * 3 + 1]! + dy
     end[i * 3 + 2] = end[i * 3 + 2]! + dz
   }
   angles[0] = angles[0]! + dx
+  angles[1] = angles[1]! + dy
   angles[2] = angles[2]! + dz
 }
 

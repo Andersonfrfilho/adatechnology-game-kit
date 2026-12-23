@@ -76,7 +76,10 @@ describe.each(ids)('%s', (id) => {
         if (mesh.isMesh && mesh.userData.destructionPart === part.id && !(mesh.name.endsWith(':edge') && part.id !== 'grip') && !mesh.name.endsWith(':metal')) drawn.expandByObject(mesh, true)
       })
       const size = (part.shape as { size: Vec3 }).size
-      const solid = new THREE.Box3().setFromObject(new THREE.Mesh(new THREE.BoxGeometry(...size)).translateX(part.position[0]).translateY(part.position[1]).translateZ(part.position[2]).rotateY(part.rotation?.[1] ?? 0), true)
+      const block = new THREE.Mesh(new THREE.BoxGeometry(...size))
+      block.position.set(...part.position)
+      block.rotation.set(...((part.rotation ?? [0, 0, 0]) as [number, number, number]))
+      const solid = new THREE.Box3().setFromObject(block, true)
       for (const axis of ['x', 'y', 'z'] as const) {
         expect(Math.abs(drawn.min[axis] - solid.min[axis]), `${part.id} ${axis} min`).toBeLessThan(0.007)
         expect(Math.abs(drawn.max[axis] - solid.max[axis]), `${part.id} ${axis} max`).toBeLessThan(0.007)

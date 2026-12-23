@@ -390,7 +390,11 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   /** The pitch the view may reach: the default ends, or the body's (`setPitchRange`). */
   let pitchLow = -PITCH_LIMIT
   let pitchHigh = PITCH_LIMIT
-  const clampPitch = (value: number): number => Math.max(pitchLow, Math.min(pitchHigh, value))
+  /** The ends lying, taken up as the body goes down (`RoomAvatarProne.pitch`). */
+  let pronePitch: RoomAvatarProne['pitch']
+  const lowest = (): number => (pronePitch ? pitchLow + (Math.max(pitchLow, -pronePitch.down) - pitchLow) * prone : pitchLow)
+  const highest = (): number => (pronePitch ? pitchHigh + (Math.min(pitchHigh, pronePitch.up) - pitchHigh) * prone : pitchHigh)
+  const clampPitch = (value: number): number => Math.max(lowest(), Math.min(highest(), value))
   let turns = 0
   const look = (dx: number, dy: number): void => {
     if (o.hooks.look?.(dx, dy)) return
@@ -400,7 +404,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       const off = Math.atan2(Math.sin(yaw - lookLimit.yaw), Math.cos(yaw - lookLimit.yaw))
       yaw = lookLimit.yaw + Math.max(-lookLimit.range, Math.min(lookLimit.range, off))
     }
-    pitch = Math.max(lookLimit?.pitchMin ?? pitchLow, Math.min(lookLimit?.pitchMax ?? pitchHigh, pitch - dy * LOOK))
+    pitch = Math.max(lookLimit?.pitchMin ?? lowest(), Math.min(lookLimit?.pitchMax ?? highest(), pitch - dy * LOOK))
   }
   const onLockChange = (): void => {
     locked = document.pointerLockElement === o.dom
@@ -689,11 +693,13 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       if (lying) {
         // the body keeps the crouch it chose (the keys' toggle of the first press of C C is given back, and the keys do not toggle it while it is down)
         proneEye = lying.eye
+        pronePitch = lying.pitch
         crouchLatched = lying.crouched
         crouchPress = null
       }
       prone += ((lying ? lying.depth : 0) - prone) * Math.min(1, dt * PRONE_RATE)
       if (!lying && prone < 1e-3) prone = 0
+      if (prone > 0) pitch = clampPitch(pitch)
       const crouched = isCrouched() || locomotion.mustCrouch
       crouch += ((crouched ? 1 : 0) - crouch) * Math.min(1, dt * CROUCH_RATE)
       if (!crouched && crouch < 1e-3) crouch = 0

@@ -55,6 +55,8 @@ export interface RoomAvatarProne {
   readonly depth: number
   /** The crouch the room holds meanwhile and after (the body's own choice: the first press of a double press of the crouch key toggled it, the body gives that back). */
   readonly crouched: boolean
+  /** How far the view may pitch from there (radians, positive up); left out, as far as on its feet. */
+  readonly pitch?: { readonly down: number; readonly up: number }
 }
 
 /** What the room tells the avatar every frame. */

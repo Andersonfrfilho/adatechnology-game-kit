@@ -53,6 +53,10 @@ export interface HeldTool {
   readonly released?: { readonly working: number; readonly support: number }
   /** Aimed from the trunk (a firearm): the shoulders stay square to where the body faces while the hips turn with the step. */
   readonly squared?: boolean
+  /** How far the body is down on its elbows with it, 0..1: they rest on the floor while the hands hold it. */
+  readonly lying?: number
+  /** Where the working elbow is led to (the frames' space), metres: a tool worn on the forearm; its hand's turn about the grip is then asked for too. Null or absent: the arm's own. */
+  readonly elbow?: readonly [number, number, number] | null
   /** How far the working shoulder rises for the hand to reach the body's side, 0..1. */
   readonly shrug?: number
   readonly hafts: { readonly working: HeldHaft; readonly support: HeldHaft | null }

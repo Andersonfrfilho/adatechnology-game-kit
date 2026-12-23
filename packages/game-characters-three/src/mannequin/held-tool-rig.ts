@@ -80,6 +80,9 @@ const trunkOf = (skeleton: pure.Skeleton): pure.ArmObstacle => {
 }
 /** A trunk turned less than this is left alone, degrees; the share of the turn back the loin gives (its range is a third of the chest's), and the neck's of the one that keeps the face where it was. */
 const SQUARE_ENOUGH = 0.2, LOIN_TURNS = 0.2, NECK_TURNS = 0.6
+/** An elbow on the floor: its middle over it, metres; and how far down the body is when it goes there. */
+const ELBOW_ROUND = 0.05
+const ON_ELBOWS = 0.3
 /** How far the clavicle rises with a drawing hand, degrees (`joints.json` lets it 30). */
 const SHRUG = 22
 /** The joints of an arm from the shoulder to the finger tips: what a hand that lets go of the tool gives back to the body. */
@@ -233,9 +236,10 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   const digits = { working: workingHand.digits, support: supportHand?.digits ?? [] }
   const closures = { working: workingHand.fist, support: supportHand?.fist ?? null }
   const armLength = (side: 'R' | 'L'): number => skeleton.measures.upperArm + skeleton.measures.forearm + palm[side]
+  const bonesOf = (side: 'R' | 'L'): HoldFrame['bones'] => ({ upper: skeleton.measures.upperArm, fore: skeleton.measures.forearm, palm: palm[side] })
   const frames: { R: HoldFrame & { position: [number, number, number] }; L: HoldFrame & { position: [number, number, number] } } = {
-    R: { position: [0, 0, 0], quaternion: [FACING[0], FACING[1], FACING[2], FACING[3]], reach: armLength('R'), joint: [0, 0, 0], eye: [0, 0, 0] },
-    L: { position: [0, 0, 0], quaternion: [FACING[0], FACING[1], FACING[2], FACING[3]], reach: armLength('L'), joint: [0, 0, 0], eye: [0, 0, 0] },
+    R: { position: [0, 0, 0], quaternion: [FACING[0], FACING[1], FACING[2], FACING[3]], reach: armLength('R'), bones: bonesOf('R'), joint: [0, 0, 0], eye: [0, 0, 0] },
+    L: { position: [0, 0, 0], quaternion: [FACING[0], FACING[1], FACING[2], FACING[3]], reach: armLength('L'), bones: bonesOf('L'), joint: [0, 0, 0], eye: [0, 0, 0] },
   }
   const eyes = { R: skeleton.index.get('eyeR')! * 3, L: skeleton.index.get('eyeL')! * 3 }
   const reach = { R: { positionError: 0, angleError: 0, iterations: 0 }, L: { positionError: 0, angleError: 0, iterations: 0 } }
@@ -253,8 +257,11 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   const supportTurn: [number, number, number, number] = [0, 0, 0, 1]
   /** Solves the arm of `side` for the wrist in `wristPosition`/`wristQuaternion`. */
   const reachOf = (side: 'R' | 'L', pose: Float64Array): void => {
+    const forearm = side === workingSide ? tool.elbow ?? null : null
+    ik[side].elbowHeight = (tool.lying ?? 0) > ON_ELBOWS ? ELBOW_ROUND : null
+    ik[side].elbowAt = forearm
     // a hand may roll about a round haft; one closed over a tool's solids fits them one way only
-    const solved = tool.solids ? ik[side].solve(pose, wristPosition, wristQuaternion, undefined, tool.elapsed) : ik[side].solve(pose, wristPosition, wristQuaternion, pure.HAND_FRAME[side].z)
+    const solved = tool.solids || forearm !== null ? ik[side].solve(pose, wristPosition, wristQuaternion, undefined, tool.elapsed) : ik[side].solve(pose, wristPosition, wristQuaternion, pure.HAND_FRAME[side].z)
     reach[side].positionError = solved.positionError
     reach[side].angleError = solved.angleError
     reach[side].iterations = solved.iterations

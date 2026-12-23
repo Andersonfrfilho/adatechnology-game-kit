@@ -1,6 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
-import { GROUND_AHEAD, animationsFor, playerSkeletonOf, solveKeyOf } from '../runtime/player-mannequin'
+import { GROUND_AHEAD, animationsFor, armedGroundClips, playerSkeletonOf, solveKeyOf } from '../runtime/player-mannequin'
 import { fallRiseClipIdsOf } from './mannequin-fall-rise'
 
 /** The falls a target of the range plays, and the hand it is made for. */
@@ -11,14 +11,14 @@ type Packed = { readonly $array: string; readonly values: readonly number[] }
 const ARRAYS = { Float64Array, Float32Array, Int32Array, Int16Array, Int8Array, Uint32Array, Uint16Array, Uint8Array } as const
 
 /**
- * The falls of the range's bodies solved ahead, as text a page carries (`MannequinRangeOptions.falls`): 20 s of a processor, always the same answer for the same body, so a page's build does it
+ * The falls of the range's bodies, and the knee, the belly and the crawl of the one who shoots, solved ahead, as text a page carries (`MannequinRangeOptions.falls`): a minute of a processor, always the same answer for the same body, so a page's build does it
  * once and the page opens without it (owner, 2026-12-23: "deixa um loading até tudo estar pronto"; the falls were most of the wait).
  */
 export const solveRangeFalls = (sex: 'male' | 'female'): string => {
   const skeleton = playerSkeletonOf({ sex })
   const animationOf = animationsFor(skeleton)
   const solved: Record<string, unknown> = {}
-  for (const clip of [...GROUND_AHEAD, ...targetFallClips()]) solved[solveKeyOf(pure.groundKeysKind, { measures: skeleton.measures, clip })] = { clip, keys: (animationOf(clip) as pure.ground.GroundAnimation).keys }
+  for (const clip of new Set([...GROUND_AHEAD, ...targetFallClips(), ...armedGroundClips('R'), ...armedGroundClips('L')])) solved[solveKeyOf(pure.groundKeysKind, { measures: skeleton.measures, clip })] = { clip, keys: (animationOf(clip) as pure.ground.GroundAnimation).keys }
   return JSON.stringify(solved, (_key, value: unknown) => (ArrayBuffer.isView(value) ? { $array: value.constructor.name, values: [...(value as Float64Array)] } satisfies Packed : value))
 }
 

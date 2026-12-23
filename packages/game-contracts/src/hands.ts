@@ -85,6 +85,8 @@ export interface HoldFrame extends HandPose {
   readonly reach?: number
   /** That shoulder's joint, world space: the pocket (`position`) is inside it, and `reach` is measured from here. Absent, the pocket stands in for it. */
   readonly joint?: Vec3
+  /** That arm's lengths, for a tool worn on the forearm. Absent, a body that does not say. */
+  readonly bones?: Omit<ArmBones, 'right'>
   /** The eye of that side, in the frame's space: a gun at the aim brings its sights to it. Absent, the sights go where a grown body's eye is. */
   readonly eye?: Vec3
   /**

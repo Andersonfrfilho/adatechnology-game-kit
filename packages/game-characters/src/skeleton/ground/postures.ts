@@ -1,4 +1,6 @@
 import type { BodyMeasures } from '../measures'
+import { AIM_KNEEL_BOWED_SPEC, AIM_KNEEL_SEATED_SPEC, AIM_KNEEL_SPEC, AIM_LUNGE_SPEC, AIM_STEP_SPEC } from './aim-kneel'
+import { AIM_PRONE_FOURS_SPEC, AIM_PRONE_KNEE_SPEC, AIM_PRONE_PLANK_SPEC, AIM_PRONE_SPEC } from './aim-prone'
 import type { GroundKeySpec } from './solve'
 import type { GroundPart } from './volume'
 
@@ -25,6 +27,29 @@ export type GroundPostureId =
   | 'crouch_half'
   | 'squat_full'
   | 'kneel_one'
+  | 'aim_step'
+  | 'aim_step_m'
+  | 'aim_lunge'
+  | 'aim_lunge_m'
+  | 'aim_kneel'
+  | 'aim_kneel_m'
+  | 'aim_kneel_bowed'
+  | 'aim_kneel_bowed_m'
+  | 'aim_kneel_seated'
+  | 'aim_kneel_seated_m'
+  | 'aim_lift'
+  | 'aim_lift_m'
+  | 'aim_swing'
+  | 'aim_swing_m'
+  | 'aim_fold'
+  | 'aim_fold_m'
+  | 'aim_prone'
+  | 'aim_prone_fours'
+  | 'aim_prone_fours_m'
+  | 'aim_prone_plank'
+  | 'aim_prone_plank_m'
+  | 'aim_prone_knee'
+  | 'aim_prone_knee_m'
   | 'kneel_lift_l'
   | 'kneel_both'
   | 'sit_knees_up'
@@ -149,6 +174,8 @@ export const GROUND_SOURCES = {
   lockhart2022: 'Lockhart R et al. A Systematic Review on the Biomechanics of Breakfall Technique (Ukemi) in Relation to Injury in Judo within the Adult Judoka Population. Int J Environ Res Public Health 2022;19(7):4259, doi:10.3390/ijerph19074259 (the forward breakfall with a roll, mae maware ukemi; no angle or time of the roll is given: those are declared design choices)',
   cmu90: 'CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (free for all uses): subject 90, "wide leg roll" 90_33 to 90_36, 120 Hz, the pace of a roll from standing to standing',
   cmu90falls: 'CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (free for all uses): subject 90, trials 90_17 and 90_18 (falls), the pelvis under 45 % of the stature about 0.27 s after the body leaves its feet',
+  kneeling_shooters: 'Owner, 2026-12-23: three photos of shooters on one knee; the angles are read off them, no source measures them',
+  prone_shooters: 'Owner, 2026-12-23: lying down with a gun; the angles are declared, no source measures them',
   vansant1988: 'VanSant AF. Rising from a supine position to erect stance. Phys Ther 1988;68(2):185-192; most common adult pattern (Phys Ther 1995;75:952-964): upper limbs push and reach, trunk forward with rotation, lower limbs asymmetric squat',
 } as const
 
@@ -749,7 +776,7 @@ const SEAT_HAND_ON_THIGH_R = { 'shoulderR.flexion': 18, 'shoulderR.abduction': -
 /** The right foot down flat ahead, the weight over it and the left ball where that foot was, the right hand on the right thigh, the left hand off the floor (it pushed the body over the feet) and forward. */
 const SEAT_LUNGE_SPEC: Spec = {
   angles: {
-    'pelvis.flexion': 40, 'hipL.flexion': 75, 'kneeL.flexion': 120, 'ankleL.dorsiflexion': -15, 'toesL.extension': 40, 'hipR.flexion': 100, 'kneeR.flexion': 85, 'lumbar.flexion': 15, 'thoracic.flexion': 8,
+    'pelvis.flexion': 40, 'hipL.flexion': 75, 'kneeL.flexion': 120, 'ankleL.dorsiflexion': -15, 'toesL.extension': 60, 'pelvis.lateralFlexion': -5, 'hipR.flexion': 100, 'kneeR.flexion': 85, 'lumbar.flexion': 15, 'thoracic.flexion': 8,
     'shoulderL.flexion': 30, 'shoulderL.abduction': 10, 'elbowL.flexion': 30, ...SEAT_HAND_ON_THIGH_R,
   },
   free: ['pelvis.flexion', 'lumbar.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'toesL.extension', 'hipR.flexion', 'kneeR.flexion', 'ankleR.dorsiflexion', 'root.x', 'root.z'],
@@ -831,6 +858,25 @@ const PRONE_KNEE: readonly Spec[] = [
 ]
 
 /** The postures, each a function of the body (none needs more than the measures today; the strategies of the clips do). */
+/** On one knee and its toes, the front foot just taken off the floor. */
+const AIM_LIFT: readonly GroundKeySpec[] = [
+  {
+    angles: { 'pelvis.flexion': 0, 'hipR.flexion': 0, 'hipL.flexion': 98, 'hipL.abduction': 14, 'kneeL.flexion': 132, 'ankleL.dorsiflexion': 15, 'toesL.extension': 60, 'pelvis.lateralFlexion': -5, ...KNEELING_R, ...armsForward(15, 20) },
+    free: ['hipR.flexion', 'root.x', 'root.z'],
+    touch: ['kneeR', 'toesR'],
+    clear: ['heelL', 'archL', 'ballL', 'toesL'],
+  },
+]
+/** On one knee and its toes, the other leg between the front and the back. */
+const AIM_SWING: readonly GroundKeySpec[] = [
+  {
+    angles: { 'pelvis.flexion': 0, 'hipR.flexion': 0, 'hipL.flexion': 58, 'hipL.abduction': 28, 'kneeL.flexion': 135, 'ankleL.dorsiflexion': 18, 'toesL.extension': 60, 'pelvis.lateralFlexion': -8, ...KNEELING_R, ...armsForward(15, 20) },
+    free: ['hipR.flexion', 'root.x', 'root.z'],
+    touch: ['kneeR', 'toesR'],
+    clear: ['heelL', 'archL', 'ballL', 'toesL'],
+  },
+]
+
 export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures) => readonly Spec[]>> = {
   stand: () => [{ angles: {}, touch: FEET_FLAT, free: ['root.x', 'root.z'] }],
   // on the left foot, the right foot lifted behind (the knee bent): the step that takes the right leg back to kneel, and brings it forward to stand
@@ -1087,6 +1133,31 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
       balance: true,
     },
   ],
+  aim_step: () => AIM_STEP_SPEC,
+  aim_step_m: () => mirrored(AIM_STEP_SPEC),
+  aim_lunge: () => AIM_LUNGE_SPEC,
+  aim_lunge_m: () => mirrored(AIM_LUNGE_SPEC),
+  aim_kneel: () => AIM_KNEEL_SPEC,
+  aim_kneel_m: () => mirrored(AIM_KNEEL_SPEC),
+  aim_kneel_bowed: () => AIM_KNEEL_BOWED_SPEC,
+  aim_kneel_bowed_m: () => mirrored(AIM_KNEEL_BOWED_SPEC),
+  aim_kneel_seated: () => AIM_KNEEL_SEATED_SPEC,
+  aim_kneel_seated_m: () => mirrored(AIM_KNEEL_SEATED_SPEC),
+  // the front foot off the floor, its knee up: then the leg goes back under the body
+  aim_lift: () => AIM_LIFT,
+  aim_lift_m: () => mirrored(AIM_LIFT),
+  // the front leg on its way back, folded as far as it goes: any straighter its foot sweeps under the floor and the whole body hops over it
+  aim_swing: () => AIM_SWING,
+  aim_swing_m: () => mirrored(AIM_SWING),
+  aim_fold: (m) => GROUND_POSTURES.kneel_lift_l(m),
+  aim_fold_m: (m) => mirrored(GROUND_POSTURES.kneel_lift_l(m)),
+  aim_prone: () => AIM_PRONE_SPEC,
+  aim_prone_fours: () => AIM_PRONE_FOURS_SPEC,
+  aim_prone_fours_m: () => mirrored(AIM_PRONE_FOURS_SPEC),
+  aim_prone_plank: () => AIM_PRONE_PLANK_SPEC,
+  aim_prone_plank_m: () => mirrored(AIM_PRONE_PLANK_SPEC),
+  aim_prone_knee: () => AIM_PRONE_KNEE_SPEC,
+  aim_prone_knee_m: () => mirrored(AIM_PRONE_KNEE_SPEC),
   ...KO_POSTURES,
   ...SWEEP_POSTURES,
   ...SHOVE_POSTURES,

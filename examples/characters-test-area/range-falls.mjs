@@ -1,5 +1,5 @@
 // @ts-check
-// The falls of the shooting range's bodies solved at build time (solveRangeFalls of game-characters-three): 20 s of a processor the page would spend at every opening. Kept in .falls/ by the hash of
+// The falls and the armed ground clips of the shooting range's bodies solved at build time (solveRangeFalls of game-characters-three): a minute of a processor the page would spend at every opening. Kept in .falls/ by the hash of
 // what solves them, so a build that did not change it reads the file. `node range-falls.mjs <sex>` solves one body and prints it; the build runs the two side by side.
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'

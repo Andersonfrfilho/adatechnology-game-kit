@@ -1,7 +1,9 @@
 import type * as THREE_NS from 'three'
 import type { DestructibleSpec, PartSpec, Vec3 } from '@adatechnology/game-contracts'
-import { SHIELDS } from '@adatechnology/game-weapons'
+import { SHIELDS, forArm } from '@adatechnology/game-weapons'
 import type { ShieldContract, ShieldId } from '@adatechnology/game-weapons'
+
+import { fistRound } from '../fx/hand-hold'
 
 type Three = typeof THREE_NS
 
@@ -11,6 +13,8 @@ const FRAME = { wide: 0.014, out: 0.012 } as const
 const POST = { half: 0.008, foot: 0.022 } as const
 /** The sling's rings on the back, a share of the height over the middle. */
 export const SLING_RING = { up: 0.26, half: 0.011 } as const
+/** The pad under the forearm: half its height, metres. */
+export const PAD = { half: 0.032 } as const
 /** Clear of the panels beside it, so no two faces lie in one plane. */
 const CLEAR = 0.0015
 const COLOURS = { panel: 0x23272b, edge: 0x0c0d0e, metal: 0x3a3e42, view: 0xc2d6d6 } as const
@@ -31,8 +35,11 @@ const partOf = (id: string, material: string, size: Vec3, position: Vec3, turn =
   id, material, shape: { kind: 'box', size }, position, thickness: Math.min(...size), ...(turn ? { rotation: [0, turn, 0] as Vec3 } : {}),
 })
 
+/** How far behind the panel the middle of the forearm lies with the fist on the bar, metres. */
+export const forearmDepth = ({ grip }: ShieldContract): number => -grip.at[0] - fistRound(grip.half).depth
+
 /** What the shield is to the destruction: its layers as thick as they are, fastened to the middle panel. */
-export const shieldSpec = (id: ShieldId = 'ballistic_shield'): DestructibleSpec => {
+export const shieldSpec = (id: ShieldId = 'ballistic_shield', arm: 'R' | 'L' = 'L'): DestructibleSpec => {
   const shield = SHIELDS[id]
   const { size, layers, grip } = shield
   const { thickness } = layers.panel
@@ -44,7 +51,7 @@ export const shieldSpec = (id: ShieldId = 'ballistic_shield'): DestructibleSpec 
     const [x, z] = alongWing(shield, side, size.wing / 2, thickness / 2)
     parts.push(partOf(name, layers.panel.material, [thickness, size.height, size.wing], [x, 0, z], -side * size.wingTurn))
   }
-  parts.push({ ...partOf('grip', 'steel', [2 * grip.half, grip.length, 2 * grip.half], [...grip.at] as Vec3), fill: 0.3 })
+  parts.push({ ...partOf('grip', 'steel', [2 * grip.half, grip.length, 2 * grip.half], [grip.at[0], grip.at[1], forArm(arm, grip.at[2])]), rotation: [-forArm(arm, grip.lean), 0, 0] as Vec3, fill: 0.3 })
   return { name: id, parts, joints: parts.filter((part) => part.id !== 'panel').map((part) => ({ a: 'panel', b: part.id, kind: part.id === 'grip' ? ('bolt' as const) : ('fused' as const) })) }
 }
 
@@ -54,8 +61,11 @@ const alongWing = ({ size }: ShieldContract, side: number, along: number, out: n
   side * (size.middle / 2 + along * Math.cos(size.wingTurn) + out * Math.sin(size.wingTurn)),
 ]
 
+/** The item of the world a shield made for each arm is. */
+export const shieldItemId = (id: ShieldId, arm: 'R' | 'L'): string => (arm === 'L' ? id : `${id}_right`)
+
 /** The shield as drawn, in the frame of its contract. Every mesh says the part it draws, so a hole and a mark stay on it. */
-export const buildShieldModel = (THREE: Three, id: ShieldId = 'ballistic_shield'): THREE_NS.Group => {
+export const buildShieldModel = (THREE: Three, id: ShieldId = 'ballistic_shield', /** The arm it is made for. */ arm: 'R' | 'L' = 'L'): THREE_NS.Group => {
   const shield = SHIELDS[id]
   const { size, layers, grip, viewPort } = shield
   const { thickness } = layers.panel
@@ -135,17 +145,21 @@ export const buildShieldModel = (THREE: Three, id: ShieldId = 'ballistic_shield'
     const [x, z] = alongWing(shield, side, size.wing * 0.35, -0.006)
     add(new THREE.TorusGeometry(SLING_RING.half, 0.0028, 6, 14).rotateY(Math.PI / 2 - side * size.wingTurn).translate(x, ringAt, z), 'metal', name, layers.panel.material)
   }
-  const [gx, gy, gz] = grip.at
-  const bar = new THREE.CylinderGeometry(grip.half, grip.half, grip.length, 16).translate(gx, gy, gz)
-  add(bar, 'edge', 'grip', 'steel')
+  const [gx, gy] = grip.at, gz = forArm(arm, grip.at[2])
+  /** Square to the leaning bar, about its middle: y along it, z along the forearm. */
+  const leant = (geometry: THREE_NS.BufferGeometry): THREE_NS.BufferGeometry => geometry.rotateX(-forArm(arm, grip.lean)).translate(0, gy, gz)
+  add(leant(new THREE.CylinderGeometry(grip.half, grip.half, grip.length, 16).translate(gx, 0, 0)), 'edge', 'grip', 'steel')
   // the two posts hold the bar at its ends, past the fist
-  add(merged([-1, 1].flatMap((end) => {
-    const y = gy + end * (grip.length / 2 + POST.half)
+  add(leant(merged([-1, 1].flatMap((end) => {
+    const y = end * (grip.length / 2 + POST.half)
     return [
-      block([gx - grip.half * 0.9, y - POST.half, gz - POST.half * 1.4], [-0.004, y + POST.half, gz + POST.half * 1.4]),
-      block([-0.0039, y - POST.foot, gz - POST.foot], [-0.0004, y + POST.foot, gz + POST.foot]),
+      block([gx - grip.half * 0.9, y - POST.half, -POST.half * 1.4], [-0.004, y + POST.half, POST.half * 1.4]),
+      block([-0.0039, y - POST.foot, -POST.foot], [-0.0004, y + POST.foot, POST.foot]),
     ]
-  })), 'metal', 'grip', 'steel')
+  }))), 'metal', 'grip', 'steel')
+  const { along, broad, round } = shield.forearm
+  const from = forArm(arm, -along - broad), to = forArm(arm, -along + broad)
+  add(leant(block([-forearmDepth(shield) + round, -PAD.half, Math.min(from, to)], [-0.0004, PAD.half, Math.max(from, to)])), 'edge', 'panel', layers.panel.material)
   root.userData.viewPortAt = [thickness / 2, top - viewPort.below - viewPort.height / 2, 0]
   return root
 }
