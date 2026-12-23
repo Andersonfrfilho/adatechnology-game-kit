@@ -251,6 +251,39 @@ export function shiftBody(volume: GroundVolume, posed: PosedSkeleton, dx: number
   angles[2] = angles[2]! + dz
 }
 
+/** Turns the whole posed body about the vertical through its root by `heading` radians: every joint, every bone end and every orientation (not the angles the pose reads). No allocation. */
+export function turnBody(volume: GroundVolume, posed: PosedSkeleton, heading: number): void {
+  const { position, end, orientation } = posed
+  const root = volume.skeleton.index.get('pelvis')! * 3
+  const x = position[root]!
+  const z = position[root + 2]!
+  const c = Math.cos(heading)
+  const s = Math.sin(heading)
+  const hw = Math.cos(heading / 2)
+  const hy = Math.sin(heading / 2)
+  for (let i = 0; i < volume.skeleton.count; i++) {
+    for (let k = 0; k < 2; k++) {
+      const at = k === 0 ? position : end
+      const dx = at[i * 3]! - x
+      const dz = at[i * 3 + 2]! - z
+      at[i * 3] = x + dx * c + dz * s
+      at[i * 3 + 2] = z - dx * s + dz * c
+    }
+    const qx = orientation[i * 4]!, qy = orientation[i * 4 + 1]!, qz = orientation[i * 4 + 2]!, qw = orientation[i * 4 + 3]!
+    orientation[i * 4] = hw * qx + hy * qz
+    orientation[i * 4 + 1] = hw * qy + hy * qw
+    orientation[i * 4 + 2] = hw * qz - hy * qx
+    orientation[i * 4 + 3] = hw * qw - hy * qy
+  }
+}
+
+/** The bearing (radians about the vertical, 0 along +z) of the long axis of a posed body lying: from its pelvis to its neck. */
+export function axisOf(volume: GroundVolume, posed: PosedSkeleton): number {
+  const pelvis = volume.skeleton.index.get('pelvis')! * 3
+  const neck = volume.skeleton.index.get('neck')! * 3
+  return Math.atan2(posed.position[neck]! - posed.position[pelvis]!, posed.position[neck + 2]! - posed.position[pelvis + 2]!)
+}
+
 /** The lowest y of the posed body (every element), metres. */
 export function lowestOf(volume: GroundVolume, posed: PosedSkeleton): number {
   let lowest = Infinity

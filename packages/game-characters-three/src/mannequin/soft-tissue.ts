@@ -40,8 +40,11 @@ const createSoftTissueAxis = () => {
     }
     const velocity = Math.max(-2.5, Math.min(2.5, (position - previous) / Math.max(dt, 1 / 240)))
     previous = position
-    fast += (velocity - fast) * -Math.expm1(-32 * dt)
-    slow += (velocity - slow) * -Math.expm1(-9 * dt)
+    // Low-pass estimates of the pose's speed, not a body being integrated: each moves a fraction of the way to the sample.
+    const fastBlend = -Math.expm1(-32 * dt)
+    const slowBlend = -Math.expm1(-9 * dt)
+    fast += (velocity - fast) * fastBlend
+    slow += (velocity - slow) * slowBlend
     response += ((slow - fast) * 2.1 - response) * -Math.expm1(-20 * dt)
     return Math.abs(response) < 0.0001 ? 0 : Math.max(-1, Math.min(1, response))
   }
