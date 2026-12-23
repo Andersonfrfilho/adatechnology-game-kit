@@ -211,7 +211,7 @@ export type MannequinNpcState = {
    */
   /** Its vitals in a fight (`createFightVitals`): every blow of the player that lands or is blocked counts; at zero health or full stun it is knocked out (`kick.down` then plays the knockout's fall). */
   readonly vitals: MannequinVitals
-  readonly kick: { readonly met: pure.KickDefence | null; readonly check: number; readonly kicked: pure.KickPlace | null; readonly groundKicked: pure.GroundKickRegion | null; readonly down: 'fall' | 'lie' | 'rise' | null; readonly kicking: string | null; readonly shortBy: number; readonly last: OwnKickBlow | null; readonly fallReady: boolean; readonly fallReadiness: 'handed' | 'firm' | null; readonly backReady: boolean }
+  readonly kick: { readonly met: pure.KickDefence | null; readonly check: number; readonly kicked: pure.KickPlace | null; readonly groundKicked: pure.GroundBlowRegion | null; readonly down: 'fall' | 'lie' | 'rise' | null; readonly kicking: string | null; readonly shortBy: number; readonly last: OwnKickBlow | null; readonly fallReady: boolean; readonly fallReadiness: 'handed' | 'firm' | null; readonly backReady: boolean }
 }
 
 /** What a body's own kick came to at its contact: where it went on the player, how far the foot was from it, and `landed`, `blocked` (the player's low guard) or `missed`. */
@@ -1738,13 +1738,23 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** Draws a body down: its ground clip placed on the floor (`placeGroundFrame`); the first instants blend from the pose it had, standing. */
   const poseDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>, dt: number): void => {
     const at = sampleDown(other.skeleton, down, other.shown, down.phase === 'fall' ? down.from : null)
-    // a kick taken on the floor: the body curls up or turns its head away, laid over the lying pose
-    const kicked = npc.groundKicked
-    if (kicked) pure.layGroundKickReaction(other.skeleton, other.shown, kicked.region, kicked.side, pure.groundKickReactionWeightOf(kicked.t))
-    if (down.phase === 'fall' && down.t < DOWN_BLEND) pure.poseSkeleton(other.skeleton, other.shown, other.posed)
-    else {
+    const { volume } = pure.ground.groundOf(other.skeleton)
+    const lay = (): void => {
       pure.poseSkeleton(other.skeleton, other.shown, other.posed, false)
-      pure.ground.placeGroundFrame(pure.ground.groundOf(other.skeleton).volume, at.animation, at.t, other.posed)
+      pure.ground.placeGroundFrame(volume, at.animation, at.t, other.posed)
+    }
+    const blending = down.phase === 'fall' && down.t < DOWN_BLEND
+    const pelvis = other.skeleton.index.get('pelvis')! * 3
+    const { position } = other.posed
+    // a blow taken on the floor is laid over the lying pose, the pelvis where it lay: the clip may hold the body by its hands or its feet, and a limb drawn in would drag the rest after it
+    const kicked = npc.groundKicked
+    if (kicked && !blending) lay()
+    const [x, z] = [position[pelvis]!, position[pelvis + 2]!]
+    if (kicked) pure.layGroundKickReaction(other.skeleton, other.shown, kicked.region, kicked.side, pure.groundKickReactionWeightOf(kicked.t), kicked.prone)
+    if (blending) pure.poseSkeleton(other.skeleton, other.shown, other.posed)
+    else {
+      lay()
+      if (kicked) pure.ground.shiftBody(volume, other.posed, x - position[pelvis]!, z - position[pelvis + 2]!)
     }
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
@@ -2023,8 +2033,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         const place = { x: other.place.x, z: other.place.z }
         const going = stepGroundKicked(npc.groundKicked, place, dt)
         if (!going) npc.groundKicked = null
+        // the place is where it stood, not where it lies: nobody is held off it until the body is up (`stepDown`), or the end of the reaction threw the body aside
         other.place = { ...other.place, x: place.x, z: place.z }
-        if (!going) keepApart(other)
       }
       if (npc.down.phase === 'rise') giveRoomToRise(other, dt)
       stepDown(other, npc, npc.down, dt)
@@ -3600,12 +3610,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!npc) return
     const { x, z } = playerPlace()
     const { damage, knockout, kicked } = groundPunchResultOf({ vitals: npc.vitals, region, zone, force: forceOf(id, avatar?.strikeRoom), lying: { skeleton, posed, x: place.x, z: place.z, yaw: place.yaw }, x, z })
-    if (kicked) npc.groundKicked = kicked
+    npc.groundKicked = kicked
     if (knockout && npc.down) {
       knockouts++
       npc.down = { ...npc.down, plan: { ...npc.down.plan, request: { ...npc.down.plan.request, cause: 'knockout' } } }
     }
-    lastGroundPunch = { body: other.body.id, region, zone, damage, reaction: kicked?.region ?? null }
+    lastGroundPunch = { body: other.body.id, region, zone, damage, reaction: kicked.region }
   }
   /**
    * The player's body drawn at the contact of punch `id`: one that stopped short of its point (the head went back) lands all the same with the closed fist on the skin of any part of the body it was thrown at,
