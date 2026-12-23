@@ -181,10 +181,15 @@ const ELBOW_POINT = UPPER_AT.length - 1
 /** An arm this deep (metres) in the body's own trunk rests on it (the flesh gives); and the steps that take a deeper one out. */
 const OWN_TOUCH = 0.005
 const OWN_TRIES = 4
+/** The elbow goes out by this much of what it lacks: the hand held where it is takes part of it back. */
+const OWN_OUT = 2
 /** An arm folded against its own side (degrees): the elbow back and all bent, the fist before the shoulder. An arm is drawn back toward it; the forearm's turn and the wrist stay as they are. */
 const FOLDED = { flexion: -45, abduction: 15, internalRotation: -5, elbow: 150, protraction: 0 } as const
+/** All folded and still in who stands there (a body bent over the hand at 0.5 m): the hand goes down by its own side, to these angles (degrees). */
+const LOWERED = { flexion: -50, elbow: 75 } as const
 /** How much the elbow leads the shoulder on the way to the folded arm (1: together), and how many of an arm's folding slots are the shoulder's (they come first). */
 const FOLD_LEAD = 2
+const LOWER_STEPS = 6
 const SHOULDER_SLOTS = 3
 /** The way to the folded arm is walked in this many steps, the last one halved this many times. */
 const FOLD_STEPS = 12
@@ -227,6 +232,8 @@ type Arm = {
   /** How much it is folded now (0 to 1), and whether the elbow leads the shoulder on the way there or follows it. */
   fold: number
   elbowFirst: boolean
+  /** How far the hand of an arm all folded is down by its side (0 to 1: `LOWERED`). */
+  lowered: number
   /** Every slot of the arm; the arm as it was asked in the last frame and as `clear` left it. */
   readonly all: Int32Array
   readonly asked: ArmMemory
@@ -252,7 +259,7 @@ export type ArmClearance = {
   readonly stoppedBy: number
 }
 
-/** The clearance of the arms of one body (`ArmClearance`). Made once per body; `clear` allocates nothing. */
+/** The clearance of the arms of one body (`ArmClearance`). Made once per body; `clear` still makes small objects each call (3 to 13 KB a frame and body, measured in Node on 2026-12-23). */
 export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig = CLOSE_STRIKE_DEFAULTS): ArmClearance => {
   const volume = volumeOf(skeleton)
   const referenceOf = (id: string): [number, number, number] => {
@@ -287,6 +294,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       drawn: 0,
       fold: 0,
       elbowFirst: true,
+      lowered: 0,
       all,
       asked: armMemory(all.length),
       shown: armMemory(all.length),
@@ -302,7 +310,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   /** The last body an arm was found in, and the one that stopped the arm that keeps its way (their places among the `others`; -1: none). */
   let met = -1
   let stoppedBy = -1
-  const holding = (): boolean => arms.L.drawn > 0 || arms.R.drawn > 0 || arms.L.fold > 0 || arms.R.fold > 0 || arms.L.shown.behind || arms.R.shown.behind || arms.L.asked.behind || arms.R.asked.behind
+  const holding = (): boolean => arms.L.drawn > 0 || arms.R.drawn > 0 || arms.L.fold > 0 || arms.R.fold > 0 || arms.L.lowered > 0 || arms.R.lowered > 0 || arms.L.shown.behind || arms.R.shown.behind || arms.L.asked.behind || arms.R.asked.behind
   const reach = config.nearArms * (skeleton.measures.upperArm + skeleton.measures.forearm + skeleton.measures.handLength)
 
   // the bodies near, in this body's frame: the turn and the shift that take a point of it to each of them
@@ -546,7 +554,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       arm.solver.pointsOf(pose, target)
       target[0] = target[0]! - (wz / width) * hand
       target[2] = target[2]! + (wx / width) * hand
-      if (elbow > OWN_TOUCH) pose[arm.slots[1]!] = pose[arm.slots[1]!]! + ((elbow / skeleton.measures.upperArm) * 180) / Math.PI
+      if (elbow > OWN_TOUCH) pose[arm.slots[1]!] = pose[arm.slots[1]!]! + ((OWN_OUT * elbow) / skeleton.measures.upperArm) * (180 / Math.PI)
       rest.set(pose)
       arm.solver.solve(pose, target, one, rest, undefined, DRAW_ITERATIONS)
       poseSkeleton(skeleton, pose, posed, stand)
@@ -558,6 +566,33 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     poseSkeleton(skeleton, pose, posed, stand)
   }
 
+  /** An arm folded all the way and not out yet: its hand down by its side as far as it takes, let go by `back` a frame at most. */
+  const putDown = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', back: number): void => {
+    let lowered = Math.max(0, arm.lowered - back)
+    const flexion = arm.slots[0]!, elbow = arm.slots[3]!
+    const fromFlexion = pose[flexion]!, fromElbow = pose[elbow]!
+    const go = (to: number): void => {
+      pose[flexion] = fromFlexion + (LOWERED.flexion - fromFlexion) * to
+      pose[elbow] = fromElbow + (LOWERED.elbow - fromElbow) * to
+      poseSkeleton(skeleton, pose, posed, stand)
+    }
+    if (lowered > 0) go(lowered)
+    if (arm.fold > 1 - 1e-6 && sunkOf(arm) > RESTING) {
+      let best = lowered
+      let least = sunkOf(arm)
+      for (let k = 1; k <= LOWER_STEPS && least > RESTING; k++) {
+        const to = lowered + ((1 - lowered) * k) / LOWER_STEPS
+        go(to)
+        const sunk = sunkOf(arm)
+        if (sunk >= least) continue
+        least = sunk
+        best = to
+      }
+      lowered = best
+      go(lowered)
+    }
+    arm.lowered = lowered
+  }
   const clearArm = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', other: Float64Array | null, dt: number): void => {
     const { slots, folded } = arm
     const letGo = other ? config.unfoldRate : config.strikeUnfoldRate
@@ -611,6 +646,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     if (other) fold = nextFold(fold, config.armFold, true)
     arm.fold = fold
     foldTo(fold)
+    putDown(arm, pose, stand, letGo * dt)
     clearOwn(arm, pose, stand)
     holdSpeed(arm, arm.shown, pose, stand, dt, true)
   }
@@ -634,7 +670,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       return stoppedBy
     },
     reset(pose, drawn) {
-      arms.L.drawn = arms.R.drawn = arms.L.fold = arms.R.fold = 0
+      arms.L.drawn = arms.R.drawn = arms.L.fold = arms.R.fold = arms.L.lowered = arms.R.lowered = 0
       forget(arms.L, pose, drawn)
       forget(arms.R, pose, drawn)
     },
@@ -699,7 +735,7 @@ const SHORT_RISE = 4
 /** A blow coming back is let go once its fist is this near its guard (the share of the way to its contact). */
 const BACK_IN_GUARD = 0.02
 
-/** The two fists of one body in a fight: the blow playing and the one before it, thrown short from near. Made once per body; allocates nothing a frame. */
+/** The two fists of one body in a fight: the blow playing and the one before it, thrown short from near. Made once per body. */
 export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = CLOSE_STRIKE_DEFAULTS): FightArms => {
   const arms: Readonly<Record<Side, StrikeArm>> = { L: createStrikeArm(skeleton, 'L'), R: createStrikeArm(skeleton, 'R') }
   const goal = new Float64Array(3)
