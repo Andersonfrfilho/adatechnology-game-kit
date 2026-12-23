@@ -14,7 +14,7 @@ export const M1911: PistolTrace = {
       { from: 37, to: 89, top: 6, foot: 30.6, half: 11.6, flat: 5.5, knee: 13.5 },
       { from: 89, to: 119, top: 6, foot: 30.6, half: 11.6, flat: 5.5, knee: 13.5, port: 17.5 },
       { from: 119, to: 212.5, top: 6, foot: 30.6, half: 11.6, flat: 5.5, knee: 13.5 },
-      { from: 171.5, to: 212.2, top: 24, foot: 41.8, half: 9, flat: 8, knee: 25, flatFoot: 3.5, kneeFoot: 35.5 },
+      { from: 171.5, to: 212.2, top: 24.6, foot: 41.8, half: 9, flat: 8, knee: 25.6, flatFoot: 3.5, kneeFoot: 35.5 },
     ],
     collars: [
       { from: 211, to: 214.6, y: 18.4, radius: 8.9, coat: 'bright' },

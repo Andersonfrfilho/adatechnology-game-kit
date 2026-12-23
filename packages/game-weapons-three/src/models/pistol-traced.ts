@@ -3,7 +3,7 @@ import type * as THREE_NS from 'three'
 import { sharedGeometry } from './geometry-cache'
 import { heatify } from './kit'
 import type { ModelKit } from './kit'
-import { cartridgeLengthOf, slideStrokeOf } from './pistol-barrel'
+import { aroundBore, BORE_DEPTH, boreRadiusOf, cartridgeLengthOf, openMuzzle, slideStrokeOf } from './pistol-barrel'
 import { buildBand } from './pistol-guard'
 import { alongBarrel, drawn, outlineSolid, sideOutline } from './pistol-outline'
 import type { OutlineSolid } from './pistol-outline'
@@ -169,7 +169,7 @@ const createPen = (kit: ModelKit, name: string, coats: Coats) => {
 type Pen = ReturnType<typeof createPen>
 
 /** The cross-section of a run (z across, y up, metres). */
-const sectionOf = (run: TraceRun, place: Place, slotHalf: number, /** Half the way of the chamber and of the round under the port, metres. */ way: number) => (shape: THREE_NS.Shape): void => {
+const sectionOf = (run: TraceRun, place: Place, slotHalf: number, /** Half the way of the chamber and of the round under the port, metres. */ way: number, open?: (shape: THREE_NS.Shape) => void) => (shape: THREE_NS.Shape): void => {
   const top = place([0, run.top])[1], foot = place([0, run.foot])[1], knee = place([0, run.knee])[1]
   // drawn out along the barrel, the plus of a section comes to the left of the gun: the open side of the port is the other one
   const out = run.port === undefined ? 1 : -1
@@ -206,6 +206,7 @@ const sectionOf = (run: TraceRun, place: Place, slotHalf: number, /** Half the w
     shape.lineTo(-half, kneeFoot)
     shape.quadraticCurveTo(-half, foot, -flatFoot, foot)
   } else shape.lineTo(-half, foot)
+  open?.(shape)
 }
 /** The wall of the port's own side, up to its sill. */
 const nearWallOf = (run: TraceRun, place: Place, way: number) => (shape: THREE_NS.Shape): void => {
@@ -221,9 +222,9 @@ const WAY_PLAY = 0.0003
 const PORT_WALL = 0.0032
 const RUN_SOLIDS = 0.0004
 
-const drawRun = (kit: ModelKit, parent: THREE_NS.Object3D, pen: Pen, place: Place, run: TraceRun, slotHalf: number, material: THREE_NS.Material, wayHalf = 0): void => {
+const drawRun = (kit: ModelKit, parent: THREE_NS.Object3D, pen: Pen, place: Place, run: TraceRun, slotHalf: number, material: THREE_NS.Material, wayHalf = 0, open?: (shape: THREE_NS.Shape) => void): void => {
   const [from, foot] = place([run.from, run.foot]), [to, top] = place([run.to, run.top])
-  const geometry = alongBarrel(kit, pen.key(), sectionOf(run, place, slotHalf, wayHalf), from, to, run.lean ? { foot, by: run.lean } : undefined)
+  const geometry = alongBarrel(kit, pen.key(), sectionOf(run, place, slotHalf, wayHalf, open), from, to, run.lean ? { foot, by: run.lean } : undefined)
   drawn(kit, parent, geometry, material, runSolids(run, { from, to, foot, top, cut: place([0, run.slot ?? run.port ?? run.top])[1] }, slotHalf * MM, wayHalf))
   if (run.port !== undefined) drawn(kit, parent, alongBarrel(kit, pen.key(), nearWallOf(run, place, wayHalf), from, to), material, [])
 }
@@ -271,8 +272,11 @@ const WELL = { over: 0.003, deep: 0.001 } as const
 const buildSlide = (kit: ModelKit, group: THREE_NS.Object3D, parts: ModelParts, pen: Pen, place: Place, trace: PistolTrace, coats: Coats): THREE_NS.Group => {
   const slide = kit.pivot(group)
   parts.slide = slide
+  const { bore, front } = trace, axis = place([0, bore])[1], round = trace.barrel.radius * MM
+  const clear = round + BARREL_PLAY
+  const closes = (run: TraceRun): boolean => run.to > front - BORE_DEPTH / MM && run.top < bore && run.foot > bore
   for (const run of trace.slide.runs) {
-    drawRun(kit, slide, pen, place, run, trace.slotHalf ?? 4, coats.slide, trace.barrel.port[3] * MM + WAY_PLAY)
+    drawRun(kit, slide, pen, place, run, trace.slotHalf ?? 4, coats.slide, trace.barrel.port[3] * MM + WAY_PLAY, closes(run) ? (shape) => aroundBore(kit, shape, axis, clear) : undefined)
     if (run.port !== undefined) buildWell(kit, group, place, run, trace.barrel.port, parts.stroke!, coats)
     const [to] = place([run.to, 0])
     if (run.slot !== undefined) kit.cylinderX(slide, 0.0021, 0.0016, coats.bright, to - 0.0004, place([0, run.slot])[1] - 0.0042, 0, 14)
@@ -280,19 +284,29 @@ const buildSlide = (kit: ModelKit, group: THREE_NS.Object3D, parts: ModelParts, 
   for (const each of trace.slide.pieces ?? []) pen.piece(slide, place, each)
   for (const each of trace.slide.ribs ?? []) pen.ribs(slide, place, each)
   for (const each of trace.slide.discs ?? []) pen.disc(slide, place, each)
-  for (const { from, to, y, radius, coat } of trace.slide.collars ?? []) kit.cylinderX(slide, radius * MM, (to - from) * MM, coats[coat], ...place([(from + to) / 2, y]), 0, 24)
+  for (const { from, to, y, radius, coat } of trace.slide.collars ?? []) {
+    if (Math.abs(y - bore) > radius) {
+      kit.cylinderX(slide, radius * MM, (to - from) * MM, coats[coat], ...place([(from + to) / 2, y]), 0, 24)
+      continue
+    }
+    const bushing = (shape: THREE_NS.Shape): void => {
+      shape.absarc(0, place([0, y])[1], radius * MM, 0, Math.PI * 2, false)
+      aroundBore(kit, shape, axis, clear)
+    }
+    drawn(kit, slide, alongBarrel(kit, pen.key(), bushing, place([from, 0])[0], place([to, 0])[0]), coats[coat])
+  }
   return slide
 }
+/** Between the barrel and the slide round it, metres. */
+const BARREL_PLAY = 0.0001
 
-const buildBarrel = (kit: ModelKit, group: THREE_NS.Object3D, parts: ModelParts, pen: Pen, place: Place, { barrel: b, bore }: PistolTrace, coats: Coats): void => {
-  const { THREE, cylinderX } = kit
+const buildBarrel = (kit: ModelKit, group: THREE_NS.Object3D, parts: ModelParts, pen: Pen, place: Place, { barrel: b, bore }: PistolTrace, coats: Coats, caliber: string | undefined): void => {
+  const { cylinderX } = kit
   const [front, y] = place([b.front, bore]), [from] = place([b.from, bore])
   const barrel = kit.pivot(group, 0, y, 0)
   parts.barrel = barrel
-  const radius = b.radius * MM, hole = radius * 0.62
-  const profile = [[radius, from], [radius, front - 0.0008], [radius - 0.0008, front], [hole + 0.0005, front], [hole, front - 0.0007], [hole, front - 0.012]] as const
-  heatify(parts.glow, drawn(kit, barrel, new THREE.LatheGeometry(profile.map(([across, along]) => new THREE.Vector2(across, along)), 24).rotateZ(-Math.PI / 2), coats.steel))
-  cylinderX(barrel, hole + 0.0002, 0.001, coats.hole, front - 0.0115, 0, 0, 16)
+  const radius = b.radius * MM, hole = boreRadiusOf(caliber)
+  heatify(parts.glow, openMuzzle(kit, barrel, { from, front, y: 0, radius, bore: hole, metal: coats.steel }))
   const [portFrom, portTop] = place([b.port[0], b.port[2]]), [portTo] = place([b.port[1], 0])
   const foot = -radius
   const { roundness } = kit
@@ -303,7 +317,7 @@ const buildBarrel = (kit: ModelKit, group: THREE_NS.Object3D, parts: ModelParts,
     const [along, up] = place(point)
     return [along, up - y]
   }
-  for (const run of b.runs ?? []) drawRun(kit, barrel, pen, about, run, 0, coats.slide)
+  for (const run of b.runs ?? []) drawRun(kit, barrel, pen, about, run, 0, coats.slide, 0, (shape) => aroundBore(kit, shape, 0, hole + 0.0003))
   for (const each of b.pieces ?? []) pen.piece(barrel, about, each)
   if (b.rod) {
     const [rodFront, rodY] = place([b.rod.front, b.rod.y])
@@ -343,7 +357,7 @@ export const buildTracedPistol = (kit: ModelKit, options: ModelOptions, trace: P
   const group = kit.group()
   const parts: ModelParts = { family: 'pistol', kick: trace.kick ?? 0.6, glow: [], stroke: slideStrokeOf((trace.front - trace.rear) * MM, options.cal) }
   const slide = buildSlide(kit, group, parts, pen, place, trace, coats)
-  buildBarrel(kit, group, parts, pen, place, trace, coats)
+  buildBarrel(kit, group, parts, pen, place, trace, coats, options.cal)
   const stand = trace.sights.fixedFront ? parts.barrel! : slide
   parts.sights = buildIronSights(kit, { front: { parent: stand, support: stand, x: place([trace.sights.front, 0])[0] }, rear: { parent: slide, support: slide, x: place([trace.sights.rear, 0])[0] }, look: trace.sights.look })
   const { frame, guard, trigger, hammer } = trace

@@ -10,7 +10,7 @@ export const CZ75: PistolTrace = {
       { from: 90, to: 119, top: 7.6, foot: 20.4, half: 11.6, flat: 4.5, knee: 13, port: 17.4 },
       { from: 119, to: 136, top: 7.6, foot: 20.4, half: 11.6, flat: 4.5, knee: 13 },
       { from: 136, to: 205.6, top: 7.6, foot: 25.8, half: 12.3, flat: 4.5, knee: 13.4 },
-      { from: 165.8, to: 203, top: 20, foot: 41, half: 10.6, flat: 9, knee: 21, flatFoot: 5, kneeFoot: 34 },
+      { from: 165.8, to: 203, top: 21.6, foot: 41, half: 10.6, flat: 9, knee: 22.6, flatFoot: 5, kneeFoot: 34 },
     ],
     ribs: [{ first: [[29, 12.6], [29, 19.8]], last: [[56.4, 12.6], [56.4, 19.8]], count: 13, thick: 0.8, half: 11.75, coat: 'dark' }],
   },

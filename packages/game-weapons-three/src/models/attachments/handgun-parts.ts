@@ -1,3 +1,4 @@
+import { openMuzzle } from '../pistol-barrel'
 import type * as THREE_NS from 'three'
 
 import type { ModelKit } from '../kit'
@@ -76,10 +77,9 @@ export const buildHandgunSuppressor: AttachmentModelBuilder = ({ kit, attachment
   // the threaded end of the barrel goes into the piston housing at the back
   cylinderX(group, 0.0072, 0.012, M.steel, -0.004, 0, 0, 20)
   cylinderX(group, radius * 0.94, 0.03, M.dark, 0.0152, 0, 0, 28)
-  cylinderX(group, radius, length - 0.034, M.dark, 0.03 + (length - 0.034) / 2, 0, 0, 28)
+  openMuzzle(kit, group, { from: 0.03, front: length - 0.004, y: 0, radius, bore: 0.0068, metal: M.dark, segments: 28 })
   for (let i = 0; i < SUPPRESSOR_RINGS; i++) cylinderX(group, radius * 0.97, 0.0018, M.metal, 0.007 + i * 0.0068, 0, 0, 28)
-  cylinderX(group, radius * 0.86, 0.0044, M.metal, length - 0.0022, 0, 0, 28)
-  cylinderX(group, 0.0068, 0.0016, M.hole, length + 0.0003, 0, 0, 18)
+  openMuzzle(kit, group, { from: length - 0.0054, front: length, y: 0, radius: radius * 0.86, bore: 0.0062, metal: M.metal, segments: 28 })
   return { object: group, muzzleOffset: length }
 }
 

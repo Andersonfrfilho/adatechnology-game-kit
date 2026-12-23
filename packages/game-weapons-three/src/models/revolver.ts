@@ -2,6 +2,7 @@ import type * as THREE_NS from 'three'
 
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
+import { boreRadiusOf, openMuzzle } from './pistol-barrel'
 import { buildCylinder } from './revolver-cylinder'
 import { buildBand } from './pistol-guard'
 import { alongBarrel, drawn, outlineSolid, sideOutline } from './pistol-outline'
@@ -34,8 +35,8 @@ const DESIGNS: Readonly<Record<string, RevolverDesign>> = {
 const PLAIN = '82'
 
 /** The lug under the barrel: a channel for the ejector rod, open to the left as far as the rod goes, whole ahead of it. */
-const buildLug = (kit: ModelKit, group: THREE_NS.Group, metal: THREE_NS.Material, key: string, from: number, rodEnd: number, to: number, axis: number, foot: number): void => {
-  const half = 0.0066, roof = -0.0035, wall = 0.0021, round = 0.003
+const buildLug = (kit: ModelKit, group: THREE_NS.Group, metal: THREE_NS.Material, key: string, from: number, rodEnd: number, to: number, axis: number, foot: number, /** The barrel's hole, which it stays under. */ hole: number): void => {
+  const half = 0.0066, roof = -hole - 0.0006, wall = 0.0021, round = 0.003
   const channel = (shape: THREE_NS.Shape): void => {
     // drawn out along the barrel the shape's x is the gun's left: the open side is that one
     shape.moveTo(-half, roof)
@@ -110,8 +111,8 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
 
   const muzzle = front + barrel
   const collar = place([trace.frame.reduce((most, [x]) => Math.max(most, x), 0), 0])[0] - 0.0012
-  heatify(parts.glow, cylinderX(group, design.barrel.radius, muzzle - collar, metal, (muzzle + collar) / 2, BORE, 0, 24))
-  cylinderX(group, options.cal === '.44 Magnum' ? 0.0056 : 0.0046, 0.005, M.hole, muzzle - 0.0018, BORE, 0, 14)
+  const hole = boreRadiusOf(options.cal)
+  heatify(parts.glow, openMuzzle(kit, group, { from: collar, front: muzzle, y: BORE, radius: design.barrel.radius, bore: hole, metal }))
   const { rib, lug, under, vents } = design.barrel
   const ribFoot = design.barrel.radius - 0.0012
   box(group, muzzle - collar - 0.0014, rib - (vents ? VENTED : ribFoot), 0.0074, metal, (muzzle + collar) / 2 - 0.0007, BORE + (rib + (vents ? VENTED : ribFoot)) / 2, 0)
@@ -120,7 +121,7 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
     const posts = Math.max(2, Math.round((muzzle - collar) / 0.044)), step = (muzzle - collar - 0.012) / posts
     for (let i = 0; i <= posts; i++) box(group, i === 0 || i === posts ? 0.014 : 0.013, VENTED - ribFoot + 0.0006, 0.007, metal, collar + 0.007 + i * step - (i === posts ? 0.0026 : 0), BORE + (VENTED + ribFoot) / 2, 0)
   }
-  if (lug !== 'none') buildLug(kit, group, metal, key + barrel, collar, rodEnd + 0.002, lug === 'full' ? muzzle - 0.0012 : rodEnd + 0.007, axisY - BORE, -under)
+  if (lug !== 'none') buildLug(kit, group, metal, key + barrel, collar, rodEnd + 0.002, lug === 'full' ? muzzle - 0.0012 : rodEnd + 0.007, axisY - BORE, -under, hole)
 
   buildBand(kit, group, traced(trace.guard.line), trace.guard.band * trace.pixel, HALF.guard * 2, metal)
   const [tx, ty] = place(trace.trigger.line[1]!)

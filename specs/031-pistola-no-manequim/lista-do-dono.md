@@ -15,6 +15,7 @@ Marcar [x] só com medida E print olhado.
 - [x] A10 Acessórios difíceis de achar no painel
 - [ ] A11 22 fps na tela cheia do dono (piso 30)
 - [x] A12 Pergunta: o que é o X vermelho (respondida)
+- [x] A13 Boca do cano tapada na Desert Eagle (e em outras 23 de 26 armas curtas): furo de verdade, no diâmetro do calibre; silenciador de pistola também
 
 ## H. Várias pistolas no corpo (pedido 23/12, fazer logo depois da A)
 - [ ] H1 Duas ou três pistolas em dois ou três coldres (cintura D/E, coxa, peito, tornozelo), cada uma só onde cabe

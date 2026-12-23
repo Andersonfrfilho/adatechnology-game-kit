@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 
 import type { ModelKit } from './kit'
-import { buildFixedBarrel, cartridgeLengthOf, slideStrokeOf } from './pistol-barrel'
+import { buildFixedBarrel, cartridgeLengthOf, fixedBarrelRadius, openNose, slideStrokeOf } from './pistol-barrel'
 import { buildBand } from './pistol-guard'
 import { drawn, outlineSolid, sideOutline } from './pistol-outline'
 import type { OutlineSolid } from './pistol-outline'
@@ -23,10 +23,11 @@ const heightOf = (py: number): number => (MIDDLE - py) * PIXEL
 const sizeOf = (pixels: number): number => pixels * PIXEL
 const traced = (points: readonly TracePoint[]): [number, number][] => points.map(([px, py]) => [alongOf(px), heightOf(py)])
 
+const BORE = 120
 const PORT = { from: 444, to: 618, foot: 122 } as const
 const TRACE = {
   cover: [[66, 165], [69, 112], [78, 88], [98, 74], [PORT.from, 74], [PORT.from, PORT.foot], [PORT.to, PORT.foot], [PORT.to, 74], [666, 74], [704, 122], [704, 165]],
-  nose: [[690, 165], [690, 83], [960, 79], [967, 88], [968, 165]],
+  nose: [[690, 165], [690, 83], [916, 79.6], [916, 165]],
   body: [[60, 168], [52, 188], [50, 240], [66, 261], [112, 287], [400, 287], [432, 268], [640, 267], [664, 248], [678, 218], [694, 168]],
   dust: [[684, 168], [963, 168], [957, 206], [684, 206]],
   rail: [[668, 204], [904, 204], [904, 230], [668, 230]],
@@ -43,10 +44,13 @@ const block = (from: TracePoint, to: TracePoint, half: number, turn = 0): Outlin
 /** Along a straight line of the photo, its x at a height. */
 const lineAt = (a: TracePoint, b: TracePoint) => (py: number): number => a[0] + ((b[0] - a[0]) * (py - a[1])) / (b[1] - a[1])
 
-const buildSlide = (kit: ModelKit, slide: THREE_NS.Group, parts: ModelParts, metal: THREE_NS.Material): void => {
+const buildSlide = (kit: ModelKit, slide: THREE_NS.Group, parts: ModelParts, metal: THREE_NS.Material, caliber: string | undefined): void => {
   const { M, box, cylinderZ } = kit
   drawn(kit, slide, sideOutline(kit, '57:cover', traced(TRACE.cover), HALF.cover, 0.0026), metal, [block([66, 74], [PORT.from, 165], HALF.cover), block([PORT.from, PORT.foot], [PORT.to, 165], HALF.cover), block([PORT.to, 80], [700, 165], HALF.cover)])
-  drawn(kit, slide, sideOutline(kit, '57:nose', traced(TRACE.nose), HALF.nose, 0.0028), metal, [block([690, 80], [968, 165], HALF.nose)])
+  drawn(kit, slide, sideOutline(kit, '57:nose', traced(TRACE.nose), HALF.nose, 0.0028), metal, [block([690, 80], [916, 165], HALF.nose)])
+  const mouth = { from: alongOf(904), foot: heightOf(165.4), half: HALF.nose + 0.0001, y: heightOf(BORE), radius: fixedBarrelRadius(caliber) + 0.0001, metal } as const
+  openNose(kit, slide, { ...mouth, to: alongOf(961), top: heightOf(79), round: 0.0028 })
+  openNose(kit, slide, { ...mouth, from: alongOf(961), to: alongOf(968), top: heightOf(85), round: 0.0024, half: HALF.nose - 0.0006 })
   // the port opens to the right and on top: the left wall goes on past it
   box(slide, sizeOf(PORT.to - PORT.from + 8), sizeOf(PORT.foot - 76), 0.0032, metal, alongOf((PORT.from + PORT.to) / 2), heightOf((PORT.foot + 80) / 2), -HALF.cover + 0.0042)
   const { roundness } = kit
@@ -115,9 +119,9 @@ export const buildPistol57 = (kit: ModelKit, options: ModelOptions): BuiltModel 
   const parts: ModelParts = { family: 'pistol', kick: 0.6, glow: [], stroke: slideStrokeOf(length, options.cal) }
   const slide = kit.pivot(group)
   parts.slide = slide
-  buildSlide(kit, slide, parts, M[options.coat?.slide ?? 'blackAlloy'])
-  const bore = heightOf(120)
-  buildFixedBarrel(kit, group, parts, { length, from: alongOf(PORT.to), y: bore })
+  buildSlide(kit, slide, parts, M[options.coat?.slide ?? 'blackAlloy'], options.cal)
+  const bore = heightOf(BORE)
+  buildFixedBarrel(kit, group, parts, { length, from: alongOf(PORT.to), y: bore, caliber: options.cal })
   // the chamber the open side shows, and under the open slide the magazine's mouth
   kit.box(parts.barrel!, sizeOf(PORT.to - PORT.from + 40), sizeOf(60), HALF.port * 2, M.steelL, alongOf((PORT.from + PORT.to) / 2 + 22), heightOf(118), 0)
   kit.box(group, sizeOf(300), sizeOf(30), 0.013, M.hole, alongOf(560), heightOf(176), 0)
