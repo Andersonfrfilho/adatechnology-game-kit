@@ -21,11 +21,11 @@ export const SWEPT_AT = 0.82
  * Where a sweep that comes from `from` (world) meets the leg of `side` of `body` (`skin` read by the caller): the skin of its shin by the ankle (`SWEPT_AT`) that faces it, and the unit normal out of it,
  * level with the floor. World, into `point` and `normal`.
  */
-export const sweptPointOf = (body: SkinBody, skin: BodySkin, side: Side, from: ArrayLike<number>, point: Float64Array, normal: Float64Array): void => {
+export const sweptPointOf = (body: SkinBody, skin: BodySkin, side: Side, from: ArrayLike<number>, point: Float64Array, normal: Float64Array, along = SWEPT_AT): void => {
   const { skeleton, posed, frame } = body
   const knee = skeleton.index.get(`knee${side}`)! * 3, ankle = skeleton.index.get(`ankle${side}`)! * 3
   const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw)
-  const [x, y, z] = [0, 1, 2].map((k) => posed.position[knee + k]! + (posed.position[ankle + k]! - posed.position[knee + k]!) * SWEPT_AT) as [number, number, number]
+  const [x, y, z] = [0, 1, 2].map((k) => posed.position[knee + k]! + (posed.position[ankle + k]! - posed.position[knee + k]!) * along) as [number, number, number]
   const wx = frame.x + x * c + z * s, wy = frame.y + y, wz = frame.z - x * s + z * c
   const far = Math.hypot(from[0]! - wx, from[2]! - wz) || 1
   normal[0] = (from[0]! - wx) / far

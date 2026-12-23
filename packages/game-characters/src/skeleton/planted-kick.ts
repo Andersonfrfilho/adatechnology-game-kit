@@ -75,6 +75,8 @@ export type PlantedKickConfig = {
   readonly avoidGap: number
   /** What a metre of the standing foot off its place weighs. */
   readonly footWeight: number
+  /** The same of its ankle when nothing gets there with the foot flat: the heel comes up, the ball stays. */
+  readonly heelWeight: number
   /**
    * On its way the leg is brought out of the other body when it is deeper than `pressed` metres, in `outSteps` steps a frame; a metre of the foot off its way weighs `wayWeight` there (1 at the contact), and a degree
    * of the leg `wayPerDegree` metres. Only the leg that kicks moves for it.
@@ -84,7 +86,7 @@ export type PlantedKickConfig = {
   readonly wayWeight: number
   readonly wayPerDegree: number
 }
-export const PLANTED_KICK_DEFAULTS: PlantedKickConfig = { planSteps: 40, frameSteps: 3, restPerDegree: 0.0002, balance: 0.06, balanceWeight: 0.5, avoidWeight: 2, avoidGap: 0, footWeight: 6, pressed: 0.004, outSteps: 4, wayWeight: 0.15, wayPerDegree: 0.0005 }
+export const PLANTED_KICK_DEFAULTS: PlantedKickConfig = { planSteps: 40, frameSteps: 3, restPerDegree: 0.0002, balance: 0.06, balanceWeight: 0.5, avoidWeight: 2, avoidGap: 0, footWeight: 6, heelWeight: 0.05, pressed: 0.004, outSteps: 4, wayWeight: 0.15, wayPerDegree: 0.0005 }
 
 export type KickerFrame = { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number }
 
@@ -105,7 +107,7 @@ export type PlantedKick = {
   readonly kind: KickKind
   /** A kick starts: `contactPose` is its clip's whole pose at the contact (copied). */
   begin(contactPose: Float64Array): void
-  /** How many ways there are to try a point: each of the kind's surfaces, in their order, from the clip's own posture and from the leg folded (`attempt`). */
+  /** How many ways there are to try a point: each of the kind's surfaces, in their order, from the clip's own posture and from the leg folded, then each with the standing heel let up (`attempt`). */
   readonly attempts: number
   /**
    * The posture that lands the kick on `point` (its skin, with the unit `normal` out of it; the kicker's own frame as it stands), out of `other` (read by the caller; the kicker stands at `frame`), tried the
@@ -230,6 +232,9 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   let pointCounts = 1
   let weighs = true
   let rest = config.restPerDegree
+  /** What a metre of the standing ankle off its place weighs: the foot flat, or its heel let up on the ball for the last centimetres. */
+  let heel = config.footWeight
+  let heelKept = heel
   const plan: KickPlan = { shortBy: 0, surface: striking.surface, depth: 0, offBalance: 0, knee: 0 }
 
   const poseStood = (pose: Float64Array, whole = false): void => {
@@ -275,7 +280,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     carriedPointOf(skeleton, posed, striking.ball, place)
     for (let c = 0; c < 3; c++) {
       out[POINT + c] = pointCounts * (place[c]! + shift[c]! - goal[c]!)
-      out[FOOT + c] = config.footWeight * (posed.position[sAnkle * 3 + c]! + shift[c]! - stood[c]!)
+      out[FOOT + c] = heel * (posed.position[sAnkle * 3 + c]! + shift[c]! - stood[c]!)
     }
     out[FOOT + 3] = config.footWeight * (edgeHeight() + shift[1]! - stoodEdge)
     out[WEIGHT] = weighs ? config.balanceWeight * Math.max(0, readBalance() - slack) : 0
@@ -450,19 +455,24 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       stoodEdge = edgeHeight()
       slack = Math.max(config.balance, readBalance())
       striking = kept = tried = balls[0]!
+      heel = heelKept = config.footWeight
       balls.forEach(({ ball }, k) => {
         carriedPointOf(skeleton, posed, ball, place)
         for (let c = 0; c < 3; c++) struckAt[k * 3 + c] = place[c]! - stood[3 + c]!
       })
     },
-    attempts: balls.length * 2,
+    attempts: balls.length * 3,
     attempt(way, point, normal, other, frame) {
       volume = other
       kicker = frame
-      tried = balls[Math.floor(way / 2)]!
+      const up = way >= balls.length * 2
+      tried = balls[up ? way - balls.length * 2 : Math.floor(way / 2)]!
+      heel = up ? config.heelWeight : config.footWeight
       striking = tried
+      // the foot is on its way there in the first frames (`lay` stands on it): the posture is the contact's
+      stood.set(clipStood)
       spare.set(clip)
-      if (way % 2 === 1) {
+      if (!up && way % 2 === 1) {
         spare[slots[KICKING]!] = FOLDED_HIP
         spare[slots[n - 2]!] = FOLDED_KNEE
       }
@@ -480,9 +490,11 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     },
     keep() {
       striking = kept = tried
+      heelKept = heel
       goalPose.set(spare)
     },
     lay(pose, stand, point, normal, other, frame, weight, follow = true) {
+      heel = heelKept
       volume = other
       kicker = frame
       // where the pose has the standing foot: the posture of the contact is found standing there, the foot turned as the clip has it then
@@ -504,7 +516,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
         // where that posture has the foot, out of the other body: what the frame's leg closes on
         for (let c = 0; c < 3; c++) {
           goal[c] = goal[c]! + residual[POINT + c]!
-          astray[c] = (weight * residual[FOOT + c]!) / config.footWeight
+          astray[c] = (weight * residual[FOOT + c]!) / heel
         }
       }
       poseSkeleton(skeleton, pose, posed, stand)

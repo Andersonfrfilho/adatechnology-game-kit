@@ -223,7 +223,7 @@ export type StrikeAim = {
   (out: Float64Array): boolean
   /** A punch the body turns to (`createFistStoop`): true when it also goes down for it, the point under what the fist takes standing. Left out, the body stays as it is. */
   readonly stoops?: boolean
-  /** A kick that takes the whole body to its point (`KickLock.lay`), in place of the leg alone. */
+  /** A kick that takes the whole body to its point (`KickLock.lay`), in place of the leg alone; the shove, both palms (`ShoveLock.lay`). */
   readonly lay?: (pose: Float64Array, stand: boolean | 'airborne', stands: { x: number; y: number; z: number; yaw: number }, weight: number, toContact: number, dt: number) => number
 }
 /** The bodies near an avatar's arms: the first `count()` of `bodies` as they stand this frame (asked once a frame; the list is kept and filled again). */
@@ -540,6 +540,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** The bodies the arms keep out of while it fights (`keepArmsOut`), and where this body stands for it: one object, filled every frame. */
   let around: ArmsAround | null = null
   const standing = { x: 0, y: 0, z: 0, yaw: 0 }
+  /** The shove's arms as they were laid on the body it goes to, and by how much (0 to 1): its palms belong on the skin, so the clearance gives way to them as they arrive. */
+  const shovePose = pure.createPose(skeleton)
+  let shoveWeight = 0
   /** The legs that aim the kicks (`pure.createKickLeg`), by leg and kind: made at the first kick of each. */
   const kickLegs = new Map<string, pure.KickLeg>()
   const kickLegOf = (leg: 'L' | 'R', kind: pure.KickKind): pure.KickLeg => {
@@ -739,6 +742,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     aimLocal[2] = dx * s + dz * c
   }
   const aimArm = (stand: boolean | 'airborne', dt: number): void => {
+    shoveWeight = 0
     // a new strike, or the kick playing turned into another (`Fight.morph`): picked again
     if (fight.started !== aimedFor || (aim !== null && fight.strike !== aim.id && fight.state === 'strike')) {
       aimedFor = fight.started
@@ -800,6 +804,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (aim.point.lay) {
       const { position, rotation } = mannequin.root
       aimState.shortBy = aim.point.lay(pose, stand, { x: position.x, y: position.y, z: position.z, yaw: rotation.y }, weight, times.contact - times.start - timeline.time, dt)
+      if (!aim.kick) {
+        arms.settle(pose, fight.weight, dt)
+        shovePose.set(pose)
+        shoveWeight = weight
+      }
       return
     }
     if ((aim.kick && weight < 1e-3) || !aim.point(aimPoint)) return
@@ -1058,6 +1067,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         standing.z = root.position.z
         standing.yaw = root.rotation.y
         clearance.clear(pose, stand, standing, around.bodies, around.count(), fight.fistOf(fight.strike ?? '')?.hand ?? 'L', dt)
+        if (shoveWeight > 0) for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (shovePose[k]! - pose[k]!) * shoveWeight
       } else clearance.reset()
       pure.poseSkeleton(skeleton, pose, posed, stand)
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
