@@ -15,7 +15,7 @@ export interface ModelOptions {
   /** The exposed hammer of a pistol whose style is drawn without one. */
   hammer?: 'spur' | 'ring'
   deagle?: number
-  /** A pistol drawn from its photo instead of by style: `p320`, `usp` or `p99` (see `pistol-design.ts`). */
+  /** A handgun drawn from its photo instead of by style: `p320`, `usp` or `p99` (`pistol-design.ts`), `686`, `29` or `82` (`revolver.ts`). */
   design?: string
   /** Metal and furniture finish. */
   steel?: number
@@ -161,7 +161,16 @@ export interface ModelParts {
   belt?: THREE_NS.Object3D
   cover?: THREE_NS.Object3D
   crane?: THREE_NS.Object3D
+  /** How far the crane turns to bring the cylinder out beside the frame, radians (to the left). */
+  craneOpen?: number
   cylinder?: THREE_NS.Object3D
+  /** What pushes the cases out of a revolver's cylinder: the rod, the star and the cases, sliding back along the cylinder by `ejectorStroke`, metres. */
+  ejector?: THREE_NS.Object3D
+  ejectorStroke?: number
+  /** The brass of each chamber's round on the ejector, hidden while it is inside the cylinder. */
+  cases?: THREE_NS.Object3D[]
+  /** The latch that frees the crane. */
+  latch?: THREE_NS.Object3D
   /** The vertical grip under the barrel where the support hand takes a long gun that has one (the MGL). */
   foreGrip?: THREE_NS.Object3D
   chambers?: THREE_NS.Object3D[]

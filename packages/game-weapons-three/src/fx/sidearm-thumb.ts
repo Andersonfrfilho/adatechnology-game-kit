@@ -9,7 +9,7 @@ const POSES = {
   /** The hammer of a pistol, behind its slide. */
   hammer: { fingers: [0.132, 0.931, -0.341], back: [-0.901, -0.03, -0.433], palm: [-0.035, -0.068, -0.095] },
   /** The spur of a revolver's hammer. */
-  spur: { fingers: [0.198, 0.854, -0.481], back: [-0.896, -0.041, -0.442], palm: [-0.039, -0.087, -0.067] },
+  spur: { fingers: [0.944, 0.3, 0.14], back: [-0.234, 0.904, -0.358], palm: [-0.022, -0.037, -0.128] },
   /** A lever at the back of the gun, on the hand's own side; on the far one, the thumb hooked over the back of the slide; one ahead, by the trigger. */
   near: { fingers: [0.935, 0.335, 0.113], back: [-0.082, 0.516, -0.852], palm: [0.009, -0.056, -0.09] },
   across: { fingers: [0.83, 0.088, 0.551], back: [-0.338, 0.865, 0.371], palm: [-0.043, 0.078, -0.044] },

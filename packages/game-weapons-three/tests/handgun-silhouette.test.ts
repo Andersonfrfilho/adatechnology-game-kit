@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildWeaponModelById, hasWeaponModel } from '../src/models'
 
-/** The side view is drawn on squares of this size, metres; an opening smaller than `SMALLEST` (square metres) is a joint, not a hole. */
+/** The side view is drawn on squares of this size, metres; an opening smaller than `SMALLEST` (square metres), or nowhere two squares wide (0.8 mm: the clearance a cylinder turns with in its frame), is a joint, not a hole. */
 const CELL = 0.0004
 const SMALLEST = 1.5e-6
 
@@ -45,10 +45,12 @@ const openingsOf = (id: string): Opening[] => {
     const stack = [start]
     cells[start] = 2
     let count = 0, sx = 0, sy = 0, outside = false
+    const patch = new Set<number>()
     const reach = new THREE.Box2()
     while (stack.length) {
       const k = stack.pop()!, x = k % wide, y = (k - x) / wide
       count++
+      patch.add(k)
       sx += x
       sy += y
       reach.expandByPoint(new THREE.Vector2(x, y))
@@ -61,6 +63,7 @@ const openingsOf = (id: string): Opening[] => {
     }
     const area = count * CELL * CELL
     if (outside || area < SMALLEST) continue
+    if (![...patch].some((k) => patch.has(k + 1) && patch.has(k + wide) && patch.has(k + wide + 1))) continue
     const world = (value: number, low: number): number => (value - 2) * CELL + low
     // the opening of the trigger guard is the one the trigger hangs in (or either part of it, when the trigger spans it)
     const beside = world(reach.min.x, box.min.x) < trigger.max.x + 0.002 && world(reach.max.x, box.min.x) > trigger.min.x - 0.002 && world(reach.min.y, box.min.y) < trigger.max.y && world(reach.max.y, box.min.y) > trigger.min.y
@@ -69,10 +72,13 @@ const openingsOf = (id: string): Opening[] => {
   return openings
 }
 
+/** Openings the real gun has: the slots of the Python's ventilated rib, over its barrel. */
+const BY_DESIGN: Readonly<Record<string, (opening: Opening) => boolean>> = { colt_python: ({ x, y }) => x > 0.16 && y > 0.018 }
+
 describe('the handguns seen from the side', () => {
   for (const id of Object.keys(HANDGUNS).filter(hasWeaponModel)) {
     it(`${id}: one sees through nothing but the trigger guard`, () => {
-      const holes = openingsOf(id).filter((opening) => !opening.trigger)
+      const holes = openingsOf(id).filter((opening) => !opening.trigger && !BY_DESIGN[id]?.(opening))
       expect(holes.map(({ x, y, area }) => `${(area * 1e6).toFixed(1)} mm2 at ${(x * 1000).toFixed(0)}, ${(y * 1000).toFixed(0)} mm`)).toEqual([])
     })
   }

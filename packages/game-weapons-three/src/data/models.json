@@ -152,7 +152,7 @@
     "length": 240,
     "barrel": 102,
     "options": {
-      "wood": 1
+      "design": "82"
     }
   },
   "sw_686": {
@@ -161,6 +161,7 @@
     "length": 244,
     "barrel": 102,
     "options": {
+      "design": "686",
       "steel": 1,
       "chambers": 7
     }
@@ -171,7 +172,7 @@
     "length": 302,
     "barrel": 165,
     "options": {
-      "wood": 1
+      "design": "29"
     }
   },
   "hk_mp5a3": {
