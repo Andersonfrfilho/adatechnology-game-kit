@@ -85,10 +85,13 @@ describe('the region marked is the region struck', () => {
       const shown = marked()
       expect(shown).not.toBeNull()
       expect(punch(id, 'punch_right').targets).toEqual([`${id}:${shown}`])
-      frames(170)
-      standAt(id, far, placeOf(id, 'head'))
-      frames(3)
-      expect(marked()).toBeNull()
+      // its time over: no mark, whatever the body does since (it puts its guard up, its arms nearer than the rest of it)
+      for (let k = 0; k < 5; k++) {
+        frames(k === 0 ? 170 : 40)
+        standAt(id, far, placeOf(id, 'head'))
+        frames(3)
+        expect(marked()).toBeNull()
+      }
     } finally {
       room.setCameraMode('first')
     }
