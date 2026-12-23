@@ -141,10 +141,11 @@ const DODGE: Readonly<Record<'slip' | 'duck' | 'pull', { readonly angles: Readon
     root: [0.05, 0],
   },
   // the duck (bob and weave): the knees bend deep and the hips go back under a trunk that stays nearly upright (it drops under the fist, not into the partner), the eyes on the partner
+  // The hips go back 14 cm: with less, the knees' bend is asked of the planted rear ankle's dorsiflexion, which ends first, the pelvis stops high and the head stays in the hook's line
   duck: {
     angles: { 'hipL.flexion': 40, 'hipR.flexion': 40, 'kneeL.flexion': 60, 'kneeR.flexion': 60, 'ankleL.dorsiflexion': 15, 'ankleR.dorsiflexion': 15, 'lumbar.flexion': 6, 'thoracic.flexion': 4, 'neck.flexion': -6 },
     side: [],
-    root: [0, -0.06],
+    root: [0, -0.14],
   },
   // the pull back: the trunk and the head lean back over the rear leg, which bends
   pull: {
