@@ -1,6 +1,7 @@
 /**
  * A blow's tool motion carries the phases of the body clip it plays (`HostEvent` `motion`.`phases`): the strike, the impact and the recovery come from the clip's own events
- * (`clipPhases` of game-characters-people), never from a second copy in the weapon's data, so the tool strikes on the body's beat.
+ * (`clipPhases` of game-characters-people), and the second the body is back on its guard (`BlowPhases.end`) is the clip's end, never from a second copy in the weapon's data, so the
+ * tool strikes on the body's beat.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
@@ -38,7 +39,8 @@ describe('a blow sends the phases of its body clip with the tool motion', () => 
       for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
       room.use()
       expect(motions.length, 'one motion').toBe(1)
-      expect(motions[0]!.phases).toEqual(clipPhases(family.blows[0]!.clip))
+      const { clip } = family.blows[0]!
+      expect(motions[0]!.phases).toEqual({ ...clipPhases(clip), end: ATTACK_CLIPS.find((candidate) => candidate.id === clip)!.duration })
     })
   }
 })
