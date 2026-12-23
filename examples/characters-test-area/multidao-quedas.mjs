@@ -150,8 +150,11 @@ const runAt = async (stage) => {
     w.__chaseBack = back
     if (!w.__chaseLoop) {
       w.__chaseLoop = true
+      // four times a second: `look` puts the player where it is drawn, behind where it walked to, and every frame that held it in place
+      let aimed = 0
       const go = () => {
-        if (w.__chase !== null && !w.__testRoom.paused) {
+        if (w.__chase !== null && !w.__testRoom.paused && performance.now() - aimed > 250) {
+          aimed = performance.now()
           const p = w.__testRoom.playerPosition
           const one = w.__mannequin.street.walker(w.__chase)
           // backwards it looks away from the walker (its back to it)
@@ -167,7 +170,7 @@ const runAt = async (stage) => {
   const key = stage.backwards ? 'KeyS' : 'KeyW'
   await tab.keyboard.down('ShiftLeft')
   await tab.keyboard.down(key)
-  const reached = await tab.waitForFunction((/** @type {number} */ n) => /** @type {any} */ (window).__mannequin.street.stats.flow.playerBumps > n, before, { timeout: 120000, polling: 'raf' }).then(() => true).catch(() => false)
+  const reached = await tab.waitForFunction((/** @type {number} */ n) => /** @type {any} */ (window).__mannequin.street.stats.flow.playerBumps > n, before, { timeout: 20000, polling: 'raf' }).then(() => true).catch(() => false)
   await tab.keyboard.up(key)
   await tab.keyboard.up('ShiftLeft')
   await run(() => void (/** @type {any} */ (window).__chase = null))
@@ -640,10 +643,7 @@ try {
           const mid = one.pelvis
           u.feet = +(p[1] - start).toFixed(3)
           u.down = one.down
-          if (u.on < 0 && !w.__testRoom.paused) {
-            w.__testRoom.look([p[0], p[1], p[2]], [mid[0], p[1] - 0.6, mid[2]])
-            if (Math.hypot(mid[0] - p[0], mid[2] - p[2]) < 0.3 && u.feet > 0.15) u.on = time
-          }
+          if (u.on < 0 && Math.hypot(mid[0] - p[0], mid[2] - p[2]) < 0.35 && u.feet > 0.15) u.on = time
           if (u.on >= 0 && u.thrown < 0 && one.down?.endsWith(':rise')) {
             const yaw = w.__testRoom.avatar.root.rotation.y
             u.kind = w.__mannequin.play.pushPlayer({ away: [-Math.sin(yaw), -Math.cos(yaw)], energy: 0.9, cause: 'bump', spin: 0, balance: { base: 'one-leg', tiredness: 0 }, give: 1 })
@@ -661,8 +661,13 @@ try {
       })
       await resume()
       await tab.waitForFunction(() => /** @type {any} */ (window).__under.down?.endsWith(':lie'), null, { timeout: 60000, polling: 'raf' })
+      // a jump away from the hips, across the body
+      await run(() => {
+        const w = /** @type {any} */ (window)
+        const mid = w.__mannequin.street.walker(0).pelvis
+        w.__testRoom.look([mid[0], 1.6, mid[2] - 1.6], [mid[0], 1.2, mid[2]])
+      })
       await tab.keyboard.down('KeyW')
-      await tab.waitForFunction(() => { const w = /** @type {any} */ (window); const p = w.__testRoom.playerPosition; const m = w.__mannequin.street.walker(0).pelvis; return Math.hypot(m[0] - p[0], m[2] - p[2]) < 1.3 }, null, { timeout: 60000, polling: 'raf' })
       await tab.keyboard.down('Space')
       await tab.waitForFunction(() => { const u = /** @type {any} */ (window).__under; return u.on >= 0 || u.down === null }, null, { timeout: 60000, polling: 'raf' })
       await tab.keyboard.up('Space')
