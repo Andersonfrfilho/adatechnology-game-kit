@@ -98,6 +98,9 @@ export const groundKickRegionOf = (eye: ArrayLike<number>, look: ArrayLike<numbe
   return best
 }
 
+/** Where a body on the floor takes a blow it answers: a kick's two regions, and those only a punch goes to (the hips, an arm, a leg). */
+export type GroundBlowRegion = GroundKickRegion | 'hips' | 'armL' | 'armR' | 'legL' | 'legR'
+
 /**
  * How a body on the floor takes a kick, degrees laid over its lying pose at full weight (`joint.axis`, both sides for a joint of two; `twist` and `lateralFlexion` signed by the side the
  * kick came from): kicked in the ribs it curls up (hips and knees drawn in, the trunk bent over them, the arms in over the ribs); in the head the head turns away and tucks, the hands come up
@@ -108,6 +111,31 @@ export const GROUND_KICK_REACTION: Readonly<Record<GroundKickRegion, Readonly<Re
   head: { 'neck.twist': 30, 'neck.flexion': 18, 'head.twist': 12, 'shoulder.flexion': 55, 'elbow.flexion': 70, 'hip.flexion': 12, 'knee.flexion': 15 },
 }
 
+/**
+ * The same of a punch to the rest of the body (CHOSEN): the hips turn away under a chest that stays, the knees drawn in a little; the arm or the leg hit is drawn in, that one alone. Face down the knee does
+ * not go through the floor: the leg folds up behind.
+ */
+const LIMB_REACTION = {
+  hips: { 'pelvis.twist': 16, 'lumbar.twist': -4, 'thoracic.twist': -12, 'hip.flexion': 18, 'knee.flexion': 34 },
+  arm: { 'clavicle.elevation': 10, 'shoulder.flexion': 25, 'elbow.flexion': 50 },
+  leg: { 'hip.flexion': 28, 'knee.flexion': 52 },
+  legProne: { 'hip.abduction': 8, 'knee.flexion': 45 },
+} as const
+const reactionOf = (region: GroundBlowRegion, prone: boolean): Readonly<Record<string, number>> => {
+  if (region === 'head' || region === 'ribs') return GROUND_KICK_REACTION[region]
+  if (region === 'hips') return LIMB_REACTION.hips
+  return region.startsWith('arm') ? LIMB_REACTION.arm : prone ? LIMB_REACTION.legProne : LIMB_REACTION.leg
+}
+
+/** Whether a body lying (`posed`) has its front to the floor. */
+export const liesProne = (skeleton: Skeleton, posed: PosedSkeleton): boolean => {
+  const at = (joint: string, c: number): number => posed.position[skeleton.index.get(joint)! * 3 + c]!
+  // the height of its front: its left across its length
+  const left = [0, 2].map((c) => at('hipL', c) - at('hipR', c)) as [number, number]
+  const long = [0, 2].map((c) => at('neck', c) - at('pelvis', c)) as [number, number]
+  return left[1] * long[0] - left[0] * long[1] < -0.5 * Math.hypot(...left) * Math.hypot(...long)
+}
+
 /** The weight of the reaction `t` seconds after the kick: up in `GROUND_KICK.rise`, then down to none at `GROUND_KICK.seconds` (smooth). */
 export const groundKickReactionWeightOf = (t: number): number => {
   if (t <= 0 || t >= GROUND_KICK.seconds) return 0
@@ -116,13 +144,15 @@ export const groundKickReactionWeightOf = (t: number): number => {
   return 1 - u * u * (3 - 2 * u)
 }
 
-/** Adds the reaction to a kick in `region` (from the body's side `side`: +1 its left, -1 its right) at `weight` to `pose`. The skeleton's ranges hold it when the pose is posed. */
-export const layGroundKickReaction = (skeleton: Skeleton, pose: Float64Array, region: GroundKickRegion, side: number, weight: number): void => {
+/** Adds the reaction to a blow in `region` (from the body's side `side`: +1 its left, -1 its right) at `weight` to `pose`, of a body on its face when `prone`. The skeleton's ranges hold it when the pose is posed. */
+export const layGroundKickReaction = (skeleton: Skeleton, pose: Float64Array, region: GroundBlowRegion, side: number, weight: number, prone = false): void => {
   if (weight <= 0) return
-  for (const [name, value] of Object.entries(GROUND_KICK_REACTION[region])) {
+  // an arm or a leg answers alone
+  const only = region.startsWith('arm') || region.startsWith('leg') ? region.slice(-1) : null
+  for (const [name, value] of Object.entries(reactionOf(region, prone))) {
     const [joint, axis] = name.split('.') as [string, string]
     const signed = axis === 'twist' || axis === 'lateralFlexion' ? -value * Math.sign(side || 1) : value
-    for (const id of skeleton.index.has(joint) ? [joint] : [`${joint}L`, `${joint}R`]) {
+    for (const id of skeleton.index.has(joint) ? [joint] : only ? [joint + only] : [`${joint}L`, `${joint}R`]) {
       if (!skeleton.index.has(id)) continue
       pose[poseSlot(skeleton, id, axis)] += signed * weight
     }

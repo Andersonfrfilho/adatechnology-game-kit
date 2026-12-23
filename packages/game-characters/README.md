@@ -130,6 +130,7 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   Tests: `tests/ground-kick.test.ts`.
 - Punches at a body on the floor (`skeleton/ground-punch.ts`, owner 2026-12-23: "o soco vai sempre na virilha"): `createGroundPunchAim()` lists the regions a fist finds bare as the body lies (not
   under an arm, another part or the floor), the nearest to the aim first; a look that passes over the body comes down in front of the feet. The host throws at the first one the fist gets to.
+  What the body shows of it is `layGroundKickReaction` too, by `GroundBlowRegion`: the head and the ribs as under a kick, the hips turned under a chest that stays, the arm or the leg hit drawn in.
   `createStrikeTouch()` (`skeleton/strike-touch.ts`) says which part of a body the closed fist (`fistPointsOf`) is on: a blow stopped short of its point, on a hand or a forearm, still counts.
   Tests: `tests/ground-punch.test.ts`.
 - The step a body takes with a blow so that it lands (`skeleton/strike-step.ts`; owner, 2026-12-22: with somebody in reach a blow always lands). It knows no fist, kick, weapon or room: the reach comes in
