@@ -3,7 +3,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 /**
  * Where the player's kicks go (owner, 2026-12-22: "socos por região, chutes e todos golpes manuais"): as the punches (`mannequin-punch-aim.ts`), the aim picks the region of the body in reach among those the
  * kick takes (`pure.KICK_REGIONS`) when it is thrown, and the foot or the shin arrives on its skin with the standing foot where it is (`pure.createPlantedKick`). The posture of the contact is looked for in the
- * first frames of the kick, one try a frame, before the leg leaves its clip: a region the leg does not get to from where the bodies stand gives way to the next nearest to the aim.
+ * first frames of the kick, two tries a frame, before the leg leaves its clip: a region the leg does not get to from where the bodies stand gives way to the next nearest to the aim.
  */
 
 /** A body as the aim needs it: its object is kept from frame to frame, `place` is where it stands now. */
@@ -16,9 +16,9 @@ const FAIR = { shortBy: 0.02, depth: 0.012, offBalance: 0.1 } as const
 /** A knee more bent than this at the contact (degrees) has no room to strike: the region is too near for that kick. */
 const KNEE_MOST: Readonly<Record<pure.KickKind, number>> = { front: 112, side: 115, round: 135, sweep: 135, low: 135, stomp: 135 }
 /** After this many regions of the trunk not reached the bodies are too near for the foot to get there: the legs. */
-const TRUNK_REGIONS = 2
-/** Nearer than this to the contact the tries are two a frame (seconds). */
-const HURRY = 0.12
+const TRUNK_REGIONS = 3
+/** The tries of a frame: the region is known early, and the leg has the rest of its way to go there. */
+const TRIES = 2
 /** The body kicked may go this much farther than it was as the posture was found before the leg stops going after it (metres). */
 const FOLLOWED = 0.15
 /** A kick turned into another goes on from the pose it had over this long (seconds). */
@@ -152,6 +152,16 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         regions.push(region)
         left = left.filter((entry) => entry !== region)
       }
+      if (kind === 'sweep') {
+        // a leg sweeps in from its side: it meets the leg across from it, the other is behind that one
+        const c = Math.cos(stands.yaw - frame.yaw), s = Math.sin(stands.yaw - frame.yaw)
+        const outward = (region: pure.AimRegion): number => {
+          const j = body.skeleton.index.get(region.endsWith('L') ? 'kneeL' : 'kneeR')! * 3
+          return (body.posed.position[j]! * c - body.posed.position[j + 2]! * s) * (leg === 'L' ? 1 : -1)
+        }
+        regions.sort((a, b) => outward(b) - outward(a))
+        regions.length = 1
+      }
       if (from) regions.sort((a, b) => Number(b === from.region) - Number(a === from.region))
 
       let tried = 0
@@ -245,7 +255,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           const landing = toContact >= 0
           if (!settled && landing) {
             skin.read(seen)
-            for (let k = toContact < HURRY ? 2 : 1; k > 0 && !settled; k--) tryOne(at, weight)
+            for (let k = 0; k < TRIES && !settled; k++) tryOne(at, weight)
             if (!settled && toContact <= dt) settle(bestRegion, weight)
           }
           // rising from the weight it had when the posture was found, so the leg leaves its clip from there; back from the contact with the clip's own

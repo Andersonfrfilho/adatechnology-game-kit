@@ -27,11 +27,13 @@ const check = (id: string, at: number, place: pure.PushPlace, view: 'first' | 't
   const { room, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, drawnGap } = bench
   expect(play.cast(id, 'untrained')).toBe(true)
   rested(id)
+  // it is not turning to the player any more
+  frames(900, () => play.npcOf(id)!.state === 'idle')
   room.setCameraMode(view)
-  // from behind, the same place of the back
+  // from behind, the same place of the back (its chest a little higher: the line of the eye comes down on it)
   const front = placeOf(id, REGION[place])
   const { x: bx, z: bz } = bodyOf(id)
-  const to: Vec = round === 180 ? [2 * bx - front[0], front[1], 2 * bz - front[2]] : front
+  const to: Vec = round === 180 ? [2 * bx - front[0], front[1] + (place === 'chest' ? 0.05 : 0), 2 * bz - front[2]] : front
   const aim = (): void => (view === 'third' ? kicks.crosshairAt(id, at, to) : standAt(id, at, to, round))
   aim()
   frames(20)
@@ -41,7 +43,13 @@ const check = (id: string, at: number, place: pure.PushPlace, view: 'first' | 't
   const { landed } = play.shoves
   expect(play.shove({ impulse: 1 })).toBe(true)
   const palms = pure.createPalmPush(avatar().skeleton)
+  /** The other body as drawn after the frame, and as it was before it: it answers in the very frame of the contact. */
   const skin = pure.createBodySkin()
+  const stood = pure.createBodySkin()
+  const readBody = (into: pure.BodySkin): void => {
+    const { x, z, yaw } = bodyOf(id)
+    into.read({ skeleton: play.npcOf(id)!.skeleton, posed: posedOf(id), frame: { x, y: 0, z, yaw } })
+  }
   const out = new Float64Array(3)
   const world = (p: ArrayLike<number>): Vec => {
     const { position, rotation } = avatar().root
@@ -57,9 +65,9 @@ const check = (id: string, at: number, place: pure.PushPlace, view: 'first' | 't
   let jump = 0
   let track: Vec[][] = []
   for (let i = 0; i < 120 && avatar().fight.state === 'strike'; i++) {
-    const { x, z, yaw } = bodyOf(id)
-    skin.read({ skeleton: play.npcOf(id)!.skeleton, posed: posedOf(id), frame: { x, y: 0, z, yaw } })
+    readBody(stood)
     frames(1)
+    readBody(skin)
     const now = palmsNow()
     track = [...track, now].slice(-3)
     if (track.length === 3) now.forEach((p, k) => {
@@ -70,7 +78,9 @@ const check = (id: string, at: number, place: pure.PushPlace, view: 'first' | 't
       const { skeleton, drawn } = avatar()
       for (const side of ['L', 'R']) for (const joint of HAND) {
         const j = skeleton.index.get(`${joint}${side}`)! * 3
-        inside = Math.max(inside, -skin.distance(...world(drawn.position.subarray(j, j + 3))))
+        const at = world(drawn.position.subarray(j, j + 3))
+        const touched = play.fight.contacts > contacts ? stood.distance(...at) : -Infinity
+        inside = Math.max(inside, -Math.max(skin.distance(...at), touched))
       }
     }
     if (play.fight.contacts > contacts && gap === Infinity) gap = Math.max(...now.map(drawnGap))

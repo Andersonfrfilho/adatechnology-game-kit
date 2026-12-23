@@ -503,6 +503,8 @@ const KICK_TOLERANCE = 0.06
 const KICK_REACH_EXTRA = 0.3
 /** However near its own clip kicks (a sweep with the lead leg), a kick is thrown at a body whose middle is this far from the feet, plus the extra: the body leans to it (`createPlantedKick`), metres. */
 const KICK_REACH_LEAST = 0.75
+/** The lead leg sweeps standing on the rear foot, behind: it gets to a body this near (a share of the player's stature, place to place; MEASURED: 1.6 cm short of the skin at 0.34, 4 at 0.46). Farther the rear leg sweeps. */
+const LEAD_SWEEP_REACH = 0.38
 /** A kick of the player lands with its foot (or its shin) this near the skin, metres. */
 const KICK_CONTACT = 0.03
 const PUSH_SECONDS = 0.25
@@ -1489,14 +1491,19 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!pure.kickKeysReady(me.skeleton, id)) return false
     return me.strike(id) !== null
   }
-  /** The leg a sweep goes with at the body in reach of `id`: the one across from the leg of it under the aim, as the two stand; null with nobody there. */
+  /**
+   * The leg a sweep goes with at the body in reach of `id`: the one across from the leg of it under the aim, as the two stand; the rear one, at the leg across from it, when the lead one does not get there
+   * (`LEAD_SWEEP_REACH`). Null with nobody there.
+   */
   const sweepingLeg = (id: string): 'L' | 'R' | null => {
     const other = kickTargetFor(id)
     const host = options.host()
     if (!avatar || !other || !host) return null
     const { look, front } = aimAt(avatar, host, other)
     const swept = kickAims.legUnder(other, AIM_WORLD, look) === 'L' ? 1 : -1
-    return facingSideOf(front, 'R', other.place.yaw) === swept ? 'R' : 'L'
+    const across = facingSideOf(front, 'R', other.place.yaw) === swept ? 'R' : 'L'
+    const near = distanceOf(other) <= LEAD_SWEEP_REACH * avatar.skeleton.measures.stature
+    return across !== playerLead || near ? across : across === 'L' ? 'R' : 'L'
   }
   /** The way the player's body faces a blow at `other`: its own, or turned to it when it is to a side. */
   const frontOn = (me: MannequinAvatar, other: Other): number => {
@@ -3715,12 +3722,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       return
     }
     if (!FIGHT_STRIKES.includes(id)) return
-    // the shove: its push is decided at the palms' arrival (`shoveLanded`); the bodies that see it coming square up, the others once they heard it
+    // the shove: its push is decided at the palms' arrival (`shoveLanded`); the bodies that see it coming square up, the others once it touched them
     if (id === SHOVE_STRIKE) {
       playerShove = { impulse: shoveOverride ?? shoveImpulseOf('player', 1 - playerVitals.tiredness()), lock: lockShove() }
       shoveCount.thrown++
       for (const near of others) if (near.npc && !near.npc.down && Math.hypot(near.place.x - playerPlace().x, near.place.z - playerPlace().z) <= SHOVE_REACH + 0.5) {
-        engage(near.npc, sees(near.place.yaw + near.npc.head.yaw * DEG, bearingTo(near.place, playerPlace())) ? 0 : HEAR_REACTION)
+        engage(near.npc, sees(near.place.yaw + near.npc.head.yaw * DEG, bearingTo(near.place, playerPlace())) ? 0 : toContact)
         if (!near.npc.fallAsked) askFall(near, near.npc)
       }
       return

@@ -12,7 +12,7 @@ import type { KickKind } from './kicks'
  * | front | chest, stomach, ribs, hips, thighs, shins            | head, neck, shoulders: the chest; a foot: its shin                  |
  * | side  | chest, stomach, ribs, hips, thighs, shins            | the same                                                            |
  * | round | chest, stomach, ribs, hips, thighs, shins, from its side | the same (the head is past the hip's range with the foot planted) |
- * | sweep | the shins, low, by the ankle                         | the leg on the side of the aim                                      |
+ * | sweep | the shins, low, by the ankle                         | the shin on the side of the aim; the one across from the rear leg when the lead leg does not get to it (past 0.65 m) |
  *
  * From very near (about 0.6 m, place to place) there is no room for the foot before the trunk: a kick at the belly or higher lands on the hips or a thigh.
  */
