@@ -298,6 +298,8 @@ export type PoseCarry = {
   begin(): void
   /** The pose of this frame (in place), `dt` seconds after the last. */
   lay(pose: Float64Array, dt: number): void
+  /** Forgets the pose it had: what comes next shows as it is. */
+  reset(): void
 }
 export const createPoseCarry = (skeleton: Skeleton, seconds = BLOW_CARRY): PoseCarry => {
   const last = new Float64Array(skeleton.poseSize)
@@ -307,6 +309,10 @@ export const createPoseCarry = (skeleton: Skeleton, seconds = BLOW_CARRY): PoseC
   return {
     begin() {
       begun = true
+    },
+    reset() {
+      begun = false
+      t = seconds
     },
     lay(pose, dt) {
       if (begun) {
