@@ -141,7 +141,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     let laid = targets
     for (let round = 0; round < NEARER_ROUNDS; round++) {
       const short = laid.map((target) => {
-        const tip = pure.handCapsules(skeleton, at, [pure.digitTo(skeleton, at, target)], (digit) => digit === target.digit).at(-1)!.b
+        const tip = pure.digitTipOf(skeleton, at, target.digit, [pure.digitTo(skeleton, at, target)])
         return target.at.map((value, axis) => value - tip[axis]!)
       })[0]
       if (!short || Math.hypot(...short) < 1e-3) break

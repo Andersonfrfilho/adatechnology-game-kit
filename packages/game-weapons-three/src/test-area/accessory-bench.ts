@@ -181,7 +181,9 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
   const follow = (dt: number): void => {
     const tool = host.tool()
     const seconds = Math.max(0.05, tool.aimSeconds ?? 0.2)
+    const before = aimProgress
     aimProgress = Math.max(0, Math.min(1, aimProgress + (aiming ? dt : -dt) / seconds))
+    if (aimProgress !== before) host.setShoulderAim?.(aimProgress)
     const crosshair = host.player().cameraMode === 'first' && !options.unsighted?.() ? 1 - Math.min(1, aimProgress / CROSSHAIR_OUT) : 1
     if (crosshair !== crosshairNow) host.setCrosshair?.((crosshairNow = crosshair))
     const zoom = 1 + (zoomOf(tool) - 1) * aimProgress
@@ -260,6 +262,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     },
     dispose() {
       if (crosshairNow !== 1) host.setCrosshair?.(1)
+      if (aimProgress > 0) host.setShoulderAim?.(0)
       offFrame()
       offEvents()
       window.removeEventListener('keydown', onKeyDown, true)

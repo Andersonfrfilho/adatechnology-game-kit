@@ -16,6 +16,7 @@ import { createWornOutfit } from './worn-outfit'
 import { createWardrobe } from './wardrobe'
 import { createHandGrasp } from './hand-grasp'
 import { createBodyFrames } from './body-frames'
+import { createShotBlock } from './shot-block'
 import { createEmptyUseHands, createHandItemUse, defaultFluidUses, reversedHandUse, usedPoseTargets, handUseEffectText, handUsesOf, holdOptionsOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
@@ -110,7 +111,7 @@ import { createItemLeaves } from './item-leaves'
 import { releaseObject3D } from '@adatechnology/game-shapes-three'
 import { createFootprints, waterLift, type TerrainLoad } from '@adatechnology/game-terrain'
 import { terrainProfileName } from '@adatechnology/game-terrain-three'
-import { DEFAULT_HAND_STANCES, DEFAULT_STRIKE_CLIPS, THIRD_PERSON_DEFAULTS, isRoomBodySlot, thirdPersonPose } from './avatar'
+import { DEFAULT_HAND_STANCES, DEFAULT_STRIKE_CLIPS, THIRD_PERSON_DEFAULTS, isRoomBodySlot, shoulderAimed, thirdPersonPose } from './avatar'
 import { SHOVEL, biteShareOf, digsWith, shovelful, toolConditionOf, type ShovelMode, type ToolCondition } from './shovel'
 import type { CameraMode, RoomAvatar, RoomAvatarState, RoomBodyHit, ThirdPersonOptions, ThirdPersonPose } from './avatar'
 import { resolveStrings } from './locale'
@@ -1491,7 +1492,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   // Avatar and third-person camera. The simulation always sees the first-person camera (the eye: tools, grabs, walks, listener); the shoulder
   // view only moves the camera for the render (`applyCamera`), and the aim ray goes from the eye through the point the camera ray hits.
   // ---------------------------------------------------------------------------------------------------------------------------------------
-  const third: Required<ThirdPersonOptions> = { ...THIRD_PERSON_DEFAULTS, ...options.thirdPerson }
+  const third: Required<ThirdPersonOptions> = { ...THIRD_PERSON_DEFAULTS, ...(options.dominantHand === 'L' ? { side: -THIRD_PERSON_DEFAULTS.side } : {}), ...options.thirdPerson }
+  const thirdAimed = { ...third }
+  let shoulderAim = 0
   let avatar: RoomAvatar | null = null
   /** The facing of a body that turns away from the view in the third person (`viewControl.setBodyHeading`): null, the body faces the view. */
   let bodyHeading: (() => { readonly yaw: number; readonly free: boolean } | null) | null = null
@@ -1558,7 +1561,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let camDistance = Infinity
 
   const thirdPose = (dt: number): ThirdPersonPose => {
-    const pose = thirdPersonPose({ x: player.drawnX, z: player.drawnZ, feet: climbing.step?.feet[1] ?? player.drawnFeet, yaw: player.yaw, pitch: seating.boomPitch(player.pitch), crouch: avatarState.crouch }, third, (o, d, max) =>
+    const pose = thirdPersonPose({ x: player.drawnX, z: player.drawnZ, feet: climbing.step?.feet[1] ?? player.drawnFeet, yaw: player.yaw, pitch: seating.boomPitch(player.pitch), crouch: avatarState.crouch }, shoulderAimed(third, shoulderAim, thirdAimed), (o, d, max) =>
       withoutHeld(() => world.raycast(o, d, max))?.distance ?? null,
     )
     // a wall pulls the camera in at once, the way back is slow (`view.cd`, line 76559 of the team game)
@@ -1784,6 +1787,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   // the shoulder pocket a stock rests in, the shoulders and the eye a use is measured from (`body-frames.ts`)
   const bodyFrames = createBodyFrames({ THREE, camera, avatar: () => avatar, view: () => player, thirdActive, thirdRay: () => thirdPose(0), ray: (o, d, max) => rayWorld(o, d, max), now: () => simTime, firstShell: (side) => (cameraMode === 'first' ? (firstPersonArms?.shell?.(side) ?? null) : null) })
   const useEye = bodyFrames.useEye
+  const shotBlock = createShotBlock({ THREE, target: bodyFrames.aimTarget, ray: (o, d, max) => rayWorld(o, d, max) })
   const handWork = createRoomHandWork({
     THREE,
     camera,
@@ -1842,7 +1846,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** Moves the camera to the shoulder view for the render that follows, and answers the function that puts it back. */
   const thirdEuler = new THREE.Euler(0, 0, 0, 'YXZ')
   const applyThirdView = (): (() => void) => {
-    if (!thirdActive()) return () => undefined
+    if (!thirdActive()) {
+      ui?.shotBlocked(null)
+      return () => undefined
+    }
     const home = camera.position.clone()
     const turn = camera.quaternion.clone()
     const pose = thirdPose(0)
@@ -1850,6 +1857,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // a body on the floor keeps the player's own look; a seated one is looked at from over it, along the boom (`Seating.boomPitch`)
     if (player.knocked || seating.seat) camera.quaternion.setFromEuler(thirdEuler.set(seating.boomPitch(player.pitch), player.yaw, 0, 'YXZ'))
     camera.updateMatrixWorld(true)
+    ui?.shotBlocked(muzzleSource?.() ? shotBlock(home, camera) : null)
     return () => {
       camera.position.copy(home)
       camera.quaternion.copy(turn)
@@ -4413,12 +4421,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       if (hostEvent) emitHost(hand === 'L' ? ({ ...hostEvent, hand } as HostEvent) : hostEvent)
     }
   }
-  /** Reloads the tool of a hand. With a tool in each hand one hand holds the other weapon: a reload waits while the other one runs, and R reloads the right, then the left. */
+  let fullReload: ((weapon: string) => boolean) | null = null
   /** Reloads the tool of a hand; answers whether the reload started. */
   function startReload(hand: ToolHand = 'R', request: ReloadRequest = 'auto'): boolean {
     const slot = toolOf(hand)
     if (!slot) return false
-    const started = slot.state.reload(request)
+    const started = slot.state.reload(request === 'auto' && fullReload?.(slot.id) ? 'full' : request)
     flushEvents(slot.id, slot.state, undefined, hand)
     return started
   }
@@ -4611,6 +4619,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     setHandTargets: (source, seat, held) => lent.lend(source, seat, held),
     setViewmodelFov: (degrees) => void (viewmodelFov = degrees),
     setCrosshair: (share) => ui?.crosshair(share),
+    setShoulderAim: (share) => void (shoulderAim = share),
+    setFullReload: (asks) => void (fullReload = asks),
     setMuzzleSource(source) {
       muzzleSource = source
       return () => {

@@ -109,6 +109,44 @@ describe('the arms while the view turns smoothly', () => {
   })
 })
 
+/** The support hand under the grip, looking from level to the floor: the most it is off it, metres and radians. */
+const UNDER = { off: 0.006, twist: 0.21 } as const
+
+describe('the support hand under the grip, looking down', () => {
+  it.each([
+    ['beretta_92fs', 'R', 'male', 0],
+    ['beretta_92fs', 'R', 'female', 0],
+    ['glock_17', 'L', 'female', 1],
+    ['sw_686', 'R', 'female', 0],
+  ] as const)('%s, side %s, %s, aim %s', (weapon, side, sex, aim) => {
+    const guns = createBodyGuns()
+    let pitch = 0
+    const camera = new THREE.PerspectiveCamera(), eye = new THREE.Vector3()
+    const gunner = createMannequinGunner({
+      THREE,
+      guns: { create: (request) => guns.create(request as Parameters<typeof guns.create>[0]) as unknown as GunnerGun, show: () => undefined, finishesOf: guns.finishesOf, aim: () => aim },
+      player: () => ({ yaw: 0, position: [0, 0, 0], pitch, cameraMode: 'first' }) as never,
+      camera,
+      side,
+      settings: { sex, holster: 'waist', pouch: 'waist', vest: false, supportGrip: 'under', finishes: {} },
+    })
+    gunner.hold(weapon)
+    for (let degrees = 0; degrees >= -80; degrees -= 10) {
+      pitch = (degrees * Math.PI) / 180
+      for (let i = 0; i < 40; i++) {
+        gunner.update(FRAME, false)
+        gunner.avatar.update(FRAME, { speed: 0, running: false, crouch: false, down: false, pitch })
+        gunner.avatar.root.updateMatrixWorld(true)
+        camera.position.copy(gunner.avatar.eye(eye))
+      }
+      const { positionError, angleError } = gunner.reach![side === 'R' ? 'L' : 'R']
+      expect(positionError, `off at ${degrees}`).toBeLessThan(UNDER.off)
+      expect(angleError, `twist at ${degrees}`).toBeLessThan(UNDER.twist)
+    }
+    gunner.dispose()
+  })
+})
+
 // Owner, 2026-12-22: "em terceira pessoa a arma está mirando para a frente e a mira para o lado".
 describe('the gun in the third person', () => {
   it.each([[[1.5, 1.2, -4]], [[-2, 0.4, -6]], [[0.4, 2.4, -9]]] as const)('points at what the crosshair is on, %s', (at) => {

@@ -517,6 +517,8 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       const camera = lent.camera as THREE_NS.Camera
       const accessories = createAccessoryBench({ arsenal, host: lent, text: accessoryText, unsighted: () => Boolean(options.bodyGuns?.shownOff) })
       const bodyRay = createLaserRaycast(lent.THREE as typeof THREE_NS, lent.scene as THREE_NS.Scene, lent.camera as THREE_NS.Camera)
+      const { bodyGuns } = options
+      if (bodyGuns) lent.setFullReload?.((weapon) => [bodyGuns.shown, bodyGuns.shownOff].some((gun) => gun?.tool.id === weapon && gun.tool.loadsWhole))
       options.bodyGuns?.lend({
         drawing: () => ({ catalogue: arsenal.attachments, raycast: bodyRay, ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(isLightBudget(lent.lights) ? { lights: lent.lights } : {}) }),
         audio: ownAudio,
@@ -605,6 +607,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         offMuzzle?.()
         offClear?.()
         options.bodyGuns?.lend(null)
+        if (options.bodyGuns) lent.setFullReload?.(null)
         created.dispose()
         holstered?.dispose()
         audio?.dispose()

@@ -714,6 +714,13 @@ export interface ModuleHost {
   /** How much of the crosshair is seen, 0..1: a module whose weapon is aimed by its own sights puts it out while they are at the eye. A host without a crosshair leaves it out. */
   setCrosshair?(share: number): void
   /**
+   * How far the shoulder view has come in for an aimed weapon, 0 (the wide view) to 1 (close over the shoulder): a module calls it while its weapon is brought to the eye. It changes nothing
+   * in first person; a host with no shoulder view leaves it out.
+   */
+  setShoulderAim?(share: number): void
+  /** Asked as a reload of `weapon` begins: whether it is filled all at once (a revolver with its speed loader) even where it can be loaded round by round. Null: as the rule has it. */
+  setFullReload?(asks: ((weapon: string) => boolean) | null): void
+  /**
    * Where the player's body holds a tool now (world space), in every view (the weapon is the body's own): `position` is the pocket of the right shoulder a stock rests on, `quaternion` turns
    * to the aim (-z the aim, x right, y up, as a camera). A module draws the tool there at its real size. Null for a host with no body (the module puts the same pocket under the camera's eye);
    * a host without a body leaves it out. With `hand: 'L'` it is the pocket of the left shoulder (the same frame mirrored), where a tool in the left hand is held. `reach` is the length

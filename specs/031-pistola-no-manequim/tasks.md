@@ -14,7 +14,7 @@ Marcado só o que foi medido **e** visto no print.
 - [x] 1.7 Polegar da mão que atira espetado para cima na mulher com a Beretta 92.
 - [x] 1.8 Curso do ferrolho maior que o cartucho e cano fixo na armação: `desert_eagle_mark_xix`, `hk_usp`, `walther_p99`, `sig_sauer_p320`, `beretta_92fs`, `pistol_9mm`.
 - [ ] 1.9 Ver as 26 armas de mão no manequim: pegada, dedos, gatilho, recarga, ejeção, coldre.
-- [ ] 1.10 Revólver: abrir o tambor, extrair, carregar (avulso e jet loader), fechar, armar o cão.
+- [x] 1.10 Revólver: abrir o tambor, extrair, carregar (avulso e jet loader), fechar, armar o cão.
 - [ ] 1.11 Uma mão, duas pistolas, andando, pegada com a mão embaixo.
 - [ ] 1.12 Botão direito: aproximar a câmera até o olho na linha da mira, nas duas câmeras.
 
@@ -102,10 +102,10 @@ Pare e pergunte antes de: push, PR, qualquer dado de encaixe sem fonte.
 ## Retorno do dono na sala (22/12/2026)
 
 - [x] R1 Tremor da mão ao mexer a pistola; dedos da esquerda atravessando a direita e a pistola (pegada pela lateral).
-- [ ] R2 Pegada por baixo do cabo: até 24 mm longe do cabo olhando bem para baixo.
+- [x] R2 Pegada por baixo do cabo: chegava a 65 mm longe do cabo olhando para o chão (feminino, primeira pessoa); a arma vai para a posição do corpo conforme o olhar desce: no máximo 5 mm (`handgun-hands-any-pitch.test.ts`).
 - [x] R3 Alvos reagem, sangram, caem e levantam curados.
 - [x] R4 Terceira pessoa: corpo e arma viram para o ponto da mira (erro medido abaixo de 2°). O cano fica ao lado da câmera, então a bala pode acertar antes quem está no meio.
-- [ ] R5 Terceira pessoa: marcar na tela quando algo tapa o cano, e aproximar a câmera do ombro ao mirar.
+- [x] R5 Terceira pessoa: marca vermelha onde o tiro para antes da mira (`shot-block.ts`), e câmera no ombro ao mirar (`shoulderAimed`), do lado da mão que atira.
 - [x] R6 Furo conforme energia, massa e munição; ponta oca abre.
 - [x] R7 Ferrolho aberto quando a pistola esvazia, e ao pegar uma vazia.
 - [x] R8 Fresta do cão nas pistolas de cão externo; Five-seveN com desenho próprio.
@@ -114,6 +114,6 @@ Pare e pergunte antes de: push, PR, qualquer dado de encaixe sem fonte.
 - [x] R11 Cores de fábrica por pistola (`finishes.ts`), escolhidas no painel e lembradas por arma. Sem lista do fabricante: Glock cinza, qual metade da CZ 75 de duas cores é clara, P226 e M1911 inox.
 - [x] R14 Vão vazado no cabo da Desert Eagle (123 mm²) e na cauda da 1911, e fresta na Beretta: fechados, com teste da silhueta em todas as armas curtas (`handgun-silhouette.test.ts`).
 - [ ] R12 Custo de desenho: 8 pistolas passaram do gravado (Five-seveN 80 -> 158 chamadas, Beretta 92 90 -> 134). Juntar as peças paradas do mesmo material (`mergeByMaterial`) depois que a mão achou a pegada; não regravar antes disso.
-- [ ] R13 Revólver: recarga (hoje não tem nenhuma animação no boneco).
+- [x] R13 Revólver: recarga com carregador rápido (`sidearm-cylinder.ts`), destro e canhoto, nas duas câmeras; coldre e porta-carregador próprios.
 - [ ] R15 Escudo balístico (pedido de 23/12/2026, depois das pistolas): uma mão no escudo, pistola na outra; para bala e estilhaço, com marca do tiro; contrato do §19; duas câmeras.
 - [ ] R16 Com tudo pronto: medir desempenho e conferir de novo cada item (pedido de 23/12/2026).

@@ -1,7 +1,9 @@
 import type * as THREE_NS from 'three'
 
 import { buildWeaponModelById } from '../models'
+import type { WeaponModel } from '../models'
 import { modelKit } from '../models/kit'
+import type { SpeedLoader } from '../models/speed-loader'
 
 /**
  * What a sidearm and its magazines are carried in, made to the measure of the very model: a moulded holster and a pouch of sleeves. Both are drawn in the frame of a body's socket
@@ -105,13 +107,34 @@ export const buildAccessoryPouch = (THREE: Three): AccessoryPouch => {
   return { root, floor: new THREE.Vector3(0, wall - under + 0.001, BACKING.thick + deep / 2 - wall / 2), clear: tall + 0.01, dispose: disposer(root, [cloth, trim]) }
 }
 
-/** The holster of a handgun for a body's right side (`side` 'L' its mirror image). Undefined for a weapon with no slide and trigger. */
+/** What of a revolver goes into its holster, as the slide of a pistol does: from the rear of the drum's window to the muzzle, as wide as the barrel. */
+const revolverTop = (THREE: Three, model: WeaponModel, drum: THREE_NS.Box3): THREE_NS.Box3 => {
+  const whole = boundsIn(THREE, model.root, model.root)
+  // `SHELL.bare` is measured from the rear of a slide: the shell of a revolver begins just behind its drum
+  return new THREE.Box3(new THREE.Vector3(drum.min.x - SHELL.bare - 0.004, drum.min.y, -0.0105), new THREE.Vector3(whole.max.x, whole.max.y, 0.0105))
+}
+/** The points of an outline on one side of `x` (`way` -1 behind it, 1 ahead), with those where it crosses. `cutLine` leaves an open line open; `cutAt` closes it. */
+const cutLine = (THREE: Three, line: readonly THREE_NS.Vector2[], x: number, way: 1 | -1, closed = false): THREE_NS.Vector2[] => {
+  const out: THREE_NS.Vector2[] = []
+  line.forEach((point, index) => {
+    if ((point.x - x) * way >= 0) out.push(point)
+    const next = line[index + 1] ?? (closed ? line[0] : undefined)
+    if (next && (point.x - x) * (next.x - x) < 0) out.push(new THREE.Vector2(x, point.y + ((next.y - point.y) * (x - point.x)) / (next.x - point.x)))
+  })
+  return out
+}
+const cutAt = (THREE: Three, line: readonly THREE_NS.Vector2[], x: number, way: 1 | -1): THREE_NS.Vector2[] => cutLine(THREE, line, x, way, true)
+
+/** The holster of a handgun for a body's right side (`side` 'L' its mirror image). Undefined for a weapon with neither a slide nor a cylinder. */
 export const buildPistolHolster = (THREE: Three, weapon: string, side: 'R' | 'L' = 'R', place: HolsterPlace = 'waist'): PistolHolster | undefined => {
   const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
-  if (!model?.parts.slide || !model.parts.trigger) return undefined
-  const slide = boundsIn(THREE, model.root, model.parts.slide)
+  const { slide: slidePart, trigger: triggerPart, cylinder: drum } = model?.parts ?? {}
+  if (!model || !triggerPart || !(slidePart || drum)) return undefined
+  const drumRoom = drum ? boundsIn(THREE, model.root, drum) : null
+  // a revolver has no slide: its top strap, its barrel and the drum are what goes in
+  const slide = slidePart ? boundsIn(THREE, model.root, slidePart) : revolverTop(THREE, model, drumRoom!)
   const whole = boundsIn(THREE, model.root, model.root)
-  const trigger = boundsIn(THREE, model.root, model.parts.trigger)
+  const trigger = boundsIn(THREE, model.root, triggerPart)
   const { wall, room, bare, behindTrigger, cut } = SHELL
   // the outline of what goes in, in the gun's frame: the slide and the dust cover, and the guard under them, open at the rear
   const guardFront = trigger.max.x + 0.024
@@ -119,6 +142,8 @@ export const buildPistolHolster = (THREE: Three, weapon: string, side: 'R' | 'L'
   const rear = slide.min.x + bare
   const low = trigger.min.x - behindTrigger
   const slim = Math.max(slide.max.z, -slide.min.z) + room
+  /** The shell bulges over the drum of a revolver as far as `to`, `half` on each side. */
+  const bulge = drumRoom ? { to: drumRoom.max.x + room + 0.002, half: Math.max(drumRoom.max.z, -drumRoom.min.z) + room } : null
   /** The shell's measures round the gun with what is on it. */
   const shellFor = (on: readonly Fitted[]) => {
     const can = on.find(({ mount }) => mount === 'muzzle'), light = on.find(({ mount }) => mount === 'rail_bottom'), sight = on.find(({ mount }) => mount === 'rail_top')
@@ -173,11 +198,31 @@ export const buildPistolHolster = (THREE: Three, weapon: string, side: 'R' | 'L'
     // the rim round the gun, open where the grip comes out, and at the end for what goes through it
     const rims = (open ? [[0, 2], [2, outer.length]] : [[0, outer.length]]).map(([from, to]) => new THREE.Shape([...outer.slice(from, to), ...inner.slice(from, to).reverse()]))
     const rimGeometry = new THREE.ExtrudeGeometry(rims, { depth: half * 2, bevelEnabled: false }).translate(0, 0, -half)
-    const cheekGeometry = new THREE.ExtrudeGeometry(new THREE.Shape(outer), { depth: wall, bevelEnabled: true, bevelThickness: 0.0008, bevelSize: 0.0008, bevelOffset: -0.0008, bevelSegments: 2 })
-    made = [rimGeometry, cheekGeometry]
-    add(shell, rimGeometry, edge)
-    add(shell, cheekGeometry, material).position.z = half
-    add(shell, cheekGeometry, material).position.z = -half - wall
+    const cheekOf = (points: readonly THREE_NS.Vector2[]): THREE_NS.BufferGeometry => new THREE.ExtrudeGeometry(new THREE.Shape([...points]), { depth: wall, bevelEnabled: true, bevelThickness: 0.0008, bevelSize: 0.0008, bevelOffset: -0.0008, bevelSegments: 2 })
+    const cheeks = (geometry: THREE_NS.BufferGeometry, off: number): void => {
+      add(shell, geometry, material).position.z = off
+      add(shell, geometry, material).position.z = -off - wall
+    }
+    if (!bulge || bulge.half <= half) {
+      const cheekGeometry = cheekOf(outer)
+      made = [rimGeometry, cheekGeometry]
+      add(shell, rimGeometry, edge)
+      cheeks(cheekGeometry, half)
+      return
+    }
+    // two cheeks on each side, over the drum and along the barrel, and the step between them; the rim as wide as each
+    const over = cutAt(THREE, outer, bulge.to, -1), along = cutAt(THREE, outer, bulge.to, 1)
+    const rimOf = (points: readonly THREE_NS.Vector2[], lining: readonly THREE_NS.Vector2[], breadth: number): THREE_NS.BufferGeometry => new THREE.ExtrudeGeometry(new THREE.Shape([...points, ...[...lining].reverse()]), { depth: breadth * 2, bevelEnabled: false }).translate(0, 0, -breadth)
+    const wide = rimOf(cutLine(THREE, outer, bulge.to, -1), cutLine(THREE, inner, bulge.to, -1), bulge.half), narrow = rimOf(cutLine(THREE, outer, bulge.to, 1), cutLine(THREE, inner, bulge.to, 1), half)
+    const ys = over.filter(({ x }) => Math.abs(x - bulge.to) < 1e-9).map(({ y }) => y)
+    const step = new THREE.BoxGeometry(wall, Math.max(...ys) - Math.min(...ys), bulge.half - half)
+    made = [wide, narrow, cheekOf(over), cheekOf(along), step]
+    rimGeometry.dispose()
+    add(shell, wide, edge)
+    add(shell, narrow, edge)
+    cheeks(made[2]!, bulge.half)
+    cheeks(made[3]!, half)
+    for (const s of [-1, 1]) add(shell, step, material).position.set(bulge.to - wall / 2 - 0.0009, (Math.max(...ys) + Math.min(...ys)) / 2, (s * (bulge.half + half)) / 2)
   }
   suit([])
   // muzzle down, the slide's top to the front: +x of the socket on the right side, -x on the left one
@@ -185,9 +230,9 @@ export const buildPistolHolster = (THREE: Three, weapon: string, side: 'R' | 'L'
   const muzzle = new THREE.Vector3(0, -1, 0)
   const up = new THREE.Vector3(facing, 0, 0)
   gun.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(muzzle, up, new THREE.Vector3().crossVectors(muzzle, up)))
-  const out = BACKING.thick + wall + 0.0008 + Math.max(slim, WIDEST / 2 + room) + 0.001
+  const out = BACKING.thick + wall + 0.0008 + Math.max(slim, bulge?.half ?? 0, WIDEST / 2 + room) + 0.001
   // the trigger's height is what hangs at the socket, the slide's middle across it
-  const hang = { ...HOLSTER_HANG[place], ...(globalThis as any).__K }
+  const hang = HOLSTER_HANG[place]
   // turned about the point of the slide's middle where the shell begins
   const pivot = new THREE.Vector3(rear, (slide.min.y + slide.max.y) / 2, 0)
   gun.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -facing * hang.cant))
@@ -269,4 +314,33 @@ export const buildMagazinePouch = (THREE: Three, weapon: string, options: { read
   const breadth = pitch * count - gap
   kit.box(root, breadth * 0.96, inside.y * 0.94, BACKING.thick, material, 0, mouth - inside.y / 2, BACKING.thick / 2)
   return { root, homes, clear: inside.y + 0.012, dispose: disposer(root, [walls, floor, material, thread]) }
+}
+
+/** The pouch of two speed loaders: its wall, the room round a loader, how much of the body stands out of it to be taken, how far the cups are apart. */
+const LOADER_POUCH = { wall: 0.0024, room: 0.0012, out: 0.006, gap: 0.004 } as const
+/** A pouch of round cups for the speed loaders of a revolver, their bullets down and their knobs out of the top. */
+export const buildLoaderPouch = (THREE: Three, loader: SpeedLoader, count = 2): MagazinePouch => {
+  const { wall, room, out, gap } = LOADER_POUCH
+  const root = new THREE.Group()
+  root.name = 'pouch:loader'
+  const cloth = leather(THREE, 0x1c1e20, 0.78), trim = leather(THREE, 0x121314, 0.85)
+  const kit = modelKit(THREE)
+  const inside = loader.radius + room, outside = inside + wall
+  const mouth = 0.018, deep = loader.ahead + 0.013 - out + 0.003
+  const wallGeometry = new THREE.LatheGeometry([new THREE.Vector2(0, 0), new THREE.Vector2(outside, 0), new THREE.Vector2(outside, deep), new THREE.Vector2(inside, deep), new THREE.Vector2(inside, wall), new THREE.Vector2(0, wall)], 24)
+  const middle = BACKING.thick + outside - 0.001
+  const homes: Frame[] = []
+  // the bullets down: x of the loader to -y of the socket
+  const quaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2)
+  for (let i = 0; i < count; i++) {
+    const x = (i - (count - 1) / 2) * (outside * 2 + gap)
+    const cup = new THREE.Mesh(wallGeometry, cloth)
+    cup.castShadow = cup.receiveShadow = true
+    cup.position.set(x, mouth - deep, middle)
+    root.add(cup)
+    kit.box(root, outside * 1.1, 0.012, 0.0022, trim, x, mouth - 0.012, middle + outside + 0.0006)
+    homes.push({ position: new THREE.Vector3(x, mouth - deep + wall + 0.0006 + loader.ahead, middle), quaternion: quaternion.clone() })
+  }
+  kit.box(root, (outside * 2 + gap) * count - gap - 0.004, deep * 0.94, BACKING.thick, trim, 0, mouth - deep / 2, BACKING.thick / 2)
+  return { root, homes, clear: loader.ahead + 0.014, dispose: disposer(root, [wallGeometry, cloth, trim]) }
 }

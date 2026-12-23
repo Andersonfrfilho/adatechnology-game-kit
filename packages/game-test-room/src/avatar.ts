@@ -301,7 +301,11 @@ export interface ThirdPersonOptions {
   probes?: readonly number[]
   /** Per second rate at which the camera returns after a wall is gone. Default 4. */
   recover?: number
+  /** Where the camera stands while a weapon is aimed (`ModuleHost.setShoulderAim`): close over the shoulder, on the same side. Default 1.25 back, 0.52 aside, 1.74 up, 1.22 up crouched. */
+  aimed?: ShoulderAim
 }
+
+export type ShoulderAim = { readonly back: number; readonly side: number; readonly up: number; readonly crouchUp: number }
 
 export const THIRD_PERSON_DEFAULTS: Required<ThirdPersonOptions> = {
   back: 3.8,
@@ -313,6 +317,20 @@ export const THIRD_PERSON_DEFAULTS: Required<ThirdPersonOptions> = {
   minDistance: 0.2,
   probes: [0, 0.2, -0.2],
   recover: 4,
+  aimed: { back: 1.25, side: 0.52, up: 1.74, crouchUp: 1.22 },
+}
+
+/** The shoulder view `share` of the way in for an aimed weapon, written into `into` (asked several times a frame). */
+export function shoulderAimed(options: Required<ThirdPersonOptions>, share: number, into: Required<ThirdPersonOptions>): Required<ThirdPersonOptions> {
+  if (share <= 0) return options
+  const k = Math.min(1, share), eased = k * k * (3 - 2 * k)
+  const { aimed } = options
+  Object.assign(into, options)
+  into.back = options.back + (aimed.back - options.back) * eased
+  into.side = options.side + (Math.sign(options.side || 1) * aimed.side - options.side) * eased
+  into.up = options.up + (aimed.up - options.up) * eased
+  into.crouchUp = options.crouchUp + (aimed.crouchUp - options.crouchUp) * eased
+  return into
 }
 
 /** First blocking distance along a ray from `origin` (unit `direction`) within `max`, or null. */
@@ -354,8 +372,9 @@ export function thirdPersonPose(input: ThirdPersonInput, options: Required<Third
     return r !== null && r <= max ? r : null
   }
   // Keep the shoulder pivot on the player's side of any wall beside them.
-  const sideHit = ray(head, [rx, 0, rz], options.side + options.margin)
-  let side = sideHit !== null ? Math.max(0, sideHit - options.margin) : options.side
+  const way = options.side < 0 ? -1 : 1
+  const sideHit = ray(head, [rx * way, 0, rz * way], Math.abs(options.side) + options.margin)
+  let side = sideHit !== null ? way * Math.max(0, sideHit - options.margin) : options.side
   const dx = -d[0] * options.back
   const dy = -d[1] * options.back + options.lift
   const dz = -d[2] * options.back

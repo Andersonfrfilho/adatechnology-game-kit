@@ -138,6 +138,8 @@ export interface RoomUi {
   holdRing(value: number | null): void
   /** How much of the crosshair is seen, 0..1. */
   crosshair(share: number): void
+  /** Where the shot would stop before the crosshair (shares of the view from its top left), or null. Called every frame. */
+  shotBlocked(at: { readonly x: number; readonly y: number } | null): void
   toast(text: string): void
   /** Flashes the edge of the screen red (a blow taken), `strength` 0 to 1 of the full flash: it fades in about a third of a second. */
   hurtFlash(strength: number): void
@@ -176,6 +178,9 @@ const CSS = `
 .tr-insp .tr-thumb{width:140px;height:28px;margin-bottom:3px}
 .tr-empty{color:#9aa3b2;padding:4px 2px;grid-column:1/-1}
 .tr-hurt{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 140px 30px rgba(190,0,0,.9)}.tr-black{position:absolute;inset:0;pointer-events:none;opacity:0;background:#000}
+.tr-blocked{display:none;position:absolute;left:0;top:0;width:0;height:0}
+.tr-blocked:before,.tr-blocked:after{content:"";position:absolute;left:-10px;top:-1.5px;width:20px;height:3px;background:#ff4438;box-shadow:0 0 3px #000;transform:rotate(45deg)}
+.tr-blocked:after{transform:rotate(-45deg)}
 .tr-cross{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px}
 .tr-cross:before,.tr-cross:after{content:"";position:absolute;background:#fff;opacity:.85;box-shadow:0 0 2px #000}
 .tr-cross:before{left:8px;top:0;width:2px;height:18px}.tr-cross:after{top:8px;left:0;height:2px;width:18px}
@@ -311,6 +316,9 @@ export function createUi(o: UiOptions): RoomUi {
   o.container.appendChild(root)
 
   // crosshair, top bar
+  const blocked = mk('div', 'tr-blocked')
+  root.appendChild(blocked)
+  let blockedShown = false
   const cross = mk('div', 'tr-cross')
   cross.appendChild(mk('i'))
   const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -808,6 +816,15 @@ export function createUi(o: UiOptions): RoomUi {
   const api: RoomUi = {
     crosshair(share) {
       cross.style.opacity = String(share)
+    },
+    shotBlocked(at) {
+      if (!at && !blockedShown) return
+      blockedShown = at !== null
+      blocked.style.display = at ? 'block' : 'none'
+      if (at) {
+        blocked.style.left = `${at.x * 100}%`
+        blocked.style.top = `${at.y * 100}%`
+      }
     },
     holdRing(value) {
       ring.style.display = value === null ? 'none' : 'block'

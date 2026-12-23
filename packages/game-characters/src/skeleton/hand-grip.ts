@@ -197,6 +197,15 @@ export const handCapsules = (skeleton: Skeleton, side: Side, closures: readonly 
   })
 }
 
+/** Where the end of a digit is with the hand closed as `closures` say, in the hand's own frame. */
+export const digitTipOf = (skeleton: Skeleton, side: Side, digit: (typeof DIGITS)[number], closures: readonly Closure[]): Vec3 => {
+  const pose = createPose(skeleton)
+  const posed = createPosedSkeleton(skeleton)
+  for (const closure of closures) applyClosure(closure, pose)
+  poseSkeleton(skeleton, pose, posed, false)
+  return digitCapsules(skeleton, side, digit, posed).at(-1)!.b
+}
+
 /** The least distance between the skins of two capsules, metres (negative: one is in the other). */
 export const capsuleGap = (p: Capsule, q: Capsule): number => {
   const u = [0, 1, 2].map((k) => p.b[k]! - p.a[k]!), v = [0, 1, 2].map((k) => q.b[k]! - q.a[k]!), w = [0, 1, 2].map((k) => p.a[k]! - q.a[k]!)

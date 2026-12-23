@@ -135,6 +135,8 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
   const [lx, ly] = place(trace.latch.at)
   const latch = kit.pivot(group, lx, ly, -HALF.frame)
   parts.latch = latch
+  // pushed ahead on a Smith & Wesson, drawn back on a Colt
+  parts.latchWay = name === 'python' ? -1 : 1
   const long = trace.latch.long * trace.pixel, high = trace.latch.high * trace.pixel
   box(latch, long, high * 0.6, 0.0022, M.dark, 0, 0, -0.0009)
   cylinderZ(latch, high / 2, 0.0044, M.dark, -long / 2 + high / 2, 0, -0.0018, 20)

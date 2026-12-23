@@ -8,8 +8,9 @@ import { soundProfileOf } from '../audio/reload-sounds'
 import { buildWeaponModelById, finishesOf } from '../models'
 import type { WeaponFinish } from '../models'
 import type { FitAttachmentOptions } from '../models/attachments/fit'
-import { buildAccessoryPouch, buildMagazinePouch, buildPistolHolster } from './carry-gear'
+import { buildAccessoryPouch, buildLoaderPouch, buildMagazinePouch, buildPistolHolster } from './carry-gear'
 import type { HolsterPlace } from './carry-gear'
+import { speedLoaderOf } from './sidearm-cylinder'
 import { createFirearmInHand } from './firearm-in-hand'
 import type { FirearmInHand, SupportGrip } from './firearm-in-hand'
 
@@ -80,11 +81,12 @@ export const createBodyGuns = (): BodyGuns => {
       if (!model) return null
       const { family, mag, slide } = model.parts
       const other: Side = side === 'R' ? 'L' : 'R'
-      const works = family === 'pistol' && Boolean(mag && slide)
+      const loader = family === 'revolver' ? speedLoaderOf(THREE, model, weapon) : null
+      const works = (family === 'pistol' && Boolean(mag && slide)) || loader !== null
       const holster = works ? buildPistolHolster(THREE, weapon, side, place) : undefined
-      const pouch = works ? buildMagazinePouch(THREE, weapon, { hand: other }) : undefined
+      const pouch = loader ? buildLoaderPouch(THREE, loader) : works ? buildMagazinePouch(THREE, weapon, { hand: other }) : undefined
       const magazines = (pouch?.homes ?? []).map((home) => {
-        const spare = mag!.clone()
+        const spare = (loader?.group ?? mag!).clone()
         spare.position.copy(home.position)
         spare.quaternion.copy(home.quaternion)
         pouch!.root.add(spare)

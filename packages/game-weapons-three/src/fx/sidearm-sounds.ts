@@ -1,5 +1,6 @@
 import { RELOAD_SAMPLE_HITS } from '../audio/samples'
 import { FITS, PRESS } from './sidearm-accessories'
+import { CYLINDER_SWAP } from './sidearm-cylinder'
 import { HAMMERS } from './sidearm-hammer'
 import { LEVERS } from './sidearm-levers'
 import { RACKS, TAP } from './sidearm-slide'
@@ -9,7 +10,7 @@ import type { SidearmAction } from './sidearm-actions'
  * What a handgun sounds like in the hands, each sound at the instant its part stops: ids of `WeaponAudio.cue` (`mag_seat`, `slide_release`...), `weapon_holster` of the catalogue of
  * game-audio, and what lands on the ground (`casing_lands`, `magazine_lands`), which the host gives to `casing` and `thud` with the floor it knows.
  */
-export type SidearmSound = 'mag_release' | 'mag_out' | 'mag_insert' | 'mag_seat' | 'charging_handle_pull' | 'slide_release' | 'weapon_holster' | 'hammer_cock' | 'hammer_down' | 'attach' | 'light_click' | 'casing_lands' | 'magazine_lands'
+export type SidearmSound = 'mag_release' | 'mag_out' | 'mag_insert' | 'mag_seat' | 'charging_handle_pull' | 'slide_release' | 'weapon_holster' | 'hammer_cock' | 'hammer_down' | 'attach' | 'light_click' | 'casing_lands' | 'magazine_lands' | 'cylinder_open' | 'cylinder_eject' | 'speedloader' | 'cylinder_close'
 export type OnSidearmSound = (id: SidearmSound, detail: { /** The seconds until the part stops: a recording begins that much before its hit. */ readonly lead: number; /** Down speed of what lands, metres a second. */ readonly speed?: number }) => void
 type Cue = readonly [at: number, id: SidearmSound]
 
@@ -42,6 +43,9 @@ export const cuesOf = (at: SidearmMoments, put: HolsterMoments): Readonly<Record
     press: [[PRESS.clicks, 'light_click']],
   }
 }
+
+/** The sounds of a revolver's reload (`CYLINDER_SWAP`). */
+export const CYLINDER_CUES: readonly Cue[] = [[CYLINDER_SWAP.open, 'cylinder_open'], [CYLINDER_SWAP.pushed, 'cylinder_eject'], [CYLINDER_SWAP.home, 'speedloader'], [CYLINDER_SWAP.closed, 'cylinder_close']]
 
 /** Plays the cues of `cues` whose time comes between `before` and `now` (action seconds, `pace` of them to a second). */
 export const playCues = (cues: readonly Cue[], before: number, now: number, pace: number, play: OnSidearmSound): void => {

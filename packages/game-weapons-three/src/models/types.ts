@@ -171,6 +171,8 @@ export interface ModelParts {
   cases?: THREE_NS.Object3D[]
   /** The latch that frees the crane. */
   latch?: THREE_NS.Object3D
+  /** The way the latch goes to free it: ahead (1) or back (-1). */
+  latchWay?: 1 | -1
   /** The vertical grip under the barrel where the support hand takes a long gun that has one (the MGL). */
   foreGrip?: THREE_NS.Object3D
   chambers?: THREE_NS.Object3D[]
