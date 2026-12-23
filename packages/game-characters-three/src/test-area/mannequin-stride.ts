@@ -16,7 +16,7 @@ export type StrideSource = {
 }
 
 /** A kick farther than this from landing, metres, is stepped in for before its clip starts: the standing foot has to be down before the other leaves the floor. */
-const KICK_STEP_FROM = 0.03
+export const KICK_STEP_FROM = 0.03
 /** The seconds that step takes: a quick shuffle, longer for a longer way. */
 const KICK_STEP_LEAST = 0.12
 const KICK_STEP_PER_METRE = 0.35

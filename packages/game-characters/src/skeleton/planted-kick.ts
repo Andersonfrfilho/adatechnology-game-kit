@@ -61,7 +61,7 @@ export const kickBallOf = (skeleton: Skeleton, surface: KickSurface, side: Side)
 const SHIN_AT = 0.72
 
 /** The air a kick needs between the two trunks at its contact, metres: the elbows, the hips turned and the knee on its way; most in the sweep, which bends over its guard. MEASURED on the clips against three bodies standing: with it no part of the trunk or the arms goes in. */
-const KICK_AIR: Readonly<Record<KickKind, number>> = { front: 0.2, side: 0.2, round: 0.25, sweep: 0.32, low: 0, stomp: 0 }
+const KICK_AIR: Readonly<Record<KickKind, number>> = { front: 0.2, side: 0.012, round: 0.25, sweep: 0.32, low: 0, stomp: 0 }
 const rooms = new WeakMap<Float64Array, number>()
 /** How near the skin in front of another body may be to the place of who kicks it with `kind`, metres: at the contact (`contactPose`, the clip's) the kicker's trunk is over its standing foot, ahead of where it stood. */
 export const kickRoomOf = (skeleton: Skeleton, kind: KickKind, contactPose: Float64Array): number => {
@@ -172,6 +172,8 @@ const EDGE_OUT = 0.05
 /** The rings of the foot kept out of it, shares of the way from the heel's to the ball's, and the toes whose tips are (0 the big one). */
 const FOOT_RINGS = [0.2, 0.7, 0.94] as const
 const TOE_TIPS = [0, 2, 4] as const
+/** Until the contact the foot may be pressed this much into the skin it lands on, metres: with none the solve holds its edges off and the part that strikes stops short. None on a body on the floor, that the foot is laid on. */
+const FOOT_PRESSED: Readonly<Record<KickKind, number>> = { front: 0.006, side: 0.012, round: 0.006, sweep: 0.006, low: 0, stomp: 0 }
 /** The calf goes down to this share of the shank. */
 const CALF_TO = 0.5
 const SHANK_AT = [0, 0.25, 0.5, 0.75, 1] as const
@@ -222,7 +224,8 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       const radius = Math.min(ring.breadth, ring.height) / 2
       return [-1, 1].map((edgeOf) => ({ joint: `ankle${side}`, at: at(ankle, ring.cx + edgeOf * (ring.breadth / 2 - radius), ring.cy, ring.z), radius }))
     }),
-    ...TOE_TIPS.map((k) => {
+    // the sole of a side kick is laid on the skin: its toes stand beside it
+    ...(kind === 'side' ? [] : TOE_TIPS).map((k) => {
       const tip = toeRings[k]!.at(-1)!
       return { joint: `toes${side}`, at: at(toes, tip.cx, tip.cy, tip.z), radius: tip.height / 2 }
     }),
@@ -274,6 +277,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   let weighs = true
   let rest = config.restPerDegree
   let gap = config.avoidGap
+  let pressed = FOOT_PRESSED[kind]
   const plan: KickPlan = { shortBy: 0, surface: striking.surface, depth: 0, offBalance: 0, knee: 0 }
 
   const poseStood = (pose: Float64Array, whole = false): void => {
@@ -299,7 +303,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       const ball = footBalls[k - footFrom]!
       carriedPointOf(skeleton, posed, ball, ballAt)
       for (let c = 0; c < 3; c++) ballAt[c] = ballAt[c]! + shift[c]!
-      return ball.radius
+      return ball.radius - pressed
     }
     const [a, b, u, radius] = guarded[k < footFrom ? k : k - footBalls.length]!
     const p = posed.position
@@ -567,6 +571,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       volume = other
       kicker = frame
       gap = config.avoidGap
+      pressed = FOOT_PRESSED[kind]
       tried = balls[Math.floor(way / 2)]!
       striking = tried
       // the foot is on its way there in the first frames (`lay` stands on it): the posture is the contact's
@@ -595,7 +600,9 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       volume = other
       kicker = frame
       // a body that falls is a frame ahead of the leg that keeps out of it: the leg leaves it room as it goes back
-      gap = config.avoidGap + (follow ? 0 : config.fallGap * smooth(Math.min(1, (1 - weight) * FALL_ROOM_BY)))
+      const back = follow ? 0 : smooth(Math.min(1, (1 - weight) * FALL_ROOM_BY))
+      gap = config.avoidGap + config.fallGap * back
+      pressed = FOOT_PRESSED[kind] * (follow ? 1 : Math.max(0, 1 - (1 - weight) * FOOT_OFF_BY))
       // where the pose has the standing foot: the posture of the contact is found standing there, the foot turned as the clip has it then
       poseSkeleton(skeleton, pose, posed, stand)
       // the clip's own foot low over the floor by the contact may be what the body is stood on: the standing one goes down to where it is at the contact, by the weight
@@ -659,6 +666,8 @@ const TRUNK_PASSES = 6
 const PROBE = 0.01
 /** The room for a body that falls is all there once the leg has come back by one over this of its way. */
 const FALL_ROOM_BY = 5
+/** And the foot is no longer pressed in once it has come back by one over this. */
+const FOOT_OFF_BY = 20
 /** The standing ankle this near its place is left there (metres): a millimetre of it brought back leans the whole body. */
 const STANDS = 0.003
 const CLOSE_PASSES = 4

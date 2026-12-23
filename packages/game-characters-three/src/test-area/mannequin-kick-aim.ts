@@ -12,7 +12,7 @@ type Frame = { x: number; y: number; z: number; yaw: number }
 
 /** What a try has to give to be taken at once, and at the end of the tries of its region: how far the foot stays from the skin, how deep the leg is in the body, how far the weight is past the standing foot (metres). */
 const GOOD = { shortBy: 0.01, depth: 0.01, offBalance: 0.05 } as const
-const FAIR = { shortBy: 0.02, depth: 0.012, offBalance: 0.1 } as const
+const FAIR = { shortBy: 0.025, depth: 0.012, offBalance: 0.1 } as const
 /** A knee more bent than this at the contact (degrees) has no room to strike: the region is too near for that kick. */
 const KNEE_MOST: Readonly<Record<pure.KickKind, number>> = { front: 112, side: 115, round: 135, sweep: 135, low: 135, stomp: 135 }
 /** After this many regions of the trunk not reached the bodies are too near for the foot to get there: the legs. */

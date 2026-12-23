@@ -13,7 +13,7 @@ import type { Mannequin } from '../mannequin'
 import type { THREE_NS, Three } from '../three'
 import { createFistStoop } from './mannequin-stoop'
 import type { FistStoop } from './mannequin-stoop'
-import { createBlowStride, kickStepSecondsOf } from './mannequin-stride'
+import { KICK_STEP_FROM, createBlowStride, kickStepSecondsOf } from './mannequin-stride'
 import type { StrideSource } from './mannequin-stride'
 
 /**
@@ -834,7 +834,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (at?.room) {
       const go = pure.strikeRoomStepOf(wayTo(x, z, at.x, at.z), at.room)
       if (go > 0) lack.left = go
-      else if (go < 0 && opens) {
+      else if (go <= -KICK_STEP_FROM && opens) {
         // back, only while the clip waits: the standing foot is down before the leg goes
         lack.left = -go
         lack.way[0] = -lack.way[0]

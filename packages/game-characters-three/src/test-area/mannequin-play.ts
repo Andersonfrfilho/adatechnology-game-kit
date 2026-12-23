@@ -518,7 +518,7 @@ const KICK_REACH_LEAST = 0.75
 const KICK_LEAN = 0.25
 /** The sweep's key at a body on the floor goes at it whatever the look: as much down as the kick there asks (radians). */
 const DOWNWARD = -0.01
-/** A part of a body on the floor is kicked from where the clip's foot gets to it, or up to this much farther, metres: nearer, the standing foot is on the body. */
+/** A part of a body on the floor is kicked from where the clip's foot gets to it, or up to this much farther, metres: nearer, the standing foot is on the body, and the toes of the one that stomps start in it. */
 const GROUND_ROOM = 0.1
 /** A step back that goes less than this share of its way has no room. */
 const ROOM_ENOUGH = 0.8
@@ -526,6 +526,8 @@ const ROOM_ENOUGH = 0.8
 const GROUND_STEP = 0.3
 /** The lead leg sweeps standing on the rear foot, behind: it gets to a body this near (a share of the player's stature, place to place; MEASURED: 1.6 cm short of the skin at 0.34, 4 at 0.46). Farther the rear leg sweeps. */
 const LEAD_SWEEP_REACH = 0.38
+/** Within its reach the lead leg sweeps from about this far, place to place (a share of the player's stature): a step takes the body there, in or back. */
+const LEAD_SWEEP_FROM = 0.315
 /** A kick of the player lands with its foot (or its shin) this near the skin, metres. */
 const KICK_CONTACT = 0.03
 const PUSH_SECONDS = 0.25
@@ -1582,15 +1584,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const { x, z } = playerPlace()
     groundKickWayOf(groundKick.kind, groundKick.region, lying, x, z, GROUND_POINT, GROUND_FROM)
     const reach = kickReachOf(avatar.fight, id) + (groundKick.kind === 'low' ? pure.GROUND_KICK.lowSide[groundKick.region].back : 0)
-    return { x: GROUND_POINT[0]!, z: GROUND_POINT[2]!, depth: 0, room: { least: reach, most: reach + GROUND_ROOM } }
+    return { x: GROUND_POINT[0]!, z: GROUND_POINT[2]!, depth: 0, room: { least: reach + (groundKick.kind === 'stomp' ? GROUND_ROOM / 2 : 0), most: reach + GROUND_ROOM } }
   }
   const GROUND_POINT = new Float64Array(3)
   const GROUND_FROM = new Float64Array(3)
   /** Where the player may stand to kick `other` with `id`, from its place: near enough for the leg, far enough for the trunk that goes ahead with it. Null before the clip is there. */
   const kickRoomAt = (id: string, other: Other): pure.StrikeRoom | null => {
-    const kind = pure.kickOfClip(id)?.kind
+    const thrown = pure.kickOfClip(id)
     const contactPose = avatar?.fight.contactPoseOf(id)
-    if (!avatar || !kind || !contactPose) return null
+    if (!avatar || !thrown || !contactPose) return null
+    const { kind, side } = thrown
+    const { stature } = avatar.skeleton.measures
+    if (kind === 'sweep' && side === playerLead && distanceOf(other) <= LEAD_SWEEP_REACH * stature) return { least: LEAD_SWEEP_FROM * stature, most: LEAD_SWEEP_FROM * stature }
     return { least: pure.kickRoomOf(avatar.skeleton, kind, contactPose) + chestDepthOf(other), most: Math.max(KICK_REACH_LEAST, kickReachOf(avatar.fight, id)) + KICK_LEAN }
   }
   /** The way the player's body faces a blow at `other`: its own, or turned to it when it is to a side. */
