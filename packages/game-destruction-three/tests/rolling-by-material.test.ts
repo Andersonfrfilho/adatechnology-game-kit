@@ -4,6 +4,7 @@ import { TERRAIN_MATERIALS } from '@adatechnology/game-terrain'
 import type { Vec3 } from '@adatechnology/game-destruction'
 
 import { createDestructionRenderer } from '../src/renderer'
+import { surfaceOf } from '../src/friction'
 import type { PieceBody } from '../src/internal'
 import { FakeWorld, mat, partState } from './fake-world'
 import { physicsOption } from './setup-physics'
@@ -70,6 +71,19 @@ const rollOut = (id: RollerId, groundId: string, speed = 1.5): { seconds: number
   return { seconds: 60, distance: root.position.x }
 }
 
+/**
+ * How far (m) and how long (s) a solid roller set rolling at `speed` goes until `rollOut` calls it still (0.02 m/s), in closed form: it slows at b + d v, b = C_rr g / (1 + k)
+ * (the softer of the two surfaces' C_rr), d the two surfaces' damping, a share of the turning about the foot per second (`friction.ts` of the adapter).
+ */
+const ruled = (id: RollerId, groundId: string, speed = 1.5): { seconds: number; distance: number } => {
+  const own = surfaceOf(id, mat(id, { tags: [...ROLLERS[id].tags] }))
+  const under = ground(groundId)
+  const b = (Math.max(own?.rolling ?? 0, under.rolling ?? 0) * 9.81) / (1 + 0.5)
+  const d = (own?.rollingDamping ?? 0) + (under.rollingDamping ?? 0)
+  const seconds = Math.log((b + d * speed) / (b + d * 0.02)) / d
+  return { seconds, distance: (speed - 0.02 - b * seconds) / d }
+}
+
 describe('round pieces stop by the rolling resistance and damping of their material and of the ground (SDK materials)', () => {
   // limits a few times what the materials give, so a change that sends them rolling for ever fails, and a smaller one does not
   const LIMITS: Record<string, Record<RollerId, { readonly metres: number; readonly seconds: number }>> = {
@@ -93,7 +107,10 @@ describe('round pieces stop by the rolling resistance and damping of their mater
     const glassTile = rollOut('glass', 'ceramic')
     const woodGrass = rollOut('wood', 'turf')
     expect(glassTile.distance).toBeGreaterThan(rollOut('glass', 'concrete').distance)
-    expect(woodGrass.distance).toBeLessThan(rollOut('wood', 'concrete').distance / 4)
+    // a log goes on grass this share of what it goes on concrete: 0.254 by the closed form. It was "under a quarter", a margin over the 0.7 m and 3.7 m measured when the
+    // damping came in (ca2dac732), which are the closed form with a third of the damping (0.71 and 3.69 m): taken from the spin alone, the contact gave the rest back
+    const share = ruled('wood', 'turf').distance / ruled('wood', 'concrete').distance
+    expect(Math.abs(woodGrass.distance / rollOut('wood', 'concrete').distance / share - 1)).toBeLessThan(0.05)
     for (const g of ['ceramic', 'concrete', 'turf']) expect(rollOut('wood', g).distance).toBeLessThan(rollOut('glass', g).distance)
     expect(woodGrass.seconds).toBeLessThan(glassTile.seconds / 4)
   })
