@@ -57,7 +57,7 @@ import { checkVec3Layout, vec3At } from './vec3'
 import { SINGLE_THREAD } from './threading'
 import type { JoltThreading } from './threading'
 import type { JoltWorldHost } from './world-host'
-import { SHORTEST_TURN_STEP, settleSweeps, turnSteps } from './sweep'
+import { SHORTEST_TURN_STEP, crashSteps, settleSweeps, turnSteps } from './sweep'
 import { addChildShape, moveCentreOfMass, createSharedShape, releaseSharedShape, setChildShape } from './shared-shapes'
 import { applyBuoyancy } from './buoyancy'
 import { createVehicle, driveVehicle, rebuildVehicle, removeVehicle, settleVehicles, vehicleBody, vehicleWheels, wheelContacts } from './vehicles'
@@ -540,6 +540,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (mass) e.kitMass = mass
     const kit = dynamic ? e.kitMass : null
     this.bi.SetShape(e.id, made, dynamic && !kit, this.J.EActivation_Activate)
+    e.turn = undefined
     if (kit) this.putMass(e, made, kit)
     made.Release()
     this.standIns.get(id)?.refit(boundsBoxOf(e.body))
@@ -1023,7 +1024,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (this.sweepers.size > 0) settleSweeps(this, h)
     // cut while a body turns into a moving body it touches (`turnSteps`), as steps of their own: Jolt's collision steps (`Step(h, n)`) check whether a body may
     // sleep on the last one only and by its time, h / n, so a body at rest anywhere slept n times later
-    const n = turnSteps(this, h, this.shortestTurnStep)
+    // cut too in the step a hull hits something fixed in, so that it is not found deep inside it
+    const n = Math.max(turnSteps(this, h, this.shortestTurnStep), this.standIns.size > 0 ? crashSteps(this, this.standIns.keys(), h, this.shortestTurnStep) : 1)
     if (n > 1) this.perStep(n)
     for (let i = 0; i < n; i++) this.iface.Step(h / n, 1)
     if (n > 1) this.perStep(1)

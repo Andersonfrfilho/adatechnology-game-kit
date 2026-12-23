@@ -1174,12 +1174,28 @@ export class PieceSystem {
       const rest = b.restPoints
       const budgeted = !!rest && rest.length > 0
       const held = onlyBudget && !budgeted ? true : budgeted ? rest.every((point) => this.supportsPoint(b, point)) : this.supported(b, false) || this.supported(b, true)
-      if (held && !this.onSteepSupport(b)) continue
+      if (held && (!this.onSteepSupport(b) || this.staysOnSlope(b))) continue
+      if (held) this.keepSlopePlace(b)
       b.sleeping = false
       b.still = 0
       b.calmAt = null
       b.restPoints = undefined
     }
+  }
+
+  /**
+   * Whether `b` already stayed where it is on a slope steeper than its friction holds: put to sleep there by the calm rule (awake in place for seconds) or woken there once and
+   * at rest again. A side or a neighbour holds it (a book between others on a leaning board), and waking it again woke the whole pile, which slept and was woken again for good.
+   */
+  private staysOnSlope(b: PieceBody): boolean {
+    const at = b.heldOnSlope
+    const c = this.centerOf(b, this.p)
+    return at !== undefined && Math.hypot(c.x - at[0], c.y - at[1], c.z - at[2]) <= SUPPORT_GAP
+  }
+
+  private keepSlopePlace(b: PieceBody): void {
+    const c = this.centerOf(b, this.p)
+    b.heldOnSlope = [c.x, c.y, c.z]
   }
 
   /**
@@ -1302,7 +1318,12 @@ export class PieceSystem {
    * itself, it answers to every point that holds it.
    */
   private keepBudget(): void {
-    if (this.o.calmSleep !== false) for (const b of this.calm.step(this.list, this.time, this.calmHost)) this.sleepByBudget(b)
+    if (this.o.calmSleep !== false) {
+      const calm = this.calm.step(this.list, this.time, this.calmHost)
+      for (const b of calm) this.sleepByBudget(b)
+      // the pieces under it were awake when its slope was looked at (`onSteepSupport` answers no): looked at now they sleep, one that stayed on such a slope is held there
+      for (const b of calm) if (this.onSteepSupport(b)) this.keepSlopePlace(b)
+    }
     const most = this.o.maxAwake
     if (most === undefined || !Number.isFinite(most)) return
     let awake = 0
