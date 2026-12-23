@@ -98,6 +98,10 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   arm.aim(pose, true, target, weight, stoop.contact)        // `createStrikeArm`; a kick: `createKickLeg(...).aim(pose, target, weight, stoop.contact)`
   // the blow was cut short: stoop.release()
   ```
+- A blow from too near, and the arms kept out of the bodies (`skeleton/strike-close.ts`): **of the fist only**. `createFightArms(skeleton)` aims the fist of a blow and throws it short when it has no room;
+  `createArmClearance(skeleton)` draws the arms back out of the heads and trunks near, the other arm and the body's own trunk, and holds the hand to `handSpeed` (`CLOSE_STRIKE_DEFAULTS`). `StrikeFist` and
+  both of them measure from the shoulder to the middle knuckles: a blade, a hammer or a foot is neither aimed nor kept out by them. For those, what serves today is the step below (the reach is a number,
+  from the shoulder or the hip to the part that hurts) and the stoop above (any `ReachPoint`, over the contact pose of any clip). Tests: `tests/strike-close.test.ts`.
 - Right-handed and left-handed fighters (`skeleton/handedness.ts`): `Handedness` (`right` orthodox, the left fist and foot ahead; `left` southpaw, the right ones ahead), `leadOfHandedness`,
   `handednessOfSeed(seed, leftShare = LEFT_HANDED_SHARE)` (a body cast by its id is left-handed with the chance of `LEFT_HANDED_SHARE`, 0.11, the same each time) and `handedAnimationOf(animation, lead)`:
   the guard, the punches, the shove and the front kick are made once, orthodox, and a southpaw plays their mirror (`mirrorKeysOf`: left and right swap, the twist and the lateral flexion of the
@@ -124,6 +128,21 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `groundKickRegionOf(eye, look, points)` the one under the look, `groundKickAimOf(kind, region, top, way)` where the foot goes (the stomp on the top, the low kick on the near side: it stops
   on the body, never in it), and `layGroundKickReaction(skeleton, pose, region, side, groundKickReactionWeightOf(t))` the body curling up (the ribs) or turning its head away (the head).
   Tests: `tests/ground-kick.test.ts`.
+- The step a body takes with a blow so that it lands (`skeleton/strike-step.ts`; owner, 2026-12-22: with somebody in reach a blow always lands). It knows no fist, kick, weapon or room: the reach comes in
+  as a number. `strikeStepOf(from, reach, target)` is how far the shoulder or the hip still has to go; `createStrikeStep` shares that out up to the contact, read again every frame, never past `STRIKE_STEP.max`
+  (0.6 m); `createStepFeet` keeps each foot where it stands until it steps, one at a time, and lowers the pelvis for the open legs. The caller moves the body by its own rules and tells what stopped it.
+
+  ```ts
+  const step = skeleton.createStrikeStep(), feet = skeleton.createStepFeet(body)
+  step.begin(0.6)                                                           // the longest step of this blow
+  feet.begin(drawn, frame, way)                                             // the feet as drawn last; the unit way over the floor
+  // every frame until the contact, `arm + blade` for a weapon
+  const left = skeleton.strikeStepOf(shoulder, arm + blade, target)
+  const go = step.advance(left, elapsed / (contact - skeleton.STRIKE_STEP.ready), dt)
+  step.stopped(go - move(way, go))                                          // walls, other bodies
+  feet.lay(pose, true, frame, frameAhead(left), contactIn, dt)              // before the arm's own aiming
+  ```
+
 - The region under the aim (`skeleton/aim-region.ts`, owner 2026-12-22: the blows go where the aim points, "por região", and always land with somebody in reach). `createRegionAim()` keeps
   the body and the region picked (one per who strikes; `reset()` forgets them); `pick(bodies, line)` gives the body, the region, its `SegmentId`, whether the line itself meets the body on a region taken
   and in reach (`direct`: a fist acts either way, a weapon may choose to miss), the contact on the skin (the middle of the region on the side facing the blow, not the spot under the aim) and its normal, world; null only

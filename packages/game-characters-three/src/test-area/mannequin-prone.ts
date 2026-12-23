@@ -1,6 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
-import type { AvatarDownSource } from './mannequin-avatar'
+import type { AvatarDownSource, AvatarPostureSource } from './mannequin-avatar'
 
 /**
  * The player's body on the floor under its own keys (owner, 2026-12-20): the stance machine of the SDK (`pure.createProneStance`: C twice lies it down, a run into it dives, lying it crawls,
@@ -115,7 +115,7 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
     return { speed, eye, crouched, depth: 1 }
   }
 
-  const source: AvatarDownSource = (pose, dt) => {
+  const laid: AvatarDownSource = (pose, dt) => {
     if (stance.state !== 'up') stance.step(dt, options.moves())
     if (stance.state === 'up') {
       current = null
@@ -154,6 +154,8 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
     options.tell(view())
     return { animation: clip.animation, t, lids: 0, pin: true }
   }
+
+  const source: AvatarPostureSource = Object.assign(laid, { byChoice: true })
 
   return {
     stance,

@@ -30,7 +30,7 @@ export const createArmsAround = (me: () => { readonly x: number; readonly z: num
     if (Math.hypot(body.place.x - x, body.place.z - z) > ARMS_NEAR) return
     const known = bodies[count]
     if (known) solidOf(known, body.skeleton, body.posed, body.place.x, 0, body.place.z, body.place.yaw, arms)
-    else bodies.push({ skeleton: body.skeleton, posed: body.posed, x: body.place.x, y: 0, z: body.place.z, yaw: body.place.yaw, arms })
+    else bodies.push({ skeleton: body.skeleton, posed: body.posed, x: body.place.x, y: 0, z: body.place.z, yaw: body.place.yaw, arms, late: true })
     count++
   }
   return {

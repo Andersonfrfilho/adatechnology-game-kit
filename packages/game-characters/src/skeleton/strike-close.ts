@@ -33,14 +33,14 @@ export type CloseStrikeConfig = {
   readonly shortTurnBack: number
   readonly shortTurnHit: number
   readonly shortTurnRate: number
-  /** How fast an arm folds out of what it entered (the way to its shoulder is 1; a second), and the arm that strikes: no hand leaps, and it is out in a frame or two. */
-  readonly foldRate: number
-  readonly strikeFoldRate: number
-  /** How fast a folded arm is let go (its whole fold is 1; a second): the hand does not jump back. */
+  /** The fastest a hand goes as it is drawn (metres a second, the body's frame): the fastest fist of the clips alone (the cross, 7.6 on the average man). It holds whatever moves the hand: drawn back and folded out of what it entered, an aim that changes, the arm that gives way changing. */
+  readonly handSpeed: number
+  /** How fast a folded arm is let go (its whole fold is 1; a second): the hand does not jump back; and the arm that strikes: held back on its way (an uppercut rising along the chest), it is on its target by the contact. */
   readonly unfoldRate: number
+  readonly strikeUnfoldRate: number
 }
 
-export const CLOSE_STRIKE_DEFAULTS: CloseStrikeConfig = { shortFrom: 0.95, shortFull: 0.7, shortForce: 0.4, shortLoad: 0.16, shortLeast: 0.45, shortTurnBack: 40, shortTurnHit: 20, shortTurnRate: 500, foldRate: 25, strikeFoldRate: 40, unfoldRate: 2, armFold: 0.5, nearArms: 1.8 }
+export const CLOSE_STRIKE_DEFAULTS: CloseStrikeConfig = { shortFrom: 0.95, shortFull: 0.7, shortForce: 0.4, shortLoad: 0.16, shortLeast: 0.45, shortTurnBack: 40, shortTurnHit: 20, shortTurnRate: 500, handSpeed: 8, unfoldRate: 2, strikeUnfoldRate: 8, armFold: 0.5, nearArms: 1.8 }
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x))
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
@@ -55,14 +55,67 @@ export const shortShareOf = (room: number, config: CloseStrikeConfig = CLOSE_STR
 /** The share of its force a blow with `room` lands with. */
 export const shortForceOf = (room: number, config: CloseStrikeConfig = CLOSE_STRIKE_DEFAULTS): number => config.shortForce + (1 - config.shortForce) * clamp01(room / config.shortFrom)
 
-/** A body the arms keep out of: as it is posed, where it stands and which way it is turned (world). `arms`: its arms too. Filled again every frame by who owns it. */
-export type ClearanceBody = { skeleton: Skeleton; posed: PosedSkeleton; x: number; y: number; z: number; yaw: number; arms: boolean }
+/** A body the arms keep out of: as it is posed, where it stands and which way it is turned (world). `arms`: its arms too. `late`: it is posed after the body that fights, so it is a
+ * frame behind what is drawn: the arms keep out of where its head and its trunk are going. Filled again every frame by who owns it. */
+export type ClearanceBody = { skeleton: Skeleton; posed: PosedSkeleton; x: number; y: number; z: number; yaw: number; arms: boolean; late?: boolean }
 
 /** Segments of an arm and its closed hand between joints, each a capsule: the joints (of side `S`), the radii at the two ends. */
 const FINGERS = ['index', 'middle', 'ring', 'little'] as const
 const CAPSULE = 4
-type ArmVolume = { readonly shell: BodyShell; readonly capsules: Readonly<Record<Side, Float64Array>> }
+/** What the drawn skin has past the body's shell (`BodyShell`: an ellipsoid of a head, a trunk that ends at the hips): capsules between two points fixed to joints, 10 numbers each (`skinPlace`). */
+const SKIN = 10
+/** The first capsule is the head's (the face), the others the trunk's (a woman's bust, the hips and the thighs). */
+const FACE = 1
+type ArmVolume = { readonly shell: BodyShell; readonly capsules: Readonly<Record<Side, Float64Array>>; readonly skin: Float64Array }
 const volumes = new WeakMap<Skeleton, ArmVolume>()
+/** The capsules of `ArmVolume.skin`: joint, point off it (reference frame), radius, twice. Their proportions are the drawn skin's (`mannequin/head.ts`, `chest.ts`, `pelvis.ts` of the three.js package). */
+const skinRowsOf = (skeleton: Skeleton): Float64Array => {
+  const { measures: m, reference, index } = skeleton
+  const { head, torso, thigh } = m.sections
+  const at = (id: string): number => index.get(id)!
+  const chin = m.stature - head.height - reference[at('head') * 3 + 1]!
+  const jaw = head.face.mandibular * 0.37
+  // the cheeks and the nose, down to the chin
+  const rows = [at('head'), 0, 0.066 * head.height, 0.215 * head.length, 0.465 * head.breadth, at('head'), 0, chin + jaw, 0.275 * head.length, jaw]
+  if (m.sex === 'female') {
+    // one ball a breast, its front the drawn one's (bare wall between the two: a hand goes in there)
+    const bust = 0.5 * (torso.chest.depth / 2)
+    const y = torso.chest.height - reference[at('thoracic') * 3 + 1]!
+    const z = torso.chest.front - bust - reference[at('thoracic') * 3 + 2]!
+    for (const x of [0.3 * torso.chest.breadth, -0.3 * torso.chest.breadth]) rows.push(at('thoracic'), x, y, z, bust, at('thoracic'), x, y, z, bust)
+  }
+  const across = (thigh.proximal.breadth + thigh.proximal.depth) / 4
+  const low = (thigh.distal.breadth + thigh.distal.depth) / 4
+  for (const side of ['L', 'R']) rows.push(at(`hip${side}`), 0, 0, 0, across, at(`knee${side}`), 0, 0, 0, low)
+  return Float64Array.from(rows)
+}
+/** The capsules of `skin` as `posed` has them (its frame): two points and their radii, 8 numbers each. */
+const CAPSULE_AT = 8
+const skinPlace = (skin: Float64Array, posed: PosedSkeleton, out: Float64Array): void => {
+  const { position: p, orientation: q } = posed
+  for (let k = 0, o = 0; k < skin.length; k += SKIN / 2, o += CAPSULE_AT / 2) {
+    const j = skin[k]!
+    const x = skin[k + 1]!, y = skin[k + 2]!, z = skin[k + 3]!
+    const qx = q[j * 4]!, qy = q[j * 4 + 1]!, qz = q[j * 4 + 2]!, qw = q[j * 4 + 3]!
+    const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x)
+    out[o] = p[j * 3]! + x + qw * tx + qy * tz - qz * ty
+    out[o + 1] = p[j * 3 + 1]! + y + qw * ty + qz * tx - qx * tz
+    out[o + 2] = p[j * 3 + 2]! + z + qw * tz + qx * ty - qy * tx
+    out[o + 3] = skin[k + 4]!
+  }
+}
+/** How deep a ball is in the capsules `from` up to `to` of `at` (`skinPlace`). */
+const depthInSkin = (at: Float64Array, from: number, to: number, x: number, y: number, z: number, radius: number): number => {
+  let deepest = 0
+  for (let c = from * CAPSULE_AT; c < to * CAPSULE_AT; c += CAPSULE_AT) {
+    const ax = x - at[c]!, ay = y - at[c + 1]!, az = z - at[c + 2]!
+    const dx = at[c + 4]! - at[c]!, dy = at[c + 5]! - at[c + 1]!, dz = at[c + 6]! - at[c + 2]!
+    const u = clamp01((ax * dx + ay * dy + az * dz) / (dx * dx + dy * dy + dz * dz || 1))
+    const ex = ax - dx * u, ey = ay - dy * u, ez = az - dz * u
+    deepest = Math.max(deepest, at[c + 3]! + (at[c + 7]! - at[c + 3]!) * u + radius - Math.sqrt(ex * ex + ey * ey + ez * ez))
+  }
+  return deepest
+}
 const volumeOf = (skeleton: Skeleton): ArmVolume => {
   const known = volumes.get(skeleton)
   if (known) return known
@@ -81,7 +134,7 @@ const volumeOf = (skeleton: Skeleton): ArmVolume => {
     rows.push(j('thumbMCP'), j('thumbIP'), thumb, thumb)
     return Float64Array.from(rows)
   }
-  const made: ArmVolume = { shell, capsules: { L: capsulesOf('L'), R: capsulesOf('R') } }
+  const made: ArmVolume = { shell, capsules: { L: capsulesOf('L'), R: capsulesOf('R') }, skin: skinRowsOf(skeleton) }
   volumes.set(skeleton, made)
   return made
 }
@@ -108,24 +161,69 @@ const depthInArm = (capsules: Float64Array, posed: PosedSkeleton, x: number, y: 
 const UPPER_AT = [0.5, 0.75, 1] as const
 const FOREARM_AT = [0.2, 0.4, 0.6, 0.8] as const
 const HAND_JOINTS = ['wrist', ...FINGERS.flatMap((f) => [`${f}MCP`, `${f}PIP`, `${f}DIP`]), 'thumbMCP', 'thumbIP']
-/** The palm half way from the wrist to these knuckles. */
-const PALM_TO = ['indexMCP', 'littleMCP'] as const
-const POINTS = UPPER_AT.length + FOREARM_AT.length + PALM_TO.length + HAND_JOINTS.length
+/** The rest of the hand's skin, between two joints and by its share of the way (past one: beyond the second): the palm and its heel, the root of the thumb, the finger tips. */
+const HAND_FLESH = [
+  ['wrist', 'indexMCP', 0.5, 'palm'],
+  ['wrist', 'littleMCP', 0.5, 'palm'],
+  ['wrist', 'littleMCP', 0.25, 'palm'],
+  ['thumbCMC', 'thumbMCP', 0.2, 'palm'],
+  ['thumbCMC', 'thumbMCP', 0.6, 'palm'],
+  ['thumbMCP', 'thumbIP', 1.45, 'thumb'],
+  ...FINGERS.map((f) => [`${f}PIP`, `${f}DIP`, 1.7, 'finger'] as const),
+] as const
+const POINTS = UPPER_AT.length + FOREARM_AT.length + HAND_FLESH.length + HAND_JOINTS.length
 /** Where a hand is drawn back to: ahead of its shoulder, and below it (shares of the upper arm). */
 const HOME_AHEAD = 0.45
 const HOME_BELOW = 0.25
+/** The ways a hand is drawn back by: the shares of the way down (or up) to that place it takes on the way back to it. */
+const HOME_SLOPES = [1, 0.75, 0.5, 0.25, 0] as const
 /** The steps of the arm's solve for a hand drawn back, at most. */
 const DRAW_ITERATIONS = 8
 const PALM_FROM = UPPER_AT.length + FOREARM_AT.length
+const ELBOW_POINT = UPPER_AT.length - 1
+/** An arm this deep (metres) in the body's own trunk rests on it (the flesh gives); and the steps that take a deeper one out. */
+const OWN_TOUCH = 0.005
+const OWN_TRIES = 4
+/** The elbow goes out by this much of what it lacks: the hand held where it is takes part of it back. */
+const OWN_OUT = 2
 /** An arm folded against its own side (degrees): the elbow back and all bent, the fist before the shoulder. An arm is drawn back toward it; the forearm's turn and the wrist stay as they are. */
 const FOLDED = { flexion: -45, abduction: 15, internalRotation: -5, elbow: 150, protraction: 0 } as const
+/** All folded and still in who stands there (a body bent over the hand at 0.5 m): the hand goes down by its own side, to these angles (degrees). */
+const LOWERED = { flexion: -50, elbow: 75 } as const
 /** How much the elbow leads the shoulder on the way to the folded arm (1: together), and how many of an arm's folding slots are the shoulder's (they come first). */
 const FOLD_LEAD = 2
+const LOWER_STEPS = 6
 const SHOULDER_SLOTS = 3
+/** The elbow still in somebody with the hand drawn back out of them swings out to its side, the hand where it is: up to this much off the shoulder's flexion (degrees), in this many steps. */
+const SWING = 60
+const SWING_STEPS = 4
+const SWING_HALVES = 3
+/** How much more the hand is drawn back for it, by turns: the shares of the way it has left. */
+const SWING_BACK = [0, 0.5, 1] as const
+const BACK_HALVES = 3
 /** The way to the folded arm is walked in this many steps, the last one halved this many times. */
 const FOLD_STEPS = 12
 const FOLD_HALVES = 5
-const TRUNK_AND_HEAD = { torso: true, head: true } as const
+/** The joints of an arm whose angles are held to the hand's speed, and the halvings that find how far they go in a frame. */
+const ARM_JOINTS = ['clavicle', 'shoulder', 'elbow', 'wrist'] as const
+const SPEED_HALVES = 6
+const TRUNK = { torso: true, head: false } as const
+const HEAD = { torso: false, head: true } as const
+const BODY = { torso: true, head: true } as const
+
+/** An arm in the last frame: its angles, its middle knuckles (NaN: to be read off the angles). `known` false: there is none. `behind`: the hand has not caught up with where it was to go. */
+type ArmMemory = { readonly angles: Float64Array; readonly knuckle: Float64Array; known: boolean; behind: boolean }
+const armMemory = (slots: number): ArmMemory => ({ angles: new Float64Array(slots), knuckle: new Float64Array(3).fill(NaN), known: false, behind: false })
+/** How long a hand waits for the way it has to go to be clear before it goes anyway (seconds). */
+const WAIT = 0.1
+/** The shares of a frame's way a hand tries straight toward where it goes when the arm's own way is not clear, and how many ways there are in all (`goBy`). */
+const WAY_SHARES = [0.95, 0.5] as const
+const WAYS = WAY_SHARES.length + 2
+/** An arm this deep (metres) in a surface it rests on is still taken as out of it. */
+const RESTING = 0.005
+/** What a body `late` moves in a frame is read off these joints; past `LEAD_MOST` (metres) it did not move, it was put there. */
+const LEAD_JOINTS = ['head', 'thoracic'] as const
+const LEAD_MOST = 0.12
 
 type Arm = {
   readonly side: Side
@@ -141,24 +239,41 @@ type Arm = {
   readonly solver: ReachSolver
   /** How far its hand is drawn back toward its shoulder now (0 to 1). */
   drawn: number
+  /** How much of the way down to its home it is drawn back by (`HOME_SLOPES`). */
+  slope: number
+  /** How far its elbow is swung out to its side now (0 to 1: `SWING`). */
+  swing: number
   /** How much it is folded now (0 to 1), and whether the elbow leads the shoulder on the way there or follows it. */
   fold: number
   elbowFirst: boolean
+  /** How far the hand of an arm all folded is down by its side (0 to 1: `LOWERED`). */
+  lowered: number
+  /** Every slot of the arm; the arm as it was asked in the last frame and as `clear` left it. */
+  readonly all: Int32Array
+  readonly asked: ArmMemory
+  readonly shown: ArmMemory
+  /** Seconds the hand has stood waiting for a clear way. */
+  waited: number
 }
 
 export type ArmClearance = {
   /**
    * Takes the arms of `pose` (the body stood by `stand` at `place`) out of the first `count` of `others` and of each other: `first` is the arm that keeps its way (the one that strikes), the other
-   * gives way to it. Answers how far the middle knuckles of `first` were moved (metres). An arm that enters nothing is left as it is. `dt` is the frame (seconds).
+   * gives way to it; null keeps the last one until both arms are let go. Answers how far the middle knuckles of `first` were moved (metres). An arm that enters nothing is left as it is, no hand
+   * goes faster than `handSpeed`. `dt` is the frame (seconds).
    */
-  clear(pose: Float64Array, stand: boolean | 'airborne', place: { readonly x: number; readonly y?: number; readonly z: number; readonly yaw: number }, others: readonly ClearanceBody[], count: number, first: Side, dt: number): number
-  /** Forgets how the arms were held back: the next `clear` starts from the pose alone. */
-  reset(): void
+  clear(pose: Float64Array, stand: boolean | 'airborne', place: { readonly x: number; readonly y?: number; readonly z: number; readonly yaw: number }, others: readonly ClearanceBody[], count: number, first: Side | null, dt: number): number
+  /** Forgets how the arms were held back: the next `clear` starts from the arms of `pose` as they are drawn now (`drawn`: it posed), or with none from its own pose alone. */
+  reset(pose?: Float64Array, drawn?: PosedSkeleton): void
   /** The middle knuckles of a side after the last `clear` (the body's frame as it stands). */
   knuckleOf(side: Side): Float64Array
+  /** Whether an arm is still held back: `clear` goes on (with nobody near, `count` 0) until it is not, so the arm is let go little by little. */
+  readonly holding: boolean
+  /** Which of the `others` of the last `clear` the head or the trunk of stopped the arm that keeps its way (its place in the list), or -1. */
+  readonly stoppedBy: number
 }
 
-/** The clearance of the arms of one body (`ArmClearance`). Made once per body; `clear` allocates nothing. */
+/** The clearance of the arms of one body (`ArmClearance`). Made once per body; `clear` still makes small objects each call (3 to 13 KB a frame and body, measured in Node on 2026-12-23). */
 export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig = CLOSE_STRIKE_DEFAULTS): ArmClearance => {
   const volume = volumeOf(skeleton)
   const referenceOf = (id: string): [number, number, number] => {
@@ -168,13 +283,19 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   const armOf = (side: Side): Arm => {
     const joint = (id: string): number => skeleton.index.get(`${id}${side}`)! * 3
     const c = volume.capsules[side]
-    const { hand } = skeleton.measures.sections
+    const { hand, upperArm, forearm } = skeleton.measures.sections
+    // the elbow as wide as its hinge is drawn
+    const elbow = 0.46 * Math.min(upperArm.distal.breadth, forearm.proximal.breadth)
     const rows = [
-      ...UPPER_AT.map((share) => [joint('shoulder'), joint('elbow'), share, c[2]! + (c[3]! - c[2]!) * share]),
+      ...UPPER_AT.map((share) => [joint('shoulder'), joint('elbow'), share, share === 1 ? elbow : c[2]! + (c[3]! - c[2]!) * share]),
       ...FOREARM_AT.map((share) => [joint('elbow'), joint('wrist'), share, c[CAPSULE + 2]! + (c[CAPSULE + 3]! - c[CAPSULE + 2]!) * share]),
-      ...PALM_TO.map((id) => [joint('wrist'), joint(id), 0.5, hand.thickness / 2]),
+      ...HAND_FLESH.map(([from, to, share, part]) => [joint(from), joint(to), share, (part === 'palm' ? hand.thickness : part === 'thumb' ? hand.thumbBreadth : hand.fingerBreadth) / 2]),
       ...HAND_JOINTS.map((id) => [joint(id), joint(id), 0, id === 'wrist' ? c[CAPSULE + 3]! : (id.startsWith('thumb') ? hand.thumbBreadth : hand.fingerBreadth) / 2]),
     ]
+    const all = Int32Array.from(ARM_JOINTS.flatMap((id) => {
+      const i = skeleton.index.get(`${id}${side}`)!
+      return Array.from({ length: skeleton.slotCount[i]! }, (_, k) => skeleton.slot[i]! + k)
+    }))
     return {
       side,
       from: Int32Array.from(rows, (row) => row[0]!),
@@ -185,26 +306,98 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       folded: Float64Array.from([FOLDED.flexion, FOLDED.abduction, FOLDED.internalRotation, FOLDED.elbow, FOLDED.protraction]),
       solver: createReachSolver(skeleton, [`shoulder${side}.flexion`, `shoulder${side}.abduction`, `shoulder${side}.internalRotation`, `elbow${side}.flexion`], [{ joint: `middleMCP${side}`, at: referenceOf(`middleMCP${side}`) }], [], false),
       drawn: 0,
+      slope: 1,
+      swing: 0,
       fold: 0,
       elbowFirst: true,
+      lowered: 0,
+      all,
+      asked: armMemory(all.length),
+      shown: armMemory(all.length),
+      waited: 0,
     }
   }
   const arms: Readonly<Record<Side, Arm>> = { L: armOf('L'), R: armOf('R') }
   const posed = createPosedSkeleton(skeleton)
   const asked = new Float64Array(5)
-  const knuckles: Readonly<Record<Side, Float64Array>> = { L: new Float64Array(3), R: new Float64Array(3) }
+  const wanted = new Float64Array(arms.L.all.length)
+  const toFolded = new Float64Array(arms.L.all.length)
+  /** The arm before it folds or swings its elbow out, and as the fold leaves it. */
+  const unfolded = new Float64Array(arms.L.all.length)
+  const byFold = new Float64Array(arms.L.all.length)
+  const handAt = new Float64Array(3)
+  let leading: Side = 'L'
+  /** The last body an arm was found in, and the one that stopped the arm that keeps its way (their places among the `others`; -1: none). */
+  let met = -1
+  let stoppedBy = -1
+  const holding = (): boolean => arms.L.drawn > 0 || arms.R.drawn > 0 || arms.L.swing > 0 || arms.R.swing > 0 || arms.L.fold > 0 || arms.R.fold > 0 || arms.L.lowered > 0 || arms.R.lowered > 0 || arms.L.shown.behind || arms.R.shown.behind || arms.L.asked.behind || arms.R.asked.behind
   const reach = config.nearArms * (skeleton.measures.upperArm + skeleton.measures.forearm + skeleton.measures.handLength)
 
   // the bodies near, in this body's frame: the turn and the shift that take a point of it to each of them
   let bodies: readonly ClearanceBody[] = []
   const near: number[] = []
+  /** The skin past the shell of each body near (`skinPlace`, its own frame), and of this one as it is posed. */
+  const skins: Float64Array[] = []
+  const ownSkin = new Float64Array((volume.skin.length / SKIN) * CAPSULE_AT)
   const turn: number[] = []
+  /** What the head and the trunk of each body near moved in the last frame (its own frame), and where they were (world), by the body. */
+  const lead: number[] = []
+  const places = new WeakMap<PosedSkeleton, { at: number; readonly was: Float64Array }>()
+  let calls = 0
+  const readLead = (n: number, body: ClearanceBody): void => {
+    let place = places.get(body.posed)
+    if (!place) places.set(body.posed, (place = { at: -1, was: new Float64Array(6) }))
+    const c = Math.cos(body.yaw), s = Math.sin(body.yaw)
+    const p = body.posed.position
+    for (let k = 0; k < 2; k++) {
+      const j = body.skeleton.index.get(LEAD_JOINTS[k]!)! * 3
+      const x = body.x + p[j]! * c + p[j + 2]! * s, y = body.y + p[j + 1]!, z = body.z - p[j]! * s + p[j + 2]! * c
+      const dx = x - place.was[k * 3]!, dy = y - place.was[k * 3 + 1]!, dz = z - place.was[k * 3 + 2]!
+      const moved = body.late === true && place.at === calls - 1 && Math.hypot(dx, dy, dz) < LEAD_MOST ? 1 : 0
+      lead[n * 6 + k * 3] = moved * (dx * c - dz * s)
+      lead[n * 6 + k * 3 + 1] = moved * dy
+      lead[n * 6 + k * 3 + 2] = moved * (dx * s + dz * c)
+      place.was[k * 3] = x
+      place.was[k * 3 + 1] = y
+      place.was[k * 3 + 2] = z
+    }
+    place.at = calls
+  }
 
   /** The way from the knuckles of the arm being cleared to where its hand is drawn back to. */
   const home = new Float64Array(3)
   const target = new Float64Array(3)
+  const drawnTo = new Float64Array(3)
+  const way = new Float64Array(3)
   const rest = new Float64Array(skeleton.poseSize)
   const one = Float64Array.of(1)
+
+  /** How deep a ball at a point of this body's frame is in the head and the trunk of the near body `n`, where they are going (`readLead`). */
+  const depthInBody = (n: number, x: number, y: number, z: number, radius: number): number => {
+    const body = bodies[near[n]!]!
+    const { shell } = volumeOf(body.skeleton)
+    const skin = skins[n]!
+    const c = turn[n * 5]!, s = turn[n * 5 + 1]!, l = n * 6
+    const lx = x * c + z * s + turn[n * 5 + 2]!, ly = y + turn[n * 5 + 3]!, lz = z * c - x * s + turn[n * 5 + 4]!
+    const hx = lx - lead[l]!, hy = ly - lead[l + 1]!, hz = lz - lead[l + 2]!
+    const tx = lx - lead[l + 3]!, ty = ly - lead[l + 4]!, tz = lz - lead[l + 5]!
+    return Math.max(
+      depthIn(shell, body.posed, hx, hy, hz, HEAD, radius),
+      depthInSkin(skin, 0, FACE, hx, hy, hz, radius),
+      depthIn(shell, body.posed, tx, ty, tz, TRUNK, radius),
+      depthInSkin(skin, FACE, skin.length / CAPSULE_AT, tx, ty, tz, radius),
+    )
+  }
+  /** How deep the arm, as it is posed now, is in the heads and trunks near (metres). */
+  const sunkOf = (arm: Arm): number => {
+    const p = posed.position
+    let deepest = 0
+    for (let k = 0; k < POINTS; k++) {
+      const a = arm.from[k]!, b = arm.to[k]!, u = arm.share[k]!
+      for (let n = 0; n < near.length; n++) deepest = Math.max(deepest, depthInBody(n, p[a]! + (p[b]! - p[a]!) * u, p[a + 1]! + (p[b + 1]! - p[a + 1]!) * u, p[a + 2]! + (p[b + 2]! - p[a + 2]!) * u, arm.radii[k]!))
+    }
+    return deepest
+  }
 
   /** Whether the arm, as it is posed now (its points from `from` on, moved `shift` of the way `home`), is out of the heads and trunks near and of `other` (the body's own other arm), or (`theirs`) out of the arms of the bodies near. */
   const isClear = (arm: Arm, other: Float64Array | null, theirs: boolean, from = 0, shift = 0): boolean => {
@@ -215,20 +408,41 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       const radius = arm.radii[k]!
       if (other && depthInArm(other, posed, x, y, z, radius) > 0) return false
       for (let n = 0; n < near.length; n++) {
+        if (!theirs) {
+          if (depthInBody(n, x, y, z, radius) > 0) {
+            met = near[n]!
+            return false
+          }
+          continue
+        }
         const body = bodies[near[n]!]!
+        if (!body.arms) continue
         const c = turn[n * 5]!, s = turn[n * 5 + 1]!
         const lx = x * c + z * s + turn[n * 5 + 2]!, ly = y + turn[n * 5 + 3]!, lz = z * c - x * s + turn[n * 5 + 4]!
         const its = volumeOf(body.skeleton)
-        if (!theirs) {
-          if (depthIn(its.shell, body.posed, lx, ly, lz, TRUNK_AND_HEAD, radius) > 0) return false
-        } else if (body.arms && (depthInArm(its.capsules.L, body.posed, lx, ly, lz, radius) > 0 || depthInArm(its.capsules.R, body.posed, lx, ly, lz, radius) > 0)) return false
+        if (depthInArm(its.capsules.L, body.posed, lx, ly, lz, radius) > 0 || depthInArm(its.capsules.R, body.posed, lx, ly, lz, radius) > 0) return false
       }
     }
     return true
   }
 
+  /** The first clear share of the way `home` from `from` on (1 with none). */
+  const nextDrawn = (arm: Arm, from: number): number => {
+    let drawn = from
+    if (isClear(arm, null, false, PALM_FROM, drawn)) return drawn
+    let step = (1 - drawn) / FOLD_STEPS
+    for (let tries = 0; tries < FOLD_STEPS; tries++) {
+      drawn += step
+      if (isClear(arm, null, false, PALM_FROM, drawn)) break
+    }
+    for (let half = 0; half < FOLD_HALVES; half++) {
+      step /= 2
+      if (isClear(arm, null, false, PALM_FROM, drawn - step)) drawn -= step
+    }
+    return drawn
+  }
   /** A hand asked inside a head or a trunk is drawn straight back toward its own shoulder until all of it is out, the elbow bending. */
-  const drawBack = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', rate: number, dt: number): void => {
+  const drawBack = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', letGo: number, dt: number): void => {
     const p = posed.position
     const { side, solver } = arm
     const knuckle = skeleton.index.get(`middleMCP${side}`)! * 3
@@ -241,19 +455,29 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     home[0] = p[shoulder]! - (wz / width) * HOME_AHEAD * upper - p[knuckle]!
     home[1] = p[shoulder + 1]! - HOME_BELOW * upper - p[knuckle + 1]!
     home[2] = p[shoulder + 2]! + (wx / width) * HOME_AHEAD * upper - p[knuckle + 2]!
-    let drawn = Math.max(0, arm.drawn - config.unfoldRate * dt)
-    if (!isClear(arm, null, false, PALM_FROM, drawn)) {
-      let step = (1 - drawn) / FOLD_STEPS
-      for (let tries = 0; tries < FOLD_STEPS; tries++) {
-        drawn += step
-        if (isClear(arm, null, false, PALM_FROM, drawn)) break
+    const down = home[1]!
+    const least = Math.max(0, arm.drawn - letGo * dt)
+    home[1] = down * arm.slope
+    let drawn = least
+    if (!isClear(arm, null, false, PALM_FROM, least)) {
+      // of the ways back, from the one down to its home to a level one, the first clear place the nearest to where the hand was: down along a chest it would be out only at the end, too far for a frame
+      const was = Number.isNaN(arm.shown.knuckle[0]!) ? p.slice(knuckle, knuckle + 3) : arm.shown.knuckle
+      let nearest = Infinity
+      let slope = 1
+      drawn = 1
+      for (const by of HOME_SLOPES) {
+        home[1] = down * by
+        const share = nextDrawn(arm, least)
+        if (share >= 1 && !isClear(arm, null, false, PALM_FROM, 1)) continue
+        const far = Math.hypot(p[knuckle]! + home[0]! * share - was[0]!, p[knuckle + 1]! + home[1]! * share - was[1]!, p[knuckle + 2]! + home[2]! * share - was[2]!)
+        if (far >= nearest) continue
+        nearest = far
+        slope = by
+        drawn = share
       }
-      for (let half = 0; half < FOLD_HALVES; half++) {
-        step /= 2
-        if (isClear(arm, null, false, PALM_FROM, drawn - step)) drawn -= step
-      }
+      arm.slope = slope
     }
-    drawn = Math.min(drawn, arm.drawn + rate * dt)
+    home[1] = down * arm.slope
     arm.drawn = drawn
     if (drawn <= 0) return
     solver.pointsOf(pose, target)
@@ -263,10 +487,211 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     poseSkeleton(skeleton, pose, posed, stand)
   }
 
-  const clearArm = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', other: Float64Array | null, dt: number): void => {
+  /**
+   * The elbow still in somebody swings out to its side with the hand where it is, or drawn back a little more (`SWING_BACK`); left as it was where that does not take all of the arm out (it folds then).
+   * An arm swung out may rest on who is there (`RESTING`), its elbow no deeper in the body's own trunk than it was.
+   */
+  const swingElbow = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', back: number): void => {
+    const least = Math.max(0, arm.swing - back)
+    arm.swing = 0
+    if (least === 0 && isClear(arm, null, false)) return
+    const { all, solver, drawn } = arm
+    const flexion = arm.slots[0]!
+    for (let s = 0; s < all.length; s++) wanted[s] = pose[all[s]!]!
+    solver.pointsOf(pose, drawnTo)
+    const own = Math.max(OWN_TOUCH, inOwnBody(arm, ELBOW_POINT, PALM_FROM))
+    /** The arm with the hand `more` of the way left to its home and the elbow `swing` out: whether it is out. */
+    const go = (more: number, swing: number): boolean => {
+      for (let s = 0; s < all.length; s++) pose[all[s]!] = wanted[s]!
+      pose[flexion] = pose[flexion]! - SWING * swing
+      if (more > 0 || swing > 0) {
+        for (let c = 0; c < 3; c++) target[c] = drawnTo[c]! + home[c]! * (1 - drawn) * more
+        rest.set(pose)
+        solver.solve(pose, target, one, rest, undefined, DRAW_ITERATIONS)
+      }
+      poseSkeleton(skeleton, pose, posed, stand)
+      return sunkOf(arm) <= RESTING && inOwnBody(arm, ELBOW_POINT, PALM_FROM) <= own
+    }
+    let held = 0
+    for (const share of SWING_BACK) {
+      let more = share
+      let swing = least
+      let out = go(more, swing)
+      while (!out && swing < 1) {
+        swing = Math.min(1, swing + 1 / SWING_STEPS)
+        out = go(more, swing)
+      }
+      if (!out) {
+        held = share
+        continue
+      }
+      // no further back than it takes
+      for (let step = (more - held) / 2, half = 0; half < BACK_HALVES && step > 0; half++, step /= 2) if (go(more - step, swing)) more -= step
+      for (let step = Math.min(swing - least, 1 / SWING_STEPS) / 2, half = 0; half < SWING_HALVES && step > 0; half++, step /= 2) if (go(more, swing - step)) swing -= step
+      go(more, swing)
+      arm.swing = swing
+      arm.drawn = drawn + (1 - drawn) * more
+      return
+    }
+    go(0, 0)
+  }
+
+  /** How far the middle knuckles are from where the last frame left them, squared. */
+  const strideOf = (arm: Arm, last: ArmMemory): number => {
+    const j = skeleton.index.get(`middleMCP${arm.side}`)! * 3
+    const p = posed.position
+    return (p[j]! - last.knuckle[0]!) ** 2 + (p[j + 1]! - last.knuckle[1]!) ** 2 + (p[j + 2]! - last.knuckle[2]!) ** 2
+  }
+  /** The arm `share` of the way from the angles of the `last` frame to those of `to`. */
+  const goToward = (arm: Arm, last: ArmMemory, pose: Float64Array, stand: boolean | 'airborne', to: Float64Array, share: number): void => {
+    for (let s = 0; s < arm.all.length; s++) pose[arm.all[s]!] = last.angles[s]! + (to[s]! - last.angles[s]!) * share
+    poseSkeleton(skeleton, pose, posed, stand)
+  }
+  /** Takes the arm toward `to` as far as keeps the knuckles within `most` (squared) of where they were; answers the share. */
+  const shareWithin = (arm: Arm, last: ArmMemory, pose: Float64Array, stand: boolean | 'airborne', to: Float64Array, most: number): number => {
+    let low = 0
+    let step = 1
+    for (let half = 0; half < SPEED_HALVES; half++) {
+      step /= 2
+      goToward(arm, last, pose, stand, to, low + step)
+      if (strideOf(arm, last) <= most) low += step
+    }
+    goToward(arm, last, pose, stand, to, low)
+    return low
+  }
+  /** One of the ways (`WAYS`) a hand held to its speed goes on by: 0 the arm's own angles (`low` of the way), then the hand straight toward its place by `WAY_SHARES`, the arm toward its folded pose, and where it was. */
+  const goBy = (arm: Arm, last: ArmMemory, pose: Float64Array, stand: boolean | 'airborne', by: number, low: number, most: number): void => {
+    if (by === WAYS - 1) {
+      for (let s = 0; s < arm.all.length; s++) toFolded[s] = last.angles[s]!
+      for (let s = 0; s < arm.slots.length; s++) toFolded[arm.all.indexOf(arm.slots[s]!)] = arm.folded[s]!
+      shareWithin(arm, last, pose, stand, toFolded, most)
+      return
+    }
+    goToward(arm, last, pose, stand, wanted, low)
+    if (by === 0) return
+    const share = by === WAYS ? 0 : WAY_SHARES[by - 1]!
+    const j = skeleton.index.get(`middleMCP${arm.side}`)! * 3
+    arm.solver.pointsOf(pose, target)
+    for (let c = 0; c < 3; c++) target[c] = target[c]! + last.knuckle[c]! + way[c]! * share - posed.position[j + c]!
+    rest.set(pose)
+    arm.solver.solve(pose, target, one, rest, undefined, DRAW_ITERATIONS)
+    poseSkeleton(skeleton, pose, posed, stand)
+  }
+  /**
+   * The one ceiling of the hand's speed: the arm goes from the angles of the `last` frame toward the ones asked only as far as takes the knuckles `handSpeed * dt` from where they were. Held so on the way
+   * out (`waits`), it stays where it was rather than go through a head or a trunk, for `WAIT` at most.
+   */
+  const holdSpeed = (arm: Arm, last: ArmMemory, pose: Float64Array, stand: boolean | 'airborne', dt: number, waits: boolean): void => {
+    const { all } = arm
+    const j = skeleton.index.get(`middleMCP${arm.side}`)! * 3
+    const goTo = (share: number): void => goToward(arm, last, pose, stand, wanted, share)
+    for (let s = 0; s < all.length; s++) wanted[s] = pose[all[s]!]!
+    if (last.known && Number.isNaN(last.knuckle[0]!)) {
+      goTo(0)
+      for (let c = 0; c < 3; c++) last.knuckle[c] = posed.position[j + c]!
+      goTo(1)
+    }
+    const most = (config.handSpeed * dt) ** 2
+    last.behind = last.known && strideOf(arm, last) > most
+    if (last.behind) {
+      // a frame's way toward where the hand goes
+      const far = Math.sqrt(strideOf(arm, last))
+      for (let c = 0; c < 3; c++) way[c] = ((posed.position[j + c]! - last.knuckle[c]!) * config.handSpeed * dt) / far
+      const low = shareWithin(arm, last, pose, stand, wanted, most)
+      if (waits) {
+        const pass = arm.waited >= WAIT
+        let least = sunkOf(arm)
+        if (least > RESTING) {
+          // through a head or a trunk: straight on in the body's frame (its trunk's own turn carries the arm), back toward the folded arm, or where the hand was, the one that goes in least
+          let best = 0
+          for (let by = 1; by <= WAYS && least > RESTING; by++) {
+            if (pass && by === WAYS) break
+            goBy(arm, last, pose, stand, by, low, most)
+            const sunk = strideOf(arm, last) <= most ? sunkOf(arm) : Infinity
+            if (sunk < least) {
+              least = sunk
+              best = by
+            }
+          }
+          goBy(arm, last, pose, stand, best, low, most)
+          arm.waited += dt
+        }
+      }
+    } else if (waits) arm.waited = 0
+    for (let s = 0; s < all.length; s++) last.angles[s] = pose[all[s]!]!
+    for (let c = 0; c < 3; c++) last.knuckle[c] = posed.position[j + c]!
+    last.known = true
+  }
+
+  /** How deep the arm, as it is posed now, is in the body's own trunk, thighs and head (metres): its points from `from` up to `to`. */
+  const inOwnBody = (arm: Arm, from: number, to: number): number => {
+    const p = posed.position
+    skinPlace(volume.skin, posed, ownSkin)
+    let deepest = 0
+    for (let k = from; k < to; k++) {
+      const a = arm.from[k]!, b = arm.to[k]!, u = arm.share[k]!
+      const x = p[a]! + (p[b]! - p[a]!) * u, y = p[a + 1]! + (p[b + 1]! - p[a + 1]!) * u, z = p[a + 2]! + (p[b + 2]! - p[a + 2]!) * u
+      deepest = Math.max(deepest, depthIn(volume.shell, posed, x, y, z, BODY, arm.radii[k]!), depthInSkin(ownSkin, 0, ownSkin.length / CAPSULE_AT, x, y, z, arm.radii[k]!))
+    }
+    return deepest
+  }
+  /** The arm out of the body's own trunk: the hand forward of the chest, the elbow out to its side with the hand where it is. Left as it was where that takes it into another body. */
+  const clearOwn = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne'): void => {
+    let hand = inOwnBody(arm, PALM_FROM, POINTS)
+    let elbow = inOwnBody(arm, ELBOW_POINT, PALM_FROM)
+    if (hand <= OWN_TOUCH && elbow <= OWN_TOUCH) return
+    const p = posed.position
+    const l = skeleton.index.get('shoulderL')! * 3, r = skeleton.index.get('shoulderR')! * 3
+    const wx = p[l]! - p[r]!, wz = p[l + 2]! - p[r + 2]!
+    const width = Math.hypot(wx, wz) || 1
+    const sunk = near.length > 0 ? sunkOf(arm) : 0
+    for (let s = 0; s < arm.all.length; s++) wanted[s] = pose[arm.all[s]!]!
+    for (let tries = 0; tries < OWN_TRIES && (hand > OWN_TOUCH || elbow > OWN_TOUCH); tries++) {
+      arm.solver.pointsOf(pose, target)
+      target[0] = target[0]! - (wz / width) * hand
+      target[2] = target[2]! + (wx / width) * hand
+      if (elbow > OWN_TOUCH) pose[arm.slots[1]!] = pose[arm.slots[1]!]! + ((OWN_OUT * elbow) / skeleton.measures.upperArm) * (180 / Math.PI)
+      rest.set(pose)
+      arm.solver.solve(pose, target, one, rest, undefined, DRAW_ITERATIONS)
+      poseSkeleton(skeleton, pose, posed, stand)
+      hand = inOwnBody(arm, PALM_FROM, POINTS)
+      elbow = inOwnBody(arm, ELBOW_POINT, PALM_FROM)
+    }
+    if (near.length === 0 || sunkOf(arm) <= Math.max(sunk, RESTING)) return
+    for (let s = 0; s < arm.all.length; s++) pose[arm.all[s]!] = wanted[s]!
+    poseSkeleton(skeleton, pose, posed, stand)
+  }
+
+  /** An arm folded all the way and not out yet: its hand down by its side as far as it takes, let go by `back` a frame at most. */
+  const putDown = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', back: number): void => {
+    let lowered = Math.max(0, arm.lowered - back)
+    const flexion = arm.slots[0]!, elbow = arm.slots[3]!
+    const fromFlexion = pose[flexion]!, fromElbow = pose[elbow]!
+    const go = (to: number): void => {
+      pose[flexion] = fromFlexion + (LOWERED.flexion - fromFlexion) * to
+      pose[elbow] = fromElbow + (LOWERED.elbow - fromElbow) * to
+      poseSkeleton(skeleton, pose, posed, stand)
+    }
+    if (lowered > 0) go(lowered)
+    if (arm.fold > 1 - 1e-6 && sunkOf(arm) > RESTING) {
+      let best = lowered
+      let least = sunkOf(arm)
+      for (let k = 1; k <= LOWER_STEPS && least > RESTING; k++) {
+        const to = lowered + ((1 - lowered) * k) / LOWER_STEPS
+        go(to)
+        const sunk = sunkOf(arm)
+        if (sunk >= least) continue
+        least = sunk
+        best = to
+      }
+      lowered = best
+      go(lowered)
+    }
+    arm.lowered = lowered
+  }
+  /** The arm folded as far as it takes from where it is, let go by `back` a frame at most (`Arm.fold`). */
+  const foldAway = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', other: Float64Array | null, back: number): void => {
     const { slots, folded } = arm
-    const rate = other ? config.foldRate : config.strikeFoldRate
-    drawBack(arm, pose, stand, rate, dt)
     for (let s = 0; s < slots.length; s++) asked[s] = pose[slots[s]!]!
     const foldTo = (fold: number): void => {
       // the elbow bends first and the upper arm comes down after it: the fist goes straight back to its shoulder, it does not swing down and out
@@ -281,7 +706,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     const nextFold = (from: number, most: number, theirs: boolean): number => {
       if (from >= most) return from
       foldTo(from)
-      if (isClear(arm, other, theirs)) return from
+      if (isClear(arm, other, theirs) || (arm.swing > 0 && !other && !theirs && sunkOf(arm) <= RESTING)) return from
       let step = (most - from) / FOLD_STEPS
       let fold = from
       for (let tries = 0; tries < FOLD_STEPS; tries++) {
@@ -296,8 +721,8 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       }
       return fold
     }
-    // folded at once, let go no faster than the rate
-    const least = Math.max(0, arm.fold - config.unfoldRate * dt)
+    // folded as far as it takes (`holdSpeed` keeps the hand from leaping), let go no faster than the rate
+    const least = Math.max(0, arm.fold - back)
     const knuckle = skeleton.index.get(`middleMCP${arm.side}`)! * 3
     const p = posed.position
     const x = p[knuckle]!, y = p[knuckle + 1]!, z = p[knuckle + 2]!
@@ -313,22 +738,86 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       else arm.elbowFirst = !arm.elbowFirst
     }
     if (other) fold = nextFold(fold, config.armFold, true)
-    fold = Math.min(fold, arm.fold + rate * dt)
     arm.fold = fold
     foldTo(fold)
   }
-  const readKnuckle = (side: Side): void => {
-    const j = skeleton.index.get(`middleMCP${side}`)! * 3
-    for (let c = 0; c < 3; c++) knuckles[side][c] = posed.position[j + c]!
+  /** How far the middle knuckles are from where the hand was drawn back to (`unfolded`), metres; Infinity with the arm still in somebody. */
+  const farOf = (arm: Arm): number => {
+    const j = skeleton.index.get(`middleMCP${arm.side}`)! * 3
+    const p = posed.position
+    return sunkOf(arm) > RESTING ? Infinity : Math.hypot(p[j]! - handAt[0]!, p[j + 1]! - handAt[1]!, p[j + 2]! - handAt[2]!)
+  }
+  /** An arm still in somebody folds or swings its elbow out: the one that leaves the hand the nearest to where it goes. */
+  const foldOrSwing = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', other: Float64Array | null, back: number): void => {
+    const { all, drawn, swing, fold, elbowFirst } = arm
+    const j = skeleton.index.get(`middleMCP${arm.side}`)! * 3
+    for (let s = 0; s < all.length; s++) unfolded[s] = pose[all[s]!]!
+    for (let c = 0; c < 3; c++) handAt[c] = posed.position[j + c]!
+    const free = swing === 0 && isClear(arm, null, false)
+    arm.swing = 0
+    foldAway(arm, pose, stand, other, back)
+    if (free) return
+    const far = farOf(arm)
+    const foldedBy = arm.fold
+    const foldedFirst = arm.elbowFirst
+    for (let s = 0; s < all.length; s++) {
+      byFold[s] = pose[all[s]!]!
+      pose[all[s]!] = unfolded[s]!
+    }
+    arm.swing = swing
+    arm.fold = fold
+    arm.elbowFirst = elbowFirst
+    poseSkeleton(skeleton, pose, posed, stand)
+    swingElbow(arm, pose, stand, back)
+    if (arm.swing > 0 || arm.drawn > drawn) {
+      foldAway(arm, pose, stand, other, back)
+      if (farOf(arm) < far) return
+    }
+    arm.swing = 0
+    arm.drawn = drawn
+    arm.fold = foldedBy
+    arm.elbowFirst = foldedFirst
+    for (let s = 0; s < all.length; s++) pose[all[s]!] = byFold[s]!
+    poseSkeleton(skeleton, pose, posed, stand)
+  }
+  const clearArm = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', other: Float64Array | null, dt: number): void => {
+    const letGo = other ? config.unfoldRate : config.strikeUnfoldRate
+    holdSpeed(arm, arm.asked, pose, stand, dt, false)
+    drawBack(arm, pose, stand, letGo, dt)
+    foldOrSwing(arm, pose, stand, other, letGo * dt)
+    putDown(arm, pose, stand, letGo * dt)
+    clearOwn(arm, pose, stand)
+    holdSpeed(arm, arm.shown, pose, stand, dt, true)
+  }
+  const forget = (arm: Arm, pose: Float64Array | undefined, drawn: PosedSkeleton | undefined): void => {
+    const j = skeleton.index.get(`middleMCP${arm.side}`)! * 3
+    arm.waited = 0
+    for (let k = 0; k < 2; k++) {
+      const last = k === 0 ? arm.asked : arm.shown
+      last.behind = false
+      last.known = pose !== undefined
+      for (let c = 0; c < 3; c++) last.knuckle[c] = drawn ? drawn.position[j + c]! : NaN
+      if (pose) for (let s = 0; s < arm.all.length; s++) last.angles[s] = pose[arm.all[s]!]!
+    }
   }
   return {
-    knuckleOf: (side) => knuckles[side],
-    reset() {
-      arms.L.drawn = arms.R.drawn = arms.L.fold = arms.R.fold = 0
+    knuckleOf: (side) => arms[side].shown.knuckle,
+    get holding() {
+      return holding()
     },
-    clear(pose, stand, place, others, count, first, dt) {
+    get stoppedBy() {
+      return stoppedBy
+    },
+    reset(pose, drawn) {
+      arms.L.drawn = arms.R.drawn = arms.L.swing = arms.R.swing = arms.L.fold = arms.R.fold = arms.L.lowered = arms.R.lowered = 0
+      forget(arms.L, pose, drawn)
+      forget(arms.R, pose, drawn)
+    },
+    clear(pose, stand, place, others, count, striking, dt) {
+      const first = (leading = striking ?? (holding() ? leading : 'L'))
       bodies = others
       near.length = 0
+      calls++
       for (let k = 0; k < count; k++) {
         const body = others[k]!
         const dx = place.x - body.x
@@ -342,16 +831,20 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
         turn[n * 5 + 2] = dx * c - dz * s
         turn[n * 5 + 3] = (place.y ?? 0) - body.y
         turn[n * 5 + 4] = dx * s + dz * c
+        readLead(n, body)
+        const { skin } = volumeOf(body.skeleton)
+        if (skins[n]?.length !== (skin.length / SKIN) * CAPSULE_AT) skins[n] = new Float64Array((skin.length / SKIN) * CAPSULE_AT)
+        skinPlace(skin, body.posed, skins[n]!)
         near.push(k)
       }
       poseSkeleton(skeleton, pose, posed, stand)
       const j = skeleton.index.get(`middleMCP${first}`)! * 3
       const x = posed.position[j]!, y = posed.position[j + 1]!, z = posed.position[j + 2]!
+      met = -1
       clearArm(arms[first], pose, stand, null, dt)
+      stoppedBy = met
       clearArm(arms[first === 'L' ? 'R' : 'L'], pose, stand, volume.capsules[first], dt)
-      readKnuckle('L')
-      readKnuckle('R')
-      return Math.hypot(knuckles[first][0]! - x, knuckles[first][1]! - y, knuckles[first][2]! - z)
+      return Math.hypot(arms[first].shown.knuckle[0]! - x, arms[first].shown.knuckle[1]! - y, arms[first].shown.knuckle[2]! - z)
     },
   }
 }
@@ -381,11 +874,15 @@ const SHORT_RISE = 4
 /** A blow coming back is let go once its fist is this near its guard (the share of the way to its contact). */
 const BACK_IN_GUARD = 0.02
 
-/** The two fists of one body in a fight: the blow playing and the one before it, thrown short from near. Made once per body; allocates nothing a frame. */
+/** The two fists of one body in a fight: the blow playing and the one before it, thrown short from near. Made once per body. */
 export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = CLOSE_STRIKE_DEFAULTS): FightArms => {
   const arms: Readonly<Record<Side, StrikeArm>> = { L: createStrikeArm(skeleton, 'L'), R: createStrikeArm(skeleton, 'R') }
   const goal = new Float64Array(3)
   const lastGoal = new Float64Array(3)
+  /** Where the same hand's blow before this one was aimed, while its goal goes from there to its own: the weight this one began with, and how far it has gone (1: there). */
+  const oldGoal = new Float64Array(3)
+  let weightAtFirst = 0
+  let gone = 1
   const none = new Float64Array(3)
   const short: StrikeShort = { guard: none, share: 0, weight: 1, load: 0, turn: 0, along: 0 }
   /** The blow's fist as it is thrown now: its clip's, or with the body down. */
@@ -423,8 +920,13 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
       return fist ? arms[fist.hand].knuckle : none
     },
     begin(next) {
-      last = fist && aimed && fist.hand !== next?.hand ? fist : null
+      const out = fist && aimed ? fist : null
+      last = out?.hand !== next?.hand ? out : null
       if (last) lastGoal.set(goal)
+      // the same hand again: its fist is still by the last goal
+      gone = out && !last ? 0 : 1
+      weightAtFirst = -1
+      if (gone === 0) oldGoal.set(goal)
       fist = next
       aimed = false
       room = 1
@@ -461,6 +963,11 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
       short.load = config.shortLoad
       if (weight < 1e-3 && short.share <= 0) return 0
       holdOut(aim, fist)
+      if (gone < 1) {
+        if (weightAtFirst < 0) weightAtFirst = weight
+        gone = Math.max(gone, clamp01((weight - weightAtFirst) / Math.max(1e-6, 1 - weightAtFirst)))
+        for (let c = 0; c < 3; c++) goal[c] = oldGoal[c]! + (goal[c]! - oldGoal[c]!) * smoothstep(gone)
+      }
       aimed = true
       const off = arm.aim(pose, stand, goal, weight, fist.knuckle, short)
       along = share > 0 ? short.along : 0

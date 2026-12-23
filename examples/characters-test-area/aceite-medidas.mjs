@@ -212,7 +212,9 @@ export function installMeasures({ target }) {
     return fight.strike === 'shove_two_hands' ? fight.shove && { body: fight.shove.body, region: fight.shove.place } : fight.punch
   }
   /** What the line meets first on the other body. @param {number[]} from @param {number[]} along */
-  const meets = (from, along) => {
+  const meets = (from, along) => hitBy(from, along).joint
+  /** The same and how far along (shares of `along`). @param {number[]} from @param {number[]} along */
+  const hitBy = (from, along) => {
     let best = Infinity
     let joint = null
     for (const b of theirs) {
@@ -238,7 +240,7 @@ export function installMeasures({ target }) {
         }
       }
     }
-    return joint
+    return { joint, far: best }
   }
   /** The camera that draws, its matrix (the shoulder view only moves the camera for the render). */
   const cameraNow = () => {
@@ -249,8 +251,20 @@ export function installMeasures({ target }) {
     room.camera.updateMatrixWorld(true)
     return elements
   }
-  /** Where each region is aimed at: a point inside the body, by its joints (world). @param {string} region */
+  /**
+   * Where each region is aimed at (world): on the skin that faces the player, at the height of the region (a line down to a point inside the body crosses the skin a palm higher, on the region above).
+   * @param {string} region
+   */
   const pointOf = (region) => {
+    const p = insideOf(region)
+    const me = room.playerPosition
+    const l = Math.hypot(me[0] - p[0], me[2] - p[2]) || 1
+    const way = [(me[0] - p[0]) / l, 0, (me[2] - p[2]) / l]
+    const { far } = hitBy([p[0] + way[0], p[1], p[2] + way[2]], [-way[0], 0, -way[2]])
+    return region === 'cabeca' || !(far < 1) ? p : [p[0] + way[0] * (1 - far), p[1], p[2] + way[2] * (1 - far)]
+  }
+  /** The middle of a region, by its joints (world). @param {string} region */
+  const insideOf = (region) => {
     const at = (/** @type {string} */ joint) => placeOf(nodeOf(joint)).p
     const between = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a.map((value, k) => (value + b[k]) / 2)
     if (region === 'cabeca') return at('head').map((value, k) => value + (k === 1 ? 0.05 : 0))

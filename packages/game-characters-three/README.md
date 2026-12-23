@@ -68,6 +68,11 @@ and only with nobody there in the air. The reaction, the sound, the damage and t
 Aimed at the hips or a leg the punch takes the player's body down and lands there (`mannequin-stoop.ts`, over `skeleton.createStrikeStoop`): the body turns to a target beside it, the clip waits for the body to
 get down, and it comes back up to the guard; where the fist asked for does not get, the straight of the rear hand goes, and else the punch lands on the nearest region it takes standing.
 
+A blow at a body past the arm or the leg is stepped in for (`mannequin-stride.ts`, over `skeleton.strikeStepOf`, `createStrikeStep` and `createStepFeet`): the punches, the kicks, the sweep and the shove take
+the body up to `strikeStep` metres (default `skeleton.STRIKE_STEP.max`, 0.6; 0 strikes on the spot) to where they land, there by the contact, one foot at a time and the other on the floor; a kick steps before
+its clip starts. What is in reach is the limb and that step. The room moves the player (`MannequinPlayerSlot.view.moveBy`: its walls and the other bodies stop it; without it nobody steps), and its keys go first:
+walking away calls the step off. A weapon uses the same: `strikeStepOf(shoulder, arm + blade, target)` says how far, `MannequinAvatar.strideStrikes` who moves the body.
+
 ## Vitals, knockouts and the bout in the play mode
 
 Every blow of the play mode counts on the vitals of the body it reaches (`createFightVitals` of `game-player`: health, stamina, stun): the player's punches and kicks on a body about, and that body's on

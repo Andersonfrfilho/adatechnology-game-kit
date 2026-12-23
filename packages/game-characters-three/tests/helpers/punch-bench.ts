@@ -1,4 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
+import type { ModuleHost } from '@adatechnology/game-contracts'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
@@ -19,6 +20,7 @@ export const openPunchBench = async () => {
   const room = createTestRoom({ physics: suiteRoomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer, ui: false })
   let before: RoomAvatar | null = null
   const module = createMannequinTestModule({
+    aimReadout: true,
     child: CHILD_PRESET,
     playerAvatar: {
       set: (avatar) => {
@@ -27,8 +29,13 @@ export const openPunchBench = async () => {
       },
       clear: () => room.setAvatar(before),
       struck: (hit) => room.strikePlayer(hit),
+      // the room's own walk, as the page gives it: the step of a blow (`strideStrikes`) moves the player by it
+      view: room.viewControl,
     },
   })
+  // the room as a module sees it: what a test puts in the way (`addBlocker`)
+  let host: ModuleHost | null = null
+  expect(room.loadModule({ id: 'probe', name: 'Probe', group: 'Test', items: () => [], attach: (given) => ((host = given), () => undefined) }).problems).toEqual([])
   expect(room.loadModule(module as never).problems).toEqual([])
   room.openArea(MANNEQUIN_AREA_ID)
   const play = module.play!
@@ -90,13 +97,17 @@ export const openPunchBench = async () => {
     const way = body.yaw + (round * Math.PI) / 180
     room.look([body.x + Math.sin(way) * at, eye, body.z + Math.cos(way) * at], [...to])
   }
-  /** How far a point (world) is from the skin of body `id` posed as `posed`: the radius of the ball round it that touches its head or trunk or arms. */
-  const skinGap = (id: string, posed: pure.PosedSkeleton, p: Vec): number => {
-    const { skeleton } = play.npcOf(id)!
+  type Parts = Parameters<typeof pure.interaction.depthIn>[5]
+  const ALL_PARTS: Parts = { torso: true, head: true, arms: true }
+  /** How deep a ball of `radius` at `p` (world) is in the parts of body `id` posed as `posed`. */
+  const depthAt = (id: string, posed: pure.PosedSkeleton, p: Vec, parts: Parts, radius: number): number => {
     const { x, z, yaw } = bodyOf(id)
     const dx = p[0] - x, dz = p[2] - z
-    const shell = pure.interaction.bodyShellOf(skeleton)
-    const inside = (radius: number): boolean => pure.interaction.depthIn(shell, posed, dx * Math.cos(yaw) - dz * Math.sin(yaw), p[1], dx * Math.sin(yaw) + dz * Math.cos(yaw), { torso: true, head: true, arms: true }, radius) > 0
+    return pure.interaction.depthIn(pure.interaction.bodyShellOf(play.npcOf(id)!.skeleton), posed, dx * Math.cos(yaw) - dz * Math.sin(yaw), p[1], dx * Math.sin(yaw) + dz * Math.cos(yaw), parts, radius)
+  }
+  /** How far a point (world) is from the skin of body `id` posed as `posed`: the radius of the ball round it that touches its head or trunk or arms. */
+  const skinGap = (id: string, posed: pure.PosedSkeleton, p: Vec, parts = ALL_PARTS): number => {
+    const inside = (radius: number): boolean => depthAt(id, posed, p, parts, radius) > 0
     if (inside(0)) return 0
     let low = 0, high = 1
     for (let i = 0; i < 20; i++) {
@@ -142,6 +153,27 @@ export const openPunchBench = async () => {
     const at = avatar().mannequin.nodes.get(`middleMCP${hand}`)!.getWorldPosition(new THREE.Vector3())
     return [at.x, at.y, at.z]
   }
+  /** The finger joints of the closed fist of `hand` (world), and how thick a finger is round them. */
+  const fingersOf = (hand: 'L' | 'R') => {
+    const { mannequin, skeleton, root } = avatar()
+    root.updateMatrixWorld(true)
+    const names = ['index', 'middle', 'ring', 'little'].flatMap((name) => [`${name}MCP${hand}`, `${name}PIP${hand}`, `${name}DIP${hand}`])
+    return { joints: names.map((id) => mannequin.nodes.get(id)!.getWorldPosition(new THREE.Vector3()).toArray() as Vec), thick: skeleton.measures.sections.hand.fingerBreadth / 2 }
+  }
+  /** How far the closed fist of `hand` is from the skin drawn: its nearest finger joint, by the finger's own thickness (0: it touches). A fist that arrives at a slant touches with the fingers, its middle knuckle still off. */
+  const fistGap = (hand: 'L' | 'R'): number => {
+    const { joints, thick } = fingersOf(hand)
+    return Math.max(0, Math.min(...joints.map(drawnGap)) - thick)
+  }
+  /** The part of body `id` the closed fist of `hand` is nearest to, and how deep its fingers are in the body, metres (its shell of capsules, up to some centimetres under the skin drawn). */
+  const fistOn = (id: string, hand: 'L' | 'R'): { readonly part: 'head' | 'torso' | 'arms'; readonly depth: number } => {
+    const { joints, thick } = fingersOf(hand)
+    const posed = posedOf(id)
+    const gaps = (['head', 'torso', 'arms'] as const).map((part) => ({ part, gap: Math.min(...joints.map((p) => skinGap(id, posed, p, { [part]: true }))) }))
+    return { part: gaps.reduce((a, b) => (b.gap < a.gap ? b : a)).part, depth: Math.max(0, ...joints.map((p) => depthAt(id, posed, p, ALL_PARTS, thick))) }
+  }
+  /** The region the mark on the screen shows now, null with nobody in reach. */
+  const marked = (): string | null => document.querySelector<HTMLElement>('[data-testid="mannequin-aim"]')?.dataset['region'] || null
   let seen = 0
   const heard = (): string[] => {
     const all = room.bodySoundsPlayed
@@ -175,10 +207,10 @@ export const openPunchBench = async () => {
       if (!reached || targets.size === 0) targets.add(at ? `${at.body}:${at.region}` : 'air')
       if (reached) {
         const knuckle = knuckleOf(hand)
-        return { thrown, hand, knuckle, targets: [...targets], hit: play.fight.hits > hits, gap: skinGap(id, posed, knuckle), drawn: drawnGap(knuckle), short: avatar().aimed?.shortBy ?? 0, sounds: heard() }
+        return { thrown, hand, knuckle, targets: [...targets], hit: play.fight.hits > hits, gap: skinGap(id, posed, knuckle), drawn: drawnGap(knuckle), fist: fistGap(hand), short: avatar().aimed?.shortBy ?? 0, sounds: heard() }
       }
     }
     throw new Error(`no contact of ${strike}`)
   }
-  return { room, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, punch, knuckleOf, drawnGap }
+  return { dom, room, host: host! as ModuleHost, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, punch, knuckleOf, drawnGap, fistGap, fistOn, marked }
 }
