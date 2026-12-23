@@ -96,4 +96,47 @@ describe('the region marked is the region struck', () => {
       room.setCameraMode('first')
     }
   }, 300000)
+
+  /** The body hit once from near, and then backed out of reach: marked, as the one the next punch goes after. */
+  const hitThenFar = (id: string): void => {
+    const { play, frames, avatar, placeOf, rested, standAt, punch, marked } = bench
+    expect(play.cast(id, 'untrained')).toBe(true)
+    rested(id)
+    standAt(id, 0.7, placeOf(id, 'head'))
+    frames(20)
+    expect(punch(id, 'jab').hit).toBe(true)
+    for (let k = 0; k < 120 && avatar().fight.state === 'strike'; k++) frames(1)
+    standAt(id, 1.7, placeOf(id, 'head'))
+    frames(3)
+    expect(marked()).not.toBeNull()
+  }
+
+  it('a body knocked out is not gone after', () => {
+    const { play, frames, marked } = bench
+    hitThenFar('average_f')
+    const vitals = play.fightVitals('average_f')!
+    for (let k = 0; k < 40 && !vitals.state.knockedOut; k++) vitals.take({ zone: 'head', force: 1, blocked: false })
+    expect(vitals.state.knockedOut).toBe(true)
+    frames(1)
+    expect(marked()).toBeNull()
+    vitals.reset()
+  }, 300000)
+
+  it.each(['the player changes body', 'the mode closes and opens again'])('%s: nobody of before is gone after', async (what) => {
+    const { play, frames, placeOf, standAt, marked } = bench
+    hitThenFar('average_f')
+    if (what === 'the player changes body') play.setBody('average_m')
+    else {
+      play.exit()
+      play.enter()
+    }
+    // short of the time the body would still be gone after
+    frames(40)
+    const ready = play.ready()
+    frames(1)
+    await ready
+    standAt('average_f', 1.7, placeOf('average_f', 'head'))
+    frames(3)
+    expect(marked()).toBeNull()
+  }, 300000)
 })
