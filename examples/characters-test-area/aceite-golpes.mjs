@@ -91,7 +91,7 @@ const CURTA = [
   caso('soco1', 'cabeca', 1, '3a', 'elder_m'),
   // not wired yet: measured, never counted as passed
   caso('K', 'coxa', 0.7, '3a', 'average_f', { ligado: false }),
-  caso('soco1', 'peito', 0.7, '3a', 'elder_m', { ligado: false, situacao: 'chao' }),
+  caso('soco1', 'peito', 0.7, '3a', 'elder_m', { situacao: 'chao' }),
   // six punches without walking, on a body that gives ground; and the farthest step
   caso('seis', 'cabeca', 0.7, '3a', 'elder_m'),
   caso('seis', 'cabeca', 0.7, '1a', 'elder_m'),
@@ -116,7 +116,7 @@ const completa = () => {
       }
       for (const golpe of /** @type {const} */ (['soco1', 'soco4', 'clique', 'K', 'empurrao'])) {
         all.push(caso(golpe, 'cabeca', 0.7, camera, alvo, { situacao: 'vazio', ligado: golpe !== 'K' }))
-        all.push(caso(golpe, 'peito', 0.7, camera, alvo, { situacao: 'chao', ligado: false }))
+        for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga'])) all.push(caso(golpe, regiao, 0.7, camera, alvo, { situacao: 'chao', ligado: golpe !== 'K' }))
       }
     }
   return all
