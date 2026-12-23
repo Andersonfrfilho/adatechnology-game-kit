@@ -197,5 +197,5 @@ export const openPunchBench = async () => {
     }
     throw new Error(`no contact of ${strike}`)
   }
-  return { room, host: host! as ModuleHost, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, punch, knuckleOf, drawnGap, fistGap, marked }
+  return { dom, room, host: host! as ModuleHost, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, punch, knuckleOf, drawnGap, fistGap, marked }
 }

@@ -432,6 +432,10 @@ const BODY_RADIUS = 0.2
  * `front` of the measures), so two trunks facing each other keep 20 cm of air at the least. A body about that a step of its own would bring nearer is held off (`keepApart`).
  */
 const SEPARATION = 0.5
+/** A step that brings the player this much nearer to a body it already touches is the last digits of a number, not a step (metres). */
+const TOUCH_SLACK = 1e-6
+/** How fast the player steps back from over a body that gets up (metres per second): a slow walk, over well before the body is on its feet. */
+const ROOM_TO_RISE = 0.8
 /** A body standing about looks at the player within this distance (metres): the head first, the body when the head cannot follow (`mannequin-npc.ts`). */
 const NOTICE_DISTANCE = 4
 /** The seconds after a blow a fighter that answered it counters, and after which a defensive body steps back. */
@@ -1737,6 +1741,27 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     other.mannequin.root.rotation.y = other.place.yaw
     other.mannequin.apply(other.posed, inhaleAt(clock + other.breath), 0, 0, dt)
   }
+  /** Where the body is drawn on the floor: its pelvis over the ground. A body down keeps the place it stood in until it is up, a step or more from where it falls, lies and gets up. */
+  const drawnPlaceOf = (other: Other): { x: number; z: number } => {
+    const pelvis = other.skeleton.index.get('pelvis')! * 3
+    const x = other.posed.position[pelvis]! - other.skeleton.reference[pelvis]!
+    const z = other.posed.position[pelvis + 2]! - other.skeleton.reference[pelvis + 2]!
+    const c = Math.cos(other.place.yaw)
+    const s = Math.sin(other.place.yaw)
+    return { x: other.place.x + x * c + z * s, z: other.place.z - x * s + z * c }
+  }
+  /** The player over a body that gets up steps back, at `ROOM_TO_RISE`, until there is the separation between them (or a wall stops it): nobody gets up through anybody. */
+  const giveRoomToRise = (other: Other, dt: number): void => {
+    if (!avatar || playerDown) return
+    const player = playerPlace()
+    const at = drawnPlaceOf(other)
+    const d = Math.hypot(player.x - at.x, player.z - at.z)
+    if (d >= SEPARATION) return
+    const step = Math.min(SEPARATION - d, ROOM_TO_RISE * dt)
+    const ux = d > 1e-6 ? (player.x - at.x) / d : Math.sin(player.yaw)
+    const uz = d > 1e-6 ? (player.z - at.z) / d : Math.cos(player.yaw)
+    options.slot.view?.moveBy?.(ux * step, uz * step)
+  }
   /** One frame of a body down: it falls (fast: the plan's `rate`), lies the plan's `lie` s, gets up; on its feet it stands where the getting up left it, wary. */
   const stepDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>, dt: number): void => {
     if (advanceDown(other.skeleton, down, dt)) {
@@ -1745,15 +1770,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       pure.samplePose(up.compiled, up.animation.duration - 1e-6, npc.scratch)
       pure.poseSkeleton(other.skeleton, npc.scratch, other.posed, false)
       pure.ground.placeGroundFrame(pure.ground.groundOf(other.skeleton).volume, up.animation, up.animation.duration - 1e-6, other.posed)
-      const pelvis = other.skeleton.index.get('pelvis')! * 3
-      const restX = other.skeleton.reference[pelvis]!
-      const restZ = other.skeleton.reference[pelvis + 2]!
-      const x = other.posed.position[pelvis]! - restX
-      const z = other.posed.position[pelvis + 2]! - restZ
-      const c = Math.cos(other.place.yaw)
-      const s = Math.sin(other.place.yaw)
+      const stood = drawnPlaceOf(other)
       // (facing where the turn over on the floor left it: it turns to the player by steps after, as any body turned away)
-      other.place = { x: other.place.x + x * c + z * s, z: other.place.z - x * s + z * c, yaw: other.place.yaw + pure.ground.endHeadingOf(up.animation) }
+      other.place = { ...stood, yaw: other.place.yaw + pure.ground.endHeadingOf(up.animation) }
       if (down.plan.request.cause === 'knockout' || npc.vitals.state.knockedOut) npc.vitals.wake()
       npc.down = null
       npc.groundKicked = null
@@ -1998,6 +2017,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         other.place = { ...other.place, x: place.x, z: place.z }
         if (!going) keepApart(other)
       }
+      if (npc.down.phase === 'rise') giveRoomToRise(other, dt)
       stepDown(other, npc, npc.down, dt)
       npc.fight?.step(dt, false)
       return
@@ -2850,7 +2870,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       })
     }
   }
-  const blockedBy = (x: number, z: number, radius: number): boolean => [...others, ...(pair?.bodies ?? [])].some((other) => Math.hypot(other.place.x - x, other.place.z - z) < Math.max(radius + BODY_RADIUS, SEPARATION))
+  /**
+   * Whether the player's disc of `radius` cannot stand at (x, z): nearer to a body than the separation. One already nearer than that (a body that fell or got up against it, or touching it to the
+   * last digit) is only held from going deeper: were it blocked where it stands (`from`), the room would take it as caught inside something and let every step go, and it would walk through the body.
+   */
+  const blockedBy = (x: number, z: number, radius: number, from?: readonly [number, number]): boolean => {
+    const apart = Math.max(radius + BODY_RADIUS, SEPARATION)
+    return [...others, ...(pair?.bodies ?? [])].some((other) => {
+      const place = other.npc?.down ? drawnPlaceOf(other) : other.place
+      const d = Math.hypot(place.x - x, place.z - z)
+      return d < apart && (!from || d < Math.hypot(place.x - from[0], place.z - from[1]) - TOUCH_SLACK)
+    })
+  }
   /** A press of C at `now` (seconds): the stance takes it (C twice lies the body down, a run into it dives, lying C gets up) or leaves it to the room's crouch. */
   const pressC = (now: number): boolean => {
     if (!active || !prone || playerDown || playerShoveFall || playerStumble || playerVitals.state.knockedOut) return false

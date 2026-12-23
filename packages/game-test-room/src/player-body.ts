@@ -68,7 +68,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
   const inVehicle: BodyId[] = []
   /** A car's bodies stop the walker's own capsule here, not the walker's sweeps (a car does not stop on its `agent` shadow, so the sweeps ignore it): the capsule at the wanted place meets one. */
   const meetsVehicle = (x: number, z: number, feet: number): boolean => world.overlapShape(STANDING_CAPSULE, [x, feet + PROBE_LIFT + STANDING_CAPSULE.halfHeight + STANDING_CAPSULE.radius, z], NO_ROTATION, inVehicle, { layers: VEHICLE_LAYER }) > 0
-  const blockedAt: typeof blockedTest = (x, z, radius, feet, footing) => blockedTest(x, z, radius, feet, footing) || (footing !== 'none' && meetsVehicle(x, z, feet))
+  const blockedAt: typeof blockedTest = (x, z, radius, feet, footing, from) => blockedTest(x, z, radius, feet, footing, from) || (footing !== 'none' && meetsVehicle(x, z, feet))
   const floorAt = (x: number, z: number): number => o.floorAt?.(x, z) ?? 0
   const stepHeight = engine.stepHeight ?? STEP_HEIGHT
   /**
@@ -135,10 +135,14 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
         if (!revertIfInside(h)) observeStep(h)
         if (wantX === 0 && wantZ === 0) return walker.setIntent(0, 0)
         const feet = now[1] as number
-        // caught inside something the player walks out of it, whichever way
-        if (blockedAt(now[0] as number, now[2] as number, PLAYER_RADIUS, feet, 'bodiless')) return walker.setIntent(wantX, wantZ)
-        const intentX = blockedAt((now[0] as number) + wantX * h, now[2] as number, PLAYER_RADIUS, feet, 'bodiless') ? 0 : wantX
-        const intentZ = blockedAt(now[0] as number, (now[2] as number) + wantZ * h, PLAYER_RADIUS, feet, 'bodiless') ? 0 : wantZ
+        const from = [now[0] as number, now[2] as number] as const
+        // a body beyond the arena's edge already (an area laid outside: the bodies' own) is held by what is in its way only, as `canStand`: there the edge would say it is caught at every step
+        const beyond = outside(from[0], from[1])
+        const stops = (x: number, z: number): boolean => (!beyond && outside(x, z)) || obstructedTest(x, z, PLAYER_RADIUS, feet, 'bodiless', from) || meetsVehicle(x, z, feet)
+        // caught inside something the player walks out of it, whichever way (a blocker that reads `from` still holds it from going deeper)
+        if (stops(from[0], from[1])) return walker.setIntent(wantX, wantZ)
+        const intentX = stops(from[0] + wantX * h, from[1]) ? 0 : wantX
+        const intentZ = stops(from[0], from[1] + wantZ * h) ? 0 : wantZ
         walker.setIntent(intentX, intentZ)
       },
     },
@@ -391,8 +395,9 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       // asked to (`beyondEdge`), as `canStand`: a body beyond the arena's edge already (an area laid outside) is held by what is in its way only, or it could not be moved at all there
       const beyond = beyondEdge && outside(now[0] as number, now[2] as number)
       const off = (bx: number, bz: number): boolean => !beyond && outside(bx, bz)
-      const blocked = (bx: number, bz: number, radius: number): boolean => off(bx, bz) || obstructedTest(bx, bz, radius, feet, 'all') || meetsVehicle(bx, bz, feet)
-      const [x, z] = stepOut({ blocked, outside: off }, [now[0] as number, now[2] as number], dx, dz)
+      const from = [now[0] as number, now[2] as number] as const
+      const blocked = (bx: number, bz: number, radius: number): boolean => off(bx, bz) || obstructedTest(bx, bz, radius, feet, 'all', from) || meetsVehicle(bx, bz, feet)
+      const [x, z] = stepOut({ blocked, outside: off }, from, dx, dz)
       walker.teleport([x, feet, z])
       resync()
     },
