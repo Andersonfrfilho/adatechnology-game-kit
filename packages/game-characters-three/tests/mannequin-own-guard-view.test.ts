@@ -11,6 +11,8 @@ import { openPunchBench } from './helpers/punch-bench'
  * the eye), the fist is seen at the contact and nothing else of the player stands before the target. Read every frame, from the press until the body is up again, with the eyes of the body as the camera.
  */
 const STRIKES = ['jab', 'punch_right', 'hook', 'uppercut'] as const
+/** No part of the own body comes nearer the eye than this, metres: the near plane cuts at 5 cm, and a millimetre over it was cut by the next change of the bodies. */
+const CLEAR = 0.055
 /** How far the closed fist may be from the skin drawn at the contact (`fistGap`), metres. */
 const ON_SKIN = 0.02
 /** How far from the hips of a body lying the player stands, beside it and at its feet, metres. */
@@ -82,7 +84,7 @@ const watch = ({ room, frames, avatar, punch }: Bench, id: string, strike: strin
   const row = `${what}, ${strike} (${shot.thrown}): nearest ${cm(least.depth)} (${least.part}), cut in ${cut} of ${read} frames, depth ${deep.toFixed(2)}, fist ${cm(shot.fist)} off the skin at ${x.toFixed(2)}, ${y.toFixed(2)} of the view behind ${onFist?.part ?? '-'}, target covered by ${covered.map(({ part }) => part).join() || '-'}`
   console.log(`own guard: ${row}`)
   const wrong: string[] = []
-  if (cut > 0) wrong.push(`cut: ${row}`)
+  if (cut > 0 || least.depth < CLEAR) wrong.push(`cut: ${row}`)
   if (!shot.hit || shot.fist > ON_SKIN || deep < 0.05) wrong.push(`off: ${row}`)
   if (Math.abs(x) > 1 || Math.abs(y) > 1 || (onFist && !isStriker(onFist.part))) wrong.push(`fist not seen: ${row}`)
   if (covered.length > 0) wrong.push(`target covered: ${row}`)
@@ -224,7 +226,7 @@ it.each([['elder_m', 'jab'], ['elder_m', 'uppercut'], ['average_f', 'jab'], ['av
     console.log(`own guard: ${row}`)
     if (!shot.hit || shot.fist > ON_SKIN) wrong.push(`off: ${row}`)
     if (most[shot.hand].depth > STRIKER_IN || most[free].depth > FREE_IN) wrong.push(`through the body: ${row}`)
-    if (cut > 0) wrong.push(`cut: ${row}`)
+    if (cut > 0 || near < CLEAR) wrong.push(`cut: ${row}`)
   }
   expect(wrong).toEqual([])
 }, 600000)

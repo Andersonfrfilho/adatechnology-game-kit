@@ -432,6 +432,9 @@ const STOOP_ELBOW = 42
 /** An uppercut at a body lying comes down on it, not up through it: its clip's scoop is held this far higher (metres) until this long before the contact (seconds). */
 const SCOOP_OVER = 0.25
 const SCOOP_DOWN = 0.05
+/** Down for a straight of the rear hand, in the first person, the fist is drawn back under the eye and not past it: this share of the low guard, over these shares of the way to the contact (coming in, whole, whole, gone). */
+const UNDER_EYE = 0.6
+const UNDER_EYE_OVER = [0.02, 0.2, 0.7, 0.9] as const
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
 /** Seconds a body down that takes its pelvis over its place (`pin`) after a clip that carried it (a fall's travel) eases it there: at once, the pelvis jumped the travel in one frame (24 cm, a sweep). */
 const PIN_EASE = 0.5
@@ -932,12 +935,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const layStoopGuard = (timeline: Fight['timeline'], dt: number): void => {
     const rear = leadOf() === 'L' ? 'R' : 'L'
     let wanted = view.mode === 'first' && stoop?.active ? 1 : 0
+    let under = 0
     if (timeline && aim?.hand === rear) {
       const contact = timeline.times.contact - timeline.times.start
+      const way = timeline.time / contact
+      const [from, whole, until, gone] = UNDER_EYE_OVER
+      if (wanted > 0 && aim.id === 'punch_right') under = UNDER_EYE * smoothstep(Math.min(1, Math.max(0, Math.min((way - from) / (whole - from), (gone - way) / (gone - until)))))
       wanted *= timeline.time <= contact ? 0 : 1 - aimWeightOf(timeline.time, contact, timeline.times.end - timeline.times.start)
     }
     stoopGuard += (wanted - stoopGuard) * (1 - Math.exp((-dt * 3) / pure.interaction.duelMoveOf('block')))
-    const w = stoopGuard * fight.weight
+    const w = Math.max(stoopGuard, under) * fight.weight
     const low = w > 0.001 ? lowPoseOf() : null
     if (!low) return
     for (const k of guardArms[rear]) pose[k] = pose[k]! + (low[k]! - pose[k]!) * w
