@@ -103,6 +103,8 @@ export const strikeReachOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSe
 
 export type FistOf = {
   readonly hand: 'L' | 'R'
+  /** The knuckles at the blow's set-up (the guard) and at its contact. */
+  readonly guard: Float64Array
   readonly knuckle: Float64Array
   /** The hand's shoulder at the contact, in the same frame, and how far the knuckles go from it at most (metres). */
   readonly shoulder: Float64Array
@@ -129,7 +131,7 @@ export const strikeFistOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSeq
   const r = skeleton.reference
   const rest = Math.hypot(r[knuckles[k]!]! - r[shoulder]!, r[knuckles[k]! + 1]! - r[shoulder + 1]!, r[knuckles[k]! + 2]! - r[shoulder + 2]!)
   // the shoulder at the contact is the clip's (the trunk turns in the blow); the arm reaches as far as `armReachOf` of the avatar lets the aimed fist go: the arm straight, a hair short
-  return { hand, knuckle: posed.position.slice(knuckles[k]!, knuckles[k]! + 3), shoulder: posed.position.slice(shoulder, shoulder + 3), arm: 0.99 * rest }
+  return { hand, guard: Float64Array.from(before[k]!), knuckle: posed.position.slice(knuckles[k]!, knuckles[k]! + 3), shoulder: posed.position.slice(shoulder, shoulder + 3), arm: 0.99 * rest }
 }
 
 /** The leg a body's kick clip is thrown with, the kind, and its striking point at the contact (`pure.kickPointOf`), in the body's frame as it stands. */

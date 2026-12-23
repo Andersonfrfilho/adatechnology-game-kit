@@ -84,6 +84,8 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_RASTEIRA) await import('./r
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_JOGADOR_CAI) await import('./jogador-cai.mjs')
 // kicking a body on the floor (the stomp and the low kick; fails when one does not land), third and first person: shots/chute-no-chao
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_CHUTE_NO_CHAO) await import('./chute-no-chao.mjs')
+// the region of the body under the aim, read on the screen (fails when it is not the one aimed at), first and third person: shots/mira
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_MIRA) await import('./mira.mjs')
 // the cold opening of the play mode: the time to the first playable frame and to everything ready, in shots/abertura
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ABERTURA) await import('./abertura.mjs')
 // the ground clips (crouch, kneel, sit): the man, the woman and the child in each held posture, front, side and three quarters, in shots/ground

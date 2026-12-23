@@ -1,3 +1,4 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { openPunchBench } from './helpers/punch-bench'
@@ -16,6 +17,10 @@ let bench: Awaited<ReturnType<typeof openPunchBench>>
 beforeAll(async () => {
   bench = await openPunchBench()
 }, 600000)
+
+/** How deep the player's arm may be in the trunk it strikes from near: at the contact, and in any frame (`mannequin-close-strikes.test.ts`), metres. */
+const IN_AT_CONTACT = 0.03
+const IN_EVER = 0.06
 
 const LOW = ['pelvis', 'thighL', 'thighR', 'shinL', 'shinR'] as const
 
@@ -136,6 +141,50 @@ describe('a punch aimed low takes the body down', () => {
     if (fastest > UP_SPEED) wrong.push(`between two: ${fastest.toFixed(2)} m/s`)
     frames(600, () => avatar().fight.state === 'off')
     if (Math.abs(pelvisY() - up) > 0.03) wrong.push('not back up')
+    expect(wrong).toEqual([])
+  }, 600000)
+
+  it('from half a metre: the body goes down, the fist is on the skin at the contact and no part of the arm goes through', () => {
+    const { play, frames, avatar, placeOf, posedOf, bodyOf, standAt, rested, punch } = bench
+    const wrong: string[] = []
+    /** How deep the player's arms are in the head and trunk of `id` as drawn now, metres. */
+    const inside = (id: string): number => {
+      const { skeleton, drawn, root } = avatar()
+      const other = play.npcOf(id)!.skeleton
+      const posed = posedOf(id)
+      const shell = pure.interaction.bodyShellOf(other)
+      const { capsules } = pure.interaction.bodyShellOf(skeleton)
+      const { x, z, yaw } = bodyOf(id)
+      const turn = root.rotation.y
+      let most = 0
+      // the upper arms, the forearms and the hands
+      for (let o = 0; o < 6; o++) for (const u of [0.25, 0.5, 0.75, 1]) {
+        const [a, b, from, to] = [0, 1, 2, 3].map((k) => capsules[o * 4 + k]!) as [number, number, number, number]
+        const [px, py, pz] = [0, 1, 2].map((k) => drawn.position[a * 3 + k]! + (drawn.position[b * 3 + k]! - drawn.position[a * 3 + k]!) * u) as [number, number, number]
+        const wx = root.position.x + px * Math.cos(turn) + pz * Math.sin(turn) - x, wz = root.position.z - px * Math.sin(turn) + pz * Math.cos(turn) - z
+        most = Math.max(most, pure.interaction.depthIn(shell, posed, wx * Math.cos(yaw) - wz * Math.sin(yaw), root.position.y + py, wx * Math.sin(yaw) + wz * Math.cos(yaw), { torso: true, head: true }, from + (to - from) * u))
+      }
+      return most
+    }
+    for (const id of ['average_f', 'elder_m']) {
+      expect(play.cast(id, 'untrained')).toBe(true)
+      for (const strike of ['jab', 'punch_right', 'hook', 'uppercut'] as const) for (const region of ['pelvis', 'thighL'] as const) {
+        rested(id)
+        standAt(id, 0.5, placeOf(id, region))
+        frames(2)
+        let ever = 0
+        const shot = punch(id, strike, () => (ever = Math.max(ever, inside(id))))
+        const contact = inside(id)
+        const deep = avatar().stooped
+        for (let i = 0; i < 60; i++) {
+          frames(1)
+          ever = Math.max(ever, inside(id))
+        }
+        const row = `${strike} at the ${region} of ${id} from 0.5 m: ${shot.targets.join()}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.drawn)}, depth ${deep.toFixed(2)}, in the body ${cm(contact)} at the contact, ${cm(ever)} ever`
+        console.log(`punch stoop: ${row}`)
+        if (!shot.hit || shot.drawn > ON_SKIN || deep < 0.05 || contact > IN_AT_CONTACT || ever > IN_EVER) wrong.push(row)
+      }
+    }
     expect(wrong).toEqual([])
   }, 600000)
 })

@@ -395,14 +395,22 @@ const REPAIR_WITHIN = 0.0005
 /** A hand that stops this far from the place (metres) tries again from the guard's arm. */
 const SEED_ABOVE = 0.03
 
+/** The fingers' joints that keep out of the skin too, after the palm, the elbow and the forearm. */
+const OVER_FACE = ['indexPIP', 'indexDIP', 'middlePIP', 'middleDIP', 'littleDIP', 'thumbIP'] as const
+const POINTS = 5 + OVER_FACE.length
+/** What the hurt hand lies on: the trunk and the head (the fingers over the cheek, never in it). */
+const SKIN = { torso: true, head: true } as const
+
 export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
   const solvers: { L?: pure.interaction.ReachSolver; R?: pure.interaction.ReachSolver } = {}
   const shell = pure.interaction.bodyShellOf(skeleton)
+  const finger = skeleton.measures.sections.hand.fingerBreadth / 2
   const target = new Float64Array(3)
-  const targets = new Float64Array(15)
-  const weights = Float64Array.of(1, 0, 0, 0, 0)
-  const points = new Float64Array(15)
-  const first = new Float64Array(15)
+  const targets = new Float64Array(POINTS * 3)
+  const weights = new Float64Array(POINTS)
+  weights[0] = 1
+  const points = new Float64Array(POINTS * 3)
+  const first = new Float64Array(POINTS * 3)
   let solved: Float64Array | null = null
   const ref = (id: string): [number, number, number] => {
     const j = skeleton.index.get(id)!
@@ -413,14 +421,14 @@ export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
   const outward = new Float64Array(3)
   /** How deep the sphere of `radius` at `at` lies in the trunk, and in `outward` the unit way out of it there. */
   const outOf = (sh: pure.interaction.BodyShell, trunk: pure.PosedSkeleton, at: Float64Array, radius: number): number => {
-    const d = pure.interaction.depthIn(sh, trunk, at[0]!, at[1]!, at[2]!, { torso: true }, radius)
+    const d = pure.interaction.depthIn(sh, trunk, at[0]!, at[1]!, at[2]!, SKIN, radius)
     if (d <= 0) return 0
     for (let axis = 0; axis < 3; axis++) {
       const lo = [at[0]!, at[1]!, at[2]!]
       const hi = [at[0]!, at[1]!, at[2]!]
       lo[axis] = lo[axis]! - 0.003
       hi[axis] = hi[axis]! + 0.003
-      outward[axis] = pure.interaction.depthIn(sh, trunk, lo[0]!, lo[1]!, lo[2]!, { torso: true }, radius) - pure.interaction.depthIn(sh, trunk, hi[0]!, hi[1]!, hi[2]!, { torso: true }, radius)
+      outward[axis] = pure.interaction.depthIn(sh, trunk, lo[0]!, lo[1]!, lo[2]!, SKIN, radius) - pure.interaction.depthIn(sh, trunk, hi[0]!, hi[1]!, hi[2]!, SKIN, radius)
     }
     const length = Math.hypot(outward[0]!, outward[1]!, outward[2]!)
     if (length < 1e-9) outward.set([0, 0, 1])
@@ -440,14 +448,14 @@ export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
         const y = arm.position[from * 3 + 1]! + (arm.position[to * 3 + 1]! - arm.position[from * 3 + 1]!) * u
         const z = arm.position[from * 3 + 2]! + (arm.position[to * 3 + 2]! - arm.position[from * 3 + 2]!) * u
         const r = c[capsule * 4 + 2]! + (c[capsule * 4 + 3]! - c[capsule * 4 + 2]!) * u
-        const d = pure.interaction.depthIn(shell, trunk, x, y, z, { torso: true }, r)
+        const d = pure.interaction.depthIn(shell, trunk, x, y, z, SKIN, r)
         if (d <= depth) continue
         depth = d
         // the way out: against the gradient of the depth
         for (let axis = 0; axis < 3; axis++) {
           const e = [0, 0, 0]
           e[axis] = 0.003
-          outward[axis] = pure.interaction.depthIn(shell, trunk, x - e[0]!, y - e[1]!, z - e[2]!, { torso: true }, r) - pure.interaction.depthIn(shell, trunk, x + e[0]!, y + e[1]!, z + e[2]!, { torso: true }, r)
+          outward[axis] = pure.interaction.depthIn(shell, trunk, x - e[0]!, y - e[1]!, z - e[2]!, SKIN, r) - pure.interaction.depthIn(shell, trunk, x + e[0]!, y + e[1]!, z + e[2]!, SKIN, r)
         }
       }
     }
@@ -481,8 +489,9 @@ export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
             { joint: `elbow${side}`, at: [(elbow[0] + wrist[0]) / 2, (elbow[1] + wrist[1]) / 2, (elbow[2] + wrist[2]) / 2] },
             { joint: `elbow${side}`, at: [elbow[0] + (wrist[0] - elbow[0]) * 0.85, elbow[1] + (wrist[1] - elbow[1]) * 0.85, elbow[2] + (wrist[2] - elbow[2]) * 0.85] },
             { joint: `wrist${side}`, at: [(wrist[0] + palm[0]) / 2, (wrist[1] + palm[1]) / 2, (wrist[2] + palm[2]) / 2] },
+            ...OVER_FACE.map((id) => ({ joint: `${id}${side}`, at: ref(`${id}${side}`) })),
           ],
-          [0, 1, 2, 3, 4],
+          Array.from({ length: POINTS }, (_, k) => k),
         )
         solvers[side] = solver
       }
@@ -501,7 +510,7 @@ export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
       wanted.set(targets.subarray(0, 3))
       const slots = Array.from(solver.slots)
       // the trunk is the pose's (the arm's angles do not move it): its rings read the posed skeleton as it is now
-      const depthOf: pure.interaction.DepthOf = (x, y, z, k) => pure.interaction.depthIn(shell, posed, x, y, z, { torso: true }, radii[k]!)
+      const depthOf: pure.interaction.DepthOf = (x, y, z, k) => pure.interaction.depthIn(shell, posed, x, y, z, SKIN, radii[k] ?? finger)
       /** One solve from the arm as it is in `pose`, then the passes that push the place out of what skin of the arm still lies in the trunk; answers how far the palm stopped from the wanted place. */
       const attempt = (): number => {
         targets.set(first)

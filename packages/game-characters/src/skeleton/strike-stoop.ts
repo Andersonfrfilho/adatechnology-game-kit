@@ -173,6 +173,10 @@ export type StrikeStoop = {
   apply(pose: Float64Array, stand: boolean | 'airborne'): boolean
   /** Where the striking point is at the contact with the body down (the body's frame): the `contactKnuckle` or `contactPoint` of the limb's own aiming. */
   readonly contact: Float64Array
+  /** The limb's own root (an arm's shoulder, a leg's hip) at the contact with the body down (the body's frame). */
+  readonly root: Float64Array
+  /** Where the trunk takes `point` (the body's frame, the body standing as its blow has it at the contact) with the body down, into `out`: the guard a fist leaves from and comes back to. */
+  carry(point: ArrayLike<number>, out: Float64Array): void
   /** How deep the body is now. */
   readonly depth: number
 }
@@ -490,6 +494,9 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
   const contactPose = createPose(skeleton)
   const work = createPose(skeleton)
   const contact = new Float64Array(3)
+  const root = new Float64Array(3)
+  /** The trunk standing at the contact and with the body down there: its place and its turn. */
+  const trunkFrom = new Float64Array(3), trunkTo = new Float64Array(3), trunkTurn = new Float64Array(4), trunkBack = new Float64Array(4)
   const target = new Float64Array(3)
   const planned = new Float64Array(3)
   const held = new Float64Array(3)
@@ -786,10 +793,18 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
     }
     strikerAt()
   }
-  /** Where the striking point is in `now`, into `contact`. */
+  /** Where the striking point and its limb's root are in `now`, and how the trunk went there from `base`. */
   const strikerAt = (): void => {
     turn(contact, 0, now.orientation, striker * 4, carried, 0)
-    for (let k = 0; k < 3; k++) contact[k] = contact[k]! + now.position[striker * 3 + k]!
+    for (let k = 0; k < 3; k++) {
+      contact[k] = contact[k]! + now.position[striker * 3 + k]!
+      root[k] = now.position[limb * 3 + k]!
+      trunkFrom[k] = base.position[thoracic * 3 + k]!
+      trunkTo[k] = now.position[thoracic * 3 + k]!
+      trunkBack[k] = -base.orientation[thoracic * 4 + k]!
+    }
+    trunkBack[3] = base.orientation[thoracic * 4 + 3]!
+    multiply(trunkTurn, now.orientation, thoracic * 4, trunkBack, 0, 0)
   }
 
   const setOff = (seconds: number): void => {
@@ -850,6 +865,12 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
 
   return {
     contact,
+    root,
+    carry(point, out) {
+      for (let k = 0; k < 3; k++) local[k] = point[k]! - trunkFrom[k]!
+      turn(out, 0, trunkTurn, 0, local, 0)
+      for (let k = 0; k < 3; k++) out[k] = out[k]! + trunkTo[k]!
+    },
     get depth() {
       return value[DEPTH]!
     },

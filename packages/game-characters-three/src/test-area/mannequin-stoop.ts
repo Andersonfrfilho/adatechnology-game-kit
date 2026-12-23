@@ -19,8 +19,8 @@ const UPRIGHT = 1e-4
 
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
 
-/** What a fist needs of its clip here (`FistOf`): its hand and its shoulder at the contact, the body's frame. */
-type Fist = { readonly hand: 'L' | 'R'; readonly shoulder: ArrayLike<number> }
+/** What a fist needs of its clip to be planned (`FistOf`): its hand and its shoulder at the contact, the body's frame. */
+type Fist = Pick<pure.StrikeFist, 'hand' | 'shoulder'>
 
 /** The seconds to the contact of a punch whose clip gets there in `contactIn`, thrown at `height` (metres over the floor): the body does not go down faster than it can (`pure.stoopSecondsOf`). */
 export const stoopedContactOf = (skeleton: pure.Skeleton, fist: Fist, height: number, contactIn: number): number =>
@@ -30,7 +30,7 @@ export type FistStoop = {
   /** Whether the body gets the fist to `target` (the body's frame, turned to it) by going down: how far it stops from it, metres; Infinity when the legs do not go there or it is under the body itself. */
   shortOf(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>): number
   /** A punch begins at `target` (the body's frame as the room has it turned), `contactIn` seconds of its clip from its contact and `recoverIn` from there to its end. */
-  begin(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number, yaw: number): void
+  begin(fist: pure.StrikeFist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number, yaw: number): void
   /** A punch thrown standing begins at `target`: the body only turns to it, when it is well to a side. */
   face(target: ArrayLike<number>, contactIn: number, yaw: number): void
   /** The punch was cut short, or the next one stands: the body comes up from where it is. */
@@ -43,8 +43,8 @@ export type FistStoop = {
   readonly turned: number
   /** The radians the turn still has to go, to the target or back. */
   readonly turnLeft: number
-  /** Lays the body going down on `pose`, `target` as it is now (null: the punch is over); the knuckles' place at the contact (`StrikeStoop.contact`). */
-  lay(pose: Float64Array, stand: boolean | 'airborne', target: ArrayLike<number> | null, dt: number): Float64Array
+  /** Lays the body going down on `pose`, `target` as it is now (null: the punch is over); the punch's fist with the body down (`FightArms.aim`), null when it is over. */
+  lay(pose: Float64Array, stand: boolean | 'airborne', target: ArrayLike<number> | null, dt: number): pure.StrikeFist | null
   /** How fast the punch's clip runs until its contact (1 its own time): it waits for the body. */
   readonly rate: number
   /** The body is down, going down or coming up. */
@@ -75,6 +75,9 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
   }
   let rate = 1
   let active = false
+  /** The fist of the punch as its clip has it, and with the body down. */
+  let thrown: pure.StrikeFist | null = null
+  let down: { readonly hand: 'L' | 'R'; readonly guard: Float64Array; readonly knuckle: Float64Array; readonly shoulder: Float64Array } | null = null
   let turnFrom = 0, turnTo = 0, turnNow = 0, turnT = 1, turnSeconds = TURN_BACK, turnBackIn = 0
   /** The yaw (world) the turn goes to while the punch is on its way; null with none to make. */
   let facing: number | null = null
@@ -102,6 +105,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       return plan.fits && plan.nearBy <= TOO_NEAR ? plan.shortBy : Infinity
     },
     begin(fist, contactPose, target, contactIn, recoverIn, yaw) {
+      thrown = fist
+      down = { hand: fist.hand, guard: new Float64Array(3), knuckle: new Float64Array(3), shoulder: new Float64Array(3) }
       const seconds = stoopedContactOf(skeleton, fist, target[1]!, contactIn)
       const angle = faceOf(target)
       const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: seconds, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up) })
@@ -150,7 +155,11 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       made.step(dt)
       const laid = made.apply(pose, stand)
       if (!laid && !target && made.depth < UPRIGHT) active = false
-      return made.contact
+      if (!target || !thrown || !down) return null
+      made.carry(thrown.guard, down.guard)
+      down.knuckle.set(made.contact)
+      down.shoulder.set(made.root)
+      return down
     },
     get turned() {
       return turnNow
