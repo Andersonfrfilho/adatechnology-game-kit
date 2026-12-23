@@ -6,8 +6,9 @@ import type { BodyId } from '@adatechnology/game-physics'
 import { POINTS_PER_BODY } from './constants'
 import type { Jolt } from './constants'
 import type { BodyEntry } from './entries'
-import { isSeamContact } from './seam'
-import { vec3At } from './vec3'
+import { facesOnRounding, resultLayout } from './rounded-face'
+import { seamContactDropped } from './seam'
+import { rotated, vec3At } from './vec3'
 import { recordWatched } from './watched-contacts'
 import type { JoltWorldHost } from './world-host'
 
@@ -93,6 +94,72 @@ const recordPoints = (w: JoltWorldHost, key: number, m: JoltNS.ContactManifold, 
   if (watched) recordWatched(w, watched, m, onFirst)
 }
 
+/**
+ * A rolling body's lowest contact point in this step (its foot, what `roll` turns it about) and the body it is on: read only for the bodies with rolling resistance.
+ * Kept as the arm from the foot to the centre where both were when the contact was found: `roll` runs after the step has moved the centre on, and the foot is
+ * where it was before (a can at 2 m/s is 3 cm further on, and that arm turned the damping into a push up off the floor).
+ */
+const recordFoot = (w: JoltWorldHost, key: number, other: number, m: JoltNS.ContactManifold, onFirst: boolean): void => {
+  const rolling = w.rollers.get(key)
+  if (!rolling) return
+  const e = w.bodies.get(key)
+  if (!e) return
+  // a body that rolls only on some of its parts (`Rolling.parts`) has a foot only where one of them touches: the sub-shape of this contact on its side, by its tag
+  let part = -1
+  if (rolling.parts) {
+    const tag = e.body.GetShape().GetSubShapeUserData(onFirst ? m.mSubShapeID1 : m.mSubShapeID2) | 0
+    // a plain loop: asked for every contact of every rolling body each step (§15, no closure)
+    for (let i = 0; i < rolling.parts.length && part < 0; i++) if (rolling.parts[i]?.tag === tag) part = i
+    if (part < 0) return
+  }
+  // the share of the contact's load the round surface carries as a roller: the normal across the part's axis (1 on its side, 0 on its flat end, where it pivots, not rolls)
+  let across = 1
+  const round = part >= 0 ? rolling.parts?.[part] : undefined
+  if (round) {
+    const q = e.body.GetRotation()
+    const axis = rotated(q.GetX(), q.GetY(), q.GetZ(), q.GetW(), round.axis)
+    const n = vec3At(w.J, m.mWorldSpaceNormal)
+    const heap = w.J.HEAPF32
+    const along = (heap[n] as number) * axis[0] + (heap[n + 1] as number) * axis[1] + (heap[n + 2] as number) * axis[2]
+    across = Math.sqrt(Math.max(0, 1 - along * along))
+  }
+  let foot = w.feet.get(key)
+  if (!foot) {
+    foot = { x: 0, y: Infinity, z: 0, rx: 0, ry: 0, rz: 0, step: -1, on: 0, part: -1, across: 1 }
+    w.feet.set(key, foot)
+  }
+  if (foot.step !== w.stepCount) {
+    foot.step = w.stepCount
+    foot.y = Infinity
+  }
+  const J = w.J
+  const heap = J.HEAPF32
+  const count = m.mRelativeContactPointsOn1.size()
+  let lowest = -1
+  for (let i = 0; i < count; i++) {
+    const at = vec3At(J, onFirst ? m.GetWorldSpaceContactPointOn1(i) : m.GetWorldSpaceContactPointOn2(i))
+    const y = heap[at + 1] as number
+    if (y >= foot.y) continue
+    foot.y = y
+    foot.x = heap[at] as number
+    foot.z = heap[at + 2] as number
+    lowest = i
+  }
+  if (lowest < 0) return
+  foot.on = other
+  foot.part = part
+  foot.across = across
+  const at = vec3At(J, e.body.GetCenterOfMassPosition())
+  foot.rx = (heap[at] as number) - foot.x
+  foot.ry = (heap[at + 1] as number) - foot.y
+  foot.rz = (heap[at + 2] as number) - foot.z
+}
+
+const recordFeet = (w: JoltWorldHost, k1: number, k2: number, m: JoltNS.ContactManifold): void => {
+  recordFoot(w, k1, k2, m, true)
+  recordFoot(w, k2, k1, m, false)
+}
+
 const recordPair = (w: JoltWorldHost, k1: number, k2: number, m: JoltNS.ContactManifold): void => {
   recordPoints(w, k1, m, true)
   recordPoints(w, k2, m, false)
@@ -110,13 +177,20 @@ export const makeListener = (w: JoltWorldHost): JoltNS.ContactListenerJS => {
   // the bodies come as heap addresses: entries are found by them, so a contact asks Jolt only for what it must (one call across the wasm boundary costs as
   // much as the rest of the rule; a wall waking at once makes thousands of contacts in one step)
   const pair = { e1: null as unknown as BodyEntry, e2: null as unknown as BodyEntry }
+  const layout = resultLayout(J)
   listener.OnContactValidate = (body1: number, body2: number, baseOffset: number, collision: number) => {
-    if (w.ignored.size === 0 && w.slabs.size === 0) return J.ValidateResult_AcceptAllContactsForThisBodyPair
     const e1 = w.byPointer.get(body1)
     const e2 = w.byPointer.get(body2)
     if (!e1 || !e2) return J.ValidateResult_AcceptAllContactsForThisBodyPair
-    if (w.slabs.size > 0 && (e1.slab ? isSeamContact(J, w.slabs, e1, true, baseOffset, collision) : e2.slab !== undefined && isSeamContact(J, w.slabs, e2, false, baseOffset, collision))) return J.ValidateResult_RejectContact
-    return w.ignored.has(w.pairKey(e1.key, e2.key)) ? J.ValidateResult_RejectAllContactsForThisBodyPair : J.ValidateResult_AcceptAllContactsForThisBodyPair
+    if (w.ignored.size > 0 && w.ignored.has(w.pairKey(e1.key, e2.key))) return J.ValidateResult_RejectAllContactsForThisBodyPair
+    // before the seam's: it reads the faces along the axis they were found for, which the seam turns
+    facesOnRounding(J, layout, collision, w.penetrationSlop)
+    // each contact of the pair is asked about, not the pair once: the other parts of a compound may touch the seam, or rest on a corner, too
+    if (w.slabs.size > 0 && (e1.slab || e2.slab)) {
+      const dropped = e1.slab ? seamContactDropped(J, w.slabs, e1, true, baseOffset, collision) : seamContactDropped(J, w.slabs, e2, false, baseOffset, collision)
+      if (dropped) return J.ValidateResult_RejectContact
+    }
+    return J.ValidateResult_AcceptContact
   }
   listener.OnContactAdded = (body1: number, body2: number, manifold: number, settings: number) => {
     const e1 = w.byPointer.get(body1)
@@ -134,6 +208,7 @@ export const makeListener = (w: JoltWorldHost): JoltNS.ContactListenerJS => {
     }
     const m = J.wrapPointer(manifold, J.ContactManifold)
     if (!sensor && w.points.size > 0) recordPair(w, e1.key, e2.key, m)
+    if (!sensor && w.rollers.size > 0) recordFeet(w, e1.key, e2.key, m)
     added(w, pair, m, cs)
   }
   listener.OnContactPersisted = (body1: number, body2: number, manifold: number, settings: number) => {
@@ -142,6 +217,8 @@ export const makeListener = (w: JoltWorldHost): JoltNS.ContactListenerJS => {
     if (!e1 || !e2) return
     // a contact seen before the bodies met (speculative) closes in a later step with Jolt's default again (the larger of the two): mixed as the kit mixes it
     if (e1.material.restitution !== e2.material.restitution) J.wrapPointer(settings, J.ContactSettings).mCombinedRestitution = Math.sqrt(e1.material.restitution * e2.material.restitution)
+    const sensor = e1.layer === 'sensor' || e2.layer === 'sensor'
+    if (!sensor && w.rollers.size > 0 && (w.rollers.has(e1.key) || w.rollers.has(e2.key))) recordFeet(w, e1.key, e2.key, J.wrapPointer(manifold, J.ContactManifold))
     if (w.points.size === 0 || (!w.points.has(e1.key) && !w.points.has(e2.key))) return
     recordPair(w, e1.key, e2.key, J.wrapPointer(manifold, J.ContactManifold))
   }

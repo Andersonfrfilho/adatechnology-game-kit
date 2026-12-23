@@ -94,6 +94,10 @@ export interface JoltWorldHost {
   readonly points: Map<number, { xyz: Float32Array; n: number; step: number }>
   stepCount: number
   readonly rollers: Map<number, Rolling>
+  /** How deep (m) an overlap the solver leaves alone (Jolt's penetration slop). */
+  readonly penetrationSlop: number
+  /** The lowest contact point of each rolling body in the step it was recorded (its foot: what `roll` turns it about), by body key; `part` the index of the round part it is on (`Rolling.parts`), -1 for a body round as a whole; `across` the share of its load the round part carries as a roller (1 on its side, 0 on its flat end). */
+  readonly feet: Map<number, { x: number; y: number; z: number; rx: number; ry: number; rz: number; step: number; on: number; part: number; across: number }>
   /** The bodies the kit asked to be swept, by body key, and whether Jolt sweeps them now (`settleSweeps`). */
   readonly sweepers: Map<number, boolean>
   /** The bodies that sleep by their own rule (`BodyDesc.sleep`), by body key. */
