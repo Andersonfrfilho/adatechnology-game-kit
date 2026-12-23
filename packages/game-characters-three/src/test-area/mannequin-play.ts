@@ -2678,7 +2678,15 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
 
   // ---- the player's body -----------------------------------------------------------------------------------------------------------------------------------------------
+  /** What the last blows were thrown at: nothing of it goes on with another body, or to the next time the mode opens. */
+  const forgetBlows = (): void => {
+    foe = null
+    playerStrike = null
+    pressedStrike = null
+    playerKick = null
+  }
   const buildAvatar = (): void => {
+    forgetBlows()
     const body = gridBody(bodyId) ?? gridBody(DEFAULT_BODY) ?? options.grid[0]!
     const skeleton = options.skeletonOf(body)
     const mannequin = createMannequin(skeleton, { THREE, chestProfile: 'auto', hair: defaultHairOf(body) })
@@ -2990,6 +2998,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     pair = null
     facing = null
     reactions.clear()
+    forgetBlows()
     playerShove = null
     playerShoveFall = null
     playerStumble = null
@@ -3206,6 +3215,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     toWorld({ x, y, z, yaw: front }, fist.shoulder, out)
     if (joint) out[1] = joint.getWorldPosition((eyeVector ??= new THREE.Vector3())).y
   }
+  /** Whether the next punch may still go after `other` (`foe`): it is there, on its feet, and not on its way down or out. */
+  const canBeChased = (other: Other): boolean => {
+    const { npc } = other
+    return (others.includes(other) || (pair?.bodies.includes(other) ?? false)) && !(npc && (npc.down || npc.knockedWay || npc.vitals.state.knockedOut))
+  }
   const FIST_SHOULDER = new Float64Array(3)
   const AIM_EYE = new Float64Array(3)
   const AIM_LOOK = new Float64Array(3)
@@ -3246,7 +3260,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       turnAim(AIM_EYE, AIM_LOOK, me.root.position, ahead - front)
     }
     // whoever the last punch went to, backing out of reach in front: this one goes after it, the whole step
-    if (!foe || clock > foe.until || strideMax() <= 0 || foe.other.npc?.down) return null
+    if (foe && !canBeChased(foe.other)) foe = null
+    if (!foe || clock > foe.until || strideMax() <= 0) return null
     const chased = markAt([foe.other], ahead, strideMax())
     return chased && { mark: chased, front: ahead, extra: strideMax() }
   }

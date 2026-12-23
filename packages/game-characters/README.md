@@ -98,6 +98,10 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   arm.aim(pose, true, target, weight, stoop.contact)        // `createStrikeArm`; a kick: `createKickLeg(...).aim(pose, target, weight, stoop.contact)`
   // the blow was cut short: stoop.release()
   ```
+- A blow from too near, and the arms kept out of the bodies (`skeleton/strike-close.ts`): **of the fist only**. `createFightArms(skeleton)` aims the fist of a blow and throws it short when it has no room;
+  `createArmClearance(skeleton)` draws the arms back out of the heads and trunks near, the other arm and the body's own trunk, and holds the hand to `handSpeed` (`CLOSE_STRIKE_DEFAULTS`). `StrikeFist` and
+  both of them measure from the shoulder to the middle knuckles: a blade, a hammer or a foot is neither aimed nor kept out by them. For those, what serves today is the step below (the reach is a number,
+  from the shoulder or the hip to the part that hurts) and the stoop above (any `ReachPoint`, over the contact pose of any clip). Tests: `tests/strike-close.test.ts`.
 - Right-handed and left-handed fighters (`skeleton/handedness.ts`): `Handedness` (`right` orthodox, the left fist and foot ahead; `left` southpaw, the right ones ahead), `leadOfHandedness`,
   `handednessOfSeed(seed, leftShare = LEFT_HANDED_SHARE)` (a body cast by its id is left-handed with the chance of `LEFT_HANDED_SHARE`, 0.11, the same each time) and `handedAnimationOf(animation, lead)`:
   the guard, the punches, the shove and the front kick are made once, orthodox, and a southpaw plays their mirror (`mirrorKeysOf`: left and right swap, the twist and the lateral flexion of the

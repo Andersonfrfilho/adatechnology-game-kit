@@ -37,15 +37,14 @@ const ready = (id: Id, at: number): void => {
     frames(10)
   }
 }
-/** Throws `chain` (each blow at the contact of the one before, `aims` where each looks) and answers how fast the hands went and how deep the arms were. */
-const thrown = (id: Id, at: number, chain: readonly string[], fps: number, aims?: readonly number[]) => {
+/** Throws `chain` (each blow at the contact of the one before) and answers how fast the hands went and how deep the arms were. */
+const thrown = (id: Id, at: number, chain: readonly string[], fps: number) => {
   const { play, frames, standAt, deepest, handSpeed } = bench
   ready(id, at)
   const speed = handSpeed()
   speed(1)
   let [fastest, ever, contact, over, next] = [0, 0, 0, 0, 0]
   const press = (): void => {
-    if (aims) standAt(id, at, aims[next]!, 0)
     play.act(chain[next++]!)
   }
   const { contacts } = play.fight
@@ -66,7 +65,7 @@ const thrown = (id: Id, at: number, chain: readonly string[], fps: number, aims?
     }
   }
   expect(play.fight.contacts - contacts).toBe(chain.length)
-  const row = `${id} ${at} m ${fps} fps ${chain.join('+')}${aims ? ` at ${aims.join()}` : ''}: ${fastest.toFixed(1)} m/s (${((fastest / fps) * 100).toFixed(1)} cm a frame), depth ${(ever * 100).toFixed(1)} cm, at the contact ${(contact * 100).toFixed(1)} cm, over 1 cm for ${over} frames`
+  const row = `${id} ${at} m ${fps} fps ${chain.join('+')}: ${fastest.toFixed(1)} m/s (${((fastest / fps) * 100).toFixed(1)} cm a frame), depth ${(ever * 100).toFixed(1)} cm, at the contact ${(contact * 100).toFixed(1)} cm, over 1 cm for ${over} frames`
   return { fastest, row }
 }
 const CHAINS = [...BLOWS.map((blow) => [blow]), BLOWS]

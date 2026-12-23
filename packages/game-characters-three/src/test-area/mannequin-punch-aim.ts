@@ -149,8 +149,8 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
   return {
     mark({ bodies, eye, look, origin, yaw, arm, extra }) {
       const seen = bodies.map(aimBodyOf)
-      // who is within the arm first: with a body there the punch lands on it
-      const who = pick(seen, { eye, look, origin, yaw, opening: PUNCH_OPENING, max: arm - REACH_SPARE, regions: AIMED }, true) ?? pick(seen, { eye, look, origin, yaw, opening: PUNCH_OPENING, max: arm - REACH_SPARE + extra, regions: AIMED })
+      // who is within the arm first: with a body there the punch lands on it. In reach by a region a punch may be aimed at: a hand held up in guard puts nobody there
+      const who = pick(seen, { eye, look, origin, yaw, opening: PUNCH_OPENING, max: arm - REACH_SPARE, regions: AIMED }, true) ?? pick(seen, { eye, look, origin, yaw, opening: PUNCH_OPENING, max: arm - REACH_SPARE + extra, regions: AIMED }, true)
       if (!who) return null
       const { region, direct, point } = pick([who.body], { eye, look, origin, yaw, opening: EVERY_SIDE, max: Infinity, regions: AIMED })!
       return { body: bodies[seen.indexOf(who.body)]!, region, direct, point }

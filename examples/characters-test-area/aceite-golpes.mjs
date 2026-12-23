@@ -7,13 +7,16 @@
 //   ACEITE_LOTE=2/6 ...                                   one of six independent parts (files with the part in the name)
 //   ACEITE_GPU=1 ...                                      on the machine's own GPU (the browser's arguments of tools/gpu/perf-gate.mjs) instead of the software GL
 //   ACEITE_CASO=jab ...                                   the cases whose name has the text, or one of several with commas between
-// Writes aceite<part>.json, aceite<part>.md and folha<part>.png to shots/aceite-golpes/ (or ACEITE_OUT). ACEITE_CHECK=1 fails the run when a wired case fails.
+// Writes aceite<part>.json, aceite<part>.md and folha<part>.png to shots/aceite-golpes/ (or ACEITE_OUT). ACEITE_CHECK=1 fails the run when a wired case fails past the known debt
+// (`aceite-divida.json`, which only goes down: `aceite-divida.mjs`), when a case was not played as it says (NAO VALE), and when there is no page or no browser to play it on.
+//   ACEITE_DIVIDA=descer ...                              writes the debts measured lower, and takes out the ones paid
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { openRoomPage } from '../../tools/check-area/contact-sheet.mjs'
+import { conferir, descer } from './aceite-divida.mjs'
 import { installMeasures } from './aceite-medidas.mjs'
 
 /**
@@ -25,16 +28,18 @@ import { installMeasures } from './aceite-medidas.mjs'
 const here = dirname(fileURLToPath(import.meta.url))
 const page = join(here, 'dist/sala-personagens.html')
 const out = process.env.ACEITE_OUT ?? join(here, 'shots/aceite-golpes')
+/** Checked, a round that plays nothing is no pass. */
+const CONFERE = process.env.ACEITE_CHECK === '1'
 if (!existsSync(page)) {
   console.log('aceite-golpes: no room page (build examples/test-room and run node build.mjs): skipped')
-  process.exit(0)
+  process.exit(CONFERE ? 1 : 0)
 }
 mkdirSync(out, { recursive: true })
 const require = createRequire(import.meta.url)
 const { chromium } = /** @type {Partial<typeof import('playwright')>} */ (['playwright', 'playwright-core', '/opt/node-tools/node_modules/playwright'].map((id) => { try { return require(id) } catch { return null } }).find(Boolean) ?? {})
 if (!chromium) {
   console.log('aceite-golpes: playwright not found: skipped')
-  process.exit(0)
+  process.exit(CONFERE ? 1 : 0)
 }
 
 // ---- the limits: what "goes through", "answers" and "lands" mean, in numbers ---------------------------------------------------------------------------------------------------------------------------
@@ -46,9 +51,8 @@ const PELE_MAX = 30
 const VISIVEL = { cabecaGraus: 8, troncoGraus: 6, troncoCm: 3, bracoCm: 3 }
 /** How much of the first-person picture the player's own trunk may take, standing (%). */
 const TRONCO_MAX = 10
-/** The crosshair that passes farther than this from the region (metres) aimed at nothing: the case says nothing of the blow. */
+/** In the first person, the crosshair that passes farther than this from the region (metres) aimed at nothing: the case says nothing of the blow. In both cameras the mark has to show the region of the case. */
 const MIRA_MAX = 0.05
-const MIRA_ALTURA_MAX = 0.08
 /** The answer begins with the contact: at most this many frames (60 a second) after it. */
 const COMECA_MAX = 3
 /** The punches in a row of the case `seis`. */
@@ -262,6 +266,23 @@ const mirarDeFrente = async (regiao) => {
     await virar(Math.max(-0.35, Math.min(0.35, now.yaw)), Math.max(VISTA[0] - now.pitch, Math.min(VISTA[1] - now.pitch, tilt)))
     await idle(2)
   }
+  const vista = () => run(() => ({ marcada: /** @type {HTMLElement | null} */ (document.querySelector('[data-testid="mannequin-aim"]'))?.dataset.region ?? '', pitch: /** @type {any} */ (window).__testRoom.camera.rotation.clone().reorder('YXZ').x }))
+  // the dot goes from the middle of one region to the next's, so it may never be at the height asked: then the view comes down from over the body and stops in the middle of what marks the region of the case
+  if (miss >= 0.01 && !MARCADAS[regiao].includes((await vista()).marcada)) {
+    await virar(0, -0.5 - (await vista()).pitch)
+    /** @type {number[]} */
+    const faixa = []
+    for (let step = 0; step < 32; step++) {
+      await idle(6)
+      const { marcada, pitch } = await vista()
+      if (MARCADAS[regiao].includes(marcada)) faixa.push(pitch)
+      else if (faixa.length > 0) break
+      if (pitch <= VISTA[0] + 0.05) break
+      await virar(0, -0.03)
+    }
+    if (faixa.length > 0) await virar(0, (faixa[0] + faixa[faixa.length - 1]) / 2 - (await vista()).pitch)
+    await idle(6)
+  }
   return Math.round(miss * 1000) / 1000
 }
 /**
@@ -304,7 +325,7 @@ const mirar = async (regiao, camera) => {
   await passo()
   let miss = Infinity
   const det = slopes[0] * slopes[3] - slopes[1] * slopes[2]
-  for (let turn = 0; turn < 12; turn++) {
+  for (let turn = 0; turn < 40; turn++) {
     const [across, up] = await fora(regiao)
     miss = Math.hypot(across, up)
     if (miss < 0.008) break
@@ -385,10 +406,16 @@ const jogar = async (c) => {
       return who
     }, [atual, c.distancia])
     await idle(3)
+    await mirar(c.regiao, c.camera)
+    // the neck and the eye settle after the mouse stops: aimed again at rest
+    await idle(10)
     mira = await mirar(c.regiao, c.camera)
   } else {
     await stand(c.distancia, c.regiao)
     await idle(3)
+    await mirar(c.regiao, c.camera)
+    // the neck and the eye settle after the mouse stops: aimed again at rest
+    await idle(10)
     mira = await mirar(c.regiao, c.camera)
   }
   if (c.desvio) {
@@ -458,7 +485,8 @@ const julgar = (r) => {
     /** @type {any[]} */
     const socos = r.contatos
     // the first punch goes to the region marked on the screen at the press; the next ones of a sequence, each to the mark of its own press, which nobody reads here
-    const naMarca = (/** @type {any} */ t, /** @type {number} */ k) => t.regiao !== null && (k > 0 || !NAO_PEGA[t.golpe] || t.regiao === r.mostrador || NAO_PEGA[t.golpe].includes(r.mostrador))
+    const marca = r.marcaNoContato ?? r.mostrador
+    const naMarca = (/** @type {any} */ t, /** @type {number} */ k) => t.regiao !== null && (k > 0 || !NAO_PEGA[t.golpe] || t.regiao === marca || NAO_PEGA[t.golpe].includes(marca))
     v.regiao = { ok: socos.length > 0 && socos.every((t, k) => t.corpo === r.alvo && naMarca(t, k)), valor: `marca ${r.mostrador || 'ninguem'}${r.marcaNoContato && r.marcaNoContato !== r.mostrador ? ` (no golpe ${r.marcaNoContato})` : ''}; ` + socos.map((t) => `${t.golpe}:${t.regiao}`).join(' ') || 'nenhum golpe' }
     v.contato = { ok: socos.length >= (r.golpe === 'seis' ? SEIS : 1) && socos.every((t) => t.pegou && t.pele !== null && t.pele.mm <= PELE_MAX), valor: socos.map((t) => `${t.pegou ? 'pegou' : 'NAO pegou'} q${t.quadro} ${t.pele ? `${t.pele.mm}mm ${t.pele.joint} h${t.pele.altura}` : ''}`).join('; ') || 'nenhum' }
     const pegos = socos.filter((t) => t.pegou)
@@ -468,7 +496,7 @@ const julgar = (r) => {
       if (t.bloqueou) return a.bracoCm >= VISIVEL.bracoCm
       return t.regiao === 'head' ? a.cabecaGraus >= VISIVEL.cabecaGraus : a.troncoGraus >= VISIVEL.troncoGraus || a.troncoCm >= VISIVEL.troncoCm
     }
-    v.reacao = { ok: pegos.length > 0 && pegos.every(responde), valor: pegos.map((t) => `${t.bloqueou ? 'bloqueou (correcao em andamento) ' : ''}cab ${t.reacao.cabecaGraus} tr ${t.reacao.troncoGraus}/${t.reacao.troncoCm}cm br ${t.reacao.bracoCm}cm q+${t.reacao.comeca}`).join('; ') || 'nada pegou' }
+    v.reacao = { ok: pegos.length > 0 && pegos.every(responde), valor: pegos.map((t) => `${t.bloqueou ? 'bloqueou ' : ''}cab ${t.reacao.cabecaGraus} tr ${t.reacao.troncoGraus}/${t.reacao.troncoCm}cm br ${t.reacao.bracoCm}cm q+${t.reacao.comeca}`).join('; ') || 'nada pegou' }
     v.som = { ok: impactos.length >= pegos.length && pegos.length > 0, valor: r.sons.join(' ') }
     if (r.situacao === 'guarda') v.guarda = { ok: socos.some((t) => t.bloqueou), valor: socos.some((t) => t.bloqueou) ? 'bloqueou' : 'nao bloqueou' }
   }
@@ -476,6 +504,15 @@ const julgar = (r) => {
   const fundo = (parts, repouso = {}) => ({ ok: Object.entries(parts).every(([part, d]) => d.mm - (repouso[part] ?? 0) <= FUNDO_MAX), valor: Object.entries(parts).map(([part, d]) => `${part} ${d.mm}mm em ${d.em} q${d.quadro}${repouso[part] ? ` (parado ${repouso[part]})` : ''}`).join(', ') || '0' })
   v.atravessaAlvo = fundo(r.profundidade.alvo)
   v.atravessaProprio = fundo(r.profundidade.proprio, r.profundidade.repouso)
+  // how far past its limit each one is, for the debt: punches that do not, millimetres, points of the picture
+  const socos = r.situacao === 'vazio' ? [] : r.contatos
+  const pior = (/** @type {Record<string, { mm: number }>} */ parts, /** @type {Record<string, number>} */ repouso = {}) => Math.max(0, ...Object.entries(parts).map(([part, d]) => d.mm - (repouso[part] ?? 0)))
+  r.medidas = {
+    contato: Math.max(0, (r.golpe === 'seis' ? SEIS : 1) - socos.length) + socos.filter((/** @type {any} */ t) => !(t.pegou && t.pele !== null && t.pele.mm <= PELE_MAX)).length,
+    atravessaAlvo: pior(r.profundidade.alvo),
+    atravessaProprio: pior(r.profundidade.proprio, r.profundidade.repouso),
+    troncoNaTela: Math.max(r.troncoNaTela, r.troncoNoContato ?? 0),
+  }
   if (r.camera === '1a') v.troncoNaTela = { ok: Math.max(r.troncoNaTela, r.troncoNoContato ?? 0) <= TRONCO_MAX, valor: `${r.troncoNaTela}% antes, ${r.troncoNoContato ?? '-'}% no contato` }
   return v
 }
@@ -550,7 +587,7 @@ try {
       const r = await jogar(c)
       const veredito = julgar(r)
       const falhas = Object.entries(veredito).filter(([, value]) => value && !value.ok).map(([key]) => key)
-      const estado = !c.ligado ? 'AINDA NAO LIGADO' : r.miraPassaA > (r.camera === '3a' ? MIRA_ALTURA_MAX : MIRA_MAX) || !r.corpoDesenhado || (r.situacao !== 'vazio' && !r.desvio && !MARCADAS[/** @type {Regiao} */ (r.regiao)].includes(r.mostrador)) ? 'NAO VALE (roteiro)' : falhas.length === 0 ? 'PASSOU' : 'FALHOU'
+      const estado = !c.ligado ? 'AINDA NAO LIGADO' : (r.camera === '1a' && r.miraPassaA > MIRA_MAX) || !r.corpoDesenhado || (r.situacao !== 'vazio' && !MARCADAS[/** @type {Regiao} */ (r.regiao)].includes(r.mostrador)) ? 'NAO VALE (roteiro)' : falhas.length === 0 ? 'PASSOU' : 'FALHOU'
       resultados.push({ ...r, estado, falhas, veredito })
       console.log(`aceite-golpes: ${estado} ${r.caso} ${falhas.join(',')} (${((Date.now() - from) / 1000).toFixed(0)} s)`)
     } catch (error) {
@@ -596,5 +633,13 @@ try {
 } finally {
   await browser.close()
 }
-if (process.env.ACEITE_CHECK === '1' && resultados.some((r) => r.estado === 'FALHOU' || r.estado === 'ERRO')) process.exit(1)
-process.exit(0)
+const arquivo = join(here, 'aceite-divida.json')
+/** @type {import('./aceite-divida.mjs').Divida} */
+const divida = JSON.parse(readFileSync(arquivo, 'utf8'))
+const conta = conferir(resultados, divida, process.env.ACEITE !== 'completa' && !process.env.ACEITE_CASO && lotes === 1)
+for (const linha of conta.divida) console.log(`aceite-golpes: divida: ${linha}`)
+for (const linha of conta.desce) console.log(`aceite-golpes: pode descer (ACEITE_DIVIDA=descer): ${linha}`)
+for (const linha of conta.reprova) console.log(`aceite-golpes: REPROVA: ${linha}`)
+if (process.env.ACEITE_DIVIDA === 'descer') writeFileSync(arquivo, `${JSON.stringify(descer(resultados, divida), null, 2)}\n`)
+if (resultados.length < casos.length || casos.length === 0) conta.reprova.push(`${resultados.length} de ${casos.length} casos jogados`)
+process.exit(CONFERE && conta.reprova.length > 0 ? 1 : 0)
