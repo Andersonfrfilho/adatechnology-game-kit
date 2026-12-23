@@ -18,7 +18,7 @@ import { installMeasures } from './aceite-medidas.mjs'
 
 /**
  * @typedef {'cabeca' | 'peito' | 'barriga' | 'quadril' | 'coxa' | 'canela'} Regiao
- * @typedef {'soco1' | 'soco2' | 'soco3' | 'soco4' | 'clique' | 'sequencia' | 'K' | 'KK' | 'ShiftK' | 'AltK' | 'J' | 'empurrao'} Golpe
+ * @typedef {'soco1' | 'soco2' | 'soco3' | 'soco4' | 'clique' | 'sequencia' | 'seis' | 'K' | 'KK' | 'ShiftK' | 'AltK' | 'J' | 'empurrao'} Golpe
  * @typedef {{ golpe: Golpe, regiao: Regiao, distancia: number, camera: '1a' | '3a', alvo: 'elder_m' | 'average_f', situacao?: 'guarda' | 'vazio' | 'chao', desvio?: number, ligado: boolean }} Caso
  */
 
@@ -51,11 +51,11 @@ const MIRA_MAX = 0.05
 const MIRA_ALTURA_MAX = 0.08
 /** The answer begins with the contact: at most this many frames (60 a second) after it. */
 const COMECA_MAX = 3
+/** The punches in a row of the case `seis`. */
+const SEIS = 6
 
-/** From here on (metres) the body has to step in, which is not wired yet. */
-const LONGE = 1
 /** @param {Golpe} golpe @param {Regiao} regiao @param {number} distancia @param {'1a' | '3a'} camera @param {'elder_m' | 'average_f'} alvo @param {Partial<Caso>} [more] @returns {Caso} */
-const caso = (golpe, regiao, distancia, camera, alvo, more = {}) => ({ golpe, regiao, distancia, camera, alvo, ...more, ligado: distancia < LONGE && (more.ligado ?? true) })
+const caso = (golpe, regiao, distancia, camera, alvo, more = {}) => ({ golpe, regiao, distancia, camera, alvo, ...more, ligado: more.ligado ?? true })
 /** @type {Caso[]} */
 const CURTA = [
   caso('soco1', 'cabeca', 0.5, '1a', 'elder_m'),
@@ -82,11 +82,15 @@ const CURTA = [
   caso('soco1', 'quadril', 0.7, '3a', 'elder_m'),
   caso('soco2', 'quadril', 0.5, '1a', 'average_f'),
   caso('soco2', 'coxa', 0.5, '3a', 'average_f'),
-  // not wired yet: measured, never counted as passed
+  // past the arm: the body steps in with the blow
   caso('clique', 'barriga', 1, '1a', 'average_f'),
   caso('soco1', 'cabeca', 1, '3a', 'elder_m'),
+  // not wired yet: measured, never counted as passed
   caso('K', 'coxa', 0.7, '3a', 'average_f', { ligado: false }),
   caso('soco1', 'peito', 0.7, '3a', 'elder_m', { ligado: false, situacao: 'chao' }),
+  // six punches without walking, on a body that gives ground; and the farthest step
+  caso('seis', 'cabeca', 0.7, '3a', 'elder_m'),
+  caso('soco2', 'cabeca', 1.3, '3a', 'average_f'),
 ]
 /** @returns {Caso[]} */
 const completa = () => {
@@ -397,7 +401,24 @@ const jogar = async (c) => {
   /** @type {number | null} */
   let troncoNoContato = null
   const tronco = async () => { troncoNoContato ??= await run(() => /** @type {any} */ (window).__aceite.ownTrunk()) }
-  if (c.golpe === 'sequencia') {
+  /** @returns {Promise<number[]>} */
+  const onde = () => run(() => { const p = /** @type {any} */ (window).__testRoom.playerPosition; return [p[0], p[2]] })
+  const saiu = await onde()
+  /** How far the body went from where it was at the press to the contact, by itself, centimetres. @type {number[]} */
+  const passos = []
+  const andou = async (/** @type {number[]} */ de) => { const p = await onde(); passos.push(Math.round(Math.hypot(p[0] - de[0], p[1] - de[1]) * 100)) }
+  if (c.golpe === 'seis') {
+    // the left and the right in turn, each one after the last is over, the mouse and the feet left alone
+    for (let k = 0; k < SEIS; k++) {
+      const de = await onde()
+      await bater(k % 2 ? 'soco2' : 'soco1')
+      const touched = await step(90, true)
+      await andou(de)
+      if (touched) await fotografar(nome, `contato${k + 1}`, k % 2 ? 'R' : 'L')
+      tocou = touched || tocou
+      await step(45)
+    }
+  } else if (c.golpe === 'sequencia') {
     // eight clicks, five a second, whatever the body is doing
     for (let k = 0; k < 8; k++) {
       await bater(c.golpe)
@@ -410,6 +431,7 @@ const jogar = async (c) => {
   } else {
     await bater(c.golpe)
     tocou = await step(90, true)
+    await andou(saiu)
     await tronco()
     await fotografar(nome, tocou ? 'contato' : 'sem-contato', lado)
     await step(5)
@@ -417,7 +439,7 @@ const jogar = async (c) => {
   }
   await step(35)
   const lido = await run(() => /** @type {any} */ (window).__aceite.finish())
-  return { caso: nome, ...c, sossegado, miraPassaA: mira, ...antes, troncoNoContato, tocou, ...lido }
+  return { caso: nome, ...c, sossegado, miraPassaA: mira, ...antes, troncoNoContato, tocou, passos, ...lido }
 }
 
 /** The verdict of a case, criterion by criterion: null where it does not apply. @param {any} r */
@@ -434,7 +456,7 @@ const julgar = (r) => {
     // the first punch goes to the region marked on the screen at the press; the next ones of a sequence, each to the mark of its own press, which nobody reads here
     const naMarca = (/** @type {any} */ t, /** @type {number} */ k) => t.regiao !== null && (k > 0 || !NAO_PEGA[t.golpe] || t.regiao === r.mostrador || NAO_PEGA[t.golpe].includes(r.mostrador))
     v.regiao = { ok: socos.length > 0 && socos.every((t, k) => t.corpo === r.alvo && naMarca(t, k)), valor: `marca ${r.mostrador || 'ninguem'}; ` + socos.map((t) => `${t.golpe}:${t.regiao}`).join(' ') || 'nenhum golpe' }
-    v.contato = { ok: socos.length > 0 && socos.every((t) => t.pegou && t.pele !== null && t.pele.mm <= PELE_MAX), valor: socos.map((t) => `${t.pegou ? 'pegou' : 'NAO pegou'} q${t.quadro} ${t.pele ? `${t.pele.mm}mm ${t.pele.joint} h${t.pele.altura}` : ''}`).join('; ') || 'nenhum' }
+    v.contato = { ok: socos.length >= (r.golpe === 'seis' ? SEIS : 1) && socos.every((t) => t.pegou && t.pele !== null && t.pele.mm <= PELE_MAX), valor: socos.map((t) => `${t.pegou ? 'pegou' : 'NAO pegou'} q${t.quadro} ${t.pele ? `${t.pele.mm}mm ${t.pele.joint} h${t.pele.altura}` : ''}`).join('; ') || 'nenhum' }
     const pegos = socos.filter((t) => t.pegou)
     const responde = (/** @type {any} */ t) => {
       const a = t.reacao
@@ -534,8 +556,8 @@ try {
     writeFileSync(join(out, `aceite${sufixo}.json`), JSON.stringify({ video, limites: { FUNDO_MAX, PELE_MAX, VISIVEL, COMECA_MAX }, resultados, errors }, null, 1))
   }
   const colunas = ['regiao', 'contato', 'atravessaAlvo', 'atravessaProprio', 'reacao', 'som', 'troncoNaTela']
-  const linhas = resultados.map((r) => `| ${r.caso} | ${r.estado} | ${r.linha ? `${r.linha.tela}/${r.linha.olho}` : ''} | ${colunas.map((key) => { const value = r.veredito?.[key]; return value ? `${value.ok ? '' : '**X** '}${value.valor}` : (r.erro ? 'erro' : '-') }).join(' | ')} | ${r.abaixou ? `${r.abaixou.quadrilCm}/${r.abaixou.cabecaCm}` : ''} |`)
-  writeFileSync(join(out, `aceite${sufixo}.md`), [`| caso | estado | mira tela/olho | ${colunas.join(' | ')} | abaixou quadril/cabeca cm |`, `|${'---|'.repeat(colunas.length + 4)}`, ...linhas, ''].join('\n'))
+  const linhas = resultados.map((r) => `| ${r.caso} | ${r.estado} | ${r.linha ? `${r.linha.tela}/${r.linha.olho}` : ''} | ${colunas.map((key) => { const value = r.veredito?.[key]; return value ? `${value.ok ? '' : '**X** '}${value.valor}` : (r.erro ? 'erro' : '-') }).join(' | ')} | ${r.abaixou ? `${r.abaixou.quadrilCm}/${r.abaixou.cabecaCm}` : ''} | ${(r.passos ?? []).join(' ')} |`)
+  writeFileSync(join(out, `aceite${sufixo}.md`), [`| caso | estado | mira tela/olho | ${colunas.join(' | ')} | abaixou quadril/cabeca cm | passo cm |`, `|${'---|'.repeat(colunas.length + 5)}`, ...linhas, ''].join('\n'))
   if (prints.length > 0) {
     const composer = await opened.context.newPage()
     const folha = await composer.evaluate(async (/** @type {{ nome: string, png: string }[]} */ all) => {
