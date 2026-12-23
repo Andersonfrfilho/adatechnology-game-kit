@@ -78,10 +78,11 @@ const skinRowsOf = (skeleton: Skeleton): Float64Array => {
   // the cheeks and the nose, down to the chin
   const rows = [at('head'), 0, 0.066 * head.height, 0.215 * head.length, 0.465 * head.breadth, at('head'), 0, chin + jaw, 0.275 * head.length, jaw]
   if (m.sex === 'female') {
-    const bust = 0.4 * (torso.chest.depth / 2)
+    // one ball a breast, its front the drawn one's (bare wall between the two: a hand goes in there)
+    const bust = 0.5 * (torso.chest.depth / 2)
     const y = torso.chest.height - reference[at('thoracic') * 3 + 1]!
-    const z = torso.chest.front + 0.14 * (torso.chest.depth / 2) - bust - reference[at('thoracic') * 3 + 2]!
-    rows.push(at('thoracic'), 0.27 * torso.chest.breadth, y, z, bust, at('thoracic'), -0.27 * torso.chest.breadth, y, z, bust)
+    const z = torso.chest.front - bust - reference[at('thoracic') * 3 + 2]!
+    for (const x of [0.3 * torso.chest.breadth, -0.3 * torso.chest.breadth]) rows.push(at('thoracic'), x, y, z, bust, at('thoracic'), x, y, z, bust)
   }
   const across = (thigh.proximal.breadth + thigh.proximal.depth) / 4
   const low = (thigh.distal.breadth + thigh.distal.depth) / 4
@@ -174,6 +175,8 @@ const POINTS = UPPER_AT.length + FOREARM_AT.length + HAND_FLESH.length + HAND_JO
 /** Where a hand is drawn back to: ahead of its shoulder, and below it (shares of the upper arm). */
 const HOME_AHEAD = 0.45
 const HOME_BELOW = 0.25
+/** The ways a hand is drawn back by: the shares of the way down (or up) to that place it takes on the way back to it. */
+const HOME_SLOPES = [1, 0.75, 0.5, 0.25, 0] as const
 /** The steps of the arm's solve for a hand drawn back, at most. */
 const DRAW_ITERATIONS = 8
 const PALM_FROM = UPPER_AT.length + FOREARM_AT.length
@@ -229,6 +232,8 @@ type Arm = {
   readonly solver: ReachSolver
   /** How far its hand is drawn back toward its shoulder now (0 to 1). */
   drawn: number
+  /** How much of the way down to its home it is drawn back by (`HOME_SLOPES`). */
+  slope: number
   /** How much it is folded now (0 to 1), and whether the elbow leads the shoulder on the way there or follows it. */
   fold: number
   elbowFirst: boolean
@@ -292,6 +297,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       folded: Float64Array.from([FOLDED.flexion, FOLDED.abduction, FOLDED.internalRotation, FOLDED.elbow, FOLDED.protraction]),
       solver: createReachSolver(skeleton, [`shoulder${side}.flexion`, `shoulder${side}.abduction`, `shoulder${side}.internalRotation`, `elbow${side}.flexion`], [{ joint: `middleMCP${side}`, at: referenceOf(`middleMCP${side}`) }], [], false),
       drawn: 0,
+      slope: 1,
       fold: 0,
       elbowFirst: true,
       lowered: 0,
@@ -405,6 +411,21 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     return true
   }
 
+  /** The first clear share of the way `home` from `from` on (1 with none). */
+  const nextDrawn = (arm: Arm, from: number): number => {
+    let drawn = from
+    if (isClear(arm, null, false, PALM_FROM, drawn)) return drawn
+    let step = (1 - drawn) / FOLD_STEPS
+    for (let tries = 0; tries < FOLD_STEPS; tries++) {
+      drawn += step
+      if (isClear(arm, null, false, PALM_FROM, drawn)) break
+    }
+    for (let half = 0; half < FOLD_HALVES; half++) {
+      step /= 2
+      if (isClear(arm, null, false, PALM_FROM, drawn - step)) drawn -= step
+    }
+    return drawn
+  }
   /** A hand asked inside a head or a trunk is drawn straight back toward its own shoulder until all of it is out, the elbow bending. */
   const drawBack = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', letGo: number, dt: number): void => {
     const p = posed.position
@@ -419,18 +440,29 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     home[0] = p[shoulder]! - (wz / width) * HOME_AHEAD * upper - p[knuckle]!
     home[1] = p[shoulder + 1]! - HOME_BELOW * upper - p[knuckle + 1]!
     home[2] = p[shoulder + 2]! + (wx / width) * HOME_AHEAD * upper - p[knuckle + 2]!
-    let drawn = Math.max(0, arm.drawn - letGo * dt)
-    if (!isClear(arm, null, false, PALM_FROM, drawn)) {
-      let step = (1 - drawn) / FOLD_STEPS
-      for (let tries = 0; tries < FOLD_STEPS; tries++) {
-        drawn += step
-        if (isClear(arm, null, false, PALM_FROM, drawn)) break
+    const down = home[1]!
+    const least = Math.max(0, arm.drawn - letGo * dt)
+    home[1] = down * arm.slope
+    let drawn = least
+    if (!isClear(arm, null, false, PALM_FROM, least)) {
+      // of the ways back, from the one down to its home to a level one, the first clear place the nearest to where the hand was: down along a chest it would be out only at the end, too far for a frame
+      const was = Number.isNaN(arm.shown.knuckle[0]!) ? p.slice(knuckle, knuckle + 3) : arm.shown.knuckle
+      let nearest = Infinity
+      let slope = 1
+      drawn = 1
+      for (const by of HOME_SLOPES) {
+        home[1] = down * by
+        const share = nextDrawn(arm, least)
+        if (share >= 1 && !isClear(arm, null, false, PALM_FROM, 1)) continue
+        const far = Math.hypot(p[knuckle]! + home[0]! * share - was[0]!, p[knuckle + 1]! + home[1]! * share - was[1]!, p[knuckle + 2]! + home[2]! * share - was[2]!)
+        if (far >= nearest) continue
+        nearest = far
+        slope = by
+        drawn = share
       }
-      for (let half = 0; half < FOLD_HALVES; half++) {
-        step /= 2
-        if (isClear(arm, null, false, PALM_FROM, drawn - step)) drawn -= step
-      }
+      arm.slope = slope
     }
+    home[1] = down * arm.slope
     arm.drawn = drawn
     if (drawn <= 0) return
     solver.pointsOf(pose, target)
