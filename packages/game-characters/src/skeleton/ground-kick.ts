@@ -113,18 +113,20 @@ export const GROUND_KICK_REACTION: Readonly<Record<GroundKickRegion, Readonly<Re
 
 /**
  * The same of a punch to the rest of the body (CHOSEN): the hips turn away under a chest that stays, the knees drawn in a little; the arm or the leg hit is drawn in, that one alone. Face down the knee does
- * not go through the floor: the leg folds up behind.
+ * not go through the floor (the leg folds up behind) and only the forearm is drawn in: the upper arm carried off by its shoulder left the fist in the air on the very frame it landed.
  */
 const LIMB_REACTION = {
   hips: { 'pelvis.twist': 16, 'lumbar.twist': -4, 'thoracic.twist': -12, 'hip.flexion': 18, 'knee.flexion': 34 },
   arm: { 'clavicle.elevation': 10, 'shoulder.flexion': 25, 'elbow.flexion': 50 },
+  armProne: { 'elbow.flexion': 60 },
   leg: { 'hip.flexion': 28, 'knee.flexion': 52 },
   legProne: { 'hip.abduction': 8, 'knee.flexion': 45 },
 } as const
 const reactionOf = (region: GroundBlowRegion, prone: boolean): Readonly<Record<string, number>> => {
   if (region === 'head' || region === 'ribs') return GROUND_KICK_REACTION[region]
   if (region === 'hips') return LIMB_REACTION.hips
-  return region.startsWith('arm') ? LIMB_REACTION.arm : prone ? LIMB_REACTION.legProne : LIMB_REACTION.leg
+  if (region.startsWith('arm')) return prone ? LIMB_REACTION.armProne : LIMB_REACTION.arm
+  return prone ? LIMB_REACTION.legProne : LIMB_REACTION.leg
 }
 
 /** Whether a body lying (`posed`) has its front to the floor. */
