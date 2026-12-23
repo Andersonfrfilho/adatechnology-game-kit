@@ -38,7 +38,7 @@ describe('in the third person, the camera to a side and looking down', () => {
     room.look([...eye], [eye[0] + Math.sin(way), 1.6 + Math.tan((pitch * Math.PI) / 180), eye[2] + Math.cos(way)])
   }
 
-  it.each(['elder_m', 'average_f'])('every punch lands on the body of %s, never null; with nobody in reach, or only behind, in the air', (id) => {
+  it.each(['elder_m', 'average_f', 'child'])('every punch lands on the body of %s, never null; with nobody in reach, or only behind, in the air', (id) => {
     const { room, play, frames, rested, punch } = bench
     room.setCameraMode('third')
     const wrong: string[] = []
@@ -57,8 +57,7 @@ describe('in the third person, the camera to a side and looking down', () => {
           if (!shot.targets.every((target) => target.startsWith(`${id}:`))) wrong.push(`${what}: ${shot.targets.join()}`)
           // at a metre the arm does not get there (nobody steps in): only who it is for
           if (away < 1 && !shot.hit) wrong.push(`${what}: missed`)
-          // KNOWN LIMIT: at 0.5 m the arm does not always fold that short (up to 31 cm off the face, printed above): the close punch is a work of its own
-          if (away === 0.7 && shot.fist > ON_SKIN) wrong.push(`${what}: ${cm(shot.fist)} off the skin`)
+          if (away < 1 && shot.fist > ON_SKIN) wrong.push(`${what}: ${cm(shot.fist)} off the skin`)
         }
       }
       rested(id)
