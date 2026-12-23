@@ -711,6 +711,8 @@ export interface ModuleHost {
    * no first-person layer leaves it out.
    */
   setViewmodelFov?(degrees: number | null): void
+  /** How much of the crosshair is seen, 0..1: a module whose weapon is aimed by its own sights puts it out while they are at the eye. A host without a crosshair leaves it out. */
+  setCrosshair?(share: number): void
   /**
    * Where the player's body holds a tool now (world space), in every view (the weapon is the body's own): `position` is the pocket of the right shoulder a stock rests on, `quaternion` turns
    * to the aim (-z the aim, x right, y up, as a camera). A module draws the tool there at its real size. Null for a host with no body (the module puts the same pocket under the camera's eye);

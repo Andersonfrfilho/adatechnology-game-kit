@@ -46,13 +46,14 @@ export type GunnerGun = {
 export type GunPart = { readonly id: string; readonly mount: string; readonly on?: boolean; readonly integral?: boolean }
 export type AccessoryWork = { readonly action: 'fit' | 'remove' | 'press'; readonly id: string; readonly mount: string; readonly on?: boolean; readonly seconds?: number }
 export type GunnerGuns<TGun extends GunnerGun = GunnerGun> = {
-  create(request: { readonly THREE: Three; readonly weapon: string; readonly side: 'R' | 'L'; readonly hands: 1 | 2; readonly holster: HolsterChoice; readonly pouch: PouchChoice; readonly supportGrip?: SupportGripChoice; readonly finish?: string; readonly empty?: boolean }): TGun | null
+  create(request: { readonly THREE: Three; readonly weapon: string; readonly side: 'R' | 'L'; readonly hands: 1 | 2; readonly holster: HolsterChoice; readonly pouch: PouchChoice; readonly supportGrip?: SupportGripChoice; readonly finish?: string; readonly sights?: 'fiber'; readonly empty?: boolean }): TGun | null
   show(gun: TGun | null, /** The other hand's, one of a pair. */ off?: boolean): void
   finishesOf(weapon: string): readonly string[]
   aim(): number
 }
 
-export type GunnerSettings = { sex: 'male' | 'female'; holster: HolsterChoice; pouch: PouchChoice; vest: boolean; supportGrip: SupportGripChoice; /** The finish chosen for each gun by its id; a gun not listed keeps its own look. */ readonly finishes: Record<string, string> }
+export type SightsChoice = 'dots' | 'fiber'
+export type GunnerSettings = { sex: 'male' | 'female'; holster: HolsterChoice; pouch: PouchChoice; vest: boolean; supportGrip: SupportGripChoice; /** Its own iron sights, or fibre-optic ones. */ sights?: SightsChoice; /** The finish chosen for each gun by its id; a gun not listed keeps its own look. */ readonly finishes: Record<string, string> }
 
 /** The arm of the holster's side hangs this far outside it, degrees. */
 const ASIDE = 11
@@ -155,7 +156,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; readonly
       hand.weapon = weapons[i]!
       hand.emptied = empty[i]!
       if (!hand.weapon) return
-      const made = guns.create({ THREE, weapon: hand.weapon, side: hand.side, hands: 2, ...carriedAt(hand, paired), supportGrip: settings.supportGrip, ...(settings.finishes[hand.weapon] ? { finish: settings.finishes[hand.weapon]! } : {}), empty: empty[i]! })
+      const made = guns.create({ THREE, weapon: hand.weapon, side: hand.side, hands: 2, ...carriedAt(hand, paired), supportGrip: settings.supportGrip, ...(settings.sights === 'fiber' ? { sights: 'fiber' as const } : {}), ...(settings.finishes[hand.weapon] ? { finish: settings.finishes[hand.weapon]! } : {}), empty: empty[i]! })
       if (!made) return
       hand.gun = made
       made.tool.alone = paired

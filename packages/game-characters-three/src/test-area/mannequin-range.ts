@@ -24,7 +24,7 @@ const TEXT = {
     name: 'Estande de tiro', target: 'Manequim', clear: 'Limpar furos', inside: 'Ver os alvos por dentro', skin: 'Pele', xray: 'Raio-x (ossos e órgãos)', last: 'Último tiro', none: 'nenhum órgão', stayed: 'a bala ficou no corpo', out: 'a bala saiu', bone: { chipped: 'osso lascado', broken: 'osso quebrado por dentro', open: 'fratura exposta' },
     organs: { brain: 'cérebro', spinalCord: 'medula', heart: 'coração', lungs: 'pulmão', trachea: 'traqueia', bronchi: 'brônquio', oesophagus: 'esôfago', diaphragm: 'diafragma', liver: 'fígado', stomach: 'estômago', spleen: 'baço', pancreas: 'pâncreas', kidneys: 'rim', smallIntestine: 'intestino delgado', largeIntestine: 'intestino grosso', bladder: 'bexiga', prostate: 'próstata' },
     handed: 'Mão que atira', right: 'Destro', left: 'Canhoto (recarrega a página)', sheet: 'Pistolas no boneco',
-    sex: 'Corpo', male: 'Homem', female: 'Mulher', holster: 'Coldre', pouch: 'Carregadores', waist: 'Cintura', thigh: 'Coxa', chest: 'Peito (no colete)', side: 'Lado do colete', vest: 'Colete à prova de balas', pair: 'Uma pistola em cada mão', supportGrip: 'Mão de apoio', wrap: 'Pela lateral', under: 'Por baixo do cabo', finish: 'Cor da arma', asMade: 'Cor única', finishes: { black: 'Preta', blued: 'Aço oxidado (preta)', stainless: 'Inox (prata)', two_tone: 'Duas cores', nickel: 'Niquelada', chrome: 'Cromada', gold: 'Dourada (titânio)', tan: 'Areia', olive: 'Verde-oliva', grey: 'Cinza' },
+    sex: 'Corpo', male: 'Homem', female: 'Mulher', holster: 'Coldre', pouch: 'Carregadores', waist: 'Cintura', thigh: 'Coxa', chest: 'Peito (no colete)', side: 'Lado do colete', vest: 'Colete à prova de balas', pair: 'Uma pistola em cada mão', supportGrip: 'Mão de apoio', wrap: 'Pela lateral', under: 'Por baixo do cabo', finish: 'Cor da arma', sights: 'Miras', dots: 'De fábrica', fiber: 'Fibra (vermelha e verde)', asMade: 'Cor única', finishes: { black: 'Preta', blued: 'Aço oxidado (preta)', stainless: 'Inox (prata)', two_tone: 'Duas cores', nickel: 'Niquelada', chrome: 'Cromada', gold: 'Dourada (titânio)', tan: 'Areia', olive: 'Verde-oliva', grey: 'Cinza' },
     holsterGun: 'Guardar / sacar (J)', rack: 'Puxar o ferrolho (F)', check: 'Conferir a câmara (Z)', inspect: 'Olhar a arma (N)', raised: 'Arma para cima (O)', hammer: 'Cão: puxar / baixar com o polegar (vírgula)',
     body: 'Clique: atirar (o primeiro clique também prende o mouse) · Botão direito (segurar): mirar pelas miras · Com uma pistola em cada mão, o botão direito atira com a outra · V: 1ª / 3ª pessoa · R: recarregar · J: guardar no coldre / sacar · F: puxar o ferrolho · Z: conferir a câmara · N: olhar a arma · vírgula: puxar ou baixar o cão · B: trava · Q: seletor de rajada (Glock 18) · L / K / ponto: ligar lanterna, laser, red dot (encaixe-os no painel da arma) · X: destravar pane · O: arma para cima · ’ (tecla à esquerda do 1) ou botão “Armas”: escolher a pistola',
   },
@@ -32,7 +32,7 @@ const TEXT = {
     name: 'Shooting range', target: 'Mannequin', clear: 'Clear the holes', inside: 'See inside the targets', skin: 'Skin', xray: 'X-ray (bones and organs)', last: 'Last shot', none: 'no organ', stayed: 'the bullet stayed in the body', out: 'the bullet came out', bone: { chipped: 'bone chipped', broken: 'bone broken inside', open: 'open fracture' },
     organs: { brain: 'brain', spinalCord: 'spinal cord', heart: 'heart', lungs: 'lung', trachea: 'windpipe', bronchi: 'bronchus', oesophagus: 'oesophagus', diaphragm: 'diaphragm', liver: 'liver', stomach: 'stomach', spleen: 'spleen', pancreas: 'pancreas', kidneys: 'kidney', smallIntestine: 'small intestine', largeIntestine: 'large intestine', bladder: 'bladder', prostate: 'prostate' },
     handed: 'Shooting hand', right: 'Right-handed', left: 'Left-handed (reloads the page)', sheet: 'Pistols on the mannequin',
-    sex: 'Body', male: 'Man', female: 'Woman', holster: 'Holster', pouch: 'Magazines', waist: 'Waist', thigh: 'Thigh', chest: 'Chest (on the vest)', side: 'Side of the vest', vest: 'Ballistic vest', pair: 'A pistol in each hand', supportGrip: 'Support hand', wrap: 'Round the side', under: 'Under the grip', finish: 'Gun colour', asMade: 'Single colour', finishes: { black: 'Black', blued: 'Blued steel (black)', stainless: 'Stainless (silver)', two_tone: 'Two-tone', nickel: 'Nickel', chrome: 'Chrome', gold: 'Titanium gold', tan: 'Tan', olive: 'Olive drab', grey: 'Grey' },
+    sex: 'Body', male: 'Man', female: 'Woman', holster: 'Holster', pouch: 'Magazines', waist: 'Waist', thigh: 'Thigh', chest: 'Chest (on the vest)', side: 'Side of the vest', vest: 'Ballistic vest', pair: 'A pistol in each hand', supportGrip: 'Support hand', wrap: 'Round the side', under: 'Under the grip', finish: 'Gun colour', sights: 'Iron sights', dots: 'As made', fiber: 'Fibre optic (red and green)', asMade: 'Single colour', finishes: { black: 'Black', blued: 'Blued steel (black)', stainless: 'Stainless (silver)', two_tone: 'Two-tone', nickel: 'Nickel', chrome: 'Chrome', gold: 'Titanium gold', tan: 'Tan', olive: 'Olive drab', grey: 'Grey' },
     holsterGun: 'Holster / draw (J)', rack: 'Rack the slide (F)', check: 'Check the chamber (Z)', inspect: 'Look at the gun (N)', raised: 'Muzzle up (O)', hammer: 'Hammer: cock / let down with the thumb (comma)',
     body: 'Click: fire (the first click also locks the mouse) · Right button (hold): aim down the sights · With a pistol in each hand, the right button fires the other · V: 1st / 3rd person · R: reload · J: holster / draw · F: rack the slide · Z: check the chamber · N: look at the gun · comma: cock or let down the hammer · B: safety · Q: burst selector (Glock 18) · L / K / full stop: turn on the light, laser, red dot (fit them on the weapon panel) · X: clear a jam · O: muzzle up · ’ (key left of 1) or the “Weapons” button: pick the pistol',
   },
@@ -257,6 +257,10 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       if (!weapon || change.value === shown || !options.player?.guns.finishesOf(weapon).includes(String(change.value))) return
       settings.finishes[weapon] = String(change.value)
       holdAgain()
+    } else if (change.id === 'sights') {
+      if (change.value === (settings.sights ?? 'dots')) return
+      settings.sights = change.value === 'fiber' ? 'fiber' : 'dots'
+      holdAgain()
     } else if (change.id === 'support_grip') {
       if (change.value === settings.supportGrip) return
       Object.assign(settings, { supportGrip: change.value })
@@ -289,6 +293,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
             choice('sex', text.sex, ['male', 'female'], settings.sex),
             ...(options.player.takeOff ? [{ kind: 'boolean' as const, id: 'pair', name: text.pair, default: false }] : []),
             choice('support_grip', text.supportGrip, ['wrap', 'under'], settings.supportGrip),
+            choice('sights', text.sights, ['dots', 'fiber'], 'dots'),
             { kind: 'choice' as const, id: 'finish', name: text.finish, options: [{ id: AS_MADE, name: text.asMade }], default: AS_MADE },
             ...(['holster', 'rack', 'check', 'inspect', 'raised', 'hammer'] as const).map((id) => ({ kind: 'action' as const, id: id === 'holster' ? HOLSTER_ACTION : id, name: id === 'holster' ? text.holsterGun : text[id] })),
           ]

@@ -136,6 +136,8 @@ export interface RoomUi {
   hud(state: HudState): void
   /** The hold timer around the crosshair, 0 to 1; null hides it. Called every frame while it runs. */
   holdRing(value: number | null): void
+  /** How much of the crosshair is seen, 0..1. */
+  crosshair(share: number): void
   toast(text: string): void
   /** Flashes the edge of the screen red (a blow taken), `strength` 0 to 1 of the full flash: it fades in about a third of a second. */
   hurtFlash(strength: number): void
@@ -804,6 +806,9 @@ export function createUi(o: UiOptions): RoomUi {
   let hudPage = 0
 
   const api: RoomUi = {
+    crosshair(share) {
+      cross.style.opacity = String(share)
+    },
     holdRing(value) {
       ring.style.display = value === null ? 'none' : 'block'
       if (value !== null) ringFill.style.strokeDashoffset = String(RING_LENGTH * (1 - value))

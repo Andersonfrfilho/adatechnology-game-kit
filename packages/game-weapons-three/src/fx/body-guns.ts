@@ -27,6 +27,8 @@ export interface BodyGunRequest {
   /** It is taken up empty: a pistol's slide stands open. */
   readonly empty?: boolean
   readonly finish?: string
+  /** Fibre-optic sights instead of its own. */
+  readonly sights?: 'fiber'
 }
 
 /** A gun for a body to hold and what it is carried in, each to be hung on the body's socket of that name. */
@@ -73,7 +75,7 @@ export const createBodyGuns = (): BodyGuns => {
   let shown: BodyGun | null = null
   let shownOff: BodyGun | null = null
   return {
-    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, empty }) {
+    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, sights, empty }) {
       const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
       if (!model) return null
       const { family, mag, slide } = model.parts
@@ -101,6 +103,7 @@ export const createBodyGuns = (): BodyGuns => {
         hands,
         ...(supportGrip ? { supportGrip } : {}),
         ...(empty ? { empty } : {}),
+        ...(sights ? { sights } : {}),
         ...(finish && (finishesOf(weapon) as readonly string[]).includes(finish) ? { finish: finish as WeaponFinish } : {}),
         accessories: { defs: taken, drawing: () => lent?.drawing?.() ?? { catalogue: CATALOGUE } },
         sound: (id, { lead, speed }) => {

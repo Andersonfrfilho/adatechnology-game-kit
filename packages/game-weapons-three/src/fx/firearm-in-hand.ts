@@ -52,6 +52,8 @@ export interface FirearmInHandOptions {
   readonly reloadSeconds?: number
   /** The finish the model is drawn in, where it has more than one (`finishesOf`). */
   readonly finish?: WeaponFinish
+  /** Fibre-optic sights instead of its own. */
+  readonly sights?: 'fiber'
   /** Called at every sound the hands make with it (`SidearmSound`); the host plays it. */
   readonly sound?: OnSidearmSound
   /** The accessories it takes (`defs`: those that fit it, for the hands to know how to hold them) and what drawing them needs, asked when the first goes on. */
@@ -383,7 +385,7 @@ const underGrip = (THREE: Three, part: THREE_NS.Object3D, butt: THREE_NS.Vector3
 export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHand {
   const { THREE, weapon } = options
   const side = options.side ?? 'R'
-  const built = buildWeaponModelById(THREE, weapon, { worn: 'separate', ...(options.finish ? { finish: options.finish } : {}) })
+  const built = buildWeaponModelById(THREE, weapon, { worn: 'separate', ...(options.finish ? { finish: options.finish } : {}), ...(options.sights ? { sights: options.sights } : {}) })
   if (!built) throw new Error(`createFirearmInHand: the SDK has no model of "${weapon}"`)
   built.root.updateMatrixWorld(true)
   const box = new THREE.Box3().setFromObject(built.root)

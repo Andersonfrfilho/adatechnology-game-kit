@@ -34,10 +34,15 @@ export const accessoryMetrics = (text: AccessoryText, tool: () => HostTool): Mod
   { id: 'suppressed', name: text.metrics.suppressed, read: () => (tool().suppressed ? text.yes : text.no) },
 ]
 
+/** The share of the way to the eye by which the crosshair is out. */
+const CROSSHAIR_OUT = 0.6
+
 export interface AccessoryBenchOptions {
   readonly arsenal: Arsenal
   readonly host: ModuleHost
   readonly text: AccessoryText
+  /** The right button does not aim now (it fires the other hand's gun). */
+  readonly unsighted?: () => boolean
 }
 
 export interface AccessoryBench {
@@ -66,6 +71,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
   let signature = ''
   let aiming = false
   let aimProgress = 0
+  let crosshairNow = 1
   let baseFov = camera.fov
   let appliedZoom = 1
 
@@ -176,6 +182,8 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     const tool = host.tool()
     const seconds = Math.max(0.05, tool.aimSeconds ?? 0.2)
     aimProgress = Math.max(0, Math.min(1, aimProgress + (aiming ? dt : -dt) / seconds))
+    const crosshair = host.player().cameraMode === 'first' && !options.unsighted?.() ? 1 - Math.min(1, aimProgress / CROSSHAIR_OUT) : 1
+    if (crosshair !== crosshairNow) host.setCrosshair?.((crosshairNow = crosshair))
     const zoom = 1 + (zoomOf(tool) - 1) * aimProgress
     if (Math.abs(zoom - appliedZoom) < 1e-4) return
     if (appliedZoom === 1) baseFov = camera.fov
@@ -251,6 +259,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
       return true
     },
     dispose() {
+      if (crosshairNow !== 1) host.setCrosshair?.(1)
       offFrame()
       offEvents()
       window.removeEventListener('keydown', onKeyDown, true)

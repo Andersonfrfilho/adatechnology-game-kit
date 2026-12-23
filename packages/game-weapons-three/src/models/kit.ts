@@ -104,6 +104,8 @@ export type ModelMaterials = ReturnType<typeof createMaterials>
  * so that the builders read like the originals. `roundness` is the page's `RF`: how round the next boxes are, `null` for the default.
  */
 export interface ModelKit {
+  /** Every handgun built with it has these sights instead of its own (fibre-optic ones put on later). */
+  ironSights?: 'fiber' | undefined
   readonly THREE: Three
   readonly M: ModelMaterials
   roundness: number | null

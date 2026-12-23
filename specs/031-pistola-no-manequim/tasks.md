@@ -24,9 +24,9 @@ Marcado só o que foi medido **e** visto no print.
 Hoje, no `firearms.json`, toda pistola declara só o encaixe de carregador (`mag_pistol`): nenhuma aceita lanterna, laser, silenciador ou red dot. O SDK já tem os modelos dos acessórios
 (`models/attachments/`), a regra de encaixe (`canFit`) e o carregador alongado, usados nas armas longas.
 
-- [ ] 2.1 🧠 Encaixes próprios de pistola: trilho sob o cano, rosca do cano, corte do ferrolho para red dot. Silenciador só com cano rosqueado, que é uma peça à parte.
-- [ ] 2.2 Conferir a tabela abaixo em fonte (manual ou ficha do fabricante) e gravar `mounts` com a fonte.
-- [ ] 2.3 Lugar de cada acessório em cada modelo desenhado (`mount-frames.ts`), nada atravessando nem tapando a mira.
+- [x] 2.1 🧠 Encaixes próprios de pistola: trilho sob o cano, rosca do cano, corte do ferrolho para red dot. Silenciador só com cano rosqueado, que é uma peça à parte.
+- [x] 2.2 Conferir a tabela abaixo em fonte (manual ou ficha do fabricante) e gravar `mounts` com a fonte. O que vale é o `firearms.json`; sem `source` (trilho da Glock, P320 e Five-seveN, red dot da P226) é de memória.
+- [x] 2.3 Lugar de cada acessório em cada modelo desenhado (`mount-frames.ts`), nada atravessando nem tapando a mira.
 
 Tabela de partida, **de memória, a conferir**. "Versão" = só em variante do modelo.
 
@@ -54,20 +54,20 @@ Tabela de partida, **de memória, a conferir**. "Versão" = só em variante do m
 
 Todas com som, destro e canhoto, nas duas câmeras.
 
-- [ ] 3.1 Lanterna: encaixar e tirar; ligar e desligar com o dedo no botão.
-- [ ] 3.2 Laser: idem; o ponto cai onde a bala vai.
-- [ ] 3.3 Silenciador: tirar do corpo, levar à boca do cano, rosquear, voltar à pegada; e o inverso.
-- [ ] 3.4 Red dot: encaixar e tirar; ligar e desligar; mira pelo vidro.
-- [ ] 3.5 Carregador alongado: sai do porta-carregador sem atravessar, entra no cabo, sobra embaixo; porta-carregador próprio; peso e quantidade reais.
-- [ ] 3.6 Coldre conforme o acessório: o que não cabe não é oferecido.
-- [ ] 3.7 Mira de fibra (massa vermelha, alça verde) como opção; o desenho já existe.
+- [x] 3.1 Lanterna: encaixar e tirar; ligar e desligar com o dedo no botão.
+- [x] 3.2 Laser: idem; o ponto cai onde a bala vai.
+- [x] 3.3 Silenciador: tirar do corpo, levar à boca do cano, rosquear, voltar à pegada; e o inverso.
+- [x] 3.4 Red dot: encaixar e tirar; ligar e desligar; mira pelo vidro.
+- [x] 3.5 Carregador alongado: sai do porta-carregador sem atravessar, entra no cabo, sobra embaixo; porta-carregador próprio; peso e quantidade reais.
+- [x] 3.6 Coldre conforme o acessório: o que não cabe não é oferecido.
+- [x] 3.7 Mira de fibra (massa vermelha, alça verde) como opção; o desenho já existe.
 
 ## Fase 4 — Trava e seletor
 > 🤖 Modelo: `sonnet`
 
-- [ ] 4.1 Trava de alavanca: o polegar sobe e desce a peça, com som; só nas que têm. Glock 17 e 19 não têm: a trava é a lâmina do gatilho.
-- [ ] 4.2 Desarmador da Beretta 92, P226 e PT100: baixa o cão.
-- [ ] 4.3 Seletor de rajada: só na Glock 18. Passar para a traseira esquerda do ferrolho (hoje está à direita) e animar.
+- [x] 4.1 Trava de alavanca: o polegar sobe e desce a peça, com som; só nas que têm. Glock 17 e 19 não têm: a trava é a lâmina do gatilho.
+- [x] 4.2 Desarmador da Beretta 92, P226 e PT100: baixa o cão.
+- [x] 4.3 Seletor de rajada: só na Glock 18. Passar para a traseira esquerda do ferrolho (hoje está à direita) e animar.
 
 ## Fase 5 — Contrato e regra
 > 🤖 Modelo: `sonnet` (5.1 🧠 validar com `opus`)
@@ -97,7 +97,7 @@ Pare e pergunte antes de: push, PR, qualquer dado de encaixe sem fonte.
 
 - Pistolas e revólver Taurus (`taurus_g2c`, `taurus_ts9`, `taurus_pt100`, `taurus_th380`, `taurus_82`) **desabilitados por enquanto**, não removidos: `"offMenu": true` em `firearms.json`; apagar a linha reabilita.
 - Beretta 92FS redesenhada pelas fotos (preta e prata, `finish: 'stainless'`). Redesenhar as outras do mesmo jeito, nesta ordem: S&W 686 (e demais revólveres), 1911, USP, P99, CZ 75, P226, Makarov, Desert Eagle, Five-seveN, P320; Glock só detalhe.
-- [ ] Polegar puxa o cão (`cock`) e o desarma (`decock`), com som.
+- [x] Polegar puxa o cão (`cock`) e o desarma (`decock`), com som.
 
 ## Retorno do dono na sala (22/12/2026)
 

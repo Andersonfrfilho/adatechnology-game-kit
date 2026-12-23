@@ -4610,6 +4610,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     takeInHand: (item) => takeInHand(item),
     setHandTargets: (source, seat, held) => lent.lend(source, seat, held),
     setViewmodelFov: (degrees) => void (viewmodelFov = degrees),
+    setCrosshair: (share) => ui?.crosshair(share),
     setMuzzleSource(source) {
       muzzleSource = source
       return () => {

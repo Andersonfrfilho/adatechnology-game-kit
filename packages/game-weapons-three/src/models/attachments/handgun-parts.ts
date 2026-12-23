@@ -83,8 +83,8 @@ export const buildHandgunSuppressor: AttachmentModelBuilder = ({ kit, attachment
   return { object: group, muzzleOffset: length }
 }
 
-/** The dot on the glass, metres: about 7 minutes of angle from the eye of a stretched arm. */
-const DOT = 0.0005
+/** Radius of the dot on the glass, metres: larger than a real one (6 minutes of angle), which would be a pixel wide at the end of an arm. */
+const DOT = 0.001
 export const buildHandgunDot: AttachmentModelBuilder = ({ kit, attachment }): AttachmentModel => {
   const { THREE, M, box } = kit
   const { length = 0.045, width = 0.03, height = 0.028 } = attachment.dims ?? { length: 0.045 }
@@ -98,7 +98,7 @@ export const buildHandgunDot: AttachmentModelBuilder = ({ kit, attachment }): At
   box(group, 0.0052, 0.0034, 0.006, M.metal, 0.009, base + 0.0012, 0)
   const middle = (base + height - wall) / 2 + 0.0004
   box(group, 0.0016, height - base - wall + 0.0016, width - wall * 2, M.lens, front + 0.002, middle, 0)
-  const glow = new THREE.MeshBasicMaterial({ color: 0xff2010 })
+  const glow = new THREE.MeshBasicMaterial({ color: 0xff2010, toneMapped: false })
   const dot = new THREE.Mesh(new THREE.SphereGeometry(DOT, 8, 6), glow)
   dot.position.set(front + 0.0008, middle, 0)
   group.add(dot)

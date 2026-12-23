@@ -1,4 +1,5 @@
 import { RELOAD_SAMPLE_HITS } from '../audio/samples'
+import { FITS, PRESS } from './sidearm-accessories'
 import { HAMMERS } from './sidearm-hammer'
 import { LEVERS } from './sidearm-levers'
 import { RACKS, TAP } from './sidearm-slide'
@@ -8,7 +9,7 @@ import type { SidearmAction } from './sidearm-actions'
  * What a handgun sounds like in the hands, each sound at the instant its part stops: ids of `WeaponAudio.cue` (`mag_seat`, `slide_release`...), `weapon_holster` of the catalogue of
  * game-audio, and what lands on the ground (`casing_lands`, `magazine_lands`), which the host gives to `casing` and `thud` with the floor it knows.
  */
-export type SidearmSound = 'mag_release' | 'mag_out' | 'mag_insert' | 'mag_seat' | 'charging_handle_pull' | 'slide_release' | 'weapon_holster' | 'hammer_cock' | 'hammer_down' | 'casing_lands' | 'magazine_lands'
+export type SidearmSound = 'mag_release' | 'mag_out' | 'mag_insert' | 'mag_seat' | 'charging_handle_pull' | 'slide_release' | 'weapon_holster' | 'hammer_cock' | 'hammer_down' | 'attach' | 'light_click' | 'casing_lands' | 'magazine_lands'
 export type OnSidearmSound = (id: SidearmSound, detail: { /** The seconds until the part stops: a recording begins that much before its hit. */ readonly lead: number; /** Down speed of what lands, metres a second. */ readonly speed?: number }) => void
 type Cue = readonly [at: number, id: SidearmSound]
 
@@ -36,10 +37,9 @@ export const cuesOf = (at: SidearmMoments, put: HolsterMoments): Readonly<Record
     lower: [[LEVERS.to, 'hammer_down']],
     burst: [],
     single_shots: [],
-    // the rule that fits, takes off or turns on an accessory sounds it itself
-    fit: [],
-    remove: [],
-    press: [],
+    fit: [[FITS.home, 'attach']],
+    remove: [[FITS.end - FITS.home, 'attach']],
+    press: [[PRESS.clicks, 'light_click']],
   }
 }
 

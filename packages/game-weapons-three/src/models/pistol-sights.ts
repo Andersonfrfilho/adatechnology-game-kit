@@ -43,7 +43,8 @@ const notchedBlock = (kit: ModelKit, height: number): THREE_NS.BufferGeometry =>
 /** Builds both sights; returns them front first, as `ModelParts.sights` lists them. */
 export const buildIronSights = (kit: ModelKit, options: { readonly front: IronSightSeat; readonly rear: IronSightSeat; readonly look: IronSightLook }): THREE_NS.Mesh[] => {
   const { M, THREE } = kit
-  const { front, rear, look } = options
+  const { front, rear } = options
+  const look = kit.ironSights ?? options.look
   const { dot } = IRON_SIGHTS
   const rearSpec = { length: IRON_SIGHTS.rear.length, width: IRON_SIGHTS.rear.width, x: rear.x }
   const foot = sightFoot(kit, rear.parent, rear.support, rearSpec)

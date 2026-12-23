@@ -490,7 +490,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
           ? {
               bodyGun: (weapon: string) => {
                 const gun = options.bodyGuns!.shown
-                return gun?.tool.id === weapon ? { model: gun.tool.model, works: gun.works } : null
+                return gun?.tool.id === weapon ? { model: gun.tool.model, works: gun.works, fits: gun.kit !== null && !gun.tool.alone } : null
               },
               offBodyGun: (weapon: string) => {
                 const gun = options.bodyGuns!.shownOff
@@ -515,7 +515,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       })
       fx = created
       const camera = lent.camera as THREE_NS.Camera
-      const accessories = createAccessoryBench({ arsenal, host: lent, text: accessoryText })
+      const accessories = createAccessoryBench({ arsenal, host: lent, text: accessoryText, unsighted: () => Boolean(options.bodyGuns?.shownOff) })
       const bodyRay = createLaserRaycast(lent.THREE as typeof THREE_NS, lent.scene as THREE_NS.Scene, lent.camera as THREE_NS.Camera)
       options.bodyGuns?.lend({
         drawing: () => ({ catalogue: arsenal.attachments, raycast: bodyRay, ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(isLightBudget(lent.lights) ? { lights: lent.lights } : {}) }),

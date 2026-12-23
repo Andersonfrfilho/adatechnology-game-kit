@@ -116,6 +116,8 @@ export interface BuildWeaponModelOptions {
   readonly worn?: 'attached' | 'separate'
   /** The finish of a gun made in more than one (`finishesOf`); the default is the one the catalogue draws. */
   readonly finish?: WeaponFinish
+  /** Fibre-optic sights put on a handgun instead of its own: a red end on the post, green ones at the rear. */
+  readonly sights?: 'fiber'
 }
 
 /** The gallery model of a weapon (or of the brand weapon an archetype wears, see `ARCHETYPE_MODELS`), long axis along +x, rear at the origin; undefined for melee, throwables and what nothing drew. */
@@ -123,6 +125,8 @@ export function buildWeaponModelById(THREE: typeof THREE_NS, id: string, options
   const entry = MODEL_ENTRIES[ARCHETYPE_MODELS[id] ?? id]
   if (!entry) return undefined
   const kit = modelKit(THREE)
+  // the kit is shared: what one gun is given is not left on the next
+  kit.ironSights = options.sights
   const modelOptions: ModelOptions = { L: entry.length, B: entry.barrel, cal: entry.caliber, ...entry.options }
   if (id in ARCHETYPE_MODELS) delete modelOptions.chambers // a generic weapon holds the default six, not the brand's capacity
   const coat = options.finish && coatOf(id, options.finish)
