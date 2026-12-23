@@ -48,6 +48,7 @@ const VISIVEL = { cabecaGraus: 8, troncoGraus: 6, troncoCm: 3, bracoCm: 3 }
 const TRONCO_MAX = 10
 /** The crosshair that passes farther than this from the region (metres) aimed at nothing: the case says nothing of the blow. */
 const MIRA_MAX = 0.05
+const MIRA_ALTURA_MAX = 0.08
 /** The answer begins with the contact: at most this many frames (60 a second) after it. */
 const COMECA_MAX = 3
 
@@ -228,11 +229,39 @@ const fora = (regiao) => run((region) => {
   return [v[0] * m[0] + v[1] * m[1] + v[2] * m[2], v[0] * m[4] + v[1] * m[5] + v[2] * m[6]]
 }, regiao)
 /**
+ * In the third person the line of the crosshair runs 0.9 m to the player's side (`THIRD_PERSON_DEFAULTS.side`): no turn puts it on somebody nearer than that. The player faces the body and sets the
+ * height: the front to the body, the crosshair at the height of the region. Answers how far it passes over or under it (metres). @param {Regiao} regiao
+ */
+const mirarDeFrente = async (regiao) => {
+  await passo()
+  let miss = Infinity
+  for (let turn = 0; turn < 25; turn++) {
+    const now = await run((region) => {
+      const w = /** @type {any} */ (window)
+      const p = w.__aceite.pointOf(region)
+      const me = w.__testRoom.playerPosition
+      const m = w.__aceite.cameraNow()
+      const view = w.__testRoom.camera.rotation.clone().reorder('YXZ')
+      const want = Math.atan2(me[0] - p[0], me[2] - p[2])
+      const v = [p[0] - m[12], p[1] - m[13], p[2] - m[14]]
+      return { yaw: Math.atan2(Math.sin(want - view.y), Math.cos(want - view.y)), pitch: view.x, up: v[0] * m[4] + v[1] * m[5] + v[2] * m[6], far: -(v[0] * m[8] + v[1] * m[9] + v[2] * m[10]) }
+    }, regiao)
+    miss = Math.abs(now.up)
+    if (miss < 0.01 && Math.abs(now.yaw) < 0.01) break
+    // the boom goes round the player as it tilts: so the angle seen from the camera is short of it, and it is read again
+    const tilt = Math.max(-0.1, Math.min(0.1, (now.up / Math.max(1, now.far)) * 1.5))
+    await virar(Math.max(-0.35, Math.min(0.35, now.yaw)), Math.max(VISTA[0] - now.pitch, Math.min(VISTA[1] - now.pitch, tilt)))
+    await idle(1)
+  }
+  return Math.round(miss * 1000) / 1000
+}
+/**
  * The crosshair of the camera that draws put on the region, by the mouse. The angles are worked out first (Newton: the shoulder camera goes round the player as it turns), the view is left some degrees off
  * them, a step back and forth gives the view back to the body's own eyes (a view a script placed stays where it was put and may hide the body: `eye-placement.ts`), and the mouse does the rest.
- * Answers how far the crosshair passes from the point (metres). @param {Regiao} regiao
+ * Answers how far the crosshair passes from the point (metres). @param {Regiao} regiao @param {'1a' | '3a'} camera
  */
-const mirar = async (regiao) => {
+const mirar = async (regiao, camera) => {
+  if (camera === '3a') return mirarDeFrente(regiao)
   const slopes = await run(([region, low, high]) => {
     const w = /** @type {any} */ (window)
     const room = w.__testRoom
@@ -347,11 +376,11 @@ const jogar = async (c) => {
       return who
     }, [atual, c.distancia])
     await idle(3)
-    mira = await mirar(c.regiao)
+    mira = await mirar(c.regiao, c.camera)
   } else {
     await stand(c.distancia, c.regiao)
     await idle(3)
-    mira = await mirar(c.regiao)
+    mira = await mirar(c.regiao, c.camera)
   }
   if (c.desvio) {
     await virar((c.desvio * Math.PI) / 180, 0)
@@ -490,7 +519,7 @@ try {
       const r = await jogar(c)
       const veredito = julgar(r)
       const falhas = Object.entries(veredito).filter(([, value]) => value && !value.ok).map(([key]) => key)
-      const estado = !c.ligado ? 'AINDA NAO LIGADO' : r.miraPassaA > MIRA_MAX || !r.corpoDesenhado ? 'NAO VALE (roteiro)' : falhas.length === 0 ? 'PASSOU' : 'FALHOU'
+      const estado = !c.ligado ? 'AINDA NAO LIGADO' : r.miraPassaA > (r.camera === '3a' ? MIRA_ALTURA_MAX : MIRA_MAX) || !r.corpoDesenhado ? 'NAO VALE (roteiro)' : falhas.length === 0 ? 'PASSOU' : 'FALHOU'
       resultados.push({ ...r, estado, falhas, veredito })
       console.log(`aceite-golpes: ${estado} ${r.caso} ${falhas.join(',')} (${((Date.now() - from) / 1000).toFixed(0)} s)`)
     } catch (error) {
