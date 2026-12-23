@@ -31,6 +31,7 @@ describe('a punch aimed low takes the body down', () => {
     const pelvisY = (): number => avatar().drawn.position[avatar().skeleton.index.get('pelvis')! * 3 + 1]!
     const wrong: string[] = []
     const standing = { jab: 0, punch_right: 0, hook: 0, uppercut: 0 }
+    // on both bodies before anything is held to it: a punch thrown soon after another starts already part of the way down
     for (const id of ['average_f', 'tall_m']) {
       expect(play.cast(id, 'untrained')).toBe(true)
       for (const each of [strike, 'punch_right'] as const) {
@@ -43,6 +44,9 @@ describe('a punch aimed low takes the body down', () => {
           last = pelvisY()
         })
       }
+    }
+    for (const id of ['average_f', 'tall_m']) {
+      expect(play.cast(id, 'untrained')).toBe(true)
       for (const region of LOW) {
         rested(id)
         standAt(id, 0.68, placeOf(id, region))
