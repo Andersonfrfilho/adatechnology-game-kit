@@ -36,3 +36,35 @@ describe('a body turned in the air', () => {
     expect(at(out, 'head')[1]).toBeGreaterThan(0)
   })
 })
+
+describe('a lying pose turned to the heading of a body', () => {
+  const lying = sk.createMixablePose(skeleton)
+  sk.tumblePose(skeleton, standing, -Math.PI / 2, 0, 0.2, lying)
+  /** `lying` turned by `yaw` about the vertical. */
+  const headed = (yaw: number): sk.MixablePose => {
+    const out = sk.createMixablePose(skeleton)
+    const c = Math.cos(yaw)
+    const s = Math.sin(yaw)
+    for (let i = 0; i < skeleton.count; i++) {
+      const [x, y, z] = [0, 1, 2].map((k) => lying.position[i * 3 + k]!) as [number, number, number]
+      out.position.set([c * x + s * z, y, c * z - s * x], i * 3)
+      const [qx, qy, qz, qw] = [0, 1, 2, 3].map((k) => lying.orientation[i * 4 + k]!) as [number, number, number, number]
+      const cy = Math.cos(yaw / 2)
+      const sy = Math.sin(yaw / 2)
+      out.orientation.set([cy * qx + sy * qz, cy * qy + sy * qw, cy * qz - sy * qx, cy * qw - sy * qy], i * 4)
+    }
+    out.angles.set(lying.angles)
+    out.low = lying.low
+    return out
+  }
+
+  it.each([0, 1, 2.5, -3])('a quarter turn of tilt is all that is left from standing, from a pose headed %f rad away', (yaw) => {
+    const from = headed(yaw)
+    expect(sk.tiltBetween(standing, from)).toBeCloseTo(Math.PI / 2, 6)
+    const out = sk.createMixablePose(skeleton)
+    sk.facePose(skeleton, from, standing, out)
+    for (let i = 0; i < skeleton.count; i++) {
+      for (let k = 0; k < 3; k++) expect(out.position[i * 3 + k]!).toBeCloseTo(lying.position[i * 3 + k]!, 6)
+    }
+  })
+})

@@ -115,6 +115,39 @@ export const liftPose = (pose: MixablePose, height: number): void => {
   pose.low += lift
 }
 
+/** The cosine and sine parts of half the turn about the vertical that brings `b`'s pelvis nearest to `a`'s, into `HEADING`; their length is the cosine of half the tilt left. */
+const HEADING = new Float64Array(2)
+const headingBetween = (a: MixablePose, b: MixablePose): void => {
+  const p = a.orientation
+  const q = b.orientation
+  HEADING[0] = p[0]! * q[0]! + p[1]! * q[1]! + p[2]! * q[2]! + p[3]! * q[3]!
+  // `p` against (0, 1, 0, 0) times `q`
+  HEADING[1] = p[0]! * q[2]! + p[1]! * q[3]! - p[2]! * q[0]! - p[3]! * q[1]!
+}
+
+/** Radians the pelvis of `a` has to tip over to be as `b`'s is, whatever way either faces: a turn about the vertical is not a fall. */
+export const tiltBetween = (a: MixablePose, b: MixablePose): number => {
+  headingBetween(a, b)
+  return 2 * Math.acos(Math.min(1, Math.hypot(HEADING[0]!, HEADING[1]!)))
+}
+
+/** `out` the pose `from` turned about the vertical to the heading nearest to `to`'s, its pelvis over the same point of the floor as `to`'s: what is left between the two is a tilt. `out` is not `from`. */
+export const facePose = (skeleton: Skeleton, from: MixablePose, to: MixablePose, out: MixablePose): void => {
+  const { posed } = scratchOf(skeleton)
+  posed.position.set(from.position)
+  posed.orientation.set(from.orientation)
+  headingBetween(to, from)
+  const length = Math.hypot(HEADING[0]!, HEADING[1]!)
+  // upside down to each other no heading is nearer: it keeps its own
+  const cos = length > 1e-9 ? HEADING[0]! / length : 1
+  const sin = length > 1e-9 ? HEADING[1]! / length : 0
+  turnBody(posed, skeleton.count, 0, sin, 0, cos, to.position[0]!, from.position[1]!, to.position[2]!)
+  out.position.set(posed.position)
+  out.orientation.set(posed.orientation)
+  out.angles.set(from.angles)
+  out.low = from.low
+}
+
 /**
  * `out` the body of `from` in the air: turned as a whole about its pelvis by `pitch` (about its own left-right axis) and then `roll` (about its front-back axis), radians, with the pelvis
  * `height` metres over the floor, or as high as keeps its lowest point on it. No allocation after a skeleton's first call; `out` is not `from`.

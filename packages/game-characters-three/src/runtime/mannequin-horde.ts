@@ -262,12 +262,6 @@ const secondsToLand = (y: number, vy: number): number => {
  */
 const LIMP_UNFOLD = 0.3
 const LIMP_ROLL = 0.2
-/** The turn (radians) between the pelvises of two poses. */
-const turnBetween = (a: pure.MixablePose, b: pure.MixablePose): number => {
-  const p = a.orientation
-  const q = b.orientation
-  return 2 * Math.acos(Math.min(1, Math.abs(p[0]! * q[0]! + p[1]! * q[1]! + p[2]! * q[2]! + p[3]! * q[3]!)))
-}
 
 /**
  * The second of `fall` a corpse begins at, by how it died (`Corpse.balance`): on its feet, off balance; already down, as far into the fall as it was; from a flight, lying. A dead body never
@@ -380,7 +374,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     readonly pace: number
     /** The second of its fall it began at (`corpseStartOf`). */
     readonly start: number
-    /** The lying pose a body that died getting up goes limp to (`restOf`), or null: it falls by its clip. */
+    /** The lying pose a body that died getting up goes limp to (`restOf`, turned to its heading), or null: it falls by its clip. */
     readonly rest: pure.MixablePose | null
     readonly from: pure.MixablePose | null
     readonly mixed: pure.MixablePose | null
@@ -687,13 +681,13 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     if (up < -Math.SQRT1_2 && kind.prone) return kind.prone
     const left = lying(FALL_SIDE.left)
     const right = lying(FALL_SIDE.right)
-    return turnBetween(pose, left) <= turnBetween(pose, right) ? left : right
+    return pure.tiltBetween(pose, left) <= pure.tiltBetween(pose, right) ? left : right
   }
   /** `out` the body of `was` gone limp for `seconds` on its way to `rest`; true once it lies there. */
   const goLimp = (skeleton: pure.Skeleton, was: pure.MixablePose, rest: pure.MixablePose, seconds: number, out: pure.MixablePose): boolean => {
     const drop = Math.sqrt((2 * was.position[1]!) / CROWD_DEFAULTS.numbers.gravity)
     if (seconds >= drop + LIMP_UNFOLD) return true
-    const wait = LIMP_ROLL * Math.min(1, turnBetween(was, rest) / (Math.PI / 2))
+    const wait = LIMP_ROLL * Math.min(1, pure.tiltBetween(was, rest) / (Math.PI / 2))
     const u = Math.max(0, (seconds - wait) / (drop + LIMP_UNFOLD - wait))
     const unfolded = u * u * (3 - 2 * u)
     pure.mixPoses(skeleton, was, rest, unfolded, out, unfolded, Math.min(1, (seconds / drop) ** 2))
@@ -716,6 +710,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     gpu.remove(held.body)
     if (held.from) spare.push(held.from)
     if (held.mixed) spare.push(held.mixed)
+    if (held.rest) spare.push(held.rest)
     corpseBodies.delete(id)
   }
 
@@ -871,7 +866,10 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
             copyPose(rising, was)
             mix = takePose(kind.skeleton)
           }
-          held = { body, kind: k, seen: frameNo, side: n, pace: 1 + CORPSE_PACE_SPREAD * (2 * unit(corpseIdentityOf(data), 0, SALT.PACE) - 1), start: corpseStartOf(fallOf(kind, n), data), rest: rising && restOf(kind, rising), from: was, mixed: mix, last: null, x: data.x, z: data.z }
+          // it falls the way it faces: the lying pose turned to its heading, or it would spin on the floor to the clip's
+          const rest = rising && takePose(kind.skeleton)
+          if (rest) pure.facePose(kind.skeleton, restOf(kind, rising), rising, rest)
+          held = { body, kind: k, seen: frameNo, side: n, pace: 1 + CORPSE_PACE_SPREAD * (2 * unit(corpseIdentityOf(data), 0, SALT.PACE) - 1), start: corpseStartOf(fallOf(kind, n), data), rest, from: was, mixed: mix, last: null, x: data.x, z: data.z }
           corpseBodies.set(entry.id, held)
         } else held.seen = frameNo
         drawn++

@@ -18,8 +18,8 @@ const FRAME: HordeFrame = { camera: { x: 0, z: 40 }, viewYaw: 0, target: null }
 const AWAY: HordeFrame = { ...FRAME, viewYaw: Math.PI }
 /** What a body lying on the floor may still come up by (m): the give of the clips' own placing on it. */
 const LYING_GIVE = 0.02
-/** What the pelvis may come up by while a body rolls over on the floor (m): from its flat to its edge, half its breadth less half its depth. */
-const ROLL_GIVE = 0.08
+/** What the pelvis may come up by while a body rolls over on the floor (m): from its flat over its edge. */
+const ROLL_GIVE = 0.05
 
 const skeleton = playerSkeletonOf({ sex: LOOK.sex, stature: LOOK.stature, build: LOOK.build })
 const PELVIS = skeleton.index.get('pelvis')! * 3 + 1
@@ -79,7 +79,7 @@ describe('the horde: a body that dies already down stays down', () => {
     for (const { died, after } of deaths) expect(Math.max(...after) - died, `pelvis at ${died.toFixed(2)} m`).toBeLessThan(LYING_GIVE)
   })
 
-  it.each([0.1, 0.25, 0.35, 0.5, 0.7, 0.9])('getting up, %f of the way: it goes limp from there, does not come up first, and ends on the floor', async (share) => {
+  it.each([0.1, 0.15, 0.25, 0.35, 0.5, 0.6, 0.7, 0.9])('getting up, %f of the way: it goes limp from there, does not come up first, and ends on the floor', async (share) => {
     const at = share * BALANCE_DEFAULTS.getUpSeconds
     // the first body that far into its rise: the others are lying or a little before it
     const deaths = await killDown((crowd) => indexesOf(crowd).some((i) => crowd.store.balance[i] === BALANCE.GETTING_UP && crowd.store.balanceTimer[i]! >= at))
