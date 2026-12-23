@@ -1008,6 +1008,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         stoop?.drop()
         stride.drop()
         fight.step(dt, false)
+        // a blow that was on its way when the body fell is not drawn when it is up, nor is its arm carried into the next one
+        landedNow = null
+        arms.reset()
         pure.poseSkeleton(skeleton, pose, posed, false)
         pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, laid.animation, laid.t, posed)
         const at = pelvis * 3
