@@ -323,7 +323,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           }
           // no room behind to step back to: the kick is short, the trunk stays out
           landed = !landing
-          keepOut(pose, stand, at)
+          if (landing) keepOut(pose, stand, at)
           const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
           lastPose.set(pose)
           // what is between the skins, wherever the foot is

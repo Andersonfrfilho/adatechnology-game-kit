@@ -486,8 +486,24 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   const kickStood = new Float64Array(6)
   const readStriking = (): void => carriedPointOf(skeleton, posed, striking.ball, place)
   const contactAt = (c: number): number => struckAt[balls.indexOf(striking) * 3 + c]!
+  /** How much higher than its place the body stands on its standing foot: the foot that kicks is the lower of the two, under the floor. */
+  const raised = (): number => posed.position[sToes * 3 + 1]! - foot[4]!
+  // over its own ball: a body raised by its other foot does not bend the standing leg back to the height it had
   const readStandingAnkle = (): void => {
     for (let c = 0; c < 3; c++) place[c] = posed.position[sAnkle * 3 + c]!
+    place[1] = place[1]! - raised()
+  }
+  const readStrikingRaised = (): void => {
+    readStriking()
+    place[1] = place[1]! - raised()
+  }
+  /** Brings the foot that kicks back over the floor. */
+  const offFloor = (pose: Float64Array, stand: boolean | 'airborne'): void => {
+    poseSkeleton(skeleton, pose, posed, stand)
+    const under = raised()
+    if (under <= STANDS) return
+    readStrikingRaised()
+    bring(pose, stand, KICKING, n - 1, readStrikingRaised, place[0]!, place[1]! + under, place[2]!, CLOSE_PASSES, false)
   }
 
   return {
@@ -582,9 +598,11 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       gap = config.avoidGap + (follow ? 0 : config.fallGap * smooth(Math.min(1, (1 - weight) * FALL_ROOM_BY)))
       // where the pose has the standing foot: the posture of the contact is found standing there, the foot turned as the clip has it then
       poseSkeleton(skeleton, pose, posed, stand)
+      // the clip's own foot low over the floor by the contact may be what the body is stood on: the standing one goes down to where it is at the contact, by the weight
+      const over = stand === true ? weight * Math.max(0, posed.position[sToes * 3 + 1]! - clipStood[4]!) : 0
       for (let c = 0; c < 3; c++) {
-        foot[c] = posed.position[sAnkle * 3 + c]!
-        foot[3 + c] = posed.position[sToes * 3 + c]!
+        foot[c] = posed.position[sAnkle * 3 + c]! - (c === 1 ? over : 0)
+        foot[3 + c] = posed.position[sToes * 3 + c]! - (c === 1 ? over : 0)
         stood[c] = clipStood[c]! + foot[3 + c]! - clipStood[3 + c]!
         stood[3 + c] = foot[3 + c]!
       }
@@ -621,6 +639,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
         readStriking()
         bring(pose, stand, KICKING, n - 1, readStriking, place[0]! + ex * by, place[1]! + ey * by, place[2]! + ez * by, CLOSE_PASSES, false)
       }
+      if (weight > 0) offFloor(pose, stand)
       // the blow landed, the foot is held by nothing: the leg goes round a body that falls over it
       if (other) stayOut(pose, stand, follow ? weight * smooth(Math.max(0, left)) : 0)
       return off

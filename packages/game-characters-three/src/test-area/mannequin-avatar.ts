@@ -245,6 +245,9 @@ export type StrikeAimSource = (id: string, hand: 'L' | 'R') => StrikeAim | null
 /** The aimed strike playing: its id, its hand, how much of the way to the aim the fist is taken (0 the clip, 1 on the aim: at the contact), and how far the knuckles stopped from where they were asked to go this frame (metres: past the arm's reach, or a joint's range). */
 export type AimedStrike = { readonly id: string; readonly hand: 'L' | 'R'; readonly weight: number; readonly shortBy: number }
 
+/** A body out of the way of who falls by it goes this fast at the most (metres a second), and is back in its place in about this long (seconds). */
+const PUSHED_SPEED = 5
+const PUSHED_BACK = 0.12
 /**
  * How much of the way from its clip to the aim a strike's fist is taken `time` seconds into it (`contact` and `end` from its start): rising from the set-up to 1 at the contact, easing back to
  * 0 over the recovery, so the clip's timing and its arc stay and only the place the knuckles land moves.
@@ -915,13 +918,29 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     // a kick glides the body to its target: the foot it stands on is laid after it
     if (kicks) {
       layFeet(stand, dt)
-      const { position, rotation } = mannequin.root
-      if (aim?.point.clear && fight.timeline && fight.strike === aim.id && aim.point.clear(pose, stand, { x: position.x, y: position.y, z: position.z, yaw: rotation.y })) layFeet(stand, 0)
+      keepOffFallen(stand, dt)
     }
     drawnYaw = mannequin.root.rotation.y
   }
   /** The seconds to the contact of the blow playing on its own clock (a punch that waits for the body to go down takes longer), negative after it. */
   const contactInOf = (timeline: NonNullable<Fight['timeline']>): number => (timeline.times.contact - timeline.times.start - timeline.time) / (stoop?.active ? stoop.rate : 1)
+  /** How far the body is off its place to be out of who it kicked (its own frame), going there and back without a jump: past the blow too. */
+  const pushed = { x: 0, z: 0 }
+  const keepOffFallen = (stand: boolean | 'airborne', dt: number): void => {
+    const x = pose[0]!, z = pose[2]!
+    const stays = Math.exp(-dt / PUSHED_BACK)
+    pose[0] = x + pushed.x * stays
+    pose[2] = z + pushed.z * stays
+    const { position, rotation } = mannequin.root
+    if (aim?.point.clear && fight.timeline && fight.strike === aim.id) aim.point.clear(pose, stand, { x: position.x, y: position.y, z: position.z, yaw: rotation.y })
+    const dx = pose[0]! - x - pushed.x, dz = pose[2]! - z - pushed.z
+    const share = Math.min(1, (PUSHED_SPEED * dt) / Math.max(1e-9, Math.hypot(dx, dz)))
+    pushed.x += dx * share
+    pushed.z += dz * share
+    pose[0] = x + pushed.x
+    pose[2] = z + pushed.z
+    if (Math.hypot(pushed.x, pushed.z) > 1e-4) layFeet(stand, 0)
+  }
   const layFeet = (stand: boolean | 'airborne', dt: number): void => {
     if (stand === 'airborne') return
     const { x, z } = mannequin.root.position

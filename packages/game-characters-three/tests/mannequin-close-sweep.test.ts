@@ -76,10 +76,13 @@ const sweep = (id: string) => {
   let far = 0
   /** The most the hips go over the floor in a frame, to a little past the end of the blow. */
   let hop = 0
+  let hopAt = ''
   let hips = kicks.jointAt('pelvis')
   const readHop = (): void => {
     const now = kicks.jointAt('pelvis')
-    hop = Math.max(hop, Math.hypot(now[0] - hips[0], now[2] - hips[2]))
+    const went = Math.hypot(now[0] - hips[0], now[2] - hips[2])
+    if (went > hop) hopAt = `${avatar().fight.state} t${(avatar().fight.timeline?.time ?? 0).toFixed(2)}`
+    hop = Math.max(hop, went)
     hips = now
   }
   for (let i = 0; i < 200 && avatar().fight.started === started && avatar().fight.state === 'strike'; i++) {
@@ -105,8 +108,8 @@ const sweep = (id: string) => {
     frames(1)
     readHop()
   }
-  const row = `${thrown}: antes ${told(before)}, contato ${told(contact)}, depois ${told(after)}${rising.depth > 0 ? ` (levantando ${told(rising)})` : ''}, pe de apoio ${cm(slid)} cm, quadril ${cm(hop)} cm/quadro, a ${cm(far)} do lugar dele${felled ? ', caiu' : ''}`
-  return { thrown, before, contact, after, slid, felled, row, hit: play.fight.contacts > contacts }
+  const row = `${thrown}: antes ${told(before)}, contato ${told(contact)}, depois ${told(after)}${rising.depth > 0 ? ` (levantando ${told(rising)})` : ''}, pe de apoio ${cm(slid)} cm, quadril ${cm(hop)} cm/quadro (${hopAt}), a ${cm(far)} do lugar dele${felled ? ', caiu' : ''}`
+  return { thrown, far, hop, before, contact, after, slid, felled, row, hit: play.fight.contacts > contacts }
 }
 
 describe('the sweep does not go through who it is thrown at', () => {
@@ -167,6 +170,8 @@ describe('the sweep does not go through who it is thrown at', () => {
       bench.rested(id)
       bench.standAt(id, 0.9, bench.placeOf(id, 'shinL'))
       frames(20)
+      // knocked out by it: it lies for long enough for the player, carried to its side, to be at rest
+      play.fightVitals(id)!.state.health = 1
       expect(play.kick('sweep')).toBe(true)
       frames(150, () => play.npcOf(id)!.kick.down === 'lie')
       expect(play.npcOf(id)!.kick.down).toBe('lie')
@@ -179,11 +184,16 @@ describe('the sweep does not go through who it is thrown at', () => {
       room.look([x + side[0] * away, 1.6, z + side[1] * away], [x, y, z])
       frames(SETTLED)
       expect(play.npcOf(id)!.kick.down).toBe('lie')
+      const taken = (): number => play.fight.groundKicks.landed + play.fight.groundKicks.unconscious
+      const landed = taken()
       const shot = sweep(id)
       room.setCameraMode('first')
       const row = `${id} ${view} deitado ${away} m ${shot.row}; ${JSON.stringify(play.fight.groundKicks.last)}`
       console.log(row)
       expect.soft(shot.thrown, row).toMatch(/^kick_(low|stomp)_/)
+      // it met the body still lying: with none there the rest says nothing
+      expect.soft(taken(), row).toBe(landed + 1)
+      expect.soft(shot.far, row).toBeGreaterThan(0)
       expect.soft(shot.contact.depth, row).toBeLessThanOrEqual(AT_CONTACT)
       expect.soft(Math.max(shot.before.depth, shot.after.depth), row).toBeLessThanOrEqual(ON_THE_WAY)
       expect.soft(shot.slid, row).toBeLessThanOrEqual(STANDS)
