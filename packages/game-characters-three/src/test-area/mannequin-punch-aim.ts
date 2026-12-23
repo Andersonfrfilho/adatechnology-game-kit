@@ -51,8 +51,8 @@ export type PunchLock<B extends Standing> = {
   readonly front: number
 }
 
-/** The same punch with the body going down for it: at the region under the aim itself. */
-export const stoopedLockOf = <B extends Standing>(lock: PunchLock<B>, region: pure.AimRegion): PunchLock<B> => ({ ...lock, region, answer: pure.punchAnswerOf(region), zone: punchZoneOf(region), inReach: true })
+/** The same punch with the body going down for it: at the region under the aim itself; on a body on the floor, at the bare one it gets to, which the screen then marks (never a mark the fist does not go to). */
+export const stoopedLockOf = <B extends Standing>(lock: PunchLock<B>, region: pure.AimRegion): PunchLock<B> => ({ ...lock, region, answer: pure.punchAnswerOf(region), zone: punchZoneOf(region), inReach: true, marked: lock.lying ? region : lock.marked })
 
 /** What the aim is on: the body and the region of it under the line, and where the line meets it (`direct`) or comes nearest. The mark on the screen shows it and a punch goes to it: one choice, made once. */
 export type AimMark<B extends Standing> = { readonly body: B; readonly region: pure.AimRegion; readonly direct: boolean; readonly point: readonly [number, number, number] }

@@ -128,6 +128,10 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `groundKickRegionOf(eye, look, points)` the one under the look, `groundKickAimOf(kind, region, top, way)` where the foot goes (the stomp on the top, the low kick on the near side: it stops
   on the body, never in it), and `layGroundKickReaction(skeleton, pose, region, side, groundKickReactionWeightOf(t))` the body curling up (the ribs) or turning its head away (the head).
   Tests: `tests/ground-kick.test.ts`.
+- Punches at a body on the floor (`skeleton/ground-punch.ts`, owner 2026-12-23: "o soco vai sempre na virilha"): `createGroundPunchAim()` lists the regions a fist finds bare as the body lies (not
+  under an arm, another part or the floor), the nearest to the aim first; a look that passes over the body comes down in front of the feet. The host throws at the first one the fist gets to.
+  `createStrikeTouch()` (`skeleton/strike-touch.ts`) says which part of a body the closed fist (`fistPointsOf`) is on: a blow stopped short of its point, on a hand or a forearm, still counts.
+  Tests: `tests/ground-punch.test.ts`.
 - The step a body takes with a blow so that it lands (`skeleton/strike-step.ts`; owner, 2026-12-22: with somebody in reach a blow always lands). It knows no fist, kick, weapon or room: the reach comes in
   as a number. `strikeStepOf(from, reach, target)` is how far the shoulder or the hip still has to go; `createStrikeStep` shares that out up to the contact, read again every frame, never past `STRIKE_STEP.max`
   (0.6 m); `createStepFeet` keeps each foot where it stands until it steps, one at a time, and lowers the pelvis for the open legs. The caller moves the body by its own rules and tells what stopped it.

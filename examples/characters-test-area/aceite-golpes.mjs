@@ -337,6 +337,41 @@ const mirar = async (regiao, camera) => {
   }
   return Math.round(miss * 1000) / 1000
 }
+/**
+ * The same at a body on the floor, in both views, quick (it lies there `FALL_LIE` = 1.2 s): the player faces the region and looks down until the line the punch reads (`aimLookOf`: in the first person the look;
+ * in the third, from the eye to where the crosshair comes down, brought to the player's front) passes through it. Answers how far from the region it passes (metres).
+ * @param {Regiao} regiao @param {'1a' | '3a'} camera
+ */
+const mirarNoChao = async (regiao, camera) => {
+  await passo()
+  let miss = Infinity
+  for (let turn = 0; turn < 12; turn++) {
+    const now = await run(([region, third]) => {
+      const w = /** @type {any} */ (window)
+      const p = w.__aceite.pointOf(region)
+      const eye = w.__testRoom.camera.position.toArray()
+      const view = w.__testRoom.camera.rotation.clone().reorder('YXZ')
+      const far = Math.hypot(p[0] - eye[0], p[2] - eye[2]) || 1
+      let seen = view.x
+      if (third) {
+        const m = w.__aceite.cameraNow()
+        const from = [m[12], m[13], m[14]], along = [-m[8], -m[9], -m[10]]
+        // 200 m, as `ModuleHost.aimTarget` goes where the ray meets nothing
+        const reach = w.__testRoom.world.raycast(from, along, 200)?.distance ?? 200
+        const at = from.map((value, k) => value + along[k] * reach)
+        const ahead = -(at[0] - eye[0]) * Math.sin(view.y) - (at[2] - eye[2]) * Math.cos(view.y)
+        if (ahead >= 0.2) seen = Math.atan2(at[1] - eye[1], ahead)
+      }
+      const yaw = Math.atan2(eye[0] - p[0], eye[2] - p[2]) - view.y
+      return { yaw: Math.atan2(Math.sin(yaw), Math.cos(yaw)), pitch: Math.atan2(p[1] - eye[1], far) - seen, at: view.x, off: Math.hypot(far, p[1] - eye[1]) }
+    }, [regiao, camera === '3a'])
+    miss = Math.hypot(now.yaw, now.pitch) * now.off
+    if (miss < 0.02) break
+    await virar(now.yaw, Math.max(VISTA[0] - now.at, Math.min(VISTA[1] - now.at, now.pitch)))
+    await idle(1)
+  }
+  return Math.round(miss * 1000) / 1000
+}
 /** The body quiet again: what the last case did to it is over. @param {number} distance @param {Regiao} regiao */
 const sossegar = async (distance, regiao) => {
   let quiet = 0
@@ -391,25 +426,21 @@ const jogar = async (c) => {
       await run(() => /** @type {any} */ (window).__mannequin.play.setKickRoll(() => 0.99))
       await tab.keyboard.press('KeyJ')
       let down = null
-      for (let k = 0; k < 40 && down !== 'lie'; k++) {
-        await idle(6)
+      // frame by frame: every one it has lain is one less to aim and punch in
+      for (let k = 0; k < 240 && down !== 'lie'; k++) {
+        await idle(1)
         down = await run((who) => /** @type {any} */ (window).__mannequin.play.npcOf(who)?.kick.down, atual)
       }
       if (down === 'lie') break
     }
-    await run(([who, d]) => {
+    await run(([region, d]) => {
       const w = /** @type {any} */ (window)
       const p = w.__aceite.pointOf('peito')
       const me = w.__testRoom.playerPosition
       const l = Math.hypot(me[0] - p[0], me[2] - p[2]) || 1
-      w.__testRoom.look([p[0] + ((me[0] - p[0]) / l) * d, w.__mannequin.play.avatar.eye().y, p[2] + ((me[2] - p[2]) / l) * d], p)
-      return who
-    }, [atual, c.distancia])
-    await idle(3)
-    await mirar(c.regiao, c.camera)
-    // the neck and the eye settle after the mouse stops: aimed again at rest
-    await idle(10)
-    mira = await mirar(c.regiao, c.camera)
+      w.__testRoom.look([p[0] + ((me[0] - p[0]) / l) * d, w.__mannequin.play.avatar.eye().y, p[2] + ((me[2] - p[2]) / l) * d], w.__aceite.pointOf(region))
+    }, [c.regiao, c.distancia])
+    mira = await mirarNoChao(c.regiao, c.camera)
   } else {
     await stand(c.distancia, c.regiao)
     await idle(3)

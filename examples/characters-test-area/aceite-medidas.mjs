@@ -245,22 +245,38 @@ export function installMeasures({ target }) {
    */
   const pointOf = (region) => {
     const p = insideOf(region)
+    // on the floor a level line crosses the legs before the trunk, and the eye is over the body: the skin on top of the region
+    if (lying()) {
+      const { far: under } = hitBy([p[0], p[1] + 1, p[2]], [0, -1, 0])
+      return under < 1 ? [p[0], p[1] + 1 - under, p[2]] : p
+    }
     const me = room.playerPosition
     const l = Math.hypot(me[0] - p[0], me[2] - p[2]) || 1
     const way = [(me[0] - p[0]) / l, 0, (me[2] - p[2]) / l]
     const { far } = hitBy([p[0] + way[0], p[1], p[2] + way[2]], [-way[0], 0, -way[2]])
     return region === 'cabeca' || !(far < 1) ? p : [p[0] + way[0] * (1 - far), p[1], p[2] + way[2] * (1 - far)]
   }
-  /** The middle of a region, by its joints (world). @param {string} region */
+  /** The body is down: it falls, lies or gets up. */
+  const lying = () => (play.npcOf(who)?.kick.down ?? null) !== null
+  /** The middle of a region, by its joints (world): up is the body's own, along its trunk and its shin, once it is down. @param {string} region */
   const insideOf = (region) => {
     const at = (/** @type {string} */ joint) => placeOf(nodeOf(joint)).p
     const between = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a.map((value, k) => (value + b[k]) / 2)
-    if (region === 'cabeca') return at('head').map((value, k) => value + (k === 1 ? 0.05 : 0))
-    if (region === 'peito') return between(at('shoulderL'), at('shoulderR')).map((value, k) => value - (k === 1 ? 0.1 : 0))
-    if (region === 'barriga') return at('lumbar').map((value, k) => value + (k === 1 ? 0.06 : 0))
+    const along = (/** @type {string} */ low, /** @type {string} */ high) => {
+      if (!lying()) return [0, 1, 0]
+      const from = at(low)
+      const way = at(high).map((value, k) => value - from[k])
+      const long = Math.hypot(...way) || 1
+      return way.map((value) => value / long)
+    }
+    const raised = (/** @type {number[]} */ p, /** @type {number[]} */ up, /** @type {number} */ by) => p.map((value, k) => value + up[k] * by)
+    const trunk = along('lumbar', 'neck')
+    if (region === 'cabeca') return raised(at('head'), along('neck', 'head'), 0.05)
+    if (region === 'peito') return raised(between(at('shoulderL'), at('shoulderR')), trunk, -0.1)
+    if (region === 'barriga') return raised(at('lumbar'), trunk, 0.06)
     if (region === 'quadril') return at('pelvis')
     if (region === 'coxa') return between(at('hipL'), at('kneeL'))
-    return at('kneeL').map((value, k) => value - (k === 1 ? 0.12 : 0))
+    return raised(at('kneeL'), along('ankleL', 'kneeL'), -0.12)
   }
   const heights = () => ({ quadril: placeOf(play.avatar.mannequin.nodes.get('pelvis')).p[1], cabeca: placeOf(play.avatar.mannequin.nodes.get('head')).p[1] })
 
