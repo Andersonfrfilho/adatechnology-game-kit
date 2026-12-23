@@ -48,6 +48,8 @@ import { physicsOption } from './setup-physics'
  * `standingAbove`): only `destruction/fracture` changed, as many objects.
  * Recorded again when the intact parts of a house came to be children of a few static compounds, not a body each (`EngineStatics`): the debris of the three
  * `destruction/*` scenes meets other bodies in another order and lands elsewhere by a few bits; as many objects, the houses unchanged.
+ * Recorded again when a contact on a rounded corner came to be taken on the rounding, a flat one on the seam of two ground tiles to keep its face, and the parts that are round
+ * to roll about their foot (game-physics-jolt): only the three `destruction/*` scenes, the poses of what broke loose and the particles drawn with it; as many objects.
  */
 const FIXTURE = join(process.cwd(), 'tests/fixtures/exact-floorplan.json')
 

@@ -6,7 +6,7 @@ import type { BodyId } from '@adatechnology/game-physics'
 import { POINTS_PER_BODY } from './constants'
 import type { Jolt } from './constants'
 import type { BodyEntry } from './entries'
-import { facesOnRounding, resultLayout } from './rounded-face'
+import { facesOnRounding, resultLayout, VERTICES } from './rounded-face'
 import { seamContactDropped } from './seam'
 import { rotated, vec3At } from './vec3'
 import { recordWatched } from './watched-contacts'
@@ -102,6 +102,25 @@ const recordPoints = (w: JoltWorldHost, key: number, m: JoltNS.ContactManifold, 
 const recordFoot = (w: JoltWorldHost, key: number, other: number, m: JoltNS.ContactManifold, onFirst: boolean): void => {
   const rolling = w.rollers.get(key)
   if (!rolling) return
+  const J = w.J
+  const heap = J.HEAPF32
+  // the manifold is read where it lies in the heap (`manifoldLayout`): this runs for every contact of every rolling body each step
+  const base = J.getPointer(m) >> 2
+  const points = base + (onFirst ? w.manifold.points1 : w.manifold.points2)
+  const offset = base + w.manifold.offset
+  const count = J.HEAP32[points] as number
+  const under = heap[offset + 1] as number
+  let lowest = -1
+  let y = Infinity
+  for (let i = 0, v = points + VERTICES; i < count; i++, v += 4) {
+    const h = Math.fround(under + (heap[v + 1] as number))
+    if (h >= y) continue
+    y = h
+    lowest = v
+  }
+  let foot = w.feet.get(key)
+  // not under the foot already found this step: most contacts of a piece of many parts end here, with no call across the boundary
+  if (lowest < 0 || (foot && foot.step === w.stepCount && y >= foot.y)) return
   const e = w.bodies.get(key)
   if (!e) return
   // a body that rolls only on some of its parts (`Rolling.parts`) has a foot only where one of them touches: the sub-shape of this contact on its side, by its tag
@@ -116,43 +135,25 @@ const recordFoot = (w: JoltWorldHost, key: number, other: number, m: JoltNS.Cont
   let across = 1
   const round = part >= 0 ? rolling.parts?.[part] : undefined
   if (round) {
-    const q = e.body.GetRotation()
-    const axis = rotated(q.GetX(), q.GetY(), q.GetZ(), q.GetW(), round.axis)
-    const n = vec3At(w.J, m.mWorldSpaceNormal)
-    const heap = w.J.HEAPF32
+    const q = vec3At(J, e.body.GetRotation())
+    const axis = rotated(heap[q] as number, heap[q + 1] as number, heap[q + 2] as number, heap[q + 3] as number, round.axis)
+    const n = base + w.manifold.normal
     const along = (heap[n] as number) * axis[0] + (heap[n + 1] as number) * axis[1] + (heap[n + 2] as number) * axis[2]
     across = Math.sqrt(Math.max(0, 1 - along * along))
   }
-  let foot = w.feet.get(key)
   if (!foot) {
-    foot = { x: 0, y: Infinity, z: 0, rx: 0, ry: 0, rz: 0, step: -1, on: 0, part: -1, across: 1 }
+    foot = { y: 0, rx: 0, ry: 0, rz: 0, step: -1, on: 0, part: -1, across: 1 }
     w.feet.set(key, foot)
   }
-  if (foot.step !== w.stepCount) {
-    foot.step = w.stepCount
-    foot.y = Infinity
-  }
-  const J = w.J
-  const heap = J.HEAPF32
-  const count = m.mRelativeContactPointsOn1.size()
-  let lowest = -1
-  for (let i = 0; i < count; i++) {
-    const at = vec3At(J, onFirst ? m.GetWorldSpaceContactPointOn1(i) : m.GetWorldSpaceContactPointOn2(i))
-    const y = heap[at + 1] as number
-    if (y >= foot.y) continue
-    foot.y = y
-    foot.x = heap[at] as number
-    foot.z = heap[at + 2] as number
-    lowest = i
-  }
-  if (lowest < 0) return
+  foot.step = w.stepCount
+  foot.y = y
   foot.on = other
   foot.part = part
   foot.across = across
   const at = vec3At(J, e.body.GetCenterOfMassPosition())
-  foot.rx = (heap[at] as number) - foot.x
-  foot.ry = (heap[at + 1] as number) - foot.y
-  foot.rz = (heap[at + 2] as number) - foot.z
+  foot.rx = (heap[at] as number) - Math.fround((heap[offset] as number) + (heap[lowest] as number))
+  foot.ry = (heap[at + 1] as number) - y
+  foot.rz = (heap[at + 2] as number) - Math.fround((heap[offset + 2] as number) + (heap[lowest + 2] as number))
 }
 
 const recordFeet = (w: JoltWorldHost, k1: number, k2: number, m: JoltNS.ContactManifold): void => {

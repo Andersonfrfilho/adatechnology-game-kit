@@ -4,7 +4,7 @@ import type { JoltWorldHost } from './world-host'
 
 /**
  * Exact state of every body (positions, velocities, sleep, contact cache), for save/load and determinism checks: Jolt's own bytes, then the adapter's (each
- * body's friction state and coefficient, who touches whom: what `updateFriction` and `touching` read; the time not stepped yet, the ignored pairs, the rolling bodies and the step count; every map in key order), then the length of Jolt's part.
+ * body's friction state and coefficient, who touches whom: what `updateFriction` and `touching` read; the time not stepped yet, the ignored pairs, the rolling bodies, the step count and the feet `roll` reads in the next step; every map in key order), then the length of Jolt's part.
  */
 export const saveState = (w: JoltWorldHost): Uint8Array => {
   const J = w.J
@@ -59,6 +59,13 @@ export const saveState = (w: JoltWorldHost): Uint8Array => {
     }
   }
   pushFloat(w.stepCount)
+  // the feet of the last step only: an older one is never read (`roll`, `recordFoot`)
+  const feet = [...w.feet].filter(([, foot]) => foot.step === w.stepCount).sort(([x], [y]) => x - y)
+  own.push(feet.length)
+  for (const [key, foot] of feet) {
+    own.push(key, foot.on, foot.part + 1)
+    for (const x of [foot.y, foot.rx, foot.ry, foot.rz, foot.across]) pushFloat(x)
+  }
   const walkers = [...w.characters.keys()].sort(byKey)
   own.push(walkers.length)
   for (const key of walkers) {
@@ -190,6 +197,12 @@ export const restoreState = (w: JoltWorldHost, data: Uint8Array): boolean => {
     w.rollers.set(key, counted > 0 ? { ...base, parts } : base)
   }
   w.stepCount = nextFloat()
+  for (let n = next(); n > 0; n--) {
+    const key = next()
+    const on = next()
+    const part = next() - 1
+    w.feet.set(key, { y: nextFloat(), rx: nextFloat(), ry: nextFloat(), rz: nextFloat(), across: nextFloat(), step: w.stepCount, on, part })
+  }
   if (p < data.length - 4) restoreCharacters(w, next, nextFloat)
   return true
 }
