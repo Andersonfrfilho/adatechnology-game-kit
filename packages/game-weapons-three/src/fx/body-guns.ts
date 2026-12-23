@@ -1,6 +1,6 @@
 import type * as THREE_NS from 'three'
 
-import { ATTACHMENTS, CALIBERS, WEAPONS, canFit } from '@adatechnology/game-weapons'
+import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit } from '@adatechnology/game-weapons'
 import type { AttachmentDef } from '@adatechnology/game-weapons'
 
 import type { WeaponAudio } from '../audio'
@@ -28,6 +28,10 @@ export interface BodyGunRequest {
   /** It is taken up empty: a pistol's slide stands open. */
   readonly empty?: boolean
   readonly finish?: string
+  /** The thigh's holster hangs lower, under another on the hip of that side. */
+  readonly low?: boolean
+  /** Its pouch does not fill again by itself: with the last magazine used there is no more to put in. */
+  readonly counted?: boolean
   /** Fibre-optic sights instead of its own. */
   readonly sights?: 'fiber'
 }
@@ -54,6 +58,8 @@ export interface BodyGuns {
   readonly shown: BodyGun | null
   readonly shownOff: BodyGun | null
   finishesOf(weapon: string): readonly string[]
+  /** The handguns a menu offers, by name: the real ones, not the generic guns that stand for a calibre. */
+  handguns(): readonly { readonly id: string; readonly name: string }[]
   /** How far the right button has the sights to the eye, 0..1. */
   aim(): number
   /** The weapons module lends what it has; null when it goes. */
@@ -76,7 +82,7 @@ export const createBodyGuns = (): BodyGuns => {
   let shown: BodyGun | null = null
   let shownOff: BodyGun | null = null
   return {
-    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, sights, empty }) {
+    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, sights, empty, counted = false, low = false }) {
       const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
       if (!model) return null
       const { family, mag, slide } = model.parts
@@ -95,7 +101,7 @@ export const createBodyGuns = (): BodyGuns => {
       const taken = works ? takenBy(weapon) : []
       const kit = pouch && hands === 2 && taken.some(({ kind }) => kind !== 'magazine') ? buildAccessoryPouch(THREE) : undefined
       const kitSocket = `kit${other}`
-      const holsterSocket = `${place}${side}`
+      const holsterSocket = `${place}${low && place === 'thigh' ? 'Low' : ''}${side}`
       const pouchSocket = `${POUCH_SOCKET[pouchPlace]}${other}`
       const profile = soundProfileOf(weapon, family)
       const tool = createFirearmInHand({
@@ -118,7 +124,7 @@ export const createBodyGuns = (): BodyGuns => {
         },
         carry: {
           ...(holster ? { holster: { socket: holsterSocket, place, gun: holster.gun, get clear() { return holster.clear }, out: holster.out, suit: holster.suit } } : {}),
-          ...(pouch ? { pouch: { socket: pouchSocket, homes: pouch.homes, clear: pouch.clear, magazines, endless: true } } : {}),
+          ...(pouch ? { pouch: { socket: pouchSocket, homes: pouch.homes, clear: pouch.clear, magazines, endless: !counted } } : {}),
           ...(kit ? { kit: { socket: kitSocket, floor: kit.floor, clear: kit.clear } } : {}),
         },
       })
@@ -136,6 +142,7 @@ export const createBodyGuns = (): BodyGuns => {
         },
       }
     },
+    handguns: () => WEAPONS.filter((def) => def.id in HANDGUNS && Boolean(def.maker) && !def.offMenu).map(({ id, name = id }) => ({ id, name })),
     show(gun, off = false) {
       if (off) shownOff = gun
       else shown = gun

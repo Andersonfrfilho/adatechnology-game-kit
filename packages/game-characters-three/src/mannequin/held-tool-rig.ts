@@ -389,7 +389,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
       }
       const targets = tool.place(frames[workingSide], tool.hands === 2 ? frames[supportSide] : null, motion, share)
       const worked = targets[workingSide]
-      if (worked) {
+      // a hand that has let go altogether is the body's own: its arm is not solved
+      if (worked && (tool.released?.working ?? 0) < 1) {
         const { position, quaternion } = regrips.gripped(worked)
         pure.wristOfHand(palm[workingSide], workingSide, position, quaternion, wristPosition, wristQuaternion)
         reachOf(workingSide, pose)

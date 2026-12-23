@@ -7,7 +7,7 @@ import type { Mannequin } from './mannequin'
  * Where a mannequin carries a sidearm and its magazines. Each place is a socket fixed to a joint: its origin just off the drawn skin (read by the shot's own ray, so it fits every body), z
  * out of the body, y up along the part. The gear laid on a socket is a box of `size` (half breadth, up, down): the origin is moved out until none of that back enters the skin.
  */
-export const CARRY_SLOTS = ['waistR', 'waistL', 'thighR', 'thighL', 'chestR', 'chestL', 'ankleR', 'ankleL', 'pouchWaistR', 'pouchWaistL', 'pouchChestR', 'pouchChestL', 'pouchSideR', 'pouchSideL', 'pouchThighR', 'pouchThighL', 'pouchFrontR', 'pouchFrontL', 'kitR', 'kitL'] as const
+export const CARRY_SLOTS = ['waistR', 'waistL', 'thighR', 'thighL', 'thighLowR', 'thighLowL', 'chestR', 'chestL', 'ankleR', 'ankleL', 'pouchWaistR', 'pouchWaistL', 'pouchChestR', 'pouchChestL', 'pouchSideR', 'pouchSideL', 'pouchThighR', 'pouchThighL', 'pouchFrontR', 'pouchFrontL', 'kitR', 'kitL'] as const
 export type CarrySlot = (typeof CARRY_SLOTS)[number]
 
 /** How far off the skin the gear's back lies, metres: over the belt, over the plate carrier, or strapped to the limb. */
@@ -37,6 +37,9 @@ const PLACES: Readonly<Record<CarrySlot, Place>> = {
   waistL: waist(64, [0.03, 0.02, 0.2]),
   thighR: { joint: 'hipR', at: [0, -0.2, 0], from: -90, size: [0.045, 0.07, 0.1], off: OFF_SKIN.limb, on: LEG },
   thighL: { joint: 'hipL', at: [0, -0.2, 0], from: 90, size: [0.045, 0.07, 0.1], off: OFF_SKIN.limb, on: LEG },
+  // under a holster on the hip of the same side: lower and further back, clear of its muzzle
+  thighLowR: { joint: 'hipR', at: [0, -0.25, 0], from: -100, size: [0.045, 0.07, 0.1], off: OFF_SKIN.limb, on: LEG },
+  thighLowL: { joint: 'hipL', at: [0, -0.25, 0], from: 100, size: [0.045, 0.07, 0.1], off: OFF_SKIN.limb, on: LEG },
   chestR: { joint: 'thoracic', at: [-0.035, -0.14, 0], from: 0, size: [0.07, 0.05, 0.05], off: OFF_SKIN.vest, on: TRUNK },
   chestL: { joint: 'thoracic', at: [0.035, -0.14, 0], from: 0, size: [0.07, 0.05, 0.05], off: OFF_SKIN.vest, on: TRUNK },
   // on the inner side of the leg, over the ankle bones

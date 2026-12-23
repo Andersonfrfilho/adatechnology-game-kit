@@ -67,12 +67,13 @@ export const boundsIn = (THREE: Three, root: THREE_NS.Object3D, part: THREE_NS.O
   root.updateMatrixWorld(true)
   const inverse = root.matrixWorld.clone().invert()
   const out = new THREE.Box3()
-  const box = new THREE.Box3()
+  const into = new THREE.Matrix4(), point = new THREE.Vector3()
+  // point by point: the box of a box turned with a raked magazine is half as wide again as what is drawn
   part.traverse((object) => {
     const mesh = object as THREE_NS.Mesh
-    if (!mesh.isMesh) return
-    mesh.geometry.computeBoundingBox()
-    out.union(box.copy(mesh.geometry.boundingBox!).applyMatrix4(inverse.clone().multiply(mesh.matrixWorld)))
+    const at = mesh.isMesh ? mesh.geometry.getAttribute('position') : undefined
+    into.multiplyMatrices(inverse, mesh.matrixWorld)
+    for (let i = 0; at && i < at.count; i++) out.expandByPoint(point.fromBufferAttribute(at, i).applyMatrix4(into))
   })
   return out
 }

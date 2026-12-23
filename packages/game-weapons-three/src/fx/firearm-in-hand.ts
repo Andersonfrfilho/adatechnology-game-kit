@@ -125,6 +125,11 @@ export interface FirearmInHand {
   /** What the hands are doing with it, and whether it is in its holster. */
   readonly action: SidearmAction | null
   readonly holstered: boolean
+  /** Puts it in its holster at once, with no hand to do it: a gun carried there from the start. */
+  putAway(): boolean
+  /** The magazines (or loaders) left in its pouch, and the pouch filled again. */
+  readonly spares: number
+  restock(): void
   /** Its rounds go in all at once from a speed loader. */
   readonly loadsWhole: boolean
   /** Its hammer is back. */
@@ -180,7 +185,9 @@ const HANDGUN_AIM = { across: 0.19, up: 0.05, ahead: 0.53 } as const
 /** One of a pair, a handgun in each hand: each arm out ahead of its own shoulder and a little in, both guns level with one another under the eyes; `lower` how far under the line of the eye. */
 const HANDGUN_PAIRED = { across: 0.05, lower: 0.05, ahead: 0.54 } as const
 /** Seconds for the other hand to leave a gun, or to come to it. */
-const ALONE_SECONDS = 0.22
+const ALONE_SECONDS = 0.4
+/** The same for a hand that has work on it: its magazine is waiting. */
+const ALONE_AT_WORK_SECONDS = 0.22
 /** A handgun at the aim in one hand: the arm reached out from its own shoulder, the gun drawn in toward the eye's line. */
 const HANDGUN_AIM_ONE = { across: 0.1, up: 0.05, ahead: 0.56 } as const
 /**
@@ -849,6 +856,11 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     get holstered() {
       return actions?.holstered ?? false
     },
+    putAway: () => actions?.putAway() ?? false,
+    get spares() {
+      return actions?.spares ?? 0
+    },
+    restock: () => actions?.restock(),
     get cocked() {
       return mechanism?.cocked ?? false
     },
@@ -896,7 +908,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       levers.update(pushed, actions?.time ?? 0)
       const lowered = mechanism?.cocked ? levers.lowered(pushed, actions?.time ?? 0) : 0
       mechanism?.update(dt, { fired: motion.fired, last: motion.last ?? false, handled: actions?.onSlide ?? false, thumbed: lowered > 0 ? 1 - lowered : actions?.thumbed })
-      if (handgun) single = Math.max(0, Math.min(1, single + ((alone ? 1 : -1) * dt) / ALONE_SECONDS))
+      if (handgun) single = Math.max(0, Math.min(1, single + ((alone ? 1 : -1) * dt) / (actions?.active ? ALONE_AT_WORK_SECONDS : ALONE_SECONDS)))
       if (handgun) raised = Math.max(0, Math.min(1, raised + ((motion.raised && !motion.reloading && held <= 0 && !actions?.active ? 1 : -1) * dt) / HANDGUN_UP.seconds))
     },
     place(body, other) {

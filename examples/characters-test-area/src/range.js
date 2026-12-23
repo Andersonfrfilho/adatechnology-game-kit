@@ -34,7 +34,10 @@ export function loadInto(room) {
           const hit = room.world.raycast([from.x, from.y, from.z], way, 0.4)
           if (hit) room.world.hit(hit.object, { type: 'blunt', point: hit.point, direction: way, energy, radius: 0.12, source: 'shield' })
         },
-        wear: (avatar) => room.setAvatar(/** @type {import('@adatechnology/game-test-room').RoomAvatar | null} */ (avatar ?? roomBody)), take: (id) => room.setTool(id), takeOff: (id) => room.setOffTool(id), heading: (heading) => room.viewControl.setBodyHeading(heading) },
+        wear: (avatar) => room.setAvatar(/** @type {import('@adatechnology/game-test-room').RoomAvatar | null} */ (avatar ?? roomBody)), take: (id, keepOff = false) => room.setTool(id, { keepOff }), reserve: (rounds, off) => {
+          const state = off ? room.offTool : room.tool
+          if (state) state.reserve = rounds
+        }, takeOff: (id) => room.setOffTool(id), heading: (heading) => room.viewControl.setBodyHeading(heading) },
       // the room takes the shooting hand when it is made (`?hand=left`): changing it reloads the page
       handedness: {
         current: search.get('hand') === 'left' ? 'L' : 'R',

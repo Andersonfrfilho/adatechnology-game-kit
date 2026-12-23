@@ -90,6 +90,12 @@ export interface SidearmActions {
   readonly squeeze: number
   /** The gun is in its holster and no hand is on it. */
   readonly holstered: boolean
+  /** Puts it in its holster at once: a gun carried there from the start. False: it has none, or a hand is at work with it. */
+  putAway(): boolean
+  /** The magazines (or loaders) left in the pouch. */
+  readonly spares: number
+  /** Fills the pouch again. */
+  restock(): void
   /** `thrown`: what the port throws out when the slide is racked (the whole round of a loaded chamber on a `rack`, the stuck case on a `clear`, unless said otherwise). */
   start(action: SidearmAction, thrown?: Thrown, /** How long a magazine change, a holstering, a draw or an accessory takes this time, whole. */ seconds?: number, /** The accessory of `fit`, `remove` and `press`. */ work?: AccessoryWork): boolean
   update(dt: number): void
@@ -471,6 +477,19 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     },
     get holstered() {
       return holstered
+    },
+    putAway() {
+      if (active || !carry.holster) return false
+      holstered = true
+      return true
+    },
+    get spares() {
+      return (carry.pouch?.homes.length ?? 0) - taken
+    },
+    restock() {
+      if (reloading()) return
+      taken = 0
+      for (const magazine of carry.pouch?.magazines ?? []) magazine.visible = true
     },
     get shrug() {
       const away = active === 'holster' ? time : active === 'draw' ? PUT.end - time : 0

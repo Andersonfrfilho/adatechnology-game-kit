@@ -396,6 +396,10 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   // a tool in the left hand too (`rules.dualWield` of the arsenal): a state of its own, apart from `tools`, so two of the same weapon count their rounds apart
   let offToolId: string | null = null
   let offTool: WeaponState | null = null
+  /** The states of what the left hand has held, as `tools` for the right: one taken again has the rounds it was put away with. */
+  const offTools = new Map<string, WeaponState>()
+  /** The left hand holds a weapon and the right none: the first button is its trigger. */
+  const isLeftAlone = (): boolean => offTool !== null && (tool.def.category === 'hand' || tool.def.id === 'fists')
   let offHeld = false
   let offFirst = false
   // the hand that fired last: Q (fire mode) and B (safety) act on its weapon with a tool in each hand
@@ -630,6 +634,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       look: (dx, dy) => frontView.turn(dx, dy),
       primaryDown: () => {
         if (tool.def.category === 'bow' && !offTool) return charge.begin('bow', simTime)
+        if (isLeftAlone() && !entries.held) return void (offHeld = offFirst = true)
         useHeld = true
         useFirst = true
       },
@@ -637,6 +642,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         if (charge.loose(simTime, () => useTool(0, false))) return
         useHeld = false
         releaseTrigger()
+        if (offHeld && isLeftAlone()) {
+          offHeld = false
+          releaseTrigger('L')
+        }
       },
       secondary: () => {
         // with a tool in each hand the right button is the left hand's trigger
@@ -1456,6 +1465,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     renderer.reset()
     for (const listener of [...resetListeners]) listener()
     tools.clear()
+    offTools.clear()
     tool = toolState(toolId)
     // a scenario starts from one tool in the right hand
     dualReload.cancel()
@@ -2828,11 +2838,14 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       return true
     }
     if (!arsenal.weapons.has(id)) throw new Error(`game-test-room: unknown weapon "${id}"`)
-    if (!canDualWield(arsenal, id) || !canDualWield(arsenal, toolId)) return false
+    if (!canDualWield(arsenal, id) || !(canDualWield(arsenal, toolId) || tool.def.category === 'hand' || toolId === 'fists')) return false
     if (offTool) releaseTrigger('L')
-    const state = arsenal.create(id, { seed: OFF_HAND_SEED, reserve: 999, ...toolSettings })
-    state.setFuseLength(fuseLength)
-    state.refill()
+    const state = offTools.get(id) ?? arsenal.create(id, { seed: OFF_HAND_SEED, reserve: 999, ...toolSettings })
+    if (!offTools.has(id)) {
+      state.setFuseLength(fuseLength)
+      state.refill()
+      offTools.set(id, state)
+    }
     state.setStance({ dualWield: true })
     tool.setStance({ dualWield: true })
     offTool = state
@@ -2843,15 +2856,16 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     flushEvents(id, state, undefined, 'L')
     return true
   }
-  const setTool = (id: string, fromInput = false): void => {
+  const setTool = (id: string, fromInput = false, keepOff = false): void => {
     if (!arsenal.weapons.has(id)) throw new Error(`game-test-room: unknown weapon "${id}"`)
     if (carriedTool && carriedTool.weaponId !== id) putDownTool()
-    dropOffTool()
+    if (!keepOff) dropOffTool()
     releaseTrigger()
     toolId = id
     const i = loadout.indexOf(id)
     if (i >= 0) toolIndex = i
     tool = toolState(id)
+    if (offTool) tool.setStance({ dualWield: true })
     progress = null
     toolFromInput = fromInput
     action('tool', t('act.tool', { weapon: toolName(id) }), { data: { weapon: id } })
@@ -4571,7 +4585,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       if (ammoQuality !== undefined) toolSettings.ammoQuality = ammoQuality
       const fuseMetres = settings[SETTING_IDS.fuseLength] === undefined ? undefined : Number(settings[SETTING_IDS.fuseLength])
       if (fuseMetres !== undefined && fuseMetres > 0) fuseLength = fuseMetres
-      for (const state of tools.values()) {
+      for (const state of [...tools.values(), ...offTools.values()]) {
         if (condition !== undefined) state.setCondition(condition)
         if (ammoQuality !== undefined) state.setAmmoQuality(ammoQuality)
         if (fuseMetres !== undefined && fuseMetres > 0) state.setFuseLength(fuseMetres)
@@ -4981,7 +4995,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     spawn,
     clear,
     resetAll,
-    setTool,
+    setTool: (id, { keepOff = false } = {}) => setTool(id, false, keepOff),
     inventory: () => bag.snapshot(),
     openInventory: (open) => bagEnabled && bag.panel.toggle(open),
     pickToBag: () => bag.pickToBag(),

@@ -2,8 +2,11 @@ import type { BenchChange, DestructibleImpl, HostEvent, ModuleControl, ModuleHos
 
 import type { THREE_NS, Three } from '../three'
 import type { MannequinAvatar } from './mannequin-avatar'
+import { createCarryMenu } from './carry-menu'
+import type { CarryMenu } from './carry-menu'
+import type { CarriedSlot } from './carry-plan'
 import { createMannequinGunner } from './mannequin-gunner'
-import type { GunPart, GunnerGuns, GunnerSettings, GunnerShields, MannequinGunner, ShieldBlow } from './mannequin-gunner'
+import type { CarriedGun, GunPart, GunnerGuns, GunnerSettings, GunnerShields, HolsterChoice, MannequinGunner, ShieldBlow } from './mannequin-gunner'
 import { readRangeFalls } from './mannequin-range-falls'
 import { createMannequinTarget } from './mannequin-target'
 import type { MannequinStruck } from '../mannequin/destructible'
@@ -33,25 +36,35 @@ const TEXT = {
     organs: { brain: 'cérebro', spinalCord: 'medula', heart: 'coração', lungs: 'pulmão', trachea: 'traqueia', bronchi: 'brônquio', oesophagus: 'esôfago', diaphragm: 'diafragma', liver: 'fígado', stomach: 'estômago', spleen: 'baço', pancreas: 'pâncreas', kidneys: 'rim', smallIntestine: 'intestino delgado', largeIntestine: 'intestino grosso', bladder: 'bexiga', prostate: 'próstata' },
     handed: 'Mão que atira', right: 'Destro', left: 'Canhoto (recarrega a página)', sheet: 'Pistolas no boneco',
     sex: 'Corpo', male: 'Homem', female: 'Mulher', holster: 'Coldre', pouch: 'Carregadores', waist: 'Cintura', thigh: 'Coxa', chest: 'Peito (no colete)', side: 'Lado do colete', vest: 'Colete à prova de balas', pair: 'Uma pistola em cada mão', shield: 'Escudo balístico na outra mão', bash: 'Pancada com o escudo (G)', supportGrip: 'Mão de apoio', wrap: 'Pela lateral', under: 'Por baixo do cabo', finish: 'Cor da arma', sights: 'Miras', dots: 'De fábrica', fiber: 'Fibra (vermelha e verde)', asMade: 'Cor única', finishes: { black: 'Preta', blued: 'Aço oxidado (preta)', stainless: 'Inox (prata)', two_tone: 'Duas cores', nickel: 'Niquelada', chrome: 'Cromada', gold: 'Dourada (titânio)', tan: 'Areia', olive: 'Verde-oliva', grey: 'Cinza' },
+    second: 'Segunda pistola (outra mão)', secondHolster: 'Coldre da segunda', third: 'Terceira pistola', thirdHolster: 'Coldre da terceira', noGun: 'Nenhuma', counted: 'Carregadores contados (acabam)', restock: 'Encher os porta-carregadores',
+    carry: { title: 'Armas no corpo', keys: 'J: guardar / sacar · Shift+J: a da outra mão · segure J: escolher', choose: 'Aperte o número da arma: ela é sacada, ou volta ao coldre', inHand: 'na mão', spares: ['1 carregador na bolsa', 'carregadores na bolsa'] },
     holsterGun: 'Guardar / sacar (J)', rack: 'Puxar o ferrolho (F)', check: 'Conferir a câmara (Z)', inspect: 'Olhar a arma (N)', raised: 'Arma para cima (O)', hammer: 'Cão: puxar / baixar com o polegar (vírgula)',
-    body: 'Clique: atirar (o primeiro clique também prende o mouse) · Botão direito (segurar): mirar pelas miras · Com uma pistola em cada mão, o botão direito atira com a outra · V: 1ª / 3ª pessoa · R: recarregar · J: guardar no coldre / sacar · F: puxar o ferrolho · Z: conferir a câmara · N: olhar a arma · vírgula: puxar ou baixar o cão · B: trava · Q: seletor de rajada (Glock 18) · L / K / ponto: ligar lanterna, laser, red dot (encaixe-os no painel da arma) · X: destravar pane · G: pancada com o escudo (ligue-o no painel) · O: arma para cima · ’ (tecla à esquerda do 1) ou botão “Armas”: escolher a pistola',
+    body: 'Clique: atirar (o primeiro clique também prende o mouse) · Botão direito (segurar): mirar pelas miras · Com uma pistola em cada mão, o botão direito atira com a outra · V: 1ª / 3ª pessoa · R: recarregar · J: guardar no coldre / sacar · Shift+J: a da outra mão · segurar J: escolher entre as armas do corpo · F: puxar o ferrolho · Z: conferir a câmara · N: olhar a arma · vírgula: puxar ou baixar o cão · B: trava · Q: seletor de rajada (Glock 18) · L / K / ponto: ligar lanterna, laser, red dot (encaixe-os no painel da arma) · X: destravar pane · G: pancada com o escudo (ligue-o no painel) · O: arma para cima · ’ (tecla à esquerda do 1) ou botão “Armas”: escolher a pistola',
   },
   en: {
     name: 'Shooting range', target: 'Mannequin', clear: 'Clear the holes', inside: 'See inside the targets', skin: 'Skin', xray: 'X-ray (bones and organs)', last: 'Last shot', none: 'no organ', stayed: 'the bullet stayed in the body', out: 'the bullet came out', bone: { chipped: 'bone chipped', broken: 'bone broken inside', open: 'open fracture' },
     organs: { brain: 'brain', spinalCord: 'spinal cord', heart: 'heart', lungs: 'lung', trachea: 'windpipe', bronchi: 'bronchus', oesophagus: 'oesophagus', diaphragm: 'diaphragm', liver: 'liver', stomach: 'stomach', spleen: 'spleen', pancreas: 'pancreas', kidneys: 'kidney', smallIntestine: 'small intestine', largeIntestine: 'large intestine', bladder: 'bladder', prostate: 'prostate' },
     handed: 'Shooting hand', right: 'Right-handed', left: 'Left-handed (reloads the page)', sheet: 'Pistols on the mannequin',
     sex: 'Body', male: 'Man', female: 'Woman', holster: 'Holster', pouch: 'Magazines', waist: 'Waist', thigh: 'Thigh', chest: 'Chest (on the vest)', side: 'Side of the vest', vest: 'Ballistic vest', pair: 'A pistol in each hand', shield: 'Ballistic shield in the other hand', bash: 'Blow with the shield (G)', supportGrip: 'Support hand', wrap: 'Round the side', under: 'Under the grip', finish: 'Gun colour', sights: 'Iron sights', dots: 'As made', fiber: 'Fibre optic (red and green)', asMade: 'Single colour', finishes: { black: 'Black', blued: 'Blued steel (black)', stainless: 'Stainless (silver)', two_tone: 'Two-tone', nickel: 'Nickel', chrome: 'Chrome', gold: 'Titanium gold', tan: 'Tan', olive: 'Olive drab', grey: 'Grey' },
+    second: 'Second pistol (other hand)', secondHolster: 'Holster of the second', third: 'Third pistol', thirdHolster: 'Holster of the third', noGun: 'None', counted: 'Counted magazines (they run out)', restock: 'Fill the pouches',
+    carry: { title: 'Guns on the body', keys: 'J: holster / draw · Shift+J: the other hand’s · hold J: choose', choose: 'Press the number of a gun: it is drawn, or goes back to its holster', inHand: 'in hand', spares: ['1 magazine in the pouch', 'magazines in the pouch'] },
     holsterGun: 'Holster / draw (J)', rack: 'Rack the slide (F)', check: 'Check the chamber (Z)', inspect: 'Look at the gun (N)', raised: 'Muzzle up (O)', hammer: 'Hammer: cock / let down with the thumb (comma)',
-    body: 'Click: fire (the first click also locks the mouse) · Right button (hold): aim down the sights · With a pistol in each hand, the right button fires the other · V: 1st / 3rd person · R: reload · J: holster / draw · F: rack the slide · Z: check the chamber · N: look at the gun · comma: cock or let down the hammer · B: safety · Q: burst selector (Glock 18) · L / K / full stop: turn on the light, laser, red dot (fit them on the weapon panel) · X: clear a jam · O: muzzle up · ’ (key left of 1) or the “Weapons” button: pick the pistol',
+    body: 'Click: fire (the first click also locks the mouse) · Right button (hold): aim down the sights · With a pistol in each hand, the right button fires the other · V: 1st / 3rd person · R: reload · J: holster / draw · Shift+J: the other hand’s · hold J: choose among the guns on the body · F: rack the slide · Z: check the chamber · N: look at the gun · comma: cock or let down the hammer · B: safety · Q: burst selector (Glock 18) · L / K / full stop: turn on the light, laser, red dot (fit them on the weapon panel) · X: clear a jam · O: muzzle up · ’ (key left of 1) or the “Weapons” button: pick the pistol',
   },
 } as const
 /** The bench's ids are one space: `holster` is the choice of where the gun is carried. */
 const HOLSTER_ACTION = 'holster_draw'
+const HOLSTER_KEY = 'KeyJ'
 /** What each key does with the gun; `holster` holsters or draws. */
-const KEYS: Readonly<Record<string, 'holster' | 'rack' | 'check' | 'inspect' | 'raised' | 'hammer' | 'bash'>> = { KeyJ: 'holster', KeyF: 'rack', KeyZ: 'check', KeyN: 'inspect', KeyO: 'raised', Comma: 'hammer', KeyG: 'bash' }
+const KEYS: Readonly<Record<string, 'holster' | 'rack' | 'check' | 'inspect' | 'raised' | 'hammer' | 'bash'>> = { [HOLSTER_KEY]: 'holster', KeyF: 'rack', KeyZ: 'check', KeyN: 'inspect', KeyO: 'raised', Comma: 'hammer', KeyG: 'bash' }
 /** The room's own keys whose work takes both hands: with a shield up they wait for the hand it is in. */
 const BOTH_HANDS_KEYS: ReadonlySet<string> = new Set(['KeyR', 'KeyX'])
 export const RANGE_SHIELD_ID = 'ballistic_shield'
+/** The holster key held this long shows the guns to choose from, ms. */
+const HOLD_TO_CHOOSE = 350
+const NO_GUN = 'none'
+/** The rounds in reserve of a gun whose magazines are not counted. */
+const NO_END = 999
 /** How near the front of a shield a body takes its blow, metres. */
 const BLOW_REACH = 0.45
 /** What the colour choice shows for a gun with a single look. */
@@ -76,7 +89,10 @@ export type MannequinRangeOptions = {
     readonly strike?: (blow: ShieldBlow) => void
     /** Puts the body in the room (null: the one it had), and a tool in the player's hands by id. */
     readonly wear: (avatar: MannequinAvatar | null) => void
-    readonly take: (toolId: string) => void
+    /** `keepOff`: the other hand keeps its own. */
+    readonly take: (toolId: string, keepOff?: boolean) => void
+    /** Sets the rounds in reserve of a hand's tool. Absent: the magazines are never counted. */
+    readonly reserve?: (rounds: number, off: boolean) => void
     /** Puts a tool in the other hand too, or takes it away (null); false when the rules do not take a pair of it. Absent: one gun only. */
     readonly takeOff?: (toolId: string | null) => boolean
     /** Lets the body face elsewhere than the view in the third person (`RoomViewControl.setBodyHeading`): onto the point under the crosshair. */
@@ -89,15 +105,24 @@ export type MannequinRangeOptions = {
 /** Mannequins standing as targets at 3, 7 and 9.5 m: the host's own guns shoot them and leave the holes on the skin. */
 export function createMannequinRangeModule(options: MannequinRangeOptions): TestableModule & { /** Resolves once the targets standing now are ready to take a round. */ ready(): Promise<void> } {
   const text = options.locale === 'en' ? TEXT.en : TEXT['pt-BR']
+  const handguns = options.player?.guns.handguns?.() ?? []
+  const names = new Map(handguns.map(({ id, name }) => [id, name]))
   let host: ModuleHost | null = null
   // the falls take seconds a body: in the host's workers, once for the bodies that are alike
   const solve = sharedSolve(createOffFrame(() => host?.workers, 'mannequin range').solve, options.falls ? readRangeFalls(options.falls) : undefined)
   let gunner: MannequinGunner | null = null
   const settings: GunnerSettings = { sex: 'male', holster: 'waist', pouch: 'waist', vest: false, supportGrip: 'wrap', finishes: {} }
-  /** The gun is out of the holster only once the hands have drawn it: the room gets its tool then. */
-  let drawing = false
-  /** The pair being put away: it is drawn again with the main gun. */
-  let away = ''
+  /** The guns on the body: the first is the one picked in the catalogue; empty: none. */
+  const carried: Record<CarriedSlot, string> = { main: '', second: '', third: '' }
+  /** What each gun had in it when it was last in a hand. */
+  const seen: Partial<Record<CarriedSlot, { readonly weapon: string; readonly ammo: number; readonly capacity: number }>> = {}
+  /** The room let the other hand's gun go: with a gun picked for the firing hand it is taken again, by itself it goes to its holster. */
+  let isLeftGone = false
+  let menu: CarryMenu | null = null
+  /** The reserves are given back once the magazines are no longer counted. */
+  let wasCounted = false
+  /** When the holster key went down, while it may still be held to choose. */
+  let holsterKeyAt = 0
   /** A key of the room held back until the shield is on its sling. */
   let waitingKey = ''
   let targets: { target: MannequinTarget; unregister: () => void }[] = []
@@ -154,30 +179,64 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     if (now.length !== before.length || now.some(({ id, mount, on }, i) => before[i]!.id !== id || before[i]!.mount !== mount || before[i]!.on !== on)) parts[Number(off)] = now.map((part) => ({ ...part }))
     return parts[Number(off)]!
   }
-  const holdNow = (weapon: string): void => {
-    drawing = false
+  const slotOf = (off: boolean): CarriedSlot => (off ? 'second' : gunner?.weapon === carried.third && carried.third ? 'third' : 'main')
+  const handToolOf = (slot: CarriedSlot): ReturnType<ModuleHost['tool']> | undefined => {
     const tool = host?.tool()
-    gunner?.hold(weapon, tool?.weapon === weapon && tool.ammo === 0)
-    away = ''
-    if (tool?.weapon === weapon) {
-      gunner?.levers(leversOf(tool), false, true)
-      gunner?.fitted(partsOf(tool, false), false, true)
+    const of = slot === 'second' ? tool?.offHand : tool
+    return of && of.weapon === carried[slot] ? of : undefined
+  }
+  const gunIn = (slot: CarriedSlot): CarriedGun | undefined => {
+    const weapon = carried[slot]
+    if (!weapon) return undefined
+    const tool = handToolOf(slot), last = seen[slot]
+    return { weapon, inHand: tool !== undefined, empty: (tool ?? (last?.weapon === weapon ? last : undefined))?.ammo === 0 }
+  }
+  /** Every gun made again as it is now (one picked, a colour, another holster): those the room has in hand are in the hands. */
+  const wearGuns = (): boolean => {
+    const main = gunIn('main')
+    if (!gunner || !main) return false
+    const second = gunIn('second'), third = gunIn('third')
+    const isMade = gunner.carry({ main, ...(second ? { second } : {}), ...(third ? { third } : {}) })
+    for (const off of [false, true]) {
+      const tool = handToolOf(slotOf(off))
+      if (!tool) continue
+      gunner.levers(leversOf(tool), off, true)
+      gunner.fitted(partsOf(tool, off), off, true)
     }
-    host?.bench?.patch('pair', { value: false })
-    host?.bench?.patch('shield', { value: (gunner?.shield ?? null) !== null })
+    const { bench } = host!
+    bench?.patch('pair', { value: Boolean(second?.inHand && second.weapon === main.weapon) })
+    bench?.patch('shield', { value: gunner.shield !== null })
+    bench?.patch('second_pistol', { value: carried.second || NO_GUN })
+    bench?.patch('third_pistol', { value: carried.third || NO_GUN })
     showFinishes()
+    return isMade
   }
-  const pairNow = (weapon: string | null): void => {
-    const off = host?.tool().offHand
-    gunner?.pair(weapon, off?.weapon === weapon && off.ammo === 0)
-    host?.bench?.patch('pair', { value: weapon !== null })
-    host?.bench?.patch('shield', { value: (gunner?.shield ?? null) !== null })
+  /** A gun picked for the firing hand; the third one picked changes places with the first. */
+  const pick = (weapon: string): void => {
+    const { ...before } = carried
+    if (weapon === carried.third) carried.third = carried.main
+    carried.main = weapon
+    if (isLeftGone && carried.second) options.player?.takeOff?.(carried.second)
+    isLeftGone = false
+    if (wearGuns() || !before.main) return
+    // what is no gun (a kick, a hammer) leaves the guns in their holsters
+    Object.assign(carried, before)
+    wearGuns()
   }
-  /** Both guns made again as they are now (a colour, another grip). */
-  const holdAgain = (): void => {
-    const second = gunner?.offWeapon
-    if (gunner?.weapon) holdNow(gunner.weapon)
-    if (second) pairNow(second)
+  /** Another gun for the other hand (empty: none), in it or in its holster. */
+  const giveSecond = (weapon: string, inHand: boolean): void => {
+    carried.second = weapon
+    if (weapon) settings.shield = ''
+    isLeftGone = false
+    if (!options.player?.takeOff?.(weapon && inHand ? weapon : null) && inHand && weapon) carried.second = ''
+    isLeftGone = false
+    wearGuns()
+  }
+  const onHand = (off: boolean, weapon: string | null): void => {
+    if (off) options.player?.takeOff?.(weapon)
+    // the hand is the body's as soon as the gun is on its way: no shot from the holster
+    else options.player?.take(weapon ?? 'fists', true)
+    isLeftGone = false
   }
   const onBlow = (blow: ShieldBlow): void => {
     const { from, direction, energy } = blow
@@ -195,37 +254,48 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   const dress = (): void => {
     if (!host || !options.player) return
     const before = gunner
-    const weapon = before?.weapon || host.tool().weapon
-    const second = before?.offWeapon ?? ''
-    gunner = createMannequinGunner({ THREE: host.THREE as Three, solve, ...(options.player.shields && host.addObject ? { shields: options.player.shields(host.addObject.bind(host)), onBlow } : {}), guns: options.player.guns, player: host.player, camera: host.camera as THREE_NS.Object3D, ...(host.aimTarget ? { target: host.aimTarget.bind(host) } : {}), side: options.handedness?.current ?? 'R', settings })
+    const { weapon } = host.tool()
+    gunner = createMannequinGunner({ THREE: host.THREE as Three, solve, ...(options.player.shields && host.addObject ? { shields: options.player.shields(host.addObject.bind(host)), onBlow } : {}), guns: options.player.guns, player: host.player, camera: host.camera as THREE_NS.Object3D, ...(host.aimTarget ? { target: host.aimTarget.bind(host) } : {}), side: options.handedness?.current ?? 'R', settings, onHand })
     options.player.wear(gunner.avatar)
     before?.dispose()
-    if (BARE_HANDS.has(weapon)) return
-    holdNow(weapon)
-    if (second) pairNow(second)
+    if (!carried.main && !BARE_HANDS.has(weapon)) carried.main = weapon
+    wearGuns()
   }
   const work = (what: (typeof KEYS)[string]): boolean => {
-    const gun = gunner?.gun
-    if (!gunner || !gun || !options.player) return false
+    if (!gunner || !options.player) return false
+    // with one gun out, the keys are its own, whichever hand has it
+    const isOffOnly = gunner.gun?.tool.holstered === true && gunner.carried.some(({ slot, inHand }) => slot === 'second' && inHand)
+    const gun = isOffOnly ? gunner.offGun : gunner.gun
+    if (!gun) return false
     if (what === 'bash') return gunner.bash()
-    if (what === 'hammer') return gunner.act(gun.tool.cocked ? 'decock' : 'cock') || gun.tool.action !== null
+    if (what === 'hammer') return gunner.act(gun.tool.cocked ? 'decock' : 'cock', undefined, isOffOnly) || gun.tool.action !== null
     if (!gun.works) return false
     if (what === 'raised') {
       gunner.raised = !gunner.raised
       return true
     }
-    if (what !== 'holster') return gunner.act(what) || gun.tool.action !== null
-    if (gun.tool.holstered) {
-      drawing = gunner.act('draw')
-      if (away) gunner.act('draw', undefined, true)
+    if (what === 'holster') {
+      gunner.toggle(slotOf(false))
+      return true
     }
-    // the hands are the body's as soon as the gun is on its way: no shot from the holster
-    else if (gunner.act('holster')) {
-      away = gunner.offWeapon
-      if (away) gunner.act('holster', undefined, true)
-      options.player.take('fists')
-    }
+    return gunner.act(what, undefined, isOffOnly) || gun.tool.action !== null
+  }
+  const choose = (slot: CarriedSlot): void => {
+    menu?.toggle(false)
+    gunner?.toggle(slot)
+  }
+  /** The holster key: Shift for the other hand's gun; with a third gun it answers when it comes up, for it may be held to choose. */
+  const onHolsterKey = (event: KeyboardEvent): boolean => {
+    if (menu?.open) menu.toggle(false)
+    else if (event.shiftKey) gunner?.toggle('second')
+    else if (carried.third && gunner?.gun?.works) holsterKeyAt = performance.now()
+    else return work('holster')
     return true
+  }
+  const onKeyUp = (event: KeyboardEvent): void => {
+    if (event.code !== HOLSTER_KEY || holsterKeyAt === 0) return
+    holsterKeyAt = 0
+    work('holster')
   }
   const typing = (event: KeyboardEvent): boolean => TEXT_FIELDS.has((event.target as HTMLElement | null)?.tagName ?? '')
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -238,18 +308,28 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       gunner.freeHand()
       return
     }
+    const digit = menu?.open && !typing(event) ? /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1] : undefined
+    if (digit) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      const chosen = gunner?.carried[Number(digit) - 1]
+      if (chosen && !event.repeat) choose(chosen.slot)
+      return
+    }
     const what = KEYS[event.code]
     if (!what || event.repeat || event.ctrlKey || event.metaKey || event.altKey || host?.playerHeld?.() || typing(event)) return
-    if (!work(what)) return
+    if (!(event.code === HOLSTER_KEY ? onHolsterKey(event) : work(what))) return
     event.preventDefault()
     event.stopImmediatePropagation()
   }
   /** The events of the other hand's gun. */
   const onOffHand = (body: MannequinGunner, event: HostEvent & { readonly weapon: string }): void => {
     if (event.type === 'tool') {
-      // put away with the main one, it stays in its holster
-      if (away) return
-      if (event.weapon === '' ? body.offWeapon !== '' : event.weapon !== body.offWeapon) pairNow(event.weapon || null)
+      if (event.weapon === '') isLeftGone = body.carried.some(({ slot, inHand }) => slot === 'second' && inHand)
+      else if (event.weapon !== carried.second) {
+        carried.second = event.weapon
+        wearGuns()
+      }
     } else if (event.weapon !== body.offWeapon) return
     else if (event.type === 'shot') body.fired(event.rounds ?? 1, host!.tool().offHand?.ammo === 0, true)
     else if (event.type === 'reload' && event.phase === 'start') body.act(event.kind === 'empty' ? 'reload_empty' : 'reload', event.duration, true)
@@ -262,7 +342,10 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       return
     }
     if (event.type === 'tool') {
-      if (event.weapon !== gunner.weapon && !BARE_HANDS.has(event.weapon)) holdNow(event.weapon)
+      // its own hands' tools are the ones the room has already
+      const isKnown = gunner.carried.some(({ slot, weapon, inHand }) => slot !== 'second' && inHand && weapon === event.weapon)
+      if (!isKnown && !BARE_HANDS.has(event.weapon)) pick(event.weapon)
+      else if (isKnown && isLeftGone && carried.second) pick(event.weapon)
     } else if (event.weapon !== gunner.weapon) return
     else if (event.type === 'shot') gunner.fired(event.rounds ?? 1, host!.tool().ammo === 0)
     else if (event.type === 'reload' && event.phase === 'start') gunner.act(event.kind === 'empty' ? 'reload_empty' : 'reload', event.duration)
@@ -288,19 +371,37 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       waitingKey = ''
       for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }))
     }
-    if (drawing && gunner.gun && !gunner.gun.tool.action) {
-      drawing = false
-      options.player!.take(gunner.weapon)
-      const second = away
-      away = ''
-      if (second) options.player!.takeOff?.(second)
+    if (isLeftGone) {
+      isLeftGone = false
+      gunner.toggle('second')
     }
+    if (holsterKeyAt > 0 && performance.now() - holsterKeyAt > HOLD_TO_CHOOSE) {
+      holsterKeyAt = 0
+      menu?.toggle(true)
+    }
+    count(gunner)
+  }
+  /** What each gun has left, on the screen; and the room's rounds in reserve, those of the magazines in its pouch. */
+  const count = (body: MannequinGunner): void => {
+    const lines = body.carried.map(({ slot, weapon, holster, inHand, spares }) => {
+      const tool = inHand ? handToolOf(slot) : undefined
+      if (tool) {
+        seen[slot] = { weapon, ammo: tool.ammo, capacity: tool.capacity }
+        const asked = settings.counted ? spares * tool.capacity : NO_END
+        const isIdle = !tool.reloading && (slot === 'second' ? body.offGun : body.gun)?.tool.action === null
+        if (isIdle && tool.reserve !== asked && (settings.counted || tool.reserve === 0 || wasCounted)) options.player?.reserve?.(asked, slot === 'second')
+      }
+      const last = seen[slot]?.weapon === weapon ? seen[slot] : undefined
+      return { slot, name: names.get(weapon) ?? weapon, place: inHand ? text.carry.inHand : text[holster].split(' (')[0]!.toLowerCase(), inHand, rounds: last ? `${last.ammo}/${last.capacity}` : '—', spares: spares === 1 ? text.carry.spares[0] : `${spares} ${text.carry.spares[1]}` }
+    })
+    menu?.show(lines)
   }
 
   const onChange = (change: BenchChange): void => {
     if (change.kind === 'action') {
       if (change.id === 'clear_holes') for (const { target } of targets) target.clear()
       else if (change.id === HOLSTER_ACTION) work('holster')
+      else if (change.id === 'restock') gunner?.restock()
       else if (Object.values(KEYS).some((what) => what === change.id)) work(change.id as (typeof KEYS)[string])
     }
     if (change.kind !== 'control') return
@@ -314,27 +415,43 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       const shown = weapon && (settings.finishes[weapon] ?? options.player?.guns.finishesOf(weapon)[0])
       if (!weapon || change.value === shown || !options.player?.guns.finishesOf(weapon).includes(String(change.value))) return
       settings.finishes[weapon] = String(change.value)
-      holdAgain()
+      wearGuns()
     } else if (change.id === 'sights') {
       if (change.value === (settings.sights ?? 'dots')) return
       settings.sights = change.value === 'fiber' ? 'fiber' : 'dots'
-      holdAgain()
+      wearGuns()
     } else if (change.id === 'support_grip') {
       if (change.value === settings.supportGrip) return
       Object.assign(settings, { supportGrip: change.value })
-      holdAgain()
+      wearGuns()
     } else if (change.id === 'pair') {
-      if (!gunner || Boolean(change.value) === (gunner.offWeapon !== '')) return
-      if (change.value && settings.shield) {
-        settings.shield = ''
-        holdAgain()
-      }
-      if (!options.player?.takeOff?.(change.value ? gunner.weapon : null)) host?.bench?.patch('pair', { value: false })
+      const isPair = carried.second !== '' && carried.second === carried.main && handToolOf('second') !== undefined
+      if (!gunner || !carried.main || Boolean(change.value) === isPair) return
+      giveSecond(change.value ? carried.main : '', true)
+    } else if (change.id === 'second_pistol') {
+      const weapon = change.value === NO_GUN ? '' : String(change.value)
+      if (weapon !== carried.second) giveSecond(weapon, false)
+    } else if (change.id === 'third_pistol') {
+      const weapon = change.value === NO_GUN ? '' : String(change.value)
+      if (weapon === carried.third) return
+      // the room counts one of a gun for the firing hand
+      if (weapon !== carried.main) carried.third = weapon
+      if (gunner?.weapon !== carried.main && !handToolOf('main')) options.player?.take('fists', true)
+      wearGuns()
+    } else if (change.id === 'second_holster' || change.id === 'third_holster') {
+      Object.assign(settings, { [change.id === 'second_holster' ? 'secondHolster' : 'thirdHolster']: change.value as HolsterChoice })
+      wearGuns()
+    } else if (change.id === 'counted') {
+      settings.counted = change.value === true
+      wasCounted = !settings.counted
+      wearGuns()
     } else if (change.id === 'shield') {
       if (!gunner || Boolean(change.value) === (gunner.shield !== null)) return
       settings.shield = change.value ? RANGE_SHIELD_ID : ''
-      if (change.value && gunner.offWeapon) options.player?.takeOff?.(null)
-      if (gunner.weapon) holdNow(gunner.weapon)
+      if (change.value) carried.second = ''
+      if (change.value) options.player?.takeOff?.(null)
+      isLeftGone = false
+      wearGuns()
     } else if (change.id === 'sex' || change.id === 'holster' || change.id === 'pouch' || change.id === 'vest') {
       Object.assign(settings, { [change.id]: change.value })
       dress()
@@ -360,6 +477,15 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
             { kind: 'boolean' as const, id: 'vest', name: text.vest, default: settings.vest },
             choice('sex', text.sex, ['male', 'female'], settings.sex),
             ...(options.player.takeOff ? [{ kind: 'boolean' as const, id: 'pair', name: text.pair, default: false }] : []),
+            ...(options.player.takeOff && handguns.length > 0
+              ? [
+                  { kind: 'choice' as const, id: 'second_pistol', name: text.second, options: [{ id: NO_GUN, name: text.noGun }, ...handguns], default: NO_GUN },
+                  choice('second_holster', text.secondHolster, ['waist', 'thigh', 'chest'], 'waist'),
+                  { kind: 'choice' as const, id: 'third_pistol', name: text.third, options: [{ id: NO_GUN, name: text.noGun }, ...handguns], default: NO_GUN },
+                  choice('third_holster', text.thirdHolster, ['waist', 'thigh', 'chest'], 'thigh'),
+                ]
+              : []),
+            ...(options.player.reserve ? [{ kind: 'boolean' as const, id: 'counted', name: text.counted, default: false }, { kind: 'action' as const, id: 'restock', name: text.restock }] : []),
             ...(options.player.shields ? [{ kind: 'boolean' as const, id: 'shield', name: text.shield, default: false }] : []),
             choice('support_grip', text.supportGrip, ['wrap', 'under'], settings.supportGrip),
             choice('sights', text.sights, ['dots', 'fiber'], 'dots'),
@@ -375,12 +501,16 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       host = lent
       const stopChange = lent.bench?.onChange(onChange)
       lent.bench?.sheet?.({ kicker: text.name, title: text.sheet, body: text.body })
+      if (options.player) menu = createCarryMenu(text.carry, choose)
       dress()
       const heading = (): { readonly yaw: number; readonly free: boolean } | null => gunner?.heading ?? null
       options.player?.heading?.(heading)
       const stopEvents = lent.on(onEvent)
       const stopFrame = lent.onFrame(onFrame)
-      if (options.player) window.addEventListener('keydown', onKeyDown, true)
+      if (options.player) {
+        window.addEventListener('keydown', onKeyDown, true)
+        window.addEventListener('keyup', onKeyUp, true)
+      }
       const stopBlocker = lent.addBlocker?.((x, z, radius) => targets.some(({ target }) => !target.down && Math.hypot(target.avatar.root.position.x - x, target.avatar.root.position.z - z) < radius + TARGET_RADIUS))
       const stopClear = lent.onClear?.(hide)
       return () => {
@@ -390,6 +520,9 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
         stopEvents()
         stopFrame()
         window.removeEventListener('keydown', onKeyDown, true)
+        window.removeEventListener('keyup', onKeyUp, true)
+        menu?.dispose()
+        menu = null
         options.player?.heading?.(null)
         if (gunner) options.player?.wear(null)
         gunner?.dispose()

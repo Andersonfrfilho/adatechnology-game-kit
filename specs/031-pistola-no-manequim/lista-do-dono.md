@@ -19,11 +19,11 @@ Marcar [x] só com medida E print olhado.
 - [x] A13 Boca do cano tapada na Desert Eagle (e em outras 23 de 26 armas curtas): furo de verdade, no diâmetro do calibre; silenciador de pistola também
 
 ## H. Várias pistolas no corpo (pedido 23/12, fazer logo depois da A)
-- [ ] H1 Duas ou três pistolas em dois ou três coldres (cintura D/E, coxa, peito, tornozelo), cada uma só onde cabe
-- [ ] H2 Carregadores de cada pistola na bolsa dela, contados em separado
-- [ ] H3 Botão saca uma numa mão (J) e outro saca a outra na outra mão (Shift+J); segurar J escolhe com três
-- [ ] H4 A que não está na mão aparece no coldre; sacada, o coldre fica vazio
-- [ ] H5 Teste e print nas três câmeras, destro e canhoto
+- [x] H1 (falta só o tornozelo, que entra com o joelho no chão da J) Duas ou três pistolas em dois ou três coldres (cintura D/E, coxa, peito, tornozelo), cada uma só onde cabe
+- [x] H2 Carregadores de cada pistola na bolsa dela, contados em separado
+- [x] H3 Botão saca uma numa mão (J) e outro saca a outra na outra mão (Shift+J); segurar J escolhe com três
+- [x] H4 A que não está na mão aparece no coldre; sacada, o coldre fica vazio
+- [x] H5 Teste e print nas três câmeras, destro e canhoto
 
 ## I. Desarme pelo NPC (pedido 23/12, depois da H)
 - [ ] I1 NPC agarra e toma a arma: mão no cano/punho, torção, a arma passa para a mão dele (e ele pode usá-la)

@@ -13,7 +13,7 @@ export interface AccessoryMenu {
   dispose(): void
 }
 
-const STYLE = `.acm{position:fixed;top:52px;right:8px;z-index:6;display:none;flex-direction:column;align-items:stretch;min-width:210px;font:13px/1.35 system-ui,sans-serif;color:#fff;background:rgba(18,20,24,.88);border:1px solid #2a2e36;border-radius:6px;max-height:70vh;overflow:auto}
+const STYLE = `.acm{position:fixed;top:44px;right:calc(min(310px,34vw) + 16px);z-index:6;display:none;flex-direction:column;align-items:stretch;min-width:210px;font:13px/1.35 system-ui,sans-serif;color:#fff;background:rgba(18,20,24,.88);border:1px solid #2a2e36;border-radius:6px;max-height:70vh;overflow:auto}
 .acm button{all:unset;cursor:pointer;display:flex;gap:8px;align-items:center;padding:6px 10px}
 .acm button:hover,.acm button:focus-visible{background:rgba(255,255,255,.12)}
 .acm kbd{font:600 12px system-ui,sans-serif;color:#0b0c0e;background:#ffd23f;border-radius:3px;padding:0 6px}
