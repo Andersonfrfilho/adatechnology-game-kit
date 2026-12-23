@@ -3677,8 +3677,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     hits++
     lastHit = nameOf(other.body)
-    // a body on the floor takes it as it lies: no guard, no staged answer
-    if (playerStrike?.lock?.lying) {
+    // a body on the floor takes it as it lies: no guard, no staged answer; one up on its feet by the contact takes it as any body standing
+    if (playerStrike?.lock?.lying && other.npc?.down) {
       landed++
       groundPunched(other, id, playerStrike.lock.region, playerStrike.target)
       return
