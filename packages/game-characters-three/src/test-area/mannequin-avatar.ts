@@ -223,6 +223,8 @@ export type StrikeAim = {
   (out: Float64Array): boolean
   /** A punch the body turns to (`createFistStoop`): true when it also goes down for it, the point under what the fist takes standing. Left out, the body stays as it is. */
   readonly stoops?: boolean
+  /** A kick that takes the whole body to its point (`KickLock.lay`), in place of the leg alone. */
+  readonly lay?: (pose: Float64Array, stand: boolean | 'airborne', stands: { x: number; y: number; z: number; yaw: number }, weight: number, toContact: number, dt: number) => number
 }
 /** The bodies near an avatar's arms: the first `count()` of `bodies` as they stand this frame (asked once a frame; the list is kept and filled again). */
 export type ArmsAround = { readonly bodies: readonly pure.ClearanceBody[]; count(): number }
@@ -795,6 +797,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     aimState.weight = weight
     aimState.shortBy = 0
     aimed = aimState
+    if (aim.point.lay) {
+      const { position, rotation } = mannequin.root
+      aimState.shortBy = aim.point.lay(pose, stand, { x: position.x, y: position.y, z: position.z, yaw: rotation.y }, weight, times.contact - times.start - timeline.time, dt)
+      return
+    }
     if ((aim.kick && weight < 1e-3) || !aim.point(aimPoint)) return
     aimToLocal(mannequin.root.rotation.y)
     aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, stoopedFist)

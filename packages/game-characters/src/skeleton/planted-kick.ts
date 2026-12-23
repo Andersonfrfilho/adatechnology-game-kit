@@ -1,0 +1,520 @@
+import type { BodySkin } from './body-skin'
+import { centreOfMass } from './interaction/check'
+import type { ReachPoint } from './interaction/reach'
+import type { Side } from './joints'
+import { carriedPointOf } from './kicks'
+import type { KickKind } from './kicks'
+import { createPose, createPosedSkeleton, poseJoints, poseSkeleton, poseSlot } from './skeleton'
+import type { PosedSkeleton, Skeleton } from './skeleton'
+
+/**
+ * A kick that goes to a point of another body with the standing foot where it is (owner, 2026-12-22: "socos por região, chutes e todos golpes manuais"; "o pé de apoio desliza"). `createKickLeg` slides the body to
+ * bring the foot to its aim; here the body stays on its foot and the whole of it goes for the point, as a kicker does: the pelvis over the standing leg (which bends, turns and leans), the hips
+ * turned, the trunk leaning against them, and the kicking leg from its hip to its toes. The posture of the contact is solved apart from the clip (`attempt`, a damped least squares on the angles, the
+ * joints' ranges kept), with the leg out of the other body and the weight over the foot, and is followed every frame (`lay`) while the other body moves. What is laid on the pose is the difference
+ * from the clip's own contact, by the weight of the moment: the clip's timing and its way stay, and no limb jumps.
+ *
+ * Between two bodies too near for the foot the kick lands with the shin, as a real one does: each kind has the parts it strikes with, the first one first (`KICK_SURFACES`).
+ */
+
+/** The parts of the leg a kick strikes with. */
+export type KickSurface = 'ball' | 'heel' | 'instep' | 'inside' | 'shin'
+/** The parts each kick may land with, the one it is thrown for first; the next ones only when that one does not get there. */
+export const KICK_SURFACES: Readonly<Record<KickKind, readonly KickSurface[]>> = {
+  front: ['ball', 'heel'],
+  side: ['heel'],
+  round: ['instep', 'shin'],
+  sweep: ['inside', 'shin'],
+  low: ['instep'],
+  stomp: ['heel'],
+}
+
+/** A part of the leg as a ball: carried by a joint (reference position of its middle) and how far its skin is from there, metres. */
+export type KickBall = ReachPoint & { readonly radius: number }
+
+/** The ball of surface `surface` of the leg of `side`. The foot's from the rings of its sole, the shin's from the shank's sections. */
+export const kickBallOf = (skeleton: Skeleton, surface: KickSurface, side: Side): KickBall => {
+  const r = skeleton.reference
+  const at = (id: string): readonly [number, number, number] => {
+    const j = skeleton.index.get(`${id}${side}`)! * 3
+    return [r[j]!, r[j + 1]!, r[j + 2]!]
+  }
+  const ankle = at('ankle')
+  const toes = at('toes')
+  const sign = side === 'L' ? 1 : -1
+  if (surface === 'shin') {
+    const knee = at('knee')
+    const { mid, distal } = skeleton.measures.sections.shank
+    const u = SHIN_AT
+    const share = Math.max(0, Math.min(1, (u - mid.at) / (distal.at - mid.at)))
+    return { joint: `knee${side}`, at: [knee[0] + (ankle[0] - knee[0]) * u, knee[1] + (ankle[1] - knee[1]) * u, knee[2] + (ankle[2] - knee[2]) * u], radius: (mid.depth + (distal.depth - mid.depth) * share) / 2 }
+  }
+  if (surface === 'ball') return { joint: `toes${side}`, at: toes, radius: toes[1] }
+  const { foot } = skeleton.sole
+  const z = (surface === 'heel' ? -0.2 : surface === 'instep' ? 0.55 : 0.15) * (toes[2] - ankle[2])
+  const ring = foot.reduce((best, entry) => (Math.abs(entry.z - z) < Math.abs(best.z - z) ? entry : best))
+  const radius = (surface === 'inside' ? Math.min(ring.breadth, ring.height) : ring.height) / 2
+  const inward = surface === 'inside' ? -(ring.breadth / 2 - radius) : 0
+  return { joint: `ankle${side}`, at: [ankle[0] + sign * (ring.cx + inward), ankle[1] + ring.cy, ankle[2] + ring.z], radius }
+}
+/** The shin strikes at this share of the way from the knee to the ankle. */
+const SHIN_AT = 0.72
+
+/** How the posture of a contact is solved. All CHOSEN, but the joints' ranges, which are the skeleton's. */
+export type PlantedKickConfig = {
+  /** The steps of the solve when a kick is planned, and each frame it is followed. */
+  readonly planSteps: number
+  readonly frameSteps: number
+  /** A degree off the clip's posture weighs as this many metres off the point: the trunk and the hips give before the point is missed, and no more than they have to. */
+  readonly restPerDegree: number
+  /** The weight over the standing foot: how far past the line from its ankle to its ball the centre of mass may be (metres), and what a metre past that weighs against a metre off the point. */
+  readonly balance: number
+  readonly balanceWeight: number
+  /** What a metre of the leg inside the other body weighs, and how near its skin the leg may come (metres, negative: pressed that much). */
+  readonly avoidWeight: number
+  readonly avoidGap: number
+  /** What a metre of the standing foot off its place weighs. */
+  readonly footWeight: number
+  /**
+   * On its way the leg is brought out of the other body when it is deeper than `pressed` metres, in `outSteps` steps a frame; a metre of the foot off its way weighs `wayWeight` there (1 at the contact), and a degree
+   * of the leg `wayPerDegree` metres. Only the leg that kicks moves for it.
+   */
+  readonly pressed: number
+  readonly outSteps: number
+  readonly wayWeight: number
+  readonly wayPerDegree: number
+}
+export const PLANTED_KICK_DEFAULTS: PlantedKickConfig = { planSteps: 40, frameSteps: 3, restPerDegree: 0.0002, balance: 0.06, balanceWeight: 0.5, avoidWeight: 2, avoidGap: 0, footWeight: 6, pressed: 0.004, outSteps: 4, wayWeight: 0.15, wayPerDegree: 0.0005 }
+
+export type KickerFrame = { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number }
+
+export type KickPlan = {
+  /** How far the striking skin stays from the point (metres), and which part strikes. */
+  shortBy: number
+  surface: KickSurface
+  /** How deep the leg is in the other body (metres). */
+  depth: number
+  /** How far past its standing foot the weight is (metres, 0 over it). */
+  offBalance: number
+  /** How bent the knee of the kicking leg is at the contact (degrees): near a right angle the leg has no room to strike. */
+  knee: number
+}
+
+export type PlantedKick = {
+  readonly side: Side
+  readonly kind: KickKind
+  /** A kick starts: `contactPose` is its clip's whole pose at the contact (copied). */
+  begin(contactPose: Float64Array): void
+  /** How many ways there are to try a point: each of the kind's surfaces, in their order, from the clip's own posture and from the leg folded (`attempt`). */
+  readonly attempts: number
+  /**
+   * The posture that lands the kick on `point` (its skin, with the unit `normal` out of it; the kicker's own frame as it stands), out of `other` (read by the caller; the kicker stands at `frame`), tried the
+   * way `way` (0 to `attempts` - 1). Some milliseconds: one a frame. The plan returned is the same object every call; `keep` makes it the kick's.
+   */
+  attempt(way: number, point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame): KickPlan
+  /** The posture of the last `attempt` is the one `lay` goes to. */
+  keep(): void
+  /** Takes the kick of `pose` to the point by `weight` (0 the clip's, 1 on the point), the standing foot where `pose` has it. Answers how far the striking skin is from where it was asked to be (metres). */
+  lay(pose: Float64Array, stand: boolean | 'airborne', point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame, weight: number): number
+  /** The middle of the striking part of a body posed as `posed` (the kicker's frame) into `out`, and how far its skin is from there (metres). */
+  strikingAt(posed: PosedSkeleton, out: Float64Array): void
+  readonly radius: number
+}
+
+const opposite = (side: Side): Side => (side === 'L' ? 'R' : 'L')
+
+/** Solves `a x = b` (n x n, symmetric positive definite) in place, the answer in `b`. */
+const solveInto = (a: Float64Array, b: Float64Array, n: number): void => {
+  for (let i = 0; i < n; i++) {
+    const pivot = a[i * n + i]!
+    for (let r = i + 1; r < n; r++) {
+      const f = a[r * n + i]! / pivot
+      if (f === 0) continue
+      for (let c = i; c < n; c++) a[r * n + c] = a[r * n + c]! - f * a[i * n + c]!
+      b[r] = b[r]! - f * b[i]!
+    }
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    let sum = b[i]!
+    for (let k = i + 1; k < n; k++) sum -= a[i * n + k]! * b[k]!
+    b[i] = sum / a[i * n + i]!
+  }
+}
+
+/** The step of the numeric derivative, degrees. */
+const STEP = 0.05
+/** The points of the kicking leg kept out of the other body: along the thigh's lower half and the shin (shares), then the foot. */
+const THIGH_AT = [0.6, 0.85] as const
+const SHANK_AT = [0, 0.25, 0.5, 0.75, 1] as const
+
+export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind, config: PlantedKickConfig = PLANTED_KICK_DEFAULTS): PlantedKick => {
+  const support = opposite(side)
+  const slotOf = (name: string): number => {
+    const [joint, axis] = name.split('.') as [string, string]
+    return poseSlot(skeleton, joint, axis)
+  }
+  const supportSlots = [`hip${support}.flexion`, `hip${support}.abduction`, `hip${support}.internalRotation`, `knee${support}.flexion`, `ankle${support}.dorsiflexion`, `ankle${support}.inversion`].map(slotOf)
+  const slots = Int32Array.from([
+    ...supportSlots,
+    ...['pelvis.flexion', 'pelvis.lateralFlexion', 'pelvis.twist', 'lumbar.flexion', 'lumbar.lateralFlexion', 'thoracic.flexion', 'thoracic.lateralFlexion'].map(slotOf),
+    ...[`hip${side}.flexion`, `hip${side}.abduction`, `hip${side}.internalRotation`, `knee${side}.flexion`, `ankle${side}.dorsiflexion`].map(slotOf),
+  ])
+  const n = slots.length
+  const legFrom = supportSlots.length
+  /** From here on the slots are the kicking leg's. */
+  const KICKING = n - 5
+  const joint = (id: string): number => skeleton.index.get(id)!
+  const hip = joint(`hip${side}`), knee = joint(`knee${side}`), ankle = joint(`ankle${side}`), toes = joint(`toes${side}`)
+  const sAnkle = joint(`ankle${support}`), sToes = joint(`toes${support}`)
+  // the fingers move nothing the solve reads: left where the pose had them
+  const moved = Int32Array.from(skeleton.defs.flatMap((def, i) => (/^(index|middle|ring|little|thumb)/.test(def.id) ? [] : [i])))
+  const { thigh, shank } = skeleton.measures.sections
+  const radiusAt = (u: number, limb: typeof thigh): number => {
+    const stations = [limb.proximal, limb.mid, limb.distal]
+    let k = 0
+    while (k < 1 && u > stations[k + 1]!.at) k++
+    const a = stations[k]!, b = stations[k + 1]!
+    const share = Math.max(0, Math.min(1, (u - a.at) / (b.at - a.at)))
+    return Math.min(a.breadth + (b.breadth - a.breadth) * share, a.depth + (b.depth - a.depth) * share) / 2
+  }
+  const footRadius = skeleton.reference[toes * 3 + 1]!
+  const guarded: readonly (readonly [number, number, number, number])[] = [
+    ...THIGH_AT.map((u) => [hip, knee, u, radiusAt(u, thigh)] as const),
+    ...SHANK_AT.map((u) => [knee, ankle, u, radiusAt(u, shank)] as const),
+    [ankle, toes, 0.5, footRadius],
+    [ankle, toes, 1, footRadius],
+  ]
+  // the point (3), the standing ankle (3) and ball's height (1), the weight (1), the leg out of the other body, the angles
+  const POINT = 0, FOOT = 3, WEIGHT = 7, AVOID = 8
+  const REST = AVOID + guarded.length
+  const rowCount = REST + n
+  const posed: PosedSkeleton = createPosedSkeleton(skeleton)
+  const clip = createPose(skeleton)
+  const goalPose = createPose(skeleton)
+  const spare = createPose(skeleton)
+  const work = createPose(skeleton)
+  const residual = new Float64Array(rowCount)
+  const trial = new Float64Array(rowCount)
+  const jacobian = new Float64Array(rowCount * n)
+  const hessian = new Float64Array(n * n)
+  const normalMatrix = new Float64Array(n * n)
+  const gradient = new Float64Array(n)
+  const step = new Float64Array(n)
+  const saved = new Float64Array(n)
+  const com = new Float64Array(3)
+  const goal = new Float64Array(3)
+  const place = new Float64Array(3)
+  /** The standing foot the posture is solved on: its ankle and its ball. */
+  const stood = new Float64Array(6)
+  const balls = KICK_SURFACES[kind].map((surface) => ({ surface, ball: kickBallOf(skeleton, surface, side) }))
+  /** Where each part that strikes is at the clip's contact, from the standing ball; and what the clip's foot has yet to go to it in this frame. */
+  const struckAt = new Float64Array(balls.length * 3)
+  const ahead = new Float64Array(3)
+  let striking = balls[0]!
+  /** The surface of the posture kept, and of the one tried last. */
+  let kept = striking
+  let tried = striking
+  let volume: BodySkin | null = null
+  let kicker: KickerFrame = { x: 0, y: 0, z: 0, yaw: 0 }
+  /** How far the clip's own contact has the weight past the foot: it is not asked for better than that. */
+  let slack = config.balance
+  /** What the angles are kept near to, and how much the point and the weight count: the clip's contact and all of it to find the kick's posture, the frame's own pose and little to bring the leg out of the body. */
+  let near = clip
+  let pointCounts = 1
+  let weighs = true
+  let rest = config.restPerDegree
+  const plan: KickPlan = { shortBy: 0, surface: striking.surface, depth: 0, offBalance: 0, knee: 0 }
+
+  const poseStood = (pose: Float64Array, whole = false): void => {
+    if (whole) poseSkeleton(skeleton, pose, posed)
+    else {
+      for (let k = 0; k < 3; k++) posed.angles[k] = pose[k]!
+      poseJoints(skeleton, pose, posed, moved, 0, moved.length)
+    }
+  }
+  /** What the body of the last pose is shifted by to have its standing ball where `stood` has it. */
+  const shift = new Float64Array(3)
+  const readShift = (): void => {
+    for (let c = 0; c < 3; c++) shift[c] = stood[3 + c]! - posed.position[sToes * 3 + c]!
+  }
+  const distanceTo = (x: number, y: number, z: number): number => {
+    const c = Math.cos(kicker.yaw), s = Math.sin(kicker.yaw)
+    return volume!.distance(kicker.x + x * c + z * s, kicker.y + y, kicker.z - x * s + z * c, AVOID_WITHIN)
+  }
+  const depthOf = (k: number): number => {
+    const [a, b, u, radius] = guarded[k]!
+    const p = posed.position
+    const x = p[a * 3]! + (p[b * 3]! - p[a * 3]!) * u + shift[0]!, y = p[a * 3 + 1]! + (p[b * 3 + 1]! - p[a * 3 + 1]!) * u + shift[1]!, z = p[a * 3 + 2]! + (p[b * 3 + 2]! - p[a * 3 + 2]!) * u + shift[2]!
+    return Math.max(0, radius + config.avoidGap - distanceTo(x, y, z))
+  }
+  /** How far past the standing foot (the line from its ankle to its ball) the weight is, along the floor. */
+  const readBalance = (): number => {
+    centreOfMass(skeleton, posed, com)
+    const ax = stood[0]!, az = stood[2]!, dx = stood[3]! - ax, dz = stood[5]! - az
+    const x = com[0]! + shift[0]! - ax, z = com[2]! + shift[2]! - az
+    const u = Math.max(0, Math.min(1, (x * dx + z * dz) / (dx * dx + dz * dz || 1)))
+    return Math.sqrt((x - u * dx) ** 2 + (z - u * dz) ** 2)
+  }
+  const evaluate = (pose: Float64Array, out: Float64Array): number => {
+    poseStood(pose)
+    readShift()
+    carriedPointOf(skeleton, posed, striking.ball, place)
+    for (let c = 0; c < 3; c++) {
+      out[POINT + c] = pointCounts * (place[c]! + shift[c]! - goal[c]!)
+      out[FOOT + c] = config.footWeight * (posed.position[sAnkle * 3 + c]! + shift[c]! - stood[c]!)
+    }
+    out[FOOT + 3] = 0
+    out[WEIGHT] = weighs ? config.balanceWeight * Math.max(0, readBalance() - slack) : 0
+    for (let k = 0; k < guarded.length; k++) out[AVOID + k] = volume ? config.avoidWeight * depthOf(k) : 0
+    let sum = 0
+    for (let k = 0; k < n; k++) out[REST + k] = rest * (posed.angles[slots[k]!]! - near[slots[k]!]!)
+    for (let r = 0; r < rowCount; r++) sum += out[r]! * out[r]!
+    return sum
+  }
+  /** Moves the angles of `slots` from the `first` one on to what costs the least. */
+  const solve = (pose: Float64Array, steps: number, first = 0): void => {
+    let cost = evaluate(pose, residual)
+    for (let k = 0; k < n; k++) pose[slots[k]!] = posed.angles[slots[k]!]!
+    let damping = 1e-9
+    jacobian.fill(0)
+    for (let turn = 0; turn < steps; turn++) {
+      for (let k = first; k < n; k++) {
+        const slot = slots[k]!
+        const kept = pose[slot]!
+        let by = STEP
+        pose[slot] = kept + by
+        evaluate(pose, trial)
+        if (Math.abs(posed.angles[slot]! - kept) < STEP / 2) {
+          by = -STEP
+          pose[slot] = kept + by
+          evaluate(pose, trial)
+        }
+        pose[slot] = kept
+        for (let r = 0; r < rowCount; r++) jacobian[r * n + k] = (trial[r]! - residual[r]!) / by
+      }
+      hessian.fill(0)
+      gradient.fill(0)
+      for (let r = 0; r < rowCount; r++) {
+        for (let a = 0; a < n; a++) {
+          const ja = jacobian[r * n + a]!
+          if (ja === 0) continue
+          gradient[a] = gradient[a]! - ja * residual[r]!
+          for (let b = 0; b < n; b++) hessian[a * n + b] = hessian[a * n + b]! + ja * jacobian[r * n + b]!
+        }
+      }
+      let gained = false
+      for (let k = 0; k < n; k++) saved[k] = pose[slots[k]!]!
+      for (let tries = 0; tries < 6; tries++) {
+        normalMatrix.set(hessian)
+        for (let k = 0; k < n; k++) normalMatrix[k * n + k] = normalMatrix[k * n + k]! * (1 + 1e-3) + damping
+        step.set(gradient)
+        solveInto(normalMatrix, step, n)
+        for (let k = 0; k < n; k++) pose[slots[k]!] = saved[k]! + Math.max(-MOST_TURN, Math.min(MOST_TURN, step[k]!))
+        const next = evaluate(pose, trial)
+        if (next < cost) {
+          const gain = cost - next
+          for (let k = 0; k < n; k++) pose[slots[k]!] = posed.angles[slots[k]!]!
+          cost = evaluate(pose, residual)
+          damping = Math.max(1e-10, damping / 5)
+          gained = gain > 1e-10
+          break
+        }
+        damping *= 10
+        for (let k = 0; k < n; k++) pose[slots[k]!] = saved[k]!
+      }
+      if (!gained) break
+    }
+    evaluate(pose, residual)
+  }
+  const goalFor = (point: ArrayLike<number>, normal: ArrayLike<number>, radius: number): void => {
+    for (let c = 0; c < 3; c++) goal[c] = point[c]! + normal[c]! * radius
+  }
+  const missed = (): number => Math.sqrt(residual[0]! ** 2 + residual[1]! ** 2 + residual[2]! ** 2)
+
+  // the frame's own leg: the standing foot held where the pose has it, then the kicking one to what is left
+  const foot = new Float64Array(6)
+  const rootShift = (pose: Float64Array, stand: boolean | 'airborne', x: number, z: number): void => {
+    poseSkeleton(skeleton, pose, posed, stand)
+    pose[0] = pose[0]! + x - posed.position[sToes * 3]!
+    pose[2] = pose[2]! + z - posed.position[sToes * 3 + 2]!
+    poseSkeleton(skeleton, pose, posed, stand)
+  }
+  const J = new Float64Array(9 * 9)
+  const G = new Float64Array(9)
+  const H = new Float64Array(9 * 9)
+  const E = new Float64Array(3)
+  /** Moves the slots `from..to` of `slots` so that the point `read` writes into `place` goes to (`x`, `y`, `z`). */
+  const bring = (pose: Float64Array, stand: boolean | 'airborne', from: number, to: number, read: () => void, x: number, y: number, z: number, passes: number, plant: boolean): void => {
+    const m = to - from
+    const pass = (): void => {
+      if (plant) rootShift(pose, stand, foot[3]!, foot[5]!)
+      else poseSkeleton(skeleton, pose, posed, stand)
+      read()
+    }
+    for (let turn = 0; turn < passes; turn++) {
+      pass()
+      const px = place[0]!, py = place[1]!, pz = place[2]!
+      E[0] = x - px
+      E[1] = y - py
+      E[2] = z - pz
+      if (E[0]! ** 2 + E[1]! ** 2 + E[2]! ** 2 < 1e-8) return
+      for (let k = 0; k < m; k++) {
+        const slot = slots[from + k]!
+        const kept = pose[slot]!
+        const by = posed.angles[slot]! < kept - 1e-9 ? -STEP * 4 : STEP * 4
+        pose[slot] = kept + by
+        pass()
+        pose[slot] = kept
+        J[k] = (place[0]! - px) / by
+        J[9 + k] = (place[1]! - py) / by
+        J[18 + k] = (place[2]! - pz) / by
+      }
+      for (let a = 0; a < m; a++) {
+        G[a] = J[a]! * E[0]! + J[9 + a]! * E[1]! + J[18 + a]! * E[2]!
+        for (let b = 0; b < m; b++) H[a * m + b] = J[a]! * J[b]! + J[9 + a]! * J[9 + b]! + J[18 + a]! * J[18 + b]! + (a === b ? 1e-7 : 0)
+      }
+      solveInto(H, G, m)
+      for (let k = 0; k < m; k++) pose[slots[from + k]!] = pose[slots[from + k]!]! + Math.max(-MOST_TURN, Math.min(MOST_TURN, G[k]!))
+    }
+    pass()
+    for (let k = from; k < to; k++) pose[slots[k]!] = posed.angles[slots[k]!]!
+  }
+  /** Brings the leg of `pose` out of the other body on its way there and back: the knee goes by it, the foot stays about where it was. */
+  const stayOut = (pose: Float64Array, stand: boolean | 'airborne', weight: number): void => {
+    poseSkeleton(skeleton, pose, posed, stand)
+    shift.fill(0)
+    let deepest = 0
+    for (let k = 0; k < guarded.length; k++) deepest = Math.max(deepest, depthOf(k))
+    if (deepest <= config.pressed) return
+    readStriking()
+    goal.set(place)
+    for (let c = 0; c < 3; c++) {
+      kickStood[c] = stood[c]!
+      kickStood[3 + c] = stood[3 + c]!
+      stood[c] = posed.position[sAnkle * 3 + c]!
+      stood[3 + c] = posed.position[sToes * 3 + c]!
+    }
+    spare.set(pose)
+    near = spare
+    pointCounts = config.wayWeight + (1 - config.wayWeight) * weight ** 4
+    weighs = false
+    rest = config.wayPerDegree
+    solve(pose, config.outSteps, KICKING)
+    near = clip
+    pointCounts = 1
+    weighs = true
+    rest = config.restPerDegree
+    rootShift(pose, stand, stood[3]!, stood[5]!)
+    stood.set(kickStood)
+  }
+  const kickStood = new Float64Array(6)
+  const readStriking = (): void => carriedPointOf(skeleton, posed, striking.ball, place)
+  const contactAt = (c: number): number => struckAt[balls.indexOf(striking) * 3 + c]!
+  const readStandingAnkle = (): void => {
+    for (let c = 0; c < 3; c++) place[c] = posed.position[sAnkle * 3 + c]!
+  }
+
+  return {
+    side,
+    kind,
+    get radius() {
+      return striking.ball.radius
+    },
+    strikingAt: (body, out) => carriedPointOf(skeleton, body, striking.ball, out),
+    begin(contactPose) {
+      clip.set(contactPose)
+      goalPose.set(contactPose)
+      poseStood(clip, true)
+      for (let c = 0; c < 3; c++) {
+        stood[c] = posed.position[sAnkle * 3 + c]!
+        stood[3 + c] = posed.position[sToes * 3 + c]!
+      }
+      readShift()
+      slack = Math.max(config.balance, readBalance())
+      striking = kept = tried = balls[0]!
+      balls.forEach(({ ball }, k) => {
+        carriedPointOf(skeleton, posed, ball, place)
+        for (let c = 0; c < 3; c++) struckAt[k * 3 + c] = place[c]! - stood[3 + c]!
+      })
+    },
+    attempts: balls.length * 2,
+    attempt(way, point, normal, other, frame) {
+      volume = other
+      kicker = frame
+      tried = balls[Math.floor(way / 2)]!
+      striking = tried
+      spare.set(clip)
+      if (way % 2 === 1) {
+        spare[slots[KICKING]!] = FOLDED_HIP
+        spare[slots[n - 2]!] = FOLDED_KNEE
+      }
+      poseStood(spare, true)
+      goalFor(point, normal, striking.ball.radius)
+      solve(spare, config.planSteps)
+      plan.shortBy = missed()
+      plan.depth = 0
+      for (let k = 0; k < guarded.length; k++) plan.depth = Math.max(plan.depth, volume ? depthOf(k) : 0)
+      plan.surface = striking.surface
+      plan.offBalance = Math.max(0, readBalance() - config.balance)
+      plan.knee = spare[slots[n - 2]!]!
+      striking = kept
+      return plan
+    },
+    keep() {
+      striking = kept = tried
+      goalPose.set(spare)
+    },
+    lay(pose, stand, point, normal, other, frame, weight) {
+      volume = other
+      kicker = frame
+      let off = 0
+      if (weight > 0) {
+        goalFor(point, normal, striking.ball.radius)
+        poseStood(goalPose, true)
+        solve(goalPose, config.frameSteps)
+        off = missed()
+      }
+      // where the pose has the standing foot
+      poseSkeleton(skeleton, pose, posed, stand)
+      for (let c = 0; c < 3; c++) {
+        foot[c] = posed.position[sAnkle * 3 + c]!
+        foot[3 + c] = posed.position[sToes * 3 + c]!
+      }
+      // the way the clip's own foot has yet to go to its contact (or has come back from it)
+      readStriking()
+      for (let c = 0; c < 3; c++) ahead[c] = contactAt(c) - (place[c]! - foot[3 + c]!)
+      work.set(pose)
+      for (let k = 0; k < n; k++) work[slots[k]!] = pose[slots[k]!]! + goalPose[slots[k]!]! - clip[slots[k]!]!
+      for (let k = 0; k < n; k++) pose[slots[k]!] = pose[slots[k]!]! + weight * (goalPose[slots[k]!]! - clip[slots[k]!]!)
+      bring(pose, stand, 0, legFrom, readStandingAnkle, foot[0]!, foot[1]!, foot[2]!, STAND_PASSES, true)
+      if (weight > CLOSE_FROM) {
+        // what the whole difference leaves of the point (the pose is not quite the clip's contact), by the weight
+        bring(work, stand, 0, legFrom, readStandingAnkle, foot[0]!, foot[1]!, foot[2]!, STAND_PASSES, true)
+        readStriking()
+        const ex = goal[0]! - ahead[0]! - place[0]!, ey = goal[1]! - ahead[1]! - place[1]!, ez = goal[2]! - ahead[2]! - place[2]!
+        const by = weight * smooth((weight - CLOSE_FROM) / (1 - CLOSE_FROM))
+        poseSkeleton(skeleton, pose, posed, stand)
+        readStriking()
+        bring(pose, stand, KICKING, n, readStriking, place[0]! + ex * by, place[1]! + ey * by, place[2]! + ez * by, CLOSE_PASSES, false)
+      }
+      if (other) stayOut(pose, stand, weight)
+      poseSkeleton(skeleton, pose, posed, stand)
+      readStriking()
+      return weight > ON_POINT ? Math.max(off, Math.sqrt((place[0]! - goal[0]!) ** 2 + (place[1]! - goal[1]!) ** 2 + (place[2]! - goal[2]!) ** 2)) : off
+    },
+  }
+}
+const smooth = (x: number): number => x * x * (3 - 2 * x)
+/** The most a joint turns in a step of a solve, degrees. */
+const MOST_TURN = 25
+/** Farther than this from the other body a point of the leg is out of it, metres. */
+const AVOID_WITHIN = 0.2
+/** The passes that put the standing ankle back, and the ones that close what is left of the point; from which weight on. */
+const STAND_PASSES = 4
+const CLOSE_PASSES = 4
+const CLOSE_FROM = 0.85
+/** From this weight on the foot is asked to be on the point. */
+const ON_POINT = 0.999
+/** The leg folded, to look for a posture from: the thigh up, the knee bent (degrees). */
+const FOLDED_HIP = 95
+const FOLDED_KNEE = 100

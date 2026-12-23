@@ -9,6 +9,8 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 const FACED = 12
 /** The same of a punch thrown standing: the arm goes that far across the chest by itself (`STRIKE_AIM_CONE_ACROSS` is 45). */
 const FACED_STANDING = 25
+/** The turn a body standing makes for a target `beside` radians to a side of its front (`FistStoop.face`): none for one nearly ahead. */
+export const standingTurnOf = (beside: number): number => (Math.abs(beside) <= (FACED_STANDING * Math.PI) / 180 ? 0 : Math.sign(beside) * (Math.abs(beside) - (FACED * Math.PI) / 180))
 /** The share of the way to the contact the turn takes, and the seconds it takes to turn back. */
 const TURN_SHARE = 0.6
 const TURN_BACK = 0.35

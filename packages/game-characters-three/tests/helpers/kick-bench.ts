@@ -1,0 +1,125 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+import * as THREE from 'three'
+
+import type { openPunchBench, Vec } from './punch-bench'
+
+/** What the player's limbs do in a blow thrown on the punches' bench (`openPunchBench`), frame by frame, measured on the bodies as drawn. */
+
+type Bench = Awaited<ReturnType<typeof openPunchBench>>
+type Kind = 'front' | 'side' | 'round' | 'sweep'
+
+/** The joints whose way from frame to frame tells a limb that jumps. */
+const WATCHED = ['ankleL', 'ankleR', 'kneeL', 'kneeR', 'wristL', 'wristR', 'head'] as const
+
+export const openKickBench = (bench: Bench) => {
+  const { room, play, frames, avatar, posedOf, bodyOf, standAt, drawnGap } = bench
+  const skin = pure.createBodySkin()
+  // no body shoves the player back in the middle of a measure
+  play.setKickRoll(() => 0.99)
+  const out = new Float64Array(3)
+  const carried = (at: { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number }, p: ArrayLike<number>): Vec => [at.x + p[0]! * Math.cos(at.yaw) + p[2]! * Math.sin(at.yaw), at.y + p[1]!, at.z - p[0]! * Math.sin(at.yaw) + p[2]! * Math.cos(at.yaw)]
+  const mine = (p: ArrayLike<number>): Vec => {
+    const { position, rotation } = avatar().root
+    return carried({ x: position.x, y: position.y, z: position.z, yaw: rotation.y }, p)
+  }
+  const jointAt = (id: string): Vec => {
+    const { skeleton, drawn } = avatar()
+    return mine(drawn.position.subarray(skeleton.index.get(id)! * 3, skeleton.index.get(id)! * 3 + 3))
+  }
+  const readBody = (id: string): void => {
+    const { x, z, yaw } = bodyOf(id)
+    skin.read({ skeleton: play.npcOf(id)!.skeleton, posed: posedOf(id), frame: { x, y: 0, z, yaw } })
+  }
+  /** How deep the player's leg of `side` is in the body read last (metres, 0 outside): balls along the thigh, the shank and the foot, as thick as the leg is there. */
+  const legDepth = (side: 'L' | 'R'): number => {
+    const { skeleton } = avatar()
+    const { thigh, shank } = skeleton.measures.sections
+    const [hip, knee, ankle, toes] = [jointAt(`hip${side}`), jointAt(`knee${side}`), jointAt(`ankle${side}`), jointAt(`toes${side}`)]
+    const sole = skeleton.reference[skeleton.index.get(`toes${side}`)! * 3 + 1]!
+    let deepest = 0
+    for (const [a, b, from, r0, r1] of [
+      [hip, knee, 0.5, Math.min(thigh.mid.breadth, thigh.mid.depth) / 2, Math.min(thigh.distal.breadth, thigh.distal.depth) / 2],
+      [knee, ankle, 0, Math.min(shank.proximal.breadth, shank.proximal.depth) / 2, Math.min(shank.distal.breadth, shank.distal.depth) / 2],
+      [ankle, toes, 0, sole, sole],
+    ] as const)
+      for (let u = from; u <= 1.0001; u += 0.125) {
+        const share = (u - from) / (1 - from)
+        const d = skin.distance(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u)
+        deepest = Math.max(deepest, r0 + (r1 - r0) * share - d)
+      }
+    return deepest
+  }
+  /** How far the skin of the part of the leg that strikes is from the drawn skin of the bodies about, metres: the nearest of the parts the kick strikes with. */
+  const drawnContact = (kind: Kind, side: 'L' | 'R'): number =>
+    Math.min(
+      ...pure.KICK_SURFACES[kind].map((surface) => {
+        const ball = pure.kickBallOf(avatar().skeleton, surface, side)
+        pure.carriedPointOf(avatar().skeleton, avatar().drawn, ball, out)
+        return Math.abs(drawnGap(mine(out)) - ball.radius)
+      }),
+    )
+  /** Kicks body `id` and runs to the end of the kick. */
+  const kick = (id: string, kind: Kind, lead = false, each?: (frame: number) => void) => {
+    const { contacts } = play.fight
+    const { landed } = play.fight.kicks
+    if (!play.kick(kind, lead)) throw new Error(`the ${kind} kick is not ready`)
+    const side = avatar().fight.footOf(avatar().fight.strike!)!.leg
+    const other = side === 'L' ? 'R' : 'L'
+    let contact = Infinity
+    let region: string | null = null
+    let deepest = 0
+    let slid = 0
+    let slowest = 0
+    let jump = 0
+    let jumped = ''
+    let foot: Vec | null = null
+    let track: Vec[][] = []
+    const started = avatar().fight.started
+    for (let i = 0; i < 150 && avatar().fight.started === started && avatar().fight.state === 'strike'; i++) {
+      each?.(i)
+      const before = play.fight.contacts
+      readBody(id)
+      const { timeline } = avatar().fight
+      const near = timeline && contact === Infinity && timeline.times.contact - timeline.times.start - timeline.time <= 1 / 60 ? drawnContact(kind, side) : Infinity
+      const t = performance.now()
+      frames(1)
+      slowest = Math.max(slowest, performance.now() - t)
+      const place = WATCHED.map((joint) => jointAt(joint))
+      track = [...track, place].slice(-3)
+      if (track.length === 3) track[2]!.forEach((p, k) => {
+        const bend = Math.hypot(...([0, 1, 2] as const).map((c) => p[c] - 2 * track[1]![k]![c] + track[0]![k]![c]))
+        if (bend <= jump) return
+        jump = bend
+        jumped = `${WATCHED[k]!}@${i}`
+      })
+      if (play.fight.contacts === before && contact === Infinity || play.fight.contacts > before) deepest = Math.max(deepest, legDepth(side))
+      // the standing foot, from the stance (the first frames bring the body to its guard) to a little past the contact
+      if (i === 8) foot = jointAt(`toes${other}`)
+      if (foot && (contact === Infinity || i < 60)) slid = Math.max(slid, Math.hypot(jointAt(`toes${other}`)[0] - foot[0], jointAt(`toes${other}`)[2] - foot[2]))
+      if (play.fight.contacts > contacts && contact === Infinity) {
+        // the body answers in the very frame of the contact: as it stood just before counts too
+        contact = Math.min(near, drawnContact(kind, side))
+        region = play.fight.kick?.region ?? null
+      }
+    }
+    return { side, region, contact, deepest, slid, jump, jumped, slowest, landed: play.fight.kicks.landed > landed }
+  }
+  /** Turns the player `at` metres from `id` to `to` in the third person, its view up or down until the crosshair passes at its height. */
+  const crosshairAt = (id: string, at: number, to: Vec): void => {
+    let low = -1.3, high = 1
+    for (let i = 0; i < 30; i++) {
+      const pitch = (low + high) / 2
+      const [x, , z] = room.playerPosition
+      standAt(id, at, [to[0], 1.6 + Math.tan(pitch) * Math.hypot(to[0] - x!, to[2] - z!), to[2]])
+      const back = room.applyCamera()
+      const eye = room.camera.position
+      const way = room.camera.getWorldDirection(new THREE.Vector3())
+      const flat = Math.hypot(way.x, way.z)
+      const height = eye.y + ((((to[0] - eye.x) * way.x + (to[2] - eye.z) * way.z) / flat) * way.y) / flat
+      back()
+      if (height > to[1]) high = pitch
+      else low = pitch
+    }
+  }
+  return { kick, crosshairAt, jointAt, mine }
+}
