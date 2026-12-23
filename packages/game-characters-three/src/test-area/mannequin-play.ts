@@ -1489,7 +1489,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The seconds kick `id` waits for the body to step in to who it goes at (`kickStepSecondsOf`), read from the two bodies' places: 0 with nobody in reach or near enough. */
   const kickWaitOf = (id: string): number => {
     const other = pure.isKickClip(id) && groundKick?.id !== id && strideMax() > 0 ? kickTargetFor(id) : null
-    return other && avatar ? kickStepSecondsOf(Math.min(strideMax(), Math.max(0, distanceOf(other) - chestDepthOf(other) - kickReachOf(avatar.fight, id)))) : 0
+    // the foot's way ahead alone, as the body's own step counts it (`MannequinAvatar.faceStrikes`): a roundhouse lands well to a side
+    const ahead = avatar?.fight.footOf(id)?.point[2]
+    return other && ahead !== undefined ? kickStepSecondsOf(Math.min(strideMax(), Math.max(0, distanceOf(other) - chestDepthOf(other) - ahead))) : 0
   }
   /** The way the player's body faces a blow at `other`: its own, or turned to it when it is to a side. */
   const frontOn = (me: MannequinAvatar, other: Other): number => {
