@@ -1,4 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
+import type { ModuleHost } from '@adatechnology/game-contracts'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
@@ -27,8 +28,13 @@ export const openPunchBench = async () => {
       },
       clear: () => room.setAvatar(before),
       struck: (hit) => room.strikePlayer(hit),
+      // the room's own walk, as the page gives it: the step of a blow (`strideStrikes`) moves the player by it
+      view: room.viewControl,
     },
   })
+  // the room as a module sees it: what a test puts in the way (`addBlocker`)
+  let host: ModuleHost | null = null
+  expect(room.loadModule({ id: 'probe', name: 'Probe', group: 'Test', items: () => [], attach: (given) => ((host = given), () => undefined) }).problems).toEqual([])
   expect(room.loadModule(module as never).problems).toEqual([])
   room.openArea(MANNEQUIN_AREA_ID)
   const play = module.play!
@@ -180,5 +186,5 @@ export const openPunchBench = async () => {
     }
     throw new Error(`no contact of ${strike}`)
   }
-  return { room, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, punch, knuckleOf, drawnGap }
+  return { room, host: host! as ModuleHost, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, punch, knuckleOf, drawnGap }
 }

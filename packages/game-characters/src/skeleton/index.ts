@@ -30,6 +30,8 @@ export type { BlowHeight, BodyBlowLayer, BodyBlowPlace, BodyBlowTarget, GuardLev
 export type { StrikeArm } from './strike-arm'
 export { createStrikeStoop, stoopDepthOf, stoopSecondsOf } from './strike-stoop'
 export type { StoopPlan, StoopRequest, StrikeStoop } from './strike-stoop'
+export { STRIKE_STEP, createStepFeet, createStrikeStep, strikeStepOf } from './strike-step'
+export type { StepFeet, StepFrame, StrikeStep } from './strike-step'
 export { ALL_KICK_KINDS, GROUND_KICK_KINDS, KICK_CLIPS, KICK_KINDS, KICK_MEASURED, KICK_PLAN, carriedPointOf, isKickClip, kickAnimationOf, kickClipId, kickDurationOf, kickGuardPoseOf, kickKeysOf, kickKeysReady, kickLegOf,
   kickOfClip, kickPointOf, seedKickKeys, solveKickKeys } from './kicks'
 export type { KickKind, KickLimb } from './kicks'
