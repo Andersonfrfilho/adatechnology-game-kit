@@ -29,8 +29,8 @@ type FallRequest = { index: number; identity: number; cause: number; score: numb
 export type Balance = {
   /** Asks for agent `i` to go down; the ones with the highest `score` go first, up to the ceiling of the step. */
   requestFall(i: number, cause: number, score: number): void
-  /** Agent `i` starts staggering if it stands. */
-  stagger(i: number): void
+  /** Agent `i` starts staggering if it stands; whether it staggers now (a type that cannot fall never does). */
+  stagger(i: number): boolean
   /** A push of `speed` m/s (an increment) on a standing agent: staggers it, or asks for the fall, by its stability. */
   shove(i: number, speed: number, cause: number): void
   step(options: Required<CrowdBalanceOptions>, contactShove: Float32Array): void
@@ -56,10 +56,11 @@ export function createBalance(ctx: PhysicsContext): Balance {
     requests.push({ index: i, identity: store.identity[i]!, cause, score, born: ctx.step })
   }
 
-  const stagger = (i: number): void => {
-    if (store.balance[i] !== BALANCE.STANDING || !canFall(i)) return
+  const stagger = (i: number): boolean => {
+    if (store.balance[i] !== BALANCE.STANDING || !canFall(i)) return store.balance[i] === BALANCE.STAGGERING
     store.balance[i] = BALANCE.STAGGERING
     store.balanceTimer[i] = 0
+    return true
   }
 
   const shove = (i: number, speed: number, cause: number): void => {

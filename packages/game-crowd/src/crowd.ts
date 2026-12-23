@@ -15,7 +15,7 @@ import { createPhysics } from './physics/engine'
 import { COLLAPSE_MARK, collapsePileColumns } from './physics/pile-column'
 import type { PileColumn } from './physics/pile-column'
 import { seatPhysics } from './physics/seat'
-import { DETERMINISTIC_FLOW_CELLS, resolvePhysics } from './physics/options'
+import { DETERMINISTIC_FLOW_CELLS, PRESSURE_DEFAULTS, resolvePhysics } from './physics/options'
 import type { CrowdPhysicsOptions } from './physics/options'
 import { createPhysicsStats } from './physics/context'
 import type { PhysicsStats } from './physics/context'
@@ -186,7 +186,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const moundHeight = new Uint16Array(physics.mound ? FW * FW : 0)
   const moundOn = physics.mound !== null
   const balanceOn = physics.balance !== null
-  const staggerSpeed = physics.pressure?.staggerSpeed ?? 1
+  const staggerSpeed = physics.pressure?.staggerSpeed ?? PRESSURE_DEFAULTS.staggerSpeed
   const separationMax = physics.contact?.separationMax ?? Infinity
   const RESERVED_SLOTS = 2
   const WALK_DOWN = 0.6
@@ -627,7 +627,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const regiao = hit.region
     const impact = hit.impact
     // the body takes the blow whatever stops the round (a helmet)
-    const reaction = impact && hitRules ? reactToHit({ store: Z, agent: i, region: regiao, impact, type: C, radius: CROWD_BODY.radius, step: engine.ctx.step, rules: hitRules }) : null
+    const reaction = impact && hitRules ? reactToHit({ store: Z, agent: i, region: regiao, impact, type: C, radius: CROWD_BODY.radius, step: engine.ctx.step, rules: hitRules, riseSeconds: physics.balance?.getUpSeconds ?? 1 }) : null
     let morreu = false
     let headshot = false
     if (regiao === 0) {
@@ -683,10 +683,13 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
     const st = Z.state[i]
     const isBusy = st === STATE.GRAB || st === STATE.PILE_STEP || st === STATE.AIRBORNE
-    if (reaction && engine.balance) {
-      if (reaction.kind !== 'none' && !isBusy) engine.balance.stagger(i)
-      if (reaction.kind === 'fall' && !isBusy) engine.balance.requestFall(i, FALL_CAUSE.SHOT, reaction.score)
-    } else if (dano >= N.hitStunDamage && !isBusy) {
+    const isHeavy = dano >= N.hitStunDamage
+    if (!isBusy && reaction && reaction.kind !== 'none' && engine.balance?.stagger(i)) {
+      // it staggers instead of standing stunned: a heavy hit stops it again (`isRecoiling`), and either way what it was at is lost
+      if (isHeavy) Z.balanceTimer[i] = 0
+      if (Z.state[i] === STATE.CALLING || Z.state[i] === STATE.SWING) Z.state[i] = STATE.CHASE
+      if (reaction.kind === 'fall') engine.balance.requestFall(i, FALL_CAUSE.SHOT, reaction.score)
+    } else if (isHeavy && !isBusy) {
       Z.state[i] = STATE.STUNNED
       Z.stateTimer[i] = C.traits?.hitStun ?? N.hitStun
     }
@@ -699,6 +702,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
     return { died: morreu }
   }
+  /** A body that a round has just made stagger: for as long as a stun lasts it neither goes on nor strikes nor calls. */
+  const isRecoiling = (i: number): boolean => Z.balance[i] === BALANCE.STAGGERING && Z.hitLeft[i]! > 0 && Z.balanceTimer[i]! < (T(i).traits?.hitStun ?? N.hitStun)
   const damage = (i: number, hit: CrowdHit): CrowdDamageResult => damageWith(i, hit, R)
   function kill(i: number, headshot = false, draw: () => number = R): void {
     stats.kills++
@@ -1184,7 +1189,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
           }
         }
         // the caller winds up 1.5 s and calls the crowd within 150 m
-        if (tr.caller && Z.state[i] === STATE.CHASE && d < tr.caller.range && Z.cooldown[i]! <= 0) {
+        if (tr.caller && Z.state[i] === STATE.CHASE && d < tr.caller.range && Z.cooldown[i]! <= 0 && !isRecoiling(i)) {
           Z.state[i] = STATE.CALLING
           Z.stateTimer[i] = tr.caller.windUp
         }
@@ -1228,7 +1233,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
             if (!alive) sp = Z.wanderSpeed[i]!
             if (d < N.attackRange && alive && Math.abs(P!.state.y - Z.y[i]!) < N.attackHeight) {
               sp = 0
-              if (slots < N.attackSlots - (Z.aggression[i]! < 1 ? RESERVED_SLOTS : 0)) {
+              if (!isRecoiling(i) && slots < N.attackSlots - (Z.aggression[i]! < 1 ? RESERVED_SLOTS : 0)) {
                 slots++
                 attack(i, d, tdt)
               }
@@ -1250,7 +1255,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
           }
           if (Z.crawl[i]) sp = Math.min(sp, N.crawlSpeed)
           else if (Z.limp[i]) sp *= N.limpSpeed
-          if (Z.balance[i] === BALANCE.STAGGERING) sp *= staggerSpeed
+          if (Z.balance[i] === BALANCE.STAGGERING) sp = isRecoiling(i) ? 0 : sp * staggerSpeed
           // separation from the neighbours
           let sx = 0
           let sz = 0

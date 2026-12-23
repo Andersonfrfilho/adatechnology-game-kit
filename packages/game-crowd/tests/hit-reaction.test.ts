@@ -4,7 +4,7 @@ import type { Vec3 } from '@adatechnology/game-contracts'
 import { describe, expect, it } from 'vitest'
 
 import { BALANCE, CROWD_BODY, CROWD_PHYSICS_DEFAULTS, FALL_CAUSE, FALL_SIDE, STATE, createCrowd, createNavGrid, createStore, hitSecondsOf, hitStrengthOf, hordeSnapshotBytes, readHordeSnapshot, shootCrowd, writeHordeSnapshot } from '../src'
-import type { Crowd, CrowdEventMap, CrowdOptions, CrowdPack, Region } from '../src'
+import type { Crowd, CrowdEventMap, CrowdOptions, CrowdPack, CrowdTarget, Region } from '../src'
 import { hashCrowdState } from './physics/state-hash'
 
 /** What a round does to the body it hits (owner, 2026-12-23): the part hit, the way of the round, the stagger, the side of the fall, the blood. */
@@ -60,7 +60,8 @@ describe('a round jerks the part it hits, the way it goes', () => {
     expect(flinchOf(right, 0, FLINCH.TWIST)).toBeLessThan(-0.2)
     const leg = crowdOf()
     fire(leg, 0, 4, PISTOL)
-    expect(flinchOf(leg, 0, FLINCH.LEG_L)).toBeGreaterThan(0.3)
+    // it carries the weight: it gives after the round, so it is read where it is lowest
+    expect(flinchOf(leg, 0, FLINCH.LEG_L, 2 / skeleton.FLINCH_RULES.rates[FLINCH.LEG_L]!)).toBeGreaterThan(0.3)
     expect(flinchOf(leg, 0, FLINCH.LEG_R)).toBe(0)
   })
 
@@ -158,6 +159,100 @@ describe('a hard round, or several, takes the balance', () => {
       expect(falls.map((fall) => fall.cause)).toEqual([FALL_CAUSE.SHOT])
       expect(crowd.stats.physics.falls[FALL_CAUSE.SHOT - 1]).toBe(1)
     }
+  })
+})
+
+/** The stun of the game gave way to the stagger only for the bodies that can stagger: none gets on faster under fire than it did (`hitReaction: false`). */
+describe('a body under fire does not get on faster than the stunned one did', () => {
+  const targetAt = (z: number, struck: () => void = () => undefined): CrowdTarget => ({ state: { x: 0, z, y: 0, floor: 0, alive: true, turned: false, crouch: false, bleeding: 0, scentTimer: 0, screamBoost: 0, grabbedBy: -1, blind: 0, burnTimer: 0, yaw: 0 }, grab: struck, hurt: struck, knock() {}, release() {} })
+  const typed = (type: string, options: Partial<CrowdOptions>): Crowd => {
+    const crowd = crowdOf(0, { hunt: { always: true, minChaseSpeed: 3 }, ...options })
+    const i = crowd.spawn(0, 0, crowd.typeIndex(type))
+    crowd.store.helmet[i] = 0
+    crowd.store.yaw[i] = crowd.store.renderYaw[i] = 0
+    crowd.store.hp[i] = crowd.store.headHp[i] = crowd.store.armHp[0] = crowd.store.armHp[1] = crowd.store.legHp[0] = crowd.store.legHp[1] = 1e7
+    return crowd
+  }
+  const shoot = (crowd: Crowd, round: typeof PISTOL): void => void shootCrowd(crowd, { origin: [crowd.store.x[0]!, crowd.store.crawl[0] ? 0.3 : 1.75 * crowd.store.height[0]! * 0.7, crowd.store.z[0]! + 8], direction: [0, 0, -1], ...round })
+  const advance = (type: string, round: typeof PISTOL, options: Partial<CrowdOptions>): number => {
+    const crowd = typed(type, options)
+    crowd.target = targetAt(70)
+    for (let f = 0; f < 60; f++) crowd.update(DT)
+    const from = crowd.store.z[0]!
+    for (let f = 0; f < 600; f++) {
+      if (f % 20 === 0) shoot(crowd, round)
+      crowd.update(DT)
+    }
+    return crowd.store.z[0]! - from
+  }
+  const NO_PRESSURE = { physics: { ...CROWD_PHYSICS_DEFAULTS, worker: 'off', personality: false, pressure: false, playerPressure: undefined } } as unknown as Partial<CrowdOptions>
+
+  it.each([
+    ['crawler', {}],
+    ['brute', {}],
+    ['walker', {}],
+    ['walker', NO_PRESSURE],
+  ] as const)('%s, a rifle three times a second (%#)', (type, options) => {
+    // 10 s: a body nobody shoots goes 30 m, or 4 m crawling
+    for (const round of [RIFLE, HEAVY]) expect(advance(type, round, options)).toBeLessThan(advance(type, round, { ...options, hitReaction: false }) + 1)
+  })
+
+  it('a type that cannot fall is stunned as before; a call and a swing are lost', () => {
+    const after = (type: string, state: number): Crowd => {
+      const crowd = typed(type, {})
+      crowd.store.state[0] = state
+      crowd.store.stateTimer[0] = 1.5
+      shoot(crowd, HEAVY)
+      return crowd
+    }
+    expect(after('crawler', STATE.CHASE).store.state[0]).toBe(STATE.STUNNED)
+    const caller = after('screamer', STATE.CALLING)
+    expect(caller.store.balance[0]).toBe(BALANCE.STAGGERING)
+    expect(caller.store.state[0]).toBe(STATE.CHASE)
+    expect([STATE.STUNNED, STATE.CHASE]).toContain(after('brute', STATE.SWING).store.state[0])
+  })
+
+  it('one at arm\'s length does not strike through the rounds that stop it', () => {
+    let struck = 0
+    const crowd = typed('walker', {})
+    crowd.target = targetAt(1, () => void struck++)
+    for (let f = 0; f < 600; f++) {
+      if (f % 24 === 0) shoot(crowd, RIFLE)
+      crowd.update(DT)
+    }
+    expect(struck).toBe(0)
+  })
+
+  it('a stagger slows a body whether the crowd has pressure or not', () => {
+    const paced = (options: Partial<CrowdOptions>): number => {
+      const crowd = typed('walker', options)
+      crowd.target = targetAt(30)
+      for (let f = 0; f < 90; f++) crowd.update(DT)
+      crowd.store.balance[0] = BALANCE.STAGGERING
+      const from = crowd.store.z[0]!
+      for (let f = 0; f < 25; f++) crowd.update(DT)
+      return crowd.store.z[0]! - from
+    }
+    expect(paced(NO_PRESSURE)).toBeCloseTo(paced({}), 1)
+  })
+})
+
+describe('a body on the floor', () => {
+  it('takes the round in the frame it lies in, gives no leg and is neither staggered nor felled again', () => {
+    for (const balance of [BALANCE.FALLEN, BALANCE.GETTING_UP])
+      for (const [side, channel, way] of [[FALL_SIDE.back, FLINCH.HEAD_Z, 1], [FALL_SIDE.left, FLINCH.HEAD_X, -1], [FALL_SIDE.right, FLINCH.HEAD_X, 1]] as const) {
+        const crowd = crowdOf()
+        const { store } = crowd
+        store.balance[0] = balance
+        store.fallSide[0] = side
+        store.balanceTimer[0] = 0
+        // from above: into the floor, that is into its back or its side
+        crowd.damage(0, { region: 5, amount: 10, distance: 5, impact: { point: [0, 0.2, 0], direction: [0, -0.8, -0.6], strength: 4 } })
+        expect(flinchOf(crowd, 0, channel, 0.14) * way).toBeGreaterThan(0.2)
+        expect(flinchOf(crowd, 0, FLINCH.LEG_L, 0.14)).toBe(0)
+        expect(flinchOf(crowd, 0, FLINCH.LEG_R, 0.14)).toBe(0)
+        expect(store.balance[0]).toBe(balance)
+      }
   })
 })
 

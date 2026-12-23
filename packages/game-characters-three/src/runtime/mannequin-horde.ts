@@ -149,6 +149,8 @@ export const STRIKE_STEP = 0.3
 const STRIKE_LEAVE = 0.5
 /** Design value, no source: a corpse's fall plays at its own pace, this much faster or slower (±) by its identity. */
 const CORPSE_PACE_SPREAD = 0.15
+/** Seconds over which the weight of a body that a round jerks passes from foot to foot. */
+const LOAD_SECONDS = 0.1
 /**
  * Design values, no source: a fall begins where the pelvis has sunk under `OFF_BALANCE` of its standing height (the knees have given: the first 0.24 s of a knockout clip are a body still
  * upright, which a body that dies running is not) and the trunk lands when the pelvis is under `LANDED` of it. A body that dies moving slides on to where the crowd says it lies
@@ -377,6 +379,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   // the pose a body that was hit is drawn in: what it shows (`shown`) with its jerk over it; null while nothing hit it
   const jerked: (pure.MixablePose | null)[] = new Array<pure.MixablePose | null>(capacity).fill(null)
   const isJerked = new Uint8Array(capacity)
+  // the share of a jerked body its left foot carries, eased (`skeleton.flinchLoadOf`)
+  const load = new Float64Array(capacity)
   // the bodies that left their row (or their slot of the thrown) this frame: whose, their clip, and the pose they showed
   const leaver = {
     count: 0,
@@ -406,6 +410,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     readonly mixed: pure.MixablePose | null
     /** Its pose with the jerk of the round it died of (`Corpse.flinch`), or null. */
     readonly jerked: pure.MixablePose | null
+    /** The share its left foot carries, eased (`skeleton.flinchLoadOf`). */
+    load: number
     last: pure.MixablePose | null
     /** Where it was last drawn (the ledger's place and the slide of its death's motion). */
     x: number
@@ -741,12 +747,15 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   }
 
   /** The pose agent `i` is drawn in: `pose`, with the jerk of the rounds that hit it lately. */
-  const jerkedPose = (kind: Kind, i: number, pose: pure.MixablePose): pure.MixablePose => {
+  const jerkedPose = (kind: Kind, i: number, dt: number, pose: pure.MixablePose): pure.MixablePose => {
     const { store } = crowd
+    const wasJerked = isJerked[i] === 1
     isJerked[i] = store.hitLeft[i]! > 0 ? 1 : 0
     if (!isJerked[i]) return pose
+    const carried = pure.flinchLoadOf(kind.skeleton, pose)
+    load[i] = wasJerked ? load[i]! + (carried - load[i]!) * (1 - Math.exp(-dt / LOAD_SECONDS)) : carried
     const out = (jerked[i] = fitted(jerked[i]!, kind.skeleton))
-    pure.flinchPose(kind.skeleton, pose, store.flinch, i * pure.FLINCH_SIZE, hitSecondsOf(store, i), out)
+    pure.flinchPose(kind.skeleton, pose, store.flinch, i * pure.FLINCH_SIZE, hitSecondsOf(store, i), out, load[i]!)
     return out
   }
 
@@ -826,14 +835,14 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         const sample = agentPose(kind, i, dt, frame.target)
         copyPlace(place, drawnAt[i]!)
         drawn++
-        // a far body writes its bones one frame in `farEvery`; on the others they only go to its place
-        if (!fresh && !flies && d2 > full2 && (frameNo + i) % farEvery !== 0) {
+        // a far body writes its bones one frame in `farEvery`; on the others they only go to its place. One that a round jerks is over in a few frames: it writes every one, and the one it is over in
+        if (!fresh && !flies && !isJerked[i] && store.hitLeft[i]! <= 0 && d2 > full2 && (frameNo + i) % farEvery !== 0) {
           gpu.move(bodies[i]!, place)
           continue
         }
         const pose = shownPose(kind, i, sample)
         shown[i] = pose
-        gpu.set(bodies[i]!, jerkedPose(kind, i, pose), place)
+        gpu.set(bodies[i]!, jerkedPose(kind, i, dt, pose), place)
       }
       // the dead still in the air: they left the store when they died and are in the ledger only when they land
       for (let slot = 0; slot < flights.length; slot++) {
@@ -918,7 +927,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
           // it falls the way it faces: the lying pose turned to its heading, or it would spin on the floor to the clip's
           const rest = rising && takePose(kind.skeleton)
           if (rest) pure.facePose(kind.skeleton, restOf(kind, rising), rising, rest)
-          held = { body, kind: k, seen: frameNo, side: n, pace: 1 + CORPSE_PACE_SPREAD * (2 * unit(corpseIdentityOf(data), 0, SALT.PACE) - 1), start: corpseStartOf(fallOf(kind, n), data), rest, from: was, mixed: mix, jerked: data.flinch ? takePose(kind.skeleton) : null, last: null, x: data.x, z: data.z }
+          held = { body, kind: k, seen: frameNo, side: n, pace: 1 + CORPSE_PACE_SPREAD * (2 * unit(corpseIdentityOf(data), 0, SALT.PACE) - 1), start: corpseStartOf(fallOf(kind, n), data), rest, from: was, mixed: mix, jerked: data.flinch ? takePose(kind.skeleton) : null, load: -1, last: null, x: data.x, z: data.z }
           corpseBodies.set(entry.id, held)
         } else held.seen = frameNo
         drawn++
@@ -940,7 +949,9 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
           pose = held.mixed
         }
         if (held.jerked && data.flinch && entry.age < pure.FLINCH_SECONDS) {
-          pure.flinchPose(kind.skeleton, pose, data.flinch, 0, entry.age, held.jerked)
+          const carried = pure.flinchLoadOf(kind.skeleton, pose)
+          held.load = held.load < 0 ? carried : held.load + (carried - held.load) * (1 - Math.exp(-dt / LOAD_SECONDS))
+          pure.flinchPose(kind.skeleton, pose, data.flinch, 0, entry.age, held.jerked, held.load)
           pose = held.jerked
         }
         held.last = pose

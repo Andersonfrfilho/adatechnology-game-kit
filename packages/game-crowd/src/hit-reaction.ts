@@ -3,6 +3,7 @@ import { skeleton } from '@adatechnology/game-characters'
 import { FALL_SIDE } from './fall-side'
 import { SALT, unit } from './identity'
 import type { CrowdStore } from './store'
+import { BALANCE } from './types'
 import type { CrowdImpact, CrowdType, Region } from './types'
 
 /**
@@ -35,7 +36,7 @@ export type HitReactionRules = {
 
 export const HIT_REACTION_DEFAULTS: HitReactionRules = Object.freeze({
   shockSeconds: 0.6,
-  stagger: 1.8,
+  stagger: 1.6,
   fall: 12,
   legFall: 3,
   shock: Object.freeze([0.8, 1, 0.5, 0.5, 1.3, 1.3] as const),
@@ -69,17 +70,34 @@ export const isJustHit = (store: CrowdStore, i: number): boolean => store.hitLef
 /** Seconds since the last hit of agent `i`; meaningless without one (`hitLeft` 0). */
 export const hitSecondsOf = (store: CrowdStore, i: number): number => skeleton.FLINCH_SECONDS - store.hitLeft[i]!
 
-export type HitReactionParams = { readonly store: CrowdStore; readonly agent: number; readonly region: Region; readonly impact: CrowdImpact; readonly type: CrowdType; readonly radius: number; readonly step: number; readonly rules: HitReactionRules }
+export type HitReactionParams = { readonly store: CrowdStore; readonly agent: number; readonly region: Region; readonly impact: CrowdImpact; readonly type: CrowdType; readonly radius: number; readonly step: number; readonly rules: HitReactionRules; /** Seconds the crowd's rise lasts (`CrowdBalanceOptions.getUpSeconds`). */ readonly riseSeconds: number }
+
+/** The way to the floor in the frame of a body that lies as each side (`FALL_SIDE`) leaves it: on its back, on its left, on its right (the end of each knockout clip); on its hands; in the air, none. */
+const DOWN = { [FALL_SIDE.back]: { x: 0, z: -1 }, [FALL_SIDE.left]: { x: 1, z: 0 }, [FALL_SIDE.right]: { x: -1, z: 0 } } as Readonly<Record<number, { readonly x: number; readonly z: number }>>
+const PRONE = { x: 0, z: 1 }
+const NOWHERE = { x: 0, z: 0 }
+/** Shares of the rise: the body has rolled over from the side it lay on; its trunk is up. */
+const ROLLED = 0.08
+const TRUNK_UP = 0.45
+
+/** The way to the floor for agent `i` (`FlinchHit.down`), or undefined for one whose trunk is up. */
+const downOf = (store: CrowdStore, i: number, riseSeconds: number): { readonly x: number; readonly z: number } | undefined => {
+  const balance = store.balance[i]
+  if (balance === BALANCE.THROWN) return NOWHERE
+  const risen = balance === BALANCE.GETTING_UP ? store.balanceTimer[i]! / riseSeconds : 0
+  if ((balance !== BALANCE.FALLEN && balance !== BALANCE.GETTING_UP) || risen > TRUNK_UP) return undefined
+  return risen > ROLLED ? PRONE : (DOWN[store.fallSide[i]!] ?? DOWN[FALL_SIDE.back]!)
+}
 
 /** Writes the hit into the store (its flinch, its shock, the way it tips the body) and answers what it asks of the balance. */
-export const reactToHit = ({ store, agent: i, region, impact, type, radius, step, rules }: HitReactionParams): HitOutcome => {
+export const reactToHit = ({ store, agent: i, region, impact, type, radius, step, rules, riseSeconds }: HitReactionParams): HitOutcome => {
   const at = i * skeleton.FLINCH_SIZE
   const since = hitSecondsOf(store, i)
   const { flinch } = store
   skeleton.settleFlinch(flinch, at, since, flinch, at)
   const c = Math.cos(store.renderYaw[i]!)
   const s = Math.sin(store.renderYaw[i]!)
-  const [dx, , dz] = impact.direction
+  const [dx, dy, dz] = impact.direction
   const flat = dx * dx + dz * dz
   // how far off the body's axis the round passes, seen from above
   const px = impact.point[0] - store.x[i]!
@@ -92,9 +110,23 @@ export const reactToHit = ({ store, agent: i, region, impact, type, radius, step
   const identity = store.identity[i]!
   const strength = Math.max(0, impact.strength) / mass
   const size = skeleton.flinchShareOf(strength) * (type.hitReaction?.flinch ?? 1) * (1 + rules.spread * (2 * unit(identity, step, SALT.FLINCH) - 1))
-  skeleton.hitFlinch(flinch, at, { region, x: c * dx - s * dz, z: s * dx + c * dz, twist: clamp((offZ * dx - offX * dz) / radius), share: clamp(size) })
-
   const left = clamp((c * offX - s * offZ) / radius)
+  // the side it was hit on, and either for a hit in the middle
+  const side = (Math.abs(left) > 0.2 ? left > 0 : unit(identity, step, SALT.BUCKLE) < 0.5) ? 1 : -1
+  // the way of the round in the frame of the body as it is: one that lies has its front, or its side, to the sky
+  const down = downOf(store, i, riseSeconds)
+  const bx = c * dx - s * dz
+  const bz = s * dx + c * dz
+  skeleton.hitFlinch(flinch, at, {
+    region,
+    x: down?.x ? -down.x * dy : bx,
+    z: down?.z ? -down.z * dy : bz,
+    twist: clamp((offZ * dx - offX * dz) / radius),
+    side,
+    share: clamp(size),
+    ...(down ? { down, isBraced: down === PRONE } : {}),
+  })
+
   const isLeg = region >= 4
   store.hitX[i] = dx * (isLeg ? rules.legLean : rules.lean)
   store.hitZ[i] = dz * (isLeg ? rules.legLean : rules.lean)
@@ -104,11 +136,12 @@ export const reactToHit = ({ store, agent: i, region, impact, type, radius, step
   const shock = kept + (strength * rules.shock[region] * (type.hitReaction?.shock ?? 1)) / Math.max(1e-6, firmness)
   store.hitShock[i] = shock
   store.hitLeft[i] = skeleton.FLINCH_SECONDS
+  if (store.balance[i] !== BALANCE.STANDING && store.balance[i] !== BALANCE.STAGGERING) return NOTHING
   const fall = isLeg ? rules.legFall : rules.fall
   if (shock >= fall) return { kind: 'fall', score: shock / fall }
   if (shock < rules.stagger) return NOTHING
-  // the knee of the side it was hit on gives under it (either, for a hit in the middle)
-  if (!isLeg) skeleton.buckleFlinch(flinch, at, (Math.abs(left) > 0.2 ? left > 0 : unit(identity, step, SALT.BUCKLE) < 0.5) ? 'L' : 'R', rules.buckle * (type.hitReaction?.flinch ?? 1))
+  // the knee of that side gives under it
+  if (!isLeg) skeleton.buckleFlinch(flinch, at, side > 0 ? 'L' : 'R', rules.buckle * (type.hitReaction?.flinch ?? 1))
   return { kind: 'stagger', score: shock / rules.stagger }
 }
 

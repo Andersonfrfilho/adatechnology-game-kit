@@ -1,8 +1,9 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
 import { UNDEAD_MANNEQUIN_LOOKS, undeadCrowdPack } from '@adatechnology/game-characters-undead'
 import { BALANCE, CROWD_BODY, CROWD_PHYSICS_DEFAULTS, STATE, createCrowd, createNavGrid, shootCrowd } from '@adatechnology/game-crowd'
 import type { Corpse, Crowd, CrowdTarget, Region } from '@adatechnology/game-crowd'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { createMannequinHorde, playerSkeletonOf } from '../src'
 import type { HordeFrame, MannequinHorde } from '../src'
@@ -24,7 +25,7 @@ const TARGET: CrowdTarget = { state: { x: 0, z: 90, y: 0, floor: 0, alive: true,
 
 type Scene = { readonly crowd: Crowd; readonly horde: MannequinHorde; step(): void }
 /** Walkers that face +z and run at `speed`, 3 m apart; the same seed gives the same bodies. */
-const sceneOf = async (speed: number, count = 1, hp = 1e6): Promise<Scene> => {
+const sceneOf = async (speed: number, count = 1, hp = 1e6, fullRate = 200): Promise<Scene> => {
   const crowd = createCrowd({ pack: undeadCrowdPack(), seed: 5, grid: createNavGrid({ size: 256 }), capacity: count + 2, ...(speed > 0 ? { target: TARGET, hunt: { always: true } } : {}), flow: { cellsPerStep: 20000, clock: () => 0 }, physics: { ...CROWD_PHYSICS_DEFAULTS, worker: 'off', personality: false } })
   const { store } = crowd
   for (let k = 0; k < count; k++) {
@@ -37,7 +38,7 @@ const sceneOf = async (speed: number, count = 1, hp = 1e6): Promise<Scene> => {
     store.chaseSpeed[i] = speed
     store.hp[i] = store.headHp[i] = store.armHp[i * 2] = store.armHp[i * 2 + 1] = store.legHp[i * 2] = store.legHp[i * 2 + 1] = hp
   }
-  const horde = createMannequinHorde({ THREE, scene: new THREE.Group(), crowd, looks: [LOOK], drawDistance: 200, nearAll: 200, fullRate: 200 })
+  const horde = createMannequinHorde({ THREE, scene: new THREE.Group(), crowd, looks: [LOOK], drawDistance: 200, nearAll: 200, fullRate })
   await horde.warm()
   return {
     crowd,
@@ -63,6 +64,12 @@ const moveOf = (a: Float64Array, b: Float64Array): number => {
   let worst = 0
   for (let k = 0; k < a.length; k += 3) worst = Math.max(worst, Math.hypot(a[k]! - b[k]!, a[k + 1]! - b[k + 1]!, a[k + 2]! - b[k + 2]!))
   return worst
+}
+
+/** Metres bone `id` of `a` is off `b`'s. */
+const offAt = (a: Float64Array, b: Float64Array, id: string): number => {
+  const k = boneOf(id) * 3
+  return Math.hypot(a[k]! - b[k]!, a[k + 1]! - b[k + 1]!, a[k + 2]! - b[k + 2]!)
 }
 
 /** The same body, hit and not hit, frame by frame after the round. */
@@ -131,6 +138,147 @@ describe('the horde: a round jerks the part it hits', () => {
   }, 120_000)
 })
 
+/** The jerk laid over the clips as the horde lays it (its load eased the same), from every sixth of a step: what a single round in the page would only show by luck. */
+describe('the horde: a jerk keeps the feet of the clip and reads from the front', () => {
+  const FRAMES = 110
+  const SHARE_545 = pure.flinchShareOf(1.76)
+  const SPENT = pure.flinchShareOf(0.28)
+  const clips = new Map<string, pure.MixablePose[]>()
+  const keep = (pose: pure.MixablePose): pure.MixablePose => ({ position: Float64Array.from(pose.position), orientation: Float64Array.from(pose.orientation), angles: Float64Array.from(pose.angles), low: pose.low })
+  beforeAll(async () => {
+    const scene = await sceneOf(0)
+    const { store } = scene.crowd
+    const record = (name: string, set: () => void, wait: number): void => {
+      set()
+      const poses: pure.MixablePose[] = []
+      for (let f = 0; f < wait + FRAMES; f++) {
+        scene.horde.update(DT, FRAME)
+        if (f >= wait) poses.push(keep(scene.horde.poseOf(0) as pure.MixablePose))
+      }
+      clips.set(name, poses)
+    }
+    for (const [name, speed] of [['idle', 0], ['walk', 1.1], ['run', 4.6]] as const) record(name, () => void (store.renderSpeed[0] = speed), 60)
+    for (const side of [0, 1, 2]) {
+      record(`fallen ${side}`, () => {
+        store.renderSpeed[0] = 0
+        store.fallSide[0] = side
+        store.balance[0] = BALANCE.FALLEN
+      }, 120)
+      record(`rising ${side}`, () => void (store.balance[0] = BALANCE.GETTING_UP), 0)
+      record(`up ${side}`, () => void (store.balance[0] = BALANCE.STANDING), 60)
+    }
+    scene.horde.dispose()
+  }, 120_000)
+
+  type Hit = pure.FlinchHit
+  const jerk = (poses: readonly pure.MixablePose[], start: number, hit: Hit, see: (jerked: pure.MixablePose, clip: pure.MixablePose, last: pure.MixablePose) => void): void => {
+    const state = new Float32Array(pure.FLINCH_SIZE)
+    pure.hitFlinch(state, 0, hit)
+    let load = pure.flinchLoadOf(skeleton, poses[start]!)
+    let last = poses[start]!
+    const out = pure.createMixablePose(skeleton)
+    for (let f = 1; f <= 60 && start + f < poses.length; f++) {
+      const clip = poses[start + f]!
+      load += (pure.flinchLoadOf(skeleton, clip) - load) * (1 - Math.exp(-DT / 0.1))
+      pure.flinchPose(skeleton, clip, state, 0, f * DT, out, load)
+      see(out, clip, last)
+      last = keep(out)
+    }
+  }
+  const FRONT = { x: 0, z: -1, twist: 0 }
+  const STARTS = Array.from({ length: 12 }, (_, k) => k * 4)
+
+  it.each(['idle', 'walk', 'run'])('%s: both feet stay where the clip has them, whatever part is hit', (name) => {
+    let off = 0
+    for (const region of [0, 1, 2, 3, 4, 5] as const)
+      for (const start of STARTS)
+        for (const side of [1, -1])
+          jerk(clips.get(name)!, start, { region, ...FRONT, side, share: SHARE_545 }, (jerked, clip) => {
+            for (const id of ['ankleL', 'ankleR', 'toesL', 'toesR']) off = Math.max(off, offAt(jerked.position as Float64Array, clip.position as Float64Array, id))
+          })
+    // it was 13 cm up and 10 cm along for the foot that carries a walking body
+    expect(off).toBeLessThan(0.002)
+  }, 60_000)
+
+  it('running, the pelvis never comes down in a jump: no faster than its own run moves it, in every phase', () => {
+    const poses = clips.get('run')!
+    const fall = (a: pure.MixablePose, b: pure.MixablePose): number => Math.abs(a.position[1]! - b.position[1]!)
+    let own = 0
+    for (let f = 1; f < poses.length; f++) own = Math.max(own, fall(poses[f]!, poses[f - 1]!))
+    let most = 0
+    let down = 0
+    for (const region of [4, 5] as const)
+      for (const start of STARTS)
+        jerk(poses, start, { region, ...FRONT, side: 1, share: SHARE_545 }, (jerked, clip, last) => {
+          most = Math.max(most, fall(jerked, last))
+          down = Math.max(down, clip.position[1]! - jerked.position[1]!)
+        })
+    // it was 12.2 cm in a frame against 4.1
+    expect(most).toBeLessThan(own * 1.25)
+    // and it does give
+    expect(down).toBeGreaterThan(0.06)
+  }, 60_000)
+
+  it.each(['idle', 'walk', 'run'])('%s: a 5.45 from the front moves the head 8 cm across the view, a spent round in the head and one in an arm 6', (name) => {
+    const across = (hit: Hit, bone: string): number =>
+      Math.min(
+        ...STARTS.map((start) => {
+          let most = 0
+          const k = boneOf(bone) * 3
+          jerk(clips.get(name)!, start, hit, (jerked, clip) => void (most = Math.max(most, Math.hypot(jerked.position[k]! - clip.position[k]!, jerked.position[k + 1]! - clip.position[k + 1]!))))
+          return most
+        }),
+      )
+    for (const side of [1, -1]) {
+      expect(across({ region: 1, ...FRONT, side, share: SHARE_545 }, 'eyeL')).toBeGreaterThan(0.08)
+      expect(across({ region: 0, ...FRONT, side, share: SPENT }, 'eyeL')).toBeGreaterThan(0.06)
+    }
+    expect(across({ region: 2, ...FRONT, twist: 0.8, side: 1, share: SHARE_545 }, 'wristL')).toBeGreaterThan(0.06)
+    expect(across({ region: 3, ...FRONT, twist: -0.8, side: -1, share: SHARE_545 }, 'wristR')).toBeGreaterThan(0.06)
+  }, 60_000)
+
+  it('a body on the floor, or pushing itself up, never lifts its pelvis nor goes under the floor; one that lies there still moves', () => {
+    const DOWN = [{ x: 0, z: -1 }, { x: 1, z: 0 }, { x: -1, z: 0 }]
+    for (const side of [0, 1, 2])
+      for (const name of [`fallen ${side}`, `rising ${side}`])
+        for (const region of [0, 1, 2, 3, 4, 5] as const) {
+          let up = 0
+          let under = 0
+          let moved = 0
+          const isRising = name.startsWith('rising')
+          for (const start of [0, 20, 45])
+            jerk(clips.get(name)!, start, { region, x: 0.5, z: 0.5, twist: 0.5, side: 1, share: SHARE_545, down: isRising && start > 24 ? { x: 0, z: 1 } : DOWN[side]!, isBraced: isRising }, (jerked, clip) => {
+              up = Math.max(up, jerked.position[1]! - clip.position[1]!)
+              under = Math.max(under, clip.low - jerked.low)
+              moved = Math.max(moved, offAt(jerked.position as Float64Array, clip.position as Float64Array, 'eyeL'))
+            })
+          expect(up, `${name} region ${region}`).toBeLessThan(1e-9)
+          expect(under, `${name} region ${region}`).toBeLessThan(1e-4)
+          if (!isRising) expect(moved, `${name} region ${region}`).toBeGreaterThan(0.05)
+        }
+  }, 60_000)
+})
+
+describe('the horde: a body past the distance of the full rate', () => {
+  it('is posed every frame while a round jerks it, in no more than a near one moves', async () => {
+    const run = async (fullRate: number): Promise<number[]> => {
+      const scene = await sceneOf(0, 1, 1e6, fullRate)
+      for (let f = 0; f < 31; f++) scene.step()
+      const neck = boneOf('neck') * 3 + 2
+      const rest = worldOf(scene, 0)[neck]!
+      fire(scene.crowd, 0, 1, PISTOL)
+      const off: number[] = []
+      for (let f = 0; f < 70; f++) {
+        scene.step()
+        off.push(worldOf(scene, 0)[neck]! - rest)
+      }
+      scene.horde.dispose()
+      return off
+    }
+    expect(await run(1)).toEqual(await run(200))
+  }, 120_000)
+})
+
 describe('the horde: automatic fire', () => {
   it('holds the body back without shaking it, inside its joints, and lets it go', async () => {
     const scene = await sceneOf(0)
@@ -170,17 +318,21 @@ describe('the horde: a body killed by a round', () => {
         expect(entry.data.flinch).toBeDefined()
         if (!jerk) (entry as { data: Corpse }).data = { ...entry.data, flinch: undefined }
         const steps: number[] = []
+        const poses: Float64Array[] = []
         for (let f = 0; f < 150; f++) {
           scene.step()
           const now = Float64Array.from(scene.horde.corpsePoseOf(entry.id)!.position)
           steps.push(moveOf(last, now))
+          poses.push(now)
           last = now
         }
         scene.horde.dispose()
-        return { steps, last, stride }
+        return { steps, poses, last, stride }
       }
       const shot = await fall(true)
       const limp = await fall(false)
+      // the jerk is in the fall: the head is off where the limp body has it
+      expect(Math.max(...shot.poses.map((pose, f) => offAt(pose, limp.poses[f]!, 'eyeL')))).toBeGreaterThan(0.03)
       // out of the stride with no jump, no faster than the fall itself, onto the very pose the fall ends in
       expect(shot.steps[0]!).toBeLessThan(Math.max(shot.stride, limp.steps[0]!) * 1.25)
       expect(Math.max(...shot.steps)).toBeLessThan(Math.max(...limp.steps) * 1.25)

@@ -237,7 +237,7 @@ describe('the horde: a change of clip keeps a body a body', () => {
           const way = (burst * 137.5) / DEGREES
           if (f % 6 === 0) {
             pure.settleFlinch(store.flinch, i * size, hitSecondsOf(store, i), store.flinch, i * size)
-            pure.hitFlinch(store.flinch, i * size, { region: (burst % 6) as 0 | 1 | 2 | 3 | 4 | 5, x: Math.sin(way), z: Math.cos(way), twist: burst % 2 ? 1 : -1, share: 1 })
+            pure.hitFlinch(store.flinch, i * size, { region: (burst % 6) as 0 | 1 | 2 | 3 | 4 | 5, x: Math.sin(way), z: Math.cos(way), twist: burst % 2 ? 1 : -1, side: burst % 2 ? 1 : -1, share: 1 })
             store.hitLeft[i] = pure.FLINCH_SECONDS
           } else store.hitLeft[i]! -= DT
         }

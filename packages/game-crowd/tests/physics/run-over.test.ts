@@ -199,8 +199,8 @@ describe('T6.26: cars run over the crowd (veiculos.md 7.8)', () => {
     // adds or removes a body on purpose; a hash that differs between the two runs is the real failure.
     // f19270eb: the two fields more of the store (`fallSide`, `landed`); left out of the hash it is 3d627eff again
     // bd843bd2: the round parts that roll and the corners that rest of game-physics-jolt (fix/pecas-assentam); with the sources of game-physics-jolt from before it, it is f19270eb again
-    // 18d2e586: the reaction to a round in the store (zero here) and the seventh cause of fall in the counters; left out of the hash it is bd843bd2 again
-    expect(first.hash).toBe('18d2e586')
+    // ac90e886: the reaction to a round in the store (zero here) and the seventh cause of fall in the counters; left out of the hash it is bd843bd2 again
+    expect(first.hash).toBe('ac90e886')
   })
 
   it('the heap is what it was after three warm-up cycles: makes and throws away the run-over, the agents and the corpses', { timeout: 120000 }, async () => {
