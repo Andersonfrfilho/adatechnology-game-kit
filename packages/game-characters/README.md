@@ -133,6 +133,9 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   What the body shows of it is `layGroundKickReaction` too, by `GroundBlowRegion`: the head and the ribs as under a kick, the hips turned under a chest that stays, the arm or the leg hit drawn in.
   `createStrikeTouch()` (`skeleton/strike-touch.ts`) says which part of a body the closed fist (`fistPointsOf`) is on: a blow stopped short of its point, on a hand or a forearm, still counts.
   Tests: `tests/ground-punch.test.ts`.
+- A body struck as it gets up (`skeleton/fall-again.ts`, owner 2026-12-23): under `FALL_AGAIN.stands` of its hips' standing height (`hipsShareOf`) it goes back down. `fallAgainBy` says by which fall and which way (on
+  its hands and knees, flat on its front), `fallAgainOf` joins that fall at the height the hips are at, blended from the pose it has; `keep` holds each placed frame to the fall's way over the floor. Over it, it
+  answers as a body on its feet. Tests: `tests/fall-again.test.ts`.
 - The step a body takes with a blow so that it lands (`skeleton/strike-step.ts`; owner, 2026-12-22: with somebody in reach a blow always lands). It knows no fist, kick, weapon or room: the reach comes in
   as a number. `strikeStepOf(from, reach, target)` is how far the shoulder or the hip still has to go; `createStrikeStep` shares that out up to the contact, read again every frame, never past `STRIKE_STEP.max`
   (0.6 m); `createStepFeet` keeps each foot where it stands until it steps, one at a time, and lowers the pelvis for the open legs. The caller moves the body by its own rules and tells what stopped it.
