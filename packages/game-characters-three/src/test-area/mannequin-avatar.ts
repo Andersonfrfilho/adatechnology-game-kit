@@ -332,6 +332,8 @@ export type MannequinAvatar = {
   aimStrikes(source: StrikeAimSource | null): void
   /** The bodies its arms keep out of while it fights (`pure.createArmClearance`), or null: a blow from too near stops on their skin, its elbow bent. */
   keepArmsOut(around: ArmsAround | null): void
+  /** The body its striking arm stopped on in the last frame (its drawn joints: `ClearanceBody.posed`) and how far short of its way the knuckles were left (metres), or null. */
+  readonly armStop: { readonly posed: pure.PosedSkeleton; readonly moved: number } | null
   /** The room the blow playing has, as a share of its clip's extension (`pure.strikeRoomOf`; 1 with nothing aimed at). */
   readonly strikeRoom: number
   /** Who a strike that is no punch (a kick, the shove) is thrown at, asked at its start: a body well to a side is turned to (`FistStoop.face`). */
@@ -537,6 +539,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const clearance = pure.createArmClearance(skeleton)
   /** The bodies the arms keep out of while it fights (`keepArmsOut`), and where this body stands for it: one object, filled every frame. */
   let around: ArmsAround | null = null
+  let armStop: { posed: pure.PosedSkeleton; moved: number } | null = null
   const standing = { x: 0, y: 0, z: 0, yaw: 0 }
   /** The legs that aim the kicks (`pure.createKickLeg`), by leg and kind: made at the first kick of each. */
   const kickLegs = new Map<string, pure.KickLeg>()
@@ -822,6 +825,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const laid = downSource?.(pose, dt) ?? null
       isDown = laid !== null
       if (laid) {
+        clearance.reset()
         stoop?.drop()
         fight.step(dt, false)
         pure.poseSkeleton(skeleton, pose, posed, false)
@@ -1044,15 +1048,20 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const ground = playing.id === PRONE_CLIP && playing.compiled ? pure.ground.groundOf(skeleton).volume : null
       const stand = ground ? false : air?.committed ? true : side ? pure.standOf(side.sequence) : playing.compiled ? pure.standOf(playing.compiled.sequence) : true
       aimArm(stand, dt)
-      if (around && fight.weight > 0 && choice.id !== 'prone') {
+      armStop = null
+      const fights = around && (fight.weight > 0 || clearance.holding) && choice.id !== 'prone' ? around : null
+      if (fights) {
         const root = mannequin.root
         standing.x = root.position.x
         standing.y = root.position.y
         standing.z = root.position.z
         standing.yaw = root.rotation.y
-        clearance.clear(pose, stand, standing, around.bodies, around.count(), fight.fistOf(fight.strike ?? '')?.hand ?? 'L', dt)
-      } else clearance.reset()
+        // the fight over, an arm still held back is let go little by little
+        const moved = clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 ? fights.count() : 0, fight.fistOf(fight.strike ?? '')?.hand ?? null, dt)
+        if (clearance.stoppedBy >= 0) armStop = { posed: fights.bodies[clearance.stoppedBy]!.posed, moved }
+      }
       pure.poseSkeleton(skeleton, pose, posed, stand)
+      if (!fights) clearance.reset(pose, posed)
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
@@ -1134,6 +1143,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     keepArmsOut(next) {
       around = next
+    },
+    get armStop() {
+      return armStop
     },
     get strikeRoom() {
       return arms.room
