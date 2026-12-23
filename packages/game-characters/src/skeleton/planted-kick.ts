@@ -359,7 +359,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   const G = new Float64Array(9)
   const H = new Float64Array(9 * 9)
   const E = new Float64Array(3)
-  /** Moves the slots `from..to` of `slots` so that the point `read` writes into `place` goes to (`x`, `y`, `z`). */
+  /** Moves the slots `from..to` of `slots` (the kicking leg's without its ankle, which turned the toes into the body for a few millimetres) so that the point `read` writes into `place` goes to (`x`, `y`, `z`). */
   const bring = (pose: Float64Array, stand: boolean | 'airborne', from: number, to: number, read: () => void, x: number, y: number, z: number, passes: number, plant: boolean): void => {
     const m = to - from
     const pass = (): void => {
@@ -373,7 +373,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       E[0] = x - px
       E[1] = y - py
       E[2] = z - pz
-      if (E[0]! ** 2 + E[1]! ** 2 + E[2]! ** 2 < 1e-8) return
+      if (E[0]! ** 2 + E[1]! ** 2 + E[2]! ** 2 < (plant ? STANDS : 1e-4) ** 2) return
       for (let k = 0; k < m; k++) {
         const slot = slots[from + k]!
         const kept = pose[slot]!
@@ -524,7 +524,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
         const by = weight * smooth(left)
         poseSkeleton(skeleton, pose, posed, stand)
         readStriking()
-        bring(pose, stand, KICKING, n, readStriking, place[0]! + ex * by, place[1]! + ey * by, place[2]! + ez * by, CLOSE_PASSES, false)
+        bring(pose, stand, KICKING, n - 1, readStriking, place[0]! + ex * by, place[1]! + ey * by, place[2]! + ez * by, CLOSE_PASSES, false)
       }
       if (other) stayOut(pose, stand, weight * smooth(Math.max(0, left)))
       return off
@@ -538,6 +538,8 @@ const MOST_TURN = 25
 const AVOID_WITHIN = 0.2
 /** The passes that put the standing ankle back, and the ones that close what is left of the point. */
 const STAND_PASSES = 4
+/** The standing ankle this near its place is left there (metres): a millimetre of it brought back leans the whole body. */
+const STANDS = 0.003
 const CLOSE_PASSES = 4
 /** The point is closed on only with the clip's own foot this near its contact (metres): farther, what is left is the clip's way, not an error. */
 const CLOSE_WITHIN = 0.12
