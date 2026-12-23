@@ -6,7 +6,7 @@ import type { THREE_NS } from '../three'
  * without this package importing it: the model, where each hand closes on it, how it is placed from the shoulders through a blow, and the motion of the blow.
  */
 export type HeldHaft = { readonly along: number; readonly depth: number; readonly half: number }
-export type HeldDigit = { readonly digit: 'index' | 'thumb'; readonly at: readonly [number, number, number]; /** The digit lies along this line (unit, the hand's frame), which ends at `at`: it reaches as far up it as it is long. */ readonly along?: readonly [number, number, number]; /** Where the point goes when the digit presses it all the way (a trigger pulled). */ readonly pressed?: readonly [number, number, number]; /** Where it lies while the tool is not to be worked (the index along the frame, off the trigger). */ readonly clear?: readonly [number, number, number] }
+export type HeldDigit = { readonly digit: 'index' | 'thumb'; readonly at: readonly [number, number, number]; /** The digit lies along this line (unit, the hand's frame), which ends at `at`: it reaches as far up it as it is long. */ readonly along?: readonly [number, number, number]; /** Where the point goes when the digit presses it all the way (a trigger pulled). */ readonly pressed?: readonly [number, number, number]; /** Where it lies while the tool is not to be worked (the index along the frame, off the trigger). */ readonly clear?: readonly [number, number, number]; /** Where it lies while its hand holds the tool alone (the thumb where the other hand was). */ readonly alone?: readonly [number, number, number] }
 export type HeldSolid = { readonly center: readonly [number, number, number]; readonly half: readonly [number, number, number]; readonly axes: readonly [readonly [number, number, number], readonly [number, number, number], readonly [number, number, number]]; /** It gives way to the digit that presses it (a trigger). */ readonly gives?: boolean }
 export type HeldAnchor = { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
 
@@ -35,10 +35,12 @@ export interface HeldTool {
   readonly press?: number
   /** How far those digits are from `at` to `clear`, 0..1, read every frame. */
   readonly clear?: number
+  /** How far the other hand has left the tool to this one alone, 0..1: how far those digits are from `at` to `alone`, read every frame. */
+  readonly single?: number
   /** Sockets of the body the tool is carried in, by name: the rig writes where each is (the body's frame) before `place`. */
   readonly sockets?: Readonly<Record<string, HeldAnchor>>
   /** Other holds of the support hand (a magazine, the slide), each in the frame of what it holds; their anchors are seated in place when the rig is made. */
-  readonly holds?: Readonly<Record<string, { readonly anchor: HeldAnchor; readonly solids: readonly HeldSolid[]; /** It holds the tool itself, by the working hand: its fingers close over that hand too. */ readonly onTool?: boolean }>>
+  readonly holds?: Readonly<Record<string, { readonly anchor: HeldAnchor; readonly solids: readonly HeldSolid[]; /** The digits laid on a point in this hold (a thumb on a hammer). */ readonly digits?: readonly HeldDigit[]; /** It holds the tool itself, by the working hand: its fingers close over that hand too. */ readonly onTool?: boolean }>>
   /** The support hand's fingers between two holds (`grip` the tool's own, `free` the body's), read every frame; undefined: the hand holds the tool. */
   readonly fingers?: { readonly from: string; readonly to: string; readonly share: number } | undefined
   /** How far each hand has let go of the tool and is the body's own again, 0..1, read every frame. */

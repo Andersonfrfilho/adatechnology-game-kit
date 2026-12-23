@@ -492,6 +492,10 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
                 const gun = options.bodyGuns!.shown
                 return gun?.tool.id === weapon ? { model: gun.tool.model, works: gun.works } : null
               },
+              offBodyGun: (weapon: string) => {
+                const gun = options.bodyGuns!.shownOff
+                return gun?.tool.id === weapon ? { model: gun.tool.model, works: gun.works } : null
+              },
             }
           : {}),
         // the lens of the gun in first person, how far it is brought to the eye (the right button) and how the body moves (the bob and the sway follow it)

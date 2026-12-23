@@ -115,3 +115,5 @@ Pare e pergunte antes de: push, PR, qualquer dado de encaixe sem fonte.
 - [x] R14 Vão vazado no cabo da Desert Eagle (123 mm²) e na cauda da 1911, e fresta na Beretta: fechados, com teste da silhueta em todas as armas curtas (`handgun-silhouette.test.ts`).
 - [ ] R12 Custo de desenho: 8 pistolas passaram do gravado (Five-seveN 80 -> 158 chamadas, Beretta 92 90 -> 134). Juntar as peças paradas do mesmo material (`mergeByMaterial`) depois que a mão achou a pegada; não regravar antes disso.
 - [ ] R13 Revólver: recarga (hoje não tem nenhuma animação no boneco).
+- [ ] R15 Escudo balístico (pedido de 23/12/2026, depois das pistolas): uma mão no escudo, pistola na outra; para bala e estilhaço, com marca do tiro; contrato do §19; duas câmeras.
+- [ ] R16 Com tudo pronto: medir desempenho e conferir de novo cada item (pedido de 23/12/2026).

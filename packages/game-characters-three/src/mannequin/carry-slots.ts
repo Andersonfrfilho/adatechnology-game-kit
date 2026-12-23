@@ -7,7 +7,7 @@ import type { Mannequin } from './mannequin'
  * Where a mannequin carries a sidearm and its magazines. Each place is a socket fixed to a joint: its origin just off the drawn skin (read by the shot's own ray, so it fits every body), z
  * out of the body, y up along the part. The gear laid on a socket is a box of `size` (half breadth, up, down): the origin is moved out until none of that back enters the skin.
  */
-export const CARRY_SLOTS = ['waistR', 'waistL', 'thighR', 'thighL', 'chestR', 'chestL', 'ankleR', 'ankleL', 'pouchWaistR', 'pouchWaistL', 'pouchChestR', 'pouchChestL', 'pouchSideR', 'pouchSideL', 'pouchThighR', 'pouchThighL'] as const
+export const CARRY_SLOTS = ['waistR', 'waistL', 'thighR', 'thighL', 'chestR', 'chestL', 'ankleR', 'ankleL', 'pouchWaistR', 'pouchWaistL', 'pouchChestR', 'pouchChestL', 'pouchSideR', 'pouchSideL', 'pouchThighR', 'pouchThighL', 'pouchFrontR', 'pouchFrontL'] as const
 export type CarrySlot = (typeof CARRY_SLOTS)[number]
 
 /** How far off the skin the gear's back lies, metres: over the belt, over the plate carrier, or strapped to the limb. */
@@ -44,6 +44,9 @@ const PLACES: Readonly<Record<CarrySlot, Place>> = {
   ankleL: { joint: 'kneeL', at: [0, -0.29, 0], from: -90, size: [0.03, 0.05, 0.05], off: OFF_SKIN.limb, on: /kneeL/ },
   pouchWaistR: waist(-48, [0.05, 0.03, 0.07]),
   pouchWaistL: waist(48, [0.05, 0.03, 0.07]),
+  // before the belly, side by side: with a holster on each hip there is no room for them at the hips
+  pouchFrontR: waist(-22, [0.05, 0.03, 0.07]),
+  pouchFrontL: waist(22, [0.05, 0.03, 0.07]),
   pouchThighR: { joint: 'hipR', at: [0, -0.16, 0], from: -80, size: [0.05, 0.03, 0.09], off: OFF_SKIN.limb, on: LEG },
   pouchThighL: { joint: 'hipL', at: [0, -0.16, 0], from: 80, size: [0.05, 0.03, 0.09], off: OFF_SKIN.limb, on: LEG },
   // on the vest's girth: a holster before the chest lies over anything lower on the plate

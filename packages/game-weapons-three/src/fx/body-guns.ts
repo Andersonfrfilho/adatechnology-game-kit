@@ -10,7 +10,7 @@ import { createFirearmInHand } from './firearm-in-hand'
 import type { FirearmInHand, SupportGrip } from './firearm-in-hand'
 
 type Side = 'R' | 'L'
-export type PouchPlace = 'waist' | 'thigh' | 'chest' | 'side'
+export type PouchPlace = 'waist' | 'front' | 'thigh' | 'chest' | 'side'
 
 export interface BodyGunRequest {
   readonly THREE: typeof THREE_NS
@@ -41,8 +41,9 @@ export interface BodyGun {
  */
 export interface BodyGuns {
   create(request: BodyGunRequest): BodyGun | null
-  show(gun: BodyGun | null): void
+  show(gun: BodyGun | null, /** The other hand's, one of a pair. */ off?: boolean): void
   readonly shown: BodyGun | null
+  readonly shownOff: BodyGun | null
   finishesOf(weapon: string): readonly string[]
   /** How far the right button has the sights to the eye, 0..1. */
   aim(): number
@@ -50,11 +51,12 @@ export interface BodyGuns {
   lend(host: { readonly audio: () => WeaponAudio | null; readonly aim: () => number; readonly surface: () => string | undefined } | null): void
 }
 
-const POUCH_SOCKET: Readonly<Record<PouchPlace, string>> = { waist: 'pouchWaist', thigh: 'pouchThigh', chest: 'pouchChest', side: 'pouchSide' }
+const POUCH_SOCKET: Readonly<Record<PouchPlace, string>> = { waist: 'pouchWaist', front: 'pouchFront', thigh: 'pouchThigh', chest: 'pouchChest', side: 'pouchSide' }
 
 export const createBodyGuns = (): BodyGuns => {
   let lent: Parameters<BodyGuns['lend']>[0] = null
   let shown: BodyGun | null = null
+  let shownOff: BodyGun | null = null
   return {
     create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, empty }) {
       const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
@@ -90,14 +92,10 @@ export const createBodyGuns = (): BodyGuns => {
           else if (id === 'magazine_lands') audio?.thud(landed)
           else audio?.cue(id, profile, lead)
         },
-        ...(works
-          ? {
-              carry: {
-                ...(holster ? { holster: { socket: holsterSocket, place, gun: holster.gun, clear: holster.clear, out: holster.out } } : {}),
-                ...(pouch ? { pouch: { socket: pouchSocket, homes: pouch.homes, clear: pouch.clear, magazines, endless: true } } : {}),
-              },
-            }
-          : {}),
+        carry: {
+          ...(holster ? { holster: { socket: holsterSocket, place, gun: holster.gun, clear: holster.clear, out: holster.out } } : {}),
+          ...(pouch ? { pouch: { socket: pouchSocket, homes: pouch.homes, clear: pouch.clear, magazines, endless: true } } : {}),
+        },
       })
       return {
         tool,
@@ -111,8 +109,12 @@ export const createBodyGuns = (): BodyGuns => {
         },
       }
     },
-    show(gun) {
-      shown = gun
+    show(gun, off = false) {
+      if (off) shownOff = gun
+      else shown = gun
+    },
+    get shownOff() {
+      return shownOff
     },
     get shown() {
       return shown

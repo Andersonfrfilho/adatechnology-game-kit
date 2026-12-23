@@ -62,6 +62,8 @@ export interface WeaponFxHands {
   handAway?: () => ToolHand | null
   /** The gun as a body holds it, when one draws it (`ViewmodelOptions.bodyGun`). */
   bodyGun?: ViewmodelOptions['bodyGun']
+  /** The same for the other hand's gun, with one in each hand. */
+  offBodyGun?: ViewmodelOptions['bodyGun']
 }
 
 /** A left-handed player's tool is held from the left shoulder: the body's frame there (`ModuleHost.holdFrame('L')`), or none (the eye's frame on the left) with no body. */
@@ -140,8 +142,8 @@ export function createWeaponFx(options: WeaponFxOptions & WeaponFxHands): Weapon
   let left: HandFx | null = null
   const leftOptions = (): WeaponFxOptions & WeaponFxHands => {
     // the gun the body holds is the main hand's, on whichever side that is
-    const { bodyGun: _mainHand, ...shared } = options
-    const own: WeaponFxOptions & WeaponFxHands = { ...shared, tool: () => options.tool?.().offHand ?? options.tool?.() ?? EMPTY_HAND }
+    const { bodyGun: _mainHand, offBodyGun, ...shared } = options
+    const own: WeaponFxOptions & WeaponFxHands = { ...shared, ...(offBodyGun ? { bodyGun: offBodyGun } : {}), tool: () => options.tool?.().offHand ?? options.tool?.() ?? EMPTY_HAND }
     // the right hand's presentation sets the lens of the view, and the left one is drawn through it; neither goes to the eye
     delete own.viewmodelFov
     delete own.aim

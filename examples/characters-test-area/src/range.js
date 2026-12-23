@@ -22,7 +22,7 @@ export function loadInto(room) {
         room.world.register(body)
         return () => room.world.remove(body.id)
       },
-      player: { guns, wear: (avatar) => room.setAvatar(/** @type {import('@adatechnology/game-test-room').RoomAvatar | null} */ (avatar ?? roomBody)), take: (id) => room.setTool(id), heading: (heading) => room.viewControl.setBodyHeading(heading) },
+      player: { guns, wear: (avatar) => room.setAvatar(/** @type {import('@adatechnology/game-test-room').RoomAvatar | null} */ (avatar ?? roomBody)), take: (id) => room.setTool(id), takeOff: (id) => room.setOffTool(id), heading: (heading) => room.viewControl.setBodyHeading(heading) },
       // the room takes the shooting hand when it is made (`?hand=left`): changing it reloads the page
       handedness: {
         current: search.get('hand') === 'left' ? 'L' : 'R',
