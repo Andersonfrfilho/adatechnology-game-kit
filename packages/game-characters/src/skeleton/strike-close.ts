@@ -364,9 +364,10 @@ export type FightArms = {
   begin(fist: StrikeFist | null): void
   /**
    * Takes the fist of the blow playing toward `aim` (the body's frame as it stands; null: thrown in the air) by `weight` (`StrikeArm.aim`), short when it has no room, and the one before it back to the
-   * guard; `layer` is how much of the blow the body takes. Answers how far the knuckles stopped from where they were asked to go (metres).
+   * guard; `layer` is how much of the blow the body takes. `down` is the fist of the same blow with the body gone down for it (`StrikeStoop`), the pose that is drawn: its room and its way are measured
+   * there; null with the body standing. Answers how far the knuckles stopped from where they were asked to go (metres).
    */
-  aim(pose: Float64Array, stand: boolean | 'airborne', aim: ArrayLike<number> | null, weight: number, layer: number, dt: number): number
+  aim(pose: Float64Array, stand: boolean | 'airborne', aim: ArrayLike<number> | null, weight: number, layer: number, dt: number, down?: StrikeFist | null): number
   /** Between blows (the guard): what a short one left turned of the trunk goes back. */
   settle(pose: Float64Array, layer: number, dt: number): void
   /** The room of the blow playing at its last aim (`strikeRoomOf`; 1 with none). */
@@ -387,6 +388,7 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
   const lastGoal = new Float64Array(3)
   const none = new Float64Array(3)
   const short: StrikeShort = { guard: none, share: 0, weight: 1, load: 0, turn: 0, along: 0 }
+  /** The blow's fist as it is thrown now: its clip's, or with the body down. */
   let fist: StrikeFist | null = null
   let last: StrikeFist | null = null
   let aimed = false
@@ -433,7 +435,8 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
       turnTo(0, dt)
       arms.L.turn(pose, turn * layer)
     },
-    aim(pose, stand, aim, weight, layer, dt) {
+    aim(pose, stand, aim, weight, layer, dt, down = null) {
+      if (down) fist = down
       const share = fist && aim ? shortShareOf((room = strikeRoomOf(aim, fist)), config) : 0
       turnTo(share * Math.min(1, weight * SHORT_RISE) * (fist?.hand === 'R' ? -1 : 1) * (config.shortTurnBack + (config.shortTurnHit - config.shortTurnBack) * along), dt)
       short.turn = arms.L.turn(pose, turn * layer)

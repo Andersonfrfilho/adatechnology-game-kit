@@ -184,6 +184,8 @@ export type Fight = {
   reachOf(id: string): number
   /** The hand strike `id` is thrown with and its knuckles at the contact (`strikeFistOf`), or null for a kick or before its clip is compiled. */
   fistOf(id: string): FistOf | null
+  /** The whole pose of strike `id` at its contact, or null for a kick or before its clip is compiled. */
+  contactPoseOf(id: string): Float64Array | null
   /** The leg kick clip `id` is thrown with and its striking point at the contact (`kickFootOf`), or null for a strike or before its clip is compiled. */
   footOf(id: string): FootOf | null
   /**
@@ -212,6 +214,7 @@ export const createFight = (options: FightOptions): Fight => {
   const reaches = new Map<string, number>()
   const fists = new Map<string, FistOf>()
   const feet = new Map<string, FootOf>()
+  const contactPoses = new Map<string, Float64Array>()
   let leading: pure.Side = options.lead?.() ?? 'L'
   let deferred = false
   /** The clips compiled for the side that leads now: a body that changed hands starts its clips again (once its blow is over). */
@@ -228,6 +231,7 @@ export const createFight = (options: FightOptions): Fight => {
       reaches.clear()
       fists.clear()
       feet.clear()
+      contactPoses.clear()
       if (deferred) {
         deferred = false
         options.onLeadChange?.()
@@ -422,6 +426,18 @@ export const createFight = (options: FightOptions): Fight => {
     },
     reachOf: (id) => (leadNow(), reaches.get(id) ?? 0),
     fistOf: (id) => (leadNow(), fists.get(id) ?? null),
+    contactPoseOf(id) {
+      leadNow()
+      const made = fists.has(id) ? compiled.get(id) : undefined
+      if (!made) return null
+      let at = contactPoses.get(id)
+      if (!at) {
+        at = pure.createPose(skeleton)
+        pure.samplePose(made, strikeTimesOf(made.sequence).contact, at)
+        contactPoses.set(id, at)
+      }
+      return at
+    },
     footOf: (id) => (leadNow(), feet.get(id) ?? null),
     morph(id) {
       if (state !== 'strike' || contacted || strike === null || !isFightKick(strike) || !pure.isKickClip(id) || id === strike) return false
