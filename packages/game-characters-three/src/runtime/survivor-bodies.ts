@@ -1,12 +1,14 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { Survivor } from '@adatechnology/game-crowd'
+import { createStaticBatcher } from '@adatechnology/game-render-three'
+import type { StaticBatcher } from '@adatechnology/game-render-three'
 
 import { createHeldRig } from '../mannequin'
 import type { HairStyle, HeldRig, HeldTool, MannequinColors } from '../mannequin'
 import type { CrowdSolve } from '../mannequin-gpu'
 import type { AvatarDownSource, MannequinAvatar } from '../test-area/mannequin-avatar'
 import type { THREE_NS, Three } from '../three'
-import { animationsFor, askGroundKeys, createPlayerMannequin, solveHere } from './player-mannequin'
+import { animationsFor, askGroundKeys, AVATAR_CLIPS, createPlayerMannequin, solveHere } from './player-mannequin'
 import type { PlayerMannequinBody } from './player-mannequin'
 
 /**
@@ -47,6 +49,15 @@ export type SurvivorBodies = {
 }
 
 const DEFAULT_LOOKS: readonly SurvivorLook[] = [{ body: { sex: 'male' } }, { body: { sex: 'female' } }]
+
+/** A survivor does not jump. */
+const SURVIVOR_NEVER: readonly string[] = ['jump', 'jump_forward', 'land']
+
+/**
+ * The clips a survivor moves with, compiled with the body: every gait, the crouch going down and up, and the sideways steps (it falls back with its gun on the attackers). Left to the first
+ * step of each, the order to fall back compiled them for the four bodies in three frames.
+ */
+const SURVIVOR_CLIPS: readonly string[] = AVATAR_CLIPS.filter((id) => !SURVIVOR_NEVER.includes(id))
 
 type AnimationOf = ReturnType<typeof animationsFor>
 
@@ -120,10 +131,14 @@ export function createSurvivorBodies(options: SurvivorBodiesOptions): SurvivorBo
   const crouchers = options.crouchers ?? ((index: number) => index % 2 === 1)
   const solve = options.solve ?? solveHere
   let alive = true
-  const entries: Array<{ readonly avatar: MannequinAvatar; readonly animationOf: AnimationOf; readonly rig: HeldRig; holding: boolean; crouch: boolean; slide: { readonly x: number; readonly z: number } | null }> = options.survivors.map((survivor, index) => {
+  const entries: Array<{ readonly avatar: MannequinAvatar; readonly animationOf: AnimationOf; readonly rig: HeldRig; readonly batcher: StaticBatcher; holding: boolean; crouch: boolean; slide: { readonly x: number; readonly z: number } | null }> = options.survivors.map((survivor, index) => {
     const look = looks[index % looks.length] as SurvivorLook
     const avatar = createPlayerMannequin({ THREE: options.THREE, body: look.body, ...(look.colors ? { colors: look.colors } : {}), ...(look.hair ? { hair: look.hair } : {}), ...(options.solve ? { solve: options.solve } : {}) })
     avatar.root.name = `survivor:${survivor.id}`
+    while (avatar.prepare(SURVIVOR_CLIPS));
+    // a body is a mesh per bone, joint and toe (~110 draws): drawn as one per material, skinned to them. Nobody looks through a survivor's eyes, so its head never hides from a camera. Made
+    // before the gun is in the hands: the gun has its own batches
+    const batcher = createStaticBatcher(options.THREE, avatar.root, { followMeshes: true })
     const rig = createHeldRig(avatar.skeleton, avatar.mannequin, options.toolOf(survivor, index))
     avatar.setHeld(rig)
     options.scene.add(avatar.root)
@@ -136,7 +151,7 @@ export function createSurvivorBodies(options: SurvivorBodiesOptions): SurvivorBo
         if (alive && pure.ground.groundKeysReady(avatar.skeleton, down)) pure.fallRateOf(avatar.skeleton, down)
       })
     }
-    return { avatar, animationOf, rig, holding: true, crouch: false, slide: null }
+    return { avatar, animationOf, rig, batcher, holding: true, crouch: false, slide: null }
   })
   return {
     bodies: entries.map((entry) => entry.avatar),
@@ -173,12 +188,14 @@ export function createSurvivorBodies(options: SurvivorBodiesOptions): SurvivorBo
           avatar.root.position.x = survivor.x + entry.slide.x * c + entry.slide.z * s
           avatar.root.position.z = survivor.z - entry.slide.x * s + entry.slide.z * c
         }
+        entry.batcher.update()
       }
     },
     dispose() {
       alive = false
       for (const entry of entries) {
         if (entry.holding) entry.rig.dispose()
+        entry.batcher.dispose()
         entry.avatar.root.removeFromParent()
         entry.avatar.dispose()
       }

@@ -95,5 +95,24 @@ describe('createFirearmInHand', () => {
     expect(moved).toBeGreaterThan(0.1)
     rig.dispose()
   })
-})
 
+  it('draws a gun as a mesh per material, not one per part', () => {
+    // the AK-12 is 155 parts of a handful of materials: five guns in the hands were half of the draw calls of the battle's first frame
+    for (const [weapon, most] of [['ak_12', 12], ['glock_17', 12]] as const) {
+      const firearm = createFirearmInHand({ THREE, weapon })
+      const materials = new Set<THREE.Material>()
+      let meshes = 0
+      firearm.model.traverse((object) => {
+        const mesh = object as THREE.Mesh
+        if (!mesh.isMesh) return
+        meshes++
+        expect(mesh.castShadow).toBe(true)
+        materials.add(mesh.material as THREE.Material)
+      })
+      expect(meshes).toBe(materials.size)
+      expect(meshes).toBeGreaterThan(0)
+      expect(meshes).toBeLessThanOrEqual(most)
+      firearm.dispose()
+    }
+  })
+})

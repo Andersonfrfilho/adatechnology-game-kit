@@ -524,8 +524,9 @@ export class FragmentSystem {
     const key = `${materialId}:${color}:${transparent ? 1 : 0}`
     let m = this.materials.get(key)
     if (!m) {
+      // one pass: three draws a transparent double-sided mesh twice, and the shards of one window are a hundred meshes of one colour
       m = transparent
-        ? new this.THREE.MeshStandardMaterial({ color, roughness: 0.15, metalness: 0.1, transparent: true, opacity, side: this.THREE.DoubleSide, depthWrite: false })
+        ? new this.THREE.MeshStandardMaterial({ color, roughness: 0.15, metalness: 0.1, transparent: true, opacity, side: this.THREE.DoubleSide, forceSinglePass: true, depthWrite: false })
         : new this.THREE.MeshLambertMaterial({ color })
       this.materials.set(key, m)
     }

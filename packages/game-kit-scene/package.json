@@ -32,6 +32,7 @@
     "@adatechnology/game-floorplan-structure": "workspace:^",
     "@adatechnology/game-floorplan-three": "workspace:^",
     "@adatechnology/game-kit-defaults": "workspace:^",
+    "@adatechnology/game-render-three": "workspace:^",
     "@adatechnology/game-shapes-three": "workspace:^",
     "@adatechnology/game-terrain-three": "workspace:^",
     "@adatechnology/game-urban": "workspace:^",

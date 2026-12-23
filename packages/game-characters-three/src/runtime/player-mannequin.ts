@@ -3,9 +3,11 @@ import { ANTHROPOMETRY_REFERENCE, skeleton as pure } from '@adatechnology/game-c
 import { createMannequin, defaultHairOf } from '../mannequin'
 import type { HairStyle, MannequinColors } from '../mannequin'
 import type { CrowdSolve } from '../mannequin-gpu'
-import { PRONE_CLIP, createMannequinAvatar } from '../test-area/mannequin-avatar'
+import { AVATAR_CLIPS, createMannequinAvatar, PRONE_CLIP } from '../test-area/mannequin-avatar'
 import type { MannequinAvatar } from '../test-area/mannequin-avatar'
 import type { Three } from '../three'
+
+export { AVATAR_CLIPS }
 
 /**
  * The player's body as the mannequin, in a game (owner, 2026-12-21: "o boneco novo é o único corpo"): the skeleton of `game-characters` built from the body's measures, the rich mannequin drawn

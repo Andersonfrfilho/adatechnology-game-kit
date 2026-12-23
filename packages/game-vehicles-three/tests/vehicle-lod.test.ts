@@ -93,6 +93,86 @@ describe('vehicle-lod: a vehicle hit in play', () => {
   })
 })
 
+describe('vehicle-lod: a hit vehicle far away', () => {
+  const kit = { THREE, lodHiddenMaterials: () => new Set(), studioEnvironment: () => null } as unknown as VehicleLodKit
+  /** The meshes the camera's pass draws. */
+  const drawn = (root: THREE.Object3D): THREE.Mesh[] => {
+    const found: THREE.Mesh[] = []
+    root.traverseVisible((object) => {
+      const mesh = object as THREE.Mesh
+      if (mesh.isMesh && mesh.layers.isEnabled(0)) found.push(mesh)
+    })
+    return found
+  }
+  /** A vehicle of twelve panels, every panel of a material of its own (no two share a batch), hit at 0 and drawn once. */
+  const hitVehicle = () => {
+    const clock = { ms: 0 }
+    const made = vehicle()
+    const tyre = new THREE.MeshStandardMaterial({ map: new THREE.Texture() })
+    made.meshes.forEach((mesh, at) => (mesh.material = at < 4 ? tyre : new THREE.MeshStandardMaterial({ metalness: 0 })))
+    const lod = createVehicleLod(kit, { vehicle: made.full, paints: new Set() } as unknown as VehicleContext, made.root, made.full, { now: () => clock.ms })
+    lod.update(30, true)
+    drawOnce(made.full)
+    lod.update(30, true)
+    return { ...made, lod, clock }
+  }
+
+  it('draws fused, in the shape its damage left, once nothing changed on it for the quiet time; the next hit brings the full model back at once', () => {
+    const { root, meshes, lod, clock } = hitVehicle()
+    lod.hit()
+    meshes[5]!.position.y = 3
+    lod.update(30, true)
+    expect(lod.fused).toBe(false)
+    clock.ms = VEHICLE_REBATCH_AFTER_MS - 1
+    lod.update(30, true)
+    expect(lod.fused, 'not before the quiet time').toBe(false)
+    clock.ms = VEHICLE_REBATCH_AFTER_MS * 2
+    lod.update(30, true)
+    lod.update(30, true)
+    expect(lod.fused).toBe(true)
+    // the eight plain panels fused in one class, the four that share a painted texture in one batch
+    const fused = drawn(root)
+    expect(fused).toHaveLength(2)
+    expect(new THREE.Box3().setFromObject(fused.find((mesh) => mesh.name === 'trim')!).max.y, 'the panel stands where the hit put it').toBeCloseTo(3.1, 3)
+    let freed = 0
+    for (const mesh of fused) mesh.geometry.addEventListener('dispose', () => void freed++)
+    lod.hit()
+    expect(lod.fused).toBe(false)
+    expect(freed, 'the fused copy is freed with the shape it had').toBe(2)
+    expect(root.children, 'nothing of it stays in the vehicle').toHaveLength(1)
+    lod.dispose()
+  })
+
+  it('goes back to the full model near, and when a part moves with no hit reported', () => {
+    const { root, meshes, lod, clock } = hitVehicle()
+    lod.hit()
+    clock.ms = VEHICLE_REBATCH_AFTER_MS
+    for (let k = 0; k < 3; k++) lod.update(30, true)
+    expect(lod.fused).toBe(true)
+    lod.update(5, true)
+    expect(lod.fused).toBe(false)
+    lod.update(30, true)
+    expect(lod.fused, 'the copy is kept: nothing changed').toBe(true)
+    meshes[0]!.position.y += 1
+    root.updateMatrixWorld(true)
+    lod.update(30, true)
+    expect(lod.fused).toBe(false)
+    lod.dispose()
+  })
+
+  it('stays in full for a host that reports no hits, and while it is posed (a fire, a door open)', () => {
+    const { lod, clock } = hitVehicle()
+    clock.ms = VEHICLE_REBATCH_AFTER_MS * 3
+    for (let k = 0; k < 3; k++) lod.update(30, true)
+    expect(lod.fused).toBe(false)
+    lod.hit()
+    clock.ms *= 3
+    for (let k = 0; k < 3; k++) lod.update(30, true, true)
+    expect(lod.fused).toBe(false)
+    lod.dispose()
+  })
+})
+
 describe('vehicle-lod: the owner queue', () => {
   it('merges through the queue once a budget attaches it', () => {
     const queue = createVehicleLodQueue()

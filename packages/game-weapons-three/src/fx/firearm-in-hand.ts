@@ -1,6 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { HandTargets, HoldFrame, ToolHand } from '@adatechnology/game-contracts'
-import { discardObject3D } from '@adatechnology/game-shapes-three'
+import { discardObject3D, mergeByMaterial } from '@adatechnology/game-shapes-three'
 
 import { buildWeaponModelById } from '../models'
 import type { WeaponModel } from '../models'
@@ -200,6 +200,14 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     }
     length = Math.sqrt(length) || 1
     for (let axis = 0; axis < 4; axis++) held.quaternion[axis] = held.quaternion[axis]! / length
+  }
+
+  // no part of the gun moves on its own here (the kick and the magazine change move the whole gun): with every anchor read, it is drawn as a mesh per material, not one per part (an AK-12 has 155)
+  const drawn = mergeByMaterial(THREE, built.root, model)
+  model.remove(built.root)
+  for (const mesh of drawn) {
+    mesh.castShadow = true
+    model.add(mesh)
   }
 
   return {

@@ -20,6 +20,7 @@ import { standTrees } from './standing-trees'
 import type { StandingTrees } from './standing-trees'
 import { defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
 import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
+import { createStaticBatcher } from '@adatechnology/game-render-three'
 
 type Point = readonly [number, number]
 type Three = typeof THREE_NS
@@ -193,6 +194,8 @@ export function attachStreet(world: KitWorld, { THREE, generated, streets, house
     stoodTrees.push(standTrees(world, { THREE, scene, trees: planted, idPrefix: `tree:${street.id}` }))
     return [{ id: street.id, ...planted }]
   })
+  // the paint of the bays and the stones of the kerbs are a few hundred meshes of two materials that never move: a draw each, not one per stroke and stone
+  const batchers = [...parking.map((street) => street.drawn.root), ...kerbs.flatMap((drawn) => [drawn.kerb, drawn.beds])].map((root) => createStaticBatcher(THREE, root))
   return {
     ...(sewers ? { sewers } : {}),
     ...(leaks ? { leaks } : {}),
@@ -202,6 +205,7 @@ export function attachStreet(world: KitWorld, { THREE, generated, streets, house
     trees,
     dispose() {
       for (const stop of stops) stop()
+      for (const batcher of batchers) batcher.dispose()
       for (const street of runoff) street.dispose()
       for (const vehicle of standing) vehicle.dispose()
       for (const stand of stoodTrees) stand.dispose()

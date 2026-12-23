@@ -1,4 +1,4 @@
-import { DEFERRED_QUEUE_ID, markKitOrigin } from '@adatechnology/game-contracts'
+import { DEFERRED_QUEUE_ID, drainDetached, markKitOrigin } from '@adatechnology/game-contracts'
 import { BATCHED_LAYER, createStaticBatchQueue, createStaticBatcher } from '@adatechnology/game-render-three'
 import type { StaticBatchQueue, StaticBatcher } from '@adatechnology/game-render-three'
 import type { VehicleContext } from '@adatechnology/game-vehicles'
@@ -37,8 +37,13 @@ export type VehicleLodOptions = {
 }
 
 export type VehicleLod = {
-  /** `touched`: hit or driven, from now on it always draws in full (its damage only exists there); `posed`: a door, hood or lid is open now (fused only while all are shut). */
+  /** `touched`: hit or driven, from now on it draws in full (its damage only exists there) unless the host reports its hits (`hit`); `posed`: a door, hood or lid is open now (fused only while all are shut). */
   update(distance: number, touched: boolean, posed?: boolean): void
+  /**
+   * Something changed the vehicle now (a blow, a fire, a part come off). A host that reports every one of them lets a hit vehicle draw fused again when far, in the shape and colours
+   * its damage left: once nothing changed on it for `VEHICLE_REBATCH_AFTER_MS`, until the next one. One that never calls it draws a hit vehicle in full at any distance.
+   */
+  hit(): void
   readonly fused: boolean
   dispose(): void
 }
@@ -54,6 +59,9 @@ const isShown = (object: Object3D, top: Object3D): boolean => {
   for (let node: Object3D | null = object; node && node !== top; node = node.parent) if (node.visible === false) return false
   return true
 }
+
+/** A batch copies triangles the fusion reads from the parts themselves. */
+const skipLite = (batch: Mesh): void => void (batch.userData.skipLite = true)
 
 /** Shows `full` near and the kit's fused light mode (one mesh per class of material) far, in `root`'s own space. Hit tests read the full model, visible or not. */
 export function createVehicleLod(kit: VehicleLodKit, context: VehicleContext, root: Object3D, full: Object3D, options: VehicleLodOptions = {}): VehicleLod {
@@ -108,6 +116,38 @@ export function createVehicleLod(kit: VehicleLodKit, context: VehicleContext, ro
   let offered = 0
   let shadow: Mesh | null = null
   const castsShadow = new Set<Mesh>()
+  // the hit vehicle fused as its damage left it: asked of the queue once it is quiet and far, a unit per vehicle (a blast settles a whole street at once), and thrown away at the next change
+  let isReported = false
+  let leaveWreckQueue: (() => void) | null = null
+  const cancelWreck = (): void => {
+    leaveWreckQueue?.()
+    leaveWreckQueue = null
+  }
+  const runWreck = (): void => {
+    cancelWreck()
+    lite = build()
+    lite.visible = isFused
+  }
+  const askWreck = (): void => {
+    if (!leaveWreckQueue) leaveWreckQueue = queue.join({ pendingUnits: () => 1, runUnit: runWreck, finishAll: runWreck })
+    if (!queue.isAttached()) drainDetached(queue.deferredQueue(), 2)
+  }
+  /** The meshes of `lite` made by the fusion: the copies next to them draw the vehicle's own geometry and materials, which stay. */
+  let fusedMeshes: Mesh[] = []
+  /** The copies that share a material (the four tyres, the lamps) in one draw. */
+  let copyBatcher: StaticBatcher | null = null
+  const dropLite = (): void => {
+    cancelWreck()
+    copyBatcher?.dispose()
+    copyBatcher = null
+    lite?.removeFromParent()
+    lite = null
+    for (const mesh of fusedMeshes) {
+      mesh.geometry.dispose()
+      ;(mesh.material as Material).dispose()
+    }
+    fusedMeshes = []
+  }
   /** One mesh with the shape of the fused body, drawn only into the shadow map. */
   const shadowProxyOf = (fused: Group): Mesh => {
     const positions: number[] = []
@@ -139,7 +179,7 @@ export function createVehicleLod(kit: VehicleLodKit, context: VehicleContext, ro
   /** A batcher of the hit vehicle's parts that draw on their own now (`include`): none already in a batch, nor a batch itself. */
   const lockedBatcher = (include?: (mesh: Mesh) => boolean): StaticBatcher => {
     // the parts keep their own shadows (the proxy has the shape of the vehicle before the hit); the batches cast for the still ones
-    const made = createStaticBatcher(THREE, full, { queue, budgetMs: 2, maxVertices: HIT_BATCH_VERTICES, ...(include ? { include } : {}) })
+    const made = createStaticBatcher(THREE, full, { queue, budgetMs: 2, maxVertices: HIT_BATCH_VERTICES, onBatch: skipLite, ...(include ? { include } : {}) })
     made.group.traverse((object) => (object.userData.skipLite = true))
     // the batches copy the parts' triangles: a hit test reads the parts (`surfaceRay`), never the copy
     made.group.userData.noSurfaceRay = true
@@ -154,7 +194,8 @@ export function createVehicleLod(kit: VehicleLodKit, context: VehicleContext, ro
     for (const made of rejoined) made.dispose()
     rejoined.length = 0
   }
-  const drawFull = (): void => {
+  /** Keeps the batches of the full model; whether a batched part changed since the last call. */
+  const drawFull = (): boolean => {
     // a vehicle hit in play: its still parts are batched at once (a hit dents a few parts; the rest would draw one call each, with a shadow
     // each, for the whole quiet time), unless its last batch emptied, which would be given back as fast as it is made
     if (!batcher && isLocked) {
@@ -162,7 +203,7 @@ export function createVehicleLod(kit: VehicleLodKit, context: VehicleContext, ro
         isRestless = false
         batchLocked()
       }
-      return
+      return false
     }
     if (!batcher) {
       lite ??= build()
@@ -177,13 +218,12 @@ export function createVehicleLod(kit: VehicleLodKit, context: VehicleContext, ro
         object.castShadow = false
       })
       // merged a chunk at a time over the next frames, never in one frame
-      batcher = createStaticBatcher(THREE, full, { queue, budgetMs: 2 })
+      batcher = createStaticBatcher(THREE, full, { queue, budgetMs: 2, onBatch: skipLite })
       batcher.group.traverse((object) => (object.userData.skipLite = true))
       batcher.group.userData.noSurfaceRay = true
       markKitOrigin(batcher.group, { owner: 'game-vehicles-three', kind: 'vehicle', id: root.name })
-      return
+      return false
     }
-    if (!batcher) return
     let changed = batcher.update()
     for (const made of rejoined) changed += made.update()
     givenBack += changed
@@ -202,6 +242,7 @@ export function createVehicleLod(kit: VehicleLodKit, context: VehicleContext, ro
       offered = givenBack
       rejoined.push(lockedBatcher(isOnItsOwn))
     }
+    return changed > 0
   }
   const build = (): Group => {
     root.updateMatrixWorld(true)
@@ -220,7 +261,8 @@ export function createVehicleLod(kit: VehicleLodKit, context: VehicleContext, ro
     const group = new THREE.Group()
     group.name = 'vehicle-lite'
     markKitOrigin(group, { owner: 'game-vehicles-three', kind: 'vehicle', id: root.name })
-    for (const mesh of liteMeshes(THREE, fusion, liteMaterials(THREE, kit.studioEnvironment()))) group.add(mesh)
+    fusedMeshes = liteMeshes(THREE, fusion, liteMaterials(THREE, kit.studioEnvironment()))
+    for (const mesh of fusedMeshes) group.add(mesh)
     for (const mesh of textured) {
       const copy = new THREE.Mesh(mesh.geometry, mesh.material)
       copy.matrixAutoUpdate = false
@@ -230,6 +272,7 @@ export function createVehicleLod(kit: VehicleLodKit, context: VehicleContext, ro
       group.add(copy)
     }
     root.add(group)
+    copyBatcher = createStaticBatcher(THREE, group, { include: (mesh) => !fusedMeshes.includes(mesh) })
     return group
   }
   const show = (shouldFuse: boolean): void => {
@@ -239,10 +282,31 @@ export function createVehicleLod(kit: VehicleLodKit, context: VehicleContext, ro
     if (lite) lite.visible = shouldFuse
     if (shadow) shadow.visible = !shouldFuse
   }
+  /** The hit vehicle changed: what was fused of it is not its shape any more, it draws in full until it is quiet again. */
+  const markChanged = (): void => {
+    changedAt = now()
+    if (!isLocked) return
+    show(false)
+    dropLite()
+  }
+  const updateHit = (distance: number, posed: boolean): void => {
+    if (drawFull()) markChanged()
+    const isQuiet = now() - changedAt >= VEHICLE_REBATCH_AFTER_MS
+    const shouldFuse = isReported && isQuiet && !posed && distance > (isFused ? VEHICLE_LOD_DISTANCE * 0.9 : VEHICLE_LOD_DISTANCE)
+    if (!shouldFuse) cancelWreck()
+    else if (!lite) askWreck()
+    show(shouldFuse && lite !== null)
+  }
   const api: VehicleLod = {
+    hit() {
+      isReported = true
+      markChanged()
+    },
     update(distance, touched, posed = false) {
-      if (touched && !isLocked) changedAt = now()
-      isLocked ||= touched
+      if (touched && !isLocked) {
+        isLocked = true
+        markChanged()
+      }
       if (keyOf() !== modelKey) {
         changedAt = now()
         isRestless = true
@@ -255,7 +319,8 @@ export function createVehicleLod(kit: VehicleLodKit, context: VehicleContext, ro
         for (const [mesh, wasCulled] of culled) mesh.frustumCulled = wasCulled
         culled.clear()
       }
-      const shouldFuse = !isLocked && !posed && distance > (isFused ? VEHICLE_LOD_DISTANCE * 0.9 : VEHICLE_LOD_DISTANCE)
+      if (isLocked) return updateHit(distance, posed)
+      const shouldFuse = !posed && distance > (isFused ? VEHICLE_LOD_DISTANCE * 0.9 : VEHICLE_LOD_DISTANCE)
       if (shouldFuse && !lite) lite = build()
       show(shouldFuse)
       if (!shouldFuse) drawFull()
@@ -274,10 +339,7 @@ export function createVehicleLod(kit: VehicleLodKit, context: VehicleContext, ro
       shadow?.removeFromParent()
       shadow?.geometry.dispose()
       shadow = null
-      if (!lite) return
-      lite.removeFromParent()
-      lite.traverse((object) => (object as Mesh).geometry?.dispose())
-      lite = null
+      dropLite()
     },
   }
   return api
