@@ -39,7 +39,7 @@ const ready = (id: Id, at: number): void => {
 }
 /** Throws `chain` (each blow at the contact of the one before) and answers how fast the hands went and how deep the arms were. */
 const thrown = (id: Id, at: number, chain: readonly string[], fps: number) => {
-  const { play, frames, standAt, deepest, handSpeed } = bench
+  const { play, frames, deepest, handSpeed } = bench
   ready(id, at)
   const speed = handSpeed()
   speed(1)
