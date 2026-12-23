@@ -19,6 +19,7 @@ export const openPunchBench = async () => {
   const room = createTestRoom({ physics: suiteRoomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer, ui: false })
   let before: RoomAvatar | null = null
   const module = createMannequinTestModule({
+    aimReadout: true,
     child: CHILD_PRESET,
     playerAvatar: {
       set: (avatar) => {
@@ -142,6 +143,16 @@ export const openPunchBench = async () => {
     const at = avatar().mannequin.nodes.get(`middleMCP${hand}`)!.getWorldPosition(new THREE.Vector3())
     return [at.x, at.y, at.z]
   }
+  /** How far the closed fist of `hand` is from the skin drawn: its nearest finger joint, by the finger's own thickness (0: it touches). A fist that arrives at a slant touches with the fingers, its middle knuckle still off. */
+  const fistGap = (hand: 'L' | 'R'): number => {
+    const { mannequin, skeleton, root } = avatar()
+    root.updateMatrixWorld(true)
+    const finger = skeleton.measures.sections.hand.fingerBreadth / 2
+    const joints = ['index', 'middle', 'ring', 'little'].flatMap((name) => [`${name}MCP${hand}`, `${name}PIP${hand}`, `${name}DIP${hand}`])
+    return Math.max(0, Math.min(...joints.map((id) => drawnGap(mannequin.nodes.get(id)!.getWorldPosition(new THREE.Vector3()).toArray()))) - finger)
+  }
+  /** The region the mark on the screen shows now, null with nobody in reach. */
+  const marked = (): string | null => document.querySelector<HTMLElement>('[data-testid="mannequin-aim"]')?.dataset['region'] || null
   let seen = 0
   const heard = (): string[] => {
     const all = room.bodySoundsPlayed
@@ -175,10 +186,10 @@ export const openPunchBench = async () => {
       if (!reached || targets.size === 0) targets.add(at ? `${at.body}:${at.region}` : 'air')
       if (reached) {
         const knuckle = knuckleOf(hand)
-        return { thrown, hand, knuckle, targets: [...targets], hit: play.fight.hits > hits, gap: skinGap(id, posed, knuckle), drawn: drawnGap(knuckle), short: avatar().aimed?.shortBy ?? 0, sounds: heard() }
+        return { thrown, hand, knuckle, targets: [...targets], hit: play.fight.hits > hits, gap: skinGap(id, posed, knuckle), drawn: drawnGap(knuckle), fist: fistGap(hand), short: avatar().aimed?.shortBy ?? 0, sounds: heard() }
       }
     }
     throw new Error(`no contact of ${strike}`)
   }
-  return { room, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, punch, knuckleOf, drawnGap }
+  return { room, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, punch, knuckleOf, drawnGap, fistGap, marked }
 }

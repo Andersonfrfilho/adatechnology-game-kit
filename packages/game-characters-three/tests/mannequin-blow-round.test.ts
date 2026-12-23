@@ -8,7 +8,7 @@ import { openPunchBench } from './helpers/punch-bench'
  * (owner's page, 2026-12-22: the jab went in the air 23 cm from the old man).
  */
 const cm = (m: number): string => `${(m * 100).toFixed(1)} cm`
-const ON_SKIN = 0.035
+const ON_SKIN = 0.02
 
 describe('who a blow is for', () => {
   const player = { x: 0, z: 0, yaw: 0 }
@@ -38,39 +38,37 @@ describe('in the third person, the camera to a side and looking down', () => {
     room.look([...eye], [eye[0] + Math.sin(way), 1.6 + Math.tan((pitch * Math.PI) / 180), eye[2] + Math.cos(way)])
   }
 
-  it('every punch lands on the body, never null; with nobody in reach, or only behind, in the air', () => {
+  it.each(['elder_m', 'average_f'])('every punch lands on the body of %s, never null; with nobody in reach, or only behind, in the air', (id) => {
     const { room, play, frames, rested, punch } = bench
     room.setCameraMode('third')
     const wrong: string[] = []
     try {
-      for (const id of ['elder_m', 'average_f']) {
-        expect(play.cast(id, 'untrained')).toBe(true)
-        for (const away of [0.5, 0.7, 1]) {
-          for (const beside of [0, 30, -45, 45, 60]) {
-            const strike = beside === 30 ? 'punch_right' : 'jab'
-            rested(id)
-            lookPast(id, away, beside)
-            frames(2)
-            const shot = punch(id, strike)
-            const reach = play.fight.punch?.inReach ?? false
-            const what = `${strike} at ${id}, ${away} m, ${beside} deg`
-            console.log(`blow round: ${what}: ${shot.targets.join()}${reach ? '' : ' (past the arm)'}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.drawn)}, short ${cm(shot.short)}`)
-            if (!shot.targets.every((target) => target.startsWith(`${id}:`))) wrong.push(`${what}: ${shot.targets.join()}`)
-            // at a metre the arm does not get there (nobody steps in): only who it is for
-            if (away < 1 && !shot.hit) wrong.push(`${what}: missed`)
-            // KNOWN LIMIT: at 0.5 m the arm does not always fold that short (up to 31 cm off the face, printed above): the close punch is a work of its own
-            if (away === 0.7 && shot.drawn > ON_SKIN) wrong.push(`${what}: ${cm(shot.drawn)} off the skin`)
-          }
+      expect(play.cast(id, 'untrained')).toBe(true)
+      for (const away of [0.5, 0.7, 1]) {
+        for (const beside of [0, 30, -45, 45, 60]) {
+          const strike = beside === 30 ? 'punch_right' : 'jab'
+          rested(id)
+          lookPast(id, away, beside)
+          frames(2)
+          const shot = punch(id, strike)
+          const reach = play.fight.punch?.inReach ?? false
+          const what = `${strike} at ${id}, ${away} m, ${beside} deg`
+          console.log(`blow round: ${what}: ${shot.targets.join()}${reach ? '' : ' (past the arm)'}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.fist)}, short ${cm(shot.short)}`)
+          if (!shot.targets.every((target) => target.startsWith(`${id}:`))) wrong.push(`${what}: ${shot.targets.join()}`)
+          // at a metre the arm does not get there (nobody steps in): only who it is for
+          if (away < 1 && !shot.hit) wrong.push(`${what}: missed`)
+          // KNOWN LIMIT: at 0.5 m the arm does not always fold that short (up to 31 cm off the face, printed above): the close punch is a work of its own
+          if (away === 0.7 && shot.fist > ON_SKIN) wrong.push(`${what}: ${cm(shot.fist)} off the skin`)
         }
       }
-      rested('average_f')
-      lookPast('average_f', 1.7, 0)
+      rested(id)
+      lookPast(id, 1.7, 0)
       frames(2)
-      expect(punch('average_f', 'jab').targets).toEqual(['air'])
-      rested('average_f')
-      lookPast('average_f', 0.6, 150)
+      expect(punch(id, 'jab').targets).toEqual(['air'])
+      rested(id)
+      lookPast(id, 0.6, 150)
       frames(2)
-      const behind = punch('average_f', 'jab')
+      const behind = punch(id, 'jab')
       expect(behind.targets).toEqual(['air'])
       expect(behind.hit).toBe(false)
     } finally {

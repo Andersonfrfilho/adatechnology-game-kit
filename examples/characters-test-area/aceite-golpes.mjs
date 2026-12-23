@@ -121,16 +121,10 @@ const rodada = process.env.ACEITE === 'completa' ? completa() : CURTA
 const casos = rodada.filter((c) => nomeDe(c).includes(process.env.ACEITE_CASO ?? '')).filter((_, k) => k % lotes === lote - 1)
 const sufixo = lotes > 1 ? `-${lote}de${lotes}` : ''
 
-/**
- * What a blow aimed at a region may land on: the region itself, or for a hook and an uppercut the nearest of those they take (`punch-regions.ts`: a hook goes to the side, an uppercut under).
- * @type {Record<string, Partial<Record<Regiao, readonly string[]>>>}
- */
-const ACEITAS = {
-  jab: { cabeca: ['head'], peito: ['chest'], barriga: ['stomach'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'] },
-  punch_right: { cabeca: ['head'], peito: ['chest'], barriga: ['stomach'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'] },
-  hook: { cabeca: ['head'], peito: ['ribsL', 'ribsR', 'upperArmL', 'upperArmR'], barriga: ['ribsL', 'ribsR'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'] },
-  uppercut: { cabeca: ['head'], peito: ['ribsL', 'ribsR', 'stomach'], barriga: ['stomach'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'] },
-}
+/** The regions the mark on the screen shows for each part aimed at. @type {Record<Regiao, readonly string[]>} */
+const MARCADAS = { cabeca: ['head', 'neck'], peito: ['chest', 'ribsL', 'ribsR'], barriga: ['stomach'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'], canela: ['shinL', 'shinR'] }
+/** What a punch does not take (`PUNCH_PLACES` of game-characters): the only case where it goes elsewhere than the mark. @type {Record<string, readonly string[]>} */
+const NAO_PEGA = { jab: [], punch_right: [], hook: ['chest', 'stomach'], uppercut: ['chest', 'neck', 'upperArmL', 'upperArmR'] }
 
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area&mira=1', ...(process.env.ACEITE_GPU === '1' ? { args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--no-sandbox', '--mute-audio'] } : {}) })
 const { page: tab, browser, errors } = opened
@@ -220,7 +214,7 @@ const stand = (distance, regiao) =>
     w.__testRoom.look([body.x + Math.sin(body.yaw) * d, w.__mannequin.play.avatar.eye().y, body.z + Math.cos(body.yaw) * d], at)
   }, [atual, distance, regiao])
 /** How far down and up a player looks to aim at somebody in front (radians): past it the view is not one of the game. */
-const VISTA = [-0.75, 0.45]
+const VISTA = [-1.35, 0.45]
 /** A short step back and forth: the view is the body's own eyes again. */
 const passo = async () => {
   for (const key of ['KeyS', 'KeyW']) {
@@ -241,29 +235,27 @@ const fora = (regiao) => run((region) => {
   return [v[0] * m[0] + v[1] * m[1] + v[2] * m[2], v[0] * m[4] + v[1] * m[5] + v[2] * m[6]]
 }, regiao)
 /**
- * In the third person the line of the crosshair runs 0.9 m to the player's side (`THIRD_PERSON_DEFAULTS.side`): no turn puts it on somebody nearer than that. The player faces the body and sets the
- * height: the front to the body, the crosshair at the height of the region. Answers how far it passes over or under it (metres). @param {Regiao} regiao
+ * In the third person the crosshair runs 0.9 m to the player's side (`THIRD_PERSON_DEFAULTS.side`): no turn puts it on somebody nearer than that. The player faces the body and looks up or down until the dot of
+ * the aim (`?mira=1`) is at the height of the region. Answers how far over or under it the dot stays (metres). @param {Regiao} regiao
  */
 const mirarDeFrente = async (regiao) => {
   await passo()
   let miss = Infinity
-  for (let turn = 0; turn < 25; turn++) {
+  for (let turn = 0; turn < 40; turn++) {
     const now = await run((region) => {
       const w = /** @type {any} */ (window)
       const p = w.__aceite.pointOf(region)
       const me = w.__testRoom.playerPosition
-      const m = w.__aceite.cameraNow()
+      const dot = w.__testRoom.scene.getObjectByName('play-aim-contact')
       const view = w.__testRoom.camera.rotation.clone().reorder('YXZ')
       const want = Math.atan2(me[0] - p[0], me[2] - p[2])
-      const v = [p[0] - m[12], p[1] - m[13], p[2] - m[14]]
-      return { yaw: Math.atan2(Math.sin(want - view.y), Math.cos(want - view.y)), pitch: view.x, up: v[0] * m[4] + v[1] * m[5] + v[2] * m[6], far: -(v[0] * m[8] + v[1] * m[9] + v[2] * m[10]) }
+      return { yaw: Math.atan2(Math.sin(want - view.y), Math.cos(want - view.y)), pitch: view.x, up: p[1] - (dot?.visible ? dot.position.y : w.__testRoom.camera.position.y) }
     }, regiao)
     miss = Math.abs(now.up)
     if (miss < 0.01 && Math.abs(now.yaw) < 0.01) break
-    // the boom goes round the player as it tilts: so the angle seen from the camera is short of it, and it is read again
-    const tilt = Math.max(-0.1, Math.min(0.1, (now.up / Math.max(1, now.far)) * 1.5))
+    const tilt = Math.max(-0.1, Math.min(0.1, now.up * 0.8))
     await virar(Math.max(-0.35, Math.min(0.35, now.yaw)), Math.max(VISTA[0] - now.pitch, Math.min(VISTA[1] - now.pitch, tilt)))
-    await idle(1)
+    await idle(2)
   }
   return Math.round(miss * 1000) / 1000
 }
@@ -439,8 +431,9 @@ const julgar = (r) => {
   } else {
     /** @type {any[]} */
     const socos = r.contatos
-    const aceitas = (/** @type {any} */ t) => ACEITAS[t.golpe]?.[/** @type {Regiao} */ (r.regiao)]
-    v.regiao = { ok: socos.length > 0 && socos.every((t) => t.corpo === r.alvo && (r.desvio ? t.regiao !== null : (aceitas(t)?.includes(t.regiao) ?? false))), valor: socos.map((t) => `${t.golpe}:${t.regiao}`).join(' ') || 'nenhum golpe' }
+    // the first punch goes to the region marked on the screen at the press; the next ones of a sequence, each to the mark of its own press, which nobody reads here
+    const naMarca = (/** @type {any} */ t, /** @type {number} */ k) => t.regiao !== null && (k > 0 || !NAO_PEGA[t.golpe] || t.regiao === r.mostrador || NAO_PEGA[t.golpe].includes(r.mostrador))
+    v.regiao = { ok: socos.length > 0 && socos.every((t, k) => t.corpo === r.alvo && naMarca(t, k)), valor: `marca ${r.mostrador || 'ninguem'}; ` + socos.map((t) => `${t.golpe}:${t.regiao}`).join(' ') || 'nenhum golpe' }
     v.contato = { ok: socos.length > 0 && socos.every((t) => t.pegou && t.pele !== null && t.pele.mm <= PELE_MAX), valor: socos.map((t) => `${t.pegou ? 'pegou' : 'NAO pegou'} q${t.quadro} ${t.pele ? `${t.pele.mm}mm ${t.pele.joint} h${t.pele.altura}` : ''}`).join('; ') || 'nenhum' }
     const pegos = socos.filter((t) => t.pegou)
     const responde = (/** @type {any} */ t) => {
@@ -531,7 +524,7 @@ try {
       const r = await jogar(c)
       const veredito = julgar(r)
       const falhas = Object.entries(veredito).filter(([, value]) => value && !value.ok).map(([key]) => key)
-      const estado = !c.ligado ? 'AINDA NAO LIGADO' : r.miraPassaA > (r.camera === '3a' ? MIRA_ALTURA_MAX : MIRA_MAX) || !r.corpoDesenhado ? 'NAO VALE (roteiro)' : falhas.length === 0 ? 'PASSOU' : 'FALHOU'
+      const estado = !c.ligado ? 'AINDA NAO LIGADO' : r.miraPassaA > (r.camera === '3a' ? MIRA_ALTURA_MAX : MIRA_MAX) || !r.corpoDesenhado || (r.situacao !== 'vazio' && !r.desvio && !MARCADAS[/** @type {Regiao} */ (r.regiao)].includes(r.mostrador)) ? 'NAO VALE (roteiro)' : falhas.length === 0 ? 'PASSOU' : 'FALHOU'
       resultados.push({ ...r, estado, falhas, veredito })
       console.log(`aceite-golpes: ${estado} ${r.caso} ${falhas.join(',')} (${((Date.now() - from) / 1000).toFixed(0)} s)`)
     } catch (error) {

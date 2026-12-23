@@ -25,7 +25,7 @@ import { createSlipLayer, slipSideOf } from './mannequin-slip'
 import type { Slip, SlipLayer } from './mannequin-slip'
 import type { BoutBody, BoutView, MannequinBout } from './mannequin-bout'
 import { createVitalsHud } from './mannequin-vitals-hud'
-import type { AimReadout } from './mannequin-aim-readout'
+import type { AimReadout, ShownMark } from './mannequin-aim-readout'
 import { groundKickAimWorldOf, groundKickChoiceOf, groundKickResultOf, lyingOf, stepGroundKicked } from './mannequin-ground-kick'
 import type { GroundKicked } from './mannequin-ground-kick'
 import { createRoomBumper } from './mannequin-room-bump'
@@ -76,10 +76,10 @@ import type { FloorPlace, PlayPhase, PlayTimeline } from './mannequin-play-logic
 import { pairPlacesOf, pairStepsOf, stanceStepsOf } from './mannequin-pair'
 import { PRONE_CLIPS, PRONE_PRESS_CLIPS, PRONE_EYE, PRONE_EYE_STATURE, createProneDriver } from './mannequin-prone'
 import type { ProneDriver } from './mannequin-prone'
-import { PUNCH_DRIFT, PUNCH_OPENING, aimEyeOf, createPunchAim, stoopedLockOf } from './mannequin-punch-aim'
+import { PUNCH_DRIFT, PUNCH_OPENING, aimLookOf, createPunchAim, stoopedLockOf } from './mannequin-punch-aim'
 import { reachIndexOf, turnAim } from './mannequin-reach'
 import { stoopedContactOf } from './mannequin-stoop'
-import type { PunchLock } from './mannequin-punch-aim'
+import type { AimMark, PunchLock } from './mannequin-punch-aim'
 import type { PairWalker } from './mannequin-pair'
 import type { OffFrame } from './off-frame'
 import { createThirdFree } from './third-free'
@@ -3163,38 +3163,64 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (joint) out[1] = joint.getWorldPosition((eyeVector ??= new THREE.Vector3())).y
   }
   const FIST_SHOULDER = new Float64Array(3)
-  /** The body and the region the aim gives punch `id` as it is pressed (`PunchAim.lock`): along the line of the view's crosshair, the reach counted from the fist's shoulder. */
-  const lockPunch = (id: string): PunchLock<Other> | null => {
+  const AIM_EYE = new Float64Array(3)
+  const AIM_LOOK = new Float64Array(3)
+  const AIM_ORIGIN = new Float64Array(3)
+  /**
+   * What the aim is on now, and the way the body faces to strike there: the one choice of the mark on the screen and of every punch (owner, 2026-12-23: the mark and the blow never disagree). Along the view's crosshair;
+   * with nobody in front, whoever is in reach to a side, the body turned there. Leaves the line in `AIM_EYE` and `AIM_LOOK`.
+   */
+  const markNow = (): { readonly mark: AimMark<Other>; readonly front: number } | null => {
     const me = avatar
     const host = options.host()
-    const fist = me?.fight.fistOf(id)
-    if (!me || !host || !fist) return null
+    const lead = me?.fight.fistOf('jab')
+    const rear = me?.fight.fistOf(REAR_STRAIGHT)
+    if (!me || !host || !lead || !rear) return null
     const { yaw, pitch, cameraMode } = host.player()
     const { x, y, z } = (host.camera as THREE_NS.Camera).position
+    const look = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)]
+    const bodies = [...others, ...(pair?.bodies ?? [])]
+    const markAt = (among: readonly Other[], front: number): AimMark<Other> | null => {
+      fistShoulderOf(me, lead, AIM_ORIGIN, front)
+      fistShoulderOf(me, rear, FIST_SHOULDER, front)
+      for (let c = 0; c < 3; c++) AIM_ORIGIN[c] = (AIM_ORIGIN[c]! + FIST_SHOULDER[c]!) / 2
+      return punches.mark({ bodies: among, eye: AIM_EYE, look: AIM_LOOK, origin: AIM_ORIGIN, yaw: front, arm: Math.min(lead.arm, rear.arm), extra: HIT_REACH_EXTRA })
+    }
+    AIM_EYE.set([x, y, z])
+    aimLookOf(AIM_EYE, look, cameraMode === 'third' ? (host.aimTarget?.() ?? null) : null, AIM_LOOK)
     // the body turns to the view as it strikes (running free in the third person it may face elsewhere at the press)
     const ahead = yaw + Math.PI
-    fistShoulderOf(me, fist, FIST_SHOULDER, ahead)
-    const look = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)]
-    aimEyeOf([x, y, z], look, FIST_SHOULDER, cameraMode === 'third' ? (host.aimTarget?.() ?? null) : null, AIM_WORLD)
-    const bodies = [...others, ...(pair?.bodies ?? [])]
-    const lock = lockFrom(me, id, fist, bodies, look, ahead)
-    if (lock) return lock
-    // nobody in front: whoever is in reach to a side, the body turned there and the region by the height the view aims at
-    const other = reachBodyOf(bodies, (me.fight.reachOf(id) || 1) + HIT_REACH_EXTRA, HIT_ANGLE)
+    const mark = markAt(bodies, ahead)
+    if (mark) return { mark, front: ahead }
+    const other = reachBodyOf(bodies, (me.fight.reachOf('jab') || 1) + HIT_REACH_EXTRA, HIT_ANGLE)
     if (!other) return null
     const front = bearingTo(playerPlace(), other.place)
-    fistShoulderOf(me, fist, FIST_SHOULDER, front)
-    aimEyeOf([x, y, z], look, FIST_SHOULDER, cameraMode === 'third' ? (host.aimTarget?.() ?? null) : null, AIM_WORLD)
-    turnAim(AIM_WORLD, look, me.root.position, front - ahead)
-    return lockFrom(me, id, fist, [other], look, front)
+    turnAim(AIM_EYE, AIM_LOOK, me.root.position, front - ahead)
+    const beside = markAt([other], front)
+    return beside && { mark: beside, front }
   }
-  /** The lock of punch `id` with the body facing `front`, the line of the aim in `AIM_WORLD` along `look` and the fist's shoulder in `FIST_SHOULDER`. */
-  const lockFrom = (me: MannequinAvatar, id: string, fist: NonNullable<ReturnType<Fight['fistOf']>>, bodies: readonly Other[], look: readonly number[], front: number): PunchLock<Other> | null => {
+  /** The mark on the screen: what a punch pressed now goes to; while one plays, what it was pressed at, as the body moves (the view goes down with the player's own body and would leave it). */
+  const shownMark = (me: MannequinAvatar): ShownMark | null => {
+    const lock = me.fight.state === 'strike' && me.fight.strike === playerStrike?.id ? playerStrike.lock : null
+    const fist = lock && me.fight.strike ? me.fight.fistOf(me.fight.strike) : null
+    if (!lock || !fist) return markNow()?.mark ?? null
+    fistShoulderOf(me, fist, AIM_ORIGIN, lock.front)
+    punches.follow({ ...lock, region: lock.marked }, AIM_ORIGIN, 0, AIM_LOOK)
+    return { region: lock.marked, direct: lock.direct, point: [AIM_LOOK[0]!, AIM_LOOK[1]!, AIM_LOOK[2]!] }
+  }
+  /** The region punch `id` is thrown at as it is pressed: on the body marked (`markNow`, `PunchAim.lock`), the reach counted from the fist's shoulder. */
+  const lockPunch = (id: string): PunchLock<Other> | null => {
+    const me = avatar
+    const fist = me?.fight.fistOf(id)
+    const at = markNow()
+    if (!me || !fist || !at) return null
+    const { mark, front } = at
+    fistShoulderOf(me, fist, FIST_SHOULDER, front)
     const lock = punches.lock({
       strike: id,
-      bodies,
-      eye: AIM_WORLD,
-      look,
+      mark,
+      eye: AIM_EYE,
+      look: AIM_LOOK,
       shoulder: FIST_SHOULDER,
       yaw: front,
       arm: fist.arm,
@@ -3957,7 +3983,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     facing = running ? running.other : (others[facingIndexOf(player, others.map((other) => other.place))] ?? null)
     showMarker()
     showVitals()
-    options.aimReadout?.show(avatar, others, pair?.bodies ?? [])
+    if (options.aimReadout && avatar) options.aimReadout.show(shownMark(avatar))
     status =
       queue.length > 0
         ? text.building
