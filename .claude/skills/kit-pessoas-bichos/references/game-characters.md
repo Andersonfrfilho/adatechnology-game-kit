@@ -62,6 +62,13 @@ kit.penetrateLine(shot, [{ character: a, part: 'torso', distance: 3 }, ...])  //
 Golpe em alguém além do alcance do membro: quanto o corpo precisa andar (o alcance é parâmetro: braço, perna, braço + lâmina), o caminho repartido até o contato e os pés que ficam no chão enquanto o
 corpo anda. Quem chama move o corpo pelas regras dele (paredes, outros corpos). Na sala: `mannequin-stride.ts` de `game-characters-three`.
 
+## Colados na luta: pular para trás ou agarrar (`skeleton.closeActionOf`, `createBackHop`)
+- Decisão pura: `closeActionOf({ state, distance, room, tiredness, temperament, busy, roll, longest, canGrab })` devolve `hop` (com a distância), `grab` ou `none`. Um `CloseState` por par: `closeStateAfter` a cada
+  quadro, `closeStateActed` depois de agir. Colado a partir de `near` (0,5 m) e até `clear` (0,62 m); sem chão livre atrás nunca pula; números em `CLOSE_QUARTERS`.
+- O pulo: `createBackHop({ skeleton, guard, distance, most })`, da guarda à guarda, dois pés. `placeAt(t)` é o recuo do corpo no chão e `poseAt(t, pose)` a pose inteira, desenhada com `stand` **falso** (o pulo tem altura
+  própria: com `stand` o corpo nunca sai do chão). Pode golpear a partir de `plan.times.ready`. Limite por altura e idade em `backHopLongestOf`; números em `BACK_HOP` (escolhidos, não medidos).
+- Ainda sem ligação na sala, e o agarrão não tem animação própria (`canGrab: false` até existir). `stepBackOf` continua sendo o passo curto de recuo.
+
 ## Região do corpo sob a mira (`skeleton.createRegionAim`)
 - Escolhe corpo, região e ponto de contato pela linha da mira, **por região** e nunca por ponto exato; `null` só sem ninguém ao alcance. Não conhece punho, chute nem arma. Um `RegionAim` por atacante
   (guarda a escolha para não piscar); o objeto devolvido é reaproveitado.
