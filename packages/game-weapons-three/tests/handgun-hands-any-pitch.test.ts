@@ -33,7 +33,7 @@ describe('the hands on a handgun at any pitch, in first person', () => {
       player: () => ({ pitch, cameraMode: 'first' }) as never,
       camera,
       side,
-      settings: { sex: 'male', holster: 'waist', pouch: 'waist', vest: false, supportGrip, finish: 'blued' },
+      settings: { sex: 'male', holster: 'waist', pouch: 'waist', vest: false, supportGrip, finishes: {} },
     })
     gunner.hold(weapon)
     let total = 0
@@ -56,6 +56,83 @@ describe('the hands on a handgun at any pitch, in first person', () => {
       }
     }
     expect(total / TURNS / 2).toBeLessThan(MEAN_OFF)
+    gunner.dispose()
+  })
+})
+
+// Owner, 2026-12-22: "quando eu mexo a pistola a mão está tremendo e quando miro para baixo dedos da mão esquerda atravessam a direita".
+const FRAME = 1 / 60
+const SWEEP_FRAMES = 420
+const SETTLED = 60
+/** The most a joint of the arm may change its speed from one frame to the next, metres a frame, while the view turns smoothly: the elbow jumped up to 29 cm. */
+const SHAKE = { wrist: 0.004, elbow: 0.012 } as const
+/** The most the support hand may stay twisted on the grip, radians: past it its fingers go through what they close on. */
+const TWIST = 0.14
+
+describe('the arms while the view turns smoothly', () => {
+  it.each([
+    ['beretta_92fs', 'R', 0],
+    ['beretta_92fs', 'R', 1],
+    ['glock_17', 'L', 0],
+  ] as const)('%s, side %s, aim %s: no shake, and the support hand fits the grip', (weapon, side, aim) => {
+    const guns = createBodyGuns()
+    let pitch = 0
+    const camera = new THREE.PerspectiveCamera()
+    const eye = new THREE.Vector3()
+    const gunner = createMannequinGunner({
+      THREE,
+      guns: { create: (request) => guns.create(request as Parameters<typeof guns.create>[0]) as unknown as GunnerGun, show: () => undefined, finishesOf: guns.finishesOf, aim: () => aim },
+      player: () => ({ yaw: 0, position: [0, 0, 0], pitch, cameraMode: 'first' }) as never,
+      camera,
+      side,
+      settings: { sex: 'male', holster: 'waist', pouch: 'waist', vest: false, supportGrip: 'wrap', finishes: {} },
+    })
+    gunner.hold(weapon)
+    const joints = (['wristR', 'wristL', 'elbowR', 'elbowL'] as const).map((id) => ({ id, node: gunner.avatar.mannequin.nodes.get(id)!, last: [] as THREE.Vector3[] }))
+    const support = side === 'R' ? 'L' : 'R'
+    for (let frame = 0; frame < SWEEP_FRAMES; frame++) {
+      pitch = 0.6 * Math.sin(frame * FRAME * 1.6)
+      gunner.update(FRAME, false)
+      gunner.avatar.update(FRAME, { speed: 0, running: false, crouch: false, down: false, pitch })
+      gunner.avatar.root.updateMatrixWorld(true)
+      camera.position.copy(gunner.avatar.eye(eye))
+      for (const { id, node, last } of joints) {
+        last.push(node.getWorldPosition(new THREE.Vector3()).sub(eye))
+        if (last.length > 3) last.shift()
+        if (frame < SETTLED) continue
+        const change = last[2]!.clone().addScaledVector(last[1]!, -2).add(last[0]!).length()
+        expect(change, `${id} at frame ${frame}, ${Math.round((pitch * 180) / Math.PI)} degrees`).toBeLessThan(id.startsWith('wrist') ? SHAKE.wrist : SHAKE.elbow)
+      }
+      if (frame > SETTLED) expect(gunner.reach![support].angleError, `the support hand's twist at frame ${frame}`).toBeLessThan(TWIST)
+    }
+    gunner.dispose()
+  })
+})
+
+// Owner, 2026-12-22: "em terceira pessoa a arma está mirando para a frente e a mira para o lado".
+describe('the gun in the third person', () => {
+  it.each([[[1.5, 1.2, -4]], [[-2, 0.4, -6]], [[0.4, 2.4, -9]]] as const)('points at what the crosshair is on, %s', (at) => {
+    const guns = createBodyGuns()
+    const gunner = createMannequinGunner({
+      THREE,
+      guns: { create: (request) => guns.create(request as Parameters<typeof guns.create>[0]) as unknown as GunnerGun, show: () => undefined, finishesOf: guns.finishesOf, aim: () => 1 },
+      player: () => ({ yaw: 0, position: [0, 0, 0], pitch: 0, cameraMode: 'third' }) as never,
+      camera: new THREE.PerspectiveCamera(),
+      target: () => at,
+      side: 'R',
+      settings: { sex: 'male', holster: 'waist', pouch: 'waist', vest: false, supportGrip: 'wrap', finishes: {} },
+    })
+    gunner.hold('beretta_92fs')
+    for (let i = 0; i < 90; i++) {
+      gunner.update(FRAME, false)
+      gunner.avatar.root.rotation.y = gunner.heading!.yaw + Math.PI
+      gunner.avatar.update(FRAME, { speed: 0, running: false, crouch: false, down: false, pitch: 0 })
+      gunner.avatar.root.updateMatrixWorld(true)
+    }
+    const model = gunner.gun!.tool.model
+    const bore = new THREE.Vector3(1, 0, 0).transformDirection(model.matrixWorld)
+    const to = new THREE.Vector3(...at).sub(model.getWorldPosition(new THREE.Vector3())).normalize()
+    expect((bore.angleTo(to) * 180) / Math.PI).toBeLessThan(2)
     gunner.dispose()
   })
 })

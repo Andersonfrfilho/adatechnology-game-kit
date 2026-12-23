@@ -2,12 +2,13 @@ import type * as THREE from 'three'
 import type { ModelKit } from './kit'
 import { isDesignName } from './pistol-design-config'
 import { buildDesignedPistol } from './pistol-design'
+import { buildPistol57 } from './pistol-57'
 import { buildPistol92 } from './pistol-92'
 import { buildDeagle } from './pistol-deagle'
 import { buildPolymerFrame } from './pistol-frame'
 import { buildCurvedTrigger, buildTriggerGuard } from './pistol-guard'
 import { cartridgeLengthOf, slideStrokeOf } from './pistol-barrel'
-import { OPEN_BORE, buildSlide } from './pistol-slide'
+import { OPEN_BORE, buildSlide, hammerPlaceOf } from './pistol-slide'
 import type { Material, PistolSize, PistolStyle } from './pistol-style'
 import { STYLES } from './pistol-style'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
@@ -36,7 +37,7 @@ function buildFrame(kit: ModelKit, group: THREE.Group, parts: ModelParts, option
   if (!moulded) box(group, frameLength, 0.016, w * 0.92, fm, frameLength / 2 + L * 0.06, -h / 2 - 0.008, 0)
   kit.roundness = null
   if (moulded) box(group, 0.005, 0.003, w * 0.8, M.dark, L * 0.74, -h / 2 - 0.0125, 0)
-  else if (style.rail) for (let i = 0; i < (style.slope ? 5 : 3); i++) box(group, 0.004, 0.003, w * 0.96, M.dark, L * 0.62 + i * 0.009, -h / 2 - 0.017, 0)
+  else if (style.rail) for (let i = 0; i < 3; i++) box(group, 0.004, 0.003, w * 0.96, M.dark, L * 0.62 + i * 0.009, -h / 2 - 0.017, 0)
   const isGlock = options.st === 'glock' || !options.st
   if (isGlock) {
     box(group, 0.008, 0.004, 0.003, M.dark, L * 0.5, -h / 2 - 0.003, -w / 2 - 0.0012)
@@ -52,10 +53,9 @@ function buildFrame(kit: ModelKit, group: THREE.Group, parts: ModelParts, option
   const gx = 0.034 + (L - 0.2) * 0.15
   const gripWidth = style.gw
   const magazineDepth = cartridgeLengthOf(options.cal) + MAGAZINE_WALLS
-  const strapFront = style.grip === 'chunky' ? 0.006 : 0
-  const gripDepth = magazineDepth + GRIP_STRAPS - strapFront
+  const gripDepth = magazineDepth + GRIP_STRAPS
   // the front strap stays under the trigger guard: the depth goes to the backstrap
-  const back = (gripDepth - (style.grip === 'chunky' ? 0.036 : 0.032)) / 2
+  const back = (gripDepth - 0.032) / 2
   const sin = Math.sin(style.ga)
   const cos = Math.cos(style.ga)
   const fullY = -h / 2 - fullLength / 2 + 0.006 - back * sin
@@ -77,10 +77,11 @@ function buildFrame(kit: ModelKit, group: THREE.Group, parts: ModelParts, option
     } else cylinderZ(grip, 0.008, 0.0015, M.dark, 0, gripLength * 0.1, (gripWidth / 2 + 0.0008), 5)
   } else if (!moulded) box(grip, gripDepth, gripLength, gripWidth, materials.grip, 0, 0, 0)
   kit.roundness = null
-  if (style.grip === 'panel' || style.grip === 'rubber' || style.grip === 'chunky') for (let i = 0; i < 6 && 0.018 + i * 0.013 < gripLength - 0.008; i++) box(grip, gripDepth * 0.75, 0.0025, gripWidth + 0.001, M.dark, 0.002, -gripLength / 2 + 0.018 + i * 0.013, 0)
-  if (style.grip === 'chunky') box(grip, 0.008, gripLength * 0.8, gripWidth * 0.9, materials.grip, gripDepth / 2 + 0.002, -0.004, 0)
+  if (style.grip === 'panel' || style.grip === 'rubber') for (let i = 0; i < 6 && 0.018 + i * 0.013 < gripLength - 0.008; i++) box(grip, gripDepth * 0.75, 0.0025, gripWidth + 0.001, M.dark, 0.002, -gripLength / 2 + 0.018 + i * 0.013, 0)
   if (style.beaver) {
     box(group, 0.026, 0.008, w * 0.9, fm, -0.004, -h / 2 - 0.004, 0, 0.25)
+    // the frame runs back into the tail
+    box(group, 0.018, 0.0116, w * 0.8, fm, 0.0158, -h / 2 - 0.0052, 0)
     box(grip, 0.006, gripLength * 0.55, gripWidth * 0.86, fm, -gripDepth * 0.43 - 0.0005, gripLength * 0.18, 0)
   } else if (!moulded) box(group, 0.02, 0.009, w * 0.9, fm, 0.004, -h / 2 - 0.006, 0)
   if (style.lanyard) {
@@ -91,8 +92,7 @@ function buildFrame(kit: ModelKit, group: THREE.Group, parts: ModelParts, option
   parts.mag = magazine
   parts.magDrop = gripLength * 1.15
   box(magazine, magazineDepth, gripLength - 0.0005, w * 0.72, M.dark, 0.002, -0.00275, 0)
-  if (style.grip === 'chunky') box(magazine, gripDepth * 0.98, 0.01, gripWidth * 1.02, M.poly, 0.003, -gripLength / 2 - 0.004, 0)
-  else if (style.flush || style.grip === 'wood') box(magazine, gripDepth * 0.82, 0.006, gripWidth * 0.84, M.steel, 0.002, -gripLength / 2 - 0.002, 0)
+  if (style.flush || style.grip === 'wood') box(magazine, gripDepth * 0.82, 0.006, gripWidth * 0.84, M.steel, 0.002, -gripLength / 2 - 0.002, 0)
   else box(magazine, gripDepth * 0.94, 0.006, gripWidth * 1.02, M.dark, 0.003, -gripLength / 2 - 0.002, 0)
   // the front strap's line, by its height
   const half = gripDepth / 2 + (style.grip === 'wood' || style.grip === 'star' ? -gripDepth * 0.07 : 0)
@@ -109,6 +109,7 @@ function buildFrame(kit: ModelKit, group: THREE.Group, parts: ModelParts, option
 export function buildPistol(kit: ModelKit, options: ModelOptions): BuiltModel {
   if (options.design && isDesignName(options.design)) return buildDesignedPistol(kit, options, options.design)
   if (options.st === 'beretta') return buildPistol92(kit, options)
+  if (options.st === 'fiveseven') return buildPistol57(kit, options)
   if (options.st === 'deagle') return buildDeagle(kit, options)
   const { M, box } = kit
   const style = { ...STYLES[options.st ?? 'glock'], ...(options.hammer ? { hammer: options.hammer } : {}) } as PistolStyle
@@ -116,8 +117,9 @@ export function buildPistol(kit: ModelKit, options: ModelOptions): BuiltModel {
   const parts: ModelParts = { family: 'pistol', kick: options.deagle ? 1.8 : 0.6, glow: [] }
   const size: PistolSize = { length: ((options.L ?? 0) / 1000) * 0.97, height: (options.h ?? 0.031) * (style.tall ?? 1), width: options.deagle ? 0.032 : style.flush ? 0.024 : 0.025 }
   const { length: L, height: h, width: w } = size
-  const slideMetal = options.steel ? M.steel : options.stain ? M.steelL : style.grip === 'finger' ? M.pistolSteel : M.metal
-  const frameMetal = style.grip === 'finger' ? M.pistolPolymer : style.frame === 'poly' ? M.poly : slideMetal
+  const { coat } = options
+  const slideMetal = coat?.slide ? M[coat.slide] : options.steel ? M.steel : options.stain ? M.steelL : style.grip === 'finger' ? M.pistolSteel : M.metal
+  const frameMetal = coat?.frame ? M[coat.frame] : style.grip === 'finger' ? M.pistolPolymer : style.frame === 'poly' ? M.poly : slideMetal
   const gripMaterial = style.grip === 'wood' ? M.wood : style.grip === 'star' ? M.bake : style.grip === 'rubber' ? M.rubber : M.poly
   const slide = kit.pivot(group)
   parts.slide = slide
@@ -128,9 +130,10 @@ export function buildPistol(kit: ModelKit, options: ModelOptions): BuiltModel {
   const isGlock = options.st === 'glock' || !options.st
   parts.trigger = buildCurvedTrigger(kit, group, isGlock ? M.dark : M.steel, gx + 0.042, ty - 0.026)
   if (isGlock) box(parts.trigger, 0.0015, 0.009, 0.0025, M.metal, -0.0006, 0, 0)
-  if (style.hammer) {
-    // at rest behind the slide, its spur under the line of the sights: the eye looks over it through the notch
-    const hammer = kit.pivot(group, -0.003, h / 2 - (style.hammer === 'ring' ? 0.0175 : 0.0165), 0)
+  const place = hammerPlaceOf(style, size)
+  if (place) {
+    // at rest in the slot of the slide, its spur behind and under the line of the sights: the eye looks over it through the notch
+    const hammer = kit.pivot(group, ...place.pivot, 0)
     parts.hammer = hammer
     if (style.hammer === 'ring') {
       box(hammer, 0.006, 0.012, 0.006, M.dark, -0.002, 0.004, 0, 0.3)

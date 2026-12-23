@@ -24,7 +24,7 @@ export interface SidearmFire {
  * What a handgun's own mechanism does as it fires: the hammer falls, the slide runs back and home, and going back it cocks the hammer again, whether the shot or a hand sent it. A
  * revolver's is raised by the trigger and stays down after the shot.
  */
-export const createSidearmFire = (parts: ModelParts, contract: HandgunContract | null): SidearmFire => {
+export const createSidearmFire = (parts: ModelParts, contract: HandgunContract | null, /** Taken up with nothing left in it: its slide stands open, as the last shot left it. */ empty = false): SidearmFire => {
   const { slide, hammer, hood, cylinder } = parts
   const slideRest = slide?.position.x ?? 0
   const hammerRest = hammer?.rotation.z ?? 0
@@ -35,7 +35,7 @@ export const createSidearmFire = (parts: ModelParts, contract: HandgunContract |
   const end = after + (slide ? BLOWBACK_STROKE.back + BLOWBACK_STROKE.return : 0)
   let cocked = contract?.ready === 'cocked'
   let time = Infinity
-  let locked = false
+  let locked = empty && Boolean(slide)
   let from = 0
   let turned = 1
   const slideAt = (at: number): number => {

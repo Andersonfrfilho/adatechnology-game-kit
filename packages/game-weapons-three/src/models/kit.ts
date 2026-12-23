@@ -32,6 +32,10 @@ const createMaterials = (THREE: Three) => {
     inox: standard(0xc6cacd, 0.3, 0.45),
     inoxMatte: standard(0xb2b6b9, 0.55, 0.3),
     blackAlloy: standard(0x33373b, 0.55, 0.5),
+    /** Nickel plate (warmer than steel), titanium gold and the grey moulded frame. */
+    nickel: standard(0xcfc9bb, 0.2, 0.5),
+    gold: standard(0xd9a93c, 0.24, 0.6),
+    greyPolymer: standard(0x70757a, 0.8, 0.05),
     /** The dot a safety lever uncovers when the gun is ready to fire. */
     safetyRed: standard(0xe0201a, 0.45, 0, { emissive: 0x5a0806 }),
     steelL: standard(0x8a8d90, 0.28, 0.9),

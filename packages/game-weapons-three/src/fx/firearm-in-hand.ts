@@ -34,6 +34,8 @@ export interface FirearmInHandOptions {
   readonly hands?: 1 | 2
   /** Where the support hand goes on a handgun: round the working hand from its side (`wrap`, the default), or under the grip, palm up, the gun resting in it (`under`): easier on the arms, and the muzzle climbs more. */
   readonly supportGrip?: SupportGrip
+  /** It is taken up empty: a pistol's slide stands open. */
+  readonly empty?: boolean
   /** Where a handgun and its magazines are carried on the body: it can then be reloaded from there, holstered and drawn (`act`). */
   readonly carry?: SidearmCarry
   /** How long a magazine change takes, seconds (the weapon's `timings.reload`). */
@@ -62,6 +64,7 @@ export interface FirearmInHand {
   readonly support: HandAnchor | null
   /** The digits laid on a point of the gun: the index on the trigger, the thumbs along the frame (a handgun). */
   readonly solids?: readonly ToolSolid[]
+  readonly roundsGrip: boolean
   readonly digits?: { readonly working: readonly HandDigit[]; readonly support: readonly HandDigit[] }
   /** How far the index has pulled the trigger, 0..1. */
   readonly press: number
@@ -523,7 +526,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     sockets[name] = anchor
     socketFrames[name] = { position: anchor.offset, quaternion: anchor.quaternion }
   }
-  const mechanism = handgun ? createSidearmFire(built.parts, handgunOf(options.weapon)) : null
+  const mechanism = handgun ? createSidearmFire(built.parts, handgunOf(options.weapon), options.empty) : null
   const magazineSolids = actions && built.parts.mag ? solidsIn(THREE, built.root, built.parts.mag) : []
   const gunSolids = actions ? solidsOf(THREE, built.root, null) : []
   const holds = actions ? (Object.fromEntries(Object.entries(actions.holds).map(([name, { anchor, over }]) => [name, { anchor: { part: proxy, ...anchor }, solids: over === 'gun' ? gunSolids : magazineSolids, onTool: over === 'gun' }])) as unknown as NonNullable<FirearmInHand['holds']>) : null
@@ -581,6 +584,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     workingNow: working,
     support,
     hafts,
+    roundsGrip: handgun && support !== null && !under,
     ...(digits ? { digits, solids: solidsOf(THREE, built.root, built.parts.trigger ?? null) } : {}),
     get press() {
       return pull

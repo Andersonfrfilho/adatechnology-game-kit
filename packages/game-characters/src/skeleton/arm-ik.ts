@@ -27,6 +27,15 @@ const YIELDING_TURN_WEIGHT = 0.02
 const ROLL_WEIGHT = 0.01
 /** The pull toward the natural posture along the arm's redundancy (the elbow's swing about the shoulder-wrist line), per unit of error. */
 const POSTURE_PULL = 0.08
+/** An arm on its way (every solve but the first) is held to where the last solve left it instead, or the elbow would swing with the number of steps each solve happens to take; it leans toward the natural posture by this share a solve. */
+const TRACKING_PULL = 0.5
+const TRACKING_LEAN = 0.004
+/** What a degree of change from the last solve counts for in a steady descent round the ends of the ranges, metres (root of the sum of squares). */
+const CHANGE_COST = 0.0002
+/** Another posture is taken up only when it is this much nearer, metres plus weighted radians, and then over several solves. The same for whatever an arm that goes round the ends of its ranges does: an angle picks up speed by no more than `CROSSING_STEP` degrees a solve, and slows as it closes the last `CROSSING_EASE` of the way. */
+const POSTURE_GAIN = 0.004
+const CROSSING_STEP = 1.5
+const CROSSING_EASE = 0.4
 const MAX_ITERATIONS = 40
 /** A descent that gains less than this (metres plus weighted radians) over `STALL_STEPS` steps has met a limit: it stops. */
 const STALL_GAIN = 1e-5
@@ -38,6 +47,7 @@ const SEED_ABOVE = 0.03
 const SEED_ABOVE_ROUND = 0.004
 /** A target the descent keeps stopping far from gets its other postures tried once in this many solves (a target out of reach costs the most, and nothing changes from frame to frame). */
 const SEED_EVERY = 8
+const SEED_EVERY_STEADY = 3
 /**
  * Postures the arm tries from when a descent from where it was stopped short (a limit, a fold of the elbow): a grid of the shoulder's raise, the swing across, the elbow's bend and the
  * forearm's turn, nearest to a natural reach first.
@@ -118,7 +128,14 @@ const CLEAR_FOREARM = [0.25, 0.5, 0.75, 0.95] as const
 const CLEAR_GAIN = 2
 const CLEAR_TOLERANCE = 0.002
 
-export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly ArmObstacle[] = []): ArmIk => {
+/**
+ * How the arm goes from one solve to the next. `free`: straight to the target (a blow turns the arm tens of degrees a frame, and the keys of a clip lie that far apart). `steady`: it holds a thing
+ * still on the screen, so it keeps its posture and takes up another over several solves, and goes round the ends of its ranges.
+ */
+export type ArmPace = 'free' | 'steady'
+
+export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly ArmObstacle[] = [], pace: ArmPace = 'free'): ArmIk => {
+  const steady = pace === 'steady'
   const slots = slotsOf(skeleton, side)
   const wrist = skeleton.index.get(`wrist${side}`)!
   const swingJoints = [skeleton.index.get(`shoulder${side}`)!, wrist] as const
@@ -133,8 +150,17 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   const normal = new Float64Array(M * M)
   const rhs = new Float64Array(M * 2)
   const step = new Float64Array(N)
+  /** Where the last solve left the arm, leaned toward the natural posture: what a steady solve holds the redundancy to. */
+  const anchor = new Float64Array(N)
+  /** The angles given out by the last solve: `theta` but while the arm crosses to another posture. */
+  const shown = new Float64Array(N)
+  const previous = new Float64Array(N)
+  /** How far each angle given out moved in the last solve. */
+  const speed = new Float64Array(N)
+  let crossing = false
   const delta = new Float64Array(M)
   const reach: ArmReach = { positionError: 0, angleError: 0, iterations: 0 }
+  const seedEvery = steady ? SEED_EVERY_STEADY : SEED_EVERY
   const seedAbove = obstacles.length > 0 ? SEED_ABOVE_ROUND : SEED_ABOVE
   /** The angles of the first solve, how the arm holds what it was given to hold: tried before the seeds when it is stuck on its way back there. */
   const first = new Float64Array(N)
@@ -272,6 +298,12 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   const measureDistance = (): void => {
     measured[0] = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) + Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) + crash[0]!
   }
+  const changeCost = (): number => {
+    if (!warm || !steady) return 0
+    let sum = 0
+    for (let k = 0; k < N; k++) sum += (theta[k]! - previous[k]!) * (theta[k]! - previous[k]!)
+    return CHANGE_COST * Math.sqrt(sum)
+  }
   const reached = (): boolean => crash[0]! <= CLEAR_TOLERANCE && Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) < POSITION_TOLERANCE && Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight < ANGLE_TOLERANCE
 
   /** For each angle, how many more steps it is left out of (`YIELD_STEPS`), and where the last step sent it. */
@@ -303,6 +335,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
       const angleError = Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight
       if (positionError < POSITION_TOLERANCE && angleError < ANGLE_TOLERANCE && crash[0]! <= CLEAR_TOLERANCE) break
       measureDistance()
+      if (yielding) measured[0] = measured[0]! + changeCost()
       const gained = lastDistance - measured[0]! >= STALL_GAIN
       stalled = gained ? 0 : stalled + 1
       if (stalled >= (yielding ? YIELD_STALL_STEPS : STALL_STEPS)) break
@@ -371,7 +404,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
       let steep = 0
       for (let k = 0; k < N; k++) steep += slope[k]! * slope[k]!
       const outward = steep > 1e-12 ? (CLEAR_GAIN * crash[0]!) / steep : 0
-      for (let k = 0; k < N; k++) want[k] = outward > 0 ? -outward * slope[k]! : POSTURE_PULL * (rest[k]! - theta[k]!)
+      for (let k = 0; k < N; k++) want[k] = outward > 0 ? -outward * slope[k]! : warm && steady ? TRACKING_PULL * (anchor[k]! - theta[k]!) : POSTURE_PULL * (rest[k]! - theta[k]!)
       for (let r = 0; r < M; r++) {
         rhs[r * 2] = error[r]!
         let pull = 0
@@ -405,7 +438,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
     measure(theta, base)
     if (yielding && lastDistance < Infinity) {
       measureDistance()
-      if (measured[0]! > lastDistance) {
+      if (measured[0]! + changeCost() > lastDistance) {
         theta.set(near)
       }
       turnWeight = ORIENTATION_WEIGHT
@@ -420,6 +453,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
     reset() {
       warm = false
       round = false
+      crossing = false
     },
     solve(pose, position, quaternion, freeAxis) {
       for (let k = 0; k < N; k++) work[slots[k]!] = pose[slots[k]!]!
@@ -439,22 +473,27 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
         axis[2] = freeAxis[2] + qw * tz + qx * ty - qy * tx
       }
       if (!warm) for (let k = 0; k < N; k++) theta[k] = pose[slots[k]!]!
+      previous.set(theta)
+      for (let k = 0; k < N; k++) anchor[k] = theta[k]! + TRACKING_LEAN * (rest[k]! - theta[k]!)
       let iterations = descend(round)
       // a descent that stopped short (a limit, a fold of the elbow) tries again from the postures an arm takes to reach, and keeps the nearest
       // the first solve (no pose to start from) tries every posture the arm takes to reach; a tracking one, a couple, and only for a target the descent stopped far from
       const cold = !warm
       stuck = reached() || Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) <= seedAbove && crash[0]! <= CLEAR_TOLERANCE * 5 ? 0 : stuck + 1
-      if (!reached() && (cold || stuck % SEED_EVERY === 1)) {
+      if (!reached() && (cold || stuck % seedEvery === 1)) {
         best.set(theta)
         measureDistance()
-        let nearest = measured[0]!
+        const margin = cold || !steady ? 0 : POSTURE_GAIN
+        let nearest = measured[0]! - margin
         // from where it stopped, round the ends it stopped against
-        iterations += descend(true)
-        measureDistance()
-        if (measured[0]! < nearest) {
-          nearest = measured[0]!
-          best.set(theta)
-          round = true
+        if (steady) {
+          iterations += descend(true)
+          measureDistance()
+          if (measured[0]! < nearest) {
+            nearest = measured[0]!
+            best.set(theta)
+            round = true
+          }
         }
         for (let tried = 0; !reached() && tried < (cold ? SEEDS.length : SEEDS_PER_SOLVE); tried++) {
           if (!cold && tried === 0 && obstacles.length > 0) theta.set(across ? ACROSS : first)
@@ -471,16 +510,31 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
           }
           if (reached()) break
         }
+        for (let k = 0; k < N; k++) if (warm && steady && Math.abs(best[k]! - previous[k]!) > CROSSING_STEP) crossing = true
         theta.set(best)
         across = !across
       }
-      measure(theta, base)
       if (cold) first.set(theta)
+      if (crossing || (round && !cold && steady)) {
+        crossing = false
+        for (let k = 0; k < N; k++) {
+          const way = theta[k]! - shown[k]!
+          const most = CROSSING_STEP + Math.min(Math.abs(speed[k]!), CROSSING_EASE * Math.abs(way))
+          if (Math.abs(way) > most) crossing = true
+          speed[k] = Math.max(-most, Math.min(most, way))
+          shown[k] = shown[k]! + speed[k]!
+        }
+        measure(shown, base)
+      } else {
+        measure(theta, base)
+        for (let k = 0; k < N; k++) speed[k] = cold ? 0 : theta[k]! - shown[k]!
+        shown.set(theta)
+      }
       warm = true
       reach.positionError = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!)
       reach.angleError = Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight
       reach.iterations = iterations
-      for (let k = 0; k < N; k++) pose[slots[k]!] = theta[k]!
+      for (let k = 0; k < N; k++) pose[slots[k]!] = shown[k]!
       return reach
     },
   }

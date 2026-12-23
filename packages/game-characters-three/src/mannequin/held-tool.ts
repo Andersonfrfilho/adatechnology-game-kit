@@ -27,6 +27,8 @@ export interface HeldTool {
    * go round it, and the support hand's lie over the working hand's. Absent, the hands close round their hafts.
    */
   readonly solids?: readonly HeldSolid[]
+  /** The support hand may turn about what it holds when its wrist is at the end of its range (a fist round a handgun's grip); not one that lies one way only (a palm under it). */
+  readonly roundsGrip?: boolean
   /** The digits laid on a point of the tool instead of closed round its haft (the index on the trigger, the thumbs along the frame), in the frame of their hand from the palm's middle. */
   readonly digits?: { readonly working: readonly HeldDigit[]; readonly support: readonly HeldDigit[] }
   /** How far the pressing digits have gone from `at` to `pressed`, 0..1, read every frame. */

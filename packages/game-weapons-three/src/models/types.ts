@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { PortSide } from './eject-port'
+import type { Coat } from './finishes'
 
 /** How the gallery builders describe a weapon: the short keys of `data/models.json` (the page's own option names), all optional. */
 export interface ModelOptions {
@@ -21,6 +22,8 @@ export interface ModelOptions {
   /** Polished steel, as a chrome-finished pistol. */
   chrome?: number
   stain?: number
+  /** The factory finish of a handgun (`finishes.ts`), over the metal its options name. */
+  coat?: Coat
   wood?: number
   olive?: number
   tan?: number

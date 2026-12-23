@@ -20,6 +20,8 @@ export interface BodyGunRequest {
   readonly holster: HolsterPlace
   readonly pouch: PouchPlace
   readonly supportGrip?: SupportGrip
+  /** It is taken up empty: a pistol's slide stands open. */
+  readonly empty?: boolean
   readonly finish?: string
 }
 
@@ -54,7 +56,7 @@ export const createBodyGuns = (): BodyGuns => {
   let lent: Parameters<BodyGuns['lend']>[0] = null
   let shown: BodyGun | null = null
   return {
-    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish }) {
+    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, empty }) {
       const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
       if (!model) return null
       const { family, mag, slide } = model.parts
@@ -78,6 +80,7 @@ export const createBodyGuns = (): BodyGuns => {
         side,
         hands,
         ...(supportGrip ? { supportGrip } : {}),
+        ...(empty ? { empty } : {}),
         ...(finish && (finishesOf(weapon) as readonly string[]).includes(finish) ? { finish: finish as WeaponFinish } : {}),
         sound: (id, { lead, speed }) => {
           const audio = lent?.audio()

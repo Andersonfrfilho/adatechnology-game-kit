@@ -1,6 +1,6 @@
 # 031 — Tarefas
 
-Marcado só o que foi medido **e** visto no print. Nada disto está na sala nem no menu ainda (Fase 6).
+Marcado só o que foi medido **e** visto no print.
 
 ## Fase 1 — Pistola na mão
 > 🤖 Modelo: `sonnet`
@@ -11,8 +11,8 @@ Marcado só o que foi medido **e** visto no print. Nada disto está na sala nem 
 - [x] 1.4 Miras abertas em todas: massa com ponto, alça com entalhe e dois pontos, topos nivelados; revólver com ponto vermelho só na massa.
 - [x] 1.5 Nada cobre a linha de mira (cão, armação, nariz do ferrolho): subida da linha 0 nas 21 armas de mão nomeadas.
 - [x] 1.6 A linha de mira cai no olho do lado da mão que atira, calculada por corpo e por pistola.
-- [ ] 1.7 Polegar da mão que atira espetado para cima na mulher com a Beretta 92.
-- [ ] 1.8 Curso do ferrolho maior que o cartucho e cano fixo na armação: `desert_eagle_mark_xix`, `hk_usp`, `walther_p99`, `sig_sauer_p320`, `beretta_92fs`, `pistol_9mm`.
+- [x] 1.7 Polegar da mão que atira espetado para cima na mulher com a Beretta 92.
+- [x] 1.8 Curso do ferrolho maior que o cartucho e cano fixo na armação: `desert_eagle_mark_xix`, `hk_usp`, `walther_p99`, `sig_sauer_p320`, `beretta_92fs`, `pistol_9mm`.
 - [ ] 1.9 Ver as 26 armas de mão no manequim: pegada, dedos, gatilho, recarga, ejeção, coldre.
 - [ ] 1.10 Revólver: abrir o tambor, extrair, carregar (avulso e jet loader), fechar, armar o cão.
 - [ ] 1.11 Uma mão, duas pistolas, andando, pegada com a mão embaixo.
@@ -81,7 +81,7 @@ Todas com som, destro e canhoto, nas duas câmeras.
 
 - [ ] 6.1 Tudo no menu que já existe: pistola, mão, coldre, porta-carregador, acessórios, ações.
 - [ ] 6.2 Sons ligados ao `WeaponAudio`; peso do equipamento.
-- [ ] 6.3 Reação ao tiro por região do corpo e sangue.
+- [x] 6.3 Reação ao tiro por região do corpo e sangue.
 - [ ] 6.4 Limpeza: ajustes de depuração, alocação por quadro, arquivos longos; goldens, custos, changeset; medição de quadros.
 
 ## Prompt de execução
@@ -98,3 +98,20 @@ Pare e pergunte antes de: push, PR, qualquer dado de encaixe sem fonte.
 - Pistolas e revólver Taurus (`taurus_g2c`, `taurus_ts9`, `taurus_pt100`, `taurus_th380`, `taurus_82`) **desabilitados por enquanto**, não removidos: `"offMenu": true` em `firearms.json`; apagar a linha reabilita.
 - Beretta 92FS redesenhada pelas fotos (preta e prata, `finish: 'stainless'`). Redesenhar as outras do mesmo jeito, nesta ordem: S&W 686 (e demais revólveres), 1911, USP, P99, CZ 75, P226, Makarov, Desert Eagle, Five-seveN, P320; Glock só detalhe.
 - [ ] Polegar puxa o cão (`cock`) e o desarma (`decock`), com som.
+
+## Retorno do dono na sala (22/12/2026)
+
+- [x] R1 Tremor da mão ao mexer a pistola; dedos da esquerda atravessando a direita e a pistola (pegada pela lateral).
+- [ ] R2 Pegada por baixo do cabo: até 24 mm longe do cabo olhando bem para baixo.
+- [x] R3 Alvos reagem, sangram, caem e levantam curados.
+- [x] R4 Terceira pessoa: corpo e arma viram para o ponto da mira (erro medido abaixo de 2°). O cano fica ao lado da câmera, então a bala pode acertar antes quem está no meio.
+- [ ] R5 Terceira pessoa: marcar na tela quando algo tapa o cano, e aproximar a câmera do ombro ao mirar.
+- [x] R6 Furo conforme energia, massa e munição; ponta oca abre.
+- [x] R7 Ferrolho aberto quando a pistola esvazia, e ao pegar uma vazia.
+- [x] R8 Fresta do cão nas pistolas de cão externo; Five-seveN com desenho próprio.
+- [x] R9 Fratura exposta nos braços e pernas com tiro forte (`bone-strike.ts`, `fractures.ts`). O membro ainda não dobra na fratura.
+- [x] R10 Órgãos no caminho da bala, com consequência, e raio-x dos alvos (`organ-strike.ts`, `organ-shots.ts`; cobre a parte pura de 027 T4.4 a T4.6). Limites e tempos são estimativa nossa, sem fonte.
+- [x] R11 Cores de fábrica por pistola (`finishes.ts`), escolhidas no painel e lembradas por arma. Sem lista do fabricante: Glock cinza, qual metade da CZ 75 de duas cores é clara, P226 e M1911 inox.
+- [x] R14 Vão vazado no cabo da Desert Eagle (123 mm²) e na cauda da 1911, e fresta na Beretta: fechados, com teste da silhueta em todas as armas curtas (`handgun-silhouette.test.ts`).
+- [ ] R12 Custo de desenho: 8 pistolas passaram do gravado (Five-seveN 80 -> 158 chamadas, Beretta 92 90 -> 134). Juntar as peças paradas do mesmo material (`mergeByMaterial`) depois que a mão achou a pegada; não regravar antes disso.
+- [ ] R13 Revólver: recarga (hoje não tem nenhuma animação no boneco).

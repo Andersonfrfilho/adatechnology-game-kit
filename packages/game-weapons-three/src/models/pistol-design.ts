@@ -20,8 +20,8 @@ export function buildDesignedPistol(kit: ModelKit, options: ModelOptions, name: 
   const slide = kit.pivot(group)
   parts.slide = slide
   parts.stroke = slideStrokeOf(length, options.cal)
-  buildDesignSlide(kit, slide, parts, name, design, length)
-  const frameMaterial = design.frameFinish === 'olive' ? M.olive : design.frameFinish === 'tan' ? M.tan : M.poly
+  buildDesignSlide(kit, slide, parts, name, design, { length, metal: M[options.coat?.slide ?? 'metal'] })
+  const frameMaterial = M[options.coat?.frame ?? design.frameFinish]
   const frontAt = buildDesignGrip(kit, group, parts, design, frameMaterial)
   const guardBottom = -sh / 2 - design.guardDrop
   const guardBackX = frontAt(guardBottom + 0.004)
@@ -52,7 +52,7 @@ export function buildDesignedPistol(kit: ModelKit, options: ModelOptions, name: 
   parts.safety = box(group, 0.01, 0.006, 0.004, M.dark, triggerX - 0.03, -sh / 2 - 0.0035, sw / 2 + 0.0016)
   box(group, 0.01, 0.006, 0.004, M.dark, triggerX - 0.03, -sh / 2 - 0.0035, -sw / 2 - 0.0016)
   if (design.hasHammer) {
-    const hammer = kit.pivot(group, 0.002, sh * 0.1, 0)
+    const hammer = kit.pivot(group, 0.004, sh / 2 - 0.0158, 0)
     parts.hammer = hammer
     box(hammer, 0.014, 0.012, 0.008, M.dark, -0.006, 0.002, 0, 0.5)
     box(hammer, 0.01, 0.006, 0.012, M.dark, -0.011, 0.008, 0, 0.5)

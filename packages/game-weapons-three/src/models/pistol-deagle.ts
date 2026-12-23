@@ -4,6 +4,7 @@ import type { ModelKit, Parent } from './kit'
 import { heatify } from './kit'
 import { slideStrokeOf } from './pistol-barrel'
 import { buildIronSights } from './pistol-sights'
+import { slideBlock, slideCut } from './pistol-slot'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
 type Material = THREE_NS.Material
@@ -16,8 +17,11 @@ const WIDTH = 0.032
 const FRAME_HEIGHT = 0.015
 const FRAME_BOTTOM = -SLIDE_HEIGHT / 2 - FRAME_HEIGHT
 const GRIP = { angle: -0.314, depth: 0.052, width: 0.034, length: 0.1, rearX: 0.014 } as const
+/** How far down the grip it runs (to under the guard, which hides where it ends), how far back from the front strap, and its width: a little under the grip's steel. */
+const NECK = { drop: 0.0375, back: 0.05, width: 0.023 } as const
 const GUARD = { drop: 0.038, front: 0.064, bar: 0.0065, depth: 0.011 } as const
 const SLIDE_SHARE = 0.55
+const HAMMER_SLOT = { depth: 0.0068, top: SLIDE_HEIGHT / 2 - 0.0045, half: 0.0058 } as const
 
 /** A flat piece cut from an outline in (x, y), with an optional hole, `depth` thick and centred on z. */
 const plate = (kit: ModelKit, parent: Parent, outline: readonly (readonly [number, number])[], hole: readonly (readonly [number, number])[] | null, depth: number, material: Material): THREE_NS.Mesh => {
@@ -42,12 +46,13 @@ const buildUpper = (kit: ModelKit, group: THREE_NS.Group, slide: THREE_NS.Group,
   const slideLength = length * SLIDE_SHARE
   const barrelLength = length - slideLength
   kit.roundness = 0.06
-  box(slide, slideLength, SLIDE_HEIGHT, WIDTH, metal, slideLength / 2, 0, 0)
+  slideBlock(kit, slide, { length: slideLength, height: SLIDE_HEIGHT, width: WIDTH, metal, slot: HAMMER_SLOT })
   const barrel = heatify(parts.glow ?? [], box(group, barrelLength, SLIDE_HEIGHT, WIDTH, metal, slideLength + barrelLength / 2, 0, 0))
   parts.barrel = barrel
   kit.roundness = null
-  box(group, 0.0024, SLIDE_HEIGHT * 0.9, WIDTH + 0.0004, M.dark, slideLength, 0, 0)
-  for (let i = 0; i < 9; i++) box(slide, 0.0022, SLIDE_HEIGHT * 0.66, WIDTH + 0.0012, M.dark, 0.008 + i * 0.0048, -0.003, 0)
+  // down to the frame: the two rounded corners over it would leave an opening
+  box(group, 0.0024, SLIDE_HEIGHT * 0.96, WIDTH + 0.0004, M.dark, slideLength, -SLIDE_HEIGHT * 0.03, 0)
+  for (let i = 0; i < 9; i++) slideCut(kit, slide, { x: 0.0102 + i * 0.0048, y: -0.003, wide: 0.0022, high: SLIDE_HEIGHT * 0.66, across: WIDTH + 0.0012 }, HAMMER_SLOT)
   box(slide, length * 0.08, 0.003, WIDTH * 0.5, M.hole, length * 0.42, SLIDE_HEIGHT / 2, WIDTH * 0.12)
   box(group, barrelLength * 0.9, 0.004, WIDTH * 0.42, metal, slideLength + barrelLength * 0.5, SLIDE_HEIGHT / 2 + 0.002, 0)
   for (let i = 0; i < 7; i++) box(group, 0.004, 0.0015, WIDTH * 0.43, M.hole, slideLength + 0.01 + i * 0.013, SLIDE_HEIGHT / 2 + 0.004, 0)
@@ -115,11 +120,18 @@ const buildGuard = (kit: ModelKit, group: THREE_NS.Group, frontStrapAt: (y: numb
   return bottom
 }
 
+/** Where the frame turns down into the grip: the front strap carried on up to the frame, behind the guard, where the grip's own rounded corner would leave an opening. */
+const buildNeck = (kit: ModelKit, group: THREE_NS.Group, frontStrapAt: (y: number) => number, metal: Material): void => {
+  const top = FRAME_BOTTOM + 0.003
+  const foot = FRAME_BOTTOM - NECK.drop
+  plate(kit, group, [[frontStrapAt(top) - NECK.back, top], [frontStrapAt(foot) - NECK.back, foot], [frontStrapAt(foot) - 0.0005, foot], [frontStrapAt(top) - 0.0005, top]], null, NECK.width, metal)
+}
+
 /** The Desert Eagle (`deagle` style) drawn from its photo instead of the generic pistol: the anchors (`slide`, `grip`, `mag`, `trigger`, `hammer`, `muzzle`, `eject`) are the pistol's. */
 export function buildDeagle(kit: ModelKit, options: ModelOptions): BuiltModel {
   const { M, box, torus, THREE } = kit
   const length = ((options.L ?? 0) / 1000) * 0.97
-  const metal = options.chrome ? M.chrome : options.steel ? M.steel : options.stain ? M.steelL : M.metal
+  const metal = options.coat?.slide ? M[options.coat.slide] : options.chrome ? M.chrome : options.steel ? M.steel : options.stain ? M.steelL : M.metal
   const group = kit.group()
   const parts: ModelParts = { family: 'pistol', kick: 1.8, glow: [] }
   const slide = kit.pivot(group)
@@ -134,9 +146,10 @@ export function buildDeagle(kit: ModelKit, options: ModelOptions): BuiltModel {
   box(group, 0.016, 0.005, 0.004, M.dark, length * 0.36, -SLIDE_HEIGHT / 2 - 0.005, -WIDTH / 2 - 0.0014)
   const frontStrapAt = buildGrip(kit, group, parts, metal)
   buildGuard(kit, group, frontStrapAt, metal)
+  buildNeck(kit, group, frontStrapAt, metal)
   const triggerX = frontStrapAt(FRAME_BOTTOM) + 0.02
   parts.trigger = box(group, 0.006, 0.026, 0.007, M.steel, triggerX, FRAME_BOTTOM - 0.008, 0, 0.28)
-  const hammer = kit.pivot(group, 0.002, SLIDE_HEIGHT * 0.05, 0)
+  const hammer = kit.pivot(group, 0.0006, -0.0045, 0)
   parts.hammer = hammer
   box(hammer, 0.012, 0.02, 0.01, M.dark, -0.004, 0.004, 0, 0.35)
   const ring = torus(hammer, new THREE.TorusGeometry(0.0068, 0.0024, 8, 16), M.dark, -0.01, 0.014, 0)

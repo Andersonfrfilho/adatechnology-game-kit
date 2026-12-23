@@ -16,7 +16,7 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
   const parts: ModelParts = { family: 'revolver', kick: options.cal === '.44 Magnum' ? 1.5 : 0.9, glow: [] }
   const barrel = (options.B ?? 0) / 1000
   const chambers = options.chambers ?? DEFAULT_CHAMBERS
-  const metal = options.steel ? M.steel : M.metal
+  const metal = options.coat?.slide ? M[options.coat.slide] : options.steel ? M.steel : M.metal
   box(group, 0.08, 0.044, 0.024, metal, 0.07, 0, 0)
   box(group, 0.036, 0.012, 0.022, metal, 0.096, 0.0185, 0)
   box(group, 0.024, 0.012, 0.004, M.dark, 0.055, 0.006, -0.013)

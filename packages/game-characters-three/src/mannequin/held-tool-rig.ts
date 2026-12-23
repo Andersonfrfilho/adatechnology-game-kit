@@ -47,6 +47,14 @@ const HOLDS_TURN = 0.08
 const WRAPS_TURN = 0.5
 const OPENS_TURN = 1
 
+/**
+ * A support hand whose wrist is at the end of its range (a gun drawn in before the chest, or looked down along) turns round what it holds instead of staying twisted on it with its fingers
+ * through it: the turns about its own lateral axis its fist is closed for, radians, what it takes up of the turn the arm left in one solve, and what it gives back, a share of the most.
+ */
+const ROUND_TURNS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6] as const
+const ROUND_TAKES = 0.15
+const ROUND_GIVES = 0.01
+
 /** Times a hand is seated on a tool and closed again there. */
 const SEAT_ROUNDS = 4
 
@@ -75,7 +83,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   const supportSide = workingSide === 'R' ? 'L' : 'R'
   // a tool carried on the body is reached for round the trunk; one simply held keeps the arms before it
   const trunk = worn ? [trunkOf(skeleton), ...(worn.gear ?? []).map((block) => ({ ...block, half: block.half.map((half) => half + ARM_ROUND) as [number, number, number] }))] : []
-  const ik = { R: pure.createArmIk(skeleton, 'R', trunk), L: pure.createArmIk(skeleton, 'L', trunk) }
+  const pace = worn ? 'steady' : 'free'
+  const ik = { R: pure.createArmIk(skeleton, 'R', trunk, pace), L: pure.createArmIk(skeleton, 'L', trunk, pace) }
   const palm = { R: pure.palmOfWrist(skeleton, 'R'), L: pure.palmOfWrist(skeleton, 'L') }
   const shoulder = { R: skeleton.index.get('shoulderR')!, L: skeleton.index.get('shoulderL')! }
   const girdle = { R: skeleton.parent[shoulder.R]!, L: skeleton.parent[shoulder.L]! }
@@ -153,6 +162,27 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     holdAngles.set('free', new Float64Array(handSlots.length))
     for (const [name, { anchor, solids, onTool }] of Object.entries(tool.holds)) holdAngles.set(name, angledBy([closedOn(supportSide, anchor, { along: 0, depth: 0, half: 0 }, [], onTool ? workingBones : [], solids).fist]))
   }
+  /** The support fist closed for each of `ROUND_TURNS`: how far its anchor goes in the hand's own frame, and its fingers. */
+  const rounds = tool.solids && tool.placed && support && tool.hafts.support && tool.roundsGrip
+    ? ROUND_TURNS.map((turn) => {
+        const haft = tool.hafts.support!
+        const own = support.offset.clone().set(haft.along, -haft.depth, 0)
+        const about = support.quaternion.clone().set(0, 0, Math.sin(-turn / 2), Math.cos(turn / 2))
+        const anchor = { offset: own.clone().sub(own.clone().applyQuaternion(about)).applyQuaternion(support.quaternion).add(support.offset), quaternion: support.quaternion.clone().multiply(about) }
+        const targets = (tool.digits?.support ?? []).map((target) => {
+          const into = (point: readonly [number, number, number], from: THREE_NS.Vector3 | null): [number, number, number] => {
+            const at = own.clone().set(point[0], point[1], point[2]).applyQuaternion(support.quaternion)
+            if (from) at.add(support.offset).sub(from)
+            return at.applyQuaternion(anchor.quaternion.clone().invert()).toArray() as [number, number, number]
+          }
+          return { ...target, at: into(target.at, anchor.offset), ...(target.along ? { along: into(target.along, null) } : {}) }
+        })
+        const laid = turn === 0 ? supportHand! : closedOn(supportSide, anchor, haft, targets, workingBones)
+        return { shift: anchor.offset.clone().sub(support.offset).applyQuaternion(support.quaternion.clone().invert()), angles: angledBy([laid.fist, ...laid.digits]) }
+      })
+    : null
+  /** Where between `ROUND_TURNS` the support hand is now, 0..last. */
+  let roundAt = 0
   const socketsAt = Object.entries(tool.sockets ?? {}).map(([name, into]) => {
     const socket = worn?.sockets[name]
     const joint = socket?.parent ? skeleton.index.get(socket.parent.name) : undefined
@@ -168,6 +198,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   }
   const eyes = { R: skeleton.index.get('eyeR')! * 3, L: skeleton.index.get('eyeL')! * 3 }
   const reach = { R: { positionError: 0, angleError: 0, iterations: 0 }, L: { positionError: 0, angleError: 0, iterations: 0 } }
+  const gripNow = new Float64Array(handSlots.length)
+  const fingersIn = (hold: string): Float64Array | undefined => (rounds && hold === 'grip' ? gripNow : holdAngles.get(hold))
   const wristPosition = new Float64Array(3)
   const wristQuaternion = new Float64Array(4)
   const gripAt: [number, number, number] = [0, 0, 0]
@@ -185,6 +217,18 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     reach[side].positionError = solved.positionError
     reach[side].angleError = solved.angleError
     reach[side].iterations = solved.iterations
+  }
+  const supportWrist = skeleton.index.get(`wrist${supportSide}`)! * 4
+  const lateral = pure.HAND_FRAME[supportSide].z
+  /** How far the support wrist stayed behind the turn asked for (`wristQuaternion`) about the hand's lateral axis, radians, the way `ROUND_TURNS` go. */
+  const lateralLeft = (posed: pure.PosedSkeleton, pose: Float64Array): number => {
+    pure.poseSkeleton(skeleton, pose, posed, false)
+    const o = posed.orientation, q = supportWrist
+    const ax = -wristQuaternion[0]!, ay = -wristQuaternion[1]!, az = -wristQuaternion[2]!, aw = wristQuaternion[3]!
+    const bx = o[q]!, by = o[q + 1]!, bz = o[q + 2]!, bw = o[q + 3]!
+    const x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by + ay * bw + az * bx - ax * bz, z = aw * bz + az * bw + ax * by - ay * bx
+    const w = aw * bw - ax * bx - ay * by - az * bz
+    return -2 * (x * lateral[0] + y * lateral[1] + z * lateral[2]) * Math.sign(w || 1)
   }
   /** The working hand's laid digits moved from where they lie toward `to`, by its share. */
   const towards = (pose: Float64Array, to: readonly (pure.Closure | null)[], share: number): void => {
@@ -284,7 +328,31 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
       if (tool.placed && support && supportTarget) {
         // the tool is where it was placed: the support hand goes to its grip there
         pure.wristOfHand(palm[supportSide], supportSide, supportTarget.position, supportTarget.quaternion, wristPosition, wristQuaternion)
+        let turned = 0
+        let share = 0
+        if (rounds) {
+          const { fingers } = tool
+          share = !fingers ? 1 : fingers.from === 'grip' ? 1 - fingers.share : fingers.to === 'grip' ? fingers.share : 0
+          const k = Math.min(rounds.length - 2, Math.floor(roundAt)), part = roundAt - k
+          turned = share * (ROUND_TURNS[k]! + (ROUND_TURNS[k + 1]! - ROUND_TURNS[k]!) * part)
+          const a = rounds[k]!.shift, b = rounds[k + 1]!.shift
+          const [x, y, z, w] = supportTarget.quaternion
+          rotate(x, y, z, w, share * (a.x + (b.x - a.x) * part), share * (a.y + (b.y - a.y) * part), share * (a.z + (b.z - a.z) * part), carried)
+          for (let i = 0; i < 3; i++) supportAt[i] = supportTarget.position[i]! + carried[i]!
+          const sin = Math.sin(-turned / 2), cos = Math.cos(turned / 2)
+          supportTurn[0] = x * cos + y * sin
+          supportTurn[1] = y * cos - x * sin
+          supportTurn[2] = z * cos + w * sin
+          supportTurn[3] = w * cos - z * sin
+          pure.wristOfHand(palm[supportSide], supportSide, supportAt, supportTurn, wristPosition, wristQuaternion)
+        }
         reachOf(supportSide, pose)
+        if (rounds && share > 0.99) {
+          // what is left of the turn about the hand's lateral axis, which `ik` could not give, is taken up round the grip
+          const last = ROUND_TURNS.length - 1
+          const left = lateralLeft(posed, pose)
+          roundAt = Math.min(last, Math.max(0, roundAt + (ROUND_TAKES * left / ROUND_TURNS[last]!) * last - ROUND_GIVES * last))
+        }
       } else if (support && supportTarget) {
         pure.poseSkeleton(skeleton, pose, posed, false)
         hang()
@@ -323,8 +391,16 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
         closed = turned * Math.min(1, Math.max(0, (LETS_GO - arm.positionError) / (LETS_GO - HOLDS)))
         pure.applyClosure(closures.support, pose, closed)
         for (const digit of digits.support) pure.applyClosure(digit, pose, closed)
+        if (rounds) {
+          const k = Math.min(rounds.length - 2, Math.floor(roundAt)), part = roundAt - k
+          const a = rounds[k]!.angles, b = rounds[k + 1]!.angles
+          for (let i = 0; i < handSlots.length; i++) {
+            gripNow[i] = a[i]! + (b[i]! - a[i]!) * part
+            pose[handSlots[i]!] = gripNow[i]! * closed
+          }
+        }
         const { fingers } = tool
-        const from = fingers && holdAngles.get(fingers.from), to = fingers && holdAngles.get(fingers.to)
+        const from = fingers && fingersIn(fingers.from), to = fingers && fingersIn(fingers.to)
         if (from && to) {
           const free = holdAngles.get('free')!
           for (let i = 0; i < handSlots.length; i++) free[i] = own[supportSide][armSlots[supportSide].indexOf(handSlots[i]!)]!

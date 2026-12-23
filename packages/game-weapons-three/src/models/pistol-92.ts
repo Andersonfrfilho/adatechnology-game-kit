@@ -32,7 +32,9 @@ const buildFrame = (kit: ModelKit, group: THREE_NS.Group, metal: THREE_NS.Materi
   ])
   buildBand(kit, group, traced(T.guard), sizeOf(T.guardBand), HALF.guard * 2, metal)
   // what the open slide shows between its rails: the top of the frame and the magazine's mouth
-  box(group, sizeOf(640), sizeOf(34), 0.0148, M.hole, alongOf(622), heightOf(456), 0)
+  box(group, sizeOf(640), sizeOf(48), 0.0148, M.hole, alongOf(622), heightOf(463), 0)
+  // and the rail the slide runs on over the cover: without it the joint between the two is seen through
+  box(group, alongOf(T.cover.to - 4) - alongOf(T.cover.from), 0.0012, 0.0118, M.hole, alongOf((T.cover.from + T.cover.to) / 2), heightOf(T.cover.top - 1), 0)
   cylinderZ(group, sizeOf(T.catch.radius), HALF.panel * 2 - 0.001, M.dark, alongOf(T.catch.at[0]), heightOf(T.catch.at[1]), 0, 18)
   const left = -HALF.frame - 0.0008
   const { takedown } = T
@@ -86,10 +88,11 @@ const buildHammer = (kit: ModelKit, group: THREE_NS.Group, parts: ModelParts): v
   drawn(kit, hammer, sideOutline(kit, '92:hammer', T.hammer.outline.map(place), HALF.hammer, 0.0006, { smooth: true, hole: { at: place(T.hammer.ring), radius: sizeOf(T.hammer.hole) } }), kit.M.dark)
 }
 
-/** The open-slide 9 mm pistol (Beretta 92FS) drawn from its photographs: blued, or with `stain` in stainless steel with black controls. */
+/** The open-slide 9 mm pistol (Beretta 92FS) drawn from its photographs: blued, or in stainless steel with black controls. */
 export const buildPistol92 = (kit: ModelKit, options: ModelOptions): BuiltModel => {
   const { M } = kit
-  const finish: Finish92 = options.stain ? { slide: M.inox, frame: M.inoxMatte, barrel: M.inox } : { slide: M.pistolSteel, frame: M.blackAlloy, barrel: M.pistolSteel }
+  const slideMetal = M[options.coat?.slide ?? 'pistolSteel']
+  const finish: Finish92 = { slide: slideMetal, frame: M[options.coat?.frame ?? 'blackAlloy'], barrel: slideMetal }
   const group = kit.group()
   const parts: ModelParts = { family: 'pistol', kick: 0.6, glow: [], stroke: slideStrokeOf(alongOf(T.slide.front), options.cal) }
   const slide = kit.pivot(group)
@@ -97,7 +100,7 @@ export const buildPistol92 = (kit: ModelKit, options: ModelOptions): BuiltModel 
   buildSlide92(kit, slide, parts, finish.slide)
   buildBarrel92(kit, group, parts, finish.barrel)
   buildFrame(kit, group, finish.frame)
-  buildGrip(kit, group, parts, options.cal, options.stain ? M.inox : M.steel)
+  buildGrip(kit, group, parts, options.cal, options.coat?.slide ? slideMetal : M.steel)
   const { at, line, band } = T.trigger
   const [x, y] = [alongOf(at[0]), heightOf(at[1])]
   parts.trigger = buildBand(kit, group, traced(line).map(([along, up]) => [along - x, up - y]), sizeOf(band), 0.0078, M.dark)

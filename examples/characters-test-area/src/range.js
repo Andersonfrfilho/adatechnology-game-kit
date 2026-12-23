@@ -13,7 +13,7 @@ export function loadInto(room) {
   const locale = search.get('lang') === 'en' ? 'en' : 'pt-BR'
   registerBodyMaterial(/** @type {{ readonly materials: Map<string, unknown> }} */ (/** @type {unknown} */ (room.world)))
   const guns = createBodyGuns()
-  room.loadModule(createWeaponsTestModule({ items: itemModels, locale, bodyGuns: guns }))
+  room.loadModule(createWeaponsTestModule({ items: itemModels, locale, bodyGuns: guns, thumbnailBase: '../weapon-svg/' }))
   const roomBody = room.avatar
   const report = room.loadModule(
     createMannequinRangeModule({
@@ -22,7 +22,7 @@ export function loadInto(room) {
         room.world.register(body)
         return () => room.world.remove(body.id)
       },
-      player: { guns, wear: (avatar) => room.setAvatar(/** @type {import('@adatechnology/game-test-room').RoomAvatar | null} */ (avatar ?? roomBody)), take: (id) => room.setTool(id) },
+      player: { guns, wear: (avatar) => room.setAvatar(/** @type {import('@adatechnology/game-test-room').RoomAvatar | null} */ (avatar ?? roomBody)), take: (id) => room.setTool(id), heading: (heading) => room.viewControl.setBodyHeading(heading) },
       // the room takes the shooting hand when it is made (`?hand=left`): changing it reloads the page
       handedness: {
         current: search.get('hand') === 'left' ? 'L' : 'R',

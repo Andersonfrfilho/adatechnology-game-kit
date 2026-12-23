@@ -31,13 +31,13 @@ export type GunnerGun = {
   dispose(): void
 }
 export type GunnerGuns<TGun extends GunnerGun = GunnerGun> = {
-  create(request: { readonly THREE: Three; readonly weapon: string; readonly side: 'R' | 'L'; readonly hands: 1 | 2; readonly holster: HolsterChoice; readonly pouch: PouchChoice; readonly supportGrip?: SupportGripChoice; readonly finish?: string }): TGun | null
+  create(request: { readonly THREE: Three; readonly weapon: string; readonly side: 'R' | 'L'; readonly hands: 1 | 2; readonly holster: HolsterChoice; readonly pouch: PouchChoice; readonly supportGrip?: SupportGripChoice; readonly finish?: string; readonly empty?: boolean }): TGun | null
   show(gun: TGun | null): void
   finishesOf(weapon: string): readonly string[]
   aim(): number
 }
 
-export type GunnerSettings = { sex: 'male' | 'female'; holster: HolsterChoice; pouch: PouchChoice; vest: boolean; supportGrip: SupportGripChoice; finish: string }
+export type GunnerSettings = { sex: 'male' | 'female'; holster: HolsterChoice; pouch: PouchChoice; vest: boolean; supportGrip: SupportGripChoice; /** The finish chosen for each gun by its id; a gun not listed keeps its own look. */ readonly finishes: Record<string, string> }
 
 /** The arm of the holster's side hangs this far outside it, degrees. */
 const ASIDE = 11
@@ -46,6 +46,9 @@ const HOLSTER_STRAPS = [0.14, 0.24] as const
 const POUCH_STRAPS = [0.16, 0.23] as const
 /** Farther than this from the eyes the camera is not theirs yet (it comes from the view from outside), metres. */
 const CAMERA_OFF = 0.35
+/** The camera of the third person looks past the shoulder: the body turns onto the point under its crosshair at this rate (1/s), and onto none nearer than this, metres (it would turn aside). */
+const TURN_RATE = 18
+const NEAREST_TARGET = 1.5
 const OVER_THE_VEST: ReadonlySet<string> = new Set(['chest', 'side'])
 
 export type MannequinGunner = {
@@ -54,8 +57,10 @@ export type MannequinGunner = {
   readonly weapon: string
   /** How far each hand is from where the gun asks for it (`HeldRig.reach`); null with empty hands. */
   readonly reach: HeldRig['reach'] | null
+  /** The way the body faces in the third person, onto the point under the crosshair (the view's convention: 0 looks down -z, positive to the left); null: where the view looks. */
+  readonly heading: { readonly yaw: number; readonly free: boolean } | null
   /** Puts a weapon in the hands (null where the guns have none for it: the body's hands are empty). */
-  hold(weapon: string): boolean
+  hold(weapon: string, /** There is nothing left in it: a pistol is taken with its slide open. */ empty?: boolean): boolean
   act(action: GunnerAction, seconds?: number): boolean
   fired(rounds: number, last: boolean): void
   /** The gun carried muzzle up. */
@@ -65,7 +70,7 @@ export type MannequinGunner = {
 }
 
 /** The player's body as a mannequin with a gun of the weapons package in its hands, the holster and the pouch on it, seen from its own eyes and from outside. */
-export const createMannequinGunner = (options: { readonly THREE: Three; readonly guns: GunnerGuns; readonly player: ModuleHost['player']; /** The camera of the view: off the body's eyes while a wall, or a view a script asked for, keeps it there. */ readonly camera: THREE_NS.Object3D; readonly side: 'R' | 'L'; readonly settings: GunnerSettings }): MannequinGunner => {
+export const createMannequinGunner = (options: { readonly THREE: Three; readonly guns: GunnerGuns; readonly player: ModuleHost['player']; /** The camera of the view: off the body's eyes while a wall, or a view a script asked for, keeps it there. */ readonly camera: THREE_NS.Object3D; /** The point under the crosshair in the world (`ModuleHost.aimTarget`). Absent: the gun stays parallel to the view. */ readonly target?: () => readonly [number, number, number] | null; readonly side: 'R' | 'L'; readonly settings: GunnerSettings }): MannequinGunner => {
   const { THREE, guns, settings, side, camera } = options
   const other = side === 'R' ? 'L' : 'R'
   const avatar = createPlayerMannequin({ THREE, body: { sex: settings.sex } })
@@ -85,6 +90,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; readonly
   const xAxis = new THREE.Vector3(1, 0, 0)
   const view = { camera: eye as THREE_NS.Camera, root: bodySpace as THREE_NS.Object3D, aim: 0 }
   const off = new THREE.Vector3(), eyesAt = new THREE.Vector3()
+  const gunAt = new THREE.Vector3()
   const bodyInverse = new THREE.Quaternion()
   let gun: GunnerGun | null = null
   let rig: HeldRig | null = null
@@ -92,6 +98,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; readonly
   let shots = 0
   let emptied = false
   let raised = false
+  const heading = { yaw: 0, pitch: 0, free: false }
+  let turned = false
   const put = (): void => {
     avatar.setHeld(null)
     guns.show(null)
@@ -111,16 +119,19 @@ export const createMannequinGunner = (options: { readonly THREE: Three; readonly
     get reach() {
       return rig?.reach ?? null
     },
+    get heading() {
+      return turned ? heading : null
+    },
     get raised() {
       return raised
     },
     set raised(on) {
       raised = on
     },
-    hold(next) {
+    hold(next, empty = false) {
       put()
       weapon = next
-      const made = guns.create({ THREE, weapon: next, side, hands: 2, holster: settings.holster, pouch: settings.pouch, supportGrip: settings.supportGrip, finish: settings.finish })
+      const made = guns.create({ THREE, weapon: next, side, hands: 2, holster: settings.holster, pouch: settings.pouch, supportGrip: settings.supportGrip, ...(settings.finishes[next] ? { finish: settings.finishes[next] } : {}), empty })
       if (!made) return false
       const gear = [made.holster, made.pouch].flatMap((piece) => {
         if (!piece) return []
@@ -136,7 +147,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; readonly
         tool: made.tool,
         apply(pose, posed, motion, share) {
           const { pitch, cameraMode } = options.player()
-          made.tool.setPitch(pitch)
+          made.tool.setPitch(turned && cameraMode === 'third' ? heading.pitch : pitch)
           if (cameraMode === 'first') {
             const at = posed.position
             eye.position.set((at[eyeR]! + at[eyeL]!) / 2, (at[eyeR + 1]! + at[eyeL + 1]!) / 2, (at[eyeR + 2]! + at[eyeL + 2]!) / 2)
@@ -159,6 +170,22 @@ export const createMannequinGunner = (options: { readonly THREE: Three; readonly
     update(dt, reloading) {
       // read between frames, with the body and the camera both where the last one left them: inside the body's update its feet are not on the floor yet
       off.copy(camera.position).sub(avatar.eye(eyesAt)).applyQuaternion(bodyInverse.copy(avatar.root.quaternion).invert())
+      const { yaw, pitch, cameraMode, position } = options.player()
+      const at = cameraMode === 'third' && gun && !gun.tool.holstered ? options.target?.() : null
+      if (at) {
+        // from where the gun is, not the body's axis: it is held off it, and lower than the eyes
+        gun!.tool.model.getWorldPosition(gunAt)
+        const across = at[0] - gunAt.x, forth = at[2] - gunAt.z
+        const far = Math.hypot(across, forth)
+        const onto = Math.hypot(at[0] - position[0], at[2] - position[2]) > NEAREST_TARGET
+        const wantYaw = onto ? Math.atan2(-across, -forth) : yaw
+        const wantPitch = onto ? Math.atan2(at[1] - gunAt.y, far) : pitch
+        const share = turned ? 1 - Math.exp(-TURN_RATE * dt) : 1
+        const way = wantYaw - heading.yaw
+        heading.yaw += Math.atan2(Math.sin(way), Math.cos(way)) * share
+        heading.pitch += (wantPitch - heading.pitch) * share
+      }
+      turned = Boolean(at)
       gun?.tool.update?.(dt, { fired: shots, last: emptied, reloading: reloading && !gun.works, raised })
       shots = 0
     },

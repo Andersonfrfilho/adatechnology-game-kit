@@ -595,7 +595,7 @@ export interface HitIgnition {
 }
 
 /** The ballistic fields of a `Hit` that come from the round and not from the shot geometry (see `shotExtras`). */
-export type BallisticExtras = Pick<Hit, 'piercing' | 'penetration' | 'incendiary' | 'tracer' | 'ignition'>
+export type BallisticExtras = Pick<Hit, 'piercing' | 'penetration' | 'incendiary' | 'tracer' | 'ignition' | 'mass' | 'ammo'>
 
 export interface Hit {
   type: DamageType
@@ -651,6 +651,8 @@ export interface Hit {
    * names: the weapons put the numbers here (`ammo.penetration` of `@adatechnology/game-weapons`, scaled by the energy left at the hit).
    */
   penetration?: Readonly<Record<string, number>>
+  /** Ballistic: the kind of the round (`Shot.ammo`: `fmj`, `hp`, `ap`...): what opens in flesh and what goes straight through it. */
+  ammo?: string
   /** Ballistic: the round carries an incendiary composition (it can light flammable vapour and fuel whatever it hits). */
   incendiary?: boolean
   /** Ballistic: the round is a tracer (a burning pyrotechnic in the base). */

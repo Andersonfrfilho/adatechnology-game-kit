@@ -13,13 +13,15 @@ export type BulletHole = {
   /** Bullet diameter, metres (9 mm is 0.00901). */
   readonly calibre: number
   readonly kind: 'entry' | 'exit'
+  /** Radius of the hole, metres; left out, from the calibre alone. */
+  readonly radius?: number
 }
 
 export type MannequinBulletHoles = {
   /** At most `MAX_BULLET_HOLES` at once: the next one takes the oldest's place. False for an anchor of another body. */
   add(hole: BulletHole): boolean
   /** The entry and, when the round went through, the exit of one `MannequinShot.ray` hit. */
-  addShot(shot: { readonly hit: MannequinShotHit; readonly calibre: number }): void
+  addShot(shot: { readonly hit: MannequinShotHit; readonly calibre: number; /** The radii of the two holes, metres (`bulletWoundOf`); `exit` null: the bullet stayed in the body. Left out, both from the calibre alone. */ readonly wound?: { readonly entry: number; readonly exit: number | null } }): void
   readonly count: number
   clear(): void
 }
@@ -31,6 +33,9 @@ const RADIUS_PER_CALIBRE = { entry: 0.5, exit: 0.9 } as const
 
 /** How far the blood of a wound runs down the skin, metres (entry, exit), and how long it takes to, seconds: a drop that slows as it dries. */
 const RUN = { entry: 0.13, exit: 0.24, seconds: 7 } as const
+/** The calibre `RUN` was drawn for, metres, and the most a larger hole's run is of it. */
+const BLEEDS_AS = 0.009
+const MOST_BLOOD = 2
 
 const VERTEX_DECLARATIONS = `
 attribute vec3 woundRest;
@@ -89,7 +94,8 @@ float woundWet = 0.0;
     float radius = uWoundAt[i].w;
     float run = uWoundRun[i];
     float exitSide = uWoundAxis[i].w;
-    float reach = radius * mix(4.2, 5.2, exitSide);
+    // the stain of a torn-open wound is not as many times its width as a bullet hole's
+    float reach = min(radius * mix(4.2, 5.2, exitSide), 0.034 + radius * 1.3);
     // most of the skin is far from most holes: left here, before any other work
     float bound = max(reach * 1.6, run * 1.15 + reach);
     if (dot(d, d) > bound * bound) continue;
@@ -102,13 +108,15 @@ float woundWet = 0.0;
     if (d.y < 0.0 && abs(out_) < 0.05 && run > 0.0) {
       vec3 level = normalize(cross(axis, vec3(0.0, 1.0, 0.0)) + vec3(1e-5));
       float across = dot(d, level);
+      // blood runs in threads, however wide the wound
+      float thread = min(radius, 0.011);
       for (int k = 0; k < 3; k++) {
         float own = fract(sin(seed * 17.3 + float(k) * 5.17) * 9341.7);
         float length_ = run * (k == 0 ? 1.0 : 0.3 + 0.5 * own);
         float down = -d.y / length_;
         if (down > 1.0) continue;
-        float at = (float(k) == 0.0 ? 0.0 : (own - 0.5) * radius * 3.4) + 0.0022 * sin(-d.y * 70.0 + seed + float(k) * 2.1) + 0.0012 * sin(-d.y * 191.0 + seed * 2.0);
-        float half_ = radius * mix(0.55, 0.34, down) * (0.75 + 0.5 * own) * mix(1.0, 1.35, smoothstep(0.86, 0.95, down)) * sqrt(max(1.0 - smoothstep(0.95, 1.0, down), 0.0));
+        float at = (float(k) == 0.0 ? 0.0 : (own - 0.5) * thread * 3.4) + 0.0022 * sin(-d.y * 70.0 + seed + float(k) * 2.1) + 0.0012 * sin(-d.y * 191.0 + seed * 2.0);
+        float half_ = thread * mix(0.55, 0.34, down) * (0.75 + 0.5 * own) * mix(1.0, 1.35, smoothstep(0.86, 0.95, down)) * sqrt(max(1.0 - smoothstep(0.95, 1.0, down), 0.0));
         stain = max(stain, 1.0 - smoothstep(half_ * 0.6, half_ + woundPixel, abs(across - at)));
       }
     }
@@ -122,8 +130,10 @@ float woundWet = 0.0;
     float jag = mix(0.12 * woundNoise(a, 9.0, seed), 0.38 * woundNoise(a, 5.0, seed) + 0.22 * woundNoise(a, 13.0, seed + 1.7), exitSide);
     float edge = radius * (1.0 + jag);
     float blot = reach * (0.8 + 0.45 * woundNoise(a, 7.0, seed + 3.1) + 0.3 * woundNoise(a, 17.0, seed + 5.3));
-    stain = max(stain, 1.0 - smoothstep(blot * 0.55, blot + woundPixel, far));
-    rim = max(rim, exitSide * (1.0 - smoothstep(edge * 1.25, edge * 1.7 + woundPixel, far)));
+    // round the limb it fades before it would be cut
+    float seen = smoothstep(0.3, 0.55, turned) * (1.0 - smoothstep(reach * 0.4, reach * 0.6 + 0.004, abs(out_)));
+    stain = max(stain, (1.0 - smoothstep(blot * 0.55, blot + woundPixel, far)) * seen);
+    rim = max(rim, exitSide * (1.0 - smoothstep(edge * 1.25, edge * 1.7 + woundPixel, far)) * seen);
     collar = max(collar, 1.0 - smoothstep(edge * 1.35, edge * 1.75 + woundPixel, far));
     float hole = 1.0 - smoothstep(edge - woundPixel, edge + woundPixel, far);
     inside = max(inside, hole);
@@ -206,6 +216,8 @@ export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece
   const uniforms = createUniforms(THREE)
   let next = 0
   const born = new Float64Array(MAX_BULLET_HOLES)
+  /** How much farther than a 9 mm hole each one's blood runs. */
+  const bleeds = new Float64Array(MAX_BULLET_HOLES)
   /** The runs of blood grow while any of them is younger than `RUN.seconds`; a body whose wounds are old costs one comparison a frame. */
   let runningUntil = 0
   const grow = (): void => {
@@ -213,7 +225,7 @@ export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece
     if (runningUntil === 0) return
     for (let i = 0; i < uniforms.uWoundCount.value; i++) {
       const share = Math.min(1, Math.max(0, (now - born[i]!) / RUN.seconds))
-      uniforms.uWoundRun.value[i] = (uniforms.uWoundAxis.value[i]!.w === 1 ? RUN.exit : RUN.entry) * (1 - (1 - share) ** 3)
+      uniforms.uWoundRun.value[i] = (uniforms.uWoundAxis.value[i]!.w === 1 ? RUN.exit : RUN.entry) * bleeds[i]! * (1 - (1 - share) ** 3)
     }
     if (now > runningUntil) runningUntil = 0
   }
@@ -243,10 +255,11 @@ export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece
     return found
   }
 
-  const add = ({ anchor, calibre, kind }: BulletHole): boolean => {
+  const add = ({ anchor, calibre, kind, radius = calibre * RADIUS_PER_CALIBRE[kind] }: BulletHole): boolean => {
     ids ??= prepare()
     if (!ids.has(anchor.mesh)) return false
-    uniforms.uWoundAt.value[next]!.set(...(anchor.restPosition as [number, number, number]), calibre * RADIUS_PER_CALIBRE[kind])
+    uniforms.uWoundAt.value[next]!.set(...(anchor.restPosition as [number, number, number]), radius)
+    bleeds[next] = Math.min(MOST_BLOOD, Math.sqrt(radius / (BLEEDS_AS * RADIUS_PER_CALIBRE[kind])))
     uniforms.uWoundAxis.value[next]!.set(...(anchor.restNormal as [number, number, number]), kind === 'exit' ? 1 : 0)
     born[next] = performance.now() / 1000
     runningUntil = born[next]! + RUN.seconds
@@ -260,9 +273,9 @@ export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece
     add,
     // a body already shot draws its patched materials itself
     warmUpProbes: () => (ids ? null : probesOf(THREE, pieces())),
-    addShot({ hit, calibre }) {
-      add({ anchor: hit.anchor, calibre, kind: 'entry' })
-      if (hit.exit) add({ anchor: hit.exit.anchor, calibre, kind: 'exit' })
+    addShot({ hit, calibre, wound }) {
+      add({ anchor: hit.anchor, calibre, kind: 'entry', ...(wound ? { radius: wound.entry } : {}) })
+      if (hit.exit && wound?.exit !== null) add({ anchor: hit.exit.anchor, calibre, kind: 'exit', ...(wound ? { radius: wound.exit! } : {}) })
     },
     get count() {
       return uniforms.uWoundCount.value

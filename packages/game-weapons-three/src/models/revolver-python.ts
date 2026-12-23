@@ -1,4 +1,4 @@
-import type { Group } from 'three'
+import type { Group, Material } from 'three'
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
 import { cartridgeHead, cylinderHoles } from './revolver-holes'
@@ -9,12 +9,12 @@ const PI = Math.PI
 const CHAMBERS = 6
 
 /** The barrel of the Python: round barrel, the ventilated rib along the top and the underlug that runs to the muzzle over the ejector rod. */
-function buildPythonBarrel(kit: ModelKit, parts: ModelParts, group: Group, barrel: number): void {
+function buildPythonBarrel(kit: ModelKit, parts: ModelParts, group: Group, metal: Material, barrel: number): void {
   const { M, box, cylinderX } = kit
   const start = 0.112
-  heatify(parts.glow, cylinderX(group, 0.0096, barrel, M.metal, start + barrel / 2, 0.009, 0, 20))
-  box(group, barrel * 0.98, 0.0175, 0.0195, M.metal, start + barrel * 0.49, -0.007, 0)
-  box(group, barrel * 0.96, 0.0058, 0.0088, M.metal, start + barrel * 0.48, 0.0218, 0)
+  heatify(parts.glow, cylinderX(group, 0.0096, barrel, metal, start + barrel / 2, 0.009, 0, 20))
+  box(group, barrel * 0.98, 0.0175, 0.0195, metal, start + barrel * 0.49, -0.007, 0)
+  box(group, barrel * 0.96, 0.0058, 0.0088, metal, start + barrel * 0.48, 0.0218, 0)
   for (let i = 0; i < 2; i++) box(group, barrel * 0.2, 0.0062, 0.0092, M.hole, start + barrel * (0.26 + i * 0.36), 0.0218, 0)
   box(group, 0.012, 0.0036, 0.004, M.dark, start + barrel * 0.4, -0.004, 0.0094)
   parts.sights = buildIronSights(kit, { front: { parent: group, support: group, x: start + barrel - 0.007 }, rear: { parent: group, support: group, x: 0.044 }, look: 'ramp' })
@@ -22,7 +22,7 @@ function buildPythonBarrel(kit: ModelKit, parts: ModelParts, group: Group, barre
 }
 
 /** The grip of walnut with its checkering, the brass medallion and the flared butt. */
-function buildPythonGrip(kit: ModelKit, parts: ModelParts, group: Group): void {
+function buildPythonGrip(kit: ModelKit, parts: ModelParts, group: Group, metal: Material): void {
   const { M, box, cylinderZ } = kit
   const grip = kit.pivot(group, 0.014, -0.05, 0)
   grip.rotation.z = -0.3
@@ -37,27 +37,28 @@ function buildPythonGrip(kit: ModelKit, parts: ModelParts, group: Group): void {
     cylinderZ(grip, 0.0055, 0.0014, M.brass, 0.008, 0.034, side * 0.0176, 14)
     cylinderZ(grip, 0.0014, 0.0012, M.steel, -0.012, -0.004, side * 0.0182, 8)
   }
-  box(grip, 0.006, 0.1, 0.025, M.metal, 0.0245, -0.004, 0)
+  box(grip, 0.006, 0.1, 0.025, metal, 0.0245, -0.004, 0)
 }
 
 /** Colt Python: blued frame with the adjustable rear sight, the long hammer spur, round trigger guard, the swing-out cylinder and the pieces of `buildPythonBarrel` and `buildPythonGrip`. */
 export function buildPythonRevolver(kit: ModelKit, options: ModelOptions): BuiltModel {
   const { M, box, cylinderX } = kit
+  const metal = M[options.coat?.slide ?? 'metal']
   const group = kit.group()
   const parts: ModelParts = { family: 'revolver', kick: 0.9, glow: [] }
   const barrel = (options.B ?? 0) / 1000
   const chambers = options.chambers ?? CHAMBERS
   kit.roundness = 0.12
-  box(group, 0.085, 0.056, 0.026, M.metal, 0.07, -0.004, 0)
+  box(group, 0.085, 0.056, 0.026, metal, 0.07, -0.004, 0)
   kit.roundness = null
-  box(group, 0.056, 0.008, 0.02, M.metal, 0.075, 0.025, 0)
+  box(group, 0.056, 0.008, 0.02, metal, 0.075, 0.025, 0)
   box(group, 0.024, 0.012, 0.004, M.dark, 0.055, 0.004, -0.013)
-  box(group, 0.016, 0.018, 0.0255, M.metal, 0.099, -0.014, 0)
+  box(group, 0.016, 0.018, 0.0255, metal, 0.099, -0.014, 0)
   const crane = kit.pivot(group, 0.077, -0.026, 0)
   parts.crane = crane
   const cylinder = kit.pivot(crane, 0, 0.024, 0)
   parts.cylinder = cylinder
-  cylinderX(cylinder, 0.0245, 0.05, M.metal, 0, 0, 0, 28)
+  cylinderX(cylinder, 0.0245, 0.05, metal, 0, 0, 0, 28)
   for (let i = 0; i < chambers; i++) {
     const angle = (i * 2 * PI) / chambers
     box(cylinder, 0.03, 0.006, 0.006, M.dark, 0.004, Math.cos(angle) * 0.0242, Math.sin(angle) * 0.0242, 0, 0, angle)
@@ -73,14 +74,14 @@ export function buildPythonRevolver(kit: ModelKit, options: ModelOptions): Built
     parts.rounds.push(cartridgeHead(kit, cylinder, { x: -0.0268, y, z }))
   }
   cylinderHoles(kit, { parent: cylinder, chambers, x: -0.0252, ringRadius: 0.013 })
-  buildPythonBarrel(kit, parts, group, barrel)
+  buildPythonBarrel(kit, parts, group, metal, barrel)
   // at rest its long spur is under the line of the sights
   const hammer = kit.pivot(group, 0.026, -0.0022, 0)
   parts.hammer = hammer
-  box(hammer, 0.013, 0.03, 0.01, M.metal, -0.008, 0.012, 0, 0.55)
+  box(hammer, 0.013, 0.03, 0.01, metal, -0.008, 0.012, 0, 0.55)
   box(hammer, 0.014, 0.006, 0.011, M.dark, -0.017, 0.024, 0, 0.55)
-  buildPythonGrip(kit, parts, group)
-  const guard = kit.torus(group, new kit.THREE.TorusGeometry(0.018, 0.0022, 8, 28), M.metal, 0.063, -0.04, 0)
+  buildPythonGrip(kit, parts, group, metal)
+  const guard = kit.torus(group, new kit.THREE.TorusGeometry(0.018, 0.0022, 8, 28), metal, 0.063, -0.04, 0)
   guard.scale.set(1.12, 1, 1)
   parts.trigger = box(group, 0.004, 0.02, 0.005, M.steel, 0.063, -0.036, 0, 0.35)
   parts.muzzle = kit.mark(group, 0.112 + barrel + 0.006, 0.009, 0)

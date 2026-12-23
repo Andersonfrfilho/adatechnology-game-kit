@@ -8,7 +8,7 @@ import { PUPIL, createFace } from './head'
 import type { HairAnchor } from './head'
 import { createAnatomyLevels, restSkinOf } from './anatomy'
 import type { LowerFold } from './anatomy/fold'
-import { BODY_LEVELS, TRANSLUCENT_LEVEL } from './bones'
+import { BODY_LEVELS, TRANSLUCENT_LEVEL, XRAY_LEVEL } from './bones'
 import { HAIR_STYLES, hairGeometry } from './hair'
 import { createHairGravity } from './hair-gravity'
 import type { HairGravity, HairHang } from './hair-gravity'
@@ -29,6 +29,10 @@ import { lowerTrunk, midlineHeldAt } from './pelvis'
 import { createBlinker } from './blink'
 import { createMannequinShot } from './shot-ray'
 import type { MannequinShot } from './shot-ray'
+import { createMannequinFractures } from './fractures'
+import type { MannequinFractures } from './fractures'
+import { createMannequinOrgans } from './organ-shots'
+import type { MannequinOrgans } from './organ-shots'
 import { createBulletHoles } from './wounds-shader'
 import type { MannequinBulletHoles } from './wounds-shader'
 
@@ -83,6 +87,10 @@ export type Mannequin = {
   readonly shot: MannequinShot
   /** Bullet holes drawn by the shader on the skin, at the anchors `shot` gives; nothing is patched until the first one (wounds-shader.ts). */
   readonly holes: MannequinBulletHoles
+  /** The bones of the limbs a bullet breaks, and the open fractures drawn on them (fractures.ts). */
+  readonly fractures: MannequinFractures
+  /** The organs a round goes through, once they are `ready` (organ-shots.ts). */
+  readonly organs: MannequinOrgans
   dispose(): void
 }
 
@@ -1370,13 +1378,16 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const skinMaterials = [kit.material('body'), kit.material('lid')]
   if (areolaMaterial) skinMaterials.push(areolaMaterial)
   let level = 'skin'
+  // made with the shot, below, while the body still stands at rest
+  let fractures: MannequinFractures | null = null
   const setLevel = (id: string, layers?: { readonly muscles?: boolean; readonly intimateParts?: boolean }): void => {
-    const found = id === TRANSLUCENT_LEVEL.id ? TRANSLUCENT_LEVEL : BODY_LEVELS.find((entry) => entry.id === id)
+    const found = id === XRAY_LEVEL.id ? XRAY_LEVEL : id === TRANSLUCENT_LEVEL.id ? TRANSLUCENT_LEVEL : BODY_LEVELS.find((entry) => entry.id === id)
     if (!found) throw new Error(`unknown body level "${id}"`)
     // the muscles over the organs on request (the organ level's toggle)
     const next = layers?.muscles === undefined ? found : { ...found, muscles: layers.muscles }
     level = id
     anatomy.show(next)
+    fractures?.setVisible(next.skin > 0)
     if (layers?.intimateParts !== undefined && layers.intimateParts !== intimateParts) {
       intimateParts = layers.intimateParts
       if (adultFemale && lower) {
@@ -2503,8 +2514,23 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   skinAtRest.skin = restSkinOf(root)
   const shot = createMannequinShot(THREE, root, nodes)
   const holes = createBulletHoles(THREE, shot.restPieces)
+  fractures = createMannequinFractures(THREE, root, nodes)
+  const organs = createMannequinOrgans(THREE, skeleton, root, nodes)
   // found by the warm-up of any host that draws the body: the bullet holes' programs are linked at load, not at the first shot
-  root.userData[WARM_UP_PROBES_KEY] = holes.warmUpProbes
+  root.userData[WARM_UP_PROBES_KEY] = () => {
+    const probes = holes.warmUpProbes()
+    if (!probes) return null
+    const bone = fractures.probe()
+    const group = probes.group as THREE_NS.Group
+    group.add(bone)
+    return {
+      group,
+      dispose: () => {
+        bone.geometry.dispose()
+        probes.dispose()
+      },
+    }
+  }
   const made: Mannequin = {
     root,
     nodes,
@@ -2512,6 +2538,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     footWidth,
     shot,
     holes,
+    fractures,
+    organs,
     get hairAnchors() {
       return anchors
     },
@@ -2560,6 +2588,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     setBreath: (depth) => anatomy.setBreath(depth),
     dispose() {
       anatomy.dispose()
+      fractures?.dispose()
       root.parent?.remove(root)
       if (areolaMaterial && !areolaMaterial.map) {
         areolaMap?.dispose()

@@ -7,6 +7,8 @@ import { buildBreakAction } from './break-action'
 import { buildBreakLauncher } from './break-launcher'
 import { deriveFrames } from './attachments/mount-frames'
 import { buildBullpup } from './bullpup'
+import { coatOf, finishesOf } from './finishes'
+import type { WeaponFinish } from './finishes'
 import { modelKit } from './kit'
 import type { ModelKit } from './kit'
 import { buildLauncher } from './launcher'
@@ -104,11 +106,8 @@ const fitLength = (kit: ModelKit, inner: THREE_NS.Group, lengthMetres: number): 
 
 export const hasWeaponModel = (id: string): boolean => id in MODEL_ENTRIES || id in ARCHETYPE_MODELS
 
-/** `blued`: black steel; `stainless`: bare steel with black controls. */
-export type WeaponFinish = 'blued' | 'stainless'
-/** The guns the SDK draws in both finishes. */
-const TWO_FINISHES: ReadonlySet<string> = new Set(['beretta_92fs'])
-export const finishesOf = (id: string): readonly WeaponFinish[] => (TWO_FINISHES.has(id) ? ['blued', 'stainless'] : [])
+export { finishesOf }
+export type { WeaponFinish }
 
 /** `worn: 'separate'` leaves the pack a body wears (the tanks of a flamethrower) out of the model, for the hands to hold the gun alone; the default hangs it on the gun. */
 export interface BuildWeaponModelOptions {
@@ -124,7 +123,8 @@ export function buildWeaponModelById(THREE: typeof THREE_NS, id: string, options
   const kit = modelKit(THREE)
   const modelOptions: ModelOptions = { L: entry.length, B: entry.barrel, cal: entry.caliber, ...entry.options }
   if (id in ARCHETYPE_MODELS) delete modelOptions.chambers // a generic weapon holds the default six, not the brand's capacity
-  if (options.finish === 'stainless' && TWO_FINISHES.has(id)) modelOptions.stain = 1
+  const coat = options.finish && coatOf(id, options.finish)
+  if (coat) modelOptions.coat = coat
   if (options.worn === 'separate') modelOptions.separateWorn = true
   const built = BUILDERS[entry.builder](kit, modelOptions)
   nameParts(built.parts)

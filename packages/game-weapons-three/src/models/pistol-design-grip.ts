@@ -15,7 +15,7 @@ export function buildDesignGrip(kit: ModelKit, group: THREE.Group, parts: ModelP
   const grip = kit.pivot(group, centerX, centerY, 0)
   grip.rotation.z = angle
   parts.grip = grip
-  const stipple = design.frameFinish === 'tan' ? M.worn : M.dark
+  const stipple = frameMaterial === M.tan ? M.worn : M.dark
   kit.roundness = 0.25
   box(grip, depth, length, width, frameMaterial, 0, 0, 0)
   kit.roundness = null

@@ -86,6 +86,8 @@ describe('mannequin bullet holes', () => {
     expect(wounded(mannequin)).toHaveLength(0)
     for (const mesh of meshesOf(mannequin)) for (const material of materialsOf(mesh)) expect(material.customProgramCacheKey()).not.toContain('bullet-holes')
     for (const probe of probed.values()) {
+      // the broken bone's own material, which no hole is drawn on
+      if (probe.name === 'fracture') continue
       expect(compile(probe.material as THREE.Material).vertexShader).toContain('vWoundRest = woundRest;')
     }
     mannequin.holes.addShot({ hit: fire(mannequin), calibre: CALIBRE })

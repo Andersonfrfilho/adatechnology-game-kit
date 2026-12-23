@@ -7,7 +7,7 @@ export interface PistolStyle {
   ga: number
   /** Width of the grip over its panels, metres: under the pistol's overall width, which its levers or slide stop give. */
   gw: number
-  grip: 'finger' | 'panel' | 'wood' | 'rubber' | 'star' | 'chunky'
+  grip: 'finger' | 'panel' | 'wood' | 'rubber' | 'star'
   guard: GuardShape
   rail?: number
   sight: IronSightLook
@@ -26,7 +26,6 @@ export interface PistolStyle {
   slideStop?: number
   flush?: number
   lanyard?: number
-  slope?: number
   tri?: number
 }
 
@@ -40,7 +39,6 @@ export const STYLES: Record<string, PistolStyle> = {
   cz: { rf: 0.32, ga: -0.3, gw: 0.033, grip: 'rubber', guard: 'round', hammer: 'spur', sight: 'dots', port: 0.15, inset: 1, safety: 'thumb', frame: 'metal' },
   m1911: { rf: 0.24, ga: -0.2, gw: 0.032, grip: 'wood', guard: 'round', hammer: 'ring', sight: 'plain', port: 0.12, bushing: 1, beaver: 1, safety: 'thumb', slideStop: 1, frame: 'metal' },
   makarov: { rf: 0.48, ga: -0.24, gw: 0.029, grip: 'star', guard: 'round', hammer: 'ring', sight: 'plain', port: 0.14, flush: 1, safety: 'slide', lanyard: 1, frame: 'metal' },
-  fiveseven: { rf: 0.2, ga: -0.4, gw: 0.032, grip: 'chunky', guard: 'square', rail: 1, sight: 'dots', port: 0.18, slope: 1, frame: 'poly' },
   deagle: { rf: 0.08, ga: -0.28, gw: 0.034, grip: 'rubber', guard: 'round', hammer: 'big', sight: 'plain', port: 0.16, tri: 1, safety: 'slide', frame: 'metal' },
 }
 
