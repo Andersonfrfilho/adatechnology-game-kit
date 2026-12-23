@@ -82,7 +82,7 @@ describe('a punch on its way when the player falls', () => {
     // too near: it is thrown short
     expect(me.strikeRoom).toBeLessThan(1)
     expect(reached).toBe(0)
-    me.setDown(() => ({ animation: lie, t: 0 }))
+    me.setDown(() => ({ animation: lie, t: 0, lids: 0 }))
     frames(60)
     expect(reached).toBe(1)
     expect(me.strikeRoom).toBe(1)
