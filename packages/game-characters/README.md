@@ -78,7 +78,7 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   at the chest or higher leaves the pose's own bytes (`stoopDepthOf`). It does not move the striking limb: the limb's own aiming runs after it, with `stoop.contact` as its point at the contact.
   The plan says what the body cannot do by itself, before the blow: `shortBy` (metres to step in), `nearBy` (metres to step back: a low target nearer than the front foot is struck through the body's own
   leg), `turnBy` (degrees to turn to it), `fits` (false: the legs, or a big belly, ended the stoop sooner; it may still reach). What the hand's own turn cannot do (a hook or an uppercut to the side) is
-  the answer of `arm.aim`. For a body on the floor throw the rear fist: a jab gets there with the back bent and a few centimetres short on a tall body.
+  the answer of `arm.aim`. For a body on the floor throw the rear fist: a jab gets there with the back bent and a centimetre or two short on a tall body.
   A blade is not there yet: the stoop takes its tip as the point and goes down for it, but `createStrikeArm` aims the middle knuckle, so the tip misses by its own length off the fist's line; it needs an
   arm aiming by `ReachPoint`.
 

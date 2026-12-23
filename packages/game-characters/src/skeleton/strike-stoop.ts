@@ -51,7 +51,7 @@ const REACH_SHARE = 0.94
 const AHEAD = 0.16
 /** A low target is struck at least this far past the ball of the foot in front, metres. */
 const PAST_FOOT = 0.15
-/** ... from this depth on (the thigh, not the hip). */
+/** The depth of the stoop from which a target counts as low for that: from the thigh down. */
 const PAST_FOOT_DEPTH = 0.4
 /** How far the weight goes toward a target out of reach, and back from one too near, metres at a hip height of 1 m. */
 const WEIGHT_FORWARD = 0.09
