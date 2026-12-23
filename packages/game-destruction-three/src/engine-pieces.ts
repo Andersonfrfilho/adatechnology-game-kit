@@ -2094,6 +2094,8 @@ export class EnginePieces {
     // the tilt it kept while asleep says nothing of the new fall, and what it stands on is judged now: the budget put a board back to sleep in the frame its step went
     if (link.sleeping && !b.sleeping) {
       b.steady = undefined
+      // nor do the points it lay on: put to sleep by the engine next, it answered to those of another pose, was found hanging and woke the pile for good
+      b.restPoints = undefined
       if (b.onGround && !b.round) this.topple(b, 0)
     }
     // the sweep judges the engine's own move; the net under the ground comes after it, so nothing the sweep does (a face that turns it back) leaves it under the ground

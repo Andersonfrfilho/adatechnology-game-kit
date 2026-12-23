@@ -4,6 +4,7 @@ import { FIXED_LAYERS, LAYER_PAIRS, LAYERS } from '@adatechnology/game-physics'
 import type { BodyId, Layer, QueryFilter, Quat, RayHit, ShapeDesc, Vec3 } from '@adatechnology/game-physics'
 
 import { layerOf } from './constants'
+import type { BodyEntry } from './entries'
 import { shapeKey } from './ragdoll-cache'
 import type { JoltWorldHost } from './world-host'
 
@@ -287,6 +288,29 @@ export const sphereCastAll = (w: JoltWorldHost, c: Cast & { readonly radius: num
   }
   out.sort(byDistance)
   return out.length
+}
+
+const FIXED_ONLY: QueryFilter = { layers: FIXED_LAYERS }
+
+/** Casts a body's own shape from `lift` over where it stands by (dx, dy, dz) against what stands fixed, each hit handed to `onHit`. */
+export const castAgainstFixed = (w: JoltWorldHost, e: BodyEntry, lift: number, dx: number, dy: number, dz: number, onHit: (hit: JoltNS.ShapeCastResult) => void): void => {
+  const J = w.J
+  w.v1.Set(dx, dy, dz)
+  w.v2.Set(1, 1, 1)
+  const from = e.body.GetCenterOfMassTransform()
+  const centre = e.body.GetCenterOfMassPosition()
+  w.r1.Set(centre.GetX(), centre.GetY() + lift, centre.GetZ())
+  from.SetTranslation(w.r1)
+  const cast = new J.RShapeCast(e.body.GetShape(), w.v2, from, w.v1)
+  w.castCollector.Reset()
+  w.r1.Set(0, 0, 0)
+  w.onCast = onHit
+  try {
+    w.system.GetNarrowPhaseQuery().CastShape(cast, w.castSettings, w.r1, w.castCollector, w.bpFilter, filterFor(w, FIXED_ONLY), w.bodyFilter, w.shapeFilter)
+  } finally {
+    w.onCast = NO_HIT
+    J.destroy(cast)
+  }
 }
 
 const byDistance = (a: RayHit, b: RayHit): number => a.distance - b.distance

@@ -82,6 +82,7 @@ const copyAsMutable = (w: JoltWorldHost, e: BodyEntry, shape: JoltNS.Shape): voi
   J.destroy(settings)
   // the same children in the same places: the centre of mass and the kit's mass stay
   w.bi.SetShape(e.id, copy, false, J.EActivation_DontActivate)
+  e.turn = undefined
   copy.Release()
 }
 
@@ -116,6 +117,7 @@ export const setChildShape = (w: JoltWorldHost, id: BodyId, child: number, shape
   w.bi.SetPositionAndRotation(e.id, e.body.GetPosition(), e.body.GetRotation(), J.EActivation_DontActivate)
   // and what `NotifyShapeChanged` also did: Jolt reuses a pair's cached contacts while neither body moved, and a child that went (or changed) still held up what lay on it
   w.bi.InvalidateContactCache(e.id)
+  e.turn = undefined
 }
 
 /** Adds one child to a compound body (see `PhysicsWorld.addChildShape`); its handle is the next the body gives. */
@@ -137,6 +139,7 @@ export const addChildShape = (w: JoltWorldHost, id: BodyId, shape: ShapeDesc, po
   // as `setChildShape`: putting the body where it is brings its bounds and the broadphase up to date
   w.bi.SetPositionAndRotation(e.id, e.body.GetPosition(), e.body.GetRotation(), J.EActivation_DontActivate)
   w.bi.InvalidateContactCache(e.id)
+  e.turn = undefined
   return handle
 }
 
@@ -163,6 +166,7 @@ export const moveCentreOfMass = (w: JoltWorldHost, e: BodyEntry, centre: Vec3): 
   const spin = body.GetAngularVelocity()
   const start = { velocity: [velocity.GetX(), velocity.GetY(), velocity.GetZ()] as Vec3, spin: [spin.GetX(), spin.GetY(), spin.GetZ()] as Vec3 }
   w.bi.SetShape(e.id, wrapper, false, J.EActivation_DontActivate)
+  e.turn = undefined
   wrapper.Release()
   // Jolt moves the body's position (its centre of mass) by R (new - old) itself, so the shape's origin stays; the speed of that point is what is left to carry over
   w.v2.Set(centre[0] - oldCentre[0], centre[1] - oldCentre[1], centre[2] - oldCentre[2])
