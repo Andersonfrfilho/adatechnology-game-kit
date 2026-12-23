@@ -1,0 +1,144 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+
+/**
+ * The player's body going down for a punch aimed at the hips or a leg (owner, 2026-12-22: "eu mirei em baixo e não abaixamos para acertar lá"): `pure.createStrikeStoop` with a fist, the turn of the body to a
+ * target beside it (the legs only bend that deep for what is in front) and the time the way down takes.
+ */
+
+/** A target this far to a side of the body's front is struck without turning to it, degrees: the shoulders do it. */
+const FACED = 12
+/** The share of the way to the contact the turn takes, and the seconds it takes to turn back. */
+const TURN_SHARE = 0.6
+const TURN_BACK = 0.35
+/** Lower than this there is nothing left of the stoop. */
+const UPRIGHT = 1e-4
+
+const smoothstep = (x: number): number => x * x * (3 - 2 * x)
+
+/** What a fist needs of its clip here (`FistOf`): its hand and its shoulder at the contact, the body's frame. */
+type Fist = { readonly hand: 'L' | 'R'; readonly shoulder: ArrayLike<number> }
+
+/** The seconds to the contact of a punch whose clip gets there in `contactIn`, thrown at `height` (metres over the floor): the body does not go down faster than it can (`pure.stoopSecondsOf`). */
+export const stoopedContactOf = (skeleton: pure.Skeleton, fist: Fist, height: number, contactIn: number): number =>
+  Math.max(contactIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(height, fist.shoulder[1]!)).down)
+
+export type FistStoop = {
+  /** Whether the body gets the fist to `target` (the body's frame, turned to it) by going down: how far it stops from it, metres; Infinity when the legs do not go there. */
+  shortOf(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>): number
+  /** A punch begins at `target` (the body's frame as the room has it turned), `contactIn` seconds of its clip from its contact and `recoverIn` from there to its end. */
+  begin(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number): void
+  /** The punch was cut short, or the next one stands: the body comes up from where it is. */
+  release(): void
+  /** The body fell or left the floor: nothing of the stoop is left. */
+  drop(): void
+  /** Advances the turn; the radians the body is turned from the room's yaw now. */
+  turn(dt: number): number
+  /** The radians it is turned from the room's yaw now. */
+  readonly turned: number
+  /** Lays the body going down on `pose`, `target` as it is now (null: the punch is over); the knuckles' place at the contact (`StrikeStoop.contact`). */
+  lay(pose: Float64Array, stand: boolean | 'airborne', target: ArrayLike<number> | null, dt: number): Float64Array
+  /** How fast the punch's clip runs until its contact (1 its own time): it waits for the body. */
+  readonly rate: number
+  /** The body is down, going down or coming up. */
+  readonly active: boolean
+  readonly depth: number
+}
+
+export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
+  const made = pure.createStrikeStoop(skeleton)
+  let trial: pure.StrikeStoop | null = null
+  const points: Partial<Record<'L' | 'R', pure.interaction.ReachPoint>> = {}
+  const pointOf = (hand: 'L' | 'R'): pure.interaction.ReachPoint => {
+    const j = skeleton.index.get(`middleMCP${hand}`)! * 3
+    const r = skeleton.reference
+    return (points[hand] ??= { joint: `middleMCP${hand}`, at: [r[j]!, r[j + 1]!, r[j + 2]!] })
+  }
+  const faced = new Float64Array(3)
+  /** The turn that leaves `target` in front, radians (positive to the left, as the root's yaw), and `target` in the frame turned by it, into `faced`. */
+  const faceOf = (target: ArrayLike<number>): number => {
+    const beside = Math.atan2(target[0]!, target[2]!)
+    const free = (FACED * Math.PI) / 180
+    const angle = Math.sign(beside) * Math.max(0, Math.abs(beside) - free)
+    const c = Math.cos(angle), s = Math.sin(angle)
+    faced[0] = target[0]! * c - target[2]! * s
+    faced[1] = target[1]!
+    faced[2] = target[0]! * s + target[2]! * c
+    return angle
+  }
+  let rate = 1
+  let active = false
+  let turnFrom = 0, turnTo = 0, turnNow = 0, turnT = 1, turnSeconds = TURN_BACK, turnBackIn = 0
+  const turnToward = (angle: number, seconds: number): void => {
+    turnFrom = turnNow
+    turnTo = angle
+    turnT = 0
+    turnSeconds = Math.max(1e-3, seconds)
+  }
+  const release = (): void => {
+    made.release()
+    rate = 1
+    turnBackIn = 0
+    if (turnTo !== 0) turnToward(0, TURN_BACK)
+  }
+
+  return {
+    shortOf(fist, contactPose, target) {
+      trial ??= pure.createStrikeStoop(skeleton)
+      faceOf(target)
+      const plan = trial.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: 1, recoverIn: 1 })
+      trial.release()
+      trial.step(10)
+      return plan.fits ? plan.shortBy : Infinity
+    },
+    begin(fist, contactPose, target, contactIn, recoverIn) {
+      const seconds = stoopedContactOf(skeleton, fist, target[1]!, contactIn)
+      const angle = faceOf(target)
+      const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: seconds, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up) })
+      active = depth > 0
+      rate = contactIn / seconds
+      turnToward(angle, seconds * TURN_SHARE)
+      turnBackIn = seconds
+    },
+    release,
+    drop() {
+      made.release()
+      made.step(10)
+      active = false
+      rate = 1
+      turnFrom = turnTo = turnNow = turnBackIn = 0
+      turnT = 1
+    },
+    turn(dt) {
+      if (turnBackIn > 0 && (turnBackIn -= dt) <= 0) turnToward(0, TURN_BACK)
+      turnT = Math.min(1, turnT + dt / turnSeconds)
+      return (turnNow = turnFrom + (turnTo - turnFrom) * smoothstep(turnT))
+    },
+    lay(pose, stand, target, dt) {
+      if (target) {
+        // where it will be once the turn is made: the plan is for the body facing it
+        const left = turnTo - turnNow
+        const c = Math.cos(left), s = Math.sin(left)
+        faced[0] = target[0]! * c - target[2]! * s
+        faced[1] = target[1]!
+        faced[2] = target[0]! * s + target[2]! * c
+        made.retarget(faced)
+      }
+      made.step(dt)
+      const laid = made.apply(pose, stand)
+      if (!laid && !target && made.depth < UPRIGHT) active = false
+      return made.contact
+    },
+    get turned() {
+      return turnNow
+    },
+    get rate() {
+      return rate
+    },
+    get active() {
+      return active
+    },
+    get depth() {
+      return made.depth
+    },
+  }
+}
