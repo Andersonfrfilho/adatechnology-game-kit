@@ -1038,10 +1038,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The player as a solid the bodies about keep out of, where it is drawn now. */
   const playerSolid = (me: MannequinAvatar): pure.ClearanceBody =>
     (PLAYER_SOLID[0] = solidOf((PLAYER_SOLID[0] ??= { skeleton: me.skeleton, posed: me.drawn, x: 0, y: 0, z: 0, yaw: 0, arms: false }), me.skeleton, me.drawn, me.root.position.x, me.root.position.y, me.root.position.z, me.root.rotation.y, false))
-  /** A body folding over a blow keeps its head off the player's, over all it plays (not while it strikes: its fist is aimed from where it stands). */
-  const giveHeadRoom = (other: Other, npc: Npc, dt: number): void => {
-    const near = avatar && !playerDown && distanceOf(other) < ARMS_NEAR ? playerSolid(avatar) : null
-    npc.headRoom.lay(other.shown, other.place, near, !npc.attack && (npc.hurt !== null || npc.kicked !== null || other.blows.playing > 0), dt)
+  /** A body folding over a blow keeps its head off the player's, over all it plays (not while it strikes: its fist is aimed from where it stands). `own` false (a staged action has it): the hips come home. */
+  const giveHeadRoom = (other: Other, npc: Npc, dt: number, own: boolean): void => {
+    const near = own && avatar && !playerDown && distanceOf(other) < ARMS_NEAR ? playerSolid(avatar) : null
+    npc.headRoom.lay(other.shown, other.place, near, own && !npc.attack && (npc.hurt !== null || npc.kicked !== null || other.blows.playing > 0), dt)
   }
   /** Poses a body from its `pose` (or the rest pose breathing when `pose` was left at rest), at its place; `layered` lays the body's own layers over it (`layerNpc`). */
   const poseOther = (other: Other, lids: number, layered = false, dt = 0): void => {
@@ -1060,7 +1060,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (layered && other.npc) layerNpc(other, other.npc, dt)
     else other.blows.lay(other.shown)
     other.carry.lay(other.shown, dt)
-    if (layered && other.npc) giveHeadRoom(other, other.npc, dt)
+    if (other.npc) giveHeadRoom(other, other.npc, dt, layered)
     pure.poseSkeleton(other.skeleton, other.shown, other.posed)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
@@ -2685,7 +2685,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts, casting: (id) => others.find((other) => other.body.id === id)?.npc?.casting ?? castingOf(id), blows })
     for (const other of fighters) reactions.delete(other)
-    made.start([fighters[0]!, fighters[1]!].map((other) => ({ body: other.body, skeleton: other.skeleton, mannequin: other.mannequin, place: other.place, rest: other.rest })) as [BoutBody, BoutBody], centre)
+    made.start([fighters[0]!, fighters[1]!].map((other) => ({ body: other.body, skeleton: other.skeleton, mannequin: other.mannequin, place: other.place, rest: other.rest, settle: (pose: Float64Array, dt: number) => void other.npc?.headRoom.lay(pose, other.place, null, false, dt) })) as [BoutBody, BoutBody], centre)
     bout = made
     boutBodies = fighters
   }
