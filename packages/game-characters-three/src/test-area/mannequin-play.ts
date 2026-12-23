@@ -1863,7 +1863,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       return
     }
     other.place = again.place
-    npc.down = again.down
+    const { plan } = again.down
+    // (on its front it went down by the shove's fall: knocked out it lies as long as by its own)
+    npc.down = cause === 'knockout' ? { ...again.down, plan: { ...plan, lie: pure.KNOCKOUT_LIE, request: { ...plan.request, cause } } } : again.down
     // what was left of the last reaction is in the pose it goes down from
     npc.groundKicked = null
     poseDown(other, npc, npc.down, 0)

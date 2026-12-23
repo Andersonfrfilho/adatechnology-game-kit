@@ -76,21 +76,19 @@ const open = async (id: string) => {
   /** `blow` thrown, by its own key. */
   const throwIt = (blow: Blow): boolean => (blow === 'shove' ? play.shove() : blow === 'front' || blow === 'sweep' ? play.kick(blow) : play.act(blow) as boolean)
   /** What `blow` moves in a frame of a body that stands: what the same reaction may do to one nearly up. */
-  const onItsFeet = (blow: Blow) => {
+  const struckStanding = (blow: Blow) => {
     standAt(id, blow === 'front' ? 0.9 : AWAY, bench.placeOf(id, 'chest'))
     frames(2)
     play.setKickRoll(() => 0.99)
     expect(throwIt(blow)).toBe(true)
     const most = watch(100)
-    // and as it steps back from someone too near, with either leg
-    for (const near of [0.45, 0.4]) {
-      standAt(id, near, bench.placeOf(id, 'chest'))
-      const back = watch(90)
-      if (back.most > most.most) Object.assign(most, { most: back.most, joint: `${back.joint} stepping back` })
-      most.hips = Math.max(most.hips, back.hips)
-    }
     toStanding()
     return most
+  }
+  /** Twice: it steps back with one leg, then with the other. */
+  const onItsFeet = (blow: Blow) => {
+    const [a, b] = [struckStanding(blow), struckStanding(blow)] as const
+    return { ...(a.most > b.most ? a : b), hips: Math.max(a.hips, b.hips) }
   }
   const facing = (): void => {
     const { x, z } = bodyOf(id)
@@ -121,15 +119,15 @@ const open = async (id: string) => {
   }
   /** The last fall as a body on its feet takes it (its motion alone, to the lie): what its joints and hips do in a frame. */
   const sameStanding = () => {
-    const motion = pure.fallMotionOf(skeleton, down!, undefined, true, 0.5)
     const animation = pure.ground.groundAnimationsOf(skeleton).find((clip) => clip.id === down!.down)!
     const pose = pure.createPose(skeleton)
     const posed = pure.createPosedSkeleton(skeleton)
     const at = names.map((name) => skeleton.index.get(name)!)
     const hips = at[names.indexOf('pelvis')]! * 3
     const worst = { most: 0, joint: '', hips: 0 }
-    let last: Snap | null = null
-    for (let t = 0; t < motion.settle; t += 1 / 60) {
+    // its share of chance as `fall-pops.test.ts` takes it
+    const motions = [0.1, 0.5, 0.9].map((seed) => pure.fallMotionOf(skeleton, down!, undefined, true, seed))
+    for (const motion of motions) for (let t = 0, last: Snap | null = null; t < motion.settle; t += 1 / 60) {
       const clip = motion.sample(t, pose)
       pure.poseSkeleton(skeleton, pose, posed, false)
       pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, animation, clip, posed)
@@ -219,4 +217,30 @@ it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(BLOWS) 
     expect(phase()).toBeNull()
   }
   expect(wrong).toEqual([])
+}, 600000)
+
+it('knocked out in the middle of getting up, it goes back down and stays there', async () => {
+  const { play, room, frames, node, phase, felled, duration, throwIt } = await open('elder_m')
+  await felled('sweep')
+  frames(900, () => phase() === 'rise')
+  frames(Math.round(duration() * MOMENTS.middle * 60))
+  play.fightVitals('player')!.reset()
+  const vitals = play.fightVitals('elder_m')!
+  vitals.state.health = 1
+  const at = node('thoracic')
+  const [px, , pz] = room.playerPosition
+  const from = new THREE.Vector3(px - at.x, 0, pz - at.z).setLength(AWAY).add(at)
+  room.look([from.x, EYE, from.z], [at.x, at.y, at.z])
+  frames(1)
+  expect(throwIt('jab')).toBe(true)
+  frames(120, () => phase() !== 'rise')
+  expect(phase()).toBe('fall')
+  expect(vitals.state.knockedOut).toBe(true)
+  let least = Infinity
+  frames(60)
+  for (let i = 0; i < 60; i++) {
+    frames(1)
+    least = Math.min(least, phase() === 'lie' ? 1 : 0)
+  }
+  expect(least).toBe(1)
 }, 600000)
