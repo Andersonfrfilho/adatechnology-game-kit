@@ -66,6 +66,9 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   mean of what other interactions ask (`MeanDistance`), and `skeleton.interaction.stagedInteractionOf(interaction, skeletons, keys)` places the bodies and compiles the keys.
   Lane `build`, `keep-waiting`; the same bytes as on the main thread (`tests/skeleton-worker-kinds.test.ts`, `checkTaskKind`).
 - `skeleton.jointReachKind` (`characters.joint-reach`, lane `build`, `keep-waiting`, same entries) reads how far a body's joints go from its axis over every animation (`jointReachOf`, 2 to 3 s a body); `provisionalReachOf(skeleton)` covers it by stature, without reading any animation, until the answer comes (the mannequin area's row spacing).
+- What any blow does to the body it touches (`skeleton/blow-reaction.ts`): `skeleton.blowReactionOf({ region, force, away, push, guard, mass })` turns it into the push of the head, the trunk, the guard's arm
+  and the weight (numbers in `BLOW_REACTION_RULES`); `skeleton.createBlowReactionLayer(skeleton)` lays the blows playing over any pose, the feet planted, and `skeleton.createPoseCarry(skeleton)` keeps the
+  body from jumping when a blow changes what it plays.
 - Blows to the body (`skeleton/body-blows.ts`): `skeleton.guardLevelOf(pitchDeg)` and `skeleton.blowHeightOf(pitchDeg)` (looking down past `LOW_LOOK` degrees, the guard and the
   punches go low); `skeleton.guardCoversBlow(level, height)` (the high guard covers the face, the low one the trunk); `skeleton.blowHeightFor(read)` (a high guard that stopped
   `HIGH_GUARD_TESTS` face blow, or `FACE_BLOCKS_TO_GO_LOW` face blows blocked in a row, send a fighter to the body), `skeleton.bodyLeadOf(reaching, last)` (it takes turns between the stomach and the ribs) and
