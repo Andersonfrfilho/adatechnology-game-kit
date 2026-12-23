@@ -13,7 +13,8 @@ Marcar [x] só com medida E print olhado.
 - [x] A8 Trava sem animação com as duas mãos (conferir uma pistola com duas mãos E uma em cada mão)
 - [x] A9 Pegada por baixo: mão aberta; fechar os dedos em volta, como nas fotos de referência
 - [x] A10 Acessórios difíceis de achar no painel
-- [ ] A11 22 fps na tela cheia do dono (piso 30)
+- [x] A11 22 fps na tela cheia do dono (piso 30): o catálogo da direita criava 251 camadas do navegador; agora 16. Atirando em 2560×1553 na placa integrada: 2 → 49 fps; pior cena 32 (3ª pessoa andando)
+- [ ] A14 Engasgo isolado de 374 ms andando em 3ª pessoa (visto uma vez na medição do A11)
 - [x] A12 Pergunta: o que é o X vermelho (respondida)
 - [x] A13 Boca do cano tapada na Desert Eagle (e em outras 23 de 26 armas curtas): furo de verdade, no diâmetro do calibre; silenciador de pistola também
 

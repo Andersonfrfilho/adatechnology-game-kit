@@ -57,7 +57,7 @@ export const TOOL_MENU_CSS = `
 .tr-wmenu-sec h4{margin:8px 0 4px;font-size:11px;color:#9aa3b2;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
 .tr-wmenu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:4px}
 .tr-wmenu-grid .tr-btn{display:flex;flex-direction:column;gap:3px;min-width:0;text-align:left}
-.tr-wmenu-grid .tr-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tr-wmenu-grid .tr-btn span{overflow:clip;text-overflow:ellipsis;white-space:nowrap}
 .tr-wmenu-grid .tr-thumb{height:22px}
 .tr-menu-btn{margin-left:6px;max-width:none}
 `
