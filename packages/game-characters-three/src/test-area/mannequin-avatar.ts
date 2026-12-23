@@ -425,6 +425,8 @@ export const pitchShare = (flexion: number, at: { readonly neck: number; readonl
 
 /** The share of the thoracic bow of a look down the shoulders take back, so the arms go on hanging down instead of swinging back with the bowed trunk. */
 const ARM_HANG_KEPT = 0.85
+/** How much more open than in the low guard the elbow of the free hand is under a trunk leaning into a low punch, degrees: the forearm hangs ahead of the body instead of coming up to the face with the lean. */
+const STOOP_ELBOW = 55
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
 /** Seconds a body down that takes its pelvis over its place (`pin`) after a clip that carried it (a fall's travel) eases it there: at once, the pelvis jumped the travel in one frame (24 cm, a sweep). */
 const PIN_EASE = 0.5
@@ -585,6 +587,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** The body going down for a punch at the hips or a leg: made at the first one. */
   let stoop: FistStoop | null = null
   const stoopOf = (): FistStoop => (stoop ??= createFistStoop(skeleton))
+  /** The arm of the guard's rear hand, held low while the body is down (`layStoopGuard`): its places in the pose, by side, and how much of the low guard shows. */
+  const armSlotsOf = (side: pure.Side): readonly number[] => ['clavicle', 'shoulder', 'elbow', 'forearm', 'wrist'].flatMap((base) => {
+    const j = skeleton.index.get(`${base}${side}`)!
+    return Array.from({ length: skeleton.slotCount[j]! }, (_, k) => skeleton.slot[j]! + k)
+  })
+  const guardArms = { L: armSlotsOf('L'), R: armSlotsOf('R') } as const
+  const elbowBends = { L: pure.poseSlot(skeleton, 'elbowL', 'flexion'), R: pure.poseSlot(skeleton, 'elbowR', 'flexion') } as const
+  let stoopGuard = 0
   const aimPoint = new Float64Array(3)
   const aimLocal = new Float64Array(3)
   /** Where the room put the feet last frame, and whether the body went backwards (the gait then plays backwards: the clips walk forward). */
@@ -904,6 +914,24 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     else lack.left = 0
     stride.step(dt, contactIn, lack.left, lack.way)
   }
+  /**
+   * Down for a punch, in the first person, the rear hand waits low, and the fist it threw comes back there: the head bows over a hand held at the chin, and its fingers came to 2.3 cm of the eye, inside the
+   * camera's near plane (5 cm), cut open across a third of the view (owner, 2026-12-23). The lead hand is held far enough ahead.
+   */
+  const layStoopGuard = (timeline: Fight['timeline'], dt: number): void => {
+    const rear = leadOf() === 'L' ? 'R' : 'L'
+    let wanted = view.mode === 'first' && stoop?.active ? 1 : 0
+    if (timeline && aim?.hand === rear) {
+      const contact = timeline.times.contact - timeline.times.start
+      wanted *= timeline.time <= contact ? 0 : 1 - aimWeightOf(timeline.time, contact, timeline.times.end - timeline.times.start)
+    }
+    stoopGuard += (wanted - stoopGuard) * (1 - Math.exp((-dt * 3) / pure.interaction.duelMoveOf('block')))
+    const w = stoopGuard * fight.weight
+    const low = w > 0.001 ? lowPoseOf() : null
+    if (!low) return
+    for (const k of guardArms[rear]) pose[k] = pose[k]! + (low[k]! - pose[k]!) * w
+    pose[elbowBends[rear]] = pose[elbowBends[rear]]! - STOOP_ELBOW * w
+  }
   const aimLimb = (stand: boolean | 'airborne', dt: number): void => {
     const timeline = fight.timeline
     // the punch's fist with the body down for it: the body goes down first, then the arm is aimed, thrown short and kept out of the bodies on that pose
@@ -921,6 +949,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         stoopedFist = stoop.lay(pose, stand, thrown ? aimLocal : null, dt)
       }
     }
+    if (stoop) layStoopGuard(timeline, dt)
     if (!aim || !timeline || fight.strike !== aim.id || choice.id === 'prone') {
       aimed = null
       // a blow the clip alone throws (nothing to aim at): its hand never goes back behind the plane of the chest either
