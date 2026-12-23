@@ -143,15 +143,16 @@ describe('the step of a punch', () => {
     expect(play.cast('average_f', 'untrained')).toBe(true)
     ready('average_f', 0.7)
     expect(thrown(() => play.act('jab')).hit).toBe(true)
-    frames(30)
-    standAt('average_f', 1.5, placeOf('average_f', 'head'))
+    // its own steps back over
+    frames(90)
+    standAt('average_f', 1.7, placeOf('average_f', 'head'))
     frames(1)
     const air = thrown(() => play.act('punch_right'))
     expect(air.hit).toBe(false)
     expect(air.went).toBeGreaterThan(pure.STRIKE_STEP.max - 0.05)
     frames(30)
     const next = thrown(() => play.act('jab'))
-    console.log(`strike step: gone after from 1.5 m: ${cm(air.went)} in the air, then ${next.hit ? 'hit' : 'missed'}, skin ${cm(next.skin)}, stepped ${cm(next.went)}`)
+    console.log(`strike step: gone after from 1.7 m: ${cm(air.went)} in the air, then ${next.hit ? 'hit' : 'missed'}, skin ${cm(next.skin)}, stepped ${cm(next.went)}`)
     expect(next.hit).toBe(true)
     expect(next.skin).toBeLessThan(ON_SKIN)
   }, 300000)
@@ -195,18 +196,20 @@ describe('the step of the other blows', () => {
 describe('what stops the step', () => {
   it('a body that steps back while the punch comes is followed', () => {
     const { play, bodyOf, frames } = bench
-    expect(play.cast('elder_m', 'defensive')).toBe(true)
-    ready('elder_m', 0.8)
+    // an untrained body takes the punch, and backs away from it a moment after
+    expect(play.cast('average_f', 'untrained')).toBe(true)
+    ready('average_f', 0.8)
     expect(thrown(() => play.act('jab')).hit).toBe(true)
-    // it gives ground half a second after the block
-    frames(20)
-    const from = bodyOf('elder_m')
-    const at = [from.x, from.z] as const
+    const { x, z } = bodyOf('average_f')
+    const gone = (): number => Math.hypot(bodyOf('average_f').x - x, bodyOf('average_f').z - z)
+    frames(180, () => gone() > 0.02)
+    const before = gone()
     const shot = thrown(() => play.act('punch_right'))
-    const gave = Math.hypot(bodyOf('elder_m').x - at[0], bodyOf('elder_m').z - at[1])
-    console.log(`strike step: the body gave ${cm(gave)} during the punch: ${shot.hit ? 'hit' : 'missed'}, stepped ${cm(shot.went)}`)
+    const gave = gone() - before
+    console.log(`strike step: the body gave ${cm(gave)} during the punch: ${shot.hit ? 'hit' : 'missed'}, skin ${cm(shot.skin)}, stepped ${cm(shot.went)}`)
     expect(gave).toBeGreaterThan(0.05)
     expect(shot.hit).toBe(true)
+    expect(shot.skin).toBeLessThan(ON_SKIN)
   }, 300000)
 
   it('the keys go first: S calls the step off; without it the eye goes smoothly', () => {
@@ -236,6 +239,50 @@ describe('what stops the step', () => {
     }
     const now = bench.room.playerPosition
     expect(Math.hypot(body.x - now[0], body.z - now[2])).toBeGreaterThan(far)
+  }, 300000)
+
+  it('another body in front takes the next punch at once, though the last one is still the body gone after', () => {
+    const { play } = bench
+    expect(play.cast('average_f', 'untrained')).toBe(true)
+    expect(play.cast('elder_m', 'untrained')).toBe(true)
+    ready('elder_m', 0.7)
+    ready('average_f', 0.7)
+    expect(thrown(() => play.act('jab')).hit).toBe(true)
+    expect(play.fight.punch?.body).toBe('average_f')
+    bench.frames(20)
+    bench.standAt('elder_m', 1, bench.placeOf('elder_m', 'head'))
+    bench.frames(1)
+    const shot = thrown(() => play.act('punch_right'))
+    console.log(`strike step: turned to another: ${play.fight.punch?.body}, ${shot.hit ? 'hit' : 'missed'}, skin ${cm(shot.skin)}`)
+    expect(play.fight.punch?.body).toBe('elder_m')
+    expect(shot.hit).toBe(true)
+    expect(shot.skin).toBeLessThan(ON_SKIN)
+  }, 300000)
+
+  it('a body that fell is not gone after', async () => {
+    const { play, frames, room, bodyOf } = bench
+    expect(play.cast('average_f', 'untrained')).toBe(true)
+    ready('average_f', 0.7)
+    // worn down first, so that the punch knocks it out: it is on its way down well within the time it would be gone after
+    const vitals = play.fightVitals('average_f')!
+    for (let k = 0; k < 60 && vitals.state.health > 8; k++) vitals.take({ zone: 'thigh', force: 0.5, blocked: false })
+    expect(vitals.state.knockedOut).toBe(false)
+    expect(thrown(() => play.act('jab')).hit).toBe(true)
+    // its fall is compiled off the frame
+    for (let i = 0; i < 90 && play.layersOf('average_f')!.down === null; i++) {
+      frames(1)
+      await new Promise((done) => setTimeout(done, 5))
+    }
+    expect(play.layersOf('average_f')!.down).not.toBeNull()
+    // within what a chased body would be gone after from
+    const me = room.playerPosition, { x, z } = bodyOf('average_f')
+    const far = Math.hypot(me[0] - x, me[2] - z)
+    room.look([x + ((me[0] - x) / far) * 1.4, 1.6, z + ((me[2] - z) / far) * 1.4], [x, 1.4, z])
+    frames(1)
+    const shot = thrown(() => play.act('jab'))
+    console.log(`strike step: at a body on the floor: stepped ${cm(shot.went)}, ${play.fight.punch?.body ?? 'nobody'}, ${play.layersOf('average_f')!.down}`)
+    expect(shot.went).toBeLessThan(0.005)
+    expect(shot.hit).toBe(false)
   }, 300000)
 
   it('nobody in reach: no step, the blow in the air', () => {
