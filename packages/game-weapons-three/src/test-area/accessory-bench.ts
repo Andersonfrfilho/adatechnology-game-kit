@@ -8,11 +8,11 @@ import type { AccessoryText } from './accessory-text'
 /** The places of a weapon the bench offers accessories for, in the order the panel lists them. */
 export const ACCESSORY_MOUNTS: readonly MountKind[] = ['muzzle', 'rail_top', 'rail_left', 'rail_right', 'rail_bottom', 'underbarrel', 'magazine', 'feed', 'sling', 'barrel']
 /** Keys of the accessories. V (the stock) is the room's kick when the weapon has no stock that moves; the others are free in the room. */
-export const ACCESSORY_KEYS = { light: 'KeyL', laser: 'KeyK', stock: 'KeyV', underbarrel: 'KeyU' } as const
+export const ACCESSORY_KEYS = { light: 'KeyL', laser: 'KeyK', dot: 'Period', stock: 'KeyV', underbarrel: 'KeyU' } as const
 const FIT_PREFIX = 'fit_'
 const NONE = 'none'
 export const SUPPORTED_CONTROL_ID = 'supported_stance'
-const ACTION_IDS = { light: 'toggle_light', laser: 'toggle_laser', stock: 'toggle_stock', underbarrel: 'switch_underbarrel' } as const
+const ACTION_IDS = { light: 'toggle_light', laser: 'toggle_laser', dot: 'toggle_dot', stock: 'toggle_stock', underbarrel: 'switch_underbarrel' } as const
 const SECONDARY_BUTTON = 2
 const TEXT_FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 
@@ -118,12 +118,16 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     }
   }
 
-  const hasKind = (kind: 'light' | 'laser'): boolean => (host.tool().attachments ?? []).some((candidate) => arsenal.attachments.get(candidate.id)?.kind === kind)
+  const isKind = (id: string, kind: 'light' | 'laser' | 'dot'): boolean => {
+    const def = arsenal.attachments.get(id)
+    return kind === 'dot' ? def?.optic?.switched === true : def?.kind === kind
+  }
+  const hasKind = (kind: 'light' | 'laser' | 'dot'): boolean => (host.tool().attachments ?? []).some(({ id }) => isKind(id, kind))
   const hasLauncher = (): boolean => (host.tool().attachments ?? []).some((part) => arsenal.attachments.get(part.id)?.launcher !== undefined)
 
-  const toggleKind = (kind: 'light' | 'laser'): void => {
-    const part = (host.tool().attachments ?? []).find((candidate) => arsenal.attachments.get(candidate.id)?.kind === kind)
-    if (!part) host.log(kind === 'light' ? text.noLight : text.noLaser)
+  const toggleKind = (kind: 'light' | 'laser' | 'dot'): void => {
+    const part = (host.tool().attachments ?? []).find(({ id }) => isKind(id, kind))
+    if (!part) host.log(kind === 'light' ? text.noLight : kind === 'laser' ? text.noLaser : text.noDot)
     else host.command?.({ type: 'toggle', attachment: part.id })
   }
 
@@ -144,6 +148,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
   const act = (id: string): boolean => {
     if (id === ACTION_IDS.light) toggleKind('light')
     else if (id === ACTION_IDS.laser) toggleKind('laser')
+    else if (id === ACTION_IDS.dot) toggleKind('dot')
     else if (id === ACTION_IDS.stock) {
       if (!toggleStock()) host.log(text.noStock)
     } else if (id === ACTION_IDS.underbarrel) switchUnderbarrel()
@@ -187,6 +192,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     const handled =
       event.code === ACCESSORY_KEYS.light ? hasKind('light') && act(ACTION_IDS.light)
       : event.code === ACCESSORY_KEYS.laser ? hasKind('laser') && act(ACTION_IDS.laser)
+      : event.code === ACCESSORY_KEYS.dot ? hasKind('dot') && act(ACTION_IDS.dot)
       : event.code === ACCESSORY_KEYS.underbarrel ? hasLauncher() && act(ACTION_IDS.underbarrel)
       : event.code === ACCESSORY_KEYS.stock && toggleStock()
     if (!handled) return

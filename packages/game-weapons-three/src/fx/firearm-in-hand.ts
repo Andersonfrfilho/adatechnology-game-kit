@@ -1,12 +1,17 @@
 import type * as THREE_NS from 'three'
 import type { HandTargets, HoldFrame, ToolHand } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
+import type { AttachmentDef, FittedAttachment, MountKind } from '@adatechnology/game-weapons'
 import { CALIBERS, WEAPONS, handgunOf } from '@adatechnology/game-weapons'
 
 import { buildWeaponModelById } from '../models'
 import type { WeaponFinish, WeaponModel } from '../models'
 import { cartridgeShape } from '../models/cartridge'
+import { fitAttachmentModels } from '../models/attachments/fit'
+import type { AttachmentRig, FitAttachmentOptions } from '../models/attachments/fit'
+import { modelKit } from '../models/kit'
 import { sightLineOf } from '../models/sight-line'
+import { PLACE_OF, PRESS, accessoryHoldsOf } from './sidearm-accessories'
 import { BODY_HOLD, limitSupportSpan, placeOnBody } from './body-hold'
 import { HAND_HOLD, createTargetsScratch, fistRound, handedHold, holdOfModel, targetsInto } from './hand-hold'
 import type { HandAnchor, Hold } from './hand-hold'
@@ -15,10 +20,12 @@ import { COCKED, COCKED_REVOLVER, createSidearmFire } from './sidearm-fire'
 import { hammerHoldsOf } from './sidearm-hammer'
 import { LEVER_OF, createSidearmLevers, isLever, leverPointsOf } from './sidearm-levers'
 import type { LeverName, SidearmLevers } from './sidearm-levers'
-import { createSidearmActions } from './sidearm-actions'
+import { boundsIn } from './carry-gear'
+import type { Fitted } from './carry-gear'
+import { MAGAZINE_IN_HAND, createSidearmActions } from './sidearm-actions'
 import type { Thrown } from './sidearm-slide'
 import type { OnSidearmSound } from './sidearm-sounds'
-import type { SidearmAction, SidearmActions, SidearmCarry, SupportHold } from './sidearm-actions'
+import type { AccessoryWork, SidearmAction, SidearmActions, SidearmCarry, SupportHold } from './sidearm-actions'
 import { VIEW_HOLD, heldOnBody, placeInView, viewKindOf } from './view-hold'
 
 type Three = typeof THREE_NS
@@ -47,6 +54,8 @@ export interface FirearmInHandOptions {
   readonly finish?: WeaponFinish
   /** Called at every sound the hands make with it (`SidearmSound`); the host plays it. */
   readonly sound?: OnSidearmSound
+  /** The accessories it takes (`defs`: those that fit it, for the hands to know how to hold them) and what drawing them needs, asked when the first goes on. */
+  readonly accessories?: { readonly defs: readonly AttachmentDef[]; readonly drawing: () => FitAttachmentOptions | null }
 }
 
 /**
@@ -96,6 +105,10 @@ export interface FirearmInHand {
   lay(state: { readonly safe: boolean; readonly burst: boolean }): void
   readonly safe: boolean
   readonly burst: boolean
+  /** What is on it, as the rule has it (`HostTool.attachments`): drawn at once, unless the hands are at it, and then when they are done. */
+  fitted(parts: readonly FittedAttachment[]): void
+  /** The hands put an accessory on (`fit`), take it off (`remove`) or turn it on or off (`press`, with `on` what it becomes), in `seconds`; false: they cannot now, and `fitted` alone shows it. */
+  accessory(work: { readonly action: 'fit' | 'remove' | 'press'; readonly id: string; readonly mount: string; readonly on?: boolean; readonly seconds?: number }): boolean
   /** How far the other hand has left it, 0..1. */
   readonly single: number
   /** What the hands are doing with it, and whether it is in its holster. */
@@ -124,6 +137,8 @@ export interface FirearmInHand {
   motionOf(name: string): undefined
   /** Places the gun from the shoulders' frames (`body`: the working shoulder's pocket, -z the aim) and returns what the hands are asked for, in the same space. */
   place(body: HoldFrame, other: HoldFrame | null, motion: object | null, share: number): HandTargets
+  /** After the arms are solved: what takes the support hand from where it was asked for to where its arm left it (the body's frame); what it holds goes with it. */
+  follow(left: { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }): void
   dispose(): void
 }
 
@@ -174,7 +189,7 @@ const cartridgeOf = (weapon: string): Pick<Parameters<typeof createSidearmAction
 }
 const HANDGUN_BY_CHEST = { across: -0.02, up: -0.12, ahead: 0.3, pitch: -0.05 } as const
 /** What takes the other hand too: a gun held alone cannot be done it. */
-const NEEDS_BOTH: ReadonlySet<SidearmAction> = new Set(['reload', 'reload_empty', 'rack', 'clear', 'check', 'cock', 'decock'])
+const NEEDS_BOTH: ReadonlySet<SidearmAction> = new Set(['fit', 'remove', 'press', 'reload', 'reload_empty', 'rack', 'clear', 'check', 'cock', 'decock'])
 const NOT_RELEASED = { working: 0, support: 0 } as const
 const eased = (share: number): number => {
   const k = Math.min(1, Math.max(0, share))
@@ -465,7 +480,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const frame: { position: HoldFrame['position']; quaternion: HoldFrame['quaternion']; reach?: number } = { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }
   // the first person: the gun on the eye's line, down its sights
   const kind = viewKindOf(built.parts, false)
-  const sightLine = sightLineOf(THREE, built, VIEW_HOLD[kind].eye)
+  let sightLine = sightLineOf(THREE, built, VIEW_HOLD[kind].eye)
   // where the hand's hold is in the space of the sight line, the gun level
   const gripInModel = new THREE.Vector3()
   const toTheEye = new THREE.Vector3()
@@ -533,6 +548,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const reloadScratch = createTargetsScratch(THREE)
   const turn = new THREE.Quaternion()
   const xAxis = new THREE.Vector3(1, 0, 0)
+  const yAxis = new THREE.Vector3(0, 1, 0)
   const zAxis = new THREE.Vector3(0, 0, 1)
   /** The kick and the magazine change laid on the placed gun, in the hand's frame (-z the aim, x right, y up). */
   const moveInHand = (): void => {
@@ -552,10 +568,11 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   // what the hands do with a handgun carried on the body
   const WORK = (globalThis as { __R?: typeof HANDGUN_WORK }).__R ?? HANDGUN_WORK
   const hammerHolds = support && trigger ? hammerHoldsOf(THREE, built.root, built.parts, side) : null
-  const actions = handgun && options.carry ? createSidearmActions({ THREE, model: built, side, carry: options.carry, tilt: WORK, ...cartridgeOf(options.weapon), ...(options.reloadSeconds ? { seconds: options.reloadSeconds } : {}), ...(options.sound ? { sound: options.sound } : {}), hammer: hammerHolds, levers: leverPoints }) : null
+  const pieceHolds = support && options.carry?.pouch ? accessoryHoldsOf(THREE, built, options.accessories?.defs ?? [], side) : []
+  const actions = handgun && options.carry ? createSidearmActions({ THREE, model: built, side, carry: options.carry, tilt: WORK, ...cartridgeOf(options.weapon), ...(options.reloadSeconds ? { seconds: options.reloadSeconds } : {}), ...(options.sound ? { sound: options.sound } : {}), hammer: hammerHolds, levers: leverPoints, accessories: pieceHolds }) : null
   const sockets: Record<string, HandAnchor> = {}
   const socketFrames: Record<string, { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }> = {}
-  for (const name of [options.carry?.holster?.socket, options.carry?.pouch?.socket]) if (name) {
+  for (const name of [options.carry?.holster?.socket, options.carry?.pouch?.socket, options.carry?.kit?.socket]) if (name) {
     const anchor: HandAnchor = { part: proxy, offset: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
     sockets[name] = anchor
     socketFrames[name] = { position: anchor.offset, quaternion: anchor.quaternion }
@@ -570,10 +587,46 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   if (hammerPart) hammerPart.rotation.z -= built.parts.slide ? COCKED : COCKED_REVOLVER
   const holds = actions ? (Object.fromEntries(Object.entries(actions.holds).map(([name, { anchor, over, digit, aside }]) => {
     const placed = { part: proxy, ...anchor }
-    return [name, { anchor: placed, solids: over === 'magazine' ? magazineSolids : name === 'cocked' ? cockedSolids : gunSolids, onTool: over === 'gun', ...(aside ? { aside } : {}), ...(digit ? { digits: [{ digit: digit.digit, at: inHand(placed, digit.at.x, digit.at.y, digit.at.z) }] } : {}) }]
+    return [name, { anchor: placed, solids: over === 'magazine' ? magazineSolids : over === 'piece' ? pieceHolds.find(({ place }) => name === `piece_${place}`)!.solids : name === 'cocked' ? cockedSolids : gunSolids, onTool: over === 'gun', ...(aside ? { aside } : {}), ...(digit ? { digits: [{ digit: digit.digit, at: inHand(placed, digit.at.x, digit.at.y, digit.at.z) }] } : {}) }]
   })) as unknown as NonNullable<FirearmInHand['holds']>) : null
+  // what is on it: drawn when the first piece goes on
+  let rig: AttachmentRig | null = null
+  let wanted: readonly FittedAttachment[] = []
+  /** The list waits for the hands: until the action is over, or the seconds into it that it changes at. */
+  let waits: { readonly until: number; readonly on: SidearmAction } | null = null
+  /** What was on it when its line of sight was last read. */
+  let sighted = ''
+  const drawn = (parts: readonly FittedAttachment[]): void => {
+    if (!rig) {
+      const drawing = parts.length > 0 ? options.accessories?.drawing() : null
+      if (!drawing) return
+      rig = fitAttachmentModels(built, [], modelKit(THREE), { ...drawing, areBeamsOn: () => !(actions?.holstered ?? false) && (drawing.areBeamsOn?.() ?? true) })
+    }
+    rig.sync(parts)
+  }
+  const show = (parts: readonly FittedAttachment[]): void => {
+    drawn(parts)
+    const now = rig?.drawn.join() ?? ''
+    if (now === sighted) return
+    sighted = now
+    options.carry?.holster?.suit?.(parts.flatMap(({ id, mount }): Fitted[] => {
+      const object = rig?.piece(id)?.model.object
+      return object && mount !== 'magazine' ? [{ mount, room: boundsIn(THREE, built.root, object) }] : []
+    }))
+    // the sights changed, or what stands before them
+    sightLine = sightLineOf(THREE, built, VIEW_HOLD[kind].eye)
+    if (built.parts.mag) for (const spare of options.carry?.pouch?.magazines ?? []) {
+      spare.clear()
+      for (const piece of built.parts.mag.children) spare.add(piece.clone())
+    }
+  }
+  const settle = (): void => {
+    if (!waits || (actions?.active === waits.on && actions.time < waits.until)) return
+    waits = null
+    show(wanted)
+  }
   const newFrame = (): { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion } => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion() })
-  const gunFrame = newFrame(), chestFrame = newFrame(), gripFrame = newFrame()
+  const gunFrame = newFrame(), chestFrame = newFrame(), gripFrame = newFrame(), followFrame = newFrame()
   const gunBefore = new THREE.Quaternion()
   /** Where the gun goes by the trunk on its way to the holster, from the working shoulder's frame. */
   const BY = (globalThis as { __B?: typeof HANDGUN_BY }).__B ?? (options.carry?.holster?.place === 'chest' ? HANDGUN_BY_CHEST : HANDGUN_BY)
@@ -587,9 +640,10 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     chestFrame.quaternion.multiply(turn.setFromAxisAngle(xAxis, BY.pitch)).multiply(holder.quaternion)
   }
   /** The gun turned muzzle up about its grip, by the share of the way there. */
-  const turnUp = (share: number, pitch: number, lean: number): void => {
+  const turnUp = (share: number, pitch: number, lean: number, yaw = 0): void => {
     if (share <= 0) return
     working.part.localToWorld(gripNow.copy(working.offset))
+    if (yaw) hand.quaternion.multiply(turn.setFromAxisAngle(yAxis, (side === 'L' ? -1 : 1) * yaw * share))
     hand.quaternion.multiply(turn.setFromAxisAngle(zAxis, (side === 'L' ? 1 : -1) * lean * share))
     hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, pitch * share))
     hand.updateMatrixWorld(true)
@@ -657,6 +711,30 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       return levers.digit(actions && isLever(actions.active) ? actions.active : null, actions?.time ?? 0)
     },
     lay: (state) => levers.lay(state),
+    fitted(parts) {
+      wanted = parts
+      if (!waits) show(parts)
+    },
+    accessory({ action, id, mount, on, seconds }) {
+      if (!actions || alone || waits) return false
+      if (mount === 'magazine') {
+        // another magazine in: the hands change it, and it is the other one from when it leaves the pouch
+        if (action === 'press' || !actions.start('reload', undefined, seconds)) return false
+        waits = { on: 'reload', until: MAGAZINE_IN_HAND }
+        return true
+      }
+      const place = PLACE_OF[mount as MountKind]
+      if (!place) return false
+      if (action === 'fit') drawn([...wanted, { id, mount: mount as MountKind, ...(on === undefined ? {} : { on }) }])
+      const piece = rig?.piece(id)
+      const work: AccessoryWork | null = piece ? { place, object: piece.model.object, at: piece.at } : null
+      if (!work || !actions.start(action, undefined, seconds, work)) {
+        if (action === 'fit') drawn(wanted)
+        return false
+      }
+      waits = { on: action, until: action === 'press' ? PRESS.clicks : Infinity }
+      return true
+    },
     get safe() {
       return levers.safe
     },
@@ -682,6 +760,11 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       return mechanism?.cocked ?? false
     },
     // a hammer already back is not cocked, one that is down is not let down
+    follow(left) {
+      followFrame.position.copy(left.offset)
+      followFrame.quaternion.copy(left.quaternion)
+      actions?.follow(followFrame)
+    },
     act(action, thrown, seconds) {
       // one with a lever for it is lowered by the lever, not by the thumb and the trigger
       const does = action === 'decock' && contract?.decocker ? 'lower' : action
@@ -712,6 +795,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       kick = Math.min(KICK.most, kick * Math.pow(KICK.decay, dt) + motion.fired)
       reload = Math.max(0, Math.min(1, reload + (motion.reloading ? 1 : -1) * RELOAD.ease * dt))
       actions?.update(dt)
+      settle()
+      rig?.update()
       const pushed = actions && isLever(actions.active) ? actions.active : null
       levers.update(pushed, actions?.time ?? 0)
       const lowered = mechanism?.cocked ? levers.lowered(pushed, actions?.time ?? 0) : 0
@@ -740,7 +825,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       bladed.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]).premultiply(bladeTurn)
       const up = eased(raised)
       const work = actions?.workspace ?? 0
-      const high = actions?.active === 'reload' || actions?.active === 'reload_empty' || (actions?.aside ?? 0) > 0
+      const high = actions?.active === 'fit' || actions?.active === 'remove' || actions?.active === 'reload' || actions?.active === 'reload_empty' || (actions?.aside ?? 0) > 0
       if (pitch) bladed.multiply(pitchTurn.setFromAxisAngle(xAxis, pitch * (1 - work) * (1 - up)))
       frame.position = body.position
       frame.quaternion = [bladed.x, bladed.y, bladed.z, bladed.w]
@@ -758,14 +843,19 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
         aimGrip[0] = across + (-upAcross - across) * up
         aimGrip[1] = level + (carried.up - level) * up
         aimGrip[2] = out + (-carried.ahead - out) * up
-        aimGrip[0] += (-WORK.across - aimGrip[0]) * work
-        aimGrip[1] += (WORK.up - (view ? (high ? WORK_IN_VIEW.magazine : WORK_IN_VIEW.slide) : 0) - aimGrip[1]) * work
-        aimGrip[2] += (-WORK.ahead - aimGrip[2]) * work
+        const at = actions?.desk ?? WORK
+        aimGrip[0] += (-at.across - aimGrip[0]) * work
+        aimGrip[1] += (at.up - (view ? (high ? WORK_IN_VIEW.magazine : WORK_IN_VIEW.slide) : 0) - aimGrip[1]) * work
+        aimGrip[2] += (-at.ahead - aimGrip[2]) * work
       }
       placeOnBody({ ...heldOnBody({ THREE, hand, holder, frame, rear, lengthMetres, parts: built.parts, hold, oneHand: false, mirror: side === 'L' }), ...(handgun ? { grip: aimGrip } : {}) })
       hand.updateMatrixWorld(true)
       turnUp(up, carried.pitch, carried.lean)
-      if (actions) turnUp(work, actions.tilt.pitch, actions.tilt.lean)
+      if (actions) turnUp(work, actions.desk?.pitch ?? actions.tilt.pitch, actions.desk?.lean ?? actions.tilt.lean, actions.desk?.yaw)
+      if (actions && actions.back > 0 && work > 0) {
+        hand.position.addScaledVector(gripNow.set(1, 0, 0).applyQuaternion(proxy.getWorldQuaternion(rootQuaternion)), -actions.back * work)
+        hand.updateMatrixWorld(true)
+      }
       toView((1 - up) * (1 - work))
       moveInHand()
       if (actions) {
@@ -802,6 +892,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       return limitSupportSpan(targets, side)
     },
     dispose() {
+      rig?.dispose()
       model.removeFromParent()
       discardObject3D(model)
     },

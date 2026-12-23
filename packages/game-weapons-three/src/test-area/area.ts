@@ -516,7 +516,9 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       fx = created
       const camera = lent.camera as THREE_NS.Camera
       const accessories = createAccessoryBench({ arsenal, host: lent, text: accessoryText })
+      const bodyRay = createLaserRaycast(lent.THREE as typeof THREE_NS, lent.scene as THREE_NS.Scene, lent.camera as THREE_NS.Camera)
       options.bodyGuns?.lend({
+        drawing: () => ({ catalogue: arsenal.attachments, raycast: bodyRay, ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(isLightBudget(lent.lights) ? { lights: lent.lights } : {}) }),
         audio: ownAudio,
         aim: () => accessories.aimProgress,
         surface: () => {

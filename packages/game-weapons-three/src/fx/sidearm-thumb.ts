@@ -14,6 +14,8 @@ const POSES = {
   near: { fingers: [0.935, 0.335, 0.113], back: [-0.082, 0.516, -0.852], palm: [0.009, -0.056, -0.09] },
   across: { fingers: [0.83, 0.088, 0.551], back: [-0.338, 0.865, 0.371], palm: [-0.043, 0.078, -0.044] },
   ahead: { fingers: [0.159, 0.964, -0.212], back: [-0.975, 0.12, -0.184], palm: [-0.053, -0.055, -0.093] },
+  /** The switch of a light under the barrel, ahead of the trigger guard. */
+  rail: { fingers: [0.159, 0.964, -0.212], back: [-0.975, 0.12, -0.184], palm: [-0.053, -0.055, -0.093] },
 } as const satisfies Record<string, { readonly fingers: Triple; readonly back: Triple; readonly palm: Triple }>
 type Triple = readonly [number, number, number]
 export type ThumbHold = { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }

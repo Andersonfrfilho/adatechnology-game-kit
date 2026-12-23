@@ -3,7 +3,7 @@ import type { BenchChange, DestructibleImpl, HostEvent, ModuleControl, ModuleHos
 import type { THREE_NS, Three } from '../three'
 import type { MannequinAvatar } from './mannequin-avatar'
 import { createMannequinGunner } from './mannequin-gunner'
-import type { GunnerGuns, GunnerSettings, MannequinGunner } from './mannequin-gunner'
+import type { GunPart, GunnerGuns, GunnerSettings, MannequinGunner } from './mannequin-gunner'
 import { createMannequinTarget } from './mannequin-target'
 import type { MannequinStruck } from '../mannequin/destructible'
 import type { MannequinTarget } from './mannequin-target'
@@ -26,7 +26,7 @@ const TEXT = {
     handed: 'Mão que atira', right: 'Destro', left: 'Canhoto (recarrega a página)', sheet: 'Pistolas no boneco',
     sex: 'Corpo', male: 'Homem', female: 'Mulher', holster: 'Coldre', pouch: 'Carregadores', waist: 'Cintura', thigh: 'Coxa', chest: 'Peito (no colete)', side: 'Lado do colete', vest: 'Colete à prova de balas', pair: 'Uma pistola em cada mão', supportGrip: 'Mão de apoio', wrap: 'Pela lateral', under: 'Por baixo do cabo', finish: 'Cor da arma', asMade: 'Cor única', finishes: { black: 'Preta', blued: 'Aço oxidado (preta)', stainless: 'Inox (prata)', two_tone: 'Duas cores', nickel: 'Niquelada', chrome: 'Cromada', gold: 'Dourada (titânio)', tan: 'Areia', olive: 'Verde-oliva', grey: 'Cinza' },
     holsterGun: 'Guardar / sacar (J)', rack: 'Puxar o ferrolho (F)', check: 'Conferir a câmara (Z)', inspect: 'Olhar a arma (N)', raised: 'Arma para cima (O)', hammer: 'Cão: puxar / baixar com o polegar (vírgula)',
-    body: 'Clique: atirar (o primeiro clique também prende o mouse) · Botão direito (segurar): mirar pelas miras · Com uma pistola em cada mão, o botão direito atira com a outra · V: 1ª / 3ª pessoa · R: recarregar · J: guardar no coldre / sacar · F: puxar o ferrolho · Z: conferir a câmara · N: olhar a arma · vírgula: puxar ou baixar o cão · B: trava · Q: seletor de rajada (Glock 18) · X: destravar pane · O: arma para cima · ’ (tecla à esquerda do 1) ou botão “Armas”: escolher a pistola',
+    body: 'Clique: atirar (o primeiro clique também prende o mouse) · Botão direito (segurar): mirar pelas miras · Com uma pistola em cada mão, o botão direito atira com a outra · V: 1ª / 3ª pessoa · R: recarregar · J: guardar no coldre / sacar · F: puxar o ferrolho · Z: conferir a câmara · N: olhar a arma · vírgula: puxar ou baixar o cão · B: trava · Q: seletor de rajada (Glock 18) · L / K / ponto: ligar lanterna, laser, red dot (encaixe-os no painel da arma) · X: destravar pane · O: arma para cima · ’ (tecla à esquerda do 1) ou botão “Armas”: escolher a pistola',
   },
   en: {
     name: 'Shooting range', target: 'Mannequin', clear: 'Clear the holes', inside: 'See inside the targets', skin: 'Skin', xray: 'X-ray (bones and organs)', last: 'Last shot', none: 'no organ', stayed: 'the bullet stayed in the body', out: 'the bullet came out', bone: { chipped: 'bone chipped', broken: 'bone broken inside', open: 'open fracture' },
@@ -34,7 +34,7 @@ const TEXT = {
     handed: 'Shooting hand', right: 'Right-handed', left: 'Left-handed (reloads the page)', sheet: 'Pistols on the mannequin',
     sex: 'Body', male: 'Man', female: 'Woman', holster: 'Holster', pouch: 'Magazines', waist: 'Waist', thigh: 'Thigh', chest: 'Chest (on the vest)', side: 'Side of the vest', vest: 'Ballistic vest', pair: 'A pistol in each hand', supportGrip: 'Support hand', wrap: 'Round the side', under: 'Under the grip', finish: 'Gun colour', asMade: 'Single colour', finishes: { black: 'Black', blued: 'Blued steel (black)', stainless: 'Stainless (silver)', two_tone: 'Two-tone', nickel: 'Nickel', chrome: 'Chrome', gold: 'Titanium gold', tan: 'Tan', olive: 'Olive drab', grey: 'Grey' },
     holsterGun: 'Holster / draw (J)', rack: 'Rack the slide (F)', check: 'Check the chamber (Z)', inspect: 'Look at the gun (N)', raised: 'Muzzle up (O)', hammer: 'Hammer: cock / let down with the thumb (comma)',
-    body: 'Click: fire (the first click also locks the mouse) · Right button (hold): aim down the sights · With a pistol in each hand, the right button fires the other · V: 1st / 3rd person · R: reload · J: holster / draw · F: rack the slide · Z: check the chamber · N: look at the gun · comma: cock or let down the hammer · B: safety · Q: burst selector (Glock 18) · X: clear a jam · O: muzzle up · ’ (key left of 1) or the “Weapons” button: pick the pistol',
+    body: 'Click: fire (the first click also locks the mouse) · Right button (hold): aim down the sights · With a pistol in each hand, the right button fires the other · V: 1st / 3rd person · R: reload · J: holster / draw · F: rack the slide · Z: check the chamber · N: look at the gun · comma: cock or let down the hammer · B: safety · Q: burst selector (Glock 18) · L / K / full stop: turn on the light, laser, red dot (fit them on the weapon panel) · X: clear a jam · O: muzzle up · ’ (key left of 1) or the “Weapons” button: pick the pistol',
   },
 } as const
 /** The bench's ids are one space: `holster` is the choice of where the gun is carried. */
@@ -119,12 +119,22 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   }
   /** Where the rule has a gun's levers. */
   const leversOf = (tool: { readonly safety?: boolean; readonly mode?: string }): { safe: boolean; burst: boolean } => ({ safe: tool.safety === true, burst: tool.mode === 'auto' || tool.mode === 'burst' })
+  /** The accessories of a hand's gun: the same list until one of them changes. */
+  const parts: [readonly GunPart[], readonly GunPart[]] = [[], []]
+  const partsOf = (tool: { readonly attachments?: readonly GunPart[] }, off: boolean): readonly GunPart[] => {
+    const now = tool.attachments ?? [], before = parts[Number(off)]!
+    if (now.length !== before.length || now.some(({ id, mount, on }, i) => before[i]!.id !== id || before[i]!.mount !== mount || before[i]!.on !== on)) parts[Number(off)] = now.map((part) => ({ ...part }))
+    return parts[Number(off)]!
+  }
   const holdNow = (weapon: string): void => {
     drawing = false
     const tool = host?.tool()
     gunner?.hold(weapon, tool?.weapon === weapon && tool.ammo === 0)
     away = ''
-    if (tool?.weapon === weapon) gunner?.levers(leversOf(tool), false, true)
+    if (tool?.weapon === weapon) {
+      gunner?.levers(leversOf(tool), false, true)
+      gunner?.fitted(partsOf(tool, false), false, true)
+    }
     host?.bench?.patch('pair', { value: false })
     showFinishes()
   }
@@ -204,14 +214,21 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     else if (event.type === 'shot') gunner.fired(event.rounds ?? 1, host!.tool().ammo === 0)
     else if (event.type === 'reload' && event.phase === 'start') gunner.act(event.kind === 'empty' ? 'reload_empty' : 'reload', event.duration)
     else if (event.type === 'clear' && event.phase === 'start') gunner.act('clear')
+    else if (event.type === 'attachment' && event.action !== 'break') gunner.accessory({ action: event.action, id: event.attachment, mount: event.mount, ...(event.duration ? { seconds: event.duration } : {}) })
     else if (event.type === 'stow') gunner.stow(event.on, event.duration ?? 0)
   }
   const onFrame = (dt: number): void => {
     for (const { target } of targets) target.update(dt)
     if (!gunner) return
     const tool = host!.tool()
-    if (tool.weapon === gunner.weapon) gunner.levers(leversOf(tool))
-    if (tool.offHand?.weapon === gunner.offWeapon && tool.offHand) gunner.levers(leversOf(tool.offHand), true)
+    if (tool.weapon === gunner.weapon) {
+      gunner.levers(leversOf(tool))
+      gunner.fitted(partsOf(tool, false))
+    }
+    if (tool.offHand?.weapon === gunner.offWeapon && tool.offHand) {
+      gunner.levers(leversOf(tool.offHand), true)
+      gunner.fitted(partsOf(tool.offHand, true), true)
+    }
     gunner.update(dt, tool.reloading)
     if (drawing && gunner.gun && !gunner.gun.tool.action) {
       drawing = false

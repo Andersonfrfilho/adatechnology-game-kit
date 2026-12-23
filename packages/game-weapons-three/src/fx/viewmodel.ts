@@ -404,7 +404,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       attachmentsSignature: '',
       suppressed: onTool?.suppressed ?? hasSuppressor(fitted),
     }
-    session.attachments = fitAttachmentModels(model, fitted, kit, { catalogue: arsenal.attachments, isDrawn: () => layers.attachments, areBeamsOn: () => layers.beams, ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(options.raycast ? { raycast: options.raycast } : {}), ...(options.lights ? { lights: options.lights } : {}) })
+    session.attachments = fitAttachmentModels(model, fitted, kit, { catalogue: arsenal.attachments, isDrawn: () => layers.attachments, areBeamsOn: () => layers.beams && !bodyGun(), ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(options.raycast ? { raycast: options.raycast } : {}), ...(options.lights ? { lights: options.lights } : {}) })
     session.attachmentsSignature = attachmentsKey(onTool?.attachments)
     sightLine = sightLineOf(THREE, model, VIEW_HOLD[viewKindOf(model.parts, false)].eye)
     const action = def.action

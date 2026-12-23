@@ -2,7 +2,7 @@
 export interface AccessoryText {
   none: string
   mounts: Record<string, string>
-  actions: Record<'light' | 'laser' | 'stock' | 'underbarrel', { name: string; hint: string }>
+  actions: Record<'light' | 'laser' | 'dot' | 'stock' | 'underbarrel', { name: string; hint: string }>
   layers: Record<'attachments' | 'beams', string>
   supported: { name: string; hint: string }
   metrics: Record<'mass' | 'aim' | 'fitted' | 'suppressed', string>
@@ -15,6 +15,7 @@ export interface AccessoryText {
   broke: string
   noLight: string
   noLaser: string
+  noDot: string
   noStock: string
   noLauncher: string
 }
@@ -26,6 +27,7 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     actions: {
       light: { name: 'Light on/off (L)', hint: 'Turns the weapon light on or off' },
       laser: { name: 'Laser on/off (K)', hint: 'Turns the laser sight on or off' },
+      dot: { name: 'Dot sight on/off (.)', hint: 'Turns the dot of a handgun sight on or off' },
       stock: { name: 'Fold or open the stock (V)', hint: 'Folds or slides the stock in, or opens it' },
       underbarrel: { name: 'Launcher under the barrel (U)', hint: 'Switches the trigger and the reload between the weapon and the launcher under its barrel' },
     },
@@ -59,6 +61,10 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
       ag36: 'AG36 grenade launcher',
       weapon_light: 'Weapon light',
       laser_sight: 'Laser sight',
+      pistol_suppressor: 'Pistol suppressor',
+      pistol_red_dot: 'Pistol red dot sight',
+      pistol_light: 'Pistol light',
+      pistol_laser: 'Pistol laser',
       extended_magazine: 'Extended magazine',
       drum_magazine: 'Drum magazine',
       dual_coupler: 'Dual magazine coupler',
@@ -74,6 +80,7 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     broke: '{attachment} broke on {weapon}',
     noLight: 'No light on this weapon',
     noLaser: 'No laser on this weapon',
+    noDot: 'No dot sight that turns on or off on this weapon',
     noStock: 'This weapon has no stock that folds or slides',
     noLauncher: 'No launcher under the barrel of this weapon',
   },
@@ -83,6 +90,7 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     actions: {
       light: { name: 'Ligar/desligar a lanterna (L)', hint: 'Liga ou desliga a lanterna da arma' },
       laser: { name: 'Ligar/desligar o laser (K)', hint: 'Liga ou desliga o laser da arma' },
+      dot: { name: 'Ligar/desligar a mira red dot (.)', hint: 'Liga ou desliga o ponto da mira da pistola' },
       stock: { name: 'Dobrar ou abrir a coronha (V)', hint: 'Dobra ou recolhe a coronha, ou a abre' },
       underbarrel: { name: 'Lança-granada sob o cano (U)', hint: 'Passa o gatilho e a recarga entre a arma e o lança-granada sob o cano' },
     },
@@ -116,6 +124,10 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
       ag36: 'Lança-granada AG36',
       weapon_light: 'Lanterna',
       laser_sight: 'Laser',
+      pistol_suppressor: 'Silenciador de pistola',
+      pistol_red_dot: 'Red dot de pistola',
+      pistol_light: 'Lanterna de pistola',
+      pistol_laser: 'Laser de pistola',
       extended_magazine: 'Carregador estendido',
       drum_magazine: 'Carregador tambor',
       dual_coupler: 'Acoplador de carregadores',
@@ -131,6 +143,7 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     broke: '{attachment} quebrou em {weapon}',
     noLight: 'Esta arma não tem lanterna',
     noLaser: 'Esta arma não tem laser',
+    noDot: 'Esta arma não tem mira red dot que liga e desliga',
     noStock: 'Esta arma não tem coronha que dobre ou recolha',
     noLauncher: 'Esta arma não tem lança-granada sob o cano',
   },

@@ -1,10 +1,14 @@
 import type * as THREE_NS from 'three'
 
+import { ATTACHMENTS, CALIBERS, WEAPONS, canFit } from '@adatechnology/game-weapons'
+import type { AttachmentDef } from '@adatechnology/game-weapons'
+
 import type { WeaponAudio } from '../audio'
 import { soundProfileOf } from '../audio/reload-sounds'
 import { buildWeaponModelById, finishesOf } from '../models'
 import type { WeaponFinish } from '../models'
-import { buildMagazinePouch, buildPistolHolster } from './carry-gear'
+import type { FitAttachmentOptions } from '../models/attachments/fit'
+import { buildAccessoryPouch, buildMagazinePouch, buildPistolHolster } from './carry-gear'
 import type { HolsterPlace } from './carry-gear'
 import { createFirearmInHand } from './firearm-in-hand'
 import type { FirearmInHand, SupportGrip } from './firearm-in-hand'
@@ -32,6 +36,8 @@ export interface BodyGun {
   readonly works: boolean
   readonly holster: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   readonly pouch: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
+  /** Where its light, its suppressor and the like are kept; null for a gun that takes none. */
+  readonly kit: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   dispose(): void
 }
 
@@ -48,10 +54,19 @@ export interface BodyGuns {
   /** How far the right button has the sights to the eye, 0..1. */
   aim(): number
   /** The weapons module lends what it has; null when it goes. */
-  lend(host: { readonly audio: () => WeaponAudio | null; readonly aim: () => number; readonly surface: () => string | undefined } | null): void
+  lend(host: { readonly audio: () => WeaponAudio | null; readonly aim: () => number; readonly surface: () => string | undefined; /** What drawing the accessories of a gun needs (the ray of a laser, the lights). */ readonly drawing?: () => FitAttachmentOptions } | null): void
 }
 
 const POUCH_SOCKET: Readonly<Record<PouchPlace, string>> = { waist: 'pouchWaist', front: 'pouchFront', thigh: 'pouchThigh', chest: 'pouchChest', side: 'pouchSide' }
+
+const CATALOGUE: ReadonlyMap<string, AttachmentDef> = new Map(ATTACHMENTS.map((def) => [def.id, def]))
+/** The accessories a weapon takes. */
+const takenBy = (weapon: string): readonly AttachmentDef[] => {
+  const def = WEAPONS.find(({ id }) => id === weapon)
+  const action = def?.action
+  const caliber = (action?.kind === 'firearm' ? CALIBERS.find(({ id }) => id === action.caliber) : undefined) ?? null
+  return def ? ATTACHMENTS.filter((part) => canFit(def, part, [], { caliber, catalogue: CATALOGUE }).ok) : []
+}
 
 export const createBodyGuns = (): BodyGuns => {
   let lent: Parameters<BodyGuns['lend']>[0] = null
@@ -73,6 +88,9 @@ export const createBodyGuns = (): BodyGuns => {
         pouch!.root.add(spare)
         return spare
       })
+      const taken = works ? takenBy(weapon) : []
+      const kit = pouch && hands === 2 && taken.some(({ kind }) => kind !== 'magazine') ? buildAccessoryPouch(THREE) : undefined
+      const kitSocket = `kit${other}`
       const holsterSocket = `${place}${side}`
       const pouchSocket = `${POUCH_SOCKET[pouchPlace]}${other}`
       const profile = soundProfileOf(weapon, family)
@@ -84,6 +102,7 @@ export const createBodyGuns = (): BodyGuns => {
         ...(supportGrip ? { supportGrip } : {}),
         ...(empty ? { empty } : {}),
         ...(finish && (finishesOf(weapon) as readonly string[]).includes(finish) ? { finish: finish as WeaponFinish } : {}),
+        accessories: { defs: taken, drawing: () => lent?.drawing?.() ?? { catalogue: CATALOGUE } },
         sound: (id, { lead, speed }) => {
           const audio = lent?.audio()
           const surface = lent?.surface()
@@ -93,8 +112,9 @@ export const createBodyGuns = (): BodyGuns => {
           else audio?.cue(id, profile, lead)
         },
         carry: {
-          ...(holster ? { holster: { socket: holsterSocket, place, gun: holster.gun, clear: holster.clear, out: holster.out } } : {}),
+          ...(holster ? { holster: { socket: holsterSocket, place, gun: holster.gun, get clear() { return holster.clear }, out: holster.out, suit: holster.suit } } : {}),
           ...(pouch ? { pouch: { socket: pouchSocket, homes: pouch.homes, clear: pouch.clear, magazines, endless: true } } : {}),
+          ...(kit ? { kit: { socket: kitSocket, floor: kit.floor, clear: kit.clear } } : {}),
         },
       })
       return {
@@ -102,10 +122,12 @@ export const createBodyGuns = (): BodyGuns => {
         works,
         holster: holster ? { socket: holsterSocket, root: holster.root } : null,
         pouch: pouch ? { socket: pouchSocket, root: pouch.root } : null,
+        kit: kit ? { socket: kitSocket, root: kit.root } : null,
         dispose() {
           tool.dispose()
           holster?.dispose()
           pouch?.dispose()
+          kit?.dispose()
         },
       }
     },

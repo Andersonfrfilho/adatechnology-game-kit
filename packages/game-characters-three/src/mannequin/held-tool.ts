@@ -68,6 +68,11 @@ export interface HeldTool {
    * the hands are asked for, in the frames' space. The same objects every call.
    */
   place(body: HoldFrame, other: HoldFrame | null, motion: object | null, share: number): HandTargets
+  /**
+   * After the arms are solved: what takes the support hand from where it was asked for to where its arm left it (the body's frame). What the tool keeps in that hand (a magazine on its
+   * way) goes with it instead of floating where the hand should have been.
+   */
+  follow?(left: HeldAnchor): void
   dispose(): void
 }
 

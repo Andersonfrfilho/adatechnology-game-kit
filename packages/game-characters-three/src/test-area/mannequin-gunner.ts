@@ -24,6 +24,9 @@ export type GunnerGun = {
     readonly cocked: boolean
     readonly safe: boolean
     readonly burst: boolean
+    /** What is on it, as the rule has it, and the hands putting a piece on, taking it off or turning it on. */
+    fitted(parts: readonly GunPart[]): void
+    accessory(work: AccessoryWork): boolean
     /** Puts its levers at once where the rule has them. */
     lay(state: { readonly safe: boolean; readonly burst: boolean }): void
     act(action: GunnerAction, thrown?: undefined, seconds?: number): boolean
@@ -35,8 +38,13 @@ export type GunnerGun = {
   readonly works: boolean
   readonly holster: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   readonly pouch: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
+  /** Where its accessories are kept. */
+  readonly kit?: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   dispose(): void
 }
+/** An accessory on a gun (`HostTool.attachments`). */
+export type GunPart = { readonly id: string; readonly mount: string; readonly on?: boolean; readonly integral?: boolean }
+export type AccessoryWork = { readonly action: 'fit' | 'remove' | 'press'; readonly id: string; readonly mount: string; readonly on?: boolean; readonly seconds?: number }
 export type GunnerGuns<TGun extends GunnerGun = GunnerGun> = {
   create(request: { readonly THREE: Three; readonly weapon: string; readonly side: 'R' | 'L'; readonly hands: 1 | 2; readonly holster: HolsterChoice; readonly pouch: PouchChoice; readonly supportGrip?: SupportGripChoice; readonly finish?: string; readonly empty?: boolean }): TGun | null
   show(gun: TGun | null, /** The other hand's, one of a pair. */ off?: boolean): void
@@ -78,6 +86,10 @@ export type MannequinGunner = {
   fired(rounds: number, last: boolean, off?: boolean): void
   /** The gun of a hand goes to its holster and stays there for the other's magazine change (`on`), or comes back, in `seconds`. */
   stow(on: boolean, seconds: number, off?: boolean): void
+  /** What the rule has on a hand's gun; one turned on or off is turned by the thumb, unless it is a gun just taken (`laid`). */
+  fitted(parts: readonly GunPart[], off?: boolean, laid?: boolean): void
+  /** The hands put an accessory on, take it off or turn it on or off; false: they cannot, and `fitted` alone shows it. */
+  accessory(work: AccessoryWork, off?: boolean): boolean
   /** Where the rule has the levers of a hand's gun: the hand puts them there as soon as it is free, or they are there at once (`laid`, a gun just taken; no hand to do it). */
   levers(state: { readonly safe: boolean; readonly burst: boolean }, off?: boolean, laid?: boolean): void
   /** The gun carried muzzle up. */
@@ -110,8 +122,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; readonly
   const gunAt = new THREE.Vector3()
   const bodyInverse = new THREE.Quaternion()
   /** A hand's gun: the main one's, and with one in each hand the other's. */
-  type Hand = { readonly side: 'R' | 'L'; readonly off: boolean; gun: GunnerGun | null; rig: HeldRig | null; weapon: string; shots: number; emptied: boolean; stowed: { on: boolean; seconds: number } | null }
-  const handOf = (at: 'R' | 'L', off: boolean): Hand => ({ side: at, off, gun: null, rig: null, weapon: '', shots: 0, emptied: false, stowed: null })
+  type Hand = { readonly side: 'R' | 'L'; readonly off: boolean; gun: GunnerGun | null; rig: HeldRig | null; weapon: string; shots: number; emptied: boolean; parts: readonly GunPart[]; stowed: { on: boolean; seconds: number } | null }
+  const handOf = (at: 'R' | 'L', off: boolean): Hand => ({ side: at, off, gun: null, rig: null, weapon: '', shots: 0, emptied: false, parts: [], stowed: null })
   const main = handOf(side, false), second = handOf(other, true)
   const both = [main, second] as const
   let raised = false
@@ -123,6 +135,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; readonly
     hand.gun?.dispose()
     hand.rig = null
     hand.gun = null
+    hand.parts = []
     hand.stowed = null
   }
   type Gear = NonNullable<NonNullable<Parameters<typeof createHeldRig>[3]>['gear']>
@@ -146,7 +159,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; readonly
       if (!made) return
       hand.gun = made
       made.tool.alone = paired
-      for (const piece of [made.holster, made.pouch]) if (piece) {
+      for (const piece of [made.holster, made.pouch, paired ? null : made.kit]) if (piece) {
         const socket = sockets[piece.socket as CarrySlot]
         socket.add(piece.root)
         if (/^(chest|pouchChest|pouchSide)/.test(piece.socket)) gear.push({ ...gearBlock(THREE, socket, piece.root), ...(piece === made.pouch ? { upperOnly: true } : {}) })
@@ -223,6 +236,16 @@ export const createMannequinGunner = (options: { readonly THREE: Three; readonly
       const partner = off ? main : second
       if (!on && partner.gun) partner.gun.tool.alone = true
     },
+    fitted(parts, off = false, laid = false) {
+      const hand = off ? second : main
+      const before = hand.parts
+      if (before === parts || !hand.gun) return
+      hand.parts = parts
+      const turned = laid ? undefined : parts.find(({ id, on }) => before.some((part) => part.id === id && (part.on ?? false) !== (on ?? false)))
+      if (turned) hand.gun.tool.accessory({ action: 'press', id: turned.id, mount: turned.mount })
+      hand.gun.tool.fitted(parts)
+    },
+    accessory: (work, off = false) => (off ? second : main).gun?.tool.accessory(work) ?? false,
     levers({ safe, burst }, off = false, laid = false) {
       const tool = (off ? second : main).gun?.tool
       if (!tool || tool.action || tool.holstered) return

@@ -1090,5 +1090,152 @@
     },
     "removable": false,
     "effects": []
+  },
+  {
+    "id": "pistol_suppressor",
+    "name": "Pistol suppressor",
+    "kind": "suppressor",
+    "mounts": [
+      "muzzle"
+    ],
+    "interfaces": [
+      "pistol_thread"
+    ],
+    "mass": 0.23,
+    "install": "field",
+    "model": "pistol_suppressor",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "calibers": {
+      "maxDiameter": 11.6
+    },
+    "dims": {
+      "length": 0.18,
+      "diameter": 0.034
+    },
+    "removable": true,
+    "effects": [
+      {
+        "stat": "noise",
+        "mul": 0.4
+      },
+      {
+        "stat": "noise",
+        "mul": 0.625,
+        "when": "subsonic"
+      },
+      {
+        "stat": "muzzleSpeed",
+        "mul": 0.98
+      },
+      {
+        "stat": "heatPerShot",
+        "mul": 1.5
+      }
+    ]
+  },
+  {
+    "id": "pistol_red_dot",
+    "name": "Pistol red dot sight",
+    "kind": "optic",
+    "mounts": [
+      "rail_top"
+    ],
+    "interfaces": [
+      "pistol_optic"
+    ],
+    "mass": 0.035,
+    "install": "field",
+    "model": "pistol_red_dot",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "dims": {
+      "length": 0.045,
+      "width": 0.03,
+      "height": 0.028
+    },
+    "optic": {
+      "zoom": [
+        1,
+        1
+      ],
+      "reticle": "dot",
+      "switched": true
+    },
+    "effects": [
+      {
+        "stat": "aim",
+        "mul": 0.85
+      }
+    ]
+  },
+  {
+    "id": "pistol_light",
+    "name": "Pistol light",
+    "kind": "light",
+    "mounts": [
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "pistol_rail"
+    ],
+    "mass": 0.115,
+    "install": "field",
+    "model": "pistol_light",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "light": {
+      "coneDeg": 30,
+      "range": 60,
+      "visibleFrom": 40,
+      "batteryHours": 1.5
+    },
+    "dims": {
+      "length": 0.072,
+      "width": 0.03,
+      "height": 0.03
+    },
+    "effects": []
+  },
+  {
+    "id": "pistol_laser",
+    "name": "Pistol laser",
+    "kind": "laser",
+    "mounts": [
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "pistol_rail"
+    ],
+    "mass": 0.045,
+    "install": "field",
+    "model": "pistol_laser",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "laser": {
+      "color": 16711680,
+      "range": 100,
+      "visibleFrom": 30
+    },
+    "dims": {
+      "length": 0.05,
+      "width": 0.026,
+      "height": 0.022
+    },
+    "effects": [
+      {
+        "stat": "hipSpreadExcess",
+        "mul": 0.5,
+        "when": "hip"
+      }
+    ]
   }
 ]

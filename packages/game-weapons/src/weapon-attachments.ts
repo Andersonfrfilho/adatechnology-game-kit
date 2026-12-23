@@ -1,5 +1,5 @@
 import type { AttachmentDef, AttachmentId, FittedAttachment, MountKind, StockState, WeaponSnapshot } from './attachment-types'
-import { resolveLoadout } from './attachment-effects'
+import { isSwitched, resolveLoadout } from './attachment-effects'
 import type { Loadout } from './attachment-effects'
 import { canFit, canInstallWith } from './attachments'
 import type { CanFit } from './attachments'
@@ -220,7 +220,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
     const check = canFit(this.def, attachment, this.fitted, { caliber: this.caliber, catalogue: this.catalogue, isCompatible: this.isCompatible }, options.mount)
     if (!check.ok) return check
     return this.startWork('fit', attachment, check.mount, () => {
-      this.fitted.push(this.withDurability({ id, mount: check.mount }))
+      this.fitted.push(this.withDurability({ id, mount: check.mount, ...(attachment.optic?.switched ? { on: true } : {}) }))
       this.applyLoad()
       this.syncUnderbarrel()
     })
@@ -242,9 +242,9 @@ export abstract class WeaponAttachments extends WeaponCommands {
 
   toggle(id: AttachmentId): boolean | null {
     const index = this.fitted.findIndex((part) => part.id === id)
-    const kind = this.catalogue.get(id)?.kind
+    const def = this.catalogue.get(id)
     const part = this.fitted[index]
-    if (!part || (kind !== 'light' && kind !== 'laser')) return null
+    if (!part || !def || !isSwitched(def)) return null
     const on = part.on !== true
     this.fitted[index] = { ...part, on }
     this.emit({ type: 'toggle', id, on, at: this.clock })

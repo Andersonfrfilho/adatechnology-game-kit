@@ -36,6 +36,10 @@ export const cuesOf = (at: SidearmMoments, put: HolsterMoments): Readonly<Record
     lower: [[LEVERS.to, 'hammer_down']],
     burst: [],
     single_shots: [],
+    // the rule that fits, takes off or turns on an accessory sounds it itself
+    fit: [],
+    remove: [],
+    press: [],
   }
 }
 

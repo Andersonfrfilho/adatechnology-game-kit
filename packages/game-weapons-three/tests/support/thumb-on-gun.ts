@@ -31,5 +31,20 @@ export const posedWith = (skeleton: pure.Skeleton, gun: Gun, frame = 1 / 60, /**
     at.set(posed.end[tip]!, posed.end[tip + 1]!, posed.end[tip + 2]!).sub(tool.placed!.offset).applyQuaternion(turn.copy(tool.placed!.quaternion).invert())
     return point.set(...(digits![0]!.at as [number, number, number])).applyQuaternion(anchor.quaternion).add(anchor.offset).distanceTo(at)
   }
-  return { rig, step, thumbOff }
+  const wrist = skeleton.index.get(`wrist${tool.side === 'R' ? 'L' : 'R'}`)!
+  const palm = pure.palmOfWrist(skeleton, tool.side === 'R' ? 'L' : 'R'), asked = new Float64Array(3), askedTurn = new Float64Array(4)
+  const into = new THREE.Matrix4(), gunIn = new THREE.Matrix4(), spun = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), size = new THREE.Vector3()
+  /** How far the support hand really is from how it holds a thing of the gun as that is drawn now (a magazine, an accessory): metres and radians. */
+  const handOff = (object: THREE.Object3D, hold: string, /** The hand turned about the thing's axis from how it holds it, radians. */ about = 0): { off: number; turned: number } => {
+    const { anchor } = tool.holds![hold as 'cock']!
+    tool.model.updateMatrixWorld(true)
+    into.copy(tool.model.matrixWorld).invert().multiply(object.matrixWorld).premultiply(gunIn.compose(tool.placed!.offset, tool.placed!.quaternion, one))
+    into.multiply(spun.makeRotationX(about)).decompose(point, turn, size)
+    at.copy(anchor.offset).applyQuaternion(turn).add(point)
+    turn.multiply(anchor.quaternion)
+    pure.wristOfHand(palm, tool.side === 'R' ? 'L' : 'R', at.toArray(), [turn.x, turn.y, turn.z, turn.w], asked, askedTurn)
+    const dot = [0, 1, 2, 3].reduce((sum, k) => sum + askedTurn[k]! * posed.orientation[wrist * 4 + k]!, 0)
+    return { off: Math.hypot(...[0, 1, 2].map((k) => asked[k]! - posed.position[wrist * 3 + k]!)), turned: 2 * Math.acos(Math.min(1, Math.abs(dot))) }
+  }
+  return { rig, step, thumbOff, handOff, posed, camera }
 }

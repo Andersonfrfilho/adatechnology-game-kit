@@ -241,6 +241,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     reach[side].iterations = solved.iterations
   }
   const supportWrist = skeleton.index.get(`wrist${supportSide}`)! * 4
+  const followed = support ? { offset: support.offset.clone(), quaternion: support.quaternion.clone() } : null
+  const asked = support?.quaternion.clone()
   const lateral = pure.HAND_FRAME[supportSide].z
   /** How far the support wrist stayed behind the turn asked for (`wristQuaternion`) about the hand's lateral axis, radians, the way `ROUND_TURNS` go. */
   const lateralLeft = (posed: pure.PosedSkeleton, pose: Float64Array): number => {
@@ -449,6 +451,16 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
       }
       pure.poseSkeleton(skeleton, pose, posed, false)
       hang()
+      if (followed && asked && tool.placed && tool.follow && support && supportTarget) {
+        const o = supportWrist, p = supportWrist / 4 * 3
+        followed.quaternion.set(posed.orientation[o]!, posed.orientation[o + 1]!, posed.orientation[o + 2]!, posed.orientation[o + 3]!)
+        followed.quaternion.multiply(asked.set(-wristQuaternion[0]!, -wristQuaternion[1]!, -wristQuaternion[2]!, wristQuaternion[3]!))
+        followed.offset.set(-wristPosition[0]!, -wristPosition[1]!, -wristPosition[2]!).applyQuaternion(followed.quaternion)
+        followed.offset.x += posed.position[p]!
+        followed.offset.y += posed.position[p + 1]!
+        followed.offset.z += posed.position[p + 2]!
+        tool.follow(followed)
+      }
     },
     dispose() {
       holder.remove(tool.model)
