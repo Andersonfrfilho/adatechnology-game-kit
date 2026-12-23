@@ -3,16 +3,16 @@
 Marcar [x] só com medida E print olhado.
 
 ## A. Relatos de hoje (com prints)
-- [ ] A1 Conferir a bala: a janela de ejeção e a bala não aparecem (mão tapa, arma baixa demais)
-- [ ] A2 Desert Eagle: vão grande entre as duas mãos
-- [ ] A3 Puxar o ferrolho/cão: dedos atravessam a arma
+- [x] A1 Conferir a bala: a janela de ejeção e a bala não aparecem (mão tapa, arma baixa demais)
+- [x] A2 Desert Eagle: vão grande entre as duas mãos
+- [x] A3 Puxar o ferrolho/cão: dedos atravessam a arma
 - [x] A4 3ª pessoa andando para a direita: mão direita estica
 - [x] A5 3ª pessoa andando para a esquerda: mão solta da arma
 - [x] A6 Ver o personagem de frente e continuar agindo (V: 1ª, 3ª, de frente)
-- [ ] A7 Duas pistolas em 3ª pessoa: atira uma e as duas se mexem
-- [ ] A8 Trava sem animação com as duas mãos (conferir uma pistola com duas mãos E uma em cada mão)
-- [ ] A9 Pegada por baixo: mão aberta; fechar os dedos em volta, como nas fotos de referência
-- [ ] A10 Acessórios difíceis de achar no painel
+- [x] A7 Duas pistolas em 3ª pessoa: atira uma e as duas se mexem
+- [x] A8 Trava sem animação com as duas mãos (conferir uma pistola com duas mãos E uma em cada mão)
+- [x] A9 Pegada por baixo: mão aberta; fechar os dedos em volta, como nas fotos de referência
+- [x] A10 Acessórios difíceis de achar no painel
 - [ ] A11 22 fps na tela cheia do dono (piso 30)
 - [x] A12 Pergunta: o que é o X vermelho (respondida)
 

@@ -347,6 +347,58 @@ describe('accessory bench: keys the weapon has nothing for', () => {
   })
 })
 
+describe('accessory bench: the menu on the screen', () => {
+  it('is there with the key for a gun that takes accessories, lists them, puts one on and takes it off by its number, and gives the numbers back when it is closed', () => {
+    const commands: unknown[] = []
+    let frame = (_: number): void => undefined
+    const attachments: { id: string; mount: string; on?: boolean }[] = []
+    let weapon = 'glock_17'
+    const host = {
+      camera: new THREE.PerspectiveCamera(),
+      bench: undefined,
+      tool: () => ({ weapon, category: 'pst', ammo: 0, capacity: 0, reserve: 0, reloading: false, attachments }),
+      command: (request: unknown) => (commands.push(request), { ok: true }),
+      playerHeld: () => false,
+      player: () => ({ cameraMode: 'first' }),
+      onFrame: (each: (dt: number) => void) => ((frame = each), () => undefined),
+      on: () => () => undefined,
+      log: () => undefined,
+    }
+    const standalone = createAccessoryBench({ arsenal: createArsenal({ rules: { faults: false } }), host: host as unknown as ModuleHost, text: ACCESSORY_TEXT['pt-BR']! })
+    const menu = document.querySelector<HTMLElement>('[data-testid=accessory-menu]')!
+    frame(0.016)
+    expect(menu.style.display).toBe('flex')
+    expect(menu.textContent).toContain('Acessórios')
+    expect(key('Digit1').defaultPrevented, 'closed, the numbers are the room’s').toBe(false)
+    expect(key('KeyT').defaultPrevented).toBe(true)
+    const names = [...menu.querySelectorAll('.acm-name')].map((node) => node.textContent)
+    expect(names.length).toBeGreaterThan(3)
+    expect(key('Digit1').defaultPrevented).toBe(true)
+    expect(commands).toEqual([expect.objectContaining({ type: 'fit', mount: 'muzzle' })])
+    attachments.push({ id: (commands[0] as { attachment: string }).attachment, mount: 'muzzle' })
+    frame(0.016)
+    expect(menu.querySelectorAll('.acm-name.on')).toHaveLength(1)
+    key('Digit1')
+    expect(commands[1]).toMatchObject({ type: 'remove' })
+    // a light on: the laser stays on the list and takes its place
+    attachments.splice(0, 1, { id: 'pistol_light', mount: 'rail_bottom' })
+    frame(0.016)
+    expect([...menu.querySelectorAll('.acm-name')].map((node) => node.textContent)).toEqual(names)
+    commands.length = 0
+    key(`Digit${names.findIndex((name) => name?.startsWith('Laser'))}`)
+    expect(commands).toEqual([{ type: 'remove', attachment: 'pistol_light' }])
+    attachments.length = 0
+    frame(0.016)
+    expect(commands[1]).toMatchObject({ type: 'fit', mount: 'rail_bottom' })
+    attachments.length = 0
+    weapon = 'makarov_pm'
+    frame(0.016)
+    expect(menu.style.display, 'nothing goes on it').toBe('none')
+    standalone.dispose()
+    expect(document.querySelector('[data-testid=accessory-menu]')).toBeNull()
+  })
+})
+
 describe('accessory bench: words', () => {
   it('names the accessories in the language of the room', () => {
     const { room } = areaRoom('pt-BR')

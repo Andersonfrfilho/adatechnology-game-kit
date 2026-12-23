@@ -3,12 +3,16 @@ import type { BenchChange, ChoiceOption, HostTool, HostToolAttachment, ModuleCon
 import type { Arsenal, FittedAttachment, MountKind } from '@adatechnology/game-weapons'
 import { aimZoomOf } from '@adatechnology/game-weapons'
 import { attachmentsKey } from '../attachments-key'
+import { createAccessoryMenu, type AccessoryMenuItem } from './accessory-menu'
 import type { AccessoryText } from './accessory-text'
 
 /** The places of a weapon the bench offers accessories for, in the order the panel lists them. */
 export const ACCESSORY_MOUNTS: readonly MountKind[] = ['muzzle', 'rail_top', 'rail_left', 'rail_right', 'rail_bottom', 'underbarrel', 'magazine', 'feed', 'sling', 'barrel']
 /** Keys of the accessories. V (the stock) is the room's kick when the weapon has no stock that moves; the others are free in the room. */
-export const ACCESSORY_KEYS = { light: 'KeyL', laser: 'KeyK', dot: 'Period', stock: 'KeyV', underbarrel: 'KeyU' } as const
+export const ACCESSORY_KEYS = { light: 'KeyL', laser: 'KeyK', dot: 'Period', stock: 'KeyV', underbarrel: 'KeyU', menu: 'KeyT' } as const
+const MENU_KEY = 'T'
+/** What the keys are called on the menu. */
+const SWITCH_KEYS = { light: 'L', laser: 'K', dot: '.' } as const
 const FIT_PREFIX = 'fit_'
 const NONE = 'none'
 export const SUPPORTED_CONTROL_ID = 'supported_stance'
@@ -89,19 +93,37 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     return choices
   }
 
+  let listed: readonly (AccessoryMenuItem & { readonly mount: MountKind })[] = []
+  const pick = (id: string): void => {
+    const item = listed.find((each) => each.id === id)
+    if (!item) return
+    pending.set(item.mount, item.on ? NONE : item.id)
+    settle()
+  }
+  const menu = createAccessoryMenu(text.menu, MENU_KEY, pick)
   const refresh = (): void => {
     const tool = host.tool()
     const next = `${tool.weapon}|${attachmentsKey(tool.attachments)}`
     if (next === signature) return
     signature = next
     const def = arsenal.weapons.get(tool.weapon)
+    const found: (AccessoryMenuItem & { readonly mount: MountKind })[] = []
     for (const mount of ACCESSORY_MOUNTS) {
       const has = (def?.mounts ?? []).some((place) => place.kind === mount)
       const here = (tool.attachments ?? []).find((part) => part.mount === mount)
       const choices = offers(tool, mount)
       const isFixed = here?.integral === true
+      // all that goes there, in the catalogue's order, what is on it now or not: the numbers stay, and one takes the other's place
+      const others = fittedOf(tool.attachments).filter((part) => part.mount !== mount)
+      if (has && !isFixed) for (const { id } of arsenal.attachments.values()) if (id === here?.id || arsenal.canFit(tool.weapon, id, { fitted: others, mount }).ok) {
+        const name = nameOf(id)
+        const turns = (['light', 'laser', 'dot'] as const).find((kind) => isKind(id, kind))
+        found.push({ id, name, place: text.mounts[mount] ?? mount, on: here?.id === id, mount, ...(turns ? { key: SWITCH_KEYS[turns] } : {}) })
+      }
       bench?.patch(`${FIT_PREFIX}${mount}`, { hidden: !has, disabled: isFixed, options: choices, ...(pending.has(mount) ? {} : { value: here?.id ?? NONE }) })
     }
+    listed = found
+    menu.show(listed)
   }
 
   const refuse = (mount: MountKind, reason: string | undefined): void => {
@@ -198,9 +220,13 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     // someone else holds the player (at the wheel of a vehicle): L, K, U and V are theirs
     if (host.playerHeld?.()) return
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || TEXT_FIELDS.has((event.target as HTMLElement | null)?.tagName ?? '')) return
+    const number = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1]
+    const chosen = menu.open && number ? listed[Number(number) - 1] : undefined
     // a key the weapon has nothing for goes on to the room (U: the aimed piece's actions, L: sit, K: kick), not to a "no launcher" note
     const handled =
-      event.code === ACCESSORY_KEYS.light ? hasKind('light') && act(ACTION_IDS.light)
+      event.code === ACCESSORY_KEYS.menu ? listed.length > 0 && (menu.toggle(), true)
+      : chosen ? (pick(chosen.id), true)
+      : event.code === ACCESSORY_KEYS.light ? hasKind('light') && act(ACTION_IDS.light)
       : event.code === ACCESSORY_KEYS.laser ? hasKind('laser') && act(ACTION_IDS.laser)
       : event.code === ACCESSORY_KEYS.dot ? hasKind('dot') && act(ACTION_IDS.dot)
       : event.code === ACCESSORY_KEYS.underbarrel ? hasLauncher() && act(ACTION_IDS.underbarrel)
@@ -263,6 +289,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     dispose() {
       if (crosshairNow !== 1) host.setCrosshair?.(1)
       if (aimProgress > 0) host.setShoulderAim?.(0)
+      menu.dispose()
       offFrame()
       offEvents()
       window.removeEventListener('keydown', onKeyDown, true)

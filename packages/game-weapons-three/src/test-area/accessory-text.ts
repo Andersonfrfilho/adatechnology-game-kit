@@ -18,6 +18,7 @@ export interface AccessoryText {
   noDot: string
   noStock: string
   noLauncher: string
+  menu: { title: string; fitted: string; keys: string; turns: string }
 }
 
 export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
@@ -83,6 +84,7 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     noDot: 'No dot sight that turns on or off on this weapon',
     noStock: 'This weapon has no stock that folds or slides',
     noLauncher: 'No launcher under the barrel of this weapon',
+    menu: { title: 'Accessories', fitted: 'on', keys: 'The number puts it on or takes it off', turns: 'switches it' },
   },
   'pt-BR': {
     none: 'Nenhum',
@@ -146,6 +148,7 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     noDot: 'Esta arma não tem mira red dot que liga e desliga',
     noStock: 'Esta arma não tem coronha que dobre ou recolha',
     noLauncher: 'Esta arma não tem lança-granada sob o cano',
+    menu: { title: 'Acessórios', fitted: 'posto', keys: 'O número põe ou tira', turns: 'liga e desliga' },
   },
 }
 
