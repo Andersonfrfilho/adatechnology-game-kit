@@ -477,6 +477,8 @@ const FIST_TOLERANCE = 0.03
 const LEG_PUNCH_PUSH = 0.3
 /** How far the skin of a trunk is in front of the body's place at the least, metres: with a step in, a body is in reach only where the blow does land. */
 const TRUNK_FRONT = 0.1
+/** The body the last punch went to stays the one of the next for this long, seconds, though it backed out of reach by up to one more step: the punch comes after it, and the one after that lands. */
+const CHASE_FOR = 2.5
 const REAR_STRAIGHT = 'punch_right'
 /** The player's clips compiled before the bodies about are laid: the walk and the run of the first press of W (the rest come once the mode is built: `later`). */
 const FIRST_PLAYER_CLIPS: readonly string[] = ['walk', 'run']
@@ -825,6 +827,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let playerStrike: PlayerStrike | null = null
   let pressedStrike: PlayerStrike | null = null
   const punches = createPunchAim<Other>()
+  /** Who the player's last punch was thrown at, and until when the next goes after it (`CHASE_FOR`). */
+  let foe: { readonly other: Other; readonly until: number } | null = null
   let playerStrikes = 0
   let lastHit = ''
   const reactions = new Map<Other, Reaction>()
@@ -3206,7 +3210,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
    * What the aim is on now, and the way the body faces to strike there: the one choice of the mark on the screen and of every punch (owner, 2026-12-23: the mark and the blow never disagree). Along the view's crosshair;
    * with nobody in front, whoever is in reach to a side, the body turned there. Leaves the line in `AIM_EYE` and `AIM_LOOK`.
    */
-  const markNow = (): { readonly mark: AimMark<Other>; readonly front: number } | null => {
+  const markNow = (): { readonly mark: AimMark<Other>; readonly front: number; readonly extra: number } | null => {
     const me = avatar
     const host = options.host()
     const lead = me?.fight.fistOf('jab')
@@ -3216,24 +3220,31 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const { x, y, z } = (host.camera as THREE_NS.Camera).position
     const look = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)]
     const bodies = [...others, ...(pair?.bodies ?? [])]
-    const markAt = (among: readonly Other[], front: number): AimMark<Other> | null => {
+    const near = strideMax() > 0 ? 0 : HIT_REACH_EXTRA
+    const markAt = (among: readonly Other[], front: number, extra = near): AimMark<Other> | null => {
       fistShoulderOf(me, lead, AIM_ORIGIN, front)
       fistShoulderOf(me, rear, FIST_SHOULDER, front)
       for (let c = 0; c < 3; c++) AIM_ORIGIN[c] = (AIM_ORIGIN[c]! + FIST_SHOULDER[c]!) / 2
-      return punches.mark({ bodies: among, eye: AIM_EYE, look: AIM_LOOK, origin: AIM_ORIGIN, yaw: front, arm: Math.min(lead.arm, rear.arm) + strideMax(), extra: strideMax() > 0 ? 0 : HIT_REACH_EXTRA })
+      return punches.mark({ bodies: among, eye: AIM_EYE, look: AIM_LOOK, origin: AIM_ORIGIN, yaw: front, arm: Math.min(lead.arm, rear.arm) + strideMax(), extra })
     }
     AIM_EYE.set([x, y, z])
     aimLookOf(AIM_EYE, look, cameraMode === 'third' ? (host.aimTarget?.() ?? null) : null, AIM_LOOK)
     // the body turns to the view as it strikes (running free in the third person it may face elsewhere at the press)
     const ahead = yaw + Math.PI
     const mark = markAt(bodies, ahead)
-    if (mark) return { mark, front: ahead }
+    if (mark) return { mark, front: ahead, extra: near }
     const other = reachBodyOf(bodies, (me.fight.reachOf('jab') || 1) + reachExtra(HIT_REACH_EXTRA), HIT_ANGLE)
-    if (!other) return null
-    const front = bearingTo(playerPlace(), other.place)
-    turnAim(AIM_EYE, AIM_LOOK, me.root.position, front - ahead)
-    const beside = markAt([other], front)
-    return beside && { mark: beside, front }
+    if (other) {
+      const front = bearingTo(playerPlace(), other.place)
+      turnAim(AIM_EYE, AIM_LOOK, me.root.position, front - ahead)
+      const beside = markAt([other], front)
+      if (beside) return { mark: beside, front, extra: near }
+      turnAim(AIM_EYE, AIM_LOOK, me.root.position, ahead - front)
+    }
+    // whoever the last punch went to, backing out of reach in front: this one goes after it, the whole step
+    if (!foe || clock > foe.until || strideMax() <= 0 || foe.other.npc?.down) return null
+    const chased = markAt([foe.other], ahead, strideMax())
+    return chased && { mark: chased, front: ahead, extra: strideMax() }
   }
   /** The mark on the screen: what a punch pressed now goes to; while one plays, what it was pressed at, as the body moves (the view goes down with the player's own body and would leave it). */
   const shownMark = (me: MannequinAvatar): ShownMark | null => {
@@ -3250,7 +3261,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const fist = me?.fight.fistOf(id)
     const at = markNow()
     if (!me || !fist || !at) return null
-    const { mark, front } = at
+    const { mark, front, extra } = at
     fistShoulderOf(me, fist, FIST_SHOULDER, front)
     const lock = punches.lock({
       strike: id,
@@ -3261,7 +3272,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       yaw: front,
       // the arm and the step in: what is farther is out of reach
       arm: fist.arm + strideMax(),
-      extra: strideMax() > 0 ? 0 : HIT_REACH_EXTRA,
+      extra,
       sideOf: (theirs) => facingSideOf(front, fist.hand, theirs),
       headInReach: (other) => pure.interaction.strikeTrunkHeightOf(me.skeleton, shellOf(other.skeleton)) === null,
     })
@@ -3646,6 +3657,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     pending = null
     // the body and the region under the aim, now and until its end (null for what is not a punch)
     const lock = lockPunch(id)
+    if (lock) foe = { other: lock.body, until: clock + CHASE_FOR }
     const thrownFist = avatar?.fight.fistOf(id)
     // the body goes down at its own pace: the contact comes when it is there (`lockPunch` left the point in `AIM_WORLD`)
     const toContact = stoops(lock) && avatar && thrownFist ? stoopedContactOf(avatar.skeleton, thrownFist, AIM_WORLD[1]! - avatar.root.position.y, clipContact) : clipContact + kickWaitOf(id)

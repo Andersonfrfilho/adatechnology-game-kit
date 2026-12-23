@@ -1,3 +1,4 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -107,20 +108,53 @@ describe('the step of a punch', () => {
     expect(wrong).toEqual([])
   }, 300000)
 
-  it('six punches in a row without walking: six contacts, on a body that gives ground', () => {
-    const { play, frames } = bench
+  it.each(['first', 'third'] as const)('six punches in a row without walking: six contacts, on a body that gives ground (%s person)', (mode) => {
+    const { play, frames, room, bodyOf } = bench
     const wrong: string[] = []
-    expect(play.cast('elder_m', 'defensive')).toBe(true)
-    ready('elder_m', 0.7)
-    for (let k = 0; k < 6; k++) {
-      const shot = thrown(() => play.act(['jab', 'punch_right'][k % 2]!))
-      console.log(`strike step: ${k + 1} of 6: ${shot.hit ? 'hit' : 'missed'}, stepped ${cm(shot.went)}, slid ${cm(shot.slid)}`)
-      if (!shot.hit) wrong.push(`${k + 1}: missed`)
-      if (shot.slid > SLIDE) wrong.push(`${k + 1}: slid ${cm(shot.slid)}`)
-      frames(45)
+    try {
+      room.setCameraMode(mode)
+      expect(play.cast('elder_m', 'defensive')).toBe(true)
+      ready('elder_m', 0.7)
+      // a tap back and forth, as a player's: the view is the body's own eyes again, and goes with the steps
+      for (const code of ['KeyS', 'KeyW']) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+        frames(3)
+        window.dispatchEvent(new KeyboardEvent('keyup', { code }))
+        frames(6)
+      }
+      for (let k = 0; k < 6; k++) {
+        const { x, z } = bodyOf('elder_m'), me = room.playerPosition
+        const away = Math.hypot(x - me[0], z - me[2])
+        const shot = thrown(() => play.act(['jab', 'punch_right'][k % 2]!))
+        console.log(`strike step: ${mode}, ${k + 1} of 6, from ${cm(away)}: ${shot.hit ? 'hit' : 'missed'}, skin ${cm(shot.skin)}, stepped ${cm(shot.went)}, slid ${cm(shot.slid)}, ${play.fight.punch?.region}, the body gave ${cm(Math.hypot(bodyOf('elder_m').x - x, bodyOf('elder_m').z - z))}`)
+        if (!shot.hit) wrong.push(`${k + 1}: missed`)
+        else if (shot.skin > ON_SKIN) wrong.push(`${k + 1}: ${cm(shot.skin)} off the skin`)
+        if (shot.slid > SLIDE) wrong.push(`${k + 1}: slid ${cm(shot.slid)}`)
+        frames(45)
+      }
+    } finally {
+      room.setCameraMode('first')
     }
     expect(wrong).toEqual([])
-  }, 900000)
+  }, 300000)
+
+  it('a body that backed out of reach is gone after: the punch in the air steps all the way, the next lands', () => {
+    const { play, frames, standAt, placeOf } = bench
+    expect(play.cast('average_f', 'untrained')).toBe(true)
+    ready('average_f', 0.7)
+    expect(thrown(() => play.act('jab')).hit).toBe(true)
+    frames(30)
+    standAt('average_f', 1.5, placeOf('average_f', 'head'))
+    frames(1)
+    const air = thrown(() => play.act('punch_right'))
+    expect(air.hit).toBe(false)
+    expect(air.went).toBeGreaterThan(pure.STRIKE_STEP.max - 0.05)
+    frames(30)
+    const next = thrown(() => play.act('jab'))
+    console.log(`strike step: gone after from 1.5 m: ${cm(air.went)} in the air, then ${next.hit ? 'hit' : 'missed'}, skin ${cm(next.skin)}, stepped ${cm(next.went)}`)
+    expect(next.hit).toBe(true)
+    expect(next.skin).toBeLessThan(ON_SKIN)
+  }, 300000)
 })
 
 describe('the step of the other blows', () => {
