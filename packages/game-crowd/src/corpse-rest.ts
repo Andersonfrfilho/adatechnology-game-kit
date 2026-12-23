@@ -7,22 +7,40 @@ const GRAVITY = 9.81
 /** How often the slide's way is looked at for something in it (m): a fifth of the grid's cell, so the body stops within that of the obstacle. */
 const SLIDE_PROBE = 0.1
 
+const slideDistance = (speed: number, landing: number, age: number): number => {
+  const brake = SLIDE_FRICTION * GRAVITY
+  const sliding = Math.min(Math.max(0, age - landing), speed / brake)
+  return speed * Math.min(age, landing) + speed * sliding - 0.5 * brake * sliding * sliding
+}
+
 /**
  * How far a body that died moving at `speed` m/s has gone `age` seconds later: at its speed until its trunk lands (`landing` s), then sliding to a stop under `SLIDE_FRICTION`; and whether it
  * still moves.
  */
-export const deathSlideOf = (speed: number, landing: number, age: number): { readonly distance: number; readonly moving: boolean } => {
-  const flight = Math.min(age, landing)
-  const brake = SLIDE_FRICTION * GRAVITY
-  const stop = speed / brake
-  const sliding = Math.min(Math.max(0, age - landing), stop)
-  return { distance: speed * flight + speed * sliding - 0.5 * brake * sliding * sliding, moving: age < landing + stop }
+export const deathSlideOf = (speed: number, landing: number, age: number): { readonly distance: number; readonly moving: boolean } => ({
+  distance: slideDistance(speed, landing, age),
+  moving: age < landing + speed / (SLIDE_FRICTION * GRAVITY),
+})
+
+/**
+ * Where the body of a corpse is `age` seconds after it died, written into `out`: it starts where it died (`slid` back from `x`, `z` along its velocity) and goes to where it lies.
+ * Whoever shows the body or puts it in a world reads this; `x`, `z` alone are only where it ends. Nothing is allocated.
+ */
+export const corpsePlaceAt = <TPlace extends { x: number; z: number }>(body: Pick<Corpse, 'x' | 'z' | 'vx' | 'vz' | 'slid'>, age: number, out: TPlace): TPlace => {
+  const vx = body.vx ?? 0
+  const vz = body.vz ?? 0
+  const speed = Math.hypot(vx, vz)
+  // the slide may have stopped short against an obstacle: nobody passes where the ledger says the body lies
+  const left = speed > 0 ? Math.max(0, (body.slid ?? 0) - slideDistance(speed, defaults.numbers.corpseLandingSeconds, age)) / speed : 0
+  out.x = body.x - vx * left
+  out.z = body.z - vz * left
+  return out
 }
 
 /**
  * Where the body of an agent that died at `body` (moving at its `vx`, `vz`) comes to lie: the one place of the corpse, worked out once as it enters the ledger, on the crowd's grid. It slides the
- * way `deathSlideOf` says and stops short of the first cell `blocked` to a walker (a wall, a barricade, a vehicle, a closed door). The drawing, the host's view and the mound all read this place;
- * `slid` is the way back to where it died, for the drawing to carry it there.
+ * way `deathSlideOf` says and stops short of the first cell `blocked` to a walker (a wall, a barricade, a vehicle, a closed door). The host's view, the mound and whoever eats it read this place;
+ * `slid` is the way back to where it died (`corpsePlaceAt`).
  */
 export const restingCorpse = (body: Corpse, blocked: (x: number, z: number) => boolean): Corpse => {
   const vx = body.vx ?? 0
