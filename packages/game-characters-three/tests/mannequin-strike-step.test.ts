@@ -308,4 +308,42 @@ describe('what stops the step', () => {
       stop()
     }
   }, 300000)
+
+  /** A jab from 1.3 m with a box 18 cm high on the way, `from` to `to` metres ahead of the player: the height of its feet every frame, and how far it went. */
+  const overBox = (from: number, to: number) => {
+    const { room, host, play, bodyOf, frames } = bench
+    expect(play.cast('average_f', 'untrained')).toBe(true)
+    ready('average_f', 1.3)
+    const me = room.playerPosition, { x, z } = bodyOf('average_f')
+    const yaw = Math.atan2(x - me[0], z - me[2]), middle = (from + to) / 2
+    const box = { center: [me[0] + Math.sin(yaw) * middle, 0.09, me[2] + Math.cos(yaw) * middle], half: [1, 0.09, (to - from) / 2], rotation: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] } as const
+    const stop = host.addBlocker!(() => false, () => [box])
+    try {
+      frames(30)
+      const heights = [room.playerPosition[1]]
+      const shot = thrown(() => play.act('jab'), { before: () => void heights.push(room.playerPosition[1]) })
+      frames(60)
+      return { shot, heights, after: room.playerPosition[1] }
+    } finally {
+      stop()
+      frames(30)
+    }
+  }
+
+  it('a step up of 18 cm on the way: the body stops at it and never goes in', () => {
+    const { shot, heights } = overBox(0.4, 0.75)
+    console.log(`strike step: at a step up: went ${cm(shot.went)}, ${shot.hit ? 'hit' : 'missed'}`)
+    expect(shot.went).toBeLessThan(0.4)
+    expect(Math.max(...heights)).toBeLessThan(0.02)
+  }, 300000)
+
+  it('off a step of 18 cm: the body comes down with no jump, and the punch lands', () => {
+    const { shot, heights, after } = overBox(-0.6, 0.2)
+    const drop = Math.max(...heights.slice(1).map((height, i) => Math.abs(height - heights[i]!)))
+    console.log(`strike step: off a step: went ${cm(shot.went)}, ${shot.hit ? 'hit' : 'missed'}, skin ${cm(shot.skin)}, ${cm(drop)} down in a frame at most`)
+    expect(heights[0]).toBeGreaterThan(0.17)
+    expect(drop).toBeLessThan(0.03)
+    expect(after).toBeLessThan(0.01)
+    expect(shot.hit).toBe(true)
+  }, 300000)
 })
