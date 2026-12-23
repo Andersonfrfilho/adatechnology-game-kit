@@ -56,15 +56,18 @@ describe('a punch at a body that was on the floor', () => {
     expect(play.act('punch_right')).toBe(true)
     expect(play.fight.punch).not.toBeNull()
     let fresh = 0
+    let down: string | null = 'rise'
     frames(120, () => {
       if (play.fight.contacts > contacts) return true
       // (a body down gets its health back while the punch flies)
       if (fells) vitals.state.health = 1
       fresh = vitals.state.health
+      down = play.npcOf(ID)!.kick.down
       return false
     })
     expect(avatar().fight.strike).not.toBeNull()
-    expect(play.npcOf(ID)!.kick.down).toBeNull()
+    // up before the fist arrived (the frame of the contact may already fell it again)
+    expect(down).toBeNull()
     expect(play.fight.hits).toBeGreaterThan(hits)
     expect(vitals.state.health).toBeLessThan(fresh)
     expect(play.npcOf(ID)!.kick.groundKicked).toBeNull()
