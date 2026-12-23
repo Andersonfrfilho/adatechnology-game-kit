@@ -66,8 +66,8 @@ describe('the magazine change with a tool in each hand', () => {
 
   it('Q and B act on the weapon of the hand that fired last; X clears the stuck one', () => {
     const room = makeRoom()
-    room.setTool('glock_18')
-    expect(room.setOffTool('glock_18')).toBe(true)
+    room.setTool('mini_uzi')
+    expect(room.setOffTool('mini_uzi')).toBe(true)
     for (let i = 0; i < 40; i++) room.update(1 / 60)
     room.look([0, 1.6, 2], [0, 1.2, -11])
     expect(room.useOff()).toBe('ok')

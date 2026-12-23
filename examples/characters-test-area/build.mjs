@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { withArea } from '../test-room/area-page.mjs'
+import { rangeFalls } from './range-falls.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../..')
@@ -29,7 +30,7 @@ for (const p of [...packages, 'game-contracts']) {
 }
 if (!existsSync(join(pkg('game-kit-scene'), 'dist/stretch.js'))) throw new Error('game-kit-scene is not built: run pnpm -r build first')
 
-const bundleOf = async (entry, globalName) =>
+const bundleOf = async (/** @type {string} */ entry, /** @type {string} */ globalName) =>
   (await esbuild.build({
   entryPoints: [join(here, entry)],
   bundle: true,
@@ -62,7 +63,7 @@ if (existsSync(roomHtml)) {
   writeFileSync(join(here, 'dist/sala-personagens.html'), html)
   console.log(`dist/sala-personagens.html ${(html.length / 1024).toFixed(0)} KB`)
   // the shooting range: mannequin targets and pistols (src/range.js)
-  const range = withArea(page, await bundleOf('src/range.js', 'ShootingRange'), `window.__rangeReport = ShootingRange.loadInto(window.__testRoom)`)
+  const range = withArea(page, `globalThis.__rangeFalls = ${JSON.stringify(await rangeFalls())}\n${await bundleOf('src/range.js', 'ShootingRange')}`, `window.__rangeReport = ShootingRange.loadInto(window.__testRoom)`)
   writeFileSync(join(here, 'dist/sala-tiro.html'), range)
   console.log(`dist/sala-tiro.html ${(range.length / 1024).toFixed(0)} KB`)
 } else {

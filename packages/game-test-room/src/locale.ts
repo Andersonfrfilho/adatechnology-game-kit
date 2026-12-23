@@ -362,6 +362,7 @@ const en: RoomStrings = {
 
     'hud.reloading': 'Reloading...',
     'hud.empty': 'Empty',
+    'hud.empty_reload': 'Empty: R reloads',
     'hud.no_fuel': 'Out of fuel',
     'hud.fault': 'Jammed ({fault}): press X to clear',
     'hud.safe': 'Safety on: press B',
@@ -941,6 +942,7 @@ const ptBR: RoomStrings = {
 
     'hud.reloading': 'Recarregando...',
     'hud.empty': 'Sem munição',
+    'hud.empty_reload': 'Sem munição: R recarrega',
     'hud.no_fuel': 'Sem combustível',
     'hud.fault': 'Travou ({fault}): aperte X para destravar',
     'hud.safe': 'Trava ligada: aperte B',

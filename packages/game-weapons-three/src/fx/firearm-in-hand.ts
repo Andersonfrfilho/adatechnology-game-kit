@@ -100,6 +100,8 @@ export interface FirearmInHand {
   readonly shrug: number
   /** Held by its working hand alone, the other one busy elsewhere (a gun in each hand). */
   alone: boolean
+  /** How much farther out from its shoulder it is held alone, metres (past the edge of a shield). */
+  outward: number
   /** Seconds of the last `update`. */
   readonly elapsed: number
   /** The lever a digit of the working hand is on, how near it is and how far the lever has turned, 0..1. */
@@ -525,6 +527,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   // carried muzzle up: the share of the way there (0..1)
   let raised = 0
   let alone = false
+  let outward = 0
   let single = 0
   let elapsed = 0
   const releasedNow = { working: 0, support: 0 }
@@ -703,6 +706,12 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     get alone() {
       return alone
     },
+    get outward() {
+      return outward
+    },
+    set outward(metres) {
+      outward = metres
+    },
     set alone(on) {
       alone = on && support !== null
     },
@@ -836,7 +845,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       // the arms draw the gun in as it turns up: one ahead of the other, a wrist runs out of its range or the support hand loses the gun
       if (handgun) {
         const one = eased(single)
-        aimGrip[0] += (-HANDGUN_PAIRED.across - aimGrip[0]) * one
+        aimGrip[0] += (outward - HANDGUN_PAIRED.across - aimGrip[0]) * one
         aimGrip[1] -= HANDGUN_PAIRED.lower * one
         const out = -stance.ahead + (stance.ahead - HANDGUN_PAIRED.ahead) * one
         const upAcross = carried.across + (HANDGUN_UP_ONE.across - carried.across) * one

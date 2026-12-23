@@ -39,7 +39,7 @@ export type PlayerMannequinOptions = {
 
 const ADULT_AGE = 30
 /** The ground clips the player's body asks for ahead: the breath lying down. */
-const GROUND_AHEAD: readonly string[] = [PRONE_CLIP]
+export const GROUND_AHEAD: readonly string[] = [PRONE_CLIP]
 
 /** Solves on this thread, one job per macrotask (no coordinator given). */
 export const solveHere: CrowdSolve = (_kind, _input, here, wanted, apply, settled) => {
@@ -47,6 +47,51 @@ export const solveHere: CrowdSolve = (_kind, _input, here, wanted, apply, settle
     if (wanted()) apply(here())
     settled()
   }, 0)
+}
+
+const KEY_DIGITS = 9
+/**
+ * What names a job: the same kind and input always give the same answer. Numbers count to `KEY_DIGITS` digits: engines differ in the last one of a power or an exponential, and an answer solved
+ * by Node at build time was never found by the browser.
+ */
+export const solveKeyOf = (kind: { readonly id: string }, input: unknown): string =>
+  `${kind.id} ${JSON.stringify(input, (_key, value: unknown) => (typeof value === 'number' ? Number(value.toPrecision(KEY_DIGITS)) : value))}`
+
+/** `solve` with each job done once: bodies of the same measures that ask for the same thing get the one answer, now or when it comes; `known` holds answers solved ahead, by `solveKeyOf`. */
+export const sharedSolve = (solve: CrowdSolve, known?: ReadonlyMap<string, unknown>): CrowdSolve => {
+  type Waiting = { readonly wanted: () => boolean; readonly apply: (out: never) => void; readonly settled: () => void }
+  const jobs = new Map<string, { done: boolean; out?: unknown; waiting: Waiting[] }>([...(known ?? [])].map(([key, out]) => [key, { done: true, out, waiting: [] }]))
+  return (kind, input, here, wanted, apply, settled) => {
+    const key = solveKeyOf(kind, input)
+    const asked = jobs.get(key)
+    if (asked?.done) {
+      if (wanted()) apply(asked.out as Parameters<typeof apply>[0])
+      settled()
+      return
+    }
+    const mine: Waiting = { wanted, apply, settled }
+    if (asked) {
+      asked.waiting.push(mine)
+      return
+    }
+    const job: { done: boolean; out?: unknown; waiting: Waiting[] } = { done: false, waiting: [mine] }
+    jobs.set(key, job)
+    solve(
+      kind,
+      input,
+      here,
+      () => job.waiting.some((one) => one.wanted()),
+      (out) => {
+        job.done = true
+        job.out = out
+        for (const one of job.waiting) if (one.wanted()) one.apply(out as never)
+      },
+      () => {
+        if (!job.done) jobs.delete(key)
+        for (const one of job.waiting.splice(0)) one.settled()
+      },
+    )
+  }
 }
 
 /** The skeleton of a body from its measures (`bodyMeasuresOf`), the defaults filled in. */

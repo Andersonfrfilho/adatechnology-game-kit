@@ -48,6 +48,7 @@ import type { BenchView, MetricRow } from './bench-panel'
 import { buildFromSpec, structuredCloneSpec } from './build-from-spec'
 import { createDebrisShot } from './debris-shot'
 import { displacedVolume } from './displaced-volume'
+import { createCarriedScenery } from './carried-scenery'
 import { createArrowFlights } from './arrow-flights'
 import { coneRays } from './cone-rays'
 import { createShotLog } from './shot-log'
@@ -1093,8 +1094,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
 
   /** The items modules put in the world as scenery (`ModuleHost.addObject`): kept through `clear`; the scenarios run without them (each starts from the seeded room) and they come back after. */
-  const sceneryObjects = new Map<string, { item: TestRoomItem; position: Vec3; rotationY: number }>()
-  const placeScenery = (objectId: string, item: TestRoomItem, position: Vec3, rotationY: number): Entry => {
+  const sceneryObjects = new Map<string, { item: TestRoomItem; position: Vec3; rotationY: number; isCarried: boolean }>()
+  const carriedScenery = createCarriedScenery(world)
+  const placeScenery = (objectId: string, item: TestRoomItem, position: Vec3, rotationY: number, isCarried: boolean): Entry => {
     const root = buildRoot(item)
     root.position.set(position[0], position[1], position[2])
     root.rotation.y = rotationY
@@ -1107,7 +1109,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const q = root.getWorldQuaternion(tmpQ)
     if (own) world.register(own, { id: objectId, position, rotation: [q.x, q.y, q.z, q.w] })
     else world.add(spec, { id: objectId, position, rotation: [q.x, q.y, q.z, q.w] })
-    const e = registerEntry(objectId, item.id, root, spec, item.name, parts, item, true, false)
+    const e = registerEntry(objectId, item.id, root, spec, item.name, parts, item, true, isCarried)
+    if (isCarried) carriedScenery.add(objectId, { root, piece: e.piece })
     // a piece of furniture a module lays as scenery (the crowd bench's sofa) still stands free on the floor and is pushed, like the room's own shelf
     if ((item.pushable || item.wheeled) && !own) {
       e.free = true
@@ -1117,14 +1120,14 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     return e
   }
   const restoreScenery = (): void => {
-    for (const [objectId, o] of sceneryObjects) if (!entries.has(objectId)) placeScenery(objectId, o.item, o.position, o.rotationY)
+    for (const [objectId, o] of sceneryObjects) if (!entries.has(objectId)) placeScenery(objectId, o.item, o.position, o.rotationY, o.isCarried)
   }
-  const addScenery = (itemId: string, position: Vec3, rotationY = 0): { objectId: string; root: unknown; remove(): void } | null => {
+  const addScenery = (itemId: string, { position, rotationY = 0, carried = false }: { readonly position: Vec3; readonly rotationY?: number; readonly carried?: boolean }): { objectId: string; root: unknown; remove(): void } | null => {
     const item = catalogMap.get(itemId)
     if (!item) return null
     const objectId = `${item.id}_scenery_${sceneryObjects.size + 1}`
-    sceneryObjects.set(objectId, { item, position: [position[0], position[1], position[2]], rotationY })
-    const e = placeScenery(objectId, item, position, rotationY)
+    sceneryObjects.set(objectId, { item, position: [position[0], position[1], position[2]], rotationY, isCarried: carried })
+    const e = placeScenery(objectId, item, position, rotationY, carried)
     action('spawn', t('act.spawn', { name: item.name, x: num(position[0], 1), z: num(position[2], 1) }), { objectId, itemId: item.id, data: { position, movable: false, scenery: true } })
     return {
       objectId,
@@ -1133,6 +1136,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       },
       remove() {
         sceneryObjects.delete(objectId)
+        carriedScenery.remove(objectId)
         removeEntry(objectId)
       },
     }
@@ -1916,7 +1920,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
 
   const FAR: Quat = [0, 0, 0, 1]
   /** Run `fn` with the held object moved away, so that rays and bullets do not hit what the player carries. */
-  const withoutHeld = <T,>(fn: () => T): T => {
+  const withoutHeld = <T,>(run: () => T): T => {
+    const fn = (): T => carriedScenery.without(run)
     const e = entries.held
     if (!e || !world.has(e.so.objectId)) return fn()
     const p = e.so.root.position
@@ -2725,11 +2730,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const res = state.trigger([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], dt, held, 'player')
     flushEvents(id, state, res.recoil, hand)
     if (res.status === 'empty') {
-      if (!state.reloading && state.reserve > 0) {
+      if (arsenal.rules.reloadOnEmpty && !state.reloading && state.reserve > 0) {
         if (offTool) dualReload.start([hand, hand === 'R' ? 'L' : 'R'])
         else startReload(hand)
       }
-      say(t(state.reloading ? 'hud.reloading' : 'hud.empty'))
+      say(t(state.reloading ? 'hud.reloading' : state.reserve > 0 ? 'hud.empty_reload' : 'hud.empty'))
       return res.status
     }
     if (res.status !== 'ok') {
@@ -4645,7 +4650,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       return () => resetListeners.delete(listener)
     },
     addObject(itemId, place) {
-      return addScenery(itemId, place.position, place.rotationY)
+      return addScenery(itemId, place)
     },
   }
   let sendingInitial = false

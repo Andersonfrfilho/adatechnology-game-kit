@@ -186,6 +186,8 @@ export type AvatarHeld = {
   apply(pose: Float64Array, posed: pure.PosedSkeleton, motion: object | null, share: number): void
   /** The tool's bladed stance (`HeldTool.blade`): `update` turns the body by minus it about the vertical, after the caller's yaw of the frame, so the bore is on the aim. */
   readonly tool?: { readonly blade?: number }
+  /** The body stands where this frame leaves it, its feet on the floor: what is held in the world goes where the hands are. */
+  settled?(): void
 }
 
 export type AvatarActionSource = (pose: Float64Array, dt: number) => { readonly weight: number; readonly lids: number }
@@ -973,6 +975,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // a long gun at the aim: the body stands bladed, the support shoulder ahead (the caller set the yaw of the aim this frame)
       if (held && !ground && !downSource) mannequin.root.rotation.y -= held.tool?.blade ?? 0
       footOnFloor()
+      held?.settled?.()
     },
     eye(out) {
       const at = out ?? new options.THREE.Vector3()

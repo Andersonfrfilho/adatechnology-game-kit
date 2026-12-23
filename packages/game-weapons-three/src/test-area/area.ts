@@ -3,8 +3,8 @@ import type * as THREE_NS from 'three'
 import type { AreaPlacement, BenchChange, DeferredQueue, DeferredQueueOptions, DestructibleSpec, HandTargets, HostLiquid, HostTool, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ReachTrialOf, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 import type { EngineSink } from '@adatechnology/game-audio'
 import { markKitOrigin } from '@adatechnology/game-contracts'
-import { createArsenal, genericWeapons, roundsToWarningOf } from '@adatechnology/game-weapons'
-import type { Arsenal, WeaponDef } from '@adatechnology/game-weapons'
+import { SHIELDS, createArsenal, genericWeapons, roundsToWarningOf } from '@adatechnology/game-weapons'
+import type { Arsenal, ShieldId, WeaponDef } from '@adatechnology/game-weapons'
 import { furnitureSpec } from '@adatechnology/game-floorplan-three'
 import { isPhysicsServices } from '@adatechnology/game-physics'
 import { isLightBudget, isRenderPools } from '@adatechnology/game-render-three'
@@ -19,6 +19,7 @@ import { createHolsteredWeapons } from '../fx/holstered'
 import type { WeaponFx } from '../fx'
 import { createLaserRaycast } from '../laser-raycast'
 import { ARCHETYPE_MODELS, hasWeaponModel } from '../models'
+import { buildShieldModel, shieldSpec } from '../models/shield'
 import type { AttachmentModelRegistry } from '../models/attachments/types'
 import { buildModeledProp, buildTripodMountedProp, modeledPropSpec } from '../modeled-prop'
 import { BODY_ACTIONS, buildProp, weaponProp } from '../props'
@@ -389,6 +390,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
     },
     items: () => [
       ...weaponDefs.map((def) => withThumbnail(weaponItem(def, arsenal.name(def.id), options.items, options.props), def.id)),
+      ...(Object.keys(SHIELDS) as ShieldId[]).map((id): TestableItem => ({ id, name: SHIELDS[id].name[locale === 'en' ? 'en' : 'pt-BR'], build: (THREE: unknown) => markKitOrigin(buildShieldModel(THREE as typeof THREE_NS, id), { owner: 'game-weapons-three', kind: 'weapon', id }), spec: shieldSpec(id) })),
       counterItem(text.counter),
       showcasePedestalItem(showcaseText.pedestal),
       ...TARGETS.map((target) => targetItem(target.id, text.targets[target.id] ?? target.id)),

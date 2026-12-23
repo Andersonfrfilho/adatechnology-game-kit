@@ -1,0 +1,34 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+
+import { GROUND_AHEAD, animationsFor, playerSkeletonOf, solveKeyOf } from '../runtime/player-mannequin'
+import { fallRiseClipIdsOf } from './mannequin-fall-rise'
+
+/** The falls a target of the range plays, and the hand it is made for. */
+export const TARGET_FALLS = ['knockout', 'sweep'] as const
+export const targetFallClips = (): readonly string[] => fallRiseClipIdsOf(TARGET_FALLS, 'right')
+
+type Packed = { readonly $array: string; readonly values: readonly number[] }
+const ARRAYS = { Float64Array, Float32Array, Int32Array, Int16Array, Int8Array, Uint32Array, Uint16Array, Uint8Array } as const
+
+/**
+ * The falls of the range's bodies solved ahead, as text a page carries (`MannequinRangeOptions.falls`): 20 s of a processor, always the same answer for the same body, so a page's build does it
+ * once and the page opens without it (owner, 2026-12-23: "deixa um loading até tudo estar pronto"; the falls were most of the wait).
+ */
+export const solveRangeFalls = (sex: 'male' | 'female'): string => {
+  const skeleton = playerSkeletonOf({ sex })
+  const animationOf = animationsFor(skeleton)
+  const solved: Record<string, unknown> = {}
+  for (const clip of [...GROUND_AHEAD, ...targetFallClips()]) solved[solveKeyOf(pure.groundKeysKind, { measures: skeleton.measures, clip })] = { clip, keys: (animationOf(clip) as pure.ground.GroundAnimation).keys }
+  return JSON.stringify(solved, (_key, value: unknown) => (ArrayBuffer.isView(value) ? { $array: value.constructor.name, values: [...(value as Float64Array)] } satisfies Packed : value))
+}
+
+/** The answers of `solveRangeFalls` by their key (`sharedSolve`). */
+export const readRangeFalls = (text: string): Map<string, unknown> =>
+  new Map(
+    Object.entries(
+      JSON.parse(text, (_key, value: unknown) => {
+        const packed = value as Packed | null
+        return typeof packed === 'object' && packed !== null && '$array' in packed ? ARRAYS[packed.$array as keyof typeof ARRAYS].from(packed.values) : value
+      }) as Record<string, unknown>,
+    ),
+  )

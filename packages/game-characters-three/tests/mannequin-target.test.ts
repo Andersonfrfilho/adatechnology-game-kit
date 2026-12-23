@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import type { EffectRequest, Hit, Vec3 } from '@adatechnology/game-contracts'
 
+import { sharedSolve } from '../src/runtime/player-mannequin'
+import { createFluidsBridge } from '../src/wounds/fluids-bridge'
 import { createMannequinTarget } from '../src/test-area/mannequin-target'
 import type { MannequinTarget } from '../src/test-area/mannequin-target'
 
@@ -37,7 +39,7 @@ describe('a mannequin that takes the rounds', () => {
   it('bleeds where the round goes in and where it comes out, along its way', () => {
     const body = make()
     shoot(body, NINE, 1.25)
-    expect(played.map(({ effect }) => effect)).toEqual(['impact_flesh', 'impact_flesh'])
+    expect(played.map(({ effect }) => effect)).toEqual(['blood_shot_in', 'blood_shot_out'])
     expect(played[0]!.point[2]).toBeGreaterThan(played[1]!.point[2])
     for (const { normal } of played) expect(normal![2]).toBeCloseTo(1)
     expect(body.avatar.mannequin.holes.count).toBe(2)
@@ -71,6 +73,58 @@ describe('a mannequin that takes the rounds', () => {
     expect(moved).toBeGreaterThan(0.02)
   })
 
+  it('on the floor a round makes it jerk, bleed on the floor and stay down (owner, 2026-12-23)', async () => {
+    const pools: Vec3[] = []
+    played = []
+    const sink = { splash: (_liquid: string, point: Vec3) => pools.push(point) }
+    const body = (target = createMannequinTarget({
+      THREE, id: 'target', name: 'target', body: { sex: 'male' }, at: [0, 0, 0], blood: createFluidsBridge({ sink }),
+      effects: { play: (request) => played.push(request), stop: () => undefined },
+    }))
+    await body.ready
+    shoot(body, NINE, 1.62)
+    expect(body.down).toBe(true)
+    run(body, 3)
+    const { drawn } = body.avatar
+    // straight down into the trunk as it lies
+    const trunk = body.avatar.skeleton.index.get('thoracic')! * 3
+    const at = body.avatar.root.localToWorld(new THREE.Vector3(drawn.position[trunk], drawn.position[trunk + 1], drawn.position[trunk + 2]))
+    expect(at.y).toBeLessThan(0.4)
+    const before = drawn.position.slice()
+    played = []
+    pools.length = 0
+    body.avatar.root.updateMatrixWorld(true)
+    const direction: Vec3 = [0, -1, 0]
+    const met = body.body.surfaceRay!({ origin: [at.x, 2, at.z], direction, maxDistance: 5 })!
+    body.body.hit({ type: 'ballistic', point: met.point, part: met.part, direction, ...NINE })
+    expect(played.map(({ effect }) => effect)).toContain('blood_shot_in')
+    run(body, 0.12)
+    const moved = Math.max(...before.map((value, i) => Math.abs(value - body.avatar.drawn.position[i]!)))
+    expect(moved).toBeGreaterThan(0.04)
+    run(body, 1.4)
+    expect(body.down).toBe(true)
+    // it settles where it lay
+    const left = Math.max(...before.map((value, i) => Math.abs(value - body.avatar.drawn.position[i]!)))
+    expect(left).toBeLessThan(0.02)
+    expect(pools.length).toBeGreaterThan(2)
+    // hit again as it gets up, it goes back down and lies there
+    for (let i = 0; i < 1200 && drawn.position[trunk + 1]! < 0.5; i++) body.update(STEP)
+    const high = body.avatar.drawn.position[trunk + 1]!
+    expect(high).toBeGreaterThan(0.49)
+    body.avatar.root.updateMatrixWorld(true)
+    const up = body.avatar.root.localToWorld(new THREE.Vector3(drawn.position[trunk], drawn.position[trunk + 1], drawn.position[trunk + 2]))
+    const again = body.body.surfaceRay!({ origin: [up.x, 2, up.z], direction, maxDistance: 5 })!
+    body.body.hit({ type: 'ballistic', point: again.point, part: again.part, direction, ...NINE })
+    const head = body.avatar.skeleton.index.get('head')! * 3
+    const lies = (): THREE.Vector2 => new THREE.Vector2(drawn.position[head]! - drawn.position[trunk]!, drawn.position[head + 2]! - drawn.position[trunk + 2]!).normalize()
+    const way = lies()
+    run(body, 1.6)
+    expect(body.down).toBe(true)
+    expect(body.avatar.drawn.position[trunk + 1]!).toBeLessThan(0.3)
+    // where it is, turned by no more than settling from its hands to its chest: rolling back to where it fell turned it right round (-1)
+    expect(lies().dot(way)).toBeGreaterThan(0.4)
+  }, 60_000)
+
   it('takes several 9 mm in the trunk, fewer .50 AE', () => {
     const rounds = (round: Partial<Hit>): number => {
       const body = make()
@@ -87,5 +141,31 @@ describe('a mannequin that takes the rounds', () => {
     target = null
     expect(nine).toBeGreaterThan(1)
     expect(fifty).toBeLessThan(nine)
+  })
+})
+
+describe('solving for bodies that are alike', () => {
+  it('does a job once and hands every body its answer, the late ones too', () => {
+    const kind = { id: 'k' } as never
+    let finish: ((out: number) => void) | null = null
+    let jobs = 0
+    const solve = sharedSolve((_kind, _input, _here, _wanted, apply, settled) => {
+      jobs++
+      finish = (out) => {
+        apply(out as never)
+        settled()
+      }
+    })
+    const got: string[] = []
+    const ask = (name: string, input: string, wanted = true): void => solve(kind, input as never, () => 0 as never, () => wanted, (out) => got.push(`${name}${out as number}`), () => got.push(`${name}.`))
+    ask('a', 'x')
+    ask('b', 'x', false)
+    ask('c', 'y')
+    expect(jobs).toBe(2)
+    ;(finish as unknown as (out: number) => void)(2)
+    expect(got).toEqual(['c2', 'c.'])
+    ask('d', 'y')
+    expect(got).toEqual(['c2', 'c.', 'd2', 'd.'])
+    expect(jobs).toBe(2)
   })
 })

@@ -33,6 +33,8 @@ export { ALL_KICK_KINDS, GROUND_KICK_KINDS, KICK_CLIPS, KICK_KINDS, KICK_MEASURE
 export type { KickKind, KickLimb } from './kicks'
 export { GROUND_KICK, GROUND_KICK_REACTION, GROUND_KICK_REGIONS, groundKickAimOf, groundKickKindOf, groundKickPointsOf, groundKickReactionWeightOf, groundKickRegionOf, layGroundKickReaction } from './ground-kick'
 export type { GroundKickRegion } from './ground-kick'
+export { GROUND_SHOT, GROUND_SHOT_REACTION, GROUND_SHOT_SECONDS, layGroundShotReaction } from './ground-shot'
+export type { GroundShotRegion } from './ground-shot'
 export { DEFENCE_READING, SLIP_HOLD, SLIP_RETURN, defenceReadingOf, guardAnswerOf, guardRaisedOf, kickAnswerOf, readingOutcomeOf, slipWeightOf } from './defence-read'
 export type { DefenceReading, GuardAnswer, KickRead, PunchHeight } from './defence-read'
 export { KICK_GLIDE, KICK_LEG_REACTION, KICK_LIFT_SHARE, KICK_PUSH, KICK_REACTION_SECONDS, KICK_RIBS_ACROSS, KICK_TAKEN, KICK_THIGH_AT, KICK_TRUNK_FOLD, SWEEP_FALL_WEIGHT, SWEEP_TRIP_LUCK,

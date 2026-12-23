@@ -24,4 +24,5 @@ export type { MannequinPlay, MannequinPlayAction, MannequinPlayerSlot } from './
 export { createMannequinGunner } from './test-area/mannequin-gunner'
 export type { GunnerAction, GunnerGun, GunnerGuns, GunnerSettings, MannequinGunner } from './test-area/mannequin-gunner'
 export { MANNEQUIN_RANGE_ID, createMannequinRangeModule } from './test-area/mannequin-range'
+export { readRangeFalls, solveRangeFalls } from './test-area/mannequin-range-falls'
 export type { MannequinRangeOptions } from './test-area/mannequin-range'

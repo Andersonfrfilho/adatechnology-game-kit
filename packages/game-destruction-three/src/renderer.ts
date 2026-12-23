@@ -515,7 +515,7 @@ export function impactKey(def: MaterialDef | undefined): string {
   if (!def) return 'impact_wood'
   const tags = def.tags ?? []
   if (tags.includes('metal')) return 'impact_metal'
-  if (def.visual?.transparent || def.fracture === 'shatter') return 'impact_glass'
+  if ((def.visual?.transparent && !tags.includes('plastic')) || def.fracture === 'shatter') return 'impact_glass'
   if (def.fracture === 'crumble') return 'impact_masonry'
   if (def.fracture === 'tear') return 'impact_soft'
   return def.fracture === 'none' ? 'impact_metal' : 'impact_wood'
