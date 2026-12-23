@@ -328,6 +328,8 @@ export type MannequinAvatar = {
    * points there and stops short.
    */
   aimStrikes(source: StrikeAimSource | null): void
+  /** Who a strike that is no punch (a kick, the shove) is thrown at, asked at its start: a body well to a side is turned to (`FistStoop.face`). */
+  faceStrikes(source: ((id: string) => { readonly x: number; readonly z: number } | null) | null): void
   /** The aimed strike playing, or null (a strike in the air, or none). */
   readonly aimed: AimedStrike | null
   /**
@@ -518,6 +520,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     return lowPose
   }
   let aimSource: StrikeAimSource | null = null
+  let faceSource: ((id: string) => { readonly x: number; readonly z: number } | null) | null = null
   /** The aim of the strike playing (picked at its start), the strike it was picked for (`fight.started`), and the last weight and shortfall. */
   let aim: { readonly id: string; readonly hand: 'L' | 'R'; readonly knuckle: Float64Array; readonly point: StrikeAim; readonly kick: pure.KickKind | null } | null = null
   let aimedFor = 0
@@ -740,9 +743,21 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (fist && began && point?.stoops !== undefined && point(aimPoint)) {
         aimToLocal(mannequin.root.rotation.y - stoopOf().turned)
         const contactIn = began.times.contact - began.times.start - began.time
-        if (contactPose) stoopOf().begin(fist, contactPose, aimLocal, contactIn, began.times.end - began.times.contact)
-        else stoopOf().face(aimLocal, contactIn)
-      } else stoop?.release()
+        const yaw = mannequin.root.rotation.y - stoopOf().turned
+        if (contactPose) stoopOf().begin(fist, contactPose, aimLocal, contactIn, began.times.end - began.times.contact, yaw)
+        else stoopOf().face(aimLocal, contactIn, yaw)
+      } else {
+        // a kick or the shove: only turned to who it is thrown at
+        const at = id !== null && began ? (faceSource?.(id) ?? null) : null
+        if (at && began) {
+          const yaw = mannequin.root.rotation.y - stoopOf().turned
+          aimPoint[0] = at.x
+          aimPoint[1] = 0
+          aimPoint[2] = at.z
+          aimToLocal(yaw)
+          stoopOf().face(aimLocal, began.times.contact - began.times.start - began.time, yaw)
+        } else stoop?.release()
+      }
     }
     const timeline = fight.timeline
     let stoopedAt: Float64Array | null = null
@@ -984,7 +999,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // the legs are the gait's while the body walks, and the crouch's while it is crouched: a guard held (a click arms it) keeps the arms and the trunk, not the legs that were asked to bend
       // a punch that takes the body down waits for it, turned to what it is thrown at
       const waits = stoop?.active && fight.timeline && fight.timeline.time < fight.timeline.times.contact - fight.timeline.times.start ? stoop.rate : 1
-      if (stoop) root.rotation.y += stoop.turn(dt)
+      if (stoop) root.rotation.y += stoop.turn(dt, root.rotation.y)
       fight.step(dt * waits, (choice.id !== 'idle' && choice.id !== 'crouch_idle') || state.crouch)
       if (fight.weight > 0 && choice.id !== 'prone') {
         const weight = fight.weight
@@ -1100,6 +1115,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     aimStrikes(source) {
       aimSource = source
+    },
+    faceStrikes(source) {
+      faceSource = source
     },
     get aimed() {
       return aimed

@@ -36,6 +36,8 @@ export type PunchLock<B extends Standing> = {
   /** The region under the aim when it asks the body to stoop (`pure.PUNCH_STOOP_REGIONS`), else null: `region` is this one once the body can go down for it (`stoopedLockOf`). */
   readonly stoopFor: pure.AimRegion | null
   readonly aimed: pure.AimBody
+  /** The way the player's body faces at the contact (radians, the body's yaw). */
+  readonly front: number
 }
 
 /** The same punch with the body going down for it: at the region under the aim itself. */
@@ -151,7 +153,7 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
       }
       const under = pick([who.body], AIMED, Infinity, EVERY_SIDE)!.region
       const low = under === 'footL' ? 'shinL' : under === 'footR' ? 'shinR' : under
-      return { body, region, answer: pure.punchAnswerOf(region), zone: punchZoneOf(region), inReach, stoopFor: pure.PUNCH_STOOP_REGIONS.includes(low) ? low : null, aimed: who.body }
+      return { body, region, answer: pure.punchAnswerOf(region), zone: punchZoneOf(region), inReach, stoopFor: pure.PUNCH_STOOP_REGIONS.includes(low) ? low : null, aimed: who.body, front: yaw }
     },
     follow(lock, shoulder, skin, out) {
       const { point, normal } = contactOf(lock, shoulder)
