@@ -427,8 +427,11 @@ export const pitchShare = (flexion: number, at: { readonly neck: number; readonl
 
 /** The share of the thoracic bow of a look down the shoulders take back, so the arms go on hanging down instead of swinging back with the bowed trunk. */
 const ARM_HANG_KEPT = 0.85
-/** How much more open than in the low guard the elbow of the free hand is under a trunk leaning into a low punch, degrees: the forearm hangs ahead of the body instead of coming up to the face with the lean. */
-const STOOP_ELBOW = 55
+/** How much more open than in the low guard the elbow of the free hand is under a trunk leaning into a low punch, degrees: the forearm hangs ahead of the body instead of coming up to the face with the lean, over a body lying there and not in it. */
+const STOOP_ELBOW = 42
+/** An uppercut at a body lying comes down on it, not up through it: its clip's scoop is held this far higher (metres) until this long before the contact (seconds). */
+const SCOOP_OVER = 0.25
+const SCOOP_DOWN = 0.05
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
 /** Seconds a body down that takes its pelvis over its place (`pin`) after a clip that carried it (a fall's travel) eases it there: at once, the pelvis jumped the travel in one frame (24 cm, a sweep). */
 const PIN_EASE = 0.5
@@ -975,6 +978,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     aimed = aimState
     if ((aim.kick && weight < 1e-3) || !aim.point(aimPoint)) return
     aimToLocal(mannequin.root.rotation.y)
+    if (aim.id === 'uppercut' && aim.point.floor !== undefined) aimLocal[1] = aimLocal[1]! + SCOOP_OVER * Math.min(1, Math.max(0, contactInOf(timeline) / SCOOP_DOWN))
     aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, stoopedFist)
   }
   return {

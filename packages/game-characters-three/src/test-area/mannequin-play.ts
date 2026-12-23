@@ -1011,10 +1011,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** The player's body as the arms of the bodies about keep out of it (its arms keep out of theirs: `armsAround`). */
   const PLAYER_SOLID: pure.ClearanceBody[] = []
-  /** The bodies standing near the player, as its arms keep out of them; none while a staged action has both bodies. */
+  /** The bodies standing or lying near the player, as its arms keep out of them (not one that falls or gets up); none while a staged action has both bodies. */
   const armsAround = createArmsAround(playerPlace, (visit) => {
     if (running) return
-    for (const other of others) if (!other.npc?.down) visit(other, !other.npc?.attack)
+    for (const other of others) {
+      const down = other.npc?.down
+      // one lying is kept out of too, but for its arms: the hands of a player down over it went through its hips
+      if (!down || down.phase === 'lie') visit(other, !down && !other.npc?.attack)
+    }
     for (const other of pair?.bodies ?? []) visit(other)
   })
   const walkOf = (other: Other): NonNullable<Other['walk']> => {
