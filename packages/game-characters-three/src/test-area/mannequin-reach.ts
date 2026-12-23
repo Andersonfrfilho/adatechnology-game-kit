@@ -31,7 +31,7 @@ export const reachIndexOf = (player: Place & { readonly yaw: number }, bodies: r
 }
 
 /** Turns the line of an aim (`eye` and `look`, world, in place) round the player at `at` by `turn` radians: the height it passes at stays, its way goes to the body struck. */
-export const turnAim = (eye: Float64Array, look: number[], at: Place, turn: number): void => {
+export const turnAim = (eye: Float64Array, look: Float64Array, at: Place, turn: number): void => {
   const c = Math.cos(turn), s = Math.sin(turn)
   const ex = eye[0]! - at.x, ez = eye[2]! - at.z
   eye[0] = at.x + ex * c + ez * s

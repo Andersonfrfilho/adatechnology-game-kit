@@ -97,7 +97,7 @@ for (const area of areas) if (area !== 'test-room') steps.push({ label: `build $
 for (const area of areas) steps.push({ label: `open ${area}`, args: [`examples/${area}/test.mjs`], env: { EXAMPLE_PART: '' }, needs: `build ${area}` })
 if (areas.includes('characters-test-area')) {
   // the blows of the player, played with the keyboard and the mouse: what goes through a body, what lands where, what answers
-  steps.push({ label: 'the blows of the player: the short acceptance round', args: ['examples/characters-test-area/aceite-golpes.mjs'], needs: 'build characters-test-area' })
+  steps.push({ label: 'the blows of the player: the short acceptance round', args: ['examples/characters-test-area/aceite-golpes.mjs'], env: { ACEITE_CHECK: '1' }, needs: 'build characters-test-area' })
 }
 if (areas.includes('test-room')) {
   // a round into a car: the mark lies on the panel and goes with the door; the chips of a shot pile up and stop at the player

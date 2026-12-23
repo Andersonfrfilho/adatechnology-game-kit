@@ -1,0 +1,65 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+import { beforeAll, describe, expect, it } from 'vitest'
+
+import { openPunchBench } from './helpers/punch-bench'
+
+/**
+ * The mark on the screen and the blow are one choice (owner, 2026-12-23): whatever the height of the view, in both cameras and from any distance, a punch goes to the region marked when it is pressed. It goes
+ * elsewhere only when it does not take that region (`pure.PUNCH_PLACES`: a hook has no chest or belly, an uppercut no chest, neck or shoulder) or, past the arm, when only another part of the body is in reach;
+ * the mark goes on showing what is aimed at.
+ */
+let bench: Awaited<ReturnType<typeof openPunchBench>>
+beforeAll(async () => {
+  bench = await openPunchBench()
+}, 600000)
+
+const PUNCHES = ['jab', 'punch_right', 'hook', 'uppercut'] as const
+/** The view from a little up to as far down as the neck goes, degrees. */
+const PITCHES = [8, -8, -20, -30, -40, -48, -56, -64, -72]
+const takes = (strike: string, region: string): boolean => (pure.PUNCH_STOOP_REGIONS as readonly string[]).includes(region) || [1, -1].some((side) => (pure.punchRegionsOf(strike, side) as readonly string[]).includes(region))
+
+describe('the region marked is the region struck', () => {
+  it.each([
+    ['first', 0.5],
+    ['first', 0.7],
+    ['first', 1],
+    ['third', 0.5],
+    ['third', 0.7],
+    ['third', 1],
+  ] as const)('%s person, %s m, at every height of the view', (view, away) => {
+    const { room, play, frames, bodyOf, rested, punch, marked } = bench
+    const id = 'average_f'
+    expect(play.cast(id, 'untrained')).toBe(true)
+    room.setCameraMode(view)
+    const wrong: string[] = []
+    const seen = new Set<string>()
+    try {
+      PITCHES.forEach((pitch, k) => {
+        // two of the four at each height, all four over two heights
+        for (const strike of [PUNCHES[(2 * k) % 4]!, PUNCHES[(2 * k + 1) % 4]!]) {
+          rested(id)
+          const { x, z, yaw } = bodyOf(id)
+          const eye = [x + Math.sin(yaw) * away, 1.6, z + Math.cos(yaw) * away] as const
+          room.look([...eye], [eye[0] - Math.sin(yaw), 1.6 + Math.tan((pitch * Math.PI) / 180), eye[2] - Math.cos(yaw)])
+          // the neck follows the view for some frames, and the eye with it
+          frames(20)
+          const shown = marked()
+          const shot = punch(id, strike)
+          const struck = shot.targets.join()
+          // and it stays there through the punch, the view going down with the body
+          if (marked() !== shown) wrong.push(`${view} ${away} m, ${pitch} deg, ${strike}: marked ${shown} at the press, ${marked()} at the contact`)
+          const row = `${view} ${away} m, ${pitch} deg, ${strike}: marked ${shown}, struck ${struck}${shot.hit ? '' : ', missed'}, fist ${(shot.fist * 100).toFixed(1)} cm off`
+          console.log(`aim mark: ${row}`)
+          if (shown) seen.add(shown)
+          if (shown === null ? struck !== 'air' : struck !== `${id}:${shown}` && takes(strike, shown) && !(away === 1 && !play.fight.punch?.inReach)) wrong.push(row)
+        }
+      })
+    } finally {
+      room.setCameraMode('first')
+    }
+    expect(wrong).toEqual([])
+    // the view goes over the body, from the head to the legs
+    expect(seen).toContain('head')
+    expect([...seen].some((region) => region.startsWith('thigh') || region.startsWith('shin'))).toBe(true)
+  }, 600000)
+})
