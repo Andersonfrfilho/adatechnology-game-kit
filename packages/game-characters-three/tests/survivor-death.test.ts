@@ -43,8 +43,9 @@ describe('a survivor who dies', () => {
 
   beforeAll(() => {
     bodies = createSurvivorBodies({ THREE, scene, survivors: cases.map((c) => c.survivor), toolOf: emptyTool, looks: [{ body: { sex: 'male' } }], crouchers: (index) => cases[index]!.crouched })
-    // every body's knockout falls solved here (reading the keys solves them), whatever the drawing asked for: nothing here waits on the frames off the drawing
-    const falls = Object.values(pure.KNOCKOUT_CLIPS).map(({ down }) => down as string)
+    // every body's knockout falls solved here (reading the keys solves them), whatever the drawing asked for: nothing here waits on the frames off the drawing. The lying clip too, so a
+    // body that only lay down would show it
+    const falls = ['prone_idle', ...Object.values(pure.KNOCKOUT_CLIPS).map(({ down }) => down as string)]
     for (const { skeleton } of bodies.bodies) for (const animation of pure.ground.groundAnimationsOf(skeleton)) if (falls.includes(animation.id)) expect(animation.keys.length).toBeGreaterThan(0)
   }, 120_000)
 
