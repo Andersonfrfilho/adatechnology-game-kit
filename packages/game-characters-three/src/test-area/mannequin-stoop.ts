@@ -10,6 +10,8 @@ const FACED = 12
 /** The share of the way to the contact the turn takes, and the seconds it takes to turn back. */
 const TURN_SHARE = 0.6
 const TURN_BACK = 0.35
+/** Nearer than its own front foot a low target would be struck through the player's leg: this much of it is let go, metres. */
+const TOO_NEAR = 0.05
 /** Lower than this there is nothing left of the stoop. */
 const UPRIGHT = 1e-4
 
@@ -23,7 +25,7 @@ export const stoopedContactOf = (skeleton: pure.Skeleton, fist: Fist, height: nu
   Math.max(contactIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(height, fist.shoulder[1]!)).down)
 
 export type FistStoop = {
-  /** Whether the body gets the fist to `target` (the body's frame, turned to it) by going down: how far it stops from it, metres; Infinity when the legs do not go there. */
+  /** Whether the body gets the fist to `target` (the body's frame, turned to it) by going down: how far it stops from it, metres; Infinity when the legs do not go there or it is under the body itself. */
   shortOf(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>): number
   /** A punch begins at `target` (the body's frame as the room has it turned), `contactIn` seconds of its clip from its contact and `recoverIn` from there to its end. */
   begin(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number): void
@@ -88,7 +90,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       const plan = trial.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: 1, recoverIn: 1 })
       trial.release()
       trial.step(10)
-      return plan.fits ? plan.shortBy : Infinity
+      return plan.fits && plan.nearBy <= TOO_NEAR ? plan.shortBy : Infinity
     },
     begin(fist, contactPose, target, contactIn, recoverIn) {
       const seconds = stoopedContactOf(skeleton, fist, target[1]!, contactIn)

@@ -513,9 +513,10 @@ const seededRoll = (seed: number): (() => number) => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
+const KICK_RISE = 0.06
 /** How much of a kick's reaction shows `t` seconds after it (over `duration`): in at once, held, then out. */
 const kickReactionWeightOf = (t: number, duration: number): number => {
-  if (t < 0.06) return t / 0.06
+  if (t < KICK_RISE) return t / KICK_RISE
   const out = Math.min(1, Math.max(0, (t - duration * 0.45) / (duration * 0.55)))
   return 1 - out * out * (3 - 2 * out)
 }
@@ -3277,7 +3278,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     bodyLanded++
     npc.after = null
     npc.combo = null
-    npc.kicked = { place, t: 0, way: wayOf(playerPlace(), other.place), push: pure.KICK_PUSH.thigh * LEG_PUNCH_PUSH, done: 0 }
+    // a leg still giving from the last one goes on from where it is (`kickReactionWeightOf` rises over `KICK_RISE`)
+    const giving = npc.kicked?.place === place ? kickReactionWeightOf(npc.kicked.t, pure.KICK_REACTION_SECONDS.thigh) : 0
+    npc.kicked = { place, t: KICK_RISE * giving, way: wayOf(playerPlace(), other.place), push: pure.KICK_PUSH.thigh * LEG_PUNCH_PUSH, done: 0 }
     if (npc.casting.temperament === 'fighter') npc.armedUntil = clock + 3
   }
   /** What a body does once it dodged or blocked: a fighter counters, the others step back. */
