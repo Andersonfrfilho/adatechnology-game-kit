@@ -5,6 +5,7 @@
 //   node build.mjs && node aceite-golpes.mjs              the short round: the cases that decide
 //   ACEITE=completa node aceite-golpes.mjs                every blow x region x distance x camera x body
 //   ACEITE_LOTE=2/6 ...                                   one of six independent parts (files with the part in the name)
+//   ACEITE_GPU=1 ...                                      on the machine's own GPU (the browser's arguments of tools/gpu/perf-gate.mjs) instead of the software GL
 //   ACEITE_CASO=jab ...                                   the cases whose name has the text
 // Writes aceite<part>.json, aceite<part>.md and folha<part>.png to shots/aceite-golpes/ (or ACEITE_OUT). ACEITE_CHECK=1 fails the run when a wired case fails.
 import { createRequire } from 'node:module'
@@ -18,7 +19,7 @@ import { installMeasures } from './aceite-medidas.mjs'
 /**
  * @typedef {'cabeca' | 'peito' | 'barriga' | 'quadril' | 'coxa' | 'canela'} Regiao
  * @typedef {'soco1' | 'soco2' | 'soco3' | 'soco4' | 'clique' | 'sequencia' | 'K' | 'KK' | 'ShiftK' | 'AltK' | 'J' | 'empurrao'} Golpe
- * @typedef {{ golpe: Golpe, regiao: Regiao, distancia: number, camera: '1a' | '3a', alvo: 'elder_m' | 'strong_m', situacao?: 'guarda' | 'vazio' | 'chao', ligado: boolean }} Caso
+ * @typedef {{ golpe: Golpe, regiao: Regiao, distancia: number, camera: '1a' | '3a', alvo: 'elder_m' | 'average_f', situacao?: 'guarda' | 'vazio' | 'chao', desvio?: number, ligado: boolean }} Caso
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -43,43 +44,64 @@ const FUNDO_MAX = 10
 const PELE_MAX = 30
 /** What anybody sees: the head turned, the trunk turned or moved, the forearm of a guard pushed. */
 const VISIVEL = { cabecaGraus: 8, troncoGraus: 6, troncoCm: 3, bracoCm: 3 }
+/** How much of the first-person picture the player's own trunk may take, standing (%). */
+const TRONCO_MAX = 10
+/** The crosshair that passes farther than this from the region (metres) aimed at nothing: the case says nothing of the blow. */
+const MIRA_MAX = 0.05
+const MIRA_ALTURA_MAX = 0.08
 /** The answer begins with the contact: at most this many frames (60 a second) after it. */
 const COMECA_MAX = 3
 
-/** @param {Golpe} golpe @param {Regiao} regiao @param {number} distancia @param {'1a' | '3a'} camera @param {'elder_m' | 'strong_m'} alvo @param {Partial<Caso>} [more] @returns {Caso} */
-const caso = (golpe, regiao, distancia, camera, alvo, more = {}) => ({ golpe, regiao, distancia, camera, alvo, ligado: true, ...more })
+/** From here on (metres) the body has to step in, which is not wired yet. */
+const LONGE = 1
+/** @param {Golpe} golpe @param {Regiao} regiao @param {number} distancia @param {'1a' | '3a'} camera @param {'elder_m' | 'average_f'} alvo @param {Partial<Caso>} [more] @returns {Caso} */
+const caso = (golpe, regiao, distancia, camera, alvo, more = {}) => ({ golpe, regiao, distancia, camera, alvo, ...more, ligado: distancia < LONGE && (more.ligado ?? true) })
 /** @type {Caso[]} */
 const CURTA = [
   caso('soco1', 'cabeca', 0.5, '1a', 'elder_m'),
   caso('soco1', 'peito', 0.5, '3a', 'elder_m'),
-  caso('soco2', 'cabeca', 0.5, '3a', 'strong_m'),
+  caso('soco2', 'cabeca', 0.5, '3a', 'average_f'),
   caso('soco2', 'barriga', 0.7, '1a', 'elder_m'),
   caso('soco3', 'cabeca', 0.7, '1a', 'elder_m'),
-  caso('soco3', 'barriga', 0.5, '3a', 'strong_m'),
+  caso('soco3', 'barriga', 0.5, '3a', 'average_f'),
   caso('soco4', 'barriga', 0.5, '1a', 'elder_m'),
-  caso('soco4', 'cabeca', 0.7, '3a', 'strong_m'),
-  caso('clique', 'barriga', 1, '1a', 'strong_m'),
+  caso('soco4', 'cabeca', 0.7, '3a', 'average_f'),
+  caso('soco2', 'barriga', 0.7, '1a', 'average_f'),
+  caso('soco4', 'barriga', 0.5, '1a', 'average_f'),
+  caso('soco4', 'barriga', 0.7, '1a', 'elder_m'),
+  caso('clique', 'barriga', 0.7, '1a', 'average_f'),
   caso('sequencia', 'cabeca', 0.5, '1a', 'elder_m'),
   caso('soco1', 'cabeca', 0.7, '3a', 'elder_m', { situacao: 'guarda' }),
   caso('soco1', 'cabeca', 0.7, '1a', 'elder_m', { situacao: 'vazio' }),
+  // somebody in reach is always hit, the view turned away from them too (degrees to the side)
+  caso('soco1', 'cabeca', 0.7, '3a', 'elder_m', { desvio: 30 }),
+  caso('soco2', 'cabeca', 0.5, '3a', 'elder_m', { desvio: 45 }),
+  // a hook across the chest: the body on the side the fist does not come from
+  caso('soco3', 'cabeca', 0.7, '3a', 'average_f', { desvio: 30 }),
+  caso('soco3', 'cabeca', 0.5, '1a', 'elder_m', { desvio: 30 }),
+  caso('soco1', 'quadril', 0.7, '3a', 'elder_m'),
+  caso('soco2', 'quadril', 0.5, '1a', 'average_f'),
+  caso('soco2', 'coxa', 0.5, '3a', 'average_f'),
   // not wired yet: measured, never counted as passed
-  caso('soco1', 'quadril', 0.7, '3a', 'elder_m', { ligado: false }),
-  caso('K', 'coxa', 0.7, '3a', 'strong_m', { ligado: false }),
+  caso('clique', 'barriga', 1, '1a', 'average_f'),
+  caso('soco1', 'cabeca', 1, '3a', 'elder_m'),
+  caso('K', 'coxa', 0.7, '3a', 'average_f', { ligado: false }),
   caso('soco1', 'peito', 0.7, '3a', 'elder_m', { ligado: false, situacao: 'chao' }),
 ]
 /** @returns {Caso[]} */
 const completa = () => {
   /** @type {Caso[]} */
   const all = []
-  const alvos = /** @type {const} */ (['elder_m', 'strong_m'])
+  const alvos = /** @type {const} */ (['elder_m', 'average_f'])
   const cameras = /** @type {const} */ (['1a', '3a'])
   for (const alvo of alvos)
     for (const camera of cameras) {
       for (const distancia of [0.5, 0.7, 1]) {
         for (const golpe of /** @type {const} */ (['soco1', 'soco2', 'soco3', 'soco4']))
-          for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga', 'quadril', 'coxa', 'canela'])) all.push(caso(golpe, regiao, distancia, camera, alvo, { ligado: ['cabeca', 'peito', 'barriga'].includes(regiao) }))
+          for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga', 'quadril', 'coxa', 'canela'])) all.push(caso(golpe, regiao, distancia, camera, alvo, { ligado: regiao !== 'canela' }))
         for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga'])) all.push(caso('clique', regiao, distancia, camera, alvo), caso('sequencia', regiao, distancia, camera, alvo))
         for (const golpe of /** @type {const} */ (['K', 'KK', 'ShiftK', 'AltK', 'J'])) for (const regiao of /** @type {const} */ (['cabeca', 'barriga', 'coxa', 'canela'])) all.push(caso(golpe, regiao, distancia, camera, alvo, { ligado: false }))
+        for (const desvio of [30, 45]) all.push(caso('soco1', 'cabeca', distancia, camera, alvo, { desvio }))
         all.push(caso('empurrao', 'peito', distancia, camera, alvo))
         all.push(caso('soco1', 'cabeca', distancia, camera, alvo, { situacao: 'guarda' }), caso('soco2', 'barriga', distancia, camera, alvo, { situacao: 'guarda' }))
       }
@@ -91,7 +113,7 @@ const completa = () => {
   return all
 }
 /** @param {Caso} c */
-const nomeDe = (c) => [c.golpe, c.regiao, `${Math.round(c.distancia * 100)}cm`, c.camera, c.alvo === 'elder_m' ? 'idoso' : 'adulto', c.situacao].filter(Boolean).join('-')
+const nomeDe = (c) => [c.golpe, c.regiao, `${Math.round(c.distancia * 100)}cm`, c.camera, c.alvo === 'elder_m' ? 'idoso' : 'adulto', c.situacao, c.desvio && `virado${c.desvio}`].filter(Boolean).join('-')
 
 const [lote, lotes] = (process.env.ACEITE_LOTE ?? '1/1').split('/').map(Number)
 if (!(lote >= 1 && lotes >= lote)) throw new Error(`ACEITE_LOTE=${process.env.ACEITE_LOTE}: use n/total`)
@@ -104,14 +126,16 @@ const sufixo = lotes > 1 ? `-${lote}de${lotes}` : ''
  * @type {Record<string, Partial<Record<Regiao, readonly string[]>>>}
  */
 const ACEITAS = {
-  jab: { cabeca: ['head'], peito: ['chest'], barriga: ['stomach'] },
-  punch_right: { cabeca: ['head'], peito: ['chest'], barriga: ['stomach'] },
-  hook: { cabeca: ['head'], peito: ['ribsL', 'ribsR', 'upperArmL', 'upperArmR'], barriga: ['ribsL', 'ribsR'] },
-  uppercut: { cabeca: ['head'], peito: ['ribsL', 'ribsR', 'stomach'], barriga: ['stomach'] },
+  jab: { cabeca: ['head'], peito: ['chest'], barriga: ['stomach'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'] },
+  punch_right: { cabeca: ['head'], peito: ['chest'], barriga: ['stomach'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'] },
+  hook: { cabeca: ['head'], peito: ['ribsL', 'ribsR', 'upperArmL', 'upperArmR'], barriga: ['ribsL', 'ribsR'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'] },
+  uppercut: { cabeca: ['head'], peito: ['ribsL', 'ribsR', 'stomach'], barriga: ['stomach'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'] },
 }
 
-const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area&mira=1' })
+const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area&mira=1', ...(process.env.ACEITE_GPU === '1' ? { args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--no-sandbox', '--mute-audio'] } : {}) })
 const { page: tab, browser, errors } = opened
+// the prints' own size: a software GL draws every pixel
+await tab.setViewportSize({ width: 1000, height: 750 })
 /** @param {(...args: any[]) => any} fn @param {any} [arg] */
 const run = (fn, arg) => tab.evaluate(fn, arg)
 /** @param {number} count */
@@ -145,18 +169,17 @@ const bater = async (golpe) => {
   else await tab.keyboard.press('KeyK')
   await tab.keyboard.up(segura)
 }
-/** The room draws the frame as it stands now. */
+/** The frame as it stands now, drawn by the room and read off its canvas in the same turn (a screenshot of a software GL page takes longer than its own limit on a busy machine). @returns {Promise<string>} */
 const drawn = () => run(() => new Promise((done) => {
   const renderer = /** @type {any} */ (window).__testRoom.webgl
   const from = renderer.info.render.frame
-  const poll = () => (renderer.info.render.frame >= from + 2 ? done(undefined) : requestAnimationFrame(poll))
-  poll()
+  const poll = () => (renderer.info.render.frame >= from + 2 ? done(renderer.domElement.toDataURL('image/png').split(',')[1]) : requestAnimationFrame(poll))
+  requestAnimationFrame(poll)
 }))
 /** @type {{ nome: string, png: string }[]} */
 const prints = []
 /** The frame held, from the side and by the camera of the game. @param {string} nome @param {string} quando @param {'L' | 'R'} lado the side the fist is on */
 const fotografar = async (nome, quando, lado) => {
-  const clip = { x: (size.width - 1000) / 2, y: (size.height - 750) / 2, width: 1000, height: 750 }
   for (const vista of ['lado', 'jogo']) {
     await run(([who, side, s]) => {
       const w = /** @type {any} */ (window)
@@ -171,12 +194,17 @@ const fotografar = async (nome, quando, lado) => {
       az /= length
       const mx = me[0] + ax * near
       const mz = me[2] + az * near
+      // the fist's side, unless somebody else stands before the camera there
+      const clear = (/** @type {number} */ sign) => Math.min(...w.__mannequin.play.others.filter((/** @type {any} */ other) => other.id !== who || other.pair).map((/** @type {any} */ other) => {
+        const u = Math.max(0, Math.min(1, ((other.x - mx) * -sign * az + (other.z - mz) * sign * ax) / 1.9))
+        return Math.hypot(other.x - mx + sign * az * 1.9 * u, other.z - mz - sign * ax * 1.9 * u)
+      }))
+      if (clear(s) < 0.6 && clear(-s) > clear(s)) s = -s
       return w.__testRoom.setDebugCamera({ position: [mx - s * az * 1.9, 1.45, mz + s * ax * 1.9], target: [mx, 1.15, mz], fov: 50 })
     }, [atual, vista === 'lado', lado === 'L' ? 1 : -1])
-    await drawn()
-    const file = `${nome}-${quando}-${vista}.png`
-    const png = await tab.screenshot({ path: join(out, file), clip })
-    prints.push({ nome: `${nome} ${quando} (${vista})`, png: png.toString('base64') })
+    const png = await drawn()
+    writeFileSync(join(out, `${nome}-${quando}-${vista}.png`), Buffer.from(png, 'base64'))
+    prints.push({ nome: `${nome} ${quando} (${vista})`, png })
   }
   await run(() => /** @type {any} */ (window).__testRoom.setDebugCamera(null))
 }
@@ -191,24 +219,102 @@ const stand = (distance, regiao) =>
     const at = w.__aceite.pointOf(region)
     w.__testRoom.look([body.x + Math.sin(body.yaw) * d, w.__mannequin.play.avatar.eye().y, body.z + Math.cos(body.yaw) * d], at)
   }, [atual, distance, regiao])
-/** Moves the mouse until the crosshair of the camera that draws is on the region; answers how far it passes (metres). @param {Regiao} regiao */
-const mirar = async (regiao) => {
+/** How far down and up a player looks to aim at somebody in front (radians): past it the view is not one of the game. */
+const VISTA = [-0.75, 0.45]
+/** A short step back and forth: the view is the body's own eyes again. */
+const passo = async () => {
+  for (const key of ['KeyS', 'KeyW']) {
+    await tab.keyboard.down(key)
+    await idle(3)
+    await tab.keyboard.up(key)
+    await idle(6)
+  }
+}
+/** Turns the mouse into the angles asked (radians, to the left and up). @param {number} yaw @param {number} pitch */
+const virar = (yaw, pitch) => moveMouse(-yaw / PIXEL, -pitch / PIXEL)
+/** How far off the crosshair of the camera that draws the region is (metres across and up). @param {Regiao} regiao @returns {Promise<[number, number]>} */
+const fora = (regiao) => run((region) => {
+  const w = /** @type {any} */ (window)
+  const p = w.__aceite.pointOf(region)
+  const m = w.__aceite.cameraNow()
+  const v = [p[0] - m[12], p[1] - m[13], p[2] - m[14]]
+  return [v[0] * m[0] + v[1] * m[1] + v[2] * m[2], v[0] * m[4] + v[1] * m[5] + v[2] * m[6]]
+}, regiao)
+/**
+ * In the third person the line of the crosshair runs 0.9 m to the player's side (`THIRD_PERSON_DEFAULTS.side`): no turn puts it on somebody nearer than that. The player faces the body and sets the
+ * height: the front to the body, the crosshair at the height of the region. Answers how far it passes over or under it (metres). @param {Regiao} regiao
+ */
+const mirarDeFrente = async (regiao) => {
+  await passo()
   let miss = Infinity
-  for (let turn = 0; turn < 14; turn++) {
-    const off = await run((region) => {
+  for (let turn = 0; turn < 25; turn++) {
+    const now = await run((region) => {
       const w = /** @type {any} */ (window)
       const p = w.__aceite.pointOf(region)
+      const me = w.__testRoom.playerPosition
       const m = w.__aceite.cameraNow()
-      const eye = w.__testRoom.camera.position
+      const view = w.__testRoom.camera.rotation.clone().reorder('YXZ')
+      const want = Math.atan2(me[0] - p[0], me[2] - p[2])
       const v = [p[0] - m[12], p[1] - m[13], p[2] - m[14]]
-      const across = v[0] * m[0] + v[1] * m[1] + v[2] * m[2]
-      const up = v[0] * m[4] + v[1] * m[5] + v[2] * m[6]
-      return { across, up, flat: Math.hypot(p[0] - eye.x, p[2] - eye.z), far: Math.hypot(p[0] - eye.x, p[1] - eye.y, p[2] - eye.z) }
+      return { yaw: Math.atan2(Math.sin(want - view.y), Math.cos(want - view.y)), pitch: view.x, up: v[0] * m[4] + v[1] * m[5] + v[2] * m[6], far: -(v[0] * m[8] + v[1] * m[9] + v[2] * m[10]) }
     }, regiao)
-    miss = Math.hypot(off.across, off.up)
-    if (miss < 0.006) break
-    const limit = (/** @type {number} */ angle) => Math.max(-0.35, Math.min(0.35, angle))
-    await moveMouse(limit(off.across / Math.max(0.2, off.flat)) / PIXEL, -limit(off.up / Math.max(0.2, off.far)) / PIXEL)
+    miss = Math.abs(now.up)
+    if (miss < 0.01 && Math.abs(now.yaw) < 0.01) break
+    // the boom goes round the player as it tilts: so the angle seen from the camera is short of it, and it is read again
+    const tilt = Math.max(-0.1, Math.min(0.1, (now.up / Math.max(1, now.far)) * 1.5))
+    await virar(Math.max(-0.35, Math.min(0.35, now.yaw)), Math.max(VISTA[0] - now.pitch, Math.min(VISTA[1] - now.pitch, tilt)))
+    await idle(1)
+  }
+  return Math.round(miss * 1000) / 1000
+}
+/**
+ * The crosshair of the camera that draws put on the region, by the mouse. The angles are worked out first (Newton: the shoulder camera goes round the player as it turns), the view is left some degrees off
+ * them, a step back and forth gives the view back to the body's own eyes (a view a script placed stays where it was put and may hide the body: `eye-placement.ts`), and the mouse does the rest.
+ * Answers how far the crosshair passes from the point (metres). @param {Regiao} regiao @param {'1a' | '3a'} camera
+ */
+const mirar = async (regiao, camera) => {
+  if (camera === '3a') return mirarDeFrente(regiao)
+  const slopes = await run(([region, low, high]) => {
+    const w = /** @type {any} */ (window)
+    const room = w.__testRoom
+    const p = w.__aceite.pointOf(region)
+    const eye = room.camera.position.toArray()
+    /** @param {number} yaw @param {number} pitch */
+    const at = (yaw, pitch) => {
+      room.look(eye, [eye[0] - Math.sin(yaw) * Math.cos(pitch), eye[1] + Math.sin(pitch), eye[2] - Math.cos(yaw) * Math.cos(pitch)])
+      const m = w.__aceite.cameraNow()
+      const v = [p[0] - m[12], p[1] - m[13], p[2] - m[14]]
+      return [v[0] * m[0] + v[1] * m[1] + v[2] * m[2], v[0] * m[4] + v[1] * m[5] + v[2] * m[6]]
+    }
+    const limit = (/** @type {number} */ step) => Math.max(-0.2, Math.min(0.2, step))
+    let yaw = Math.atan2(eye[0] - p[0], eye[2] - p[2])
+    let pitch = Math.max(low, Math.min(high, Math.atan2(p[1] - eye[1], Math.hypot(p[0] - eye[0], p[2] - eye[2]))))
+    let slopes = [1, 0, 0, 1]
+    for (let n = 0; n < 25; n++) {
+      const off = at(yaw, pitch)
+      const d = 1e-3
+      const byYaw = at(yaw + d, pitch).map((value, k) => (value - off[k]) / d)
+      const byPitch = at(yaw, pitch + d).map((value, k) => (value - off[k]) / d)
+      slopes = [byYaw[0], byPitch[0], byYaw[1], byPitch[1]]
+      const det = slopes[0] * slopes[3] - slopes[1] * slopes[2]
+      if (Math.hypot(off[0], off[1]) < 1e-4 || Math.abs(det) < 1e-6) break
+      yaw -= limit((off[0] * slopes[3] - off[1] * slopes[1]) / det)
+      pitch = Math.max(low, Math.min(high, pitch - limit((off[1] * slopes[0] - off[0] * slopes[2]) / det)))
+    }
+    at(yaw + 0.08, Math.min(high, pitch + 0.05))
+    return slopes
+  }, [regiao, ...VISTA])
+  await passo()
+  let miss = Infinity
+  const det = slopes[0] * slopes[3] - slopes[1] * slopes[2]
+  for (let turn = 0; turn < 12; turn++) {
+    const [across, up] = await fora(regiao)
+    miss = Math.hypot(across, up)
+    if (miss < 0.008) break
+    const limit = (/** @type {number} */ step) => Math.max(-0.1, Math.min(0.1, step))
+    const down = await run(() => /** @type {any} */ (window).__testRoom.camera.rotation.clone().reorder('YXZ').x)
+    const pitch = Math.max(VISTA[0] - down, Math.min(VISTA[1] - down, -limit((up * slopes[0] - across * slopes[2]) / det)))
+    await virar(-limit((across * slopes[3] - up * slopes[1]) / det), pitch)
     await idle(1)
   }
   return Math.round(miss * 1000) / 1000
@@ -257,6 +363,7 @@ const jogar = async (c) => {
       const y = w.__mannequin.play.avatar.eye().y
       w.__testRoom.look([best.x, y, best.z], [best.x, y, best.z - 2])
     })
+    await passo()
     await idle(20)
   } else if (c.situacao === 'chao') {
     // swept down first, by the key: the luck set to fall
@@ -281,21 +388,29 @@ const jogar = async (c) => {
       return who
     }, [atual, c.distancia])
     await idle(3)
-    mira = await mirar(c.regiao)
+    mira = await mirar(c.regiao, c.camera)
   } else {
     await stand(c.distancia, c.regiao)
     await idle(3)
-    mira = await mirar(c.regiao)
+    mira = await mirar(c.regiao, c.camera)
   }
-  const antes = await run(() => ({ distancia: /** @type {any} */ (window).__aceite.distance(), linha: /** @type {any} */ (window).__aceite.aims(), mostrador: /** @type {HTMLElement | null} */ (document.querySelector('[data-testid="mannequin-aim"]'))?.dataset.region ?? null }))
+  if (c.desvio) {
+    await virar((c.desvio * Math.PI) / 180, 0)
+    await idle(6)
+  }
+  const antes = await run(() => ({ corpoDesenhado: /** @type {any} */ (window).__mannequin.play.avatar.root.visible, inclinacao: Math.round((/** @type {any} */ (window).__testRoom.camera.rotation.clone().reorder('YXZ').x * 180) / Math.PI), troncoNaTela: /** @type {any} */ (window).__aceite.ownTrunk(), distancia: /** @type {any} */ (window).__aceite.distance(), linha: /** @type {any} */ (window).__aceite.aims(), mostrador: /** @type {HTMLElement | null} */ (document.querySelector('[data-testid="mannequin-aim"]'))?.dataset.region ?? null }))
   await run(() => /** @type {any} */ (window).__aceite.start())
   const lado = /** @type {'L' | 'R'} */ (c.golpe === 'soco2' || c.golpe === 'soco4' ? 'R' : 'L')
   let tocou = false
+  /** @type {number | null} */
+  let troncoNoContato = null
+  const tronco = async () => { troncoNoContato ??= await run(() => /** @type {any} */ (window).__aceite.ownTrunk()) }
   if (c.golpe === 'sequencia') {
     // eight clicks, five a second, whatever the body is doing
     for (let k = 0; k < 8; k++) {
       await bater(c.golpe)
       const touched = await step(12, !tocou)
+      if (touched && !tocou) await tronco()
       if (touched && !tocou) await fotografar(nome, 'contato1', lado)
       tocou = touched || tocou
     }
@@ -303,19 +418,20 @@ const jogar = async (c) => {
   } else {
     await bater(c.golpe)
     tocou = await step(90, true)
+    await tronco()
     await fotografar(nome, tocou ? 'contato' : 'sem-contato', lado)
     await step(5)
     if (c.ligado && c.situacao !== 'vazio') await fotografar(nome, '5-quadros-depois', lado)
   }
   await step(35)
   const lido = await run(() => /** @type {any} */ (window).__aceite.finish())
-  return { caso: nome, ...c, sossegado, miraPassaA: mira, ...antes, tocou, ...lido }
+  return { caso: nome, ...c, sossegado, miraPassaA: mira, ...antes, troncoNoContato, tocou, ...lido }
 }
 
 /** The verdict of a case, criterion by criterion: null where it does not apply. @param {any} r */
 const julgar = (r) => {
   /** @type {Record<string, { ok: boolean, valor: string } | null>} */
-  const v = { regiao: null, contato: null, atravessaAlvo: null, atravessaProprio: null, reacao: null, som: null }
+  const v = { regiao: null, contato: null, atravessaAlvo: null, atravessaProprio: null, reacao: null, som: null, troncoNaTela: null }
   const impactos = r.sons.filter((/** @type {string} */ id) => /^(punch|kick|shove)/.test(id) && !/_swing$/.test(id))
   if (r.situacao === 'vazio') {
     v.som = { ok: impactos.length === 0 && r.sons.length > 0, valor: r.sons.join(' ') || 'nenhum som' }
@@ -324,8 +440,8 @@ const julgar = (r) => {
     /** @type {any[]} */
     const socos = r.contatos
     const aceitas = (/** @type {any} */ t) => ACEITAS[t.golpe]?.[/** @type {Regiao} */ (r.regiao)]
-    v.regiao = { ok: socos.length > 0 && socos.every((t) => t.corpo === r.alvo && (aceitas(t)?.includes(t.regiao) ?? false)), valor: socos.map((t) => `${t.golpe}:${t.regiao}`).join(' ') || 'nenhum golpe' }
-    v.contato = { ok: socos.length > 0 && socos.every((t) => t.pegou && (t.pele === null || t.pele.mm <= PELE_MAX)), valor: socos.map((t) => `${t.pegou ? 'pegou' : 'NAO pegou'} q${t.quadro} ${t.pele ? `${t.pele.mm}mm ${t.pele.joint} h${t.pele.altura}` : ''}`).join('; ') || 'nenhum' }
+    v.regiao = { ok: socos.length > 0 && socos.every((t) => t.corpo === r.alvo && (r.desvio ? t.regiao !== null : (aceitas(t)?.includes(t.regiao) ?? false))), valor: socos.map((t) => `${t.golpe}:${t.regiao}`).join(' ') || 'nenhum golpe' }
+    v.contato = { ok: socos.length > 0 && socos.every((t) => t.pegou && t.pele !== null && t.pele.mm <= PELE_MAX), valor: socos.map((t) => `${t.pegou ? 'pegou' : 'NAO pegou'} q${t.quadro} ${t.pele ? `${t.pele.mm}mm ${t.pele.joint} h${t.pele.altura}` : ''}`).join('; ') || 'nenhum' }
     const pegos = socos.filter((t) => t.pegou)
     const responde = (/** @type {any} */ t) => {
       const a = t.reacao
@@ -333,14 +449,15 @@ const julgar = (r) => {
       if (t.bloqueou) return a.bracoCm >= VISIVEL.bracoCm
       return t.regiao === 'head' ? a.cabecaGraus >= VISIVEL.cabecaGraus : a.troncoGraus >= VISIVEL.troncoGraus || a.troncoCm >= VISIVEL.troncoCm
     }
-    v.reacao = { ok: pegos.length > 0 && pegos.every(responde), valor: pegos.map((t) => `${t.bloqueou ? 'bloqueou ' : ''}cab ${t.reacao.cabecaGraus} tr ${t.reacao.troncoGraus}/${t.reacao.troncoCm}cm br ${t.reacao.bracoCm}cm q+${t.reacao.comeca}`).join('; ') || 'nada pegou' }
+    v.reacao = { ok: pegos.length > 0 && pegos.every(responde), valor: pegos.map((t) => `${t.bloqueou ? 'bloqueou (correcao em andamento) ' : ''}cab ${t.reacao.cabecaGraus} tr ${t.reacao.troncoGraus}/${t.reacao.troncoCm}cm br ${t.reacao.bracoCm}cm q+${t.reacao.comeca}`).join('; ') || 'nada pegou' }
     v.som = { ok: impactos.length >= pegos.length && pegos.length > 0, valor: r.sons.join(' ') }
     if (r.situacao === 'guarda') v.guarda = { ok: socos.some((t) => t.bloqueou), valor: socos.some((t) => t.bloqueou) ? 'bloqueou' : 'nao bloqueou' }
   }
-  /** @param {Record<string, { mm: number, em: string, quadro: number }>} parts */
-  const fundo = (parts) => ({ ok: Object.values(parts).every((part) => part.mm <= FUNDO_MAX), valor: Object.entries(parts).map(([part, d]) => `${part} ${d.mm}mm em ${d.em} q${d.quadro}`).join(', ') || '0' })
+  /** @param {Record<string, { mm: number, em: string, quadro: number }>} parts @param {Record<string, number>} [repouso] what the arms hanging at rest already have */
+  const fundo = (parts, repouso = {}) => ({ ok: Object.entries(parts).every(([part, d]) => d.mm - (repouso[part] ?? 0) <= FUNDO_MAX), valor: Object.entries(parts).map(([part, d]) => `${part} ${d.mm}mm em ${d.em} q${d.quadro}${repouso[part] ? ` (parado ${repouso[part]})` : ''}`).join(', ') || '0' })
   v.atravessaAlvo = fundo(r.profundidade.alvo)
-  v.atravessaProprio = fundo(r.profundidade.proprio)
+  v.atravessaProprio = fundo(r.profundidade.proprio, r.profundidade.repouso)
+  if (r.camera === '1a') v.troncoNaTela = { ok: Math.max(r.troncoNaTela, r.troncoNoContato ?? 0) <= TRONCO_MAX, valor: `${r.troncoNaTela}% antes, ${r.troncoNoContato ?? '-'}% no contato` }
   return v
 }
 
@@ -365,7 +482,20 @@ try {
   await tab.keyboard.down('KeyW')
   await tab.waitForTimeout(250)
   await tab.keyboard.up('KeyW')
-  // the page takes the mouse with the first click, as the player's
+  // the page takes the mouse with the first click, as the player's. Chrome without a screen dies under a real pointer lock (the browser process, SIGTRAP): only the lock is answered here, the moves
+  // and the buttons are the browser's own events
+  await run(() => {
+    /** @type {Element | null} */
+    let taken = null
+    Object.defineProperty(document, 'pointerLockElement', { get: () => taken, configurable: true })
+    HTMLCanvasElement.prototype.requestPointerLock = function () {
+      taken = this
+      document.dispatchEvent(new Event('pointerlockchange'))
+      return Promise.resolve()
+    }
+    const label = /** @type {HTMLElement | null} */ (document.querySelector('[data-testid="mannequin-aim"]'))
+    if (label) label.style.pointerEvents = 'none'
+  })
   await tab.mouse.move(mouse.x, mouse.y)
   await tab.mouse.click(mouse.x, mouse.y)
   await tab.waitForTimeout(800)
@@ -375,6 +505,17 @@ try {
   await tab.waitForTimeout(500)
   await run(() => /** @type {any} */ (window).__testRoom.pause())
   const lidas = await run(installMeasures, { target: atual })
+  await run(() => /** @type {any} */ (window).__testRoom.resume())
+  const video = await run(() => new Promise((done) => {
+    const renderer = /** @type {any} */ (window).__testRoom.webgl
+    const gl = renderer.getContext()
+    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    const from = renderer.info.render.frame
+    const at = performance.now()
+    setTimeout(() => done({ renderizador: gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER), quadrosPorSegundo: Math.round(((renderer.info.render.frame - from) * 1000) / (performance.now() - at)) }), 2000)
+  }))
+  await run(() => /** @type {any} */ (window).__testRoom.pause())
+  console.log(`aceite-golpes: ${video.renderizador}, ${video.quadrosPorSegundo} quadros por segundo`)
   console.log(`aceite-golpes: ${casos.length} casos, corpo lido por ${lidas.mine} pecas e ${lidas.points} pontos`)
   await run(() => /** @type {any} */ (window).__aceite.choose('elder_m'))
   // the stagings the blows need are asked for by a first blow, and solved off the frame
@@ -384,22 +525,23 @@ try {
   await idle(120)
   await run(() => /** @type {any} */ (window).__mannequin.play.ready())
   for (const c of casos) {
+    if (!browser.isConnected()) throw new Error('aceite-golpes: the browser died')
     const from = Date.now()
     try {
       const r = await jogar(c)
       const veredito = julgar(r)
       const falhas = Object.entries(veredito).filter(([, value]) => value && !value.ok).map(([key]) => key)
-      const estado = !c.ligado ? 'AINDA NAO LIGADO' : falhas.length === 0 ? 'PASSOU' : 'FALHOU'
+      const estado = !c.ligado ? 'AINDA NAO LIGADO' : r.miraPassaA > (r.camera === '3a' ? MIRA_ALTURA_MAX : MIRA_MAX) || !r.corpoDesenhado ? 'NAO VALE (roteiro)' : falhas.length === 0 ? 'PASSOU' : 'FALHOU'
       resultados.push({ ...r, estado, falhas, veredito })
       console.log(`aceite-golpes: ${estado} ${r.caso} ${falhas.join(',')} (${((Date.now() - from) / 1000).toFixed(0)} s)`)
     } catch (error) {
       resultados.push({ caso: nomeDe(c), ...c, estado: 'ERRO', falhas: ['erro'], erro: String(error) })
       console.log(`aceite-golpes: ERRO ${nomeDe(c)}: ${String(error).slice(0, 400)}`)
     }
-    writeFileSync(join(out, `aceite${sufixo}.json`), JSON.stringify({ limites: { FUNDO_MAX, PELE_MAX, VISIVEL, COMECA_MAX }, resultados, errors }, null, 1))
+    writeFileSync(join(out, `aceite${sufixo}.json`), JSON.stringify({ video, limites: { FUNDO_MAX, PELE_MAX, VISIVEL, COMECA_MAX }, resultados, errors }, null, 1))
   }
-  const colunas = ['regiao', 'contato', 'atravessaAlvo', 'atravessaProprio', 'reacao', 'som']
-  const linhas = resultados.map((r) => `| ${r.caso} | ${r.estado} | ${r.linha ? `${r.linha.tela}/${r.linha.olho}` : ''} | ${colunas.map((key) => { const value = r.veredito?.[key]; return value ? `${value.ok ? '' : '**X** '}${value.valor}` : (r.erro ?? '-') }).join(' | ')} | ${r.abaixou ? `${r.abaixou.quadrilCm}/${r.abaixou.cabecaCm}` : ''} |`)
+  const colunas = ['regiao', 'contato', 'atravessaAlvo', 'atravessaProprio', 'reacao', 'som', 'troncoNaTela']
+  const linhas = resultados.map((r) => `| ${r.caso} | ${r.estado} | ${r.linha ? `${r.linha.tela}/${r.linha.olho}` : ''} | ${colunas.map((key) => { const value = r.veredito?.[key]; return value ? `${value.ok ? '' : '**X** '}${value.valor}` : (r.erro ? 'erro' : '-') }).join(' | ')} | ${r.abaixou ? `${r.abaixou.quadrilCm}/${r.abaixou.cabecaCm}` : ''} |`)
   writeFileSync(join(out, `aceite${sufixo}.md`), [`| caso | estado | mira tela/olho | ${colunas.join(' | ')} | abaixou quadril/cabeca cm |`, `|${'---|'.repeat(colunas.length + 4)}`, ...linhas, ''].join('\n'))
   if (prints.length > 0) {
     const composer = await opened.context.newPage()
@@ -430,7 +572,7 @@ try {
     writeFileSync(join(out, `folha${sufixo}.png`), Buffer.from(/** @type {string} */ (folha), 'base64'))
   }
   const conta = (/** @type {string} */ estado) => resultados.filter((r) => r.estado === estado).length
-  console.log(`aceite-golpes: ${conta('PASSOU')} passaram, ${conta('FALHOU')} falharam, ${conta('ERRO')} com erro, ${conta('AINDA NAO LIGADO')} ainda nao ligados; ${out}`)
+  console.log(`aceite-golpes: ${conta('PASSOU')} passaram, ${conta('FALHOU')} falharam, ${conta('ERRO')} com erro, ${conta('NAO VALE (roteiro)')} sem valer, ${conta('AINDA NAO LIGADO')} ainda nao ligados; ${out}`)
   if (errors.length > 0) console.log(`aceite-golpes: page errors: ${errors.slice(0, 3).join(' | ')}`)
 } finally {
   await browser.close()

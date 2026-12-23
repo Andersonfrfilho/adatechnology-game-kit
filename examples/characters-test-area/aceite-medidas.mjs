@@ -21,7 +21,7 @@ export function installMeasures({ target }) {
     if (/^(head|neck)/.test(joint)) return 'cabeca'
     return /^(pelvis|lumbar|thoracic)/.test(joint) ? 'tronco' : 'perna'
   }
-  /** @typedef {{ mesh: any, joint: string, part: string, side: string, tris: Float32Array, points: Float32Array, box: any, radius: number, centre: any, limb: boolean }} Piece */
+  /** @typedef {{ mesh: any, joint: string, part: string, side: string, tris: Float32Array, points: Float32Array, box: any, radius: number, centre: any, limb: boolean, version: number }} Piece */
   /** The skins of the body under `root` that are drawn. @param {any} root @returns {Piece[]} */
   const piecesOf = (root) => {
     /** @type {Piece[]} */
@@ -70,9 +70,26 @@ export function installMeasures({ target }) {
           }
         }
       }
-      pieces.push({ mesh, joint, part, side: /[LR]$/.exec(joint)?.[0] ?? '', tris, points: Float32Array.from(points), box: geometry.boundingBox, radius: geometry.boundingSphere.radius, centre: geometry.boundingSphere.center, limb })
+      pieces.push({ mesh, joint, part, side: /[LR]$/.exec(joint)?.[0] ?? '', tris, points: Float32Array.from(points), box: geometry.boundingBox.clone(), radius: geometry.boundingSphere.radius, centre: geometry.boundingSphere.center.clone(), limb, version: position.version })
     })
     return pieces
+  }
+  /** A skin the body bends as it moves (the lower trunk's vertices follow the legs) is read again when it did. @param {readonly Piece[]} pieces */
+  const refresh = (pieces) => {
+    for (const piece of pieces) {
+      const { position } = piece.mesh.geometry.attributes
+      if (piece.version === position.version) continue
+      piece.version = position.version
+      const { index } = piece.mesh.geometry
+      piece.box.makeEmpty()
+      for (let k = 0; k < piece.tris.length / 3; k++) {
+        const v = index ? index.getX(k) : k
+        piece.box.expandByPoint(vector.set(position.getX(v), position.getY(v), position.getZ(v)))
+        vector.toArray(piece.tris, k * 3)
+      }
+      piece.box.getCenter(piece.centre)
+      piece.radius = piece.box.max.distanceTo(piece.centre)
+    }
   }
   /** Whether a point is inside the skin: the solid angle the triangles take of it (a skin open at a seam still answers). @param {Float32Array} t @param {number} x @param {number} y @param {number} z */
   const inside = (t, x, y, z) => {
@@ -238,12 +255,15 @@ export function installMeasures({ target }) {
     const root = play.avatar.root
     root.updateWorldMatrix(true, true)
     targetRoot.updateWorldMatrix(true, true)
+    refresh(mine)
+    refresh(theirs)
     const frame = record.frames.length
     const own = heights()
     record.low.quadril = Math.min(record.low.quadril, own.quadril)
     record.low.cabeca = Math.min(record.low.cabeca, own.cabeca)
     /** @param {Record<string, any>} into @param {string} part @param {number} depth @param {string} joint */
     const keep = (into, part, depth, joint) => {
+      if (frame === 0 && into === record.proprio) record.repouso[part] = Math.max(record.repouso[part] ?? 0, mm(depth))
       if (depth > 0 && mm(depth) > (into[part]?.mm ?? 0)) into[part] = { mm: mm(depth), em: joint, quadro: frame }
     }
     let worst = 0
@@ -263,13 +283,20 @@ export function installMeasures({ target }) {
     if (fight.contacts > record.contacts) {
       record.contacts = fight.contacts
       const sides = { jab: 'L', hook: 'L', punch_right: 'R', uppercut: 'R' }
-      const side = /** @type {Record<string, string>} */ (sides)[fight.strike] ?? null
+      // the blow that reached is the one of the frame before: the next one of a chain starts in the frame of the contact
+      const golpe = record.golpe ?? fight.strike
+      const punch = record.luta ?? fight.punch
+      const side = /** @type {Record<string, string>} */ (sides)[golpe] ?? null
       const pose = play.npcOf(who)
-      record.touches.push({ quadro: frame, golpe: fight.strike, corpo: fight.punch?.body ?? null, regiao: fight.punch?.region ?? null, pegou: fight.hits > record.hits, bloqueou: fight.blocked > record.blocked, pele: side ? fistOnSkin(side) : null, estado: pose?.state ?? null })
+      record.touches.push({ quadro: frame, golpe, corpo: punch?.body ?? null, regiao: punch?.region ?? null, pegou: fight.hits > record.hits, bloqueou: fight.blocked > record.blocked, pele: side ? fistOnSkin(side) : null, estado: pose?.state ?? null })
       record.hits = fight.hits
       record.blocked = fight.blocked
+      record.golpe = fight.strike
+      record.luta = fight.punch
       return true
     }
+    record.golpe = fight.strike
+    record.luta = fight.punch
     return false
   }
 
@@ -291,6 +318,54 @@ export function installMeasures({ target }) {
       const c = room.camera.matrixWorld.elements
       return { tela: meets([m[12], m[13], m[14]], [-m[8], -m[9], -m[10]]), olho: meets(eye, [-c[8], -c[9], -c[10]]) }
     },
+    /** How much of the picture is the player's own trunk (%): what each of a grid of lines from the camera meets first, front faces only as they are drawn. */
+    ownTrunk() {
+      const m = cameraNow()
+      refresh(mine)
+      refresh(theirs)
+      const shown = [...mine, ...theirs].filter((piece) => {
+        for (let at = piece.mesh; at; at = at.parent) if (at.visible === false) return false
+        return piece.mesh.layers.test(room.camera.layers)
+      })
+      const up = Math.tan((room.camera.fov * Math.PI) / 360)
+      const wide = up * room.camera.aspect
+      let trunk = 0
+      const [across, down] = [24, 18]
+      const boxes = shown.map((piece) => ({ piece, inverse: piece.mesh.matrixWorld.clone().invert() }))
+      for (let i = 0; i < across; i++) for (let j = 0; j < down; j++) {
+        const x = (((i + 0.5) / across) * 2 - 1) * wide, y = (1 - ((j + 0.5) / down) * 2) * up
+        let best = Infinity
+        let own = false
+        for (const { piece, inverse } of boxes) {
+          const o = vector.set(m[12], m[13], m[14]).applyMatrix4(inverse).toArray()
+          const e = vector.set(m[12] + m[0] * x + m[4] * y - m[8], m[13] + m[1] * x + m[5] * y - m[9], m[14] + m[2] * x + m[6] * y - m[10]).applyMatrix4(inverse).toArray()
+          const d = [e[0] - o[0], e[1] - o[1], e[2] - o[2]]
+          const c = piece.centre
+          const along = ((c.x - o[0]) * d[0] + (c.y - o[1]) * d[1] + (c.z - o[2]) * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2)
+          if (Math.hypot(o[0] + d[0] * along - c.x, o[1] + d[1] * along - c.y, o[2] + d[2] * along - c.z) > piece.radius) continue
+          const t = piece.tris
+          for (let k = 0; k < t.length; k += 9) {
+            const ax = t[k + 3] - t[k], ay = t[k + 4] - t[k + 1], az = t[k + 5] - t[k + 2], bx = t[k + 6] - t[k], by = t[k + 7] - t[k + 1], bz = t[k + 8] - t[k + 2]
+            const px = d[1] * bz - d[2] * by, py = d[2] * bx - d[0] * bz, pz = d[0] * by - d[1] * bx
+            const det = ax * px + ay * py + az * pz
+            if (det < 1e-14) continue
+            const sx = o[0] - t[k], sy = o[1] - t[k + 1], sz = o[2] - t[k + 2]
+            const u = (sx * px + sy * py + sz * pz) / det
+            if (u < 0 || u > 1) continue
+            const qx = sy * az - sz * ay, qy = sz * ax - sx * az, qz = sx * ay - sy * ax
+            const v = (d[0] * qx + d[1] * qy + d[2] * qz) / det
+            if (v < 0 || u + v > 1) continue
+            const far = (bx * qx + by * qy + bz * qz) / det
+            if (far > room.camera.near && far < best) {
+              best = far
+              own = piece.part === 'tronco' && mine.includes(piece)
+            }
+          }
+        }
+        if (own) trunk++
+      }
+      return Math.round((trunk / (across * down)) * 100)
+    },
     /** Steps with nothing recorded, everybody fresh. @param {number} count */
     idle(count) {
       room.resume()
@@ -303,7 +378,7 @@ export function installMeasures({ target }) {
     },
     start() {
       const fight = play.fight
-      record = { frames: [], alvo: {}, proprio: {}, touches: [], contacts: fight.contacts, hits: fight.hits, blocked: fight.blocked, before: heights(), low: { quadril: Infinity, cabeca: Infinity }, sounds: [...room.bodySoundsPlayed] }
+      record = { frames: [], alvo: {}, proprio: {}, repouso: {}, golpe: null, luta: null, touches: [], contacts: fight.contacts, hits: fight.hits, blocked: fight.blocked, before: heights(), low: { quadril: Infinity, cabeca: Infinity }, sounds: [...room.bodySoundsPlayed] }
       read()
     },
     /** Steps `count` frames reading each, or until a contact. @param {number} count @param {boolean} untilContact */
@@ -336,7 +411,13 @@ export function installMeasures({ target }) {
           most.cabecaGraus = Math.max(most.cabecaGraus, head)
           most.troncoGraus = Math.max(most.troncoGraus, trunk)
           most.troncoCm = Math.max(most.troncoCm, moved)
-          for (const side of [0, 1]) most.bracoCm = Math.max(most.bracoCm, apart(from.arms[side].p, now.arms[side].p))
+          // what the blow pushed, not what the arm was doing: against where it was going before the contact, and only until a hand could go somewhere by itself (the guard, the place hurt)
+          if (k - touch.quadro > 8) continue
+          const before = frames[Math.max(0, touch.quadro - 4)]
+          for (const side of [0, 1]) {
+            const going = from.arms[side].p.map((/** @type {number} */ value, /** @type {number} */ axis) => value + ((value - before.arms[side].p[axis]) / 3) * (k - touch.quadro + 1))
+            most.bracoCm = Math.max(most.bracoCm, Math.min(apart(going, now.arms[side].p), apart(from.arms[side].p, now.arms[side].p)))
+          }
         }
         touch.reacao = Object.fromEntries(Object.entries(most).map(([key, value]) => [key, value === null ? null : Math.round(value * 10) / 10]))
         touch.fundoNoContato = frames[touch.quadro].mm
@@ -347,7 +428,7 @@ export function installMeasures({ target }) {
       while (kept > 0 && record.sounds.slice(-kept).join() !== after.slice(0, kept).join()) kept--
       return {
         contatos: touches,
-        profundidade: { alvo: record.alvo, proprio: record.proprio },
+        profundidade: { alvo: record.alvo, proprio: record.proprio, repouso: record.repouso },
         sons: after.slice(kept),
         abaixou: { quadrilCm: Math.round((record.before.quadril - record.low.quadril) * 1000) / 10, cabecaCm: Math.round((record.before.cabeca - record.low.cabeca) * 1000) / 10 },
         quadros: frames.length,

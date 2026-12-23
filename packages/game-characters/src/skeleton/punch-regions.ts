@@ -22,7 +22,7 @@ export const PUNCH_PLACES: Readonly<Record<string, readonly PunchPlace[]>> = {
   uppercut: ['head', 'stomach', 'nearRibs'],
 }
 
-/** The regions a punch only gets to with the body stooped (the knee is the top of the shin). Until the stoop is wired, a punch aimed at one lands on the nearest region it takes standing. */
+/** The regions a punch only gets to with the body stooped (the knee is the top of the shin). A body that cannot get that low from where it stands takes the nearest region of `PUNCH_PLACES`. */
 export const PUNCH_STOOP_REGIONS: readonly AimRegion[] = ['pelvis', 'thighL', 'thighR', 'shinL', 'shinR']
 
 const regionOf = (place: PunchPlace, side: number): AimRegion => {
@@ -40,11 +40,12 @@ export const punchRegionsOf = (strike: string, side: number): readonly AimRegion
 
 /**
  * What a body answers a punch to each region with, of the reactions there are: the head's (`head`: the duel's staging), the chest's flinch, or the fold of a body blow. A neck answers as the head, a
- * shoulder as the chest and the hips as the belly: they have no reaction of their own yet.
+ * shoulder as the chest and the hips as the belly: they have no reaction of their own yet. A thigh or a shin gives as under a kick (`leg`).
  */
-export type PunchAnswer = 'head' | 'chest' | BodyBlowPlace
+export type PunchAnswer = 'head' | 'chest' | 'leg' | BodyBlowPlace
 export const punchAnswerOf = (region: AimRegion): PunchAnswer => {
   if (region === 'head' || region === 'neck') return 'head'
   if (region === 'ribsL' || region === 'ribsR' || region === 'stomach') return region
+  if (region.startsWith('thigh') || region.startsWith('shin')) return 'leg'
   return region === 'chest' || region.startsWith('upperArm') ? 'chest' : 'stomach'
 }

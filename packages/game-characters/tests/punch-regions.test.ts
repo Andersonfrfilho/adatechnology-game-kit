@@ -20,6 +20,6 @@ describe('the regions each punch takes', () => {
   })
 
   it('answer with the reactions there are: the head, the chest, the belly, the ribs of the side hit', () => {
-    expect(['head', 'neck', 'chest', 'upperArmL', 'ribsR', 'stomach', 'pelvis'].map((region) => skeleton.punchAnswerOf(region as never))).toEqual(['head', 'head', 'chest', 'chest', 'ribsR', 'stomach', 'stomach'])
+    expect(['head', 'neck', 'chest', 'upperArmL', 'ribsR', 'stomach', 'pelvis', 'thighL', 'shinR'].map((region) => skeleton.punchAnswerOf(region as never))).toEqual(['head', 'head', 'chest', 'chest', 'ribsR', 'stomach', 'stomach', 'leg', 'leg'])
   })
 })

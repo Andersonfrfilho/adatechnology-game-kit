@@ -394,8 +394,8 @@ const axisQuaternion = (out: Float64Array, ax: number, ay: number, az: number, r
   out[3] = Math.cos(h)
 }
 
-/** out = a * b (apply b first, then a), with `out` not aliasing `a` or `b`. */
-const multiply = (out: Float64Array, a: Float64Array, ao: number, b: Float64Array, bo: number, oo: number): void => {
+/** out = a * b (apply b first, then a); every number is read before one is written, so `out` may be `a` or `b`. */
+export const multiply = (out: Float64Array, a: Float64Array, ao: number, b: Float64Array, bo: number, oo: number): void => {
   const ax = a[ao]!, ay = a[ao + 1]!, az = a[ao + 2]!, aw = a[ao + 3]!
   const bx = b[bo]!, by = b[bo + 1]!, bz = b[bo + 2]!, bw = b[bo + 3]!
   out[oo] = aw * bx + ax * bw + ay * bz - az * by
