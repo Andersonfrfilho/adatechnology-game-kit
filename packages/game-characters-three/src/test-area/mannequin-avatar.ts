@@ -798,8 +798,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return
     }
     const at = faceSource?.(id)
-    const palms = at ? fight.fistOf(id) : null
-    if (at && palms) lack.left = Math.max(0, wayTo(x, z, at.x, at.z) - at.depth - palms.knuckle[2]!)
+    // the palms, or a foot with no place of its own to go to: to the skin in front of the body's place
+    const limb = at ? (fight.fistOf(id)?.knuckle ?? fight.footOf(id)?.point) : null
+    if (at && limb) lack.left = Math.max(0, wayTo(x, z, at.x, at.z) - at.depth - (limb[0]! * c + limb[2]! * s) * lack.way[0] - (limb[2]! * c - limb[0]! * s) * lack.way[1])
   }
   const FROM = new Float64Array(3)
   const STOOPED = new Float64Array(3)

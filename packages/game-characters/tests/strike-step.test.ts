@@ -17,6 +17,10 @@ describe('strikeStepOf', () => {
     expect(pure.strikeStepOf([0, 1.4, 0.1], 0.6, [0, 1.4, 1])).toBeCloseTo(0.3, 9)
     expect(pure.strikeStepOf([0, 1.4, 0.1], 0.6, [0, 1.76, 1])).toBeCloseTo(0.9 - 0.48, 9)
     expect(pure.strikeStepOf([0, 1.4, 0.1], 1.2, [0, 1.4, 1])).toBe(0)
+    // a part that hurts 0.3 m past the knuckles (a blade): 0.3 m less to go, and the place it stops at is 0.3 m farther
+    const fist = pure.strikeStepOf([0, 1.4, 0], 0.6, [0, 1.4, 1.1]), blade = pure.strikeStepOf([0, 1.4, 0], 0.6 + 0.3, [0, 1.4, 1.1])
+    expect(fist - blade).toBeCloseTo(0.3, 9)
+    expect(blade).toBeCloseTo(0.2, 9)
     // too near: the body is never moved back
     expect(pure.strikeStepOf([0, 1.4, 0], 0.6, [0, 1.4, 0.2])).toBe(0)
   })
