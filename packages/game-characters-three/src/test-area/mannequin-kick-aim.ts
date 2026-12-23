@@ -60,9 +60,25 @@ export type KickLock<B extends Standing> = {
 }
 
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
+/** The slots of the root, the pelvis, the legs and the trunk: what a kick is thrown with. */
+const WHOLE = new WeakMap<pure.Skeleton, readonly number[]>()
+const wholeBodyOf = (skeleton: pure.Skeleton): readonly number[] => {
+  let slots = WHOLE.get(skeleton)
+  if (!slots) {
+    slots = [0, 1, 2, ...skeleton.defs.flatMap((def, i) => (/^(pelvis|hip|knee|ankle|toes|lumbar|thoracic)/.test(def.id) ? Array.from({ length: skeleton.slotCount[i]! }, (_, k) => skeleton.slot[i]! + k) : []))]
+    WHOLE.set(skeleton, slots)
+  }
+  return slots
+}
 const isTrunk = (region: pure.AimRegion): boolean => !/^(thigh|shin)/.test(region)
 
-export const createKickAim = <B extends Standing>(): { lock(thrown: KickThrow<B>): KickLock<B> | null } => {
+export type KickAim<B extends Standing> = {
+  lock(thrown: KickThrow<B>): KickLock<B> | null
+  /** The leg of `body` under the aim, for a sweep: the leg that sweeps is the one on its side. */
+  legUnder(body: B, eye: ArrayLike<number>, look: ArrayLike<number>): 'L' | 'R'
+}
+
+export const createKickAim = <B extends Standing>(): KickAim<B> => {
   const aim = pure.createRegionAim()
   const skin = pure.createBodySkin()
   const kicks = new WeakMap<pure.Skeleton, Map<string, pure.PlantedKick>>()
@@ -77,8 +93,14 @@ export const createKickAim = <B extends Standing>(): { lock(thrown: KickThrow<B>
   const origin = new Float64Array(3)
   const point = new Float64Array(3)
   const normal = new Float64Array(3)
+  const met = { point: new Float64Array(3), normal: new Float64Array(3) }
 
   return {
+    legUnder({ skeleton, posed, place }, eye, look) {
+      aim.reset()
+      const frame = { x: place.x, y: 0, z: place.z, yaw: place.yaw }
+      return aim.pick([{ skeleton, posed, frame }], { eye, look, origin: eye, yaw: 0, opening: EVERY_SIDE, max: Infinity, regions: pure.KICK_REGIONS.sweep })!.region.endsWith('L') ? 'L' : 'R'
+    },
     lock({ kind, leg, skeleton, contactPose, body, eye, look, stands, from }) {
       const taken = pure.KICK_REGIONS[kind]
       if (taken.length === 0) return null
@@ -105,7 +127,11 @@ export const createKickAim = <B extends Standing>(): { lock(thrown: KickThrow<B>
       const readPoint = (region: pure.AimRegion, at: Frame): void => {
         originOn(at)
         aim.reset()
-        const found = aim.pick([seen], { eye: origin, look: LOOK, origin, yaw: 0, opening: EVERY_SIDE, max: Infinity, regions: [region] })!
+        if (kind === 'sweep') {
+          skin.read(seen)
+          pure.sweptPointOf(seen, skin, region.endsWith('L') ? 'L' : 'R', origin, met.point, met.normal)
+        }
+        const found = kind === 'sweep' ? met : aim.pick([seen], { eye: origin, look: LOOK, origin, yaw: 0, opening: EVERY_SIDE, max: Infinity, regions: [region] })!
         const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
         const dx = found.point[0]! - at.x, dz = found.point[2]! - at.z
         point[0] = dx * c - dz * s
@@ -151,6 +177,7 @@ export const createKickAim = <B extends Standing>(): { lock(thrown: KickThrow<B>
       let carryAt = 0
       const lastPose = pure.createPose(skeleton)
       let laid = false
+      let touched = false
 
       const settle = (chosen: pure.AimRegion, weight: number): void => {
         region = chosen
@@ -202,6 +229,12 @@ export const createKickAim = <B extends Standing>(): { lock(thrown: KickThrow<B>
         },
         lay(pose, stand, at, weight, toContact, dt) {
           readBody()
+          // the frame the contact falls in is drawn as the contact itself, not as the leg already on its way back
+          if (toContact < 0 && !touched) {
+            touched = true
+            for (const slot of wholeBodyOf(skeleton)) pose[slot] = contactPose[slot]!
+            weight = 1
+          }
           if (!laid) kick.begin(contactPose)
           if (carried && !laid && from) {
             const before = lastPoseOf.get(from)
@@ -232,7 +265,7 @@ export const createKickAim = <B extends Standing>(): { lock(thrown: KickThrow<B>
             heldNormal.set(normal)
           }
           // a body taken off its feet falls over the leg: it is not kept out of it
-          const short = kick.lay(pose, stand, held, heldNormal, landing || kind !== 'sweep' ? skin : null, at, w)
+          const short = kick.lay(pose, stand, held, heldNormal, landing || kind !== 'sweep' ? skin : null, at, w, landing)
           weightBefore = weight
           if (carried && carryAt < carryFor) {
             carryAt += dt

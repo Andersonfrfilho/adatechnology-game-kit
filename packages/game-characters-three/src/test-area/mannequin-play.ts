@@ -1476,9 +1476,21 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         groundKick = null
       }
     }
-    const id = pure.kickClipId(kind, leg, playerLead)
+    const own = pure.kickClipId(kind, leg, playerLead)
+    // the leg that sweeps is the one on the side of the leg under the aim
+    const beside = kind === 'sweep' ? pure.kickClipId(kind, sweepingLeg(own) ?? leg, playerLead) : own
+    const id = pure.kickKeysReady(me.skeleton, beside) ? beside : own
     if (!pure.kickKeysReady(me.skeleton, id)) return false
     return me.strike(id) !== null
+  }
+  /** The leg a sweep goes with at the body in reach of `id`: the one across from the leg of it under the aim, as the two stand; null with nobody there. */
+  const sweepingLeg = (id: string): 'L' | 'R' | null => {
+    const other = kickTargetFor(id)
+    const host = options.host()
+    if (!avatar || !other || !host) return null
+    const { look, front } = aimAt(avatar, host, other)
+    const swept = kickAims.legUnder(other, AIM_WORLD, look) === 'L' ? 1 : -1
+    return facingSideOf(front, 'R', other.place.yaw) === swept ? 'R' : 'L'
   }
   /** The way the player's body faces a blow at `other`: its own, or turned to it when it is to a side. */
   const frontOn = (me: MannequinAvatar, other: Other): number => {
@@ -1538,12 +1550,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** What a kick at `region` is read and answered as, and the side of the body it is on (+1 its left, 0 the middle). */
   const kickTargetOn = (kind: pure.KickKind, region: pure.AimRegion): pure.KickTarget => pure.kickTargetOfPlace(pure.kickPlaceOnRegion(kind, region))
   const kickSideOf = (region: pure.AimRegion): number => (region.endsWith('L') ? 1 : region.endsWith('R') ? -1 : 0)
-  /** The region the aim gives the kick `id` on `other` as it is pressed (`KickAim.lock`), along the line of the view's crosshair as a punch (`lockPunch`); null before its clip is there. */
-  const lockKick = (id: string, thrown: NonNullable<ReturnType<typeof pure.kickOfClip>>, other: Other): KickLock<Other> | null => {
-    const me = avatar
-    const host = options.host()
-    const contactPose = me?.fight.contactPoseOf(id)
-    if (!me || !host || !contactPose || other === running?.other) return null
+  /** The line of the view's aim at `other` (its start in `AIM_WORLD`), brought to it when the body has to turn there, and the way the body faces once turned: for a blow of the whole body (a kick, the shove). */
+  const aimAt = (me: MannequinAvatar, host: NonNullable<ReturnType<typeof options.host>>, other: Other): { readonly look: number[]; readonly front: number } => {
     const { yaw, pitch, cameraMode } = host.player()
     const { x, y, z } = (host.camera as THREE_NS.Camera).position
     const ahead = yaw + Math.PI
@@ -1554,8 +1562,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     aimEyeOf([x, y, z], look, [position.x, y, position.z], cameraMode === 'third' ? (host.aimTarget?.() ?? null) : null, AIM_WORLD)
     // to a side: the body turns there, the line of the aim with it, at the height it has
     if (turn !== 0) turnAim(AIM_WORLD, look, position, beside)
+    return { look, front: ahead + turn }
+  }
+  /** The region the aim gives the kick `id` on `other` as it is pressed (`KickAim.lock`), along the line of the view's crosshair as a punch (`lockPunch`); null before its clip is there. */
+  const lockKick = (id: string, thrown: NonNullable<ReturnType<typeof pure.kickOfClip>>, other: Other): KickLock<Other> | null => {
+    const me = avatar
+    const host = options.host()
+    const contactPose = me?.fight.contactPoseOf(id)
+    if (!me || !host || !contactPose || other === running?.other) return null
+    const { look, front } = aimAt(me, host, other)
+    const { position } = me.root
     const from = playerKick?.lock && me.fight.strike === id && playerKick.id !== id && me.fight.started === playerKickStarted && playerKick.other === other ? playerKick.lock : null
-    return kickAims.lock({ kind: thrown.kind, leg: thrown.side, skeleton: me.skeleton, contactPose, body: other, eye: AIM_WORLD, look, stands: { x: position.x, y: position.y, z: position.z, yaw: ahead + turn }, from })
+    return kickAims.lock({ kind: thrown.kind, leg: thrown.side, skeleton: me.skeleton, contactPose, body: other, eye: AIM_WORLD, look, stands: { x: position.x, y: position.y, z: position.z, yaw: front }, from })
   }
   /** The aim of the player's kick `id` as it begins: the whole body taken to the region (`KickLock.lay`), and its contact answered once the leg is there. */
   const kickAimOf = (id: string): StrikeAim | null => {

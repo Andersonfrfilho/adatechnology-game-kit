@@ -8,6 +8,11 @@ import type { openPunchBench, Vec } from './punch-bench'
 type Bench = Awaited<ReturnType<typeof openPunchBench>>
 type Kind = 'front' | 'side' | 'round' | 'sweep'
 
+/** The most the skin of the foot may be from the drawn skin at the contact, the leg in the body on its way, and the standing foot off its place (metres: the roundhouse's own clip turns on it by 2.2 cm). */
+const ON_SKIN = 0.03
+const INSIDE = 0.02
+const STANDS: Readonly<Record<Kind, number>> = { front: 0.02, side: 0.02, round: 0.023, sweep: 0.02 }
+
 /** The joints whose way from frame to frame tells a limb that jumps. */
 const WATCHED = ['ankleL', 'ankleR', 'kneeL', 'kneeR', 'wristL', 'wristR', 'head'] as const
 
@@ -121,5 +126,32 @@ export const openKickBench = (bench: Bench) => {
       else low = pitch
     }
   }
-  return { kick, crosshairAt, jointAt, mine }
+  /** How deep the player's leg of `side` is in body `id` now. */
+  const depthNow = (id: string, side: 'L' | 'R'): number => {
+    readBody(id)
+    return legDepth(side)
+  }
+  /** Kicks each region of `id` from `at` metres and lists what is wrong; `exact`: the region under the aim is the one struck (else the nearest the leg gets to). */
+  const check = (id: string, kind: Kind, at: number, regions: readonly pure.AimRegion[], exact: boolean, view: 'first' | 'third' = 'first', lead = false): string[] => {
+    if (!play.cast(id, 'untrained')) throw new Error(`no body ${id}`)
+    const cm = (m: number): string => (m * 100).toFixed(1)
+    const wrong: string[] = []
+    for (const region of regions) {
+      frames(900, () => play.npcOf(id)!.kick.down === null)
+      bench.rested(id)
+      room.setCameraMode(view)
+      const aim = (): void => (view === 'third' ? crosshairAt(id, at, bench.placeOf(id, region)) : standAt(id, at, bench.placeOf(id, region)))
+      aim()
+      frames(20)
+      aim()
+      frames(1)
+      const shot = kick(id, kind, lead)
+      room.setCameraMode('first')
+      const row = `${kind} ${shot.side} ${id} ${at} m ${view}: ${region} -> ${shot.region}${shot.landed ? '' : ' missed'}, contact ${cm(shot.contact)}, inside ${cm(shot.deepest)}, standing foot ${cm(shot.slid)} cm`
+      console.log(row)
+      if (!shot.landed || (exact && shot.region !== region) || shot.contact > ON_SKIN || shot.deepest > INSIDE || shot.slid > STANDS[kind]) wrong.push(row)
+    }
+    return wrong
+  }
+  return { check, kick, crosshairAt, jointAt, depthNow }
 }

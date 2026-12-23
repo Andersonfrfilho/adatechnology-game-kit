@@ -1,5 +1,6 @@
 import { ROW, surfacesOf } from './aim-region'
 import type { AimBody, Surfaces } from './aim-region'
+import type { Side } from './joints'
 
 /**
  * How far a point is from the skin of a body as it is posed, legs and feet too: the surfaces the aim picks a region on (`createRegionAim`: the rings the mannequin's skin is lofted through), read as a
@@ -12,6 +13,34 @@ export type BodySkin = {
   read(body: SkinBody): void
   /** Metres from the skin to (x, y, z), world: negative inside. `within` is as far as it is worth looking: farther than that any answer past it is good. */
   distance(x: number, y: number, z: number, within?: number): number
+}
+
+/** A leg is swept at this share of the way from its knee to its ankle: the thin of the shin, by the ankle. CHOSEN. */
+export const SWEPT_AT = 0.82
+/**
+ * Where a sweep that comes from `from` (world) meets the leg of `side` of `body` (`skin` read by the caller): the skin of its shin by the ankle (`SWEPT_AT`) that faces it, and the unit normal out of it,
+ * level with the floor. World, into `point` and `normal`.
+ */
+export const sweptPointOf = (body: SkinBody, skin: BodySkin, side: Side, from: ArrayLike<number>, point: Float64Array, normal: Float64Array): void => {
+  const { skeleton, posed, frame } = body
+  const knee = skeleton.index.get(`knee${side}`)! * 3, ankle = skeleton.index.get(`ankle${side}`)! * 3
+  const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw)
+  const [x, y, z] = [0, 1, 2].map((k) => posed.position[knee + k]! + (posed.position[ankle + k]! - posed.position[knee + k]!) * SWEPT_AT) as [number, number, number]
+  const wx = frame.x + x * c + z * s, wy = frame.y + y, wz = frame.z - x * s + z * c
+  const far = Math.hypot(from[0]! - wx, from[2]! - wz) || 1
+  normal[0] = (from[0]! - wx) / far
+  normal[1] = 0
+  normal[2] = (from[2]! - wz) / far
+  // from inside the leg out to its skin
+  let out = 0
+  for (let turn = 0; turn < 20; turn++) {
+    const d = skin.distance(wx + normal[0]! * out, wy, wz + normal[2]! * out)
+    if (d > -1e-4) break
+    out -= d
+  }
+  point[0] = wx + normal[0]! * out
+  point[1] = wy
+  point[2] = wz + normal[2]! * out
 }
 
 /** The turns the search for the ring of a loft a point is beside takes: the rings of a piece differ little. */

@@ -114,8 +114,11 @@ export type PlantedKick = {
   attempt(way: number, point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame): KickPlan
   /** The posture of the last `attempt` is the one `lay` goes to. */
   keep(): void
-  /** Takes the kick of `pose` to the point by `weight` (0 the clip's, 1 on the point), the standing foot where `pose` has it. Answers how far the striking skin is from where it was asked to be (metres). */
-  lay(pose: Float64Array, stand: boolean | 'airborne', point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame, weight: number): number
+  /**
+   * Takes the kick of `pose` to the point by `weight` (0 the clip's, 1 on the point), the standing foot where `pose` has it. Answers how far the striking skin is from where it was asked to be (metres).
+   * `follow` false (after the contact) goes back from the posture it had: the other body, pushed, is not followed.
+   */
+  lay(pose: Float64Array, stand: boolean | 'airborne', point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame, weight: number, follow?: boolean): number
   /** The middle of the striking part of a body posed as `posed` (the kicker's frame) into `out`, and how far its skin is from there (metres). */
   strikingAt(posed: PosedSkeleton, out: Float64Array): void
   readonly radius: number
@@ -145,6 +148,8 @@ const solveInto = (a: Float64Array, b: Float64Array, n: number): void => {
 const STEP = 0.05
 /** The points of the kicking leg kept out of the other body: along the thigh's lower half and the shin (shares), then the foot. */
 const THIGH_AT = [0.6, 0.85] as const
+/** The outer edge of the sole from the ankle's line, metres. */
+const EDGE_OUT = 0.05
 const SHANK_AT = [0, 0.25, 0.5, 0.75, 1] as const
 
 export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind, config: PlantedKickConfig = PLANTED_KICK_DEFAULTS): PlantedKick => {
@@ -177,6 +182,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     const share = Math.max(0, Math.min(1, (u - a.at) / (b.at - a.at)))
     return Math.min(a.breadth + (b.breadth - a.breadth) * share, a.depth + (b.depth - a.depth) * share) / 2
   }
+  const edge: ReachPoint = { joint: `ankle${support}`, at: [skeleton.reference[sAnkle * 3]! + (support === 'L' ? EDGE_OUT : -EDGE_OUT), 0, skeleton.reference[sToes * 3 + 2]!] }
   const footRadius = skeleton.reference[toes * 3 + 1]!
   const guarded: readonly (readonly [number, number, number, number])[] = [
     ...THIGH_AT.map((u) => [hip, knee, u, radiusAt(u, thigh)] as const),
@@ -184,7 +190,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     [ankle, toes, 0.5, footRadius],
     [ankle, toes, 1, footRadius],
   ]
-  // the point (3), the standing ankle (3) and ball's height (1), the weight (1), the leg out of the other body, the angles
+  // the point (3), the standing ankle (3) and the edge of its sole (1), the weight (1), the leg out of the other body, the angles
   const POINT = 0, FOOT = 3, WEIGHT = 7, AVOID = 8
   const REST = AVOID + guarded.length
   const rowCount = REST + n
@@ -206,6 +212,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   const place = new Float64Array(3)
   /** The standing foot the posture is solved on: its ankle and its ball. */
   const stood = new Float64Array(6)
+  const clipStood = new Float64Array(6)
   const balls = KICK_SURFACES[kind].map((surface) => ({ surface, ball: kickBallOf(skeleton, surface, side) }))
   /** Where each part that strikes is at the clip's contact, from the standing ball; and what the clip's foot has yet to go to it in this frame. */
   const struckAt = new Float64Array(balls.length * 3)
@@ -255,6 +262,13 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     const u = Math.max(0, Math.min(1, (x * dx + z * dz) / (dx * dx + dz * dz || 1)))
     return Math.sqrt((x - u * dx) ** 2 + (z - u * dz) ** 2)
   }
+  /** The height of the outer edge of the standing foot's sole: with its ankle and its ball it says how the foot lies on the floor. */
+  const edgeAt = new Float64Array(3)
+  const edgeHeight = (): number => {
+    carriedPointOf(skeleton, posed, edge, edgeAt)
+    return edgeAt[1]!
+  }
+  let stoodEdge = 0
   const evaluate = (pose: Float64Array, out: Float64Array): number => {
     poseStood(pose)
     readShift()
@@ -263,7 +277,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       out[POINT + c] = pointCounts * (place[c]! + shift[c]! - goal[c]!)
       out[FOOT + c] = config.footWeight * (posed.position[sAnkle * 3 + c]! + shift[c]! - stood[c]!)
     }
-    out[FOOT + 3] = 0
+    out[FOOT + 3] = config.footWeight * (edgeHeight() + shift[1]! - stoodEdge)
     out[WEIGHT] = weighs ? config.balanceWeight * Math.max(0, readBalance() - slack) : 0
     for (let k = 0; k < guarded.length; k++) out[AVOID + k] = volume ? config.avoidWeight * depthOf(k) : 0
     let sum = 0
@@ -333,6 +347,8 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
 
   // the frame's own leg: the standing foot held where the pose has it, then the kicking one to what is left
   const foot = new Float64Array(6)
+  /** The millimetres the posture found leaves the ankle off its place: left there, bringing them back would tilt the whole body. */
+  const astray = new Float64Array(3)
   const rootShift = (pose: Float64Array, stand: boolean | 'airborne', x: number, z: number): void => {
     poseSkeleton(skeleton, pose, posed, stand)
     pose[0] = pose[0]! + x - posed.position[sToes * 3]!
@@ -379,8 +395,8 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     pass()
     for (let k = from; k < to; k++) pose[slots[k]!] = posed.angles[slots[k]!]!
   }
-  /** Brings the leg of `pose` out of the other body on its way there and back: the knee goes by it, the foot stays about where it was. */
-  const stayOut = (pose: Float64Array, stand: boolean | 'airborne', weight: number): void => {
+  /** Brings the leg of `pose` out of the other body on its way there and back: the knee goes by it, the foot stays about where it was, the more the nearer it is to land (`landing`, 0 to 1). */
+  const stayOut = (pose: Float64Array, stand: boolean | 'airborne', landing: number): void => {
     poseSkeleton(skeleton, pose, posed, stand)
     shift.fill(0)
     let deepest = 0
@@ -396,7 +412,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     }
     spare.set(pose)
     near = spare
-    pointCounts = config.wayWeight + (1 - config.wayWeight) * weight ** 4
+    pointCounts = config.wayWeight + (1 - config.wayWeight) * landing
     weighs = false
     rest = config.wayPerDegree
     solve(pose, config.outSteps, KICKING)
@@ -429,7 +445,9 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
         stood[c] = posed.position[sAnkle * 3 + c]!
         stood[3 + c] = posed.position[sToes * 3 + c]!
       }
+      clipStood.set(stood)
       readShift()
+      stoodEdge = edgeHeight()
       slack = Math.max(config.balance, readBalance())
       striking = kept = tried = balls[0]!
       balls.forEach(({ ball }, k) => {
@@ -464,43 +482,52 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       striking = kept = tried
       goalPose.set(spare)
     },
-    lay(pose, stand, point, normal, other, frame, weight) {
+    lay(pose, stand, point, normal, other, frame, weight, follow = true) {
       volume = other
       kicker = frame
-      let off = 0
-      if (weight > 0) {
-        goalFor(point, normal, striking.ball.radius)
-        poseStood(goalPose, true)
-        solve(goalPose, config.frameSteps)
-        off = missed()
-      }
-      // where the pose has the standing foot
+      // where the pose has the standing foot: the posture of the contact is found standing there, the foot turned as the clip has it then
       poseSkeleton(skeleton, pose, posed, stand)
       for (let c = 0; c < 3; c++) {
         foot[c] = posed.position[sAnkle * 3 + c]!
         foot[3 + c] = posed.position[sToes * 3 + c]!
+        stood[c] = clipStood[c]! + foot[3 + c]! - clipStood[3 + c]!
+        stood[3 + c] = foot[3 + c]!
       }
+      let off = 0
+      astray.fill(0)
+      if (weight > 0) {
+        goalFor(point, normal, striking.ball.radius)
+        poseStood(goalPose, true)
+        if (follow) solve(goalPose, config.frameSteps)
+        else evaluate(goalPose, residual)
+        off = missed()
+        // where that posture has the foot, out of the other body: what the frame's leg closes on
+        for (let c = 0; c < 3; c++) {
+          goal[c] = goal[c]! + residual[POINT + c]!
+          astray[c] = (weight * residual[FOOT + c]!) / config.footWeight
+        }
+      }
+      poseSkeleton(skeleton, pose, posed, stand)
       // the way the clip's own foot has yet to go to its contact (or has come back from it)
       readStriking()
       for (let c = 0; c < 3; c++) ahead[c] = contactAt(c) - (place[c]! - foot[3 + c]!)
       work.set(pose)
       for (let k = 0; k < n; k++) work[slots[k]!] = pose[slots[k]!]! + goalPose[slots[k]!]! - clip[slots[k]!]!
       for (let k = 0; k < n; k++) pose[slots[k]!] = pose[slots[k]!]! + weight * (goalPose[slots[k]!]! - clip[slots[k]!]!)
-      bring(pose, stand, 0, legFrom, readStandingAnkle, foot[0]!, foot[1]!, foot[2]!, STAND_PASSES, true)
-      if (weight > CLOSE_FROM) {
+      bring(pose, stand, 0, legFrom, readStandingAnkle, foot[0]! + astray[0]!, foot[1]! + astray[1]!, foot[2]! + astray[2]!, STAND_PASSES, true)
+      const left = 1 - Math.sqrt(ahead[0]! ** 2 + ahead[1]! ** 2 + ahead[2]! ** 2) / CLOSE_WITHIN
+      if (weight > 0 && left > 0) {
         // what the whole difference leaves of the point (the pose is not quite the clip's contact), by the weight
-        bring(work, stand, 0, legFrom, readStandingAnkle, foot[0]!, foot[1]!, foot[2]!, STAND_PASSES, true)
+        bring(work, stand, 0, legFrom, readStandingAnkle, foot[0]! + astray[0]!, foot[1]! + astray[1]!, foot[2]! + astray[2]!, STAND_PASSES, true)
         readStriking()
         const ex = goal[0]! - ahead[0]! - place[0]!, ey = goal[1]! - ahead[1]! - place[1]!, ez = goal[2]! - ahead[2]! - place[2]!
-        const by = weight * smooth((weight - CLOSE_FROM) / (1 - CLOSE_FROM))
+        const by = weight * smooth(left)
         poseSkeleton(skeleton, pose, posed, stand)
         readStriking()
         bring(pose, stand, KICKING, n, readStriking, place[0]! + ex * by, place[1]! + ey * by, place[2]! + ez * by, CLOSE_PASSES, false)
       }
-      if (other) stayOut(pose, stand, weight)
-      poseSkeleton(skeleton, pose, posed, stand)
-      readStriking()
-      return weight > ON_POINT ? Math.max(off, Math.sqrt((place[0]! - goal[0]!) ** 2 + (place[1]! - goal[1]!) ** 2 + (place[2]! - goal[2]!) ** 2)) : off
+      if (other) stayOut(pose, stand, weight * smooth(Math.max(0, left)))
+      return off
     },
   }
 }
@@ -509,12 +536,11 @@ const smooth = (x: number): number => x * x * (3 - 2 * x)
 const MOST_TURN = 25
 /** Farther than this from the other body a point of the leg is out of it, metres. */
 const AVOID_WITHIN = 0.2
-/** The passes that put the standing ankle back, and the ones that close what is left of the point; from which weight on. */
+/** The passes that put the standing ankle back, and the ones that close what is left of the point. */
 const STAND_PASSES = 4
 const CLOSE_PASSES = 4
-const CLOSE_FROM = 0.85
-/** From this weight on the foot is asked to be on the point. */
-const ON_POINT = 0.999
+/** The point is closed on only with the clip's own foot this near its contact (metres): farther, what is left is the clip's way, not an error. */
+const CLOSE_WITHIN = 0.12
 /** The leg folded, to look for a posture from: the thigh up, the knee bent (degrees). */
 const FOLDED_HIP = 95
 const FOLDED_KNEE = 100
