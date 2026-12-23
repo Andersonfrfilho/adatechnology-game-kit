@@ -171,10 +171,20 @@ describe('a punch aimed low takes the body down', () => {
       }
       return most
     }
+    /** The body all up again, its hands down: `rested` has its reaction over while it still straightens up, a hand before its hips (elder_m: the bone of the arm 2 cm off the line of the aim). */
+    const upright = (id: string): boolean => {
+      const { index, reference } = play.npcOf(id)!.skeleton
+      const { position } = posedOf(id)
+      const y = (joint: string): number => position[index.get(joint)! * 3 + 1]!
+      return y('pelvis') > reference[index.get('pelvis')! * 3 + 1]! - 0.02 && y('wristL') < y('elbowL') && y('wristR') < y('elbowR')
+    }
     for (const id of ['average_f', 'elder_m']) {
       expect(play.cast(id, 'untrained')).toBe(true)
       for (const strike of ['jab', 'punch_right', 'hook', 'uppercut'] as const) for (const region of ['pelvis', 'thighL'] as const) {
         rested(id)
+        let waited = 0
+        for (; waited < 300 && !upright(id); waited++) frames(1)
+        expect(upright(id)).toBe(true)
         standAt(id, 0.5, placeOf(id, region))
         frames(2)
         let ever = 0
@@ -185,7 +195,7 @@ describe('a punch aimed low takes the body down', () => {
           frames(1)
           ever = Math.max(ever, inside(id))
         }
-        const row = `${strike} at the ${region} of ${id} from 0.5 m: ${shot.targets.join()}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.fist)}, depth ${deep.toFixed(2)}, in the body ${cm(contact)} at the contact, ${cm(ever)} ever`
+        const row = `${strike} at the ${region} of ${id} from 0.5 m: ${shot.targets.join()}, ${shot.hit ? 'hit' : 'missed'}, off the drawn skin ${cm(shot.fist)}, depth ${deep.toFixed(2)}, in the body ${cm(contact)} at the contact, ${cm(ever)} ever, upright ${waited} frames after its reaction`
         console.log(`punch stoop: ${row}`)
         if (!shot.hit || shot.fist > ON_SKIN || deep < 0.05 || contact > IN_AT_CONTACT || ever > IN_EVER) wrong.push(row)
       }
