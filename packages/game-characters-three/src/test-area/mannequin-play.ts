@@ -2754,7 +2754,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     })
     made.strideStrikes({
       get max() {
-        return strideMax()
+        // nobody is stepped to on its way to the floor
+        const lock = playerStrike?.id === avatar?.fight.strike ? playerStrike?.lock : null
+        return lock?.body.npc?.down ? 0 : strideMax()
       },
       walk: () => options.slot.view?.walkIntent ?? [0, 0],
       move: (dx, dz) => {

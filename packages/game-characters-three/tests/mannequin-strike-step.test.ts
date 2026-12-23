@@ -196,18 +196,20 @@ describe('the step of the other blows', () => {
 describe('what stops the step', () => {
   it('a body that steps back while the punch comes is followed', () => {
     const { play, bodyOf, frames } = bench
-    expect(play.cast('elder_m', 'defensive')).toBe(true)
-    ready('elder_m', 0.8)
+    // an untrained body takes the punch, and backs away from it a moment after
+    expect(play.cast('average_f', 'untrained')).toBe(true)
+    ready('average_f', 0.8)
     expect(thrown(() => play.act('jab')).hit).toBe(true)
-    // it gives ground half a second after the block
-    frames(20)
-    const from = bodyOf('elder_m')
-    const at = [from.x, from.z] as const
+    const { x, z } = bodyOf('average_f')
+    const gone = (): number => Math.hypot(bodyOf('average_f').x - x, bodyOf('average_f').z - z)
+    frames(180, () => gone() > 0.02)
+    const before = gone()
     const shot = thrown(() => play.act('punch_right'))
-    const gave = Math.hypot(bodyOf('elder_m').x - at[0], bodyOf('elder_m').z - at[1])
-    console.log(`strike step: the body gave ${cm(gave)} during the punch: ${shot.hit ? 'hit' : 'missed'}, stepped ${cm(shot.went)}`)
+    const gave = gone() - before
+    console.log(`strike step: the body gave ${cm(gave)} during the punch: ${shot.hit ? 'hit' : 'missed'}, skin ${cm(shot.skin)}, stepped ${cm(shot.went)}`)
     expect(gave).toBeGreaterThan(0.05)
     expect(shot.hit).toBe(true)
+    expect(shot.skin).toBeLessThan(ON_SKIN)
   }, 300000)
 
   it('the keys go first: S calls the step off; without it the eye goes smoothly', () => {
@@ -231,7 +233,7 @@ describe('what stops the step', () => {
     const body = bench.bodyOf('average_f')
     const far = Math.hypot(body.x - from[0], body.z - from[2])
     try {
-      thrown(() => play.act('jab'), { before: (frame) => { if (frame === 3) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS' })); const p = bench.room.playerPosition; console.log('ZZ', frame, p.map((v) => v.toFixed(3)).join(), bench.room.viewControl.walkIntent.join(), play.fight.strike, play.fight.punch?.body, body.x.toFixed(2), body.z.toFixed(2)) } })
+      thrown(() => play.act('jab'), { before: (frame) => void (frame === 3 && window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS' }))) })
     } finally {
       window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyS' }))
     }
@@ -257,7 +259,7 @@ describe('what stops the step', () => {
     expect(shot.skin).toBeLessThan(ON_SKIN)
   }, 300000)
 
-  it('a body that fell is not gone after', () => {
+  it('a body that fell is not gone after', async () => {
     const { play, frames, room, bodyOf } = bench
     expect(play.cast('average_f', 'untrained')).toBe(true)
     ready('average_f', 0.7)
@@ -266,7 +268,11 @@ describe('what stops the step', () => {
     for (let k = 0; k < 60 && vitals.state.health > 8; k++) vitals.take({ zone: 'thigh', force: 0.5, blocked: false })
     expect(vitals.state.knockedOut).toBe(false)
     expect(thrown(() => play.act('jab')).hit).toBe(true)
-    frames(60, () => play.layersOf('average_f')!.down !== null)
+    // its fall is compiled off the frame
+    for (let i = 0; i < 90 && play.layersOf('average_f')!.down === null; i++) {
+      frames(1)
+      await new Promise((done) => setTimeout(done, 5))
+    }
     expect(play.layersOf('average_f')!.down).not.toBeNull()
     // within what a chased body would be gone after from
     const me = room.playerPosition, { x, z } = bodyOf('average_f')
