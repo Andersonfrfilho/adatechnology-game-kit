@@ -6,18 +6,19 @@ import { createPlantedLegs } from './strike-stoop'
 /**
  * The step a body takes with a blow, so that the blow gets there (owner, 2026-12-22: with somebody in reach a blow always lands, and nobody waits for the other to come nearer). Three parts, none of which
  * knows a fist, a kick, a weapon, a room or a player:
- * - `strikeStepOf`: how far the body has to go for a limb of a given `reach` (an arm's, a leg's, an arm's and a blade's) to get to its target;
+ * - `strikeStepOf`: how far the body has to go for a limb of a given `reach` to get to its target. The reach is the caller's number, from the shoulder (or the hip) to the part that hurts: the
+ *   knuckles of a punch, the point or the edge of a knife, the head of a hammer; nothing here takes it for a fist;
  * - `createStrikeStep`: that way shared out over the time to the contact, read again every frame (a target that gives ground is followed), never past the longest step;
  * - `createStepFeet`: the feet under a body moved so: each one stays where it stands on the floor until it steps, one at a time, in front first, and the pelvis goes down as far as the open legs ask.
  * The caller moves the body (its own walls and other bodies stop it) and lays the blow's aiming over the result.
  */
 
 /**
- * `max`: the longest step of a blow, metres. A lunge no longer than the guard's own stance is wide: the leg behind reaches it with its foot still on the floor, and in the 0.2 to 0.3 s a punch takes to its contact
- * the body goes at 1.5 to 2.5 m/s, a boxer's step in, not a leap. `ready`: the body is there this long before the contact, seconds (one frame at 30 a second and a little). `speed`: it never goes
+ * `max`: the longest step of a blow, metres. What a tall body 1.3 m from the eyes asks of a straight punch (0.55 m: 0.25 from 1.0 m) and a little for one that gives ground; over the half second a punch
+ * of the clips takes to its contact the body goes at 1.8 m/s at most, a boxer's step in, not a leap. `ready`: the body is there this long before the contact, seconds (one frame at 30 a second and a little). `speed`: it never goes
  * faster than this, m/s. `landed`: the foot that steps first is down by this share of the time to the contact: the blow lands on a foot that stands.
  */
-export const STRIKE_STEP = { max: 0.35, ready: 0.045, speed: 4, landed: 0.8 } as const
+export const STRIKE_STEP = { max: 0.6, ready: 0.045, speed: 4, landed: 0.8 } as const
 
 const smooth = (x: number): number => {
   const u = Math.max(0, Math.min(1, x))
@@ -93,6 +94,8 @@ export type StepFrame = { readonly x: number; readonly z: number; readonly yaw: 
 
 /** A foot steps when it is this far from its place, metres; nearer, it goes there as the layer fades. */
 const STEP_FROM = 0.015
+/** A foot left farther than this behind its place, a share of the hip height, once the first is down, goes along before the contact too: the leg does not get that far. */
+const BOTH_FROM = 0.25
 /** The seconds of a step, and the shortest a hurried one takes (the front foot of a quick jab). */
 const STEP_SECONDS = 0.2
 const STEP_LEAST = 0.12
@@ -147,6 +150,8 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
   const here = new Float64Array(4)
   let active = false
   let first = -1
+  /** The foot that follows the first before the contact, on a long way; -1: none. */
+  let second = -1
   /** How much of the layer shows, and how fast it goes (a second; 0: it stays). */
   let weight = 1
   let leaving = 0
@@ -179,6 +184,7 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
         ahead[k] = foot.x * toward[0] + foot.z * toward[1]
       })
       first = asked === null ? -1 : asked ? (asked === 'L' ? 0 : 1) : ahead[0]! >= ahead[1]! ? 0 : 1
+      second = -1
       active = true
       weight = 1
       leaving = 0
@@ -228,15 +234,17 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
       // one foot at a time, never while the clip has the other in the air
       const stands = (k: number): boolean => feet[k]!.t < 0 && !feet[k]!.lifted
       if (stands(0) && stands(1)) {
-        // until the contact only the foot asked for first steps: the blow leaves from the other one
-        const next = contactIn > 0 ? first : off(0) >= off(1) ? 0 : 1
+        // until the contact only the foot asked for first steps, the blow leaving from the other one, which follows on a long way
+        const next = contactIn > 0 ? (first >= 0 ? first : second >= 0 && off(second) > BOTH_FROM * skeleton.measures.hipHeight ? second : -1) : off(0) >= off(1) ? 0 : 1
         if (next >= 0 && off(next) > STEP_FROM) {
           const foot = feet[next]!
           foot.fromX = foot.x
           foot.fromZ = foot.z
           foot.t = 0
-          foot.seconds = contactIn > 0 ? Math.max(STEP_LEAST, contactIn * STRIKE_STEP.landed) : STEP_SECONDS
+          foot.seconds = contactIn > 0 ? Math.max(STEP_LEAST, contactIn * STRIKE_STEP.landed * (next === first ? 0.5 : 1)) : STEP_SECONDS
         } else if (contactIn <= 0 && leaving === 0) leaving = 1 / FADE
+        if (first >= 0) second = 1 - first
+        else if (next === second) second = -1
         first = -1
       }
       const shown = smooth(weight)

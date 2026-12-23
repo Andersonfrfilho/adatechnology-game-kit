@@ -1,6 +1,7 @@
 import type { ModuleHost } from '@adatechnology/game-contracts'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
+import type { MannequinAvatar } from '../src/test-area/mannequin-avatar'
 import * as THREE from 'three'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -180,26 +181,32 @@ describe('the hips keep their heading and their place from the floor to the feet
       expect(beyond(hips.x, hips.y)).toBeLessThan(-0.15)
     }, 300_000)
 
-    it('swept down from its own eyes: the view keeps looking up until the last part of the rise', async () => {
+    it('swept down from its own eyes: the view follows the head until the body is up, then comes back to the look', async () => {
       const { room, play, frames, look } = run
       room.setCameraMode('first')
       frames(60)
+      const before = look().tilt
       await fell({ cause: 'sweep', direction: [0, -1], outcome: 'complete' })
-      // the eyes are the body's (its height follows the body): what the room's knock holds is where they look, up and away while it lies
-      let frame = 0
-      let back = 0
+      // the view goes where the head faces, within its limits (`fall-view.ts`: 25 degrees up, 60 down) and at a limited rate: it is not brought level while the body is still on the floor
+      let widest = 0
       let highest = -Infinity
-      const count = frames(3000, () => {
-        frame++
+      let behind = 0
+      frames(3000, () => {
+        if (play.playerDown === null) return true
+        const head = (play.avatar as unknown as MannequinAvatar).headElevation()
+        const wanted = Math.max(-1.05, Math.min(0.436, head))
         const tilt = look().tilt
         highest = Math.max(highest, tilt)
-        if (!back && highest > 0.3 && tilt < highest - 0.15) back = frame
-        return play.playerDown === null
+        // the rate and the ease leave the view behind a head that moves: what counts is how long it stays apart from it
+        behind = Math.abs(tilt - wanted) > 0.3 ? behind + 1 : 0
+        widest = Math.max(widest, behind)
+        return false
       })
       expect(highest).toBeGreaterThan(0.3)
-      // the room brings the view level in 0.6 s: with the body's last part, not while it is still on the floor
-      expect(back).toBeGreaterThan(0)
-      expect((count - back) / 60).toBeLessThan(1.2)
+      expect(widest / 60).toBeLessThan(0.5)
+      // up: back to the player's own look
+      frames(90)
+      expect(Math.abs(look().tilt - before)).toBeLessThan(0.02)
     }, 300_000)
   })
 

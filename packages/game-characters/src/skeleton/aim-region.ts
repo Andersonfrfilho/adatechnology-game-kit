@@ -259,9 +259,12 @@ const AT = new Float64Array(1)
 const LOCAL = new Float64Array(3)
 /**
  * What the line makes of a piece: the point of its skin (3), whether it meets it, how far along the line, the angle off the line (radians), whether the point is on the far side, whether it goes into the piece
- * through its end (from the piece beside it, or right on the seam of the two, where neither has its skin met) or grazes it and how far along the line that is.
+ * through its end (from the piece beside it, or right on the seam of the two, where neither has its skin met) or grazes it and how far along the line that is, and whether the line does come inside it (what
+ * `direct` takes a hit for: the search may say met of a line a few millimetres off, which still tells the region).
  */
-const MET = new Float64Array(9)
+const MET = new Float64Array(10)
+/** The stretch of the line the last turn that crossed a ring found in it: where it goes in and out, and where it is nearest the ring's middle. */
+const CHORD = new Float64Array(3)
 
 /** The ring `AT[0]` of the way from ring `from` to ring `to`, into `RING`. */
 const ringAt = (from: number, to: number): void => {
@@ -299,6 +302,29 @@ const measure = (): void => {
 const P = new Float64Array(3)
 /** The turns the search for the ring the line meets or passes nearest to takes: the rings of a piece differ little, it settles in three. */
 const TURNS = 4
+/** How far past a ring, in shares of the way between the two, a point of a graze still counts: the seam itself. */
+const END_SLACK = 0.02
+
+/** Whether the line is already known to touch the body looked at: no piece after that needs looking at again for it. */
+const TOUCHED = new Uint8Array(1)
+/** The shares of the stretch looked at after its point nearest the ring's middle, the likeliest first. */
+const CHORD_SHARES = [0.5, 0.25, 0.75, 0, 1] as const
+
+/** Whether the line at `CHORD` is inside the piece from ring `from` to ring `to`, each point held to the ring of its own height. */
+const chordInside = (from: number, to: number): boolean => {
+  const enter = CHORD[0]!, leave = CHORD[1]!
+  for (let i = -1; i < CHORD_SHARES.length; i++) {
+    const t = i < 0 ? CHORD[2]! : enter + (leave - enter) * CHORD_SHARES[i]!
+    for (let c = 0; c < 3; c++) P[c] = EYE[c]! + DIR[c]! * t
+    ringAt(from, to)
+    intoRing(P, from)
+    AT[0] = Math.max(0, Math.min(1, LOCAL[2]!))
+    ringAt(from, to)
+    intoRing(P, from)
+    if (LOCAL[0]! ** 2 + LOCAL[1]! ** 2 <= 1 && LOCAL[2]! >= -END_SLACK && LOCAL[2]! <= 1 + END_SLACK) return true
+  }
+  return false
+}
 
 const meetLoft = (piece: Piece): void => {
   const { from, to, low, high, open } = piece
@@ -334,6 +360,9 @@ const meetLoft = (piece: Piece): void => {
     if (enter > leave) break
     crossed = true
     grazed = true
+    CHORD[0] = enter
+    CHORD[1] = leave
+    CHORD[2] = Math.max(enter, Math.min(leave, -b / a))
     entered = enter
     u = Math.max(0, Math.min(1, ow + enter * dw))
     x = ox + enter * dx
@@ -364,7 +393,10 @@ const meetLoft = (piece: Piece): void => {
   const h = Math.sqrt(x * x + y * y)
   x = h > 1e-9 ? x / h : 0
   y = h > 1e-9 ? y / h : 1
-  MET[7] = grazed && !(crossed && (open || !inEnd)) && x >= low && x <= high ? 1 : 0
+  // a turn may cross a ring of another height than the line's there: the line is on the piece only inside the ring of its own height
+  const within = grazed && TOUCHED[0] === 0 && chordInside(from, to)
+  MET[7] = within && !(crossed && (open || !inEnd)) && x >= low && x <= high ? 1 : 0
+  MET[9] = within ? 1 : 0
   MET[8] = entered
   if (inEnd && !open) crossed = false
   if (x < low || x > high) {
@@ -408,6 +440,7 @@ const meetEllipsoid = (row: number): void => {
     measure()
     MET[3] = 1
     MET[5] = 0
+    MET[9] = 1
     return
   }
   MET[3] = 0
@@ -648,6 +681,7 @@ export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => 
       DEPTH[r] = 0
     }
     let met = false
+    TOUCHED[0] = 0
     SEAM[0] = Infinity
     for (let p = 0; p < surfaces.pieces.length; p++) {
       const piece = surfaces.pieces[p]!
@@ -657,7 +691,10 @@ export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => 
       if (piece.from === piece.to) meetEllipsoid(piece.from)
       else meetLoft(piece)
       const hit = MET[3]!
-      if (hit) met = true
+      if (hit && MET[9]) {
+        met = true
+        TOUCHED[0] = 1
+      }
       if (MET[7] && MET[8]! < SEAM[0]!) SEAM[0] = MET[8]!
       const off = MET[5]! * range + MET[6]! * FAR_SIDE
       const cost = off + DEPTH_WEIGHT * MET[4]!

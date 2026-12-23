@@ -126,11 +126,11 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   Tests: `tests/ground-kick.test.ts`.
 - The step a body takes with a blow so that it lands (`skeleton/strike-step.ts`; owner, 2026-12-22: with somebody in reach a blow always lands). It knows no fist, kick, weapon or room: the reach comes in
   as a number. `strikeStepOf(from, reach, target)` is how far the shoulder or the hip still has to go; `createStrikeStep` shares that out up to the contact, read again every frame, never past `STRIKE_STEP.max`
-  (0.35 m); `createStepFeet` keeps each foot where it stands until it steps, one at a time, and lowers the pelvis for the open legs. The caller moves the body by its own rules and tells what stopped it.
+  (0.6 m); `createStepFeet` keeps each foot where it stands until it steps, one at a time, and lowers the pelvis for the open legs. The caller moves the body by its own rules and tells what stopped it.
 
   ```ts
   const step = skeleton.createStrikeStep(), feet = skeleton.createStepFeet(body)
-  step.begin(0.35)                                                          // the longest step of this blow
+  step.begin(0.6)                                                           // the longest step of this blow
   feet.begin(drawn, frame, way)                                             // the feet as drawn last; the unit way over the floor
   // every frame until the contact, `arm + blade` for a weapon
   const left = skeleton.strikeStepOf(shoulder, arm + blade, target)

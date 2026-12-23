@@ -6,7 +6,7 @@
 //   ACEITE=completa node aceite-golpes.mjs                every blow x region x distance x camera x body
 //   ACEITE_LOTE=2/6 ...                                   one of six independent parts (files with the part in the name)
 //   ACEITE_GPU=1 ...                                      on the machine's own GPU (the browser's arguments of tools/gpu/perf-gate.mjs) instead of the software GL
-//   ACEITE_CASO=jab ...                                   the cases whose name has the text
+//   ACEITE_CASO=jab ...                                   the cases whose name has the text, or one of several with commas between
 // Writes aceite<part>.json, aceite<part>.md and folha<part>.png to shots/aceite-golpes/ (or ACEITE_OUT). ACEITE_CHECK=1 fails the run when a wired case fails.
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -90,6 +90,7 @@ const CURTA = [
   caso('soco1', 'peito', 0.7, '3a', 'elder_m', { ligado: false, situacao: 'chao' }),
   // six punches without walking, on a body that gives ground; and the farthest step
   caso('seis', 'cabeca', 0.7, '3a', 'elder_m'),
+  caso('seis', 'cabeca', 0.7, '1a', 'elder_m'),
   caso('soco2', 'cabeca', 1.3, '3a', 'average_f'),
 ]
 /** @returns {Caso[]} */
@@ -122,7 +123,7 @@ const nomeDe = (c) => [c.golpe, c.regiao, `${Math.round(c.distancia * 100)}cm`, 
 const [lote, lotes] = (process.env.ACEITE_LOTE ?? '1/1').split('/').map(Number)
 if (!(lote >= 1 && lotes >= lote)) throw new Error(`ACEITE_LOTE=${process.env.ACEITE_LOTE}: use n/total`)
 const rodada = process.env.ACEITE === 'completa' ? completa() : CURTA
-const casos = rodada.filter((c) => nomeDe(c).includes(process.env.ACEITE_CASO ?? '')).filter((_, k) => k % lotes === lote - 1)
+const casos = rodada.filter((c) => (process.env.ACEITE_CASO ?? '').split(',').some((parte) => nomeDe(c).includes(parte))).filter((_, k) => k % lotes === lote - 1)
 const sufixo = lotes > 1 ? `-${lote}de${lotes}` : ''
 
 /** The regions the mark on the screen shows for each part aimed at. @type {Record<Regiao, readonly string[]>} */
@@ -406,6 +407,8 @@ const jogar = async (c) => {
   const saiu = await onde()
   /** How far the body went from where it was at the press to the contact, by itself, centimetres. @type {number[]} */
   const passos = []
+  /** The mark while the punch plays: what it was pressed at. @type {string | null} */
+  let marcaNoContato = null
   const andou = async (/** @type {number[]} */ de) => { const p = await onde(); passos.push(Math.round(Math.hypot(p[0] - de[0], p[1] - de[1]) * 100)) }
   if (c.golpe === 'seis') {
     // the left and the right in turn, each one after the last is over, the mouse and the feet left alone
@@ -431,6 +434,7 @@ const jogar = async (c) => {
   } else {
     await bater(c.golpe)
     tocou = await step(90, true)
+    marcaNoContato = await run(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-testid="mannequin-aim"]'))?.dataset.region ?? null)
     await andou(saiu)
     await tronco()
     await fotografar(nome, tocou ? 'contato' : 'sem-contato', lado)
@@ -439,7 +443,7 @@ const jogar = async (c) => {
   }
   await step(35)
   const lido = await run(() => /** @type {any} */ (window).__aceite.finish())
-  return { caso: nome, ...c, sossegado, miraPassaA: mira, ...antes, troncoNoContato, tocou, passos, ...lido }
+  return { caso: nome, ...c, sossegado, miraPassaA: mira, ...antes, troncoNoContato, tocou, passos, marcaNoContato, ...lido }
 }
 
 /** The verdict of a case, criterion by criterion: null where it does not apply. @param {any} r */
@@ -455,7 +459,7 @@ const julgar = (r) => {
     const socos = r.contatos
     // the first punch goes to the region marked on the screen at the press; the next ones of a sequence, each to the mark of its own press, which nobody reads here
     const naMarca = (/** @type {any} */ t, /** @type {number} */ k) => t.regiao !== null && (k > 0 || !NAO_PEGA[t.golpe] || t.regiao === r.mostrador || NAO_PEGA[t.golpe].includes(r.mostrador))
-    v.regiao = { ok: socos.length > 0 && socos.every((t, k) => t.corpo === r.alvo && naMarca(t, k)), valor: `marca ${r.mostrador || 'ninguem'}; ` + socos.map((t) => `${t.golpe}:${t.regiao}`).join(' ') || 'nenhum golpe' }
+    v.regiao = { ok: socos.length > 0 && socos.every((t, k) => t.corpo === r.alvo && naMarca(t, k)), valor: `marca ${r.mostrador || 'ninguem'}${r.marcaNoContato && r.marcaNoContato !== r.mostrador ? ` (no golpe ${r.marcaNoContato})` : ''}; ` + socos.map((t) => `${t.golpe}:${t.regiao}`).join(' ') || 'nenhum golpe' }
     v.contato = { ok: socos.length >= (r.golpe === 'seis' ? SEIS : 1) && socos.every((t) => t.pegou && t.pele !== null && t.pele.mm <= PELE_MAX), valor: socos.map((t) => `${t.pegou ? 'pegou' : 'NAO pegou'} q${t.quadro} ${t.pele ? `${t.pele.mm}mm ${t.pele.joint} h${t.pele.altura}` : ''}`).join('; ') || 'nenhum' }
     const pegos = socos.filter((t) => t.pegou)
     const responde = (/** @type {any} */ t) => {
