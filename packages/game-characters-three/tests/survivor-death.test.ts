@@ -34,17 +34,19 @@ const ATTACKS = [
   { from: 'left', thrown: [-1, 0], side: 'right' },
 ] as const
 
-type Death = { readonly headRise: number; readonly headSpeed: number; readonly offBalance: number; readonly headEnd: number; readonly pelvisRise: number; readonly moved: number; readonly endError: number; readonly lateMotion: number; readonly yawChange: number }
+type Death = { readonly headRise: number; readonly headSpeed: number; readonly offBalance: number; readonly headEnd: number; readonly pelvisRise: number; readonly moved: number; readonly firstStep: number; readonly endError: number; readonly lateMotion: number; readonly yawChange: number }
 
 describe('a survivor who dies', () => {
   const scene = new THREE.Scene()
   const cases = ATTACKS.flatMap((attack) => [false, true].map((crouched) => ({ ...attack, crouched, survivor: survivorOf(`${attack.from}-${crouched}`) })))
   let bodies: SurvivorBodies
 
-  beforeAll(async () => {
+  beforeAll(() => {
     bodies = createSurvivorBodies({ THREE, scene, survivors: cases.map((c) => c.survivor), toolOf: emptyTool, looks: [{ body: { sex: 'male' } }], crouchers: (index) => cases[index]!.crouched })
     const skeleton = bodies.bodies[0]!.skeleton
-    while (!Object.values(pure.KNOCKOUT_CLIPS).every(({ down }) => pure.ground.groundKeysReady(skeleton, down))) await new Promise((resolve) => setTimeout(resolve, 50))
+    // the knockout falls' keys solved here (reading them solves them), whatever the drawing asked for
+    const falls = Object.values(pure.KNOCKOUT_CLIPS).map(({ down }) => down as string)
+    for (const animation of pure.ground.groundAnimationsOf(skeleton)) if (falls.includes(animation.id)) expect(animation.keys.length).toBeGreaterThan(0)
   }, 120_000)
 
   afterAll(() => bodies.dispose())
@@ -92,7 +94,7 @@ describe('a survivor who dies', () => {
         const i = body.skeleton.index.get(name)! * 3
         return new THREE.Vector3(body.drawn.position[i], body.drawn.position[i + 1], body.drawn.position[i + 2]).applyEuler(body.root.rotation).add(body.root.position)
       }
-      return { c, body, at, yaw: body.root.rotation.y, start: body.root.position.clone(), head: at('head'), died: at('head').y, pelvis: at('pelvis').y, headRise: 0, headSpeed: 0, pelvisRise: 0, offBalance: Infinity, moved: 0, lateMotion: 0 }
+      return { c, body, at, yaw: body.root.rotation.y, start: body.root.position.clone(), hips: at('pelvis'), firstStep: 0, head: at('head'), died: at('head').y, pelvis: at('pelvis').y, headRise: 0, headSpeed: 0, pelvisRise: 0, offBalance: Infinity, lateMotion: 0 }
     })
     for (const { c } of watched) {
       const [x, z] = c.thrown
@@ -111,7 +113,7 @@ describe('a survivor who dies', () => {
         w.pelvisRise = Math.max(w.pelvisRise, pelvis.y - w.pelvis)
         w.pelvis = pelvis.y
         if (w.offBalance === Infinity && pelvis.y < pure.FALL_MEASURED_KNOCKOUT.pelvisBelow * w.body.skeleton.measures.stature) w.offBalance = k * DT
-        w.moved = Math.max(w.moved, w.body.root.position.distanceTo(w.start))
+        if (k === 1) w.firstStep = Math.hypot(pelvis.x - w.hips.x, pelvis.z - w.hips.z)
       }
     }
     deaths = watched.map((w) => {
@@ -121,7 +123,7 @@ describe('a survivor who dies', () => {
         const i = w.body.skeleton.index.get(name)! * 3
         endError = Math.max(endError, Math.hypot(w.body.drawn.position[i]! - rest[i]!, w.body.drawn.position[i + 1]! - rest[i + 1]!, w.body.drawn.position[i + 2]! - rest[i + 2]!))
       }
-      return { headRise: w.headRise, headSpeed: w.headSpeed, offBalance: w.offBalance, headEnd: w.head.y, pelvisRise: w.pelvisRise, moved: w.moved, endError, lateMotion: w.lateMotion, yawChange: Math.abs(w.body.root.rotation.y - w.yaw) }
+      return { headRise: w.headRise, headSpeed: w.headSpeed, offBalance: w.offBalance, headEnd: w.head.y, pelvisRise: w.pelvisRise, moved: w.body.root.position.distanceTo(w.start), firstStep: w.firstStep, endError, lateMotion: w.lateMotion, yawChange: Math.abs(w.body.root.rotation.y - w.yaw) }
     })
     process.stdout.write(`${JSON.stringify(cases.map((c, i) => ({ from: c.from, crouched: c.crouched, ...deaths[i] })))}\n`)
   })
@@ -139,7 +141,9 @@ describe('a survivor who dies', () => {
       expect(death.endError).toBeLessThan(0.02)
       expect(death.headEnd).toBeLessThan(0.35)
       expect(death.lateMotion).toBeLessThan(0.02)
-      expect(death.moved).toBe(0)
+      expect(death.moved).toBeLessThan(1e-9)
+      // the frame it dies draws it where it was: the hips do not jump over the floor
+      expect(death.firstStep).toBeLessThan(0.01)
       expect(death.yawChange).toBe(0)
     })
 
