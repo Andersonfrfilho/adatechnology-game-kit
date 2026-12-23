@@ -236,6 +236,8 @@ export const STREET_KINDS: readonly PedestrianKind[] = Object.freeze([
   Object.freeze({ id: 'elder_m', mass: 72, radius: 0.24, speed: Object.freeze([0.9, 1.2] as const), share: 0.1 }),
 ])
 
+/** A body turned by its getting up walks once it is within this of its way (rad); until then it turns where it stands. */
+const WALK_AFTER_TURN = Math.PI / 3
 const EDGES = ['west', 'east', 'south', 'north'] as const
 type Edge = (typeof EDGES)[number]
 const edgeOf = (street: StreetLayout, x: number, z: number): Edge => {
@@ -368,8 +370,8 @@ export type PedestrianFlow = {
   strike(id: number, blow: PedestrianBlow): pure.BumpKind | null
   /** Holds body `id` in its state `seconds` more (the drawing knows how long its fall clips really last). */
   holdFor(id: number, seconds: number): void
-  /** Moves body `id` by (dx, dz) world metres (where a getting up left it), inside the street: it walks there in the engine (`shiftSpeed`), stopped by what is in the way, never put inside it. */
-  moveBy(id: number, dx: number, dz: number): void
+  /** Moves body `id` by (dx, dz) world metres (where a getting up left it), inside the street: it walks there in the engine (`shiftSpeed`), stopped by what is in the way, never put inside it, turned `turn` radians (a body that turned over on the floor gets up facing another way). */
+  moveBy(id: number, dx: number, dz: number, turn?: number): void
   /** Milliseconds the flow spent inside the loop's last frame: its decisions and the engine moving its bodies (`moveCharacter`, the sweeps of each capsule). A measure, never an input. */
   readonly frameMs: number
   /** Takes the bodies out of the engine and the flow out of the loop. */
@@ -484,6 +486,11 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   }
   /** Seconds each body has gone slower than `stuckSpeed` while it wants to walk, and where each was at the last decision. */
   const stalled = new Float64Array(agents.length)
+  /** A body turned by its getting up stands and turns to its way before it walks (`WALK_AFTER_TURN`): walked at once, it slid backwards or sideways while it turned. */
+  // 1 while it turns, 2 while it has no way to turn to (held by the others: that counts for asking passage)
+  const turning = new Uint8Array(agents.length)
+  /** The `held` of a body until which it is still getting up (`holdFor`): it does not turn to stare before. */
+  const upAt = new Float64Array(agents.length)
   /** Seconds left of each body's passage and of the wait before it may ask for another. */
   const passing = new Float64Array(agents.length)
   const passWait = new Float64Array(agents.length)
@@ -557,6 +564,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     const stagger = outcome.kind === 'fall' ? null : pure.staggerOf(reaction.request)
     agent.reaction = { with: other, outcome, request: reaction.request, stagger, ...(blow ? { limp: true } : {}) }
     agent.held = 0
+    upAt[agent.id] = 0
     generation[agent.id] = through
     stats.chainDepth = Math.max(stats.chainDepth, through)
     if (outcome.kind === 'twist') {
@@ -643,7 +651,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       const moved = Number.isNaN(lastAt[i * 2]!) ? Infinity : Math.hypot(agent.x - lastAt[i * 2]!, agent.z - lastAt[i * 2 + 1]!) / dt
       lastAt[i * 2] = agent.x
       lastAt[i * 2 + 1] = agent.z
-      stalled[i] = agent.state === 'walking' && Number.isNaN(target[i * 2]!) && wantedSpeed[i]! > 0.5 * agent.cruise && moved < N.stuckSpeed ? stalled[i]! + dt : 0
+      stalled[i] = agent.state === 'walking' && turning[i] !== 1 && Number.isNaN(target[i * 2]!) && wantedSpeed[i]! > 0.5 * agent.cruise && moved < N.stuckSpeed ? stalled[i]! + dt : 0
       if (passing[i]! > 0) {
         if ((passing[i] = passing[i]! - dt) <= 0) passWait[i] = N.passageCooldown
       } else {
@@ -666,7 +674,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         agent.held += dt
         agent.hold -= dt
         const reactionEnd = agent.reaction?.stagger?.seconds ?? (agent.state === 'fall' ? N.downSeconds : 0)
-        if (staring.has(agent.id) && agent.state !== 'staring' && agent.held >= reactionEnd) {
+        if (staring.has(agent.id) && agent.state !== 'staring' && agent.held >= Math.max(reactionEnd, upAt[i]!)) {
           // its feet back under it: it stops and stares
           endSteps(agent)
           agent.state = 'staring'
@@ -830,6 +838,21 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     for (const [i, agent] of agents.entries()) {
       const [wx, wz] = wanted[i]!
       if (agent.state === 'stagger' || agent.state === 'fall' || agent.state === 'staring') continue
+      if (turning[i] !== 0) {
+        // with no way to go (held by the others) it stands as it is and turns once it has one
+        const wants = Math.hypot(wx, wz) > 0.2
+        const off = wants ? Math.atan2(wx, wz) - agent.yaw : 0
+        const delta = Math.atan2(Math.sin(off), Math.cos(off))
+        if (!wants || Math.abs(delta) > WALK_AFTER_TURN) {
+          turning[i] = wants ? 1 : 2
+          const most = N.turnRate * dt
+          agent.yaw += Math.max(-most, Math.min(most, delta))
+          agent.vx = 0
+          agent.vz = 0
+          continue
+        }
+        turning[i] = 0
+      }
       agent.vx += (wx - agent.vx) * k
       agent.vz += (wz - agent.vz) * k
       // the street's edges hold it in
@@ -1049,11 +1072,18 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     },
     holdFor(id, seconds) {
       const agent = agents[id]
-      if (agent && agent.state !== 'walking') agent.hold = Math.max(agent.hold, seconds)
+      if (!agent || agent.state === 'walking') return
+      upAt[id] = agent.held + seconds
+      // the stare of one that stops to complain comes after it is up, its own seconds
+      const stare = agent.state !== 'staring' && staring.has(id) ? (agent.pending?.seconds ?? 0) : 0
+      agent.hold = Math.max(agent.hold, seconds + stare)
     },
-    moveBy(id, dx, dz) {
+    moveBy(id, dx, dz, turn = 0) {
       const agent = agents[id]
-      if (agent) placeAt(id, agent.x + dx, agent.z + dz)
+      if (!agent) return
+      agent.yaw += turn
+      if (turn !== 0) turning[id] = 1
+      placeAt(id, agent.x + dx, agent.z + dz)
     },
     dispose() {
       removePhase()

@@ -1,7 +1,6 @@
 /**
  * Third person, through a whole blow of every melee family, right- and left-handed: the tool never goes into the head or through the trunk or a leg. The strike sheets (2026-12-09)
- * showed the two-hand axe's head through the face in the windup (7.8 cm into the head at frame 6) and its haft through the head; the windup and the recovery are drawn from the
- * table with nothing that kept the tool off the body. Measured as melee-grip measures it (the middle of the head's box, the middle of the trunk's and the legs' meshes).
+ * showed the two-hand axe's head through the face in the windup (7.8 cm into the head at frame 6) and its haft through the head; nothing kept the tool off the body. Measured as melee-grip measures it (the middle of the head's box, the middle of the trunk's and the legs' meshes).
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
@@ -134,28 +133,11 @@ const measure = (id: string, dominantHand: 'R' | 'L'): Worst => {
 const ids = [...new Set(MELEE_FAMILIES.flatMap((family) => family.weapons))].filter((id) => arsenal.weapons.has(id))
 
 /**
- * The cases still known to put the tool into the head or the body (m, the deepest frame rounded up to the millimetre), measured 2026-12-09 with the body's head and trunk fed to the
- * table (§12.11): the overhead windups (frames 3 and 4), the right baton through the trunk at frame 1, and the left bats' recovery (frame 34). A list that only shrinks: a case outside it fails past `CLEAR`, a case in it fails
- * past its depth, and a case in it that now clears fails too, until it is taken off.
+ * The cases still known to put the tool into the head or the body (m, the deepest frame rounded up to the millimetre). A list that only shrinks: a case outside it fails past `CLEAR`,
+ * a case in it fails past its depth, and a case in it that now clears fails too, until it is taken off. Empty since the blow went back to its authored motion (2026-12-22): the 16
+ * cases measured on the stroke's table (§12.11) all clear.
  */
-const KNOWN: Readonly<Record<string, { readonly head?: number; readonly body?: number }>> = {
-  'R meat_cleaver': { head: 0.017 },
-  'R police_baton': { head: 0.068, body: 0.053 },
-  'R baseball_bat': { head: 0.032 },
-  'R nail_bat': { head: 0.097 },
-  'R iron_pipe': { head: 0.02 },
-  'R crowbar': { head: 0.079 },
-  'R sledgehammer': { head: 0.056 },
-  'R axe': { head: 0.038 },
-  'R pickaxe': { head: 0.035 },
-  'R katana': { head: 0.051 },
-  'L baseball_bat': { head: 0.032 },
-  'L nail_bat': { head: 0.071 },
-  'L crowbar': { head: 0.057 },
-  'L sledgehammer': { head: 0.048 },
-  'L pickaxe': { head: 0.01 },
-  'L katana': { head: 0.032 },
-}
+const KNOWN: Readonly<Record<string, { readonly head?: number; readonly body?: number }>> = {}
 
 /** Fails past the ledger's depth (or `CLEAR` off it), and for a ledger case that now clears. */
 const expectClear = (what: 'head' | 'body', depth: number, frame: string, known: number | undefined): void => {

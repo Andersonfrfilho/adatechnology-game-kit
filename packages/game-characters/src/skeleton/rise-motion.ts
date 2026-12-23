@@ -15,13 +15,15 @@ import type { Skeleton } from './skeleton'
  * (10 to 17 stops in a rise, measured at 120 Hz) and every joint arrives at it at once. This plays the same keys as a person moves through them:
  *
  * - one smooth curve through the keys (cubic Hermite, the slopes of `compileSequence`'s continuous sequences: the weighted mean of the two secants, zero only where an angle turns back): a joint
- *   that goes on the same way through a posture does not stop at it, a joint that turns back does. The legs and the pelvis arrive at rest where a foot comes down (it does not slide on) and slow
- *   through a key on a planted foot (`RISE_LEG_CARRY`);
+ *   that goes on the same way through a posture does not stop at it, a joint that turns back does, and one that starts or stops moving there goes through it with a share of its speed
+ *   (`RISE_ONSET`). The leg of a foot that comes down arrives at rest (it does not slide on), the rest of the body carries the weight on, and the legs slow through a key on a planted foot
+ *   (`RISE_LEG_CARRY`);
  * - the joints in sequence: the hip and the legs lead, the trunk follows `RISE_DELAY.trunk` later, the arms and the head after it (50 to 150 ms): each group plays the curve on its own clock;
  *   where a hand is on the floor at both ends of a step (or the body lies, turning over on the floor) the trunk and the arms go with the hip, the hand does not slide, and the delays ease in and
  *   out of those steps over `RISE_DELAY_RAMP` seconds (the clock of a group never runs backwards);
  * - the last push up, from the bottom of the squat into standing, as the clip has it with the groups in their windows (`RISE_FROM_CROUCH`, `RISE_LAST_PUSH`): the body is at rest at the bottom of
- *   the squat and standing, so the rise ends when the clip does (its length, Schwickert 2016);
+ *   the squat (the pelvis turns from going down to going up there: on the Hermite curve through the push the pelvis rose 3.7 cm in a frame at 60 Hz) and standing, so the rise ends when the clip
+ *   does (its length, Schwickert 2016);
  * - a hold (a posture held with the weight on it) is not a statue: the body comes into it carrying a share of its speed and settles back (`RISE_HOLD_CARRY`), and starts out of it before it is
  *   over, a shift of the weight; within the joints' ranges.
  *
@@ -59,12 +61,32 @@ export const RISE_SEAT_SPAN = 0.3
  * ends. With every group on one clock the pelvis, the chest and the head turned back together as the second knee came under (the tired wobble stopped dead there, 1.82 s).
  */
 export const RISE_FOURS_LEAD = 0.05
+/**
+ * The share of the mean speed a joint keeps through a key it starts to move at or stops moving at (still on one side of it): at rest there, every joint that only began to move at a posture
+ * started from nothing while the others came to it, and the body stopped dead at each posture of the rise (owner, 2026-12-22: "as etapas do levantar travam" at the hands and knees, kneeling and
+ * squatting). At 1 the planted heel crept past 1.5 cm.
+ */
+export const RISE_ONSET = 0.6
 /** A posture whose centre of mass is under this height over its lowest point lies on the floor (metres). */
 const LYING = 0.3
 /** A hand or a foot this close to the lowest point of the body is on the floor (metres). */
 const DOWN = 0.03
 /** Samples a second of the delays (`createRiseMotion`). */
 const DELAY_RATE = 240
+/** A joint still on one side of a key (under this share of its speed on the other) starts or ends at it with `RISE_ONSET` of the mean speed, not at rest (`createRiseMotion`). */
+const ONSET_STILL = 0.2
+
+/**
+ * The share of the mean speed of the last push up from one leg (`RISE_LAST_PUSH`) the hip and the legs start it at: the body is already rising over the front leg as the back foot comes beside it, and
+ * from rest there it stood nearly straight and waited before the last centimetres. Up from the bottom of a squat it starts at rest (the pelvis turns from going down to going up).
+ */
+export const RISE_PUSH_CARRY = 0.5
+/** The share of a step (eased over its length as `samplePose` eases it, 3u^2 - 2u^3) to sample at `u` so that it starts at `RISE_PUSH_CARRY` of its mean speed and ends at rest. */
+const carriedInto = (u: number): number => {
+  const c = RISE_PUSH_CARRY
+  const eased = u * (c + u * (3 - 2 * c + u * (c - 2)))
+  return 0.5 - Math.sin(Math.asin(Math.min(1, Math.max(-1, 1 - 2 * eased))) / 3)
+}
 
 const partsOf = (names: readonly string[]): number[] => names.map((p) => GROUND_PARTS.indexOf(p as (typeof GROUND_PARTS)[number]))
 const HAND_PARTS = partsOf(['handL', 'fingersL', 'handR', 'fingersR'])
@@ -78,12 +100,12 @@ export type RiseMotion = { readonly duration: number; sample(t: number, pose: Fl
  * The postures whose hands push on the floor (or on the thigh, rising from a seat) as the body goes through them: a step between two of them keeps the trunk and the arms with the hip, as one
  * whose hands touch the floor at both ends (the seated rise of `fix/levantar-sentado-joelho`: over the dominant knee, the hands down on the way).
  */
-const HANDS_DOWN: ReadonlySet<GroundPostureId> = new Set<GroundPostureId>(['prone_rest', 'all_fours', 'plank', 'shove_seat_hands', 'shove_prop_l', 'shove_prop_r', 'prone_knee_l', 'prone_knee_r', 'seat_slide_r', 'seat_slide_l', 'seat_bend_r', 'seat_bend_l', 'seat_knees_r', 'seat_knees_l', 'seat_lift_r', 'seat_lift_l', 'seat_step_r', 'seat_step_l'])
+const HANDS_DOWN: ReadonlySet<GroundPostureId> = new Set<GroundPostureId>(['prone_rest', 'all_fours', 'fours_back', 'plank', 'shove_seat_hands', 'shove_prop_l', 'shove_prop_r', 'prone_knee_l', 'prone_knee_r', 'seat_slide_r', 'seat_slide_l', 'seat_bend_r', 'seat_bend_l', 'seat_knees_r', 'seat_knees_l', 'seat_lift_r', 'seat_lift_l', 'seat_step_r', 'seat_step_l'])
 
 /** What a posture has on the floor: whether it lies, a hand, and which parts of its feet (a bit each of `FOOT_PARTS`). */
 type Contact = { readonly lying: boolean; readonly hand: boolean; readonly feet: number; readonly seat: boolean }
 /** A step between two keys the body stops at in the clip: its seconds, the key it ends at, what it keeps on the floor all through, whether it is the last push up, whether a foot comes down at its end or is down all through it. */
-type Step = { readonly from: number; readonly to: number; readonly end: number; readonly lying: boolean; readonly hand: boolean; readonly last: boolean; readonly lands: boolean; readonly planted: boolean; readonly seatOff: boolean }
+type Step = { readonly from: number; readonly to: number; readonly end: number; readonly lying: boolean; readonly hand: boolean; readonly last: boolean; readonly lands: number; readonly planted: boolean; readonly seatOff: boolean }
 
 /** What a posture of body `skeleton` has on the floor (`Contact`), kept per body (a rise is set up inside a frame: the postures of a body are the same every time). */
 const CONTACTS = new WeakMap<Skeleton, Map<GroundPostureId, Contact>>()
@@ -127,7 +149,7 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
       lying: a.lying && b.lying,
       hand: a.hand && b.hand,
       last: animation.keys[end]!.posture === 'stand',
-      lands: (b.feet & ~a.feet) !== 0,
+      lands: [0b111, 0b111000].reduce((mask, foot, n) => ((a.feet & foot) === 0 && (b.feet & foot) !== 0 ? mask | (1 << n) : mask), 0),
       planted: (a.feet & b.feet) !== 0,
       seatOff: a.seat && !b.seat && !a.lying,
     }
@@ -138,22 +160,34 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
   const pushStart = push ? stops[pushAt]! : -1
   const pushFrom = push ? animation.keys[pushStart]!.posture : null
   const windows = pushFrom === 'crouch_half' || pushFrom === 'squat_flat' ? RISE_FROM_CROUCH : RISE_LAST_PUSH
+  const carries = windows === RISE_LAST_PUSH
   /**
-   * The keys a foot comes down at: the legs and the pelvis arrive at rest (a foot set down does not slide on); through a key on a planted foot they slow (`RISE_LEG_CARRY`), and the trunk and the
+   * The keys a foot comes down at: that foot's leg arrives at rest (a foot set down does not slide on), the rest carries the weight on; through a key on a planted foot they slow (`RISE_LEG_CARRY`), and the trunk and the
    * arms through a key on a hand that pushes (down all through the step: at full speed a propping arm lifted the pelvis 0.8 cm over the step's ends)
    */
-  const lands = new Set(steps.filter((s) => s.lands).map((s) => s.end))
+  const lands = new Map(steps.filter((s) => s.lands !== 0).map((s) => [s.end, s.lands]))
   const planted = new Set(steps.filter((s) => s.planted).map((s) => s.end))
   const propped = new Set(steps.filter((s) => s.hand).map((s) => s.end))
   const groups = motionGroupSlotsOf(skeleton)
   const legs = Uint8Array.from({ length: size }, (_, k) => (k >= 3 && (MOTION_GROUPS[groups[k]!] === 'legs' || MOTION_GROUPS[groups[k]!] === 'pelvis') ? 1 : 0))
   const arms = Uint8Array.from({ length: size }, (_, k) => (MOTION_GROUPS[groups[k]!] === 'arms' || MOTION_GROUPS[groups[k]!] === 'trunk' ? 1 : 0))
+  /** The foot each leg slot carries (0 the left, 1 the right; -1 not a leg's). */
+  const legSide = new Int8Array(size).fill(-1)
+  skeleton.defs.forEach((def, j) => {
+    if (MOTION_GROUPS[groups[skeleton.slot[j]!]!] !== 'legs' || !/[LR]$/.test(def.id)) return
+    for (let a = 0; a < def.axes.length; a++) legSide[skeleton.slot[j]! + a] = def.id.endsWith('L') ? 0 : 1
+  })
 
   // the slope of every slot at every key (per second): at rest at the ends and at both ends of the last push; into a hold with a share of the speed it came at, out of it with a share of the
   // speed it leaves at (not out of the hold the rise starts in: the body lies still there)
   const slopes = poses.map((pose, i) => {
     const out = new Float64Array(size)
-    if (i === 0 || i === last || i === pushStart || (push && i === push.end)) return out
+    if (i === 0 || i === last || (push && i === push.end)) return out
+    if (i === pushStart) {
+      // into a last push that goes on (`RISE_PUSH_CARRY`): the hip and the legs come at the speed they leave with; at rest before one up from the squat
+      if (carries) for (let k = 0; k < size; k++) if (legs[k]) out[k] = (RISE_PUSH_CARRY * (poses[push!.end]![k]! - pose[k]!)) / ((push!.to - push!.from) * windows[MOTION_GROUPS[groups[k]!]!][1])
+      return out
+    }
     const hBefore = times[i]! - times[i - 1]!
     const hAfter = times[i + 1]! - times[i]!
     if (hBefore <= 1e-9 || hAfter <= 1e-9) return out
@@ -161,14 +195,17 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
     const holdEnd = same(pose, poses[i - 1]!)
     if (holdStart && holdEnd) return out
     for (let k = 0; k < size; k++) {
-      if (legs[k] && lands.has(i)) continue
+      // the leg of a foot set down arrives at rest (it does not slide on), the rest carries the weight on through it
+      if (legSide[k]! >= 0 && ((lands.get(i) ?? 0) >> legSide[k]!) & 1) continue
       const carry = (legs[k] && planted.has(i)) || (arms[k] && propped.has(i)) ? RISE_LEG_CARRY : 1
       const left = (pose[k]! - poses[i - 1]![k]!) / hBefore
       const right = (poses[i + 1]![k]! - pose[k]!) / hAfter
       // the settle and the shift of the weight are the trunk's and the arms': the legs under the weight hold still
       if (holdStart) out[k] = legs[k] ? 0 : RISE_HOLD_CARRY * left
       else if (holdEnd) out[k] = i > 1 && !legs[k] ? RISE_HOLD_CARRY * right : 0
-      else if (left * right > 0) {
+      else if (Math.min(Math.abs(left), Math.abs(right)) < ONSET_STILL * Math.max(Math.abs(left), Math.abs(right))) {
+        out[k] = carry * RISE_ONSET * (left * hAfter + right * hBefore) / (hBefore + hAfter)
+      } else if (left * right > 0) {
         const mean = (left * hAfter + right * hBefore) / (hBefore + hAfter)
         out[k] = carry * Math.sign(mean) * Math.min(Math.abs(mean), 3 * Math.min(Math.abs(left), Math.abs(right)))
       }
@@ -190,12 +227,13 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
   const laneDelay = lanes.map((_, lane) => RISE_DELAY[groupOf(lane)] * (1 + 4 * shiftOf(lane)))
 
   // the share of its delay each group keeps at a time: none where a hand stays on the floor or the body lies (the trunk and the arms; the head half lying), none from the last push on (its
-  // windows), eased in and out (a step that keeps it off has it off at its ends), and none at the very end
+  // windows: `lastDelay`), eased in and out (a step that keeps it off has it off at its ends), and none at the very end
   const stepOf = (lane: number, step: Step): number => {
-    if (step.last) return 0
     if (groupOf(lane) === 'head') return step.lying ? 0.5 : 1
     return step.lying || step.hand ? 0 : 1
   }
+  // coming to the bottom of the last push the late groups are still on their way, and finish arriving before their window of it opens: with every group at the bottom at once the body stopped there
+  const lastDelay = (lane: number): number => (push && laneDelay[lane]! > 0 ? Math.min(1, (windows[groupOf(lane)][0] * (push.to - push.from)) / laneDelay[lane]!) : 0)
   const samples = Math.ceil(duration * DELAY_RATE) + 1
   const reach = Math.ceil(RISE_DELAY_RAMP * DELAY_RATE)
   const half = Math.ceil(reach / 2)
@@ -207,6 +245,7 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
     for (let i = 0; i < samples; i++) {
       while (at < steps.length - 1 && i / DELAY_RATE > steps[at]!.to) at++
       raw[i] = steps.length ? stepOf(lane, steps[at]!) : 1
+      if (push && i / DELAY_RATE >= push.from - RISE_DELAY_RAMP) raw[i] = Math.min(raw[i]!, lastDelay(lane))
     }
     // none within `reach` of a sample at none: the distance to the nearest one, both ways
     const kept = Float64Array.from(raw)
@@ -301,13 +340,18 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
           // the last push: each group through it in its window (one arm a little ahead of the other), eased over the whole of it as the clip has it (`samplePose`: at rest at both ends)
           const [a, b] = windows[groupOf(lane)]
           const q = Math.min(1, Math.max(0, ((time - push.from) / (push.to - push.from) - a) / (b - a))) ** (1 - 4 * shiftOf(lane))
-          const at = Math.min(duration - 1e-6, push.from + (push.to - push.from) * q)
+          const at = Math.min(duration - 1e-6, push.from + (push.to - push.from) * (carries && a === 0 ? carriedInto(q) : q))
           if (lane === PELVIS) placeAt = at
+          if (q === 0) {
+            writeAt(Math.min(push.from, time - delayAt(lane, time)), slots, pose)
+            continue
+          }
           samplePose(compiled, at, scratch)
           for (let n = 0; n < slots.length; n++) pose[slots[n]!] = scratch[slots[n]!]!
           continue
         }
-        const at = Math.min(duration - 1e-6, Math.max(0, time - delayAt(lane, time)))
+        // (after the last push the body stands: a delay never goes back into it)
+        const at = Math.min(duration - 1e-6, Math.max(push && time >= push.to ? push.to : 0, time - delayAt(lane, time)))
         if (lane === PELVIS) placeAt = at
         writeAt(at, slots, pose)
       }

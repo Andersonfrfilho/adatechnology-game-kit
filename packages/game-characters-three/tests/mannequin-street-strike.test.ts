@@ -9,6 +9,7 @@ import { createMannequinStreet } from '../src/test-area/mannequin-street'
 import { kickBlowOf, punchBlowOf, shoveBlowOf } from '../src/test-area/mannequin-street-blows'
 import { mannequinMeasuresOf } from '../src/testing'
 import { GRID_ROW } from './helpers/mannequin-row'
+import { hipPlaceOf, hipYawOf, turnBetween } from './support/hip-yaw'
 
 /**
  * The player's blows on the walkers of the street (2026-12-21: "estou batendo neles e nada está acontecendo"): the nearest walker in the blow's reach and cone takes it as a bump's reaction, the
@@ -24,15 +25,16 @@ const REACH = 1.2
 const CONE = (35 * Math.PI) / 180
 
 /** A street of one walker at rest, the player 0.8 m in front of it looking at it (the room's yaw 0 looks down -z: the player is at +z of the walker). */
-const laid = async (drawn = false, withhold = false): Promise<{ street: ReturnType<typeof createMannequinStreet>; frame: (seconds: number) => void; player: { x: number; z: number; yaw: number }; away: { x: number; z: number; yaw: number }; dispose: () => void }> => {
+const laid = async (drawn = false, withhold = false, drawing: 'gpu' | 'rich' = 'gpu'): Promise<{ scene: THREE.Scene; street: ReturnType<typeof createMannequinStreet>; frame: (seconds: number) => void; player: { x: number; z: number; yaw: number }; away: { x: number; z: number; yaw: number }; dispose: () => void }> => {
   const world = (await createJoltEngine()).createWorld(KIT_WORLD)
   world.createBody({ shape: { kind: 'box', half: [60, 0.5, 60] }, motion: 'static', position: [0, -0.5, 0], user: -1 })
   const loop = createPhysicsLoop(world)
   // a body of its own whose limp fall clips the worker has not solved yet (`withhold`: their keys never come back)
   const fresh = new Map<string, pure.Skeleton>()
+  const scene = new THREE.Scene()
   const street = createMannequinStreet({
     THREE: () => THREE,
-    scene: () => new THREE.Scene(),
+    scene: () => scene,
     physics: () => loop,
     grid: GRID_ROW,
     skeletonOf: withhold ? (body) => (fresh.get(body.id) ?? (fresh.set(body.id, pure.buildSkeleton(mannequinMeasuresOf(body))), fresh.get(body.id)!)) : skeletonOfBody,
@@ -48,7 +50,7 @@ const laid = async (drawn = false, withhold = false): Promise<{ street: ReturnTy
     kinds: [STREET_KINDS[0]!],
   })
   if (drawn) await street.warm()
-  street.start(1, { seed: 5, centre: [0, 0], drawing: 'gpu' })
+  street.start(1, { seed: 5, centre: [0, 0], drawing })
   // the flow in the loop; the bodies are drawn (`street.step`) only when asked: most of these tests read the flow, the browser's `golpes-rua.mjs` the print
   const frame = (seconds: number): void => {
     for (let t = 0; t < seconds - 1e-9; t += 1 / 60) {
@@ -68,7 +70,7 @@ const laid = async (drawn = false, withhold = false): Promise<{ street: ReturnTy
   Object.assign(agent, { vx: 0, vz: 0, cruise: 0, distracted: 1000, nextRoll: 1000 })
   frame(0.05)
   const at = { x: agent.x, z: agent.z }
-  return { street, frame, player: { x: at.x, z: at.z + 0.8, yaw: 0 }, away: { x: at.x, z: at.z - 0.8, yaw: 0 }, dispose: () => { street.stop(); world.dispose() } }
+  return { scene, street, frame, player: { x: at.x, z: at.z + 0.8, yaw: 0 }, away: { x: at.x, z: at.z - 0.8, yaw: 0 }, dispose: () => { street.stop(); world.dispose() } }
 }
 
 describe('a blow of the player on a walker of the street', () => {
@@ -103,6 +105,35 @@ describe('a blow of the player on a walker of the street', () => {
       expect(walker.state).not.toBe('fall')
       run.dispose()
     }
+  }, 240_000)
+
+  it('getting up, its hips keep their heading and place from the last frame on the floor to the first standing', async () => {
+    // the rich drawing: its joints are objects of the scene
+    const run = await laid(true, false, 'rich')
+    const walker = run.street.flow!.agents[0]!
+    // shoved from its side (it faces +x, the push goes to -z): it lands on a side and turns over to get up
+    walker.yaw = Math.PI / 2
+    expect(run.street.strike({ ...shoveBlowOf(90), player: run.player, reach: REACH, angle: CONE })?.kind).toBe('fall')
+    run.frame(0.1)
+    let last = Number.NaN
+    let first = Number.NaN
+    const place = new THREE.Vector2()
+    const before = new THREE.Vector2()
+    for (let f = 0; f < 60 * 20 && Number.isNaN(first); f++) {
+      run.frame(1 / 60)
+      const yaw = hipYawOf(run.scene)
+      hipPlaceOf(run.scene, place)
+      if (run.street.walker(0)!.down) {
+        last = yaw
+        before.copy(place)
+      } else first = yaw
+    }
+    // and their place: the flow walks the walker there, the drawing does not jump
+    expect(place.distanceTo(before)).toBeLessThan(0.05)
+    expect(Math.abs(turnBetween(last, first))).toBeLessThan((20 * Math.PI) / 180)
+    // it did get up facing another way than it walked
+    expect(Math.abs(turnBetween(Math.PI / 2, walker.yaw))).toBeGreaterThan(Math.PI / 4)
+    run.dispose()
   }, 240_000)
 
   it('a blow that misses does nothing: out of reach, or the player looking away', async () => {
