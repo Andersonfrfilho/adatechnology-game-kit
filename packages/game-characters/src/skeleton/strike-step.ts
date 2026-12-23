@@ -152,6 +152,8 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
   let first = -1
   /** The foot that follows the first before the contact, on a long way; -1: none. */
   let second = -1
+  /** The foot a kick stands on, from its step to the contact: what its clip lifts of it (a heel, a toe) is no kick; -1: none. */
+  let standing = -1
   /** How much of the layer shows, and how fast it goes (a second; 0: it stays). */
   let weight = 1
   let leaving = 0
@@ -185,6 +187,7 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
       })
       first = asked === null ? -1 : asked ? (asked === 'L' ? 0 : 1) : ahead[0]! >= ahead[1]! ? 0 : 1
       second = -1
+      standing = asked ? first : -1
       active = true
       weight = 1
       leaving = 0
@@ -206,7 +209,7 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
       const lifts = [0, 0]
       feet.forEach((foot, k) => {
         const high = base.position[toes[k]! * 3 + 1]! - skeleton.reference[toes[k]! * 3 + 1]!
-        if (high > CLIP_LIFTED) {
+        if (high > CLIP_LIFTED && !(k === standing && contactIn > 0)) {
           // the clip's own foot, in the air: it follows the body, what is left of its way behind it fading
           if (!foot.lifted) {
             foot.lifted = true
