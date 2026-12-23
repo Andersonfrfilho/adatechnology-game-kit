@@ -3365,7 +3365,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       headInReach: (other) => pure.interaction.strikeTrunkHeightOf(me.skeleton, shellOf(other.skeleton)) === null,
     })
     // at the hips or a leg: the body goes down for it when that gets the fist there, else the nearest region it takes standing
-    if (!lock || me.locomotion.id.startsWith('crouch')) return lock
+    if (!lock || me.locomotion.id.startsWith('crouch')) {
+      // (the point of a body on the floor, for the time the crouched punch takes to it: `struck`)
+      if (lock?.lying) punches.follow(lock, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
+      return lock
+    }
     // a body on the floor: the bare region nearest to the aim that the fist gets to
     for (const region of lock.lying ?? (lock.stoopFor ? [lock.stoopFor] : [])) {
       const low = stoopedLockOf(lock, region)
