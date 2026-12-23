@@ -73,6 +73,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     faced[2] = target[0]! * s + target[2]! * c
     return angle
   }
+  /** Where the target of a blow that needed no turn stood from the body as it began (world, radians), or null. */
+  let ahead: number | null = null
   let rate = 1
   let active = false
   /** The fist of the punch as its clip has it, and with the body down. */
@@ -91,7 +93,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     made.release()
     rate = 1
     turnBackIn = 0
-    facing = null
+    facing = ahead = null
     if (turnTo !== 0) turnToward(0, TURN_BACK)
   }
 
@@ -106,6 +108,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     },
     begin(fist, contactPose, target, contactIn, recoverIn, yaw) {
       thrown = fist
+      ahead = null
       down = { hand: fist.hand, guard: new Float64Array(3), knuckle: new Float64Array(3), shoulder: new Float64Array(3) }
       const seconds = stoopedContactOf(skeleton, fist, target[1]!, contactIn)
       const angle = faceOf(target)
@@ -121,6 +124,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       const angle = faceOf(target, FACED_STANDING)
       turnToward(angle, contactIn * TURN_SHARE)
       facing = angle === 0 ? null : yaw + angle
+      ahead = angle === 0 ? yaw + Math.atan2(target[0]!, target[2]!) : null
       turnBackIn = contactIn
     },
     release,
@@ -129,14 +133,23 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       made.step(10)
       active = false
       rate = 1
-      facing = null
+      facing = ahead = null
       turnFrom = turnTo = turnNow = turnBackIn = 0
       turnT = 1
     },
     turn(dt, yaw) {
       if (turnBackIn > 0 && (turnBackIn -= dt) <= 0) {
-        facing = null
+        facing = ahead = null
         turnToward(0, TURN_BACK)
+      }
+      if (ahead !== null) {
+        // the room turns the body to the view as it strikes: away from who it strikes, it turns back to them
+        const off = Math.atan2(Math.sin(ahead - yaw), Math.cos(ahead - yaw))
+        if (Math.abs(off) > (FACED_STANDING * Math.PI) / 180) {
+          facing = ahead - Math.sign(off) * ((FACED * Math.PI) / 180)
+          ahead = null
+          turnToward(facing - yaw, turnBackIn * TURN_SHARE)
+        }
       }
       if (facing !== null) turnTo = Math.atan2(Math.sin(facing - yaw), Math.cos(facing - yaw))
       turnT = Math.min(1, turnT + dt / turnSeconds)
