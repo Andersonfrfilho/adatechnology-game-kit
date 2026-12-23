@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { KIT_WORLD } from '@adatechnology/game-physics'
 import type { ShapeDesc } from '@adatechnology/game-physics'
@@ -54,12 +54,43 @@ describe('a hull that hits something fixed', () => {
   it('the step is cut only in the step it hits: not on the open road over the joints of the tiles, nor slow against the wall', async () => {
     const { world, id } = await road(HULLS.box!, 16, 20, false)
     for (let i = 0; i < 60; i++) {
-      expect(crashSteps(world, [id], STEP, world.shortestTurnStep)).toBe(1)
+      expect(crashSteps(world, new Set([id]), STEP, world.shortestTurnStep)).toBe(1)
       world.stepFixed(STEP)
     }
     const slow = await road(HULLS.box!, WALL_FACE + HALF[2] + 0.01, 5)
-    expect(crashSteps(slow.world, [slow.id], STEP, slow.world.shortestTurnStep)).toBe(1)
+    expect(crashSteps(slow.world, new Set([slow.id]), STEP, slow.world.shortestTurnStep)).toBe(1)
     const fast = await road(HULLS.box!, WALL_FACE + HALF[2] + 0.1, 20)
-    expect(crashSteps(fast.world, [fast.id], STEP, fast.world.shortestTurnStep)).toBe(4)
+    expect(crashSteps(fast.world, new Set([fast.id]), STEP, fast.world.shortestTurnStep)).toBe(4)
+  })
+
+  it('a car that goes through the drawn pieces of a parked one (`vehiclePiece`) cuts no step', async () => {
+    const { world, id } = await road(HULLS.box!, WALL_FACE + HALF[2] + 0.1, 25, false)
+    world.createBody({ shape: { kind: 'box', half: [6, 1.5, WALL_FACE] }, motion: 'static', layer: 'vehiclePiece', position: [0, 1.5, 0], user: 0 })
+    const hulls = new Set([id])
+    const pose = new Float64Array(7)
+    for (let i = 0; i < 60; i++) {
+      expect(crashSteps(world, hulls, STEP, world.shortestTurnStep), `step ${i}`).toBe(1)
+      world.stepFixed(STEP)
+    }
+    world.readPose(id, pose, 0)
+    // it went through: the pieces were in its way
+    expect(pose[2]!).toBeLessThan(-WALL_FACE - HALF[2])
+  })
+
+  it('parked cars asleep are not looked at', async () => {
+    const world = (await createJoltEngine()).createWorld({ ...KIT_WORLD, fixedStep: STEP }) as JoltWorld
+    worlds.push(world)
+    world.createBody({ shape: { kind: 'box', half: [40, 0.5, 40] }, motion: 'static', position: [0, -0.5, 0], user: 0 })
+    const hulls = new Set<number>()
+    for (let i = 0; i < 60; i++) {
+      hulls.add(world.createBody({ shape: HULLS.box!, motion: 'dynamic', mass: 1200, layer: 'vehicle', position: [(i % 10) * 4 - 18, HALF[1], Math.floor(i / 10) * 6 - 15], user: i + 1 }))
+    }
+    const awake: number[] = []
+    for (let i = 0; i < 600; i++) world.stepFixed(STEP)
+    expect(world.readActiveBodies(awake as Parameters<JoltWorld['readActiveBodies']>[0])).toBe(0)
+    const read = vi.spyOn(world.bodies, 'get')
+    expect(crashSteps(world, hulls, STEP, world.shortestTurnStep)).toBe(1)
+    expect(read).not.toHaveBeenCalled()
+    read.mockRestore()
   })
 })

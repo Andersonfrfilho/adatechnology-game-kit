@@ -1025,7 +1025,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     // cut while a body turns into a moving body it touches (`turnSteps`), as steps of their own: Jolt's collision steps (`Step(h, n)`) check whether a body may
     // sleep on the last one only and by its time, h / n, so a body at rest anywhere slept n times later
     // cut too in the step a hull hits something fixed in, so that it is not found deep inside it
-    const n = Math.max(turnSteps(this, h, this.shortestTurnStep), this.standIns.size > 0 ? crashSteps(this, this.standIns.keys(), h, this.shortestTurnStep) : 1)
+    const n = Math.max(turnSteps(this, h, this.shortestTurnStep), this.standIns.size > 0 ? crashSteps(this, this.standIns, h, this.shortestTurnStep) : 1)
     if (n > 1) this.perStep(n)
     for (let i = 0; i < n; i++) this.iface.Step(h / n, 1)
     if (n > 1) this.perStep(1)
