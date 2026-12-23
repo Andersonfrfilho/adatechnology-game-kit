@@ -19,7 +19,8 @@ import { animationsFor, askGroundKeys, playerSkeletonOf, solveHere } from './pla
  *   by a band of `GAIT_BAND` m/s around the mean of their speeds; each agent with its own phase and its own cadence (`RATE_SPREAD` around the rate), from its identity: no two step together;
  * - chasing with the target within reach of its fist (`strikeEnterOf`: the reach the strike clip measures and a step), or grabbing: a strike of the catalogue (the cross or the jab, by identity) looped;
  * - knocked down (`BALANCE.FALLEN`): the limp fall of a knockout (`fallClipsOf`, cause `knockout`: never the `lie_down` clip) to the side the crowd says (`store.fallSide`), held on the floor;
- *   getting up, the knockout's own get-up clip of that side (`up`), at its own pace (the crowd lets the body go when the longest of them is over);
+ *   getting up, the knockout's own get-up clip of that side (`up`), at its own pace (the crowd lets the body go when the longest of them is over, and stands it where the clip leaves it,
+ *   `getUpExits`: what follows begins from the pose it had there, taken to the agent's new place);
  * - dead while getting up: limp from the pose it had, to the lying pose its trunk is turned to (`restOf`);
  * - thrown by a blast (`crowd.thrown`), alive or dead: where the crowd has it in the air, limp and turning, laid flat by the time it lands (`flightPose`);
  * - dead (a corpse of the ledger): the fall of the side the ledger says, from the pose it had when it died and from as far down as it already was (`corpseStartOf`), at a pace of its own, held on
@@ -179,6 +180,7 @@ const SALT = { PHASE: 0x9a5e1, RATE: 0x7a7e2, STRIKE: 0x5b1c3, PACE: 0xc0a5e } a
 const LEAVERS = 128
 
 const NO_CLIP = 0
+const RISE_CLIP = 6
 const THROWN_CLIP = 8
 const CLIP_NAMES = ['none', 'idle', 'walk', 'run', 'strike', 'fall', 'rise', 'dead', 'thrown'] as const
 const FADE_DONE = 1e9
@@ -280,6 +282,22 @@ const copyPose = (from: pure.MixablePose, to: pure.MixablePose): void => {
   to.low = from.low
 }
 
+const copyPlace = (from: Placed, to: Placed): void => {
+  to.x = from.x
+  to.y = from.y
+  to.z = from.z
+  to.yaw = from.yaw
+}
+
+/** `pose`, drawn at `was`, as the same body in the world drawn at `now`. */
+const seenFrom = (skeleton: pure.Skeleton, pose: pure.MixablePose, was: Placed, now: Placed): void => {
+  const c = Math.cos(now.yaw)
+  const s = Math.sin(now.yaw)
+  const dx = was.x - now.x
+  const dz = was.z - now.z
+  pure.movePose(skeleton, pose, c * dx - s * dz, was.y - now.y, s * dx + c * dz, was.yaw - now.yaw)
+}
+
 /** `pose` if it has room for `skeleton`'s bones, else a new one (made once per row, never per frame). */
 const fitted = (pose: pure.MixablePose | null, skeleton: pure.Skeleton): pure.MixablePose => (pose && pose.position.length === skeleton.count * 3 && pose.angles.length === skeleton.poseSize ? pose : pure.createMixablePose(skeleton))
 
@@ -365,6 +383,9 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     attackOn: new Uint8Array(LEAVERS),
     runOn: new Uint8Array(LEAVERS),
   }
+  // where each agent was last drawn (`leaver`: where it was before it left its row)
+  const drawnAt = Array.from({ length: capacity }, (): Placed => ({ x: 0, y: 0, z: 0, yaw: 0 }))
+  const leaverAt = Array.from({ length: LEAVERS }, (): Placed => ({ x: 0, y: 0, z: 0, yaw: 0 }))
   let lastN = 0
   type CorpseDrawn = {
     readonly body: CrowdBody
@@ -508,6 +529,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     owned[i] = 0
     const l = remember(owner[i]!, bodyKind[i]!, shown[i]!, clip[i]! as ClipCode)
     if (l < 0) return
+    copyPlace(drawnAt[i]!, leaverAt[l]!)
     leaver.clipT[l] = clipT[i]!
     leaver.attackOn[l] = attackOn[i]!
     leaver.runOn[l] = runOn[i]!
@@ -527,6 +549,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       runOn[i] = leaver.runOn[l]!
       const was = (from[i] = fitted(from[i]!, kind.skeleton))
       copyPose(leaver.pose[l]!, was)
+      copyPlace(leaverAt[l]!, drawnAt[i]!)
+      shown[i] = was
       fade[i] = 0
       return
     }
@@ -587,7 +611,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     let next: ClipCode
     if (slot >= 0) next = kind.fall ? THROWN_CLIP : 1
     else if (balance === BALANCE.FALLEN || balance === BALANCE.THROWN) next = kind.fall ? 5 : 1
-    else if (balance === BALANCE.GETTING_UP) next = kind.fall ? 6 : 1
+    else if (balance === BALANCE.GETTING_UP) next = kind.fall ? RISE_CLIP : 1
     else {
       const state = store.state[i]!
       let attacking = state === STATE.GRAB || state === STATE.SWING
@@ -609,6 +633,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       if (was !== NO_CLIP && before) {
         const kept = (from[i] = fitted(from[i]!, kind.skeleton))
         if (before !== kept) copyPose(before, kept)
+        // the crowd has stood it where the rise left it: the same body, seen from there
+        if (was === RISE_CLIP) seenFrom(kind.skeleton, kept, drawnAt[i]!, place)
         fade[i] = 0
       } else fade[i] = FADE_DONE
       const gait = next === 2 || next === 3
@@ -618,7 +644,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       else if (next === 4) clipT[i] = unit(id, 1, SALT.STRIKE) * kind.strikes[strikeOf(id, kind)]!.duration
       // a body knocked down is already off balance: the fall starts there (its motion is the crowd's: it slides on the push); one that came down from a flight lies already
       else if (next === 5) clipT[i] = store.landed[i] ? fallOf(kind, side).duration : (fallOf(kind, side).start ?? 0) + store.balanceTimer[i]!
-      else if (next === 6) clipT[i] = kind.rises[side] ? store.balanceTimer[i]! : was === 5 ? Math.min(clipT[i]!, fallOf(kind, side).duration) : fallOf(kind, side).duration
+      else if (next === RISE_CLIP) clipT[i] = kind.rises[side] ? store.balanceTimer[i]! : was === 5 ? Math.min(clipT[i]!, fallOf(kind, side).duration) : fallOf(kind, side).duration
       clip[i] = next
     }
     if (fade[i]! < FADE_DONE) fade[i]! += dt
@@ -639,7 +665,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       case 5:
         clipT[i] = clipT[i]! + dt
         return frameAt(fallOf(kind, side), clipT[i]!)
-      case 6: {
+      case RISE_CLIP: {
         const rise = kind.rises[side]
         if (rise) {
           clipT[i] = Math.min(rise.duration, clipT[i]! + dt)
@@ -772,14 +798,15 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
           fresh = true
         }
         if (!owned[i]) adopt(i, kind)
-        const sample = agentPose(kind, i, dt, frame.target)
-        drawn++
         place.x = store.x[i]!
         place.z = store.z[i]!
         // a flight's height is in its pose
-        const flies = clip[i] === THROWN_CLIP
+        const flies = slotOf(i) >= 0 && kind.fall !== null
         place.y = groundAt ? groundAt(place.x, place.z) : flies ? 0 : store.y[i]!
         place.yaw = store.renderYaw[i]!
+        const sample = agentPose(kind, i, dt, frame.target)
+        copyPlace(place, drawnAt[i]!)
+        drawn++
         // a far body writes its bones one frame in `farEvery`; on the others they only go to its place
         if (!fresh && !flies && d2 > full2 && (frameNo + i) % farEvery !== 0) {
           gpu.move(bodies[i]!, place)
@@ -853,6 +880,12 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
             was = takePose(kind.skeleton)
             copyPose(leaver.pose[l]!, was)
             mix = takePose(kind.skeleton)
+            // killed in the step that stood it up: the pose is from where it rose, the ledger from where it stood
+            if (leaver.clip[l] === RISE_CLIP && data.balance !== BALANCE.GETTING_UP) {
+              place.y = groundAt ? groundAt(place.x, place.z) : 0
+              place.yaw = data.yaw
+              seenFrom(kind.skeleton, was, leaverAt[l]!, place)
+            }
           }
           const n = sideOf(data)
           // one that died getting up goes on from there: the pose the drawing showed, else its get-up at that second (what the ledger says is enough to choose where it ends)

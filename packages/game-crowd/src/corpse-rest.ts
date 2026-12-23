@@ -4,8 +4,8 @@ import type { Corpse } from './types'
 /** Design value, no source: the friction of a clothed body sliding on a street. */
 const SLIDE_FRICTION = 0.6
 const GRAVITY = 9.81
-/** How often the slide's way is looked at for something in it (m): a fifth of the grid's cell, so the body stops within that of the obstacle. */
-const SLIDE_PROBE = 0.1
+/** How often a body's way is looked at for something in it (m): a fifth of the grid's cell, so the body stops within that of the obstacle. */
+const WAY_PROBE = 0.1
 
 const slideDistance = (speed: number, landing: number, age: number): number => {
   const brake = SLIDE_FRICTION * GRAVITY
@@ -37,6 +37,17 @@ export const corpsePlaceAt = <TPlace extends { x: number; z: number }>(body: Pic
   return out
 }
 
+/** How much of `way` metres from `(x, z)` along the unit direction `(dirX, dirZ)` a body goes before the first cell `blocked` to a walker. */
+export const clearWayOf = (x: number, z: number, dirX: number, dirZ: number, way: number, blocked: (x: number, z: number) => boolean): number => {
+  let gone = 0
+  while (gone < way) {
+    const next = Math.min(way, gone + WAY_PROBE)
+    if (blocked(x + dirX * next, z + dirZ * next)) break
+    gone = next
+  }
+  return gone
+}
+
 /**
  * Where the body of an agent that died at `body` (moving at its `vx`, `vz`) comes to lie: the one place of the corpse, worked out once as it enters the ledger, on the crowd's grid. It slides the
  * way `deathSlideOf` says and stops short of the first cell `blocked` to a walker (a wall, a barricade, a vehicle, a closed door). The host's view, the mound and whoever eats it read this place;
@@ -50,11 +61,6 @@ export const restingCorpse = (body: Corpse, blocked: (x: number, z: number) => b
   const way = deathSlideOf(speed, defaults.numbers.corpseLandingSeconds, Number.POSITIVE_INFINITY).distance
   const dirX = vx / speed
   const dirZ = vz / speed
-  let slid = 0
-  while (slid < way) {
-    const next = Math.min(way, slid + SLIDE_PROBE)
-    if (blocked(body.x + dirX * next, body.z + dirZ * next)) break
-    slid = next
-  }
+  const slid = clearWayOf(body.x, body.z, dirX, dirZ, way, blocked)
   return { ...body, x: body.x + dirX * slid, z: body.z + dirZ * slid, slid }
 }

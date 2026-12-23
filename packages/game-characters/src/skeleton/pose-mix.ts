@@ -37,7 +37,7 @@ const scratchOf = (skeleton: Skeleton): Scratch => {
 const ARMS = MOTION_GROUPS.indexOf('arms')
 
 /** Turns a posed body as a whole about its root (the pelvis) by the unit quaternion `q` and puts the root at `(rootX, rootY, rootZ)`. */
-const turnBody = (posed: PosedSkeleton, count: number, qx: number, qy: number, qz: number, qw: number, rootX: number, rootY: number, rootZ: number): void => {
+const turnBody = (posed: Pick<PosedSkeleton, 'position' | 'orientation'>, count: number, qx: number, qy: number, qz: number, qw: number, rootX: number, rootY: number, rootZ: number): void => {
   const { position, orientation } = posed
   const pivotX = position[0]!
   const pivotY = position[1]!
@@ -113,6 +113,15 @@ export const liftPose = (pose: MixablePose, height: number): void => {
   const lift = Math.max(height - position[1]!, -pose.low)
   for (let k = 0; k < position.length; k += 3) position[k + 1] = position[k + 1]! + lift
   pose.low += lift
+}
+
+/** Turns a posed body as a whole by `turn` radians about the vertical of its place's origin (as a yaw) and then moves it by `(x, y, z)` metres: the same body, seen from another place. */
+export const movePose = (skeleton: Skeleton, pose: MixablePose, x: number, y: number, z: number, turn: number): void => {
+  const { position } = pose
+  const c = Math.cos(turn)
+  const s = Math.sin(turn)
+  turnBody(pose, skeleton.count, 0, Math.sin(turn / 2), 0, Math.cos(turn / 2), x + c * position[0]! + s * position[2]!, y + position[1]!, z - s * position[0]! + c * position[2]!)
+  pose.low += y
 }
 
 /** The cosine and sine parts of half the turn about the vertical that brings `b`'s pelvis nearest to `a`'s, into `HEADING`; their length is the cosine of half the tilt left. */

@@ -194,6 +194,8 @@ export type CrowdEventMap = {
   remove: { agent: number; moved: number }
   scream: { agent: number; x: number; z: number }
   fall: { agent: number; cause: number; x: number; z: number; identity: number }
+  /** A fallen agent is on its feet again, at the place its rise left it: it did not walk there. */
+  stand: { agent: number; x: number; z: number; identity: number }
   blasted: { point: [number, number, number]; radius: number; reached: number; killed: number; thrown: number; fallen: number; chain?: string }
 }
 export type CrowdEventName = keyof CrowdEventMap

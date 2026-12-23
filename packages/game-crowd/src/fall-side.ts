@@ -5,6 +5,9 @@ import { SALT, unit } from './identity'
 /** The side a limp body lies on, in the body's own frame: the knockouts of `game-characters` (`KNOCKOUT_CLIPS`; there is no forward one). */
 export const FALL_SIDE = { back: 0, left: 1, right: 2 } as const
 
+/** The names of the sides, by their number (`store.fallSide`). */
+export const FALL_SIDES = ['back', 'left', 'right'] as const satisfies readonly (keyof typeof FALL_SIDE)[]
+
 /** Design value, no source: below this speed (m/s) the motion of a body does not say where it falls, its identity does. */
 const FALL_MOTION = 0.5
 

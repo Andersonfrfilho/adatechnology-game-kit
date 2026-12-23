@@ -1,4 +1,5 @@
-import { fallSideOf } from '../fall-side'
+import { clearWayOf } from '../corpse-rest'
+import { FALL_SIDES, fallSideOf } from '../fall-side'
 import { SALT, unit } from '../identity'
 import { BALANCE, FALL_CAUSE, STATE } from '../types'
 import type { PhysicsContext } from './context'
@@ -161,6 +162,24 @@ export function createBalance(ctx: PhysicsContext): Balance {
     store.balanceTimer[i] = 0
   }
 
+  /** Agent `i` has risen: it stands where its rise left the body and faces that way (`getUpExits`), or as far on the way there as the grid lets it. */
+  const standUp = (i: number, options: Required<CrowdBalanceOptions>): void => {
+    store.balance[i] = BALANCE.STANDING
+    store.balanceTimer[i] = 0
+    const exit = options.getUpExits[FALL_SIDES[store.fallSide[i]!]!]
+    const yaw = store.renderYaw[i]!
+    const way = Math.hypot(exit.x, exit.z)
+    if (way > 0) {
+      const dirX = (Math.cos(yaw) * exit.x + Math.sin(yaw) * exit.z) / way
+      const dirZ = (Math.cos(yaw) * exit.z - Math.sin(yaw) * exit.x) / way
+      const gone = clearWayOf(store.x[i]!, store.z[i]!, dirX, dirZ, way, ctx.grid.blocked)
+      store.x[i]! += dirX * gone
+      store.z[i]! += dirZ * gone
+    }
+    store.yaw[i] = store.renderYaw[i] = yaw + exit.turn
+    ctx.emit('stand', { agent: i, x: store.x[i]!, z: store.z[i]!, identity: store.identity[i]! })
+  }
+
   const step = (options: Required<CrowdBalanceOptions>, contactShove: Float32Array): void => {
     const smoothing = 1 - Math.exp(-ctx.h / options.pressureTau)
     let fallen = 0
@@ -173,10 +192,7 @@ export function createBalance(ctx: PhysicsContext): Balance {
       if (state === BALANCE.STANDING) stepStanding(i, ratio, contactShove[i]!, options)
       else if (state === BALANCE.STAGGERING) stepStaggering(i, ratio, contactShove[i]!, options)
       else if (state === BALANCE.FALLEN) stepFallen(i, ratio, options)
-      else if ((store.balanceTimer[i]! += ctx.h) >= options.getUpSeconds) {
-        store.balance[i] = BALANCE.STANDING
-        store.balanceTimer[i] = 0
-      }
+      else if ((store.balanceTimer[i]! += ctx.h) >= options.getUpSeconds) standUp(i, options)
       if (store.balance[i] === BALANCE.STAGGERING) staggering++
       else if (store.balance[i] === BALANCE.FALLEN || store.balance[i] === BALANCE.GETTING_UP) fallen++
     }
