@@ -23,7 +23,7 @@ export type SupportHold = 'magazine' | 'push' | 'rack'
 /** Where the gun and its magazines are carried: the socket's name on the body and where each thing is home in that socket's frame (`buildPistolHolster`, `buildMagazinePouch`). */
 export interface SidearmCarry {
   readonly holster?: { readonly socket: string; /** Where on the body it is: the way there goes low by the hip, or level before the chest. */ readonly place?: HolsterPlace; readonly gun: Frame; readonly clear: number; /** The way the gun is drawn, in the socket's frame. */ readonly out: THREE_NS.Vector3 }
-  readonly pouch?: { readonly socket: string; readonly homes: readonly Frame[]; readonly clear: number; /** The magazines drawn in the pouch, hidden as they are taken. */ readonly magazines: readonly THREE_NS.Object3D[] }
+  readonly pouch?: { readonly socket: string; readonly homes: readonly Frame[]; readonly clear: number; /** A pouch taken empty is full again at the next change (a range, a test room). */ readonly endless?: boolean; /** The magazines drawn in the pouch, hidden as they are taken. */ readonly magazines: readonly THREE_NS.Object3D[] }
 }
 
 /** The moments of a magazine change, seconds of a change of `RELOAD_SECONDS`; `rack*` only when the gun ran dry. */
@@ -66,7 +66,7 @@ export interface SidearmActions {
   /** The gun is in its holster and no hand is on it. */
   readonly holstered: boolean
   /** `thrown`: what the port throws out when the slide is racked (the whole round of a loaded chamber on a `rack`, the stuck case on a `clear`, unless said otherwise). */
-  start(action: SidearmAction, thrown?: Thrown): boolean
+  start(action: SidearmAction, thrown?: Thrown, /** How long a magazine change takes this time, whole. */ seconds?: number): boolean
   update(dt: number): void
   /** How far the gun is brought in to the chest and turned for the change, 0..1. */
   readonly workspace: number
@@ -99,7 +99,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
   /** The side of the gun the support hand is on, along the model's z. */
   const own = options.side === 'R' ? -1 : 1
   const { mag, slide } = model.parts
-  const pace = RELOAD_SECONDS / (options.seconds ?? RELOAD_SECONDS)
+  let pace = RELOAD_SECONDS / (options.seconds ?? RELOAD_SECONDS)
   const v = (x: number, y: number, z: number): THREE_NS.Vector3 => new THREE.Vector3(x, y, z)
   model.root.updateMatrixWorld(true)
   const toModel = model.root.matrixWorld.clone().invert()
@@ -264,13 +264,18 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       const k = easedShare(0, 0.12, time) * (1 - easedShare(out, end(), time))
       return active === 'draw' ? 1 - easedShare(PUT.end - PUT.away, PUT.end, time) : k
     },
-    start(action, what) {
+    start(action, what, seconds) {
       if (active) return false
       if (action === 'draw' ? !holstered || !carry.holster : holstered) return false
       if (action === 'holster' && !carry.holster) return false
-      if (action.startsWith('reload') && (!carry.pouch || !mag || taken >= carry.pouch.homes.length)) return false
+      if (action.startsWith('reload') && (!carry.pouch || !mag || (taken >= carry.pouch.homes.length && !carry.pouch.endless))) return false
       if (onlySlide(action) && !slide) return false
       active = action
+      if (reloading() && seconds) pace = end() / seconds
+      if (reloading() && taken >= carry.pouch!.homes.length) {
+        taken = 0
+        for (const magazine of carry.pouch!.magazines) magazine.visible = true
+      }
       throws = what ?? (action === 'rack' ? 'round' : action === 'clear' ? 'casing' : 'nothing')
       time = 0
       dropAt = null

@@ -43,6 +43,9 @@ const HOLDS = 0.01
 const LETS_GO = 0.04
 /** How far (radians) the hand's turn may be from the grip's and still close. */
 const HOLDS_TURN = 0.08
+/** The same for a tool the hand fits one way only (`HeldTool.solids`, a pistol grip under the other hand): the wrist gives some of the turn at the ends of its range and the fingers still wrap, opening little by little between the two. */
+const WRAPS_TURN = 0.5
+const OPENS_TURN = 1
 
 /** Times a hand is seated on a tool and closed again there. */
 const SEAT_ROUNDS = 4
@@ -316,7 +319,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
       // the support fist closes while its arm holds the tool (within `HOLDS` of the grip, the haft within `HOLDS_TURN` of the hand's axis) and opens as the arm falls short (past `LETS_GO`): a hand never closes on the air
       if (closures.support) {
         const arm = reach[supportSide]
-        closed = arm.angleError < HOLDS_TURN ? Math.min(1, Math.max(0, (LETS_GO - arm.positionError) / (LETS_GO - HOLDS))) : 0
+        const turned = tool.solids ? Math.min(1, Math.max(0, (OPENS_TURN - arm.angleError) / (OPENS_TURN - WRAPS_TURN))) : arm.angleError < HOLDS_TURN ? 1 : 0
+        closed = turned * Math.min(1, Math.max(0, (LETS_GO - arm.positionError) / (LETS_GO - HOLDS)))
         pure.applyClosure(closures.support, pose, closed)
         for (const digit of digits.support) pure.applyClosure(digit, pose, closed)
         const { fingers } = tool

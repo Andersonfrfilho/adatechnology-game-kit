@@ -1,0 +1,123 @@
+import type * as THREE_NS from 'three'
+
+import type { WeaponAudio } from '../audio'
+import { soundProfileOf } from '../audio/reload-sounds'
+import { buildWeaponModelById, finishesOf } from '../models'
+import type { WeaponFinish } from '../models'
+import { buildMagazinePouch, buildPistolHolster } from './carry-gear'
+import type { HolsterPlace } from './carry-gear'
+import { createFirearmInHand } from './firearm-in-hand'
+import type { FirearmInHand, SupportGrip } from './firearm-in-hand'
+
+type Side = 'R' | 'L'
+export type PouchPlace = 'waist' | 'thigh' | 'chest' | 'side'
+
+export interface BodyGunRequest {
+  readonly THREE: typeof THREE_NS
+  readonly weapon: string
+  readonly side: Side
+  readonly hands: 1 | 2
+  readonly holster: HolsterPlace
+  readonly pouch: PouchPlace
+  readonly supportGrip?: SupportGrip
+  readonly finish?: string
+}
+
+/** A gun for a body to hold and what it is carried in, each to be hung on the body's socket of that name. */
+export interface BodyGun {
+  readonly tool: FirearmInHand
+  /** The hands change its magazine, rack, holster and draw it (`tool.act`); false: it is only held and fired. */
+  readonly works: boolean
+  readonly holster: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
+  readonly pouch: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
+  dispose(): void
+}
+
+/**
+ * The guns of the bodies that hold them (`createFirearmInHand` with its holster and pouch), and which one the player's body shows now. The weapons module follows the one shown
+ * (`WeaponFxHands.bodyGun`) and lends its sounds and how far it aims; whoever poses the body makes the guns and shows one.
+ */
+export interface BodyGuns {
+  create(request: BodyGunRequest): BodyGun | null
+  show(gun: BodyGun | null): void
+  readonly shown: BodyGun | null
+  finishesOf(weapon: string): readonly string[]
+  /** How far the right button has the sights to the eye, 0..1. */
+  aim(): number
+  /** The weapons module lends what it has; null when it goes. */
+  lend(host: { readonly audio: () => WeaponAudio | null; readonly aim: () => number; readonly surface: () => string | undefined } | null): void
+}
+
+const POUCH_SOCKET: Readonly<Record<PouchPlace, string>> = { waist: 'pouchWaist', thigh: 'pouchThigh', chest: 'pouchChest', side: 'pouchSide' }
+
+export const createBodyGuns = (): BodyGuns => {
+  let lent: Parameters<BodyGuns['lend']>[0] = null
+  let shown: BodyGun | null = null
+  return {
+    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish }) {
+      const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
+      if (!model) return null
+      const { family, mag, slide } = model.parts
+      const other: Side = side === 'R' ? 'L' : 'R'
+      const works = family === 'pistol' && Boolean(mag && slide)
+      const holster = works ? buildPistolHolster(THREE, weapon, side, place) : undefined
+      const pouch = works ? buildMagazinePouch(THREE, weapon, { hand: other }) : undefined
+      const magazines = (pouch?.homes ?? []).map((home) => {
+        const spare = mag!.clone()
+        spare.position.copy(home.position)
+        spare.quaternion.copy(home.quaternion)
+        pouch!.root.add(spare)
+        return spare
+      })
+      const holsterSocket = `${place}${side}`
+      const pouchSocket = `${POUCH_SOCKET[pouchPlace]}${other}`
+      const profile = soundProfileOf(weapon, family)
+      const tool = createFirearmInHand({
+        THREE,
+        weapon,
+        side,
+        hands,
+        ...(supportGrip ? { supportGrip } : {}),
+        ...(finish && (finishesOf(weapon) as readonly string[]).includes(finish) ? { finish: finish as WeaponFinish } : {}),
+        sound: (id, { lead, speed }) => {
+          const audio = lent?.audio()
+          const surface = lent?.surface()
+          const landed = { ...(surface ? { surface } : {}), ...(speed === undefined ? {} : { speed }) }
+          if (id === 'casing_lands') audio?.casing({ caseType: 'pistol', ...landed })
+          else if (id === 'magazine_lands') audio?.thud(landed)
+          else audio?.cue(id, profile, lead)
+        },
+        ...(works
+          ? {
+              carry: {
+                ...(holster ? { holster: { socket: holsterSocket, place, gun: holster.gun, clear: holster.clear, out: holster.out } } : {}),
+                ...(pouch ? { pouch: { socket: pouchSocket, homes: pouch.homes, clear: pouch.clear, magazines, endless: true } } : {}),
+              },
+            }
+          : {}),
+      })
+      return {
+        tool,
+        works,
+        holster: holster ? { socket: holsterSocket, root: holster.root } : null,
+        pouch: pouch ? { socket: pouchSocket, root: pouch.root } : null,
+        dispose() {
+          tool.dispose()
+          holster?.dispose()
+          pouch?.dispose()
+        },
+      }
+    },
+    show(gun) {
+      shown = gun
+    },
+    get shown() {
+      return shown
+    },
+    finishesOf,
+    aim: () => lent?.aim() ?? 0,
+    lend(host) {
+      lent = host
+    },
+  }
+}

@@ -1,3 +1,4 @@
+import type { BodyGuns } from '../fx/body-guns'
 import type * as THREE_NS from 'three'
 import type { AreaPlacement, BenchChange, DeferredQueue, DeferredQueueOptions, DestructibleSpec, HandTargets, HostLiquid, HostTool, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ReachTrialOf, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 import type { EngineSink } from '@adatechnology/game-audio'
@@ -31,6 +32,8 @@ import { createWorldEffects } from '../world-effects'
 import { weaponsScenarios } from './scenarios'
 
 export interface WeaponsTestModuleOptions {
+  /** The guns a body holds itself (`createBodyGuns`): the one it shows is drawn by the body, and this module follows it with the flash, the case and the sounds. */
+  bodyGuns?: BodyGuns
   /** `en` or `pt-BR` (default). */
   locale?: string
   /** The arsenal to lay out (default `createArsenal` with the locale). */
@@ -483,6 +486,14 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         ...(lent.bodySlot ? { bodySlot: (slot: string) => lent.bodySlot?.(slot) ?? null } : {}),
         firstPerson: () => lent.player().cameraMode === 'first',
         handAway: () => lent.player().handAway ?? null,
+        ...(options.bodyGuns
+          ? {
+              bodyGun: (weapon: string) => {
+                const gun = options.bodyGuns!.shown
+                return gun?.tool.id === weapon ? { model: gun.tool.model, works: gun.works } : null
+              },
+            }
+          : {}),
         // the lens of the gun in first person, how far it is brought to the eye (the right button) and how the body moves (the bob and the sway follow it)
         ...(lent.setViewmodelFov ? { viewmodelFov: (degrees: number | null) => lent.setViewmodelFov?.(degrees) } : {}),
         aim: () => accessories.aimProgress,
@@ -501,6 +512,14 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       fx = created
       const camera = lent.camera as THREE_NS.Camera
       const accessories = createAccessoryBench({ arsenal, host: lent, text: accessoryText })
+      options.bodyGuns?.lend({
+        audio: ownAudio,
+        aim: () => accessories.aimProgress,
+        surface: () => {
+          const [x, , z] = lent.player().position
+          return lent.surfaceAt?.(x, z)
+        },
+      })
       const showcase = createWeaponShowcase({ arsenal, host: lent, text: showcaseText, referencePhotos: options.referencePhotos === true })
       const offBench = lent.bench?.onChange((change: BenchChange) => {
         if (accessories.handleChange(change) || showcase.handleChange(change)) return
@@ -579,6 +598,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         offHands?.()
         offMuzzle?.()
         offClear?.()
+        options.bodyGuns?.lend(null)
         created.dispose()
         holstered?.dispose()
         audio?.dispose()

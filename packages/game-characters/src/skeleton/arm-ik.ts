@@ -21,6 +21,8 @@ const DAMPING_FLOOR = 0.004
 const DAMPING_RANGE = 0.1
 /** One radian of turn counts as this many metres of position in the error: the hand's place before its turn, both reached when the arm can. */
 const ORIENTATION_WEIGHT = 0.12
+/** The same in a descent round the ends of the ranges: a hand that cannot have the whole turn is put on its place first, not left off it by what the turn asks for. */
+const YIELDING_TURN_WEIGHT = 0.02
 /** The weight of the turn about the free axis a target names (a hand closed on a round haft turns about it with nothing changed but where the palm sits): the arm takes the roll that suits it. */
 const ROLL_WEIGHT = 0.01
 /** The pull toward the natural posture along the arm's redundancy (the elbow's swing about the shoulder-wrist line), per unit of error. */
@@ -41,6 +43,18 @@ const SEED_EVERY = 8
  * forearm's turn, nearest to a natural reach first.
  */
 const SEEDS: readonly Float64Array[] = [0, 70, 130].flatMap((raise) => [20, -20].flatMap((across) => [40, 100].flatMap((elbow) => [-40, 40].map((turn) => Float64Array.of(raise, 20 + across, across, elbow, turn, 0, 0)))))
+/** A joint the last step ran into the end of its range is left out of this many steps, in a descent that goes round the ends (`yielding`): left in, the arm spends every step pushing against it. */
+const YIELD_STEPS = 3
+/** A yielding descent that has not come nearer in this many steps stops. */
+const YIELD_STALL_STEPS = 6
+/** Clamped back by more than this, degrees, an angle met the end of its range. */
+const END_OF_RANGE = 0.01
+/** The angles that are a swing's first (the shoulder's flexion and abduction, the wrist's flexion and deviation): the two share one cone. */
+const SWINGS = [0, 5] as const
+/** For each angle, the first of the swing it is of; -1 one with a range of its own. */
+const swingOf = Int32Array.of(0, 0, -1, -1, -1, 5, 5)
+/** The arm across the chest, the elbow out and the hand turned to meet it: how two hands meet low before a trunk. Tried before the grid by an arm that goes round something. */
+const ACROSS = Float64Array.of(55, 6, 65, 100, -65, -60, -8)
 const POSITION_TOLERANCE = 0.0005
 const ANGLE_TOLERANCE = 0.01
 
@@ -107,6 +121,7 @@ const CLEAR_TOLERANCE = 0.002
 export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly ArmObstacle[] = []): ArmIk => {
   const slots = slotsOf(skeleton, side)
   const wrist = skeleton.index.get(`wrist${side}`)!
+  const swingJoints = [skeleton.index.get(`shoulder${side}`)!, wrist] as const
   const posed: PosedSkeleton = createPosedSkeleton(skeleton)
   const work = new Float64Array(skeleton.poseSize)
   const theta = new Float64Array(N)
@@ -124,8 +139,13 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   /** The angles of the first solve, how the arm holds what it was given to hold: tried before the seeds when it is stuck on its way back there. */
   const first = new Float64Array(N)
   let warm = false
+  let turnWeight = ORIENTATION_WEIGHT
   let nextSeed = 0
   let stuck = 0
+  /** The arm got where it is round the ends of its ranges, and is kept there the same way. */
+  let round = false
+  /** The next stuck solve starts from `ACROSS`, or from `first`: by turns. */
+  let across = true
   // the natural posture the redundancy leans toward: the arm hanging a little out, the elbow bent a little (anatomical rest, the upper arm at its rest abduction)
   rest[1] = skeleton.measures.armRestAbduction
   rest[3] = 25
@@ -205,6 +225,16 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
     out[at + 2] = z * k
   }
 
+  /** A swing sent past the edge of its cone keeps its first angle and gives up the second: shrunk together, as the joint clamps them, an arm on its way up is pulled back down. */
+  const ontoCone = (pair: number): void => {
+    const at = SWINGS[pair]!, joint = swingJoints[pair]! * 3
+    const a = Math.max(skeleton.min[joint]!, Math.min(skeleton.max[joint]!, theta[at]!)), b = theta[at + 1]!
+    const la = a >= 0 ? skeleton.max[joint]! : -skeleton.min[joint]!, lb = b >= 0 ? skeleton.max[joint + 1]! : -skeleton.min[joint + 1]!
+    const most = la > 0 ? lb * Math.sqrt(Math.max(0, 1 - (a / la) * (a / la))) : 0
+    theta[at] = a
+    if (Math.abs(b) > most) theta[at + 1] = Math.sign(b) * most
+  }
+
   const target = new Float64Array(7)
   /** The free axis of the target in the world (unit), when the solve names one. */
   const axis = new Float64Array(3)
@@ -213,16 +243,16 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   const weigh = (from: Float64Array, at: number, out: Float64Array, to: number): void => {
     const x = from[at]!, y = from[at + 1]!, z = from[at + 2]!
     if (!free) {
-      out[to] = x * ORIENTATION_WEIGHT
-      out[to + 1] = y * ORIENTATION_WEIGHT
-      out[to + 2] = z * ORIENTATION_WEIGHT
+      out[to] = x * turnWeight
+      out[to + 1] = y * turnWeight
+      out[to + 2] = z * turnWeight
       return
     }
     const roll = x * axis[0]! + y * axis[1]! + z * axis[2]!
-    const extra = ROLL_WEIGHT - ORIENTATION_WEIGHT
-    out[to] = x * ORIENTATION_WEIGHT + roll * axis[0]! * extra
-    out[to + 1] = y * ORIENTATION_WEIGHT + roll * axis[1]! * extra
-    out[to + 2] = z * ORIENTATION_WEIGHT + roll * axis[2]! * extra
+    const extra = ROLL_WEIGHT - turnWeight
+    out[to] = x * turnWeight + roll * axis[0]! * extra
+    out[to + 1] = y * turnWeight + roll * axis[1]! * extra
+    out[to + 2] = z * turnWeight + roll * axis[2]! * extra
   }
 
   const measure = (values: Float64Array, out: Float64Array): void => {
@@ -242,27 +272,55 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   const measureDistance = (): void => {
     measured[0] = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) + Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) + crash[0]!
   }
-  const reached = (): boolean => crash[0]! <= CLEAR_TOLERANCE && Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) < POSITION_TOLERANCE && Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / ORIENTATION_WEIGHT < ANGLE_TOLERANCE
+  const reached = (): boolean => crash[0]! <= CLEAR_TOLERANCE && Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) < POSITION_TOLERANCE && Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight < ANGLE_TOLERANCE
 
-  /** Descends from the angles in `theta` toward the target; returns the steps it took (the error is left in `error`, the pose in `base`). */
-  const descend = (): number => {
+  /** For each angle, how many more steps it is left out of (`YIELD_STEPS`), and where the last step sent it. */
+  const yields = new Float64Array(N)
+  const sent = new Float64Array(N)
+  /** The nearest a yielding descent has been. */
+  const near = new Float64Array(N)
+  const tangent = new Float64Array(2)
+  /** The way along the edge of a swing's cone (an ellipse with an axis for each way of each angle, `poseSkeleton`) where the angles are, unit, into `tangent`. */
+  const alongCone = (pair: number): void => {
+    const at = SWINGS[pair]!, joint = swingJoints[pair]! * 3
+    const a = theta[at]!, b = theta[at + 1]!
+    const la = a >= 0 ? skeleton.max[joint]! : skeleton.min[joint]!, lb = b >= 0 ? skeleton.max[joint + 1]! : skeleton.min[joint + 1]!
+    const na = a / (la * la || 1), nb = b / (lb * lb || 1)
+    const length = Math.sqrt(na * na + nb * nb) || 1
+    tangent[0] = -nb / length
+    tangent[1] = na / length
+  }
+  /** Descends from the angles in `theta` toward the target, `yielding` with the joints at the ends of their ranges left to the others; returns the steps it took (the error is left in `error`, the pose in `base`). */
+  const descend = (yielding = false): number => {
+    yields.fill(0)
+    turnWeight = yielding ? YIELDING_TURN_WEIGHT : ORIENTATION_WEIGHT
     measure(theta, base)
     let iterations = 0
     let lastDistance = Infinity
     let stalled = 0
     for (; iterations < MAX_ITERATIONS; iterations++) {
       const positionError = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!)
-      const angleError = Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / ORIENTATION_WEIGHT
+      const angleError = Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight
       if (positionError < POSITION_TOLERANCE && angleError < ANGLE_TOLERANCE && crash[0]! <= CLEAR_TOLERANCE) break
       measureDistance()
-      stalled = lastDistance - measured[0]! < STALL_GAIN ? stalled + 1 : 0
-      if (stalled >= STALL_STEPS) break
-      lastDistance = measured[0]!
+      const gained = lastDistance - measured[0]! >= STALL_GAIN
+      stalled = gained ? 0 : stalled + 1
+      if (stalled >= (yielding ? YIELD_STALL_STEPS : STALL_STEPS)) break
+      // round the ends of the ranges a step may lose ground before it gains: measured against the nearest so far, which is kept
+      if (!yielding || gained) lastDistance = measured[0]!
+      if (yielding && gained) near.set(theta)
       // the Jacobian by a probe of each angle; the probe that the joint's range clamps goes the other way, and one blocked both ways leaves its column zero
       for (let k = 0; k < N; k++) {
+        if (yields[k]! > 0 && swingOf[k]! < 0) {
+          yields[k] = yields[k]! - 1
+          for (let r = 0; r < M; r++) jacobian[r * N + k] = 0
+          slope[k] = 0
+          continue
+        }
         const kept = theta[k]!
-        let used = PROBE
-        theta[k] = kept + PROBE
+        // on its cone a swing is probed inwards: outwards the clamp would move both its angles
+        let used = yielding && swingOf[k]! >= 0 && kept > 0 ? -PROBE : PROBE
+        theta[k] = kept + used
         forward(theta, probe)
         if (Math.abs(theta[k]! - kept) < PROBE * 0.5) {
           used = -PROBE
@@ -288,9 +346,20 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
         weigh(delta, 3, delta, 3)
         for (let r = 0; r < 3; r++) jacobian[(3 + r) * N + k] = delta[3 + r]! / (moved * DEG)
       }
+      for (let pair = 0; pair < SWINGS.length; pair++) {
+        const a = SWINGS[pair]!, b = a + 1
+        if (yields[a]! <= 0) continue
+        yields[a] = yields[a]! - 1
+        alongCone(pair)
+        for (let r = 0; r < M; r++) {
+          const along = jacobian[r * N + a]! * tangent[0]! + jacobian[r * N + b]! * tangent[1]!
+          jacobian[r * N + a] = along * tangent[0]!
+          jacobian[r * N + b] = along * tangent[1]!
+        }
+      }
       // forward() left the posed state at the last probe: the base is measured again below
       // normal = J J^T + damping^2 I; solve for the error and for J times the pull toward the rest posture (the redundancy)
-      const damping = Math.max(DAMPING_FLOOR, DAMPING * Math.min(1, (positionError + angleError * ORIENTATION_WEIGHT) / DAMPING_RANGE))
+      const damping = Math.max(DAMPING_FLOOR, DAMPING * Math.min(1, (positionError + angleError * turnWeight) / DAMPING_RANGE))
       for (let r = 0; r < M; r++) {
         for (let c = 0; c < M; c++) {
           let sum = 0
@@ -323,10 +392,26 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
         largest = Math.max(largest, Math.abs(step[k]!))
       }
       const scale = largest > MAX_STEP ? MAX_STEP / largest : 1
-      for (let k = 0; k < N; k++) theta[k] = theta[k]! + step[k]! * scale
+      for (let k = 0; k < N; k++) {
+        // an angle left out stays where it is: neither the target nor the posture moves it
+        if (yields[k]! > 0 && swingOf[k]! < 0) step[k] = 0
+        sent[k] = theta[k]! + step[k]! * scale
+        theta[k] = sent[k]!
+      }
+      if (yielding) for (let pair = 0; pair < SWINGS.length; pair++) ontoCone(pair)
       measure(theta, base)
+      if (yielding) for (let k = 0; k < N; k++) if (Math.abs(sent[k]! - theta[k]!) > END_OF_RANGE) yields[swingOf[k]! >= 0 ? swingOf[k]! : k] = YIELD_STEPS
     }
     measure(theta, base)
+    if (yielding && lastDistance < Infinity) {
+      measureDistance()
+      if (measured[0]! > lastDistance) {
+        theta.set(near)
+      }
+      turnWeight = ORIENTATION_WEIGHT
+      measure(theta, base)
+    }
+    turnWeight = ORIENTATION_WEIGHT
     return iterations
   }
 
@@ -334,6 +419,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
     side,
     reset() {
       warm = false
+      round = false
     },
     solve(pose, position, quaternion, freeAxis) {
       for (let k = 0; k < N; k++) work[slots[k]!] = pose[slots[k]!]!
@@ -353,7 +439,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
         axis[2] = freeAxis[2] + qw * tz + qx * ty - qy * tx
       }
       if (!warm) for (let k = 0; k < N; k++) theta[k] = pose[slots[k]!]!
-      let iterations = descend()
+      let iterations = descend(round)
       // a descent that stopped short (a limit, a fold of the elbow) tries again from the postures an arm takes to reach, and keeps the nearest
       // the first solve (no pose to start from) tries every posture the arm takes to reach; a tracking one, a couple, and only for a target the descent stopped far from
       const cold = !warm
@@ -362,27 +448,37 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
         best.set(theta)
         measureDistance()
         let nearest = measured[0]!
-        for (let tried = 0; tried < (cold ? SEEDS.length : SEEDS_PER_SOLVE); tried++) {
-          if (!cold && tried === 0 && obstacles.length > 0) theta.set(first)
+        // from where it stopped, round the ends it stopped against
+        iterations += descend(true)
+        measureDistance()
+        if (measured[0]! < nearest) {
+          nearest = measured[0]!
+          best.set(theta)
+          round = true
+        }
+        for (let tried = 0; !reached() && tried < (cold ? SEEDS.length : SEEDS_PER_SOLVE); tried++) {
+          if (!cold && tried === 0 && obstacles.length > 0) theta.set(across ? ACROSS : first)
           else {
             theta.set(SEEDS[nextSeed]!)
             nextSeed = (nextSeed + 1) % SEEDS.length
           }
-          iterations += descend()
+          iterations += descend(obstacles.length > 0)
           measureDistance()
           if (measured[0]! < nearest) {
             nearest = measured[0]!
             best.set(theta)
+            round = obstacles.length > 0
           }
           if (reached()) break
         }
         theta.set(best)
+        across = !across
       }
       measure(theta, base)
       if (cold) first.set(theta)
       warm = true
       reach.positionError = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!)
-      reach.angleError = Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / ORIENTATION_WEIGHT
+      reach.angleError = Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight
       reach.iterations = iterations
       for (let k = 0; k < N; k++) pose[slots[k]!] = theta[k]!
       return reach

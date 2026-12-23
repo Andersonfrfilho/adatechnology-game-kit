@@ -160,6 +160,8 @@ export interface Player {
   moveBy(dx: number, dz: number): void
   /** Where the keys ask to go on the floor: a unit `[x, z]`, or `[0, 0]`. */
   readonly walkIntent: readonly [number, number]
+  /** How many times the mouse has turned the view: the player looks for themself from there on (a view a script asked for ends). */
+  readonly turns: number
   /** Whether a body can stand at this point (arena, colliders, blockers). */
   canStand(x: number, z: number): boolean
   /** While held the keys do not walk or jump: whoever holds it moves the player with `moveBy` (pushing a piece of furniture). */
@@ -387,7 +389,9 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   let pitchLow = -PITCH_LIMIT
   let pitchHigh = PITCH_LIMIT
   const clampPitch = (value: number): number => Math.max(pitchLow, Math.min(pitchHigh, value))
+  let turns = 0
   const look = (dx: number, dy: number): void => {
+    if (dx || dy) turns++
     yaw -= dx * LOOK
     if (lookLimit) {
       const off = Math.atan2(Math.sin(yaw - lookLimit.yaw), Math.cos(yaw - lookLimit.yaw))
@@ -536,6 +540,9 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   }
 
   return {
+    get turns() {
+      return turns
+    },
     get walkIntent() {
       return walkKeys()
     },
