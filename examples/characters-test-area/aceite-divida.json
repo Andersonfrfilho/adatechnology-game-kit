@@ -1,1 +1,82 @@
-{}
+{
+  "soco1-cabeca-50cm-1a-idoso": {
+    "atravessaAlvo": 28,
+    "atravessaProprio": 20
+  },
+  "soco4-barriga-70cm-1a-idoso": {
+    "atravessaProprio": 24
+  },
+  "soco1-cabeca-70cm-3a-idoso-virado30": {
+    "atravessaAlvo": 17
+  },
+  "soco2-quadril-50cm-1a-adulto": {
+    "atravessaAlvo": 13,
+    "atravessaProprio": 15,
+    "troncoNaTela": 13
+  },
+  "soco1-peito-50cm-3a-idoso": {
+    "atravessaAlvo": 38,
+    "atravessaProprio": 18
+  },
+  "soco4-barriga-50cm-1a-idoso": {
+    "atravessaAlvo": 35,
+    "atravessaProprio": 16,
+    "troncoNaTela": 14
+  },
+  "clique-barriga-70cm-1a-adulto": {
+    "atravessaAlvo": 19,
+    "atravessaProprio": 17
+  },
+  "soco2-cabeca-50cm-3a-idoso-virado45": {
+    "atravessaAlvo": 35,
+    "atravessaProprio": 16
+  },
+  "soco2-coxa-50cm-3a-adulto": {
+    "atravessaAlvo": 69
+  },
+  "seis-cabeca-70cm-3a-idoso": {
+    "contato": 1,
+    "atravessaAlvo": 21,
+    "atravessaProprio": 13
+  },
+  "soco2-cabeca-50cm-3a-adulto": {
+    "atravessaAlvo": 32,
+    "atravessaProprio": 21
+  },
+  "soco4-cabeca-70cm-3a-adulto": {
+    "atravessaProprio": 19
+  },
+  "sequencia-cabeca-50cm-1a-idoso": {
+    "atravessaAlvo": 21
+  },
+  "soco3-cabeca-70cm-3a-adulto-virado30": {
+    "atravessaAlvo": 27
+  },
+  "seis-cabeca-70cm-1a-idoso": {
+    "contato": 1,
+    "atravessaAlvo": 37,
+    "atravessaProprio": 17
+  },
+  "soco2-barriga-70cm-1a-idoso": {
+    "atravessaAlvo": 28,
+    "atravessaProprio": 18
+  },
+  "soco2-barriga-70cm-1a-adulto": {
+    "atravessaAlvo": 13,
+    "atravessaProprio": 23
+  },
+  "soco1-cabeca-70cm-3a-idoso-guarda": {
+    "atravessaAlvo": 26
+  },
+  "soco1-cabeca-100cm-3a-idoso": {
+    "atravessaAlvo": 11
+  },
+  "soco3-cabeca-70cm-1a-idoso": {
+    "atravessaAlvo": 32
+  },
+  "soco4-barriga-50cm-1a-adulto": {
+    "atravessaAlvo": 32,
+    "atravessaProprio": 17,
+    "troncoNaTela": 12
+  }
+}
