@@ -62,6 +62,9 @@ export type Survivor<TShot = unknown> = {
   target: number
   /** Seconds since it died. */
   deadFor: number
+  /** The way the attack that killed it throws it (world x and z, unit: from the nearest biter to it); both 0 while it lives. The drawing falls to that side. */
+  blowX: number
+  blowZ: number
   /** Rounds it fired in the last step (the drawing's kick, the host's flash). */
   fired: number
 }
@@ -192,7 +195,7 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
   const inner: Array<{ spot: { x: number; z: number } | null; picked: number; targetId: number; trigger: number; held: boolean; fresh: boolean; auto: boolean; manual: boolean; stuck: number; from: number }> = []
   for (const spec of options.members) {
     const start = nearestFree(spec.x, spec.z)
-    list.push({ id: spec.id, gun: spec.gun, x: start.x, z: start.z, yaw: spec.yaw ?? 0, speed: 0, pitch: 0, hp: spec.hp ?? 100, alive: true, state: 'idle', target: -1, deadFor: 0, fired: 0 })
+    list.push({ id: spec.id, gun: spec.gun, x: start.x, z: start.z, yaw: spec.yaw ?? 0, speed: 0, pitch: 0, hp: spec.hp ?? 100, alive: true, state: 'idle', target: -1, deadFor: 0, blowX: 0, blowZ: 0, fired: 0 })
     inner.push({ spot: null, picked: 0, targetId: 0, trigger: 0, held: false, fresh: false, auto: spec.auto, manual: spec.manual === true, stuck: 0, from: 0 })
   }
   const origin: Vec3 = [0, 0, 0]
@@ -274,15 +277,25 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
     return best
   }
 
+  /** How many standing agents are at arm's length; the way from the nearest one to the survivor is left in `blow`. */
+  const blow = { x: 0, z: 0 }
   const reached = (survivor: Survivor<TShot>): number => {
     const { store } = crowd
     let count = 0
     const reach2 = numbers.reach * numbers.reach
+    let nearest = reach2
     for (let agent = 0; agent < store.n; agent++) {
       if ((store.hp[agent] ?? 0) <= 0 || isDown(store, agent)) continue
       const dx = (store.x[agent] ?? 0) - survivor.x
       const dz = (store.z[agent] ?? 0) - survivor.z
-      if (dx * dx + dz * dz < reach2) count++
+      const d = dx * dx + dz * dz
+      if (d >= reach2) continue
+      count++
+      if (d >= nearest) continue
+      nearest = d
+      const length = Math.sqrt(d) || 1
+      blow.x = -dx / length
+      blow.z = -dz / length
     }
     return count
   }
@@ -318,6 +331,8 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
           if (survivor.hp <= 0) {
             survivor.hp = 0
             survivor.alive = false
+            survivor.blowX = blow.x
+            survivor.blowZ = blow.z
             survivor.state = 'dead'
             survivor.target = -1
             survivor.speed = 0
