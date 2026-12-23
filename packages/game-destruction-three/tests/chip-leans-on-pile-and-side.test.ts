@@ -20,7 +20,7 @@ function end({ past, gap }: { readonly past: number; readonly gap: number }): st
   const overRail = (z: number): boolean => z <= railEdge && z >= railEdge - 0.3
   const surfaceAt = (_x: number, y: number, z: number): number => (overRail(z) && y >= RAIL_TOP ? RAIL_TOP : 0)
   const scene = new THREE.Scene()
-  const options: FragmentSystemOptions = { scene, gravity: 9.8, groundAt: () => 0, life: 0, surfaceAt }
+  const options: FragmentSystemOptions = { scene, gravity: 9.8, groundAt: () => 0, max: 100, life: 0, surfaceAt }
   const system = new FragmentSystem(THREE, options)
   const look = system.materialFor('foam', 0xd8c890, false)
   const spawn = (size: readonly [number, number, number], center: readonly [number, number, number], rotation: readonly [number, number, number, number]): THREE.Mesh =>
