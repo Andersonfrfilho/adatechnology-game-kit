@@ -1058,8 +1058,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     other.blows.step(dt)
     if (other.jolt) other.jolt.layer.jolt(other.shown, other.jolt.twist, other.jolt.t)
     if (layered && other.npc) layerNpc(other, other.npc, dt)
-    else other.blows.lay(other.shown)
-    other.carry.lay(other.shown, dt)
+    else {
+      other.blows.lay(other.shown)
+      other.carry.lay(other.shown, dt)
+    }
     if (layered && other.npc) giveHeadRoom(other, other.npc, dt)
     pure.poseSkeleton(other.skeleton, other.shown, other.posed)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
@@ -1159,6 +1161,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (npc.kick) aimOwnKick(other, npc, npc.kick)
     if (npc.hurt && hurtWeight > 0.001) npc.handError = npc.hand.reach(shown, other.posed, other.rest, npc.hurt.place, hurtWeight, guardPoseOf(other, npc))
     else npc.handError = null
+    // the pose it had as a blow came goes into this one before the arms are held out of the player: the clearance keeps its own memory and ceiling of speed, and an arm it lets go in part
+    // on the frame of the contact, measured by the carry, jumped the rest of the way on the next one
+    other.carry.lay(shown, dt)
     // its arms (the guard, a blow, the hand on the place hurt) stop on the player that stands against it
     const me = avatar
     if (me && !playerDown && (npc.armed > 0.01 || hurtWeight > 0.001 || other.blows.playing > 0 || (npc.fight?.weight ?? 0) > 0) && distanceOf(other) < ARMS_NEAR) {
