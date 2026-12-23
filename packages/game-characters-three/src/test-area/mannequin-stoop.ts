@@ -7,7 +7,8 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 
 /** A target this far to a side of the body's front is struck without turning to it, degrees: the shoulders do it. */
 const FACED = 12
-/** The same of a punch thrown standing: the arm goes that far across the chest by itself (`STRIKE_AIM_CONE_ACROSS` is 45). */
+/** The same of a punch thrown standing: the arm goes that far across the chest by itself (`STRIKE_AIM_CONE_ACROSS` is 45). Past it the body turns all the way: half a metre from a face the rear arm does not fold
+ * to one still a little to its side. */
 const FACED_STANDING = 25
 /** The share of the way to the contact the turn takes, and the seconds it takes to turn back. */
 const TURN_SHARE = 0.6
@@ -62,11 +63,11 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     return (points[hand] ??= { joint: `middleMCP${hand}`, at: [r[j]!, r[j + 1]!, r[j + 2]!] })
   }
   const faced = new Float64Array(3)
-  /** The turn that leaves `target` in front, radians (positive to the left, as the root's yaw), and `target` in the frame turned by it, into `faced`. */
-  const faceOf = (target: ArrayLike<number>, within = FACED): number => {
+  /** The turn that leaves `target` in front, within `left` degrees of it, radians (positive to the left, as the root's yaw), and `target` in the frame turned by it, into `faced`. */
+  const faceOf = (target: ArrayLike<number>, within = FACED, left = FACED): number => {
     const beside = Math.atan2(target[0]!, target[2]!)
     const free = (within * Math.PI) / 180
-    const angle = Math.abs(beside) <= free ? 0 : Math.sign(beside) * (Math.abs(beside) - (FACED * Math.PI) / 180)
+    const angle = Math.abs(beside) <= free ? 0 : Math.sign(beside) * (Math.abs(beside) - (left * Math.PI) / 180)
     const c = Math.cos(angle), s = Math.sin(angle)
     faced[0] = target[0]! * c - target[2]! * s
     faced[1] = target[1]!
@@ -121,7 +122,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     },
     face(target, contactIn, yaw) {
       release()
-      const angle = faceOf(target, FACED_STANDING)
+      const angle = faceOf(target, FACED_STANDING, 0)
       turnToward(angle, contactIn * TURN_SHARE)
       facing = angle === 0 ? null : yaw + angle
       ahead = angle === 0 ? yaw + Math.atan2(target[0]!, target[2]!) : null
@@ -146,7 +147,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
         // the room turns the body to the view as it strikes: away from who it strikes, it turns back to them
         const off = Math.atan2(Math.sin(ahead - yaw), Math.cos(ahead - yaw))
         if (Math.abs(off) > (FACED_STANDING * Math.PI) / 180) {
-          facing = ahead - Math.sign(off) * ((FACED * Math.PI) / 180)
+          facing = ahead
           ahead = null
           turnToward(facing - yaw, turnBackIn * TURN_SHARE)
         }
