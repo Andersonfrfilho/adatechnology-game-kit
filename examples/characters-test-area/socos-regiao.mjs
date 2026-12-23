@@ -64,12 +64,12 @@ try {
         w.__testRoom.look([body.x + s * d, w.__mannequin.play.avatar.eye().y, body.z + c * d], [body.x + c * b, h, body.z - s * b])
       }, [ID, at, height, beside])
     await stand(3.4)
-    await tab.waitForFunction((who) => { const p = /** @type {any} */ (window).__mannequin.play; const n = p.npcOf(who); return n.hurt === null && n.kick.kicked === null && n.armed < 0.05 && p.avatar.fight.state === 'off' }, ID, { timeout: 90000 })
+    await tab.waitForFunction(/** @param {string} who */ (who) => { const p = /** @type {any} */ (window).__mannequin.play; const n = p.npcOf(who); return n.hurt === null && n.kick.kicked === null && n.armed < 0.05 && p.avatar.fight.state === 'off' }, ID, { timeout: 90000 })
     await run((who) => /** @type {any} */ (window).__mannequin.play.fightVitals(who)?.reset(), ID)
     await stand(0.68)
     await tab.waitForTimeout(400)
     const contacts = await run((s) => { const p = /** @type {any} */ (window).__mannequin.play; const n = p.fight.contacts; p.act(s); return n }, strike)
-    await tab.waitForFunction((n) => {
+    await tab.waitForFunction(/** @param {number} n */ (n) => {
       const w = /** @type {any} */ (window)
       if (w.__mannequin.play.fight.contacts <= n) return false
       w.__testRoom.pause()
