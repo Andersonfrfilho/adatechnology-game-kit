@@ -62,14 +62,5 @@ export function buildSlide(kit: ModelKit, slide: THREE.Group, parts: ModelParts,
     cylinderX(slide, 0.0034, 0.005, M.hole, L + 0.0025, slideHeight * 0.08, 0, 12)
   } else buildFixedBarrel(kit, slide.parent!, parts, style.open ? { length: L, from: L * 0.42, y: slideHeight * OPEN_BORE } : { length: L, from: L * 0.5, y: 0.002 })
   parts.sights = buildIronSights(kit, { front: { parent: slide, support: slide, x: L - 0.008 }, rear: { parent: slide, support: slide, x: 0.009 }, look: style.sight })
-  if (style.decock === 'slide') {
-    box(slide, 0.012, 0.008, 0.004, M.dark, 0.02, slideHeight * 0.15, slideWidth / 2 + 0.002, 0.3)
-    box(slide, 0.012, 0.008, 0.004, M.dark, 0.02, slideHeight * 0.15, -slideWidth / 2 - 0.002, 0.3)
-  }
-  if (style.safety === 'slide') parts.safety = box(slide, 0.012, 0.008, 0.004, M.dark, 0.018, slideHeight * 0.1, -slideWidth / 2 - 0.002, 0.2)
-  if (options.sel) {
-    const selector = box(slide, 0.01, 0.008, 0.003, M.dark, 0.014, -slideHeight * 0.2, slideWidth / 2 + 0.0014)
-    parts.safety ??= selector
-  }
 }
 

@@ -116,8 +116,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
    * The fist of a hand and its digits laid on their points: round the haft, or over the tool's solids and over the other hand (`over`, in the model's frame). Over solids the hand is seated
    * first: its anchor is moved off what the palm or a knuckle would be in, and the fist closed again there.
    */
-  const closedOn = (at: 'R' | 'L', anchor: HeldTool['working'], haft: HeldTool['hafts']['working'], targets: NonNullable<HeldTool['digits']>['working'], over: readonly pure.Capsule[], among: readonly HeldSolid[] | undefined = tool.solids): { fist: pure.Closure; digits: pure.Closure[]; pressed: (pure.Closure | null)[]; clear: (pure.Closure | null)[]; alone: (pure.Closure | null)[] } => {
-    if (!among) return { fist: pure.closureOf(skeleton, at, haft), digits: targets.map((target) => pure.digitTo(skeleton, at, target)), pressed: targets.map(() => null), clear: targets.map(() => null), alone: targets.map(() => null) }
+  const closedOn = (at: 'R' | 'L', anchor: HeldTool['working'], haft: HeldTool['hafts']['working'], targets: NonNullable<HeldTool['digits']>['working'], over: readonly pure.Capsule[], among: readonly HeldSolid[] | undefined = tool.solids): { fist: pure.Closure; digits: pure.Closure[]; pressed: (pure.Closure | null)[]; clear: (pure.Closure | null)[]; alone: (pure.Closure | null)[]; levers: Readonly<Record<string, { from: pure.Closure; to: pure.Closure }>>[] } => {
+    if (!among) return { fist: pure.closureOf(skeleton, at, haft), digits: targets.map((target) => pure.digitTo(skeleton, at, target)), pressed: targets.map(() => null), clear: targets.map(() => null), alone: targets.map(() => null), levers: [] }
     const around = (): pure.HandSolid[] => [...among.map((solid) => blockIn(anchor, solid)), ...over.map((bone) => capsuleIn(anchor, bone))]
     const laid = new Set<string>(targets.map(({ digit }) => digit))
     const start = anchor.offset.clone()
@@ -134,7 +134,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     const [mx, my, mz] = anchor.offset.clone().sub(start).applyQuaternion(anchor.quaternion.clone().invert()).toArray() as [number, number, number]
     const laidOn = (digit: 'index' | 'thumb', point: readonly [number, number, number], solid: readonly pure.HandSolid[], along?: readonly [number, number, number]): pure.Closure => pure.digitTo(skeleton, at, { digit, at: [point[0] - mx, point[1] - my, point[2] - mz], ...(along ? { along } : {}) }, solid)
     const firm = solids.filter((_, i) => !among[i]?.gives)
-    return { fist, digits: targets.map(({ digit, at: point, along }) => laidOn(digit, point, solids, along)), pressed: targets.map(({ digit, pressed }) => (pressed ? laidOn(digit, pressed, firm) : null)), clear: targets.map(({ digit, clear }) => (clear ? laidOn(digit, clear, solids) : null)), alone: targets.map(({ digit, alone, along }) => (alone ? laidOn(digit, alone, solids, along) : null)) }
+    return { fist, digits: targets.map(({ digit, at: point, along }) => laidOn(digit, point, solids, along)), pressed: targets.map(({ digit, pressed }) => (pressed ? laidOn(digit, pressed, firm) : null)), clear: targets.map(({ digit, clear }) => (clear ? laidOn(digit, clear, solids) : null)), alone: targets.map(({ digit, alone, along }) => (alone ? laidOn(digit, alone, solids, along) : null)), levers: targets.map(({ digit, levers = {} }) => Object.fromEntries(Object.entries(levers).flatMap(([name, lever]) => (lever ? [[name, { from: laidOn(digit, lever.from, solids), to: laidOn(digit, lever.to, solids) }]] : [])))) }
   }
   /** Takes a hand as much nearer as a digit laid on a point falls short of it: moves `anchor`; the targets as they are from there. */
   const nearer = (at: 'R' | 'L', anchor: HeldTool['working'], targets: NonNullable<HeldTool['digits']>['working']): NonNullable<HeldTool['digits']>['working'] => {
@@ -161,6 +161,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     : null
   const missesOf = (side: 'R' | 'L', digits: readonly pure.Closure[]): { side: 'R' | 'L'; digit: string; gap: number }[] => digits.flatMap(({ gaps }) => Object.entries(gaps).map(([digit, gap]) => ({ side, digit, gap: gap ?? 0 })))
   const misses: { side: 'R' | 'L'; digit: string; gap: number; hold?: string }[] = [...missesOf(workingSide, workingHand.digits), ...missesOf(supportSide, supportHand?.digits ?? [])]
+  for (const levers of workingHand.levers) for (const [name, way] of Object.entries(levers)) for (const end of ['from', 'to'] as const) for (const miss of missesOf(workingSide, [way[end]])) misses.push({ ...miss, hold: `${name}:${end}` })
   const slotsUnder = (side: 'R' | 'L', of: RegExp): Int32Array => Int32Array.from(skeleton.defs.flatMap(({ id }, i) => (of.test(id) && id.endsWith(side) ? Array.from({ length: skeleton.slotCount[i]! }, (_, k) => skeleton.slot[i]! + k) : [])))
   const armSlots = { R: slotsUnder('R', ARM), L: slotsUnder('L', ARM) }
   const asideAt = { R: armSlots.R.indexOf(pure.poseSlot(skeleton, 'shoulderR', 'abduction')), L: armSlots.L.indexOf(pure.poseSlot(skeleton, 'shoulderL', 'abduction')) }
@@ -176,8 +177,9 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   if (tool.holds && supportHand) {
     holdAngles.set('grip', angledBy([supportHand.fist, ...supportHand.digits]))
     holdAngles.set('free', new Float64Array(handSlots.length))
-    for (const [name, { anchor, solids, onTool, digits: laid = [] }] of Object.entries(tool.holds)) {
-      const hand = closedOn(supportSide, anchor, { along: 0, depth: 0, half: 0 }, nearer(supportSide, anchor, laid), onTool ? workingBones : [], solids)
+    const bonesAside = pure.handCapsules(skeleton, workingSide, [workingHand.fist, ...workingHand.digits.map((digit, i) => workingHand.alone[i] ?? digit)]).map((bone) => boneOnTool(tool.working, bone))
+    for (const [name, { anchor, solids, onTool, aside, digits: laid = [] }] of Object.entries(tool.holds)) {
+      const hand = closedOn(supportSide, anchor, { along: 0, depth: 0, half: 0 }, nearer(supportSide, anchor, laid), onTool ? (aside ? bonesAside : workingBones) : [], solids)
       holdAngles.set(name, angledBy([hand.fist, ...hand.digits]))
       for (const miss of missesOf(supportSide, hand.digits)) misses.push({ ...miss, hold: name })
     }
@@ -233,7 +235,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   /** Solves the arm of `side` for the wrist in `wristPosition`/`wristQuaternion`. */
   const reachOf = (side: 'R' | 'L', pose: Float64Array): void => {
     // a hand may roll about a round haft; one closed over a tool's solids fits them one way only
-    const solved = tool.solids ? ik[side].solve(pose, wristPosition, wristQuaternion) : ik[side].solve(pose, wristPosition, wristQuaternion, pure.HAND_FRAME[side].z)
+    const solved = tool.solids ? ik[side].solve(pose, wristPosition, wristQuaternion, undefined, tool.elapsed) : ik[side].solve(pose, wristPosition, wristQuaternion, pure.HAND_FRAME[side].z)
     reach[side].positionError = solved.positionError
     reach[side].angleError = solved.angleError
     reach[side].iterations = solved.iterations
@@ -256,6 +258,18 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     for (let i = 0; i < digits.working.length; i++) {
       const from = digits.working[i]!, end = to[i]
       if (end) for (let k = 0; k < from.slots.length; k++) pose[from.slots[k]!] = from.angles[k]! + (end.angles[k]! - from.angles[k]!) * share
+    }
+  }
+  /** The digit that works a lever, from where it lies now to the lever and with it. */
+  const onLever = (pose: Float64Array): void => {
+    const { lever } = tool
+    if (!lever?.name || lever.reach <= 0) return
+    for (const levers of workingHand.levers) {
+      const way: { readonly from: pure.Closure; readonly to: pure.Closure } | undefined = levers[lever.name]
+      if (way) for (let k = 0; k < way.from.slots.length; k++) {
+        const slot = way.from.slots[k]!, end = way.from.angles[k]! + (way.to.angles[k]! - way.from.angles[k]!) * lever.turned
+        pose[slot] = pose[slot]! + (end - pose[slot]!) * lever.reach
+      }
     }
   }
   const wrist = mannequin.nodes.get(`wrist${workingSide}`)!
@@ -406,6 +420,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
       towards(pose, workingHand.pressed, tool.press ?? 0)
       towards(pose, workingHand.clear, tool.clear ?? 0)
       towards(pose, workingHand.alone, tool.single ?? 0)
+      onLever(pose)
       // the support fist closes while its arm holds the tool (within `HOLDS` of the grip, the haft within `HOLDS_TURN` of the hand's axis) and opens as the arm falls short (past `LETS_GO`): a hand never closes on the air
       if (closures.support && support) {
         const arm = reach[supportSide]

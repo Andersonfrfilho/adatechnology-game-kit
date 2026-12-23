@@ -36,6 +36,9 @@ const CHANGE_COST = 0.0002
 const POSTURE_GAIN = 0.004
 const CROSSING_STEP = 1.5
 const CROSSING_EASE = 0.4
+/** Steps of a crossing a second, and the most of them in one solve (a frame of 1/24 s). */
+const CROSSING_RATE = 240
+const CROSSING_MOST_STEPS = 10
 const MAX_ITERATIONS = 40
 /** A descent that gains less than this (metres plus weighted radians) over `STALL_STEPS` steps has met a limit: it stops. */
 const STALL_GAIN = 1e-5
@@ -74,7 +77,7 @@ export type ArmReach = { positionError: number; angleError: number; iterations: 
 export type ArmIk = {
   readonly side: Side
   /** Solves the arm of `pose` for the wrist joint at `position` with `quaternion` (x, y, z, w) in the skeleton's frame, writing the seven angles into `pose`. `freeAxis` (in the wrist's own frame): the turn about it counts for next to nothing, `angleError` is then the rest of the turn (a hand closed on a round haft may roll about it). Returns the shared `reach` it filled. */
-  solve(pose: Float64Array, position: Float64Array, quaternion: Float64Array, freeAxis?: readonly [number, number, number]): ArmReach
+  solve(pose: Float64Array, position: Float64Array, quaternion: Float64Array, freeAxis?: readonly [number, number, number], /** The time since the last solve: how far a crossing goes in this one. Absent: a step of it. */ seconds?: number): ArmReach
   /** Forgets the last solution: the next solve starts from the angles of the pose it is given. */
   reset(): void
 }
@@ -455,7 +458,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
       round = false
       crossing = false
     },
-    solve(pose, position, quaternion, freeAxis) {
+    solve(pose, position, quaternion, freeAxis, seconds) {
       for (let k = 0; k < N; k++) work[slots[k]!] = pose[slots[k]!]!
       // the rest of the body as the pose has it
       for (let i = 0; i < pose.length; i++) if (!slots.includes(i)) work[i] = pose[i]!
@@ -515,19 +518,24 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
         across = !across
       }
       if (cold) first.set(theta)
+      // as many of the crossing's own steps as fit in the time that went by: in a slow frame the arm goes as far as it does in the quick ones, or it falls behind what it holds
+      const steps = seconds === undefined ? 1 : Math.max(1, Math.min(CROSSING_MOST_STEPS, Math.round(seconds * CROSSING_RATE)))
       if (crossing || (round && !cold && steady)) {
-        crossing = false
-        for (let k = 0; k < N; k++) {
-          const way = theta[k]! - shown[k]!
-          const most = CROSSING_STEP + Math.min(Math.abs(speed[k]!), CROSSING_EASE * Math.abs(way))
-          if (Math.abs(way) > most) crossing = true
-          speed[k] = Math.max(-most, Math.min(most, way))
-          shown[k] = shown[k]! + speed[k]!
+        for (let pass = 0; pass < steps; pass++) {
+          crossing = false
+          for (let k = 0; k < N; k++) {
+            const way = theta[k]! - shown[k]!
+            const most = CROSSING_STEP + Math.min(Math.abs(speed[k]!), CROSSING_EASE * Math.abs(way))
+            if (Math.abs(way) > most) crossing = true
+            speed[k] = Math.max(-most, Math.min(most, way))
+            shown[k] = shown[k]! + speed[k]!
+          }
+          if (!crossing) break
         }
         measure(shown, base)
       } else {
         measure(theta, base)
-        for (let k = 0; k < N; k++) speed[k] = cold ? 0 : theta[k]! - shown[k]!
+        for (let k = 0; k < N; k++) speed[k] = cold ? 0 : (theta[k]! - shown[k]!) / steps
         shown.set(theta)
       }
       warm = true

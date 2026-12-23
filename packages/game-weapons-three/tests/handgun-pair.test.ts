@@ -39,6 +39,8 @@ const pairOf = (id: string) => {
 describe('a handgun in each hand', () => {
   it.each(all)('%s: each hand on its own grip, the guns level and apart, both on the aim', (id) => {
     const { hands, right, left } = pairOf(id)
+    // neither can be given the hand that holds the other
+    for (const action of ['reload', 'reload_empty', 'rack', 'check', 'clear', 'cock', 'decock'] as const) expect(right.gun.tool.act(action), action).toBe(false)
     for (const { side, gun, rig } of hands) {
       expect(rig.reach[side].positionError, side).toBeLessThan(0.005)
       const along = new THREE.Vector3(1, 0, 0).transformDirection(gun.tool.model.matrixWorld)
@@ -48,11 +50,6 @@ describe('a handgun in each hand', () => {
     expect(a.intersectsBox(b)).toBe(false)
     expect(Math.abs(a.max.y - b.max.y)).toBeLessThan(0.003)
     expect(Math.abs(a.max.x + b.max.x + a.min.x + b.min.x), 'mirrored about the body').toBeLessThan(0.02)
-  })
-
-  it.each(all)('%s: neither gun can be given the hand that holds the other', (id) => {
-    const { right } = pairOf(id)
-    for (const action of ['reload', 'reload_empty', 'rack', 'check', 'clear', 'cock', 'decock'] as const) expect(right.gun.tool.act(action), action).toBe(false)
   })
 
   it.each(magazines.flatMap((id) => (['R', 'L'] as const).map((side) => ({ id, side }))))('$id: the $side one is reloaded by the hand whose gun went to its holster', ({ id, side }) => {
@@ -83,8 +80,24 @@ describe('a handgun in each hand', () => {
   it('the two holsters and the two pouches do not lie in one another', () => {
     const { hands, mannequin } = pairOf('desert_eagle_mark_xix')
     mannequin.root.updateMatrixWorld(true)
-    const boxes = hands.flatMap(({ side, gun }) => [gun.holster, gun.pouch].map((piece) => ({ name: `${piece!.socket} (${side})`, box: new THREE.Box3().setFromObject(piece!.root).expandByScalar(-0.004) })))
-    const met = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.box.intersectsBox(b.box)).map((b) => `${a.name} in ${b.name}`))
-    expect(met).toEqual([])
+    // what each piece takes up in its own frame, and whether a corner of a neighbour's mesh is in it
+    const pieces = hands.flatMap(({ gun }) => [gun.holster!, gun.pouch!])
+    const pointsOf = (root: THREE.Object3D, into: THREE.Matrix4): THREE.Vector3[] => {
+      const points: THREE.Vector3[] = []
+      root.traverse((object) => {
+        const at = (object as THREE.Mesh).geometry?.getAttribute('position')
+        for (let i = 0; at && i < at.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(at as THREE.BufferAttribute, i).applyMatrix4(object.matrixWorld).applyMatrix4(into))
+      })
+      return points
+    }
+    // mesh by mesh: one box round a whole holster takes in the air beside its muzzle end
+    const met = new Set<string>()
+    for (const a of pieces) a.root.traverse((object) => {
+      if (!(object as THREE.Mesh).isMesh) return
+      const own = object.matrixWorld.clone().invert()
+      const box = new THREE.Box3().setFromPoints(pointsOf(object, own)).expandByScalar(-0.002)
+      for (const b of pieces) if (b !== a && !box.isEmpty() && pointsOf(b.root, own).some((point) => box.containsPoint(point))) met.add(`${b.socket} in ${a.socket}`)
+    })
+    expect([...met]).toEqual([])
   })
 })

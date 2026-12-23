@@ -9,6 +9,8 @@ import { INSPECT_END, LET_GO, RACKS, TAP, THROWN_AT, createThrownRound, foundAt,
 import type { RackTimes, SlideAction, Thrown } from './sidearm-slide'
 import { HAMMERS, hammerDuring, squeezeDuring } from './sidearm-hammer'
 import type { HammerAction, HammerHold } from './sidearm-hammer'
+import { LEVERS, LEVER_HAND, LEVER_OF, isLever, leverTurned } from './sidearm-levers'
+import type { LeverAction, LeverName, LeverPoint } from './sidearm-levers'
 import { cuesOf, playCues } from './sidearm-sounds'
 import type { OnSidearmSound } from './sidearm-sounds'
 
@@ -19,8 +21,9 @@ import type { OnSidearmSound } from './sidearm-sounds'
  */
 type Three = typeof THREE_NS
 export type Frame = { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
-export type SidearmAction = 'reload' | 'reload_empty' | 'holster' | 'draw' | SlideAction | HammerAction
-export type SupportHold = 'magazine' | 'push' | 'rack' | 'cock' | 'cocked'
+export type SidearmAction = 'reload' | 'reload_empty' | 'holster' | 'draw' | SlideAction | HammerAction | LeverAction
+export type SupportHold = 'magazine' | 'push' | 'rack' | 'cock' | 'cocked' | LeverName | `${LeverName}_worked`
+type DigitAt = { readonly digit: 'index' | 'thumb'; readonly at: THREE_NS.Vector3 }
 
 /** Where the gun and its magazines are carried: the socket's name on the body and where each thing is home in that socket's frame (`buildPistolHolster`, `buildMagazinePouch`). */
 export interface SidearmCarry {
@@ -61,8 +64,10 @@ const between = (a: Frame, b: Frame, share: number, into: Frame): Frame => {
 
 export interface SidearmActions {
   /** The support hand's other holds, each in the frame of what it holds: the magazine's own, or the gun's (`rack`). */
-  readonly holds: Readonly<Partial<Record<SupportHold, { readonly anchor: { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }; readonly over: 'magazine' | 'gun'; /** Where its thumb lies, in the gun's frame. */ readonly thumb?: THREE_NS.Vector3 }>>>
+  readonly holds: Readonly<Partial<Record<SupportHold, { readonly anchor: { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }; readonly over: 'magazine' | 'gun'; /** The digit laid on a point of the gun, in its frame. */ readonly digit?: DigitAt; /** The working thumb lies across the grip meanwhile, out of the way. */ readonly aside?: boolean }>>>
   readonly active: SidearmAction | null
+  /** Seconds into it. */
+  readonly time: number
   /** The hand has the slide, or is about to: nothing else moves it. */
   readonly onSlide: boolean
   /** How far back a thumb has the hammer, 0..1; undefined: no thumb on it. */
@@ -82,6 +87,8 @@ export interface SidearmActions {
   carry(gun: Frame, sockets: Readonly<Record<string, Frame>>, chest: Frame): void
   /** The support hand's target for the frame, or null while it holds the gun; writes the magazine and the slide. */
   support(gun: Frame, sockets: Readonly<Record<string, Frame>>, grip: Frame): Frame | null
+  /** How far the working thumb has gone out of the support hand's way, 0..1. */
+  readonly aside: number
   readonly fingers: { from: SupportHold | 'grip' | 'free'; to: SupportHold | 'grip' | 'free'; share: number }
   readonly released: { working: number; support: number }
   /** The index is off the trigger, 0..1. */
@@ -100,7 +107,7 @@ const handFrame = (THREE: Three, fingers: THREE_NS.Vector3, back: THREE_NS.Vecto
 /** How the support hand holds a magazine (its back turned from the bullets' side toward its own side by `turn` and tipped under the base plate by `tip`, its fingers leaning across by `lean`, the palm `low` along them) and racks a slide. */
 export const SUPPORT_HOLDS = { turn: 0.3, tip: 1, lean: 0.2, low: -0.02, pushAcross: 0.4, rackForward: 0.9, rackAt: -0.01, rackAcross: 0.03, rackTilt: 0.2 } as const
 
-export const createSidearmActions = (options: { readonly THREE: Three; readonly model: WeaponModel; readonly side: 'R' | 'L'; readonly carry: SidearmCarry; readonly cartridge?: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }; readonly tilt: { readonly pitch: number; readonly lean: number }; readonly seconds?: number; readonly sound?: OnSidearmSound; /** The support hand's thumb on the hammer; absent: there is none to thumb, or no hand to do it. */ readonly hammer?: { readonly cock: HammerHold; readonly cocked: HammerHold } | null }): SidearmActions => {
+export const createSidearmActions = (options: { readonly THREE: Three; readonly model: WeaponModel; readonly side: 'R' | 'L'; readonly carry: SidearmCarry; readonly cartridge?: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }; readonly tilt: { readonly pitch: number; readonly lean: number }; readonly seconds?: number; readonly sound?: OnSidearmSound; /** The support hand's thumb on the hammer; absent: there is none to thumb, or no hand to do it. */ readonly hammer?: { readonly cock: HammerHold; readonly cocked: HammerHold } | null; /** Where a digit lies on each lever; absent: no hand to work them. */ readonly levers?: readonly LeverPoint[] | null }): SidearmActions => {
   const { THREE, model, carry } = options
   /** The side of the gun the support hand is on, along the model's z. */
   const own = options.side === 'R' ? -1 : 1
@@ -133,13 +140,21 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
   const holdBack = v(Math.cos(H.tip) * Math.cos(H.turn), -Math.sin(H.tip), own * Math.cos(H.tip) * Math.sin(H.turn))
   const holdFingers = v(Math.sin(H.tip), Math.cos(H.tip), -own * Math.sin(H.lean))
   const plate = v(middle.x, box.min.y, middle.z)
+  const onHammer = ({ anchor, thumb }: HammerHold): { over: 'gun'; anchor: HammerHold['anchor']; digit: DigitAt; aside: true } => ({ over: 'gun', anchor, digit: { digit: 'thumb', at: thumb }, aside: true })
   const holds = {
-    ...(options.hammer ? { cock: { over: 'gun' as const, ...options.hammer.cock }, cocked: { over: 'gun' as const, ...options.hammer.cocked } } : {}),
+    ...(options.hammer ? { cock: onHammer(options.hammer.cock), cocked: onHammer(options.hammer.cocked) } : {}),
     magazine: { over: 'magazine' as const, anchor: { offset: plate.clone().addScaledVector(holdBack, (Math.cos(H.tip) * (box.max.x - box.min.x)) / 2 + PALM_HALF).addScaledVector(holdFingers, H.low), quaternion: handFrame(THREE, holdFingers, holdBack) } },
     push: { over: 'magazine' as const, anchor: { offset: v(middle.x, box.min.y - PALM_HALF, middle.z), quaternion: handFrame(THREE, v(Math.cos(H.pushAcross), 0, -own * Math.sin(H.pushAcross)), v(0, -1, 0)) } },
     rack: { over: 'gun' as const, anchor: { offset: v(slideBox.min.x + H.rackAt, slideBox.max.y + PALM_HALF, own * H.rackAcross), quaternion: handFrame(THREE, v(Math.sin(H.rackForward), -Math.sin(H.rackTilt), -own * Math.cos(H.rackForward)), v(0, 1, 0)) } },
   }
-  const holdOf: SidearmActions['holds'] = holds
+  /** The support hand's levers: its thumb on each it works. */
+  const leverHolds: Partial<Record<SupportHold, NonNullable<SidearmActions['holds'][SupportHold]>>> = {}
+  for (const { name, holds: hands, ready, worked } of options.levers ?? []) if (hands) {
+    const on = (point: THREE_NS.Vector3, anchor: typeof hands.ready): NonNullable<SidearmActions['holds'][SupportHold]> => ({ over: 'gun', anchor, digit: { digit: 'thumb', at: point }, aside: true })
+    leverHolds[name] = on(ready, hands.ready)
+    leverHolds[`${name}_worked`] = on(worked, hands.worked)
+  }
+  const holdOf: SidearmActions['holds'] = { ...holds, ...leverHolds }
   const beside: Frame = { position: v(slideBox.min.x + 0.01, slideBox.min.y - 0.02, own * 0.085), quaternion: handFrame(THREE, v(0.9, 0.35, 0), v(0, 0.2, own)) }
   const fallen = mag ? mag.clone() : null
   if (fallen) {
@@ -184,8 +199,10 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     return into
   }
   const thumbing = (action: SidearmAction | null): action is HammerAction => action === 'cock' || action === 'decock'
+  /** The moments of an action done by the support thumb. */
+  const byThumb = (): { readonly on: number; readonly let: number; readonly end: number } | null => (thumbing(active) ? HAMMERS[active] : isLever(active) && holdOf[LEVER_OF[active]] ? LEVER_HAND[active === 'lower' ? 'back' : 'stays'] : null)
   const reloading = (): boolean => active === 'reload' || active === 'reload_empty'
-  const end = (): number => (active === 'reload' ? AT.back : active === 'reload_empty' ? AT.backEmpty : active === 'inspect' ? INSPECT_END : thumbing(active) ? HAMMERS[active].end : active === 'rack' || active === 'clear' || active === 'check' ? RACKS[active].end : PUT.end)
+  const end = (): number => (active === 'reload' ? AT.back : active === 'reload_empty' ? AT.backEmpty : active === 'inspect' ? INSPECT_END : isLever(active) ? LEVERS.end : thumbing(active) ? HAMMERS[active].end : active === 'rack' || active === 'clear' || active === 'check' ? RACKS[active].end : PUT.end)
   const onSlide = (): boolean => active === 'rack' || active === 'clear' || active === 'check'
   const restMagazine = (): void => {
     if (!mag || !magazineHome || !wellInverse) return
@@ -241,17 +258,14 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     setFingers(time < opened ? 'rack' : 'free', time < opened ? 'free' : 'grip', time < opened ? easedShare(times.let, opened - 0.04, time) : easedShare(times.end - 0.18, times.end, time))
   }
 
-  /** The support hand's way to the hammer, with it and back to the grip, into `E`. */
-  const thumbHand = (gun: Frame, grip: Frame, action: HammerAction): void => {
-    const times = HAMMERS[action]
-    const first = action === 'cock' ? 'cock' : 'cocked', last = action === 'cock' ? 'cocked' : 'cock'
+  /** The support hand's way to what a digit of it works, with it and back to the grip, into `E`: `on` and `let` as in `HAMMERS`, `along` how far it is from the hold `first` to `last`. */
+  const digitHand = (gun: Frame, grip: Frame, first: SupportHold, last: SupportHold, along: number, times: { readonly on: number; readonly let: number; readonly end: number }): void => {
     const away = easedShare(0, times.on, time) * (1 - easedShare(times.let, times.end, time))
-    const along = easedShare(times.from, times.to, time)
     between(compose(gun, anchorFrame(first), A), compose(gun, anchorFrame(last), B), along, C)
     between(grip, C, away, E)
     if (time < times.on) setFingers('grip', first, away)
     else if (time < times.let) setFingers(first, last, along)
-    else setFingers(last, 'grip', 1 - away)
+    else setFingers(along > 0.5 ? last : first, 'grip', 1 - away)
   }
 
   return {
@@ -261,11 +275,20 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     get active() {
       return active
     },
+    get time() {
+      return time
+    },
     get onSlide() {
       return active !== null && rackOf() !== null
     },
     get thumbed() {
       return thumbing(active) && time >= HAMMERS[active].on && time < HAMMERS[active].let ? hammerDuring(active, time) : undefined
+    },
+    get aside() {
+      const times = byThumb()
+      if (!times) return 0
+      const { on, let: let_, end: home } = times
+      return easedShare(0, on * 0.6, time) * (1 - easedShare(let_ + (home - let_) * 0.4, home, time))
     },
     get squeeze() {
       return thumbing(active) ? squeezeDuring(active, time) : 0
@@ -281,6 +304,9 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       if (active === 'inspect') return easedShare(0, 0.35, time) * (1 - easedShare(INSPECT_END - 0.35, INSPECT_END, time))
       const rack = onSlide() ? rackOf() : null
       if (rack) return easedShare(0, AT.in, time) * (1 - easedShare(rack.home, rack.end, time))
+      // what the thumb works is brought before the chest, where the wrist has the range for it
+      const thumb = byThumb()
+      if (thumb) return easedShare(0, AT.in, time) * (1 - easedShare(thumb.let, thumb.end, time))
       if (!reloading()) return 0
       const out = active === 'reload' ? AT.home : AT.rackLet
       return easedShare(0, AT.in, time) * (1 - easedShare(out, end(), time))
@@ -288,7 +314,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     tilt,
     get clear() {
       if (holstered) return 1
-      if (!active || active === 'decock') return 0
+      if (!active || active === 'decock' || isLever(active)) return 0
       const out = active === 'holster' || active === 'draw' ? Infinity : end() - 0.12
       const k = easedShare(0, 0.12, time) * (1 - easedShare(out, end(), time))
       return active === 'draw' ? 1 - easedShare(PUT.end - PUT.away, PUT.end, time) : k
@@ -372,8 +398,10 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
         target.quaternion.copy(E.quaternion)
         return target
       }
-      if (thumbing(active)) {
-        thumbHand(gun, grip, active)
+      const lever = isLever(active) ? LEVER_OF[active] : null
+      if (thumbing(active) || (lever && holdOf[lever])) {
+        if (thumbing(active)) digitHand(gun, grip, active === 'cock' ? 'cock' : 'cocked', active === 'cock' ? 'cocked' : 'cock', easedShare(HAMMERS[active].from, HAMMERS[active].to, time), HAMMERS[active])
+        else digitHand(gun, grip, lever!, `${lever!}_worked`, leverTurned(active as LeverAction, time), LEVER_HAND[active === 'lower' ? 'back' : 'stays'])
         target.position.copy(E.position)
         target.quaternion.copy(E.quaternion)
         return target

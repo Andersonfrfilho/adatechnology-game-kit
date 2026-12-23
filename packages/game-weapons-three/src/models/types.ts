@@ -173,6 +173,9 @@ export interface ModelParts {
   grip?: THREE_NS.Object3D
   /** The existing selector or safety mesh; the gallery draws it but does not move it. */
   safety?: THREE_NS.Object3D
+  /** The lever or button that lowers the hammer (or the striker) without a shot, and the one that chooses single shots or bursts. */
+  decocker?: THREE_NS.Object3D
+  selector?: THREE_NS.Object3D
   /** The front and rear sight blocks that stand on the weapon's top: each rests on the surface of the part it is a child of (the slide's, the barrel's, the frame's). */
   sights?: THREE_NS.Object3D[]
   /** The rear sight's hole when it is an aperture (a peep, a pop-up ring): the eye looks through its middle onto the front sight (`sightLineOf`). */

@@ -1,5 +1,6 @@
 import { ammoId } from './ammo'
 import { clearSeconds, drawSeconds } from './fire'
+import { handgunOf } from './handguns'
 import { canChangeMeleeHands } from './melee-grip'
 import { isReloadable, planReload, reloadStages } from './reload'
 import type { AmmoKind, FireMode, ReloadRequest } from './types'
@@ -15,6 +16,8 @@ export abstract class WeaponCommands extends WeaponCore {
 
   setSafety(on: boolean): boolean {
     if (!isReloadable(this.action) || on === this._safety) return this._safety
+    // a handgun without a lever for it (a Glock, a revolver) has nothing to put on safe
+    if (on && handgunOf(this.def.id)?.safety === null) return false
     this._safety = on
     this.emit({ type: 'safety', on, at: this.clock })
     return on

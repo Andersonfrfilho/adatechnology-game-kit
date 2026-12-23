@@ -4450,7 +4450,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const hand = commandHand()
     const slot = toolOf(hand)
     if (!slot) return
-    slot.state.setSafety(!slot.state.safety)
+    const before = slot.state.safety
+    if (slot.state.setSafety(!before) === before) {
+      say(t('hud.no_safety'))
+      return
+    }
     flushEvents(slot.id, slot.state, undefined, hand)
     say(`${t(slot.state.safety ? 'hud.safety_on' : 'hud.safety_off')}${offTool ? ` (${toolName(slot.id)}, ${t(hand === 'L' ? 'hand.left' : 'hand.right')})` : ''}`)
   }

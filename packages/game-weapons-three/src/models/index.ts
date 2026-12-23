@@ -1,3 +1,4 @@
+import { handgunOf } from '@adatechnology/game-weapons'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type * as THREE_NS from 'three'
 import { WEAPONS } from '@adatechnology/game-weapons'
@@ -25,6 +26,7 @@ import { buildRevolver } from './revolver'
 import { buildRifle } from './rifle'
 import { buildKar98 } from './rifle-kar98'
 import { buildVss } from './rifle-vss'
+import { addHandgunLevers } from './handgun-levers'
 import { buildSlingshot } from './slingshot'
 import { buildMp40 } from './smg-mp40'
 import { buildMp9 } from './smg-mp9'
@@ -127,6 +129,8 @@ export function buildWeaponModelById(THREE: typeof THREE_NS, id: string, options
   if (coat) modelOptions.coat = coat
   if (options.worn === 'separate') modelOptions.separateWorn = true
   const built = BUILDERS[entry.builder](kit, modelOptions)
+  const contract = handgunOf(id)
+  if (contract) addHandgunLevers(kit, built, contract)
   nameParts(built.parts)
   let root: THREE_NS.Group
   if (UNSTRETCHED.has(entry.builder)) {

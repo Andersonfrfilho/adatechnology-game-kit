@@ -49,8 +49,6 @@ export function buildDesignedPistol(kit: ModelKit, options: ModelOptions, name: 
   parts.trigger = box(group, 0.004, 0.018, 0.005, M.steel, triggerX, guardBottom + 0.02, 0, 0.3)
   box(group, 0.016, 0.004, 0.004, M.dark, triggerX - 0.012, -sh / 2 - 0.006, sw / 2 + 0.0014)
   box(group, 0.016, 0.004, 0.004, M.dark, triggerX - 0.012, -sh / 2 - 0.006, -sw / 2 - 0.0014)
-  parts.safety = box(group, 0.01, 0.006, 0.004, M.dark, triggerX - 0.03, -sh / 2 - 0.0035, sw / 2 + 0.0016)
-  box(group, 0.01, 0.006, 0.004, M.dark, triggerX - 0.03, -sh / 2 - 0.0035, -sw / 2 - 0.0016)
   if (design.hasHammer) {
     const hammer = kit.pivot(group, 0.004, sh / 2 - 0.0158, 0)
     parts.hammer = hammer

@@ -1,8 +1,9 @@
 import type * as THREE_NS from 'three'
 
-import type { HandAnchor } from './hand-hold'
 import type { ModelParts } from '../models'
 import { COCKED, COCKED_REVOLVER } from './sidearm-fire'
+import { thumbHoldOf } from './sidearm-thumb'
+import type { ThumbHold } from './sidearm-thumb'
 
 /**
  * The thumb of the support hand on an exposed hammer. `cock` draws it back; `decock` holds it, the trigger is squeezed and the thumb lets it down slowly: the way of a gun without a
@@ -33,10 +34,10 @@ export const hammerDuring = (action: HammerAction, time: number): number => {
 /** How far the trigger is squeezed to let a held hammer go, 0..1. */
 export const squeezeDuring = (action: HammerAction, time: number): number => (action === 'decock' ? eased(HAMMERS.decock.on, HAMMERS.decock.from, time) * (1 - eased(HAMMERS.decock.to - 0.12, HAMMERS.decock.to, time)) : 0)
 
-export type HammerHold = { readonly anchor: { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }; /** Where the end of the thumb lies, in the model's frame. */ readonly thumb: THREE_NS.Vector3 }
+export type HammerHold = { readonly anchor: ThumbHold; /** Where the end of the thumb lies, in the model's frame. */ readonly thumb: THREE_NS.Vector3 }
 
-/** The support hand with its thumb on the hammer down (`cock`) and drawn back (`cocked`), from its hold on the grip: whoever closes the hand takes it as much nearer as the thumb falls short. */
-export const hammerHoldsOf = (THREE: Three, root: THREE_NS.Object3D, parts: ModelParts, grip: HandAnchor): { readonly cock: HammerHold; readonly cocked: HammerHold } | null => {
+/** The support hand with its thumb on the hammer down (`cock`) and drawn back (`cocked`), for a gun held in the hand of `side`. */
+export const hammerHoldsOf = (THREE: Three, root: THREE_NS.Object3D, parts: ModelParts, side: 'R' | 'L'): { readonly cock: HammerHold; readonly cocked: HammerHold } | null => {
   const { hammer } = parts
   if (!hammer) return null
   root.updateMatrixWorld(true)
@@ -46,6 +47,6 @@ export const hammerHoldsOf = (THREE: Three, root: THREE_NS.Object3D, parts: Mode
   // on the back of the spur, near its top
   const down = new THREE.Vector3(box.min.x + 0.002, box.max.y, 0).add(new THREE.Vector3(-0.5, 0.86, 0).multiplyScalar(THUMB))
   const back = down.clone().sub(pivot).applyAxisAngle(new THREE.Vector3(0, 0, 1), parts.slide ? COCKED : COCKED_REVOLVER).add(pivot)
-  const hold = (thumb: THREE_NS.Vector3): HammerHold => ({ anchor: { offset: grip.offset.clone(), quaternion: grip.quaternion.clone() }, thumb })
+  const hold = (thumb: THREE_NS.Vector3): HammerHold => ({ anchor: thumbHoldOf(THREE, thumb, parts.slide ? 'hammer' : 'spur', side), thumb })
   return { cock: hold(down), cocked: hold(back) }
 }

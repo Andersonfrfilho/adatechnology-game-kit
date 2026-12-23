@@ -45,8 +45,8 @@ const PLACES: Readonly<Record<CarrySlot, Place>> = {
   pouchWaistR: waist(-48, [0.05, 0.03, 0.07]),
   pouchWaistL: waist(48, [0.05, 0.03, 0.07]),
   // before the belly, side by side: with a holster on each hip there is no room for them at the hips
-  pouchFrontR: waist(-22, [0.05, 0.03, 0.07]),
-  pouchFrontL: waist(22, [0.05, 0.03, 0.07]),
+  pouchFrontR: waist(-26, [0.05, 0.03, 0.07]),
+  pouchFrontL: waist(26, [0.05, 0.03, 0.07]),
   pouchThighR: { joint: 'hipR', at: [0, -0.16, 0], from: -80, size: [0.05, 0.03, 0.09], off: OFF_SKIN.limb, on: LEG },
   pouchThighL: { joint: 'hipL', at: [0, -0.16, 0], from: 80, size: [0.05, 0.03, 0.09], off: OFF_SKIN.limb, on: LEG },
   // on the vest's girth: a holster before the chest lies over anything lower on the plate

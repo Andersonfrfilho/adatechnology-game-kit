@@ -1,5 +1,6 @@
 import { RELOAD_SAMPLE_HITS } from '../audio/samples'
 import { HAMMERS } from './sidearm-hammer'
+import { LEVERS } from './sidearm-levers'
 import { RACKS, TAP } from './sidearm-slide'
 import type { SidearmAction } from './sidearm-actions'
 
@@ -16,7 +17,7 @@ export interface HolsterMoments { readonly over: number; readonly home: number; 
 
 const racked = ({ back, home }: { readonly back: number; readonly home: number }): readonly Cue[] => [[back, 'charging_handle_pull'], [home, 'slide_release']]
 
-/** The sounds of every action, by their moments. An `inspect` makes none. */
+/** The sounds of every action, by their moments. An `inspect` makes none; the rule that turns a safety or a selector sounds it itself. */
 export const cuesOf = (at: SidearmMoments, put: HolsterMoments): Readonly<Record<SidearmAction, readonly Cue[]>> => {
   const change: readonly Cue[] = [[at.dropped, 'mag_release'], [at.dropped + 0.05, 'mag_out'], [at.under + 0.06, 'mag_insert'], [at.home, 'mag_seat']]
   return {
@@ -30,6 +31,11 @@ export const cuesOf = (at: SidearmMoments, put: HolsterMoments): Readonly<Record
     inspect: [],
     cock: [[HAMMERS.cock.to - 0.03, 'hammer_cock']],
     decock: [[HAMMERS.decock.to, 'hammer_down']],
+    safety_on: [],
+    safety_off: [],
+    lower: [[LEVERS.to, 'hammer_down']],
+    burst: [],
+    single_shots: [],
   }
 }
 

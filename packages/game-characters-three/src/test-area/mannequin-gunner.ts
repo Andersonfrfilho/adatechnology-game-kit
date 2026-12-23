@@ -10,7 +10,7 @@ import { createPlayerMannequin } from '../runtime/player-mannequin'
 import type { THREE_NS, Three } from '../three'
 import type { MannequinAvatar } from './mannequin-avatar'
 
-export type GunnerAction = 'reload' | 'reload_empty' | 'holster' | 'draw' | 'rack' | 'clear' | 'check' | 'inspect' | 'cock' | 'decock'
+export type GunnerAction = 'reload' | 'reload_empty' | 'holster' | 'draw' | 'rack' | 'clear' | 'check' | 'inspect' | 'cock' | 'decock' | 'safety_on' | 'safety_off' | 'burst' | 'single_shots'
 /** The support hand round the working one, or under the grip. */
 export type SupportGripChoice = 'wrap' | 'under'
 export type HolsterChoice = 'waist' | 'thigh' | 'chest'
@@ -22,6 +22,10 @@ export type GunnerGun = {
     readonly action: string | null
     readonly holstered: boolean
     readonly cocked: boolean
+    readonly safe: boolean
+    readonly burst: boolean
+    /** Puts its levers at once where the rule has them. */
+    lay(state: { readonly safe: boolean; readonly burst: boolean }): void
     act(action: GunnerAction, thrown?: undefined, seconds?: number): boolean
     setView(view: { readonly camera: THREE_NS.Camera; readonly root: THREE_NS.Object3D; readonly aim: number } | null): void
     setPitch(pitch: number): void
@@ -74,6 +78,8 @@ export type MannequinGunner = {
   fired(rounds: number, last: boolean, off?: boolean): void
   /** The gun of a hand goes to its holster and stays there for the other's magazine change (`on`), or comes back, in `seconds`. */
   stow(on: boolean, seconds: number, off?: boolean): void
+  /** Where the rule has the levers of a hand's gun: the hand puts them there as soon as it is free, or they are there at once (`laid`, a gun just taken; no hand to do it). */
+  levers(state: { readonly safe: boolean; readonly burst: boolean }, off?: boolean, laid?: boolean): void
   /** The gun carried muzzle up. */
   raised: boolean
   update(dt: number, reloading: boolean): void
@@ -216,6 +222,14 @@ export const createMannequinGunner = (options: { readonly THREE: Three; readonly
       hand.stowed = { on, seconds }
       const partner = off ? main : second
       if (!on && partner.gun) partner.gun.tool.alone = true
+    },
+    levers({ safe, burst }, off = false, laid = false) {
+      const tool = (off ? second : main).gun?.tool
+      if (!tool || tool.action || tool.holstered) return
+      const asked = { safe, burst }
+      if (laid) tool.lay(asked)
+      else if (tool.safe !== safe) tool.act(safe ? 'safety_on' : 'safety_off') || tool.lay(asked)
+      else if (tool.burst !== burst) tool.act(burst ? 'burst' : 'single_shots') || tool.lay(asked)
     },
     update(dt, reloading) {
       // read between frames, with the body and the camera both where the last one left them: inside the body's update its feet are not on the floor yet

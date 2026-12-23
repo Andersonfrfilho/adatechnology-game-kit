@@ -154,7 +154,6 @@ export function buildDeagle(kit: ModelKit, options: ModelOptions): BuiltModel {
   box(hammer, 0.012, 0.02, 0.01, M.dark, -0.004, 0.004, 0, 0.35)
   const ring = torus(hammer, new THREE.TorusGeometry(0.0068, 0.0024, 8, 16), M.dark, -0.01, 0.014, 0)
   ring.scale.z = 2
-  parts.safety = box(slide, 0.014, 0.008, 0.004, M.dark, 0.02, SLIDE_HEIGHT * 0.1, -WIDTH / 2 - 0.002, 0.2)
   box(slide, 0.014, 0.008, 0.004, M.dark, 0.02, SLIDE_HEIGHT * 0.1, WIDTH / 2 + 0.002, 0.2)
   parts.muzzle = kit.mark(group, length + 0.006, boreY, 0)
   parts.eject = kit.mark(group, length * 0.42, SLIDE_HEIGHT / 2, WIDTH * 0.25)
