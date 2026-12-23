@@ -83,7 +83,8 @@ const check = (id: string, at: number, place: pure.PushPlace, view: 'first' | 't
         inside = Math.max(inside, -Math.max(skin.distance(...at), touched))
       }
     }
-    if (play.fight.contacts > contacts && gap === Infinity) gap = Math.max(...now.map(drawnGap))
+    // the body answers in the very frame of the contact: as it stood just before counts too (as the kicks' bench does)
+    if (play.fight.contacts > contacts && gap === Infinity) gap = Math.max(...now.map((p) => Math.min(drawnGap(p), Math.abs(stood.distance(...p)))))
   }
   const got = play.fight.shove
   room.setCameraMode('first')
