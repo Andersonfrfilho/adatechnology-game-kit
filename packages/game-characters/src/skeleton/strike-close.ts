@@ -194,6 +194,12 @@ const LOWERED = { flexion: -50, elbow: 75 } as const
 const FOLD_LEAD = 2
 const LOWER_STEPS = 6
 const SHOULDER_SLOTS = 3
+/** The elbow still in somebody with the hand drawn back out of them swings out to its side, the hand where it is: up to this much off the shoulder's flexion (degrees), in this many steps. */
+const SWING = 60
+const SWING_STEPS = 4
+const SWING_HALVES = 3
+/** How much more the hand is drawn back for it, by turns: the shares of the way it has left. */
+const SWING_BACK = [0, 0.5, 1] as const
 /** The way to the folded arm is walked in this many steps, the last one halved this many times. */
 const FOLD_STEPS = 12
 const FOLD_HALVES = 5
@@ -234,6 +240,8 @@ type Arm = {
   drawn: number
   /** How much of the way down to its home it is drawn back by (`HOME_SLOPES`). */
   slope: number
+  /** How far its elbow is swung out to its side now (0 to 1: `SWING`). */
+  swing: number
   /** How much it is folded now (0 to 1), and whether the elbow leads the shoulder on the way there or follows it. */
   fold: number
   elbowFirst: boolean
@@ -298,6 +306,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       solver: createReachSolver(skeleton, [`shoulder${side}.flexion`, `shoulder${side}.abduction`, `shoulder${side}.internalRotation`, `elbow${side}.flexion`], [{ joint: `middleMCP${side}`, at: referenceOf(`middleMCP${side}`) }], [], false),
       drawn: 0,
       slope: 1,
+      swing: 0,
       fold: 0,
       elbowFirst: true,
       lowered: 0,
@@ -316,7 +325,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   /** The last body an arm was found in, and the one that stopped the arm that keeps its way (their places among the `others`; -1: none). */
   let met = -1
   let stoppedBy = -1
-  const holding = (): boolean => arms.L.drawn > 0 || arms.R.drawn > 0 || arms.L.fold > 0 || arms.R.fold > 0 || arms.L.lowered > 0 || arms.R.lowered > 0 || arms.L.shown.behind || arms.R.shown.behind || arms.L.asked.behind || arms.R.asked.behind
+  const holding = (): boolean => arms.L.drawn > 0 || arms.R.drawn > 0 || arms.L.swing > 0 || arms.R.swing > 0 || arms.L.fold > 0 || arms.R.fold > 0 || arms.L.lowered > 0 || arms.R.lowered > 0 || arms.L.shown.behind || arms.R.shown.behind || arms.L.asked.behind || arms.R.asked.behind
   const reach = config.nearArms * (skeleton.measures.upperArm + skeleton.measures.forearm + skeleton.measures.handLength)
 
   // the bodies near, in this body's frame: the turn and the shift that take a point of it to each of them
@@ -353,6 +362,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   /** The way from the knuckles of the arm being cleared to where its hand is drawn back to. */
   const home = new Float64Array(3)
   const target = new Float64Array(3)
+  const drawnTo = new Float64Array(3)
   const way = new Float64Array(3)
   const rest = new Float64Array(skeleton.poseSize)
   const one = Float64Array.of(1)
@@ -470,6 +480,47 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     rest.set(pose)
     solver.solve(pose, target, one, rest, undefined, DRAW_ITERATIONS)
     poseSkeleton(skeleton, pose, posed, stand)
+  }
+
+  /**
+   * The elbow still in somebody swings out to its side with the hand where it is, or drawn back a little more (`SWING_BACK`); left as it was where that does not take all of the arm out (it folds then).
+   * An arm swung out may rest on who is there (`RESTING`).
+   */
+  const swingElbow = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', back: number): void => {
+    const least = Math.max(0, arm.swing - back)
+    arm.swing = 0
+    if (least === 0 && isClear(arm, null, false)) return
+    const { all, solver, drawn } = arm
+    const flexion = arm.slots[0]!
+    for (let s = 0; s < all.length; s++) wanted[s] = pose[all[s]!]!
+    solver.pointsOf(pose, drawnTo)
+    /** The arm with the hand `more` of the way left to its home and the elbow `swing` out: whether it is out. */
+    const go = (more: number, swing: number): boolean => {
+      for (let s = 0; s < all.length; s++) pose[all[s]!] = wanted[s]!
+      pose[flexion] = pose[flexion]! - SWING * swing
+      if (more > 0 || swing > 0) {
+        for (let c = 0; c < 3; c++) target[c] = drawnTo[c]! + home[c]! * (1 - drawn) * more
+        rest.set(pose)
+        solver.solve(pose, target, one, rest, undefined, DRAW_ITERATIONS)
+      }
+      poseSkeleton(skeleton, pose, posed, stand)
+      return sunkOf(arm) <= RESTING
+    }
+    for (const more of SWING_BACK) {
+      let swing = least
+      let out = go(more, swing)
+      while (!out && swing < 1) {
+        swing = Math.min(1, swing + 1 / SWING_STEPS)
+        out = go(more, swing)
+      }
+      if (!out) continue
+      for (let step = Math.min(swing - least, 1 / SWING_STEPS) / 2, half = 0; half < SWING_HALVES && step > 0; half++, step /= 2) if (go(more, swing - step)) swing -= step
+      go(more, swing)
+      arm.swing = swing
+      arm.drawn = drawn + (1 - drawn) * more
+      return
+    }
+    go(0, 0)
   }
 
   /** How far the middle knuckles are from where the last frame left them, squared. */
@@ -630,6 +681,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     const letGo = other ? config.unfoldRate : config.strikeUnfoldRate
     holdSpeed(arm, arm.asked, pose, stand, dt, false)
     drawBack(arm, pose, stand, letGo, dt)
+    swingElbow(arm, pose, stand, letGo * dt)
     for (let s = 0; s < slots.length; s++) asked[s] = pose[slots[s]!]!
     const foldTo = (fold: number): void => {
       // the elbow bends first and the upper arm comes down after it: the fist goes straight back to its shoulder, it does not swing down and out
@@ -644,7 +696,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     const nextFold = (from: number, most: number, theirs: boolean): number => {
       if (from >= most) return from
       foldTo(from)
-      if (isClear(arm, other, theirs)) return from
+      if (isClear(arm, other, theirs) || (arm.swing > 0 && !other && !theirs && sunkOf(arm) <= RESTING)) return from
       let step = (most - from) / FOLD_STEPS
       let fold = from
       for (let tries = 0; tries < FOLD_STEPS; tries++) {
@@ -702,7 +754,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       return stoppedBy
     },
     reset(pose, drawn) {
-      arms.L.drawn = arms.R.drawn = arms.L.fold = arms.R.fold = arms.L.lowered = arms.R.lowered = 0
+      arms.L.drawn = arms.R.drawn = arms.L.swing = arms.R.swing = arms.L.fold = arms.R.fold = arms.L.lowered = arms.R.lowered = 0
       forget(arms.L, pose, drawn)
       forget(arms.R, pose, drawn)
     },
