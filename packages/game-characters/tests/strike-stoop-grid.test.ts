@@ -4,7 +4,8 @@ import { skeleton as pure } from '../src/index'
 
 /**
  * The stoop over the whole ground a blow is thrown at: straight, jab, hook and uppercut at the hip, the knee, the shin and the floor, in front and up to 60 degrees to either side, 0.4 to 0.7 m away. The feet
- * hold, the weight stays over them, and the fist lands or the plan says that it does not.
+ * hold, the weight stays over them, and the fist lands, or the plan (`shortBy`, `turnBy`)
+ * or the arm's own aiming says that it does not.
  */
 const BODIES = {
   short: { stature: 1.55, sex: 'female', age: 30 },
@@ -15,8 +16,13 @@ const BODIES = {
 const BLOWS = [['punch_right', 'R'], ['jab', 'L'], ['hook', 'L'], ['uppercut', 'R']] as const
 const HEIGHTS = { hip: 0.93, knee: 0.48, shin: 0.28, floor: 0.15 } as const
 const SLIP = 0.01
+/** A fist this far from its target has missed it (metres), and what counts as told: by the plan, or by the arm's aiming. */
+const MISS = 0.03
+const TOLD_SHORT = 0.005
+const TOLD_TURN = 1
+const TOLD_ARM = 0.02
 /** How far the centre of mass may be past the edge of the soles (metres): what a body in motion through a blow catches by itself. */
-const OUTSIDE = 0.05
+const OUTSIDE = 0.02
 
 describe.each(Object.keys(BODIES) as (keyof typeof BODIES)[])('the %s body', (name) => {
   const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf(BODIES[name]))
@@ -40,7 +46,7 @@ describe.each(Object.keys(BODIES) as (keyof typeof BODIES)[])('the %s body', (na
         for (const away of [0.4, 0.5, 0.6, 0.7]) {
           const tag = `${where} ${angle} deg ${away} m`
           const target = [away * Math.sin((angle * Math.PI) / 180), y, away * Math.cos((angle * Math.PI) / 180)]
-          stoop.begin({ point, contactPose, target, contactIn: 0.5, recoverIn: 0.35 })
+          const plan = stoop.begin({ point, contactPose, target, contactIn: 0.5, recoverIn: 0.35 })
           stoop.step(0.5)
           const pose = contactPose.slice()
           stoop.apply(pose, true)
@@ -49,6 +55,14 @@ describe.each(Object.keys(BODIES) as (keyof typeof BODIES)[])('the %s body', (na
           expect(pure.clampedNames(skeleton, posed), tag).toEqual([])
           pure.interaction.centreOfMass(skeleton, posed, com)
           expect(pure.interaction.outsideHull(pure.interaction.solePointsOf(skeleton, posed), com[0]!, com[2]!), `balance, ${tag}`).toBeLessThan(OUTSIDE)
+          const left = pure.createStrikeArm(skeleton, hand).aim(pose, true, target, 1, stoop.contact)
+          pure.poseSkeleton(skeleton, pose, posed)
+          const miss = apart([...posed.position.slice(j, j + 3)], target)
+          const told = plan.shortBy > TOLD_SHORT || Math.abs(plan.turnBy) > TOLD_TURN
+          if (miss > MISS) expect(told || left > TOLD_ARM, `missed by ${miss.toFixed(3)} and nobody said, ${tag}`).toBe(true)
+          // right ahead the plan itself knows (the hook and the uppercut end by the arm's own turn of the hand), and the straight blows land at every height a step inside their reach
+          if (angle === 0 && miss > MISS && (id === 'punch_right' || id === 'jab')) expect(told, `missed by ${miss.toFixed(3)}, ${tag}`).toBe(true)
+          if (angle === 0 && away >= 0.5 && away <= 0.6 && where !== 'floor' && id === 'punch_right') expect(miss, tag).toBeLessThan(MISS)
           stoop.release()
           stoop.step(5)
         }

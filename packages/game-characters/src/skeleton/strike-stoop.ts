@@ -1,8 +1,10 @@
 import { timeScaleOf } from './ground/clips'
 import { centreOfMass } from './interaction/check'
 import type { ReachPoint } from './interaction/reach'
+import { bodyShellOf, depthIn } from './interaction/shell'
 import type { Side } from './joints'
-import { createPose, createPosedSkeleton, poseJoints, poseSkeleton } from './skeleton'
+import { aimInConeOf, STRIKE_AIM_CONE, STRIKE_AIM_CONE_ACROSS, strikeTrunkTurnOf } from './strike-arm'
+import { createPose, createPosedSkeleton, multiply, poseJoints, poseSkeleton } from './skeleton'
 import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /**
@@ -27,7 +29,7 @@ const FULL_HEIGHT = 0.13
 /** How softly the stoop comes in under `START_HEIGHT` (a share of the depth). */
 const START_SOFTNESS = 0.03
 /** The pelvis at the whole depth: how far it goes down, a share of the hip height. */
-const DROP = 0.44
+const DROP = .44
 /** The trunk's lean at the whole depth, degrees, by joint: most of it at the hips, not at the waist. */
 const LEAN = { pelvis: 24, lumbar: 21, thoracic: 15 } as const
 /** What the trunk adds when the legs are as low as they go and the target is still out of reach, degrees. */
@@ -36,15 +38,21 @@ const FOLD = { pelvis: 8, lumbar: 18, thoracic: 10 } as const
 const TURN = 12
 const SIDE_BEND = 5
 /** The hips a blow turned come square to the target by this share as the body goes down (a thigh does not fold across the body), the chest keeping what it can of the turn. */
-const SQUARE = 0.7
+const SQUARE = 0.8
 /** An arm striking on the side of the foot in front goes inside that knee: the trunk leans to the other side by this at the whole depth, degrees. */
-const INSIDE = 34
+const INSIDE = 30
 /** The lean goes to the target's side at most this far from the body's front, degrees. */
 const BEARING_MAX = 60
+/** The trunk leans to the target's side by this share of the target's own angle; the arm takes the rest. */
+const LEAN_SIDE = 0.3
 /** How much of the limb's straight reach the target is brought within, so the elbow keeps a bend. */
 const REACH_SHARE = 0.94
 /** The target stays at least this far ahead of the striking shoulder, metres: an arm does not strike back under its own chest. */
 const AHEAD = 0.16
+/** A low target is struck at least this far past the ball of the foot in front, metres. */
+const PAST_FOOT = 0.15
+/** The depth of the stoop from which a target counts as low for that: from the thigh down. */
+const PAST_FOOT_DEPTH = 0.4
 /** How far the weight goes toward a target out of reach, and back from one too near, metres at a hip height of 1 m. */
 const WEIGHT_FORWARD = 0.09
 const WEIGHT_BACK = 0.1
@@ -54,12 +62,21 @@ const RANGE_SHARE = 0.97
 const KNEEL_DEPTH = 0.5
 const KNEEL_BEHIND = 0.3
 const KNEEL_TOES = 66
-/** That foot also turns on its ball to point at the target (its heel comes out from under it, as a rear foot's does in a cross), whole from this depth on. */
-const PIVOT_DEPTH = 0.6
+/** That foot also turns on its ball to point ahead (its heel comes out from under it, as a rear foot's does in a cross), whole at this depth. */
+const PIVOT_DEPTH = 1
+/** How far the foot in front turns out on its ball as the body goes down, degrees: the knee goes out over it. */
+const FOOT_OUT = 10
+/** How much that foot also points to where its hip went (by the hip's way from it, a share of the hip height), against straight ahead. */
+const FOOT_UNDER_HIP = 2
 /** From this depth on the weight is over the line between the feet, not where the blow alone had it. */
-const BALANCE_DEPTH = 0.3
-/** How much of the way to the middle of that line the weight goes: enough to stand well inside the feet, without the body sliding off to the side. */
-const ACROSS = 0.65
+const BALANCE_DEPTH = 0.15
+/** How much of the way to the middle of that line the weight goes: enough to stand inside the feet, without the body sliding off to the side (past it the leg behind has no ankle for it). */
+const ACROSS = 0.4
+/** The chest turns to a target to the side whole from this depth on. */
+const CHEST_DEPTH = 0.1
+/** How far to the side of the chest's front a target is before the chest turns to it, degrees: on the arm's own side, and across the chest, where a long arm ends sooner. */
+const CHEST_CONE = 50
+const CHEST_ACROSS = 5
 /** The knee is not folded past this, degrees (its range ends at 135). */
 const KNEE_MAX = 131
 /** The head looks at the target whole from this depth on; its pitch and yaw over the chest stop here, degrees. */
@@ -69,18 +86,31 @@ const LOOK_YAW = 50
 const NECK_SHARE = 0.64
 /** How long the body stays down past the contact, seconds. */
 const HOLD = 0.05
-/** The target moves less than this and the plan holds, metres. */
-const RETARGET = 0.01
-/** The blow keeps its plan when it is nearer than this to its contact, seconds. */
-const COMMIT = 0.05
+/** A plan this much shallower than the body is now is not a way up. */
+const SETTLED = 0.02
+/** A target that moved less than this keeps the plan (metres), and a plan holds at least this long (seconds): the arm's own aiming takes the rest, every frame. */
+const RETARGET = 0.03
+const PLAN_HOLDS = 0.05
+/** The blow keeps its plan when it is nearer than this to its contact, seconds: the body does not lunge after a target in the last moment. */
+const COMMIT = 0.12
 /** How far the weight stays behind the ball of the foot in front, metres. */
 const BALL_MARGIN = 0.05
+/** How deep a thigh presses into the belly at most, metres (soft on soft): a big belly ends the stoop before the joints do. The scale makes a depth past it a share, as the joints' are. */
+const PRESS = 0.06
+const PRESS_SCALE = 0.1
+const TORSO = { torso: true } as const
 /** How much nearer the whole fold brings the shoulder to a target on the floor, metres at a hip height of 1 m. */
 const FOLD_REACH = 0.3
-const PLAN_PASSES = 5
-const FIT_PASSES = 40
-/** What is left of the depth each time the legs do not go that deep. */
+/** The passes that settle the plan: the depth with the weight, the search for what the legs allow, and the weight alone again. */
+const PLAN_PASSES = 6
+const FIT_PASSES = 9
+const SETTLE_PASSES = 3
+/** What is left of the stoop each time the last settling of the weight took the legs past their range. */
 const EASE_OFF = 0.97
+/** The legs are planned to this share of their range short of its end, so the last settling of the weight does not go past it. */
+const FIT_MARGIN = 0.01
+/** The depth is asked for whole when the target is this far under the shoulder (metres), and less nearer to its height: going down brings nothing there. */
+const UNDER = 0.25
 
 /** The seconds a body takes to go down to `depth` and to come up from it without hurry: about half a second for the whole depth; an older body takes longer (`timeScaleOf`). */
 export const stoopSecondsOf = (skeleton: Skeleton, depth: number): { readonly down: number; readonly up: number } => {
@@ -109,10 +139,20 @@ export type StoopRequest = {
 export type StoopPlan = {
   /** How deep the body goes, 0 to 1. */
   readonly depth: number
-  /** The seconds the way down asks for: a blow whose contact comes sooner looks hurried, and the caller may hold its start by the difference. */
+  /**
+   * The seconds the way from where the body is now to there asks for: a blow whose contact comes sooner looks hurried, and the caller may hold its start by the difference. A body that has to come up (a high
+   * blow right after a low one) takes them whatever the blow's own time is, and is still a little down at the contact (`contact` and `shortBy` say where).
+   */
   readonly down: number
   /** How far the target stays out of the limb's reach with the body down, metres: 0 within reach; the step to take before the blow. */
   readonly shortBy: number
+  /** How far the body has to step back before the blow, metres: a low target nearer than the foot in front is struck through the body's own leg. 0 past that foot, for a high target, and for a leg. */
+  readonly nearBy: number
+  /**
+   * How far the body has to turn before the blow, degrees, left positive: what the target lies past the side the arm goes to with the trunk turned all it can (`createStrikeArm` stops at that edge, and the
+   * fist misses by the rest). 0 inside it, and for a leg.
+   */
+  readonly turnBy: number
   /** Whether the legs had the range for all the stoop the target asks; false: the body stays shallower, as low as the feet allow (a target well to the side: turn the body to it first). */
   readonly fits: boolean
 }
@@ -139,15 +179,6 @@ export type StrikeStoop = {
 
 // ---- quaternions in flat arrays (x, y, z, w), nothing allocated -----------------------------------------------------------------------------------------------------------------
 
-/** out[o..] = a[i..] * b[j..]; `out` may be one of them. */
-const mul = (out: Float64Array, o: number, a: Float64Array, i: number, b: Float64Array, j: number): void => {
-  const ax = a[i]!, ay = a[i + 1]!, az = a[i + 2]!, aw = a[i + 3]!
-  const bx = b[j]!, by = b[j + 1]!, bz = b[j + 2]!, bw = b[j + 3]!
-  out[o] = aw * bx + ax * bw + ay * bz - az * by
-  out[o + 1] = aw * by - ax * bz + ay * bw + az * bx
-  out[o + 2] = aw * bz + ax * by - ay * bx + az * bw
-  out[o + 3] = aw * bw - ax * bx - ay * by - az * bz
-}
 /** out[o..] = conj(a[i..]) * b[j..]. */
 const mulInverse = (out: Float64Array, o: number, a: Float64Array, i: number, b: Float64Array, j: number): void => {
   const ax = -a[i]!, ay = -a[i + 1]!, az = -a[i + 2]!, aw = a[i + 3]!
@@ -157,7 +188,7 @@ const mulInverse = (out: Float64Array, o: number, a: Float64Array, i: number, b:
   out[o + 2] = aw * bz + ax * by - ay * bx + az * bw
   out[o + 3] = aw * bw - ax * bx - ay * by - az * bz
 }
-/** out[o..] = the vector v[k..] turned by q[i..]. */
+/** out[o..] = the vector v[k..] turned by q[i..] (the skeleton's `rotateAdd` takes the vector as numbers, which are boxed every call). */
 const turn = (out: Float64Array, o: number, q: Float64Array, i: number, v: Float64Array, k: number): void => {
   const qx = q[i]!, qy = q[i + 1]!, qz = q[i + 2]!, qw = q[i + 3]!
   const x = v[k]!, y = v[k + 1]!, z = v[k + 2]!
@@ -215,7 +246,7 @@ const frameTurn = (out: Float64Array, a: Float64Array, b: Float64Array): void =>
 // ---- the legs ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 /** The fields of what a leg laid on its foot found. */
-const KNEE = 0, SWING_A = 1, SWING_B = 2, CONE = 3, TWIST = 4, FOLDS = 5
+const KNEE = 0, SWING_A = 1, SWING_B = 2, CONE = 3, TWIST = 4, PAST = 5
 /** What a leg is laid with: the foot's turn on its ball, its heel's lift, the knee's swing about the line from the hip to the ankle (radians), and the least lift asked. In an array: a number passed to a call is boxed. */
 const PIVOT = 0, HEEL = 1, SWIVEL = 2, RAISE = 3
 /** The heel's lift is found to this share of the ankle's range, and the foot's turn on the shank to this many radians. */
@@ -243,7 +274,7 @@ const createPlantedLegs = (skeleton: Skeleton) => {
   const bend = new Float64Array(4)
   const local = new Float64Array(4)
   const X = Float64Array.of(1, 0, 0)
-  /** What the last `lay` found: the knee's bend (radians), the ankle's two angles (degrees), the share of its cone they take, the foot's turn left on the shank (radians), 1 for a knee that would fold too far. */
+  /** What the last `lay` found: the knee's bend (radians), the ankle's two angles (degrees), the share of its cone they take, the foot's turn left on the shank (radians), by which share the knee is past its range or the foot past the leg's length. */
   const found = new Float64Array(6)
   const ask = new Float64Array(4)
 
@@ -266,10 +297,10 @@ const createPlantedLegs = (skeleton: Skeleton) => {
     const pivot = ask[PIVOT]!, heel = ask[HEEL]!, swivel = ask[SWIVEL]!
     pitch[0] = Math.sin(heel / 2)
     pitch[3] = Math.cos(heel / 2)
-    mul(foot, 0, base.orientation, leg.ankle * 4, pitch, 0)
+    multiply(foot, base.orientation, leg.ankle * 4, pitch, 0, 0)
     yaw[1] = Math.sin(pivot / 2)
     yaw[3] = Math.cos(pivot / 2)
-    mul(foot, 0, yaw, 0, foot, 0)
+    multiply(foot, yaw, 0, foot, 0, 0)
     turn(ankleAt, 0, foot, 0, offset, leg.toes * 3)
     const h = leg.hip * 3, u = leg.knee * 3, w = leg.ankle * 3
     for (let k = 0; k < 3; k++) world[k] = base.position[leg.toes * 3 + k]! - ankleAt[k]! - now.position[h + k]!
@@ -279,8 +310,8 @@ const createPlantedLegs = (skeleton: Skeleton) => {
     const cos = (d2 - (ux * ux + uy * uy + uz * uz) - (wx * wx + wy * wy + wz * wz) - 2 * ux * wx) / (2 * Math.sqrt((uy * uy + uz * uz) * (wy * wy + wz * wz)))
     const lead = Math.atan2(uz, uy) - Math.atan2(wz, wy)
     found[KNEE] = Math.acos(Math.max(-1, Math.min(1, cos))) + lead
-    found[FOLDS] = found[KNEE]! > KNEE_MAX * DEG ? 1 : 0
-    if (found[FOLDS] === 1) found[KNEE] = KNEE_MAX * DEG
+    found[PAST] = Math.max(found[KNEE]! / (KNEE_MAX * DEG) - 1, cos - 1)
+    if (found[KNEE]! > KNEE_MAX * DEG) found[KNEE] = KNEE_MAX * DEG
     const c = Math.cos(found[KNEE]!), s = Math.sin(found[KNEE]!)
     own[0] = ux + wx
     own[1] = uy + wy * c - wz * s
@@ -303,7 +334,7 @@ const createPlantedLegs = (skeleton: Skeleton) => {
     bend[1] = 0
     bend[2] = 0
     bend[3] = Math.cos(found[KNEE]! / 2)
-    mul(shank, 0, thigh, 0, bend, 0)
+    multiply(shank, thigh, 0, bend, 0, 0)
     mulInverse(local, 0, shank, 0, foot, 0)
     if (local[3]! < 0) for (let k = 0; k < 4; k++) local[k] = -local[k]!
     found[TWIST] = 2 * Math.atan2(local[1]!, local[3]!)
@@ -389,10 +420,10 @@ const createPlantedLegs = (skeleton: Skeleton) => {
 
   /**
    * Writes both legs of `pose` for the pelvis and the hips posed in `now`, each heel at least `raise` radians up and each foot turned `pivot` radians on its ball. Answers
-   * whether every joint had the range for it.
+   * by which share the joint worst off is past its range (0 or less: every joint had the range for it).
    */
-  return (pose: Float64Array, base: PosedSkeleton, now: PosedSkeleton, raise: Float64Array, pivot: Float64Array): boolean => {
-    let fits = true
+  return (pose: Float64Array, base: PosedSkeleton, now: PosedSkeleton, raise: Float64Array, pivot: Float64Array): number => {
+    let over = -1
     for (let side = 0; side < 2; side++) {
       const leg = legs[side]!
       const ankleSlot = slot[leg.ankle]!
@@ -400,7 +431,7 @@ const createPlantedLegs = (skeleton: Skeleton) => {
       ask[PIVOT] = pivot[side]!
       ask[RAISE] = raise[side]!
       plant(leg, base, now)
-      if (found[FOLDS] === 1 || found[CONE]! > 1) fits = false
+      over = Math.max(over, found[PAST]!, found[CONE]! - 1)
       pose[ankleSlot] = found[SWING_A]!
       pose[ankleSlot + 1] = found[SWING_B]!
       pose[toesSlot] = base.angles[toesSlot]! + ask[HEEL]! / DEG
@@ -414,7 +445,7 @@ const createPlantedLegs = (skeleton: Skeleton) => {
       bend[1] = -Math.sin(wrapped / 2)
       bend[2] = 0
       bend[3] = Math.cos(wrapped / 2)
-      mul(local, 0, local, 0, bend, 0)
+      multiply(local, local, 0, bend, 0, 0)
       if (local[3]! < 0) for (let k = 0; k < 4; k++) local[k] = -local[k]!
       swingAngles(leg.hip)
       const hipSlot = slot[leg.hip]!
@@ -422,17 +453,18 @@ const createPlantedLegs = (skeleton: Skeleton) => {
       pose[hipSlot] = found[SWING_A]!
       pose[hipSlot + 1] = found[SWING_B]!
       pose[hipSlot + 2] = turned
-      if (coneOf(leg.hip, found, SWING_A) > 1 || turned > max[leg.hip * 3 + 2]! || turned < min[leg.hip * 3 + 2]!) fits = false
+      over = Math.max(over, coneOf(leg.hip, found, SWING_A) - 1, turned / (turned >= 0 ? max[leg.hip * 3 + 2]! : min[leg.hip * 3 + 2]!) - 1)
     }
-    return fits
+    return over
   }
 }
 
 // ---- the body ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-/** What moves smoothly from one blow to the next: the depth, the pelvis' way over the floor (x, z), the turn, the trunk's own share, the side the lean goes to, and the point looked at. */
-const DEPTH = 0, SHIFT_X = 1, SHIFT_Z = 2, TURNED = 3, FOLDED = 4, BEARING = 5, LOOK = 6
-const CHANNELS = 9
+/** What moves smoothly from one blow to the next: the depth, the pelvis' way over the floor (x, z), the turn, the trunk's own share, the chest's turn to a target well to the side (degrees), the side the lean goes to, and the point looked
+ * at. */
+const DEPTH = 0, SHIFT_X = 1, SHIFT_Z = 2, TURNED = 3, FOLDED = 4, CHEST = 5, BEARING = 6, LOOK = 7
+const CHANNELS = 10
 
 /** The stoop of one body, whatever it strikes with. Made once per body. */
 export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
@@ -441,6 +473,11 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
   const [pelvis, lumbar, thoracic, neck, head] = [joint('pelvis'), joint('lumbar'), joint('thoracic'), joint('neck'), joint('head')]
   const hips = Int32Array.of(pelvis, joint('hipL'), joint('hipR'))
   const feet = Int32Array.of(joint('toesL'), joint('toesR'))
+  const knees = Int32Array.of(joint('kneeL'), joint('kneeR'))
+  const shell = bodyShellOf(skeleton)
+  const { proximal, distal } = measures.sections.thigh
+  const thighTop = Math.min(proximal.breadth, proximal.depth) / 2
+  const thighEnd = Math.min(distal.breadth, distal.depth) / 2
   const heels = Int32Array.of(joint('ankleL'), joint('ankleR'))
   const raise = new Float64Array(2)
   const pivot = new Float64Array(2)
@@ -455,6 +492,7 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
   const contact = new Float64Array(3)
   const target = new Float64Array(3)
   const planned = new Float64Array(3)
+  const held = new Float64Array(3)
   const com = new Float64Array(3)
   const weight = new Float64Array(2)
   const comBefore = new Float64Array(3)
@@ -470,6 +508,9 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
   const fromPush = new Float64Array(CHANNELS)
   let elapsed = 0
   let span = 0
+  /** The seconds left to the contact, and since the last plan. */
+  let contactIn = 0
+  let planAge = 0
   let phase: 'rest' | 'down' | 'held' | 'up' = 'rest'
   let recoverIn = 0
   let limb = -1
@@ -478,6 +519,10 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
   let reach = 0
   let beyond = 0
   let shortBy = 0
+  let nearBy = 0
+  let turnBy = 0
+  /** The turn the chest could give of what the last `lay` asked, degrees. */
+  let chest = 0
   let fitted = true
 
   /** Adds a swing (`a`, `b`) to the two swing angles of joint `j` in `pose`, kept inside its cone. */
@@ -492,15 +537,18 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
     pose[s] = na * fit
     pose[s + 1] = nb * fit
   }
-  const twist = (pose: Float64Array, j: number, by: number): void => {
+  /** Adds a twist to joint `j`, inside its range; answers what it could. */
+  const twist = (pose: Float64Array, j: number, by: number): number => {
     const s = slot[j]! + 2
     const lo = Math.min(pose[s]!, min[j * 3 + 2]! * RANGE_SHARE)
     const hi = Math.max(pose[s]!, max[j * 3 + 2]! * RANGE_SHARE)
-    pose[s] = Math.max(lo, Math.min(hi, pose[s]! + by))
+    const before = pose[s]!
+    pose[s] = Math.max(lo, Math.min(hi, before + by))
+    return pose[s]! - before
   }
 
-  /** Lays the channels `c` on `pose`; `base` holds it as it was, `now` the body after. Answers whether the legs had the range for it. */
-  const lay = (pose: Float64Array, c: Float64Array, stand: boolean): boolean => {
+  /** Lays the channels `c` on `pose`; `base` holds it as it was, `now` the body after. Answers by which share the legs are past their range. */
+  const lay = (pose: Float64Array, c: Float64Array, stand: boolean): number => {
     poseSkeleton(skeleton, pose, base, stand)
     const depth = c[DEPTH]!
     const eased = depth * (1.35 - 0.35 * depth)
@@ -523,21 +571,27 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
     turned += pose[slot[lumbar]! + 2]! * DEG
     swing(pose, thoracic, leanThoracic * Math.cos(toward - turned), leanThoracic * Math.sin(toward - turned) - SIDE_BEND * side)
     twist(pose, thoracic, square + TURN * c[TURNED]!)
+    // the upper joint first, then the lower
+    chest = twist(pose, thoracic, c[CHEST]!)
+    chest += twist(pose, lumbar, c[CHEST]! - chest)
     now.clamped.fill(0)
     poseJoints(skeleton, pose, now, hips, 0, hips.length)
-    // the feet look at the target, wherever the trunk leans
-    const facing = Math.max(-BEARING_MAX * DEG, Math.min(BEARING_MAX * DEG, Math.atan2(c[LOOK]! - base.position[pelvis * 3]!, c[LOOK + 2]! - base.position[pelvis * 3 + 2]!)))
     const kneel = smooth((depth - KNEEL_DEPTH) / (1 - KNEEL_DEPTH))
     for (let k = 0; k < 2; k++) {
       const own = feet[k]! * 3, other = feet[1 - k]! * 3
       const behind = (base.position[other]! - base.position[own]!) * Math.sin(toward) + (base.position[other + 2]! - base.position[own + 2]!) * Math.cos(toward)
       const rear = smooth(behind / (KNEEL_BEHIND * measures.hipHeight))
       const heel = heels[k]! * 3
-      const off = facing - Math.atan2(base.position[own]! - base.position[heel]!, base.position[own + 2]! - base.position[heel + 2]!)
-      pivot[k] = rear * smooth(depth / PIVOT_DEPTH) * (off - 2 * Math.PI * Math.round(off / (2 * Math.PI)))
+      // ahead, and to where its hip goes: a foot under a leg that leans across it has no ankle for it
+      const hipAt = hips[k + 1]! * 3
+      const wayX = (FOOT_UNDER_HIP * rear * (now.position[hipAt]! - base.position[own]!)) / measures.hipHeight
+      const wayZ = 1 + (FOOT_UNDER_HIP * rear * (now.position[hipAt + 2]! - base.position[own + 2]!)) / measures.hipHeight
+      const off = Math.atan2(wayX, wayZ) - Math.atan2(base.position[own]! - base.position[heel]!, base.position[own + 2]! - base.position[heel + 2]!)
+      const out = (1 - rear) * (k === 0 ? FOOT_OUT : -FOOT_OUT) * DEG
+      pivot[k] = smooth(depth / PIVOT_DEPTH) * (rear * (off - 2 * Math.PI * Math.round(off / (2 * Math.PI))) + out)
       raise[k] = kneel * rear * Math.max(0, KNEEL_TOES - base.angles[slot[feet[k]!]!]!) * DEG
     }
-    const fits = plantLegs(pose, base, now, raise, pivot)
+    const over = plantLegs(pose, base, now, raise, pivot)
     // the head: the neck and the head turned, between them, from where the pose has them to the line from the head to the target
     poseJoints(skeleton, pose, now, spine, 0, spine.length)
     poseJoints(skeleton, pose, now, headChain, 0, headChain.length)
@@ -560,15 +614,29 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
       pose[at + 1] = pose[at + 1]! * (1 - look)
       pose[at + 2] = pose[at + 2]! + look * (part * aside - pose[at + 2]!)
     }
-    return fits
+    return over
   }
 
+  /** The chest's front in `work`, as the arm's aiming reads it: the trunk's own twist, degrees. */
+  const frontOf = (): number => work[slot[lumbar]! + 2]! + work[slot[thoracic]! + 2]!
+  /** How deep the thighs press into the trunk in `now`, metres. */
+  const pressed = (): number => {
+    const p = now.position
+    let deepest = 0
+    for (let k = 0; k < 2; k++) {
+      const h = hips[k + 1]! * 3, n = knees[k]! * 3
+      for (let u = 0.5; u <= 1; u += 0.125) {
+        deepest = Math.max(deepest, depthIn(shell, now, p[h]! + u * (p[n]! - p[h]!), p[h + 1]! + u * (p[n + 1]! - p[h + 1]!), p[h + 2]! + u * (p[n + 2]! - p[h + 2]!), TORSO, thighTop + u * (thighEnd - thighTop)))
+      }
+    }
+    return deepest
+  }
   /** Lays `goal` on the blow's pose at the contact, the body whole in `now`. */
-  const tryGoal = (): boolean => {
+  const tryGoal = (): number => {
     work.set(contactPose)
-    const fits = lay(work, goal, true)
+    const over = lay(work, goal, true)
     poseSkeleton(skeleton, work, now, true)
-    return fits
+    return Math.max(over, (pressed() - PRESS) / PRESS_SCALE)
   }
   /**
    * Where the weight goes over the floor into `weight`, `bias` metres farther toward the target (`ax`, `az` its way): over the line from the ball of the foot behind to the middle of the one in front, the
@@ -609,47 +677,117 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
     const dz = target[2]! - b[pelvis * 3 + 2]!
     const far = Math.hypot(dx, dz) || 1
     const bearing = Math.max(-BEARING_MAX, Math.min(BEARING_MAX, Math.atan2(dx, dz) / DEG))
-    // a point past the hand (a blade) reaches lower by itself; a leg stoops only for what it does not reach
-    const depth = isArm ? stoopDepthOf(target[1]! + 0.7 * beyond, b[anchor + 1]!) : 0
     const side = skeleton.defs[limb]!.side === 'R' ? 1 : -1
     // how much the striking side's foot is the one in front, 0 to 1
     const inFront = smooth(((b[feet[0]! * 3]! - b[feet[1]! * 3]!) * dx + (b[feet[0]! * 3 + 2]! - b[feet[1]! * 3 + 2]!) * dz) / far * -side / (KNEEL_BEHIND * measures.hipHeight))
     centreOfMass(skeleton, base, comBefore)
+    const hip = measures.hipHeight
+    const forward = WEIGHT_FORWARD * hip
     let bias = 0
+    /** What the target still lacks, metres, with the weight as far forward as it goes. */
+    let lack = 0
+    /**
+     * Lays the goal at `depth`, the lean to the side `share` of the target's own, and takes the weight a step nearer to where it goes: over the feet where the blow has it, a little toward a target out of
+     * reach or away from one under the chest. Answers by which share the legs are past their range. Every step is continuous in the target, and so is what the passes settle on.
+     */
+    const pass = (depth: number, share: number): number => {
+      goal[DEPTH] = depth
+      goal[TURNED] = isArm ? side * depth : 0
+      const inside = side * LEAN_SIDE * bearing
+      goal[BEARING] = share * (LEAN_SIDE * bearing + (isArm ? side * inFront * depth * INSIDE * (1 - smooth(inside / INSIDE)) : 0))
+      const over = tryGoal()
+      // the chest turns to a target past the side the arm goes to, before the arm's own aiming would (it turns the trunk about the body's place, not about the pelvis the stoop moved)
+      if (isArm) goal[CHEST] = smooth(depth / CHEST_DEPTH) * strikeTrunkTurnOf(target, CHEST_CONE, frontOf() - chest, side, CHEST_ACROSS)
+      const x = target[0]! - now.position[anchor]!, y = target[1]! - now.position[anchor + 1]!, z = target[2]! - now.position[anchor + 2]!
+      const gap = Math.sqrt(x * x + y * y + z * z) - reach * REACH_SHARE
+      const under = smooth(-y / UNDER)
+      if (isArm) {
+        const wanted = Math.min(Math.max(0, bias + gap), bias + (x * dx + z * dz) / far - AHEAD)
+        lack = under * (Math.max(0, bias + gap) - forward)
+        bias = Math.max(-WEIGHT_BACK * hip, Math.min(forward, wanted))
+        weigh(dx / far, dz / far, bias, depth)
+      } else lack = under * gap
+      shortBy = Math.max(0, gap + reach * (REACH_SHARE - 1))
+      centreOfMass(skeleton, now, com)
+      const moved = isArm || depth > 0 ? 1 : 0
+      goal[SHIFT_X] = goal[SHIFT_X]! + moved * (weight[0]! - com[0]!)
+      goal[SHIFT_Z] = goal[SHIFT_Z]! + moved * (weight[1]! - com[2]!)
+      return over
+    }
+    /** The largest share of the stoop the legs go to, found between none and `depth` whole (which is `over`). */
+    const fit = (depth: number, over: number): number => {
+      let low = 0, lowOver = -0.5
+      let high = 1, highOver = over
+      for (let k = 0; k < FIT_PASSES; k++) {
+        const at = (low * highOver - high * lowOver) / (highOver - lowOver)
+        // the weight settles first: what the legs answer on the way there is not the answer at that depth
+        pass(at * depth, at)
+        const miss = pass(at * depth, at) + FIT_MARGIN
+        if (miss > 0) {
+          high = at
+          highOver = miss
+          lowOver /= 2
+        } else {
+          low = at
+          lowOver = miss
+          highOver /= 2
+        }
+      }
+      return low
+    }
     weight[0] = comBefore[0]!
     weight[1] = comBefore[2]!
-    goal[DEPTH] = depth
-    const gapOf = (): number => Math.hypot(target[0]! - now.position[anchor]!, target[1]! - now.position[anchor + 1]!, target[2]! - now.position[anchor + 2]!) - reach * REACH_SHARE
-    let gap = 0
-    for (let pass = 0; pass < PLAN_PASSES * 3; pass++) {
-      goal[TURNED] = isArm ? side * goal[DEPTH]! : 0
-      goal[BEARING] = bearing + (isArm ? INSIDE * side * inFront * goal[DEPTH]! : 0)
-      const fits = tryGoal()
-      if (goal[DEPTH] === 0) {
-        gap = gapOf()
-        if (isArm || gap <= 0) break
+    fitted = true
+    // a point past the hand (a blade) reaches lower by itself; a leg stoops only for what it does not reach
+    const least = isArm ? stoopDepthOf(target[1]! + 0.7 * beyond, b[anchor + 1]!) : 0
+    if (least === 0 && isArm) {
+      tryGoal()
+      const x = target[0]! - b[anchor]!, y = target[1]! - b[anchor + 1]!, z = target[2]! - b[anchor + 2]!
+      shortBy = Math.max(0, Math.sqrt(x * x + y * y + z * z) - reach)
+    } else {
+      // out of reach with the weight all the way forward: lower
+      let depth = least
+      let over = 0
+      for (let k = 0; k < PLAN_PASSES; k++) {
+        over = pass(depth, 1)
+        if (k > 0 && k < PLAN_PASSES - 1) depth = Math.max(least, Math.min(1, depth + lack / (DROP * hip)))
       }
-      if (!fits) goal[DEPTH] = goal[DEPTH]! * EASE_OFF
-      // the weight stays over the feet where the blow has it, a little toward a target out of reach or away from one under the chest
-      centreOfMass(skeleton, now, com)
-      gap = gapOf()
-      const ahead = ((target[0]! - now.position[anchor]!) * dx + (target[2]! - now.position[anchor + 2]!) * dz) / far
-      if (isArm) bias = Math.max(-WEIGHT_BACK * measures.hipHeight, Math.min(WEIGHT_FORWARD * measures.hipHeight, bias + (ahead < AHEAD ? ahead - AHEAD : Math.max(0, gap))))
-      if (isArm) weigh(dx / far, dz / far, bias, goal[DEPTH]!)
-      goal[SHIFT_X] = goal[SHIFT_X]! + weight[0]! - com[0]!
-      goal[SHIFT_Z] = goal[SHIFT_Z]! + weight[1]! - com[2]!
-      // still out of reach with the weight all the way forward: lower, and where the legs end, the trunk
-      if (pass < PLAN_PASSES - 1 || gap <= 0 || target[1]! >= now.position[anchor + 1]!) continue
-      if (fits && goal[DEPTH]! < 1) goal[DEPTH] = Math.min(1, goal[DEPTH]! + gap / (DROP * measures.hipHeight))
-      else if (isArm) goal[FOLDED] = Math.min(1, goal[FOLDED]! + gap / (FOLD_REACH * measures.hipHeight))
+      // no deeper than the legs go with the feet where they are, and where the legs end, the trunk
+      let share = 1
+      if (over + FIT_MARGIN > 0) share = fit(depth, over + FIT_MARGIN)
+      for (let k = 0; k < SETTLE_PASSES; k++) over = pass(share * depth, share)
+      if (isArm && lack > 0) {
+        goal[FOLDED] = Math.min(1, lack / (FOLD_REACH * hip))
+        for (let k = 0; k < SETTLE_PASSES; k++) over = pass(share * depth, share)
+        if (over + FIT_MARGIN > 0) {
+          depth *= share
+          share = fit(depth, over + FIT_MARGIN)
+          for (let k = 0; k < SETTLE_PASSES; k++) over = pass(share * depth, share)
+        }
+      }
+      // the last word is the joints'
+      for (let k = 0; k < FIT_PASSES && (over = tryGoal()) > 0; k++) for (let c = DEPTH; c < LOOK; c++) goal[c] = goal[c]! * EASE_OFF
+      fitted = share > 0.995
     }
-    // the last word is the joints': no deeper than the legs go with the feet where they are
-    fitted = tryGoal()
-    for (let pass = 0, fits = fitted; pass < FIT_PASSES && !fits; pass++) {
-      for (let k = DEPTH; k < LOOK; k++) goal[k] = goal[k]! * EASE_OFF
-      fits = tryGoal()
+    turnBy = 0
+    nearBy = 0
+    if (isArm) {
+      const front = Math.max(b[feet[0]! * 3]! * dx + b[feet[0]! * 3 + 2]! * dz, b[feet[1]! * 3]! * dx + b[feet[1]! * 3 + 2]! * dz) / far
+      nearBy = smooth((goal[DEPTH]! - PAST_FOOT_DEPTH) / 0.25) * Math.max(0, front + PAST_FOOT - (target[0]! * dx + target[2]! * dz) / far)
+      const facing = frontOf()
+      const asked = strikeTrunkTurnOf(target, STRIKE_AIM_CONE, facing, side, STRIKE_AIM_CONE_ACROSS)
+      const way = Math.sign(asked)
+      const range = way < 0 ? min : max
+      const given = Math.min(Math.abs(asked), way * (range[lumbar * 3 + 2]! + range[thoracic * 3 + 2]! - facing))
+      aimInConeOf(target, held, STRIKE_AIM_CONE, facing + way * given, side, STRIKE_AIM_CONE_ACROSS)
+      const left = Math.atan2(target[0]!, target[2]!) - Math.atan2(held[0]!, held[2]!)
+      turnBy = (left - 2 * Math.PI * Math.round(left / (2 * Math.PI))) / DEG
+      if (Math.abs(turnBy) < 1e-6) turnBy = 0
     }
-    shortBy = Math.max(0, gapOf() + reach * (REACH_SHARE - 1))
+    strikerAt()
+  }
+  /** Where the striking point is in `now`, into `contact`. */
+  const strikerAt = (): void => {
     turn(contact, 0, now.orientation, striker * 4, carried, 0)
     for (let k = 0; k < 3; k++) contact[k] = contact[k]! + now.position[striker * 3 + k]!
   }
@@ -669,6 +807,7 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
     goal[SHIFT_Z] = 0
     goal[TURNED] = 0
     goal[FOLDED] = 0
+    goal[CHEST] = 0
     setOff(Math.max(seconds, stoopSecondsOf(skeleton, value[DEPTH]!).up))
   }
   /** The channels at `elapsed`: each on the quintic from where it set off to its goal at rest (minimum jerk from rest), its place, speed and acceleration without a break. */
@@ -688,6 +827,26 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
     }
     value[DEPTH] = Math.max(0, Math.min(1, value[DEPTH]!))
   }
+  /** Sets off to the plan, there by the contact; coming up, no sooner than a body does. Answers the seconds it asks for. */
+  const goThere = (): number => {
+    const way = goal[DEPTH]! - value[DEPTH]!
+    const seconds = way < 0 ? stoopSecondsOf(skeleton, -way).up : stoopSecondsOf(skeleton, way).down
+    setOff(way < -SETTLED ? Math.max(contactIn, seconds) : contactIn)
+    planAge = 0
+    if (span <= contactIn || contactIn <= 0) return seconds
+    // the body still on its way up at the contact: the blow leaves from there
+    elapsed = contactIn
+    follow()
+    work.set(contactPose)
+    lay(work, value, true)
+    poseSkeleton(skeleton, work, now, true)
+    strikerAt()
+    const p = now.position, a = limb * 3
+    shortBy = Math.max(0, Math.hypot(target[0]! - p[a]!, target[1]! - p[a + 1]!, target[2]! - p[a + 2]!) - reach)
+    elapsed = 0
+    follow()
+    return seconds
+  }
 
   return {
     contact,
@@ -695,6 +854,7 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
       return value[DEPTH]!
     },
     begin(request) {
+      for (let k = 0; k < 3; k++) if (!Number.isFinite(request.target[k])) throw new Error(`stoop: the target is not a place (${request.target[0]}, ${request.target[1]}, ${request.target[2]})`)
       const j = skeleton.index.get(request.point.joint)
       if (j === undefined) throw new Error(`stoop: no joint ${request.point.joint}`)
       striker = j
@@ -721,19 +881,24 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
       }
       recoverIn = request.recoverIn
       phase = 'down'
-      setOff(request.contactIn)
-      return { depth: goal[DEPTH]!, down: stoopSecondsOf(skeleton, goal[DEPTH]!).down, shortBy, fits: fitted }
+      contactIn = request.contactIn
+      const down = goThere()
+      return { depth: goal[DEPTH]!, down, shortBy, nearBy, turnBy, fits: fitted }
     },
     retarget(at) {
-      if (phase !== 'down' || span - elapsed < COMMIT) return
-      if (Math.hypot(at[0]! - planned[0]!, at[1]! - planned[1]!, at[2]! - planned[2]!) < RETARGET) return
+      if (phase !== 'down' || contactIn < COMMIT || planAge < PLAN_HOLDS) return
+      // a target that is not a place (NaN) fails the comparison too
+      const moved = Math.hypot(at[0]! - planned[0]!, at[1]! - planned[1]!, at[2]! - planned[2]!)
+      if (!(moved >= RETARGET && moved < Infinity)) return
       for (let k = 0; k < 3; k++) target[k] = at[k]!
       plan()
-      setOff(span - elapsed)
+      goThere()
     },
     step(dt) {
       if (phase === 'rest') return
       elapsed += dt
+      contactIn -= dt
+      planAge += dt
       if (phase === 'held') {
         if (elapsed < HOLD) return
         const over = elapsed - HOLD
