@@ -551,7 +551,7 @@
    "id": "thumbCMC",
    "sided": true,
    "parent": "wrist",
-   "kind": "swing",
+   "kind": "swingTwist",
    "axes": [
     {
      "name": "flexion",
@@ -565,8 +565,8 @@
       "estimate": "thumb CMC flexion/extension: no opened number"
      },
      "max": {
-      "deg": 30,
-      "estimate": "thumb CMC flexion/extension: no opened number"
+      "deg": 60,
+      "cite": "S8:thumbCMC.abduction"
      }
     },
     {
@@ -583,6 +583,22 @@
      "max": {
       "deg": 60,
       "cite": "S8:thumbCMC.abduction"
+     }
+    },
+    {
+     "name": "opposition",
+     "axis": [
+      0,
+      -1,
+      0
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 60,
+      "estimate": "axial turn of the thumb across the palm: the reference pose draws it bending in the plane of the fingers, a living one bends across the palm; the joint itself turns 17 (Cooney et al. 1981), the rest is that plane"
      }
     }
    ]

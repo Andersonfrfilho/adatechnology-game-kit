@@ -10,6 +10,7 @@ import type { CrowdSolve } from '../mannequin-gpu'
 import { createPlayerMannequin } from '../runtime/player-mannequin'
 import type { THREE_NS, Three } from '../three'
 import type { MannequinAvatar } from './mannequin-avatar'
+import { PITCH_FOLLOW } from './mannequin-avatar'
 
 export type GunnerAction = 'reload' | 'reload_empty' | 'holster' | 'draw' | 'rack' | 'clear' | 'check' | 'inspect' | 'cock' | 'decock' | 'safety_on' | 'safety_off' | 'burst' | 'single_shots'
 /** The support hand round the working one, or under the grip. */
@@ -30,7 +31,7 @@ export type GunnerGun = {
     accessory(work: AccessoryWork): boolean
     /** Puts its levers at once where the rule has them. */
     lay(state: { readonly safe: boolean; readonly burst: boolean }): void
-    act(action: GunnerAction, thrown?: undefined, seconds?: number): boolean
+    act(action: GunnerAction, /** The chamber looked into or racked is empty. */ thrown?: 'nothing', seconds?: number): boolean
     setView(view: { readonly camera: THREE_NS.Camera; readonly root: THREE_NS.Object3D; readonly aim: number } | null): void
     setPitch(pitch: number): void
     /** Held by its own hand only, the other one with a gun of its own. */
@@ -91,6 +92,10 @@ const TURN_RATE = 18
 const NEAREST_TARGET = 1.5
 /** No hand takes a gun to its holster, or out of it, faster than this, seconds. */
 const QUICKEST_STOW = 0.45
+/** The frames over which a shot turns the view, and how fast the other hand then follows it (1/s). */
+const KICK_FRAMES = 12, KICK_FORGOTTEN = 3
+/** What is left of it when the body follows the view as always again, radians. */
+const KICK_LEFT = 0.004
 /** With both hands free of work for this long, the shield is taken up again, seconds. */
 const TAKES_UP_AFTER = 0.12
 const OVER_THE_VEST: ReadonlySet<string> = new Set(['chest', 'side'])
@@ -157,8 +162,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   const gunAt = new THREE.Vector3()
   const bodyInverse = new THREE.Quaternion()
   /** A hand's gun: the main one's, and with one in each hand the other's. */
-  type Hand = { readonly side: 'R' | 'L'; readonly off: boolean; gun: GunnerGun | null; rig: HeldRig | null; weapon: string; shots: number; emptied: boolean; parts: readonly GunPart[]; stowed: { on: boolean; seconds: number } | null }
-  const handOf = (at: 'R' | 'L', off: boolean): Hand => ({ side: at, off, gun: null, rig: null, weapon: '', shots: 0, emptied: false, parts: [], stowed: null })
+  type Hand = { readonly side: 'R' | 'L'; readonly off: boolean; gun: GunnerGun | null; rig: HeldRig | null; weapon: string; shots: number; emptied: boolean; parts: readonly GunPart[]; stowed: { on: boolean; seconds: number } | null; /** Where it points, and what it keeps of where it pointed when the other gun kicked the view. */ readonly level: { pitch: number; kept: number; frames: number } }
+  const handOf = (at: 'R' | 'L', off: boolean): Hand => ({ side: at, off, gun: null, rig: null, weapon: '', shots: 0, emptied: false, parts: [], stowed: null, level: { pitch: 0, kept: 0, frames: 0 } })
   const main = handOf(side, false), second = handOf(other, true)
   const both = [main, second] as const
   let raised = false
@@ -191,6 +196,12 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     options.onBlow({ from: blowAt.copy(root.position).addScaledVector(shieldAt, 0.03), direction: shieldAt, energy })
   }
   const heading = { yaw: 0, pitch: 0, free: false }
+  /** The kick of one gun of a pair turns the view, not the hand that holds the other. */
+  const steadied = ({ level }: Hand, asked: number): number => {
+    if (level.frames > 0) level.kept += level.pitch - asked
+    level.pitch = asked
+    return asked + level.kept
+  }
   let turned = false
   const put = (hand: Hand): void => {
     guns.show(null, hand.off)
@@ -258,7 +269,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
           view.aim = second.gun ? 0 : guns.aim()
         }
         for (const hand of holding) {
-          hand.gun!.tool.setPitch(turned && cameraMode === 'third' ? heading.pitch : pitch)
+          hand.gun!.tool.setPitch(steadied(hand, turned && cameraMode === 'third' ? heading.pitch : pitch))
           hand.gun!.tool.setView(cameraMode === 'first' ? view : null)
           hand.rig!.apply(pose, posed, motion, share)
         }
@@ -310,7 +321,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       const hand = off ? second : main
       // the other gun is in its holster: its hand is free for this one's magazine
       if (hand.gun && !shield && action.startsWith('reload')) hand.gun.tool.alone = false
-      if (hand.gun?.tool.act(action, undefined, seconds)) return true
+      if (hand.gun?.tool.act(action, hand.emptied && (action === 'check' || action === 'rack') ? 'nothing' : undefined, seconds)) return true
       // it takes the hand that holds the shield: once that is on its sling
       if (!hand.gun || !shield || shield.made.tool.hung || hand.gun.tool.action || hand.gun.tool.holstered) return false
       waits = { action, seconds }
@@ -321,6 +332,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       const hand = off ? second : main
       hand.shots += rounds
       hand.emptied = last
+      ;(off ? main : second).level.frames = KICK_FRAMES
     },
     stow(on, seconds, off = false) {
       const hand = off ? second : main
@@ -367,8 +379,12 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
         heading.pitch += (wantPitch - heading.pitch) * share
       }
       turned = Boolean(at)
+      const isKicked = second.gun !== null && cameraMode === 'third' && both.some(({ level }) => level.frames > 0 || Math.abs(level.kept) > KICK_LEFT)
+      avatar.pitchFollow = isKicked ? KICK_FORGOTTEN : PITCH_FOLLOW
       for (const hand of both) {
-        const { gun, stowed } = hand
+        const { gun, stowed, level } = hand
+        level.frames = Math.max(0, level.frames - 1)
+        level.kept *= Math.exp(-KICK_FORGOTTEN * dt)
         if (!gun) continue
         // a gun told to go or to come back while its hand is still busy goes as soon as it is free
         if (stowed && gun.tool.action === null) {

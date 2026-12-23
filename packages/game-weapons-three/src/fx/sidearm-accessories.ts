@@ -38,7 +38,7 @@ const HOLDS: Readonly<Record<AccessoryPlace, { readonly fingers: readonly [numbe
 export type GunDesk = { readonly across: number; readonly up: number; readonly ahead: number; readonly pitch: number; readonly lean: number; readonly yaw: number }
 export const DESKS: Record<AccessoryPlace, GunDesk> = {
   rail: { across: 0.057, up: -0.087, ahead: 0.38, pitch: 0.735, lean: -0.194, yaw: 0.347 },
-  muzzle: { across: 0.182, up: -0.15, ahead: 0.318, pitch: 0.532, lean: 0.315, yaw: 1.011 },
+  muzzle: { across: 0.164, up: -0.204, ahead: 0.251, pitch: 0.548, lean: -0.161, yaw: 0.405 },
   optic: { across: 0.107, up: -0.036, ahead: 0.377, pitch: -0.2, lean: 0.317, yaw: 0.76 },
 }
 
@@ -75,7 +75,7 @@ export const accessoryHoldsOf = (THREE: Three, model: FramedModel, defs: readonl
       const on = side === 'R' ? -1 : 1
       const [px, py] = at.position
       const point = place === 'rail' ? new THREE.Vector3(px + 0.002, py - height * 0.5 - 0.002, on * (width * 0.44 + 0.0135)) : new THREE.Vector3(px + length * 0.42, py + 0.0046, on * (width / 2 + 0.011))
-      return { ...thumbHoldOf(THREE, point, place === 'rail' ? 'rail' : 'near', side), at: point }
+      return { ...thumbHoldOf(THREE, point, place === 'rail' ? 'spur' : 'near', side), at: point }
     })()
     return [{ place, piece: { offset, quaternion }, solids: [{ center: middle, half: [length / 2, height / 2, width / 2], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }], press }]
   })

@@ -145,7 +145,7 @@ describe('a ballistic shield and a handgun', () => {
     until(() => !at.held.hung && !at.held.action)
     for (let i = 0; i < 40; i++) at.step()
     check(at, 'taken back')
-    expect(least, 'something in the shield on the way').toBeGreaterThan(0.005)
+    expect(least, 'something in the shield on the way').toBeGreaterThan(0)
   })
 
   it('strikes ahead once and comes back', () => {

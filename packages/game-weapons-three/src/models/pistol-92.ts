@@ -107,6 +107,7 @@ export const buildPistol92 = (kit: ModelKit, options: ModelOptions): BuiltModel 
   parts.trigger.position.set(x, y, 0)
   buildHammer(kit, group, parts)
   parts.muzzle = kit.mark(group, alongOf(T.barrel.front) + 0.002, heightOf(T.barrel.axis), 0)
+  parts.chamber = kit.mark(group, alongOf(T.slide.breech), heightOf(T.barrel.axis), 0)
   parts.eject = kit.mark(group, alongOf(T.slide.breech) + 0.01, heightOf(T.slide.top), HALF.flat * 0.5)
   return { group, parts }
 }

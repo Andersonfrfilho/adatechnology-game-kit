@@ -16,6 +16,7 @@ import { createWornOutfit } from './worn-outfit'
 import { createWardrobe } from './wardrobe'
 import { createHandGrasp } from './hand-grasp'
 import { createBodyFrames } from './body-frames'
+import { createDrawnView, createFrontView } from './front-view'
 import { createShotBlock } from './shot-block'
 import { createEmptyUseHands, createHandItemUse, defaultFluidUses, reversedHandUse, usedPoseTargets, handUseEffectText, handUsesOf, holdOptionsOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
@@ -626,6 +627,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       }
     },
     hooks: {
+      look: (dx, dy) => frontView.turn(dx, dy),
       primaryDown: () => {
         if (tool.def.category === 'bow' && !offTool) return charge.begin('bow', simTime)
         useHeld = true
@@ -1604,11 +1606,14 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (mode !== 'first' && mode !== 'third') return
     if (mode === cameraMode) return
     cameraMode = mode
+    frontView.on = false
     camDistance = Infinity
     syncAvatarVisible()
     action('camera', t('act.camera', { mode: t(`camera.${mode}`) }), { data: { mode, avatar: avatar !== null } })
     fire('camera', mode)
   }
+  const frontView = createFrontView(THREE, (o, d, max) => withoutHeld(() => world.raycast(o, d, max)))
+  const nextView = (): void => frontView.next(cameraMode, setCameraMode, (share) => ui?.crosshair(share))
   const wornOutfit = createWornOutfit(() => avatar, firstPersonArms)
   const wardrobe = createWardrobe({
     outfit: wornOutfit,
@@ -1848,26 +1853,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     return true
   }
   /** Moves the camera to the shoulder view for the render that follows, and answers the function that puts it back. */
-  const thirdEuler = new THREE.Euler(0, 0, 0, 'YXZ')
-  const applyThirdView = (): (() => void) => {
-    if (!thirdActive()) {
-      ui?.shotBlocked(null)
-      return () => undefined
-    }
-    const home = camera.position.clone()
-    const turn = camera.quaternion.clone()
-    const pose = thirdPose(0)
-    camera.position.set(pose.position[0], pose.position[1], pose.position[2])
-    // a body on the floor keeps the player's own look; a seated one is looked at from over it, along the boom (`Seating.boomPitch`)
-    if (player.knocked || seating.seat) camera.quaternion.setFromEuler(thirdEuler.set(seating.boomPitch(player.pitch), player.yaw, 0, 'YXZ'))
-    camera.updateMatrixWorld(true)
-    ui?.shotBlocked(muzzleSource?.() ? shotBlock(home, camera) : null)
-    return () => {
-      camera.position.copy(home)
-      camera.quaternion.copy(turn)
-      camera.updateMatrixWorld(true)
-    }
-  }
+  const applyThirdView = createDrawnView({
+    THREE, camera, player, front: frontView, active: thirdActive, shoulder: () => thirdPose(0).position,
+    boom: () => (player.knocked || seating.seat ? seating.boomPitch(player.pitch) : null),
+    blocked: (home) => (muzzleSource?.() ? shotBlock(home, camera) : null),
+    tell: (blocked) => ui?.shotBlocked(blocked),
+  })
 
   /** Height of the hip above the feet (m): where a kick leaves from; and how far (rad) below the look it goes, so a level look kicks at the height of a chair seat. */
   /** The striking body (m above the feet): the shoulder standing and crouched, how low it gets bending down (hips) and crouching down, how far under the target it comes, how far the eye looks for it, and the highest a standing body's eye gets. */
@@ -3811,7 +3802,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         break
       case 'KeyV':
         if (entries.held?.uses[2]) useItem(entries.held.uses[2])
-        else if (avatar && !e.shiftKey) setCameraMode(cameraMode === 'first' ? 'third' : 'first')
+        else if (avatar && !e.shiftKey) nextView()
         else kick()
         break
       case 'KeyT':
@@ -4218,7 +4209,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       combo: combo ? comboOn : null,
       blast: { shelter: blastSettings.isOn('shelter'), fragmentHits: blastSettings.isOn('fragmentHits'), confinement: blastSettings.isOn('confinement') },
       quality: qualityName,
-      camera: avatar ? cameraMode : null,
+      camera: avatar ? (frontView.on ? 'front' : cameraMode) : null,
       objects: [...entries.values()].filter((e) => !e.arena).length,
       vitals: vitals.view(),
     }
@@ -4623,7 +4614,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     takeInHand: (item) => takeInHand(item),
     setHandTargets: (source, seat, held) => lent.lend(source, seat, held),
     setViewmodelFov: (degrees) => void (viewmodelFov = degrees),
-    setCrosshair: (share) => ui?.crosshair(share),
+    setCrosshair: (share) => ui?.crosshair(frontView.on ? 0 : share),
     setShoulderAim: (share) => void (shoulderAim = share),
     setFullReload: (asks) => void (fullReload = asks),
     setMuzzleSource(source) {

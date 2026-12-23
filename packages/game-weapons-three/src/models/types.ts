@@ -143,6 +143,8 @@ export interface ModelParts {
   slide?: THREE_NS.Object3D
   /** A pistol's barrel, fixed to the frame inside the slide. */
   barrel?: THREE_NS.Object3D
+  /** The rear of a pistol's chamber on the bore's line, where the base of its round stands with the slide home. */
+  chamber?: THREE_NS.Object3D
   /** The top of the chamber seen in the closed ejection port: gone while the slide is back. */
   hood?: THREE_NS.Object3D
   bolt?: THREE_NS.Object3D

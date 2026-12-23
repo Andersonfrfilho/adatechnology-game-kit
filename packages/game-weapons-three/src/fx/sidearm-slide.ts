@@ -22,14 +22,18 @@ export interface RackTimes { readonly on: number; readonly held: number; readonl
 export const RACKS = {
   rack: { on: 0.42, held: 0.52, back: 0.72, let: 0.82, home: 0.86, end: 1.3 },
   clear: { on: 0.8, held: 0.9, back: 1.08, let: 1.16, home: 1.2, end: 1.65 },
-  check: { on: 0.42, held: 0.54, back: 0.78, let: 1.5, home: 1.54, end: 2 },
+  check: { on: 0.42, held: 0.54, back: 0.78, let: 1.8, home: 1.84, end: 2.3 },
 } as const satisfies Record<string, RackTimes>
 /** The tap under the magazine before the rack of a `clear`: the palm under it, on it. */
 export const TAP = { under: 0.26, hit: 0.36, off: 0.44, below: 0.06 } as const
-/** Where the hand goes as it lets the slide go: on back and up, off its end, before it turns round the gun to the grip (metres), and how long that takes, seconds. */
-export const LET_GO = { back: 0.045, up: 0.015, seconds: 0.1 } as const
-/** How far a chamber is opened to look into it, metres. */
-const CHECK_OPEN = 0.011
+/** Where the hand goes as it lets the slide go: on back and up, off its end, before it turns round the gun to the grip (metres; `checked`: from beside it, near the chest, it goes out to its side and hardly back), and how long that takes, seconds. */
+export const LET_GO = { back: 0.045, checked: 0.01, up: 0.025, seconds: 0.1 } as const
+/** How far a chamber is opened to look into it, metres: the case stands that far out of it, on the extractor. */
+export const CHECK_OPEN = 0.018
+/** How the gun is held to look into its chamber: up before the face and turned over to the support side, the port under the eye. */
+export const CHECK_DESK = { across: 0.161, up: -0.005, ahead: 0.359, pitch: 0.559, lean: -0.938, yaw: -0.168 } as const
+/** The same with the slide standing open after the last shot: its port lies further back, so the gun is held further out and higher. */
+export const CHECK_OPEN_DESK = { ...CHECK_DESK, up: 0.085, ahead: 0.42 } as const
 /** The turns of an `inspect`: when, and how the gun is pitched up and leaned over (positive: its working side up), radians. */
 const INSPECT = [
   { at: 0, pitch: 0.5, lean: 0.5 },
@@ -69,6 +73,8 @@ export const inspectTilt = (time: number, into: { pitch: number; lean: number })
 export interface ThrownRound {
   /** Leaves the port of the gun standing at `position`, `quaternion` (root space). */
   leave(what: Thrown, position: THREE_NS.Vector3, quaternion: THREE_NS.Quaternion): void
+  /** The round in the chamber, as far out of it as the slide is `open` (metres back from home): seen in the port. */
+  seat(open: number): void
   /** Moves it on; the speed it comes down with on the frame it lands, else 0. */
   update(dt: number): number
   /** Lays it on its way, in the frame of the gun it was a child of. */
@@ -87,6 +93,7 @@ export const createThrownRound = (THREE: Three, model: WeaponModel, cartridge: {
   if (model.parts.eject) model.root.worldToLocal(model.parts.eject.getWorldPosition(port))
   const direction = ejectDirection(THREE, 'right')
   const position = new THREE.Vector3(), velocity = new THREE.Vector3(), quaternion = new THREE.Quaternion(), turn = new THREE.Quaternion(), axis = new THREE.Vector3(0.4, 0.3, 1).normalize(), along = new THREE.Vector3(), forward = new THREE.Vector3(1, 0, 0)
+  const chamber = model.parts.chamber ? model.root.worldToLocal(model.parts.chamber.getWorldPosition(new THREE.Vector3())) : null
   let flying: 'round' | 'casing' | null = null
   let still = false
   return {
@@ -98,6 +105,12 @@ export const createThrownRound = (THREE: Three, model: WeaponModel, cartridge: {
       position.copy(port).applyQuaternion(facing).add(at)
       quaternion.copy(facing)
       velocity.copy(direction).applyQuaternion(facing).multiplyScalar(THROW.speed)
+    },
+    seat(open) {
+      if (!chamber || flying) return
+      drawn.round.group.visible = open > 0.001
+      drawn.round.group.position.copy(chamber).x -= open
+      drawn.round.group.quaternion.identity()
     },
     update(dt) {
       if (!flying || still) return 0

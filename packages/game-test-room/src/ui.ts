@@ -82,7 +82,7 @@ export interface HudState {
   quality: string
   objects: number
   /** The view when the room has a body (`null`: no body, no shortcut). */
-  camera: 'first' | 'third' | null
+  camera: 'first' | 'third' | 'front' | null
   /** The body's health, hunger and thirst (game-player `PlayerHudView`), drawn at the bottom left; absent, no box. */
   vitals?: PlayerHudView
 }

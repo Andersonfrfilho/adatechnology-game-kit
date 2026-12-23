@@ -51,6 +51,9 @@ const SEED_ABOVE_ROUND = 0.004
 /** A target the descent keeps stopping far from gets its other postures tried once in this many solves (a target out of reach costs the most, and nothing changes from frame to frame). */
 const SEED_EVERY = 8
 const SEED_EVERY_STEADY = 3
+/** A steady arm whose hand is on its place but turned wrong by more than this, radians, tries again how it first held what it holds, once in this many solves: a limit met on the way leaves it there though the arm has the turn. */
+const TURNED_WRONG = 0.045
+const FIRST_EVERY = 4
 /**
  * Postures the arm tries from when a descent from where it was stopped short (a limit, a fold of the elbow): a grid of the shoulder's raise, the swing across, the elbow's bend and the
  * forearm's turn, nearest to a natural reach first.
@@ -160,6 +163,8 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   const previous = new Float64Array(N)
   /** How far each angle given out moved in the last solve. */
   const speed = new Float64Array(N)
+  /** How far each angle went in the whole of it. */
+  const moved = new Float64Array(N)
   let crossing = false
   const delta = new Float64Array(M)
   const reach: ArmReach = { positionError: 0, angleError: 0, iterations: 0 }
@@ -171,6 +176,8 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   let turnWeight = ORIENTATION_WEIGHT
   let nextSeed = 0
   let stuck = 0
+  /** Solves in a row that left the hand on its place and turned wrong. */
+  let twisted = 0
   /** The arm got where it is round the ends of its ranges, and is kept there the same way. */
   let round = false
   /** The next stuck solve starts from `ACROSS`, or from `first`: by turns. */
@@ -301,6 +308,8 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   const measureDistance = (): void => {
     measured[0] = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) + Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) + crash[0]!
   }
+  /** The error with the hand's place before its turn, as a descent round the ends weighs it. */
+  const placeFirst = (): number => Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) + (Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight) * YIELDING_TURN_WEIGHT + crash[0]!
   const changeCost = (): number => {
     if (!warm || !steady) return 0
     let sum = 0
@@ -455,6 +464,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
     side,
     reset() {
       warm = false
+      twisted = 0
       round = false
       crossing = false
     },
@@ -488,8 +498,23 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
         measureDistance()
         const margin = cold || !steady ? 0 : POSTURE_GAIN
         let nearest = measured[0]! - margin
+        // going round the ends it may stop dead for a solve: it goes on the way it was going, and if that is no better the plain way keeps the hand on its place, the turn left to the next
+        for (let way = 0; way < 2 && round && !cold; way++) {
+          const placed = placeFirst()
+          best.set(theta)
+          for (let k = 0; k < N; k++) theta[k] = previous[k]! + (way ? 0 : moved[k]!)
+          iterations += descend(!way)
+          if (placeFirst() < placed) {
+            measureDistance()
+            nearest = measured[0]! - margin
+            best.set(theta)
+            break
+          }
+          theta.set(best)
+          measure(theta, base)
+        }
         // from where it stopped, round the ends it stopped against
-        if (steady) {
+        if (steady && !reached()) {
           iterations += descend(true)
           measureDistance()
           if (measured[0]! < nearest) {
@@ -515,7 +540,24 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
         }
         for (let k = 0; k < N; k++) if (warm && steady && Math.abs(best[k]! - previous[k]!) > CROSSING_STEP) crossing = true
         theta.set(best)
+        measure(theta, base)
         across = !across
+      }
+      twisted = steady && !cold && stuck === 0 && !crossing && Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight > TURNED_WRONG ? twisted + 1 : 0
+      if (twisted > 0 && twisted % FIRST_EVERY === 0) {
+        best.set(theta)
+        measureDistance()
+        const nearest = measured[0]! - POSTURE_GAIN / 4
+        theta.set(first)
+        iterations += descend(obstacles.length > 0)
+        measureDistance()
+        if (measured[0]! < nearest) {
+          for (let k = 0; k < N; k++) if (Math.abs(theta[k]! - previous[k]!) > CROSSING_STEP) crossing = true
+          round = obstacles.length > 0
+        } else {
+          theta.set(best)
+          measure(theta, base)
+        }
       }
       if (cold) first.set(theta)
       // as many of the crossing's own steps as fit in the time that went by: in a slow frame the arm goes as far as it does in the quick ones, or it falls behind what it holds
@@ -542,7 +584,10 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
       reach.positionError = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!)
       reach.angleError = Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight
       reach.iterations = iterations
-      for (let k = 0; k < N; k++) pose[slots[k]!] = shown[k]!
+      for (let k = 0; k < N; k++) {
+        moved[k] = cold ? 0 : theta[k]! - previous[k]!
+        pose[slots[k]!] = shown[k]!
+      }
       return reach
     },
   }

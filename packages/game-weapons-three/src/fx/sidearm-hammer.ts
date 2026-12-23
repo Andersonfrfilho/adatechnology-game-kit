@@ -34,6 +34,12 @@ export const hammerDuring = (action: HammerAction, time: number): number => {
 /** How far the trigger is squeezed to let a held hammer go, 0..1. */
 export const squeezeDuring = (action: HammerAction, time: number): number => (action === 'decock' ? eased(HAMMERS.decock.on, HAMMERS.decock.from, time) * (1 - eased(HAMMERS.decock.to - 0.12, HAMMERS.decock.to, time)) : 0)
 
+/** The thumb of the hand that has the gun alone: how far the hand has gone round the grip to the hammer, and how far that has gone on its way, 0..1. */
+export const thumbedAlone = (action: HammerAction, time: number): { readonly share: number; readonly along: number } => {
+  const { on, from, to, let: lets, end } = HAMMERS[action]
+  return { share: eased(0, on, time) * (1 - eased(lets, end, time)), along: eased(from, to, time) }
+}
+
 export type HammerHold = { readonly anchor: ThumbHold; /** Where the end of the thumb lies, in the model's frame. */ readonly thumb: THREE_NS.Vector3 }
 
 /** The support hand with its thumb on the hammer down (`cock`) and drawn back (`cocked`), for a gun held in the hand of `side`. */

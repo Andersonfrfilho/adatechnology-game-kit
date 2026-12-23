@@ -2,7 +2,7 @@ import type * as THREE_NS from 'three'
 
 type Three = typeof THREE_NS
 type Frame = { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
-const GRAVITY = 9.81
+export const GRAVITY = 9.81
 /** Seconds a thing lies on the ground before it is gone: it is drawn as a child of the gun, and would walk with the body. */
 const LIES = 2.5
 

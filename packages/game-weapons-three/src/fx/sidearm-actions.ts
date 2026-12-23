@@ -5,17 +5,17 @@ import type { CartridgeDims } from '@adatechnology/game-weapons'
 import type { WeaponModel } from '../models'
 import type { Fitted, HolsterPlace } from './carry-gear'
 import type { CartridgeShape } from '../models/cartridge'
-import { INSPECT_END, LET_GO, RACKS, TAP, THROWN_AT, createThrownRound, foundAt, inspectTilt, pulledTo, slideDuring } from './sidearm-slide'
+import { CHECK_DESK, CHECK_OPEN, CHECK_OPEN_DESK, INSPECT_END, LET_GO, RACKS, TAP, THROWN_AT, createThrownRound, foundAt, inspectTilt, pulledTo, slideDuring } from './sidearm-slide'
 import type { RackTimes, SlideAction, Thrown } from './sidearm-slide'
 import { HAMMERS, hammerDuring, squeezeDuring } from './sidearm-hammer'
 import type { HammerAction, HammerHold } from './sidearm-hammer'
-import { LEVERS, LEVER_HAND, LEVER_OF, isLever, leverTurned } from './sidearm-levers'
+import { HAMMER_DESK, LEVERS, THUMB_DESK, LEVER_HAND, LEVER_OF, isLever, leverTurned } from './sidearm-levers'
 import type { LeverAction, LeverName, LeverPoint } from './sidearm-levers'
 import { DESKS, broughtBack, FITS, PRESS, beforePlace, seating } from './sidearm-accessories'
 import type { AccessoryAction, AccessoryHold, AccessoryHoldAt, AccessoryPlace, GunDesk } from './sidearm-accessories'
 import { CYLINDER_SWAP } from './sidearm-cylinder'
 import type { CylinderChange, CylinderHold } from './sidearm-cylinder'
-import { createFalling } from './falling'
+import { GRAVITY, createFalling } from './falling'
 import { CYLINDER_CUES, cuesOf, playCues } from './sidearm-sounds'
 import type { OnSidearmSound } from './sidearm-sounds'
 
@@ -27,7 +27,7 @@ import type { OnSidearmSound } from './sidearm-sounds'
 type Three = typeof THREE_NS
 export type Frame = { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
 export type SidearmAction = 'reload' | 'reload_empty' | 'holster' | 'draw' | SlideAction | HammerAction | LeverAction | AccessoryAction
-export type SupportHold = 'magazine' | 'push' | 'rack' | 'cock' | 'cocked' | LeverName | `${LeverName}_worked` | AccessoryHold | CylinderHold
+export type SupportHold = 'magazine' | 'push' | 'rack' | 'check' | 'cock' | 'cocked' | LeverName | `${LeverName}_worked` | AccessoryHold | CylinderHold
 type DigitAt = { readonly digit: 'index' | 'thumb'; readonly at: THREE_NS.Vector3 }
 
 /** Where the gun and its magazines are carried: the socket's name on the body and where each thing is home in that socket's frame (`buildPistolHolster`, `buildMagazinePouch`). */
@@ -42,14 +42,18 @@ export type AccessoryWork = { readonly place: AccessoryPlace; readonly object: T
 
 /** The moments of a magazine change, seconds of a change of `RELOAD_SECONDS`; `rack*` only when the gun ran dry. */
 const RELOAD_SECONDS = 1.8
-const AT = { in: 0.25, dropped: 0.12, leaves: 0.06, over: 0.42, on: 0.52, pull: 0.58, clear: 0.74, level: 0.92, under: 1.08, turned: 1.2, home: 1.3, back: 1.7, rackOn: 1.6, rackHeld: 1.68, rackBack: 1.82, rackLet: 1.87, slideHome: 1.91, backEmpty: 2.3 } as const
+const AT = { in: 0.25, drops: 0.04, opened: 0.1, leaves: 0.07, over: 0.42, on: 0.52, pull: 0.58, clear: 0.74, level: 0.92, under: 1.08, turned: 1.2, home: 1.3, back: 1.7, rackOn: 1.6, rackHeld: 1.68, rackBack: 1.82, rackLet: 1.87, slideHome: 1.91, backEmpty: 2.3 } as const
 /** When the new magazine is in the hand (`AT.on`), seconds of the change. */
 export const MAGAZINE_IN_HAND = AT.on
 /** The moments of a holstering, seconds; a draw is the same way back. */
+/** How far a gun leans out over a holster on the waist, radians: from a gun this long out of it, all of it with so much more, metres. */
+const LEAN_OUT = { most: 0.3, from: 0.2, over: 0.08 } as const
 const PUT = { away: 0.18, by: 0.34, over: 0.58, home: 0.82, open: 0.92, end: 1.15 } as const
 /** How far under the well a new magazine is lined up, and how far over the pouch the open hand comes down on it, metres. */
 const UNDER_WELL = 0.12
 const OVER_POUCH = 0.06
+/** Where the gun is held while its magazine is changed: before the middle of the chest, or the free hand, on its way from the pouch to the well and over to the slide, lags 3 to 5 cm behind the magazine it carries. */
+const RELOAD_DESK: GunDesk = { across: 0.086, up: -0.028, ahead: 0.423, pitch: 0.544, lean: 0.433, yaw: 0.11 }
 const PALM_HALF = 0.013
 /** The height a magazine's middle line lies at on the ground, metres. */
 const LYING = 0.014
@@ -74,7 +78,7 @@ const between = (a: Frame, b: Frame, share: number, into: Frame): Frame => {
 
 export interface SidearmActions {
   /** The support hand's other holds, each in the frame of what it holds: the magazine's own, or the gun's (`rack`). */
-  readonly holds: Readonly<Partial<Record<SupportHold, { readonly anchor: { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }; readonly over: 'magazine' | 'gun' | 'piece' | 'gun_open' | 'gun_pushed' | 'loader'; /** The digit laid on a point of the gun, in its frame. */ readonly digit?: DigitAt; /** The working thumb lies across the grip meanwhile, out of the way. */ readonly aside?: boolean }>>>
+  readonly holds: Readonly<Partial<Record<SupportHold, { readonly anchor: { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }; readonly over: 'magazine' | 'gun' | 'piece' | 'gun_open' | 'gun_pushed' | 'loader'; /** The digit laid on a point of the gun, in its frame. */ readonly digit?: DigitAt; /** The working thumb lies across the grip meanwhile, out of the way. */ readonly aside?: boolean; /** The palm alone works it: the fingers stay straight (a slap under a magazine). */ readonly flat?: boolean }>>>
   readonly active: SidearmAction | null
   /** Seconds into it. */
   readonly time: number
@@ -125,6 +129,18 @@ const handFrame = (THREE: Three, fingers: THREE_NS.Vector3, back: THREE_NS.Vecto
 /** How the support hand holds a magazine (its back turned from the bullets' side toward its own side by `turn` and tipped under the base plate by `tip`, its fingers leaning across by `lean`, the palm `low` along them) and racks a slide. */
 export const SUPPORT_HOLDS = { turn: 0.3, tip: 1, lean: 0.2, low: -0.02, pushAcross: 0.4, rackForward: 0.9, rackAt: -0.01, rackAcross: 0.03, rackTilt: 0.2 } as const
 
+/** The share of its way by which a hand leaving the grip is open, and from which it closes on what it goes to; how far out to its side it goes round, metres. */
+const OPEN_BY = 0.3
+const CLOSE_FROM = 0.75
+const OFF_FLOOR = 0.03
+const AROUND = 0.03
+/** The same for a digit of it that goes to a lever or to the hammer: out and back behind the tang, its thumb comes over it. */
+const DIGIT_AROUND = { out: 0.06, back: 0.04 } as const
+/** How long the support fingers take to open off what they held, seconds. */
+const OPENS = 0.12
+/** How it holds the slide's end to look into the chamber: its palm `at` along the slide, `low` under its top and `off` its flank, the fingers rising by `rise` and turned in over it by `turn`, the back of the hand up by `tip` (radians), the thumb's tip `thumb` along the top. */
+const CHECKS = { at: -0.05, low: 0.015, off: 0.006, rise: 0.25, turn: 0.45, tip: 0.4, thumb: 0.018, /** ... no nearer the end than this. */ thumbLeast: 0.006, /** A port that begins nearer the slide's end than this has the hand held back by the rest, or it is over the round. */ port: 0.092 } as const
+
 export const createSidearmActions = (options: { readonly THREE: Three; readonly model: WeaponModel; readonly side: 'R' | 'L'; readonly carry: SidearmCarry; readonly cartridge?: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }; readonly tilt: { readonly pitch: number; readonly lean: number }; readonly seconds?: number; readonly sound?: OnSidearmSound; /** The support hand's thumb on the hammer; absent: there is none to thumb, or no hand to do it. */ readonly hammer?: { readonly cock: HammerHold; readonly cocked: HammerHold } | null; /** Where a digit lies on each lever; absent: no hand to work them. */ readonly levers?: readonly LeverPoint[] | null; /** How the support hand holds what goes on the gun, by place; absent: nothing does, or no hand to put it on. */ readonly accessories?: readonly AccessoryHoldAt[] | null; /** The cylinder of a revolver and its speed loader; absent: it takes a magazine, or there is no hand to do it. */ readonly cylinder?: CylinderChange | null }): SidearmActions => {
   const { THREE, model, carry } = options
   /** The side of the gun the support hand is on, along the model's z. */
@@ -154,8 +170,13 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     })
   }
   const middle = mag ? box.getCenter(v(0, 0, 0)) : v(0, 0, 0)
+  // let go, a magazine falls the length of itself down the well before it is free of the gun and of the hand round it
+  const magazineTall = mag ? box.max.y - box.min.y : 0
+  const droppedAt = AT.drops + Math.sqrt((2 * magazineTall) / GRAVITY)
   const slideBox = slide ? new THREE.Box3().setFromObject(slide).applyMatrix4(toModel) : new THREE.Box3()
   const H = SUPPORT_HOLDS
+  const portAt = slide && model.parts.chamber ? model.root.worldToLocal(model.parts.chamber.getWorldPosition(v(0, 0, 0))).x : Infinity
+  const behindPort = Math.max(0, CHECKS.port - (portAt - slideBox.min.x))
   // the back of the hand to the bullets' side, tipped under the base plate: the plate lies in the palm and the fingers run up the front of the magazine
   const holdBack = v(Math.cos(H.tip) * Math.cos(H.turn), -Math.sin(H.tip), own * Math.cos(H.tip) * Math.sin(H.turn))
   const holdFingers = v(Math.sin(H.tip), Math.cos(H.tip), -own * Math.sin(H.lean))
@@ -164,7 +185,9 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
   const holds = {
     ...(options.hammer ? { cock: onHammer(options.hammer.cock), cocked: onHammer(options.hammer.cocked) } : {}),
     magazine: { over: 'magazine' as const, anchor: { offset: plate.clone().addScaledVector(holdBack, (Math.cos(H.tip) * (box.max.x - box.min.x)) / 2 + PALM_HALF).addScaledVector(holdFingers, H.low), quaternion: handFrame(THREE, holdFingers, holdBack) } },
-    push: { over: 'magazine' as const, anchor: { offset: v(middle.x, box.min.y - PALM_HALF, middle.z), quaternion: handFrame(THREE, v(Math.cos(H.pushAcross), 0, -own * Math.sin(H.pushAcross)), v(0, -1, 0)) } },
+    push: { over: 'magazine' as const, flat: true, anchor: { offset: v(middle.x, box.min.y - PALM_HALF, middle.z), quaternion: handFrame(THREE, v(Math.cos(H.pushAcross), 0, -own * Math.sin(H.pushAcross)), v(0, -1, 0)) } },
+    // the palm against the support side of the slide's end, the fingers ahead along it and the thumb over its top: the port on the other side is left bare
+    check: { over: 'gun' as const, anchor: { offset: v(slideBox.min.x + CHECKS.at - behindPort, slideBox.max.y - CHECKS.low, own * (slideBox.max.z + PALM_HALF + CHECKS.off)), quaternion: handFrame(THREE, v(Math.cos(CHECKS.rise), Math.sin(CHECKS.rise), -own * Math.sin(CHECKS.turn)), v(0, Math.sin(CHECKS.tip), own)) }, digit: { digit: 'thumb' as const, at: v(slideBox.min.x + Math.max(CHECKS.thumbLeast, CHECKS.thumb - behindPort), slideBox.max.y, -own * 0.006) }, aside: true },
     rack: { over: 'gun' as const, anchor: { offset: v(slideBox.min.x + H.rackAt, slideBox.max.y + PALM_HALF, own * H.rackAcross), quaternion: handFrame(THREE, v(Math.sin(H.rackForward), -Math.sin(H.rackTilt), -own * Math.cos(H.rackForward)), v(0, 1, 0)) } },
   }
   /** The support hand's levers: its thumb on each it works. */
@@ -189,9 +212,14 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
   const slideRest = slide?.position.x ?? 0
   const thrown = options.cartridge && model.parts.eject ? createThrownRound(THREE, model, options.cartridge) : null
   let throws: Thrown = 'nothing'
-  const cues = { ...cuesOf(AT, PUT), ...(swap ? { reload: CYLINDER_CUES, reload_empty: CYLINDER_CUES } : {}) }
+  /** The chamber looked into has a round. */
+  let seated = false
+  /** Where the slide stood when the action began, metres (negative: open), and whether the chamber is looked into as it stands: a gun fired empty has it open already, with nothing to pull. */
+  let found = 0
+  let stands = false
+  const cues = { ...cuesOf({ ...AT, dropped: droppedAt }, PUT), ...(swap ? { reload: CYLINDER_CUES, reload_empty: CYLINDER_CUES } : {}) }
   const tilt = { pitch: options.tilt.pitch, lean: options.tilt.lean }
-  const rackOf = (): RackTimes | null => (active === 'reload_empty' && !swap ? { on: AT.rackOn, held: AT.rackHeld, back: AT.rackBack, let: AT.rackLet, home: AT.slideHome, end: AT.backEmpty } : active === 'rack' || active === 'clear' || active === 'check' ? RACKS[active] : null)
+  const rackOf = (): RackTimes | null => (active === 'reload_empty' && !swap ? { on: AT.rackOn, held: AT.rackHeld, back: AT.rackBack, let: AT.rackLet, home: AT.slideHome, end: AT.backEmpty } : active === 'rack' || active === 'clear' || (active === 'check' && !stands) ? RACKS[active] : null)
   const fingers: SidearmActions['fingers'] = { from: 'grip', to: 'grip', share: 0 }
   const released = { working: 0, support: 0 }
   let active: SidearmAction | null = null
@@ -210,13 +238,18 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     return into
   }
   const gunInverse = frameOf(THREE), wellBack = frameOf(THREE), wellNow = frameOf(THREE)
+  const leaned = new THREE.Quaternion(), forward = new THREE.Vector3(0, 0, 1)
   if (wellInverse) inverseOf(wellInverse, wellBack)
+  /** From the gun's frame into the well's as it is drawn: scaled (and not alike along and across), where the gun is drawn to its real length. */
+  const intoWell = mag?.parent ? toModel.clone().multiply(mag.parent.matrixWorld).invert() : new THREE.Matrix4()
   /** Lays an object of the gun at `frame` (root space): `parent` is what it hangs on, the well or the gun's own root. */
   const lay = (object: THREE_NS.Object3D, frame: Frame, inWell: boolean): void => {
     compose(gunInverse, frame, local)
     if (inWell) compose(wellBack, local, E)
     const at = inWell ? E : local
     object.position.copy(at.position)
+    // by the well's own matrix: a gun is scaled to its real length over it, and half a metre out two in a hundred are a centimetre beside the hand
+    if (inWell) object.position.copy(local.position).applyMatrix4(intoWell)
     object.quaternion.copy(at.quaternion)
   }
   /** What the support hand has in it this frame: where it was laid, and how much of it is still the hand's to move (none once the gun guides it). */
@@ -247,19 +280,33 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
   const restMagazine = (): void => {
     if (!mag || !magazineHome || !wellInverse) return
     compose(wellBack, magazineHome, E)
-    mag.position.copy(E.position)
+    mag.position.copy(magazineHome.position).applyMatrix4(intoWell)
     mag.quaternion.copy(E.quaternion)
   }
   const setFingers = (from: SidearmActions['fingers']['from'], to: SidearmActions['fingers']['to'], share: number): void => {
-    fingers.from = from
-    fingers.to = to
-    fingers.share = share
+    const leaves = from === 'grip', back = to === 'grip'
+    if (leaves === back || from === 'free' || to === 'free') {
+      fingers.from = from
+      fingers.to = to
+      fingers.share = share
+      return
+    }
+    // off the grip and back to it by the open hand: half closed on the way, the fingers went through the gun
+    const isOpening = share < OPEN_BY
+    fingers.from = isOpening ? from : 'free'
+    fingers.to = isOpening ? 'free' : to
+    fingers.share = isOpening ? share / OPEN_BY : Math.max(0, (share - CLOSE_FROM) / (1 - CLOSE_FROM))
+  }
+  /** Moves a hand `out` to its own side of the gun, metres: round what it would go through. */
+  const aroundGun = (gun: Frame, hand: Frame, out: number): void => {
+    hand.position.addScaledVector(A.position.set(0, 0, own).applyQuaternion(gun.quaternion), out)
   }
 
   const onlySlide = (action: SidearmAction): boolean => action === 'rack' || action === 'clear' || action === 'check'
   /** The support hand's way to the slide, with it and back to the grip, into `E`; `from` where it comes from (the magazine it pushed home), or the grip. */
   const rackHand = (gun: Frame, grip: Frame, times: RackTimes, from?: Frame): void => {
-    const racking = compose(gun, anchorFrame('rack'), B)
+    const pull = active === 'check' ? 'check' : 'rack'
+    const racking = compose(gun, anchorFrame(pull), B)
     const along = v(1, 0, 0).applyQuaternion(gun.quaternion)
     let leaves = from ? AT.home : 0
     let start = from ?? grip
@@ -271,6 +318,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       under.position.addScaledVector(down, TAP.below * (1 - easedShare(TAP.under, TAP.hit, time)))
       if (time < TAP.off) {
         between(grip, under, easedShare(0, TAP.under, time), E)
+        aroundGun(gun, E, AROUND * Math.sin(Math.PI * easedShare(0, TAP.under, time)))
         setFingers('grip', 'push', easedShare(0, TAP.under, time))
         return
       }
@@ -285,17 +333,24 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       const middle = (leaves + times.on) / 2
       if (time < middle) between(start, via, easedShare(leaves, middle, time), E)
       else between(via, racking, easedShare(middle, times.on, time), E)
-      setFingers(startHold, 'rack', easedShare(times.on - 0.08, times.held, time))
+      // down off the magazine first: straight to the side, its knuckles went through the floor plate
+      if (startHold === 'push' && time < middle) E.position.addScaledVector(v(0, -1, 0).applyQuaternion(gun.quaternion), OFF_FLOOR * Math.sin(Math.PI * easedShare(leaves, middle, time)))
+      // the fingers open as they leave what they held and close on the slide once they are over it: half closed on the way, they went through it
+      const opened = Math.min(middle, leaves + OPENS)
+      if (time < opened) setFingers(startHold, 'free', easedShare(leaves, opened, time))
+      else setFingers('free', pull, easedShare(times.on - 0.04, times.held, time))
       return
     }
     // let go at the back of the stroke: the spring alone runs the slide home, the hand goes on back off its end and comes round the side of the gun to the grip
     const opened = times.let + LET_GO.seconds
-    racking.position.addScaledVector(along, pulledTo(model, active as 'rack') - LET_GO.back * easedShare(times.let - LET_GO.seconds / 2, opened, time))
+    racking.position.addScaledVector(along, pulledTo(model, active as 'rack') - (pull === 'check' ? LET_GO.checked : LET_GO.back) * easedShare(times.let - LET_GO.seconds / 2, opened, time))
     racking.position.addScaledVector(A.position.set(0, 1, 0).applyQuaternion(gun.quaternion), LET_GO.up * easedShare(times.let, opened, time))
     const share = easedShare(opened - 0.03, times.end, time)
     const via = compose(gun, beside, C)
     between(between(racking, via, share, A), between(via, grip, share, D), share, E)
-    setFingers(time < opened ? 'rack' : 'free', time < opened ? 'free' : 'grip', time < opened ? easedShare(times.let, opened - 0.04, time) : easedShare(times.end - 0.18, times.end, time))
+    // from beside the slide it goes out to its side as it opens, not along it
+    if (pull === 'check') aroundGun(gun, E, AROUND * Math.sin(Math.PI * easedShare(times.let, times.end, time)))
+    setFingers(time < opened ? pull : 'free', time < opened ? 'free' : 'grip', time < opened ? easedShare(times.let, opened - 0.04, time) : easedShare(times.end - 0.18, times.end, time))
   }
 
   /** The support hand's way to what a digit of it works, with it and back to the grip, into `E`: `on` and `let` as in `HAMMERS`, `along` how far it is from the hold `first` to `last`. */
@@ -303,6 +358,8 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     const away = easedShare(0, times.on, time) * (1 - easedShare(times.let, times.end, time))
     between(compose(gun, anchorFrame(first), A), compose(gun, anchorFrame(last), B), along, C)
     between(grip, C, away, E)
+    aroundGun(gun, E, DIGIT_AROUND.out * Math.sin(Math.PI * away))
+    E.position.addScaledVector(A.position.set(1, 0, 0).applyQuaternion(gun.quaternion), -DIGIT_AROUND.back * Math.sin(Math.PI * away))
     if (time < times.on) setFingers('grip', first, away)
     else if (time < times.let) setFingers(first, last, along)
     else setFingers(along > 0.5 ? last : first, 'grip', 1 - away)
@@ -404,7 +461,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     },
     get aside() {
       if (swap && reloading()) return swap.aside(time)
-      const times = byThumb()
+      const times = byThumb() ?? (active === 'check' && !stands ? RACKS.check : null)
       if (!times) return 0
       const { on, let: let_, end: home } = times
       return easedShare(0, on * 0.6, time) * (1 - easedShare(let_ + (home - let_) * 0.4, home, time))
@@ -421,7 +478,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     },
     get workspace() {
       if (active === 'inspect') return easedShare(0, 0.35, time) * (1 - easedShare(INSPECT_END - 0.35, INSPECT_END, time))
-      const rack = onSlide() ? rackOf() : null
+      const rack = stands && active === 'check' ? RACKS.check : onSlide() ? rackOf() : null
       if (rack) return easedShare(0, AT.in, time) * (1 - easedShare(rack.home, rack.end, time))
       // what the thumb works is brought before the chest, where the wrist has the range for it
       if (fitting()) return easedShare(0, AT.in, time) * (1 - easedShare(FITS.end - 0.36, FITS.end, time))
@@ -433,7 +490,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     },
     tilt,
     desk(seen) {
-      return swap && reloading() ? swap.desk(time, seen) : work && fitting() ? DESKS[work.place] : null
+      return swap && reloading() ? swap.desk(time, seen) : reloading() ? RELOAD_DESK : work && fitting() ? DESKS[work.place] : active === 'check' ? (stands ? CHECK_OPEN_DESK : CHECK_DESK) : thumbing(active) ? HAMMER_DESK : isLever(active) && holdOf[LEVER_OF[active]] ? THUMB_DESK : null
     },
     get back() {
       return work && (fitting() || active === 'press') ? broughtBack(work.place, work.at) : 0
@@ -463,6 +520,9 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
         for (const magazine of carry.pouch!.magazines) magazine.visible = true
       }
       throws = what ?? (action === 'rack' ? 'round' : action === 'clear' ? 'casing' : 'nothing')
+      found = slide ? slide.position.x - slideRest : 0
+      stands = action === 'check' && -found > CHECK_OPEN
+      seated = action === 'check' && what !== 'nothing' && !stands
       time = 0
       droppedOne = false
       if (reloading()) swap?.start()
@@ -485,9 +545,10 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       }
       if (slide) {
         const rack = rackOf()
-        const back = rack && active ? slideDuring(rack, time, foundAt(model, active), pulledTo(model, active as 'rack')) : 0
+        const back = rack && active ? slideDuring(rack, time, active === 'reload_empty' ? foundAt(model, active) : found, pulledTo(model, active as 'rack')) : 0
         if (rack) slide.position.x = slideRest + back
         else if (time === 0) slide.position.x = slideRest
+        if (seated) thrown?.seat(active === 'check' ? slideRest - slide.position.x : 0)
         if (model.parts.hood) model.parts.hood.visible = slide.position.x > slideRest - 0.001
       }
       if (active === 'inspect') inspectTilt(time, tilt)
@@ -501,7 +562,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       const landing = thrown?.update(dt) ?? 0
       if (landing > 0) options.sound?.('casing_lands', { lead: 0, speed: landing })
       const away = active === 'holster' ? time : active === 'draw' ? PUT.end - time : 0
-      released.support = holstered ? 1 : active === 'inspect' ? easedShare(0, 0.4, time) * (1 - easedShare(INSPECT_END - 0.5, INSPECT_END, time)) : easedShare(0, PUT.by - 0.04, away)
+      released.support = holstered ? 1 : active === 'check' && stands ? easedShare(0, 0.3, time) * (1 - easedShare(RACKS.check.end - 0.4, RACKS.check.end, time)) : active === 'inspect' ? easedShare(0, 0.4, time) * (1 - easedShare(INSPECT_END - 0.5, INSPECT_END, time)) : easedShare(0, PUT.by - 0.04, away)
       released.working = holstered ? 1 : easedShare(PUT.open, PUT.end, away)
     },
     fired: (count) => swap?.fired(count),
@@ -512,6 +573,13 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       compose(sockets[holster.socket]!, holster.gun, A)
       B.position.copy(A.position).addScaledVector(v(0, 0, 0).copy(holster.out).applyQuaternion(sockets[holster.socket]!.quaternion), holster.clear)
       B.quaternion.copy(A.quaternion)
+      if (holster.place === 'waist') {
+        // over the mouth of the holster the gun leans out from the hip about its muzzle, the more the longer it is: straight up, the hand of a long one is higher beside the ribs than the arm goes
+        const lean = LEAN_OUT.most * Math.min(1, Math.max(0, (holster.clear - LEAN_OUT.from) / LEAN_OUT.over)) * (A.position.x < 0 ? 1 : -1)
+        leaned.setFromAxisAngle(forward, lean)
+        B.position.sub(A.position).applyQuaternion(leaned).add(A.position)
+        B.quaternion.premultiply(leaned)
+      }
       if (away >= PUT.over) between(B, A, easedShare(PUT.over, PUT.home, away), C)
       else if (away >= PUT.by) between(chest, B, easedShare(PUT.by, PUT.over, away), C)
       else between(gun, chest, easedShare(0, PUT.by, away), C)
@@ -570,12 +638,13 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       const { pouch } = carry
       // the old magazine falls out along the well, then free
       if (fallen) {
-        if (time >= AT.dropped && !droppedOne) {
+        if (time >= droppedAt && !droppedOne) {
           // as it is now, with what makes it longer
           droppedOne = true
           fallen.object.clear()
           for (const piece of mag.children) fallen.object.add(piece.clone())
-          fallen.leave(underWell(gun, 0, D), v(0, 0, 0), 2)
+          const well = underWell(gun, magazineTall, D)
+          fallen.leave(well, v(0, -GRAVITY * (time - AT.drops), 0).applyQuaternion(well.quaternion), 2)
           fallen.lay(gunInverse)
         }
       }
@@ -584,8 +653,9 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       const lift = v(0, 1, 0).applyQuaternion(socket.quaternion)
       const spare = pouch.magazines[taken]
       if (spare) spare.visible = time < AT.on
-      mag.visible = time < AT.dropped || time >= AT.on
+      mag.visible = time < droppedAt || time >= AT.on
       // where the new magazine is
+      if (time < droppedAt) layMagazine(mag, underWell(gun, (GRAVITY * Math.max(0, time - AT.drops) ** 2) / 2, magazineNow))
       if (time < AT.on) {
         magazineNow.position.copy(home.position)
         magazineNow.quaternion.copy(home.quaternion)
@@ -611,9 +681,13 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       if (time < AT.on) {
         D.position.copy(onMagazine.position).addScaledVector(lift, OVER_POUCH)
         D.quaternion.copy(onMagazine.quaternion)
-        if (time < AT.over) between(grip, D, easedShare(AT.leaves, AT.over, time), E)
+        if (time < AT.over) {
+          const away = easedShare(AT.leaves, AT.over, time)
+          between(grip, D, away, E)
+          aroundGun(gun, E, AROUND * Math.sin(Math.PI * away))
+        }
         else between(D, onMagazine, easedShare(AT.over, AT.on, time), E)
-        setFingers(time < AT.over ? 'grip' : 'free', time < AT.over ? 'free' : 'magazine', time < AT.over ? easedShare(AT.leaves, AT.leaves + 0.12, time) : easedShare(AT.over + 0.04, AT.on, time))
+        setFingers(time < AT.over ? 'grip' : 'free', time < AT.over ? 'free' : 'magazine', time < AT.over ? easedShare(0, AT.opened, time) : easedShare(AT.over + 0.04, AT.on, time))
         target.position.copy(E.position)
         target.quaternion.copy(E.quaternion)
         return target

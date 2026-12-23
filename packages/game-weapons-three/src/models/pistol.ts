@@ -99,6 +99,7 @@ export function buildPistol(kit: ModelKit, options: ModelOptions): BuiltModel {
     box(hammer, 0.008, 0.004, 0.008, M.dark, -0.006, 0.013, 0, 0.3)
   }
   parts.muzzle = kit.mark(group, L + 0.006, 0.002, 0)
+  parts.chamber = kit.mark(group, L * (0.6 - style.port / 2), 0.002, 0)
   parts.eject = kit.mark(group, L * 0.6, h / 2, w * 0.25)
   return { group, parts }
 }

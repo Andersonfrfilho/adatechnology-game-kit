@@ -8,14 +8,12 @@ import type * as THREE_NS from 'three'
 const POSES = {
   /** The hammer of a pistol, behind its slide. */
   hammer: { fingers: [0.132, 0.931, -0.341], back: [-0.901, -0.03, -0.433], palm: [-0.035, -0.068, -0.095] },
-  /** The spur of a revolver's hammer. */
+  /** The spur of a revolver's hammer, and the switch of a light under the barrel: the palm under the hand's own side of the gun, the thumb up along it. */
   spur: { fingers: [0.944, 0.3, 0.14], back: [-0.234, 0.904, -0.358], palm: [-0.022, -0.037, -0.128] },
   /** A lever at the back of the gun, on the hand's own side; on the far one, the thumb hooked over the back of the slide; one ahead, by the trigger. */
   near: { fingers: [0.935, 0.335, 0.113], back: [-0.082, 0.516, -0.852], palm: [0.009, -0.056, -0.09] },
   across: { fingers: [0.83, 0.088, 0.551], back: [-0.338, 0.865, 0.371], palm: [-0.043, 0.078, -0.044] },
   ahead: { fingers: [0.159, 0.964, -0.212], back: [-0.975, 0.12, -0.184], palm: [-0.053, -0.055, -0.093] },
-  /** The switch of a light under the barrel, ahead of the trigger guard. */
-  rail: { fingers: [0.159, 0.964, -0.212], back: [-0.975, 0.12, -0.184], palm: [-0.053, -0.055, -0.093] },
 } as const satisfies Record<string, { readonly fingers: Triple; readonly back: Triple; readonly palm: Triple }>
 type Triple = readonly [number, number, number]
 export type ThumbHold = { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }

@@ -128,6 +128,7 @@ export const buildPistol57 = (kit: ModelKit, options: ModelOptions): BuiltModel 
   parts.trigger = buildBand(kit, group, traced(line).map(([along, up]) => [along - x, up - y]), sizeOf(17), 0.0078, M.dark)
   parts.trigger.position.set(x, y, 0)
   parts.muzzle = kit.mark(group, length + 0.004, bore, 0)
+  parts.chamber = kit.mark(group, alongOf(PORT.from + 2), bore, 0)
   parts.eject = kit.mark(group, alongOf(530), heightOf(80), HALF.cover * 0.6)
   return { group, parts }
 }

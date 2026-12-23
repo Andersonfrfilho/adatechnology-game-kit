@@ -26,6 +26,8 @@ export interface PlayerHooks {
   secondaryUp?(): void
   key(code: string, down: boolean, event: KeyboardEvent): void
   wheel(direction: 1 | -1): void
+  /** Takes a move of the mouse for another view; true, the player does not turn. */
+  look?(dx: number, dy: number): boolean
 }
 
 export interface PlayerOptions {
@@ -391,6 +393,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   const clampPitch = (value: number): number => Math.max(pitchLow, Math.min(pitchHigh, value))
   let turns = 0
   const look = (dx: number, dy: number): void => {
+    if (o.hooks.look?.(dx, dy)) return
     if (dx || dy) turns++
     yaw -= dx * LOOK
     if (lookLimit) {

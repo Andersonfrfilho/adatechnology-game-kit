@@ -107,6 +107,7 @@ export const closureOf = (skeleton: Skeleton, side: Side, haft: Haft): Closure =
     const joints = names.map((name) => skeleton.index.get(`${name}${side}`)!)
     const radius = (digit === 'thumb' ? (hand.thumbBreadth * THUMB_OF_BREADTH) / 2 : (hand.fingerBreadth * FINGER_OF_BREADTH) / 2) + haft.half
     // the joints' own slots in the order they close, from the knuckle out (the thumb's root bends out of the palm, its abduction stays as the pose has it)
+    poseSkeleton(skeleton, pose, posed, false)
     const closing: { slot: number; max: number; joint: number; name: string }[] = []
     names.forEach((name, k) => {
       const axes = skeleton.defs[joints[k]!]!.axes
@@ -118,7 +119,7 @@ export const closureOf = (skeleton: Skeleton, side: Side, haft: Haft): Closure =
     })
     const clearance = (from: number): number => {
       // the bones from joint `from` on, as they are posed now
-      poseSkeleton(skeleton, pose, posed, false)
+      poseSkeleton(skeleton, pose, posed, false, joints)
       let least = Infinity
       for (let k = from; k < 3; k++) {
         const a = at(posed.position, joints[k]!)
@@ -168,20 +169,24 @@ export type Capsule = { readonly a: Vec3; readonly b: Vec3; readonly radius: num
 
 const jointNamesOf = (digit: (typeof DIGITS)[number]): string[] => (digit === 'thumb' ? ['thumbCMC', 'thumbMCP', 'thumbIP'] : [`${digit}MCP`, `${digit}PIP`, `${digit}DIP`])
 
-/** The bones of one digit in the frame of its hand for the pose in `posed` (the arm at the reference pose), from the knuckle out. */
-const digitCapsules = (skeleton: Skeleton, side: Side, digit: (typeof DIGITS)[number], posed: PosedSkeleton): Capsule[] => {
+/** Reads the bones of one digit in the frame of its hand (the arm at the reference pose), from the knuckle out: what stays the same from one pose to the next is found once. */
+const digitReader = (skeleton: Skeleton, side: Side, digit: (typeof DIGITS)[number]): ((posed: PosedSkeleton) => Capsule[]) => {
   const hand = skeleton.measures.sections.hand
-  const wrist = skeleton.index.get(`wrist${side}`)!
-  const palm = palmOfWrist(skeleton, side)
+  const wrist = skeleton.index.get(`wrist${side}`)! * 3
   const { x, y, z } = HAND_FRAME[side]
+  const fromX = skeleton.reference[wrist]!, fromY = skeleton.reference[wrist + 1]!, fromZ = skeleton.reference[wrist + 2]!, palm = palmOfWrist(skeleton, side)
   const at = (source: Float64Array, joint: number): Vec3 => {
-    const d = [0, 1, 2].map((k) => source[joint * 3 + k]! - skeleton.reference[wrist * 3 + k]! + (k === 1 ? palm : 0))
-    return [x, y, z].map((axis) => d[0]! * axis[0] + d[1]! * axis[1] + d[2]! * axis[2]) as unknown as Vec3
+    const dx = source[joint * 3]! - fromX, dy = source[joint * 3 + 1]! - fromY + palm, dz = source[joint * 3 + 2]! - fromZ
+    return [dx * x[0] + dy * x[1] + dz * x[2], dx * y[0] + dy * y[1] + dz * y[2], dx * z[0] + dy * z[1] + dz * z[2]]
   }
   const radius = digit === 'thumb' ? (hand.thumbBreadth * THUMB_OF_BREADTH) / 2 : (hand.fingerBreadth * FINGER_OF_BREADTH) / 2
-  const joints = jointNamesOf(digit).map((name) => skeleton.index.get(`${name}${side}`)!)
-  return joints.map((joint, k) => ({ a: at(posed.position, joint), b: k < 2 ? at(posed.position, joints[k + 1]!) : at(posed.end, joint), radius }))
+  const [first, second, third] = jointNamesOf(digit).map((name) => skeleton.index.get(`${name}${side}`)!) as [number, number, number]
+  return ({ position, end }) => {
+    const middle = at(position, second), last = at(position, third)
+    return [{ a: at(position, first), b: middle, radius }, { a: middle, b: last, radius }, { a: last, b: at(end, third), radius }]
+  }
 }
+const digitCapsules = (skeleton: Skeleton, side: Side, digit: (typeof DIGITS)[number], posed: PosedSkeleton): Capsule[] => digitReader(skeleton, side, digit)(posed)
 
 /** A hand closed as `closures` say, as round bones in its own frame: the digits and the palm (a bar from the wrist to each knuckle). What the other hand closes over. */
 export const handCapsules = (skeleton: Skeleton, side: Side, closures: readonly Closure[], wanted: (digit: (typeof DIGITS)[number]) => boolean = () => true): Capsule[] => {
@@ -208,16 +213,19 @@ export const digitTipOf = (skeleton: Skeleton, side: Side, digit: (typeof DIGITS
 
 /** The least distance between the skins of two capsules, metres (negative: one is in the other). */
 export const capsuleGap = (p: Capsule, q: Capsule): number => {
-  const u = [0, 1, 2].map((k) => p.b[k]! - p.a[k]!), v = [0, 1, 2].map((k) => q.b[k]! - q.a[k]!), w = [0, 1, 2].map((k) => p.a[k]! - q.a[k]!)
-  const dot = (m: number[], n: number[]): number => m[0]! * n[0]! + m[1]! * n[1]! + m[2]! * n[2]!
-  const clamp = (value: number): number => Math.max(0, Math.min(1, value))
-  const a = dot(u, u), b = dot(u, v), c = dot(v, v), d = dot(u, w), e = dot(v, w)
+  const ux = p.b[0] - p.a[0], uy = p.b[1] - p.a[1], uz = p.b[2] - p.a[2]
+  const vx = q.b[0] - q.a[0], vy = q.b[1] - q.a[1], vz = q.b[2] - q.a[2]
+  const wx = p.a[0] - q.a[0], wy = p.a[1] - q.a[1], wz = p.a[2] - q.a[2]
+  const a = ux * ux + uy * uy + uz * uz, b = ux * vx + uy * vy + uz * vz, c = vx * vx + vy * vy + vz * vz
+  const d = ux * wx + uy * wy + uz * wz, e = vx * wx + vy * wy + vz * wz
   const det = a * c - b * b
-  let s = det > 1e-12 ? clamp((b * e - c * d) / det) : 0
-  const t = c > 1e-12 ? clamp((b * s + e) / c) : 0
-  s = a > 1e-12 ? clamp((b * t - d) / a) : 0
-  return Math.hypot(...[0, 1, 2].map((k) => w[k]! + u[k]! * s - v[k]! * t)) - p.radius - q.radius
+  let s = det > 1e-12 ? share01((b * e - c * d) / det) : 0
+  const t = c > 1e-12 ? share01((b * s + e) / c) : 0
+  s = a > 1e-12 ? share01((b * t - d) / a) : 0
+  const x = wx + ux * s - vx * t, y = wy + uy * s - vy * t, z = wz + uz * s - vz * t
+  return Math.sqrt(x * x + y * y + z * z) - p.radius - q.radius
 }
+const share01 = (value: number): number => Math.max(0, Math.min(1, value))
 
 /** A block another hand or a tool is made of, in the frame of a hand from the middle of its palm: its middle, its half sizes and its three axes (unit). Metres. */
 export type Block = { readonly center: Vec3; readonly half: Vec3; readonly axes: readonly [Vec3, Vec3, Vec3] }
@@ -226,25 +234,32 @@ export type HandSolid = Capsule | Block
 
 /** Points along a bone the distance to a block is taken at. */
 const BONE_SAMPLES = 5
-/** The least distance between the skin of a bone and a solid, metres (negative: it is in it). */
-export const solidGap = (bone: Capsule, solid: HandSolid): number => {
+/**
+ * The least distance between the skin of a bone and a solid, metres (negative: it is in it). `within`: how near it has to be for the distance to matter; a solid whose round hull is farther answers
+ * with the distance to that hull (at least `within`, no more than the real one), which is most of the solids of a tool most of the time.
+ */
+export const solidGap = (bone: Capsule, solid: HandSolid, within = Infinity): number => {
   if (!('half' in solid)) return capsuleGap(bone, solid)
-  let least = Infinity
-  for (let i = 0; i < BONE_SAMPLES; i++) {
-    const t = i / (BONE_SAMPLES - 1)
-    let outside = 0
-    let inside = -Infinity
-    for (let k = 0; k < 3; k++) {
-      const axis = solid.axes[k]!
-      let along = 0
-      for (let c = 0; c < 3; c++) along += (bone.a[c]! + (bone.b[c]! - bone.a[c]!) * t - solid.center[c]!) * axis[c]!
-      const past = Math.abs(along) - solid.half[k]!
-      if (past > 0) outside += past * past
-      inside = Math.max(inside, past)
-    }
-    least = Math.min(least, outside > 0 ? Math.sqrt(outside) : inside)
+  const { a, b, radius } = bone
+  const { center, half, axes } = solid
+  const x = a[0] - center[0], y = a[1] - center[1], z = a[2] - center[2]
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]
+  if (within !== Infinity) {
+    const mx = x + dx / 2, my = y + dy / 2, mz = z + dz / 2
+    const hull = Math.sqrt(mx * mx + my * my + mz * mz) - Math.sqrt(dx * dx + dy * dy + dz * dz) / 2 - Math.sqrt(half[0] * half[0] + half[1] * half[1] + half[2] * half[2]) - radius
+    if (hull >= within) return hull
   }
-  return least - bone.radius
+  const [i, j, k] = axes
+  const fromI = x * i[0] + y * i[1] + z * i[2], fromJ = x * j[0] + y * j[1] + z * j[2], fromK = x * k[0] + y * k[1] + z * k[2]
+  const alongI = dx * i[0] + dy * i[1] + dz * i[2], alongJ = dx * j[0] + dy * j[1] + dz * j[2], alongK = dx * k[0] + dy * k[1] + dz * k[2]
+  let least = Infinity
+  for (let sample = 0; sample < BONE_SAMPLES; sample++) {
+    const t = sample / (BONE_SAMPLES - 1)
+    const pastI = Math.abs(fromI + alongI * t) - half[0], pastJ = Math.abs(fromJ + alongJ * t) - half[1], pastK = Math.abs(fromK + alongK * t) - half[2]
+    const outside = (pastI > 0 ? pastI * pastI : 0) + (pastJ > 0 ? pastJ * pastJ : 0) + (pastK > 0 ? pastK * pastK : 0)
+    least = Math.min(least, outside > 0 ? Math.sqrt(outside) : Math.max(pastI, pastJ, pastK))
+  }
+  return least - radius
 }
 
 /** How far a hand may be moved to seat it, metres, what a metre of it costs against being in a solid, and the first step of the search. */
@@ -253,17 +268,17 @@ const SEAT_COST = 0.02
 const SEAT_STEP = 0.008
 /**
  * The least move (in the hand's frame, metres) that takes a hand's bones out of `solids`: a palm asked for in a grip, or a knuckle in the trigger guard, is put beside it. The bones stay as
- * they are closed: the caller closes them again where the hand ends.
+ * they are closed: the caller closes them again where the hand ends. A digit closed until it touches is seated: asked for more room, the hand would creep off it at every closing.
  */
 export const seatHand = (bones: readonly Capsule[], solids: readonly HandSolid[]): Vec3 => {
   const move: [number, number, number] = [0, 0, 0]
-  const near = solids.filter((solid) => bones.some((bone) => solidGap(bone, solid) < SEAT_MOST))
+  const near = solids.filter((solid) => bones.some((bone) => solidGap(bone, solid, SEAT_MOST) < SEAT_MOST))
   const cost = (): number => {
     let sum = SEAT_COST * (move[0] ** 2 + move[1] ** 2 + move[2] ** 2)
     if (Math.hypot(...move) > SEAT_MOST) return Infinity
     for (const { a, b, radius } of bones) {
       const moved: Capsule = { a: [a[0] + move[0], a[1] + move[1], a[2] + move[2]], b: [b[0] + move[0], b[1] + move[1], b[2] + move[2]], radius }
-      for (const solid of near) sum += Math.min(0, solidGap(moved, solid) - DIGIT_CLEAR) ** 2
+      for (const solid of near) sum += Math.min(0, solidGap(moved, solid, 0)) ** 2
     }
     return sum
   }
@@ -297,12 +312,22 @@ export const closeOver = (skeleton: Skeleton, side: Side, obstacles: readonly Ha
   const blocked: string[] = []
   const gaps: Record<string, number> = {}
   for (const digit of digits) {
-    const clearance = (from: number): number => {
-      poseSkeleton(skeleton, pose, posed, false)
-      const bones = digitCapsules(skeleton, side, digit, posed)
+    // only what the digit can touch, however it bends, stops it
+    poseSkeleton(skeleton, pose, posed, false)
+    const bonesIn = digitReader(skeleton, side, digit)
+    const open = bonesIn(posed)
+    const long = open.reduce((sum, { a, b }) => sum + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), 0)
+    const reach: Capsule = { a: open[0]!.a, b: open[0]!.a, radius: long + open[0]!.radius * DRUM_OF_RADIUS }
+    const near = obstacles.filter((obstacle) => solidGap(reach, obstacle, 0) < 0)
+    const bent = jointNamesOf(digit).map((name) => skeleton.index.get(`${name}${side}`)!)
+    const clearance = (from: number, among: readonly HandSolid[] = near): number => {
+      poseSkeleton(skeleton, pose, posed, false, bent)
+      const bones = bonesIn(posed)
       // the joints past the first are drums whose rim stands out of the finger
       const drums = bones.slice(1).map(({ a, radius }): Capsule => ({ a, b: a, radius: radius * DRUM_OF_RADIUS }))
-      return Math.min(...[...bones.slice(from), ...drums.slice(Math.max(0, from - 1))].flatMap((bone) => obstacles.map((obstacle) => solidGap(bone, obstacle))))
+      let least = Infinity
+      for (const bone of [...bones.slice(from), ...drums.slice(Math.max(0, from - 1))]) for (const obstacle of among) least = Math.min(least, solidGap(bone, obstacle, least))
+      return least
     }
     const joints = jointNamesOf(digit).map((name) => {
       const joint = skeleton.index.get(`${name}${side}`)!
@@ -333,7 +358,7 @@ export const closeOver = (skeleton: Skeleton, side: Side, obstacles: readonly Ha
       slots.push(slot)
       angles.push(angle)
     })
-    gaps[digit] = Math.max(0, clearance(0))
+    gaps[digit] = Math.max(0, clearance(0, obstacles))
   }
   return { slots: Int32Array.from(slots), angles: Float64Array.from(angles), blocked, gaps }
 }
@@ -391,10 +416,11 @@ export const digitTo = (skeleton: Skeleton, side: Side, { digit, at: target, alo
   const wanted = [0, 1, 2].map((k) => skeleton.reference[wrist * 3 + k]! - (k === 1 ? palm : 0) + target[0] * ax[k]! + target[1] * ay[k]! + target[2] * az[k]!)
   const names = digit === 'thumb' ? ['thumbCMC', 'thumbMCP', 'thumbIP'] : [`${digit}MCP`, `${digit}PIP`, `${digit}DIP`]
   const tip = skeleton.index.get(`${names[2]}${side}`)!
+  const bent = names.map((name) => skeleton.index.get(`${name}${side}`)!)
+  poseSkeleton(skeleton, pose, posed, false)
   if (along) {
     const line = [0, 1, 2].map((k) => along[0] * ax[k]! + along[1] * ay[k]! + along[2] * az[k]!)
-    poseSkeleton(skeleton, pose, posed, false)
-    slideIntoReach(skeleton, posed, names.map((name) => skeleton.index.get(`${name}${side}`)!), wanted, line)
+    slideIntoReach(skeleton, posed, bent, wanted, line)
   }
   const free: { slot: number; min: number; max: number }[] = []
   names.forEach((name) => {
@@ -404,16 +430,17 @@ export const digitTo = (skeleton: Skeleton, side: Side, { digit, at: target, alo
   const follower = digit === 'thumb' ? null : free.pop()!
   const gap = (): number => {
     if (follower) pose[follower.slot] = Math.min(follower.max, Math.max(follower.min, pose[free[free.length - 1]!.slot]! * TIP_FOLLOWS))
-    poseSkeleton(skeleton, pose, posed, false)
+    poseSkeleton(skeleton, pose, posed, false, bent)
     return Math.hypot(posed.end[tip * 3]! - wanted[0]!, posed.end[tip * 3 + 1]! - wanted[1]!, posed.end[tip * 3 + 2]! - wanted[2]!)
   }
+  const bonesIn = digitReader(skeleton, side, digit)
   // only what the digit can reach is worth asking about
-  const near = obstacles.filter((solid) => digitCapsules(skeleton, side, digit, (gap(), posed)).some((bone) => solidGap(bone, solid) < DIGIT_REACH))
+  const near = obstacles.filter((solid) => bonesIn((gap(), posed)).some((bone) => solidGap(bone, solid, DIGIT_REACH) < DIGIT_REACH))
   let hardness: number = INSIDE_COST[0]
   const inside = (): number => {
     if (!near.length) return 0
     let sum = 0
-    for (const bone of digitCapsules(skeleton, side, digit, posed)) for (const solid of near) sum += Math.min(0, solidGap(bone, solid) - DIGIT_CLEAR) ** 2
+    for (const bone of bonesIn(posed)) for (const solid of near) sum += Math.min(0, solidGap(bone, solid, DIGIT_CLEAR) - DIGIT_CLEAR) ** 2
     return sum * hardness
   }
   const cost = (): number => gap() ** 2 + inside() + free.reduce((sum, { slot }) => sum + REST_COST * pose[slot]! ** 2, 0)

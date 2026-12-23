@@ -20,7 +20,7 @@ const glock = ({ name, shorter, strap, foot, plate, stipple: [back, front] }: Si
     pieces: [
       {
         points: [[13.6, 25.1], [201 - shorter, 25.1], [201.4 - shorter, 32], [199 - shorter, 37], [195 - shorter, 40.6], [178 - shorter, 41.6], [136, 42.4], [131, 45], [129.4, 49], [124.4, 49], [122, 45.4], [117, 43], [108, 43.6], [99, 45], [92, 46.6], [86.4, 49.6], [83.6, 55], [82.6, 62], [74, 66], [50, 66], [31, 58], [28.6, 47], [25, 40], [18, 35], [13.6, 33.6], [12.2, 30]],
-        half: 11.9, coat: 'frame', round: 1.6, blocks: [[13, 25.1, 198 - shorter, 41], [28, 41, 84, 62]],
+        half: 11.9, coat: 'frame', round: 1.6,
       },
       { points: [[61, 25.8], [71.4, 25.8], [71.4, 31.8], [61, 31.8]], half: 1.6, coat: 'dark', sides: 'left', on: 11.9 },
       { points: [[112.4, 29], [114.8, 29.6], [112.8, 37], [110.4, 36.4]], half: 0.8, coat: 'dark', sides: 'both', on: 11.9 },
@@ -32,7 +32,7 @@ const glock = ({ name, shorter, strap, foot, plate, stipple: [back, front] }: Si
   grip: {
     at: [38, 88], rake: -0.38, top: 46, foot, magazine: 10,
     pieces: [
-      { points: [[12.6, 31.6], [18, 34.5], [24, 38.5], ...strap, [82.4, 62], [82.6, 54], [86, 47], [72, 39], [40, 32.6]], half: 14.6, coat: 'frame', smooth: true, round: 4, slabs: 8 },
+      { points: [[12.6, 31.6], [18, 34.5], [24, 38.5], ...strap, [82.4, 62], [82.6, 54], [86, 47], [72, 39], [40, 32.6]], half: 14.6, coat: 'frame', smooth: true, round: 4 },
       { points: [[62, 54.4], [72.6, 58.4], [70, 65.8], [60, 61.6]], half: 0.9, coat: 'dark', sides: 'left', on: 14.6 },
     ],
     discs: [{ at: [31, 53], radius: 1.4, half: 12.2, coat: 'steel', sides: 'both' }],
@@ -40,7 +40,7 @@ const glock = ({ name, shorter, strap, foot, plate, stipple: [back, front] }: Si
       { first: [[33, 67], [59, 69]], last: [back, front], count: 20, thick: 0.7, half: 14.75, coat: 'dark' },
       { first: [[33, 67], back], last: [[59, 69], front], count: 11, thick: 0.7, half: 14.72, coat: 'dark' },
     ],
-    plate: { points: plate, half: 13.6, coat: 'dark', slabs: 1 },
+    plate: { points: plate, half: 13.6, coat: 'dark' },
   },
   guard: { line: [[79, 65], [84, 68.4], [92, 69.6], [110, 69.4], [122, 68.8], [126.6, 65], [127, 58], [126.8, 51], [127.6, 44]], thick: 4.6, half: 5.2, coat: 'frame' },
   trigger: { at: [89.6, 56], line: [[90.6, 45], [90, 50], [88.8, 56], [90, 61.6], [93.4, 65.6]], thick: 5, coat: 'dark', blade: true },

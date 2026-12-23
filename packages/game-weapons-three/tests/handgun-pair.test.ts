@@ -40,7 +40,7 @@ describe('a handgun in each hand', () => {
   it.each(all)('%s: each hand on its own grip, the guns level and apart, both on the aim', (id) => {
     const { hands, right, left } = pairOf(id)
     // neither can be given the hand that holds the other
-    for (const action of ['reload', 'reload_empty', 'rack', 'check', 'clear', 'cock', 'decock'] as const) expect(right.gun.tool.act(action), action).toBe(false)
+    for (const action of ['reload', 'reload_empty', 'rack', 'check', 'clear'] as const) expect(right.gun.tool.act(action), action).toBe(false)
     for (const { side, gun, rig } of hands) {
       expect(rig.reach[side].positionError, side).toBeLessThan(0.005)
       const along = new THREE.Vector3(1, 0, 0).transformDirection(gun.tool.model.matrixWorld)

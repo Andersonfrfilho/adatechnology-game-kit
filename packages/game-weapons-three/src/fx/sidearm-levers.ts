@@ -15,6 +15,10 @@ export type LeverAction = 'safety_on' | 'safety_off' | 'lower' | 'burst' | 'sing
 export type LeverName = 'safety' | 'lower' | 'selector'
 /** The moments, seconds: the digit on the lever, the lever on its way, at the end of it, (one that springs back) home again, the digit where it was. */
 export const LEVERS = { on: 0.26, from: 0.3, to: 0.4, back: 0.5, home: 0.58, end: 0.88 } as const
+/** Where the gun is held while the support thumb works a lever or the hammer, root space, metres and radians: on the desk of the slide that wrist fell 20 to 34 degrees short of the turn. */
+export const THUMB_DESK = { across: 0.08, up: 0.05, ahead: 0.38, pitch: 0.58, lean: 0.12, yaw: -0.07 } as const
+/** And for the hammer, over the back of the gun: leaned further, or that arm sticks 8 to 14 degrees short with a revolver seen from the body's own eyes. */
+export const HAMMER_DESK = { ...THUMB_DESK, lean: 0.42 } as const
 /** The support hand on a lever that stays where it is put, and on one that springs back: on it, let go, home. */
 export const LEVER_HAND = { stays: { on: LEVERS.on, let: LEVERS.to + 0.04, end: LEVERS.end }, back: { on: LEVERS.on, let: LEVERS.home + 0.03, end: LEVERS.end } } as const
 export const LEVER_OF: Readonly<Record<LeverAction, LeverName>> = { safety_on: 'safety', safety_off: 'safety', lower: 'lower', burst: 'selector', single_shots: 'selector' }
@@ -27,7 +31,7 @@ const eased = (from: number, to: number, at: number): number => {
 
 /** Half the thickness of the end of a digit and how far it stays off what it is on, how far in from the lever's end it lies, and how far over (or under) its middle, metres. */
 const DIGIT = { off: 0.0105, in: 0.003, over: 0.004 } as const
-export type LeverPoint = { readonly name: LeverName; /** The index of the hand that holds the gun works it; else the support hand. */ readonly own: boolean; /** The support hand's hold for each of the two; null: not its work. */ readonly holds: { readonly ready: ThumbHold; readonly worked: ThumbHold } | null; /** Where the end of the digit lies, in the model's frame: the lever as it stands ready, and turned. */ readonly ready: THREE_NS.Vector3; readonly worked: THREE_NS.Vector3 }
+export type LeverPoint = { readonly name: LeverName; /** The index of the hand that holds the gun works it; else the support hand. */ readonly own: boolean; /** The thumb of that hand works it, the other hand on the gun or not: a safety on the frame, over the grip. */ readonly thumbed: boolean; /** The support hand's hold for each of the two; null: not its work. */ readonly holds: { readonly ready: ThumbHold; readonly worked: ThumbHold } | null; /** Where the end of the digit lies, in the model's frame: the lever as it stands ready, and turned. */ readonly ready: THREE_NS.Vector3; readonly worked: THREE_NS.Vector3 }
 /** Where a digit lies on each of the levers, for a gun held in the hand of `side`. */
 export const leverPointsOf = (THREE: typeof THREE_NS, root: THREE_NS.Object3D, levers: SidearmLevers, contract: HandgunContract, side: 'R' | 'L'): readonly LeverPoint[] => {
   root.updateMatrixWorld(true)
@@ -37,7 +41,9 @@ export const leverPointsOf = (THREE: typeof THREE_NS, root: THREE_NS.Object3D, l
   return levers.on.map(({ name, part, turn, both }) => {
     const at = part.getWorldPosition(new THREE.Vector3()).applyMatrix4(inverse)
     const box = new THREE.Box3().setFromObject(part).applyMatrix4(inverse)
-    const own = contract.safety === 'guard' && name === 'safety' && !both && near === 1
+    const own = contract.safety === 'guard' && name === 'safety' && (both || near === 1)
+    // a frame safety is where the thumb of the hand that shoots lies
+    const thumbed = contract.safety === 'frame' && (name === 'safety' || (name === 'lower' && contract.decocker === 'safety')) && (both || near === -1)
     const on = own ? -near : both ? near : -1
     const end = box.max.x - at.x > at.x - box.min.x ? box.max.x - DIGIT.in : box.min.x + DIGIT.in
     // pressed down from over it, up from under it
@@ -48,7 +54,7 @@ export const leverPointsOf = (THREE: typeof THREE_NS, root: THREE_NS.Object3D, l
     const placed = (point: THREE_NS.Vector3): THREE_NS.Vector3 => point.setX(point.x + at.x).setY(point.y + at.y).setZ(z)
     const ends = { ready: placed(ready), worked: placed(worked) }
     const holdAt = (point: THREE_NS.Vector3): ThumbHold => (thumbHoldOf(THREE, point, on !== near ? 'across' : contract.safety === 'guard' && name === 'safety' ? 'ahead' : 'near', side))
-    return { name, own, ...ends, holds: own ? null : { ready: holdAt(ends.ready), worked: holdAt(ends.worked) } }
+    return { name, own, thumbed, ...ends, holds: own || thumbed ? null : { ready: holdAt(ends.ready), worked: holdAt(ends.worked) } }
   })
 }
 

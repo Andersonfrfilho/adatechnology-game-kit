@@ -47,14 +47,13 @@ export type TracePiece = {
   readonly smooth?: boolean
   readonly sides?: TraceSides
   readonly on?: number
-  /** Into how many slabs, from its top to its foot, what touches it is cut; none for what nothing touches. */
-  readonly slabs?: number
-  /** Or the blocks themselves, corner to corner. */
-  readonly blocks?: readonly (readonly [number, number, number, number])[]
 }
 export type TraceDisc = { readonly at: TracePoint; readonly radius: number; readonly half: number; readonly coat: TraceCoat; readonly sides?: TraceSides; /** Its slot for a screwdriver, radians. */ readonly slot?: number }
+/** How deep a cut or a rib goes into its side, metres. */
+const RIB_DEPTH = 0.0012
+
 /** Straight cuts or ribs in a row from the first to the last line. */
-export type TraceRibs = { readonly first: readonly [TracePoint, TracePoint]; readonly last: readonly [TracePoint, TracePoint]; readonly count: number; readonly thick: number; readonly half: number; readonly coat: TraceCoat }
+export type TraceRibs = { readonly first: readonly [TracePoint, TracePoint]; readonly last: readonly [TracePoint, TracePoint]; readonly count: number; readonly thick: number; readonly half: number; readonly coat: TraceCoat; /** On one side only (the other is cut away there). */ readonly sides?: TraceSides }
 export type TraceLever = { readonly name: 'safety' | 'decocker'; readonly axis: TracePoint; readonly on: 'slide' | 'frame'; readonly pieces: readonly TracePiece[]; readonly discs?: readonly TraceDisc[] }
 export type PistolTrace = {
   readonly name: string
@@ -67,7 +66,7 @@ export type PistolTrace = {
   /** Half the width of the hammer's way. */
   readonly slotHalf?: number
   readonly sights: { readonly front: number; readonly rear: number; readonly look: IronSightLook; /** The front one stands on a fixed barrel, not on the slide. */ readonly fixedFront?: boolean }
-  readonly barrel: { readonly from: number; readonly front: number; readonly radius: number; readonly port: readonly [from: number, to: number, top: number, half: number]; readonly rod?: { readonly y: number; readonly radius: number; readonly front: number }; /** The outside of a fixed barrel the slide does not cover. */ readonly runs?: readonly TraceRun[]; readonly pieces?: readonly TracePiece[] }
+  readonly barrel: { readonly from: number; readonly front: number; readonly radius: number; readonly port: readonly [from: number, to: number, top: number, half: number]; /** What its chamber is finished in: bare steel, unless said. */ readonly chamber?: TraceCoat; readonly rod?: { readonly y: number; readonly radius: number; readonly front: number }; /** The outside of a fixed barrel the slide does not cover. */ readonly runs?: readonly TraceRun[]; readonly pieces?: readonly TracePiece[] }
   readonly frame: { readonly pieces: readonly TracePiece[]; readonly discs?: readonly TraceDisc[]; readonly ribs?: readonly TraceRibs[]; }
   readonly grip: { readonly at: TracePoint; readonly rake: number; readonly top: number; readonly foot: number; readonly pieces: readonly TracePiece[]; readonly discs?: readonly TraceDisc[]; readonly ribs?: readonly TraceRibs[]; readonly plate: TracePiece; readonly magazine: number }
   readonly guard: { readonly line: readonly TracePoint[]; readonly thick: number; readonly half: number; readonly coat: TraceCoat }
@@ -105,32 +104,31 @@ const boxesOf = (kit: ModelKit, key: string, boxes: readonly Boxed[]): THREE_NS.
   return geometry
 })
 
-/** Where a level line crosses an outline: its first and last x. */
-const crossing = (points: readonly (readonly [number, number])[], y: number): readonly [number, number] | null => {
-  let least = Infinity, most = -Infinity
-  points.forEach(([ax, ay], i) => {
+/** Where a level line is inside an outline: its stretches, each from its first x to its last. */
+const crossings = (points: readonly (readonly [number, number])[], y: number): (readonly [number, number])[] => {
+  const xs = points.flatMap(([ax, ay], i) => {
     const [bx, by] = points[(i + 1) % points.length]!
-    if (ay === by || (ay - y) * (by - y) > 0) return
-    const x = ax + ((bx - ax) * (y - ay)) / (by - ay)
-    least = Math.min(least, x)
-    most = Math.max(most, x)
-  })
-  return least < most ? [least, most] : null
+    return ay > y === by > y ? [] : [ax + ((bx - ax) * (y - ay)) / (by - ay)]
+  }).sort((one, other) => one - other)
+  return Array.from({ length: xs.length >> 1 }, (_, i) => [xs[i * 2]!, xs[i * 2 + 1]!] as const)
 }
 
-/** An outline as `count` slabs from its top to its foot, each leaning as the outline does there. */
-const slabsOf = (points: readonly (readonly [number, number])[], count: number, half: number): OutlineSolid[] => {
-  const ys = points.map(([, y]) => y), low = Math.min(...ys), high = Math.max(...ys), tall = (high - low) / count
-  const solids: OutlineSolid[] = []
+/** How tall the slabs of an outline are, and how far its edge may run on before a slab no longer stands for the next one too, metres. */
+const SLAB = { tall: 0.004, same: 0.0008 } as const
+/** An outline as level slabs from its foot to its top, each as long as it is drawn there: a tang, a curved strap and a gap between two parts are where they are seen. */
+const slabsOf = (points: readonly (readonly [number, number])[], half: number): OutlineSolid[] => {
+  const ys = points.map(([, y]) => y), low = Math.min(...ys), high = Math.max(...ys)
+  const count = Math.max(1, Math.round((high - low) / SLAB.tall)), tall = (high - low) / count
+  const done: { from: number; to: number; readonly ends: readonly [number, number] }[] = []
   for (let i = 0; i < count; i++) {
     const from = low + tall * i
-    const [under, middle, over] = [0.1, 0.5, 0.9].map((share) => crossing(points, from + tall * share))
-    if (!middle) continue
-    const lean = under && over ? Math.atan((over[0] + over[1] - under[0] - under[1]) / 2 / (tall * 0.8)) : 0
-    const turn = Math.abs(lean) < 0.6 ? -lean : 0
-    solids.push({ center: [(middle[0] + middle[1]) / 2, from + tall / 2, 0], half: [((middle[1] - middle[0]) / 2) * Math.cos(turn), tall / 2 / Math.cos(turn), half], rotation: [0, 0, Math.sin(turn / 2), Math.cos(turn / 2)] })
+    for (const ends of crossings(points, from + tall / 2)) {
+      const under = done.find((slab) => Math.abs(slab.to - from) < 1e-9 && slab.ends.every((end, k) => Math.abs(end - ends[k]!) < SLAB.same))
+      if (under) under.to = from + tall
+      else done.push({ from, to: from + tall, ends })
+    }
   }
-  return solids
+  return done.map(({ from, to, ends }) => outlineSolid([ends[0], from], [ends[1], to], half))
 }
 
 const sidesOf = (sides: TraceSides | undefined): readonly (1 | -1)[] => (sides === 'left' ? [-1] : sides === 'right' ? [1] : [1, -1])
@@ -139,15 +137,15 @@ const sidesOf = (sides: TraceSides | undefined): readonly (1 | -1)[] => (sides =
 const SUNK = 0.0006
 const createPen = (kit: ModelKit, name: string, coats: Coats) => {
   let next = 0
-  const piece = (parent: THREE_NS.Object3D, place: Place, { points, half, coat, round = 0.8, smooth = false, sides, on = 0, slabs, blocks }: TracePiece): void => {
+  const piece = (parent: THREE_NS.Object3D, place: Place, { points, half, coat, round = 0.8, smooth = false, sides, on = 0 }: TracePiece): void => {
     const outline = points.map(place)
     const thick = sides ? half + SUNK / 2 / MM : half
     const geometry = sideOutline(kit, `${name}:${next++}`, outline, thick * MM, Math.min(round, thick * 0.9) * MM, { smooth })
     if (!sides) {
-      drawn(kit, parent, geometry, coats[coat], blocks ? blocks.map(([ax, ay, bx, by]) => outlineSolid(place([ax, ay]), place([bx, by]), half * MM)) : slabs ? slabsOf(outline, slabs, half * MM) : undefined)
+      drawn(kit, parent, geometry, coats[coat], slabsOf(outline, half * MM))
       return
     }
-    for (const side of sidesOf(sides)) drawn(kit, parent, geometry, coats[coat]).position.z = side * ((on + half) * MM - SUNK / 2)
+    for (const side of sidesOf(sides)) drawn(kit, parent, geometry, coats[coat], slabsOf(outline, thick * MM)).position.z = side * ((on + half) * MM - SUNK / 2)
   }
   const disc = (parent: THREE_NS.Object3D, place: Place, { at, radius, half, coat, sides, slot }: TraceDisc): void => {
     const [x, y] = place(at)
@@ -155,13 +153,15 @@ const createPen = (kit: ModelKit, name: string, coats: Coats) => {
     else for (const side of sidesOf(sides)) kit.cylinderZ(parent, radius * MM, 0.003, coats[coat], x, y, side * (half * MM - 0.0015), 18)
     if (slot !== undefined) for (const side of sidesOf(sides)) kit.box(parent, 0.0009, radius * 1.7 * MM, 0.0006, kit.M.hole, x, y, side * (half * MM + 0.0001), slot)
   }
-  const ribs = (parent: THREE_NS.Object3D, place: Place, { first, last, count, thick, half, coat }: TraceRibs): void => {
+  const ribs = (parent: THREE_NS.Object3D, place: Place, { first, last, count, thick, half, coat, sides }: TraceRibs): void => {
     const [a, b, c, d] = [first[0], first[1], last[0], last[1]].map(place) as [[number, number], [number, number], [number, number], [number, number]]
-    const boxes = Array.from({ length: count }, (_, i): Boxed => {
+    // cut into the skin of each side, not through the gun: they would cross the open port and the well
+    const deep = RIB_DEPTH / 2
+    const boxes = Array.from({ length: count }, (_, i): Boxed[] => {
       const share = count > 1 ? i / (count - 1) : 0
       const from = [a[0] + (c[0] - a[0]) * share, a[1] + (c[1] - a[1]) * share] as const, to = [b[0] + (d[0] - b[0]) * share, b[1] + (d[1] - b[1]) * share] as const
-      return { at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, 0], half: [(thick / 2) * MM, Math.hypot(to[0] - from[0], to[1] - from[1]) / 2, half * MM], turn: Math.atan2(to[1] - from[1], to[0] - from[0]) - Math.PI / 2 }
-    })
+      return sidesOf(sides).map((out): Boxed => ({ at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, out * (half * MM - deep)], half: [(thick / 2) * MM, Math.hypot(to[0] - from[0], to[1] - from[1]) / 2, deep], turn: Math.atan2(to[1] - from[1], to[0] - from[0]) - Math.PI / 2 }))
+    }).flat()
     drawn(kit, parent, boxesOf(kit, `${name}:${next++}`, boxes), coats[coat])
   }
   return { piece, disc, ribs, key: (): string => `${name}:${next++}` }
@@ -169,11 +169,18 @@ const createPen = (kit: ModelKit, name: string, coats: Coats) => {
 type Pen = ReturnType<typeof createPen>
 
 /** The cross-section of a run (z across, y up, metres). */
-const sectionOf = (run: TraceRun, place: Place, slotHalf: number) => (shape: THREE_NS.Shape): void => {
+const sectionOf = (run: TraceRun, place: Place, slotHalf: number, /** Half the way of the chamber and of the round under the port, metres. */ way: number) => (shape: THREE_NS.Shape): void => {
   const top = place([0, run.top])[1], foot = place([0, run.foot])[1], knee = place([0, run.knee])[1]
-  const half = run.half * MM, flat = run.flat * MM, flatFoot = (run.flatFoot ?? run.half) * MM
+  // drawn out along the barrel, the plus of a section comes to the left of the gun: the open side of the port is the other one
+  const out = run.port === undefined ? 1 : -1
+  const half = out * run.half * MM, flat = out * run.flat * MM, flatFoot = out * (run.flatFoot ?? run.half) * MM, wayHalf = out * way
   const kneeFoot = place([0, run.kneeFoot ?? run.foot])[1]
   shape.moveTo(-flatFoot, foot)
+  if (run.port !== undefined) {
+    // hollow under the port: the wall of the near side is a piece of its own (`nearWallOf`)
+    shape.lineTo(-wayHalf, foot)
+    shape.lineTo(-wayHalf, place([0, run.port])[1])
+  }
   if (run.slot !== undefined) {
     const roof = place([0, run.slot])[1], way = slotHalf * MM
     shape.lineTo(-way, foot)
@@ -181,11 +188,12 @@ const sectionOf = (run: TraceRun, place: Place, slotHalf: number) => (shape: THR
     shape.lineTo(way, roof)
     shape.lineTo(way, foot)
   }
-  shape.lineTo(flatFoot, foot)
-  if (kneeFoot > foot) shape.quadraticCurveTo(half, foot, half, kneeFoot)
+  if (run.port === undefined) {
+    shape.lineTo(flatFoot, foot)
+    if (kneeFoot > foot) shape.quadraticCurveTo(half, foot, half, kneeFoot)
+  }
   if (run.port !== undefined) {
-    const sill = place([0, run.port])[1], wall = -half + PORT_WALL
-    shape.lineTo(half, sill)
+    const sill = place([0, run.port])[1], wall = Math.max(-half - PORT_WALL, -wayHalf)
     shape.lineTo(wall, sill)
     shape.lineTo(wall, knee + (top - knee) * 0.45)
   } else {
@@ -199,17 +207,29 @@ const sectionOf = (run: TraceRun, place: Place, slotHalf: number) => (shape: THR
     shape.quadraticCurveTo(-half, foot, -flatFoot, foot)
   } else shape.lineTo(-half, foot)
 }
+/** The wall of the port's own side, up to its sill. */
+const nearWallOf = (run: TraceRun, place: Place, way: number) => (shape: THREE_NS.Shape): void => {
+  const foot = place([0, run.foot])[1], sill = place([0, run.port!])[1], kneeFoot = place([0, run.kneeFoot ?? run.foot])[1], half = -run.half * MM, wayHalf = -way
+  shape.moveTo(wayHalf, foot)
+  shape.lineTo(-(run.flatFoot ?? run.half) * MM, foot)
+  if (kneeFoot > foot) shape.quadraticCurveTo(half, foot, half, kneeFoot)
+  shape.lineTo(half, sill)
+  shape.lineTo(wayHalf, sill)
+}
+/** How much wider the way in the slide is than the chamber that fills it, metres a side. */
+const WAY_PLAY = 0.0003
 const PORT_WALL = 0.0032
 const RUN_SOLIDS = 0.0004
 
-const drawRun = (kit: ModelKit, parent: THREE_NS.Object3D, pen: Pen, place: Place, run: TraceRun, slotHalf: number, material: THREE_NS.Material): void => {
+const drawRun = (kit: ModelKit, parent: THREE_NS.Object3D, pen: Pen, place: Place, run: TraceRun, slotHalf: number, material: THREE_NS.Material, wayHalf = 0): void => {
   const [from, foot] = place([run.from, run.foot]), [to, top] = place([run.to, run.top])
-  const geometry = alongBarrel(kit, pen.key(), sectionOf(run, place, slotHalf), from, to, run.lean ? { foot, by: run.lean } : undefined)
-  drawn(kit, parent, geometry, material, runSolids(run, { from, to, foot, top, cut: place([0, run.slot ?? run.port ?? run.top])[1] }, slotHalf * MM))
+  const geometry = alongBarrel(kit, pen.key(), sectionOf(run, place, slotHalf, wayHalf), from, to, run.lean ? { foot, by: run.lean } : undefined)
+  drawn(kit, parent, geometry, material, runSolids(run, { from, to, foot, top, cut: place([0, run.slot ?? run.port ?? run.top])[1] }, slotHalf * MM, wayHalf))
+  if (run.port !== undefined) drawn(kit, parent, alongBarrel(kit, pen.key(), nearWallOf(run, place, wayHalf), from, to), material, [])
 }
 
 /** The blocks of a run: in layers where its rear leans, two cheeks beside the hammer's way, the far wall alone beside the port. */
-const runSolids = (run: TraceRun, { from, to, foot, top, cut }: { readonly from: number; readonly to: number; readonly foot: number; readonly top: number; readonly cut: number }, slotHalf: number): OutlineSolid[] => {
+const runSolids = (run: TraceRun, { from, to, foot, top, cut }: { readonly from: number; readonly to: number; readonly foot: number; readonly top: number; readonly cut: number }, slotHalf: number, wayHalf: number): OutlineSolid[] => {
   const half = run.half * MM, solids: OutlineSolid[] = []
   const layers = run.lean ? LEAN_LAYERS : 1
   const block = (low: number, high: number, left: number, right: number): void => {
@@ -224,7 +244,8 @@ const runSolids = (run: TraceRun, { from, to, foot, top, cut }: { readonly from:
     block(foot, cut, slotHalf, half)
     block(cut, top, -half, half)
   } else if (run.port !== undefined) {
-    block(foot, cut, -half, half)
+    block(foot, cut, -half, -wayHalf)
+    block(foot, cut, wayHalf, half)
     block(cut, top, -half, -half + PORT_WALL)
   } else block(foot, top, -half, half)
   return solids
@@ -236,11 +257,23 @@ const bent = (kit: ModelKit, line: readonly (readonly [number, number])[]): [num
   new kit.THREE.CatmullRomCurve3(line.map(([x, y]) => new kit.THREE.Vector3(x, y, 0)), false, 'centripetal').getPoints((line.length - 1) * BEND_STEPS).map(({ x, y }) => [x, y])
 const BEND_STEPS = 2
 
+/** What is seen down the open port: the mouth of the magazine's well in the frame, as far as the slide opens over it. */
+const buildWell = (kit: ModelKit, group: THREE_NS.Object3D, place: Place, run: TraceRun, port: PistolTrace['barrel']['port'], stroke: number, coats: Coats): void => {
+  const [from, mouth] = place([port[0], run.foot]), [to] = place([port[1], 0])
+  const { roundness } = kit
+  kit.roundness = 0
+  kit.box(group, to - from + stroke, WELL.deep, port[3] * 2 * MM, coats.hole, (from - stroke + to) / 2, mouth + WELL.over - WELL.deep / 2, 0)
+  kit.roundness = roundness
+}
+/** How far over the foot of the slide the mouth is drawn, in its hollow and off the top of the frame, and how thick, metres. */
+const WELL = { over: 0.003, deep: 0.001 } as const
+
 const buildSlide = (kit: ModelKit, group: THREE_NS.Object3D, parts: ModelParts, pen: Pen, place: Place, trace: PistolTrace, coats: Coats): THREE_NS.Group => {
   const slide = kit.pivot(group)
   parts.slide = slide
   for (const run of trace.slide.runs) {
-    drawRun(kit, slide, pen, place, run, trace.slotHalf ?? 4, coats.slide)
+    drawRun(kit, slide, pen, place, run, trace.slotHalf ?? 4, coats.slide, trace.barrel.port[3] * MM + WAY_PLAY)
+    if (run.port !== undefined) buildWell(kit, group, place, run, trace.barrel.port, parts.stroke!, coats)
     const [to] = place([run.to, 0])
     if (run.slot !== undefined) kit.cylinderX(slide, 0.0021, 0.0016, coats.bright, to - 0.0004, place([0, run.slot])[1] - 0.0042, 0, 14)
   }
@@ -263,8 +296,8 @@ const buildBarrel = (kit: ModelKit, group: THREE_NS.Object3D, parts: ModelParts,
   const [portFrom, portTop] = place([b.port[0], b.port[2]]), [portTo] = place([b.port[1], 0])
   const foot = -radius
   const { roundness } = kit
-  kit.roundness = 0.3
-  kit.box(barrel, portTo - portFrom, portTop - y - foot, b.port[3] * 2 * MM, coats.steel, (portFrom + portTo) / 2, (portTop - y + foot) / 2, 0)
+  kit.roundness = 0.1
+  kit.box(barrel, portTo - portFrom, portTop - y - foot, b.port[3] * 2 * MM, coats[b.chamber ?? 'steel'], (portFrom + portTo) / 2, (portTop - y + foot) / 2, 0)
   kit.roundness = roundness
   const about: Place = (point) => {
     const [along, up] = place(point)
@@ -345,6 +378,7 @@ export const buildTracedPistol = (kit: ModelKit, options: ModelOptions, trace: P
   }
   parts.muzzle = kit.mark(group, place([trace.barrel.front, 0])[0] + 0.002, place([0, trace.bore])[1], 0)
   const port = trace.barrel.port
+  parts.chamber = kit.mark(group, ...place([port[0], trace.bore]), 0)
   parts.eject = kit.mark(group, place([(port[0] + port[1]) / 2, 0])[0], place([0, port[2]])[1], 0.006)
   return { group, parts }
 }

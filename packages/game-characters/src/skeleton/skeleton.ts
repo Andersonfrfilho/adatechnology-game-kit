@@ -394,15 +394,18 @@ const clampTo = (value: number, low: number, high: number): number => (value < l
  * The body stands on the floor: the whole body moves up or down so that the lowest point of the sole (`Skeleton.sole`, the drawn foot and toes) rests on y = 0, whatever the
  * pose's root height (`out.angles[1]` holds the root height used). `stand` false is forward kinematics alone (the pose's root as given). `'airborne'` stands the body on its sole as `true` does and then
  * lifts it by the pose's root height (`pose[1]`, metres, never below 0): the lowest point of the sole is that high over the floor, and the pelvis is where a flight puts it (`Motion.flight`).
+ * `only` poses just those joints (a parent before its child) over an `out` that already holds the others: a finger tried at many bends, without the rest of the body.
  * Returns how many angles were clamped. No allocation.
  */
-export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, stand: boolean | 'airborne' = true): number => {
+export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, stand: boolean | 'airborne' = true, only?: readonly number[]): number => {
   const { count, parent, offset, endOffset, slot, slotCount, axis, min, max, reference, glide } = skeleton
   const { position, orientation, end, angles, clamped } = out
   clamped.fill(0)
   let clampedCount = 0
   for (let k = 0; k < 3; k++) angles[k] = pose[k]!
-  for (let i = 0; i < count; i++) {
+  const posing = only ? only.length : count
+  for (let turn = 0; turn < posing; turn++) {
+    const i = only ? only[turn]! : turn
     const at = slot[i]!
     const n = slotCount[i]!
     const kind = skeleton.defs[i]!.kind

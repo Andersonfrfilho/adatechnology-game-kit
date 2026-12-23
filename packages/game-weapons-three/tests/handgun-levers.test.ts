@@ -11,8 +11,8 @@ import { posedWith } from './support/thumb-on-gun'
 const FRAME = 1 / 60
 /** How far the end of the digit may be from its place on a lever, metres. */
 const ON_LEVER = 0.009
-/** The one that stays short: a lever by the trigger, on the left only, for a left hand (its index folds back to it). It may only shrink. */
-const SHORT: Readonly<Record<string, number>> = { 'taurus_ts9 L': 0.022 }
+/** The one that stays short: a lever by the trigger, on the left only. A left index folds back to it; no digit of the right hand gets there. The gun is disabled in the room. It may only shrink. */
+const SHORT: Readonly<Record<string, number>> = { 'taurus_ts9 L': 0.022, 'taurus_ts9 R': 0.066 }
 /** The frame in which the hand is on the lever and has not begun to turn it. */
 const ON_IT = 17
 const skeleton = pure.buildSkeleton(mannequinMeasuresOf(mannequinRowOf().find((entry) => entry.id === 'average_m')!))
@@ -42,7 +42,9 @@ describe('the levers of a handgun', () => {
     const gun = createBodyGuns().create({ THREE, weapon: id, side, hands: 2, holster: 'waist', pouch: 'waist' })!
     const { rig, step, thumbOff } = posedWith(skeleton, gun, FRAME, inView)
     for (let i = 0; i < 30; i++) step()
-    const reached = rig.misses.filter(({ hold }) => hold && /^(safety|lower|selector)/.test(hold))
+    // a safety on the frame is the shooting thumb's, the other hand on the gun or not
+    const byThumb = contract.safety === 'frame' && (contract.ambidextrous || side === 'R') ? [{ digit: 'thumb', hold: 'safety', gap: rig.regrip('safety')!.gap }] : []
+    const reached = [...rig.misses.filter(({ hold }) => hold && /^(safety|lower|selector)/.test(hold)), ...byThumb]
     if (process.env.LEVER_REPORT) console.log(id, side, reached.map(({ digit, hold, gap }) => `${digit} ${hold} ${(gap * 1000).toFixed(1)}`).join(' | '))
     expect(reached.length).toBeGreaterThan(0)
     for (const { hold, gap } of reached) expect(gap, hold).toBeLessThan(SHORT[`${id} ${side}`] ?? ON_LEVER)

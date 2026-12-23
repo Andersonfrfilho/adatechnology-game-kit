@@ -298,6 +298,8 @@ export type MannequinAvatar = {
    * its grips and the fingers close on them, the tool placed from the shoulders as they stand (on its feet only: a body down or prone lets it go). Null empties the hands.
    */
   setHeld(rig: AvatarHeld | null): void
+  /** How fast the head and the trunk follow the view's pitch (1/s); `PITCH_FOLLOW`, unless something other than the player turned the view. */
+  pitchFollow: number
   /** Puts the body down on the floor by `source` (a knockout), whatever the walk and the fighting layer do; null brings it back to them. */
   setDown(source: AvatarDownSource | null): void
   /** The body is down by `setDown` now. */
@@ -568,6 +570,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let pitchW = 0 // the weight the view's pitch is laid with, eased so a body coming out of a jump or a fall does not snap its trunk and shoulders to the look in one frame
   const pitchRanges = { neck: jointRange('neck'), head: jointRange('head'), thoracic: jointRange('thoracic') }
   let headPitch: number | null = null
+  let pitchFollow = PITCH_FOLLOW
   /** The jump or the fall in play: the clip, its flight window, how long the feet have been off the floor, and whether the room's jump left the floor (it rose) or the body walked off an edge. */
   type Air = { clip: string; phase: 'flight' | 'land'; elapsed: number; landed: number; committed: boolean; jump: boolean; moving: boolean; clipTime: number; fromY: number }
   let air: Air | null = null
@@ -623,7 +626,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   }
   /** Bends the neck, the head and the thoracic joint of `pose` to the view's pitch (smoothed), `weight` of it: 0 leaves them to the clip (a body down, in the air, striking or in an action). */
   const layPitch = (dt: number, pitch: number, weight: number): void => {
-    headPitch = headPitch === null || dt <= 0 ? pitch : headPitch + (pitch - headPitch) * (1 - Math.exp(-PITCH_FOLLOW * dt))
+    headPitch = headPitch === null || dt <= 0 ? pitch : headPitch + (pitch - headPitch) * (1 - Math.exp(-pitchFollow * dt))
     if (weight <= 0) return
     const flexion = -Math.max(-pitchLimits.down, Math.min(pitchLimits.up, headPitch)) / DEG
     const share = pitchShare(flexion * weight, { neck: pose[pitchSlots.neck]!, head: pose[pitchSlots.head]!, thoracic: pose[pitchSlots.thoracic]! }, pitchRanges)
@@ -1017,6 +1020,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     setProne(next) {
       proneNow = next
+    },
+    get pitchFollow() {
+      return pitchFollow
+    },
+    set pitchFollow(rate) {
+      pitchFollow = rate
     },
     setHeld(next) {
       held = next

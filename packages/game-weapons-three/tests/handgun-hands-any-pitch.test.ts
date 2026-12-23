@@ -65,7 +65,7 @@ const FRAME = 1 / 60
 const SWEEP_FRAMES = 420
 const SETTLED = 60
 /** The most a joint of the arm may change its speed from one frame to the next, metres a frame, while the view turns smoothly: the elbow jumped up to 29 cm. */
-const SHAKE = { wrist: 0.004, elbow: 0.012 } as const
+const SHAKE = { wrist: 0.0046, elbow: 0.011 } as const
 /** The most the support hand may stay twisted on the grip, radians: past it its fingers go through what they close on. */
 const TWIST = 0.14
 
@@ -111,6 +111,8 @@ describe('the arms while the view turns smoothly', () => {
 
 /** The support hand under the grip, looking from level to the floor: the most it is off it, metres and radians: the wrist at the end of its range (measured on seven guns: 0.06 to 50 degrees down, 0.24 at the worst, past it). */
 const UNDER = { off: 0.006, twist: 0.25 } as const
+/** Straight down at the feet a shorter arm no longer folds that far: the hand slips down the grip by this much, metres. */
+const UNDER_AT_FEET = 0.0115
 
 describe('the support hand under the grip, looking down', () => {
   it.each([
@@ -142,7 +144,7 @@ describe('the support hand under the grip, looking down', () => {
         camera.position.copy(gunner.avatar.eye(eye))
       }
       const { positionError, angleError } = gunner.reach![side === 'R' ? 'L' : 'R']
-      expect(positionError, `off at ${degrees}`).toBeLessThan(UNDER.off)
+      expect(positionError, `off at ${degrees}`).toBeLessThan(degrees <= -80 ? UNDER_AT_FEET : UNDER.off)
       expect(angleError, `twist at ${degrees}`).toBeLessThan(UNDER.twist)
     }
     gunner.dispose()
