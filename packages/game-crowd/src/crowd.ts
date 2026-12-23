@@ -1,8 +1,10 @@
-import { createCorpseLedger } from '@adatechnology/game-characters'
+import { createCorpseLedger, skeleton } from '@adatechnology/game-characters'
 import type { CorpseLedger } from '@adatechnology/game-characters'
 
 import { restingCorpse } from './corpse-rest'
 import { fallSideOf } from './fall-side'
+import { HIT_REACTION_DEFAULTS, flinchOf, hitFallSideOf, isJustHit, reactToHit } from './hit-reaction'
+import type { HitReactionRules } from './hit-reaction'
 import defaults from './data/defaults.json'
 import { createDoors } from './doors'
 import type { Doors } from './doors'
@@ -23,9 +25,10 @@ import { AGENT_FIELDS, createStore } from './store'
 import { createMovableContacts, shoveStep } from './movables'
 import type { CrowdMovable, CrowdShove } from './movables'
 import type { CrowdUpdateContext, CrowdView, PlayerCrowdLike } from './crowd-api'
+import { CROWD_BODY } from './shots'
 import type { CrowdStore } from './store'
-import { BALANCE, STATE } from './types'
-import type { Corpse, CrowdBlast, CrowdDamageResult, CrowdEventMap, CrowdEventName, CrowdHit, CrowdPack, CrowdTraits, CrowdTarget, CrowdType } from './types'
+import { BALANCE, FALL_CAUSE, STATE } from './types'
+import type { Corpse, CrowdBlast, CrowdDamageResult, CrowdEventMap, CrowdEventName, CrowdHit, CrowdImpact, CrowdPack, CrowdTraits, CrowdTarget, CrowdType } from './types'
 
 export type CrowdNumbers = typeof defaults.numbers
 export type CrowdBand = { readonly max: number; readonly dt: number }
@@ -65,6 +68,11 @@ export type CrowdOptions = {
   readonly physics?: CrowdPhysicsOptions
   /** How the agents hunt the target (default: by their senses, the game's). */
   readonly hunt?: CrowdHunt
+  /**
+   * How a body takes a round (`CrowdHit.impact`; `shootCrowd` gives it): the jerk of the part hit, the stagger, the fall (these two with `physics.balance`; there they take the place of the
+   * still stun of `hitStunDamage`). Default `HIT_REACTION_DEFAULTS`; `false`: only the damage, as the game's.
+   */
+  readonly hitReaction?: false | Partial<HitReactionRules>
 }
 /**
  * How the agents hunt the target. By default an agent chases only what it sees, hears or smells, and gives up after `loseAfter` s without it (the game's). `always`: every agent that is not
@@ -139,6 +147,7 @@ export type Crowd = {
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v)
 // one shared empty set: the update loop reads the traits of every agent every frame
 const NO_TRAITS: CrowdTraits = {}
+const { FLINCH_SIZE } = skeleton
 const TAU_APPROX = 6.2832
 const TURN = 6.28
 /**
@@ -169,6 +178,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const FW = grid.n
   const physics = resolvePhysics(options.physics)
   const huntAlways = options.hunt?.always === true
+  const hitRules: HitReactionRules | null = options.hitReaction === false ? null : { ...HIT_REACTION_DEFAULTS, ...options.hitReaction }
   const minChaseSpeed = options.hunt?.minChaseSpeed ?? 0
   const flowCells = options.flow?.cellsPerStep ?? (physics.deterministic || !options.flow?.clock ? DETERMINISTIC_FLOW_CELLS : undefined)
   const seed32 = (options.seed ?? 1) >>> 0
@@ -367,6 +377,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.armHp[i * 2 + 1] = Z.armHp[j * 2 + 1]!
     Z.legHp[i * 2] = Z.legHp[j * 2]!
     Z.legHp[i * 2 + 1] = Z.legHp[j * 2 + 1]!
+    Z.flinch.copyWithin(i * FLINCH_SIZE, j * FLINCH_SIZE, (j + 1) * FLINCH_SIZE)
     if (target) {
       if (target.state.grabbedBy === j) target.state.grabbedBy = i
       else if (target.state.grabbedBy === i) target.state.grabbedBy = -1
@@ -602,7 +613,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
 
   // ----- damage (G 67010 zDamage) -----
   const effect = (payload: CrowdEventMap['effect']): void => emit('effect', payload)
-  const blood = (x: number, y: number, z: number, age: number, amount: number, died: boolean, agent?: number): void => effect({ effect: 'blood', point: [x, y, z], age, amount, died, ...(agent === undefined ? {} : { agent }) })
+  const blood = (x: number, y: number, z: number, age: number, amount: number, died: boolean, agent: number, direction?: CrowdImpact['direction']): void => effect({ effect: 'blood', point: [x, y, z], age, amount, died, agent, ...(direction ? { direction: [...direction] } : {}) })
   /** `draw` is the source of the jaw draw (and of the corpse seed of a death); a death waits for the end of the step when `deferDeath` is on. */
   const damageWith = (i: number, hit: CrowdHit, draw: () => number, deferDeath = false): CrowdDamageResult => {
     const C = T(i)
@@ -614,6 +625,9 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const dist = hit.distance
     const corte = hit.cut ?? 0
     const regiao = hit.region
+    const impact = hit.impact
+    // the body takes the blow whatever stops the round (a helmet)
+    const reaction = impact && hitRules ? reactToHit({ store: Z, agent: i, region: regiao, impact, type: C, radius: CROWD_BODY.radius, step: engine.ctx.step, rules: hitRules }) : null
     let morreu = false
     let headshot = false
     if (regiao === 0) {
@@ -659,14 +673,20 @@ export function createCrowd(options: CrowdOptions): Crowd {
       }
     }
     if (Z.hp[i]! <= 0) morreu = true
-    blood(Z.x[i]!, regiao === 0 ? Z.height[i]! * 1.65 : regiao === 1 ? Z.height[i]! * 1.2 : Z.height[i]! * 0.7, Z.z[i]!, Z.age[i]!, regiao === 0 ? 120 : 30, morreu, i)
+    // a round that is known bleeds where it went in; a hit that only has a region, at that region's height
+    if (impact) blood(impact.point[0], impact.point[1], impact.point[2], Z.age[i]!, regiao === 0 ? 120 : 30, morreu, i, impact.direction)
+    else blood(Z.x[i]!, regiao === 0 ? Z.height[i]! * 1.65 : regiao === 1 ? Z.height[i]! * 1.2 : Z.height[i]! * 0.7, Z.z[i]!, Z.age[i]!, regiao === 0 ? 120 : 30, morreu, i)
     if (morreu) {
       if (deferDeath) deferKill(i)
       else kill(i, headshot, draw)
       return { died: morreu, headshot }
     }
     const st = Z.state[i]
-    if (dano >= N.hitStunDamage && st !== STATE.GRAB && st !== STATE.PILE_STEP && st !== STATE.AIRBORNE) {
+    const isBusy = st === STATE.GRAB || st === STATE.PILE_STEP || st === STATE.AIRBORNE
+    if (reaction && engine.balance) {
+      if (reaction.kind !== 'none' && !isBusy) engine.balance.stagger(i)
+      if (reaction.kind === 'fall' && !isBusy) engine.balance.requestFall(i, FALL_CAUSE.SHOT, reaction.score)
+    } else if (dano >= N.hitStunDamage && !isBusy) {
       Z.state[i] = STATE.STUNNED
       Z.stateTimer[i] = C.traits?.hitStun ?? N.hitStun
     }
@@ -712,6 +732,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const vx = Z.vx[i]! + Z.pushX[i]!
     const vz = Z.vz[i]! + Z.pushZ[i]!
     const balance = Z.balance[i]!
+    // a body in the air turns as a whole: its jerk is over when it lands
+    const flinch = balance === BALANCE.THROWN ? undefined : flinchOf(Z, i)
     const isDown = balance === BALANCE.FALLEN || balance === BALANCE.GETTING_UP || balance === BALANCE.THROWN
     return {
       x: Z.x[i]!,
@@ -728,9 +750,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
       vx,
       vz,
       identity: Z.identity[i]!,
-      side: isDown ? Z.fallSide[i]! : fallSideOf(vx, vz, Z.renderYaw[i]!, Z.identity[i]!),
+      side: isDown ? Z.fallSide[i]! : isJustHit(Z, i) ? hitFallSideOf(Z, i, vx, vz) : fallSideOf(vx, vz, Z.renderYaw[i]!, Z.identity[i]!),
       balance: balance === BALANCE.FALLEN && Z.landed[i] ? BALANCE.THROWN : balance,
       balanceSeconds: Z.balanceTimer[i]!,
+      ...(flinch ? { flinch } : {}),
     }
   }
   const corpseAdd = (i: number, draw: () => number = R): void => void corpses.add(restingCorpse(corpseOf(i, draw() * 10), grid.blocked))
@@ -1078,6 +1101,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       while (b > 0 && bandD < BANDS[b - 1]!.max - HYST) b--
       while (b < 3 && bandD > BANDS[b]!.max + HYST) b++
       Z.band[i] = b
+      if (Z.hitLeft[i]! > 0) Z.hitLeft[i] = Math.max(0, Z.hitLeft[i]! - dt)
       B[b as 0 | 1 | 2 | 3]++
       if (engine.active && Z.balance[i] === BALANCE.THROWN) continue
       const grounded = engine.active && balanceOn && (Z.balance[i] === BALANCE.FALLEN || Z.balance[i] === BALANCE.GETTING_UP)

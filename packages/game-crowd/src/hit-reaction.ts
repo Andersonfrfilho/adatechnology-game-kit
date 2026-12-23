@@ -1,0 +1,139 @@
+import { skeleton } from '@adatechnology/game-characters'
+
+import { FALL_SIDE } from './fall-side'
+import { SALT, unit } from './identity'
+import type { CrowdStore } from './store'
+import type { CrowdImpact, CrowdType, Region } from './types'
+
+/**
+ * What a round does to the body it hits besides the damage (owner, 2026-12-23): the part it hit jerks the way it goes (`skeleton.hitFlinch` of game-characters, kept in `store.flinch`), a hard one
+ * or several in a short time make it stagger or fall (the crowd's own balance), and a body that goes down of it goes down the way it was hit. All of it is written when the round lands; an agent
+ * nobody shoots costs one comparison a step.
+ *
+ * The strength of a round is the geometric mean of its energy and its momentum over a 9x19's (7.5 g at 365 m/s: 500 J, 2.74 N s; `calibers.json` of game-weapons): 0.5 for a 00 buck pellet, 2.1 for
+ * a 5.56, 4.4 for a 7.62x51, 22 for a .50 BMG. A bullet does not push 75 kg (2.74 N s: 4 cm/s): no velocity is given to the body. What is below is its reaction, DESIGN VALUES with no source.
+ */
+export type HitReactionRules = {
+  /** Seconds over which hits add up (the shock fades by `e` in each). */
+  readonly shockSeconds: number
+  /** The shock that makes a body of 75 kg and stability 1 stagger, and the one that fells it. */
+  readonly stagger: number
+  readonly fall: number
+  /** The shock in a leg that takes it from under the body. */
+  readonly legFall: number
+  /** Share of a hit's strength that shakes the body, by region (`Region`). */
+  readonly shock: readonly [number, number, number, number, number, number]
+  /** How much a leg gives under a stagger, 0 to 1. */
+  readonly buckle: number
+  /** m/s: how much of the side a body goes down to is the way the round went, against its own motion; for a hit in a leg; and the side of the body that was hit. */
+  readonly lean: number
+  readonly legLean: number
+  readonly side: number
+  /** The flinch of two hits alike differs by this much (±, of its size), by the agent and the step. */
+  readonly spread: number
+}
+
+export const HIT_REACTION_DEFAULTS: HitReactionRules = Object.freeze({
+  shockSeconds: 0.6,
+  stagger: 1.8,
+  fall: 12,
+  legFall: 3,
+  shock: Object.freeze([0.8, 1, 0.5, 0.5, 1.3, 1.3] as const),
+  buckle: 0.5,
+  lean: 1.6,
+  legLean: 0.6,
+  side: 0.8,
+  spread: 0.15,
+})
+
+const REFERENCE_JOULES = 500
+const REFERENCE_MOMENTUM = 2.74
+const REFERENCE_MASS = 75
+/** Grams of a round whose mass nobody says (a 9 mm's; a rifle's of the same energy is half that). */
+const DEFAULT_GRAMS = 7.5
+
+/** The strength of a round of `joules` and `grams` (`HitReactionRules`): 1 for a 9x19 at the muzzle. */
+export const hitStrengthOf = (joules: number, grams: number = DEFAULT_GRAMS): number => {
+  if (!(joules > 0)) return 0
+  const momentum = Math.sqrt((2 * joules * grams) / 1000)
+  return Math.sqrt((joules / REFERENCE_JOULES) * (momentum / REFERENCE_MOMENTUM))
+}
+
+/** What a hit asks of the balance: nothing, a stagger or a fall (with how far past its threshold it is). */
+export type HitOutcome = { readonly kind: 'none' | 'stagger' | 'fall'; readonly score: number }
+const NOTHING: HitOutcome = { kind: 'none', score: 0 }
+
+/** Whether the last hit of agent `i` landed since the last step (`store.hitLeft` full). */
+export const isJustHit = (store: CrowdStore, i: number): boolean => store.hitLeft[i] === skeleton.FLINCH_SECONDS
+
+/** Seconds since the last hit of agent `i`; meaningless without one (`hitLeft` 0). */
+export const hitSecondsOf = (store: CrowdStore, i: number): number => skeleton.FLINCH_SECONDS - store.hitLeft[i]!
+
+export type HitReactionParams = { readonly store: CrowdStore; readonly agent: number; readonly region: Region; readonly impact: CrowdImpact; readonly type: CrowdType; readonly radius: number; readonly step: number; readonly rules: HitReactionRules }
+
+/** Writes the hit into the store (its flinch, its shock, the way it tips the body) and answers what it asks of the balance. */
+export const reactToHit = ({ store, agent: i, region, impact, type, radius, step, rules }: HitReactionParams): HitOutcome => {
+  const at = i * skeleton.FLINCH_SIZE
+  const since = hitSecondsOf(store, i)
+  const { flinch } = store
+  skeleton.settleFlinch(flinch, at, since, flinch, at)
+  const c = Math.cos(store.renderYaw[i]!)
+  const s = Math.sin(store.renderYaw[i]!)
+  const [dx, , dz] = impact.direction
+  const flat = dx * dx + dz * dz
+  // how far off the body's axis the round passes, seen from above
+  const px = impact.point[0] - store.x[i]!
+  const pz = impact.point[2] - store.z[i]!
+  const along = flat > 1e-9 ? (px * dx + pz * dz) / flat : 0
+  const offX = px - dx * along
+  const offZ = pz - dz * along
+  const clamp = (v: number): number => Math.max(-1, Math.min(1, v))
+  const mass = (store.mass[i]! || REFERENCE_MASS) / REFERENCE_MASS
+  const identity = store.identity[i]!
+  const strength = Math.max(0, impact.strength) / mass
+  const size = skeleton.flinchShareOf(strength) * (type.hitReaction?.flinch ?? 1) * (1 + rules.spread * (2 * unit(identity, step, SALT.FLINCH) - 1))
+  skeleton.hitFlinch(flinch, at, { region, x: c * dx - s * dz, z: s * dx + c * dz, twist: clamp((offZ * dx - offX * dz) / radius), share: clamp(size) })
+
+  const left = clamp((c * offX - s * offZ) / radius)
+  const isLeg = region >= 4
+  store.hitX[i] = dx * (isLeg ? rules.legLean : rules.lean)
+  store.hitZ[i] = dz * (isLeg ? rules.legLean : rules.lean)
+  store.hitSide[i] = rules.side * (region === 2 || region === 4 ? 1 : region === 3 || region === 5 ? -1 : left)
+  const kept = store.hitLeft[i]! > 0 ? store.hitShock[i]! * Math.exp(-since / rules.shockSeconds) : 0
+  const firmness = (type.balance?.stability ?? 1) * store.stability[i]!
+  const shock = kept + (strength * rules.shock[region] * (type.hitReaction?.shock ?? 1)) / Math.max(1e-6, firmness)
+  store.hitShock[i] = shock
+  store.hitLeft[i] = skeleton.FLINCH_SECONDS
+  const fall = isLeg ? rules.legFall : rules.fall
+  if (shock >= fall) return { kind: 'fall', score: shock / fall }
+  if (shock < rules.stagger) return NOTHING
+  // the knee of the side it was hit on gives under it (either, for a hit in the middle)
+  if (!isLeg) skeleton.buckleFlinch(flinch, at, (Math.abs(left) > 0.2 ? left > 0 : unit(identity, step, SALT.BUCKLE) < 0.5) ? 'L' : 'R', rules.buckle * (type.hitReaction?.flinch ?? 1))
+  return { kind: 'stagger', score: shock / rules.stagger }
+}
+
+/** The flinch of agent `i` as it is now, for the body that leaves the store (a corpse), or undefined when nothing hit it lately. */
+export const flinchOf = (store: CrowdStore, i: number): readonly number[] | undefined => {
+  if (store.hitLeft[i]! <= 0) return undefined
+  const out = new Array<number>(skeleton.FLINCH_SIZE).fill(0)
+  skeleton.settleFlinch(store.flinch, i * skeleton.FLINCH_SIZE, hitSecondsOf(store, i), out, 0)
+  return out
+}
+
+/** Under this much sideways (m/s) a hit does not say which side of a body going forward it falls to. */
+const SIDE_SPOKEN = 0.05
+
+/**
+ * The side (`FALL_SIDE`) a body felled by its last hit goes down to: its own motion `(wx, wz)`, the way the round went and the side of it that was hit, together. A body that stands goes the way
+ * of the round; one that runs is carried on by its run (a bullet does not stop 75 kg) and goes down on the side that was hit. There is no limp fall face first (`KNOCKOUT_CLIPS`): forward is a side.
+ */
+export const hitFallSideOf = (store: CrowdStore, i: number, wx: number, wz: number): number => {
+  const c = Math.cos(store.renderYaw[i]!)
+  const s = Math.sin(store.renderYaw[i]!)
+  const x = wx + store.hitX[i]!
+  const z = wz + store.hitZ[i]!
+  const bx = c * x - s * z + store.hitSide[i]!
+  const bz = s * x + c * z
+  if (bz >= 0 && Math.abs(bx) < SIDE_SPOKEN) return unit(store.identity[i]!, 0, SALT.FALL_SIDE) < 0.5 ? FALL_SIDE.left : FALL_SIDE.right
+  return FALL_SIDE[skeleton.knockoutSideOf([bx, bz])]
+}

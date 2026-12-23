@@ -1,3 +1,5 @@
+import { skeleton } from '@adatechnology/game-characters'
+
 /**
  * The agents as a struct of arrays (G 66717 `Z`, ZMAX 6000): one typed array per field, the same types as the game so the floats round the same way.
  * The names are the game's in English; `armHp` and `legHp` hold two values per agent (left, right).
@@ -98,18 +100,28 @@ export const createStore = (capacity: number) => {
     shoveX: f32(),
     shoveZ: f32(),
     thrown: new Int8Array(capacity),
+    /** Seconds left of the reaction to the last hit (`skeleton.FLINCH_SECONDS` as it lands, 0: none). */
+    hitLeft: f32(),
+    /** The shock of the hits at the last one (`HitReactionRules`). */
+    hitShock: f32(),
+    /** The way the last hit tips the body (m/s, the world's) and the side of the body it hit (m/s, + its left): the side it goes down to. */
+    hitX: f32(),
+    hitZ: f32(),
+    hitSide: f32(),
+    /** The flinch as the last hit left it (`skeleton.FLINCH_SIZE` numbers per agent). */
+    flinch: new Float32Array(capacity * skeleton.FLINCH_SIZE),
     prevX: f32(),
     prevZ: f32(),
     prevY: f32(),
   }
 }
 export type CrowdStore = ReturnType<typeof createStore>
-type Arrays = Omit<CrowdStore, 'n' | 'capacity' | 'armHp' | 'legHp'>
+type Arrays = Omit<CrowdStore, 'n' | 'capacity' | 'armHp' | 'legHp' | 'flinch'>
 /** The one-per-agent fields (G 66733 `FIELDS`): what a removal copies from the last agent. */
 export const AGENT_FIELDS = [
   'x', 'z', 'vx', 'vz', 'yaw', 'phase', 'type', 'age', 'outfit', 'height', 'build', 'chaseSpeed', 'wanderSpeed', 'hp', 'hpMax', 'headHp', 'missing', 'helmet', 'state', 'stateTimer', 'lost', 'attackTimer',
   'band', 'next', 'wx', 'wz', 'crawl', 'limp', 'color', 'skin', 'alertIn', 'cooldown', 'y', 'floor', 'floorLocked', 'vy', 'abilityTimer', 'eaten', 'stuck', 'stepCell', 'burn', 'hunts', 'named', 'dvx', 'dvz',
   'steering', 'renderYaw', 'renderSpeed', 'pause', 'lod', 'variant', 'attackPose', 'arms', 'stepDir',
   'pushX', 'pushZ', 'mass', 'pressure', 'field', 'fieldPrev', 'aimX', 'aimZ', 'directShove', 'blastStep', 'balance', 'balanceTimer', 'fallCause', 'fallSide', 'landed', 'identity', 'stability', 'tripFactor', 'driveFactor', 'reaction',
-  'cadenceFactor', 'aggression', 'idle', 'gaitStyle', 'wounds', 'leanX', 'leanZ', 'shoveX', 'shoveZ', 'thrown', 'prevX', 'prevZ', 'prevY',
+  'cadenceFactor', 'aggression', 'idle', 'gaitStyle', 'wounds', 'leanX', 'leanZ', 'shoveX', 'shoveZ', 'thrown', 'hitLeft', 'hitShock', 'hitX', 'hitZ', 'hitSide', 'prevX', 'prevZ', 'prevY',
 ] as const satisfies readonly (keyof Arrays)[]

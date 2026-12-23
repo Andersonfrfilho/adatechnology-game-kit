@@ -1,6 +1,7 @@
 import { DAMAGE_PRESETS, TEAM_GAME_CALIBERS, pointsFromEnergy } from '@adatechnology/game-characters'
 import type { RayHit, Vec3 } from '@adatechnology/game-contracts'
 
+import { hitStrengthOf } from './hit-reaction'
 import type { CrowdStore } from './store'
 import { BALANCE } from './types'
 import type { CrowdCaliber, CrowdDamageResult, CrowdHit, Region } from './types'
@@ -34,6 +35,8 @@ export type CrowdShot = {
   readonly energy: number
   /** snake_case calibre id (`9x19`, `545x39`...), for the calibre's class and skull range. */
   readonly caliberId?: string
+  /** Grams of the projectile (default a 9 mm's): with the energy, how hard it shakes the body. */
+  readonly mass?: number
   /** Energy left at a distance (the calibre's drag); default the muzzle energy all the way. */
   readonly energyAt?: (distance: number) => number
 }
@@ -128,7 +131,7 @@ export function shootCrowd(crowd: ShotCrowd, shot: CrowdShot, options: CrowdRayO
   if (!hit) return null
   const energy = shot.energyAt ? shot.energyAt(hit.distance) : shot.energy
   const amount = pointsFromEnergy(energy, DAMAGE_PRESETS.kit)
-  const result = crowd.damage(hit.agent, { region: hit.region, amount, distance: hit.distance, caliber: crowdCaliberOf(shot.caliberId, shot.energy) })
+  const result = crowd.damage(hit.agent, { region: hit.region, amount, distance: hit.distance, caliber: crowdCaliberOf(shot.caliberId, shot.energy), impact: { point: hit.point, direction: shot.direction, strength: hitStrengthOf(energy, shot.mass) } })
   return { ...hit, ...result, amount }
 }
 

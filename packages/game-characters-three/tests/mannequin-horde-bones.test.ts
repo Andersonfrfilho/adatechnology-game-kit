@@ -1,7 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import type { skinning } from '@adatechnology/game-characters'
 import { UNDEAD_MANNEQUIN_LOOKS } from '@adatechnology/game-characters-undead'
-import { BALANCE, STATE, createStore, fallSideOf, identityOf } from '@adatechnology/game-crowd'
+import { BALANCE, STATE, createStore, fallSideOf, hitSecondsOf, identityOf } from '@adatechnology/game-crowd'
 import type { Corpse } from '@adatechnology/game-crowd'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -217,6 +217,35 @@ describe('the horde: a change of clip keeps a body a body', () => {
           }
         }
       }
+      judge(worst)
+    })
+
+  // rounds of a rifle on every part, from every side, one after the other: the jerk at its limit, over every clip
+  for (const play of PLAYS)
+    it(`${play}, under automatic fire`, () => {
+      const worst = fresh()
+      const { store, horde, skeletons } = scene
+      restart()
+      lieBefore(play)
+      set(play)
+      run(0.6, 'before')
+      const size = pure.FLINCH_SIZE
+      for (let f = 0; f < 90; f++) {
+        for (let i = 0; i < store.n; i++) {
+          // one part at a time, the same way four times: a burst
+          const burst = Math.floor(f / 24) + i
+          const way = (burst * 137.5) / DEGREES
+          if (f % 6 === 0) {
+            pure.settleFlinch(store.flinch, i * size, hitSecondsOf(store, i), store.flinch, i * size)
+            pure.hitFlinch(store.flinch, i * size, { region: (burst % 6) as 0 | 1 | 2 | 3 | 4 | 5, x: Math.sin(way), z: Math.cos(way), twist: burst % 2 ? 1 : -1, share: 1 })
+            store.hitLeft[i] = pure.FLINCH_SECONDS
+          } else store.hitLeft[i]! -= DT
+        }
+        horde.update(DT, FRAME)
+        for (let i = 0; i < store.n; i++) measure(skeletons[Math.floor(i / AGENTS)]!, horde.poseOf(i)!, `${play} under fire frame ${f} agent ${i}`, worst)
+      }
+      for (let i = 0; i < store.n; i++) store.hitLeft[i] = 0
+      store.flinch.fill(0)
       judge(worst)
     })
 })

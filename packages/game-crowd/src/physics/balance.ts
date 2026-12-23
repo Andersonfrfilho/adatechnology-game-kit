@@ -1,5 +1,6 @@
 import { clearWayOf } from '../corpse-rest'
 import { FALL_SIDES, fallSideOf } from '../fall-side'
+import { hitFallSideOf } from '../hit-reaction'
 import { SALT, unit } from '../identity'
 import { BALANCE, FALL_CAUSE, STATE } from '../types'
 import type { PhysicsContext } from './context'
@@ -15,12 +16,12 @@ const TRIP_CLEARANCE = 0.1
 /** Drop height (m) that makes a body stagger, and that knocks it down (`design-chain-horde.md` §6, item 5). */
 const COLLAPSE_STAGGER = 0.6
 const COLLAPSE_FALL = 1
-const CAUSE_ORDER = [FALL_CAUSE.PRESSURE, FALL_CAUSE.SHOVE, FALL_CAUSE.TRIP, FALL_CAUSE.LANDING, FALL_CAUSE.COLLAPSE, FALL_CAUSE.BLAST]
+const CAUSE_ORDER = [FALL_CAUSE.PRESSURE, FALL_CAUSE.SHOVE, FALL_CAUSE.TRIP, FALL_CAUSE.LANDING, FALL_CAUSE.COLLAPSE, FALL_CAUSE.BLAST, FALL_CAUSE.SHOT]
 const CHAIN_WINDOW_STEPS = 240
 
 /** A fall that waited for its turn (the ceiling of falls per step) is dropped after this many steps. */
 const CARRY_STEPS = 24
-/** Pressure and trip are drawn again every step; the rest (a shove, a landing, a collapse, a blast) is a fact and waits for its turn. */
+/** Pressure and trip are drawn again every step; the rest (a shove, a landing, a collapse, a blast, a shot) is a fact and waits for its turn. */
 const isCarried = (cause: number): boolean => cause !== FALL_CAUSE.PRESSURE && cause !== FALL_CAUSE.TRIP
 
 type FallRequest = { index: number; identity: number; cause: number; score: number; born: number }
@@ -70,7 +71,7 @@ export function createBalance(ctx: PhysicsContext): Balance {
   }
 
   const countsAsChainFall = (i: number, cause: number): boolean => {
-    if (cause === FALL_CAUSE.PRESSURE || cause === FALL_CAUSE.BLAST) return false
+    if (cause === FALL_CAUSE.PRESSURE || cause === FALL_CAUSE.BLAST || cause === FALL_CAUSE.SHOT) return false
     if (ctx.step - ctx.lastBlastStep > CHAIN_WINDOW_STEPS) return false
     const direct = store.blastStep[i] === ctx.lastBlastStep ? store.directShove[i]! : 0
     return direct < balanceOptions().shoveStagger
@@ -83,7 +84,9 @@ export function createBalance(ctx: PhysicsContext): Balance {
     store.balance[i] = BALANCE.FALLEN
     store.balanceTimer[i] = 0
     store.fallCause[i] = cause
-    store.fallSide[i] = fallSideOf(store.vx[i]! + store.pushX[i]!, store.vz[i]! + store.pushZ[i]!, store.renderYaw[i]!, store.identity[i]!)
+    const wx = store.vx[i]! + store.pushX[i]!
+    const wz = store.vz[i]! + store.pushZ[i]!
+    store.fallSide[i] = cause === FALL_CAUSE.SHOT ? hitFallSideOf(store, i, wx, wz) : fallSideOf(wx, wz, store.renderYaw[i]!, store.identity[i]!)
     store.landed[i] = 0
     store.vx[i] = store.vz[i] = 0
     store.pushX[i]! /= GROUND_MASS_FACTOR
