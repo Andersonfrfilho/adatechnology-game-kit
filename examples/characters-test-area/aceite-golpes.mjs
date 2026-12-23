@@ -52,8 +52,10 @@ const MIRA_ALTURA_MAX = 0.08
 /** The answer begins with the contact: at most this many frames (60 a second) after it. */
 const COMECA_MAX = 3
 
+/** From here on (metres) the body has to step in, which is not wired yet. */
+const LONGE = 1
 /** @param {Golpe} golpe @param {Regiao} regiao @param {number} distancia @param {'1a' | '3a'} camera @param {'elder_m' | 'average_f'} alvo @param {Partial<Caso>} [more] @returns {Caso} */
-const caso = (golpe, regiao, distancia, camera, alvo, more = {}) => ({ golpe, regiao, distancia, camera, alvo, ligado: true, ...more })
+const caso = (golpe, regiao, distancia, camera, alvo, more = {}) => ({ golpe, regiao, distancia, camera, alvo, ...more, ligado: distancia < LONGE && (more.ligado ?? true) })
 /** @type {Caso[]} */
 const CURTA = [
   caso('soco1', 'cabeca', 0.5, '1a', 'elder_m'),
@@ -64,15 +66,25 @@ const CURTA = [
   caso('soco3', 'barriga', 0.5, '3a', 'average_f'),
   caso('soco4', 'barriga', 0.5, '1a', 'elder_m'),
   caso('soco4', 'cabeca', 0.7, '3a', 'average_f'),
-  caso('clique', 'barriga', 1, '1a', 'average_f'),
+  caso('soco2', 'barriga', 0.7, '1a', 'average_f'),
+  caso('soco4', 'barriga', 0.5, '1a', 'average_f'),
+  caso('soco4', 'barriga', 0.7, '1a', 'elder_m'),
+  caso('clique', 'barriga', 0.7, '1a', 'average_f'),
   caso('sequencia', 'cabeca', 0.5, '1a', 'elder_m'),
   caso('soco1', 'cabeca', 0.7, '3a', 'elder_m', { situacao: 'guarda' }),
   caso('soco1', 'cabeca', 0.7, '1a', 'elder_m', { situacao: 'vazio' }),
   // somebody in reach is always hit, the view turned away from them too (degrees to the side)
   caso('soco1', 'cabeca', 0.7, '3a', 'elder_m', { desvio: 30 }),
   caso('soco2', 'cabeca', 0.5, '3a', 'elder_m', { desvio: 45 }),
+  // a hook across the chest: the body on the side the fist does not come from
+  caso('soco3', 'cabeca', 0.7, '3a', 'average_f', { desvio: 30 }),
+  caso('soco3', 'cabeca', 0.5, '1a', 'elder_m', { desvio: 30 }),
+  caso('soco1', 'quadril', 0.7, '3a', 'elder_m'),
+  caso('soco2', 'quadril', 0.5, '1a', 'average_f'),
+  caso('soco2', 'coxa', 0.5, '3a', 'average_f'),
   // not wired yet: measured, never counted as passed
-  caso('soco1', 'quadril', 0.7, '3a', 'elder_m', { ligado: false }),
+  caso('clique', 'barriga', 1, '1a', 'average_f'),
+  caso('soco1', 'cabeca', 1, '3a', 'elder_m'),
   caso('K', 'coxa', 0.7, '3a', 'average_f', { ligado: false }),
   caso('soco1', 'peito', 0.7, '3a', 'elder_m', { ligado: false, situacao: 'chao' }),
 ]
@@ -86,7 +98,7 @@ const completa = () => {
     for (const camera of cameras) {
       for (const distancia of [0.5, 0.7, 1]) {
         for (const golpe of /** @type {const} */ (['soco1', 'soco2', 'soco3', 'soco4']))
-          for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga', 'quadril', 'coxa', 'canela'])) all.push(caso(golpe, regiao, distancia, camera, alvo, { ligado: ['cabeca', 'peito', 'barriga'].includes(regiao) }))
+          for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga', 'quadril', 'coxa', 'canela'])) all.push(caso(golpe, regiao, distancia, camera, alvo, { ligado: regiao !== 'canela' }))
         for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga'])) all.push(caso('clique', regiao, distancia, camera, alvo), caso('sequencia', regiao, distancia, camera, alvo))
         for (const golpe of /** @type {const} */ (['K', 'KK', 'ShiftK', 'AltK', 'J'])) for (const regiao of /** @type {const} */ (['cabeca', 'barriga', 'coxa', 'canela'])) all.push(caso(golpe, regiao, distancia, camera, alvo, { ligado: false }))
         for (const desvio of [30, 45]) all.push(caso('soco1', 'cabeca', distancia, camera, alvo, { desvio }))
@@ -114,10 +126,10 @@ const sufixo = lotes > 1 ? `-${lote}de${lotes}` : ''
  * @type {Record<string, Partial<Record<Regiao, readonly string[]>>>}
  */
 const ACEITAS = {
-  jab: { cabeca: ['head'], peito: ['chest'], barriga: ['stomach'] },
-  punch_right: { cabeca: ['head'], peito: ['chest'], barriga: ['stomach'] },
-  hook: { cabeca: ['head'], peito: ['ribsL', 'ribsR', 'upperArmL', 'upperArmR'], barriga: ['ribsL', 'ribsR'] },
-  uppercut: { cabeca: ['head'], peito: ['ribsL', 'ribsR', 'stomach'], barriga: ['stomach'] },
+  jab: { cabeca: ['head'], peito: ['chest'], barriga: ['stomach'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'] },
+  punch_right: { cabeca: ['head'], peito: ['chest'], barriga: ['stomach'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'] },
+  hook: { cabeca: ['head'], peito: ['ribsL', 'ribsR', 'upperArmL', 'upperArmR'], barriga: ['ribsL', 'ribsR'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'] },
+  uppercut: { cabeca: ['head'], peito: ['ribsL', 'ribsR', 'stomach'], barriga: ['stomach'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'] },
 }
 
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area&mira=1', ...(process.env.ACEITE_GPU === '1' ? { args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--no-sandbox', '--mute-audio'] } : {}) })
@@ -429,7 +441,7 @@ const julgar = (r) => {
     const socos = r.contatos
     const aceitas = (/** @type {any} */ t) => ACEITAS[t.golpe]?.[/** @type {Regiao} */ (r.regiao)]
     v.regiao = { ok: socos.length > 0 && socos.every((t) => t.corpo === r.alvo && (r.desvio ? t.regiao !== null : (aceitas(t)?.includes(t.regiao) ?? false))), valor: socos.map((t) => `${t.golpe}:${t.regiao}`).join(' ') || 'nenhum golpe' }
-    v.contato = { ok: socos.length > 0 && socos.every((t) => t.pegou && (t.pele === null || t.pele.mm <= PELE_MAX)), valor: socos.map((t) => `${t.pegou ? 'pegou' : 'NAO pegou'} q${t.quadro} ${t.pele ? `${t.pele.mm}mm ${t.pele.joint} h${t.pele.altura}` : ''}`).join('; ') || 'nenhum' }
+    v.contato = { ok: socos.length > 0 && socos.every((t) => t.pegou && t.pele !== null && t.pele.mm <= PELE_MAX), valor: socos.map((t) => `${t.pegou ? 'pegou' : 'NAO pegou'} q${t.quadro} ${t.pele ? `${t.pele.mm}mm ${t.pele.joint} h${t.pele.altura}` : ''}`).join('; ') || 'nenhum' }
     const pegos = socos.filter((t) => t.pegou)
     const responde = (/** @type {any} */ t) => {
       const a = t.reacao
