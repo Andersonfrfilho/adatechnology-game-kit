@@ -1,7 +1,7 @@
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
 import { cartridgeHead, cylinderHoles } from './revolver-holes'
-import { placeSight } from './sight'
+import { buildIronSights } from './pistol-sights'
 import { buildPythonRevolver } from './revolver-python'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
@@ -18,7 +18,7 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
   const chambers = options.chambers ?? DEFAULT_CHAMBERS
   const metal = options.steel ? M.steel : M.metal
   box(group, 0.08, 0.044, 0.024, metal, 0.07, 0, 0)
-  box(group, 0.036, 0.012, 0.022, metal, 0.096, 0.022, 0)
+  box(group, 0.036, 0.012, 0.022, metal, 0.096, 0.0185, 0)
   box(group, 0.024, 0.012, 0.004, M.dark, 0.055, 0.006, -0.013)
   const crane = kit.pivot(group, 0.077, -0.024, 0)
   parts.crane = crane
@@ -43,11 +43,9 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
   heatify(parts.glow, cylinderX(group, 0.0088, barrel, metal, 0.112 + barrel / 2, 0.009, 0, 18))
   box(group, barrel * 0.92, 0.015, 0.013, metal, 0.112 + barrel * 0.46, -0.005, 0)
   cylinderX(group, 0.004, 0.005, M.hole, 0.112 + barrel + 0.0015, 0.009, 0, 12)
-  parts.sights = [
-    placeSight(kit, group, group, { length: 0.012, height: 0.009, width: 0.004, material: M.dark, x: 0.112 + barrel - 0.008, tilt: -0.3 }).mesh,
-    placeSight(kit, group, group, { length: 0.012, height: 0.006, width: 0.012, material: M.dark, x: 0.105 }).mesh,
-  ]
-  const hammer = kit.pivot(group, 0.036, 0.018, 0)
+  parts.sights = buildIronSights(kit, { front: { parent: group, support: group, x: 0.112 + barrel - 0.008 }, rear: { parent: group, support: group, x: 0.042 }, look: 'ramp' })
+  // at rest its spur is under the line of the sights
+  const hammer = kit.pivot(group, 0.028, 0.005, 0)
   box(hammer, 0.01, 0.02, 0.008, M.dark, -0.004, 0.008, 0, 0.45)
   parts.hammer = hammer
   const grip = kit.pivot(group, 0.024, -0.062, 0)

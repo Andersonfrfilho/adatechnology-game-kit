@@ -6,6 +6,8 @@ import type { THREE_NS } from '../three'
  * without this package importing it: the model, where each hand closes on it, how it is placed from the shoulders through a blow, and the motion of the blow.
  */
 export type HeldHaft = { readonly along: number; readonly depth: number; readonly half: number }
+export type HeldDigit = { readonly digit: 'index' | 'thumb'; readonly at: readonly [number, number, number]; /** The digit lies along this line (unit, the hand's frame), which ends at `at`: it reaches as far up it as it is long. */ readonly along?: readonly [number, number, number]; /** Where the point goes when the digit presses it all the way (a trigger pulled). */ readonly pressed?: readonly [number, number, number]; /** Where it lies while the tool is not to be worked (the index along the frame, off the trigger). */ readonly clear?: readonly [number, number, number] }
+export type HeldSolid = { readonly center: readonly [number, number, number]; readonly half: readonly [number, number, number]; readonly axes: readonly [readonly [number, number, number], readonly [number, number, number], readonly [number, number, number]]; /** It gives way to the digit that presses it (a trigger). */ readonly gives?: boolean }
 export type HeldAnchor = { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
 
 export interface HeldTool {
@@ -20,6 +22,27 @@ export interface HeldTool {
   /** The working hand's grip as the last `place` left it: `working`, or turned back about the handle while a tool on a side handle spins (the fist does not follow the spin). */
   readonly workingNow: HeldAnchor
   readonly support: HeldAnchor | null
+  /**
+   * What the tool is made of where the hands are (a handgun: every part), as blocks in the model's frame: the fingers of both hands close until they touch it, the digits laid on a point
+   * go round it, and the support hand's lie over the working hand's. Absent, the hands close round their hafts.
+   */
+  readonly solids?: readonly HeldSolid[]
+  /** The digits laid on a point of the tool instead of closed round its haft (the index on the trigger, the thumbs along the frame), in the frame of their hand from the palm's middle. */
+  readonly digits?: { readonly working: readonly HeldDigit[]; readonly support: readonly HeldDigit[] }
+  /** How far the pressing digits have gone from `at` to `pressed`, 0..1, read every frame. */
+  readonly press?: number
+  /** How far those digits are from `at` to `clear`, 0..1, read every frame. */
+  readonly clear?: number
+  /** Sockets of the body the tool is carried in, by name: the rig writes where each is (the body's frame) before `place`. */
+  readonly sockets?: Readonly<Record<string, HeldAnchor>>
+  /** Other holds of the support hand (a magazine, the slide), each in the frame of what it holds; their anchors are seated in place when the rig is made. */
+  readonly holds?: Readonly<Record<string, { readonly anchor: HeldAnchor; readonly solids: readonly HeldSolid[]; /** It holds the tool itself, by the working hand: its fingers close over that hand too. */ readonly onTool?: boolean }>>
+  /** The support hand's fingers between two holds (`grip` the tool's own, `free` the body's), read every frame; undefined: the hand holds the tool. */
+  readonly fingers?: { readonly from: string; readonly to: string; readonly share: number } | undefined
+  /** How far each hand has let go of the tool and is the body's own again, 0..1, read every frame. */
+  readonly released?: { readonly working: number; readonly support: number }
+  /** How far the working shoulder rises for the hand to reach the body's side, 0..1. */
+  readonly shrug?: number
   readonly hafts: { readonly working: HeldHaft; readonly support: HeldHaft | null }
   /**
    * A tool placed on the body rather than hung on the hand (a gun at the aim, its stock in the shoulder): where the last `place` put the model, in the frames' space (the body's). The rig
@@ -29,7 +52,7 @@ export interface HeldTool {
   /** The turn about the vertical a placed tool stands with, radians (a long gun's bladed stance): the body turns by minus it to put the tool on its aim (`MannequinAvatar`). */
   readonly blade?: number
   /** The tool's own motion in the hands for a step of `dt` s (a gun: the kick of `fired` rounds, the magazine change while `reloading`); the arms follow it by their IK. */
-  update?(dt: number, motion: { readonly fired: number; readonly reloading: boolean }): void
+  update?(dt: number, motion: { readonly fired: number; readonly reloading: boolean; readonly raised?: boolean; readonly last?: boolean }): void
   /** The motion of a blow by name, for the hand that works the tool; opaque to the body, which hands it back to `place`. */
   motionOf(name: string): object | undefined
   /**

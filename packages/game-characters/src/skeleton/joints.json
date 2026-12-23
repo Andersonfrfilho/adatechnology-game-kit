@@ -537,8 +537,8 @@
       0
      ],
      "min": {
-      "deg": -19,
-      "cite": "S6:wrist.ulnarDeviation"
+      "deg": -28,
+      "cite": "CH86:wrist.ulnarDeviation"
      },
      "max": {
       "deg": 16,

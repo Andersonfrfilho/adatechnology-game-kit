@@ -294,6 +294,8 @@ export interface WeaponDef {
   maker?: string
   /** The generic weapon whose handling numbers (spread, bloom, range, recoil) this model uses. */
   archetype?: WeaponId
+  /** Switched off for now: no picker lists it and no generic gun or starting loadout is swapped for it. The weapon itself stays whole (its id, model and rules work for whoever names it). */
+  offMenu?: boolean
   /** The weapon this one is a variant of. */
   variantOf?: WeaponId
   /** The places an accessory can go on this weapon. */

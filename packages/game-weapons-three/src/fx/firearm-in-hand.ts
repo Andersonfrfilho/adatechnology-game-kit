@@ -1,17 +1,26 @@
 import type * as THREE_NS from 'three'
 import type { HandTargets, HoldFrame, ToolHand } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
+import { CALIBERS, WEAPONS, handgunOf } from '@adatechnology/game-weapons'
 
 import { buildWeaponModelById } from '../models'
 import type { WeaponModel } from '../models'
+import { cartridgeShape } from '../models/cartridge'
 import { sightLineOf } from '../models/sight-line'
 import { BODY_HOLD, limitSupportSpan, placeOnBody } from './body-hold'
 import { HAND_HOLD, createTargetsScratch, fistRound, handedHold, holdOfModel, targetsInto } from './hand-hold'
 import type { HandAnchor, Hold } from './hand-hold'
 import type { MeleeHaft } from './melee-in-hand'
+import { createSidearmFire } from './sidearm-fire'
+import { createSidearmActions } from './sidearm-actions'
+import type { Thrown } from './sidearm-slide'
+import type { OnSidearmSound } from './sidearm-sounds'
+import type { SidearmAction, SidearmActions, SidearmCarry, SupportHold } from './sidearm-actions'
 import { VIEW_HOLD, heldOnBody, placeInView, viewKindOf } from './view-hold'
 
 type Three = typeof THREE_NS
+
+export type HandDigit = { readonly digit: 'index' | 'thumb'; readonly at: readonly [number, number, number]; /** The digit lies along this line (unit, the hand's frame), which ends at `at`: it reaches as far up it as it is long. */ readonly along?: readonly [number, number, number]; /** Where the point goes when the digit presses it all the way (the trigger pulled). */ readonly pressed?: readonly [number, number, number]; /** Where the digit lies while the gun is not to fire (the index straight along the frame, off the trigger). */ readonly clear?: readonly [number, number, number] }
 
 export interface FirearmInHandOptions {
   readonly THREE: Three
@@ -19,11 +28,19 @@ export interface FirearmInHandOptions {
   readonly weapon: string
   /** The hand on the grip: 'L' is a left-handed body's (the mirror image of the right-handed hold, from the left shoulder). Default 'R'. */
   readonly side?: ToolHand
+  /** How many hands hold it: 1 leaves the other arm to the body (a handgun fired one-handed, a pistol in each hand). Only a handgun is held in one. Default 2. */
+  readonly hands?: 1 | 2
+  /** Where a handgun and its magazines are carried on the body: it can then be reloaded from there, holstered and drawn (`act`). */
+  readonly carry?: SidearmCarry
+  /** How long a magazine change takes, seconds (the weapon's `timings.reload`). */
+  readonly reloadSeconds?: number
+  /** Called at every sound the hands make with it (`SidearmSound`); the host plays it. */
+  readonly sound?: OnSidearmSound
 }
 
 /**
  * A firearm held on a body in third person, the way the player's gun is held on its body (`placeOnBody` through `heldOnBody`, the same placement the viewmodel gives a gun on the body):
- * a long gun with its stock in the shoulder pocket and its bore down the aim, a handgun before the chest in both hands. The grips are the model's own (`holdOfModel`: the pistol grip,
+ * a long gun with its stock in the shoulder pocket and its bore down the aim, a handgun before the chest in both hands (or out from the shoulder in one, `hands: 1`). The grips are the model's own (`holdOfModel`: the pistol grip,
  * the forend). It fits the mannequin's `HeldTool` of `game-characters-three` without importing it, as a tool placed on the body (`placed`): the gun stands where the placement puts it
  * and both arms reach for its grips by their own IK (`createHeldRig`), so the arm's limits move a hand on the grip, never the gun off the aim. It makes no object after it is made: `place` writes the stand-in's pose and the hands' targets in place, so a body may call it every frame.
  */
@@ -37,7 +54,29 @@ export interface FirearmInHand {
   readonly working: HandAnchor
   readonly workingNow: HandAnchor
   readonly support: HandAnchor | null
+  /** The digits laid on a point of the gun: the index on the trigger, the thumbs along the frame (a handgun). */
+  readonly solids?: readonly ToolSolid[]
+  readonly digits?: { readonly working: readonly HandDigit[]; readonly support: readonly HandDigit[] }
+  /** How far the index has pulled the trigger, 0..1. */
+  readonly press: number
+  /** How far the index is off the trigger, along the frame, 0..1 (the gun carried muzzle up). */
+  readonly clear: number
   readonly hafts: { readonly working: MeleeHaft; readonly support: MeleeHaft | null }
+  /** The body's sockets this gun is carried in, by name: whoever poses the body writes where each is, in the frames' space, before `place`. */
+  readonly sockets: Readonly<Record<string, HandAnchor>>
+  /** The support hand's other holds (a magazine, the slide), each over its own solids in the frame of what it holds. */
+  readonly holds?: Readonly<Record<SupportHold, { readonly anchor: HandAnchor; readonly solids: readonly ToolSolid[] }>>
+  /** The support hand's fingers on their way between two holds; undefined while it simply holds the gun. */
+  readonly fingers: SidearmActions['fingers'] | undefined
+  /** How far each hand has let go of the gun and belongs to the body again, 0..1. */
+  readonly released: { readonly working: number; readonly support: number }
+  /** The working shoulder's rise toward the holster, 0..1. */
+  readonly shrug: number
+  /** What the hands are doing with it, and whether it is in its holster. */
+  readonly action: SidearmAction | null
+  readonly holstered: boolean
+  /** Starts a magazine change, a holstering or a draw; false when it cannot be done now (busy, no magazine left, nothing to draw). */
+  act(action: SidearmAction, thrown?: Thrown): boolean
   /** Where the last `place` put the model, in the shoulders' frames' space: the gun stands there (on the body), and both hands reach for its grips. */
   readonly placed: { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
   /** The muzzle, a point of the model's frame (the front end of the barrel). */
@@ -49,8 +88,8 @@ export interface FirearmInHand {
    * reach it there; `root` is the body's root, whose space `place` answers in. Null: the gun at the shoulder, aimed down the body's own line (the third person).
    */
   setView(view: { readonly camera: THREE_NS.Camera; readonly root: THREE_NS.Object3D } | null): void
-  /** The gun's own motion in the hands, a step of `dt` s: `fired` rounds kick it back and up into the shoulder (the arms follow), `reloading` takes the support hand to the magazine with the gun turned and lowered. */
-  update(dt: number, motion: { readonly fired: number; readonly reloading: boolean }): void
+  /** The gun's own motion in the hands, a step of `dt` s: `fired` rounds kick it back and up into the shoulder (the arms follow), `reloading` takes the support hand to the magazine with the gun turned and lowered, `raised` carries a handgun muzzle up before the chest, the finger off the trigger (walking, not aiming). */
+  update(dt: number, motion: { readonly fired: number; readonly reloading: boolean; readonly raised?: boolean; /** The round fired was the gun's last: a pistol's slide stays open. */ readonly last?: boolean }): void
   /** A gun has no blow: always undefined. */
   motionOf(name: string): undefined
   /** Places the gun from the shoulders' frames (`body`: the working shoulder's pocket, -z the aim) and returns what the hands are asked for, in the same space. */
@@ -69,6 +108,108 @@ const SUPPORT_HALF = 0.02
  */
 const BLADE_TURN = 0.4
 /**
+ * A handgun at the aim in both hands (the isosceles stance), in the working shoulder's frame: the grip before the middle of the chest, raised to bring the sights to the eye's line, the
+ * arms reached out with the elbows a little bent. Held low and close (`BODY_HOLD.handgunGrip`, the ready of the viewmodel's body) the wrists ran out of range before the palms met the grip.
+ */
+const HANDGUN_AIM = { across: 0.19, up: 0.05, ahead: 0.53 } as const
+/** A handgun at the aim in one hand: the arm reached out from its own shoulder, the gun drawn in toward the eye's line. */
+const HANDGUN_AIM_ONE = { across: 0.1, up: 0.05, ahead: 0.56 } as const
+/**
+ * A handgun carried muzzle up (`raised`): the grip at the height of the shoulders with the elbows bent (lower, the wrists run out of their range), out of the eyes' way: `across` from the working shoulder toward the middle, the muzzle `pitch` radians over the aim and leaning `lean` out to the working side, how long the gun takes there and back, seconds. The
+ * index leaves the trigger in the first half of the way up and comes back to it in the last half of the way down.
+ */
+const HANDGUN_UP = { across: 0.01, up: 0, ahead: 0.3, pitch: 1.05, lean: 0.35, seconds: 0.35 } as const
+/** The gun in the change of a magazine: brought in before the chest, its muzzle up and its well turned to the support hand. */
+const HANDGUN_WORK = { across: 0.13, up: 0, ahead: 0.36, pitch: 0.5, lean: 0.5 } as const
+/** The way to the holster goes by the working side of the trunk, the muzzle already falling. */
+const HANDGUN_BY = { across: -0.05, up: -0.3, ahead: 0.28, pitch: -0.05 } as const
+/** The round a weapon of the catalogue fires. */
+const cartridgeOf = (weapon: string): Pick<Parameters<typeof createSidearmActions>[0], 'cartridge'> => {
+  const action = WEAPONS.find(({ id }) => id === weapon)?.action
+  const caliber = action?.kind === 'firearm' ? CALIBERS.find(({ id }) => id === action.caliber) : undefined
+  return caliber?.cartridge ? { cartridge: { dims: caliber.cartridge, shape: cartridgeShape(caliber, caliber.cartridge) } } : {}
+}
+const HANDGUN_BY_CHEST = { across: -0.02, up: -0.12, ahead: 0.3, pitch: -0.05 } as const
+const NOT_RELEASED = { working: 0, support: 0 } as const
+const eased = (share: number): number => {
+  const k = Math.min(1, Math.max(0, share))
+  return k * k * (3 - 2 * k)
+}
+const HANDGUN_UP_ONE = { across: -0.02, up: -0.04, ahead: 0.3, pitch: 1.05, lean: 0.35 } as const
+/**
+ * How the hands close on a handgun's grip. The hand is set by the trigger, not by the grip: the middle of its palm `under` metres below it and its fingers level with the barrel, whatever the grip's length and rake (`LEVEL_RAKE` is the rake `cant` brings level), so the index comes to the trigger on every pistol. Turned about the grip so the palm comes from behind it (`turn`, radians: the web on the backstrap, the forearm behind the gun), the grip's
+ * middle `along` the hand from the palm's, its half depth (front to back), and for the support hand how far down the grip and how much lower its fingers point (`cant`). The support hand turns the other way (a negative `turn`): its heel closes
+ * behind the grip against the working one's, the wrists 66 mm apart across the gun, and its thumb lies forward under the slide instead of behind it.
+ */
+const HANDGUN_GRIP = { working: { turn: 0.15, along: 0.056, half: 0.02, down: 0.028, under: 0.046, cant: 0.36, over: 0 }, support: { turn: -0.18, along: 0.055, half: 0.034, down: 0.044, under: 0.069, cant: 0.55, over: 0.018 }, halfDepth: 0.024 } as const
+/** The rake of the grip the hands' `cant` was measured on, radians. */
+const LEVEL_RAKE = -0.36
+/** Where the digits lie on a handgun, metres from its trigger: the index's pad before the trigger and a little past it, both thumbs forward along the frame under the slide on the support side, the working one round the backstrap (over the slide, its stroke would strike them). */
+const DIGIT = { triggerAhead: 0.01, triggerPast: 0.006, thumbUp: 0.024, thumbOff: 0.028, thumbAhead: -0.012, supportThumbAhead: 0.022, thumbAloneAhead: -0.04, thumbAloneUp: -0.012, clearAhead: 0.03, clearUp: 0.022, clearOff: 0.016 } as const
+/** A part of the gun as a block in the model's frame: its middle, half sizes and axes. */
+type Triple = readonly [number, number, number]
+type ToolSolid = { readonly center: Triple; readonly half: Triple; readonly axes: readonly [Triple, Triple, Triple]; /** It gives way to a digit that presses it (the trigger). */ readonly gives?: boolean }
+/** The pull of a trigger: its turn about its pin (`pin` over its middle, inside the frame), the tip going back, how far back that takes the finger's pad, metres, how long it is held through a shot and how fast it is taken up and let go, seconds. */
+const PULL = { turn: 0.3, pin: 0.013, travel: 0.005, hold: 0.06, up: 0.02, back: 0.12 } as const
+/** The pieces a ring (a round trigger guard) is cut in: its own box would fill the hole the finger goes through. */
+const RING_PIECES = 10
+
+/** Every drawn part of a gun as blocks in the frame of its root: what the fingers go round. */
+const solidsOf = (THREE: Three, root: THREE_NS.Object3D, trigger: THREE_NS.Object3D | null): ToolSolid[] => {
+  root.updateMatrixWorld(true)
+  const toRoot = root.matrixWorld.clone().invert()
+  const out: ToolSolid[] = []
+  const place = new THREE.Matrix4()
+  let gives = false
+  const add = (matrix: THREE_NS.Matrix4, center: THREE_NS.Vector3, size: THREE_NS.Vector3): void => {
+    const x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3()
+    matrix.extractBasis(x, y, z)
+    const half: Triple = [(size.x * x.length()) / 2, (size.y * y.length()) / 2, (size.z * z.length()) / 2]
+    out.push({ center: center.applyMatrix4(matrix).toArray() as unknown as Triple, half, axes: [x.normalize().toArray(), y.normalize().toArray(), z.normalize().toArray()] as unknown as [Triple, Triple, Triple], ...(gives ? { gives } : {}) })
+  }
+  root.traverseVisible((object) => {
+    const mesh = object as THREE_NS.Mesh
+    if (!mesh.isMesh) return
+    gives = trigger !== null && (mesh === trigger || mesh.parent === trigger)
+    place.multiplyMatrices(toRoot, mesh.matrixWorld)
+    const ring = mesh.geometry.type === 'TorusGeometry' ? (mesh.geometry as THREE_NS.TorusGeometry).parameters : null
+    if (ring) {
+      const step = ring.arc / RING_PIECES
+      for (let i = 0; i < RING_PIECES; i++) {
+        const angle = (i + 0.5) * step
+        const at = new THREE.Matrix4().makeRotationZ(angle).setPosition(Math.cos(angle) * ring.radius, Math.sin(angle) * ring.radius, 0)
+        add(at.premultiply(place), new THREE.Vector3(), new THREE.Vector3(ring.tube * 2, ring.radius * step, ring.tube * 2))
+      }
+      return
+    }
+    const drawn = mesh.userData.solids as readonly { readonly center: Triple; readonly half: Triple; readonly rotation: readonly [number, number, number, number] }[] | undefined
+    if (drawn) {
+      for (const { center, half, rotation } of drawn) {
+        const at = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(...rotation)).setPosition(...center)
+        add(at.premultiply(place), new THREE.Vector3(), new THREE.Vector3(...half).multiplyScalar(2))
+      }
+      return
+    }
+    mesh.geometry.computeBoundingBox()
+    const box = mesh.geometry.boundingBox!
+    add(place, box.getCenter(new THREE.Vector3()), box.getSize(new THREE.Vector3()))
+  })
+  return out
+}
+
+/** The drawn parts under `part` as blocks in its own frame (a magazine out of its well). */
+const solidsIn = (THREE: Three, root: THREE_NS.Object3D, part: THREE_NS.Object3D): ToolSolid[] => {
+  root.updateMatrixWorld(true)
+  const apart = part.clone()
+  apart.position.set(0, 0, 0)
+  apart.quaternion.identity()
+  return solidsOf(THREE, new THREE.Group().add(apart), null)
+}
+
+/** A round bar of a grip in the model's frame: the segment `a`-`b` and its radius, metres. */
+type GripBar = { readonly a: readonly [number, number, number]; readonly b: readonly [number, number, number]; readonly radius: number }
+type HandgunHand = { readonly turn: number; readonly along: number; readonly half: number; readonly down: number; readonly under: number; readonly cant: number; /** How far off the grip the palm lies: the thickness of the other hand's fingers between them, metres. */ readonly over: number }
+/**
  * The kick of a round into the shoulder: metres back and radians up per round, how much of it is left after a second, and the most it adds up to (a burst rides up, then holds). A 5.45 mm
  * rifle's free recoil is about 3.5 J; the shoulder takes it as a push of 2 to 4 cm and a muzzle rise of 2 to 4 degrees that the shooter brings back within 0.15 to 0.2 s.
  */
@@ -86,6 +227,71 @@ const anchorOn = (THREE: Three, model: WeaponModel, anchor: HandAnchor | null | 
   if (!anchor) return null
   const offset = model.root.worldToLocal(anchor.part.localToWorld(anchor.offset.clone()))
   return { part, offset: new THREE.Vector3().copy(offset), quaternion: anchor.quaternion.clone() }
+}
+
+/** How far under the trigger the grip is measured, metres (under the guard, over the magazine's floor plate of the shortest). */
+const GRIP_LEVELS = [0.025, 0.055] as const
+/** Half the thickness of the palm the mannequin draws, metres. */
+const PALM_HALF = 0.013
+
+/**
+ * A handgun's grip as two round bars along it, the front strap's and the backstrap's, measured on the model (in its root's frame) by rays at two heights under the trigger: what the palm
+ * lies on and the fingers close over. Null where the rays find no grip.
+ */
+const gripBarsOf = (THREE: Three, root: THREE_NS.Object3D, trigger: THREE_NS.Vector3): GripBar[] | null => {
+  const ray = new THREE.Raycaster()
+  const turn = root.getWorldQuaternion(new THREE.Quaternion())
+  const met = (from: readonly [number, number, number], along: readonly [number, number, number]): THREE_NS.Vector3 | null => {
+    ray.set(root.localToWorld(new THREE.Vector3(...from)), new THREE.Vector3(...along).applyQuaternion(turn))
+    const hit = ray.intersectObject(root, true)[0]
+    return hit ? root.worldToLocal(hit.point.clone()) : null
+  }
+  const FAR = 0.4
+  const cuts = GRIP_LEVELS.map((down) => {
+    const y = trigger.y - down
+    const back = met([trigger.x - FAR, y, 0], [1, 0, 0])
+    if (!back) return null
+    // from inside the grip's middle outwards would miss its faces: from each side, a thumb's breadth before the backstrap
+    const flank = met([back.x + 0.018, y, FAR], [0, 0, -1])
+    const front = met([trigger.x - 0.012, y, 0], [-1, 0, 0])
+    if (!flank || !front || front.x <= back.x) return null
+    // panels wider than the grip is deep (a 1911's): the bars are as thick as it is deep
+    return { y, back: back.x, front: front.x, radius: Math.min(flank.z, (front.x - back.x) / 2) }
+  })
+  const [high, low] = cuts
+  if (!high || !low) return null
+  const radius = Math.max(high.radius, low.radius)
+  return [
+    { a: [high.front - radius, high.y, 0], b: [low.front - radius, low.y, 0], radius },
+    { a: [high.back + radius, high.y, 0], b: [low.back + radius, low.y, 0], radius },
+  ]
+}
+
+/** The anchor of a hand that comes round a handgun's grip from behind (`HANDGUN_GRIP`), from the one that lies flat on its side; `outward` the side of the gun it is on (+1 the right). */
+const roundGrip = (THREE: Three, flat: HandAnchor, outward: 1 | -1, hand: HandgunHand, bars: readonly GripBar[] | null, trigger: THREE_NS.Vector3 | null): { readonly anchor: HandAnchor; readonly depth: number } => {
+  const up = new THREE.Vector3(0, 0, -outward).applyQuaternion(flat.quaternion)
+  if (up.y < 0) up.negate()
+  const side = new THREE.Vector3(0, 1, 0).applyQuaternion(flat.quaternion)
+  const level = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), trigger ? LEVEL_RAKE - Math.atan2(-up.x, up.y) : 0)
+  const quaternion = level.multiply(new THREE.Quaternion().setFromAxisAngle(up, outward * hand.turn)).multiply(flat.quaternion)
+  quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), outward * hand.cant))
+  const back = new THREE.Vector3(0, 1, 0).applyQuaternion(quaternion)
+  const fingers = new THREE.Vector3(1, 0, 0).applyQuaternion(quaternion)
+  const halfWidth = Math.abs(flat.offset.z) - HAND_HOLD.palm
+  const flatDepth = halfWidth * Math.cos(hand.turn) + HANDGUN_GRIP.halfDepth * Math.sin(hand.turn) + HAND_HOLD.palm + hand.over
+  const middle = flat.offset.clone().addScaledVector(side, -Math.abs(flat.offset.z)).addScaledVector(up, -hand.down)
+  // the palm lies on the grip as measured: out along the back of the hand as far as the bar that stands out most at the palm's height
+  const onBar = new THREE.Vector3()
+  const depthAt = (): number => bars
+    ? Math.max(...bars.map(({ a, b, radius }) => new THREE.Line3(new THREE.Vector3(...a), new THREE.Vector3(...b)).closestPointToPoint(middle, false, onBar).sub(middle).dot(back) + radius)) + PALM_HALF + hand.over
+    : flatDepth
+  if (trigger) {
+    // along the grip's own line until the palm is at its height under the trigger
+    const height = middle.y + back.y * depthAt() - fingers.y * hand.along
+    middle.addScaledVector(up, (trigger.y - hand.under - height) / up.y)
+  }
+  const depth = depthAt()
+  return { anchor: { part: flat.part, offset: middle.addScaledVector(back, depth).addScaledVector(fingers, -hand.along), quaternion }, depth }
 }
 
 export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHand {
@@ -109,14 +315,40 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const proxy = new THREE.Group()
   hand.add(holder)
   holder.add(proxy)
-  const onProxy: Hold = { ...base, right: anchorOn(THREE, built, base.right, proxy), rightRest: null, left: anchorOn(THREE, built, base.left, proxy), leftMagazine: null, slideLeft: null, place: null }
+  const handgun = built.parts.family === 'pistol' || built.parts.family === 'revolver'
+  const flatRight = anchorOn(THREE, built, base.right, proxy)
+  const flatLeft = anchorOn(THREE, built, base.left, proxy)
+  const G = HANDGUN_GRIP
+  // `supportDown` of the flat hold is taken back: the turned hand says its own
+  if (handgun && flatRight && flatLeft) flatLeft.offset.set(flatRight.offset.x, flatRight.offset.y, flatLeft.offset.z)
+  const trigger = handgun && built.parts.trigger ? built.root.worldToLocal(built.parts.trigger.getWorldPosition(new THREE.Vector3())) : null
+  const bars = trigger ? gripBarsOf(THREE, built.root, trigger) : null
+  const roundRight = handgun && flatRight ? roundGrip(THREE, flatRight, 1, G.working, bars, trigger) : null
+  const roundLeft = handgun && flatLeft ? roundGrip(THREE, flatLeft, -1, G.support, bars, trigger) : null
+  const onProxy: Hold = { ...base, right: roundRight?.anchor ?? flatRight, rightRest: null, left: roundLeft?.anchor ?? flatLeft, leftMagazine: null, slideLeft: null, place: null }
   const hold = side === 'L' ? handedHold(onProxy, 'L') : onProxy
   const working = (side === 'L' ? hold.left : hold.right) as HandAnchor
   if (!working) throw new Error(`createFirearmInHand: the model of "${weapon}" has no grip`)
-  const support = (side === 'L' ? hold.right : hold.left) ?? null
-  const gripFist = fistRound(HAND_HOLD.gripHalfWidth)
-  const supportFist = fistRound(SUPPORT_HALF)
-  const hafts = { working: { ...gripFist, half: HAND_HOLD.gripHalfWidth }, support: support ? { ...supportFist, half: SUPPORT_HALF } : null }
+  const support = handgun && options.hands === 1 ? null : (side === 'L' ? hold.right : hold.left) ?? null
+  const gripFist = roundRight ? { along: G.working.along, depth: roundRight.depth } : fistRound(HAND_HOLD.gripHalfWidth)
+  const gripHalf = roundRight ? G.working.half : HAND_HOLD.gripHalfWidth
+  const supportHalf = roundLeft ? G.support.half : SUPPORT_HALF
+  const supportFist = roundLeft ? { along: G.support.along, depth: roundLeft.depth } : fistRound(SUPPORT_HALF)
+  const hafts = { working: { ...gripFist, half: gripHalf }, support: support ? { ...supportFist, half: supportHalf } : null }
+  /** A point of the model in the frame of the hand on `anchor`, from the middle of its palm. */
+  const inHand = (anchor: HandAnchor, x: number, y: number, z: number): [number, number, number] => new THREE.Vector3(x, y, z).sub(anchor.offset).applyQuaternion(anchor.quaternion.clone().invert()).toArray() as [number, number, number]
+  /** The way of the barrel in the frame of the hand on `anchor`. */
+  const alongGun = (anchor: HandAnchor): [number, number, number] => new THREE.Vector3(1, 0, 0).applyQuaternion(anchor.quaternion.clone().invert()).toArray() as [number, number, number]
+  /** The side the working hand is on: +1 the right. */
+  const out = side === 'L' ? -1 : 1
+  const digits = trigger ? {
+    working: [
+      { digit: 'index' as const, at: inHand(working, trigger.x + DIGIT.triggerAhead, trigger.y, out * -DIGIT.triggerPast), pressed: inHand(working, trigger.x + DIGIT.triggerAhead - PULL.travel, trigger.y, out * -DIGIT.triggerPast), clear: inHand(working, trigger.x + DIGIT.clearAhead, trigger.y + DIGIT.clearUp, out * DIGIT.clearOff) },
+      // alone, the thumb closes the fist on the far side of the grip, under the tang; with the support hand there it lies forward, out of that hand's way
+      { digit: 'thumb' as const, at: support ? inHand(working, trigger.x + DIGIT.thumbAhead, trigger.y + DIGIT.thumbUp - 0.012, -out * DIGIT.thumbOff) : inHand(working, trigger.x + DIGIT.thumbAloneAhead, trigger.y + DIGIT.thumbAloneUp, -out * DIGIT.thumbOff), along: alongGun(working) },
+    ],
+    support: support ? [{ digit: 'thumb' as const, at: inHand(support, trigger.x + DIGIT.supportThumbAhead, trigger.y + DIGIT.thumbUp - 0.012, -out * DIGIT.thumbOff), along: alongGun(support) }] : [],
+  } : null
   const scratch = createTargetsScratch(THREE)
   const supportSide = side === 'L' ? 'R' : 'L'
   /**
@@ -147,21 +379,55 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     at[2] -= uz * slide
   }
   const rootQuaternion = new THREE.Quaternion()
+  const stance = support ? HANDGUN_AIM : HANDGUN_AIM_ONE
+  const aimGrip: [number, number, number] = [-stance.across, stance.up, -stance.ahead]
   const placed = { offset: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
-  const blade = support ? (side === 'L' ? -1 : 1) * BLADE_TURN : 0
+  const blade = support && !handgun ? (side === 'L' ? -1 : 1) * BLADE_TURN : 0
   const bladeTurn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), blade)
   const bladed = new THREE.Quaternion()
   const frame: { position: HoldFrame['position']; quaternion: HoldFrame['quaternion']; reach?: number } = { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }
   // the first person: the gun on the eye's line, down its sights
   const kind = viewKindOf(built.parts, false)
   const sightLine = sightLineOf(THREE, built, VIEW_HOLD[kind].eye)
+  // where the hand's hold is in the space of the sight line, the gun level
+  const gripInModel = new THREE.Vector3()
+  const toTheEye = new THREE.Vector3()
+  const levelInverse = new THREE.Quaternion()
+  /** Lays the line of the sights on the eye of the working side (`aimGrip`, in the arm's proportion as `placeOnBody` takes it); a body that does not say where its eye is keeps the stance's own. */
+  const toEye = (body: HoldFrame): void => {
+    aimGrip[0] = -stance.across
+    aimGrip[1] = stance.up
+    if (!body.eye) return
+    const scale = (body.reach ?? BODY_HOLD.reach) / BODY_HOLD.reach
+    // read again every time: the body that takes the gun seats the hold to its own palm
+    built.root.worldToLocal(working.part.localToWorld(gripInModel.copy(working.offset))).applyMatrix4(built.root.matrix)
+    levelInverse.set(bladed.x, bladed.y, bladed.z, bladed.w).invert()
+    toTheEye.set(body.eye[0] - body.position[0], body.eye[1] - body.position[1], body.eye[2] - body.position[2]).applyQuaternion(levelInverse)
+    // where the eye is along the gun, and how high the line of the sights has risen there
+    const eyeAlong = gripInModel.x - stance.ahead * scale - toTheEye.z
+    const lineAtEye = sightLine.front.y + sightLine.slope * (sightLine.front.x - eyeAlong)
+    // the palm is beside the plane of the sights
+    const across = toTheEye.x + gripInModel.z - sightLine.front.z
+    aimGrip[0] = (side === 'L' ? -across : across) / scale
+    aimGrip[1] = (toTheEye.y - (lineAtEye - gripInModel.y)) / scale
+  }
   const restBox = box.clone()
   const noOffset = new THREE.Vector3()
   const rootInverse = new THREE.Matrix4()
   let view: { readonly camera: THREE_NS.Camera; readonly root: THREE_NS.Object3D } | null = null
   // the kick (rounds' worth, decaying) and the magazine change (0..1, eased)
   let kick = 0
+  // the trigger: how far it is pulled (0..1) and the seconds it is still held back
+  let pull = 0
+  let held = 0
+  const triggerPart = handgun ? built.parts.trigger ?? null : null
+  const triggerRest = { turn: triggerPart?.rotation.z ?? 0, x: triggerPart?.position.x ?? 0, y: triggerPart?.position.y ?? 0 }
   let reload = 0
+  // carried muzzle up: the share of the way there (0..1)
+  let raised = 0
+  const carried = support ? HANDGUN_UP : HANDGUN_UP_ONE
+  const gripNow = new THREE.Vector3()
+  const gripTurned = new THREE.Vector3()
   const magazine = anchorOn(THREE, built, (side === 'L' ? handedHold(base, 'L') : base).leftMagazine, proxy)
   const reloadHold: Hold | null = magazine ? (side === 'L' ? { ...hold, right: magazine } : { ...hold, left: magazine }) : null
   const reloadScratch = createTargetsScratch(THREE)
@@ -181,6 +447,46 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, RELOAD.pitch * k))
       hand.quaternion.multiply(turn.setFromAxisAngle(zAxis, (side === 'L' ? -1 : 1) * RELOAD.roll * k))
     }
+    hand.updateMatrixWorld(true)
+  }
+  // what the hands do with a handgun carried on the body
+  const WORK = (globalThis as { __R?: typeof HANDGUN_WORK }).__R ?? HANDGUN_WORK
+  const actions = handgun && options.carry ? createSidearmActions({ THREE, model: built, side, carry: options.carry, tilt: WORK, ...cartridgeOf(options.weapon), ...(options.reloadSeconds ? { seconds: options.reloadSeconds } : {}), ...(options.sound ? { sound: options.sound } : {}) }) : null
+  const sockets: Record<string, HandAnchor> = {}
+  const socketFrames: Record<string, { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }> = {}
+  for (const name of [options.carry?.holster?.socket, options.carry?.pouch?.socket]) if (name) {
+    const anchor: HandAnchor = { part: proxy, offset: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+    sockets[name] = anchor
+    socketFrames[name] = { position: anchor.offset, quaternion: anchor.quaternion }
+  }
+  const mechanism = handgun ? createSidearmFire(built.parts, handgunOf(options.weapon)) : null
+  const magazineSolids = actions && built.parts.mag ? solidsIn(THREE, built.root, built.parts.mag) : []
+  const gunSolids = actions ? solidsOf(THREE, built.root, null) : []
+  const holds = actions ? (Object.fromEntries(Object.entries(actions.holds).map(([name, { anchor, over }]) => [name, { anchor: { part: proxy, ...anchor }, solids: over === 'gun' ? gunSolids : magazineSolids, onTool: over === 'gun' }])) as unknown as NonNullable<FirearmInHand['holds']>) : null
+  const newFrame = (): { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion } => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion() })
+  const gunFrame = newFrame(), chestFrame = newFrame(), gripFrame = newFrame()
+  const gunBefore = new THREE.Quaternion()
+  /** Where the gun goes by the trunk on its way to the holster, from the working shoulder's frame. */
+  const BY = (globalThis as { __B?: typeof HANDGUN_BY }).__B ?? (options.carry?.holster?.place === 'chest' ? HANDGUN_BY_CHEST : HANDGUN_BY)
+  const byChest = (body: HoldFrame): void => {
+    const scale = (body.reach ?? BODY_HOLD.reach) / BODY_HOLD.reach
+    chestFrame.quaternion.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3])
+    chestFrame.position.set((side === 'L' ? 1 : -1) * BY.across, BY.up, -BY.ahead).multiplyScalar(scale).applyQuaternion(chestFrame.quaternion)
+    chestFrame.position.x += body.position[0]
+    chestFrame.position.y += body.position[1]
+    chestFrame.position.z += body.position[2]
+    chestFrame.quaternion.multiply(turn.setFromAxisAngle(xAxis, BY.pitch)).multiply(holder.quaternion)
+  }
+  /** The gun turned muzzle up about its grip, by the share of the way there. */
+  const turnUp = (share: number, pitch: number, lean: number): void => {
+    if (share <= 0) return
+    working.part.localToWorld(gripNow.copy(working.offset))
+    hand.quaternion.multiply(turn.setFromAxisAngle(zAxis, (side === 'L' ? 1 : -1) * lean * share))
+    hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, pitch * share))
+    hand.updateMatrixWorld(true)
+    // measured before the hand moves: `localToWorld` reads the hand's place
+    working.part.localToWorld(gripTurned.copy(working.offset))
+    hand.position.add(gripNow).sub(gripTurned)
     hand.updateMatrixWorld(true)
   }
   /** The support hand on its way to the magazine, by the change's share: its target moved toward the magazine's (in place). */
@@ -211,7 +517,32 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     workingNow: working,
     support,
     hafts,
+    ...(digits ? { digits, solids: solidsOf(THREE, built.root, built.parts.trigger ?? null) } : {}),
+    get press() {
+      return pull
+    },
+    get clear() {
+      return Math.max(Math.min(1, raised * 2), actions?.clear ?? 0)
+    },
     placed,
+    sockets,
+    ...(holds ? { holds } : {}),
+    get fingers() {
+      return actions?.active && actions.active !== 'holster' && actions.active !== 'draw' && actions.active !== 'inspect' ? actions.fingers : undefined
+    },
+    get released() {
+      return actions?.released ?? NOT_RELEASED
+    },
+    get shrug() {
+      return actions?.shrug ?? 0
+    },
+    get action() {
+      return actions?.active ?? null
+    },
+    get holstered() {
+      return actions?.holstered ?? false
+    },
+    act: (action, thrown) => actions?.start(action, thrown) ?? false,
     blade,
     muzzle: { x: box.max.x, y: (box.min.y + box.max.y) / 2, z: 0 },
     motionOf: () => undefined,
@@ -219,8 +550,19 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       view = next
     },
     update(dt, motion) {
+      held = motion.fired > 0 ? PULL.hold : Math.max(0, held - dt)
+      pull = held > 0 ? Math.min(1, pull + dt / PULL.up) : Math.max(0, pull - dt / PULL.back)
+      if (triggerPart) {
+        const angle = -PULL.turn * pull
+        triggerPart.rotation.z = triggerRest.turn + angle
+        triggerPart.position.x = triggerRest.x + PULL.pin * Math.sin(angle)
+        triggerPart.position.y = triggerRest.y + PULL.pin * (1 - Math.cos(angle))
+      }
       kick = Math.min(KICK.most, kick * Math.pow(KICK.decay, dt) + motion.fired)
       reload = Math.max(0, Math.min(1, reload + (motion.reloading ? 1 : -1) * RELOAD.ease * dt))
+      actions?.update(dt)
+      mechanism?.update(dt, { fired: motion.fired, last: motion.last ?? false, handled: actions?.onSlide ?? false })
+      if (handgun) raised = Math.max(0, Math.min(1, raised + ((motion.raised && !motion.reloading && held <= 0 && !actions?.active ? 1 : -1) * dt) / HANDGUN_UP.seconds))
     },
     place(body, other) {
       if (view) {
@@ -243,13 +585,54 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       bladed.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]).premultiply(bladeTurn)
       frame.position = body.position
       frame.quaternion = [bladed.x, bladed.y, bladed.z, bladed.w]
-      placeOnBody(heldOnBody({ THREE, hand, holder, frame, rear, lengthMetres, parts: built.parts, hold, oneHand: false, mirror: side === 'L' }))
+      // the arm's own length: without it every body holds the gun as far out as the longest arm
+      if (body.reach !== undefined) frame.reach = body.reach
+      if (handgun) toEye(body)
+      // the arms draw the gun in as it turns up: one ahead of the other, a wrist runs out of its range or the support hand loses the gun
+      const up = eased(raised)
+      const work = actions?.workspace ?? 0
+      if (handgun) {
+        const across = aimGrip[0], level = aimGrip[1]
+        aimGrip[0] = across + (-carried.across - across) * up
+        aimGrip[1] = level + (carried.up - level) * up
+        aimGrip[2] = -stance.ahead + (stance.ahead - carried.ahead) * up
+        aimGrip[0] += (-WORK.across - aimGrip[0]) * work
+        aimGrip[1] += (WORK.up - aimGrip[1]) * work
+        aimGrip[2] += (-WORK.ahead - aimGrip[2]) * work
+      }
+      placeOnBody({ ...heldOnBody({ THREE, hand, holder, frame, rear, lengthMetres, parts: built.parts, hold, oneHand: false, mirror: side === 'L' }), ...(handgun ? { grip: aimGrip } : {}) })
       hand.updateMatrixWorld(true)
+      turnUp(up, carried.pitch, carried.lean)
+      if (actions) turnUp(work, actions.tilt.pitch, actions.tilt.lean)
       moveInHand()
+      if (actions) {
+        gunFrame.position.setFromMatrixPosition(proxy.matrixWorld)
+        proxy.getWorldQuaternion(gunFrame.quaternion)
+        gunBefore.copy(gunFrame.quaternion).invert()
+        const from = gripNow.copy(gunFrame.position)
+        byChest(body)
+        actions.carry(gunFrame, socketFrames, chestFrame)
+        // the same move given to what carries the stand-in: every anchor of the gun goes with it
+        gunBefore.premultiply(gunFrame.quaternion)
+        hand.position.sub(from).applyQuaternion(gunBefore).add(gunFrame.position)
+        hand.quaternion.premultiply(gunBefore)
+        hand.updateMatrixWorld(true)
+      }
       proxy.getWorldQuaternion(rootQuaternion)
       proxy.getWorldPosition(placed.offset)
       placed.quaternion.copy(rootQuaternion)
       const targets = targetsInto(hold, rootQuaternion, scratch)
+      const gripTarget = targets[supportSide]
+      if (actions && gripTarget) {
+        gripFrame.position.fromArray(gripTarget.position)
+        gripFrame.quaternion.fromArray(gripTarget.quaternion)
+        const other = actions.support(gunFrame, socketFrames, gripFrame)
+        if (other) {
+          other.position.toArray(gripTarget.position)
+          other.quaternion.toArray(gripTarget.quaternion)
+          return targets
+        }
+      }
       slideIntoReach(targets, other)
       toMagazine(targets)
       // a long gun's forend past the span of the hands: the support hand slides back along it (the viewmodel's own rule)

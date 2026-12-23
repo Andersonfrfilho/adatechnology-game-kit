@@ -11,9 +11,9 @@ describe('weaponMenu', () => {
     const listed = menu.flatMap((group) => group.sections.flatMap((section) => section.weapons.map((weapon) => weapon.id)))
     expect(new Set(listed).size).toBe(listed.length)
     const generics = genericWeapons(arsenal)
-    expect([...listed].sort()).toEqual([...arsenal.weapons.keys()].filter((id) => !generics.has(id)).sort())
+    expect([...listed].sort()).toEqual([...arsenal.weapons.values()].filter((def) => !def.offMenu && !generics.has(def.id)).map(({ id }) => id).sort())
     expect(listed).not.toContain('pistol_9mm')
-    const all = weaponMenu(arsenal, { generics: true }).flatMap((group) => group.sections.flatMap((section) => section.weapons.map((weapon) => weapon.id)))
+    const all = weaponMenu(arsenal, { generics: true, offMenu: true }).flatMap((group) => group.sections.flatMap((section) => section.weapons.map((weapon) => weapon.id)))
     expect(all.length).toBe(arsenal.weapons.size)
   })
 
@@ -52,5 +52,21 @@ describe('weaponMenu', () => {
     expect(custom.map((group) => group.id)).toEqual(['guns', 'other'])
     expect(custom[0]?.sections[0]?.weapons.some((weapon) => weapon.id === 'glock_17')).toBe(false)
     expect(WEAPON_MENU_GROUPS.map((group) => group.id)).toEqual(['firearms', 'melee', 'explosives', 'tools'])
+  })
+})
+
+describe('a weapon switched off (offMenu)', () => {
+  const arsenal = createArsenal()
+  const off = [...arsenal.weapons.values()].filter((def) => def.offMenu).map(({ id }) => id)
+  const listed = (options = {}): string[] => weaponMenu(arsenal, options).flatMap((group) => group.sections.flatMap((section) => section.weapons.map(({ id }) => id)))
+
+  it('is in no menu and stands for no generic gun, and still exists', () => {
+    expect(off.sort()).toEqual(['taurus_82', 'taurus_g2c', 'taurus_pt100', 'taurus_th380', 'taurus_ts9'])
+    expect(listed().filter((id) => off.includes(id))).toEqual([])
+    expect([...genericWeapons(arsenal).values()].filter((id) => id && off.includes(id))).toEqual([])
+  })
+
+  it('is listed again when the game asks for it', () => {
+    expect(listed({ offMenu: true })).toEqual(expect.arrayContaining(off))
   })
 })

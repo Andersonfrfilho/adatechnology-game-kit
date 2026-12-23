@@ -14,7 +14,7 @@ export function genericWeapons(arsenal: Arsenal): ReadonlyMap<WeaponId, WeaponId
   for (const def of arsenal.weapons.values()) if (archetypes.has(def.id) && isGenericKind(def.action.kind, def.category) && !def.maker) generics.set(def.id, undefined)
   for (const def of [...arsenal.weapons.values()].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const { archetype } = def
-    if (!archetype || archetypes.has(def.id) || !generics.has(archetype) || generics.get(archetype)) continue
+    if (!archetype || def.offMenu || archetypes.has(def.id) || !generics.has(archetype) || generics.get(archetype)) continue
     if (arsenal.weapons.get(archetype)?.action.kind === def.action.kind) generics.set(archetype, def.id)
   }
   // a flame no real weapon stands for is the object itself (the lighter)

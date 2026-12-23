@@ -32,6 +32,8 @@ const STALL_STEPS = 3
 /** Seeds tried per solve, and the position error (metres) a descent must stop at for them to be worth it: a hand that is only turned wrong at its limit is not helped by another posture. */
 const SEEDS_PER_SOLVE = 2
 const SEED_ABOVE = 0.03
+/** The same for an arm that goes round something: what turned its elbow aside leaves it folded the wrong way for the next target, a centimetre or two short of it. */
+const SEED_ABOVE_ROUND = 0.004
 /** A target the descent keeps stopping far from gets its other postures tried once in this many solves (a target out of reach costs the most, and nothing changes from frame to frame). */
 const SEED_EVERY = 8
 /**
@@ -85,7 +87,24 @@ const solveSymmetric = (a: Float64Array, b: Float64Array, columns: number): void
   }
 }
 
-export const createArmIk = (skeleton: Skeleton, side: Side): ArmIk => {
+/**
+ * What an arm goes round: the trunk as an upright elliptic column carried by `joint`, half as broad as `x` and half as deep as `z` (metres, with the arm's own thickness and what is worn on
+ * it), its axis `ahead` of the joint, from `low` to `high` over it.
+ */
+export type ArmColumn = { readonly joint: string; readonly x: number; readonly z: number; readonly ahead: number; readonly low: number; readonly high: number }
+
+/** What is worn on the body: a block square to `joint`'s frame, its middle at `center` and `half` as large each way (metres, with the arm's own thickness). */
+export type ArmBlock = { readonly joint: string; /** Only the upper arm goes round it: the hand is let to what it takes things from. */ readonly upperOnly?: boolean; readonly center: readonly [number, number, number]; readonly half: readonly [number, number, number] }
+export type ArmObstacle = ArmColumn | ArmBlock
+
+/** Where along the upper arm and the forearm the arm must be clear of what it goes round (the shoulder itself hangs from the trunk). */
+const CLEAR_UPPER = [0.6, 0.8, 1] as const
+const CLEAR_FOREARM = [0.25, 0.5, 0.75, 0.95] as const
+/** How much of the way out of an obstacle one step tries (the part of it that would move the hand is taken away), and the depth that is let be, metres. */
+const CLEAR_GAIN = 2
+const CLEAR_TOLERANCE = 0.002
+
+export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly ArmObstacle[] = []): ArmIk => {
   const slots = slotsOf(skeleton, side)
   const wrist = skeleton.index.get(`wrist${side}`)!
   const posed: PosedSkeleton = createPosedSkeleton(skeleton)
@@ -101,6 +120,9 @@ export const createArmIk = (skeleton: Skeleton, side: Side): ArmIk => {
   const step = new Float64Array(N)
   const delta = new Float64Array(M)
   const reach: ArmReach = { positionError: 0, angleError: 0, iterations: 0 }
+  const seedAbove = obstacles.length > 0 ? SEED_ABOVE_ROUND : SEED_ABOVE
+  /** The angles of the first solve, how the arm holds what it was given to hold: tried before the seeds when it is stuck on its way back there. */
+  const first = new Float64Array(N)
   let warm = false
   let nextSeed = 0
   let stuck = 0
@@ -120,6 +142,44 @@ export const createArmIk = (skeleton: Skeleton, side: Side): ArmIk => {
     out[4] = posed.orientation[wrist * 4 + 1]!
     out[5] = posed.orientation[wrist * 4 + 2]!
     out[6] = posed.orientation[wrist * 4 + 3]!
+  }
+
+  const around = obstacles.map((each) => ({ ...each, at: skeleton.index.get(each.joint)! }))
+  const joints = { shoulder: skeleton.index.get(`shoulder${side}`)! * 3, elbow: skeleton.index.get(`elbow${side}`)! * 3, wrist: wrist * 3 }
+  const slope = new Float64Array(N)
+  const want = new Float64Array(N)
+  const crash = new Float64Array(2)
+  /** How deep the arm of the last `forward` is in the obstacles (metres, the points summed), into `crash[into]`. */
+  const crashInto = (into: number): void => {
+    let depth = 0
+    for (let k = 0; k < around.length; k++) {
+      const obstacle = around[k]!, at = obstacle.at
+      const q = at * 4, qx = -posed.orientation[q]!, qy = -posed.orientation[q + 1]!, qz = -posed.orientation[q + 2]!, qw = posed.orientation[q + 3]!
+      for (let part = 0; part < 2; part++) {
+        const from = part === 0 ? joints.shoulder : joints.elbow, to = part === 0 ? joints.elbow : joints.wrist
+        const shares = part === 0 ? CLEAR_UPPER : CLEAR_FOREARM
+        for (let i = 0; i < shares.length; i++) {
+          const share = shares[i]!
+          const px = posed.position[from]! + (posed.position[to]! - posed.position[from]!) * share - posed.position[at * 3]!
+          const py = posed.position[from + 1]! + (posed.position[to + 1]! - posed.position[from + 1]!) * share - posed.position[at * 3 + 1]!
+          const pz = posed.position[from + 2]! + (posed.position[to + 2]! - posed.position[from + 2]!) * share - posed.position[at * 3 + 2]!
+          const tx = 2 * (qy * pz - qz * py), ty = 2 * (qz * px - qx * pz), tz = 2 * (qx * py - qy * px)
+          const lx = px + qw * tx + qy * tz - qz * ty, ly = py + qw * ty + qz * tx - qx * tz, lz = pz + qw * tz + qx * ty - qy * tx
+          if ('half' in obstacle) {
+            const { center, half } = obstacle
+            if (obstacle.upperOnly && part === 1) continue
+            const inside = Math.min(half[0] - Math.abs(lx - center[0]), half[1] - Math.abs(ly - center[1]), half[2] - Math.abs(lz - center[2]))
+            if (inside > 0) depth += inside
+            continue
+          }
+          if (ly < obstacle.low || ly > obstacle.high) continue
+          const ahead = lz - obstacle.ahead
+          const radius = Math.sqrt((lx * lx) / (obstacle.x * obstacle.x) + (ahead * ahead) / (obstacle.z * obstacle.z))
+          if (radius < 1) depth += (1 - radius) * Math.min(obstacle.x, obstacle.z)
+        }
+      }
+    }
+    crash[into] = depth
   }
 
   /** The turn from `from` to `to` (both unit quaternions at `o`) as a rotation vector, shortest way, into `out[at..at+2]`. */
@@ -167,6 +227,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side): ArmIk => {
 
   const measure = (values: Float64Array, out: Float64Array): void => {
     forward(values, out)
+    crashInto(0)
     for (let k = 0; k < 3; k++) delta[k] = target[k]! - out[k]!
     turnBetween(out, target, delta, 3)
     error[0] = delta[0]!
@@ -179,9 +240,9 @@ export const createArmIk = (skeleton: Skeleton, side: Side): ArmIk => {
   /** The error now (position metres plus weighted radians), left in `measured[0]`: a number returned from a function would be boxed on the heap, one per call. */
   const measured = new Float64Array(1)
   const measureDistance = (): void => {
-    measured[0] = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) + Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!)
+    measured[0] = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) + Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) + crash[0]!
   }
-  const reached = (): boolean => Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) < POSITION_TOLERANCE && Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / ORIENTATION_WEIGHT < ANGLE_TOLERANCE
+  const reached = (): boolean => crash[0]! <= CLEAR_TOLERANCE && Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) < POSITION_TOLERANCE && Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / ORIENTATION_WEIGHT < ANGLE_TOLERANCE
 
   /** Descends from the angles in `theta` toward the target; returns the steps it took (the error is left in `error`, the pose in `base`). */
   const descend = (): number => {
@@ -192,7 +253,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side): ArmIk => {
     for (; iterations < MAX_ITERATIONS; iterations++) {
       const positionError = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!)
       const angleError = Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / ORIENTATION_WEIGHT
-      if (positionError < POSITION_TOLERANCE && angleError < ANGLE_TOLERANCE) break
+      if (positionError < POSITION_TOLERANCE && angleError < ANGLE_TOLERANCE && crash[0]! <= CLEAR_TOLERANCE) break
       measureDistance()
       stalled = lastDistance - measured[0]! < STALL_GAIN ? stalled + 1 : 0
       if (stalled >= STALL_STEPS) break
@@ -213,8 +274,13 @@ export const createArmIk = (skeleton: Skeleton, side: Side): ArmIk => {
         theta[k] = kept
         if (moved === 0) {
           for (let r = 0; r < M; r++) jacobian[r * N + k] = 0
+          slope[k] = 0
           continue
         }
+        if (crash[0]! > 0) {
+          crashInto(1)
+          slope[k] = (crash[1]! - crash[0]!) / moved
+        } else slope[k] = 0
         for (let r = 0; r < 3; r++) jacobian[r * N + k] = (probe[r]! - base[r]!) / (moved * DEG)
         // the turn the probe made, as a rotation vector
         delta[3] = 0
@@ -232,10 +298,15 @@ export const createArmIk = (skeleton: Skeleton, side: Side): ArmIk => {
           normal[r * M + c] = sum + (r === c ? damping * damping : 0)
         }
       }
+      // where the redundancy is asked to go: the rest posture, and out of what the arm must go round
+      let steep = 0
+      for (let k = 0; k < N; k++) steep += slope[k]! * slope[k]!
+      const outward = steep > 1e-12 ? (CLEAR_GAIN * crash[0]!) / steep : 0
+      for (let k = 0; k < N; k++) want[k] = outward > 0 ? -outward * slope[k]! : POSTURE_PULL * (rest[k]! - theta[k]!)
       for (let r = 0; r < M; r++) {
         rhs[r * 2] = error[r]!
         let pull = 0
-        for (let k = 0; k < N; k++) pull += jacobian[r * N + k]! * (rest[k]! - theta[k]!) * DEG
+        for (let k = 0; k < N; k++) pull += jacobian[r * N + k]! * want[k]! * DEG
         rhs[r * 2 + 1] = pull
       }
       solveSymmetric(normal, rhs, 2)
@@ -248,7 +319,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side): ArmIk => {
           toward += jacobian[r * N + k]! * rhs[r * 2]!
           along += jacobian[r * N + k]! * rhs[r * 2 + 1]!
         }
-        step[k] = toward / DEG + POSTURE_PULL * ((rest[k]! - theta[k]!) - along / DEG)
+        step[k] = toward / DEG + (want[k]! - along / DEG)
         largest = Math.max(largest, Math.abs(step[k]!))
       }
       const scale = largest > MAX_STEP ? MAX_STEP / largest : 1
@@ -286,14 +357,17 @@ export const createArmIk = (skeleton: Skeleton, side: Side): ArmIk => {
       // a descent that stopped short (a limit, a fold of the elbow) tries again from the postures an arm takes to reach, and keeps the nearest
       // the first solve (no pose to start from) tries every posture the arm takes to reach; a tracking one, a couple, and only for a target the descent stopped far from
       const cold = !warm
-      stuck = reached() || Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) <= SEED_ABOVE ? 0 : stuck + 1
+      stuck = reached() || Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) <= seedAbove && crash[0]! <= CLEAR_TOLERANCE * 5 ? 0 : stuck + 1
       if (!reached() && (cold || stuck % SEED_EVERY === 1)) {
         best.set(theta)
         measureDistance()
         let nearest = measured[0]!
         for (let tried = 0; tried < (cold ? SEEDS.length : SEEDS_PER_SOLVE); tried++) {
-          theta.set(SEEDS[nextSeed]!)
-          nextSeed = (nextSeed + 1) % SEEDS.length
+          if (!cold && tried === 0 && obstacles.length > 0) theta.set(first)
+          else {
+            theta.set(SEEDS[nextSeed]!)
+            nextSeed = (nextSeed + 1) % SEEDS.length
+          }
           iterations += descend()
           measureDistance()
           if (measured[0]! < nearest) {
@@ -305,6 +379,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side): ArmIk => {
         theta.set(best)
       }
       measure(theta, base)
+      if (cold) first.set(theta)
       warm = true
       reach.positionError = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!)
       reach.angleError = Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / ORIENTATION_WEIGHT

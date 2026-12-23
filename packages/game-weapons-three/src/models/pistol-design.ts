@@ -1,4 +1,5 @@
 import type { ModelKit } from './kit'
+import { slideStrokeOf } from './pistol-barrel'
 import { buildDesignGrip } from './pistol-design-grip'
 import type { DesignName } from './pistol-design-config'
 import { PISTOL_DESIGNS } from './pistol-design-config'
@@ -18,7 +19,7 @@ export function buildDesignedPistol(kit: ModelKit, options: ModelOptions, name: 
   const parts: ModelParts = { family: 'pistol', kick: 0.6, glow: [] }
   const slide = kit.pivot(group)
   parts.slide = slide
-  parts.stroke = length * 0.15
+  parts.stroke = slideStrokeOf(length, options.cal)
   buildDesignSlide(kit, slide, parts, name, design, length)
   const frameMaterial = design.frameFinish === 'olive' ? M.olive : design.frameFinish === 'tan' ? M.tan : M.poly
   const frontAt = buildDesignGrip(kit, group, parts, design, frameMaterial)

@@ -119,7 +119,8 @@ export type {
   StanceDef,
 } from './first-person/types'
 export { ANATOMY_CREDITS, BODY_LEVELS, CHILD_UP_TO_AGE, HAIR_CUTS, HAIR_STYLES, LAYER_COLORS, MANNEQUIN_COLORS, NO_LAYERS, createMannequin, createReadingLayers, defaultHairOf, preloadAnatomy, hairCutOf, hairCutsFor, wearerOf } from './mannequin'
-export { createHeldRig } from './mannequin'
+export { BELT_ABOVE_HIP, CARRY_SLOTS, createCarrySockets, createCarryWear, createHeldRig, gearBlock } from './mannequin'
+export type { CarrySlot, CarrySockets, CarryWear } from './mannequin'
 export { createMannequinDestructible } from './mannequin'
 export type { HeldAnchor, HeldHaft, HeldRig, HeldTool, MannequinTools, ToolChoice } from './mannequin'
 export type { BulletHole, MannequinBulletHoles } from './mannequin'

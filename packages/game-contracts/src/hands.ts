@@ -85,6 +85,8 @@ export interface HoldFrame extends HandPose {
   readonly reach?: number
   /** That shoulder's joint, world space: the pocket (`position`) is inside it, and `reach` is measured from here. Absent, the pocket stands in for it. */
   readonly joint?: Vec3
+  /** The eye of that side, in the frame's space: a gun at the aim brings its sights to it. Absent, the sights go where a grown body's eye is. */
+  readonly eye?: Vec3
   /**
    * How near and how far from `joint` this arm delivers the middle of the palm in a blow (`HandTargets.strike`), metres of the world: exactly where the body's reach stops the hand.
    * A tool decides where its blow lands inside it; `step`: the most the hips step in toward a blow, metres. Absent, a body that does not say.

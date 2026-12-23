@@ -1,13 +1,13 @@
 import type * as THREE from 'three'
 import type { ModelKit } from './kit'
-import { heatify } from './kit'
 import type { DesignName, PistolDesign } from './pistol-design-config'
-import { placeSight } from './sight'
+import { buildFixedBarrel } from './pistol-barrel'
+import { buildIronSights } from './pistol-sights'
 import type { ModelParts } from './types'
 
 /** The slide of a design: body, serrations, ejection port, barrel tip, sights and the cuts that tell the pistols apart. */
 export function buildDesignSlide(kit: ModelKit, slide: THREE.Group, parts: ModelParts, name: DesignName, design: PistolDesign, length: number): void {
-  const { M, box, cylinderX } = kit
+  const { M, box } = kit
   const { slideHeight: sh, slideWidth: sw } = design
   kit.roundness = design.slideRoundness
   box(slide, length, sh, sw, M.metal, length / 2, 0, 0)
@@ -29,11 +29,6 @@ export function buildDesignSlide(kit: ModelKit, slide: THREE.Group, parts: Model
     box(slide, 0.016, 0.003, 0.009, M.steelL, length * 0.52, sh / 2 + 0.0004, 0)
     box(slide, length * 0.34, sh * 0.8, sw + 0.004, M.metal, length * 0.81, -sh * 0.02, 0)
   }
-  heatify(parts.glow, cylinderX(slide, 0.0062, 0.004, M.dark, length + 0.0015, 0.002, 0, 18))
-  cylinderX(slide, 0.0034, 0.005, M.hole, length + 0.0025, 0.002, 0, 12)
-  const front = placeSight(kit, slide, slide, { length: 0.004, height: 0.007, width: 0.004, material: M.dark, x: length - 0.008 })
-  const rear = placeSight(kit, slide, slide, { length: 0.008, height: 0.007, width: 0.016, material: M.dark, x: 0.009 })
-  parts.sights = [front.mesh, rear.mesh]
-  box(slide, 0.0022, 0.0022, 0.0046, M.white, length - 0.008, front.bottom + 0.0058, 0)
-  box(slide, 0.0022, 0.0022, 0.0166, M.white, 0.009, rear.bottom + 0.0058, 0)
+  buildFixedBarrel(kit, slide.parent!, parts, { length, from: length * 0.5, y: 0.002 })
+  parts.sights = buildIronSights(kit, { front: { parent: slide, support: slide, x: length - 0.008 }, rear: { parent: slide, support: slide, x: 0.009 }, look: 'dots' })
 }

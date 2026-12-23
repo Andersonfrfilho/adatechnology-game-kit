@@ -31,7 +31,7 @@ describe('the weapon picker of the room', () => {
       tab.click()
       listed += toolButtons(container).length
     }
-    expect(listed).toBe(room.arsenal.weapons.size - genericWeapons(room.arsenal).size)
+    expect(listed).toBe([...room.arsenal.weapons.values()].filter((def) => !def.offMenu).length - genericWeapons(room.arsenal).size)
     room.dispose()
   })
 

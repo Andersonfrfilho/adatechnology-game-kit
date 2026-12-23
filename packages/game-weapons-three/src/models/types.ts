@@ -11,6 +11,8 @@ export interface ModelOptions {
   st?: string
   h?: number
   gl?: number
+  /** The exposed hammer of a pistol whose style is drawn without one. */
+  hammer?: 'spur' | 'ring'
   deagle?: number
   /** A pistol drawn from its photo instead of by style: `p320`, `usp` or `p99` (see `pistol-design.ts`). */
   design?: string
@@ -138,6 +140,10 @@ export interface ModelParts {
   /** How far the slide or bolt travels back, in metres. */
   stroke?: number
   slide?: THREE_NS.Object3D
+  /** A pistol's barrel, fixed to the frame inside the slide. */
+  barrel?: THREE_NS.Object3D
+  /** The top of the chamber seen in the closed ejection port: gone while the slide is back. */
+  hood?: THREE_NS.Object3D
   bolt?: THREE_NS.Object3D
   boltHandle?: THREE_NS.Object3D
   boltHandleRest?: number

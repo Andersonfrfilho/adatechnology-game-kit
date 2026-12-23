@@ -176,6 +176,7 @@
   },
   {
     "id": "taurus_g2c",
+    "offMenu": true,
     "name": "Taurus G2C",
     "maker": "Taurus",
     "category": "pistol",
@@ -233,6 +234,7 @@
   },
   {
     "id": "taurus_ts9",
+    "offMenu": true,
     "name": "Taurus TS9",
     "maker": "Taurus",
     "category": "pistol",
@@ -461,6 +463,7 @@
   },
   {
     "id": "taurus_pt100",
+    "offMenu": true,
     "name": "Taurus PT100",
     "maker": "Taurus",
     "category": "pistol",
@@ -744,6 +747,7 @@
   },
   {
     "id": "taurus_82",
+    "offMenu": true,
     "name": "Taurus 82",
     "maker": "Taurus",
     "category": "revolver",
@@ -6045,6 +6049,7 @@
   },
   {
     "id": "taurus_th380",
+    "offMenu": true,
     "name": "Taurus TH380",
     "maker": "Taurus",
     "category": "pistol",

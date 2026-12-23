@@ -1235,7 +1235,8 @@
     "options": {
       "st": "g2c",
       "gl": 0.085,
-      "rel": 1.5
+      "rel": 1.5,
+      "hammer": "spur"
     },
     "variantOf": "taurus_g2c"
   },

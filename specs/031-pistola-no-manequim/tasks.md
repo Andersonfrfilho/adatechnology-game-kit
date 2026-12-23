@@ -1,0 +1,100 @@
+# 031 — Tarefas
+
+Marcado só o que foi medido **e** visto no print. Nada disto está na sala nem no menu ainda (Fase 6).
+
+## Fase 1 — Pistola na mão
+> 🤖 Modelo: `sonnet`
+
+- [x] 1.1 Pegada com duas mãos, destro e canhoto (Glock 17).
+- [x] 1.2 Recarga completa com ferrolho, coldre (cintura, coxa, colete), engatilhar, limpar pane, conferir câmara, olhar a arma.
+- [x] 1.3 O ferrolho é puxado e solto: a mola o fecha sozinha e a mão não o acompanha (também na conferência da câmara).
+- [x] 1.4 Miras abertas em todas: massa com ponto, alça com entalhe e dois pontos, topos nivelados; revólver com ponto vermelho só na massa.
+- [x] 1.5 Nada cobre a linha de mira (cão, armação, nariz do ferrolho): subida da linha 0 nas 21 armas de mão nomeadas.
+- [x] 1.6 A linha de mira cai no olho do lado da mão que atira, calculada por corpo e por pistola.
+- [ ] 1.7 Polegar da mão que atira espetado para cima na mulher com a Beretta 92.
+- [ ] 1.8 Curso do ferrolho maior que o cartucho e cano fixo na armação: `desert_eagle_mark_xix`, `hk_usp`, `walther_p99`, `sig_sauer_p320`, `beretta_92fs`, `pistol_9mm`.
+- [ ] 1.9 Ver as 26 armas de mão no manequim: pegada, dedos, gatilho, recarga, ejeção, coldre.
+- [ ] 1.10 Revólver: abrir o tambor, extrair, carregar (avulso e jet loader), fechar, armar o cão.
+- [ ] 1.11 Uma mão, duas pistolas, andando, pegada com a mão embaixo.
+- [ ] 1.12 Botão direito: aproximar a câmera até o olho na linha da mira, nas duas câmeras.
+
+## Fase 2 — O que cada pistola aceita (dados)
+> 🤖 Modelo: `sonnet` (2.1 🧠 validar com `opus`)
+
+Hoje, no `firearms.json`, toda pistola declara só o encaixe de carregador (`mag_pistol`): nenhuma aceita lanterna, laser, silenciador ou red dot. O SDK já tem os modelos dos acessórios
+(`models/attachments/`), a regra de encaixe (`canFit`) e o carregador alongado, usados nas armas longas.
+
+- [ ] 2.1 🧠 Encaixes próprios de pistola: trilho sob o cano, rosca do cano, corte do ferrolho para red dot. Silenciador só com cano rosqueado, que é uma peça à parte.
+- [ ] 2.2 Conferir a tabela abaixo em fonte (manual ou ficha do fabricante) e gravar `mounts` com a fonte.
+- [ ] 2.3 Lugar de cada acessório em cada modelo desenhado (`mount-frames.ts`), nada atravessando nem tapando a mira.
+
+Tabela de partida, **de memória, a conferir**. "Versão" = só em variante do modelo.
+
+| Pistola | Lanterna e laser (trilho) | Silenciador (cano rosqueado) | Red dot | Carregador alongado |
+|---|---|---|---|---|
+| Glock 17, 18, 19 | sim | sim | versão MOS | sim |
+| Taurus G2C | sim (falta desenhar o trilho) | sim | não | sim |
+| Taurus TS9 | sim | sim | a conferir | sim |
+| Taurus TH380 | a conferir | a conferir | não | a conferir |
+| SIG P226 | versão com trilho | sim | versão | sim |
+| SIG P320 | sim | sim | versão | sim |
+| HK USP | sim, com adaptador | sim | não | a conferir |
+| Walther P99 | sim | sim | não | a conferir |
+| FN Five-seveN | sim | sim | versão | sim |
+| Beretta 92FS | versão (92A1, M9A1) | sim | não | sim |
+| CZ 75 | versão (SP-01) | sim | não | sim |
+| Taurus PT100 | versão | a conferir | não | a conferir |
+| Colt M1911 | versão com trilho | sim | não | sim |
+| Makarov PM | não | a conferir | não | não |
+| Desert Eagle | a conferir | não | sim, trilho de cima | não |
+| Revólveres (Taurus 82, S&W 686, S&W 29, Python) | não | não (o gás sai pelo vão do tambor) | a conferir | não: jet loader |
+
+## Fase 3 — Acessórios com animação
+> 🤖 Modelo: `sonnet`
+
+Todas com som, destro e canhoto, nas duas câmeras.
+
+- [ ] 3.1 Lanterna: encaixar e tirar; ligar e desligar com o dedo no botão.
+- [ ] 3.2 Laser: idem; o ponto cai onde a bala vai.
+- [ ] 3.3 Silenciador: tirar do corpo, levar à boca do cano, rosquear, voltar à pegada; e o inverso.
+- [ ] 3.4 Red dot: encaixar e tirar; ligar e desligar; mira pelo vidro.
+- [ ] 3.5 Carregador alongado: sai do porta-carregador sem atravessar, entra no cabo, sobra embaixo; porta-carregador próprio; peso e quantidade reais.
+- [ ] 3.6 Coldre conforme o acessório: o que não cabe não é oferecido.
+- [ ] 3.7 Mira de fibra (massa vermelha, alça verde) como opção; o desenho já existe.
+
+## Fase 4 — Trava e seletor
+> 🤖 Modelo: `sonnet`
+
+- [ ] 4.1 Trava de alavanca: o polegar sobe e desce a peça, com som; só nas que têm. Glock 17 e 19 não têm: a trava é a lâmina do gatilho.
+- [ ] 4.2 Desarmador da Beretta 92, P226 e PT100: baixa o cão.
+- [ ] 4.3 Seletor de rajada: só na Glock 18. Passar para a traseira esquerda do ferrolho (hoje está à direita) e animar.
+
+## Fase 5 — Contrato e regra
+> 🤖 Modelo: `sonnet` (5.1 🧠 validar com `opus`)
+
+- [ ] 5.1 🧠 Contrato tipado da pistola em `game-weapons`: peças, comandos, encaixes, coldres, ações, sons.
+- [ ] 5.2 Testes que percorrem o catálogo: curso maior que o cartucho, cano fixo, linha de mira livre e nivelada, mãos a menos de 2 mm, nada atravessando, toda ação com animação e som. Pendentes numa lista que só diminui.
+- [ ] 5.3 Regra 20 em `specs/regras/` e a linha dela no `CLAUDE.md`.
+
+## Fase 6 — Na sala
+> 🤖 Modelo: `sonnet`
+
+- [ ] 6.1 Tudo no menu que já existe: pistola, mão, coldre, porta-carregador, acessórios, ações.
+- [ ] 6.2 Sons ligados ao `WeaponAudio`; peso do equipamento.
+- [ ] 6.3 Reação ao tiro por região do corpo e sangue.
+- [ ] 6.4 Limpeza: ajustes de depuração, alocação por quadro, arquivos longos; goldens, custos, changeset; medição de quadros.
+
+## Prompt de execução
+
+```text
+/oh-my-claudecode:autopilot Execute a spec specs/031-pistola-no-manequim/ (leia spec.md e tasks.md antes de começar). Uma task por vez, na ordem do tasks.md.
+Modelos: todas as fases -> executor model=sonnet · T2.1 e T5.1 🧠 -> opus (validar com architect antes) · revisão final -> code-reviewer model=sonnet.
+Escalada: gate falhou 2x -> sobe um nível e registra em evidence.md. Cada task fecha com typecheck + testes + print olhado nas duas câmeras + commit isolado.
+Pare e pergunte antes de: push, PR, qualquer dado de encaixe sem fonte.
+```
+
+## Decisões do dono (22/12/2026)
+
+- Pistolas e revólver Taurus (`taurus_g2c`, `taurus_ts9`, `taurus_pt100`, `taurus_th380`, `taurus_82`) **desabilitados por enquanto**, não removidos: `"offMenu": true` em `firearms.json`; apagar a linha reabilita.
+- Beretta 92FS redesenhada pelas fotos (preta e prata, `finish: 'stainless'`). Redesenhar as outras do mesmo jeito, nesta ordem: S&W 686 (e demais revólveres), 1911, USP, P99, CZ 75, P226, Makarov, Desert Eagle, Five-seveN, P320; Glock só detalhe.
+- [ ] Polegar puxa o cão (`cock`) e o desarma (`decock`), com som.

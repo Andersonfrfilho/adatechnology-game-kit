@@ -24,9 +24,13 @@ export type MannequinBulletHoles = {
   clear(): void
 }
 
-export const MAX_BULLET_HOLES = 16
+/** A shot that goes through takes two (entry and exit): 32 rounds in one body before the oldest hole gives its place. */
+export const MAX_BULLET_HOLES = 64
 /** Drawn radius per bullet diameter. Skin stretches and closes back: an entry reads about the calibre across; a handgun exit is torn, about twice as wide (drawing ratios). */
 const RADIUS_PER_CALIBRE = { entry: 0.5, exit: 0.9 } as const
+
+/** How far the blood of a wound runs down the skin, metres (entry, exit), and how long it takes to, seconds: a drop that slows as it dries. */
+const RUN = { entry: 0.13, exit: 0.24, seconds: 7 } as const
 
 const VERTEX_DECLARATIONS = `
 attribute vec3 woundRest;
@@ -41,6 +45,7 @@ vWoundNormal = woundNormal;
 const FRAGMENT_DECLARATIONS = `
 uniform vec4 uWoundAt[${MAX_BULLET_HOLES}];
 uniform vec4 uWoundAxis[${MAX_BULLET_HOLES}];
+uniform float uWoundRun[${MAX_BULLET_HOLES}];
 uniform int uWoundCount;
 varying vec3 vWoundRest;
 varying vec3 vWoundNormal;
@@ -76,35 +81,56 @@ float woundWet = 0.0;
   float collar = 0.0;
   float inside = 0.0;
   float bottom = 0.0;
+  float skin = length(vWoundNormal);
   for (int i = 0; i < ${MAX_BULLET_HOLES}; i++) {
     if (i >= uWoundCount) break;
-    vec3 axis = uWoundAxis[i].xyz;
-    if (dot(vWoundNormal, axis) < 0.3 * length(vWoundNormal) || dot(vWoundNormal, vWoundNormal) == 0.0) continue;
-    float exitSide = uWoundAxis[i].w;
-    float radius = uWoundAt[i].w;
-    float reach = radius * mix(2.6, 3.0, exitSide);
+    if (skin == 0.0) break;
     vec3 d = vWoundRest - uWoundAt[i].xyz;
+    float radius = uWoundAt[i].w;
+    float run = uWoundRun[i];
+    float exitSide = uWoundAxis[i].w;
+    float reach = radius * mix(4.2, 5.2, exitSide);
+    // most of the skin is far from most holes: left here, before any other work
+    float bound = max(reach * 1.6, run * 1.15 + reach);
+    if (dot(d, d) > bound * bound) continue;
+    vec3 axis = uWoundAxis[i].xyz;
+    float turned = dot(vWoundNormal, axis) / skin;
+    if (turned < 0.05) continue;
     float out_ = dot(d, axis);
-    if (abs(out_) > reach * 0.6 + 0.004) continue;
+    float seed = fract(sin(dot(uWoundAt[i].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453) * 6.2831;
+    // the blood that runs: down the body's rest frame (the limbs hang in it), a few threads of their own length, each ending in a drop
+    if (d.y < 0.0 && abs(out_) < 0.05 && run > 0.0) {
+      vec3 level = normalize(cross(axis, vec3(0.0, 1.0, 0.0)) + vec3(1e-5));
+      float across = dot(d, level);
+      for (int k = 0; k < 3; k++) {
+        float own = fract(sin(seed * 17.3 + float(k) * 5.17) * 9341.7);
+        float length_ = run * (k == 0 ? 1.0 : 0.3 + 0.5 * own);
+        float down = -d.y / length_;
+        if (down > 1.0) continue;
+        float at = (float(k) == 0.0 ? 0.0 : (own - 0.5) * radius * 3.4) + 0.0022 * sin(-d.y * 70.0 + seed + float(k) * 2.1) + 0.0012 * sin(-d.y * 191.0 + seed * 2.0);
+        float half_ = radius * mix(0.55, 0.34, down) * (0.75 + 0.5 * own) * mix(1.0, 1.35, smoothstep(0.86, 0.95, down)) * sqrt(max(1.0 - smoothstep(0.95, 1.0, down), 0.0));
+        stain = max(stain, 1.0 - smoothstep(half_ * 0.6, half_ + woundPixel, abs(across - at)));
+      }
+    }
+    if (turned < 0.3 || abs(out_) > reach * 0.6 + 0.004) continue;
     vec3 t = d - axis * out_;
     float far = length(t);
     if (far > reach * 1.6) continue;
     vec3 t1 = normalize(cross(axis, abs(axis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
     vec3 t2 = cross(axis, t1);
     float a = atan(dot(t, t2), dot(t, t1));
-    float seed = fract(sin(dot(uWoundAt[i].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453) * 6.2831;
     float jag = mix(0.12 * woundNoise(a, 9.0, seed), 0.38 * woundNoise(a, 5.0, seed) + 0.22 * woundNoise(a, 13.0, seed + 1.7), exitSide);
     float edge = radius * (1.0 + jag);
-    float blot = reach * (1.0 + 0.35 * woundNoise(a, 7.0, seed + 3.1) + 0.2 * woundNoise(a, 17.0, seed + 5.3));
-    stain = max(stain, (1.0 - smoothstep(blot * 0.45, blot, far)));
+    float blot = reach * (0.8 + 0.45 * woundNoise(a, 7.0, seed + 3.1) + 0.3 * woundNoise(a, 17.0, seed + 5.3));
+    stain = max(stain, 1.0 - smoothstep(blot * 0.55, blot + woundPixel, far));
     rim = max(rim, exitSide * (1.0 - smoothstep(edge * 1.25, edge * 1.7 + woundPixel, far)));
     collar = max(collar, 1.0 - smoothstep(edge * 1.35, edge * 1.75 + woundPixel, far));
     float hole = 1.0 - smoothstep(edge - woundPixel, edge + woundPixel, far);
     inside = max(inside, hole);
     bottom = max(bottom, hole * (1.0 - smoothstep(0.55, 1.15, length(t - eyeAlong * (radius * 1.3 / facing)) / edge)));
   }
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.004, 0.003), stain * 0.85);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.014, 0.01), collar * 0.9);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.003, 0.003), stain * 0.96);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.014, 0.01), collar * 0.75);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.016, 0.012), rim);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.002, 0.002), inside);
   woundWet = max(stain, rim) * (1.0 - inside);
@@ -124,6 +150,7 @@ const inject = (source: string, chunk: string, code: string, before = false): st
 const createUniforms = (THREE: Three) => ({
   uWoundAt: { value: Array.from({ length: MAX_BULLET_HOLES }, () => new THREE.Vector4()) },
   uWoundAxis: { value: Array.from({ length: MAX_BULLET_HOLES }, () => new THREE.Vector4()) },
+  uWoundRun: { value: new Float32Array(MAX_BULLET_HOLES) },
   uWoundCount: { value: 0 },
 })
 
@@ -178,6 +205,18 @@ const probesOf = (THREE: Three, pieces: readonly RestPiece[]) => {
 export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece[]): MannequinBulletHoles & { readonly warmUpProbes: WarmUpProbesSource } => {
   const uniforms = createUniforms(THREE)
   let next = 0
+  const born = new Float64Array(MAX_BULLET_HOLES)
+  /** The runs of blood grow while any of them is younger than `RUN.seconds`; a body whose wounds are old costs one comparison a frame. */
+  let runningUntil = 0
+  const grow = (): void => {
+    const now = performance.now() / 1000
+    if (runningUntil === 0) return
+    for (let i = 0; i < uniforms.uWoundCount.value; i++) {
+      const share = Math.min(1, Math.max(0, (now - born[i]!) / RUN.seconds))
+      uniforms.uWoundRun.value[i] = (uniforms.uWoundAxis.value[i]!.w === 1 ? RUN.exit : RUN.entry) * (1 - (1 - share) ** 3)
+    }
+    if (now > runningUntil) runningUntil = 0
+  }
   let ids: Set<string> | null = null
 
   /** The first hole: the rest attributes on every piece of skin and the patch on every material they are drawn with. */
@@ -194,6 +233,11 @@ export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece
       mesh.geometry.setAttribute('woundRest', rest.getAttribute('position'))
       mesh.geometry.setAttribute('woundNormal', rest.getAttribute('normal'))
       for (const material of materialsOf(mesh)) materials.add(material)
+      const before = mesh.onBeforeRender
+      mesh.onBeforeRender = function (...args) {
+        before.apply(this, args)
+        grow()
+      }
     }
     for (const material of materials) patch(THREE, material, uniforms)
     return found
@@ -204,6 +248,9 @@ export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece
     if (!ids.has(anchor.mesh)) return false
     uniforms.uWoundAt.value[next]!.set(...(anchor.restPosition as [number, number, number]), calibre * RADIUS_PER_CALIBRE[kind])
     uniforms.uWoundAxis.value[next]!.set(...(anchor.restNormal as [number, number, number]), kind === 'exit' ? 1 : 0)
+    born[next] = performance.now() / 1000
+    runningUntil = born[next]! + RUN.seconds
+    uniforms.uWoundRun.value[next] = 0
     next = (next + 1) % MAX_BULLET_HOLES
     uniforms.uWoundCount.value = Math.min(MAX_BULLET_HOLES, uniforms.uWoundCount.value + 1)
     return true
@@ -222,6 +269,7 @@ export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece
     },
     clear() {
       next = 0
+      runningUntil = 0
       uniforms.uWoundCount.value = 0
     },
   }

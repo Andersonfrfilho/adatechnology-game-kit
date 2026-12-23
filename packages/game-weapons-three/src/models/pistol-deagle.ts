@@ -2,7 +2,8 @@ import type * as THREE_NS from 'three'
 import { sharedGeometry } from './geometry-cache'
 import type { ModelKit, Parent } from './kit'
 import { heatify } from './kit'
-import { placeSight } from './sight'
+import { slideStrokeOf } from './pistol-barrel'
+import { buildIronSights } from './pistol-sights'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
 type Material = THREE_NS.Material
@@ -43,16 +44,14 @@ const buildUpper = (kit: ModelKit, group: THREE_NS.Group, slide: THREE_NS.Group,
   kit.roundness = 0.06
   box(slide, slideLength, SLIDE_HEIGHT, WIDTH, metal, slideLength / 2, 0, 0)
   const barrel = heatify(parts.glow ?? [], box(group, barrelLength, SLIDE_HEIGHT, WIDTH, metal, slideLength + barrelLength / 2, 0, 0))
-  barrel.name = 'barrel'
+  parts.barrel = barrel
   kit.roundness = null
   box(group, 0.0024, SLIDE_HEIGHT * 0.9, WIDTH + 0.0004, M.dark, slideLength, 0, 0)
   for (let i = 0; i < 9; i++) box(slide, 0.0022, SLIDE_HEIGHT * 0.66, WIDTH + 0.0012, M.dark, 0.008 + i * 0.0048, -0.003, 0)
   box(slide, length * 0.08, 0.003, WIDTH * 0.5, M.hole, length * 0.42, SLIDE_HEIGHT / 2, WIDTH * 0.12)
-  const rearSight = placeSight(kit, slide, slide, { length: 0.007, height: 0.006, width: 0.014, material: M.dark, x: 0.008 })
-  box(slide, 0.003, 0.002, 0.004, M.hole, 0.008, rearSight.bottom + 0.005, 0)
   box(group, barrelLength * 0.9, 0.004, WIDTH * 0.42, metal, slideLength + barrelLength * 0.5, SLIDE_HEIGHT / 2 + 0.002, 0)
   for (let i = 0; i < 7; i++) box(group, 0.004, 0.0015, WIDTH * 0.43, M.hole, slideLength + 0.01 + i * 0.013, SLIDE_HEIGHT / 2 + 0.004, 0)
-  parts.sights = [rearSight.mesh, placeSight(kit, group, group, { length: 0.004, height: 0.006, width: 0.004, material: M.dark, x: length - 0.006 }).mesh]
+  parts.sights = buildIronSights(kit, { front: { parent: group, support: group, x: length - 0.006 }, rear: { parent: slide, support: slide, x: 0.008 }, look: 'dots' })
   // the triangular nose of the barrel on the front face: narrow at the rail, wide at the frame
   const nose = plate(kit, group, [[-WIDTH / 2, -SLIDE_HEIGHT / 2 + 0.002], [WIDTH / 2, -SLIDE_HEIGHT / 2 + 0.002], [WIDTH * 0.16, SLIDE_HEIGHT / 2 - 0.002], [-WIDTH * 0.16, SLIDE_HEIGHT / 2 - 0.002]], null, 0.003, metal)
   nose.rotation.y = Math.PI / 2
@@ -125,7 +124,7 @@ export function buildDeagle(kit: ModelKit, options: ModelOptions): BuiltModel {
   const parts: ModelParts = { family: 'pistol', kick: 1.8, glow: [] }
   const slide = kit.pivot(group)
   parts.slide = slide
-  parts.stroke = length * 0.12
+  parts.stroke = slideStrokeOf(length, options.cal)
   const boreY = buildUpper(kit, group, slide, parts, length, metal)
   kit.roundness = 0.1
   box(group, length * 0.95, FRAME_HEIGHT, WIDTH * 0.94, metal, length * 0.5 - 0.002, -SLIDE_HEIGHT / 2 - FRAME_HEIGHT / 2, 0)

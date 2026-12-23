@@ -2,7 +2,7 @@ import type { Group } from 'three'
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
 import { cartridgeHead, cylinderHoles } from './revolver-holes'
-import { placeSight } from './sight'
+import { buildIronSights } from './pistol-sights'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
 const PI = Math.PI
@@ -17,9 +17,7 @@ function buildPythonBarrel(kit: ModelKit, parts: ModelParts, group: Group, barre
   box(group, barrel * 0.96, 0.0058, 0.0088, M.metal, start + barrel * 0.48, 0.0218, 0)
   for (let i = 0; i < 2; i++) box(group, barrel * 0.2, 0.0062, 0.0092, M.hole, start + barrel * (0.26 + i * 0.36), 0.0218, 0)
   box(group, 0.012, 0.0036, 0.004, M.dark, start + barrel * 0.4, -0.004, 0.0094)
-  const front = placeSight(kit, group, group, { length: 0.009, height: 0.01, width: 0.0034, material: M.metal, x: start + barrel - 0.007, tilt: -0.35 })
-  parts.sights = [...(parts.sights ?? []), front.mesh]
-  box(group, 0.0035, 0.005, 0.0036, M.red, start + barrel - 0.0045, front.mesh.position.y + 0.0003, 0, -0.35)
+  parts.sights = buildIronSights(kit, { front: { parent: group, support: group, x: start + barrel - 0.007 }, rear: { parent: group, support: group, x: 0.044 }, look: 'ramp' })
   cylinderX(group, 0.0042, 0.005, M.hole, start + barrel + 0.0015, 0.009, 0, 12)
 }
 
@@ -53,9 +51,6 @@ export function buildPythonRevolver(kit: ModelKit, options: ModelOptions): Built
   box(group, 0.085, 0.056, 0.026, M.metal, 0.07, -0.004, 0)
   kit.roundness = null
   box(group, 0.056, 0.008, 0.02, M.metal, 0.075, 0.025, 0)
-  const rear = placeSight(kit, group, group, { length: 0.016, height: 0.01, width: 0.016, material: M.metal, x: 0.044 })
-  parts.sights = [rear.mesh]
-  box(group, 0.004, 0.008, 0.012, M.dark, 0.044, rear.bottom + 0.011, 0)
   box(group, 0.024, 0.012, 0.004, M.dark, 0.055, 0.004, -0.013)
   box(group, 0.016, 0.018, 0.0255, M.metal, 0.099, -0.014, 0)
   const crane = kit.pivot(group, 0.077, -0.026, 0)
@@ -79,7 +74,8 @@ export function buildPythonRevolver(kit: ModelKit, options: ModelOptions): Built
   }
   cylinderHoles(kit, { parent: cylinder, chambers, x: -0.0252, ringRadius: 0.013 })
   buildPythonBarrel(kit, parts, group, barrel)
-  const hammer = kit.pivot(group, 0.034, 0.02, 0)
+  // at rest its long spur is under the line of the sights
+  const hammer = kit.pivot(group, 0.026, -0.0022, 0)
   parts.hammer = hammer
   box(hammer, 0.013, 0.03, 0.01, M.metal, -0.008, 0.012, 0, 0.55)
   box(hammer, 0.014, 0.006, 0.011, M.dark, -0.017, 0.024, 0, 0.55)

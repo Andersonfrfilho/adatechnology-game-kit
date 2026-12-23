@@ -25,6 +25,15 @@ const createMaterials = (THREE: Three) => {
   const materials = {
     metal: standard(0x34373a, 0.42, 0.75),
     steel: standard(0x6c6f72, 0.32, 0.85),
+    /** A pistol's blued slide and its moulded frame, apart enough in tone to read as two parts in a hand (`metal` and `poly` run together). */
+    pistolSteel: standard(0x4a4f55, 0.4, 0.7),
+    pistolPolymer: standard(0x2f3230, 0.82, 0.04),
+    /** A stainless pistol: its polished slide and its matt frame, bright without an environment to mirror; and a blued one's alloy frame. */
+    inox: standard(0xc6cacd, 0.3, 0.45),
+    inoxMatte: standard(0xb2b6b9, 0.55, 0.3),
+    blackAlloy: standard(0x33373b, 0.55, 0.5),
+    /** The dot a safety lever uncovers when the gun is ready to fire. */
+    safetyRed: standard(0xe0201a, 0.45, 0, { emissive: 0x5a0806 }),
     steelL: standard(0x8a8d90, 0.28, 0.9),
     // polished steel: bright and glossy under plain lights too (the rooms have no environment map for a fully metallic surface to mirror)
     chrome: standard(0xd4d8dc, 0.16, 0.5),
@@ -44,6 +53,10 @@ const createMaterials = (THREE: Three) => {
     lens: standard(0x23465a, 0.05, 0.3, { transparent: true, opacity: 0.35, emissive: 0x061820 }),
     rubber: standard(0x151515, 0.85, 0),
     white: standard(0xcfc8b4, 0.8, 0),
+    /** The paint of an iron sight's dots, and the lit ends of fibre-optic ones: they stay bright against a dark slide in the shade. */
+    sightDot: standard(0xf4f2ea, 0.6, 0, { emissive: 0x6a6964 }),
+    fiberRed: standard(0xff3b22, 0.35, 0, { emissive: 0xb01c0c }),
+    fiberGreen: standard(0x59ff3c, 0.35, 0, { emissive: 0x1f9c12 }),
     hole: standard(0x080807, 1, 0),
     bake: standard(0x5a3220, 0.55, 0),
     rust: standard(0x6b3a1e, 0.95, 0.3),
