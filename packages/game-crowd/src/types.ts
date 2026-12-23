@@ -200,7 +200,7 @@ export type CrowdEventName = keyof CrowdEventMap
 
 /** A body on the ground (G 67062 `CP`). */
 export type Corpse = {
-  /** Where the body lies (with its death's slide already in it): the drawing ends there, and the view, the mound and whoever eats it go there. */
+  /** Where the body lies (with its death's slide already in it): the view, the mound and whoever eats it go there. Where it is on the way: `corpsePlaceAt`. */
   readonly x: number
   readonly z: number
   readonly yaw: number

@@ -6,7 +6,7 @@
  */
 export { CROWD_DEFAULTS, createCrowd } from './crowd'
 export { relocateCorpse } from './corpse-relocate'
-export { deathSlideOf } from './corpse-rest'
+export { corpsePlaceAt, deathSlideOf } from './corpse-rest'
 export { FALL_SIDE, fallSideOf } from './fall-side'
 export type { Corpse, Crowd, CrowdBand, CrowdHunt, CrowdNumbers, CrowdOptions, CrowdPlugin, CrowdUpdateContext, CrowdView, MigrationOptions, PlayerCrowdLike } from './crowd'
 export { DOOR_DEFAULTS, createDoors } from './doors'
