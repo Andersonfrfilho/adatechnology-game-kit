@@ -131,7 +131,7 @@ describe('the punches go to the region under the aim', () => {
     const moved = punch(id, 'jab', (i) => i > 0 && standAt(id, NEAR - Math.min(0.1, i * 0.01), placeOf(id, 'head')))
     expect(moved.targets).toEqual([`${id}:stomach`])
     expect(moved.hit).toBe(true)
-    expect(moved.gap).toBeLessThan(ON_SKIN)
+    expect(moved.fist).toBeLessThan(ON_SKIN)
     expect(play.npcOf(id)!.hurtBody).toBe('stomach')
     // a jab at the belly, and before it lands a cross pressed at the chest: each goes to its own
     rested(id)
