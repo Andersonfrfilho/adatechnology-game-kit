@@ -117,6 +117,10 @@ const HOME_BELOW = 0.25
 /** The steps of the arm's solve for a hand drawn back, at most. */
 const DRAW_ITERATIONS = 8
 const PALM_FROM = UPPER_AT.length + FOREARM_AT.length
+const ELBOW_POINT = UPPER_AT.length - 1
+/** An arm this deep (metres) in the body's own trunk rests on it (the flesh gives); and the steps that take a deeper one out. */
+const OWN_TOUCH = 0.01
+const OWN_TRIES = 4
 /** An arm folded against its own side (degrees): the elbow back and all bent, the fist before the shoulder. An arm is drawn back toward it; the forearm's turn and the wrist stay as they are. */
 const FOLDED = { flexion: -45, abduction: 15, internalRotation: -5, elbow: 150, protraction: 0 } as const
 /** How much the elbow leads the shoulder on the way to the folded arm (1: together), and how many of an arm's folding slots are the shoulder's (they come first). */
@@ -136,8 +140,9 @@ type ArmMemory = { readonly angles: Float64Array; readonly knuckle: Float64Array
 const armMemory = (slots: number): ArmMemory => ({ angles: new Float64Array(slots), knuckle: new Float64Array(3).fill(NaN), known: false, behind: false })
 /** How long a hand waits for the way it has to go to be clear before it goes anyway (seconds). */
 const WAIT = 0.1
-/** The shares of a frame's way a hand that waits tries, straight toward where it goes: the last leaves it where it was. */
-const WAIT_SHARES = [0.95, 0.5, 0] as const
+/** The shares of a frame's way a hand tries straight toward where it goes when the arm's own way is not clear, and how many ways there are in all (`goBy`). */
+const WAY_SHARES = [0.95, 0.5] as const
+const WAYS = WAY_SHARES.length + 2
 /** An arm this deep (metres) in a surface it rests on is still taken as out of it. */
 const RESTING = 0.005
 /** What a body `late` moves in a frame is read off these joints; past `LEAD_MOST` (metres) it did not move, it was put there. */
@@ -229,6 +234,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   const posed = createPosedSkeleton(skeleton)
   const asked = new Float64Array(5)
   const wanted = new Float64Array(arms.L.all.length)
+  const toFolded = new Float64Array(arms.L.all.length)
   let leading: Side = 'L'
   /** The last body an arm was found in, and the one that stopped the arm that keeps its way (their places among the `others`; -1: none). */
   let met = -1
@@ -271,26 +277,47 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   const rest = new Float64Array(skeleton.poseSize)
   const one = Float64Array.of(1)
 
+  /** How deep a ball at a point of this body's frame is in the head and the trunk of the near body `n`, where they are going (`readLead`). */
+  const depthInBody = (n: number, x: number, y: number, z: number, radius: number): number => {
+    const body = bodies[near[n]!]!
+    const { shell } = volumeOf(body.skeleton)
+    const c = turn[n * 5]!, s = turn[n * 5 + 1]!, l = n * 6
+    const lx = x * c + z * s + turn[n * 5 + 2]!, ly = y + turn[n * 5 + 3]!, lz = z * c - x * s + turn[n * 5 + 4]!
+    return Math.max(depthIn(shell, body.posed, lx - lead[l]!, ly - lead[l + 1]!, lz - lead[l + 2]!, HEAD, radius), depthIn(shell, body.posed, lx - lead[l + 3]!, ly - lead[l + 4]!, lz - lead[l + 5]!, TRUNK, radius))
+  }
+  /** How deep the arm, as it is posed now, is in the heads and trunks near (metres). */
+  const sunkOf = (arm: Arm): number => {
+    const p = posed.position
+    let deepest = 0
+    for (let k = 0; k < POINTS; k++) {
+      const a = arm.from[k]!, b = arm.to[k]!, u = arm.share[k]!
+      for (let n = 0; n < near.length; n++) deepest = Math.max(deepest, depthInBody(n, p[a]! + (p[b]! - p[a]!) * u, p[a + 1]! + (p[b + 1]! - p[a + 1]!) * u, p[a + 2]! + (p[b + 2]! - p[a + 2]!) * u, arm.radii[k]!))
+    }
+    return deepest
+  }
+
   /** Whether the arm, as it is posed now (its points from `from` on, moved `shift` of the way `home`), is out of the heads and trunks near and of `other` (the body's own other arm), or (`theirs`) out of the arms of the bodies near. */
-  const isClear = (arm: Arm, other: Float64Array | null, theirs: boolean, from = 0, shift = 0, resting = 0): boolean => {
+  const isClear = (arm: Arm, other: Float64Array | null, theirs: boolean, from = 0, shift = 0): boolean => {
     const p = posed.position
     for (let k = from; k < POINTS; k++) {
       const a = arm.from[k]!, b = arm.to[k]!, u = arm.share[k]!
       const x = p[a]! + (p[b]! - p[a]!) * u + home[0]! * shift, y = p[a + 1]! + (p[b + 1]! - p[a + 1]!) * u + home[1]! * shift, z = p[a + 2]! + (p[b + 2]! - p[a + 2]!) * u + home[2]! * shift
-      const radius = arm.radii[k]! - resting
+      const radius = arm.radii[k]!
       if (other && depthInArm(other, posed, x, y, z, radius) > 0) return false
       for (let n = 0; n < near.length; n++) {
-        const body = bodies[near[n]!]!
-        const c = turn[n * 5]!, s = turn[n * 5 + 1]!
-        const lx = x * c + z * s + turn[n * 5 + 2]!, ly = y + turn[n * 5 + 3]!, lz = z * c - x * s + turn[n * 5 + 4]!
-        const its = volumeOf(body.skeleton)
         if (!theirs) {
-          const l = n * 6
-          if (depthIn(its.shell, body.posed, lx - lead[l]!, ly - lead[l + 1]!, lz - lead[l + 2]!, HEAD, radius) > 0 || depthIn(its.shell, body.posed, lx - lead[l + 3]!, ly - lead[l + 4]!, lz - lead[l + 5]!, TRUNK, radius) > 0) {
+          if (depthInBody(n, x, y, z, radius) > 0) {
             met = near[n]!
             return false
           }
-        } else if (body.arms && (depthInArm(its.capsules.L, body.posed, lx, ly, lz, radius) > 0 || depthInArm(its.capsules.R, body.posed, lx, ly, lz, radius) > 0)) return false
+          continue
+        }
+        const body = bodies[near[n]!]!
+        if (!body.arms) continue
+        const c = turn[n * 5]!, s = turn[n * 5 + 1]!
+        const lx = x * c + z * s + turn[n * 5 + 2]!, ly = y + turn[n * 5 + 3]!, lz = z * c - x * s + turn[n * 5 + 4]!
+        const its = volumeOf(body.skeleton)
+        if (depthInArm(its.capsules.L, body.posed, lx, ly, lz, radius) > 0 || depthInArm(its.capsules.R, body.posed, lx, ly, lz, radius) > 0) return false
       }
     }
     return true
@@ -337,6 +364,41 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     const p = posed.position
     return (p[j]! - last.knuckle[0]!) ** 2 + (p[j + 1]! - last.knuckle[1]!) ** 2 + (p[j + 2]! - last.knuckle[2]!) ** 2
   }
+  /** The arm `share` of the way from the angles of the `last` frame to those of `to`. */
+  const goToward = (arm: Arm, last: ArmMemory, pose: Float64Array, stand: boolean | 'airborne', to: Float64Array, share: number): void => {
+    for (let s = 0; s < arm.all.length; s++) pose[arm.all[s]!] = last.angles[s]! + (to[s]! - last.angles[s]!) * share
+    poseSkeleton(skeleton, pose, posed, stand)
+  }
+  /** Takes the arm toward `to` as far as keeps the knuckles within `most` (squared) of where they were; answers the share. */
+  const shareWithin = (arm: Arm, last: ArmMemory, pose: Float64Array, stand: boolean | 'airborne', to: Float64Array, most: number): number => {
+    let low = 0
+    let step = 1
+    for (let half = 0; half < SPEED_HALVES; half++) {
+      step /= 2
+      goToward(arm, last, pose, stand, to, low + step)
+      if (strideOf(arm, last) <= most) low += step
+    }
+    goToward(arm, last, pose, stand, to, low)
+    return low
+  }
+  /** One of the ways (`WAYS`) a hand held to its speed goes on by: 0 the arm's own angles (`low` of the way), then the hand straight toward its place by `WAY_SHARES`, the arm toward its folded pose, and where it was. */
+  const goBy = (arm: Arm, last: ArmMemory, pose: Float64Array, stand: boolean | 'airborne', by: number, low: number, most: number): void => {
+    if (by === WAYS - 1) {
+      for (let s = 0; s < arm.all.length; s++) toFolded[s] = last.angles[s]!
+      for (let s = 0; s < arm.slots.length; s++) toFolded[arm.all.indexOf(arm.slots[s]!)] = arm.folded[s]!
+      shareWithin(arm, last, pose, stand, toFolded, most)
+      return
+    }
+    goToward(arm, last, pose, stand, wanted, low)
+    if (by === 0) return
+    const share = by === WAYS ? 0 : WAY_SHARES[by - 1]!
+    const j = skeleton.index.get(`middleMCP${arm.side}`)! * 3
+    arm.solver.pointsOf(pose, target)
+    for (let c = 0; c < 3; c++) target[c] = target[c]! + last.knuckle[c]! + way[c]! * share - posed.position[j + c]!
+    rest.set(pose)
+    arm.solver.solve(pose, target, one, rest, undefined, DRAW_ITERATIONS)
+    poseSkeleton(skeleton, pose, posed, stand)
+  }
   /**
    * The one ceiling of the hand's speed: the arm goes from the angles of the `last` frame toward the ones asked only as far as takes the knuckles `handSpeed * dt` from where they were. Held so on the way
    * out (`waits`), it stays where it was rather than go through a head or a trunk, for `WAIT` at most.
@@ -344,10 +406,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   const holdSpeed = (arm: Arm, last: ArmMemory, pose: Float64Array, stand: boolean | 'airborne', dt: number, waits: boolean): void => {
     const { all } = arm
     const j = skeleton.index.get(`middleMCP${arm.side}`)! * 3
-    const goTo = (share: number): void => {
-      for (let s = 0; s < all.length; s++) pose[all[s]!] = last.angles[s]! + (wanted[s]! - last.angles[s]!) * share
-      poseSkeleton(skeleton, pose, posed, stand)
-    }
+    const goTo = (share: number): void => goToward(arm, last, pose, stand, wanted, share)
     for (let s = 0; s < all.length; s++) wanted[s] = pose[all[s]!]!
     if (last.known && Number.isNaN(last.knuckle[0]!)) {
       goTo(0)
@@ -360,35 +419,67 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       // a frame's way toward where the hand goes
       const far = Math.sqrt(strideOf(arm, last))
       for (let c = 0; c < 3; c++) way[c] = ((posed.position[j + c]! - last.knuckle[c]!) * config.handSpeed * dt) / far
-      let low = 0
-      let step = 1
-      for (let half = 0; half < SPEED_HALVES; half++) {
-        step /= 2
-        goTo(low + step)
-        if (strideOf(arm, last) <= most) low += step
-      }
-      goTo(low)
-      if (waits && arm.waited < WAIT && !isClear(arm, null, false, 0, 0, RESTING)) {
-        arm.waited += dt
-        // the trunk's own turn carries the arm: the hand is put where it was in the body's frame, or as far on as is clear, by the shoulder and the elbow
-        let out = false
-        for (const share of WAIT_SHARES) {
-          goTo(low)
-          arm.solver.pointsOf(pose, target)
-          for (let c = 0; c < 3; c++) target[c] = target[c]! + last.knuckle[c]! + way[c]! * share - posed.position[j + c]!
-          rest.set(pose)
-          arm.solver.solve(pose, target, one, rest, undefined, DRAW_ITERATIONS)
-          poseSkeleton(skeleton, pose, posed, stand)
-          out = strideOf(arm, last) <= most && isClear(arm, null, false, 0, 0, RESTING)
-          if (out) break
+      const low = shareWithin(arm, last, pose, stand, wanted, most)
+      if (waits) {
+        const pass = arm.waited >= WAIT
+        let least = sunkOf(arm)
+        if (least > RESTING) {
+          // through a head or a trunk: straight on in the body's frame (its trunk's own turn carries the arm), back toward the folded arm, or where the hand was, the one that goes in least
+          let best = 0
+          for (let way = 1; way <= WAYS && least > RESTING; way++) {
+            if (pass && way === WAYS) break
+            goBy(arm, last, pose, stand, way, low, most)
+            const sunk = strideOf(arm, last) <= most ? sunkOf(arm) : Infinity
+            if (sunk < least) {
+              least = sunk
+              best = way
+            }
+          }
+          goBy(arm, last, pose, stand, best, low, most)
+          arm.waited += dt
         }
-        // nowhere on the way is clear: what stands there came to the arm, which goes on out of it
-        if (!out) goTo(low)
       }
     } else if (waits) arm.waited = 0
     for (let s = 0; s < all.length; s++) last.angles[s] = pose[all[s]!]!
     for (let c = 0; c < 3; c++) last.knuckle[c] = posed.position[j + c]!
     last.known = true
+  }
+
+  /** How deep the arm, as it is posed now, is in the body's own trunk (metres): its points from `from` up to `to`. */
+  const inOwnTrunk = (arm: Arm, from: number, to: number): number => {
+    const p = posed.position
+    let deepest = 0
+    for (let k = from; k < to; k++) {
+      const a = arm.from[k]!, b = arm.to[k]!, u = arm.share[k]!
+      deepest = Math.max(deepest, depthIn(volume.shell, posed, p[a]! + (p[b]! - p[a]!) * u, p[a + 1]! + (p[b + 1]! - p[a + 1]!) * u, p[a + 2]! + (p[b + 2]! - p[a + 2]!) * u, TRUNK, arm.radii[k]!))
+    }
+    return deepest
+  }
+  /** The arm out of the body's own trunk: the hand forward of the chest, the elbow out to its side with the hand where it is. Left as it was where that takes it into another body. */
+  const clearOwn = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne'): void => {
+    let hand = inOwnTrunk(arm, PALM_FROM, POINTS)
+    let elbow = inOwnTrunk(arm, ELBOW_POINT, PALM_FROM)
+    if (hand <= OWN_TOUCH && elbow <= OWN_TOUCH) return
+    const p = posed.position
+    const l = skeleton.index.get('shoulderL')! * 3, r = skeleton.index.get('shoulderR')! * 3
+    const wx = p[l]! - p[r]!, wz = p[l + 2]! - p[r + 2]!
+    const width = Math.hypot(wx, wz) || 1
+    const sunk = near.length > 0 ? sunkOf(arm) : 0
+    for (let s = 0; s < arm.all.length; s++) wanted[s] = pose[arm.all[s]!]!
+    for (let tries = 0; tries < OWN_TRIES && (hand > OWN_TOUCH || elbow > OWN_TOUCH); tries++) {
+      arm.solver.pointsOf(pose, target)
+      target[0] = target[0]! - (wz / width) * hand
+      target[2] = target[2]! + (wx / width) * hand
+      if (elbow > OWN_TOUCH) pose[arm.slots[1]!] = pose[arm.slots[1]!]! + ((elbow / skeleton.measures.upperArm) * 180) / Math.PI
+      rest.set(pose)
+      arm.solver.solve(pose, target, one, rest, undefined, DRAW_ITERATIONS)
+      poseSkeleton(skeleton, pose, posed, stand)
+      hand = inOwnTrunk(arm, PALM_FROM, POINTS)
+      elbow = inOwnTrunk(arm, ELBOW_POINT, PALM_FROM)
+    }
+    if (near.length === 0 || sunkOf(arm) <= Math.max(sunk, RESTING)) return
+    for (let s = 0; s < arm.all.length; s++) pose[arm.all[s]!] = wanted[s]!
+    poseSkeleton(skeleton, pose, posed, stand)
   }
 
   const clearArm = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', other: Float64Array | null, dt: number): void => {
@@ -443,6 +534,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     if (other) fold = nextFold(fold, config.armFold, true)
     arm.fold = fold
     foldTo(fold)
+    clearOwn(arm, pose, stand)
     holdSpeed(arm, arm.shown, pose, stand, dt, true)
   }
   const forget = (arm: Arm, pose: Float64Array | undefined, drawn: PosedSkeleton | undefined): void => {
