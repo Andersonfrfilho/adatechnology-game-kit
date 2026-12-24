@@ -167,6 +167,8 @@ export interface Player {
   turnBy(pitch: number, yaw: number): void
   /** Move the player by a world offset on the floor plane, stopped by the colliders and the arena limit (scripted walks); `beyondEdge`: a player already beyond that limit (an area laid outside) is moved too. */
   moveBy(dx: number, dz: number, beyondEdge?: boolean): void
+  /** Where `moveBy` would take a body standing at `from` (x, z), nothing moved. */
+  wayOf(from: readonly [number, number], dx: number, dz: number, beyondEdge?: boolean): readonly [number, number]
   /** Where the keys ask to go on the floor: a unit `[x, z]`, or `[0, 0]`. */
   readonly walkIntent: readonly [number, number]
   /** Whether a body can stand at this point (arena, colliders, blockers). */
@@ -801,6 +803,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       locomotion.moveBy(dx, dz, beyondEdge)
       applyMoved()
     },
+    wayOf: (from, dx, dz, beyondEdge) => locomotion.wayOf(from, dx, dz, beyondEdge),
     takeWish: () => locomotion.takeWish(),
     walk(forward, right) {
       locomotion.moveBy(-Math.sin(yaw) * forward + Math.cos(yaw) * right, -Math.cos(yaw) * forward - Math.sin(yaw) * right)

@@ -8,16 +8,17 @@ import { expect } from 'vitest'
 import type { MannequinAvatar } from '../../src/test-area/mannequin-avatar'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../../src/testing'
 import { CHILD_PRESET } from './mannequin-row'
-import { suiteRoomPhysics } from '../support/room-physics'
+import { roomPhysics, suiteRoomPhysics } from '../support/room-physics'
 
 /** The bench of the player's punches: the play mode of the test room, a body to stand at, and a punch run to its contact. */
 
 export type Vec = readonly [number, number, number]
 
-export const openPunchBench = async () => {
+/** `perTest`: a bench opened inside a test, whose physics world is freed when that test ends (a file that opens one a case runs the engine out of memory else); left out, it lasts to the end of the file. */
+export const openPunchBench = async ({ perTest = false }: { readonly perTest?: boolean } = {}) => {
   const dom = document.createElement('canvas')
   const renderer = { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
-  const room = createTestRoom({ physics: suiteRoomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer, ui: false })
+  const room = createTestRoom({ physics: perTest ? roomPhysics() : suiteRoomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer, ui: false })
   let before: RoomAvatar | null = null
   const module = createMannequinTestModule({
     aimReadout: true,
@@ -61,6 +62,11 @@ export const openPunchBench = async () => {
   const toWorld = (id: string, x: number, y: number, z: number): Vec => {
     const { x: bx, z: bz, yaw } = bodyOf(id)
     return [bx + x * Math.cos(yaw) + z * Math.sin(yaw), y, bz - x * Math.sin(yaw) + z * Math.cos(yaw)]
+  }
+  /** The pelvis of body `id` over the floor (x, z), off its mesh in the scene: a body down is placed on the floor after its pose (`placeGroundFrame`), so its pose alone (`posedOf`) has it up to 14 cm off. */
+  const pelvisDrawn = (id: string): readonly [number, number] => {
+    const { x, z } = room.scene.getObjectByName(`play-${id}`)!.getObjectByName('pelvis')!.getWorldPosition(new THREE.Vector3())
+    return [x, z]
   }
   /** The middle of `region` on the side of the body its front shows, from the body's own measures (not from the aim's module). */
   const placeOf = (id: string, region: pure.AimRegion): Vec => {
@@ -212,5 +218,5 @@ export const openPunchBench = async () => {
     }
     throw new Error(`no contact of ${strike}`)
   }
-  return { dom, room, host: host! as ModuleHost, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, punch, knuckleOf, drawnGap, fistGap, fistOn, marked }
+  return { dom, room, host: host! as ModuleHost, play, frames, avatar, bodyOf, posedOf, pelvisDrawn, placeOf, standAt, rested, punch, knuckleOf, drawnGap, fistGap, fistOn, marked }
 }

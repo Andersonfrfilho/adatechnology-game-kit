@@ -258,7 +258,7 @@ export function installMeasures({ target }) {
   const pointOf = (region) => {
     const p = insideOf(region)
     // on the floor a level line crosses the legs before the trunk, and the eye is over the body: the skin on top of the region
-    if (lying()) {
+    if (lying() && !upright()) {
       const { far: under } = hitBy([p[0], p[1] + 1, p[2]], [0, -1, 0])
       return under < 1 ? [p[0], p[1] + 1 - under, p[2]] : p
     }
@@ -268,8 +268,15 @@ export function installMeasures({ target }) {
     const { far } = hitBy([p[0] + way[0], p[1], p[2] + way[2]], [-way[0], 0, -way[2]])
     return region === 'cabeca' || !(far < 1) ? p : [p[0] + way[0] * (1 - far), p[1], p[2] + way[2] * (1 - far)]
   }
+  /** The blows that hit: the play mode counts the shoves apart from the fight's. */
+  const hitsNow = () => play.fight.hits + play.shoves.landed
   /** The body is down: it falls, lies or gets up. */
   const lying = () => (play.npcOf(who)?.kick.down ?? null) !== null
+  /** Its trunk stands (getting up, on a knee): from above the skin met would be the shoulders'. */
+  const upright = () => {
+    const low = placeOf(nodeOf('lumbar')).p, high = placeOf(nodeOf('neck')).p
+    return high[1] - low[1] > 0.7 * Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2])
+  }
   /** The middle of a region, by its joints (world): up is the body's own, along its trunk and its shin, once it is down. @param {string} region */
   const insideOf = (region) => {
     const at = (/** @type {string} */ joint) => placeOf(nodeOf(joint)).p
@@ -332,9 +339,8 @@ export function installMeasures({ target }) {
       const kicked = /^kick_[a-z]+_([LR])/.exec(golpe ?? '')?.[1]
       const pele = side ? fistOnSkin(side) : kicked ? footOnSkin(kicked) : golpe === 'shove_two_hands' ? palmsOnSkin() : null
       const pose = play.npcOf(who)
-      record.touches.push({ quadro: frame, golpe, corpo: punch?.body ?? null, regiao: punch?.region ?? null, pegou: fight.hits > record.hits || play.shoves.landed > record.shoves, bloqueou: fight.blocked > record.blocked, pele, estado: pose?.state ?? null })
-      record.hits = fight.hits
-      record.shoves = play.shoves.landed
+      record.touches.push({ quadro: frame, golpe, corpo: punch?.body ?? null, regiao: punch?.region ?? null, pegou: hitsNow() > record.hits, bloqueou: fight.blocked > record.blocked, pele, estado: pose?.state ?? null })
+      record.hits = hitsNow()
       record.blocked = fight.blocked
       record.golpe = fight.strike
       record.luta = lockOf()
@@ -423,7 +429,7 @@ export function installMeasures({ target }) {
     },
     start() {
       const fight = play.fight
-      record = { frames: [], alvo: {}, proprio: {}, repouso: {}, golpe: null, luta: null, touches: [], contacts: fight.contacts, hits: fight.hits, shoves: play.shoves.landed, blocked: fight.blocked, before: heights(), low: { quadril: Infinity, cabeca: Infinity }, sounds: [...room.bodySoundsPlayed] }
+      record = { frames: [], alvo: {}, proprio: {}, repouso: {}, golpe: null, luta: null, touches: [], contacts: fight.contacts, hits: hitsNow(), blocked: fight.blocked, before: heights(), low: { quadril: Infinity, cabeca: Infinity }, sounds: [...room.bodySoundsPlayed] }
       read()
     },
     /** Steps `count` frames reading each, or until a contact. @param {number} count @param {boolean} untilContact */

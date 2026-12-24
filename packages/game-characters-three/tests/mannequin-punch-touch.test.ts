@@ -14,7 +14,7 @@ const CLEAR = 0.06
 const FAR = [0.8, 0.84, 0.88, 0.92, 0.96, 1, 1.04, 1.08, 1.12, 1.16, 1.2, 1.3]
 
 it('a jab stopped short of the face lands when the fist is on the hands that cover it, and misses when it touches nothing', async () => {
-  const { play, room, host, frames, avatar, bodyOf, posedOf, rested, standAt, placeOf, punch } = await openPunchBench()
+  const { play, room, host, frames, avatar, bodyOf, posedOf, rested, standAt, placeOf, punch } = await openPunchBench({ perTest: true })
   const id = 'elder_m'
   expect(play.cast(id, 'untrained')).toBe(true)
   const wrong: string[] = []
