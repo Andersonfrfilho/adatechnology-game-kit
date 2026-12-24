@@ -27,7 +27,7 @@ const PROP_BOUNDS = { 'wristL.flexion': [-58, 20], 'hip.abduction': [0, 15] } as
 /** On both elbows, the legs long and a little apart, the chest off the floor so the eyes come behind the sights. */
 export const AIM_PRONE_SPEC: readonly GroundKeySpec[] = [
   {
-    angles: { 'pelvis.flexion': 82, 'hip.flexion': -4, 'hip.abduction': 12, 'knee.flexion': 4, 'ankle.dorsiflexion': -45, 'lumbar.flexion': -8, 'thoracic.flexion': -5, ...HEAD_UP, 'shoulder.flexion': 110, 'shoulder.abduction': 12, 'elbow.flexion': 70 },
+    angles: { 'pelvis.flexion': 82, 'hip.flexion': -4, 'hip.abduction': 12, 'knee.flexion': 4, 'ankle.dorsiflexion': -45, 'lumbar.flexion': -8, 'thoracic.flexion': -5, ...HEAD_UP, 'shoulder.flexion': 110, 'shoulder.abduction': 12, 'elbow.flexion': 42 },
     free: ['pelvis.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'shoulder.flexion', 'root.x', 'root.z'],
     bounds: { 'pelvis.flexion': [74, 90] },
     touch: [['pelvis'], ['thighL'], ['thighR'], ['elbowL'], ['elbowR']],

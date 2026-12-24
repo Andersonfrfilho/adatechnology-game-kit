@@ -1,5 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
-import type { HoldFrame } from '@adatechnology/game-contracts'
+import type { HandTargets, HoldFrame } from '@adatechnology/game-contracts'
 
 
 import type { THREE_NS } from '../three'
@@ -7,6 +7,8 @@ import type { HeldSolid, HeldTool } from './held-tool'
 import type { Mannequin } from './mannequin'
 import { createRegrips, type RegripPlace } from './regrip'
 
+/** How near an arm came to the grip it was sent to; `carried`: how far the tool went with the working hand where that arm fell short (`HeldTool.goesWithHand`), metres. */
+export type HeldReach = pure.ArmReach & { carried: number }
 /**
  * A tool in the hands of a mannequin (PR 4 of the animation plan): the tool is placed from the body's shoulders through its blow (`HeldTool.place`, the placement the game gives a tool
  * on a body), the arm of each hand that holds it reaches for its grip by the skeleton's own inverse kinematics (`pure.createArmIk`: every range of the joints binds, a grip out of
@@ -18,7 +20,7 @@ export type HeldRig = {
   regrip(name: string): { readonly place: RegripPlace; readonly gap: number } | null
   readonly tool: HeldTool
   /** How near each arm came to its grip in the last `apply` (metres, radians); a hand the tool does not ask for keeps zeros. */
-  readonly reach: { readonly R: pure.ArmReach; readonly L: pure.ArmReach }
+  readonly reach: { readonly R: HeldReach; readonly L: HeldReach }
   /** How closed the support fist is on its handle in the last `apply` (0 open: the arm fell short of it, 1 closed on it); 0 for a tool held in one hand. */
   readonly closed: () => number
   /** How far each digit laid on a point of the tool stays from it, metres: more than a few millimetres and the hand is not on the tool as it was made to be. */
@@ -70,6 +72,8 @@ const SIDES = ['R', 'L'] as const
 
 /** The arm's own half thickness and a vest's, metres: what is added round the chest for the arms to go clear of it. */
 const ARM_AND_VEST = 0.05
+/** An arm this far off the grip leaves the tool where it is, metres: under it nothing shows. */
+const CARRIED_FROM = 0.001
 /** An arm's half thickness round its bone, metres: what a piece of gear is made larger by for the arm to go clear of it. */
 const ARM_ROUND = 0.04
 /** The trunk between the waist and the armpits as the arms go round it. */
@@ -83,6 +87,8 @@ const SQUARE_ENOUGH = 0.2, LOIN_TURNS = 0.2, NECK_TURNS = 0.6
 /** An elbow on the floor: its middle over it, metres; and how far down the body is when it goes there. */
 const ELBOW_ROUND = 0.05
 const ON_ELBOWS = 0.3
+/** How high over the floor a wrist stays on its way, metres: half a hand's breadth. */
+const WRIST_ROUND = 0.05
 /** How far the clavicle rises with a drawing hand, degrees (`joints.json` lets it 30). */
 const SHRUG = 22
 /** The joints of an arm from the shoulder to the finger tips: what a hand that lets go of the tool gives back to the body. */
@@ -235,14 +241,36 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   })
   const digits = { working: workingHand.digits, support: supportHand?.digits ?? [] }
   const closures = { working: workingHand.fist, support: supportHand?.fist ?? null }
+  /** The body as `apply` was given it: what an arm asked about (`HoldFrame.handAt`) hangs from. */
+  let bodyNow: Float64Array | null = null
+  const askedPose = pure.createPose(skeleton), askedPosed = pure.createPosedSkeleton(skeleton)
+  const handAtOf = (side: 'R' | 'L'): NonNullable<HoldFrame['handAt']> => {
+    const slots = [['shoulder', 'flexion'], ['shoulder', 'abduction'], ['shoulder', 'internalRotation'], ['elbow', 'flexion'], ['forearm', 'pronation'], ['wrist', 'flexion'], ['wrist', 'radialDeviation']].map(([joint, axis]) => pure.poseSlot(skeleton, `${joint}${side}`, axis!))
+    const wrist = skeleton.index.get(`wrist${side}`)!
+    const [fx, fy, fz, fw] = pure.handFrameQuaternion(side)
+    return (angles, position, quaternion) => {
+      askedPose.set(bodyNow!)
+      for (let k = 0; k < slots.length; k++) askedPose[slots[k]!] = angles[k]!
+      pure.poseSkeleton(skeleton, askedPose, askedPosed, false)
+      const o = askedPosed.orientation, at = wrist * 4
+      const x = o[at]!, y = o[at + 1]!, z = o[at + 2]!, w = o[at + 3]!
+      quaternion[0] = w * fx + x * fw + y * fz - z * fy
+      quaternion[1] = w * fy - x * fz + y * fw + z * fx
+      quaternion[2] = w * fz + x * fy - y * fx + z * fw
+      quaternion[3] = w * fw - x * fx - y * fy - z * fz
+      // the middle of the palm hangs under the wrist by its own length
+      rotate(x, y, z, w, 0, -palm[side], 0, carried)
+      for (let k = 0; k < 3; k++) position[k] = askedPosed.position[wrist * 3 + k]! + carried[k]!
+    }
+  }
   const armLength = (side: 'R' | 'L'): number => skeleton.measures.upperArm + skeleton.measures.forearm + palm[side]
   const bonesOf = (side: 'R' | 'L'): HoldFrame['bones'] => ({ upper: skeleton.measures.upperArm, fore: skeleton.measures.forearm, palm: palm[side] })
   const frames: { R: HoldFrame & { position: [number, number, number] }; L: HoldFrame & { position: [number, number, number] } } = {
-    R: { position: [0, 0, 0], quaternion: [FACING[0], FACING[1], FACING[2], FACING[3]], reach: armLength('R'), bones: bonesOf('R'), joint: [0, 0, 0], eye: [0, 0, 0] },
-    L: { position: [0, 0, 0], quaternion: [FACING[0], FACING[1], FACING[2], FACING[3]], reach: armLength('L'), bones: bonesOf('L'), joint: [0, 0, 0], eye: [0, 0, 0] },
+    R: { position: [0, 0, 0], quaternion: [FACING[0], FACING[1], FACING[2], FACING[3]], reach: armLength('R'), bones: bonesOf('R'), handAt: handAtOf('R'), joint: [0, 0, 0], eye: [0, 0, 0] },
+    L: { position: [0, 0, 0], quaternion: [FACING[0], FACING[1], FACING[2], FACING[3]], reach: armLength('L'), bones: bonesOf('L'), handAt: handAtOf('L'), joint: [0, 0, 0], eye: [0, 0, 0] },
   }
   const eyes = { R: skeleton.index.get('eyeR')! * 3, L: skeleton.index.get('eyeL')! * 3 }
-  const reach = { R: { positionError: 0, angleError: 0, iterations: 0 }, L: { positionError: 0, angleError: 0, iterations: 0 } }
+  const reach = { R: { positionError: 0, angleError: 0, iterations: 0, carried: 0 }, L: { positionError: 0, angleError: 0, iterations: 0, carried: 0 } }
   const gripNow = new Float64Array(handSlots.length)
   const fingersIn = (hold: string): Float64Array | undefined => (rounds && hold === 'grip' ? gripNow : holdAngles.get(hold))
   const wristPosition = new Float64Array(3)
@@ -260,12 +288,38 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     const forearm = side === workingSide ? tool.elbow ?? null : null
     ik[side].elbowHeight = (tool.lying ?? 0) > ON_ELBOWS ? ELBOW_ROUND : null
     ik[side].elbowAt = forearm
+    const led = (side === workingSide ? tool.led : tool.ledSupport) ?? null
+    ik[side].led = led
+    // on its way round the body the elbow is off the floor
+    if (led) ik[side].elbowHeight = null
     // a hand may roll about a round haft; one closed over a tool's solids fits them one way only
     const solved = tool.solids || forearm !== null ? ik[side].solve(pose, wristPosition, wristQuaternion, undefined, tool.elapsed) : ik[side].solve(pose, wristPosition, wristQuaternion, pure.HAND_FRAME[side].z)
     reach[side].positionError = solved.positionError
     reach[side].angleError = solved.angleError
     reach[side].iterations = solved.iterations
+    reach[side].carried = 0
   }
+  /** The working arm stopped short of the grip (a limit, or on its way from one posture to another): the tool goes with the hand instead of floating out of it, and the other hand after it. */
+  const carryTool = (pose: Float64Array, posed: pure.PosedSkeleton, other: HandTargets['R']): void => {
+    const arm = reach[workingSide]
+    if (arm.positionError <= CARRIED_FROM) return
+    pure.poseSkeleton(skeleton, pose, posed, false)
+    const at = wristAt[workingSide] * 3
+    const share = 1 - CARRIED_FROM / arm.positionError
+    const x = (posed.position[at]! - wristPosition[0]!) * share, y = (posed.position[at + 1]! - wristPosition[1]!) * share, z = (posed.position[at + 2]! - wristPosition[2]!) * share
+    const { offset } = tool.placed!
+    offset.x += x
+    offset.y += y
+    offset.z += z
+    if (other) {
+      other.position[0] += x
+      other.position[1] += y
+      other.position[2] += z
+    }
+    arm.carried = arm.positionError * share
+    arm.positionError = CARRIED_FROM
+  }
+  const wristAt = { R: skeleton.index.get('wristR')!, L: skeleton.index.get('wristL')! } as const
   const supportWrist = skeleton.index.get(`wrist${supportSide}`)! * 4
   const followed = support ? { offset: support.offset.clone(), quaternion: support.quaternion.clone() } : null
   const askedTurn = support?.quaternion.clone()
@@ -394,6 +448,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
         // the arm hangs outside what is carried at its side
         own[side][asideAt[side]]! += worn?.aside?.[side] ?? 0
       }
+      bodyNow = pose
       const targets = tool.place(frames[workingSide], tool.hands === 2 ? frames[supportSide] : null, motion, share)
       const worked = targets[workingSide]
       // a hand that has let go altogether is the body's own: its arm is not solved
@@ -401,6 +456,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
         const { position, quaternion } = regrips.gripped(worked)
         pure.wristOfHand(palm[workingSide], workingSide, position, quaternion, wristPosition, wristQuaternion)
         reachOf(workingSide, pose)
+        if (tool.goesWithHand && tool.placed && !(tool.released && tool.released.working > 0)) carryTool(pose, posed, targets[supportSide])
       }
       // the tool is carried by the working hand, so the support hand closes on the tool where it really is (the working arm may fall short of its target), not where it was meant to be
       // a hand that has let go altogether is the body's own: its arm is not solved
@@ -496,6 +552,18 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
         if (share > 0) for (let i = 0; i < own[side].length; i++) pose[armSlots[side][i]!]! += (own[side][i]! - pose[armSlots[side][i]!]!) * share
       }
       pure.poseSkeleton(skeleton, pose, posed, false)
+      if (tool.released && (tool.lying ?? 0) > ON_ELBOWS) for (const [side, share] of [[workingSide, tool.released.working], [supportSide, tool.released.support]] as const) {
+        const p = wristAt[side] * 3
+        if (share <= 0 || share >= 1 || posed.position[p + 1]! >= WRIST_ROUND) continue
+        // halfway between two poses over the floor an arm goes through it
+        const o = wristAt[side] * 4
+        wristPosition[0] = posed.position[p]!
+        wristPosition[1] = WRIST_ROUND
+        wristPosition[2] = posed.position[p + 2]!
+        for (let i = 0; i < 4; i++) wristQuaternion[i] = posed.orientation[o + i]!
+        reachOf(side, pose)
+        pure.poseSkeleton(skeleton, pose, posed, false)
+      }
       hang()
       if (followed && askedTurn && tool.placed && tool.follow && support && supportTarget) {
         const o = supportWrist, p = supportWrist / 4 * 3

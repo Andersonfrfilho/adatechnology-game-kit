@@ -2,7 +2,7 @@ import { ammoId } from './ammo'
 import { clearSeconds, drawSeconds } from './fire'
 import { handgunOf } from './handguns'
 import { canChangeMeleeHands } from './melee-grip'
-import { isReloadable, planReload, reloadStages } from './reload'
+import { isReloadable, pacedReload, planReload, reloadStages } from './reload'
 import type { AmmoKind, FireMode, ReloadRequest } from './types'
 import { WeaponCore } from './weapon-core'
 import { EPS, findById } from './weapon-shared'
@@ -93,7 +93,7 @@ export abstract class WeaponCommands extends WeaponCore {
     if (!isReloadable(a) || this._reloading || this._fault || this._clearing || this.clock < this.drawEnd - EPS) return false
     // a round from the hand needs room for it, not a reserve
     if (held ? this._ammo >= this._capacity : (this._ammo >= this._capacity && !this._locked) || this.reserve <= 0) return false
-    const plan = planReload(a, this._ammo, this._capacity, this.reserve, request)
+    const plan = pacedReload(planReload(a, this._ammo, this._capacity, this.reserve, request), this.beltPace)
     this._reloading = true
     this._hammerCocked = false
     this.loadStep = plan.step

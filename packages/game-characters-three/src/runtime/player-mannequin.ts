@@ -155,6 +155,7 @@ export const createPlayerMannequin = (options: PlayerMannequinOptions): Mannequi
   const mannequin = createMannequin(skeleton, {
     THREE: options.THREE,
     chestProfile: 'auto',
+    shadow: true,
     hair: options.hair ?? defaultHairOf({ sex: body.sex, age: body.age ?? ADULT_AGE }),
     ...(options.colors ? { colors: options.colors } : {}),
   })

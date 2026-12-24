@@ -40,6 +40,8 @@ export abstract class WeaponCore {
    */
   protected cook: { readonly start: number; readonly fuse: number; lit: boolean; origin: Vec3; direction: Vec3 } | null = null
 
+  /** How many times slower than the weapon's own what takes a hand to the belt goes, a reload or an accessory put on: what holds the weapon says it (lying on the belly, hurt); 1 is its own. */
+  beltPace = 1
   protected _reloading = false
   protected reloadEnd = 0
   /** Seconds per round while a one-by-one reload runs; null when the magazine goes in at once. */

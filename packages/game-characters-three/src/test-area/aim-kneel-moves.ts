@@ -2,8 +2,8 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 
 const { AIM_KNEEL, AIM_PRONE } = pure.ground
 const CRAWL = 'crawl_prone'
-/** How the body crouches with a gun: on the knee of `side`, lower, sitting on that `heel`, bowed to the `ankle` of the other leg, or face down on its `belly`. */
-export type AimKneel = { readonly side: pure.Side; readonly on: 'knee' | 'heel' | 'ankle' | 'belly'; /** It goes down on it standing too, not only crouched. */ readonly standing?: boolean }
+/** How the body crouches with a gun: on the knee of `side`, lower, sitting on that `heel`, bowed to the `ankle` of the other leg, stooped to the `floor` before it, or face down on its `belly`; the `floor` is reached on both feet, not from the knee. */
+export type AimKneel = { readonly side: pure.Side; readonly on: 'knee' | 'heel' | 'ankle' | 'floor' | 'belly'; /** It goes down on it standing too, not only crouched. */ readonly standing?: boolean }
 export type KneelMove = keyof typeof AIM_KNEEL | keyof typeof AIM_PRONE | 'crawl'
 export type KneelAt = { readonly move: KneelMove; readonly side: pure.Side }
 
@@ -25,11 +25,13 @@ export const isProneMove = (move: KneelMove): boolean => move === 'crawl' || mov
 const SHIFT = 0.4
 const JOIN = 0.2
 /** The move that undoes another: turned round halfway, the body goes back from where it is. */
-const BACK: Partial<Record<KneelMove, KneelMove>> = { down: 'up', up: 'down', sit: 'unsit', unsit: 'sit', bow: 'unbow', unbow: 'bow' }
+const BACK: Partial<Record<KneelMove, KneelMove>> = { down: 'up', up: 'down', sit: 'unsit', unsit: 'sit', bow: 'unbow', unbow: 'bow', stoop: 'unstoop', unstoop: 'stoop' }
 
 /** What the body goes on with once on its knee, and what each move off it is for. */
-const FROM_KNEE = { knee: 'held', heel: 'sit', ankle: 'bow', belly: 'lie' } as const satisfies Record<AimKneel['on'], KneelMove>
-const OF = { sit: 'heel', seated: 'heel', unsit: 'heel', bow: 'ankle', bowed: 'ankle', unbow: 'ankle' } as const
+const FROM_KNEE = { knee: 'held', heel: 'sit', ankle: 'bow', floor: 'up', belly: 'lie' } as const satisfies Record<AimKneel['on'], KneelMove>
+const OF = { sit: 'heel', seated: 'heel', unsit: 'heel', bow: 'ankle', bowed: 'ankle', unbow: 'ankle', stoop: 'floor', stooped: 'floor', unstoop: 'floor' } as const
+const HELD = { sit: 'seated', bow: 'bowed', stoop: 'stooped' } as const
+const LEFT = { seated: 'unsit', bowed: 'unbow', stooped: 'unstoop' } as const
 
 export type KneelStep = {
   /** The kneel's clip to start, or `leave`: the clip the gait asks for. */
@@ -64,6 +66,7 @@ const proneStepOf = ({ at, share, wanted, moving = false }: KneelView & { readon
 export const kneelStepOf = (view: KneelView): KneelStep | null => {
   const { at, share, wanted, after, bent } = view
   if (at && isProneMove(at.move)) return proneStepOf({ ...view, at })
+  if (!at && wanted?.on === 'floor') return { start: 'stoop', from: 0, fade: bent ? SHIFT : JOIN }
   if (!at) return bent ? { start: 'held', from: 0, fade: SHIFT } : { start: 'down', from: 0, fade: JOIN }
   if (wanted && wanted.side !== at.side) return { start: 'held', from: 0, fade: SHIFT }
   if (!wanted && after === 'other') return { start: 'leave', from: 0, fade: SHIFT }
@@ -76,22 +79,26 @@ export const kneelStepOf = (view: KneelView): KneelStep | null => {
       if (!on) return back()
       return isOver ? go(FROM_KNEE[on]) : null
     case 'up':
-      if (on) return back()
-      return isOver ? go('leave') : null
+      if (on && on !== 'floor') return back()
+      return isOver ? go(on ? 'stoop' : 'leave') : null
     case 'held':
       if (!on) return go('up')
       return on === 'knee' ? null : go(FROM_KNEE[on])
     case 'sit':
     case 'bow':
+    case 'stoop':
       if (on !== OF[at.move]) return back()
-      return isOver ? go(at.move === 'sit' ? 'seated' : 'bowed') : null
+      return isOver ? go(HELD[at.move]) : null
     case 'seated':
     case 'bowed':
-      return on === OF[at.move] ? null : go(at.move === 'seated' ? 'unsit' : 'unbow')
+    case 'stooped':
+      return on === OF[at.move] ? null : go(LEFT[at.move])
     case 'unsit':
     case 'unbow':
+    case 'unstoop':
       if (on === OF[at.move]) return back()
       if (!isOver) return null
+      if (at.move === 'unstoop') return go(on ? 'down' : 'leave')
       return go(on ? FROM_KNEE[on] : 'up')
     default:
       return null

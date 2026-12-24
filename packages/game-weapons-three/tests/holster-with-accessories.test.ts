@@ -59,6 +59,34 @@ describe('a holster and what the gun has on', () => {
     gun.dispose()
   })
 
+  it.each(Object.keys(HANDGUNS))('%s: past its mouth nothing of the gun is seen through it', (id) => {
+    const gun = create(id)
+    const shell = gun.holster!.root.children[0]!, gunHere = gun.tool.model
+    gunHere.removeFromParent()
+    for (const each of [shell, gunHere]) {
+      each.removeFromParent()
+      each.position.set(0, 0, 0)
+      each.quaternion.identity()
+      each.updateMatrixWorld(true)
+      each.traverse((child) => { const { material } = child as THREE.Mesh; if (material) for (const one of [material].flat()) one.side = THREE.DoubleSide })
+    }
+    const all = new THREE.Box3().setFromObject(shell), ray = new THREE.Raycaster()
+    const trigger = new THREE.Box3().setFromObject(gun.tool.parts.trigger!)
+    const bare: string[] = []
+    const look = (from: THREE.Vector3, way: THREE.Vector3): void => {
+      ray.set(from, way)
+      const met = ray.intersectObject(gunHere, true)[0], first = ray.intersectObject(shell, true)[0]
+      if (met && (!first || met.distance < first.distance)) bare.push(met.point.toArray().map((n) => (n * 1000).toFixed(0)).join(','))
+    }
+    for (let x = trigger.max.x + 0.0365; x < all.max.x - 0.002; x += 0.004) {
+      for (const z of [-0.012, -0.008, -0.004, 0.0003, 0.004, 0.008, 0.012]) look(new THREE.Vector3(x, -0.4, z), new THREE.Vector3(0, 1, 0))
+      for (const side of [-1, 1]) for (let y = all.min.y + 0.0005; y < 0; y += 0.004) look(new THREE.Vector3(x, y, side * 0.4), new THREE.Vector3(0, 0, -side))
+    }
+    for (let y = all.min.y + 0.0005; y < all.max.y; y += 0.004) for (const z of [-0.008, 0.0003, 0.008]) look(new THREE.Vector3(0.6, y, z), new THREE.Vector3(-1, 0, 0))
+    expect(bare.slice(0, 6), `${bare.length} places`).toEqual([])
+    gun.dispose()
+  })
+
   it.each((Object.keys(HOLSTER_HANG) as HolsterPlace[]).filter((place) => place !== 'ankle').flatMap((place) => (['R', 'L'] as const).map((side) => ({ place, side }))))('drawn from the $place by the $side hand with a suppressor on, the arm goes all the way with it', ({ place, side }) => {
     const gun = create('glock_17', place, side)
     if (!process.env.BARE) gun.tool.fitted([{ id: 'pistol_suppressor', mount: 'muzzle' }, { id: 'pistol_light', mount: 'rail_bottom' }])

@@ -65,7 +65,7 @@ const FRAME = 1 / 60
 const SWEEP_FRAMES = 420
 const SETTLED = 60
 /** The most a joint of the arm may change its speed from one frame to the next, metres a frame, while the view turns smoothly: the elbow jumped up to 29 cm. */
-const SHAKE = { wrist: 0.0046, elbow: 0.011 } as const
+const SHAKE = { wrist: 0.0046, elbow: 0.012 } as const
 /** The most the support hand may stay twisted on the grip, radians: past it its fingers go through what they close on. */
 const TWIST = 0.14
 

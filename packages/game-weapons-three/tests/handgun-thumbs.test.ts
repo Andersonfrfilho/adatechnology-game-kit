@@ -15,6 +15,8 @@ const skeleton = pure.buildSkeleton(mannequinMeasuresOf(mannequinRowOf().find((e
 const FRAME = 1 / 60
 /** How far a thumb's tip may end from where it is to lie, metres. */
 const OFF = { working: 0.045, support: 0.025 } as const
+/** How high the knuckle at the base of the thumb may be from the bore, metres. */
+const UNDER_THE_TANG = -0.022
 const cases = [...Object.keys(HANDGUNS).map((id) => ({ id, side: 'R' as const })), { id: 'glock_17', side: 'L' as const }, { id: 'fn_five_seven', side: 'L' as const }]
 
 describe('both thumbs on a handgun held in two hands', () => {
@@ -28,6 +30,9 @@ describe('both thumbs on a handgun held in two hands', () => {
       return new THREE.Vector3(posed.end[joint]!, posed.end[joint + 1]!, posed.end[joint + 2]!).sub(tool.placed!.offset).applyQuaternion(turn)
     }
     const other = side === 'R' ? 'L' : 'R'
+    // its base goes round the back of the grip under the tang: over a corner there it arched up beside the hammer (P226, 2026-12-24)
+    const base = skeleton.index.get(`thumbCMC${side}`)! * 3
+    expect(new THREE.Vector3(posed.end[base]!, posed.end[base + 1]!, posed.end[base + 2]!).sub(tool.placed!.offset).applyQuaternion(turn).y, 'the base of the working thumb').toBeLessThan(UNDER_THE_TANG)
     const working = tipOf(side), support = tipOf(other), away = side === 'R' ? -1 : 1
     const offOf = (of: 'R' | 'L'): number => rig.misses.find((miss) => miss.side === of && miss.digit === 'thumb' && !miss.hold)!.gap
     expect(working.z * away, 'the working thumb on the support side').toBeGreaterThan(0.015)

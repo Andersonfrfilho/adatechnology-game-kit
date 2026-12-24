@@ -31,18 +31,18 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 
 - [x] K1. (feito no destro homem; falta canhoto e mulher em print) Deitar de bruços com a pistola na mão: descida animada (do em pé e do joelho), a arma nunca some nem atravessa o chão; levantar de volta.
 - [x] K2. (idem) Pose de tiro deitado: cotovelos no chão, duas mãos na arma, cabeça erguida com o olho nas miras; mira alta, reta e baixa dentro do que o corpo alcança.
-- [ ] K3. Atirar, recarregar, puxar o ferrolho, destravar pane, coldre e acessórios deitado (rolar de lado o que for preciso para alcançar o cinto).
+- [x] K3. Atirar, recarregar, puxar o ferrolho, destravar pane, coldre e acessórios deitado (rolar de lado o que for preciso para alcançar o cinto).
 - [x] K4. (rasteja na sala, print do destro homem olhado; falta canhoto e mulher) Arrastar-se com a arma na mão.
-- [ ] K5. Uma mão, duas pistolas e escudo deitado: o que é possível de verdade; o que não for, dizer na tela.
-- [ ] K6. Destro/canhoto, homem/mulher, três câmeras, testes e prints. Bolsas e coldres do cinto contra o chão.
+- [x] K5. Uma mão, duas pistolas e escudo deitado: o que é possível de verdade; o que não for, dizer na tela.
+- [x] K6. Destro/canhoto, homem/mulher, três câmeras, testes e prints. Bolsas e coldres do cinto contra o chão.
 
 ## I. Desarme pelo NPC (pedido 23/12, depois da H)
-- [ ] I1 NPC agarra e toma a arma: mão no cano/punho, torção, a arma passa para a mão dele (e ele pode usá-la)
-- [ ] I2 NPC golpeia a mão/o braço e a arma cai: cai com física, fica no chão, dá para pegar de volta
-- [ ] I3 Reação do corpo do jogador nos dois casos, nas três câmeras; chance conforme distância, uma ou duas mãos, arma presa no coldre
-- [ ] I4 Defesa do jogador: segurar firme, puxar de volta, atirar no agarrão, sacar a segunda pistola
+- [x] I1 NPC agarra e toma a arma: mão no cano/punho, torção, a arma passa para a mão dele (e ele pode usá-la)
+- [x] I2 NPC golpeia a mão/o braço e a arma cai: cai com física, fica no chão, dá para pegar de volta
+- [x] I3 Reação do corpo do jogador nos dois casos, nas três câmeras; chance conforme distância, uma ou duas mãos, arma presa no coldre
+- [x] I4 Defesa do jogador: segurar firme, puxar de volta, atirar no agarrão, sacar a segunda pistola
 - [ ] I5 Também o contrário: jogador desarmando o NPC (perguntar/validar depois)
-- [ ] I6 Testes e prints
+- [x] I6 Testes e prints
 
 ## J. Agachado com arma (pedido 23/12, com 3 fotos de referência)
 - [x] J1 Parado: joelho do lado da arma no chão, ponta do pé apoiada atrás, outro pé plano à frente com joelho a ~90 graus, tronco ereto, olho na mira
@@ -52,25 +52,30 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] J5 Sem arma continua o agachado de hoje
 
 ## B. Escudo balístico + pistola
-- [ ] B1 Visor na frente do olho, 1ª pessoa (ajustado; conferir o print final)
+- [x] B1 Visor na frente do olho, 1ª pessoa (ajustado; conferir o print final)
 - [x] B0 Bandoleira do escudo terminava espetada no ombro; agora faz a volta por trás do pescoço, com folga, sem atravessar corpo nem cabelo (relato do dono, 23/12)
 - [x] K7 Descendo e levantando do chão a pistola flutuava 7 a 14 cm à frente da mão (achado no print, 23/12): corrigido no alcance do braço; falta o print
 - [x] B5 Escudo preso ao antebraço: apoio e cinta de duas abas, pulso reto; golpe com o corpo; solta só para a bandoleira segurar na recarga; homem e mulher, destro e canhoto (medido e print olhado 23/12). Ajoelhado o joelho empurra o escudo e o braço sai da cinta
-- [ ] B2 Coldre, troca de arma, limpar a sala com o escudo
-- [ ] B3 Boneco-alvo atrás de um escudo para atirar
+- [x] B2 Coldre, troca de arma, limpar a sala com o escudo
+- [x] B3 Boneco-alvo atrás de um escudo para atirar
 - [ ] B4 Teste de estilhaço; testes dos controles; custo de desenho e golden do escudo
 
 ## C. Uma pistola em cada mão
 - [x] C1 J guarda e saca a da mão que atira, Shift+J a da outra (feito na H)
-- [ ] C2 Teste de recarga com dois revólveres
-- [ ] C3 Trava, seletor, cão e recarga com uma mão só: animação
+- [x] C2 Teste de recarga com dois revólveres
+- [x] C3 Trava, seletor, cão e recarga com uma mão só: animação
 
 ## D. Todas as pistolas
 - [ ] D1 Revisão das 26, uma por uma, nas duas câmeras
-- [ ] D2 Prints que faltam: P320, P226, Makarov, Desert Eagle; coldre de perto; bolsa da DE; recarga em 1ª pessoa
+- [x] D2 Prints que faltam: P320, P226, Makarov, Desert Eagle; coldre de perto; bolsa da DE; recarga em 1ª pessoa
 - [x] D3 Coldre no tornozelo
-- [ ] D9 Mulher olhando ~34° para cima: uma mão a 3 cm da arma
-- [ ] D10 Cotovelo dá um pulo de 2,8 cm num quadro, a −13° sem mirar (Beretta destro, Glock 17 canhoto)
+- [x] D9 Mulher olhando ~34° para cima: uma mão a 3 cm da arma
+- [x] D10 Cotovelo dá um pulo de 2,8 cm num quadro, a −13° sem mirar (Beretta destro, Glock 17 canhoto)
+- [x] D11 (achado 23/12, `handgun-cylinder` 7/25; já falhava no commit anterior) Recarregando revólver a mão do cabo solta 14 a 39 mm por 1–2 quadros: o braço troca de postura. Mesma família do D10: corrigir na troca de postura do `arm-ik`.
+- [x] D12 (achado 24/12) Faltava a opção de atirar com UMA mão (pedido do primeiro dia): painel e Shift+O; a outra mão só vem para recarregar, ferrolho e acessório
+- [x] D13 (achado 24/12) Polegar da P226 arqueado para cima: dorso do cabo desenhado com canto reto; arredondado
+- [x] D14 (achado 24/12) Trilho da P320 e guarda-mato das Glock saindo pelo coldre: o coldre agora mede a arma; teste nas 26
+- [x] D15 (achado 24/12) Pés deslizavam 11 cm ao abaixar para pegar a arma
 - [ ] D4 Bala na câmara: recarga tática fica 15+1
 - [ ] D5 Peso real mudando o manuseio
 - [ ] D6 Polegar de apoio fora do cabo na pegada por baixo
@@ -88,6 +93,7 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [ ] F2 Todas as suítes comparadas com a base; lint; z-fighting; custo de desenho
 - [ ] F3 README, changeset, limpeza (.omc/base, .omc/bt, .omc/pose)
 - [x] F4 room.ts diminuiu (5449 na main, 5445 aqui)
+- [x] F6 (achado 23/12) O boneco não projeta sombra no chão, só o cinto e as armas: ajoelhado ou deitado parece flutuar. Ligar junto do desempenho (cada boneco tem ~57 peças)
 - [ ] F5 PR só quando tudo pronto
 
 ## G. Decisão do dono

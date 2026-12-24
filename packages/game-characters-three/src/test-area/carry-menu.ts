@@ -4,7 +4,7 @@ import type { CarriedSlot } from './carry-plan'
 export type CarryLine = { readonly slot: CarriedSlot; readonly name: string; readonly place: string; readonly inHand: boolean; /** Rounds in it, and magazines left in its own pouch. */ readonly rounds: string; readonly spares: string }
 export type CarryMenuText = { readonly title: string; readonly keys: string; readonly choose: string }
 /** The guns the body carries, always on the screen: what each has left and where it is; `open`, the numbers draw them. */
-export type CarryMenu = { readonly open: boolean; show(lines: readonly CarryLine[]): void; toggle(open: boolean): void; dispose(): void }
+export type CarryMenu = { readonly open: boolean; show(lines: readonly CarryLine[]): void; toggle(open: boolean): void; /** Why what was asked for is not done, under the crosshair for a moment: the side panel is shut while one plays. */ say(line: string): void; dispose(): void }
 
 const STYLE = `.cym{position:fixed;left:8px;bottom:112px;z-index:6;display:none;gap:4px;flex-direction:column;align-items:flex-start;font:12px/1.3 system-ui,sans-serif;color:#fff;pointer-events:none}
 .cym ul{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}
@@ -14,7 +14,11 @@ const STYLE = `.cym{position:fixed;left:8px;bottom:112px;z-index:6;display:none;
 .cym kbd{grid-row:1/3;align-self:center;font:600 12px system-ui,sans-serif;color:#0b0c0e;background:#ffd23f;border-radius:3px;padding:1px 6px}
 .cym b{font-weight:600}
 .cym small{color:#b8bec9}
-.cym p{margin:0;padding:3px 9px;width:238px;box-sizing:border-box;background:rgba(18,20,24,.82);border-radius:6px;color:#b8bec9}`
+.cym p{margin:0;padding:3px 9px;width:238px;box-sizing:border-box;background:rgba(18,20,24,.82);border-radius:6px;color:#b8bec9}
+.cym-say{position:fixed;left:50%;top:58%;transform:translateX(-50%);z-index:7;max-width:min(480px,90vw);padding:7px 14px;background:rgba(18,20,24,.88);border:1px solid #ffd23f;border-radius:6px;font:600 14px/1.35 system-ui,sans-serif;color:#fff;text-align:center;pointer-events:none}
+.cym-say:empty{display:none}`
+/** How long a line stays under the crosshair, milliseconds. */
+const SAID_FOR = 3200
 
 export const createCarryMenu = (text: CarryMenuText, choose: (slot: CarriedSlot) => void): CarryMenu => {
   const root = document.createElement('div')
@@ -25,7 +29,11 @@ export const createCarryMenu = (text: CarryMenuText, choose: (slot: CarriedSlot)
   const help = document.createElement('p')
   const list = document.createElement('ul')
   root.append(style, help, list)
-  document.body.appendChild(root)
+  const said = document.createElement('div')
+  said.className = 'cym-say'
+  said.setAttribute('role', 'status')
+  document.body.append(root, said)
+  let hush: ReturnType<typeof setTimeout> | undefined
   let open = false
   let shown = ''
   const word = (tag: 'b' | 'small' | 'kbd', value: string): HTMLElement => {
@@ -63,6 +71,15 @@ export const createCarryMenu = (text: CarryMenuText, choose: (slot: CarriedSlot)
       open = next && shown !== '' && root.style.display !== 'none'
       settle()
     },
-    dispose: () => root.remove(),
+    say(line) {
+      clearTimeout(hush)
+      said.textContent = line
+      hush = setTimeout(() => said.replaceChildren(), SAID_FOR)
+    },
+    dispose() {
+      clearTimeout(hush)
+      root.remove()
+      said.remove()
+    },
   }
 }

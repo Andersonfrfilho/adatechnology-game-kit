@@ -57,7 +57,7 @@ export interface ShieldInHand {
 }
 
 /** The middle of the shield stands this far to the side of the hand that carries it, so the view port is before both eyes and the gun has room past the edge, metres. */
-const OFF_MIDDLE = 0.09
+const OFF_MIDDLE = 0.097
 /** Half the space between the eyes, metres. */
 const EYE_OFF = 0.032
 /** From the middle of a knee to the back of the shield before it, and over how much height the knee comes to count, metres. */

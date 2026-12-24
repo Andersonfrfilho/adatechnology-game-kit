@@ -1,5 +1,5 @@
 import type { BodyMeasures } from '../measures'
-import { AIM_KNEEL_BOWED_SPEC, AIM_KNEEL_SEATED_SPEC, AIM_KNEEL_SPEC, AIM_LUNGE_SPEC, AIM_STEP_SPEC } from './aim-kneel'
+import { AIM_KNEEL_BOWED_SPEC, AIM_KNEEL_SEATED_SPEC, AIM_KNEEL_SPEC, AIM_LUNGE_SPEC, AIM_STEP_SPEC, AIM_STOOPED_SPEC } from './aim-kneel'
 import { AIM_PRONE_FOURS_SPEC, AIM_PRONE_KNEE_SPEC, AIM_PRONE_PLANK_SPEC, AIM_PRONE_SPEC } from './aim-prone'
 import type { GroundKeySpec } from './solve'
 import type { GroundPart } from './volume'
@@ -35,6 +35,7 @@ export type GroundPostureId =
   | 'aim_kneel_m'
   | 'aim_kneel_bowed'
   | 'aim_kneel_bowed_m'
+  | 'aim_stooped'
   | 'aim_kneel_seated'
   | 'aim_kneel_seated_m'
   | 'aim_lift'
@@ -858,10 +859,12 @@ const PRONE_KNEE: readonly Spec[] = [
 ]
 
 /** The postures, each a function of the body (none needs more than the measures today; the strategies of the clips do). */
+/** The arm that works no gun held out to the side while the front leg goes by under it: hanging, its hand went through the thigh (measured 2026-12-23, 5 cm). */
+const ARM_OUT_L = { 'shoulderL.flexion': 30, 'shoulderL.abduction': 50, 'elbowL.flexion': 35 } as const
 /** On one knee and its toes, the front foot just taken off the floor. */
 const AIM_LIFT: readonly GroundKeySpec[] = [
   {
-    angles: { 'pelvis.flexion': 0, 'hipR.flexion': 0, 'hipL.flexion': 98, 'hipL.abduction': 14, 'kneeL.flexion': 132, 'ankleL.dorsiflexion': 15, 'toesL.extension': 60, 'pelvis.lateralFlexion': -5, ...KNEELING_R, ...armsForward(15, 20) },
+    angles: { 'pelvis.flexion': 0, 'hipR.flexion': 0, 'hipL.flexion': 98, 'hipL.abduction': 14, 'kneeL.flexion': 132, 'ankleL.dorsiflexion': 15, 'toesL.extension': 60, 'pelvis.lateralFlexion': -5, ...KNEELING_R, ...armsForward(15, 20), ...ARM_OUT_L },
     free: ['hipR.flexion', 'root.x', 'root.z'],
     touch: ['kneeR', 'toesR'],
     clear: ['heelL', 'archL', 'ballL', 'toesL'],
@@ -870,12 +873,14 @@ const AIM_LIFT: readonly GroundKeySpec[] = [
 /** On one knee and its toes, the other leg between the front and the back. */
 const AIM_SWING: readonly GroundKeySpec[] = [
   {
-    angles: { 'pelvis.flexion': 0, 'hipR.flexion': 0, 'hipL.flexion': 58, 'hipL.abduction': 28, 'kneeL.flexion': 135, 'ankleL.dorsiflexion': 18, 'toesL.extension': 60, 'pelvis.lateralFlexion': -8, ...KNEELING_R, ...armsForward(15, 20) },
+    angles: { 'pelvis.flexion': 0, 'hipR.flexion': 0, 'hipL.flexion': 58, 'hipL.abduction': 28, 'kneeL.flexion': 135, 'ankleL.dorsiflexion': 18, 'toesL.extension': 60, 'pelvis.lateralFlexion': -8, ...KNEELING_R, ...armsForward(15, 20), ...ARM_OUT_L },
     free: ['hipR.flexion', 'root.x', 'root.z'],
     touch: ['kneeR', 'toesR'],
     clear: ['heelL', 'archL', 'ballL', 'toesL'],
   },
 ]
+
+const armOut = (specs: readonly Spec[]): readonly Spec[] => specs.map((spec) => ({ ...spec, angles: { ...spec.angles, ...ARM_OUT_L } }))
 
 export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures) => readonly Spec[]>> = {
   stand: () => [{ angles: {}, touch: FEET_FLAT, free: ['root.x', 'root.z'] }],
@@ -1141,6 +1146,7 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   aim_kneel_m: () => mirrored(AIM_KNEEL_SPEC),
   aim_kneel_bowed: () => AIM_KNEEL_BOWED_SPEC,
   aim_kneel_bowed_m: () => mirrored(AIM_KNEEL_BOWED_SPEC),
+  aim_stooped: () => AIM_STOOPED_SPEC,
   aim_kneel_seated: () => AIM_KNEEL_SEATED_SPEC,
   aim_kneel_seated_m: () => mirrored(AIM_KNEEL_SEATED_SPEC),
   // the front foot off the floor, its knee up: then the leg goes back under the body
@@ -1149,8 +1155,8 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   // the front leg on its way back, folded as far as it goes: any straighter its foot sweeps under the floor and the whole body hops over it
   aim_swing: () => AIM_SWING,
   aim_swing_m: () => mirrored(AIM_SWING),
-  aim_fold: (m) => GROUND_POSTURES.kneel_lift_l(m),
-  aim_fold_m: (m) => mirrored(GROUND_POSTURES.kneel_lift_l(m)),
+  aim_fold: (m) => armOut(GROUND_POSTURES.kneel_lift_l(m)),
+  aim_fold_m: (m) => mirrored(armOut(GROUND_POSTURES.kneel_lift_l(m))),
   aim_prone: () => AIM_PRONE_SPEC,
   aim_prone_fours: () => AIM_PRONE_FOURS_SPEC,
   aim_prone_fours_m: () => mirrored(AIM_PRONE_FOURS_SPEC),

@@ -201,7 +201,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
 
   /** Starts the work: the phase and the event now, the change when the phase ends. */
   private startWork(action: 'fit' | 'remove', attachment: AttachmentDef, mount: MountKind, apply: () => void): FitResult {
-    const seconds = this.rules.attachments.fitSeconds[attachment.install]
+    const seconds = this.rules.attachments.fitSeconds[attachment.install] * this.beltPace
     this.emit({ type: 'attachment', action, id: attachment.id, mount, at: this.clock })
     if (seconds <= EPS) {
       apply()

@@ -11,7 +11,8 @@ import { createBodyGuns } from '../src'
 const FRAME = 1 / 60
 const skeleton = pure.buildSkeleton(mannequinMeasuresOf(mannequinRowOf().find((entry) => entry.id === 'average_m')!))
 const all = Object.keys(HANDGUNS)
-const magazines = all.filter((id) => WEAPONS.find((def) => def.id === id)!.category === 'pistol')
+/** A revolver is loaded by its cylinder: longer, and no slide. */
+const reloadOf = (id: string): readonly ['reload' | 'reload_empty', number] => (WEAPONS.find((def) => def.id === id)!.category === 'pistol' ? ['reload_empty', 2.4] : ['reload', 3.4])
 
 const pairOf = (id: string) => {
   const mannequin = createMannequin(skeleton, { THREE })
@@ -52,7 +53,7 @@ describe('a handgun in each hand', () => {
     expect(Math.abs(a.max.x + b.max.x + a.min.x + b.min.x), 'mirrored about the body').toBeLessThan(0.02)
   })
 
-  it.each(magazines.flatMap((id) => (['R', 'L'] as const).map((side) => ({ id, side }))))('$id: the $side one is reloaded by the hand whose gun went to its holster', ({ id, side }) => {
+  it.each(all.flatMap((id) => (['R', 'L'] as const).map((side) => ({ id, side }))))('$id: the $side one is reloaded by the hand whose gun went to its holster', ({ id, side }) => {
     const { hands, step } = pairOf(id)
     const loaded = hands.find((hand) => hand.side === side)!, tucked = hands.find((hand) => hand.side !== side)!
     const finish = (gun: (typeof loaded)['gun'], each?: () => void): void => {
@@ -66,9 +67,11 @@ describe('a handgun in each hand', () => {
     finish(tucked.gun)
     expect(tucked.gun.tool.holstered).toBe(true)
     loaded.gun.tool.alone = false
-    expect(loaded.gun.tool.act('reload_empty', undefined, 2.4)).toBe(true)
-    let farthest = 0
-    finish(loaded.gun, () => { farthest = Math.max(farthest, loaded.rig.reach[tucked.side].positionError) })
+    const [kind, seconds] = reloadOf(id)
+    expect(loaded.gun.tool.act(kind, undefined, seconds)).toBe(true)
+    let farthest = 0, offGrip = 0
+    finish(loaded.gun, () => { farthest = Math.max(farthest, loaded.rig.reach[tucked.side].positionError); offGrip = Math.max(offGrip, loaded.rig.reach[side].positionError) })
+    expect(offGrip, 'the hand that holds it').toBeLessThan(0.02)
     expect(farthest, 'the free hand is on the magazine and the slide').toBeLessThan(0.03)
     loaded.gun.tool.alone = true
     expect(tucked.gun.tool.act('draw', undefined, 0.6)).toBe(true)

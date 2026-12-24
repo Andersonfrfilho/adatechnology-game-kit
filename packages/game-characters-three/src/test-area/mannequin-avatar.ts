@@ -308,6 +308,8 @@ export type MannequinAvatar = {
   setKneel(kneel: AimKneel | null): void
   /** What it does on one knee, null when it is not: `held`, `seated` and `bowed` once it is there, the others on the way. */
   readonly kneeling: KneelMove | null
+  /** Seconds left of that move. */
+  readonly kneelLeft: number
   /** How fast the head and the trunk follow the view's pitch (1/s); `PITCH_FOLLOW`, unless something other than the player turned the view. */
   pitchFollow: number
   /** Puts the body down on the floor by `source` (a knockout), whatever the walk and the fighting layer do; null brings it back to them. */
@@ -1111,6 +1113,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     get kneeling() {
       return kneelAtOf(playing.id)?.move ?? null
+    },
+    get kneelLeft() {
+      return playing.compiled ? playing.compiled.sequence.duration - playing.time : 0
     },
     setStumble(next) {
       stumbleSource = next

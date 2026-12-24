@@ -1,7 +1,8 @@
 import type * as THREE_NS from 'three'
 
-import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit } from '@adatechnology/game-weapons'
+import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { AttachmentDef } from '@adatechnology/game-weapons'
+import type { EffectSink, Vec3 } from '@adatechnology/game-contracts'
 
 import type { WeaponAudio } from '../audio'
 import { soundProfileOf } from '../audio/reload-sounds'
@@ -10,6 +11,7 @@ import type { WeaponFinish } from '../models'
 import type { FitAttachmentOptions } from '../models/attachments/fit'
 import { buildAccessoryPouch, buildLoaderPouch, buildMagazinePouch, buildPistolHolster } from './carry-gear'
 import type { HolsterPlace } from './carry-gear'
+import { createWorldEffects } from '../world-effects'
 import { speedLoaderOf } from './sidearm-cylinder'
 import { createFirearmInHand } from './firearm-in-hand'
 import type { FirearmInHand, SupportGrip } from './firearm-in-hand'
@@ -60,6 +62,8 @@ export interface BodyGuns {
   finishesOf(weapon: string): readonly string[]
   /** The handguns a menu offers, by name: the real ones, not the generic guns that stand for a calibre. */
   handguns(): readonly { readonly id: string; readonly name: string; /** It goes in a holster on the ankle too. */ readonly ankle: boolean }[]
+  /** What is heard and seen of a gun someone else fires, `distance` metres away: with `seen`, its flash and its case too. */
+  report(weapon: string, distance: number, seen?: { readonly origin: Vec3; readonly direction: Vec3; readonly effects: EffectSink | undefined }): void
   /** How far the right button has the sights to the eye, 0..1. */
   aim(): number
   /** The weapons module lends what it has; null when it goes. */
@@ -78,6 +82,11 @@ const takenBy = (weapon: string): readonly AttachmentDef[] => {
 }
 
 export const createBodyGuns = (): BodyGuns => {
+  const caliberOf = (weapon: string) => {
+    const def = WEAPONS.find(({ id }) => id === weapon)
+    return def?.action.kind === 'firearm' ? CALIBERS.find(({ id }) => id === (def.action as { readonly caliber: string }).caliber) : undefined
+  }
+  const worldEffects = createWorldEffects({ caseTypeOf: (weapon) => caliberOf(weapon)?.caseType })
   let lent: Parameters<BodyGuns['lend']>[0] = null
   let shown: BodyGun | null = null
   let shownOff: BodyGun | null = null
@@ -144,6 +153,12 @@ export const createBodyGuns = (): BodyGuns => {
       }
     },
     handguns: () => WEAPONS.filter((def) => def.id in HANDGUNS && Boolean(def.archetype) && !def.offMenu).map(({ id, name = id }) => ({ id, name, ankle: HANDGUNS[id]!.size === 'compact' })),
+    report(weapon, distance, seen) {
+      const def = WEAPONS.find(({ id }) => id === weapon)
+      const caliber = caliberOf(weapon)
+      if (def && caliber) lent?.audio()?.shot(muzzleEnergy(caliber), def.category, { caliber, distance, space: 'outdoor' })
+      if (seen) worldEffects.handle({ type: 'shot', weapon, shots: 1, recoil: [0, 0], origin: seen.origin, direction: seen.direction }, seen.effects)
+    },
     show(gun, off = false) {
       if (off) shownOff = gun
       else shown = gun

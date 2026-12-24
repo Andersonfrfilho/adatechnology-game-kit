@@ -2,6 +2,7 @@
 // (the weapons module of game-weapons-three draws it, reloads it, aims it and sounds it; the room fires it). This page only joins the two.
 import { MANNEQUIN_RANGE_ID, createMannequinRangeModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
 import { itemModels } from '@adatechnology/game-items-three'
+import { createSeizing, knockOutcome } from '@adatechnology/game-weapons'
 import { createBodyGuns, createBodyShields } from '@adatechnology/game-weapons-three'
 import { createWeaponsTestModule } from '@adatechnology/game-weapons-three/testing'
 
@@ -29,6 +30,12 @@ export function loadInto(room) {
       player: {
         guns,
         shields: createBodyShields,
+        step: (step) => room.shovePlayer({ ...step, strength: 0 }),
+        disarm: {
+          seizing: createSeizing,
+          knocked: knockOutcome,
+          struck: ({ direction }) => room.strikePlayer({ direction, strength: 0.6, place: 'chest' }),
+        },
         strike: ({ from, direction, energy }) => {
           const way = /** @type {[number, number, number]} */ ([direction.x, direction.y, direction.z])
           const hit = room.world.raycast([from.x, from.y, from.z], way, 0.4)

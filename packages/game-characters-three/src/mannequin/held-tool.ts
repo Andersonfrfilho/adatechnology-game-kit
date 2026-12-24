@@ -57,6 +57,10 @@ export interface HeldTool {
   readonly lying?: number
   /** Where the working elbow is led to (the frames' space), metres: a tool worn on the forearm; its hand's turn about the grip is then asked for too. Null or absent: the arm's own. */
   readonly elbow?: readonly [number, number, number] | null
+  /** The angles the working arm is led by on a way that only one of its postures goes to the end of (`ArmIk.led`). */
+  readonly led?: { readonly angles: ArrayLike<number>; readonly share: number } | null
+  /** The same as `led` for the support arm. */
+  readonly ledSupport?: { readonly angles: ArrayLike<number>; readonly share: number } | null
   /** How far the working shoulder rises for the hand to reach the body's side, 0..1. */
   readonly shrug?: number
   readonly hafts: { readonly working: HeldHaft; readonly support: HeldHaft | null }
@@ -76,6 +80,8 @@ export interface HeldTool {
    * the hands are asked for, in the frames' space. The same objects every call.
    */
   place(body: HoldFrame, other: HoldFrame | null, motion: object | null, share: number): HandTargets
+  /** Where the working arm falls short of its grip the tool goes with the hand; else it stays where it was placed and the hand is off it (a stock at the shoulder). */
+  readonly goesWithHand?: boolean
   /**
    * After the arms are solved: what takes the support hand from where it was asked for to where its arm left it (the body's frame). What the tool keeps in that hand (a magazine on its
    * way) goes with it instead of floating where the hand should have been.

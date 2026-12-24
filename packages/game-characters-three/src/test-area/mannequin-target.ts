@@ -60,6 +60,8 @@ export type MannequinTarget = {
   readonly down: boolean
   /** What it can still take, 1 unhurt to 0. */
   readonly health: number
+  /** The speed its feet are moved at, m/s: whoever moves its root says so before `update`. */
+  pace: number
   /** A blunt blow (a shield) on the trunk: it gives way to it, and a hard one has it down. */
   shoved(direction: Vec3, energy: number): void
   /** Resolves once its organs are read and the falls it may need are made: a round before that does not fell it. */
@@ -117,6 +119,7 @@ export const createMannequinTarget = (options: {
   let held = 0
   const pelvis = skeleton.index.get('pelvis')! * 3 + 1
   let health = 1
+  const walk = { ...STILL, speed: 0 }
   /** What the organs hit so far cost it each second. */
   let losing = 0
   /** The way of the round it is bleeding from: it falls along it. */
@@ -285,6 +288,12 @@ export const createMannequinTarget = (options: {
     get health() {
       return health
     },
+    get pace() {
+      return walk.speed
+    },
+    set pace(speed) {
+      walk.speed = speed
+    },
     shoved(direction, energy) {
       if (!down) avatar.hitBy({ direction, strength: Math.min(1, energy / SHOVE_FULL), place: 'chest' })
     },
@@ -293,7 +302,7 @@ export const createMannequinTarget = (options: {
         health = Math.max(0, health - losing * dt)
         if (health === 0) fall(bledBy, 'knockout')
       }
-      avatar.update(dt, STILL)
+      avatar.update(dt, walk)
       drip(dt)
     },
     clear() {

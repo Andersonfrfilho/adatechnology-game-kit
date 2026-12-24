@@ -18,9 +18,12 @@ export const AIM_KNEEL = {
   bow: (side: 'r' | 'l'): string => `aim_kneel_bow_${side}`,
   unbow: (side: 'r' | 'l'): string => `aim_kneel_unbow_${side}`,
   bowed: (side: 'r' | 'l'): string => `aim_kneel_bowed_${side}`,
+  stoop: (side: 'r' | 'l'): string => `aim_kneel_stoop_${side}`,
+  unstoop: (side: 'r' | 'l'): string => `aim_kneel_unstoop_${side}`,
+  stooped: (side: 'r' | 'l'): string => `aim_kneel_stooped_${side}`,
 } as const
 /** The clips of the kneel on one knee, in the order they are first wanted. */
-export const aimKneelClips = (side: 'r' | 'l'): readonly string[] => [AIM_KNEEL.down(side), AIM_KNEEL.held(side), AIM_KNEEL.up(side), AIM_KNEEL.sit(side), AIM_KNEEL.seated(side), AIM_KNEEL.unsit(side), AIM_KNEEL.bow(side), AIM_KNEEL.bowed(side), AIM_KNEEL.unbow(side)]
+export const aimKneelClips = (side: 'r' | 'l'): readonly string[] => [AIM_KNEEL.down(side), AIM_KNEEL.held(side), AIM_KNEEL.up(side), AIM_KNEEL.sit(side), AIM_KNEEL.seated(side), AIM_KNEEL.unsit(side), AIM_KNEEL.bow(side), AIM_KNEEL.bowed(side), AIM_KNEEL.unbow(side), AIM_KNEEL.stoop(side), AIM_KNEEL.stooped(side), AIM_KNEEL.unstoop(side)]
 
 const TUCKED_TOES = { 'ankleR.dorsiflexion': 12, 'toesR.extension': 60 } as const
 const LEGS = ['pelvis.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'hipR.flexion', 'root.x', 'root.z'] as const
@@ -60,6 +63,20 @@ export const AIM_KNEEL_BOWED_SPEC: readonly GroundKeySpec[] = [
     balance: true,
   },
 ]
+const ON_THE_BALLS: readonly GroundPart[] = ['ballL', 'ballR', 'toesL', 'toesR']
+/**
+ * Down to the floor before the feet, for a thing that lies there: a squat on the balls of the feet, the back rounded over the thighs. Down on the knee the firing shoulder is a foot behind where it
+ * stood and the hand does not get to the floor ahead. The elbows are folded: the arms are taken where they go afterwards, and straight down here a hand under the floor lifts the whole body off it.
+ */
+export const AIM_STOOPED_SPEC: readonly GroundKeySpec[] = [
+  {
+    angles: { 'pelvis.flexion': 30, 'hip.flexion': 118, 'hip.abduction': 14, 'knee.flexion': 130, 'ankle.dorsiflexion': 20, 'toes.extension': 25, 'lumbar.flexion': 50, 'thoracic.flexion': 33, 'shoulder.flexion': 60, 'elbow.flexion': 110 },
+    free: ['pelvis.flexion', 'hip.flexion', 'ankle.dorsiflexion', 'toes.extension', 'root.x', 'root.z'],
+    bounds: { 'pelvis.flexion': [22, 38] },
+    touch: ON_THE_BALLS,
+    balance: true,
+  },
+]
 const BACK_FOOT: readonly GroundPart[] = ['heelR', 'archR', 'ballR', 'toesR']
 /** The foot of the firing side on its way back, the weight on the front leg. */
 export const AIM_STEP_SPEC: readonly GroundKeySpec[] = [
@@ -90,6 +107,9 @@ const NAMES = {
   bow: { en: 'Bow to the ankle', 'pt-BR': 'Curvar até o tornozelo' },
   unbow: { en: 'Up from the ankle', 'pt-BR': 'Voltar do tornozelo' },
   bowed: { en: 'Bowed to the ankle', 'pt-BR': 'Curvado até o tornozelo' },
+  stoop: { en: 'Stoop to the floor', 'pt-BR': 'Abaixar até o chão' },
+  unstoop: { en: 'Up from the floor', 'pt-BR': 'Voltar do chão' },
+  stooped: { en: 'Stooped to the floor', 'pt-BR': 'Abaixado até o chão' },
   seated: { en: 'Sitting on the heel', 'pt-BR': 'Sentado no calcanhar' },
 } as const
 
@@ -128,6 +148,12 @@ const shiftKeys = (side: 'r' | 'l', from: Held, to: Held): readonly GroundClipKe
     { posture: id(to), after: 0.4, label: to === 'aim_kneel_seated' ? 'sit' : 'knee', anchor: parts(ON_THE_KNEE), carried: true },
   ]
 }
+/** Straight down and up on both feet, over the balls of them: the same for either hand. Between the squat and the balls of the feet the legs are carried: blended, both feet slid 11 cm. */
+const stoopKeys = (from: GroundPostureId, to: GroundPostureId): readonly GroundClipKey[] => [
+  { posture: from, after: 0, label: 'stand' },
+  { posture: 'stand_on_balls', after: to === 'stand' ? 0.75 : 0.22, label: to === 'stand' ? 'up' : 'down', anchor: ON_THE_BALLS, carried: to === 'stand' },
+  { posture: to, after: to === 'stand' ? 0.3 : 0.58, label: to === 'stand' ? 'stand' : 'hold', anchor: ON_THE_BALLS, carried: to !== 'stand' },
+]
 export const AIM_KNEEL_CLIPS: readonly GroundClipDef[] = SIDES.flatMap((side): GroundClipDef[] => [
   { id: AIM_KNEEL.down(side), name: NAMES.down, sources: ['kneeling_shooters'], keys: () => downKeys(side), loop: false },
   { id: AIM_KNEEL.up(side), name: NAMES.up, sources: ['kneeling_shooters'], keys: () => upKeys(side), loop: false, startsWhere: AIM_KNEEL.down(side) },
@@ -135,9 +161,12 @@ export const AIM_KNEEL_CLIPS: readonly GroundClipDef[] = SIDES.flatMap((side): G
   { id: AIM_KNEEL.unsit(side), name: NAMES.unsit, sources: ['kneeling_shooters'], keys: () => shiftKeys(side, 'aim_kneel_seated', 'aim_kneel'), loop: false, startsWhere: AIM_KNEEL.sit(side) },
   { id: AIM_KNEEL.bow(side), name: NAMES.bow, sources: ['kneeling_shooters'], keys: () => shiftKeys(side, 'aim_kneel', 'aim_kneel_bowed'), loop: false, startsWhere: AIM_KNEEL.down(side) },
   { id: AIM_KNEEL.unbow(side), name: NAMES.unbow, sources: ['kneeling_shooters'], keys: () => shiftKeys(side, 'aim_kneel_bowed', 'aim_kneel'), loop: false, startsWhere: AIM_KNEEL.bow(side) },
+  { id: AIM_KNEEL.stoop(side), name: NAMES.stoop, sources: ['hemmerich2006'], keys: () => stoopKeys('stand', 'aim_stooped'), loop: false },
+  { id: AIM_KNEEL.unstoop(side), name: NAMES.unstoop, sources: ['hemmerich2006'], keys: () => stoopKeys('aim_stooped', 'stand'), loop: false, startsWhere: AIM_KNEEL.stoop(side) },
 ])
 export const AIM_KNEEL_CYCLES: readonly GroundCycleDef[] = SIDES.flatMap((side): GroundCycleDef[] => [
   { id: AIM_KNEEL.held(side), name: NAMES.held, sources: ['kneeling_shooters'], posture: stepsOf(side).id('aim_kneel'), after: AIM_KNEEL.down(side) },
   { id: AIM_KNEEL.seated(side), name: NAMES.seated, sources: ['kneeling_shooters'], posture: stepsOf(side).id('aim_kneel_seated'), after: AIM_KNEEL.sit(side) },
   { id: AIM_KNEEL.bowed(side), name: NAMES.bowed, sources: ['kneeling_shooters'], posture: stepsOf(side).id('aim_kneel_bowed'), after: AIM_KNEEL.bow(side) },
+  { id: AIM_KNEEL.stooped(side), name: NAMES.stooped, sources: ['hemmerich2006'], posture: 'aim_stooped', after: AIM_KNEEL.stoop(side) },
 ])

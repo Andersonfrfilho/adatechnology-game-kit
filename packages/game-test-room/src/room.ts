@@ -1105,9 +1105,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
 
   /** The items modules put in the world as scenery (`ModuleHost.addObject`): kept through `clear`; the scenarios run without them (each starts from the seeded room) and they come back after. */
-  const sceneryObjects = new Map<string, { item: TestRoomItem; position: Vec3; rotationY: number; isCarried: boolean }>()
+  const sceneryObjects = new Map<string, { item: TestRoomItem; position: Vec3; rotationY: number; isCarried: boolean | 'other' }>()
   const carriedScenery = createCarriedScenery(world)
-  const placeScenery = (objectId: string, item: TestRoomItem, position: Vec3, rotationY: number, isCarried: boolean): Entry => {
+  const placeScenery = (objectId: string, item: TestRoomItem, position: Vec3, rotationY: number, isCarried: boolean | 'other'): Entry => {
     const root = buildRoot(item)
     root.position.set(position[0], position[1], position[2])
     root.rotation.y = rotationY
@@ -1120,8 +1120,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const q = root.getWorldQuaternion(tmpQ)
     if (own) world.register(own, { id: objectId, position, rotation: [q.x, q.y, q.z, q.w] })
     else world.add(spec, { id: objectId, position, rotation: [q.x, q.y, q.z, q.w] })
-    const e = registerEntry(objectId, item.id, root, spec, item.name, parts, item, true, isCarried)
-    if (isCarried) carriedScenery.add(objectId, { root, piece: e.piece })
+    const e = registerEntry(objectId, item.id, root, spec, item.name, parts, item, true, isCarried !== false)
+    if (isCarried) carriedScenery.add(objectId, { root, piece: e.piece, isOthers: isCarried === 'other' })
     // a piece of furniture a module lays as scenery (the crowd bench's sofa) still stands free on the floor and is pushed, like the room's own shelf
     if ((item.pushable || item.wheeled) && !own) {
       e.free = true
@@ -1133,7 +1133,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const restoreScenery = (): void => {
     for (const [objectId, o] of sceneryObjects) if (!entries.has(objectId)) placeScenery(objectId, o.item, o.position, o.rotationY, o.isCarried)
   }
-  const addScenery = (itemId: string, { position, rotationY = 0, carried = false }: { readonly position: Vec3; readonly rotationY?: number; readonly carried?: boolean }): { objectId: string; root: unknown; remove(): void } | null => {
+  const addScenery = (itemId: string, { position, rotationY = 0, carried = false }: { readonly position: Vec3; readonly rotationY?: number; readonly carried?: boolean | 'other' }): { objectId: string; root: unknown; letGo(): void; remove(): void } | null => {
     const item = catalogMap.get(itemId)
     if (!item) return null
     const objectId = `${item.id}_scenery_${sceneryObjects.size + 1}`
@@ -1147,9 +1147,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       },
       remove() {
         sceneryObjects.delete(objectId)
-        carriedScenery.remove(objectId)
         removeEntry(objectId)
       },
+      letGo: () => carriedScenery.letGo(objectId),
     }
   }
 
@@ -1701,7 +1701,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (seating.seat || moduleKnock || player.knocked) return
     const length = Math.hypot(shove.away[0], shove.away[2]) || 1
     const strength = Math.min(1, Math.max(0, shove.strength))
-    const viewed = shove.view === 'always' || !thirdActive()
+    const viewed = strength > 0 && (shove.view === 'always' || !thirdActive())
     shoveNow = { away: [shove.away[0] / length, shove.away[2] / length], distance: Math.max(0, shove.distance), seconds: Math.max(0.1, shove.seconds), strength, viewed, t: 0, moved: 0, swayed: 0 }
     playerShoveCount++
     if (viewed) {
@@ -4432,10 +4432,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
   }
   let fullReload: ((weapon: string) => boolean) | null = null
+  let beltPace: (() => number) | null = null
   /** Reloads the tool of a hand; answers whether the reload started. */
   function startReload(hand: ToolHand = 'R', request: ReloadRequest = 'auto'): boolean {
     const slot = toolOf(hand)
     if (!slot) return false
+    slot.state.beltPace = beltPace?.() ?? 1
     const started = slot.state.reload(request === 'auto' && fullReload?.(slot.id) ? 'full' : request)
     flushEvents(slot.id, slot.state, undefined, hand)
     return started
@@ -4509,6 +4511,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   function runToolCommand(request: ToolCommand): ToolCommandResult {
     // the room is the bench: every accessory can be fitted here, whatever it needs (a tool, a workbench)
     const work = (done: ReturnType<WeaponState['fit']>): ToolCommandResult => (done.ok ? { ok: true, seconds: done.seconds } : { ok: false, reason: done.reason })
+    tool.beltPace = beltPace?.() ?? 1
     switch (request.type) {
       case 'fit':
         return work(tool.fit(request.attachment, { install: 'bench', ...(request.mount ? { mount: request.mount as MountKind } : {}) }))
@@ -4631,6 +4634,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     setCrosshair: (share) => ui?.crosshair(frontView.on ? 0 : share),
     setShoulderAim: (share) => void (shoulderAim = share),
     setFullReload: (asks) => void (fullReload = asks),
+    setBeltPace: (asks) => void (beltPace = asks),
     setMuzzleSource(source) {
       muzzleSource = source
       return () => {

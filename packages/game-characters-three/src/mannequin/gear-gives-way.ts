@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 
 import type { THREE_NS } from '../three'
 
-import { beltGearOf } from './carry-slots'
+import { beltGearOf, chestGearOf } from './carry-slots'
 import type { CarrySockets } from './carry-slots'
 
 /** A hip bent less than this leaves what hangs from the belt alone, radians. */
@@ -18,7 +18,7 @@ const ACROSS = [-1, 0, 1] as const
 
 /**
  * What hangs from the belt before the hips is turned out by a thigh that comes up under it (a knee on the floor, a squat), as a pouch rides on the leg of a man who kneels: about the belt, no further
- * than the thigh asks for. Lying on the belly it is slid round to the hips' sides, off the floor. The sockets turn, so what is on them and the hand that goes there go along.
+ * than the thigh asks for. Lying on the belly it is slid round to the hips' sides, off the floor, and what is on the vest to the ribs' sides. The sockets turn, so what is on them and the hand that goes there go along.
  */
 export const createGearGivesWay = (THREE: typeof THREE_NS, skeleton: pure.Skeleton, sockets: CarrySockets): ((posed: pure.PosedSkeleton) => void) => {
   const at = (id: string): number => skeleton.index.get(id)!
@@ -30,6 +30,7 @@ export const createGearGivesWay = (THREE: typeof THREE_NS, skeleton: pure.Skelet
   const pieces = beltGearOf(sockets).map(({ socket, half, down: length, lain }) => ({
     socket, half, length, lain, stood: { position: socket.position.clone(), quaternion: socket.quaternion.clone() }, rest: socket.quaternion.clone(), turned: 0,
   }))
+  const onVest = chestGearOf(sockets).map(({ socket, lain }) => ({ socket, lain, stood: { position: socket.position.clone(), quaternion: socket.quaternion.clone() } }))
   let slid = 0
   const { proximal, mid } = skeleton.measures.sections.thigh
   const [thick, thin] = [proximal.depth / 2, mid.depth / 2]
@@ -51,6 +52,10 @@ export const createGearGivesWay = (THREE: typeof THREE_NS, skeleton: pure.Skelet
     const faced = Math.min(1, Math.max(0, (down.set(0, -1, 0).applyQuaternion(pelvisTurn).z - FACE_DOWN.from) / (FACE_DOWN.full - FACE_DOWN.from)))
     const isSliding = faced !== slid
     slid = faced
+    if (isSliding) for (const { socket, stood, lain } of onVest) {
+      socket.position.lerpVectors(stood.position, lain.position, faced)
+      socket.quaternion.slerpQuaternions(stood.quaternion, lain.quaternion, faced)
+    }
     for (const piece of pieces) {
       if (isSliding) {
         piece.socket.position.lerpVectors(piece.stood.position, piece.lain.position, faced)

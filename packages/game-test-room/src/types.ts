@@ -810,7 +810,7 @@ export interface TestRoom {
   readonly playerKnockout: { readonly blackout: number; readonly down: boolean } | null
   /**
    * A module's body shoved the player and the player keeps its feet (a stumble): the player is carried `distance` metres along `away` over `seconds` (eased, stopped by what is in the way), the
-   * view snaps back and sways (`strength` 0 to 1: `SHOVE_JOLT`; in the first person only unless `view` is `always`), and the controller does not walk meanwhile. A shove that fells the player is `knockOutPlayer` (without `blackout`).
+   * view snaps back and sways (`strength` 0 to 1: `SHOVE_JOLT`, 0 leaves the view alone: a step of the body's own; in the first person only unless `view` is `always`), and the controller does not walk meanwhile. A shove that fells the player is `knockOutPlayer` (without `blackout`).
    */
   shovePlayer(shove: RoomPlayerShove): void
   /** The shoves of modules the player took (`shovePlayer`): how many, and the one carrying the player now (seconds into it of its length) or null. */

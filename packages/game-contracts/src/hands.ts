@@ -101,6 +101,11 @@ export interface HoldFrame extends HandPose {
   readonly chest?: HandPose
   /** Where this arm delivers the palm in a blow, about its shoulder in `chest`'s frame (`ArmShell`): in the first person, the body's and the view's arms' together. Absent, a body that does not say. */
   readonly shell?: ArmShell
+  /**
+   * Writes where the hand would be with that arm at `angles`, the rest of the body as it is now (the shoulder's flexion, abduction and turn, the elbow, the forearm, the wrist's flexion and
+   * deviation, degrees): for a way the arm makes, which the tool goes along with. Absent, a body that does not say.
+   */
+  readonly handAt?: (angles: ArrayLike<number>, position: [number, number, number], quaternion: [number, number, number, number]) => void
   /** The head and the trunk a blow's tool keeps out of, in `chest`'s frame (`BodyClearance`). Absent, a body that does not say. */
   readonly clearance?: BodyClearance
 }

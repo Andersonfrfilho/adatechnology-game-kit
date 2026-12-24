@@ -139,6 +139,28 @@ const cutLine = (THREE: Three, line: readonly THREE_NS.Vector2[], x: number, way
 }
 const cutAt = (THREE: Three, line: readonly THREE_NS.Vector2[], x: number, way: 1 | -1): THREE_NS.Vector2[] => cutLine(THREE, line, x, way, true)
 
+/** The box round what is drawn of a gun past `value` of an axis (`way` 1 above it, -1 under), in its frame; of a piece that begins before it, from where it crosses. */
+const drawnPast = (THREE: Three, root: THREE_NS.Object3D, axis: 'x' | 'y', value: number, way: 1 | -1): THREE_NS.Box3 => {
+  const box = new THREE.Box3(), into = new THREE.Matrix4(), corners = [0, 1, 2].map(() => new THREE.Vector3()), cross = new THREE.Vector3()
+  root.updateWorldMatrix(true, true)
+  root.traverse((object) => {
+    const { geometry } = object as THREE_NS.Mesh
+    const at = geometry?.getAttribute('position')
+    if (!at) return
+    into.copy(root.matrixWorld).invert().multiply(object.matrixWorld)
+    const count = geometry.index?.count ?? at.count
+    for (let i = 0; i < count; i += 3) {
+      corners.forEach((corner, k) => corner.fromBufferAttribute(at, geometry.index?.getX(i + k) ?? i + k).applyMatrix4(into))
+      corners.forEach((corner, k) => {
+        const next = corners[(k + 1) % 3]!
+        if ((corner[axis] - value) * way >= 0) box.expandByPoint(corner)
+        if ((corner[axis] - value) * (next[axis] - value) < 0) box.expandByPoint(cross.lerpVectors(corner, next, (value - corner[axis]) / (next[axis] - corner[axis])))
+      })
+    }
+  })
+  return box
+}
+
 /** The holster of a handgun for a body's right side (`side` 'L' its mirror image). Undefined for a weapon with neither a slide nor a cylinder. */
 export const buildPistolHolster = (THREE: Three, weapon: string, side: 'R' | 'L' = 'R', place: HolsterPlace = 'waist'): PistolHolster | undefined => {
   const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
@@ -151,11 +173,13 @@ export const buildPistolHolster = (THREE: Three, weapon: string, side: 'R' | 'L'
   const trigger = boundsIn(THREE, model.root, triggerPart)
   const { wall, room, bare, behindTrigger, cut } = SHELL
   // the outline of what goes in, in the gun's frame: the slide and the dust cover, and the guard under them, open at the rear
-  const guardFront = trigger.max.x + 0.024
   const guardLow = trigger.min.y - 0.012
+  // both as they are drawn, a rail lower on one than on another and a guard longer: at one measure for all, the rail of a P320 and the guard of a Glock came out through the leather
+  const ahead = drawnPast(THREE, model.root, 'x', trigger.max.x + 0.04, 1)
+  const guardFront = Math.max(trigger.max.x + 0.024, drawnPast(THREE, model.root, 'y', ahead.min.y - 0.003, -1).max.x + room)
   const rear = slide.min.x + bare
   const low = trigger.min.x - behindTrigger
-  const slim = Math.max(slide.max.z, -slide.min.z) + room
+  const slim = Math.max(slide.max.z, -slide.min.z, ahead.max.z, -ahead.min.z) + room
   /** The shell bulges over the drum of a revolver as far as `to`, `half` on each side. */
   const bulge = drumRoom ? { to: drumRoom.max.x + room + 0.002, half: Math.max(drumRoom.max.z, -drumRoom.min.z) + room } : null
   /** The shell's measures round the gun with what is on it. */
@@ -164,7 +188,7 @@ export const buildPistolHolster = (THREE: Three, weapon: string, side: 'R' | 'L'
     const front = Math.max(whole.max.x + room + 0.002, light ? light.room.max.x + room : 0)
     // for a suppressor the mouth is cut nearly to the end: the gun is that much longer to draw
     const mouth = Math.max(rear + cut, sight ? sight.room.max.x + 0.004 : 0, can ? front - ENDS : 0)
-    const deep = Math.min(slide.min.y - 0.02, light ? light.room.min.y - room : 0, can ? can.room.min.y - room : 0)
+    const deep = Math.min(slide.min.y - 0.02, ahead.min.y - room, light ? light.room.min.y - room : 0, can ? can.room.min.y - room : 0)
     return {
       half: Math.max(slim, ...on.filter(({ mount }) => mount !== 'rail_top').map(({ room: takes }) => Math.max(takes.max.z, -takes.min.z) + room)),
       cover: deep,
@@ -199,12 +223,12 @@ export const buildPistolHolster = (THREE: Three, weapon: string, side: 'R' | 'L'
     for (const geometry of made) geometry.dispose()
     const fits = shellFor(on)
     const { half, cover, top, front: end, mouth, open, stepped } = fits
-    const lowest = Math.min(cover, guardLow), ahead = stepped ? cover : lowest
+    const lowest = Math.min(cover, guardLow), front = stepped ? cover : lowest
     clear = fits.clear
     const outline = (off: number): THREE_NS.Vector2[] => [
       new THREE.Vector2(mouth, top + off),
       new THREE.Vector2(end + (open ? 0 : off), top + off),
-      new THREE.Vector2(end + (open ? 0 : off), ahead - off),
+      new THREE.Vector2(end + (open ? 0 : off), front - off),
       ...(stepped ? [new THREE.Vector2(guardFront + off + 0.012, cover - off), new THREE.Vector2(guardFront + off, guardLow - off)] : []),
       new THREE.Vector2(Math.max(rear, low), lowest - off),
     ]

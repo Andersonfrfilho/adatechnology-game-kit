@@ -27,6 +27,7 @@ import { CHEST_PROFILES, PROFILES_BY_SEX, profileForBody } from './chest-profile
 import type { ChestProfile } from './chest-profiles'
 import { lowerTrunk, midlineHeldAt } from './pelvis'
 import { createBlinker } from './blink'
+import { createBodyShadow } from './body-shadow'
 import { createMannequinShot } from './shot-ray'
 import type { MannequinShot } from './shot-ray'
 import { createMannequinFractures } from './fractures'
@@ -53,6 +54,8 @@ export type MannequinOptions = {
   readonly chestVolume?: number
   readonly chestMotion?: number
   readonly layers?: Partial<ReadingLayers>
+  /** The body throws a shadow (`body-shadow.ts`: one draw of the shadow map). Off by default: a sheet of the catalogue, or a crowd with its own, has no use for it. */
+  readonly shadow?: boolean
   /** Points kept by each hand and foot trail (default 90). */
   readonly trailLength?: number
   /**
@@ -2516,6 +2519,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const holes = createBulletHoles(THREE, shot.restPieces)
   fractures = createMannequinFractures(THREE, root, nodes)
   const organs = createMannequinOrgans(THREE, skeleton, root, nodes)
+  const shadow = options.shadow ? createBodyShadow(THREE, skeleton, nodes) : null
+  if (shadow) root.add(shadow.mesh)
   // found by the warm-up of any host that draws the body: the bullet holes' programs are linked at load, not at the first shot
   root.userData[WARM_UP_PROBES_KEY] = () => {
     const probes = holes.warmUpProbes()
@@ -2576,6 +2581,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       }
       anatomy.follow(posed, inhale)
       layers.update(posed)
+      shadow?.follow()
     },
     setEyelids,
     setHair,

@@ -39,6 +39,10 @@ const CROSSING_EASE = 0.4
 /** Steps of a crossing a second, and the most of them in one solve (a frame of 1/24 s). */
 const CROSSING_RATE = 240
 const CROSSING_MOST_STEPS = 10
+/** A crossing that only turns the hand goes a step a solve for this many solves, then another more for each as many: a small one is over by then, a long one may not keep the hand waiting. */
+const CALM_FOR = 4
+/** What a slow start of a crossing may turn the hand from where the arm's goal has it, radians. */
+const TURNED_IN_CROSSING = 0.045
 const MAX_ITERATIONS = 40
 /** A descent that gains less than this (metres plus weighted radians) over `STALL_STEPS` steps has met a limit: it stops. */
 const STALL_GAIN = 1e-5
@@ -83,6 +87,11 @@ export type ArmIk = {
   elbowHeight: number | null
   /** Where the elbow is to be (the skeleton's frame, metres), as near as the hand leaves it free: a thing worn on the forearm. It goes before `elbowHeight` and before the natural posture; null: none. */
   elbowAt: readonly [number, number, number] | null
+  /**
+   * The angles the arm is led by, degrees (the order of the arm's slots: shoulder flexion, abduction and turn, elbow, forearm, wrist flexion and deviation), and by how much, 0..1: a solve starts that
+   * much nearer to them than to the last one. A hand has more than one arm behind it, and on a way that ends in one of them the other is a dead end. Null: none.
+   */
+  led: { readonly angles: ArrayLike<number>; readonly share: number } | null
   /** Solves the arm of `pose` for the wrist joint at `position` with `quaternion` (x, y, z, w) in the skeleton's frame, writing the seven angles into `pose`. `freeAxis` (in the wrist's own frame): the turn about it counts for next to nothing, `angleError` is then the rest of the turn (a hand closed on a round haft may roll about it). Returns the shared `reach` it filled. */
   solve(pose: Float64Array, position: Float64Array, quaternion: Float64Array, freeAxis?: readonly [number, number, number], /** The time since the last solve: how far a crossing goes in this one. Absent: a step of it. */ seconds?: number): ArmReach
   /** Forgets the last solution: the next solve starts from the angles of the pose it is given. */
@@ -169,12 +178,18 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   const anchor = new Float64Array(N)
   /** The angles given out by the last solve: `theta` but while the arm crosses to another posture. */
   const shown = new Float64Array(N)
+  /** The same with the hand brought back to its place while the arm crosses. */
+  const given = new Float64Array(N)
   const previous = new Float64Array(N)
   /** How far each angle given out moved in the last solve. */
   const speed = new Float64Array(N)
   /** How far each angle went in the whole of it. */
   const moved = new Float64Array(N)
   let crossing = false
+  /** The crossing only turns a hand that is on its place: it is in no haste (`CALM_FOR`). */
+  let calm = false
+  /** Solves the crossing has gone on for. */
+  let crossed = 0
   const delta = new Float64Array(M)
   const reach: ArmReach = { positionError: 0, angleError: 0, iterations: 0 }
   const seedEvery = steady ? SEED_EVERY_STEADY : SEED_EVERY
@@ -217,6 +232,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   const lift = new Float64Array(N)
   let elbowHeight: number | null = null
   let elbowAt: readonly [number, number, number] | null = null
+  let led: ArmIk['led'] = null
   /** The way the elbow is to go, unit. */
   const elbowWay = new Float64Array(3)
   const crash = new Float64Array(2)
@@ -325,6 +341,13 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   }
   /** The error with the hand's place before its turn, as a descent round the ends weighs it. */
   const placeFirst = (): number => Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) + (Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight) * YIELDING_TURN_WEIGHT + crash[0]!
+  /** The turn the arm's goal leaves the hand off by, as `error` has it. */
+  const goalTurn = new Float64Array(3)
+  /** How far the hand is turned from where the arm's goal has it, radians. */
+  const turnedFromGoal = (): number => {
+    const x = error[3]! - goalTurn[0]!, y = error[4]! - goalTurn[1]!, z = error[5]! - goalTurn[2]!
+    return Math.sqrt(x * x + y * y + z * z) / turnWeight
+  }
   const changeCost = (): number => {
     if (!warm || !steady) return 0
     let sum = 0
@@ -501,6 +524,12 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
 
   return {
     side,
+    get led() {
+      return led
+    },
+    set led(by) {
+      led = by
+    },
     get elbowAt() {
       return elbowAt
     },
@@ -537,6 +566,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
         axis[2] = freeAxis[2] + qw * tz + qx * ty - qy * tx
       }
       if (!warm) for (let k = 0; k < N; k++) theta[k] = pose[slots[k]!]!
+      if (led) for (let k = 0; k < N; k++) theta[k] = theta[k]! + (led.angles[k]! - theta[k]!) * led.share
       previous.set(theta)
       for (let k = 0; k < N; k++) anchor[k] = theta[k]! + TRACKING_LEAN * (rest[k]! - theta[k]!)
       let iterations = descend(round)
@@ -589,7 +619,10 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
           }
           if (reached()) break
         }
-        for (let k = 0; k < N; k++) if (warm && steady && Math.abs(best[k]! - previous[k]!) > CROSSING_STEP) crossing = true
+        for (let k = 0; k < N; k++) if (warm && steady && Math.abs(best[k]! - previous[k]!) > CROSSING_STEP) {
+          crossing = true
+          calm = false
+        }
         theta.set(best)
         measure(theta, base)
         across = !across
@@ -603,7 +636,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
         iterations += descend(obstacles.length > 0)
         measureDistance()
         if (measured[0]! < nearest) {
-          for (let k = 0; k < N; k++) if (Math.abs(theta[k]! - previous[k]!) > CROSSING_STEP) crossing = true
+          for (let k = 0; k < N; k++) if (Math.abs(theta[k]! - previous[k]!) > CROSSING_STEP) crossing = calm = true
           round = obstacles.length > 0
         } else {
           theta.set(best)
@@ -612,24 +645,49 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
       }
       if (cold) first.set(theta)
       // as many of the crossing's own steps as fit in the time that went by: in a slow frame the arm goes as far as it does in the quick ones, or it falls behind what it holds
-      const steps = seconds === undefined ? 1 : Math.max(1, Math.min(CROSSING_MOST_STEPS, Math.round(seconds * CROSSING_RATE)))
+      const inTime = seconds === undefined ? 1 : Math.max(1, Math.min(CROSSING_MOST_STEPS, Math.round(seconds * CROSSING_RATE)))
+      // it starts off with one of them and gathers way: all at once the elbow leapt 3 cm in the first frame
+      crossed = crossing && steady ? crossed + 1 : 0
+      const steps = crossed === 0 ? inTime : Math.min(inTime, calm ? 1 + Math.floor(crossed / CALM_FOR) : crossed)
       if (crossing || (round && !cold && steady)) {
-        for (let pass = 0; pass < steps; pass++) {
-          crossing = false
-          for (let k = 0; k < N; k++) {
-            const way = theta[k]! - shown[k]!
-            const most = CROSSING_STEP + Math.min(Math.abs(speed[k]!), CROSSING_EASE * Math.abs(way))
-            if (Math.abs(way) > most) crossing = true
-            speed[k] = Math.max(-most, Math.min(most, way))
-            shown[k] = shown[k]! + speed[k]!
+        measure(theta, base)
+        for (let k = 0; k < 3; k++) goalTurn[k] = error[3 + k]!
+        let pass = 0
+        for (let most = steps; ; most++) {
+          for (; pass < most; pass++) {
+            crossing = false
+            for (let k = 0; k < N; k++) {
+              const way = theta[k]! - shown[k]!
+              const most = CROSSING_STEP + Math.min(Math.abs(speed[k]!), CROSSING_EASE * Math.abs(way))
+              if (Math.abs(way) > most) crossing = true
+              speed[k] = Math.max(-most, Math.min(most, way))
+              shown[k] = shown[k]! + speed[k]!
+            }
+            if (!crossing) break
           }
+          measure(shown, base)
+          given.set(shown)
           if (!crossing) break
+          // between two postures of the arm the hand is off its place: the arm is brought to it from there
+          measureDistance()
+          const off = measured[0]!
+          best.set(theta)
+          theta.set(shown)
+          anchor.set(shown)
+          iterations += descend()
+          measureDistance()
+          if (measured[0]! < off) given.set(theta)
+          else measure(shown, base)
+          theta.set(best)
+          // a hand that falls behind its place, or is on it but turned (its fingers go through what it holds), has no time for the slow start
+          if (Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) > seedAbove) calm = false
+          if (pass >= inTime || turnedFromGoal() < TURNED_IN_CROSSING) break
         }
-        measure(shown, base)
       } else {
         measure(theta, base)
         for (let k = 0; k < N; k++) speed[k] = cold ? 0 : (theta[k]! - shown[k]!) / steps
         shown.set(theta)
+        given.set(theta)
       }
       warm = true
       reach.positionError = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!)
@@ -637,7 +695,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
       reach.iterations = iterations
       for (let k = 0; k < N; k++) {
         moved[k] = cold ? 0 : theta[k]! - previous[k]!
-        pose[slots[k]!] = shown[k]!
+        pose[slots[k]!] = given[k]!
       }
       return reach
     },

@@ -682,9 +682,10 @@ export interface ModuleHost {
    * Puts an item of the host's catalogue (from any loaded module, by its id) in the world as part of the scenery: it stays through the clears and the openings of areas, and shots, blows, blasts
    * and fire hit it like any item (a module's lamp rig standing on a real car of the fleet). Scenarios that start from a seeded world run without it, and it comes back after them. `rotationY` turns it about the vertical axis. Returns null while no loaded module has the item; `remove`
    * takes it away. A host without a catalogue leaves it out.
-   * `carried`: the module holds it on the player's body (a shield) and moves its `root`: it has no weight of its own, never stops the player or what the player fires, and stops all else.
+   * `carried`: the module holds it on the player's body (a shield) and moves its `root` before the physics steps (the `input` phase): it has no weight of its own, never stops the player or what the player fires, and stops all else. `other`: on another body's, where it stops what the player fires as well.
+   * `letGo`: no hand holds it any more, and it falls like any item.
    */
-  addObject?(itemId: string, place: { readonly position: Vec3; readonly rotationY?: number; readonly carried?: boolean }): { readonly objectId: string; readonly root: unknown; remove(): void } | null
+  addObject?(itemId: string, place: { readonly position: Vec3; readonly rotationY?: number; readonly carried?: boolean | 'other' }): { readonly objectId: string; readonly root: unknown; letGo?(): void; remove(): void } | null
   /**
    * Lends the host the place of the hands for the tool in the module's hands (a weapon's grip and handguard): the host that draws the player's arms reads `source` every frame, after the
    * frame hooks have run, and puts the hands there. Pass null (or call the returned function) to let go. A host without arms leaves it out. `seat` is told where the hands ended
@@ -721,6 +722,8 @@ export interface ModuleHost {
   setShoulderAim?(share: number): void
   /** Asked as a reload of `weapon` begins: whether it is filled all at once (a revolver with its speed loader) even where it can be loaded round by round. Null: as the rule has it. */
   setFullReload?(asks: ((weapon: string) => boolean) | null): void
+  /** Asked as a reload or the putting on of an accessory begins: how many times slower than the weapon's own it goes (a body lying on its belly). Null: as the rule has it. */
+  setBeltPace?(asks: (() => number) | null): void
   /**
    * Where the player's body holds a tool now (world space), in every view (the weapon is the body's own): `position` is the pocket of the right shoulder a stock rests on, `quaternion` turns
    * to the aim (-z the aim, x right, y up, as a camera). A module draws the tool there at its real size. Null for a host with no body (the module puts the same pocket under the camera's eye);

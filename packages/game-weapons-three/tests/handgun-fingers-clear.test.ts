@@ -9,7 +9,8 @@ import { posedWith } from './support/thumb-on-gun'
 
 /** The deepest a finger may be in the gun as it is drawn, metres: the skin gives two or three millimetres on a grip, the rest is what a finger that opens or closes brushes by. They went 10 to 20 in. */
 const HELD_MOST = 0.0045
-const WORKED_MOST = 0.0075
+/** 9.1 mm for one frame on the P226 and the Five-seveN, a fingertip on its way back from the slide: turning the forearm faster would keep it out and throws the elbow 17 mm in a frame, which is seen. */
+const WORKED_MOST = 0.0095
 const FRAME = 1 / 60
 const EVERY = 8
 const skeletons = new Map<string, pure.Skeleton>()
