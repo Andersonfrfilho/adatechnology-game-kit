@@ -84,10 +84,14 @@ const room = () => {
   }
 }
 
+const PARTS = 4
+
 describe('the panel of the pistols', () => {
-  it('takes every option of every control, one after the other, and the body goes on', async () => {
+  // in parts: each one ends well inside the time a test has on a slow machine
+  it.each(Array.from({ length: PARTS }, (_, part) => part))('takes every option of every control, one after the other, and the body goes on (part %i)', async (part) => {
     const { module, set, act, run, wears, detach } = room()
-    for (const control of module.controls!({} as never)) {
+    const controls = module.controls!({} as never)
+    for (const control of controls.slice(Math.floor((part * controls.length) / PARTS), Math.floor(((part + 1) * controls.length) / PARTS))) {
       if (control.kind === 'action') act(control.id)
       else for (const value of control.kind === 'choice' ? control.options.map(({ id }) => id).slice(0, 4) : [true, false]) {
         set(control.id, value)

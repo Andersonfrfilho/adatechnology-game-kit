@@ -74,11 +74,11 @@ describe('the weapon picker of the room', () => {
     const { container, room } = open()
     room.toggleToolMenu(true)
     const search = menuOf(container).querySelector('.tr-search') as HTMLInputElement
-    search.value = 'taurus'
+    search.value = 'glock'
     search.dispatchEvent(new Event('input'))
     const found = toolButtons(container).map((button) => button.dataset.tool)
     expect(found.length).toBeGreaterThan(1)
-    expect(found.every((id) => room.arsenal.weapons.get(id ?? '')?.maker?.toLowerCase().includes('taurus') || (id ?? '').includes('taurus'))).toBe(true)
+    expect(found.every((id) => room.arsenal.weapons.get(id ?? '')?.maker?.toLowerCase().includes('glock') || (id ?? '').includes('glock'))).toBe(true)
     room.dispose()
   })
 

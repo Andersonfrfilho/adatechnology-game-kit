@@ -97,7 +97,7 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] F4 room.ts diminuiu (5449 na main, 5445 aqui)
 - [x] F6 (achado 23/12) O boneco não projeta sombra no chão, só o cinto e as armas: ajoelhado ou deitado parece flutuar. Ligar junto do desempenho (cada boneco tem ~57 peças)
 - [x] L3 Colete, cintas e bandoleira colocados em primeira pessoa saíam sem medida (o colete da mulher ficava dentro do tórax); teste em `carry-wear.test.ts`
-- [ ] F5 PR só quando tudo pronto
+- [x] F5 PR aberto (#1020), base feat/batalha-integrada; o vermelho que resta no CI vem da base
 
 ## G. Decisão do dono
 - [x] G1 Patrulha da PM sem Taurus por enquanto (dono, 24/12): Glock, ou a outra pistola usada pela polícia (confirmar qual) — Glock 17 no lugar da PT100
@@ -115,5 +115,5 @@ Carregamento até tudo pronto; sangue e reação no chão; arma vazia só recarr
 - [x] G3 (dono, 24/12) Fuzil Taurus T4 e T4 civil desativados; Colt M4A1 na escolta tática e no policial rodoviário
 - [x] M1 Segunda pistola como defesa no agarrão: sai do coldre com Shift+J, atira e ele solta (print e sala)
 - [x] M2 Canhoto com frigideira e machete: o defeito era do "golpe na mira", retirado pelo dono em 22/12; two-hand-seat, melee-hold e one-hand-working passam. Fora da frente: na sala das pistolas as armas brancas ainda flutuam no manequim novo
-- [x] M3 O escudo é montado num quadro antes de vestir, como as pistolas
+- [~] M3 Quadro longo ao pôr o escudo ou vestir o par: atenuado. Escudo montado antes e braço que segue de onde estava: 77 → 59 ms no escudo, 57 → 48 ms no par, escudo posto de novo abaixo de 40 ms. Segue sendo um quadro perdido (abaixo de 30 fps naquele quadro)
 - [x] M4 Travas das Taurus conferidas: PT92/100 (Shooting Illustrated), G2C (manual), 82 (Wikipedia)
