@@ -39,7 +39,7 @@ const lay = async (posture: keyof typeof POSTURES) => {
     const plan = fallOf(skeleton, posture === 'prone' ? { ...request, direction: [0, 1] } : request, seed, 'complete')
     return plan && { ...plan, lie: 1e6 }
   })
-  const bench = await openPunchBench()
+  const bench = await openPunchBench({ perTest: true })
   const { play, room, frames, rested, standAt, placeOf, punch } = bench
   expect(play.cast(ID, 'untrained')).toBe(true)
   rested(ID)

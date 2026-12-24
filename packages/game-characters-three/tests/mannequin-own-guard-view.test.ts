@@ -33,7 +33,7 @@ type Bench = Awaited<ReturnType<typeof openPunchBench>>
 const cm = (m: number): string => `${(m * 100).toFixed(1)} cm`
 
 const open = async (): Promise<Bench> => {
-  const bench = await openPunchBench()
+  const bench = await openPunchBench({ perTest: true })
   expect(bench.play.bodyId).toBe('average_m')
   bench.room.setCameraMode('first')
   const camera = bench.room.camera

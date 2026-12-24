@@ -8,16 +8,17 @@ import { expect } from 'vitest'
 import type { MannequinAvatar } from '../../src/test-area/mannequin-avatar'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../../src/testing'
 import { CHILD_PRESET } from './mannequin-row'
-import { suiteRoomPhysics } from '../support/room-physics'
+import { roomPhysics, suiteRoomPhysics } from '../support/room-physics'
 
 /** The bench of the player's punches: the play mode of the test room, a body to stand at, and a punch run to its contact. */
 
 export type Vec = readonly [number, number, number]
 
-export const openPunchBench = async () => {
+/** `perTest`: a bench opened inside a test, whose physics world is freed when that test ends (a file that opens one a case runs the engine out of memory else); left out, it lasts to the end of the file. */
+export const openPunchBench = async ({ perTest = false }: { readonly perTest?: boolean } = {}) => {
   const dom = document.createElement('canvas')
   const renderer = { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
-  const room = createTestRoom({ physics: suiteRoomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer, ui: false })
+  const room = createTestRoom({ physics: perTest ? roomPhysics() : suiteRoomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer, ui: false })
   let before: RoomAvatar | null = null
   const module = createMannequinTestModule({
     aimReadout: true,

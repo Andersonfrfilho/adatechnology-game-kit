@@ -26,7 +26,7 @@ const knockedDown = async (temperament: 'untrained' | 'fighter' = 'untrained') =
     const plan = fallOf(skeleton, request, seed, 'complete')
     return plan && { ...plan, lie: 0.5 }
   })
-  const bench = await openPunchBench()
+  const bench = await openPunchBench({ perTest: true })
   const { play, room, frames, rested, standAt, placeOf, punch } = bench
   expect(play.cast(ID, temperament)).toBe(true)
   rested(ID)
@@ -108,7 +108,7 @@ describe('a body of the pair struck by the player', () => {
       const at = ran.push(0) - 1
       return { ...carry, lay: (pose, dt) => ((ran[at] = ran[at]! + dt), carry.lay(pose, dt)) }
     })
-    const bench = await openPunchBench()
+    const bench = await openPunchBench({ perTest: true })
     const { play, room, frames } = bench
     frames(600, () => play.pair !== null && play.pair.entry >= 1)
     const [body] = play.pair!.bodies
