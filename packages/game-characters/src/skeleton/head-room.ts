@@ -1,13 +1,13 @@
 import { BLOW_REACTION_RULES, createPlant } from './blow-reaction'
 import { bodyShellOf } from './interaction/shell'
-import { createPosedSkeleton, poseSkeleton } from './skeleton'
+import { createPosedSkeleton, poseSkeleton, poseSlot } from './skeleton'
 import type { ClearanceBody } from './strike-close'
 import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /**
  * Room for the head of a body that folds over a blow with who struck it right ahead (owner, 2026-12-23: "ninguém atravessa ninguém, nada aparece cortado"). Half a metre from its attacker, a body hit in
  * the belly carried its head some 9 cm forward in the first tenth of a second, before its hips went back, and the attacker leans in by its own punch: the head went through the attacker's face and its
- * camera. Here the hips give way sooner by what the head lacks, the feet where they stand: the fold is all there, behind its place instead of ahead of it.
+ * camera. Here the hips give way sooner by what the head lacks, the feet where they stand: the fold is all there, behind its place instead of ahead of it; only what the hips cannot give comes off the fold itself.
  */
 export const HEAD_ROOM = Object.freeze({
   /** The gap from the attacker's eye to the head, and between the two heads: kept over `least`, and the hips begin to give at `from` (metres). A camera's near plane is at 5 cm. */
@@ -19,6 +19,8 @@ export const HEAD_ROOM = Object.freeze({
   hair: 0.02,
   /** The most the hips go back by it, metres: farther, the body would not stand on its feet. */
   most: 0.19,
+  /** What the hips do not give, late or at their most (a body in its guard folding over the hips it was hit at), the trunk folds less by: this much of the head's way at the most (metres), at `speed` (metres a second). */
+  unbend: { most: 0.12, speed: 3 },
   /**
    * The fastest the hips go, metres a second: `back` folding over a blow, from the frame after the contact on (the skin stays under the fist that touches it), `near` before one and `settle` back from it (the fist on
    * its way follows the skin, read every frame: faster, it touched some millimetres off it), `home` with nobody there.
@@ -94,6 +96,13 @@ export const createHeadRoom = (skeleton: Skeleton): HeadRoom => {
   const mine = headOf(skeleton)
   let theirs: { readonly skeleton: Skeleton; readonly head: Head; readonly eyes: readonly [number, number] } | null = null
   let gone = 0
+  /** How much of the head's way the trunk folds less by now, metres; the joints that do, and how high the head is over them. */
+  let unbent = 0
+  const bends = (['lumbar', 'thoracic'] as const).map((id) => {
+    const joint = skeleton.index.get(id)!
+    const slot = poseSlot(skeleton, id, 'flexion')
+    return { slot, low: skeleton.min[joint * 3 + slot - skeleton.slot[joint]!]!, under: skeleton.reference[mine.joint * 3 + 1]! - skeleton.reference[joint * 3 + 1]! }
+  })
   let taking = false
   /** The way back, in this body's frame: the last one while nobody is there. */
   const back: [number, number] = [0, 0]
@@ -150,7 +159,7 @@ export const createHeadRoom = (skeleton: Skeleton): HeadRoom => {
     let needed = 0
     for (let round = 0; round < 4; round++) {
       const lack = Math.max(lackOf(eye, needed, ranges.eye, false), lackOf(theirHead, needed, ranges.heads, true))
-      needed = Math.max(0, Math.min(HEAD_ROOM.most, needed + lack))
+      needed = Math.max(0, Math.min(HEAD_ROOM.most + HEAD_ROOM.unbend.most, needed + lack))
     }
     return needed
   }
@@ -163,14 +172,19 @@ export const createHeadRoom = (skeleton: Skeleton): HeadRoom => {
         const needed = other ? neededOf(pose, place, other, wanted ? HEAD_ROOM : HEAD_ROOM.near) : 0
         const give = wanted ? speed.back : speed.near
         const take = wanted ? speed.back : other ? speed.settle : speed.home
-        gone = Math.max(gone - take * dt, Math.min(gone + give * dt, needed))
+        gone = Math.max(gone - take * dt, Math.min(gone + give * dt, needed, HEAD_ROOM.most))
+        const { most, speed: rate } = HEAD_ROOM.unbend
+        const short = wanted ? Math.min(most, needed - gone) : 0
+        unbent = Math.max(0, unbent - rate * dt, Math.min(unbent + rate * dt, short))
       }
+      for (const { slot, low, under } of bends) pose[slot] = Math.max(Math.min(low, pose[slot]!), pose[slot]! - ((unbent / bends.length / under) * 180) / Math.PI)
       if (gone < 1e-5) return (gone = 0)
       plant.move(pose, back[0] * gone, back[1] * gone, gone * BLOW_REACTION_RULES.drop)
       return gone
     },
     reset() {
       gone = 0
+      unbent = 0
       taking = false
     },
   }

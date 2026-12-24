@@ -80,15 +80,20 @@ describe('a punch from half a metre at a body in its guard', () => {
   it.each(PUNCHES)('%s, %s: its head is off the eye on the way in and at the contact, and the fist is on the skin', (id, strike) => {
     const wrong: (string | null)[] = []
     for (const region of ['stomach', 'pelvis'] as const) for (const stand of STAND_NAMES) {
-      // the hips of a body already folded: the known limit below
+      // the hips of a body already folded: the cases below
       if (region === 'pelvis' && stand === 'folded') continue
       wrong.push(punchInGuard({ id, strike, region, stand }))
     }
     expect(wrong.filter(Boolean)).toEqual([])
   }, 600000)
 
-  // the player bends down to the hips of a body already folded over it, whose head comes down on it with the second blow (the hips are at the most they give). Measured: the heads 3.9 to 5.7 cm into one another, 3.9 to 6.8 cm from the eye after the contact (6 asked)
-  it.fails.each(PUNCHES)('KNOWN LIMIT %s, %s at the hips of a body already folded: its head comes to the eye of the player bent down', (id, strike) => {
+  it('elder_m, uppercut at the hips of a body already folded: its head is off the eye and out of the player\'s', () => {
+    expect(punchInGuard({ id: 'elder_m', strike: 'uppercut', region: 'pelvis', stand: 'folded' })).toBeNull()
+  }, 600000)
+
+  // the player bends down to the hips of a body already folded over it, whose head comes down on it with the second blow. The trunk folds less where the hips are at their most (`HEAD_ROOM.unbend`): the head
+  // is 9 cm and more from the eye, and what is left is the frame of the contact, when nothing moves under the fist. Measured: the heads 0.1 to 0.4 cm into one another (0 asked; 3.9 to 6.2 cm before)
+  it.fails.each(PUNCHES.filter(([id, strike]) => id !== 'elder_m' || strike !== 'uppercut'))('KNOWN LIMIT %s, %s at the hips of a body already folded: its head touches that of the player bent down', (id, strike) => {
     expect(punchInGuard({ id, strike, region: 'pelvis', stand: 'folded' })).toBeNull()
   }, 600000)
 })
