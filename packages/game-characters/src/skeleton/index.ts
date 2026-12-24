@@ -43,7 +43,7 @@ export { ALL_KICK_KINDS, GROUND_KICK_KINDS, KICK_CLIPS, KICK_KINDS, KICK_MEASURE
 export type { KickKind, KickLimb } from './kicks'
 export { GROUND_KICK, GROUND_KICK_REACTION, GROUND_KICK_REGIONS, groundKickAimOf, groundKickKindOf, groundKickPointsOf, groundKickReactionWeightOf, groundKickRegionOf, layGroundKickReaction, liesProne } from './ground-kick'
 export type { GroundBlowRegion, GroundKickRegion } from './ground-kick'
-export { GROUND_PUNCH, GROUND_PUNCH_REGIONS, createGroundPunchAim } from './ground-punch'
+export { GROUND_PUNCH, GROUND_PUNCH_REGIONS, createGroundPunchAim, isRaised } from './ground-punch'
 export type { GroundPunchLine, GroundPunchRegions } from './ground-punch'
 export { FALL_AGAIN, fallAgainOf, fallAgainBy, hipsShareOf, turnedInClipOf } from './fall-again'
 export type { FallAgain } from './fall-again'

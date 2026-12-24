@@ -822,10 +822,12 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
         const body = others[k]!
         const dx = place.x - body.x
         const dz = place.z - body.z
-        if (Math.hypot(dx, dz) > reach) continue
-        const n = near.length
         const c = Math.cos(body.yaw)
         const s = Math.sin(body.yaw)
+        // by its pelvis: a body down, or getting up, is drawn a step or more from the place it stood in
+        const hips = body.skeleton.index.get('pelvis')! * 3
+        if (Math.hypot(dx * c - dz * s - body.posed.position[hips]!, dx * s + dz * c - body.posed.position[hips + 2]!) > reach) continue
+        const n = near.length
         turn[n * 5] = Math.cos(place.yaw - body.yaw)
         turn[n * 5 + 1] = Math.sin(place.yaw - body.yaw)
         turn[n * 5 + 2] = dx * c - dz * s

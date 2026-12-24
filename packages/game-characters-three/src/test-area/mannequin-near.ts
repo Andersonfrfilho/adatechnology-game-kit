@@ -27,7 +27,12 @@ export const createArmsAround = (me: () => { readonly x: number; readonly z: num
   let x = 0
   let z = 0
   const visit = (body: Standing, arms = true): void => {
-    if (Math.hypot(body.place.x - x, body.place.z - z) > ARMS_NEAR) return
+    // where it is drawn: down, its pelvis is a step or more from its place
+    const { place, posed, skeleton } = body
+    const pelvis = skeleton.index.get('pelvis')! * 3
+    const px = posed.position[pelvis]!, pz = posed.position[pelvis + 2]!
+    const c = Math.cos(place.yaw), s = Math.sin(place.yaw)
+    if (Math.hypot(place.x + px * c + pz * s - x, place.z - px * s + pz * c - z) > ARMS_NEAR) return
     const known = bodies[count]
     if (known) solidOf(known, body.skeleton, body.posed, body.place.x, 0, body.place.z, body.place.yaw, arms)
     else bodies.push({ skeleton: body.skeleton, posed: body.posed, x: body.place.x, y: 0, z: body.place.z, yaw: body.place.yaw, arms, late: true })

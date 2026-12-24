@@ -428,7 +428,7 @@ export const createFight = (options: FightOptions): Fight => {
     fistOf: (id) => (leadNow(), fists.get(id) ?? null),
     contactPoseOf(id) {
       leadNow()
-      const made = fists.has(id) ? compiled.get(id) : undefined
+      const made = fists.has(id) || feet.has(id) ? compiled.get(id) : undefined
       if (!made) return null
       let at = contactPoses.get(id)
       if (!at) {

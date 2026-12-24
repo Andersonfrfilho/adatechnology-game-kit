@@ -207,7 +207,6 @@ it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(BLOWS) 
     const most = [first, after, rest].reduce((a, b) => (b.most > a.most ? b : a))
     const hips = Math.max(first.hips, after.hips, rest.hips)
     const row = `${id} ${blow} ${moment} (${upOf()} ${seconds.toFixed(1)} s): thrown ${thrown} ${strike}, hips ${(pressed * 100).toFixed(0)}% then ${(low * 100).toFixed(0)}%, ${hit ? 'hit' : 'MISSED'} ${region}, off ${(gap * 100).toFixed(1)} cm (a frame before ${(short * 100).toFixed(1)}, its own ${((avatar().aimed?.shortBy ?? 0) * 100).toFixed(1)}, the chest moved ${(moved * 100).toFixed(1)}; joint of the foot ${(drawn * 100).toFixed(0)} cm from the skin), health -${lost.toFixed(1)}, answer ${answer}, ${first.most > after.most ? 'contact' : after.most > rest.most ? 'after' : 'rest'}; contact ${first.most.toFixed(1)} deg ${first.joint}, ${shown.moved} joints in 10 frames, most ${most.most.toFixed(1)} ${most.joint} / ${limit.most.toFixed(1)} ${limit.joint}, hips ${(hips * 100).toFixed(1)} / ${(limit.hips * 100).toFixed(1)} cm (way ${way.most.toFixed(1)})`
-    console.log(`rising: ${row}`)
     if (!thrown || !hit) wrong.push(`missed: ${row}`)
     if (gap > (fist ? ON_SKIN : FOOT_ON)) wrong.push(`off: ${row}`)
     if (blow !== 'shove' && !(lost > 0)) wrong.push(`no damage: ${row}`)
@@ -219,7 +218,56 @@ it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(BLOWS) 
   expect(wrong).toEqual([])
 }, 600000)
 
-it('knocked out in the middle of getting up, it goes back down and stays there', async () => {
+it.each([60, 30])('struck as it gets up, and again as it gets up from that, it goes back down both times without a jump (%i fps)', async (fps) => {
+  const { play, room, node, snap, between, phase, felled, toStanding, duration, throwIt, sameStanding } = await open('elder_m')
+  const felt = await felled('shove')
+  toStanding()
+  await felled('sweep')
+  const run = (seconds: number, until?: () => boolean, each?: () => void): void => {
+    for (let i = 0; i < seconds * fps; i++) {
+      room.update(1 / fps)
+      each?.()
+      if (until?.()) return
+    }
+  }
+  for (const turn of ['first', 'second']) {
+    run(15, () => phase() === 'rise')
+    expect(phase(), turn).toBe('rise')
+    run(duration() * MOMENTS.middle)
+    play.fightVitals('elder_m')!.reset()
+    play.fightVitals('player')!.reset()
+    const { health } = play.fightVitals('elder_m')!.state
+    const at = node('thoracic')
+    const [px, , pz] = room.playerPosition
+    const from = new THREE.Vector3(px - at.x, 0, pz - at.z).setLength(AWAY).add(at)
+    room.look([from.x, EYE, from.z], [at.x, at.y, at.z])
+    run(1 / fps)
+    expect(throwIt('jab')).toBe(true)
+    let last = snap()
+    let most = { most: 0, joint: '', hips: 0 }
+    const each = (): void => {
+      const now = snap()
+      const step = between(last, now)
+      most = { ...(step.most > most.most ? step : most), hips: Math.max(most.hips, step.hips) }
+      last = now
+    }
+    run(2, () => phase() !== 'rise', each)
+    expect(phase(), turn).toBe('fall')
+    const phases = new Set<string | null>()
+    run(1, undefined, () => (each(), phases.add(phase())))
+    expect([...phases], turn).toContain('lie')
+    expect(play.fightVitals('elder_m')!.state.health, turn).toBeLessThan(health)
+    // the same fall taken standing, as above; a frame of 1/30 s is two of the ones it is measured in
+    const own = sameStanding()
+    const limit = { most: Math.max(own.most, felt.most), hips: Math.max(own.hips, felt.hips) }
+    expect(most.most, `${turn}: ${most.joint}`).toBeLessThanOrEqual((limit.most * 60) / fps + 1e-6)
+    expect(most.hips, turn).toBeLessThanOrEqual((limit.hips * 60) / fps + 1e-6)
+  }
+  run(30, () => phase() === null)
+  expect(phase()).toBeNull()
+}, 600000)
+
+it('knocked out in the middle of getting up, it goes back down and stays there, then wakes and gets up', async () => {
   const { play, room, frames, node, phase, felled, duration, throwIt } = await open('elder_m')
   await felled('sweep')
   frames(900, () => phase() === 'rise')
@@ -243,4 +291,10 @@ it('knocked out in the middle of getting up, it goes back down and stays there',
     least = Math.min(least, phase() === 'lie' ? 1 : 0)
   }
   expect(least).toBe(1)
+  frames(3600, () => phase() !== 'lie')
+  expect(phase()).toBe('rise')
+  frames(1500, () => phase() === null)
+  expect(phase()).toBeNull()
+  expect(vitals.state.knockedOut).toBe(false)
+  expect(vitals.state.health).toBeGreaterThan(0)
 }, 600000)

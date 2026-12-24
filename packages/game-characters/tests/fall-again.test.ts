@@ -33,8 +33,6 @@ describe('a body struck as it gets up', () => {
     const pose = pure.createPose(MAN)
     const posed = pure.createPosedSkeleton(MAN)
     const wrong: string[] = []
-    const by: Record<string, [number, number]> = {}
-    let worst = { angle: 0, hips: 0 }
     for (let share = 0; share < 1; share += 0.07) {
       const t = rise.sample(share * rise.duration, pose)
       pure.poseSkeleton(MAN, pose, posed, false)
@@ -65,8 +63,6 @@ describe('a body struck as it gets up', () => {
             for (let k = 3; k < shown.length; k++) if (k < SLOT || k > SLOT + 2) most = Math.max(most, Math.abs(shown[k]! - before[k]!))
             most = Math.max(most, turnOf(turned, drawn.orientation))
             turned = drawn.orientation.slice()
-            by[plan.request.cause] = [Math.max(by[plan.request.cause]?.[0] ?? 0, most), Math.max(by[plan.request.cause]?.[1] ?? 0, hop * 100)]
-            worst = { angle: Math.max(worst.angle, most), hips: Math.max(worst.hips, hop) }
             if (most > FALL_CEILING.degrees || hop > FALL_CEILING.metres) wrong.push(`${row}: ${most.toFixed(0)} deg, hips ${(hop * 100).toFixed(0)} cm (up ${((now[1]! - hips[1]!) * 100).toFixed(0)}) at ${(s - again.at).toFixed(2)} s`)
             before = Float64Array.from(shown)
             hips = now
@@ -75,7 +71,6 @@ describe('a body struck as it gets up', () => {
         }
       }
     }
-    console.log(`fall again: ${id}: at most ${worst.angle.toFixed(1)} deg and ${(worst.hips * 100).toFixed(1)} cm in a frame ${JSON.stringify(by)}`)
     expect(wrong).toEqual([])
   }, 300000)
 })

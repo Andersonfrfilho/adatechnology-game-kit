@@ -162,8 +162,10 @@ export const fallAgainOf = (
       // the arms and the knees that held it up fold faster than it falls
       const dt = Math.max(0, seconds - last)
       const placed = drawn.position[p + 1]!
-      const kept = Math.max(placed, y - speed * dt - (GRAVITY * dt * dt) / 2)
-      if (dt > 0) speed = Math.max(0, Math.min((y - kept) / dt, speed + GRAVITY * dt))
+      const falls = y - speed * dt - (GRAVITY * dt * dt) / 2
+      const kept = Math.max(placed, falls)
+      // held, it goes on as fast as a body falling does at the end of the frame, not at its mean
+      if (dt > 0) speed = placed < falls ? speed + GRAVITY * dt : Math.max(0, Math.min((y - kept) / dt, speed + GRAVITY * dt))
       if (dt > 0) y = kept
       last = Math.max(last, seconds)
       const lift = kept - placed

@@ -189,7 +189,9 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
     mark(line) {
       const lying = markLying(line)
       const standing = markStanding(line.bodies.some(isDown) ? { ...line, bodies: line.bodies.filter((body) => !isDown(body)) } : line)
-      // who stands takes the punch, unless the aim is on who lies
+      // who stands takes the punch, unless the aim is on who lies, or on one knee is in front of who stands
+      const flat = ({ point }: AimMark<B>): number => Math.hypot(point[0] - line.origin[0]!, point[2] - line.origin[2]!)
+      if (standing && lying && pure.isRaised(lying.body) && flat(lying) < flat(standing)) return lying
       return standing && (standing.direct || !lying?.direct) ? standing : lying
     },
     lock(thrown) {

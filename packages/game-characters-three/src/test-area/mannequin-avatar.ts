@@ -380,6 +380,11 @@ export type MannequinAvatar = {
   holdYaw(yaw: number | null): void
   /** How far punch `id` stops from `target` (world) with the body going down for it, turned to it from `yaw`, and stepping in as far as it may, metres; Infinity when it does not go that low (`FistStoop.shortOf`; `floor`: at a body lying, stepping in by that much at most). */
   stoopShortOf(id: string, target: ArrayLike<number>, yaw: number, floor?: number): number
+  /**
+   * Kick `id` thrown now at `target` (world), the body turned to it as `faceStrikes` turns it and stepping in by `room` metres at most: how far its foot stops from it by its leg's own aiming (`short`) and what
+   * it lacks before the step (`left`), metres; Infinity with its clip not there.
+   */
+  kickReachTo(id: string, target: ArrayLike<number>, room: number): { readonly short: number; readonly left: number }
   /** How deep the body is down for a punch now, 0 to 1. */
   readonly stooped: number
   dispose(): void
@@ -1366,6 +1371,23 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       aimPoint.set(target)
       aimToLocal(yaw)
       return strideSource && stoopStepOf(fist, contactPose, aimLocal, strideSource.max, floor) !== null ? 0 : stoopOf().shortOf(fist, contactPose, aimLocal, floor !== undefined)
+    },
+    kickReachTo(id, target, room) {
+      const foot = fight.footOf(id)
+      const contactPose = fight.contactPoseOf(id)
+      if (!foot || !contactPose) return { short: Infinity, left: 0 }
+      aimPoint.set(target)
+      const yaw = mannequin.root.rotation.y - stoopOf().turned
+      aimToLocal(yaw)
+      aimToLocal(yaw + stoopOf().turnTo(aimLocal))
+      const { point } = foot
+      const flat = Math.hypot(aimLocal[0]!, aimLocal[2]!) || 1
+      const wayX = aimLocal[0]! / flat, wayZ = aimLocal[2]! / flat
+      const left = Math.max(0, flat - point[0]! * wayX - point[2]! * wayZ)
+      const step = Math.min(left, room)
+      aimLocal[0] = aimLocal[0]! - wayX * step
+      aimLocal[2] = aimLocal[2]! - wayZ * step
+      return { short: kickLegOf(foot.leg, foot.kind).aim(contactPose.slice(), aimLocal, 1, point), left }
     },
     get stooped() {
       return stoop?.active ? stoop.depth : 0
