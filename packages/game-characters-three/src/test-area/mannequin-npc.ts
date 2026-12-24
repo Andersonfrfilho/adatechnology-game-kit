@@ -299,6 +299,7 @@ export type StepClip = { readonly plan: pure.Stepping; readonly compiled: pure.C
  * The step clips of a body, solved a sample at a time (`work()` a few times a frame: a sample is a millisecond or a few once the solver is warm): `want(id)` asks for one, `clip(id)` has
  * it when it is done. Plans that are asked for are solved in the order they were asked; `later(id)` asks for one that waits for every clip asked with `want` (of this body and, as `work(true)` is
  * called after the others' `work()`, of the others), and `want` of a clip that waits so jumps it to the front (the body needs it now).
+ * One asked for later and already being solved gives way to a wanted one and starts over afterwards: a pivot nobody needs yet never holds the one a blow asks for.
  */
 export type StepClips = {
   /** Asks for the clip `id`: of its plan by name (`planOf`), or of `plan` when one is given (a plan that is not a name: `id` is then only its key). */
@@ -317,10 +318,11 @@ export const createStepClips = (skeleton: pure.Skeleton): StepClips => {
   type Entry = { readonly id: StepPlanId; readonly plan: pure.Stepping | undefined }
   const queue: Entry[] = []
   const waits: Entry[] = []
-  let job: { readonly id: StepPlanId; readonly plan: pure.Stepping; readonly solver: pure.SteppingSolver; readonly keys: pure.SequenceKey[]; next: number } | null = null
+  let job: { readonly id: StepPlanId; readonly plan: pure.Stepping; readonly solver: pure.SteppingSolver; readonly keys: pure.SequenceKey[]; next: number; later: boolean } | null = null
   const asked = (id: StepPlanId): boolean => done.has(id) || job?.id === id || queue.some((entry) => entry.id === id)
   return {
     want(id, plan) {
+      if (job?.id === id) job.later = false
       const waiting = waits.findIndex((entry) => entry.id === id)
       if (waiting >= 0) queue.unshift(...waits.splice(waiting, 1))
       else if (!asked(id)) queue.push({ id, plan })
@@ -333,11 +335,16 @@ export const createStepClips = (skeleton: pure.Skeleton): StepClips => {
       return queue.length + waits.length + (job ? 1 : 0)
     },
     work(later = false) {
+      if (job?.later && queue.length > 0) {
+        waits.unshift({ id: job.id, plan: undefined })
+        job = null
+      }
       if (!job) {
-        const next = queue.shift() ?? (later ? waits.shift() : undefined)
+        const wanted = queue.shift()
+        const next = wanted ?? (later ? waits.shift() : undefined)
         if (!next) return false
         const plan = next.plan ?? planOf(next.id, skeleton)
-        job = { id: next.id, plan, solver: pure.steppingSolverOf(skeleton, plan), keys: [], next: 0 }
+        job = { id: next.id, plan, solver: pure.steppingSolverOf(skeleton, plan), keys: [], next: 0, later: wanted === undefined }
       }
       job.keys.push(job.solver.solve(job.next++))
       if (job.next > job.solver.samples) {

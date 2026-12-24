@@ -4168,6 +4168,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     playerEyeY = avatar ? avatar.eye((eyeVector ??= new THREE.Vector3())).y : 1.6
     // the step clips of the bodies about, a few samples a frame
     let budget = CLIP_SAMPLES_A_FRAME
+    // the bodies in a fight first: their pivot is needed now, another body's slow turn can wait
+    for (const other of others) while (budget > 0 && other.npc && clock < other.npc.engagedUntil && other.npc.clips.work()) budget--
     for (const other of others) while (budget > 0 && other.npc?.clips.work()) budget--
     for (const walker of pair?.walkers ?? []) while (budget > 0 && walker.clips.work()) budget--
     while (budget > 0 && playerSteps?.work()) budget--
