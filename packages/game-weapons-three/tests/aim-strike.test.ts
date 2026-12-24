@@ -13,7 +13,7 @@ import type { TestRoom } from '@adatechnology/game-test-room'
 import type { ModuleHost, Vec3 } from '@adatechnology/game-contracts'
 import { ATTACK_CLIPS, FIRST_PERSON_CLIPS, clipPhases, phasesOfClip } from '@adatechnology/game-characters-people'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
-import { MELEE_FAMILIES, MELEE_GRIPS, meleeFamilyOf } from '@adatechnology/game-weapons'
+import { MELEE_FAMILIES, MELEE_GRIPS, meleeFamilyOf, meleeHandsScale } from '@adatechnology/game-weapons'
 
 import { createWeaponsTestModule } from '../src'
 import { strikePointOf } from '../src/fx/strike-point'
@@ -91,8 +91,8 @@ const blowsOf = (camera: 'first' | 'third', hand: 'R' | 'L', id: string, hands: 
   expect(room.tool.setHands(hands)).toBe(hands)
   for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
   const def = arsenal.weapons.get(id)!
-  // the next blow waits for the weapon's rate as well as for the end of this one
-  const between = def.action.kind === 'melee' ? 60 / def.action.rpm : 0
+  // the next blow waits for the weapon's rate in the hands it is held in (`meleeHandsScale`) as well as for the end of this one
+  const between = def.action.kind === 'melee' ? (60 / def.action.rpm) * meleeHandsScale(def, hands).seconds : 0
   const family = meleeFamilyOf(id)!
   const strikeAll = (surfaceOf: (index: number) => number | null): Struck[] =>
     family.attacks.map((attack, index) => {
