@@ -53,7 +53,7 @@ export const createOwnLocomotion = (o: LocomotionContext, start: Vec3): Locomoti
     floorLevel += move
     if (move > 0) stepLag += move
   }
-  const blocked = (x: number, z: number, radius = PLAYER_RADIUS): boolean => blockedAt(x, z, radius, floorLevel + y, 'all')
+  const blocked = (x: number, z: number, radius = PLAYER_RADIUS, from?: readonly [number, number]): boolean => blockedAt(x, z, radius, floorLevel + y, 'all', from)
   // what the player tried to walk since the last `takeWish` (blocked or not): the room pushes what stands in the way by it
   const wish = { x: 0, z: 0 }
   const move = (dx: number, dz: number): void => {
@@ -65,7 +65,8 @@ export const createOwnLocomotion = (o: LocomotionContext, start: Vec3): Locomoti
       return
     }
     // caught in something (a piece fell on the spot, a piece settling touches the body) the player walks out of it, and never deeper
-    const [x, z] = stepOut({ blocked: (bx, bz, radius) => blocked(bx, bz, radius), outside }, [px.x, px.z], dx, dz)
+    const from = [px.x, px.z] as const
+    const [x, z] = stepOut({ blocked: (bx, bz, radius) => blocked(bx, bz, radius, from), outside }, from, dx, dz)
     px.x = x
     px.z = z
   }

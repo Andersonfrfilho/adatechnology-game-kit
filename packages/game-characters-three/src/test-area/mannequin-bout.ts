@@ -10,6 +10,7 @@ import { aimWeightOf, naturalSpeedOf } from './mannequin-avatar'
 import type { MannequinBody } from './mannequin-bodies'
 import { GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import type { Fight } from './mannequin-fight'
+import { solidOf } from './mannequin-near'
 import { castingOf, createStepClips, hurtWeightOf, layFlinch, lookWanted, newGaze, skillOf, stepGaze } from './mannequin-npc'
 import type { Casting, GazeState, StepClips, StepPlanId } from './mannequin-npc'
 import type { FloorPlace } from './mannequin-play-logic'
@@ -24,7 +25,9 @@ import type { OffFrame } from './off-frame'
  */
 
 /** A body the bout takes over: its grid entry, skeleton, mannequin, where it stands and its rest pose. */
-export type BoutBody = { readonly body: MannequinBody; readonly skeleton: pure.Skeleton; readonly mannequin: Mannequin; readonly place: FloorPlace; readonly rest: Float64Array }
+export type BoutBody = { readonly body: MannequinBody; readonly skeleton: pure.Skeleton; readonly mannequin: Mannequin; readonly place: FloorPlace; readonly rest: Float64Array
+  /** Lays over a standing pose what the body still carries from before the bout (its hips coming home from a fold). */
+  readonly settle?: (pose: Float64Array, dt: number) => void }
 
 export type MannequinBoutOptions = {
   readonly animationOf: (skeleton: pure.Skeleton, id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
@@ -117,7 +120,10 @@ type Corner = {
   readonly range: pure.GazeRange
   readonly bodyBlow: pure.BodyBlowLayer
   readonly kickLayer: pure.KickReactionLayer
-  readonly arms: Partial<Record<'L' | 'R', pure.StrikeArm>>
+  readonly arms: pure.FightArms
+  readonly clearance: pure.ArmClearance
+  /** This body as the other's arms keep out of it (a list of one); the first corner's arms give way to the second's, so the two never push each other back and forth. */
+  readonly solid: readonly [pure.ClearanceBody]
   readonly shell: pure.interaction.BodyShell
   guardPose: Float64Array | null
   lowPose: Float64Array | null
@@ -218,6 +224,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     const casting = (options.casting ?? castingOf)(who.body.id)
     const lead = casting.lead ?? 'L'
     const skeleton = who.skeleton
+    const posed = pure.createPosedSkeleton(skeleton)
     const corner: Corner = {
       who,
       lead,
@@ -226,13 +233,15 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       clips: createStepClips(skeleton),
       legs: legSlotsOf(skeleton),
       shown: pure.createPose(skeleton),
-      posed: pure.createPosedSkeleton(skeleton),
+      posed,
       scratch: pure.createPose(skeleton),
       gaze: newGaze(),
       range: pure.gazeRangeOf(skeleton),
       bodyBlow: pure.createBodyBlowLayer(skeleton),
       kickLayer: pure.createKickReactionLayer(skeleton),
-      arms: {},
+      arms: pure.createFightArms(skeleton),
+      clearance: pure.createArmClearance(skeleton),
+      solid: [{ skeleton, posed, x: 0, y: 0, z: 0, yaw: 0, arms: false }],
       shell: pure.interaction.bodyShellOf(skeleton),
       guardPose: null,
       lowPose: null,
@@ -308,7 +317,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     return true
   }
   /** The arm of `corner`'s blow taken from its clip to the other body (the play mode's own aiming): followed until just before the contact, then kept. */
-  const aim = (corner: Corner, other: Corner): void => {
+  const aim = (corner: Corner, other: Corner, dt: number): void => {
     const attack = corner.attack
     const timeline = corner.fight.timeline
     const fist = corner.fight.fistOf(attack?.move.clip ?? '')
@@ -323,10 +332,8 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       if (toContact <= 0.15) attack.frozen = true
     }
     const weight = corner.fight.weight * aimWeightOf(timeline.time, times.contact - times.start, times.end - times.start)
-    if (weight < 1e-3) return
-    const arm = (corner.arms[attack.hand] ??= pure.createStrikeArm(corner.who.skeleton, attack.hand))
     toFrame(corner.who.place, attack.aim, POINT)
-    arm.aim(corner.shown, true, POINT, weight, fist.knuckle)
+    corner.arms.aim(corner.shown, true, POINT, weight, corner.fight.weight, dt)
   }
 
   /** The bout's events laid on the bodies: a blow's clip, a block's guard, a blow taken, a knockout. */
@@ -338,7 +345,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         const clip = pure.boutClipOf(event.move, corner.lead)
         if (corner.fight.press(clip) === null) continue
         const hand = pure.boutSideOf(event.move, corner.lead)
-        corner.arms[hand]?.reset()
+        corner.arms.begin(corner.fight.fistOf(clip))
         options.blows?.thrown(clip, [corner.who.place.x, CHEST_HEIGHT, corner.who.place.z], event.move.contact / Math.max(0.3, corner.vitals.speed()))
         corner.attack = event.move.kind === 'punch' ? { move: event.move, hand, started: corner.fight.started, aim: new Float64Array(3), frozen: false } : null
       } else if (event.type === 'contact') {
@@ -481,7 +488,12 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     const pitch = Math.atan2(-(other.who.skeleton.measures.eyeHeight - skeleton.measures.eyeHeight), near) / DEG
     stepGaze(corner.gaze, fighter.phase === 'walk' ? { yaw: 0, pitch: 0 } : lookWanted(corner.range, err, pitch), dt)
     pure.applyGazeToward(skeleton, shown, lookWanted(corner.range, corner.gaze.yaw, corner.gaze.pitch))
-    if (corner.attack) aim(corner, other)
+    if (corner.attack) aim(corner, other, dt)
+    else corner.arms.settle(shown, corner.fight.weight, dt)
+    const { x, z, yaw } = other.who.place
+    solidOf(other.solid[0], other.who.skeleton, other.posed, x, 0, z, yaw, corner === corners?.[0] && !other.attack)
+    corner.clearance.clear(shown, true, place, other.solid, other.down ? 0 : 1, corner.attack?.hand ?? 'L', dt)
+    corner.who.settle?.(shown, dt)
     pure.poseSkeleton(skeleton, shown, corner.posed)
     const mannequin = corner.who.mannequin
     mannequin.root.position.set(place.x, 0, place.z)
@@ -490,9 +502,10 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     mannequin.setEyelids(0)
   }
   /** Draws both bodies as they stand while the bout waits for its clips. */
-  const poseWaiting = (): void => {
+  const poseWaiting = (dt: number): void => {
     for (const corner of corners!) {
       corner.shown.set(corner.who.rest)
+      corner.who.settle?.(corner.shown, dt)
       pure.poseSkeleton(corner.who.skeleton, corner.shown, corner.posed)
       corner.who.mannequin.root.position.set(corner.who.place.x, 0, corner.who.place.z)
       corner.who.mannequin.root.rotation.y = corner.who.place.yaw
@@ -564,7 +577,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
           })
           stage = 'fighting'
         } else {
-          poseWaiting()
+          poseWaiting(dt)
           return
         }
       }
