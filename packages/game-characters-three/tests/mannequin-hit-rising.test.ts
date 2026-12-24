@@ -4,6 +4,12 @@ import { expect, it, vi } from 'vitest'
 
 import { openPunchBench } from './helpers/punch-bench'
 
+// the compiled package seals its exports, which vi.spyOn cannot replace: the same functions, in an object it can
+vi.mock('@adatechnology/game-characters', async (original) => {
+  const kit = await original<{ skeleton: typeof pure }>()
+  return { ...kit, skeleton: { ...kit.skeleton } }
+})
+
 /**
  * Hitting a body that gets up (owner, 2026-12-23: "quando a pessoa está subindo ele não tem interação com golpes"): swept down, it is struck at the start, in the middle and at the end of its rise. Every blow lands
  * on the body as it is drawn, takes its damage and shows: still low it goes back down from the pose it has and gets up again; nearly standing it answers as a body on its feet. No joint jumps more in a frame than in
