@@ -759,3 +759,11 @@ export const armBlend = (spec: ArmChainSpec, shoulder: ArrayLike<number>, a: Flo
   carriedSwivel(spec, shoulder, a, aAt, out, outAt)
   out[outAt + 3] = ARG[BEFORE]! + round * share
 }
+
+/** How far (radians) the elbow goes round the shoulder-to-wrist line from the state `a` to `b`, as a step measures it: the elbow of `a` carried onto `b`'s line, not the swivels' difference, whose zero turns with the line. */
+export const armSwivelBetween = (spec: ArmChainSpec, shoulder: ArrayLike<number>, a: Float64Array, aAt: number, b: Float64Array, bAt: number): number => {
+  axesOfSpec(spec)
+  carriedSwivel(spec, shoulder, a, aAt, b, bAt)
+  const off = b[bAt + 3]! - ARG[BEFORE]!
+  return Math.abs(Math.atan2(Math.sin(off), Math.cos(off)))
+}
