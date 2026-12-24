@@ -38,6 +38,28 @@ const upper = (avatar: Avatar): THREE.Object3D => avatar.rig.upper as unknown as
 
 describe('the body commits to a blow', () => {
   for (const side of ['R', 'L'] as const) {
+    it(`${side === 'R' ? 'right' : 'left'}-handed: the trial says where the eye will be, moment by moment`, () => {
+      const phases = clipPhases(CLIP)!
+      const body = standing()
+      const targets = targetsOf(body, side, 1)
+      const clip = ATTACK_CLIPS.find((each) => each.id === CLIP)!
+      const rest = body.eye().clone()
+      body.play(clip)
+      const frames = [phases.strike, (phases.strike + phases.impact) / 2, phases.impact, phases.recover].map((time) => Math.round(time / DT))
+      body.update(DT, { armed: false, pitch: 0 })
+      const tried = new Map(frames.map((frame) => [frame, new THREE.Vector3(...body.trialReach({ ...targets, strike: { ...targets.strike!, at: frame * DT } }, null)!.eye!)]))
+      body.reach(targets, null)
+      let moved = 0
+      for (let frame = 2; frame <= Math.max(...frames); frame++) {
+        body.update(DT, { armed: false, pitch: 0 })
+        body.reach(targets, null)
+        const told = tried.get(frame)
+        if (!told) continue
+        moved = Math.max(moved, body.eye().distanceTo(rest))
+        expect(body.eye().distanceTo(told), `the eye at frame ${frame}`).toBeLessThanOrEqual(0.005)
+      }
+      expect(moved, 'the blow moves the eye').toBeGreaterThan(0.02)
+    })
     it(`${side === 'R' ? 'right' : 'left'}-handed: turns toward the working side, steps forward, and the trial is the impact`, () => {
       const phases = clipPhases(CLIP)!
       const plain = standing()
