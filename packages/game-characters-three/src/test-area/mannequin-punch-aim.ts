@@ -13,6 +13,11 @@ type Frame = { x: number; y: number; z: number; yaw: number }
 /** How far to each side of the player's front a punch finds a body, degrees; at the contact the point may have gone `PUNCH_DRIFT` further. */
 export const PUNCH_OPENING = 50
 export const PUNCH_DRIFT = 25
+/**
+ * How much farther off the player's front than who the line found somebody at hand may be and still come first (degrees, to the middle of each body). Measured: the child beside the camera of the third
+ * person is 34 farther than the tall man behind it, and takes the blow; a body 39 farther than one nearly under the aim does not.
+ */
+const AT_HAND_MARGIN = 36
 /** A body whose face looks at least this much toward the fist (the cosine) is hit on the face, else on the side of the head it shows. */
 const FACE_SHOWS = 0.3
 const EVERY_SIDE = 180
@@ -181,6 +186,11 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
     }
     return best
   }
+  /** How far off the way the player faces the middle of a body is, degrees. */
+  const offFront = ({ frame }: pure.AimBody, origin: ArrayLike<number>, yaw: number): number => {
+    const turn = Math.atan2(frame.x - origin[0]!, frame.z - origin[2]!) - yaw
+    return (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) * 180) / Math.PI
+  }
   const markStanding = ({ bodies, eye, look, origin, yaw, arm, step, extra }: MarkLine<B>): AimMark<B> | null => {
     const seen = bodies.map(aimBodyOf)
     // who is within the arm first: with a body there the punch lands on it. In reach by a region a punch may be aimed at: a hand held up in guard puts nobody there
@@ -188,7 +198,13 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
     // over the floor: a small body right there asks for no step, however far down it is
     const atHand = ({ skeleton, frame }: pure.AimBody): boolean => Math.hypot(frame.x - origin[0]!, frame.z - origin[2]!) - skeleton.measures.sections.torso.chest.front <= arm - step - REACH_SPARE
     const found = within(seen, arm - REACH_SPARE)
-    const who = (found && !found.direct && step > 0 ? within(seen.filter(atHand), arm - REACH_SPARE) : null) ?? found ?? within(seen, arm - REACH_SPARE + extra)
+    // nobody on the line and `found` asks for the step: who is at hand, not much farther off the line, comes first
+    let near: ReturnType<typeof pick> = null
+    if (found && !found.direct && step > 0) {
+      const most = offFront(found.body, origin, yaw) + AT_HAND_MARGIN
+      near = within(seen.filter((body) => atHand(body) && offFront(body, origin, yaw) <= most), arm - REACH_SPARE)
+    }
+    const who = near ?? found ?? within(seen, arm - REACH_SPARE + extra)
     if (!who) return null
     const { region, direct, point } = pick([who.body], { eye, look, origin, yaw, opening: EVERY_SIDE, max: Infinity, regions: AIMED })!
     return { body: bodies[seen.indexOf(who.body)]!, region, direct, point }
