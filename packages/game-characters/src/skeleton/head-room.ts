@@ -13,12 +13,17 @@ export const HEAD_ROOM = Object.freeze({
   /** The gap from the attacker's eye to the head, and between the two heads: kept over `least`, and the hips begin to give at `from` (metres). A camera's near plane is at 5 cm. */
   eye: { least: 0.075, from: 0.18 },
   heads: { least: 0.035, from: 0.08 },
+  /** The same while no blow shows (its guard leans it forward and the punch leans the attacker in): only what a head nearly in the camera lacks. */
+  near: { eye: { least: 0.09, from: 0.12 }, heads: { least: 0.035, from: 0.05 } },
   /** What the hair adds to the head's ellipsoid, metres. */
   hair: 0.02,
   /** The most the hips go back by it, metres: farther, the body would not stand on its feet. */
   most: 0.19,
-  /** The fastest the hips go back, from the frame after the contact on (the skin stays under the fist that touches it), and come home once no blow shows, metres a second. */
-  speed: { back: 1.5, home: 0.5 },
+  /**
+   * The fastest the hips go, metres a second: `back` folding over a blow, from the frame after the contact on (the skin stays under the fist that touches it), `near` before one and `settle` back from it (the fist on
+   * its way follows the skin, read every frame: faster, it touched some millimetres off it), `home` with nobody there.
+   */
+  speed: { back: 1.5, near: 0.35, settle: 0.25, home: 0.5 },
 })
 type Range = { readonly least: number; readonly from: number }
 
@@ -27,7 +32,7 @@ const keptGap = (gap: number, { least, from }: Range): number => (gap >= from ? 
 
 type Place = { readonly x: number; readonly z: number; readonly yaw: number }
 export type HeadRoom = {
-  /** Moves the hips of `pose` back (in place) by what its head lacks to `other`'s, the body standing at `place`; `wanted`: it takes a blow now. Answers how far they went, metres. */
+  /** Moves the hips of `pose` back (in place) by what its head lacks to `other`'s, the body standing at `place`; `wanted`: it takes a blow now (false: it only stands near); `other` null: the hips come home. Answers how far they went, metres. */
   lay(pose: Float64Array, place: Place, other: ClearanceBody | null, wanted: boolean, dt: number): number
   /** The hips are home at once: the body goes down. */
   reset(): void
@@ -71,7 +76,7 @@ export const createHeadRoom = (skeleton: Skeleton): HeadRoom => {
   /** The way back, in this body's frame: the last one while nobody is there. */
   const back: [number, number] = [0, 0]
   /** How far back the hips of `pose` have to be for its head to have its room from `other`'s, metres; sets `back`. */
-  const neededOf = (pose: Float64Array, place: Place, other: ClearanceBody): number => {
+  const neededOf = (pose: Float64Array, place: Place, other: ClearanceBody, ranges: { readonly eye: Range; readonly heads: Range }): number => {
     if (theirs?.skeleton !== other.skeleton) theirs = { skeleton: other.skeleton, head: headOf(other.skeleton), eyes: [other.skeleton.index.get('eyeL')! * 3, other.skeleton.index.get('eyeR')! * 3] }
     const { head, eyes } = theirs
     // everything of the other in this body's frame
@@ -103,8 +108,8 @@ export const createHeadRoom = (skeleton: Skeleton): HeadRoom => {
     let needed = 0
     for (let round = 0; round < 4; round++) {
       const lack = Math.max(
-        lackOf(eye, needed, HEAD_ROOM.eye, () => 0),
-        lackOf(theirHead, needed, HEAD_ROOM.heads, (way) => reachOf(head, drawn, yawed(way, -turn))),
+        lackOf(eye, needed, ranges.eye, () => 0),
+        lackOf(theirHead, needed, ranges.heads, (way) => reachOf(head, drawn, yawed(way, -turn))),
       )
       needed = Math.max(0, Math.min(HEAD_ROOM.most, needed + lack))
     }
@@ -113,11 +118,14 @@ export const createHeadRoom = (skeleton: Skeleton): HeadRoom => {
   return {
     lay(pose, place, other, wanted, dt) {
       const { speed } = HEAD_ROOM
-      const held = wanted && taking
+      const touched = wanted && !taking
       taking = wanted
-      let needed = 0
-      if (held && other) needed = neededOf(pose, place, other)
-      gone = Math.max(gone - (held ? speed.back : speed.home) * dt, Math.min(gone + speed.back * dt, needed))
+      if (!touched) {
+        const needed = other ? neededOf(pose, place, other, wanted ? HEAD_ROOM : HEAD_ROOM.near) : 0
+const give = wanted ? speed.back : speed.near
+        const take = wanted ? speed.back : other ? speed.settle : speed.home
+        gone = Math.max(gone - take * dt, Math.min(gone + give * dt, needed))
+      }
       if (gone < 1e-5) return (gone = 0)
       plant.move(pose, back[0] * gone, back[1] * gone, gone * BLOW_REACTION_RULES.drop)
       return gone

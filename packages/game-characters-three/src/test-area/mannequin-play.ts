@@ -1038,10 +1038,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The player as a solid the bodies about keep out of, where it is drawn now. */
   const playerSolid = (me: MannequinAvatar): pure.ClearanceBody =>
     (PLAYER_SOLID[0] = solidOf((PLAYER_SOLID[0] ??= { skeleton: me.skeleton, posed: me.drawn, x: 0, y: 0, z: 0, yaw: 0, arms: false }), me.skeleton, me.drawn, me.root.position.x, me.root.position.y, me.root.position.z, me.root.rotation.y, false))
-  /** A body folding over a blow keeps its head off the player's, over all it plays (not while it strikes: its fist is aimed from where it stands). `own` false (a staged action has it): the hips come home. */
+  /** A body near the player keeps its head off the player's, folding over a blow or leaning in its guard, over all it plays (not while it strikes: its fist is aimed from where it stands). `own` false (a staged action has it): the hips come home. */
   const giveHeadRoom = (other: Other, npc: Npc, dt: number, own: boolean): void => {
-    const near = own && avatar && !playerDown && distanceOf(other) < ARMS_NEAR ? playerSolid(avatar) : null
-    npc.headRoom.lay(other.shown, other.place, near, own && !npc.attack && (npc.hurt !== null || npc.kicked !== null || other.blows.playing > 0), dt)
+    const near = own && !npc.attack && avatar && !playerDown && distanceOf(other) < ARMS_NEAR ? playerSolid(avatar) : null
+    npc.headRoom.lay(other.shown, other.place, near, own && (npc.hurt !== null || npc.kicked !== null || other.blows.playing > 0), dt)
   }
   /** Poses a body from its `pose` (or the rest pose breathing when `pose` was left at rest), at its place; `layered` lays the body's own layers over it (`layerNpc`). */
   const poseOther = (other: Other, lids: number, layered = false, dt = 0): void => {
