@@ -1,0 +1,154 @@
+import type { BenchChange, HostEvent } from '@adatechnology/game-contracts'
+import { createMannequinRangeModule } from '@adatechnology/game-characters-three/testing'
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+
+import { createBodyGuns } from '../src/fx/body-guns'
+import { createBodyShields } from '../src/fx/body-shields'
+
+type Held = { weapon: string; ammo: number; capacity: number; reserve: number; reloading: boolean; safety: boolean; mode: string; attachments: [] }
+type Avatar = { readonly root: THREE.Object3D; update(dt: number, state: object): void }
+
+const held = (weapon: string): Held => ({ weapon, ammo: 15, capacity: 15, reserve: 99, reloading: false, safety: false, mode: 'semi', attachments: [] })
+
+/** The module in a room that does only what the module asks of it: tools in two hands, a panel, frames. */
+const room = () => {
+  let main = held('beretta_92fs'), off: Held | null = null
+  let change: (change: BenchChange) => void = () => undefined
+  let event: (event: HostEvent) => void = () => undefined
+  let avatar: Avatar | null = null
+  const frames: ((dt: number) => void)[] = []
+  const panel: Record<string, unknown> = {}
+  const commands: object[] = []
+  const guns = createBodyGuns()
+  const module = createMannequinRangeModule({
+    THREE,
+    register: () => () => undefined,
+    player: {
+      guns,
+      shields: createBodyShields,
+      wear: (body: Avatar | null) => void (avatar = body),
+      take(id: string) {
+        main = held(id)
+        event({ type: 'tool', weapon: id } as HostEvent)
+      },
+      takeOff(id: string | null) {
+        off = id ? held(id) : null
+        event({ type: 'tool', weapon: id ?? '', hand: 'L' } as HostEvent)
+        return true
+      },
+      reserve: (rounds: number, isOff: boolean) => void ((isOff ? off! : main).reserve = rounds),
+    },
+  } as unknown as Parameters<typeof createMannequinRangeModule>[0])
+  const camera = new THREE.PerspectiveCamera()
+  camera.rotation.y = -Math.PI
+  const scene = new THREE.Scene()
+  const host = {
+    THREE, scene, camera,
+    tool: () => ({ ...main, offHand: off }),
+    player: () => ({ yaw: -Math.PI, position: [0, 0, 0], pitch: 0, cameraMode: 'third' }),
+    groundAt: () => 0,
+    addObject(objectId: string) {
+      const root = new THREE.Group()
+      scene.add(root)
+      return { objectId, root, letGo: () => undefined, remove: () => void root.removeFromParent() }
+    },
+    on: (told: typeof event) => ((event = told), () => undefined),
+    onFrame: (frame: (dt: number) => void) => (frames.push(frame), () => undefined),
+    command: (command: object) => (commands.push(command), { ok: true }),
+    bench: {
+      onChange: (told: typeof change) => ((change = told), () => undefined),
+      patch: (id: string, { value }: { value?: unknown }) => void (panel[id] = value),
+      sheet: () => undefined,
+    },
+  }
+  const detach = module.attach!(host as never) as () => void
+  const run = (seconds: number): void => {
+    for (let left = seconds; left > 0; left -= 1 / 60) {
+      for (const frame of frames) frame(1 / 60)
+      avatar!.update(1 / 60, { speed: 0, running: false, crouch: false, down: false, pitch: 0 })
+    }
+  }
+  const drawn = (name: RegExp): number => {
+    let count = 0
+    avatar!.root.traverse((object) => void (count += name.test(object.name) ? 1 : 0))
+    return count
+  }
+  return {
+    module, panel, commands, run, drawn, detach,
+    set: (id: string, value: unknown) => change({ kind: 'control', id, value } as BenchChange),
+    act: (id: string) => change({ kind: 'action', id } as BenchChange),
+    hands: () => [main.weapon, off?.weapon ?? null],
+    reserve: () => main.reserve,
+    wears: () => avatar,
+  }
+}
+
+describe('the panel of the pistols', () => {
+  it('takes every option of every control, one after the other, and the body goes on', async () => {
+    const { module, set, act, run, wears, detach } = room()
+    for (const control of module.controls!({} as never)) {
+      if (control.kind === 'action') act(control.id)
+      else for (const value of control.kind === 'choice' ? control.options.map(({ id }) => id).slice(0, 4) : [true, false]) {
+        set(control.id, value)
+        run(0.03)
+        // vitest's worker answers its host between two bodies
+        await new Promise((done) => setTimeout(done))
+      }
+      run(0.03)
+      wears()!.root.traverse(({ position: { x, y, z }, name }) => expect(Number.isFinite(x + y + z), `${control.id}: ${name}`).toBe(true))
+    }
+    detach()
+    expect(wears()).toBeNull()
+  })
+
+  it('gives a pair, and a shield takes the place of the second gun', () => {
+    const { set, run, hands, panel, detach } = room()
+    set('pair', true)
+    run(0.2)
+    expect(hands()).toEqual(['beretta_92fs', 'beretta_92fs'])
+    expect(panel).toMatchObject({ pair: true, second_pistol: 'beretta_92fs', shield: false })
+    set('shield', true)
+    run(0.2)
+    expect(hands()).toEqual(['beretta_92fs', null])
+    expect(panel).toMatchObject({ pair: false, second_pistol: 'none', shield: true })
+    set('second_pistol', 'glock_17')
+    run(0.2)
+    expect(panel).toMatchObject({ second_pistol: 'glock_17', shield: false })
+    detach()
+  })
+
+  it('carries a third gun other than the first', () => {
+    const { set, panel, detach } = room()
+    set('third_pistol', 'beretta_92fs')
+    expect(panel.third_pistol).toBe('none')
+    set('third_pistol', 'makarov_pm')
+    expect(panel.third_pistol).toBe('makarov_pm')
+    detach()
+  })
+
+  it('tells the rule once when the hands on the gun change', () => {
+    const { set, run, commands, detach } = room()
+    run(0.2)
+    expect(commands).toEqual([{ type: 'stance', oneHanded: false }])
+    set('one_handed', true)
+    run(0.2)
+    set('one_handed', false)
+    run(0.2)
+    expect(commands.slice(1)).toEqual([{ type: 'stance', oneHanded: true }, { type: 'stance', oneHanded: false }])
+    detach()
+  })
+
+  it('counts the magazines in the pouch while it is asked to, and gives the reserve back after', () => {
+    const { set, run, reserve, detach } = room()
+    run(1)
+    set('counted', true)
+    run(1.5)
+    expect(reserve() % 15).toBe(0)
+    expect(reserve()).toBeLessThan(99)
+    set('counted', false)
+    run(1.5)
+    expect(reserve()).toBeGreaterThanOrEqual(99)
+    detach()
+  })
+})

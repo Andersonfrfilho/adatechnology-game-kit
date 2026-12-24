@@ -3,6 +3,7 @@ import type * as THREE_NS from 'three'
 import type { HandgunContract } from '@adatechnology/game-weapons'
 
 import type { ModelKit } from './kit'
+import { createModelRays } from './model-rays'
 import type { BuiltModel } from './types'
 
 /**
@@ -40,12 +41,11 @@ export const addHandgunLevers = (kit: ModelKit, built: BuiltModel, contract: Han
   group.updateMatrixWorld(true)
   const boundsOf = (object: THREE_NS.Object3D): THREE_NS.Box3 => new THREE.Box3().setFromObject(object).applyMatrix4(group.matrixWorld.clone().invert())
   const slideBox = boundsOf(slide), triggerBox = boundsOf(trigger)
-  const ray = new THREE.Raycaster()
+  const cast = createModelRays(THREE, group)
   /** The flank of the gun at a point of its side, metres from its middle. */
   const flankAt = (x: number, y: number, side: number): number => {
-    ray.set(group.localToWorld(new THREE.Vector3(x, y, side * 0.1)), new THREE.Vector3(0, 0, -side).transformDirection(group.matrixWorld))
-    const hit = ray.intersectObject(group, true)[0]
-    return hit ? Math.abs(group.worldToLocal(hit.point.clone()).z) : Math.max(slideBox.max.z, -slideBox.min.z)
+    const hit = cast(new THREE.Vector3(x, y, side * 0.1), new THREE.Vector3(0, 0, -side))
+    return hit ? Math.abs(hit.point.z) : Math.max(slideBox.max.z, -slideBox.min.z)
   }
   const draw = (lever: Lever, parent: THREE_NS.Object3D, both: boolean): THREE_NS.Group => {
     const x = lever.fromRear === undefined ? triggerBox.getCenter(new THREE.Vector3()).x + lever.fromTrigger! : slideBox.min.x + lever.fromRear

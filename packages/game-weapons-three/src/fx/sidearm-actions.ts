@@ -759,9 +759,9 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     get clear() {
       if (holstered) return 1
       if (!active || active === 'decock' || isLever(active)) return 0
-      const out = active === 'holster' || active === 'draw' ? Infinity : end() - 0.12
-      const k = easedShare(0, 0.12, time) * (1 - easedShare(out, end(), time))
-      return active === 'draw' ? 1 - easedShare(putEnd() - PUT.away, putEnd(), time) : k
+      if (active === 'draw') return 1 - easedShare(putEnd() - PUT.away, putEnd(), time)
+      // on its way to the holster the finger stays off the trigger to the end
+      return easedShare(0, 0.12, time) * (active === 'holster' ? 1 : 1 - easedShare(end() - 0.12, end(), time))
     },
     start(action, what, seconds, accessory) {
       if (active) return false

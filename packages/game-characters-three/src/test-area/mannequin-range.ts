@@ -89,6 +89,8 @@ export type MannequinRangeOptions = {
   readonly register: (body: DestructibleImpl) => () => void
   /** The bodies' falls solved ahead (`solveRangeFalls`): the targets are ready at once. Absent: solved when the area opens. */
   readonly falls?: string
+  /** How the hands close on the guns, solved ahead (`writeGrips` of game-characters). Absent: solved at each gun's first draw. */
+  readonly grips?: string
   /** The host's liquids, where the targets' blood goes (`TestRoom.fluids` and `film`). Absent: only the spray in the air. */
   readonly blood?: { readonly sink: BloodSink; readonly film?: FilmSink }
   /** The player as a mannequin with the guns of the weapons package in its hands. Absent: the room's own body and hands. */
@@ -123,6 +125,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   const handguns = options.player?.guns.handguns?.() ?? []
   const names = new Map(handguns.map(({ id, name }) => [id, name]))
   let host: ModuleHost | null = null
+  if (options.grips) pure.readGrips(options.grips)
   // the falls take seconds a body: in the host's workers, once for the bodies that are alike
   const solve = sharedSolve(createOffFrame(() => host?.workers, 'mannequin range').solve, options.falls ? readRangeFalls(options.falls) : undefined)
   let gunner: MannequinGunner | null = null
@@ -596,8 +599,13 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       if (change.value) options.player?.takeOff?.(null)
       isLeftGone = false
       wearGuns()
-    } else if (change.id === 'sex' || change.id === 'holster' || change.id === 'pouch' || change.id === 'vest') {
+    } else if (change.id === 'holster' || change.id === 'pouch' || change.id === 'vest') {
+      if (change.value === settings[change.id]) return
       Object.assign(settings, { [change.id]: change.value })
+      if (!wearGuns()) dress()
+    } else if (change.id === 'sex') {
+      if (change.value === settings.sex) return
+      settings.sex = change.value === 'female' ? 'female' : 'male'
       dress()
     }
   }

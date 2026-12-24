@@ -58,7 +58,7 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] B5 Escudo preso ao antebraço: apoio e cinta de duas abas, pulso reto; golpe com o corpo; solta só para a bandoleira segurar na recarga; homem e mulher, destro e canhoto (medido e print olhado 23/12). Ajoelhado o joelho empurra o escudo e o braço sai da cinta
 - [x] B2 Coldre, troca de arma, limpar a sala com o escudo
 - [x] B3 Boneco-alvo atrás de um escudo para atirar
-- [ ] B4 Teste de estilhaço; testes dos controles; custo de desenho e golden do escudo
+- [x] B4 Estilhaço (granada a 2,5 m: 10 furos viram 1), teste do painel inteiro, custo de desenho e golden do escudo
 
 ## C. Uma pistola em cada mão
 - [x] C1 J guarda e saca a da mão que atira, Shift+J a da outra (feito na H)
@@ -76,6 +76,8 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] D13 (achado 24/12) Polegar da P226 arqueado para cima: dorso do cabo desenhado com canto reto; arredondado
 - [x] D14 (achado 24/12) Trilho da P320 e guarda-mato das Glock saindo pelo coldre: o coldre agora mede a arma; teste nas 26
 - [x] D15 (achado 24/12) Pés deslizavam 11 cm ao abaixar para pegar a arma
+- [x] D16 (achado 24/12) Trocar de arma congelava ~1 s (2 s no par): dedos calculados uma vez e levados prontos na página; agora 34 a 57 ms
+- [x] D17 (achado 24/12) Indicador ficava inválido durante o guardar da arma, desde 22/12
 - [x] D4 Bala na câmara: recarga tática fica 15+1
 - [x] D5 Peso real mudando o manuseio: coice pelo recuo de cada arma, saque pelo peso; uma mão espalha 1,8× e sobe 1,35×
 - [ ] D6 Polegar de apoio fora do cabo na pegada por baixo

@@ -7,7 +7,7 @@ import { createBodyGuns, createBodyShields } from '@adatechnology/game-weapons-t
 import { createWeaponsTestModule } from '@adatechnology/game-weapons-three/testing'
 
 /** What the page around it lends and waits for: the falls solved by the build (range-falls.mjs) and the end of its loading. */
-const page = /** @type {{ __rangeFalls?: string; __areaReady?: Promise<void> }} */ (/** @type {unknown} */ (globalThis))
+const page = /** @type {{ __rangeFalls?: string; __rangeGrips?: string; __areaReady?: Promise<void> }} */ (/** @type {unknown} */ (globalThis))
 
 const FIRST_PISTOL = 'beretta_92fs'
 
@@ -22,6 +22,7 @@ export function loadInto(room) {
   const range = createMannequinRangeModule({
       locale,
       ...(page.__rangeFalls ? { falls: page.__rangeFalls } : {}),
+      ...(page.__rangeGrips ? { grips: page.__rangeGrips } : {}),
       blood: { sink: room.fluids, film: room.film },
       register: (body) => {
         room.world.register(body)

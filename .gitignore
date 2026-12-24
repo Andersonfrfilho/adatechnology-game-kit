@@ -12,6 +12,7 @@ coverage
 .vscode/*
 !.vscode/extensions.json
 examples/characters-test-area/.falls
+examples/characters-test-area/.grips
 examples/test-room/base
 examples/audio-test-area/shots/body-reel/
 # contact sheets of the six catalogue areas (tools/check-area/contact-sheet.mjs): the PNGs and the pixel check are rewritten by every run (and by the nightly), only shots/index.json is kept

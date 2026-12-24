@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 import { withArea } from '../test-room/area-page.mjs'
 import { rangeFalls } from './range-falls.mjs'
+import { rangeGrips } from './range-grips.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../..')
@@ -63,7 +64,7 @@ if (existsSync(roomHtml)) {
   writeFileSync(join(here, 'dist/sala-personagens.html'), html)
   console.log(`dist/sala-personagens.html ${(html.length / 1024).toFixed(0)} KB`)
   // the shooting range: mannequin targets and pistols (src/range.js)
-  const range = withArea(page, `globalThis.__rangeFalls = ${JSON.stringify(await rangeFalls())}\n${await bundleOf('src/range.js', 'ShootingRange')}`, `window.__rangeReport = ShootingRange.loadInto(window.__testRoom)`)
+  const range = withArea(page, `globalThis.__rangeFalls = ${JSON.stringify(await rangeFalls())}\nglobalThis.__rangeGrips = ${JSON.stringify(await rangeGrips())}\n${await bundleOf('src/range.js', 'ShootingRange')}`, `window.__rangeReport = ShootingRange.loadInto(window.__testRoom)`)
   writeFileSync(join(here, 'dist/sala-tiro.html'), range)
   console.log(`dist/sala-tiro.html ${(range.length / 1024).toFixed(0)} KB`)
 } else {

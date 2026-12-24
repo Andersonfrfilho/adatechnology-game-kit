@@ -94,17 +94,22 @@ const wallOf = (THREE: Three, sections: readonly (readonly THREE_NS.Vector3[])[]
   return geometry
 }
 
+/** A pass of rays of its own (`MannequinShot.ray`): the body stands still while a piece is cut on it, so its matrices are brought up once a piece. Under zero: no frame has that one. */
+let passes = 0
+const stillPass = (): number => --passes
+
 /** The outline of the skin about a vertical line at `x`, `z` between two heights, as its hull (x, z). */
 const outlineOf = (mannequin: Mannequin, center: Point, heights: readonly number[], on: RegExp): Point[] => {
   const { root, shot } = mannequin
   const points: Point[] = []
   const at = root.position.clone()
   const way = root.position.clone()
+  const pass = stillPass()
   for (const y of heights) for (let i = 0; i < AROUND; i++) {
     const angle = (i / AROUND) * Math.PI * 2
     const dx = Math.sin(angle), dz = Math.cos(angle)
     const origin = root.localToWorld(at.set(center[0] + dx * RAY_FROM, y, center[1] + dz * RAY_FROM)).toArray()
-    const hit = shot.ray({ origin, direction: way.set(-dx, 0, -dz).transformDirection(root.matrixWorld).toArray(), maxDistance: RAY_FROM, ignored: (part) => !on.test(part) })
+    const hit = shot.ray({ origin, direction: way.set(-dx, 0, -dz).transformDirection(root.matrixWorld).toArray(), maxDistance: RAY_FROM, pass, ignored: (part) => !on.test(part) })
     if (hit) points.push([center[0] + dx * (RAY_FROM - hit.distance), center[1] + dz * (RAY_FROM - hit.distance)])
   }
   return hullOf(points)
@@ -179,12 +184,13 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
       }
       // the straps go from inside the front plate over the shoulders into the back one
       const down = new THREE.Vector3(0, -1, 0).transformDirection(root.matrixWorld).toArray()
+      const pass = stillPass()
       const plateZ = (sign: 1 | -1): number => sign * (hullRadius(chest, [VEST.strapAt + VEST.strapHalf, 0], sign > 0 ? 0 : Math.PI) + VEST.plate[0] + 0.002)
       for (const sign of [1, -1] as const) {
         const over: Point[] = [[plateZ(1), top - 0.02], [plateZ(-1), top - 0.02]]
         for (const z of span(plateZ(-1), plateZ(1), 25)) for (const across of [-VEST.strapHalf, 0, VEST.strapHalf]) {
           const origin = root.localToWorld(new THREE.Vector3(sign * VEST.strapAt + across, top + RAY_FROM, z)).toArray()
-          const hit = mannequin.shot.ray({ origin, direction: down, maxDistance: RAY_FROM, ignored: (part) => !/thoracic|clavicle|neck/.test(part) })
+          const hit = mannequin.shot.ray({ origin, direction: down, maxDistance: RAY_FROM, pass, ignored: (part) => !/thoracic|clavicle|neck/.test(part) })
           if (hit) over.push([z, top + RAY_FROM - hit.distance])
         }
         const hull = hullOf(over)
@@ -200,6 +206,7 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
     },
     // from before one collar bone, over the shoulders and behind the neck, to the other
     sling(overVest) {
+      const pass = stillPass()
       const joint = 'thoracic'
       const at = root.worldToLocal(nodes.get('neck')!.getWorldPosition(new THREE.Vector3()))
       const center: Point = [at.x, at.z]
@@ -213,7 +220,7 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
         // the skin from under the strap to over it: how far out it is at each height
         const skin = heights.flatMap((y): Point[] => {
           const origin = root.localToWorld(new THREE.Vector3(center[0] + dx * RAY_FROM, at.y + y, center[1] + dz * RAY_FROM)).toArray()
-          const hit = mannequin.shot.ray({ origin, direction, maxDistance: RAY_FROM, ignored: (part) => !/thoracic|clavicle|neck|shoulder/.test(part) })
+          const hit = mannequin.shot.ray({ origin, direction, maxDistance: RAY_FROM, pass, ignored: (part) => !/thoracic|clavicle|neck|shoulder/.test(part) })
           return hit ? [[RAY_FROM - hit.distance, y]] : []
         })
         const turned = Math.abs(a - Math.PI) / (Math.PI / 2)
@@ -257,7 +264,7 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
       const back = new THREE.Vector3(0, 0, -1).transformDirection(node.matrixWorld).toArray()
       const front = Float32Array.from({ length: columns * rows }, (_, i) => {
         const origin = node.localToWorld(new THREE.Vector3(-wide + (i % columns) * step, collar + lowest + Math.floor(i / columns) * step, RAY_FROM)).toArray()
-        const hit = mannequin.shot.ray({ origin, direction: back, maxDistance: RAY_FROM, ignored: (part) => !TRUNK.test(part) && !/clavicle/.test(part) })
+        const hit = mannequin.shot.ray({ origin, direction: back, maxDistance: RAY_FROM, pass, ignored: (part) => !TRUNK.test(part) && !/clavicle/.test(part) })
         return hit ? RAY_FROM - hit.distance + high + (overVest ? VEST.webbing.outer : 0) : -Infinity
       })
       const frontAt = (x: number, y: number): number => {

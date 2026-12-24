@@ -248,7 +248,7 @@ export const createMannequinShot = (THREE: Three, root: THREE_NS.Object3D, nodes
       direction.fromArray(towards).normalize()
       const found: Crossing[] = []
       for (const piece of pieces) {
-        if (!shown(piece.mesh)) continue
+        if ((piece.crotch === -Infinity && ignored?.(piece.part)) || !shown(piece.mesh)) continue
         const position = piece.mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
         // the drawn geometry's own bounds go stale under CPU deformation: ours follow the attribute's version
         if (piece.version !== position.version) {

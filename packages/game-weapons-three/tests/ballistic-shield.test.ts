@@ -86,4 +86,23 @@ describe.each(ids)('%s', (id) => {
       }
     }
   })
+
+  it('keeps most pieces of a hand grenade at 2.5 m from what stands behind it', () => {
+    const grenade = arsenal.explosives.get('m67')!
+    /** Holes in a thin sheet as big as the middle of the shield, 30 cm behind it, over some grenades. */
+    const holes = (isBehind: boolean): number => {
+      let sum = 0
+      for (let seed = 1; seed <= 24; seed++) {
+        const world = createDestruction({ seed })
+        if (isBehind) world.add(shieldSpec(id))
+        const sheet = world.add({ parts: [{ id: 'sheet', material: 'steel', shape: { kind: 'box', size: [0.001, shield.size.height * 0.8, shield.size.middle] }, position: [0, 0, 0], thickness: 0.001, anchored: true }] }, { position: [-0.3, 0, 0] })
+        world.explode([2.5, 0, 0], grenade.energy, 15, 'test', { charge: { tnt: grenade.tnt!, casing: grenade.casing! } })
+        sum += world.part(sheet, 'sheet')?.holes.length ?? 0
+      }
+      return sum
+    }
+    const open = holes(false), behind = holes(true)
+    expect(open).toBeGreaterThan(10)
+    expect(behind).toBeLessThan(open * 0.35)
+  })
 })

@@ -1,3 +1,4 @@
+import { remembered } from './grip-memory'
 import type { Side } from './joints'
 import { createPose, createPosedSkeleton, poseSkeleton, poseSlot } from './skeleton'
 import type { PosedSkeleton, Skeleton } from './skeleton'
@@ -271,6 +272,11 @@ const SEAT_STEP = 0.008
  * they are closed: the caller closes them again where the hand ends. A digit closed until it touches is seated: asked for more room, the hand would creep off it at every closing.
  */
 export const seatHand = (bones: readonly Capsule[], solids: readonly HandSolid[]): Vec3 => {
+  const [x, y, z] = remembered(null, 'seat', [[bones.length]], [...bones, ...solids], () => ({ slots: new Int32Array(0), angles: Float64Array.from(moveClear(bones, solids)), blocked: [], gaps: {} })).angles as unknown as Vec3
+  return [x, y, z]
+}
+
+const moveClear = (bones: readonly Capsule[], solids: readonly HandSolid[]): Vec3 => {
   const move: [number, number, number] = [0, 0, 0]
   const near = solids.filter((solid) => bones.some((bone) => solidGap(bone, solid, SEAT_MOST) < SEAT_MOST))
   const cost = (): number => {
@@ -304,7 +310,10 @@ export const seatHand = (bones: readonly Capsule[], solids: readonly HandSolid[]
  * How a hand closes over what is there (the other hand on a grip, the grip itself), given as solids in its own frame: each digit flexes joint by joint from the knuckle out until it
  * touches one, so it lies on them and goes through none. Made once per hold, not per frame. A digit already in one when open stays open there and is named in `blocked`.
  */
-export const closeOver = (skeleton: Skeleton, side: Side, obstacles: readonly HandSolid[], digits: readonly (typeof DIGITS)[number][] = DIGITS): Closure => {
+export const closeOver = (skeleton: Skeleton, side: Side, obstacles: readonly HandSolid[], digits: readonly (typeof DIGITS)[number][] = DIGITS): Closure =>
+  remembered(skeleton, `${side}:${digits.join()}`, [], obstacles, () => closeDigits(skeleton, side, obstacles, digits))
+
+const closeDigits = (skeleton: Skeleton, side: Side, obstacles: readonly HandSolid[], digits: readonly (typeof DIGITS)[number][]): Closure => {
   const pose = createPose(skeleton)
   const posed = createPosedSkeleton(skeleton)
   const slots: number[] = []
@@ -378,6 +387,8 @@ const REST_COST = 8e-9
 const INSIDE_COST = [2, 40, 400] as const
 const DIGIT_CLEAR = 0.001
 const DIGIT_REACH = 0.09
+/** What a round hull is taken larger by, metres, for its rounding never to skip a solid that touches. */
+const HULL_SLACK = 1e-6
 /** A digit that ends farther than this from its point did not come to it, metres. */
 const DIGIT_THERE = 0.045
 /** The bends a digit's search round solids starts from (its first two joints, degrees), and how many of them are followed down. */
@@ -407,7 +418,10 @@ const slideIntoReach = (skeleton: Skeleton, rest: PosedSkeleton, joints: readonl
  * The angles that lay a digit's tip on a point (the index on the trigger, the thumb along the frame): every axis of the digit's joints within its range, the tip's distance least. Made
  * once per hand, like `closureOf`, and none of its bones in `obstacles` (it stops short of a point it cannot reach round them); written after it, over the angles the closed fist gave that digit. `gaps` holds how far the tip stays from its point.
  */
-export const digitTo = (skeleton: Skeleton, side: Side, { digit, at: target, along }: DigitTarget, obstacles: readonly HandSolid[] = []): Closure => {
+export const digitTo = (skeleton: Skeleton, side: Side, target: DigitTarget, obstacles: readonly HandSolid[] = []): Closure =>
+  remembered(skeleton, `${side}${target.digit}`, [target.at, target.along], obstacles, () => layDigit(skeleton, side, target, obstacles))
+
+const layDigit = (skeleton: Skeleton, side: Side, { digit, at: target, along }: DigitTarget, obstacles: readonly HandSolid[]): Closure => {
   const pose = createPose(skeleton)
   const posed = createPosedSkeleton(skeleton)
   const wrist = skeleton.index.get(`wrist${side}`)!
@@ -436,14 +450,34 @@ export const digitTo = (skeleton: Skeleton, side: Side, { digit, at: target, alo
   const bonesIn = digitReader(skeleton, side, digit)
   // only what the digit can reach is worth asking about
   const near = obstacles.filter((solid) => bonesIn((gap(), posed)).some((bone) => solidGap(bone, solid, DIGIT_REACH) < DIGIT_REACH))
+  // the round hull of each (its middle and radius): what a bone is far from is most of a tool, thousands of times a digit
+  const hulls = Float64Array.from(near.flatMap((solid) => ('half' in solid ? [...solid.center, Math.hypot(...solid.half)] : [...[0, 1, 2].map((k) => (solid.a[k]! + solid.b[k]!) / 2), Math.hypot(...[0, 1, 2].map((k) => solid.b[k]! - solid.a[k]!)) / 2 + solid.radius])))
   let hardness: number = INSIDE_COST[0]
-  const inside = (): number => {
-    if (!near.length) return 0
+  /** Past `most` it stops counting: no term is under zero, so what is left only adds. */
+  const inside = (most: number): number => {
+    if (!near.length || hardness === 0) return 0
     let sum = 0
-    for (const bone of bonesIn(posed)) for (const solid of near) sum += Math.min(0, solidGap(bone, solid, DIGIT_CLEAR) - DIGIT_CLEAR) ** 2
+    for (const bone of bonesIn(posed)) {
+      const { a, b, radius } = bone
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, mz = (a[2] + b[2]) / 2
+      const round = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2) / 2 + radius + DIGIT_CLEAR + HULL_SLACK
+      for (let i = 0, k = 0; i < near.length; i++, k += 4) {
+        const dx = mx - hulls[k]!, dy = my - hulls[k + 1]!, dz = mz - hulls[k + 2]!, apart = round + hulls[k + 3]!
+        if (dx * dx + dy * dy + dz * dz > apart * apart) continue
+        const deep = solidGap(bone, near[i]!, DIGIT_CLEAR) - DIGIT_CLEAR
+        if (deep < 0) sum += deep * deep
+      }
+      if (sum * hardness > most) break
+    }
     return sum * hardness
   }
-  const cost = (): number => gap() ** 2 + inside() + free.reduce((sum, { slot }) => sum + REST_COST * pose[slot]! ** 2, 0)
+  const cost = (most = Infinity): number => {
+    const away = gap() ** 2
+    if (away > most) return away
+    let bent = 0
+    for (const { slot } of free) bent += REST_COST * pose[slot]! ** 2
+    return away + inside(most - away) + bent
+  }
   const limited = (value: number, { min, max }: { min: number; max: number }): number => Math.min(max, Math.max(min, value))
   /** Down the slope from the pose as it is; what it costs there. Each round that gained tries its whole move once more: joints that must turn together (round a bar) go on together. */
   const settle = (): number => {
@@ -456,7 +490,7 @@ export const digitTo = (skeleton: Skeleton, side: Side, { digit, at: target, alo
           for (const way of [step, -step]) {
             const before = pose[axis.slot]!
             pose[axis.slot] = limited(before + way, axis)
-            const now = cost()
+            const now = cost(best)
             if (now < best - 1e-12) {
               best = now
               moved = true
@@ -466,7 +500,7 @@ export const digitTo = (skeleton: Skeleton, side: Side, { digit, at: target, alo
         if (!moved) break
         const reached = free.map(({ slot }) => pose[slot]!)
         free.forEach((axis, k) => { pose[axis.slot] = limited(2 * reached[k]! - from[k]!, axis) })
-        const now = cost()
+        const now = cost(best)
         if (now < best - 1e-12) best = now
         else free.forEach(({ slot }, k) => { pose[slot] = reached[k]! })
       }

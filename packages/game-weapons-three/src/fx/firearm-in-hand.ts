@@ -11,6 +11,8 @@ import { fitAttachmentModels } from '../models/attachments/fit'
 import type { AttachmentRig, FitAttachmentOptions } from '../models/attachments/fit'
 import handgunRegrips from '../data/handgun-regrips.json'
 import { drawnSolidsOf } from '../models/drawn-solids'
+import { createModelRays } from '../models/model-rays'
+import type { ModelRays } from '../models/model-rays'
 import { modelKit } from '../models/kit'
 import { sightLineOf } from '../models/sight-line'
 import { PLACE_OF, PRESS, accessoryHoldsOf } from './sidearm-accessories'
@@ -355,14 +357,8 @@ const PALM_HALF = 0.013
  * A handgun's grip as two round bars along it, the front strap's and the backstrap's, measured on the model (in its root's frame) by rays at two heights under the trigger: what the palm
  * lies on and the fingers close over. Null where the rays find no grip.
  */
-const gripBarsOf = (THREE: Three, root: THREE_NS.Object3D, trigger: THREE_NS.Vector3): GripBar[] | null => {
-  const ray = new THREE.Raycaster()
-  const turn = root.getWorldQuaternion(new THREE.Quaternion())
-  const met = (from: readonly [number, number, number], along: readonly [number, number, number]): THREE_NS.Vector3 | null => {
-    ray.set(root.localToWorld(new THREE.Vector3(...from)), new THREE.Vector3(...along).applyQuaternion(turn))
-    const hit = ray.intersectObject(root, true)[0]
-    return hit ? root.worldToLocal(hit.point.clone()) : null
-  }
+const gripBarsOf = (THREE: Three, cast: ModelRays, trigger: THREE_NS.Vector3): GripBar[] | null => {
+  const met = (from: readonly [number, number, number], along: readonly [number, number, number]): THREE_NS.Vector3 | null => cast(new THREE.Vector3(...from), new THREE.Vector3(...along))?.point ?? null
   const FAR = 0.4
   const cuts = GRIP_LEVELS.map((down) => {
     const y = trigger.y - down
@@ -467,7 +463,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   // `supportDown` of the flat hold is taken back: the turned hand says its own
   if (handgun && flatRight && flatLeft) flatLeft.offset.set(flatRight.offset.x, flatRight.offset.y, flatLeft.offset.z)
   const trigger = handgun && built.parts.trigger ? built.root.worldToLocal(built.parts.trigger.getWorldPosition(new THREE.Vector3())) : null
-  const bars = trigger ? gripBarsOf(THREE, built.root, trigger) : null
+  const cast = createModelRays(THREE, built.root)
+  const bars = trigger ? gripBarsOf(THREE, cast, trigger) : null
   const roundRight = handgun && flatRight ? roundGrip(THREE, flatRight, 1, G.working, bars, trigger) : null
   const under = handgun && options.supportGrip === 'under' && options.hands !== 1
   const butt = under ? buttOf(THREE, built.root) : null
@@ -506,11 +503,10 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   }
   /** How far out the gun goes on one side (`+1` the right) at a point of it, as it is drawn within a finger's breadth of there, over the places `along` it. */
   const flankAt = (x: number, y: number, outward: 1 | -1, along: readonly number[]): number => {
-    const ray = new THREE.Raycaster(), inward = new THREE.Vector3(0, 0, -outward).transformDirection(built.root.matrixWorld)
+    const inward = new THREE.Vector3(0, 0, -outward)
     return Math.max(0, ...along.flatMap((back) => PAD_ROWS.map((row) => {
-      ray.set(built.root.localToWorld(new THREE.Vector3(x + back, y + row, outward)), inward)
-      const met = ray.intersectObject(built.root, true)[0]
-      return met ? outward * built.root.worldToLocal(met.point).z : 0
+      const met = cast(new THREE.Vector3(x + back, y + row, outward), inward)
+      return met ? outward * met.point.z : 0
     })))
   }
   /** Beside the gun on the working hand's side, `ahead` and `up` from the trigger: a pad `off` its flank, in the frame of that hand. */

@@ -1,6 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { MountKind } from '@adatechnology/game-weapons'
 
+import { createModelRays } from '../model-rays'
 import type { FramedModel, MountFrame } from './mount-frames'
 
 /** How far a piece stands off what it is on, so no two faces share a plane, and how far behind the front of the rail or the rear sight it begins, metres. */
@@ -36,12 +37,10 @@ export const handgunPlace = (THREE: typeof THREE_NS, model: FramedModel, mount: 
     for (let at = object; at; at = at.parent) if (at === part) return true
     return false
   }
-  const ray = new THREE.Raycaster()
-  const turn = root.getWorldQuaternion(new THREE.Quaternion())
+  const cast = createModelRays(THREE, root, ({ visible }) => visible)
   const met = (x: number, from: 1 | -1): { readonly y: number; readonly onSlide: boolean } | null => {
-    ray.set(root.localToWorld(new THREE.Vector3(x, from * FAR, 0)), new THREE.Vector3(0, -from, 0).applyQuaternion(turn))
-    const hit = ray.intersectObject(root, true).find(({ object }) => object.visible)
-    return hit ? { y: hit.point.clone().applyMatrix4(inverse).y, onSlide: under(hit.object, slide) } : null
+    const hit = cast(new THREE.Vector3(x, from * FAR, 0), new THREE.Vector3(0, -from, 0))
+    return hit ? { y: hit.point.y, onSlide: under(hit.object, slide) } : null
   }
   const slideBox = boxOf(slide)
   const frame = (on: 'root' | 'slide', x: number, y: number): MountFrame & { readonly on: 'root' | 'slide' } => ({ mount, on, position: [x, y, 0], barrelRadius: 0, receiverWidth: slideBox.max.z - slideBox.min.z, receiverHeight: slideBox.max.y - slideBox.min.y, hasRail: true, side: 0 })
