@@ -26,9 +26,11 @@ import type { Slip, SlipLayer } from './mannequin-slip'
 import type { BoutBody, BoutView, MannequinBout } from './mannequin-bout'
 import { createVitalsHud } from './mannequin-vitals-hud'
 import type { AimReadout, ShownMark } from './mannequin-aim-readout'
-import { groundKickAimWorldOf, groundKickChoiceOf, groundKickResultOf, groundKickedOf, groundPunchResultOf, stepGroundKicked } from './mannequin-ground-kick'
+import { groundKickAimWorldOf, groundKickChoiceOf, groundKickResultOf, groundKickedOf, groundPunchResultOf, groundReactionOf, stepGroundKicked } from './mannequin-ground-kick'
 import type { GroundKicked, GroundPunchLanded } from './mannequin-ground-kick'
 import { createRisingAim, downedOf, fellAgainOf, isLow, isNearlyUp, isRising, nearestPartOf, risenAt, stompedOf, stoodOf } from './mannequin-hit-rising'
+import { besideOf, toFrame, toWorld } from './mannequin-shove-palms'
+import type { Frame } from './mannequin-shove-palms'
 import { createRoomBumper } from './mannequin-room-bump'
 import type { VitalsCard, VitalsHud } from './mannequin-vitals-hud'
 import type { MannequinBody } from './mannequin-bodies'
@@ -526,6 +528,9 @@ const DOWN_BLEND = 0.08
 const CAUGHT_FOR = 0.8
 const KICK_FROM = 0.9
 const SHOVE_FROM = 1.3
+/** What of a body standing the player's shove takes, and how far it slides one lying (metres; chosen: under a kick's, `pure.GROUND_KICK.push`). */
+const SHOVE_REGIONS: readonly pure.AimRegion[] = ['chest']
+const SHOVE_SLIDE = 0.06
 /** CHOSEN: how much farther (metres) than where a body getting up is as a punch is pressed the fist has to get: it goes on moving until the contact. */
 const SPARE = [0.14] as const
 const STILL = [0] as const
@@ -625,8 +630,6 @@ type PlayerGroundKick = { readonly id: string; readonly other: Other; readonly r
 type PlayerRisingKick = { readonly id: string; readonly other: Other; readonly region: pure.AimRegion; /** By the contact the body is on its feet: the kick goes as its clip, by the reach alone, as at any body standing. */ readonly up?: boolean; /** It gets there by a step in. */ readonly steps?: boolean }
 /** A step clip playing: the clip, where the body stood when it began, and its clock. */
 type Run = { readonly clip: StepClip; readonly start: FloorPlace; t: number; /** A fighter's pivot (not a step turn). */ readonly pivot: boolean; /** Its legs come in over `RUN_INTO` (the body stood on other legs when it began). */ readonly into: boolean; /** The shoulder a body backing away looks over: +1 the left, -1 the right (away from the player). */ readonly shoulder: 1 | -1 }
-/** Where a body stands: its feet, its turn (the room's `rotation.y`: the front is +z turned by it). */
-type Frame = { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number }
 /** A body a blow is thrown at: its skeleton as drawn, where it stands. */
 type Target = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly frame: Frame }
 /** A body's own blow playing: the strike, its hand, the fight layer's count when it began, where the fist goes (world: followed until `AIM_COMMIT` before the contact, then kept), the contact reached this frame. */
@@ -1059,7 +1062,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       // one lying is kept out of too, but for its arms: the hands of a player down over it went through its hips
       // its trunk up as it gets up, or as it falls again out of it, the same: a fist on its way to a hip went through the chest
       const raised = !!down && (down.phase === 'rise' || !!down.again) && pure.isRaised(other)
-      if (!down || down.phase === 'lie' || raised || isNearlyUp(other)) visit(other, (!down || isNearlyUp(other)) && !other.npc?.attack)
+      // the one its shove felled: the palms stay on the skin of the chest that goes away, not in it
+      const pushed = down?.phase === 'fall' && playerStrike?.id === SHOVE_STRIKE && avatar?.fight.strike === SHOVE_STRIKE && playerStrike.lock?.body === other
+      if (!down || down.phase === 'lie' || raised || pushed || isNearlyUp(other)) visit(other, (!down || isNearlyUp(other)) && !other.npc?.attack)
     }
     for (const other of pair?.bodies ?? []) visit(other)
   })
@@ -2617,11 +2622,23 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.shoved = { t: 0, recovery, outcome: { ...shoveOutcome, kind: 'stagger', steps: recovery.count }, clip: { id, plan }, started: false }
     return true
   }
+  /** The palms arrived on `region` of a body on the floor: pressed down and slid along a little, it answers with the part shoved; a push takes no health. */
+  const shoveLying = (other: Other, region: pure.AimRegion): void => {
+    if (!other.npc || (avatar?.aimed?.shortBy ?? 0) > FIST_TOLERANCE) return
+    shoveCount.landed++
+    lastHit = nameOf(other.body)
+    blows.landed(SHOVE_STRIKE, 'body', strikingPointOf(SHOVE_STRIKE, other), forceOf(SHOVE_STRIKE), { from: 'player' })
+    const { x, z } = playerPlace()
+    const { skeleton, posed, place } = other
+    downAgain(other, other.npc, 'shove', groundKickedOf(groundReactionOf(region), { skeleton, posed, ...place }, x, z, SHOVE_SLIDE))
+  }
   /** The player's palms arrived: the body in front within reach takes the shove (`SHOVE_REACH`, `SHOVE_CONE`). */
   const shoveLanded = (): void => {
     const shove = playerShove
     playerShove = null
     if (!shove || !avatar) return
+    const lock = playerStrike?.id === SHOVE_STRIKE ? playerStrike.lock : null
+    if (lock?.lying && isLow(lock.body) && !isRising(lock.body)) return shoveLying(lock.body, lock.region)
     const bodies = others.filter((other) => other.npc && (!other.npc.down || isRising(other)))
     const found = reachBodyOf(bodies, SHOVE_REACH, (SHOVE_CONE * Math.PI) / 180)
     if (strikeStreet(SHOVE_STRIKE, SHOVE_REACH, (SHOVE_CONE * Math.PI) / 180, shoveBlowOf(shove.impulse), found ? distanceOf(found) : Infinity, () => shoveCount.landed++)) return
@@ -3449,26 +3466,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const AIM_WORLD = new Float64Array(3)
   let shoulderVector: THREE_NS.Vector3 | null = null
   /** A point of `frame` carried to the world, into `out`; and back. */
-  const toWorld = (frame: Frame, p: ArrayLike<number>, out: Float64Array): void => {
-    const c = Math.cos(frame.yaw)
-    const s = Math.sin(frame.yaw)
-    const x = p[0]!
-    const y = p[1]!
-    const z = p[2]!
-    out[0] = frame.x + x * c + z * s
-    out[1] = frame.y + y
-    out[2] = frame.z - x * s + z * c
-  }
-  const toFrame = (frame: Frame, p: ArrayLike<number>, out: Float64Array): void => {
-    const c = Math.cos(frame.yaw)
-    const s = Math.sin(frame.yaw)
-    const dx = p[0]! - frame.x
-    const dz = p[2]! - frame.z
-    const y = p[1]! - frame.y
-    out[0] = dx * c - dz * s
-    out[1] = y
-    out[2] = dx * s + dz * c
-  }
   const frameOf = (other: Other): Frame => ({ x: other.place.x, y: 0, z: other.place.z, yaw: other.place.yaw })
   const LANDING_SHOULDER = new Float64Array(3)
   /** Which side of a body turned to `targetYaw` (+1 its left, -1 its right) faces the fist of `hand` of a body turned to `yaw`: the hand's own side (its x, outward: the right hand is at -x) seen from it. */
@@ -3655,6 +3652,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       extra,
       sideOf: (theirs) => facingSideOf(front, fist.hand, theirs),
       headInReach: (other) => pure.interaction.strikeTrunkHeightOf(me.skeleton, shellOf(other.skeleton)) === null,
+      regions: id === SHOVE_STRIKE ? SHOVE_REGIONS : undefined,
     })
     // at the hips or a leg: the body goes down for it when that gets the fist there, else the nearest region it takes standing
     if (!lock || me.locomotion.id.startsWith('crouch')) {
@@ -3744,7 +3742,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const shoulder = me.mannequin.nodes.get(`shoulder${hand}`)
     const at = new Float64Array(3)
     let dodged: Float64Array | null = null
-    const lock = blow?.id === id ? blow.lock : null
+    const lock = blow?.id === id ? bentLockOf(blow) : null
     const skin = pure.interaction.strikeSkinOf(me.skeleton)
     const n = blow?.n ?? -1
     return (out) => {
@@ -3788,14 +3786,22 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       return true
     }
   }
+  /** What `blow` was locked on as it moves the arm: nothing for a shove at somebody standing, whose palms go to the front of the chest (`landingOn`) however the aim fell on it. */
+  const bentLockOf = (blow: PlayerStrike | null): PunchLock<Other> | null => (blow?.id === SHOVE_STRIKE && !blow.lock?.lying ? null : (blow?.lock ?? null))
   /** The aim of strike `id` as it begins (`MannequinAvatar.aimStrikes`): the body and the region picked when it was pressed are its own from here on. */
   const strikeAimOf = (id: string, hand: 'L' | 'R'): StrikeAim | null => {
     kickBegins(id)
     playerStrike = pressedStrike
     roundFor = avatar?.fight.started ?? -1
     const point = blowAimOf(id, hand, false, playerStrike)
+    const shoved = id === SHOVE_STRIKE ? (playerShove?.other ?? null) : null
+    if (point && shoved && avatar) {
+      const { drawn, root, skeleton } = avatar
+      const them = { shell: shellOf(shoved.skeleton), posed: shoved.posed, frame: () => frameOf(shoved) }
+      Object.assign(point, { beside: besideOf({ skeleton, drawn, root }, them, point) })
+    }
     if (point && id === SHOVE_STRIKE && playerShove?.other?.npc?.down) return Object.assign(point, { stoops: true, floor: point(AIM_WORLD) ? stepRoomTo(AIM_WORLD) : undefined })
-    const lock = playerStrike?.lock ?? null
+    const lock = bentLockOf(playerStrike)
     return point && lock ? Object.assign(point, { stoops: stoops(lock), floor: lock.lying && point(AIM_WORLD) ? stepRoomTo(AIM_WORLD) : undefined, stand: lock.stand }) : point
   }
   /**
@@ -4162,7 +4168,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!FIGHT_STRIKES.includes(id)) return
     // the shove: its push is decided at the palms' arrival (`shoveLanded`); the bodies in front see it coming and square up
     if (id === SHOVE_STRIKE) {
-      playerShove = { impulse: shoveOverride ?? shoveImpulseOf('player', 1 - playerVitals.tiredness()), other: shoveTarget() }
+      // (one getting up is shoved as its rise has it: `risingRegionOf`)
+      const shoved = lock?.body.npc && !isRising(lock.body) ? lock : null
+      pressedStrike = shoved && { id, target: shoved.zone, lock: shoved, n: ++playerStrikes, blind: new Set() }
+      playerShove = { impulse: shoveOverride ?? shoveImpulseOf('player', 1 - playerVitals.tiredness()), other: shoved?.body ?? shoveTarget() }
       if (playerShove.other && isNearlyUp(playerShove.other)) standUp(playerShove.other)
       shoveCount.thrown++
       for (const near of others) if (near.npc && !near.npc.down && Math.hypot(near.place.x - playerPlace().x, near.place.z - playerPlace().z) <= SHOVE_REACH + 0.5) {

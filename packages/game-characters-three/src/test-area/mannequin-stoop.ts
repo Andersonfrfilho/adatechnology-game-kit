@@ -85,7 +85,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
   let active = false
   /** The fist of the punch as its clip has it, and with the body down. */
   let thrown: pure.StrikeFist | null = null
-  let down: { readonly hand: 'L' | 'R'; readonly guard: Float64Array; readonly knuckle: Float64Array; readonly shoulder: Float64Array } | null = null
+  let down: { readonly hand: 'L' | 'R'; readonly guard: Float64Array; readonly knuckle: Float64Array; readonly shoulder: Float64Array; readonly other?: Float64Array } | null = null
   let turnFrom = 0, turnTo = 0, turnNow = 0, turnT = 1, turnSeconds = TURN_BACK, turnBackIn = 0
   /** The yaw (world) the turn goes to while the punch is on its way; null with none to make. */
   let facing: number | null = null
@@ -115,7 +115,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     begin(fist, contactPose, target, contactIn, recoverIn, yaw) {
       thrown = fist
       ahead = null
-      down = { hand: fist.hand, guard: new Float64Array(3), knuckle: new Float64Array(3), shoulder: new Float64Array(3) }
+      down = { hand: fist.hand, guard: new Float64Array(3), knuckle: new Float64Array(3), shoulder: new Float64Array(3), ...(fist.other ? { other: new Float64Array(3) } : {}) }
       const seconds = stoopedContactOf(skeleton, fist, target[1]!, contactIn)
       const angle = faceOf(target)
       const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: seconds, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up) })
@@ -179,6 +179,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       made.carry(thrown.guard, down.guard)
       down.knuckle.set(made.contact)
       down.shoulder.set(made.root)
+      // the other hand of a blow of both, beside the first as its clip has the two
+      if (down.other && thrown.other) for (let c = 0; c < 3; c++) down.other[c] = made.contact[c]! + thrown.other[c]! - thrown.knuckle[c]!
       return down
     },
     get turned() {
