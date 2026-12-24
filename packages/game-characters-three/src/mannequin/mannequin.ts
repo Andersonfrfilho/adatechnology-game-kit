@@ -748,7 +748,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const g = gapOf(diameter)
       const lean = -to[0] / to[1]
       const round = (d: number, scale: number): Ring => ({ y: -d, breadth: width * scale, depth: width * scale, cx: lean * d })
-      const rings: Ring[] = [round(g, 1), round(g + (l - g) * 0.5, 0.94), round(tip ? l - 0.3 * width : l - g, 0.86)]
+      // at a hinge the section stays inside the pin's length: as wide as the finger, its edge came out through the pin's flat ends
+      const rings: Ring[] = [round(g, isBall ? 1 : 0.97), round(g + (l - g) * 0.5, 0.94), round(tip ? l - 0.3 * width : l - g, 0.86)]
       if (tip) rings.push(round(l, 0.55))
       kit.skin(node, rings, 'body', { name: `skin:${def.id}` })
       return

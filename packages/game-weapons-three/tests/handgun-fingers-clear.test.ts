@@ -19,11 +19,11 @@ const bodyOf = (id: string): pure.Skeleton => {
   skeletons.set(id, made)
   return made
 }
-type Case = { readonly weapon: string; readonly body: string; readonly side: 'R' | 'L'; readonly actions: readonly SidearmAction[] }
+type Case = { readonly weapon: string; readonly body: string; readonly side: 'R' | 'L'; readonly actions: readonly SidearmAction[]; readonly supportGrip?: 'under' }
 /** The deepest of both hands: at rest, then through each action. */
-const deepestOf = ({ weapon, body, side, actions }: Case, inView: boolean): Record<string, { deep: number; where: string }> => {
+const deepestOf = ({ weapon, body, side, actions, supportGrip }: Case, inView: boolean): Record<string, { deep: number; where: string }> => {
   const skeleton = bodyOf(body)
-  const gun = createBodyGuns().create({ THREE, weapon, side, hands: 2, holster: 'waist', pouch: 'waist' })!
+  const gun = createBodyGuns().create({ THREE, weapon, side, hands: 2, holster: 'waist', pouch: 'waist', ...(supportGrip ? { supportGrip } : {}) })!
   const { step, posed } = posedWith(skeleton, gun as never, FRAME, inView)
   const now = (at: string): { deep: number; where: string } => (['L', 'R'] as const).map((hand) => {
     const { deep, bone, piece } = throughGun(skeleton, posed, gun.tool, hand)
@@ -54,6 +54,7 @@ const CASES: readonly Case[] = [
   { weapon: 'walther_p99', body: 'average_f', side: 'L', actions: SLIDE },
   { weapon: 'colt_python', body: 'average_m', side: 'R', actions: ['cock'] },
 ]
+const MENU = ['glock_17', 'glock_18', 'glock_19', 'sig_sauer_p226', 'sig_sauer_p320', 'beretta_92fs', 'cz_75', 'makarov_pm', 'hk_usp', 'walther_p99', 'colt_m1911', 'desert_eagle_mark_xix', 'fn_five_seven', 'sw_686', 'sw_model_29', 'colt_python']
 describe('no finger goes through a handgun', () => {
   for (const inView of [false, true]) {
     const seen = inView ? 'in its own view' : 'on the body'
@@ -62,6 +63,10 @@ describe('no finger goes through a handgun', () => {
     }, 60000)
     it.each(['glock_18', 'glock_19', 'sig_sauer_p320', 'beretta_92fs', 'cz_75', 'makarov_pm', 'hk_usp', 'colt_m1911', 'sw_686', 'sw_model_29'])(`%s ${seen}: at rest`, (weapon) => {
       const { hold } = deepestOf({ weapon, body: 'average_m', side: 'R', actions: [] }, inView)
+      expect(hold!.deep, hold!.where).toBeLessThanOrEqual(HELD_MOST)
+    }, 60000)
+    it.each(MENU)(`%s ${seen}: at rest with a hand under the grip`, (weapon) => {
+      const { hold } = deepestOf({ weapon, body: 'average_m', side: 'R', actions: [], supportGrip: 'under' }, inView)
       expect(hold!.deep, hold!.where).toBeLessThanOrEqual(HELD_MOST)
     }, 60000)
   }

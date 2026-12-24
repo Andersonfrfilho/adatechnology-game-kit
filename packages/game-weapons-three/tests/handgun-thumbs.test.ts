@@ -42,3 +42,25 @@ describe('both thumbs on a handgun held in two hands', () => {
     expect(offOf(other), 'the support thumb').toBeLessThan(OFF.support)
   })
 })
+
+/** How far the pad of the support thumb may be from the side of the gun it lies along, metres (half the thumb's thickness taken off). */
+const OFF_THE_GRIP = 0.008
+describe('the support thumb with the hand under the grip', () => {
+  it.each(Object.keys(HANDGUNS))('%s: along the side of the grip, on it', (id) => {
+    const { tool } = createBodyGuns().create({ THREE, weapon: id, side: 'R', hands: 2, holster: 'waist', pouch: 'waist', supportGrip: 'under' })!
+    const { step, posed } = posedWith(skeleton, { tool } as never, FRAME)
+    for (let i = 0; i < 30; i++) step()
+    const turn = tool.placed!.quaternion.clone().invert()
+    const inGun = (joint: string, of: Float64Array): THREE.Vector3 => new THREE.Vector3().fromArray(of, skeleton.index.get(joint)! * 3).sub(tool.placed!.offset).applyQuaternion(turn)
+    const gun = tool.model.clone(true)
+    gun.position.set(0, 0, 0)
+    gun.quaternion.identity()
+    gun.scale.setScalar(1)
+    gun.updateMatrixWorld(true)
+    const from = inGun('thumbIPL', posed.position as Float64Array), to = inGun('thumbIPL', posed.end as Float64Array)
+    const middle = from.clone().lerp(to, 0.6)
+    const hit = new THREE.Raycaster(middle, new THREE.Vector3(0, 0, 1)).intersectObject(gun, true)[0]
+    const gap = hit ? hit.distance - (skeleton.measures.sections.hand.thumbBreadth * 0.94) / 2 : Infinity
+    expect(gap).toBeLessThan(OFF_THE_GRIP)
+  })
+})

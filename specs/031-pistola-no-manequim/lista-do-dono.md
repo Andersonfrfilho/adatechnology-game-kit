@@ -66,7 +66,7 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] C3 Trava, seletor, cão e recarga com uma mão só: animação
 
 ## D. Todas as pistolas
-- [ ] D1 Revisão das 26, uma por uma, nas duas câmeras
+- [x] D1 Revisão das 26, uma por uma, nas duas câmeras
 - [x] D2 Prints que faltam: P320, P226, Makarov, Desert Eagle; coldre de perto; bolsa da DE; recarga em 1ª pessoa
 - [x] D3 Coldre no tornozelo
 - [x] D9 Mulher olhando ~34° para cima: uma mão a 3 cm da arma
@@ -80,7 +80,7 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] D17 (achado 24/12) Indicador ficava inválido durante o guardar da arma, desde 22/12
 - [x] D4 Bala na câmara: recarga tática fica 15+1
 - [x] D5 Peso real mudando o manuseio: coice pelo recuo de cada arma, saque pelo peso; uma mão espalha 1,8× e sobe 1,35×
-- [ ] D6 Polegar de apoio fora do cabo na pegada por baixo
+- [x] D6 Polegar de apoio fora do cabo na pegada por baixo
 - [x] D7 Ícones de chute e empurrão: figura fazendo o golpe; ícones das pistolas redesenhadas atualizados
 - [x] D8 Sons conferidos um a um pelo volume que sai: 16 pistolas, recarga, ferrolho, trava, seletor, acessórios, vazia. Mudos corrigidos: cão, guardar, sacar; novos: pancada do escudo, golpe e agarrão do NPC, pistola no chão
 

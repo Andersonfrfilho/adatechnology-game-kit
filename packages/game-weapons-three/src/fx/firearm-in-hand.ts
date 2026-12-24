@@ -262,7 +262,7 @@ const HANDGUN_GRIP = { working: { turn: -0.59, along: 0.046, half: 0.02, down: 0
  * The support hand under a handgun's grip (`SupportGrip`), from where it is round the side: `lower` down the grip, the palm rolled under the butt by `roll` radians about its own fingers, which stay closed
  * over the working hand's; `thumbUp` over the butt its thumb lies up the support side; how much more the muzzle climbs than with the hands wrapped.
  */
-const UNDER_GRIP = { turn: -0.1, lower: 0.016, roll: 0.8, cant: 0.4, thumbUp: 0.045, thumbOff: 0.034, climb: 1.35 } as const
+const UNDER_GRIP = { turn: -0.1, lower: 0.016, roll: 0.8, cant: 0.4, thumbUp: 0.045, thumbOver: 0.01, climb: 1.35 } as const
 /** The rake of the grip the hands' `cant` was measured on, radians. */
 const LEVEL_RAKE = -0.36
 /** Where the digits lie on a handgun, metres from its trigger: the index's pad before the trigger and a little past it, both thumbs forward along the frame under the slide on the support side, the support one a thumb's breadth under the working one (asked for at one height, it went over it as often as under), the working one round the backstrap (over the slide, its stroke would strike them). */
@@ -514,6 +514,11 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     const x = trigger!.x + ahead, y = trigger!.y + up
     return inHand(working, x, y, out * (flankAt(x, y, out, AT_THE_PAD) + off))
   }
+  /** The support thumb up the side of the grip it holds from under, on it: a thin grip and a stout one put it elsewhere. */
+  const underThumb = (hand: HandAnchor, at: THREE_NS.Vector3): [number, number, number] => {
+    const x = at.x, y = at.y + UNDER_GRIP.thumbUp
+    return inHand(hand, x, y, -out * (flankAt(x, y, out === 1 ? -1 : 1, AT_THE_PAD) + UNDER_GRIP.thumbOver))
+  }
   /** The thumb on the far side of the gun from its hand, over what stands out of it there (a safety, a slide stop). */
   const thumbOver = (ahead: number, up: number): [number, number, number] => {
     const x = trigger!.x + ahead, y = trigger!.y + up
@@ -525,7 +530,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       // alone, the thumb closes the fist on the far side of the grip, under the tang; with the support hand there it lies forward, out of that hand's way
       { digit: 'thumb' as const, at: support ? thumbOver(DIGIT.thumbAhead, DIGIT.thumbUp) : thumbOver(DIGIT.thumbAloneAhead, DIGIT.thumbAloneUp), along: alongGun(working), ...(support ? { alone: thumbOver(DIGIT.thumbAloneAhead, DIGIT.thumbAloneUp) } : {}), regrips: alonesOf('thumb') },
     ],
-    support: support && butt ? [{ digit: 'thumb' as const, at: inHand(support, butt.x, butt.y + UNDER_GRIP.thumbUp, -out * UNDER_GRIP.thumbOff) }] : support ? [{ digit: 'thumb' as const, at: inHand(support, trigger.x + DIGIT.supportThumbAhead, trigger.y + DIGIT.supportThumbUp, -out * DIGIT.thumbOff), along: alongGun(support) }] : [],
+    support: support && butt ? [{ digit: 'thumb' as const, at: underThumb(support, butt) }] : support ? [{ digit: 'thumb' as const, at: inHand(support, trigger.x + DIGIT.supportThumbAhead, trigger.y + DIGIT.supportThumbUp, -out * DIGIT.thumbOff), along: alongGun(support) }] : [],
   } : null
   const scratch = createTargetsScratch(THREE)
   const supportSide = side === 'L' ? 'R' : 'L'
