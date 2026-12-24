@@ -12,6 +12,8 @@ import { openPunchBench } from './helpers/punch-bench'
 const ON_SKIN = 0.02
 /** The room's own limit for a foot on the point it goes at (`KICK_TOLERANCE`, `mannequin-kicks`). */
 const FOOT_ON = 0.06
+/** The joint of the foot nearest to the skin drawn (its ankle or the root of its toes), at the contact: the foot's own flesh round it, and what `FOOT_ON` lets it stop short. */
+const FOOT_DRAWN = 0.12
 const AWAY = 0.7
 const EYE = 1.6
 /** The share of the rise at which the blow is thrown. */
@@ -209,6 +211,8 @@ it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(BLOWS) 
     const row = `${id} ${blow} ${moment} (${upOf()} ${seconds.toFixed(1)} s): thrown ${thrown} ${strike}, hips ${(pressed * 100).toFixed(0)}% then ${(low * 100).toFixed(0)}%, ${hit ? 'hit' : 'MISSED'} ${region}, off ${(gap * 100).toFixed(1)} cm (a frame before ${(short * 100).toFixed(1)}, its own ${((avatar().aimed?.shortBy ?? 0) * 100).toFixed(1)}, the chest moved ${(moved * 100).toFixed(1)}; joint of the foot ${(drawn * 100).toFixed(0)} cm from the skin), health -${lost.toFixed(1)}, answer ${answer}, ${first.most > after.most ? 'contact' : after.most > rest.most ? 'after' : 'rest'}; contact ${first.most.toFixed(1)} deg ${first.joint}, ${shown.moved} joints in 10 frames, most ${most.most.toFixed(1)} ${most.joint} / ${limit.most.toFixed(1)} ${limit.joint}, hips ${(hips * 100).toFixed(1)} / ${(limit.hips * 100).toFixed(1)} cm (way ${way.most.toFixed(1)})`
     if (!thrown || !hit) wrong.push(`missed: ${row}`)
     if (gap > (fist ? ON_SKIN : FOOT_ON)) wrong.push(`off: ${row}`)
+    // where the foot is drawn, whatever the blow's own measure says of it
+    if (foot && drawn > FOOT_DRAWN) wrong.push(`foot off: ${row}`)
     if (blow !== 'shove' && !(lost > 0)) wrong.push(`no damage: ${row}`)
     if (answer === 'rise' || answer === 'none' || !(first.most > 0.5) || shown.moved < 4) wrong.push(`no reaction: ${row}`)
     if (most.most > limit.most + 1e-6 || hips > limit.hips + 1e-6) wrong.push(`jump: ${row}`)

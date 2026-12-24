@@ -34,9 +34,9 @@ export const stepRoundOf = ({ from, middle, apart }: RoundStep, dx: number, dz: 
 export type GroundStand = RoundStep & {
   /** How far from the player it may be, metres: a blow's step spends what it comes nearer, not the way round. */
   readonly max: number
-  /** Whether the fist gets to its target from a place, and whether the player may stand there. */
+  /** Whether the fist gets to its target from a place, and whether the player gets there from the last one looked at on that way (`before`). */
   readonly reaches: (spot: Spot) => boolean
-  readonly free: (spot: Spot) => boolean
+  readonly free: (spot: Spot, before: Spot) => boolean
 }
 
 /**
@@ -48,24 +48,27 @@ export const groundStandOf = ({ from, middle, apart, max, reaches, free }: Groun
   const now = Math.hypot(ox, oz)
   if (now < CLEAR) return null
   const keep = Math.min(now, apart)
-  const placeAt = (side: number, way: number): Spot | null => {
+  const placeAt = (side: number, way: number, before: Spot): Spot | null => {
     const turn = (side * way) / keep
     if (Math.abs(turn) > Math.PI) return null
     const c = Math.cos(turn), s = Math.sin(turn)
     const out = (keep + CLEAR) / now
     const spot: Spot = [middle[0] + (ox * c - oz * s) * out, middle[1] + (ox * s + oz * c) * out]
-    return Math.hypot(spot[0] - from[0], spot[1] - from[1]) <= max && free(spot) ? spot : null
+    return Math.hypot(spot[0] - from[0], spot[1] - from[1]) <= max && free(spot, before) ? spot : null
   }
-  const open = new Set([1, -1])
+  const open = new Map<number, Spot>([[1, from], [-1, from]])
   for (let way = TRY; open.size > 0; way += TRY) {
-    for (const side of open) {
-      const spot = placeAt(side, way)
+    for (const [side, before] of open) {
+      const spot = placeAt(side, way, before)
       // what is in the way is not gone through to a place past it
-      if (!spot) open.delete(side)
-      else if (reaches(spot)) {
-        const past = placeAt(side, way + TRY)
-        if (past && reaches(past)) return past
+      if (!spot) {
+        open.delete(side)
+        continue
       }
+      open.set(side, spot)
+      if (!reaches(spot)) continue
+      const past = placeAt(side, way + TRY, spot)
+      if (past && reaches(past)) return past
     }
   }
   return null

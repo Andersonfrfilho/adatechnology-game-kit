@@ -20,7 +20,10 @@ const ON_SKIN = 0.02
 const EYE = 1.6
 const LOOKS = { head: ['head'], chest: ['chest', 'ribsL', 'ribsR'], stomach: ['stomach'] } as const
 
-it.each(['first', 'third'] as const)('swept down, from 0.7 m in the %s person: the punch lands on the head, the chest and the belly looked at', async (camera) => {
+/** How far to each side of the way it looks the player may go between two walls, metres: less than the way round the hips. */
+const BETWEEN_WALLS = 0.15
+
+it.each([['first', false], ['third', false], ['first', true]] as const)('swept down, from 0.7 m in the %s person (between walls: %s): the punch lands on the head, the chest and the belly looked at', async (camera, walled) => {
   const { fallOf } = pure
   const kept = vi.spyOn(pure, 'fallOf').mockImplementation((skeleton, request, seed) => {
     const plan = fallOf(skeleton, request, seed, 'complete')
@@ -99,7 +102,10 @@ it.each(['first', 'third'] as const)('swept down, from 0.7 m in the %s person: t
       frames(3)
       const aimed = marked()!
       const pressed = [...room.playerPosition] as const
+      const ahead = new THREE.Vector3(at[look].x - pressed[0], 0, at[look].z - pressed[2]).normalize()
+      const open = walled ? host.addBlocker!((bx, bz) => Math.abs((bz - pressed[2]) * ahead.x - (bx - pressed[0]) * ahead.z) > BETWEEN_WALLS) : null
       const shot = punch(ID, strike)
+      open?.()
       const shown = marked()
       const { groundPunch: taken, punch: lock } = play.fight
       const row = `${camera}, ${strike}, look ${look}: marked ${aimed}, then ${shown}, went to ${shot.targets.join()}, ${shot.hit ? 'hit' : 'missed'}, fist ${(shot.fist * 100).toFixed(1)} cm, short ${(shot.short * 100).toFixed(1)} cm, counted ${taken?.region} ${taken?.damage.toFixed(0)}, reaction ${taken?.reaction ?? '-'}, the player ${Math.hypot(room.playerPosition[0] - pressed[0], room.playerPosition[2] - pressed[2]).toFixed(2)} m on`
@@ -108,8 +114,8 @@ it.each(['first', 'third'] as const)('swept down, from 0.7 m in the %s person: t
       if (!shot.hit || shot.fist > ON_SKIN) wrong.push(`off: ${row}`)
       else if (taken?.region !== lock?.region || !(taken!.damage > 0)) wrong.push(`not counted: ${row}`)
       if (shown !== lock?.region) wrong.push(`shown: ${row}`)
-      // the region under the aim at the press takes it, not the nearest one the straight step leaves
-      if (!(LOOKS[look] as readonly string[]).includes(taken?.region ?? '')) wrong.push(`elsewhere: ${row}`)
+      // the region under the aim at the press takes it, not the nearest one the straight step leaves; with a wall where the player would go round, the next one it gets to does
+      if (!walled && !(LOOKS[look] as readonly string[]).includes(taken?.region ?? '')) wrong.push(`elsewhere: ${row}`)
     }
   }
   expect(wrong).toEqual([])

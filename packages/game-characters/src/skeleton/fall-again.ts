@@ -46,11 +46,14 @@ export const fallAgainBy = (skeleton: Skeleton, posed: PosedSkeleton, cause: Fal
   return front > 0 ? { cause, direction: [0, -1] } : { cause: 'shove', direction: [0, 1] }
 }
 
+/** The rotation on its way and its swing, written over every frame (`turnPelvis`). */
+const TURNED = new Float64Array(4)
+const SWING = new Float64Array(3)
 /** The pelvis of `pose` (its three angles) turned `w` of the way, by the shortest turn, from the orientation `from` to `to`: its angles blended one by one stand a lying body up on the way. */
 const turnPelvis = (skeleton: Skeleton, from: ArrayLike<number>, to: ArrayLike<number>, w: number, pose: Float64Array): void => {
   const pelvis = skeleton.index.get('pelvis')!
   const slot = skeleton.slot[pelvis]!
-  const axis = (k: number): readonly [number, number, number] => [skeleton.axis[pelvis * 9 + k * 3]!, skeleton.axis[pelvis * 9 + k * 3 + 1]!, skeleton.axis[pelvis * 9 + k * 3 + 2]!]
+  const axes = pelvis * 9
   const o = pelvis * 4
   let dot = 0
   for (let k = 0; k < 4; k++) dot += from[k]! * to[o + k]!
@@ -59,21 +62,26 @@ const turnPelvis = (skeleton: Skeleton, from: ArrayLike<number>, to: ArrayLike<n
   const s = Math.sin(half)
   const a = s > 1e-6 ? Math.sin((1 - w) * half) / s : 1 - w
   const b = (s > 1e-6 ? Math.sin(w * half) / s : w) * side
-  const [x, y, z, r] = [0, 1, 2, 3].map((k) => from[k]! * a + to[o + k]! * b) as [number, number, number, number]
+  for (let k = 0; k < 4; k++) TURNED[k] = from[k]! * a + to[o + k]! * b
+  const x = TURNED[0]!, y = TURNED[1]!, z = TURNED[2]!, r = TURNED[3]!
   // the swing, then the twist about the pelvis' own axis (`poseJoints`)
-  const [tx, ty, tz] = axis(2)
+  const tx = skeleton.axis[axes + 6]!, ty = skeleton.axis[axes + 7]!, tz = skeleton.axis[axes + 8]!
   const along = x * tx + y * ty + z * tz
   const length = Math.hypot(along, r) || 1
   const twist = r < 0 ? -1 : 1
   const c = (r * twist) / length
-  const [cx, cy, cz] = [tx, ty, tz].map((k) => (-k * along * twist) / length) as [number, number, number]
-  const swing = [r * cx + x * c + y * cz - z * cy, r * cy - x * cz + y * c + z * cx, r * cz + x * cy - y * cx + z * c] as const
+  const back = (-along * twist) / length
+  const cx = tx * back, cy = ty * back, cz = tz * back
+  SWING[0] = r * cx + x * c + y * cz - z * cy
+  SWING[1] = r * cy - x * cz + y * c + z * cx
+  SWING[2] = r * cz + x * cy - y * cx + z * c
   const sw = r * c - x * cx - y * cy - z * cz
-  const size = Math.hypot(...swing)
+  const size = Math.hypot(SWING[0]!, SWING[1]!, SWING[2]!)
   const angle = size > 1e-9 ? (2 * Math.atan2(size, sw)) / size : 0
-  for (const k of [0, 1] as const) {
-    const [ax, ay, az] = axis(k)
-    pose[slot + k] = ((swing[0] * ax + swing[1] * ay + swing[2] * az) * angle * 180) / Math.PI
+  for (let k = 0; k < 2; k++) {
+    let turn = 0
+    for (let n = 0; n < 3; n++) turn += SWING[n]! * skeleton.axis[axes + k * 3 + n]!
+    pose[slot + k] = (turn * angle * 180) / Math.PI
   }
   pose[slot + 2] = (2 * Math.atan2(along * twist, r * twist) * 180) / Math.PI
 }

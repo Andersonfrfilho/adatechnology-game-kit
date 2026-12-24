@@ -48,3 +48,47 @@ it.each((['rise', 'lie'] as const).flatMap((phase) => PAIRS[phase].map(([first, 
   expect(play.fight.contacts).toBe(contacts + 2)
   expect(health(), 'the kept one').toBeLessThan(was)
 }, 600000)
+
+// (standing: nothing before the kick, or a jab that puts a body nearly up back on its feet with the kick kept for it)
+it.each([['a body on its feet', null], ['a body the jab before it finds nearly up', 'jab']] as const)('%s, gone when the kick lands: the foot meets nobody and nothing is taken; still there, it lands', async (_, first) => {
+  const bench = await openPunchBench()
+  const { play, room, frames, avatar } = bench
+  const { node, phase, fell, beside, reset } = fellerOf(bench, ID)
+  const { skeleton } = play.npcOf(ID)!
+  const standing = skeleton.reference[skeleton.index.get('pelvis')! * 3 + 1]!
+  for (const leaves of [true, false]) {
+    if (first) {
+      await fell()
+      frames(900, () => phase() === 'rise')
+      frames(900, () => node('pelvis').y / standing > 0.61)
+      expect(phase()).toBe('rise')
+    }
+    beside(first ? 0.65 : 0.8)
+    reset()
+    const { contacts } = play.fight
+    const { started } = avatar().fight
+    if (first) {
+      expect(play.act(first)).toBe(true)
+      frames(4)
+    }
+    expect(play.kick('front')).toBe(true)
+    const kicks = started + (first ? 2 : 1)
+    frames(200, () => avatar().fight.started === kicks && (phase() === null || !first))
+    const { x, y, z } = node('pelvis')
+    if (leaves) room.look([x + 4, 1.6, z], [x + 9, 1.6, z])
+    const fresh = play.fightVitals(ID)!.state.health
+    const { landed, missed } = play.fight.kicks
+    frames(200, () => play.fight.contacts === contacts + (first ? 2 : 1))
+    expect(y).toBeGreaterThan(0)
+    const after = play.fightVitals(ID)!.state.health
+    if (leaves) {
+      expect(after, 'gone').toBe(fresh)
+      expect(play.fight.kicks.missed, 'gone').toBe(missed + 1)
+    } else {
+      expect(after, 'there').toBeLessThan(fresh)
+      expect(play.fight.kicks.landed, 'there').toBe(landed + 1)
+    }
+    frames(1500, () => phase() === null && avatar().fight.state === 'off')
+    bench.rested(ID)
+  }
+}, 600000)
