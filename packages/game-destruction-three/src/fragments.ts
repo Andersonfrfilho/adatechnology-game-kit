@@ -1256,10 +1256,15 @@ export class FragmentSystem {
     const ext = (Math.abs(e[1]) * h.x + Math.abs(e[5]) * h.y + Math.abs(e[9]) * h.z) * sc
     const was = f.floor
     let floor = this.floorUnder(f)
+    // the top it met the side of this step (`meetSide`)
+    let side = Number.NEGATIVE_INFINITY
     // a top higher than its bottom that it came to sideways is the side of what stands there: it meets it as a wall, never steps onto it
     if (mesh.position.y - ext < floor - SUPPORT_GAP) {
       const from = was ?? this.floorWhereItWas(ext, floor)
-      if (from && floor > from.y + SUPPORT_GAP) floor = this.meetSide(f, from)
+      if (from && floor > from.y + SUPPORT_GAP) {
+        side = floor
+        floor = this.meetSide(f, from)
+      }
     }
     this.pileFloor = floor
     let pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt, this.before)
@@ -1288,7 +1293,9 @@ export class FragmentSystem {
       // sofa's seat, against its back, was pushed off the edge into the back, thrown out of it as off a wall and pushed in again, ten steps round for good)
       const ridge = off && this.leansOnWallMet(off) ? this.tipToFreeSide(f, off) : off
       if (pile > floor) {
-        turning = this.restOnDebris(f, { g, dt, gy, sc, tip })
+        // over the side of what stands higher than the pile (`meetSide`), it leans on the two and is held by them as it lies, as one on a ridge is (`leansOnWallMet`): the
+        // way off the pile's edge ran into that side, which put it back, and it was laid flat again and tipped again, a step or two each, for good (broken-catalogue-settles, sofa_2seat)
+        turning = this.restOnDebris(f, { g, dt, gy, sc, tip, leans: side > pile })
       } else if (ridge) {
         // held up by its centre alone, on the edge of something narrower than itself (a sheet on the top of a book): it slides off it (a push only, no turn: §12)
         f.vel.y = 0
@@ -1793,10 +1800,10 @@ export class FragmentSystem {
 
   /**
    * On other debris, by the pile's rules (`DEBRIS_BOUNCE_SPEED`): a bounce with a tumble by the speed of its end, Coulomb friction, its spin damped, off the edge of what holds
-   * it when its centre is past it (`tip`), else laid flat (`layOnDebris`). True while it is still being laid flat.
+   * it when its centre is past it (`tip`), else laid flat (`layOnDebris`); one that leans on a side too (`leans`) stays as it lies. True while it is still being laid flat.
    */
-  private restOnDebris(f: Live, params: { readonly g: number; readonly dt: number; readonly gy: number; readonly sc: number; readonly tip: { x: number; z: number } | null }): boolean {
-    const { g, dt, gy, sc, tip } = params
+  private restOnDebris(f: Live, params: { readonly g: number; readonly dt: number; readonly gy: number; readonly sc: number; readonly tip: { x: number; z: number } | null; readonly leans: boolean }): boolean {
+    const { g, dt, gy, sc, tip, leans } = params
     const h = f.half
     if (f.vel.y < -DEBRIS_BOUNCE_SPEED) {
       f.vel.y = -f.vel.y * GROUND_RESTITUTION
@@ -1810,6 +1817,10 @@ export class FragmentSystem {
     } else {
       f.vel.y = 0
       this.slide(f, g, dt)
+      if (leans) {
+        f.ang.set(0, 0, 0)
+        return false
+      }
       f.ang.multiplyScalar(Math.exp(-6 * dt))
     }
     if (tip) {

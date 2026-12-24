@@ -63,8 +63,9 @@ describe('band R1 without pairs', () => {
     const crowd = createFarScene([{ x: 40, z: 60, count: 60, spacing: 0.2 }])
     run(crowd, 240)
     expect(crowd.stats.physics.falls[0]).toBeGreaterThan(0)
+    // down until on its feet again: lying or getting up (the rise, the knockout clip's own length, outlasts these 4 s)
     let lying = 0
-    for (let i = 0; i < crowd.store.n; i++) if (crowd.store.balance[i] === BALANCE.FALLEN) lying++
+    for (let i = 0; i < crowd.store.n; i++) if (crowd.store.balance[i] === BALANCE.FALLEN || crowd.store.balance[i] === BALANCE.GETTING_UP) lying++
     expect(lying).toBeGreaterThan(0)
     expect(crowd.stats.physics.moundMax).toBe(0)
   })

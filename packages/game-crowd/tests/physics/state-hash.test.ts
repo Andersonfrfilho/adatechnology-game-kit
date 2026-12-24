@@ -17,7 +17,12 @@ describe('the full state of the crowd after N steps is pinned', () => {
     })
     expect(COMPRESS_STEPS).toBe(BLAST_STEP)
     // 44e5917b: the two changes to the crowd together, each recorded alone before (the battle's pile ramp: 2a2bd9ad; main's blows, via estaticos-compostos: 9bc28c28)
-    expect(hashCrowdState(scene.crowd)).toBe('44e5917b')
+    // the two changes together, each recorded alone before over 44e5917b: the get-up lasts the knockout rise clip of game-characters (4.97 s) instead of 1.2 s (e06ec0da), and a body that dies
+    // running lies where its slide ends, stopped at obstacles (corpse-rest.ts), with the mound the horde climbs there (b562ae35): e58731b7.
+    // 2cc4eda7: the store has two fields more (`fallSide`, `landed`, read only by the ledger and the drawing); left out of the hash this scene is e58731b7 again
+    // aa766af3: the reaction to a round is in the store (`hitLeft`, `hitShock`, `hitX`, `hitZ`, `hitSide`, `flinch`, all zero here: nobody shoots) and a seventh cause of fall in the counters
+    // (`SHOT`); with both left out of the hash this scene is 2cc4eda7 again
+    expect(hashCrowdState(scene.crowd)).toBe('aa766af3')
   })
 
   it('800 agents packed against a wall with the target behind it, 300 steps', () => {
@@ -31,6 +36,9 @@ describe('the full state of the crowd after N steps is pinned', () => {
       crowd.store.state[i] = STATE.CHASE
     }
     for (let step = 0; step < 300; step++) crowd.update(1 / 60, { target, bandCentre: [0, -12] })
-    expect(hashCrowdState(crowd)).toBe('9449b822')
+    // 587b14e7: the get-up lasts the knockout rise clip (4.97 s) instead of 1.2 s; with 1.2 s it is 9449b822 again.
+    // d7079746: the two fields more of the store (above); left out of the hash it is 587b14e7 again
+    // 54be18a: the reaction to a round in the store and the seventh cause of fall (above); left out of the hash it is d7079746 again
+    expect(hashCrowdState(crowd)).toBe('54be18a')
   })
 })

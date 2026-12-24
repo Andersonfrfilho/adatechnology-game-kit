@@ -1,5 +1,6 @@
 import type { AnimationClipSpec } from './animation'
 import type { AudioSink } from './audio'
+import type { HostBodySounds } from './foley'
 import type { BlastShoveOptions } from './blast-shove'
 import type { BusySink } from './busy'
 import type { ModuleBench, ModuleControl, ModuleLayer, ModuleMetric } from './bench'
@@ -795,6 +796,8 @@ export interface ModuleHost {
   bench?: ModuleBench
   /** The host's shared sound engine; a module that makes sound uses it when lent and stays silent (or brings its own) when not. */
   audio?: AudioSink
+  /** The host's sounds of the bodies (swings and hits of blows), for a module whose bodies strike. A host without it leaves those silent. */
+  bodySounds?: HostBodySounds
   /** The host's weather, light and ground; a module that reacts to rain, wind or night reads it. */
   environment?: EnvironmentBus
   /** What is roofed over in the host: houses, sheds and the like add their covers here, and the rain keeps off what they cover. A host that does not know leaves it out. */

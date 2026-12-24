@@ -1,5 +1,5 @@
 import { BLOOD_SHOT_EFFECTS } from './blood-shot'
-import { NORMAL, rnd, scaled } from './dsl'
+import { NORMAL, PARAM, rnd, scaled } from './dsl'
 import { MATERIAL_EVENT_EFFECTS } from './material-events'
 import { burst, call, debris, repeat, screen } from './steps'
 import type { EffectDef } from './types'
@@ -10,15 +10,17 @@ const IMPACT_MATERIALS = ['concrete', 'metal', 'wood', 'glass', 'flesh', 'water'
 
 /**
  * What a hit leaves on one material, the way the Workshop's `impact` helper does (W374-391), played once at the hit. It faces the surface's own normal (the
- * `normal` of the request: a table top's points up, a wall's out of it), so its mark lies on the surface; a request without one faces up.
+ * `normal` of the request: a table top's points up, a wall's out of it), so its mark lies on the surface; a request without one faces up. Flesh bleeds from the hit the way the round goes (against
+ * the normal), by the age of the body's infection (its `param`, as `blood_hit`'s).
  */
 const impactEffect = (material: (typeof IMPACT_MATERIALS)[number]): EffectDef => ({
   id: `impact_${material}`,
   pageId: `event:impact_${material}`,
   team: 'weapons',
-  budget: { particles: 40, decals: 1 },
+  ...(material === 'flesh' ? { params: { id: 'age', options: ['fresh', 'recent', 'old', 'decrepit'], default: 0 } } : {}),
+  budget: { particles: material === 'flesh' ? 70 : 40, decals: 1 },
   loop: 2,
-  timeline: [call('impact', material, ORIGIN, NORMAL, 1, 0)],
+  timeline: [call('impact', material, ORIGIN, NORMAL, 1, material === 'flesh' ? PARAM : 0)],
 })
 
 /** The flash of one weapon at its muzzle (W417 `muzzle`), played once: the recipe's own per-weapon sizes, petals, light and smoke. */

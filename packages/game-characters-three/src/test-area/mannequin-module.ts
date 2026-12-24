@@ -821,6 +821,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   // The preview uses the guard's three-second breathing cycle and stays in phase when seeking.
   const inhaleAt = (seconds: number): number => (1 - Math.cos((2 * Math.PI * seconds) / 3)) / 2
   const step = (dt: number): void => {
+    const tissueSeconds = settings.paused ? 0 : dt
     if (pair) {
       if (!settings.paused) settings.time += dt * settings.speed
       let words = ''
@@ -836,7 +837,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
           const sampled = pure.sampleSequence(pair.staged.compiled[role]!, when.local, pose)
           for (let slot = 0; slot < pose.length; slot++) pose[slot] = idle[slot]! + (pose[slot]! - idle[slot]!) * when.weight
           pure.poseSkeleton(pair.skeletons[i]!, pose, pair.posed[i]!)
-          pair.bodies[i]!.apply(pair.posed[i]!, inhale)
+          pair.bodies[i]!.apply(pair.posed[i]!, inhale, 0, 0, tissueSeconds)
           pair.bodies[i]!.setEyelids(sampled.lids)
           if (role === 0 && when.phase === 'play') words = sampled.label
         }
@@ -844,7 +845,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       for (let i = 0; i < pair.bodies.length && !assist; i++) {
         const sampled = pure.sampleSequence(pair.staged.compiled[i]!, settings.time, pair.poses[i]!)
         pure.poseSkeleton(pair.skeletons[i]!, pair.poses[i]!, pair.posed[i]!)
-        pair.bodies[i]!.apply(pair.posed[i]!, inhale)
+        pair.bodies[i]!.apply(pair.posed[i]!, inhale, 0, 0, tissueSeconds)
         pair.bodies[i]!.setEyelids(sampled.lids)
         if (i === 0) words = sampled.label
       }
@@ -885,7 +886,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     const phase = gait ? (2 * Math.PI * settings.time) / compiled.sequence.duration : 0
     const bounce = gait * Math.sin(2 * phase - 0.65)
     const sway = gait * Math.sin(phase - 0.35)
-    stage.apply(posed.value, inhale, bounce, sway)
+    stage.apply(posed.value, inhale, bounce, sway, tissueSeconds)
     stage.setEyelids(lids)
     // while the row waits for its keys the caption says how many bodies have theirs
     const wanted = preparing || (notice ?? obstacle?.tooHigh() ?? words)
@@ -901,7 +902,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!, rowFloors[i] === null ? pure.standOf(rowCompiled[i]!.sequence) : false)
       if (rowFloors[i]) pure.ground.placeGroundFrame(rowFloors[i]!.volume, rowFloors[i]!.animation, settings.time, rowPosed[i]!)
       rowRigs[i]?.apply(rowPoses[i]!, rowPosed[i]!, rowRigs[i]!.tool.motionOf(settings.blow) ?? null, share(settings.time))
-      rowBody.apply(rowPosed[i]!, inhale, bounce, sway)
+      rowBody.apply(rowPosed[i]!, inhale, bounce, sway, tissueSeconds)
       rowBody.setEyelids(rowLids)
     }
   }

@@ -3,6 +3,8 @@ import { createFightVitals } from '@adatechnology/game-player'
 import type { FightVitals } from '@adatechnology/game-player'
 
 import type { Mannequin } from '../mannequin'
+import { CHEST_HEIGHT, HEAD_SHARE } from './mannequin-blow-sounds'
+import type { BlowSounds } from './mannequin-blow-sounds'
 import { fallRiseClipIdsOf, handedFallOf } from './mannequin-fall-rise'
 import { aimWeightOf, naturalSpeedOf } from './mannequin-avatar'
 import type { MannequinBody } from './mannequin-bodies'
@@ -33,6 +35,8 @@ export type MannequinBoutOptions = {
   readonly seed?: number
   /** How body `id` is cast (its temperament, style and the side that leads in its guard): `castingOf` unless the host cast it (`MannequinPlay.cast`). */
   readonly casting?: (id: string) => Casting
+  /** The sounds of the blows (`createBlowSounds`): the two swing and hit with them; left out, a silent bout. */
+  readonly blows?: BlowSounds
 }
 
 /** One fighter as the bench and the tests read it. */
@@ -335,6 +339,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         if (corner.fight.press(clip) === null) continue
         const hand = pure.boutSideOf(event.move, corner.lead)
         corner.arms[hand]?.reset()
+        options.blows?.thrown(clip, [corner.who.place.x, CHEST_HEIGHT, corner.who.place.z], event.move.contact / Math.max(0.3, corner.vitals.speed()))
         corner.attack = event.move.kind === 'punch' ? { move: event.move, hand, started: corner.fight.started, aim: new Float64Array(3), frozen: false } : null
       } else if (event.type === 'contact') {
         const by = corners[event.by]!
@@ -342,6 +347,11 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         const name = by.who.body.id
         log.push(`${name}: ${event.move.id} → ${event.outcome}`)
         if (log.length > LOG_KEPT) log.shift()
+        // a slip and a miss touch nothing
+        if (event.outcome === 'landed' || event.outcome === 'blocked') {
+          const height = event.move.zone === 'head' ? other.who.skeleton.measures.stature * HEAD_SHARE : CHEST_HEIGHT
+          options.blows?.landed(pure.boutClipOf(event.move, by.lead), event.move.zone === 'head' ? 'head' : 'body', [other.who.place.x, height, other.who.place.z], event.move.force, { blocked: event.outcome === 'blocked' })
+        }
         if (event.outcome !== 'landed') continue
         const hand = pure.boutSideOf(event.move, by.lead)
         const side = facingSideOf(by.who.place.yaw, hand, other.who.place.yaw)
@@ -388,12 +398,12 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       const place = fighter.place
       const c = Math.cos(place.yaw)
       const s = Math.sin(place.yaw)
-      fighter.place = { ...place, x: place.x + x * c + z * s, z: place.z - x * s + z * c }
+      fighter.place = { x: place.x + x * c + z * s, z: place.z - x * s + z * c, yaw: place.yaw + pure.ground.endHeadingOf(down.up) }
       corner.down = null
     }
   }
   /** Draws a body down: its ground clip on the floor (`placeGroundFrame`), the first instants blended from the pose it had standing. */
-  const poseDown = (corner: Corner, place: FloorPlace): void => {
+  const poseDown = (corner: Corner, place: FloorPlace, dt: number): void => {
     const down = corner.down!
     const skeleton = corner.who.skeleton
     const falling = down.phase === 'fall'
@@ -408,7 +418,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     const mannequin = corner.who.mannequin
     mannequin.root.position.set(place.x, 0, place.z)
     mannequin.root.rotation.y = place.yaw
-    mannequin.apply(corner.posed, inhaleAt(clock + corner.breath))
+    mannequin.apply(corner.posed, inhaleAt(clock + corner.breath), 0, 0, dt)
     // out cold, the eyes are shut; coming to, they open
     mannequin.setEyelids(down.phase === 'rise' ? Math.max(0, 1 - down.t / 0.8) : down.phase === 'lie' ? 1 : Math.min(1, down.t / 0.15))
   }
@@ -476,7 +486,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     const mannequin = corner.who.mannequin
     mannequin.root.position.set(place.x, 0, place.z)
     mannequin.root.rotation.y = place.yaw
-    mannequin.apply(corner.posed, inhaleAt(clock + corner.breath))
+    mannequin.apply(corner.posed, inhaleAt(clock + corner.breath), 0, 0, dt)
     mannequin.setEyelids(0)
   }
   /** Draws both bodies as they stand while the bout waits for its clips. */
@@ -567,7 +577,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         if (corner.down) {
           stepDown(corner, fighter, dt)
           if (corner.down) {
-            poseDown(corner, fighter.place)
+            poseDown(corner, fighter.place, dt)
             continue
           }
         }

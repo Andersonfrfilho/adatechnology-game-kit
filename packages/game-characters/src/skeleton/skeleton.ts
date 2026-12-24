@@ -310,7 +310,13 @@ export const buildSkeleton = (measures: BodyMeasures): Skeleton => {
 }
 
 export const SUPPORT_STRIDE = 10
-const AXIS = new Float64Array(3)
+
+/** The y of the vector at `v[k..k+2]` turned by the orientation of joint `j` in `q`, over `base`: the height alone of `rotateAdd`, the same bytes. */
+export const turnedY = (q: Float64Array, j: number, v: Float64Array, k: number, base: number): number => {
+  const qx = q[j * 4]!, qy = q[j * 4 + 1]!, qz = q[j * 4 + 2]!, qw = q[j * 4 + 3]!
+  const x = v[k]!, y = v[k + 1]!, z = v[k + 2]!
+  return base + y + qw * (2 * (qz * x - qx * z)) + qz * (2 * (qy * z - qz * y)) - qx * (2 * (qx * y - qy * x))
+}
 
 /** The lowest y of the posed sole (of one foot with `side`, of both without): per ring, the centre's height less the ring's reach downward (an ellipse of half axes u and v reaches sqrt(u_y^2 + v_y^2) below its centre). */
 export const lowestSupport = (skeleton: Skeleton, out: PosedSkeleton, side?: Side): number => {
@@ -320,16 +326,39 @@ export const lowestSupport = (skeleton: Skeleton, out: PosedSkeleton, side?: Sid
   for (let r = 0; r < support.length; r += SUPPORT_STRIDE) {
     const j = support[r]!
     if (side !== undefined && skeleton.defs[j]!.side !== side) continue
-    rotateAdd(AXIS, 0, orientation, j * 4, support[r + 1]!, support[r + 2]!, support[r + 3]!, position[j * 3]!, position[j * 3 + 1]!, position[j * 3 + 2]!)
-    const cy = AXIS[1]!
-    rotateAdd(AXIS, 0, orientation, j * 4, support[r + 4]!, support[r + 5]!, support[r + 6]!, 0, 0, 0)
-    const uy = AXIS[1]!
-    rotateAdd(AXIS, 0, orientation, j * 4, support[r + 7]!, support[r + 8]!, support[r + 9]!, 0, 0, 0)
-    const vy = AXIS[1]!
+    const cy = turnedY(orientation, j, support, r + 1, position[j * 3 + 1]!)
+    const uy = turnedY(orientation, j, support, r + 4, 0)
+    const vy = turnedY(orientation, j, support, r + 7, 0)
     const y = cy - Math.sqrt(uy * uy + vy * vy)
     if (y < lowest) lowest = y
   }
   return lowest
+}
+
+/** The joints under the joints of `roots`, themselves included, parents before children (what an angle of theirs moves). Allocates. */
+export const jointsUnder = (skeleton: Skeleton, roots: readonly number[]): Int32Array => {
+  const under = new Uint8Array(skeleton.count)
+  for (const j of roots) under[j] = 1
+  const out: number[] = []
+  for (let j = 0; j < skeleton.count; j++) {
+    const p = skeleton.parent[j]!
+    if (p >= 0 && under[p]) under[j] = 1
+    if (under[j]) out.push(j)
+  }
+  return Int32Array.from(out)
+}
+
+/** Copies the posed joints `only[from..to)` (place, turn and end; not the angles) of one posed skeleton into another: `angles` and `clamped` of `out`
+ * do not hold until its next whole pose (`poseSkeleton`). No allocation. */
+export const copyJoints = (source: PosedSkeleton, out: PosedSkeleton, only: Int32Array, from: number, to: number): void => {
+  for (let listed = from; listed < to; listed++) {
+    const j = only[listed]!
+    for (let c = 0; c < 3; c++) {
+      out.position[j * 3 + c] = source.position[j * 3 + c]!
+      out.end[j * 3 + c] = source.end[j * 3 + c]!
+    }
+    for (let c = 0; c < 4; c++) out.orientation[j * 4 + c] = source.orientation[j * 4 + c]!
+  }
 }
 
 /** Preallocated output for `poseSkeleton`. */
@@ -397,15 +426,35 @@ const clampTo = (value: number, low: number, high: number): number => (value < l
  * `only` poses just those joints (a parent before its child) over an `out` that already holds the others: a finger tried at many bends, without the rest of the body.
  * Returns how many angles were clamped. No allocation.
  */
-export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, stand: boolean | 'airborne' = true, only?: readonly number[]): number => {
-  const { count, parent, offset, endOffset, slot, slotCount, axis, min, max, reference, glide } = skeleton
-  const { position, orientation, end, angles, clamped } = out
-  clamped.fill(0)
-  let clampedCount = 0
+export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, stand: boolean | 'airborne' = true, only: ArrayLike<number> | null = null): number => {
+  const { position, end, angles } = out
+  out.clamped.fill(0)
   for (let k = 0; k < 3; k++) angles[k] = pose[k]!
-  const posing = only ? only.length : count
-  for (let turn = 0; turn < posing; turn++) {
-    const i = only ? only[turn]! : turn
+  const clampedCount = poseJoints(skeleton, pose, out, only, 0, only ? only.length : skeleton.count)
+  // the floor: the body stands on it. The root moves up or down by what puts the lowest point of the sole on y = 0, whatever the pose's own root height
+  const lift = stand ? (stand === 'airborne' ? Math.max(0, pose[1]!) : 0) - lowestSupport(skeleton, out) : 0
+  if (lift !== 0) {
+    angles[1] = angles[1]! + lift
+    for (let i = 0; i < skeleton.count; i++) {
+      position[i * 3 + 1] = position[i * 3 + 1]! + lift
+      end[i * 3 + 1] = end[i * 3 + 1]! + lift
+    }
+  }
+  return clampedCount
+}
+
+/**
+ * The forward kinematics of some joints of a pose, before the body stands on the floor: the joints `only[from..to)` (parents before children; every joint when `only` is null, `from` 0 and `to` the
+ * count). The parent of a joint listed must be posed already in `out`, by this call or an earlier one: a solver that moves one angle poses again the joints under it alone and gets the same bytes as
+ * the whole body. `out.clamped` is only ever set here (`poseSkeleton` clears it), so after a partial pose or a
+ * `copyJoints` back, `out.angles` and `out.clamped` do not hold until the next whole pose. Returns how many angles of these joints were clamped. No allocation.
+ */
+export const poseJoints = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, only: ArrayLike<number> | null, from: number, to: number): number => {
+  const { parent, offset, endOffset, slot, slotCount, axis, min, max, reference, glide } = skeleton
+  const { position, orientation, end, angles, clamped } = out
+  let clampedCount = 0
+  for (let listed = from; listed < to; listed++) {
+    const i = only ? only[listed]! : listed
     const at = slot[i]!
     const n = slotCount[i]!
     const kind = skeleton.defs[i]!.kind
@@ -500,15 +549,6 @@ export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedS
       rotateAdd(position, i * 3, orientation, p * 4, offset[i * 3]! + glide[i * 3]! * g, offset[i * 3 + 1]! + glide[i * 3 + 1]! * g, offset[i * 3 + 2]! + glide[i * 3 + 2]! * g, position[p * 3]!, position[p * 3 + 1]!, position[p * 3 + 2]!)
     }
     rotateAdd(end, i * 3, orientation, i * 4, endOffset[i * 3]!, endOffset[i * 3 + 1]!, endOffset[i * 3 + 2]!, position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!)
-  }
-  // the floor: the body stands on it. The root moves up or down by what puts the lowest point of the sole on y = 0, whatever the pose's own root height
-  const lift = stand ? (stand === 'airborne' ? Math.max(0, pose[1]!) : 0) - lowestSupport(skeleton, out) : 0
-  if (lift !== 0) {
-    angles[1] = angles[1]! + lift
-    for (let i = 0; i < count; i++) {
-      position[i * 3 + 1] = position[i * 3 + 1]! + lift
-      end[i * 3 + 1] = end[i * 3 + 1]! + lift
-    }
   }
   return clampedCount
 }

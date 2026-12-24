@@ -554,6 +554,8 @@ export interface RoomViewControl {
    * end it, which is accepted.
    */
   turnBy(pitch: number, yaw: number): void
+  /** Moves the player `dx`, `dz` metres (world, over the floor) at once, stopped by what is in the way as a walk is: the place of a body getting up goes where its hips went. Nothing while seated. */
+  moveBy(dx: number, dz: number): void
   /** The body's heading each frame (null: the view's), or null to take it off; with `only`, null takes off only that heading (a later one stays). */
   setBodyHeading(heading: (() => { readonly yaw: number; readonly free: boolean } | null) | null, only?: () => { readonly yaw: number; readonly free: boolean } | null): void
 }
@@ -798,6 +800,8 @@ export interface TestRoom {
    * second), the edge of the screen flashes, the body plays its hit reaction (`RoomAvatar.hitBy`, in both views), and it is counted (`playerHits`) and logged.
    */
   strikePlayer(hit: RoomBodyHit): void
+  /** The body sounds asked for (swings, hits, jumps, falls), oldest first, the last 64: what the checks count. */
+  readonly bodySoundsPlayed: readonly string[]
   /** The blows the player's body took (`strikePlayer`), the last one, and the jolt of the view now (degrees). */
   readonly playerHits: { readonly count: number; readonly last: RoomBodyHit | null; readonly jolt: number }
   /**
@@ -974,7 +978,7 @@ export type UseStatus = TriggerResult['status']
 /** A shove of the player by a module's body that does not fell it (`TestRoom.shovePlayer`): the way it carries the player (world, horizontal), how far (metres) and for how long (seconds), how hard (0 to 1). */
 /**
  * A shove of the player (`shovePlayer`). `view` says through which camera the view snaps and sways: `first` (the default) only while the camera is the eye, since over the shoulder the body itself
- * shows the push (its stumble, its jolt) and a camera that shakes or turns with it turns the body too; `always` in both.
+ * shows the push (its stumble, its jolt) and a camera that shakes or turns with it turns the body too; `always` in both; `none` keeps only the physical movement.
  */
-export type RoomPlayerShove = { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; readonly view?: 'first' | 'always' }
+export type RoomPlayerShove = { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; readonly view?: 'first' | 'always' | 'none' }
 export type RoomPlayerKnock = { readonly away: readonly [number, number, number]; readonly lieSeconds: number; readonly blackout?: boolean }

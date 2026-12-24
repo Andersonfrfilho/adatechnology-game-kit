@@ -1,7 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { PRONE_CLIPS } from '../mannequin/prone-clips'
-import type { AvatarDownSource } from './mannequin-avatar'
+import type { AvatarDownSource, AvatarPostureSource } from './mannequin-avatar'
 
 export { PRONE_CLIPS }
 
@@ -116,7 +116,7 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
     return { speed, eye, crouched, depth: 1 }
   }
 
-  const source: AvatarDownSource = (pose, dt) => {
+  const laid: AvatarDownSource = (pose, dt) => {
     if (stance.state !== 'up') stance.step(dt, options.moves())
     if (stance.state === 'up') {
       current = null
@@ -155,6 +155,8 @@ export const createProneDriver = (options: ProneDriverOptions): ProneDriver => {
     options.tell(view())
     return { animation: clip.animation, t, lids: 0, pin: true }
   }
+
+  const source: AvatarPostureSource = Object.assign(laid, { byChoice: true })
 
   return {
     stance,

@@ -60,6 +60,28 @@ describe('event effects', () => {
     }
   })
 
+  it('bleeds from the point of the hit, the way the round goes, less from an older body', () => {
+    const bleed = (param: string) => {
+      const world = createVfx({ seed: 3 })
+      // the round goes to +z: the flesh faces -z
+      world.play('impact_flesh', [1, 1.4, 2], { normal: [0, 0, -1], param })
+      for (let frame = 0; frame < 6; frame++) world.update(1 / 60)
+      const drops = world.workshop().normal
+      let on = 0
+      let up = 0
+      for (let k = 0; k < drops.count; k++) {
+        on += drops.position[k * 3 + 2]! - 2
+        up += drops.position[k * 3 + 1]! - 1.4
+      }
+      return { count: drops.count, on: on / drops.count, up: up / drops.count }
+    }
+    const recent = bleed('recent')
+    expect(recent.on).toBeGreaterThan(0.15)
+    expect(Math.abs(recent.up)).toBeLessThan(0.1)
+    expect(bleed('old').count).toBeLessThan(recent.count)
+    expect(recent.count).toBeLessThanOrEqual(EVENT_EFFECTS.find((effect) => effect.id === 'impact_flesh')!.budget.particles!)
+  })
+
   it('keeps the Workshop recipes apart from the event ones', () => {
     expect(Object.keys(WORKSHOP_EFFECTS)).toHaveLength(39)
     // the vehicle ones (impact_bodywork, vehicle_glass_chip, vehicle_glass_shatter, vehicle_fire, vehicle_exhaust, vehicle_leak, vehicle_leak_ignited) and the three

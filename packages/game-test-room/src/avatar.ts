@@ -177,6 +177,8 @@ export interface RoomAvatar {
    * walls) and shoots, aims and reaches from there in both views. Without it the room keeps the player's own eye.
    */
   eye?(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /** Optional stabilized eye for the live view. Scripted views still align the body using its anatomical eye. */
+  viewEye?(out?: THREE_NS.Vector3): THREE_NS.Vector3
   /**
    * The eye drawn back to no more than `ahead` metres in front of the body's middle, as the body would draw it (the neck straightening first): the room asks
    * for it when something stands closer to the middle than the eye. Without it the room slides the eye straight back toward the middle at its height.
@@ -216,6 +218,13 @@ export interface RoomAvatar {
    * nor toggles the crouch with the keys (the body's own keys do). Limitation: the player's capsule is the standing one (it collides as on its feet, and a lying head can go into a wall); a lying capsule is a task of its own.
    */
   prone?(): RoomAvatarProne | null
+  /** The elevation the body's head faces (radians from the level, positive up): a fall turns the first-person view there. Left out, a fall tips the view up or down by its way. */
+  headElevation?(): number
+  /**
+   * The body is on its way to the floor in a fall, on it or getting up from it (never lying down by choice): the first-person view follows `headElevation` while it is, also in a fall the room knows
+   * nothing of (one that ends face down, the player's from there). Without `headElevation` it turns nothing.
+   */
+  falling?(): boolean
   /**
    * The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. With its `end` (the body
    * back on its guard) a press of the punch while a blow plays is kept and throws the next one at that blow's contact (`opensAtOf` of game-player, window 1 by default), not at the end of its way back.

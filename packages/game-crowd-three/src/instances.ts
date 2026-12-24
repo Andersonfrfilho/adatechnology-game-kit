@@ -1,7 +1,7 @@
 import { CORPSE_SINK_DEPTH, INSTANCE_POSES, walkGait } from '@adatechnology/game-characters'
 import type { InstancePose } from '@adatechnology/game-characters'
 import { STAGGER_POSE } from '@adatechnology/game-characters-three'
-import { MISSING, STATE } from '@adatechnology/game-crowd'
+import { MISSING, STATE, corpsePlaceAt } from '@adatechnology/game-crowd'
 import type { Civilian, Corpse, CrowdStore } from '@adatechnology/game-crowd'
 
 import defaults from './data/render.json'
@@ -86,6 +86,7 @@ const EDGE_GROW = 0.15
 const poseIndex = (pose: InstancePose): number => INSTANCE_POSES.indexOf(pose)
 
 const TORSO_POSE = new Float64Array(7)
+const CORPSE_PLACE = { x: 0, z: 0 }
 
 /** Where the feet of a standing body go so that its torso, `anchor` metres up from them, lies at `TORSO_POSE` turned as it is: the torso's place less the turned anchor. */
 const feetOfTorso = (anchor: readonly [number, number, number]): { readonly position: readonly [number, number, number]; readonly rotation: readonly [number, number, number, number] } => {
@@ -305,29 +306,29 @@ export function createCrowdInstances(options: CrowdInstancesOptions): CrowdInsta
         const down = sunk * CORPSE_SINK_DEPTH
         const dark = Math.min(1, t / life)
         const shade = 1 - dark * N.corpseDarken
-        const fade = t > life - N.corpseFade ? (life - t) / N.corpseFade : 1
         const c: CrowdInstance['c'] = [C.missing, N.corpseAgeBase + dark * N.corpseAgeDark, 1, C.skin]
         if (id !== undefined && frame.lying?.torso(id, TORSO_POSE)) {
           // the engine holds this body: the standing body, turned about its torso as the engine has it, with the feet where that puts them
           const feet = feetOfTorso(frame.lying.anchor(C))
           const V = C.variant >= 0 ? variants[C.variant]! : { s: 1, bulk: 1 }
           const distance = Math.hypot(C.x - cx, C.z - cz)
-          const instance: CrowdInstance = { a: [feet.position[0], feet.position[2], 0, C.seed], b: [(C.height / V.s) * fade, C.build / V.bulk, 0, pose.walk], c, color: C.color, shade, eye: null, y: feet.position[1] - down, rotation: feet.rotation }
+          const instance: CrowdInstance = { a: [feet.position[0], feet.position[2], 0, C.seed], b: [C.height / V.s, C.build / V.bulk, 0, pose.walk], c, color: C.color, shade, eye: null, y: feet.position[1] - down, rotation: feet.rotation }
           if (C.variant < 0) plain(instance)
           else sink(C.variant, distance < nearEdge ? 0 : distance < middleEdge ? 1 : 2, instance)
           continue
         }
+        const at = corpsePlaceAt(C, t, CORPSE_PLACE)
         if (C.variant >= 0) {
           // an agent's body: the same mesh as its variant, lying down
           const V = variants[C.variant]!
-          const dx = C.x - cx
-          const dz = C.z - cz
+          const dx = at.x - cx
+          const dz = at.z - cz
           const distance = Math.hypot(dx, dz)
           const l = distance < nearEdge ? 0 : distance < middleEdge ? 1 : 2
-          sink(C.variant, l, { a: [C.x, C.z, C.yaw, C.seed], b: [(C.height / V.s) * fade, C.build / V.bulk, Math.min(1, t * N.corpseRise), pose.corpse], c, color: C.color, shade, eye: null, y: 0 - down })
+          sink(C.variant, l, { a: [at.x, at.z, C.yaw, C.seed], b: [C.height / V.s, C.build / V.bulk, Math.min(1, t * N.corpseRise), pose.corpse], c, color: C.color, shade, eye: null, y: 0 - down })
           continue
         }
-        plain({ a: [C.x, C.z, C.yaw, C.seed], b: [C.height * fade, C.build, Math.min(1, t * N.corpseRise), pose.corpse], c, color: C.color, shade, eye: null, y: 0 - down })
+        plain({ a: [at.x, at.z, C.yaw, C.seed], b: [C.height, C.build, Math.min(1, t * N.corpseRise), pose.corpse], c, color: C.color, shade, eye: null, y: 0 - down })
       }
     },
     civilians(list, colorOf, sink) {

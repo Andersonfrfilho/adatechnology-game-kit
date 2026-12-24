@@ -38,7 +38,9 @@ describe('a blow sends the phases of its body clip with the tool motion', () => 
       for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
       room.use()
       expect(motions.length, 'one motion').toBe(1)
-      expect(motions[0]!.phases).toEqual(clipPhases(family.blows[0]!.clip))
+      // with the clip's own end, which the chained blows count from (`BlowPhases.end`)
+      const clip = ATTACK_CLIPS.find((each) => each.id === family.blows[0]!.clip)!
+      expect(motions[0]!.phases).toEqual({ ...clipPhases(clip.id), end: clip.duration })
     })
   }
 })

@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 
+import { createCorpseView } from './corpse-view'
 import { createMannequinHorde, createOffFrame } from '@adatechnology/game-characters-three'
 import type { MannequinHorde } from '@adatechnology/game-characters-three'
 import { UNDEAD_MANNEQUIN_LOOKS, undeadCrowdPack } from '@adatechnology/game-characters-undead'
@@ -21,8 +22,6 @@ const CROWD_CAPACITY_MARGIN = 64
 export const VEHICLE_HEIGHT = 1.6
 /** The least speed the horde chases at (m/s): it runs at the player (owner, 2026-12-21), the mannequin's run clip. Design value of the scene, no source (a jog). */
 const HORDE_RUN_SPEED = 3
-/** Radius of the sphere a dead body is tested with against the camera's frustum (m): its length lying down, so one half in view counts as in view. */
-const CORPSE_BOUNDS_RADIUS = 1.2
 
 export type Horde = {
   readonly crowd: Crowd
@@ -110,14 +109,8 @@ export function createHorde({ THREE, world, site, zombies, zones, grid, obstacle
     ...(civilians ? { civilians: () => civilians.list } : {}),
   })
   void renderer.warm()
-  // what the player sees of the ground: a dead body in the camera's frustum is never taken away; out of it, over the cap, the oldest one sinks (`crowd.updateCorpses`). Made once, nothing allocated per step.
-  const viewMatrix = new THREE.Matrix4()
-  const viewFrustum = new THREE.Frustum()
-  const bodyBounds = new THREE.Sphere(new THREE.Vector3(), CORPSE_BOUNDS_RADIUS)
-  const corpseInView = (x: number, z: number): boolean => {
-    bodyBounds.center.set(x, world.ground.at(x, z) + CORPSE_BOUNDS_RADIUS, z)
-    return viewFrustum.intersectsSphere(bodyBounds)
-  }
+  // what the player sees of the ground: a dead body seen is never taken away; unseen, over the cap, the oldest one sinks (`crowd.updateCorpses`). Made once, nothing allocated per step.
+  const corpseView = createCorpseView({ THREE, camera: world.view.camera, groundAt: (x, z) => world.ground.at(x, z), drawDistance: renderer.drawDistance })
   const zoneOf = new Map(site.hordes.map((zone) => [zone.id, zone]))
   const release = (zoneId: string, count: number): number => {
     const zone = zoneOf.get(zoneId)
@@ -141,9 +134,8 @@ export function createHorde({ THREE, world, site, zombies, zones, grid, obstacle
       crowd.updateTrail(dt)
       crowd.update(dt, { nightFactor: context.nightFactor, viewYaw: context.viewYaw })
       civilians?.update(dt)
-      const camera = world.view.camera
-      viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-      crowd.updateCorpses(dt, corpseInView)
+      corpseView.look()
+      crowd.updateCorpses(dt, corpseView.sees)
     },
     draw(dt, viewYaw) {
       renderer.update(dt, { camera: { x: world.view.camera.position.x, z: world.view.camera.position.z }, viewYaw, target: { x: target.state.x, z: target.state.z, alive: target.state.alive } })

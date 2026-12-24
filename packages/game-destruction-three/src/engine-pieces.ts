@@ -30,7 +30,7 @@ import type { PartBox, PieceBody, PieceRound, PieceSweepHit } from './internal'
 import type { GroundTileInfo } from './types'
 import { mergeFlushBoxes } from './merge-flush-boxes'
 import { GROUND_ROLLING_DAMPING, PIECE_ROLLING_DAMPING } from './friction'
-import { roundPartsRadius } from './round-parts'
+import { roundPartsOf, roundPartsRadius } from './round-parts'
 
 export type { StaticSolid } from './engine-statics'
 
@@ -977,12 +977,18 @@ export class EnginePieces {
   }
 
   /**
-   * A round piece rolls to a stop by its surface's rolling resistance (the adapter's rule; the engine has none). Round is its shape: the `round` of the piece, or parts
-   * that are all cylinders (a valve knob cut off a shower), which roll on the widest of them; without it such a knob rolled 9 m and was still rolling 8 s later.
+   * A round piece rolls to a stop by its surface's rolling resistance (the adapter's rule; the engine has none). Round is its shape: the `round` of the piece, or its
+   * round parts, on which it rolls contact by contact (a valve knob cut off a shower rolled 9 m and was still rolling 8 s later without it; a broken tree lying on its
+   * trunk rocked on it for good, its foliage box past the rim).
    */
   private rollingOf(b: PieceBody): Rolling | undefined {
-    const radius = b.round?.radius ?? roundPartsRadius(b.partBoxes)
-    return radius === undefined ? undefined : { coefficient: b.friction?.rolling ?? ROLLING_RESISTANCE, radius, damping: b.friction?.rollingDamping ?? PIECE_ROLLING_DAMPING }
+    const coefficient = b.friction?.rolling ?? ROLLING_RESISTANCE
+    const damping = b.friction?.rollingDamping ?? PIECE_ROLLING_DAMPING
+    if (b.round) return { coefficient, radius: b.round.radius, damping }
+    // a body of parts rolls on its round parts only, each contact on its own (the tags are the indices of the parts `shapeOf` makes the compound from)
+    const parts = b.partBoxes && b.partBoxes.length > 0 ? roundPartsOf(mergeFlushBoxes(b.partBoxes)) : undefined
+    if (!parts) return undefined
+    return { coefficient, radius: Math.max(...parts.map((p) => p.radius)), damping, parts }
   }
 
   private material(b: PieceBody): Material {
@@ -2088,6 +2094,8 @@ export class EnginePieces {
     // the tilt it kept while asleep says nothing of the new fall, and what it stands on is judged now: the budget put a board back to sleep in the frame its step went
     if (link.sleeping && !b.sleeping) {
       b.steady = undefined
+      // nor do the points it lay on: put to sleep by the engine next, it answered to those of another pose, was found hanging and woke the pile for good
+      b.restPoints = undefined
       if (b.onGround && !b.round) this.topple(b, 0)
     }
     // the sweep judges the engine's own move; the net under the ground comes after it, so nothing the sweep does (a face that turns it back) leaves it under the ground

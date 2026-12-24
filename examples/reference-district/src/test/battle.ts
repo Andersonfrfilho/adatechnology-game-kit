@@ -2,7 +2,7 @@ import { createHeldRig, createOffFrame, createSurvivorBodies } from '@adatechnol
 import type { SurvivorBodies } from '@adatechnology/game-characters-three'
 import { SustainedFires } from '@adatechnology/game-contracts'
 import { createTracers } from '@adatechnology/game-render-three'
-import type { Shot, Vec3 } from '@adatechnology/game-contracts'
+import type { EffectRequest, Shot, Vec3 } from '@adatechnology/game-contracts'
 import { createSurvivors, shootThrough } from '@adatechnology/game-crowd'
 import type { CrowdTarget, Survivor, Survivors } from '@adatechnology/game-crowd'
 import { createArsenal } from '@adatechnology/game-weapons'
@@ -63,7 +63,16 @@ const FIRE_SIZE = 2.4
 /** How far ahead of the eye the wide shots ease to their place, per second (the cut is a cut; the follow shot eases). */
 const FOLLOW_RATE = 4
 const ARRIVED = 0.6
-const BLOOD_EFFECT = 'blood_hit'
+const BLOOD_EFFECT = 'impact_flesh'
+const BLOOD_AGE = 'recent'
+
+/** The blood of a round in a body: out of where it went in, the way it goes (a surface's effect faces its normal: here, back at the gun). */
+export const bloodOf = (hit: { readonly point: Vec3 }, shot: { readonly direction: Vec3 }): EffectRequest => ({
+  effect: BLOOD_EFFECT,
+  point: hit.point,
+  normal: [-shot.direction[0], -shot.direction[1], -shot.direction[2]],
+  param: BLOOD_AGE,
+})
 /** Metres a tracer runs when its round meets nothing. */
 const TRACER_REACH = 120
 
@@ -143,8 +152,7 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN, 
     const hit = shootThrough(horde.crowd, world.destruction.world, shot, { groundAt, source: 'player' })
     if (hit) {
       hits++
-      // the recipe is laid out around a creature standing at its origin (the spray at chest height above it): it plays at the feet of the body hit, not at the hit
-      world.effects.play({ effect: BLOOD_EFFECT, point: [hit.point[0], groundAt(hit.point[0], hit.point[2]), hit.point[2]], direction: shot.direction, param: 1 })
+      world.effects.play(bloodOf(hit, shot))
     }
     const wall = hit ? null : world.destruction.world.raycast(shot.origin, shot.direction, TRACER_REACH)
     const reach = hit ? hit.distance : wall ? wall.distance : TRACER_REACH

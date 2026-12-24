@@ -123,6 +123,7 @@ if (areas.includes('test-room')) {
 if (areas.includes('floorplan-test-area')) {
   // the street's spun concrete poles: rounds open the wall into the bore, a C4 on each face brings the top down (owner, 2026-12-16)
   steps.push({ label: 'the street poles: rounds and C4 on the hollow mast', args: ['examples/floorplan-test-area/pole-test.mjs'], needs: 'build floorplan-test-area' })
+  steps.push({ label: 'the lot objects (barbecue, tub, kennel, bin): rounds and C4', args: ['examples/floorplan-test-area/lot-objects-test.mjs'], needs: 'build floorplan-test-area' })
 }
 if (chosen.has('scene')) steps.push({ label: 'where every drawn piece comes from', args: ['tools/kit-audit/scene.mjs', '--check'] })
 if (chosen.has('cost')) steps.push({ label: 'what every piece costs to draw', args: ['tools/kit-audit/cost.mjs', '--check'] })

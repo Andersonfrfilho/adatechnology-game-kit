@@ -2,10 +2,13 @@ import { softTissueGait } from '../mannequin/soft-tissue'
 import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { createHeadHider } from '../player/head-hiding'
+import type { AvatarViewMode } from '../player/head-hiding'
 import { FIGHT_MOVES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import { isProneMove, kneelAtOf, kneelClipOf, kneelStepOf } from './aim-kneel-moves'
 import { createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
 import type { AimKneel, KneelMove } from './aim-kneel-moves'
+import { createDownView } from './mannequin-down-view'
+import { createHeadElevation } from './mannequin-head-elevation'
 import type { Fight } from './mannequin-fight'
 import type { ProneView } from './mannequin-prone'
 import type { Mannequin } from '../mannequin'
@@ -213,6 +216,9 @@ export type MannequinAvatarOptions = {
   readonly onLeadChange?: () => void
 }
 
+/** A down source, and whether it lays the body on the floor by choice (lying down, crawling, getting up from that) rather than felled. */
+export type AvatarPostureSource = AvatarDownSource & { readonly byChoice?: boolean }
+
 /**
  * The body down on the floor (a knockout: the fall, the lie, the rise of `skeleton/ground`): writes the pose of its ground clip into `pose` and answers the clip and its time (the avatar puts the
  * body on the floor by it: `placeGroundFrame`) and the eyelids; null while the body is on its feet.
@@ -223,6 +229,8 @@ export type AvatarDownSource = (pose: Float64Array, dt: number) => {
   readonly lids: number
   /** The pelvis stays over the body's place whatever the clip does with it (a body lying down the player walks about: its place is the pelvis, the room walks it). */
   readonly pin?: boolean
+  /** Where the hips are drawn, given where the clip has them in the body's frame, from where they stand at rest, and the body's yaw (a rise that brings the body's place under them: `createRiseCarry`). */
+  readonly carry?: { hips(x: number, z: number, yaw: number): { readonly x: number; readonly z: number } } | null
 } | null
 
 /**
@@ -276,6 +284,11 @@ export type MannequinAvatar = {
   readonly skeleton: pure.Skeleton
   update(dt: number, state: MannequinAvatarState): void
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /** The elevation the head faces, radians from the level (`RoomAvatar.headElevation`). */
+  headElevation(): number
+  /** The body is down by a fall now (`RoomAvatar.falling`). */
+  falling(): boolean
+  viewEye(out?: THREE_NS.Vector3): THREE_NS.Vector3
   setView(mode: 'first' | 'third', camera: THREE_NS.Object3D | null): void
   footfall(): 'left' | 'right' | null
   /** Draws its own arms in the first-person view (`RoomAvatar.ownArms`): the room hides the page's first-person arms while it is worn. */
@@ -315,7 +328,7 @@ export type MannequinAvatar = {
   /** How fast the head and the trunk follow the view's pitch (1/s); `PITCH_FOLLOW`, unless something other than the player turned the view. */
   pitchFollow: number
   /** Puts the body down on the floor by `source` (a knockout), whatever the walk and the fighting layer do; null brings it back to them. */
-  setDown(source: AvatarDownSource | null): void
+  setDown(source: AvatarPostureSource | null): void
   /** The body is down by `setDown` now. */
   readonly down: boolean
   /** The room's walk of a body lying face down (`RoomAvatar.prone`): the speed it crawls at and the eye's height over the feet; null on its feet. */
@@ -445,6 +458,7 @@ export const PLAYER_GAITS = {
 
 export const createMannequinAvatar = (options: MannequinAvatarOptions): MannequinAvatar => {
   const { skeleton, mannequin } = options
+  const headElevation = createHeadElevation(options.THREE, mannequin)
   const compiledClips = new Map<string, pure.CompiledSequence>()
   const speeds: Record<keyof GaitSpeeds, number> = { walk: 1, run: 2.4, crouch_walk: 0.6, crouch_run: 1.3 }
   /** The metres a cycle of each sideways clip takes the body (its natural speed times its duration). */
@@ -469,6 +483,24 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const action = pure.createPose(skeleton)
   const posed = pure.createPosedSkeleton(skeleton)
   const hider = createHeadHider(HEAD_NODES.map((id) => mannequin.nodes.get(id)).filter((node): node is THREE_NS.Object3D => node !== undefined))
+  const downView = createDownView(options.THREE, mannequin, skeleton)
+  const view: { mode: AvatarViewMode; camera: THREE_NS.Object3D | null } = { mode: 'third', camera: null }
+  const eyeL = mannequin.nodes.get('eyeL')!
+  const eyeR = mannequin.nodes.get('eyeR')!
+  const eyeAt = new options.THREE.Vector3()
+  const settledEye = new options.THREE.Vector3()
+  const eyeCorrection = new options.THREE.Vector3()
+  let eyeReady = false
+  let eyeRelease = 0
+  const readEye = (out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(eyeL.position).add(eyeR.position).multiplyScalar(0.5)
+  const settleViewEye = (dt: number, gait: boolean): void => {
+    readEye(eyeAt)
+    // Filter the pose in the body's frame. Root translation and mouse look never acquire a delay.
+    eyeRelease = dt <= 0 || dt > 0.12 ? 0 : gait ? 0.2 : Math.max(0, eyeRelease - dt)
+    if (!eyeReady || eyeRelease === 0) settledEye.copy(eyeAt)
+    else settledEye.lerp(eyeAt, -Math.expm1(-dt / (gait ? 0.14 : 0.045)))
+    eyeReady = true
+  }
   const ankles = [skeleton.index.get('ankleL')!, skeleton.index.get('ankleR')!]
   let choice: LocomotionChoice = { id: 'idle', rate: 1 }
   let playing: Playing = { id: 'idle', compiled: null, time: 0 }
@@ -484,7 +516,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let fadeSeconds = CROSS_FADE
   let clock = 0
   let source: AvatarActionSource | null = null
-  let downSource: AvatarDownSource | null = null
+  let downSource: AvatarPostureSource | null = null
   let proneNow: ProneView | null = null
   const pelvis = skeleton.index.get('pelvis')!
   let stumbleSource: AvatarStumbleSource | null = null
@@ -815,6 +847,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const wasDown = isDown
       const laid = downSource?.(pose, dt) ?? null
       isDown = laid !== null
+      if (isDown !== wasDown) downView.set(isDown, view.mode, view.camera)
       if (laid) {
         fight.step(dt, false)
         pure.poseSkeleton(skeleton, pose, posed, false)
@@ -839,13 +872,24 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           }
           pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, x - posed.position[at]!, z - posed.position[at + 2]!)
         } else {
+          if (laid.carry) {
+            const restX = skeleton.reference[at]!
+            const restZ = skeleton.reference[at + 2]!
+            const hips = laid.carry.hips(posed.position[at]! - restX, posed.position[at + 2]! - restZ, mannequin.root.rotation.y)
+            pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, hips.x + restX - posed.position[at]!, hips.z + restZ - posed.position[at + 2]!)
+            // the pose the standing body goes on from has them there too
+            pose[0] = hips.x
+            pose[2] = hips.z
+          }
           unpinned.has = true
           unpinned.x = posed.position[at]!
           unpinned.z = posed.position[at + 2]!
           pinEase.has = false
         }
-        mannequin.apply(posed, inhaleAt(clock))
+        mannequin.apply(posed, inhaleAt(clock), 0, 0, dt)
         mannequin.setEyelids(laid.lids)
+        // the smoothed eye of the walk (`viewEye`) is of before the fall: down, the eye is the head's (no time passed: it is copied)
+        settleViewEye(0, false)
         from.set(pose)
         // the body is where the room has it: the walk's detector of travel starts from here when it gets up, not from where it stood before it lay down
         feet = { x: mannequin.root.position.x, z: mannequin.root.position.z }
@@ -1053,27 +1097,31 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (held && !isLying && !downSource) held.apply(pose, posed, null, 0)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
-      mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35))
+      mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35), dt)
       mannequin.setEyelids(lids)
       if (heldYaw !== null) mannequin.root.rotation.y = heldYaw
       // a long gun at the aim: the body stands bladed, the support shoulder ahead (the caller set the yaw of the aim this frame)
       if (held && !isLying && !downSource) mannequin.root.rotation.y -= held.tool?.blade ?? 0
       footOnFloor()
       held?.settled?.()
+      const groundedView = !air && !state.airborne && !move && !state.down && choice.id !== 'prone'
+      settleViewEye(groundedView ? dt : 0, groundedView && isGait(playing.id))
     },
-    eye(out) {
-      const at = out ?? new options.THREE.Vector3()
-      const left = mannequin.nodes.get('eyeL')!
-      const right = mannequin.nodes.get('eyeR')!
-      left.getWorldPosition(at)
-      const x = at.x
-      const y = at.y
-      const z = at.z
-      right.getWorldPosition(at)
-      return at.set((x + at.x) / 2, (y + at.y) / 2, (z + at.z) / 2)
+    headElevation,
+    falling: () => isDown && downSource?.byChoice !== true,
+    eye(out = new options.THREE.Vector3()) {
+      return mannequin.root.localToWorld(readEye(out))
+    },
+    viewEye(out = new options.THREE.Vector3()) {
+      readEye(out)
+      if (eyeReady) out.add(eyeCorrection.subVectors(settledEye, out).clampLength(0, 0.045))
+      return mannequin.root.localToWorld(out)
     },
     setView(mode, camera) {
       hider.setView(mode, camera)
+      view.mode = mode
+      view.camera = camera
+      downView.set(isDown, mode, camera)
     },
     footfall() {
       const foot = stepped

@@ -18,7 +18,7 @@ export const STATE = {
 export const BALANCE = { STANDING: 0, STAGGERING: 1, FALLEN: 2, GETTING_UP: 3, THROWN: 4 } as const
 
 /** Why an agent went down (index `cause - 1` in `stats.physics.falls`). */
-export const FALL_CAUSE = { NONE: 0, PRESSURE: 1, SHOVE: 2, TRIP: 3, LANDING: 4, COLLAPSE: 5, BLAST: 6 } as const
+export const FALL_CAUSE = { NONE: 0, PRESSURE: 1, SHOVE: 2, TRIP: 3, LANDING: 4, COLLAPSE: 5, BLAST: 6, SHOT: 7 } as const
 
 /** Body regions of a hit (G 67012): 0 head, 1 torso, 2 left arm, 3 right arm, 4 left leg, 5 right leg. */
 export type Region = 0 | 1 | 2 | 3 | 4 | 5
@@ -99,6 +99,8 @@ export type CrowdType = {
   readonly traits?: CrowdTraits
   /** How the body takes a push (physics only; a type without it uses the defaults). */
   readonly balance?: CrowdBalanceTraits
+  /** How the body takes a round (a type without it: 1 and 1; 0 and 0, it does not react). */
+  readonly hitReaction?: { /** Multiplies the jerk of the part hit. */ readonly flinch?: number; /** Multiplies the shock that staggers and fells. */ readonly shock?: number }
 }
 
 export type CrowdBalanceTraits = {
@@ -149,7 +151,9 @@ export type CrowdPack = {
 
 /** The calibre of a projectile hit: its class (pistol or rifle, for vests and helmets), the skull distance (1: any) and an id. */
 export type CrowdCaliber = { readonly id: string; readonly class: 'pistol' | 'rifle'; readonly skull: number }
-export type CrowdHit = { readonly region: Region; readonly amount: number; readonly distance: number; readonly cut?: number; readonly caliber?: CrowdCaliber | null }
+/** Where a round met the body (the world's), the unit way it goes and its strength (`hitStrengthOf`: 1, a 9 mm's). A hit with one makes the body react (`CrowdOptions.hitReaction`). */
+export type CrowdImpact = { readonly point: readonly [number, number, number]; readonly direction: readonly [number, number, number]; readonly strength: number }
+export type CrowdHit = { readonly region: Region; readonly amount: number; readonly distance: number; readonly cut?: number; readonly caliber?: CrowdCaliber | null; readonly impact?: CrowdImpact }
 export type CrowdDamageResult = { readonly died: boolean; readonly headshot?: boolean }
 
 /**
@@ -186,7 +190,7 @@ export type CrowdMessageId = 'called' | 'burst_hit' | 'swing_knock' | 'pounce_kn
 
 export type CrowdEventMap = {
   sound: { sound: CrowdSoundId; volume: number; position: [number, number, number]; distance: number }
-  effect: { effect: CrowdEffectId; point: [number, number, number]; agent?: number; region?: number; severed?: boolean; radius?: number; color?: number; amount?: number; died?: boolean; age?: number }
+  effect: { effect: CrowdEffectId; point: [number, number, number]; agent?: number; region?: number; severed?: boolean; radius?: number; color?: number; amount?: number; died?: boolean; age?: number; /** The way the round that made it goes. */ direction?: [number, number, number] }
   message: { id: CrowdMessageId; seconds: number; type?: string }
   spawn: { agent: number; type: string }
   alert: { agent: number }
@@ -194,12 +198,15 @@ export type CrowdEventMap = {
   remove: { agent: number; moved: number }
   scream: { agent: number; x: number; z: number }
   fall: { agent: number; cause: number; x: number; z: number; identity: number }
+  /** A fallen agent is on its feet again, at the place its rise left it: it did not walk there. */
+  stand: { agent: number; x: number; z: number; identity: number }
   blasted: { point: [number, number, number]; radius: number; reached: number; killed: number; thrown: number; fallen: number; chain?: string }
 }
 export type CrowdEventName = keyof CrowdEventMap
 
 /** A body on the ground (G 67062 `CP`). */
 export type Corpse = {
+  /** Where the body lies (with its death's slide already in it): the view, the mound and whoever eats it go there. Where it is on the way: `corpsePlaceAt`. */
   readonly x: number
   readonly z: number
   readonly yaw: number
@@ -215,4 +222,18 @@ export type Corpse = {
   /** The body's velocity when it died (its run and the push on it, m/s): the drawing carries it into the fall. Absent for a body that was not moving as an agent (a civilian). */
   readonly vx?: number
   readonly vz?: number
+  /** Metres it slid from where it died to `x`, `z`, along its velocity (absent: it lies where it died, or where a blast left it). */
+  readonly slid?: number
+  /** Whose body it was (`store.identity`). Absent for a body that was not an agent. */
+  readonly identity?: number
+  /** The side it lies on (`FALL_SIDE`): the one it had already gone down to, or the one its last motion throws it to. The one source of it, whoever draws the body and whenever. */
+  readonly side?: number
+  /**
+   * How it stood when it died (`BALANCE`) and for how many seconds: on its feet it falls now; `FALLEN`, it had been going down for that long; `GETTING_UP`, it goes limp that far into the
+   * rise (from `side`) and ends on whatever side of it that pose is turned to; `THROWN`, it came down from a flight and lies from the landing. Absent: on its feet.
+   */
+  readonly balance?: number
+  readonly balanceSeconds?: number
+  /** The jerk of the round it died of, and of the ones just before (`skeleton.FLINCH_SIZE` numbers, as they were at its death): laid over its fall. Absent: nothing hit it lately. */
+  readonly flinch?: readonly number[]
 }

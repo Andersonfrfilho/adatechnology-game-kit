@@ -51,11 +51,11 @@ const align8 = (n: number): number => Math.ceil(n / 8) * 8
 
 type Field = { readonly key: keyof CrowdStore; readonly per: number; readonly bytes: number; readonly offset: number }
 
-/** Where each field of the store sits in a snapshot of `capacity` agents (every agent field, then the two per-agent limbs). */
+/** Where each field of the store sits in a snapshot of `capacity` agents (every agent field, then the ones with several numbers per agent: the limbs and the flinch). */
 export function hordeSnapshotLayout(store: CrowdStore): { readonly bytes: number; readonly fields: readonly Field[] } {
   let offset = HEADER
   const fields: Field[] = []
-  for (const key of [...AGENT_FIELDS, 'armHp', 'legHp'] as const) {
+  for (const key of [...AGENT_FIELDS, 'armHp', 'legHp', 'flinch'] as const) {
     const array = store[key]
     const per = array.length / store.capacity
     fields.push({ key, per, bytes: array.BYTES_PER_ELEMENT, offset })

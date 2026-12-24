@@ -523,7 +523,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         const z = walker.posed.position[pelvis + 2]! - skeleton.reference[pelvis + 2]!
         const c = Math.cos(agent.yaw)
         const s = Math.sin(agent.yaw)
-        flow?.moveBy(agent.id, x * c + z * s, -x * s + z * c)
+        flow?.moveBy(agent.id, x * c + z * s, -x * s + z * c, pure.ground.endHeadingOf(up.animation))
         flow?.holdFor(agent.id, 0)
         walker.down = null
         startBlend(walker, BLEND_OUT)
@@ -603,9 +603,9 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     if (mannequin) {
       mannequin.root.position.set(place[0], 0, place[1])
       mannequin.root.rotation.y = place[2]
-      mannequin.apply(walker.posed, inhaleAt(clock + walker.breath))
+      mannequin.apply(walker.posed, inhaleAt(clock + walker.breath), 0, 0, dt)
     }
-    if (walker.gpu && crowd) crowd.set(walker.gpu, walker.posed, walker.place)
+    if (walker.gpu && crowd) crowd.set(walker.gpu, walker.posed, walker.place, dt)
     if (mannequin || walker.gpu) drawn++
     const t2 = performance.now()
     poseMs += t1 - t0

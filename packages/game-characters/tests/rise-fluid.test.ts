@@ -15,11 +15,12 @@ const HZ = 120
 const TRACK = ['pelvis', 'thoracic', 'head', 'wristL', 'wristR'].map((j) => MAN.index.get(j)! * 3)
 const RISES = ['get_up', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_forward', 'shove_get_up_left_tired_l', 'knockout_get_up_back_tired_r_wobble']
 // (`shove_get_up_back` rises from the seat over the strong knee since `fix/levantar-sentado-joelho`: it turns over nowhere, below)
-const TURNS = ['knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_right']
+const EVERY_RISE = pure.ground.GROUND_CLIPS.map((c) => c.id).filter((id) => id.includes('get_up'))
+const TURNS = ['knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_left', 'shove_get_up_right']
 /** The rises from the seat (owner, 2026-12-21: the strong knee up, the hands down, no turn onto a side). */
 const SEATED = ['shove_get_up_back', 'shove_get_up_back_tired_l', 'shove_get_up_back_tired_r']
 /** The postures a body turns over through on the floor. */
-const TURNING = ['supine_turn_l', 'roll_side_l', 'prone_turn_l', 'prone_turn_r']
+const TURNING = ['supine_turn_l', 'roll_side_l', 'hip_roll_l', 'hip_roll_r', 'prone_turn_l', 'prone_turn_r']
 
 type Frame = { readonly t: number; readonly posed: pure.PosedSkeleton; readonly pose: Float64Array }
 const playOf = (id: string): { animation: pure.ground.GroundAnimation; compiled: pure.CompiledSequence; frames: Frame[]; duration: number } => {
@@ -62,23 +63,36 @@ const worldOf = (posed: pure.PosedSkeleton, point: { joint: number; local: numbe
 }
 
 describe('a rise moves as a person does', () => {
-  it.each(RISES)('%s: no stop-and-go (the body still only where a posture is held), and as long as the clip', (id) => {
+  it.each(EVERY_RISE)('%s: no stop-and-go (a hold in the middle counts as a stop), and as long as the clip', (id) => {
     const { animation, frames, duration } = playOf(id)
     expect(duration).toBeCloseTo(animation.duration, 9)
     const speeds = TRACK.map((j) => frames.map((f, i) => (i === 0 ? 0 : Math.hypot(f.posed.position[j]! - frames[i - 1]!.posed.position[j]!, f.posed.position[j + 1]! - frames[i - 1]!.posed.position[j + 1]!, f.posed.position[j + 2]! - frames[i - 1]!.posed.position[j + 2]!) * HZ)))
     const peaks = speeds.map((s) => Math.max(...s))
-    const holds = animation.keys.filter((k) => !k.between && k.holdUntil > k.t + 1e-6).map((k) => [k.t - 0.03, k.holdUntil + 0.03] as const)
+    // where it lies or sits before it starts and where it stands at the end are not stops of the rise; everything between is, a hold too
+    const from = Math.max(0.15, animation.keys.find((k) => !k.between)!.holdUntil + 0.05)
+    const to = animation.keys.find((k) => !k.between && k.posture === 'stand')!.t - 0.12
     const stops: string[] = []
     let still = false
+    let run = 0
+    let longest = 0
     for (let i = 1; i < frames.length; i++) {
       const t = frames[i]!.t
-      // every part tracked under 5 % of its fastest, away from the ends and from a hold
-      const now = t > 0.15 && t < duration - 0.15 && !holds.some(([a, b]) => t >= a && t <= b) && speeds.every((s, j) => s[i]! < 0.05 * peaks[j]!)
+      // every part tracked under 5 % of its fastest, away from the ends
+      const now = t > from && t < to && speeds.every((s, j) => s[i]! < 0.05 * peaks[j]!)
       if (now && !still) stops.push(t.toFixed(2))
       still = now
+      run = now ? run + 1 : 0
+      longest = Math.max(longest, run)
     }
-    // played as the keys are: 10 to 17 stops in a rise; left, the bottom of the squat before the last push, the hands and knees, a wobble turning back up
-    expect(stops.length, `${id}: stops at ${stops.join(', ')} s`).toBeLessThanOrEqual(6)
+    // played as the keys are: 10 to 17 stops in a rise; 1 to 8 with the joints in sequence, a tired body frozen 0.23 to 0.28 s nearly straight on one leg (2026-12-22). Now none in the tired
+    // rises (0 or 1) and at most one in the firm ones, 8 to 17 ms: the pelvis turning from down to up as the back foot comes beside the front one
+    expect(stops.length, `${id}: stops at ${stops.join(', ')} s`).toBeLessThanOrEqual(1)
+    expect(longest / HZ, `${id}: the longest stop, s`).toBeLessThan(0.03)
+    // and in m/s, not only against its own peak: over the last stretch up something of the body still moves in every frame (measured 2026-12-22, the slowest frame: 78 to 85 cm/s firm, 12 to 19
+    // tired, for this man)
+    let slowest = Infinity
+    for (let i = 1; i < frames.length; i++) if (frames[i]!.t >= to - 0.6 && frames[i]!.t <= to) slowest = Math.min(slowest, Math.max(...speeds.map((s) => s[i]!)))
+    expect(slowest, `${id}: the slowest frame of the last stretch up, m/s`).toBeGreaterThan(id.includes('_tired_') ? 0.1 : 0.6)
   }, 120000)
 
   // the rises from the seat are held to their own order below: up off the seat the trunk leads the hip (the flexion-momentum phase), so "the head after the hip" does not hold for them
@@ -122,34 +136,55 @@ describe('a rise moves as a person does', () => {
     const first = animation.keys.find((k) => !k.between && TURNING.includes(k.posture))!
     const from = animation.keys.filter((k) => !k.between && k.t < first.t).at(-1)!.t
     const to = animation.keys.find((k) => !k.between && k.posture === 'prone_rest' && k.t > first.t)!.t
+    /** When the turn over itself starts (a propped hip comes down onto the side first). */
+    const rolls = animation.keys.find((k) => k.axis !== undefined)!.t
     let slide = 0
-    let most = 0
     let worst = 0
     for (let i = 1; i < frames.length; i++) {
       const [f0, f1] = [frames[i - 1]!, frames[i]!]
       if (f0.t < from || f1.t > to) continue
-      // the points on the floor in a frame and still on it in the next: how far they went, on average
-      let sum = 0
-      let n = 0
+      // the points on the floor in a frame and still on it in the next: how far the one that went farthest did
+      let far = 0
       for (const point of onFloor(f0.posed)) {
         const [a, b] = [worldOf(f0.posed, point), worldOf(f1.posed, point)]
         if (b[1]! > 0.02) continue
         const d = Math.hypot(b[0]! - a[0]!, b[2]! - a[2]!)
-        sum += d
-        n++
-        worst = Math.max(worst, d)
+        far = Math.max(far, d)
       }
-      const step = n ? sum / n : 0
-      slide += step
-      most = Math.max(most, step)
+      slide += far
+      worst = Math.max(worst, far)
     }
-    // turned about the root, 1.47 to 2.68 m over the turn and up to 8.4 cm in a frame; rolling, 0.77 to 1.38 m and up to 2.8 cm; the feet up off the floor onto the belly (`prone_tuck_*`), 0.41 to
-    // 1.06 m and up to 1.8 cm (what is left: the under foot dragged as the hip turns off the side, the quarter turns off the back)
-    expect(slide, `${id}: slid over the turn, m`).toBeLessThan(1.1)
-    expect(most, `${id}: the most in a frame, m`).toBeLessThan(0.02)
-    // the mean of the points on the floor hides a foot that drags while the rest rolls: the worst point alone, 2.1 to 2.6 cm in a frame measured (2026-12-22)
-    expect(worst, `${id}: the most one point went in a frame, m`).toBeLessThan(0.03)
+    // the worst point of the body on the floor in each frame, not the mean (which hides a foot that drags while the rest rolls). Turned about the root the mean alone was 1.47 to 2.68 m; rolling
+    // but spinning like a needle (180 degrees off the back, 90 off a side) the worst point went 0.52 to 1.08 m and up to 3 cm in a frame; with the head kept where it points (`turnOver`), 0.27 m
+    // off the back, 0.24 m off a side and 0.34 m from the propped hip (0.14 of it coming down onto the side, before the turn), under 1 cm in a frame (2026-12-22)
+    expect(slide, `${id}: slid over the turn at the worst point, m`).toBeLessThan(id.startsWith('shove') ? 0.36 : 0.3)
+    expect(worst, `${id}: the most one point went in a frame, m`).toBeLessThan(0.01)
+    // the head points the same way from the first posture of the turn to the last
+    const J = (name: string): number => MAN.index.get(name)! * 3
+    const bearings = frames.filter((f) => f.t >= rolls && f.t <= to).map(({ posed: { position: p } }) => Math.atan2(p[J('neck')]! - p[J('pelvis')]!, p[J('neck') + 2]! - p[J('pelvis') + 2]!))
+    const off = Math.max(...bearings.map((b) => Math.abs(Math.atan2(Math.sin(b - bearings[0]!), Math.cos(b - bearings[0]!)))))
+    expect((off * 180) / Math.PI, `${id}: the long axis turned on the floor, degrees`).toBeLessThan(2)
   }, 120000)
+
+  it.each([
+    [1.52, 'female'],
+    [1.93, 'male'],
+  ] as const)('a body of %s m (%s): every turn over ends with the hips at the heading the body is then turned by', (stature, sex) => {
+    const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf({ stature, sex, age: 30, build: 1, muscularity: 'medium' }))
+    for (const id of TURNS) {
+      const animation = pure.ground.groundAnimationsOf(skeleton).find((a) => a.id === id)!
+      const pose = pure.createPose(skeleton)
+      const motion = pure.createRiseMotion(skeleton, pure.compileSequence(skeleton, animation), animation)
+      const at = motion.sample(motion.duration - 1e-6, pose)
+      const posed = pure.createPosedSkeleton(skeleton)
+      pure.poseSkeleton(skeleton, pose, posed, false)
+      pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, animation, at, posed)
+      const [l, r] = ['hipL', 'hipR'].map((j) => skeleton.index.get(j)! * 3) as [number, number]
+      const hips = Math.atan2(-(posed.position[l + 2]! - posed.position[r + 2]!), posed.position[l]! - posed.position[r]!)
+      const off = hips - pure.ground.endHeadingOf(animation)
+      expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))), `${id}: the hips off the heading, rad`).toBeLessThan(0.02)
+    }
+  }, 240000)
 
   it.each(SEATED)('%s: up from the seat without turning onto a side (the line of the hips keeps its heading and stays level)', (id) => {
     const { frames } = playOf(id)

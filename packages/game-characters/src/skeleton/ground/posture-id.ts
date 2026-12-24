@@ -66,6 +66,7 @@ export type GroundPostureId =
   | 'lie_side_far'
   | 'lie_supine_turned'
   | 'all_fours'
+  | 'fours_back'
   | 'plank'
   | 'prone_rest'
   | 'crawl_low'

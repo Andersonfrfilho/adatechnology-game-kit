@@ -11,9 +11,9 @@ export type CorpseEntry<TData> = {
   readonly id: number
   /** Seconds since it fell. */
   age: number
-  /** How far it has sunk into the ground, 0 (standing on it) to 1 (gone): the drawing lowers the body by it. Only a corpse the player does not see starts to sink. */
+  /** How far it has sunk into the ground, 0 (standing on it) to 1 (gone): the drawing lowers the body by it. It only moves while the player does not see the corpse. */
   sink: number
-  /** The ledger's own: the corpse is going (over the cap or past its life) and `sink` is running. A sinking corpse is not counted against the cap. */
+  /** The ledger's own: the corpse is going (over the cap or past its life): `sink` runs while it is out of view and holds while it is in view. A sinking corpse is not counted against the cap. */
   sinking: boolean
   /** The ledger's own: what `visible` said in the last step that needed it. */
   seen: boolean
@@ -36,7 +36,8 @@ export type CorpseLedger<TData> = {
   add(data: TData): void
   /**
    * Ages every corpse by `dt` seconds and moves the sinking ones down. Over the cap, and past their life, the OLDEST corpses for which `visible(data)` is false start to sink (a few
-   * seconds, `sink` 0..1) and leave the ledger when done (swap with the last, like the game); a corpse in view is never taken away: with all of them in view the ledger waits and overflows.
+   * seconds, `sink` 0..1) and leave the ledger when done (swap with the last, like the game); a corpse in view is never taken away, not even one that was already sinking (its `sink` holds
+   * where it is until it is out of view again): with all of them in view the ledger waits and overflows.
    * Without `visible` nothing is in view. Returns the data of the corpses that left, in a list reused by the next call (no allocation per step).
    */
   update(dt: number, visible?: (data: TData) => boolean): TData[]
@@ -83,8 +84,9 @@ export const createCorpseLedger = <TData>(options: CorpseOptions): CorpseLedger<
           if (entry.age > options.seconds) expired = true
           continue
         }
-        entry.sink = sinkSeconds > 0 ? Math.min(1, entry.sink + dt / sinkSeconds) : 1
-        if (entry.sink < 1) {
+        entry.seen = visible ? visible(entry.data) : false
+        if (!entry.seen) entry.sink = sinkSeconds > 0 ? Math.min(1, entry.sink + dt / sinkSeconds) : 1
+        if (entry.seen || entry.sink < 1) {
           sinking++
           continue
         }

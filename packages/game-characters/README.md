@@ -98,6 +98,26 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `groundKickRegionOf(eye, look, points)` the one under the look, `groundKickAimOf(kind, region, top, way)` where the foot goes (the stomp on the top, the low kick on the near side: it stops
   on the body, never in it), and `layGroundKickReaction(skeleton, pose, region, side, groundKickReactionWeightOf(t))` the body curling up (the ribs) or turning its head away (the head).
   Tests: `tests/ground-kick.test.ts`.
+- The region under the aim (`skeleton/aim-region.ts`, owner 2026-12-22: the blows go where the aim points, "por região", and always land with somebody in reach). `createRegionAim()` keeps
+  the body and the region picked (one per who strikes; `reset()` forgets them); `pick(bodies, line)` gives the body, the region, its `SegmentId`, whether the line itself meets the body on a region taken
+  and in reach (`direct`: a fist acts either way, a weapon may choose to miss), the contact on the skin (the middle of the region on the side facing the blow, not the spot under the aim) and its normal, world; null only
+  with nobody in reach. It knows no weapon: the reach (`min`, `max`) is counted from the blow's `origin`, apart from the `eye`; `regions` limits what the blow takes and the aim falls to the
+  nearest taken. The regions (`AIM_REGIONS`) are the segments with the trunk split into `chest`, `ribsL`, `ribsR` and `stomach` (the places of a body blow); `AIM_REGION_SEGMENT` and
+  `AIM_REGION_BODY` map them to the damage model and to the crowd's regions, `SEGMENT_OF_JOINT` any joint of the skeleton to its segment. A guard in front of the head or the trunk does not
+  take the aim. `regions: []` takes none and a NaN reach reaches nobody: null. Bodies that share a `posed` need an `id` each. A pick every frame may change body or region while a blow is on its
+  way (the body backs out of reach): follow the one the blow started at with a second aim, as below. The object returned is reused: read it before the next pick. Tests: `tests/aim-region.test.ts`.
+
+  ```ts
+  const aim = skeleton.createRegionAim<Body>() // Body: { skeleton, posed, frame }
+  // a fist: from the shoulder, all but the arms and what is under the hips
+  const fist = aim.pick(bodies, { eye, look, origin: shoulder, yaw, opening: 60, max: 0.95, regions: ['head', 'neck', 'chest', 'ribsL', 'ribsR', 'stomach', 'pelvis'] })
+  if (fist) throwAt(fist.body, fist.region, fist.point)
+  // a knife: from the hand's shoulder, longer, any region; it cuts only what the aim is really on
+  const knife = aim.pick(bodies, { eye, look, origin: shoulder, yaw, opening: 45, min: 0.25, max: 1.15 })
+  if (knife?.direct) cut(knife.body, knife.segment, knife.point, knife.normal)
+  // the blow under way: the same body and region wherever they go, until the caller lets go (`body` and `region` kept from the pick it started at)
+  const now = follow.pick([body], { eye, look, origin: shoulder, yaw, opening: 180, max: Infinity, regions: [region] }) // follow: a second createRegionAim()
+  ```
 - Falls and staggers (`skeleton/falls.ts`), one contract for every cause that takes a body off its feet: `fallOf(skeleton, { direction, cause, energy })` answers a `FallPlan` (the ground clips
   of the cause and the way it throws the body, `fallClipsOf(request)`; every one a cause may play, `fallClipIdsOf(cause)`; a sweep's are `SWEEP_CLIPS` by `sweepSideOf(direction)`: off the
   feet onto the back or a side, never face first nor on the hands and knees, and no fall plays `lie_down`; the way down played at `fallRateOf(skeleton, clip)`, lying `FALL_LIE` s; with

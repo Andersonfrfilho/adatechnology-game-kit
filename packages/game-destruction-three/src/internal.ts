@@ -205,6 +205,8 @@ export interface PieceBody extends Piece {
   steady?: { quaternion: [number, number, number, number]; seconds: number } | null
   /** Put to sleep by the budget (`PieceSystemOptions.maxAwake`): the points (its frame) it lay on, every one of which must keep its support, or it wakes (`wakeUnsupported`). */
   restPoints?: Vec3[]
+  /** Where its centre was when it was seen to stay on a slope its friction alone does not hold (`wakeUnsupported`): something else holds it there. */
+  heldOnSlope?: [number, number, number]
   /** Time of the last hard-landing report. */
   lastHit: number
   onGround: boolean

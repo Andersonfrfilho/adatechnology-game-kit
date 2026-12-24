@@ -1,3 +1,5 @@
+import type { Vec3 } from './destruction'
+
 /**
  * The sounds of a body (footsteps, jumps, landings, blows, hurt), as ids every package agrees on: the rule that knows what the body did
  * (`game-player`, a host's own player) names the sound, and the bank that knows how it sounds (`game-audio`'s `BODY_FOLEY_BANK`) answers it.
@@ -111,6 +113,26 @@ const HIT: Readonly<Record<BlowId, Readonly<Record<Exclude<BlowTarget, 'air'>, B
  * plays too (the wood, the metal); this is the part that says it was a punch and not a shot.
  */
 export const hitSoundId = (blow: BlowId, target: Exclude<BlowTarget, 'air'>): BodySoundId => HIT[blow][target]
+
+/** Who takes part in a blow that sounds, when the player does: what the host keeps apart from the fights of others (never dropped for a crowd). */
+export type BlowSoundSides = { readonly from?: 'player'; readonly to?: 'player' }
+
+/**
+ * The host's sounds of the bodies, lent to a module whose bodies strike (`ModuleHost.bodySounds`): the module says which blow, where and how hard; the host picks the sound, its level
+ * and how many ring at once. A miss or a dodge calls only `swing`.
+ */
+export type HostBodySounds = {
+  /** A blow was thrown, `toContact` seconds (default 0) from its contact. */
+  swing(blow: BlowId, position: Vec3, options?: BlowSoundSides & { readonly toContact?: number }): void
+  /** A blow met a body, at the point of contact: `blocked` on a guard or a parrying limb. */
+  hit(blow: BlowId, target: 'body' | 'head', position: Vec3, force: BlowSoundSides & { readonly energyJ: number; readonly blocked?: boolean }): void
+}
+
+/**
+ * A blow stopped on a guard or a parrying limb: muffled and short. A limb on a limb (a punch, a kick, a shove) is the dull knock of a kick on something hard; a blade, a club or an
+ * axe parried keeps its own knock.
+ */
+export const blockedSoundId = (blow: BlowId): BodySoundId => (blow === 'punch' || blow === 'kick' || blow === 'shove' ? HIT.kick.object : HIT[blow].object)
 
 /**
  * The surface a material sounds like underfoot, by the material ids of `game-destruction` and `game-terrain` (unknown ids: `fallback`). Data, so
