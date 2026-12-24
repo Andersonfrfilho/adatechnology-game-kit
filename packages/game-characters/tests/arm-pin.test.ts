@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { ARM_POSE_SIZE, ARM_RESIDUAL_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, armForward, armPinAt, armTrack } from '../src'
+import { ARM_POSE_SIZE, ARM_RESIDUAL_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, armForward, armPinAt, armPushAt, armTrack } from '../src'
 import type { ArmChainSpec } from '../src'
 import { FRAME, LEFT_ARM, LEFT_SHOULDER, RIGHT_ARM, RIGHT_SHOULDER } from './helpers/arm-spec'
 
@@ -72,6 +72,25 @@ describe('armPinAt: the move goes through its pinned sample', () => {
           expect(step, `sample ${k}, joint ${joint}`).toBeLessThan(most + (k <= PIN ? BLEND_SLACK : 1e-6))
         }
       }
+    })
+
+    it(`${name} arm: carried by a push between its ends and its pin, it moves there within the rate and stays at the rest, the pin and the end`, () => {
+      const { targets, times } = askedOf(spec, shoulder)
+      const states = new Float64Array(COUNT * ARM_STATE_SIZE)
+      const back = new Float64Array(COUNT * ARM_STATE_SIZE)
+      armTrack(spec, shoulder, seedOf(targets), targets, times, COUNT, states, null)
+      armPinAt(spec, shoulder, targets, times, COUNT, PIN, states, back, null)
+      const before = states.slice()
+      const pushed = PIN >> 1
+      const pushes = new Float64Array(COUNT * 3)
+      pushes[pushed * 3 + 1] = 0.02
+      armPushAt(spec, shoulder, pushes, times, COUNT, PIN, states, back)
+      expect(states[pushed * ARM_STATE_SIZE + 1]! - before[pushed * ARM_STATE_SIZE + 1]!).toBeCloseTo(0.02, 6)
+      for (const kept of [0, PIN, COUNT - 1])
+        for (let i = 0; i < ARM_STATE_SIZE; i++) expect(states[kept * ARM_STATE_SIZE + i], `sample ${kept}, number ${i}`).toBe(before[kept * ARM_STATE_SIZE + i])
+      const most = spec.rate * FRAME
+      for (let k = 1; k < COUNT; k++)
+        for (const joint of [4, 5, 6]) expect(Math.abs(states[k * ARM_STATE_SIZE + joint]! - states[(k - 1) * ARM_STATE_SIZE + joint]!), `sample ${k}, joint ${joint}`).toBeLessThan(most + 1e-6)
     })
   }
 })

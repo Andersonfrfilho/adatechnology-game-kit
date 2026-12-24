@@ -13,9 +13,9 @@ export const STRIKE_JOINT_RATE = (2 * 1000 * Math.PI) / 180
  * finger's side of the right hand and the thumb's of the left, so the wrist's sideways limits swap. The forearm's twist is counted from the hand at rest on the forearm as
  * `arm-reach` of game-characters-three draws it (`HAND_GROUP_BASIS`: the thumb on the side the forearm folds toward, the palm to the body), so its range is the one `limitTwist` keeps: the back of the right
  * hand lies along the elbow's hinge (`hinge: -1`), the left one's against it. With the signs the other way the zero was the thumb turned down, half a turn off the drawn arm: the
- * chain held a tool at rest only with the twist and the swivel at their ends (`strike-track-rest.test.ts` of game-weapons-three). A blow passes `reference` (unit, the mean of
- * its shoulder-to-wrist lines, `HandStrikeTrack.reference`) so none of its lines comes near the reference's opposite, where the swivel's zero turns over (the elbow flipped 175° in
- * one sample of the knife's backhand with the body's out-and-forward). Pure: a new spec each call.
+ * chain held a tool at rest only with the twist and the swivel at their ends (`strike-track-rest.test.ts` of game-weapons-three). A blow passes `along`
+ * (unit, the impact's shoulder-to-wrist line, `HandStrikeTrack.reference`), the line of a wrist on the shoulder; the swivel is counted from the pole whatever the line. The shoulder blade slides the shoulder toward a wrist past the arm (`ARM_REACH.protraction`), as the drawn
+ * arm's reach does and as its shell (`ArmShell.far`) counts, so the blow is decided and drawn on one reach. Pure: a new spec each call.
  */
 export const strikeArmSpecOf = (hand: ToolHand, bones: ArmBones, along?: Readonly<Vec3>): ArmChainSpec => {
   const out = hand === 'R' ? 1 : -1
@@ -47,5 +47,6 @@ export const strikeArmSpecOf = (hand: ToolHand, bones: ArmBones, along?: Readonl
     pole,
     hinge: hand === 'R' ? -1 : 1,
     swivelCost: ARM_REACH.swivelCost,
+    protraction: ARM_REACH.protraction,
   }
 }

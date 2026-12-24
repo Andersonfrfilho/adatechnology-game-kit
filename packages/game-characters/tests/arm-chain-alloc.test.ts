@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm'
 
 import { describe, expect, it } from 'vitest'
 
-import { ARM_POSE_SIZE, ARM_RESIDUAL_SIZE, ARM_STATE_SIZE, armForward, armStep } from '../src'
+import { ARM_POSE_SIZE, ARM_RESIDUAL_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, armForward, armStep } from '../src'
 import { FRAME, RIGHT_ARM, RIGHT_SHOULDER } from './helpers/arm-spec'
 
 /** Heap a tiered-up step may touch, bytes: a few boxed doubles. One Float64Array a step would be ~100 bytes, one a swivel tried ~7 KB. */
@@ -26,7 +26,7 @@ describe('the arm\'s chain allocates nothing', () => {
     for (let k = 0; k < TARGETS; k++) {
       const asked = Float64Array.of(RIGHT_SHOULDER[0] + 0.3 * Math.sin(k), -0.3 + 0.2 * Math.cos(k), -0.35, 0.5 * Math.sin(2 * k), 1.2 * Math.cos(k), 0.3 * Math.sin(k), 0.1)
       armForward(RIGHT_ARM, RIGHT_SHOULDER, asked, 0, pose, 0)
-      targets.set(pose.subarray(3), k * 7)
+      targets.set(pose.subarray(3, 3 + ARM_TARGET_SIZE), k * 7)
     }
     const out = new Float64Array(ARM_STATE_SIZE)
     const residual = new Float64Array(ARM_RESIDUAL_SIZE)

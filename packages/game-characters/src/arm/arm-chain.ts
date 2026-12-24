@@ -5,8 +5,9 @@
  * arm turns in that time; where the asked hand cannot be had, the arm wins and the gap is reported (the residual), never hidden.
  *
  * State (`ARM_STATE_SIZE` numbers): the wrist (x, y, z), the elbow's swivel round the shoulder-to-wrist line, the forearm's twist about its own axis (unwrapped: it never jumps
- * by a turn), and the wrist's swing toward the hand's +y and +z (radians). The elbow's bend follows from the wrist's distance. Pose (`ARM_POSE_SIZE`): the elbow, the wrist and
- * the hand's quaternion (x, y, z, w). Target (`ARM_TARGET_SIZE`): the wrist and the hand's quaternion. The hand's frame: x runs on from the forearm (fingers, knuckles), y is the
+ * by a turn), and the wrist's swing toward the hand's +y and +z (radians). The elbow's bend follows from the wrist's distance, and past the arm's reach the shoulder blade's
+ * slide does too (`ArmChainSpec.protraction`): the shoulder the arm hangs from is a function of the wrist, so it needs no number of its own. Pose (`ARM_POSE_SIZE`): the elbow,
+ * the wrist, the hand's quaternion (x, y, z, w) and the shoulder joint where the shoulder blade has slid it. Target (`ARM_TARGET_SIZE`): the wrist and the hand's quaternion. The hand's frame: x runs on from the forearm (fingers, knuckles), y is the
  * back of the hand at zero twist (opposite the elbow's hinge, or along it with `hinge: -1`), z = x × y.
  *
  * Pure and allocation-free: numbers and the caller's Float64Arrays in, the module's own scratch inside; no three.js, no closures, no state kept between calls.
@@ -15,7 +16,7 @@ import type { Vec3 } from '@adatechnology/game-contracts'
 
 export const ARM_STATE_SIZE = 7
 export const ARM_TARGET_SIZE = 7
-export const ARM_POSE_SIZE = 10
+export const ARM_POSE_SIZE = 13
 /** Per step: how far the wrist is from the asked one (metres) and the hand's turn from the asked one (radians). */
 export const ARM_RESIDUAL_SIZE = 2
 
@@ -40,14 +41,19 @@ export interface ArmChainSpec {
   readonly swing: ArmSwingLimits
   /** The most any joint turns per second (radians): swivel, twist and the wrist's swing. */
   readonly rate: number
-  /** A direction the shoulder-to-wrist line never takes the opposite of (it runs into the body): the swivel is measured from the pole carried to the line by the least turn. */
+  /** The shoulder-to-wrist line of a wrist on the shoulder itself, which has none of its own (unit). */
   readonly reference: Vec3
-  /** The elbow's direction at swivel 0 when the shoulder-to-wrist line runs along `reference`. */
+  /** Where the elbow points at swivel 0: this direction square to the shoulder-to-wrist line, whatever the line, as the drawn arm's reach counts its own range. */
   readonly pole: Vec3
   /** 1: the back of the hand faces away from the elbow's hinge (`upper × fore`) at zero twist; -1: along it (a mirrored arm). */
   readonly hinge: 1 | -1
   /** What a radian of swivel off the previous state costs against a radian of the hand left unmatched: the arm keeps its elbow where it can. */
   readonly swivelCost: number
+  /**
+   * How far the shoulder blade carries the shoulder joint toward a wrist past the arm's reach (metres; absent or 0, a shoulder that does not move): protraction reaching
+   * forward, elevation reaching up, retraction reaching back, all along the line from the shoulder to the wrist, by what the wrist lies past the arm with its elbow at `bendMin`.
+   */
+  readonly protraction?: number
 }
 
 const GRID = 16
@@ -80,6 +86,13 @@ const CARRIED = new Float64Array(3)
 const ASKED = new Float64Array(ARM_TARGET_SIZE)
 /** One blended sample of a pinned move (`armPinAt`), written back once whole. */
 const PINNED = new Float64Array(ARM_STATE_SIZE)
+/** The target a pushed sample is asked (`armPushAt`). */
+const PUSHED = new Float64Array(ARM_TARGET_SIZE)
+/** The shoulder joint as the shoulder blade has slid it toward the wrist (`frameAt`): the elbow hangs from it. */
+const SLID = new Float64Array(3)
+/** What the pinned sample left of its target, and how much of the hand's turn it may leave (radians) before the arm is solved from its rest too. */
+const PIN_LEFT = new Float64Array(ARM_RESIDUAL_SIZE)
+const PIN_TURN = 1e-4
 /** The previous state's wrist (the step may write over it). */
 const FROM = new Float64Array(3)
 /** The inverse at one swivel: twist, swing y, swing z, cost. */
@@ -89,7 +102,7 @@ const POSE = new Float64Array(ARM_POSE_SIZE)
  * The numbers handed between the module's own functions: a double passed to a call V8 has not inlined is boxed on the heap, one read off a Float64Array is not (the hands' path
  * of game-weapons does the same). The swivel tried, the step (radians), the previous swivel, twist and swing (or the twist and swing to lay), and the cost found.
  */
-const ARG = new Float64Array(9)
+const ARG = new Float64Array(10)
 const SWIVEL = 0
 const STEP = 1
 const BEFORE = 2
@@ -99,6 +112,8 @@ const SWING_Z = 5
 const COST = 6
 const NEAR = 7
 const FAR = 8
+/** The most the shoulder blade slides (`ArmChainSpec.protraction`, 0 absent). */
+const SLIDE = 9
 
 const dot3 = (a: Float64Array, b: Float64Array): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!
 
@@ -121,21 +136,19 @@ const normalize3 = (out: Float64Array): void => {
 
 const clamp = (value: number, low: number, high: number): number => (value < low ? low : value > high ? high : value)
 
-/** The farthest and nearest the wrist reaches from the shoulder. */
-const reachAt = (spec: ArmChainSpec, bend: number): number => Math.sqrt(spec.upper * spec.upper + spec.fore * spec.fore + 2 * spec.upper * spec.fore * Math.cos(bend))
+/** How far the wrist is from the shoulder with the elbow bent by `bend` (radians): the arm's farthest at `bendMin`, its nearest at `bendMax`. */
+export const armReachOf = (spec: ArmChainSpec, bend: number): number => Math.sqrt(spec.upper * spec.upper + spec.fore * spec.fore + 2 * spec.upper * spec.fore * Math.cos(bend))
 
 /**
- * The arm's frame with the wrist at `W` and the elbow at `swivel`: the line `D`, the elbow `ELBOW`, the forearm `FA` (elbow to wrist) and its zero-twist axes `B0`, `C0`.
- * `W` is brought within reach along the line first.
+ * The arm's frame with the wrist at `W` and the elbow at `swivel`: the line `D`, the shoulder slid toward the wrist `SLID`, the elbow `ELBOW`, the forearm `FA` (elbow to wrist)
+ * and its zero-twist axes `B0`, `C0`. `W` is brought within reach along the line first: the arm's own reach (the elbow at `bendMin`) and then the shoulder blade's slide, which
+ * takes up what the wrist lies past the arm, up to `protraction`, as the drawn arm's reach slides it (game-characters-three `arm-reach` `protract`, `ArmShell.far`).
  */
 const frameAt = (spec: ArmChainSpec, shoulder: ArrayLike<number>): void => {
   const swivel = ARG[SWIVEL]!
-  const sx = shoulder[0]!
-  const sy = shoulder[1]!
-  const sz = shoulder[2]!
-  D[0] = W[0]! - sx
-  D[1] = W[1]! - sy
-  D[2] = W[2]! - sz
+  D[0] = W[0]! - shoulder[0]!
+  D[1] = W[1]! - shoulder[1]!
+  D[2] = W[2]! - shoulder[2]!
   let length = Math.sqrt(D[0]! * D[0]! + D[1]! * D[1]! + D[2]! * D[2]!)
   if (length < TINY) {
     D[0] = K[0]!
@@ -143,24 +156,22 @@ const frameAt = (spec: ArmChainSpec, shoulder: ArrayLike<number>): void => {
     D[2] = K[2]!
     length = 0
   } else normalize3(D)
+  // written out, not `clamp`: a double handed back by a call V8 has not inlined is boxed on the heap
+  const past = length - ARG[FAR]!
+  const slide = past <= 0 ? 0 : past < ARG[SLIDE]! ? past : ARG[SLIDE]!
+  const sx = shoulder[0]! + D[0]! * slide
+  const sy = shoulder[1]! + D[1]! * slide
+  const sz = shoulder[2]! + D[2]! * slide
+  SLID[0] = sx
+  SLID[1] = sy
+  SLID[2] = sz
+  length -= slide
   const reach = length < ARG[NEAR]! ? ARG[NEAR]! : length > ARG[FAR]! ? ARG[FAR]! : length
   W[0] = sx + D[0]! * reach
   W[1] = sy + D[1]! * reach
   W[2] = sz + D[2]! * reach
-  // the pole carried from the reference to the line by the least turn: smooth everywhere but on the line opposite the reference
-  const c = dot3(K, D)
-  cross3(K, D, N)
-  if (1 + c > TINY) {
-    const along = dot3(N, P0) / (1 + c)
-    cross3(N, P0, E0)
-    E0[0] = c * P0[0]! + E0[0]! + N[0]! * along
-    E0[1] = c * P0[1]! + E0[1]! + N[1]! * along
-    E0[2] = c * P0[2]! + E0[2]! + N[2]! * along
-  } else {
-    E0[0] = P0[0]!
-    E0[1] = P0[1]!
-    E0[2] = P0[2]!
-  }
+  // the elbow's zero is the body's pole square to the line, whatever the line: the one the drawn arm's reach counts its range from
+  for (let i = 0; i < 3; i++) E0[i] = P0[i]!
   const off = dot3(E0, D)
   E0[0] = E0[0]! - D[0]! * off
   E0[1] = E0[1]! - D[1]! * off
@@ -303,19 +314,17 @@ export const turnBetween = (a: ArrayLike<number>, aAt: number, b: ArrayLike<numb
   return 2 * Math.atan2(Math.sqrt(x * x + y * y + z * z), Math.abs(w))
 }
 
-/** The reference and the pole square to it into `K`, `P0`; the wrist's nearest and farthest reach into `ARG`. */
+/** The reference and the pole (unit) into `K`, `P0`; the wrist's nearest and farthest reach into `ARG`. */
 const axesOfSpec = (spec: ArmChainSpec): void => {
   K[0] = spec.reference[0]
   K[1] = spec.reference[1]
   K[2] = spec.reference[2]
   normalize3(K)
-  const along = spec.pole[0] * K[0]! + spec.pole[1] * K[1]! + spec.pole[2] * K[2]!
-  P0[0] = spec.pole[0] - K[0]! * along
-  P0[1] = spec.pole[1] - K[1]! * along
-  P0[2] = spec.pole[2] - K[2]! * along
+  for (let i = 0; i < 3; i++) P0[i] = spec.pole[i]!
   normalize3(P0)
-  ARG[NEAR] = reachAt(spec, spec.bendMax)
-  ARG[FAR] = reachAt(spec, spec.bendMin)
+  ARG[NEAR] = armReachOf(spec, spec.bendMax)
+  ARG[FAR] = armReachOf(spec, spec.bendMin)
+  ARG[SLIDE] = spec.protraction ?? 0
 }
 
 /**
@@ -334,7 +343,8 @@ const solveHand = (spec: ArmChainSpec): void => {
   const raw = 2 * Math.atan2(dot3(C0, HY) - dot3(B0, HZ), 1 + m00 + m11 + m22)
   // unwrapped against the twist before: the nearest turn of the asked one, never the far end of the forearm
   const off = raw - twistBefore
-  const asked = twistBefore + Math.atan2(Math.sin(off), Math.cos(off))
+  // (a free step has no turn to run on from: the asked twist itself, within half a turn of the rest)
+  const asked = step === Infinity ? Math.atan2(Math.sin(raw), Math.cos(raw)) : twistBefore + Math.atan2(Math.sin(off), Math.cos(off))
   const least = Math.max(-spec.twist, twistBefore - step)
   const most = Math.min(spec.twist, twistBefore + step)
   const twist = asked < least ? least : asked > most ? most : asked
@@ -368,7 +378,7 @@ const solveHand = (spec: ArmChainSpec): void => {
   SOLVED[3] = Math.abs(asked - twist) + Math.sqrt((askedY - swingY) ** 2 + (askedZ - swingZ) ** 2)
 }
 
-/** The pose of `state` (at `stateAt`) into `pose` (at `poseAt`): the elbow, the wrist and the hand's quaternion. */
+/** The pose of `state` (at `stateAt`) into `pose` (at `poseAt`): the elbow, the wrist, the hand's quaternion and the shoulder joint the shoulder blade slid. */
 export const armForward = (spec: ArmChainSpec, shoulder: ArrayLike<number>, state: Float64Array, stateAt: number, pose: Float64Array, poseAt: number): void => {
   axesOfSpec(spec)
   W[0] = state[stateAt]!
@@ -387,6 +397,9 @@ export const armForward = (spec: ArmChainSpec, shoulder: ArrayLike<number>, stat
   pose[poseAt + 4] = W[1]!
   pose[poseAt + 5] = W[2]!
   quaternionInto(pose, poseAt + 6)
+  pose[poseAt + 10] = SLID[0]!
+  pose[poseAt + 11] = SLID[1]!
+  pose[poseAt + 12] = SLID[2]!
 }
 
 /**
@@ -594,12 +607,9 @@ export const armTrack = (
 }
 
 /**
- * A marched move (`states`, from `armTrack` or a march of the caller's) pinned at sample `pin` (specs/golpe-na-mira-design.md §13.3.4): the arm is solved free at `pin` on its
- * target, from the branch the march reached there (the elbow and the twist nearest it), and that state is where the move goes through. After `pin` the arm steps on from it
- * within the rate. Before `pin` it is marched back from it (the rate is the same either way, so a backward march is a move the arm makes forward) into `back`, and each sample
- * is the arm's blend (`armBlend`) from the march out of the rest to the march back from `pin`, eased over `times[0]..times[pin]`: the first sample stays the rest's, `pin` is the
- * pinned state, nothing jumps between. `back` is the caller's scratch, at least `count × ARM_STATE_SIZE`. `residuals`, when given: what each sample after the pin and the pin
- * itself left of its target (`ARM_RESIDUAL_SIZE` apart).
+ * A marched move (`states`, from `armTrack` or a march of the caller's) pinned at sample `pin` (specs/golpe-na-mira-design.md §13.3.4): `armPinMarch`, crossed (`armCrossAt`)
+ * from the first sample to the pin and from the pin to the last. `residuals`, when given: what each sample after the pin and the pin itself left of its target
+ * (`ARM_RESIDUAL_SIZE` apart).
  */
 export const armPinAt = (
   spec: ArmChainSpec,
@@ -613,20 +623,127 @@ export const armPinAt = (
   residuals: Float64Array | null,
 ): void => {
   if (pin < 0 || pin >= count) return
+  armPinMarch(spec, shoulder, targets, times, count, pin, states, back, residuals)
+  armCrossAt(spec, shoulder, times, count, pin, states, back, 0, pin)
+  armCrossAt(spec, shoulder, times, count, pin, states, back, pin, count - 1)
+}
+
+/**
+ * The marches of a pinned move, two over every sample. The arm is solved free at `pin` on its target, from the branch the march reached there (the elbow and the twist nearest it;
+ * from the rest where that branch leaves the hand short of its turn). Before `pin`, `states` keeps the march out of the rest and `back` is the one marched back from the pinned arm
+ * (the rate is the same either way, so a backward march is a move the arm makes forward); after it, `states` steps on from the pinned arm and `back` is marched back from the arm at
+ * rest on the last target. `back` is the caller's, at least `count × ARM_STATE_SIZE`. Where the two hold different branches, `armCrossAt` takes the arm from one to the other.
+ */
+export const armPinMarch = (
+  spec: ArmChainSpec,
+  shoulder: ArrayLike<number>,
+  targets: Float64Array,
+  times: ArrayLike<number>,
+  count: number,
+  pin: number,
+  states: Float64Array,
+  back: Float64Array,
+  residuals: Float64Array | null,
+): void => {
   const at = pin * ARM_STATE_SIZE
-  armStep(spec, shoulder, states, at, targets, pin * ARM_TARGET_SIZE, Infinity, back, at, residuals, pin * ARM_RESIDUAL_SIZE)
+  armStep(spec, shoulder, states, at, targets, pin * ARM_TARGET_SIZE, Infinity, back, at, PIN_LEFT, 0)
+  // keeping the branch costs the hand a little of its turn at the ends of the ranges: where it does, the arm solved from its rest (as a hold is asked of it) is the pinned one
+  if (PIN_LEFT[1]! > PIN_TURN) {
+    PINNED.fill(0)
+    for (let i = 0; i < 3; i++) PINNED[i] = targets[pin * ARM_TARGET_SIZE + i]!
+    const left = PIN_LEFT[1]!
+    armStep(spec, shoulder, PINNED, 0, targets, pin * ARM_TARGET_SIZE, Infinity, PINNED, 0, PIN_LEFT, 0)
+    if (PIN_LEFT[1]! < left) for (let i = 0; i < ARM_STATE_SIZE; i++) back[at + i] = PINNED[i]!
+    else PIN_LEFT[1] = left
+  }
+  if (residuals) for (let i = 0; i < ARM_RESIDUAL_SIZE; i++) residuals[pin * ARM_RESIDUAL_SIZE + i] = PIN_LEFT[i]!
   for (let i = 0; i < ARM_STATE_SIZE; i++) states[at + i] = back[at + i]!
   for (let k = pin - 1; k >= 0; k--) armStep(spec, shoulder, back, (k + 1) * ARM_STATE_SIZE, targets, k * ARM_TARGET_SIZE, times[k + 1]! - times[k]!, back, k * ARM_STATE_SIZE, null, 0)
   for (let k = pin + 1; k < count; k++)
     armStep(spec, shoulder, states, (k - 1) * ARM_STATE_SIZE, targets, k * ARM_TARGET_SIZE, times[k]! - times[k - 1]!, states, k * ARM_STATE_SIZE, residuals, k * ARM_RESIDUAL_SIZE)
-  const span = times[pin]! - times[0]!
-  for (let k = 1; k < pin; k++) {
-    const u = span > 0 ? (times[k]! - times[0]!) / span : 1
-    const share = u * u * (3 - 2 * u)
-    // the blend writes into a sample of its own: `armBlend` reads `a` while it writes `out`
-    armBlend(spec, shoulder, states, k * ARM_STATE_SIZE, back, k * ARM_STATE_SIZE, share, PINNED, 0)
-    for (let i = 0; i < ARM_STATE_SIZE; i++) states[k * ARM_STATE_SIZE + i] = PINNED[i]!
+  // the way back to the rest: the arm solved free from its rest on the last target, marched back to the pin
+  const last = count - 1
+  if (last > pin) {
+    PINNED.fill(0)
+    for (let i = 0; i < 3; i++) PINNED[i] = targets[last * ARM_TARGET_SIZE + i]!
+    armStep(spec, shoulder, PINNED, 0, targets, last * ARM_TARGET_SIZE, Infinity, back, last * ARM_STATE_SIZE, null, 0)
+    for (let k = last - 1; k > pin; k--) armStep(spec, shoulder, back, (k + 1) * ARM_STATE_SIZE, targets, k * ARM_TARGET_SIZE, times[k + 1]! - times[k]!, back, k * ARM_STATE_SIZE, null, 0)
+    for (let i = 0; i < ARM_STATE_SIZE; i++) back[at + i] = states[at + i]!
   }
+}
+
+/**
+ * The marches of a pinned move (`armPinMarch`) crossed on one side of the pin, from the one in `states` to the one in `back` between the samples `from` and `to` (both at the pin or
+ * before it, or both at it or after), into `states`: held to the rate from the pin outward, then from the end back in, so the pin and the end stay where they are and nothing
+ * jumps beside them.
+ */
+export const armCrossAt = (spec: ArmChainSpec, shoulder: ArrayLike<number>, times: ArrayLike<number>, count: number, pin: number, states: Float64Array, back: Float64Array, from: number, to: number): void => {
+  if (to <= pin) {
+    for (let k = pin - 1; k > 0; k--) crossAt(spec, shoulder, times, states, back, k, k + 1, from, to)
+    for (let k = 1; k < pin; k++) crossAt(spec, shoulder, times, states, back, k, k - 1, k + 1, k + 1)
+    return
+  }
+  const last = count - 1
+  for (let i = 0; i < ARM_STATE_SIZE; i++) states[last * ARM_STATE_SIZE + i] = back[last * ARM_STATE_SIZE + i]!
+  for (let k = pin + 1; k < last; k++) crossAt(spec, shoulder, times, states, back, k, k - 1, from, to)
+  for (let k = last - 1; k > pin; k--) crossAt(spec, shoulder, times, states, back, k, k + 1, k + 1, k + 1)
+}
+
+/**
+ * A pinned move (`states`, from `armPinAt`) with its wrists carried by `pushes` (x, y, z per sample; none at the first, the pin or the last), the hands' turns kept: each sample
+ * is asked again from its own state, so it stays on its branch, then held to the rate from the pin outward and from the two ends back in, so the pin and both ends stay where
+ * they were and nothing jumps beside them. `back` is the caller's scratch, at least `count × ARM_STATE_SIZE`.
+ */
+export const armPushAt = (spec: ArmChainSpec, shoulder: ArrayLike<number>, pushes: ArrayLike<number>, times: ArrayLike<number>, count: number, pin: number, states: Float64Array, back: Float64Array): void => {
+  const last = count - 1
+  for (let k = 1; k < last; k++) {
+    const at = k * ARM_STATE_SIZE
+    const x = pushes[k * 3]!
+    const y = pushes[k * 3 + 1]!
+    const z = pushes[k * 3 + 2]!
+    for (let i = 0; i < ARM_STATE_SIZE; i++) back[at + i] = states[at + i]!
+    if (k === pin || (x === 0 && y === 0 && z === 0)) continue
+    armForward(spec, shoulder, states, at, POSE, 0)
+    PUSHED[0] = POSE[3]! + x
+    PUSHED[1] = POSE[4]! + y
+    PUSHED[2] = POSE[5]! + z
+    for (let i = 0; i < 4; i++) PUSHED[3 + i] = POSE[6 + i]!
+    armStep(spec, shoulder, states, at, PUSHED, 0, times[k]! - times[k - 1]!, back, at, null, 0)
+  }
+  for (let k = pin - 1; k > 0; k--) crossAt(spec, shoulder, times, states, back, k, k + 1, k, k)
+  for (let k = pin + 1; k < last; k++) crossAt(spec, shoulder, times, states, back, k, k - 1, k, k)
+  for (let k = 1; k < pin; k++) crossAt(spec, shoulder, times, states, back, k, k - 1, k + 1, k + 1)
+  for (let k = last - 1; k > pin; k--) crossAt(spec, shoulder, times, states, back, k, k + 1, k + 1, k + 1)
+}
+
+/**
+ * Sample `k` of a move crossing from the march in `states` to the one in `back` between the samples `from` and `to`, eased, into `states`; and no joint farther from the
+ * sample `beside` it (already crossed, on the pin's side) than the arm turns in their time: two marches that each keep the rate can close on each other faster than it.
+ */
+const crossAt = (spec: ArmChainSpec, shoulder: ArrayLike<number>, times: ArrayLike<number>, states: Float64Array, back: Float64Array, k: number, beside: number, from: number, to: number): void => {
+  const span = times[to]! - times[from]!
+  const u = span > 0 ? clamp((times[k]! - times[from]!) / span, 0, 1) : k < to ? 0 : 1
+  const share = u * u * (3 - 2 * u)
+  const at = k * ARM_STATE_SIZE
+  const near = beside * ARM_STATE_SIZE
+  // joint by joint, the elbow's swivel too: both marches are inside its range, so is what lies between them
+  for (let i = 0; i < ARM_STATE_SIZE; i++) PINNED[i] = states[at + i]! + (back[at + i]! - states[at + i]!) * share
+  const step = spec.rate * Math.abs(times[k]! - times[beside]!)
+  axesOfSpec(spec)
+  for (let i = 0; i < 3; i++) ASKED[i] = PINNED[i]!
+  carriedSwivel(spec, shoulder, states, near, ASKED, 0)
+  if (Math.abs(ARG[BEFORE]!) > spec.swivel + step) holdWrist(spec, shoulder, states, near, step)
+  const before = ARG[BEFORE]!
+  const swingY = PINNED[5]! - states[near + 5]!
+  const swingZ = PINNED[6]! - states[near + 6]!
+  const moved = Math.sqrt(swingY * swingY + swingZ * swingZ)
+  const kept = moved > step ? step / moved : 1
+  const twist = clamp(PINNED[4]!, states[near + 4]! - step, states[near + 4]! + step)
+  for (let i = 0; i < 3; i++) states[at + i] = ASKED[i]!
+  states[at + 3] = clamp(clamp(PINNED[3]!, before - step, before + step), -spec.swivel, spec.swivel)
+  states[at + 4] = twist
+  states[at + 5] = states[near + 5]! + swingY * kept
+  states[at + 6] = states[near + 6]! + swingZ * kept
 }
 
 /**

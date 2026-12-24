@@ -44,7 +44,13 @@ export const ARM_REACH = {
   swivelScanFrom: (0.5 * Math.PI) / 180,
   /** The most the chest turns to bring the support shoulder toward a far hand. */
   chestTurn: 0.6,
-  /** The most a shoulder blade slides toward a far hand (protraction and elevation together). */
+  /**
+   * The most a shoulder blade slides toward a far hand (protraction and elevation together), metres. The scapula glides on the chest wall about 15 cm from full retraction to
+   * full protraction and rises 10–12 cm (Kapandji, "The Physiology of the Joints", vol. 1, the scapulothoracic joint); in a reach it moves with the arm, about one degree of
+   * the scapula for two of the glenohumeral joint past the first 30° (Inman, Saunders and Abbott, "Observations on the function of the shoulder joint", J Bone Joint Surg 26,
+   * 1944). 11 cm is the slide from the shoulder blade at rest toward a hand out front, short of the whole glide. The drawn arm (`arm-reach`) and the arm chain (`armStep`,
+   * `ArmChainSpec.protraction`) slide it by the same rule: what the wrist lies past the arm, up to this.
+   */
   protraction: 0.11,
   /** A hand is within reach below this fraction of the arm's length. */
   slack: 0.96,

@@ -133,34 +133,8 @@ const measure = (id: string, dominantHand: 'R' | 'L'): Worst => {
 
 const ids = [...new Set(MELEE_FAMILIES.flatMap((family) => family.weapons))].filter((id) => arsenal.weapons.has(id))
 
-/**
- * The cases still known to put the tool into the head or the body (m, the deepest frame rounded up to the millimetre), measured 2026-12-09 with the body's head and trunk fed to the
- * table (§12.11): the overhead windups (frames 3 and 4), the right baton through the trunk at frame 1, and the left bats' recovery (frame 34). A list that only shrinks: a case outside it fails past `CLEAR`, a case in it fails
- * past its depth, and a case in it that now clears fails too, until it is taken off.
- */
-const KNOWN: Readonly<Record<string, { readonly head?: number; readonly body?: number }>> = {
-  'R meat_cleaver': { head: 0.017 },
-  'R police_baton': { head: 0.068, body: 0.053 },
-  'R baseball_bat': { head: 0.032 },
-  'R nail_bat': { head: 0.097 },
-  'R iron_pipe': { head: 0.02 },
-  'R crowbar': { head: 0.079 },
-  'R sledgehammer': { head: 0.056 },
-  'R axe': { head: 0.038 },
-  'R pickaxe': { head: 0.035 },
-  'R katana': { head: 0.051 },
-  'L baseball_bat': { head: 0.032 },
-  'L nail_bat': { head: 0.071 },
-  'L crowbar': { head: 0.057 },
-  'L sledgehammer': { head: 0.048 },
-  'L pickaxe': { head: 0.01 },
-  'L katana': { head: 0.032 },
-}
-
-/** Fails past the ledger's depth (or `CLEAR` off it), and for a ledger case that now clears. */
-const expectClear = (what: 'head' | 'body', depth: number, frame: string, known: number | undefined): void => {
-  expect(depth, `into the ${what === 'head' ? 'head' : 'trunk or a leg'} (${frame})`).toBeLessThan(known ?? CLEAR)
-  if (known !== undefined) expect(depth, `clears the ${what} now: take it off KNOWN`).toBeGreaterThanOrEqual(CLEAR)
+const expectClear = (what: 'head' | 'body', depth: number, frame: string): void => {
+  expect(depth, `into the ${what === 'head' ? 'head' : 'trunk or a leg'} (${frame})`).toBeLessThan(CLEAR)
 }
 
 for (const dominantHand of ['R', 'L'] as const) {
@@ -169,17 +143,8 @@ for (const dominantHand of ['R', 'L'] as const) {
     it('the families have tools', () => expect(ids.length).toBeGreaterThan(15))
     it.each(ids)(`third person, ${handed}, %s`, (id) => {
       const w = measure(id, dominantHand)
-      const known = KNOWN[`${dominantHand} ${id}`]
-      expectClear('head', w.head, w.frame.head, known?.head)
-      expectClear('body', w.body, w.frame.body, known?.body)
+      expectClear('head', w.head, w.frame.head)
+      expectClear('body', w.body, w.frame.body)
     }, 120000)
   })
 }
-
-it('every known case is a tool of the families, in a hand', () => {
-  for (const key of Object.keys(KNOWN)) {
-    const [hand, id] = key.split(' ')
-    expect(['R', 'L']).toContain(hand)
-    expect(ids).toContain(id)
-  }
-})

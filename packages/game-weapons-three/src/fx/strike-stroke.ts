@@ -6,7 +6,7 @@
  * recovery run on the table's own samples from and back to the hold's rest. Nothing is allocated after `createStrikeStroke`.
  */
 import type * as THREE_NS from 'three'
-import type { BlowPhases } from '@adatechnology/game-contracts'
+import type { BlowPhases, Vec3 } from '@adatechnology/game-contracts'
 import { CHORD_LEAD, handPathSectionStart, HAND_PATH_SAMPLES } from '@adatechnology/game-weapons'
 import type { HandPath, HandPathInput, HandPathSample, HandPathSection } from '@adatechnology/game-weapons'
 
@@ -50,6 +50,11 @@ export interface StrokeBuild {
    * keep the stroke's own turn, the edge laid along the impact's velocity.
    */
   readonly strikeHeld?: boolean
+  /**
+   * The tool's edge at the impact as the decision found the arm holding it (chest-local): the impact is drawn on it, so the arm marched to the impact is the arm it was decided
+   * on. Absent, the edge is laid along the impact's velocity.
+   */
+  readonly impactEdge?: Vec3
 }
 
 export interface StrikeStroke {
@@ -221,8 +226,10 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
     v.c.copy(v.point).applyQuaternion(build.beforeImpactChest.quaternion).add(build.beforeImpactChest.position)
     v.b.sub(v.c).divideScalar(Math.max(1e-6, build.before)).applyQuaternion(modelTurn.copy(build.impactChest.quaternion).invert())
     impactVelocity.add(v.b)
-    v.edge.copy(impactVelocity).addScaledVector(local.impactTool, -impactVelocity.dot(local.impactTool))
-    if (v.edge.lengthSq() < 1e-10 * Math.max(1e-12, impactVelocity.lengthSq())) edgeFallback(input)
+    if (build.impactEdge) v.edge.fromArray(build.impactEdge)
+    else v.edge.copy(impactVelocity)
+    v.edge.addScaledVector(local.impactTool, -v.edge.dot(local.impactTool))
+    if (v.edge.lengthSq() < 1e-10 * Math.max(1e-12, build.impactEdge ? 1 : impactVelocity.lengthSq())) edgeFallback(input)
     v.edge.normalize()
     v.up.crossVectors(v.edge, local.impactTool)
     turn.impact.setFromRotationMatrix(basis.makeBasis(local.impactTool, v.up, v.edge))

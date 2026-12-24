@@ -93,7 +93,8 @@ const measure = (id: string, hand: 'R' | 'L'): Worst => {
       const at = k * ARM_STATE_SIZE
       const s = track.states
       armForward(spec, track.shoulder, s, at, pose, 0)
-      const now = hingeOf(track.shoulder, pose)
+      // the joint the arm hangs from: the shoulder where the shoulder blade has slid it (`ArmChainSpec.protraction`)
+      const now = hingeOf(pose.subarray(10, 13), pose)
       const twist = s[at + 4]!
       const swingY = s[at + 5]!
       const swingZ = s[at + 6]!

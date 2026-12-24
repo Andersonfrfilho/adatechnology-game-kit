@@ -877,3 +877,23 @@ Measured (3p, right hand, machete chop aimed level, a throwaway probe):
 
 Next (design, not a limit): one reach model. Either the chain carries the shoulder blade (the shoulder slid toward the wrist by up to `protraction`, in the march and in the
 playback, as the reverted 5ad3d2499 did), or the shells' `far` becomes the chain's. Then trace the two-hand drift.
+
+### 13.9 One arm for the decision, the march and the drawing (2026-12-24)
+
+The next step of 13.8, taken: the chain carries the shoulder blade (`ArmChainSpec.protraction`), in the decision, the march and both cameras' playback. What else was wrong, by the
+failures it caused (17 blow suites, 388 failures on the base cf03408ba, 72 after):
+
+- **The elbow's zero.** The chain counted the swivel from a reference of its own, 4–16° off the drawn arm's: the rest pose was not the drawn one and the ranges were others. It is
+  the body's pole square to the line, as the drawn reach counts it. `HandStrikeTrack.reference` no longer sets it.
+- **Entry and exit.** The three bones slerped each on its own took the hand 3–6° and up to 6 cm off the tool. Only the elbow blends, round the shoulder-to-wrist line, as far as
+  the wrist's range lets it (`roundInWrist`); the hand is the track's on every frame.
+- **The crossing between marches.** The march from the rest and the one back from the impact each hold the table, on two branches of the arm. Blended over the whole windup the tool
+  went 160° off the table, through the head. `crossOver` crosses in the few samples the joints' rate needs, where one march lets go of the table and the other takes it.
+- **What the crossing still takes through the body** is carried out of it (`clearTrack`, `armPushAt`), one way per run of samples; the support hand's reach counts in the way taken.
+- **The prepared decision.** The body's clearance was measured through the world's matrices the first time it was asked, so its last bits changed with the moment, and a prepared blow
+  was not the same bytes as one decided at the click. It is measured down the nodes' own matrices.
+
+Left: the support palm leaves the haft in the windup and the recovery (`melee-grip` 3p and 1p, `melee-hands-first`), because the table changes the working arm's branch there and no
+place of the tool in between is clear of the head and in reach of both arms: it takes a table that keeps one branch (`golpe-tabela-por-familia`). The hand leaves the 1p view in the
+windup of the knife and the machete. The police baton's flip aimed high ends 4 cm from the eye: no hold of the chain has its end ahead of the fist there. The right-handed pickaxe
+goes 8 cm into the head at frame 5.

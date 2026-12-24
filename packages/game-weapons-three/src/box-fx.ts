@@ -436,7 +436,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const isOneHand = (): boolean => (side === 'L' && !leftHanded) || options.oneHand?.() === true
   // a tool made for two hands has its handle mark where the upper hand goes: taken in one, the hand goes to the base; a one-hand tool's handle mark is already its one-hand grip
   const oneHanded = (held: Hold): Hold => (def && meleeGripOf(def.id)?.hands === 'two' ? oneHandAtBase(held, side) : oneHandHold(held, side))
-  /** How far the tool in hand is carried at rest: 1 between blows, 0 through one (`blowWeight`); the upper hand of two is carried up the haft by as much (`Hold.rightRest`). */
+  /** How far the tool in hand is carried at rest: 1 between blows and through a family's (`blowHold`), 0 through any other motion (`blowWeight`); the upper hand of two is carried up the haft by as much (`Hold.rightRest`). */
   let carryShare = 0
   const rested: RestedHold = { hold: null, right: null }
   const heldAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
@@ -498,10 +498,10 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const askScratch = createTargetsScratch(THREE)
   // the targets a blow's decision and its arm's answer are asked with, written in place (`createStrikeBlow`)
   const blowScratch = createTargetsScratch(THREE)
-  /** The hold as a blow has it: the upper hand on its blow grip, not carried up the haft (`restedHold`). */
+  /** The hold as a family blow has it: the grip the tool rests in, kept through the whole blow (specs/golpe-na-mira-design.md §13.2, the tool never slides in the working fist). */
   const blowHold = (): Hold | null => {
     const kept = carryShare
-    carryShare = 0
+    carryShare = 1
     const held = heldHold()
     carryShare = kept
     return held
@@ -515,8 +515,9 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     supportBodyHold: () => (isOneHand() ? null : (options.supportBodyHold?.() ?? null)),
     ...(options.trialReach ? { trialReach: options.trialReach } : {}),
     ...(options.firstPerson ? { firstPerson: options.firstPerson } : {}),
+    // on the same hold its grip is read on (`gripNow`)
     targetsNow: () => {
-      const held = heldHold()
+      const held = blowHold()
       if (!model || !held) return null
       hand.updateMatrixWorld(true)
       return targetsInto(held, model.getWorldQuaternion(q2), blowScratch)
@@ -534,6 +535,9 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       hand.updateMatrixWorld(true)
       model.worldToLocal(support.part.localToWorld(out.rest.copy(support.offset)))
       const shaft = held.slideLeft
+      // a tool's haft lies along the x of its own space (`holdOfProp`)
+      const part = (shaft ?? support).part
+      model.worldToLocal(part.localToWorld(out.haft.set(1, 0, 0))).sub(model.worldToLocal(part.localToWorld(reachScratch.haft.set(0, 0, 0)))).normalize()
       if (!shaft) {
         out.from.copy(out.rest)
         out.to.copy(out.rest)
@@ -926,7 +930,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         }
       }
       dip += ((reloading ? 1 : 0) - dip) * Math.min(1, dt * 8)
-      carryShare = def && RIGID_IN_HAND.has(def.action.kind) ? 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0) : 0
+      carryShare = def && RIGID_IN_HAND.has(def.action.kind) ? 1 - (motion && !strikeBlow.active ? blowWeight(motion.elapsed / motion.duration) : 0) : 0
       // the spin about a side handle is taken again this frame, after the placement
       if (model && sideHandled) model.quaternion.copy(baseTurn)
       spinNow = 0
@@ -1003,12 +1007,13 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         // the wind-up is in the body's own frame (its facing), not the tool's placement, which the hold turned
         windUp({ hand, frame: windFrame.fromArray(body.quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L', turnAboutGrip })
         applySpin()
-        // a family blow writes the tool where the marched arm holds it (`createStrikeBlow`, specs/golpe-na-mira-design.md §13.4): the corrections stay on and find nothing to correct
-        if (motion) strikeBlow.place(motion.elapsed, hand)
-        if (rigid) clearOfHead(body)
-        if (motion) keepInReach(body)
-        if (rigid) clearOfHead(body)
-        if (motion && support && carried && !options.firstPerson?.()) askTheArm(body, carried)
+        // a family blow writes the tool where the marched arm holds it (`createStrikeBlow`, specs/golpe-na-mira-design.md §13.4): the arm drawn plays that same march,
+        // so nothing asks the arms again or moves the tool off it: the reach, the head and the wrists are the march's
+        const marched = motion !== null && strikeBlow.place(motion.elapsed, hand)
+        if (rigid && !marched) clearOfHead(body)
+        if (motion && !marched) keepInReach(body)
+        if (rigid && !marched) clearOfHead(body)
+        if (motion && !marched && support && carried && !options.firstPerson?.()) askTheArm(body, carried)
       }
       stow(dt)
       lastBlow.since += dt

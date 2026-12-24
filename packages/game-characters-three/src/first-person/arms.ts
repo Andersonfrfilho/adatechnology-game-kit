@@ -377,6 +377,8 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     state: new Float64Array(ARM_STATE_SIZE),
     pose: new Float64Array(ARM_POSE_SIZE),
     chest: new THREE.Quaternion(),
+    world: new THREE.Quaternion(),
+    shoulder: new THREE.Vector3(),
     elbow: new THREE.Vector3(),
     wrist: new THREE.Vector3(),
     hand: new THREE.Quaternion(),
@@ -392,6 +394,9 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     }
     return track
   }
+  /** The joint of `strikePlay.pose` at `at`, carried by the track's chest, in the camera's space. */
+  const trackPoint = (track: HandStrikeTrack, at: number, out: THREE_NS.Vector3): THREE_NS.Vector3 =>
+    out.fromArray(strikePlay.pose, at).applyQuaternion(strikePlay.world.fromArray(track.chest.quaternion)).add(strikePlay.line.fromArray(track.chest.position)).sub(camPosition).applyQuaternion(camInverse)
   /** The track's joints at its time into `bone`, `elbowAt` and `out` (camera space, from `shoulder`), blended with the view's own arm already there by `1 - share`. */
   const playStrikeInto = (track: HandStrikeTrack, pose: Pose, out: Pose): void => {
     const spec = strikePlay.spec!
@@ -407,16 +412,21 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     const p = strikePlay.pose
     // the chest's frame into the camera's: the world's turn of the chest, then the camera's inverse
     strikePlay.chest.fromArray(track.chest.quaternion).premultiply(camInverse)
-    strikePlay.line.set(p[0]! - track.shoulder[0], p[1]! - track.shoulder[1], p[2]! - track.shoulder[2]).applyQuaternion(strikePlay.chest).normalize()
-    strikePlay.elbow.copy(shoulder).addScaledVector(strikePlay.line, rig.upper)
-    strikePlay.line.set(p[3]! - p[0]!, p[4]! - p[1]!, p[5]! - p[2]!).applyQuaternion(strikePlay.chest).normalize()
-    strikePlay.wrist.copy(strikePlay.elbow).addScaledVector(strikePlay.line, rig.fore)
+    // the joints where the march has them, on the body the camera sees from: the blow is the body's arm, its bones and its shoulder (slid by the shoulder blade), so the hand is
+    // where the tool was put for it
+    trackPoint(track, 10, strikePlay.shoulder)
+    trackPoint(track, 0, strikePlay.elbow)
+    trackPoint(track, 3, strikePlay.wrist)
     strikePlay.hand.set(p[6]!, p[7]!, p[8]!, p[9]!).premultiply(strikePlay.chest)
+    // the view's hand is held from its own wrist: the middle of the palm is the march's, a palm's length past the body's
+    strikePlay.wrist.addScaledVector(strikePlay.line.set(1, 0, 0).applyQuaternion(strikePlay.hand), track.bones.palm - rig.wrist * pose.scale)
     if (share < 1) {
+      strikePlay.shoulder.lerp(shoulder, 1 - share)
       strikePlay.elbow.lerp(elbowAt, 1 - share)
       strikePlay.wrist.lerp(bone.end, 1 - share)
       strikePlay.hand.slerp(out.q, 1 - share)
     }
+    shoulder.copy(strikePlay.shoulder)
     elbowAt.copy(strikePlay.elbow)
     bone.joint.copy(strikePlay.elbow)
     bone.end.copy(strikePlay.wrist)
