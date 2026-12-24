@@ -87,11 +87,13 @@ export const buildSlide92 = (kit: ModelKit, slide: THREE_NS.Group, parts: ModelP
   const [leverX, leverY] = [alongOf(T.lever.axis[0]), heightOf(T.lever.axis[1])]
   const lever = kit.pivot(slide, leverX, leverY, 0)
   parts.safety = lever
+  const mark = kit.pivot(slide, 0, 0, 0)
+  parts.fireMark = mark
   const arm = sideOutline(kit, '92:lever', T.lever.arm.map(([px, py]) => [alongOf(px) - leverX, heightOf(py) - leverY]), 0.0015, 0.0005)
   for (const side of [1, -1] as const) {
     drawn(kit, lever, arm, M.dark).position.z = side * (flat + 0.0006)
     cylinderZ(lever, sizeOf(T.lever.drum), 0.004, M.dark, 0, 0, side * (flat - 0.0012), 18)
-    cylinderZ(slide, sizeOf(T.dot.radius), 0.001, M.safetyRed, alongOf(T.dot.at[0]), heightOf(T.dot.at[1]), side * (flat - 0.0001), 14)
+    cylinderZ(mark, sizeOf(T.dot.radius), 0.001, M.safetyRed, alongOf(T.dot.at[0]), heightOf(T.dot.at[1]), side * (flat - 0.0001), 14)
   }
   parts.sights = buildIronSights(kit, { front: { parent: slide, support: slide, x: alongOf(T.sights.front) }, rear: { parent: slide, support: slide, x: alongOf(T.sights.rear) }, look: 'dots' })
 }

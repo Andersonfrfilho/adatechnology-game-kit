@@ -97,6 +97,8 @@ export const createSidearmLevers = (parts: ModelParts, contract: HandgunContract
   const show = (action: LeverAction | null, time: number): void => {
     for (const { name, part, turn, rest } of on) if (name !== 'lower' || part !== parts.safety) part.rotation.z = rest + turn * (action && LEVER_OF[action] === name ? leverTurned(action, time) : name === 'safety' ? Number(state.safe) : name === 'selector' ? Number(state.burst) : 0)
     const lower = on.find(({ name }) => name === 'lower')
+    // the lever is over the marks from half its way
+    if (parts.fireMark) parts.fireMark.visible = !(action && LEVER_OF[action] === 'safety' ? leverTurned(action, time) > 0.5 : state.safe)
     if (action === 'lower' && lower && lower.part === parts.safety) lower.part.rotation.z = lower.rest + lower.turn * leverTurned(action, time)
   }
   return {

@@ -46,7 +46,7 @@ export const HANDGUNS: Readonly<Record<WeaponId, HandgunContract>> = {
   taurus_ts9: { ...STRIKER, safety: 'guard', safe: 'up', source: 'https://www.cbc.com.br/taurus-lanca-arma-desenvolvida-para-uso-policial-e-militar' },
   sig_sauer_p320: { ...STRIKER, source: 'https://www.sigsauer.com/p320-full-size.html' },
   walther_p99: { ...STRIKER, size: 'compact', decocker: 'button', source: 'https://www.ammoland.com/2023/09/walther-p99-as-pistol-review/' },
-  beretta_92fs: { ...DOUBLE_SINGLE, safety: 'slide', safe: 'down', ambidextrous: true, decocker: 'safety', frame: 'alloy' },
+  beretta_92fs: { ...DOUBLE_SINGLE, safety: 'slide', safe: 'down', ambidextrous: true, decocker: 'safety', frame: 'alloy', source: 'https://www.manualowl.com/m/Beretta/92FS-INOX/Manual/347810?page=2' },
   sig_sauer_p226: { ...DOUBLE_SINGLE, decocker: 'lever', frame: 'alloy', source: 'https://www.sigsauer.com/media/sigsauer/resources/SIG_ClassicMiniManual_8501154Rev03_LR.pdf' },
   cz_75: { ...DOUBLE_SINGLE, safety: 'frame', safe: 'up', safesOnlyCocked: true, source: 'https://www.thefirearmblog.com/blog/2015/09/22/review-worlds-copied-pistol-cz-75b/' },
   taurus_pt100: { ...DOUBLE_SINGLE, safety: 'frame', safe: 'up', ambidextrous: true, decocker: 'safety', frame: 'alloy' },
@@ -55,7 +55,7 @@ export const HANDGUNS: Readonly<Record<WeaponId, HandgunContract>> = {
   hk_usp: { ...DOUBLE_SINGLE, safety: 'frame', safe: 'up', decocker: 'safety', source: 'https://hk-usa.com/wp-content/uploads/USP-Operators-Manual.pdf', frame: 'polymer' },
   colt_m1911: { ...DOUBLE_SINGLE, trigger: 'single', ready: 'cocked', safety: 'frame', safe: 'up', safesOnlyCocked: true, locksSlide: true, source: 'https://ibiblio.org/hyperwar/USA/ref/FM/PDFs/FM23-35.pdf' },
   desert_eagle_mark_xix: { ...DOUBLE_SINGLE, trigger: 'single', ready: 'cocked', safety: 'slide', safe: 'down', ambidextrous: true, source: 'https://joturvmcygdmpnhfsslu.supabase.co/storage/v1/object/public/gun-manuals/magnum-research/desert-eagle-2019.pdf' },
-  fn_five_seven: { size: 'full', frame: 'polymer', hammer: 'concealed', trigger: 'single', ready: 'cocked', safety: 'guard', safe: 'up', ambidextrous: true, decocker: null, selector: null },
+  fn_five_seven: { size: 'full', frame: 'polymer', hammer: 'concealed', trigger: 'single', ready: 'cocked', safety: 'guard', safe: 'up', ambidextrous: true, decocker: null, selector: null, source: 'https://fnamerica.wpenginepowered.com/wp-content/uploads/2020/06/2005_Five-seveN_OM_05.20201_V2.pdf' },
   // the arsenal's generic guns, drawn after the 92, the 1911, the CZ 75 and a service revolver
   pistol_9mm: { ...DOUBLE_SINGLE, safety: 'slide', safe: 'down', ambidextrous: true, decocker: 'safety', frame: 'polymer' },
   pistol_45: { ...DOUBLE_SINGLE, trigger: 'single', ready: 'cocked', safety: 'frame', safe: 'up', safesOnlyCocked: true, locksSlide: true },

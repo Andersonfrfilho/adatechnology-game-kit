@@ -88,10 +88,12 @@ const buildFrame = (kit: ModelKit, group: THREE_NS.Group, parts: ModelParts, pol
   box(group, sizeOf(96), sizeOf(14), 0.003, M.dark, alongOf(560), heightOf(182), -HALF.body - 0.0008)
   const safety = kit.pivot(group, alongOf(462), heightOf(196), 0)
   parts.safety = safety
+  const mark = kit.pivot(group, 0, 0, 0)
+  parts.fireMark = mark
   for (const side of [1, -1] as const) {
     cylinderZ(safety, sizeOf(22), 0.003, M.steel, 0, 0, side * (HALF.body + 0.0006), 20)
     box(safety, sizeOf(62), sizeOf(20), 0.0034, M.steel, sizeOf(34), sizeOf(8), side * (HALF.body + 0.0009), 0.35)
-    cylinderZ(group, sizeOf(6), 0.001, M.safetyRed, alongOf(540), heightOf(205), side * HALF.body, 12)
+    cylinderZ(mark, sizeOf(6), 0.001, M.safetyRed, alongOf(540), heightOf(205), side * HALF.body, 12)
   }
 }
 

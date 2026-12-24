@@ -63,6 +63,11 @@ describe('the levers of a handgun', () => {
     if (safety && contract.safety) {
       const ready = safety.rotation.z
       expect(tool.act('safety_off')).toBe(false)
+      if (contract.safesOnlyCocked && !tool.cocked) {
+        expect(tool.act('safety_on'), 'over a hammer that is down').toBe(false)
+        tool.act('cock')
+        play()
+      }
       expect(tool.act('safety_on')).toBe(true)
       play('safety')
       expect(tool.safe).toBe(true)

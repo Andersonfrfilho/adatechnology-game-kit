@@ -63,6 +63,10 @@ describe('a gun held by one hand alone', () => {
       if (farthest > (FAR[id] ?? ON_IT)) wrong.push(`${action}: ${(farthest * 1000).toFixed(1)} mm from the ${name}`)
       for (const when of ['still', 'passing'] as const) if (deep[when] > THROUGH[when]) wrong.push(`${action}: ${(deep[when] * 1000).toFixed(1)} mm in the gun, ${when}, ${piece[when]}`)
     }
+    if (contract.safesOnlyCocked && !tool.cocked) {
+      tool.act('cock')
+      for (let i = 0; i < 160 && tool.action; i++) step()
+    }
     if (contract.safety && !tool.digits!.working.some(({ levers }) => levers?.safety)) {
       play('safety_on', 'safety')
       play('safety_off', 'safety')

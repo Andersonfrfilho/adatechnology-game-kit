@@ -14,7 +14,7 @@ const CASES = handguns.map((def) => ({ id: def.id, def, contract: HANDGUNS[def.i
 /** Guns of the arsenal that are no maker's: there is nothing to read about them. */
 const GENERIC = ['pistol_9mm', 'pistol_45', 'pistol_22', 'revolver_357', 'revolver_38']
 /** Written from memory, still to be read in a manual. Only shrinks. */
-const FROM_MEMORY = ['beretta_92fs', 'fn_five_seven', 'taurus_82', 'taurus_g2c', 'taurus_pt100']
+const FROM_MEMORY = ['taurus_82', 'taurus_g2c', 'taurus_pt100']
 /** What an ankle carries, metres and kilograms. */
 const COMPACT = { length: 0.19, mass: 0.75 } as const
 

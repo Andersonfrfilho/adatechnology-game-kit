@@ -9,6 +9,7 @@ import type { CarryMenu } from './carry-menu'
 import type { CarriedSlot } from './carry-plan'
 import { createDisarmer } from './mannequin-disarmer'
 import type { DisarmRules, DisarmWay, Disarmer, DroppedGun } from './mannequin-disarmer'
+import { createGunsAhead } from './guns-ahead'
 import { createRetaker } from './mannequin-retaker'
 import type { Retaker } from './mannequin-retaker'
 import { createLooseGun } from './loose-gun'
@@ -134,6 +135,7 @@ export type MannequinRangeOptions = {
 export function createMannequinRangeModule(options: MannequinRangeOptions): TestableModule & { /** Resolves once the targets standing now are ready to take a round. */ ready(): Promise<void> } {
   const text = options.locale === 'en' ? TEXT.en : TEXT['pt-BR']
   const handguns = options.player?.guns.handguns?.() ?? []
+  const guns = options.player ? createGunsAhead(options.player.guns) : null
   const names = new Map(handguns.map(({ id, name }) => [id, name]))
   let host: ModuleHost | null = null
   if (options.grips) pure.readGrips(options.grips)
@@ -339,6 +341,12 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     Object.assign(carried, before)
     wearGuns()
   }
+  /** Does `then`, which dresses the body with these guns too, once they are made, one a frame. */
+  const withGuns = (more: { readonly second?: CarriedGun; readonly third?: CarriedGun }, then: () => void): void => {
+    const main = gunIn('main'), second = more.second ?? gunIn('second'), third = more.third ?? gunIn('third')
+    if (!gunner || !guns || !main) return then()
+    guns.ahead(gunner.asksFor({ main, ...(second ? { second } : {}), ...(third ? { third } : {}) }), then)
+  }
   /** Another gun for the other hand (empty: none), in it or in its holster. */
   const giveSecond = (weapon: string, inHand: boolean): void => {
     carried.second = weapon
@@ -376,7 +384,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     if (!host || !options.player) return
     const before = gunner
     const { weapon } = host.tool()
-    gunner = createMannequinGunner({ THREE: host.THREE as Three, solve, ...(options.player.shields && host.addObject ? { shields: options.player.shields(host.addObject.bind(host)), onBlow } : {}), guns: options.player.guns, player: host.player, camera: host.camera as THREE_NS.Object3D, ...(host.aimTarget ? { target: host.aimTarget.bind(host) } : {}), side: options.handedness?.current ?? 'R', settings, onHand, ...(options.player.step ? { step: options.player.step } : {}) })
+    gunner = createMannequinGunner({ THREE: host.THREE as Three, solve, ...(options.player.shields && host.addObject ? { shields: options.player.shields(host.addObject.bind(host)), onBlow } : {}), guns: guns!, player: host.player, camera: host.camera as THREE_NS.Object3D, ...(host.aimTarget ? { target: host.aimTarget.bind(host) } : {}), side: options.handedness?.current ?? 'R', settings, onHand, ...(options.player.step ? { step: options.player.step } : {}) })
     unready.clear()
     for (const { target } of targets) unready.add(target.avatar)
     unready.add(gunner.avatar)
@@ -562,6 +570,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   }
   const onFrame = (dt: number): void => {
     prepareOne()
+    guns?.step()
     disarmer?.update(dt)
     retaker?.update(dt)
     // in the hand from where it lay on
@@ -661,17 +670,24 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     } else if (change.id === 'pair') {
       const isPair = carried.second !== '' && carried.second === carried.main && handToolOf('second') !== undefined
       if (!gunner || !carried.main || Boolean(change.value) === isPair) return
-      giveSecond(change.value ? carried.main : '', true)
+      if (change.value) withGuns({ second: { weapon: carried.main, inHand: true } }, () => giveSecond(carried.main, true))
+      else giveSecond('', true)
     } else if (change.id === 'second_pistol') {
       const weapon = change.value === NO_GUN ? '' : String(change.value)
-      if (weapon !== carried.second) giveSecond(weapon, false)
+      if (weapon === carried.second) return
+      if (weapon) withGuns({ second: { weapon, inHand: false } }, () => giveSecond(weapon, false))
+      else giveSecond('', false)
     } else if (change.id === 'third_pistol') {
       const weapon = change.value === NO_GUN ? '' : String(change.value)
       if (weapon === carried.third) return
-      // the room counts one of a gun for the firing hand
-      if (weapon !== carried.main) carried.third = weapon
-      if (gunner?.weapon !== carried.main && !handToolOf('main')) options.player?.take('fists', true)
-      wearGuns()
+      const give = (): void => {
+        // the room counts one of a gun for the firing hand
+        if (weapon !== carried.main) carried.third = weapon
+        if (gunner?.weapon !== carried.main && !handToolOf('main')) options.player?.take('fists', true)
+        wearGuns()
+      }
+      if (weapon) withGuns({ third: { weapon, inHand: false } }, give)
+      else give()
     } else if (change.id === 'second_holster' || change.id === 'third_holster') {
       Object.assign(settings, { [change.id === 'second_holster' ? 'secondHolster' : 'thirdHolster']: change.value as HolsterChoice })
       wearGuns()
@@ -821,6 +837,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
         retaker = null
         dropLoose()
         missing = ''
+        guns?.drop()
         gunner?.dispose()
         gunner = null
         hide()

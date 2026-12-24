@@ -19,6 +19,25 @@ const inHands = (weapon: string) => {
 
 // Owner, 2026-12-24: "tbm verifique as travas"
 describe('the safety of a handgun holds what the real one holds', () => {
+  it.each(levered)('%s: its red marks are seen only when it fires', (weapon) => {
+    const { tool, done } = inHands(weapon)
+    const red: THREE.Object3D[] = []
+    tool.model.traverse((object) => {
+      const { material } = object as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+      if (material?.color?.getHex() === 0xe0201a) red.push(object)
+    })
+    const isSeen = (): boolean => red.some((object) => {
+      for (let node: THREE.Object3D | null = object; node; node = node.parent) if (!node.visible) return false
+      return true
+    })
+    if (red.length) expect(isSeen(), 'ready to fire').toBe(true)
+    if (HANDGUNS[weapon]!.safesOnlyCocked && !tool.cocked) done('cock')
+    done('safety_on')
+    expect(tool.safe).toBe(true)
+    expect(isSeen(), 'on safe').toBe(false)
+    done('safety_off')
+    expect(isSeen()).toBe(red.length > 0)
+  })
   it.each(levered)('%s', (weapon) => {
     const { safesOnlyCocked, locksSlide, hammer } = HANDGUNS[weapon]!
     const { tool, done } = inHands(weapon)

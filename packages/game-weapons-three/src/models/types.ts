@@ -186,6 +186,8 @@ export interface ModelParts {
   grip?: THREE_NS.Object3D
   /** The existing selector or safety mesh; the gallery draws it but does not move it. */
   safety?: THREE_NS.Object3D
+  /** The red marks that say it fires: seen with the safety off, under the lever with it on. */
+  fireMark?: THREE_NS.Object3D
   /** The lever or button that lowers the hammer (or the striker) without a shot, and the one that chooses single shots or bursts. */
   decocker?: THREE_NS.Object3D
   selector?: THREE_NS.Object3D

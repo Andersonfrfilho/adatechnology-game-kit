@@ -15,6 +15,7 @@ import { createPlayerMannequin } from '../runtime/player-mannequin'
 import type { THREE_NS, Three } from '../three'
 import { isProneMove } from './aim-kneel-moves'
 import type { AimKneel } from './aim-kneel-moves'
+import type { GunRequest } from './guns-ahead'
 import type { MannequinAvatar } from './mannequin-avatar'
 import { PITCH_FOLLOW } from './mannequin-avatar'
 import { CARRIED, carryPlan } from './carry-plan'
@@ -195,6 +196,8 @@ export type MannequinGunner = {
   pair(weapon: string | null, empty?: boolean): boolean
   /** Puts up to three guns on the body, each with its holster and its magazines: the first and the third are of the firing hand, one of them at most in it, the second of the other. */
   carry(loadout: Loadout): boolean
+  /** The guns `carry` would have made for this loadout. */
+  asksFor(loadout: Loadout): readonly GunRequest[]
   /** Every gun on the body, the first first. */
   readonly carried: readonly CarriedState[]
   /** Holsters a gun, or draws it (the one its hand has goes to its own holster before); false: the hand is busy, or there is no such gun. */
@@ -424,6 +427,23 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   type Gear = NonNullable<NonNullable<Parameters<typeof createHeldRig>[3]>['gear']>
   const isOut = ({ gun }: Hand): boolean => gun !== null && !gun.tool.holstered
   const isMoving = ({ gun }: Hand): boolean => gun?.tool.action === 'holster' || gun?.tool.action === 'draw'
+  /** Where the guns of a loadout go, and whether the shield goes with them. */
+  const layOut = (loadout: Loadout): { readonly plan: CarryPlan; readonly shielded: string } => {
+    const shielded = !loadout.second && settings.shield && options.shields?.goesWith(settings.shield, loadout.main.weapon) ? settings.shield : ''
+    const small = new Set(guns.handguns?.().filter(({ ankle }) => ankle).map(({ id }) => id))
+    /** With a gun in the other hand too the one of this hand is put away for its reload, and there is no time to kneel for it. */
+    const goes = (asked: HolsterChoice, weapon: string, instead: HolsterChoice): HolsterChoice => (asked === 'ankle' && (loadout.second || !small.has(weapon)) ? instead : asked)
+    const holster = goes(settings.holster, loadout.main.weapon, 'waist')
+    const worn = carryPlan({
+      holster,
+      pouch: settings.pouch,
+      vest: settings.vest,
+      ...(loadout.second ? { second: goes(settings.secondHolster ?? holster, '', 'waist') } : {}),
+      ...(loadout.third ? { third: goes(settings.thirdHolster ?? 'thigh', loadout.third.weapon, 'thigh') } : {}),
+    })
+    return { plan: worn, shielded }
+  }
+  const requestOf = (slot: CarriedSlot, of: NonNullable<Loadout[CarriedSlot]>, place: NonNullable<CarryPlan['places'][CarriedSlot]>): GunRequest => ({ THREE, weapon: of.weapon, side: slots[slot].side, hands: 2, holster: place.holster, ...(place.low ? { low: true } : {}), pouch: place.pouch, supportGrip: settings.supportGrip, ...(settings.sights === 'fiber' ? { sights: 'fiber' as const } : {}), ...(settings.finishes[of.weapon] ? { finish: settings.finishes[of.weapon]! } : {}), ...(settings.counted ? { counted: true } : {}), empty: of.empty ?? false })
   /** Makes every gun again, each with its gear, and lays them on the body. */
   const dress = (loadout: Loadout): boolean => {
     avatar.setHeld(null)
@@ -433,18 +453,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     dropShield()
     main = slots.main
     wanted = null
-    const shielded = !loadout.second && settings.shield && options.shields?.goesWith(settings.shield, loadout.main.weapon) ? settings.shield : ''
-    const small = new Set(guns.handguns?.().filter(({ ankle }) => ankle).map(({ id }) => id))
-    /** With a gun in the other hand too the one of this hand is put away for its reload, and there is no time to kneel for it. */
-    const goes = (asked: HolsterChoice, weapon: string, instead: HolsterChoice): HolsterChoice => (asked === 'ankle' && (loadout.second || !small.has(weapon)) ? instead : asked)
-    const holster = goes(settings.holster, loadout.main.weapon, 'waist')
-    plan = carryPlan({
-      holster,
-      pouch: settings.pouch,
-      vest: settings.vest,
-      ...(loadout.second ? { second: goes(settings.secondHolster ?? holster, '', 'waist') } : {}),
-      ...(loadout.third ? { third: goes(settings.thirdHolster ?? 'thigh', loadout.third.weapon, 'thigh') } : {}),
-    })
+    const laidOut = layOut(loadout), { shielded } = laidOut
+    plan = laidOut.plan
     stoop = null
     clothe(plan, shielded !== '')
     const gear: Gear[number][] = []
@@ -453,7 +463,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       if (!of || !place) continue
       hand.weapon = of.weapon
       hand.emptied = of.empty ?? false
-      const made = guns.create({ THREE, weapon: of.weapon, side: hand.side, hands: 2, holster: place.holster, ...(place.low ? { low: true } : {}), pouch: place.pouch, supportGrip: settings.supportGrip, ...(settings.sights === 'fiber' ? { sights: 'fiber' as const } : {}), ...(settings.finishes[of.weapon] ? { finish: settings.finishes[of.weapon]! } : {}), ...(settings.counted ? { counted: true } : {}), empty: hand.emptied })
+      const made = guns.create(requestOf(slot, of, place))
       if (!made) continue
       hand.gun = made
       hand.armed = of.inHand || !made.tool.putAway()
@@ -697,6 +707,13 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     },
     bash: () => shield?.made.tool.act('bash') ?? false,
     carry: dress,
+    asksFor(loadout) {
+      const { places } = layOut(loadout).plan
+      return CARRIED.flatMap((slot) => {
+        const of = loadout[slot], place = places[slot]
+        return of && place ? [requestOf(slot, of, place)] : []
+      })
+    },
     get carried() {
       return CARRIED.flatMap((slot) => (slots[slot].gun ? [{ slot, weapon: slots[slot].weapon, holster: plan.places[slot]!.holster, inHand: slots[slot].armed, spares: slots[slot].gun!.tool.spares }] : []))
     },
