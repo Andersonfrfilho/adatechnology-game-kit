@@ -466,6 +466,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     avatar.setHeld(null)
     guns.show(null, false)
     guns.show(null, true)
+    /** A hand that has the same gun out before and after keeps its arm where it is. */
+    const held = new Map(all.map((hand) => [hand, isOut(hand) && !isMoving(hand) && !hand.reaching ? { weapon: hand.weapon, hold: hand.rig?.hold ?? null } : null]))
     for (const hand of all) put(hand)
     dropShield()
     main = slots.main
@@ -500,7 +502,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       if (!hand.gun) continue
       const isAside = plan.places[slot]!.holster !== 'chest' && plan.places[slot]!.holster !== 'ankle' && !hangsClear.has(hand.side)
       if (isAside) hangsClear.add(hand.side)
-      hand.rig = createHeldRig(skeleton, mannequin, hand.gun.tool, { sockets, gear, aside: isAside ? { [hand.side]: ASIDE } : {} })
+      const before = hand.armed ? held.get(hand) : null
+      hand.rig = createHeldRig(skeleton, mannequin, hand.gun.tool, { sockets, gear, hold: before?.weapon === hand.weapon ? before.hold : null, aside: isAside ? { [hand.side]: ASIDE } : {} })
     }
     guns.show(main.gun, false)
     guns.show(second.gun, true)

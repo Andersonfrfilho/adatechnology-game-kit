@@ -81,6 +81,9 @@ const ANGLE_TOLERANCE = 0.01
 /** How near a solve came: metres and radians (the hand's turn); `iterations` it took. A target the arm cannot reach (its length, its ranges) leaves the error it could not close. */
 export type ArmReach = { positionError: number; angleError: number; iterations: number }
 
+/** How an arm holds what it holds, degrees by its slots: what another solver of the same arm goes on from (`ArmIk.goOn`). */
+export type ArmHold = { readonly theta: Float64Array; readonly first: Float64Array; readonly shown: Float64Array; readonly given: Float64Array }
+
 export type ArmIk = {
   readonly side: Side
   /** The height the elbow leans to (the skeleton's frame, metres), as far as the hand leaves it free; null: none. */
@@ -96,6 +99,10 @@ export type ArmIk = {
   solve(pose: Float64Array, position: Float64Array, quaternion: Float64Array, freeAxis?: readonly [number, number, number], /** The time since the last solve: how far a crossing goes in this one. Absent: a step of it. */ seconds?: number): ArmReach
   /** Forgets the last solution: the next solve starts from the angles of the pose it is given. */
   reset(): void
+  /** How it holds now, to go on from; null before its first solve. */
+  readonly hold: ArmHold | null
+  /** Goes on from a hold instead of searching every posture of the arm for its first solve: for a hand that already has the thing where it is asked to be. */
+  goOn(hold: ArmHold): void
 }
 
 /** The arm's seven slots in a pose. */
@@ -547,6 +554,17 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
       twisted = 0
       round = false
       crossing = false
+    },
+    get hold() {
+      return warm ? { theta: theta.slice(), first: first.slice(), shown: shown.slice(), given: given.slice() } : null
+    },
+    goOn(hold) {
+      theta.set(hold.theta)
+      first.set(hold.first)
+      shown.set(hold.shown)
+      given.set(hold.given)
+      speed.fill(0)
+      warm = true
     },
     solve(pose, position, quaternion, freeAxis, seconds) {
       for (let k = 0; k < N; k++) work[slots[k]!] = pose[slots[k]!]!

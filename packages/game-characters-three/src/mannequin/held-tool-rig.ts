@@ -30,6 +30,8 @@ export type HeldRig = {
    * (`pure.poseSkeleton` with the floor): the pose's root height is replaced by the one the body stood at, so the arms reach in the world the feet are in.
    */
   apply(pose: Float64Array, posed: pure.PosedSkeleton, motion: object | null, share: number): void
+  /** How the arm of the working hand holds the tool now, for the rig that takes the same tool up after this one (`worn.hold`); null before the first `apply`. */
+  readonly hold: pure.ArmHold | null
   dispose(): void
 }
 
@@ -95,13 +97,14 @@ const SHRUG = 22
 const ARM = /^(shoulder|elbow|forearm|wrist|thumb|index|middle|ring|little)/
 const HAND = /^(thumb|index|middle|ring|little)/
 
-export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, tool: HeldTool, worn?: { /** The body's sockets by name (`createCarrySockets`), each a child of a joint. */ readonly sockets: Readonly<Record<string, THREE_NS.Object3D>>; /** What the arms go round, as it lies in the frame of the joint that carries it (`gearBlock`). */ readonly gear?: readonly pure.ArmBlock[]; /** How far each arm hangs out to clear what is carried at its side, degrees. */ readonly aside?: { readonly R?: number; readonly L?: number } }): HeldRig => {
+export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, tool: HeldTool, worn?: { /** The body's sockets by name (`createCarrySockets`), each a child of a joint. */ readonly sockets: Readonly<Record<string, THREE_NS.Object3D>>; /** What the arms go round, as it lies in the frame of the joint that carries it (`gearBlock`). */ readonly gear?: readonly pure.ArmBlock[]; /** How far each arm hangs out to clear what is carried at its side, degrees. */ readonly aside?: { readonly R?: number; readonly L?: number }; /** How the working arm held the same tool in the rig before this one (`HeldRig.hold`): it goes on from there. */ readonly hold?: pure.ArmHold | null }): HeldRig => {
   const workingSide = tool.side
   const supportSide = workingSide === 'R' ? 'L' : 'R'
   // a tool carried on the body is reached for round the trunk; one simply held keeps the arms before it
   const trunk = worn ? [trunkOf(skeleton), ...(worn.gear ?? []).map((block) => ({ ...block, half: block.half.map((half) => half + ARM_ROUND) as [number, number, number] }))] : []
   const pace = worn ? 'steady' : 'free'
   const ik = { R: pure.createArmIk(skeleton, 'R', trunk, pace), L: pure.createArmIk(skeleton, 'L', trunk, pace) }
+  if (worn?.hold) ik[workingSide].goOn(worn.hold)
   const palm = { R: pure.palmOfWrist(skeleton, 'R'), L: pure.palmOfWrist(skeleton, 'L') }
   const shoulder = { R: skeleton.index.get('shoulderR')!, L: skeleton.index.get('shoulderL')! }
   const girdle = { R: skeleton.parent[shoulder.R]!, L: skeleton.parent[shoulder.L]! }
@@ -575,6 +578,9 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
         followed.offset.z += posed.position[p + 2]!
         tool.follow(followed)
       }
+    },
+    get hold() {
+      return ik[workingSide].hold
     },
     dispose() {
       holder.remove(tool.model)
