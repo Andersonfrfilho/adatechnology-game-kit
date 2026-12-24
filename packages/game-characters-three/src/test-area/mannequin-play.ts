@@ -2037,7 +2037,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** One frame of a body down: it falls (fast: the plan's `rate`), lies the plan's `lie` s, gets up; on its feet it stands where the getting up left it, wary. */
   const stepDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>, dt: number): void => {
-    const lay = down.phase === 'lie' && down.again ? drawnPlaceOf(other) : null
+  const LAY = { x: 0, z: 0 }
+    const lay = down.phase === 'lie' && down.again ? drawnPlaceOf(other, other.posed, LAY) : null
     if (advanceDown(other.skeleton, down, dt)) {
       const up = downClipOf(other.skeleton, down.plan.up)
       // where the getting up left the pelvis (the body's frame): the body stands there now, at rest
@@ -3230,9 +3231,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const view = options.slot.view
     if (!view?.wayOf) return true
     wallsOnly = true
-    const [x, z] = view.wayOf(from, to[0] - from[0], to[1] - from[1])
-    wallsOnly = false
-    return Math.hypot(x - to[0], z - to[1]) < TOUCH_SLACK
+    try {
+      const [x, z] = view.wayOf(from, to[0] - from[0], to[1] - from[1])
+      return Math.hypot(x - to[0], z - to[1]) < TOUCH_SLACK
+    } finally {
+      wallsOnly = false
+    }
   }
   /** A press of C at `now` (seconds): the stance takes it (C twice lies the body down, a run into it dives, lying C gets up) or leaves it to the room's crouch. */
   const pressC = (now: number): boolean => {
