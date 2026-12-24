@@ -893,7 +893,27 @@ failures it caused (17 blow suites, 388 failures on the base cf03408ba, 72 after
 - **The prepared decision.** The body's clearance was measured through the world's matrices the first time it was asked, so its last bits changed with the moment, and a prepared blow
   was not the same bytes as one decided at the click. It is measured down the nodes' own matrices.
 
-Left: the support palm leaves the haft in the windup and the recovery (`melee-grip` 3p and 1p, `melee-hands-first`), because the table changes the working arm's branch there and no
-place of the tool in between is clear of the head and in reach of both arms: it takes a table that keeps one branch (`golpe-tabela-por-familia`). The hand leaves the 1p view in the
-windup of the knife and the machete. The police baton's flip aimed high ends 4 cm from the eye: no hold of the chain has its end ahead of the fist there. The right-handed pickaxe
-goes 8 cm into the head at frame 5.
+What it left (the support palm off the haft, the hand out of the 1p view, the baton by the eye, the pickaxe in the head) is 13.10.
+
+### 13.10 The windup and the recovery on one branch of the arm (2026-12-24)
+
+13.9 kept the tool out of the head by carrying the wrist off the table (`clearTrack`), and the other palm was left up to 43 cm off the haft. Both hold together now. Causes, in the order found:
+
+- **The haft's line.** The support hand was modelled on the line from the grip to the striking part. An axe's haft is 34° off it, and the two palms face each other across the wood. The
+  support is at `grip + aside − σ·haft` (`HandPathSlide`), and `holdOfProp` slides it along the haft, on its own side of it.
+- **The branch.** The table turns the tool between the rest and the strike, and the arm that follows changes branch on the way. The windup and the recovery follow it no more: they are
+  the arm's joints swept from the one end to the other (`sweepOver`), by the cheapest way round that keeps the tool out of the body, the haft in the other hand and the hand in view.
+  `crossOver` and `clearTrack` are gone. The strike and the follow-through are the march back from the impact, untouched.
+- **The tool's shape.** The tool was one rod from the grip to the striking part, so an axe's head entered the player's own unseen. It is the haft on its own middle and, where the far end is a
+  head, two rods across it.
+- **The elbow's fold.** The haft was asked only not to be past the support arm, never too near its shoulder (an axe aimed low: 13 cm from it, the palm 4.4 cm off).
+- **The first person's arm** was asked 11 cm less than it reaches (its shoulder is the body's, slid by the shoulder blade), and its support hand, turned back by the wrist, swung off the
+  haft: it spins on a round shaft now and is reached again, as the body's.
+- **The view.** The trunk turns under an eye that follows it by 35 %: nothing kept the hand in view. The body's trial says where the eye is then (`ReachTrial.eye`), and the march
+  carries the palm into the view, back to the other hand's reach, except at the impact.
+
+The search is a generator: each piece runs in the prepared decision's budget. A blow begun before it is done looks for the windup at once and for the recovery while it is drawn.
+
+Left: with a view a script pins (`room.look`, no step taken) the bat aimed high and the 1.60 m body's take the hand out of the view for 7 frames of the recovery: the eye stays while the trunk
+turns 110° away from it. With the eye the game has, both keep it in.
+
