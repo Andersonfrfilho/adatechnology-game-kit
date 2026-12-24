@@ -28,4 +28,14 @@ describe('guns made ahead of the frame the body is dressed in', () => {
     guns.create(request('a'))
     expect(create, 'each is used once').toHaveBeenCalledTimes(4)
   })
+
+  it('does what else is asked in a frame of its own, before it dresses', () => {
+    const done: string[] = []
+    const guns = createGunsAhead({ create: () => { done.push('gun'); return null }, show: () => undefined, finishesOf: () => [], aim: () => 0 })
+    guns.ahead([request('a')], () => done.push('dressed'), [() => done.push('shield')])
+    for (const expected of [['gun'], ['gun', 'shield'], ['gun', 'shield', 'dressed'], ['gun', 'shield', 'dressed']]) {
+      guns.step()
+      expect(done).toEqual(expected)
+    }
+  })
 })

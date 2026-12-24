@@ -113,7 +113,7 @@ Carregamento até tudo pronto; sangue e reação no chão; arma vazia só recarr
 - [x] L2 Conferir as travas de todas as pistolas (dono, 24/12): lado, sentido, dedo, som, tecla B, print — 1911 e CZ 75 só travam com o cão puxado; ponto vermelho da Beretta e da Five-seveN some travado; fontes lidas
 - [x] G2 (dono, 24/12) Submetralhadora Taurus SMT9 desativada (`offMenu`); patrulha da PM com Glock 17 ou SIG Sauer P320
 - [x] G3 (dono, 24/12) Fuzil Taurus T4 e T4 civil desativados; Colt M4A1 na escolta tática e no policial rodoviário
-- [ ] M1 Segunda pistola como defesa enquanto o NPC agarra a primeira
-- [ ] M2 Canhoto com frigideira e machete
-- [ ] M3 Quadro de ~50 ms ao pôr o escudo ou vestir o par
-- [ ] M4 Travas das Taurus com fonte
+- [x] M1 Segunda pistola como defesa no agarrão: sai do coldre com Shift+J, atira e ele solta (print e sala)
+- [x] M2 Canhoto com frigideira e machete: o defeito era do "golpe na mira", retirado pelo dono em 22/12; two-hand-seat, melee-hold e one-hand-working passam. Fora da frente: na sala das pistolas as armas brancas ainda flutuam no manequim novo
+- [x] M3 O escudo é montado num quadro antes de vestir, como as pistolas
+- [x] M4 Travas das Taurus conferidas: PT92/100 (Shooting Illustrated), G2C (manual), 82 (Wikipedia)

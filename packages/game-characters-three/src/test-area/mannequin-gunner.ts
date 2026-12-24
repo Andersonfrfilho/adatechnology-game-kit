@@ -198,6 +198,8 @@ export type MannequinGunner = {
   carry(loadout: Loadout): boolean
   /** The guns `carry` would have made for this loadout. */
   asksFor(loadout: Loadout): readonly GunRequest[]
+  /** Makes the shield ahead of the `carry` that takes it up, out of sight until then: not in the frame the body is dressed in. */
+  readyShield(id: string): void
   /** Every gun on the body, the first first. */
   readonly carried: readonly CarriedState[]
   /** Holsters a gun, or draws it (the one its hand has goes to its own holster before); false: the hand is busy, or there is no such gun. */
@@ -366,10 +368,25 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   let waits: { readonly action: GunnerAction; readonly seconds: number | undefined } | null = null
   let idle = 0
   const shieldAt = new THREE.Vector3(), shieldTurn = new THREE.Quaternion(), blowAt = new THREE.Vector3()
+  let spareShield: { readonly id: string; readonly made: GunnerShield } | null = null
+  const discardShield = ({ tool, body }: GunnerShield): void => {
+    tool.dispose()
+    body.remove()
+  }
+  const madeShield = (id: string): GunnerShield | null => {
+    const ready = spareShield?.id === id ? spareShield.made : null
+    if (!ready) return options.shields?.create({ THREE, id, side: other, onBlow }) ?? null
+    spareShield = null
+    ;(ready.body.root as THREE_NS.Object3D).visible = true
+    return ready
+  }
+  const dropSpare = (): void => {
+    if (spareShield) discardShield(spareShield.made)
+    spareShield = null
+  }
   const dropShield = (): void => {
     shield?.rig.dispose()
-    shield?.made.tool.dispose()
-    shield?.made.body.remove()
+    if (shield) discardShield(shield.made)
     shield = null
     waits = null
   }
@@ -492,7 +509,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     // the arms are laid from what has let go to what is on its way: each blends from where the ones before it left them
     const layer = (hand: Hand): number => (isMoving(hand) ? 2 : isOut(hand) ? 1 : 0)
     if (shielded) {
-      const made = options.shields!.create({ THREE, id: shielded, side: other, onBlow })
+      const made = madeShield(shielded)
       if (made) {
         shield = { made, rig: createHeldRig(skeleton, mannequin, made.tool) }
         for (const hand of holding) {
@@ -501,6 +518,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
         }
       }
     }
+    dropSpare()
     avatar.setHeld({
       tool: slots.main.gun.tool,
       apply(pose, posed, motion, share) {
@@ -707,6 +725,13 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     },
     bash: () => shield?.made.tool.act('bash') ?? false,
     carry: dress,
+    readyShield(id) {
+      if (shield || spareShield?.id === id) return
+      dropSpare()
+      const made = options.shields?.create({ THREE, id, side: other, onBlow })
+      spareShield = made ? { id, made } : null
+      if (made) (made.body.root as THREE_NS.Object3D).visible = false
+    },
     asksFor(loadout) {
       const { places } = layOut(loadout).plan
       return CARRIED.flatMap((slot) => {
@@ -908,6 +933,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       guns.show(null, true)
       for (const hand of all) put(hand)
       dropShield()
+      dropSpare()
       for (const piece of [...worn, ...clothes]) piece.dispose()
       avatar.dispose()
     },

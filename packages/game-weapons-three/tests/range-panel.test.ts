@@ -119,10 +119,13 @@ describe('the panel of the pistols', () => {
   })
 
   it('carries a third gun other than the first', () => {
-    const { set, panel, detach } = room()
+    const { set, run, panel, detach } = room()
     set('third_pistol', 'beretta_92fs')
+    run(0.2)
     expect(panel.third_pistol).toBe('none')
     set('third_pistol', 'makarov_pm')
+    // the guns are made a frame each before they are put on
+    run(0.2)
     expect(panel.third_pistol).toBe('makarov_pm')
     detach()
   })

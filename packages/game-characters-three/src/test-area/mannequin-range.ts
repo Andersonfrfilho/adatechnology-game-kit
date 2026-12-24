@@ -342,10 +342,10 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     wearGuns()
   }
   /** Does `then`, which dresses the body with these guns too, once they are made, one a frame. */
-  const withGuns = (more: { readonly second?: CarriedGun; readonly third?: CarriedGun }, then: () => void): void => {
+  const withGuns = (more: { readonly second?: CarriedGun; readonly third?: CarriedGun }, then: () => void, also?: readonly (() => void)[]): void => {
     const main = gunIn('main'), second = more.second ?? gunIn('second'), third = more.third ?? gunIn('third')
     if (!gunner || !guns || !main) return then()
-    guns.ahead(gunner.asksFor({ main, ...(second ? { second } : {}), ...(third ? { third } : {}) }), then)
+    guns.ahead(gunner.asksFor({ main, ...(second ? { second } : {}), ...(third ? { third } : {}) }), then, also)
   }
   /** Another gun for the other hand (empty: none), in it or in its holster. */
   const giveSecond = (weapon: string, inHand: boolean): void => {
@@ -698,11 +698,15 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     } else if (change.id === 'shield_target') arm(change.value === true)
     else if (change.id === 'shield') {
       if (!gunner || Boolean(change.value) === (gunner.shield !== null)) return
-      settings.shield = change.value ? RANGE_SHIELD_ID : ''
-      if (change.value) carried.second = ''
-      if (change.value) options.player?.takeOff?.(null)
-      isLeftGone = false
-      wearGuns()
+      const wear = (): void => {
+        settings.shield = change.value ? RANGE_SHIELD_ID : ''
+        if (change.value) carried.second = ''
+        if (change.value) options.player?.takeOff?.(null)
+        isLeftGone = false
+        wearGuns()
+      }
+      if (change.value) withGuns({}, wear, [() => gunner?.readyShield(RANGE_SHIELD_ID)])
+      else wear()
     } else if (change.id === 'holster' || change.id === 'pouch' || change.id === 'vest') {
       if (change.value === settings[change.id]) return
       Object.assign(settings, { [change.id]: change.value })
