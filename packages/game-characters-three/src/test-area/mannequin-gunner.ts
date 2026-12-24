@@ -81,6 +81,8 @@ export type GunnerGuns<TGun extends GunnerGun = GunnerGun> = {
   create(request: { readonly THREE: Three; readonly weapon: string; readonly side: 'R' | 'L'; readonly hands: 1 | 2; readonly holster: HolsterChoice; readonly pouch: PouchChoice; readonly supportGrip?: SupportGripChoice; readonly finish?: string; readonly sights?: 'fiber'; readonly empty?: boolean; readonly counted?: boolean; /** The thigh's holster hangs lower, under one on the hip. */ readonly low?: boolean }): TGun | null
   /** What is heard and seen of a gun that someone else fires, from this far. Absent: nothing. */
   report?(weapon: string, distance: number, seen?: { readonly origin: Vec3; readonly direction: Vec3; readonly effects: EffectSink | undefined }): void
+  /** What the bodies round a gun sound like. Absent: nothing is heard. */
+  hear?(what: 'blow' | 'seized' | 'let_go' | 'shield_bash' | 'gun_lands'): void
   show(gun: TGun | null, /** The other hand's, one of a pair. */ off?: boolean): void
   finishesOf(weapon: string): readonly string[]
   /** The handguns that can be carried too, by name. */

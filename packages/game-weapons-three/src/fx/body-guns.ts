@@ -64,6 +64,8 @@ export interface BodyGuns {
   handguns(): readonly { readonly id: string; readonly name: string; /** It goes in a holster on the ankle too. */ readonly ankle: boolean }[]
   /** What is heard and seen of a gun someone else fires, `distance` metres away: with `seen`, its flash and its case too. */
   report(weapon: string, distance: number, seen?: { readonly origin: Vec3; readonly direction: Vec3; readonly effects: EffectSink | undefined }): void
+  /** What the bodies round a gun sound like (`HAND_SOUNDS`): a blow on the wrist, hands that seize it, a shield against someone, a gun on the ground. */
+  hear(what: 'blow' | 'seized' | 'let_go' | 'shield_bash' | 'gun_lands'): void
   /** How far the right button has the sights to the eye, 0..1. */
   aim(): number
   /** The weapons module lends what it has; null when it goes. */
@@ -159,6 +161,7 @@ export const createBodyGuns = (): BodyGuns => {
       if (def && caliber) lent?.audio()?.shot(muzzleEnergy(caliber), def.category, { caliber, distance, space: 'outdoor' })
       if (seen) worldEffects.handle({ type: 'shot', weapon, shots: 1, recoil: [0, 0], origin: seen.origin, direction: seen.direction }, seen.effects)
     },
+    hear: (what) => void lent?.audio()?.cue(what),
     show(gun, off = false) {
       if (off) shownOff = gun
       else shown = gun

@@ -205,6 +205,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   let missing: CarriedSlot | '' = ''
   let loose: { readonly gun: LooseGun; readonly made: GunnerGun } | null = null
   let disarmer: Disarmer | null = null
+  let isSeized = false
   /** The first target behind a shield, when it is asked for. */
   let bearer: ShieldBearer | null = null
   const dropLoose = (): void => {
@@ -219,7 +220,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     const made = options.player!.guns.create({ THREE: host.THREE as Three, weapon, side: 'R', hands: 1, holster: 'waist', pouch: 'waist', ...(finish ? { finish } : {}), ...(settings.sights === 'fiber' ? { sights: 'fiber' as const } : {}) })
     if (!made) return
     made.tool.fitted(gunner?.gun?.tool.lost ? parts[0] : [])
-    loose = { made, gun: createLooseGun({ THREE: host.THREE as Three, model: made.tool.model, parent: host.scene as THREE_NS.Object3D, physics: host.physics, at, turned, velocity, spin, groundAt: host.groundAt }) }
+    loose = { made, gun: createLooseGun({ THREE: host.THREE as Three, model: made.tool.model, parent: host.scene as THREE_NS.Object3D, physics: host.physics, at, turned, velocity, spin, groundAt: host.groundAt, onLanded: () => options.player?.guns.hear?.('gun_lands') }) }
   }
   const arm = (isOn: boolean): void => {
     bearer?.dispose()
@@ -320,6 +321,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       const ahead = (at.x - from.x) * direction.x + (at.z - from.z) * direction.z
       if (ahead > 0 && ahead < BLOW_REACH && Math.hypot(at.x - from.x - direction.x * ahead, at.z - from.z - direction.z * ahead) < BLOW_REACH) {
         target.shoved([direction.x, direction.y, direction.z], energy)
+        options.player?.guns.hear?.('shield_bash')
         return
       }
     }
@@ -667,6 +669,8 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
           onChange(what) {
             if ((what === 'taken' || what === 'dropped') && gunner) missing = gunner.weapon === carried.third && carried.third ? 'third' : 'main'
             menu?.say(text.disarm[what])
+            options.player!.guns.hear?.(what === 'seized' ? what : what === 'dropped' || (what === 'kept' && !isSeized) ? 'blow' : 'let_go')
+            isSeized = what === 'seized'
           },
           onDrop,
           onShot({ weapon, from, direction }) {

@@ -81,8 +81,8 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] D4 Bala na câmara: recarga tática fica 15+1
 - [x] D5 Peso real mudando o manuseio: coice pelo recuo de cada arma, saque pelo peso; uma mão espalha 1,8× e sobe 1,35×
 - [ ] D6 Polegar de apoio fora do cabo na pegada por baixo
-- [ ] D7 Ícones de chute e empurrão
-- [ ] D8 Sons: conferir todos
+- [x] D7 Ícones de chute e empurrão: figura fazendo o golpe; ícones das pistolas redesenhadas atualizados
+- [x] D8 Sons conferidos um a um pelo volume que sai: 16 pistolas, recarga, ferrolho, trava, seletor, acessórios, vazia. Mudos corrigidos: cão, guardar, sacar; novos: pancada do escudo, golpe e agarrão do NPC, pistola no chão
 
 ## E. Regras, contratos e testes
 - [ ] E1 Contrato tipado da pistola e teste que reprova pistola incompleta
