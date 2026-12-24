@@ -911,9 +911,13 @@ What it left (the support palm off the haft, the hand out of the 1p view, the ba
   haft: it spins on a round shaft now and is reached again, as the body's.
 - **The view.** The trunk turns under an eye that follows it by 35 %: nothing kept the hand in view. The body's trial says where the eye is then (`ReachTrial.eye`), and the march
   carries the palm into the view, back to the other hand's reach, except at the impact.
+  The view is read at 33 moments: between 17 of them the corner of a trunk turning 110° was cut, and the search fell in another way with every hundredth of the margin.
+- **The prepared decision's inputs.** The camera's lens and the tried eye are read by it now, so they are in its key. And the recovery's way, found with the blow already drawn, held the whole move to the
+  arm's rate again, the windup being drawn too: each side of the impact is held on its own.
 
 The search is a generator: each piece runs in the prepared decision's budget. A blow begun before it is done looks for the windup at once and for the recovery while it is drawn.
 
 Left: with a view a script pins (`room.look`, no step taken) the bat aimed high and the 1.60 m body's take the hand out of the view for 7 frames of the recovery: the eye stays while the trunk
-turns 110° away from it. With the eye the game has, both keep it in.
+turns 110° away from it. With the eye the game has, both keep it in. In the first person the tool passes close to the eye for a frame or two (the baton aimed high at
+frame 8, the bat's barrel at frame 33): the hand is in view and the tool out of the head, nothing asks yet how much of the view the tool may cover.
 
