@@ -86,7 +86,7 @@ const entered = async (mode: 'first' | 'third') => {
 
 describe('the player bumped', () => {
   for (const mode of ['third', 'first'] as const) {
-    it(`turns the player's chest over 20 degrees in a side bump (${mode} person); the camera ${mode === 'third' ? 'does not move' : 'snaps'}`, async () => {
+    it(`turns the player's chest over 20 degrees in a side bump (${mode} person); the camera does not move`, async () => {
       const { room, play, frames, shoulderYaw, worldOf } = await entered(mode)
       const rest = shoulderYaw()
       const view = room.camera.quaternion.clone()
@@ -102,8 +102,8 @@ describe('the player bumped', () => {
       })
       console.log(`bump-player: ${mode} person, the shoulders turned up to ${most.toFixed(1)} degrees, the camera ${viewTurn.toFixed(3)} degrees`)
       expect(most).toBeGreaterThan(20)
-      if (mode === 'third') expect(viewTurn).toBeLessThan(0.01)
-      else expect(viewTurn).toBeGreaterThan(3)
+      // a crowd's bump moves the player and never jolts the camera, in either person (`view: 'none'`, #1010)
+      expect(viewTurn).toBeLessThan(0.01)
       frames(60)
       expect(play.playerJolt).toBeNull()
       expect(Math.abs(shoulderYaw() - rest)).toBeLessThan(3)
