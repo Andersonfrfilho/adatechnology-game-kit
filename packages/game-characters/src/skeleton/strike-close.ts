@@ -854,6 +854,8 @@ export type StrikeFist = {
   readonly shoulder: ArrayLike<number>
   /** The knuckles of the other hand at the contact, in a blow thrown with both (a shove): it goes to the aim beside this one. */
   readonly other?: ArrayLike<number>
+  /** How much of the contact is read off the pose as it is drawn (`StrikeShort.settled`). */
+  readonly settled?: number
 }
 
 export type FightArms = {
@@ -983,6 +985,7 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
         short.share = 1
         short.weight = layer
         short.load = 0
+        short.settled = 0
         // no turn of the trunk for it (weight 0): the trunk is the new blow's
         arms[last.hand].aim(pose, stand, lastGoal, 0, last.knuckle, short)
         if (short.along <= BACK_IN_GUARD) last = null
@@ -997,6 +1000,7 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
       short.share = share
       short.weight = layer
       short.load = config.shortLoad
+      short.settled = fist.settled ?? 0
       if (weight < 1e-3 && short.share <= 0) return 0
       holdOut(aim, fist)
       if (gone < 1) {

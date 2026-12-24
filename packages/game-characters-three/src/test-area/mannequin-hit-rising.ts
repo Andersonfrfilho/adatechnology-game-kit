@@ -13,9 +13,11 @@ import { kickStepSecondsOf } from './mannequin-stride'
 
 type Place = { readonly x: number; readonly z: number; readonly yaw: number }
 /** A body of the room as its rise is read. */
-type Rising = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly npc?: { readonly down: { readonly phase: string } | null } | null }
+type Rising = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly npc?: { readonly down: { readonly phase: string; readonly again?: unknown } | null } | null }
 
 export const isRising = (body: Rising): boolean => body.npc?.down?.phase === 'rise'
+/** On its way: getting up, or going back down out of it. By the contact of a blow thrown now it is not where it is. */
+export const isMoving = (body: Rising): boolean => isRising(body) || (body.npc?.down?.phase === 'fall' && !!body.npc.down.again)
 /** Getting up with its hips up: it counts as standing. */
 export const isNearlyUp = (body: Rising): boolean => isRising(body) && pure.hipsShareOf(body.skeleton, body.posed) >= pure.FALL_AGAIN.stands
 /** On the floor as a blow finds it: falling, lying, or getting up with its hips still low. */
@@ -62,6 +64,7 @@ export const createRisenAt = (sampleDown: ReturnType<typeof sampleDownOf>) => {
     down.t = t
     pure.poseSkeleton(skeleton, pose, posed, false)
     pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, at.animation, at.t, posed)
+    if (down.again && down.phase !== 'rise') down.again.foresee(down.phase === 'fall' ? t + seconds : down.again.motion.duration + t + seconds, posed)
     return posed
   }
 }
