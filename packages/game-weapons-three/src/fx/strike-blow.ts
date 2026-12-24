@@ -109,7 +109,7 @@ const TRACK_BODY_CLEAR = 0.05
 const SWEEP_WAY = ARM_STATE_SIZE * 2
 const SWEEP_STEPS = [0.12, 0.12, 0.12, 0.5, 0.5, 0.4, 0.4] as const
 const SWEEP_HALVINGS = 3
-const SWEEP_FARTHEST = 0.6
+const SWEEP_FARTHEST = 1
 /** The moments of the way asked while it is searched for, and once it is refined. */
 const SWEEP_POINTS = 8
 const SWEEP_FINE = 24
@@ -131,7 +131,7 @@ const SWEEP_RATE = 0.9
 const SWEEP_CLEAR = 0.05
 const SWEEP_KEPT = 4
 /** The steps from the follow-through's end to its impact a recovery may start sooner by. */
-const SWEEP_SOONER = 4
+const SWEEP_SOONER = 6
 /** The table's samples, all sections (`HandPathInput.hold`'s chests are tried once a sample). */
 const SAMPLE_COUNT = HAND_PATH_SAMPLES.windup + HAND_PATH_SAMPLES.strike + HAND_PATH_SAMPLES.follow + HAND_PATH_SAMPLES.recover + 4
 
@@ -951,9 +951,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     if (!input.support || !input.slide) return true
     haftOf(along, edge)
     if (supportShort(grip) > 0) return false
-    // not all of the haft in the elbow's fold: its farther end out of it
-    v.a.copy(grip).add(v.beside).sub(v.shell)
-    return Math.max(v.c.copy(v.a).addScaledVector(v.haft, -slideRange.min).length(), v.c.copy(v.a).addScaledVector(v.haft, -slideRange.max).length()) >= supportShell.near
+    return supportFolded(grip) <= 0
   }
   /** Poses the impact asked (`v.grip`, `v.tool`, `v.edge`) and reads the tool the arm holds there into `v.held` and `v.heldEdge` (chest-local), the arm's turn of the hand into `q.a`; false when the body does not answer. */
   const heldAt = (hand: THREE_NS.Object3D, step: number): boolean => {
@@ -1318,11 +1316,18 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     return deepest
   }
 
-  /** Metres of haft past the support arm's shell where its hand would hold it nearest, the tool as `toolInside` last laid it (`marchScratch.pose`); 0 within it, or with one hand. */
+  /** How far the whole haft (`v.haft`, `v.beside`), the working grip at `grip`, is inside the support elbow's fold, its farthest place asked; 0 with some of it out. */
+  const supportFolded = (grip: THREE_NS.Vector3): number => {
+    v.a.copy(grip).add(v.beside).sub(v.shell.fromArray(supportShell.joint))
+    const farthest = Math.max(v.c.copy(v.a).addScaledVector(v.haft, -slideRange.min).length(), v.c.copy(v.a).addScaledVector(v.haft, -slideRange.max).length())
+    return Math.max(0, supportShell.near - farthest)
+  }
+
+  /** Metres of haft off the support arm's shell where its hand would hold it best, the tool as `toolInside` last laid it (`marchScratch.pose`); 0 within it, or with one hand. */
   const supportPast = (): number => {
     if (!input.support || !input.slide) return 0
     haftTurned(marchScratch.pose.quaternion)
-    return supportShort(marchScratch.pose.grip)
+    return supportShort(marchScratch.pose.grip) + supportFolded(marchScratch.pose.grip)
   }
 
   /**
@@ -1687,8 +1692,16 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     haftTurned(marchScratch.pose.quaternion)
     v.a.copy(marchScratch.pose.grip).add(v.beside).sub(v.shell.fromArray(supportShell.joint))
     const nearest = v.a.dot(v.haft)
-    const reach = Math.sqrt(Math.max(0, supportShell.far ** 2 - v.a.lengthSq() + nearest ** 2))
-    return Math.max(slideRange.min, Math.min(slideRange.max, Math.max(nearest - reach, Math.min(nearest + reach, place))))
+    const aside = v.a.lengthSq() - nearest ** 2
+    const reach = Math.sqrt(Math.max(0, supportShell.far ** 2 - aside))
+    const held = Math.max(slideRange.min, Math.min(slideRange.max, Math.max(nearest - reach, Math.min(nearest + reach, place))))
+    // nor in the elbow's fold: to the nearer way out of it the haft has
+    const fold = Math.sqrt(Math.max(0, supportShell.near ** 2 - aside))
+    if (Math.abs(held - nearest) >= fold) return held
+    const [down, up] = [nearest - fold, nearest + fold]
+    if (down < slideRange.min) return Math.min(slideRange.max, up)
+    if (up > slideRange.max) return down
+    return held < nearest ? down : up
   }
 
   /**

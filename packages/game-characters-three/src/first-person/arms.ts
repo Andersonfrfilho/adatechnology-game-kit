@@ -13,7 +13,7 @@ import { fitGlove } from '../player/outfit-fit'
 import { HAND_WRIST, createHandMesh } from './hand'
 import type { HandMesh } from './hand'
 import { ARM_JOINT_LIMITS, limitHandToForearm, wristAllowedForearm, wristAnglesInto, wristAnglesOf, wristReachOf } from '../joint-limits'
-import { ARM_REACH } from '../player/arm-reach'
+import { ARM_REACH, SHAFT_TURNS, WRIST_SETTLED } from '../player/arm-reach'
 import { createShaftGrip, type Shaft } from '../player/shaft-grip'
 import { createTwoBone, solveTwoBone, TWO_BONE_EPS } from './ik'
 import type {
@@ -623,7 +623,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
    * turned back into the wrist's range). Draws nothing: `drawArm` draws what this solves, `trial` only reads it. `armRole`: 1 for the working hand's arm, -1 for the support's (the
    * right and the left of a right-handed hold); the elbow is shaped by the role, the shoulder stays on its side.
    */
-  const solveArmInto = (arm: Arm, pose: Pose, view: View | null, out: Pose, armRole: 1 | -1): Pose => {
+  const solveArmOnce = (arm: Arm, pose: Pose, view: View | null, out: Pose, armRole: 1 | -1): Pose => {
     // through a blow the arm is the body's own (its shoulder the body's, its elbow swivelled for the wrist as the body's is): its side's shoulder and pole, as the third person has
     // them, whatever hand works the tool. The roles shape the view's arms of a held tool (a left-handed bow's working elbow out to the left)
     role = strikeShoulders.weight > 0 ? arm.sign : armRole
@@ -662,6 +662,36 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     const track = strikeTrackOf(arm.side)
     if (track) playStrikeInto(track, pose, out)
     return out
+  }
+  const onShaft = newPose(THREE)
+  const shaftAsked: HandPose = { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }
+  /** `onShaft` turned in place on the shaft it closes round, by the turn its arm still leaves (`kept`). */
+  const turnOnShaft = (kept: THREE_NS.Quaternion): void => {
+    onShaft.p.toArray(shaftAsked.position)
+    onShaft.q.toArray(shaftAsked.quaternion)
+    const turned = shaftGrip.turnedOnShaft(shaftAsked, kept, slide.shaft)
+    onShaft.p.fromArray(turned.position)
+    onShaft.q.fromArray(turned.quaternion)
+  }
+  /**
+   * The arm for a hand pose, and in a blow the support hand its wrist turned back reached again, as the body's arm does (`ArmReach`): a round shaft spins in the fist, any other is
+   * held with the turn the wrist has. Solved once, the hand turned back about its wrist and the fist stood up to 4.5 cm off the haft through the recovery (melee-hands-first.test.ts).
+   */
+  const solveArmInto = (arm: Arm, pose: Pose, view: View | null, out: Pose, armRole: 1 | -1): Pose => {
+    solveArmOnce(arm, pose, view, out, armRole)
+    if (strikeShoulders.weight <= 0 || !slide.active || arm.side !== slide.support || out.q.angleTo(pose.q) < WRIST_SETTLED) return out
+    copyPose(onShaft, pose)
+    pose.p.toArray(shaftAsked.position)
+    pose.q.toArray(shaftAsked.quaternion)
+    if (slide.shaft.round && shaftGrip.isAcrossFist(shaftAsked, slide.shaft)) {
+      for (let turns = 0; turns < SHAFT_TURNS; turns++) {
+        turnOnShaft(out.q)
+        solveArmOnce(arm, onShaft, view, out, armRole)
+        if (out.q.angleTo(onShaft.q) < WRIST_SETTLED) return out
+      }
+    }
+    onShaft.q.copy(out.q)
+    return solveArmOnce(arm, onShaft, view, out, armRole)
   }
   // the body the last update was given, for a trial between updates
   let strikeBody: FirstPersonArmsState['body']

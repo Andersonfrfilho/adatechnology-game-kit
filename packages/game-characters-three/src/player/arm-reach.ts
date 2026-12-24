@@ -24,9 +24,9 @@ export { ARM_REACH }
 type Side = 'R' | 'L'
 const SIDES = ['R', 'L'] as const
 /** Radians: a hand turned less than this by the wrist's range is reached in one pass. */
-const WRIST_SETTLED = 0.01
+export const WRIST_SETTLED = 0.01
 /** The most turns a support hand takes on a round shaft (`HandTargets.slideL.round`) to give up the roll its forearm cannot: each takes what is left about the shaft. */
-const SHAFT_TURNS = 6
+export const SHAFT_TURNS = 6
 /** Metres: a palm this near where it is asked is already there. */
 const HELD_STILL = 0.001
 /** The share of a blow's track at each end where the reach blends into the track's joints and back out (`HandStrike.track`). */
