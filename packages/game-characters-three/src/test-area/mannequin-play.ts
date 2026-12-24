@@ -1586,13 +1586,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** How far short of the chest of `other`, on its feet, the foot of kick `id` lands from where the player is now, metres: the kick goes as its clip. No end to it with the body out of its front. */
   const kickShortOf = (id: string, other: Other): number => {
-    const ahead = avatar?.fight.footOf(id)?.point[2]
-    if (!avatar || ahead === undefined) return Infinity
+    if (!avatar) return Infinity
     const from = playerPlace()
     // (one getting up is drawn a step or more from the place it stood in)
     const at = other.npc?.down ? drawnPlaceOf(other) : other.place
     if (Math.abs(yawDelta(avatar.root.rotation.y, bearingTo(from, at))) > HIT_ANGLE) return Infinity
-    return Math.max(0, Math.hypot(at.x - from.x, at.z - from.z) - chestDepthOf(other) - ahead)
+    const kind = pure.kickOfClip(id)?.kind
+    return avatar.limbShortOf(id, at, chestDepthOf(other), kind === 'round' || kind === 'sweep')
   }
   /** The way the player's body faces a blow at `other`: its own, or turned to it when it is to a side. */
   const frontOn = (me: MannequinAvatar, other: Other): number => {

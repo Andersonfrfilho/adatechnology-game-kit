@@ -389,6 +389,9 @@ export type MannequinAvatar = {
    * it lacks before the step (`left`), metres; Infinity with its clip not there.
    */
   kickReachTo(id: string, target: ArrayLike<number>, room: number): { readonly short: number; readonly left: number }
+  /** How far the foot (or the palms) of strike `id`, thrown as its clip, lands from the skin `depth` metres in front of (`at.x`, `at.z`), along the way there: what the step of the blow walks, metres (0: it gets there); Infinity with no such limb.
+   * `swung`: a foot that comes round (the roundhouse, the sweep) crosses the way at its whole length from the body, wherever to a side its clip has it at the contact. */
+  limbShortOf(id: string, at: { readonly x: number; readonly z: number }, depth: number, swung?: boolean): number
   /** How deep the body is down for a punch now, 0 to 1. */
   readonly stooped: number
   dispose(): void
@@ -849,9 +852,18 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return
     }
     const at = faceSource?.(id)
-    // the palms, or a foot with no place of its own to go to: to the skin in front of the body's place
-    const limb = at ? (fight.fistOf(id)?.knuckle ?? fight.footOf(id)?.point) : null
-    if (at && limb) lack.left = Math.max(0, wayTo(x, z, at.x, at.z) - at.depth - (limb[0]! * c + limb[2]! * s) * lack.way[0] - (limb[2]! * c - limb[0]! * s) * lack.way[1])
+    const left = at ? limbShortOf(id, at, at.depth) : Infinity
+    if (left < Infinity) lack.left = left
+  }
+  /** The palms, or a foot with no place of its own to go to: to the skin in front of the body's place, the way there in `lack.way` (`MannequinAvatar.limbShortOf`). */
+  const limbShortOf = (id: string, at: { readonly x: number; readonly z: number }, depth: number, swung = false): number => {
+    const limb = fight.fistOf(id)?.knuckle ?? fight.footOf(id)?.point
+    if (!limb) return Infinity
+    const { x, z } = mannequin.root.position
+    const yaw = mannequin.root.rotation.y + (stoop?.turnLeft ?? 0)
+    const c = Math.cos(yaw), s = Math.sin(yaw)
+    const far = wayTo(x, z, at.x, at.z) - depth
+    return Math.max(0, far - (swung ? Math.hypot(limb[0]!, limb[2]!) : (limb[0]! * c + limb[2]! * s) * lack.way[0] + (limb[2]! * c - limb[0]! * s) * lack.way[1]))
   }
   const FROM = new Float64Array(3)
   const STOOPED = new Float64Array(3)
@@ -1423,6 +1435,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     kickReachTo(id, target, room) {
       const foot = fight.footOf(id)
+    limbShortOf,
       const contactPose = fight.contactPoseOf(id)
       if (!foot || !contactPose) return { short: Infinity, left: 0 }
       aimPoint.set(target)
