@@ -39,6 +39,8 @@ dentro do cabo, cão que não mexia, ferrolho que não abria, boca do cano tapad
 | Dedo dentro da arma, nas duas pegadas e nas duas vistas | `handgun-fingers-clear.test.ts` |
 | Palma longe do cabo, polegar no ar ou do lado errado | `handgun-palm-on-grip.test.ts`, `handgun-thumbs.test.ts` |
 | Alavanca, cão ou ferrolho que a mão não alcança | `handgun-levers.test.ts`, `handgun-hammer.test.ts`, `handgun-slide.test.ts` |
+| Trava que entra quando a real não entra, ferrolho que abre com a trava que o prende, marca vermelha à vista com a arma travada | `handgun-safety-rules.test.ts` |
+| Mão fora da arma na guarda alta ou baixa, parado, andando ou correndo | `handgun-guard.test.ts` |
 | Coldre que não cobre a arma ou deixa acessório atravessar | `holster-with-accessories.test.ts`, `holstered.test.ts` |
 | Acessório sem lugar, sem fonte ou sem animação | `handgun-accessories.test.ts` (nos dois pacotes) |
 | Silhueta longe da referência, faces coincidentes, desenho caro | `handgun-silhouette.test.ts`, `z-fighting.test.ts`, `shapes-bench --cost-check` |

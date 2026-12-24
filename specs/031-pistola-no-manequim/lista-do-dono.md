@@ -109,4 +109,4 @@ Carregamento até tudo pronto; sangue e reação no chão; arma vazia só recarr
 - [x] L1 Andar e correr com a pistola na guarda alta ou na guarda baixa, à escolha, com animação nas duas câmeras (uma mão, duas mãos, par, escudo) — O escolhe; correndo vai sozinha para a baixa com uma mão
   - Dono, 24/12: estilo Resident Evil. Ao correr, a pistola vai sozinha para a guarda (baixa ou alta), uma mão na arma e o outro braço balançando; ao parar, volta. Andando, guarda nas duas mãos.
 - [x] F7 Dependências circulares e runtime→testing novas (13) corrigidas — restam só os 3 da base
-- [ ] L2 Conferir as travas de todas as pistolas (dono, 24/12): lado, sentido, dedo, som, tecla B, print
+- [x] L2 Conferir as travas de todas as pistolas (dono, 24/12): lado, sentido, dedo, som, tecla B, print — 1911 e CZ 75 só travam com o cão puxado; ponto vermelho da Beretta e da Five-seveN some travado; fontes lidas
