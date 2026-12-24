@@ -171,7 +171,7 @@ const angleOf = (skeleton: Skeleton, name: string): { readonly slot: number; rea
 }
 
 /** The legs under a pelvis that moved: each ankle back to where it was by the hip and the knee, the sole kept level by the ankle. */
-const createPlant = (skeleton: Skeleton) => {
+export const createPlant = (skeleton: Skeleton) => {
   const posed = createPosedSkeleton(skeleton)
   const legs = (['L', 'R'] as const).map((side) => ({
     under: jointsUnder(skeleton, [skeleton.index.get(`hip${side}`)!]),
@@ -298,6 +298,8 @@ export type PoseCarry = {
   begin(): void
   /** The pose of this frame (in place), `dt` seconds after the last. */
   lay(pose: Float64Array, dt: number): void
+  /** Forgets the pose it had: what comes next shows as it is. */
+  reset(): void
 }
 export const createPoseCarry = (skeleton: Skeleton, seconds = BLOW_CARRY): PoseCarry => {
   const last = new Float64Array(skeleton.poseSize)
@@ -307,6 +309,10 @@ export const createPoseCarry = (skeleton: Skeleton, seconds = BLOW_CARRY): PoseC
   return {
     begin() {
       begun = true
+    },
+    reset() {
+      begun = false
+      t = seconds
     },
     lay(pose, dt) {
       if (begun) {

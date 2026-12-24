@@ -357,6 +357,41 @@ const mirar = async (regiao, camera) => {
   }
   return Math.round(miss * 1000) / 1000
 }
+/**
+ * The same at a body on the floor, in both views, quick (it lies there `FALL_LIE` = 1.2 s): the player faces the region and looks down until the line the punch reads (`aimLookOf`: in the first person the look;
+ * in the third, from the eye to where the crosshair comes down, brought to the player's front) passes through it. Answers how far from the region it passes (metres).
+ * @param {Regiao} regiao @param {'1a' | '3a'} camera
+ */
+const mirarNoChao = async (regiao, camera) => {
+  await passo()
+  let miss = Infinity
+  for (let turn = 0; turn < 12; turn++) {
+    const now = await run(([region, third]) => {
+      const w = /** @type {any} */ (window)
+      const p = w.__aceite.pointOf(region)
+      const eye = w.__testRoom.camera.position.toArray()
+      const view = w.__testRoom.camera.rotation.clone().reorder('YXZ')
+      const far = Math.hypot(p[0] - eye[0], p[2] - eye[2]) || 1
+      let seen = view.x
+      if (third) {
+        const m = w.__aceite.cameraNow()
+        const from = [m[12], m[13], m[14]], along = [-m[8], -m[9], -m[10]]
+        // 200 m, as `ModuleHost.aimTarget` goes where the ray meets nothing
+        const reach = w.__testRoom.world.raycast(from, along, 200)?.distance ?? 200
+        const at = from.map((value, k) => value + along[k] * reach)
+        const ahead = -(at[0] - eye[0]) * Math.sin(view.y) - (at[2] - eye[2]) * Math.cos(view.y)
+        if (ahead >= 0.2) seen = Math.atan2(at[1] - eye[1], ahead)
+      }
+      const yaw = Math.atan2(eye[0] - p[0], eye[2] - p[2]) - view.y
+      return { yaw: Math.atan2(Math.sin(yaw), Math.cos(yaw)), pitch: Math.atan2(p[1] - eye[1], far) - seen, at: view.x, off: Math.hypot(far, p[1] - eye[1]) }
+    }, [regiao, camera === '3a'])
+    miss = Math.hypot(now.yaw, now.pitch) * now.off
+    if (miss < 0.02) break
+    await virar(now.yaw, Math.max(VISTA[0] - now.at, Math.min(VISTA[1] - now.at, now.pitch)))
+    await idle(1)
+  }
+  return Math.round(miss * 1000) / 1000
+}
 /** The body quiet again: what the last case did to it is over. @param {number} distance @param {Regiao} regiao */
 const sossegar = async (distance, regiao) => {
   let quiet = 0
@@ -411,25 +446,21 @@ const jogar = async (c) => {
       await run(() => /** @type {any} */ (window).__mannequin.play.setKickRoll(() => 0.99))
       await tab.keyboard.press('KeyJ')
       let down = null
-      for (let k = 0; k < 40 && down !== 'lie'; k++) {
-        await idle(6)
+      // frame by frame: every one it has lain is one less to aim and punch in
+      for (let k = 0; k < 240 && down !== 'lie'; k++) {
+        await idle(1)
         down = await run((who) => /** @type {any} */ (window).__mannequin.play.npcOf(who)?.kick.down, atual)
       }
       if (down === 'lie') break
     }
-    await run(([who, d]) => {
+    await run(([region, d]) => {
       const w = /** @type {any} */ (window)
       const p = w.__aceite.pointOf('peito')
       const me = w.__testRoom.playerPosition
       const l = Math.hypot(me[0] - p[0], me[2] - p[2]) || 1
-      w.__testRoom.look([p[0] + ((me[0] - p[0]) / l) * d, w.__mannequin.play.avatar.eye().y, p[2] + ((me[2] - p[2]) / l) * d], p)
-      return who
-    }, [atual, c.distancia])
-    await idle(3)
-    await mirar(c.regiao, c.camera)
-    // the neck and the eye settle after the mouse stops: aimed again at rest
-    await idle(10)
-    mira = await mirar(c.regiao, c.camera)
+      w.__testRoom.look([p[0] + ((me[0] - p[0]) / l) * d, w.__mannequin.play.avatar.eye().y, p[2] + ((me[2] - p[2]) / l) * d], w.__aceite.pointOf(region))
+    }, [c.regiao, c.distancia])
+    mira = await mirarNoChao(c.regiao, c.camera)
   } else {
     await stand(c.distancia, c.regiao)
     await idle(3)
@@ -444,6 +475,9 @@ const jogar = async (c) => {
   }
   const antes = await run(() => ({ corpoDesenhado: /** @type {any} */ (window).__mannequin.play.avatar.root.visible, inclinacao: Math.round((/** @type {any} */ (window).__testRoom.camera.rotation.clone().reorder('YXZ').x * 180) / Math.PI), troncoNaTela: /** @type {any} */ (window).__aceite.ownTrunk(), distancia: /** @type {any} */ (window).__aceite.distance(), linha: /** @type {any} */ (window).__aceite.aims(), mostrador: /** @type {HTMLElement | null} */ (document.querySelector('[data-testid="mannequin-aim"]'))?.dataset.region ?? null }))
   await run(() => /** @type {any} */ (window).__aceite.start())
+  /** Whether the body still lies there: it does for `FALL_LIE` only, and on a loaded machine the aim may take longer than that. */
+  const deitado = () => run((who) => /** @type {any} */ (window).__mannequin.play.npcOf(who)?.kick.down === 'lie', atual)
+  let caido = c.situacao !== 'chao' || (await deitado())
   const lado = /** @type {'L' | 'R'} */ (c.golpe === 'soco2' || c.golpe === 'soco4' ? 'R' : 'L')
   let tocou = false
   /** @type {number | null} */
@@ -481,6 +515,7 @@ const jogar = async (c) => {
   } else {
     await bater(c.golpe)
     tocou = await step(90, true)
+    if (c.situacao === 'chao') caido = caido && (await deitado())
     marcaNoContato = await run(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-testid="mannequin-aim"]'))?.dataset.region ?? null)
     await andou(saiu)
     await tronco()
@@ -490,7 +525,7 @@ const jogar = async (c) => {
   }
   await step(35)
   const lido = await run(() => /** @type {any} */ (window).__aceite.finish())
-  return { caso: nome, ...c, sossegado, miraPassaA: mira, ...antes, troncoNoContato, tocou, passos, marcaNoContato, ...lido }
+  return { caso: nome, ...c, sossegado, miraPassaA: mira, ...antes, troncoNoContato, tocou, caido, passos, marcaNoContato, ...lido }
 }
 
 /** The verdict of a case, criterion by criterion: null where it does not apply. @param {any} r */
@@ -604,10 +639,12 @@ try {
     if (!browser.isConnected()) throw new Error('aceite-golpes: the browser died')
     const from = Date.now()
     try {
-      const r = await jogar(c)
+      let r = await jogar(c)
+      // the body got up before the punch: that was not a punch at somebody on the floor, so it is played again
+      for (let again = 0; again < 2 && !r.caido; again++) r = await jogar(c)
       const veredito = julgar(r)
       const falhas = Object.entries(veredito).filter(([, value]) => value && !value.ok).map(([key]) => key)
-      const estado = !c.ligado ? 'AINDA NAO LIGADO' : (r.camera === '1a' && r.miraPassaA > MIRA_MAX) || !r.corpoDesenhado || (r.situacao !== 'vazio' && !MARCADAS[/** @type {Regiao} */ (r.regiao)].includes(r.mostrador)) ? 'NAO VALE (roteiro)' : falhas.length === 0 ? 'PASSOU' : 'FALHOU'
+      const estado = !c.ligado ? 'AINDA NAO LIGADO' : (r.camera === '1a' && r.miraPassaA > MIRA_MAX) || !r.corpoDesenhado || !r.caido || (r.situacao !== 'vazio' && !MARCADAS[/** @type {Regiao} */ (r.regiao)].includes(r.mostrador)) ? 'NAO VALE (roteiro)' : falhas.length === 0 ? 'PASSOU' : 'FALHOU'
       resultados.push({ ...r, estado, falhas, veredito })
       console.log(`aceite-golpes: ${estado} ${r.caso} ${falhas.join(',')} (${((Date.now() - from) / 1000).toFixed(0)} s)`)
     } catch (error) {
@@ -657,9 +694,11 @@ const arquivo = join(here, 'aceite-divida.json')
 /** @type {import('./aceite-divida.mjs').Divida} */
 const divida = JSON.parse(readFileSync(arquivo, 'utf8'))
 const conta = conferir(resultados, divida, process.env.ACEITE !== 'completa' && !process.env.ACEITE_CASO && lotes === 1)
+// a JavaScript error on the page fails the run; a file the page asks for and does not have (sound, manifest: always on this room page) does not
+for (const erro of errors.filter((e) => !e.startsWith('Failed to load resource')).slice(0, 3)) conta.reprova.push(`erro na pagina: ${erro}`)
+if (resultados.length < casos.length || casos.length === 0) conta.reprova.push(`${resultados.length} de ${casos.length} casos jogados`)
 for (const linha of conta.divida) console.log(`aceite-golpes: divida: ${linha}`)
 for (const linha of conta.desce) console.log(`aceite-golpes: pode descer (ACEITE_DIVIDA=descer): ${linha}`)
 for (const linha of conta.reprova) console.log(`aceite-golpes: REPROVA: ${linha}`)
 if (process.env.ACEITE_DIVIDA === 'descer') writeFileSync(arquivo, `${JSON.stringify(descer(resultados, divida), null, 2)}\n`)
-if (resultados.length < casos.length || casos.length === 0) conta.reprova.push(`${resultados.length} de ${casos.length} casos jogados`)
 process.exit(CONFERE && conta.reprova.length > 0 ? 1 : 0)

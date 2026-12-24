@@ -67,7 +67,7 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   Lane `build`, `keep-waiting`; the same bytes as on the main thread (`tests/skeleton-worker-kinds.test.ts`, `checkTaskKind`).
 - `skeleton.jointReachKind` (`characters.joint-reach`, lane `build`, `keep-waiting`, same entries) reads how far a body's joints go from its axis over every animation (`jointReachOf`, 2 to 3 s a body); `provisionalReachOf(skeleton)` covers it by stature, without reading any animation, until the answer comes (the mannequin area's row spacing).
 - What any blow does to the body it touches (`skeleton/blow-reaction.ts`): `skeleton.blowReactionOf({ region, force, away, push, guard, mass })` turns it into the push of the head, the trunk, the guard's arm
-  and the weight (numbers in `BLOW_REACTION_RULES`); `skeleton.createBlowReactionLayer(skeleton)` lays the blows playing over any pose, the feet planted, and `skeleton.createPoseCarry(skeleton)` keeps the
+  and the weight (numbers in `BLOW_REACTION_RULES`); `skeleton.createBlowReactionLayer(skeleton)` lays the blows playing over any pose, the feet planted, `skeleton.createHeadRoom(skeleton)` moves the hips back (feet planted, numbers in `HEAD_ROOM`) so a folding head does not go into the head or the camera of who struck it, and `skeleton.createPoseCarry(skeleton)` keeps the
   body from jumping when a blow changes what it plays.
 - Blows to the body (`skeleton/body-blows.ts`): `skeleton.guardLevelOf(pitchDeg)` and `skeleton.blowHeightOf(pitchDeg)` (looking down past `LOW_LOOK` degrees, the guard and the
   punches go low); `skeleton.guardCoversBlow(level, height)` (the high guard covers the face, the low one the trunk); `skeleton.blowHeightFor(read)` (a high guard that stopped
@@ -128,6 +128,11 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `groundKickRegionOf(eye, look, points)` the one under the look, `groundKickAimOf(kind, region, top, way)` where the foot goes (the stomp on the top, the low kick on the near side: it stops
   on the body, never in it), and `layGroundKickReaction(skeleton, pose, region, side, groundKickReactionWeightOf(t))` the body curling up (the ribs) or turning its head away (the head).
   Tests: `tests/ground-kick.test.ts`.
+- Punches at a body on the floor (`skeleton/ground-punch.ts`, owner 2026-12-23: "o soco vai sempre na virilha"): `createGroundPunchAim()` lists the regions a fist finds bare as the body lies (not
+  under an arm, another part or the floor), the nearest to the aim first; a look that passes over the body comes down in front of the feet. The host throws at the first one the fist gets to.
+  What the body shows of it is `layGroundKickReaction` too, by `GroundBlowRegion`: the head and the ribs as under a kick, the hips turned under a chest that stays, the arm or the leg hit drawn in.
+  `createStrikeTouch()` (`skeleton/strike-touch.ts`) says which part of a body the closed fist (`fistPointsOf`) is on: a blow stopped short of its point, on a hand or a forearm, still counts.
+  Tests: `tests/ground-punch.test.ts`.
 - The step a body takes with a blow so that it lands (`skeleton/strike-step.ts`; owner, 2026-12-22: with somebody in reach a blow always lands). It knows no fist, kick, weapon or room: the reach comes in
   as a number. `strikeStepOf(from, reach, target)` is how far the shoulder or the hip still has to go; `createStrikeStep` shares that out up to the contact, read again every frame, never past `STRIKE_STEP.max`
   (0.6 m); `createStepFeet` keeps each foot where it stands until it steps, one at a time, and lowers the pelvis for the open legs. The caller moves the body by its own rules and tells what stopped it.
