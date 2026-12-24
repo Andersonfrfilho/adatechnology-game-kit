@@ -599,13 +599,16 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
         const pass = arm.waited >= WAIT
         let least = sunkOf(arm)
         if (least > RESTING) {
+          // no way round goes deeper in the body's own trunk and head than the arm as it is asked
+          goTo(1)
+          const ownHand = Math.max(OWN_TOUCH, inOwnBody(arm, PALM_FROM, POINTS)), ownElbow = Math.max(OWN_TOUCH, inOwnBody(arm, ELBOW_POINT, PALM_FROM))
           // through a head or a trunk: straight on in the body's frame (its trunk's own turn carries the arm), back toward the folded arm, or where the hand was, the one that goes in least
           let best = 0
           for (let by = 1; by <= WAYS && least > RESTING; by++) {
             if (pass && by === WAYS) break
             goBy(arm, last, pose, stand, by, low, most)
             const sunk = strideOf(arm, last) <= most ? sunkOf(arm) : Infinity
-            if (sunk < least) {
+            if (sunk < least && inOwnBody(arm, PALM_FROM, POINTS) <= ownHand && inOwnBody(arm, ELBOW_POINT, PALM_FROM) <= ownElbow) {
               least = sunk
               best = by
             }
