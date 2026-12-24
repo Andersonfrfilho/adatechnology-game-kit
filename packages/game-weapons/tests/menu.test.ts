@@ -61,7 +61,7 @@ describe('a weapon switched off (offMenu)', () => {
   const listed = (options = {}): string[] => weaponMenu(arsenal, options).flatMap((group) => group.sections.flatMap((section) => section.weapons.map(({ id }) => id)))
 
   it('is in no menu and stands for no generic gun, and still exists', () => {
-    expect(off.sort()).toEqual(['taurus_82', 'taurus_g2c', 'taurus_pt100', 'taurus_smt9', 'taurus_th380', 'taurus_ts9'])
+    expect(off.sort()).toEqual(['taurus_82', 'taurus_g2c', 'taurus_pt100', 'taurus_smt9', 'taurus_t4', 'taurus_t4_civil', 'taurus_th380', 'taurus_ts9'])
     expect(listed().filter((id) => off.includes(id))).toEqual([])
     expect([...genericWeapons(arsenal).values()].filter((id) => id && off.includes(id))).toEqual([])
   })

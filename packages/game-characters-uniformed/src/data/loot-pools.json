@@ -201,11 +201,11 @@
       "chance": 0.5
     },
     {
-      "itemId": "taurus_t4",
+      "itemId": "colt_m4a1",
       "kind": "weapon",
       "name": {
-        "en": "Taurus T4 5.56",
-        "pt-BR": "Taurus T4 5,56"
+        "en": "Colt M4A1 5.56",
+        "pt-BR": "Colt M4A1 5,56"
       },
       "category": "weapon",
       "rarity": "incomum",

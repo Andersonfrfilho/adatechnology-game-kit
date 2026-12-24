@@ -3054,6 +3054,7 @@
   },
   {
     "id": "taurus_t4",
+    "offMenu": true,
     "name": "Taurus T4",
     "maker": "Taurus",
     "category": "rifle",
@@ -6134,6 +6135,7 @@
   },
   {
     "id": "taurus_t4_civil",
+    "offMenu": true,
     "name": "Taurus T4 (civil)",
     "maker": "Taurus",
     "category": "rifle",
