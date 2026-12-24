@@ -777,7 +777,7 @@ const SEAT_HAND_ON_THIGH_R = { 'shoulderR.flexion': 18, 'shoulderR.abduction': -
 /** The right foot down flat ahead, the weight over it and the left ball where that foot was, the right hand on the right thigh, the left hand off the floor (it pushed the body over the feet) and forward. */
 const SEAT_LUNGE_SPEC: Spec = {
   angles: {
-    'pelvis.flexion': 40, 'hipL.flexion': 75, 'kneeL.flexion': 120, 'ankleL.dorsiflexion': -15, 'toesL.extension': 60, 'pelvis.lateralFlexion': -5, 'hipR.flexion': 100, 'kneeR.flexion': 85, 'lumbar.flexion': 15, 'thoracic.flexion': 8,
+    'pelvis.flexion': 40, 'hipL.flexion': 75, 'kneeL.flexion': 120, 'ankleL.dorsiflexion': -15, 'toesL.extension': 40, 'hipR.flexion': 100, 'kneeR.flexion': 85, 'lumbar.flexion': 15, 'thoracic.flexion': 8,
     'shoulderL.flexion': 30, 'shoulderL.abduction': 10, 'elbowL.flexion': 30, ...SEAT_HAND_ON_THIGH_R,
   },
   free: ['pelvis.flexion', 'lumbar.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'toesL.extension', 'hipR.flexion', 'kneeR.flexion', 'ankleR.dorsiflexion', 'root.x', 'root.z'],
@@ -858,7 +858,6 @@ const PRONE_KNEE: readonly Spec[] = [
   },
 ]
 
-/** The postures, each a function of the body (none needs more than the measures today; the strategies of the clips do). */
 /** The arm that works no gun held out to the side while the front leg goes by under it: hanging, its hand went through the thigh (measured 2026-12-23, 5 cm). */
 const ARM_OUT_L = { 'shoulderL.flexion': 30, 'shoulderL.abduction': 50, 'elbowL.flexion': 35 } as const
 /** On one knee and its toes, the front foot just taken off the floor. */
@@ -882,6 +881,7 @@ const AIM_SWING: readonly GroundKeySpec[] = [
 
 const armOut = (specs: readonly Spec[]): readonly Spec[] => specs.map((spec) => ({ ...spec, angles: { ...spec.angles, ...ARM_OUT_L } }))
 
+/** The postures, each a function of the body (none needs more than the measures today; the strategies of the clips do). */
 export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures) => readonly Spec[]>> = {
   stand: () => [{ angles: {}, touch: FEET_FLAT, free: ['root.x', 'root.z'] }],
   // on the left foot, the right foot lifted behind (the knee bent): the step that takes the right leg back to kneel, and brings it forward to stand

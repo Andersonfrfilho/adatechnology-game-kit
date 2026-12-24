@@ -110,7 +110,7 @@ describe('bench of the weapons module', () => {
     expect(bench?.controls().map((control) => control.id)).toEqual([
       'condition', 'ammo_quality', 'sound_distance', 'sound_indoors', 'fuse_length',
       'fit_muzzle', 'fit_rail_top', 'fit_rail_left', 'fit_rail_right', 'fit_rail_bottom', 'fit_underbarrel', 'fit_magazine', 'fit_feed', 'fit_sling', 'fit_barrel',
-      'supported_stance', 'toggle_light', 'toggle_laser', 'toggle_stock', 'switch_underbarrel',
+      'supported_stance', 'toggle_light', 'toggle_laser', 'toggle_dot', 'toggle_stock', 'switch_underbarrel',
       'showcase_weapon', 'showcase_spin', 'showcase_look',
     ])
     expect(bench?.layers().map((layer) => layer.id)).toEqual(['muzzle_flash', 'casings', 'magazines', 'attachments', 'beams'])

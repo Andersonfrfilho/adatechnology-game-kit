@@ -58,8 +58,9 @@ describe('the magazine change with a tool in each hand', () => {
     expect(room.useOff()).toBe('reloading')
     for (let i = 0; i < 60 * 8; i++) room.update(1 / 60)
     expect(stows().map((event) => `${event.on ? 'stow' : 'draw'} ${event.hand ?? 'R'}`)).toEqual(['stow L', 'draw L', 'stow R', 'draw R'])
-    expect(room.tool.ammo).toBe(room.tool.capacity)
-    expect(room.offTool!.ammo).toBe(room.offTool!.capacity)
+    // a full magazine and the round that stayed in the chamber
+    expect(room.tool.ammo).toBe(room.tool.capacity + 1)
+    expect(room.offTool!.ammo).toBe(room.offTool!.capacity + 1)
     expect(room.use()).toBe('ok')
     room.dispose()
   })

@@ -111,14 +111,16 @@ describe('a weapon in each hand', () => {
       const right = room.tool
       const left = room.offTool!
       const full = right.capacity
+      // taken again in the second view, the left gun has the rounds it was put away with
+      const kept = left.ammo
       expect(fireWhenReady(() => room.use(), room)).toBe('ok')
       const rightStart = tracerStart(room.scene)!
       expect(right.ammo).toBeLessThan(full)
-      expect(left.ammo).toBe(left.capacity)
+      expect(left.ammo).toBe(kept)
       run(room, 0.5)
       expect(fireWhenReady(() => room.useOff(), room)).toBe('ok')
       const leftStart = tracerStart(room.scene)!
-      expect(left.ammo).toBeLessThan(left.capacity)
+      expect(left.ammo).toBeLessThan(kept)
       expect(sideOf(room, rightStart), view).toBeGreaterThan(0.05)
       expect(sideOf(room, leftStart), view).toBeLessThan(-0.05)
       const shots = room.log.entries({ type: 'shoot' })
@@ -163,8 +165,9 @@ describe('a weapon in each hand', () => {
     run(room, 1.2)
     expect(room.offTool!.reloading).toBe(true)
     run(room, 6)
-    expect(room.tool.ammo).toBe(room.tool.capacity)
-    expect(room.offTool!.ammo).toBe(room.offTool!.capacity)
+    // a full magazine and the round that stayed in the chamber
+    expect(room.tool.ammo).toBe(room.tool.capacity + 1)
+    expect(room.offTool!.ammo).toBe(room.offTool!.capacity + 1)
     room.dispose()
   })
 
@@ -220,8 +223,9 @@ describe('a weapon in each hand', () => {
     expect(boxOf(rightGun!).distanceToPoint(at(targets?.R))).toBeLessThan(PALM_ON_GRIP)
     expect(boxOf(leftGun!).distanceToPoint(at(targets?.L))).toBeLessThan(PALM_ON_GRIP)
     expect(Math.abs(boxOf(leftGun!).getCenter(new THREE.Vector3()).y - leftRestY)).toBeLessThan(0.02)
-    expect(room.tool.ammo).toBe(room.tool.capacity)
-    expect(room.offTool!.ammo).toBe(room.offTool!.capacity)
+    // a full magazine and the round that stayed in the chamber
+    expect(room.tool.ammo).toBe(room.tool.capacity + 1)
+    expect(room.offTool!.ammo).toBe(room.offTool!.capacity + 1)
     room.dispose()
   })
 

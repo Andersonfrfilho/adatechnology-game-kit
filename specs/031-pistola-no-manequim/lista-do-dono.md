@@ -14,7 +14,7 @@ Marcar [x] só com medida E print olhado.
 - [x] A9 Pegada por baixo: mão aberta; fechar os dedos em volta, como nas fotos de referência
 - [x] A10 Acessórios difíceis de achar no painel
 - [x] A11 22 fps na tela cheia do dono (piso 30): o catálogo da direita criava 251 camadas do navegador; agora 16. Atirando em 2560×1553 na placa integrada: 2 → 49 fps; pior cena 32 (3ª pessoa andando)
-- [ ] A14 Engasgo isolado de 374 ms andando em 3ª pessoa (visto uma vez na medição do A11)
+- [x] A14 Engasgo isolado de 374 ms andando em 3ª pessoa (pior quadro andando: 536 → 26 ms)
 - [x] A12 Pergunta: o que é o X vermelho (respondida)
 - [x] A13 Boca do cano tapada na Desert Eagle (e em outras 23 de 26 armas curtas): furo de verdade, no diâmetro do calibre; silenciador de pistola também
 
@@ -91,7 +91,7 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] E4 Menu conferido
 
 ## F. Fechamento
-- [ ] F1 Desempenho: tiro, troca de arma, duas armas, acessórios, escudo, sangue
+- [x] F1 Desempenho: tiro, troca de arma, duas armas, acessórios, escudo, sangue (resta 1 quadro de 60–110 ms ao vestir o par ou o escudo)
 - [ ] F2 Todas as suítes comparadas com a base; lint; z-fighting; custo de desenho
 - [ ] F3 README, changeset, limpeza (.omc/base, .omc/bt, .omc/pose)
 - [x] F4 room.ts diminuiu (5449 na main, 5445 aqui)

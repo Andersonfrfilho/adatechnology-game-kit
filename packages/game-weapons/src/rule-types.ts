@@ -117,7 +117,7 @@ export interface WeaponRules {
      */
     readonly ironSightZoom: Readonly<Record<string, number>>
   }
-  /** Pulling the trigger of an empty weapon starts its reload by itself. False: it only clicks, and stays empty (a pistol with its slide open) until the player reloads it. */
+  /** Pulling the trigger of an empty weapon starts its reload by itself. False: it only clicks, and stays empty (a pistol with its slide open) until the player reloads it. What is thrown is not reloaded: the next ones always come to the hand. */
   readonly reloadOnEmpty: boolean
   /**
    * A weapon in each hand: which weapons a body can hold one of in each hand (by `categories`, plus the ids in `weapons`, less the ids in `exclude`), and how much worse each one shoots

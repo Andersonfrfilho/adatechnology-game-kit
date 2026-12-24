@@ -2731,7 +2731,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const res = state.trigger([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], dt, held, 'player')
     flushEvents(id, state, res.recoil, hand)
     if (res.status === 'empty') {
-      if (arsenal.rules.reloadOnEmpty && !state.reloading && state.reserve > 0) {
+      if ((arsenal.rules.reloadOnEmpty || state.def.action.kind === 'throwable') && !state.reloading && state.reserve > 0) {
         if (offTool) dualReload.start([hand, hand === 'R' ? 'L' : 'R'])
         else startReload(hand)
       }
