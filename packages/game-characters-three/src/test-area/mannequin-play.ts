@@ -453,6 +453,8 @@ const ROOM_TO_RISE = 0.8
 /** Who swept a body steps aside of where it comes down, this fast (metres per second: a quick step), until its middle is this far from the line of that body (metres: half a trunk and half a stance). */
 const ROOM_TO_FALL = 1.6
 const FALL_ROOM = 0.42
+/** And the body that still comes down on its legs is turned aside by them this fast at the most (metres per second). */
+const FALL_ASIDE = 5
 /** Moved in a frame by more than this over the room it gives (metres), the player goes on its own. */
 const WALKED = 0.004
 /** A body standing about looks at the player within this distance (metres): the head first, the body when the head cannot follow (`mannequin-npc.ts`). */
@@ -1802,6 +1804,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     let stood: { readonly x: number; readonly z: number } | null = null
     let aside: WayAside | null = null
     const clear: StrikeAim['clear'] = (pose, stand, stands, over) => {
+      const falling = lock.body.npc?.down
+      if (!ground && falling) {
+        aside ??= wayAsideOf(lock.body, falling)
+        felling = lock
+      }
       if (over === null) return lock.clear(pose, stand, stands)
       if (stood && Math.hypot(stands.x - stood.x - roomGiven.x, stands.z - stood.z - roomGiven.z) > WALKED) giving = false
       stood = { x: stands.x, z: stands.z }
@@ -1810,7 +1817,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const phase = down?.phase
       if (!down || (phase !== 'fall' && phase !== 'lie')) return false
       const before = [pose[0]!, pose[2]!] as const
-      aside ??= ground ? null : wayAsideOf(lock.body, down)
       const cleared = lock.clear(pose, stand, stands, over, phase === 'lie' ? aside : null)
       fallenOn = { aside }
       if (phase === 'lie' && pose[0] === before[0] && pose[2] === before[1] && roomGivenLeft() < 1e-3) giving = false
@@ -2026,6 +2032,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       lay()
       if (kicked) pure.ground.shiftBody(volume, other.posed, x - position[pelvis]!, z - position[pelvis + 2]!)
     }
+    // lying it is left where it lies: the player gets off it
+    if (down.phase === 'fall') fallAside(other, dt)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
     other.mannequin.apply(other.posed, inhaleAt(clock + other.breath), 0, 0, dt)
@@ -2085,6 +2093,19 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const to = playerPlace()
     roomGiven.x += to.x - from.x
     roomGiven.z += to.z - from.z
+  }
+  /** The kick whose body may be coming down on the player's legs as they are drawn this frame. */
+  let felling: KickLock<Other> | null = null
+  const FALLEN_OFF = new Float64Array(2)
+  /** `other`, posed on its way down, turned aside by the legs of who felled it where the player did not get out of its way in time: it lies there from then on. */
+  const fallAside = (other: Other, dt: number): void => {
+    if (felling?.body !== other) return
+    const lock = felling
+    felling = null
+    if (!lock.fallenOff(FALLEN_OFF)) return
+    const [x, z] = [FALLEN_OFF[0]!, FALLEN_OFF[1]!]
+    const share = Math.min(1, (FALL_ASIDE * dt) / Math.hypot(x, z))
+    other.place = { ...other.place, x: other.place.x + x * share, z: other.place.z + z * share }
   }
   /** How far the player is drawn off its place to be out of who it felled, metres. */
   const roomGivenLeft = (): number => (avatar ? Math.hypot(avatar.pushed.x, avatar.pushed.z) : 0)

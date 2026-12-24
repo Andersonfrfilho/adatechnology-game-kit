@@ -250,7 +250,7 @@ export type AimedStrike = { readonly id: string; readonly hand: 'L' | 'R'; reado
 /** A body out of the way of who falls by it goes this fast at the most (metres a second), and is back in its place in about this long (seconds). */
 const PUSHED_SPEED = 5
 /** The blow over, the legs give room to who comes down on them this fast at the most (metres a second): a step aside, not a snap. */
-const ROOM_SPEED = 2
+const ROOM_SPEED = 3
 const PUSHED_BACK = 0.12
 /**
  * How much of the way from its clip to the aim a strike's fist is taken `time` seconds into it (`contact` and `end` from its start): rising from the set-up to 1 at the contact, easing back to

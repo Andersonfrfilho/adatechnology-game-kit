@@ -143,7 +143,7 @@ export type PlantedKick = {
   lay(pose: Float64Array, stand: boolean | 'airborne', point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame, weight: number, follow?: boolean): number
   /** The middle of the striking part of a body posed as `posed` (the kicker's frame) into `out`, and how far its skin is from there (metres). */
   strikingAt(posed: PosedSkeleton, out: Float64Array): void
-  /** Takes the trunk of `pose` back out of `other` along (`x`, `z`) (unit, the kicker's frame), the whole body with it: with no room behind, the kick is short. `landed`: the leg going back too, from under a body that falls on it, and past the blow (`over`) the leg stood on too; `aside`: as `over`, but never against (`x`, `z`), the way the kicker steps. The feet are the caller's (`createStepFeet`). */
+  /** Takes the trunk of `pose` back out of `other` along (`x`, `z`) (unit, the kicker's frame), the whole body with it: with no room behind, the kick is short. `landed`: the leg going back too, from under a body that falls on it, and past the blow (`over`) the leg stood on too; `aside`: as `over`, but never against (`x`, `z`), or a body between the two legs sends it round in circles. The feet are the caller's (`createStepFeet`). */
   keepTrunkOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame, x: number, z: number, landed?: boolean | 'over' | 'aside'): void
   /** Brings the leg that kicks out of `other` from where `pose` has it, the standing foot kept: a step laid over the kick may have moved it (`lay` keeps it out of its own). */
   stayOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame): void
@@ -181,6 +181,8 @@ const FOOT_RINGS = [0.2, 0.7, 0.94] as const
 const TOE_TIPS = [0, 2, 4] as const
 /** Until the contact the foot may be pressed this much into the skin it lands on, metres: with none the solve holds its edges off and the part that strikes stops short. None on a body on the floor, that the foot is laid on. */
 const FOOT_PRESSED: Readonly<Record<KickKind, number>> = { front: 0.006, side: 0.012, round: 0.006, sweep: 0.006, low: 0, stomp: 0 }
+/** The points of the foot stood on: shares of the way from its ankle to its ball, and past it to the toes. */
+const FOOT_STOOD_AT = [0.5, 1, 1.4] as const
 /** The calf goes down to this share of the shank. */
 const CALF_TO = 0.5
 const SHANK_AT = [0, 0.25, 0.5, 0.75, 1] as const
@@ -252,6 +254,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   guarded.push(
     ...THIGH_AT.map((u) => [hipStood, kneeStood, u, radiusAt(u, thigh)] as const),
     ...SHANK_AT.map((u) => [kneeStood, sAnkle, u, radiusAt(u, shank, u <= CALF_TO ? Math.max : Math.min)] as const),
+    ...FOOT_STOOD_AT.map((u) => [sAnkle, sToes, u, toeRings[2]![0]!.height / 2] as const),
   )
   const pointsOver = guarded.length + footBalls.length
   const REST = AVOID + points
@@ -576,7 +579,6 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
           if (flat > PROBE / 2) {
             wayX = gx / flat
             wayZ = gz / flat
-            // stepping aside, never back over the body: what goes against the way turns along it
             const back = landed === 'aside' ? Math.min(0, wayX * x + wayZ * z) : 0
             if (back < 0) {
               wayX += (ASIDE - back) * x
@@ -710,7 +712,7 @@ const AVOID_WITHIN = 0.2
 const STAND_PASSES = 4
 /** The times the trunk is taken back by what is left of it in the other body. */
 const TRUNK_PASSES = 6
-/** Pushed back against the way it steps aside, the body goes this much along that way for one across it. */
+/** A way out that would go back against the one given goes this much along it for one across it. */
 const ASIDE = 0.5
 /** How far to each side of a point the way out of the other body is read, metres. */
 const PROBE = 0.01

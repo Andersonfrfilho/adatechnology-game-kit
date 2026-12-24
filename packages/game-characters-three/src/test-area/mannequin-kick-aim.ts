@@ -70,10 +70,12 @@ export type KickLock<B extends Standing> = {
   free(pose: Float64Array, stand: boolean | 'airborne', stands: Frame): void
   /**
    * Past the contact, takes the body whose feet were laid on the floor since (`BlowStride.lay`) out of the one that falls by it; false before it. The feet are laid again. `over` (seconds of the frame): the blow has ended,
-   * and the body it felled is still on its way down, or lies there; `aside` (world, unit): the one way out of it, in
-   * place of the shortest.
+   * and the body it felled is still on its way down, or lies there; `aside` (world, unit): the way the
+   * kicker steps off it, never gone against.
    */
   clear(pose: Float64Array, stand: boolean | 'airborne', stands: Frame, over?: number | null, aside?: { readonly x: number; readonly z: number } | null): boolean
+  /** How far the body it felled, posed for this frame, has to go to be off the kicker as it was drawn (world, x and z, into `out`): the legs it comes down on turn it aside. False when it is clear of it. */
+  fallenOff(out: Float64Array): boolean
 }
 
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
@@ -269,12 +271,15 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         else region = regions[tried]!
       }
       let landed = false
-      const keepOut = (pose: Float64Array, stand: boolean | 'airborne', at: Frame, over = false, aside: { readonly x: number; readonly z: number } | null = null): void => {
+      const keepOut = (pose: Float64Array, stand: boolean | 'airborne', at: Frame, over = false): void => {
         const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
-        const dx = aside ? aside.x : at.x - frame.x, dz = aside ? aside.z : at.z - frame.z
+        const dx = at.x - frame.x, dz = at.z - frame.z
         const far = Math.hypot(dx, dz) || 1
-        kick.keepTrunkOut(pose, stand, skin, at, (dx * c - dz * s) / far, (dx * s + dz * c) / far, over ? (aside ? 'aside' : 'over') : landed)
+        kick.keepTrunkOut(pose, stand, skin, at, (dx * c - dz * s) / far, (dx * s + dz * c) / far, over ? 'over' : landed)
       }
+      /** The kicker as it was drawn since the contact: its pose, which the body goes on changing until then, and where it stood. */
+      let drawn: { readonly pose: Float64Array; readonly stand: boolean | 'airborne'; readonly at: Frame } | null = null
+      const drawnPose = pure.createPose(skeleton)
       const made: KickLock<B> = {
         body,
         kind,
@@ -299,8 +304,25 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
             was.set(body.posed.position)
             skin.read(soon)
           }
-          keepOut(pose, stand, at, over !== null, aside)
+          if (aside) {
+            const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
+            kick.keepTrunkOut(pose, stand, skin, at, aside.x * c - aside.z * s, aside.x * s + aside.z * c, 'aside')
+          } else keepOut(pose, stand, at, over !== null)
+          drawn = { pose, stand, at }
           return true
+        },
+        fallenOff(out) {
+          if (!drawn) return false
+          const { pose, stand, at } = drawn
+          readBody()
+          skin.read(seen)
+          drawnPose.set(pose)
+          const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
+          keepOut(drawnPose, stand, at, true)
+          const x = pose[0]! - drawnPose[0]!, z = pose[2]! - drawnPose[2]!
+          out[0] = x * c + z * s
+          out[1] = z * c - x * s
+          return x !== 0 || z !== 0
         },
         lay(pose, stand, at, weight, toContact, dt) {
           readBody()
