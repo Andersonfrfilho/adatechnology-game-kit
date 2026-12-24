@@ -72,6 +72,7 @@ export const createSeizeHold = (THREE: Three, side: 'R' | 'L', gun: { readonly i
       return targets
     },
     dispose() {
+      // eslint-disable-next-line kit/no-bare-remove -- a frame the hand is laid on, nothing drawn is in it
       model.removeFromParent()
     },
   }

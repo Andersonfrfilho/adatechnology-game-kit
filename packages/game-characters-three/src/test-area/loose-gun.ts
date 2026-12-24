@@ -2,7 +2,6 @@ import { isPhysicsServices } from '@adatechnology/game-physics'
 
 import type { THREE_NS, Three } from '../three'
 
-const GRAVITY = 9.81
 /** What a loaded handgun weighs when the host says nothing of it, kg; steel and polymer on concrete. */
 const MASS = 1
 const MATERIAL = { frictionStatic: 0.55, frictionDynamic: 0.45, restitution: 0.12 } as const
@@ -20,7 +19,7 @@ export type LooseGun = {
   dispose(): void
 }
 
-/** A gun out of anyone's hands: a body of the host's physics (its own fall, on a level floor, without any), as big as the gun is. `model` is its own and goes with it. */
+/** A gun out of anyone's hands: a body of the host's physics (without any it is on the floor at once), as big as the gun is. `model` is its own and goes with it. */
 export const createLooseGun = (options: { readonly THREE: Three; readonly model: THREE_NS.Object3D; readonly parent: THREE_NS.Object3D; readonly physics?: unknown; readonly at: THREE_NS.Vector3; readonly turned: THREE_NS.Quaternion; readonly velocity: THREE_NS.Vector3; readonly spin: THREE_NS.Vector3; readonly mass?: number; /** It hit the ground. */ readonly onLanded?: () => void; readonly groundAt: (x: number, z: number) => number }): LooseGun => {
   const { THREE, model, parent, at, turned, groundAt } = options
   const root = new THREE.Group()
@@ -76,23 +75,17 @@ export const createLooseGun = (options: { readonly THREE: Three; readonly model:
         root.quaternion.fromArray(pose, 3)
         return
       }
+      // nothing to fall in: it lies on its side under where it was let go
       if (still) return
-      velocity.y -= GRAVITY * dt
-      falling = -velocity.y
-      root.position.addScaledVector(velocity, dt)
-      const rate = spin.length()
-      if (rate > 0) root.quaternion.premultiply(step.setFromAxisAngle(axis.copy(spin).divideScalar(rate), rate * dt))
-      const floor = groundAt(root.position.x, root.position.z) + LIES_AT
-      if (root.position.y > floor) return
-      root.position.y = floor
       still = true
-      landed(0)
-      // on the side it fell on
+      root.position.y = groundAt(root.position.x, root.position.z) + LIES_AT
       side.set(0, 0, 1).applyQuaternion(root.quaternion)
       root.quaternion.premultiply(step.setFromUnitVectors(side, axis.copy(up).multiplyScalar(side.y < 0 ? -1 : 1)))
+      options.onLanded?.()
     },
     dispose() {
       if (world && body !== null && world.has(body)) world.removeBody(body)
+      // eslint-disable-next-line kit/no-bare-remove -- the model is the gun's own, released by whoever made it (`GunnerGun.dispose`)
       root.removeFromParent()
     },
   }

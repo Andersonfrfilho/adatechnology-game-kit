@@ -16,6 +16,9 @@ import type { AccessoryAction, AccessoryHold, AccessoryHoldAt, AccessoryPlace, G
 import { CYLINDER_SWAP } from './sidearm-cylinder'
 import type { CylinderChange, CylinderHold } from './sidearm-cylinder'
 import { GRAVITY, createFalling } from './falling'
+import type { LooseWorld } from './falling'
+import { magazineCollider } from '../engine-loose'
+import type { LooseCollider } from '../engine-loose'
 import { CYLINDER_CUES, cuesOf, playCues } from './sidearm-sounds'
 import type { OnSidearmSound } from './sidearm-sounds'
 
@@ -73,6 +76,8 @@ const FLANK = {
 } as const
 /** The height a magazine's middle line lies at on the ground, metres. */
 const LYING = 0.014
+/** A double-stack steel magazine with nothing in it, kg. */
+const EMPTY_MAGAZINE_KG = 0.08
 
 export const easedShare = (from: number, to: number, at: number): number => {
   const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
@@ -139,6 +144,7 @@ export interface SidearmActions {
   readonly back: number
   /** `count` rounds have been fired: a revolver's cases come out empty. */
   fired(count: number): void
+  dispose(): void
   /** Moves the placed gun (root space, in place) to where the action has it; `way`: where it is with the arm on its way round the body (`around`). */
   carry(gun: Frame, sockets: Readonly<Record<string, Frame>>, chest: Frame, way?: Frame): void
   /** The support hand's target for the frame, or null while it holds the gun; writes the magazine and the slide. */
@@ -187,7 +193,7 @@ const OPENS = 0.12
 /** How it holds the slide's end to look into the chamber: its palm `at` along the slide, `low` under its top and `off` its flank, the fingers rising by `rise` and turned in over it by `turn`, the back of the hand up by `tip` (radians), the thumb's tip `thumb` along the top. */
 const CHECKS = { at: -0.05, low: 0.015, off: 0.006, rise: 0.25, turn: 0.45, tip: 0.4, thumb: 0.018, /** ... no nearer the end than this. */ thumbLeast: 0.006, /** A port that begins nearer the slide's end than this has the hand held back by the rest, or it is over the round. */ port: 0.092 } as const
 
-export const createSidearmActions = (options: { readonly THREE: Three; readonly model: WeaponModel; readonly side: 'R' | 'L'; readonly carry: SidearmCarry; /** How many times longer than a service 9 mm it takes to come out and go in (`handlingOf`). */ readonly slower?: number; readonly cartridge?: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }; readonly tilt: { readonly pitch: number; readonly lean: number }; readonly seconds?: number; readonly sound?: OnSidearmSound; /** The support hand's thumb on the hammer; absent: there is none to thumb, or no hand to do it. */ readonly hammer?: { readonly cock: HammerHold; readonly cocked: HammerHold } | null; /** Where a digit lies on each lever; absent: no hand to work them. */ readonly levers?: readonly LeverPoint[] | null; /** How the support hand holds what goes on the gun, by place; absent: nothing does, or no hand to put it on. */ readonly accessories?: readonly AccessoryHoldAt[] | null; /** The cylinder of a revolver and its speed loader; absent: it takes a magazine, or there is no hand to do it. */ readonly cylinder?: CylinderChange | null }): SidearmActions => {
+export const createSidearmActions = (options: { readonly THREE: Three; readonly model: WeaponModel; readonly side: 'R' | 'L'; readonly carry: SidearmCarry; /** How many times longer than a service 9 mm it takes to come out and go in (`handlingOf`). */ readonly slower?: number; readonly cartridge?: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }; readonly tilt: { readonly pitch: number; readonly lean: number }; readonly seconds?: number; readonly sound?: OnSidearmSound; /** Where what is let go of falls. */ readonly loose?: LooseWorld; /** The support hand's thumb on the hammer; absent: there is none to thumb, or no hand to do it. */ readonly hammer?: { readonly cock: HammerHold; readonly cocked: HammerHold } | null; /** Where a digit lies on each lever; absent: no hand to work them. */ readonly levers?: readonly LeverPoint[] | null; /** How the support hand holds what goes on the gun, by place; absent: nothing does, or no hand to put it on. */ readonly accessories?: readonly AccessoryHoldAt[] | null; /** The cylinder of a revolver and its speed loader; absent: it takes a magazine, or there is no hand to do it. */ readonly cylinder?: CylinderChange | null }): SidearmActions => {
   const { THREE, model, carry } = options
   /** The side of the gun the support hand is on, along the model's z. */
   const own = options.side === 'R' ? -1 : 1
@@ -254,9 +260,31 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
   const beside: Frame = { position: v(slideBox.min.x + 0.01, slideBox.min.y - 0.02, own * 0.085), quaternion: handFrame(THREE, v(0.9, 0.35, 0), v(0, 0.2, own)) }
   const spare = mag?.clone()
   if (spare) model.root.add(spare)
-  const fallen = spare ? createFalling(THREE, spare, LYING, [0, 1, 0]) : null
+  const magazineOf = (piece: THREE_NS.Object3D): LooseCollider => {
+    // its box in its own frame, longer with what makes it longer
+    const box = new THREE.Box3()
+    const back = piece.matrixWorld.clone().invert()
+    piece.traverse((part) => {
+      const { geometry } = part as THREE_NS.Mesh
+      if (!geometry) return
+      if (!geometry.boundingBox) geometry.computeBoundingBox()
+      box.union(geometry.boundingBox!.clone().applyMatrix4(part.matrixWorld.clone().premultiply(back)))
+    })
+    return magazineCollider(box.getSize(v(0, 0, 0)).toArray(), box.getCenter(v(0, 0, 0)).toArray(), EMPTY_MAGAZINE_KG)
+  }
+  const fallen = spare
+    ? createFalling(THREE, spare, {
+        radius: LYING,
+        along: [0, 1, 0],
+        collider: () => {
+          spare.updateWorldMatrix(false, true)
+          return magazineOf(spare)
+        },
+        ...(options.loose ? { loose: options.loose } : {}),
+      })
+    : null
   const slideRest = slide?.position.x ?? 0
-  const thrown = options.cartridge && model.parts.eject ? createThrownRound(THREE, model, options.cartridge) : null
+  const thrown = options.cartridge && model.parts.eject ? createThrownRound(THREE, model, options.cartridge, options.loose) : null
   let throws: Thrown = 'nothing'
   /** The chamber looked into has a round. */
   let seated = false
@@ -830,6 +858,11 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       released.working = holstered ? 1 : isRound ? (away > PUT.open ? 1 - roundAt(away).lifted : 0) : easedShare(PUT.open, PUT.end, away)
     },
     fired: (count) => swap?.fired(count),
+    dispose() {
+      thrown?.dispose()
+      fallen?.dispose()
+      swap?.dispose()
+    },
     carry(gun, sockets, chest, way) {
       if (!holstered && active !== 'holster' && active !== 'draw') return
       if (active !== 'draw') isLifted = false

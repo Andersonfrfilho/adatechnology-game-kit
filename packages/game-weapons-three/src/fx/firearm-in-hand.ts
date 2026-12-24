@@ -28,6 +28,7 @@ import { LEVER_OF, createSidearmLevers, isLever, leverPointsOf } from './sidearm
 import type { LeverName } from './sidearm-levers'
 import { boundsIn } from './carry-gear'
 import type { Fitted } from './carry-gear'
+import type { LooseWorld } from './falling'
 import { MAGAZINE_IN_HAND, ROUND_PLACES, createSidearmActions } from './sidearm-actions'
 import type { Thrown } from './sidearm-slide'
 import type { OnSidearmSound } from './sidearm-sounds'
@@ -62,6 +63,8 @@ export interface FirearmInHandOptions {
   readonly sights?: 'fiber'
   /** Called at every sound the hands make with it (`SidearmSound`); the host plays it. */
   readonly sound?: OnSidearmSound
+  /** The physics world the magazines, the cases and the rounds let go of fall in. Absent, or none lent: they are drawn falling to the ground under the body. */
+  readonly loose?: LooseWorld['world']
   /** The accessories it takes (`defs`: those that fit it, for the hands to know how to hold them) and what drawing them needs, asked when the first goes on. */
   readonly accessories?: { readonly defs: readonly AttachmentDef[]; readonly drawing: () => FitAttachmentOptions | null }
 }
@@ -693,8 +696,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const WORK = HANDGUN_WORK
   const pieceHolds = support && options.carry?.pouch ? accessoryHoldsOf(THREE, built, options.accessories?.defs ?? [], side) : []
   const cartridge = cartridgeDrawnOf(options.weapon)
-  const cylinder = support && options.carry?.pouch && cartridge ? createCylinderChange({ THREE, model: built, side, cartridge, ...(options.sound ? { sound: options.sound } : {}) }) : null
-  const actions = handgun && options.carry ? createSidearmActions({ THREE, model: built, side, carry: options.carry, tilt: WORK, slower: handling.slower, ...(cartridge ? { cartridge } : {}), ...(options.reloadSeconds ? { seconds: options.reloadSeconds } : {}), ...(options.sound ? { sound: options.sound } : {}), hammer: hammerHolds, levers: leverPoints, accessories: pieceHolds, cylinder }) : null
+  const loose = options.loose ? { loose: { world: options.loose, space: () => model.parent } } : {}
+  const cylinder = support && options.carry?.pouch && cartridge ? createCylinderChange({ THREE, model: built, side, cartridge, ...(options.sound ? { sound: options.sound } : {}), ...loose }) : null
+  const actions = handgun && options.carry ? createSidearmActions({ THREE, model: built, side, carry: options.carry, tilt: WORK, slower: handling.slower, ...(cartridge ? { cartridge } : {}), ...(options.reloadSeconds ? { seconds: options.reloadSeconds } : {}), ...(options.sound ? { sound: options.sound } : {}), ...loose, hammer: hammerHolds, levers: leverPoints, accessories: pieceHolds, cylinder }) : null
   const sockets: Record<string, HandAnchor> = {}
   const socketFrames: Record<string, { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }> = {}
   for (const name of [options.carry?.holster?.socket, options.carry?.pouch?.socket, options.carry?.kit?.socket]) if (name) {
@@ -1147,9 +1151,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       const emptied = targets[side]
       if (emptied && isLed && actions?.around?.isEmpty) {
         // the gun stays in its holster, the hand goes back the way it came
-        const { there } = actions.around
-        handFrame.position.lerp(gripNow.fromArray(emptied.position), there ** 3).toArray(emptied.position)
-        handFrame.quaternion.slerp(handTurn.fromArray(emptied.quaternion), there ** 3).toArray(emptied.quaternion)
+        const share = actions.around.there ** 3
+        handFrame.position.lerp(gripNow.fromArray(emptied.position), share).toArray(emptied.position)
+        handFrame.quaternion.slerp(handTurn.fromArray(emptied.quaternion), share).toArray(emptied.quaternion)
       }
       const gripTarget = targets[supportSide]
       if (actions && gripTarget) {
@@ -1170,6 +1174,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     },
     dispose() {
       rig?.dispose()
+      actions?.dispose()
       model.removeFromParent()
       discardObject3D(model)
     },

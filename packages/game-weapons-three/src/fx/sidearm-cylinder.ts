@@ -10,7 +10,8 @@ import { modelKit } from '../models/kit'
 import { buildSpeedLoader } from '../models/speed-loader'
 import type { SpeedLoader } from '../models/speed-loader'
 import { createFalling } from './falling'
-import type { Falling } from './falling'
+import type { Falling, LooseWorld } from './falling'
+import { casingCollider, magazineCollider, roundCollider } from '../engine-loose'
 import type { GunDesk } from './sidearm-accessories'
 import type { OnSidearmSound } from './sidearm-sounds'
 
@@ -80,6 +81,9 @@ const IN_VIEW: Record<Side, Partial<GunDesk>> = { R: { up: 0.12, across: -0.05, 
 
 export type CylinderHoldAt = { readonly anchor: { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }; /** The digit that works a part, and where its end lies, in the gun's frame. */ readonly digit?: { readonly digit: 'thumb' | 'index'; readonly at: THREE_NS.Vector3 }; readonly over: 'gun' | 'gun_open' | 'gun_pushed' | 'loader' }
 
+/** A speed loader with nothing in it, kg. */
+const LOADER_KG = 0.03
+
 export interface CylinderChange {
   readonly holds: Readonly<Record<CylinderHold, CylinderHoldAt>>
   readonly loader: SpeedLoader
@@ -99,6 +103,7 @@ export interface CylinderChange {
   hand(at: { readonly gun: Frame; readonly gunInverse: Frame; readonly grip: Frame; readonly socket: Frame; readonly home: Frame; readonly clear: number; readonly time: number }, into: Frame, fingers: (from: CylinderHold | 'grip' | 'free', to: CylinderHold | 'grip' | 'free', share: number) => void): void
   /** Lays what is falling. */
   lay(gun: Frame, gunInverse: Frame): void
+  dispose(): void
   /** The hand has the loader now: moves it by hand (`follow`). */
   readonly held: { readonly object: THREE_NS.Object3D; readonly frame: Frame; readonly share: number } | null
 }
@@ -128,7 +133,7 @@ const latchPointsOf = (THREE: Three, root: THREE_NS.Object3D, parts: ModelParts)
   return { from, to: from.clone().setX(from.x + LATCH * (parts.latchWay ?? 1)) }
 }
 
-export const createCylinderChange = (options: { readonly THREE: Three; readonly model: WeaponModel; readonly side: Side; readonly cartridge: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }; readonly sound?: OnSidearmSound }): CylinderChange | null => {
+export const createCylinderChange = (options: { readonly THREE: Three; readonly model: WeaponModel; readonly side: Side; readonly cartridge: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }; readonly sound?: OnSidearmSound; /** Where what is let go of falls. */ readonly loose?: LooseWorld }): CylinderChange | null => {
   const { THREE, model, side, cartridge } = options
   const { crane, cylinder, ejector, cases, rounds, chambers, latch } = model.parts
   if (!crane || !cylinder || !ejector || !cases || !rounds || !chambers || !latch) return null
@@ -175,6 +180,7 @@ export const createCylinderChange = (options: { readonly THREE: Three; readonly 
   const latchRest = latch.position.x
 
   // what is let go of: the brass, the rounds that had not been fired, the empty loader
+  const loose = options.loose ? { loose: options.loose } : {}
   const brass: Falling[] = [], live: Falling[] = []
   for (let i = 0; i < chambers.length; i++) {
     const shell = new THREE.Group(), round = new THREE.Group()
@@ -185,13 +191,13 @@ export const createCylinderChange = (options: { readonly THREE: Three; readonly 
     bullet.group.position.x = -casing.length / 2
     round.add(bullet.group)
     root.add(shell, round)
-    brass.push(createFalling(THREE, shell, casing.radius))
-    live.push(createFalling(THREE, round, bullet.radius))
+    brass.push(createFalling(THREE, shell, { radius: casing.radius, collider: () => casingCollider(casing.radius, casing.length), ...loose }))
+    live.push(createFalling(THREE, round, { radius: bullet.radius, collider: () => roundCollider(bullet.radius, casing.length), ...loose }))
   }
   const emptied = loader.group.clone()
   emptied.children.slice(-loader.rounds.length).forEach((round) => (round.visible = false))
   root.add(emptied)
-  const dropped = createFalling(THREE, emptied, loader.radius * 0.8, [0, 1, 0])
+  const dropped = createFalling(THREE, emptied, { radius: loader.radius * 0.8, along: [0, 1, 0], collider: () => magazineCollider([loader.behind, loader.radius * 1.6, loader.radius * 1.6], [-loader.behind / 2, 0, 0], LOADER_KG), ...loose })
   const falling = [...brass, ...live]
 
   let spent = 0
@@ -379,6 +385,10 @@ export const createCylinderChange = (options: { readonly THREE: Three; readonly 
       }
       for (const each of falling) each.lay(gunInverse)
       dropped.lay(gunInverse)
+    },
+    dispose() {
+      for (const each of falling) each.dispose()
+      dropped.dispose()
     },
   }
 }

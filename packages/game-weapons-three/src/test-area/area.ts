@@ -531,6 +531,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       options.bodyGuns?.lend({
         drawing: () => ({ catalogue: arsenal.attachments, raycast: bodyRay, ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(isLightBudget(lent.lights) ? { lights: lent.lights } : {}) }),
         audio: ownAudio,
+        ...(isPhysicsServices(lent.physics) ? { loose: lent.physics.world } : {}),
         aim: () => accessories.aimProgress,
         surface: () => {
           const [x, , z] = lent.player().position

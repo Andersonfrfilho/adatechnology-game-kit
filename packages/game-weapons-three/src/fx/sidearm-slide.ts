@@ -4,8 +4,11 @@ import { lockedSlideOf, strokeOf } from '../animation/context'
 import type { WeaponModel } from '../models'
 import { buildCasing, buildRound } from '../models/cartridge'
 import type { CartridgeShape } from '../models/cartridge'
+import { casingCollider, roundCollider } from '../engine-loose'
 import { ejectDirection } from '../models/eject-port'
 import { modelKit } from '../models/kit'
+import { createFalling } from './falling'
+import type { LooseWorld } from './falling'
 import type { CartridgeDims } from '@adatechnology/game-weapons'
 
 /**
@@ -46,7 +49,6 @@ const INSPECT = [
 export const INSPECT_END = 3.1
 /** The way out of the port, metres a second, and the turn it leaves with, radians a second. */
 const THROW = { speed: 1.9, spin: 11, share: 0.8 } as const
-const GRAVITY = 9.81
 
 const eased = (from: number, to: number, at: number): number => {
   const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
@@ -79,58 +81,50 @@ export interface ThrownRound {
   update(dt: number): number
   /** Lays it on its way, in the frame of the gun it was a child of. */
   lay(gunInverse: { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }): void
+  dispose(): void
 }
 
 /** The round and the case of a gun, drawn out of it until they lie on the ground. */
-export const createThrownRound = (THREE: Three, model: WeaponModel, cartridge: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }): ThrownRound => {
+export const createThrownRound = (THREE: Three, model: WeaponModel, cartridge: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }, loose?: LooseWorld): ThrownRound => {
   const kit = modelKit(THREE)
-  const drawn = { round: buildRound(kit, cartridge.dims, cartridge.shape), casing: buildCasing(kit, cartridge.dims, cartridge.shape) }
-  for (const { group } of Object.values(drawn)) {
-    group.visible = false
-    model.root.add(group)
+  const round = buildRound(kit, cartridge.dims, cartridge.shape), casing = buildCasing(kit, cartridge.dims, cartridge.shape)
+  const length = cartridge.dims.caseLength / 1000
+  // the one in the chamber, drawn from its rim, is not the one lying on the floor since the last rack
+  const chambered = round.group
+  chambered.visible = false
+  const whole = new THREE.Group(), drawnRound = buildRound(kit, cartridge.dims, cartridge.shape).group
+  drawnRound.position.x = -length / 2
+  whole.add(drawnRound)
+  model.root.add(chambered, whole, casing.group)
+  const flying = {
+    round: createFalling(THREE, whole, { radius: round.radius, collider: () => roundCollider(round.radius, length), ...(loose ? { loose } : {}) }),
+    casing: createFalling(THREE, casing.group, { radius: casing.radius, collider: () => casingCollider(casing.radius, casing.length), ...(loose ? { loose } : {}) }),
   }
+  const both = Object.values(flying)
   const port = new THREE.Vector3()
   if (model.parts.eject) model.root.worldToLocal(model.parts.eject.getWorldPosition(port))
   const direction = ejectDirection(THREE, 'right')
-  const position = new THREE.Vector3(), velocity = new THREE.Vector3(), quaternion = new THREE.Quaternion(), turn = new THREE.Quaternion(), axis = new THREE.Vector3(0.4, 0.3, 1).normalize(), along = new THREE.Vector3(), forward = new THREE.Vector3(1, 0, 0)
+  const from = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, velocity = new THREE.Vector3()
   const chamber = model.parts.chamber ? model.root.worldToLocal(model.parts.chamber.getWorldPosition(new THREE.Vector3())) : null
-  let flying: 'round' | 'casing' | null = null
-  let still = false
   return {
     leave(what, at, facing) {
-      drawn.round.group.visible = what === 'round'
-      drawn.casing.group.visible = what === 'casing'
-      flying = what === 'nothing' ? null : what
-      still = false
-      position.copy(port).applyQuaternion(facing).add(at)
-      quaternion.copy(facing)
-      velocity.copy(direction).applyQuaternion(facing).multiplyScalar(THROW.speed)
+      chambered.visible = false
+      if (what === 'nothing') return
+      from.position.copy(port).applyQuaternion(facing).add(at)
+      from.quaternion.copy(facing)
+      flying[what].leave(from, velocity.copy(direction).applyQuaternion(facing).multiplyScalar(THROW.speed), THROW.spin)
     },
     seat(open) {
-      if (!chamber || flying) return
-      drawn.round.group.visible = open > 0.001
-      drawn.round.group.position.copy(chamber).x -= open
-      drawn.round.group.quaternion.identity()
+      if (!chamber) return
+      chambered.visible = open > 0.001
+      chambered.position.copy(chamber).x -= open
     },
-    update(dt) {
-      if (!flying || still) return 0
-      velocity.y -= GRAVITY * dt
-      position.addScaledVector(velocity, dt)
-      quaternion.premultiply(turn.setFromAxisAngle(axis, THROW.spin * dt))
-      const { radius } = drawn[flying]
-      if (position.y > radius) return 0
-      position.y = radius
-      still = true
-      // it lies along the ground, the way it was pointing
-      along.copy(forward).applyQuaternion(quaternion).setY(0).normalize()
-      quaternion.setFromUnitVectors(forward, along)
-      return -velocity.y
-    },
+    update: (dt) => Math.max(...both.map((each) => each.update(dt))),
     lay(gunInverse) {
-      if (!flying) return
-      const { group } = drawn[flying]
-      group.position.copy(position).applyQuaternion(gunInverse.quaternion).add(gunInverse.position)
-      group.quaternion.multiplyQuaternions(gunInverse.quaternion, quaternion)
+      for (const each of both) each.lay(gunInverse)
+    },
+    dispose() {
+      for (const each of both) each.dispose()
     },
   }
 }

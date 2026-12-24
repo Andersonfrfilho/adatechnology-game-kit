@@ -3,6 +3,7 @@ import type * as THREE_NS from 'three'
 import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { AttachmentDef } from '@adatechnology/game-weapons'
 import type { EffectSink, Vec3 } from '@adatechnology/game-contracts'
+import type { SeamWorld } from '@adatechnology/game-physics'
 
 import type { WeaponAudio } from '../audio'
 import { soundProfileOf } from '../audio/reload-sounds'
@@ -69,7 +70,7 @@ export interface BodyGuns {
   /** How far the right button has the sights to the eye, 0..1. */
   aim(): number
   /** The weapons module lends what it has; null when it goes. */
-  lend(host: { readonly audio: () => WeaponAudio | null; readonly aim: () => number; readonly surface: () => string | undefined; /** What drawing the accessories of a gun needs (the ray of a laser, the lights). */ readonly drawing?: () => FitAttachmentOptions } | null): void
+  lend(host: { /** The physics world what the hands let go of falls in. */ readonly loose?: SeamWorld; readonly audio: () => WeaponAudio | null; readonly aim: () => number; readonly surface: () => string | undefined; /** What drawing the accessories of a gun needs (the ray of a laser, the lights). */ readonly drawing?: () => FitAttachmentOptions } | null): void
 }
 
 const POUCH_SOCKET: Readonly<Record<PouchPlace, string>> = { waist: 'pouchWaist', front: 'pouchFront', thigh: 'pouchThigh', chest: 'pouchChest', side: 'pouchSide' }
@@ -126,6 +127,7 @@ export const createBodyGuns = (): BodyGuns => {
         ...(sights ? { sights } : {}),
         ...(finish && (finishesOf(weapon) as readonly string[]).includes(finish) ? { finish: finish as WeaponFinish } : {}),
         accessories: { defs: taken, drawing: () => lent?.drawing?.() ?? { catalogue: CATALOGUE } },
+        loose: () => lent?.loose ?? null,
         sound: (id, { lead, speed }) => {
           const audio = lent?.audio()
           const surface = lent?.surface()
