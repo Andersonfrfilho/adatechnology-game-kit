@@ -70,13 +70,26 @@ export interface HandPathHold {
   readonly lay?: (sample: HandPathSample) => boolean
 }
 
+/**
+ * The haft the support hand slides on. Its line is the haft's own: a palm lies on one side of the haft and the other palm across it, and an axe's length runs from the grip to its
+ * edge, out of the haft's line. The support is at `grip + aside − σ·haft`; with neither named, on the tool's own line through the working grip.
+ */
+export interface HandPathSlide {
+  readonly min: number
+  readonly max: number
+  readonly rest: number
+  /** Chest-local at the impact (they turn with the tool): the haft's way toward the head (unit), and what the support's shell is measured to (its wrist or its palm) off that line. */
+  readonly haft?: Vec3
+  readonly aside?: Vec3
+}
+
 export interface HandPathInput {
   readonly path: StrokePath
   readonly working: ArmShell
   /** The support arm's shell; null: a tool in one hand. */
   readonly support: ArmShell | null
   /** Where the support hand may hold the haft, metres from the working grip toward the butt: the least, the most and the authored spacing. Null with one hand. */
-  readonly slide: { readonly min: number; readonly max: number; readonly rest: number } | null
+  readonly slide: HandPathSlide | null
   /** From the working grip, metres: to the striking part, back to the butt; the tool's half width. */
   readonly tool: { readonly length: number; readonly butt: number; readonly halfWidth: number }
   /** The impact pose: the working grip and the tool's length axis (unit, grip → striking part). */
@@ -387,14 +400,53 @@ const NO_PLANES: readonly HandPathPlane[] = []
 
 // ---- the support's place on the haft and the working radius ----
 
-/** Puts into `probe.slide` the support's place on the haft (σ) nearest its authored spacing that puts the support grip in its shell, for the working grip and tool axis; NaN when none. */
-const slideFor = (input: HandPathInput, grip: Readonly<Vec3>, tool: Readonly<Vec3>): boolean => {
+/** The haft's way and the support's line off the working grip (`HandPathSlide`) with the tool as a sample has it. */
+const haft = { way: vec(), aside: vec(), across: vec() }
+/** `haft` on an arc's sample: the impact's turned with the tool about the axis by `turn`. */
+const haftOfArc = (input: HandPathInput, turn: number, tool: Readonly<Vec3>): void => {
+  const slide = input.slide
+  scalar[IN] = turn
+  if (slide?.haft) rotate(haft.way, slide.haft, body.axis)
+  else copy(haft.way, tool)
+  scalar[IN] = turn
+  if (slide?.aside) rotate(haft.aside, slide.aside, body.axis)
+  else copy(haft.aside, NO_ASIDE)
+}
+/** `a`, which the impact's tool carries, as a tool of length `tool` and edge `edge` carries it, into `out`. */
+const carriedByTool = (out: Vec3, a: Readonly<Vec3>, tool: Readonly<Vec3>, edge: Readonly<Vec3>): void => {
+  dot(a, body.tool)
+  const along = scalar[OUT]
+  dot(a, arm.impactEdge)
+  const toEdge = scalar[OUT]
+  cross(haft.across, body.tool, arm.impactEdge)
+  dot(a, haft.across)
+  const aside = scalar[OUT]
+  cross(haft.across, tool, edge)
+  for (let i = 0; i < 3; i++) out[i] = tool[i]! * along + edge[i]! * toEdge + haft.across[i]! * aside
+}
+/** `haft` on a windup's or a recovery's sample, by its tool and edge (with no arm named there is no edge: the tool's own line). */
+const haftOfTool = (input: HandPathInput, tool: Readonly<Vec3>, edge: Readonly<Vec3>): void => {
+  const slide = input.slide
+  if (arm.on && slide?.haft) carriedByTool(haft.way, slide.haft, tool, edge)
+  else copy(haft.way, tool)
+  if (arm.on && slide?.aside) carriedByTool(haft.aside, slide.aside, tool, edge)
+  else copy(haft.aside, NO_ASIDE)
+}
+/** The support's place on the haft at `slide` for the working grip `grip`, into `out` (which is not `grip`). */
+const supportAt = (out: Vec3, grip: Readonly<Vec3>, slide: number): void => {
+  for (let i = 0; i < 3; i++) out[i] = grip[i]! + haft.aside[i]! - haft.way[i]! * slide
+}
+const NO_ASIDE: Readonly<Vec3> = [0, 0, 0]
+
+/** Puts into `probe.slide` the support's place on the haft (σ) nearest its authored spacing that puts the support grip in its shell, for the working grip and the haft as it is (`haft`); NaN when none. */
+const slideFor = (input: HandPathInput, grip: Readonly<Vec3>): boolean => {
   const shell = input.support
   const slide = input.slide
   probe.slide = 0
   if (!shell || !slide) return true
   subtract(s.toJoint, grip, body.support)
-  dot(s.toJoint, tool)
+  for (let i = 0; i < 3; i++) s.toJoint[i]! += haft.aside[i]!
+  dot(s.toJoint, haft.way)
   const b = scalar[OUT]
   dot(s.toJoint, s.toJoint)
   const c = scalar[OUT]
@@ -468,23 +520,23 @@ const allowedRadii = (input: HandPathInput, base: Readonly<Vec3>, direction: Rea
 }
 
 /** Whether `probe.radius` is admitted by the working shell and the support hand holds the haft there (its place into `probe.slide`). */
-const probeHolds = (input: HandPathInput, base: Readonly<Vec3>, direction: Readonly<Vec3>, tool: Readonly<Vec3>): boolean => {
+const probeHolds = (input: HandPathInput, base: Readonly<Vec3>, direction: Readonly<Vec3>): boolean => {
   const radius = probe.radius
   const admitted = (allowed.count > 0 && radius >= allowed.low0 && radius <= allowed.high0) || (allowed.count > 1 && radius >= allowed.low1 && radius <= allowed.high1)
   if (!admitted) return false
   scalar[IN] = radius
-  return slideFor(input, addScaled(s.grip, base, direction), tool)
+  return slideFor(input, addScaled(s.grip, base, direction))
 }
 
 /**
  * The radius along `base + r·direction` nearest `want.radius` that puts the working grip in its shell and lets the support hand hold the haft in its own (a step outward, then a
  * bisection to the boundary): into `fit`; false when none.
  */
-const fitRadius = (input: HandPathInput, base: Readonly<Vec3>, direction: Readonly<Vec3>, tool: Readonly<Vec3>): boolean => {
+const fitRadius = (input: HandPathInput, base: Readonly<Vec3>, direction: Readonly<Vec3>): boolean => {
   if (!allowedRadii(input, base, direction)) return false
   const start = allowed.nearest
   probe.radius = start
-  if (probeHolds(input, base, direction, tool)) {
+  if (probeHolds(input, base, direction)) {
     fit.radius = start
     fit.slide = probe.slide
     return true
@@ -494,17 +546,17 @@ const fitRadius = (input: HandPathInput, base: Readonly<Vec3>, direction: Readon
     for (let side = 0; side < 2; side++) {
       const sign = side === 0 ? 1 : -1
       probe.radius = start + sign * step
-      if (!probeHolds(input, base, direction, tool)) continue
+      if (!probeHolds(input, base, direction)) continue
       // refine toward the wanted side: between the last radius that failed and this one
       let good = probe.radius
       let bad = good - sign * RADIUS_STEP
       for (let i = 0; i < RADIUS_REFINE; i++) {
         probe.radius = (good + bad) / 2
-        if (probeHolds(input, base, direction, tool)) good = probe.radius
+        if (probeHolds(input, base, direction)) good = probe.radius
         else bad = probe.radius
       }
       probe.radius = good
-      probeHolds(input, base, direction, tool)
+      probeHolds(input, base, direction)
       fit.radius = good
       fit.slide = probe.slide
       return true
@@ -556,6 +608,12 @@ const segmentSegmentSquared = (a0: Readonly<Vec3>, a1: Readonly<Vec3>, b0: Reado
   s.gap[0] = x
   s.gap[1] = y
   s.gap[2] = z
+}
+
+/** How far apart (metres) the segments `a0`–`a1` and `b0`–`b1` are: the middles of two rods (a ball, one end twice, goes first). */
+export const segmentsApart = (a0: Readonly<Vec3>, a1: Readonly<Vec3>, b0: Readonly<Vec3>, b1: Readonly<Vec3>): number => {
+  segmentSegmentSquared(a0, a1, b0, b1)
+  return Math.sqrt(probe.radius)
 }
 
 /** Whether the tool held at `grip` along `tool` clears every shape. */
@@ -771,8 +829,7 @@ const store = (sample: HandPathSample, input: HandPathInput): void => {
   scalar[IN] = fit.radius
   addScaled(sample.grip, s.base, s.direction)
   copy(sample.tool, s.tool)
-  scalar[IN] = -fit.slide
-  addScaled(sample.support, sample.grip, sample.tool)
+  supportAt(sample.support, sample.grip, fit.slide)
   sample.clear = clearOf(input, sample.grip, sample.tool)
 }
 
@@ -805,7 +862,8 @@ const solveArcSample = (input: HandPathInput, sample: HandPathSample): boolean =
     addScaled(s.base, body.centre, body.axis)
     scalar[IN] = want.turn + want.cock
     rotate(s.tool, body.tool, body.axis)
-    if (!fitRadius(input, s.base, s.direction, s.tool)) {
+    haftOfArc(input, want.turn + want.cock, s.tool)
+    if (!fitRadius(input, s.base, s.direction)) {
       storeUnreached(sample, input)
       return false
     }
@@ -830,7 +888,8 @@ const solveThrustSample = (input: HandPathInput, sample: HandPathSample): boolea
   want.cock = 0
   want.offset = 0
   want.least = -Infinity
-  if (!fitRadius(input, s.base, s.direction, s.tool)) {
+  haftOfArc(input, 0, s.tool)
+  if (!fitRadius(input, s.base, s.direction)) {
     storeUnreached(sample, input)
     return false
   }
@@ -1101,7 +1160,9 @@ const solveBetween = (input: HandPathInput, sample: HandPathSample, from: Betwee
   want.offset = 0
   want.least = 0
   want.radius = chord
-  if (!fitRadius(input, s.base, s.direction, s.tool)) {
+  if (arm.on) edgeBetween(sample, from, to)
+  haftOfTool(input, s.tool, sample.edge)
+  if (!fitRadius(input, s.base, s.direction)) {
     // no place on the way holds the support: the working grip stays on the chord, nearest its shell
     fit.radius = allowedRadii(input, s.base, s.direction) ? allowed.nearest : want.radius
     fit.slide = input.slide?.rest ?? 0
@@ -1110,7 +1171,6 @@ const solveBetween = (input: HandPathInput, sample: HandPathSample, from: Betwee
   carryOut(input, sample)
   // the windup's and the recovery's tools are the stroke's turn between its ends (the rest, the strike's start, the follow-through's end), asked of the arm as the strike's are;
   // a turn the arm does not give on the way is laid as it holds the tool there
-  if (arm.on) edgeBetween(sample, from, to)
   if (layHeld(input, sample) && !sample.clear) {
     // the tool as the arm holds it is the one drawn, so it is the one kept out of the body: carried out from where it was laid, then laid again there
     carryOut(input, sample)
@@ -1125,6 +1185,7 @@ const solveBetween = (input: HandPathInput, sample: HandPathSample, from: Betwee
  */
 const carryOut = (input: HandPathInput, sample: HandPathSample): void => {
   copy(s.tool, sample.tool)
+  haftOfTool(input, sample.tool, sample.edge)
   want.least = 0
   let reach = 1
   for (let tries = 0; tries < BETWEEN_OUT_STEPS && !sample.clear; tries++) {
@@ -1133,7 +1194,7 @@ const carryOut = (input: HandPathInput, sample: HandPathSample): void => {
     copy(s.direction, s.away)
     want.radius = reach * RADIUS_STEP * 2
     // a step that leaves the grip where it stood (a grip on the elbow's fold, its way out running into the fold) is no step: tried longer, it clears the fold
-    if (!fitRadius(input, s.base, s.direction, s.tool) || fit.radius < EPSILON) {
+    if (!fitRadius(input, s.base, s.direction) || fit.radius < EPSILON) {
       reach++
       continue
     }
@@ -1147,8 +1208,7 @@ const carryOut = (input: HandPathInput, sample: HandPathSample): void => {
       if (scalar[OUT] < between.floor) {
         copy(sample.grip, s.lerp)
         sample.slide = keptSlide
-        scalar[IN] = -keptSlide
-        addScaled(sample.support, sample.grip, sample.tool)
+        supportAt(sample.support, sample.grip, keptSlide)
         sample.clear = clearOf(input, sample.grip, sample.tool)
         return
       }
@@ -1161,8 +1221,8 @@ const layHeld = (input: HandPathInput, sample: HandPathSample): boolean => {
   for (let settle = 0; !checkHeld(sample) && arm.lay && settle < LAY_SETTLE; settle++) {
     if (!arm.lay(sample)) break
     laid = true
-    scalar[IN] = -sample.slide
-    addScaled(sample.support, sample.grip, sample.tool)
+    haftOfTool(input, sample.tool, sample.edge)
+    supportAt(sample.support, sample.grip, sample.slide)
     sample.clear = clearOf(input, sample.grip, sample.tool)
   }
   return laid
@@ -1224,7 +1284,8 @@ const readImpact = (input: HandPathInput, path: HandPath): boolean => {
   lengthOf(subtract(s.other, body.grip, body.working))
   const toWorking = scalar[OUT]
   if (toWorking < input.working.near - EXACT_SHELL || toWorking > input.working.far + EXACT_SHELL) return false
-  return slideFor(input, body.grip, body.tool)
+  haftOfArc(input, 0, body.tool)
+  return slideFor(input, body.grip)
 }
 /** An impact grip this far (m) outside its shell is still on it: the decision's own arithmetic. */
 const EXACT_SHELL = 1e-9
@@ -1300,9 +1361,9 @@ const placeImpact = (input: HandPathInput, path: HandPath): void => {
   impact.cock = 0
   impact.offset = frame.offset
   impact.radius = input.path === 'thrust' ? 0 : frame.radius
-  impact.slide = slideFor(input, body.grip, body.tool) ? probe.slide : (input.slide?.rest ?? 0)
-  scalar[IN] = -impact.slide
-  addScaled(impact.support, impact.grip, impact.tool)
+  haftOfArc(input, 0, body.tool)
+  impact.slide = slideFor(input, body.grip) ? probe.slide : (input.slide?.rest ?? 0)
+  supportAt(impact.support, impact.grip, impact.slide)
   impact.clear = clearOf(input, impact.grip, impact.tool)
   copy(impact.edge, arm.impactEdge)
   checkHeld(impact)

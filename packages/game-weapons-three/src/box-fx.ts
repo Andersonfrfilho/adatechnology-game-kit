@@ -534,6 +534,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       if (!model || !held || !support) return false
       hand.updateMatrixWorld(true)
       model.worldToLocal(support.part.localToWorld(out.rest.copy(support.offset)))
+      out.fingers.set(1, 0, 0).applyQuaternion(support.quaternion).applyQuaternion(support.part.getWorldQuaternion(q2)).applyQuaternion(model.getWorldQuaternion(q).invert())
       const shaft = held.slideLeft
       // a tool's haft lies along the x of its own space (`holdOfProp`)
       const part = (shaft ?? support).part
