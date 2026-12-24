@@ -16,6 +16,8 @@ export const PUNCH_DRIFT = 25
 /** A body whose face looks at least this much toward the fist (the cosine) is hit on the face, else on the side of the head it shows. */
 const FACE_SHOWS = 0.3
 const EVERY_SIDE = 180
+/** How far out from its middle the arm across from the fist is hit, a share of its half thickness: there the thumb is on the trunk's side, and it met the trunk first and held the fist off the arm. */
+const ARM_OUTWARD = 0.3
 /** The arm surely gets to what is this much inside its reach (metres): the knuckles stop on the skin, not in it, and the body breathes and sways until the contact. */
 const REACH_SPARE = 0.02
 /** What going down adds to the arm's way along the floor to a body lying, metres: the trunk leans over the feet. What no stoop gets to is let go as the punch is locked (`PunchLock.lying`). */
@@ -65,6 +67,8 @@ export type MarkLine<B extends Standing> = {
   readonly origin: ArrayLike<number>
   readonly yaw: number
   readonly arm: number
+  /** How much of `arm` is the step in (metres): who is at hand without it comes before one it is taken to, unless the line is on that one. */
+  readonly step: number
   /** How much farther than the arm a body is still aimed at (metres). */
   readonly extra: number
 }
@@ -91,8 +95,11 @@ export type PunchAim<B extends Standing> = {
   mark(line: MarkLine<B>): AimMark<B> | null
   /** The region a punch thrown now goes to on the body marked: the one marked, and only when this punch does not take it (`pure.PUNCH_PLACES`) or its arm does not get there, the nearest it does; null for a blow that is not a punch. */
   lock(thrown: PunchThrow<B>): PunchLock<B> | null
-  /** The point of the region locked as its body stands now, on the side facing `shoulder` (world), `skin` metres out of its surface, into `out`. */
-  follow(lock: PunchLock<B>, shoulder: ArrayLike<number>, skin: number, out: Float64Array): void
+  /**
+   * The point of the region locked as its body stands now, on the side facing `shoulder` (world), `skin` metres out of its surface, into `out`. `hand`: the fist that goes there; an arm across from it is
+   * hit on its outer part (`ARM_OUTWARD`).
+   */
+  follow(lock: PunchLock<B>, shoulder: ArrayLike<number>, skin: number, out: Float64Array, hand?: 'L' | 'R'): void
   /** Where a punch to the trunk stops on the body's low guard: the forearm across from the fist of `hand`, at the height of the region (`pure.lowBlockPointOf`). */
   onLowGuard(lock: PunchLock<B>, hand: 'L' | 'R', shoulder: ArrayLike<number>, skin: number, out: Float64Array): void
   /** Whether the blow lands on the face (`strikeLandingOf`) and not on the back or the side of the head: the region is the head and the body looks toward `shoulder`. */
@@ -174,10 +181,14 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
     }
     return best
   }
-  const markStanding = ({ bodies, eye, look, origin, yaw, arm, extra }: MarkLine<B>): AimMark<B> | null => {
+  const markStanding = ({ bodies, eye, look, origin, yaw, arm, step, extra }: MarkLine<B>): AimMark<B> | null => {
     const seen = bodies.map(aimBodyOf)
     // who is within the arm first: with a body there the punch lands on it. In reach by a region a punch may be aimed at: a hand held up in guard puts nobody there
-    const who = pick(seen, { eye, look, origin, yaw, opening: PUNCH_OPENING, max: arm - REACH_SPARE, regions: AIMED }, true) ?? pick(seen, { eye, look, origin, yaw, opening: PUNCH_OPENING, max: arm - REACH_SPARE + extra, regions: AIMED }, true)
+    const within = (among: readonly pure.AimBody[], max: number): ReturnType<typeof pick> => pick(among, { eye, look, origin, yaw, opening: PUNCH_OPENING, max, regions: AIMED }, true)
+    // over the floor: a small body right there asks for no step, however far down it is
+    const atHand = ({ skeleton, frame }: pure.AimBody): boolean => Math.hypot(frame.x - origin[0]!, frame.z - origin[2]!) - skeleton.measures.sections.torso.chest.front <= arm - step - REACH_SPARE
+    const found = within(seen, arm - REACH_SPARE)
+    const who = (found && !found.direct && step > 0 ? within(seen.filter(atHand), arm - REACH_SPARE) : null) ?? found ?? within(seen, arm - REACH_SPARE + extra)
     if (!who) return null
     const { region, direct, point } = pick([who.body], { eye, look, origin, yaw, opening: EVERY_SIDE, max: Infinity, regions: AIMED })!
     return { body: bodies[seen.indexOf(who.body)]!, region, direct, point }
@@ -225,9 +236,15 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
       if (!region) return null
       return { body, region, answer: pure.punchAnswerOf(region), zone: punchZoneOf(region), inReach, stoopFor: pure.PUNCH_STOOP_REGIONS.includes(mark.region) ? mark.region : null, marked: mark.region, direct: mark.direct, lying: null, aimed, front: yaw }
     },
-    follow(lock, shoulder, skin, out) {
+    follow(lock, shoulder, skin, out, hand) {
       const { point, normal } = contactOf(lock, shoulder)
       for (let c = 0; c < 3; c++) out[c] = point[c]! + normal[c]! * skin
+      if (!hand || lock.region !== (hand === 'L' ? 'upperArmR' : 'upperArmL')) return
+      const { breadth, depth } = lock.body.skeleton.measures.sections.upperArm.mid
+      const outward = (hand === 'R' ? 1 : -1) * ARM_OUTWARD * (Math.min(breadth, depth) / 2)
+      const { yaw } = lock.body.place
+      out[0] = out[0]! + outward * Math.cos(yaw)
+      out[2] = out[2]! - outward * Math.sin(yaw)
     },
     onLowGuard(lock, hand, shoulder, skin, out) {
       const height = contactOf(lock, shoulder).point[1]!

@@ -3323,7 +3323,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       fistShoulderOf(me, lead, AIM_ORIGIN, front)
       fistShoulderOf(me, rear, FIST_SHOULDER, front)
       for (let c = 0; c < 3; c++) AIM_ORIGIN[c] = (AIM_ORIGIN[c]! + FIST_SHOULDER[c]!) / 2
-      return punches.mark({ bodies: among, eye: AIM_EYE, look: AIM_LOOK, origin: AIM_ORIGIN, yaw: front, arm: Math.min(lead.arm, rear.arm) + strideMax(), extra })
+      return punches.mark({ bodies: among, eye: AIM_EYE, look: AIM_LOOK, origin: AIM_ORIGIN, yaw: front, arm: Math.min(lead.arm, rear.arm) + strideMax(), step: strideMax(), extra })
     }
     AIM_EYE.set([x, y, z])
     aimLookOf(AIM_EYE, look, cameraMode === 'third' ? (host.aimTarget?.() ?? null) : null, AIM_LOOK)
@@ -3450,7 +3450,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
           return true
         }
         fistShoulderOf(me, fist, at, undefended ? lock.front : me.root.rotation.y)
-        punches.follow(lock, at, skin, out)
+        punches.follow(lock, at, skin, out, hand)
         return true
       }
       const defence = undefended ? null : (reactions.get(other)?.defence ?? (guardCovers(other, id) ? 'block' : null))
