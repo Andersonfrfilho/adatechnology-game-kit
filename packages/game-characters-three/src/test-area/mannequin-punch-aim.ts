@@ -264,8 +264,12 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
       const { breadth, depth } = lock.body.skeleton.measures.sections.upperArm.mid
       const outward = (hand === 'R' ? 1 : -1) * ARM_OUTWARD * (Math.min(breadth, depth) / 2)
       const { yaw } = lock.body.place
-      out[0] = out[0]! + outward * Math.cos(yaw)
-      out[2] = out[2]! - outward * Math.sin(yaw)
+      const sideX = Math.cos(yaw), sideZ = -Math.sin(yaw)
+      // along the skin only: a blow from the side would else be aimed out of it, or into it
+      const off = sideX * normal[0]! + sideZ * normal[2]!
+      out[0] = out[0]! + outward * (sideX - off * normal[0]!)
+      out[1] = out[1]! - outward * off * normal[1]!
+      out[2] = out[2]! + outward * (sideZ - off * normal[2]!)
     },
     onLowGuard(lock, hand, shoulder, skin, out) {
       const height = contactOf(lock, shoulder).point[1]!
