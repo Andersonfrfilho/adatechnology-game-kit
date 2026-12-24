@@ -114,7 +114,7 @@ const completa = () => {
         all.push(caso('empurrao', 'peito', distancia, camera, alvo))
         all.push(caso('soco1', 'cabeca', distancia, camera, alvo, { situacao: 'guarda' }), caso('soco2', 'barriga', distancia, camera, alvo, { situacao: 'guarda' }))
       }
-      for (const golpe of /** @type {const} */ (['soco1', 'soco4', 'clique', 'K', 'empurrao'])) {
+      for (const golpe of /** @type {const} */ (['soco1', 'soco2', 'soco4', 'clique', 'K', 'empurrao'])) {
         all.push(caso(golpe, 'cabeca', 0.7, camera, alvo, { situacao: 'vazio', ligado: golpe !== 'K' }))
         for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga'])) all.push(caso(golpe, regiao, 0.7, camera, alvo, { situacao: 'chao', ligado: golpe !== 'K' }))
       }

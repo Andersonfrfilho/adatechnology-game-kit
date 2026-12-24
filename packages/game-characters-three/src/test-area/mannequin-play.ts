@@ -77,6 +77,8 @@ import type { FloorPlace, PlayPhase, PlayTimeline } from './mannequin-play-logic
 import { pairPlacesOf, pairStepsOf, stanceStepsOf } from './mannequin-pair'
 import { PRONE_CLIPS, PRONE_PRESS_CLIPS, PRONE_EYE, PRONE_EYE_STATURE, createProneDriver } from './mannequin-prone'
 import type { ProneDriver } from './mannequin-prone'
+import { groundStandOf, stepRoundOf } from './mannequin-ground-stand'
+import type { RoundStep } from './mannequin-ground-stand'
 import { PUNCH_DRIFT, PUNCH_OPENING, aimLookOf, createPunchAim, punchZoneOf, stoopedLockOf } from './mannequin-punch-aim'
 import { reachIndexOf, turnAim } from './mannequin-reach'
 import { stoopedContactOf } from './mannequin-stoop'
@@ -3060,7 +3062,15 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       walk: () => options.slot.view?.walkIntent ?? [0, 0],
       move: (dx, dz) => {
         const from = playerPlace()
-        options.slot.view?.moveBy?.(dx, dz)
+        const stand = standOf()
+        if (stand) {
+          const { from: at, middle } = roundOf(stand.other)
+          const [x, z] = stepRoundOf({ from: at, middle, apart: Math.hypot(stand.at[0] - middle[0], stand.at[1] - middle[1]) }, dx, dz)
+          // the room takes one axis at a time: the one that goes off the body first, or the other alone is held out of it
+          const acrossFirst = (from.x - middle[0]) * (x - from.x) >= 0
+          options.slot.view?.moveBy?.(acrossFirst ? x - from.x : 0, acrossFirst ? 0 : z - from.z)
+          options.slot.view?.moveBy?.(acrossFirst ? 0 : x - from.x, acrossFirst ? z - from.z : 0)
+        } else options.slot.view?.moveBy?.(dx, dz)
         const to = playerPlace()
         return [to.x - from.x, to.z - from.z]
       },
@@ -3139,6 +3149,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       })
     }
   }
+  /** The strike (`Fight.started`) that `playerStrike` is of: another one beginning is still being aimed. */
+  let roundFor = -1
+  /** Where the punch playing goes to strike from, round a body on the floor (`PunchLock.stand`), or null. */
+  const standOf = (): { readonly other: Other; readonly at: readonly [number, number] } | null => {
+    const lock = playerStrike?.lock
+    return lock?.stand && avatar?.fight.state === 'strike' && avatar.fight.started === roundFor ? { other: lock.body, at: lock.stand } : null
+  }
   /**
    * Whether the player's disc of `radius` cannot stand at (x, z): nearer to a body than the separation. One already nearer than that (a body that fell or got up against it, or touching it to the
    * last digit) is only held from going deeper: were it blocked where it stands (`from`), the room would take it as caught inside something and let every step go, and it would walk through the body.
@@ -3148,7 +3165,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     return [...others, ...(pair?.bodies ?? [])].some((other) => {
       const place = other.npc?.down ? drawnPlaceOf(other) : other.place
       const d = Math.hypot(place.x - x, place.z - z)
-      return d < apart && (!from || d < Math.hypot(place.x - from[0], place.z - from[1]) - TOUCH_SLACK)
+      if (d >= apart) return false
+      // the body on the floor the punch goes round: as near all the way as where it goes to strike from
+      const stand = standOf()
+      if (stand && stand.other === other) return d < Math.hypot(place.x - stand.at[0], place.z - stand.at[1]) - TOUCH_SLACK
+      return !from || d < Math.hypot(place.x - from[0], place.z - from[1]) - TOUCH_SLACK
     })
   }
   /** A press of C at `now` (seconds): the stance takes it (C twice lies the body down, a run into it dives, lying C gets up) or leaves it to the room's crouch. */
@@ -3574,6 +3595,37 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     punches.follow({ ...lock, region: lock.marked }, AIM_ORIGIN, 0, AIM_LOOK)
     return { region: lock.marked, direct: lock.direct, point: [AIM_LOOK[0]!, AIM_LOOK[1]!, AIM_LOOK[2]!] }
   }
+  /** The player and the hips of a body on the floor, as `blockedBy` keeps them apart. */
+  const roundOf = (other: Other): RoundStep => {
+    const { x, z } = playerPlace()
+    const middle = drawnPlaceOf(other)
+    return { from: [x, z], middle: [middle.x, middle.z], apart: Math.max(PLAYER_RADIUS + BODY_RADIUS, SEPARATION) }
+  }
+  /** The place round the body on the floor of `lock` from where punch `id` of `fist` gets to its region, `short` metres of `at` (world) from where the player stands (`groundStandOf`); null with none within a blow's step. */
+  const standRoundOf = (me: MannequinAvatar, id: string, fist: NonNullable<ReturnType<Fight['fistOf']>>, lock: PunchLock<Other>, at: ArrayLike<number>, short: number): readonly [number, number] | null => {
+    const round = roundOf(lock.body)
+    const [x, z] = round.from
+    const flat = Math.hypot(at[0]! - x, at[2]! - z)
+    const from = new Float64Array(3)
+    return groundStandOf({
+      ...round,
+      max: strideMax(),
+      free: (spot) => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, round.from),
+      reaches: ([sx, sz]) => {
+        // the body is planned only where it is as much nearer as the fist lacks
+        if (flat - Math.hypot(at[0]! - sx, at[2]! - sz) < short) return false
+        // the side of the region the fist meets from there
+        fistShoulderOf(me, fist, from, Math.atan2(at[0]! - sx, at[2]! - sz))
+        from[0] = from[0]! + sx - x
+        from[2] = from[2]! + sz - z
+        if (!punches.bare(lock, from)) return false
+        punches.follow(lock, from, pure.interaction.strikeSkinOf(me.skeleton), from)
+        from[0] = from[0]! - (sx - x)
+        from[2] = from[2]! - (sz - z)
+        return me.stoopShortOf(id, from, Math.atan2(from[0]! - x, from[2]! - z), 0) === 0
+      },
+    })
+  }
   /** How far the player may step toward `at` (world) before a body is in its way (`blockedBy`), up to the longest step of a blow, metres. */
   const stepRoomTo = (at: ArrayLike<number>): number => {
     const { x, z } = playerPlace()
@@ -3618,7 +3670,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         punches.follow(low, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
         const room = lock.lying ? stepRoomTo(AIM_WORLD) : undefined
         for (const k of [0, 2]) AIM_WORLD[k] = AIM_WORLD[k]! + (AIM_WORLD[k]! - FIST_SHOULDER[k]!) * (slack / Math.hypot(AIM_WORLD[0]! - FIST_SHOULDER[0]!, AIM_WORLD[2]! - FIST_SHOULDER[2]!, slack || 1))
-        if (me.stoopShortOf(id, AIM_WORLD, front, room) > FIST_TOLERANCE) continue
+        const short = me.stoopShortOf(id, AIM_WORLD, front, room)
+        if (short > FIST_TOLERANCE) {
+          // the region under the aim takes the punch: past the hips of the body lying, the player goes round them for it (not of one getting up, whose place changes under the way)
+          const stand = lock.lying && region === lock.marked && !isRising(lock.body) ? standRoundOf(me, id, fist, low, AIM_WORLD, short) : null
+          if (stand) return { ...low, stand }
+          continue
+        }
         // (the point itself, for the time the blow takes to it: `struck`)
         punches.follow(low, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
         return low
@@ -3734,10 +3792,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const strikeAimOf = (id: string, hand: 'L' | 'R'): StrikeAim | null => {
     kickBegins(id)
     playerStrike = pressedStrike
+    roundFor = avatar?.fight.started ?? -1
     const point = blowAimOf(id, hand, false, playerStrike)
     if (point && id === SHOVE_STRIKE && playerShove?.other?.npc?.down) return Object.assign(point, { stoops: true, floor: point(AIM_WORLD) ? stepRoomTo(AIM_WORLD) : undefined })
     const lock = playerStrike?.lock ?? null
-    return point && lock ? Object.assign(point, { stoops: stoops(lock), floor: lock.lying && point(AIM_WORLD) ? stepRoomTo(AIM_WORLD) : undefined }) : point
+    return point && lock ? Object.assign(point, { stoops: stoops(lock), floor: lock.lying && point(AIM_WORLD) ? stepRoomTo(AIM_WORLD) : undefined, stand: lock.stand }) : point
   }
   /**
    * How far short of the point strike `id` aims at the player's knuckles stop (metres, 0 when they reach it; no end to it with the point out of the player's front): the arm's reach from the shoulder as the
