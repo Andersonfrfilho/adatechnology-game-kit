@@ -13,6 +13,8 @@ type Frame = { x: number; y: number; z: number; yaw: number }
 /** What a try has to give to be taken at once, and at the end of the tries of its region: how far the foot stays from the skin, how deep the leg is in the body, how far the weight is past the standing foot (metres). */
 const GOOD = { shortBy: 0.01, depth: 0.01, offBalance: 0.05 } as const
 const FAIR = { shortBy: 0.025, depth: 0.012, offBalance: 0.1 } as const
+/** The region under the aim is not given up while the foot gets as near its skin as a kick counts (metres): the others leave a margin to it. */
+const AIMED_FAIR = { ...FAIR, shortBy: 0.03 } as const
 /** A knee more bent than this at the contact (degrees) has no room to strike: the region is too near for that kick. */
 const KNEE_MOST: Readonly<Record<pure.KickKind, number>> = { front: 112, side: 115, round: 135, sweep: 135, low: 135, stomp: 135 }
 /** After this many regions of the trunk not reached the bodies are too near for the foot to get there: the legs. */
@@ -228,10 +230,11 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         readPoint(candidate, turned)
         const plan = kick.attempt(way, point, normal, skin, turned)
         const cost = plan.shortBy + plan.depth + plan.offBalance * 0.3
-        const fits = (within: typeof GOOD | typeof FAIR): boolean => plan.shortBy <= within.shortBy && plan.depth <= within.depth && plan.offBalance <= within.offBalance && plan.knee <= KNEE_MOST[kind]
-        if (cost < bestHere && (!fairHere || fits(FAIR))) {
+        const enough = tried === 0 ? AIMED_FAIR : FAIR
+        const fits = (within: typeof GOOD | typeof FAIR | typeof AIMED_FAIR): boolean => plan.shortBy <= within.shortBy && plan.depth <= within.depth && plan.offBalance <= within.offBalance && plan.knee <= KNEE_MOST[kind]
+        if (cost < bestHere && (!fairHere || fits(enough))) {
           bestHere = cost
-          fairHere = fits(FAIR)
+          fairHere = fits(enough)
           if (fairHere || cost < best) {
             best = cost
             bestRegion = candidate
@@ -240,7 +243,12 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           }
         }
         if (fits(GOOD) && bestRegion === candidate) return settle(candidate, weight)
-        if (++way < kick.attempts) return
+        // the region under the aim is looked for farther from the clip's posture too, before it gives way to the next one
+        way++
+        // the next part of the leg only when the one before it does not get there (`pure.KICK_SURFACES`)
+        const surfaces = pure.KICK_SURFACES[kind].length
+        const sameSurface = way % 2 === 1 || surfaces === 1
+        if (way < (tried === 0 && regions.length > 1 ? kick.farther : kick.attempts) && (sameSurface || !fairHere)) return
         if (fairHere) return settle(candidate, weight)
         way = 0
         bestHere = Infinity

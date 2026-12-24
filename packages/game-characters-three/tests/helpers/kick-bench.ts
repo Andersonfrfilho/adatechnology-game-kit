@@ -17,7 +17,7 @@ const STANDS: Readonly<Record<Kind, number>> = { front: 0.02, side: 0.02, round:
 const WATCHED = ['ankleL', 'ankleR', 'kneeL', 'kneeR', 'wristL', 'wristR', 'head'] as const
 
 export const openKickBench = (bench: Bench) => {
-  const { room, play, frames, avatar, posedOf, bodyOf, standAt, drawnGap } = bench
+  const { room, host, play, frames, avatar, posedOf, bodyOf, standAt, drawnGap, marked } = bench
   const skin = pure.createBodySkin()
   // no body shoves the player back in the middle of a measure
   play.setKickRoll(() => 0.99)
@@ -109,19 +109,21 @@ export const openKickBench = (bench: Bench) => {
     }
     return { side, region, contact, deepest, slid, jump, jumped, slowest, landed: play.fight.kicks.landed > landed }
   }
-  /** Turns the player `at` metres from `id` to `to` in the third person, its view up or down until the crosshair passes at its height. */
+  /**
+   * Turns the player `at` metres from `id` to `to` in the third person, its view up or down until the line of its aim passes at its height: from the eye to the point the crosshair is on
+   * (`ModuleHost.aimTarget`), the line the mark on the screen and every blow go by (`aimLookOf`). The camera's own ray is another line: it starts higher, behind and to the side.
+   */
   const crosshairAt = (id: string, at: number, to: Vec): void => {
     let low = -1.3, high = 1
     for (let i = 0; i < 30; i++) {
       const pitch = (low + high) / 2
       const [x, , z] = room.playerPosition
       standAt(id, at, [to[0], 1.6 + Math.tan(pitch) * Math.hypot(to[0] - x!, to[2] - z!), to[2]])
-      const back = room.applyCamera()
-      const eye = room.camera.position
-      const way = room.camera.getWorldDirection(new THREE.Vector3())
-      const flat = Math.hypot(way.x, way.z)
-      const height = eye.y + ((((to[0] - eye.x) * way.x + (to[2] - eye.z) * way.z) / flat) * way.y) / flat
-      back()
+      const eye = (host.camera as THREE.Camera).position
+      const target = host.aimTarget!()!
+      const { yaw } = host.player()
+      const ahead = (p: ArrayLike<number>): number => -(p[0]! - eye.x) * Math.sin(yaw) - (p[2]! - eye.z) * Math.cos(yaw)
+      const height = eye.y + ((target[1]! - eye.y) * ahead(to)) / ahead(target)
       if (height > to[1]) high = pitch
       else low = pitch
     }
@@ -131,7 +133,7 @@ export const openKickBench = (bench: Bench) => {
     readBody(id)
     return legDepth(side)
   }
-  /** Kicks each region of `id` from `at` metres and lists what is wrong; `exact`: the region under the aim is the one struck (else the nearest the leg gets to). */
+  /** Kicks each region of `id` from `at` metres and lists what is wrong; `exact`: the region under the aim is the one struck (else the nearest the leg gets to), and in the third person the one the mark on the screen shows. */
   const check = (id: string, kind: Kind, at: number, regions: readonly pure.AimRegion[], exact: boolean, view: 'first' | 'third' = 'first', lead = false): string[] => {
     if (!play.cast(id, 'untrained')) throw new Error(`no body ${id}`)
     const cm = (m: number): string => (m * 100).toFixed(1)
@@ -145,11 +147,12 @@ export const openKickBench = (bench: Bench) => {
       frames(20)
       aim()
       frames(1)
+      const mark = marked()
       const shot = kick(id, kind, lead)
       room.setCameraMode('first')
-      const row = `${kind} ${shot.side} ${id} ${at} m ${view}: ${region} -> ${shot.region}${shot.landed ? '' : ' missed'}, contact ${cm(shot.contact)}, inside ${cm(shot.deepest)}, standing foot ${cm(shot.slid)} cm`
+      const row = `${kind} ${shot.side} ${id} ${at} m ${view}: ${region} (marked ${mark}) -> ${shot.region}${shot.landed ? '' : ' missed'}, contact ${cm(shot.contact)}, inside ${cm(shot.deepest)}, standing foot ${cm(shot.slid)} cm`
       console.log(row)
-      if (!shot.landed || (exact && shot.region !== region) || shot.contact > ON_SKIN || shot.deepest > INSIDE || shot.slid > STANDS[kind]) wrong.push(row)
+      if (!shot.landed || (exact && shot.region !== region) || (exact && view === 'third' && mark !== region) || shot.contact > ON_SKIN || shot.deepest > INSIDE || shot.slid > STANDS[kind]) wrong.push(row)
     }
     return wrong
   }

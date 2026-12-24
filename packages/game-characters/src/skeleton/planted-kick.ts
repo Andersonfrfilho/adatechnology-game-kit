@@ -82,6 +82,8 @@ export type PlantedKickConfig = {
   readonly frameSteps: number
   /** A degree off the clip's posture weighs as this many metres off the point: the trunk and the hips give before the point is missed, and no more than they have to. */
   readonly restPerDegree: number
+  /** The share of `restPerDegree` a posture is looked for with when none near the clip's gets there (`PlantedKick.farther`): the hips and the trunk go farther from the clip. */
+  readonly fartherRest: number
   /** The weight over the standing foot: how far past the line from its ankle to its ball the centre of mass may be (metres), and what a metre past that weighs against a metre off the point. */
   readonly balance: number
   readonly balanceWeight: number
@@ -101,7 +103,7 @@ export type PlantedKickConfig = {
   readonly wayWeight: number
   readonly wayPerDegree: number
 }
-export const PLANTED_KICK_DEFAULTS: PlantedKickConfig = { planSteps: 40, frameSteps: 3, restPerDegree: 0.0002, balance: 0.06, balanceWeight: 0.5, avoidWeight: 2, avoidGap: 0, fallGap: 0.04, footWeight: 6, pressed: 0.004, outSteps: 4, wayWeight: 0.15, wayPerDegree: 0.0005 }
+export const PLANTED_KICK_DEFAULTS: PlantedKickConfig = { planSteps: 40, frameSteps: 3, restPerDegree: 0.0002, fartherRest: 0.5, balance: 0.06, balanceWeight: 0.5, avoidWeight: 2, avoidGap: 0, fallGap: 0.04, footWeight: 6, pressed: 0.004, outSteps: 4, wayWeight: 0.15, wayPerDegree: 0.0005 }
 
 export type KickerFrame = { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number }
 
@@ -124,9 +126,11 @@ export type PlantedKick = {
   begin(contactPose: Float64Array): void
   /** How many ways there are to try a point: each of the kind's surfaces, in their order, from the clip's own posture and from the leg folded (`attempt`). */
   readonly attempts: number
+  /** The ways from `attempts` up to this one are the same again, farther from the clip's posture (`PlantedKickConfig.fartherRest`): for the region that matters most. */
+  readonly farther: number
   /**
    * The posture that lands the kick on `point` (its skin, with the unit `normal` out of it; the kicker's own frame as it stands), out of `other` (read by the caller; the kicker stands at `frame`), tried the
-   * way `way` (0 to `attempts` - 1). Some milliseconds: one a frame. The plan returned is the same object every call; `keep` makes it the kick's.
+   * way `way` (0 to `farther` - 1). Some milliseconds: one a frame. The plan returned is the same object every call; `keep` makes it the kick's.
    */
   attempt(way: number, point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame): KickPlan
   /** The posture of the last `attempt` is the one `lay` goes to. */
@@ -276,6 +280,9 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   let pointCounts = 1
   let weighs = true
   let rest = config.restPerDegree
+  /** What a degree off the clip weighs in the posture kept, and in the one tried last. */
+  let keptRest = rest
+  let triedRest = rest
   let gap = config.avoidGap
   let pressed = FOOT_PRESSED[kind]
   const plan: KickPlan = { shortBy: 0, surface: striking.surface, depth: 0, offBalance: 0, knee: 0 }
@@ -483,7 +490,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     near = clip
     pointCounts = 1
     weighs = true
-    rest = config.restPerDegree
+    rest = keptRest
     rootShift(pose, stand, stood[3]!, stood[5]!)
     stood.set(kickStood)
   }
@@ -561,19 +568,22 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       stoodEdge = edgeHeight()
       slack = Math.max(config.balance, readBalance())
       striking = kept = tried = balls[0]!
+      rest = keptRest = triedRest = config.restPerDegree
       balls.forEach(({ ball }, k) => {
         carriedPointOf(skeleton, posed, ball, place)
         for (let c = 0; c < 3; c++) struckAt[k * 3 + c] = place[c]! - stood[3 + c]!
       })
     },
     attempts: balls.length * 2,
+    farther: balls.length * 4,
     attempt(way, point, normal, other, frame) {
       volume = other
       kicker = frame
       gap = config.avoidGap
       pressed = FOOT_PRESSED[kind]
-      tried = balls[Math.floor(way / 2)]!
+      tried = balls[Math.floor(way / 2) % balls.length]!
       striking = tried
+      rest = triedRest = config.restPerDegree * (way < balls.length * 2 ? 1 : config.fartherRest)
       // the foot is on its way there in the first frames (`lay` stands on it): the posture is the contact's
       stood.set(clipStood)
       spare.set(clip)
@@ -590,10 +600,12 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       plan.offBalance = Math.max(0, readBalance() - config.balance)
       plan.knee = spare[slots[n - 2]!]!
       striking = kept
+      rest = keptRest
       return plan
     },
     keep() {
       striking = kept = tried
+      rest = keptRest = triedRest
       goalPose.set(spare)
     },
     lay(pose, stand, point, normal, other, frame, weight, follow = true) {
