@@ -455,40 +455,39 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const trialJoint = new THREE.Vector3()
   const shellSlot = (): ArmShellSlot => ({ joint: [0, 0, 0], near: 0, far: 0, cock: 0, bones: { upper: 0, fore: 0, palm: 0, right: [0, 0, 0] } })
   const shells = { R: shellSlot(), L: shellSlot() }
-  // the head and the trunk a blow's tool keeps out of (`clearance`): measured once from the meshes, in the head's and the chest's own frames, then carried into the chest's frame
+  // the head and the trunk a blow's tool keeps out of (`clearance`): measured once from the meshes, in the head's and the chest's own frames, then carried into the chest's frame.
+  // Measured down the nodes' own matrices, never through the world's: by where the body stood when first asked, its last bits changed, and with them a blow decided before the attack
+  // from the same one decided at it
   const clearanceOut = {
     spheres: [{ centre: [0, 0, 0] as [number, number, number], radius: 0 }],
     capsules: [0, 1].map(() => ({ from: [0, 0, 0] as [number, number, number], to: [0, 0, 0] as [number, number, number], radius: 0 })),
   }
-  const clearanceScratch = { measured: false, head: new THREE.Vector3(), headRadius: 0, trunk: new THREE.Box3(), at: new THREE.Vector3(), point: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: new THREE.Vector3() }
+  const clearanceScratch = { measured: false, head: new THREE.Vector3(), headHalf: 0, trunk: new THREE.Box3(), at: new THREE.Vector3(), point: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: new THREE.Vector3() }
   const measureClearance = (): void => {
     const upper = rig.upper as unknown as THREE_NS.Object3D
     const headG = rig.headG as unknown as THREE_NS.Object3D
     const arms = rig.arms.map((arm) => arm.g as unknown as THREE_NS.Object3D)
     upper.updateWorldMatrix(true, true)
     const box = new THREE.Box3()
-    const unionInto = (into: THREE_NS.Box3, root: THREE_NS.Object3D, frame: THREE_NS.Object3D, skip: readonly THREE_NS.Object3D[]): void => {
-      const toFrame = frame.matrixWorld.clone().invert()
-      const toMesh = new THREE.Matrix4()
+    const unionInto = (into: THREE_NS.Box3, frame: THREE_NS.Object3D, skip: readonly THREE_NS.Object3D[]): void => {
       const point = new THREE.Vector3()
       // each vertex carried into the frame (a mesh's own box turned with it would be wider than the mesh)
-      const visit = (node: THREE_NS.Object3D): void => {
+      const visit = (node: THREE_NS.Object3D, toFrame: THREE_NS.Matrix4): void => {
         if (skip.includes(node)) return
         const mesh = node as THREE_NS.Mesh
         const position = mesh.isMesh ? mesh.geometry?.getAttribute('position') : undefined
         if (position) {
-          toMesh.multiplyMatrices(toFrame, mesh.matrixWorld)
-          for (let i = 0; i < position.count; i++) into.expandByPoint(point.fromBufferAttribute(position, i).applyMatrix4(toMesh))
+          for (let i = 0; i < position.count; i++) into.expandByPoint(point.fromBufferAttribute(position, i).applyMatrix4(toFrame))
         }
-        node.children.forEach(visit)
+        for (const child of node.children) visit(child, toFrame.clone().multiply(child.matrix))
       }
-      visit(root)
+      visit(frame, new THREE.Matrix4())
     }
-    unionInto(box.makeEmpty(), headG, headG, [])
+    unionInto(box.makeEmpty(), headG, [])
     const size = box.getSize(new THREE.Vector3())
     box.getCenter(clearanceScratch.head)
-    clearanceScratch.headRadius = (Math.max(size.x, size.y, size.z) / 2) * headG.getWorldScale(new THREE.Vector3()).y
-    unionInto(clearanceScratch.trunk.makeEmpty(), upper, upper, [...arms, headG])
+    clearanceScratch.headHalf = Math.max(size.x, size.y, size.z) / 2
+    unionInto(clearanceScratch.trunk.makeEmpty(), upper, [...arms, headG])
     clearanceScratch.measured = true
   }
   const clearanceOf = (): BodyClearance => {
@@ -504,7 +503,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     head.centre[0] = centre.x
     head.centre[1] = centre.y
     head.centre[2] = centre.z
-    head.radius = clearanceScratch.headRadius
+    head.radius = clearanceScratch.headHalf * (rig.headG as unknown as THREE_NS.Object3D).getWorldScale(scale).y
     // the trunk: its box in the chest's own frame, scaled to metres; two rods as deep as it, their sides at its sides, their ends at its top and bottom
     upper.getWorldScale(scale)
     const s = scale.y
