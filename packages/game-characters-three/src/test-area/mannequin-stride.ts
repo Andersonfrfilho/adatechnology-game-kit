@@ -20,6 +20,8 @@ export const KICK_STEP_FROM = 0.03
 /** The seconds that step takes: a quick shuffle, longer for a longer way. */
 const KICK_STEP_LEAST = 0.12
 const KICK_STEP_PER_METRE = 0.35
+/** With no wait, the foot a kick stands on is in its place this many seconds into the clip: before the other one is higher than it, or the body would sit on it as it goes. */
+const PLANTED_BY = 0.07
 /** Keys that point this much away from the target (the cosine) call the step off. */
 const AWAY = -0.3
 /** The body went less than this share of what was asked: something is in the way. */
@@ -74,7 +76,7 @@ export const createBlowStride = (skeleton: pure.Skeleton, source: () => StrideSo
       if (!source() || walks()) return
       if (clipFeet) return made?.release(TO_GAIT)
       made ??= pure.createStepFeet(skeleton)
-      made.begin(posed, frame, left > 0 ? toward : [Math.sin(frame.yaw), Math.cos(frame.yaw)], standing && wait <= 0 && !planted ? null : standing)
+      made.begin(posed, frame, left > 0 ? toward : [Math.sin(frame.yaw), Math.cos(frame.yaw)], standing && wait <= 0 && !planted ? null : standing, planted && wait <= 0 ? PLANTED_BY : undefined)
     },
     step(dt, contactIn, left, toward) {
       const from = source()
