@@ -1546,6 +1546,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         lastKickKey = -10
         const timeline = me.fight.timeline
         if (timeline) struck(side, timeline.times.contact - timeline.times.start - timeline.time)
+        // the kick it was has begun already: this one is in flight as it is pressed
+        if (pressedKick?.id === side && playerKickStarted === me.fight.started) kickBegins(side)
         return true
       }
     }
