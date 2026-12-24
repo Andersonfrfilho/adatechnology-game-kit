@@ -1,5 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import { mannequinMeasuresOf, mannequinRowOf } from '@adatechnology/game-characters-three/testing'
+import { HANDGUNS, WEAPONS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -54,14 +55,15 @@ const CASES: readonly Case[] = [
   { weapon: 'walther_p99', body: 'average_f', side: 'L', actions: SLIDE },
   { weapon: 'colt_python', body: 'average_m', side: 'R', actions: ['cock'] },
 ]
-const MENU = ['glock_17', 'glock_18', 'glock_19', 'sig_sauer_p226', 'sig_sauer_p320', 'beretta_92fs', 'cz_75', 'makarov_pm', 'hk_usp', 'walther_p99', 'colt_m1911', 'desert_eagle_mark_xix', 'fn_five_seven', 'sw_686', 'sw_model_29', 'colt_python']
+/** Every handgun a player can pick: a new one is measured without anyone adding it here. */
+const MENU = Object.keys(HANDGUNS).filter((id) => !WEAPONS.find((def) => def.id === id)?.offMenu)
 describe('no finger goes through a handgun', () => {
   for (const inView of [false, true]) {
     const seen = inView ? 'in its own view' : 'on the body'
     it.each(CASES)(`$weapon $body $side ${seen}: at rest and while it is worked`, (each) => {
       for (const [doing, { deep, where }] of Object.entries(deepestOf(each, inView))) expect(deep, `${doing}: ${where}`).toBeLessThanOrEqual(doing === 'hold' ? HELD_MOST : WORKED_MOST)
     }, 60000)
-    it.each(['glock_18', 'glock_19', 'sig_sauer_p320', 'beretta_92fs', 'cz_75', 'makarov_pm', 'hk_usp', 'colt_m1911', 'sw_686', 'sw_model_29'])(`%s ${seen}: at rest`, (weapon) => {
+    it.each(MENU.filter((id) => !CASES.some(({ weapon }) => weapon === id)))(`%s ${seen}: at rest`, (weapon) => {
       const { hold } = deepestOf({ weapon, body: 'average_m', side: 'R', actions: [] }, inView)
       expect(hold!.deep, hold!.where).toBeLessThanOrEqual(HELD_MOST)
     }, 60000)

@@ -78,7 +78,7 @@ describe('every cue has a recipe', () => {
   it('the weapons listed as polymer exist', () => {
     const arsenal = createArsenal({ seed: 1 })
     for (const row of audit) expect(arsenal.weapons.has(row.id)).toBe(true)
-    for (const id of ['glock_17', 'glock_18', 'glock_19', 'taurus_g2c', 'taurus_ts9', 'fn_five_seven', 'pistol_9mm', 'fn_p90', 'hk_ump_45']) expect(soundProfileOf(id, 'pistol').material).toBe('polymer')
+    for (const id of ['glock_17', 'glock_18', 'glock_19', 'taurus_g2c', 'taurus_ts9', 'fn_five_seven', 'pistol_9mm', 'sig_sauer_p320', 'hk_usp', 'walther_p99', 'taurus_th380', 'fn_p90', 'hk_ump_45']) expect(soundProfileOf(id, 'pistol').material).toBe('polymer')
   })
 })
 

@@ -1,3 +1,5 @@
+import { handgunOf } from '@adatechnology/game-weapons'
+
 import data from '../data/reload-sounds.json'
 import type { SoundStep } from './mechanical-sounds'
 
@@ -20,8 +22,8 @@ export const RELOAD_CUES: Readonly<Record<string, readonly SoundStep[]>> = data.
 const polymer = new Set<string>(data.polymer)
 const weights = data.weights as Record<string, SoundProfile['weight']>
 
-/** The profile of a weapon: the weight from the family of its model, polymer when the data lists it. */
-export const soundProfileOf = (weaponId: string, modelFamily: string): SoundProfile => ({ weight: weights[modelFamily] ?? 'medium', material: polymer.has(weaponId) ? 'polymer' : 'steel' })
+/** The profile of a weapon: the weight from the family of its model, polymer when its contract (a handgun) or the data (any other) says so. */
+export const soundProfileOf = (weaponId: string, modelFamily: string): SoundProfile => ({ weight: weights[modelFamily] ?? 'medium', material: (handgunOf(weaponId)?.frame ?? (polymer.has(weaponId) ? 'polymer' : 'steel')) === 'polymer' ? 'polymer' : 'steel' })
 
 /** The layers of a cue for a profile: every frequency times the pitch of weight and material, every level times their gain. Pure. */
 export const reloadCueSteps = (id: string, profile: SoundProfile = DEFAULT_SOUND_PROFILE, table: Readonly<Record<string, readonly SoundStep[]>> = RELOAD_CUES): readonly SoundStep[] => {

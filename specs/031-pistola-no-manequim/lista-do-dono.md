@@ -85,9 +85,9 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] D8 Sons conferidos um a um pelo volume que sai: 16 pistolas, recarga, ferrolho, trava, seletor, acessórios, vazia. Mudos corrigidos: cão, guardar, sacar; novos: pancada do escudo, golpe e agarrão do NPC, pistola no chão
 
 ## E. Regras, contratos e testes
-- [ ] E1 Contrato tipado da pistola e teste que reprova pistola incompleta
-- [ ] E2 Regra em specs/regras/20 e linha no CLAUDE.md
-- [ ] E3 Dados das pistolas conferidos com manuais
+- [x] E1 Contrato tipado da pistola e teste que reprova pistola incompleta
+- [x] E2 Regra em specs/regras/20 e linha no CLAUDE.md
+- [x] E3 Dados das pistolas conferidos com manuais
 - [ ] E4 Menu conferido
 
 ## F. Fechamento

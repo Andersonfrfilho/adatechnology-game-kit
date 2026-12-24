@@ -1,6 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import { mannequinMeasuresOf, mannequinRowOf } from '@adatechnology/game-characters-three/testing'
-import { HANDGUNS, handgunOf } from '@adatechnology/game-weapons'
+import { HANDGUNS, WEAPONS, handgunOf } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -91,7 +91,7 @@ describe('the thumb on the hammer', () => {
     expect(farthest).toBeLessThan(0.008)
   })
 
-  it.each(hammered.filter((id) => id.includes('revolver') || id.startsWith('sw_') || id === 'colt_python' || id === 'taurus_82'))('%s: the chamber comes round with the thumb, and not again with the shot', (id) => {
+  it.each(hammered.filter((id) => WEAPONS.find((def) => def.id === id)!.category === 'revolver'))('%s: the chamber comes round with the thumb, and not again with the shot', (id) => {
     const { gun, step, play } = held(id, 'R')
     const cylinder = gun.tool.parts.cylinder!
     const turn = (2 * Math.PI) / gun.tool.parts.chambers!.length
