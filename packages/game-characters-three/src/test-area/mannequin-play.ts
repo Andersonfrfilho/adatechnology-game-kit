@@ -29,7 +29,7 @@ import type { AimReadout, ShownMark } from './mannequin-aim-readout'
 import { groundKickAimWorldOf, groundKickChoiceOf, groundKickResultOf, groundKickedOf, groundPunchResultOf, groundReactionOf, stepGroundKicked } from './mannequin-ground-kick'
 import type { GroundKicked, GroundPunchLanded } from './mannequin-ground-kick'
 import { createRisingAim, downedOf, fellAgainOf, isLow, isNearlyUp, isRising, nearestPartOf, risenAt, stompedOf, stoodOf } from './mannequin-hit-rising'
-import { besideOf, toFrame, toWorld } from './mannequin-shove-palms'
+import { besideLyingOf, besideOf, toFrame, toWorld } from './mannequin-shove-palms'
 import type { Frame } from './mannequin-shove-palms'
 import { createRoomBumper } from './mannequin-room-bump'
 import type { VitalsCard, VitalsHud } from './mannequin-vitals-hud'
@@ -3807,8 +3807,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const shoved = id === SHOVE_STRIKE ? (playerShove?.other ?? null) : null
     if (point && shoved && avatar) {
       const { drawn, root, skeleton } = avatar
-      const them = { shell: shellOf(shoved.skeleton), posed: shoved.posed, frame: () => frameOf(shoved) }
-      Object.assign(point, { beside: besideOf({ skeleton, drawn, root }, them, point) })
+      const them = { skeleton: shoved.skeleton, shell: shellOf(shoved.skeleton), posed: shoved.posed, frame: () => frameOf(shoved) }
+      const me = { skeleton, drawn, root }
+      Object.assign(point, { beside: isLow(shoved) ? besideLyingOf(me, them, point, hand === 'L' ? 'R' : 'L', () => playerShove === null) : besideOf(me, them, point) })
     }
     if (point && id === SHOVE_STRIKE && playerShove?.other?.npc?.down) return Object.assign(point, { stoops: true, floor: point(AIM_WORLD) ? stepRoomTo(AIM_WORLD) : undefined })
     const lock = bentLockOf(playerStrike)

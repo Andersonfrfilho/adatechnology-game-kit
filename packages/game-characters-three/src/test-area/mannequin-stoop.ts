@@ -1,5 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
+import { armLengthOf, palmReachOf } from './mannequin-shove-palms'
+
 /**
  * The player's body going down for a punch aimed at the hips or a leg (owner, 2026-12-22: "eu mirei em baixo e não abaixamos para acertar lá"): `pure.createStrikeStoop` with a fist, the turn of the body to a
  * target beside it (the legs only bend that deep for what is in front) and the time the way down takes.
@@ -67,15 +69,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     const r = skeleton.reference
     return (points[hand] ??= { joint: `middleMCP${hand}`, at: [r[j]!, r[j + 1]!, r[j + 2]!] })
   }
-  /** What a blow of both palms loses of the arm's reach to its wrist, metres: reaching down with the elbow straight, the hand ends bent back as far as the joint goes. */
-  const palmLost = (side: 'L' | 'R'): number => {
-    const longOf = (id: string): number => Math.hypot(...skeleton.offset.subarray(skeleton.index.get(id)! * 3, skeleton.index.get(id)! * 3 + 3))
-    const wrist = skeleton.index.get(`wrist${side}`)!
-    const back = (skeleton.min[wrist * 3 + pure.poseSlot(skeleton, `wrist${side}`, 'flexion') - skeleton.slot[wrist]!]! * Math.PI) / 180
-    const arm = longOf(`elbow${side}`) + longOf(`wrist${side}`), hand = longOf(`middleMCP${side}`)
-    return arm + hand - Math.hypot(arm + hand * Math.cos(back), hand * Math.sin(back))
-  }
-  const bentOf = (fist: Fist): number => (fist.other ? palmLost(fist.hand) : 0)
+  /** What a blow of both palms loses of the arm's reach to its wrists. */
+  const bentOf = (fist: Fist): number => (fist.other ? armLengthOf(skeleton, fist.hand) - palmReachOf(skeleton, fist.hand) : 0)
   const faced = new Float64Array(3)
   /** The turn that leaves `target` in front, within `left` degrees of it, radians (positive to the left, as the root's yaw), and `target` in the frame turned by it, into `faced`. */
   const faceOf = (target: ArrayLike<number>, within = FACED, left = FACED): number => {

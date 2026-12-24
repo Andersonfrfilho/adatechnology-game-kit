@@ -17,9 +17,14 @@ const HAND = 0.03
 /** The nearest the other head may come to the eye: the camera's near plane is at 5 cm. */
 const EYE_CLEAR = 0.06
 const SEEN = 60
+/** How long after the contact both palms are looked at, frames: from the fourth on the arms are on their way back. */
+const PRESSED = 3
+/** How far the other hand may be from what it rests on over a body lying, the skin of that body or the player's own leg, metres: at the contact, and in the frames after it, the
+ * trunk giving way under the palms (up to 17 cm, the page measured). */
+const OTHER_LYING = { contact: 0.07, after: 0.12 }
 /** The farthest the first hand and the other one may be from the skin drawn at the contact, metres: the nearer of the middle knuckle and the last joint of that finger. */
 const ON_SKIN = { first: 0.03, other: 0.07 }
-/** On a body lying, how far the first hand may be from its skin (the other one does not always get there with the player bent over it), metres. */
+/** On a body lying, how far the first hand may be from its skin, metres. */
 const ON_LYING = 0.07
 
 let bench: Awaited<ReturnType<typeof openPunchBench>>
@@ -33,6 +38,23 @@ beforeAll(async () => {
 const handsOff = (): [first: number, other: number] => {
   const offOf = (side: 'L' | 'R'): number => Math.min(...['middleMCP', 'middleDIP'].map((joint) => bench.drawnGap(bench.avatar().mannequin.nodes.get(`${joint}${side}`)!.getWorldPosition(new THREE.Vector3()).toArray())))
   return [offOf('R'), offOf('L')]
+}
+/** The skin drawn of the parts of the player named by `parts`, its points in the room. */
+const skinOf = (parts: RegExp): THREE.Vector3[] => {
+  const out: THREE.Vector3[] = []
+  bench.avatar().root.updateWorldMatrix(true, true)
+  bench.avatar().root.traverse((object) => {
+    const mesh = object as THREE.Mesh
+    if (!mesh.isMesh || !parts.test(mesh.parent!.name)) return
+    const position = mesh.geometry.getAttribute('position')
+    for (let k = 0; k < position.count; k++) out.push(new THREE.Vector3().fromBufferAttribute(position, k).applyMatrix4(mesh.matrixWorld))
+  })
+  return out
+}
+/** How far the other hand (L) is off what it may rest on: the skin of a body in the room or the player's own leg. */
+const inAir = (): number => {
+  const leg = skinOf(/^(hip|knee)L$/)
+  return Math.min(handsOff()[1], ...skinOf(/^(wrist|thumb|index|middle|ring|little).*L$/).map((at) => Math.sqrt(leg.reduce((least, on) => Math.min(least, at.distanceToSquared(on)), Infinity))))
 }
 
 describe('a shove from near', () => {
@@ -88,6 +110,10 @@ describe('a shove from near', () => {
   // from its side (felled by a shove), and from where the player stood as it swept it down: over its legs
   it.each((['elder_m', 'average_f'] as const).flatMap((id) => (['side', 'legs'] as const).map((from) => [id, from] as const)))('%s on the floor, from its %s: the player goes down and the shove lands on the region marked, which answers', async (id, from) => {
     const { room, play, frames, avatar, marked } = bench
+    // the player's own body with its head, which the first person hides
+    room.setCameraMode('third')
+    frames(2)
+    const depthInMe = createHandDepth(avatar().root, avatar().root)
     room.setCameraMode('first')
     const { node, phase, fell, beside, reset } = fellerOf(bench, id)
     const wrong: string[] = []
@@ -106,25 +132,30 @@ describe('a shove from near', () => {
       // (one the arm does not get to over the body gives way to the next, as with a punch: the mark goes there as it is thrown)
       frames(1)
       const mark = marked()
-      let depth = 0, off: [number, number] = [Infinity, Infinity], contact = -1, region = '', reaction = '-', eye = Infinity, camera = Infinity, short = 0
+      let depth = 0, own = 0, off: [number, number] = [Infinity, Infinity], contact = -1, region = '', reaction = '-', air = 0, after = 0, eye = Infinity, camera = Infinity, short = 0
       for (let i = 1; i < 110 && (contact < 0 || i < contact + 25); i++) {
         frames(1)
         const now = depthInThem()
+        const mine = depthInMe()
+        own = Math.max(own, mine.L.depth, mine.R.depth)
         depth = Math.max(depth, now.L.depth, now.R.depth)
         const near = apart(id)
         eye = Math.min(eye, near.eye)
         camera = Math.min(camera, near.view)
         if (contact < 0) short = avatar().aimed?.shortBy ?? short
+        // from the contact to the arms on their way back
+        if (contact >= 0 && i <= contact + PRESSED) after = Math.max(after, inAir())
         if (contact >= 0 || play.shoves.landed === landed) continue
         contact = i
         off = handsOff()
+        air = inAir()
         region = play.fight.punch?.region ?? '-'
         reaction = play.npcOf(id)!.kick.groundKicked ?? '-'
       }
       const slid = node('pelvis').sub(start).setY(0).length()
-      const row = `${id} lying, ${away} m from its ${from}, look ${look}: marked ${mark}, ${contact < 0 ? 'MISSED' : `landed ${contact}`} on ${region}, hands ${off.map(mm).join('/')} off, ${mm(depth)} in, reaction ${reaction}, slid ${mm(slid)}, head ${mm(eye)} from the eye, ${mm(camera)} from the camera, short ${mm(short)}, ${phase()}`
+      const row = `${id} lying, ${away} m from its ${from}, look ${look}: marked ${mark}, ${contact < 0 ? 'MISSED' : `landed ${contact}`} on ${region}, hands ${off.map(mm).join('/')} off, ${mm(depth)} in, ${mm(own)} in itself, the other hand ${mm(air)} in the air (${mm(after)} after), reaction ${reaction}, slid ${mm(slid)}, head ${mm(eye)} from the eye, ${mm(camera)} from the camera, short ${mm(short)}, ${phase()}`
       console.log(`shove near: ${row}`)
-      if (contact < 0 || region !== mark || off[0] > ON_LYING || depth > HAND || reaction === '-' || camera < EYE_CLEAR) wrong.push(row)
+      if (contact < 0 || region !== mark || off[0] > ON_LYING || air > OTHER_LYING.contact || after > OTHER_LYING.after || depth > HAND || own > HAND || reaction === '-' || camera < EYE_CLEAR) wrong.push(row)
     }
     expect(wrong).toEqual([])
   }, 600000)
