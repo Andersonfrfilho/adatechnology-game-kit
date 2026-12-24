@@ -49,16 +49,16 @@ const drawnFrameOf = (body: { readonly skeleton: pure.Skeleton; readonly shown: 
   const p = skeleton.index.get('pelvis')! * 3
   return { ...spotOf(place, posed.position[p]!, posed.position[p + 2]!), yaw: place.yaw + pure.turnedInClipOf(skeleton, shown, posed) }
 }
-/** The skeleton of a body as its rise (`down`) draws it `seconds` from now, in one of the two buffers it has (`slot`; asked every frame of a blow, nothing is made): what is struck is not where it was by the time the blow lands. */
+/** The skeleton of a body as its rise, or its fall back out of it, (`down`) draws it `seconds` from now, in one of the two buffers it has (`slot`; asked every frame of a blow, nothing is made): what is struck is not where it was by the time the blow lands. */
 export const createRisenAt = (sampleDown: ReturnType<typeof sampleDownOf>) => {
   const made = new Map<pure.Skeleton, readonly { readonly pose: Float64Array; readonly posed: pure.PosedSkeleton }[]>()
-  return (skeleton: pure.Skeleton, down: DownState, seconds: number, slot: 0 | 1 = 0): pure.PosedSkeleton => {
+  return (skeleton: pure.Skeleton, down: DownState & { readonly from: Float64Array | null }, seconds: number, slot: 0 | 1 = 0): pure.PosedSkeleton => {
     let slots = made.get(skeleton)
     if (!slots) made.set(skeleton, (slots = [0, 1].map(() => ({ pose: pure.createPose(skeleton), posed: pure.createPosedSkeleton(skeleton) }))))
     const { pose, posed } = slots[slot]!
     const { t } = down
     down.t = t + seconds
-    const at = sampleDown(skeleton, down, pose, null)
+    const at = sampleDown(skeleton, down, pose, down.phase === 'fall' ? down.from : null)
     down.t = t
     pure.poseSkeleton(skeleton, pose, posed, false)
     pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, at.animation, at.t, posed)
@@ -161,10 +161,10 @@ export const createRisingAim = () => {
     const { x, z, yaw } = body.place
     return { skeleton: body.skeleton, posed: body.posed, frame: { x, y: 0, z, yaw } }
   }
-  /** The point of `region` toward `from` (world), `out` metres off its skin, into `into`. */
-  const pointOf = (body: Parameters<typeof aimed>[0], region: pure.AimRegion, from: ArrayLike<number>, off: number, into: Float64Array): void => {
+  /** The point of `region` toward `from` (world), `off` metres off its skin, into `into`, the body as `posed`. */
+  const pointOf = (body: Parameters<typeof aimed>[0], region: pure.AimRegion, from: ArrayLike<number>, off: number, into: Float64Array, posed = body.posed): void => {
     target.skeleton = body.skeleton
-    target.posed = body.posed
+    target.posed = posed
     target.frame.x = body.place.x
     target.frame.z = body.place.z
     target.frame.yaw = body.place.yaw
@@ -182,7 +182,7 @@ export const createRisingAim = () => {
      * `legs`) that a foot gets to, else what a foot is nearest to. `line.from` is over the kicker's place; it steps in up to `stride`. `leg`, the clip chosen, reads
      * the body as the foot finds it at the clip's own contact (`met`) and so many seconds after, the ones of its step (`metIn`): what is bare now or then, where it is then, by how far short of it the leg stops (`reachTo`).
      */
-    kickOf(body: Parameters<typeof aimed>[0], line: pure.GroundPunchLine, feet: readonly { readonly id: string; readonly point: ArrayLike<number> }[], stride: number, legs: boolean, leg?: { readonly met: Parameters<typeof aimed>[0]; readonly metIn: (seconds: number) => Parameters<typeof aimed>[0]; readonly reachTo: (id: string, at: ArrayLike<number>) => { readonly short: number; readonly left: number } }): { readonly id: string; readonly region: pure.AimRegion; /** It gets there by a step in. */ readonly steps: boolean } {
+    kickOf(body: Parameters<typeof aimed>[0], line: pure.GroundPunchLine, feet: readonly { readonly id: string; readonly point: ArrayLike<number> }[], stride: number, legs: boolean, leg?: { readonly met: Parameters<typeof aimed>[0]; readonly metIn: (seconds: number) => Parameters<typeof aimed>[0]; readonly reachTo: (id: string, at: ArrayLike<number>) => { readonly short: number; readonly left: number } }): { readonly id: string; readonly region: pure.AimRegion; /** It gets there by a step in. */ } {
       const low = { ...line, low: true }
       const regions = [...new Set([...(leg ? bare(aimed(leg.met), low).regions : []), ...bare(aimed(body), low).regions])]
       const limbs = regions.filter((region) => region.startsWith('shin') || region.startsWith('thigh'))
@@ -190,20 +190,18 @@ export const createRisingAim = () => {
       // (a sweep at the legs, and at what else is bare with none of them near its foot)
       const covered = leg ? pure.GROUND_PUNCH_REGIONS.filter((region) => !bared.some((other) => other === region)) : []
       const among = new Set([...(legs ? limbs : []), ...bared, ...covered])
-      let best = { id: feet[0]!.id, region: bared[0]! as pure.AimRegion, off: Infinity, steps: false }
+      let best = { id: feet[0]!.id, region: bared[0]! as pure.AimRegion, off: Infinity }
       for (const region of among) {
         if (best.off <= KICK_LANDS && covered.includes(region)) break
         for (const { id, point } of feet) {
           let off: number
-          let steps = false
           if (leg) {
             pointOf(leg.met, region, line.from, 0, AT)
             const { short, left } = leg.reachTo(id, AT)
             off = short
             const wait = kickStepSecondsOf(Math.min(left, stride))
             // it steps in for it: the body goes on getting up meanwhile
-            steps = wait > 0
-            if (steps) {
+            if (wait > 0) {
               pointOf(leg.metIn(wait), region, line.from, 0, AT)
               off = leg.reachTo(id, AT).short
             }
@@ -212,7 +210,7 @@ export const createRisingAim = () => {
             const past = Math.hypot(AT[0]! - line.from[0]!, AT[2]! - line.from[2]!) - Math.hypot(point[0]!, point[2]!)
             off = Math.hypot(past > 0 ? Math.max(0, past - stride) : past, AT[1]! - point[1]!)
           }
-          if (off < best.off) best = { id, region, off, steps }
+          if (off < best.off) best = { id, region, off }
         }
         if (best.off <= (leg ? KICK_ON : KICK_NEAR)) break
       }
