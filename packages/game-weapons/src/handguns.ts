@@ -15,6 +15,10 @@ export interface HandgunContract {
   readonly safety: 'slide' | 'frame' | 'guard' | null
   /** The way that lever goes to put the gun on safe; null without one. */
   readonly safe: 'up' | 'down' | null
+  /** The safety goes on only over a hammer that is back; absent: either way. */
+  readonly safesOnlyCocked?: true
+  /** On safe the slide does not move. */
+  readonly locksSlide?: true
   /** The safety's lever is on both sides of the gun; otherwise on its left. */
   readonly ambidextrous: boolean
   /** What lowers the hammer (or the striker) without a shot: the safety's own lever, one of its own, a button; null when nothing does. */
@@ -44,18 +48,18 @@ export const HANDGUNS: Readonly<Record<WeaponId, HandgunContract>> = {
   walther_p99: { ...STRIKER, size: 'compact', decocker: 'button', source: 'https://www.ammoland.com/2023/09/walther-p99-as-pistol-review/' },
   beretta_92fs: { ...DOUBLE_SINGLE, safety: 'slide', safe: 'down', ambidextrous: true, decocker: 'safety', frame: 'alloy' },
   sig_sauer_p226: { ...DOUBLE_SINGLE, decocker: 'lever', frame: 'alloy', source: 'https://www.sigsauer.com/media/sigsauer/resources/SIG_ClassicMiniManual_8501154Rev03_LR.pdf' },
-  cz_75: { ...DOUBLE_SINGLE, safety: 'frame', safe: 'up', source: 'https://www.thefirearmblog.com/blog/2015/09/22/review-worlds-copied-pistol-cz-75b/' },
+  cz_75: { ...DOUBLE_SINGLE, safety: 'frame', safe: 'up', safesOnlyCocked: true, source: 'https://www.thefirearmblog.com/blog/2015/09/22/review-worlds-copied-pistol-cz-75b/' },
   taurus_pt100: { ...DOUBLE_SINGLE, safety: 'frame', safe: 'up', ambidextrous: true, decocker: 'safety', frame: 'alloy' },
   taurus_th380: { ...DOUBLE_SINGLE, size: 'compact', safety: 'frame', safe: 'up', decocker: 'safety', source: 'https://taurususa.com/company/news/taurus-introduces-the-new-th-semi-auto-pistol-series', frame: 'polymer' },
   makarov_pm: { ...DOUBLE_SINGLE, size: 'compact', safety: 'slide', safe: 'up', decocker: 'safety', source: 'https://gunrf.ru/rg_pistol_PM_eng.html' },
   hk_usp: { ...DOUBLE_SINGLE, safety: 'frame', safe: 'up', decocker: 'safety', source: 'https://hk-usa.com/wp-content/uploads/USP-Operators-Manual.pdf', frame: 'polymer' },
-  colt_m1911: { ...DOUBLE_SINGLE, trigger: 'single', ready: 'cocked', safety: 'frame', safe: 'up', source: 'https://ibiblio.org/hyperwar/USA/ref/FM/PDFs/FM23-35.pdf' },
+  colt_m1911: { ...DOUBLE_SINGLE, trigger: 'single', ready: 'cocked', safety: 'frame', safe: 'up', safesOnlyCocked: true, locksSlide: true, source: 'https://ibiblio.org/hyperwar/USA/ref/FM/PDFs/FM23-35.pdf' },
   desert_eagle_mark_xix: { ...DOUBLE_SINGLE, trigger: 'single', ready: 'cocked', safety: 'slide', safe: 'down', ambidextrous: true, source: 'https://joturvmcygdmpnhfsslu.supabase.co/storage/v1/object/public/gun-manuals/magnum-research/desert-eagle-2019.pdf' },
   fn_five_seven: { size: 'full', frame: 'polymer', hammer: 'concealed', trigger: 'single', ready: 'cocked', safety: 'guard', safe: 'up', ambidextrous: true, decocker: null, selector: null },
   // the arsenal's generic guns, drawn after the 92, the 1911, the CZ 75 and a service revolver
   pistol_9mm: { ...DOUBLE_SINGLE, safety: 'slide', safe: 'down', ambidextrous: true, decocker: 'safety', frame: 'polymer' },
-  pistol_45: { ...DOUBLE_SINGLE, trigger: 'single', ready: 'cocked', safety: 'frame', safe: 'up' },
-  pistol_22: { ...DOUBLE_SINGLE, safety: 'frame', safe: 'up' },
+  pistol_45: { ...DOUBLE_SINGLE, trigger: 'single', ready: 'cocked', safety: 'frame', safe: 'up', safesOnlyCocked: true, locksSlide: true },
+  pistol_22: { ...DOUBLE_SINGLE, safety: 'frame', safe: 'up', safesOnlyCocked: true },
   revolver_357: DOUBLE_SINGLE,
   revolver_38: DOUBLE_SINGLE,
   taurus_82: DOUBLE_SINGLE,

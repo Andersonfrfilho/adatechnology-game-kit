@@ -13,7 +13,7 @@ import { createFalling } from './falling'
 import type { Falling, LooseWorld } from './falling'
 import { casingCollider, magazineCollider, roundCollider } from '../engine-loose'
 import type { GunDesk } from './sidearm-accessories'
-import type { OnSidearmSound } from './sidearm-sounds'
+import type { OnSidearmSound } from './sidearm-sound'
 
 /**
  * The reload of a double-action revolver with a speed loader: the support hand frees the latch (the hand that holds the gun reaches it only by leaving its grip, 4 cm), swings the cylinder out to the left, pushes the ejector rod

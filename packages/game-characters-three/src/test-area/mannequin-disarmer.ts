@@ -6,59 +6,30 @@ import type { GunnerGun, GunnerGuns, MannequinGunner } from './mannequin-gunner'
 import type { MannequinTarget } from './mannequin-target'
 import { createSeizeHold } from './seize-hold'
 import type { SeizeHold } from './seize-hold'
+import { ARM, ASIDE, FLIES, GRIPS, LEAVES, OPENS, PULL, REACHES, TAKES, WRESTS, createBringingIn, createStrain, eased } from './wrest'
 
 export type DisarmWay = 'seize' | 'knock'
 /** The rule of a gun taken from someone's hands (`createSeizing` and `knockOutcome` of game-weapons, which this package does not import). */
 export type DisarmRules = {
-  seizing(): { readonly hold: number; readonly outcome: 'taken' | 'kept' | null; tug(): void; hurt(): void; update(dt: number, grip: { readonly hands: 1 | 2; readonly braced?: boolean }): void }
+  seizing(): { readonly hold: number; readonly outcome: 'taken' | 'kept' | null; tug(): void; pull(): void; hurt(): void; update(dt: number, grip: { readonly hands: 1 | 2; readonly braced?: boolean }): void }
   knocked(grip: { readonly hands: 1 | 2; readonly braced?: boolean }, chance: number): 'dropped' | 'kept'
 }
 /** A gun let go of: where it is and how it goes, in the world. */
 export type DroppedGun = { readonly weapon: string; readonly at: THREE_NS.Vector3; readonly turned: THREE_NS.Quaternion; readonly velocity: THREE_NS.Vector3; readonly spin: THREE_NS.Vector3 }
 
 const WALK = { speed: 1.25, back: 0.8, turn: 4.5 } as const
-/** From his axis to the gun: an arm not quite stretched, and a fist's. */
-const ARM = { seize: 0.46, knock: 0.6 } as const
+/** On his way back he comes no nearer to the player than this, metres. */
+const CLEAR = 0.8
 /** This near to where he wants to be he is there, metres. */
 const THERE = 0.03
-/** The hand goes to the gun, and the gun out of the hands that had it, seconds; the share of the latter at which they open. */
-const REACHES = 0.32, WRESTS = 0.42, OPENS = 0.55
-/** His other hand takes the grip, and the first one leaves the barrel, seconds. */
-const TAKES = 1.4, LEAVES = 0.25
-/** Meanwhile the first one brings it in before him, in this long: its place in his space (metres; `across` toward that hand, for a gun with its `muzzle` this far from its origin) and the muzzle turned out to that side and this far back to him, radians. */
-const NEAR = { across: 0.02, muzzle: 0.13, up: 1.32, ahead: 0.42, yaw: 0.2, seconds: 0.36 } as const
-/** He stands with the gun this far to the side of the hand he seizes it by, metres. */
-const ASIDE = 0.12
-/** The stature `NEAR` is given for, metres. */
-const STATURE = 1.75
-/** The share of it after which the other hand has the grip. */
-const GRIPS = 0.35
 /** With the gun in his hands he backs off this far, metres, and fires at the one he took it from, seconds. */
 const BACKS_TO = 2.6, FIRES_EVERY = 1.6
 /** The gun follows the height it is aimed at with this lag, seconds. */
 const LEVELS = 0.15
-/**
- * Where a seized gun is brought, in the space of the body that holds it (+z its front, +x its left): `held` while they pull at it, `wrested` as the hands open: turned out of the wrist and up,
- * against the index in its guard. Metres and radians.
- */
-const PULL = {
-  held: { by: [-0.04, 0.015, 0.05], yaw: 0.1, pitch: 0.05 },
-  wrested: { by: [-0.1, 0.05, 0.15], yaw: -0.65, pitch: 0.3 },
-  shake: 0.014,
-  /** A gun that stays in a hand that was hit. */
-  jolt: { by: [0.1, -0.12, -0.03], yaw: 0.5, pitch: -0.25, seconds: 0.45 },
-} as const
-/** A gun knocked out of a hand: off to the side, up a little, and turning. */
-const FLIES = { across: 1.7, up: 1.1, back: 0.5, spin: [3, 9, 5] } as const
-const eased = (x: number): number => {
-  const k = Math.min(1, Math.max(0, x))
-  return k * k * (3 - 2 * k)
-}
-type Pull = { readonly by: readonly [number, number, number]; readonly yaw: number; readonly pitch: number }
 
 export type Disarmer = {
   /** What he is at; null: nobody comes. */
-  readonly phase: 'come' | 'seize' | 'wrest' | 'strike' | 'settle' | 'armed' | 'leave' | null
+  readonly phase: 'come' | 'seize' | 'wrest' | 'strike' | 'settle' | 'armed' | 'held' | 'leave' | null
   readonly target: MannequinTarget | null
   /** How far his hand is from the gun he has hold of, and with the gun his the ones on its grip (`HeldRig.reach`); null: he has none of it. */
   readonly reach: { readonly hold: HeldRig['reach'] | null; readonly gun: HeldRig['reach'] | null }
@@ -69,6 +40,12 @@ export type Disarmer = {
   send(target: MannequinTarget, way: DisarmWay): boolean
   /** The player pulls the gun back once; false: nobody has hold of it. */
   tug(): boolean
+  /** A standing body has a gun of its own, and holds it at the player; false: there is none, or this one is busy. */
+  arm(target: MannequinTarget, weapon: string): boolean
+  /** Someone has hold of the gun he holds (`held`: he stands, and neither turns nor fires), or has let go of it; false: he holds none. */
+  held(on: boolean): boolean
+  /** The gun is out of his hands: with whoever took it, or thrown (`onDrop`) as `flies` says. */
+  loses(flies?: { readonly velocity: THREE_NS.Vector3; readonly spin: THREE_NS.Vector3 }): void
   /** Before the bodies are posed. */
   update(dt: number): void
   dispose(): void
@@ -104,28 +81,13 @@ export const createDisarmer = (options: {
   let sinceShot = 0
   let pitch = 0
   const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion(), away = new THREE.Vector3()
-  const inverse = new THREE.Matrix4(), local = new THREE.Matrix4(), unit = new THREE.Vector3()
-  const lastAt = new THREE.Vector3(), lastTurn = new THREE.Quaternion(), nearAt = new THREE.Vector3(), nearTurn = new THREE.Quaternion()
-  /** The gun in the one hand that wrested it, his space. */
-  const inOne = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
-  const strain = { by: new THREE.Vector3(), turn: new THREE.Quaternion() }
-  const xAxis = new THREE.Vector3(1, 0, 0), yAxis = new THREE.Vector3(0, 1, 0)
-  const pullTo = (from: Pull | null, to: Pull | null, share: number, shake = 0): void => {
-    const mix = (pick: (pull: Pull) => number): number => (from ? pick(from) : 0) * (1 - share) + (to ? pick(to) : 0) * share
-    strain.by.set(mix(({ by }) => by[0]), mix(({ by }) => by[1]), mix(({ by }) => by[2]))
-    strain.by.x = mirror * strain.by.x + shake * Math.sin(t * 23)
-    strain.by.z += shake * Math.sin(t * 17 + 1)
-    strain.turn.setFromAxisAngle(yAxis, mirror * mix(({ yaw }) => yaw) + shake * 3 * Math.sin(t * 19)).multiply(q.setFromAxisAngle(xAxis, -mix(({ pitch }) => pitch)))
-  }
+  const { strain, pull } = createStrain(THREE)
+  const bringing = createBringingIn(THREE)
+  const unit = new THREE.Vector3()
+  const pullTo = (from: Parameters<typeof pull>[0], to: Parameters<typeof pull>[1], share: number, shake = 0): void => pull(from, to, share, { mirror, t, shake })
   const playersGun = (): GunnerGun | null => {
     const gunner = options.gunner()
     return gunner?.gun && !gunner.gun.tool.holstered ? gunner.gun : null
-  }
-  /** The gun of the world in his own space. */
-  const intoHis = (from: THREE_NS.Matrix4, at: THREE_NS.Vector3, turned: THREE_NS.Quaternion): void => {
-    const { root } = target!.avatar.mannequin
-    root.updateWorldMatrix(true, false)
-    local.multiplyMatrices(inverse.copy(root.matrixWorld).invert(), from).decompose(at, turned, unit)
   }
   const held = {
     apply(pose: Parameters<HeldRig['apply']>[0], posed: Parameters<HeldRig['apply']>[1], motion: object | null, share: number): void {
@@ -136,7 +98,7 @@ export const createDisarmer = (options: {
         hold.tool.placed.quaternion.copy(his.gun.tool.placed!.quaternion)
       } else {
         const gun = playersGun()
-        if (gun) intoHis(gun.tool.model.matrixWorld, hold.tool.placed.offset, hold.tool.placed.quaternion)
+        if (gun) bringing.into(target!.avatar.mannequin.root, gun.tool.model.matrixWorld, hold.tool.placed.offset, hold.tool.placed.quaternion)
       }
       hold.rig.apply(pose, posed, motion, share)
     },
@@ -146,11 +108,11 @@ export const createDisarmer = (options: {
     hold?.tool.dispose()
     hold = null
   }
-  const dropHis = (): void => {
+  const dropHis = (velocity = new THREE.Vector3(0, 0.3, 0), spin = new THREE.Vector3(1, 2, 1)): void => {
     if (!his || !target) return
     his.gun.tool.model.updateWorldMatrix(true, false)
     his.gun.tool.model.matrixWorld.decompose(v, q, unit)
-    options.onDrop({ weapon: his.weapon, at: v.clone(), turned: q.clone(), velocity: new THREE.Vector3(0, 0.3, 0), spin: new THREE.Vector3(1, 2, 1) })
+    options.onDrop({ weapon: his.weapon, at: v.clone(), turned: q.clone(), velocity, spin })
     his.rig.dispose()
     his.gun.dispose()
     his = null
@@ -198,23 +160,23 @@ export const createDisarmer = (options: {
     body.lose()
     return weapon
   }
-  const take = (body: MannequinGunner): void => {
-    const gun = body.gun!
-    intoHis(gun.tool.model.matrixWorld, lastAt, lastTurn)
-    const weapon = lost(body)
-    const made = guns.create({ THREE, weapon, side: hold!.tool.side === 'L' ? 'R' : 'L', hands: 2, holster: 'waist', pouch: 'waist' })
-    if (!made) return leave()
+  /** A gun of his own in his hands. */
+  const hands = (weapon: string, side: 'R' | 'L'): GunnerGun | null => {
+    const made = guns.create({ THREE, weapon, side, hands: 2, holster: 'waist', pouch: 'waist' })
+    if (!made) return null
     const { mannequin, skeleton } = target!.avatar
     his = { gun: made, weapon, rig: createHeldRig(skeleton, mannequin, made.tool, { sockets: createCarrySockets(THREE, mannequin) }) }
     made.tool.setView(null)
-    // to the side of the hand on the barrel the muzzle points, the grip to the other
-    const seizes = hold!.tool.side === 'L' ? 1 : -1
-    // half of what a barrel is longer goes to each hand
-    nearAt.set(seizes * (NEAR.across - (made.tool.muzzle.x - NEAR.muzzle) / 2), NEAR.up * (skeleton.measures.stature / STATURE), NEAR.ahead)
-    nearTurn.setFromAxisAngle(yAxis, (seizes > 0 ? 0 : Math.PI) + seizes * NEAR.yaw)
-    inOne.position.copy(lastAt)
-    inOne.quaternion.copy(lastTurn)
-    made.tool.regain(inOne, TAKES)
+    return made
+  }
+  const take = (body: MannequinGunner): void => {
+    const gun = body.gun!
+    const { side } = hold!.tool, { mannequin, skeleton } = target!.avatar
+    bringing.start(mannequin.root, gun.tool.model, side, gun.tool.muzzle.x, skeleton.measures.stature)
+    const weapon = lost(body)
+    const made = hands(weapon, side === 'L' ? 'R' : 'L')
+    if (!made) return leave()
+    made.tool.regain(bringing.at, TAKES)
     // from this frame on no hand of his is on its grip
     made.tool.update?.(1e-4, { fired: 0, reloading: false })
     options.onChange?.('taken')
@@ -245,8 +207,8 @@ export const createDisarmer = (options: {
       const velocity = new THREE.Vector3(across * FLIES.across * Math.cos(yaw) - FLIES.back * Math.sin(yaw), FLIES.up, -across * FLIES.across * Math.sin(yaw) - FLIES.back * Math.cos(yaw))
       const dropped = { at: v.clone(), turned: q.clone(), velocity, spin: new THREE.Vector3(...FLIES.spin) }
       const { weapon } = body
-      options.onChange?.('dropped')
       lost(body)
+      options.onChange?.('dropped')
       options.onDrop({ weapon, ...dropped })
     })
     if (avatar.strike('punch_right') === null) leave()
@@ -280,6 +242,39 @@ export const createDisarmer = (options: {
       go('come')
       return true
     },
+    arm(next, weapon) {
+      if (phase || next.down) return false
+      const { root } = next.avatar
+      home = { x: root.position.x, z: root.position.z, yaw: root.rotation.y }
+      target = next
+      wasHealth = next.health
+      if (!hands(weapon, 'R')) {
+        target = null
+        return false
+      }
+      pitch = 0
+      sinceShot = 0
+      next.avatar.setHeld(held)
+      go('armed')
+      return true
+    },
+    held(on) {
+      if (!his || phase !== (on ? 'armed' : 'held')) return false
+      his.gun.tool.strain = null
+      sinceShot = 0
+      go(on ? 'held' : 'armed')
+      return true
+    },
+    loses(flies) {
+      if (!his) return
+      if (flies) dropHis(flies.velocity, flies.spin)
+      else {
+        his.rig.dispose()
+        his.gun.dispose()
+        his = null
+      }
+      leave()
+    },
     tug() {
       if (!seizing || seizing.outcome || phase !== 'seize') return false
       seizing.tug()
@@ -305,7 +300,10 @@ export const createDisarmer = (options: {
         const x = home.x - root.position.x, z = home.z - root.position.z, far = Math.hypot(x, z)
         if (far > THERE) {
           const left = face(Math.atan2(x, z), dt)
-          if (left < 0.6) step(x / far, z / far, Math.min(far, WALK.speed * dt), dt)
+          const near = body?.avatar.root.position
+          // the player stands in the way: he stays where he is
+          if (near && Math.hypot(root.position.x - near.x, root.position.z - near.z) < CLEAR && (near.x - root.position.x) * x + (near.z - root.position.z) * z > 0) home = { x: root.position.x, z: root.position.z, yaw: root.rotation.y }
+          else if (left < 0.6) step(x / far, z / far, Math.min(far, WALK.speed * dt), dt)
         } else if (face(home.yaw, dt) < 0.01) {
           target = null
           phase = null
@@ -317,15 +315,13 @@ export const createDisarmer = (options: {
       away.set(root.position.x - me.x, 0, root.position.z - me.z)
       const apart = away.length() || 1
       away.divideScalar(apart)
-      const facing = face(Math.atan2(-away.x, -away.z), dt)
+      const facing = phase === 'held' ? 0 : face(Math.atan2(-away.x, -away.z), dt)
       const gun = his?.gun ?? playersGun()
       if (his) {
         const { tool } = his.gun
         his.gun.tool.model.getWorldPosition(v)
         if (phase === 'settle') {
-          const share = eased(t / NEAR.seconds)
-          inOne.position.lerpVectors(lastAt, nearAt, share)
-          inOne.quaternion.slerpQuaternions(lastTurn, nearTurn, share)
+          bringing.update(t)
         }
         if (hold && t > TAKES * GRIPS) {
           hold.tool.off = Math.min(1, hold.tool.off + dt / LEAVES)

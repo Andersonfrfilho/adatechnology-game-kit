@@ -25,6 +25,8 @@ export type Seizing = {
   readonly outcome: 'taken' | 'kept' | null
   /** The hands pull it back once. */
   tug(): void
+  /** The one who seized it pulls harder, once: takes off the hold what a tug gives back. */
+  pull(): void
   /** He is hurt (a round, a blow): he lets go. */
   hurt(): void
   update(dt: number, grip: DisarmGrip): void
@@ -44,6 +46,9 @@ export const createSeizing = (): Seizing => {
       if (outcome) return
       hold += DISARM.tug
       if (hold >= DISARM.free) outcome = 'kept'
+    },
+    pull() {
+      if (!outcome) hold = Math.max(0, hold - DISARM.tug)
     },
     hurt() {
       outcome ??= 'kept'

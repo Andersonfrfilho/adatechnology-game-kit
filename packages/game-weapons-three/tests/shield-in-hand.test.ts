@@ -36,7 +36,7 @@ const holding = (weapon: string, side: 'R' | 'L', body: (typeof bodies)[number],
   const step = (): void => {
     gun.tool.alone = held.keepsHand
     gun.tool.setPitch(pitch)
-    gun.tool.update(FRAME, { fired: 0, reloading: false, raised })
+    gun.tool.update(FRAME, { fired: 0, reloading: false, guard: raised ? 'high' : null })
     held.update(FRAME)
     const pose = pure.createPose(skeleton)
     if (crouch) for (const at of SIDES) {

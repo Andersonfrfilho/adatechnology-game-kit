@@ -23,6 +23,8 @@ export type { GaitSpeeds, LocomotionChoice, LocomotionClipId, MannequinAvatar, M
 export type { MannequinPlay, MannequinPlayAction, MannequinPlayerSlot } from './test-area/mannequin-play'
 export { createDisarmer } from './test-area/mannequin-disarmer'
 export type { Disarmer, DisarmRules, DisarmWay } from './test-area/mannequin-disarmer'
+export { createRetaker } from './test-area/mannequin-retaker'
+export type { RetakeAnswer, Retaker } from './test-area/mannequin-retaker'
 export { createLooseGun } from './test-area/loose-gun'
 export type { LooseGun } from './test-area/loose-gun'
 export { createMannequinTarget } from './test-area/mannequin-target'

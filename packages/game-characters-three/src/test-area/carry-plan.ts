@@ -1,4 +1,6 @@
-import type { HolsterChoice, PouchChoice } from './mannequin-gunner'
+/** `ankle`: a small gun of the firing hand, on the inner side of the other leg; the body kneels for it. */
+export type HolsterChoice = 'waist' | 'thigh' | 'chest' | 'ankle'
+export type PouchChoice = 'waist' | 'front' | 'thigh' | 'chest' | 'side'
 
 /** The hand that fires has the first and the third gun, the other hand the second. */
 export const CARRIED = ['main', 'second', 'third'] as const

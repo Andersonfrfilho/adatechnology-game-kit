@@ -1,5 +1,6 @@
 import type { THREE_NS } from '../three'
 
+import { BELT_ABOVE_HIP } from './belt-line'
 import { plateHeights } from './carry-wear'
 import type { Mannequin } from './mannequin'
 
@@ -27,8 +28,6 @@ type Place = {
   readonly lain?: number
 }
 
-/** The belt's line over the hip joints, metres: under the iliac crests, where a duty belt rides. */
-export const BELT_ABOVE_HIP = 0.095
 const TRUNK = /pelvis|lumbar|thoracic|hip/
 const LEG = /hip|knee/
 

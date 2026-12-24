@@ -1,5 +1,5 @@
-import type { GroundClipDef, GroundClipKey, GroundCycleDef } from './clips'
-import type { GroundPostureId } from './postures'
+import type { GroundClipDef, GroundClipKey, GroundCycleDef } from './clip-def'
+import type { GroundPostureId } from './posture-id'
 import type { GroundKeySpec } from './solve'
 import type { GroundPart } from './volume'
 

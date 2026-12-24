@@ -44,6 +44,8 @@ export const CROUCH_MOVES = { down: 'stand_to_crouch', up: 'crouch_to_stand' } a
 export const AVATAR_CLIPS: readonly string[] = ['walk', 'run', 'crouch_idle', 'crouch_walk', 'crouch_run', CROUCH_MOVES.down, CROUCH_MOVES.up, 'jump', 'jump_forward', 'land', 'side_step', 'side_step_right', 'side_run', 'side_run_right']
 /** The sideways clips: the step-close walk and the gallop, travelling to the body's left or to its right (the right ones are the left ones mirrored, in the catalogue's data). */
 export const SIDE_CLIPS = { walk: { left: 'side_step', right: 'side_step_right' }, run: { left: 'side_run', right: 'side_run_right' } } as const
+/** From this strength on a blow gets the whole reaction of the body; a lighter one its share of it. */
+const FULL_BLOW = 0.3
 /** The jump clips: a jump standing, a jump moving (at take-off faster than `JUMP_MOVING`), and the landing from a fall. */
 export const JUMP_CLIPS = { standing: 'jump', moving: 'jump_forward', fall: 'land' } as const
 /** The room's physics jump on the spot, seconds from the feet leaving the floor to meeting it (measured in the test room, `tests/mannequin-avatar-body.test.ts`): the clip's flight is stretched or squeezed onto it. */
@@ -498,7 +500,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const fight = createFight({ skeleton, animationOf: options.animationOf, lead: leadOf, ...(options.onLeadChange ? { onLeadChange: options.onLeadChange } : {}), onContact: (id) => contactListener?.(id) })
   let heldYaw: number | null = null
   /** The blow taken last, while it shows: seconds since it, where it landed. */
-  let hurt: { t: number; readonly place: ReturnType<typeof hurtPlaceOf>; readonly target: string; readonly body: pure.BodyBlowPlace | null; readonly kick: pure.KickPlace | null } | null = null
+  /** `share`: how much of the reaction a light blow gets (`FULL_BLOW`). */
+  let hurt: { t: number; readonly share: number; readonly place: ReturnType<typeof hurtPlaceOf>; readonly target: string; readonly body: pure.BodyBlowPlace | null; readonly kick: pure.KickPlace | null } | null = null
   const hurtHand = createHurtHand(skeleton)
   const bodyBlow = pure.createBodyBlowLayer(skeleton)
   const kickBlow = pure.createKickReactionLayer(skeleton)
@@ -1011,7 +1014,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // a blow taken: the flinch, and the hand on the place hit (not while the hands fight: the guard and the strikes keep them)
       if (hurt) {
         hurt.t += dt
-        const w = choice.id === 'prone' ? 0 : hurtWeightOf(hurt.t)
+        const w = choice.id === 'prone' ? 0 : hurtWeightOf(hurt.t) * hurt.share
         if (hurt.kick) kickBlow.lay(pose, hurt.kick, w)
         else if (hurt.body) bodyBlow.lay(pose, hurt.body, w)
         else layFlinch(skeleton, pose, w)
@@ -1158,20 +1161,21 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return true
     },
     hitBy(hit) {
+      const share = Math.min(1, hit.strength / FULL_BLOW)
       const body = pure.bodyBlowOf(hit.place)
       const kick = KICK_PLACES.find((entry) => entry === hit.place) ?? null
       if (kick) {
         // a kick: the trunk folds (the hand on the stomach), the ribs bend (the hand on them), a leg gives (no hand)
         const target = pure.kickTargetOfPlace(kick)
         const hand: pure.BodyBlowPlace = target === 'ribs' ? (kick === 'ribsL' ? 'ribsL' : 'ribsR') : 'stomach'
-        hurt = { t: 0, place: pure.bodyHurtPlaceOf(skeleton, hand), target: kick, body: null, kick }
+        hurt = { t: 0, share, place: pure.bodyHurtPlaceOf(skeleton, hand), target: kick, body: null, kick }
       } else if (body) {
         const place = pure.bodyBlowPlaceOf(body.target, body.side)
-        hurt = { t: 0, place: pure.bodyHurtPlaceOf(skeleton, place), target: place, body: place, kick: null }
+        hurt = { t: 0, share, place: pure.bodyHurtPlaceOf(skeleton, place), target: place, body: place, kick: null }
       } else {
         const known = ['face', 'jaw', 'chin', 'chest'] as const
         const place = known.find((entry) => entry === hit.place) ?? 'face'
-        hurt = { t: 0, place: hurtPlaceOf(skeleton, place), target: place, body: null, kick: null }
+        hurt = { t: 0, share, place: hurtPlaceOf(skeleton, place), target: place, body: null, kick: null }
       }
       hurtHand.reset()
     },
@@ -1182,7 +1186,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return lowGuard
     },
     get hurt() {
-      return hurt ? { t: hurt.t, weight: hurtWeightOf(hurt.t), place: hurt.target } : null
+      return hurt ? { t: hurt.t, weight: hurtWeightOf(hurt.t) * hurt.share, place: hurt.target } : null
     },
     drawn: posed,
     /** Frees the drawn body; whoever added `root` to a scene takes it out first (the room does on `setAvatar`). */

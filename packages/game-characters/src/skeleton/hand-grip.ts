@@ -1,7 +1,10 @@
 import { remembered } from './grip-memory'
+import type { Capsule, Closure, HandSolid } from './grip-shapes'
 import type { Side } from './joints'
 import { createPose, createPosedSkeleton, poseSkeleton, poseSlot } from './skeleton'
 import type { PosedSkeleton, Skeleton } from './skeleton'
+
+export type { Block, Capsule, Closure, HandSolid } from './grip-shapes'
 
 /**
  * The hand of the pure skeleton as a grip sees it (PR 4 of the animation plan): where a `HandPose` of game-contracts (the frame every tool of the kit asks its hand for) sits on the
@@ -54,15 +57,6 @@ export const palmOfWrist = (skeleton: Skeleton, side: Side): number => {
 /** What a closed fist is made of: a round haft along the hand's z, its axis through `along` from the palm's middle toward the fingers and `depth` out of the palm, `half` its radius. */
 export type Haft = { readonly along: number; readonly depth: number; readonly half: number }
 
-/** The angles a closed hand takes: the pose slots and their values (degrees), for `applyClosure`. */
-export type Closure = {
-  readonly slots: Int32Array
-  readonly angles: Float64Array
-  /** The finger and thumb joints a bone of which already touched or lay inside the haft when the joint was still open: nothing could be closed further there (names, empty when the haft fits). */
-  readonly blocked: readonly string[]
-  /** Per digit (index, middle, ring, little, thumb), the gap from its last bone to the haft once closed, metres (0 = touching; the thickest haft leaves the fingers short of the palm). */
-  readonly gaps: Readonly<Record<string, number>>
-}
 
 const DIGITS = ['index', 'middle', 'ring', 'little', 'thumb'] as const
 const FINGER_STEP = 1
@@ -165,8 +159,6 @@ export const closureOf = (skeleton: Skeleton, side: Side, haft: Haft): Closure =
   return { slots: Int32Array.from(slots), angles: Float64Array.from(angles), blocked, gaps }
 }
 
-/** A round bone (or a bar) as another hand meets it: the segment `a`-`b` and its radius, metres, in the frame of a hand from the middle of its palm. */
-export type Capsule = { readonly a: Vec3; readonly b: Vec3; readonly radius: number }
 
 const jointNamesOf = (digit: (typeof DIGITS)[number]): string[] => (digit === 'thumb' ? ['thumbCMC', 'thumbMCP', 'thumbIP'] : [`${digit}MCP`, `${digit}PIP`, `${digit}DIP`])
 
@@ -228,10 +220,6 @@ export const capsuleGap = (p: Capsule, q: Capsule): number => {
 }
 const share01 = (value: number): number => Math.max(0, Math.min(1, value))
 
-/** A block another hand or a tool is made of, in the frame of a hand from the middle of its palm: its middle, its half sizes and its three axes (unit). Metres. */
-export type Block = { readonly center: Vec3; readonly half: Vec3; readonly axes: readonly [Vec3, Vec3, Vec3] }
-/** What a digit is kept out of: a bone of the other hand or a part of the tool. */
-export type HandSolid = Capsule | Block
 
 /** Points along a bone the distance to a block is taken at. */
 const BONE_SAMPLES = 5

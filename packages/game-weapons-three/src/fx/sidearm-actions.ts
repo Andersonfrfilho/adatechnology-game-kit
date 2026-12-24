@@ -6,13 +6,13 @@ import type { WeaponModel } from '../models'
 import type { Fitted, HolsterPlace } from './carry-gear'
 import type { CartridgeShape } from '../models/cartridge'
 import { CHECK_DESK, CHECK_OPEN, CHECK_OPEN_DESK, INSPECT_END, LET_GO, RACKS, TAP, THROWN_AT, createThrownRound, foundAt, inspectTilt, pulledTo, slideDuring } from './sidearm-slide'
-import type { RackTimes, SlideAction, Thrown } from './sidearm-slide'
+import type { RackTimes, Thrown } from './sidearm-slide'
 import { HAMMERS, hammerDuring, squeezeDuring } from './sidearm-hammer'
 import type { HammerAction, HammerHold } from './sidearm-hammer'
 import { HAMMER_DESK, LEVERS, THUMB_DESK, LEVER_HAND, LEVER_OF, isLever, leverTurned } from './sidearm-levers'
 import type { LeverAction, LeverName, LeverPoint } from './sidearm-levers'
 import { DESKS, broughtBack, FITS, PRESS, beforePlace, seating } from './sidearm-accessories'
-import type { AccessoryAction, AccessoryHold, AccessoryHoldAt, AccessoryPlace, GunDesk } from './sidearm-accessories'
+import type { AccessoryHold, AccessoryHoldAt, AccessoryPlace, GunDesk } from './sidearm-accessories'
 import { CYLINDER_SWAP } from './sidearm-cylinder'
 import type { CylinderChange, CylinderHold } from './sidearm-cylinder'
 import { GRAVITY, createFalling } from './falling'
@@ -20,7 +20,8 @@ import type { LooseWorld } from './falling'
 import { magazineCollider } from '../engine-loose'
 import type { LooseCollider } from '../engine-loose'
 import { CYLINDER_CUES, cuesOf, playCues } from './sidearm-sounds'
-import type { OnSidearmSound } from './sidearm-sounds'
+import type { OnSidearmSound } from './sidearm-sound'
+import type { SidearmAction } from './sidearm-action'
 
 /**
  * What the hands do with a handgun besides firing it: a magazine change (the old one let fall, a new one drawn from its pouch and pushed home, the slide racked when the gun ran dry) and
@@ -29,7 +30,7 @@ import type { OnSidearmSound } from './sidearm-sounds'
  */
 type Three = typeof THREE_NS
 export type Frame = { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
-export type SidearmAction = 'reload' | 'reload_empty' | 'holster' | 'draw' | SlideAction | HammerAction | LeverAction | AccessoryAction
+export type { SidearmAction }
 export type SupportHold = 'magazine' | 'push' | 'rack' | 'check' | 'cock' | 'cocked' | LeverName | `${LeverName}_worked` | AccessoryHold | CylinderHold
 type DigitAt = { readonly digit: 'index' | 'thumb'; readonly at: THREE_NS.Vector3 }
 

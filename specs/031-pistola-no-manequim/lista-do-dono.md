@@ -41,7 +41,7 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] I2 NPC golpeia a mão/o braço e a arma cai: cai com física, fica no chão, dá para pegar de volta
 - [x] I3 Reação do corpo do jogador nos dois casos, nas três câmeras; chance conforme distância, uma ou duas mãos, arma presa no coldre
 - [x] I4 Defesa do jogador: segurar firme, puxar de volta, atirar no agarrão, sacar a segunda pistola
-- [ ] I5 Também o contrário: jogador desarmando o NPC (perguntar/validar depois)
+- [x] I5 Jogador desarmando o NPC (dono, 24/12: sim) — E agarra e arranca, Shift+E derruba com um soco; botão "NPC: apontar uma pistola para você"
 - [x] I6 Testes e prints
 
 ## J. Agachado com arma (pedido 23/12, com 3 fotos de referência)
@@ -91,7 +91,7 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] E4 Menu conferido
 
 ## F. Fechamento
-- [x] F1 Desempenho: tiro, troca de arma, duas armas, acessórios, escudo, sangue (resta 1 quadro de 60–110 ms ao vestir o par ou o escudo)
+- [ ] F1 (reaberto 24/12: pôr o par na mão 171–198 ms e NPC derruba 176–181 ms, nas duas medições; escudo recarga 56–90 ms) Desempenho: tiro, troca de arma, duas armas, acessórios, escudo, sangue (resta 1 quadro de 60–110 ms ao vestir o par ou o escudo)
 - [ ] F2 Todas as suítes comparadas com a base; lint; z-fighting; custo de desenho
 - [ ] F3 README, changeset, limpeza (.omc/base, .omc/bt, .omc/pose)
 - [x] F4 room.ts diminuiu (5449 na main, 5445 aqui)
@@ -99,8 +99,14 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [ ] F5 PR só quando tudo pronto
 
 ## G. Decisão do dono
-- [ ] G1 Trocar a PT100 da patrulha da PM pela Beretta 92FS enquanto as Taurus estão desligadas?
+- [x] G1 Patrulha da PM sem Taurus por enquanto (dono, 24/12): Glock, ou a outra pistola usada pela polícia (confirmar qual) — Glock 17 no lugar da PT100
 
 ## Feito e conferido em print
 Carregamento até tudo pronto; sangue e reação no chão; arma vazia só recarrega no R; pistolas redesenhadas pelas fotos; revólveres com carregador rápido; mira no botão direito; câmera no ombro; furos por munição; fratura e órgãos; cores; Taurus desligadas; escudo: segurar, mirar, recarregar na alça, pancada.
 - Junção: a sessão da branch local feat/faca-no-jogar mudou held-tool-rig.ts (apply com correct?: GripCorrection), hand-hold.ts (seatHalf) e tests/support/haft.ts: manter os dois lados. Escudo é desta frente.
+
+## L. Pedido de 24/12
+- [x] L1 Andar e correr com a pistola na guarda alta ou na guarda baixa, à escolha, com animação nas duas câmeras (uma mão, duas mãos, par, escudo) — O escolhe; correndo vai sozinha para a baixa com uma mão
+  - Dono, 24/12: estilo Resident Evil. Ao correr, a pistola vai sozinha para a guarda (baixa ou alta), uma mão na arma e o outro braço balançando; ao parar, volta. Andando, guarda nas duas mãos.
+- [x] F7 Dependências circulares e runtime→testing novas (13) corrigidas — restam só os 3 da base
+- [ ] L2 Conferir as travas de todas as pistolas (dono, 24/12): lado, sentido, dedo, som, tecla B, print

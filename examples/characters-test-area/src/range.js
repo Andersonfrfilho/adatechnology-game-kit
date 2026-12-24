@@ -36,7 +36,8 @@ export function loadInto(room) {
         disarm: {
           seizing: createSeizing,
           knocked: knockOutcome,
-          struck: ({ direction }) => room.strikePlayer({ direction, strength: 0.6, place: 'chest' }),
+          // a bullet has the momentum of a light tap: a start, not the blow of a fist
+          struck: ({ direction }) => room.strikePlayer({ direction, strength: 0.1, place: 'chest' }),
         },
         strike: ({ from, direction, energy }) => {
           const way = /** @type {[number, number, number]} */ ([direction.x, direction.y, direction.z])

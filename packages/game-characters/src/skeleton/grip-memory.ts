@@ -1,4 +1,4 @@
-import type { Closure, HandSolid } from './hand-grip'
+import type { Closure, HandSolid } from './grip-shapes'
 import type { Skeleton } from './skeleton'
 
 /**

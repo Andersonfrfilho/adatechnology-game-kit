@@ -5,7 +5,7 @@ import type { HairStyle, MannequinColors } from '../mannequin'
 import type { CrowdSolve } from '../mannequin-gpu'
 import { PRONE_CLIP, createMannequinAvatar } from '../test-area/mannequin-avatar'
 import type { MannequinAvatar } from '../test-area/mannequin-avatar'
-import { PRONE_CLIPS } from '../test-area/mannequin-prone'
+import { PRONE_CLIPS } from '../mannequin/prone-clips'
 import type { Three } from '../three'
 
 /**

@@ -1,6 +1,6 @@
 import type { THREE_NS } from '../three'
 
-import { BELT_ABOVE_HIP } from './carry-slots'
+import { BELT_ABOVE_HIP } from './belt-line'
 import type { Mannequin } from './mannequin'
 
 /**

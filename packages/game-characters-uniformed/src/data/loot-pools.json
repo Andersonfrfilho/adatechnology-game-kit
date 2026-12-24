@@ -168,11 +168,11 @@
       "chance": 0.3
     },
     {
-      "itemId": "taurus_pt100",
+      "itemId": "glock_17",
       "kind": "weapon",
       "name": {
-        "en": "Taurus PT100 .40",
-        "pt-BR": "Taurus PT100 .40"
+        "en": "Glock 17 9x19",
+        "pt-BR": "Glock 17 9×19"
       },
       "category": "weapon",
       "rarity": "incomum",
