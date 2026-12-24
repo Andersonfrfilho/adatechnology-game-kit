@@ -64,7 +64,8 @@ describe('a mannequin that takes the rounds', () => {
     ['a thigh', 0.72, 0.09, 'thighL'],
   ])('a hit on %s is answered there', (_name, y, x, place) => {
     const body = make()
-    shoot(body, { ...NINE, energy: 60 }, y, x)
+    // a .22 LR's: a lighter one gets its share of the reaction (`FULL_BLOW`)
+    shoot(body, { ...NINE, energy: 140 }, y, x)
     // a head hit fells it: its clips are not there yet, so it answers as any other
     expect(body.avatar.hurt?.place).toBe(place)
     const before = body.avatar.drawn.position.slice()

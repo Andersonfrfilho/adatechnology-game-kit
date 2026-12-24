@@ -160,7 +160,17 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
     }
   }
   const all = span(0, Math.PI * 2 * (1 - 1 / AROUND), AROUND)
-  return {
+  /** Cuts a piece with the body shown: the rays pass through what is hidden, and the view of the body's own eyes hides the whole of it. */
+  const cutShown = <TArgs extends readonly unknown[], TWear>(cut: (...args: TArgs) => TWear) => (...args: TArgs): TWear => {
+    const wasShown = root.visible
+    root.visible = true
+    try {
+      return cut(...args)
+    } finally {
+      root.visible = wasShown
+    }
+  }
+  const wears = {
     belt() {
       const middle = heightOf(root, nodes, 'hipL') + BELT_ABOVE_HIP
       const [low, high] = [middle - BELT.height / 2, middle + BELT.height / 2]
@@ -294,5 +304,6 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
       const own = joint.slice(-1)
       return wearOn(joint, `strap:${joint}`, [[ringOf(outlineOf(mannequin, center, [low, middle, high], new RegExp(`^(hip|knee)${own}$`)), center, all, [STRAP.inner, STRAP.outer], [low, high], true), cloth(BELT.color)]])
     },
-  }
+  } satisfies ReturnType<typeof createCarryWear>
+  return { belt: cutShown(wears.belt), vest: cutShown(wears.vest), strap: cutShown(wears.strap), sling: cutShown(wears.sling) }
 }
