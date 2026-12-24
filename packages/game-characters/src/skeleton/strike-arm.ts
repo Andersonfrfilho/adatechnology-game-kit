@@ -1,7 +1,7 @@
 import { createArmIk } from './arm-ik'
 import type { ArmIk } from './arm-ik'
 import type { Side } from './joints'
-import { createPosedSkeleton, poseSkeleton } from './skeleton'
+import { createPose, createPosedSkeleton, poseSkeleton } from './skeleton'
 import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /**
@@ -104,6 +104,8 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
   const r = skeleton.reference
   const reach = 0.99 * Math.hypot(r[knuckle]! - r[shoulder]!, r[knuckle + 1]! - r[shoulder + 1]!, r[knuckle + 2]! - r[shoulder + 2]!)
   const wanted = new Float64Array(3)
+  /** The pose of the pass that took the knuckles nearest. */
+  const best = createPose(skeleton)
   const wristAt = new Float64Array(3)
   const wristTurn = new Float64Array(4)
   const at = new Float64Array(3)
@@ -268,17 +270,25 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
       wristTurn[2] = qw * cz + qx * cy - qy * cx + qz * cw
       wristTurn[3] = qw * cw - qx * cx - qy * cy - qz * cz
       // the wrist's turn binds before its place (its ranges): where the hand then ends the knuckles miss by its turn's error, so the wrist is moved by the miss and solved again
+      let bestMiss = Infinity
       for (let pass = 0; pass < AIM_PASSES; pass++) {
         ik.solve(pose, wristAt, wristTurn)
         poseSkeleton(skeleton, pose, posed, stand)
         const ex = kx - posed.position[knuckle]!, ey = ky - posed.position[knuckle + 1]!, ez = kz - posed.position[knuckle + 2]!
-        if (Math.hypot(ex, ey, ez) < AIM_TOLERANCE) break
+        const miss = Math.hypot(ex, ey, ez)
+        if (miss < bestMiss) {
+          bestMiss = miss
+          best.set(pose)
+        }
+        if (miss < AIM_TOLERANCE) break
         wristAt[0] = wristAt[0]! + ex
         wristAt[1] = wristAt[1]! + ey
         wristAt[2] = wristAt[2]! + ez
       }
+      // with the arm nearly straight and the hand bent back, a pass may end farther off than the one before
+      pose.set(best)
       // never back behind the plane of the chest
-      lock(pose, stand)
+      if (!lock(pose, stand)) poseSkeleton(skeleton, pose, posed, stand)
       at[0] = posed.position[knuckle]!
       at[1] = posed.position[knuckle + 1]!
       at[2] = posed.position[knuckle + 2]!

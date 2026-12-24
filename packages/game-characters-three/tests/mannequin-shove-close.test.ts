@@ -85,18 +85,19 @@ describe('a shove from near', () => {
     expect(wrong).toEqual([])
   }, 600000)
 
-  it.each(['elder_m', 'average_f'] as const)('%s on the floor: the player goes down and the shove lands on the region marked, which answers', async (id) => {
+  // from its side (felled by a shove), and from where the player stood as it swept it down: over its legs
+  it.each((['elder_m', 'average_f'] as const).flatMap((id) => (['side', 'legs'] as const).map((from) => [id, from] as const)))('%s on the floor, from its %s: the player goes down and the shove lands on the region marked, which answers', async (id, from) => {
     const { room, play, frames, avatar, marked } = bench
     room.setCameraMode('first')
     const { node, phase, fell, beside, reset } = fellerOf(bench, id)
     const wrong: string[] = []
-    for (const [away, look] of [[0.5, 'thoracic'], [0.7, 'thoracic'], [0.7, 'pelvis'], [0.7, 'head']] as const) {
+    for (const [away, look] of from === 'side' ? ([[0.5, 'thoracic'], [0.7, 'thoracic'], [0.7, 'pelvis'], [0.7, 'head']] as const) : ([[0.4, 'thoracic'], [0.55, 'thoracic'], [0.7, 'thoracic'], [0.7, 'lumbar']] as const)) {
       reset()
       frames(900, () => phase() === null)
-      await fell('shove')
+      await fell(from === 'side' ? 'shove' : 'sweep')
       frames(300, () => phase() === 'lie')
       const axis = node('head').sub(node('pelvis')).setY(0).normalize()
-      beside(away, node(look), axis.clone().set(axis.z, 0, -axis.x))
+      beside(away, node(look), from === 'side' ? axis.clone().set(axis.z, 0, -axis.x) : axis.negate())
       frames(3)
       const { landed } = play.shoves
       const depthInThem = createHandDepth(avatar().root, room.scene.getObjectByName(`play-${id}`)!)
@@ -105,7 +106,7 @@ describe('a shove from near', () => {
       // (one the arm does not get to over the body gives way to the next, as with a punch: the mark goes there as it is thrown)
       frames(1)
       const mark = marked()
-      let depth = 0, off: [number, number] = [Infinity, Infinity], contact = -1, region = '', reaction = '-', eye = Infinity, camera = Infinity
+      let depth = 0, off: [number, number] = [Infinity, Infinity], contact = -1, region = '', reaction = '-', eye = Infinity, camera = Infinity, short = 0
       for (let i = 1; i < 110 && (contact < 0 || i < contact + 25); i++) {
         frames(1)
         const now = depthInThem()
@@ -113,6 +114,7 @@ describe('a shove from near', () => {
         const near = apart(id)
         eye = Math.min(eye, near.eye)
         camera = Math.min(camera, near.view)
+        if (contact < 0) short = avatar().aimed?.shortBy ?? short
         if (contact >= 0 || play.shoves.landed === landed) continue
         contact = i
         off = handsOff()
@@ -120,7 +122,7 @@ describe('a shove from near', () => {
         reaction = play.npcOf(id)!.kick.groundKicked ?? '-'
       }
       const slid = node('pelvis').sub(start).setY(0).length()
-      const row = `${id} lying, ${away} m, look ${look}: marked ${mark}, ${contact < 0 ? 'MISSED' : `landed ${contact}`} on ${region}, hands ${off.map(mm).join('/')} off, ${mm(depth)} in, reaction ${reaction}, slid ${mm(slid)}, head ${mm(eye)} from the eye, ${mm(camera)} from the camera, short ${mm(avatar().aimed?.shortBy ?? 0)}, ${phase()}`
+      const row = `${id} lying, ${away} m from its ${from}, look ${look}: marked ${mark}, ${contact < 0 ? 'MISSED' : `landed ${contact}`} on ${region}, hands ${off.map(mm).join('/')} off, ${mm(depth)} in, reaction ${reaction}, slid ${mm(slid)}, head ${mm(eye)} from the eye, ${mm(camera)} from the camera, short ${mm(short)}, ${phase()}`
       console.log(`shove near: ${row}`)
       if (contact < 0 || region !== mark || off[0] > ON_LYING || depth > HAND || reaction === '-' || camera < EYE_CLEAR) wrong.push(row)
     }

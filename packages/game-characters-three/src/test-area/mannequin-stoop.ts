@@ -21,7 +21,7 @@ const UPRIGHT = 1e-4
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
 
 /** What a fist needs of its clip to be planned (`FistOf`): its hand and its shoulder at the contact, the body's frame. */
-type Fist = Pick<pure.StrikeFist, 'hand' | 'shoulder'>
+type Fist = Pick<pure.StrikeFist, 'hand' | 'shoulder' | 'other'>
 
 /** The seconds to the contact of a punch whose clip gets there in `contactIn`, thrown at `height` (metres over the floor): the body does not go down faster than it can (`pure.stoopSecondsOf`). */
 export const stoopedContactOf = (skeleton: pure.Skeleton, fist: Fist, height: number, contactIn: number): number =>
@@ -67,6 +67,18 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     const r = skeleton.reference
     return (points[hand] ??= { joint: `middleMCP${hand}`, at: [r[j]!, r[j + 1]!, r[j + 2]!] })
   }
+  const bentPose = pure.createPosedSkeleton(skeleton)
+  /** What a blow of both palms loses of the arm's reach to its wrist, bent back at the contact: from the shoulder to the knuckles with the elbow straight, metres. */
+  const bentOf = (fist: Fist, contactPose: Float64Array): number => {
+    if (!fist.other) return 0
+    pure.poseSkeleton(skeleton, contactPose, bentPose, true)
+    const p = bentPose.position
+    const [elbow, wrist, knuckle] = [`elbow${fist.hand}`, `wrist${fist.hand}`, `middleMCP${fist.hand}`].map((id) => skeleton.index.get(id)! * 3) as [number, number, number]
+    const fore = [0, 1, 2].map((c) => p[wrist + c]! - p[elbow + c]!), palm = [0, 1, 2].map((c) => p[knuckle + c]! - p[wrist + c]!)
+    const long = Math.hypot(...skeleton.offset.subarray(elbow, elbow + 3)) + Math.hypot(...fore), hand = Math.hypot(...palm)
+    const along = fore.reduce((sum, value, c) => sum + value * palm[c]!, 0) / Math.max(1e-9, Math.hypot(...fore))
+    return Math.max(0, long + hand - Math.hypot(long + along, Math.sqrt(Math.max(0, hand * hand - along * along))))
+  }
   const faced = new Float64Array(3)
   /** The turn that leaves `target` in front, within `left` degrees of it, radians (positive to the left, as the root's yaw), and `target` in the frame turned by it, into `faced`. */
   const faceOf = (target: ArrayLike<number>, within = FACED, left = FACED): number => {
@@ -107,7 +119,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     shortOf(fist, contactPose, target, floor = false) {
       trial ??= pure.createStrikeStoop(skeleton)
       faceOf(target)
-      const plan = trial.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: 1, recoverIn: 1 })
+      const plan = trial.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: 1, recoverIn: 1, bent: bentOf(fist, contactPose) })
       trial.release()
       trial.step(10)
       return (plan.fits || floor) && plan.nearBy <= TOO_NEAR ? plan.shortBy : Infinity
@@ -118,7 +130,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       down = { hand: fist.hand, guard: new Float64Array(3), knuckle: new Float64Array(3), shoulder: new Float64Array(3), ...(fist.other ? { other: new Float64Array(3) } : {}) }
       const seconds = stoopedContactOf(skeleton, fist, target[1]!, contactIn)
       const angle = faceOf(target)
-      const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: seconds, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up) })
+      const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: seconds, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up), bent: bentOf(fist, contactPose) })
       active = depth > 0
       rate = contactIn / seconds
       turnToward(angle, seconds * TURN_SHARE)
