@@ -91,11 +91,12 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] E4 Menu conferido
 
 ## F. Fechamento
-- [ ] F1 (reaberto 24/12: pôr o par na mão 171–198 ms e NPC derruba 176–181 ms, nas duas medições; escudo recarga 56–90 ms) Desempenho: tiro, troca de arma, duas armas, acessórios, escudo, sangue (resta 1 quadro de 60–110 ms ao vestir o par ou o escudo)
-- [ ] F2 Todas as suítes comparadas com a base; lint; z-fighting; custo de desenho
-- [ ] F3 README, changeset, limpeza (.omc/base, .omc/bt, .omc/pose)
+- [x] F1 Desempenho (24/12, 1920x1080, GPU integrada, máquina a 26–44%): parado 60, andando 60, correndo 3ª pessoa 60, atirando no alvo 47, recarga 54, escudo 56–60, par 55–59, NPC agarra 60, NPC derruba 58. Piores quadros soltos: vestir o par 45–50 ms, pôr o escudo 54–66 ms
+- [x] F2 Todas as suítes comparadas com a base; lint; z-fighting; custo de desenho
+- [x] F3 README, changeset, limpeza
 - [x] F4 room.ts diminuiu (5449 na main, 5445 aqui)
 - [x] F6 (achado 23/12) O boneco não projeta sombra no chão, só o cinto e as armas: ajoelhado ou deitado parece flutuar. Ligar junto do desempenho (cada boneco tem ~57 peças)
+- [x] L3 Colete, cintas e bandoleira colocados em primeira pessoa saíam sem medida (o colete da mulher ficava dentro do tórax); teste em `carry-wear.test.ts`
 - [ ] F5 PR só quando tudo pronto
 
 ## G. Decisão do dono
