@@ -62,6 +62,10 @@ kit.penetrateLine(shot, [{ character: a, part: 'torso', distance: 3 }, ...])  //
 Golpe em alguém além do alcance do membro: quanto o corpo precisa andar (o alcance é parâmetro: braço, perna, braço + lâmina), o caminho repartido até o contato e os pés que ficam no chão enquanto o
 corpo anda. Quem chama move o corpo pelas regras dele (paredes, outros corpos). Na sala: `mannequin-stride.ts` de `game-characters-three`.
 
+## Folga da cabeça numa dobra (`skeleton.createHeadRoom`)
+
+Recua o quadril, com os pés no lugar, só o que falta de espaço entre a cabeça do corpo atingido e o olho e a cabeça de quem bateu; `lay(pose, place, other, wanted, dt)` por quadro (com `other` nulo volta para casa devagar), `reset()` na queda. Números em `skeleton.HEAD_ROOM`.
+
 ## Região do corpo sob a mira (`skeleton.createRegionAim`)
 - Escolhe corpo, região e ponto de contato pela linha da mira, **por região** e nunca por ponto exato; `null` só sem ninguém ao alcance. Não conhece punho, chute nem arma. Um `RegionAim` por atacante
   (guarda a escolha para não piscar); o objeto devolvido é reaproveitado.

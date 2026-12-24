@@ -147,8 +147,11 @@ export type BlowReactionLayer = {
   add(reaction: BlowReaction): void
   /** Seconds go by. */
   step(dt: number): void
-  /** Lays the reactions playing over `pose` (in place): the joints stay in their ranges, the feet where they stand. */
-  lay(pose: Float64Array): void
+  /**
+   * Lays the reactions playing over `pose` (in place): the joints stay in their ranges, the feet where they stand. `stance` (0 to 1, 0 left out): how much the body stands on the bent knees of a
+   * fighter's stance, which take the weight over a leg without the pelvis going lower.
+   */
+  lay(pose: Float64Array, stance?: number): void
   /** How many are playing. */
   readonly playing: number
   /** How much they show now (0 to 1, the longest part's): what would hold the head still (the look) gives way by it. */
@@ -253,7 +256,7 @@ export const createBlowReactionLayer = (skeleton: Skeleton, rules: BlowReactionR
     step(dt) {
       for (let i = playing.length - 1; i >= 0; i--) if ((playing[i]!.t += dt) >= last) playing.splice(i, 1)
     },
-    lay(pose) {
+    lay(pose, stance = 0) {
       if (playing.length === 0) return
       offsets.fill(0)
       let x = 0
@@ -275,7 +278,7 @@ export const createBlowReactionLayer = (skeleton: Skeleton, rules: BlowReactionR
       const far = Math.hypot(x, z)
       if (far < 1e-5) return
       const held = Math.min(1, rules.shiftMost / far)
-      plant.move(pose, x * held, z * held, far * held * rules.drop)
+      plant.move(pose, x * held, z * held, far * held * rules.drop * (1 - stance))
     },
     get playing() {
       return playing.length

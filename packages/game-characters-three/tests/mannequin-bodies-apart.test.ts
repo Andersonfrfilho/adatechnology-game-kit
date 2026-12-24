@@ -12,7 +12,7 @@ it.each([
   ['shove', 'elder_m', [60, 20, 10]],
   ['shove', 'average_f', [60, 20, 10]],
 ] as const)('running with %s thrown into %s stops at the separation, whatever the frame rate', async (blow, id, rates) => {
-  const { play, room, bodyOf, standAt, placeOf, rested } = await openPunchBench()
+  const { play, room, bodyOf, standAt, placeOf, rested } = await openPunchBench({ perTest: true })
   const said: string[] = []
   for (const fps of rates) {
       rested(id)
@@ -43,7 +43,7 @@ it.each([
 }, 400000)
 
 it.each(['elder_m', 'average_f'])('%s falls and gets up without being walked through: the player held on W keeps off where it is drawn', async (id) => {
-  const { dom, play, room, bodyOf, standAt, placeOf, rested, posedOf, avatar } = await openPunchBench()
+  const { dom, play, room, bodyOf, standAt, placeOf, rested, posedOf, avatar } = await openPunchBench({ perTest: true })
   const said: string[] = []
   /** The pelvis as drawn, over the floor. */
   const drawn = (): readonly [number, number] => {

@@ -4,6 +4,12 @@ import { expect, it, vi } from 'vitest'
 
 import { openPunchBench } from './helpers/punch-bench'
 
+// the compiled package seals its exports, which vi.spyOn cannot replace: the same functions, in an object it can
+vi.mock('@adatechnology/game-characters', async (original) => {
+  const kit = await original<{ skeleton: typeof pure }>()
+  return { ...kit, skeleton: { ...kit.skeleton } }
+})
+
 /**
  * The page's own cases on the floor (`aceite-golpes.mjs`, 'chao'): an old man swept down, the player 0.7 m from his chest on the side it swept him from, looking at his head, his chest and his belly, in the first
  * and in the third person. The mark is on the region looked at, and the closed fist lands on the region the screen marks as it goes: never a mark the fist does not get to.
@@ -20,7 +26,7 @@ it.each(['first', 'third'] as const)('swept down, from 0.7 m in the %s person: t
     const plan = fallOf(skeleton, request, seed, 'complete')
     return plan && { ...plan, lie: 1e6 }
   })
-  const { play, room, host, frames, avatar, bodyOf, standAt, punch, marked } = await openPunchBench()
+  const { play, room, host, frames, avatar, bodyOf, standAt, punch, marked } = await openPunchBench({ perTest: true })
   expect(play.cast(ID, 'untrained')).toBe(true)
   const { x, z } = bodyOf(ID)
   standAt(ID, 0.8, [x, 0.3, z])

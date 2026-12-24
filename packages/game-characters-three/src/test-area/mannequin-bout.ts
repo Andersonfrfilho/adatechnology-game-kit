@@ -25,7 +25,9 @@ import type { OffFrame } from './off-frame'
  */
 
 /** A body the bout takes over: its grid entry, skeleton, mannequin, where it stands and its rest pose. */
-export type BoutBody = { readonly body: MannequinBody; readonly skeleton: pure.Skeleton; readonly mannequin: Mannequin; readonly place: FloorPlace; readonly rest: Float64Array }
+export type BoutBody = { readonly body: MannequinBody; readonly skeleton: pure.Skeleton; readonly mannequin: Mannequin; readonly place: FloorPlace; readonly rest: Float64Array
+  /** Lays over a standing pose what the body still carries from before the bout (its hips coming home from a fold). */
+  readonly settle?: (pose: Float64Array, dt: number) => void }
 
 export type MannequinBoutOptions = {
   readonly animationOf: (skeleton: pure.Skeleton, id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
@@ -491,6 +493,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     const { x, z, yaw } = other.who.place
     solidOf(other.solid[0], other.who.skeleton, other.posed, x, 0, z, yaw, corner === corners?.[0] && !other.attack)
     corner.clearance.clear(shown, true, place, other.solid, other.down ? 0 : 1, corner.attack?.hand ?? 'L', dt)
+    corner.who.settle?.(shown, dt)
     pure.poseSkeleton(skeleton, shown, corner.posed)
     const mannequin = corner.who.mannequin
     mannequin.root.position.set(place.x, 0, place.z)
@@ -499,9 +502,10 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     mannequin.setEyelids(0)
   }
   /** Draws both bodies as they stand while the bout waits for its clips. */
-  const poseWaiting = (): void => {
+  const poseWaiting = (dt: number): void => {
     for (const corner of corners!) {
       corner.shown.set(corner.who.rest)
+      corner.who.settle?.(corner.shown, dt)
       pure.poseSkeleton(corner.who.skeleton, corner.shown, corner.posed)
       corner.who.mannequin.root.position.set(corner.who.place.x, 0, corner.who.place.z)
       corner.who.mannequin.root.rotation.y = corner.who.place.yaw
@@ -573,7 +577,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
           })
           stage = 'fighting'
         } else {
-          poseWaiting()
+          poseWaiting(dt)
           return
         }
       }
