@@ -1,5 +1,5 @@
 // @ts-check
-// The falls and the armed ground clips of the shooting range's bodies solved at build time (solveRangeFalls of game-characters-three): a minute of a processor the page would spend at every opening. Kept in .falls/ by the hash of
+// The falls, the legs of the walking clips (solveRangeClips) and the armed ground clips of the shooting range's bodies solved at build time (solveRangeFalls of game-characters-three): a minute of a processor the page would spend at every opening. Kept in .falls/ by the hash of
 // what solves them, so a build that did not change it reads the file. `node range-falls.mjs <sex>` solves one body and prints it; the build runs the two side by side.
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -18,26 +18,29 @@ const versionOf = () => {
   const hash = createHash('sha256')
   const dist = join(packages, 'game-characters/dist')
   for (const file of readdirSync(dist).filter((name) => name.endsWith('.js')).sort()) hash.update(readFileSync(join(dist, file)))
-  for (const file of ['test-area/mannequin-range-falls.ts', 'runtime/player-mannequin.ts']) hash.update(readFileSync(join(packages, 'game-characters-three/src', file)))
+  for (const file of ['test-area/mannequin-range-falls.ts', 'test-area/mannequin-avatar.ts', 'runtime/player-mannequin.ts']) hash.update(readFileSync(join(packages, 'game-characters-three/src', file)))
   return hash.digest('hex').slice(0, 16)
 }
 
-/** The falls of both bodies as one text for `MannequinRangeOptions.falls`. */
-export async function rangeFalls() {
+/** What both bodies need, as the texts of `MannequinRangeOptions.falls` and `clips`.
+ * @returns {Promise<{ falls: string; clips: string }>} */
+export async function rangeClips() {
   const folder = join(here, '.falls')
   const file = join(folder, `${versionOf()}.json`)
-  if (existsSync(file)) return readFileSync(file, 'utf8')
+  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
   const solved = await Promise.all(
     BODIES.map((sex) => new Promise((/** @type {(text: string) => void} */ resolve, reject) => execFile(process.execPath, [fileURLToPath(import.meta.url), sex], { maxBuffer: MOST_BYTES }, (error, out) => (error ? reject(error) : resolve(out))))),
   )
-  const text = JSON.stringify(Object.assign({}, ...solved.map((one) => JSON.parse(one))))
+  const bodies = solved.map((one) => JSON.parse(one))
+  const texts = { falls: JSON.stringify(Object.assign({}, ...bodies.map(({ falls }) => falls))), clips: JSON.stringify(bodies.flatMap(({ clips }) => clips)) }
   rmSync(folder, { recursive: true, force: true })
   mkdirSync(folder, { recursive: true })
-  writeFileSync(file, text)
-  return text
+  writeFileSync(file, JSON.stringify(texts))
+  return texts
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { solveRangeFalls } = await import(pathToFileURL(SOLVER).href)
-  process.stdout.write(solveRangeFalls(process.argv[2]))
+  const { solveRangeClips, solveRangeFalls } = await import(pathToFileURL(SOLVER).href)
+  const sex = process.argv[2]
+  process.stdout.write(`{"falls":${solveRangeFalls(sex)},"clips":${solveRangeClips(sex)}}`)
 }

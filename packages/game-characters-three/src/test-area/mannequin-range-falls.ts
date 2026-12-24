@@ -1,6 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { GROUND_AHEAD, animationsFor, armedGroundClips, playerSkeletonOf, solveKeyOf } from '../runtime/player-mannequin'
+import { AVATAR_CLIPS } from './mannequin-avatar'
 import { fallRiseClipIdsOf } from './mannequin-fall-rise'
 
 /** The falls a target of the range plays, and the hand it is made for. */
@@ -20,6 +21,17 @@ export const solveRangeFalls = (sex: 'male' | 'female'): string => {
   const solved: Record<string, unknown> = {}
   for (const clip of new Set([...GROUND_AHEAD, ...targetFallClips(), ...armedGroundClips('R'), ...armedGroundClips('L')])) solved[solveKeyOf(pure.groundKeysKind, { measures: skeleton.measures, clip })] = { clip, keys: (animationOf(clip) as pure.ground.GroundAnimation).keys }
   return JSON.stringify(solved, (_key, value: unknown) => (ArrayBuffer.isView(value) ? { $array: value.constructor.name, values: [...(value as Float64Array)] } satisfies Packed : value))
+}
+
+/** The legs of the clips a body of the range walks and crouches with, solved ahead (`MannequinRangeOptions.clips`): a quarter of a second for each of the sideways ones. */
+export const solveRangeClips = (sex: 'male' | 'female'): string => {
+  const skeleton = playerSkeletonOf({ sex })
+  const animationOf = animationsFor(skeleton)
+  for (const clip of AVATAR_CLIPS) {
+    const animation = animationOf(clip)
+    if (animation) pure.sharedSequence(skeleton, animation)
+  }
+  return pure.writeClipLegs()
 }
 
 /** The answers of `solveRangeFalls` by their key (`sharedSolve`). */

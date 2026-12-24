@@ -13,6 +13,7 @@ export { JOINT_GAP_OF_RADIUS, TOE_BREADTHS, TOE_LENGTHS, TOE_PIN_OF_BALL, TOE_PI
 export type { Sole, SoleRing } from './sole'
 export { SUPPORT_STRIDE, buildSkeleton, clampedNames, createPose, createPosedSkeleton, faceLandmarksOf, jawJointOf, lowestSupport, poseSkeleton, poseSlot } from './skeleton'
 export type { FaceLandmarks, PosedSkeleton, Skeleton } from './skeleton'
+export { readClipLegs, sharedSequence, writeClipLegs } from './clip-memory'
 export { DEMO_SEQUENCES, compileSequence, jointSweeps, samplePose, sampleSequence, standOf } from './demo-sequences'
 export type { CompiledSequence, DemoSequence, SequenceKey } from './demo-sequences'
 export { ANIMATION_CATEGORIES, BODY_ANIMATIONS, DEFAULT_SKILL, SKILL_LEVELS, SKILL_NAMES, STRIKE_IDS, animationCategoriesIn, bodyAnimationsOf, captionOf, composeStrikes } from './animation-catalogue'

@@ -453,7 +453,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     const animation = options.animationOf(id)
     if (!animation) return null
     if (pure.ground.isGroundAnimation(animation) && !pure.ground.groundKeysReady(skeleton, id)) return null
-    const compiled = pure.compileSequence(skeleton, animation)
+    const compiled = pure.sharedSequence(skeleton, animation)
     compiledClips.set(id, compiled)
     if ((GAIT_CLIPS as readonly string[]).includes(id)) speeds[id as keyof GaitSpeeds] = naturalSpeedOf(skeleton, compiled)
     const toward = SIDE_TOWARD.get(id)

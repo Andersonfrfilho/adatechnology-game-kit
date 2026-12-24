@@ -121,6 +121,9 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
   const { root, nodes } = mannequin
   root.updateMatrixWorld(true)
   const materials: THREE_NS.Material[] = []
+  /** What the rays of the sling read of the body as it was built, most of its cost: the skin round the neck, and the chest without a vest and over one. */
+  let slingSkin: readonly (readonly Point[])[] | null = null
+  const slingChest = new Map<boolean, Float32Array>()
   const cloth = (color: number): THREE_NS.MeshStandardMaterial => {
     const material = new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0 })
     materials.push(material)
@@ -214,15 +217,20 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
       const angles = span(SLING.front, Math.PI * 2 - SLING.front, 45)
       const off = overVest ? SLING.overVest : 0
       const [low, high] = SLING.layers
-      const sections = angles.map((a) => {
+      // the skin from under the strap to over it: how far out it is at each height
+      slingSkin ??= angles.map((a) => {
         const [dx, dz] = [Math.sin(a), Math.cos(a)]
         const direction = new THREE.Vector3(-dx, 0, -dz).transformDirection(root.matrixWorld).toArray()
-        // the skin from under the strap to over it: how far out it is at each height
-        const skin = heights.flatMap((y): Point[] => {
+        return heights.flatMap((y): Point[] => {
           const origin = root.localToWorld(new THREE.Vector3(center[0] + dx * RAY_FROM, at.y + y, center[1] + dz * RAY_FROM)).toArray()
           const hit = mannequin.shot.ray({ origin, direction, maxDistance: RAY_FROM, pass, ignored: (part) => !/thoracic|clavicle|neck|shoulder/.test(part) })
           return hit ? [[RAY_FROM - hit.distance, y]] : []
         })
+      })
+      const skins = slingSkin
+      const sections = angles.map((a, i) => {
+        const [dx, dz] = [Math.sin(a), Math.cos(a)]
+        const skin = skins[i]!
         const turned = Math.abs(a - Math.PI) / (Math.PI / 2)
         const middle = turned < 1 ? SLING.behind + (SLING.side - SLING.behind) * turned : SLING.side + (SLING.before - SLING.side) * Math.min(1, (turned - 1) / (1 - SLING.front / (Math.PI / 2)))
         const above = Math.max(1, skin.findIndex(([, y]) => y >= middle))
@@ -262,11 +270,12 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
       const columns = Math.round((2 * wide) / step) + 1, rows = Math.round((highest - lowest) / step) + 1
       const collar = endOf(0).at.y
       const back = new THREE.Vector3(0, 0, -1).transformDirection(node.matrixWorld).toArray()
-      const front = Float32Array.from({ length: columns * rows }, (_, i) => {
+      const front = slingChest.get(overVest) ?? Float32Array.from({ length: columns * rows }, (_, i) => {
         const origin = node.localToWorld(new THREE.Vector3(-wide + (i % columns) * step, collar + lowest + Math.floor(i / columns) * step, RAY_FROM)).toArray()
         const hit = mannequin.shot.ray({ origin, direction: back, maxDistance: RAY_FROM, pass, ignored: (part) => !TRUNK.test(part) && !/clavicle/.test(part) })
         return hit ? RAY_FROM - hit.distance + high + (overVest ? VEST.webbing.outer : 0) : -Infinity
       })
+      slingChest.set(overVest, front)
       const frontAt = (x: number, y: number): number => {
         const column = (x + wide) / step, row = (y - collar - lowest) / step
         if (column < 0 || column > columns - 1 || row < 0 || row > rows - 1) return -Infinity

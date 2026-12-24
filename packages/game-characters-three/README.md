@@ -110,6 +110,12 @@ The builders (`createPersonBuilder`, `createBestBuilder`, `bakeBody`, `buildInst
 from game-shapes with the same bytes; dodecahedron, shape and capsule geometries are three's. `tests/exact-golden.test.ts` holds every bit as
 the old path made them.
 
+## A pistol in the mannequin's hands (the shooting range)
+
+`createMannequinRangeModule` is the range: targets at 3, 7 and 9.5 m and, with `player`, the player's own body as a mannequin (`createMannequinGunner`) with the guns the page lends (`GunnerGuns`, made by `createBodyGuns` of `game-weapons-three`; this package never imports the weapons). `carryPlan` says where each gun and its magazines go, `createCarrySockets` and `createCarryWear` read those places and the belt, vest, straps and shield sling off the drawn skin of that very body, and `createHeldRig` lays the arms on the gun.
+
+What is solved once for a body can come with the page, so nothing stands still at its first use: `falls` (`solveRangeFalls`), `clips` (`solveRangeClips`: the legs of the walking clips, a quarter of a second for each sideways one) and `grips` (`skeleton.writeGrips`). `examples/characters-test-area/build.mjs` bakes the three; absent, they are solved as the area gets ready. `ready()` resolves when the targets can be shot and every body's walk is compiled.
+
 ## Places for a weapon put away
 
 `PlayerAvatar.slot('hip' | 'back' | 'sling')` is a socket on the body where a weapon put away is drawn (`createBodySlots`, `body-slots.ts`): the hip on the weapon side at the belt, the back between the shoulder blades, the sling point on the front of the chest a little to the weapon side (a rifle hangs from it), each read off the body's own surface at rest and `BODY_SLOT_CLEARANCE` (6 mm) off the cloth, in the body's turn (+z its front, -x the weapon side). The test room answers `ModuleHost.bodySlot` from them.

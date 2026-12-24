@@ -253,6 +253,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   const giveWay = createGearGivesWay(THREE, skeleton, sockets)
   const wear = createCarryWear(THREE, mannequin)
   const worn = [wear.belt()]
+  // its rays are read here, while the body is being made, and not at the first shield put on in the middle of the game
+  if (options.shields) for (const vest of [false, true]) wear.sling(vest).dispose()
   let sling: ReturnType<typeof wear.sling> | null = null
   const slingTurn = new THREE.Quaternion(), slingAt = new THREE.Vector3(), slingBack = new THREE.Quaternion(), slingPoint = new THREE.Vector3()
   const slingEnds = {

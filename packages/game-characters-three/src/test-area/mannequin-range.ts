@@ -2,6 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import type { BenchChange, DestructibleImpl, HostEvent, ModuleControl, ModuleHost, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 
 import type { THREE_NS, Three } from '../three'
+import { AVATAR_CLIPS } from './mannequin-avatar'
 import type { MannequinAvatar } from './mannequin-avatar'
 import { createCarryMenu } from './carry-menu'
 import type { CarryMenu } from './carry-menu'
@@ -91,6 +92,8 @@ export type MannequinRangeOptions = {
   readonly falls?: string
   /** How the hands close on the guns, solved ahead (`writeGrips` of game-characters). Absent: solved at each gun's first draw. */
   readonly grips?: string
+  /** The legs of the clips the bodies walk with, solved ahead (`solveRangeClips`). Absent: solved as the area gets ready. */
+  readonly clips?: string
   /** The host's liquids, where the targets' blood goes (`TestRoom.fluids` and `film`). Absent: only the spray in the air. */
   readonly blood?: { readonly sink: BloodSink; readonly film?: FilmSink }
   /** The player as a mannequin with the guns of the weapons package in its hands. Absent: the room's own body and hands. */
@@ -126,6 +129,16 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   const names = new Map(handguns.map(({ id, name }) => [id, name]))
   let host: ModuleHost | null = null
   if (options.grips) pure.readGrips(options.grips)
+  if (options.clips) pure.readClipLegs(options.clips)
+  /** The bodies whose walk is not compiled yet: a clip a frame, or all of it behind the host's loading screen (`ready`). */
+  const unready = new Set<MannequinAvatar>()
+  const prepareOne = (): boolean => {
+    for (const avatar of unready) {
+      if (avatar.prepare(AVATAR_CLIPS)) return true
+      unready.delete(avatar)
+    }
+    return false
+  }
   // the falls take seconds a body: in the host's workers, once for the bodies that are alike
   const solve = sharedSolve(createOffFrame(() => host?.workers, 'mannequin range').solve, options.falls ? readRangeFalls(options.falls) : undefined)
   let gunner: MannequinGunner | null = null
@@ -171,6 +184,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
         onStruck: tell,
       })
       target.avatar.mannequin.setLevel(inside)
+      unready.add(target.avatar)
       scene.add(target.avatar.root)
       return { target, unregister: options.register(target.body) }
     })
@@ -181,6 +195,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     bearer = null
     for (const { target, unregister } of targets) {
       unregister()
+      unready.delete(target.avatar)
       target.dispose()
     }
     targets = []
@@ -333,6 +348,9 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     const before = gunner
     const { weapon } = host.tool()
     gunner = createMannequinGunner({ THREE: host.THREE as Three, solve, ...(options.player.shields && host.addObject ? { shields: options.player.shields(host.addObject.bind(host)), onBlow } : {}), guns: options.player.guns, player: host.player, camera: host.camera as THREE_NS.Object3D, ...(host.aimTarget ? { target: host.aimTarget.bind(host) } : {}), side: options.handedness?.current ?? 'R', settings, onHand, ...(options.player.step ? { step: options.player.step } : {}) })
+    unready.clear()
+    for (const { target } of targets) unready.add(target.avatar)
+    unready.add(gunner.avatar)
     options.player.wear(gunner.avatar)
     disarmer?.dispose()
     missing = ''
@@ -486,6 +504,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     else if (event.type === 'stow') gunner.stow(event.on, event.duration ?? 0)
   }
   const onFrame = (dt: number): void => {
+    prepareOne()
     disarmer?.update(dt)
     // in the hand from where it lay on
     if (loose && gunner?.gun && !gunner.gun.tool.lost && gunner.gun.tool.model.visible) dropLoose()
@@ -618,7 +637,11 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     name: text.name,
     group: text.name,
     items: () => [],
-    ready: () => Promise.all(targets.map(({ target }) => target.ready)).then(() => undefined),
+    ready: async () => {
+      await Promise.all(targets.map(({ target }) => target.ready))
+      // a clip at a time, the page breathing between them
+      while (prepareOne()) await new Promise((next) => setTimeout(next, 0))
+    },
     area: () => {
       show()
       return { placements: [], view: { eye: [0, gunner?.avatar.eye().y ?? EYE_HEIGHT, 0], target: [0, 1.25, -3] } }
