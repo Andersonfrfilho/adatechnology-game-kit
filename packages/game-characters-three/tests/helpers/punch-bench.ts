@@ -172,8 +172,8 @@ export const openPunchBench = async () => {
     const gaps = (['head', 'torso', 'arms'] as const).map((part) => ({ part, gap: Math.min(...joints.map((p) => skinGap(id, posed, p, { [part]: true }))) }))
     return { part: gaps.reduce((a, b) => (b.gap < a.gap ? b : a)).part, depth: Math.max(0, ...joints.map((p) => depthAt(id, posed, p, ALL_PARTS, thick))) }
   }
-  /** The region the mark on the screen shows now, null with nobody in reach. */
-  const marked = (): string | null => document.querySelector<HTMLElement>('[data-testid="mannequin-aim"]')?.dataset['region'] || null
+  /** The region the mark on the screen shows now, null with nobody in reach. The page keeps the line of every bench opened in the file: this one's is the last. */
+  const marked = (): string | null => [...document.querySelectorAll<HTMLElement>('[data-testid="mannequin-aim"]')].at(-1)?.dataset['region'] || null
   let seen = 0
   const heard = (): string[] => {
     const all = room.bodySoundsPlayed
