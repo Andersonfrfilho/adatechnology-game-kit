@@ -63,6 +63,11 @@ export const openPunchBench = async ({ perTest = false }: { readonly perTest?: b
     const { x: bx, z: bz, yaw } = bodyOf(id)
     return [bx + x * Math.cos(yaw) + z * Math.sin(yaw), y, bz - x * Math.sin(yaw) + z * Math.cos(yaw)]
   }
+  /** The pelvis of body `id` over the floor (x, z), off its mesh in the scene: a body down is placed on the floor after its pose (`placeGroundFrame`), so its pose alone (`posedOf`) has it up to 14 cm off. */
+  const pelvisDrawn = (id: string): readonly [number, number] => {
+    const { x, z } = room.scene.getObjectByName(`play-${id}`)!.getObjectByName('pelvis')!.getWorldPosition(new THREE.Vector3())
+    return [x, z]
+  }
   /** The middle of `region` on the side of the body its front shows, from the body's own measures (not from the aim's module). */
   const placeOf = (id: string, region: pure.AimRegion): Vec => {
     const { skeleton } = play.npcOf(id)!
@@ -213,5 +218,5 @@ export const openPunchBench = async ({ perTest = false }: { readonly perTest?: b
     }
     throw new Error(`no contact of ${strike}`)
   }
-  return { dom, room, host: host! as ModuleHost, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, punch, knuckleOf, drawnGap, fistGap, fistOn, marked }
+  return { dom, room, host: host! as ModuleHost, play, frames, avatar, bodyOf, posedOf, pelvisDrawn, placeOf, standAt, rested, punch, knuckleOf, drawnGap, fistGap, fistOn, marked }
 }

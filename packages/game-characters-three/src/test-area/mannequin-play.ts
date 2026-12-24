@@ -10,7 +10,7 @@ import { ASSISTED_ACTIONS, ASSISTED_BLEND_OUT } from './assisted'
 import type { AssistedAction } from './assisted'
 import { FIGHT_BLEND_IN, FIGHT_STRIKES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import type { Fight } from './mannequin-fight'
-import { createFallSeeds, createPlayerFallRise, createRiseCarry, createRiseView, fallReadinessOf, fallRequestFor, fallRiseClipIdsOf, handedFallOf, loseToneOf, riseAtLastOf, sampleDownOf } from './mannequin-fall-rise'
+import { createFallSeeds, createPlayerFallRise, createRiseCarry, createRiseView, fallReadinessOf, fallRequestFor, fallRiseClipIdsOf, handedFallOf, loseToneOf, riseAtLastOf, roomToRiseOf, sampleDownOf } from './mannequin-fall-rise'
 import type { DownState } from './mannequin-fall-rise'
 import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP } from './mannequin-avatar'
 import type { AvatarDownSource, AvatarHit, MannequinAvatar, StrikeAim } from './mannequin-avatar'
@@ -373,6 +373,11 @@ export type MannequinPlay = {
    * the way down (the next fall count that gives it: `pure.fallOutcomeOf`); left out, the seed decides. `tiredness` (0 to 1) sets how tired the body rises (`pure.riseFormOf`); left out, its vitals'. `wobble` makes a one-leg rise the wobbling one; `rise` forces the form (left out, the seed draws it).
    */
   fallPlayer(request: { readonly cause: pure.FallCause; readonly direction: readonly [number, number]; readonly energy?: number; readonly outcome?: pure.FallOutcome; readonly tiredness?: number; readonly wobble?: boolean; readonly rise?: pure.RiseForm }): boolean
+  /**
+   * Fells the body `id` standing about at once, as `fallPlayer` does the player (a check of each way of getting up: `rise`, `wobble`), its clips solved on the spot: the id of the clip it will get up
+   * with, or null when it cannot (down already, nobody of that id).
+   */
+  fallNpc(id: string, request: { readonly cause: pure.FallCause; readonly direction: readonly [number, number]; readonly energy?: number; readonly outcome?: pure.FallOutcome; readonly wobble?: boolean; readonly rise?: pure.RiseForm }): string | null
   /** The shoves: thrown by the player, landed on a body and what each did (stumbled, stood firm, fell), thrown at the player and how each went (stumbled, stood firm, felled it). */
   /** Falls that got up firm because their one-leg rises had not come by the rise (`riseAtLastOf`). */
   readonly firmRises: number
@@ -439,8 +444,6 @@ const PLAYER_RADIUS = 0.3
 const STEP_LOOK = 0.05
 /** A step that brings the player this much nearer to a body it already touches is the last digits of a number, not a step (metres). */
 const TOUCH_SLACK = 1e-6
-/** How fast the player steps back from over a body that gets up (metres per second): a slow walk, over well before the body is on its feet. */
-const ROOM_TO_RISE = 0.8
 /** A body standing about looks at the player within this distance (metres): the head first, the body when the head cannot follow (`mannequin-npc.ts`). */
 const NOTICE_DISTANCE = 4
 /** The seconds after a blow a fighter that answered it counters, and after which a defensive body steps back. */
@@ -1798,17 +1801,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const s = Math.sin(other.place.yaw)
     return { x: other.place.x + x * c + z * s, z: other.place.z - x * s + z * c }
   }
-  /** The player over a body that gets up steps back, at `ROOM_TO_RISE`, until there is the separation between them (or a wall stops it): nobody gets up through anybody. */
-  const giveRoomToRise = (other: Other, dt: number): void => {
+  /** The player by a body that gets up steps back as its hips, drawn at `from` the frame before, come to it (`roomToRiseOf`; a wall stops it): nobody gets up through anybody. Once the body is posed. */
+  const giveRoomToRise = (other: Other, from: { readonly x: number; readonly z: number }, dt: number): void => {
     if (!avatar || playerDown) return
     const player = playerPlace()
     const at = drawnPlaceOf(other)
     const d = Math.hypot(player.x - at.x, player.z - at.z)
-    if (d >= SEPARATION) return
-    const step = Math.min(SEPARATION - d, ROOM_TO_RISE * dt)
     const ux = d > 1e-6 ? (player.x - at.x) / d : Math.sin(player.yaw)
     const uz = d > 1e-6 ? (player.z - at.z) / d : Math.cos(player.yaw)
-    options.slot.view?.moveBy?.(ux * step, uz * step)
+    const step = roomToRiseOf({ distance: d, separation: SEPARATION, closing: (at.x - from.x) * ux + (at.z - from.z) * uz, dt })
+    if (step > 0) options.slot.view?.moveBy?.(ux * step, uz * step)
   }
   /** One frame of a body down: it falls (fast: the plan's `rate`), lies the plan's `lie` s, gets up; on its feet it stands where the getting up left it, wary. */
   const stepDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>, dt: number): void => {
@@ -2065,7 +2067,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         // the place is where it stood, not where it lies: nobody is held off it until the body is up (`stepDown`), or the end of the reaction threw the body aside
         other.place = { ...other.place, x: place.x, z: place.z }
       }
-      if (npc.down.phase === 'rise') giveRoomToRise(other, dt)
       stepDown(other, npc, npc.down, dt)
       npc.fight?.step(dt, false)
       return
@@ -4202,8 +4203,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     stepRoomBumps(dt, player)
     for (const other of others) {
       if (other === running?.other || boutBodies.includes(other)) continue
+      const from = other.npc?.down?.phase === 'rise' ? drawnPlaceOf(other) : null
       if (other.npc) npcStep(other, other.npc, dt, player)
       poseOther(other, other.lids, true, dt)
+      if (from && other.npc?.down) giveRoomToRise(other, from, dt)
     }
     facing = running ? running.other : (others[facingIndexOf(player, others.map((other) => other.place))] ?? null)
     showMarker()
@@ -4355,6 +4358,20 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (pure.shoveOutcomeOf(energy, request.direction, balance).kind !== 'fall' || !hookReadinessOf(fallReadinessOf(me.skeleton, 'shove', pure.shoveSideOf(request.direction), playerHandOf()), request)) return false
       playerShoveFall = { way: request.direction, energy, balance, away, at: clock, ...(request.outcome ? { want: request.outcome } : {}) }
       return fellPlayerByShove()
+    },
+    fallNpc(id, request) {
+      const other = others.find((entry) => entry.body.id === id)
+      const npc = other?.npc
+      if (!other || !npc || npc.down) return null
+      const rise = createPlayerFallRise({ handedness: () => npcHandOf(npc), tiredness: () => npc.vitals.tiredness() })
+      rise.set(null, request.wobble === true, request.rise)
+      const asked: pure.FallRequest = { direction: request.direction, cause: request.cause, energy: request.energy ?? 1 }
+      const seed = seedOf(id, asked, request.outcome)
+      const plan = rise.planOf(other.skeleton, asked, seed)
+      if (!plan) return null
+      dropWork(other, npc)
+      npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed }
+      return plan.up
     },
     get shoves() {
       return { ...shoveCount }

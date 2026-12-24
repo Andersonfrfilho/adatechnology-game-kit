@@ -43,17 +43,10 @@ it.each([
 }, 400000)
 
 it.each(['elder_m', 'average_f'])('%s falls and gets up without being walked through: the player held on W keeps off where it is drawn', async (id) => {
-  const { dom, play, room, bodyOf, standAt, placeOf, rested, posedOf, avatar } = await openPunchBench({ perTest: true })
+  const { dom, play, room, standAt, placeOf, rested, pelvisDrawn, avatar } = await openPunchBench({ perTest: true })
   const said: string[] = []
   /** The pelvis as drawn, over the floor. */
-  const drawn = (): readonly [number, number] => {
-    const { skeleton } = play.npcOf(id)!
-    const pelvis = skeleton.index.get('pelvis')! * 3
-    const body = bodyOf(id)
-    const x = posedOf(id).position[pelvis]! - skeleton.reference[pelvis]!
-    const z = posedOf(id).position[pelvis + 2]! - skeleton.reference[pelvis + 2]!
-    return [body.x + x * Math.cos(body.yaw) + z * Math.sin(body.yaw), body.z - x * Math.sin(body.yaw) + z * Math.cos(body.yaw)]
-  }
+  const drawn = (): readonly [number, number] => pelvisDrawn(id)
   expect(play.cast(id, 'untrained')).toBe(true)
   rested(id)
   standAt(id, 0.8, placeOf(id, 'chest'))

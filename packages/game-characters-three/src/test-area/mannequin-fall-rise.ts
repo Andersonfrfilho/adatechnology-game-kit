@@ -123,6 +123,29 @@ export const createFallSeeds = (): ((id: string, request: pure.FallRequest, want
   }
 }
 
+/** How fast whoever stands nearer than the separation to a body that gets up steps back until there is all of it, over what the body itself comes at (metres per second): a slow walk. */
+const ROOM_TO_RISE = 0.8
+/** The last metres before the separation over which a body that comes near is given way to, from none of its speed to all of it: the player is not taken from standing to its speed in a frame. */
+const ROOM_TO_RISE_EASE = 0.1
+
+export type RoomToRiseParams = {
+  /** From the hips drawn now to who gives way, metres on the floor. */
+  readonly distance: number
+  readonly separation: number
+  /** How much nearer the hips came this frame, metres (negative: they went away). */
+  readonly closing: number
+  readonly dt: number
+}
+/**
+ * How far (metres, this frame) one stands off a body that gets up: as much as its hips came, so the separation holds however fast the rise takes them (up to 1.65 m/s as it rolls over or stands
+ * from both feet, 0.6 to 1.2 one leg after the other), and what was missing of it already at `ROOM_TO_RISE`.
+ */
+export const roomToRiseOf = ({ distance, separation, closing, dt }: RoomToRiseParams): number => {
+  const came = Math.max(0, closing)
+  const share = Math.min(1, Math.max(0, (separation + ROOM_TO_RISE_EASE - distance) / ROOM_TO_RISE_EASE))
+  return Math.max(came * share, Math.min(separation - distance, came + ROOM_TO_RISE * dt))
+}
+
 type ClipOf = (skeleton: pure.Skeleton, id: string) => { readonly animation: pure.ground.GroundAnimation; readonly compiled: pure.CompiledSequence }
 
 /**
