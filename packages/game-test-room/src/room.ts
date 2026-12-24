@@ -1774,7 +1774,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatar.root.visible = cameraMode === 'third' || (!!avatar.eye && !eyeInBody())
     if (dt > 0 && thirdActive()) thirdPose(dt) // the boom eases back out only here: the render and the aim read it with dt 0
   }
-  const { lookAt, placeEye, inBody: eyeInBody } = createEyePlacement({ THREE, player, avatar: () => avatar, rayWorld: (origin, direction, max) => rayWorld(origin, direction, max), camera })
+  const { lookAt, placeEye, inBody: eyeInBody, triedView } = createEyePlacement({ THREE, player, avatar: () => avatar, rayWorld: (origin, direction, max) => rayWorld(origin, direction, max), camera })
   // ----- the first-person arms: where the tool in the hands asks them to be (a module lends it), else the carried item, else nothing
   const lent = createLentHands(THREE)
   // the muzzle of the weapon a module draws in the hands (`setMuzzleSource`): the shots' tracers and flash leave from there
@@ -4618,7 +4618,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // the phases a blow of a clip will carry in its `motion` event, before it is asked (a module prepares where the blow lands while the tool is held up)
     strikePhases: (clipId) => avatar?.strikePhases?.(clipId) ?? null,
     // the reach the room makes after the modules (`reachAvatar`), tried with the same view; 'drawn' in first person: the arms of the view (ModuleHost.trialReach), on the body's shoulders at `strike.at`
-    trialReach: (targets, who) => (who !== 'body' && cameraMode === 'first' && firstPersonArms?.trial ? firstPersonArms.trial(targets, camera, targets.strike?.at !== undefined ? bodyFrames.triedBody(avatar?.trialReach?.(targets, reachView)) : null) : (avatar?.trialReach?.(targets, reachView) ?? null)),
+    trialReach: (targets, who) => (who !== 'body' && cameraMode === 'first' && firstPersonArms?.trial ? firstPersonArms.trial(targets, camera, targets.strike?.at !== undefined ? bodyFrames.triedBody(avatar?.trialReach?.(targets, reachView)) : null) : triedView(avatar?.trialReach?.(targets, reachView) ?? null)),
     aimTarget: () => bodyFrames.aimTarget(),
     bodySlot: (slot) => (isRoomBodySlot(slot) ? bodySlotPose(avatar?.slot?.(slot)) : null),
     reachFor: (reach) => void (avatar ? doors.reachFor(reach) : reach.onGrip?.()),

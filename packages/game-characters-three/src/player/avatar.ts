@@ -92,7 +92,7 @@ const HAND_OFFSET = { x: 0, y: -0.33, z: 0.04 }
 const ABSENT = -1e300
 
 /** Where a tried reach brings each hand, and for a blow tried at its impact where the shoulder joints are then (world space): the blow swings about them. */
-export type TrialPoses = Readonly<Record<'R' | 'L', HandPose>> & { readonly shoulders?: Readonly<Record<'R' | 'L', Vec3>>; readonly chest?: HandPose; readonly swivel?: Readonly<Record<'R' | 'L', number>> }
+export type TrialPoses = Readonly<Record<'R' | 'L', HandPose>> & { readonly shoulders?: Readonly<Record<'R' | 'L', Vec3>>; readonly chest?: HandPose; readonly eye?: Vec3; readonly swivel?: Readonly<Record<'R' | 'L', number>> }
 
 export type PlayerAvatarSpec = Record<string, unknown>
 
@@ -535,7 +535,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
    */
   let poseEpoch = 0
   const trialKey = { now: new Float64Array(0), last: new Float64Array(0), has: false, run: null as ClipRun | null, clip: null as PoseClip | null, ask: null as unknown }
-  const trialKept = { shoulders: { R: [0, 0, 0] as Vec3, L: [0, 0, 0] as Vec3 }, chest: { position: [0, 0, 0] as Vec3, quaternion: [0, 0, 0, 1] as [number, number, number, number] } }
+  const trialKept = { eye: [0, 0, 0] as Vec3, shoulders: { R: [0, 0, 0] as Vec3, L: [0, 0, 0] as Vec3 }, chest: { position: [0, 0, 0] as Vec3, quaternion: [0, 0, 0, 1] as [number, number, number, number] } }
   for (const side of ['R', 'L'] as const) {
     sockets[side].name = `hand_${side}`
     sockets[side].position.set(HAND_OFFSET.x, HAND_OFFSET.y, HAND_OFFSET.z)
@@ -581,7 +581,15 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   // the blow's commit (`HandTargets.strike`): the last one the hands were asked with, kept for the blow's clip, and its weights now
   const strikeCommit = createStrikeCommit(THREE, rig)
   const committed: { ask: { strike: HandStrikeKept; working: 'R' | 'L' } | null; weights: CommitWeights; live: boolean } = { ask: null, weights: { turn: 0, step: 0 }, live: false }
-    const eyeUncommitted = new THREE.Vector3()
+  const eyeUncommitted = new THREE.Vector3()
+  const trialEye = new THREE.Vector3()
+  /** The eye of the pose as it is, in the body's frame. */
+  const eyeOfPose = (out: THREE_NS.Vector3): THREE_NS.Vector3 => root.worldToLocal(eyeSocket.getWorldPosition(out))
+  /** `eye` (`eyeOfPose`) as the view has it: with a commit, only `EYE_FOLLOWS_COMMIT` of the way from the eye of the pose without it (`eyeUncommitted`); and the gait's bob eased. */
+  const eyeWithCommit = (eye: THREE_NS.Vector3, live = true): void => {
+    if (live) eye.lerp(eyeUncommitted, 1 - EYE_FOLLOWS_COMMIT)
+    eye.y -= (1 - eyeBob) * bob
+  }
   const phasesByClip = new Map<string, BlowPhases | null>()
   const keepStrike = (strike: HandStrike, working: 'R' | 'L'): void => {
     committed.ask ??= { strike: { weight: 0, commitStep: 0, commit: null }, working }
@@ -1398,7 +1406,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     if (sameTrialKey(strike, targets.working === 'L' ? 'L' : 'R', tried, run)) {
       const again = armReach.trial(targets, view, true)
       if (!again || !tried) return again
-      return { ...again, shoulders: { R: [...trialKept.shoulders.R] as unknown as Vec3, L: [...trialKept.shoulders.L] as unknown as Vec3 }, chest: { position: [...trialKept.chest.position] as unknown as Vec3, quaternion: [...trialKept.chest.quaternion] as [number, number, number, number] } }
+      return { ...again, shoulders: { R: [...trialKept.shoulders.R] as unknown as Vec3, L: [...trialKept.shoulders.L] as unknown as Vec3 }, eye: [...trialKept.eye] as unknown as Vec3, chest: { position: [...trialKept.chest.position] as unknown as Vec3, quaternion: [...trialKept.chest.quaternion] as [number, number, number, number] } }
     }
     // and on the clip's own pose at that moment: its trunk turns and bends between now and then too (read and put back once per blow, not per frame)
     if (tried) strikeCommit.restore()
@@ -1426,7 +1434,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         atTrial.turn = strike.weight
         atTrial.step = strike.weight
       }
+      eyeOfPose(eyeUncommitted)
       strikeCommit.apply({ strike, working: targets.working === 'L' ? 'L' : 'R' }, atTrial)
+      eyeWithCommit(eyeOfPose(trialEye))
     }
     root.updateMatrixWorld(true)
     const trial = armReach.trial(targets, view)
@@ -1438,9 +1448,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       poses = {
         ...trial,
         shoulders: { R: jointOf('R'), L: jointOf('L') },
+        eye: root.localToWorld(trialEye).toArray() as Vec3,
         chest: { position: [trialChest.at.x, trialChest.at.y, trialChest.at.z], quaternion: [trialChest.turn.x, trialChest.turn.y, trialChest.turn.z, trialChest.turn.w] },
       }
       for (const side of ['R', 'L'] as const) for (let i = 0; i < 3; i++) (trialKept.shoulders[side] as unknown as number[])[i] = poses.shoulders![side][i]!
+      for (let i = 0; i < 3; i++) (trialKept.eye as unknown as number[])[i] = poses.eye![i]!
       for (let i = 0; i < 3; i++) (trialKept.chest.position as unknown as number[])[i] = poses.chest!.position[i]!
       for (let i = 0; i < 4; i++) trialKept.chest.quaternion[i] = poses.chest!.quaternion[i]!
     }
@@ -1588,17 +1600,16 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         setHandGrip(hand, grip, wristSwing)
       })
       root.updateMatrixWorld(true)
-      root.worldToLocal(eyeSocket.getWorldPosition(eyeLocal))
+      eyeOfPose(eyeLocal)
       // the eye goes with the body's commit to a blow only by `EYE_FOLLOWS_COMMIT` (owner, 2026-12-08: the view follows the step a little, it does not lurch)
       if (committed.live && committed.ask) {
         strikeCommit.restore()
         root.updateMatrixWorld(true)
-        root.worldToLocal(eyeSocket.getWorldPosition(eyeUncommitted))
-        eyeLocal.lerp(eyeUncommitted, 1 - EYE_FOLLOWS_COMMIT)
+        eyeOfPose(eyeUncommitted)
         strikeCommit.apply(committed.ask as StrikeCommitAsk, committed.weights)
         root.updateMatrixWorld(true)
       }
-      eyeLocal.y -= (1 - eyeBob) * bob
+      eyeWithCommit(eyeLocal, committed.live && committed.ask !== null)
       // what `eyeWithin` draws the eye back along: the base of the neck and the axis it bends about, in the body's frame
       if (neckBend) {
         root.worldToLocal(neckBend.frame.localToWorld(baseLocal.copy(neckBend.base))).y -= (1 - eyeBob) * bob

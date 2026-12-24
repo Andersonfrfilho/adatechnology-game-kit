@@ -36,8 +36,8 @@ const HOLD_OPEN = 2
 const HELD_TURN_SLACK = 0.01
 /** How far (m) the chain's wrist may fall short of the wrist the impact's hold asks and the hold still be the arm's (§13.3.1: the striking point within 25 mm of the aim). */
 const ON_CHAIN = 0.01
-/** Numbers a trial is read into (`ask`): the pose's place and turn, then the right and the left elbow's swivel (NaN when the arms do not say). */
-const TRIAL_NUMBERS = 9
+/** Numbers a trial is read into (`ask`): the pose's place and turn, then the right and the left elbow's swivel and the body's eye (NaN when it does not say). */
+const TRIAL_NUMBERS = 12
 /** Times the impact's hold is asked again with the tool the arm gave, until the arm gives it back (`holdAtImpact`). */
 const HOLD_SETTLE = 24
 /** Numbers of the body's clearance in a key (`clearanceInto`): each sphere's middle and radius, each capsule's ends and radius, as many as a table takes. */
@@ -269,11 +269,11 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     clearance: NO_CLEARANCE, view: null, rest: null, trunkMotion,
   }
   /**
-   * The first person's view as the chest has it at `VIEW_MOMENTS` of the blow (`viewsOf`) and at a time between them (`at`, `viewAt`): the eye stays and the trunk turns, so the view goes round the
+   * The first person's view as the chest has it at `VIEW_MOMENTS` of the blow (`viewsOf`) and at a time between them (`at`, `viewAt`): the trunk turns under an eye that hardly does (`tried`: the last trial's), so the view goes round the
    * chest. Its four sides, a little inside them (`VIEW_SHARE`), and a plane before the eye (`VIEW_NEAR`). Off in the third person.
    */
   const view = {
-    on: false, times: new Float64Array(VIEW_MOMENTS), planes: Array.from({ length: VIEW_MOMENTS }, viewPlanes), at: viewPlanes(), chest: chestOf(), eye: new THREE.Vector3(), turn: new THREE.Quaternion(),
+    on: false, times: new Float64Array(VIEW_MOMENTS), planes: Array.from({ length: VIEW_MOMENTS }, viewPlanes), at: viewPlanes(), chest: chestOf(), eye: new THREE.Vector3(), tried: new THREE.Vector3(), turn: new THREE.Quaternion(),
   }
   /** The body's arm asked of each sample (`HandPathHold`): the chest of each sample's moment, tried once a step, and the hand put back after each trial. */
   const sampleChests = Array.from({ length: SAMPLE_COUNT }, () => ({ ...chestOf(), step: Number.NaN }))
@@ -370,6 +370,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       for (let i = 0; i < 4; i++) out.numbers[3 + i] = pose.quaternion[i]!
       out.numbers[7] = tried?.swivel?.R ?? Number.NaN
       out.numbers[8] = tried?.swivel?.L ?? Number.NaN
+      for (let i = 0; i < 3; i++) out.numbers[9 + i] = tried?.eye?.[i] ?? Number.NaN
     }
     if (at >= 0) {
       prep.kept++
@@ -540,6 +541,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     if (!tried) return false
     out.position.fromArray(tried, 0)
     out.quaternion.fromArray(tried, 3)
+    view.tried.fromArray(tried, 9)
     return true
   }
   /** The chests of the blow's moments for a step: tried once per step (the decision probes a few distances at the same one). */
@@ -571,7 +573,8 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       const time = marks[mark]! + ((marks[mark + 1]! - marks[mark]!) * (k - mark * VIEW_BETWEEN)) / VIEW_BETWEEN
       view.times[k] = time
       const at = k === 0 || k === VIEW_MOMENTS - 1 || !chestAt(time, decision.commitStep, view.chest) ? chest.now : view.chest
-      pointIn(at, view.eye, v.b)
+      // the eye goes with the body in part, as the body says it then
+      pointIn(at, at === chest.now || Number.isNaN(view.tried.x) ? view.eye : view.tried, v.b)
       for (let i = 0; i < 5; i++) {
         const side = i % 2 === 0 ? 1 : -1
         v.a.set(i < 2 ? side : 0, i === 2 || i === 3 ? side : 0, i === 4 ? -1 : -(i < 2 ? tanV * lens.aspect : tanV)).normalize().applyQuaternion(view.turn)

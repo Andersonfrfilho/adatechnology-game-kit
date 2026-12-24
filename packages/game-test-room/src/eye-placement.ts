@@ -1,4 +1,5 @@
 import type * as THREE_NS from 'three'
+import type { ReachTrial } from '@adatechnology/game-contracts'
 import type { RayHit, Vec3 } from '@adatechnology/game-destruction'
 
 import type { RoomAvatar } from './avatar'
@@ -24,6 +25,8 @@ export type EyePlacement = {
    * own move (its view applied) only places the camera, so the player is never moved in the middle of a move.
    */
   placeEye(settled?: boolean): void
+  /** A tried body (`RoomAvatar.trialReach`) with the eye where this view has it: a view a script asked for stays, whatever the body does. */
+  triedView(tried: ReachTrial | null): ReachTrial | null
   /** True when a scripted `room.look` placed the camera below the avatar's eyes (inside its collar/chest). */
   inBody(): boolean
 }
@@ -64,7 +67,13 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
     camera.position.copy(scriptedView)
     camera.updateMatrixWorld(true)
   }
+  /** The player has not moved since a script placed the view. */
+  const scripted = (): boolean => {
+    const [walkX, walkZ] = player.walkIntent
+    return !!scriptedAt && !walkX && !walkZ && Math.hypot(player.x - scriptedAt[0], player.z - scriptedAt[1]) < 1e-6
+  }
   return {
+    triedView: (tried) => (tried?.eye && scripted() ? { ...tried, eye: camera.position.toArray() as Vec3 } : tried),
     inBody: () => belowEye,
     lookAt(eye, target) {
       player.look(eye, target)
@@ -79,11 +88,8 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
         return
       }
       const withEye = avatar as RoomAvatar & { eye(out?: THREE_NS.Vector3): THREE_NS.Vector3 }
-      if (scriptedAt) {
-        const [walkX, walkZ] = player.walkIntent
-        if (!walkX && !walkZ && Math.hypot(player.x - scriptedAt[0], player.z - scriptedAt[1]) < 1e-6) return standBehindView(withEye, settled)
-        scriptedAt = null
-      }
+      if (scripted()) return standBehindView(withEye, settled)
+      scriptedAt = null
       belowEye = false
       if (avatar.viewEye) avatar.viewEye(eyeAt)
       else withEye.eye(eyeAt)
