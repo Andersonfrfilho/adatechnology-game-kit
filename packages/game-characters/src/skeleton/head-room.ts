@@ -38,33 +38,55 @@ export type HeadRoom = {
   reset(): void
 }
 
-/** The head of a body as an ellipsoid: its joint, its centre off it and its half axes, all in the joint's frame. */
+/** The head of a body as an ellipsoid: its joint, its centre off it and its half axes, all in the joint's frame; `widest`: the longest of them. */
 const headOf = (skeleton: Skeleton) => {
   const [joint, x, y, z, ...half] = bodyShellOf(skeleton).head as unknown as readonly [number, number, number, number, number, number, number]
   const { reference } = skeleton
-  return { joint, off: [x - reference[joint * 3]!, y - reference[joint * 3 + 1]!, z - reference[joint * 3 + 2]!] as const, half }
+  return { joint, off: [x - reference[joint * 3]!, y - reference[joint * 3 + 1]!, z - reference[joint * 3 + 2]!] as const, half, widest: Math.max(...half) }
 }
 type Head = ReturnType<typeof headOf>
 type Vec = [number, number, number]
 
-/** `v` turned by the orientation of joint `j`, `way` -1 back into the joint's frame. */
-const turnBy = (posed: PosedSkeleton, j: number, v: readonly [number, number, number], way: 1 | -1): Vec => {
-  const [qx, qy, qz, qw] = [0, 1, 2, 3].map((k) => posed.orientation[j * 4 + k]! * (k < 3 ? way : 1)) as [number, number, number, number]
-  const tx = 2 * (qy * v[2] - qz * v[1])
-  const ty = 2 * (qz * v[0] - qx * v[2])
-  const tz = 2 * (qx * v[1] - qy * v[0])
-  return [v[0] + qw * tx + qy * tz - qz * ty, v[1] + qw * ty + qz * tx - qx * tz, v[2] + qw * tz + qx * ty - qy * tx]
+/** The farthest the middle of the head gets from the root of the body, whatever the pose: the bones up to it end to end, metres. */
+const headSpanOf = (skeleton: Skeleton, head: Head): number => {
+  let span = Math.hypot(...head.off)
+  for (let j = head.joint; j >= 0; j = skeleton.parent[j]!) span += Math.hypot(skeleton.offset[j * 3]!, skeleton.offset[j * 3 + 1]!, skeleton.offset[j * 3 + 2]!)
+  return span
 }
-const centreOf = (head: Head, posed: PosedSkeleton): Vec => {
-  const off = turnBy(posed, head.joint, head.off, 1)
-  return [0, 1, 2].map((c) => posed.position[head.joint * 3 + c]! + off[c]!) as Vec
+
+// every frame for every body near the player: the vectors are kept, nothing is made
+/** `v` turned by the orientation of joint `j`, `way` -1 back into the joint's frame, into `out` (which may be `v`). */
+const turnBy = (posed: PosedSkeleton, j: number, v: readonly [number, number, number], way: 1 | -1, out: Vec): Vec => {
+  const { orientation } = posed
+  const qx = orientation[j * 4]! * way, qy = orientation[j * 4 + 1]! * way, qz = orientation[j * 4 + 2]! * way, qw = orientation[j * 4 + 3]!
+  const vx = v[0], vy = v[1], vz = v[2]
+  const tx = 2 * (qy * vz - qz * vy)
+  const ty = 2 * (qz * vx - qx * vz)
+  const tz = 2 * (qx * vy - qy * vx)
+  out[0] = vx + qw * tx + qy * tz - qz * ty
+  out[1] = vy + qw * ty + qz * tx - qx * tz
+  out[2] = vz + qw * tz + qx * ty - qy * tx
+  return out
 }
+const centreOf = (head: Head, posed: PosedSkeleton, out: Vec): Vec => {
+  turnBy(posed, head.joint, head.off, 1, out)
+  for (let c = 0; c < 3; c++) out[c] = posed.position[head.joint * 3 + c]! + out[c]!
+  return out
+}
+const TURNED: Vec = [0, 0, 0]
 /** How far the head reaches from its centre along the unit way `to`. */
 const reachOf = (head: Head, posed: PosedSkeleton, to: Vec): number => {
-  const way = turnBy(posed, head.joint, to, -1)
+  const way = turnBy(posed, head.joint, to, -1, TURNED)
   return Math.hypot(way[0] * head.half[0]!, way[1] * head.half[1]!, way[2] * head.half[2]!)
 }
-const yawed = (v: readonly [number, number, number], yaw: number): Vec => [v[0] * Math.cos(yaw) + v[2] * Math.sin(yaw), v[1], v[2] * Math.cos(yaw) - v[0] * Math.sin(yaw)]
+/** `v` turned `yaw` radians about +y, into `out` (which may be `v`). */
+const yawed = (v: readonly [number, number, number], yaw: number, out: Vec): Vec => {
+  const x = v[0], z = v[2]
+  out[0] = x * Math.cos(yaw) + z * Math.sin(yaw)
+  out[1] = v[1]
+  out[2] = z * Math.cos(yaw) - x * Math.sin(yaw)
+  return out
+}
 
 export const createHeadRoom = (skeleton: Skeleton): HeadRoom => {
   const posed = createPosedSkeleton(skeleton)
@@ -75,42 +97,59 @@ export const createHeadRoom = (skeleton: Skeleton): HeadRoom => {
   let taking = false
   /** The way back, in this body's frame: the last one while nobody is there. */
   const back: [number, number] = [0, 0]
+  const span = headSpanOf(skeleton, mine)
+  // of the other, in this body's frame
+  const at: Vec = [0, 0, 0], theirHead: Vec = [0, 0, 0], eye: Vec = [0, 0, 0], centre: Vec = [0, 0, 0]
+  const way: Vec = [0, 0, 0], unit: Vec = [0, 0, 0], was: Vec = [0, 0, 0], across: Vec = [0, 0, 0]
+  let turn = 0
+  /** How far their head reaches along `to` (this body's frame). */
+  const theirReach = (to: Vec): number => reachOf(theirs!.head, drawn!, yawed(to, -turn, across))
+  let drawn: PosedSkeleton | null = null
+  /** `p` of the other's frame into this one's, in place. */
+  const here = (p: Vec): void => {
+    yawed(p, turn, p)
+    for (let c = 0; c < 3; c++) p[c] = p[c]! + at[c]!
+  }
+  /** How much farther along `back` the head has to be from `from` once it is `by` back, its own reach and theirs (`headed`: `from` is their head) between them. */
+  const lackOf = (from: Vec, by: number, range: Range, headed: boolean): number => {
+    way[0] = centre[0] + back[0] * by - from[0]
+    way[1] = centre[1] - from[1]
+    way[2] = centre[2] + back[1] * by - from[2]
+    const apart = Math.hypot(way[0], way[1], way[2]) || 1
+    for (let c = 0; c < 3; c++) unit[c] = way[c]! / apart
+    const gap = apart - reachOf(mine, posed, unit) - HEAD_ROOM.hair - (headed ? theirReach(unit) : 0)
+    // what the head would have where the fold alone leaves it says how much room it keeps
+    for (let c = 0; c < 3; c++) was[c] = centre[c]! - from[c]!
+    const wide = Math.hypot(was[0], was[1], was[2]) || 1
+    for (let c = 0; c < 3; c++) was[c] = was[c]! / wide
+    const kept = keptGap(wide - reachOf(mine, posed, was) - HEAD_ROOM.hair - (headed ? theirReach(was) : 0), range)
+    return (kept - gap) / Math.max(0.4, unit[0] * back[0] + unit[2] * back[1])
+  }
   /** How far back the hips of `pose` have to be for its head to have its room from `other`'s, metres; sets `back`. */
   const neededOf = (pose: Float64Array, place: Place, other: ClearanceBody, ranges: { readonly eye: Range; readonly heads: Range }): number => {
     if (theirs?.skeleton !== other.skeleton) theirs = { skeleton: other.skeleton, head: headOf(other.skeleton), eyes: [other.skeleton.index.get('eyeL')! * 3, other.skeleton.index.get('eyeR')! * 3] }
     const { head, eyes } = theirs
-    // everything of the other in this body's frame
-    const turn = other.yaw - place.yaw
-    const at = yawed([other.x - place.x, other.y, other.z - place.z], -place.yaw)
-    const here = (p: Vec): Vec => yawed(p, turn).map((v, c) => v + at[c]!) as Vec
-    const drawn = other.posed
-    const theirHead = here(centreOf(head, drawn))
-    const eye = here([0, 1, 2].map((c) => (drawn.position[eyes[0] + c]! + drawn.position[eyes[1] + c]!) / 2) as Vec)
+    turn = other.yaw - place.yaw
+    at[0] = other.x - place.x
+    at[1] = other.y
+    at[2] = other.z - place.z
+    yawed(at, -place.yaw, at)
+    drawn = other.posed
+    here(centreOf(head, drawn, theirHead))
+    for (let c = 0; c < 3; c++) eye[c] = (drawn.position[eyes[0] + c]! + drawn.position[eyes[1] + c]!) / 2
+    here(eye)
     const far = Math.hypot(at[0], at[2])
     if (far < 1e-6) return 0
+    // too far for the head to lack room whatever the pose, and nothing to take back: it is not even posed
+    const least = span + mine.widest + HEAD_ROOM.hair
+    if (gone === 0 && Math.hypot(eye[0] - pose[0]!, eye[2] - pose[2]!) - least >= ranges.eye.from && Math.hypot(theirHead[0] - pose[0]!, theirHead[2] - pose[2]!) - least - head.widest >= ranges.heads.from) return 0
     back[0] = -at[0] / far
     back[1] = -at[2] / far
     poseSkeleton(skeleton, pose, posed)
-    const centre = centreOf(mine, posed)
-    /** How much farther along `back` the head has to be from `from` once it is `by` back, its own reach and `reach` between them. */
-    const lackOf = (from: Vec, by: number, range: Range, reach: (way: Vec) => number): number => {
-      const way: Vec = [centre[0] + back[0] * by - from[0], centre[1] - from[1], centre[2] + back[1] * by - from[2]]
-      const apart = Math.hypot(...way) || 1
-      const unit = way.map((v) => v / apart) as Vec
-      const gap = (left: number): number => left - reachOf(mine, posed, unit) - HEAD_ROOM.hair - reach(unit)
-      // what the head would have where the fold alone leaves it says how much room it keeps
-      const alone: Vec = [centre[0] - from[0], centre[1] - from[1], centre[2] - from[2]]
-      const wide = Math.hypot(...alone) || 1
-      const was = alone.map((v) => v / wide) as Vec
-      const kept = keptGap(wide - reachOf(mine, posed, was) - HEAD_ROOM.hair - reach(was), range)
-      return (kept - gap(apart)) / Math.max(0.4, unit[0] * back[0] + unit[2] * back[1])
-    }
+    centreOf(mine, posed, centre)
     let needed = 0
     for (let round = 0; round < 4; round++) {
-      const lack = Math.max(
-        lackOf(eye, needed, ranges.eye, () => 0),
-        lackOf(theirHead, needed, ranges.heads, (way) => reachOf(head, drawn, yawed(way, -turn))),
-      )
+      const lack = Math.max(lackOf(eye, needed, ranges.eye, false), lackOf(theirHead, needed, ranges.heads, true))
       needed = Math.max(0, Math.min(HEAD_ROOM.most, needed + lack))
     }
     return needed
@@ -122,7 +161,7 @@ export const createHeadRoom = (skeleton: Skeleton): HeadRoom => {
       taking = wanted
       if (!touched) {
         const needed = other ? neededOf(pose, place, other, wanted ? HEAD_ROOM : HEAD_ROOM.near) : 0
-const give = wanted ? speed.back : speed.near
+        const give = wanted ? speed.back : speed.near
         const take = wanted ? speed.back : other ? speed.settle : speed.home
         gone = Math.max(gone - take * dt, Math.min(gone + give * dt, needed))
       }
