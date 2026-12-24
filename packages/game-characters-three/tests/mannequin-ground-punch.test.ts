@@ -4,6 +4,12 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { openPunchBench } from './helpers/punch-bench'
 
+// the compiled package seals its exports, which vi.spyOn cannot replace: the same functions, in an object it can
+vi.mock('@adatechnology/game-characters', async (original) => {
+  const kit = await original<{ skeleton: typeof pure }>()
+  return { ...kit, skeleton: { ...kit.skeleton } }
+})
+
 /**
  * Punching a body on the floor (owner, 2026-12-23: "com o adversário no chão, o soco vai sempre na virilha"): from beside its head, its trunk and its legs, looking straight ahead or at a region, the player goes
  * down and the closed fist lands on the bare region nearest to the aim, whether the body lies on its back, face down or on its side.
@@ -33,7 +39,7 @@ const lay = async (posture: keyof typeof POSTURES) => {
     const plan = fallOf(skeleton, posture === 'prone' ? { ...request, direction: [0, 1] } : request, seed, 'complete')
     return plan && { ...plan, lie: 1e6 }
   })
-  const bench = await openPunchBench()
+  const bench = await openPunchBench({ perTest: true })
   const { play, room, frames, rested, standAt, placeOf, punch } = bench
   expect(play.cast(ID, 'untrained')).toBe(true)
   rested(ID)
