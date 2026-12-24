@@ -241,7 +241,11 @@ export const registerGroups = (skeleton: pure.Skeleton, asset: AnatomyAsset, mus
     neck: (() => {
       const map = between('neck', 'neck', at('neck'), skullBase, [1, 0, 0])
       const profile = group('neck').profile!
-      return { ...map, across_: constant(S.neck.breadth / 2 / profileAt(profile, 'across', 0.5)), forward_: { pos: [[0, S.neck.front / profileAt(profile, 'front', 0.5)]], neg: [[0, S.neck.back / profileAt(profile, 'back', 0.5)]] } }
+      // behind, the base's own ratio at the base (the cervicale, the skin over C7's spinous process, `neckBase.back` behind the neck's axis) going to the middle's: on the middle's
+      // ratio alone the BodyParts3D neck, deeper behind at its base than the body's (0.091 m against 0.052 m at its middle), set C7's spinous process 5 mm behind the measured
+      // cervicale on average_m, and out of the skin as the trunk turned (tests/anatomy-skeleton.test.ts)
+      const back: Knots = [[0, S.torso.neckBase.back / profileAt(profile, 'back', 0)], [0.5, S.neck.back / profileAt(profile, 'back', 0.5)]]
+      return { ...map, across_: constant(S.neck.breadth / 2 / profileAt(profile, 'across', 0.5)), forward_: { pos: [[0, S.neck.front / profileAt(profile, 'front', 0.5)]], neg: back } }
     })(),
     skull,
     mandible: { ...skull, joint: 'jaw' },
