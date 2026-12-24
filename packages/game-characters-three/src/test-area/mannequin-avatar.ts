@@ -233,8 +233,10 @@ export type StrikeAim = {
   readonly stoops?: boolean
   /** A kick that takes the whole body to its point (`KickLock.lay`), in place of the leg alone; the shove, both palms (`ShoveLock.lay`). */
   readonly lay?: (pose: Float64Array, stand: boolean | 'airborne', stands: { x: number; y: number; z: number; yaw: number }, weight: number, toContact: number, dt: number) => number
-  /** After the feet are laid: takes the body out of who it kicked (`KickLock.clear`); true when they are to be laid again. */
-  readonly clear?: (pose: Float64Array, stand: boolean | 'airborne', stands: { x: number; y: number; z: number; yaw: number }) => boolean
+  /** After the feet are laid: takes the body out of who it kicked (`KickLock.clear`), and past the end of the blow too (`over`, the seconds of the frame then); true when they are to be laid again. */
+  readonly clear?: (pose: Float64Array, stand: boolean | 'airborne', stands: { x: number; y: number; z: number; yaw: number }, over: number | null) => boolean
+  /** A kick at a body lying on the floor, after the feet are laid: the leg goes up among its limbs while the step still has it (`BlowStride.lay`), and is brought out of them where the step left it (`KickLock.free`). */
+  readonly free?: (pose: Float64Array, stand: boolean | 'airborne', stands: { x: number; y: number; z: number; yaw: number }) => void
   /** The point is on a body lying on the floor (`FistStoop.shortOf`): how far the player may step to it before that body is in the way, metres. */
   readonly floor?: number | undefined
 }
@@ -247,6 +249,8 @@ export type AimedStrike = { readonly id: string; readonly hand: 'L' | 'R'; reado
 
 /** A body out of the way of who falls by it goes this fast at the most (metres a second), and is back in its place in about this long (seconds). */
 const PUSHED_SPEED = 5
+/** The blow over, the legs give room to who comes down on them this fast at the most (metres a second): a step aside, not a snap. */
+const ROOM_SPEED = 2
 const PUSHED_BACK = 0.12
 /**
  * How much of the way from its clip to the aim a strike's fist is taken `time` seconds into it (`contact` and `end` from its start): rising from the set-up to 1 at the contact, easing back to
@@ -389,6 +393,8 @@ export type MannequinAvatar = {
   readonly hurt: { readonly t: number; readonly weight: number; readonly place: string } | null
   /** The body as it was drawn last (its skeleton posed, in the frame of `root`): a body striking at it aims at its face or its guard from it. */
   readonly drawn: pure.PosedSkeleton
+  /** How far the body is drawn off its place to be out of who it felled, in the frame of `root`: gone once the place itself is taken there. */
+  readonly pushed: { readonly x: number; readonly z: number }
   /** Holds the body turned to this yaw (the room's `rotation.y`) whatever the view does, null gives it back to the view: an action keeps the body facing the other body while the player looks round. */
   holdYaw(yaw: number | null): void
   /** How far punch `id` stops from `target` (world) with the body going down for it, turned to it from `yaw`, and stepping in as far as it may, metres; Infinity when it does not go that low (`FistStoop.shortOf`; `floor`: at a body lying, stepping in by that much at most). */
@@ -941,6 +947,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     // a kick glides the body to its target: the foot it stands on is laid after it
     if (kicks) {
       layFeet(stand, dt)
+      if (fight.timeline && fight.strike === aim!.id) aim!.point.free?.(pose, stand, placeNow())
       keepOffFallen(stand, dt)
     }
     drawnYaw = mannequin.root.rotation.y
@@ -949,15 +956,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const contactInOf = (timeline: NonNullable<Fight['timeline']>): number => (timeline.times.contact - timeline.times.start - timeline.time) / (stoop?.active ? stoop.rate : 1)
   /** How far the body is off its place to be out of who it kicked (its own frame), going there and back without a jump: past the blow too. */
   const pushed = { x: 0, z: 0 }
+  const placeNow = () => ({ x: mannequin.root.position.x, y: mannequin.root.position.y, z: mannequin.root.position.z, yaw: mannequin.root.rotation.y })
   const keepOffFallen = (stand: boolean | 'airborne', dt: number): void => {
     const x = pose[0]!, z = pose[2]!
     const stays = Math.exp(-dt / PUSHED_BACK)
     pose[0] = x + pushed.x * stays
     pose[2] = z + pushed.z * stays
-    const { position, rotation } = mannequin.root
-    if (aim?.point.clear && fight.timeline && fight.strike === aim.id) aim.point.clear(pose, stand, { x: position.x, y: position.y, z: position.z, yaw: rotation.y })
+    const over = fight.timeline ? null : dt
+    if (aim?.point.clear && (over !== null || fight.strike === aim.id)) aim.point.clear(pose, stand, placeNow(), over)
     const dx = pose[0]! - x - pushed.x, dz = pose[2]! - z - pushed.z
-    const share = Math.min(1, (PUSHED_SPEED * dt) / Math.max(1e-9, Math.hypot(dx, dz)))
+    const share = Math.min(1, ((over === null ? PUSHED_SPEED : ROOM_SPEED) * dt) / Math.max(1e-9, Math.hypot(dx, dz)))
     pushed.x += dx * share
     pushed.z += dz * share
     pose[0] = x + pushed.x
@@ -1476,6 +1484,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return hurt ? { t: hurt.t, weight: hurtWeightOf(hurt.t), place: hurt.target } : null
     },
     drawn: posed,
+    pushed,
     /** Frees the drawn body; whoever added `root` to a scene takes it out first (the room does on `setAvatar`). */
     dispose() {
       source = null

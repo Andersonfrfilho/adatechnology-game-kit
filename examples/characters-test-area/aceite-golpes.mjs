@@ -123,7 +123,7 @@ const completa = () => {
       }
       for (const golpe of /** @type {const} */ (['soco1', 'soco4', 'clique', 'K', 'empurrao'])) {
         all.push(caso(golpe, 'cabeca', 0.7, camera, alvo, { situacao: 'vazio' }))
-        for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga'])) all.push(caso(golpe, regiao, 0.7, camera, alvo, { situacao: 'chao', ligado: golpe !== 'K' }))
+        for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga'])) all.push(caso(golpe, regiao, 0.7, camera, alvo, { situacao: 'chao' }))
       }
     }
   return all
@@ -541,7 +541,9 @@ const julgar = (r) => {
     const socos = r.contatos
     // the first punch goes to the region marked on the screen at the press; the next ones of a sequence, each to the mark of its own press, which nobody reads here
     const marca = r.marcaNoContato ?? r.mostrador
-    const naMarca = (/** @type {any} */ t, /** @type {number} */ k) => /^(kick_|shove)/.test(t.golpe) ? (r.desvio || r.situacao === 'chao' ? t.regiao !== null : aceitasDe(t.golpe, r.regiao, r.distancia).includes(t.regiao)) : t.regiao !== null && (k > 0 || !NAO_PEGA[t.golpe] || t.regiao === marca || NAO_PEGA[t.golpe].includes(marca))
+    // a kick at a body on the floor goes to the region under the aim itself
+    const chuteNoChao = (/** @type {any} */ t) => r.situacao === 'chao' && t.golpe.startsWith('kick_')
+    const naMarca = (/** @type {any} */ t, /** @type {number} */ k) => /^(kick_|shove)/.test(t.golpe) ? (r.desvio || (r.situacao === 'chao' && !chuteNoChao(t)) ? t.regiao !== null : (chuteNoChao(t) ? MARCADAS[/** @type {Regiao} */ (r.regiao)] : aceitasDe(t.golpe, r.regiao, r.distancia)).includes(t.regiao)) : t.regiao !== null && (k > 0 || !NAO_PEGA[t.golpe] || t.regiao === marca || NAO_PEGA[t.golpe].includes(marca))
     v.regiao = { ok: socos.length > 0 && socos.every((t, k) => t.corpo === r.alvo && naMarca(t, k)), valor: `marca ${r.mostrador || 'ninguem'}${r.marcaNoContato && r.marcaNoContato !== r.mostrador ? ` (no golpe ${r.marcaNoContato})` : ''}; ` + socos.map((t) => `${t.golpe}:${t.regiao}`).join(' ') || 'nenhum golpe' }
     v.contato = { ok: socos.length >= (r.golpe === 'seis' ? SEIS : 1) && socos.every((t) => t.pegou && t.pele !== null && t.pele.mm <= PELE_MAX), valor: socos.map((t) => `${t.pegou ? 'pegou' : 'NAO pegou'} q${t.quadro} ${t.pele ? `${t.pele.mm}mm ${t.pele.joint} h${t.pele.altura}` : ''}`).join('; ') || 'nenhum' }
     const pegos = socos.filter((t) => t.pegou)

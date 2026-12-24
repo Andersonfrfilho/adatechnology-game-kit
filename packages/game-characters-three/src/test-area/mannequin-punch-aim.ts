@@ -89,6 +89,8 @@ export type PunchThrow<B extends Standing> = {
 export type PunchAim<B extends Standing> = {
   /** What the aim is on now; null with nobody in reach. */
   mark(line: MarkLine<B>): AimMark<B> | null
+  /** The mark made at the press, on its region as the body is now: the side of it that shows to `from` (world). */
+  markOn(mark: AimMark<B>, from: ArrayLike<number>): AimMark<B>
   /** The region a punch thrown now goes to on the body marked: the one marked, and only when this punch does not take it (`pure.PUNCH_PLACES`) or its arm does not get there, the nearest it does; null for a blow that is not a punch. */
   lock(thrown: PunchThrow<B>): PunchLock<B> | null
   /** The point of the region locked as its body stands now, on the side facing `shoulder` (world), `skin` metres out of its surface, into `out`. */
@@ -189,6 +191,10 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
       const standing = markStanding(line.bodies.some(isDown) ? { ...line, bodies: line.bodies.filter((body) => !isDown(body)) } : line)
       // who stands takes the punch, unless the aim is on who lies
       return standing && (standing.direct || !lying?.direct) ? standing : lying
+    },
+    markOn(mark, from) {
+      const { point } = pick([aimBodyOf(mark.body)], { eye: from, look: LOOK, origin: from, yaw: 0, opening: EVERY_SIDE, max: Infinity, regions: [mark.region] })!
+      return { ...mark, point }
     },
     lock(thrown) {
       const { strike, mark, eye, look, shoulder, yaw, extra } = thrown

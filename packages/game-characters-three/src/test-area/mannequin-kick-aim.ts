@@ -48,6 +48,8 @@ export type KickThrow<B extends Standing> = {
   readonly from: KickLock<B> | null
   /** A kick at a body on the floor: the part it goes for, and a point inside it with the way it is come at from (world, unit), read every frame; the foot lands on the skin met on that way. */
   readonly lying?: { readonly region: pure.AimRegion; read(point: Float64Array, from: Float64Array): void }
+  /** The joints of the body as its reaction to the kick will have them drawn this frame (`dt` s from the last), into the posed skeleton given; false when nothing says so and they go on as they went. */
+  readonly answering?: (dt: number, into: pure.PosedSkeleton) => boolean
 }
 
 export type KickLock<B extends Standing> = {
@@ -64,8 +66,14 @@ export type KickLock<B extends Standing> = {
    * the skin the foot stops, metres.
    */
   lay(pose: Float64Array, stand: boolean | 'airborne', stands: Frame, weight: number, toContact: number, dt: number): number
-  /** Past the contact, takes the body whose feet were laid on the floor since (`BlowStride.lay`) out of the one that falls by it; false before it. The feet are laid again. */
-  clear(pose: Float64Array, stand: boolean | 'airborne', stands: Frame): boolean
+  /** Before the contact, brings the leg that kicks out of the body, from where the step of the feet left it (`BlowStride.lay`). */
+  free(pose: Float64Array, stand: boolean | 'airborne', stands: Frame): void
+  /**
+   * Past the contact, takes the body whose feet were laid on the floor since (`BlowStride.lay`) out of the one that falls by it; false before it. The feet are laid again. `over` (seconds of the frame): the blow has ended,
+   * and the body it felled is still on its way down, or lies there; `aside` (world, unit): the one way out of it, in
+   * place of the shortest.
+   */
+  clear(pose: Float64Array, stand: boolean | 'airborne', stands: Frame, over?: number | null, aside?: { readonly x: number; readonly z: number } | null): boolean
 }
 
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
@@ -110,7 +118,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
       const frame = { x: place.x, y: 0, z: place.z, yaw: place.yaw }
       return aim.pick([{ skeleton, posed, frame }], { eye, look, origin: eye, yaw: 0, opening: EVERY_SIDE, max: Infinity, regions: pure.KICK_REGIONS.sweep })!.region.endsWith('L') ? 'L' : 'R'
     },
-    lock({ kind, leg, skeleton, contactPose, body, eye, look, stands, from, lying }) {
+    lock({ kind, leg, skeleton, contactPose, body, eye, look, stands, from, lying, answering }) {
       const taken = lying ? [lying.region] : pure.KICK_REGIONS[kind]
       if (taken.length === 0) return null
       const kick = kickOf(skeleton, leg, kind)
@@ -121,11 +129,13 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
       const hip = [posed.position[h]! + (pure.kickFromSide(kind) ? (leg === 'L' ? BESIDE : -BESIDE) : 0), posed.position[h + 1]!, posed.position[h + 2]!] as const
       const frame: Frame = { x: 0, y: 0, z: 0, yaw: 0 }
       const seen: pure.AimBody = { skeleton: body.skeleton, posed: body.posed, frame }
-      /** The body as it will be drawn this frame: it is posed after who kicks it, and one that falls goes 5 cm in a frame. Its joints go on as they went. */
+      /** The body as it will be drawn this frame: it is posed after who kicks it, and one that falls goes 5 cm in a frame. Its joints go on as they went, or as its reaction takes them: one that begins to give goes 5 cm in its first frames, from standing still. */
       const falling = pure.createPosedSkeleton(body.skeleton)
       const was = new Float64Array(falling.position.length)
       const soon: pure.AimBody = { skeleton: body.skeleton, posed: falling, frame }
-      const readSoon = (): void => {
+      const readSoon = (dt: number): void => {
+        // a shin gives over the foot that hit it. Higher up the foot is on its way back by then, and leaving for a guess of the give jerked it (17 cm in a frame)
+        if (region.startsWith('shin') && answering?.(dt, falling)) return
         const { position, orientation } = body.posed
         falling.orientation.set(orientation)
         for (let k = 0; k < was.length; k++) falling.position[k] = 2 * position[k]! - was[k]!
@@ -259,11 +269,11 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         else region = regions[tried]!
       }
       let landed = false
-      const keepOut = (pose: Float64Array, stand: boolean | 'airborne', at: Frame): void => {
+      const keepOut = (pose: Float64Array, stand: boolean | 'airborne', at: Frame, over = false, aside: { readonly x: number; readonly z: number } | null = null): void => {
         const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
-        const dx = at.x - frame.x, dz = at.z - frame.z
+        const dx = aside ? aside.x : at.x - frame.x, dz = aside ? aside.z : at.z - frame.z
         const far = Math.hypot(dx, dz) || 1
-        kick.keepTrunkOut(pose, stand, skin, at, (dx * c - dz * s) / far, (dx * s + dz * c) / far, landed)
+        kick.keepTrunkOut(pose, stand, skin, at, (dx * c - dz * s) / far, (dx * s + dz * c) / far, over ? (aside ? 'aside' : 'over') : landed)
       }
       const made: KickLock<B> = {
         body,
@@ -278,9 +288,18 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         get gap() {
           return gap
         },
-        clear(pose, stand, at) {
+        free(pose, stand, at) {
+          if (laid && !landed && !touched) kick.stayOut(pose, stand, skin, at)
+        },
+        clear(pose, stand, at, over = null, aside = null) {
           if (!landed) return false
-          keepOut(pose, stand, at)
+          if (over !== null) {
+            readBody()
+            readSoon(over)
+            was.set(body.posed.position)
+            skin.read(soon)
+          }
+          keepOut(pose, stand, at, over !== null, aside)
           return true
         },
         lay(pose, stand, at, weight, toContact, dt) {
@@ -307,7 +326,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           // rising from the weight it had when the posture was found, so the leg leaves its clip from there; back from the contact with the clip's own
           const rising = landing && weight >= weightBefore
           const w = !settled ? 0 : rising ? Math.max(0, Math.min(1, (weight - since) / Math.max(1e-6, 1 - since))) : weight
-          if (!landing) readSoon()
+          if (!landing) readSoon(dt)
           was.set(body.posed.position)
           skin.read(landing ? seen : soon)
           if (settled && landing) {

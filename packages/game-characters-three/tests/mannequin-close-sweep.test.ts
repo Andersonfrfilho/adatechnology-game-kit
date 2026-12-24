@@ -62,10 +62,10 @@ const readyToFall = async (id: string): Promise<void> => {
 }
 
 /** The blow of the sweep's key at body `id`, measured in every frame until it is over; what a body getting up walks into is told apart. */
-const sweep = (id: string) => {
+const sweep = (id: string, kind: 'sweep' | 'front' = 'sweep', lead = false) => {
   const { play, frames, avatar } = bench
   const { contacts } = play.fight
-  expect(play.kick('sweep')).toBe(true)
+  expect(play.kick(kind, lead)).toBe(true)
   const thrown = avatar().fight.strike!
   const support = avatar().fight.footOf(thrown)!.leg === 'L' ? 'toesR' : 'toesL'
   const { started } = avatar().fight
@@ -104,12 +104,15 @@ const sweep = (id: string) => {
     if (time > 8 / 60) foot ??= at
     if (foot && play.fight.contacts === contacts) slid = Math.max(slid, Math.hypot(at[0] - foot[0]!, at[2] - foot[2]!))
   }
-  for (let i = 0; i < 20; i++) {
+  // the body swept may still be on its way down, or lie on who swept it, once the blow is over
+  let over = NONE
+  for (let i = 0; i < 45; i++) {
     frames(1)
-    readHop()
+    if (i < 20) readHop()
+    if (play.npcOf(id)!.kick.down !== 'rise') over = deeper(over, depthIn(id))
   }
-  const row = `${thrown}: antes ${told(before)}, contato ${told(contact)}, depois ${told(after)}${rising.depth > 0 ? ` (levantando ${told(rising)})` : ''}, pe de apoio ${cm(slid)} cm, quadril ${cm(hop)} cm/quadro (${hopAt}), a ${cm(far)} do lugar dele${felled ? ', caiu' : ''}`
-  return { thrown, far, hop, before, contact, after, slid, felled, row, hit: play.fight.contacts > contacts }
+  const row = `${thrown}: antes ${told(before)}, contato ${told(contact)}, depois ${told(after)}${rising.depth > 0 ? ` (levantando ${told(rising)})` : ''}, fim ${told(over)}, pe de apoio ${cm(slid)} cm, quadril ${cm(hop)} cm/quadro (${hopAt}), a ${cm(far)} do lugar dele${felled ? ', caiu' : ''}`
+  return { thrown, far, hop, before, contact, after, over, slid, felled, row, hit: play.fight.contacts > contacts }
 }
 
 describe('the sweep does not go through who it is thrown at', () => {
@@ -134,6 +137,7 @@ describe('the sweep does not go through who it is thrown at', () => {
       expect.soft(play.fight.kicks.landed, row).toBeGreaterThan(landed)
       expect.soft(shot.contact.depth, row).toBeLessThanOrEqual(AT_CONTACT)
       expect.soft(Math.max(shot.before.depth, shot.after.depth), row).toBeLessThanOrEqual(ON_THE_WAY)
+      expect.soft(shot.over.depth, row).toBeLessThanOrEqual(ON_THE_WAY)
       expect.soft(shot.slid, row).toBeLessThanOrEqual(STANDS)
     }
   }, 600000)
@@ -198,7 +202,60 @@ describe('the sweep does not go through who it is thrown at', () => {
       expect.soft(shot.far, row).toBeGreaterThan(0)
       expect.soft(shot.contact.depth, row).toBeLessThanOrEqual(AT_CONTACT)
       expect.soft(Math.max(shot.before.depth, shot.after.depth), row).toBeLessThanOrEqual(ON_THE_WAY)
+      expect.soft(shot.over.depth, row).toBeLessThanOrEqual(ON_THE_WAY)
       expect.soft(shot.slid, row).toBeLessThanOrEqual(STANDS)
     }
+  }, 600000)
+
+  it('whichever way the body swept falls, who swept it steps aside and it does not come down on the legs', async () => {
+    const { room, frames, rested, standAt, placeOf, play } = bench
+    const id = 'elder_m'
+    await readyToFall(id)
+    for (let n = 0; n < 8; n++) {
+      const away = AWAY[n % AWAY.length]!
+      frames(1500, () => play.npcOf(id)!.kick.down === null)
+      rested(id)
+      room.setCameraMode(n % 2 === 0 ? 'first' : 'third')
+      const aim = (): void => standAt(id, away, placeOf(id, 'shinL'))
+      aim()
+      frames(SETTLED)
+      aim()
+      frames(1)
+      const shot = sweep(id)
+      room.setCameraMode('first')
+      const row = `queda ${n}, ${away} m, ${shot.row}`
+      console.log(row)
+      expect.soft(shot.felled, row).toBe(true)
+      expect.soft(shot.over.depth, row).toBeLessThanOrEqual(ON_THE_WAY)
+    }
+  }, 600000)
+
+  // the page rolls its own luck: most of its sweeps trip the body, that stays on its feet with the leg hit giving under it, over the leg that hit it
+  it.each((['elder_m', 'average_f'] as const).flatMap((id) => VIEWS.map((view) => [id, view] as const)))('%s that only trips, or is kicked in the shin, stays on its feet, %s person', async (id, view) => {
+    const { room, frames, rested, standAt, placeOf, play } = bench
+    expect(play.cast(id, 'untrained')).toBe(true)
+    frames(1500, () => play.npcOf(id)!.kick.down === null)
+    play.setKickRoll(() => 0)
+    for (const [kind, lead, away] of [['sweep', false, 0.5], ['sweep', false, 1], ['front', true, 0.7]] as const) {
+      rested(id)
+      room.setCameraMode(view)
+      const aim = (): void => (view === 'third' ? kicks.crosshairAt(id, away, placeOf(id, 'shinL')) : standAt(id, away, placeOf(id, 'shinL')))
+      aim()
+      frames(SETTLED)
+      aim()
+      frames(1)
+      const { landed, trips } = play.fight.kicks
+      const shot = sweep(id, kind, lead)
+      room.setCameraMode('first')
+      const row = `${id} ${view} ${kind} ${away} m, ${play.fight.kick?.region ?? '-'}, ${shot.row}`
+      console.log(row)
+      expect.soft(shot.felled, row).toBe(false)
+      expect.soft(play.fight.kicks.landed, row).toBeGreaterThan(landed)
+      if (kind === 'sweep') expect.soft(play.fight.kicks.trips, row).toBeGreaterThan(trips)
+      expect.soft(Math.max(shot.before.depth, shot.contact.depth, shot.after.depth), row).toBeLessThanOrEqual(ON_THE_WAY)
+      expect.soft(shot.over.depth, row).toBeLessThanOrEqual(ON_THE_WAY)
+      expect.soft(shot.slid, row).toBeLessThanOrEqual(STANDS)
+    }
+    play.setKickRoll(() => 0.99)
   }, 600000)
 })
