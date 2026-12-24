@@ -88,7 +88,7 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] E1 Contrato tipado da pistola e teste que reprova pistola incompleta
 - [x] E2 Regra em specs/regras/20 e linha no CLAUDE.md
 - [x] E3 Dados das pistolas conferidos com manuais
-- [ ] E4 Menu conferido
+- [x] E4 Menu conferido
 
 ## F. Fechamento
 - [ ] F1 Desempenho: tiro, troca de arma, duas armas, acessórios, escudo, sangue

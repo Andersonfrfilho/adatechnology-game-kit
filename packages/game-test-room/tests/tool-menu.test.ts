@@ -35,6 +35,16 @@ describe('the weapon picker of the room', () => {
     room.dispose()
   })
 
+  it('a weapon switched off is in no list of the room, the catalogue either, and still comes when it is named', () => {
+    const [shape] = demoItems('pt-BR')
+    const pistol = (weapon: string, name: string): TestRoomItem => ({ ...shape!, id: `weapon:${weapon}`, name, group: 'Armas', weapon })
+    const { container, room } = open([pistol('beretta_92fs', 'Pistola à venda'), pistol('taurus_pt100', 'Pistola desligada')])
+    expect(container.textContent).toContain('Pistola à venda')
+    expect(container.textContent).not.toContain('Pistola desligada')
+    expect(room.spawn('weapon:taurus_pt100', [0, 0, -2])).toBeTruthy()
+    room.dispose()
+  })
+
   it('equips the weapon picked, adds it to the hotbar and closes', () => {
     const { container, room } = open()
     expect(room.toggleToolMenu(true)).toBe(true)

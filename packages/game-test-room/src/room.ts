@@ -4900,6 +4900,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const catalogGroups = (): Map<string, TestRoomItem[]> => {
     const m = new Map<string, TestRoomItem[]>()
     for (const i of catalog) {
+      if (i.weapon && arsenal.weapons.get(i.weapon)?.offMenu) continue
       const g = m.get(i.group) ?? []
       g.push(i)
       m.set(i.group, g)
@@ -5312,21 +5313,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
   let ui: RoomUi | null = null
   if (options.ui !== false) {
-    const groups = (): Map<string, TestRoomItem[]> => {
-      const m = new Map<string, TestRoomItem[]>()
-      for (const i of catalog) {
-        const g = m.get(i.group) ?? []
-        g.push(i)
-        m.set(i.group, g)
-      }
-      return m
-    }
     ui = createUi({
       container, locale,
       strings: S,
       t,
       log, previousLog: () => perfChannel.previous?.ndjson, benchExtra: gpuSwitch.element,
-      groups,
+      groups: catalogGroups,
       loadout: () => loadout.map((id) => ({ id, name: arsenal.name(id) })),
       onSpawn: (id) => {
         const item = catalogMap.get(id)
