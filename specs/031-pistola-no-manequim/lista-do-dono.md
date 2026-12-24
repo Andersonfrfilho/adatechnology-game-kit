@@ -111,3 +111,4 @@ Carregamento até tudo pronto; sangue e reação no chão; arma vazia só recarr
   - Dono, 24/12: estilo Resident Evil. Ao correr, a pistola vai sozinha para a guarda (baixa ou alta), uma mão na arma e o outro braço balançando; ao parar, volta. Andando, guarda nas duas mãos.
 - [x] F7 Dependências circulares e runtime→testing novas (13) corrigidas — restam só os 3 da base
 - [x] L2 Conferir as travas de todas as pistolas (dono, 24/12): lado, sentido, dedo, som, tecla B, print — 1911 e CZ 75 só travam com o cão puxado; ponto vermelho da Beretta e da Five-seveN some travado; fontes lidas
+- [x] G2 (dono, 24/12) Submetralhadora Taurus SMT9 desativada (`offMenu`); patrulha da PM com Glock 17 ou SIG Sauer P320

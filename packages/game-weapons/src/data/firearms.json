@@ -1175,6 +1175,7 @@
   },
   {
     "id": "taurus_smt9",
+    "offMenu": true,
     "name": "Taurus SMT9",
     "maker": "Taurus",
     "category": "smg",

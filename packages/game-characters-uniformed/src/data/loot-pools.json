@@ -179,11 +179,11 @@
       "chance": 0.3
     },
     {
-      "itemId": "taurus_smt9",
+      "itemId": "sig_sauer_p320",
       "kind": "weapon",
       "name": {
-        "en": "Taurus SMT9 9x19",
-        "pt-BR": "Taurus SMT9 9×19"
+        "en": "SIG Sauer P320 9x19",
+        "pt-BR": "SIG Sauer P320 9×19"
       },
       "category": "weapon",
       "rarity": "incomum",
