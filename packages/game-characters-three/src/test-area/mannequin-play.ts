@@ -1051,15 +1051,15 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** The player's body as the arms of the bodies about keep out of it (its arms keep out of theirs: `armsAround`). */
   const PLAYER_SOLID: pure.ClearanceBody[] = []
-  /** The bodies standing or lying near the player, as its arms keep out of them (not one that falls from its feet, nor one getting up still flat); none while a staged action has both bodies. */
+  /** The bodies standing or lying near the player, as its arms keep out of them (not one that falls from its feet); none while a staged action has both bodies. */
   const armsAround = createArmsAround(playerPlace, (visit) => {
     if (running) return
     for (const other of others) {
       const down = other.npc?.down
       // one lying is kept out of too, but for its arms: the hands of a player down over it went through its hips
-      // its trunk up as it gets up, or as it falls again out of it, the same: a fist on its way to a hip went through the chest
-      const raised = !!down && (down.phase === 'rise' || !!down.again) && pure.isRaised(other)
-      if (!down || down.phase === 'lie' || raised || isNearlyUp(other)) visit(other, (!down || isNearlyUp(other)) && !other.npc?.attack, down?.phase === 'fall' && down.t === down.again?.at)
+      // getting up, or going back down out of it, the same (struck as it got to its feet, its shoulder comes down over the fist going back): a hand sank 4 to 6 cm in the trunk that folded against it
+      const moving = !!down && (down.phase === 'rise' || !!down.again)
+      if (!down || down.phase === 'lie' || moving) visit(other, (!down || isNearlyUp(other)) && !other.npc?.attack, down?.phase === 'fall' && down.t === down.again?.at, clock < (other.npc?.caughtUntil ?? 0))
     }
     for (const other of pair?.bodies ?? []) visit(other)
   })

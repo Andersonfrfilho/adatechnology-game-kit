@@ -56,8 +56,8 @@ export const shortShareOf = (room: number, config: CloseStrikeConfig = CLOSE_STR
 export const shortForceOf = (room: number, config: CloseStrikeConfig = CLOSE_STRIKE_DEFAULTS): number => config.shortForce + (1 - config.shortForce) * clamp01(room / config.shortFrom)
 
 /** A body the arms keep out of: as it is posed, where it stands and which way it is turned (world). `arms`: its arms too. `late`: it is posed after the body that fights, so it is a
- * frame behind what is drawn: the arms keep out of where its head and its trunk are going. Filled again every frame by who owns it. */
-export type ClearanceBody = { skeleton: Skeleton; posed: PosedSkeleton; x: number; y: number; z: number; yaw: number; arms: boolean; late?: boolean }
+ * frame behind what is drawn: the arms keep out of where its head and its trunk are going. `over`: it comes down over the fist that struck it, so its arms stop the striking one too. Filled again every frame by who owns it. */
+export type ClearanceBody = { skeleton: Skeleton; posed: PosedSkeleton; x: number; y: number; z: number; yaw: number; arms: boolean; late?: boolean; over?: boolean }
 
 /** Segments of an arm and its closed hand between joints, each a capsule: the joints (of side `S`), the radii at the two ends. */
 const FINGERS = ['index', 'middle', 'ring', 'little'] as const
@@ -379,7 +379,9 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     const lx = x * c + z * s + turn[n * 5 + 2]!, ly = y + turn[n * 5 + 3]!, lz = z * c - x * s + turn[n * 5 + 4]!
     const hx = lx - lead[l]!, hy = ly - lead[l + 1]!, hz = lz - lead[l + 2]!
     const tx = lx - lead[l + 3]!, ty = ly - lead[l + 4]!, tz = lz - lead[l + 5]!
+    const { L, R } = volumeOf(body.skeleton).capsules
     return Math.max(
+      body.over ? Math.max(depthInArm(L, body.posed, tx, ty, tz, radius), depthInArm(R, body.posed, tx, ty, tz, radius)) : 0,
       depthIn(shell, body.posed, hx, hy, hz, HEAD, radius),
       depthInSkin(skin, 0, FACE, hx, hy, hz, radius),
       depthIn(shell, body.posed, tx, ty, tz, TRUNK, radius),
