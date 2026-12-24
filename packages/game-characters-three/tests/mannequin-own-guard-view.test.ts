@@ -6,6 +6,12 @@ import { createHandDepth } from './helpers/hand-in-body'
 import { nearestInView, ownAlong, ownDrawnBy } from './helpers/own-view'
 import { openPunchBench } from './helpers/punch-bench'
 
+// the compiled package seals its exports, which vi.spyOn cannot replace: the same functions, in an object it can
+vi.mock('@adatechnology/game-characters', async (original) => {
+  const kit = await original<{ skeleton: typeof pure }>()
+  return { ...kit, skeleton: { ...kit.skeleton } }
+})
+
 /**
  * Down for a low punch in the first person, no part of the player's own body comes inside the near plane of the camera, where it is cut open (owner, 2026-12-23: "coisas cortadas"; the guard hand came to 2.3 cm of
  * the eye), the fist is seen at the contact and nothing else of the player stands before the target. Read every frame, from the press until the body is up again, with the eyes of the body as the camera.

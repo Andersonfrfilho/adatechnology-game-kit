@@ -4,6 +4,12 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { openPunchBench } from './helpers/punch-bench'
 
+// the compiled package seals its exports, which vi.spyOn cannot replace: the same functions, in an object it can
+vi.mock('@adatechnology/game-characters', async (original) => {
+  const kit = await original<{ skeleton: typeof pure }>()
+  return { ...kit, skeleton: { ...kit.skeleton } }
+})
+
 /**
  * A punch thrown at a body on the floor that is on its feet by the contact lands as a punch at a body standing (a reaction, and a fall when it knocks it out; nothing kept for the next fall), and a body
  * knocked out gets up from the floor without going back to the pose it had before the blow.
