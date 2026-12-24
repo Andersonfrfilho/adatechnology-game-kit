@@ -58,6 +58,24 @@ describe('createHeadRoom', () => {
     ankles(pose).forEach((at, foot) => expect(Math.hypot(at[0]! - rest[foot]![0]!, at[2]! - rest[foot]![2]!)).toBeLessThanOrEqual(FOOT_STILL))
   })
 
+  it('the trunk folds less by what the hips do not give yet, only while a blow shows, and is let go after', () => {
+    const lumbar = pure.poseSlot(MAN, 'lumbar', 'flexion')
+    const room = pure.createHeadRoom(MAN)
+    expect(run(room, facing(NEAR), 60, 1 / 60).pose[lumbar]).toBeCloseTo(0, 9)
+    expect(run(room, facing(NEAR), 60, 2 / 60).pose[lumbar]).toBeLessThan(-1)
+    expect(run(room, facing(NEAR), 60, 1, false).pose[lumbar]).toBeCloseTo(0, 9)
+  })
+
+  it('gives it before the blow too, slower, holds still on the frame it touches, and goes home with nobody there', () => {
+    const room = pure.createHeadRoom(MAN)
+    const first = run(room, facing(NEAR), 60, 1 / 60, false).gone
+    expect(first).toBeCloseTo(pure.HEAD_ROOM.speed.near / 60, 6)
+    const before = run(room, facing(NEAR), 60, 1, false).gone
+    expect(before).toBeGreaterThan(0.05)
+    expect(run(room, facing(NEAR), 60, 1 / 60).gone).toBe(before)
+    expect(run(room, null, 60, 1, false).gone).toBe(0)
+  })
+
   it('is home at once after reset', () => {
     const room = pure.createHeadRoom(MAN)
     run(room, facing(NEAR), 60, 1)
