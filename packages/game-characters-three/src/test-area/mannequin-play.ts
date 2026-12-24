@@ -620,7 +620,7 @@ type PlayerStrike = { readonly id: string; readonly target: FightZone; readonly 
 type PlayerKick = { readonly id: string; readonly kind: pure.KickKind; readonly leg: 'L' | 'R'; readonly target: pure.KickTarget; readonly n: number; readonly other: Other | null; readonly side: number }
 /** A kick of the player at a body on the floor, and at one still low as it gets up: the region the foot goes at. */
 type PlayerGroundKick = { readonly id: string; readonly other: Other; readonly region: pure.GroundKickRegion; readonly kind: 'low' | 'stomp' }
-type PlayerRisingKick = { readonly id: string; readonly other: Other; readonly region: pure.AimRegion; /** By the contact the body is on its feet: the kick goes as its clip, by the reach alone, as at any body standing. */ readonly up?: boolean }
+type PlayerRisingKick = { readonly id: string; readonly other: Other; readonly region: pure.AimRegion; /** By the contact the body is on its feet: the kick goes as its clip, by the reach alone, as at any body standing. */ readonly up?: boolean; /** It gets there by a step in. */ readonly steps?: boolean }
 /** A step clip playing: the clip, where the body stood when it began, and its clock. */
 type Run = { readonly clip: StepClip; readonly start: FloorPlace; t: number; /** A fighter's pivot (not a step turn). */ readonly pivot: boolean; /** Its legs come in over `RUN_INTO` (the body stood on other legs when it began). */ readonly into: boolean; /** The shoulder a body backing away looks over: +1 the left, -1 the right (away from the player). */ readonly shoulder: 1 | -1 }
 /** Where a body stands: its feet, its turn (the room's `rotation.y`: the front is +z turned by it). */
@@ -1986,6 +1986,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // its arms go on from here at the speed a hand has
     npc.clearance.reset(other.shown, other.posed)
   }
+  /** A kick of the player's that steps in to `other`, getting up, has begun and has not landed yet. */
+  const kickOnItsWayTo = (other: Other): boolean => {
+    const timeline = avatar?.fight.timeline
+    return risingKick?.other === other && !!risingKick.steps && !!timeline && timeline.time < timeline.times.contact
+  }
   /** The player over a body that gets up, or goes back down, steps back, at `ROOM_TO_RISE`, until there is `room` between them (or a wall stops it): nobody gets up or falls through anybody. */
   const giveRoomToRise = (other: Other, dt: number, partOf: (other: Other) => { readonly x: number; readonly z: number } = drawnPlaceOf, room = SEPARATION, speed = ROOM_TO_RISE): void => {
     if (!avatar || playerDown) return
@@ -2259,8 +2264,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         // the place is where it stood, not where it lies: nobody is held off it until the body is up (`stepDown`), or the end of the reaction threw the body aside
         other.place = { ...other.place, x: place.x, z: place.z }
       }
-      if (npc.down.phase === 'rise') giveRoomToRise(other, dt)
-      else if (npc.down.again) giveRoomToRise(other, dt, (fallen) => nearestPartOf(fallen, playerPlace()), ROOM_TO_FALL, OUT_OF_FALL)
+      // (not while a kick of the player's steps in to it: the step would be undone, and the foot stop short)
+      if (npc.down.phase === 'rise') {
+        if (!kickOnItsWayTo(other)) giveRoomToRise(other, dt)
+      } else if (npc.down.again) giveRoomToRise(other, dt, (fallen) => nearestPartOf(fallen, playerPlace()), ROOM_TO_FALL, OUT_OF_FALL)
       stepDown(other, npc, npc.down, dt)
       npc.fight?.step(dt, false)
       return
