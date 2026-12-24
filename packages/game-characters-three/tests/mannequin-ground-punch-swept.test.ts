@@ -12,13 +12,13 @@ vi.mock('@adatechnology/game-characters', async (original) => {
 
 /**
  * The page's own cases on the floor (`aceite-golpes.mjs`, 'chao'): an old man swept down, the player 0.7 m from his chest on the side it swept him from, looking at his head, his chest and his belly, in the first
- * and in the third person. The mark is on the region looked at, and the closed fist lands on the region the screen marks as it goes: never a mark the fist does not get to.
+ * and in the third person. The mark is on the region looked at, and the closed fist lands on it, the player going round his hips for the head they are in the way of.
  */
 const ID = 'elder_m'
 const AWAY = 0.7
 const ON_SKIN = 0.02
 const EYE = 1.6
-const LOOKS = { head: ['head', 'neck'], chest: ['chest', 'ribsL', 'ribsR'], stomach: ['stomach'] } as const
+const LOOKS = { head: ['head'], chest: ['chest', 'ribsL', 'ribsR'], stomach: ['stomach'] } as const
 
 it.each(['first', 'third'] as const)('swept down, from 0.7 m in the %s person: the punch lands on the head, the chest and the belly looked at', async (camera) => {
   const { fallOf } = pure
@@ -98,15 +98,18 @@ it.each(['first', 'third'] as const)('swept down, from 0.7 m in the %s person: t
       lookAt(at[look])
       frames(3)
       const aimed = marked()!
+      const pressed = [...room.playerPosition] as const
       const shot = punch(ID, strike)
       const shown = marked()
       const { groundPunch: taken, punch: lock } = play.fight
-      const row = `${camera}, ${strike}, look ${look}: marked ${aimed}, then ${shown}, went to ${shot.targets.join()}, ${shot.hit ? 'hit' : 'missed'}, fist ${(shot.fist * 100).toFixed(1)} cm, short ${(shot.short * 100).toFixed(1)} cm, counted ${taken?.region} ${taken?.damage.toFixed(0)}, reaction ${taken?.reaction ?? '-'}`
+      const row = `${camera}, ${strike}, look ${look}: marked ${aimed}, then ${shown}, went to ${shot.targets.join()}, ${shot.hit ? 'hit' : 'missed'}, fist ${(shot.fist * 100).toFixed(1)} cm, short ${(shot.short * 100).toFixed(1)} cm, counted ${taken?.region} ${taken?.damage.toFixed(0)}, reaction ${taken?.reaction ?? '-'}, the player ${Math.hypot(room.playerPosition[0] - pressed[0], room.playerPosition[2] - pressed[2]).toFixed(2)} m on`
       console.log(`swept: ${row}`)
       if (!(LOOKS[look] as readonly string[]).includes(aimed)) wrong.push(`mark: ${row}`)
       if (!shot.hit || shot.fist > ON_SKIN) wrong.push(`off: ${row}`)
       else if (taken?.region !== lock?.region || !(taken!.damage > 0)) wrong.push(`not counted: ${row}`)
       if (shown !== lock?.region) wrong.push(`shown: ${row}`)
+      // the region under the aim at the press takes it, not the nearest one the straight step leaves
+      if (!(LOOKS[look] as readonly string[]).includes(taken?.region ?? '')) wrong.push(`elsewhere: ${row}`)
     }
   }
   expect(wrong).toEqual([])

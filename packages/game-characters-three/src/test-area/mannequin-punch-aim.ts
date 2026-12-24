@@ -48,6 +48,8 @@ export type PunchLock<B extends Standing> = {
   readonly direct: boolean
   /** Of a body on the floor, the regions a fist finds bare, the nearest to the aim first: the punch goes down to the first of them the body gets to. Null for one on its feet. */
   readonly lying: readonly pure.AimRegion[] | null
+  /** Where the player goes to strike `region` of a body on the floor that is itself in the way of the straight step (`groundStandOf`), world; left out, it steps straight to it. */
+  readonly stand?: readonly [number, number]
   readonly aimed: pure.AimBody
   /** The way the player's body faces at the contact (radians, the body's yaw). */
   readonly front: number
@@ -100,6 +102,8 @@ export type PunchAim<B extends Standing> = {
    * hit on its outer part (`ARM_OUTWARD`).
    */
   follow(lock: PunchLock<B>, shoulder: ArrayLike<number>, skin: number, out: Float64Array, hand?: 'L' | 'R'): void
+  /** Whether a fist from `shoulder` (world) finds the region locked, of a body on the floor, bare (`pure.createGroundPunchAim`). */
+  bare(lock: PunchLock<B>, shoulder: ArrayLike<number>): boolean
   /** Where a punch to the trunk stops on the body's low guard: the forearm across from the fist of `hand`, at the height of the region (`pure.lowBlockPointOf`). */
   onLowGuard(lock: PunchLock<B>, hand: 'L' | 'R', shoulder: ArrayLike<number>, skin: number, out: Float64Array): void
   /** Whether the blow lands on the face (`strikeLandingOf`) and not on the back or the side of the head: the region is the head and the body looks toward `shoulder`. */
@@ -135,6 +139,7 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
   const only: pure.AimBody[] = []
   const regionOnly: pure.AimRegion[] = []
   const LOOK = [0, 0, 1]
+  const DOWN = [0, -1, 0]
   const LOCAL = new Float64Array(6)
 
   const frameNow = (lock: PunchLock<B>): Frame => {
@@ -245,6 +250,9 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
       const { yaw } = lock.body.place
       out[0] = out[0]! + outward * Math.cos(yaw)
       out[2] = out[2]! - outward * Math.sin(yaw)
+    },
+    bare(lock, shoulder) {
+      return lyingAim(aimBodyOf(lock.body), { eye: shoulder, look: DOWN, from: shoulder, reach: Infinity }).regions.includes(lock.region)
     },
     onLowGuard(lock, hand, shoulder, skin, out) {
       const height = contactOf(lock, shoulder).point[1]!

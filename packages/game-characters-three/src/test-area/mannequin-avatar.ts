@@ -233,6 +233,8 @@ export type StrikeAim = {
   readonly stoops?: boolean
   /** The point is on a body lying on the floor (`FistStoop.shortOf`): how far the player may step to it before that body is in the way, metres. */
   readonly floor?: number | undefined
+  /** Where the player goes to strike it, over the floor (world), when the way is not straight to the point. */
+  readonly stand?: readonly [number, number] | undefined
 }
 /** The bodies near an avatar's arms: the first `count()` of `bodies` as they stand this frame (asked once a frame; the list is kept and filled again). */
 export type ArmsAround = { readonly bodies: readonly pure.ClearanceBody[]; count(): number }
@@ -817,7 +819,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     const c = Math.cos(yaw), s = Math.sin(yaw)
     if (aim?.id === id) {
       if (!aim.point(aimPoint)) return
-      if (aim.point.stoops === true) lack.left = Math.max(0, wayTo(x, z, aimPoint[0]!, aimPoint[2]!) - lack.from)
+      if (aim.point.stand) lack.left = wayTo(x, z, aim.point.stand[0], aim.point.stand[1])
+      else if (aim.point.stoops === true) lack.left = Math.max(0, wayTo(x, z, aimPoint[0]!, aimPoint[2]!) - lack.from)
       else if (aim.kick) {
         // the foot as the clip lands it, taken along the way to the target: what it lacks across, the leg's own aiming does
         const k = aim.knuckle
@@ -843,6 +846,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   }
   const FROM = new Float64Array(3)
   const STOOPED = new Float64Array(3)
+  const ROUND_KNUCKLE = new Float64Array(3)
   /**
    * How far the body steps in for a stooping punch at `target` (the body's frame): the shortest way from which it gets there, up to `max`, the target then as it is from there in `STOOPED`; null when it
    * does not from anywhere on that way.
@@ -875,11 +879,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const contactPose = id !== null && fist && point?.stoops ? fight.contactPoseOf(id) : null
       const began = fight.timeline
       if (fist && began && point?.stoops !== undefined && point(aimPoint)) {
+        // as it is from where the player goes to strike it
+        if (point.stand) {
+          aimPoint[0] = aimPoint[0]! - (point.stand[0] - mannequin.root.position.x)
+          aimPoint[2] = aimPoint[2]! - (point.stand[1] - mannequin.root.position.z)
+        }
         aimToLocal(mannequin.root.rotation.y - stoopOf().turned)
         const contactIn = began.times.contact - began.times.start - began.time
         const yaw = mannequin.root.rotation.y - stoopOf().turned
         if (contactPose) {
-          const go = strideSource ? (stoopStepOf(fist, contactPose, aimLocal, strideSource.max, point.floor) ?? 0) : 0
+          const go = strideSource && !point.stand ? (stoopStepOf(fist, contactPose, aimLocal, strideSource.max, point.floor) ?? 0) : 0
           lack.from = Math.hypot(aimLocal[0]!, aimLocal[2]!) - go
           if (go > 0) aimLocal.set(STOOPED)
         }
@@ -996,6 +1005,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     aimed = aimState
     if ((aim.kick && weight < 1e-3) || !aim.point(aimPoint)) return
     aimToLocal(mannequin.root.rotation.y)
+    if (aim.point.stand && stoopedFist) {
+      // gone round to strike, the feet are not where the plan of the stoop had them, nor the fist: by the contact it is measured from where it is
+      pure.poseSkeleton(skeleton, pose, posed, stand)
+      const at = skeleton.index.get(`middleMCP${aim.hand}`)! * 3
+      const { knuckle } = stoopedFist
+      for (let k = 0; k < 3; k++) ROUND_KNUCKLE[k] = knuckle[k]! + weight ** 8 * (posed.position[at + k]! - knuckle[k]!)
+      stoopedFist = { ...stoopedFist, knuckle: ROUND_KNUCKLE }
+    }
     if (aim.id === 'uppercut' && aim.point.floor !== undefined) aimLocal[1] = aimLocal[1]! + SCOOP_OVER * Math.min(1, Math.max(0, contactInOf(timeline) / SCOOP_DOWN))
     aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, stoopedFist)
   }
