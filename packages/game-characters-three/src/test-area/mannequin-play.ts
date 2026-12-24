@@ -531,6 +531,8 @@ const SHOVE_FROM = 1.3
 /** What of a body standing the player's shove takes, and how far it slides one lying (metres; chosen: under a kick's, `pure.GROUND_KICK.push`). */
 const SHOVE_REGIONS: readonly pure.AimRegion[] = ['chest']
 const SHOVE_SLIDE = 0.06
+/** The palms go to a region of a body lying that the plan of the stoop leaves them this near (metres): the arm with its hand bent back ends a centimetre or two off by itself, and all of it has to stay under `FIST_TOLERANCE`. */
+const PALM_PLANNED = 0.01
 /** CHOSEN: how much farther (metres) than where a body getting up is as a punch is pressed the fist has to get: it goes on moving until the contact. */
 const SPARE = [0.14] as const
 const STILL = [0] as const
@@ -2622,9 +2624,17 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.shoved = { t: 0, recovery, outcome: { ...shoveOutcome, kind: 'stagger', steps: recovery.count }, clip: { id, plan }, started: false }
     return true
   }
+  /** The first palm of the shove is on the head or the trunk of `other`, or by it as near as a fist has to get: wherever it is there, that body is pushed. */
+  const palmOn = (me: MannequinAvatar, other: Other): boolean => {
+    const palm = me.mannequin.nodes.get(`middleMCP${me.fight.fistOf(SHOVE_STRIKE)?.hand ?? 'R'}`)
+    if (!palm) return false
+    palm.getWorldPosition((shoulderVector ??= new THREE.Vector3())).toArray(AIM_WORLD)
+    toFrame(frameOf(other), AIM_WORLD, AIM_WORLD)
+    return pure.interaction.depthIn(shellOf(other.skeleton), other.posed, AIM_WORLD[0]!, AIM_WORLD[1]!, AIM_WORLD[2]!, { torso: true, head: true }, pure.interaction.strikeSkinOf(me.skeleton) + FIST_TOLERANCE) > 0
+  }
   /** The palms arrived on `region` of a body on the floor: pressed down and slid along a little, it answers with the part shoved; a push takes no health. */
   const shoveLying = (other: Other, region: pure.AimRegion): void => {
-    if (!other.npc || (avatar?.aimed?.shortBy ?? 0) > FIST_TOLERANCE) return
+    if (!other.npc || !avatar || ((avatar.aimed?.shortBy ?? 0) > FIST_TOLERANCE && !palmOn(avatar, other))) return
     shoveCount.landed++
     lastHit = nameOf(other.body)
     blows.landed(SHOVE_STRIKE, 'body', strikingPointOf(SHOVE_STRIKE, other), forceOf(SHOVE_STRIKE), { from: 'player' })
@@ -3669,7 +3679,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         const room = lock.lying ? stepRoomTo(AIM_WORLD) : undefined
         for (const k of [0, 2]) AIM_WORLD[k] = AIM_WORLD[k]! + (AIM_WORLD[k]! - FIST_SHOULDER[k]!) * (slack / Math.hypot(AIM_WORLD[0]! - FIST_SHOULDER[0]!, AIM_WORLD[2]! - FIST_SHOULDER[2]!, slack || 1))
         const short = me.stoopShortOf(id, AIM_WORLD, front, room)
-        if (short > FIST_TOLERANCE) {
+        if (short > (id === SHOVE_STRIKE ? PALM_PLANNED : FIST_TOLERANCE)) {
           // the region under the aim takes the punch: past the hips of the body lying, the player goes round them for it (not of one getting up, whose place changes under the way)
           const stand = lock.lying && region === lock.marked && !isRising(lock.body) ? standRoundOf(me, id, fist, low, AIM_WORLD, short) : null
           if (stand) return { ...low, stand }

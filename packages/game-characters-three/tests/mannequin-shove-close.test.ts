@@ -91,13 +91,13 @@ describe('a shove from near', () => {
     room.setCameraMode('first')
     const { node, phase, fell, beside, reset } = fellerOf(bench, id)
     const wrong: string[] = []
-    for (const [away, look] of from === 'side' ? ([[0.5, 'thoracic'], [0.7, 'thoracic'], [0.7, 'pelvis'], [0.7, 'head']] as const) : ([[0.4, 'thoracic'], [0.55, 'thoracic'], [0.7, 'thoracic'], [0.7, 'lumbar']] as const)) {
+    for (const [away, look] of from === 'side' ? ([[0.5, 'thoracic'], [0.7, 'thoracic'], [0.7, 'pelvis'], [0.7, 'head']] as const) : ([[0.4, 'chest'], [0.55, 'thoracic'], [0.7, 'chest'], [0.7, 'lumbar']] as const)) {
       reset()
       frames(900, () => phase() === null)
       await fell(from === 'side' ? 'shove' : 'sweep')
       frames(300, () => phase() === 'lie')
       const axis = node('head').sub(node('pelvis')).setY(0).normalize()
-      beside(away, node(look), from === 'side' ? axis.clone().set(axis.z, 0, -axis.x) : axis.negate())
+      beside(away, look === 'chest' ? node('shoulderL').add(node('shoulderR')).multiplyScalar(0.5).addScaledVector(axis, -0.1) : node(look), from === 'side' ? axis.clone().set(axis.z, 0, -axis.x) : axis.negate())
       frames(3)
       const { landed } = play.shoves
       const depthInThem = createHandDepth(avatar().root, room.scene.getObjectByName(`play-${id}`)!)
