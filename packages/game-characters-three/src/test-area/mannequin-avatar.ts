@@ -385,6 +385,8 @@ export type MannequinAvatar = {
   dispose(): void
 }
 
+/** A shove goes to a side with what it is aimed at farther across than this share of what it is ahead (30 degrees off the front). */
+const SHOVE_ASIDE = 0.58
 /** The arm keeps this much of its reach when the body steps in, metres: the elbow a trace of bend, and the body struck breathes. */
 const REACH_SPARE = 0.015
 /** A stooping punch lands when its plan leaves it this near, metres (the arm's own aiming does the rest), and the way tried next when the legs do not go there at all. */
@@ -953,6 +955,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     for (const k of guardArms[rear]) pose[k] = pose[k]! + (low[k]! - pose[k]!) * w
     pose[elbowBends[rear]] = pose[elbowBends[rear]]! - STOOP_ELBOW * w
   }
+  /** The hand that keeps its way as the arms are held out of each other: the one that strikes; in a shove (both do) at something well to a side, the one of that side, so the other does not cross its arm. */
+  const leadingHand = (): 'L' | 'R' | null => {
+    const fist = fight.fistOf(fight.strike ?? '')
+    if (!fist) return null
+    return fist.other && aimed && Math.abs(aimLocal[0]!) > aimLocal[2]! * SHOVE_ASIDE ? (aimLocal[0]! > 0 ? 'L' : 'R') : fist.hand
+  }
   const aimLimb = (stand: boolean | 'airborne', dt: number): void => {
     const timeline = fight.timeline
     // the punch's fist with the body down for it: the body goes down first, then the arm is aimed, thrown short and kept out of the bodies on that pose
@@ -1253,7 +1261,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         standing.z = root.position.z
         standing.yaw = root.rotation.y
         // the fight over, an arm still held back is let go little by little
-        clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 ? fights.count() : 0, fight.fistOf(fight.strike ?? '')?.hand ?? null, dt)
+        clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 ? fights.count() : 0, leadingHand(), dt)
       }
       pure.poseSkeleton(skeleton, pose, posed, stand)
       if (!fights) clearance.reset(pose, posed)
