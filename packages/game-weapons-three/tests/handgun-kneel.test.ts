@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { createMannequinGunner } from '@adatechnology/game-characters-three/testing'
 import type { GunnerGun } from '@adatechnology/game-characters-three/testing'
 import * as THREE from 'three'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
 
@@ -55,6 +55,8 @@ const LEGS = ['pelvis', 'kneeR', 'kneeL', 'ankleR', 'ankleL'] as const
 
 // each test makes a whole body with its gun and walks it through seconds of frames: 13 s here, up to 31 s on the CI
 vi.setConfig({ testTimeout: 120_000 })
+// vitest's worker answers its host between two bodies: a minute without it is an error of the run
+afterEach(() => new Promise<void>((done) => setTimeout(done)))
 
 describe('crouched with a pistol', () => {
   it.each([
