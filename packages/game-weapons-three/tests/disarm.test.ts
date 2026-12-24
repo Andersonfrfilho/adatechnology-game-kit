@@ -151,7 +151,9 @@ describe('a pistol taken from the hands', () => {
     expect(loose()!.root.position.y).toBeLessThan(0.06)
     // whoever plays walks to it: here it is brought before him
     const { root } = loose()!
-    root.position.set(x - 0.08, 0.018, z)
+    root.position.set(0, 0.018, 0)
+    const { x: offX, z: offZ } = root.children[0]!.getWorldPosition(new THREE.Vector3())
+    root.position.set(x - offX, 0.018, z - offZ)
     for (let i = 0; i < 60; i++) step()
     expect(gunner.pickUp(root.children[0]!)).toBe(true)
     until(() => gunner.gun!.tool.action === 'draw', 240)
