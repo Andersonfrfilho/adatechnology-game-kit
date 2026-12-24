@@ -12,8 +12,9 @@ import { openPunchBench } from './helpers/punch-bench'
 const ON_SKIN = 0.02
 /** The room's own limit for a foot on the point it goes at (`KICK_TOLERANCE`, `mannequin-kicks`). */
 const FOOT_ON = 0.06
-/** The joint of the foot nearest to the skin drawn (its ankle or the root of its toes), at the contact: the foot's own flesh round it, and what `FOOT_ON` lets it stop short. */
-const FOOT_DRAWN = 0.12
+/** The joint of the foot nearest to the skin drawn (its ankle or the root of its toes), at the contact: of a kick aimed at a body still low (0 to 3 cm measured). One on its feet by then takes the
+ * kick as any body standing does, by the reach alone and the foot on its clip (the sweep 14 to 16 cm from the skin, the front kick 8 to 35 cm by how near it is thrown). */
+const FOOT_DRAWN = 0.06
 const AWAY = 0.7
 const EYE = 1.6
 /** The share of the rise at which the blow is thrown. */
@@ -212,7 +213,7 @@ it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(BLOWS) 
     if (!thrown || !hit) wrong.push(`missed: ${row}`)
     if (gap > (fist ? ON_SKIN : FOOT_ON)) wrong.push(`off: ${row}`)
     // where the foot is drawn, whatever the blow's own measure says of it
-    if (foot && drawn > FOOT_DRAWN) wrong.push(`foot off: ${row}`)
+    if (foot && low < pure.FALL_AGAIN.stands && drawn > FOOT_DRAWN) wrong.push(`foot off: ${row}`)
     if (blow !== 'shove' && !(lost > 0)) wrong.push(`no damage: ${row}`)
     if (answer === 'rise' || answer === 'none' || !(first.most > 0.5) || shown.moved < 4) wrong.push(`no reaction: ${row}`)
     if (most.most > limit.most + 1e-6 || hips > limit.hips + 1e-6) wrong.push(`jump: ${row}`)

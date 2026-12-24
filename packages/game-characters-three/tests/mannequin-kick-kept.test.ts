@@ -16,7 +16,7 @@ const PAIRS = {
 } as const satisfies Record<string, readonly (readonly [Blow, Blow])[]>
 
 it.each((['rise', 'lie'] as const).flatMap((phase) => PAIRS[phase].map(([first, then]) => [phase, first, then] as const)))('on a body in its %s, %s and at once %s: the kick kept lands too', async (on, first, then) => {
-  const bench = await openPunchBench()
+  const bench = await openPunchBench({ perTest: true })
   const { play, frames, avatar } = bench
   const { phase, fell, beside, reset } = fellerOf(bench, ID)
   await fell()
@@ -51,7 +51,7 @@ it.each((['rise', 'lie'] as const).flatMap((phase) => PAIRS[phase].map(([first, 
 
 // (standing: nothing before the kick, or a jab that puts a body nearly up back on its feet with the kick kept for it)
 it.each([['a body on its feet', null], ['a body the jab before it finds nearly up', 'jab']] as const)('%s, gone when the kick lands: the foot meets nobody and nothing is taken; still there, it lands', async (_, first) => {
-  const bench = await openPunchBench()
+  const bench = await openPunchBench({ perTest: true })
   const { play, room, frames, avatar } = bench
   const { node, phase, fell, beside, reset } = fellerOf(bench, ID)
   const { skeleton } = play.npcOf(ID)!

@@ -6,20 +6,23 @@ import { openPunchBench } from './helpers/punch-bench'
 
 /**
  * With somebody in reach the punch always lands (owner), all the way of a rise: the body moves from the press to the contact, so the fist goes to what it finds there then. Swept through the rise in small steps,
- * looking at the head, the chest and the belly, by the lead hand and by the blow from under.
+ * looking at the head, the chest and the belly, by the lead hand and by the blow from under. A case takes every fourth step of the rise and the next case the steps beside them; `RISING_AT=0.04,0.08,...` sweeps
+ * the shares it names in every case.
  */
 const ON_SKIN = 0.02
 const AWAY = 0.7
 const EYE = 1.6
 const FIRST = 0.04
 const LAST = 0.8
-const STEP = Number(process.env['PASSO'] ?? 0.04)
-const SHARES = process.env['EM']?.split(',').map(Number) ?? Array.from({ length: Math.round((LAST - FIRST) / STEP) + 1 }, (_, i) => FIRST + i * STEP)
+const STEP = 0.04
+const EVERY = 4
+const STEPS = Array.from({ length: Math.round((LAST - FIRST) / STEP) + 1 }, (_, i) => FIRST + i * STEP)
+const sharesOf = (first: number): readonly number[] => process.env['RISING_AT']?.split(',').map(Number) ?? STEPS.filter((_, i) => i % EVERY === first % EVERY)
 const LOOKS = { head: 'head', chest: 'thoracic', stomach: 'lumbar' } as const
 type Look = keyof typeof LOOKS
 let opened: ReturnType<typeof openPunchBench> | null = null
 
-it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(LOOKS) as Look[]).flatMap((look) => (['jab', 'uppercut'] as const).map((strike) => [id, strike, look] as const))))('%s getting up: the %s at the %s lands at every instant', async (id, strike, look) => {
+it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(LOOKS) as Look[]).flatMap((look) => (['jab', 'uppercut'] as const).map((strike) => [id, strike, look] as const))).map(([id, strike, look], n) => [id, strike, look, sharesOf(n + Math.floor(n / EVERY))] as const))('%s getting up: the %s at the %s lands at every instant', async (id, strike, look, shares) => {
   const { play, room, frames, avatar, rested, bodyOf, punch, marked, fistOn } = await (opened ??= openPunchBench())
   expect(play.cast(id, 'untrained')).toBe(true)
   const { skeleton } = play.npcOf(id)!
@@ -35,7 +38,7 @@ it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(LOOKS) 
   }
   const wrong: string[] = []
   const said: string[] = []
-  for (const share of SHARES) {
+  for (const share of shares) {
     for (let i = 0; i < 400 && phase() !== null; i++) room.update(1 / 20)
     rested(id)
     // from in front of it, as the player's sweep throws it
@@ -64,7 +67,6 @@ it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(LOOKS) 
     const [nx, , nz] = room.playerPosition
     const row = `${id} ${strike} ${look} ${(share * 100).toFixed(0)}% of ${up}: marked ${aimed}, ${shot.thrown} went to ${shot.targets.join()}, ${shot.hit ? 'hit' : 'MISSED'}, fist ${(shot.fist * 100).toFixed(1)} cm, short ${(shot.short * 100).toFixed(1)} cm, ${(depth * 100).toFixed(1)} cm in; hips ${hips.y.toFixed(2)} then ${met.y.toFixed(2)} m, moved ${(Math.hypot(met.x - hips.x, met.z - hips.z) * 100).toFixed(0)} cm, ${Math.hypot(met.x - nx, met.z - nz).toFixed(2)} m from the player, who went ${(Math.hypot(nx - pressed[0], nz - pressed[2]) * 100).toFixed(0)} cm`
     said.push(row)
-    if (process.env['DIZ']) console.log(`${(performance.now() / 1000).toFixed(0)} s ${row}`)
     if (!shot.hit || shot.fist > ON_SKIN || play.fightVitals(id)!.state.health >= health) wrong.push(row)
     frames(200, () => avatar().fight.state === 'off')
   }

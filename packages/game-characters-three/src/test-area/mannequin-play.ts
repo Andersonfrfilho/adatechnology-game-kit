@@ -1059,7 +1059,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       // one lying is kept out of too, but for its arms: the hands of a player down over it went through its hips
       // its trunk up as it gets up, or as it falls again out of it, the same: a fist on its way to a hip went through the chest
       const raised = !!down && (down.phase === 'rise' || !!down.again) && pure.isRaised(other)
-      if (!down || down.phase === 'lie' || raised || isNearlyUp(other)) visit(other, (!down || isNearlyUp(other)) && !other.npc?.attack)
+      if (!down || down.phase === 'lie' || raised || isNearlyUp(other)) visit(other, (!down || isNearlyUp(other)) && !other.npc?.attack, down?.phase === 'fall' && down.t === down.again?.at)
     }
     for (const other of pair?.bodies ?? []) visit(other)
   })
@@ -1589,8 +1589,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const ahead = avatar?.fight.footOf(id)?.point[2]
     if (!avatar || ahead === undefined) return Infinity
     const from = playerPlace()
-    if (Math.abs(yawDelta(avatar.root.rotation.y, bearingTo(from, other.place))) > HIT_ANGLE) return Infinity
-    return Math.max(0, Math.hypot(other.place.x - from.x, other.place.z - from.z) - chestDepthOf(other) - ahead)
+    // (one getting up is drawn a step or more from the place it stood in)
+    const at = other.npc?.down ? drawnPlaceOf(other) : other.place
+    if (Math.abs(yawDelta(avatar.root.rotation.y, bearingTo(from, at))) > HIT_ANGLE) return Infinity
+    return Math.max(0, Math.hypot(at.x - from.x, at.z - from.z) - chestDepthOf(other) - ahead)
   }
   /** The way the player's body faces a blow at `other`: its own, or turned to it when it is to a side. */
   const frontOn = (me: MannequinAvatar, other: Other): number => {
@@ -1617,7 +1619,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const { other } = risingKick
       const ahead = timeline.times.contact - timeline.times.start - timeline.time
       const down = other.npc?.down
-      if (down?.phase === 'rise' && isNearlyUp(risenAt(other, down, ahead))) risingKick = { ...risingKick, up: true }
+      if (down?.phase === 'rise' && isNearlyUp({ ...other, posed: risenAt(other.skeleton, down, ahead) })) risingKick = { ...risingKick, up: true }
       else risingKick = risingKickAt(avatar, other, [id], ahead) ?? risingKick
     }
     forgetPressedKick()
@@ -1633,7 +1635,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (feet.length === 0) return null
     const reach = kickReachOf(me.fight, feet[0]!.id) + strideMax()
     const down = other.npc?.down
-    const leg = down?.phase === 'rise' && ahead > 0 ? { met: risenAt(other, down, ahead), metIn: (seconds: number) => risenAt(other, down, ahead + seconds, 1), reachTo: (id: string, at: ArrayLike<number>) => me.kickReachTo(id, at, stepRoomTo(at)) } : undefined
+    const leg = down?.phase === 'rise' && ahead > 0 ? { met: { ...other, posed: risenAt(other.skeleton, down, ahead) }, metIn: (seconds: number) => ({ ...other, posed: risenAt(other.skeleton, down, ahead + seconds, 1) }), reachTo: (id: string, at: ArrayLike<number>) => me.kickReachTo(id, at, stepRoomTo(at)) } : undefined
     return { ...risingAim.kickOf(other, { eye: AIM_EYE, look: AIM_LOOK, from: [x, KICK_FROM, z], reach }, feet, strideMax(), pure.kickOfClip(ids[0]!)?.kind === 'sweep', leg), other }
   }
   /** The region of `other`, still low as it gets up, that a blow of the player from `height` over its place goes at: a bare one under the look within `reach` (`createRisingAim`). */
@@ -2002,12 +2004,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // out of whoever it got up against (the player steps back from it on its own: `giveRoomToRise`)
     keepApart(other, false)
   }
-  /** A blow of the player's that goes to `other` on the floor, or getting up, has begun and has not landed yet: a punch, or a kick that steps in. */
+  /** A blow of the player's that goes to `other` on the floor, or getting up, has begun and has not landed yet: the player stays for it. (Not for a sweep thrown without a step: it passes a leg's length away, and
+   * the room given is the one it needs.) */
   const blowOnItsWayTo = (other: Other): boolean => {
     const fight = avatar?.fight
     const timeline = fight?.timeline
     if (!fight || !timeline || timeline.time >= timeline.times.contact - timeline.times.start) return false
-    if (risingKick?.id === fight.strike) return risingKick.other === other && risingKick.steps === true
+    if (risingKick?.id === fight.strike) return risingKick.other === other && (risingKick.steps === true || pure.kickOfClip(risingKick.id)?.kind !== 'sweep')
     return playerStrike?.id === fight.strike && playerStrike.lock?.body === other
   }
   /**
@@ -3700,7 +3703,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The body of `lock` as it is when the punch gets to it (`PunchLock.meets`), or as it is now: once there, or not getting up. */
   const metPosed = ({ body, meets }: PunchLock<Other>): pure.PosedSkeleton => {
     const down = body.npc?.down
-    return meets !== undefined && meets > clock && down?.phase === 'rise' ? risenAt(body, down, meets - clock).posed : body.posed
+    return meets !== undefined && meets > clock && down?.phase === 'rise' ? risenAt(body.skeleton, down, meets - clock) : body.posed
   }
   /** The punch `id` at the body of `lock`, getting up, as it is by the contact (`risingPunchOf`), its own clip there in `least` seconds; the point stays in `AIM_WORLD`. Null when the fist gets to nothing of it. */
   const risingLockOf = (me: MannequinAvatar, id: string, fist: NonNullable<ReturnType<Fight['fistOf']>>, lock: PunchLock<Other>, least: number): PunchLock<Other> | null => {
@@ -3708,7 +3711,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const down = body.npc!.down!
     const skin = pure.interaction.strikeSkinOf(me.skeleton)
     const posedIn = (ahead: number): pure.PosedSkeleton => {
-      const { posed } = risenAt(body, down, ahead)
+      const posed = risenAt(body.skeleton, down, ahead)
       PLANNED.other = body
       drawnPlaceOf(body, posed, PLANNED)
       return posed

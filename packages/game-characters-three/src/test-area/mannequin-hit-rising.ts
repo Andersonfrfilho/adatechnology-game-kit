@@ -49,18 +49,20 @@ const drawnFrameOf = (body: { readonly skeleton: pure.Skeleton; readonly shown: 
   const p = skeleton.index.get('pelvis')! * 3
   return { ...spotOf(place, posed.position[p]!, posed.position[p + 2]!), yaw: place.yaw + pure.turnedInClipOf(skeleton, shown, posed) }
 }
-/** `body` as its rise (`down`) draws it `seconds` from now, in the two buffers of its skeleton (`slot`): what is struck is not where it was by the time the blow lands. */
+/** The skeleton of a body as its rise (`down`) draws it `seconds` from now, in one of the two buffers it has (`slot`; asked every frame of a blow, nothing is made): what is struck is not where it was by the time the blow lands. */
 export const createRisenAt = (sampleDown: ReturnType<typeof sampleDownOf>) => {
   const made = new Map<pure.Skeleton, readonly { readonly pose: Float64Array; readonly posed: pure.PosedSkeleton }[]>()
-  return <B extends { readonly skeleton: pure.Skeleton }>(body: B, down: DownState, seconds: number, slot: 0 | 1 = 0): B & { readonly posed: pure.PosedSkeleton } => {
-    const { skeleton } = body
+  return (skeleton: pure.Skeleton, down: DownState, seconds: number, slot: 0 | 1 = 0): pure.PosedSkeleton => {
     let slots = made.get(skeleton)
     if (!slots) made.set(skeleton, (slots = [0, 1].map(() => ({ pose: pure.createPose(skeleton), posed: pure.createPosedSkeleton(skeleton) }))))
     const { pose, posed } = slots[slot]!
-    const at = sampleDown(skeleton, { ...down, t: down.t + seconds }, pose, null)
+    const { t } = down
+    down.t = t + seconds
+    const at = sampleDown(skeleton, down, pose, null)
+    down.t = t
     pure.poseSkeleton(skeleton, pose, posed, false)
     pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, at.animation, at.t, posed)
-    return { ...body, posed }
+    return posed
   }
 }
 export type RisenAt = ReturnType<typeof createRisenAt>
