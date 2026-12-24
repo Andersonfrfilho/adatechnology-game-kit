@@ -103,6 +103,8 @@ export const strikeReachOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSe
 
 export type FistOf = {
   readonly hand: 'L' | 'R'
+  /** The knuckles at the blow's set-up (the guard) and at its contact. */
+  readonly guard: Float64Array
   readonly knuckle: Float64Array
   /** The hand's shoulder at the contact, in the same frame, and how far the knuckles go from it at most (metres). */
   readonly shoulder: Float64Array
@@ -129,7 +131,7 @@ export const strikeFistOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSeq
   const r = skeleton.reference
   const rest = Math.hypot(r[knuckles[k]!]! - r[shoulder]!, r[knuckles[k]! + 1]! - r[shoulder + 1]!, r[knuckles[k]! + 2]! - r[shoulder + 2]!)
   // the shoulder at the contact is the clip's (the trunk turns in the blow); the arm reaches as far as `armReachOf` of the avatar lets the aimed fist go: the arm straight, a hair short
-  return { hand, knuckle: posed.position.slice(knuckles[k]!, knuckles[k]! + 3), shoulder: posed.position.slice(shoulder, shoulder + 3), arm: 0.99 * rest }
+  return { hand, guard: Float64Array.from(before[k]!), knuckle: posed.position.slice(knuckles[k]!, knuckles[k]! + 3), shoulder: posed.position.slice(shoulder, shoulder + 3), arm: 0.99 * rest }
 }
 
 /** The leg a body's kick clip is thrown with, the kind, and its striking point at the contact (`pure.kickPointOf`), in the body's frame as it stands. */
@@ -174,14 +176,16 @@ export type Fight = {
   readonly mask: Float64Array
   /** Throws strike or kick `id` now, or after the contact of the one playing: answers the seconds until its contact; null for an id that is not thrown here or whose clip is missing. */
   press(id: string): number | null
-  /** Advances the layer; `moving` is whether the body walks. */
-  step(dt: number, moving: boolean): void
+  /** Advances the layer; `moving` is whether the body walks. The clips' own clock goes on by `run` (default `dt`): 0 holds a blow at its start while the body steps in for it. */
+  step(dt: number, moving: boolean, run?: number): void
   /** Compiles the next clip not compiled yet (one per call) and answers whether one was left; `kicks: false` leaves the kick clips out (compiled as they come, or when first thrown). */
   prepare(kicks?: boolean): boolean
   /** The reach of strike `id` (`strikeReachOf`), or 0 before its clip is compiled. */
   reachOf(id: string): number
   /** The hand strike `id` is thrown with and its knuckles at the contact (`strikeFistOf`), or null for a kick or before its clip is compiled. */
   fistOf(id: string): FistOf | null
+  /** The whole pose of strike `id` at its contact, or null for a kick or before its clip is compiled. */
+  contactPoseOf(id: string): Float64Array | null
   /** The leg kick clip `id` is thrown with and its striking point at the contact (`kickFootOf`), or null for a strike or before its clip is compiled. */
   footOf(id: string): FootOf | null
   /**
@@ -210,6 +214,7 @@ export const createFight = (options: FightOptions): Fight => {
   const reaches = new Map<string, number>()
   const fists = new Map<string, FistOf>()
   const feet = new Map<string, FootOf>()
+  const contactPoses = new Map<string, Float64Array>()
   let leading: pure.Side = options.lead?.() ?? 'L'
   let deferred = false
   /** The clips compiled for the side that leads now: a body that changed hands starts its clips again (once its blow is over). */
@@ -226,6 +231,7 @@ export const createFight = (options: FightOptions): Fight => {
       reaches.clear()
       fists.clear()
       feet.clear()
+      contactPoses.clear()
       if (deferred) {
         deferred = false
         options.onLeadChange?.()
@@ -345,15 +351,15 @@ export const createFight = (options: FightOptions): Fight => {
       begin(id)
       return own.contact - (chained ? own.drive : own.start)
     },
-    step(dt, walking) {
+    step(dt, walking, run = dt) {
       // a kick is thrown with the legs: they are the layer's even while the body walks
       const moving = walking && !(state === 'strike' && strike !== null && isFightKick(strike))
       legsWeight = Math.min(1, Math.max(0, legsWeight + (moving ? -dt : dt) / LEGS_BLEND))
       const legsShare = smoothstep(legsWeight)
       for (let k = 0; k < mask.length; k++) mask[k] = legs[k] ? legsShare : 1
       if (state === 'off') return
-      time += dt
-      prevAt += dt
+      time += run
+      prevAt += run
       fade = Math.min(1, fade + dt / fadeLength)
       if (fade >= 1) prev = null
       raw = Math.min(1, Math.max(0, raw + (leaving ? -dt / FIGHT_BLEND_OUT : dt / FIGHT_BLEND_IN)))
@@ -420,6 +426,18 @@ export const createFight = (options: FightOptions): Fight => {
     },
     reachOf: (id) => (leadNow(), reaches.get(id) ?? 0),
     fistOf: (id) => (leadNow(), fists.get(id) ?? null),
+    contactPoseOf(id) {
+      leadNow()
+      const made = fists.has(id) ? compiled.get(id) : undefined
+      if (!made) return null
+      let at = contactPoses.get(id)
+      if (!at) {
+        at = pure.createPose(skeleton)
+        pure.samplePose(made, strikeTimesOf(made.sequence).contact, at)
+        contactPoses.set(id, at)
+      }
+      return at
+    },
     footOf: (id) => (leadNow(), feet.get(id) ?? null),
     morph(id) {
       if (state !== 'strike' || contacted || strike === null || !isFightKick(strike) || !pure.isKickClip(id) || id === strike) return false

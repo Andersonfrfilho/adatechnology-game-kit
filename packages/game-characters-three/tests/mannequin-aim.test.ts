@@ -51,9 +51,10 @@ const open = () => {
     await ready
   }
   const bodyOf = (id: string) => play.others.find((other) => other.id === id && !other.pair)!
+  /** The player `at` metres in front of body `id`, looking at its face: a punch goes to the region under the aim. */
   const standAt = (id: string, at: number): void => {
     const body = bodyOf(id)
-    room.look([body.x + Math.sin(body.yaw) * at, 1.6, body.z + Math.cos(body.yaw) * at], [body.x, 1.4, body.z])
+    room.look([body.x + Math.sin(body.yaw) * at, 1.6, body.z + Math.cos(body.yaw) * at], [body.x, play.npcOf(id)!.skeleton.measures.eyeHeight - 0.05, body.z])
   }
   const avatar = (): MannequinAvatar => room.avatar as unknown as MannequinAvatar
   /** The world position of a joint of the player's body as drawn. */

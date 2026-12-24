@@ -66,12 +66,42 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   mean of what other interactions ask (`MeanDistance`), and `skeleton.interaction.stagedInteractionOf(interaction, skeletons, keys)` places the bodies and compiles the keys.
   Lane `build`, `keep-waiting`; the same bytes as on the main thread (`tests/skeleton-worker-kinds.test.ts`, `checkTaskKind`).
 - `skeleton.jointReachKind` (`characters.joint-reach`, lane `build`, `keep-waiting`, same entries) reads how far a body's joints go from its axis over every animation (`jointReachOf`, 2 to 3 s a body); `provisionalReachOf(skeleton)` covers it by stature, without reading any animation, until the answer comes (the mannequin area's row spacing).
+- What any blow does to the body it touches (`skeleton/blow-reaction.ts`): `skeleton.blowReactionOf({ region, force, away, push, guard, mass })` turns it into the push of the head, the trunk, the guard's arm
+  and the weight (numbers in `BLOW_REACTION_RULES`); `skeleton.createBlowReactionLayer(skeleton)` lays the blows playing over any pose, the feet planted, `skeleton.createHeadRoom(skeleton)` moves the hips back (feet planted, numbers in `HEAD_ROOM`) so a folding head does not go into the head or the camera of who struck it, and `skeleton.createPoseCarry(skeleton)` keeps the
+  body from jumping when a blow changes what it plays.
 - Blows to the body (`skeleton/body-blows.ts`): `skeleton.guardLevelOf(pitchDeg)` and `skeleton.blowHeightOf(pitchDeg)` (looking down past `LOW_LOOK` degrees, the guard and the
   punches go low); `skeleton.guardCoversBlow(level, height)` (the high guard covers the face, the low one the trunk); `skeleton.blowHeightFor(read)` (a high guard that stopped
   `HIGH_GUARD_TESTS` face blow, or `FACE_BLOCKS_TO_GO_LOW` face blows blocked in a row, send a fighter to the body), `skeleton.bodyLeadOf(reaching, last)` (it takes turns between the stomach and the ribs) and
   `skeleton.bodyComboOf(strike)` (the body blow, then the other hand to the face); `skeleton.bodyBlowPointOf` (the stomach or the ribs on the trunk's front), `skeleton.lowGuardPoseOf`
   (elbows on the flanks, forearms over the stomach, solved by reach) and `skeleton.lowBlockPointOf` (where a body blow stops on the forearm); `skeleton.createBodyBlowLayer(skeleton)`
   lays the reaction (`BODY_BLOW_REACTION`, degrees: to the stomach the trunk folds and the hips go back over still feet, to the ribs it bends over the side hit).
+- A body that stoops to land a blow low (`skeleton/strike-stoop.ts`): `createStrikeStoop(skeleton)`, one per body, a layer over the pose of any blow. Given the point that strikes (a knuckle, a
+  heel: a `ReachPoint` of the reference pose), the blow's pose at its contact and the target, the pelvis goes down and back, the knees bend over feet that stay on their place, the trunk
+  leans and turns with the shoulder that strikes and the head looks at the target; down by the contact, up in the recovery, without a jump when it is interrupted or followed by another blow. A target
+  at the chest or higher leaves the pose's own bytes (`stoopDepthOf`). It does not move the striking limb: the limb's own aiming runs after it, with `stoop.contact` as its point at the contact.
+  The plan says what the body cannot do by itself, before the blow: `shortBy` (metres to step in), `nearBy` (metres to step back: a low target nearer than the front foot is struck through the body's own
+  leg), `turnBy` (degrees to turn to it), `fits` (false: the legs, or a big belly, ended the stoop sooner; it may still reach). What the hand's own turn cannot do (a hook or an uppercut to the side) is
+  the answer of `arm.aim`. For a body on the floor throw the rear fist: a jab gets there with the back bent and a centimetre or two short on a tall body.
+  A blade is not there yet: the stoop takes its tip as the point and goes down for it, but `createStrikeArm` aims the middle knuckle, so the tip misses by its own length off the fist's line; it needs an
+  arm aiming by `ReachPoint`.
+
+  ```ts
+  const stoop = skeleton.createStrikeStoop(body)            // once per body
+  const j = body.index.get('middleMCPR')! * 3               // the point that strikes, in the reference pose
+  const point = { joint: 'middleMCPR', at: [body.reference[j]!, body.reference[j + 1]!, body.reference[j + 2]!] } as const
+  // the blow starts: `target` in the body's own frame. `down` is the seconds the body asks for from where it is now, also to come up for a high blow (a sooner contact looks hurried: hold the start)
+  const { depth, shortBy, nearBy, turnBy, fits, down } = stoop.begin({ point, contactPose, target, contactIn, recoverIn })
+  // every frame, on the pose of the blow (or of the guard after it)
+  stoop.retarget(target)                                    // only while the target moves
+  stoop.step(dt)
+  stoop.apply(pose, true)
+  arm.aim(pose, true, target, weight, stoop.contact)        // `createStrikeArm`; a kick: `createKickLeg(...).aim(pose, target, weight, stoop.contact)`
+  // the blow was cut short: stoop.release()
+  ```
+- A blow from too near, and the arms kept out of the bodies (`skeleton/strike-close.ts`): **of the fist only**. `createFightArms(skeleton)` aims the fist of a blow and throws it short when it has no room;
+  `createArmClearance(skeleton)` draws the arms back out of the heads and trunks near, the other arm and the body's own trunk, and holds the hand to `handSpeed` (`CLOSE_STRIKE_DEFAULTS`). `StrikeFist` and
+  both of them measure from the shoulder to the middle knuckles: a blade, a hammer or a foot is neither aimed nor kept out by them. For those, what serves today is the step below (the reach is a number,
+  from the shoulder or the hip to the part that hurts) and the stoop above (any `ReachPoint`, over the contact pose of any clip). Tests: `tests/strike-close.test.ts`.
 - Right-handed and left-handed fighters (`skeleton/handedness.ts`): `Handedness` (`right` orthodox, the left fist and foot ahead; `left` southpaw, the right ones ahead), `leadOfHandedness`,
   `handednessOfSeed(seed, leftShare = LEFT_HANDED_SHARE)` (a body cast by its id is left-handed with the chance of `LEFT_HANDED_SHARE`, 0.11, the same each time) and `handedAnimationOf(animation, lead)`:
   the guard, the punches, the shove and the front kick are made once, orthodox, and a southpaw plays their mirror (`mirrorKeysOf`: left and right swap, the twist and the lateral flexion of the
@@ -98,6 +128,26 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `groundKickRegionOf(eye, look, points)` the one under the look, `groundKickAimOf(kind, region, top, way)` where the foot goes (the stomp on the top, the low kick on the near side: it stops
   on the body, never in it), and `layGroundKickReaction(skeleton, pose, region, side, groundKickReactionWeightOf(t))` the body curling up (the ribs) or turning its head away (the head).
   Tests: `tests/ground-kick.test.ts`.
+- Punches at a body on the floor (`skeleton/ground-punch.ts`, owner 2026-12-23: "o soco vai sempre na virilha"): `createGroundPunchAim()` lists the regions a fist finds bare as the body lies (not
+  under an arm, another part or the floor), the nearest to the aim first; a look that passes over the body comes down in front of the feet. The host throws at the first one the fist gets to.
+  What the body shows of it is `layGroundKickReaction` too, by `GroundBlowRegion`: the head and the ribs as under a kick, the hips turned under a chest that stays, the arm or the leg hit drawn in.
+  `createStrikeTouch()` (`skeleton/strike-touch.ts`) says which part of a body the closed fist (`fistPointsOf`) is on: a blow stopped short of its point, on a hand or a forearm, still counts.
+  Tests: `tests/ground-punch.test.ts`.
+- The step a body takes with a blow so that it lands (`skeleton/strike-step.ts`; owner, 2026-12-22: with somebody in reach a blow always lands). It knows no fist, kick, weapon or room: the reach comes in
+  as a number. `strikeStepOf(from, reach, target)` is how far the shoulder or the hip still has to go; `createStrikeStep` shares that out up to the contact, read again every frame, never past `STRIKE_STEP.max`
+  (0.6 m); `createStepFeet` keeps each foot where it stands until it steps, one at a time, and lowers the pelvis for the open legs. The caller moves the body by its own rules and tells what stopped it.
+
+  ```ts
+  const step = skeleton.createStrikeStep(), feet = skeleton.createStepFeet(body)
+  step.begin(0.6)                                                           // the longest step of this blow
+  feet.begin(drawn, frame, way)                                             // the feet as drawn last; the unit way over the floor
+  // every frame until the contact, `arm + blade` for a weapon
+  const left = skeleton.strikeStepOf(shoulder, arm + blade, target)
+  const go = step.advance(left, elapsed / (contact - skeleton.STRIKE_STEP.ready), dt)
+  step.stopped(go - move(way, go))                                          // walls, other bodies
+  feet.lay(pose, true, frame, frameAhead(left), contactIn, dt)              // before the arm's own aiming
+  ```
+
 - The region under the aim (`skeleton/aim-region.ts`, owner 2026-12-22: the blows go where the aim points, "por região", and always land with somebody in reach). `createRegionAim()` keeps
   the body and the region picked (one per who strikes; `reset()` forgets them); `pick(bodies, line)` gives the body, the region, its `SegmentId`, whether the line itself meets the body on a region taken
   and in reach (`direct`: a fist acts either way, a weapon may choose to miss), the contact on the skin (the middle of the region on the side facing the blow, not the spot under the aim) and its normal, world; null only

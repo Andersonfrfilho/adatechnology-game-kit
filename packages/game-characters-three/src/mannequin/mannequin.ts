@@ -1410,8 +1410,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
 
   /**
    * Skinning of the lower trunk, on the CPU (spec 027, the fold at the groin). Each hip's motion relative to the pelvis, M_pelvis^-1 * M_hip * M_hip,rest^-1 * M_pelvis,rest (the
-   * nodes rest at their reference positions, unrotated), is split into its twist about the thigh's rest axis and its swing about an axis across it. The twist turns each vertex by its
-   * share, fading from none at the hip joint's height to all of it at the crotch ring. The swing does not blend positions: about the swing axis through the hip joint every vertex keeps
+   * nodes rest at their reference positions, unrotated), has its flexion laid first (the same map as the swing's, about the line through both hip joints), and the rest is split into
+   * its twist about the flexed thigh's axis and its swing about an axis across it. The twist turns each vertex by its share, fading from none at the hip joint's height to all of it at the crotch ring. The swing does not blend positions: about the swing axis through the hip joint every vertex keeps
    * its distance from the axis and its place along it and only its angle changes, by a map that never reverses the order of angles (no two vertices can pass each other):
    * - the sector around the thigh's axis that holds the whole crotch ring turns rigidly, all of the swing (the thigh piece starts on that ring at every pose);
    * - on the side the thigh turns towards (the groin in flexion, the flank in abduction, the buttock in extension) the next sector is compressed: its angles slide towards the fold
@@ -1441,6 +1441,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     return new THREE.Vector3(reference[k * 3]! - reference[p * 3]!, reference[k * 3 + 1]! - reference[p * 3 + 1]!, reference[k * 3 + 2]! - reference[p * 3 + 2]!)
   })
   const thighAxes = (['hipL', 'hipR'] as const).map((id) => new THREE.Vector3(...end(index.get(id)!)).normalize())
+  /** The same axis after the hip's flexion of this frame, in the pelvis node's frame (`hipPrepare`): what the rest of the hip's turn is split about. */
+  const flexedAxes = thighAxes.map((axis) => axis.clone())
   const HIPS = ['hipL', 'hipR'] as const
   // every buffer and transform the skinning writes each frame is made here, once (CLAUDE.md §15: no allocation per frame; tests/mannequin-alloc.test.ts)
   const turn = new THREE.Quaternion()
@@ -1673,10 +1675,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     for (let h = 0; h < 2; h++) {
       turn.setFromRotationMatrix(relative[h]!)
       // the twist about the side axis (x): turn's x and w, normalised; then the residual, turn times the twist's inverse (see `residuals`)
-      const ax = turn.x
-      const ay = turn.y
-      const az = turn.z
-      const aw = turn.w
+      // on the positive half: from 120 degrees on, the matrix gives the same turn with w negative, its angle read a whole turn away, and the thigh's skin folded round the other way
+      const sign = turn.w < 0 ? -1 : 1
+      const ax = turn.x * sign
+      const ay = turn.y * sign
+      const az = turn.z * sign
+      const aw = turn.w * sign
       let tx = ax
       let tw = aw
       const lengthSq = tx * tx + tw * tw
@@ -1788,7 +1792,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const hipPrepare = (piece: NonNullable<typeof lower>, out: Float32Array, h: number): void => {
     const matrix = relative[h]!
     const centre = hipCentres[h]!
-    const axis = thighAxes[h]!
+    // the flexion already turned the thigh (stage 1): about its rest axis a thigh flexed to 90 degrees lay along the swing's own axis, its crotch ring went all the way round it and left
+    // the fold's sectors no width, and the skin of the waist and the groin was thrown out from the axis by as much
+    const axis = flexedAxes[h]!
+    const rested = thighAxes[h]!
+    const c = Math.cos(flexes[h]!)
+    const s = Math.sin(flexes[h]!)
+    axis.y = rested.y * c - rested.z * s
+    axis.z = rested.y * s + rested.z * c
     const r = h * 4
     const ax = residuals[r]!
     const ay = residuals[r + 1]!
@@ -1875,7 +1886,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const { share, rigid } = cloud
     const count = out.length / 3
     const centre = hipCentres[h]!
-    const axis = thighAxes[h]!
+    const axis = flexedAxes[h]!
     const rigidTowards = hipSector[0]!
     const rigidAway = hipSector[1]!
     const towards = hipSector[2]!

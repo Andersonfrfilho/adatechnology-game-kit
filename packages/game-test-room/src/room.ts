@@ -69,7 +69,7 @@ import { createNarrator } from './narrate'
 import { bindDebrisToPlayer } from './debris-contacts'
 import { withSweep } from './strike-sweep'
 import { BLOW_JOLT, blowJoltOf, createPlayer, PLAYER_RADIUS, type PlayerSlam } from './player'
-import { createModuleBlockers } from './module-blockers'
+import { createModuleBlockers, type Blocked } from './module-blockers'
 import { createSceneryBlocking } from './scenery-blocking'
 import { createRoomPush, PUSH_REACH } from './furniture-push'
 import { bodySlotPose, clampCarriedReach, itemPoseOf } from './carry-poses'
@@ -556,8 +556,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let useFirst = false
   const charge = createChargeHold({ turn: (pitch, yaw) => player.turnBy(pitch, yaw) }) // G or the right button held winds up a throw, the left one held draws a bow, a long hold tires the arm (`charge-hold.ts`)
   /** What modules ask the walking player to stay out of (`ModuleHost.addBlocker`). */
-  const blockers = new Set<(x: number, z: number, radius: number) => boolean>()
-  const moduleBlockers = new Set<(x: number, z: number, radius: number) => boolean>() // the modules' ones (a house's walls): a carried thing stays out of them too
+  const blockers = new Set<Blocked>()
+  const moduleBlockers = new Set<Blocked>() // the modules' ones (a house's walls): a carried thing stays out of them too
   const moduleBlocking = createModuleBlockers({ all: blockers, modules: moduleBlockers }, renderer, !!kit.physics.services)
   const { drawnScenery, followedBody, followerOwns, followedBodyBlocks } = createSceneryBlocking(arena, entries, () => player.feet)
   blockers.add(followedBodyBlocks)
