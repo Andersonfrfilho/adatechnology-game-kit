@@ -46,7 +46,7 @@ const CLEARANCE_KEY = HAND_PATH_SHAPES * 4 + HAND_PATH_SHAPES * 7
  * Numbers of the inputs a decision reads (`keyInto`): the eye, the aim, both hold frames, the body's clearance, the hand group, the hold's targets, the grip and the body's chest
  * tried at two moments.
  */
-const KEY_LENGTH = 16 + 3 + 2 * 27 + CLEARANCE_KEY + 16 + 14 + 3 + 14
+const KEY_LENGTH = 16 + 2 + 3 + 2 * 27 + CLEARANCE_KEY + 16 + 14 + 3 + 20
 /** A body that names no head or trunk: the table keeps the tool out of nothing. */
 const NO_CLEARANCE: BodyClearance = { spheres: [], capsules: [] }
 /** Steps a second of the fixed clock the body and the blow are drawn on (`game-runtime`'s scheduler, the room's update). */
@@ -91,12 +91,12 @@ const TRACK_FOLLOWED = 0.03
 /** The far share of a tool's length that may be a head, and how many times the tool's thickness across makes it one (an axe's, a pan's). */
 const HEAD_SHARE = 0.25
 const HEAD_WIDTHS = 2
-/** The share of the view (half its height, half its width) a blow's working hand keeps in. */
-const VIEW_SHARE = 0.9
+/** The share of the view (half its height, half its width) a blow's working hand keeps in, as the arm is planned: what is drawn between two samples strays a few hundredths from it. */
+const VIEW_SHARE = 0.85
 /** How far (m) before the eye it keeps: nearer, a centimetre takes the hand out of the view; farther, a blow wound up beside the head has no room to come from (an axe's head at 4 m/s, not 7). */
 const VIEW_NEAR = 0.18
-/** Steps between two of the blow's phases the view is read at in the chest's frame, and all of its moments. */
-const VIEW_BETWEEN = 4
+/** Steps between two of the blow's phases the view is read at in the chest's frame (half as many cut the corner of a trunk turning 110° and lost the hand by up to 6 % of the view), and all of its moments. */
+const VIEW_BETWEEN = 8
 const VIEW_MOMENTS = VIEW_BETWEEN * 4 + 1
 /** Times a hand carried into the view and its haft back to the other hand's reach are asked in turn. */
 const VIEW_PASSES = 4
@@ -412,13 +412,16 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   }
   const probe: { weight: number; commitStep: number; commit: StrikeCommitShares; at: number; clip: string; clipHand: ToolHand } = { weight: 1, commitStep: 0, commit, at: 0, clip: '', clipHand: 'R' }
   /**
-   * Every input a decision reads, into `out`: the eye, the aim, both hold frames, the hand group the tool hangs in, the hold's targets and the grip; and, for what of the body the
-   * frames don't show (the clip it plays and how far it has come in), its chest tried on the blow `attack` at the clip's start and at its strike.
+   * Every input a decision reads, into `out`: the eye, its lens, the aim, both hold frames, the hand group the tool hangs in, the hold's targets and the grip; and, for what of the body the
+   * frames don't show (the clip it plays and how far it has come in), its chest and its eye tried on the blow `attack` at the clip's start and at its strike.
    */
   const keyInto = (out: Float64Array, hand: THREE_NS.Object3D, model: THREE_NS.Object3D, attack: MeleeAttack, phases: BlowPhases): boolean => {
     camera.updateWorldMatrix(true, false)
     let k = 0
     for (let i = 0; i < 16; i++) out[k++] = camera.matrixWorld.elements[i]!
+    const lens = camera as THREE_NS.PerspectiveCamera
+    out[k++] = lens.fov ?? ABSENT
+    out[k++] = lens.aspect ?? ABSENT
     const target = options.aimTarget?.() ?? null
     for (let i = 0; i < 3; i++) out[k++] = target ? target[i]! : ABSENT
     const working = options.bodyHold?.()
@@ -446,10 +449,12 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     for (let moment = 0; moment < 2; moment++) {
       probe.at = moment === 0 ? 0 : phases.strike
       targets.strike = probe
-      const chestThen = options.trialReach?.(targets, 'body')?.chest
+      const then = options.trialReach?.(targets, 'body')
+      const chestThen = then?.chest
       targets.strike = null
       for (let i = 0; i < 3; i++) out[k++] = chestThen ? chestThen.position[i]! : ABSENT
       for (let i = 0; i < 4; i++) out[k++] = chestThen ? chestThen.quaternion[i]! : ABSENT
+      for (let i = 0; i < 3; i++) out[k++] = then?.eye?.[i] ?? ABSENT
     }
     return k === KEY_LENGTH
   }
@@ -1573,21 +1578,26 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   }
 
   /**
-   * What is left of the march, a piece at a time: the windup's way round, at whose end the blow can be drawn up to its impact (`marched.ready`), and the recovery's. After each the
-   * whole move is held to the arm's rate.
+   * What is left of the march, a piece at a time: the windup's way round, at whose end the blow can be drawn up to its impact (`marched.ready`), and the recovery's. After each its
+   * side of the impact is held to the arm's rate.
    */
   const sweepsOf = function* (strikeFrom: number, pin: number, recoverFrom: number, count: number): Generator<void, void> {
     const { states, times } = track
-    const paced = (): void => armPushAt(marched.spec!, track.shoulder, marchScratch.pushes, times, count, pin, states, marchScratch.back)
+    const spec = marched.spec!
+    const { pushes, back } = marchScratch
+    // each side of the impact on its own: the recovery's way is found with the windup already drawn, which nothing may touch again
+    const windupPaced = (): void => armPushAt(spec, track.shoulder, pushes, times, pin + 1, pin, states, back)
+    const recoveryPaced = (): void => armPushAt(spec, track.shoulder, pushes, times.subarray(pin), count - pin, 0, states.subarray(pin * ARM_STATE_SIZE), back)
     yield* sweepOver(0, strikeFrom, Infinity)
-    paced()
+    windupPaced()
+    recoveryPaced()
     marched.ready = true
     yield
     // the recovery starts as the follow-through ends; where no way back from there keeps all it must (the trunk turned the hand out of the view), from sooner in it
     const followed = followedTo(pin, recoverFrom)
     let left = yield* sweepOver(followed, count - 1, Infinity)
     for (let sooner = 1; sooner < SWEEP_SOONER && left > SWEEP_KEPT; sooner++) left = Math.min(left, yield* sweepOver(Math.round(followed + ((pin - followed) * sooner) / SWEEP_SOONER), count - 1, left))
-    paced()
+    recoveryPaced()
   }
   /** Runs the march's work on, a piece at least, until it is done (true) or `deadline`; with `playable`, only until the blow can be drawn up to its impact. */
   const marchOn = (deadline: number, clock: () => number, playable = false): boolean => {
