@@ -4524,7 +4524,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       case 'underbarrel':
         return tool.useUnderbarrel(request.on) ? { ok: true } : { ok: false, reason: 'busy' }
       case 'stance':
-        tool.setStance({ ...(request.aiming === undefined ? {} : { aiming: request.aiming }), ...(request.supported === undefined ? {} : { supported: request.supported }) })
+        tool.setStance({ ...(request.aiming === undefined ? {} : { aiming: request.aiming }), ...(request.supported === undefined ? {} : { supported: request.supported }), ...(request.oneHanded === undefined ? {} : { oneHanded: request.oneHanded }) })
         return { ok: true }
       default:
         return { ok: false, reason: 'unknown' }

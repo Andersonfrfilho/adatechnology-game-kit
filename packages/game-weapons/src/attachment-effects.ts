@@ -10,6 +10,8 @@ export interface LoadoutContext {
   readonly rules: Pick<WeaponRules, 'attachments' | 'aim' | 'stock'> & Partial<Pick<WeaponRules, 'dualWield'>>
   /** One hand with another weapon in the other: `rules.dualWield` makes the spread and the recoil worse. */
   readonly dualWield?: boolean
+  /** One hand, the other free or on a shield. */
+  readonly oneHanded?: boolean
 }
 
 export interface Loadout {
@@ -157,7 +159,7 @@ export const resolveLoadout = (def: WeaponDef, fitted: readonly FittedAttachment
 
   const mass = read('mass', def.mass + parts.reduce((total, part) => total + part.mass, 0) - factory.reduce((total, part) => total + part.mass, 0))
   const hipFactor = context.aiming ? 1 : 1 + (context.rules.aim.hipSpread - 1) * read('hipSpreadExcess', 1)
-  const dual = context.dualWield && context.rules.dualWield ? context.rules.dualWield : ONE_HAND
+  const dual = (context.dualWield || context.oneHanded) && context.rules.dualWield ? context.rules.dualWield : ONE_HAND
   let action: WeaponAction = def.action
   /** What the longest magazine made for this weapon holds, when one is in it. */
   const rounds = def.mounts?.find((place) => place.rounds !== undefined && fitted.some((part) => part.mount === place.kind && catalogue.get(part.id)?.kind === 'magazine'))?.rounds

@@ -3,7 +3,7 @@ import type * as THREE_NS from 'three'
 import type { HandTargets, HoldFrame, ToolHand } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 import type { AttachmentDef, FittedAttachment, MountKind } from '@adatechnology/game-weapons'
-import { handgunOf } from '@adatechnology/game-weapons'
+import { ONE_HAND_KICK, WEAPONS, handgunOf, handlingOf } from '@adatechnology/game-weapons'
 
 import { buildWeaponModelById } from '../models'
 import type { WeaponFinish, WeaponModel } from '../models'
@@ -315,9 +315,11 @@ const solidsIn = (THREE: Three, root: THREE_NS.Object3D, part: THREE_NS.Object3D
 /** A round bar of a grip in the model's frame: the segment `a`-`b` and its radius, metres. */
 type GripBar = { readonly a: readonly [number, number, number]; readonly b: readonly [number, number, number]; readonly radius: number }
 type HandgunHand = { readonly turn: number; readonly along: number; readonly half: number; readonly down: number; readonly under: number; readonly cant: number; /** How far off the grip the palm lies: the thickness of the other hand's fingers between them, metres. */ readonly over: number }
+/** A long gun's kick is still one for all. */
+const AS_MEASURED = { kick: 1, slower: 1 } as const
 /**
  * The kick of a round into the shoulder: metres back and radians up per round, how much of it is left after a second, and the most it adds up to (a burst rides up, then holds). A 5.45 mm
- * rifle's free recoil is about 3.5 J; the shoulder takes it as a push of 2 to 4 cm and a muzzle rise of 2 to 4 degrees that the shooter brings back within 0.15 to 0.2 s.
+ * rifle's free recoil is about 3.5 J; the shoulder takes it as a push of 2 to 4 cm and a muzzle rise of 2 to 4 degrees that the shooter brings back within 0.15 to 0.2 s. A handgun's is this for a service 9 mm, and more or less with its own recoil (`handlingOf`).
  */
 const KICK = { back: 0.025, up: 0.05, decay: 1e-6, most: 3 }
 /**
@@ -643,6 +645,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   }
   // the kick (rounds' worth, decaying) and the magazine change (0..1, eased)
   let kick = 0
+  const def = handgun ? WEAPONS.find(({ id }) => id === options.weapon) : undefined
+  const handling = def ? handlingOf(def) : AS_MEASURED
   // the trigger: how far it is pulled (0..1) and the seconds it is still held back
   let pull = 0
   let held = 0
@@ -672,8 +676,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   /** The kick and the magazine change laid on the placed gun, in the hand's frame (-z the aim, x right, y up). */
   const moveInHand = (): void => {
     if (kick > 1e-4) {
-      hand.translateZ(KICK.back * kick)
-      hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, KICK.up * (under ? UNDER_GRIP.climb : 1) * kick))
+      hand.translateZ(KICK.back * handling.kick * kick)
+      hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, KICK.up * handling.kick * (under ? UNDER_GRIP.climb : 1) * (1 + (ONE_HAND_KICK - 1) * single) * kick))
     }
     if (reload > 1e-4) {
       const k = reload * reload * (3 - 2 * reload)
@@ -689,7 +693,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const pieceHolds = support && options.carry?.pouch ? accessoryHoldsOf(THREE, built, options.accessories?.defs ?? [], side) : []
   const cartridge = cartridgeDrawnOf(options.weapon)
   const cylinder = support && options.carry?.pouch && cartridge ? createCylinderChange({ THREE, model: built, side, cartridge, ...(options.sound ? { sound: options.sound } : {}) }) : null
-  const actions = handgun && options.carry ? createSidearmActions({ THREE, model: built, side, carry: options.carry, tilt: WORK, ...(cartridge ? { cartridge } : {}), ...(options.reloadSeconds ? { seconds: options.reloadSeconds } : {}), ...(options.sound ? { sound: options.sound } : {}), hammer: hammerHolds, levers: leverPoints, accessories: pieceHolds, cylinder }) : null
+  const actions = handgun && options.carry ? createSidearmActions({ THREE, model: built, side, carry: options.carry, tilt: WORK, slower: handling.slower, ...(cartridge ? { cartridge } : {}), ...(options.reloadSeconds ? { seconds: options.reloadSeconds } : {}), ...(options.sound ? { sound: options.sound } : {}), hammer: hammerHolds, levers: leverPoints, accessories: pieceHolds, cylinder }) : null
   const sockets: Record<string, HandAnchor> = {}
   const socketFrames: Record<string, { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }> = {}
   for (const name of [options.carry?.holster?.socket, options.carry?.pouch?.socket, options.carry?.kit?.socket]) if (name) {

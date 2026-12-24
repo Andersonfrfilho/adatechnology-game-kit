@@ -76,8 +76,8 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] D13 (achado 24/12) Polegar da P226 arqueado para cima: dorso do cabo desenhado com canto reto; arredondado
 - [x] D14 (achado 24/12) Trilho da P320 e guarda-mato das Glock saindo pelo coldre: o coldre agora mede a arma; teste nas 26
 - [x] D15 (achado 24/12) Pés deslizavam 11 cm ao abaixar para pegar a arma
-- [ ] D4 Bala na câmara: recarga tática fica 15+1
-- [ ] D5 Peso real mudando o manuseio
+- [x] D4 Bala na câmara: recarga tática fica 15+1
+- [x] D5 Peso real mudando o manuseio: coice pelo recuo de cada arma, saque pelo peso; uma mão espalha 1,8× e sobe 1,35×
 - [ ] D6 Polegar de apoio fora do cabo na pegada por baixo
 - [ ] D7 Ícones de chute e empurrão
 - [ ] D8 Sons: conferir todos

@@ -356,12 +356,14 @@ export interface WeaponStance {
   readonly supported?: boolean
   /** Held in one hand with another weapon in the other (`rules.dualWield`): the spread and the recoil are worse, and it does not aim. */
   readonly dualWield?: boolean
+  /** Fired with one hand, the other empty or busy: the same spread and recoil, but it can come to the eye. */
+  readonly oneHanded?: boolean
 }
 
 export interface WeaponState {
   readonly def: WeaponDef
   readonly caliber: CaliberDef | null
-  /** Rounds in the magazine, fuel or charge left. */
+  /** Rounds in it (one over `capacity` with a full magazine put in over a chambered round), fuel or charge left. */
   readonly ammo: number
   readonly capacity: number
   /** Rounds in reserve (the host fills it from the inventory). */

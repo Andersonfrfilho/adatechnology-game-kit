@@ -187,7 +187,7 @@ const OPENS = 0.12
 /** How it holds the slide's end to look into the chamber: its palm `at` along the slide, `low` under its top and `off` its flank, the fingers rising by `rise` and turned in over it by `turn`, the back of the hand up by `tip` (radians), the thumb's tip `thumb` along the top. */
 const CHECKS = { at: -0.05, low: 0.015, off: 0.006, rise: 0.25, turn: 0.45, tip: 0.4, thumb: 0.018, /** ... no nearer the end than this. */ thumbLeast: 0.006, /** A port that begins nearer the slide's end than this has the hand held back by the rest, or it is over the round. */ port: 0.092 } as const
 
-export const createSidearmActions = (options: { readonly THREE: Three; readonly model: WeaponModel; readonly side: 'R' | 'L'; readonly carry: SidearmCarry; readonly cartridge?: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }; readonly tilt: { readonly pitch: number; readonly lean: number }; readonly seconds?: number; readonly sound?: OnSidearmSound; /** The support hand's thumb on the hammer; absent: there is none to thumb, or no hand to do it. */ readonly hammer?: { readonly cock: HammerHold; readonly cocked: HammerHold } | null; /** Where a digit lies on each lever; absent: no hand to work them. */ readonly levers?: readonly LeverPoint[] | null; /** How the support hand holds what goes on the gun, by place; absent: nothing does, or no hand to put it on. */ readonly accessories?: readonly AccessoryHoldAt[] | null; /** The cylinder of a revolver and its speed loader; absent: it takes a magazine, or there is no hand to do it. */ readonly cylinder?: CylinderChange | null }): SidearmActions => {
+export const createSidearmActions = (options: { readonly THREE: Three; readonly model: WeaponModel; readonly side: 'R' | 'L'; readonly carry: SidearmCarry; /** How many times longer than a service 9 mm it takes to come out and go in (`handlingOf`). */ readonly slower?: number; readonly cartridge?: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }; readonly tilt: { readonly pitch: number; readonly lean: number }; readonly seconds?: number; readonly sound?: OnSidearmSound; /** The support hand's thumb on the hammer; absent: there is none to thumb, or no hand to do it. */ readonly hammer?: { readonly cock: HammerHold; readonly cocked: HammerHold } | null; /** Where a digit lies on each lever; absent: no hand to work them. */ readonly levers?: readonly LeverPoint[] | null; /** How the support hand holds what goes on the gun, by place; absent: nothing does, or no hand to put it on. */ readonly accessories?: readonly AccessoryHoldAt[] | null; /** The cylinder of a revolver and its speed loader; absent: it takes a magazine, or there is no hand to do it. */ readonly cylinder?: CylinderChange | null }): SidearmActions => {
   const { THREE, model, carry } = options
   /** The side of the gun the support hand is on, along the model's z. */
   const own = options.side === 'R' ? -1 : 1
@@ -776,7 +776,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       isRound = lain > 0.5
       if (fitting() || action === 'press') fitPace = seconds ? end() / seconds : 1
       if (reloading() && seconds) pace = end() / seconds
-      if (action === 'holster' || action === 'draw') put = seconds ? end() / seconds : 1
+      if (action === 'holster' || action === 'draw') put = seconds ? end() / seconds : 1 / (options.slower ?? 1)
       if (reloading() && taken >= carry.pouch!.homes.length) {
         taken = 0
         for (const magazine of carry.pouch!.magazines) magazine.visible = true

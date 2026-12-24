@@ -513,8 +513,15 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     }
     count(gunner)
   }
+  let toldAs = ''
   /** What each gun has left, on the screen; and the room's rounds in reserve, those of the magazines in its pouch. */
   const count = (body: MannequinGunner): void => {
+    // the rule's spread and recoil are those of the hands the gun is in; each gun keeps its own
+    const heldAs = `${body.gun?.tool.id}:${body.grip.hands}`
+    if (heldAs !== toldAs) {
+      toldAs = heldAs
+      host?.command?.({ type: 'stance', oneHanded: body.grip.hands === 1 })
+    }
     const lines = body.carried.filter(({ slot }) => slot !== missing).map(({ slot, weapon, holster, inHand, spares }) => {
       const tool = inHand ? handToolOf(slot) : undefined
       if (tool) {

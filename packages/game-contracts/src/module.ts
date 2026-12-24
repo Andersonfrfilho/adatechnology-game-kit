@@ -458,7 +458,7 @@ export type ToolCommand =
   | { readonly type: 'toggle'; readonly attachment: string }
   | { readonly type: 'stock'; readonly state: 'collapsed' | 'extended' }
   | { readonly type: 'underbarrel'; readonly on: boolean }
-  | { readonly type: 'stance'; readonly aiming?: boolean; readonly supported?: boolean }
+  | { readonly type: 'stance'; readonly aiming?: boolean; readonly supported?: boolean; /** One hand on it, the other free or busy. */ readonly oneHanded?: boolean }
 
 /** `ok`, or why nothing happened (the rule's refusal: `no_mount`, `interface`, `occupied`, `busy`...); `seconds` is how long the work takes. */
 export interface ToolCommandResult {
