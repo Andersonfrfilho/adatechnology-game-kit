@@ -1126,10 +1126,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // the shin raised to check a kick, or the foot lifted off a sweep: the whole body, its pelvis over the other foot (over the stance)
     if (npc.check > 0.001 && npc.checkPose) for (let k = 0; k < shown.length; k++) shown[k] = shown[k]! + (npc.checkPose[k]! - shown[k]!) * npc.check
     const run = npc.turn ?? npc.back ?? npc.advance
+    let stance = npc.stance ? npc.stanceWeight : 0
     if (run) {
       pure.samplePose(run.clip.compiled, Math.min(run.t, run.clip.plan.duration - 1e-6), npc.scratch)
       const u = run.into ? Math.min(1, run.t / RUN_INTO) : 1
       const w = u * u * (3 - 2 * u)
+      if (run.pivot) stance = Math.max(stance, w)
       for (let k = 0; k < shown.length; k++) if (npc.legs[k]) shown[k] = shown[k]! + (npc.scratch[k]! - shown[k]!) * w
       shown[0] = 0
       shown[2] = 0
@@ -1155,7 +1157,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       else shown[k] = shown[k]! + (npc.lookTurn[k]! - turn) * thrown
     }
     // the blow that touched it, over all of it and over the look (which would hold the head on the player); its own fist and the hand on the place hurt are aimed after
-    other.blows.lay(shown)
+    other.blows.lay(shown, stance)
     if (npc.attack) aimOwn(other, npc, npc.attack, dt)
     else if (npc.fight) npc.arms.settle(shown, npc.fight.weight, dt)
     if (npc.kick) aimOwnKick(other, npc, npc.kick)
