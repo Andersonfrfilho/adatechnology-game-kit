@@ -141,6 +141,7 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
   const regionOnly: pure.AimRegion[] = []
   const LOOK = [0, 0, 1]
   const LOCAL = new Float64Array(6)
+  const near: pure.AimBody[] = []
 
   const frameNow = (lock: PunchLock<B>): Frame => {
     const frame = lock.aimed.frame as Frame
@@ -194,17 +195,21 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
   const markStanding = ({ bodies, eye, look, origin, yaw, arm, step, extra }: MarkLine<B>): AimMark<B> | null => {
     const seen = bodies.map(aimBodyOf)
     // who is within the arm first: with a body there the punch lands on it. In reach by a region a punch may be aimed at: a hand held up in guard puts nobody there
-    const within = (among: readonly pure.AimBody[], max: number): ReturnType<typeof pick> => pick(among, { eye, look, origin, yaw, opening: PUNCH_OPENING, max, regions: AIMED }, true)
-    // over the floor: a small body right there asks for no step, however far down it is
-    const atHand = ({ skeleton, frame }: pure.AimBody): boolean => Math.hypot(frame.x - origin[0]!, frame.z - origin[2]!) - skeleton.measures.sections.torso.chest.front <= arm - step - REACH_SPARE
-    const found = within(seen, arm - REACH_SPARE)
-    // nobody on the line and `found` asks for the step: who is at hand, not much farther off the line, comes first
-    let near: ReturnType<typeof pick> = null
-    if (found && !found.direct && step > 0) {
-      const most = offFront(found.body, origin, yaw) + AT_HAND_MARGIN
-      near = within(seen.filter((body) => atHand(body) && offFront(body, origin, yaw) <= most), arm - REACH_SPARE)
+    const line: pure.AimLine = { eye, look, origin, yaw, opening: PUNCH_OPENING, max: arm - REACH_SPARE, regions: AIMED }
+    let who = pick(seen, line, true)
+    // nobody on the line and who was found asks for the step: who is at hand, not much farther off the line, comes first
+    if (who && !who.direct && step > 0) {
+      const most = offFront(who.body, origin, yaw) + AT_HAND_MARGIN
+      near.length = 0
+      for (const body of seen) {
+        const { skeleton, frame } = body
+        // over the floor: a small body right there asks for no step, however far down it is
+        const short = Math.hypot(frame.x - origin[0]!, frame.z - origin[2]!) - skeleton.measures.sections.torso.chest.front
+        if (short <= arm - step - REACH_SPARE && offFront(body, origin, yaw) <= most) near.push(body)
+      }
+      who = pick(near, line, true) ?? who
     }
-    const who = near ?? found ?? within(seen, arm - REACH_SPARE + extra)
+    who ??= pick(seen, { ...line, max: arm - REACH_SPARE + extra }, true)
     if (!who) return null
     const { region, direct, point } = pick([who.body], { eye, look, origin, yaw, opening: EVERY_SIDE, max: Infinity, regions: AIMED })!
     return { body: bodies[seen.indexOf(who.body)]!, region, direct, point }
