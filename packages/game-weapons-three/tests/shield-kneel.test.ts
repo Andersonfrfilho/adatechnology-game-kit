@@ -2,7 +2,7 @@ import { createMannequinGunner } from '@adatechnology/game-characters-three/test
 import type { GunnerGun, GunnerShields } from '@adatechnology/game-characters-three/testing'
 import { SHIELDS, forArm } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createBodyShields } from '../src'
 import { createBodyGuns } from '../src/fx/body-guns'
@@ -13,6 +13,9 @@ const FRAME = 1 / 60
 const LEG = 0.055
 /** How much further from its bar the hand may be than standing, metres. */
 const OFF_BAR = 0.012
+
+// each test makes a whole body with its gun and walks it through seconds of frames: 13 s here, up to 31 s on the CI
+vi.setConfig({ testTimeout: 120_000 })
 
 describe('kneeling behind a shield', () => {
   it.each([

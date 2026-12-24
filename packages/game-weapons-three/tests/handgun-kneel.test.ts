@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { createMannequinGunner } from '@adatechnology/game-characters-three/testing'
 import type { GunnerGun } from '@adatechnology/game-characters-three/testing'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
 
@@ -52,6 +52,9 @@ const rig = (weapon: string, side: 'R' | 'L', sex: 'male' | 'female', second = '
   return { gunner, view, at, step, hands }
 }
 const LEGS = ['pelvis', 'kneeR', 'kneeL', 'ankleR', 'ankleL'] as const
+
+// each test makes a whole body with its gun and walks it through seconds of frames: 13 s here, up to 31 s on the CI
+vi.setConfig({ testTimeout: 120_000 })
 
 describe('crouched with a pistol', () => {
   it.each([
