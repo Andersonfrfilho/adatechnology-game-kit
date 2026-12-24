@@ -294,7 +294,13 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           return gap
         },
         free(pose, stand, at) {
-          if (laid && !landed && !touched) kick.stayOut(pose, stand, skin, at)
+          if (landed || touched) return
+          if (!laid) {
+            // the step that comes before the kick: the leg goes over the body with the feet, no posture laid yet
+            readBody()
+            skin.read(seen)
+          }
+          kick.stayOut(pose, stand, skin, at)
         },
         clear(pose, stand, at, over = null, aside = null) {
           if (!landed) return false
