@@ -6,6 +6,8 @@ import type { AvatarViewMode } from '../player/head-hiding'
 import { FIGHT_MOVES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import { createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
 import { createDownView } from './mannequin-down-view'
+import { createViewGuard } from './mannequin-view-guard'
+import type { ViewGuardBlow } from './mannequin-view-guard'
 import { createHeadElevation } from './mannequin-head-elevation'
 import type { Fight } from './mannequin-fight'
 import type { ProneView } from './mannequin-prone'
@@ -645,6 +647,17 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const guardArms = { L: armSlotsOf('L'), R: armSlotsOf('R') } as const
   const elbowBends = { L: pure.poseSlot(skeleton, 'elbowL', 'flexion'), R: pure.poseSlot(skeleton, 'elbowR', 'flexion') } as const
   let stoopGuard = 0
+  /** The first person's arms held wide of its view, and the punch playing as it reads it (one object, filled every frame). */
+  const viewGuard = createViewGuard(options.THREE, skeleton)
+  const viewBlow: { hand: 'L' | 'R' | 'both'; contactIn: number } = { hand: 'L', contactIn: 0 }
+  const viewBlowOf = (): ViewGuardBlow | null => {
+    const timeline = fight.timeline
+    const fist = timeline ? fight.fistOf(fight.strike ?? '') : null
+    if (!timeline || !fist) return null
+    viewBlow.hand = fist.other ? 'both' : fist.hand
+    viewBlow.contactIn = timeline.times.contact - timeline.times.start - timeline.time
+    return viewBlow
+  }
   /** How much of the fist drawn back under the eye shows: the first person's view, followed. */
   let underSeen = 0
   const aimPoint = new Float64Array(3)
@@ -1158,6 +1171,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (isDown !== wasDown) downView.set(isDown, view.mode, view.camera)
       if (laid) {
         clearance.reset()
+        viewGuard.reset()
         stoop?.drop()
         stride.drop()
         fight.step(dt, false)
@@ -1385,6 +1399,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const ground = playing.id === PRONE_CLIP && playing.compiled ? pure.ground.groundOf(skeleton).volume : null
       const stand = ground ? false : air?.committed ? true : side ? pure.standOf(side.sequence) : playing.compiled ? pure.standOf(playing.compiled.sequence) : true
       aimArm(stand, dt)
+      if (view.mode === 'first' && view.camera && choice.id !== 'prone') viewGuard.lay(pose, view.camera, root.rotation.y, fight.weight, viewBlowOf(), dt)
+      else viewGuard.reset()
       const fights = around && (fight.weight > 0 || clearance.holding) && choice.id !== 'prone' ? around : null
       if (fights) {
         const root = mannequin.root
