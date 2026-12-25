@@ -239,6 +239,9 @@ const shoveProp = (): readonly Spec[] => [
     },
     free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'shoulderL.flexion', 'shoulderL.abduction', 'elbowL.flexion', 'wristL.flexion', 'root.x', 'root.z'],
     touch: [['buttockL', 'thighL'], ['handL', 'fingersL']],
+    // the search starts with the knee where the bodies land (61 to 79 degrees): from the 85 declared, some bodies (a strong man, a light short one) folded it further instead, the hip ran into
+    // the end of its flexion (120) and the body stood on that foot, the hip and the hand 5 cm off the floor. Any start from 45 to 70 lands them all
+    start: { 'knee.flexion': 60 },
   },
   // the hand out of reach of the floor (a tall, short-armed body): the same fall on the hip, the arm out
   {
