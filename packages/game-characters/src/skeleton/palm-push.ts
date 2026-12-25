@@ -37,7 +37,7 @@ export type PalmPushConfig = {
   /** What is left between the palm and the skin, metres. */
   readonly skin: number
 }
-export const PALM_PUSH_DEFAULTS: PalmPushConfig = { planSteps: 24, frameSteps: 2, flat: 0.2, upright: 0.06, skin: 0.002 }
+export const PALM_PUSH_DEFAULTS: PalmPushConfig = { planSteps: 24, frameSteps: 6, flat: 0.2, upright: 0.06, skin: 0.002 }
 
 export type PalmPush = {
   /** A shove starts: `contactPose` is its clip's whole pose at the contact (copied). */

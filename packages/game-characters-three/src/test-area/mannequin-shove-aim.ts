@@ -9,7 +9,7 @@ type Standing = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSk
 type Frame = { x: number; y: number; z: number; yaw: number }
 
 /** The palms this near the place asked as it is looked for get there: the last centimetres are closed on the way (metres). */
-const REACHED = 0.025
+const REACHED = 0.03
 const EVERY_SIDE = 180
 
 export type ShoveThrow<B extends Standing> = {

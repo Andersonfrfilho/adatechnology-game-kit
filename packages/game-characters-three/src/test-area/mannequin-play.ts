@@ -580,6 +580,8 @@ const SHOVE_SLIDE = 0.06
 const SHOVE_FOLDED = 0.55
 /** The palms go to a region of a body lying that the plan of the stoop leaves them this near (metres): the arm with its hand bent back ends a centimetre or two off by itself, and all of it has to stay under `FIST_TOLERANCE`. */
 const PALM_PLANNED = 0.01
+/** CHOSEN: an open hand on a body lying rests this much higher than a fist (metres): its fingers lie along the skin, which is drawn up to 3 cm over the shell where the trunk is not round. */
+const PALM_OVER = 0.01
 /** CHOSEN: how much of its recoil (seconds of it) a body struck as it gets up shows in the frame of the contact, and with a leg struck, which moves little of the body. */
 const RECOIL_SHOWN = 1 / 240
 const RECOIL_SHOWN_LEG = 1 / 80
@@ -4310,6 +4312,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         }
         fistShoulderOf(me, fist, at, undefended ? lock.front : me.root.rotation.y)
         punches.follow(lock, at, skin, out, hand, metPosed(lock))
+        if (id === SHOVE_STRIKE && lock.lying) out[1] = out[1]! + PALM_OVER
         return true
       }
       const defence = undefended ? null : (reactions.get(other)?.defence ?? (guardCovers(other, id) ? 'block' : null))

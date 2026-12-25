@@ -256,6 +256,8 @@ export type AimedStrike = { readonly id: string; readonly hand: 'L' | 'R'; reado
 
 /** A body out of the way of who falls by it goes this fast at the most (metres a second), and is back in its place in about this long (seconds). */
 const PUSHED_SPEED = 5
+/** CHOSEN: the palms that landed give way to the clearance again within this long (seconds): the body they pushed moves on its own from there. */
+const SHOVE_LEAVES = 0.05
 /** The blow over, the legs give room to who comes down on them this fast at the most (metres a second): a step aside, not a snap. */
 const ROOM_SPEED = 3
 const PUSHED_BACK = 0.12
@@ -1128,7 +1130,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (!aim.kick) {
         arms.settle(pose, fight.weight, dt)
         shovePose.set(pose)
-        shoveWeight = weight
+        // on their way out the arms still keep out of the body, and they do again as it leaves them
+        const past = timeline.time - (times.contact - times.start)
+        shoveWeight = past > 0 ? weight * Math.max(0, 1 - past / SHOVE_LEAVES) : weight ** 2
       }
       return
     }
