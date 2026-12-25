@@ -1947,6 +1947,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** Draws a body down: its ground clip placed on the floor (`placeGroundFrame`); the first instants blend from the pose it had, standing. */
   const poseDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>, dt: number): void => {
     const at = sampleDown(other.skeleton, down, other.shown, down.phase === 'fall' ? down.from : null)
+    npc.hop.blend(other.shown)
     const { volume } = pure.ground.groundOf(other.skeleton)
     const lay = (): void => {
       pure.poseSkeleton(other.skeleton, other.shown, other.posed, false)
@@ -1966,7 +1967,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       lay()
       if (kicked) pure.ground.shiftBody(volume, other.posed, x - position[pelvis]!, z - position[pelvis + 2]!)
     }
-    npc.hop.settle(other.posed)
+    npc.hop.settle(other.posed, other.shown)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
     other.mannequin.apply(other.posed, inhaleAt(clock + other.breath), 0, 0, dt)
@@ -2975,9 +2976,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     stun: vitals.state.stun,
     knockedOut: vitals.state.knockedOut,
   })
-  /** The body goes to something else that places it (a bout, a staged action): a hop it was in is over, or it would take the body back to it later. */
+  /** The body goes to something else that places it (a bout, a staged action): a hop it was in is over (or it would take the body back to it later) and hands it over from where it is. */
   const endHop = (npc: Npc): void => {
-    npc.hop.cancel()
+    npc.hop.drop()
     npc.close = pure.CLOSE_STATE_START
   }
   const cardOf = (name: string, vitals: FightVitals, note: string): VitalsCard => ({ name, health: vitals.state.health / vitals.maxHealth, stamina: vitals.state.stamina / vitals.maxStamina, stun: vitals.state.stun / vitals.rules.knockoutStun, note })
@@ -3010,7 +3011,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       reactions.delete(other)
       if (other.npc) endHop(other.npc)
     }
-    made.start([fighters[0]!, fighters[1]!].map((other) => ({ body: other.body, skeleton: other.skeleton, mannequin: other.mannequin, place: other.place, rest: other.rest, settle: (pose: Float64Array, dt: number) => void other.npc?.headRoom.lay(pose, other.place, null, false, dt) })) as [BoutBody, BoutBody], centre)
+    made.start([fighters[0]!, fighters[1]!].map((other) => ({ body: other.body, skeleton: other.skeleton, mannequin: other.mannequin, place: other.place, rest: other.rest, settle: (pose: Float64Array, dt: number) => void other.npc?.headRoom.lay(pose, other.place, null, false, dt), hop: other.npc?.hop })) as [BoutBody, BoutBody], centre)
     bout = made
     boutBodies = fighters
   }
@@ -4446,6 +4447,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const player = playerPlace()
     if (Math.hypot(player.x - now.start.x, player.z - now.start.z) > CANCEL_DISTANCE) cancelTimeline(now.timeline, clock, duration)
     now.at = playPhaseOf(now.timeline, clock, duration)
+    // a hop its beginning cut short hands the body over on the action's clock (its place is the action's)
+    now.other.npc?.hop.drift(dt)
     if (now.at.phase === 'approach') {
       if (stepOther(now.other, now.target, dt)) now.timeline.arrivedAt = clock
       return

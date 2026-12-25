@@ -29,7 +29,9 @@ import type { OffFrame } from './off-frame'
 /** A body the bout takes over: its grid entry, skeleton, mannequin, where it stands and its rest pose. */
 export type BoutBody = { readonly body: MannequinBody; readonly skeleton: pure.Skeleton; readonly mannequin: Mannequin; readonly place: FloorPlace; readonly rest: Float64Array
   /** Lays over a standing pose what the body still carries from before the bout (its hips coming home from a fold). */
-  readonly settle?: (pose: Float64Array, dt: number) => void }
+  readonly settle?: (pose: Float64Array, dt: number) => void
+  /** The body's own hop back (`createFighterHop`): one cut short by the bout is handed over by it, and the other way round. Left out, the bout makes one. */
+  readonly hop?: FighterHop }
 
 export type MannequinBoutOptions = {
   readonly animationOf: (skeleton: pure.Skeleton, id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
@@ -258,7 +260,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       walkTime: 0,
       guard: 0,
       low: 0,
-      hop: createFighterHop(skeleton, legSlotsOf(skeleton)),
+      hop: who.hop ?? createFighterHop(skeleton, legSlotsOf(skeleton)),
       attack: null,
       hurt: null,
       down: null,
@@ -451,12 +453,13 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     const animation = down.phase === 'rise' ? down.up : down.down
     // the SDK's motion: the joints in sequence, the descent accelerating, the rebound at the impact, the limp arms falling from the guard; getting up, the hip first and the head last
     const t = down.phase === 'rise' ? down.rise.sample(down.t, corner.shown) : down.motion.sample(falling ? down.t : down.motion.duration + down.t, corner.shown, falling ? down.from : null)
+    corner.hop.blend(corner.shown)
     if (falling && down.t < 0.08) pure.poseSkeleton(skeleton, corner.shown, corner.posed)
     else {
       pure.poseSkeleton(skeleton, corner.shown, corner.posed, false)
       pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, animation, t, corner.posed)
     }
-    corner.hop.settle(corner.posed)
+    corner.hop.settle(corner.posed, corner.shown)
     const mannequin = corner.who.mannequin
     mannequin.root.position.set(place.x, 0, place.z)
     mannequin.root.rotation.y = place.yaw
@@ -545,7 +548,10 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     for (const corner of corners!) {
       corner.shown.set(corner.who.rest)
       corner.who.settle?.(corner.shown, dt)
+      corner.hop.drift(dt)
+      corner.hop.blend(corner.shown)
       pure.poseSkeleton(corner.who.skeleton, corner.shown, corner.posed)
+      corner.hop.settle(corner.posed)
       corner.who.mannequin.root.position.set(corner.who.place.x, 0, corner.who.place.z)
       corner.who.mannequin.root.rotation.y = corner.who.place.yaw
       corner.who.mannequin.apply(corner.posed, inhaleAt(clock + corner.breath))

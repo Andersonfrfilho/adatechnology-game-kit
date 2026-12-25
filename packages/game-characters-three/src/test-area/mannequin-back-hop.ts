@@ -7,8 +7,8 @@ import type { FloorPlace } from './mannequin-play-logic'
  * out to its range and goes on fighting. The choice and the pose are the SDK's (`closeActionOf`, `createBackHop`); this measures the floor free behind the body and lays the hop on the pose the
  * body had. No grab yet (no clip for it): `canGrab` is false.
  *
- * A hop cut short by a fall or a stumble (`drop`) does not put the body on the floor in one frame: it comes down from the height it was drawn at, by gravity, its legs go to what the body does next
- * and it keeps a little of its way back, all over `DROP_SECONDS`.
+ * A hop cut short by anything else (`drop`: a fall, a stumble, a bout, a staged action) does not put the body on the floor in one frame: it comes down from the height it was drawn at, by gravity,
+ * it keeps a little of its way back over `DROP_SECONDS`, and its bent legs go to what the body does next no faster than the hop itself gets back up from its landing (`LEGS_SECONDS`).
  */
 
 /** Two places this near are a body in the way (the play mode's own separation). */
@@ -16,8 +16,10 @@ const BODY_WAY = 0.5
 /** The floor behind is looked at from this far down to nothing, in these steps (metres): the longest hop and what is left free behind it. */
 const ROOM_FAR = pure.CLOSE_QUARTERS.longest + pure.CLOSE_QUARTERS.behind
 const ROOM_STEP = 0.1
-/** How long a dropped hop takes to hand its legs and its way back over, seconds (the height left is at most a few centimetres: free fall takes less). */
+/** How long a dropped hop still makes its way back, seconds (the height left is at most a few centimetres: free fall takes less). */
 const DROP_SECONDS = 0.14
+/** How long its legs take to what the body does next, seconds: the hop's own way up from the lowest of its landing. */
+const LEGS_SECONDS = pure.BACK_HOP.recover
 /** The half span the speeds of the hop are read over, seconds. */
 const SPEED_SPAN = 0.001
 
@@ -72,14 +74,17 @@ export type FighterHop = {
   lay(pose: Float64Array): void
   /** The pose the body was drawn in this frame: what a `drop` starts from. */
   keep(shown: Float64Array): void
-  /** Something else takes the body in the middle of the hop (a fall, a stumble): the hop ends and hands over from the last kept pose. Nothing when not `active`. */
+  /** Something else takes the body in the middle of the hop (a fall, a stumble, a bout, a staged action): the hop ends and hands over from the last kept pose. Nothing when not `active`. */
   drop(): void
   /** `dt` seconds on since a `drop`: the way over the floor the body still makes this frame (world, metres), else null. */
   drift(dt: number): { readonly x: number; readonly z: number } | null
-  /** Takes a dropped body's legs and root over the floor from where the hop had them to the pose it is to stand in. Not for a body down: its fall blends from the pose it had. */
+  /** Takes a dropped body's legs and root over the floor from where the hop had them to the pose it is to be in: the one it stands in, or its fall's (whose clip begins on straight legs). */
   blend(pose: Float64Array): void
-  /** Raises a dropped body, drawn on the floor (standing or falling), by the height it still has to come down. */
-  settle(posed: pure.PosedSkeleton): void
+  /**
+   * Raises a dropped body, drawn on the floor (standing or falling), by the height it still has to come down. `fallen`: the pose of a falling body its clip placed on the floor by the feet; with the
+   * legs still the hop's that place is not the one it had, so it goes over to it as the legs do.
+   */
+  settle(posed: pure.PosedSkeleton, fallen?: Float64Array): void
   /** The hop is over with nothing handed on (the body is drawn by something else from here). */
   cancel(): void
 }
@@ -91,7 +96,7 @@ export const createFighterHop = (skeleton: pure.Skeleton, legs: Uint8Array): Fig
   const now = pure.createPose(skeleton)
   const last = pure.createPose(skeleton)
   const posed = pure.createPosedSkeleton(skeleton)
-  const pelvisUp = skeleton.index.get('pelvis')! * 3 + 1
+  const pelvis = skeleton.index.get('pelvis')! * 3
   let lastT = 0
   let dropped: Drop | null = null
   let hop: pure.BackHop | null = null
@@ -101,9 +106,14 @@ export const createFighterHop = (skeleton: pure.Skeleton, legs: Uint8Array): Fig
   const active = (): boolean => hop !== null && t < hop.plan.times.end
   const pelvisAt = (stand: boolean): number => {
     pure.poseSkeleton(skeleton, last, posed, stand)
-    return posed.position[pelvisUp]!
+    return posed.position[pelvis + 1]!
   }
   const heightOf = (drop: Drop): number => Math.max(0, drop.height + drop.fall * drop.t - (pure.GRAVITY * drop.t * drop.t) / 2)
+  /** How much of the hop's legs a dropped body still has: all of them at first, none after `LEGS_SECONDS`. */
+  const leftOf = (drop: Drop): number => {
+    const u = Math.min(1, drop.t / LEGS_SECONDS)
+    return 1 - u * u * (3 - 2 * u)
+  }
   /** The way made since the drop: its speed back fades evenly to nothing. */
   const travelledOf = (drop: Drop): number => {
     const u = Math.min(drop.t, DROP_SECONDS)
@@ -156,21 +166,23 @@ export const createFighterHop = (skeleton: pure.Skeleton, legs: Uint8Array): Fig
       const before = travelledOf(dropped)
       dropped.t += dt
       const way = travelledOf(dropped) - before
-      if (dropped.t >= DROP_SECONDS && heightOf(dropped) === 0) dropped = null
+      if (dropped.t >= LEGS_SECONDS && heightOf(dropped) === 0) dropped = null
       return { x: -Math.sin(start.yaw) * way, z: -Math.cos(start.yaw) * way }
     },
     blend(pose) {
       if (!dropped) return
-      const u = Math.min(1, dropped.t / DROP_SECONDS)
-      const w = 1 - u * u * (3 - 2 * u)
+      const w = leftOf(dropped)
       for (let k = 0; k < pose.length; k++) if (legs[k]) pose[k] = pose[k]! + (last[k]! - pose[k]!) * w
     },
-    settle(out) {
-      const height = dropped ? heightOf(dropped) : 0
-      if (height === 0) return
-      for (let k = 1; k < out.position.length; k += 3) {
-        out.position[k] = out.position[k]! + height
-        out.end[k] = out.end[k]! + height
+    settle(out, fallen) {
+      if (!dropped) return
+      const w = fallen ? leftOf(dropped) : 0
+      const over = (axis: 0 | 2): number => (fallen ? (skeleton.reference[pelvis + axis]! + fallen[axis]! - out.position[pelvis + axis]!) * w : 0)
+      const way = [over(0), heightOf(dropped), over(2)] as const
+      if (way.every((metres) => metres === 0)) return
+      for (let k = 0; k < out.position.length; k++) {
+        out.position[k] = out.position[k]! + way[k % 3]!
+        out.end[k] = out.end[k]! + way[k % 3]!
       }
     },
     cancel() {

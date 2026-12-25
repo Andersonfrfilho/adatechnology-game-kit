@@ -325,19 +325,77 @@ describe('the hop back out of a clinch', { timeout: 170_000 }, () => {
     expect(cut.way).toBeLessThan(0.06)
   })
 
-  it('a bout begun and stopped in the middle of a hop leaves the body where the bout had it', async () => {
-    const opened = await hopTo(12)
+  /** From the frame the hop is cut in on, the most a knee turns (degrees) and the hips go up (metres) in one of `frames` frames; `bent`: the knee as it was cut. */
+  const kneesOf = (opened: Opened, frames: number, cutBy: () => boolean): { bent: number; turn: number; rise: number } => {
+    const read = (): { knees: number[]; hips: number } => {
+      const [pelvis, ...legs] = opened.shownJoints(ID, ['pelvis', 'hipL', 'kneeL', 'ankleL', 'hipR', 'kneeR', 'ankleR'])
+      const bendOf = (k: number): number => (legs[k]!.clone().sub(legs[k + 1]!).angleTo(legs[k + 1]!.clone().sub(legs[k + 2]!)) * 180) / Math.PI
+      return { knees: [bendOf(0), bendOf(3)], hips: pelvis!.y }
+    }
+    let previous = read()
+    for (let i = 0; i < 60 && !cutBy(); i++) {
+      previous = read()
+      opened.frames(1)
+    }
+    expect(cutBy()).toBe(true)
+    const bent = Math.max(...previous.knees)
+    let turn = 0, rise = 0
+    for (let i = 0; i < frames; i++) {
+      const now = read()
+      now.knees.forEach((knee, k) => (turn = Math.max(turn, Math.abs(knee - previous.knees[k]!))))
+      rise = Math.max(rise, now.hips - previous.hips)
+      previous = now
+      opened.frames(1)
+    }
+    return { bent, turn, rise }
+  }
+
+  it('a shove that fells the body in the hop does not stand it up at once: its bent knees go to the fall no faster than the hop straightens them', async () => {
+    for (const frame of [1, 12]) {
+      const opened = await open()
+      // with the fall's clips there: without them the same shove only makes it stumble
+      const { skeleton } = opened.play.npcOf(ID)!
+      const clips = pure.fallClipIdsOf('shove', 'back')
+      for (const animation of pure.ground.groundAnimationsOf(skeleton)) if (clips.includes(animation.id)) expect(animation.keys.length).toBeGreaterThan(1)
+      expect(pure.fallReady(skeleton, 'shove', 'back')).toBe(true)
+      opened.guardAt(0.5)
+      expect(untilHop(opened, 300)).toBe(true)
+      opened.frames(frame - 1)
+      expect(opened.play.shove()).toBe(true)
+      const knees = kneesOf(opened, 16, () => opened.play.layersOf(ID)!.down !== null)
+      console.log(`back hop: felled by a shove thrown at frame ${frame} of the hop: knees ${knees.bent.toFixed(0)} deg bent, then ${knees.turn.toFixed(1)} deg a frame at most, hips up ${cm(knees.rise)} cm a frame at most`)
+      expect(knees.bent).toBeGreaterThan(50)
+      expect(knees.turn).toBeLessThan(8)
+      expect(knees.rise).toBeLessThan(0.02)
+    }
+  })
+
+  it('a bout begun in the middle of a hop takes the body down from where it is', async () => {
+    const opened = await hopTo(28)
     expect(opened.play.toggleBout()).toBe(true)
-    for (let i = 0; i < 60; i++) {
+    const cut = cutOf(opened, 10)
+    said('a bout begun in the air', cut)
+    expect(cut.up).toBeGreaterThan(0.01)
+    expect(cut.drop).toBeLessThan(0.025)
+    expect(cut.way).toBeLessThan(0.04)
+  })
+
+  it('a bout begun in the middle of a hop and stopped leaves the body where the bout had it: the hop does not take it back', async () => {
+    const opened = await hopTo(12)
+    const before = { x: opened.bodyOf().x, z: opened.bodyOf().z }
+    expect(opened.play.toggleBout()).toBe(true)
+    // on until the bout has walked the body well away from where it hopped
+    const walked = (): number => Math.hypot(opened.bodyOf().x - before.x, opened.bodyOf().z - before.z)
+    for (let i = 0; i < 1800 && walked() < 0.8; i++) {
       opened.frames(1)
       if (i % 10 === 0) await new Promise((resolve) => setTimeout(resolve, 0))
     }
-    expect(opened.play.bout).not.toBeNull()
+    expect(walked()).toBeGreaterThanOrEqual(0.8)
     expect(opened.play.toggleBout()).toBe(true)
     const from = { x: opened.bodyOf().x, z: opened.bodyOf().z }
     opened.frames(3)
     const moved = Math.hypot(opened.bodyOf().x - from.x, opened.bodyOf().z - from.z)
-    console.log(`back hop: after the bout stopped the body moved ${moved.toFixed(2)} m`)
+    console.log(`back hop: the bout took the body ${walked().toFixed(2)} m away; after it stopped the body moved ${moved.toFixed(2)} m`)
     expect(moved).toBeLessThan(0.1)
     expect(opened.hopping()).toBe(false)
   })
@@ -348,6 +406,9 @@ describe('the hop back out of a clinch', { timeout: 170_000 }, () => {
     // its staging is solved off the frame: waited for with the room still, so it begins with the body still in the air
     for (let i = 0; i < 3000 && opened.play.action === null; i++) await new Promise((resolve) => setTimeout(resolve, 5))
     expect(opened.play.action).not.toBeNull()
+    const cut = cutOf(opened, 10)
+    said('a staged action begun in the hop', cut)
+    expect(cut.way).toBeLessThan(0.1)
     let previous = { x: opened.bodyOf().x, z: opened.bodyOf().z }
     let jump = 0
     for (let i = 0; i < 1500 && !(i > 30 && opened.play.action === null); i++) {
