@@ -3672,7 +3672,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     return { from: [x, z], middle: [middle.x, middle.z], apart: Math.max(PLAYER_RADIUS + BODY_RADIUS, SEPARATION) }
   }
   /** Whether punch `id` of `fist` gets to the region of `lock` (its body as `posed`, the point at `at` from where the player stands) with the player at `spot`. */
-  const reachesFrom = (me: MannequinAvatar, id: string, fist: NonNullable<ReturnType<Fight['fistOf']>>, lock: PunchLock<Other>, at: ArrayLike<number>, [sx, sz]: readonly [number, number], posed = lock.body.posed): boolean => {
+  const reachesFrom = (me: MannequinAvatar, id: string, fist: NonNullable<ReturnType<Fight['fistOf']>>, lock: PunchLock<Other>, at: ArrayLike<number>, [sx, sz]: readonly [number, number], posed = lock.body.posed, spare = lock.meets === undefined ? 0 : STOOP_SPARE * 2): boolean => {
     const { x, z } = playerPlace()
     // the side of the region the fist meets from there
     fistShoulderOf(me, fist, FROM_THERE, Math.atan2(at[0]! - sx, at[2]! - sz))
@@ -3682,7 +3682,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     punches.follow(lock, FROM_THERE, pure.interaction.strikeSkinOf(me.skeleton), FROM_THERE, undefined, posed)
     FROM_THERE[0] = FROM_THERE[0]! - (sx - x)
     FROM_THERE[2] = FROM_THERE[2]! - (sz - z)
-    return me.stoopShortOf(id, FROM_THERE, Math.atan2(FROM_THERE[0]! - x, FROM_THERE[2]! - z), 0, lock.meets === undefined ? 0 : STOOP_SPARE * 2) === 0
+    return me.stoopShortOf(id, FROM_THERE, Math.atan2(FROM_THERE[0]! - x, FROM_THERE[2]! - z), 0, spare) === 0
   }
   const FROM_THERE = new Float64Array(3)
   /** The place round the body on the floor of `lock` from where punch `id` of `fist` gets to its region, `short` metres of `at` (world) from where the player stands (`groundStandOf`); null with none within a blow's step. */
@@ -3694,8 +3694,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       ...round,
       max: strideMax(),
       free: (spot, before) => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, round.from) && roomLets(before, spot),
-      // the body is planned only where it is as much nearer as the fist lacks
-      reaches: (spot) => flat - Math.hypot(at[0]! - spot[0], at[2]! - spot[1]) >= short && reachesFrom(me, id, fist, lock, at, spot),
+      // the body is planned only where it is as much nearer as the fist lacks; to a leg, at the end of the step, the fist lands up to 2.3 cm short of the plan: with that much of its reach left, or the next region takes it
+      reaches: (spot) => flat - Math.hypot(at[0]! - spot[0], at[2]! - spot[1]) >= short && reachesFrom(me, id, fist, lock, at, spot, undefined, lock.answer === 'leg' ? FIST_TOLERANCE : 0),
     })
   }
   /** How far the player may step toward `at` (world) before a body (`blockedBy`) or the room is in its way, up to the longest step of a blow, metres. */
