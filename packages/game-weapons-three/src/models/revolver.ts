@@ -189,7 +189,7 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
   const rearSight = place([trace.rearSight, 0])[0]
   const strap = place([window.rear + 40, trace.strap])[1]
   box(group, 0.0416, 0.0016, 0.007, M.dark, rearSight + 0.0292, strap + 0.0004, 0)
-  parts.sights = buildIronSights(kit, { front: { parent: group, support: group, x: muzzle - 0.009 }, rear: { parent: group, support: group, x: rearSight + 0.004 }, look: 'ramp' })
+  parts.sights = buildIronSights(kit, { front: { parent: group, support: group, x: muzzle - 0.009 }, rear: { parent: group, support: group, x: rearSight + 0.004 }, look: 'ramp', gun: `${key}:${rearSight},${muzzle}` })
   // the ramp the front post stands at the end of
   const post = new THREE.Box3().setFromObject(parts.sights[0]!)
   const foot = BORE + rib - 0.0006, top = post.max.y - 0.0014
