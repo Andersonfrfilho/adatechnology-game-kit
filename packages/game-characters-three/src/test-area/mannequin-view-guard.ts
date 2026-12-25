@@ -5,6 +5,8 @@ import type { THREE_NS, Three } from '../three'
 /**
  * The guard in the first person (owner, 2026-12-25): the arms that strike nothing are held wide, at the lower and side corners of the view, so the forearms and hands do not stand between the eye and who
  * is hit, looking level or down. Each arm is solved each frame against the view (`createReachSolver`): the hands go with the look. The third person and a striking arm on its way are not touched.
+ *
+ * It is only the view's: a held guard is read by the rules where the guard really is (`ruled`), and the arms come back to it as a blow it stops comes (`brace`).
  */
 
 /**
@@ -27,6 +29,8 @@ export const VIEW_GUARD = {
 export const VIEW_GUARD_STRIKE = { hold: 0.1, back: 0.25 } as const
 /** Seconds an arm takes, about, to go to the wide guard and back. */
 const FOLLOW = 0.12
+/** How long before the contact of a blow the held guard stops the arms are back in it, seconds. */
+const BRACED = 0.03
 const ITERATIONS = 10
 /**
  * Where a solve with no answer of its own yet starts, degrees, by the arm's slots (shoulder flexion, abduction, internal rotation, elbow flexion): the upper arm by the flank, the forearm turned out. From the
@@ -44,6 +48,12 @@ export type ViewGuardBlow = { readonly hand: 'L' | 'R' | 'both'; readonly contac
 export type ViewGuard = {
   /** Lays the arms of `pose` wide of the view of `camera`, `weight` of the way (0: lets them go at once), `blow` the punch or shove playing (null: none, or a kick), `bodyYaw` the yaw of the body's root. */
   lay(pose: Float64Array, camera: THREE_NS.Object3D, bodyYaw: number, weight: number, blow: ViewGuardBlow | null, dt: number): void
+  /** A blow the held guard stops reaches it in `contactIn` seconds (negative: it just did): told every frame, taken by the next `lay`. */
+  brace(contactIn: number): void
+  /** The body with its guard not laid wide (`hold`, before the last `lay`), or null with no guard held there. */
+  readonly ruled: pure.PosedSkeleton | null
+  /** Keeps `pose` as the guard the rules read, before `lay` changes it (`stand` as `poseSkeleton` takes it). */
+  hold(pose: Float64Array, stand: Parameters<typeof pure.poseSkeleton>[3]): void
   reset(): void
 }
 
@@ -78,8 +88,17 @@ export const createViewGuard = (THREE: Three, skeleton: pure.Skeleton): ViewGuar
     targets[o + 2] = frame[2]! - x * sy - y * cy * sp + z * cy * cp
   }
   const scale = skeleton.measures.stature / pure.LOW_GUARD_STATURE
+  const guarded = pure.createPosedSkeleton(skeleton)
+  let ruled: pure.PosedSkeleton | null = null
+  let holding = false
+  /** The soonest blow braced for since the last `lay` (Infinity: none). */
+  let coming = Infinity
+  const braced: { hand: 'both'; contactIn: number } = { hand: 'both', contactIn: 0 }
 
   const reset = (): void => {
+    holding = false
+    ruled = null
+    coming = Infinity
     for (const side of SIDES) {
       arms[side].weight = 0
       arms[side].since = Infinity
@@ -89,8 +108,24 @@ export const createViewGuard = (THREE: Three, skeleton: pure.Skeleton): ViewGuar
 
   return {
     reset,
-    lay(pose, camera, bodyYaw, weight, blow, dt) {
+    brace(contactIn) {
+      coming = Math.min(coming, contactIn)
+    },
+    get ruled() {
+      return ruled
+    },
+    hold(pose, stand) {
+      pure.poseSkeleton(skeleton, pose, guarded, stand)
+      ruled = guarded
+      holding = true
+    },
+    lay(pose, camera, bodyYaw, weight, own, dt) {
       if (weight <= LEAST) return reset()
+      if (!holding) ruled = null
+      holding = false
+      braced.contactIn = coming - BRACED
+      const blow = own ?? (coming === Infinity ? null : braced)
+      coming = Infinity
       camera.getWorldDirection(forward)
       // the view in the body's frame (front +z, left +x)
       const yaw = Math.atan2(forward.x, forward.z) - bodyYaw

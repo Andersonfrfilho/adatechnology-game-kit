@@ -1338,7 +1338,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!me || !kind) return false
     const j = other.skeleton.index.get(`shoulder${attack.hand}`)! * 3
     toWorld(frameOf(other), other.posed.position.subarray(j, j + 3), SHOULDER)
-    landingOn(other.skeleton, other.place.yaw, attack.hand, SHOULDER, playerTarget(me), kind, block, out, attack.target === 'head' ? null : attack.target)
+    landingOn(other.skeleton, other.place.yaw, attack.hand, SHOULDER, block ? { ...playerTarget(me), posed: me.guardDrawn } : playerTarget(me), kind, block, out, attack.target === 'head' ? null : attack.target)
     return true
   }
   /**
@@ -1414,6 +1414,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     const times = timeline.times
     const toContact = times.contact - times.start - timeline.time
+    if (playerBlocks(other, attack.target)) avatar?.brace(toContact)
     if (!attack.frozen) {
       if (!ownLandingOf(other, attack, playerBlocks(other, attack.target), attack.aim)) return
       if (toContact <= AIM_COMMIT) attack.frozen = true
@@ -2522,6 +2523,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     const times = timeline.times
     const toContact = times.contact - times.start - timeline.time
+    if (playerBlocks(other, 'stomach')) avatar?.brace(toContact)
     if (!own.frozen) {
       if (!ownKickLandingOf(other, own, own.aim)) return
       if (toContact <= AIM_COMMIT) own.frozen = true
