@@ -2,8 +2,11 @@ import type { skeleton as pure } from '@adatechnology/game-characters'
 
 import type { THREE_NS, Three } from '../../three'
 import type { AnatomyAsset, AnatomyLayer, V3 } from './asset-types'
+import { createNeckBend, neckSharesOf } from './neck-base'
+import type { NeckBaseMesh } from './neck-base'
 import { placeInto, registerGroups } from './register'
 import type { GroupMap } from './register'
+import type { RestSkin } from './rest-skin'
 import { CLEARANCE, separateSheets } from './separate'
 import { shadeBone } from './shading'
 
@@ -25,7 +28,7 @@ export type AnatomyMeshInfo = { readonly joint: string; readonly layer: AnatomyL
 export type AnatomyBuilt = {
   readonly meshes: readonly THREE_NS.Mesh[]
   setVisible(visible: boolean): void
-  /** Turns the radii with the forearms' pronation (the only thing that moves apart from the joints' nodes). */
+  /** Turns the radii with the forearms' pronation and bends the base of the neck (the only things that move apart from the joints' nodes). */
   follow(posed: pure.PosedSkeleton): void
 }
 
@@ -94,7 +97,7 @@ const partBones = (placed: readonly { readonly bucket: Bucket; readonly base: nu
  * Builds the pieces of `layers` on a body: each piece of the asset placed by its group's map (register.ts) in the body's rest pose, its sided pieces mirrored to the right, and the
  * pieces of one joint and layer merged into one mesh under the joint's node (one draw call per joint and layer, not one per bone). Built once; `dispose` of the mannequin frees it.
  */
-export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: ReadonlyMap<string, THREE_NS.Object3D>, materials: Readonly<Record<AnatomyLayer, THREE_NS.Material>>, loaded: LoadedAnatomy, layers: readonly AnatomyLayer[]): AnatomyBuilt => {
+export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: ReadonlyMap<string, THREE_NS.Object3D>, materials: Readonly<Record<AnatomyLayer, THREE_NS.Material>>, loaded: LoadedAnatomy, layers: readonly AnatomyLayer[], restSkin?: RestSkin): AnatomyBuilt => {
   const { asset, data } = loaded
   const maps = registerGroups(skeleton, asset)
   const { reference, index, axis, slot } = skeleton
@@ -135,7 +138,7 @@ export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: Reado
   }
   const buckets = new Map<string, Bucket>()
   /** Every placed piece in its bucket: its first vertex there, how many it has, and its triangles over its own vertices. */
-  const placedPieces: { readonly bucket: Bucket; readonly base: number; readonly vertices: number; readonly own: readonly number[] }[] = []
+  const placedPieces: { readonly bucket: Bucket; readonly base: number; readonly vertices: number; readonly own: readonly number[]; readonly sided: boolean }[] = []
   const bucketOf = (joint: string, layer: AnatomyLayer, side: 'L' | 'R', group: string): Bucket => {
     const pivot = group === 'radius' ? pivotNodes.get(side) : undefined
     const key = `${layer}:${joint}${pivot ? ':pivot' : ''}`
@@ -179,7 +182,7 @@ export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: Reado
         else own.push(triangles[k]!, triangles[k + 2]!, triangles[k + 1]!)
       }
       for (const index of own) bucket.indices.push(base + index)
-      placedPieces.push({ bucket, base, vertices: piece.vertices, own })
+      placedPieces.push({ bucket, base, vertices: piece.vertices, own, sided: piece.sided })
       bucket.pieces.push({ id: piece.id, name: piece.name, conceptId: piece.conceptId, group: piece.group, side: piece.sided ? side : null, start, count: triangles.length })
     }
   }
@@ -192,6 +195,35 @@ export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: Reado
       bucket.colors.push(shading.colors[v]!)
     }
   }
+  const neckShares = neckSharesOf(skeleton, restSkin)
+  /** Per bucket of the thorax or the neck, each vertex's shares of the way to the other joint and to the head (neck-base.ts). */
+  const bends = new Map<Bucket, { readonly toOther: number[]; readonly toHead: number[] }>()
+  if (neckShares)
+    for (const { bucket, base, vertices, sided } of placedPieces) {
+      if (bucket.joint !== 'thoracic' && bucket.joint !== 'neck') continue
+      const bend = bends.get(bucket) ?? { toOther: [], toHead: [] }
+      const heightOf = (v: number): number => bucket.positions[(base + v) * 3 + 1]! + bucket.origin[1]
+      let toOther = 0
+      let toHead = 0
+      for (let v = 0; v < vertices; v++) {
+        const neck = neckShares.neck(heightOf(v))
+        const head = neckShares.head(heightOf(v))
+        const other = (1 - head) * (bucket.joint === 'neck' ? 1 - neck : neck)
+        bend.toOther[base + v] = other
+        bend.toHead[base + v] = head
+        toOther += other / vertices
+        toHead += head / vertices
+      }
+      // a vertebra or a disc is one stiff piece and moves by the mean of its points' shares; a rib lies between its vertebra and the sternum: its head goes with the one and its end stays
+      // with the other
+      if (!sided)
+        for (let v = 0; v < vertices; v++) {
+          bend.toOther[base + v] = toOther
+          bend.toHead[base + v] = toHead
+        }
+      bends.set(bucket, bend)
+    }
+  const neckMeshes: NeckBaseMesh[] = []
   const meshes: THREE_NS.Mesh[] = []
   for (const bucket of buckets.values()) {
     const geometry = new THREE.BufferGeometry()
@@ -205,10 +237,15 @@ export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: Reado
     mesh.userData.anatomy = { joint: bucket.joint, layer: bucket.layer, pieces: bucket.pieces } satisfies AnatomyMeshInfo
     bucket.parent.add(mesh)
     meshes.push(mesh)
+    const bend = bends.get(bucket)
+    if (bend) neckMeshes.push({ geometry, joint: bucket.joint === 'neck' ? 'neck' : 'thoracic', ...bend })
   }
+  const bendNeck = createNeckBend(THREE, skeleton, nodes, neckMeshes)
+  let shown = true
   return {
     meshes,
     setVisible(visible) {
+      shown = visible
       for (let i = 0; i < meshes.length; i++) meshes[i]!.visible = visible
     },
     follow(posed) {
@@ -216,6 +253,7 @@ export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: Reado
         const pivot = pivots[i]!
         pivot.node.quaternion.setFromAxisAngle(pivot.axis, posed.angles[pivot.slot]! * DEGREES)
       }
+      if (shown) bendNeck()
     },
   }
 }

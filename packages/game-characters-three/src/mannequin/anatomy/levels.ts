@@ -55,10 +55,10 @@ export const createAnatomyLevels = (THREE: Three, skeleton: pure.Skeleton, nodes
   const materials = () => ({ bone: material('bone'), cartilage: material('cartilage'), muscle: material('muscle'), organ: material('organ') })
   const build = (loaded: LoadedAnatomy): void => {
     if (disposed || !current) return
-    if (current.bones && !bones) bones = buildAnatomy(THREE, skeleton, nodes, materials(), loaded, LAYERS_OF.bones)
+    if (current.bones && !bones) bones = buildAnatomy(THREE, skeleton, nodes, materials(), loaded, LAYERS_OF.bones, restSkin())
     if (current.muscles && !muscles) muscles = buildMuscles(THREE, skeleton, rootOf(), material('muscle'), loaded, lowerFold(), restSkin())
     if (current.organs && !organs) {
-      organs = buildOrgans(THREE, skeleton, rootOf(), material('organ'), loaded)
+      organs = buildOrgans(THREE, skeleton, rootOf(), material('organ'), loaded, true, restSkin())
       organs.setBreath(breath)
     }
     apply()
