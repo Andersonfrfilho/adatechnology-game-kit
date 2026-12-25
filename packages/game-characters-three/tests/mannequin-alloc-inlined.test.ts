@@ -40,12 +40,14 @@ const FRAMES = 40
 /** Frames of a body before its frame is compiled: its feedback, while the functions it calls have no optimised code yet (as on a loaded runner, where their compile jobs lag). */
 const FEEDBACK_FRAMES = 200
 /**
- * Frames after it, before the measure. The optimiser runs in step with the calls here, so the counts are the same on any machine: the first body's frames are the interpreter's
- * until every function the frame does not inline has its own optimised code, and a later body's objects send some of the shared code back to the interpreter once.
- * On Node 22 the first body's frame is compiled for good at the 6187th call and the second's at the 4689th.
+ * Frames after it, before the measure. The first body's frames are the interpreter's until every function the frame does not inline has its own optimised code, and a later
+ * body's objects send some of the shared code back to the interpreter once. How many frames that takes grows with the mannequin's code (the 6187th call or more for the first
+ * body today), so the measure waits for the frame to have kept its own optimised code for `STEADY_FRAMES` (what it calls gets its own in them), and fails when it has not by `MOST_FRAMES`.
  */
-const FIRST_BODY_FRAMES = 8000
-const BODY_FRAMES = 6000
+const FIRST_BODY_FRAMES = 5000
+const BODY_FRAMES = 1500
+const STEADY_FRAMES = 4000
+const MOST_FRAMES = 30_000
 
 /** The row's frame of one body, as mannequin-alloc.test.ts and the area's `step` play it: sample, pose, apply, eyelids. */
 const playing = async (body: (typeof MANNEQUIN_ROW)[number]): Promise<{ readonly frame: () => void; readonly dispose: () => void }> => {
@@ -76,6 +78,10 @@ describe.runIf(ON_PROJECT_NODE)('mannequin apply allocates nothing per frame whe
     optimiseOnNextCall(frame)
     frame()
     for (let i = 0; i < (body === MANNEQUIN_ROW[0] ? FIRST_BODY_FRAMES : BODY_FRAMES); i++) frame()
+    for (let steady = 0, i = 0; steady < STEADY_FRAMES && i < MOST_FRAMES; i++) {
+      frame()
+      steady = statusOf(frame) & TURBOFANNED ? steady + 1 : 0
+    }
     const run = await measureFrames(frame, FRAMES)
     expect(statusOf(frame) & TURBOFANNED, 'the frame ran as optimised code of its own').not.toBe(0)
     expect(run.frames, 'frames measured (a collection cut every one)').toBeGreaterThan(FRAMES / 4)

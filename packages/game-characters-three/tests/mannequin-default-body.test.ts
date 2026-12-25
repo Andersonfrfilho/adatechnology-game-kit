@@ -325,5 +325,6 @@ describe('the first blow on each body is answered', () => {
     const after = play.prewarmed
     expect(after.asked).toBeGreaterThan(before)
     expect(after.cached).toBe(after.asked)
-  })
+    // (every staging of a second body: 55 s on a loaded machine)
+  }, 180_000)
 })
