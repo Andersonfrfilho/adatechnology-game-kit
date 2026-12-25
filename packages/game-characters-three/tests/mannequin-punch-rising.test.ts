@@ -25,6 +25,8 @@ let opened: ReturnType<typeof openPunchBench> | null = null
 it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(LOOKS) as Look[]).flatMap((look) => (['jab', 'uppercut'] as const).map((strike) => [id, strike, look] as const))).map(([id, strike, look], n) => [id, strike, look, sharesOf(n + Math.floor(n / EVERY))] as const))('%s getting up: the %s at the %s lands at every instant', async (id, strike, look, shares) => {
   const { play, room, frames, avatar, rested, bodyOf, punch, marked, fistOn } = await (opened ??= openPunchBench())
   expect(play.cast(id, 'untrained')).toBe(true)
+  // nobody about shoves the player back: down, it lies there for the rest of the file
+  play.setKickRoll(() => 0.99)
   const { skeleton } = play.npcOf(id)!
   const node = (name: string): THREE.Vector3 => room.scene.getObjectByName(`play-${id}`)!.getObjectByName(name)!.getWorldPosition(new THREE.Vector3())
   const phase = () => play.npcOf(id)!.kick.down
