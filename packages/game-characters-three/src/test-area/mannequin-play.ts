@@ -559,6 +559,8 @@ const SOLVED_STAGINGS = new Map<string, pure.interaction.StagedKeys>()
  */
 const KICK_DOUBLE = 0.25
 const KICK_TOLERANCE = 0.06
+/** CHOSEN: how much longer than a blow's own step the straight way to the place round a body lying may be, to punch it from there (0.75 m of 0.6 m): the head past the hips is punched from up to 0.75 m off, by a player 0.9 m from the chest. */
+const ROUND_STRIDE = 1.25
 const KICK_REACH_EXTRA = 0.3
 /** However near its own clip kicks (a sweep with the lead leg), a kick is thrown at a body whose middle is this far from the feet, plus the extra: the body leans to it (`createPlantedKick`), metres. */
 const KICK_REACH_LEAST = 0.75
@@ -3754,10 +3756,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       get max() {
         // nobody is stepped to on its way to the floor, but one whose place there is known (`PunchLock.meets`)
         const lock = playerStrike?.id === avatar?.fight.strike ? playerStrike?.lock : null
-        return lock?.body.npc?.down?.phase === 'fall' && lock.meets === undefined ? 0 : strideMax()
+        if (lock?.meets !== undefined) return strideMax()
+        if (lock?.body.npc?.down?.phase === 'fall') return 0
+        return lock?.stand ? strideMax() * ROUND_STRIDE : strideMax()
       },
       get clears() {
-        return playerStrike?.id === avatar?.fight.strike && playerStrike?.lock?.meets !== undefined
+        // (nor does the way round the hips end where it goes off the straight one)
+        const lock = playerStrike?.id === avatar?.fight.strike ? playerStrike?.lock : null
+        return lock?.meets !== undefined || lock?.stand !== undefined
       },
       walk: () => options.slot.view?.walkIntent ?? [0, 0],
       move: (dx, dz) => {
@@ -4317,8 +4323,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const middle = drawnPlaceOf(other)
     return { from: [x, z], middle: [middle.x, middle.z], apart: Math.max(PLAYER_RADIUS + BODY_RADIUS, SEPARATION) }
   }
-  /** Whether punch `id` of `fist` gets to the region of `lock` (its body as `posed`, the point at `at` from where the player stands) with the player at `spot`. Gone round a body lying, the shorter punches stop short of what the plan says: with less to `spare` the straight of the rear hand goes (`lowStrikeOf`). */
-  const reachesFrom = (me: MannequinAvatar, id: string, fist: NonNullable<ReturnType<Fight['fistOf']>>, lock: PunchLock<Other>, at: ArrayLike<number>, [sx, sz]: readonly [number, number], posed = lock.body.posed, spare = lock.meets === undefined && id === REAR_STRAIGHT ? 0 : STOOP_SPARE * 2): boolean => {
+  /** Whether punch `id` of `fist` gets to the region of `lock` (its body as `posed`, the point at `at` from where the player stands) with the player at `spot`. `spare`: with that much of its reach left, metres. */
+  const reachesFrom = (me: MannequinAvatar, id: string, fist: NonNullable<ReturnType<Fight['fistOf']>>, lock: PunchLock<Other>, at: ArrayLike<number>, [sx, sz]: readonly [number, number], posed = lock.body.posed, spare = STOOP_SPARE * 2): boolean => {
     const { x, z } = playerPlace()
     // the side of the region the fist meets from there
     fistShoulderOf(me, fist, FROM_THERE, Math.atan2(at[0]! - sx, at[2]! - sz))
@@ -4328,7 +4334,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     punches.follow(lock, FROM_THERE, pure.interaction.strikeSkinOf(me.skeleton), FROM_THERE, undefined, posed)
     FROM_THERE[0] = FROM_THERE[0]! - (sx - x)
     FROM_THERE[2] = FROM_THERE[2]! - (sz - z)
-    return me.stoopShortOf(id, FROM_THERE, Math.atan2(FROM_THERE[0]! - x, FROM_THERE[2]! - z), 0, spare) === 0
+    // turned from where it faces as it is thrown, which leaves the point a little to a side, and with the reach left not a place too near for the arm to fold
+    const gets = (left: number): boolean => me.stoopShortOf(id, FROM_THERE, lock.front, 0, left) === 0
+    return gets(0) && (spare === 0 || gets(spare))
   }
   const FROM_THERE = new Float64Array(3)
   /** The place round the body on the floor of `lock` from where punch `id` of `fist` gets to its region, `short` metres of `at` (world) from where the player stands (`groundStandOf`); null with none within a blow's step. */
@@ -4336,13 +4344,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const round = roundOf(lock.body)
     const [x, z] = round.from
     const flat = Math.hypot(at[0]! - x, at[2]! - z)
-    return groundStandOf({
+    const standWith = (spare: number): readonly [number, number] | null => groundStandOf({
       ...round,
-      max: strideMax(),
+      max: strideMax() * ROUND_STRIDE,
       free: (spot, before) => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, round.from) && roomLets(before, spot),
-      // the body is planned only where it is as much nearer as the fist lacks; to a leg, at the end of the step, the fist lands up to 2.3 cm short of the plan: with that much of its reach left, or the next region takes it
-      reaches: (spot) => flat - Math.hypot(at[0]! - spot[0], at[2]! - spot[1]) >= short && reachesFrom(me, id, fist, lock, at, spot, undefined, lock.answer === 'leg' ? FIST_TOLERANCE : undefined),
+      // the body is planned only where it is as much nearer as the fist lacks; at the end of the step the fist lands up to 3 cm short of the plan: with that much of its reach left, or the next region takes it
+      reaches: (spot) => flat - Math.hypot(at[0]! - spot[0], at[2]! - spot[1]) >= short && reachesFrom(me, id, fist, lock, at, spot, undefined, spare),
     })
+    if (lock.answer === 'leg') return standWith(FIST_TOLERANCE)
+    // the straight of the rear hand goes where the shorter punches do not get (`lowStrikeOf`): with all of its reach before the next region is taken
+    return id === REAR_STRAIGHT ? (standWith(FIST_TOLERANCE) ?? standWith(0)) : standWith(STOOP_SPARE)
   }
   /** How far the player may step toward `at` (world) before a body (`blockedBy`) or the room is in its way, up to the longest step of a blow, metres. */
   const stepRoomTo = (at: ArrayLike<number>): number => {
@@ -4429,10 +4440,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const low = stoopedLockOf(lock, region)
       punches.follow(low, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
       const short = me.stoopShortOf(id, AIM_WORLD, front, lock.lying ? stepRoomTo(AIM_WORLD) : undefined)
-      if (short <= (id === SHOVE_STRIKE ? PALM_PLANNED : FIST_TOLERANCE)) return low
-      // the region under the aim takes the punch: past the hips of the body lying, the player goes round them for it (not of one still falling from its feet, whose place changes under the way)
-      const stand = region === lock.marked && lock.body.npc?.down?.phase === 'lie' ? standRoundOf(me, id, fist, low, AIM_WORLD, short) : null
+      if (short === 0) return low
+      // past the hips of the body lying, or where the arm would stop just short of it, the player goes round to it (not to one still falling from its feet, whose place changes under the way)
+      const stand = lock.body.npc?.down?.phase === 'lie' ? standRoundOf(me, id, fist, low, AIM_WORLD, short) : null
       if (stand) return { ...low, stand }
+      if (short <= (id === SHOVE_STRIKE ? PALM_PLANNED : FIST_TOLERANCE)) return low
     }
     // an uppercut comes from under: to the trunk of somebody small, lower than its arm gets with no room left to step in, the body goes down too
     if (id !== UPPERCUT || lock.lying || lock.answer === 'head') return lock
@@ -4574,7 +4586,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     if (point && id === SHOVE_STRIKE && playerShove?.other?.npc?.down && !playerStrike?.lock) return Object.assign(point, { stoops: true, floor: point(AIM_WORLD) ? stepRoomTo(AIM_WORLD) : undefined })
     const lock = playerStrike?.lock ?? null
-    return point && lock ? Object.assign(point, { stoops: stoops(lock), floor: lock.lying && point(AIM_WORLD) ? roomToMeet(lock) : undefined, stand: lock.stand, moves: lock.meets !== undefined }) : point
+    return point && lock ? Object.assign(point, { stoops: stoops(lock), floor: lock.lying && point(AIM_WORLD) ? roomToMeet(lock) : undefined, stand: lock.stand, moves: lock.meets !== undefined || (lock.lying !== null && lock.region === 'head') }) : point
   }
   /**
    * How far short of the point strike `id` aims at the player's knuckles stop (metres, 0 when they reach it; no end to it with the point out of the player's front): the arm's reach from the shoulder as the

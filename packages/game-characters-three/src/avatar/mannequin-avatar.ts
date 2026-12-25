@@ -270,7 +270,7 @@ export type StrikeAim = {
   readonly floor?: number | undefined
   /** Where the player goes to strike it, over the floor (world), when the way is not straight to the point. */
   readonly stand?: readonly [number, number] | undefined
-  /** The point is on a body getting up, where it is by the contact. */
+  /** The point is on the head of a body on the floor, or on a body getting up, where it is by the contact: the step leaves some of the reach, and the arm is measured from where the fist is. */
   readonly moves?: boolean
 }
 /** What a strike is thrown at, picked at its start from its id and its hand (a kick: its leg): null throws it in the air. */
@@ -477,7 +477,7 @@ const REACH_SPARE = 0.015
 /** A stooping punch lands when its plan leaves it this near, metres (the arm's own aiming does the rest), and the way tried next when the legs do not go there at all. */
 const STOOP_NEAR = 0.01
 const STOOP_TRY = 0.07
-/** CHOSEN: what is left of the reach of a stooping punch at a body that moves until the contact, metres: the arm stops up to 4.5 cm short of what the plan of the still pose says. */
+/** CHOSEN: what is left of the reach of a stooping punch at the head of a body on the floor or at one getting up, metres: the arm stops up to 4.5 cm short of what the plan of the still pose says. */
 export const STOOP_SPARE = 0.07
 
 type Playing = { readonly id: string; readonly compiled: pure.CompiledSequence | null; time: number }
@@ -1106,7 +1106,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const yaw = mannequin.root.rotation.y - stoopOf().turned
         if (contactPose) {
           const { max } = strideSource ?? { max: 0 }
-          // (at a body that moves, with some of the reach left when there is the way for it)
+          // (at the head of a body on the floor or at one getting up, with some of the reach left when there is the way for it)
           const go = strideSource && !point.stand ? ((point.moves ? stoopStepOf(fist, contactPose, aimLocal, max, point.floor, STOOP_SPARE) : null) ?? stoopStepOf(fist, contactPose, aimLocal, max, point.floor) ?? 0) : 0
           const flat = Math.hypot(aimLocal[0]!, aimLocal[2]!)
           lack.from = flat - go
@@ -1276,7 +1276,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     }
     aimToLocal(mannequin.root.rotation.y)
     if ((aim.point.stand || aim.point.moves) && stoopedFist) {
-      // gone round to strike, or stepping to a body that moves, the feet are not where the plan of the stoop had them, nor the fist: by the contact it is measured from where it is
+      // gone round to strike, or stepping to the head of a body on the floor or to one getting up, the feet are not where the plan of the stoop had them, nor the fist: by the contact it is measured from where it is
       pure.poseSkeleton(skeleton, pose, posed, stand)
       const at = skeleton.index.get(`middleMCP${aim.hand}`)! * 3
       const { knuckle } = stoopedFist
