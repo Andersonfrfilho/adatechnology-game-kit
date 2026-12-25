@@ -1,13 +1,15 @@
 import { createMannequinGunner } from '@adatechnology/game-characters-three/testing'
 import type { GunnerGun, GunnerShields } from '@adatechnology/game-characters-three/testing'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createBodyShields } from '../src'
 import { createBodyGuns } from '../src/fx/body-guns'
 
 // The sling ended on the skin before one shoulder (print of 2026-12-23): it is one loop, ring to ring, behind the neck.
 const FRAME = 1 / 60
+// each test makes a whole body with its gun and shield and walks it through seconds of frames: 31 s on the CI
+vi.setConfig({ testTimeout: 120_000 })
 /** How far into the skin a strap laid on it may be, metres. */
 const INTO_SKIN = 0.004
 
