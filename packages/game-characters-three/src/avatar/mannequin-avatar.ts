@@ -10,6 +10,7 @@ import type { AimKneel, KneelMove } from './aim-kneel-moves'
 import { createDownView } from './mannequin-down-view'
 import { createLensRoom } from './mannequin-lens-room'
 import { createViewGuard } from './mannequin-view-guard'
+import { createNeckLid } from './mannequin-neck-lid'
 import type { ViewGuardBlow } from './mannequin-view-guard'
 import { createHeadElevation } from './mannequin-head-elevation'
 import type { Fight } from './mannequin-fight'
@@ -583,6 +584,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const action = pure.createPose(skeleton)
   const posed = pure.createPosedSkeleton(skeleton)
   const hider = createHeadHider(HEAD_NODES.map((id) => mannequin.nodes.get(id)).filter((node): node is THREE_NS.Object3D => node !== undefined))
+  // before the view of a body down, which hides it with the rest of the chest
+  const neckLid = createNeckLid(options.THREE, mannequin.nodes.get('thoracic')!.getObjectByName('skin:thoracic') as THREE_NS.Mesh)
   const downView = createDownView(options.THREE, mannequin, skeleton)
   const lensRoom = createLensRoom(options.THREE)
   const lensEye = new options.THREE.Vector3()
@@ -1616,6 +1619,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     setView(mode, camera) {
       hider.setView(mode, camera)
+      neckLid.visible = mode === 'first'
       view.mode = mode
       view.camera = camera
       downView.set(isDown, mode, camera)
