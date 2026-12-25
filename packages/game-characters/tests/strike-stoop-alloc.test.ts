@@ -10,6 +10,8 @@ import { skeleton as pure } from '../src/index'
 const BYTES_PER_FRAME = 700
 const WARM = 20_000
 const MEASURED = 1000
+/** Windows measured, the least one counts: V8 may still swap code in one of them on a busy machine, and what the frame itself allocates is in every one. */
+const WINDOWS = 5
 
 it('allocates nothing a frame', () => {
   setFlagsFromString('--expose-gc')
@@ -31,10 +33,12 @@ it('allocates nothing a frame', () => {
     }
   }
   run(WARM)
-  collect()
-  const before = process.memoryUsage().heapUsed
-  run(MEASURED)
-  const perFrame = (process.memoryUsage().heapUsed - before) / MEASURED
+  const perFrame = Math.min(...Array.from({ length: WINDOWS }, () => {
+    collect()
+    const before = process.memoryUsage().heapUsed
+    run(MEASURED)
+    return (process.memoryUsage().heapUsed - before) / MEASURED
+  }))
   expect(stoop.depth).toBeGreaterThan(0.2)
   expect(perFrame, `${perFrame.toFixed(0)} bytes a frame`).toBeLessThan(BYTES_PER_FRAME)
 })
