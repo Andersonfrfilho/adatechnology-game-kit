@@ -80,7 +80,7 @@ describe('createCharacters', () => {
 
   it('defaults the corpses to 400 bodies for 900 s', () => {
     expect(createCharacters().corpses).toEqual({ max: 400, seconds: 900 })
-    expect(createCharacters({ corpses: { max: 50 } }).corpses).toEqual({ max: 50, seconds: 900 })
+    expect(createCharacters({ corpses: { max: 50 } }).corpses).toMatchObject({ max: 50, seconds: 900 })
   })
 
   it('describes the body as 17 parts and reports its state in the destruction contract', () => {

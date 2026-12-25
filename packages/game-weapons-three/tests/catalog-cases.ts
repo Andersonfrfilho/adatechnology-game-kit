@@ -1,6 +1,8 @@
 import { createArsenal } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
-import { ARCHETYPE_MODELS, ATTACHMENT_MODELS, MODEL_ENTRIES, buildProp, buildWeaponModelById, fitAttachmentModels, mountFrame, weaponProp } from '../src'
+import { SHIELDS } from '@adatechnology/game-weapons'
+import type { ShieldId } from '@adatechnology/game-weapons'
+import { ARCHETYPE_MODELS, ATTACHMENT_MODELS, MODEL_ENTRIES, buildProp, buildShieldModel, buildWeaponModelById, fitAttachmentModels, mountFrame, weaponProp } from '../src'
 import { buildCartridge, cartridgeShape } from '../src/models/cartridge'
 import { modelKit } from '../src/models/kit'
 
@@ -48,4 +50,5 @@ for (const caliber of arsenal.calibers.values()) {
   if (!caliber.cartridge) continue
   cases.push([`cartridge/${caliber.id}`, () => buildCartridge(kit, caliber.cartridge!, cartridgeShape(caliber, caliber.cartridge!))])
 }
+for (const id of Object.keys(SHIELDS) as ShieldId[]) cases.push([`shield/${id}`, () => buildShieldModel(THREE, id)])
 for (const def of arsenal.weapons.values()) cases.push([`prop/${def.id}`, () => buildProp(THREE, weaponProp(def))])

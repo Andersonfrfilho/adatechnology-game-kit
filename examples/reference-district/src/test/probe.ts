@@ -7,6 +7,8 @@ import { scriptOf } from './scenario'
 import { runScript } from './runner'
 import type { RunResult } from './runner'
 import type { Script, ScriptId, Scripts } from './scripts'
+import { startBattle } from './battle'
+import type { BattleRun } from './battle'
 import { startStress } from './stress'
 import type { StressPlan, StressRun } from './stress'
 
@@ -32,8 +34,10 @@ export type DistrictProbe = {
   pointLights(): ReadonlyArray<{ readonly x: number; readonly y: number; readonly z: number; readonly intensity: number }>
   /** The stress scene's plan (`?cena=estresse`), or none on the other pages. */
   readonly stressPlan: StressPlan | undefined
-  /** Starts the stress scene's measure on the live loop (`./stress`); only on `?cena=estresse`. */
+  /** Starts the stress scene's measure on the live loop (`./stress`); only on `?cena=estresse`. The `longo` case starts the battle with it (`battle`). */
   startStress(): StressRun
+  /** The battle the last `startStress` of the `longo` case started. */
+  readonly battle: BattleRun | undefined
 }
 
 const PLAN_CENTRE = [0, 0] as const
@@ -43,7 +47,11 @@ const PLAN_FOV = 60
 export function createProbe(district: District, choice: PageChoice, scripts: Scripts, stressPlan?: StressPlan): DistrictProbe {
   const { world, player } = district
   let phase: string | undefined
+  let battle: BattleRun | undefined
   return {
+    get battle() {
+      return battle
+    },
     get phase() {
       return phase
     },
@@ -62,7 +70,24 @@ export function createProbe(district: District, choice: PageChoice, scripts: Scr
     stressPlan,
     startStress() {
       if (!stressPlan) throw new Error('the stress measure runs only on ?cena=estresse')
-      return startStress(district, stressPlan)
+      const measure = startStress(district, stressPlan)
+      if (!stressPlan.battle) return measure
+      // the battle and the measure begin in the same frame: the measure's seconds are the battle's
+      const running = startBattle(district)
+      battle = running
+      return {
+        get time() {
+          return measure.time
+        },
+        get done() {
+          return measure.done
+        },
+        result: () => measure.result(),
+        dispose() {
+          measure.dispose()
+          running.dispose()
+        },
+      }
     },
     advance: (seconds) => world.frame.scheduler.advance(seconds),
     draw: () => world.render(),

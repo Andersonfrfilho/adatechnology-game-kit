@@ -11,7 +11,7 @@ import { openPunchBench } from './helpers/punch-bench'
  */
 
 const lead = vi.hoisted(() => [] as string[])
-vi.mock('../src/test-area/mannequin-npc', async (real) => ({ ...(await real<object>()), LEAD_STRIKES: lead }))
+vi.mock('../src/avatar/mannequin-npc', async (real) => ({ ...(await real<object>()), LEAD_STRIKES: lead }))
 
 const ID = 'average_f'
 /** How far the drawn glove's middle may be from the knuckles that it stops, metres. */

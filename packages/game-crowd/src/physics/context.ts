@@ -9,8 +9,8 @@ export type PhysicsStats = {
   contacts: number
   maxOverlap: number
   meanOverlap: number
-  /** Falls by cause: pressure, shove, trip, landing, collapse, blast. */
-  falls: [pressure: number, shove: number, trip: number, landing: number, collapse: number, blast: number]
+  /** Falls by cause: pressure, shove, trip, landing, collapse, blast, shot. */
+  falls: [pressure: number, shove: number, trip: number, landing: number, collapse: number, blast: number, shot: number]
   /** Chain falls: shove, landing, collapse or trip within 240 steps of a blast, of an agent whose own direct shove from it was below `shoveStagger`. */
   fallsBeyondBlast: number
   fallen: number
@@ -31,7 +31,7 @@ export const createPhysicsStats = (): PhysicsStats => ({
   contacts: 0,
   maxOverlap: 0,
   meanOverlap: 0,
-  falls: [0, 0, 0, 0, 0, 0],
+  falls: [0, 0, 0, 0, 0, 0, 0],
   fallsBeyondBlast: 0,
   fallen: 0,
   staggering: 0,
@@ -72,7 +72,7 @@ export type PhysicsContext = {
   releasePileStep(i: number): void
   corpseOf(i: number, seed: number): Corpse
   /** The bodies on the ground (the ledger), for the mound. */
-  corpseList(): readonly { readonly data: Corpse }[]
+  corpseList(): readonly { readonly data: Corpse; readonly sink: number }[]
   addCorpse(corpse: Corpse): void
   groundAt(cell: number, y: number): number
   /** Mound height in mm at a grid cell (0 with the mound off). */

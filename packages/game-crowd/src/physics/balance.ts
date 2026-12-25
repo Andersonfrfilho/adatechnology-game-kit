@@ -1,3 +1,6 @@
+import { clearWayOf } from '../corpse-rest'
+import { FALL_SIDES, fallSideOf } from '../fall-side'
+import { hitFallSideOf } from '../hit-reaction'
 import { SALT, unit } from '../identity'
 import { BALANCE, FALL_CAUSE, STATE } from '../types'
 import type { PhysicsContext } from './context'
@@ -13,12 +16,12 @@ const TRIP_CLEARANCE = 0.1
 /** Drop height (m) that makes a body stagger, and that knocks it down (`design-chain-horde.md` §6, item 5). */
 const COLLAPSE_STAGGER = 0.6
 const COLLAPSE_FALL = 1
-const CAUSE_ORDER = [FALL_CAUSE.PRESSURE, FALL_CAUSE.SHOVE, FALL_CAUSE.TRIP, FALL_CAUSE.LANDING, FALL_CAUSE.COLLAPSE, FALL_CAUSE.BLAST]
+const CAUSE_ORDER = [FALL_CAUSE.PRESSURE, FALL_CAUSE.SHOVE, FALL_CAUSE.TRIP, FALL_CAUSE.LANDING, FALL_CAUSE.COLLAPSE, FALL_CAUSE.BLAST, FALL_CAUSE.SHOT]
 const CHAIN_WINDOW_STEPS = 240
 
 /** A fall that waited for its turn (the ceiling of falls per step) is dropped after this many steps. */
 const CARRY_STEPS = 24
-/** Pressure and trip are drawn again every step; the rest (a shove, a landing, a collapse, a blast) is a fact and waits for its turn. */
+/** Pressure and trip are drawn again every step; the rest (a shove, a landing, a collapse, a blast, a shot) is a fact and waits for its turn. */
 const isCarried = (cause: number): boolean => cause !== FALL_CAUSE.PRESSURE && cause !== FALL_CAUSE.TRIP
 
 type FallRequest = { index: number; identity: number; cause: number; score: number; born: number }
@@ -26,8 +29,8 @@ type FallRequest = { index: number; identity: number; cause: number; score: numb
 export type Balance = {
   /** Asks for agent `i` to go down; the ones with the highest `score` go first, up to the ceiling of the step. */
   requestFall(i: number, cause: number, score: number): void
-  /** Agent `i` starts staggering if it stands. */
-  stagger(i: number): void
+  /** Agent `i` starts staggering if it stands; whether it staggers now (a type that cannot fall never does). */
+  stagger(i: number): boolean
   /** A push of `speed` m/s (an increment) on a standing agent: staggers it, or asks for the fall, by its stability. */
   shove(i: number, speed: number, cause: number): void
   step(options: Required<CrowdBalanceOptions>, contactShove: Float32Array): void
@@ -53,10 +56,11 @@ export function createBalance(ctx: PhysicsContext): Balance {
     requests.push({ index: i, identity: store.identity[i]!, cause, score, born: ctx.step })
   }
 
-  const stagger = (i: number): void => {
-    if (store.balance[i] !== BALANCE.STANDING || !canFall(i)) return
+  const stagger = (i: number): boolean => {
+    if (store.balance[i] !== BALANCE.STANDING || !canFall(i)) return store.balance[i] === BALANCE.STAGGERING
     store.balance[i] = BALANCE.STAGGERING
     store.balanceTimer[i] = 0
+    return true
   }
 
   const shove = (i: number, speed: number, cause: number): void => {
@@ -68,7 +72,7 @@ export function createBalance(ctx: PhysicsContext): Balance {
   }
 
   const countsAsChainFall = (i: number, cause: number): boolean => {
-    if (cause === FALL_CAUSE.PRESSURE || cause === FALL_CAUSE.BLAST) return false
+    if (cause === FALL_CAUSE.PRESSURE || cause === FALL_CAUSE.BLAST || cause === FALL_CAUSE.SHOT) return false
     if (ctx.step - ctx.lastBlastStep > CHAIN_WINDOW_STEPS) return false
     const direct = store.blastStep[i] === ctx.lastBlastStep ? store.directShove[i]! : 0
     return direct < balanceOptions().shoveStagger
@@ -81,6 +85,10 @@ export function createBalance(ctx: PhysicsContext): Balance {
     store.balance[i] = BALANCE.FALLEN
     store.balanceTimer[i] = 0
     store.fallCause[i] = cause
+    const wx = store.vx[i]! + store.pushX[i]!
+    const wz = store.vz[i]! + store.pushZ[i]!
+    store.fallSide[i] = cause === FALL_CAUSE.SHOT ? hitFallSideOf(store, i, wx, wz) : fallSideOf(wx, wz, store.renderYaw[i]!, store.identity[i]!)
+    store.landed[i] = 0
     store.vx[i] = store.vz[i] = 0
     store.pushX[i]! /= GROUND_MASS_FACTOR
     store.pushZ[i]! /= GROUND_MASS_FACTOR
@@ -158,6 +166,24 @@ export function createBalance(ctx: PhysicsContext): Balance {
     store.balanceTimer[i] = 0
   }
 
+  /** Agent `i` has risen: it stands where its rise left the body and faces that way (`getUpExits`), or as far on the way there as the grid lets it. */
+  const standUp = (i: number, options: Required<CrowdBalanceOptions>): void => {
+    store.balance[i] = BALANCE.STANDING
+    store.balanceTimer[i] = 0
+    const exit = options.getUpExits[FALL_SIDES[store.fallSide[i]!]!]
+    const yaw = store.renderYaw[i]!
+    const way = Math.hypot(exit.x, exit.z)
+    if (way > 0) {
+      const dirX = (Math.cos(yaw) * exit.x + Math.sin(yaw) * exit.z) / way
+      const dirZ = (Math.cos(yaw) * exit.z - Math.sin(yaw) * exit.x) / way
+      const gone = clearWayOf(store.x[i]!, store.z[i]!, dirX, dirZ, way, ctx.grid.blocked)
+      store.x[i]! += dirX * gone
+      store.z[i]! += dirZ * gone
+    }
+    store.yaw[i] = store.renderYaw[i] = yaw + exit.turn
+    ctx.emit('stand', { agent: i, x: store.x[i]!, z: store.z[i]!, identity: store.identity[i]! })
+  }
+
   const step = (options: Required<CrowdBalanceOptions>, contactShove: Float32Array): void => {
     const smoothing = 1 - Math.exp(-ctx.h / options.pressureTau)
     let fallen = 0
@@ -170,10 +196,7 @@ export function createBalance(ctx: PhysicsContext): Balance {
       if (state === BALANCE.STANDING) stepStanding(i, ratio, contactShove[i]!, options)
       else if (state === BALANCE.STAGGERING) stepStaggering(i, ratio, contactShove[i]!, options)
       else if (state === BALANCE.FALLEN) stepFallen(i, ratio, options)
-      else if ((store.balanceTimer[i]! += ctx.h) >= options.getUpSeconds) {
-        store.balance[i] = BALANCE.STANDING
-        store.balanceTimer[i] = 0
-      }
+      else if ((store.balanceTimer[i]! += ctx.h) >= options.getUpSeconds) standUp(i, options)
       if (store.balance[i] === BALANCE.STAGGERING) staggering++
       else if (store.balance[i] === BALANCE.FALLEN || store.balance[i] === BALANCE.GETTING_UP) fallen++
     }

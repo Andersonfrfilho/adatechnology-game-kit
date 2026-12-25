@@ -1,6 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
-import type { FloorPlace } from './mannequin-play-logic'
+import type { FloorPlace } from '../avatar/mannequin-play-logic'
 
 /**
  * The hop back of the play mode (owner, 2026-12-23: "quando ficar muito próximo nas lutas a pessoa ou agarra ou dá um pulo para trás e continua"): a fighter with the other right against it hops

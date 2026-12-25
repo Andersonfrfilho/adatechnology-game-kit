@@ -1,4 +1,5 @@
-import type { AttachmentModel, AttachmentModelBuilder } from './types'
+import type { Group } from 'three'
+import type { AttachmentBuildContext, AttachmentModel, AttachmentModelBuilder } from './types'
 
 const DEFAULT_RANGE = 120
 const DEFAULT_COLOR = 0xff0000
@@ -10,23 +11,29 @@ const DOT_RADIUS = 0.012
  * with no host the beam reaches the range of the data and there is no dot. Off until it is turned on.
  */
 export const buildLaser: AttachmentModelBuilder = ({ kit, attachment, frame, raycast }): AttachmentModel => {
-  const { THREE, M, box, cylinderX } = kit
+  const { M, box } = kit
   const length = attachment.dims?.length ?? 0.08
   const half = (attachment.dims?.diameter ?? 0.025) / 2
-  const range = attachment.laser?.range ?? DEFAULT_RANGE
-  const color = attachment.laser?.color ?? DEFAULT_COLOR
   const group = kit.group()
   const offset = frame.side === 0 ? { y: -(half + 0.004), z: 0 } : { y: 0, z: frame.side * (half + 0.004) }
   box(group, 0.03, 0.012, 0.028, M.dark, 0, frame.side === 0 ? -0.002 : 0, 0)
   box(group, length, half * 2, half * 2, M.dark, 0, offset.y, offset.z)
+  return { object: group, ...mountLaser({ kit, attachment, raycast }, group, { x: length / 2, y: offset.y, z: offset.z, radius: half * 0.5 }) }
+}
+
+/** The emitter, the beam and the dot of a laser, hung on its body at the end of it. */
+export const mountLaser = ({ kit, attachment, raycast }: Pick<AttachmentBuildContext, 'kit' | 'attachment' | 'raycast'>, group: Group, { x, y, z = 0, radius }: { readonly x: number; readonly y: number; readonly z?: number; readonly radius: number }): Omit<AttachmentModel, 'object'> => {
+  const { THREE, cylinderX } = kit
+  const range = attachment.laser?.range ?? DEFAULT_RANGE
+  const color = attachment.laser?.color ?? DEFAULT_COLOR
   const emitter = new THREE.MeshBasicMaterial({ color: 0x551111 })
-  cylinderX(group, half * 0.5, 0.004, emitter, length / 2 + 0.001, offset.y, offset.z, 10)
+  cylinderX(group, radius, 0.004, emitter, x + 0.001, y, z, 10)
   const glow = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })
   const beam = new THREE.Mesh(new THREE.BoxGeometry(1, BEAM_WIDTH, BEAM_WIDTH), glow)
   const dot = new THREE.Mesh(new THREE.SphereGeometry(DOT_RADIUS, 10, 8), new THREE.MeshBasicMaterial({ color }))
-  const front = length / 2 + 0.004
-  beam.position.set(front, offset.y, offset.z)
-  dot.position.set(front, offset.y, offset.z)
+  const front = x + 0.004
+  beam.position.set(front, y, z)
+  dot.position.set(front, y, z)
   beam.visible = false
   dot.visible = false
   group.add(beam, dot)
@@ -35,7 +42,6 @@ export const buildLaser: AttachmentModelBuilder = ({ kit, attachment, frame, ray
   const scale = new THREE.Vector3()
   let isOn = false
   return {
-    object: group,
     setOn(on) {
       isOn = on
       emitter.color.setHex(on ? color : 0x551111)

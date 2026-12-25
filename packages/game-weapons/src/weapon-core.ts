@@ -1,5 +1,6 @@
 import { barrelMassOf, decayHeat } from './heat'
 import { isReloadable } from './reload'
+import { KEEPS_CHAMBERED } from './reload-stages'
 import { defaultMeleeHands } from './melee-grip'
 import { createRng } from './rng'
 import type { AmmoDef, AmmoKind, AmmoQualityDef, CaliberDef, ConditionDef, ExplosiveDef, FaultId, FireMode, ReloadKind, Vec3, WeaponAction, WeaponDef, WeaponEvent, WeaponPhase, WeaponRules } from './types'
@@ -40,6 +41,8 @@ export abstract class WeaponCore {
    */
   protected cook: { readonly start: number; readonly fuse: number; lit: boolean; origin: Vec3; direction: Vec3 } | null = null
 
+  /** How many times slower than the weapon's own what takes a hand to the belt goes, a reload or an accessory put on: what holds the weapon says it (lying on the belly, hurt); 1 is its own. */
+  beltPace = 1
   protected _reloading = false
   protected reloadEnd = 0
   /** Seconds per round while a one-by-one reload runs; null when the magazine goes in at once. */
@@ -243,12 +246,18 @@ export abstract class WeaponCore {
         this._ammo = Math.min(this._capacity, this._ammo + 1)
         this.finishReload(doneAt)
       } else {
-        const take = Math.min(this._capacity - this._ammo, this.reserve)
+        const take = Math.min(this.roomFor(this._ammo) - this._ammo, this.reserve)
         this._ammo += take
         this.reserve -= take
         this.finishReload(doneAt)
       }
     }
+  }
+
+  /** The most rounds in it with `loaded` in it now: its magazine, and the one in the chamber where that stays in it. */
+  protected roomFor(loaded: number): number {
+    const { action } = this
+    return this._capacity + (loaded > 0 && action.kind === 'firearm' && action.family !== undefined && KEEPS_CHAMBERED.has(action.family) ? 1 : 0)
   }
 
   protected finishReload(at: number): void {

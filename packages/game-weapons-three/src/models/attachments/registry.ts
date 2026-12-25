@@ -1,6 +1,7 @@
 import { buildAmmoBackpack } from './ammo-backpack'
 import { buildBipodModel } from './bipod'
 import { buildForegrip } from './foregrip'
+import { buildHandgunDot, buildHandgunLaser, buildHandgunLight, buildHandgunSuppressor } from './handgun-parts'
 import { buildLaser } from './laser'
 import { buildLight } from './light'
 import { buildDrumMagazine, buildDualCoupler, buildExtendedMagazine } from './magazine'
@@ -28,6 +29,10 @@ export const ATTACHMENT_MODELS: AttachmentModelRegistry = {
   vertical_grip: buildForegrip,
   weapon_light: buildLight,
   laser_sight: buildLaser,
+  pistol_light: buildHandgunLight,
+  pistol_laser: buildHandgunLaser,
+  pistol_suppressor: buildHandgunSuppressor,
+  pistol_red_dot: buildHandgunDot,
   m203: buildUnderbarrelLauncher,
   gp_25: buildUnderbarrelLauncher,
   ag36: buildUnderbarrelLauncher,

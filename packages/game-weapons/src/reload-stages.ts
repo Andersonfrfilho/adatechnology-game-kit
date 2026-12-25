@@ -49,6 +49,9 @@ const beltSwap: readonly ReloadStage[] = [
 /** Families that load an empty tube round by round and then work the action (pump, lever, charging handle) to chamber the first round. */
 export const LOADS_THEN_WORKS: ReadonlySet<ReloadFamily> = new Set<ReloadFamily>(['top_load_semi', 'tube_semi', 'pump', 'lever'])
 
+/** Families whose round in the chamber stays there while the magazine is changed, so a full magazine goes in over it (15+1). The long guns with a closed bolt do the same and are still counted without it. */
+export const KEEPS_CHAMBERED: ReadonlySet<ReloadFamily> = new Set<ReloadFamily>(['pistol'])
+
 /** Where each step of a reload falls, as a fraction of its duration, from the key frames of the gallery animations. The runtime scales them to the duration of the weapon. */
 export const RELOAD_STAGES: Readonly<Record<ReloadFamily, StageTable>> = {
   pistol: byMagazine(0.872),

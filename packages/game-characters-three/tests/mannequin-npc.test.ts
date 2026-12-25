@@ -22,8 +22,8 @@ import {
   sees,
   stepGaze,
   turnFor,
-} from '../src/test-area/mannequin-npc'
-import type { BlowNews, Casting } from '../src/test-area/mannequin-npc'
+} from '../src/avatar/mannequin-npc'
+import type { BlowNews, Casting } from '../src/avatar/mannequin-npc'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'

@@ -9,7 +9,7 @@ import type { JoltWorld } from '@adatechnology/game-physics-jolt'
 import { createRunOver } from '@adatechnology/game-vehicles-driving'
 import type { RunOverHit } from '@adatechnology/game-vehicles-driving'
 
-import { BALANCE, createAgentBodies, createCrowd, createNavGrid, FALL_CAUSE, relocateCorpse, STATE } from '../../src'
+import { BALANCE, BALANCE_DEFAULTS, createAgentBodies, createCrowd, createNavGrid, FALL_CAUSE, relocateCorpse, STATE } from '../../src'
 import type { Crowd } from '../../src'
 import { packWithBalance, physicsOptions } from './scenes'
 import { hashCrowdState } from './state-hash'
@@ -145,7 +145,7 @@ describe('T6.26: cars run over the crowd (veiculos.md 7.8)', () => {
     expect(store.z[0]!).toBeGreaterThan(slidFrom)
     scene.run(1.4)
     expect(store.balance[0]).toBe(BALANCE.GETTING_UP)
-    scene.run(1.6)
+    scene.run(BALANCE_DEFAULTS.getUpSeconds)
     expect(store.balance[0]).toBe(BALANCE.STANDING)
     expect(scene.crowd.stats.physics.falls.reduce((sum, count) => sum + count, 0)).toBe(1)
     expect([store.x[1]!, store.z[1]!]).toEqual(neighbourBefore)
@@ -197,7 +197,10 @@ describe('T6.26: cars run over the crowd (veiculos.md 7.8)', () => {
     // ids of their bodies, so any body made before the corpses (a hull's stand-in boxes, even a still box far
     // away) shifts the ids and gives another, equally reproducible, scene. Record the new hash when a change
     // adds or removes a body on purpose; a hash that differs between the two runs is the real failure.
-    expect(first.hash).toBe('9a87b2b6')
+    // f19270eb: the two fields more of the store (`fallSide`, `landed`); left out of the hash it is 3d627eff again
+    // bd843bd2: the round parts that roll and the corners that rest of game-physics-jolt (fix/pecas-assentam); with the sources of game-physics-jolt from before it, it is f19270eb again
+    // ac90e886: the reaction to a round in the store (zero here) and the seventh cause of fall in the counters; left out of the hash it is bd843bd2 again
+    expect(first.hash).toBe('ac90e886')
   })
 
   it('the heap is what it was after three warm-up cycles: makes and throws away the run-over, the agents and the corpses', { timeout: 120000 }, async () => {

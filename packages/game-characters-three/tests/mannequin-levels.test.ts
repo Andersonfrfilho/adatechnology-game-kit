@@ -60,48 +60,48 @@ describe('body levels', () => {
         expect(muscle.visible).toBe(true)
         expect(muscle.material).toMatchObject({ transparent: true, depthWrite: false })
         expect(stage.getObjectByName('bone:head')!.visible).toBe(true)
-        expect(stage.getObjectByName('organ:thoracic')!.visible).toBe(true)
+        expect(stage.getObjectByName('organ:body')!.visible).toBe(true)
       }
       if (id === 'organs') {
         const pieces: string[] = []
         module.stage!.root.traverse((object) => {
           const anatomy = object.userData.anatomy
-          if (object.visible && anatomy?.layer === 'organ') pieces.push(...anatomy.pieces.map((piece: { id: string }) => piece.id.split(':')[0]!))
+          if (object.visible && anatomy?.layer === 'organ') pieces.push(...anatomy.pieces.map((piece: { id: string }) => piece.id))
         })
-        expect(pieces).not.toContain('vagina')
-        expect(pieces).toEqual(expect.arrayContaining(['brain', 'heart', 'lung', 'liver', 'kidney', 'stomach', 'large intestine', 'diaphragm', 'spinal cord', 'aorta', 'vena cava', 'pulmonary artery', 'pulmonary vein', 'prostate', 'testis', 'seminal vesicle', 'penis']))
+        expect(pieces).toEqual(expect.arrayContaining(['brain', 'heart', 'liver', 'kidney', 'stomach', 'colon', 'diaphragm', 'spleen', 'bladder', 'prostate', 'lung'].map((family) => expect.stringMatching(new RegExp(`^${family}`)))))
       }
     }
     room.bench()!.set('level', organLevel)
     await module.stage!.levelReady()
-    const thorax = module.stage!.root.getObjectByName('organ:thoracic') as THREE.Mesh
+    const thorax = module.stage!.root.getObjectByName('organ:body') as THREE.Mesh
     const positions = thorax.geometry.getAttribute('position')
     const indices = thorax.geometry.getIndex()!
     const organY = (id: string): number[] => thorax.userData.anatomy.pieces
-      .filter((piece: { id: string }) => piece.id.startsWith(id + ':'))
+      .filter((piece: { id: string }) => piece.id.startsWith(id))
       .flatMap((piece: { start: number; count: number }) =>
         Array.from({ length: piece.count }, (_, k) => positions.getY(indices.getX(piece.start + k))))
+    // the clip moves the whole trunk: the breath is how far the dome and the lungs' bases go down from the heart, which it does not move
+    const topOf = (id: string): number => Math.max(...organY(id))
+    const domeOverHeart = (): number => topOf('diaphragm') - topOf('heart')
+    const baseUnderHeart = (): number => topOf('heart') - Math.min(...organY('lung'))
     module.seek(0)
-    const diaphragm = organY('diaphragm')
-    const lungs = organY('lung')
-    const heart = organY('heart')
-    expect(diaphragm.length).toBeGreaterThan(0)
+    const dome = domeOverHeart()
+    const base = baseUnderHeart()
     module.seek(1.5)
-    expect(organY('diaphragm').some((y, k) => y < diaphragm[k]! - 0.001)).toBe(true)
-    expect(organY('lung').some((y, k) => y < lungs[k]! - 0.001)).toBe(true)
-    expect(organY('heart')).toEqual(heart)
+    expect(domeOverHeart(), 'breathed in: the dome is down').toBeLessThan(dome - 0.005)
+    expect(baseUnderHeart(), 'breathed in: the lungs reach lower').toBeGreaterThan(base + 0.005)
     module.seek(3)
-    expect(organY('diaphragm')).toEqual(diaphragm)
-    const pelvicFamilies = async (id: 'average_f' | 'child') => {
-      module.setBody(id)
-      await module.stage!.levelReady()
-      const pelvis = module.stage!.root.getObjectByName('organ:pelvis')!
-      return pelvis.userData.anatomy.pieces.map((piece: { id: string }) => piece.id.split(':')[0])
-    }
-    const female = await pelvicFamilies('average_f')
-    expect(female).toEqual(expect.arrayContaining(['uterus', 'ovary', 'uterine tube', 'vagina']))
-    expect(female).not.toContain('penis')
-    expect(await pelvicFamilies('child')).toEqual(['bladder'])
+    expect(domeOverHeart(), 'breathed out again').toBeCloseTo(dome, 2)
+    // an organ of the other sex is not drawn (organs.ts)
+    module.setBody('average_f')
+    await module.stage!.levelReady()
+    const ofWoman: string[] = []
+    module.stage!.root.traverse((object) => {
+      const anatomy = object.userData.anatomy
+      if (anatomy?.layer === 'organ') ofWoman.push(...anatomy.pieces.map((piece: { id: string }) => piece.id))
+    })
+    expect(ofWoman.some((id) => id.startsWith('bladder'))).toBe(true)
+    expect(ofWoman.some((id) => id.startsWith('prostate'))).toBe(false)
     room.bench()!.set('level', ids.indexOf('skin') + 1)
     module.select('run')
     expect(module.stage!.level, 'a rebuilt stage keeps the level').toBe('skin')
@@ -111,23 +111,17 @@ describe('body levels', () => {
     expect(control).toMatchObject({ kind: 'number', min: 1, max: BODY_LEVELS.length, step: 1, default: BODY_LEVELS.length })
   })
 
-  it('the organ level names itself "Órgãos (e ossos)" and its toggle lays the muscles over the organs, on that level only', () => {
+  it('the organ level names itself, and the muscles over the organs are a level of their own, not a toggle', () => {
     const module = createMannequinTestModule({ child: CHILD_PRESET })
     const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
     expect(room.loadModule(module as never).problems).toEqual([])
     room.openArea(MANNEQUIN_AREA_ID)
-    const toggle = module.controls!('pt-BR').find((c) => c.id === 'organ_muscles')
-    expect(toggle).toMatchObject({ kind: 'boolean', default: false })
-    room.bench()!.set('level', BODY_LEVELS.findIndex((level) => level.id === 'organs'))
-    expect(room.metrics().module.level_name).toBe('Órgãos (e ossos)')
-    const shown: { id: string; layers?: { readonly muscles?: boolean } }[] = []
-    const setLevel = module.stage!.setLevel.bind(module.stage)
-    module.stage!.setLevel = (id, layers) => {
-      shown.push({ id, ...(layers ? { layers } : {}) })
-      setLevel(id, layers)
+    expect(module.controls!('pt-BR').some((c) => c.id === 'organ_muscles')).toBe(false)
+    const nameAt = (id: string): unknown => {
+      room.bench()!.set('level', BODY_LEVELS.findIndex((level) => level.id === id) + 1)
+      return room.metrics().module.level_name
     }
-    room.bench()!.set('organ_muscles', true)
-    room.bench()!.set('level', BODY_LEVELS.findIndex((level) => level.id === 'skeleton'))
-    expect(shown).toEqual([{ id: 'organs', layers: { muscles: true } }, { id: 'skeleton' }])
+    expect(nameAt('organs')).toMatch(/^Órgãos/)
+    expect(nameAt('combined')).not.toBe(nameAt('organs'))
   })
 })

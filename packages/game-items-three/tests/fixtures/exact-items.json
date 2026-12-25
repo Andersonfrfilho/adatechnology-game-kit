@@ -9254,7 +9254,7 @@
   ]
  },
  "model/portable_generator": {
-  "hash": "d7d67424",
+  "hash": "ddb67cc4",
   "nodes": [
    "0 Group 7e0df534",
    "0/0 Group a857928e",
@@ -9267,26 +9267,29 @@
    "0/0/6 Mesh ac5e43f7",
    "0/0/7 Mesh d4487c13",
    "0/0/8 Mesh 1784d242",
-   "0/0/9 Mesh 6d42f4bd",
+   "0/0/9 Mesh 393ab267",
    "0/0/10 Mesh 40e3a3f3",
    "0/0/11 Mesh b8ea8708",
    "0/0/12 Mesh 774cb2be",
    "0/0/13 Mesh 7d6f6826",
    "0/0/14 Mesh 41b4a5b",
    "0/0/15 Mesh 13eed760",
-   "0/0/16 Mesh 2861b0e3",
-   "0/0/17 Mesh 736ecf07",
-   "0/0/18 Mesh a98ba606",
-   "0/0/19 Mesh fc9419fe"
+   "0/0/16 Mesh c946ce05",
+   "0/0/17 Mesh 199ad34f",
+   "0/0/18 Mesh cb5d8ec0",
+   "0/0/19 Mesh 995ab76",
+   "0/0/20 Mesh 9113d621",
+   "0/0/21 Mesh 7d2d8116",
+   "0/0/22 Mesh 47cc9e24"
   ]
  },
  "model/portable_generator:merged": {
-  "hash": "285db8aa",
+  "hash": "15f87cc4",
   "nodes": [
    "0 Group 7e0df534",
-   "0/0 Mesh 10ba3986",
+   "0/0 Mesh d676f445",
    "0/1 Mesh eccb0b",
-   "0/2 Mesh f29a5c41",
+   "0/2 Mesh 6f374d08",
    "0/3 Mesh af21520a",
    "0/4 Mesh 4a81ed69",
    "0/5 Mesh e73c19cf",
@@ -9296,13 +9299,13 @@
   ]
  },
  "model/portable_generator:lod": {
-  "hash": "c39dce37",
+  "hash": "3ead449d",
   "nodes": [
    "0 LOD b9d20996",
    "0/0 Group 7c2e37c6",
-   "0/0/0 Mesh a4ec6b1",
+   "0/0/0 Mesh 67a10c16",
    "0/0/1 Mesh 3672ece2",
-   "0/0/2 Mesh a53e97a6",
+   "0/0/2 Mesh 21b49ac7",
    "0/0/3 Mesh f3cd36fc",
    "0/0/4 Mesh bee85cfc",
    "0/0/5 Mesh 88bbd13f",

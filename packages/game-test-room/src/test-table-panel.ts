@@ -6,7 +6,7 @@ export const TEST_TABLE_CSS = `
 .tr-table{flex:0 0 auto;max-height:42%}
 .tr-table .sub{color:#9aa3b2;margin:4px 0}
 .tr-table .list{display:flex;flex-wrap:wrap;gap:3px}
-.tr-table .list .tr-btn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tr-table .list .tr-btn{max-width:100%;overflow:clip;text-overflow:ellipsis;white-space:nowrap}
 .tr-table select{flex:1;min-width:0;max-width:55%}
 .tr-table .tr-search{margin:6px 0 0}
 .tr-root .tr-table button.tr-btn.on{background:#3b3a14;border-color:#ffd23f;color:#fff}

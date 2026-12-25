@@ -1,5 +1,7 @@
+import { skeleton } from '@adatechnology/game-characters'
 import type { BlastShoveOptions, WorkerCoordinator } from '@adatechnology/game-contracts'
 
+import type { FALL_SIDE } from '../fall-side'
 import type { OffloadTransport, PhysicsWorkerFactory } from './offload/types'
 
 export type CrowdContactOptions = {
@@ -51,8 +53,13 @@ export type CrowdBalanceOptions = {
   readonly fallenMin?: number
   /** P/P_crit under which a fallen one may get up (default 0.3). */
   readonly releaseFactor?: number
-  /** Default 1.2. */
+  /** Default the longest rise from a knockout of game-characters (`skeleton.knockoutRiseSecondsOf`): the body is let go when its clip has stood it up. */
   readonly getUpSeconds?: number
+  /**
+   * Where the rise from each side leaves the body, in its own frame: at the end of `getUpSeconds` the agent stands there, facing that way (short of a blocked cell), and turns to its target from
+   * it. Default the knockout rises of game-characters (`skeleton.KNOCKOUT_RISE_EXITS`).
+   */
+  readonly getUpExits?: Readonly<Record<keyof typeof FALL_SIDE, skeleton.RiseExit>>
   /** Seconds of the exponential mean (default 0.3). */
   readonly pressureTau?: number
   /** Ceiling of new falls per fixed step (default 8). */
@@ -189,7 +196,8 @@ export const BALANCE_DEFAULTS: Required<CrowdBalanceOptions> = {
   shoveFall: 2.5,
   fallenMin: 1.5,
   releaseFactor: 0.3,
-  getUpSeconds: 1.2,
+  getUpSeconds: skeleton.knockoutRiseSecondsOf(),
+  getUpExits: skeleton.KNOCKOUT_RISE_EXITS,
   pressureTau: 0.3,
   maxFallsPerStep: 8,
   maxFallen: 300,

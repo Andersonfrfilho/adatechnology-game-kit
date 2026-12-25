@@ -294,6 +294,8 @@ export interface WeaponDef {
   maker?: string
   /** The generic weapon whose handling numbers (spread, bloom, range, recoil) this model uses. */
   archetype?: WeaponId
+  /** Switched off for now: no picker lists it and no generic gun or starting loadout is swapped for it. The weapon itself stays whole (its id, model and rules work for whoever names it). */
+  offMenu?: boolean
   /** The weapon this one is a variant of. */
   variantOf?: WeaponId
   /** The places an accessory can go on this weapon. */
@@ -354,12 +356,14 @@ export interface WeaponStance {
   readonly supported?: boolean
   /** Held in one hand with another weapon in the other (`rules.dualWield`): the spread and the recoil are worse, and it does not aim. */
   readonly dualWield?: boolean
+  /** Fired with one hand, the other empty or busy: the same spread and recoil, but it can come to the eye. */
+  readonly oneHanded?: boolean
 }
 
 export interface WeaponState {
   readonly def: WeaponDef
   readonly caliber: CaliberDef | null
-  /** Rounds in the magazine, fuel or charge left. */
+  /** Rounds in it (one over `capacity` with a full magazine put in over a chambered round), fuel or charge left. */
   readonly ammo: number
   readonly capacity: number
   /** Rounds in reserve (the host fills it from the inventory). */
@@ -420,6 +424,8 @@ export interface WeaponState {
   setFuseLength(metres: number | undefined): void
   /** Start putting the weapon in hand; the trigger answers `drawing` until it is ready. */
   draw(): void
+  /** How many times slower than its own what takes a hand to the belt goes, a reload or an accessory put on; 1 is its own. Whoever holds the weapon sets it (lying on the belly, hurt). */
+  beltPace: number
   /**
    * Start a reload; false when there is nothing to do. `auto` picks by the weapon (one by one when it loads that way, a magazine swap
    * otherwise); `full` loads a revolver all at once (speed loader); `one_by_one` forces round by round; `in_hand` puts in one round the shooter holds (no fetch, the reserve untouched).

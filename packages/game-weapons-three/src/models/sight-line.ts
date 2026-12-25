@@ -267,13 +267,14 @@ export function sightLineOf(THREE: typeof THREE_NS, model: WeaponModel, eye?: Ey
   const aperture = named && apertureCentre(THREE, model)
   // sights to one side of the bore (a launcher's, left of its tube) are looked along in their own plane
   const profile = topProfile(THREE, model.root, optic?.front.z ?? named?.z ?? 0)
-  const behind = lineFor(THREE, { boxes, optic, named, aperture, profile }, -Infinity)
+  const measured: Measured = { boxes, optic, named, aperture, profile, handgun: model.parts.family === 'pistol' }
+  const behind = lineFor(THREE, measured, -Infinity)
   if (!eye) return behind
   let rear = Infinity
   for (const box of boxes.values()) rear = Math.min(rear, box.min.x)
   const sightsEnd = eye.relief === undefined ? null : sightsRear(THREE, model, boxes, optic)
   const eyeAt = sightsEnd !== null && eye.relief !== undefined ? sightsEnd - eye.relief : rear + eye.cheek
-  const line = lineFor(THREE, { boxes, optic, named, aperture, profile }, eyeAt)
+  const line = lineFor(THREE, measured, eyeAt)
   if (eye.comb !== undefined && (magazineUnderFace(THREE, model, eyeAt) || !hasComb(THREE, model.root, { line, eye: eyeAt, comb: eye.comb }))) return behind
   return { ...line, eye: eyeAt }
 }
@@ -338,16 +339,19 @@ type Measured = {
   readonly named: THREE_NS.Vector3 | null
   readonly aperture: THREE_NS.Vector3 | null
   readonly profile: ReadonlyArray<readonly [number, number]>
+  readonly handgun: boolean
 }
 
 /** The sight line seen from an eye at model x `eye` (`-Infinity`: behind the whole gun). */
-function lineFor(THREE: typeof THREE_NS, { boxes, optic, named, aperture, profile }: Measured, eye: number): SightLine {
+function lineFor(THREE: typeof THREE_NS, { boxes, optic, named, aperture, profile, handgun }: Measured, eye: number): SightLine {
   if (optic) return optic
   if (named) {
     const top = blockTop(profile, [named.x, named.y])
     // through a rear aperture the line runs from its middle onto the front sight, not over its rim
     if (aperture) return { front: new THREE.Vector3(top[0], top[1], named.z), slope: (aperture.y - top[1]) / (top[0] - aperture.x) }
-    return { front: new THREE.Vector3(top[0], top[1], named.z), slope: slopeOver(profile, top, eye) }
+    const line = { front: new THREE.Vector3(top[0], top[1], named.z), slope: slopeOver(profile, top, eye) }
+    // a suppressor thicker than a pistol's low sights are tall is looked over
+    return handgun ? overAhead(THREE, profile, line, eye) : line
   }
   const drawn = drawnFront(THREE, profile, eye)
   if (drawn) return overAhead(THREE, profile, drawn, eye)

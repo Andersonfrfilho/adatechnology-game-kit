@@ -11,8 +11,9 @@ export interface WorldEffectIds {
 export const WORLD_EFFECTS: Readonly<Record<string, WorldEffectIds>> = worldEffectData
 
 export interface WorldEffectsOptions {
-  readonly arsenal: Arsenal
-  /** The case type of a weapon (`pistol`, `rifle`, `shell`, `big`, `tiny`); default from its caliber. */
+  /** Absent: `caseTypeOf` says it all. */
+  readonly arsenal?: Arsenal
+  /** The case type of a weapon (`pistol`, `rifle`, `shell`, `big`, `tiny`); default from its caliber in `arsenal`. */
   readonly caseTypeOf?: (weapon: string) => string | undefined
   /** The ids by case type; default `WORLD_EFFECTS`. A game adds or changes entries. */
   readonly ids?: Readonly<Record<string, WorldEffectIds>>
@@ -31,8 +32,8 @@ export function createWorldEffects(options: WorldEffectsOptions): { handle(event
   const caseTypeOf =
     options.caseTypeOf ??
     ((weapon: string): string | undefined => {
-      const def = options.arsenal.weapons.get(weapon)
-      return def && def.action.kind === 'firearm' ? options.arsenal.calibers.get(def.action.caliber)?.caseType : undefined
+      const def = options.arsenal?.weapons.get(weapon)
+      return def && def.action.kind === 'firearm' ? options.arsenal?.calibers.get(def.action.caliber)?.caseType : undefined
     })
   let counter = 0
   return {

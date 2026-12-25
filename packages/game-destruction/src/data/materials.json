@@ -322,7 +322,7 @@
     "hpPerKg": 70,
     "penetration": 7,
     "penetrationClass": "wood",
-    "penetrationScale": 2,
+    "penetrationScale": 2.07,
     "ductility": 0.3,
     "fracture": "snap",
     "fragmentSize": [
@@ -1397,5 +1397,85 @@
     ],
     "compressive": 350000,
     "failureMPa": 3
+  },
+  {
+    "id": "aramid",
+    "splitForm": "strips",
+    "density": 1250,
+    "hpPerKg": 600,
+    "penetration": 170,
+    "penetrationClass": "steel",
+    "penetrationScale": 2.07,
+    "ductility": 0.7,
+    "fracture": "tear",
+    "elongation": 0.035,
+    "fragmentSize": [
+      0.05,
+      0.2
+    ],
+    "damageScale": {
+      "slash": 0.3,
+      "blunt": 0.5
+    },
+    "hitDebris": "fibers",
+    "breakDebris": "fibers",
+    "thermal": {
+      "ignitionC": 500,
+      "flameC": 700,
+      "fuelFraction": 0.3,
+      "burnRate": 0.005,
+      "conductivity": 0.04,
+      "heatCapacity": 1.4,
+      "smoke": "grey"
+    },
+    "visual": {
+      "charColor": 1709072
+    },
+    "tags": [
+      "composite"
+    ],
+    "compressive": 60000,
+    "failureMPa": 300
+  },
+  {
+    "id": "polycarbonate",
+    "splitForm": "plates",
+    "density": 1200,
+    "hpPerKg": 300,
+    "penetration": 45,
+    "penetrationClass": "steel",
+    "penetrationScale": 7.5,
+    "ductility": 0.8,
+    "fracture": "snap",
+    "fragmentSize": [
+      0.05,
+      0.25
+    ],
+    "damageScale": {
+      "slash": 0.4,
+      "blunt": 0.4
+    },
+    "hitDebris": "chips",
+    "breakDebris": "chips",
+    "thermal": {
+      "ignitionC": 550,
+      "flameC": 700,
+      "fuelFraction": 0.6,
+      "burnRate": 0.01,
+      "meltC": 230,
+      "meltRate": 0.04,
+      "conductivity": 0.05,
+      "heatCapacity": 1.2,
+      "smoke": "black"
+    },
+    "visual": {
+      "charColor": 855309,
+      "transparent": true
+    },
+    "tags": [
+      "plastic"
+    ],
+    "compressive": 70000,
+    "failureMPa": 65
   }
 ]

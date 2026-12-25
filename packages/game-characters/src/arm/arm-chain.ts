@@ -78,8 +78,6 @@ const LINE = new Float64Array(3)
 const CARRIED = new Float64Array(3)
 /** The target a step lays the arm to: the asked one, its wrist held back where the asked line would carry the elbow past its range faster than the rate. */
 const ASKED = new Float64Array(ARM_TARGET_SIZE)
-/** One blended sample of a pinned move (`armPinAt`), written back once whole. */
-const PINNED = new Float64Array(ARM_STATE_SIZE)
 /** The previous state's wrist (the step may write over it). */
 const FROM = new Float64Array(3)
 /** The inverse at one swivel: twist, swing y, swing z, cost. */
@@ -590,42 +588,6 @@ export const armTrack = (
     const dt = k === 0 ? 0 : times[k]! - times[k - 1]!
     if (k === 0) armStep(spec, shoulder, seed, 0, targets, 0, dt, states, 0, residuals, 0)
     else armStep(spec, shoulder, states, (k - 1) * ARM_STATE_SIZE, targets, k * ARM_TARGET_SIZE, dt, states, k * ARM_STATE_SIZE, residuals, k * ARM_RESIDUAL_SIZE)
-  }
-}
-
-/**
- * A marched move (`states`, from `armTrack` or a march of the caller's) pinned at sample `pin` (specs/golpe-na-mira-design.md §13.3.4): the arm is solved free at `pin` on its
- * target, from the branch the march reached there (the elbow and the twist nearest it), and that state is where the move goes through. After `pin` the arm steps on from it
- * within the rate. Before `pin` it is marched back from it (the rate is the same either way, so a backward march is a move the arm makes forward) into `back`, and each sample
- * is the arm's blend (`armBlend`) from the march out of the rest to the march back from `pin`, eased over `times[0]..times[pin]`: the first sample stays the rest's, `pin` is the
- * pinned state, nothing jumps between. `back` is the caller's scratch, at least `count × ARM_STATE_SIZE`. `residuals`, when given: what each sample after the pin and the pin
- * itself left of its target (`ARM_RESIDUAL_SIZE` apart).
- */
-export const armPinAt = (
-  spec: ArmChainSpec,
-  shoulder: ArrayLike<number>,
-  targets: Float64Array,
-  times: ArrayLike<number>,
-  count: number,
-  pin: number,
-  states: Float64Array,
-  back: Float64Array,
-  residuals: Float64Array | null,
-): void => {
-  if (pin < 0 || pin >= count) return
-  const at = pin * ARM_STATE_SIZE
-  armStep(spec, shoulder, states, at, targets, pin * ARM_TARGET_SIZE, Infinity, back, at, residuals, pin * ARM_RESIDUAL_SIZE)
-  for (let i = 0; i < ARM_STATE_SIZE; i++) states[at + i] = back[at + i]!
-  for (let k = pin - 1; k >= 0; k--) armStep(spec, shoulder, back, (k + 1) * ARM_STATE_SIZE, targets, k * ARM_TARGET_SIZE, times[k + 1]! - times[k]!, back, k * ARM_STATE_SIZE, null, 0)
-  for (let k = pin + 1; k < count; k++)
-    armStep(spec, shoulder, states, (k - 1) * ARM_STATE_SIZE, targets, k * ARM_TARGET_SIZE, times[k]! - times[k - 1]!, states, k * ARM_STATE_SIZE, residuals, k * ARM_RESIDUAL_SIZE)
-  const span = times[pin]! - times[0]!
-  for (let k = 1; k < pin; k++) {
-    const u = span > 0 ? (times[k]! - times[0]!) / span : 1
-    const share = u * u * (3 - 2 * u)
-    // the blend writes into a sample of its own: `armBlend` reads `a` while it writes `out`
-    armBlend(spec, shoulder, states, k * ARM_STATE_SIZE, back, k * ARM_STATE_SIZE, share, PINNED, 0)
-    for (let i = 0; i < ARM_STATE_SIZE; i++) states[k * ARM_STATE_SIZE + i] = PINNED[i]!
   }
 }
 

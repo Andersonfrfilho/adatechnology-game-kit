@@ -139,7 +139,7 @@ describe('a crowd that is not pressed does not fall', () => {
       crowd.update(1 / 60, { bandCentre: [0, -10], flowTarget: [0, -10] })
       staggering = Math.max(staggering, crowd.stats.physics.staggering)
     }
-    expect(crowd.stats.physics.falls).toEqual([0, 0, 0, 0, 0, 0])
+    expect(crowd.stats.physics.falls).toEqual([0, 0, 0, 0, 0, 0, 0])
     expect(staggering).toBe(0)
     expect(crowd.stats.physics.thrownPeak).toBe(0)
   }, LONG)
