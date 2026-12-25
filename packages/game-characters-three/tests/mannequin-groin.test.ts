@@ -50,7 +50,8 @@ const DEBT: Readonly<Record<string, readonly [number, string]>> = {
   'full_f touch_toes': [72, 'the front of the belly 19-20 cm over the crotch (z +0.17), x -0.075 to +0.075, in the deep flexion: the rigid thigh (share 1) folds it over; main had only its ends'],
 }
 
-const joinedTrunk = (lower: THREE.Mesh, thoracic: THREE.Mesh): THREE.Mesh => {
+/** The lower trunk, the thoracic piece and the neck as one closed surface (mannequin-lower-trunk.test.ts `joinedTrunk`): the neck carries the skin on from the thoracic top ring (mannequin.ts `joinNeck`). */
+const joinedTrunk = (lower: THREE.Mesh, thoracic: THREE.Mesh, neck: THREE.Mesh): THREE.Mesh => {
   const seam = (lower.userData.rings as { outline: unknown[] }[])[0]!.outline.length
   const into = lower.matrixWorld.clone().invert().multiply(thoracic.matrixWorld)
   const a = lower.geometry.getAttribute('position')
@@ -65,6 +66,18 @@ const joinedTrunk = (lower: THREE.Mesh, thoracic: THREE.Mesh): THREE.Mesh => {
   for (let i = 0; i < thoracic.geometry.index!.count; i++) {
     const v = thoracic.geometry.index!.getX(i)
     index.push(v < seam ? v : a.count + v)
+  }
+  const n = neck.geometry.getAttribute('position')
+  const intoNeck = lower.matrixWorld.clone().invert().multiply(neck.matrixWorld)
+  const from = positions.length / 3
+  for (let v = 0; v < n.count; v++) {
+    p.fromBufferAttribute(n, v).applyMatrix4(intoNeck)
+    positions.push(p.x, p.y, p.z)
+  }
+  const top = a.count + b.count - seam
+  for (let i = 0; i < neck.geometry.index!.count; i++) {
+    const v = neck.geometry.index!.getX(i)
+    index.push(v < seam ? top + v : from + v)
   }
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
@@ -124,6 +137,7 @@ describe('the groin: no blade on the thigh, no more turned triangles than today'
     const mannequin = createMannequin(skeleton, { THREE })
     const pelvis = mannequin.root.getObjectByName('skin:pelvis') as THREE.Mesh
     const thoracic = mannequin.root.getObjectByName('skin:thoracic') as THREE.Mesh
+    const neck = mannequin.root.getObjectByName('skin:neck') as THREE.Mesh
     const thighSide = (pelvis.userData.lowerTrunk as { thighSide: Int8Array }).thighSide
     const posed = pure.createPosedSkeleton(skeleton)
     const pose = pure.createPose(skeleton)
@@ -156,7 +170,7 @@ describe('the groin: no blade on the thigh, no more turned triangles than today'
       return sum
     }
     const restPerimeter = loops.map((l) => perimeter(l.ring))
-    const restNormals = normalsOf(joinedTrunk(pelvis, thoracic))
+    const restNormals = normalsOf(joinedTrunk(pelvis, thoracic, neck))
     const blades: string[] = []
     const counts: Partial<Record<Seq, number>> = {}
     for (const source of SEQUENCES(skeleton).filter((q) => (SEQUENCES_READ as readonly string[]).includes(q.id))) {
@@ -170,7 +184,7 @@ describe('the groin: no blade on the thigh, no more turned triangles than today'
           const d = perimeter(l.ring) - restPerimeter[i]!
           if (Math.abs(d) > BLADE_MAX) blades.push(`${source.id} ${t.toFixed(1)} s ${l.id} ${(d * 1000).toFixed(1)} mm`)
         })
-        const trunk = joinedTrunk(pelvis, thoracic)
+        const trunk = joinedTrunk(pelvis, thoracic, neck)
         worst = Math.max(worst, turnedInside(trunk, restNormals))
         trunk.geometry.dispose()
       }

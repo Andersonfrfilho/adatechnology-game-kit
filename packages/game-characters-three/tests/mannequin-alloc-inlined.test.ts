@@ -42,9 +42,10 @@ const FEEDBACK_FRAMES = 200
 /**
  * Frames after it, before the measure. The optimiser runs in step with the calls here, so the counts are the same on any machine: the first body's frames are the interpreter's
  * until every function the frame does not inline has its own optimised code, and a later body's objects send some of the shared code back to the interpreter once.
+ * On Node 22 the first body's frame is compiled for good at the 6187th call and the second's at the 4689th.
  */
-const FIRST_BODY_FRAMES = 5000
-const BODY_FRAMES = 1500
+const FIRST_BODY_FRAMES = 8000
+const BODY_FRAMES = 6000
 
 /** The row's frame of one body, as mannequin-alloc.test.ts and the area's `step` play it: sample, pose, apply, eyelids. */
 const playing = async (body: (typeof MANNEQUIN_ROW)[number]): Promise<{ readonly frame: () => void; readonly dispose: () => void }> => {
