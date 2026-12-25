@@ -39,7 +39,7 @@ const DEBT: Readonly<Record<string, readonly [number, string]>> = {
   'average_f legs': [31, FRONT],
   'full_f legs': [42, FRONT],
   'strong_f legs': [33, FRONT],
-  'thin_m legs': [7, `${FRONT}; and the flank 26-31 cm over the crotch at 3.6 s`],
+  'thin_m legs': [5, `${FRONT}; and the flank 26-31 cm over the crotch at 3.6 s`],
   'average_m legs': [26, FRONT],
   'full_m legs': [29, FRONT],
   'strong_m legs': [27, FRONT],

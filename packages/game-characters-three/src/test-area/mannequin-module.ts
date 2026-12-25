@@ -17,6 +17,7 @@ import { ASSISTED_ACTIONS, ASSISTED_PREFIX, ASSISTED_SWAP, assistedDistanceRefs,
 import { groundSweepOf, knownReachOf, reachOf, rowCentres, seedReach } from './mannequin-layout'
 import { createOffFrame } from '../runtime/off-frame'
 import { SHOOT_9MM, createMannequinShooter } from './mannequin-shoot'
+import { createAimReadout } from './mannequin-aim-readout'
 import { createMannequinPlay, PLAY_BOUT } from './mannequin-play'
 import type { MannequinPlay, MannequinPlayerSlot } from './mannequin-play'
 import { STREET_CONTROL, createStreetMode, streetControlOf } from './mannequin-street'
@@ -86,6 +87,8 @@ export type MannequinTestOptions = {
    * throws the strikes and the actions (the room's tool bar gives way to them). There is no old body to go back to. Needs `playerAvatar`.
    */
   readonly defaultBody?: boolean
+  /** Writes the region of the body under the aim below the crosshair, with a dot on the point of contact (`createAimReadout`): a reading for tests, off by default. */
+  readonly aimReadout?: boolean
 }
 export type MannequinTestModule = TestableModule & {
   /** For the room page and the checks: pauses at `seconds` of the sequence. */
@@ -922,7 +925,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
 
   // ---- the play mode: the player walks as a mannequin among others (the row, the stage and the board are put away meanwhile) ------------------------------------------------
   const playMode: MannequinPlay | null = options.playerAvatar
-    ? createMannequinPlay({ locale, host: () => (shown || playMode?.active ? host : null), slot: options.playerAvatar, solve: solveOff, ready: offFrame.ready, grid: GRID, skeletonOf: skeletonOfBody, skill: () => settings.skill, strikeStreet: (blow) => street?.strike(blow) ?? null, animationOf: (skeleton, id) => (pure.isKickClip(id) ? (pure.kickKeysReady(skeleton, id) ? pure.kickAnimationOf(skeleton, id) : undefined) : sequencesOf(skeleton).find((animation) => animation.id === id)) })
+    ? createMannequinPlay({ locale, host: () => (shown || playMode?.active ? host : null), slot: options.playerAvatar, solve: solveOff, ready: offFrame.ready, grid: GRID, skeletonOf: skeletonOfBody, skill: () => settings.skill, aimReadout: options.aimReadout ? createAimReadout(locale, () => host) : undefined, strikeStreet: (blow) => street?.strike(blow) ?? null, animationOf: (skeleton, id) => (pure.isKickClip(id) ? (pure.kickKeysReady(skeleton, id) ? pure.kickAnimationOf(skeleton, id) : undefined) : sequencesOf(skeleton).find((animation) => animation.id === id)) })
     : null
   // the street: walkers crossing in front of the player and the bumps, a mode of the play mode (its body, cameras and push): `mannequin-street.ts`
   const street: MannequinStreet | null = playMode ? createStreetMode({ play: playMode, host: () => host, ...(options.streetGround ? { ground: options.streetGround } : {}), grid: GRID, skeletonOf: skeletonOfBody, animationOf: (skeleton, id) => sequencesOf(skeleton).find((animation) => animation.id === id), solve: solveOff }) : null
