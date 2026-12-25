@@ -2,8 +2,8 @@ import type * as THREE_NS from 'three'
 
 import { create as createCameraRig } from '@adatechnology/game-camera'
 import type { CameraRig } from '@adatechnology/game-camera'
-import { createPlayerAvatar } from '@adatechnology/game-characters-three'
-import type { PlayerAvatar } from '@adatechnology/game-characters-three'
+import { createOffFrame, createPlayerMannequin } from '@adatechnology/game-characters-three'
+import type { MannequinAvatar } from '@adatechnology/game-characters-three'
 import type { NavGrid, PlayerCrowdLike } from '@adatechnology/game-crowd'
 import { createPlayer, createStepPose } from '@adatechnology/game-player'
 import type { Player } from '@adatechnology/game-player'
@@ -27,7 +27,7 @@ const START_PITCH = 0.1
 
 export type PlayerRig = {
   readonly player: Player
-  readonly avatar: PlayerAvatar
+  readonly avatar: MannequinAvatar
   readonly camera: CameraRig
   /** Where the view looks (radians; yaw 0 looks toward -z). A scripted run sets it and the keys are not needed. */
   readonly view: { yaw: number; pitch: number }
@@ -57,13 +57,13 @@ export type PlayerRigParams = {
 }
 
 /**
- * The player of the district: the body of `game-player` walking on the nav grid (the horde reads the same grid), the avatar of `game-characters-three` posed by its speed and the camera
+ * The player of the district: the body of `game-player` walking on the nav grid (the horde reads the same grid), the mannequin of `game-characters-three` (`createPlayerMannequin`) posed by its speed and the camera
  * of `game-camera` in third person over the shoulder or in first person. Keys: WASD or arrows walk, shift runs, V swaps the camera, a click takes the mouse for the look.
  */
 export function createPlayerRig({ THREE, world, grid, start, mode, seed }: PlayerRigParams): PlayerRig {
   const inWater = (x: number, z: number): boolean => world.ground.terrain.waterAt(x, z) !== null
   const player = createPlayer({ seed, position: start, world: { solidAt: grid.solidAt, cellKind: grid.cellKind, inWater } })
-  const avatar = createPlayerAvatar(THREE)
+  const avatar = createPlayerMannequin({ THREE, solve: createOffFrame(() => world.workers.coordinator ?? undefined, 'district player').solve })
   world.view.scene.add(avatar.root)
   const camera = createCameraRig(THREE, { locale: 'pt-BR' })
   camera.setMode(mode)

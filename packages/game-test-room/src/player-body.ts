@@ -323,6 +323,14 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
     return flying
   }
 
+  /** Where a step of (`dx`, `dz`) from `from` ends, stopped by what is in the way. */
+  const wayFrom = (from: readonly [number, number], dx: number, dz: number, feet: number, beyondEdge: boolean): [number, number] => {
+    // asked to (`beyondEdge`), as `canStand`: a body beyond the arena's edge already (an area laid outside) is held by what is in its way only, or it could not be moved at all there
+    const beyond = beyondEdge && outside(from[0], from[1])
+    const off = (bx: number, bz: number): boolean => !beyond && outside(bx, bz)
+    const blocked = (bx: number, bz: number, radius: number): boolean => off(bx, bz) || obstructedTest(bx, bz, radius, feet, 'all', from) || meetsVehicle(bx, bz, feet)
+    return stepOut({ blocked, outside: off }, from, dx, dz)
+  }
   return {
     get x() {
       return feetNow()[0] as number
@@ -382,6 +390,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       if (outside(x, z) && !outside(now[0] as number, now[2] as number)) return false
       return !(obstructedTest(x, z, PLAYER_RADIUS, feet, 'all') || meetsVehicle(x, z, feet))
     },
+    wayOf: (from, dx, dz, beyondEdge = false) => wayFrom(from, dx, dz, feetNow()[1] as number, beyondEdge),
     moveBy(dx, dz, beyondEdge = false) {
       if (dx === 0 && dz === 0) return
       if (walker.parked) {
@@ -392,12 +401,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       wish.z += dz
       walker.read(now)
       const feet = now[1] as number
-      // asked to (`beyondEdge`), as `canStand`: a body beyond the arena's edge already (an area laid outside) is held by what is in its way only, or it could not be moved at all there
-      const beyond = beyondEdge && outside(now[0] as number, now[2] as number)
-      const off = (bx: number, bz: number): boolean => !beyond && outside(bx, bz)
-      const from = [now[0] as number, now[2] as number] as const
-      const blocked = (bx: number, bz: number, radius: number): boolean => off(bx, bz) || obstructedTest(bx, bz, radius, feet, 'all', from) || meetsVehicle(bx, bz, feet)
-      const [x, z] = stepOut({ blocked, outside: off }, from, dx, dz)
+      const [x, z] = wayFrom([now[0] as number, now[2] as number], dx, dz, feet, beyondEdge)
       walker.teleport([x, feet, z])
       resync()
     },

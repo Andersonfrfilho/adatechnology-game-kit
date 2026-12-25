@@ -4,6 +4,7 @@ import type { TubeData } from '@adatechnology/game-shapes-three'
 import type { TubeNearReader } from '@adatechnology/game-shapes'
 import type { EnclosedPart } from './enclosed-parts'
 import type { PlateRect } from './plate-cut'
+import type { TubeMask } from './tube-mask'
 import type { PlatePiece } from './plate-fracture'
 import type { Piece } from './types'
 
@@ -143,6 +144,8 @@ export interface MeshVis {
    * passed on to the reader of the next one asked; let go with the tube (`Visuals.forgetTube`: the mesh restored or discarded, CLAUDE.md §8).
    */
   tubeReader?: TubeNearReader
+  /** The damage mask the rounds on the tube the mesh draws are drawn on (`Visuals.markTube`): made at the first, freed on restore (CLAUDE.md §8). */
+  tubeMask?: TubeMask
   charK: number
   charHex: number
   glowHex: number
@@ -202,6 +205,8 @@ export interface PieceBody extends Piece {
   steady?: { quaternion: [number, number, number, number]; seconds: number } | null
   /** Put to sleep by the budget (`PieceSystemOptions.maxAwake`): the points (its frame) it lay on, every one of which must keep its support, or it wakes (`wakeUnsupported`). */
   restPoints?: Vec3[]
+  /** Where its centre was when it was seen to stay on a slope its friction alone does not hold (`wakeUnsupported`): something else holds it there. */
+  heldOnSlope?: [number, number, number]
   /** Time of the last hard-landing report. */
   lastHit: number
   onGround: boolean

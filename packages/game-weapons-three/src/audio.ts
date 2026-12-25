@@ -7,7 +7,7 @@ import { MIX_PROFILES, createAudioEngine } from '@adatechnology/game-audio'
 import type { AudioEngine } from '@adatechnology/game-audio'
 import type { WeaponEvent } from '@adatechnology/game-weapons'
 
-import { MECHANICAL_SOUNDS, mechanicalSoundOf } from './audio/mechanical-sounds'
+import { HAND_SOUNDS, MECHANICAL_SOUNDS, mechanicalSoundOf } from './audio/mechanical-sounds'
 import { BURST_IDS, GUNSHOT_IDS, SCENE_NOISE_IDS, SCENE_TONE_IDS, TONE_IDS, classBurstId, weaponRecipes } from './audio/recipes'
 import { computeGunshot, pickTake } from './audio/gunshot'
 import { computeCasingSound, magazineDropId } from './audio/casing-sound'
@@ -378,7 +378,9 @@ export function createWeaponAudio(volume = 0.6, options: WeaponAudioOptions = {}
         return recorded ? 'sample' : 'fitted'
       }
       // the synthesized steps hit at their start: they wait the lead the clip gave the recording
-      for (const entry of reloadCueSteps(id, profile, cueTable)) step(lead > 0 ? { ...entry, at: entry.at + lead } : entry)
+      const steps = reloadCueSteps(id, profile, cueTable)
+      // what the hands do with a gun besides a reload (its hammer, its holster, a piece put on) is a sound of the rule's
+      for (const entry of steps.length > 0 ? steps : (HAND_SOUNDS[id] ?? [])) step(lead > 0 ? { ...entry, at: entry.at + lead } : entry)
       return 'synth'
     },
     loadSamples,

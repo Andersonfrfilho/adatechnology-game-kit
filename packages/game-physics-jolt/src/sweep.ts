@@ -1,4 +1,7 @@
+import type JoltNS from 'jolt-physics/wasm-compat'
+
 import type { BodyEntry, TurnShape } from './entries'
+import { castAgainstFixed } from './queries'
 import type { JoltWorldHost } from './world-host'
 import { vec3At } from './vec3'
 
@@ -113,20 +116,19 @@ const touchesMoving = (w: JoltWorldHost, key: number): boolean => {
 }
 
 /**
- * What a body's turn sweeps, by its shape, kept on its entry while the shape is the same (`BodyEntry.turn`): its inner radius and its bounds from its centre of
- * mass. Read from Jolt once per shape, not per step.
+ * What a body's turn sweeps, by its shape, kept on its entry until the shape changes (`BodyEntry.turn`): its inner radius and its bounds from its centre of mass. Read
+ * from Jolt once per shape, not per step. Dropped by what changes the shape, never told by the shape's address: the heap gives a freed shape's address to the next one
+ * of its size, and a broken piece then turned with the bounds of what it was, or not, by where the heap stood (the same bookcase settled in one checkout, not in another).
  */
 const turnShapeOf = (w: JoltWorldHost, e: BodyEntry): TurnShape => {
+  if (e.turn) return e.turn
   const J = w.J
   const shape = e.body.GetShape()
-  const at = J.getPointer(shape)
-  const known = e.turn
-  if (known && known.shape === at) return known
   const heap = J.HEAPF32
   let p = vec3At(J, shape.GetCenterOfMass())
   const cx = heap[p] as number, cy = heap[p + 1] as number, cz = heap[p + 2] as number
   const bounds = shape.GetLocalBounds()
-  const box = known?.box ?? new Float64Array(6)
+  const box = new Float64Array(6)
   p = vec3At(J, bounds.mMin)
   box[0] = (heap[p] as number) - cx
   box[1] = (heap[p + 1] as number) - cy
@@ -135,7 +137,7 @@ const turnShapeOf = (w: JoltWorldHost, e: BodyEntry): TurnShape => {
   box[3] = (heap[p] as number) - cx
   box[4] = (heap[p + 1] as number) - cy
   box[5] = (heap[p + 2] as number) - cz
-  const made: TurnShape = { shape: at, thin: shape.GetInnerRadius(), box }
+  const made: TurnShape = { thin: shape.GetInnerRadius(), box }
   e.turn = made
   return made
 }
@@ -179,6 +181,53 @@ export const turnSteps = (w: JoltWorldHost, h: number, shortest: number): number
     if (sweep <= LINEAR_CAST_THRESHOLD * thin) continue
     need = Math.max(need, Math.ceil(sweep / (LINEAR_CAST_THRESHOLD * thin)))
     if (need >= most) return most
+  }
+  return need
+}
+
+/** How deep (m) a hull may be found in what stands fixed at the end of the step it reaches it in. */
+const CRASH_DEPTH = 0.05
+/** The share of its way a hull must go against a surface to hit it: what it drives along (the ground, a kerb's top) turns it by less. */
+const HEAD_ON = 0.5
+
+/** What `crashSteps` looks for: the way (unit) of the hull being cast and whether it meets something head on. */
+const crash = { x: 0, y: 0, z: 0, met: false }
+const headOn = (hit: JoltNS.ShapeCastResult): void => {
+  const a = hit.mPenetrationAxis
+  const x = a.GetX(), y = a.GetY(), z = a.GetZ()
+  if (Math.abs(x * crash.x + y * crash.y + z * crash.z) >= HEAD_ON * Math.hypot(x, y, z)) crash.met = true
+}
+
+/**
+ * How many steps the next fixed step needs so that a hull (a body of layer `vehicle`) that reaches something fixed in it is found at most `CRASH_DEPTH` inside, none
+ * shorter than `shortest` (s). Jolt meets a contact 2 cm ahead at most and sweeps a body only past 0.75 of its inner radius (half a metre for a car), so a car at 19 m/s
+ * went from 5 cm before a wall to 11 cm in it, or stopped at its face, by where its last step began. Only the hulls faster than that, and only the step of the crash is cut.
+ * Looked for from `CRASH_DEPTH` over where the hull stands: the edges of the ground's tiles it drives over are no wall.
+ * Walks the awake bodies and asks `hulls` which are hulls: a parked car asleep is not looked at.
+ */
+export const crashSteps = (w: JoltWorldHost, hulls: { has(key: number): boolean }, h: number, shortest: number): number => {
+  const most = Math.max(1, Math.floor(h / shortest + 1e-9))
+  if (most <= 1) return 1
+  const ids = w.activeIds
+  w.system.GetActiveBodies(w.J.EBodyType_RigidBody, ids)
+  let need = 1
+  for (let i = 0, n = ids.size(); i < n; i++) {
+    const key = ids.at(i).GetIndexAndSequenceNumber()
+    if (!hulls.has(key)) continue
+    const e = w.bodies.get(key)
+    if (!e || e.invMass === 0) continue
+    const heap = w.J.HEAPF32
+    const p = vec3At(w.J, e.body.GetLinearVelocity())
+    const vx = heap[p] as number, vy = heap[p + 1] as number, vz = heap[p + 2] as number
+    const speed = Math.hypot(vx, vy, vz)
+    const steps = Math.min(most, Math.ceil((speed * h) / CRASH_DEPTH))
+    if (steps <= need) continue
+    crash.x = vx / speed
+    crash.y = vy / speed
+    crash.z = vz / speed
+    crash.met = false
+    castAgainstFixed(w, e, CRASH_DEPTH, vx * h, vy * h, vz * h, headOn)
+    if (crash.met) need = steps
   }
   return need
 }

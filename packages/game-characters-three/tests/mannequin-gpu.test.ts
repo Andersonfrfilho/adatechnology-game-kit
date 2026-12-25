@@ -253,6 +253,13 @@ const bonesOf = (mesh: THREE.Mesh): THREE.DataTexture => {
   material.onBeforeCompile(shader as unknown as Parameters<THREE.Material['onBeforeCompile']>[0], undefined as unknown as THREE.WebGLRenderer)
   return (shader.uniforms.gBones as { value: THREE.DataTexture }).value
 }
+/** The secondary motion of a batch's mesh, a texel a row (bounce, sway): the uniform its materials read, as floats. */
+const tissueOf = (mesh: THREE.Mesh): Float32Array => {
+  const material = (mesh.material as THREE.Material[])[0]!
+  const shader = { uniforms: {} as Record<string, unknown>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }
+  material.onBeforeCompile(shader as unknown as Parameters<THREE.Material['onBeforeCompile']>[0], undefined as unknown as THREE.WebGLRenderer)
+  return (shader.uniforms.gTissue as { value: THREE.DataTexture }).value.image.data as unknown as Float32Array
+}
 const restOf = (skeleton: pure.Skeleton): pure.PosedSkeleton => {
   const out = pure.createPosedSkeleton(skeleton)
   pure.poseSkeleton(skeleton, pure.createPose(skeleton), out)
@@ -344,19 +351,20 @@ describe('the crowd', () => {
 
     const pose = restOf(skeleton)
     const dt = 1 / 60
-    const tissue = geometry.getAttribute('gTissueMotion')
+    const tissue = tissueOf(batchesIn(scene)[0]!)
+    const bounceOf = (slot: number): number => tissue[slot * 4]!
     crowd.set(idle, posed, ORIGIN, dt)
     crowd.set(moving, pose, ORIGIN, dt)
     pose.position[skeleton.index.get('thoracic')! * 3 + 1]! -= 0.06
     crowd.set(idle, posed, ORIGIN, dt)
     crowd.set(moving, pose, ORIGIN, dt)
-    expect(tissue.getX(idle.slot)).toBe(0)
-    const response = tissue.getX(moving.slot)
+    expect(bounceOf(idle.slot)).toBe(0)
+    const response = bounceOf(moving.slot)
     expect(response).toBeGreaterThan(0)
     crowd.remove(idle)
-    expect(tissue.getX(moving.slot)).toBe(response)
+    expect(bounceOf(moving.slot)).toBe(response)
     for (let frame = 0; frame < 180; frame++) crowd.set(moving, pose, ORIGIN, dt)
-    expect(tissue.getX(moving.slot)).toBe(0)
+    expect(bounceOf(moving.slot)).toBe(0)
     crowd.dispose()
   })
 
@@ -480,8 +488,9 @@ describe('the street drawn on the GPU', () => {
     expect(stats.gpu[0]!.bodies).toBe(6)
     const [mesh] = batchesIn(scene)
     expect(mesh).toBeDefined()
-    const motion = mesh!.geometry.getAttribute('gTissueMotion')
-    expect(motion.array.slice(0, 12).some((value) => Math.abs(value) > 0.01)).toBe(true)
+    const motion = tissueOf(mesh!)
+    // bounce or sway of the six rows
+    expect(motion.slice(0, 24).some((value) => Math.abs(value) > 0.01)).toBe(true)
     const freed: string[] = []
     bonesOf(mesh!).addEventListener('dispose', () => freed.push('texture'))
     mesh!.geometry.addEventListener('dispose', () => freed.push('geometry'))
@@ -492,4 +501,38 @@ describe('the street drawn on the GPU', () => {
     expect(street.stats.bodyDrawCalls).toBe(0)
     world.dispose()
   }, 180_000)
+})
+
+describe('the clothes painted on the skin', () => {
+  it('colour the trunk and the upper arms as the shirt and the pelvis and legs as the trousers, the face and hands still skin, the torn patches skin again', () => {
+    const skeleton = skeletonOf('average_m')
+    const skinHex = 0x8a9078
+    const count = (torn: number): { upper: number; lower: number; skin: number; upperY: number; lowerY: number } => {
+      const { baked } = bakedMannequinOf(THREE, skeleton, { colors: { body: skinHex }, clothes: { upper: 0x4d5d6b, lower: 0x3e4a5c, torn } })
+      const color = baked.geometry.getAttribute('color')
+      const position = baked.geometry.getAttribute('position')
+      const [upper, lower, skin] = [new THREE.Color(0x4d5d6b), new THREE.Color(0x3e4a5c), new THREE.Color(skinHex)]
+      const is = (v: number, c: THREE.Color): boolean => Math.abs(color.getX(v) - c.r) < 1e-4 && Math.abs(color.getY(v) - c.g) < 1e-4 && Math.abs(color.getZ(v) - c.b) < 1e-4
+      const out = { upper: 0, lower: 0, skin: 0, upperY: 0, lowerY: 0 }
+      for (let v = 0; v < color.count; v++) {
+        if (is(v, upper)) {
+          out.upper++
+          out.upperY += position.getY(v)
+        } else if (is(v, lower)) {
+          out.lower++
+          out.lowerY += position.getY(v)
+        } else if (is(v, skin)) out.skin++
+      }
+      return { ...out, upperY: out.upperY / Math.max(1, out.upper), lowerY: out.lowerY / Math.max(1, out.lower) }
+    }
+    const whole = count(0)
+    expect(whole.upper).toBeGreaterThan(1000)
+    expect(whole.lower).toBeGreaterThan(1000)
+    expect(whole.skin).toBeGreaterThan(1000)
+    expect(whole.upperY).toBeGreaterThan(whole.lowerY + 0.4)
+    const torn = count(0.4)
+    expect(torn.upper).toBeLessThan(whole.upper * 0.85)
+    expect(torn.upper).toBeGreaterThan(whole.upper * 0.35)
+    expect(torn.skin).toBeGreaterThan(whole.skin)
+  }, 300_000)
 })

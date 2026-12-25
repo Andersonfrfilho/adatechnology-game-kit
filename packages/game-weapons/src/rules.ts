@@ -80,6 +80,7 @@ export const DEFAULT_RULES: WeaponRules = {
     // the iron sights close the view in a little: more for a long gun, whose sights sit farther from the eye, than for a handgun
     ironSightZoom: { pistol: 1.1, revolver: 1.1, smg: 1.2, carbine: 1.25, shotgun: 1.15, rifle: 1.3, hunting: 1.35, dmr: 1.4, sniper: 1.4, machine_gun: 1.2, launcher: 1.15, bow: 1.15, crossbow: 1.25 },
   },
+  reloadOnEmpty: false,
   // a weapon in each hand: the handguns, the machine pistols short and light enough for one hand, and the one-hand blades; one hand and no sight picture open the cone and lift the muzzle more
   dualWield: {
     categories: ['pistol', 'revolver'],

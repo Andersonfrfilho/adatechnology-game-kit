@@ -641,10 +641,11 @@ export function createCrowdTestModule(options: CrowdTestModuleOptions): CrowdTes
         const instances = createCrowdInstances({ eyes })
         const frameOf = { camera: { x: player.state.x, z: player.state.z }, viewYaw: 0 }
         instances.corpses(crowd.corpses.entries, sizes, frameOf, life, take, (i) => take(-1, 1, i))
-        crowd.updateCorpses(life / 2 - 30)
+        // past its life: a corpse in view stays, at its full height (it goes by sinking, out of view)
+        crowd.updateCorpses(life / 2 + 30, () => true)
         instances.corpses(crowd.corpses.entries, sizes, frameOf, life, take, (i) => take(-1, 1, i))
         expect(Math.abs(shades[0]! - 0.65) < 1e-9, 'half its life: 65% of the colour', { shades })
-        expect(Math.abs(heights[1]! / heights[0]! - 0.5) < 1e-6, '30 s before the end: half its height', { heights })
+        expect(heights[1] === heights[0], 'past the end of its life: the same height', { heights })
       },
     },
     {

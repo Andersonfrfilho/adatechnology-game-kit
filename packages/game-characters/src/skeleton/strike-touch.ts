@@ -6,7 +6,8 @@ import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /**
  * What of a body a closed fist touches (owner, 2026-12-23: a fist drawn on somebody counts, though the point it was aimed at moved away): the part whose skin is nearest to any of the points of the fist,
- * within a tolerance, or none. The head, the trunk and the arms are the body's shell (`bodyShellOf`), the legs two tapering capsules each.
+ * within a tolerance, or none. The head, the trunk and the arms are the body's shell (`bodyShellOf`), whose hands end at the knuckles: the fingers, which a body holds open before its face, are a capsule for
+ * each bone; the legs two tapering capsules each.
  */
 
 const SIDES: readonly Side[] = ['L', 'R']
@@ -24,6 +25,18 @@ export const fistPointsOf = (skeleton: Skeleton, hand: Side): { readonly joints:
   joints: FINGERS.flatMap((finger) => ['MCP', 'PIP', 'DIP'].map((name) => skeleton.index.get(`${finger}${name}${hand}`)!)),
   thick: skeleton.measures.sections.hand.fingerBreadth / 2,
 })
+
+/** The bones of the fingers of a hand, each from a joint to the next (indices of the skeleton). */
+const fingerBones = new WeakMap<Skeleton, Readonly<Record<Side, readonly (readonly [number, number])[]>>>()
+const bonesOf = (skeleton: Skeleton, side: Side): readonly (readonly [number, number])[] => {
+  const known = fingerBones.get(skeleton)
+  if (known) return known[side]
+  const of = (hand: Side): (readonly [number, number])[] =>
+    FINGERS.flatMap((finger) => [['MCP', 'PIP'], ['PIP', 'DIP']].map(([from, to]) => [skeleton.index.get(`${finger}${from}${hand}`)!, skeleton.index.get(`${finger}${to}${hand}`)!] as const))
+  const both = { L: of('L'), R: of('R') }
+  fingerBones.set(skeleton, both)
+  return both[side]
+}
 
 export type StrikeTouch = { readonly region: AimRegion; /** Metres from the skin, 0 on it or in it. */ readonly gap: number }
 
@@ -53,7 +66,8 @@ export const createStrikeTouch = (): ((body: AimBody, points: readonly ArrayLike
   return (body, points, within) => {
     const { skeleton, posed, frame } = body
     const shell = bodyShellOf(skeleton)
-    const { thigh, shank } = skeleton.measures.sections
+    const { thigh, shank, hand } = skeleton.measures.sections
+    const finger = hand.fingerBreadth / 2
     const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw)
     let region: AimRegion | 'trunk' | null = null
     let least = within
@@ -73,6 +87,7 @@ export const createStrikeTouch = (): ((body: AimBody, points: readonly ArrayLike
       if (inHead > 0) take('head', within - inHead)
       ARM_REGIONS.forEach((part, k) => take(part, limbGap(posed, shell.capsules[k * 4]!, shell.capsules[k * 4 + 1]!, shell.capsules[k * 4 + 2]!, shell.capsules[k * 4 + 3]!, x, y, z)))
       for (const side of SIDES) {
+        for (const [from, to] of bonesOf(skeleton, side)) take(`hand${side}`, limbGap(posed, from, to, finger, finger, x, y, z))
         const [hip, knee, ankle] = [`hip${side}`, `knee${side}`, `ankle${side}`].map((id) => skeleton.index.get(id)!) as [number, number, number]
         const half = (section: { readonly breadth: number; readonly depth: number }): number => Math.min(section.breadth, section.depth) / 2
         take(`thigh${side}`, limbGap(posed, hip, knee, half(thigh.proximal), half(thigh.distal), x, y, z))

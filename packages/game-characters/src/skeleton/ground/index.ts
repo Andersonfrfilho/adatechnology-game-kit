@@ -14,3 +14,5 @@ export { GROUND_CHECK_RATE, SLIDE, checkGround, checkGroundAnimation, groundFail
 export type { GroundFailure } from './check'
 export { CRAWL_HANDS_KNEES, CRAWL_PRONE, CYCLE_GAITS, CYCLE_KEY_SECONDS, cycleKeysOf, lateContact, limbAt, limbCentreOf, planted } from './crawl'
 export type { CycleGait, CycleLimb } from './crawl'
+export { AIM_KNEEL, aimKneelClips } from './aim-kneel'
+export { AIM_PRONE, aimProneClips } from './aim-prone'

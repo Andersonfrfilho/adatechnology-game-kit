@@ -70,7 +70,7 @@ const volumeOf = ({ rest, triangles }: PlacedPiece): number => {
   return sum
 }
 
-export const buildOrgans = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy): MusclesBuilt => {
+export const buildOrgans = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, /** False: as placed, to be read and not drawn (`SkinnedLayer.parted`). */ parted = true): MusclesBuilt => {
   const { asset } = loaded
   const { sex, age } = skeleton.measures
   const color = new THREE.Color()
@@ -187,6 +187,7 @@ export const buildOrgans = (THREE: Three, skeleton: pure.Skeleton, root: THREE_N
   }
   return buildSkinned(THREE, skeleton, root, material, loaded, {
     layer: 'organ',
+    parted,
     maps: registerGroups(skeleton, asset),
     include: (piece) => !piece.organ || !isOrganMass(piece.organ) || organMassOf(piece.organ, sex, age) !== null,
     adjust,

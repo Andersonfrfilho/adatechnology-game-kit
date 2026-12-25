@@ -118,7 +118,8 @@ export const placeOnBody = (placement: BodyHoldPlacement): void => {
   // a tool held low in one hand follows the aim's pitch only partly, so a look down does not fold the wrist into the shoulder
   scratch.euler ??= new THREE.Euler()
   const turn = scratch.euler.setFromQuaternion(hand.quaternion, 'YXZ')
-  hand.quaternion.setFromEuler(turn.set(turn.x * BODY_HOLD.toolPitch, turn.y, 0, 'YXZ'))
+  // a gun aimed at a place of its own (`grip`) points where the aim does
+  hand.quaternion.setFromEuler(turn.set(turn.x * (placement.grip ? 1 : BODY_HOLD.toolPitch), turn.y, 0, 'YXZ'))
   holder.position.set(0, 0, 0)
   hand.updateMatrixWorld(true)
   if (!placement.right) return
@@ -154,7 +155,8 @@ const placeAtHip = (placement: BodyHoldPlacement, grip: readonly [number, number
   scratch.b ??= new THREE.Vector3()
   scratch.euler ??= new THREE.Euler()
   const turn = scratch.euler.setFromQuaternion(hand.quaternion, 'YXZ')
-  hand.quaternion.setFromEuler(turn.set(turn.x * BODY_HOLD.toolPitch, turn.y, 0, 'YXZ'))
+  // a gun aimed at a place of its own (`grip`) points where the aim does
+  hand.quaternion.setFromEuler(turn.set(turn.x * (placement.grip ? 1 : BODY_HOLD.toolPitch), turn.y, 0, 'YXZ'))
   holder.position.set(0, 0, 0)
   hand.updateMatrixWorld(true)
   if (!placement.right) return

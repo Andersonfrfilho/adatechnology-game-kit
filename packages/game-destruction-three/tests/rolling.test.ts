@@ -85,13 +85,15 @@ const rollDown = (degrees: number, mass: number): { a: number; v: number; piece:
   return { a: (along() - v0) / 0.5, v: (along() + v0) / 2, piece }
 }
 
-describe('a can rolls down a ramp at (g (sin t - C_rr cos t) - k d v) / (1 + k)', () => {
-  // steel on the wooden board: the wood is the softer, C_rr 0.01; the rolling damping d is the steel's and the wood's added
+describe('a can rolls down a ramp at g (sin t - C_rr cos t) / (1 + k) - d v', () => {
+  // steel on the wooden board: the wood is the softer, C_rr 0.01; the rolling damping d is the steel's and the wood's added. d is a share of the rolling (the turning
+  // about the foot, `friction.ts`) per second, so it slows the speed at d v whatever the can's k: taken against the spin about the centre alone it was k d v / (1 + k),
+  // a third of d for a solid can (the contact gave the rest back)
   const C_RR = 0.01
   const DAMPING = (surfaceOf('steel')?.rollingDamping ?? 0) + (surfaceOf('wood')?.rollingDamping ?? 0)
   const expected = (degrees: number, k: number, v: number): number => {
     const t = (degrees * Math.PI) / 180
-    return (G * (Math.sin(t) - C_RR * Math.cos(t)) - k * DAMPING * v) / (1 + k)
+    return (G * (Math.sin(t) - C_RR * Math.cos(t))) / (1 + k) - DAMPING * v
   }
 
   it('a full can (its soda lags the walls: half the moment of a solid) rolls faster than a thin shell and slower than a frozen solid', () => {
@@ -124,7 +126,7 @@ describe('a can rolls down a ramp at (g (sin t - C_rr cos t) - k d v) / (1 + k)'
 })
 
 describe('a can rolls out on the plain ground (the host says nothing of it): a hard floor', () => {
-  it('slows at (g C_rr + k d v) / (1 + k), d the steel\'s rolling damping and the ground\'s own (`GROUND_ROLLING_DAMPING`) added', () => {
+  it('slows at g C_rr / (1 + k) + d v, d the steel\'s rolling damping and the ground\'s own (`GROUND_ROLLING_DAMPING`) added', () => {
     const s = scene3()
     const { piece } = addCan(s, 'can', [0, CAN_RADIUS + 0.001, 0], { velocity: [1.5, 0, 0] })
     const k = piece.round?.inertia ?? 0
@@ -137,7 +139,7 @@ describe('a can rolls out on the plain ground (the host says nothing of it): a h
     run(s.renderer, 0.5)
     const v1 = piece.velocity[0]
     const a = (v0 - v1) / 0.5
-    const expected = (G * C_RR + k * damping * ((v0 + v1) / 2)) / (1 + k)
+    const expected = (G * C_RR) / (1 + k) + damping * ((v0 + v1) / 2)
     expect(a).toBeGreaterThan(expected * 0.9)
     expect(a).toBeLessThan(expected * 1.1)
   })

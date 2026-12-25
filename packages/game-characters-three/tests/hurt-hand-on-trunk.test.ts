@@ -1,7 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import { describe, expect, it } from 'vitest'
 
-import { createHurtHand, layFlinch } from '../src/test-area/mannequin-npc'
+import { createHurtHand, layFlinch } from '../src/avatar/mannequin-npc'
 
 /**
  * The hand a body puts on the place it was hit (owner, 2026-12-20: "o braço entra na barriga quando o NPC leva a mão ao local da dor"): the palm lies ON the skin of the stomach or the ribs, and

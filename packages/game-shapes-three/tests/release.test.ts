@@ -31,6 +31,30 @@ describe('releaseObject3D', () => {
     expect(flag.value).toBe(true)
   })
 
+  it('frees the materials a mesh draws its shadow with, and the textures they hold (a damage mask opens the shadow as it opens the mesh)', () => {
+    const mask = new THREE.Texture()
+    const depth = new THREE.MeshDepthMaterial()
+    const distance = new THREE.MeshDistanceMaterial()
+    ;(depth as unknown as { uniforms: object }).uniforms = { uMask: { value: mask } }
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+    mesh.customDepthMaterial = depth
+    mesh.customDistanceMaterial = distance
+    const flags = [disposed(depth), disposed(distance), disposed(mask)]
+    releaseObject3D(mesh)
+    expect(flags.map((f) => f.value)).toEqual([true, true, true])
+    // one a mesh still drawn shares is kept
+    const scene = new THREE.Scene()
+    const kept = new THREE.MeshDepthMaterial()
+    const still = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+    const gone = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+    still.customDepthMaterial = kept
+    gone.customDepthMaterial = kept
+    scene.add(still, gone)
+    const keptFlag = disposed(kept)
+    discardObject3D(gone, { keep: scene })
+    expect(keptFlag.value).toBe(false)
+  })
+
   it('keeps what a tree still drawn shares with the removed one', () => {
     const scene = new THREE.Scene()
     const sharedGeometry = new THREE.BoxGeometry()

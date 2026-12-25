@@ -30,6 +30,7 @@ export const NOT_YET_USED: Readonly<Record<string, Bringer>> = {
   'game-characters': { lacuna: 'L16', note: 'the uniformed police and survivors of the crossing, who aim and shoot' },
   'game-characters-people': { lacuna: 'L16', note: 'the survivors behind the barricade' },
   'game-characters-uniformed': { lacuna: 'L16', note: 'military, civil and riot police behind the barricade' },
+  'game-crowd-three': { notScenePackage: 'the old bodies of the horde: the district draws the horde and the survivors as the mannequin (createMannequinHorde, createSurvivorBodies of game-characters-three), owner 2026-12-21' },
   'game-devtools': { notScenePackage: 'in-game test tooling (panels, logs, bench) for the room, not something a game scene instantiates' },
   'game-graphics': { task: 'T5.1', note: 'the player\'s graphics settings and tuner: createKitWorld takes them with `graphics`, which the page leaves off; T5.1 runs the gauge with the tuner on (R7)' },
   'game-graphics-three': { task: 'T4.3', note: 'the post-processing steps of the tuner' },

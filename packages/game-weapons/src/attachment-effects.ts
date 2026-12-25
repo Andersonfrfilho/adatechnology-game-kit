@@ -10,6 +10,8 @@ export interface LoadoutContext {
   readonly rules: Pick<WeaponRules, 'attachments' | 'aim' | 'stock'> & Partial<Pick<WeaponRules, 'dualWield'>>
   /** One hand with another weapon in the other: `rules.dualWield` makes the spread and the recoil worse. */
   readonly dualWield?: boolean
+  /** One hand, the other free or on a shield. */
+  readonly oneHanded?: boolean
 }
 
 export interface Loadout {
@@ -39,12 +41,14 @@ type Catalogue = ReadonlyMap<AttachmentId, AttachmentDef>
 type Condition = NonNullable<StatModifier['when']>
 type Effects = readonly (readonly StatModifier[])[]
 
-/** The accessories that count: a light or a laser only while it is on. */
+/** Whether the accessory is turned on and off: a light, a laser, a dot sight with a switch. */
+export const isSwitched = (def: AttachmentDef): boolean => def.kind === 'light' || def.kind === 'laser' || def.optic?.switched === true
+
+/** The accessories that count: one with a switch only while it is on. */
 const activeParts = (fitted: readonly FittedAttachment[], catalogue: Catalogue): AttachmentDef[] =>
   fitted.flatMap((part) => {
     const def = catalogue.get(part.id)
-    const isOn = def?.kind !== 'light' && def?.kind !== 'laser' ? true : part.on === true
-    return def && isOn ? [def] : []
+    return def && (!isSwitched(def) || part.on === true) ? [def] : []
   })
 
 const holds = (when: Condition | undefined, active: ReadonlySet<Condition>): boolean => when === undefined || when === 'always' || active.has(when)
@@ -155,8 +159,10 @@ export const resolveLoadout = (def: WeaponDef, fitted: readonly FittedAttachment
 
   const mass = read('mass', def.mass + parts.reduce((total, part) => total + part.mass, 0) - factory.reduce((total, part) => total + part.mass, 0))
   const hipFactor = context.aiming ? 1 : 1 + (context.rules.aim.hipSpread - 1) * read('hipSpreadExcess', 1)
-  const dual = context.dualWield && context.rules.dualWield ? context.rules.dualWield : ONE_HAND
+  const dual = (context.dualWield || context.oneHanded) && context.rules.dualWield ? context.rules.dualWield : ONE_HAND
   let action: WeaponAction = def.action
+  /** What the longest magazine made for this weapon holds, when one is in it. */
+  const rounds = def.mounts?.find((place) => place.rounds !== undefined && fitted.some((part) => part.mount === place.kind && catalogue.get(part.id)?.kind === 'magazine'))?.rounds
   if (firearm) {
     const baseNoise = firearm.noise ?? context.caliber?.noise
     const effects: ActionEffects = {
@@ -165,7 +171,7 @@ export const resolveLoadout = (def: WeaponDef, fitted: readonly FittedAttachment
       range: read('range', firearm.range),
       noise: baseNoise === undefined ? undefined : read('noise', baseNoise),
       speed,
-      magazine: Math.max(1, Math.round(read('capacity', firearm.magazine))),
+      magazine: Math.max(1, rounds ?? Math.round(read('capacity', firearm.magazine))),
       reload: read('reload', 1),
       empty: read('reloadEmpty', 1),
     }

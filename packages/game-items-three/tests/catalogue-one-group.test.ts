@@ -25,7 +25,6 @@ const KNOWN_LOOSE: Readonly<Record<string, number>> = {
   'model/combat_boots': 1,
   'model/flip_flops': 1,
   'model/military_radio': 1,
-  'model/portable_generator': 3,
   'model/shopping_cart': 5,
   'model/wheelbarrow': 4,
 }

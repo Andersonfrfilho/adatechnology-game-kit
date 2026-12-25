@@ -5,6 +5,9 @@ import { createRng } from '@adatechnology/game-characters'
 import * as THREE from 'three'
 import { EXTRAS, FACE_FEATURES, HAND_ITEMS, HATS, bakeBody, buildInstancedBody, createBestBuilder, createPersonBuilder } from '../src'
 import type { BakeBuilders, PersonSpec } from '../src'
+import { defaultHairOf } from '../src/mannequin'
+import { bakedMannequinOf } from '../src/mannequin-gpu'
+import { playerSkeletonOf } from '../src/runtime/player-mannequin'
 import undeadTypes from '../../game-characters-undead/src/data/types.json'
 
 /** The pieces of the catalog every catalog test walks (exact golden, z-fighting): built from the package's own lists, so a new piece is in them. */
@@ -42,3 +45,18 @@ for (const type of cards) {
   ])
 }
 for (const segments of [5, 8]) cases.push([`instanced/${segments}`, () => new THREE.Mesh(buildInstancedBody(THREE, { segments }))])
+// the mannequin on the GPU (the horde's body, its usual hair): the full mesh and each level of detail, the bake's attributes under the level's index
+for (const level of [0, 1, 2, 3])
+  cases.push([
+    `mannequin-gpu/male:level-${level}`,
+    () => {
+      const { baked } = bakedMannequinOf(THREE, playerSkeletonOf({ sex: 'male' }), { hair: defaultHairOf({ sex: 'male', age: 30 }) })
+      const geometry = new THREE.BufferGeometry()
+      for (const [name, attribute] of Object.entries(baked.geometry.attributes)) geometry.setAttribute(name, attribute)
+      const { index, groups } = baked.levels[level]!
+      geometry.setIndex(index)
+      for (const group of groups) geometry.addGroup(group.start, group.count, group.materialIndex)
+      const materials = baked.signatures.map((signature) => new THREE.MeshStandardMaterial({ side: signature.side }))
+      return new THREE.Mesh(geometry, materials)
+    },
+  ])

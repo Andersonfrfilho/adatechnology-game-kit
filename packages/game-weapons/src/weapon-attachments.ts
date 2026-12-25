@@ -1,5 +1,5 @@
 import type { AttachmentDef, AttachmentId, FittedAttachment, MountKind, StockState, WeaponSnapshot } from './attachment-types'
-import { resolveLoadout } from './attachment-effects'
+import { isSwitched, resolveLoadout } from './attachment-effects'
 import type { Loadout } from './attachment-effects'
 import { canFit, canInstallWith } from './attachments'
 import type { CanFit } from './attachments'
@@ -22,6 +22,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
   protected supportedStance = false
   /** In one hand with another weapon in the other (`rules.dualWield`). */
   protected dualStance = false
+  protected loneStance = false
   /** Magazine changes so far: a dual coupler makes every second one fast. */
   protected reloadCount = 0
   protected readonly catalogue: ReadonlyMap<AttachmentId, AttachmentDef>
@@ -79,7 +80,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
 
   private resolve(): Loadout {
     const supported = this.supportedStance
-    return resolveLoadout(this.def, this.fitted, this.catalogue, { aiming: this.aiming, supported, stock: this.stockState, caliber: this.caliber, rules: this.rules, dualWield: this.dualStance })
+    return resolveLoadout(this.def, this.fitted, this.catalogue, { aiming: this.aiming, supported, stock: this.stockState, caliber: this.caliber, rules: this.rules, dualWield: this.dualStance, oneHanded: this.loneStance })
   }
 
   /** Takes the numbers of the accessories on the weapon: the action, the capacity (what no longer fits goes back to the reserve) and the draw time. */
@@ -89,9 +90,10 @@ export abstract class WeaponAttachments extends WeaponCommands {
     const capacity = this.action.kind === 'firearm' ? this.action.magazine : this._capacity
     if (capacity === this._capacity) return
     this._capacity = capacity
-    if (this._ammo <= capacity) return
-    this.reserve += this._ammo - capacity
-    this._ammo = capacity
+    const most = this.roomFor(this._ammo)
+    if (this._ammo <= most) return
+    this.reserve += this._ammo - most
+    this._ammo = most
   }
 
   /** Makes the launcher state when a fitted accessory is one; when it comes off the state is kept for that accessory, and a re-fit gets it back as it was. */
@@ -173,7 +175,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
   }
 
   private applySnapshot(snapshot: WeaponSnapshot): void {
-    this._ammo = Math.min(snapshot.ammo, this._capacity)
+    this._ammo = Math.min(snapshot.ammo, this.roomFor(snapshot.ammo))
     this.reserve = snapshot.reserve
     this.mode = snapshot.mode
   }
@@ -201,7 +203,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
 
   /** Starts the work: the phase and the event now, the change when the phase ends. */
   private startWork(action: 'fit' | 'remove', attachment: AttachmentDef, mount: MountKind, apply: () => void): FitResult {
-    const seconds = this.rules.attachments.fitSeconds[attachment.install]
+    const seconds = this.rules.attachments.fitSeconds[attachment.install] * this.beltPace
     this.emit({ type: 'attachment', action, id: attachment.id, mount, at: this.clock })
     if (seconds <= EPS) {
       apply()
@@ -220,7 +222,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
     const check = canFit(this.def, attachment, this.fitted, { caliber: this.caliber, catalogue: this.catalogue, isCompatible: this.isCompatible }, options.mount)
     if (!check.ok) return check
     return this.startWork('fit', attachment, check.mount, () => {
-      this.fitted.push(this.withDurability({ id, mount: check.mount }))
+      this.fitted.push(this.withDurability({ id, mount: check.mount, ...(attachment.optic?.switched ? { on: true } : {}) }))
       this.applyLoad()
       this.syncUnderbarrel()
     })
@@ -242,9 +244,9 @@ export abstract class WeaponAttachments extends WeaponCommands {
 
   toggle(id: AttachmentId): boolean | null {
     const index = this.fitted.findIndex((part) => part.id === id)
-    const kind = this.catalogue.get(id)?.kind
+    const def = this.catalogue.get(id)
     const part = this.fitted[index]
-    if (!part || (kind !== 'light' && kind !== 'laser')) return null
+    if (!part || !def || !isSwitched(def)) return null
     const on = part.on !== true
     this.fitted[index] = { ...part, on }
     this.emit({ type: 'toggle', id, on, at: this.clock })
@@ -274,12 +276,14 @@ export abstract class WeaponAttachments extends WeaponCommands {
     const aiming = stance.aiming ?? this.aiming
     const supported = stance.supported ?? this.supportedStance
     const dual = stance.dualWield ?? this.dualStance
+    const lone = stance.oneHanded ?? this.loneStance
     // a weapon in each hand is held out, never to the eye
     const aimed = dual ? false : aiming
-    if (aimed === this.aiming && supported === this.supportedStance && dual === this.dualStance) return
+    if (aimed === this.aiming && supported === this.supportedStance && dual === this.dualStance && lone === this.loneStance) return
     this.aiming = aimed
     this.supportedStance = supported
     this.dualStance = dual
+    this.loneStance = lone
     this.applyLoad()
   }
 

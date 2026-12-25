@@ -37,6 +37,22 @@ const openAt = (geometry: THREE.BufferGeometry, a: number, y: number): boolean =
 const block = (a: number, y: number) => ({ angle: a, width: 0.05, y0: y - 0.025, y1: y + 0.025 })
 
 describe('a tube whose wall is broken', () => {
+  it('stands from where the wall is left: a gap all round at its end takes the end with it, ring and rim', () => {
+    // the end a charge stripped: the blocks of the lowest 40 cm gone all round, as the world asks them (one gap a side, a row of blocks high)
+    const holes = Array.from({ length: 4 }, (_, row) => Array.from({ length: 16 }, (_, k) => ({ angle: ((k + 0.5) / 16) * Math.PI * 2, width: 0.08, y0: -0.6 + row * 0.1, y1: -0.5 + row * 0.1 }))).flat()
+    const low = (gaps: typeof holes): number => {
+      const box = new THREE.Box3().setFromBufferAttribute(tubeGeometry(THREE, TUBE, { holes: gaps }).toNonIndexed().getAttribute('position') as THREE.BufferAttribute)
+      return box.min.y
+    }
+    expect(low([])).toBeCloseTo(-0.6, 6)
+    // (the edge left is torn into the gap by a stone or two, never the rows below it)
+    expect(low(holes)).toBeGreaterThan(-0.24)
+    // and the same at the top
+    const top = holes.map((hole) => ({ ...hole, y0: -hole.y1, y1: -hole.y0 }))
+    const box = new THREE.Box3().setFromBufferAttribute(tubeGeometry(THREE, TUBE, { holes: top }).toNonIndexed().getAttribute('position') as THREE.BufferAttribute)
+    expect(box.max.y).toBeLessThan(0.24)
+  })
+
   it('keeps what it was built from, so it can be built again with one more break; whole, it is the plain tube', () => {
     const whole = tubeGeometry(THREE, TUBE)
     expect(tubeOf(whole)?.gaps).toBeUndefined()

@@ -96,6 +96,14 @@ describe('a rolling body slows by its own and its surface rolling damping (Rolli
     expect(grass.seconds).toBeLessThan(2)
   })
 
+  it('the damping slows the rolling itself, about the foot: a can rolling at 1.5 m/s on a surface of damping 1/s rolls at 1.5 e^-1 a second later', async () => {
+    // the turning about the foot has the inertia I + m r^2 (a can's I is m r^2 / 2): a damping counted against the centre's I alone took a third of it, 1.5 e^-1/3
+    const run = await scene({ surface: { ...FLOOR, rolling: 0, rollingDamping: 1 }, damping: 0, speed: 1.5 })
+    for (let i = 0; i < 60; i++) run.world.step(1 / 60)
+    expect(run.speed()).toBeGreaterThan(1.5 * Math.exp(-1) - 0.1)
+    expect(run.speed()).toBeLessThan(1.5 * Math.exp(-1) + 0.1)
+  })
+
   it('down a 10 degree ramp of the same floor it keeps rolling faster: the damping does not beat gravity', async () => {
     const run = await scene({ surface: FLOOR, damping: 0.15, slopeDegrees: 10 })
     for (let i = 0; i < 60; i++) run.world.step(1 / 60)

@@ -65,6 +65,10 @@ export const planReload = (action: ReloadableAction, ammo: number, capacity: num
   return { kind, step: null, first: seconds, total: seconds, rounds: 0, tail: 0 }
 }
 
+/** The same reload done `pace` times slower (faster under 1): lying on the belly, hurt, tired. */
+export const pacedReload = (plan: ReloadPlan, pace: number): ReloadPlan =>
+  pace === 1 ? plan : { ...plan, step: plan.step === null ? null : plan.step * pace, first: plan.first * pace, total: plan.total * pace, tail: plan.tail * pace }
+
 /** The steps of a reload with the time they happen, scaled to the duration of this weapon's reload. */
 export const reloadStages = (action: ReloadableAction, plan: ReloadPlan, startAt: number): { stage: ReloadStageId; at: number }[] => {
   if (!action.family) return []

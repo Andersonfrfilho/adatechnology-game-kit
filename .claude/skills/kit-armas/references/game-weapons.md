@@ -125,3 +125,4 @@ um a um, pane, desobstruir), calor do cano, ruído do Arsenal 150 / 300 / 420 / 
 - Força de penetração por calibre, para o dano em corpos (P7). O jogo passa a atirar por este pacote (A12).
 
 - `weaponHandsOf(arsenal, id)` → `{ hands: 0|1|2, slot }` (`rules.hands`: duas mãos por categoria/id/tag `two_handed`, lugar no corpo `hip`/`back`); a regra de mãos e coldre é `planHands` do `game-player`.
+- **Pistolas**: `HANDGUNS` / `handgunOf(id)` é o contrato (cão, gatilho, trava, desarmador, seletor, armação, fonte): arma curta nova é entrada nova, regra em `specs/regras/20-contrato-de-pistola.md`. `handlingOf(def)` dá o salto das mãos e a lentidão pelo peso. `SHIELDS` / `goesWithShield` são os escudos; `createSeizing` / `knockOutcome`, o desarme.

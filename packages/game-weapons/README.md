@@ -289,6 +289,14 @@ shotguns, launchers, bows, the extinguisher; by id: the flamethrower; or a `two_
 handguns, knives, tools and throwables; `back`: a sling for the long guns), `weaponSlots` by id over it, and `bare` (the kick, the shove, the fists: nothing in the hand).
 `weaponHandsOf(arsenal, id)` answers `{ hands: 0 | 1 | 2, slot }`; `planHands` of `@adatechnology/game-player` turns it into what happens to the weapon (decision of the owner, 2026-11-24). Rifles, carbines, SMGs, sniper and hunting rifles and shotguns hang on their own `sling` (owner, 2026-11-25); `createSlingSwing(rules?)` is the pendulum a slung gun swings on, in the body's frame: `step(dt, [right, up, forward] acceleration of the sling point)` answers how far it swings `forward` off the chest (never back into it) and to the `side`, damped (`SLING_SWING_DEFAULTS`). Visual only: it moves nothing of the simulation.
 
+### Handguns: the contract
+
+`HANDGUNS` has one entry per pistol and revolver (`HandgunContract`): hammer, trigger, safety, decocker, selector, size, `frame` (steel, alloy or polymer: what the sounds and the finish read) and `source`, where the data was read. Drawing, hands, sounds and room read only it. A new handgun is a new entry, and `tests/handgun-contract-complete.test.ts` fails without one; the full rule is `specs/regras/20-contrato-de-pistola.md`. `handlingOf(def)` turns the gun's recoil and mass into how much the hands jump and how much slower it is drawn. `safesOnlyCocked` is a safety that goes on only over a cocked hammer (1911, CZ 75) and `locksSlide` one that holds the slide shut.
+
+### Shields and being disarmed
+
+`SHIELDS` / `shieldOf(id)` are the ballistic shields: layers by material (the destruction world decides what goes through), where the arm goes, the blow (`bashEnergy`) and the guns that go with it (`goesWithShield`: handguns). `createSeizing` is the tug over a gun somebody grabbed and `knockOutcome` what a blow on the gun does (`DISARM` has the numbers, chosen for play). `Seizing.tug` gives hold back to whoever has the gun and `Seizing.pull` takes it off them.
+
 ### A weapon in each hand
 
 `rules.dualWield` says which weapons go one in each hand and what that costs: `categories` (`pistol`, `revolver`), `weapons` (the Mini Uzi, Uzi, MAC-10, vz. 61, MP7, the knives, the

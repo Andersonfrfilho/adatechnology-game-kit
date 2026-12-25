@@ -13,7 +13,7 @@ const BACK_SECONDS = 0.08
 
 export type EyePlacementOptions = {
   readonly THREE: typeof THREE_NS
-  readonly player: Pick<Player, 'x' | 'z' | 'walkIntent' | 'look' | 'moveBy'>
+  readonly player: Pick<Player, 'x' | 'z' | 'walkIntent' | 'turns' | 'look' | 'moveBy'>
   /** The body the eyes belong to, null while the room has none. */
   readonly avatar: () => RoomAvatar | null
   readonly rayWorld: (origin: Vec3, direction: Vec3, max: number) => RayHit | null
@@ -23,7 +23,7 @@ export type EyePlacementOptions = {
 }
 
 export type EyePlacement = {
-  /** A view a script asks for (`room.look`): the camera stays there until the player moves; through a blow in the first person it goes with the body's eyes (`RoomAvatar.striking`). */
+  /** A view a script asks for (`room.look`): the camera stays there until the player moves or turns it; through a blow in the first person it goes with the body's eyes (`RoomAvatar.striking`). */
   lookAt(eye: Vec3, target: Vec3): void
   /**
    * Puts the camera at the body's eyes. After an update of the body (`settled`) a scripted view also moves the body behind it; a call from inside the player's
@@ -39,7 +39,7 @@ export type EyePlacement = {
 /**
  * The body's eyes are the camera of the first-person view and where the room aims, shoots and reaches from in both views; they are ahead of the player's middle
  * (0.2 m standing, more crouched or down), so they are pulled back out of whatever stands in between: by the body itself when it can (`RoomAvatar.eyeWithin`).
- * A view a script asked for (scenarios, the test table, the view an area opens on) is kept exactly until the player moves, so a scripted aim is measured from
+ * A view a script asked for (scenarios, the test table, the view an area opens on) is kept exactly until the player moves or turns it with the mouse, so a scripted aim is measured from
  * the point it asked for; the body then stands back until its eyes are at that point, and stays, never around it (a view from the body's middle looks down through its
  * own collar). A blow is the player moving on its feet: through it the first person's view goes by what the blow moves the body's eyes, as it does with no script, and comes back with them. Left
  * where it was, the trunk turned under it by up to 110° and no pose of the arm kept the hand on a two-handed tool in the view.
@@ -47,6 +47,7 @@ export type EyePlacement = {
 export const createEyePlacement = (options: EyePlacementOptions): EyePlacement => {
   const { THREE, player, camera } = options
   let scriptedAt: [number, number] | null = null
+  let scriptedTurns = 0
   const scriptedView = new THREE.Vector3()
   const eyeAt = new THREE.Vector3()
   const rootAt = new THREE.Vector3()
@@ -85,10 +86,10 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
     camera.position.copy(scriptedView).add(carried)
     camera.updateMatrixWorld(true)
   }
-  /** The player has not moved since a script placed the view. */
+  /** The player has not moved nor turned since a script placed the view. */
   const scripted = (): boolean => {
     const [walkX, walkZ] = player.walkIntent
-    return !!scriptedAt && !walkX && !walkZ && Math.hypot(player.x - scriptedAt[0], player.z - scriptedAt[1]) < 1e-6
+    return !!scriptedAt && !walkX && !walkZ && player.turns === scriptedTurns && Math.hypot(player.x - scriptedAt[0], player.z - scriptedAt[1]) < 1e-6
   }
   return {
     triedView: (tried) => {
@@ -104,6 +105,7 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
     lookAt(eye, target) {
       player.look(eye, target)
       scriptedAt = [player.x, player.z]
+      scriptedTurns = player.turns
       scriptedView.set(eye[0], eye[1], eye[2])
       stood = false
       rested = false

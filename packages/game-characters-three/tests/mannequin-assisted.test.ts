@@ -2,7 +2,7 @@ import { createTestRoom } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { ASSISTED_ACTIONS, ASSISTED_BLEND_IN, ASSISTED_BLEND_OUT, ASSISTED_PREFIX, ASSISTED_SWAP, assistedPhaseOf } from '../src/test-area/assisted'
+import { ASSISTED_ACTIONS, ASSISTED_BLEND_IN, ASSISTED_BLEND_OUT, ASSISTED_PREFIX, ASSISTED_SWAP, assistedPhaseOf } from '../src/avatar/assisted'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'

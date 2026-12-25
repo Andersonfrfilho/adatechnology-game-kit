@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { createFightVitals } from '@adatechnology/game-player'
 import { describe, expect, it } from 'vitest'
 
-import { GROUND_KICK_AHEAD, groundKickChoiceOf, groundKickResultOf, groundKickTopsOf, lyingOf } from '../src/test-area/mannequin-ground-kick'
+import { GROUND_KICK_AHEAD, groundKickChoiceOf, groundKickResultOf, groundKickTopsOf } from '../src/test-area/mannequin-ground-kick'
 import type { Kicker, LyingBody } from '../src/test-area/mannequin-ground-kick'
 
 /**
@@ -45,13 +45,6 @@ describe('who a ground kick goes for', () => {
   it(`chooses none when the body lies behind the kicker, past ${GROUND_KICK_AHEAD} degrees off its front`, () => {
     expect(groundKickChoiceOf(kicker(), [withHeadAt(0, 0.5)])).toBeNull()
     expect(groundKickChoiceOf(kicker(), [withHeadAt(0.6, 0.05)])).toBeNull()
-  })
-  it('reads a body as lying only while it falls or lies, never getting up or on its feet', () => {
-    const base = { skeleton: SKELETON, posed: lying(0, 0).posed, place: { x: 0, z: 0, yaw: 0 } }
-    expect(lyingOf({ ...base, npc: { down: { phase: 'lie' } } })).not.toBeNull()
-    expect(lyingOf({ ...base, npc: { down: { phase: 'fall' } } })).not.toBeNull()
-    expect(lyingOf({ ...base, npc: { down: { phase: 'rise' } } })).toBeNull()
-    expect(lyingOf({ ...base, npc: { down: null } })).toBeNull()
   })
 })
 

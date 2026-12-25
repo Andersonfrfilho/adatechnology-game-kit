@@ -111,12 +111,13 @@ const slowingOf = (rod: ReturnType<typeof throwRod>): number => {
 const DAMPING = surfaceOf('aluminium', mat('aluminium', { tags: ['metal'] }))?.rollingDamping ?? 0
 
 /**
- * How far a solid rod rolling at `speed` goes on a surface of rolling resistance `c`: it slows at (C_rr g + k d v) / (1 + k), constant `b` plus `a v`, so it goes
+ * How far a solid rod rolling at `speed` goes on a surface of rolling resistance `c`: it slows at C_rr g / (1 + k) + d v, constant `b` plus `a v`, so it goes
  * (v - (b / a) ln(1 + a v / b)) / a (v^2 (1 + k) / (2 C_rr g) without damping).
  */
 const rollOut = (speed: number, c: number, damping = DAMPING): number => {
+  // slowing at b + a v: b = C_rr g / (1 + k), a = d (the rolling damping, a share of the turning about the foot per second: `friction.ts`)
   const b = (c * G) / (1 + K)
-  const a = (K * damping) / (1 + K)
+  const a = damping
   return (speed - (b / a) * Math.log(1 + (a * speed) / b)) / a
 }
 

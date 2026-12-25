@@ -8,7 +8,7 @@ import type { TestableModule } from '@adatechnology/game-contracts'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { fightMoveOf } from '../src/test-area/mannequin-avatar'
+import { fightMoveOf } from '../src/avatar/mannequin-avatar'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
@@ -325,5 +325,6 @@ describe('the first blow on each body is answered', () => {
     const after = play.prewarmed
     expect(after.asked).toBeGreaterThan(before)
     expect(after.cached).toBe(after.asked)
-  })
+    // (every staging of a second body: 55 s on a loaded machine)
+  }, 180_000)
 })

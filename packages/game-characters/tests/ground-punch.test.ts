@@ -93,6 +93,8 @@ describe('what of a body a fist touches', () => {
   }
   it('a hand, a shin, the belly: each its own region; clear of the skin, nothing', () => {
     expect(touch(body, [at('middleMCPL', 0.02)], 0.03)?.region).toBe('handL')
+    // an open hand held before the face is met by its fingers first, well past the knuckles
+    expect(touch(body, [at('middleDIPL', 0.02)], 0.03)?.region).toBe('handL')
     const [knee, ankle] = [at('kneeR', 0), at('ankleR', 0)]
     expect(touch(body, [[(knee[0] + ankle[0]) / 2, (knee[1] + ankle[1]) / 2, (knee[2] + ankle[2]) / 2]], 0.03)).toEqual({ region: 'shinR', gap: 0 })
     expect(['stomach', 'pelvis', 'chest']).toContain(touch(body, [at('lumbar', 0.1)], 0.03)?.region)

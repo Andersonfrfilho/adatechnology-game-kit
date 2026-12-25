@@ -29,6 +29,8 @@ export interface AttachmentModel {
   readonly object: THREE_NS.Object3D
   /** Where the object hangs: the wrapper (default), the magazine pivot (it moves with the magazine) or the sliding pivot of the launcher. */
   readonly hangsFrom?: 'root' | 'magazine'
+  /** What a digit pushes to turn it on and off. */
+  readonly button?: THREE_NS.Object3D
   /** Parts of the weapon that are not drawn while this one is on (a drum hides the magazine it replaces). */
   readonly hides?: readonly THREE_NS.Object3D[]
   /** How far forward the muzzle moves (a suppressor): the flash and the smoke come out of its end. */

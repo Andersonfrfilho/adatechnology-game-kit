@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { PortSide } from './eject-port'
+import type { Coat } from './finishes'
 
 /** How the gallery builders describe a weapon: the short keys of `data/models.json` (the page's own option names), all optional. */
 export interface ModelOptions {
@@ -7,24 +8,26 @@ export interface ModelOptions {
   L?: number
   B?: number
   cal?: string
-  /** Pistol style (`glock`, `taurus`, `g2c`, `beretta`, `pt100`, `sig`, `cz`, `m1911`, `makarov`, `fiveseven`, `deagle`), slide height, grip length. */
+  /** Pistol style (`taurus`, `g2c`, `beretta`, `pt100`, `cz`, `fiveseven`), slide height, grip length. */
   st?: string
   h?: number
   gl?: number
-  deagle?: number
-  /** A pistol drawn from its photo instead of by style: `p320`, `usp` or `p99` (see `pistol-design.ts`). */
+  /** The exposed hammer of a pistol whose style is drawn without one. */
+  hammer?: 'spur' | 'ring'
+  /** A handgun drawn from its photo instead of by style: a pistol of `traces/index.ts`, `686`, `29` or `82` (`revolver.ts`). */
   design?: string
   /** Metal and furniture finish. */
   steel?: number
   /** Polished steel, as a chrome-finished pistol. */
   chrome?: number
+  sel?: number
   stain?: number
+  /** The factory finish of a handgun (`finishes.ts`), over the metal its options name. */
+  coat?: Coat
   wood?: number
   olive?: number
   tan?: number
   /** Selector or safety mark, cyclic rate (rpm), rounds in a burst, how unreliable (`rel`). */
-  sel?: number
-  rpm?: number
   burst?: number
   rel?: number
   /** Rifle layout. */
@@ -138,6 +141,12 @@ export interface ModelParts {
   /** How far the slide or bolt travels back, in metres. */
   stroke?: number
   slide?: THREE_NS.Object3D
+  /** A pistol's barrel, fixed to the frame inside the slide. */
+  barrel?: THREE_NS.Object3D
+  /** The rear of a pistol's chamber on the bore's line, where the base of its round stands with the slide home. */
+  chamber?: THREE_NS.Object3D
+  /** The top of the chamber seen in the closed ejection port: gone while the slide is back. */
+  hood?: THREE_NS.Object3D
   bolt?: THREE_NS.Object3D
   boltHandle?: THREE_NS.Object3D
   boltHandleRest?: number
@@ -147,12 +156,25 @@ export interface ModelParts {
   magDir?: number
   trigger?: THREE_NS.Object3D
   hammer?: THREE_NS.Object3D
+  /** How far back the hammer lies when cocked, radians, on a gun where it is not as far as on most. */
+  hammerBack?: number
   lever?: THREE_NS.Object3D
   pump?: THREE_NS.Object3D
   belt?: THREE_NS.Object3D
   cover?: THREE_NS.Object3D
   crane?: THREE_NS.Object3D
+  /** How far the crane turns to bring the cylinder out beside the frame, radians (to the left). */
+  craneOpen?: number
   cylinder?: THREE_NS.Object3D
+  /** What pushes the cases out of a revolver's cylinder: the rod, the star and the cases, sliding back along the cylinder by `ejectorStroke`, metres. */
+  ejector?: THREE_NS.Object3D
+  ejectorStroke?: number
+  /** The brass of each chamber's round on the ejector, hidden while it is inside the cylinder. */
+  cases?: THREE_NS.Object3D[]
+  /** The latch that frees the crane. */
+  latch?: THREE_NS.Object3D
+  /** The way the latch goes to free it: ahead (1) or back (-1). */
+  latchWay?: 1 | -1
   /** The vertical grip under the barrel where the support hand takes a long gun that has one (the MGL). */
   foreGrip?: THREE_NS.Object3D
   chambers?: THREE_NS.Object3D[]
@@ -164,6 +186,11 @@ export interface ModelParts {
   grip?: THREE_NS.Object3D
   /** The existing selector or safety mesh; the gallery draws it but does not move it. */
   safety?: THREE_NS.Object3D
+  /** The red marks that say it fires: seen with the safety off, under the lever with it on. */
+  fireMark?: THREE_NS.Object3D
+  /** The lever or button that lowers the hammer (or the striker) without a shot, and the one that chooses single shots or bursts. */
+  decocker?: THREE_NS.Object3D
+  selector?: THREE_NS.Object3D
   /** The front and rear sight blocks that stand on the weapon's top: each rests on the surface of the part it is a child of (the slide's, the barrel's, the frame's). */
   sights?: THREE_NS.Object3D[]
   /** The rear sight's hole when it is an aperture (a peep, a pop-up ring): the eye looks through its middle onto the front sight (`sightLineOf`). */

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { createDestructionRenderer } from '../src/renderer'
+import { TUBE_MASK_PROBES } from '../src/tube-mask'
 import { FakeWorld } from './fake-world'
 import { physicsOption } from './setup-physics'
 
@@ -21,11 +22,12 @@ describe('warm-up probes', () => {
   it('draws every shared piece of a fragment once: the box, the six shards, the six wood splinters, MDF lumps, plywood veneers, broken board ends, broken masonry, plastic plates, cloth strips and bent metal sheets, the bullet-hole disc, opaque and glass', () => {
     const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene: new THREE.Scene(), world: new FakeWorld().asWorld() })
     const group = renderer.warmUpProbes().group as THREE.Group
-    const fragmentMeshes = group.children.slice(5) as THREE.Mesh[]
+    // (after them the probes of a pole's damage mask, in a group of their own: tube-mask.test.ts)
+    const fragmentMeshes = group.children.slice(5).filter((child) => child.name !== TUBE_MASK_PROBES) as THREE.Mesh[]
     const geometries = new Set(fragmentMeshes.map((mesh) => mesh.geometry))
     expect(geometries.size).toBe(8 + 8 * 6)
     expect(fragmentMeshes.filter((mesh) => (mesh.material as THREE.Material).transparent)).toHaveLength(7)
-    const again = (renderer.warmUpProbes().group as THREE.Group).children.slice(5) as THREE.Mesh[]
+    const again = (renderer.warmUpProbes().group as THREE.Group).children.slice(5).filter((child) => child.name !== TUBE_MASK_PROBES) as THREE.Mesh[]
     expect(new Set(again.map((mesh) => mesh.geometry))).toEqual(geometries)
     for (const geometry of geometries) expect(geometry.getAttribute('position').count).toBeGreaterThan(0)
   })

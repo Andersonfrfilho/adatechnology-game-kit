@@ -1,7 +1,7 @@
 import type { ModuleHost } from '@adatechnology/game-contracts'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
-import type { MannequinAvatar } from '../src/test-area/mannequin-avatar'
+import type { MannequinAvatar } from '../src/avatar/mannequin-avatar'
 import * as THREE from 'three'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 

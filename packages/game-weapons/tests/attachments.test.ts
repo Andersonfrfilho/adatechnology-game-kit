@@ -306,7 +306,7 @@ describe('canFit', () => {
   it('fits a suppressor on a threaded muzzle within its calibre limits, not on a pistol or a weapon with a fixed device', () => {
     expect(arsenal.canFit('colt_m4a1', 'suppressor')).toEqual({ ok: true, mount: 'muzzle' })
     expect(arsenal.canFit('ak_47', 'suppressor')).toEqual({ ok: true, mount: 'muzzle' })
-    expect(arsenal.canFit('glock_17', 'suppressor')).toEqual({ ok: false, reason: 'no_mount' })
+    expect(arsenal.canFit('glock_17', 'suppressor')).toEqual({ ok: false, reason: 'interface' })
     expect(arsenal.canFit('mac_10', 'suppressor')).toEqual({ ok: false, reason: 'interface' })
     expect(arsenal.canFit('fn_scar_h', 'oil_filter_suppressor')).toEqual({ ok: false, reason: 'caliber' })
     expect(arsenal.canFit('colt_m4a1', 'oil_filter_suppressor')).toEqual({ ok: true, mount: 'muzzle' })

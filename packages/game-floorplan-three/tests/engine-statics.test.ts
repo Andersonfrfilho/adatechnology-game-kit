@@ -10,7 +10,7 @@ import { physicsOption } from './setup-physics'
 const engineOnly = describe
 
 type Solid = { center: number[]; half: number[]; rotation: number[]; mesh?: { vertices: Float32Array } }
-type Statics = { bodies: Map<string, { held: Map<string, { solid: Solid }>; waiting: number }> }
+type Statics = { bodies: Map<string, { held: Map<string, { solid: Solid }>; waiting: number }>; bodiesOf: (objectId: string) => number; partAt: (body: number, tag: number) => string | undefined }
 type DrawnMesh = { mesh: THREE.Mesh; range: [number, number] | null; hidden: boolean; loose: boolean }
 type Bounds = Map<string, { parts: Map<string, { id: string; gone: string; meshes: DrawnMesh[] }> }>
 
@@ -91,7 +91,7 @@ const drop = (m: Mounted, id: string, at: [number, number, number], half = 0.05)
 }
 
 engineOnly('every fixed thing a house draws collides in the engine', () => {
-  it.each(['sobrado', 'casaA'])('%s: each mesh it draws has a body, within 1 cm of the mesh, and the bodies are the meshes and nothing more', (template) => {
+  it.each(['sobrado', 'casaA'])('%s: each mesh it draws is held, within 1 cm of the mesh, in a few compounds (128 children each, one per surface), not a body each', (template) => {
     const m = mount(template)
     // the meshes fill in over a few updates (a budget of vertices and triangles each)
     m.run(2)
@@ -110,8 +110,20 @@ engineOnly('every fixed thing a house draws collides in the engine', () => {
     expect([...fixed.held.keys()].sort()).toEqual([...expected.keys()].sort())
     const off = [...expected].filter(([key, box]) => !closeTo(box, solidBounds(fixed.held.get(key)!.solid))).map(([key]) => key)
     expect(off).toEqual([])
-    // the world holds one body per solid, and nothing else is fixed here but the ground tiles of the pieces
-    expect(m.physics.bodyCount).toBe(fixed.held.size)
+    // the house's parts are children of its compounds: a handful of bodies for hundreds of meshes (a body per mesh was 170-830 a house in the district), and nothing else is fixed here
+    const bodies = m.internals.pieceSys.engine.statics.bodiesOf(id)
+    expect(bodies).toBeLessThanOrEqual(Math.ceil(fixed.held.size / 128) + 4)
+    expect(m.physics.bodyCount).toBe(bodies)
+    // a ray down onto each part's top names that part through the child it meets
+    const physics = m.physics as SeamWorld
+    let named = 0
+    for (const [key, held] of fixed.held) {
+      const s = held.solid
+      const hit = physics.rayFirst([s.center[0], s.center[1] + 50, s.center[2]], [0, -1, 0], 100, { layers: ['static'] })
+      if (hit && m.internals.pieceSys.engine.statics.partAt(hit.body, hit.tag) === key.replace(/:\d+\+*$/, '')) named++
+    }
+    // the topmost part at each centre is the one met (the roof over the rooms): some part answers for each ray, the roof's for most
+    expect(named).toBeGreaterThan(10)
   })
 
   it('a block dropped on a floor slab of the upper storey lands on its drawn top, and one dropped on the tiles of the roof stays on them', () => {

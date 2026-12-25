@@ -43,6 +43,7 @@ describe('a blow from too near is short and stops on the skin', () => {
             standAt(id, at, height, side)
             frames(10)
           }
+          await new Promise((resolve) => setImmediate(resolve)) // three minutes of blows on the CI must not starve the test runner
           const label = `${at} m ${chain.join('+')}`
           let [contact, ever, own, skin, lasting, run] = [0, 0, 0, 0, 0, 0]
           let sinceContact = Infinity

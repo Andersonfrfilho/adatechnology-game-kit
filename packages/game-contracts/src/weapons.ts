@@ -51,6 +51,8 @@ export const shotExtras = (shot: Shot, distance = 0): BallisticExtras => {
     for (const key of Object.keys(shot.penetration)) scaled[key] = shot.penetration[key]! * k
     out.penetration = scaled
   }
+  if (shot.mass !== undefined) out.mass = shot.mass
+  if (shot.ammo !== undefined) out.ammo = shot.ammo
   if (shot.incendiary) out.incendiary = true
   if (shot.tracer) out.tracer = true
   if (shot.ignition) out.ignition = { spark: shot.ignition.spark, flame: shot.ignition.flame }

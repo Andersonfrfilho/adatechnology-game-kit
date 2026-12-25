@@ -4,7 +4,7 @@ import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { FIGHT_TURN_OVER, HEAR_DISTANCE, HEAR_REACTION, PIVOT_ANGLES, lookLimitsOf, pivotFor, planOf, turnFor } from '../src/test-area/mannequin-npc'
+import { FIGHT_TURN_OVER, HEAR_DISTANCE, HEAR_REACTION, PIVOT_ANGLES, lookLimitsOf, pivotFor, planOf, turnFor } from '../src/avatar/mannequin-npc'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { suiteRoomPhysics } from './support/room-physics'

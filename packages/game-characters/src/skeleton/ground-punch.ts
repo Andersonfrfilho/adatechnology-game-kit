@@ -14,10 +14,17 @@ export const GROUND_PUNCH_REGIONS: readonly AimRegion[] = AIM_REGIONS.filter((re
 
 /**
  * CHOSEN: how thick the fist is on its way down (the radius of a closed hand, metres) and over how much of the way another part may stop it; how far ahead of the eye a look that passes over the body is taken
- * to the floor (nobody has to look down: what lies right in front of the feet is punched), and the height of a body lying there.
+ * to the floor (nobody has to look down: what lies right in front of the feet is punched), and the height of a body lying there; the share of its standing height the thorax of a
+ * body getting up is over to be before the eyes (on one knee, seated on its heels), not on the floor (`isRaised`): the look goes at it as it is.
  */
-export const GROUND_PUNCH = { fist: 0.035, way: 0.3, ahead: 0.5, height: 0.15 } as const
+export const GROUND_PUNCH = { fist: 0.035, way: 0.3, ahead: 0.5, height: 0.15, raised: 0.48 } as const
 const WAY_STEPS = 6
+
+/** Whether the trunk of a body getting up is already up off the floor, the hips still low (`GROUND_PUNCH.raised`). */
+export const isRaised = ({ skeleton, posed }: Pick<AimBody, 'skeleton' | 'posed'>): boolean => {
+  const y = skeleton.index.get('thoracic')! * 3 + 1
+  return posed.position[y]! > GROUND_PUNCH.raised * skeleton.reference[y]!
+}
 
 export type GroundPunchLine = {
   /** The eye and the way it aims (any length), world. */
@@ -27,6 +34,8 @@ export type GroundPunchLine = {
   readonly from: ArrayLike<number>
   /** How far from that shoulder along the floor the fist gets, stoop and step included, metres. */
   readonly reach: number
+  /** A kick: its look is brought down to the floor even with the trunk of the body raised (`isRaised`), what the foot gets to comes first. */
+  readonly low?: boolean
 }
 /** The bare regions of a body lying, the nearest to the aim first; `direct`: the aim is on the first one itself. */
 export type GroundPunchRegions = { readonly regions: readonly AimRegion[]; readonly direct: boolean }
@@ -85,7 +94,7 @@ export const createGroundPunchAim = (): ((body: AimBody, line: GroundPunchLine) 
   return (body, line) => {
     only[0] = body
     const left = GROUND_PUNCH_REGIONS.filter((region) => bare(body, region, line.from, line.reach))
-    const look = lookOf(line)
+    const look = isRaised(body) && !line.low ? line.look : lookOf(line)
     const regions: AimRegion[] = []
     let direct = false
     while (left.length > 0) {

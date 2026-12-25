@@ -38,6 +38,14 @@ export function casingCollider(radius: number, length: number): LooseCollider {
   }
 }
 
+/** How many times its empty case a whole round weighs (a 9 mm: 12 g to 4). */
+const ROUND_TO_CASE = 3
+/** A whole round lying along x: the case's cylinder, with its powder and its bullet. */
+export const roundCollider = (radius: number, length: number): LooseCollider => {
+  const casing = casingCollider(radius, length)
+  return { ...casing, mass: casing.mass * ROUND_TO_CASE }
+}
+
 /** How a magazine slides and bounces on a floor. */
 const MAGAZINE_ROLLING = 0.2
 const MAGAZINE_MATERIAL: Material = { frictionStatic: 0.5, frictionDynamic: 0.4, restitution: 0.2 }

@@ -64,7 +64,8 @@ const FRACTURE_FAMILY: Readonly<Record<FractureStyle, DebrisFamily>> = { none: '
 export function debrisFamily(def: MaterialDef | undefined): DebrisFamily {
   const tags = def?.tags ?? []
   if (tags.includes('metal')) return 'metal'
-  if (tags.includes('glass') || def?.visual?.transparent) return 'glass'
+  // a clear plastic is no glass: it chips and dents where glass stars and throws shards
+  if (tags.includes('glass') || (def?.visual?.transparent && !tags.includes('plastic'))) return 'glass'
   if (tags.includes('wood') || def?.penetrationClass === 'wood') return 'wood'
   if (tags.includes('soil')) return 'soil'
   if (tags.includes('masonry') || tags.includes('ceramic')) return 'masonry'

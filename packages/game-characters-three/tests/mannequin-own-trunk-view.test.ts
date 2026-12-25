@@ -3,7 +3,7 @@ import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { expect, it } from 'vitest'
 
-import type { MannequinAvatar } from '../src/test-area/mannequin-avatar'
+import type { MannequinAvatar } from '../src/avatar/mannequin-avatar'
 import type { MannequinPlay } from '../src/test-area/mannequin-play'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'

@@ -39,6 +39,8 @@ export abstract class WeaponFirearm extends WeaponAttachments {
     }
     if (this.mode !== 'auto' && !this.oncePerPull(held)) return result('cooldown')
     if (this._ammo <= 0) {
+      // the trigger held down on an empty weapon falls once, not at every frame
+      if (this.mode === 'auto' && !this.oncePerPull(held)) return result('cooldown')
       this.emit({ type: 'empty', at: start })
       return result('empty')
     }

@@ -106,6 +106,19 @@ export const MECHANICAL_SOUNDS: Readonly<Record<MechanicalSoundId, readonly Soun
   breech_close: seat,
 }
 
+/** What the hands do with a gun besides a reload: the rule's own sounds, and those only a body makes. */
+export const HAND_SOUNDS: Readonly<Record<string, readonly SoundStep[]>> = {
+  ...MECHANICAL_SOUNDS,
+  // the gun sliding along the holster until it stops against it
+  weapon_holster: [thud(0, 0.22, 900), thud(0.05, 0.4, 420), metal(0.07, 1200, 0.1)],
+  // a hand's edge on a wrist, two hands closing on a gun and leaving it, the flat of a shield against a body, a gun on the ground
+  blow: [thud(0, 0.7, 260), sceneNoise(0, 'bandpass', 1400, 1.2, 0.05, 0.4)],
+  seized: [sceneNoise(0, 'bandpass', 900, 1, 0.07, 0.4), thud(0.02, 0.35, 380), metal(0.04, 1300, 0.12)],
+  let_go: [sceneNoise(0, 'bandpass', 700, 1, 0.09, 0.3)],
+  shield_bash: [thud(0, 0.9, 150), thud(0.012, 0.5, 520), sceneNoise(0, 'bandpass', 800, 0.9, 0.09, 0.35)],
+  gun_lands: [metal(0, 900, 0.4), thud(0, 0.5, 300), metal(0.09, 1300, 0.2)],
+}
+
 /** Which mechanical sound a weapon event asks for, if any (`shot`, `draw` and `reload` start/end have their own handling). */
 export const mechanicalSoundOf = (event: WeaponEvent): MechanicalSoundId | undefined => {
   switch (event.type) {

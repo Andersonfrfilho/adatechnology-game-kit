@@ -22,6 +22,8 @@ export type ThirdFreeView = {
   turnBy(pitch: number, yaw: number): void
   /** Moves the player over the floor (world metres), stopped by what is in the way; without it a body getting up keeps its place where it fell. */
   moveBy?(dx: number, dz: number): void
+  /** Where `moveBy` would take the player from `from` (x, z), nothing moved; without it only the bodies about are looked at before a way round one of them. */
+  wayOf?(from: readonly [number, number], dx: number, dz: number): readonly [number, number]
   setBodyHeading(heading: (() => { readonly yaw: number; readonly free: boolean } | null) | null, only?: () => { readonly yaw: number; readonly free: boolean } | null): void
 }
 

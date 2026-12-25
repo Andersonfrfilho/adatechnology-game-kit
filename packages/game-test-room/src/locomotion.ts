@@ -73,6 +73,8 @@ export interface Locomotion {
   setAfloat(afloat: boolean): void
   canStand(x: number, z: number): boolean
   moveBy(dx: number, dz: number, beyondEdge?: boolean): void
+  /** Where `moveBy` would take a body standing at `from` (x, z), nothing moved. */
+  wayOf(from: readonly [number, number], dx: number, dz: number, beyondEdge?: boolean): [number, number]
   takeWish(): [number, number]
   /** Puts the feet at `position` (x, z; the floor is under them) with no speed; returns the floor level there. */
   place(position: Vec3): number

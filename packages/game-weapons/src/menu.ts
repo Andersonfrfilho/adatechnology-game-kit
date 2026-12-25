@@ -40,6 +40,8 @@ export interface WeaponMenuOptions {
   readonly groups?: readonly WeaponMenuGroupDef[]
   /** Weapons left out of the menu (default none). */
   readonly exclude?: (def: WeaponDef) => boolean
+  /** List the weapons switched off (`WeaponDef.offMenu`) too; default false. */
+  readonly offMenu?: boolean
   /** List the generic guns too (`genericWeapons`: the `9 mm service pistol` that wears the Beretta's model); default false, the real weapons stand for them. */
   readonly generics?: boolean
 }
@@ -75,7 +77,7 @@ export function weaponMenu(arsenal: Arsenal, options: WeaponMenuOptions = {}): W
   const bySection = new Map<string, WeaponMenuEntry[]>()
   const generics = options.generics ? new Map<WeaponId, WeaponId | undefined>() : genericWeapons(arsenal)
   for (const def of arsenal.weapons.values()) {
-    if (options.exclude?.(def) || generics.has(def.id)) continue
+    if ((def.offMenu && !options.offMenu) || options.exclude?.(def) || generics.has(def.id)) continue
     const category = sectionOf(def)
     const list = bySection.get(category) ?? []
     list.push({ id: def.id, name: capitalize(arsenal.name(def.id)), category, ...(def.maker ? { maker: def.maker } : {}), ...(def.tags?.length ? { tags: def.tags } : {}) })

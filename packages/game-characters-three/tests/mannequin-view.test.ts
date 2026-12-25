@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
-import { createMannequinAvatar } from '../src/test-area/mannequin-avatar'
+import { createMannequinAvatar } from '../src/avatar/mannequin-avatar'
 import { mannequinMeasuresOf } from '../src/testing'
 import { GRID_ROW } from './helpers/mannequin-row'
 

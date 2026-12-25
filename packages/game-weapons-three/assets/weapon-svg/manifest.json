@@ -78,12 +78,8 @@
    "page": "https://commons.wikimedia.org/wiki/File:Benelli_M4_Super_90_silhouette.svg"
   },
   "beretta_92fs": {
-   "source": "commons",
-   "file": "commons/beretta_92fs.svg",
-   "author": "Bes-ART",
-   "license": "CC BY-SA 4.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-   "page": "https://commons.wikimedia.org/wiki/File:Beretta_M9_silhouette.svg"
+   "source": "generated",
+   "file": "generated/beretta_92fs.svg"
   },
   "blowtorch": {
    "source": "generated",
@@ -166,12 +162,8 @@
    "page": "https://commons.wikimedia.org/wiki/File:M16-Rifle.svg"
   },
   "colt_m1911": {
-   "source": "commons",
-   "file": "commons/colt_m1911.svg",
-   "author": "Skoll",
-   "license": "CC BY 3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
-   "page": "https://commons.wikimedia.org/wiki/File:Colt-m1911_-_game-icons.svg"
+   "source": "generated",
+   "file": "generated/colt_m1911.svg"
   },
   "colt_m4a1": {
    "source": "commons",
@@ -206,12 +198,8 @@
    "file": "generated/cz_scorpion_evo_3.svg"
   },
   "desert_eagle_mark_xix": {
-   "source": "commons",
-   "file": "commons/desert_eagle_mark_xix.svg",
-   "author": "Skoll",
-   "license": "CC BY 3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
-   "page": "https://commons.wikimedia.org/wiki/File:Desert-eagle_-_game-icons.svg"
+   "source": "generated",
+   "file": "generated/desert_eagle_mark_xix.svg"
   },
   "dynamite": {
    "source": "generated",
@@ -306,12 +294,8 @@
    "file": "generated/glock_18.svg"
   },
   "glock_19": {
-   "source": "commons",
-   "file": "commons/glock_19.svg",
-   "author": "Bes-ART",
-   "license": "CC BY-SA 4.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-   "page": "https://commons.wikimedia.org/wiki/File:Glock_19_silhouette.svg"
+   "source": "generated",
+   "file": "generated/glock_19.svg"
   },
   "gp_25": {
    "source": "generated",

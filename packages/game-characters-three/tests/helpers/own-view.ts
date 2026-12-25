@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import * as THREE from 'three'
 
-import type { MannequinAvatar } from '../../src/test-area/mannequin-avatar'
+import type { MannequinAvatar } from '../../src/avatar/mannequin-avatar'
 
 /** What the first-person camera draws of the player's own body, read off the meshes: how near the lens a part comes inside the view (nearer than the near plane, it is cut open), and what covers the view. */
 

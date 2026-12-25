@@ -8,6 +8,7 @@ import { DataError, readBoolean, readField, readList, readNumber, readOneOf, rea
 import type { Reader } from '../game/read'
 import { readProp } from '../game/site'
 import type { Prop } from '../game/site'
+import { BATTLE_PLAN, battleOptionsOf } from './battle-plan'
 import { createExplosives } from './explosives'
 import { yawToward } from './scenario'
 
@@ -54,6 +55,8 @@ export type StressCase = {
   readonly actions: readonly StressAction[]
   /** The prints the print pass takes, at a second of simulation each. */
   readonly shots: ReadonlyArray<{ readonly label: string; readonly at: number }>
+  /** The case measures the battle (`src/test/battle.ts`, what `?cena=batalha` shows): the battle's own script runs it, and this one only writes the frames down. */
+  readonly battle?: boolean
 }
 
 export const STRESS_CASES = ['longo', 'curto'] as const
@@ -100,7 +103,7 @@ const readPhase: Reader<StressPhase> = (value, path) => {
 }
 
 const readStressCase: Reader<StressCase> = (value, path) => {
-  const record = readStrict(['spot', 'zombies', 'reserve', 'hordeZones', 'settleSeconds', 'seconds', 'phases', 'moves', 'releases', 'actions', 'shots'])(value, path)
+  const record = readStrict(['spot', 'zombies', 'reserve', 'hordeZones', 'settleSeconds', 'seconds', 'phases', 'moves', 'releases', 'actions', 'shots', 'battle'])(value, path)
   const spot = readStrict(['x', 'z', 'lookAt'])(record.spot, `${path}.spot`)
   const release: Reader<StressCase['releases'][number]> = (item, at) => {
     const entry = readStrict(['at', 'zone', 'count'])(item, at)
@@ -120,9 +123,11 @@ const readStressCase: Reader<StressCase> = (value, path) => {
     phases: readField(record, path, 'phases', readList(readPhase, 1)),
     moves: readField(record, path, 'moves', readList(readMove)),
     releases: readField(record, path, 'releases', readList(release)),
-    actions: readField(record, path, 'actions', readList(readAction, 1)),
+    actions: readField(record, path, 'actions', readList(readAction)),
     shots: readField(record, path, 'shots', readList(shot)),
+    ...(readOptional(record, path, 'battle', readBoolean) ? { battle: true } : {}),
   }
+  if (read.battle !== true && read.actions.length === 0) throw new DataError(`${path}.actions`, 'a case with no battle fires at least one action')
   const released = read.releases.reduce((sum, entry) => sum + entry.count, 0)
   if (released > read.reserve) throw new DataError(`${path}.releases`, `releases ${released} agents, the reserve holds ${read.reserve}`)
   for (const [index, phase] of read.phases.entries()) {
@@ -148,6 +153,7 @@ export type StressOptions = Pick<DistrictOptions, 'start' | 'hordeZones' | 'extr
 
 /** What the stress scene changes in the district's options: the body's spot and look, the horde, the extra vehicles, and every pole standing in the world (a shot reaches only a standing pole). */
 export function stressOptionsOf(plan: StressPlan): StressOptions {
+  if (plan.battle) return battleOptionsOf(BATTLE_PLAN)
   const from = { x: plan.spot.x, z: plan.spot.z }
   return { start: { ...from, yaw: yawToward(from, { x: plan.spot.lookAt[0], z: plan.spot.lookAt[1] }) }, zombies: plan.zombies, hordeReserve: plan.reserve, hordeZones: plan.hordeZones, extraProps: plan.vehicles, standPoles: true }
 }

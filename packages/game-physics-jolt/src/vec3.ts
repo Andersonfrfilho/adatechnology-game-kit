@@ -19,3 +19,14 @@ export const checkVec3Layout = (J: Jolt): void => {
   J.destroy(position)
   if (!matches || !isQuatLaidOut) throw new Error('game-physics-jolt: this Jolt build does not lay a Vec3 out as consecutive floats (Vec3 x, y, z; Quat x, y, z, w)')
 }
+
+/** A body-frame direction `v` turned by the unit quaternion (x, y, z, w) into the world, in a scratch the next call overwrites. */
+const turned: [number, number, number] = [0, 0, 0]
+export const rotated = (x: number, y: number, z: number, qw: number, v: readonly [number, number, number]): readonly [number, number, number] => {
+  // v + 2 w (q x v) + 2 q x (q x v)
+  const cx = y * v[2] - z * v[1], cy = z * v[0] - x * v[2], cz = x * v[1] - y * v[0]
+  turned[0] = v[0] + 2 * (qw * cx + y * cz - z * cy)
+  turned[1] = v[1] + 2 * (qw * cy + z * cx - x * cz)
+  turned[2] = v[2] + 2 * (qw * cz + x * cy - y * cx)
+  return turned
+}

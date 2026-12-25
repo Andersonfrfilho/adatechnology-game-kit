@@ -43,7 +43,8 @@
     "three": "^0.160.0"
   },
   "dependencies": {
-    "@adatechnology/game-contracts": "workspace:^"
+    "@adatechnology/game-contracts": "workspace:^",
+    "@adatechnology/game-shapes-three": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "^22.10.7",

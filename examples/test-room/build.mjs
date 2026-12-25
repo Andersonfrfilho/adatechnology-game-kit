@@ -9,7 +9,7 @@ import { kitSfxDir } from '../../packages/game-audio/scripts/sfx-dir.mjs'
 import { mergeUserSfxManifests } from '../../packages/game-audio/scripts/sfx-merge.mjs'
 import { writeLocalIndex } from '../../site/local-index.mjs'
 import { dirtyStateOf, stampMarkupOf } from '../../tools/gpu/page-stamp.mjs'
-import { BARE_ROOM_BOOT } from './area-page.mjs'
+import { AREA_SCREEN_ID, BARE_ROOM_BOOT, areaScreen } from './area-page.mjs'
 import { DIST_PACKAGES, DIST_SUBPATHS } from './page-packages.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -68,13 +68,13 @@ const view = await esbuild.build({ entryPoints: [join(pkg('game-kit-defaults'), 
 const { LOADING_CSS, loadingMarkup } = await import(`data:text/javascript;base64,${Buffer.from(view.outputFiles[0].text).toString('base64')}`)
 const css = safe(readFileSync(join(here, 'src/style.css'), 'utf8') + LOADING_CSS)
 const template = readFileSync(join(here, 'index.html'), 'utf8')
-// The default page paints a loading screen on its first frame; the bare room has nothing to load, so it has none.
+// The default page paints a loading screen on its first frame; the bare room carries one that only an area page shows (`withArea`).
 const overlay = `${loadingMarkup({ title: 'Carregando a sala de testes…', step: 'Iniciando…', solid: true, fixed: true, id: 'boot' })}
 <script>(function(){if(/[?&]lang=en(&|$)/.test(location.search)){var b=document.getElementById('boot');b.querySelector('.tr-loading-label').textContent='Loading the test room…';b.querySelector('.tr-loading-step').textContent='Starting…'}})()</script>`
 const page = (/** @type {string} */ bundle, /** @type {boolean} */ full) =>
   template
     .replace('/*STYLE*/', () => css)
-    .replace('<!--BOOT-->', () => (full ? overlay : ''))
+    .replace('<!--BOOT-->', () => (full ? overlay : areaScreen(loadingMarkup({ title: 'Carregando a sala…', step: 'Iniciando…', solid: true, fixed: true, id: AREA_SCREEN_ID }))))
     .replace('<script>/*BUNDLE*/</script>', () => `<script type="text/plain" id="room-bundle">${safe(bundle)}</script>`)
 
 // the room's pieces step on Jolt: one world from KIT_WORLD and one loop, handed to the room (`window.__roomPhysics`; the room steps it each frame). The wasm

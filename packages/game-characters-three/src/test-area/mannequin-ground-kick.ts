@@ -76,7 +76,7 @@ export const groundKickAimWorldOf = (kind: Extract<pure.KickKind, 'low' | 'stomp
 }
 
 /** A body down taking a kick or a punch: the region, seconds since, the side of the body it came from (+1 its left), whether the body lies on its face, the way it is pushed (world, unit), how far (metres: a punch comes down on the body and does not move it) and how much of the push is done. */
-export type GroundKicked = { readonly region: pure.GroundBlowRegion; t: number; readonly side: number; readonly prone: boolean; readonly way: readonly [number, number]; readonly push: number; done: number }
+export type GroundKicked = { readonly region: pure.GroundBlowRegion; t: number; readonly side: number; readonly prone: boolean; readonly way: readonly [number, number]; readonly push: number; done: number; /** The next frame shows `t` as it is: the time counts from the one after. */ held?: boolean; /** How fast its time runs (1 when left out). */ readonly pace?: number }
 
 /** The blow taken by `body` from who stands at (`x`, `z`), pushed `push` metres by it. */
 export const groundKickedOf = (region: pure.GroundBlowRegion, body: LyingBody, x: number, z: number, push: number): GroundKicked => {
@@ -90,7 +90,8 @@ export const groundKickedOf = (region: pure.GroundBlowRegion, body: LyingBody, x
 
 /** One frame (`dt` s) of a ground kick taken: the push along the kick moves `place` (smooth, `push` metres in all); false once the reaction is over. */
 export const stepGroundKicked = (kicked: GroundKicked, place: { x: number; z: number }, dt: number): boolean => {
-  kicked.t += dt
+  if (kicked.held) kicked.held = false
+  else kicked.t += dt * (kicked.pace ?? 1)
   const u = Math.min(1, kicked.t / pure.GROUND_KICK.seconds)
   const done = u * u * (3 - 2 * u)
   const by = (done - kicked.done) * kicked.push
@@ -98,12 +99,6 @@ export const stepGroundKicked = (kicked: GroundKicked, place: { x: number; z: nu
   place.x += kicked.way[0] * by
   place.z += kicked.way[1] * by
   return kicked.t < pure.GROUND_KICK.seconds
-}
-
-/** A body of the room as it lies on the floor (down, lying or falling), or null on its feet (`LyingBody`). */
-export const lyingOf = (other: { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly place: { readonly x: number; readonly z: number; readonly yaw: number }; readonly npc?: { readonly down: { readonly phase: string } | null } | null }): LyingBody | null => {
-  const phase = other.npc?.down?.phase
-  return phase === 'lie' || phase === 'fall' ? { skeleton: other.skeleton, posed: other.posed, x: other.place.x, z: other.place.z, yaw: other.place.yaw } : null
 }
 
 /** What a ground kick at its contact did: stopped short (`missed`), or taken (the damage it did, whether it knocked the body out, and whether the body was out already: no damage then). */

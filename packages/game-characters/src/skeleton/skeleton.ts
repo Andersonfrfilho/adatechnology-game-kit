@@ -423,13 +423,14 @@ const clampTo = (value: number, low: number, high: number): number => (value < l
  * The body stands on the floor: the whole body moves up or down so that the lowest point of the sole (`Skeleton.sole`, the drawn foot and toes) rests on y = 0, whatever the
  * pose's root height (`out.angles[1]` holds the root height used). `stand` false is forward kinematics alone (the pose's root as given). `'airborne'` stands the body on its sole as `true` does and then
  * lifts it by the pose's root height (`pose[1]`, metres, never below 0): the lowest point of the sole is that high over the floor, and the pelvis is where a flight puts it (`Motion.flight`).
+ * `only` poses just those joints (a parent before its child) over an `out` that already holds the others: a finger tried at many bends, without the rest of the body.
  * Returns how many angles were clamped. No allocation.
  */
-export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, stand: boolean | 'airborne' = true): number => {
+export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, stand: boolean | 'airborne' = true, only: ArrayLike<number> | null = null): number => {
   const { position, end, angles } = out
   out.clamped.fill(0)
   for (let k = 0; k < 3; k++) angles[k] = pose[k]!
-  const clampedCount = poseJoints(skeleton, pose, out, null, 0, skeleton.count)
+  const clampedCount = poseJoints(skeleton, pose, out, only, 0, only ? only.length : skeleton.count)
   // the floor: the body stands on it. The root moves up or down by what puts the lowest point of the sole on y = 0, whatever the pose's own root height
   const lift = stand ? (stand === 'airborne' ? Math.max(0, pose[1]!) : 0) - lowestSupport(skeleton, out) : 0
   if (lift !== 0) {
@@ -448,7 +449,7 @@ export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedS
  * the whole body. `out.clamped` is only ever set here (`poseSkeleton` clears it), so after a partial pose or a
  * `copyJoints` back, `out.angles` and `out.clamped` do not hold until the next whole pose. Returns how many angles of these joints were clamped. No allocation.
  */
-export const poseJoints = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, only: Int32Array | null, from: number, to: number): number => {
+export const poseJoints = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, only: ArrayLike<number> | null, from: number, to: number): number => {
   const { parent, offset, endOffset, slot, slotCount, axis, min, max, reference, glide } = skeleton
   const { position, orientation, end, angles, clamped } = out
   let clampedCount = 0

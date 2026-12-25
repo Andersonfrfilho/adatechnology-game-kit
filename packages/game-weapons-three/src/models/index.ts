@@ -1,3 +1,4 @@
+import { handgunOf } from '@adatechnology/game-weapons'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type * as THREE_NS from 'three'
 import { WEAPONS } from '@adatechnology/game-weapons'
@@ -7,6 +8,8 @@ import { buildBreakAction } from './break-action'
 import { buildBreakLauncher } from './break-launcher'
 import { deriveFrames } from './attachments/mount-frames'
 import { buildBullpup } from './bullpup'
+import { coatOf, finishesOf } from './finishes'
+import type { WeaponFinish } from './finishes'
 import { modelKit } from './kit'
 import type { ModelKit } from './kit'
 import { buildLauncher } from './launcher'
@@ -17,12 +20,14 @@ import { buildM2 } from './m2'
 import { buildMg42 } from './mg-mg42'
 import { buildP90 } from './p90'
 import { buildPs90 } from './ps90'
+import { joinParts } from './join-parts'
 import { partRegistry } from './part-registry'
 import { buildPistol } from './pistol'
 import { buildRevolver } from './revolver'
 import { buildRifle } from './rifle'
 import { buildKar98 } from './rifle-kar98'
 import { buildVss } from './rifle-vss'
+import { addHandgunLevers } from './handgun-levers'
 import { buildSlingshot } from './slingshot'
 import { buildMp40 } from './smg-mp40'
 import { buildMp9 } from './smg-mp9'
@@ -104,9 +109,18 @@ const fitLength = (kit: ModelKit, inner: THREE_NS.Group, lengthMetres: number): 
 
 export const hasWeaponModel = (id: string): boolean => id in MODEL_ENTRIES || id in ARCHETYPE_MODELS
 
+export { finishesOf }
+export type { WeaponFinish }
+
 /** `worn: 'separate'` leaves the pack a body wears (the tanks of a flamethrower) out of the model, for the hands to hold the gun alone; the default hangs it on the gun. */
 export interface BuildWeaponModelOptions {
   readonly worn?: 'attached' | 'separate'
+  /** The finish of a gun made in more than one (`finishesOf`); the default is the one the catalogue draws. */
+  readonly finish?: WeaponFinish
+  /** Fibre-optic sights put on a handgun instead of its own: a red end on the post, green ones at the rear. */
+  readonly sights?: 'fiber'
+  /** Every piece its own mesh, as its builder drew it, for a check of each of them; the default joins what does not move (`joinParts`). */
+  readonly apart?: boolean
 }
 
 /** The gallery model of a weapon (or of the brand weapon an archetype wears, see `ARCHETYPE_MODELS`), long axis along +x, rear at the origin; undefined for melee, throwables and what nothing drew. */
@@ -114,10 +128,16 @@ export function buildWeaponModelById(THREE: typeof THREE_NS, id: string, options
   const entry = MODEL_ENTRIES[ARCHETYPE_MODELS[id] ?? id]
   if (!entry) return undefined
   const kit = modelKit(THREE)
+  // the kit is shared: what one gun is given is not left on the next
+  kit.ironSights = options.sights
   const modelOptions: ModelOptions = { L: entry.length, B: entry.barrel, cal: entry.caliber, ...entry.options }
-  if (id in ARCHETYPE_MODELS) delete modelOptions.chambers // a generic weapon holds the default six, not the brand's capacity
+  if (modelOptions.chambers && id in ARCHETYPE_MODELS) modelOptions.chambers = 6 // a generic weapon holds six, not the brand's capacity
+  const coat = options.finish && coatOf(id, options.finish)
+  if (coat) modelOptions.coat = coat
   if (options.worn === 'separate') modelOptions.separateWorn = true
   const built = BUILDERS[entry.builder](kit, modelOptions)
+  const contract = handgunOf(id)
+  if (contract) addHandgunLevers(kit, built, contract)
   nameParts(built.parts)
   let root: THREE_NS.Group
   if (UNSTRETCHED.has(entry.builder)) {
@@ -125,6 +145,7 @@ export function buildWeaponModelById(THREE: typeof THREE_NS, id: string, options
     root.add(built.group)
     built.group.position.x = -new THREE.Box3().setFromObject(built.group).min.x
   } else root = fitLength(kit, built.group, entry.length / 1000)
+  if (contract && !options.apart) joinParts(kit, built.group, built.parts, JSON.stringify([ARCHETYPE_MODELS[id] ?? id, modelOptions, options.finish, options.sights]))
   root.name = id
   markKitOrigin(root, { owner: 'game-weapons-three', kind: 'weapon', id })
   const model: WeaponModel = { id, root, inner: built.group, parts: built.parts }
