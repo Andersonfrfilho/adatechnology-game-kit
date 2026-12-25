@@ -1,5 +1,6 @@
 import type { AimBody, AimRegion } from './aim-region'
 import type { BodySkin } from './body-skin'
+import { EMPTY_HAND_ULNAR, steadyWrist } from './empty-hand'
 import { palmOfWrist } from './hand-grip'
 import { createReachSolver } from './interaction/reach'
 import type { ReachPoint } from './interaction/reach'
@@ -94,7 +95,7 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
     ...['lumbar.flexion', 'lumbar.twist', 'thoracic.flexion', 'thoracic.twist'],
     ...SIDES.flatMap((side) => [`clavicle${side}.protraction`, `shoulder${side}.flexion`, `shoulder${side}.abduction`, `shoulder${side}.internalRotation`, `elbow${side}.flexion`, `forearm${side}.pronation`, `wrist${side}.flexion`, `wrist${side}.radialDeviation`]),
   ]
-  const solver = createReachSolver(skeleton, names, points, SIDES.flatMap((_, k) => [3, 4, 5, 6].map((n) => k * PER_HAND + n)))
+  const solver = createReachSolver(steadyWrist(skeleton, EMPTY_HAND_ULNAR), names, points, SIDES.flatMap((_, k) => [3, 4, 5, 6].map((n) => k * PER_HAND + n)))
   const { slots } = solver
   const weights = Float64Array.from(points, (_, k) => [1, config.flat, config.upright, 0, 0, 0, 0][k % PER_HAND]!)
   const targets = new Float64Array(points.length * 3)

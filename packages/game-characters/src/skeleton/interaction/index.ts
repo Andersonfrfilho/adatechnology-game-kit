@@ -9,5 +9,6 @@ export { KNUCKLE, STAGE_RATE, STRIKE_HEAD_TARGETS, STRIKE_REACH_UP, TRUNK_ACROSS
 export type { HandGeometry, Participant, Placement, StagedInteraction, StagedKeys } from './stage'
 export { CHECK_RATE, CHECK_TOLERANCE, INTERACTIONS_ACCEPTED, centreOfMass, checkInteraction, checkPair, checkStaged, failureLine, outsideHull, refusalOf, representativeBodies, solePointsOf } from './check'
 export type { BodyKind, CheckBody, CheckName, InteractionFailure, InteractionReport } from './check'
-export { DODGE_MARGIN, DUEL_ATTACKS, DUEL_DEFENCES, DUEL_DEFENCE_NAMES, DUEL_ID, DUEL_INTERACTIONS, DUEL_NAME, EMPTY_HAND_ULNAR, autoDefenceOf, duelInteraction, duelMoveOf, duelReactionOf, steadyWrist, strikeKindOf, strikePhasesOf } from './duel'
+export { DODGE_MARGIN, DUEL_ATTACKS, DUEL_DEFENCES, DUEL_DEFENCE_NAMES, DUEL_ID, DUEL_INTERACTIONS, DUEL_NAME, autoDefenceOf, duelInteraction, duelMoveOf, duelReactionOf, strikeKindOf, strikePhasesOf } from './duel'
+export { EMPTY_HAND_ULNAR, steadyWrist } from '../empty-hand'
 export type { DuelDefence, DuelDefenceChoice, DuelLeads, DuelStance, StrikePhases } from './duel'

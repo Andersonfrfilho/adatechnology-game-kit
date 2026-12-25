@@ -1,5 +1,6 @@
 import { createArmIk } from './arm-ik'
 import type { ArmIk } from './arm-ik'
+import { EMPTY_HAND_ULNAR, steadyWrist } from './empty-hand'
 import type { Side } from './joints'
 import { createPose, createPosedSkeleton, poseSkeleton } from './skeleton'
 import type { PosedSkeleton, Skeleton } from './skeleton'
@@ -98,7 +99,8 @@ export type StrikeArm = {
 export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
   const posed: PosedSkeleton = createPosedSkeleton(skeleton)
   const free: PosedSkeleton = createPosedSkeleton(skeleton)
-  const ik: ArmIk = createArmIk(skeleton, side)
+  // the wrist of an empty hand: with the range a tool's grip has, a fist lands folded aside and the elbow goes elsewhere
+  const ik: ArmIk = createArmIk(steadyWrist(skeleton, EMPTY_HAND_ULNAR), side)
   const knuckle = skeleton.index.get(`middleMCP${side}`)! * 3
   const wrist = skeleton.index.get(`wrist${side}`)! * 3
   const shoulder = skeleton.index.get(`shoulder${side}`)! * 3
