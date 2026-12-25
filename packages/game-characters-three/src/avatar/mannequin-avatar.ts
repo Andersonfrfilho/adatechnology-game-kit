@@ -581,6 +581,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     return compiled
   }
   const pose = pure.createPose(skeleton)
+  /**
+   * The pose before what is added to it afresh every frame (the bow of a look down, a flinch, what a tool in the hands does to the trunk): a cross-fade starts here. From the pose with them in it they went
+   * in twice as the clip changed: looking down 36 degrees, the eye went 14 cm ahead and back in the frames of a step.
+   */
+  const bare = pure.createPose(skeleton)
   const rest = pure.createPose(skeleton)
   const target = pure.createPose(skeleton)
   const from = pure.createPose(skeleton)
@@ -819,7 +824,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       carry.z = posed.position[pelvis * 3 + 2]!
     }
     offKnee = kneelAtOf(playing.id) !== null || (offKnee && fade < 1)
-    from.set(pose)
+    from.set(bare)
     fade = 0
     fadeSeconds = CROSS_FADE
     const before = playing.compiled
@@ -1376,6 +1381,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         // the smoothed eye of the walk (`viewEye`) is of before the fall: down, the eye is the head's (no time passed: it is copied)
         settleViewEye(0, false)
         from.set(pose)
+        bare.set(pose)
         // the body is where the room has it: the walk's detector of travel starts from here when it gets up, not from where it stood before it lay down
         feet = { x: mannequin.root.position.x, z: mannequin.root.position.z }
         stepLens(dt)
@@ -1412,7 +1418,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // the body stopped with the sideways clip in: its feet step to the rest one after the other (`SETTLE_STEP`); moving again, jumping or crouching takes the pose from where the settle has it
       if (settle && (still === 0 || air?.committed || move || (choice.id !== 'idle' && choice.id !== 'walk' && choice.id !== 'run'))) {
         settle = null
-        from.set(pose)
+        from.set(bare)
         fade = 0
         fadeSeconds = CROSS_FADE
       } else if (!settle && still >= SETTLE_STILL && sideWeight > 0.5 && !air?.committed && !move) {
@@ -1462,7 +1468,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           if (id !== sideClip) {
             // the other side's clip (a key to the opposite one): the pose cross-fades from where it was
             if (sideClip !== null && sideWeight > 0.1) {
-              from.set(pose)
+              from.set(bare)
               fade = 0
               fadeSeconds = CROSS_FADE
             }
@@ -1547,6 +1553,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const fought = fight.weight > 0 && choice.id !== 'prone' ? fight.weight : 0
       const pitchWeight = choice.id === 'prone' || air?.committed ? 0 : 1 - Math.max(weightOfAction, fought)
       pitchW = dt <= 0 ? pitchWeight : pitchW + (pitchWeight - pitchW) * (1 - Math.exp(-PITCH_FOLLOW * dt))
+      bare.set(pose)
       layPitch(dt, state.pitch ?? 0, pitchW)
       // a blow taken: the flinch, and the hand on the place hit (not while the hands fight: the guard and the strikes keep them)
       if (hurt) {
@@ -1603,7 +1610,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           pure.ground.shiftBody(volume, posed, carry.x * left, carry.z * left, carry.y * left)
         }
         // the arms are solved from the pose: its root goes where the floor put the body
-        if (!isLying) for (let k = 0; k < 3; k++) pose[k] = posed.angles[k]!
+        if (!isLying) for (let k = 0; k < 3; k++) bare[k] = pose[k] = posed.angles[k]!
       }
       // the tool in the hands: the arms reach for its grips from the shoulders as they stand now (a body down or lying lets it go)
       if (held && !isLying && !downSource) held.apply(pose, posed, null, 0)

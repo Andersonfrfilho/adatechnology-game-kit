@@ -41,6 +41,7 @@ dentro do cabo, cão que não mexia, ferrolho que não abria, boca do cano tapad
 | Alavanca, cão ou ferrolho que a mão não alcança | `handgun-levers.test.ts`, `handgun-hammer.test.ts`, `handgun-slide.test.ts` |
 | Trava que entra quando a real não entra, ferrolho que abre com a trava que o prende, marca vermelha à vista com a arma travada | `handgun-safety-rules.test.ts` |
 | Mão fora da arma na guarda alta ou baixa, parado, andando ou correndo | `handgun-guard.test.ts` |
+| Coronhada que não acerta a região, mão fora da arma no golpe, arma ou mão dentro de quem apanha na volta | `handgun-whip.test.ts` |
 | Coldre que não cobre a arma ou deixa acessório atravessar | `holster-with-accessories.test.ts`, `holstered.test.ts` |
 | Acessório sem lugar, sem fonte ou sem animação | `handgun-accessories.test.ts` (nos dois pacotes) |
 | Silhueta longe da referência, faces coincidentes, desenho caro | `handgun-silhouette.test.ts`, `z-fighting.test.ts`, `shapes-bench --cost-check` |

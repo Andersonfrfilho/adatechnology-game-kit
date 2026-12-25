@@ -49,10 +49,13 @@ export interface HeldTool {
   readonly regrip?: { readonly name: string; readonly share: number; readonly along: number } | null
   /** The seconds since the tool was last placed, read every frame: how far an arm on its way to it goes in this one. */
   readonly elapsed?: number
-  /** How far each hand has let go of the tool and is the body's own again, 0..1, read every frame. */
-  readonly released?: { readonly working: number; readonly support: number }
+  /**
+   * How far each hand has let go of the tool and is the body's own again, 0..1, read every frame. `folded`: with somebody close ahead the arm goes down and comes back bent, the upper arm first and
+   * the elbow opening last: both together, it is held straight out on its way.
+   */
+  readonly released?: { readonly working: number; readonly support: number; readonly folded?: boolean }
   /** Aimed from the trunk (a firearm): the shoulders stay square to where the body faces while the hips turn with the step. */
-  readonly squared?: boolean
+  readonly squared?: boolean | number
   /** How far the body is down on its elbows with it, 0..1: they rest on the floor while the hands hold it. */
   readonly lying?: number
   /** Where the working elbow is led to (the frames' space), metres: a tool worn on the forearm; its hand's turn about the grip is then asked for too. Null or absent: the arm's own. */

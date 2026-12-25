@@ -179,6 +179,8 @@ export interface Player {
   canStand(x: number, z: number): boolean
   /** While held the keys do not walk or jump: whoever holds it moves the player with `moveBy` (pushing a piece of furniture). */
   setWalkHeld(held: boolean): void
+  /** The feet stay where they are for these seconds (`RoomPlayerShove.planted`): the keys do not walk or jump, whoever else holds the walk. */
+  plantFor(seconds: number): void
   /** A module places the player itself (a vehicle, an aircraft): like `setWalkHeld`, and on the engine path the body also leaves the world while it lasts. */
   hold(held: boolean): void
   /** Seated, the body stays at the height its pose set: what it sits on is not a step to climb and it does not fall. */
@@ -399,6 +401,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   let holdTimer: ReturnType<typeof setTimeout> | null = null
 
   let walkHeld = false
+  let planted = 0
   let lookLimit: LookLimit | null = null
   /** The pitch the view may reach: the default ends, or the body's (`setPitchRange`). */
   let pitchLow = -PITCH_LIMIT
@@ -589,6 +592,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     canStand(x, z) {
       return locomotion.canStand(x, z)
     },
+    plantFor: (seconds) => void (planted = seconds),
     setWalkHeld(held) {
       walkHeld = held
     },
@@ -742,6 +746,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       crouch += ((crouched ? 1 : 0) - crouch) * Math.min(1, dt * CROUCH_RATE)
       if (!crouched && crouch < 1e-3) crouch = 0
       bend += (bendTarget - bend) * Math.min(1, dt * BEND_RATE)
+      planted -= Math.min(planted, dt)
       const [walkX, walkZ] = walkKeys()
       if (locomotion.flying) {
         const run = keys.has('ShiftLeft') || keys.has('ShiftRight')
@@ -753,14 +758,14 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
         return
       }
       // lying face down the body crawls: no run, no jump
-      const run = !lying && !crouched && !walkHeld && (keys.has('ShiftLeft') || keys.has('ShiftRight'))
+      const run = !lying && !crouched && !walkHeld && planted <= 0 && (keys.has('ShiftLeft') || keys.has('ShiftRight'))
       const jump = !lying && keys.has('Space')
       if ((walkX || walkZ || jump) && eye !== EYE) eye = EYE
       const gaits = o.gaitsOf?.() ?? null
       const speed = lying ? lying.speed : crouched ? (gaits?.crouchWalk ?? CROUCH_WALK) : run ? (gaits?.run ?? RUN) : (gaits?.walk ?? WALK)
       // a body that goes slower back and to the side (`RoomAvatarGaits.backward`, `sideways`): by the keys against the view, not the way the room turns them
       const factor = crouched || lying ? 1 : directionFactorOf(gaits, run, ...walkAxes())
-      locomotion.update(dt, { walkX, walkZ, speed: speed * factor, running: run, jump, walkHeld, crouched: isCrouched(), rise: 0 })
+      locomotion.update(dt, { walkX, walkZ, speed: speed * factor, running: run, jump, walkHeld: walkHeld || planted > 0, crouched: isCrouched(), rise: 0 })
       apply()
     },
     setPose(position, yw, pt) {
