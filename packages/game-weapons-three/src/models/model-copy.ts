@@ -1,4 +1,5 @@
 import type * as THREE_NS from 'three'
+import { markShared } from '@adatechnology/game-shapes-three'
 
 import type { ModelKit } from './kit'
 import type { WeaponModel } from './types'
@@ -9,6 +10,7 @@ import type { WeaponModel } from './types'
  */
 const made = new WeakMap<ModelKit, Map<string, WeaponModel>>()
 
+const TURN = ['x', 'y', 'z', 'w'] as const
 const copyNode = (THREE: ModelKit['THREE'], from: THREE_NS.Object3D, glows: ReadonlySet<THREE_NS.Object3D>, copies: Map<object, THREE_NS.Object3D>): THREE_NS.Object3D => {
   const mesh = from as THREE_NS.Mesh
   const own = mesh.isMesh ? new THREE.Mesh(mesh.geometry, glows.has(from) ? (mesh.material as THREE_NS.Material).clone() : mesh.material) : (from as THREE_NS.Group).isGroup ? new THREE.Group() : new THREE.Object3D()
@@ -16,6 +18,8 @@ const copyNode = (THREE: ModelKit['THREE'], from: THREE_NS.Object3D, glows: Read
   own.position.copy(from.position)
   // the angles as they were set, the turn made from them: read back off the turn they could be others for the same place, and a clip adds to them
   own.rotation.copy(from.rotation)
+  // a piece turned by its quaternion (a joined one) has its angles read off that: made back from them the turn is another in the last bit
+  if (TURN.some((key) => !Object.is(own.quaternion[key], from.quaternion[key]))) own.quaternion.copy(from.quaternion)
   own.scale.copy(from.scale)
   own.matrix.copy(from.matrix)
   own.matrixWorld.copy(from.matrixWorld)
@@ -51,6 +55,10 @@ export const copiedModel = (kit: ModelKit, key: string, build: () => WeaponModel
   const models = made.get(kit) ?? new Map<string, WeaponModel>()
   made.set(kit, models)
   let first = models.get(key)
-  if (!first) models.set(key, (first = build()))
+  if (!first) {
+    models.set(key, (first = build()))
+    // every copy draws the first one's geometry: a gun put away must not free it under the others
+    first.root.traverse((object) => void ((object as THREE_NS.Mesh).isMesh && markShared((object as THREE_NS.Mesh).geometry)))
+  }
   return copyModel(kit, first)
 }
