@@ -61,6 +61,8 @@ export const strikeTrunkTurnOf = (aim: ArrayLike<number>, cone: number = STRIKE_
 
 /** How far ahead of the plane of the shoulders (metres) the wrist and the knuckles of a blow stay: a hand never crosses back behind the chest. The clips' own blows keep 0.18 m or more. */
 export const STRIKE_AHEAD = 0.1
+/** Below this far out to the arm's side (metres) a turn of the trunk gains little on the fist, and it is let turn less. */
+const ROUND_DAMPING = 0.15
 
 /**
  * A blow thrown short (`shortShareOf`): `share` of the way to the aim follows where the clip has the fist between its guard (`guard`, the knuckles at the set-up, the body's frame) and its contact, not
@@ -69,8 +71,9 @@ export const STRIKE_AHEAD = 0.1
  * `turn` is how far the trunk was turned for it already (`StrikeArm.turn`, degrees, left positive).
  * `along` is written by `aim`: how far along from its guard (0) to its contact (1) the clip has the fist. `settled` is how much of the contact is read off the pose itself, its trunk turned (0 to 1): the turn is
  * about the vertical for a body standing, but a trunk folded over a low blow turns about its own axis, and the fist is up to half a metre from there.
+ * `still`: the trunk is not turned for this hand (the other hand of the same blow is on its aim already, and would be taken off it).
  */
-export type StrikeShort = { guard: ArrayLike<number>; share: number; weight: number; load: number; turn: number; along: number; settled?: number }
+export type StrikeShort = { guard: ArrayLike<number>; share: number; weight: number; load: number; turn: number; along: number; settled?: number; still?: boolean }
 
 export type StrikeArm = {
   readonly side: Side
@@ -105,6 +108,7 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
   const r = skeleton.reference
   const reach = 0.99 * Math.hypot(r[knuckle]! - r[shoulder]!, r[knuckle + 1]! - r[shoulder + 1]!, r[knuckle + 2]! - r[shoulder + 2]!)
   const wanted = new Float64Array(3)
+  const asked = new Float64Array(3)
   const wristAt = new Float64Array(3)
   const wristTurn = new Float64Array(4)
   const at = new Float64Array(3)
@@ -112,6 +116,8 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
   const turnedContact = new Float64Array(3)
   // the side this arm crosses its own chest to: a right arm to the left (+), a left arm to the right (-)
   const across = side === 'R' ? 1 : -1
+  // the arm's own side: +1 left, -1 right
+  const own = -across
   const otherShoulder = skeleton.index.get(`shoulder${side === 'L' ? 'R' : 'L'}`)! * 3
   const wristPlace = new Float64Array(3)
   const wristNow = new Float64Array(4)
@@ -122,15 +128,18 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
   }
   const thoracic = trunkRange('thoracic')
   const lumbar = trunkRange('lumbar')
+  const trunk = [thoracic, lumbar] as const
+  const to = new Float64Array(2)
   /** Adds `turn` degrees (left positive) of twist to the trunk of `pose`, the upper joint and the lower by their ranges; answers what the joints could turn of it (`apply` false: only the answer). */
   const twistTrunk = (pose: Float64Array, turn: number, apply = true): number => {
     const upper = turn > 0 ? thoracic.hi / (thoracic.hi + lumbar.hi) : thoracic.lo / (thoracic.lo + lumbar.lo)
     let given = 0
-    const to = [0, 0]
+    to.fill(0)
     // each joint its share of its range; what one joint's range cannot take goes to the other
-    for (const pass of [0, 1]) {
-      for (const [k, joint, share] of [[0, thoracic, upper], [1, lumbar, 1 - upper]] as const) {
-        const want = pass === 0 ? turn * share : turn - given
+    for (let pass = 0; pass < 2; pass++) {
+      for (let k = 0; k < 2; k++) {
+        const joint = trunk[k]!
+        const want = pass === 0 ? turn * (k === 0 ? upper : 1 - upper) : turn - given
         const now = Math.max(joint.lo, Math.min(joint.hi, pose[joint.slot]! + to[k]! + want))
         const step = now - pose[joint.slot]! - to[k]!
         to[k] = to[k]! + step
@@ -143,34 +152,84 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
     }
     return given
   }
-  /**
-   * How far the wrist or the knuckles of `posed` lack of `STRIKE_AHEAD` ahead of the plane of the shoulders (0 or less: neither does), of the joint that lacks more: `front` the chest's front
-   * (the line from the other shoulder to this one turned a quarter), `flat` and `ahead` that joint's distance from the shoulder in the floor plane and along the front.
-   */
-  const behind = { lack: 0, fx: 0, fz: 1, flat: 0, ahead: 0 }
-  const behindOf = (): typeof behind => {
+  /** The chest's front in the floor plane, off the shoulders of `posed`: the line from the other shoulder to this one turned a quarter (+x left, +z forward; the right arm's line points the other way). */
+  const facing = new Float64Array(2)
+  const readFacing = (): boolean => {
     const p = posed.position
     const lx = p[shoulder]! - p[otherShoulder]!
     const lz = p[shoulder + 2]! - p[otherShoulder + 2]!
     const length = Math.hypot(lx, lz)
-    behind.lack = 0
-    if (length < 1e-9) return behind
-    // +x left, +z forward; the right arm's line points the other way
-    const sign = side === 'L' ? 1 : -1
-    behind.fx = (-lz / length) * sign
-    behind.fz = (lx / length) * sign
-    const ahead = (joint: number): number => (p[joint]! - p[shoulder]!) * behind.fx + (p[joint + 2]! - p[shoulder + 2]!) * behind.fz
-    const joint = ahead(wrist) < ahead(knuckle) ? wrist : knuckle
-    behind.ahead = ahead(joint)
-    behind.flat = Math.hypot(p[joint]! - p[shoulder]!, p[joint + 2]! - p[shoulder + 2]!)
-    behind.lack = STRIKE_AHEAD - behind.ahead
-    return behind
+    if (length < 1e-9) return false
+    facing[0] = (lz / length) * -own
+    facing[1] = (lx / length) * own
+    return true
+  }
+  /**
+   * How far the trunk turns to its own arm's side (degrees) for a joint of the hand asked at `at` with the chest of `posed`: the hips of a blow (a hook's pivot) turn the chest past what the twist joints tell the
+   * cone, and the place asked is then behind the chest's plane. Turned about its middle the chest gains `beside` metres a radian on a point that far out: the least turn that gives what lacks, damped, so
+   * it grows from nothing with what lacks and never leaps.
+   */
+  const comeRoundOf = (at: Float64Array): number => {
+    if (!readFacing()) return 0
+    const x = at[0]!
+    const z = at[2]!
+    const p = posed.position
+    const lack = STRIKE_AHEAD - ((x - p[shoulder]!) * facing[0]! + (z - p[shoulder + 2]!) * facing[1]!)
+    const beside = ((x - (p[shoulder]! + p[otherShoulder]!) / 2) * facing[1]! - (z - (p[shoulder + 2]! + p[otherShoulder + 2]!) / 2) * facing[0]!) * own
+    return lack <= 0 || beside <= 0 ? 0 : ((lack * beside) / (beside * beside + ROUND_DAMPING * ROUND_DAMPING)) * RAD
+  }
+  /** Where the wrist goes and how the hand is turned (`wristAt`, `wristTurn`, the solve's frame, `lift` below the posed one) for the knuckles to be at `wanted`, off the arm of `posed`; the place within the arm's reach goes to `asked`. */
+  const askWrist = (lift: number): void => {
+    const p = posed.position
+    let kx = wanted[0]!, ky = wanted[1]!, kz = wanted[2]!
+    // never past the arm's reach: an aim out of it is pointed at, the arm straight
+    const ox = kx - p[shoulder]!, oy = ky - p[shoulder + 1]!, oz = kz - p[shoulder + 2]!
+    const out = Math.hypot(ox, oy, oz)
+    if (out > reach) {
+      kx = p[shoulder]! + (ox * reach) / out
+      ky = p[shoulder + 1]! + (oy * reach) / out
+      kz = p[shoulder + 2]! + (oz * reach) / out
+    }
+    // the fist turned with the line it is thrown along: the turn that takes the clip's shoulder-to-knuckles line onto the aimed one, laid on the clip's hand (a fist aimed higher or lower
+    // keeps its knuckles first; the clip's turn alone would bend the wrist past its range and the arm would stop short to spare it)
+    const ux = p[knuckle]! - p[shoulder]!, uy = p[knuckle + 1]! - p[shoulder + 1]!, uz = p[knuckle + 2]! - p[shoulder + 2]!
+    const vx = kx - p[shoulder]!, vy = ky - p[shoulder + 1]!, vz = kz - p[shoulder + 2]!
+    const lu = Math.hypot(ux, uy, uz)
+    const lv = Math.hypot(vx, vy, vz)
+    // the shortest turn from u to v as a unit quaternion: (u x v, |u||v| + u.v), normalised
+    let qx = uy * vz - uz * vy, qy = uz * vx - ux * vz, qz = ux * vy - uy * vx
+    let qw = lu * lv + ux * vx + uy * vy + uz * vz
+    const lq = Math.hypot(qx, qy, qz, qw)
+    if (lq > 1e-9) {
+      qx /= lq; qy /= lq; qz /= lq; qw /= lq
+    } else {
+      qx = 0; qy = 0; qz = 0; qw = 1
+    }
+    // the hand's offset from the wrist to the knuckles, turned the same way: the wrist goes where it puts the knuckles there, in the solve's frame
+    const hx = p[knuckle]! - p[wrist]!, hy = p[knuckle + 1]! - p[wrist + 1]!, hz = p[knuckle + 2]! - p[wrist + 2]!
+    const tx = 2 * (qy * hz - qz * hy), ty = 2 * (qz * hx - qx * hz), tz = 2 * (qx * hy - qy * hx)
+    wristAt[0] = kx - (hx + qw * tx + qy * tz - qz * ty)
+    wristAt[1] = ky - (hy + qw * ty + qz * tx - qx * tz) - lift
+    wristAt[2] = kz - (hz + qw * tz + qx * ty - qy * tx)
+    const w4 = (wrist / 3) * 4
+    const cx = posed.orientation[w4]!, cy = posed.orientation[w4 + 1]!, cz = posed.orientation[w4 + 2]!, cw = posed.orientation[w4 + 3]!
+    wristTurn[0] = qw * cx + qx * cw + qy * cz - qz * cy
+    wristTurn[1] = qw * cy - qx * cz + qy * cw + qz * cx
+    wristTurn[2] = qw * cz + qx * cy - qy * cx + qz * cw
+    wristTurn[3] = qw * cw - qx * cx - qy * cy - qz * cz
+    asked[0] = kx
+    asked[1] = ky
+    asked[2] = kz
   }
   /** The wrist and the knuckles ahead of the shoulders' plane by `STRIKE_AHEAD`: the arm of `pose` solved again for a wrist pushed forward by what they lack; answers whether it moved. */
   const lock = (pose: Float64Array, stand: boolean | 'airborne'): boolean => {
     poseSkeleton(skeleton, pose, posed, stand)
+    if (!readFacing()) return false
     const p = posed.position
-    const { lack, fx, fz } = behindOf()
+    const fx = facing[0]!
+    const fz = facing[1]!
+    const ahead = (joint: number): number => (p[joint]! - p[shoulder]!) * fx + (p[joint + 2]! - p[shoulder + 2]!) * fz
+    const lack = STRIKE_AHEAD - Math.min(ahead(wrist), ahead(knuckle))
     if (lack <= 0) return false
     poseSkeleton(skeleton, pose, free, false)
     const lift = p[1]! - free.position[1]!
@@ -249,61 +308,25 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
       wanted[0] = kx
       wanted[1] = ky
       wanted[2] = kz
-      // never past the arm's reach: an aim out of it is pointed at, the arm straight
-      const ox = kx - p[shoulder]!, oy = ky - p[shoulder + 1]!, oz = kz - p[shoulder + 2]!
-      const out = Math.hypot(ox, oy, oz)
-      if (out > reach) {
-        kx = p[shoulder]! + (ox * reach) / out
-        ky = p[shoulder + 1]! + (oy * reach) / out
-        kz = p[shoulder + 2]! + (oz * reach) / out
-      }
-      // the fist turned with the line it is thrown along: the turn that takes the clip's shoulder-to-knuckles line onto the aimed one, laid on the clip's hand (a fist aimed higher or lower
-      // keeps its knuckles first; the clip's turn alone would bend the wrist past its range and the arm would stop short to spare it)
-      const ux = p[knuckle]! - p[shoulder]!, uy = p[knuckle + 1]! - p[shoulder + 1]!, uz = p[knuckle + 2]! - p[shoulder + 2]!
-      const vx = kx - p[shoulder]!, vy = ky - p[shoulder + 1]!, vz = kz - p[shoulder + 2]!
-      const lu = Math.hypot(ux, uy, uz)
-      const lv = Math.hypot(vx, vy, vz)
-      // the shortest turn from u to v as a unit quaternion: (u x v, |u||v| + u.v), normalised
-      let qx = uy * vz - uz * vy, qy = uz * vx - ux * vz, qz = ux * vy - uy * vx
-      let qw = lu * lv + ux * vx + uy * vy + uz * vz
-      const lq = Math.hypot(qx, qy, qz, qw)
-      if (lq > 1e-9) {
-        qx /= lq; qy /= lq; qz /= lq; qw /= lq
-      } else {
-        qx = 0; qy = 0; qz = 0; qw = 1
-      }
-      // the hand's offset from the wrist to the knuckles, turned the same way: the wrist goes where it puts the knuckles there, in the solve's frame
-      const hx = p[knuckle]! - p[wrist]!, hy = p[knuckle + 1]! - p[wrist + 1]!, hz = p[knuckle + 2]! - p[wrist + 2]!
-      const tx = 2 * (qy * hz - qz * hy), ty = 2 * (qz * hx - qx * hz), tz = 2 * (qx * hy - qy * hx)
-      wristAt[0] = kx - (hx + qw * tx + qy * tz - qz * ty)
-      wristAt[1] = ky - (hy + qw * ty + qz * tx - qx * tz) - lift
-      wristAt[2] = kz - (hz + qw * tz + qx * ty - qy * tx)
-      const w4 = (wrist / 3) * 4
-      const cx = posed.orientation[w4]!, cy = posed.orientation[w4 + 1]!, cz = posed.orientation[w4 + 2]!, cw = posed.orientation[w4 + 3]!
-      wristTurn[0] = qw * cx + qx * cw + qy * cz - qz * cy
-      wristTurn[1] = qw * cy - qx * cz + qy * cw + qz * cx
-      wristTurn[2] = qw * cz + qx * cy - qy * cx + qz * cw
-      wristTurn[3] = qw * cw - qx * cx - qy * cy - qz * cz
-      // the wrist's turn binds before its place (its ranges): where the hand then ends the knuckles miss by its turn's error, so the wrist is moved by the miss and solved again
-      const solve = (): void => {
-        for (let pass = 0; pass < AIM_PASSES; pass++) {
-          ik.solve(pose, wristAt, wristTurn)
+      askWrist(lift)
+      // the trunk comes round first, as far as the blow's weight: the arm alone pushed forward (`lock`) would take the fist off the aim
+      if (weight > 0 && !short?.still) {
+        const left = STRIKE_TRUNK_MAX - own * (turned - (short ? short.turn : 0))
+        const round = weight * Math.max(0, Math.min(left, Math.max(comeRoundOf(asked), comeRoundOf(wristAt))))
+        if (round > 0 && twistTrunk(pose, own * round) !== 0) {
           poseSkeleton(skeleton, pose, posed, stand)
-          const ex = kx - posed.position[knuckle]!, ey = ky - posed.position[knuckle + 1]!, ez = kz - posed.position[knuckle + 2]!
-          if (Math.hypot(ex, ey, ez) < AIM_TOLERANCE) break
-          wristAt[0] = wristAt[0]! + ex
-          wristAt[1] = wristAt[1]! + ey
-          wristAt[2] = wristAt[2]! + ez
+          askWrist(lift)
         }
       }
-      solve()
-      // a hand left behind the chest's plane (the clip's hips turned the chest past what the twist joints tell the cone): the trunk comes round to it first, to the arm's own side, by the angle it lacks
-      // and no farther than `STRIKE_TRUNK_MAX` in all; the arm alone pushed forward (`lock`) would take the fist off the aim
-      const { lack, ahead, flat } = behindOf()
-      if (lack > 0 && flat > STRIKE_AHEAD) {
-        const need = (Math.acos(Math.max(-1, ahead / flat)) - Math.acos(STRIKE_AHEAD / flat)) * RAD
-        const left = STRIKE_TRUNK_MAX + across * (turned - (short ? short.turn : 0))
-        if (twistTrunk(pose, -across * Math.max(0, Math.min(need, left))) !== 0) solve()
+      // the wrist's turn binds before its place (its ranges): where the hand then ends the knuckles miss by its turn's error, so the wrist is moved by the miss and solved again
+      for (let pass = 0; pass < AIM_PASSES; pass++) {
+        ik.solve(pose, wristAt, wristTurn)
+        poseSkeleton(skeleton, pose, posed, stand)
+        const ex = asked[0]! - posed.position[knuckle]!, ey = asked[1]! - posed.position[knuckle + 1]!, ez = asked[2]! - posed.position[knuckle + 2]!
+        if (Math.hypot(ex, ey, ez) < AIM_TOLERANCE) break
+        wristAt[0] = wristAt[0]! + ex
+        wristAt[1] = wristAt[1]! + ey
+        wristAt[2] = wristAt[2]! + ez
       }
       // never back behind the plane of the chest
       lock(pose, stand)
