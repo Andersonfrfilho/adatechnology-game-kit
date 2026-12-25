@@ -417,14 +417,16 @@ const ARM = (s: 'L' | 'R'): string[] => [`clavicle${s}.elevation`, `clavicle${s}
  * (`strikeTrunkHeightOf`: a child's punch at an adult). `side` is the side the strike comes from (+1 the body's left).
  */
 type GloveAt = 'high' | 'earmuff' | 'catch' | 'open' | 'low' | 'body'
+/** How far the wrist of a hand that holds no tool bends toward the little finger, degrees: the mean active range (`S6:wrist.ulnarDeviation`), short of what the joint turns for a tool's grip. */
+export const EMPTY_HAND_ULNAR = 19
 /**
  * How far the wrist of a glove that meets a fist bends toward the little finger, degrees: the hand stays in line with the forearm that takes the push, short of what the joint turns for a
  * tool's grip (`joints.json`, 28). The mean active range of NASA's handbook (`S6:wrist.ulnarDeviation`); the `catch` takes the uppercut on the palm from below, on a wrist nearly straight
  * (declared: of 8, 12, 15 and 19 the one with the fewest failures over the grid of bodies). The other places have the joint's own range.
  */
-const BLOCKING_ULNAR: Partial<Readonly<Record<GloveAt, number>>> = { high: 19, earmuff: 19, catch: 8, body: 19 }
-/** The same body with its wrists held to `most`. */
-const steadyWrist = (self: Skeleton, most: number | undefined): Skeleton => {
+const BLOCKING_ULNAR: Partial<Readonly<Record<GloveAt, number>>> = { high: EMPTY_HAND_ULNAR, earmuff: EMPTY_HAND_ULNAR, catch: 8, body: EMPTY_HAND_ULNAR }
+/** The same body with its wrists held to `most` degrees toward the little finger (undefined: the joint's own range). */
+export const steadyWrist = (self: Skeleton, most: number | undefined): Skeleton => {
   if (most === undefined) return self
   const min = Float64Array.from(self.min)
   for (const wrist of ['wristL', 'wristR']) {

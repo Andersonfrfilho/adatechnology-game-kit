@@ -487,8 +487,9 @@ export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
         const wrist = ref(`wrist${side}`)
         const palm = ref(`middleMCP${side}`)
         // the palm goes to the place, resting ON the skin (its own skin's radius kept out of the trunk); the elbow, the middle of the forearm and of the hand keep their skin out of it too (the elbow closed over the ribs, the forearm across the stomach, never through it)
+        // the wrist of an empty hand: with the range of a tool's grip a child's arm folds the hand aside and the palm stops 13 cm from the belly
         solver = pure.interaction.createReachSolver(
-          skeleton,
+          pure.interaction.steadyWrist(skeleton, pure.interaction.EMPTY_HAND_ULNAR),
           ARM_SLOTS(side),
           [
             { joint: `wrist${side}`, at: palm },
