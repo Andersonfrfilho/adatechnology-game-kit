@@ -106,6 +106,8 @@ export { FIGHT_BASE, FIGHT_BASE_HIP, FIGHT_PIVOT_MAX, FIGHT_PIVOT_TIME, STEPPING
 export type { FootMove, Stepping, SteppingSolver } from './stepping'
 export { LEG_BLOW, LEG_BLOW_FIST, LEG_BLOW_TRAINED, createLegBlowLayer, legBlowSecondsOf, legBlowShareOf, legHurtPlaceOf } from './leg-blow'
 export type { LegBlow, LegBlowLayer, LegBlowPart } from './leg-blow'
+export { TRUNK_KICK, TRUNK_KICK_SECONDS, TRUNK_KICK_TRAINED, createTrunkKickLayer, trunkKickOf, trunkKickStepOf } from './trunk-kick'
+export type { TrunkKick, TrunkKickLayer, TrunkKickWay } from './trunk-kick'
 export { BACK_HOP, GRAVITY, backHopLongestOf, backHopMassAt, backHopPhaseAt, backHopPlanOf, createBackHop } from './back-hop'
 export type { BackHop, BackHopPhase, BackHopPlan, BackHopRules, BackHopTimes } from './back-hop'
 export { CLOSE_QUARTERS, CLOSE_STATE_START, closeActionOf, closeHopOf, closeStateActed, closeStateAfter } from './close-quarters'

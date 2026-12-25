@@ -120,7 +120,9 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   the leg cannot do), `kickTargetOf(kind, low)` with `kickLooksLow(eye, pitch, distance, hip)` picks the trunk, the ribs (the roundhouse), the thigh (the look meets the opponent under its
   hips) or the loaded foot (the sweep, `sweptFootOf`), and `kickTargetPointOf` puts it on the opponent's body; `kickDefencesOf`/`kickDefenceOf(kind, target, roll)` meet it on the forearm,
   the raised shin (`kickCheckPoseOf`), a step back or aside (`stepAsideOf`), the lifted foot, or take it (`KICK_TAKEN`); `createKickReactionLayer` lays a kick taken (folded over the trunk,
-  bent over the ribs, the leg giving, the swept leg carried out: `KICK_LEG_REACTION`, `KICK_PUSH`); `sweepOutcomeOf(weightOnFoot, luck)` trips a body or takes it down, and
+  bent over the ribs, the leg giving, the swept leg carried out: `KICK_LEG_REACTION`, `KICK_PUSH`); a body that stays on its feet has two of its own: `createLegBlowLayer`
+  (`LEG_BLOW`, `legBlowShareOf`: the thigh gives with both feet down and limps, the shin is swept back; a fist less than a foot, a fighter less than who never fought) and
+  `createTrunkKickLayer` (`trunkKickOf`: the chest and a roundhouse throw the shoulders the way of the blow, the belly folds with the hands on it; `trunkKickStepOf`: the step it takes); `sweepOutcomeOf(weightOnFoot, luck)` trips a body or takes it down, and
   the generic fall takes it down. Tests: `tests/kicks.test.ts`.
 - Kicks at a body on the floor (`skeleton/ground-kick.ts`, owner 2026-12-21: "chutar quem está no chão"): two more kick clips made the same way, `kick_stomp_*` (the knee raised over the
   body, the heel driven down) and `kick_low_*` (the leg swung from behind, the instep at about 0.25 m; `GROUND_KICK_KINDS`, numbers CHOSEN inside the kicks' measured timing);
