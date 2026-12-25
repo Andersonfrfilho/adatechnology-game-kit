@@ -1411,6 +1411,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     // and on the clip's own pose at that moment: its trunk turns and bends between now and then too (read and put back once per blow, not per frame)
     if (tried) strikeCommit.restore()
     const phases = tried && run ? phasesOf(run.clip) : null
+    // the head's bend to look down goes over the clip's pose, as `update` puts it: off while the poses are read and set
+    const nodded = tried && phases && run ? nod : 0
+    bendNeck(-nodded)
     const before = phases && run ? readPose() : null
     if (tried) {
       const at = strike.at ?? phases?.impact
@@ -1428,6 +1431,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         }
         animator.setPose(rig, blended as PoseTargets)
       }
+      bendNeck(nodded)
       // the commit as the live blow has it then (`commitLive`), or the impact's at the weight asked
       if (strike.at !== undefined && phases && run && strike.commit) commitWeightsInto(phases, run.clip.duration, strike.at, strike.commit.followTurn, atTrial)
       else {
@@ -1459,7 +1463,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     if (trial) keepTrialKey(run)
     if (tried) {
       strikeCommit.restore()
+      bendNeck(-nodded)
       if (before) animator.setPose(rig, before as PoseTargets)
+      bendNeck(nodded)
       if (committed.live && committed.ask) strikeCommit.apply(committed.ask as StrikeCommitAsk, committed.weights)
       root.updateMatrixWorld(true)
     }

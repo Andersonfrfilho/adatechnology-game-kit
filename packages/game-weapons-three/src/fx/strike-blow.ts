@@ -119,10 +119,12 @@ const SWEEP_NET_TURNS = [-1, -0.5, 0, 0.5, 1] as const
 /** The ways the search goes down from (the straight one and the cheapest of the net), and the most of them refined. */
 const SWEEP_STARTS = 9
 const SWEEP_REFINED = 3
-/** What costs 1 (`sweepCost`): the tool this far (m) inside its clearance, the haft this far past the other hand's reach, the hand this far out of the view. */
+/** What costs 1 (`sweepCost`): the tool or its tip this far (m) inside its clearance, the wrist this far nearer the shoulder than `SWEEP_ELBOW` lets it, the haft this far past the other hand's reach, the hand this far out of the view. */
 const SWEEP_BODY_SLACK = 0.025
 const SWEEP_SUPPORT_SLACK = 0.015
 const SWEEP_VIEW_SLACK = 0.02
+/** The most the elbow bends on the way up and back (radians): a person's windup is a bent elbow, not a forearm folded on the arm (spec 026: never past 130°, less what is drawn between samples). */
+const SWEEP_ELBOW = (125 * Math.PI) / 180
 /** What a first step off the straight way costs, and what a joint asked past `SWEEP_RATE` of the arm's rate does (each whole rate past it, squared). */
 const SWEEP_FAR_COST = 0.02
 const SWEEP_FAST_COST = 10
@@ -240,7 +242,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     haft: new THREE.Vector3(), beside: new THREE.Vector3(), shell: new THREE.Vector3(),
   }
   const local = {
-    strike: new THREE.Vector3(), grip: new THREE.Vector3(), edge: new THREE.Vector3(), along: new THREE.Vector3(), restTurn: new THREE.Quaternion(), point: new THREE.Vector3(),
+    strike: new THREE.Vector3(), end: new THREE.Vector3(), grip: new THREE.Vector3(), edge: new THREE.Vector3(), along: new THREE.Vector3(), restTurn: new THREE.Quaternion(), point: new THREE.Vector3(),
     edgeSquare: new THREE.Vector3(),
   }
   const slide: StrikeSlide = { from: new THREE.Vector3(), to: new THREE.Vector3(), rest: new THREE.Vector3(), fingers: new THREE.Vector3(), haft: new THREE.Vector3() }
@@ -643,6 +645,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     const [haft, near, far] = tool.rods
     haft!.from.copy(local.grip)[long] = box.min[long]
     haft!.to.copy(local.grip)[long] = box.max[long]
+    strikePointOf(THREE, model, 'point', local.end)
     tool.rodCount = 1
     if (long === 'x') {
       const head = farQuarterOf(THREE, model, box.max.x - v.a.x * HEAD_SHARE)
@@ -1056,14 +1059,19 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     return supportShort(grip) > 0
   }
 
-  /** The aim's line from the eye, the surface it is on within the stepping reach, and the bracket of the search along it. */
+  /** The aim's line from the eye at the impact, the surface it is on within the stepping reach, and the bracket of the search along it. */
   const readAim = (working: HoldFrame): boolean => {
     if (!working.strike) return false
     const attack = blow.attack!
     camera.getWorldPosition(v.origin)
     const target = options.aimTarget?.() ?? null
-    if (target) v.direction.fromArray(target).sub(v.origin)
-    else camera.getWorldDirection(v.direction)
+    // the eye goes with the body through the blow, and the room strikes from where it is at the impact: in the first person the crosshair goes with it, looking the same way; in the
+    // third its camera hangs from the player, so the crosshair stays on its point and the eye turns onto it
+    const first = options.firstPerson?.() === true
+    if (target && first) v.direction.fromArray(target).sub(v.origin)
+    else if (!target) camera.getWorldDirection(v.direction)
+    if (chestAt(blow.phases!.impact, 0, view.chest) && !Number.isNaN(view.tried.x)) v.origin.copy(view.tried)
+    if (target && !first) v.direction.fromArray(target).sub(v.origin)
     const seen = target ? v.direction.length() : null
     v.direction.normalize()
     v.pivot.fromArray(working.joint ?? working.position)
@@ -1290,7 +1298,11 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   const tipInside = (at: number): number => {
     armForward(marched.spec!, track.shoulder, track.states, at, marchScratch.fk, 0)
     toolOfArm(marchScratch.fk, marchScratch.pose)
-    const tip = marchScratch.tip.copy(local.along).multiplyScalar(tool.length).applyQuaternion(marchScratch.pose.quaternion).add(marchScratch.pose.grip)
+    return tipOfPose()
+  }
+  /** The same for the tool as `toolOfArm` last laid it (`marchScratch.pose`). */
+  const tipOfPose = (): number => {
+    const tip = marchScratch.tip.copy(local.end).sub(local.grip).applyQuaternion(marchScratch.pose.quaternion).add(marchScratch.pose.grip)
     let deepest = 0
     for (const sphere of input.clearance.spheres) {
       v.b.set(sphere.centre[0], sphere.centre[1], sphere.centre[2])
@@ -1364,6 +1376,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     // what the arm turns between two of the moments asked
     const share = SWEEP_POINTS / points
     const step = (marched.spec!.rate * seconds) / points
+    const nearest = armReachOf(marched.spec!, SWEEP_ELBOW)
     for (let i = 0; i < ARM_STATE_SIZE; i++) before[i] = track.states[from + i]!
     for (let i = 1; i <= points && cost < most; i++) {
       sweptInto(from, to, i / points, round)
@@ -1372,6 +1385,8 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       before.set(now)
       if (i === points) break
       cost += share * (toolInside(0, marchScratch.now) / SWEEP_BODY_SLACK) ** 2
+      cost += share * (tipOfPose() / SWEEP_BODY_SLACK) ** 2
+      cost += share * (Math.max(0, nearest - Math.hypot(now[0]! - track.shoulder[0], now[1]! - track.shoulder[1], now[2]! - track.shoulder[2])) / SWEEP_BODY_SLACK) ** 2
       cost += share * (Math.max(0, supportPast() - ends[0] - (ends[1] - ends[0]) * (i / points)) / SWEEP_SUPPORT_SLACK) ** 2
       if (!view.on) continue
       viewAt(track.times[from / ARM_STATE_SIZE]! + (seconds * i) / points)
@@ -1614,6 +1629,9 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     const working = options.bodyHold?.()
     if (!working || !options.gripNow(local.grip)) return false
     measureTool(blow.model!)
+    // the body is tried on the blow's clip, which it plays only once the attack has started it (`HandStrike.clip`)
+    trial.clip = attack.clip
+    trial.clipHand = options.working()
     if (!readBody(hand, working) || !readAim(working)) return false
     // the impact is held on the chain the arm draws (§13.3.1), the shoulder where the working shell has it
     const bones = working.shell?.bones
@@ -1621,9 +1639,6 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     impactArm.palm = bones?.palm ?? 0
     for (let i = 0; i < 3; i++) impactArm.shoulder[i] = workingShell.joint[i]!
     const thrust = attack.stroke.path === 'thrust'
-    // the body is tried on the blow's clip, which it plays only once the attack has started it (`HandStrike.clip`)
-    trial.clip = attack.clip
-    trial.clipHand = options.working()
     input.path = attack.stroke.path
     turn.windUp = attack.stroke.windUpTurn
     turn.follow = attack.stroke.followTurn

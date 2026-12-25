@@ -917,7 +917,24 @@ What it left (the support palm off the haft, the hand out of the 1p view, the ba
 
 The search is a generator: each piece runs in the prepared decision's budget. A blow begun before it is done looks for the windup at once and for the recovery while it is drawn.
 
-Left: with a view a script pins (`room.look`, no step taken) the bat aimed high and the 1.60 m body's take the hand out of the view for 7 frames of the recovery: the eye stays while the trunk
-turns 110° away from it. With the eye the game has, both keep it in. In the first person the tool passes close to the eye for a frame or two (the baton aimed high at
+Left: in the first person the tool passes close to the eye for a frame or two (the baton aimed high at
 frame 8, the bat's barrel at frame 33): the hand is in view and the tool out of the head, nothing asks yet how much of the view the tool may cover.
 
+### 13.11 The aim is the eye's at the impact (2026-12-25)
+
+Owner's decision, 2026-12-25: the blow stays and follows the aim, per region of the body. Its parking (d19d3e451 and 586c91a6e, merged with #1022) is undone.
+
+- **A pinned eye hid where the blow went.** A view a script asks for (`room.look`, and the view every test area opens on, until the player walks) stayed where it was through a blow, while the
+  trunk turned up to 110° under it: no pose of the arm kept a bat in the other hand and the hand in the view (least miss of a random search: 25 mm aimed high, 49 mm on the 1.60 m body). In the first
+  person it now goes with the body's eyes through the blow (`RoomAvatar.striking`) and comes back after it.
+- **The blow was aimed from the eye of the click.** The room strikes from the eye at the impact, which the blow has moved: walking freely, the tool was drawn 22 to 27 cm beside what it hit. `readAim` takes
+  the line from the body's eye tried at the impact: looking the same way in the first person, turned onto the crosshair's point in the third (its camera hangs from the player).
+- **The tried eye was 4 cm high looking down.** The clip's head was set over the head already bent to look down, and took the bend with it (`trialOnPose`).
+- **The windup folds the elbow no more.** The sweep asks for no more than 125° of it, and for the tool's own end, not its striking part, out of the head. The elbow went to 135-150° on most one-hand tools.
+
+Left, measured on the suites:
+
+- `strike-pose-through-blow`: 32 of 36 pairs over a measure, the most is 20 (32 before the arm's track too). About 26 fail by the blade alone, 24 to 38° off the plane of its arc: at the hammer's chop at
+  the face no hold of the real arm leads with the edge by more than 0.19 (0.5 asked), the forearm at the end of its twist. It is the stroke's design (spec 026), not a search.
+- The katana's hand is 6 mm out of the view in one frame of the first person; the police baton's jab goes at the aim by a cosine of 0.492 and 0.496 (0.5 asked); the left nail bat turns a joint 0.1 to 0.3°
+  past the arm's rate between two samples. All three came with the line of the impact's eye.

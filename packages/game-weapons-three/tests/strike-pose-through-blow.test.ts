@@ -8,7 +8,7 @@
  * follow-through's end, fitted; a tool with no edge, its length in that plane), never rolled across it as the machete and the cleaver were (5° and 85° on neighbouring frames, the clubs 20-60°: the forearm's twist held at its
  * limit and changing ends); and the tip keeps `TIP_CLEAR` off the head at every frame (the bats' and the stabbing knives' tips passed within 15 cm of it in the windup).
  *
- * The blade and the tip are not fixed yet (the table asks the hand where the joint track does not reach; spec golpe-tabela-por-familia): the guard counts the tools and hands that
+ * The elbow holds for every tool and hand and is asked of each (2026-12-25: the swept windup had folded it to 150° again). The blade and the tip are not fixed yet (the table asks the hand where the joint track does not reach; spec golpe-tabela-por-familia): the guard counts the tools and hands that
  * fail any of the three and holds the count at `FAILING_CEILING`, written at the measured value. The number only falls, never rises, and there is no list of names.
  */
 import { afterEach, describe, expect, it } from 'vitest'
@@ -165,6 +165,7 @@ for (const hand of ['R', 'L'] as const) {
     it('the families have tools', () => expect(ids.length).toBeGreaterThan(15))
     it.each(ids)(`${hand} %s`, (id) => {
       const w = measure(id, hand)
+      expect(w.elbow, `the forearm folds on the arm (${w.frame.elbow})`).toBeLessThanOrEqual(ELBOW_MAX)
       if (w.elbow > ELBOW_MAX || w.blade > BLADE_OFF_ARC || w.tip <= TIP_CLEAR) failing.push(`${hand} ${id} (elbow ${w.frame.elbow}; blade ${w.frame.blade}; tip ${w.frame.tip})`)
     }, 120000)
   })
