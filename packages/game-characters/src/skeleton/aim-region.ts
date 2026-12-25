@@ -107,8 +107,8 @@ export type RegionAim<B extends AimBody = AimBody> = {
 // ---- the surfaces of a body
 
 /** Numbers of a posed ring or ellipsoid: its centre and three half axes (a ring's third is zero). */
-const ROW = 12
-type Piece = {
+export const ROW = 12
+export type Piece = {
   readonly region: number
   /** The rows of its two rings; the same row twice for an ellipsoid. */
   readonly from: number
@@ -124,7 +124,7 @@ type Piece = {
  * side its contact goes round the flank on `flank`, the piece next to it that has the whole breadth (`flankAlong` of the way along), by the ring the two share.
  */
 type Middle = { readonly piece: Piece; readonly along: number; readonly flank: Piece | undefined; readonly flankAlong: number }
-type Surfaces = { readonly rows: Float64Array; readonly count: number; readonly pieces: readonly Piece[]; readonly middles: readonly Middle[] }
+export type Surfaces = { readonly rows: Float64Array; readonly count: number; readonly pieces: readonly Piece[]; readonly middles: readonly Middle[] }
 
 const REGION_INDEX = new Map(AIM_REGIONS.map((region, i) => [region, i]))
 /** The trunk's sides start at this share of its half breadth. */
@@ -218,7 +218,7 @@ const buildSurfaces = (skeleton: Skeleton): Surfaces => {
 }
 
 /** Apart from the building, whose inner functions make a call allocate even when there is nothing to build. */
-const surfacesOf = (skeleton: Skeleton): Surfaces => SURFACES.get(skeleton) ?? buildSurfaces(skeleton)
+export const surfacesOf = (skeleton: Skeleton): Surfaces => SURFACES.get(skeleton) ?? buildSurfaces(skeleton)
 
 /** Every ring and ellipsoid of the body where it is now, its own frame, into `POSED`. */
 const poseRows = (surfaces: Surfaces, posed: PosedSkeleton): void => {

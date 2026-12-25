@@ -151,6 +151,10 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   feet.lay(pose, true, frame, frameAhead(left), contactIn, dt)              // before the arm's own aiming
   ```
 
+  A blow of the whole body has a nearest distance too: `strikeRoomStepOf(distance, { least, most })` is positive for a step in, negative for a step back. For a kick, `least` is `kickRoomOf(skeleton, kind,
+  contactPose)` plus how far the other chest is in front of its place. `createPlantedKick(...).keepTrunkOut(pose, stand, skin, frame, x, z, landed?)` is for when there is no room to step back to, and for the body
+  that falls by the leg going back.
+
 - The region under the aim (`skeleton/aim-region.ts`, owner 2026-12-22: the blows go where the aim points, "por região", and always land with somebody in reach). `createRegionAim()` keeps
   the body and the region picked (one per who strikes; `reset()` forgets them); `pick(bodies, line)` gives the body, the region, its `SegmentId`, whether the line itself meets the body on a region taken
   and in reach (`direct`: a fist acts either way, a weapon may choose to miss), the contact on the skin (the middle of the region on the side facing the blow, not the spot under the aim) and its normal, world; null only
@@ -170,6 +174,23 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   if (knife?.direct) cut(knife.body, knife.segment, knife.point, knife.normal)
   // the blow under way: the same body and region wherever they go, until the caller lets go (`body` and `region` kept from the pick it started at)
   const now = follow.pick([body], { eye, look, origin: shoulder, yaw, opening: 180, max: Infinity, regions: [region] }) // follow: a second createRegionAim()
+  ```
+- Kicks and the shove at a region (`skeleton/planted-kick.ts`, `kick-regions.ts`, `palm-push.ts`, `body-skin.ts`, owner 2026-12-22: "socos por região, chutes e todos golpes manuais").
+  `KICK_REGIONS[kind]` is what each kick takes (the front, side and round kicks the trunk and the legs, the sweep the shins; the table and what an aim elsewhere becomes are in the file);
+  `createPlantedKick(skeleton, leg, kind, config?)` takes the whole body of a kick to a point with the standing foot where it is: `begin(contactPose)` at its start, `attempt(way, point, normal,
+  skin, frame)` looks for the posture of the contact (some milliseconds: one a frame, `attempts` ways to try) and says how far the foot stops, how deep the leg is in the other body, how far
+  the weight is off the standing foot and how bent the knee is, `keep()` takes that posture, and `lay(pose, stand, point, normal, skin, frame, weight, follow?)` goes to it by `weight`, the leg
+  kept out of the other body on its way. The striking part is one of `KICK_SURFACES[kind]` (`kickBallOf`); a region out of reach is the caller's to change for the next one.
+  `createPalmPush(skeleton, config?)` does the same with both palms on `PushPlace`: `shoulders`, `chest` or `belly` (`pushPlaceOf(region)`, `PUSH_REGIONS`; the side of the body that
+  faces the shove, so the back too). `createBodySkin()` is the distance to a posed body's skin both read (`read(body)`, `distance(x, y, z)`), and `sweptPointOf` the point of the shin a sweep
+  meets. The numbers are `PLANTED_KICK_DEFAULTS` and `PALM_PUSH_DEFAULTS`. Tests: `tests/kick-regions.test.ts`.
+
+  ```ts
+  const kick = skeleton.createPlantedKick(body, 'R', 'front')
+  kick.begin(contactPose)
+  skin.read({ skeleton: other, posed, frame: otherFrame })
+  for (let way = 0; way < kick.attempts; way++) if (kick.attempt(way, point, normal, skin, me).shortBy < 0.02) { kick.keep(); break }
+  const short = kick.lay(pose, true, point, normal, skin, me, weight) // every frame, weight 1 at the contact
   ```
 - Falls and staggers (`skeleton/falls.ts`), one contract for every cause that takes a body off its feet: `fallOf(skeleton, { direction, cause, energy })` answers a `FallPlan` (the ground clips
   of the cause and the way it throws the body, `fallClipsOf(request)`; every one a cause may play, `fallClipIdsOf(cause)`; a sweep's are `SWEEP_CLIPS` by `sweepSideOf(direction)`: off the

@@ -80,6 +80,15 @@ const CURTA = [
   // somebody in reach is always hit, the view turned away from them too (degrees to the side)
   caso('soco1', 'cabeca', 0.7, '3a', 'elder_m', { desvio: 30 }),
   caso('soco2', 'cabeca', 0.5, '3a', 'elder_m', { desvio: 45 }),
+  // the kicks, the sweep and the shove go to the region too
+  caso('K', 'coxa', 0.7, '3a', 'average_f'),
+  caso('K', 'barriga', 0.8, '1a', 'elder_m'),
+  caso('KK', 'peito', 0.8, '3a', 'elder_m'),
+  caso('ShiftK', 'barriga', 0.8, '3a', 'average_f'),
+  caso('AltK', 'coxa', 0.7, '1a', 'elder_m'),
+  caso('J', 'canela', 0.7, '3a', 'elder_m'),
+  caso('empurrao', 'peito', 0.7, '1a', 'elder_m'),
+  caso('empurrao', 'barriga', 0.7, '3a', 'average_f'),
   // a hook across the chest: the body on the side the fist does not come from
   caso('soco3', 'cabeca', 0.7, '3a', 'average_f', { desvio: 30 }),
   caso('soco3', 'cabeca', 0.5, '1a', 'elder_m', { desvio: 30 }),
@@ -89,8 +98,6 @@ const CURTA = [
   // past the arm: the body steps in with the blow
   caso('clique', 'barriga', 1, '1a', 'average_f'),
   caso('soco1', 'cabeca', 1, '3a', 'elder_m'),
-  // not wired yet: measured, never counted as passed
-  caso('K', 'coxa', 0.7, '3a', 'average_f', { ligado: false }),
   caso('soco1', 'peito', 0.7, '3a', 'elder_m', { situacao: 'chao' }),
   // six punches without walking, on a body that gives ground; and the farthest step
   caso('seis', 'cabeca', 0.7, '3a', 'elder_m'),
@@ -109,14 +116,14 @@ const completa = () => {
         for (const golpe of /** @type {const} */ (['soco1', 'soco2', 'soco3', 'soco4']))
           for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga', 'quadril', 'coxa', 'canela'])) all.push(caso(golpe, regiao, distancia, camera, alvo, { ligado: regiao !== 'canela' }))
         for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga'])) all.push(caso('clique', regiao, distancia, camera, alvo), caso('sequencia', regiao, distancia, camera, alvo))
-        for (const golpe of /** @type {const} */ (['K', 'KK', 'ShiftK', 'AltK', 'J'])) for (const regiao of /** @type {const} */ (['cabeca', 'barriga', 'coxa', 'canela'])) all.push(caso(golpe, regiao, distancia, camera, alvo, { ligado: false }))
+        for (const golpe of /** @type {const} */ (['K', 'KK', 'ShiftK', 'AltK', 'J'])) for (const regiao of /** @type {const} */ (['cabeca', 'barriga', 'coxa', 'canela'])) all.push(caso(golpe, regiao, distancia, camera, alvo))
         for (const desvio of [30, 45]) all.push(caso('soco1', 'cabeca', distancia, camera, alvo, { desvio }))
-        all.push(caso('empurrao', 'peito', distancia, camera, alvo))
+        for (const regiao of /** @type {const} */ (['peito', 'barriga'])) all.push(caso('empurrao', regiao, distancia, camera, alvo))
         all.push(caso('soco1', 'cabeca', distancia, camera, alvo, { situacao: 'guarda' }), caso('soco2', 'barriga', distancia, camera, alvo, { situacao: 'guarda' }))
       }
       for (const golpe of /** @type {const} */ (['soco1', 'soco2', 'soco4', 'clique', 'K', 'empurrao'])) {
-        all.push(caso(golpe, 'cabeca', 0.7, camera, alvo, { situacao: 'vazio', ligado: golpe !== 'K' }))
-        for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga'])) all.push(caso(golpe, regiao, 0.7, camera, alvo, { situacao: 'chao', ligado: golpe !== 'K' }))
+        all.push(caso(golpe, 'cabeca', 0.7, camera, alvo, { situacao: 'vazio' }))
+        for (const regiao of /** @type {const} */ (['cabeca', 'peito', 'barriga'])) all.push(caso(golpe, regiao, 0.7, camera, alvo, { situacao: 'chao' }))
       }
     }
   return all
@@ -130,6 +137,19 @@ const rodada = process.env.ACEITE === 'completa' ? completa() : CURTA
 const casos = rodada.filter((c) => (process.env.ACEITE_CASO ?? '').split(',').some((parte) => nomeDe(c).includes(parte))).filter((_, k) => k % lotes === lote - 1)
 const sufixo = lotes > 1 ? `-${lote}de${lotes}` : ''
 
+/** Nearer than this (metres) a foot has no room before the trunk: a kick at it lands on the hips or a leg (`kick-regions.ts`). */
+const CHUTE_PERTO = 0.65
+const PERNAS = ['thighL', 'thighR', 'shinL', 'shinR']
+/** @type {Partial<Record<Regiao, readonly string[]>>} */
+const DO_CHUTE = { cabeca: ['chest'], peito: ['chest'], barriga: ['stomach'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'], canela: ['shinL', 'shinR'] }
+/** @type {Partial<Record<Regiao, readonly string[]>>} */
+const DO_EMPURRAO = { cabeca: ['shoulders'], peito: ['chest'], barriga: ['belly'] }
+/** The regions a kick or the shove `golpe` aimed at `regiao` may land on. @param {string} golpe @param {Regiao} regiao @param {number} distancia @returns {readonly string[]} */
+const aceitasDe = (golpe, regiao, distancia) => {
+  if (golpe.startsWith('kick_sweep')) return ['shinL', 'shinR']
+  if (golpe.startsWith('kick_')) return [...(DO_CHUTE[regiao] ?? []), ...(distancia < CHUTE_PERTO && !['coxa', 'canela'].includes(regiao) ? ['pelvis', ...PERNAS] : [])]
+  return DO_EMPURRAO[regiao] ?? []
+}
 /** The regions the mark on the screen shows for each part aimed at. @type {Record<Regiao, readonly string[]>} */
 const MARCADAS = { cabeca: ['head', 'neck'], peito: ['chest', 'ribsL', 'ribsR'], barriga: ['stomach'], quadril: ['pelvis'], coxa: ['thighL', 'thighR'], canela: ['shinL', 'shinR'] }
 /** What a punch does not take (`PUNCH_PLACES` of game-characters): the only case where it goes elsewhere than the mark. @type {Record<string, readonly string[]>} */
@@ -521,7 +541,9 @@ const julgar = (r) => {
     const socos = r.contatos
     // the first punch goes to the region marked on the screen at the press; the next ones of a sequence, each to the mark of its own press, which nobody reads here
     const marca = r.marcaNoContato ?? r.mostrador
-    const naMarca = (/** @type {any} */ t, /** @type {number} */ k) => t.regiao !== null && (k > 0 || !NAO_PEGA[t.golpe] || t.regiao === marca || NAO_PEGA[t.golpe].includes(marca))
+    // a kick at a body on the floor goes to the region under the aim itself
+    const chuteNoChao = (/** @type {any} */ t) => r.situacao === 'chao' && t.golpe.startsWith('kick_')
+    const naMarca = (/** @type {any} */ t, /** @type {number} */ k) => /^(kick_|shove)/.test(t.golpe) ? (r.desvio || (r.situacao === 'chao' && !chuteNoChao(t)) ? t.regiao !== null : (chuteNoChao(t) ? MARCADAS[/** @type {Regiao} */ (r.regiao)] : aceitasDe(t.golpe, r.regiao, r.distancia)).includes(t.regiao)) : t.regiao !== null && (k > 0 || !NAO_PEGA[t.golpe] || t.regiao === marca || NAO_PEGA[t.golpe].includes(marca))
     v.regiao = { ok: socos.length > 0 && socos.every((t, k) => t.corpo === r.alvo && naMarca(t, k)), valor: `marca ${r.mostrador || 'ninguem'}${r.marcaNoContato && r.marcaNoContato !== r.mostrador ? ` (no golpe ${r.marcaNoContato})` : ''}; ` + socos.map((t) => `${t.golpe}:${t.regiao}`).join(' ') || 'nenhum golpe' }
     v.contato = { ok: socos.length >= (r.golpe === 'seis' ? SEIS : 1) && socos.every((t) => t.pegou && t.pele !== null && t.pele.mm <= PELE_MAX), valor: socos.map((t) => `${t.pegou ? 'pegou' : 'NAO pegou'} q${t.quadro} ${t.pele ? `${t.pele.mm}mm ${t.pele.joint} h${t.pele.altura}` : ''}`).join('; ') || 'nenhum' }
     const pegos = socos.filter((t) => t.pegou)

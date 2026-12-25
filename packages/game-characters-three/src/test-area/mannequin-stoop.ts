@@ -1,5 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
+import { armLengthOf, palmReachOf } from './mannequin-shove-palms'
+
 /**
  * The player's body going down for a punch aimed at the hips or a leg (owner, 2026-12-22: "eu mirei em baixo e não abaixamos para acertar lá"): `pure.createStrikeStoop` with a fist, the turn of the body to a
  * target beside it (the legs only bend that deep for what is in front) and the time the way down takes.
@@ -10,6 +12,8 @@ const FACED = 12
 /** The same of a punch thrown standing: the arm goes that far across the chest by itself (`STRIKE_AIM_CONE_ACROSS` is 45). Past it the body turns all the way: half a metre from a face the rear arm does not fold
  * to one still a little to its side. */
 const FACED_STANDING = 25
+/** The turn a body standing makes for a target `beside` radians to a side of its front (`FistStoop.face`): none for one nearly ahead. */
+export const standingTurnOf = (beside: number): number => (Math.abs(beside) <= (FACED_STANDING * Math.PI) / 180 ? 0 : Math.sign(beside) * (Math.abs(beside) - (FACED * Math.PI) / 180))
 /** The share of the way to the contact the turn takes, and the seconds it takes to turn back. */
 const TURN_SHARE = 0.6
 const TURN_BACK = 0.35
@@ -21,7 +25,7 @@ const UPRIGHT = 1e-4
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
 
 /** What a fist needs of its clip to be planned (`FistOf`): its hand and its shoulder at the contact, the body's frame. */
-type Fist = Pick<pure.StrikeFist, 'hand' | 'shoulder'>
+type Fist = Pick<pure.StrikeFist, 'hand' | 'shoulder' | 'other'>
 
 /** The seconds to the contact of a punch whose clip gets there in `contactIn`, thrown at `height` (metres over the floor): the body does not go down faster than it can (`pure.stoopSecondsOf`). */
 export const stoopedContactOf = (skeleton: pure.Skeleton, fist: Fist, height: number, contactIn: number): number =>
@@ -67,6 +71,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     const r = skeleton.reference
     return (points[hand] ??= { joint: `middleMCP${hand}`, at: [r[j]!, r[j + 1]!, r[j + 2]!] })
   }
+  /** What a blow of both palms loses of the arm's reach to its wrists. */
+  const bentOf = (fist: Fist): number => (fist.other ? armLengthOf(skeleton, fist.hand) - palmReachOf(skeleton, fist.hand) : 0)
   const faced = new Float64Array(3)
   /** The turn that leaves `target` in front, within `left` degrees of it, radians (positive to the left, as the root's yaw), and `target` in the frame turned by it, into `faced`. */
   const faceOf = (target: ArrayLike<number>, within = FACED, left = FACED): number => {
@@ -85,7 +91,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
   let active = false
   /** The fist of the punch as its clip has it, and with the body down. */
   let thrown: pure.StrikeFist | null = null
-  let down: { readonly hand: 'L' | 'R'; readonly guard: Float64Array; readonly knuckle: Float64Array; readonly shoulder: Float64Array } | null = null
+  let down: { readonly hand: 'L' | 'R'; readonly guard: Float64Array; readonly knuckle: Float64Array; readonly shoulder: Float64Array; readonly other?: Float64Array } | null = null
   let turnFrom = 0, turnTo = 0, turnNow = 0, turnT = 1, turnSeconds = TURN_BACK, turnBackIn = 0
   /** The yaw (world) the turn goes to while the punch is on its way; null with none to make. */
   let facing: number | null = null
@@ -107,7 +113,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     shortOf(fist, contactPose, target, floor = false) {
       trial ??= pure.createStrikeStoop(skeleton)
       faceOf(target)
-      const plan = trial.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: 1, recoverIn: 1 })
+      const plan = trial.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: 1, recoverIn: 1, bent: bentOf(fist) })
       trial.release()
       trial.step(10)
       return (plan.fits || floor) && plan.nearBy <= TOO_NEAR ? plan.shortBy : Infinity
@@ -115,10 +121,10 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     begin(fist, contactPose, target, contactIn, recoverIn, yaw) {
       thrown = fist
       ahead = null
-      down = { hand: fist.hand, guard: new Float64Array(3), knuckle: new Float64Array(3), shoulder: new Float64Array(3) }
+      down = { hand: fist.hand, guard: new Float64Array(3), knuckle: new Float64Array(3), shoulder: new Float64Array(3), ...(fist.other ? { other: new Float64Array(3) } : {}) }
       const seconds = stoopedContactOf(skeleton, fist, target[1]!, contactIn)
       const angle = faceOf(target)
-      const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: seconds, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up) })
+      const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: seconds, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up), bent: bentOf(fist) })
       active = depth > 0
       rate = contactIn / seconds
       turnToward(angle, seconds * TURN_SHARE)
@@ -179,6 +185,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       made.carry(thrown.guard, down.guard)
       down.knuckle.set(made.contact)
       down.shoulder.set(made.root)
+      // the other hand of a blow of both, beside the first as its clip has the two
+      if (down.other && thrown.other) for (let c = 0; c < 3; c++) down.other[c] = made.contact[c]! + thrown.other[c]! - thrown.knuckle[c]!
       return down
     },
     get turned() {

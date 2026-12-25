@@ -21,9 +21,9 @@ export function installMeasures({ target }) {
     if (/^(head|neck)/.test(joint)) return 'cabeca'
     return /^(pelvis|lumbar|thoracic)/.test(joint) ? 'tronco' : 'perna'
   }
-  /** @typedef {{ mesh: any, joint: string, part: string, side: string, tris: Float32Array, points: Float32Array, box: any, radius: number, centre: any, limb: boolean, version: number }} Piece */
-  /** The skins of the body under `root` that are drawn. @param {any} root @returns {Piece[]} */
-  const piecesOf = (root) => {
+  /** @typedef {{ mesh: any, joint: string, part: string, side: string, tris: Float32Array, points: Float32Array, box: any, radius: number, centre: any, limb: boolean, leg: boolean, version: number }} Piece */
+  /** The skins of the body under `root` that are drawn; `legs`: its legs strike too (their points are read). @param {any} root @param {boolean} [legs] @returns {Piece[]} */
+  const piecesOf = (root, legs = false) => {
     /** @type {Piece[]} */
     const pieces = []
     root.traverse((/** @type {any} */ mesh) => {
@@ -52,7 +52,8 @@ export function installMeasures({ target }) {
       }
       /** @type {number[]} */
       const points = []
-      if (limb) {
+      const leg = legs && part === 'perna'
+      if (limb || leg) {
         const seen = new Set()
         /** @param {number} x @param {number} y @param {number} z */
         const add = (x, y, z) => {
@@ -70,7 +71,7 @@ export function installMeasures({ target }) {
           }
         }
       }
-      pieces.push({ mesh, joint, part, side: /[LR]$/.exec(joint)?.[0] ?? '', tris, points: Float32Array.from(points), box: geometry.boundingBox.clone(), radius: geometry.boundingSphere.radius, centre: geometry.boundingSphere.center.clone(), limb, version: position.version })
+      pieces.push({ mesh, joint, part, side: /[LR]$/.exec(joint)?.[0] ?? '', tris, points: Float32Array.from(points), box: geometry.boundingBox.clone(), radius: geometry.boundingSphere.radius, centre: geometry.boundingSphere.center.clone(), limb, leg, version: position.version })
     })
     return pieces
   }
@@ -156,7 +157,7 @@ export function installMeasures({ target }) {
     return deepest
   }
   const mm = (/** @type {number} */ metres) => Math.round(metres * 1000)
-  const mine = piecesOf(play.avatar.root)
+  const mine = piecesOf(play.avatar.root, true)
   /** @type {Piece[]} */
   let theirs = []
   /** @type {any} */
@@ -173,13 +174,13 @@ export function installMeasures({ target }) {
     node.matrixWorld.decompose(vector, quaternion, other)
     return { p: vector.toArray(), q: quaternion.toArray() }
   }
-  /** The knuckles of a hand against the skin of the other body: how far (0 inside) and which piece. @param {string} side */
-  const fistOnSkin = (side) => {
+  /** What strikes against the skin of the other body: how far (0 inside) and which piece. @param {(piece: Piece) => boolean} strikes */
+  const limbOnSkin = (strikes) => {
     let best = Infinity
     let joint = ''
     let height = 0
     for (const a of mine) {
-      if (a.part !== 'mao' || a.side !== side || /^wrist/.test(a.joint)) continue
+      if (!strikes(a)) continue
       for (const b of theirs) {
         vector.copy(a.centre).applyMatrix4(a.mesh.matrixWorld)
         other.copy(b.centre).applyMatrix4(b.mesh.matrixWorld)
@@ -198,6 +199,17 @@ export function installMeasures({ target }) {
       }
     }
     return { mm: mm(best), joint, altura: Math.round(height * 100) / 100 }
+  }
+  /** The hand of a side past the wrist, and the leg of a side from the knee down. @param {string} side */
+  const fistOnSkin = (side) => limbOnSkin((a) => a.part === 'mao' && a.side === side && !/^wrist/.test(a.joint))
+  const footOnSkin = (/** @type {string} */ side) => limbOnSkin((a) => a.leg && a.side === side && !/^hip/.test(a.joint))
+  /** Both palms: the farther one. */
+  const palmsOnSkin = () => [fistOnSkin('L'), fistOnSkin('R')].reduce((a, b) => (a.mm > b.mm ? a : b))
+  /** What the blow in flight is thrown at: a punch, a kick or the shove. */
+  const lockOf = () => {
+    const { fight } = play
+    if (/^kick_/.test(fight.strike ?? '')) return fight.kick
+    return fight.strike === 'shove_two_hands' ? fight.shove && { body: fight.shove.body, region: fight.shove.place } : fight.punch
   }
   /** What the line meets first on the other body. @param {number[]} from @param {number[]} along */
   const meets = (from, along) => hitBy(from, along).joint
@@ -305,14 +317,14 @@ export function installMeasures({ target }) {
     }
     let worst = 0
     for (const a of mine) {
-      if (!a.limb || a.points.length === 0) continue
+      if (!(a.limb || a.leg) || a.points.length === 0) continue
       for (const b of theirs) {
         const depth = depthOf(a, b)
         worst = Math.max(worst, depth)
         keep(record.alvo, a.part, depth, b.joint)
       }
       // its own body: the hands, the forearms and the elbows in the head, the trunk and the other arm (an upper arm always sits in its own shoulder)
-      if (a.part === 'braco' || a.part === 'ombro') continue
+      if (a.leg || a.part === 'braco' || a.part === 'ombro') continue
       for (const b of mine) if (b.part === 'cabeca' || b.part === 'tronco' || (b.limb && b.side !== a.side && b.part !== 'ombro')) keep(record.proprio, a.part, depthOf(a, b), b.joint)
     }
     const fight = play.fight
@@ -322,18 +334,20 @@ export function installMeasures({ target }) {
       const sides = { jab: 'L', hook: 'L', punch_right: 'R', uppercut: 'R' }
       // the blow that reached is the one of the frame before: the next one of a chain starts in the frame of the contact
       const golpe = record.golpe ?? fight.strike
-      const punch = record.luta ?? fight.punch
+      const punch = record.luta ?? lockOf()
       const side = /** @type {Record<string, string>} */ (sides)[golpe] ?? null
+      const kicked = /^kick_[a-z]+_([LR])/.exec(golpe ?? '')?.[1]
+      const pele = side ? fistOnSkin(side) : kicked ? footOnSkin(kicked) : golpe === 'shove_two_hands' ? palmsOnSkin() : null
       const pose = play.npcOf(who)
-      record.touches.push({ quadro: frame, golpe, corpo: punch?.body ?? null, regiao: punch?.region ?? null, pegou: hitsNow() > record.hits, bloqueou: fight.blocked > record.blocked, pele: side ? fistOnSkin(side) : null, estado: pose?.state ?? null })
+      record.touches.push({ quadro: frame, golpe, corpo: punch?.body ?? null, regiao: punch?.region ?? null, pegou: hitsNow() > record.hits, bloqueou: fight.blocked > record.blocked, pele, estado: pose?.state ?? null })
       record.hits = hitsNow()
       record.blocked = fight.blocked
       record.golpe = fight.strike
-      record.luta = fight.punch
+      record.luta = lockOf()
       return true
     }
     record.golpe = fight.strike
-    record.luta = fight.punch
+    record.luta = lockOf()
     return false
   }
 
@@ -465,7 +479,7 @@ export function installMeasures({ target }) {
       while (kept > 0 && record.sounds.slice(-kept).join() !== after.slice(0, kept).join()) kept--
       return {
         contatos: touches,
-        profundidade: { alvo: record.alvo, proprio: record.proprio, repouso: record.repouso },
+        profundidade: { alvo: record.alvo, proprio: record.proprio, repouso: record.repouso, alvoPorQuadro: record.frames.map((/** @type {any} */ f) => f.mm) },
         sons: after.slice(kept),
         abaixou: { quadrilCm: Math.round((record.before.quadril - record.low.quadril) * 1000) / 10, cabecaCm: Math.round((record.before.cabeca - record.low.cabeca) * 1000) / 10 },
         quadros: frames.length,

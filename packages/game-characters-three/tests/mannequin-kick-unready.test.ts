@@ -16,13 +16,21 @@ const MISSING = {
 
 it.each(Object.keys(MISSING) as (keyof typeof MISSING)[])('K at a body getting up lands without the foot of %s', async (what) => {
   const bench = await openPunchBench()
-  const { play, frames, avatar } = bench
-  const { phase, fell, beside, reset } = fellerOf(bench, ID)
+  const { play, room, frames, avatar } = bench
+  const { node, phase, fell, beside, reset } = fellerOf(bench, ID)
   await fell()
   frames(900, () => phase() === 'rise')
   expect(phase()).toBe('rise')
-  frames(40)
+  // (the kicks down at the floor are for one still flat; looked down at, it takes the kick of a body lying, at the region under the aim)
+  const flat = what === 'the low kick and the stomp'
+  frames(flat ? 40 : 200, () => !flat && node('head').y > 0.55)
   beside(0.65)
+  if (flat) {
+    const [x, , z] = room.playerPosition
+    const at = node('thoracic')
+    room.look([x, 1.6, z], [at.x, 1.7, at.z])
+    frames(1)
+  }
   reset()
   const { fight } = avatar()
   const footOf = fight.footOf.bind(fight)

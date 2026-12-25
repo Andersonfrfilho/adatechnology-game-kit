@@ -101,11 +101,15 @@ export type PunchThrow<B extends Standing> = {
   /** The side of a body turned to `yaw` that faces the fist (+1 its left), and whether its head is within the fist's height. */
   readonly sideOf: (yaw: number) => number
   readonly headInReach: (body: B) => boolean
+  /** The regions a blow that is no punch takes (the shove), in place of `pure.punchRegionsOf`; it goes down for nobody standing. */
+  readonly regions?: readonly pure.AimRegion[] | undefined
 }
 
 export type PunchAim<B extends Standing> = {
   /** What the aim is on now; null with nobody in reach. */
   mark(line: MarkLine<B>): AimMark<B> | null
+  /** The mark made at the press, on its region as the body is now: the side of it that shows to `from` (world). */
+  markOn(mark: AimMark<B>, from: ArrayLike<number>): AimMark<B>
   /** The region a punch thrown now goes to on the body marked: the one marked, and only when this punch does not take it (`pure.PUNCH_PLACES`) or its arm does not get there, the nearest it does; null for a blow that is not a punch. */
   lock(thrown: PunchThrow<B>): PunchLock<B> | null
   /**
@@ -239,23 +243,28 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
       if (standing && lying && (pure.isRaised(lying.body) || (!standing.direct && pure.punchAnswerOf(standing.region) === 'leg')) && flat(lying) < flat(standing)) return lying
       return standing && (standing.direct || !lying?.direct) ? standing : lying
     },
+    markOn(mark, from) {
+      const { point } = pick([aimBodyOf(mark.body)], { eye: from, look: LOOK, origin: from, yaw: 0, opening: EVERY_SIDE, max: Infinity, regions: [mark.region] })!
+      return { ...mark, point }
+    },
     lock(thrown) {
       const { strike, mark, eye, look, shoulder, yaw, extra } = thrown
       const { body } = mark
       const arm = thrown.arm - REACH_SPARE
-      if (isDown(body) && pure.punchRegionsOf(strike, 1)) {
+      const regionsOf = (side: number): readonly pure.AimRegion[] | null => thrown.regions ?? pure.punchRegionsOf(strike, side)
+      if (isDown(body) && regionsOf(1)) {
         const aimed = aimBodyOf(body)
         const { region } = mark
         // the one marked first: this fist may come at it from its other side
         const lying = [region, ...lyingAim(aimed, { eye, look, from: shoulder, reach: thrown.arm + extra + STOOP_REACH }).regions.filter((other) => other !== region)]
         return { body, region, answer: pure.punchAnswerOf(region), zone: punchZoneOf(region), inReach: false, stoopFor: region, marked: region, direct: mark.direct, lying, aimed, front: yaw }
       }
-      const either = pure.punchRegionsOf(strike, 1)
+      const either = regionsOf(1)
       if (!either) return null
-      const both = [...new Set([...either, ...pure.punchRegionsOf(strike, -1)!])]
+      const both = [...new Set([...either, ...regionsOf(-1)!])]
       const aimed = aimBodyOf(body)
       const allowed = (regions: readonly pure.AimRegion[]): readonly pure.AimRegion[] => (thrown.headInReach(body) ? regions : regions.filter((region) => pure.punchAnswerOf(region) !== 'head'))
-      const natural = allowed(pure.punchRegionsOf(strike, thrown.sideOf(body.place.yaw))!)
+      const natural = allowed(regionsOf(thrown.sideOf(body.place.yaw))!)
       const marked = (regions: readonly pure.AimRegion[]): readonly pure.AimRegion[] => regions.filter((region) => region === mark.region)
       // the region marked; else the regions of the punch on the side it comes from; the far side only when the arm gets to nothing else. The body is in front: any part of it is, up to where the contact is still taken
       let region: pure.AimRegion | null = null
@@ -272,7 +281,7 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
         }
       }
       if (!region) return null
-      return { body, region, answer: pure.punchAnswerOf(region), zone: punchZoneOf(region), inReach, stoopFor: pure.PUNCH_STOOP_REGIONS.includes(mark.region) ? mark.region : null, marked: mark.region, direct: mark.direct, lying: null, aimed, front: yaw }
+      return { body, region, answer: pure.punchAnswerOf(region), zone: punchZoneOf(region), inReach, stoopFor: !thrown.regions && pure.PUNCH_STOOP_REGIONS.includes(mark.region) ? mark.region : null, marked: mark.region, direct: mark.direct, lying: null, aimed, front: yaw }
     },
     follow(lock, shoulder, skin, out, hand, posed) {
       const { point, normal } = contactOf(lock, shoulder, posed)

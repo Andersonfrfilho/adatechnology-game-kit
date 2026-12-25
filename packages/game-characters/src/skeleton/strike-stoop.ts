@@ -134,6 +134,8 @@ export type StoopRequest = {
   /** Seconds to the contact, and from the contact to the end of the blow. */
   readonly contactIn: number
   readonly recoverIn: number
+  /** How much shorter than the limb held straight it is as the blow has it with its elbow or its knee straight, metres (a palm bent back on its wrist); 0 when left out. */
+  readonly bent?: number
 }
 
 export type StoopPlan = {
@@ -887,9 +889,9 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
         target[k] = request.target[k]!
       }
       const lengthTo = (x: number, y: number, z: number): number => Math.hypot(x - reference[limb * 3]!, y - reference[limb * 3 + 1]!, z - reference[limb * 3 + 2]!)
-      reach = lengthTo(request.point.at[0], request.point.at[1], request.point.at[2])
+      reach = lengthTo(request.point.at[0], request.point.at[1], request.point.at[2]) - (request.bent ?? 0)
       const fist = joint(`middleMCP${skeleton.defs[limb]!.side!}`) * 3
-      beyond = skeleton.defs[limb]!.base === 'shoulder' ? Math.max(0, reach - lengthTo(reference[fist]!, reference[fist + 1]!, reference[fist + 2]!)) : 0
+      beyond = skeleton.defs[limb]!.base === 'shoulder' ? Math.max(0, reach + (request.bent ?? 0) - lengthTo(reference[fist]!, reference[fist + 1]!, reference[fist + 2]!)) : 0
       contactPose.set(request.contactPose)
       plan()
       // from standing there is nothing to carry over: the side and the look start at the target

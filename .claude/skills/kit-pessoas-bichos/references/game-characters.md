@@ -60,7 +60,8 @@ kit.penetrateLine(shot, [{ character: a, part: 'torso', distance: 3 }, ...])  //
 ## Passo do golpe (`skeleton.strikeStepOf`, `createStrikeStep`, `createStepFeet`)
 
 Golpe em alguém além do alcance do membro: quanto o corpo precisa andar (o alcance é parâmetro: braço, perna, braço + lâmina), o caminho repartido até o contato e os pés que ficam no chão enquanto o
-corpo anda. Quem chama move o corpo pelas regras dele (paredes, outros corpos). Na sala: `mannequin-stride.ts` de `game-characters-three`.
+corpo anda. Quem chama move o corpo pelas regras dele (paredes, outros corpos). Golpe do corpo inteiro (chute, rasteira) também tem distância mínima: `strikeRoomStepOf(distância, { least, most })` é negativo quando
+é preciso recuar, e `kickRoomOf(esqueleto, tipo, poseDoContato)` diz o mínimo de cada chute. Na sala: `mannequin-stride.ts` de `game-characters-three`.
 
 ## Folga da cabeça numa dobra (`skeleton.createHeadRoom`)
 
@@ -77,6 +78,14 @@ Recua o quadril, com os pés no lugar, só o que falta de espaço entre a cabeç
 - Vocabulário: `AIM_REGIONS` (os `SegmentId`, com o tronco dividido em `chest`, `ribsL`, `ribsR`, `stomach`); `AIM_REGION_SEGMENT` e `AIM_REGION_BODY` levam ao dano e às 6 regiões da multidão;
   `SEGMENT_OF_JOINT` leva qualquer junta do esqueleto (dedos também) ao seu `SegmentId`. Não criar outra lista.
 - Ver na sala: `sala-personagens.html?area=mannequin_area&mira=1` (rótulo sob a mira e ponto no contato); prints em `examples/characters-test-area/mira.mjs`.
+
+## Chutes, rasteira e empurrão por região (`skeleton.createPlantedKick`, `skeleton.createPalmPush`)
+- `KICK_REGIONS[tipo]`: regiões que cada chute alcança (frontal, lateral e circular: tronco e pernas; rasteira: canelas). Mira fora delas vai para a mais próxima.
+- `createPlantedKick(esqueleto, perna, tipo)`: leva o corpo inteiro ao ponto com o pé de apoio parado. `begin(poseDoContato)`, `attempt(jeito, ponto, normal, pele, quadro)` (alguns ms: um por quadro, `attempts`
+  jeitos; devolve quanto falta, quanto entra, o desequilíbrio e a dobra do joelho), `keep()`, `lay(pose, stand, ponto, normal, pele, quadro, peso, segue?)` a cada quadro. Região fora do alcance: quem chama tenta a próxima.
+- `createPalmPush(esqueleto)`: as duas palmas nos ombros, no peito ou na barriga (`pushPlaceOf(região)`), pela frente ou pelas costas.
+- `createBodySkin()`: distância até a pele de um corpo posado; `read(corpo)` antes de `distance(x, y, z)` e de novo quando ele se mexe.
+- Na sala: `mannequin-kick-aim.ts` e `mannequin-shove-aim.ts` (trava no aperto, segue o corpo até o contato, conta acerto só com a pele a 3 cm). `play.fight.kick` e `play.fight.shove` mostram região e distância.
 
 ## Andar, condição, corpos no chão e aparência (T4.1f)
 - **Passada** (`gait/`): `walkCadence`/`walkGait` (a passada que casa com o chão; `strideFor` com `strideFromSpeed` padrão `true`), `animateProfile` (o `animate0` do Bestiário como números: devolve só as juntas que o andar escreve), `CASCADE` + `stepCascade` + `lerpPose`, `MOVES` + `blendMoves` + `humanPose` (a mistura contínua do Elenco), `crawlPose`/`deadPose`, e as 8 poses do corpo instanciado (`INSTANCE_POSES`, `encodePoseHeight`).

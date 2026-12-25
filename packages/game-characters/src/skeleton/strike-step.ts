@@ -34,6 +34,13 @@ export const strikeStepOf = (from: ArrayLike<number>, reach: number, target: Arr
   return Math.max(0, Math.hypot(target[0]! - from[0]!, target[2]! - from[2]!) - Math.sqrt(Math.max(0, reach * reach - up * up)))
 }
 
+/**
+ * How far a body goes for a blow of the whole body to have its room, metres along the way to who it is thrown at: `distance` is place to place, `least` what the blow needs for its trunk to stay out of the other's,
+ * `most` where it still lands from. Positive: a step in; negative: a step back; 0 between the two.
+ */
+export const strikeRoomStepOf = (distance: number, { least, most }: StrikeRoom): number => (distance > most ? distance - most : Math.min(0, distance - least))
+export type StrikeRoom = { readonly least: number; readonly most: number }
+
 export type StrikeStep = {
   /** A blow begins: it may step up to `max` metres. */
   begin(max?: number): void
@@ -117,9 +124,10 @@ const DROP_SPEED = 1
 export type StepFeet = {
   /**
    * The body starts to move from `frame`, its feet where `posed` drew them last; `toward` is the way it goes over the floor (world): the foot in front along it steps first, or the one asked for
-   * (`foot`: the standing foot of a kick; null: none before the contact, both stay where they are). While the feet are still at work from the last blow they go on from where they are.
+   * (`foot`: the standing foot of a kick; null: none before the contact, both stay where they are). While the feet are still at work from the last blow they go on from where they are. `within`: the first foot is down after this
+   * many seconds at the most, for a kick whose other leg leaves the floor at once.
    */
-  begin(posed: { readonly position: Float64Array }, frame: StepFrame, toward: readonly [number, number], foot?: Side | null): void
+  begin(posed: { readonly position: Float64Array }, frame: StepFrame, toward: readonly [number, number], foot?: Side | null, within?: number): void
   /**
    * Lays the feet and the pelvis on `pose` (the body stood by `stand` at `frame`): `ahead` is where the body will be when the blow lands (where the feet step to), `contactIn` the seconds to that,
    * negative after it.
@@ -154,6 +162,8 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
   let second = -1
   /** The foot a kick stands on, from its step to the contact: what its clip lifts of it (a heel, a toe) is no kick; -1: none. */
   let standing = -1
+  /** The seconds the first foot has for its step, when it has less than the contact gives it. */
+  let quick = Infinity
   /** How much of the layer shows, and how fast it goes (a second; 0: it stays). */
   let weight = 1
   let leaving = 0
@@ -172,7 +182,7 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
     return plantLegs(pose, base, now, flat, flat)
   }
   return {
-    begin(posed, frame, toward, asked) {
+    begin(posed, frame, toward, asked, within = Infinity) {
       const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw)
       const ahead = [0, 0]
       feet.forEach((foot, k) => {
@@ -185,6 +195,7 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
         }
         ahead[k] = foot.x * toward[0] + foot.z * toward[1]
       })
+      quick = within
       first = asked === null ? -1 : asked ? (asked === 'L' ? 0 : 1) : ahead[0]! >= ahead[1]! ? 0 : 1
       second = -1
       standing = asked ? first : -1
@@ -244,7 +255,7 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
           foot.fromX = foot.x
           foot.fromZ = foot.z
           foot.t = 0
-          foot.seconds = contactIn > 0 ? Math.max(STEP_LEAST, contactIn * STRIKE_STEP.landed * (next === first ? 0.5 : 1)) : STEP_SECONDS
+          foot.seconds = contactIn > 0 ? Math.min(next === first ? quick : Infinity, Math.max(STEP_LEAST, contactIn * STRIKE_STEP.landed * (next === first ? 0.5 : 1))) : STEP_SECONDS
         } else if (contactIn <= 0 && leaving === 0) leaving = 1 / FADE
         if (first >= 0) second = 1 - first
         else if (next === second) second = -1

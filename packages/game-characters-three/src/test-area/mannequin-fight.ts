@@ -188,7 +188,7 @@ export type Fight = {
   reachOf(id: string): number
   /** The hand strike `id` is thrown with and its knuckles at the contact (`strikeFistOf`), or null for a kick or before its clip is compiled. */
   fistOf(id: string): FistOf | null
-  /** The whole pose of strike `id` at its contact, or null for a kick or before its clip is compiled. */
+  /** The whole pose of strike or kick `id` at its contact, or null before its clip is compiled. */
   contactPoseOf(id: string): Float64Array | null
   /** The leg kick clip `id` is thrown with and its striking point at the contact (`kickFootOf`), or null for a strike or before its clip is compiled. */
   footOf(id: string): FootOf | null

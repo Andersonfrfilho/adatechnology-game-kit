@@ -1,7 +1,7 @@
 import { createArmIk } from './arm-ik'
 import type { ArmIk } from './arm-ik'
 import type { Side } from './joints'
-import { createPosedSkeleton, poseSkeleton } from './skeleton'
+import { createPose, createPosedSkeleton, poseSkeleton } from './skeleton'
 import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /**
@@ -79,9 +79,9 @@ export type StrikeArm = {
   /**
    * Takes the arm of `pose` (the clip's, the body stood by `stand`) toward `aim` (the body's own frame as it stands: its root's place and turn taken off), `weight` of the way from the clip's
    * knuckles at the contact (`contactKnuckle`, the same frame) to it. Answers how far the knuckles stopped from where they were asked to go (metres): 0 within reach and range. `short`
-   * throws it short (`StrikeShort`).
+   * throws it short (`StrikeShort`). `nearest` keeps the pass that took the knuckles nearest: for a palm bent back on its wrist (the shove), where a pass may end farther off than the one before; a fist keeps the last.
    */
-  aim(pose: Float64Array, stand: boolean | 'airborne', aim: ArrayLike<number>, weight: number, contactKnuckle: ArrayLike<number>, short?: StrikeShort): number
+  aim(pose: Float64Array, stand: boolean | 'airborne', aim: ArrayLike<number>, weight: number, contactKnuckle: ArrayLike<number>, short?: StrikeShort, nearest?: boolean): number
   /**
    * Keeps the wrist and the knuckles of `pose`'s arm at least `STRIKE_AHEAD` ahead of the plane of the shoulders (the arm solved again for a wrist pushed forward). For a blow the clip alone throws, which
    * `aim` does not take; `aim` does it itself. Answers whether the arm was moved.
@@ -105,6 +105,8 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
   const r = skeleton.reference
   const reach = 0.99 * Math.hypot(r[knuckle]! - r[shoulder]!, r[knuckle + 1]! - r[shoulder + 1]!, r[knuckle + 2]! - r[shoulder + 2]!)
   const wanted = new Float64Array(3)
+  /** The pose of the pass that took the knuckles nearest (`nearest`). */
+  const best = createPose(skeleton)
   const wristAt = new Float64Array(3)
   const wristTurn = new Float64Array(4)
   const at = new Float64Array(3)
@@ -176,7 +178,7 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
     reset: () => ik.reset(),
     lock,
     turn: (pose, degrees) => (degrees === 0 ? 0 : twistTrunk(pose, degrees)),
-    aim(pose, stand, wide, weight, contactKnuckle, short) {
+    aim(pose, stand, wide, weight, contactKnuckle, short, nearest = false) {
       // an aim past the cone is not followed by the arm alone (it would cross the body's own trunk): the trunk turns toward it, a little, as far as the blow's weight, and the arm goes where the chest now
       // points (the cone taken round the chest's turn); what is still past it goes straight ahead of the chest
       // the cone is the chest's real front (the clip's own twist, the guard may have turned it already) and the whole turn the joints can give, not the weighted one: the cone does not move with the
@@ -271,15 +273,22 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
       wristTurn[2] = qw * cz + qx * cy - qy * cx + qz * cw
       wristTurn[3] = qw * cw - qx * cx - qy * cy - qz * cz
       // the wrist's turn binds before its place (its ranges): where the hand then ends the knuckles miss by its turn's error, so the wrist is moved by the miss and solved again
+      let bestMiss = Infinity
       for (let pass = 0; pass < AIM_PASSES; pass++) {
         ik.solve(pose, wristAt, wristTurn)
         poseSkeleton(skeleton, pose, posed, stand)
         const ex = kx - posed.position[knuckle]!, ey = ky - posed.position[knuckle + 1]!, ez = kz - posed.position[knuckle + 2]!
-        if (Math.hypot(ex, ey, ez) < AIM_TOLERANCE) break
+        const miss = Math.hypot(ex, ey, ez)
+        if (nearest && miss < bestMiss) {
+          bestMiss = miss
+          best.set(pose)
+        }
+        if (miss < AIM_TOLERANCE) break
         wristAt[0] = wristAt[0]! + ex
         wristAt[1] = wristAt[1]! + ey
         wristAt[2] = wristAt[2]! + ez
       }
+      if (nearest) pose.set(best)
       // never back behind the plane of the chest
       lock(pose, stand)
       at[0] = posed.position[knuckle]!
