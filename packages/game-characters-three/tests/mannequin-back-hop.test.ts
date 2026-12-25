@@ -370,6 +370,33 @@ describe('the hop back out of a clinch', { timeout: 170_000 }, () => {
     }
   })
 
+  it('a clean punch taken in the air leaves the feet on the floor once they land: they do not hover, nor snap down as the hop ends', async () => {
+    const opened = await hopTo(1)
+    expect(opened.play.cast(ID, 'untrained')).toBe(true)
+    const floor = opened.shownJoints()[1]!.y
+    // low, under the guard, as in the knockout above
+    const body = opened.bodyOf()
+    opened.room.look([body.x + Math.sin(body.yaw) * 0.35, 1.6, body.z + Math.cos(body.yaw) * 0.35], [body.x, 1.05, body.z])
+    expect(opened.play.act('jab')).toBe(true)
+    let hover = 0, struck = false, landed = false
+    for (let i = 0; i < 90; i++) {
+      opened.frames(1)
+      const [, left, right] = opened.shownJoints()
+      const up = Math.min(left!.y, right!.y) - floor
+      if (!struck && opened.play.fight.landed === 1) {
+        struck = true
+        expect(up).toBeGreaterThan(0.01)
+      }
+      if (struck && opened.hopping() && up < 0.001) landed = true
+      if (landed) hover = Math.max(hover, Math.abs(up))
+    }
+    console.log(`back hop: a clean punch in the air: landed ${landed}, the feet at most ${cm(hover)} cm off the floor after it`)
+    expect(struck).toBe(true)
+    expect(landed).toBe(true)
+    expect(hover).toBeLessThan(0.004)
+    expect(opened.hopping()).toBe(false)
+  })
+
   it('a bout begun in the middle of a hop takes the body down from where it is', async () => {
     const opened = await hopTo(28)
     expect(opened.play.toggleBout()).toBe(true)

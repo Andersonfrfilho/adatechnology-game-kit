@@ -535,7 +535,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     corner.who.settle?.(shown, dt)
     corner.hop.blend(shown)
     corner.hop.keep(shown)
-    pure.poseSkeleton(skeleton, shown, corner.posed, !corner.hop.active)
+    pure.poseSkeleton(skeleton, shown, corner.posed)
     corner.hop.settle(corner.posed)
     const mannequin = corner.who.mannequin
     mannequin.root.position.set(place.x, 0, place.z)

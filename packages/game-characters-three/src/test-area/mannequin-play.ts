@@ -1117,7 +1117,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (other.npc) giveHeadRoom(other, other.npc, dt, layered)
     other.npc?.hop.blend(other.shown)
     other.npc?.hop.keep(other.shown)
-    pure.poseSkeleton(other.skeleton, other.shown, other.posed, !other.npc?.hop.active)
+    pure.poseSkeleton(other.skeleton, other.shown, other.posed)
     other.npc?.hop.settle(other.posed)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw

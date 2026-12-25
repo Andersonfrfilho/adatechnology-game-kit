@@ -81,8 +81,8 @@ it fights. `MannequinPlay.toggleBout`, `bout`, `fightVitals(id)`, `playerDown`, 
 
 A fighting body with the player right against it (within `skeleton.CLOSE_QUARTERS.near`), its guard up, hops back to its range and goes on (`mannequin-back-hop.ts`, over `skeleton.closeActionOf`
 and `skeleton.createBackHop`; `npcOf(id).hopping`), and so do the two of a bout against each other. It hops only with floor free behind: walls, the player, the other bodies and a body lying, where it
-is drawn. Without it a crowded body steps back as before. A fall, a knockout or a shove in the middle of a hop comes down from the height the body is at, by gravity, with a little of the way back it
-still had. There is no grab yet. `tests/mannequin-back-hop.test.ts` checks it.
+is drawn. Without it a crowded body steps back as before. A fall, a knockout, a shove, a bout or a staged action in the middle of a hop takes the body from the height it is at, by gravity, with a
+little of the way back it still had, and its bent legs straighten no faster than the hop's own do. A blow taken in the air leaves the feet on the floor once they land. There is no grab yet. `tests/mannequin-back-hop.test.ts` checks it.
 
 ## Anatomical mannequin
 
