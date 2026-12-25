@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 /** The player walking and running into a body, at a page's slow frames too: its place is never carried nearer than the separation, nor is the body pushed along. */
 import { expect, it } from 'vitest'
 import { openPunchBench } from './helpers/punch-bench'
@@ -43,16 +44,20 @@ it.each([
 }, 400000)
 
 it.each(['elder_m', 'average_f'])('%s falls and gets up without being walked through: the player held on W keeps off where it is drawn', async (id) => {
-  const { dom, play, room, bodyOf, standAt, placeOf, rested, posedOf, avatar } = await openPunchBench({ perTest: true })
+  const { dom, play, room, bodyOf, standAt, placeOf, rested, avatar } = await openPunchBench({ perTest: true })
   const said: string[] = []
-  /** The pelvis as drawn, over the floor. */
+  // the pelvis joint of this body's mannequin, the one in the scene where the body stands before anything happens to it
+  const at = new THREE.Vector3()
+  const pelvises: THREE.Object3D[] = []
+  room.scene.traverse((object) => {
+    if (object.name === 'pelvis') pelvises.push(object)
+  })
+  const offOf = (object: THREE.Object3D): number => Math.hypot(object.getWorldPosition(at).x - bodyOf(id).x, at.z - bodyOf(id).z)
+  const node = pelvises.reduce((best, object) => (offOf(object) < offOf(best) ? object : best))
+  /** The pelvis as drawn, over the floor: the shown pose alone leaves out how the ground clip is placed on the floor, up to 9 cm as a body gets up. */
   const drawn = (): readonly [number, number] => {
-    const { skeleton } = play.npcOf(id)!
-    const pelvis = skeleton.index.get('pelvis')! * 3
-    const body = bodyOf(id)
-    const x = posedOf(id).position[pelvis]! - skeleton.reference[pelvis]!
-    const z = posedOf(id).position[pelvis + 2]! - skeleton.reference[pelvis + 2]!
-    return [body.x + x * Math.cos(body.yaw) + z * Math.sin(body.yaw), body.z - x * Math.sin(body.yaw) + z * Math.cos(body.yaw)]
+    node.getWorldPosition(at)
+    return [at.x, at.z]
   }
   expect(play.cast(id, 'untrained')).toBe(true)
   rested(id)
