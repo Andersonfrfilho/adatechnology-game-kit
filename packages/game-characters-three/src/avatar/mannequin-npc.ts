@@ -302,8 +302,8 @@ export type StepClip = { readonly plan: pure.Stepping; readonly compiled: pure.C
  * One asked for later and already being solved gives way to a wanted one and starts over afterwards: a pivot nobody needs yet never holds the one a blow asks for.
  */
 export type StepClips = {
-  /** Asks for the clip `id`: of its plan by name (`planOf`), or of `plan` when one is given (a plan that is not a name: `id` is then only its key). */
-  want(id: StepPlanId, plan?: pure.Stepping): void
+  /** Asks for the clip `id`: of its plan by name (`planOf`), or of `plan` when one is given (a plan that is not a name: `id` is then only its key). `now`: before every other one waiting (the body steps with a blow it just took). */
+  want(id: StepPlanId, plan?: pure.Stepping, now?: boolean): void
   /** Asks for the clip `id` once nothing else is asked for (`work(true)`): a clip the body may need, not one it needs to start. */
   later(id: StepPlanId): void
   clip(id: StepPlanId): StepClip | null
@@ -321,11 +321,15 @@ export const createStepClips = (skeleton: pure.Skeleton): StepClips => {
   let job: { readonly id: StepPlanId; readonly plan: pure.Stepping; readonly solver: pure.SteppingSolver; readonly keys: pure.SequenceKey[]; next: number; later: boolean } | null = null
   const asked = (id: StepPlanId): boolean => done.has(id) || job?.id === id || queue.some((entry) => entry.id === id)
   return {
-    want(id, plan) {
+    want(id, plan, now = false) {
       if (job?.id === id) job.later = false
       const waiting = waits.findIndex((entry) => entry.id === id)
       if (waiting >= 0) queue.unshift(...waits.splice(waiting, 1))
       else if (!asked(id)) queue.push({ id, plan })
+      if (now) {
+        const queued = queue.findIndex((entry) => entry.id === id)
+        if (queued > 0) queue.unshift(...queue.splice(queued, 1))
+      }
     },
     later(id) {
       if (!asked(id) && !waits.some((entry) => entry.id === id)) waits.push({ id, plan: undefined })
