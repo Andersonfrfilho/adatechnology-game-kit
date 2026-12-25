@@ -69,6 +69,10 @@ corpo anda. Quem chama move o corpo pelas regras dele (paredes, outros corpos). 
   própria: com `stand` o corpo nunca sai do chão). Pode golpear a partir de `plan.times.ready`. Limite por altura e idade em `backHopLongestOf`; números em `BACK_HOP` (escolhidos, não medidos).
 - Ainda sem ligação na sala, e o agarrão não tem animação própria (`canGrab: false` até existir). `stepBackOf` continua sendo o passo curto de recuo.
 
+## Folga da cabeça numa dobra (`skeleton.createHeadRoom`)
+
+Recua o quadril, com os pés no lugar, só o que falta de espaço entre a cabeça do corpo atingido e o olho e a cabeça de quem bateu; `lay(pose, place, other, wanted, dt)` por quadro (com `other` nulo volta para casa devagar), `reset()` na queda. Números em `skeleton.HEAD_ROOM`.
+
 ## Região do corpo sob a mira (`skeleton.createRegionAim`)
 - Escolhe corpo, região e ponto de contato pela linha da mira, **por região** e nunca por ponto exato; `null` só sem ninguém ao alcance. Não conhece punho, chute nem arma. Um `RegionAim` por atacante
   (guarda a escolha para não piscar); o objeto devolvido é reaproveitado.

@@ -28,12 +28,17 @@ export const stoopedContactOf = (skeleton: pure.Skeleton, fist: Fist, height: nu
   Math.max(contactIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(height, fist.shoulder[1]!)).down)
 
 export type FistStoop = {
-  /** Whether the body gets the fist to `target` (the body's frame, turned to it) by going down: how far it stops from it, metres; Infinity when the legs do not go there or it is under the body itself. */
-  shortOf(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>): number
+  /**
+   * Whether the body gets the fist to `target` (the body's frame, turned to it) by going down: how far it stops from it, metres; Infinity when the legs do not go there or it is under the body itself. On a body
+   * lying (`floor`) the legs always end before the whole depth, and the trunk folds for the rest: only what the fist lacks counts.
+   */
+  shortOf(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, floor?: boolean): number
   /** A punch begins at `target` (the body's frame as the room has it turned), `contactIn` seconds of its clip from its contact and `recoverIn` from there to its end. */
   begin(fist: pure.StrikeFist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number, yaw: number): void
   /** A punch thrown standing begins at `target`: the body only turns to it, when it is well to a side. */
   face(target: ArrayLike<number>, contactIn: number, yaw: number): void
+  /** The radians `face` would turn the body by to `target`. */
+  turnTo(target: ArrayLike<number>): number
   /** The punch was cut short, or the next one stands: the body comes up from where it is. */
   release(): void
   /** The body fell or left the floor: nothing of the stoop is left. */
@@ -99,13 +104,13 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
   }
 
   return {
-    shortOf(fist, contactPose, target) {
+    shortOf(fist, contactPose, target, floor = false) {
       trial ??= pure.createStrikeStoop(skeleton)
       faceOf(target)
       const plan = trial.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: 1, recoverIn: 1 })
       trial.release()
       trial.step(10)
-      return plan.fits && plan.nearBy <= TOO_NEAR ? plan.shortBy : Infinity
+      return (plan.fits || floor) && plan.nearBy <= TOO_NEAR ? plan.shortBy : Infinity
     },
     begin(fist, contactPose, target, contactIn, recoverIn, yaw) {
       thrown = fist
@@ -128,6 +133,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       ahead = angle === 0 ? yaw + Math.atan2(target[0]!, target[2]!) : null
       turnBackIn = contactIn
     },
+    turnTo: (target) => faceOf(target, FACED_STANDING, 0),
     release,
     drop() {
       made.release()

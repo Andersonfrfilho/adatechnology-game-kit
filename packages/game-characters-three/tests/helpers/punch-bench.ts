@@ -8,16 +8,17 @@ import { expect } from 'vitest'
 import type { MannequinAvatar } from '../../src/test-area/mannequin-avatar'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../../src/testing'
 import { CHILD_PRESET } from './mannequin-row'
-import { suiteRoomPhysics } from '../support/room-physics'
+import { roomPhysics, suiteRoomPhysics } from '../support/room-physics'
 
 /** The bench of the player's punches: the play mode of the test room, a body to stand at, and a punch run to its contact. */
 
 export type Vec = readonly [number, number, number]
 
-export const openPunchBench = async () => {
+/** `perTest`: a bench opened inside a test, whose physics world is freed when that test ends (a file that opens one a case runs the engine out of memory else); left out, it lasts to the end of the file. */
+export const openPunchBench = async ({ perTest = false }: { readonly perTest?: boolean } = {}) => {
   const dom = document.createElement('canvas')
   const renderer = { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
-  const room = createTestRoom({ physics: suiteRoomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer, ui: false })
+  const room = createTestRoom({ physics: perTest ? roomPhysics() : suiteRoomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer, ui: false })
   let before: RoomAvatar | null = null
   const module = createMannequinTestModule({
     aimReadout: true,
@@ -62,6 +63,11 @@ export const openPunchBench = async () => {
     const { x: bx, z: bz, yaw } = bodyOf(id)
     return [bx + x * Math.cos(yaw) + z * Math.sin(yaw), y, bz - x * Math.sin(yaw) + z * Math.cos(yaw)]
   }
+  /** The pelvis of body `id` over the floor (x, z), off its mesh in the scene: a body down is placed on the floor after its pose (`placeGroundFrame`), so its pose alone (`posedOf`) has it up to 14 cm off. */
+  const pelvisDrawn = (id: string): readonly [number, number] => {
+    const { x, z } = room.scene.getObjectByName(`play-${id}`)!.getObjectByName('pelvis')!.getWorldPosition(new THREE.Vector3())
+    return [x, z]
+  }
   /** The middle of `region` on the side of the body its front shows, from the body's own measures (not from the aim's module). */
   const placeOf = (id: string, region: pure.AimRegion): Vec => {
     const { skeleton } = play.npcOf(id)!
@@ -97,13 +103,17 @@ export const openPunchBench = async () => {
     const way = body.yaw + (round * Math.PI) / 180
     room.look([body.x + Math.sin(way) * at, eye, body.z + Math.cos(way) * at], [...to])
   }
-  /** How far a point (world) is from the skin of body `id` posed as `posed`: the radius of the ball round it that touches its head or trunk or arms. */
-  const skinGap = (id: string, posed: pure.PosedSkeleton, p: Vec): number => {
-    const { skeleton } = play.npcOf(id)!
+  type Parts = Parameters<typeof pure.interaction.depthIn>[5]
+  const ALL_PARTS: Parts = { torso: true, head: true, arms: true }
+  /** How deep a ball of `radius` at `p` (world) is in the parts of body `id` posed as `posed`. */
+  const depthAt = (id: string, posed: pure.PosedSkeleton, p: Vec, parts: Parts, radius: number): number => {
     const { x, z, yaw } = bodyOf(id)
     const dx = p[0] - x, dz = p[2] - z
-    const shell = pure.interaction.bodyShellOf(skeleton)
-    const inside = (radius: number): boolean => pure.interaction.depthIn(shell, posed, dx * Math.cos(yaw) - dz * Math.sin(yaw), p[1], dx * Math.sin(yaw) + dz * Math.cos(yaw), { torso: true, head: true, arms: true }, radius) > 0
+    return pure.interaction.depthIn(pure.interaction.bodyShellOf(play.npcOf(id)!.skeleton), posed, dx * Math.cos(yaw) - dz * Math.sin(yaw), p[1], dx * Math.sin(yaw) + dz * Math.cos(yaw), parts, radius)
+  }
+  /** How far a point (world) is from the skin of body `id` posed as `posed`: the radius of the ball round it that touches its head or trunk or arms. */
+  const skinGap = (id: string, posed: pure.PosedSkeleton, p: Vec, parts = ALL_PARTS): number => {
+    const inside = (radius: number): boolean => depthAt(id, posed, p, parts, radius) > 0
     if (inside(0)) return 0
     let low = 0, high = 1
     for (let i = 0; i < 20; i++) {
@@ -149,16 +159,27 @@ export const openPunchBench = async () => {
     const at = avatar().mannequin.nodes.get(`middleMCP${hand}`)!.getWorldPosition(new THREE.Vector3())
     return [at.x, at.y, at.z]
   }
-  /** How far the closed fist of `hand` is from the skin drawn: its nearest finger joint, by the finger's own thickness (0: it touches). A fist that arrives at a slant touches with the fingers, its middle knuckle still off. */
-  const fistGap = (hand: 'L' | 'R'): number => {
+  /** The finger joints of the closed fist of `hand` (world), and how thick a finger is round them. */
+  const fingersOf = (hand: 'L' | 'R') => {
     const { mannequin, skeleton, root } = avatar()
     root.updateMatrixWorld(true)
-    const finger = skeleton.measures.sections.hand.fingerBreadth / 2
-    const joints = ['index', 'middle', 'ring', 'little'].flatMap((name) => [`${name}MCP${hand}`, `${name}PIP${hand}`, `${name}DIP${hand}`])
-    return Math.max(0, Math.min(...joints.map((id) => drawnGap(mannequin.nodes.get(id)!.getWorldPosition(new THREE.Vector3()).toArray()))) - finger)
+    const names = ['index', 'middle', 'ring', 'little'].flatMap((name) => [`${name}MCP${hand}`, `${name}PIP${hand}`, `${name}DIP${hand}`])
+    return { joints: names.map((id) => mannequin.nodes.get(id)!.getWorldPosition(new THREE.Vector3()).toArray() as Vec), thick: skeleton.measures.sections.hand.fingerBreadth / 2 }
   }
-  /** The region the mark on the screen shows now, null with nobody in reach. */
-  const marked = (): string | null => document.querySelector<HTMLElement>('[data-testid="mannequin-aim"]')?.dataset['region'] || null
+  /** How far the closed fist of `hand` is from the skin drawn: its nearest finger joint, by the finger's own thickness (0: it touches). A fist that arrives at a slant touches with the fingers, its middle knuckle still off. */
+  const fistGap = (hand: 'L' | 'R'): number => {
+    const { joints, thick } = fingersOf(hand)
+    return Math.max(0, Math.min(...joints.map(drawnGap)) - thick)
+  }
+  /** The part of body `id` the closed fist of `hand` is nearest to, and how deep its fingers are in the body, metres (its shell of capsules, up to some centimetres under the skin drawn). */
+  const fistOn = (id: string, hand: 'L' | 'R'): { readonly part: 'head' | 'torso' | 'arms'; readonly depth: number } => {
+    const { joints, thick } = fingersOf(hand)
+    const posed = posedOf(id)
+    const gaps = (['head', 'torso', 'arms'] as const).map((part) => ({ part, gap: Math.min(...joints.map((p) => skinGap(id, posed, p, { [part]: true }))) }))
+    return { part: gaps.reduce((a, b) => (b.gap < a.gap ? b : a)).part, depth: Math.max(0, ...joints.map((p) => depthAt(id, posed, p, ALL_PARTS, thick))) }
+  }
+  /** The region the mark on the screen shows now, null with nobody in reach. The page keeps the line of every bench opened in the file: this one's is the last. */
+  const marked = (): string | null => [...document.querySelectorAll<HTMLElement>('[data-testid="mannequin-aim"]')].at(-1)?.dataset['region'] || null
   let seen = 0
   const heard = (): string[] => {
     const all = room.bodySoundsPlayed
@@ -197,5 +218,5 @@ export const openPunchBench = async () => {
     }
     throw new Error(`no contact of ${strike}`)
   }
-  return { room, host: host! as ModuleHost, play, frames, avatar, bodyOf, posedOf, placeOf, standAt, rested, punch, knuckleOf, drawnGap, fistGap, marked }
+  return { dom, room, host: host! as ModuleHost, play, frames, avatar, bodyOf, posedOf, pelvisDrawn, placeOf, standAt, rested, punch, knuckleOf, drawnGap, fistGap, fistOn, marked }
 }

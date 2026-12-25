@@ -1,4 +1,5 @@
 import type * as THREE_NS from 'three'
+import type { Blocked } from './module-blockers'
 import { squatShoulder } from '@adatechnology/game-contracts'
 import type { Knock } from '@adatechnology/game-contracts'
 import type { Vec3 } from '@adatechnology/game-destruction'
@@ -35,9 +36,9 @@ export interface PlayerOptions {
   /** `[minX, minZ, maxX, maxZ]` boxes to stay out of. */
   colliders: Array<[number, number, number, number]>
   /** Extra places to stay out of, asked on every step (a module's walls): `(x, z, radius) => blocked`. The set may change while the player walks. */
-  blockers?: ReadonlySet<(x: number, z: number, radius: number) => boolean>
+  blockers?: ReadonlySet<Blocked>
   /** The blockers that have a body in the physics world: the body stops the player, so the veto skips them. */
-  bodiedBlockers?: ReadonlySet<(x: number, z: number, radius: number) => boolean>
+  bodiedBlockers?: ReadonlySet<Blocked>
   /**
    * What stands where the body would be, asked on every step with the feet height: `floor` is the highest top it can step onto there (a low
    * heap of debris; 0 is the floor), `blocked` that something taller is in the way. Without it the floor is flat and only the colliders stop. `bodiless`: only what the
@@ -166,6 +167,8 @@ export interface Player {
   turnBy(pitch: number, yaw: number): void
   /** Move the player by a world offset on the floor plane, stopped by the colliders and the arena limit (scripted walks); `beyondEdge`: a player already beyond that limit (an area laid outside) is moved too. */
   moveBy(dx: number, dz: number, beyondEdge?: boolean): void
+  /** Where `moveBy` would take a body standing at `from` (x, z), nothing moved. */
+  wayOf(from: readonly [number, number], dx: number, dz: number, beyondEdge?: boolean): readonly [number, number]
   /** Where the keys ask to go on the floor: a unit `[x, z]`, or `[0, 0]`. */
   readonly walkIntent: readonly [number, number]
   /** Whether a body can stand at this point (arena, colliders, blockers). */
@@ -800,6 +803,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       locomotion.moveBy(dx, dz, beyondEdge)
       applyMoved()
     },
+    wayOf: (from, dx, dz, beyondEdge) => locomotion.wayOf(from, dx, dz, beyondEdge),
     takeWish: () => locomotion.takeWish(),
     walk(forward, right) {
       locomotion.moveBy(-Math.sin(yaw) * forward + Math.cos(yaw) * right, -Math.cos(yaw) * forward - Math.sin(yaw) * right)

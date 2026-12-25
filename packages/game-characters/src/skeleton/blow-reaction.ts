@@ -147,8 +147,11 @@ export type BlowReactionLayer = {
   add(reaction: BlowReaction): void
   /** Seconds go by. */
   step(dt: number): void
-  /** Lays the reactions playing over `pose` (in place): the joints stay in their ranges, the feet where they stand. */
-  lay(pose: Float64Array): void
+  /**
+   * Lays the reactions playing over `pose` (in place): the joints stay in their ranges, the feet where they stand. `stance` (0 to 1, 0 left out): how much the body stands on the bent knees of a
+   * fighter's stance, which take the weight over a leg without the pelvis going lower.
+   */
+  lay(pose: Float64Array, stance?: number): void
   /** How many are playing. */
   readonly playing: number
   /** How much they show now (0 to 1, the longest part's): what would hold the head still (the look) gives way by it. */
@@ -171,7 +174,7 @@ const angleOf = (skeleton: Skeleton, name: string): { readonly slot: number; rea
 }
 
 /** The legs under a pelvis that moved: each ankle back to where it was by the hip and the knee, the sole kept level by the ankle. */
-const createPlant = (skeleton: Skeleton) => {
+export const createPlant = (skeleton: Skeleton) => {
   const posed = createPosedSkeleton(skeleton)
   const legs = (['L', 'R'] as const).map((side) => ({
     under: jointsUnder(skeleton, [skeleton.index.get(`hip${side}`)!]),
@@ -253,7 +256,7 @@ export const createBlowReactionLayer = (skeleton: Skeleton, rules: BlowReactionR
     step(dt) {
       for (let i = playing.length - 1; i >= 0; i--) if ((playing[i]!.t += dt) >= last) playing.splice(i, 1)
     },
-    lay(pose) {
+    lay(pose, stance = 0) {
       if (playing.length === 0) return
       offsets.fill(0)
       let x = 0
@@ -275,7 +278,7 @@ export const createBlowReactionLayer = (skeleton: Skeleton, rules: BlowReactionR
       const far = Math.hypot(x, z)
       if (far < 1e-5) return
       const held = Math.min(1, rules.shiftMost / far)
-      plant.move(pose, x * held, z * held, far * held * rules.drop)
+      plant.move(pose, x * held, z * held, far * held * rules.drop * (1 - stance))
     },
     get playing() {
       return playing.length
@@ -298,6 +301,8 @@ export type PoseCarry = {
   begin(): void
   /** The pose of this frame (in place), `dt` seconds after the last. */
   lay(pose: Float64Array, dt: number): void
+  /** Forgets the pose it had: what comes next shows as it is. */
+  reset(): void
 }
 export const createPoseCarry = (skeleton: Skeleton, seconds = BLOW_CARRY): PoseCarry => {
   const last = new Float64Array(skeleton.poseSize)
@@ -307,6 +312,10 @@ export const createPoseCarry = (skeleton: Skeleton, seconds = BLOW_CARRY): PoseC
   return {
     begin() {
       begun = true
+    },
+    reset() {
+      begun = false
+      t = seconds
     },
     lay(pose, dt) {
       if (begun) {

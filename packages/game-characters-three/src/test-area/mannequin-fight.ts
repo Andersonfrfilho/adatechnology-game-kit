@@ -109,13 +109,17 @@ export type FistOf = {
   /** The hand's shoulder at the contact, in the same frame, and how far the knuckles go from it at most (metres). */
   readonly shoulder: Float64Array
   readonly arm: number
+  /** The other hand's knuckles at the contact, in a blow thrown with both (`BOTH_HANDS`). */
+  readonly other?: Float64Array
 }
+/** The blows thrown with both hands. */
+const BOTH_HANDS: ReadonlySet<string> = new Set(['shove_two_hands'])
 
 /**
  * The hand a strike is thrown with and where its knuckles (the middle finger's knuckle, the point the duel's staging lands a fist with: `KNUCKLE`) are at the contact, in the body's frame as it
  * stands (`poseSkeleton` standing on its sole): the hand whose knuckles travel the farther from the set-up to the contact. Measured on the posed clip.
  */
-export const strikeFistOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSequence, times: StrikeTimes): FistOf => {
+export const strikeFistOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSequence, times: StrikeTimes, both = false): FistOf => {
   const pose = pure.createPose(skeleton)
   const posed = pure.createPosedSkeleton(skeleton)
   const knuckles = [skeleton.index.get('middleMCPL')! * 3, skeleton.index.get('middleMCPR')! * 3]
@@ -131,7 +135,7 @@ export const strikeFistOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSeq
   const r = skeleton.reference
   const rest = Math.hypot(r[knuckles[k]!]! - r[shoulder]!, r[knuckles[k]! + 1]! - r[shoulder + 1]!, r[knuckles[k]! + 2]! - r[shoulder + 2]!)
   // the shoulder at the contact is the clip's (the trunk turns in the blow); the arm reaches as far as `armReachOf` of the avatar lets the aimed fist go: the arm straight, a hair short
-  return { hand, guard: Float64Array.from(before[k]!), knuckle: posed.position.slice(knuckles[k]!, knuckles[k]! + 3), shoulder: posed.position.slice(shoulder, shoulder + 3), arm: 0.99 * rest }
+  return { hand, guard: Float64Array.from(before[k]!), knuckle: posed.position.slice(knuckles[k]!, knuckles[k]! + 3), shoulder: posed.position.slice(shoulder, shoulder + 3), arm: 0.99 * rest, ...(both ? { other: posed.position.slice(knuckles[1 - k]!, knuckles[1 - k]! + 3) } : {}) }
 }
 
 /** The leg a body's kick clip is thrown with, the kind, and its striking point at the contact (`pure.kickPointOf`), in the body's frame as it stands. */
@@ -250,7 +254,7 @@ export const createFight = (options: FightOptions): Fight => {
     compiled.set(id, made)
     if (FIGHT_STRIKES.includes(id)) {
       reaches.set(id, strikeReachOf(skeleton, made, strikeTimesOf(animation).contact))
-      fists.set(id, strikeFistOf(skeleton, made, strikeTimesOf(animation)))
+      fists.set(id, strikeFistOf(skeleton, made, strikeTimesOf(animation), BOTH_HANDS.has(id)))
     }
     const foot = pure.isKickClip(id) ? kickFootOf(skeleton, id, made, strikeTimesOf(animation).contact) : null
     if (foot) feet.set(id, foot)
@@ -428,7 +432,7 @@ export const createFight = (options: FightOptions): Fight => {
     fistOf: (id) => (leadNow(), fists.get(id) ?? null),
     contactPoseOf(id) {
       leadNow()
-      const made = fists.has(id) ? compiled.get(id) : undefined
+      const made = fists.has(id) || feet.has(id) ? compiled.get(id) : undefined
       if (!made) return null
       let at = contactPoses.get(id)
       if (!at) {

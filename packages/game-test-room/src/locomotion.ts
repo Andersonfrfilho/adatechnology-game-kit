@@ -1,4 +1,5 @@
 import type { Knock } from '@adatechnology/game-contracts'
+import type { Blocked } from './module-blockers'
 import type { Vec3 } from '@adatechnology/game-destruction'
 import type { BodyId } from '@adatechnology/game-physics'
 
@@ -16,8 +17,8 @@ export const LANDING_MIN_SPEED = 1
 /** What the body's motion needs from the room: the places to stay out of, the ground, and what to tell when the feet hit something. */
 export interface LocomotionContext {
   readonly colliders: Array<[number, number, number, number]>
-  readonly blockers?: ReadonlySet<(x: number, z: number, radius: number) => boolean>
-  readonly bodiedBlockers?: ReadonlySet<(x: number, z: number, radius: number) => boolean>
+  readonly blockers?: ReadonlySet<Blocked>
+  readonly bodiedBlockers?: ReadonlySet<Blocked>
   readonly footing?: (x: number, z: number, radius: number, feet: number, bodiless?: boolean) => { floor: number; blocked: boolean }
   readonly limit: number
   readonly floorAt?: (x: number, z: number) => number
@@ -72,6 +73,8 @@ export interface Locomotion {
   setAfloat(afloat: boolean): void
   canStand(x: number, z: number): boolean
   moveBy(dx: number, dz: number, beyondEdge?: boolean): void
+  /** Where `moveBy` would take a body standing at `from` (x, z), nothing moved. */
+  wayOf(from: readonly [number, number], dx: number, dz: number, beyondEdge?: boolean): [number, number]
   takeWish(): [number, number]
   /** Puts the feet at `position` (x, z; the floor is under them) with no speed; returns the floor level there. */
   place(position: Vec3): number
@@ -96,21 +99,21 @@ export interface BlockedTest {
   readonly outside: (x: number, z: number) => boolean
   /**
    * Whether a body of `radius` cannot stand at (x, z): the arena's edge, the colliders, the blockers and, by `footing`, what is taller than the feet can step on: `all` of it,
-   * only what the physics world has no body for (`bodiless`), or `none`.
+   * only what the physics world has no body for (`bodiless`), or `none`. `from` is where the walker stands (`Blocked`).
    */
-  readonly blocked: (x: number, z: number, radius: number, feet: number, footing: FootingKind) => boolean
+  readonly blocked: (x: number, z: number, radius: number, feet: number, footing: FootingKind, from?: readonly [number, number]) => boolean
   /** The same without the arena's edge: what is in the way at (x, z), wherever that is (an area laid beyond the arena has no edge to keep a body inside). */
-  readonly obstructed: (x: number, z: number, radius: number, feet: number, footing: FootingKind) => boolean
+  readonly obstructed: (x: number, z: number, radius: number, feet: number, footing: FootingKind, from?: readonly [number, number]) => boolean
 }
 
 export const createBlockedTest = (o: LocomotionContext): BlockedTest => {
   const outside = (x: number, z: number): boolean => Math.abs(x) > o.limit - PLAYER_RADIUS || Math.abs(z) > o.limit - PLAYER_RADIUS
-  const blocked = (x: number, z: number, radius: number, feet: number, footing: FootingKind): boolean => outside(x, z) || obstructed(x, z, radius, feet, footing)
-  const obstructed = (x: number, z: number, radius: number, feet: number, footing: FootingKind): boolean => {
+  const blocked = (x: number, z: number, radius: number, feet: number, footing: FootingKind, from?: readonly [number, number]): boolean => outside(x, z) || obstructed(x, z, radius, feet, footing, from)
+  const obstructed = (x: number, z: number, radius: number, feet: number, footing: FootingKind, from?: readonly [number, number]): boolean => {
     for (const c of o.colliders) if (x > c[0] - radius && x < c[2] + radius && z > c[1] - radius && z < c[3] + radius) return true
     // a blocker with its body in the world is left to the body only where the world moves the feet (`bodiless`: the walker's intent); a move the room places
     // itself (`moveBy`: a scripted walk, a teleport the world cannot stop) and `canStand` hold it too, or the house wall is walked through
-    if (o.blockers) for (const isBlocked of o.blockers) if (!(footing === 'bodiless' && o.bodiedBlockers?.has(isBlocked)) && isBlocked(x, z, radius)) return true
+    if (o.blockers) for (const isBlocked of o.blockers) if (!(footing === 'bodiless' && o.bodiedBlockers?.has(isBlocked)) && isBlocked(x, z, radius, from)) return true
     if (footing === 'none' || !o.footing) return false
     return footing === 'bodiless' ? o.footing(x, z, radius, feet, true).blocked : o.footing(x, z, radius, feet).blocked
   }
