@@ -92,6 +92,8 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 
 ## F. Fechamento
 - [x] F1 Desempenho (24/12, 1920x1080, GPU integrada, máquina a 26–44%): parado 60, andando 60, correndo 3ª pessoa 60, atirando no alvo 47, recarga 54, escudo 56–60, par 55–59, NPC agarra 60, NPC derruba 58. Piores quadros soltos: vestir o par 45–50 ms, pôr o escudo 54–66 ms
+- [x] F1b Remedido depois da junção com a batalha (25/12, 1920x1080, GPU integrada, máquina em carga 2,4 a 10): parado, andando, correndo, recarga e coldre 60; atirando no alvo 59,8; com acessórios 52; ajoelhado atirando 41 a 44 (pior caso); deitado 53 a 55; escudo 53 a 60; par 53 a 59; NPC agarra 60, derruba 58
+- [x] F7 (25/12) Montagem das pistolas: de ~1 ms para 0,2 a 0,3 ms cada (cilindros, guarda-matos e medidas reusados). O `shapes-bench` acusava 21 armas
 - [x] F2 Todas as suítes comparadas com a base; lint; z-fighting; custo de desenho
 - [x] F3 README, changeset, limpeza
 - [x] F4 room.ts diminuiu (5449 na main, 5445 aqui)
@@ -115,5 +117,5 @@ Carregamento até tudo pronto; sangue e reação no chão; arma vazia só recarr
 - [x] G3 (dono, 24/12) Fuzil Taurus T4 e T4 civil desativados; Colt M4A1 na escolta tática e no policial rodoviário
 - [x] M1 Segunda pistola como defesa no agarrão: sai do coldre com Shift+J, atira e ele solta (print e sala)
 - [x] M2 Canhoto com frigideira e machete: o defeito era do "golpe na mira", retirado pelo dono em 22/12; two-hand-seat, melee-hold e one-hand-working passam. Fora da frente: na sala das pistolas as armas brancas ainda flutuam no manequim novo
-- [~] M3 Quadro longo ao pôr o escudo ou vestir o par: atenuado. Escudo montado antes e braço que segue de onde estava: 77 → 59 ms no escudo, 57 → 48 ms no par, escudo posto de novo abaixo de 40 ms. Segue sendo um quadro perdido (abaixo de 30 fps naquele quadro)
+- [x] M3 (25/12) Quadro longo ao pôr o escudo ou vestir o par: resolvido na máquina calma. O braço que mira além do próprio comprimento não testa mais as 24 posturas; nenhum quadro acima de 45 ms ao pôr o escudo ou vestir o par (era 77 e 57). A média fica em 59 fps; um quadro solto ainda passa dos 33 ms
 - [x] M4 Travas das Taurus conferidas: PT92/100 (Shooting Illustrated), G2C (manual), 82 (Wikipedia)
