@@ -937,4 +937,4 @@ Left, measured on the suites:
 - `strike-pose-through-blow`: 32 of 36 pairs over a measure, the most is 20 (32 before the arm's track too). About 26 fail by the blade alone, 24 to 38° off the plane of its arc: at the hammer's chop at
   the face no hold of the real arm leads with the edge by more than 0.19 (0.5 asked), the forearm at the end of its twist. It is the stroke's design (spec 026), not a search.
 - The katana's hand is 6 mm out of the view in one frame of the first person; the police baton's jab goes at the aim by a cosine of 0.492 and 0.496 (0.5 asked); the left nail bat turns a joint 0.1 to 0.3°
-  past the arm's rate between two samples. All three came with the line of the impact's eye.
+  past the arm's rate between two samples in some runs and not in others. All three came with the line of the impact's eye.
