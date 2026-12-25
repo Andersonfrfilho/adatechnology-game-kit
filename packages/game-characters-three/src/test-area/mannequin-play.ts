@@ -6,14 +6,14 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { createMannequin, defaultHairOf } from '../mannequin'
 import type { Mannequin } from '../mannequin'
-import { ASSISTED_ACTIONS, ASSISTED_BLEND_OUT } from './assisted'
-import type { AssistedAction } from './assisted'
-import { FIGHT_BLEND_IN, FIGHT_STRIKES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
-import type { Fight } from './mannequin-fight'
+import { ASSISTED_ACTIONS, ASSISTED_BLEND_OUT } from '../avatar/assisted'
+import type { AssistedAction } from '../avatar/assisted'
+import { FIGHT_BLEND_IN, FIGHT_STRIKES, GUARD_CLIP, createFight, legSlotsOf } from '../avatar/mannequin-fight'
+import type { Fight } from '../avatar/mannequin-fight'
 import { createFallSeeds, createPlayerFallRise, createRiseCarry, createRiseView, fallReadinessOf, fallRequestFor, fallRiseClipIdsOf, handedFallOf, loseToneOf, riseAtLastOf, roomToRiseOf, sampleDownOf } from './mannequin-fall-rise'
 import type { DownState } from './mannequin-fall-rise'
-import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP, STOOP_SPARE } from './mannequin-avatar'
-import type { AvatarDownSource, AvatarHit, MannequinAvatar, StrikeAim } from './mannequin-avatar'
+import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP, STOOP_SPARE } from '../avatar/mannequin-avatar'
+import type { AvatarDownSource, AvatarHit, MannequinAvatar, StrikeAim } from '../avatar/mannequin-avatar'
 import { createMannequinBout } from './mannequin-bout'
 import { ARMS_NEAR, createArmsAround, solidOf } from './mannequin-near'
 import { kickBlowOf, punchBlowOf, shoveBlowOf } from './mannequin-street-blows'
@@ -70,23 +70,23 @@ import {
   skillOf,
   stepGaze,
   turnFor,
-} from './mannequin-npc'
-import type { BlowNews, Casting, Defence, GazeState, HurtHand, HurtPlace, StepClip, StepClips, StepPlanId, Style, Temperament } from './mannequin-npc'
-import { CANCEL_DISTANCE, cancelTimeline, facingIndexOf, newTimeline, otherPlaceOf, playPhaseOf, stepToward, yawDelta } from './mannequin-play-logic'
-import type { FloorPlace, PlayPhase, PlayTimeline } from './mannequin-play-logic'
+} from '../avatar/mannequin-npc'
+import type { BlowNews, Casting, Defence, GazeState, HurtHand, HurtPlace, StepClip, StepClips, StepPlanId, Style, Temperament } from '../avatar/mannequin-npc'
+import { CANCEL_DISTANCE, cancelTimeline, facingIndexOf, newTimeline, otherPlaceOf, playPhaseOf, stepToward, yawDelta } from '../avatar/mannequin-play-logic'
+import type { FloorPlace, PlayPhase, PlayTimeline } from '../avatar/mannequin-play-logic'
 import { pairPlacesOf, pairStepsOf, stanceStepsOf } from './mannequin-pair'
-import { PRONE_CLIPS, PRONE_PRESS_CLIPS, PRONE_EYE, PRONE_EYE_STATURE, createProneDriver } from './mannequin-prone'
-import type { ProneDriver } from './mannequin-prone'
+import { PRONE_CLIPS, PRONE_PRESS_CLIPS, PRONE_EYE, PRONE_EYE_STATURE, createProneDriver } from '../avatar/mannequin-prone'
+import type { ProneDriver } from '../avatar/mannequin-prone'
 import { groundStandOf, stepRoundOf } from './mannequin-ground-stand'
 import type { RoundStep } from './mannequin-ground-stand'
 import { PUNCH_DRIFT, PUNCH_OPENING, aimLookOf, createPunchAim, punchZoneOf, stoopedLockOf } from './mannequin-punch-aim'
 import { besideOf, risingPunchOf } from './mannequin-punch-rising'
 import { reachIndexOf, turnAim } from './mannequin-reach'
-import { stoopedContactOf } from './mannequin-stoop'
-import { kickStepSecondsOf } from './mannequin-stride'
+import { stoopedContactOf } from '../avatar/mannequin-stoop'
+import { kickStepSecondsOf } from '../avatar/mannequin-stride'
 import type { AimMark, PunchLock } from './mannequin-punch-aim'
 import type { PairWalker } from './mannequin-pair'
-import type { OffFrame } from './off-frame'
+import type { OffFrame } from '../runtime/off-frame'
 import { createThirdFree } from './third-free'
 import type { ThirdFree, ThirdFreeView } from './third-free'
 import type { THREE_NS, Three } from '../three'
@@ -4616,6 +4616,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     playerEyeY = avatar ? avatar.eye((eyeVector ??= new THREE.Vector3())).y : 1.6
     // the step clips of the bodies about, a few samples a frame
     let budget = CLIP_SAMPLES_A_FRAME
+    // the bodies in a fight first: their pivot is needed now, another body's slow turn can wait
+    for (const other of others) while (budget > 0 && other.npc && clock < other.npc.engagedUntil && other.npc.clips.work()) budget--
     for (const other of others) while (budget > 0 && other.npc?.clips.work()) budget--
     for (const walker of pair?.walkers ?? []) while (budget > 0 && walker.clips.work()) budget--
     while (budget > 0 && playerSteps?.work()) budget--

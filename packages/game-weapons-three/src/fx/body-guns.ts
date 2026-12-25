@@ -1,0 +1,183 @@
+import type * as THREE_NS from 'three'
+
+import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit, muzzleEnergy } from '@adatechnology/game-weapons'
+import type { AttachmentDef } from '@adatechnology/game-weapons'
+import type { EffectSink, Vec3 } from '@adatechnology/game-contracts'
+import type { SeamWorld } from '@adatechnology/game-physics'
+
+import type { WeaponAudio } from '../audio'
+import { soundProfileOf } from '../audio/reload-sounds'
+import { buildWeaponModelById, finishesOf } from '../models'
+import type { WeaponFinish } from '../models'
+import type { FitAttachmentOptions } from '../models/attachments/fit'
+import { buildAccessoryPouch, buildLoaderPouch, buildMagazinePouch, buildPistolHolster } from './carry-gear'
+import type { HolsterPlace } from './carry-gear'
+import { createWorldEffects } from '../world-effects'
+import { speedLoaderOf } from './sidearm-cylinder'
+import { createFirearmInHand } from './firearm-in-hand'
+import type { FirearmInHand, SupportGrip } from './firearm-in-hand'
+
+type Side = 'R' | 'L'
+export type PouchPlace = 'waist' | 'front' | 'thigh' | 'chest' | 'side'
+
+export interface BodyGunRequest {
+  readonly THREE: typeof THREE_NS
+  readonly weapon: string
+  readonly side: Side
+  readonly hands: 1 | 2
+  readonly holster: HolsterPlace
+  readonly pouch: PouchPlace
+  readonly supportGrip?: SupportGrip
+  /** It is taken up empty: a pistol's slide stands open. */
+  readonly empty?: boolean
+  readonly finish?: string
+  /** The thigh's holster hangs lower, under another on the hip of that side. */
+  readonly low?: boolean
+  /** Its pouch does not fill again by itself: with the last magazine used there is no more to put in. */
+  readonly counted?: boolean
+  /** Fibre-optic sights instead of its own. */
+  readonly sights?: 'fiber'
+}
+
+/** A gun for a body to hold and what it is carried in, each to be hung on the body's socket of that name. */
+export interface BodyGun {
+  readonly tool: FirearmInHand
+  /** The hands change its magazine, rack, holster and draw it (`tool.act`); false: it is only held and fired. */
+  readonly works: boolean
+  readonly holster: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
+  readonly pouch: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
+  /** Where its light, its suppressor and the like are kept; null for a gun that takes none. */
+  readonly kit: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
+  dispose(): void
+}
+
+/**
+ * The guns of the bodies that hold them (`createFirearmInHand` with its holster and pouch), and which one the player's body shows now. The weapons module follows the one shown
+ * (`WeaponFxHands.bodyGun`) and lends its sounds and how far it aims; whoever poses the body makes the guns and shows one.
+ */
+export interface BodyGuns {
+  create(request: BodyGunRequest): BodyGun | null
+  show(gun: BodyGun | null, /** The other hand's, one of a pair. */ off?: boolean): void
+  readonly shown: BodyGun | null
+  readonly shownOff: BodyGun | null
+  finishesOf(weapon: string): readonly string[]
+  /** The handguns a menu offers, by name: the real ones, not the generic guns that stand for a calibre. */
+  handguns(): readonly { readonly id: string; readonly name: string; /** It goes in a holster on the ankle too. */ readonly ankle: boolean }[]
+  /** What is heard and seen of a gun someone else fires, `distance` metres away: with `seen`, its flash and its case too. */
+  report(weapon: string, distance: number, seen?: { readonly origin: Vec3; readonly direction: Vec3; readonly effects: EffectSink | undefined }): void
+  /** What the bodies round a gun sound like (`HAND_SOUNDS`): a blow on the wrist, hands that seize it, a shield against someone, a gun on the ground. */
+  hear(what: 'blow' | 'seized' | 'let_go' | 'shield_bash' | 'gun_lands'): void
+  /** How far the right button has the sights to the eye, 0..1. */
+  aim(): number
+  /** The weapons module lends what it has; null when it goes. */
+  lend(host: { /** The physics world what the hands let go of falls in. */ readonly loose?: SeamWorld; readonly audio: () => WeaponAudio | null; readonly aim: () => number; readonly surface: () => string | undefined; /** What drawing the accessories of a gun needs (the ray of a laser, the lights). */ readonly drawing?: () => FitAttachmentOptions } | null): void
+}
+
+const POUCH_SOCKET: Readonly<Record<PouchPlace, string>> = { waist: 'pouchWaist', front: 'pouchFront', thigh: 'pouchThigh', chest: 'pouchChest', side: 'pouchSide' }
+
+const CATALOGUE: ReadonlyMap<string, AttachmentDef> = new Map(ATTACHMENTS.map((def) => [def.id, def]))
+/** The accessories a weapon takes. */
+const takenBy = (weapon: string): readonly AttachmentDef[] => {
+  const def = WEAPONS.find(({ id }) => id === weapon)
+  const action = def?.action
+  const caliber = (action?.kind === 'firearm' ? CALIBERS.find(({ id }) => id === action.caliber) : undefined) ?? null
+  return def ? ATTACHMENTS.filter((part) => canFit(def, part, [], { caliber, catalogue: CATALOGUE }).ok) : []
+}
+
+export const createBodyGuns = (): BodyGuns => {
+  const caliberOf = (weapon: string) => {
+    const def = WEAPONS.find(({ id }) => id === weapon)
+    return def?.action.kind === 'firearm' ? CALIBERS.find(({ id }) => id === (def.action as { readonly caliber: string }).caliber) : undefined
+  }
+  const worldEffects = createWorldEffects({ caseTypeOf: (weapon) => caliberOf(weapon)?.caseType })
+  let lent: Parameters<BodyGuns['lend']>[0] = null
+  let shown: BodyGun | null = null
+  let shownOff: BodyGun | null = null
+  return {
+    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, sights, empty, counted = false, low = false }) {
+      const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
+      if (!model) return null
+      const { family, mag, slide } = model.parts
+      const other: Side = side === 'R' ? 'L' : 'R'
+      const loader = family === 'revolver' ? speedLoaderOf(THREE, model, weapon) : null
+      const works = (family === 'pistol' && Boolean(mag && slide)) || loader !== null
+      const holster = works ? buildPistolHolster(THREE, weapon, side, place) : undefined
+      const pouch = loader ? buildLoaderPouch(THREE, loader) : works ? buildMagazinePouch(THREE, weapon, { hand: other }) : undefined
+      const magazines = (pouch?.homes ?? []).map((home) => {
+        const spare = (loader?.group ?? mag!).clone()
+        spare.position.copy(home.position)
+        spare.quaternion.copy(home.quaternion)
+        pouch!.root.add(spare)
+        return spare
+      })
+      const taken = works ? takenBy(weapon) : []
+      const kit = pouch && hands === 2 && taken.some(({ kind }) => kind !== 'magazine') ? buildAccessoryPouch(THREE) : undefined
+      const kitSocket = `kit${other}`
+      // on the ankle it is on the inner side of the other leg: that one is ahead when the body kneels for it
+      const holsterSocket = `${place}${low && place === 'thigh' ? 'Low' : ''}${place === 'ankle' ? other : side}`
+      const pouchSocket = `${POUCH_SOCKET[pouchPlace]}${other}`
+      const profile = soundProfileOf(weapon, family)
+      const tool = createFirearmInHand({
+        THREE,
+        weapon,
+        side,
+        hands,
+        ...(supportGrip ? { supportGrip } : {}),
+        ...(empty ? { empty } : {}),
+        ...(sights ? { sights } : {}),
+        ...(finish && (finishesOf(weapon) as readonly string[]).includes(finish) ? { finish: finish as WeaponFinish } : {}),
+        accessories: { defs: taken, drawing: () => lent?.drawing?.() ?? { catalogue: CATALOGUE } },
+        loose: () => lent?.loose ?? null,
+        sound: (id, { lead, speed }) => {
+          const audio = lent?.audio()
+          const surface = lent?.surface()
+          const landed = { ...(surface ? { surface } : {}), ...(speed === undefined ? {} : { speed }) }
+          if (id === 'casing_lands') audio?.casing({ caseType: 'pistol', ...landed })
+          else if (id === 'magazine_lands') audio?.thud(landed)
+          else audio?.cue(id, profile, lead)
+        },
+        carry: {
+          ...(holster ? { holster: { socket: holsterSocket, place, gun: holster.gun, get clear() { return holster.clear }, out: holster.out, suit: holster.suit } } : {}),
+          ...(pouch ? { pouch: { socket: pouchSocket, homes: pouch.homes, clear: pouch.clear, magazines, endless: !counted } } : {}),
+          ...(kit ? { kit: { socket: kitSocket, floor: kit.floor, clear: kit.clear } } : {}),
+        },
+      })
+      return {
+        tool,
+        works,
+        holster: holster ? { socket: holsterSocket, root: holster.root } : null,
+        pouch: pouch ? { socket: pouchSocket, root: pouch.root } : null,
+        kit: kit ? { socket: kitSocket, root: kit.root } : null,
+        dispose() {
+          tool.dispose()
+          holster?.dispose()
+          pouch?.dispose()
+          kit?.dispose()
+        },
+      }
+    },
+    handguns: () => WEAPONS.filter((def) => def.id in HANDGUNS && Boolean(def.archetype) && !def.offMenu).map(({ id, name = id }) => ({ id, name, ankle: HANDGUNS[id]!.size === 'compact' })),
+    report(weapon, distance, seen) {
+      const def = WEAPONS.find(({ id }) => id === weapon)
+      const caliber = caliberOf(weapon)
+      if (def && caliber) lent?.audio()?.shot(muzzleEnergy(caliber), def.category, { caliber, distance, space: 'outdoor' })
+      if (seen) worldEffects.handle({ type: 'shot', weapon, shots: 1, recoil: [0, 0], origin: seen.origin, direction: seen.direction }, seen.effects)
+    },
+    hear: (what) => void lent?.audio()?.cue(what),
+    show(gun, off = false) {
+      if (off) shownOff = gun
+      else shown = gun
+    },
+    get shownOff() {
+      return shownOff
+    },
+    get shown() {
+      return shown
+    },
+    finishesOf,
+    aim: () => lent?.aim() ?? 0,
+    lend(host) {
+      lent = host
+    },
+  }
+}

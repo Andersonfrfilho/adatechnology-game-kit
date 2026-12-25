@@ -18,18 +18,24 @@ describe('the Desert Eagle Mark XIX drawn from its photo', () => {
 
   it('is finished in polished steel like the photo: the slide is bright and glossy', () => {
     let slide: THREE.MeshStandardMaterial | undefined
+    let most = 0
     model.parts.slide!.traverse((object) => {
       const mesh = object as THREE.Mesh
-      if (!slide && mesh.isMesh) slide = mesh.material as THREE.MeshStandardMaterial
+      const drawn = mesh.isMesh ? mesh.geometry.getAttribute('position').count : 0
+      if (drawn > most) [most, slide] = [drawn, mesh.material as THREE.MeshStandardMaterial]
     })
     expect(slide!.color.getHSL({ h: 0, s: 0, l: 0 }).l).toBeGreaterThan(0.55)
     expect(slide!.roughness).toBeLessThan(0.25)
   })
 
-  it('keeps the barrel block fixed ahead of a slide that only covers the rear half, the muzzle at the front', () => {
+  it('keeps the barrel fixed ahead of a slide whose top only covers the rear half (two arms run on beside the barrel), the muzzle at the front', () => {
     const slide = new THREE.Box3().setFromObject(model.parts.slide!)
     const whole = new THREE.Box3().setFromObject(model.root)
-    expect(slide.max.x).toBeLessThan(whole.min.x + (whole.max.x - whole.min.x) * 0.62)
+    const half = whole.min.x + (whole.max.x - whole.min.x) * 0.62
+    const above = (part: THREE.Object3D, x: number): number => new THREE.Raycaster(new THREE.Vector3(x, 1, 0), new THREE.Vector3(0, -1, 0)).intersectObject(part, true).length
+    expect(above(model.parts.slide!, half)).toBe(0)
+    expect(above(model.parts.barrel!, half)).toBeGreaterThan(0)
+    expect(slide.max.x).toBeLessThan(whole.max.x)
     const muzzle = model.parts.muzzle!.getWorldPosition(new THREE.Vector3())
     expect(muzzle.x).toBeGreaterThan(whole.max.x - 0.01)
   })

@@ -41,3 +41,9 @@ const { state, events } = driver.step({ throttle: 1, brake: 0, steer: 0.5, handb
 ## Atropelar (spec 008, T6.26) e o carro no motor (T6.2)
 - `createRunOver`: fase `actors`, carro acima de 1 m/s, agentes da camada `agent` debaixo da caixa; `push` (< 3 m/s), `knock` (até 8, `crowd.knockDown`) ou `kill` (`crowd.kill`, o cadáver nasce com a velocidade comum). Choque inelástico; o agente é golpeado uma vez enquanto fica debaixo do carro. Casa o `Crowd` por tipo (`RunOverCrowd`).
 - `vehicleDescFromSemi(spec, { chassis })` e `createPhysicsInputMapper()`: a ficha da semi-simulação vira o veículo do motor (carro criado já andando).
+
+## Voo de aeronaves (`createFlyBy`, `createFlightPath`)
+- `createFlyBy({ kind: 'plane' | 'helicopter', bounds, seed, altitude, hover?, startAltitude?, endAltitude?, offscreen?, weave?, speed?, accel?, maxBank?, maxPitch? })`: a aeronave entra fora de uma borda da cena, cruza por cima e sai pelo outro lado, determinístico pela semente. `createFlightPath({ kind, waypoints })` voa pontos seus (`hold` = segundos pairando).
+- `flyBy.step(dt)` avança por passo fixo e devolve a pose (`x,y,z,yaw,pitch,roll,speed,rotor,hovering,done`); `flyBy.previous` serve à interpolação; `path.sample(t, out)` é pura e não aloca.
+- Avião: velocidade constante, inclina nas curvas (`atan(v²·curvatura/g)`), arfa na subida. Helicóptero: acelera, freia até pairar (oscila de leve), nariz para baixo ao acelerar.
+- Quadro da pose = o do grupo do `game-vehicles-three` (frente +z, direita -x), diferente do motorista arcade. Sem pegada de navegação nem colisor: aeronave em voo não é peça parada.

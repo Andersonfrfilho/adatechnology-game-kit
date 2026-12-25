@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { createAnimalsThree } from '@adatechnology/game-animals-three'
 import { createRng, skeleton as pureSkeleton } from '@adatechnology/game-characters'
-import { bakeBody, buildInstancedBody, createBestBuilder, createMannequin, createPersonBuilder, HAIR_CUTS } from '@adatechnology/game-characters-three'
+import { bakeBody, buildInstancedBody, createBestBuilder, createMannequin, createPersonBuilder, HAIR_CUTS, mannequinGpu } from '@adatechnology/game-characters-three'
 import { mannequinGridOf, mannequinMeasuresOf, mannequinRowOf } from '@adatechnology/game-characters-three/testing'
 import { getAgePreset } from '@adatechnology/game-characters-people'
 import { UNDEAD_TYPES } from '@adatechnology/game-characters-undead'
@@ -33,7 +33,7 @@ import * as GameVegetation from '@adatechnology/game-vegetation'
 import * as GameVegetationAdapter from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
 import { createNursery, createVegetationTestModule } from '@adatechnology/game-vegetation-three/testing'
-import { buildWeaponModelById, MODEL_ENTRIES } from '@adatechnology/game-weapons-three'
+import { buildShieldModel, buildWeaponModelById, MODEL_ENTRIES } from '@adatechnology/game-weapons-three'
 import * as THREE from 'three'
 
 import type { BenchEntry } from './timing'
@@ -165,6 +165,7 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
   }
 
   // weapons: every model of models.json
+  entries.push({ id: 'weapons/ballistic_shield', run: () => buildShieldModel(THREE) })
   for (const id of Object.keys(MODEL_ENTRIES)) entries.push({ id: `weapons/${id}`, run: () => buildWeaponModelById(THREE, id) })
 
   // animals: the 13 species (the kit makes its coat textures once; the build is the geometry)
@@ -209,6 +210,25 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
     entries.push({ id: `characters/mannequin:${id}`, run: () => createMannequin(skeleton, { THREE }).root })
     // every hair cut on the average woman: the shell is one mesh, so each cut adds one draw call
     if (id === 'average_f') for (const { id: hair } of HAIR_CUTS) entries.push({ id: `characters/mannequin:${id}:hair-${hair}`, run: () => createMannequin(skeleton, { THREE, hair }).root })
+  }
+  // the mannequin on the GPU (the horde): one body at each level of detail, its index over the bake's attributes and its surfaces (the bake once, kept for the skeleton)
+  {
+    const body = mannequinRow.find((b) => b.id === 'average_m')!
+    const skeleton = pureSkeleton.buildSkeleton(pureSkeleton.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+    for (const level of [0, 1, 2, 3]) {
+      entries.push({
+        id: `characters/mannequin-gpu:average_m:level-${level}`,
+        run: () => {
+          const { baked } = mannequinGpu.bakedMannequinOf(THREE, skeleton, {})
+          const batch = mannequinGpu.createSkinnedBatch(THREE, baked, 1)
+          const mesh = batch.levels[level]!
+          mesh.removeFromParent()
+          mesh.visible = true
+          if (level === 0) for (const child of [...mesh.children]) mesh.remove(child)
+          return mesh
+        },
+      })
+    }
   }
   // one body of each group the area added (short, adolescent, elder, android, weak): the same drawing on other measures, so the cost is read on one of each axis (the timed bench has 15 minutes, and
   // the rest of the grid shares these builders' geometry: the grid tests run on all of them)

@@ -4,7 +4,7 @@ import { fallReadinessOf, fallRequestFor } from './mannequin-fall-rise'
 import type { DownState, sampleDownOf } from './mannequin-fall-rise'
 import { groundKickTopsOf } from './mannequin-ground-kick'
 import type { LyingBody } from './mannequin-ground-kick'
-import { kickStepSecondsOf } from './mannequin-stride'
+import { kickStepSecondsOf } from '../avatar/mannequin-stride'
 
 /**
  * Blows on a body that gets up (owner, 2026-12-23: "quando a pessoa está subindo ele não tem interação com golpes"): under `pure.FALL_AGAIN.stands` of its hips' standing height it is hit as a body on the floor and

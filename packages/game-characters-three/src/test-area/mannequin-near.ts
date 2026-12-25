@@ -1,6 +1,6 @@
 import type { skeleton as pure } from '@adatechnology/game-characters'
 
-import type { ArmsAround } from './mannequin-avatar'
+import type { ArmsAround } from '../avatar/mannequin-avatar'
 import { spotOf } from './mannequin-hit-rising'
 
 /** A body standing in the area, as the arms of another keep out of it. */

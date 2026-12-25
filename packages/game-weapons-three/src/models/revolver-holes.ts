@@ -8,6 +8,8 @@ type CylinderFaceParams = {
   readonly chambers: number
   readonly x: number
   readonly ringRadius: number
+  /** Radius of each mouth, metres. */
+  readonly radius?: number
 }
 
 const geometriesByKit = new WeakMap<ModelKit, Map<string, BufferGeometry>>()
@@ -28,11 +30,11 @@ function sharedGeometry(kit: ModelKit, key: string, create: () => BufferGeometry
 /** The mouths of every chamber as one mesh that casts no shadow: a mesh per chamber would cost two draws each on the shapes bench. */
 export function cylinderHoles(kit: ModelKit, params: CylinderFaceParams): void {
   const { THREE, M } = kit
-  const { parent, chambers, x, ringRadius } = params
-  const geometry = sharedGeometry(kit, `holes ${chambers} ${x} ${ringRadius}`, () => {
+  const { parent, chambers, x, ringRadius, radius = 0.0068 } = params
+  const geometry = sharedGeometry(kit, `holes ${chambers} ${x} ${ringRadius} ${radius}`, () => {
     const pieces = Array.from({ length: chambers }, (_, i) => {
       const angle = (i * 2 * Math.PI) / chambers
-      return new THREE.CylinderGeometry(0.0068, 0.0068, 0.002, 16).rotateZ(-Math.PI / 2).translate(x, Math.cos(angle) * ringRadius, Math.sin(angle) * ringRadius).toNonIndexed()
+      return new THREE.CylinderGeometry(radius, radius, 0.002, 16).rotateZ(-Math.PI / 2).translate(x, Math.cos(angle) * ringRadius, Math.sin(angle) * ringRadius).toNonIndexed()
     })
     const merged = new THREE.BufferGeometry()
     for (const name of ['position', 'normal'] as const) {
@@ -51,9 +53,10 @@ export function cylinderHoles(kit: ModelKit, params: CylinderFaceParams): void {
 }
 
 /** One cartridge head in a chamber: every head of a kit shares one geometry, and casts no shadow. */
-export function cartridgeHead(kit: ModelKit, parent: Object3D, position: { readonly x: number; readonly y: number; readonly z: number }): Mesh {
+export function cartridgeHead(kit: ModelKit, parent: Object3D, position: { readonly x: number; readonly y: number; readonly z: number; /** Of its rim. */ readonly radius?: number }): Mesh {
   const { THREE, M } = kit
-  const head = new THREE.Mesh(sharedGeometry(kit, 'head', () => new THREE.CylinderGeometry(0.0056, 0.0056, 0.0015, 14)), M.brass)
+  const { radius = 0.0056 } = position
+  const head = new THREE.Mesh(sharedGeometry(kit, `head ${radius}`, () => new THREE.CylinderGeometry(radius, radius, 0.0015, 14)), M.brass)
   head.rotation.z = -Math.PI / 2
   head.position.set(position.x, position.y, position.z)
   parent.add(head)

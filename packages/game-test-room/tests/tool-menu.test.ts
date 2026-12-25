@@ -31,7 +31,17 @@ describe('the weapon picker of the room', () => {
       tab.click()
       listed += toolButtons(container).length
     }
-    expect(listed).toBe(room.arsenal.weapons.size - genericWeapons(room.arsenal).size)
+    expect(listed).toBe([...room.arsenal.weapons.values()].filter((def) => !def.offMenu).length - genericWeapons(room.arsenal).size)
+    room.dispose()
+  })
+
+  it('a weapon switched off is in no list of the room, the catalogue either, and still comes when it is named', () => {
+    const [shape] = demoItems('pt-BR')
+    const pistol = (weapon: string, name: string): TestRoomItem => ({ ...shape!, id: `weapon:${weapon}`, name, group: 'Armas', weapon })
+    const { container, room } = open([pistol('beretta_92fs', 'Pistola à venda'), pistol('taurus_pt100', 'Pistola desligada')])
+    expect(container.textContent).toContain('Pistola à venda')
+    expect(container.textContent).not.toContain('Pistola desligada')
+    expect(room.spawn('weapon:taurus_pt100', [0, 0, -2])).toBeTruthy()
     room.dispose()
   })
 
@@ -64,11 +74,11 @@ describe('the weapon picker of the room', () => {
     const { container, room } = open()
     room.toggleToolMenu(true)
     const search = menuOf(container).querySelector('.tr-search') as HTMLInputElement
-    search.value = 'taurus'
+    search.value = 'glock'
     search.dispatchEvent(new Event('input'))
     const found = toolButtons(container).map((button) => button.dataset.tool)
     expect(found.length).toBeGreaterThan(1)
-    expect(found.every((id) => room.arsenal.weapons.get(id ?? '')?.maker?.toLowerCase().includes('taurus') || (id ?? '').includes('taurus'))).toBe(true)
+    expect(found.every((id) => room.arsenal.weapons.get(id ?? '')?.maker?.toLowerCase().includes('glock') || (id ?? '').includes('glock'))).toBe(true)
     room.dispose()
   })
 

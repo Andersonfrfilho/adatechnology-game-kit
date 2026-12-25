@@ -38,6 +38,8 @@ export const TRANSMISSION_LOSS: Readonly<Record<string, MaterialTransmission>> =
   copper: { lossDb: 28, thickness: 0.002 },
   plastic: { lossDb: 12, thickness: 0.003 },
   rubber: { lossDb: 15, thickness: 0.005 },
+  aramid: { lossDb: 24, thickness: 0.0085 },
+  polycarbonate: { lossDb: 28, thickness: 0.01 },
   leather: { lossDb: 5, thickness: 0.003 },
   fabric: { lossDb: 3, thickness: 0.005 },
   paper: { lossDb: 1, thickness: 0.001 },

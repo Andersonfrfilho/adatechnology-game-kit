@@ -41,3 +41,5 @@ export { convexFaces, hullVolume, reducePoints, FLAT_PAD, MAX_HULL_POINTS } from
 export type { HullFace } from '@adatechnology/game-vehicles'
 export { DRIVER_SEAT_ID, controlPlaceOf, driverStation, leverGate } from './driver-station'
 export type { DriverControlPlace, DriverStation, LeverGate, StationThree } from './driver-station'
+export { createAircraftFlight } from './aircraft-flight'
+export type { AircraftFlight, AircraftFlightOptions, AircraftKit } from './aircraft-flight'

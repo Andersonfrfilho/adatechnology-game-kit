@@ -1,3 +1,4 @@
+import { fallSideOf } from '../fall-side'
 import { SALT, unit } from '../identity'
 import { BALANCE, FALL_CAUSE, STATE } from '../types'
 import type { Corpse } from '../types'
@@ -119,6 +120,7 @@ export function createThrown(ctx: PhysicsContext): Thrown {
       if (store.state[i] === STATE.PILE_STEP) ctx.releasePileStep(i)
       store.balance[i] = BALANCE.THROWN
       store.thrown[i] = slot
+      store.fallSide[i] = fallSideOf(candidate.vx, candidate.vz, store.renderYaw[i]!, store.identity[i]!)
       store.vx[i] = store.vz[i] = store.pushX[i] = store.pushZ[i] = 0
       store.aimX[i] = store.aimZ[i] = 0
     }
@@ -228,6 +230,7 @@ export function createThrown(ctx: PhysicsContext): Thrown {
       store.balance[agent] = BALANCE.FALLEN
       store.balanceTimer[agent] = 0
       store.fallCause[agent] = FALL_CAUSE.BLAST
+      store.landed[agent] = 1
       store.x[agent] = x
       store.z[agent] = z
       store.y[agent] = ground

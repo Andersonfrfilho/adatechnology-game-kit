@@ -15,10 +15,10 @@ export default defineConfig({
   test: {
     sequence: { sequencer: WeightedSequencer },
     environment: 'happy-dom',
-    include: ['tests/**/*.test.ts'], setupFiles: ['../../test-support/yield-between-tests.ts'],
+    include: ['tests/**/*.test.ts'],
     // the scene and audio goldens build whole weapons: 5 s is too little on a loaded machine
     testTimeout: 30000,
-    // yields to the event loop after each test so the worker keeps talking to vitest (see the file)
-    setupFiles: ['tests/support/yield-after-test.ts', '../../test-support/canvas-2d.ts', 'tests/support/room-physics.ts'],
+    // yields to the event loop after each test so the worker keeps talking to vitest (see the files: the reply to a long test comes after a 100 ms throttle, so one turn of the loop is not enough)
+    setupFiles: ['../../test-support/yield-between-tests.ts', 'tests/support/yield-after-test.ts', '../../test-support/canvas-2d.ts', 'tests/support/room-physics.ts'],
   },
 })

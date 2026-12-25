@@ -45,13 +45,45 @@
     ],
     "mounts": [
       {
+        "kind": "muzzle",
+        "interfaces": [
+          "pistol_thread"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://eu.glock.com/en/Products/GLOCK-Options/glock-threaded-barrel"
+      },
+      {
+        "kind": "rail_top",
+        "interfaces": [
+          "pistol_optic"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://eu.glock.com/en/Products/Pistols/G17-Gen5-MOS"
+      },
+      {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "pistol_rail"
+        ],
+        "length": 0.04,
+        "sources": [
+          "reference"
+        ]
+      },
+      {
         "kind": "magazine",
         "interfaces": [
           "mag_pistol"
         ],
+        "rounds": 33,
         "sources": [
-          "derived"
-        ]
+          "reference"
+        ],
+        "source": "https://www.scheels.com/p/glock-9mm-33-round-oem-magazine-for-glock-17%2F18%2F19%2F26%2F34/2608-65971.html"
       }
     ],
     "fitted": []
@@ -106,13 +138,25 @@
     ],
     "mounts": [
       {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "pistol_rail"
+        ],
+        "length": 0.04,
+        "sources": [
+          "reference"
+        ]
+      },
+      {
         "kind": "magazine",
         "interfaces": [
           "mag_pistol"
         ],
+        "rounds": 33,
         "sources": [
-          "derived"
-        ]
+          "reference"
+        ],
+        "source": "https://www.scheels.com/p/glock-9mm-33-round-oem-magazine-for-glock-17%2F18%2F19%2F26%2F34/2608-65971.html"
       }
     ],
     "fitted": []
@@ -149,7 +193,7 @@
       "faultFactor": 0.7,
       "moa": 4
     },
-    "mass": 0.6,
+    "mass": 0.67,
     "dimensions": {
       "length": 0.185,
       "barrel": 0.102,
@@ -163,19 +207,52 @@
     ],
     "mounts": [
       {
+        "kind": "muzzle",
+        "interfaces": [
+          "pistol_thread"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://eu.glock.com/en/Products/GLOCK-Options/glock-threaded-barrel"
+      },
+      {
+        "kind": "rail_top",
+        "interfaces": [
+          "pistol_optic"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://eu.glock.com/en/Products/Pistols/G19-Gen5-MOS"
+      },
+      {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "pistol_rail"
+        ],
+        "length": 0.04,
+        "sources": [
+          "reference"
+        ]
+      },
+      {
         "kind": "magazine",
         "interfaces": [
           "mag_pistol"
         ],
+        "rounds": 33,
         "sources": [
-          "derived"
-        ]
+          "reference"
+        ],
+        "source": "https://www.scheels.com/p/glock-9mm-33-round-oem-magazine-for-glock-17%2F18%2F19%2F26%2F34/2608-65971.html"
       }
     ],
     "fitted": []
   },
   {
     "id": "taurus_g2c",
+    "offMenu": true,
     "name": "Taurus G2C",
     "maker": "Taurus",
     "category": "pistol",
@@ -206,7 +283,7 @@
       "faultFactor": 1.5,
       "moa": 5
     },
-    "mass": 0.6,
+    "mass": 0.62,
     "dimensions": {
       "length": 0.159,
       "barrel": 0.081,
@@ -220,9 +297,20 @@
     ],
     "mounts": [
       {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "pistol_rail"
+        ],
+        "length": 0.04,
+        "sources": [
+          "reference"
+        ],
+        "source": "https://www.taurususa.com/pistols/taurus-g2c/taurus-g2c-matte-black-9mm-luger-compact-12-rds"
+      },
+      {
         "kind": "magazine",
         "interfaces": [
-          "mag_pistol"
+          "mag_flush"
         ],
         "sources": [
           "derived"
@@ -233,6 +321,7 @@
   },
   {
     "id": "taurus_ts9",
+    "offMenu": true,
     "name": "Taurus TS9",
     "maker": "Taurus",
     "category": "pistol",
@@ -277,9 +366,20 @@
     ],
     "mounts": [
       {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "pistol_rail"
+        ],
+        "length": 0.04,
+        "sources": [
+          "reference"
+        ],
+        "source": "https://www.taurusexport.com/assets/files/content/products/ts9_c_eng.pdf"
+      },
+      {
         "kind": "magazine",
         "interfaces": [
-          "mag_pistol"
+          "mag_flush"
         ],
         "sources": [
           "derived"
@@ -334,13 +434,25 @@
     ],
     "mounts": [
       {
+        "kind": "muzzle",
+        "interfaces": [
+          "pistol_thread"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://www.beretta.com/en-us/product/92fs-od-green-FA0232"
+      },
+      {
         "kind": "magazine",
         "interfaces": [
           "mag_pistol"
         ],
+        "rounds": 30,
         "sources": [
-          "derived"
-        ]
+          "reference"
+        ],
+        "source": "https://pewpewtactical.com/beretta-92fs-review"
       }
     ],
     "fitted": []
@@ -391,13 +503,45 @@
     ],
     "mounts": [
       {
+        "kind": "muzzle",
+        "interfaces": [
+          "pistol_thread"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://midwestgunworks.com/page/mgwi/prod/BBL-226-9-T"
+      },
+      {
+        "kind": "rail_top",
+        "interfaces": [
+          "pistol_optic"
+        ],
+        "sources": [
+          "reference"
+        ]
+      },
+      {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "pistol_rail"
+        ],
+        "length": 0.04,
+        "sources": [
+          "reference"
+        ],
+        "source": "https://www.primaryarms.com/sig-sauer-p226-mk-25-nsf-9mm-pistol-15-round-threaded-barrel"
+      },
+      {
         "kind": "magazine",
         "interfaces": [
           "mag_pistol"
         ],
+        "rounds": 20,
         "sources": [
-          "derived"
-        ]
+          "reference"
+        ],
+        "source": "https://www.sigsauer.com/p226-20rd-9mm-extended-magazine.html"
       }
     ],
     "fitted": []
@@ -448,9 +592,19 @@
     ],
     "mounts": [
       {
+        "kind": "muzzle",
+        "interfaces": [
+          "pistol_thread"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://gunsamerica.com/digest/best-cz-75-pistols/"
+      },
+      {
         "kind": "magazine",
         "interfaces": [
-          "mag_pistol"
+          "mag_flush"
         ],
         "sources": [
           "derived"
@@ -461,6 +615,7 @@
   },
   {
     "id": "taurus_pt100",
+    "offMenu": true,
     "name": "Taurus PT100",
     "maker": "Taurus",
     "category": "pistol",
@@ -507,7 +662,7 @@
       {
         "kind": "magazine",
         "interfaces": [
-          "mag_pistol"
+          "mag_flush"
         ],
         "sources": [
           "derived"
@@ -562,9 +717,19 @@
     ],
     "mounts": [
       {
+        "kind": "muzzle",
+        "interfaces": [
+          "pistol_thread"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://athlonoutdoors.com/article/remington-r1-enhanced-45-acp-2/"
+      },
+      {
         "kind": "magazine",
         "interfaces": [
-          "mag_pistol"
+          "mag_flush"
         ],
         "sources": [
           "derived"
@@ -620,7 +785,7 @@
       {
         "kind": "magazine",
         "interfaces": [
-          "mag_pistol"
+          "mag_flush"
         ],
         "sources": [
           "derived"
@@ -675,13 +840,45 @@
     ],
     "mounts": [
       {
+        "kind": "muzzle",
+        "interfaces": [
+          "pistol_thread"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://armsunlimited.com/bt-threaded-barrel-fn-five-seven-pistol"
+      },
+      {
+        "kind": "rail_top",
+        "interfaces": [
+          "pistol_optic"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://fnherstal.com/en/security/handguns/fn-five-seven-mk3-mrd/"
+      },
+      {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "pistol_rail"
+        ],
+        "length": 0.04,
+        "sources": [
+          "reference"
+        ]
+      },
+      {
         "kind": "magazine",
         "interfaces": [
           "mag_pistol"
         ],
+        "rounds": 30,
         "sources": [
-          "derived"
-        ]
+          "reference"
+        ],
+        "source": "https://www.sportsmans.com/shooting-gear-gun-supplies/gun-parts-magazines/magazines-clips/handgun-magazines/promag-fnh-black-five-seven-usg-57x28mm-handgun-magazine-30-rounds/p/1308647"
       }
     ],
     "fitted": []
@@ -731,9 +928,19 @@
     ],
     "mounts": [
       {
+        "kind": "rail_top",
+        "interfaces": [
+          "pistol_optic"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://www.americanrifleman.org/content/desert-eagle-mark-xix"
+      },
+      {
         "kind": "magazine",
         "interfaces": [
-          "mag_pistol"
+          "mag_flush"
         ],
         "sources": [
           "derived"
@@ -744,6 +951,7 @@
   },
   {
     "id": "taurus_82",
+    "offMenu": true,
     "name": "Taurus 82",
     "maker": "Taurus",
     "category": "revolver",
@@ -774,7 +982,7 @@
       },
       "moa": 4
     },
-    "mass": 0.9,
+    "mass": 0.95,
     "dimensions": {
       "length": 0.24,
       "barrel": 0.102,
@@ -967,6 +1175,7 @@
   },
   {
     "id": "taurus_smt9",
+    "offMenu": true,
     "name": "Taurus SMT9",
     "maker": "Taurus",
     "category": "smg",
@@ -2845,6 +3054,7 @@
   },
   {
     "id": "taurus_t4",
+    "offMenu": true,
     "name": "Taurus T4",
     "maker": "Taurus",
     "category": "rifle",
@@ -5925,6 +6135,7 @@
   },
   {
     "id": "taurus_t4_civil",
+    "offMenu": true,
     "name": "Taurus T4 (civil)",
     "maker": "Taurus",
     "category": "rifle",
@@ -6045,6 +6256,7 @@
   },
   {
     "id": "taurus_th380",
+    "offMenu": true,
     "name": "Taurus TH380",
     "maker": "Taurus",
     "category": "pistol",
@@ -6088,9 +6300,20 @@
     ],
     "mounts": [
       {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "pistol_rail"
+        ],
+        "length": 0.04,
+        "sources": [
+          "reference"
+        ],
+        "source": "https://taurususa.com/company/news/taurus-introduces-the-new-th-semi-auto-pistol-series"
+      },
+      {
         "kind": "magazine",
         "interfaces": [
-          "mag_pistol"
+          "mag_flush"
         ],
         "sources": [
           "derived"
@@ -8079,13 +8302,45 @@
     ],
     "mounts": [
       {
+        "kind": "muzzle",
+        "interfaces": [
+          "pistol_thread"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://www.sigsauer.com/barrel-p320-p250-9mm-compact-threaded-1.html"
+      },
+      {
+        "kind": "rail_top",
+        "interfaces": [
+          "pistol_optic"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://www.sigsauer.com/p320-m17.html"
+      },
+      {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "pistol_rail"
+        ],
+        "length": 0.04,
+        "sources": [
+          "reference"
+        ]
+      },
+      {
         "kind": "magazine",
         "interfaces": [
           "mag_pistol"
         ],
+        "rounds": 21,
         "sources": [
-          "derived"
-        ]
+          "reference"
+        ],
+        "source": "https://www.sigsauer.com/p320-m17-ceremonial.html"
       }
     ],
     "fitted": []
@@ -8136,9 +8391,30 @@
     ],
     "mounts": [
       {
+        "kind": "muzzle",
+        "interfaces": [
+          "pistol_thread"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://hk-usa.com/product/usp-tactical/"
+      },
+      {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "pistol_rail"
+        ],
+        "length": 0.04,
+        "sources": [
+          "reference"
+        ],
+        "source": "https://www.americanrifleman.org/articles/2016/10/24/hk-s-usp-tactical-pistol-trio/"
+      },
+      {
         "kind": "magazine",
         "interfaces": [
-          "mag_pistol"
+          "mag_flush"
         ],
         "sources": [
           "derived"
@@ -8193,13 +8469,26 @@
     ],
     "mounts": [
       {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "pistol_rail"
+        ],
+        "length": 0.04,
+        "sources": [
+          "reference"
+        ],
+        "source": "https://handwiki.org/wiki/Engineering:Walther_P99"
+      },
+      {
         "kind": "magazine",
         "interfaces": [
           "mag_pistol"
         ],
+        "rounds": 20,
         "sources": [
-          "derived"
-        ]
+          "reference"
+        ],
+        "source": "https://palmettostatearmory.com/walther-magazine-p99-9mm-20rd-capacity-2796546.html"
       }
     ],
     "fitted": []
@@ -8235,11 +8524,11 @@
         "clear": 1.2
       }
     },
-    "mass": 1.23,
+    "mass": 1.3,
     "dimensions": {
       "length": 0.292,
       "barrel": 0.152,
-      "emptyMass": 1.23
+      "emptyMass": 1.3
     },
     "archetype": "revolver_357",
     "variantOf": "sw_686",

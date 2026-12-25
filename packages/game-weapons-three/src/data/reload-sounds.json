@@ -26,7 +26,7 @@
    }
   }
  },
- "comment": "Light: pistols and revolvers. Medium: rifles, SMGs, bolt guns. Heavy: shotguns, belt-fed guns, launchers. Steel is the default; the polymer frames are listed in `polymer`.",
+ "comment": "Light: pistols and revolvers. Medium: rifles, SMGs, bolt guns. Heavy: shotguns, belt-fed guns, launchers. Steel is the default; a handgun's frame is in its contract (`HANDGUNS`), the other polymer ones are listed in `polymer`.",
  "weights": {
   "pistol": "light",
   "revolver": "light",
@@ -44,13 +44,6 @@
   "flame": "heavy"
  },
  "polymer": [
-  "glock_17",
-  "glock_18",
-  "glock_19",
-  "taurus_g2c",
-  "taurus_ts9",
-  "fn_five_seven",
-  "pistol_9mm",
   "fn_p90",
   "hk_ump_45"
  ],

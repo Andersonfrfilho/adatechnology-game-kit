@@ -138,19 +138,23 @@ const safetyReach = (weapon: string, hand: 'R' | 'L', partName?: string): { move
 
 describe('the safety (B): the weapon cants and a hand works the lever', () => {
   it.each([
-    ['glock_18', 'R'],
+    ['colt_m1911', 'R'],
     ['colt_m4a1', 'R'],
     ['ak_47', 'L'],
     ['remington_870', 'R'],
-    ['glock_17', 'R'],
+    ['beretta_92fs', 'R'],
   ] as const)('%s: the %s hand moves while the safety turns', (weapon, hand) => {
     const { moved, safe } = safetyReach(weapon, hand)
     expect(safe).toBe(true)
     expect(moved).toBeGreaterThan(0.01)
   })
 
-  it('glock_18: the thumb of the shooting hand comes toward the lever', () => {
-    const { min, rest } = safetyReach('glock_18', 'R', 'safety')
+  it.each(['glock_17', 'glock_18'])('%s has no safety lever: B turns nothing on it', (weapon) => {
+    expect(safetyReach(weapon, 'R').safe).toBe(false)
+  })
+
+  it('colt_m1911: the thumb of the shooting hand comes toward the lever', () => {
+    const { min, rest } = safetyReach('colt_m1911', 'R', 'safety')
     expect(min).toBeLessThan(rest - 0.01)
   })
 

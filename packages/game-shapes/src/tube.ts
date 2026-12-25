@@ -143,10 +143,26 @@ const grain = (s: number, y: number, seed: number): number => {
 /** How much of a box kernel `k` wide, centred `d` off the middle of a span `w` wide, overlaps the span: a share of `k`. */
 const overlap = (d: number, w: number, k: number): number => Math.max(0, Math.min((w + k) / 2 - Math.abs(d), w, k)) / k
 
+/** How far past the tube a gap at its very end is read: nothing stands there, so the gap goes on (metres, further than any blur of it). */
+const PAST_END = 1e3
+
+/** A gap and the span up the tube it is read over (`low`, `top`): its own, and on past the tube's end when it reaches it. */
+interface OpenHole extends TubeHole {
+  readonly low: number
+  readonly top: number
+}
+
+/**
+ * The gaps of a tube `h` tall as they are read. No wall stands past the end, so a gap there has no edge to round or tear: reading one left a rim of wall, and the
+ * ring of the end drawn in the air, over a gap all round.
+ */
+const openHoles = (holes: readonly TubeHole[], h: number): readonly OpenHole[] =>
+  holes.map((hole) => ({ ...hole, low: hole.y0 <= -h / 2 + 1e-6 ? -PAST_END : hole.y0, top: hole.y1 >= h / 2 - 1e-6 ? PAST_END : hole.y1 }))
+
 /** Whether the wall `d` metres round the point (`a` its angle, `y` its height, `r` the radius of the middle of the wall), along it and up it, is all in the holes. */
-const inBlocks = (holes: readonly TubeHole[], a: number, y: number, r: number, d: number): boolean =>
+const inBlocks = (holes: readonly OpenHole[], a: number, y: number, r: number, d: number): boolean =>
   [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].every(([ds, dy]) =>
-    holes.some((hole) => Math.abs(turnBetween(a + ds! / r, hole.angle)) * r <= hole.width / 2 + 1e-9 && y + dy! >= hole.y0 - 1e-9 && y + dy! <= hole.y1 + 1e-9))
+    holes.some((hole) => Math.abs(turnBetween(a + ds! / r, hole.angle)) * r <= hole.width / 2 + 1e-9 && y + dy! >= hole.low - 1e-9 && y + dy! <= hole.top + 1e-9))
 
 /** The shortest turn from `b` to `a` (radians, in [-π, π]). */
 const turnBetween = (a: number, b: number): number => {
@@ -333,7 +349,8 @@ interface StretchGrid {
 }
 
 const stretchGrid = (f: TubeFrame, y0: number, y1: number): StretchGrid => {
-  const { wall, angle, outerAt, innerAt, holes, craters } = f
+  const { wall, angle, outerAt, innerAt, craters } = f
+  const holes = openHoles(f.holes, f.h)
   const rows = Math.max(1, Math.ceil((y1 - y0) / FINE_ROW))
   const cols = SUB_COLUMNS
   const total = f.n * cols
@@ -363,17 +380,17 @@ const stretchGrid = (f: TubeFrame, y0: number, y1: number): StretchGrid => {
     // the scab round the breach is looked up from the point moved by a coarse noise (`HOLE_WARP` over `HOLE_WARP_SCALE`), so its reach wanders with the aggregate
     const ws = s + HOLE_WARP * grain(s / HOLE_WARP_SCALE, y / HOLE_WARP_SCALE, 7)
     const wy = y + HOLE_WARP * grain(s / HOLE_WARP_SCALE, y / HOLE_WARP_SCALE, 13)
-    const blocks = (list: readonly TubeHole[], ps: number, py: number, kernel: number): number => {
+    const blocks = (list: readonly OpenHole[], ps: number, py: number, kernel: number): number => {
       let sum = 0
       for (const hole of list) {
         const high = hole.y1 - hole.y0
         const across = overlap(turnBetween(ps / r, hole.angle) * r, hole.width, kernel * hole.width)
-        if (across > 0) sum += across * overlap(py - (hole.y0 + hole.y1) / 2, high, kernel * high)
+        if (across > 0) sum += across * overlap(py - (hole.low + hole.top) / 2, hole.top - hole.low, kernel * high)
       }
       return sum
     }
     // the blocks the world took out round the point: those a round went through (a crater in them) and those that went with no round (a charge, a cut)
-    const inHole = (hole: TubeHole): boolean => Math.abs(turnBetween(a, hole.angle)) * r <= hole.width / 2 && y >= hole.y0 && y <= hole.y1
+    const inHole = (hole: OpenHole): boolean => Math.abs(turnBetween(a, hole.angle)) * r <= hole.width / 2 && y >= hole.low && y <= hole.top
     const goneShot = holes.some((hole, i) => shot[i] && inHole(hole))
     const goneBlind = holes.some((hole, i) => !shot[i] && inHole(hole))
     // the breach of a block no round went through is open only in the blocks gone (CLAUDE.md §12): its edge rounded and torn into them, never past them
@@ -1378,7 +1395,10 @@ const drawSide = (grid: StretchGrid, st: Stretch, k: number, o: TubeOut, only?: 
   // outline does there (the face's flakes cross the end where they cross its last row)
   const end = (i: number, up: 1 | -1): void => {
     const rimR = outerAt(i === 0 ? grid.y0 : grid.y1)
+    const same = (P: Point, Q: Point): boolean => P.p[0] === Q.p[0] && P.p[1] === Q.p[1] && P.p[2] === Q.p[2]
     const cap = (P: Point, Q: Point, R: Point): void => {
+      // (where the wall opens at the end the two outlines finish on one point: no triangle between it and itself)
+      if (same(P, Q) || same(Q, R) || same(R, P)) return
       // laid facing up (or down) whichever way round the three come
       const turn = (Q.p[2] - P.p[2]) * (R.p[0] - P.p[0]) - (Q.p[0] - P.p[0]) * (R.p[2] - P.p[2])
       for (const X of turn * up >= 0 ? [P, Q, R] : [P, R, Q]) index.push(vertex(X.p[0], X.p[1], X.p[2], 0, up, 0, 0.5 + (0.5 * X.p[0]) / rimR, 0.5 + (0.5 * X.p[2]) / rimR))

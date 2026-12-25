@@ -90,7 +90,12 @@ export type DamageOptions = Partial<Omit<DamageRules, 'severity' | 'blast' | 'se
   readonly segments?: Partial<DamageRules['segments']>
 }
 
-export type CorpseOptions = { readonly max: number; readonly seconds: number }
+export type CorpseOptions = {
+  readonly max: number
+  readonly seconds: number
+  /** Seconds a corpse takes to sink into the ground before it is gone (default 4). */
+  readonly sinkSeconds?: number
+}
 
 export type CharactersOptions = {
   readonly packs?: readonly CharacterPack[]

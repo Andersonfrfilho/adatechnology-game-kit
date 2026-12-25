@@ -42,3 +42,8 @@ cena.add(carro.group); carro.damageables                  // [{ material, zone, 
 - Dano de nível 2: a linha de contato mais forte de cada `tag` vira `crashVehicle`. Parado (< 0,05 m/s por 30 passos), os cascos amassados são refeitos; casco que toca algo só anda para dentro e, para fora, 2 mm (`holdWithin`).
 - Cascos: `createHullPlanCache` (cache por modelo; carro amassado sai dele) e o worker `vehicles.hull-plan`; K1 a K7 nos 69 modelos em `vehicle-hulls.test.ts`.
 - Medição em AMD (pior quadro e p99 do `hulls()` no passo fixo) fica na T8.6; o interior é da spec 009.
+
+## Aeronave em voo (`createAircraftFlight`)
+- `createAircraftFlight(THREE, kit, built, flyBy, { onLeave: 'hide' | 'dispose', leave })`: `step(dt)` por passo fixo (avança o voo, ajusta a velocidade de rotores/hélices (`kit.spinners(context)`) por `pose.rotor` e roda `kit.tick`; não rode o tick do mesmo contexto por fora), `render(alpha)` por quadro (interpola a pose e o ângulo dos rotores), `root` entra na cena (não o grupo do `build`).
+- Ao sair: esconde (`restart(outroFlyBy)` reaproveita) ou, com `onLeave: 'dispose'`, libera com `discardObject3D` (§8). Rotor e hélice só em `quality: 'high'`; lite voa sem girar.
+- Aeronave em voo não registra pegada, colisor nem célula de navegação.

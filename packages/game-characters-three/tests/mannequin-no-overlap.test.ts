@@ -38,6 +38,7 @@ describe('mannequin area: no body enters another over any sequence', () => {
     const box = new THREE.Box3()
     const duration = module.durationOf(sequenceId)
     for (let k = 0; k <= SAMPLES; k++) {
+      await new Promise((resolve) => setImmediate(resolve)) // a crawl of the whole row takes minutes on the CI: it must not starve the test runner
       module.seek((k / SAMPLES) * duration)
       bodies.forEach((mannequin, i) => {
         mannequin.root.updateMatrixWorld(true)

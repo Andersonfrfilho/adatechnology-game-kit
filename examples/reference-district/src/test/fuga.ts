@@ -10,11 +10,6 @@ const PEOPLE = 16
 const AGENTS = 36
 /** Shirts of the game's block, taken in turn. */
 const COLORS = [0x3e6a8a, 0xd0a030, 0x6a5a3a, 0x8a3a5a, 0x4a7a4a, 0x7a4a2a] as const
-const BODIES = [
-  { type: 'Lento', human: true, decay: 0, seed: 4242, skin: 0xb07a52, fem: false, life: 1, hs: 'short', hair: 0x2a1e16 },
-  { type: 'Lento', human: true, decay: 0, seed: 813, skin: 0x8a5a3a, fem: false, life: 2 },
-  { type: 'Lento', human: true, decay: 0, seed: 814, skin: 0xa8714a, fem: true, life: 1 },
-] as const
 
 /** Deterministic spread, no random: the nth value of a low-discrepancy sequence in 0..1. */
 const spread = (index: number): number => (index * 0.6180339887) % 1
@@ -31,5 +26,5 @@ export function fugaSceneOf({ hour }: { readonly hour: number }): CivilianScene 
     return { id: `civilian_${index}`, home, color: COLORS[index % COLORS.length], child: index % 5 === 4, routine: [[Math.floor(hour), 'east']] }
   })
   const agents = Array.from({ length: AGENTS }, (_, index) => [WEST_X + 14 + spread(index) * 26, LANE_Z - 4 + spread(index * 7 + 3) * 8] as const)
-  return { people, buildings, waypoints: (building) => [[building.x + building.w / 2, building.z + building.d / 2]], bodies: BODIES, agents }
+  return { people, buildings, waypoints: (building) => [[building.x + building.w / 2, building.z + building.d / 2]], agents }
 }

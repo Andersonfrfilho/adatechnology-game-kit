@@ -50,6 +50,27 @@ describe('the mound does not depend on the order of the agents', () => {
   })
 })
 
+describe('the dead heap at their angle of repose', () => {
+  it('ten dead shot in the same spot (a horde coming single file) make a slope a walker climbs, not a ridge one cell wide', () => {
+    const crowd = newCrowd()
+    for (let k = 0; k < 10; k++) crowd.corpses.add({ x: 2.25, z: -3.25, yaw: 0, height: 1, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: k * 0.1, named: 0 })
+    update(crowd, 1)
+    const { mound } = crowd
+    const grid = createNavGrid({ size: 128 })
+    let steepest = 0
+    for (let cell = 0; cell < mound.length; cell++) {
+      if (!mound[cell]) continue
+      const cx = cell % grid.n
+      const cz = Math.floor(cell / grid.n)
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) steepest = Math.max(steepest, mound[cell]! - (mound[(cz + dz) * grid.n + cx + dx] ?? 0))
+    }
+    // ten bodies 0.25 m thick: stacked in their three cells they would stand 2.5 m (cut at the ceiling of 1.6 m)
+    expect(Math.max(...mound)).toBeLessThan(1000)
+    expect(steepest).toBeLessThanOrEqual(300)
+    expect(mound.reduce((sum, millimetres) => sum + millimetres, 0)).toBe(10 * 3 * 250)
+  })
+})
+
 describe('a mound that gives way', () => {
   it('three lying bodies in a stack and one standing on them: when the base goes, the one on top drops and falls or staggers by collapse', () => {
     const crowd = newCrowd()

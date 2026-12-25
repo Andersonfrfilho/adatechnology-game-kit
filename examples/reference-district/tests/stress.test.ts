@@ -2,6 +2,7 @@ import { createArsenal } from '@adatechnology/game-weapons'
 import { describe, expect, it } from 'vitest'
 
 import { DataError } from '../src/game/read'
+import { BATTLE_PLAN, battleOptionsOf } from '../src/test/battle-plan'
 import { parsePageChoice } from '../src/test/scenario'
 import { STRESS_SYSTEMS, createStressDriver, parseStressPlan, stressOptionsOf } from '../src/test/stress'
 import type { StressHost, StressPlan } from '../src/test/stress'
@@ -9,7 +10,7 @@ import { readJson, site } from './helpers'
 
 const short = parseStressPlan(readJson('recorte-1.stress.json'), 'curto')
 const long = parseStressPlan(readJson('recorte-1.stress.json'), 'longo')
-const brokenCopy = (): { cases: { longo: Record<string, unknown> & { actions: Record<string, unknown>[]; releases: Record<string, unknown>[]; phases: Record<string, unknown>[] } } } =>
+const brokenCopy = (): { cases: Record<'curto' | 'longo', Record<string, unknown> & { actions: Record<string, unknown>[]; releases: Record<string, unknown>[]; phases: Record<string, unknown>[] }> } =>
   structuredClone(readJson('recorte-1.stress.json')) as ReturnType<typeof brokenCopy>
 
 describe('the stress scene (?cena=estresse)', () => {
@@ -24,36 +25,39 @@ describe('the stress scene (?cena=estresse)', () => {
     for (const shot of short.shots) expect(shot.at).toBeLessThan(short.seconds)
   })
 
-  it('the long case plays at least five minutes in six phases, each with its print', () => {
-    expect(long.seconds).toBeGreaterThanOrEqual(300)
-    expect(long.phases.map((phase) => phase.id)).toEqual(['1-chegada', '2-sem-carro', '3-tiroteio', '4-explosoes', '5-invasao', '6-rescaldo'])
+  it('the long case measures the battle (?cena=batalha): five minutes in its six phases, each with its print', () => {
+    expect(long.battle).toBe(true)
+    expect(long.seconds).toBe(BATTLE_PLAN.seconds)
+    expect(long.phases).toEqual(BATTLE_PLAN.phases)
     for (const phase of long.phases) expect(long.shots.some((shot) => shot.at >= phase.from && shot.at < phase.to)).toBe(true)
-    const kinds = new Set(long.actions.map((action) => action.kind))
-    expect([...kinds].sort()).toEqual(['detonate', 'fire', 'throw'])
-    expect(long.actions.some((action) => action.kind === 'fire' && action.target === 'horda')).toBe(true)
-    expect(long.moves.some((move) => move.mode === 'first')).toBe(true)
-    expect(long.releases.reduce((sum, release) => sum + release.count, 0)).toBeLessThanOrEqual(long.reserve)
+    // the battle's own script plays it: this one only writes the frames down
+    expect(long.actions).toEqual([])
+    expect(long.releases).toEqual([])
+    expect(parsePageChoice('?cena=estresse')).toMatchObject({ isBattle: true })
+    expect(parsePageChoice('?cena=batalha')).toMatchObject({ isBattle: true, isStress: false })
   })
 
-  it('parks the motorcycle and the aircraft of the fleet, and fills only zones of the site', () => {
-    expect(long.vehicles.map((vehicle) => vehicle.ref)).toEqual(['commuter_motorcycle', 'attack_helicopter', 'transport_helicopter', 'light_attack_turboprop'])
+  it('parks only the motorcycle (no aircraft stands: they fly), and fills only zones of the site', () => {
+    expect(long.vehicles.map((vehicle) => vehicle.ref)).toEqual(['commuter_motorcycle'])
     const zones = new Set(site.hordes.map((zone) => zone.id))
     for (const plan of [short, long]) for (const zone of [...plan.hordeZones, ...plan.releases.map((release) => release.zone)]) expect(zones.has(zone)).toBe(true)
-    const options = stressOptionsOf(long)
-    expect(options).toMatchObject({ zombies: 1200, hordeReserve: 800, standPoles: true, start: { x: long.spot.x, z: long.spot.z } })
-    expect(options.extraProps).toHaveLength(long.vehicles.length)
+    expect(stressOptionsOf(long)).toEqual(battleOptionsOf(BATTLE_PLAN))
+    expect(stressOptionsOf(short)).toMatchObject({ standPoles: true, start: { x: short.spot.x, z: short.spot.z } })
   })
 
   it('refuses a fire action with both rounds and seconds, a release over the reserve and a gap between phases', () => {
     const both = brokenCopy()
-    both.cases.longo.actions[0]!.seconds = 1
-    expect(() => parseStressPlan(both)).toThrow(DataError)
+    both.cases.curto.actions[0]!.seconds = 1
+    expect(() => parseStressPlan(both, 'curto')).toThrow(DataError)
     const over = brokenCopy()
-    over.cases.longo.releases[0]!.count = 5000
+    over.cases.longo.releases.push({ at: 10, zone: 'street_far', count: 5000 })
     expect(() => parseStressPlan(over)).toThrow(DataError)
     const gap = brokenCopy()
     gap.cases.longo.phases[1]!.from = 50
     expect(() => parseStressPlan(gap)).toThrow(DataError)
+    const idle = brokenCopy()
+    idle.cases.curto.actions = []
+    expect(() => parseStressPlan(idle, 'curto')).toThrow(DataError)
   })
 
   it('tells the time in the groups the ruler reads (tools/gpu/stress-scene.mjs SYSTEM_GROUPS)', () => {
@@ -91,12 +95,6 @@ describe('the stress script is deterministic', () => {
     expect(first.filter((event) => event.includes(' shot ')).length).toBeGreaterThan(0)
     expect(first.filter((event) => event.includes(' begin ')).length).toBe(short.actions.length)
     expect(eventsOf(short, short.seconds)).toEqual(first)
-  })
-
-  it('the first minutes of the long case (walk, shots at the horde, grenades, rockets), twice, make the same calls', () => {
-    const first = eventsOf(long, 160)
-    for (const kind of [' move ', ' shot ', ' detonate ', ' throw ']) expect(first.some((event) => event.includes(kind))).toBe(true)
-    expect(eventsOf(long, 160)).toEqual(first)
   })
 
   it('another seed changes the shots (the seed is what the script varies by)', () => {
