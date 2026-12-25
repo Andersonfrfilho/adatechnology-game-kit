@@ -221,6 +221,8 @@ export type AvatarDownSource = (pose: Float64Array, dt: number) => {
   readonly pin?: boolean
   /** Where the hips are drawn, given where the clip has them in the body's frame, from where they stand at rest, and the body's yaw (a rise that brings the body's place under them: `createRiseCarry`). */
   readonly carry?: { hips(x: number, z: number, yaw: number): { readonly x: number; readonly z: number } } | null
+  /** The body once its clip is on the floor, before its place is read (a fall joined on its way: `pure.FallAgain.keep`; a blow taken: `createPlayerFloor`). */
+  readonly placed?: (posed: pure.PosedSkeleton) => void
 } | null
 
 /**
@@ -344,6 +346,8 @@ export type MannequinAvatar = {
   setAction(source: AvatarActionSource | null): void
   /** Puts the body down on the floor by `source` (a knockout), whatever the walk and the fighting layer do; null brings it back to them. */
   setDown(source: AvatarPostureSource | null): void
+  /** Up from the floor before its rise was over, the body goes from the pose it has into the one of its feet over `seconds` (left alone it takes a gait's cross-fade: a trunk still bent snapped upright). */
+  riseInto(seconds: number): void
   /** The body is down by `setDown` now. */
   readonly down: boolean
   /** The room's walk of a body lying face down (`RoomAvatar.prone`): the speed it crawls at and the eye's height over the feet; null on its feet. */
@@ -406,6 +410,8 @@ export type MannequinAvatar = {
   readonly hurt: { readonly t: number; readonly weight: number; readonly place: string } | null
   /** The body as it was drawn last (its skeleton posed, in the frame of `root`): a body striking at it aims at its face or its guard from it. */
   readonly drawn: pure.PosedSkeleton
+  /** Its pose as it was drawn last, in its own angles (down: its ground clip's), written over every frame. */
+  readonly pose: Float64Array
   /** `drawn` with the guard held where the rules read it: the first person draws it wide of the view (`createViewGuard`). */
   readonly guardDrawn: pure.PosedSkeleton
   /** A blow the held guard stops reaches it in `contactIn` seconds: the arms drawn wide come back to meet it. */
@@ -579,6 +585,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const pelvis = skeleton.index.get('pelvis')!
   let stumbleSource: AvatarStumbleSource | null = null
   let isDown = false
+  /** The seconds left of its rise going into the pose of its feet (`riseInto`): no gait begins meanwhile (the place still catches up with the hips, and a clip begun over the flinch bent the trunk twice in a frame). */
+  let intoFeet = 0
   /** Where the pelvis was (the body's frame) in the last frame down that did not pin it, and the offset a pinned clip eases out from it (seconds into `PIN_EASE`). */
   // kept, not made each frame (§15): `has` says whether it holds a place
   const unpinned = { has: false, x: 0, z: 0 }
@@ -1195,7 +1203,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     update(dt, told) {
       clock += dt
       // the step of a blow is the feet's own: no gait goes with the speed it gives the body
-      const state = stride.quiet ? { ...told, speed: 0 } : told
+      const state = stride.quiet || intoFeet > 0 ? { ...told, speed: 0 } : told
       // down on the floor (a knockout): the ground clip alone, put on the floor by its own frame
       const wasDown = isDown
       const laid = downSource?.(pose, dt) ?? null
@@ -1210,9 +1218,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         fight.step(dt, false)
         // a blow that was on its way when the body fell is not drawn when it is up, nor is its arm carried into the next one
         landedNow = null
+        // (nor the flinch of a blow taken there: the floor has its own)
+        hurt = null
         arms.reset()
         pure.poseSkeleton(skeleton, pose, posed, false)
         pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, laid.animation, laid.t, posed)
+        laid.placed?.(posed)
         const at = pelvis * 3
         if (laid.pin) {
           if (unpinned.has) {
@@ -1266,6 +1277,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         playing = { id: 'prone', compiled: null, time: 0 }
       }
       if (!air?.committed) choose(state)
+      if (intoFeet > 0) {
+        if (wasDown) fadeSeconds = intoFeet
+        intoFeet = Math.max(0, intoFeet - dt)
+      }
       const root = mannequin.root
       if (feet && dt > 0) {
         const moved = { x: root.position.x - feet.x, z: root.position.z - feet.z }
@@ -1505,6 +1520,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     setDown(next) {
       downSource = next
     },
+    riseInto(seconds) {
+      intoFeet = seconds
+    },
     setProne(next) {
       proneNow = next
     },
@@ -1625,6 +1643,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return hurt ? { t: hurt.t, weight: hurtWeightOf(hurt.t), place: hurt.target } : null
     },
     drawn: posed,
+    pose,
     get guardDrawn() {
       return viewGuard.ruled ?? posed
     },

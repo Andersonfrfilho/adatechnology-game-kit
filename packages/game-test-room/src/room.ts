@@ -1676,6 +1676,14 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     moduleKnock = { blackout: knock.blackout === true }
     action('player_knocked_out', t('act.knocked_out'), { data: { lieSeconds: knock.lieSeconds, blackout: knock.blackout === true } })
   }
+  /** The player's body got to its feet before the knockout was over (a blow as it got up): the view and the keys are its own again. */
+  const standPlayer = (): void => {
+    if (!moduleKnock) return
+    moduleKnock = null
+    player.standUp()
+  }
+  /** The player still lies, or is thrown, by a knock (one `standPlayer` ended is dropped by the next frame). */
+  const knockHolds = (): boolean => player.knocked !== null && (player.knocked.down || player.knocked.lying > 0 || player.knocked.airborne)
   /**
    * A shove of the player by a module that does not fell it (`shovePlayer`): the player is carried along the way over its length (eased as a stepping plan's pelvis is: `smooth`), stopped by what is in
    * the way (`moveBy`); the view snaps back (`SHOVE_JOLT`, declared) and sways a little over the same seconds, then settles where it was (the sway is the change of a windowed sine, so it returns to nothing).
@@ -1685,7 +1693,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let shoveNow: { readonly away: readonly [number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; readonly viewed: boolean; t: number; moved: number; swayed: number } | null = null
   let playerShoveCount = 0
   const shovePlayer = (shove: RoomPlayerShove): void => {
-    if (seating.seat || moduleKnock || player.knocked) return
+    if (seating.seat || moduleKnock || knockHolds()) return
     const length = Math.hypot(shove.away[0], shove.away[2]) || 1
     const strength = Math.min(1, Math.max(0, shove.strength))
     const viewed = shove.view === 'always' || (shove.view !== 'none' && !thirdActive())
@@ -1703,7 +1711,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const stepShove = (dt: number): void => {
     const shove = shoveNow
     if (!shove) return
-    if (player.knocked) {
+    if (knockHolds()) {
       shoveNow = null
       return
     }
@@ -5167,6 +5175,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     strikePlayer,
     knockOutPlayer,
+    standPlayer,
     shovePlayer,
     get playerShoves() {
       return { count: playerShoveCount, now: shoveNow ? { seconds: shoveNow.t, of: shoveNow.seconds } : null }

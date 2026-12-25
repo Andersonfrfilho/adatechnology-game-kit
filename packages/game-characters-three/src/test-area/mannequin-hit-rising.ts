@@ -114,7 +114,7 @@ export const stoodOf = (body: Drawn): { readonly place: Place; readonly pose: Fl
 export const fellAgainOf = (
   body: Drawn,
   fall: {
-    readonly down: DownState
+    readonly down: { readonly plan: { readonly request: { readonly cause: pure.FallCause } } }
     readonly cause: pure.FallCause
     readonly away: readonly [number, number]
     readonly handedness: pure.Handedness

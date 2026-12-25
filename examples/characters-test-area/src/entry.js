@@ -44,6 +44,8 @@ export function loadInto(room, options = {}) {
     struck: (/** @type {import('@adatechnology/game-test-room').RoomBodyHit} */ hit) => room.strikePlayer?.(hit),
     // knocked out (its health or its stun, `createFightVitals`): the room lays the first-person view on the floor and darkens the screen; the third-person body falls by itself
     knocked: (/** @type {import('@adatechnology/game-test-room').RoomPlayerKnock} */ knock) => room.knockOutPlayer?.(knock),
+    // on its feet by a blow as it got up, before that is over
+    stood: () => room.standPlayer?.(),
     // shoved and kept its feet (a stumble): the room carries the player and snaps and sways the view; the third-person body stumbles by itself
     shoved: (/** @type {import('@adatechnology/game-test-room').RoomPlayerShove} */ shove) => room.shovePlayer?.(shove),
     // the third person: the keys, the view and the body's heading (Shift + S runs toward the camera facing it; the middle button or Home brings the camera behind the body)
