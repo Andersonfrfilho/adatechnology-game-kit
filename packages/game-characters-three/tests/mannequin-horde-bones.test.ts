@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import { createMannequinHorde, hordeKindOf, playerSkeletonOf } from '../src'
 import type { HordeCrowd, HordeLook, MannequinHorde } from '../src'
-import { CROSS_FADE } from '../src/test-area/mannequin-avatar'
+import { CROSS_FADE } from '../src/avatar/mannequin-avatar'
 
 /**
  * A change of clip keeps a body a body (revisão de anatomia da batalha, 2026-12-22): in every change the horde can make, at several moments of the clip it leaves, each bone keeps its length,

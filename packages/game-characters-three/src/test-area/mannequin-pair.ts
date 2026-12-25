@@ -1,8 +1,8 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
-import type { StepClip, StepClips, StepPlanId } from './mannequin-npc'
-import { yawDelta } from './mannequin-play-logic'
-import type { FloorPlace } from './mannequin-play-logic'
+import type { StepClip, StepClips, StepPlanId } from '../avatar/mannequin-npc'
+import { yawDelta } from '../avatar/mannequin-play-logic'
+import type { FloorPlace } from '../avatar/mannequin-play-logic'
 
 /**
  * The pair of the play mode between two stagings of its script, as plain numbers (no drawing): where each body stands for the next staging, the steps that take it there, and the

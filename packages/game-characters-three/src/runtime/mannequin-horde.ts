@@ -7,7 +7,7 @@ import { defaultHairOf } from '../mannequin'
 import type { HairStyle, MannequinColors } from '../mannequin'
 import { createMannequinCrowd } from '../mannequin-gpu'
 import type { CrowdBody, CrowdLook, CrowdSolve, MannequinClothes, MannequinCrowd } from '../mannequin-gpu'
-import { CROSS_FADE, naturalSpeedOf } from '../test-area/mannequin-avatar'
+import { CROSS_FADE, naturalSpeedOf } from '../avatar/mannequin-avatar'
 import type { THREE_NS, Three } from '../three'
 import { animationsFor, askGroundKeys, playerSkeletonOf, solveHere } from './player-mannequin'
 

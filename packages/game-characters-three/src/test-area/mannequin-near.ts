@@ -1,6 +1,6 @@
 import type { skeleton as pure } from '@adatechnology/game-characters'
 
-import type { ArmsAround } from './mannequin-avatar'
+import type { ArmsAround } from '../avatar/mannequin-avatar'
 
 /** A body standing in the area, as the arms of another keep out of it. */
 type Standing = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly place: { readonly x: number; readonly z: number; readonly yaw: number } }

@@ -1,7 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { GROUND_AHEAD, animationsFor, armedGroundClips, playerSkeletonOf, solveKeyOf } from '../runtime/player-mannequin'
-import { AVATAR_CLIPS } from './mannequin-avatar'
+import { AVATAR_CLIPS } from '../avatar/mannequin-avatar'
 import { fallRiseClipIdsOf } from './mannequin-fall-rise'
 
 /** The falls a target of the range plays, and the hand it is made for. */

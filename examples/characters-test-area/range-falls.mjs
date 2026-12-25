@@ -18,7 +18,7 @@ const versionOf = () => {
   const hash = createHash('sha256')
   const dist = join(packages, 'game-characters/dist')
   for (const file of readdirSync(dist).filter((name) => name.endsWith('.js')).sort()) hash.update(readFileSync(join(dist, file)))
-  for (const file of ['test-area/mannequin-range-falls.ts', 'test-area/mannequin-avatar.ts', 'runtime/player-mannequin.ts']) hash.update(readFileSync(join(packages, 'game-characters-three/src', file)))
+  for (const file of ['test-area/mannequin-range-falls.ts', 'avatar/mannequin-avatar.ts', 'runtime/player-mannequin.ts']) hash.update(readFileSync(join(packages, 'game-characters-three/src', file)))
   return hash.digest('hex').slice(0, 16)
 }
 

@@ -1,4 +1,4 @@
-import { FACING_ANGLE, facingIndexOf } from './mannequin-play-logic'
+import { FACING_ANGLE, facingIndexOf } from '../avatar/mannequin-play-logic'
 
 type Place = { readonly x: number; readonly z: number }
 

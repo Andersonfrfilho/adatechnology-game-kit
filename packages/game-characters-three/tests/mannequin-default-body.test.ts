@@ -8,7 +8,7 @@ import type { TestableModule } from '@adatechnology/game-contracts'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { fightMoveOf } from '../src/test-area/mannequin-avatar'
+import { fightMoveOf } from '../src/avatar/mannequin-avatar'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'

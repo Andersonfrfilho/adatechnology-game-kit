@@ -3,8 +3,8 @@ import { ANTHROPOMETRY_REFERENCE, skeleton as pure } from '@adatechnology/game-c
 import { createMannequin, defaultHairOf } from '../mannequin'
 import type { HairStyle, MannequinColors } from '../mannequin'
 import type { CrowdSolve } from '../mannequin-gpu'
-import { PRONE_CLIP, createMannequinAvatar } from '../test-area/mannequin-avatar'
-import type { MannequinAvatar } from '../test-area/mannequin-avatar'
+import { PRONE_CLIP, createMannequinAvatar } from '../avatar/mannequin-avatar'
+import type { MannequinAvatar } from '../avatar/mannequin-avatar'
 import { PRONE_CLIPS } from '../mannequin/prone-clips'
 import type { Three } from '../three'
 

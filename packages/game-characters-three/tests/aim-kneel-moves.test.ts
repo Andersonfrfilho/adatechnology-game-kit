@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { kneelStepOf } from '../src/test-area/aim-kneel-moves'
-import type { AimKneel, KneelAt, KneelMove } from '../src/test-area/aim-kneel-moves'
+import { kneelStepOf } from '../src/avatar/aim-kneel-moves'
+import type { AimKneel, KneelAt, KneelMove } from '../src/avatar/aim-kneel-moves'
 
 const at = (move: KneelMove): KneelAt => ({ move, side: 'R' })
 const knee: AimKneel = { side: 'R', on: 'knee' }

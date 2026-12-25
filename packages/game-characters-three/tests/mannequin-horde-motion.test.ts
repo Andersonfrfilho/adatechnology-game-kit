@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import { STRIKE_STEP, animationsFor, createMannequinHorde, deathSlideOf, fallSideOf, playerSkeletonOf, sampleClip, strikeEnterOf, strikeReachOf } from '../src'
 import type { HordeCrowd, MannequinHorde } from '../src'
-import { CROSS_FADE } from '../src/test-area/mannequin-avatar'
+import { CROSS_FADE } from '../src/avatar/mannequin-avatar'
 
 /**
  * How the horde moves (revisões de naturalidade e anatomia da batalha, 2026-12-22), read from the poses it writes, with no GPU: each agent with its own phase and cadence (no horde in step),
