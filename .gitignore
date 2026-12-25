@@ -64,6 +64,5 @@ examples/vehicles-test-area/shots/phase0-sanity.json
 # prints of the reference district (pnpm check:district): rewritten by every run
 examples/reference-district/shots/
 examples/characters-test-area/shots/mannequin/
-examples/characters-test-area/shots/levantando/
 examples/characters-test-area/shots/mannequin-levels/
 examples/characters-test-area/shots/anatomy/

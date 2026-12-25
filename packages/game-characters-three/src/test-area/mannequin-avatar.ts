@@ -803,6 +803,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (lowFoot >= 0 && low !== lowFoot) stepped = low === 0 ? 'left' : 'right'
     lowFoot = low
   }
+  /** What is drawn of the pose: `posed`, or in the first person with the arms that come to the eye drawn wide (`viewGuard.keepOff`); the rules read `posed`. */
+  const seenPosed = (dt: number): pure.PosedSkeleton => {
+    if (view.mode !== 'first' || !view.camera) {
+      viewGuard.release()
+      return posed
+    }
+    return viewGuard.keepOff(pose, posed, view.camera, mannequin.root.rotation.y, dt, isDown || hurt !== null) ?? posed
+  }
   /** Bends the neck, the head and the thoracic joint of `pose` to the view's pitch (smoothed), `weight` of it: 0 leaves them to the clip (a body down, in the air, striking or in an action). */
   const layPitch = (dt: number, pitch: number, weight: number): void => {
     headPitch = headPitch === null || dt <= 0 ? pitch : headPitch + (pitch - headPitch) * (1 - Math.exp(-PITCH_FOLLOW * dt))
@@ -1258,7 +1266,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           unpinned.z = posed.position[at + 2]!
           pinEase.has = false
         }
-        mannequin.apply(posed, inhaleAt(clock), 0, 0, dt)
+        mannequin.apply(seenPosed(dt), inhaleAt(clock), 0, 0, dt)
         mannequin.setEyelids(laid.lids)
         // the smoothed eye of the walk (`viewEye`) is of before the fall: down, the eye is the head's (no time passed: it is copied)
         settleViewEye(0, false)
@@ -1470,7 +1478,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
-      mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35), dt)
+      // the guard has its own places in the view (`viewGuard.lay`)
+      mannequin.apply(fight.weight > 0 ? posed : seenPosed(dt), inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35), dt)
       mannequin.setEyelids(lids)
       if (heldYaw !== null) mannequin.root.rotation.y = heldYaw
       footOnFloor()
