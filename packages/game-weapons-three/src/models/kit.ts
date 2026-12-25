@@ -142,6 +142,17 @@ export function modelKit(host: Three): ModelKit {
     mesh.receiveShadow = true
     return mesh
   }
+  /** The upright cylinder of these measures, made once and shared by every model, as a box is. */
+  const cylinder = (radiusTop: number, radiusBottom: number, height: number, segments: number): THREE_NS.BufferGeometry => {
+    const key = `cylinder:${radiusTop},${radiusBottom},${height},${segments}`
+    let geometry = geometries.get(key)
+    if (!geometry) {
+      geometry = new THREE.CylinderGeometry(radiusTop, radiusBottom, height, segments)
+      markShared(geometry)
+      geometries.set(key, geometry)
+    }
+    return geometry
+  }
   const place = (parent: Parent, mesh: THREE_NS.Mesh, x: number, y: number, z: number): THREE_NS.Mesh => {
     mesh.position.set(x, y, z)
     parent.add(mesh)
@@ -166,15 +177,15 @@ export function modelKit(host: Three): ModelKit {
       return mesh
     },
     cylinderX(parent, radius, length, material, x, y, z, segments = 16, radiusEnd) {
-      const mesh = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(radiusEnd ?? radius, radius, length, segments), material))
+      const mesh = shadowed(new THREE.Mesh(cylinder(radiusEnd ?? radius, radius, length, segments), material))
       mesh.rotation.z = -PI / 2
       return place(parent, mesh, x, y, z)
     },
     cylinderY(parent, radius, height, material, x, y, z, segments = 16, radiusEnd) {
-      return place(parent, shadowed(new THREE.Mesh(new THREE.CylinderGeometry(radiusEnd ?? radius, radius, height, segments), material)), x, y, z)
+      return place(parent, shadowed(new THREE.Mesh(cylinder(radiusEnd ?? radius, radius, height, segments), material)), x, y, z)
     },
     cylinderZ(parent, radius, length, material, x, y, z, segments = 16) {
-      const mesh = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, segments), material))
+      const mesh = shadowed(new THREE.Mesh(cylinder(radius, radius, length, segments), material))
       mesh.rotation.x = PI / 2
       return place(parent, mesh, x, y, z)
     },

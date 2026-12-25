@@ -33,6 +33,9 @@ const LEVERS = {
 /** How far each lever turns from where the gun is ready, radians: on safe, with the hammer lowered, on automatic. */
 export const LEVER_TURN = { safety: 0.5, lower: 0.45, selector: 0.7 } as const
 
+/** The flanks already measured on each handgun, by where on its side: a gun is always drawn the same, so its triangles are asked once. */
+const flanks = new WeakMap<HandgunContract, Map<string, number>>()
+
 export const addHandgunLevers = (kit: ModelKit, built: BuiltModel, contract: HandgunContract): void => {
   const { THREE } = kit
   const { group, parts } = built
@@ -42,10 +45,17 @@ export const addHandgunLevers = (kit: ModelKit, built: BuiltModel, contract: Han
   const boundsOf = (object: THREE_NS.Object3D): THREE_NS.Box3 => new THREE.Box3().setFromObject(object).applyMatrix4(group.matrixWorld.clone().invert())
   const slideBox = boundsOf(slide), triggerBox = boundsOf(trigger)
   const cast = createModelRays(THREE, group)
+  const measured = flanks.get(contract) ?? new Map<string, number>()
+  flanks.set(contract, measured)
   /** The flank of the gun at a point of its side, metres from its middle. */
   const flankAt = (x: number, y: number, side: number): number => {
+    const key = `${x},${y},${side}`
+    const known = measured.get(key)
+    if (known !== undefined) return known
     const hit = cast(new THREE.Vector3(x, y, side * 0.1), new THREE.Vector3(0, 0, -side))
-    return hit ? Math.abs(hit.point.z) : Math.max(slideBox.max.z, -slideBox.min.z)
+    const flank = hit ? Math.abs(hit.point.z) : Math.max(slideBox.max.z, -slideBox.min.z)
+    measured.set(key, flank)
+    return flank
   }
   const draw = (lever: Lever, parent: THREE_NS.Object3D, both: boolean): THREE_NS.Group => {
     const x = lever.fromRear === undefined ? triggerBox.getCenter(new THREE.Vector3()).x + lever.fromTrigger! : slideBox.min.x + lever.fromRear

@@ -5,6 +5,8 @@ import { buildFixedBarrel, cartridgeLengthOf, fixedBarrelRadius, openNose, slide
 import { buildBand } from './pistol-guard'
 import { drawn, outlineSolid, sideOutline } from './pistol-outline'
 import type { OutlineSolid } from './pistol-outline'
+import { boxesOf } from './pistol-ribs'
+import type { Boxed } from './pistol-ribs'
 import { buildIronSights } from './pistol-sights'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
@@ -41,6 +43,9 @@ const TRACE = {
 const HALF = { cover: 0.0142, nose: 0.012, body: 0.0128, dust: 0.0112, rail: 0.0088, grip: 0.0156, foot: 0.0166, magazine: 0.0112, guard: 0.0052, port: 0.0092 } as const
 
 const block = (from: TracePoint, to: TracePoint, half: number, turn = 0): OutlineSolid => outlineSolid([alongOf(from[0]), heightOf(from[1])], [alongOf(to[0]), heightOf(to[1])], half, turn)
+/** A row of small blocks drawn as one piece, each still a solid of its own. */
+const drawRow = (kit: ModelKit, parent: THREE_NS.Object3D, key: string, row: readonly Boxed[], material: THREE_NS.Material): THREE_NS.Mesh =>
+  drawn(kit, parent, boxesOf(kit, key, row), material, row.map(({ at: [x, y], half: [along, up, across], turn }) => outlineSolid([x - along, y - up], [x + along, y + up], across, turn)))
 /** Along a straight line of the photo, its x at a height. */
 const lineAt = (a: TracePoint, b: TracePoint) => (py: number): number => a[0] + ((b[0] - a[0]) * (py - a[1])) / (b[1] - a[1])
 
@@ -57,7 +62,7 @@ const buildSlide = (kit: ModelKit, slide: THREE_NS.Group, parts: ModelParts, met
   kit.roundness = 0.3
   box(slide, sizeOf(15), sizeOf(72), HALF.cover * 2 + 0.0014, metal, alongOf(103), heightOf(121), 0, -0.12)
   kit.roundness = roundness
-  for (let i = 0; i < 12; i++) box(slide, 0.0012, sizeOf(48), HALF.cover * 2 + 0.0006, M.dark, alongOf(136 + i * 13), heightOf(124), 0, 0.22)
+  drawRow(kit, slide, '57:ribs', Array.from({ length: 12 }, (_, i): Boxed => ({ at: [alongOf(136 + i * 13), heightOf(124), 0], half: [0.0006, sizeOf(24), HALF.cover + 0.0003], turn: 0.22 })), M.dark)
   for (const side of [1, -1] as const) cylinderZ(slide, sizeOf(8), 0.001, M.steel, alongOf(285), heightOf(100), side * HALF.cover, 14)
   // the base the adjustable rear sight stands on
   box(slide, sizeOf(120), sizeOf(20), 0.012, M.dark, alongOf(182), heightOf(67), 0)
@@ -78,10 +83,8 @@ const buildFrame = (kit: ModelKit, group: THREE_NS.Group, parts: ModelParts, pol
   // the chequering down the front and the back of the grip
   const front = [lineAt([254, 415], [208, 629]), lineAt([346, 415], [300, 629])] as const
   const back = [lineAt([112, 415], [74, 629]), lineAt([155, 415], [112, 629])] as const
-  for (let i = 0; i < 13; i++) for (const [from, to] of [front, back]) {
-    const py = 420 + i * 17
-    box(group, sizeOf(to(py) - from(py)), sizeOf(8), HALF.grip * 2 + 0.0012, M.dark, alongOf((from(py) + to(py)) / 2), heightOf(py), 0)
-  }
+  drawRow(kit, group, '57:chequering', Array.from({ length: 13 }, (_, i) => 420 + i * 17).flatMap((py) => [front, back].map(([from, to]): Boxed => (
+    { at: [alongOf((from(py) + to(py)) / 2), heightOf(py), 0], half: [sizeOf(to(py) - from(py)) / 2, sizeOf(4), HALF.grip + 0.0006], turn: 0 }))), M.dark)
   box(group, sizeOf(54), sizeOf(30), HALF.grip * 2 + 0.0016, M.steel, alongOf(354), heightOf(371), 0, -0.14)
   for (const [px, py, radius] of [[75, 194, 8], [165, 193, 8], [438, 239, 12], [627, 227, 10]] as const) cylinderZ(group, sizeOf(radius), HALF.body * 2 + 0.0014, M.steel, alongOf(px), heightOf(py), 0, 16)
   // the slide stop on the left, and the safety over the trigger on both sides

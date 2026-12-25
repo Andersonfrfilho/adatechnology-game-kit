@@ -1,12 +1,13 @@
 import type * as THREE_NS from 'three'
 
-import { sharedGeometry } from './geometry-cache'
 import { heatify } from './kit'
 import type { ModelKit } from './kit'
 import { aroundBore, BORE_DEPTH, boreRadiusOf, cartridgeLengthOf, openMuzzle, slideStrokeOf } from './pistol-barrel'
 import { buildBand } from './pistol-guard'
 import { alongBarrel, drawn, outlineSolid, sideOutline } from './pistol-outline'
 import type { OutlineSolid } from './pistol-outline'
+import { boxesOf } from './pistol-ribs'
+import type { Boxed } from './pistol-ribs'
 import { buildIronSights } from './pistol-sights'
 import type { IronSightLook } from './pistol-sights'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
@@ -79,30 +80,6 @@ export type PistolTrace = {
 const MM = 0.001
 type Coats = Readonly<Record<TraceCoat, THREE_NS.Material>>
 type Place = (point: TracePoint) => [number, number]
-type Boxed = { readonly at: readonly [number, number, number]; readonly half: readonly [number, number, number]; readonly turn: number }
-
-const CORNERS = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const
-/** Many small blocks in one geometry: a row of serrations is one thing to draw. */
-const boxesOf = (kit: ModelKit, key: string, boxes: readonly Boxed[]): THREE_NS.BufferGeometry => sharedGeometry(kit, key, () => {
-  const position: number[] = [], normal: number[] = [], uv: number[] = []
-  const a = new kit.THREE.Vector3(), n = new kit.THREE.Vector3(), up = new kit.THREE.Vector3(0, 0, 1)
-  for (const { at, half, turn } of boxes) for (let axis = 0; axis < 3; axis++) for (const way of [1, -1] as const) {
-    const u = (axis + 1) % 3, v = (axis + 2) % 3
-    n.set(0, 0, 0).setComponent(axis, way).applyAxisAngle(up, turn)
-    for (const corner of way > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
-      const [across, along] = CORNERS[corner]!
-      a.setComponent(axis, way * half[axis]!).setComponent(u, across * half[u]!).setComponent(v, along * half[v]!).applyAxisAngle(up, turn)
-      position.push(a.x + at[0], a.y + at[1], a.z + at[2])
-      normal.push(n.x, n.y, n.z)
-      uv.push((across + 1) / 2, (along + 1) / 2)
-    }
-  }
-  const geometry = new kit.THREE.BufferGeometry()
-  geometry.setAttribute('position', new kit.THREE.Float32BufferAttribute(position, 3))
-  geometry.setAttribute('normal', new kit.THREE.Float32BufferAttribute(normal, 3))
-  geometry.setAttribute('uv', new kit.THREE.Float32BufferAttribute(uv, 2))
-  return geometry
-})
 
 /** Where a level line is inside an outline: its stretches, each from its first x to its last. */
 const crossings = (points: readonly (readonly [number, number])[], y: number): (readonly [number, number])[] => {
@@ -131,6 +108,14 @@ const slabsOf = (points: readonly (readonly [number, number])[], half: number): 
   return done.map(({ from, to, ends }) => outlineSolid([ends[0], from], [ends[1], to], half))
 }
 
+/** The slabs of a shared outline, cut once: the geometry it is drawn with stands for its points and its half. */
+const slabsCut = new WeakMap<THREE_NS.BufferGeometry, OutlineSolid[]>()
+const slabsFor = (geometry: THREE_NS.BufferGeometry, points: readonly (readonly [number, number])[], half: number): OutlineSolid[] => {
+  const known = slabsCut.get(geometry) ?? slabsOf(points, half)
+  slabsCut.set(geometry, known)
+  return known
+}
+
 const sidesOf = (sides: TraceSides | undefined): readonly (1 | -1)[] => (sides === 'left' ? [-1] : sides === 'right' ? [1] : [1, -1])
 
 /** How deep a piece laid on a flank goes into it, metres: never in the same plane. */
@@ -142,10 +127,10 @@ const createPen = (kit: ModelKit, name: string, coats: Coats) => {
     const thick = sides ? half + SUNK / 2 / MM : half
     const geometry = sideOutline(kit, `${name}:${next++}`, outline, thick * MM, Math.min(round, thick * 0.9) * MM, { smooth })
     if (!sides) {
-      drawn(kit, parent, geometry, coats[coat], slabsOf(outline, half * MM))
+      drawn(kit, parent, geometry, coats[coat], slabsFor(geometry, outline, half * MM))
       return
     }
-    for (const side of sidesOf(sides)) drawn(kit, parent, geometry, coats[coat], slabsOf(outline, thick * MM)).position.z = side * ((on + half) * MM - SUNK / 2)
+    for (const side of sidesOf(sides)) drawn(kit, parent, geometry, coats[coat], slabsFor(geometry, outline, thick * MM)).position.z = side * ((on + half) * MM - SUNK / 2)
   }
   const disc = (parent: THREE_NS.Object3D, place: Place, { at, radius, half, coat, sides, slot }: TraceDisc): void => {
     const [x, y] = place(at)

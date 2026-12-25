@@ -1,6 +1,7 @@
 import { CALIBERS } from '@adatechnology/game-weapons'
 import type * as THREE_NS from 'three'
 
+import { sharedGeometry } from './geometry-cache'
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
 import { alongBarrel, drawn } from './pistol-outline'
@@ -29,7 +30,7 @@ export const openMuzzle = (kit: ModelKit, parent: THREE_NS.Object3D, { from, fro
   const { THREE } = kit
   const flare = Math.min(0.0005, (radius - CROWN - bore) / 2)
   const profile = [[radius, from], [radius, front - CROWN], [radius - CROWN, front], [bore + flare, front], [bore, front - CROWN], [bore, front - BORE_DEPTH - 0.0005]] as const
-  const tube = drawn(kit, parent, new THREE.LatheGeometry(profile.map(([across, along]) => new THREE.Vector2(across, along)), segments).rotateZ(-Math.PI / 2), metal, solids)
+  const tube = drawn(kit, parent, sharedGeometry(kit, `muzzle:${segments}:${profile.join(';')}`, () => new THREE.LatheGeometry(profile.map(([across, along]) => new THREE.Vector2(across, along)), segments).rotateZ(-Math.PI / 2)), metal, solids)
   tube.position.y = y
   kit.cylinderX(parent, bore + 0.0002, 0.001, kit.M.hole, front - BORE_DEPTH - 0.0005, y, 0, 16)
   return tube

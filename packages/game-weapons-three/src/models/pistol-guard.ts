@@ -1,4 +1,5 @@
 import type * as THREE_NS from 'three'
+import { sharedGeometry } from './geometry-cache'
 import type { ModelKit } from './kit'
 
 type Point = readonly [number, number]
@@ -41,7 +42,10 @@ const rounded = (points: readonly Point[], radius: number): Point[] => {
 }
 
 /** A band of `thickness` along a line, `breadth` across the pistol, one solid; its straight pieces are its `userData.solids`, so nothing takes the hole it goes round as filled. */
-const band = (kit: ModelKit, line: readonly Point[], thickness: number, breadth: number): THREE_NS.BufferGeometry & { userData: { solids?: unknown } } => {
+const band = (kit: ModelKit, line: readonly Point[], thickness: number, breadth: number): THREE_NS.BufferGeometry =>
+  sharedGeometry(kit, `band:${thickness},${breadth}:${line.join(';')}`, () => drawBand(kit, line, thickness, breadth))
+
+const drawBand = (kit: ModelKit, line: readonly Point[], thickness: number, breadth: number): THREE_NS.BufferGeometry => {
   const { THREE } = kit
   const half = thickness / 2 - BEVEL
   const side = (sign: 1 | -1): THREE_NS.Vector2[] => line.map(([x, y], i) => {
