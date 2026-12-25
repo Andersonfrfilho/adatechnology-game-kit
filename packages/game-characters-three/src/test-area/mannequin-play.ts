@@ -1688,8 +1688,15 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const left = at?.room ? pure.strikeRoomStepOf(Math.hypot(at.x - spot[0], at.z - spot[1]), at.room) : Infinity
       return !!at && left <= short && left > -KICK_STEP_FROM && !inBody(at, spot, spare)
     }
-    for (const spare of STOOD_SPARE) for (let wider = 0; wider < strideMax() && inBody(straight, end, spare); wider += STAND_WIDER) {
-      const stand = groundStandOf({ ...round, max: strideMax(), wider, reaches: (spot) => reaches(spot, spare), free: (spot, before) => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, round.from) && roomLets(before, spot) })
+    const free = (spot: readonly [number, number], before: readonly [number, number]): boolean => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, round.from) && roomLets(before, spot)
+    const wayTo = (spot: readonly [number, number]): number => Math.hypot(spot[0] - x, spot[1] - z)
+    for (const spare of STOOD_SPARE) {
+      if (!inBody(straight, end, spare)) return null
+      let stand: readonly [number, number] | null = null
+      for (let wider = 0; wider < strideMax(); wider += STAND_WIDER) {
+        const spot = groundStandOf({ ...round, max: strideMax(), wider, reaches: (at) => reaches(at, spare), free })
+        if (spot && (!stand || wayTo(spot) < wayTo(stand))) stand = spot
+      }
       if (stand) return { stand, near: Math.hypot(x - round.middle[0], z - round.middle[1]) }
     }
     return null
