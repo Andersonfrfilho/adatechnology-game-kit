@@ -5,6 +5,7 @@ import { hasWeaponModel } from './models'
 import { createLayers } from './fx/layers'
 import type { FxLayers } from './fx/layers'
 import { createViewmodel } from './fx/viewmodel'
+import type { ViewmodelOptions } from './fx/viewmodel'
 import { blendPose, HAND_HOLD } from './fx/hand-hold'
 
 export type { WeaponFxOptions } from './box-fx'
@@ -39,8 +40,6 @@ export interface WeaponFx {
   /** Casings and magazines currently on the floor or in the air. */
   readonly casings: number
   readonly magazines: number
-  /** Melee blows begun with the decision made before the attack, and blows decided at it, both hands. */
-  blowDecisions(): { readonly prepared: number; readonly late: number; readonly beginMs: number }
   /** The room was cleared: the casings and magazines on the floor or in the air go, with their bodies in the physics world. */
   clearLoose(): void
   dispose(): void
@@ -59,6 +58,10 @@ interface HandFx {
 export interface WeaponFxHands {
   /** The hand the host has taken off the tool for a gesture of its own (`PlayerState.handAway`): a bow's drawing hand away, the bow hangs from its bow hand at the side. */
   handAway?: () => ToolHand | null
+  /** The gun as a body holds it, when one draws it (`ViewmodelOptions.bodyGun`). */
+  bodyGun?: ViewmodelOptions['bodyGun']
+  /** The same for the other hand's gun, with one in each hand. */
+  offBodyGun?: ViewmodelOptions['bodyGun']
 }
 
 /** A left-handed player's tool is held from the left shoulder: the body's frame there (`ModuleHost.holdFrame('L')`), or none (the eye's frame on the left) with no body. */
@@ -98,6 +101,7 @@ const createHandFx = (handOptions: WeaponFxOptions & WeaponFxHands, layers: FxLa
     ...(options.bodyHold ? { bodyHold: options.bodyHold } : {}),
     ...(supportBodyHold ? { supportBodyHold } : {}),
     ...(options.handAway ? { handAway: options.handAway } : {}),
+    ...(options.bodyGun ? { bodyGun: options.bodyGun } : {}),
     ...(options.aimTarget ? { aimTarget: options.aimTarget } : {}),
     ...(options.bodySlot ? { bodySlot: options.bodySlot } : {}),
     ...(options.firstPerson ? { firstPerson: options.firstPerson } : {}),
@@ -135,7 +139,9 @@ export function createWeaponFx(options: WeaponFxOptions & WeaponFxHands): Weapon
   // the left hand's weapon, with a weapon in each hand: made the first time the left hand takes one, and kept (put away) for the next
   let left: HandFx | null = null
   const leftOptions = (): WeaponFxOptions & WeaponFxHands => {
-    const own: WeaponFxOptions & WeaponFxHands = { ...options, tool: () => options.tool?.().offHand ?? options.tool?.() ?? EMPTY_HAND }
+    // the gun the body holds is the main hand's, on whichever side that is
+    const { bodyGun: _mainHand, offBodyGun, ...shared } = options
+    const own: WeaponFxOptions & WeaponFxHands = { ...shared, ...(offBodyGun ? { bodyGun: offBodyGun } : {}), tool: () => options.tool?.().offHand ?? options.tool?.() ?? EMPTY_HAND }
     // the right hand's presentation sets the lens of the view, and the left one is drawn through it; neither goes to the eye
     delete own.viewmodelFov
     delete own.aim
@@ -230,11 +236,6 @@ export function createWeaponFx(options: WeaponFxOptions & WeaponFxHands): Weapon
     },
     get magazines() {
       return box.magazines + model.magazines + (left ? left.box.magazines + left.model.magazines : 0)
-    },
-    blowDecisions() {
-      const right = box.blowDecisions()
-      const other = left?.box.blowDecisions()
-      return { prepared: right.prepared + (other?.prepared ?? 0), late: right.late + (other?.late ?? 0), beginMs: Math.max(right.beginMs, other?.beginMs ?? 0) }
     },
     clearLoose() {
       box.clearLoose()

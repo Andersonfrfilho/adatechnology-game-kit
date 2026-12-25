@@ -913,7 +913,7 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
     // no farther round than the chest already faces: the trunk's turn is the first hand's
     const across = of.hand === 'L' ? 1 : -1
     aimInConeOf(besideGoal, besideGoal, STRIKE_AIM_CONE, twistOf(pose), across, STRIKE_AIM_CONE_ACROSS)
-    arms[of.hand === 'L' ? 'R' : 'L'].aim(pose, stand, besideGoal, weight, other, beside)
+    arms[of.hand === 'L' ? 'R' : 'L'].aim(pose, stand, besideGoal, weight, other, beside, true)
   }
   const short: StrikeShort = { guard: none, share: 0, weight: 1, load: 0, turn: 0, along: 0 }
   /** The blow's fist as it is thrown now: its clip's, or with the body down. */
@@ -991,7 +991,7 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
         short.load = 0
         short.settled = 0
         // no turn of the trunk for it (weight 0): the trunk is the new blow's
-        arms[last.hand].aim(pose, stand, lastGoal, 0, last.knuckle, short)
+        arms[last.hand].aim(pose, stand, lastGoal, 0, last.knuckle, short, last.other !== undefined)
         if (short.along <= BACK_IN_GUARD) last = null
       }
       if (!fist) return 0
@@ -1013,7 +1013,7 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
         for (let c = 0; c < 3; c++) goal[c] = oldGoal[c]! + (goal[c]! - oldGoal[c]!) * smoothstep(gone)
       }
       aimed = true
-      const off = arm.aim(pose, stand, goal, weight, fist.knuckle, short)
+      const off = arm.aim(pose, stand, goal, weight, fist.knuckle, short, fist.other !== undefined)
       along = share > 0 ? short.along : 0
       if (fist.other) aimBeside(pose, stand, fist, fist.other, weight, twistOf(pose) - straight, onSkin)
       return off

@@ -1,6 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
-import type { AvatarDownSource, AvatarPostureSource } from './mannequin-avatar'
+import type { AvatarDownSource, AvatarPostureSource } from '../avatar/mannequin-avatar'
 import { stepGroundKicked } from './mannequin-ground-kick'
 import type { GroundKicked } from './mannequin-ground-kick'
 

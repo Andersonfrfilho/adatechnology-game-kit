@@ -271,6 +271,8 @@ export const FIRE_FUEL_OF: Readonly<Record<string, FireFuel>> = {
   leather: 'fabric',
   foam: 'plastic',
   plastic: 'plastic',
+  polycarbonate: 'plastic',
+  aramid: 'fabric',
   rubber: 'plastic',
   wax: 'plastic',
 }

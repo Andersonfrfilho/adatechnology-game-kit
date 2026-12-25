@@ -95,7 +95,7 @@ describe('with the physics off the horde is the game one', () => {
       if (store.state[i] === STATE.STUNNED) stunned++
     }
     expect(stunned).toBeGreaterThan(0)
-    expect(stats.physics.falls).toEqual([0, 0, 0, 0, 0, 0])
+    expect(stats.physics.falls).toEqual([0, 0, 0, 0, 0, 0, 0])
     expect(stats.physics.thrownPeak).toBe(0)
     expect(stats.physics.blastChecks).toBeGreaterThan(0)
     expect(FALL_CAUSE.BLAST).toBe(6)

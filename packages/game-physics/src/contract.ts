@@ -159,6 +159,20 @@ export interface Rolling {
   readonly radius: number
   /** The body's own rolling damping (1/s, `Material.rollingDamping`): while it touches something its spin decays by exp(-(own + surface's) t). Default 0. */
   readonly damping?: number
+  /**
+   * A body of several parts that rolls only on some of them (a log with its foliage, a stool's round seat): the sub-shapes (`tag`) that are round, each a cylinder of
+   * `radius` about `axis` (body frame). The resistance then acts only through a contact on one of them, against the spin about that part's axis, with its radius: lying
+   * on its trunk a broken tree rolls on the trunk, its foliage box does not stop the trunk being round; standing on a round leg it pivots on the leg's rim, which is not rolling.
+   * Absent: the whole body is round (`radius`) and rolls on any of its contacts.
+   */
+  readonly parts?: readonly RollingPart[]
+}
+
+/** A round part of a body (`Rolling.parts`): its sub-shape tag, its radius (m) and its axis in the body's frame (a unit vector). */
+export interface RollingPart {
+  readonly tag: number
+  readonly radius: number
+  readonly axis: Vec3
 }
 
 /** An opaque handle; the adapter owns what it points to. */
@@ -481,6 +495,7 @@ export interface WorldDesc {
    * The shortest step (s) a fixed step is cut into while an awake body turns into a moving body it touches by more than its thinnest part in one
    * (`SHORTEST_TURN_STEP`, 1/960): a contact is solved where the bodies stood at the start of the step, so a book on the shelf of a bookcase going over was held
    * where the shelf had been, inside it. As many steps as the turn asks, none shorter than this; the fixed step or longer turns it off.
+   * Cut too in the step a body of layer `vehicle` hits something fixed in, so that it is found at most 5 cm inside it.
    */
   readonly shortestTurnStep?: number
   /** Coulomb static/dynamic friction per body (§12): a body whose foot moves against what it touches slower than this (m/s) holds with the static coefficient. */
@@ -615,6 +630,12 @@ export interface PhysicsWorld {
    * inertia stay: change them with `setMassProperties`.
    */
   setChildShape(id: BodyId, child: number, shape: ShapeDesc | null, pose?: { readonly position: Vec3; readonly rotation?: Quat }): void
+  /**
+   * Adds a child to a compound body, put at `pose` in the body's frame, its `tag` coming back on queries and contacts (-1 without one): returns its handle for `setChildShape`
+   * (one past every handle the body had: a handle is never given twice). The body's bounds follow; the kit's mass and inertia stay. What changes a fixed object part by part
+   * (the parts of a house in a few bodies, not one each) fills its compound over a few updates this way.
+   */
+  addChildShape(id: BodyId, shape: ShapeDesc, pose: { readonly position: Vec3; readonly rotation?: Quat }, tag?: number): number
   /** A dynamic body's mass, inertia and (when given) centre of mass from now on. */
   setMassProperties(id: BodyId, properties: MassProperties): void
   /** Swept collision (`linearCast`: nothing gets through a thin wall) or the plain kind: a fast car, a fast part, a plane. */

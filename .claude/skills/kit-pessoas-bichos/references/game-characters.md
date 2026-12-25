@@ -63,6 +63,13 @@ Golpe em alguém além do alcance do membro: quanto o corpo precisa andar (o alc
 corpo anda. Quem chama move o corpo pelas regras dele (paredes, outros corpos). Golpe do corpo inteiro (chute, rasteira) também tem distância mínima: `strikeRoomStepOf(distância, { least, most })` é negativo quando
 é preciso recuar, e `kickRoomOf(esqueleto, tipo, poseDoContato)` diz o mínimo de cada chute. Na sala: `mannequin-stride.ts` de `game-characters-three`.
 
+## Colados na luta: pular para trás ou agarrar (`skeleton.closeActionOf`, `createBackHop`)
+- Decisão pura: `closeActionOf({ state, distance, room, tiredness, temperament, busy, roll, longest, canGrab })` devolve `hop` (com a distância), `grab` ou `none`. Um `CloseState` por par: `closeStateAfter` a cada
+  quadro, `closeStateActed` depois de agir. Colado a partir de `near` (0,52 m) e até `clear` (0,62 m); sem chão livre atrás nunca pula; números em `CLOSE_QUARTERS`.
+- O pulo: `createBackHop({ skeleton, guard, distance, most })`, da guarda à guarda, dois pés. `placeAt(t)` é o recuo do corpo no chão e `poseAt(t, pose)` a pose inteira, desenhada com `stand` **falso** (o pulo tem altura
+  própria: com `stand` o corpo nunca sai do chão). Pode golpear a partir de `plan.times.ready`. Limite por altura e idade em `backHopLongestOf`; números em `BACK_HOP` (escolhidos, não medidos).
+- Na sala (`game-characters-three`, `mannequin-back-hop.ts`): o oponente e os lutadores da luta (`Bout.hop`) pulam; o jogador não (o pulo só libera o golpe em ~0,8 s). O agarrão não tem animação própria (`canGrab: false` até existir). `stepBackOf` continua sendo o passo curto de recuo.
+
 ## Folga da cabeça numa dobra (`skeleton.createHeadRoom`)
 
 Recua o quadril, com os pés no lugar, só o que falta de espaço entre a cabeça do corpo atingido e o olho e a cabeça de quem bateu; `lay(pose, place, other, wanted, dt)` por quadro (com `other` nulo volta para casa devagar), `reset()` na queda. Números em `skeleton.HEAD_ROOM`.

@@ -154,6 +154,20 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   A blow of the whole body has a nearest distance too: `strikeRoomStepOf(distance, { least, most })` is positive for a step in, negative for a step back. For a kick, `least` is `kickRoomOf(skeleton, kind,
   contactPose)` plus how far the other chest is in front of its place. `createPlantedKick(...).keepTrunkOut(pose, stand, skin, frame, x, z, landed?)` is for when there is no room to step back to, and for the body
   that falls by the leg going back.
+- Two fighters right against each other (`skeleton/close-quarters.ts` decides, `skeleton/back-hop.ts` hops; owner, 2026-12-23: a body too near grabs or hops back and goes on). `closeActionOf` answers `hop` (and
+  how far), `grab` or `none` from the distance, how long they have been close (`closeStateAfter`, close from `near` and until `clear`), the floor free behind, the tiredness, the temperament and the caller's
+  seeded `roll`; numbers in `CLOSE_QUARTERS`. `createBackHop` is a hop back on both feet, from the guard to the guard, for a body of any height and age: its centre of mass falls with gravity in the air, the
+  feet stay on the floor before and after. `BACK_HOP` holds its numbers (chosen, not measured); `backHopLongestOf` is the longest a body makes. It draws no grab, and the arms stay as the guard has them.
+
+  ```ts
+  state = skeleton.closeStateAfter({ state, distance, dt })
+  const action = skeleton.closeActionOf({ state, distance, room, tiredness, temperament, busy, roll, longest: skeleton.backHopLongestOf(body.measures) })
+  if (action.kind !== 'none') state = skeleton.closeStateActed(state)
+  if (action.kind === 'hop') hop = skeleton.createBackHop({ skeleton: body, guard: pose, distance: action.distance, most: room })
+  // every frame until `hop.plan.times.end`; it may strike from `times.ready`
+  place = behind(start, hop.placeAt(t))                                     // metres back along the body's own facing
+  hop.poseAt(t, pose)                                                       // drawn as it is: poseSkeleton(body, pose, posed, false)
+  ```
 
 - The region under the aim (`skeleton/aim-region.ts`, owner 2026-12-22: the blows go where the aim points, "por região", and always land with somebody in reach). `createRegionAim()` keeps
   the body and the region picked (one per who strikes; `reset()` forgets them); `pick(bodies, line)` gives the body, the region, its `SegmentId`, whether the line itself meets the body on a region taken
@@ -211,6 +225,10 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   events (strike, defend, contact, knockout, step, rise, end).
   Held to CMU 90_17 and 90_18 (`FALL_MEASURED`: the pelvis under 45 % of the stature about 0.27 s after the body leaves its feet); `fallReady` says whether a body's fall clips are there (solve
   them off the frame with `groundKeysKind`). Besides the face-first falls, the shove's (`SHOVE_CLIPS`: `shove_fall_back`, `_flat`, `_left`, `_right`, `_forward` with their get-ups) go backwards, sideways or flat with the hands cushioning the floor.
+
+### Solved once, remembered
+
+`skeleton.sharedSequence(skeleton, animation)` is `compileSequence` once for all the bodies of the same measures (the answer is shared: nobody writes in it). `writeClipLegs()` gives the legs solved so far as text, `readClipLegs(text)` takes them in a page whose bodies are the same; `writeGrips()` and `readGrips(text)` do so for how the hands close on a tool. What is asked and was not brought is solved as ever.
 
 ## Bumps (`bump.ts`)
 

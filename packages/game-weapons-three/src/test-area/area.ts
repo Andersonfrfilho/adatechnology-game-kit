@@ -1,9 +1,10 @@
+import type { BodyGuns } from '../fx/body-guns'
 import type * as THREE_NS from 'three'
-import type { AreaPlacement, BenchChange, DeferredQueue, DeferredQueueOptions, DestructibleSpec, HandTargets, HostLiquid, HostTool, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ReachTrialOf, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
+import type { AreaPlacement, BenchChange, DestructibleSpec, HandTargets, HostLiquid, HostTool, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ReachTrialOf, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 import type { EngineSink } from '@adatechnology/game-audio'
 import { markKitOrigin } from '@adatechnology/game-contracts'
-import { createArsenal, genericWeapons, roundsToWarningOf } from '@adatechnology/game-weapons'
-import type { Arsenal, WeaponDef } from '@adatechnology/game-weapons'
+import { SHIELDS, createArsenal, genericWeapons, roundsToWarningOf } from '@adatechnology/game-weapons'
+import type { Arsenal, ShieldId, WeaponDef } from '@adatechnology/game-weapons'
 import { furnitureSpec } from '@adatechnology/game-floorplan-three'
 import { isPhysicsServices } from '@adatechnology/game-physics'
 import { isLightBudget, isRenderPools } from '@adatechnology/game-render-three'
@@ -18,6 +19,7 @@ import { createHolsteredWeapons } from '../fx/holstered'
 import type { WeaponFx } from '../fx'
 import { createLaserRaycast } from '../laser-raycast'
 import { ARCHETYPE_MODELS, hasWeaponModel } from '../models'
+import { buildShieldModel, shieldItemId, shieldSpec } from '../models/shield'
 import type { AttachmentModelRegistry } from '../models/attachments/types'
 import { buildModeledProp, buildTripodMountedProp, modeledPropSpec } from '../modeled-prop'
 import { BODY_ACTIONS, buildProp, weaponProp } from '../props'
@@ -31,6 +33,8 @@ import { createWorldEffects } from '../world-effects'
 import { weaponsScenarios } from './scenarios'
 
 export interface WeaponsTestModuleOptions {
+  /** The guns a body holds itself (`createBodyGuns`): the one it shows is drawn by the body, and this module follows it with the flash, the case and the sounds. */
+  bodyGuns?: BodyGuns
   /** `en` or `pt-BR` (default). */
   locale?: string
   /** The arsenal to lay out (default `createArsenal` with the locale). */
@@ -135,7 +139,7 @@ interface Text {
   fuseLength: string
   fuseLengthHint: string
   layers: Record<'muzzle_flash' | 'casings' | 'magazines', string>
-  metrics: Record<'casings_live' | 'magazines_live' | 'heat' | 'rounds_to_warning' | 'blows_prepared' | 'blows_decided_late' | 'blow_begin_ms', string>
+  metrics: Record<'casings_live' | 'magazines_live' | 'heat' | 'rounds_to_warning', string>
 }
 
 const TEXT: Record<string, Text> = {
@@ -173,7 +177,7 @@ const TEXT: Record<string, Text> = {
     fuseLength: 'Dynamite fuse length',
     fuseLengthHint: 'Metres of safety fuse (131 s per metre): a long one is set down lit, for a delayed trap',
     layers: { muzzle_flash: 'Muzzle flash', casings: 'Ejected casings', magazines: 'Dropped magazines' },
-    metrics: { casings_live: 'Casings in the scene', magazines_live: 'Magazines in the scene', heat: 'Barrel temperature above ambient', rounds_to_warning: 'Rounds to the heat warning (cyclic rate, from cold)', blows_prepared: 'Melee blows decided before the attack', blows_decided_late: 'Melee blows decided at the attack (not prepared)', blow_begin_ms: 'Time the last melee blow took to start' },
+    metrics: { casings_live: 'Casings in the scene', magazines_live: 'Magazines in the scene', heat: 'Barrel temperature above ambient', rounds_to_warning: 'Rounds to the heat warning (cyclic rate, from cold)' },
   },
   'pt-BR': {
     group: 'Armas',
@@ -209,7 +213,7 @@ const TEXT: Record<string, Text> = {
     fuseLength: 'Pavio da dinamite',
     fuseLengthHint: 'Metros de pavio de segurança (131 s por metro): um longo é posto no chão aceso, para armadilha com atraso',
     layers: { muzzle_flash: 'Clarão do cano', casings: 'Cápsulas ejetadas', magazines: 'Pentes que caem' },
-    metrics: { casings_live: 'Cápsulas na cena', magazines_live: 'Pentes na cena', heat: 'Temperatura do cano acima do ambiente', rounds_to_warning: 'Tiros até o aviso de calor (cadência, a frio)', blows_prepared: 'Golpes decididos antes do ataque', blows_decided_late: 'Golpes decididos no ataque (sem preparo)', blow_begin_ms: 'Tempo que o último golpe levou para começar' },
+    metrics: { casings_live: 'Cápsulas na cena', magazines_live: 'Pentes na cena', heat: 'Temperatura do cano acima do ambiente', rounds_to_warning: 'Tiros até o aviso de calor (cadência, a frio)' },
   },
 }
 const textOf = (locale: string): Text => TEXT[locale] ?? (TEXT.en as Text)
@@ -386,6 +390,14 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
     },
     items: () => [
       ...weaponDefs.map((def) => withThumbnail(weaponItem(def, arsenal.name(def.id), options.items, options.props), def.id)),
+      ...(Object.keys(SHIELDS) as ShieldId[]).flatMap((id) => (['L', 'R'] as const).map((arm): TestableItem => {
+        const name = SHIELDS[id].name[locale === 'en' ? 'en' : 'pt-BR']
+        const itemId = shieldItemId(id, arm)
+        return {
+          id: itemId, name: arm === 'L' ? name : `${name} (${locale === 'en' ? 'right arm' : 'braço direito'})`,
+          build: (THREE: unknown) => markKitOrigin(buildShieldModel(THREE as typeof THREE_NS, id, arm), { owner: 'game-weapons-three', kind: 'weapon', id: itemId }), spec: shieldSpec(id, arm),
+        }
+      })),
       counterItem(text.counter),
       showcasePedestalItem(showcaseText.pedestal),
       ...TARGETS.map((target) => targetItem(target.id, text.targets[target.id] ?? target.id)),
@@ -430,9 +442,6 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       { id: 'magazines_live', name: text.metrics.magazines_live, read: () => fx?.magazines ?? 0 },
       { id: 'heat', name: text.metrics.heat, unit: '°C', max: arsenal.rules.heat.displayMax, digits: 0, read: barrelCelsius },
       { id: 'rounds_to_warning', name: text.metrics.rounds_to_warning, read: roundsToWarning },
-      { id: 'blows_prepared', name: text.metrics.blows_prepared, read: () => fx?.blowDecisions().prepared ?? 0 },
-      { id: 'blows_decided_late', name: text.metrics.blows_decided_late, read: () => fx?.blowDecisions().late ?? 0 },
-      { id: 'blow_begin_ms', name: text.metrics.blow_begin_ms, unit: 'ms', digits: 2, read: () => fx?.blowDecisions().beginMs ?? 0 },
       ...accessoryMetrics(accessoryText, () => host?.tool() ?? EMPTY_TOOL),
     ],
     attach(lent) {
@@ -478,11 +487,21 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         ...(lent.aimTarget ? { aimTarget: () => lent.aimTarget?.() ?? null } : {}),
         ...(lent.holdFrame ? { bodyHold: () => lent.holdFrame?.() ?? null, leftBodyHold: () => lent.holdFrame?.('L') ?? null } : {}),
         ...(lent.trialReach ? { trialReach: (targets: HandTargets, who?: ReachTrialOf) => lent.trialReach?.(targets, who) ?? null } : {}),
-        ...(lent.strikePhases ? { strikePhases: (clipId: string) => lent.strikePhases?.(clipId) ?? null } : {}),
-        ...(lent.defer ? { defer: (queue: DeferredQueue, queueOptions: DeferredQueueOptions) => lent.defer!(queue, queueOptions) } : {}),
         ...(lent.bodySlot ? { bodySlot: (slot: string) => lent.bodySlot?.(slot) ?? null } : {}),
         firstPerson: () => lent.player().cameraMode === 'first',
         handAway: () => lent.player().handAway ?? null,
+        ...(options.bodyGuns
+          ? {
+              bodyGun: (weapon: string) => {
+                const gun = options.bodyGuns!.shown
+                return gun?.tool.id === weapon ? { model: gun.tool.model, works: gun.works, fits: gun.kit !== null && !gun.tool.alone } : null
+              },
+              offBodyGun: (weapon: string) => {
+                const gun = options.bodyGuns!.shownOff
+                return gun?.tool.id === weapon ? { model: gun.tool.model, works: gun.works } : null
+              },
+            }
+          : {}),
         // the lens of the gun in first person, how far it is brought to the eye (the right button) and how the body moves (the bob and the sway follow it)
         ...(lent.setViewmodelFov ? { viewmodelFov: (degrees: number | null) => lent.setViewmodelFov?.(degrees) } : {}),
         aim: () => accessories.aimProgress,
@@ -500,7 +519,20 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       })
       fx = created
       const camera = lent.camera as THREE_NS.Camera
-      const accessories = createAccessoryBench({ arsenal, host: lent, text: accessoryText })
+      const accessories = createAccessoryBench({ arsenal, host: lent, text: accessoryText, unsighted: () => Boolean(options.bodyGuns?.shownOff) })
+      const bodyRay = createLaserRaycast(lent.THREE as typeof THREE_NS, lent.scene as THREE_NS.Scene, lent.camera as THREE_NS.Camera)
+      const { bodyGuns } = options
+      if (bodyGuns) lent.setFullReload?.((weapon) => [bodyGuns.shown, bodyGuns.shownOff].some((gun) => gun?.tool.id === weapon && gun.tool.loadsWhole))
+      options.bodyGuns?.lend({
+        drawing: () => ({ catalogue: arsenal.attachments, raycast: bodyRay, ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(isLightBudget(lent.lights) ? { lights: lent.lights } : {}) }),
+        audio: ownAudio,
+        ...(isPhysicsServices(lent.physics) ? { loose: lent.physics.world } : {}),
+        aim: () => accessories.aimProgress,
+        surface: () => {
+          const [x, , z] = lent.player().position
+          return lent.surfaceAt?.(x, z)
+        },
+      })
       const showcase = createWeaponShowcase({ arsenal, host: lent, text: showcaseText, referencePhotos: options.referencePhotos === true })
       const offBench = lent.bench?.onChange((change: BenchChange) => {
         if (accessories.handleChange(change) || showcase.handleChange(change)) return
@@ -579,6 +611,8 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         offHands?.()
         offMuzzle?.()
         offClear?.()
+        options.bodyGuns?.lend(null)
+        if (options.bodyGuns) lent.setFullReload?.(null)
         created.dispose()
         holstered?.dispose()
         audio?.dispose()

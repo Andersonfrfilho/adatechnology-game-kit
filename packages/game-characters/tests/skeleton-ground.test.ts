@@ -9,7 +9,6 @@ import {
   STABLE,
   TOUCH_BAND,
   SLIDE,
-  checkGround,
   checkGroundAnimation,
   groundAnimationsOf,
   groundBody,
@@ -82,8 +81,12 @@ describe.each(BODIES)('ground clips on "%s"', (name, skeleton) => {
     }
   })
 
-  it('every clip, sampled at 30 Hz: nothing under the floor, nothing clamped, the held postures touching and balanced', () => {
-    const failures = checkGround(skeleton)
+  it('every clip, sampled at 30 Hz: nothing under the floor, nothing clamped, the held postures touching and balanced', async () => {
+    const failures: ReturnType<typeof checkGroundAnimation> = []
+    for (const animation of groundAnimationsOf(skeleton)) {
+      failures.push(...checkGroundAnimation(skeleton, animation))
+      await new Promise((resolve) => setImmediate(resolve)) // over a minute a body on the CI: it must not starve the test runner
+    }
     expect(failures.slice(0, 5).map((f) => groundFailureLine(name, f))).toEqual([])
     // every clip of the body is solved here the first time, the crawl cycles (a gait of 32 keys solved three times) among them: seconds, not the default 5
   }, 240_000)

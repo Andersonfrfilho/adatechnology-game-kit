@@ -107,7 +107,7 @@ export type BoutFighterSpec = { readonly id: string; readonly skill: 'trained' |
 export type BoutPlace = { readonly x: number; readonly z: number; readonly yaw: number }
 
 /** What a fighter is doing. */
-export type BoutPhase = 'walk' | 'guard' | 'strike' | 'step' | 'block' | 'slip' | 'hurt' | 'fall' | 'out' | 'rise' | 'won' | 'done'
+export type BoutPhase = 'walk' | 'guard' | 'strike' | 'step' | 'block' | 'slip' | 'hop' | 'hurt' | 'fall' | 'out' | 'rise' | 'won' | 'done'
 
 /** A step playing: its name (the area's `StepPlanId`: `step:20`, `step:-25`, `aside:25`, `pivot:30:L`), its plan, where it began and its clock. */
 export type BoutStep = { readonly id: string; readonly plan: Stepping; readonly start: BoutPlace; t: number }
@@ -124,6 +124,8 @@ export type BoutFighter = {
   moveT: number
   contacted: boolean
   step: BoutStep | null
+  /** The hop back playing (`Bout.hop`): where it began and the way back over the floor at its clock (the phase's `t`). */
+  hop: BoutHop & { readonly start: BoutPlace } | null
   /** The guard it holds to meet a blow (`high` the head, `low` the body) and until when (the bout's clock), or null. */
   block: 'high' | 'low' | null
   blockUntil: number
@@ -149,6 +151,9 @@ export type BoutEvent =
 
 /** How long a fall, the lie and the rise of a knocked-out body take (seconds): the host's ground clips (`fallOf` with the cause `knockout`). */
 export type BoutFallTimes = { readonly fall: number; readonly lie: number; readonly rise: number }
+
+/** A hop back the host plays (`createBackHop`): how far back of where it began the body is `t` seconds in, and the seconds it lasts. */
+export type BoutHop = { readonly seconds: number; readonly backAt: (t: number) => number }
 
 export type BoutOptions = {
   readonly seed: number
@@ -178,6 +183,8 @@ export type Bout = {
   step(dt: number): readonly BoutEvent[]
   /** Where blow `move` thrown by fighter `by` would land now on the other: its distance against the move's reach (metres, negative inside). */
   reachExcess(by: number, move: BoutMove): number
+  /** Fighter `who`, standing in its guard, hops back: it chooses nothing until it is over, and a blow that lands takes its toll without stopping it (the body is in the air). False out of the guard. */
+  hop(who: number, hop: BoutHop): boolean
 }
 
 const DEG = Math.PI / 180
@@ -250,6 +257,7 @@ export function createBout(options: BoutOptions): Bout {
     moveT: 0,
     contacted: false,
     step: null,
+    hop: null,
     block: null,
     blockUntil: 0,
     think: 0.3 + 0.3 * random(),
@@ -420,6 +428,7 @@ export function createBout(options: BoutOptions): Bout {
         other.t = 0
         other.move = null
         other.step = null
+        other.hop = null
         other.block = null
         loser = 1 - i
         knockoutAt = clock
@@ -432,7 +441,7 @@ export function createBout(options: BoutOptions): Bout {
     }
     f.count[outcome === 'landed' ? 'landed' : outcome === 'blocked' ? 'blocked' : outcome === 'slipped' ? 'slipped' : 'missed']++
     events.push({ type: 'contact', by: i, move, outcome, damage, stun })
-    if (outcome === 'landed' && other.phase !== 'strike') {
+    if (outcome === 'landed' && other.phase !== 'strike' && other.phase !== 'hop') {
       other.phase = 'hurt'
       other.t = (move.zone === 'head' ? -R.hurt.head : -R.hurt.body) * (1 + other.vitals.state.stun)
       other.step = null
@@ -489,6 +498,17 @@ export function createBout(options: BoutOptions): Bout {
         }
         if (loser === null) meet(i)
         return
+      case 'hop': {
+        const hop = f.hop!
+        const back = hop.backAt(Math.min(f.t, hop.seconds))
+        f.place = { x: hop.start.x - Math.sin(hop.start.yaw) * back, z: hop.start.z - Math.cos(hop.start.yaw) * back, yaw: hop.start.yaw }
+        if (f.t >= hop.seconds) {
+          f.hop = null
+          f.phase = loser === 1 - i ? 'won' : 'guard'
+          f.t = 0
+        }
+        return
+      }
       case 'strike': {
         const move = f.move!
         f.moveT += dt * f.vitals.speed()
@@ -581,6 +601,15 @@ export function createBout(options: BoutOptions): Bout {
       return over
     },
     reachExcess,
+    hop(who, hop) {
+      const f = fighters[who]!
+      if (over || loser !== null || f.phase !== 'guard') return false
+      f.hop = { ...hop, start: f.place }
+      f.phase = 'hop'
+      f.t = 0
+      f.block = null
+      return true
+    },
     step(dt) {
       events.length = 0
       if (over || dt <= 0) return events

@@ -98,11 +98,26 @@ const turns = async (n = 20): Promise<void> => {
   for (let i = 0; i < n; i++) await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-/** One round from the street straight into the pole, its events applied in one frame, and `then` fed into that frame after them. */
+/**
+ * Two rounds on a pole in frames of their own (7.62 mm, 2000 J, a centimetre apart): a gun's round on reinforced concrete takes only its crater, drawn on the pole's damage
+ * mask, so they build no tube and break no block; they wear the block the round after them breaks (CLAUDE.md §12, `game-destruction` `wearMember`).
+ */
+const wear = (world: ReturnType<typeof createDestruction>, renderer: ReturnType<typeof createDestructionRenderer>, x = 0): void => {
+  for (const dx of [0, 0.01]) {
+    world.shoot([x + dx, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
+    for (let k = 0; k < 4; k++) {
+      world.update(1 / 60)
+      renderer.update(1 / 60)
+    }
+  }
+}
+
+/** The round that wears a block through on a pole `wear` took two rounds on, its events applied in one frame, and `then` fed into that frame after them. */
 const roundWith = (b: ReturnType<typeof build>, then: readonly DestructionEvent[] = []): void => {
+  wear(b.world, b.renderer)
   const seen: DestructionEvent[] = []
   const off = b.world.on('*', (e) => seen.push(e))
-  b.world.shoot([0, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
+  b.world.shoot([-0.01, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
   for (const ev of then) b.feed({ ...seen[0]!, ...ev } as DestructionEvent)
   b.world.update(1 / 60)
   b.renderer.update(1 / 60)
@@ -259,7 +274,9 @@ describe('a tube drawn in a worker (shapes.tube, CLAUDE.md §14)', () => {
       })
       const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world, eventBudgetMs: Infinity, ...(tubeWorkers ? { tubeWorkers } : {}) })
       for (const { id, root, mesh } of meshes) renderer.bind(id, root, { parts: { stretch: mesh } })
-      for (let i = 0; i < poles.length; i++) world.shoot([i * 2, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
+      // two rounds on each in frames of their own (their craters on the masks), then the round that wears a block through on all three in the same frame
+      for (let i = 0; i < poles.length; i++) wear(world, renderer, i * 2)
+      for (let i = 0; i < poles.length; i++) world.shoot([i * 2 - 0.01, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
       world.update(1 / 60)
       renderer.update(1 / 60)
       return { renderer, meshes }
@@ -618,7 +635,8 @@ describe('a mark laid on a pole whose tube is asked and not drawn yet (CLAUDE.md
     const b = build(true, never())
     const visuals = (b.renderer as unknown as { visuals: Visuals }).visuals
     const mv = (b.renderer as unknown as { bounds: Map<string, { parts: Map<string, { meshes: ReturnType<Visuals['makeMeshVis']>[] }> }> }).bounds.get('pole')!.parts.get('stretch')!.meshes[0]!
-    b.world.shoot([0, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
+    wear(b.world, b.renderer)
+    b.world.shoot([-0.01, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
     b.world.update(1 / 60)
     b.renderer.update(1 / 60)
     const waiting = !!(visuals as unknown as { askedTubeOf: (m: THREE.Mesh) => unknown }).askedTubeOf(b.mesh)

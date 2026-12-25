@@ -16,8 +16,11 @@ const FROM = 24
 const CASES = [['elder_m', 'jab', 'first'], ['average_f', 'jab', 'third'], ['elder_m', 'uppercut', 'third']] as const
 /** The height of the hips as it is struck, of the standing body's. */
 const SHARES = [0.15, 0.2, 0.3, 0.4, 0.6, 0.8, 0.97] as const
+/** The front knee of a tired body may give on its way up (`rise_sag`): its hips are over 0.8 of standing, go back under this, and come up again. */
+const SAGGED = 0.75
+const WHOLE = CASES.flatMap(([id, strike, camera]) => SHARES.map((share) => [id, strike, camera, share, 'on its way up'] as const))
 
-it.each(CASES.flatMap(([id, strike, camera]) => SHARES.map((share) => [id, strike, camera, share] as const)))('%s takes the %s in the chest (%s person) with its hips at %f of standing: the hand stays out of it', async (id, strike, camera, share) => {
+it.each([...WHOLE, ['elder_m', 'jab', 'first', 0.82, 'after its knee gave'] as const])('%s takes the %s in the chest (%s person) with its hips at %f of standing, %s: the hand stays out of it', async (id, strike, camera, share, when) => {
   const bench = await openPunchBench({ perTest: true })
   const { play, room, frames, punch, avatar } = bench
   const { phase, fell, reset } = fellerOf(bench, id)
@@ -28,8 +31,18 @@ it.each(CASES.flatMap(([id, strike, camera]) => SHARES.map((share) => [id, strik
   const at = (joint: string): THREE.Vector3 => root.getObjectByName(joint)!.getWorldPosition(new THREE.Vector3())
   const { skeleton } = play.npcOf(id)!
   const standing = skeleton.reference[skeleton.index.get('pelvis')! * 3 + 1]!
-  frames(400, () => phase() !== 'rise' || at('pelvis').y >= share * standing)
+  const upTo = (height: number): void => {
+    // (the rise whose knee gives has its hips at 0.97 only after 450 frames)
+    frames(700, () => phase() !== 'rise' || at('pelvis').y >= height * standing)
+  }
+  if (when === 'after its knee gave') {
+    upTo(0.8)
+    frames(100, () => at('pelvis').y < SAGGED * standing)
+    expect(at('pelvis').y).toBeLessThan(SAGGED * standing)
+  }
+  upTo(share)
   expect(phase()).toBe('rise')
+  expect(at('pelvis').y).toBeGreaterThanOrEqual(share * standing)
   reset()
   const chest = at('thoracic')
   const [px, , pz] = room.playerPosition

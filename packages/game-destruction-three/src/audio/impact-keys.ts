@@ -18,6 +18,8 @@ export const IMPACT_FAMILY_TAGS: readonly (readonly [tag: string, family: Impact
   ['wood', 'wood'],
   ['plant', 'plant'],
   ['plastic', 'plastic'],
+  // fibres pressed in resin (a ballistic panel): a hard, dull board
+  ['composite', 'plastic'],
   ['rubber', 'rubber'],
   ['wax', 'wax'],
   ['fabric', 'soft'],

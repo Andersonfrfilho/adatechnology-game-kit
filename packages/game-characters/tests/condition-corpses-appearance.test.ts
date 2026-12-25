@@ -51,32 +51,96 @@ describe('ConditionTimeline', () => {
 })
 
 describe('corpses', () => {
-  it('replaces the oldest when full, and removes by swapping with the last, as the game does', () => {
-    const ledger = createCorpseLedger<string>({ max: 3, seconds: 10 })
+  it('over the cap the oldest corpse out of view sinks and goes; the ones in view stay (it never pops in view)', () => {
+    const ledger = createCorpseLedger<string>({ max: 3, seconds: 100, sinkSeconds: 2 })
     ledger.add('a')
     ledger.update(4)
     ledger.add('b')
     ledger.update(4)
     ledger.add('c')
-    expect(ledger.count).toBe(3)
-    expect(ledger.add('d')).toBe('a')
-    expect(ledger.entries.map((entry) => entry.data)).toEqual(['d', 'b', 'c'])
-    expect(ledger.update(7)).toEqual(['b'])
-    expect(ledger.entries.map((entry) => entry.data)).toEqual(['d', 'c'])
-    expect(ledger.update(100).sort()).toEqual(['c', 'd'])
-    expect(ledger.count).toBe(0)
+    ledger.add('d')
+    // a is the oldest but in view: b (the next oldest, out of view) sinks instead; a is untouched
+    const inView = (data: string): boolean => data === 'a'
+    expect(ledger.update(0.1, inView)).toEqual([])
+    expect(ledger.entries.map((entry) => [entry.data, entry.sinking])).toEqual([['a', false], ['b', true], ['c', false], ['d', false]])
+    expect(ledger.entries[1]?.sink).toBe(0)
+    ledger.update(1, inView)
+    expect(ledger.entries[1]?.sink).toBeCloseTo(0.5, 6)
+    expect(ledger.count).toBe(4)
+    expect(ledger.update(1, inView)).toEqual(['b'])
+    expect(ledger.entries.map((entry) => entry.data)).toEqual(['a', 'd', 'c'])
   })
 
-  it('takes one corpse away by swapping the last into its place (the devourer eats one)', () => {
-    const ledger = createCorpseLedger<string>({ max: 5, seconds: 10 })
-    for (const id of ['a', 'b', 'c', 'd']) ledger.add(id)
-    expect(ledger.remove(1)).toBe('b')
-    expect(ledger.entries.map((entry) => entry.data)).toEqual(['a', 'd', 'c'])
-    expect(ledger.remove(9)).toBeUndefined()
+  it('with every corpse in view nothing is taken away: the ledger overflows and waits, then sinks one only while it is out of view', () => {
+    const ledger = createCorpseLedger<number>({ max: 5, seconds: 1000, sinkSeconds: 1 })
+    for (let index = 0; index < 9; index++) ledger.add(index)
+    for (let step = 0; step < 50; step++) expect(ledger.update(0.1, () => true)).toEqual([])
+    expect(ledger.count).toBe(9)
+    expect(ledger.entries.every((entry) => !entry.sinking && entry.sink === 0)).toBe(true)
+    ledger.update(0.1, (n) => n !== 3)
+    expect(ledger.entries.filter((entry) => entry.sinking).map((entry) => entry.data)).toEqual([3])
+    // back in view half way down: it stays where it is, and no other one is taken in its place
+    ledger.update(0.5, (n) => n !== 3)
+    for (let step = 0; step < 50; step++) expect(ledger.update(0.1, () => true)).toEqual([])
+    expect(ledger.count).toBe(9)
+    expect(ledger.entries.filter((entry) => entry.sinking).map((entry) => [entry.data, entry.sink])).toEqual([[3, 0.5]])
+    // out of view again: it goes on from there and leaves
+    expect(ledger.update(0.4, (n) => n !== 3)).toEqual([])
+    expect(ledger.update(0.2, (n) => n !== 3)).toEqual([3])
+    expect(ledger.count).toBe(8)
+  })
+
+  it('respects the cap out of view: the corpses over it are the oldest, one sinking each, none removed before its sink is done', () => {
+    const ledger = createCorpseLedger<number>({ max: 4, seconds: 1000, sinkSeconds: 2 })
+    for (let index = 0; index < 4; index++) {
+      ledger.add(index)
+      ledger.update(1)
+    }
+    for (let index = 4; index < 7; index++) ledger.add(index)
+    ledger.update(0.5, () => false)
+    expect(ledger.entries.filter((entry) => entry.sinking).map((entry) => entry.data).sort()).toEqual([0, 1, 2])
+    expect(ledger.count).toBe(7)
+    const gone: number[] = []
+    for (let step = 0; step < 6; step++) gone.push(...ledger.update(0.5, () => false))
+    expect(gone.sort()).toEqual([0, 1, 2])
+    expect(ledger.entries.map((entry) => entry.data).sort()).toEqual([3, 4, 5, 6])
+  })
+
+  it('corpses past their life follow the same rule: they sink only out of view', () => {
+    const ledger = createCorpseLedger<string>({ max: 10, seconds: 10, sinkSeconds: 1 })
+    ledger.add('seen')
+    ledger.add('hidden')
+    ledger.update(11, (data) => data === 'seen')
+    expect(ledger.entries.map((entry) => entry.sinking)).toEqual([false, true])
+    expect(ledger.update(1, (data) => data === 'seen')).toEqual(['hidden'])
+    expect(ledger.update(5, () => true)).toEqual([])
+    expect(ledger.count).toBe(1)
+    ledger.update(1, () => false)
+    expect(ledger.update(1, () => false)).toEqual(['seen'])
+  })
+
+  it('is deterministic and allocates nothing in a step', () => {
+    const run = (): string[] => {
+      const ledger = createCorpseLedger<number>({ max: 20, seconds: 50, sinkSeconds: 2 })
+      const log: string[] = []
+      ledger.subscribe({ removed: (entry, reason) => log.push(`${entry.data}:${reason}`) })
+      for (let step = 0; step < 300; step++) {
+        if (step % 2 === 0) ledger.add(step)
+        ledger.update(0.25, (n) => n % 3 === 0)
+      }
+      return log
+    }
+    expect(run()).toEqual(run())
+    const ledger = createCorpseLedger<number>({ max: 3, seconds: 5, sinkSeconds: 1 })
+    for (let index = 0; index < 8; index++) ledger.add(index)
+    const visible = (n: number): boolean => n === 0
+    ledger.update(0.1, visible)
+    const first = ledger.update(0.1, visible)
+    expect(ledger.update(0.1, visible)).toBe(first)
   })
 
   it('every corpse has an id that outlives the swaps and is never reused, and a listener hears each add and removal with its reason', () => {
-    const ledger = createCorpseLedger<string>({ max: 3, seconds: 10 })
+    const ledger = createCorpseLedger<string>({ max: 3, seconds: 10, sinkSeconds: 1 })
     const heard: string[] = []
     const stop = ledger.subscribe({
       added: (entry) => heard.push(`+${entry.data}#${entry.id}`),
@@ -90,9 +154,10 @@ describe('corpses', () => {
     ledger.add('d')
     ledger.remove(1)
     ledger.update(11)
+    ledger.update(1)
     ledger.add('x')
     ledger.clear()
-    expect(heard).toEqual(['+a#1', '+b#2', '+c#3', '-a#1:replaced', '+d#4', '-b#2:taken', '-d#4:expired', '-c#3:expired', '+x#5', '-x#5:cleared'])
+    expect(heard).toEqual(['+a#1', '+b#2', '+c#3', '+d#4', '-b#2:taken', '-a#1:sunk', '-c#3:sunk', '-d#4:sunk', '+x#5', '-x#5:cleared'])
     stop()
     ledger.add('e')
     expect(heard).toHaveLength(10)
@@ -115,8 +180,10 @@ describe('corpses', () => {
     const kit = createCharacters()
     const ledger = kit.createCorpses<number>()
     for (let index = 0; index < 401; index++) ledger.add(index)
+    expect(ledger.count).toBe(401)
+    ledger.update(0.1)
+    ledger.update(10)
     expect(ledger.count).toBe(400)
-    expect(ledger.update(901)).toHaveLength(400)
     expect(createCharacters({ corpses: { max: 2 } }).createCorpses<number>().add(1)).toBeUndefined()
   })
 })

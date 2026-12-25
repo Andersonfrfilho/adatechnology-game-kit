@@ -175,9 +175,11 @@ export const MATERIAL_SURFACES: Readonly<Record<string, SurfaceId>> = {
   water: 'water',
   glass: 'glass',
   tempered_glass: 'glass',
+  polycarbonate: 'glass',
   fabric: 'carpet',
   foam: 'carpet',
   leather: 'carpet',
+  aramid: 'carpet',
   rubber: 'carpet',
   paper: 'carpet',
 }

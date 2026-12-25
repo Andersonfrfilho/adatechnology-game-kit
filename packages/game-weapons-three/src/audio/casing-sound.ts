@@ -18,6 +18,7 @@ const SURFACES: Readonly<Record<string, CasingSurface>> = {
   marble: 'hard',
   glass: 'hard',
   tempered_glass: 'hard',
+  polycarbonate: 'hard',
   wood: 'wood',
   wood_soft: 'wood',
   wood_hard: 'wood',

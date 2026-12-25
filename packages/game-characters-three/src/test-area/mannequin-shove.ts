@@ -1,8 +1,8 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
-import type { AvatarStumbleSource } from './mannequin-avatar'
-import { legSlotsOf } from './mannequin-fight'
-import type { StepClip, StepPlanId } from './mannequin-npc'
+import type { AvatarStumbleSource } from '../avatar/mannequin-avatar'
+import { legSlotsOf } from '../avatar/mannequin-fight'
+import type { StepClip, StepPlanId } from '../avatar/mannequin-npc'
 
 /**
  * The shove in the play mode (owner, 2026-12-20: "uma tecla nova de empurrar e a queda por empurrão"): the player pushes the body in front of it with both hands (Shift + left click), the bodies of

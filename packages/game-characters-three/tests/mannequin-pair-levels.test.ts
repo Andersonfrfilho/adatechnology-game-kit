@@ -51,7 +51,8 @@ describe('body level in the interactions category', () => {
       first = firstOf(opened.module)
       opened.module.selectInteraction('handshake', 'average_m', 'average_m')
       await opened.module.ready()
-    })
+      // (the room, its world and two whole bodies: past the 10 s of a hook on a loaded runner)
+    }, 60_000)
 
     it.each([...BODY_LEVELS.entries()].map(([index, level]) => [level.id, index, level] as const))('%s', async (_id, index, level) => {
       const { module, room } = opened

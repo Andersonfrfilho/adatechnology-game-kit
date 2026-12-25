@@ -73,6 +73,18 @@ stops at its face and, going into it, leans `numbers.shoveForce` newtons (by its
 look of `game-crowd-three`). The forces of the agents on the same piece add up, once per agent and update: `crowd.shoves` lists, after each `update`, the summed force, its
 direction and how many push. The host decides whether the piece moves (its mass and friction) and moves it. Civilians do not shove: `crowd.movableAt(x, z, radius)` tells them a piece is ahead, and they walk round it along its face, always turning the same way.
 
+## A body that is shot
+
+`shootCrowd` hands each hit its `impact` (point, direction, `strength`: `hitStrengthOf(joules, grams)`, 1 for a 9x19). The part hit jerks the way of the round, over the clip it plays
+(`store.flinch`, drawn by `createMannequinHorde` with `skeleton.flinchPose`); heavy rounds, or several close together, make the body stagger, slow or fall (`FALL_CAUSE.SHOT`, with the balance on); the
+dead fall from their pose to the side of the round (`Corpse.side`, `Corpse.flinch`). No round gives a body speed: the jerk is an exaggeration to be read from 20 m away, not the physics of a bullet
+(which hardly moves 75 kg); only the ratio between calibers comes from their energy and momentum. The feet stay where the clip has them, and a body on the floor curls up off it.
+
+For an agent that can stagger (`balance` on and `canFall`), the stagger takes the place of the old stun: it stops for as long as the stun did (`hitStun`), then goes on at `staggerSpeed`; its swing or
+its call is cut. One that cannot stagger (a crawler, `canFall: false`, no `balance`) keeps the stun. `hitReaction: false` brings the stun back for all. The snapshot of a horde (`writeHordeSnapshot`)
+carries the reaction, 441 bytes an agent instead of 288: one written by an older version is not read by this one. 
+`createCrowd({ hitReaction: false })` turns it off, an object changes `HIT_REACTION_DEFAULTS`, and `CrowdType.hitReaction` scales one kind of agent. A hit without an `impact` does not react.
+
 ## Civilians, herds, flocks and the region model
 
 ```ts

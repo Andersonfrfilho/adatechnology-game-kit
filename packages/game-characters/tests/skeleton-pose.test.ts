@@ -77,7 +77,9 @@ describe('skeleton reference pose (spec 027 T1.1)', () => {
             const glide = Math.hypot(sk.glide[i * 3]!, sk.glide[i * 3 + 1]!, sk.glide[i * 3 + 2]!)
             if (!inside.has(j) || j === i) expect(delta, `${name} position`).toBeLessThan(j === i ? glide + 1e-12 : 1e-12)
             if (!inside.has(j)) expect(endDelta, `${name} end`).toBeLessThan(1e-12)
-            if (delta > 1e-6 || endDelta > 1e-6) movedSomething = true
+            // a turn about the bone's own length (the thumb's opposition) moves no point of a straight one: it turns it
+            const turned = 1 - Math.abs([0, 1, 2, 3].reduce((sum, c) => sum + out.orientation[j * 4 + c]! * rest.orientation[j * 4 + c]!, 0))
+            if (delta > 1e-6 || endDelta > 1e-6 || turned > 1e-6) movedSomething = true
           }
         }
         expect(movedSomething, `${sk.defs[i]!.id} axis ${k} moves nothing`).toBe(true)

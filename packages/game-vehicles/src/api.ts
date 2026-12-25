@@ -565,6 +565,8 @@ export interface VehicleKit {
   dispose(c: VehicleContext): void
   /** Advances particles, fluids, hood, blast and rollover animations by `dt` seconds. */
   tick(c: VehicleContext, dt: number): void
+  /** The parts `tick` turns on their own (rotors, propellers, radar), not the road wheels nor the per-frame hooks: the caller may set their `v`. */
+  spinners(c: VehicleContext): VehicleSpin[]
   /** Runs `sec` seconds of `tick` in one go. */
   settle(c: VehicleContext, sec: number): void
   defaultDamage(c: VehicleContext): void
