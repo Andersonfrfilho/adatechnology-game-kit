@@ -119,9 +119,12 @@ export type {
   StanceDef,
 } from './first-person/types'
 export { ANATOMY_CREDITS, BODY_LEVELS, CHILD_UP_TO_AGE, HAIR_CUTS, HAIR_STYLES, LAYER_COLORS, MANNEQUIN_COLORS, NO_LAYERS, createMannequin, createReadingLayers, defaultHairOf, preloadAnatomy, hairCutOf, hairCutsFor, wearerOf } from './mannequin'
-export { createHeldRig } from './mannequin'
+export { BELT_ABOVE_HIP, CARRY_SLOTS, createCarrySockets, createCarryWear, createHeldRig, createLeanInto, gearBlock } from './mannequin'
+export type { CarrySlot, CarrySockets, CarryWear } from './mannequin'
+export { createMannequinDestructible } from './mannequin'
 export type { HeldAnchor, HeldHaft, HeldRig, HeldTool, MannequinTools, ToolChoice } from './mannequin'
-export type { AnatomyLayer, AnatomyMeshInfo, AnatomyPieceInfo, BodyLevel, HairAnchor, HairCut, HairStyle, HairWearer, LayerColors, Mannequin, MannequinColors, MannequinOptions, ReadingLayers, ReadingLayersHandle } from './mannequin'
+export type { BulletHole, MannequinBulletHoles } from './mannequin'
+export type { AnatomyLayer, AnatomyMeshInfo, AnatomyPieceInfo, BodyLevel, HairAnchor, HairCut, HairStyle, HairWearer, LayerColors, Mannequin, MannequinColors, MannequinOptions, MannequinShot, MannequinShotHit, ReadingLayers, ReadingLayersHandle, ShotPoint, SkinAnchor } from './mannequin'
 export * as mannequinGpu from './mannequin-gpu'
 /** The mannequin in a game (no test room): the player's body, the horde drawn on the GPU, the heavy solves off the frame. */
 export { animationsFor, askGroundKeys, createPlayerMannequin, playerSkeletonOf } from './runtime/player-mannequin'

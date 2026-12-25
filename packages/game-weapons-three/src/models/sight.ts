@@ -58,7 +58,7 @@ function hitOn(THREE: ModelKit['THREE'], mesh: THREE_NS.Mesh, origin: THREE_NS.V
 }
 
 /** The highest surface of `support` (in the frame of `parent`) under the footprint of a block centred at `x` along the barrel and on the middle of the weapon. */
-function surfaceUnder(kit: ModelKit, support: THREE_NS.Object3D, parent: Parent, spec: SightSpec): number {
+function surfaceUnder(kit: ModelKit, support: THREE_NS.Object3D, parent: Parent, spec: Pick<SightSpec, 'length' | 'width' | 'x'>): number {
   const { THREE } = kit
   let root: THREE_NS.Object3D = support
   while (root.parent) root = root.parent
@@ -95,6 +95,9 @@ function surfaceUnder(kit: ModelKit, support: THREE_NS.Object3D, parent: Parent,
   return highest
 }
 
+/** The y in `parent` of the foot of a sight of `spec` standing on `support`. */
+export const sightFoot = (kit: ModelKit, parent: Parent, support: THREE_NS.Object3D, spec: Pick<SightSpec, 'length' | 'width' | 'x'>): number => surfaceUnder(kit, support, parent, spec) - SIGHT_SINK
+
 /**
  * A sight block standing on `support` (the part whose top surface is under it, measured from its meshes, not assumed from a nominal height).
  * Returns the block and the y of its bottom in `parent`, for the dots and marks drawn on it.
@@ -102,7 +105,7 @@ function surfaceUnder(kit: ModelKit, support: THREE_NS.Object3D, parent: Parent,
 export function placeSight(kit: ModelKit, parent: Parent, support: THREE_NS.Object3D, spec: SightSpec): { mesh: THREE_NS.Mesh; bottom: number } {
   const tilt = spec.tilt ?? 0
   const halfHeight = (spec.height / 2) * Math.cos(tilt) + (spec.length / 2) * Math.abs(Math.sin(tilt))
-  const bottom = surfaceUnder(kit, support, parent, spec) - SIGHT_SINK
+  const bottom = sightFoot(kit, parent, support, spec)
   const mesh = kit.box(parent, spec.length, spec.height, spec.width, spec.material, spec.x, bottom + halfHeight, 0, tilt)
   mesh.userData['sight'] = true
   return { mesh, bottom }

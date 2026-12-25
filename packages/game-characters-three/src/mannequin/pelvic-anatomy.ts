@@ -19,6 +19,7 @@ export const pelvicAnatomy = (THREE: Three, kit: MannequinKit, pelvis: THREE_NS.
     for (let i = 0; i < colors.length; i += 3) tissue.toArray(colors, i)
     piece.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     piece.visible = false
+    piece.userData.organ = true
     internal.push(piece)
   }
   if (m.sex === 'male') {

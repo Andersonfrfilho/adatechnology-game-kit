@@ -1,6 +1,9 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
+import { PRONE_CLIPS } from '../mannequin/prone-clips'
 import type { AvatarDownSource, AvatarPostureSource } from './mannequin-avatar'
+
+export { PRONE_CLIPS }
 
 /**
  * The player's body on the floor under its own keys (owner, 2026-12-20): the stance machine of the SDK (`pure.createProneStance`: C twice lies it down, a run into it dives, lying it crawls,
@@ -8,8 +11,6 @@ import type { AvatarDownSource, AvatarPostureSource } from './mannequin-avatar'
  * the cross-fade between them, the pelvis kept over the place the room walks, and what the room is told (`MannequinAvatar.setProne`: the crawl's speed and the eye's height).
  */
 
-/** The ground clips the stance plays; the caller has their keys solved (`PRONE_CLIPS`) before the machine is let to take a press. */
-export const PRONE_CLIPS = { lie: 'lie_down', rise: 'get_up', idle: 'prone_idle', crawl: 'crawl_prone' } as const
 /** The clips a press of C needs: lying down, the breath and getting up (the crawl's cycle takes longer to solve and is only needed once the body moves). */
 export const PRONE_PRESS_CLIPS: readonly string[] = [PRONE_CLIPS.lie, PRONE_CLIPS.rise, PRONE_CLIPS.idle]
 
@@ -41,7 +42,7 @@ export type ProneDriverOptions = {
 }
 
 /** What the room is told of the body on the floor (`RoomAvatar.prone`). */
-export type ProneView = { readonly speed: number; readonly eye: number; readonly depth: number; readonly crouched: boolean }
+export type ProneView = { readonly speed: number; readonly eye: number; readonly depth: number; readonly crouched: boolean; /** How far the view pitches from there, radians. */ readonly pitch?: { readonly down: number; readonly up: number } }
 
 export type ProneDriver = {
   readonly stance: pure.ProneStance

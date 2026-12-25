@@ -143,7 +143,7 @@ describe('a fault in play', () => {
   })
 
   it('the safety makes the trigger answer safe and says so', () => {
-    const weapon = createArsenal().create('glock_17')
+    const weapon = createArsenal().create('beretta_92fs')
     expect(weapon.setSafety(true)).toBe(true)
     expect(weapon.trigger(ORIGIN, AIM, 0, false).status).toBe('safe')
     expect(weapon.setSafety(false)).toBe(false)
@@ -152,6 +152,15 @@ describe('a fault in play', () => {
       { type: 'safety', on: true, at: 0 },
       { type: 'safety', on: false, at: 0 },
     ])
+  })
+
+  it('a handgun without a lever for it is not put on safe', () => {
+    for (const id of ['glock_17', 'sig_sauer_p226', 'colt_python']) {
+      const weapon = createArsenal().create(id)
+      expect(weapon.setSafety(true), id).toBe(false)
+      expect(weapon.trigger(ORIGIN, AIM, 0, false).status, id).toBe('ok')
+      expect(weapon.drain().some((event) => event.type === 'safety'), id).toBe(false)
+    }
   })
 
   it('rejects unknown conditions and ammo qualities', () => {

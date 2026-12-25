@@ -12,7 +12,7 @@ export type RiseExit = { readonly x: number; readonly z: number; readonly turn: 
  * adults end within 10 cm of it (their proportions).
  */
 export const KNOCKOUT_RISE_EXITS: Readonly<Record<keyof typeof KNOCKOUT_CLIPS, RiseExit>> = {
-  back: { x: 0.48, z: -0.2, turn: Math.PI },
-  left: { x: 0.15, z: 0.22, turn: Math.PI / 2 },
-  right: { x: -0.15, z: 0.22, turn: -Math.PI / 2 },
+  back: { x: 0.48, z: -0.21, turn: Math.PI },
+  left: { x: 0.16, z: 0.22, turn: Math.PI / 2 },
+  right: { x: -0.16, z: 0.22, turn: -Math.PI / 2 },
 }

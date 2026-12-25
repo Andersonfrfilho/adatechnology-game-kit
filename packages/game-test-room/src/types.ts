@@ -596,8 +596,8 @@ export interface TestRoom {
    * built before the module loads and wants an `EffectSink` (the vehicle kit's `effects`): `vfx.play` takes an id and a point, so a request there plays nothing.
    */
   readonly effects: EffectSink
-  /** Equip a weapon or tool of the loadout (or any arsenal id). */
-  setTool(weaponId: string): void
+  /** Equip a weapon or tool of the loadout (or any arsenal id); the left hand lets go of its own, unless `keepOff`. */
+  setTool(weaponId: string, options?: { readonly keepOff?: boolean }): void
   /**
    * What damage did to the tool with this arsenal id (`toolConditionOf` reads it from the destruction state of its object); undefined gives it back whole. A tool
    * with a snapped handle cannot be swung or dug with (the room says why), and a bent blade takes a smaller bite of earth.
@@ -606,7 +606,8 @@ export interface TestRoom {
   readonly tool: WeaponState
   /**
    * Puts one of a weapon in the left hand beside the tool in hand (a pistol in each hand: the left mouse button fires the right one, the right button the left one, and neither aims).
-   * False, and nothing changes, when the arsenal's `rules.dualWield` does not take the weapon or the tool in hand; `null` lets the left hand go. `setTool` also lets it go.
+   * With the right hand bare the first button fires it.
+   * False, and nothing changes, when the arsenal's `rules.dualWield` does not take the weapon or the tool in hand; `null` lets the left hand go; taken again it has the rounds it was left with. `setTool` also lets it go.
    */
   setOffTool(weaponId: string | null): boolean
   /** The tool in the left hand (its own rounds and reload), or null with one tool. */
@@ -813,7 +814,7 @@ export interface TestRoom {
   readonly playerKnockout: { readonly blackout: number; readonly down: boolean } | null
   /**
    * A module's body shoved the player and the player keeps its feet (a stumble): the player is carried `distance` metres along `away` over `seconds` (eased, stopped by what is in the way), the
-   * view snaps back and sways (`strength` 0 to 1: `SHOVE_JOLT`; in the first person only unless `view` is `always`), and the controller does not walk meanwhile. A shove that fells the player is `knockOutPlayer` (without `blackout`).
+   * view snaps back and sways (`strength` 0 to 1: `SHOVE_JOLT`, 0 leaves the view alone: a step of the body's own; in the first person only unless `view` is `always`), and the controller does not walk meanwhile. A shove that fells the player is `knockOutPlayer` (without `blackout`).
    */
   shovePlayer(shove: RoomPlayerShove): void
   /** The shoves of modules the player took (`shovePlayer`): how many, and the one carrying the player now (seconds into it of its length) or null. */

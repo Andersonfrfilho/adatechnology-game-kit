@@ -16,6 +16,7 @@ import type { HairStyle, Mannequin } from '../mannequin'
 import { ASSISTED_ACTIONS, ASSISTED_PREFIX, ASSISTED_SWAP, assistedDistanceRefs, assistedPhaseOf } from './assisted'
 import { groundSweepOf, knownReachOf, reachOf, rowCentres, seedReach } from './mannequin-layout'
 import { createOffFrame } from '../runtime/off-frame'
+import { SHOOT_9MM, createMannequinShooter } from './mannequin-shoot'
 import { createMannequinPlay, PLAY_BOUT } from './mannequin-play'
 import type { MannequinPlay, MannequinPlayerSlot } from './mannequin-play'
 import { STREET_CONTROL, createStreetMode, streetControlOf } from './mannequin-street'
@@ -949,6 +950,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     }
   }
 
+  // the bench's 9 mm: a ray from the camera at whatever mannequin is aimed at (mannequin-shoot.ts)
+  const shooter = createMannequinShooter({ host: () => (shown || playMode?.active ? host : null) })
+
   const onChange = (change: BenchChange): void => {
     const THREE = host?.THREE as Three
     const scene = host?.scene as THREE_NS.Object3D
@@ -956,6 +960,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (change.kind === 'action') {
       if (change.id === 'restart') settings.time = 0
       if (change.id === PLAY_TOGGLE) return togglePlay()
+      if (change.id === SHOOT_9MM) return void shooter.shoot()
       // the bout needs the play mode and its bodies about: entered first, the bout starts once they are laid
       if (change.id === PLAY_BOUT) {
         if (!playMode?.active) togglePlay()
@@ -1429,6 +1434,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       { kind: 'choice', id: 'hair', name: text.hair, options: hairOptions(bodyOf(settings.body)), default: settings.hair },
       { kind: 'number', id: 'speed', name: text.speed, min: 0, max: 3, step: 0.25, default: 1 },
       { kind: 'action', id: 'restart', name: 'restart' },
+      { kind: 'action', id: SHOOT_9MM, name: locale === 'en' ? 'Shoot 9 mm (.)' : 'Atirar 9 mm (.)' },
       choice('body_a', text.bodyA, GRID.map((entry) => entry.id), pairSettings.a),
       choice('body_b', text.bodyB, GRID.map((entry) => entry.id), pairSettings.b),
       { kind: 'choice', id: 'attack', name: text.attack, options: attackOptions, default: pairSettings.attack },
@@ -1593,6 +1599,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     attach(lent) {
       host = lent
       const stopChange = lent.bench?.onChange(onChange)
+      const stopShooter = shooter.listen()
       const stopFrame = lent.onFrame((dt) => {
         keepBody()
         if (playMode?.active) {
@@ -1612,6 +1619,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       })
       return () => {
         stopChange?.()
+        stopShooter()
         stopFrame()
         stopClear?.()
         hide()

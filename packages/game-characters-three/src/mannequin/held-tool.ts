@@ -6,6 +6,8 @@ import type { THREE_NS } from '../three'
  * without this package importing it: the model, where each hand closes on it, how it is placed from the shoulders through a blow, and the motion of the blow.
  */
 export type HeldHaft = { readonly along: number; readonly depth: number; readonly half: number }
+export type HeldDigit = { readonly digit: 'index' | 'thumb'; readonly at: readonly [number, number, number]; /** The digit lies along this line (unit, the hand's frame), which ends at `at`: it reaches as far up it as it is long. */ readonly along?: readonly [number, number, number]; /** Where the point goes when the digit presses it all the way (a trigger pulled). */ readonly pressed?: readonly [number, number, number]; /** Where it lies while the tool is not to be worked (the index along the frame, off the trigger). */ readonly clear?: readonly [number, number, number]; /** Where it goes by on its way to `clear` and back (out past a trigger guard). */ readonly clearBy?: readonly [number, number, number]; /** Where it lies while its hand holds the tool alone (the thumb where the other hand was). */ readonly alone?: readonly [number, number, number]; /** Where it lies on each lever of the tool it works: as it stands, and turned. */ readonly levers?: Readonly<Partial<Record<string, { readonly from: readonly [number, number, number]; readonly to: readonly [number, number, number] }>>>; /** What it works alone, by the hand going round the grip to it (a thumb on a safety or on a hammer): as it stands, and worked. */ readonly regrips?: Readonly<Partial<Record<string, { readonly from: readonly [number, number, number]; readonly to: readonly [number, number, number]; /** The other digits stay where they work the tool (the index on the trigger that lets a hammer go). */ readonly keeps?: boolean; /** Where the hand goes round its grip for it (`RegripPlace`), when it is known; else it is searched for, which is slow. */ readonly place?: readonly [turn: number, roll: number, ahead: number, up: number, out: number] }>>> }
+export type HeldSolid = { readonly center: readonly [number, number, number]; readonly half: readonly [number, number, number]; readonly axes: readonly [readonly [number, number, number], readonly [number, number, number], readonly [number, number, number]]; /** It gives way to the digit that presses it (a trigger). */ readonly gives?: boolean }
 export type HeldAnchor = { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
 
 export interface HeldTool {
@@ -20,6 +22,47 @@ export interface HeldTool {
   /** The working hand's grip as the last `place` left it: `working`, or turned back about the handle while a tool on a side handle spins (the fist does not follow the spin). */
   readonly workingNow: HeldAnchor
   readonly support: HeldAnchor | null
+  /**
+   * What the tool is made of where the hands are (a handgun: every part), as blocks in the model's frame: the fingers of both hands close until they touch it, the digits laid on a point
+   * go round it, and the support hand's lie over the working hand's. Absent, the hands close round their hafts.
+   */
+  readonly solids?: readonly HeldSolid[]
+  /** The support hand may turn about what it holds when its wrist is at the end of its range (a fist round a handgun's grip); not one that lies one way only (a palm under it). */
+  readonly roundsGrip?: boolean
+  /** The digits laid on a point of the tool instead of closed round its haft (the index on the trigger, the thumbs along the frame), in the frame of their hand from the palm's middle. */
+  readonly digits?: { readonly working: readonly HeldDigit[]; readonly support: readonly HeldDigit[] }
+  /** How far the pressing digits have gone from `at` to `pressed`, 0..1, read every frame. */
+  readonly press?: number
+  /** How far those digits are from `at` to `clear`, 0..1, read every frame. */
+  readonly clear?: number
+  /** How far the other hand has left the tool to this one alone, 0..1: how far those digits are from `at` to `alone`, read every frame. */
+  readonly single?: number
+  /** Sockets of the body the tool is carried in, by name: the rig writes where each is (the body's frame) before `place`. */
+  readonly sockets?: Readonly<Record<string, HeldAnchor>>
+  /** Other holds of the support hand (a magazine, the slide), each in the frame of what it holds; their anchors are seated in place when the rig is made. */
+  readonly holds?: Readonly<Record<string, { readonly anchor: HeldAnchor; readonly solids: readonly HeldSolid[]; /** The digits laid on a point in this hold (a thumb on a hammer). */ readonly digits?: readonly HeldDigit[]; /** It holds the tool itself, by the working hand: its fingers close over that hand too. */ readonly onTool?: boolean; /** The working hand's digits lie as when it holds the tool alone meanwhile (`HeldDigit.alone`): its thumb is out of this hand's way. */ readonly aside?: boolean; /** The palm alone works it: the fingers stay straight (a slap under a magazine). */ readonly flat?: boolean }>>
+  /** The support hand's fingers between two holds (`grip` the tool's own, `free` the body's), read every frame; undefined: the hand holds the tool. */
+  readonly fingers?: { readonly from: string; readonly to: string; readonly share: number } | undefined
+  /** The lever a digit is on (`HeldDigit.levers`), how near it is and how far the lever has turned, 0..1, read every frame. */
+  readonly lever?: { readonly name: string | null; readonly reach: number; readonly turned: number }
+  /** What the working hand has gone round its grip to (`HeldDigit.regrips`), how far it is on the way and how far the thing has been worked, 0..1, read every frame. */
+  readonly regrip?: { readonly name: string; readonly share: number; readonly along: number } | null
+  /** The seconds since the tool was last placed, read every frame: how far an arm on its way to it goes in this one. */
+  readonly elapsed?: number
+  /** How far each hand has let go of the tool and is the body's own again, 0..1, read every frame. */
+  readonly released?: { readonly working: number; readonly support: number }
+  /** Aimed from the trunk (a firearm): the shoulders stay square to where the body faces while the hips turn with the step. */
+  readonly squared?: boolean
+  /** How far the body is down on its elbows with it, 0..1: they rest on the floor while the hands hold it. */
+  readonly lying?: number
+  /** Where the working elbow is led to (the frames' space), metres: a tool worn on the forearm; its hand's turn about the grip is then asked for too. Null or absent: the arm's own. */
+  readonly elbow?: readonly [number, number, number] | null
+  /** The angles the working arm is led by on a way that only one of its postures goes to the end of (`ArmIk.led`). */
+  readonly led?: { readonly angles: ArrayLike<number>; readonly share: number } | null
+  /** The same as `led` for the support arm. */
+  readonly ledSupport?: { readonly angles: ArrayLike<number>; readonly share: number } | null
+  /** How far the working shoulder rises for the hand to reach the body's side, 0..1. */
+  readonly shrug?: number
   readonly hafts: { readonly working: HeldHaft; readonly support: HeldHaft | null }
   /**
    * A tool placed on the body rather than hung on the hand (a gun at the aim, its stock in the shoulder): where the last `place` put the model, in the frames' space (the body's). The rig
@@ -29,7 +72,7 @@ export interface HeldTool {
   /** The turn about the vertical a placed tool stands with, radians (a long gun's bladed stance): the body turns by minus it to put the tool on its aim (`MannequinAvatar`). */
   readonly blade?: number
   /** The tool's own motion in the hands for a step of `dt` s (a gun: the kick of `fired` rounds, the magazine change while `reloading`); the arms follow it by their IK. */
-  update?(dt: number, motion: { readonly fired: number; readonly reloading: boolean }): void
+  update?(dt: number, motion: { readonly fired: number; readonly reloading: boolean; readonly guard?: 'high' | 'low' | null; readonly last?: boolean }): void
   /** The motion of a blow by name, for the hand that works the tool; opaque to the body, which hands it back to `place`. */
   motionOf(name: string): object | undefined
   /**
@@ -37,6 +80,13 @@ export interface HeldTool {
    * the hands are asked for, in the frames' space. The same objects every call.
    */
   place(body: HoldFrame, other: HoldFrame | null, motion: object | null, share: number): HandTargets
+  /** Where the working arm falls short of its grip the tool goes with the hand; else it stays where it was placed and the hand is off it (a stock at the shoulder). */
+  readonly goesWithHand?: boolean
+  /**
+   * After the arms are solved: what takes the support hand from where it was asked for to where its arm left it (the body's frame). What the tool keeps in that hand (a magazine on its
+   * way) goes with it instead of floating where the hand should have been.
+   */
+  follow?(left: HeldAnchor): void
   dispose(): void
 }
 

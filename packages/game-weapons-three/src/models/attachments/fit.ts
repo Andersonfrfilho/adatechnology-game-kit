@@ -3,6 +3,7 @@ import type { LightBudget } from '@adatechnology/game-render-three'
 import type { AttachmentDef, FittedAttachment } from '@adatechnology/game-weapons'
 import type { WeaponModel } from '../types'
 import type { ModelKit } from '../kit'
+import { handgunPlace } from './handgun-places'
 import { mountFrame } from './mount-frames'
 import { ATTACHMENT_MODELS } from './registry'
 import type { AttachmentModel, AttachmentModelRegistry, LaserRaycast } from './types'
@@ -30,12 +31,18 @@ export interface AttachmentRig {
   update(): void
   /** Ids of the accessories that have a model on the weapon now. */
   readonly drawn: readonly string[]
+  /** The model of one of them, and where it stands on the weapon as it was built, in the wrapper's frame. */
+  piece(id: string): { readonly model: AttachmentModel; readonly at: readonly [number, number, number] } | undefined
   dispose(): void
 }
+
+/** The interfaces of a handgun's own parts, which go where the gun is measured to have the place (`handgunPlace`). */
+const HANDGUN_INTERFACES: ReadonlySet<string> = new Set(['pistol_rail', 'pistol_thread', 'pistol_optic'])
 
 interface Drawn {
   readonly model: AttachmentModel
   readonly mount: string
+  readonly at: readonly [number, number, number]
 }
 
 const toModel = (made: AttachmentModel | THREE_NS.Object3D): AttachmentModel => ('object' in made ? made : { object: made })
@@ -86,17 +93,25 @@ export function fitAttachmentModels(model: WeaponModel, fitted: readonly FittedA
   }
   const place = (part: FittedAttachment, attachment: AttachmentDef): void => {
     const builder = registry[attachment.model] ?? registry[attachment.id]
-    const frame = mountFrame(model, part.mount as Parameters<typeof mountFrame>[1])
+    const own = attachment.interfaces.some((name) => HANDGUN_INTERFACES.has(name)) ? handgunPlace(kit.THREE, model, part.mount) : undefined
+    const frame = own ?? mountFrame(model, part.mount as Parameters<typeof mountFrame>[1])
     if (!builder || !frame) return
     const made = builder({ kit, model, attachment, fitted: part, frame, raycast: options.raycast, lights: options.lights, factoryMagazine, slide: parts.ugl })
     if (!made) return
     const entry = toModel(made)
-    const parent = entry.hangsFrom === 'magazine' && parts.mag ? parts.mag : root
+    const parent = entry.hangsFrom === 'magazine' && parts.mag ? parts.mag : own?.on === 'slide' && parts.slide ? parts.slide : root
     if (parent === root) entry.object.position.set(...frame.position)
+    // what rides on the slide is put where it was measured, and is not stretched with the gun
+    if (parent === parts.slide) {
+      root.updateWorldMatrix(true, true)
+      entry.object.position.copy(parent.worldToLocal(root.localToWorld(entry.object.position.set(...frame.position))))
+      entry.object.scale.set(1 / inner.scale.x, 1 / inner.scale.y, 1 / inner.scale.z)
+    }
+    entry.object.name ||= `attachment:${attachment.id}`
     parent.add(entry.object)
     hide(attachment.id, entry.hides ?? [])
     if (entry.muzzle) parts.uglMuzzle = entry.muzzle
-    drawn.set(attachment.id, { model: entry, mount: part.mount })
+    drawn.set(attachment.id, { model: entry, mount: part.mount, at: frame.position })
   }
 
   const shine = (): void => {
@@ -137,6 +152,7 @@ export function fitAttachmentModels(model: WeaponModel, fitted: readonly FittedA
     get drawn() {
       return [...drawn.keys()]
     },
+    piece: (id) => drawn.get(id),
     dispose() {
       for (const id of [...drawn.keys()]) take(id)
     },

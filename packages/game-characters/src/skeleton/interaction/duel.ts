@@ -416,6 +416,23 @@ const ARM = (s: 'L' | 'R'): string[] => [`clavicle${s}.elevation`, `clavicle${s}
  * `low` in front of the chest on the hand's own side (a guard dropped under a hook). `side` is the side the strike comes from (+1 the body's left).
  */
 type GloveAt = 'high' | 'earmuff' | 'catch' | 'open' | 'low'
+/**
+ * How far the wrist of a glove that meets a fist bends toward the little finger, degrees: the hand stays in line with the forearm that takes the push, short of what the joint turns for a
+ * tool's grip (`joints.json`, 28). The mean active range of NASA's handbook (`S6:wrist.ulnarDeviation`); the `catch` takes the uppercut on the palm from below, on a wrist nearly straight
+ * (declared: of 8, 12, 15 and 19 the one with the fewest failures over the grid of bodies). The other places have the joint's own range.
+ */
+const BLOCKING_ULNAR: Partial<Readonly<Record<GloveAt, number>>> = { high: 19, earmuff: 19, catch: 8 }
+/** The same body with its wrists held to `most`. */
+const steadyWrist = (self: Skeleton, most: number | undefined): Skeleton => {
+  if (most === undefined) return self
+  const min = Float64Array.from(self.min)
+  for (const wrist of ['wristL', 'wristR']) {
+    const joint = self.index.get(wrist)!
+    const at = joint * 3 + self.defs[joint]!.axes.findIndex(({ name }) => name === 'radialDeviation')
+    min[at] = Math.max(min[at]!, -most)
+  }
+  return { ...self, min }
+}
 /** The arm that puts the glove there, as angles added to `guard`, solved on this body (the palm centre, the knuckles and the palm's facing: declared placements). */
 const gloveAnglesOf = (self: Skeleton, guard: Float64Array, hand: HandSide, where: GloveAt, side: number): Angles => {
   const posed = createPosedSkeleton(self)
@@ -463,7 +480,7 @@ const gloveAnglesOf = (self: Skeleton, guard: Float64Array, hand: HandSide, wher
   }
   const targets = new Float64Array(9)
   handTargets(handGeometryOf(self, hand), hand, palm, fingers, facing, targets, 0)
-  const solver = createReachSolver(self, ARM(hand === 'left' ? 'L' : 'R'), handPointsOf(self, hand))
+  const solver = createReachSolver(steadyWrist(self, BLOCKING_ULNAR[where]), ARM(hand === 'left' ? 'L' : 'R'), handPointsOf(self, hand))
   const pose = Float64Array.from(guard)
   solver.solve(pose, targets, Float64Array.of(1, 1, 1), guard, undefined, 60)
   const angles: Angles = {}

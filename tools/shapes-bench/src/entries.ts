@@ -33,7 +33,7 @@ import * as GameVegetation from '@adatechnology/game-vegetation'
 import * as GameVegetationAdapter from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
 import { createNursery, createVegetationTestModule } from '@adatechnology/game-vegetation-three/testing'
-import { buildWeaponModelById, MODEL_ENTRIES } from '@adatechnology/game-weapons-three'
+import { buildShieldModel, buildWeaponModelById, MODEL_ENTRIES } from '@adatechnology/game-weapons-three'
 import * as THREE from 'three'
 
 import type { BenchEntry } from './timing'
@@ -165,6 +165,7 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
   }
 
   // weapons: every model of models.json
+  entries.push({ id: 'weapons/ballistic_shield', run: () => buildShieldModel(THREE) })
   for (const id of Object.keys(MODEL_ENTRIES)) entries.push({ id: `weapons/${id}`, run: () => buildWeaponModelById(THREE, id) })
 
   // animals: the 13 species (the kit makes its coat textures once; the build is the geometry)

@@ -2396,85 +2396,90 @@
       "triangles": 56,
       "materials": 3
     },
+    "weapons/ballistic_shield": {
+      "draws": 29,
+      "triangles": 664,
+      "materials": 4
+    },
     "weapons/glock_17": {
-      "draws": 102,
-      "triangles": 10500,
-      "materials": 7
+      "draws": 40,
+      "triangles": 5308,
+      "materials": 8
     },
     "weapons/glock_18": {
-      "draws": 104,
-      "triangles": 10800,
-      "materials": 7
+      "draws": 42,
+      "triangles": 5964,
+      "materials": 8
     },
     "weapons/glock_19": {
-      "draws": 102,
-      "triangles": 10500,
-      "materials": 7
+      "draws": 40,
+      "triangles": 5340,
+      "materials": 8
     },
     "weapons/taurus_g2c": {
-      "draws": 64,
-      "triangles": 9012,
+      "draws": 36,
+      "triangles": 8340,
       "materials": 8
     },
     "weapons/taurus_ts9": {
-      "draws": 82,
-      "triangles": 11820,
+      "draws": 36,
+      "triangles": 11040,
       "materials": 8
     },
     "weapons/beretta_92fs": {
-      "draws": 90,
-      "triangles": 12164,
+      "draws": 46,
+      "triangles": 8616,
       "materials": 10
     },
     "weapons/sig_sauer_p226": {
-      "draws": 78,
-      "triangles": 11220,
-      "materials": 8
+      "draws": 48,
+      "triangles": 7252,
+      "materials": 9
     },
     "weapons/cz_75": {
-      "draws": 72,
-      "triangles": 10212,
-      "materials": 8
+      "draws": 50,
+      "triangles": 6240,
+      "materials": 9
     },
     "weapons/taurus_pt100": {
-      "draws": 68,
-      "triangles": 9612,
+      "draws": 38,
+      "triangles": 11012,
       "materials": 7
     },
     "weapons/colt_m1911": {
-      "draws": 92,
-      "triangles": 11836,
-      "materials": 10
-    },
-    "weapons/makarov_pm": {
-      "draws": 64,
-      "triangles": 8420,
-      "materials": 7
-    },
-    "weapons/fn_five_seven": {
-      "draws": 80,
-      "triangles": 11520,
+      "draws": 38,
+      "triangles": 6748,
       "materials": 8
     },
+    "weapons/makarov_pm": {
+      "draws": 40,
+      "triangles": 6692,
+      "materials": 8
+    },
+    "weapons/fn_five_seven": {
+      "draws": 38,
+      "triangles": 16124,
+      "materials": 9
+    },
     "weapons/desert_eagle_mark_xix": {
-      "draws": 96,
-      "triangles": 13620,
-      "materials": 6
+      "draws": 42,
+      "triangles": 6512,
+      "materials": 7
     },
     "weapons/taurus_82": {
-      "draws": 47,
-      "triangles": 6036,
-      "materials": 6
+      "draws": 39,
+      "triangles": 5660,
+      "materials": 9
     },
     "weapons/sw_686": {
-      "draws": 58,
-      "triangles": 7656,
-      "materials": 6
+      "draws": 36,
+      "triangles": 6378,
+      "materials": 9
     },
     "weapons/sw_model_29": {
-      "draws": 47,
-      "triangles": 6036,
-      "materials": 6
+      "draws": 39,
+      "triangles": 5850,
+      "materials": 9
     },
     "weapons/hk_mp5a3": {
       "draws": 110,
@@ -2802,8 +2807,8 @@
       "materials": 9
     },
     "weapons/taurus_th380": {
-      "draws": 64,
-      "triangles": 9012,
+      "draws": 40,
+      "triangles": 9644,
       "materials": 8
     },
     "weapons/mossberg_500_cruiser": {
@@ -2922,23 +2927,23 @@
       "materials": 10
     },
     "weapons/sig_sauer_p320": {
-      "draws": 82,
-      "triangles": 11820,
-      "materials": 9
+      "draws": 36,
+      "triangles": 4148,
+      "materials": 7
     },
     "weapons/hk_usp": {
-      "draws": 104,
-      "triangles": 14832,
+      "draws": 42,
+      "triangles": 6012,
       "materials": 8
     },
     "weapons/walther_p99": {
-      "draws": 176,
-      "triangles": 15552,
-      "materials": 8
+      "draws": 38,
+      "triangles": 5556,
+      "materials": 7
     },
     "weapons/colt_python": {
-      "draws": 253,
-      "triangles": 10164,
+      "draws": 41,
+      "triangles": 7220,
       "materials": 9
     },
     "weapons/fn_ps90": {
@@ -3022,8 +3027,8 @@
       "materials": 4
     },
     "weapons/pistol_22": {
-      "draws": 72,
-      "triangles": 10212,
+      "draws": 40,
+      "triangles": 10860,
       "materials": 8
     },
     "weapons/bow_compound": {
@@ -3276,26 +3281,6 @@
       "triangles": 45252,
       "materials": 7
     },
-    "characters/mannequin:child:skin_translucent": {
-      "draws": 126,
-      "triangles": 68824,
-      "materials": 6
-    },
-    "characters/mannequin:child:muscles": {
-      "draws": 59,
-      "triangles": 70832,
-      "materials": 3
-    },
-    "characters/mannequin:child:skeleton": {
-      "draws": 58,
-      "triangles": 30924,
-      "materials": 2
-    },
-    "characters/mannequin:child:organs": {
-      "draws": 63,
-      "triangles": 69550,
-      "materials": 5
-    },
     "characters/mannequin:average_f": {
       "draws": 118,
       "triangles": 47970,
@@ -3356,50 +3341,10 @@
       "triangles": 54306,
       "materials": 7
     },
-    "characters/mannequin:average_f:skin_translucent": {
-      "draws": 126,
-      "triangles": 72056,
-      "materials": 6
-    },
-    "characters/mannequin:average_f:muscles": {
-      "draws": 59,
-      "triangles": 70832,
-      "materials": 3
-    },
-    "characters/mannequin:average_f:skeleton": {
-      "draws": 58,
-      "triangles": 30924,
-      "materials": 2
-    },
-    "characters/mannequin:average_f:organs": {
-      "draws": 64,
-      "triangles": 69450,
-      "materials": 5
-    },
     "characters/mannequin:average_m": {
       "draws": 118,
       "triangles": 48374,
       "materials": 7
-    },
-    "characters/mannequin:average_m:skin_translucent": {
-      "draws": 127,
-      "triangles": 73136,
-      "materials": 6
-    },
-    "characters/mannequin:average_m:muscles": {
-      "draws": 59,
-      "triangles": 70832,
-      "materials": 3
-    },
-    "characters/mannequin:average_m:skeleton": {
-      "draws": 58,
-      "triangles": 30924,
-      "materials": 2
-    },
-    "characters/mannequin:average_m:organs": {
-      "draws": 66,
-      "triangles": 71022,
-      "materials": 5
     },
     "characters/mannequin:full_f": {
       "draws": 118,
@@ -3426,25 +3371,30 @@
       "triangles": 501,
       "materials": 2
     },
-    "characters/mannequin:full_f:skin_translucent": {
-      "draws": 126,
-      "triangles": 71672,
-      "materials": 6
+    "characters/mannequin:short_f": {
+      "draws": 116,
+      "triangles": 47682,
+      "materials": 7
     },
-    "characters/mannequin:full_f:muscles": {
-      "draws": 59,
-      "triangles": 70832,
-      "materials": 3
+    "characters/mannequin:teen_m": {
+      "draws": 116,
+      "triangles": 46470,
+      "materials": 7
     },
-    "characters/mannequin:full_f:skeleton": {
-      "draws": 58,
-      "triangles": 30924,
-      "materials": 2
+    "characters/mannequin:elder_f": {
+      "draws": 116,
+      "triangles": 47810,
+      "materials": 7
     },
-    "characters/mannequin:full_f:organs": {
-      "draws": 64,
-      "triangles": 69450,
-      "materials": 5
+    "characters/mannequin:android_m": {
+      "draws": 116,
+      "triangles": 48134,
+      "materials": 7
+    },
+    "characters/mannequin:weak_f": {
+      "draws": 116,
+      "triangles": 48114,
+      "materials": 7
     },
     "vegetation/mango_tree": {
       "draws": 90,
@@ -3981,30 +3931,85 @@
       "triangles": 16572,
       "materials": 5
     },
-    "characters/mannequin:short_f": {
-      "draws": 116,
-      "triangles": 47682,
-      "materials": 7
+    "characters/mannequin:child:skin_translucent": {
+      "draws": 126,
+      "triangles": 68824,
+      "materials": 6
     },
-    "characters/mannequin:teen_m": {
-      "draws": 116,
-      "triangles": 46470,
-      "materials": 7
+    "characters/mannequin:child:muscles": {
+      "draws": 59,
+      "triangles": 70832,
+      "materials": 3
     },
-    "characters/mannequin:elder_f": {
-      "draws": 116,
-      "triangles": 47810,
-      "materials": 7
+    "characters/mannequin:child:organs": {
+      "draws": 63,
+      "triangles": 69550,
+      "materials": 5
     },
-    "characters/mannequin:android_m": {
-      "draws": 116,
-      "triangles": 48134,
-      "materials": 7
+    "characters/mannequin:child:skeleton": {
+      "draws": 58,
+      "triangles": 30924,
+      "materials": 2
     },
-    "characters/mannequin:weak_f": {
-      "draws": 116,
-      "triangles": 48114,
-      "materials": 7
+    "characters/mannequin:average_f:skin_translucent": {
+      "draws": 126,
+      "triangles": 72056,
+      "materials": 6
+    },
+    "characters/mannequin:average_f:muscles": {
+      "draws": 59,
+      "triangles": 70832,
+      "materials": 3
+    },
+    "characters/mannequin:average_f:organs": {
+      "draws": 64,
+      "triangles": 69450,
+      "materials": 5
+    },
+    "characters/mannequin:average_f:skeleton": {
+      "draws": 58,
+      "triangles": 30924,
+      "materials": 2
+    },
+    "characters/mannequin:average_m:skin_translucent": {
+      "draws": 127,
+      "triangles": 73136,
+      "materials": 6
+    },
+    "characters/mannequin:average_m:muscles": {
+      "draws": 59,
+      "triangles": 70832,
+      "materials": 3
+    },
+    "characters/mannequin:average_m:organs": {
+      "draws": 66,
+      "triangles": 71022,
+      "materials": 5
+    },
+    "characters/mannequin:average_m:skeleton": {
+      "draws": 58,
+      "triangles": 30924,
+      "materials": 2
+    },
+    "characters/mannequin:full_f:skin_translucent": {
+      "draws": 126,
+      "triangles": 71672,
+      "materials": 6
+    },
+    "characters/mannequin:full_f:muscles": {
+      "draws": 59,
+      "triangles": 70832,
+      "materials": 3
+    },
+    "characters/mannequin:full_f:organs": {
+      "draws": 64,
+      "triangles": 69450,
+      "materials": 5
+    },
+    "characters/mannequin:full_f:skeleton": {
+      "draws": 58,
+      "triangles": 30924,
+      "materials": 2
     }
   }
 }

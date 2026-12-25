@@ -97,12 +97,24 @@ The adult-only pelvic details are stylised. The complete mannequin shows the pen
 
 Pass frame time in seconds as the fifth argument to `mannequin.apply(posed, inhale, bounce, sway, frameSeconds)` to let the skin react to changes in the pose. The room also supplies footfall signals for gaits. With a stationary pose the response settles on its own. Pass zero or omit frame time to reset the response when seeking. Explicit bounce and sway are still available to callers. Shape controls change the rendered surface and leave the skeleton, reference measurements and mass unchanged.
 
+## Bullet ray against the skin
+
+`mannequin.shot.ray({ origin, direction, maxDistance, pass?, ignored? })` (the `SurfaceRay` of `game-contracts`, world space) answers the first pass through the drawn skin in the current pose: the entry (`part`, `point`, `normal`, `distance`, `pathLen`), the `exit` on the far side, every `parts` crossed, and a skin `anchor` for each side (piece id, triangle, barycentric weights, rest position and normal). `mannequin.shot.resolve(anchor)` gives the anchor's point and normal in whatever pose the body is now. Only the shown pieces the body was built with are read (no hair, organs, anatomy or held tools); nothing runs until a ray is asked. `restPosition` is in the frame of the body as built, before any pose (the inner thighs' press is not in it).
+
+`mannequin.holes.addShot({ hit, calibre })` (or `add({ anchor, calibre, kind })`) draws bullet holes in the skin's shader, no geometry cut: torn rim, depth seen from the angle of view, a small stain; an exit is wider and ragged. At most `MAX_BULLET_HOLES` (16) per body, the oldest replaced; `clear()` takes them off. A body never shot gets no attribute and no material patch. The patched shader programs are linked at load, not at the first shot: the body carries its warm-up probes (`WARM_UP_PROBES_KEY` in `root.userData`), which the warm-up of any host draws with the scene (`game-render-three`); the first hole on each body still builds its rest attributes on the spot (about 7 ms measured). In the characters area, the bench's 'Atirar 9 mm' (crosshair) or the `.` key (pointer, when the mouse is free) shoots whatever mannequin is aimed at.
+
 ## Geometry
 
 The builders (`createPersonBuilder`, `createBestBuilder`, `bakeBody`, `buildInstancedBody`, `createFlyingLimbs`, `createEye`) draw with
 `shapeGeometries(host)` of [`game-shapes-three`](../game-shapes-three): boxes, cylinders, cones, spheres, circles, rings, lathes and tori come
 from game-shapes with the same bytes; dodecahedron, shape and capsule geometries are three's. `tests/exact-golden.test.ts` holds every bit as
 the old path made them.
+
+## A pistol in the mannequin's hands (the shooting range)
+
+`createMannequinRangeModule` is the range: targets at 3, 7 and 9.5 m and, with `player`, the player's own body as a mannequin (`createMannequinGunner`) with the guns the page lends (`GunnerGuns`, made by `createBodyGuns` of `game-weapons-three`; this package never imports the weapons). `carryPlan` says where each gun and its magazines go, `createCarrySockets` and `createCarryWear` read those places and the belt, vest, straps and shield sling off the drawn skin of that very body, and `createHeldRig` lays the arms on the gun. Its `guard` (`high`, `low` or null, the aim) is where the pistol is carried: walking both hands stay on it, running it leaves the aim by itself (the low guard, unless another is set) and the hand that only steadies it swings. `createDisarmer` is a body that seizes the player's gun, knocks it out of their hand or holds one at them (`arm`); `createRetaker` is the player taking it from that body. Both use `wrest.ts`, so a gun changes hands the same way whoever takes it. `createGunsAhead` makes the guns one a frame before the body is dressed with them.
+
+What is solved once for a body can come with the page, so nothing stands still at its first use: `falls` (`solveRangeFalls`), `clips` (`solveRangeClips`: the legs of the walking clips, a quarter of a second for each sideways one) and `grips` (`skeleton.writeGrips`). `examples/characters-test-area/build.mjs` bakes the three; absent, they are solved as the area gets ready. `ready()` resolves when the targets can be shot and every body's walk is compiled.
 
 ## Places for a weapon put away
 

@@ -568,8 +568,17 @@ export type CompiledSequence = {
   readonly slopes?: readonly Float64Array[]
 }
 
-/** Resolves the `joint.axis` names to pose slots once; throws on a name the skeleton does not have. */
-export const compileSequence = (skeleton: Skeleton, source: DemoSequence): CompiledSequence => {
+/** Writes into the keys (`poses`, at `times`) the legs a clip leaves to be solved for the body: its crouch, its stance, its sideways steps. */
+export type LegSolve = (skeleton: Skeleton, source: DemoSequence, times: Float64Array, poses: readonly Float64Array[]) => void
+export const solveLegs: LegSolve = (skeleton, source, times, poses) => {
+  const phases = Array.from(times, (t) => t / source.duration)
+  if (source.crouch) crouchLegs(skeleton, source.crouch, poses)
+  if (source.stance) plantStance(skeleton, source.stance, phases, poses)
+  if (source.side) sideGaitLegs(skeleton, source.side, source.duration, phases, poses)
+}
+
+/** Resolves the `joint.axis` names to pose slots once; throws on a name the skeleton does not have. `legs`: who solves the legs (`sharedSequence` remembers them). */
+export const compileSequence = (skeleton: Skeleton, source: DemoSequence, legs: LegSolve = solveLegs): CompiledSequence => {
   const poses = source.keys.map((k) => {
     const pose = new Float64Array(skeleton.poseSize)
     for (const [name, value] of Object.entries(k.angles)) {
@@ -584,9 +593,7 @@ export const compileSequence = (skeleton: Skeleton, source: DemoSequence): Compi
     return pose
   })
   const times = Float64Array.from(source.keys.map((k) => k.t))
-  if (source.crouch) crouchLegs(skeleton, source.crouch, poses)
-  if (source.stance) plantStance(skeleton, source.stance, Array.from(times, (t) => t / source.duration), poses)
-  if (source.side) sideGaitLegs(skeleton, source.side, source.duration, Array.from(times, (t) => t / source.duration), poses)
+  legs(skeleton, source, times, poses)
   if (source.motion) shapeMotion(skeleton, source.motion, times, poses)
   const last = poses.length - 1
   /** The Fritsch-Butland slope: the harmonic mean of the two secants (`left` over the step `hBefore` into the key, `right` over `hAfter` out of it), zero at a turning point, so no angle goes past the keys that bound it. */

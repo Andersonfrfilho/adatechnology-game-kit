@@ -1,0 +1,67 @@
+// Bundle entry (IIFE global `ShootingRange`) of dist/sala-tiro.html: mannequins standing as targets (game-characters-three) and the pistol in the player's hands
+// (the weapons module of game-weapons-three draws it, reloads it, aims it and sounds it; the room fires it). This page only joins the two.
+import { MANNEQUIN_RANGE_ID, createMannequinRangeModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
+import { itemModels } from '@adatechnology/game-items-three'
+import { createSeizing, knockOutcome } from '@adatechnology/game-weapons'
+import { createBodyGuns, createBodyShields } from '@adatechnology/game-weapons-three'
+import { createWeaponsTestModule } from '@adatechnology/game-weapons-three/testing'
+
+/** What the page around it lends and waits for: the falls solved by the build (range-falls.mjs) and the end of its loading. */
+const page = /** @type {{ __rangeFalls?: string; __rangeGrips?: string; __rangeClips?: string; __areaReady?: Promise<void> }} */ (/** @type {unknown} */ (globalThis))
+
+const FIRST_PISTOL = 'beretta_92fs'
+
+/** @param {import('@adatechnology/game-test-room').TestRoom} room */
+export function loadInto(room) {
+  const search = new URLSearchParams(globalThis.location?.search ?? '')
+  const locale = search.get('lang') === 'en' ? 'en' : 'pt-BR'
+  registerBodyMaterial(/** @type {{ readonly materials: Map<string, unknown> }} */ (/** @type {unknown} */ (room.world)))
+  const guns = createBodyGuns()
+  room.loadModule(createWeaponsTestModule({ items: itemModels, locale, bodyGuns: guns, thumbnailBase: '../weapon-svg/' }))
+  const roomBody = room.avatar
+  const range = createMannequinRangeModule({
+      locale,
+      ...(page.__rangeFalls ? { falls: page.__rangeFalls } : {}),
+      ...(page.__rangeGrips ? { grips: page.__rangeGrips } : {}),
+      ...(page.__rangeClips ? { clips: page.__rangeClips } : {}),
+      blood: { sink: room.fluids, film: room.film },
+      register: (body) => {
+        room.world.register(body)
+        return () => room.world.remove(body.id)
+      },
+      player: {
+        guns,
+        shields: createBodyShields,
+        step: (step) => room.shovePlayer({ ...step, strength: 0 }),
+        disarm: {
+          seizing: createSeizing,
+          knocked: knockOutcome,
+          // a bullet has the momentum of a light tap: a start, not the blow of a fist
+          struck: ({ direction }) => room.strikePlayer({ direction, strength: 0.1, place: 'chest' }),
+        },
+        strike: ({ from, direction, energy }) => {
+          const way = /** @type {[number, number, number]} */ ([direction.x, direction.y, direction.z])
+          const hit = room.world.raycast([from.x, from.y, from.z], way, 0.4)
+          if (hit) room.world.hit(hit.object, { type: 'blunt', point: hit.point, direction: way, energy, radius: 0.12, source: 'shield' })
+        },
+        wear: (avatar) => room.setAvatar(/** @type {import('@adatechnology/game-test-room').RoomAvatar | null} */ (avatar ?? roomBody)), take: (id, keepOff = false) => room.setTool(id, { keepOff }), reserve: (rounds, off) => {
+          const state = off ? room.offTool : room.tool
+          if (state) state.reserve = rounds
+        }, takeOff: (id) => room.setOffTool(id), heading: (heading) => room.viewControl.setBodyHeading(heading) },
+      // the room takes the shooting hand when it is made (`?hand=left`): changing it reloads the page
+      handedness: {
+        current: search.get('hand') === 'left' ? 'L' : 'R',
+        set: (hand) => {
+          search.set('hand', hand === 'L' ? 'left' : 'right')
+          globalThis.location.search = search.toString()
+        },
+      },
+    })
+  const report = room.loadModule(range)
+  for (const problem of report.problems) console.error(`sala-tiro: ${problem}`)
+  room.openArea(MANNEQUIN_RANGE_ID)
+  room.setTool(FIRST_PISTOL)
+  // the page's loading screen stays up until the targets can be shot (examples/test-room/area-page.mjs)
+  page.__areaReady = range.ready()
+  return report
+}

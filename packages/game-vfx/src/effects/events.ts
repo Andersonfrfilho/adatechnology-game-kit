@@ -1,3 +1,4 @@
+import { BLOOD_SHOT_EFFECTS } from './blood-shot'
 import { NORMAL, PARAM, rnd, scaled } from './dsl'
 import { MATERIAL_EVENT_EFFECTS } from './material-events'
 import { burst, call, debris, repeat, screen } from './steps'
@@ -70,4 +71,5 @@ export const EVENT_EFFECTS: readonly EffectDef[] = [
     ],
   },
   ...MATERIAL_EVENT_EFFECTS,
+  ...BLOOD_SHOT_EFFECTS,
 ]

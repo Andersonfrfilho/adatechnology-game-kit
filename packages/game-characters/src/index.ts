@@ -74,6 +74,12 @@ export { LAYERED_PROTECTION_CAP, layeredProtection, layersOn, protect } from './
 export type { ProtectionOutcome } from './damage/protection'
 export { penetrateLine } from './damage/line'
 export type { LineHit, LineResult, LineShot, LineTarget, PenetrateLineParams } from './damage/line'
+export { bulletWoundOf } from './damage/bullet-wound'
+export { ORGAN_WOUNDS, isOrganId, organHarmOf } from './damage/organ-strike'
+export type { OrganId, OrganWound } from './damage/organ-strike'
+export { BONE_LIMITS, BONE_RADIUS, boneStrikeOf } from './damage/bone-strike'
+export type { BoneBreak, BoneStrike, LongBone } from './damage/bone-strike'
+export type { BulletRound, BulletWound } from './damage/bullet-wound'
 export { BLOOD_LITERS_PER_DROP, bleedRateAt } from './damage/bleeding'
 export type { Bleeder } from './damage/bleeding'
 export type {

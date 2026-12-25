@@ -43,6 +43,8 @@ export type PlacedPiece = {
 
 /** What makes a layer of pieces skinned to the joints (the muscles, the organs): the maps that place it and what it does with its pieces once placed. */
 export type SkinnedLayer = {
+  /** False for a layer nobody sees (the surfaces a bullet is compared with): its flush sheets stay flush, and the slowest step of the build is not made. */
+  readonly parted?: boolean
   readonly layer: 'muscle' | 'organ'
   readonly maps: Readonly<Record<string, GroupMap>>
   /** Whether a piece is drawn on this body (an organ of the other sex is not). */
@@ -206,8 +208,8 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
     centroids.forEach((sum, k) => (centroids[k] = sum / counts[Math.floor(k / 3)]!))
     separateSheets({ positions: parted, indices, owner, centroids, depths })
   }
-  part()
-  spec.refit?.(parted, indices, pieces)
+  if (spec.parted !== false) part()
+  if (spec.parted !== false) spec.refit?.(parted, indices, pieces)
   // where the body's skin is shallower than the anatomy measured, the layer then settles under it (settle.ts); the lower trunk's fold, which places its own vertices by the skin's, takes
   // the points where the registration put them and the settling rides on top of it (`settled`, below)
   const unsettled = Float32Array.from(parted)

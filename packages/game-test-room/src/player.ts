@@ -27,6 +27,8 @@ export interface PlayerHooks {
   secondaryUp?(): void
   key(code: string, down: boolean, event: KeyboardEvent): void
   wheel(direction: 1 | -1): void
+  /** Takes a move of the mouse for another view; true, the player does not turn. */
+  look?(dx: number, dy: number): boolean
 }
 
 export interface PlayerOptions {
@@ -168,6 +170,8 @@ export interface Player {
   moveBy(dx: number, dz: number, beyondEdge?: boolean): void
   /** Where the keys ask to go on the floor: a unit `[x, z]`, or `[0, 0]`. */
   readonly walkIntent: readonly [number, number]
+  /** How many times the mouse has turned the view: the player looks for themself from there on (a view a script asked for ends). */
+  readonly turns: number
   /** Whether a body can stand at this point (arena, colliders, blockers). */
   canStand(x: number, z: number): boolean
   /** While held the keys do not walk or jump: whoever holds it moves the player with `moveBy` (pushing a piece of furniture). */
@@ -394,8 +398,15 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   /** The pitch the view may reach: the default ends, or the body's (`setPitchRange`). */
   let pitchLow = -PITCH_LIMIT
   let pitchHigh = PITCH_LIMIT
-  const clampPitch = (value: number): number => Math.max(pitchLow, Math.min(pitchHigh, value))
+  /** The ends lying, taken up as the body goes down (`RoomAvatarProne.pitch`). */
+  let pronePitch: RoomAvatarProne['pitch']
+  const lowest = (): number => (pronePitch ? pitchLow + (Math.max(pitchLow, -pronePitch.down) - pitchLow) * prone : pitchLow)
+  const highest = (): number => (pronePitch ? pitchHigh + (Math.min(pitchHigh, pronePitch.up) - pitchHigh) * prone : pitchHigh)
+  const clampPitch = (value: number): number => Math.max(lowest(), Math.min(highest(), value))
+  let turns = 0
   const look = (dx: number, dy: number): void => {
+    if (o.hooks.look?.(dx, dy)) return
+    if (dx || dy) turns++
     yaw -= dx * LOOK
     if (lookLimit) {
       const off = Math.atan2(Math.sin(yaw - lookLimit.yaw), Math.cos(yaw - lookLimit.yaw))
@@ -407,7 +418,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       const up = fallState.head === null ? FALL_PITCH_UP_HEADLESS : FALL_PITCH_UP_MAX
       next = Math.max(Math.min(pitch, -FALL_PITCH_DOWN_MAX - fallView.pitch), Math.min(Math.max(pitch, up - fallView.pitch), next))
     }
-    pitch = Math.max(lookLimit?.pitchMin ?? pitchLow, Math.min(lookLimit?.pitchMax ?? pitchHigh, next))
+    pitch = Math.max(lookLimit?.pitchMin ?? lowest(), Math.min(lookLimit?.pitchMax ?? highest(), next))
   }
   const onLockChange = (): void => {
     locked = document.pointerLockElement === o.dom
@@ -564,6 +575,9 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   }
 
   return {
+    get turns() {
+      return turns
+    },
     get walkIntent() {
       return walkKeys()
     },
@@ -709,11 +723,13 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       if (lying) {
         // the body keeps the crouch it chose (the keys' toggle of the first press of C C is given back, and the keys do not toggle it while it is down)
         proneEye = lying.eye
+        pronePitch = lying.pitch
         crouchLatched = lying.crouched
         crouchPress = null
       }
       prone += ((lying ? lying.depth : 0) - prone) * Math.min(1, dt * PRONE_RATE)
       if (!lying && prone < 1e-3) prone = 0
+      if (prone > 0) pitch = clampPitch(pitch)
       const crouched = isCrouched() || locomotion.mustCrouch
       crouch += ((crouched ? 1 : 0) - crouch) * Math.min(1, dt * CROUCH_RATE)
       if (!crouched && crouch < 1e-3) crouch = 0

@@ -13,7 +13,7 @@ const EXPECTED_FAMILY: Readonly<Record<string, DebrisFamily>> = {
   wood_soft: 'wood', wood_hard: 'wood', plywood: 'wood', mdf: 'wood', green_wood: 'wood',
   glass: 'glass', tempered_glass: 'glass',
   ceramic: 'masonry', concrete: 'masonry', brick: 'masonry', plaster: 'masonry', stone: 'masonry', asphalt: 'masonry', mortar: 'masonry', cobble: 'masonry', paver: 'masonry',
-  plastic: 'soft', rubber: 'soft', fabric: 'soft', foam: 'soft', leather: 'soft', paper: 'soft', foliage: 'soft', cactus: 'soft', flesh_fruit: 'soft', wax: 'soft',
+  plastic: 'soft', polycarbonate: 'soft', aramid: 'soft', rubber: 'soft', fabric: 'soft', foam: 'soft', leather: 'soft', paper: 'soft', foliage: 'soft', cactus: 'soft', flesh_fruit: 'soft', wax: 'soft',
   soil: 'soil', sand: 'soil', gravel: 'soil', turf: 'soil', mud: 'soil', clay: 'soil', laterite: 'soil', snow: 'soil',
 }
 

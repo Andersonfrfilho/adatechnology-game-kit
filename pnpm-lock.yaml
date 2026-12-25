@@ -2735,6 +2735,9 @@ importers:
       '@adatechnology/game-characters-three':
         specifier: workspace:^
         version: link:../game-characters-three
+      '@adatechnology/game-destruction':
+        specifier: workspace:^
+        version: link:../game-destruction
       '@adatechnology/game-physics-jolt':
         specifier: workspace:^
         version: link:../game-physics-jolt
