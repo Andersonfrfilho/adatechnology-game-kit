@@ -33,12 +33,17 @@ const FORGOTTEN = 0.4
 /** The seconds the legs take to go to a gait the player starts. */
 const TO_GAIT = 0.15
 
+/** A clip under way slows to its wait over this long, and goes on from it over about this long (seconds); it always waits by this share of the time at least. */
+const SLOWS_IN = 0.05
+const GOES_ON_IN = 0.03
+const SLOWEST_EASE = 0.4
+
 /** The seconds a kick waits for the step in when its foot is `left` metres from landing. */
 export const kickStepSecondsOf = (left: number): number => (left < KICK_STEP_FROM ? 0 : KICK_STEP_LEAST + KICK_STEP_PER_METRE * left)
 
 export type BlowStride = {
-  /** A blow begins, its contact `contactIn` seconds away (`hold` of them before its clip starts); the feet are where `posed` was drawn, at `frame`. `left` and the unit `way` (world) as in `step`; `standing` is the foot a kick leaves on the floor: it steps while the clip waits, or not at all; `planted`: a kick laid from the standing foot (`KickLock`) has it step to its place as the clip begins, waiting or not. `clipFeet`: the feet are the clip's own (a body going far down with no step to make opens its stance as the clip does: over feet held where they stood the legs do not reach). */
-  begin(posed: pure.PosedSkeleton, frame: pure.StepFrame, contactIn: number, hold: number, left: number, way: readonly [number, number], standing?: pure.Side, clipFeet?: boolean, planted?: boolean): void
+  /** A blow begins, its contact `contactIn` seconds away (`hold` of them before its clip starts); the feet are where `posed` was drawn, at `frame`. `left` and the unit `way` (world) as in `step`; `standing` is the foot a kick leaves on the floor: it steps while the clip waits, or not at all; `planted`: a kick laid from the standing foot (`KickLock`) has it step to its place as the clip begins, waiting or not; `going`: its clip is under way already (a kick turned into another), and slows to its wait in place of stopping dead. `clipFeet`: the feet are the clip's own (a body going far down with no step to make opens its stance as the clip does: over feet held where they stood the legs do not reach). */
+  begin(posed: pure.PosedSkeleton, frame: pure.StepFrame, contactIn: number, hold: number, left: number, way: readonly [number, number], standing?: pure.Side, clipFeet?: boolean, planted?: boolean, going?: boolean): void
   /** One frame of the way: the blow lacks `left` metres along `way`, its contact is `contactIn` seconds away (negative: over). */
   step(dt: number, contactIn: number, left: number, way: readonly [number, number]): void
   /** Lays the feet on `pose` (the body stood at `frame`, still to turn by `turn`), `left` and `way` as in `step`. */
@@ -65,12 +70,17 @@ export const createBlowStride = (skeleton: pure.Skeleton, source: () => StrideSo
   /** The seconds of a step before a kick's clip (0: a punch steps as it is thrown). */
   let before = 0
   let quiet = 0
+  let eased = false
+  /** The seconds waited by a clip that slows to it. */
+  let waited = 0
   const walks = (): boolean => {
     const [x, z] = source()?.walk() ?? [0, 0]
     return x !== 0 || z !== 0
   }
   return {
-    begin(posed, frame, contactIn, wait, left, toward, standing, clipFeet = false, planted = false) {
+    begin(posed, frame, contactIn, wait, left, toward, standing, clipFeet = false, planted = false, going = false) {
+      eased = going
+      waited = 0
       way.begin(source()?.max ?? 0)
       hold = wait
       before = wait
@@ -78,7 +88,7 @@ export const createBlowStride = (skeleton: pure.Skeleton, source: () => StrideSo
       if (!source() || walks()) return
       if (clipFeet) return made?.release(TO_GAIT)
       made ??= pure.createStepFeet(skeleton)
-      made.begin(posed, frame, left > 0 ? toward : [Math.sin(frame.yaw), Math.cos(frame.yaw)], standing && wait <= 0 && !planted ? null : standing, planted && wait <= 0 ? PLANTED_BY : undefined)
+      made.begin(posed, frame, left > 0 ? toward : [Math.sin(frame.yaw), Math.cos(frame.yaw)], standing && wait <= 0 && !planted ? null : standing, planted && wait <= 0 ? PLANTED_BY : undefined, going)
     },
     step(dt, contactIn, left, toward) {
       const from = source()
@@ -102,7 +112,9 @@ export const createBlowStride = (skeleton: pure.Skeleton, source: () => StrideSo
       made.lay(pose, stand, frame, { x: frame.x + toward[0] * go, z: frame.z + toward[1] * go, yaw: frame.yaw + turn }, hold > 0 ? hold / pure.STRIKE_STEP.landed : contactIn, dt)
     },
     clockOf(dt) {
-      const waits = Math.min(hold, dt)
+      waited += dt
+      const share = eased ? Math.max(SLOWEST_EASE, Math.min(1, waited / SLOWS_IN, hold / GOES_ON_IN)) : 1
+      const waits = Math.min(hold, dt * share)
       hold -= waits
       return dt - waits
     },

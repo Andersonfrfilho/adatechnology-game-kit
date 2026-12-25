@@ -9,6 +9,8 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 /** A body as the aim needs it: its object is kept from frame to frame, `place` is where it stands now. */
 type Standing = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly place: { readonly x: number; readonly z: number; readonly yaw: number } }
 type Frame = { x: number; y: number; z: number; yaw: number }
+/** The kicker now, and the way it will face at the contact with the view turning its body to a given yaw (left out: that yaw). */
+type Laid = Frame & { readonly facesFrom?: (yaw: number) => number }
 
 /** What a try has to give to be taken at once, and at the end of the tries of its region: how far the foot stays from the skin, how deep the leg is in the body, how far the weight is past the standing foot (metres). */
 const GOOD = { shortBy: 0.01, depth: 0.01, offBalance: 0.05 } as const
@@ -21,6 +23,11 @@ const KNEE_MOST: Readonly<Record<pure.KickKind, number>> = { front: 112, side: 1
 const TRUNK_REGIONS = 3
 /** The tries of a frame: the region is known early, and the leg has the rest of its way to go there. */
 const TRIES = 2
+/** The side kick's heel goes in over the last of its way at least this fast (metres a second), from this far out of the skin (metres): straight at the point, the toes swept up the trunk. */
+const THRUST_SPEED = 5
+const THRUST_FROM = 0.15
+/** Past this weight no region is looked for a second time: the leg needs the rest of its way to go there. */
+const AGAIN_UNTIL = 0.5
 /** The body kicked may go this much farther than it was as the posture was found before the leg stops going after it (metres). */
 const FOLLOWED = 0.15
 /** A kick turned into another goes on from the pose it had over this long (seconds). */
@@ -44,7 +51,7 @@ export type KickThrow<B extends Standing> = {
   readonly look: ArrayLike<number>
   /** Where the kicker stands and the way its body faces at the contact. */
   readonly stands: Frame
-  /** The kick this one was turned from (a second press): it goes on to the same region. */
+  /** The kick this one was turned from (a second press): it goes on to the same region, once that one had found its own. */
   readonly from: KickLock<B> | null
   /** A kick at a body on the floor: the part it goes for, and a point inside it with the way it is come at from (world, unit), read every frame; the foot lands on the skin met on that way. */
   readonly lying?: { readonly region: pure.AimRegion; read(point: Float64Array, from: Float64Array): void }
@@ -65,7 +72,9 @@ export type KickLock<B extends Standing> = {
    * Takes the kick to its region on `pose` (the kicker at `stands`), at `weight` of the way from the clip (1 at the contact), `toContact` seconds from it (negative past it). Answers how far short of
    * the skin the foot stops, metres.
    */
-  lay(pose: Float64Array, stand: boolean | 'airborne', stands: Frame, weight: number, toContact: number, dt: number): number
+  lay(pose: Float64Array, stand: boolean | 'airborne', stands: Laid, weight: number, toContact: number, dt: number): number
+  /** The body steps before the kick, no posture looked for yet: a kick turned from another goes on from the pose it had. */
+  wait(pose: Float64Array, dt: number): void
   /** Before the contact, brings the leg that kicks out of the body, from where the step of the feet left it (`BlowStride.lay`). */
   free(pose: Float64Array, stand: boolean | 'airborne', stands: Frame): void
   /**
@@ -209,11 +218,13 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         regions.sort((a, b) => outward(b) - outward(a))
         regions.length = 1
       }
-      if (from) regions.sort((a, b) => Number(b === from.region) - Number(a === from.region))
+      if (from?.settled) regions.sort((a, b) => Number(b === from.region) - Number(a === from.region))
 
       let tried = 0
       let way = 0
       let missedTrunk = 0
+      /** None of the regions was got to near the clip's posture: they are looked for farther from it too, as the one under the aim is. */
+      let again = false
       let region = regions[0]!
       let settled = false
       /** The least bad try so far, of the region being tried and of all: what it costs, and the region it is of. */
@@ -232,20 +243,34 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
       const carried = from ? pure.createPose(skeleton) : null
       let carryFor = 0
       let carryAt = 0
+      let carrying = false
       const lastPose = pure.createPose(skeleton)
       let laid = false
       let touched = false
 
+      const beginCarry = (pose: Float64Array, toContact: number): void => {
+        if (!carried || !from || carrying) return
+        carrying = true
+        const before = lastPoseOf.get(from)
+        carryFor = before ? Math.max(1e-3, Math.min(CARRY, toContact * 0.8)) : 0
+        if (before) for (let k = 0; k < pose.length; k++) carried[k] = before[k]! - pose[k]!
+      }
+      const carryOn = (pose: Float64Array, dt: number): void => {
+        if (!carried || carryAt >= carryFor) return
+        carryAt += dt
+        const share = 1 - smoothstep(Math.min(1, carryAt / carryFor))
+        for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + carried[k]! * share
+      }
       const settle = (chosen: pure.AimRegion, weight: number): void => {
         region = chosen
         settled = true
         since = weight
       }
       /** One try more; the posture kept is the best one of the region tried, or of all of them at the end. */
-      const tryOne = (at: Frame, weight: number): void => {
+      const tryOne = (at: Laid, weight: number): void => {
         const candidate = regions[tried]!
         // as it will stand once turned to the body
-        const turned = { ...at, yaw: stands.yaw }
+        const turned = { ...at, yaw: kind === 'side' && at.facesFrom ? at.facesFrom(stands.yaw) : stands.yaw }
         readPoint(candidate, turned)
         const plan = kick.attempt(way, point, normal, skin, turned)
         const cost = plan.shortBy + plan.depth + plan.offBalance * 0.3
@@ -267,13 +292,21 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         // the next part of the leg only when the one before it does not get there (`pure.KICK_SURFACES`)
         const surfaces = pure.KICK_SURFACES[kind].length
         const sameSurface = way % 2 === 1 || surfaces === 1
-        if (way < (tried === 0 && regions.length > 1 ? kick.farther : kick.attempts) && (sameSurface || !fairHere)) return
+        if (way < (again || (tried === 0 && regions.length > 1) ? kick.farther : kick.attempts) && (sameSurface || !fairHere)) return
         if (fairHere) return settle(candidate, weight)
-        way = 0
+        way = again ? kick.attempts : 0
         bestHere = Infinity
         if (isTrunk(candidate)) missedTrunk++
         do tried++
         while (tried < regions.length && missedTrunk >= TRUNK_REGIONS && isTrunk(regions[tried]!))
+        if (tried >= regions.length && kind === 'side' && !again && regions.length > 1 && weight < AGAIN_UNTIL) {
+          again = true
+          tried = 1
+          way = kick.attempts
+          missedTrunk = 0
+          region = regions[1]!
+          return
+        }
         if (tried >= regions.length) settle(bestRegion, weight)
         else region = regions[tried]!
       }
@@ -299,6 +332,10 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         },
         get gap() {
           return gap
+        },
+        wait(pose, dt) {
+          beginCarry(pose, CARRY / 0.8)
+          carryOn(pose, dt)
         },
         free(pose, stand, at) {
           if (landed || touched) return
@@ -346,13 +383,11 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
             weight = 1
           }
           if (!laid) kick.begin(contactPose)
-          if (carried && !laid && from) {
-            const before = lastPoseOf.get(from)
-            carryFor = before ? Math.max(1e-3, Math.min(CARRY, toContact * 0.8)) : 0
-            if (before) for (let k = 0; k < pose.length; k++) carried[k] = before[k]! - pose[k]!
-          }
+          beginCarry(pose, toContact)
           laid = true
           const landing = toContact >= 0
+          // a body still turning to its target goes for the point as it will have it once it faces it
+          const lands = landing && kind === 'side' && at.facesFrom ? { ...at, yaw: at.facesFrom(at.yaw) } : at
           if (!settled && landing) {
             skin.read(seen)
             for (let k = 0; k < TRIES && !settled; k++) tryOne(at, weight)
@@ -365,7 +400,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           was.set(body.posed.position)
           skin.read(landing ? seen : soon)
           if (settled && landing) {
-            readPoint(region, at)
+            readPoint(region, lands)
             // a body that steps away is not run after
             const away = Math.hypot(point[0]!, point[2]!) - Math.hypot(plannedAt[0]!, plannedAt[2]!) - FOLLOWED
             if (away > 0) {
@@ -376,18 +411,15 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
             held.set(point)
             heldNormal.set(normal)
           }
-          const short = kick.lay(pose, stand, held, heldNormal, skin, at, w, landing)
+          const short = kick.lay(pose, stand, held, heldNormal, skin, at, w, landing, lands, kind === 'side' ? Math.min(THRUST_FROM, THRUST_SPEED * Math.max(0, toContact)) : 0)
           weightBefore = weight
-          if (carried && carryAt < carryFor) {
-            carryAt += dt
-            const share = 1 - smoothstep(Math.min(1, carryAt / carryFor))
-            for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + carried[k]! * share
-          }
+          carryOn(pose, dt)
           // no room behind to step back to: the kick is short, the trunk stays out
           landed = !landing
           if (landing) keepOut(pose, stand, at)
           const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
           lastPose.set(pose)
+          lastPoseOf.set(made, lastPose)
           // what is between the skins, wherever the foot is
           pure.poseSkeleton(skeleton, pose, posed, stand)
           kick.strikingAt(posed, point)
@@ -395,7 +427,6 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           return short
         },
       }
-      lastPoseOf.set(made, lastPose)
       return made
     },
   }
