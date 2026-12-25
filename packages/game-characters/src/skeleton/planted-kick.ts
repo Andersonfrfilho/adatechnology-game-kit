@@ -104,7 +104,7 @@ export type PlantedKickConfig = {
   readonly wayWeight: number
   readonly wayPerDegree: number
 }
-export const PLANTED_KICK_DEFAULTS: PlantedKickConfig = { planSteps: 40, frameSteps: 3, restPerDegree: 0.0002, fartherRest: 0.5, balance: 0.06, balanceWeight: 0.5, avoidWeight: 2, avoidGap: 0, fallGap: 0.04, footWeight: 6, pressed: 0.004, outSteps: 4, floorSteps: 14, wayWeight: 0.15, wayPerDegree: 0.0005 }
+export const PLANTED_KICK_DEFAULTS: PlantedKickConfig = { planSteps: 40, frameSteps: 3, restPerDegree: 0.0002, fartherRest: 0.5, balance: 0.06, balanceWeight: 0.5, avoidWeight: 2, avoidGap: 0, fallGap: 0.04, footWeight: 6, pressed: 0.004, outSteps: 4, floorSteps: 40, wayWeight: 0.15, wayPerDegree: 0.0005 }
 
 export type KickerFrame = { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number }
 

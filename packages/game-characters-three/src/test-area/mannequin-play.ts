@@ -1670,6 +1670,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const kickStandOf = (thrown: GroundKickThrow): Pick<GroundKickThrow, 'stand' | 'near'> | null => {
     const { id, other } = thrown
     const me = avatar
+    // (the first kick of its kind is compiled here, not as it is thrown: its pose is asked now)
+    me?.fight.phasesOf(id)
     const contactPose = me?.fight.contactPoseOf(id)
     const kick = pure.kickOfClip(id)
     if (!me || !contactPose || !kick || other.npc?.down?.phase !== 'lie') return null
