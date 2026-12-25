@@ -852,15 +852,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return
     }
     const at = faceSource?.(id)
-    const left = at ? limbShortOf(id, at, at.depth) : Infinity
+    const left = at ? limbShortOf(id, at, at.depth, false, stoop?.turnLeft ?? 0) : Infinity
     if (left < Infinity) lack.left = left
   }
-  /** The palms, or a foot with no place of its own to go to: to the skin in front of the body's place, the way there in `lack.way` (`MannequinAvatar.limbShortOf`). */
-  const limbShortOf = (id: string, at: { readonly x: number; readonly z: number }, depth: number, swung = false): number => {
+  /** The palms, or a foot with no place of its own to go to: to the skin in front of the body's place, the way there in `lack.way` (`MannequinAvatar.limbShortOf`); `turnLeft`: with the body turned by that much more, radians. */
+  const limbShortOf = (id: string, at: { readonly x: number; readonly z: number }, depth: number, swung = false, turnLeft = 0): number => {
     const limb = fight.fistOf(id)?.knuckle ?? fight.footOf(id)?.point
     if (!limb) return Infinity
     const { x, z } = mannequin.root.position
-    const yaw = mannequin.root.rotation.y + (stoop?.turnLeft ?? 0)
+    const yaw = mannequin.root.rotation.y + turnLeft
     const c = Math.cos(yaw), s = Math.sin(yaw)
     const far = wayTo(x, z, at.x, at.z) - depth
     return Math.max(0, far - (swung ? Math.hypot(limb[0]!, limb[2]!) : (limb[0]! * c + limb[2]! * s) * lack.way[0] + (limb[2]! * c - limb[0]! * s) * lack.way[1]))
