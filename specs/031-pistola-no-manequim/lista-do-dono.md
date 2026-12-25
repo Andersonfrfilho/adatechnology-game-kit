@@ -29,10 +29,10 @@ Marcar [x] só com medida E print olhado.
 
 Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é aplicada no `prone`). Fazer depois do J, na mesma base de chão.
 
-- [x] K1. (feito no destro homem; falta canhoto e mulher em print) Deitar de bruços com a pistola na mão: descida animada (do em pé e do joelho), a arma nunca some nem atravessa o chão; levantar de volta.
+- [x] K1. (print olhado em 25/12: canhoto, mulher destra e mulher canhota) Deitar de bruços com a pistola na mão: descida animada (do em pé e do joelho), a arma nunca some nem atravessa o chão; levantar de volta.
 - [x] K2. (idem) Pose de tiro deitado: cotovelos no chão, duas mãos na arma, cabeça erguida com o olho nas miras; mira alta, reta e baixa dentro do que o corpo alcança.
 - [x] K3. Atirar, recarregar, puxar o ferrolho, destravar pane, coldre e acessórios deitado (rolar de lado o que for preciso para alcançar o cinto).
-- [x] K4. (rasteja na sala, print do destro homem olhado; falta canhoto e mulher) Arrastar-se com a arma na mão.
+- [x] K4. (rasteja na sala; print do canhoto e da mulher olhado em 25/12) Arrastar-se com a arma na mão.
 - [x] K5. Uma mão, duas pistolas e escudo deitado: o que é possível de verdade; o que não for, dizer na tela.
 - [x] K6. Destro/canhoto, homem/mulher, três câmeras, testes e prints. Bolsas e coldres do cinto contra o chão.
 
@@ -48,13 +48,13 @@ Hoje o corpo deitado solta a arma (`mannequin-avatar.ts`: a ferramenta não é a
 - [x] J1 Parado: joelho do lado da arma no chão, ponta do pé apoiada atrás, outro pé plano à frente com joelho a ~90 graus, tronco ereto, olho na mira
 - [x] J2 Versão mais baixa: sentado sobre o calcanhar (foto 3)
 - [x] J3 Descer e levantar animados; andar agachado com arma é pose própria (ninguém anda de joelho)
-- [x] J4 (falta só olhar o print do canhoto) Com uma pistola, duas pistolas e escudo; destro e canhoto; homem e mulher; três câmeras; mira alta/reta/baixa
+- [x] J4 (print do canhoto olhado em 25/12) Com uma pistola, duas pistolas e escudo; destro e canhoto; homem e mulher; três câmeras; mira alta/reta/baixa
 - [x] J5 Sem arma continua o agachado de hoje
 
 ## B. Escudo balístico + pistola
 - [x] B1 Visor na frente do olho, 1ª pessoa (ajustado; conferir o print final)
 - [x] B0 Bandoleira do escudo terminava espetada no ombro; agora faz a volta por trás do pescoço, com folga, sem atravessar corpo nem cabelo (relato do dono, 23/12)
-- [x] K7 Descendo e levantando do chão a pistola flutuava 7 a 14 cm à frente da mão (achado no print, 23/12): corrigido no alcance do braço; falta o print
+- [x] K7 Descendo e levantando do chão a pistola flutuava 7 a 14 cm à frente da mão (achado no print, 23/12): corrigido no alcance do braço; print da descida e da subida olhado em 25/12
 - [x] B5 Escudo preso ao antebraço: apoio e cinta de duas abas, pulso reto; golpe com o corpo; solta só para a bandoleira segurar na recarga; homem e mulher, destro e canhoto (medido e print olhado 23/12). Ajoelhado o joelho empurra o escudo e o braço sai da cinta
 - [x] B2 Coldre, troca de arma, limpar a sala com o escudo
 - [x] B3 Boneco-alvo atrás de um escudo para atirar
