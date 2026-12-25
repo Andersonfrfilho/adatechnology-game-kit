@@ -401,6 +401,10 @@ export type MannequinAvatar = {
   readonly hurt: { readonly t: number; readonly weight: number; readonly place: string } | null
   /** The body as it was drawn last (its skeleton posed, in the frame of `root`): a body striking at it aims at its face or its guard from it. */
   readonly drawn: pure.PosedSkeleton
+  /** `drawn` with the guard held where the rules read it: the first person draws it wide of the view (`createViewGuard`). */
+  readonly guardDrawn: pure.PosedSkeleton
+  /** A blow the held guard stops reaches it in `contactIn` seconds: the arms drawn wide come back to meet it. */
+  brace(contactIn: number): void
   /** How far the body is drawn off its place to be out of who it felled, in the frame of `root`: gone once the place itself is taken there. */
   readonly pushed: { readonly x: number; readonly z: number }
   /** Holds the body turned to this yaw (the room's `rotation.y`) whatever the view does, null gives it back to the view: an action keeps the body facing the other body while the player looks round. */
@@ -1399,8 +1403,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const ground = playing.id === PRONE_CLIP && playing.compiled ? pure.ground.groundOf(skeleton).volume : null
       const stand = ground ? false : air?.committed ? true : side ? pure.standOf(side.sequence) : playing.compiled ? pure.standOf(playing.compiled.sequence) : true
       aimArm(stand, dt)
-      if (view.mode === 'first' && view.camera && choice.id !== 'prone') viewGuard.lay(pose, view.camera, root.rotation.y, fight.weight, viewBlowOf(), dt)
-      else viewGuard.reset()
+      if (view.mode === 'first' && view.camera && choice.id !== 'prone') {
+        if (fight.guarding && fight.state === 'guard') viewGuard.hold(pose, stand)
+        viewGuard.lay(pose, view.camera, root.rotation.y, fight.weight, viewBlowOf(), dt)
+      } else viewGuard.reset()
       const fights = around && (fight.weight > 0 || clearance.holding) && choice.id !== 'prone' ? around : null
       if (fights) {
         const root = mannequin.root
@@ -1588,6 +1594,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return hurt ? { t: hurt.t, weight: hurtWeightOf(hurt.t), place: hurt.target } : null
     },
     drawn: posed,
+    get guardDrawn() {
+      return viewGuard.ruled ?? posed
+    },
+    brace: (contactIn) => viewGuard.brace(contactIn),
     pushed,
     /** Frees the drawn body; whoever added `root` to a scene takes it out first (the room does on `setAvatar`). */
     dispose() {
