@@ -156,19 +156,20 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
   const upper = high2 - (high2 - low) * 0.5, lower = low + (high2 - low) * 0.12
   const rake = -Math.atan2(middleOf(upper) - middleOf(lower), upper - lower)
   const centre = (low + high2) / 2 - 0.004
-  const grip = kit.pivot(group, middleOf(centre), centre, 0)
+  const middle = middleOf(centre)
+  const grip = kit.pivot(group, middle, centre, 0)
   grip.rotation.z = rake
   parts.grip = grip
   const upright = kit.pivot(grip)
   upright.rotation.z = -rake
-  const local = ([x, y]: TracePoint): [number, number] => [x + gx - middleOf(centre), y + gy - centre]
+  const local = ([x, y]: TracePoint): [number, number] => [x + gx - middle, y + gy - centre]
   const blocks = [0.08, 0.26, 0.44, 0.62, 0.8].map((share): OutlineSolid => {
     const y = low + (high2 - low) * (share + 0.02), half = (high2 - low) * 0.09
     const across = outline.flatMap(([px, py], i) => {
       const [nx, ny] = outline[(i + 1) % outline.length]!
       return (py - y) * (ny - y) < 0 ? [px + ((y - py) / (ny - py)) * (nx - px)] : []
     })
-    const from = Math.min(...across) - middleOf(centre), to = Math.max(...across) - middleOf(centre)
+    const from = Math.min(...across) - middle, to = Math.max(...across) - middle
     return outlineSolid([from + 0.001, y - centre - half], [to - 0.001, y - centre + half], stock.half - 0.0014, rake * 0.5)
   })
   const wood = design.grip !== RUBBER_GRIP

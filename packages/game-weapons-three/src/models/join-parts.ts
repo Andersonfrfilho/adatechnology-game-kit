@@ -32,7 +32,11 @@ export const joinParts = (kit: ModelKit, root: THREE_NS.Group, parts: ModelParts
       for (const child of parent.children) {
         if (isApart(child)) continue
         const mesh = child as THREE_NS.Mesh
-        if (mesh.isMesh && !Array.isArray(mesh.material)) meshes.set(mesh.material, [...(meshes.get(mesh.material) ?? []), mesh])
+        if (mesh.isMesh && !Array.isArray(mesh.material)) {
+          const same = meshes.get(mesh.material)
+          if (same) same.push(mesh)
+          else meshes.set(mesh.material, [mesh])
+        }
         collect(child)
       }
     }

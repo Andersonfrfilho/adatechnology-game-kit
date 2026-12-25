@@ -52,7 +52,7 @@ export const buildIronSights = (kit: ModelKit, options: { readonly front: IronSi
   // the tops level, whatever each one stands on: the lower stands taller
   const inFront = (y: number): number => front.parent.worldToLocal(rear.parent.localToWorld(new THREE.Vector3(rear.x, y, 0))).y
   const level = Math.max(frontFoot, inFront(foot)) + IRON_SIGHTS.height
-  const post = placeSight(kit, front.parent, front.support, { ...IRON_SIGHTS.front, height: level - frontFoot, material: M.dark, x: front.x })
+  const post = placeSight(kit, front.parent, front.support, { ...IRON_SIGHTS.front, height: level - frontFoot, material: M.dark, x: front.x }, frontFoot)
   const height = level - inFront(foot)
   const block = new THREE.Mesh(notchedBlock(kit, height), M.dark)
   block.castShadow = block.receiveShadow = true
