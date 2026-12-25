@@ -2652,7 +2652,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (back) {
         // right against the player, with the floor behind it for one, it has a moment to hop out first (`weighHop`); not able to, it steps back
         const hopFirst = distanceOf(other) <= pure.CLOSE_QUARTERS.near && npc.close.seconds <= pure.CLOSE_QUARTERS.dwell * 2 && npc.close.since >= pure.CLOSE_QUARTERS.cooldown && npc.vitals.tiredness() < pure.CLOSE_QUARTERS.spent
-          && pure.closeHopOf({ distance: distanceOf(other), room: roomBehind(other), longest: pure.backHopLongestOf(other.skeleton.measures) }) > 0
+          && pure.closeHopOf({ distance: distanceOf(other), room: hopRoomOf(other), longest: pure.backHopLongestOf(other.skeleton.measures) }) > 0
         // crowded, it strikes nothing from there: it hops or steps back first (or waits for the step's clip, solved off the frame)
         if (!hopFirst && startRun(other, npc, back, 'advance')) {
           npc.lead = 0
@@ -2875,7 +2875,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     return spots
   }
   /** Free floor behind a body about, metres. */
-  const roomBehind = (other: Other): number => freeBehindOf({ place: other.place, bodies: floorSpotsBut([other]), lets: roomLets })
+  const hopRoomOf = (other: Other): number => freeBehindOf({ place: other.place, bodies: floorSpotsBut([other]), lets: roomLets })
 
   /** A body in the fight with the player right against it hops back out to its range (`closeActionOf`). */
   const weighHop = (other: Other, npc: Npc, near: number, err: number, dt: number): void => {
@@ -2883,7 +2883,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!npc.close.close || !avatar || avatar.fight.state === 'off' || npc.armed <= 0.5 || Math.abs(err) > COUNTER_ANGLE) return
     // a blow of either on its way, a defence, a reaction, a step or its wits gone: it stays
     const busy = npcBusy(other, npc) || npc.back !== null || npc.advance !== null || npc.after !== null || npc.combo !== null || npc.knockedWay !== null || npc.slip !== null || npc.check > 0.05 || npc.low > 0.05 || npc.fight?.state === 'strike' || avatar.fight.state === 'strike' || other.blows.showing > 0 || npc.vitals.state.stun > 0.5
-    const distance = hopBackOf({ state: npc.close, distance: near, tiredness: npc.vitals.tiredness(), temperament: npc.casting.temperament, busy, skeleton: other.skeleton, room: () => roomBehind(other) })
+    const distance = hopBackOf({ state: npc.close, distance: near, tiredness: npc.vitals.tiredness(), temperament: npc.casting.temperament, busy, skeleton: other.skeleton, room: () => hopRoomOf(other) })
     if (distance <= 0) return
     npc.close = pure.closeStateActed(npc.close)
     npc.hop.begin(other.shown, other.place, distance)
