@@ -141,3 +141,29 @@ describe('bout: two bodies fight until one is knocked out', () => {
     expect(pure.boutStepPlanOf('pivot:30:L', 0.09).pelvis.turn).toBeCloseTo(Math.PI / 6, 6)
   })
 })
+
+describe('createBout: the hop back', () => {
+  const vitals = () => [plainVitals(), plainVitals()] as const
+  /** The bout run to the first frame both stand in their guards. */
+  const inGuard = () => {
+    const bout = pure.createBout({ seed: 3, fighters: [{ id: 'a', skill: 'trained', style: 'block' }, { id: 'b', skill: 'trained', style: 'dodge' }], vitals: vitals() })
+    for (let i = 0; i < 60 * 60 && !bout.fighters.every((f) => f.phase === 'guard'); i++) bout.step(1 / 60)
+    return bout
+  }
+  it('a fighter in its guard goes back the way the host says, chooses nothing until it is over, and is in its guard again', () => {
+    const bout = inGuard()
+    const start = bout.fighters[0].place
+    expect(bout.hop(0, { seconds: 1, backAt: (t) => 0.4 * t })).toBe(true)
+    expect(bout.hop(0, { seconds: 1, backAt: (t) => t })).toBe(false)
+    let strikes = 0
+    let frames = 0
+    while (bout.fighters[0].phase === 'hop') {
+      for (const event of bout.step(1 / 60)) if (event.type === 'strike' && event.by === 0) strikes++
+      frames++
+    }
+    expect(strikes).toBe(0)
+    expect(frames / 60).toBeCloseTo(1, 1)
+    const end = bout.fighters[0].place
+    expect(Math.hypot(end.x - start.x, end.z - start.z)).toBeGreaterThan(0.35)
+  })
+})
