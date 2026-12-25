@@ -78,6 +78,8 @@ export const openKickBench = (bench: Bench) => {
     let jump = 0
     let jumped = ''
     let foot: Vec | null = null
+    let slidAt = 0
+    let clip = -1
     let track: Vec[][] = []
     const started = avatar().fight.started
     for (let i = 0; i < 150 && avatar().fight.started === started && avatar().fight.state === 'strike'; i++) {
@@ -100,14 +102,22 @@ export const openKickBench = (bench: Bench) => {
       if (play.fight.contacts === before && contact === Infinity || play.fight.contacts > before) deepest = Math.max(deepest, legDepth(side))
       // the standing foot, from the stance (the first frames of the clip, after the step, bring the body to its guard) to a little past the contact
       if ((timeline?.time ?? 0) > 7.5 / 60) foot ??= jointAt(`toes${other}`)
-      if (foot && (contact === Infinity || i < 60)) slid = Math.max(slid, Math.hypot(jointAt(`toes${other}`)[0] - foot[0], jointAt(`toes${other}`)[2] - foot[2]))
+      // (its clip waits: the body steps)
+      const { time = 0 } = avatar().fight.timeline ?? {}
+      if (foot && contact === Infinity && time - clip < 1 / 60 - 1e-6) foot = null
+      clip = time
+      if (foot && (contact === Infinity || i < 60)) {
+        const gone = Math.hypot(jointAt(`toes${other}`)[0] - foot[0], jointAt(`toes${other}`)[2] - foot[2])
+        if (gone > slid) slidAt = i
+        slid = Math.max(slid, gone)
+      }
       if (play.fight.contacts > contacts && contact === Infinity) {
         // the body answers in the very frame of the contact: as it stood just before counts too
         contact = Math.min(near, drawnContact(kind, side))
         region = play.fight.kick?.region ?? null
       }
     }
-    return { side, region, contact, deepest, slid, jump, jumped, slowest, landed: play.fight.kicks.landed > landed }
+    return { side, region, contact, deepest, slid, slidAt, jump, jumped, slowest, landed: play.fight.kicks.landed > landed }
   }
   /**
    * Turns the player `at` metres from `id` to `to` in the third person, its view up or down until the line of its aim passes at its height: from the eye to the point the crosshair is on

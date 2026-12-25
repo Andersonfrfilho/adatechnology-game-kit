@@ -2027,7 +2027,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (phase === 'lie' && pose[0] === before[0] && pose[2] === before[1] && roomGivenLeft() < 1e-3) giving = false
       return cleared
     }
-    return Object.assign(() => false, { lay, clear, ...(ground && { free: lock.free }) })
+    return Object.assign(() => false, { lay, clear, wait: lock.wait, ...((ground || lock.kind === 'side') && { free: lock.free }) })
   }
   /** The player's kick at its contact, as the leg gets there: at once for one the body is not taken to a region by. */
   const kickHit = (id: string): void => {

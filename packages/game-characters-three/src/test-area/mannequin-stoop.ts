@@ -39,8 +39,10 @@ export type FistStoop = {
   shortOf(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, floor?: boolean): number
   /** A punch begins at `target` (the body's frame as the room has it turned), `contactIn` seconds of its clip from its contact and `recoverIn` from there to its end. */
   begin(fist: pure.StrikeFist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number, yaw: number): void
-  /** A punch thrown standing begins at `target`: the body only turns to it, when it is well to a side. */
-  face(target: ArrayLike<number>, contactIn: number, yaw: number): void
+  /** A punch thrown standing begins at `target`: the body only turns to it, when it is well to a side. `near`: a kick at somebody within its room, whose leg has no way across to a side: turned to it from less. */
+  face(target: ArrayLike<number>, contactIn: number, yaw: number, near?: boolean): void
+  /** The blow `face` turned for lands this many seconds later (its clip waits for the step): the body faces its target until then. */
+  wait(seconds: number): void
   /** The radians `face` would turn the body by to `target`. */
   turnTo(target: ArrayLike<number>): number
   /** The punch was cut short, or the next one stands: the body comes up from where it is. */
@@ -53,6 +55,8 @@ export type FistStoop = {
   readonly turned: number
   /** The radians the turn still has to go, to the target or back. */
   readonly turnLeft: number
+  /** The way the body will face at the contact (world, radians) with the room turning it to `yaw`. */
+  facesFrom(yaw: number): number
   /** Lays the body going down on `pose`, `target` as it is now (null: the punch is over); the punch's fist with the body down (`FightArms.aim`), null when it is over. */
   lay(pose: Float64Array, stand: boolean | 'airborne', target: ArrayLike<number> | null, dt: number): pure.StrikeFist | null
   /** How fast the punch's clip runs until its contact (1 its own time): it waits for the body. */
@@ -131,13 +135,16 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       facing = angle === 0 ? null : yaw + angle
       turnBackIn = seconds
     },
-    face(target, contactIn, yaw) {
+    face(target, contactIn, yaw, near = false) {
       release()
-      const angle = faceOf(target, FACED_STANDING, 0)
+      const angle = faceOf(target, near ? FACED : FACED_STANDING, 0)
       turnToward(angle, contactIn * TURN_SHARE)
       facing = angle === 0 ? null : yaw + angle
       ahead = angle === 0 ? yaw + Math.atan2(target[0]!, target[2]!) : null
       turnBackIn = contactIn
+    },
+    wait(seconds) {
+      if (turnBackIn > 0) turnBackIn += seconds
     },
     turnTo: (target) => faceOf(target, FACED_STANDING, 0),
     release,
@@ -168,6 +175,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       turnT = Math.min(1, turnT + dt / turnSeconds)
       return (turnNow = turnFrom + (turnTo - turnFrom) * smoothstep(turnT))
     },
+    facesFrom: (yaw) => facing ?? (ahead !== null && Math.abs(Math.atan2(Math.sin(ahead - yaw), Math.cos(ahead - yaw))) > (FACED_STANDING * Math.PI) / 180 ? ahead : yaw),
     lay(pose, stand, target, dt) {
       if (target) {
         // where it will be once the turn is made: the plan is for the body facing it
