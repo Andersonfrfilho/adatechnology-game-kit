@@ -147,6 +147,8 @@ export type PlantedKick = {
   keepTrunkOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame, x: number, z: number, landed?: boolean | 'over' | 'aside'): void
   /** Brings the leg that kicks out of `other` from where `pose` has it, the standing foot kept: a step laid over the kick may have moved it (`lay` keeps it out of its own). */
   stayOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame): void
+  /** How deep the leg stood on is in `other` with the kicker posed as `pose` at `frame` (metres), 0 with `spare` metres between the two. */
+  stoodIn(pose: Float64Array, other: BodySkin, frame: KickerFrame, spare?: number): number
   readonly radius: number
 }
 
@@ -553,6 +555,16 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       volume = other
       kicker = frame
       stayOut(pose, stand, 0)
+    },
+    stoodIn(pose, other, frame, spare = 0) {
+      volume = other
+      kicker = frame
+      shift.fill(0)
+      poseSkeleton(skeleton, pose, posed)
+      gap = spare
+      const deepest = deepestOf(points, pointsOver)
+      gap = config.avoidGap
+      return deepest
     },
     keepTrunkOut(pose, stand, other, frame, x, z, landed = false) {
       volume = other

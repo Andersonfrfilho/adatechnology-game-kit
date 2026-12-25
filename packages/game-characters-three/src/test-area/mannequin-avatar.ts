@@ -278,6 +278,8 @@ export type FacedBody = {
   readonly depth: number
   /** A kick the whole body goes with (`StrikeAim.lay`): how near and how far its place may be from the body's (`pure.strikeRoomStepOf`); nearer, the body steps back before the leg goes. */
   readonly room?: pure.StrikeRoom | null
+  /** Where the kicker goes to throw it from, round a body on the floor (world, x and z), in place of the straight way to it. */
+  readonly stand?: readonly [number, number] | undefined
 }
 
 /** The limb the room asks a blow with (`RoomAvatar.strike`). */
@@ -872,6 +874,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return
     }
     const at = faceSource?.(id)
+    if (at?.stand) {
+      lack.left = wayTo(x, z, at.stand[0], at.stand[1])
+      return
+    }
     // the palms, or a foot with no place of its own to go to: to the skin in front of the body's place
     if (at?.room) {
       const go = pure.strikeRoomStepOf(wayTo(x, z, at.x, at.z), at.room)
@@ -950,9 +956,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const at = id !== null && began ? (faceSource?.(id) ?? null) : null
         if (at && began) {
           const yaw = mannequin.root.rotation.y - stoopOf().turned
-          aimPoint[0] = at.x
+          // as it is from where the player goes to kick it
+          aimPoint[0] = at.x - (at.stand ? at.stand[0] - mannequin.root.position.x : 0)
           aimPoint[1] = 0
-          aimPoint[2] = at.z
+          aimPoint[2] = at.z - (at.stand ? at.stand[1] - mannequin.root.position.z : 0)
           aimToLocal(yaw)
           stoopOf().face(aimLocal, began.times.contact - began.times.start - began.time, yaw)
         } else stoop?.release()

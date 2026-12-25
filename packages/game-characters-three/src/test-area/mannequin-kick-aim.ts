@@ -95,6 +95,8 @@ export type KickAim<B extends Standing> = {
   lock(thrown: KickThrow<B>): KickLock<B> | null
   /** The leg of `body` under the aim, for a sweep: the leg that sweeps is the one on its side. */
   legUnder(body: B, eye: ArrayLike<number>, look: ArrayLike<number>): 'L' | 'R'
+  /** How deep the leg stood on would be in `body` at the contact of a kick thrown from `stands`, as its clip has it (metres), 0 with `spare` metres between the two. */
+  stoodIn(thrown: Pick<KickThrow<B>, 'kind' | 'leg' | 'skeleton' | 'contactPose' | 'body' | 'stands'>, spare?: number): number
 }
 
 export const createKickAim = <B extends Standing>(): KickAim<B> => {
@@ -119,6 +121,11 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
       aim.reset()
       const frame = { x: place.x, y: 0, z: place.z, yaw: place.yaw }
       return aim.pick([{ skeleton, posed, frame }], { eye, look, origin: eye, yaw: 0, opening: EVERY_SIDE, max: Infinity, regions: pure.KICK_REGIONS.sweep })!.region.endsWith('L') ? 'L' : 'R'
+    },
+    stoodIn({ kind, leg, skeleton, contactPose, body, stands }, spare) {
+      const { x, z, yaw } = body.place
+      skin.read({ skeleton: body.skeleton, posed: body.posed, frame: { x, y: 0, z, yaw } })
+      return kickOf(skeleton, leg, kind).stoodIn(contactPose, skin, stands, spare)
     },
     lock({ kind, leg, skeleton, contactPose, body, eye, look, stands, from, lying, answering }) {
       const taken = lying ? [lying.region] : pure.KICK_REGIONS[kind]

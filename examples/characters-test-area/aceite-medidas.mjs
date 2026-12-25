@@ -479,7 +479,7 @@ export function installMeasures({ target }) {
       while (kept > 0 && record.sounds.slice(-kept).join() !== after.slice(0, kept).join()) kept--
       return {
         contatos: touches,
-        profundidade: { alvo: record.alvo, proprio: record.proprio, repouso: record.repouso },
+        profundidade: { alvo: record.alvo, proprio: record.proprio, repouso: record.repouso, alvoPorQuadro: record.frames.map((/** @type {any} */ f) => f.mm) },
         sons: after.slice(kept),
         abaixou: { quadrilCm: Math.round((record.before.quadril - record.low.quadril) * 1000) / 10, cabecaCm: Math.round((record.before.cabeca - record.low.cabeca) * 1000) / 10 },
         quadros: frames.length,
