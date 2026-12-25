@@ -413,15 +413,16 @@ const ARM = (s: 'L' | 'R'): string[] => [`clavicle${s}.elevation`, `clavicle${s}
 /**
  * Where a glove goes, on the body's own head (or chest), for a block or an open guard: `high` in front of the face on the strike's side (the jab's and the cross's block), `earmuff`
  * against the side of the head (the hook's), `catch` flat under the chin (the uppercut's), `open` beside the cheek on the hand's own side (a guard that lets the strike through),
- * `low` in front of the chest on the hand's own side (a guard dropped under a hook). `side` is the side the strike comes from (+1 the body's left).
+ * `low` in front of the chest on the hand's own side (a guard dropped under a hook), `body` in front of the trunk at the height a fist that does not reach the face is thrown at
+ * (`strikeTrunkHeightOf`: a child's punch at an adult). `side` is the side the strike comes from (+1 the body's left).
  */
-type GloveAt = 'high' | 'earmuff' | 'catch' | 'open' | 'low'
+type GloveAt = 'high' | 'earmuff' | 'catch' | 'open' | 'low' | 'body'
 /**
  * How far the wrist of a glove that meets a fist bends toward the little finger, degrees: the hand stays in line with the forearm that takes the push, short of what the joint turns for a
  * tool's grip (`joints.json`, 28). The mean active range of NASA's handbook (`S6:wrist.ulnarDeviation`); the `catch` takes the uppercut on the palm from below, on a wrist nearly straight
  * (declared: of 8, 12, 15 and 19 the one with the fewest failures over the grid of bodies). The other places have the joint's own range.
  */
-const BLOCKING_ULNAR: Partial<Readonly<Record<GloveAt, number>>> = { high: 19, earmuff: 19, catch: 8 }
+const BLOCKING_ULNAR: Partial<Readonly<Record<GloveAt, number>>> = { high: 19, earmuff: 19, catch: 8, body: 19 }
 /** The same body with its wrists held to `most`. */
 const steadyWrist = (self: Skeleton, most: number | undefined): Skeleton => {
   if (most === undefined) return self
@@ -433,8 +434,8 @@ const steadyWrist = (self: Skeleton, most: number | undefined): Skeleton => {
   }
   return { ...self, min }
 }
-/** The arm that puts the glove there, as angles added to `guard`, solved on this body (the palm centre, the knuckles and the palm's facing: declared placements). */
-const gloveAnglesOf = (self: Skeleton, guard: Float64Array, hand: HandSide, where: GloveAt, side: number): Angles => {
+/** The arm that puts the glove there, as angles added to `guard`, solved on this body (the palm centre, the knuckles and the palm's facing: declared placements). `trunk`: the height of the `body` place. */
+const gloveAnglesOf = (self: Skeleton, guard: Float64Array, hand: HandSide, where: GloveAt, side: number, trunk = self.measures.sections.torso.chest.height): Angles => {
   const posed = createPosedSkeleton(self)
   poseSkeleton(self, guard, posed)
   const shell = bodyShellOf(self)
@@ -471,6 +472,12 @@ const gloveAnglesOf = (self: Skeleton, guard: Float64Array, hand: HandSide, wher
     out(half + 0.05)
     fingers.set([0, 1, 0.2])
     facing.set([-at[3]!, -at[4]!, -at[5]!])
+  } else if (where === 'body') {
+    // the glove in front of the trunk on the strike's side, the palm forward, the fingers up and across
+    frontPoint(shell, posed, trunk, side * 0.3, at)
+    out(half + 0.06)
+    fingers.set([-own, 1, 0.1])
+    facing.set([0, 0, 1])
   } else {
     // in front of the chest on its own side, the palm in, the fingers up and forward
     frontPoint(shell, posed, self.measures.sections.torso.chest.height, own * 0.6, at)
@@ -682,7 +689,10 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
     } else if (defence === 'block') {
       // the forearm that meets each striking hand
       const angles: Angles = {}
-      for (const own of hands) Object.assign(angles, gloveAnglesOf(self, guardAtContact, own === 'left' ? 'right' : 'left', BLOCK_AT[strike.target], own === 'left' ? -1 : 1))
+      // a fist that does not reach the face comes at the trunk: the glove goes down to meet it there
+      const trunk = strike.target === 'chest' ? null : strikeTrunkHeightOf(partner, bodyShellOf(self), strike.target)
+      const where = trunk === null ? BLOCK_AT[strike.target] : 'body'
+      for (const own of hands) Object.assign(angles, gloveAnglesOf(self, guardAtContact, own === 'left' ? 'right' : 'left', where, own === 'left' ? -1 : 1, trunk ?? undefined))
       const full = inPlace(MOVE.block.ms)
       const back = phases.guard + RECOVER
       labels.push({ t: react, angles: {}, label: 'block' })
