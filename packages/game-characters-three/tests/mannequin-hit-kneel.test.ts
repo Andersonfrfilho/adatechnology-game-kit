@@ -14,7 +14,7 @@ const IN = 0.01
 const ROUND = [0, 90, 180, 270] as const
 
 it.each((['elder_m', 'average_f'] as const).flatMap((id) => (['jab', 'uppercut', 'shove'] as const).map((blow) => [id, blow] as const)))('%s on one knee takes the %s on its trunk', async (id, blow) => {
-  const bench = await openPunchBench()
+  const bench = await openPunchBench({ perTest: true })
   const { play, room, frames, avatar } = bench
   const { node, phase, fell, beside, handIn, reset } = fellerOf(bench, id)
   const { skeleton } = play.npcOf(id)!
