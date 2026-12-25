@@ -10,7 +10,7 @@ import { createBodyGuns } from '../src/fx/body-guns'
 const FRAME = 1 / 60
 const MENU = Object.keys(HANDGUNS).filter((id) => !WEAPONS.find((def) => def.id === id)?.offMenu)
 /** Where a man standing 0.6 m ahead is hit, metres of the world ahead of the feet: [to the body's left, up, ahead]. */
-const PLACES = { head: [0, 1.62, 0.52], chest: [0, 1.32, 0.48], ribs: [-0.12, 1.2, 0.5], stomach: [0, 1.08, 0.48] } as const
+const PLACES = { head: [0, 1.62, 0.52], chest: [0, 1.32, 0.48], ribs: [-0.12, 1.2, 0.5], stomach: [0, 1.17, 0.48], side: [0.12, 1.23, 0.48] } as const
 
 const scene = (weapon: string, side: 'R' | 'L', cameraMode: 'first' | 'third', more: { readonly pitch?: number; readonly pair?: boolean; readonly sex?: 'male' | 'female' } = {}) => {
   const guns = createBodyGuns()
@@ -57,6 +57,9 @@ const ON_POINT = 0.02
 /** The most the working hand is off the grip on the way, metres, and turned from it, radians. */
 const HAND_OFF = 0.012
 const TURNED = 0.25
+/** The least share of the blow's speed that goes into the body, not along it, and the most the grip's own line is off the way it moves, radians: under the shoulder the hand comes down as much as ahead. */
+const INTO = 0.5
+const BUTT_FIRST = 1.15
 
 describe('the blow with the butt of a handgun', () => {
   it.each(MENU.flatMap((weapon) => (['R', 'L'] as const).map((side) => ({ weapon, side }))))('$weapon, $side: the butt lands on the region, in both cameras, and the hands take the gun again', ({ weapon, side }) => {
@@ -125,7 +128,6 @@ describe('the blow with the butt of a handgun', () => {
         }
       }
       const { speed, lands } = whipOf(WEAPONS.find(({ id }) => id === 'glock_17')!)!, hit = Math.round(lands / FRAME)
-      if (process.env.WHIP) console.log('S', side, name, speeds.slice(hit - 9, hit + 8).map((v) => v.toFixed(1)).join(' '), '| y', heights.slice(hit - 9, hit + 1).map((v) => v.toFixed(2)).join(' '))
       expect(Math.max(...speeds.slice(hit - 5, hit + 1)), name).toBeGreaterThan(speed * 0.75)
       if (name === 'head') expect(Math.max(...heights.slice(hit - 9, hit)) - heights[hit]!, 'it comes down').toBeGreaterThan(0.08)
       if (!at) for (let i = hit - 1; i < hit + 12; i++) expect(Math.abs(speeds[i]! - speeds[i + 1]!), `frame ${i - hit}`).toBeLessThan(speed * 0.45)
@@ -133,7 +135,71 @@ describe('the blow with the butt of a handgun', () => {
     gunner.dispose()
   })
 
+  // the anatomy review of 2026-12-25: raised for the chest and the ribs the gun went through the striker's own head, and at the belly the grip slid along the skin instead of going in
+  it.each(['male', 'female'].flatMap((sex) => ['beretta_92fs', 'colt_python'].flatMap((weapon) => (['R', 'L'] as const).map((side) => ({ sex: sex as 'male' | 'female', weapon, side })))))('$weapon, $side, $sex: the gun keeps out of the head of who strikes, the wrist in its range, and the butt goes in first', ({ sex, weapon, side }) => {
+    const { gunner, step } = scene(weapon, side, 'third', { sex })
+    const { tool } = gunner.gun!, { speed } = whipOf(WEAPONS.find(({ id }) => id === weapon)!)!
+    const head = gunner.avatar.mannequin.nodes.get('head')!, toHead = head.matrixWorld.clone().invert(), box = new THREE.Box3(), spot = new THREE.Vector3()
+    const meshes = (root: THREE.Object3D): THREE.Mesh[] => {
+      const found: THREE.Mesh[] = []
+      root.traverseVisible((object) => void ((object as THREE.Mesh).isMesh && found.push(object as THREE.Mesh)))
+      return found
+    }
+    const at = (mesh: THREE.Mesh, index: number): THREE.Vector3 => spot.fromBufferAttribute(mesh.geometry.getAttribute('position') as THREE.BufferAttribute, index).applyMatrix4(mesh.matrixWorld)
+    for (const mesh of meshes(head as THREE.Object3D)) for (let i = 0; i < mesh.geometry.getAttribute('position').count; i += 3) box.expandByPoint(at(mesh, i).applyMatrix4(toHead))
+    const middle = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5)
+    const spots = meshes(tool.model as THREE.Object3D).flatMap((mesh) => {
+      const { count } = mesh.geometry.getAttribute('position'), every = Math.max(1, Math.floor(count / 24))
+      return Array.from({ length: Math.ceil(count / every) }, (_, i) => ({ mesh, index: i * every }))
+    })
+    for (const [name, goal] of [...Object.entries(PLACES), ['nobody', null] as const]) {
+      let inside = Infinity, turned = 0, landed = -1
+      const track: THREE.Vector3[][] = []
+      gunner.whip(goal && ((point) => point.set(goal[0], goal[1], goal[2])))
+      for (let i = 0; tool.action === 'whip'; i++) {
+        step()
+        turned = Math.max(turned, gunner.reach![side].angleError)
+        if (tool.landed) landed = i
+        toHead.copy(head.matrixWorld as THREE.Matrix4).invert()
+        track.push(spots.map(({ mesh, index }) => at(mesh, index).clone()))
+        for (const point of track[i]!) {
+          spot.copy(point).applyMatrix4(toHead).sub(middle).divide(half)
+          inside = Math.min(inside, spot.length())
+        }
+      }
+      expect(inside, `${name}: out of the head`).toBeGreaterThan(1)
+      expect(turned, `${name}: the wrist`).toBeLessThan(TURNED)
+      if (!goal) continue
+      const target = new THREE.Vector3(goal[0], goal[1], goal[2]), last = track[landed]!
+      const butt = last.reduce((best, point, i) => (point.distanceTo(target) < last[best]!.distanceTo(target) ? i : best), 0)
+      const way = track[landed - 1]![butt]!.clone().sub(track[landed - 2]![butt]!).divideScalar(FRAME)
+      const down = new THREE.Vector3(0, -1, 0).applyQuaternion((tool.model as THREE.Object3D).getWorldQuaternion(new THREE.Quaternion()))
+      expect(way.z, `${name}: into the body`).toBeGreaterThan(speed * INTO)
+      expect(way.angleTo(down), `${name}: the bottom of the grip first`).toBeLessThan(BUTT_FIRST)
+    }
+    gunner.dispose()
+  })
+
   it('the body aims it at the regions of the contract', () => expect(MANNEQUIN_WHIP.regions).toEqual(WHIP_REGIONS))
+
+  // seen in the prints of 2026-12-25: let go, the support arm went straight out on its way down and its fingers into the chest struck (0.67 m ahead; bent, 0.54)
+  it.each(['R', 'L'] as const)('%s: the hand that lets go goes down and comes back bent, short of who is struck', (side) => {
+    const { gunner, step } = scene('beretta_92fs', side, 'third')
+    const free = [...gunner.avatar.mannequin.nodes].filter(([id]) => id.endsWith(`DIP${side === 'R' ? 'L' : 'R'}`)).map(([, node]) => node)
+    expect(free).toHaveLength(4)
+    const spot = new THREE.Vector3()
+    for (const [name, [x, y, z]] of Object.entries(PLACES)) {
+      gunner.whip((point) => point.set(x, y, z))
+      while (gunner.gun!.tool.action === 'whip') {
+        step()
+        // held on the gun it is where the gun is
+        if (gunner.gun!.tool.released!.support < 0.1) continue
+        for (const node of free) expect(node.getWorldPosition(spot).z, name).toBeLessThan(0.58)
+      }
+      for (let i = 0; i < 20; i++) step()
+    }
+    gunner.dispose()
+  })
 
   it('one of a pair strikes and the other hand keeps its own gun', () => {
     const { gunner, step, landed } = scene('glock_17', 'R', 'third', { pair: true })
@@ -160,7 +226,6 @@ describe('the blow with the butt of a handgun', () => {
       for (let t = 0; t < lands + FRAME; t += FRAME) {
         step()
         least = Math.min(least, ahead())
-        if (process.env.WHIP) console.log('T', side, t.toFixed(2), (ahead() - before).toFixed(3), JSON.stringify(gunner.gun!.tool.trunk), (joint('head').z - head).toFixed(3))
       }
       expect(least, `${side}: wound back first`).toBeLessThan(before - 0.02)
       expect(ahead(), `${side}: and round with the blow`).toBeGreaterThan(before + 0.04)

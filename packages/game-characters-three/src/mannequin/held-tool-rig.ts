@@ -95,6 +95,9 @@ const WRIST_ROUND = 0.05
 const SHRUG = 22
 /** The joints of an arm from the shoulder to the finger tips: what a hand that lets go of the tool gives back to the body. */
 const ARM = /^(shoulder|elbow|forearm|wrist|thumb|index|middle|ring|little)/
+/** An arm let go `folded`: how much sooner than the hand its upper arm goes, and how much later its elbow opens (powers of the share let go). */
+const UPPER_FIRST = 3
+const ELBOW_LAST = 4
 const HAND = /^(thumb|index|middle|ring|little)/
 
 export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, tool: HeldTool, worn?: { /** The body's sockets by name (`createCarrySockets`), each a child of a joint. */ readonly sockets: Readonly<Record<string, THREE_NS.Object3D>>; /** What the arms go round, as it lies in the frame of the joint that carries it (`gearBlock`). */ readonly gear?: readonly pure.ArmBlock[]; /** How far each arm hangs out to clear what is carried at its side, degrees. */ readonly aside?: { readonly R?: number; readonly L?: number }; /** How the working arm held the same tool in the rig before this one (`HeldRig.hold`): it goes on from there. */ readonly hold?: pure.ArmHold | null }): HeldRig => {
@@ -190,6 +193,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   const slotsUnder = (side: 'R' | 'L', of: RegExp): Int32Array => Int32Array.from(skeleton.defs.flatMap(({ id }, i) => (of.test(id) && id.endsWith(side) ? Array.from({ length: skeleton.slotCount[i]! }, (_, k) => skeleton.slot[i]! + k) : [])))
   const armSlots = { R: slotsUnder('R', ARM), L: slotsUnder('L', ARM) }
   const asideAt = { R: armSlots.R.indexOf(pure.poseSlot(skeleton, 'shoulderR', 'abduction')), L: armSlots.L.indexOf(pure.poseSlot(skeleton, 'shoulderL', 'abduction')) }
+  const bendAt = { R: armSlots.R.indexOf(pure.poseSlot(skeleton, 'elbowR', 'flexion')), L: armSlots.L.indexOf(pure.poseSlot(skeleton, 'elbowL', 'flexion')) }
   const handSlots = slotsUnder(supportSide, HAND)
   const regrips = createRegrips({ skeleton, tool, asked, slots: slotsUnder(workingSide, HAND), closed: (anchor, targets) => closedOn(workingSide, anchor, tool.hafts.working, targets, [], tool.solids, 0), alone: (anchor, target) => {
     const blocks = (tool.solids ?? []).map((solid) => blockIn(anchor, solid))
@@ -552,7 +556,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
         }
       }
       if (tool.released) for (const [side, share] of [[workingSide, tool.released.working], [supportSide, tool.released.support]] as const) {
-        if (share > 0) for (let i = 0; i < own[side].length; i++) pose[armSlots[side][i]!]! += (own[side][i]! - pose[armSlots[side][i]!]!) * share
+        const upper = tool.released.folded ? 1 - (1 - share) ** UPPER_FIRST : share, elbow = tool.released.folded ? share ** ELBOW_LAST : share
+        if (share > 0) for (let i = 0; i < own[side].length; i++) pose[armSlots[side][i]!]! += (own[side][i]! - pose[armSlots[side][i]!]!) * (i === bendAt[side] ? elbow : upper)
       }
       pure.poseSkeleton(skeleton, pose, posed, false)
       if (tool.released && (tool.lying ?? 0) > ON_ELBOWS) for (const [side, share] of [[workingSide, tool.released.working], [supportSide, tool.released.support]] as const) {

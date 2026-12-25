@@ -143,6 +143,8 @@ export interface SidearmActions {
   desk(seen: boolean): GunDesk | null
   /** Where the grip is as the butt lands in a `whip` (`whipLanding`): written by whoever places the gun, every frame until it does. */
   readonly landing: { -readonly [K in keyof GunDesk]: GunDesk[K] }
+  /** Where the hand goes first for it (`whipLanding`). */
+  readonly raised: { -readonly [K in keyof GunDesk]: GunDesk[K] }
   /** Whether the `whip` lands on somebody, who stops the hand; false: it runs on. */
   isMet: boolean
   /** The `update` the butt landed in. */
@@ -173,7 +175,7 @@ export interface SidearmActions {
   /** How far the working thumb has gone out of the support hand's way, 0..1. */
   readonly aside: number
   readonly fingers: { from: SupportHold | 'grip' | 'free'; to: SupportHold | 'grip' | 'free'; share: number }
-  readonly released: { working: number; support: number }
+  readonly released: { working: number; support: number; folded: boolean }
   /** The index is off the trigger, 0..1. */
   readonly clear: number
   /** The working shoulder's rise toward the holster, 0..1. */
@@ -211,7 +213,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
   const { mag, slide } = model.parts
   const swap = options.cylinder ?? null
   const whip = options.whip ?? null
-  const landing = { ...WHIP_REST }, whipped = { ...WHIP_REST }, trunk = { lean: 0, turn: 0 }
+  const landing = { ...WHIP_REST }, raised = { ...WHIP_REST }, whipped = { ...WHIP_REST }, trunk = { lean: 0, turn: 0 }
   let landed = false
   const reloadSeconds = swap ? CYLINDER_SWAP.end : RELOAD_SECONDS
   let pace = reloadSeconds / (options.seconds ?? reloadSeconds)
@@ -309,7 +311,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
   const tilt = { pitch: options.tilt.pitch, lean: options.tilt.lean }
   const rackOf = (): RackTimes | null => (active === 'reload_empty' && !swap ? { on: AT.rackOn, held: AT.rackHeld, back: AT.rackBack, let: AT.rackLet, home: AT.slideHome, end: AT.backEmpty } : active === 'rack' || active === 'clear' || (active === 'check' && !stands) ? RACKS[active] : null)
   const fingers: SidearmActions['fingers'] = { from: 'grip', to: 'grip', share: 0 }
-  const released = { working: 0, support: 0 }
+  const released = { working: 0, support: 0, folded: false }
   /** Where a gun taken up from outside its holster lies. */
   let lifted: Frame = frameOf(THREE)
   let isLifted = false
@@ -791,13 +793,14 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     },
     tilt,
     landing,
+    raised,
     isMet: false,
     trunk,
     get landed() {
       return landed
     },
     desk(seen) {
-      if (active === 'whip') return whipDesk(whip!, time, landing, whipped, this.isMet)
+      if (active === 'whip') return whipDesk(whip!, time, raised, landing, whipped, this.isMet)
       return swap && reloading() ? swap.desk(time, seen) : reloading() ? RELOAD_DESK : work && fitting() ? DESKS[work.place] : active === 'check' ? (stands ? CHECK_OPEN_DESK : CHECK_DESK) : thumbing(active) ? HAMMER_DESK : isLever(active) && holdOf[LEVER_OF[active]] ? THUMB_DESK : null
     },
     get racks() {
@@ -881,7 +884,8 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       const landing = thrown?.update(dt) ?? 0
       if (landing > 0) options.sound?.('casing_lands', { lead: 0, speed: landing })
       const away = active === 'holster' ? time : active === 'draw' ? putEnd() - time : 0
-      released.support = holstered ? 1 : active === 'check' && stands ? easedShare(0, 0.3, time) * (1 - easedShare(RACKS.check.end - 0.4, RACKS.check.end, time)) : active === 'inspect' ? easedShare(0, 0.4, time) * (1 - easedShare(INSPECT_END - 0.5, INSPECT_END, time)) : active === 'whip' ? easedShare(0, whip!.lands, time) * (1 - easedShare(whip!.off + 0.08, whip!.seconds, time)) : easedShare(0, isRound ? FLANK.alone : PUT.by - 0.04, away)
+      released.folded = active === 'whip'
+      released.support = holstered ? 1 : active === 'check' && stands ? easedShare(0, 0.3, time) * (1 - easedShare(RACKS.check.end - 0.4, RACKS.check.end, time)) : active === 'inspect' ? easedShare(0, 0.4, time) * (1 - easedShare(INSPECT_END - 0.5, INSPECT_END, time)) : active === 'whip' ? easedShare(0, whip!.lands, time) * (1 - easedShare(whip!.off + 0.16, whip!.seconds, time)) : easedShare(0, isRound ? FLANK.alone : PUT.by - 0.04, away)
       released.working = holstered ? 1 : isRound ? (away > PUT.open ? 1 - roundAt(away).lifted : 0) : easedShare(PUT.open, PUT.end, away)
     },
     fired: (count) => swap?.fired(count),

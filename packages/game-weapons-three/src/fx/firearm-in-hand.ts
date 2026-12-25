@@ -104,7 +104,7 @@ export interface FirearmInHand {
   /** The support hand's fingers on their way between two holds; undefined while it simply holds the gun. */
   readonly fingers: SidearmActions['fingers'] | undefined
   /** How far each hand has let go of the gun and belongs to the body again, 0..1. */
-  readonly released: { readonly working: number; readonly support: number }
+  readonly released: { readonly working: number; readonly support: number; readonly folded?: boolean }
   /** The working shoulder's rise toward the holster, 0..1. */
   readonly shrug: number
   /** How far the trunk that aims it is kept square to the way the body faces, 0..1: a blow with the butt turns it. */
@@ -879,7 +879,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     }
     whipButt.under = whipHead.under / scale
     whipButt.behind = whipHead.behind / scale
-    whipLanding(whipFrom, whipButt, actions!.landing)
+    whipLanding(whipFrom, whipButt, actions!.landing, actions!.raised)
     actions!.isMet = whipAt !== null
   }
   /** The gun turned muzzle up about its grip, by the share of the way there. */

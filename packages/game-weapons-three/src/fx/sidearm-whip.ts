@@ -7,24 +7,34 @@ import type { GunDesk } from './sidearm-accessories'
  * first. Everything is where the grip is from the working shoulder, as the other places a gun is worked at (`GunDesk`); the landing is worked out from the point the butt goes to.
  */
 type Desk = { -readonly [K in keyof GunDesk]: GunDesk[K] }
-/** Where the hand goes up to. */
-const RAISED: GunDesk = { across: 0.02, up: 0.3, ahead: 0.08, pitch: 2.05, lean: -0.3, yaw: 0 }
-/** ... for a blow to the belly. */
-const RAISED_LOW: GunDesk = { across: -0.02, up: 0.01, ahead: 0.24, pitch: 1.3, lean: -0.9, yaw: -0.5 }
+type Turned = { readonly pitch: number; readonly lean: number; readonly yaw: number }
+type Way = { /** The point struck it was found for, from the working shoulder. */ readonly across: number; readonly up: number; /** Where the hand is taken first. */ readonly raised: GunDesk; /** How the gun is turned as the butt lands. */ readonly lands: Turned }
+/**
+ * What the hand does for each place of the body: a blow goes as the ways nearest its point do, by how near they are. Each was found by a search over its nine numbers on the drawn body (a man with a
+ * Beretta 92FS, a woman with a Colt Python) for: the gun out of the striker's own head and chest, the wrist well inside its range, and the bottom of the grip going in first, along the way it moves.
+ */
+const WAYS: readonly Way[] = [
+  // the head
+  { across: 0.18, up: 0.2, raised: { across: -0.02, up: 0.34, ahead: 0.02, pitch: 2.26, lean: -0.33, yaw: 0.51 }, lands: { pitch: 0.92, lean: -0.39, yaw: 0.29 } },
+  // the chest
+  { across: 0.18, up: -0.04, raised: { across: -0.18, up: 0.07, ahead: 0.02, pitch: 2.19, lean: -0.08, yaw: 0.99 }, lands: { pitch: 0.50, lean: -0.04, yaw: 1.39 } },
+  // the ribs of the other hand's side
+  { across: 0.3, up: -0.19, raised: { across: -0.12, up: -0.09, ahead: 0.06, pitch: 0.32, lean: 0.33, yaw: 0.48 }, lands: { pitch: 1.16, lean: -2.39, yaw: -0.08 } },
+  // the ribs of the hand's own side
+  { across: 0.06, up: -0.19, raised: { across: -0.18, up: 0.02, ahead: 0.03, pitch: 0.74, lean: -1.05, yaw: -0.56 }, lands: { pitch: 1.54, lean: -1.88, yaw: -0.51 } },
+  // the belly
+  { across: 0.18, up: -0.2, raised: { across: -0.12, up: -0.10, ahead: 0.04, pitch: 0.26, lean: -0.11, yaw: -0.24 }, lands: { pitch: 1.68, lean: -2.40, yaw: -0.48 } },
+]
+/** How far from its own point a way still counts as much as at it, metres. */
+const WAY_NEAR = 0.03
 /** With nobody there the butt comes down here, metres ahead of the shoulder, and as high as the look goes. */
 export const WHIP_AT_NOBODY = { across: 0.12, up: 0.04, ahead: 0.4, look: 0.35 } as const
-/**
- * How the gun is turned as the butt lands, radians, with the bottom of the grip ahead of the hand: on a head the muzzle is up (`high`), on a belly it lies across before the body (`low`), the hand
- * turned palm down with it. `top` and `bottom`: how high over the shoulder the two are, metres. Found by a search over the three turns for what the wrist follows at each height: with the muzzle up all
- * the way down the hand turned 40 degrees in its grip.
- */
-const LANDS = { high: { pitch: 1, lean: -0.4, yaw: 0.1 }, low: { pitch: 1.25, lean: -1.75, yaw: -0.3 }, top: 0.12, bottom: -0.34 } as const
 /** The hand is drawn back off what it met, metres, in the first `within` of the way home: the gun turns on its way to the aim or the guard, and its muzzle would go through the body struck. */
-const REBOUND = { back: 0.22, up: 0.04, within: 0.5 } as const
+const REBOUND = { back: 0.27, up: 0.1, pitch: 1.5, within: 0.5 } as const
 /** The trunk's part, radians: bent into it, turned back with the hand and round with the blow; `after`: it is still going this long past the landing, seconds, while the hand is stopped by what it met. */
 const TRUNK = { lean: 0.34, back: 0.16, round: 0.28, after: 0.09 } as const
 /** With nobody there nothing stops the hand: it runs on the way it was going and slows down, by e every this many seconds. */
-const RUNS_ON = 0.022
+const RUNS_ON = 0.026
 
 const eased = (from: number, to: number, at: number): number => {
   const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
@@ -32,11 +42,22 @@ const eased = (from: number, to: number, at: number): number => {
 }
 const KEYS = ['across', 'up', 'ahead', 'pitch', 'lean', 'yaw'] as const satisfies readonly (keyof GunDesk)[]
 
-/** The place of the grip that puts the butt at a point: `across` (to the other side), `up` and `ahead` of the shoulder; `butt`: how far it is under the grip and behind it, all in the arm's proportion. */
-export const whipLanding = (point: { readonly across: number; readonly up: number; readonly ahead: number }, butt: { readonly under: number; readonly behind: number }, into: Desk): GunDesk => {
-  const down = Math.min(1, Math.max(0, (LANDS.top - point.up) / (LANDS.top - LANDS.bottom)))
-  const turned = (key: 'pitch' | 'lean' | 'yaw'): number => LANDS.high[key] + (LANDS.low[key] - LANDS.high[key]) * down
-  const pitch = turned('pitch'), lean = turned('lean'), yaw = turned('yaw')
+/** The place of the grip that puts the butt at a point: `across` (to the other side), `up` and `ahead` of the shoulder; `butt`: how far it is under the grip and behind it, all in the arm's proportion. `raised`: where the hand goes first for it. */
+export const whipLanding = (point: { readonly across: number; readonly up: number; readonly ahead: number }, butt: { readonly under: number; readonly behind: number }, into: Desk, raised: Desk): GunDesk => {
+  let pitch = 0, lean = 0, yaw = 0, sum = 0
+  for (const key of KEYS) raised[key] = 0
+  for (const way of WAYS) {
+    const share = 1 / ((way.across - point.across) ** 2 + (way.up - point.up) ** 2 + WAY_NEAR ** 2) ** 4
+    sum += share
+    for (const key of KEYS) raised[key] += way.raised[key] * share
+    pitch += way.lands.pitch * share
+    lean += way.lands.lean * share
+    yaw += way.lands.yaw * share
+  }
+  for (const key of KEYS) raised[key] /= sum
+  pitch /= sum
+  lean /= sum
+  yaw /= sum
   // the butt from the grip with the muzzle up by `pitch`: up and ahead of the grip as the hand's own frame has them
   const up = -butt.under * Math.cos(pitch) - butt.behind * Math.sin(pitch)
   const ahead = butt.under * Math.sin(pitch) - butt.behind * Math.cos(pitch)
@@ -58,19 +79,20 @@ export const whipShare = (whip: PistolWhip, time: number): number => eased(0, wh
 const swung = ({ raised, lands }: PistolWhip, time: number): number => Math.min(1, Math.max(0, (time - raised) / (lands - raised))) ** 2
 
 /** Where the gun is `time` seconds into it, into `into`. `isMet`: somebody is there to stop the hand. */
-export const whipDesk = (whip: PistolWhip, time: number, landing: GunDesk, into: Desk, isMet = true): GunDesk => {
+export const whipDesk = (whip: PistolWhip, time: number, raised: GunDesk, landing: GunDesk, into: Desk, isMet = true): GunDesk => {
   const share = swung(whip, time)
   // it lands twice as fast as its way over its time: from there on the same speed, dying away
   const past = isMet || time <= whip.lands ? 0 : ((2 * RUNS_ON) / (whip.lands - whip.raised)) * (1 - Math.exp(-(time - whip.lands) / RUNS_ON))
-  // for a blow to the trunk the hand is not taken as high, and is half turned already
-  const low = Math.min(1, Math.max(0, (LANDS.high.lean - landing.lean) / (LANDS.high.lean - LANDS.low.lean)))
   for (const key of KEYS) {
-    const from = RAISED[key] + (RAISED_LOW[key] - RAISED[key]) * low
+    const from = raised[key]
     into[key] = from + (landing[key] - from) * (key === 'up' || key === 'ahead' || key === 'across' ? share + past : share)
   }
   const back = eased(whip.off, whip.off + (whip.seconds - whip.off) * REBOUND.within, time)
   into.ahead -= REBOUND.back * back
   into.up += REBOUND.up * back
+  // muzzle up on the way, as the guard has it: levelled there it would swing through who was struck
+  into.pitch += (REBOUND.pitch - into.pitch) * back
+  into.lean -= into.lean * back
   return into
 }
 
