@@ -14,6 +14,8 @@ import { createFallSeeds, createPlayerFallRise, createRiseCarry, createRiseView,
 import type { DownState } from './mannequin-fall-rise'
 import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP, STOOP_SPARE } from './mannequin-avatar'
 import type { AvatarDownSource, AvatarHit, MannequinAvatar, StrikeAim } from './mannequin-avatar'
+import { createFighterHop, freeBehindOf, hopBackOf } from './mannequin-back-hop'
+import type { FighterHop } from './mannequin-back-hop'
 import { createMannequinBout } from './mannequin-bout'
 import { ARMS_NEAR, createArmsAround, solidOf } from './mannequin-near'
 import { kickBlowOf, punchBlowOf, shoveBlowOf } from './mannequin-street-blows'
@@ -178,6 +180,8 @@ export type MannequinNpcState = {
   /** The turn is a fighter's pivot (`fightPivotOf`), not the slow step turn. */
   readonly pivoting: boolean
   readonly backing: boolean
+  /** Hopping back out of a clinch with the player. */
+  readonly hopping: boolean
   /** Steps taken (two to a turn, one to a step back). */
   readonly steps: number
   readonly armed: number
@@ -635,6 +639,9 @@ type OwnStrike = { readonly id: string; readonly hand: 'L' | 'R'; readonly kind:
 type OwnKick = { readonly id: string; readonly leg: 'L' | 'R'; readonly kind: pure.KickKind; readonly target: pure.KickTarget; readonly started: number; readonly aim: Float64Array; frozen: boolean; contact: boolean; shortBy: number }
 type Npc = {
   casting: Casting
+  /** The hop back out of a clinch, and how long the player has been against it (`mannequin-back-hop.ts`). */
+  readonly hop: FighterHop
+  close: pure.CloseState
   readonly range: pure.GazeRange
   readonly gaze: GazeState
   readonly clips: StepClips
@@ -969,6 +976,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   // ---- the bodies ------------------------------------------------------------------------------------------------------------------------------------------------------------
   const newNpc = (body: MannequinBody, skeleton: pure.Skeleton): Npc => ({
     casting: castingOf(body.id),
+    hop: createFighterHop(skeleton, legSlotsOf(skeleton)),
+    close: pure.CLOSE_STATE_START,
     range: pure.gazeRangeOf(skeleton),
     gaze: newGaze(),
     clips: createStepClips(skeleton),
@@ -1102,7 +1111,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       other.carry.lay(other.shown, dt)
     }
     if (other.npc) giveHeadRoom(other, other.npc, dt, layered)
-    pure.poseSkeleton(other.skeleton, other.shown, other.posed)
+    pure.poseSkeleton(other.skeleton, other.shown, other.posed, !other.npc?.hop.active)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
     other.mannequin.apply(other.posed, inhaleAt(clock + other.breath), 0, 0, dt)
@@ -1175,6 +1184,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       shown[0] = 0
       shown[2] = 0
     }
+    npc.hop.lay(shown)
     // a shove taken: the arms open for balance and the trunk goes back over the steps' legs, or the trunk sways against a push it stands firm to (`mannequin-shove.ts`)
     if (npc.shoved) {
       if (npc.shoved.recovery) npc.shoveLayer.lay(shown, npc.shoved.recovery, npc.shoved.t)
@@ -1213,6 +1223,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     } else npc.clearance.reset()
   }
   const startRun = (other: Other, npc: Npc, id: StepPlanId, as: 'turn' | 'back' | 'advance'): boolean => {
+    if (npc.hop.active) return false
     npc.clips.want(id)
     const clip = npc.clips.clip(id)
     if (!clip) return false
@@ -1313,7 +1324,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
    */
   const throwOwn = (other: Other, npc: Npc, id: string, kind: OwnKind, target: OwnTarget = 'head', chain = false): boolean => {
     const fight = fightOf(other, npc)
-    if (!avatar || playerVitals.state.knockedOut || (fight.state === 'strike' && !chain) || fight.press(id) === null) return false
+    if (!avatar || npc.hop.active || playerVitals.state.knockedOut || (fight.state === 'strike' && !chain) || fight.press(id) === null) return false
     npc.vitals.spend('punch')
     const fist = fight.fistOf(id)
     if (!fist) return false
@@ -2086,7 +2097,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** Throws `other`'s own kick `id` at the player (a fighter's lead), at its trunk (the roundhouse: its ribs). False when it cannot now. */
   const throwOwnKick = (other: Other, npc: Npc, id: string): boolean => {
     const fight = fightOf(other, npc)
-    if (!avatar || playerVitals.state.knockedOut || fight.state === 'strike' || fight.press(id) === null) return false
+    if (!avatar || npc.hop.active || playerVitals.state.knockedOut || fight.state === 'strike' || fight.press(id) === null) return false
     npc.vitals.spend('kick')
     const foot = fight.footOf(id)
     if (!foot) return false
@@ -2193,7 +2204,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const temperament = npc.casting.temperament
     if (npc.advance) return
     const fighting = avatar !== null && avatar.fight.state !== 'off'
-    const free = !npc.hurt && !npc.turn && !npc.back && !npc.after && !npc.attack && !npc.kick && !npc.kicked && !npc.down && !npc.combo && !reactions.has(other) && Math.abs(err) <= COUNTER_ANGLE
+    const free = !npc.hurt && !npc.turn && !npc.back && !npc.after && !npc.attack && !npc.kick && !npc.kicked && !npc.down && !npc.combo && !npc.hop.active && !reactions.has(other) && Math.abs(err) <= COUNTER_ANGLE
     if (temperament === 'untrained' || !fighting || !free) {
       npc.lead = 0
       npc.cornered = 0
@@ -2205,7 +2216,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (temperament === 'fighter') {
       npc.punching = punchingOf(other, npc)
       const back = rangeStepOf(distanceOf(other), npc.punching)
-      if (back) {
+      // right against the player it has a moment to hop out first (`weighHop`); not able to, it steps back as before
+      const hopFirst = distanceOf(other) <= pure.CLOSE_QUARTERS.near && npc.close.seconds <= pure.CLOSE_QUARTERS.dwell * 2 && npc.close.since >= pure.CLOSE_QUARTERS.cooldown && npc.vitals.tiredness() < pure.CLOSE_QUARTERS.spent
+      if (back && !hopFirst) {
         // crowded, it strikes nothing from there: it steps back first (or waits for the step's clip, solved off the frame)
         if (startRun(other, npc, back, 'advance')) {
           npc.lead = 0
@@ -2286,6 +2299,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** One frame of a body standing about: where it looks, whether its body has to turn, its guard, its hurt, its own blows, what it does next. */
   const npcStep = (other: Other, npc: Npc, dt: number, player: { x: number; z: number; yaw: number }): void => {
     npc.vitals.step(dt, npc.armed > 0.5 || npc.down !== null)
+    // hopping back, its place is the hop's; a fall or a stumble takes the body out of it
+    if (npc.down || npc.knockedWay || npc.shoved) npc.hop.cancel()
+    else if (npc.hop.active) other.place = npc.hop.step(dt)
     // knocked out, its fall waiting for its clips (asked at its first blow taken): it stands, out, until they come; the tone goes at once (the guard, the stance, the check drop)
     if (npc.knockedWay && !fellNpc(other, npc)) {
       loseTone(npc, dt)
@@ -2358,7 +2374,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     // out of the fight, the stance goes back to the rest's legs
     if (npc.stanceWeight > 0 && !npc.turn && !engagedOf(other, npc, bearing)) npc.stanceWeight = Math.max(0, npc.stanceWeight - dt / STANCE_BACK)
-    keepApart(other)
+    if (!npc.hop.active) keepApart(other)
     // the guard comes up when the body expects a blow, stays a while, goes down; half up while wary
     if (expectsBlow(other, npc, near, bearing)) npc.armedUntil = Math.max(npc.armedUntil, clock + 1.5)
     const level = clock < npc.armedUntil ? 1 : npc.wary > 0 ? WARY_LEVEL : 0
@@ -2392,7 +2408,21 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // pressed against the player in a fight it may push it away (`pure.npcWantsShove`), and its palms arriving shoves it
     stepShoving(other, npc, near)
     weighShove(other, npc, near, err)
+    weighHop(other, npc, near, err, dt)
     npc.fight?.step(dt, npc.turn !== null || npc.back !== null || npc.advance !== null)
+  }
+
+  /** A body in the fight with the player right against it hops back out to its range (`closeActionOf`). */
+  const weighHop = (other: Other, npc: Npc, near: number, err: number, dt: number): void => {
+    npc.close = pure.closeStateAfter({ state: npc.close, distance: near, dt })
+    if (!npc.close.close || !avatar || avatar.fight.state === 'off' || npc.armed <= 0.5 || Math.abs(err) > COUNTER_ANGLE) return
+    // a blow of either on its way, a defence, a reaction, a step or its wits gone: it stays
+    const busy = npcBusy(other, npc) || npc.back !== null || npc.advance !== null || npc.after !== null || npc.combo !== null || npc.knockedWay !== null || npc.slip !== null || npc.check > 0.05 || npc.low > 0.05 || npc.fight?.state === 'strike' || avatar.fight.state === 'strike' || other.blows.showing > 0 || npc.vitals.state.stun > 0.5
+    const distance = hopBackOf({ state: npc.close, distance: near, tiredness: npc.vitals.tiredness(), temperament: npc.casting.temperament, busy, skeleton: other.skeleton, room: () => freeBehindOf({ place: other.place, bodies: [...others, ...(pair?.bodies ?? [])].filter((body) => body !== other).map((body) => body.place), lets: roomLets }) })
+    if (distance <= 0) return
+    npc.close = pure.closeStateActed(npc.close)
+    npc.hop.begin(other.shown, other.place, distance)
+    engage(npc, 0)
   }
 
   /** A body stepping to `target`: the walk at the rate of its step, in place on its way. */
@@ -2689,7 +2719,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const npcBumpBusy = (other: Other, npc: Npc): boolean =>
     npc.attack !== null || npc.kick !== null || npc.hurt !== null || npc.kicked !== null || npc.down !== null || npc.shoved !== null || npc.shoving !== null || reactions.has(other)
   /** Busy for all else: as `npcBumpBusy`, or turning on its feet; it does not start a shove. */
-  const npcBusy = (other: Other, npc: Npc): boolean => npcBumpBusy(other, npc) || npc.turn !== null
+  const npcBusy = (other: Other, npc: Npc): boolean => npcBumpBusy(other, npc) || npc.turn !== null || npc.hop.active
   /** A body in the fight weighs a shove at the player pressed against it, once every `SHOVE_EVERY` s (`pure.npcWantsShove`). */
   const weighShove = (other: Other, npc: Npc, near: number, err: number): void => {
     if (clock < npc.shoveNext) return
@@ -2932,7 +2962,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         centre = spot
       }
     }
-    const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts, casting: (id) => others.find((other) => other.body.id === id)?.npc?.casting ?? castingOf(id), blows })
+    const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts, casting: (id) => others.find((other) => other.body.id === id)?.npc?.casting ?? castingOf(id), blows, room: (place) => freeBehindOf({ place, bodies: others.filter((other) => !fighters.includes(other)).map((other) => other.place), lets: roomLets }) })
     for (const other of fighters) reactions.delete(other)
     made.start([fighters[0]!, fighters[1]!].map((other) => ({ body: other.body, skeleton: other.skeleton, mannequin: other.mannequin, place: other.place, rest: other.rest, settle: (pose: Float64Array, dt: number) => void other.npc?.headRoom.lay(pose, other.place, null, false, dt) })) as [BoutBody, BoutBody], centre)
     bout = made
@@ -4736,6 +4766,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         turning: npc.turn !== null,
         pivoting: npc.turn?.pivot === true,
         backing: npc.back !== null,
+        hopping: npc.hop.active,
         steps: npc.steps,
         armed: npc.armed,
         outcome: npc.outcome,

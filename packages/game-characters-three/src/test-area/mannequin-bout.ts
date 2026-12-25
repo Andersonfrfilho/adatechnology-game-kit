@@ -3,6 +3,8 @@ import { createFightVitals } from '@adatechnology/game-player'
 import type { FightVitals } from '@adatechnology/game-player'
 
 import type { Mannequin } from '../mannequin'
+import { createFighterHop, hopBackOf } from './mannequin-back-hop'
+import type { FighterHop } from './mannequin-back-hop'
 import { CHEST_HEIGHT, HEAD_SHARE } from './mannequin-blow-sounds'
 import type { BlowSounds } from './mannequin-blow-sounds'
 import { fallRiseClipIdsOf, handedFallOf } from './mannequin-fall-rise'
@@ -40,6 +42,8 @@ export type MannequinBoutOptions = {
   readonly casting?: (id: string) => Casting
   /** The sounds of the blows (`createBlowSounds`): the two swing and hit with them; left out, a silent bout. */
   readonly blows?: BlowSounds
+  /** Free floor behind a fighter at `place`, metres (`freeBehindOf`); left out, open floor. */
+  readonly room?: (place: FloorPlace) => number
 }
 
 /** One fighter as the bench and the tests read it. */
@@ -53,6 +57,8 @@ export type BoutFighterView = {
   readonly maxStamina: number
   readonly place: FloorPlace
   readonly guard: number
+  /** Hopping back out of a clinch. */
+  readonly hopping: boolean
   readonly move: string | null
   readonly down: 'fall' | 'lie' | 'rise' | null
   readonly downClip: string | null
@@ -103,6 +109,8 @@ const STEP_IDS = (lead: 'L' | 'R'): StepPlanId[] => [
   ...pure.BOUT_RULES.pivots.flatMap((angle) => [`pivot:${angle}:${lead}` as const, `pivot:${-angle}:${lead}` as const]),
 ]
 const LOG_KEPT = 6
+/** The seconds a blow taken still has the fighter reacting to it. */
+const HURT_SHOWN = 0.7
 
 type Down = { phase: 'fall' | 'lie' | 'rise'; t: number; readonly plan: pure.FallPlan; readonly from: Float64Array; readonly down: pure.ground.GroundAnimation; readonly up: pure.ground.GroundAnimation; readonly downCompiled: pure.CompiledSequence; readonly upCompiled: pure.CompiledSequence; readonly motion: pure.FallMotion; readonly rise: pure.RiseMotion }
 
@@ -131,6 +139,7 @@ type Corner = {
   walkTime: number
   guard: number
   low: number
+  readonly hop: FighterHop
   /** The blow playing: its move, side, the fighting layer's count at its start, and where the fist goes (world, kept from the commit). */
   attack: { readonly move: pure.BoutMove; readonly hand: 'L' | 'R'; readonly started: number; readonly aim: Float64Array; frozen: boolean } | null
   /** A blow taken: the place it landed and seconds since. */
@@ -249,6 +258,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       walkTime: 0,
       guard: 0,
       low: 0,
+      hop: createFighterHop(skeleton, legSlotsOf(skeleton)),
       attack: null,
       hurt: null,
       down: null,
@@ -384,6 +394,30 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     }
   }
 
+  /** The two right against each other: one of them hops back out of it (the more tired first), standing in its guard with no blow of either on its way. */
+  let close = pure.CLOSE_STATE_START
+  const weighHop = (b: pure.Bout, dt: number): void => {
+    const [a, z] = b.fighters
+    const distance = Math.hypot(a.place.x - z.place.x, a.place.z - z.place.z)
+    close = pure.closeStateAfter({ state: close, distance, dt })
+    if (!close.close) return
+    const first = corners![1]!.vitals.tiredness() > corners![0]!.vitals.tiredness() ? 1 : 0
+    for (let n = 0; n < 2; n++) {
+      const i = n === 0 ? first : 1 - first
+      const corner = corners![i]!
+      const fighter = b.fighters[i]!
+      const other = b.fighters[1 - i]!
+      const facing = Math.abs(yawDelta(fighter.place.yaw, Math.atan2(other.place.x - fighter.place.x, other.place.z - fighter.place.z))) <= pure.BOUT_RULES.faceOver * DEG
+      const busy = fighter.phase !== 'guard' || fighter.t <= 0 || !facing || corner.attack !== null || (corner.hurt !== null && corner.hurt.t < HURT_SHOWN) || corner.vitals.state.stun > 0.5 || other.phase === 'strike' || other.phase === 'walk' || corners![1 - i]!.down !== null
+      const hop = hopBackOf({ state: close, distance, tiredness: corner.vitals.tiredness(), temperament: (options.casting ?? castingOf)(corner.who.body.id).temperament, busy, skeleton: corner.who.skeleton, room: () => options.room?.(fighter.place) ?? Infinity })
+      if (hop <= 0) continue
+      corner.hop.begin(corner.shown, fighter.place, hop)
+      if (!b.hop(i, { seconds: corner.hop.seconds, backAt: corner.hop.backAt })) corner.hop.cancel()
+      else close = pure.closeStateActed(close)
+      return
+    }
+  }
+
   /** One frame of a body down: falling at the plan's rate, lying, getting up; on its feet it stands where the getting up left its pelvis. */
   const stepDown = (corner: Corner, fighter: pure.BoutFighter, dt: number): void => {
     const down = corner.down!
@@ -480,6 +514,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       shown[0] = 0
       shown[2] = 0
     }
+    corner.hop.lay(shown)
     // the look: on the other's face
     const place = fighter.place
     const otherPlace = bout!.fighters[1 - i]!.place
@@ -494,7 +529,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     solidOf(other.solid[0], other.who.skeleton, other.posed, x, 0, z, yaw, corner === corners?.[0] && !other.attack)
     corner.clearance.clear(shown, true, place, other.solid, other.down ? 0 : 1, corner.attack?.hand ?? 'L', dt)
     corner.who.settle?.(shown, dt)
-    pure.poseSkeleton(skeleton, shown, corner.posed)
+    pure.poseSkeleton(skeleton, shown, corner.posed, !corner.hop.active)
     const mannequin = corner.who.mannequin
     mannequin.root.position.set(place.x, 0, place.z)
     mannequin.root.rotation.y = place.yaw
@@ -527,6 +562,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       maxStamina: v.maxStamina,
       place: fighter?.place ?? corner.who.place,
       guard: corner.guard,
+      hopping: fighter?.phase === 'hop',
       move: fighter?.move?.id ?? null,
       down: corner.down?.phase ?? null,
       downClip: corner.down ? (corner.down.phase === 'rise' ? corner.down.plan.up : corner.down.plan.down) : null,
@@ -542,6 +578,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       centre = { x: at.x, z: at.z }
       clock = 0
       falls = 0
+      close = pure.CLOSE_STATE_START
       preparing = 0
       stage = 'preparing'
       log.length = 0
@@ -583,6 +620,11 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       }
       const b = bout!
       play(b.step(dt))
+      for (let i = 0; i < 2; i++) {
+        if (b.fighters[i]!.phase !== 'hop') corners[i]!.hop.cancel()
+        else corners[i]!.hop.step(dt)
+      }
+      weighHop(b, dt)
       if (b.over) stage = 'over'
       for (let i = 0; i < 2; i++) {
         const corner = corners[i]!

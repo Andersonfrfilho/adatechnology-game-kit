@@ -67,7 +67,7 @@ corpo anda. Quem chama move o corpo pelas regras dele (paredes, outros corpos). 
   quadro, `closeStateActed` depois de agir. Colado a partir de `near` (0,52 m) e até `clear` (0,62 m); sem chão livre atrás nunca pula; números em `CLOSE_QUARTERS`.
 - O pulo: `createBackHop({ skeleton, guard, distance, most })`, da guarda à guarda, dois pés. `placeAt(t)` é o recuo do corpo no chão e `poseAt(t, pose)` a pose inteira, desenhada com `stand` **falso** (o pulo tem altura
   própria: com `stand` o corpo nunca sai do chão). Pode golpear a partir de `plan.times.ready`. Limite por altura e idade em `backHopLongestOf`; números em `BACK_HOP` (escolhidos, não medidos).
-- Ainda sem ligação na sala, e o agarrão não tem animação própria (`canGrab: false` até existir). `stepBackOf` continua sendo o passo curto de recuo.
+- Na sala (`game-characters-three`, `mannequin-back-hop.ts`): o oponente e os lutadores da luta (`Bout.hop`) pulam; o jogador não (o pulo só libera o golpe em ~0,8 s). O agarrão não tem animação própria (`canGrab: false` até existir). `stepBackOf` continua sendo o passo curto de recuo.
 
 ## Folga da cabeça numa dobra (`skeleton.createHeadRoom`)
 
