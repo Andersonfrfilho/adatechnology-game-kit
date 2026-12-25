@@ -66,7 +66,7 @@ const buildSlide = (kit: ModelKit, slide: THREE_NS.Group, parts: ModelParts, met
   for (const side of [1, -1] as const) cylinderZ(slide, sizeOf(8), 0.001, M.steel, alongOf(285), heightOf(100), side * HALF.cover, 14)
   // the base the adjustable rear sight stands on
   box(slide, sizeOf(120), sizeOf(20), 0.012, M.dark, alongOf(182), heightOf(67), 0)
-  parts.sights = buildIronSights(kit, { front: { parent: slide, support: slide, x: alongOf(908) }, rear: { parent: slide, support: slide, x: alongOf(140) }, look: 'dots' })
+  parts.sights = buildIronSights(kit, { front: { parent: slide, support: slide, x: alongOf(908) }, rear: { parent: slide, support: slide, x: alongOf(140) }, look: 'dots', gun: '57' })
 }
 
 const buildFrame = (kit: ModelKit, group: THREE_NS.Group, parts: ModelParts, polymer: THREE_NS.Material): void => {

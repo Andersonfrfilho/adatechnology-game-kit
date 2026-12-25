@@ -40,15 +40,24 @@ const notchedBlock = (kit: ModelKit, height: number): THREE_NS.BufferGeometry =>
   })
 }
 
+/** Where the two sights of each gun stand, measured once a gun (`gun`, the name its own outlines are shared by). */
+const feet = new WeakMap<ModelKit, Map<string, { readonly rear: number; readonly front: number }>>()
+
 /** Builds both sights; returns them front first, as `ModelParts.sights` lists them. */
-export const buildIronSights = (kit: ModelKit, options: { readonly front: IronSightSeat; readonly rear: IronSightSeat; readonly look: IronSightLook }): THREE_NS.Mesh[] => {
+export const buildIronSights = (kit: ModelKit, options: { readonly front: IronSightSeat; readonly rear: IronSightSeat; readonly look: IronSightLook; readonly gun?: string }): THREE_NS.Mesh[] => {
   const { M, THREE } = kit
   const { front, rear } = options
   const look = kit.ironSights ?? options.look
   const { dot } = IRON_SIGHTS
   const rearSpec = { length: IRON_SIGHTS.rear.length, width: IRON_SIGHTS.rear.width, x: rear.x }
-  const foot = sightFoot(kit, rear.parent, rear.support, rearSpec)
-  const frontFoot = sightFoot(kit, front.parent, front.support, { ...IRON_SIGHTS.front, x: front.x })
+  const guns = feet.get(kit) ?? new Map<string, { readonly rear: number; readonly front: number }>()
+  feet.set(kit, guns)
+  const stands = (options.gun === undefined ? undefined : guns.get(options.gun)) ?? {
+    rear: sightFoot(kit, rear.parent, rear.support, rearSpec),
+    front: sightFoot(kit, front.parent, front.support, { ...IRON_SIGHTS.front, x: front.x }),
+  }
+  if (options.gun !== undefined) guns.set(options.gun, stands)
+  const { rear: foot, front: frontFoot } = stands
   // the tops level, whatever each one stands on: the lower stands taller
   const inFront = (y: number): number => front.parent.worldToLocal(rear.parent.localToWorld(new THREE.Vector3(rear.x, y, 0))).y
   const level = Math.max(frontFoot, inFront(foot)) + IRON_SIGHTS.height

@@ -354,7 +354,7 @@ export const buildTracedPistol = (kit: ModelKit, options: ModelOptions, trace: P
   const slide = buildSlide(kit, group, parts, pen, place, trace, coats)
   buildBarrel(kit, group, parts, pen, place, trace, coats, options.cal)
   const stand = trace.sights.fixedFront ? parts.barrel! : slide
-  parts.sights = buildIronSights(kit, { front: { parent: stand, support: stand, x: place([trace.sights.front, 0])[0] }, rear: { parent: slide, support: slide, x: place([trace.sights.rear, 0])[0] }, look: trace.sights.look })
+  parts.sights = buildIronSights(kit, { front: { parent: stand, support: stand, x: place([trace.sights.front, 0])[0] }, rear: { parent: slide, support: slide, x: place([trace.sights.rear, 0])[0] }, look: trace.sights.look, gun: trace.name })
   const { frame, guard, trigger, hammer } = trace
   for (const each of frame.pieces) pen.piece(group, place, each)
   for (const each of frame.ribs ?? []) pen.ribs(group, place, each)

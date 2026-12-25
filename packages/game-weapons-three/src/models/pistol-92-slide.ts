@@ -95,7 +95,7 @@ export const buildSlide92 = (kit: ModelKit, slide: THREE_NS.Group, parts: ModelP
     cylinderZ(lever, sizeOf(T.lever.drum), 0.004, M.dark, 0, 0, side * (flat - 0.0012), 18)
     cylinderZ(mark, sizeOf(T.dot.radius), 0.001, M.safetyRed, alongOf(T.dot.at[0]), heightOf(T.dot.at[1]), side * (flat - 0.0001), 14)
   }
-  parts.sights = buildIronSights(kit, { front: { parent: slide, support: slide, x: alongOf(T.sights.front) }, rear: { parent: slide, support: slide, x: alongOf(T.sights.rear) }, look: 'dots' })
+  parts.sights = buildIronSights(kit, { front: { parent: slide, support: slide, x: alongOf(T.sights.front) }, rear: { parent: slide, support: slide, x: alongOf(T.sights.rear) }, look: 'dots', gun: '92' })
 }
 
 /** What stays with the frame inside the slide: the barrel with its chamber, open at the muzzle, and the recoil spring's guide rod, bare under the barrel once the slide is back. */
