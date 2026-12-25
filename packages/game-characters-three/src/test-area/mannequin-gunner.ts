@@ -269,8 +269,8 @@ export type MannequinGunner = {
   dispose(): void
 }
 
-/** A step of the body's own: the way over the floor (world, unit), metres and seconds. */
-export type GunnerStep = { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number }
+/** A step of the body's own: the way over the floor (world, unit), metres and seconds. `planted`: the player does not walk while it lasts. */
+export type GunnerStep = { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly planted?: boolean }
 
 /** The player's body as a mannequin with a gun of the weapons package in its hands, the holster and the pouch on it, seen from its own eyes and from outside. */
 export type ShieldBlow = { /** The middle of the shield's front. */ readonly from: THREE_NS.Vector3; readonly direction: THREE_NS.Vector3; readonly energy: number }

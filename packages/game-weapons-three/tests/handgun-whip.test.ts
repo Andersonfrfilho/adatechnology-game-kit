@@ -194,7 +194,7 @@ describe('the blow with the butt of a handgun', () => {
         step()
         // held on the gun it is where the gun is
         if (gunner.gun!.tool.released!.support < 0.1) continue
-        for (const node of free) expect(node.getWorldPosition(spot).z, name).toBeLessThan(0.58)
+        for (const node of free) expect(node.getWorldPosition(spot).z, name).toBeLessThan(0.56)
       }
       for (let i = 0; i < 20; i++) step()
     }

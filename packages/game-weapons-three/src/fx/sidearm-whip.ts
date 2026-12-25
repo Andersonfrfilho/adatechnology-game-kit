@@ -17,13 +17,13 @@ const WAYS: readonly Way[] = [
   // the head
   { across: 0.18, up: 0.2, raised: { across: -0.02, up: 0.34, ahead: 0.02, pitch: 2.26, lean: -0.33, yaw: 0.51 }, lands: { pitch: 0.92, lean: -0.39, yaw: 0.29 } },
   // the chest
-  { across: 0.18, up: -0.04, raised: { across: -0.18, up: 0.07, ahead: 0.02, pitch: 2.19, lean: -0.08, yaw: 0.99 }, lands: { pitch: 0.50, lean: -0.04, yaw: 1.39 } },
+  { across: 0.18, up: -0.04, raised: { across: -0.17, up: 0.10, ahead: 0.03, pitch: 2.04, lean: -0.46, yaw: 0.93 }, lands: { pitch: 0.53, lean: 0.08, yaw: 1.60 } },
   // the ribs of the other hand's side
-  { across: 0.3, up: -0.19, raised: { across: -0.12, up: -0.09, ahead: 0.06, pitch: 0.32, lean: 0.33, yaw: 0.48 }, lands: { pitch: 1.16, lean: -2.39, yaw: -0.08 } },
+  { across: 0.3, up: -0.19, raised: { across: -0.11, up: -0.11, ahead: 0.07, pitch: 0.30, lean: -0.27, yaw: 0.04 }, lands: { pitch: 1.19, lean: -2.20, yaw: -0.07 } },
   // the ribs of the hand's own side
-  { across: 0.06, up: -0.19, raised: { across: -0.18, up: 0.02, ahead: 0.03, pitch: 0.74, lean: -1.05, yaw: -0.56 }, lands: { pitch: 1.54, lean: -1.88, yaw: -0.51 } },
+  { across: 0.06, up: -0.19, raised: { across: -0.14, up: -0.00, ahead: 0.05, pitch: 0.77, lean: -0.55, yaw: -0.51 }, lands: { pitch: 1.47, lean: -1.78, yaw: -0.44 } },
   // the belly
-  { across: 0.18, up: -0.2, raised: { across: -0.12, up: -0.10, ahead: 0.04, pitch: 0.26, lean: -0.11, yaw: -0.24 }, lands: { pitch: 1.68, lean: -2.40, yaw: -0.48 } },
+  { across: 0.18, up: -0.2, raised: { across: -0.15, up: -0.06, ahead: 0.04, pitch: 0.43, lean: -0.50, yaw: -0.37 }, lands: { pitch: 1.42, lean: -2.40, yaw: -0.26 } },
 ]
 /** How far from its own point a way still counts as much as at it, metres. */
 const WAY_NEAR = 0.03

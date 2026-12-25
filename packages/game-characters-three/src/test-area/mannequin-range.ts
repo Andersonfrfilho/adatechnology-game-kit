@@ -393,9 +393,9 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     const { x, z } = avatar.root.position
     const dx = x - whipShoulder[0]!, dz = z - whipShoulder[2]!, far = Math.hypot(dx, dz)
     const distance = by(far)
-    if (!distance || !far) return
-    const way = Math.sign(distance) / far
-    options.player?.step?.({ away: [dx * way, 0, dz * way], distance: Math.abs(distance), seconds })
+    if (!far) return
+    const way = (Math.sign(distance) || 1) / far
+    options.player?.step?.({ away: [dx * way, 0, dz * way], distance: Math.abs(distance), seconds, planted: true })
   }
   /** The blow with the butt: at the region under the aim of whoever is in reach, with a step in when the arm lacks it; ahead with nobody there. */
   const whip = (off: boolean): boolean => {
@@ -419,7 +419,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     if (!body.whip(follow, off)) return false
     whipLock = lock
     whipOff = off
-    if (lock && lock.short > WHIP.near) stepBy(lock.target, () => lock.short, (off ? body.offGun : body.gun)!.tool.whip!.lands)
+    if (lock && canStep) stepBy(lock.target, (far) => (lock.short > WHIP.near ? lock.short : Math.min(0, far - WHIP.room)), (off ? body.offGun : body.gun)!.tool.whip!.lands)
     return true
   }
   const onWhip = (blow: ShieldBlow): void => {

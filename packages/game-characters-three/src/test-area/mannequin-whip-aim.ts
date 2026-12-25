@@ -8,10 +8,10 @@ import type { MannequinTarget } from './mannequin-target'
  */
 /**
  * The blow with the butt: the regions it takes (`WHIP_REGIONS` of game-weapons, which this package does not import), how far it gets from the shoulder with the trunk behind it, how far a step in
- * takes it, and what it lacks without asking for one, metres. Once it has landed the body steps back until the shoulder is `clear` of the middle of who was struck, `back` at the most in `backFor`
+ * takes it, and what it lacks without asking for one, metres; nearer than `room` from the shoulder to the middle of the body struck it steps back as the hand goes up, and the feet stay planted all through it. Once it has landed the body steps back until the shoulder is `clear` of the middle of who was struck, `back` at the most in `backFor`
  * seconds: who takes a blow folds toward it, and the hands and the muzzle on their way home would go through that body.
  */
-export const MANNEQUIN_WHIP: { readonly regions: readonly pure.AimRegion[]; readonly reach: number; readonly step: number; readonly near: number; readonly clear: number; readonly back: number; readonly backFor: number } = { regions: ['head', 'neck', 'chest', 'ribsL', 'ribsR', 'stomach', 'upperArmL', 'upperArmR'], reach: 0.62, step: 0.45, near: 0.03, clear: 0.95, back: 0.35, backFor: 0.5 }
+export const MANNEQUIN_WHIP: { readonly regions: readonly pure.AimRegion[]; readonly reach: number; readonly step: number; readonly near: number; readonly room: number; readonly clear: number; readonly back: number; readonly backFor: number } = { regions: ['head', 'neck', 'chest', 'ribsL', 'ribsR', 'stomach', 'upperArmL', 'upperArmR'], reach: 0.62, step: 0.45, near: 0.03, room: 0.68, clear: 0.95, back: 0.35, backFor: 0.5 }
 export type WhipLock = { readonly target: MannequinTarget; readonly region: pure.AimRegion; /** What the arm lacks to it, metres: a step takes the body there. */ readonly short: number }
 export type WhipLine = {
   /** The eye and the way it aims (`aimLookOf`), world; the working shoulder and the way the body faces (radians, its front +z). */
