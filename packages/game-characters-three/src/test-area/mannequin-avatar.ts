@@ -11,6 +11,7 @@ import type { Fight } from './mannequin-fight'
 import type { ProneView } from './mannequin-prone'
 import type { Mannequin } from '../mannequin'
 import type { THREE_NS, Three } from '../three'
+import { nearestOf, toFrame, toWorld } from './mannequin-shove-palms'
 import { createFistStoop } from './mannequin-stoop'
 import type { FistStoop } from './mannequin-stoop'
 import { KICK_STEP_FROM, createBlowStride, kickStepSecondsOf } from './mannequin-stride'
@@ -237,6 +238,8 @@ export type StrikeAim = {
   readonly clear?: (pose: Float64Array, stand: boolean | 'airborne', stands: { x: number; y: number; z: number; yaw: number }, over: number | null) => boolean
   /** A kick at a body lying on the floor, after the feet are laid: the leg goes up among its limbs while the step still has it (`BlowStride.lay`), and is brought out of them where the step left it (`KickLock.free`). */
   readonly free?: (pose: Float64Array, stand: boolean | 'airborne', stands: { x: number; y: number; z: number; yaw: number }) => void
+  /** A blow of both hands: brings the place of the other hand (world, written over) onto the skin of what is struck. */
+  readonly beside?: (goal: Float64Array) => void
   /** The point is on a body lying on the floor (`FistStoop.shortOf`): how far the player may step to it before that body is in the way, metres. */
   readonly floor?: number | undefined
   /** Where the player goes to strike it, over the floor (world), when the way is not straight to the point. */
@@ -627,6 +630,18 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** The shove's arms as they were laid on the body it goes to, and by how much (0 to 1): its palms belong on the skin, so the clearance gives way to them as they arrive. */
   const shovePose = pure.createPose(skeleton)
   let shoveWeight = 0
+  /** Its hips stay behind its head as it leans in with a shove, by what the head lacks to the one shoved (`pure.HEAD_ROOM`). */
+  const headRoom = pure.createHeadRoom(skeleton)
+  /** The body the shove is thrown at, of those its arms keep out of: the nearest to where the palms go; null with none, or no shove. */
+  const shovedNow = (): pure.ClearanceBody | null =>
+    around && fight.state === 'strike' && aim && fight.fistOf(aim.id)?.other && aim.point(aimPoint) ? nearestOf(around.bodies, around.count(), aimPoint) : null
+  /** The shove goes down to a body lying: its head's room is measured with the body down for it (`aimLimb`). */
+  const shovesLying = (): boolean => stoop?.active === true && aim?.point.beside !== undefined && aim.point.floor !== undefined
+  const layHeadRoom = (dt: number): void => {
+    const { position, rotation } = mannequin.root
+    const shoved = shovedNow()
+    headRoom.lay(pose, { x: position.x, z: position.z, yaw: rotation.y }, shoved, shoved !== null, dt)
+  }
   /** The legs that aim the kicks (`pure.createKickLeg`), by leg and kind: made at the first kick of each. */
   const kickLegs = new Map<string, pure.KickLeg>()
   const kickLegOf = (leg: 'L' | 'R', kind: pure.KickKind): pure.KickLeg => {
@@ -649,6 +664,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let underSeen = 0
   const aimPoint = new Float64Array(3)
   const aimLocal = new Float64Array(3)
+  /** The other hand of the blow playing, from this body's frame onto the skin of who it is thrown at and back. */
+  const besideOnSkin = (goal: Float64Array): void => {
+    const { position, rotation } = mannequin.root
+    const frame = { x: position.x, y: position.y, z: position.z, yaw: rotation.y }
+    toWorld(frame, goal, goal)
+    aim?.point.beside?.(goal)
+    toFrame(frame, goal, goal)
+  }
   /** Where the room put the feet last frame, and whether the body went backwards (the gait then plays backwards: the clips walk forward). */
   let feet: { x: number; z: number } | null = null
   let backwards = false
@@ -1081,6 +1104,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
     }
     if (stoop) layStoopGuard(timeline, dt)
+    if (stoopedFist && shovesLying()) layHeadRoom(dt)
     if (!aim || !timeline || fight.strike !== aim.id || choice.id === 'prone') {
       aimed = null
       // a blow the clip alone throws (nothing to aim at): its hand never goes back behind the plane of the chest either
@@ -1129,7 +1153,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       stoopedFist = ROUND_FIST
     }
     if (aim.id === 'uppercut' && aim.point.floor !== undefined) aimLocal[1] = aimLocal[1]! + SCOOP_OVER * Math.min(1, Math.max(0, contactInOf(timeline) / SCOOP_DOWN))
-    aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, stoopedFist)
+    aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, stoopedFist, aim.point.beside ? besideOnSkin : null)
   }
   return {
     root: mannequin.root,
@@ -1158,6 +1182,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (isDown !== wasDown) downView.set(isDown, view.mode, view.camera)
       if (laid) {
         clearance.reset()
+        headRoom.reset()
         stoop?.drop()
         stride.drop()
         fight.step(dt, false)
@@ -1384,6 +1409,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
       const ground = playing.id === PRONE_CLIP && playing.compiled ? pure.ground.groundOf(skeleton).volume : null
       const stand = ground ? false : air?.committed ? true : side ? pure.standOf(side.sequence) : playing.compiled ? pure.standOf(playing.compiled.sequence) : true
+      if (choice.id === 'prone' || stand === 'airborne' || air?.committed) headRoom.reset()
+      else if (!shovesLying()) layHeadRoom(dt)
       aimArm(stand, dt)
       const fights = around && (fight.weight > 0 || clearance.holding) && choice.id !== 'prone' ? around : null
       if (fights) {
