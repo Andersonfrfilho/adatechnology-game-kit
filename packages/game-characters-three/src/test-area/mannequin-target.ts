@@ -1,4 +1,4 @@
-import { organHarmOf, skeleton as pure } from '@adatechnology/game-characters'
+import { bluntWoundOf, organHarmOf, skeleton as pure } from '@adatechnology/game-characters'
 import type { DestructibleImpl, EffectSink, Vec3 } from '@adatechnology/game-contracts'
 
 import { createMannequinDestructible } from '../mannequin/destructible'
@@ -51,6 +51,16 @@ const DOWN: Vec3 = [0, -1, 0]
 const BREAK_HARM = { chipped: 0.05, broken: 0.2, open: 0.45 } as const
 /** A blow of this many joules moves the trunk as far as it goes. */
 const SHOVE_FULL = 60
+/** The bottom of a pistol's grip, about 5 by 3 cm: the radius of a round of that area, metres. */
+const BUTT_FACE = 0.022
+/** What a split in the skin bleeds as shares of a 9 mm's hole: the drops on the floor, and what is thrown as it opens. */
+const SPLIT_BLOOD = { drips: 0.8, spray: 0.45 } as const
+/** The mark is looked for from this far before the point struck, metres, to as far behind it. */
+const MARK_FROM = 0.2
+/** A hard and narrow thing: this many joules of it have the part hit answer all it can. */
+const BLUNT_FULL = 45
+/** What a blunt blow does by where it lands, per joule, as shares of what the body can take. CHOSEN: two blows of a pistol's butt on the head have it down, four or five on the trunk. */
+const BLUNT = { head: 1 / 80, neck: 1 / 95, trunk: 1 / 220, limb: 1 / 400 } as const satisfies Record<Region, number>
 const STILL = { speed: 0, running: false, crouch: false, down: false, pitch: 0 } as const
 
 export type MannequinTarget = {
@@ -64,6 +74,8 @@ export type MannequinTarget = {
   pace: number
   /** A blunt blow (a shield) on the trunk: it gives way to it, and a hard one has it down. */
   shoved(direction: Vec3, energy: number): void
+  /** A blunt blow (the butt of a pistol) on a region of it (`pure.AIM_REGIONS`): it answers there, is hurt by where it lands, and goes down when it has had enough. `onFace`: a head hit from ahead. `at`: the point struck (world), which is marked: a bruise, and over the skull the skin split and bleeding. */
+  struck(blow: { readonly direction: Vec3; readonly energy: number; readonly region: pure.AimRegion; readonly onFace: boolean; readonly at?: Vec3 }): void
   /** Resolves once its organs are read and the falls it may need are made: a round before that does not fell it. */
   readonly ready: Promise<void>
   update(dt: number): void
@@ -248,6 +260,17 @@ export const createMannequinTarget = (options: {
     blood.wound(point, undefined, direction)
     blood.bleed(point, BLEED.spurt * size, 1, direction, true)
   }
+  /** The mark of a blunt blow on the drawn skin. */
+  const bruised = (at: Vec3, direction: Vec3, energy: number, onBone: boolean): void => {
+    avatar.root.updateMatrixWorld(true)
+    const hit = mannequin.shot.ray({ origin: [at[0] - direction[0] * MARK_FROM, at[1] - direction[1] * MARK_FROM, at[2] - direction[2] * MARK_FROM], direction, maxDistance: MARK_FROM * 2 })
+    if (!hit) return
+    const wound = bluntWoundOf({ energy, face: BUTT_FACE, onBone })
+    mannequin.holes.addBlow({ anchor: hit.anchor, wound })
+    if (wound.split === null) return
+    spray(SPRAY.in, hit.point, hit.normal, SPLIT_BLOOD.spray, SPRAY.radius)
+    bleedFrom(hit.part, hit.point, BLEED.rate * SPLIT_BLOOD.drips)
+  }
   const onStruck = (struck: MannequinStruck): void => {
     const { hit, direction, wound, bone, organs } = struck
     options.onStruck?.(struck)
@@ -296,6 +319,17 @@ export const createMannequinTarget = (options: {
     },
     shoved(direction, energy) {
       if (!down) avatar.hitBy({ direction, strength: Math.min(1, energy / SHOVE_FULL), place: 'chest' })
+    },
+    struck({ direction, energy, region, onFace, at }) {
+      if (down) return
+      const answer = pure.punchAnswerOf(region)
+      const kind: Region = region === 'neck' ? 'neck' : answer === 'head' ? 'head' : region.startsWith('upperArm') ? 'limb' : 'trunk'
+      if (at) bruised(at, direction, energy, kind === 'head')
+      health = Math.max(0, health - energy * BLUNT[kind])
+      bledBy = direction
+      if (health === 0 && fall(direction, 'knockout')) return
+      const place = region === 'neck' ? 'chin' : answer === 'head' ? (onFace ? 'face' : 'jaw') : answer
+      avatar.hitBy({ direction, strength: Math.min(1, energy / BLUNT_FULL), place })
     },
     update(dt) {
       if (losing > 0 && !down) {

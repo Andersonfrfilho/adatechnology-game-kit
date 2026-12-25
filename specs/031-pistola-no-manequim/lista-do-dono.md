@@ -119,3 +119,5 @@ Carregamento até tudo pronto; sangue e reação no chão; arma vazia só recarr
 - [x] M2 Canhoto com frigideira e machete: o defeito era do "golpe na mira", retirado pelo dono em 22/12; two-hand-seat, melee-hold e one-hand-working passam. Fora da frente: na sala das pistolas as armas brancas ainda flutuam no manequim novo
 - [x] M3 (25/12) Quadro longo ao pôr o escudo ou vestir o par: resolvido na máquina calma. O braço que mira além do próprio comprimento não testa mais as 24 posturas; nenhum quadro acima de 45 ms ao pôr o escudo ou vestir o par (era 77 e 57). A média fica em 59 fps; um quadro solto ainda passa dos 33 ms
 - [x] M4 Travas das Taurus conferidas: PT92/100 (Shooting Illustrated), G2C (manual), 82 (Wikipedia)
+- [x] N1 (dono, 25/12) Coronhada em todas as pistolas e revólveres (tecla G; com escudo ou par, Shift+G): vai à região sob a mira, como os socos; passo à frente se falta braço, recuo depois; animação nas duas câmeras e som
+- [x] N2 (dono, 25/12) Marca da coronhada: hematoma no tronco, pescoço e braço (vermelho, depois roxo); na cabeça a pele racha, escorre sangue e pinga no chão

@@ -412,7 +412,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     apply(pose, posed, motion, share) {
       // the arms reach in the world the feet stand in: the root height the standing pose used
       pose[1] = posed.angles[1]!
-      if (tool.squared) square(pose, posed, 1 - (tool.released?.working ?? 0))
+      if (tool.squared) square(pose, posed, Number(tool.squared) * (1 - (tool.released?.working ?? 0)))
       // a hand that goes to the hip or into the armpit takes its shoulder up with it
       if (tool.shrug) {
         pose[shrugSlot] = pose[shrugSlot]! + SHRUG * tool.shrug
