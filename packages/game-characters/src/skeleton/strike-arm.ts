@@ -143,20 +143,34 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
     }
     return given
   }
-  /** The wrist and the knuckles ahead of the shoulders' plane by `STRIKE_AHEAD`: the arm of `pose` solved again for a wrist pushed forward by what they lack; answers whether it moved. */
-  const lock = (pose: Float64Array, stand: boolean | 'airborne'): boolean => {
-    poseSkeleton(skeleton, pose, posed, stand)
+  /**
+   * How far the wrist or the knuckles of `posed` lack of `STRIKE_AHEAD` ahead of the plane of the shoulders (0 or less: neither does), of the joint that lacks more: `front` the chest's front
+   * (the line from the other shoulder to this one turned a quarter), `flat` and `ahead` that joint's distance from the shoulder in the floor plane and along the front.
+   */
+  const behind = { lack: 0, fx: 0, fz: 1, flat: 0, ahead: 0 }
+  const behindOf = (): typeof behind => {
     const p = posed.position
     const lx = p[shoulder]! - p[otherShoulder]!
     const lz = p[shoulder + 2]! - p[otherShoulder + 2]!
     const length = Math.hypot(lx, lz)
-    if (length < 1e-9) return false
-    // the chest's front: the line from the other shoulder to this one turned a quarter (+x left, +z forward; the right arm's line points the other way)
+    behind.lack = 0
+    if (length < 1e-9) return behind
+    // +x left, +z forward; the right arm's line points the other way
     const sign = side === 'L' ? 1 : -1
-    const fx = (-lz / length) * sign
-    const fz = (lx / length) * sign
-    const ahead = (joint: number): number => (p[joint]! - p[shoulder]!) * fx + (p[joint + 2]! - p[shoulder + 2]!) * fz
-    const lack = STRIKE_AHEAD - Math.min(ahead(wrist), ahead(knuckle))
+    behind.fx = (-lz / length) * sign
+    behind.fz = (lx / length) * sign
+    const ahead = (joint: number): number => (p[joint]! - p[shoulder]!) * behind.fx + (p[joint + 2]! - p[shoulder + 2]!) * behind.fz
+    const joint = ahead(wrist) < ahead(knuckle) ? wrist : knuckle
+    behind.ahead = ahead(joint)
+    behind.flat = Math.hypot(p[joint]! - p[shoulder]!, p[joint + 2]! - p[shoulder + 2]!)
+    behind.lack = STRIKE_AHEAD - behind.ahead
+    return behind
+  }
+  /** The wrist and the knuckles ahead of the shoulders' plane by `STRIKE_AHEAD`: the arm of `pose` solved again for a wrist pushed forward by what they lack; answers whether it moved. */
+  const lock = (pose: Float64Array, stand: boolean | 'airborne'): boolean => {
+    poseSkeleton(skeleton, pose, posed, stand)
+    const p = posed.position
+    const { lack, fx, fz } = behindOf()
     if (lack <= 0) return false
     poseSkeleton(skeleton, pose, free, false)
     const lift = p[1]! - free.position[1]!
@@ -271,14 +285,25 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
       wristTurn[2] = qw * cz + qx * cy - qy * cx + qz * cw
       wristTurn[3] = qw * cw - qx * cx - qy * cy - qz * cz
       // the wrist's turn binds before its place (its ranges): where the hand then ends the knuckles miss by its turn's error, so the wrist is moved by the miss and solved again
-      for (let pass = 0; pass < AIM_PASSES; pass++) {
-        ik.solve(pose, wristAt, wristTurn)
-        poseSkeleton(skeleton, pose, posed, stand)
-        const ex = kx - posed.position[knuckle]!, ey = ky - posed.position[knuckle + 1]!, ez = kz - posed.position[knuckle + 2]!
-        if (Math.hypot(ex, ey, ez) < AIM_TOLERANCE) break
-        wristAt[0] = wristAt[0]! + ex
-        wristAt[1] = wristAt[1]! + ey
-        wristAt[2] = wristAt[2]! + ez
+      const solve = (): void => {
+        for (let pass = 0; pass < AIM_PASSES; pass++) {
+          ik.solve(pose, wristAt, wristTurn)
+          poseSkeleton(skeleton, pose, posed, stand)
+          const ex = kx - posed.position[knuckle]!, ey = ky - posed.position[knuckle + 1]!, ez = kz - posed.position[knuckle + 2]!
+          if (Math.hypot(ex, ey, ez) < AIM_TOLERANCE) break
+          wristAt[0] = wristAt[0]! + ex
+          wristAt[1] = wristAt[1]! + ey
+          wristAt[2] = wristAt[2]! + ez
+        }
+      }
+      solve()
+      // a hand left behind the chest's plane (the clip's hips turned the chest past what the twist joints tell the cone): the trunk comes round to it first, to the arm's own side, by the angle it lacks
+      // and no farther than `STRIKE_TRUNK_MAX` in all; the arm alone pushed forward (`lock`) would take the fist off the aim
+      const { lack, ahead, flat } = behindOf()
+      if (lack > 0 && flat > STRIKE_AHEAD) {
+        const need = (Math.acos(Math.max(-1, ahead / flat)) - Math.acos(STRIKE_AHEAD / flat)) * RAD
+        const left = STRIKE_TRUNK_MAX + across * (turned - (short ? short.turn : 0))
+        if (twistTrunk(pose, -across * Math.max(0, Math.min(need, left))) !== 0) solve()
       }
       // never back behind the plane of the chest
       lock(pose, stand)
