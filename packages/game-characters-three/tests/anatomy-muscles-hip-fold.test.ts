@@ -20,13 +20,13 @@ import { MANNEQUIN_ROW } from './helpers/mannequin-row'
  * `OPEN_MM`: what the fold leaves, measured on 2026-12-16 on the nine bodies of the row (excess over rest, mm, rounded up). The muscle takes the skin's function at its own point; the
  * skin is a mesh of triangles about a centimetre across, and where the function kinks (the edges of the compressed and the stretched sectors, which a flexed hip puts across the iliac
  * crest and the front of the thigh) a point on a triangle is not on the posed triangle. Holding each point to the posed triangle nearest it (barycentric, along the normal) was tried and
- * was worse (the groin's wedge folds the normals). The knee has no fold at all (the thigh's skin is rigid to its hip down to the hinge and the shank's rigid to the knee): the
- * semimembranosus's insertion stands out by what the hinge's two skins leave. Open debt, not tolerance: each ceiling can only go down (the last test lists the ones that did).
+ * was worse (the groin's wedge folds the normals). The semimembranosus stood 2 mm out at the knee until its insertion kept
+ * its place in the asset (tools/anatomy-asset/src/separate.ts, 2026-12-25). Open debt, not tolerance: each ceiling can only go down (the last test lists the ones that did).
  */
 const HIP = [0, 30, 60, 70, 85, 110]
 const KNEE = [0, 60, 95, 120, 130]
 const LEG = /^(semitendinosus|semimembranosus|biceps_femoris_long|biceps_femoris_short|tensor_fasciae_latae|gluteus_(maximus|medius|minimus)|gracilis|sartorius|rectus_femoris|vastus_[a-z]+|adductor_[a-z]+|pectineus|iliacus|psoas_major|piriformis|obturator_[a-z]+|gemellus_[a-z]+|quadratus_femoris)$/
-const OPEN_MM: Readonly<Record<string, number>> = { tensor_fasciae_latae: 9, sartorius: 4.5, iliacus: 4.5, semimembranosus: 2 }
+const OPEN_MM: Readonly<Record<string, number>> = { tensor_fasciae_latae: 9, sartorius: 4.5, iliacus: 4.5 }
 /** The worst each piece was, over every body (the last test compares it with `OPEN_MM`). */
 const WORST = new Map<string, number>()
 const LEDGER = join(process.cwd(), 'tests/fixtures/anatomy-muscle-ledger.json')
