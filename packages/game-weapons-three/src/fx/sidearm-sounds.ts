@@ -1,3 +1,5 @@
+import type { PistolWhip } from '@adatechnology/game-weapons'
+
 import { RELOAD_SAMPLE_HITS } from '../audio/samples'
 import { FITS, PRESS } from './sidearm-accessories'
 import { CYLINDER_SWAP } from './sidearm-cylinder'
@@ -15,7 +17,7 @@ export interface HolsterMoments { readonly over: number; readonly home: number; 
 const racked = ({ back, home }: { readonly back: number; readonly home: number }): readonly Cue[] => [[back, 'charging_handle_pull'], [home, 'slide_release']]
 
 /** The sounds of every action, by their moments. An `inspect` makes none; the rule that turns a safety or a selector sounds it itself. */
-export const cuesOf = (at: SidearmMoments, put: HolsterMoments): Readonly<Record<SidearmAction, readonly Cue[]>> => {
+export const cuesOf = (at: SidearmMoments, put: HolsterMoments, whip: Pick<PistolWhip, 'lands'> | null = null): Readonly<Record<SidearmAction, readonly Cue[]>> => {
   const change: readonly Cue[] = [[at.dropped, 'mag_release'], [at.dropped + 0.05, 'mag_out'], [at.under + 0.06, 'mag_insert'], [at.home, 'mag_seat']]
   return {
     reload: change,
@@ -36,6 +38,7 @@ export const cuesOf = (at: SidearmMoments, put: HolsterMoments): Readonly<Record
     fit: [[FITS.home, 'attach']],
     remove: [[FITS.end - FITS.home, 'attach']],
     press: [[PRESS.clicks, 'light_click']],
+    whip: whip ? [[whip.lands, 'pistol_swing']] : [],
   }
 }
 

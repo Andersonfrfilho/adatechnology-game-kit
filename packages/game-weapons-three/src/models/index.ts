@@ -11,6 +11,7 @@ import { buildBullpup } from './bullpup'
 import { coatOf, finishesOf } from './finishes'
 import type { WeaponFinish } from './finishes'
 import { modelKit } from './kit'
+import { copiedModel } from './model-copy'
 import type { ModelKit } from './kit'
 import { buildLauncher } from './launcher'
 import { buildStandaloneLauncher } from './launcher-standalone'
@@ -128,6 +129,13 @@ export function buildWeaponModelById(THREE: typeof THREE_NS, id: string, options
   const entry = MODEL_ENTRIES[ARCHETYPE_MODELS[id] ?? id]
   if (!entry) return undefined
   const kit = modelKit(THREE)
+  // a handgun's nodes, parts and materials are all plain to copy; `apart` is a check's, made afresh
+  if (handgunOf(id) && !options.apart) return copiedModel(kit, JSON.stringify([id, options.finish, options.sights, options.worn]), () => buildEntry(kit, id, entry, options))
+  return buildEntry(kit, id, entry, options)
+}
+
+const buildEntry = (kit: ModelKit, id: string, entry: ModelEntry, options: BuildWeaponModelOptions): WeaponModel => {
+  const { THREE } = kit
   // the kit is shared: what one gun is given is not left on the next
   kit.ironSights = options.sights
   const modelOptions: ModelOptions = { L: entry.length, B: entry.barrel, cal: entry.caliber, ...entry.options }

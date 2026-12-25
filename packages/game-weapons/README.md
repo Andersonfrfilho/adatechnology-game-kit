@@ -291,7 +291,7 @@ handguns, knives, tools and throwables; `back`: a sling for the long guns), `wea
 
 ### Handguns: the contract
 
-`HANDGUNS` has one entry per pistol and revolver (`HandgunContract`): hammer, trigger, safety, decocker, selector, size, `frame` (steel, alloy or polymer: what the sounds and the finish read) and `source`, where the data was read. Drawing, hands, sounds and room read only it. A new handgun is a new entry, and `tests/handgun-contract-complete.test.ts` fails without one; the full rule is `specs/regras/20-contrato-de-pistola.md`. `handlingOf(def)` turns the gun's recoil and mass into how much the hands jump and how much slower it is drawn. `safesOnlyCocked` is a safety that goes on only over a cocked hammer (1911, CZ 75) and `locksSlide` one that holds the slide shut.
+`HANDGUNS` has one entry per pistol and revolver (`HandgunContract`): hammer, trigger, safety, decocker, selector, size, `frame` (steel, alloy or polymer: what the sounds and the finish read) and `source`, where the data was read. Drawing, hands, sounds and room read only it. A new handgun is a new entry, and `tests/handgun-contract-complete.test.ts` fails without one; the full rule is `specs/regras/20-contrato-de-pistola.md`. `handlingOf(def)` turns the gun's recoil and mass into how much the hands jump and how much slower it is drawn. `whipOf(def)` gives its blow with the butt (`PistolWhip`: when it lands, speed, energy; null for what is no handgun) and `WHIP_REGIONS` the regions of the body it takes. `safesOnlyCocked` is a safety that goes on only over a cocked hammer (1911, CZ 75) and `locksSlide` one that holds the slide shut.
 
 ### Shields and being disarmed
 

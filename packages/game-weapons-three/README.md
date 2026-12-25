@@ -17,6 +17,8 @@ The muzzle flash, the smoke, the backblast of a launched rocket and the flame je
 
 **In a mannequin's hands.** `createBodyGuns()` makes a handgun for a body that is not the room's own (`create({ THREE, weapon, side, hands, holster, pouch, supportGrip, ... })`): the gun (`createFirearmInHand`), its holster and magazine pouch (`buildPistolHolster`, `buildMagazinePouch`) and every action of `sidearm-actions` (reload, rack, press check, inspect, clear a jam, levers, hammer, holster and draw, accessories). The hands are laid on the drawn gun, never on a fixed point. `createBodyShields()` does the same for the shield. The benches that hold them are the `tests/handgun-*.test.ts` and `tests/shield-*.test.ts`, over the whole of `HANDGUNS`. `tool.refuses(action)` says why its safety does not let an action be done (`hammer_down`, `on_safe`), and `act` then answers false.
 
+**The blow with the butt.** `tool.act('whip')` on any gun of `HANDGUNS` (`whipOf(def)` of `game-weapons` has its times, speed and energy: a heavier gun is slower): the hand goes up beside the head, comes down with the bottom of the grip first, is drawn back off what it met and takes the gun home. `tool.whipAt` is the point it lands on, read every frame (null: ahead, at nobody); `tool.landed` is true in the frame it lands; `tool.trunk` is what the body bends and turns with it. The butt is found on the drawn gun, so it lands within 2 cm of the point whatever the model. Sounds: `pistol_swing` and `pistol_whip`.
+
 ## Geometry
 
 The models' geometry comes from [`game-shapes`](../game-shapes): the model kit's `THREE` is `shapeGeometries(host)` (box, cylinder, cone, sphere,

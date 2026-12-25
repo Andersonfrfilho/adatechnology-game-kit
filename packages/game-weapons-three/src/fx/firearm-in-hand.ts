@@ -2,8 +2,8 @@ import { LAIN_LEVELLED, lainWork } from './lain-work'
 import type * as THREE_NS from 'three'
 import type { HandTargets, HoldFrame, ToolHand } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
-import type { AttachmentDef, FittedAttachment, MountKind } from '@adatechnology/game-weapons'
-import { ONE_HAND_KICK, WEAPONS, handgunOf, handlingOf } from '@adatechnology/game-weapons'
+import type { AttachmentDef, FittedAttachment, MountKind, PistolWhip } from '@adatechnology/game-weapons'
+import { ONE_HAND_KICK, WEAPONS, handgunOf, handlingOf, whipOf } from '@adatechnology/game-weapons'
 
 import { buildWeaponModelById } from '../models'
 import type { WeaponFinish, WeaponModel } from '../models'
@@ -29,6 +29,7 @@ import type { LeverName } from './sidearm-levers'
 import { boundsIn } from './carry-gear'
 import type { Fitted } from './carry-gear'
 import type { LooseWorld } from './falling'
+import { WHIP_AT_NOBODY, whipLanding } from './sidearm-whip'
 import { MAGAZINE_IN_HAND, ROUND_PLACES, createSidearmActions } from './sidearm-actions'
 import type { Thrown } from './sidearm-slide'
 import type { OnSidearmSound } from './sidearm-sound'
@@ -103,11 +104,11 @@ export interface FirearmInHand {
   /** The support hand's fingers on their way between two holds; undefined while it simply holds the gun. */
   readonly fingers: SidearmActions['fingers'] | undefined
   /** How far each hand has let go of the gun and belongs to the body again, 0..1. */
-  readonly released: { readonly working: number; readonly support: number }
+  readonly released: { readonly working: number; readonly support: number; readonly folded?: boolean }
   /** The working shoulder's rise toward the holster, 0..1. */
   readonly shrug: number
-  /** The trunk that aims it stays square to the way the body faces. */
-  readonly squared: true
+  /** How far the trunk that aims it is kept square to the way the body faces, 0..1: a blow with the butt turns it. */
+  readonly squared: number
   /** Held by its working hand alone, the other one busy elsewhere (a gun in each hand). */
   alone: boolean
   /** How much farther out from its shoulder it is held alone, metres (past the edge of a shield). */
@@ -153,6 +154,14 @@ export interface FirearmInHand {
   readonly guarded: number
   /** Why its own safety does not let it be done: it goes on only over a cocked hammer, or it is on and holds the slide and the hammer. */
   refuses(action: SidearmAction): 'hammer_down' | 'on_safe' | null
+  /** Its blow with the butt (`whipOf`); null: no handgun. */
+  readonly whip: PistolWhip | null
+  /** Where the butt lands in the `whip` going on, the body's space, read every frame until it does; null: at nobody, ahead. */
+  whipAt: THREE_NS.Vector3 | null
+  /** The `update` the butt landed in. */
+  readonly landed: boolean
+  /** The trunk's part in it, radians: bent forward, and turned with the working shoulder ahead. */
+  readonly trunk: { readonly lean: number; readonly turn: number }
   /** Starts a magazine change, a holstering or a draw; false when it cannot be done now (busy, no magazine left, nothing to draw). */
   act(action: SidearmAction, thrown?: Thrown, seconds?: number): boolean
   /** Where the last `place` put the model, in the shoulders' frames' space: the gun stands there (on the body), and both hands reach for its grips. */
@@ -253,6 +262,7 @@ const GUN_OVER = 0.04
 const NEEDS_BOTH: ReadonlySet<SidearmAction> = new Set(['fit', 'remove', 'press', 'reload', 'reload_empty', 'rack', 'clear', 'check'])
 /** The hands a gun was taken out of open and go back to the body in this long, seconds. */
 const OPENS_IN = 0.4
+const STILL_TRUNK = { lean: 0, turn: 0 } as const
 const NOT_RELEASED = { working: 0, support: 0 } as const
 const eased = (share: number): number => {
   const k = Math.min(1, Math.max(0, share))
@@ -661,6 +671,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   let kick = 0
   const def = handgun ? WEAPONS.find(({ id }) => id === options.weapon) : undefined
   const handling = def ? handlingOf(def) : AS_MEASURED
+  const whip = def ? whipOf(def) : null
   // the trigger: how far it is pulled (0..1) and the seconds it is still held back
   let pull = 0
   let held = 0
@@ -716,7 +727,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const cartridge = cartridgeDrawnOf(options.weapon)
   const loose = options.loose ? { loose: { world: options.loose, space: () => model.parent } } : {}
   const cylinder = support && options.carry?.pouch && cartridge ? createCylinderChange({ THREE, model: built, side, cartridge, ...(options.sound ? { sound: options.sound } : {}), ...loose }) : null
-  const actions = handgun && options.carry ? createSidearmActions({ THREE, model: built, side, carry: options.carry, tilt: WORK, slower: handling.slower, ...(cartridge ? { cartridge } : {}), ...(options.reloadSeconds ? { seconds: options.reloadSeconds } : {}), ...(options.sound ? { sound: options.sound } : {}), ...loose, hammer: hammerHolds, levers: leverPoints, accessories: pieceHolds, cylinder }) : null
+  const actions = handgun && options.carry ? createSidearmActions({ THREE, model: built, side, carry: options.carry, tilt: WORK, slower: handling.slower, whip, ...(cartridge ? { cartridge } : {}), ...(options.reloadSeconds ? { seconds: options.reloadSeconds } : {}), ...(options.sound ? { sound: options.sound } : {}), ...loose, hammer: hammerHolds, levers: leverPoints, accessories: pieceHolds, cylinder }) : null
   const sockets: Record<string, HandAnchor> = {}
   const socketFrames: Record<string, { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }> = {}
   for (const name of [options.carry?.holster?.socket, options.carry?.pouch?.socket, options.carry?.kit?.socket]) if (name) {
@@ -845,6 +856,32 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     flankHand.quaternion.fromArray(roundHand.quaternion)
     return flankHand
   }
+  /** The bottom of the grip from where the hand has it, metres under it and behind it: what a blow with the butt lands. Read at the first one. */
+  let whipHead: { readonly under: number; readonly behind: number } | null = null
+  let whipAt: THREE_NS.Vector3 | null = null
+  const whipPoint = new THREE.Vector3(), whipBack = new THREE.Quaternion(), whipFrom = { across: 0, up: 0, ahead: 0 }, whipButt = { under: 0, behind: 0 }
+  /** Where the grip is for the butt to land on `whipAt`, or ahead with nobody there. */
+  const landWhip = (body: HoldFrame): void => {
+    if (!whipHead) {
+      const lowest = butt ?? buttOf(THREE, built.root)
+      whipHead = { under: working.offset.y - lowest.y, behind: working.offset.x - lowest.x }
+    }
+    const scale = (body.reach ?? BODY_HOLD.reach) / BODY_HOLD.reach
+    if (whipAt) {
+      whipPoint.copy(whipAt).sub(gripNow.fromArray(body.position)).applyQuaternion(whipBack.fromArray(body.quaternion).invert()).divideScalar(scale)
+      whipFrom.across = side === 'L' ? whipPoint.x : -whipPoint.x
+      whipFrom.up = whipPoint.y
+      whipFrom.ahead = -whipPoint.z
+    } else {
+      whipFrom.across = WHIP_AT_NOBODY.across
+      whipFrom.up = WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch)
+      whipFrom.ahead = WHIP_AT_NOBODY.ahead
+    }
+    whipButt.under = whipHead.under / scale
+    whipButt.behind = whipHead.behind / scale
+    whipLanding(whipFrom, whipButt, actions!.landing, actions!.raised)
+    actions!.isMet = whipAt !== null
+  }
   /** The gun turned muzzle up about its grip, by the share of the way there. */
   const turnUp = (share: number, pitch: number, lean: number, yaw = 0): void => {
     if (share <= 0) return
@@ -900,7 +937,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     sockets,
     ...(holds ? { holds } : {}),
     get fingers() {
-      return actions?.active && actions.active !== 'holster' && actions.active !== 'draw' && actions.active !== 'inspect' ? actions.fingers : undefined
+      return actions?.active && actions.active !== 'holster' && actions.active !== 'draw' && actions.active !== 'inspect' && actions.active !== 'whip' ? actions.fingers : undefined
     },
     get released() {
       if (single <= 0 && gone === null) return actions?.released ?? NOT_RELEASED
@@ -1036,18 +1073,34 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       return eased(Math.max(raised, lowered))
     },
     refuses,
+    get whipAt() {
+      return whipAt
+    },
+    set whipAt(point) {
+      whipAt = point
+    },
+    get landed() {
+      return actions?.landed ?? false
+    },
+    get trunk() {
+      return actions?.trunk ?? STILL_TRUNK
+    },
+    whip,
     act(action, thrown, seconds) {
       // one with a lever for it is lowered by the lever, not by the thumb and the trigger
       if (gone !== null) return false
       if (refuses(action)) return false
       const does = action === 'decock' && contract?.decocker ? 'lower' : action
       if (alone && NEEDS_BOTH.has(does)) return false
+      if (does === 'whip' && strain) return false
       if (isLever(does) && !levers.can(does)) return false
       if ((does === 'cock' && mechanism?.cocked) || ((does === 'decock' || does === 'lower') && !mechanism?.cocked)) return false
       return actions?.start(does, thrown, seconds) ?? false
     },
     blade,
-    squared: true,
+    get squared() {
+      return actions?.active === 'whip' ? 1 - actions.workspace : 1
+    },
     muzzle: { x: box.max.x, y: (box.min.y + box.max.y) / 2, z: 0 },
     motionOf: () => undefined,
     setView(next) {
@@ -1086,7 +1139,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       mechanism?.update(dt, { fired: motion.fired, last: motion.last ?? false, handled: actions?.onSlide ?? false, thumbed: letDown > 0 ? 1 - letDown : actions?.thumbed })
       if (handgun) single = Math.max(0, Math.min(1, single + ((alone ? 1 : -1) * dt) / (actions?.active ? ALONE_AT_WORK_SECONDS : ALONE_SECONDS)))
       if (handgun) {
-        const guard = !motion.reloading && held <= 0 && !actions?.active ? (motion.guard ?? null) : null
+        const guard = !motion.reloading && held <= 0 && (!actions?.active || actions.active === 'whip') ? (motion.guard ?? null) : null
         raised = Math.max(0, Math.min(1, raised + ((guard === 'high' ? 1 : -1) * dt) / HANDGUN_UP.seconds))
         lowered = Math.max(0, Math.min(1, lowered + ((guard === 'low' ? 1 : -1) * dt) / HANDGUN_UP.seconds))
       }
@@ -1110,10 +1163,13 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       }
       // the bladed stance: the gun is placed from the working shoulder turned toward the support side, so the support arm reaches the forend; the body stands turned the other way (`blade`)
       bladed.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]).premultiply(bladeTurn)
-      const up = eased(raised), down = eased(lowered)
-      const guarded = (1 - up) * (1 - down)
       // held alone it is worked near where it is, the other hand's gun beside it: only drawn in a little, which the wrist needs to go round the grip
-      const work = (actions?.workspace ?? 0) * (1 - eased(single) * (1 - WORKED_ALONE))
+      const isWhip = actions?.active === 'whip'
+      const work = (actions?.workspace ?? 0) * (isWhip ? 1 : 1 - eased(single) * (1 - WORKED_ALONE))
+      // a blow with the butt comes back into the guard, one taking over from the other
+      const rest = isWhip ? 1 - work : 1
+      const up = eased(raised) * rest, down = eased(lowered) * rest
+      const guarded = (1 - up) * (1 - down)
       const high = actions?.active === 'check' || actions?.active === 'fit' || actions?.active === 'remove' || actions?.active === 'reload' || actions?.active === 'reload_empty' || (actions?.aside ?? 0) > 0
       if (pitch) bladed.multiply(pitchTurn.setFromAxisAngle(xAxis, pitch * (1 - work) * guarded))
       frame.position = body.position
@@ -1122,6 +1178,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       // the arm's own length: without it every body holds the gun as far out as the longest arm
       if (body.reach !== undefined) frame.reach = body.reach
       if (handgun) toEye(body)
+      if (isWhip) landWhip(body)
       // the arms draw the gun in as it turns up: one ahead of the other, a wrist runs out of its range or the support hand loses the gun
       if (handgun) {
         const one = eased(single)
