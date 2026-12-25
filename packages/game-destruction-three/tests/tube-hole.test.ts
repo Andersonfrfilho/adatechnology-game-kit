@@ -112,7 +112,14 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
     const solids = mesh.userData.solids as Array<{ center: number[]; half: number[] }>
     const at = chip.center[1] - Y
     expect(solids.length).toBeGreaterThan(0)
-    expect(solids.some((s) => Math.abs(at - s.center[1]!) < s.half[1]! && Math.abs(chip.center[2] - s.center[2]!) < s.half[2]!)).toBe(false)
+    const holds = (x: number): boolean => solids.some((s) => Math.abs(at - s.center[1]!) < s.half[1]! && Math.abs(x - s.center[0]!) < s.half[0]! && Math.abs(chip.center[2] - s.center[2]!) < s.half[2]!)
+    expect(holds(chip.center[0])).toBe(false)
+    // and the strip of that side the gap leaves beside it, still drawn, still holds: a pole lying on it does not sink its teeth of wall into the ground
+    const side = Math.max(...solids.map((s) => s.center[0]! + s.half[0]!)), other = Math.min(...solids.map((s) => s.center[0]! - s.half[0]!))
+    const gap = chip.size[0]! / 2
+    const strips = [[other, chip.center[0] - gap], [chip.center[0] + gap, side]].filter(([x0, x1]) => x1! - x0! > 0.02)
+    expect(strips.length).toBeGreaterThan(0)
+    for (const [x0, x1] of strips) expect(holds((x0! + x1!) / 2)).toBe(true)
   })
 
   it('leaves each round its own crater where it went in and a wider scab where it came out, in the faces they are on: on the damage mask, the tube not built (a gun round takes only its crater)', () => {

@@ -36,24 +36,67 @@ const seedOf = (...xs: readonly number[]): number => {
 /** How far, as a share of the wall, a block may lie off the wall and still be of it: a block of the world's grid sits a little off the round of the wall. */
 const WALL_REACH = 1
 
-/** The solids of the mesh with a gap's height taken out of the one it went through: that box splits into what stands under the gap and what over it. */
-const solidsAround = (THREE: typeof THREE_NS, solids: readonly BuiltSolid[], center: THREE_NS.Vector3, bottom: number, top: number): BuiltSolid[] => {
+/** The least width (m) of a side's box a gap takes a strip off, and of the strip of wall it leaves standing that is still held as a box: under it the torn edge is all there is. */
+const LEAST_STRIP = 0.015
+
+/** The solids that were cut side by side by gaps one over the other put together again: the strips of wall left beside them are one box up the wall, not one a gap. */
+const stacked = (solids: readonly BuiltSolid[]): BuiltSolid[] => {
+  const out: BuiltSolid[] = []
+  const near = (a: readonly number[], b: readonly number[], keys: readonly number[]): boolean => keys.every((k) => Math.abs(a[k]! - b[k]!) < 1e-3)
+  for (const solid of solids) {
+    const k = out.findIndex((o) => o.kind === solid.kind && near(o.center, solid.center, [0, 2]) && near(o.half, solid.half, [0, 2]) && near(o.rotation, solid.rotation, [0, 1, 2, 3]) && Math.abs(Math.abs(o.center[1] - solid.center[1]) - o.half[1] - solid.half[1]) < 1e-3)
+    if (k < 0) {
+      out.push(solid)
+      continue
+    }
+    const o = out[k]!
+    const low = Math.min(o.center[1] - o.half[1], solid.center[1] - solid.half[1]), high = Math.max(o.center[1] + o.half[1], solid.center[1] + solid.half[1])
+    out[k] = { ...o, center: [o.center[0], (low + high) / 2, o.center[2]], half: [o.half[0], (high - low) / 2, o.half[2]] }
+  }
+  return out
+}
+
+/**
+ * The solids of the mesh with a gap taken out of the wall they hold: `angle` round the tube and `width` along it, from `bottom` to `top`, on the middle of the wall (`mid`
+ * from the axis). A side's box it goes through splits into what stands under the gap, over it, and beside it: the wall still drawn there is still collided with
+ * (taking the whole width of the side left teeth of wall 11 cm long that sank into the ground where the pole lay).
+ */
+const solidsAround = (THREE: typeof THREE_NS, solids: readonly BuiltSolid[], gap: { readonly angle: number; readonly width: number; readonly mid: number; readonly bottom: number; readonly top: number }): BuiltSolid[] => {
+  const { angle, width, mid, bottom, top } = gap
   const local = new THREE.Vector3()
   const turn = new THREE.Quaternion()
-  return solids.flatMap((solid) => {
+  const back = new THREE.Quaternion()
+  const half = width / 2 / mid
+  let cut = false
+  const out = solids.flatMap((solid) => {
     const [cx, cy, cz] = solid.center
     const [hx, hy, hz] = solid.half
-    turn.set(solid.rotation[0], solid.rotation[1], solid.rotation[2], solid.rotation[3]).invert()
-    local.set(center.x - cx, center.y - cy, center.z - cz).applyQuaternion(turn)
-    if (Math.abs(local.x) > hx || Math.abs(local.z) > hz || bottom >= cy + hy || top <= cy - hy) return [solid]
+    if (bottom >= cy + hy || top <= cy - hy) return [solid]
+    turn.set(solid.rotation[0], solid.rotation[1], solid.rotation[2], solid.rotation[3])
+    back.copy(turn).invert()
+    // a point of the middle of the wall in the box's frame, `d` round from the middle of the gap
+    const at = (d: number): THREE_NS.Vector3 => local.set(mid * Math.sin(angle + d) - cx, 0, mid * Math.cos(angle + d) - cz).applyQuaternion(back)
+    // the point of the gap nearest the middle of the box's side: in the box, or the gap is of another wall
+    const aside = Math.atan2(cx, cz) - angle
+    if (Math.abs(at(Math.max(-half, Math.min(half, Math.atan2(Math.sin(aside), Math.cos(aside))))).z) > hz) return [solid]
+    const one = at(-half).x, other = at(half).x
+    const from = Math.max(-hx, Math.min(one, other)), to = Math.min(hx, Math.max(one, other))
+    if (to - from < Math.min(LEAST_STRIP, 2 * hx)) return [solid]
+    cut = true
     const pieces: BuiltSolid[] = []
-    const piece = (from: number, to: number): void => {
-      if (to - from > 1e-3) pieces.push({ ...solid, center: [cx, (from + to) / 2, cz], half: [hx, (to - from) / 2, hz] })
+    const piece = (x0: number, x1: number, y0: number, y1: number): void => {
+      if (y1 - y0 <= 1e-3) return
+      local.set((x0 + x1) / 2, 0, 0).applyQuaternion(turn)
+      pieces.push({ ...solid, center: [cx + local.x, (y0 + y1) / 2, cz + local.z], half: [(x1 - x0) / 2, (y1 - y0) / 2, hz] })
     }
-    piece(cy - hy, bottom)
-    piece(top, cy + hy)
+    const low = Math.max(cy - hy, bottom), high = Math.min(cy + hy, top)
+    piece(-hx, hx, cy - hy, low)
+    piece(-hx, hx, high, cy + hy)
+    if (from + hx >= LEAST_STRIP) piece(-hx, from, low, high)
+    if (hx - to >= LEAST_STRIP) piece(to, hx, low, high)
     return pieces
   })
+  return cut ? stacked(out) : out
 }
 
 /** The tube a mesh draws, when it is a tube the renderer may build again (`holeTubeMesh`, `craterTubeMesh`): with the gaps asked of it and not built yet, if any. */
@@ -160,9 +203,7 @@ export const holeTubeMesh = (
       if (along.x * at.x + along.z * at.z > 0) craters.push({ angle, y: at.y, radius: BLOWN_SCAB * Math.max(width, sy), depth: wall * BLOWN_DEPTH, face: 1, seed: seedOf(at.x, at.y, at.z), exit: true })
     }
     if (solids) {
-      // the middle of the block, in the middle of the wall: inside the box of its side
-      const mid = outer - wall / 2
-      solids = solidsAround(THREE, solids, new THREE.Vector3(mid * Math.sin(angle), at.y + offset, mid * Math.cos(angle)), hole.y0 + offset, hole.y1 + offset)
+      solids = solidsAround(THREE, solids, { angle, width, mid: outer - wall / 2, bottom: hole.y0 + offset, top: hole.y1 + offset })
     }
   }
   if (added === 0) return false
