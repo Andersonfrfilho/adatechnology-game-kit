@@ -66,9 +66,20 @@ export type SkinnedLayer = {
 }
 
 const QUANT = 65535
+/** Under the hip joint, how deep under the skin (metres) a muscle still takes the whole of the lower trunk's fold, and from where on it takes none (see `foldLeft`). */
+const FOLD_WHOLE = 0.01
+const FOLD_NONE = 0.03
+/** The cosine of the hip's bend (35 degrees) up to which every muscle takes the whole fold. */
+const FOLD_STEP_FROM = 0.82
+/** 0 to 1 with no slope at either end. */
+const ease = (t: number): number => {
+  const c = Math.min(1, Math.max(0, t))
+  return c * c * (3 - 2 * c)
+}
 /**
  * How superficial each sheet muscle lies against the ones it lies on, 1 the deepest layer: the layers of the back (Moore, Clinically Oriented Anatomy: the trapezius and the latissimus
- * superficial, the rhomboids, the levator scapulae and the splenius under them, the serratus anterior on the ribs), of the thigh's adductors (longus, brevis, magnus from front to
+ * superficial, the rhomboids, the levator scapulae and the splenius under them, the serratus anterior on the ribs and
+ * the erector spinae by the spine under them all), of the thigh's adductors (longus, brevis, magnus from front to
  * back), of the hamstrings (the semitendinosus over the semimembranosus) and of the masseter. A muscle not here, or two of one layer, part by which lies behind (separate.ts).
  */
 const LAYER_DEPTH: Readonly<Record<string, number>> = {
@@ -76,6 +87,7 @@ const LAYER_DEPTH: Readonly<Record<string, number>> = {
   deltoid_clavicular: 4, deltoid_acromial: 4, deltoid_spinal: 4, sternocleidomastoid: 4, external_oblique: 4, semitendinosus: 4, adductor_longus: 4, masseter_superficial: 4,
   rhomboid_major: 3, rhomboid_minor: 3, levator_scapulae: 3, splenius_capitis: 3, semimembranosus: 3, adductor_brevis: 3, masseter_deep: 3,
   serratus_anterior: 2, adductor_magnus: 2,
+  iliocostalis_lumborum: 2, iliocostalis_thoracis: 2, longissimus_thoracis: 2,
 }
 const rightOf = (joint: string): string => (joint.endsWith('L') ? `${joint.slice(0, -1)}R` : joint)
 /**
@@ -213,6 +225,8 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
   // where the body's skin is shallower than the anatomy measured, the layer then settles under it (settle.ts); the lower trunk's fold, which places its own vertices by the skin's, takes
   // the points where the registration put them and the settling rides on top of it (`settled`, below)
   const unsettled = Float32Array.from(parted)
+  /** How deep under the nearest skin each vertex lies (metres, no more than settle.ts looks for). */
+  const depth = new Float32Array(owner.length)
   if (restSkin) {
     // the skin a vertex settles under is the skin of the joints it moves with, their parents and their children: not a hand's that hangs by the thigh at rest
     const above = (x: number, y: number): boolean => {
@@ -236,7 +250,7 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
         relations.set(key, row)
       }
       return row[piece]!
-    }, (u, v) => jointA[u] === jointA[v] || jointA[u] === jointB[v] || jointB[u] === jointA[v] || jointB[u] === jointB[v])
+    }, (u, v) => jointA[u] === jointA[v] || jointA[u] === jointB[v] || jointB[u] === jointA[v] || jointB[u] === jointB[v], depth, (deep, over) => depths[owner[deep]!]! < depths[owner[over]!]!)
     // the settling squeezes the layers a little nearer: parted again
     part()
   }
@@ -276,13 +290,24 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
     trunkShare[v] = (trunkJoints.has(a[v]!) && w[v]! < 1 ? 1 : 0) | (trunkJoints.has(b[v]!) && w[v]! > 0 ? 2 : 0)
     wanted[v] = trunkShare[v] ? 1 : 0
   }
+  const hipL = jointIndex('hipL')
+  const hipR = jointIndex('hipR')
   const folded = lowerFold?.attach(unsettled, wanted)
+  // the fold has a step at the crotch ring (the skin under it is the thigh's, turning whole with the hip; over it the trunk's, held): the skin's own rings span it, but a muscle in the deep
+  // of the thigh crosses that height whole, and the adductor longus tore there with the hip at 100 degrees. So under the hip joint the fold is the skin's and what lies just under it, and
+  // the deep goes with its joints, the more the further the hip bends (the step is the angle's: up to FOLD_STEP_FROM, a walk's, it is small and the sheets stay in the order they lie in)
+  const hipHeight = reference[hipL * 3 + 1]!
+  const crotchHeight = skeleton.measures.crotchHeight
+  /** How much of the fold each vertex leaves to its joints with its hip bent all the way. */
+  const foldLeft = Float32Array.from(depth, (d, v) => ease((d - FOLD_WHOLE) / (FOLD_NONE - FOLD_WHOLE)) * ease((hipHeight - unsettled[v * 3 + 1]!) / (hipHeight - crotchHeight)))
   const slotOf = folded?.slot ?? new Int32Array(w.length).fill(-1)
   const foldOut = folded?.out ?? new Float32Array(0)
   const pelvis = jointIndex('pelvis')
-  const used = Int32Array.from(new Set([...a, ...b, ...(folded ? [pelvis] : [])]))
+  const used = Int32Array.from(new Set([...a, ...b, ...(folded ? [pelvis, hipL, hipR] : [])]))
   /** Per joint, this frame: its rotation (3 x 3 row-major), then its translation. */
   const frame = new Float64Array(skeleton.count * 12)
+  /** Per side (left, right), this frame: 0 with the hip bent up to FOLD_STEP_FROM, 1 from a right angle on. */
+  const bent = new Float64Array(2)
   const out = position.array as Float32Array
   const pelvisX = reference[pelvis * 3]!
   const pelvisY = reference[pelvis * 3 + 1]!
@@ -328,6 +353,16 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
         frame[o + 11] = at[j * 3 + 2]! - (frame[o + 6]! * cx + frame[o + 7]! * cy + frame[o + 8]! * cz)
       }
       const count = w.length
+      const fp = pelvis * 12
+      for (let k = 0; k < 2; k++) {
+        // the cosine between the pelvis's and the thigh's long axes (the middle columns of their rotations), eased in numbers: no call, no boxed number
+        const h = (k === 0 ? hipL : hipR) * 12
+        const cosine = frame[fp + 1]! * frame[h + 1]! + frame[fp + 4]! * frame[h + 4]! + frame[fp + 7]! * frame[h + 7]!
+        const t = Math.min(1, Math.max(0, 1 - cosine / FOLD_STEP_FROM))
+        bent[k] = t * t * (3 - 2 * t)
+      }
+      const bentL = bent[0]!
+      const bentR = bent[1]!
       for (let v = 0; v < count; v++) {
         const i = v * 3
         const ox = restPositions[i]!
@@ -355,11 +390,14 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
         out[i + 2] = m6 * ox + m7 * oy + m8 * oz + frame[fa + 11]! * r + frame[fb + 11]! * s
         const g = slotOf[v]!
         if (g >= 0) {
+          // where the joints alone take it: what the fold does not share
+          const jx = out[i]!
+          const jy = out[i + 1]!
+          const jz = out[i + 2]!
           // the fold's place, in the pelvis node's frame, taken to the root's by the pelvis joint, stands for each trunk joint of the vertex
           const fx = foldOut[g * 3]! + pelvisX
           const fy = foldOut[g * 3 + 1]! + pelvisY
           const fz = foldOut[g * 3 + 2]! + pelvisZ
-          const fp = pelvis * 12
           const px = frame[fp]! * fx + frame[fp + 1]! * fy + frame[fp + 2]! * fz + frame[fp + 9]!
           const py = frame[fp + 3]! * fx + frame[fp + 4]! * fy + frame[fp + 5]! * fz + frame[fp + 10]!
           const pz = frame[fp + 6]! * fx + frame[fp + 7]! * fy + frame[fp + 8]! * fz + frame[fp + 11]!
@@ -383,6 +421,10 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
             out[i + 1] += s * (frame[fb + 3]! * sx + frame[fb + 4]! * sy + frame[fb + 5]! * sz)
             out[i + 2] += s * (frame[fb + 6]! * sx + frame[fb + 7]! * sy + frame[fb + 8]! * sz)
           }
+          const share = 1 - foldLeft[v]! * (unsettled[i]! > 0 ? bentL : bentR)
+          out[i] = jx + (out[i]! - jx) * share
+          out[i + 1] = jy + (out[i + 1]! - jy) * share
+          out[i + 2] = jz + (out[i + 2]! - jz) * share
         }
         const tx = m0 * nx + m1 * ny + m2 * nz
         const ty = m3 * nx + m4 * ny + m5 * nz
