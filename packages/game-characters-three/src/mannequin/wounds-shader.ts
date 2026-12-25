@@ -1,10 +1,11 @@
+import type { BluntWound } from '@adatechnology/game-characters'
 import type { WarmUpProbesSource } from '@adatechnology/game-contracts'
 
 import type { THREE_NS, Three } from '../three'
 import type { MannequinShotHit, RestPiece, SkinAnchor } from './shot-ray'
 
 /**
- * Bullet holes drawn by the shader on the mannequin's skin: no geometry is cut. A hole lives in the body's rest frame (`SkinAnchor.restPosition`), every skin vertex carries its
+ * Wounds drawn by the shader on the mannequin's skin, bullet holes and the marks of blunt blows (a bruise, the skin split over bone): no geometry is cut. A hole lives in the body's rest frame (`SkinAnchor.restPosition`), every skin vertex carries its
  * as-built position and normal in that frame, so the hole sticks to the skin in any pose and is continuous over the seams between pieces. Nothing is added to the body (no attribute,
  * no patched material) until the first hole; the programs of the patched materials are linked before it, by the host's warm-up (`warmUpProbes`). The materials of a mannequin are its own (`createKit` per body), so a hole never shows on another body.
  */
@@ -22,6 +23,8 @@ export type MannequinBulletHoles = {
   add(hole: BulletHole): boolean
   /** The entry and, when the round went through, the exit of one `MannequinShot.ray` hit. */
   addShot(shot: { readonly hit: MannequinShotHit; readonly calibre: number; /** The radii of the two holes, metres (`bulletWoundOf`); `exit` null: the bullet stayed in the body. Left out, both from the calibre alone. */ readonly wound?: { readonly entry: number; readonly exit: number | null } }): void
+  /** The marks of one blunt blow (`bluntWoundOf`) at an anchor of the skin: a bruise, red at once and purple in `BRUISES_IN` seconds, and the split over bone, which bleeds as a hole does. They share the places of the holes. */
+  addBlow(blow: { readonly anchor: SkinAnchor; readonly wound: BluntWound }): void
   readonly count: number
   clear(): void
 }
@@ -36,6 +39,12 @@ const RUN = { entry: 0.13, exit: 0.24, seconds: 7 } as const
 /** The calibre `RUN` was drawn for, metres, and the most a larger hole's run is of it. */
 const BLEEDS_AS = 0.009
 const MOST_BLOOD = 2
+/** A split bleeds down as far as this many times a 9 mm's entry: the scalp and the brow bleed much for their size. */
+const SPLIT_BLEEDS = 1.7
+/** Seconds a bruise takes from red to purple: hours in a body, CHOSEN short so it is seen. */
+const BRUISES_IN = 25
+/** `uWoundAxis.w`: what each wound is. */
+const KIND = { entry: 0, exit: 1, bruise: 2, split: 3 } as const
 
 const VERTEX_DECLARATIONS = `
 attribute vec3 woundRest;
@@ -83,6 +92,9 @@ float woundWet = 0.0;
   float facing = sqrt(max(1.0 - dot(eyeAlong, eyeAlong), 0.12));
   float stain = 0.0;
   float rim = 0.0;
+  float bruise = 0.0;
+  float bruiseOld = 0.0;
+  float raw = 0.0;
   float collar = 0.0;
   float inside = 0.0;
   float bottom = 0.0;
@@ -93,9 +105,14 @@ float woundWet = 0.0;
     vec3 d = vWoundRest - uWoundAt[i].xyz;
     float radius = uWoundAt[i].w;
     float run = uWoundRun[i];
-    float exitSide = uWoundAxis[i].w;
+    float kind = uWoundAxis[i].w;
+    float exitSide = kind == 1.0 ? 1.0 : 0.0;
+    bool isBruise = kind == 2.0;
+    bool isSplit = kind == 3.0;
     // the stain of a torn-open wound is not as many times its width as a bullet hole's
     float reach = min(radius * mix(4.2, 5.2, exitSide), 0.034 + radius * 1.3);
+    if (isSplit) reach = radius * 1.35;
+    if (isBruise) { reach = radius; run = 0.0; }
     // most of the skin is far from most holes: left here, before any other work
     float bound = max(reach * 1.6, run * 1.15 + reach);
     if (dot(d, d) > bound * bound) continue;
@@ -109,7 +126,7 @@ float woundWet = 0.0;
       vec3 level = normalize(cross(axis, vec3(0.0, 1.0, 0.0)) + vec3(1e-5));
       float across = dot(d, level);
       // blood runs in threads, however wide the wound
-      float thread = min(radius, 0.011);
+      float thread = min(radius, isSplit ? 0.0055 : 0.011);
       for (int k = 0; k < 3; k++) {
         float own = fract(sin(seed * 17.3 + float(k) * 5.17) * 9341.7);
         float length_ = run * (k == 0 ? 1.0 : 0.3 + 0.5 * own);
@@ -126,6 +143,26 @@ float woundWet = 0.0;
     if (far > reach * 1.6) continue;
     vec3 t1 = normalize(cross(axis, abs(axis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
     vec3 t2 = cross(axis, t1);
+    if (isBruise) {
+      // blotches under the skin: an uneven outline, darker in patches, never a hard edge
+      float b = atan(dot(t, t2), dot(t, t1));
+      float edge_ = radius * (1.0 + 0.22 * woundNoise(b, 5.0, seed) + 0.1 * woundNoise(b, 11.0, seed + 2.3));
+      vec2 s = vec2(dot(t, t1), dot(t, t2));
+      float patches = 0.5 + 0.2 * sin(dot(s, vec2(97.0, 41.0)) + seed) + 0.17 * sin(dot(s, vec2(-63.0, 149.0)) + seed * 2.3) + 0.13 * sin(dot(s, vec2(211.0, -167.0)) + seed * 3.1);
+      float in_ = (1.0 - smoothstep(edge_ * 0.25, edge_, far)) * (0.6 + 0.4 * patches) * smoothstep(0.3, 0.6, turned);
+      if (in_ > bruise) { bruise = in_; bruiseOld = uWoundRun[i]; }
+      continue;
+    }
+    if (isSplit) {
+      // a tear, not a round hole: its own way over the skin, a seventh as wide as it is long
+      float lie = (fract(seed * 3.7) - 0.5) * 0.7;
+      vec3 l1 = t1 * cos(lie) + t2 * sin(lie);
+      vec3 l2 = cross(axis, l1);
+      t = l1 * dot(t, l1) + l2 * (dot(t, l2) + 0.0012 * sin(dot(t, l1) * 230.0 + seed) + 0.0003 * sin(dot(t, l1) * 1100.0 + seed)) * 7.0;
+      t1 = l1;
+      t2 = l2;
+      far = length(t);
+    }
     float a = atan(dot(t, t2), dot(t, t1));
     float jag = mix(0.12 * woundNoise(a, 9.0, seed), 0.38 * woundNoise(a, 5.0, seed) + 0.22 * woundNoise(a, 13.0, seed + 1.7), exitSide);
     float edge = radius * (1.0 + jag);
@@ -137,14 +174,17 @@ float woundWet = 0.0;
     collar = max(collar, 1.0 - smoothstep(edge * 1.35, edge * 1.75 + woundPixel, far));
     float hole = 1.0 - smoothstep(edge - woundPixel, edge + woundPixel, far);
     inside = max(inside, hole);
-    bottom = max(bottom, hole * (1.0 - smoothstep(0.55, 1.15, length(t - eyeAlong * (radius * 1.3 / facing)) / edge)));
+    if (isSplit) raw = max(raw, hole);
+    else bottom = max(bottom, hole * (1.0 - smoothstep(0.55, 1.15, length(t - eyeAlong * (radius * 1.3 / facing)) / edge)));
   }
+  // under the skin: the skin's own colour, less of its green and blue, then less of its red
+  diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.8, 0.3, 0.27), vec3(0.3, 0.13, 0.27), bruiseOld), bruise * 0.88);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.003, 0.003), stain * 0.96);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.014, 0.01), collar * 0.75);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.016, 0.012), rim);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.002, 0.002), inside);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.06, 0.002, 0.002), vec3(0.17, 0.006, 0.006), raw), inside);
   woundWet = max(stain, rim) * (1.0 - inside);
-  woundDeep = inside * (0.35 + 0.63 * bottom);
+  woundDeep = inside * mix(0.35 + 0.63 * bottom, 0.3, raw);
 }
 `
 const FRAGMENT_ROUGHNESS = `
@@ -224,8 +264,10 @@ export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece
     const now = performance.now() / 1000
     if (runningUntil === 0) return
     for (let i = 0; i < uniforms.uWoundCount.value; i++) {
-      const share = Math.min(1, Math.max(0, (now - born[i]!) / RUN.seconds))
-      uniforms.uWoundRun.value[i] = (uniforms.uWoundAxis.value[i]!.w === 1 ? RUN.exit : RUN.entry) * bleeds[i]! * (1 - (1 - share) ** 3)
+      const kind = uniforms.uWoundAxis.value[i]!.w, age = now - born[i]!
+      const share = Math.min(1, Math.max(0, age / RUN.seconds))
+      // of a bruise it is how far it has darkened
+      uniforms.uWoundRun.value[i] = kind === KIND.bruise ? Math.min(1, Math.max(0, age / BRUISES_IN)) : (kind === KIND.exit ? RUN.exit : RUN.entry) * bleeds[i]! * (1 - (1 - share) ** 3)
     }
     if (now > runningUntil) runningUntil = 0
   }
@@ -255,22 +297,27 @@ export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece
     return found
   }
 
-  const add = ({ anchor, calibre, kind, radius = calibre * RADIUS_PER_CALIBRE[kind] }: BulletHole): boolean => {
+  const put = (anchor: SkinAnchor, kind: keyof typeof KIND, radius: number, bleed: number, seconds: number): boolean => {
     ids ??= prepare()
     if (!ids.has(anchor.mesh)) return false
     uniforms.uWoundAt.value[next]!.set(...(anchor.restPosition as [number, number, number]), radius)
-    bleeds[next] = Math.min(MOST_BLOOD, Math.sqrt(radius / (BLEEDS_AS * RADIUS_PER_CALIBRE[kind])))
-    uniforms.uWoundAxis.value[next]!.set(...(anchor.restNormal as [number, number, number]), kind === 'exit' ? 1 : 0)
+    bleeds[next] = bleed
+    uniforms.uWoundAxis.value[next]!.set(...(anchor.restNormal as [number, number, number]), KIND[kind])
     born[next] = performance.now() / 1000
-    runningUntil = born[next]! + RUN.seconds
+    runningUntil = Math.max(runningUntil, born[next]! + seconds)
     uniforms.uWoundRun.value[next] = 0
     next = (next + 1) % MAX_BULLET_HOLES
     uniforms.uWoundCount.value = Math.min(MAX_BULLET_HOLES, uniforms.uWoundCount.value + 1)
     return true
   }
+  const add = ({ anchor, calibre, kind, radius = calibre * RADIUS_PER_CALIBRE[kind] }: BulletHole): boolean => put(anchor, kind, radius, Math.min(MOST_BLOOD, Math.sqrt(radius / (BLEEDS_AS * RADIUS_PER_CALIBRE[kind]))), RUN.seconds)
 
   return {
     add,
+    addBlow({ anchor, wound }) {
+      if (wound.bruise > 0) put(anchor, 'bruise', wound.bruise, 0, BRUISES_IN)
+      if (wound.split !== null) put(anchor, 'split', wound.split, SPLIT_BLEEDS, RUN.seconds)
+    },
     // a body already shot draws its patched materials itself
     warmUpProbes: () => (ids ? null : probesOf(THREE, pieces())),
     addShot({ hit, calibre, wound }) {

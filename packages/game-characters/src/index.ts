@@ -74,6 +74,8 @@ export { LAYERED_PROTECTION_CAP, layeredProtection, layersOn, protect } from './
 export type { ProtectionOutcome } from './damage/protection'
 export { penetrateLine } from './damage/line'
 export type { LineHit, LineResult, LineShot, LineTarget, PenetrateLineParams } from './damage/line'
+export { bluntWoundOf } from './damage/blunt-wound'
+export type { BluntBlow, BluntWound } from './damage/blunt-wound'
 export { bulletWoundOf } from './damage/bullet-wound'
 export { ORGAN_WOUNDS, isOrganId, organHarmOf } from './damage/organ-strike'
 export type { OrganId, OrganWound } from './damage/organ-strike'

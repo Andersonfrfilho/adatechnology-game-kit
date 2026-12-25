@@ -273,4 +273,4 @@ The quality select does not recreate the destruction renderer; it only changes t
 
 ## The player shoved
 
-`room.shovePlayer({ away, distance, seconds, strength })` moves the player's body away along `away` (a smoothstep through `moveBy`), jolts the view back and sways it (`turnBy`); `room.playerShoves` counts them. A module's player slot (`shoved`) calls it when a body shoves the player. The fall that follows a strong shove is the module's (`knocked`).
+`room.shovePlayer({ away, distance, seconds, strength })` moves the player's body away along `away` (a smoothstep through `moveBy`), jolts the view back and sways it (`turnBy`); `room.playerShoves` counts them. A module's player slot (`shoved`) calls it when a body shoves the player. `planted: true` keeps the keys from walking while it lasts (a blow struck with the feet on the floor). The fall that follows a strong shove is the module's (`knocked`).
