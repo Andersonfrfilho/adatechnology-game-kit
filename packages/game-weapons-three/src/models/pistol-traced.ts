@@ -142,7 +142,7 @@ const createPen = (kit: ModelKit, name: string, coats: Coats) => {
     const [a, b, c, d] = [first[0], first[1], last[0], last[1]].map(place) as [[number, number], [number, number], [number, number], [number, number]]
     // cut into the skin of each side, not through the gun: they would cross the open port and the well
     const deep = RIB_DEPTH / 2
-    const boxes = Array.from({ length: count }, (_, i): Boxed[] => {
+    const boxes = (): Boxed[] => Array.from({ length: count }, (_, i): Boxed[] => {
       const share = count > 1 ? i / (count - 1) : 0
       const from = [a[0] + (c[0] - a[0]) * share, a[1] + (c[1] - a[1]) * share] as const, to = [b[0] + (d[0] - b[0]) * share, b[1] + (d[1] - b[1]) * share] as const
       return sidesOf(sides).map((out): Boxed => ({ at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, out * (half * MM - deep)], half: [(thick / 2) * MM, Math.hypot(to[0] - from[0], to[1] - from[1]) / 2, deep], turn: Math.atan2(to[1] - from[1], to[0] - from[0]) - Math.PI / 2 }))
@@ -238,9 +238,19 @@ const runSolids = (run: TraceRun, { from, to, foot, top, cut }: { readonly from:
 }
 const LEAN_LAYERS = 4
 
-/** A few points of a photo as the bend they were read from. */
-const bent = (kit: ModelKit, line: readonly (readonly [number, number])[]): [number, number][] =>
-  new kit.THREE.CatmullRomCurve3(line.map(([x, y]) => new kit.THREE.Vector3(x, y, 0)), false, 'centripetal').getPoints((line.length - 1) * BEND_STEPS).map(({ x, y }) => [x, y])
+/** A few points of a photo as the bend they were read from, on the gun: read once for each line and each size of gun drawn with it (two pistols of one trace stand at their own lengths). */
+const bends = new WeakMap<readonly TracePoint[], Map<string, readonly [number, number][]>>()
+const bent = (kit: ModelKit, line: readonly TracePoint[], place: Place): readonly [number, number][] => {
+  const sizes = bends.get(line) ?? new Map<string, readonly [number, number][]>()
+  bends.set(line, sizes)
+  const size = `${place(line[0]!)};${place(line[line.length - 1]!)}`
+  const known = sizes.get(size)
+  if (known) return known
+  const points = line.map((point) => new kit.THREE.Vector3(...place(point), 0))
+  const curve = new kit.THREE.CatmullRomCurve3(points, false, 'centripetal').getPoints((line.length - 1) * BEND_STEPS).map(({ x, y }): [number, number] => [x, y])
+  sizes.set(size, curve)
+  return curve
+}
 const BEND_STEPS = 2
 
 /** What is seen down the open port: the mouth of the magazine's well in the frame, as far as the slide opens over it. */
@@ -349,10 +359,10 @@ export const buildTracedPistol = (kit: ModelKit, options: ModelOptions, trace: P
   for (const each of frame.pieces) pen.piece(group, place, each)
   for (const each of frame.ribs ?? []) pen.ribs(group, place, each)
   for (const each of frame.discs ?? []) pen.disc(group, place, each)
-  buildBand(kit, group, bent(kit, guard.line.map(place)), guard.thick * MM, guard.half * 2 * MM, coats[guard.coat])
+  buildBand(kit, group, bent(kit, guard.line, place), guard.thick * MM, guard.half * 2 * MM, coats[guard.coat])
   buildGrip(kit, group, parts, pen, place, trace, coats, options.cal)
   const [x, y] = place(trigger.at)
-  parts.trigger = buildBand(kit, group, bent(kit, trigger.line.map(place)).map(([along, up]) => [along - x, up - y]), trigger.thick * MM, 0.0078, coats[trigger.coat])
+  parts.trigger = buildBand(kit, group, bent(kit, trigger.line, place).map(([along, up]) => [along - x, up - y]), trigger.thick * MM, 0.0078, coats[trigger.coat])
   parts.trigger.position.set(x, y, 0)
   if (trigger.blade) kit.box(parts.trigger, 0.0032, 0.011, 0.0026, M.metal, (trigger.thick / 2) * MM - 0.0008, 0.0006, 0)
   const about = (axis: TracePoint): Place => {

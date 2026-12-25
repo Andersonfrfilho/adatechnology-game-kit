@@ -45,7 +45,7 @@ const HALF = { cover: 0.0142, nose: 0.012, body: 0.0128, dust: 0.0112, rail: 0.0
 const block = (from: TracePoint, to: TracePoint, half: number, turn = 0): OutlineSolid => outlineSolid([alongOf(from[0]), heightOf(from[1])], [alongOf(to[0]), heightOf(to[1])], half, turn)
 /** A row of small blocks drawn as one piece, each still a solid of its own. */
 const drawRow = (kit: ModelKit, parent: THREE_NS.Object3D, key: string, row: readonly Boxed[], material: THREE_NS.Material): THREE_NS.Mesh =>
-  drawn(kit, parent, boxesOf(kit, key, row), material, row.map(({ at: [x, y], half: [along, up, across], turn }) => outlineSolid([x - along, y - up], [x + along, y + up], across, turn)))
+  drawn(kit, parent, boxesOf(kit, key, () => row), material, row.map(({ at: [x, y], half: [along, up, across], turn }) => outlineSolid([x - along, y - up], [x + along, y + up], across, turn)))
 /** Along a straight line of the photo, its x at a height. */
 const lineAt = (a: TracePoint, b: TracePoint) => (py: number): number => a[0] + ((b[0] - a[0]) * (py - a[1])) / (b[1] - a[1])
 
