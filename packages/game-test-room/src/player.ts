@@ -200,6 +200,8 @@ export interface Player {
   knock(knock: Knock): void
   /** The knock on now, or null: `lying` 0..1 says how far down the body is. */
   readonly knocked: Readonly<Knock> | null
+  /** The knock is over: the player is on its feet from now on. */
+  standUp(): void
   /** Whether the knock that put the body down pushed it toward its facing (falls face down) rather than from the front (falls on its back). */
   readonly knockedForward: boolean
   /** Seconds of stun left from a blast (the view sways), 0 when clear. */
@@ -684,6 +686,9 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     },
     get knocked() {
       return knocked
+    },
+    standUp() {
+      if (knocked) Object.assign(knocked, { down: false, lying: 0, lieLeft: 0 })
     },
     get knockedForward() {
       return knockedForward

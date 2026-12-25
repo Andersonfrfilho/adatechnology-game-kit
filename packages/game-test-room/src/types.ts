@@ -811,6 +811,8 @@ export interface TestRoom {
    * `away` is the horizontal way it is thrown (world): pushed back it lies on its back looking up, pushed from behind on its face.
    */
   knockOutPlayer(knock: RoomPlayerKnock): void
+  /** The body `knockOutPlayer` laid down is on its feet before `lieSeconds` were over (struck as it got up): the view and the keys are the player's again, and a shove carries it. */
+  standPlayer(): void
   /** The player knocked out now (`knockOutPlayer`): how dark the screen is (0 to 1) and whether the view is down; null on its feet. */
   readonly playerKnockout: { readonly blackout: number; readonly down: boolean } | null
   /**
