@@ -8,6 +8,7 @@ import { isProneMove, kneelAtOf, kneelClipOf, kneelStepOf } from './aim-kneel-mo
 import { createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
 import type { AimKneel, KneelMove } from './aim-kneel-moves'
 import { createDownView } from './mannequin-down-view'
+import { createLensRoom } from './mannequin-lens-room'
 import { createViewGuard } from './mannequin-view-guard'
 import type { ViewGuardBlow } from './mannequin-view-guard'
 import { createHeadElevation } from './mannequin-head-elevation'
@@ -583,6 +584,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const posed = pure.createPosedSkeleton(skeleton)
   const hider = createHeadHider(HEAD_NODES.map((id) => mannequin.nodes.get(id)).filter((node): node is THREE_NS.Object3D => node !== undefined))
   const downView = createDownView(options.THREE, mannequin, skeleton)
+  const lensRoom = createLensRoom(options.THREE)
+  const lensEye = new options.THREE.Vector3()
   const view: { mode: AvatarViewMode; camera: THREE_NS.Object3D | null } = { mode: 'third', camera: null }
   const eyeL = mannequin.nodes.get('eyeL')!
   const eyeR = mannequin.nodes.get('eyeR')!
@@ -878,6 +881,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     const low = posed.position[ankles[0]! * 3 + 1]! < posed.position[ankles[1]! * 3 + 1]! ? 0 : 1
     if (lowFoot >= 0 && low !== lowFoot) stepped = low === 0 ? 'left' : 'right'
     lowFoot = low
+  }
+  /** What is drawn of the pose: `posed`, or in the first person with the arms that come to the eye drawn wide (`viewGuard.keepOff`); the rules read `posed`. */
+  const seenPosed = (dt: number): pure.PosedSkeleton => {
+    if (view.mode !== 'first' || !view.camera) {
+      viewGuard.release()
+      return posed
+    }
+    return viewGuard.keepOff(pose, posed, view.camera, mannequin.root.rotation.y, dt, isDown || hurt !== null) ?? posed
   }
   /** Bends the neck, the head and the thoracic joint of `pose` to the view's pitch (smoothed), `weight` of it: 0 leaves them to the clip (a body down, in the air, striking or in an action). */
   const layPitch = (dt: number, pitch: number, weight: number): void => {
@@ -1260,6 +1271,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (aim.id === 'uppercut' && aim.point.floor !== undefined) aimLocal[1] = aimLocal[1]! + SCOOP_OVER * Math.min(1, Math.max(0, contactInOf(timeline) / SCOOP_DOWN))
     aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, stoopedFist, aim.point.beside ? besideOnSkin : null)
   }
+  /** The view's room before another body's fist, read after the body moved (`createLensRoom`). */
+  const stepLens = (dt: number): void => {
+    const camera = view.mode === 'first' ? view.camera : null
+    if (camera) mannequin.root.updateWorldMatrix(true, false)
+    lensRoom.step(mannequin.root.localToWorld(readEye(lensEye)), camera, around, dt)
+  }
   return {
     root: mannequin.root,
     sex: options.sex,
@@ -1334,13 +1351,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           unpinned.z = posed.position[at + 2]!
           pinEase.has = false
         }
-        mannequin.apply(posed, inhaleAt(clock), 0, 0, dt)
+        mannequin.apply(seenPosed(dt), inhaleAt(clock), 0, 0, dt)
         mannequin.setEyelids(laid.lids)
         // the smoothed eye of the walk (`viewEye`) is of before the fall: down, the eye is the head's (no time passed: it is copied)
         settleViewEye(0, false)
         from.set(pose)
         // the body is where the room has it: the walk's detector of travel starts from here when it gets up, not from where it stood before it lay down
         feet = { x: mannequin.root.position.x, z: mannequin.root.position.z }
+        stepLens(dt)
         return
       }
       unpinned.has = false
@@ -1571,7 +1589,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (held && !isLying && !downSource) held.apply(pose, posed, null, 0)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
-      mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35), dt)
+      // the guard has its own places in the view (`viewGuard.lay`)
+      mannequin.apply(fight.weight > 0 ? posed : seenPosed(dt), inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35), dt)
       mannequin.setEyelids(lids)
       if (heldYaw !== null) mannequin.root.rotation.y = heldYaw
       // a long gun at the aim: the body stands bladed, the support shoulder ahead (the caller set the yaw of the aim this frame)
@@ -1580,6 +1599,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       held?.settled?.()
       const groundedView = !air && !state.airborne && !move && !state.down && choice.id !== 'prone'
       settleViewEye(groundedView ? dt : 0, groundedView && isGait(playing.id))
+      stepLens(dt)
       const landed = landedNow
       landedNow = null
       if (landed !== null) drawnListener?.(landed)
@@ -1592,7 +1612,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     viewEye(out = new options.THREE.Vector3()) {
       readEye(out)
       if (eyeReady) out.add(eyeCorrection.subVectors(settledEye, out).clampLength(0, 0.045))
-      return mannequin.root.localToWorld(out)
+      return lensRoom.pull(mannequin.root.localToWorld(out))
     },
     setView(mode, camera) {
       hider.setView(mode, camera)
