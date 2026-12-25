@@ -456,6 +456,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       pure.poseSkeleton(skeleton, corner.shown, corner.posed, false)
       pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, animation, t, corner.posed)
     }
+    corner.hop.settle(corner.posed)
     const mannequin = corner.who.mannequin
     mannequin.root.position.set(place.x, 0, place.z)
     mannequin.root.rotation.y = place.yaw
@@ -529,7 +530,10 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     solidOf(other.solid[0], other.who.skeleton, other.posed, x, 0, z, yaw, corner === corners?.[0] && !other.attack)
     corner.clearance.clear(shown, true, place, other.solid, other.down ? 0 : 1, corner.attack?.hand ?? 'L', dt)
     corner.who.settle?.(shown, dt)
+    corner.hop.blend(shown)
+    corner.hop.keep(shown)
     pure.poseSkeleton(skeleton, shown, corner.posed, !corner.hop.active)
+    corner.hop.settle(corner.posed)
     const mannequin = corner.who.mannequin
     mannequin.root.position.set(place.x, 0, place.z)
     mannequin.root.rotation.y = place.yaw
@@ -621,8 +625,13 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       const b = bout!
       play(b.step(dt))
       for (let i = 0; i < 2; i++) {
-        if (b.fighters[i]!.phase !== 'hop') corners[i]!.hop.cancel()
-        else corners[i]!.hop.step(dt)
+        const { hop } = corners[i]!
+        const fighter = b.fighters[i]!
+        // out of the hop by a fall: it comes down from where it was, with what it still had of its way back
+        if (fighter.phase !== 'hop') hop.drop()
+        else hop.step(dt)
+        const drift = hop.drift(dt)
+        if (drift) fighter.place = { ...fighter.place, x: fighter.place.x + drift.x, z: fighter.place.z + drift.z }
       }
       weighHop(b, dt)
       if (b.over) stage = 'over'

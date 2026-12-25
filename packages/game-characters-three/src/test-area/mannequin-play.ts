@@ -551,6 +551,8 @@ const KICK_FAR = pure.KICK_GLIDE / 2
 const KICK_NEAR = pure.KICK_GLIDE * 0.4
 /** How near the player squaring up to a body (in guard or kicking) has its fall's ground clips asked (metres, declared: a long step past a kick's reach; they take seconds to solve, so not every body is asked as the mode opens). */
 const FALL_ASK_NEAR = 2
+/** The ends of a lying body looked at besides its hips, for the floor it takes. */
+const LYING_ENDS = ['head', 'toesL', 'toesR'] as const
 /** The strike clip of the shove (two palms on the chest), and the seconds between the times a body in a fight weighs shoving the player pressed against it (declared: a decision, not a frame). */
 const SHOVE_STRIKE = 'shove_two_hands'
 const SHOVE_EVERY = 0.5
@@ -1093,6 +1095,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** Poses a body from its `pose` (or the rest pose breathing when `pose` was left at rest), at its place; `layered` lays the body's own layers over it (`layerNpc`). */
   const poseOther = (other: Other, lids: number, layered = false, dt = 0): void => {
+    // a blow that took it in the middle of a hop came after its step of this frame
+    if (other.npc && (other.npc.down || other.npc.shoved || other.npc.knockedWay)) other.npc.hop.drop()
     if (other.npc?.down) {
       other.blows.reset()
       other.npc.headRoom.reset()
@@ -1111,7 +1115,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       other.carry.lay(other.shown, dt)
     }
     if (other.npc) giveHeadRoom(other, other.npc, dt, layered)
+    other.npc?.hop.blend(other.shown)
+    other.npc?.hop.keep(other.shown)
     pure.poseSkeleton(other.skeleton, other.shown, other.posed, !other.npc?.hop.active)
+    other.npc?.hop.settle(other.posed)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
     other.mannequin.apply(other.posed, inhaleAt(clock + other.breath), 0, 0, dt)
@@ -1959,6 +1966,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       lay()
       if (kicked) pure.ground.shiftBody(volume, other.posed, x - position[pelvis]!, z - position[pelvis + 2]!)
     }
+    npc.hop.settle(other.posed)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
     other.mannequin.apply(other.posed, inhaleAt(clock + other.breath), 0, 0, dt)
@@ -2216,11 +2224,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (temperament === 'fighter') {
       npc.punching = punchingOf(other, npc)
       const back = rangeStepOf(distanceOf(other), npc.punching)
-      // right against the player it has a moment to hop out first (`weighHop`); not able to, it steps back as before
-      const hopFirst = distanceOf(other) <= pure.CLOSE_QUARTERS.near && npc.close.seconds <= pure.CLOSE_QUARTERS.dwell * 2 && npc.close.since >= pure.CLOSE_QUARTERS.cooldown && npc.vitals.tiredness() < pure.CLOSE_QUARTERS.spent
-      if (back && !hopFirst) {
-        // crowded, it strikes nothing from there: it steps back first (or waits for the step's clip, solved off the frame)
-        if (startRun(other, npc, back, 'advance')) {
+      if (back) {
+        // right against the player, with the floor behind it for one, it has a moment to hop out first (`weighHop`); not able to, it steps back
+        const hopFirst = distanceOf(other) <= pure.CLOSE_QUARTERS.near && npc.close.seconds <= pure.CLOSE_QUARTERS.dwell * 2 && npc.close.since >= pure.CLOSE_QUARTERS.cooldown && npc.vitals.tiredness() < pure.CLOSE_QUARTERS.spent
+          && pure.closeHopOf({ distance: distanceOf(other), room: roomBehind(other), longest: pure.backHopLongestOf(other.skeleton.measures) }) > 0
+        // crowded, it strikes nothing from there: it hops or steps back first (or waits for the step's clip, solved off the frame)
+        if (!hopFirst && startRun(other, npc, back, 'advance')) {
           npc.lead = 0
           npc.stepped = false
         }
@@ -2299,9 +2308,15 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** One frame of a body standing about: where it looks, whether its body has to turn, its guard, its hurt, its own blows, what it does next. */
   const npcStep = (other: Other, npc: Npc, dt: number, player: { x: number; z: number; yaw: number }): void => {
     npc.vitals.step(dt, npc.armed > 0.5 || npc.down !== null)
-    // hopping back, its place is the hop's; a fall or a stumble takes the body out of it
-    if (npc.down || npc.knockedWay || npc.shoved) npc.hop.cancel()
+    // hopping back, its place is the hop's; a fall or a stumble takes the body out of it, with what it still had of its way back
+    if (npc.down || npc.knockedWay || npc.shoved) npc.hop.drop()
     else if (npc.hop.active) other.place = npc.hop.step(dt)
+    const drift = npc.hop.drift(dt)
+    if (drift) {
+      other.place = { ...other.place, x: other.place.x + drift.x, z: other.place.z + drift.z }
+      // the steps of its stumble begin from the place it is at
+      if (npc.back) npc.back = { ...npc.back, start: { ...npc.back.start, x: npc.back.start.x + drift.x, z: npc.back.start.z + drift.z } }
+    }
     // knocked out, its fall waiting for its clips (asked at its first blow taken): it stands, out, until they come; the tone goes at once (the guard, the stance, the check drop)
     if (npc.knockedWay && !fellNpc(other, npc)) {
       loseTone(npc, dt)
@@ -2412,13 +2427,36 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.fight?.step(dt, npc.turn !== null || npc.back !== null || npc.advance !== null)
   }
 
+  /** Where on the floor the player and every body but `but` are: of one down or getting up, its hips, head and feet as drawn (its place is where it stood). */
+  const floorSpotsBut = (but: readonly Other[]): FloorPlace[] => {
+    const spots: FloorPlace[] = [playerPlace()]
+    for (const body of [...others, ...(pair?.bodies ?? [])]) {
+      if (but.includes(body)) continue
+      if (!body.npc?.down) {
+        spots.push(body.place)
+        continue
+      }
+      const { yaw } = body.place
+      spots.push({ ...drawnPlaceOf(body), yaw })
+      const { index, reference } = body.skeleton
+      const pelvis = index.get('pelvis')! * 3
+      for (const id of LYING_ENDS) {
+        const j = index.get(id)! * 3
+        spots.push({ ...spotOf(body.place, body.posed.position[j]! - reference[pelvis]!, body.posed.position[j + 2]! - reference[pelvis + 2]!, { x: 0, z: 0 }), yaw })
+      }
+    }
+    return spots
+  }
+  /** Free floor behind a body about, metres. */
+  const roomBehind = (other: Other): number => freeBehindOf({ place: other.place, bodies: floorSpotsBut([other]), lets: roomLets })
+
   /** A body in the fight with the player right against it hops back out to its range (`closeActionOf`). */
   const weighHop = (other: Other, npc: Npc, near: number, err: number, dt: number): void => {
     npc.close = pure.closeStateAfter({ state: npc.close, distance: near, dt })
     if (!npc.close.close || !avatar || avatar.fight.state === 'off' || npc.armed <= 0.5 || Math.abs(err) > COUNTER_ANGLE) return
     // a blow of either on its way, a defence, a reaction, a step or its wits gone: it stays
     const busy = npcBusy(other, npc) || npc.back !== null || npc.advance !== null || npc.after !== null || npc.combo !== null || npc.knockedWay !== null || npc.slip !== null || npc.check > 0.05 || npc.low > 0.05 || npc.fight?.state === 'strike' || avatar.fight.state === 'strike' || other.blows.showing > 0 || npc.vitals.state.stun > 0.5
-    const distance = hopBackOf({ state: npc.close, distance: near, tiredness: npc.vitals.tiredness(), temperament: npc.casting.temperament, busy, skeleton: other.skeleton, room: () => freeBehindOf({ place: other.place, bodies: [...others, ...(pair?.bodies ?? [])].filter((body) => body !== other).map((body) => body.place), lets: roomLets }) })
+    const distance = hopBackOf({ state: npc.close, distance: near, tiredness: npc.vitals.tiredness(), temperament: npc.casting.temperament, busy, skeleton: other.skeleton, room: () => roomBehind(other) })
     if (distance <= 0) return
     npc.close = pure.closeStateActed(npc.close)
     npc.hop.begin(other.shown, other.place, distance)
@@ -2937,6 +2975,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     stun: vitals.state.stun,
     knockedOut: vitals.state.knockedOut,
   })
+  /** The body goes to something else that places it (a bout, a staged action): a hop it was in is over, or it would take the body back to it later. */
+  const endHop = (npc: Npc): void => {
+    npc.hop.cancel()
+    npc.close = pure.CLOSE_STATE_START
+  }
   const cardOf = (name: string, vitals: FightVitals, note: string): VitalsCard => ({ name, health: vitals.state.health / vitals.maxHealth, stamina: vitals.state.stamina / vitals.maxStamina, stun: vitals.state.stun / vitals.rules.knockoutStun, note })
 
   // ---- the bout: two bodies about fight until one is knocked out (`createMannequinBout`) ------------------------------------------------------------------------------------
@@ -2962,8 +3005,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         centre = spot
       }
     }
-    const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts, casting: (id) => others.find((other) => other.body.id === id)?.npc?.casting ?? castingOf(id), blows, room: (place) => freeBehindOf({ place, bodies: others.filter((other) => !fighters.includes(other)).map((other) => other.place), lets: roomLets }) })
-    for (const other of fighters) reactions.delete(other)
+    const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts, casting: (id) => others.find((other) => other.body.id === id)?.npc?.casting ?? castingOf(id), blows, room: (place) => freeBehindOf({ place, bodies: floorSpotsBut(fighters), lets: roomLets }) })
+    for (const other of fighters) {
+      reactions.delete(other)
+      if (other.npc) endHop(other.npc)
+    }
     made.start([fighters[0]!, fighters[1]!].map((other) => ({ body: other.body, skeleton: other.skeleton, mannequin: other.mannequin, place: other.place, rest: other.rest, settle: (pose: Float64Array, dt: number) => void other.npc?.headRoom.lay(pose, other.place, null, false, dt) })) as [BoutBody, BoutBody], centre)
     bout = made
     boutBodies = fighters
@@ -2975,6 +3021,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const npc = other.npc
       if (!npc) return
       npc.vitals.reset()
+      endHop(npc)
       npc.down = null
       npc.knockedWay = null
       npc.attack = null
@@ -3513,6 +3560,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const now: Running = { action, other, theyAct: onMe, staged, playerRole, otherRole, start: { x: playerPlace().x, z: playerPlace().z }, target, yaw, timeline: newTimeline(), at: { phase: 'approach', weight: 0, local: 0 } }
     running = now
     if (other.npc) {
+      endHop(other.npc)
       other.npc.turn = null
       other.npc.back = null
       other.npc.advance = null
