@@ -11,11 +11,9 @@ vi.mock('@adatechnology/game-characters', async (original) => {
 })
 
 /**
- * The page's own cases on the floor (`aceite-golpes.mjs`, 'chao'): an old man swept down, the player 0.7 m from his chest on the side it swept him from, looking at his head, his chest and his belly, in the first
+ * The page's own cases on the floor (`aceite-golpes.mjs`, 'chao'): someone swept down, the player 0.7 m from the chest on the side it swept him from, looking at his head, his chest and his belly, in the first
  * and in the third person. The mark is on the region looked at, and the closed fist lands on it, the player going round his hips for the head they are in the way of.
  */
-const ID = 'elder_m'
-const AWAY = 0.7
 const ON_SKIN = 0.02
 const EYE = 1.6
 const LOOKS = { head: ['head'], chest: ['chest', 'ribsL', 'ribsR'], stomach: ['stomach'] } as const
@@ -23,7 +21,7 @@ const LOOKS = { head: ['head'], chest: ['chest', 'ribsL', 'ribsR'], stomach: ['s
 /** How far to each side of the way it looks the player may go between two walls, metres: less than the way round the hips. */
 const BETWEEN_WALLS = 0.15
 
-it.each([['first', false], ['third', false], ['first', true]] as const)('swept down, from 0.7 m in the %s person (between walls: %s): the punch lands on the head, the chest and the belly looked at', async (camera, walled) => {
+const sweptPunch = async (ID: string, away: number, camera: 'first' | 'third', walled: boolean, looks: readonly (keyof typeof LOOKS)[]): Promise<void> => {
   const { fallOf } = pure
   const kept = vi.spyOn(pure, 'fallOf').mockImplementation((skeleton, request, seed) => {
     const plan = fallOf(skeleton, request, seed, 'complete')
@@ -68,7 +66,7 @@ it.each([['first', false], ['third', false], ['first', true]] as const)('swept d
   const from = new THREE.Vector3()
   const place = (): ReturnType<typeof placesOf> => {
     const at = placesOf()
-    from.set(px - at.chest.x, 0, pz - at.chest.z).setLength(AWAY).add(at.chest).setY(EYE)
+    from.set(px - at.chest.x, 0, pz - at.chest.z).setLength(away).add(at.chest).setY(EYE)
     return at
   }
 
@@ -91,7 +89,7 @@ it.each([['first', false], ['third', false], ['first', true]] as const)('swept d
     }
   }
   const wrong: string[] = []
-  for (const look of Object.keys(LOOKS) as (keyof typeof LOOKS)[]) {
+  for (const look of looks) {
     for (const strike of ['jab', 'punch_right']) {
       const first = place()
       room.look([from.x, EYE, from.z], [first.chest.x, EYE, first.chest.z])
@@ -119,4 +117,9 @@ it.each([['first', false], ['third', false], ['first', true]] as const)('swept d
     }
   }
   expect(wrong).toEqual([])
-}, 600000)
+}
+
+it.each([['first', false], ['third', false], ['first', true]] as const)('swept down, from 0.7 m in the %s person (between walls: %s): the punch lands on the head, the chest and the belly looked at', (camera, walled) => sweptPunch('elder_m', 0.7, camera, walled, ['head', 'chest', 'stomach']), 600000)
+
+// the way round her hips from there is 2 cm longer than a blow's step, so the punch goes on to the chest; from 0.7 m it lands on the head
+it.fails('known limit: average_f swept down, from 0.72 m in the third person: the punch at the head lands on it', () => sweptPunch('average_f', 0.72, 'third', false, ['head']), 600000)

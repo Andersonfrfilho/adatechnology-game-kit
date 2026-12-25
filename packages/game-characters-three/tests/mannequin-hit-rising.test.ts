@@ -37,7 +37,7 @@ const open = async (id: string) => {
     if (plan) [up, down] = [plan.up, plan]
     return plan
   })
-  const bench = await openPunchBench()
+  const bench = await openPunchBench({ perTest: true })
   const { play, room, frames, rested, bodyOf, standAt } = bench
   expect(play.cast(id, 'untrained')).toBe(true)
   rested(id)
