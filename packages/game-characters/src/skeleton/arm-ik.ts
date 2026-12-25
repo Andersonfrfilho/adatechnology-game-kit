@@ -346,6 +346,12 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   const measureDistance = (): void => {
     measured[0] = Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) + Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) + crash[0]!
   }
+  /** The target lies further from the shoulder than the arm is long: no posture gets there. */
+  const isBeyond = (): boolean => {
+    const x = target[0]! - posed.position[joints.shoulder]!, y = target[1]! - posed.position[joints.shoulder + 1]!, z = target[2]! - posed.position[joints.shoulder + 2]!
+    const length = skeleton.measures.upperArm + skeleton.measures.forearm
+    return x * x + y * y + z * z > length * length
+  }
   /** The error with the hand's place before its turn, as a descent round the ends weighs it. */
   const placeFirst = (): number => Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) + (Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight) * YIELDING_TURN_WEIGHT + crash[0]!
   /** The turn the arm's goal leaves the hand off by, as `error` has it. */
@@ -622,7 +628,9 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
             round = true
           }
         }
-        for (let tried = 0; !reached() && tried < (cold ? SEEDS.length : SEEDS_PER_SOLVE); tried++) {
+        // (out of the arm's length none of them reaches: the first solve tries a couple too, not all of them, 900 steps in one frame when a shield was taken up)
+        const seeds = cold && !isBeyond() ? SEEDS.length : SEEDS_PER_SOLVE
+        for (let tried = 0; !reached() && tried < seeds; tried++) {
           if (!cold && tried === 0 && obstacles.length > 0) theta.set(across ? ACROSS : first)
           else {
             theta.set(SEEDS[nextSeed]!)
