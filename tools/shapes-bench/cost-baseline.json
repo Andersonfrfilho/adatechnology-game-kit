@@ -34,7 +34,7 @@
     "items/model:magazine_arm_guard": 15,
     "items/model:master_key": 16,
     "items/model:mechanic_coveralls": 13,
-    "items/model:portable_generator": 20,
+    "items/model:portable_generator": 23,
     "items/model:safe_key": 16,
     "items/model:sheet_metal_forearm_guard": 23,
     "items/model:shopping_cart": 30,
@@ -53,7 +53,6 @@
     "weapons/barrett_mrad": 450,
     "weapons/taurus_t4_civil": 358,
     "weapons/fn_scar_l": 322,
-    "weapons/colt_python": 253,
     "animals/horse": 116,
     "animals/wild_boar": 124,
     "characters/person:zilda": 199,
@@ -1722,8 +1721,8 @@
       "materials": 2
     },
     "items/model:portable_generator": {
-      "draws": 20,
-      "triangles": 332,
+      "draws": 23,
+      "triangles": 368,
       "materials": 9
     },
     "items/model:power_bank": {
@@ -3277,79 +3276,79 @@
       "materials": 0
     },
     "characters/mannequin:child": {
-      "draws": 118,
-      "triangles": 45252,
+      "draws": 111,
+      "triangles": 47828,
       "materials": 7
     },
     "characters/mannequin:average_f": {
-      "draws": 118,
-      "triangles": 47970,
-      "materials": 7
+      "draws": 111,
+      "triangles": 54612,
+      "materials": 8
     },
     "characters/mannequin:average_f:hair-none": {
-      "draws": 118,
-      "triangles": 47970,
-      "materials": 7
+      "draws": 111,
+      "triangles": 54612,
+      "materials": 8
     },
     "characters/mannequin:average_f:hair-fade": {
-      "draws": 119,
-      "triangles": 54306,
-      "materials": 7
+      "draws": 112,
+      "triangles": 61828,
+      "materials": 8
     },
     "characters/mannequin:average_f:hair-long_loose": {
-      "draws": 119,
-      "triangles": 54306,
-      "materials": 7
+      "draws": 112,
+      "triangles": 61828,
+      "materials": 8
     },
     "characters/mannequin:average_f:hair-ponytail": {
-      "draws": 119,
-      "triangles": 54818,
-      "materials": 7
+      "draws": 112,
+      "triangles": 62340,
+      "materials": 8
     },
     "characters/mannequin:average_f:hair-bun": {
-      "draws": 119,
-      "triangles": 54626,
-      "materials": 7
+      "draws": 112,
+      "triangles": 62148,
+      "materials": 8
     },
     "characters/mannequin:average_f:hair-bob": {
-      "draws": 119,
-      "triangles": 54306,
-      "materials": 7
+      "draws": 112,
+      "triangles": 61828,
+      "materials": 8
     },
     "characters/mannequin:average_f:hair-child_short": {
-      "draws": 119,
-      "triangles": 54306,
-      "materials": 7
+      "draws": 112,
+      "triangles": 61828,
+      "materials": 8
     },
     "characters/mannequin:average_f:hair-pigtails": {
-      "draws": 119,
-      "triangles": 55330,
-      "materials": 7
+      "draws": 112,
+      "triangles": 62852,
+      "materials": 8
     },
     "characters/mannequin:average_f:hair-norwood_3": {
-      "draws": 119,
-      "triangles": 54306,
-      "materials": 7
+      "draws": 112,
+      "triangles": 61476,
+      "materials": 8
     },
     "characters/mannequin:average_f:hair-norwood_6": {
-      "draws": 119,
-      "triangles": 54594,
-      "materials": 7
+      "draws": 112,
+      "triangles": 62340,
+      "materials": 8
     },
     "characters/mannequin:average_f:hair-afro": {
-      "draws": 119,
-      "triangles": 54306,
-      "materials": 7
+      "draws": 112,
+      "triangles": 61828,
+      "materials": 8
     },
     "characters/mannequin:average_m": {
-      "draws": 118,
-      "triangles": 48374,
-      "materials": 7
+      "draws": 113,
+      "triangles": 54028,
+      "materials": 8
     },
     "characters/mannequin:full_f": {
-      "draws": 118,
-      "triangles": 47586,
-      "materials": 7
+      "draws": 111,
+      "triangles": 54484,
+      "materials": 8
     },
     "characters/mannequin-gpu:average_m:level-0": {
       "draws": 2,
@@ -3372,29 +3371,29 @@
       "materials": 2
     },
     "characters/mannequin:short_f": {
-      "draws": 116,
-      "triangles": 47682,
-      "materials": 7
+      "draws": 111,
+      "triangles": 53972,
+      "materials": 8
     },
     "characters/mannequin:teen_m": {
-      "draws": 116,
-      "triangles": 46470,
+      "draws": 111,
+      "triangles": 50516,
       "materials": 7
     },
     "characters/mannequin:elder_f": {
-      "draws": 116,
-      "triangles": 47810,
-      "materials": 7
+      "draws": 111,
+      "triangles": 54100,
+      "materials": 8
     },
     "characters/mannequin:android_m": {
-      "draws": 116,
-      "triangles": 48134,
-      "materials": 7
+      "draws": 113,
+      "triangles": 53772,
+      "materials": 8
     },
     "characters/mannequin:weak_f": {
-      "draws": 116,
-      "triangles": 48114,
-      "materials": 7
+      "draws": 111,
+      "triangles": 54740,
+      "materials": 8
     },
     "vegetation/mango_tree": {
       "draws": 90,
@@ -3528,7 +3527,7 @@
     },
     "urban/networks": {
       "draws": 17,
-      "triangles": 12272,
+      "triangles": 13952,
       "materials": 9
     },
     "urban/network-surface": {
@@ -3562,8 +3561,8 @@
       "materials": 4
     },
     "houses/single_storey_a": {
-      "draws": 259,
-      "triangles": 70738,
+      "draws": 268,
+      "triangles": 72476,
       "materials": 19
     },
     "houses/apartment_basic": {
@@ -3572,13 +3571,13 @@
       "materials": 15
     },
     "houses/townhouse": {
-      "draws": 533,
-      "triangles": 102132,
+      "draws": 542,
+      "triangles": 103870,
       "materials": 19
     },
     "houses/mid_modern_single_storey": {
       "draws": 406,
-      "triangles": 99367,
+      "triangles": 100049,
       "materials": 18
     },
     "houses/apartment_modern": {
@@ -3588,12 +3587,12 @@
     },
     "houses/market": {
       "draws": 218,
-      "triangles": 49218,
+      "triangles": 49734,
       "materials": 13
     },
     "houses/pharmacy": {
       "draws": 176,
-      "triangles": 34656,
+      "triangles": 35172,
       "materials": 14
     },
     "shapes/three:cylinder-cached": {
@@ -3932,8 +3931,8 @@
       "materials": 5
     },
     "characters/mannequin:child:skin_translucent": {
-      "draws": 126,
-      "triangles": 68824,
+      "draws": 122,
+      "triangles": 68768,
       "materials": 6
     },
     "characters/mannequin:child:muscles": {
@@ -3952,9 +3951,9 @@
       "materials": 2
     },
     "characters/mannequin:average_f:skin_translucent": {
-      "draws": 126,
-      "triangles": 72056,
-      "materials": 6
+      "draws": 122,
+      "triangles": 75552,
+      "materials": 7
     },
     "characters/mannequin:average_f:muscles": {
       "draws": 59,
@@ -3972,9 +3971,9 @@
       "materials": 2
     },
     "characters/mannequin:average_m:skin_translucent": {
-      "draws": 127,
-      "triangles": 73136,
-      "materials": 6
+      "draws": 124,
+      "triangles": 74968,
+      "materials": 7
     },
     "characters/mannequin:average_m:muscles": {
       "draws": 59,
@@ -3992,9 +3991,9 @@
       "materials": 2
     },
     "characters/mannequin:full_f:skin_translucent": {
-      "draws": 126,
-      "triangles": 71672,
-      "materials": 6
+      "draws": 122,
+      "triangles": 75424,
+      "materials": 7
     },
     "characters/mannequin:full_f:muscles": {
       "draws": 59,
