@@ -56,8 +56,8 @@ export const shortShareOf = (room: number, config: CloseStrikeConfig = CLOSE_STR
 export const shortForceOf = (room: number, config: CloseStrikeConfig = CLOSE_STRIKE_DEFAULTS): number => config.shortForce + (1 - config.shortForce) * clamp01(room / config.shortFrom)
 
 /** A body the arms keep out of: as it is posed, where it stands and which way it is turned (world). `arms`: its arms too. `late`: it is posed after the body that fights, so it is a
- * frame behind what is drawn: the arms keep out of where its head and its trunk are going. Filled again every frame by who owns it. */
-export type ClearanceBody = { skeleton: Skeleton; posed: PosedSkeleton; x: number; y: number; z: number; yaw: number; arms: boolean; late?: boolean }
+ * frame behind what is drawn: the arms keep out of where its head and its trunk are going. `over`: it comes down over the fist that struck it, so its arms stop the striking one too. Filled again every frame by who owns it. */
+export type ClearanceBody = { skeleton: Skeleton; posed: PosedSkeleton; x: number; y: number; z: number; yaw: number; arms: boolean; late?: boolean; over?: boolean }
 
 /** Segments of an arm and its closed hand between joints, each a capsule: the joints (of side `S`), the radii at the two ends. */
 const FINGERS = ['index', 'middle', 'ring', 'little'] as const
@@ -379,7 +379,9 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     const lx = x * c + z * s + turn[n * 5 + 2]!, ly = y + turn[n * 5 + 3]!, lz = z * c - x * s + turn[n * 5 + 4]!
     const hx = lx - lead[l]!, hy = ly - lead[l + 1]!, hz = lz - lead[l + 2]!
     const tx = lx - lead[l + 3]!, ty = ly - lead[l + 4]!, tz = lz - lead[l + 5]!
+    const { L, R } = volumeOf(body.skeleton).capsules
     return Math.max(
+      body.over ? Math.max(depthInArm(L, body.posed, tx, ty, tz, radius), depthInArm(R, body.posed, tx, ty, tz, radius)) : 0,
       depthIn(shell, body.posed, hx, hy, hz, HEAD, radius),
       depthInSkin(skin, 0, FACE, hx, hy, hz, radius),
       depthIn(shell, body.posed, tx, ty, tz, TRUNK, radius),
@@ -819,10 +821,12 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
         const body = others[k]!
         const dx = place.x - body.x
         const dz = place.z - body.z
-        if (Math.hypot(dx, dz) > reach) continue
-        const n = near.length
         const c = Math.cos(body.yaw)
         const s = Math.sin(body.yaw)
+        // by its pelvis: a body down, or getting up, is drawn a step or more from the place it stood in
+        const hips = body.skeleton.index.get('pelvis')! * 3
+        if (Math.hypot(dx * c - dz * s - body.posed.position[hips]!, dx * s + dz * c - body.posed.position[hips + 2]!) > reach) continue
+        const n = near.length
         turn[n * 5] = Math.cos(place.yaw - body.yaw)
         turn[n * 5 + 1] = Math.sin(place.yaw - body.yaw)
         turn[n * 5 + 2] = dx * c - dz * s
@@ -852,6 +856,8 @@ export type StrikeFist = {
   readonly shoulder: ArrayLike<number>
   /** The knuckles of the other hand at the contact, in a blow thrown with both (a shove): it goes to the aim beside this one. */
   readonly other?: ArrayLike<number>
+  /** How much of the contact is read off the pose as it is drawn (`StrikeShort.settled`). */
+  readonly settled?: number
 }
 
 export type FightArms = {
@@ -981,6 +987,7 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
         short.share = 1
         short.weight = layer
         short.load = 0
+        short.settled = 0
         // no turn of the trunk for it (weight 0): the trunk is the new blow's
         arms[last.hand].aim(pose, stand, lastGoal, 0, last.knuckle, short)
         if (short.along <= BACK_IN_GUARD) last = null
@@ -995,6 +1002,7 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
       short.share = share
       short.weight = layer
       short.load = config.shortLoad
+      short.settled = fist.settled ?? 0
       if (weight < 1e-3 && short.share <= 0) return 0
       holdOut(aim, fist)
       if (gone < 1) {

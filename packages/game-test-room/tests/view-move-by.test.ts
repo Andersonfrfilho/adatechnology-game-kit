@@ -25,7 +25,12 @@ describe('a module moves the player over the floor', () => {
       room.look([from, 1.6, 0], [from, 1.6, -3])
       room.update(1 / 60)
       for (let f = 0; f < 60; f++) {
+        const [px, , pz] = room.playerPosition
+        const way = room.viewControl.wayOf([px, pz], 0.01, 0)
+        expect(room.playerPosition[0]).toBe(px)
         room.viewControl.moveBy(0.01, 0)
+        // (the engine keeps places in 32 bits: 40 m out they step by 4 micrometres)
+        expect(room.playerPosition[0]).toBeCloseTo(way[0], 5)
         room.update(1 / 60)
       }
       return room.playerPosition[0] - from

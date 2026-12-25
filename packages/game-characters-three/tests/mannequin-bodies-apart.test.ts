@@ -1,4 +1,3 @@
-import * as THREE from 'three'
 /** The player walking and running into a body, at a page's slow frames too: its place is never carried nearer than the separation, nor is the body pushed along. */
 import { expect, it } from 'vitest'
 import { openPunchBench } from './helpers/punch-bench'
@@ -44,21 +43,10 @@ it.each([
 }, 400000)
 
 it.each(['elder_m', 'average_f'])('%s falls and gets up without being walked through: the player held on W keeps off where it is drawn', async (id) => {
-  const { dom, play, room, bodyOf, standAt, placeOf, rested, avatar } = await openPunchBench({ perTest: true })
+  const { dom, play, room, standAt, placeOf, rested, pelvisDrawn, avatar } = await openPunchBench({ perTest: true })
   const said: string[] = []
-  // the pelvis joint of this body's mannequin, the one in the scene where the body stands before anything happens to it
-  const at = new THREE.Vector3()
-  const pelvises: THREE.Object3D[] = []
-  room.scene.traverse((object) => {
-    if (object.name === 'pelvis') pelvises.push(object)
-  })
-  const offOf = (object: THREE.Object3D): number => Math.hypot(object.getWorldPosition(at).x - bodyOf(id).x, at.z - bodyOf(id).z)
-  const node = pelvises.reduce((best, object) => (offOf(object) < offOf(best) ? object : best))
-  /** The pelvis as drawn, over the floor: the shown pose alone leaves out how the ground clip is placed on the floor, up to 9 cm as a body gets up. */
-  const drawn = (): readonly [number, number] => {
-    node.getWorldPosition(at)
-    return [at.x, at.z]
-  }
+  /** The pelvis as drawn, over the floor. */
+  const drawn = (): readonly [number, number] => pelvisDrawn(id)
   expect(play.cast(id, 'untrained')).toBe(true)
   rested(id)
   standAt(id, 0.8, placeOf(id, 'chest'))

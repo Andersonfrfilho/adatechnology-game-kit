@@ -37,6 +37,8 @@ export type FistStoop = {
   begin(fist: pure.StrikeFist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number, yaw: number): void
   /** A punch thrown standing begins at `target`: the body only turns to it, when it is well to a side. */
   face(target: ArrayLike<number>, contactIn: number, yaw: number): void
+  /** The radians `face` would turn the body by to `target`. */
+  turnTo(target: ArrayLike<number>): number
   /** The punch was cut short, or the next one stands: the body comes up from where it is. */
   release(): void
   /** The body fell or left the floor: nothing of the stoop is left. */
@@ -131,6 +133,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       ahead = angle === 0 ? yaw + Math.atan2(target[0]!, target[2]!) : null
       turnBackIn = contactIn
     },
+    turnTo: (target) => faceOf(target, FACED_STANDING, 0),
     release,
     drop() {
       made.release()

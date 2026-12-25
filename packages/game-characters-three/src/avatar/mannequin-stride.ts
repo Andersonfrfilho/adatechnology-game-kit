@@ -9,6 +9,8 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 export type StrideSource = {
   /** The longest step of a blow, metres (0: none). */
   readonly max: number
+  /** Who it steps to is moving out of its way (a body getting up): held up now, the step goes on once it can. */
+  readonly clears?: boolean
   /** Where the player's own keys ask to go over the floor (world, a unit vector, or zeros). */
   walk(): readonly [number, number]
   /** Moves the body over the floor by its own rules (walls, other bodies); how far it really went. */
@@ -88,7 +90,7 @@ export const createBlowStride = (skeleton: pure.Skeleton, source: () => StrideSo
       if (go <= 0) return
       const [x, z] = from.move(toward[0] * go, toward[1] * go)
       const went = x * toward[0] + z * toward[1]
-      if (went < go * HELD_UP) way.cancel()
+      if (went < go * HELD_UP && !from.clears) way.cancel()
       way.stopped(go - went)
       quiet = FORGOTTEN
     },

@@ -5290,6 +5290,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       moveBy(dx, dz) {
         if (!seating.seat) player.moveBy(dx, dz, true)
       },
+      wayOf: (from, dx, dz) => player.wayOf(from, dx, dz, true),
       setBodyHeading(heading, only) {
         if (heading === null && only !== undefined && bodyHeading !== only) return
         bodyHeading = heading

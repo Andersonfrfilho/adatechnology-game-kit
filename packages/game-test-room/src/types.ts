@@ -556,6 +556,8 @@ export interface RoomViewControl {
   turnBy(pitch: number, yaw: number): void
   /** Moves the player `dx`, `dz` metres (world, over the floor) at once, stopped by what is in the way as a walk is: the place of a body getting up goes where its hips went. Nothing while seated. */
   moveBy(dx: number, dz: number): void
+  /** Where `moveBy` would take a player standing at `from` (x, z), nothing moved: a way of several steps is looked at before it is taken. */
+  wayOf(from: readonly [number, number], dx: number, dz: number): readonly [number, number]
   /** The body's heading each frame (null: the view's), or null to take it off; with `only`, null takes off only that heading (a later one stays). */
   setBodyHeading(heading: (() => { readonly yaw: number; readonly free: boolean } | null) | null, only?: () => { readonly yaw: number; readonly free: boolean } | null): void
 }
