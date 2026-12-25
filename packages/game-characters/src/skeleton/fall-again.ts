@@ -99,7 +99,7 @@ export const turnedInClipOf = (skeleton: Skeleton, pose: Float64Array, posed: Po
 }
 
 /** A fall joined on its way: its motion, when it is joined (seconds into it), where that frame has the pelvis on the floor (x, z of the body's frame), and `keep`, which holds a frame placed (`posed`) to the way the fall alone takes the pelvis over the floor (the hands and the feet a clip holds are elsewhere in the pose the body comes from), dropping no faster than it falls. */
-export type FallAgain = { readonly motion: FallMotion; readonly at: number; readonly hips: readonly [number, number]; keep(seconds: number, posed: PosedSkeleton): void }
+export type FallAgain = { readonly motion: FallMotion; readonly at: number; readonly hips: readonly [number, number]; keep(seconds: number, posed: PosedSkeleton): void; /** What `keep` will do to the frame placed `posed` at `seconds`, still to come: it goes on falling from the last one kept. Nothing is kept by it. */ foresee(seconds: number, posed: PosedSkeleton): void }
 
 /** The fall `plan` (its clip `animation`, compiled: `compiled`) of a body that is at `pose` with its hips at `height` metres: joined where the fall has them that low, no earlier than `least` seconds into it. */
 export const fallAgainOf = (
@@ -157,16 +157,25 @@ export const fallAgainOf = (
   let last = at
   let y = height
   let speed = 0
+  const overTheWay = (seconds: number, drawn: PosedSkeleton): void => {
+    if (seconds - at >= FALL_AGAIN.blend) return
+    place(inner.sample(clock(seconds), sampled))
+    shiftBody(volume, drawn, posed.position[p]! - drawn.position[p]!, posed.position[p + 2]! - drawn.position[p + 2]!)
+  }
+  const raise = (drawn: PosedSkeleton, lift: number): void => {
+    if (lift <= 0) return
+    for (let j = 0; j < skeleton.count; j++) {
+      drawn.position[j * 3 + 1] = drawn.position[j * 3 + 1]! + lift
+      drawn.end[j * 3 + 1] = drawn.end[j * 3 + 1]! + lift
+    }
+    drawn.angles[1] = drawn.angles[1]! + lift
+  }
   return {
     motion,
     at,
     hips,
     keep(seconds, drawn) {
-      const since = Math.max(0, seconds - at)
-      if (since < FALL_AGAIN.blend) {
-        place(inner.sample(clock(seconds), sampled))
-        shiftBody(volume, drawn, posed.position[p]! - drawn.position[p]!, posed.position[p + 2]! - drawn.position[p + 2]!)
-      }
+      overTheWay(seconds, drawn)
       // the arms and the knees that held it up fold faster than it falls
       const dt = Math.max(0, seconds - last)
       const placed = drawn.position[p + 1]!
@@ -176,13 +185,12 @@ export const fallAgainOf = (
       if (dt > 0) speed = placed < falls ? speed + GRAVITY * dt : Math.max(0, Math.min((y - kept) / dt, speed + GRAVITY * dt))
       if (dt > 0) y = kept
       last = Math.max(last, seconds)
-      const lift = kept - placed
-      if (lift <= 0) return
-      for (let j = 0; j < skeleton.count; j++) {
-        drawn.position[j * 3 + 1] = drawn.position[j * 3 + 1]! + lift
-        drawn.end[j * 3 + 1] = drawn.end[j * 3 + 1]! + lift
-      }
-      drawn.angles[1] = drawn.angles[1]! + lift
+      raise(drawn, kept - placed)
+    },
+    foresee(seconds, drawn) {
+      overTheWay(seconds, drawn)
+      const dt = Math.max(0, seconds - last)
+      raise(drawn, y - speed * dt - (GRAVITY * dt * dt) / 2 - drawn.position[p + 1]!)
     },
   }
 }
