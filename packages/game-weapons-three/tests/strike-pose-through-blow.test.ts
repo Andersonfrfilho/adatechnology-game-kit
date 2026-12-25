@@ -8,7 +8,9 @@
  * follow-through's end, fitted; a tool with no edge, its length in that plane), never rolled across it as the machete and the cleaver were (5° and 85° on neighbouring frames, the clubs 20-60°: the forearm's twist held at its
  * limit and changing ends); and the tip keeps `TIP_CLEAR` off the head at every frame (the bats' and the stabbing knives' tips passed within 15 cm of it in the windup).
  *
- * The elbow holds for every tool and hand and is asked of each (2026-12-25: the swept windup had folded it to 150° again). The blade and the tip are not fixed yet (the table asks the hand where the joint track does not reach; spec golpe-tabela-por-familia): the guard counts the tools and hands that
+ * The elbow holds for every tool and hand and is asked of each (2026-12-25: the swept windup had folded it to 150° again). The blade and the tip hold for all but nine pairs (2026-12-25, the strike swept on the
+ * arm's joints about a trunk that faces its target; 32 before): the stabbing knives' tips pass 12 to 13 cm from the head on the way back, the iron pipe's starts and ends at its rest 15 cm from it, and
+ * the police baton lies 20 to 26 degrees off its arc. The guard counts the tools and hands that
  * fail any of the three and holds the count at `FAILING_CEILING`, written at the measured value. The number only falls, never rises, and there is no list of names.
  */
 import { afterEach, describe, expect, it } from 'vitest'
@@ -34,7 +36,7 @@ const TIP_CLEAR = 0.15
 /** Frames of a blow measured from the press: past the longest family blow. */
 const BLOW_FRAMES = 50
 /** The tool and hand pairs (of 38) that may fail a measure: the count measured when the guard was written, lowered as the table is fixed, never raised. */
-const FAILING_CEILING = 20
+const FAILING_CEILING = 9
 
 const rooms: TestRoom[] = []
 afterEach(() => {

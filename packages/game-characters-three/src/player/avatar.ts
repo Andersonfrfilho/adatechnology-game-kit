@@ -92,7 +92,7 @@ const HAND_OFFSET = { x: 0, y: -0.33, z: 0.04 }
 const ABSENT = -1e300
 
 /** Where a tried reach brings each hand, and for a blow tried at its impact where the shoulder joints are then (world space): the blow swings about them. */
-export type TrialPoses = Readonly<Record<'R' | 'L', HandPose>> & { readonly shoulders?: Readonly<Record<'R' | 'L', Vec3>>; readonly chest?: HandPose; readonly eye?: Vec3; readonly swivel?: Readonly<Record<'R' | 'L', number>> }
+export type TrialPoses = Readonly<Record<'R' | 'L', HandPose>> & { readonly shoulders?: Readonly<Record<'R' | 'L', Vec3>>; readonly chest?: HandPose; readonly eye?: Vec3; readonly head?: Vec3; readonly swivel?: Readonly<Record<'R' | 'L', number>> }
 
 export type PlayerAvatarSpec = Record<string, unknown>
 
@@ -490,6 +490,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     unionInto(clearanceScratch.trunk.makeEmpty(), upper, [...arms, headG])
     clearanceScratch.measured = true
   }
+  /** The middle of the head's ball (`clearanceOf`) in the pose as it is, world space. */
+  const headMiddle = (out: THREE_NS.Vector3): THREE_NS.Vector3 => {
+    if (!clearanceScratch.measured) measureClearance()
+    return (rig.headG as unknown as THREE_NS.Object3D).localToWorld(out.copy(clearanceScratch.head))
+  }
   const clearanceOf = (): BodyClearance => {
     if (!clearanceScratch.measured) measureClearance()
     const { at, turn, scale, trunk } = clearanceScratch
@@ -499,7 +504,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     upper.getWorldQuaternion(turn).invert()
     // the head's middle, world, then in the chest's frame (position and turn only)
     const head = clearanceOut.spheres[0]!
-    const centre = (rig.headG as unknown as THREE_NS.Object3D).localToWorld(clearanceScratch.point.copy(clearanceScratch.head)).sub(at).applyQuaternion(turn)
+    const centre = headMiddle(clearanceScratch.point).sub(at).applyQuaternion(turn)
     head.centre[0] = centre.x
     head.centre[1] = centre.y
     head.centre[2] = centre.z
@@ -535,7 +540,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
    */
   let poseEpoch = 0
   const trialKey = { now: new Float64Array(0), last: new Float64Array(0), has: false, run: null as ClipRun | null, clip: null as PoseClip | null, ask: null as unknown }
-  const trialKept = { eye: [0, 0, 0] as Vec3, shoulders: { R: [0, 0, 0] as Vec3, L: [0, 0, 0] as Vec3 }, chest: { position: [0, 0, 0] as Vec3, quaternion: [0, 0, 0, 1] as [number, number, number, number] } }
+  const trialKept = { eye: [0, 0, 0] as Vec3, head: [0, 0, 0] as Vec3, shoulders: { R: [0, 0, 0] as Vec3, L: [0, 0, 0] as Vec3 }, chest: { position: [0, 0, 0] as Vec3, quaternion: [0, 0, 0, 1] as [number, number, number, number] } }
   for (const side of ['R', 'L'] as const) {
     sockets[side].name = `hand_${side}`
     sockets[side].position.set(HAND_OFFSET.x, HAND_OFFSET.y, HAND_OFFSET.z)
@@ -1406,7 +1411,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     if (sameTrialKey(strike, targets.working === 'L' ? 'L' : 'R', tried, run)) {
       const again = armReach.trial(targets, view, true)
       if (!again || !tried) return again
-      return { ...again, shoulders: { R: [...trialKept.shoulders.R] as unknown as Vec3, L: [...trialKept.shoulders.L] as unknown as Vec3 }, eye: [...trialKept.eye] as unknown as Vec3, chest: { position: [...trialKept.chest.position] as unknown as Vec3, quaternion: [...trialKept.chest.quaternion] as [number, number, number, number] } }
+      return { ...again, shoulders: { R: [...trialKept.shoulders.R] as unknown as Vec3, L: [...trialKept.shoulders.L] as unknown as Vec3 }, eye: [...trialKept.eye] as unknown as Vec3, head: [...trialKept.head] as unknown as Vec3, chest: { position: [...trialKept.chest.position] as unknown as Vec3, quaternion: [...trialKept.chest.quaternion] as [number, number, number, number] } }
     }
     // and on the clip's own pose at that moment: its trunk turns and bends between now and then too (read and put back once per blow, not per frame)
     if (tried) strikeCommit.restore()
@@ -1453,10 +1458,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         ...trial,
         shoulders: { R: jointOf('R'), L: jointOf('L') },
         eye: root.localToWorld(trialEye).toArray() as Vec3,
+        head: headMiddle(trialJoint).toArray() as Vec3,
         chest: { position: [trialChest.at.x, trialChest.at.y, trialChest.at.z], quaternion: [trialChest.turn.x, trialChest.turn.y, trialChest.turn.z, trialChest.turn.w] },
       }
       for (const side of ['R', 'L'] as const) for (let i = 0; i < 3; i++) (trialKept.shoulders[side] as unknown as number[])[i] = poses.shoulders![side][i]!
       for (let i = 0; i < 3; i++) (trialKept.eye as unknown as number[])[i] = poses.eye![i]!
+      for (let i = 0; i < 3; i++) (trialKept.head as unknown as number[])[i] = poses.head![i]!
       for (let i = 0; i < 3; i++) (trialKept.chest.position as unknown as number[])[i] = poses.chest!.position[i]!
       for (let i = 0; i < 4; i++) trialKept.chest.quaternion[i] = poses.chest!.quaternion[i]!
     }

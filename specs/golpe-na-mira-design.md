@@ -938,3 +938,32 @@ Left, measured on the suites:
   the face no hold of the real arm leads with the edge by more than 0.19 (0.5 asked), the forearm at the end of its twist. It is the stroke's design (spec 026), not a search.
 - The katana's hand is 6 mm out of the view in one frame of the first person; the police baton's jab goes at the aim by a cosine of 0.492 and 0.496 (0.5 asked); the left nail bat turns a joint 0.1 to 0.3°
   past the arm's rate between two samples in some runs and not in others. All three came with the line of the impact's eye.
+
+### 13.12 The stroke redesigned: the trunk faces its target, the arm sweeps through it (2026-12-25)
+
+Owner's decision, 2026-12-25: the stroke is redesigned before the merge. Two causes, the first one under the second.
+
+- **The trunk turned past its target.** The body's commit (`strike-commit.ts`, §2.6) is what the clip leaves out, and it was laid over the clip's turn whole. It rose from the blow's start, so it gave the
+  clip's windup back; it added all of the hips' and the chest's range whatever the blow; carried on past the impact it doubled, the hips at 90° where their range is 45°. The bat's chest, off its target:
+
+  | | strike starts | impact | follow-through ends |
+  |---|---|---|---|
+  | the clip alone | -43° | 17° | 54° |
+  | drawn before | 3° | 79° | 179° |
+  | drawn now | -43° | 17° | 54° |
+
+  With the target beside and behind the shoulder there was no arm to find: both hands went round behind the back, and what the arm's ranges left had the blade across its arc. Now the turn rises
+  through the strike alone, neither joint passes its range, and each attack says how much of the turn it takes (`BodyCommit.turnShare`): 1 for a stab, whose shoulder it brings ahead; 0.3 for one arm's arc and
+  the baton's jab; 0 for two hands on a haft, whose pivot is between the shoulders and gets no nearer by turning.
+- **The stroke was a path of the hand in the chest's frame**, while the trunk carries the head on another. The strike and the follow-through are now one sweep of the arm's own joints through the aimed
+  point (`strokeOver`), inside their ranges by construction, searched for the hold and the way whose blade lies in the plane its head really goes in, the edge first, the trunk's motion in it. The
+  tool and the forearm keep out of the trunk, the haft in the other hand, the hand in the view: these cost the most.
+- **A level swing bent the trunk down.** The lean was all the commit's at whatever height the blow was aimed. It is now by how far under the shoulder the aim is (`commitTo`).
+- **The last centimetres of the reach leave the arm one hold**, the elbow locked. In the open air a blow lands 7.5 to 15 cm short of them (`STROKE_ROOM`); on a surface, where it is.
+
+Measured: `strike-pose-through-blow` 9 pairs over a measure (32 before; its ceiling is 9 now). The bat at the impact has its wrists 21 cm over the shoulders (54 before), the trunk 8° off upright.
+New guards, both red on the code before: `level-swing.test.ts` (hands' height, lean, the chest's turn, no hand behind the back, both hands) and two cases of `strike-commit.test.ts`. The three first-person
+cases of §13.11 are met.
+
+Left: the stabbing knives' tips pass 12 to 13 cm from the head on the way back (15 asked); the iron pipe's is 15 cm from it at its rest; the police baton lies 20 to 26° off its arc (15 asked): it folds back along
+the forearm, and few holds of the arm put its end on the point.

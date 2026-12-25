@@ -310,6 +310,8 @@ export type ReachTrial = Readonly<Partial<Record<ToolHand, HandPose>>> & {
   readonly chest?: HandPose
   /** Where the first person's eye is in that pose, world space: it goes with a blow's turn and step only in part, so the chest does not say it. Absent, it stays where it is. */
   readonly eye?: Vec3
+  /** The middle of the head in that pose, world space: the ball of `BodyClearance` a tool keeps out of, which turns and nods on the chest through a blow. Absent, it stays where it is on the chest. */
+  readonly head?: Vec3
   /** Where each elbow went round the line from its shoulder to its wrist in that reach (radians, `HandStrike.swivel`). Absent, arms that do not say. */
   readonly swivel?: Readonly<Partial<Record<ToolHand, number>>>
 }

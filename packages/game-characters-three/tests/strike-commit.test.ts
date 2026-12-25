@@ -8,7 +8,7 @@ import * as THREE from 'three'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 import { ATTACK_CLIPS, clipPhases, phasesOfClip } from '@adatechnology/game-characters-people'
 
-import { createPlayerAvatar } from '../src'
+import { BODY_COMMIT, createPlayerAvatar } from '../src'
 
 type Avatar = ReturnType<typeof createPlayerAvatar>
 const DT = 1 / 60
@@ -102,6 +102,32 @@ describe('the body commits to a blow', () => {
       for (let more = 0; more < 30; more++) body.update(DT, { armed: false, pitch: 0 })
       expect(fig(body).getWorldPosition(new THREE.Vector3()).distanceTo(restFig), 'the hips are back').toBeLessThan(1e-4)
       expect(Math.abs(fig(body).rotation.y - restHipYaw), 'the hips face ahead again').toBeLessThan(1e-6)
+    })
+  }
+  // 2026-12-25: the turn rose from the blow's start, over a clip that winds the trunk back meanwhile, and carried on past the impact it doubled: a bat was swung from a trunk square to
+  // the target and ended with its back to it, the hips at 90 degrees
+  for (const side of ['R', 'L'] as const) {
+    it(`${side === 'R' ? 'right' : 'left'}-handed: the windup is the clip's own, and carried on the hips keep inside their range`, () => {
+      const swing = ATTACK_CLIPS.find((each) => each.id === 'bat_swing')!
+      const phases = clipPhases('bat_swing')!
+      const plain = standing()
+      const body = standing()
+      const targets = targetsOf(body, side, 1)
+      targets.strike = { ...targets.strike!, commit: { hipTurn: 1, chestTurn: 0.5, lean: 0, followTurn: 1 } }
+      const rest = fig(body).rotation.y
+      plain.play(swing)
+      body.play(swing)
+      let most = 0
+      for (let frame = 0; frame < Math.round(swing.duration / DT); frame++) {
+        plain.update(DT, { armed: false, pitch: 0 })
+        body.update(DT, { armed: false, pitch: 0 })
+        body.reach(targets, null)
+        plain.reach({ ...targets, strike: null }, null)
+        if ((frame + 1) * DT <= phases.strike) expect(Math.abs(fig(body).rotation.y - fig(plain).rotation.y), `the hips in the windup, frame ${frame}`).toBeLessThan(1e-6)
+        most = Math.max(most, Math.abs(fig(body).rotation.y - rest))
+      }
+      expect(most, 'the hips turned').toBeGreaterThan(0.1)
+      expect(most, 'the hips past their range').toBeLessThanOrEqual(BODY_COMMIT.hipTurn + 1e-6)
     })
   }
   // R1 (§2.6 rev. 3): the stroke rides the chest through the whole blow, so a trial asked at any moment of it is the body then, not the impact's body
