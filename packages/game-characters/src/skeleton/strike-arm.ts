@@ -67,9 +67,10 @@ export const STRIKE_AHEAD = 0.1
  * the seconds: the clip's whole arc shrinks between the guard and the aim, so the fist never runs past it and comes back from it. `weight` is how much of the blow the body takes (the fighting layer's);
  * `load` is the way the fist keeps to the aim at least (metres): with its guard nearer than that, it is drawn back toward its own shoulder before it goes (0: not drawn back).
  * `turn` is how far the trunk was turned for it already (`StrikeArm.turn`, degrees, left positive).
- * `along` is written by `aim`: how far along from its guard (0) to its contact (1) the clip has the fist.
+ * `along` is written by `aim`: how far along from its guard (0) to its contact (1) the clip has the fist. `settled` is how much of the contact is read off the pose itself, its trunk turned (0 to 1): the turn is
+ * about the vertical for a body standing, but a trunk folded over a low blow turns about its own axis, and the fist is up to half a metre from there.
  */
-export type StrikeShort = { guard: ArrayLike<number>; share: number; weight: number; load: number; turn: number; along: number }
+export type StrikeShort = { guard: ArrayLike<number>; share: number; weight: number; load: number; turn: number; along: number; settled?: number }
 
 export type StrikeArm = {
   readonly side: Side
@@ -198,6 +199,8 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
       // the solve is the skeleton's own frame, its root where the pose puts it: the two differ by a lift
       const lift = posed.position[1]! - free.position[1]!
       const p = posed.position
+      const settled = short?.settled ?? 0
+      if (settled > 0) for (let k = 0; k < 3; k++) turnedContact[k] = turnedContact[k]! + settled * (p[knuckle + k]! - turnedContact[k]!)
       let part = weight
       let drawn = 0
       let straight = 0
