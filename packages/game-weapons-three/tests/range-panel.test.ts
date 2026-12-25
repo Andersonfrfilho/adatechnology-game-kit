@@ -14,6 +14,7 @@ const held = (weapon: string): Held => ({ weapon, ammo: 15, capacity: 15, reserv
 /** The module in a room that does only what the module asks of it: tools in two hands, a panel, frames. */
 const room = () => {
   let main = held('beretta_92fs'), off: Held | null = null
+  let yaw = -Math.PI
   let change: (change: BenchChange) => void = () => undefined
   let event: (event: HostEvent) => void = () => undefined
   let avatar: Avatar | null = null
@@ -28,6 +29,7 @@ const room = () => {
       guns,
       shields: createBodyShields,
       wear: (body: Avatar | null) => void (avatar = body),
+      turnView: (by: number) => void (yaw += by),
       take(id: string) {
         main = held(id)
         event({ type: 'tool', weapon: id } as HostEvent)
@@ -46,7 +48,7 @@ const room = () => {
   const host = {
     THREE, scene, camera,
     tool: () => ({ ...main, offHand: off }),
-    player: () => ({ yaw: -Math.PI, position: [0, 0, 0], pitch: 0, cameraMode: 'third' }),
+    player: () => ({ yaw, position: [0, 0, 0], pitch: 0, cameraMode: 'third' }),
     groundAt: () => 0,
     addObject(objectId: string) {
       const root = new THREE.Group()
@@ -81,6 +83,7 @@ const room = () => {
     hands: () => [main.weapon, off?.weapon ?? null],
     reserve: () => main.reserve,
     wears: () => avatar,
+    yaw: () => yaw,
   }
 }
 
@@ -157,5 +160,44 @@ describe('the panel of the pistols', () => {
     run(1.5)
     expect(reserve()).toBeGreaterThanOrEqual(99)
     detach()
+  })
+
+  it('S twice at the aim turns the view half round, S reaches the room all the same, and a click or another key of the gun waits for the end', () => {
+    const { run, detach, yaw } = room()
+    const heard: string[] = []
+    const hear = (event: Event): void => void heard.push(event instanceof KeyboardEvent ? event.code : event.type)
+    const press = (code: string): void => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }))
+      window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }))
+    }
+    const click = (): void => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true }))
+    }
+    run(0.8)
+    Object.defineProperty(document, 'pointerLockElement', { value: document.body, configurable: true })
+    window.addEventListener('keydown', hear)
+    window.addEventListener('mousedown', hear)
+    try {
+      press('KeyS')
+      run(0.05)
+      expect(yaw()).toBe(-Math.PI)
+      press('KeyS')
+      run(0.3)
+      expect(yaw()).toBeGreaterThan(-Math.PI + 0.5)
+      click()
+      press('KeyR')
+      press('KeyS')
+      run(1)
+      expect(yaw()).toBeCloseTo(0, 6)
+      expect(heard).toEqual(['KeyS', 'KeyS', 'KeyS'])
+      click()
+      press('KeyR')
+      expect(heard.slice(3)).toEqual(['mousedown', 'KeyR'])
+    } finally {
+      window.removeEventListener('keydown', hear)
+      window.removeEventListener('mousedown', hear)
+      Reflect.deleteProperty(document, 'pointerLockElement')
+      detach()
+    }
   })
 })

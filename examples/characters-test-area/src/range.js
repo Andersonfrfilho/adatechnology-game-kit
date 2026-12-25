@@ -33,6 +33,7 @@ export function loadInto(room) {
         guns,
         shields: createBodyShields,
         step: (step) => room.shovePlayer({ ...step, strength: 0 }),
+        turnView: (yaw) => room.viewControl.turnBy(0, yaw),
         disarm: {
           seizing: createSeizing,
           knocked: knockOutcome,

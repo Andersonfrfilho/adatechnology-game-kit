@@ -16,6 +16,7 @@ import type { THREE_NS, Three } from '../three'
 import { isProneMove } from '../avatar/aim-kneel-moves'
 import type { AimKneel } from '../avatar/aim-kneel-moves'
 import type { GunRequest } from './guns-ahead'
+import { createAboutFaceTurn } from './mannequin-about-face'
 import type { MannequinAvatar } from '../avatar/mannequin-avatar'
 import { PITCH_FOLLOW } from '../avatar/mannequin-avatar'
 import { CARRIED, carryPlan } from './carry-plan'
@@ -26,6 +27,8 @@ export type GunGuard = 'high' | 'low'
 const RUN_FROM = 2.2
 /** Seconds a gun stays at the aim after a shot before it goes back to its guard, and the share of the aim down the sights from which it leaves it. */
 const BACK_TO_GUARD = 1.2, AIMING = 0.05
+/** The share of a guard left from which a gun is at the aim. */
+export const AT_AIM = 0.05
 /** Nearer than this to the shoulder, metres, a body is in the way of the gun at the aim: the arms and the barrel. */
 const CROWDED = 0.85
 export type GunnerAction = 'reload' | 'reload_empty' | 'holster' | 'draw' | 'rack' | 'clear' | 'check' | 'inspect' | 'cock' | 'decock' | 'safety_on' | 'safety_off' | 'burst' | 'single_shots' | 'whip'
@@ -245,6 +248,10 @@ export type MannequinGunner = {
   toAim(): void
   /** How far the guns are from the aim in a guard, 0..1. */
   readonly guarded: number
+  /** Back is pressed, at `now` seconds: twice in a row with the guns at the aim, it turns about with them in their guard. True: it starts. */
+  pressBack(now: number): boolean
+  /** It is turning about: no shot, and the hands do nothing else. */
+  readonly turningAbout: boolean
   /** Crouched, it sits on its heel. */
   low: boolean
   /** Face down on its elbows; false gets it up to its knee. */
@@ -275,7 +282,7 @@ export type GunnerStep = { readonly away: readonly [number, number, number]; rea
 /** The player's body as a mannequin with a gun of the weapons package in its hands, the holster and the pouch on it, seen from its own eyes and from outside. */
 export type ShieldBlow = { /** The middle of the shield's front. */ readonly from: THREE_NS.Vector3; readonly direction: THREE_NS.Vector3; readonly energy: number }
 
-export const createMannequinGunner = (options: { readonly THREE: Three; /** Solves the body's ground clips off the frame. */ readonly solve?: CrowdSolve; readonly shields?: GunnerShields; readonly onBlow?: (blow: ShieldBlow) => void; /** The butt of a gun has landed: where, and the way it went. */ readonly onWhip?: (blow: ShieldBlow) => void; readonly guns: GunnerGuns; readonly player: ModuleHost['player']; /** A hand has its gun ready to fire, or has started to put it away (null). */ readonly onHand?: (off: boolean, weapon: string | null) => void; /** The camera of the view: off the body's eyes while a wall, or a view a script asked for, keeps it there. */ readonly camera: THREE_NS.Object3D; /** The point under the crosshair in the world (`ModuleHost.aimTarget`). Absent: the gun stays parallel to the view. */ readonly target?: () => readonly [number, number, number] | null; /** Carries the player over the floor (world), eased, for a step of the body's own. Absent: it takes up only what is already in reach. */ readonly step?: (step: GunnerStep) => void; readonly side: 'R' | 'L'; readonly settings: GunnerSettings }): MannequinGunner => {
+export const createMannequinGunner = (options: { readonly THREE: Three; /** Solves the body's ground clips off the frame. */ readonly solve?: CrowdSolve; readonly shields?: GunnerShields; readonly onBlow?: (blow: ShieldBlow) => void; /** The butt of a gun has landed: where, and the way it went. */ readonly onWhip?: (blow: ShieldBlow) => void; readonly guns: GunnerGuns; readonly player: ModuleHost['player']; /** A hand has its gun ready to fire, or has started to put it away (null). */ readonly onHand?: (off: boolean, weapon: string | null) => void; /** The camera of the view: off the body's eyes while a wall, or a view a script asked for, keeps it there. */ readonly camera: THREE_NS.Object3D; /** The point under the crosshair in the world (`ModuleHost.aimTarget`). Absent: the gun stays parallel to the view. */ readonly target?: () => readonly [number, number, number] | null; /** Carries the player over the floor (world), eased, for a step of the body's own. Absent: it takes up only what is already in reach. */ readonly step?: (step: GunnerStep) => void; /** Turns the view by this much, radians, on top of the hand's. Absent: the body does not turn about. */ readonly turnView?: (yaw: number) => void; readonly side: 'R' | 'L'; readonly settings: GunnerSettings }): MannequinGunner => {
   const { THREE, guns, settings, side, camera } = options
   const other = side === 'R' ? 'L' : 'R'
   const avatar = createPlayerMannequin({ THREE, body: { sex: settings.sex }, kneels: [side], ...(options.solve ? { solve: options.solve } : {}) })
@@ -439,6 +446,13 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     return asked + level.kept
   }
   let turned = false
+  // to the side of the hand that steadies the gun: the muzzle goes round on the inside
+  const aboutFace = options.turnView ? createAboutFaceTurn({ avatar, side: side === 'R' ? 1 : -1, turnView: options.turnView }) : null
+  /** On its feet with its guns at the aim, and the hands at nothing else. */
+  const canTurnAbout = (): boolean => {
+    if (stoop || grasp || lying || avatar.kneeling !== null || avatar.down || avatar.air || avatar.stumbling || !(isOut(main) || isOut(second))) return false
+    return all.every((hand) => !hand.gun || (!hand.stowed && !hand.reaching && hand.gun.tool.action === null && (!isOut(hand) || (hand.gun.works && hand.gun.tool.guarded <= AT_AIM && !hand.gun.tool.strain))))
+  }
   let grasp: MannequinGunner['grasp'] = null
   const put = (hand: Hand): void => {
     hand.rig?.dispose()
@@ -683,7 +697,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     for (const { gun } of all) if (gun) gun.tool.lying = prone
     const canCrawl = isDown && lying && pure.ground.groundKeysReady(skeleton, PRONE_CLIPS.crawl)
     avatar.setProne(isProne ? { speed: canCrawl ? pure.PRONE_RULES.crawlSpeed : 0, eye: avatar.eye(eyesAt).y - avatar.root.position.y, depth: 1, crouched: true, pitch: PRONE_PITCH } : null)
-    avatar.setKneel(lying ? kneels.belly : stoop?.steps ? null : stoop ? (stoop.from ? kneels.floor : kneels.ankle) : isArmed ? (low ? kneels.heel : kneels.knee) : null)
+    avatar.setKneel(aboutFace?.active ? null : lying ? kneels.belly : stoop?.steps ? null : stoop ? (stoop.from ? kneels.floor : kneels.ankle) : isArmed ? (low ? kneels.heel : kneels.knee) : null)
   }
   const drawWanted = (): void => {
     if (!wanted || isOut(main) || main.gun?.tool.action) return
@@ -733,7 +747,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     get rooted() {
       const { kneeling } = avatar
       const isDown = kneeling === 'lain' || kneeling === 'crawl'
-      return (stoop !== null && !stoop.steps) || Boolean(main.gun?.tool.strain) || grasp !== null || (lying && !isDown) || (!lying && kneeling !== null && isProneMove(kneeling))
+      return Boolean(aboutFace?.active) || (stoop !== null && !stoop.steps) || Boolean(main.gun?.tool.strain) || grasp !== null || (lying && !isDown) || (!lying && kneeling !== null && isProneMove(kneeling))
     },
     get guard() {
       return guard
@@ -741,6 +755,16 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     set guard(next) {
       guard = next
       aimsFor = 0
+    },
+    pressBack(now) {
+      if (!aboutFace) return false
+      const { yaw } = options.player()
+      if (!aboutFace.press(now, canTurnAbout(), turned ? heading.yaw : yaw, yaw)) return false
+      aimsFor = 0
+      return true
+    },
+    get turningAbout() {
+      return aboutFace?.active ?? false
     },
     toAim() {
       aimsFor = BACK_TO_GUARD
@@ -893,12 +917,16 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       if (!moved) tool.lay(asked)
     },
     update(dt, reloading) {
+      aboutFace?.step(dt)
       // read between frames, with the body and the camera both where the last one left them: inside the body's update its feet are not on the floor yet
       off.copy(camera.position).sub(avatar.eye(eyesAt)).applyQuaternion(bodyInverse.copy(avatar.root.quaternion).invert())
       const { yaw, pitch, cameraMode, position, speed } = options.player()
       const near = isOut(main) ? main.gun : isOut(second) ? second.gun : null
       const at = cameraMode === 'third' && near ? options.target?.() : null
-      if (at) {
+      if (aboutFace?.active) {
+        heading.yaw = aboutFace.faces(yaw)
+        heading.pitch += (pitch - heading.pitch) * (1 - Math.exp(-TURN_RATE * dt))
+      } else if (at) {
         // from where the gun is, not the body's axis: it is held off it, and lower than the eyes
         near!.tool.model.getWorldPosition(gunAt)
         if (near !== second.gun && isOut(second)) gunAt.lerp(second.gun!.tool.model.getWorldPosition(eyesAt), 0.5)
@@ -937,7 +965,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
         crowding.at(crowdAt)
         if (aimsFor > 0 || (!whipping && crowdAt.distanceTo(this.shoulder(whipFrom, crowding.off)) > CROWDED)) crowding = null
       }
-      const held = aimsFor > 0 || guns.aim() > AIMING ? null : (guard ?? (crowding ? 'high' : isRunning ? 'low' : null))
+      const held = aboutFace?.guarding ? 'high' : aimsFor > 0 || guns.aim() > AIMING ? null : (guard ?? (crowding ? 'high' : isRunning ? 'low' : null))
       avatar.pitchFollow = isKicked ? KICK_FORGOTTEN : PITCH_FOLLOW
       for (const hand of all) {
         const { gun, stowed, level } = hand

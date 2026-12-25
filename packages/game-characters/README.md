@@ -75,6 +75,10 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `skeleton.bodyComboOf(strike)` (the body blow, then the other hand to the face); `skeleton.bodyBlowPointOf` (the stomach or the ribs on the trunk's front), `skeleton.lowGuardPoseOf`
   (elbows on the flanks, forearms over the stomach, solved by reach) and `skeleton.lowBlockPointOf` (where a body blow stops on the forearm); `skeleton.createBodyBlowLayer(skeleton)`
   lays the reaction (`BODY_BLOW_REACTION`, degrees: to the stomach the trunk folds and the hips go back over still feet, to the ribs it bends over the side hit).
+- An about-face with a weapon at the aim (`skeleton/about-face.ts`), of any weapon: `createAboutFace(rules?)` is the rule (`press(now, allowed, side)` twice within `doubleTap` starts it, `step(dt)` answers how
+  much to turn the view by, half a turn in all; `guarding` says while when the weapon is in its guard) and `createAboutFaceBody(skeleton, rules?)` the pose: the head ahead of the trunk, the trunk ahead of
+  the hips, the feet round in three steps with the standing one still on its ball, standing or crouched (`begin(crouched)`, then `lay(pose, face, stand)` every frame, the body's root turned by `face.trunk`; no
+  allocation). The numbers are one object, `ABOUT_FACE` (double press, seconds, when each part turns, the guard, the steps). It takes the feet as it finds them, also in the middle of a stride.
 - A body that stoops to land a blow low (`skeleton/strike-stoop.ts`): `createStrikeStoop(skeleton)`, one per body, a layer over the pose of any blow. Given the point that strikes (a knuckle, a
   heel: a `ReachPoint` of the reference pose), the blow's pose at its contact and the target, the pelvis goes down and back, the knees bend over feet that stay on their place, the trunk
   leans and turns with the shoulder that strikes and the head looks at the target; down by the contact, up in the recovery, without a jump when it is interrupted or followed by another blow. A target
