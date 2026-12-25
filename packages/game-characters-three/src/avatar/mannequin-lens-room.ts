@@ -1,5 +1,5 @@
 import type { THREE_NS, Three } from '../three'
-import type { ArmsAround } from './mannequin-avatar'
+import type { ArmsAround } from './arms-around'
 
 /**
  * The lens's room in the first person (owner: nothing cut open): the fist of a blow that lands on the face comes to the eye, nearer than the near plane, and showed hollow. While a hand, forearm or foot of another body

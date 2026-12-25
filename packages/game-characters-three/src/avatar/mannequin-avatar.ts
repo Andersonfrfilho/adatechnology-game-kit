@@ -10,6 +10,7 @@ import type { AimKneel, KneelMove } from './aim-kneel-moves'
 import { createDownView } from './mannequin-down-view'
 import { createLensRoom } from './mannequin-lens-room'
 import { createViewGuard } from './mannequin-view-guard'
+import type { ArmsAround } from './arms-around'
 import { createNeckLid } from './mannequin-neck-lid'
 import type { ViewGuardBlow } from './mannequin-view-guard'
 import { createHeadElevation } from './mannequin-head-elevation'
@@ -272,8 +273,6 @@ export type StrikeAim = {
   /** The point is on a body getting up, where it is by the contact. */
   readonly moves?: boolean
 }
-/** The bodies near an avatar's arms: the first `count()` of `bodies` as they stand this frame (asked once a frame; the list is kept and filled again). */
-export type ArmsAround = { readonly bodies: readonly pure.ClearanceBody[]; count(): number }
 /** What a strike is thrown at, picked at its start from its id and its hand (a kick: its leg): null throws it in the air. */
 export type StrikeAimSource = (id: string, hand: 'L' | 'R') => StrikeAim | null
 /** The aimed strike playing: its id, its hand, how much of the way to the aim the fist is taken (0 the clip, 1 on the aim: at the contact), and how far the knuckles stopped from where they were asked to go this frame (metres: past the arm's reach, or a joint's range). */
