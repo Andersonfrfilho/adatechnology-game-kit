@@ -486,8 +486,8 @@ const FALL_SETTLES = 0.4
 const CLEAR_FOR = 0.7
 /** The leg a kick at a body lying is thrown standing on is in the body deeper than this (metres): the player goes round it (`kickStandOf`). */
 const STOOD_IN = 0.01
-/** That leg has this much between it and the body, metres: the knee gives as the kick lands. With no such place, one out of the body. */
-const STOOD_SPARE = [0.03, 0] as const
+/** That leg has this much between it and the body, metres: the knee gives as the kick lands, most under a stomp. With no such place, one out of the body. */
+const STOOD_SPARE = { low: [0.03, 0], stomp: [0.06, 0.03, 0] } as const
 /** With no place at the distance the player is from the hips, they are looked for this much farther out each time, metres. */
 const STAND_WIDER = 0.1
 /** Moved in a frame by more than this over the room it gives (metres), the player goes on its own. */
@@ -1773,7 +1773,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     const free = (spot: readonly [number, number], before: readonly [number, number]): boolean => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, round.from) && roomLets(before, spot)
     const wayTo = (spot: readonly [number, number]): number => Math.hypot(spot[0] - x, spot[1] - z)
-    for (const spare of STOOD_SPARE) {
+    for (const spare of STOOD_SPARE[thrown.kind]) {
       if (!inBody(straight, end, spare)) return null
       let stand: readonly [number, number] | null = null
       for (let wider = 0; wider < strideMax(); wider += STAND_WIDER) {
