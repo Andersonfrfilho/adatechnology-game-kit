@@ -1750,10 +1750,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const end = [x + (straight.x - x) * go, z + (straight.z - z) * go] as const
     // (no farther short than the straight step leaves it, and with room for the leg)
     const short = Math.max(0, lacks - go * far)
+    // (the region is where it is from every place: looked for once, and the leg only where the foot gets to it)
     const reaches = (spot: readonly [number, number], spare: number): boolean => {
-      const at = groundFacedOf({ ...thrown, stand: spot })
-      const left = at?.room ? pure.strikeRoomStepOf(Math.hypot(at.x - spot[0], at.z - spot[1]), at.room) : Infinity
-      return !!at && left <= short && left > -KICK_STEP_FROM && !inBody(at, spot, spare)
+      const left = pure.strikeRoomStepOf(Math.hypot(straight.x - spot[0], straight.z - spot[1]), straight.room!)
+      return left <= short && left > -KICK_STEP_FROM && !inBody(straight, spot, spare)
     }
     const free = (spot: readonly [number, number], before: readonly [number, number]): boolean => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, round.from) && roomLets(before, spot)
     const wayTo = (spot: readonly [number, number]): number => Math.hypot(spot[0] - x, spot[1] - z)
@@ -1761,7 +1761,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (!inBody(straight, end, spare)) return null
       let stand: readonly [number, number] | null = null
       for (let wider = 0; wider < strideMax(); wider += STAND_WIDER) {
-        const spot = groundStandOf({ ...round, max: strideMax(), wider, reaches: (at) => reaches(at, spare), free })
+        // (no farther than the one found: it would not be taken)
+        const spot = groundStandOf({ ...round, max: stand ? wayTo(stand) : strideMax(), wider, reaches: (at) => reaches(at, spare), free })
         if (spot && (!stand || wayTo(spot) < wayTo(stand))) stand = spot
       }
       if (stand) return { stand, near: Math.hypot(x - round.middle[0], z - round.middle[1]) }
@@ -1821,13 +1822,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const groundFacedOf = ({ id, other, region, kind, stand }: GroundKickThrow): FacedBody | null => {
     const lying = downedOf(other)
     if (!lying || !avatar) return null
-    const { x, z } = stand ? { x: stand[0], z: stand[1] } : playerPlace()
-    groundKickWayOf(kind, region, lying, x, z, GROUND_POINT, GROUND_FROM)
+    groundRegionTopOf(lying, region, GROUND_POINT)
     const reach = kickReachOf(avatar.fight, id) + (kind === 'low' ? pure.GROUND_KICK.lowSide[groundKickPartOf(region)].back : 0)
     return { x: GROUND_POINT[0]!, z: GROUND_POINT[2]!, depth: 0, room: { least: reach + (kind === 'stomp' ? GROUND_ROOM / 2 : 0), most: reach + GROUND_ROOM }, stand }
   }
   const GROUND_POINT = new Float64Array(3)
-  const GROUND_FROM = new Float64Array(3)
   /** Where the player may stand to kick `other` with `id`, from its place: near enough for the leg, far enough for the trunk that goes ahead with it. Null before the clip is there. */
   const kickRoomAt = (id: string, other: Other): pure.StrikeRoom | null => {
     const thrown = pure.kickOfClip(id)
