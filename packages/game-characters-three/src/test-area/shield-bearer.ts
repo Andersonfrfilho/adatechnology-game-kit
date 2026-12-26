@@ -9,11 +9,15 @@ import type { MannequinTarget } from './mannequin-target'
 
 /** What it lets go of leaves its hand this fast, m/s and rad/s. */
 const LETS_GO = { up: 0.3, spin: [1, 2, 1] } as const
+/** From the back of a shield to its front, metres. */
+const SHIELD_THICK = 0.03
 const NOT_FIRED = { fired: 0, reloading: false } as const
 
 export type ShieldBearer = {
   /** The shield before it; null while it is down. */
   readonly shield: GunnerShield['tool'] | null
+  /** How far the front of its shield is before the body's axis, metres; 0 without it. */
+  readonly front: number
   update(dt: number): void
   /** The shield of the world goes where the hand has it: before the host's physics steps (the `input` phase), or its solid stays where it was made. */
   settle(): void
@@ -92,6 +96,9 @@ export const createShieldBearer = (options: {
   return {
     get shield() {
       return held?.shield.tool ?? null
+    },
+    get front() {
+      return held?.isPlaced ? (held.shield.tool.placed?.offset.z ?? 0) + SHIELD_THICK : 0
     },
     update(dt) {
       if (target.down) letGo()

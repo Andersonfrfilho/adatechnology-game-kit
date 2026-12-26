@@ -15,7 +15,7 @@ import { readObj } from './obj.ts'
 import type { ObjMesh } from './obj.ts'
 import { volumeOf } from './math.ts'
 import { packAsset } from './pack.ts'
-import { ALIGN_BONES, ALIGN_ORGAN_BONES, ALIGN_REGION_OF, BONES, MUSCLES, ORGANS, SKIN, UNWEIGHED } from './parts.ts'
+import { ALIGN_BONES, ALIGN_ORGAN_BONES, ALIGN_REGION_OF, BONES, DRAWN_ORGANS, MUSCLES, SKIN, UNWEIGHED } from './parts.ts'
 import type { OrganId } from './parts.ts'
 
 const argument = (name: string): string | undefined => {
@@ -87,7 +87,7 @@ const main = async (): Promise<void> => {
   const hra = placeHra(hraFolder, (id) => pieces.get(id)!)
   /** The volume of what ICRP 89 weighs of each organ on the BodyParts3D man (cubic metres): the drawn files, or the files of `measure` where only the surface is drawn. */
   const organVolumes: Partial<Record<OrganId, number>> = {}
-  for (const part of ORGANS) {
+  for (const part of DRAWN_ORGANS) {
     const meshes = part.source === 'hra' ? hra.meshes(part.hra!, part.files) : part.files.map(([file, name]) => {
       if (part.source === 'partof' || part.source === 'isa') return readIn(folders[part.source], file, name)
       const mesh = readBp3(file, name)
@@ -110,7 +110,7 @@ const main = async (): Promise<void> => {
     const measured = part.measure ? part.measure.map((file) => readObj(join(source, `${file}.obj`), file)) : meshes
     organVolumes[part.organ] = (organVolumes[part.organ] ?? 0) + measured.reduce((sum, mesh) => sum + volumeOf(mesh.positions, mesh.indices), 0)
   }
-  const parts = [...BONES, ...MUSCLES, ...ORGANS]
+  const parts = [...BONES, ...MUSCLES, ...DRAWN_ORGANS]
   const { report } = await packAsset({ parts, pieces, landmarks, organVolumes, out: join(repo, 'packages/game-characters-three/src/mannequin/anatomy/asset.generated.ts') })
   const alignReport = Object.fromEntries(
     [...Object.entries(alignments), ['organs', organFit] as const].map(([region, fit]) => [region, { scale: fit.scale, rmsMm: fit.rms * 1000, translation: fit.translation }]),

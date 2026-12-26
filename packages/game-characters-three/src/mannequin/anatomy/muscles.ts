@@ -5,6 +5,8 @@ import type { THREE_NS, Three } from '../../three'
 import type { AnatomyChainLink, AnatomyPiece } from './asset-types'
 import type { AnatomyMeshInfo, AnatomyPieceInfo, LoadedAnatomy } from './build'
 import type { LowerFold } from './fold'
+import { neckSharesOf } from './neck-base'
+import type { NeckShares } from './neck-base'
 import { placeInto, registerGroups } from './register'
 import type { GroupMap } from './register'
 import { separateSheets } from './separate'
@@ -51,7 +53,10 @@ export type SkinnedLayer = {
   readonly include?: (piece: AnatomyPiece) => boolean
   /** The lower trunk's fold (mannequin.ts `skinLower`): the vertices the pelvis and the hips hold go where the skin goes there. */
   readonly lowerFold?: LowerFold
+  /** The skin the layer settles under. */
   readonly restSkin?: RestSkin
+  /** The shares of the neck's and the head's turn at each height of the neck and the trunk's top (neck-base.ts). */
+  readonly neckShares?: NeckShares
   /** Changes the placed rest points before they are skinned (the organs' scale to their reference mass). */
   readonly adjust?: (placed: readonly PlacedPiece[]) => void
   /**
@@ -97,12 +102,12 @@ const rightOf = (joint: string): string => (joint.endsWith('L') ? `${joint.slice
 const skinJointOf = (group: string, map: GroupMap): string => (group === 'radius' ? 'forearmL' : map.joint)
 
 export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, lowerFold?: LowerFold, restSkin?: RestSkin): MusclesBuilt =>
-  buildSkinned(THREE, skeleton, root, material, loaded, { layer: 'muscle', maps: registerGroups(skeleton, loaded.asset, muscleScaleOf(skeleton.measures)), lowerFold, restSkin })
+  buildSkinned(THREE, skeleton, root, material, loaded, { layer: 'muscle', maps: registerGroups(skeleton, loaded.asset, muscleScaleOf(skeleton.measures)), lowerFold, restSkin, neckShares: neckSharesOf(skeleton, restSkin) })
 
 /** A layer of pieces skinned to the joints, one mesh for the body (the muscles above; the organs, organs.ts). */
 export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, spec: SkinnedLayer): MusclesBuilt => {
   const { asset, data } = loaded
-  const { maps, layer, lowerFold, restSkin } = spec
+  const { maps, layer, lowerFold, restSkin, neckShares } = spec
   const { index, reference } = skeleton
   const jointIndex = (joint: string): number => {
     const i = index.get(joint)
@@ -303,7 +308,22 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
   const slotOf = folded?.slot ?? new Int32Array(w.length).fill(-1)
   const foldOut = folded?.out ?? new Float32Array(0)
   const pelvis = jointIndex('pelvis')
-  const used = Int32Array.from(new Set([...a, ...b, ...(folded ? [pelvis, hipL, hipR] : [])]))
+  const thoracic = jointIndex('thoracic')
+  const neck = jointIndex('neck')
+  const head = jointIndex('head')
+  // at the neck and the trunk's top each vertex takes the shares of the neck's and the head's turn its height has (neck-base.ts), out of the weight it has on the thorax's and the neck's
+  // joints: what it passes to the neck's (negative: takes from it) and to the head's, both from the thorax's; the weight on a third joint (the clavicle's, the head's own) stays
+  const toNeck = new Float32Array(w.length)
+  const toHead = new Float32Array(w.length)
+  if (neckShares)
+    for (let v = 0; v < w.length; v++) {
+      const onNeck = (a[v] === neck ? 1 - w[v]! : 0) + (b[v] === neck ? w[v]! : 0)
+      const onBoth = onNeck + (a[v] === thoracic ? 1 - w[v]! : 0) + (b[v] === thoracic ? w[v]! : 0)
+      const height = restPositions[v * 3 + 1]!
+      toHead[v] = onBoth * neckShares.head(height)
+      toNeck[v] = onBoth * (1 - neckShares.head(height)) * neckShares.neck(height) - onNeck
+    }
+  const used = Int32Array.from(new Set([...a, ...b, thoracic, neck, head, ...(folded ? [pelvis, hipL, hipR] : [])]))
   /** Per joint, this frame: its rotation (3 x 3 row-major), then its translation. */
   const frame = new Float64Array(skeleton.count * 12)
   /** Per side (left, right), this frame: 0 with the hip bent up to FOLD_STEP_FROM, 1 from a right angle on. */
@@ -354,6 +374,9 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
       }
       const count = w.length
       const fp = pelvis * 12
+      const ft = thoracic * 12
+      const fn = neck * 12
+      const fh = head * 12
       for (let k = 0; k < 2; k++) {
         // the cosine between the pelvis's and the thigh's long axes (the middle columns of their rotations), eased in numbers: no call, no boxed number
         const h = (k === 0 ? hipL : hipR) * 12
@@ -426,9 +449,30 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
           out[i + 1] = jy + (out[i + 1]! - jy) * share
           out[i + 2] = jz + (out[i + 2]! - jz) * share
         }
-        const tx = m0 * nx + m1 * ny + m2 * nz
-        const ty = m3 * nx + m4 * ny + m5 * nz
-        const tz = m6 * nx + m7 * ny + m8 * nz
+        let tx = m0 * nx + m1 * ny + m2 * nz
+        let ty = m3 * nx + m4 * ny + m5 * nz
+        let tz = m6 * nx + m7 * ny + m8 * nz
+        const en = toNeck[v]!
+        const eh = toHead[v]!
+        if (en !== 0 || eh !== 0) {
+          // from where the thorax takes it to where the neck and the head do
+          const et = -en - eh
+          const d0 = frame[ft]! * et + frame[fn]! * en + frame[fh]! * eh
+          const d1 = frame[ft + 1]! * et + frame[fn + 1]! * en + frame[fh + 1]! * eh
+          const d2 = frame[ft + 2]! * et + frame[fn + 2]! * en + frame[fh + 2]! * eh
+          const d3 = frame[ft + 3]! * et + frame[fn + 3]! * en + frame[fh + 3]! * eh
+          const d4 = frame[ft + 4]! * et + frame[fn + 4]! * en + frame[fh + 4]! * eh
+          const d5 = frame[ft + 5]! * et + frame[fn + 5]! * en + frame[fh + 5]! * eh
+          const d6 = frame[ft + 6]! * et + frame[fn + 6]! * en + frame[fh + 6]! * eh
+          const d7 = frame[ft + 7]! * et + frame[fn + 7]! * en + frame[fh + 7]! * eh
+          const d8 = frame[ft + 8]! * et + frame[fn + 8]! * en + frame[fh + 8]! * eh
+          out[i] += d0 * ox + d1 * oy + d2 * oz + frame[ft + 9]! * et + frame[fn + 9]! * en + frame[fh + 9]! * eh
+          out[i + 1] += d3 * ox + d4 * oy + d5 * oz + frame[ft + 10]! * et + frame[fn + 10]! * en + frame[fh + 10]! * eh
+          out[i + 2] += d6 * ox + d7 * oy + d8 * oz + frame[ft + 11]! * et + frame[fn + 11]! * en + frame[fh + 11]! * eh
+          tx += d0 * nx + d1 * ny + d2 * nz
+          ty += d3 * nx + d4 * ny + d5 * nz
+          tz += d6 * nx + d7 * ny + d8 * nz
+        }
         const length = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1
         outNormal[i] = tx / length
         outNormal[i + 1] = ty / length

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { expect, it } from 'vitest'
 
 import { LENS_ROOM, createLensRoom } from '../src/avatar/mannequin-lens-room'
-import type { ArmsAround } from '../src/avatar/mannequin-avatar'
+import type { ArmsAround } from '../src/avatar/arms-around'
 
 /** The view goes back before a fist that comes to the eye, a little at a time, and stays put with nothing there (`mannequin-lens-room-blow.test.ts` reads it off the meshes in the room). */
 

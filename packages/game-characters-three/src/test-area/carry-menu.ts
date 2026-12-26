@@ -1,7 +1,9 @@
 import type { CarriedSlot } from './carry-plan'
 
-/** A gun on the body, as its line says it. */
-export type CarryLine = { readonly slot: CarriedSlot; readonly name: string; readonly place: string; readonly inHand: boolean; /** Rounds in it, and magazines left in its own pouch. */ readonly rounds: string; readonly spares: string }
+/** What a line is of: a gun by where it is carried, or the shield. */
+export type CarryEntry = CarriedSlot | 'shield'
+/** A gun on the body, or the shield, as its line says it. */
+export type CarryLine = { readonly slot: CarryEntry; readonly name: string; readonly place: string; readonly inHand: boolean; /** Rounds in it, and magazines left in its own pouch. */ readonly rounds: string; readonly spares: string }
 export type CarryMenuText = { readonly title: string; readonly keys: string; readonly choose: string }
 /** The guns the body carries, always on the screen: what each has left and where it is; `open`, the numbers draw them. */
 export type CarryMenu = { readonly open: boolean; show(lines: readonly CarryLine[]): void; toggle(open: boolean): void; /** Why what was asked for is not done, under the crosshair for a moment: the side panel is shut while one plays. */ say(line: string): void; dispose(): void }
@@ -20,7 +22,7 @@ const STYLE = `.cym{position:fixed;left:8px;bottom:112px;z-index:6;display:none;
 /** How long a line stays under the crosshair, milliseconds. */
 const SAID_FOR = 3200
 
-export const createCarryMenu = (text: CarryMenuText, choose: (slot: CarriedSlot) => void): CarryMenu => {
+export const createCarryMenu = (text: CarryMenuText, choose: (slot: CarryEntry) => void): CarryMenu => {
   const root = document.createElement('div')
   root.className = 'cym'
   root.dataset['testid'] = 'carry-menu'
@@ -60,7 +62,7 @@ export const createCarryMenu = (text: CarryMenuText, choose: (slot: CarriedSlot)
         const line = document.createElement('li')
         line.dataset['slot'] = slot
         line.className = inHand ? 'on' : ''
-        line.append(word('kbd', String(i + 1)), word('b', `${name} · ${rounds}`), word('small', `${place} · ${spares}`))
+        line.append(word('kbd', String(i + 1)), word('b', [name, rounds].filter(Boolean).join(' · ')), word('small', [place, spares].filter(Boolean).join(' · ')))
         line.addEventListener('mousedown', (event) => event.preventDefault())
         line.addEventListener('click', () => choose(slot))
         return line

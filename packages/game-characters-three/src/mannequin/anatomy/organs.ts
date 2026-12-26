@@ -6,7 +6,9 @@ import type { AnatomyPiece } from './asset-types'
 import type { AnatomyPieceInfo, LoadedAnatomy } from './build'
 import { buildSkinned } from './muscles'
 import type { MusclesBuilt, PlacedPiece } from './muscles'
+import { neckSharesOf } from './neck-base'
 import { registerGroups } from './register'
+import type { RestSkin } from './rest-skin'
 
 /**
  * The organ level (spec 027, niveis-musculos-orgaos.md, PR 3): BodyParts3D's organs of the head, the chest, the abdomen and the pelvis on the body, one mesh for all of them
@@ -70,7 +72,7 @@ const volumeOf = ({ rest, triangles }: PlacedPiece): number => {
   return sum
 }
 
-export const buildOrgans = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, /** False: as placed, to be read and not drawn (`SkinnedLayer.parted`). */ parted = true): MusclesBuilt => {
+export const buildOrgans = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, /** False: as placed, to be read and not drawn (`SkinnedLayer.parted`). */ parted = true, restSkin?: RestSkin): MusclesBuilt => {
   const { asset } = loaded
   const { sex, age } = skeleton.measures
   const color = new THREE.Color()
@@ -194,5 +196,6 @@ export const buildOrgans = (THREE: Three, skeleton: pure.Skeleton, root: THREE_N
     colorOf,
     breathOf,
     refit,
+    neckShares: neckSharesOf(skeleton, restSkin),
   })
 }

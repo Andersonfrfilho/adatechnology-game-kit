@@ -195,7 +195,7 @@ const mulInverse = (out: Float64Array, o: number, a: Float64Array, i: number, b:
   out[o + 3] = aw * bw - ax * bx - ay * by - az * bz
 }
 /** out[o..] = the vector v[k..] turned by q[i..] (the skeleton's `rotateAdd` takes the vector as numbers, which are boxed every call). */
-const turn = (out: Float64Array, o: number, q: Float64Array, i: number, v: Float64Array, k: number): void => {
+export const turn = (out: Float64Array, o: number, q: Float64Array, i: number, v: Float64Array, k: number): void => {
   const qx = q[i]!, qy = q[i + 1]!, qz = q[i + 2]!, qw = q[i + 3]!
   const x = v[k]!, y = v[k + 1]!, z = v[k + 2]!
   const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x)

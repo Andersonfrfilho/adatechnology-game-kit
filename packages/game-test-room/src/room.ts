@@ -1140,7 +1140,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const restoreScenery = (): void => {
     for (const [objectId, o] of sceneryObjects) if (!entries.has(objectId)) placeScenery(objectId, o.item, o.position, o.rotationY, o.isCarried)
   }
-  const addScenery = (itemId: string, { position, rotationY = 0, carried = false }: { readonly position: Vec3; readonly rotationY?: number; readonly carried?: boolean | 'other' }): { objectId: string; root: unknown; letGo(): void; remove(): void } | null => {
+  const addScenery = (itemId: string, { position, rotationY = 0, carried = false }: { readonly position: Vec3; readonly rotationY?: number; readonly carried?: boolean | 'other' }): { objectId: string; root: unknown; letGo(): void; takeUp(): void; remove(): void } | null => {
     const item = catalogMap.get(itemId)
     if (!item) return null
     const objectId = `${item.id}_scenery_${sceneryObjects.size + 1}`
@@ -1156,7 +1156,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         sceneryObjects.delete(objectId)
         removeEntry(objectId)
       },
-      letGo: () => carriedScenery.letGo(objectId),
+      letGo: () => carriedScenery.letGo(objectId), takeUp: () => carriedScenery.takeUp(objectId),
     }
   }
 
@@ -1719,6 +1719,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const strength = Math.min(1, Math.max(0, shove.strength))
     const viewed = strength > 0 && (shove.view === 'always' || (shove.view !== 'none' && !thirdActive()))
     shoveNow = { away: [shove.away[0] / length, shove.away[2] / length], distance: Math.max(0, shove.distance), seconds: Math.max(0.1, shove.seconds), strength, viewed, t: 0, moved: 0, swayed: 0 }
+    player.plantFor(shove.planted ? shoveNow.seconds : 0)
     playerShoveCount++
     if (viewed) {
       const angle = ((SHOVE_JOLT.minDeg + (SHOVE_JOLT.maxDeg - SHOVE_JOLT.minDeg) * strength) * Math.PI) / 180
@@ -1738,8 +1739,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     shove.t = Math.min(shove.seconds, shove.t + dt)
     const u = shove.t / shove.seconds
-    const eased = u * u * (3 - 2 * u)
-    const to = eased * shove.distance
+    const to = u * u * (3 - 2 * u) * shove.distance
     if (to > shove.moved) player.moveBy(shove.away[0] * (to - shove.moved), shove.away[1] * (to - shove.moved))
     shove.moved = to
     // the sway: a sine in a window that is 0 at both ends, turned into the change since the last step (the view returns to where it was looking)

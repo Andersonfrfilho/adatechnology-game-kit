@@ -60,8 +60,8 @@ export const kickBallOf = (skeleton: Skeleton, surface: KickSurface, side: Side)
 /** The shin strikes at this share of the way from the knee to the ankle. */
 const SHIN_AT = 0.72
 
-/** The air a kick needs between the two trunks at its contact, metres: the elbows, the hips turned and the knee on its way; most in the sweep, which bends over its guard. MEASURED on the clips against three bodies standing: with it no part of the trunk or the arms goes in. */
-const KICK_AIR: Readonly<Record<KickKind, number>> = { front: 0.2, side: 0.012, round: 0.25, sweep: 0.32, low: 0, stomp: 0 }
+/** The air a kick needs between the two trunks at its contact, metres: the elbows, the hips turned and the knee on its way; most in the sweep, which bends over its guard. MEASURED on the clips against three bodies standing: with it no part of the trunk or the arms goes in. The side kick's is its leg's: from nearer, the thigh turned out does not bring the heel to the trunk aimed at, only to a leg (MEASURED: 0.85 m from place to place). */
+const KICK_AIR: Readonly<Record<KickKind, number>> = { front: 0.2, side: 0.32, round: 0.25, sweep: 0.32, low: 0, stomp: 0 }
 const rooms = new WeakMap<Float64Array, number>()
 /** How near the skin in front of another body may be to the place of who kicks it with `kind`, metres: at the contact (`contactPose`, the clip's) the kicker's trunk is over its standing foot, ahead of where it stood. */
 export const kickRoomOf = (skeleton: Skeleton, kind: KickKind, contactPose: Float64Array): number => {
@@ -138,9 +138,11 @@ export type PlantedKick = {
   keep(): void
   /**
    * Takes the kick of `pose` to the point by `weight` (0 the clip's, 1 on the point), the standing foot where `pose` has it. Answers how far the striking skin is from where it was asked to be (metres).
-   * `follow` false (after the contact) goes back from the posture it had: the other body, pushed, is not followed.
+   * `follow` false (after the contact) goes back from the posture it had: the other body, pushed, is not followed. `lands`: the kicker as it will stand at the contact, its body still turning to it (`point` and `normal` are in
+   * that frame): a posture followed through the turn is left in another one than it was planned in. `out`: the striking skin is held this far out along
+   * `normal` in this frame, metres: a foot goes in from in front of the skin, not along it.
    */
-  lay(pose: Float64Array, stand: boolean | 'airborne', point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame, weight: number, follow?: boolean): number
+  lay(pose: Float64Array, stand: boolean | 'airborne', point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame, weight: number, follow?: boolean, lands?: KickerFrame, out?: number): number
   /** The middle of the striking part of a body posed as `posed` (the kicker's frame) into `out`, and how far its skin is from there (metres). */
   strikingAt(posed: PosedSkeleton, out: Float64Array): void
   /** Takes the trunk of `pose` back out of `other` along (`x`, `z`) (unit, the kicker's frame), the whole body with it: with no room behind, the kick is short. `landed`: the leg going back too, from under a body that falls on it, and past the blow (`over`) the leg stood on too; `aside`: as `over`, but never against (`x`, `z`), or a body between the two legs sends it round in circles. The feet are the caller's (`createStepFeet`). */
@@ -237,7 +239,8 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       const radius = Math.min(ring.breadth, ring.height) / 2
       return [-1, 1].map((edgeOf) => ({ joint: `ankle${side}`, at: at(ankle, ring.cx + edgeOf * (ring.breadth / 2 - radius), ring.cy, ring.z), radius }))
     }),
-    // the sole of a side kick is laid on the skin: its toes stand beside it
+    // the sole of a side kick is laid on the skin, as far as its ball: its toes stand beside it
+    ...(kind === 'side' ? [{ joint: `toes${side}`, at: at(toes, 0, 0, 0), radius: skeleton.reference[toes * 3 + 1]! }] : []),
     ...(kind === 'side' ? [] : TOE_TIPS).flatMap((k) =>
       // over a body on the floor the whole toe: an arm fits between the ball of the foot and the tips
       toeRings[k]!.slice(onFloor ? 0 : -1).map((ring) => ({ joint: `toes${side}`, at: at(toes, ring.cx, ring.cy, ring.z), radius: ring.height / 2 })),
@@ -341,6 +344,16 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   const deepestOf = (from: number, to: number): number => {
     let deepest = 0
     for (let k = from; k < to; k++) deepest = Math.max(deepest, depthOf(k))
+    return deepest
+  }
+  /** How deep the front of the foot that kicks is in the other body, its place as `posed` has it. */
+  const toesDepth = (): number => {
+    const p = posed.position
+    let deepest = 0
+    for (const u of TOES_AT) {
+      const [x, y, z] = [0, 1, 2].map((c) => p[ankle * 3 + c]! + (p[toes * 3 + c]! - p[ankle * 3 + c]!) * u) as [number, number, number]
+      deepest = Math.max(deepest, skeleton.reference[toes * 3 + 1]! - distanceTo(x, y, z))
+    }
     return deepest
   }
   /** How far past the standing foot (the line from its ankle to its ball) the weight is, along the floor. */
@@ -451,18 +464,21 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   /** Moves the slots `from..to` of `slots` (the kicking leg's without its ankle, which turned the toes into the body for a few millimetres) so that the point `read` writes into `place` goes to (`x`, `y`, `z`). */
   const bring = (pose: Float64Array, stand: boolean | 'airborne', from: number, to: number, read: () => void, x: number, y: number, z: number, passes: number, plant: boolean): void => {
     const m = to - from
-    const pass = (): void => {
+    /** Poses the body and leaves in `E` what the point has yet to go; how far that is, squared. */
+    const pass = (): number => {
       if (plant) rootShift(pose, stand, foot[3]!, foot[5]!)
       else poseSkeleton(skeleton, pose, posed, stand)
       read()
+      E[0] = x - place[0]!
+      E[1] = y - place[1]!
+      E[2] = z - place[2]!
+      return E[0]! ** 2 + E[1]! ** 2 + E[2]! ** 2
     }
+    let off = pass()
     for (let turn = 0; turn < passes; turn++) {
-      pass()
+      if (off < (plant ? STANDS : 1e-4) ** 2) return
       const px = place[0]!, py = place[1]!, pz = place[2]!
-      E[0] = x - px
-      E[1] = y - py
-      E[2] = z - pz
-      if (E[0]! ** 2 + E[1]! ** 2 + E[2]! ** 2 < (plant ? STANDS : 1e-4) ** 2) return
+      const ex = E[0]!, ey = E[1]!, ez = E[2]!
       for (let k = 0; k < m; k++) {
         const slot = slots[from + k]!
         const kept = pose[slot]!
@@ -474,14 +490,34 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
         J[9 + k] = (place[1]! - py) / by
         J[18 + k] = (place[2]! - pz) / by
       }
-      for (let a = 0; a < m; a++) {
-        G[a] = J[a]! * E[0]! + J[9 + a]! * E[1]! + J[18 + a]! * E[2]!
-        for (let b = 0; b < m; b++) H[a * m + b] = J[a]! * J[b]! + J[9 + a]! * J[9 + b]! + J[18 + a]! * J[18 + b]! + (a === b ? 1e-7 : 0)
+      for (let k = 0; k < m; k++) saved[k] = pose[slots[from + k]!]!
+      const before = off
+      let damping = 1e-7
+      for (let tries = 0; tries < BRING_TRIES; tries++) {
+        for (let a = 0; a < m; a++) {
+          G[a] = J[a]! * ex + J[9 + a]! * ey + J[18 + a]! * ez
+          for (let b = 0; b < m; b++) H[a * m + b] = J[a]! * J[b]! + J[9 + a]! * J[9 + b]! + J[18 + a]! * J[18 + b]! + (a === b ? damping : 0)
+        }
+        solveInto(H, G, m)
+        for (let k = 0; k < m; k++) pose[slots[from + k]!] = saved[k]! + Math.max(-MOST_TURN, Math.min(MOST_TURN, G[k]!))
+        off = pass()
+        if (off < before) break
+        // a joint at the end of its range takes less of the step than it was given, and the others go past the point (27 cm, for 10 asked): the step is found again without it, or a shorter one
+        let ended = false
+        for (let k = 0; k < m; k++) {
+          if (J[k] === 0 && J[9 + k] === 0 && J[18 + k] === 0) continue
+          if (Math.abs(posed.angles[slots[from + k]!]! - pose[slots[from + k]!]!) < 1e-9) continue
+          J[k] = J[9 + k] = J[18 + k] = 0
+          ended = true
+        }
+        if (!ended) damping *= 10
       }
-      solveInto(H, G, m)
-      for (let k = 0; k < m; k++) pose[slots[from + k]!] = pose[slots[from + k]!]! + Math.max(-MOST_TURN, Math.min(MOST_TURN, G[k]!))
+      if (off >= before) {
+        for (let k = 0; k < m; k++) pose[slots[from + k]!] = saved[k]!
+        pass()
+        break
+      }
     }
-    pass()
     for (let k = from; k < to; k++) pose[slots[k]!] = posed.angles[slots[k]!]!
   }
   /** Brings the leg of `pose` out of the other body on its way there and back: the knee goes by it, the foot stays about where it was, the more the nearer it is to land (`landing`, 0 to 1). */
@@ -658,9 +694,9 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       rest = keptRest = triedRest
       goalPose.set(spare)
     },
-    lay(pose, stand, point, normal, other, frame, weight, follow = true) {
+    lay(pose, stand, point, normal, other, frame, weight, follow = true, lands = frame, out = 0) {
       volume = other
-      kicker = frame
+      kicker = lands
       // a body that falls is a frame ahead of the leg that keeps out of it: the leg leaves it room as it goes back
       const back = follow ? 0 : smooth(Math.min(1, (1 - weight) * FALL_ROOM_BY))
       gap = config.avoidGap + config.fallGap * back
@@ -689,6 +725,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
           astray[c] = (weight * residual[FOOT + c]!) / config.footWeight
         }
       }
+      kicker = frame
       poseSkeleton(skeleton, pose, posed, stand)
       // the way the clip's own foot has yet to go to its contact (or has come back from it)
       readStriking()
@@ -698,15 +735,24 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       for (let k = 0; k < n; k++) pose[slots[k]!] = pose[slots[k]!]! + weight * (goalPose[slots[k]!]! - clip[slots[k]!]!)
       bring(pose, stand, 0, legFrom, readStandingAnkle, foot[0]! + astray[0]!, foot[1]! + astray[1]!, foot[2]! + astray[2]!, STAND_PASSES, true)
       const left = 1 - Math.sqrt(ahead[0]! ** 2 + ahead[1]! ** 2 + ahead[2]! ** 2) / CLOSE_WITHIN
-      if (weight > 0 && left > 0) {
+      if (weight > 0 && (left > 0 || out > 0)) {
         // what the whole difference leaves of the point (the pose is not quite the clip's contact), by the weight
         bring(work, stand, 0, legFrom, readStandingAnkle, foot[0]! + astray[0]!, foot[1]! + astray[1]!, foot[2]! + astray[2]!, STAND_PASSES, true)
         readStriking()
         const ex = goal[0]! - ahead[0]! - place[0]!, ey = goal[1]! - ahead[1]! - place[1]!, ez = goal[2]! - ahead[2]! - place[2]!
-        const by = weight * smooth(left)
+        const by = weight * smooth(Math.max(0, left)), clear = weight * out
         poseSkeleton(skeleton, pose, posed, stand)
         readStriking()
-        bring(pose, stand, KICKING, n - 1, readStriking, place[0]! + ex * by, place[1]! + ey * by, place[2]! + ez * by, CLOSE_PASSES, false)
+        bring(pose, stand, KICKING, n - 1, readStriking, place[0]! + ex * by + normal[0]! * clear, place[1]! + ey * by + normal[1]! * clear, place[2]! + ez * by + normal[2]! * clear, CLOSE_PASSES, false)
+      }
+      if (out > 0 && other && weight > 0) {
+        // the heel is out still and the toes, ahead of it, are in: the whole foot goes back by as much
+        poseSkeleton(skeleton, pose, posed, stand)
+        const toesIn = toesDepth()
+        if (toesIn > 0) {
+          readStriking()
+          bring(pose, stand, KICKING, n - 1, readStriking, place[0]! + normal[0]! * toesIn, place[1]! + normal[1]! * toesIn, place[2]! + normal[2]! * toesIn, CLOSE_PASSES, false)
+        }
       }
       if (weight > 0) offFloor(pose, stand)
       // the blow landed, the foot is held by nothing: the leg goes round a body that falls over it
@@ -735,6 +781,10 @@ const FOOT_OFF_BY = 20
 /** The standing ankle this near its place is left there (metres): a millimetre of it brought back leans the whole body. */
 const STANDS = 0.003
 const CLOSE_PASSES = 4
+/** The times a step of `bring` that ends farther off is found again. */
+const BRING_TRIES = 8
+/** The front of the foot that kicks: shares of the way from its ankle to its ball. */
+const TOES_AT = [0.5, 0.75, 1] as const
 /** The point is closed on only with the clip's own foot this near its contact (metres): farther, what is left is the clip's way, not an error. */
 const CLOSE_WITHIN = 0.12
 /** The leg folded, to look for a posture from: the thigh up, the knee bent (degrees). */

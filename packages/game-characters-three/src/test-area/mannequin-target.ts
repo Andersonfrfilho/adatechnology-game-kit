@@ -1,4 +1,4 @@
-import { organHarmOf, skeleton as pure } from '@adatechnology/game-characters'
+import { bluntWoundOf, organHarmOf, skeleton as pure } from '@adatechnology/game-characters'
 import type { DestructibleImpl, EffectSink, Vec3 } from '@adatechnology/game-contracts'
 
 import { createMannequinDestructible } from '../mannequin/destructible'
@@ -11,6 +11,8 @@ import type { MannequinAvatar } from '../avatar/mannequin-avatar'
 import { createFallSeeds, handedFallOf, sampleDownOf } from './mannequin-fall-rise'
 import type { DownState } from './mannequin-fall-rise'
 import { targetFallClips } from './mannequin-range-falls'
+import { createStepClips } from '../avatar/mannequin-npc'
+import { SHOVE_CLIP_SAMPLES, SHOVE_CLIP_WAIT, createShoveLayer, shovePlanIdOf, shovePlanOf, stumbleSourceOf, wayInFrame } from './mannequin-shove'
 import type { FluidsBridge } from '../wounds/fluids-bridge'
 
 /** What a round does to the body by where it strikes, as shares of what it can take: at once whatever the round (`flat`), and per joule it leaves in it; the organs and the bones it meets add theirs. */
@@ -23,6 +25,8 @@ const HARM = {
 type Region = keyof typeof HARM
 /** Across the trunk from its middle, metres: past this a round is in the ribs of that side. */
 const RIBS_FROM = 0.075
+/** How far under its shoulder joint the armpit is, metres. */
+const ARMPIT_UNDER = 0.09
 const HEAD = /^(head|jaw|eye)/
 const LEG = /^(hip|knee)([LR])$/
 const FOOT = /^(ankle|toes)([LR])$/
@@ -49,8 +53,20 @@ const MOST_JERKS = 4
 const DOWN: Vec3 = [0, -1, 0]
 /** What a broken bone adds to the harm of its round, as a share of what the body can take. */
 const BREAK_HARM = { chipped: 0.05, broken: 0.2, open: 0.45 } as const
-/** A blow of this many joules moves the trunk as far as it goes. */
-const SHOVE_FULL = 60
+/** What of the body is met first by who comes at it, and how far its skin is ahead of the joint, metres; the trunk's and the head's are the body's own. */
+const LIMB_FRONTS = [['wristL', 0.035], ['wristR', 0.035], ['elbowL', 0.045], ['elbowR', 0.045], ['kneeL', 0.065], ['kneeR', 0.065]] as const
+/** The ways and the steps of a shove whose clips are solved ahead, a sample a frame: straight back, by one step to three. */
+const SHOVED_AHEAD = { sector: 4, counts: [2, 1, 3] } as const
+/** The bottom of a pistol's grip, about 5 by 3 cm: the radius of a round of that area, metres. */
+const BUTT_FACE = 0.022
+/** What a split in the skin bleeds as shares of a 9 mm's hole: the drops on the floor, and what is thrown as it opens. */
+const SPLIT_BLOOD = { drips: 0.8, spray: 0.45 } as const
+/** The mark is looked for from this far before the point struck, metres, to as far behind it. */
+const MARK_FROM = 0.2
+/** A hard and narrow thing: this many joules of it have the part hit answer all it can. */
+const BLUNT_FULL = 45
+/** What a blunt blow does by where it lands, per joule, as shares of what the body can take. CHOSEN: two blows of a pistol's butt on the head have it down, four or five on the trunk. */
+const BLUNT = { head: 1 / 80, neck: 1 / 95, trunk: 1 / 220, limb: 1 / 400 } as const satisfies Record<Region, number>
 const STILL = { speed: 0, running: false, crouch: false, down: false, pitch: 0 } as const
 
 export type MannequinTarget = {
@@ -62,8 +78,12 @@ export type MannequinTarget = {
   readonly health: number
   /** The speed its feet are moved at, m/s: whoever moves its root says so before `update`. */
   pace: number
-  /** A blunt blow (a shield) on the trunk: it gives way to it, and a hard one has it down. */
-  shoved(direction: Vec3, energy: number): void
+  /** A push flat on its front (a shield), newton-seconds along `direction` (world): it catches itself in steps that way, more and longer for a harder one. */
+  shoved(direction: Vec3, impulse: number): void
+  /** Metres from `from` along `direction` (world, level) to the first of it within `half` to either side as it is drawn now; Infinity: none of it. */
+  aheadOf(from: { readonly x: number; readonly z: number }, direction: { readonly x: number; readonly z: number }, half: number): number
+  /** A blunt blow (the butt of a pistol) on a region of it (`pure.AIM_REGIONS`): it answers there, is hurt by where it lands, and goes down when it has had enough. `onFace`: a head hit from ahead. `at`: the point struck (world), which is marked: a bruise, and over the skull the skin split and bleeding. */
+  struck(blow: { readonly direction: Vec3; readonly energy: number; readonly region: pure.AimRegion; readonly onFace: boolean; readonly at?: Vec3 }): void
   /** Resolves once its organs are read and the falls it may need are made: a round before that does not fell it. */
   readonly ready: Promise<void>
   update(dt: number): void
@@ -81,6 +101,8 @@ export const createMannequinTarget = (options: {
   readonly at: Vec3
   /** The way it faces (`rotation.y`; 0: +z). */
   readonly yaw?: number
+  /** Whether it can go on along `way` (level, a unit) from `at`: a push stops at what is behind it. Absent: always. */
+  readonly hasRoom?: (at: Vec3, way: Vec3) => boolean
   readonly effects?: EffectSink
   /** Where its blood goes: stains, drops and pools of the host's liquids. Absent: only the spray in the air. */
   readonly blood?: FluidsBridge
@@ -114,6 +136,50 @@ export const createMannequinTarget = (options: {
   const from = pure.createPose(skeleton)
   let down: DownState | null = null
   let begun = false
+  const steps = createStepClips(skeleton), shoveLayer = createShoveLayer(skeleton)
+  for (const count of SHOVED_AHEAD.counts) steps.want(shovePlanIdOf(SHOVED_AHEAD.sector, count), shovePlanOf(SHOVED_AHEAD.sector, count))
+  /** Pushed: where it stood, the steps it takes from there and since when; `isStepping`: their clip is there. */
+  let pushed: { readonly from: readonly [number, number]; readonly id: ReturnType<typeof shovePlanIdOf>; readonly recovery: pure.ShoveRecovery; t: number; isStepping: boolean } | null = null
+  /** The root goes with the pelvis of the steps, so that the foot on the floor stays where it is. */
+  const stepBack = (dt: number): void => {
+    const now = pushed
+    if (!now) {
+      steps.work()
+      return
+    }
+    if (down) {
+      pushed = null
+      avatar.setStumble(null)
+      return
+    }
+    const { from, id, recovery } = now
+    if (!now.isStepping) {
+      for (let k = 0; k < SHOVE_CLIP_SAMPLES && !steps.clip(id) && steps.work(); k++);
+      const clip = steps.clip(id)
+      now.t += dt
+      if (clip) {
+        avatar.setStumble(stumbleSourceOf(skeleton, clip, recovery, shoveLayer))
+        Object.assign(now, { t: 0, isStepping: true })
+      } else if (now.t > SHOVE_CLIP_WAIT) pushed = null
+      if (!clip) return
+    }
+    now.t += dt
+    const gone = pure.steppingFrameAt(steps.clip(id)!.plan, now.t)
+    const { rotation, position } = avatar.root
+    const cos = Math.cos(rotation.y), sin = Math.sin(rotation.y)
+    const x = from[0] + gone.x * cos + gone.z * sin, z = from[1] - gone.x * sin + gone.z * cos
+    const far = Math.hypot(x - position.x, z - position.z)
+    if (far === 0 || (options.hasRoom?.([x, position.y, z], [(x - position.x) / far, 0, (z - position.z) / far]) ?? true)) {
+      position.x = x
+      position.z = z
+    }
+    if (now.t >= recovery.end) pushed = null
+  }
+  const { torso, head } = skeleton.measures.sections
+  const fronts: readonly (readonly [joint: number, ahead: number])[] = [
+    [skeleton.index.get('thoracic')! * 3, torso.chest.front], [skeleton.index.get('pelvis')! * 3, torso.waist.front], [skeleton.index.get('head')! * 3, head.length * (1 - head.behindJoint)],
+    ...LIMB_FRONTS.map(([id, ahead]) => [skeleton.index.get(id)! * 3, ahead] as const),
+  ]
   /** Hit while getting up: it is on its way to the floor, and the seconds it stays there. */
   let sinking = false
   let held = 0
@@ -163,9 +229,13 @@ export const createMannequinTarget = (options: {
     const foot = FOOT.exec(part)
     if (foot) return `foot${foot[2]}`
     const arm = ARM.exec(part)
-    if (arm) return `ribs${arm[2]}`
+    if (arm) return `arm${arm[2]}`
     avatar.root.worldToLocal(local.set(...point))
-    if (Math.abs(local.x) > RIBS_FROM) return local.x > 0 ? 'ribsL' : 'ribsR'
+    if (Math.abs(local.x) > RIBS_FROM) {
+      const side = local.x > 0 ? 'L' : 'R'
+      // over the armpit it is the shoulder's: the pectoral by the arm and the shoulder blade, not the ribs
+      return local.y > avatar.drawn.position[skeleton.index.get(`shoulder${side}`)! * 3 + 1]! - ARMPIT_UNDER ? `arm${side}` : `ribs${side}`
+    }
     return part === 'thoracic' ? 'chest' : 'stomach'
   }
   /** `sweep`: the leg gives way under it; `knockout`: it had enough. */
@@ -248,6 +318,17 @@ export const createMannequinTarget = (options: {
     blood.wound(point, undefined, direction)
     blood.bleed(point, BLEED.spurt * size, 1, direction, true)
   }
+  /** The mark of a blunt blow on the drawn skin. */
+  const bruised = (at: Vec3, direction: Vec3, energy: number, onBone: boolean): void => {
+    avatar.root.updateMatrixWorld(true)
+    const hit = mannequin.shot.ray({ origin: [at[0] - direction[0] * MARK_FROM, at[1] - direction[1] * MARK_FROM, at[2] - direction[2] * MARK_FROM], direction, maxDistance: MARK_FROM * 2 })
+    if (!hit) return
+    const wound = bluntWoundOf({ energy, face: BUTT_FACE, onBone })
+    mannequin.holes.addBlow({ anchor: hit.anchor, wound })
+    if (wound.split === null) return
+    spray(SPRAY.in, hit.point, hit.normal, SPLIT_BLOOD.spray, SPRAY.radius)
+    bleedFrom(hit.part, hit.point, BLEED.rate * SPLIT_BLOOD.drips)
+  }
   const onStruck = (struck: MannequinStruck): void => {
     const { hit, direction, wound, bone, organs } = struck
     options.onStruck?.(struck)
@@ -294,20 +375,55 @@ export const createMannequinTarget = (options: {
     set pace(speed) {
       walk.speed = speed
     },
-    shoved(direction, energy) {
-      if (!down) avatar.hitBy({ direction, strength: Math.min(1, energy / SHOVE_FULL), place: 'chest' })
+    shoved(direction, impulse) {
+      // on its way back already, it gives no more
+      if (down || pushed) return
+      const { rotation, position } = avatar.root
+      const way = wayInFrame([direction[0], direction[2]], rotation.y)
+      const outcome = pure.shoveOutcomeOf(pure.shoveEnergyOf(impulse, skeleton.measures.mass), way)
+      const kept: pure.ShoveOutcome = outcome.kind === 'fall' ? { ...outcome, kind: 'stagger', steps: pure.SHOVE_RULES.maxSteps } : outcome
+      const recovery = pure.shoveRecoveryOf(way, kept)
+      if (!recovery) return
+      const sector = pure.shoveSectorOf(way), id = shovePlanIdOf(sector, kept.steps)
+      steps.want(id, shovePlanOf(sector, kept.steps))
+      pushed = { from: [position.x, position.z], id, recovery, t: 0, isStepping: false }
+    },
+    aheadOf(from, direction, half) {
+      const { rotation, position } = avatar.root
+      const cos = Math.cos(rotation.y), sin = Math.sin(rotation.y), drawn = avatar.drawn.position
+      let first = Infinity
+      for (const [joint, ahead] of fronts) {
+        const x = drawn[joint]!, z = drawn[joint + 2]!
+        const dx = position.x + x * cos + z * sin - from.x, dz = position.z - x * sin + z * cos - from.z
+        if (Math.abs(dx * direction.z - dz * direction.x) < half) first = Math.min(first, dx * direction.x + dz * direction.z - ahead)
+      }
+      return first
+    },
+    struck({ direction, energy, region, onFace, at }) {
+      if (down) return
+      const answer = pure.punchAnswerOf(region)
+      const kind: Region = region === 'neck' ? 'neck' : answer === 'head' ? 'head' : region.startsWith('upperArm') ? 'limb' : 'trunk'
+      if (at) bruised(at, direction, energy, kind === 'head')
+      health = Math.max(0, health - energy * BLUNT[kind])
+      bledBy = direction
+      if (health === 0 && fall(direction, 'knockout')) return
+      const place = region === 'neck' ? 'chin' : answer === 'head' ? (onFace ? 'face' : 'jaw') : answer
+      avatar.hitBy({ direction, strength: Math.min(1, energy / BLUNT_FULL), place })
     },
     update(dt) {
       if (losing > 0 && !down) {
         health = Math.max(0, health - losing * dt)
         if (health === 0) fall(bledBy, 'knockout')
       }
+      stepBack(dt)
       avatar.update(dt, walk)
       drip(dt)
     },
     clear() {
       health = 1
       losing = 0
+      pushed = null
+      avatar.setStumble(null)
       unwound()
     },
     dispose() {

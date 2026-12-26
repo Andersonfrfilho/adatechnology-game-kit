@@ -302,11 +302,13 @@ export type StepClip = { readonly plan: pure.Stepping; readonly compiled: pure.C
  * One asked for later and already being solved gives way to a wanted one and starts over afterwards: a pivot nobody needs yet never holds the one a blow asks for.
  */
 export type StepClips = {
-  /** Asks for the clip `id`: of its plan by name (`planOf`), or of `plan` when one is given (a plan that is not a name: `id` is then only its key). */
-  want(id: StepPlanId, plan?: pure.Stepping): void
+  /** Asks for the clip `id`: of its plan by name (`planOf`), or of `plan` when one is given (a plan that is not a name: `id` is then only its key). `now`: before every other one waiting (the body steps with a blow it just took). */
+  want(id: StepPlanId, plan?: pure.Stepping, now?: boolean): void
   /** Asks for the clip `id` once nothing else is asked for (`work(true)`): a clip the body may need, not one it needs to start. */
   later(id: StepPlanId): void
   clip(id: StepPlanId): StepClip | null
+  /** Forgets the clip `id`, done or not: its next plan is another one. */
+  forget(id: StepPlanId): void
   /** Solves the next sample of the plan being solved (starting the next plan asked for when none is, and with `later` one asked for later when none is); answers whether it did any work. */
   work(later?: boolean): boolean
   /** The clips asked for that are not done yet (being solved, asked, asked for later). */
@@ -321,16 +323,26 @@ export const createStepClips = (skeleton: pure.Skeleton): StepClips => {
   let job: { readonly id: StepPlanId; readonly plan: pure.Stepping; readonly solver: pure.SteppingSolver; readonly keys: pure.SequenceKey[]; next: number; later: boolean } | null = null
   const asked = (id: StepPlanId): boolean => done.has(id) || job?.id === id || queue.some((entry) => entry.id === id)
   return {
-    want(id, plan) {
+    want(id, plan, now = false) {
       if (job?.id === id) job.later = false
       const waiting = waits.findIndex((entry) => entry.id === id)
       if (waiting >= 0) queue.unshift(...waits.splice(waiting, 1))
       else if (!asked(id)) queue.push({ id, plan })
+      if (now) {
+        const queued = queue.findIndex((entry) => entry.id === id)
+        if (queued > 0) queue.unshift(...queue.splice(queued, 1))
+      }
     },
     later(id) {
       if (!asked(id) && !waits.some((entry) => entry.id === id)) waits.push({ id, plan: undefined })
     },
     clip: (id) => done.get(id) ?? null,
+    forget(id) {
+      done.delete(id)
+      if (job?.id === id) job = null
+      const queued = queue.findIndex((entry) => entry.id === id)
+      if (queued >= 0) queue.splice(queued, 1)
+    },
     get waiting() {
       return queue.length + waits.length + (job ? 1 : 0)
     },
@@ -408,7 +420,8 @@ const POINTS = 5 + OVER_FACE.length
 /** What the hurt hand lies on: the trunk and the head (the fingers over the cheek, never in it). */
 const SKIN = { torso: true, head: true } as const
 
-export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
+/** `shrugs` false: the girdle is not lifted to get the hand there (the solver takes the clavicle to its end, 30 degrees, and the shoulder goes up 7.5 cm). */
+export const createHurtHand = (skeleton: pure.Skeleton, shrugs = true): HurtHand => {
   const solvers: { L?: pure.interaction.ReachSolver; R?: pure.interaction.ReachSolver } = {}
   const shell = pure.interaction.bodyShellOf(skeleton)
   const finger = skeleton.measures.sections.hand.fingerBreadth / 2
@@ -490,7 +503,7 @@ export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
         // the wrist of an empty hand: with the range of a tool's grip a child's arm folds the hand aside and the palm stops 13 cm from the belly
         solver = pure.interaction.createReachSolver(
           pure.interaction.steadyWrist(skeleton, pure.interaction.EMPTY_HAND_ULNAR),
-          ARM_SLOTS(side),
+          ARM_SLOTS(side).filter((slot) => shrugs || slot !== `clavicle${side}.elevation`),
           [
             { joint: `wrist${side}`, at: palm },
             { joint: `elbow${side}`, at: elbow },
