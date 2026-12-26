@@ -1151,7 +1151,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       // the one its shove felled: the palms stay on the skin of the chest that goes away, not in it
       const pushed = down?.phase === 'fall' && avatar?.fight.strike === SHOVE_STRIKE && shovedLast === other
       // (shoved down again as it got to its feet, the player still stands: its arms come down over the hands going back)
-      const overHands = pushed && shoveLock?.onSkin === true && !playerStrike?.lock?.lying
+      const overHands = pushed && shoveLock?.onSkin === true && !(roundFor === avatar.fight.started && playerStrike?.lock?.lying)
       if (!down || down.phase === 'lie' || moving || pushed) visit(other, (!down || isNearlyUp(other) || overHands) && !other.npc?.attack, down?.phase === 'fall' && down.t === down.again?.at, clock < (other.npc?.caughtUntil ?? 0))
     }
     for (const other of pair?.bodies ?? []) visit(other)
@@ -2088,7 +2088,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** The player's kick at its contact, as the leg gets there: at once for one the body is not taken to a region by. */
   const kickHit = (id: string): void => {
-    if (laidKick === id) landingKick = id
+    // (down on the floor before it got there, no leg is laid and it reaches nobody: kept, the next blow would answer it)
+    if (laidKick === id) landingKick = playerFloored() ? null : id
     else kickLanded(id)
   }
   /** The player's kick at its contact: met (blocked or dodged, the body answers as after a punch: a fighter counters), stopped short, or taken (`within` metres of the skin). */
@@ -3740,6 +3741,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     groundKick = null
     risingKick = null
     landingKick = laidKick = null
+    atFeet = null
+    felled = null
     felling = null
     fallenOn = null
     playerShove = pressedShove = null

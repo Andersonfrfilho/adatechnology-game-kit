@@ -16,6 +16,8 @@ const BACK = 40
 const NEAR = 0.001
 /** The most the hips may go over the player's place in the frame the punch begins, metres (the place itself steps aside of the body coming down). */
 const STEP = 0.004
+/** The most the hips or a foot may go in one of the first frames on its feet again, metres. */
+const UP_STEP = 0.03
 
 let bench: Awaited<ReturnType<typeof openPunchBench>>
 let kicks: ReturnType<typeof openKickBench>
@@ -95,5 +97,36 @@ describe('off its place for the body that came down on its legs', () => {
     expect(play.playerDown).toBe('fall')
     console.log(`pushed: ${(was * 100).toFixed(1)} cm off as it is knocked down, ${(off() * 100).toFixed(1)} cm on the floor`)
     expect(off()).toBe(0)
+  }, 600000)
+
+  it('knocked down beside a body it punched on the floor: the legs that kept out of that body are where the getting up left them', async () => {
+    const { play, frames, avatar, bodyOf, standAt } = bench
+    frames(2500, () => play.playerDown === null && avatar().fight.state === 'off')
+    await sweptFrom(0.8)
+    frames(300, () => feller.phase() === 'lie')
+    const { x, z } = bodyOf(ID)
+    standAt(ID, 0.5, [x, 0.3, z])
+    frames(2)
+    expect(play.act('jab')).toBe(true)
+    frames(120, () => avatar().fight.state !== 'strike')
+    expect(feller.phase()).toBe('lie')
+    for (let i = 0; i < 30 && !play.fallPlayer({ cause: 'knockout', direction: [0, -1] }); i++) await play.ready()
+    frames(2)
+    expect(play.playerDown).toBe('fall')
+    const feet = (): readonly (readonly [number, number, number])[] => ['pelvis', 'ankleL', 'ankleR'].map((joint) => kicks.jointAt(joint))
+    let before = feet()
+    let up = 0, most = 0
+    for (let i = 0; i < 2500 && up < 3; i++) {
+      frames(1)
+      const now = feet()
+      if (play.playerDown === null) {
+        up++
+        most = Math.max(most, ...now.map((at, k) => Math.hypot(...at.map((value, axis) => value - before[k]![axis]!))))
+      }
+      before = now
+    }
+    console.log(`pushed: ${(most * 100).toFixed(1)} cm the most the hips or a foot go in a frame as it is up again`)
+    expect(up).toBe(3)
+    expect(most).toBeLessThan(UP_STEP)
   }, 600000)
 })
