@@ -1,5 +1,6 @@
 import type { BenchChange, HostEvent } from '@adatechnology/game-contracts'
 import { createMannequinRangeModule } from '@adatechnology/game-characters-three/testing'
+import { SHIELDS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -12,15 +13,17 @@ type Avatar = { readonly root: THREE.Object3D; update(dt: number, state: object)
 const held = (weapon: string): Held => ({ weapon, ammo: 15, capacity: 15, reserve: 99, reloading: false, safety: false, mode: 'semi', attachments: [] })
 
 /** The module in a room that does only what the module asks of it: tools in two hands, a panel, frames. */
-const room = () => {
+const room = (/** How far round the shield let go of has turned by the time it lies there. */ fallen = 0, cameraMode = 'third') => {
   let main = held('beretta_92fs'), off: Held | null = null
   let yaw = -Math.PI
   let change: (change: BenchChange) => void = () => undefined
   let event: (event: HostEvent) => void = () => undefined
   let avatar: Avatar | null = null
+  let heading: (() => { readonly yaw: number } | null) | null = null
   const frames: ((dt: number) => void)[] = []
   const panel: Record<string, unknown> = {}
   const commands: object[] = []
+  const taken: string[] = []
   const guns = createBodyGuns()
   const module = createMannequinRangeModule({
     THREE,
@@ -28,7 +31,12 @@ const room = () => {
     player: {
       guns,
       shields: createBodyShields,
+      step({ away, distance }: { away: readonly number[]; distance: number }) {
+        avatar!.root.position.x += away[0]! * distance
+        avatar!.root.position.z += away[2]! * distance
+      },
       wear: (body: Avatar | null) => void (avatar = body),
+      heading: (asks: typeof heading) => void (heading = asks),
       turnView: (by: number) => void (yaw += by),
       take(id: string) {
         main = held(id)
@@ -48,12 +56,19 @@ const room = () => {
   const host = {
     THREE, scene, camera,
     tool: () => ({ ...main, offHand: off }),
-    player: () => ({ yaw, position: [0, 0, 0], pitch: 0, cameraMode: 'third' }),
+    player: () => ({ yaw, position: [0, 0, 0], pitch: 0, cameraMode }),
     groundAt: () => 0,
     addObject(objectId: string) {
       const root = new THREE.Group()
+      root.name = objectId
       scene.add(root)
-      return { objectId, root, letGo: () => undefined, remove: () => void root.removeFromParent() }
+      return {
+        objectId, root,
+        // flat on its front, thrown ahead when its top falls away: the room's physics does it
+        letGo: () => void (root.position.set(root.position.x, 0.03, fallen === Math.PI ? 0.97 : root.position.z), root.quaternion.set(-0.5, 0.5, -0.5, 0.5).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), fallen))),
+        takeUp: () => void taken.push(objectId),
+        remove: () => void root.removeFromParent(),
+      }
     },
     on: (told: typeof event) => ((event = told), () => undefined),
     onFrame: (frame: (dt: number) => void) => (frames.push(frame), () => undefined),
@@ -68,6 +83,7 @@ const room = () => {
   const run = (seconds: number): void => {
     for (let left = seconds; left > 0; left -= 1 / 60) {
       for (const frame of frames) frame(1 / 60)
+      avatar!.root.rotation.y = (heading?.()?.yaw ?? yaw) + Math.PI
       avatar!.update(1 / 60, { speed: 0, running: false, crouch: false, down: false, pitch: 0 })
     }
   }
@@ -77,7 +93,7 @@ const room = () => {
     return count
   }
   return {
-    module, panel, commands, run, drawn, detach,
+    module, scene, panel, commands, taken, run, drawn, detach,
     set: (id: string, value: unknown) => change({ kind: 'control', id, value } as BenchChange),
     act: (id: string) => change({ kind: 'action', id } as BenchChange),
     hands: () => [main.weapon, off?.weapon ?? null],
@@ -197,6 +213,51 @@ describe('the panel of the pistols', () => {
       window.removeEventListener('keydown', hear)
       window.removeEventListener('mousedown', hear)
       Reflect.deleteProperty(document, 'pointerLockElement')
+      detach()
+    }
+  })
+
+  it.each([{ fallen: Math.PI, how: 'its top away' }, { fallen: Math.PI, how: 'its top away, seen from the eyes', mode: 'first' }, { fallen: Math.PI / 2, how: 'across, its top to one side' }, { fallen: -Math.PI / 2, how: 'across, its top to the other' }, { fallen: 0, how: 'its top to the feet' }])('Shift+J takes the shield and lets go of it; the one on the floor ($how) is the one taken up, by its bar', async ({ fallen, mode }) => {
+    // owner, 2026-12-25: "ou largar o escudo ele deve estar no menu de armas"
+    const { run, detach, panel, taken, wears, scene } = room(fallen, mode)
+    const press = (code: string, shiftKey = false, held = 0): void => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { code, shiftKey, bubbles: true, cancelable: true }))
+      if (held) run(held)
+      document.body.dispatchEvent(new KeyboardEvent('keyup', { code, shiftKey, bubbles: true }))
+    }
+    const lines = (): string[] => [...document.querySelectorAll('.cym li')].map((line) => line.textContent ?? '')
+    try {
+      run(0.8)
+      expect(lines()).toHaveLength(2)
+      expect(lines()[1]).toMatch(/shield|escudo/i)
+      press('KeyJ', true)
+      run(2)
+      expect(panel.shield).toBe(true)
+      press('KeyJ', true)
+      run(2)
+      expect(panel.shield).toBe(false)
+      expect(taken).toEqual([])
+      // the keys of the stoop are solved off the frame
+      for (let i = 0; i < 40; i++) {
+        run(0.1)
+        await new Promise((next) => setTimeout(next, 0))
+      }
+      const bar = SHIELDS.ballistic_shield.grip.at
+      const far: number[] = []
+      const shield = scene.children.find((object) => object.name.startsWith('ballistic_shield'))!
+      press('KeyJ', true)
+      for (let i = 0; i < 240; i++) {
+        run(1 / 60)
+        if (!taken.length) continue
+        const at = shield.localToWorld(new THREE.Vector3(...bar))
+        // once it leaves the floor it is the hand that has it
+        if (shield.position.y > 0.04) far.push(at.distanceTo(wears()!.root.getObjectByName('wristL')!.getWorldPosition(new THREE.Vector3())))
+      }
+      expect(far.length).toBeGreaterThan(30)
+      expect(Math.max(...far), 'the wrist from the bar, metres').toBeLessThan(0.09)
+      expect(panel.shield).toBe(true)
+      expect(new Set(taken).size).toBe(1)
+    } finally {
       detach()
     }
   })

@@ -68,6 +68,8 @@ export { createMixablePose, facePose, liftPose, mixPoses, mixablePoseOf, movePos
 export type { MixablePose } from './pose-mix'
 export { FLINCH, FLINCH_CHANNELS, FLINCH_RULES, FLINCH_SECONDS, FLINCH_SIZE, buckleFlinch, dragFlinch, flinchLoadOf, flinchPose, flinchShareOf, flinchValueAt, hitFlinch, pushFlinch, settleFlinch } from './hit-flinch'
 export type { FlinchHit } from './hit-flinch'
+export { ARM_HIT, armHurtPlaceOf, armJerkOf, createArmHitLayer } from './arm-hit'
+export type { ArmHitLayer } from './arm-hit'
 export { FALL_CAUSES_MADE, FALL_LIE, FALL_MEASURED, FALL_MEASURED_KNOCKOUT, FALL_MEASURED_SHOVE, KNOCKOUT_CLIPS, KNOCKOUT_LIE, PARTIAL_CLIPS, PARTIAL_LIE, SHOVE_CLIPS, SWEEP_CLIPS, SHOVE_LIE, fallClipIdsOf, fallClipsOf, fallMotionOf, fallOf, fallPelvisHeightAt, fallRateOf, fallReady, fallStyleOf, groundPelvisHeightAt, knockoutSideOf, shoveClipKeyOf, staggerOf, sweepSideOf } from './falls'
 export { SHOVE_NPC, SHOVE_RULES, SHOVE_SECTORS, npcWantsShove, shoveDirectionShareOf, shoveEnergyOf, shoveLayerWeightAt, shoveOutcomeOf, shoveRecoveryOf, shoveResistAt, shoveSectorOf, shoveSectorPlanOf, shoveSectorWay, shoveSideOf, shoveStepsOf, shoveWayOf } from './shove'
 export type { NpcShoveInput, NpcShoveRules, ShoveBalance, ShoveBase, ShoveKind, ShoveOutcome, ShoveRecovery, ShoveRules, ShoveSide } from './shove'

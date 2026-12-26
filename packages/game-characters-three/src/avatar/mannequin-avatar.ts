@@ -5,7 +5,7 @@ import { createHeadHider } from '../player/head-hiding'
 import type { AvatarViewMode } from '../player/head-hiding'
 import { FIGHT_MOVES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import { isProneMove, kneelAtOf, kneelClipOf, kneelStepOf } from './aim-kneel-moves'
-import { createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
+import { ARM_SLOTS, createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
 import type { AimKneel, KneelMove } from './aim-kneel-moves'
 import { createDownView } from './mannequin-down-view'
 import { createHeadElevation } from './mannequin-head-elevation'
@@ -53,6 +53,10 @@ export const AVATAR_CLIPS: readonly string[] = ['walk', 'run', 'crouch_idle', 'c
 export const SIDE_CLIPS = { walk: { left: 'side_step', right: 'side_step_right' }, run: { left: 'side_run', right: 'side_run_right' } } as const
 /** From this strength on a blow gets the whole reaction of the body; a lighter one its share of it. */
 const FULL_BLOW = 0.3
+/** Seconds a blow takes to come out of the one it lands on. */
+const HURT_CARRY = 0.22
+/** The fastest the joints of an arm turn for a blow, degrees per second: a reach solved part of the way changes the side of its elbow from one frame to the next (52 cm to the face). */
+const HURT_ARM_TURN = 300
 /** The jump clips: a jump standing, a jump moving (at take-off faster than `JUMP_MOVING`), and the landing from a fall. */
 export const JUMP_CLIPS = { standing: 'jump', moving: 'jump_forward', fall: 'land' } as const
 /** The room's physics jump on the spot, seconds from the feet leaving the floor to meeting it (measured in the test room, `tests/mannequin-avatar-body.test.ts`): the clip's flight is stretched or squeezed onto it. */
@@ -273,7 +277,7 @@ export const aimWeightOf = (time: number, contact: number, end: number): number 
 
 /**
  * A blow that landed on the body (`RoomBodyHit` of the room, restated): the way it went (world, unit), how hard (0 to 1), where (`StrikeTarget`: the face, the jaw, the chin, the chest; or a
- * `BodyBlowPlace`: the stomach, the ribs of a side; or a kick's `KickPlace`: the trunk, the ribs, a thigh, a foot) and whether it folds the body (the stomach, a kick to the trunk: the first-person view jolts down).
+ * `BodyBlowPlace`: the stomach, the ribs of a side; `armL`, `armR`: the shoulder or the arm, thrown back with the other hand to it (`createArmHitLayer`); or a kick's `KickPlace`: the trunk, the ribs, a thigh, a foot) and whether it folds the body (the stomach, a kick to the trunk: the first-person view jolts down).
  */
 export type AvatarHit = { readonly direction: readonly [number, number, number]; readonly strength: number; readonly place?: string; readonly fold?: boolean }
 
@@ -605,9 +609,21 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let heldYaw: number | null = null
   /** The blow taken last, while it shows: seconds since it, where it landed. */
   /** `share`: how much of the reaction a light blow gets (`FULL_BLOW`). */
-  let hurt: { t: number; readonly share: number; readonly place: ReturnType<typeof hurtPlaceOf>; readonly target: string; readonly body: pure.BodyBlowPlace | null; readonly kick: pure.KickPlace | null } | null = null
+  let hurt: { t: number; readonly share: number; readonly place: ReturnType<typeof hurtPlaceOf>; readonly target: string; readonly body: pure.BodyBlowPlace | null; readonly kick: pure.KickPlace | null; readonly arm?: { readonly side: 'L' | 'R'; readonly back: number; readonly grip: number } } | null = null
+  /** What the blow playing adds to the pose as it was drawn last, and what the one before added when the next one landed: the new one comes out of it over `HURT_CARRY`, else the hand fell 69 cm in a frame. */
+  const hurtAdded = pure.createPose(skeleton)
+  const hurtBefore = pure.createPose(skeleton)
+  const hurtBare = pure.createPose(skeleton)
+  let carried = HURT_CARRY
+  const hurtArms = (['L', 'R'] as const).flatMap((side) => ARM_SLOTS(side).map((slot) => pure.poseSlot(skeleton, ...(slot.split('.') as [string, string]))))
+  let gripped = 0
   const hurtHand = createHurtHand(skeleton)
   const bodyBlow = pure.createBodyBlowLayer(skeleton)
+  const armHit = pure.createArmHitLayer(skeleton)
+  const holdingHand = createHurtHand(skeleton, false)
+  /** The arm that holds a wounded shoulder is solved there whole and blended in by its angles: solved part of the way, its elbow changed sides from one frame to the next (27 cm). */
+  const holding = pure.createPose(skeleton)
+  const holdingSlots = { L: ARM_SLOTS('L').map((slot) => pure.poseSlot(skeleton, ...(slot.split('.') as [string, string]))), R: ARM_SLOTS('R').map((slot) => pure.poseSlot(skeleton, ...(slot.split('.') as [string, string]))) }
   const kickBlow = pure.createKickReactionLayer(skeleton)
   /** The low guard: its pose (solved once, from the first pose of the guard clip), the level the view asks for and how much of it shows. */
   let lowPose: Float64Array | null = null
@@ -1382,14 +1398,46 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // a blow taken: the flinch, and the hand on the place hit (not while the hands fight: the guard and the strikes keep them)
       if (hurt) {
         hurt.t += dt
+        hurtBare.set(pose)
         const w = choice.id === 'prone' ? 0 : hurtWeightOf(hurt.t) * hurt.share
-        if (hurt.kick) kickBlow.lay(pose, hurt.kick, w)
+        // a wound in a shoulder is held all the way however light (part of the way there the hand holds the air), and a hand already on it stays
+        const wounded = hurt.arm && choice.id !== 'prone' ? Math.max(hurtWeightOf(hurt.t), hurt.t < HAND_HELD ? hurt.arm.grip : 0) : 0
+        gripped = wounded
+        // a hit on an arm jerks from the contact, not with the hand
+        if (hurt.arm) armHit.lay(pose, hurt.arm.side, hurt.t, hurt.arm.back, wounded, choice.id === 'prone' ? 0 : hurt.share * (1 - fought))
+        else if (hurt.kick) kickBlow.lay(pose, hurt.kick, w)
         else if (hurt.body) bodyBlow.lay(pose, hurt.body, w)
         else layFlinch(skeleton, pose, w)
         // a kick to a leg takes no hand to it
-        const hand = hurt.kick && pure.kickTargetOfPlace(hurt.kick) !== 'trunk' && pure.kickTargetOfPlace(hurt.kick) !== 'ribs' ? 0 : w * (1 - fought)
-        if (hand > 0.001) hurtHand.reach(pose, posed, rest, hurt.place, hand)
-        if (hurt.t >= HAND_HELD + HAND_DOWN) hurt = null
+        const grip = hurt.arm ? wounded : w
+        const hand = hurt.kick && pure.kickTargetOfPlace(hurt.kick) !== 'trunk' && pure.kickTargetOfPlace(hurt.kick) !== 'ribs' ? 0 : grip * (1 - fought)
+        if (hand > 0.001 && hurt.arm) {
+          holding.set(pose)
+          holdingHand.reach(holding, posed, rest, hurt.place, 1)
+          for (const slot of holdingSlots[hurt.place.side]) pose[slot] = pose[slot]! + (holding[slot]! - pose[slot]!) * hand
+        } else if (hand > 0.001) hurtHand.reach(pose, posed, rest, hurt.place, hand)
+        carried += dt
+        const into = Math.min(1, carried / HURT_CARRY)
+        const taken = into * into * (3 - 2 * into)
+        let settled = true
+        for (let k = 0; k < pose.length; k++) {
+          let added = hurtBefore[k]! + (pose[k]! - hurtBare[k]! - hurtBefore[k]!) * taken
+          if (hurtArms.includes(k)) {
+            const most = HURT_ARM_TURN * dt
+            const left = added - hurtAdded[k]!
+            if (Math.abs(left) > most) {
+              added = hurtAdded[k]! + Math.sign(left) * most
+              settled = false
+            }
+          }
+          hurtAdded[k] = added
+          pose[k] = hurtBare[k]! + added
+        }
+        if (settled && hurt.t >= HAND_HELD + HAND_DOWN) {
+          hurt = null
+          hurtAdded.fill(0)
+          gripped = 0
+        }
       }
       const isLying = playing.id === PRONE_CLIP
       const isKneeling = kneelAtOf(playing.id) !== null
@@ -1596,10 +1644,20 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return true
     },
     hitBy(hit) {
+      hurtBefore.set(hurtAdded)
+      carried = hurt ? 0 : HURT_CARRY
       const share = Math.min(1, hit.strength / FULL_BLOW)
       const body = pure.bodyBlowOf(hit.place)
       const kick = KICK_PLACES.find((entry) => entry === hit.place) ?? null
-      if (kick) {
+      const arm = hit.place === 'armL' ? 'L' : hit.place === 'armR' ? 'R' : null
+      if (arm) {
+        // the same shoulder hit again: the hand that holds it stays
+        const held = hurt?.arm?.side === arm ? gripped : 0
+        // the way of the round in the body's frame: from its front to its back is 1
+        const yaw = mannequin.root.rotation.y
+        const back = -(hit.direction[0] * Math.sin(yaw) + hit.direction[2] * Math.cos(yaw))
+        hurt = { t: 0, share, place: pure.armHurtPlaceOf(skeleton, arm), target: `arm${arm}`, body: null, kick: null, arm: { side: arm, back, grip: held } }
+      } else if (kick) {
         // a kick: the trunk folds (the hand on the stomach), the ribs bend (the hand on them), a leg gives (no hand)
         const target = pure.kickTargetOfPlace(kick)
         const hand: pure.BodyBlowPlace = target === 'ribs' ? (kick === 'ribsL' ? 'ribsL' : 'ribsR') : 'stomach'
@@ -1613,6 +1671,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         hurt = { t: 0, share, place: hurtPlaceOf(skeleton, place), target: place, body: null, kick: null }
       }
       hurtHand.reset()
+      holdingHand.reset()
     },
     get guardLevel() {
       return guardLevel
