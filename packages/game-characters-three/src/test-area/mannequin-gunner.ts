@@ -290,7 +290,7 @@ export type MannequinGunner = {
   /** The next `carry` with a shield has it hanging, and it is raised from there. */
   hangShield(): void
   /** Goes to a shield on the floor and takes it up: `onShieldTaken` as the hand gets there, for the body to be dressed with it (`carry`). */
-  takeShield(body: GunnerShield['body']): 'goes' | 'far' | 'busy'
+  takeShield(body: GunnerShield['body']): 'goes' | 'far' | 'side' | 'busy'
   /** A blow with the shield. */
   bash(): boolean
   /** A blow with the butt of a hand's gun; `at`: where it lands (world), asked every frame until it does, absent: ahead, at nobody. False: the hand is busy, or lying on the elbows. */
@@ -498,7 +498,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     return far > 0 ? Math.hypot(toGun.x, toGun.z) : 0
   }
   /** Where it stands to take a shield up by its bar. */
-  const spotBy = ({ root, grasp }: GunnerShield['body']): StandingSpot | null => {
+  const spotBy = ({ root, grasp }: GunnerShield['body'], most?: number): StandingSpot | null => {
     const lying = root as THREE_NS.Object3D
     if (!grasp) return null
     lying.updateWorldMatrix(true, false)
@@ -516,6 +516,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       ways: Array.from({ length: cameraMode === 'third' ? BY_SHIELD.ways : 1 }, (_, k) => yaw + Math.PI + (k * 2 * Math.PI) / BY_SHIELD.ways),
       shoulder: [other === 'L' ? STOOPED.aside : -STOOPED.aside, STOOPED.ahead],
       reach: BY_SHIELD.reach,
+      ...(most === undefined ? {} : { most }),
       turned: other === 'L' ? [BY_SHIELD.inward, BY_SHIELD.outward] : [BY_SHIELD.outward, BY_SHIELD.inward],
     })
   }
@@ -904,8 +905,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     takeShield(body) {
       if (shield || stoop || lying || isMoving(main) || isOut(second) || isMoving(second)) return 'busy'
       const from = body.root as THREE_NS.Object3D
-      const spot = spotBy(body)
-      if (!spot || spot.far > (options.step ? BY_SHIELD.step : BY_SHIELD.missed)) return 'far'
+      const spot = spotBy(body, options.step ? BY_SHIELD.step : BY_SHIELD.missed)
+      if (!spot) return spotBy(body) ? 'far' : 'side'
       stoop = { hand: main, does: 'draw', from, shield: body, spot, since: 0, isAt: false }
       // the hand's from here on: the feet go past a corner of it, as over a plate on the floor
       body.takeUp?.()

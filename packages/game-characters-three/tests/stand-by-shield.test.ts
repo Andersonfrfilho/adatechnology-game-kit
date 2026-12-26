@@ -19,7 +19,7 @@ describe('where a body stands to take a shield up', () => {
       const x = spot.x + side * Math.cos(spot.way) + ahead * Math.sin(spot.way), z = spot.z + ahead * Math.cos(spot.way) - side * Math.sin(spot.way)
       expect(Math.abs(x) > 0.25 || Math.abs(z - 0.72) > 0.45, `a foot on it at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBe(true)
     }
-    expect(spot.far).toBeLessThan(0.75)
+    expect(spot.far).toBeLessThan(1.1)
   })
 
   it('stays where it is when the bar is under the hand already', () => {
@@ -32,6 +32,13 @@ describe('where a body stands to take a shield up', () => {
     const asked = { from: [0, 0], shield: away, shoulder, reach: 0.25, turned: [1.65, 0.55] } as const
     expect(standByShield({ ...asked, ways: [0] })).toBeNull()
     expect(Math.cos(standByShield({ ...asked, ways: EIGHT })!.way)).toBeLessThan(0.1)
+  })
+
+  it('takes a place no farther than the steps go, though a nearer one to the bar is beyond them', () => {
+    const asked = { from: [0, -0.25], shield, shoulder, reach: 0.22, turned: [1.65, 0.55], ways: EIGHT } as const
+    const best = standByShield(asked)!, near = standByShield({ ...asked, most: best.far - 0.05 })!
+    expect(near.far).toBeLessThanOrEqual(best.far - 0.05)
+    expect(standByShield({ ...asked, most: 0.1 })).toBeNull()
   })
 
   it('finds no place when the bar is out of reach from every side', () => {

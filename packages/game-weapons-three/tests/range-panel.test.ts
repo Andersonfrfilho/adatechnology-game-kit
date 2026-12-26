@@ -64,8 +64,8 @@ const room = (/** How far round the shield let go of has turned by the time it l
       scene.add(root)
       return {
         objectId, root,
-        // straight down where it hung, flat on its front: the room's physics does it
-        letGo: () => void (root.position.setY(0.03), root.quaternion.set(-0.5, 0.5, -0.5, 0.5).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), fallen))),
+        // flat on its front, thrown ahead when its top falls away: the room's physics does it
+        letGo: () => void (root.position.set(root.position.x, 0.03, fallen === Math.PI ? 0.97 : root.position.z), root.quaternion.set(-0.5, 0.5, -0.5, 0.5).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), fallen))),
         takeUp: () => void taken.push(objectId),
         remove: () => void root.removeFromParent(),
       }
@@ -217,7 +217,7 @@ describe('the panel of the pistols', () => {
     }
   })
 
-  it.each([{ fallen: Math.PI, how: 'its top away' }, { fallen: Math.PI, how: 'its top away, seen from the eyes', mode: 'first' }, { fallen: 0, how: 'its top to the feet' }])('Shift+J takes the shield and lets go of it; the one on the floor ($how) is the one taken up, by its bar', async ({ fallen, mode }) => {
+  it.each([{ fallen: Math.PI, how: 'its top away' }, { fallen: Math.PI, how: 'its top away, seen from the eyes', mode: 'first' }, { fallen: Math.PI / 2, how: 'across, its top to one side' }, { fallen: -Math.PI / 2, how: 'across, its top to the other' }, { fallen: 0, how: 'its top to the feet' }])('Shift+J takes the shield and lets go of it; the one on the floor ($how) is the one taken up, by its bar', async ({ fallen, mode }) => {
     // owner, 2026-12-25: "ou largar o escudo ele deve estar no menu de armas"
     const { run, detach, panel, taken, wears, scene } = room(fallen, mode)
     const press = (code: string, shiftKey = false, held = 0): void => {
@@ -251,10 +251,10 @@ describe('the panel of the pistols', () => {
         if (!taken.length) continue
         const at = shield.localToWorld(new THREE.Vector3(...bar))
         // once it leaves the floor it is the hand that has it
-        if (shield.position.y > 0.15) far.push(at.distanceTo(wears()!.root.getObjectByName('wristL')!.getWorldPosition(new THREE.Vector3())))
+        if (shield.position.y > 0.04) far.push(at.distanceTo(wears()!.root.getObjectByName('wristL')!.getWorldPosition(new THREE.Vector3())))
       }
       expect(far.length).toBeGreaterThan(30)
-      expect(Math.max(...far), 'the wrist from the bar, metres').toBeLessThan(0.1)
+      expect(Math.max(...far), 'the wrist from the bar, metres').toBeLessThan(0.09)
       expect(panel.shield).toBe(true)
       expect(new Set(taken).size).toBe(1)
     } finally {

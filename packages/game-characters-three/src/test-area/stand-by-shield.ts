@@ -17,7 +17,7 @@ const FEET = { aside: 0.17, behind: 0.1, ahead: 0.2, clear: 0.02 } as const
 /** The places tried: how far apart, metres. */
 const EVERY = 0.05
 /** What a radian of turning is worth in metres of walking, and a metre the hand has to reach out. CHOSEN. */
-const TURN_COST = 0.15, REACH_COST = 0.5
+const TURN_COST = 0.15, REACH_COST = 3
 
 const isOver = ({ centre, along, across }: LyingShield, x: number, z: number): boolean =>
   [along, across].every(([ax, az]) => {
@@ -27,9 +27,9 @@ const isOver = ({ centre, along, across }: LyingShield, x: number, z: number): b
 
 /**
  * Where a body at `from` stands to take the shield by its bar, facing one of `ways`: the bar within `reach` of under the shoulder of that hand (`shoulder`: to its left and ahead, metres),
- * its top turned from the way it faces by no more than `turned` allows (to its right, to its left: from any other side the fist does not close on the bar), no foot on the shield, and as few steps and as little turning as that takes. Null: there is no such place.
+ * its top turned from the way it faces by no more than `turned` allows (to its right, to its left: from any other side the fist does not close on the bar), no foot on the shield, and as few steps and as little turning as that takes. `most`: the longest way there, metres. Null: there is no such place.
  */
-export function standByShield({ from, shield, ways, shoulder, reach, turned }: { readonly from: Flat; readonly shield: LyingShield; readonly ways: readonly number[]; readonly shoulder: Flat; readonly reach: number; readonly turned: Flat }): StandingSpot | null {
+export function standByShield({ from, shield, ways, shoulder, reach, turned, most = Infinity }: { readonly from: Flat; readonly shield: LyingShield; readonly ways: readonly number[]; readonly shoulder: Flat; readonly reach: number; readonly turned: Flat; readonly most?: number }): StandingSpot | null {
   let best: StandingSpot | null = null, least = Infinity
   const steps = Math.floor(reach / EVERY)
   const top = Math.atan2(shield.along[0], shield.along[1])
@@ -47,7 +47,7 @@ export function standByShield({ from, shield, ways, shoulder, reach, turned }: {
       const left = shoulder[0] + i * EVERY, ahead = shoulder[1] + j * EVERY
       const at = { x: shield.bar[0] - x(left, ahead), z: shield.bar[1] - z(left, ahead) }
       const far = Math.hypot(at.x - from[0], at.z - from[1]), cost = far + turn * TURN_COST + out * REACH_COST
-      if (cost >= least) continue
+      if (cost >= least || far > most) continue
       let isClear = true
       for (let a = -1; a <= 1 && isClear; a += 0.5) for (let b = 0; b <= 1 && isClear; b += 0.25) {
         const side = a * FEET.aside, front = b * (FEET.ahead + FEET.behind) - FEET.behind
