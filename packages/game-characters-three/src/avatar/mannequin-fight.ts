@@ -178,6 +178,8 @@ export type Fight = {
   /** The layer's pose, and its per-slot mask (1 the layer, below 1 where the legs keep the gait). */
   readonly pose: Float64Array
   readonly mask: Float64Array
+  /** The strike pressed while another plays, kept to begin once that one has landed; null with none. */
+  readonly waiting: string | null
   /** Throws strike or kick `id` now, or after the contact of the one playing: answers the seconds until its contact; null for an id that is not thrown here or whose clip is missing. */
   press(id: string): number | null
   /** Advances the layer; `moving` is whether the body walks. The clips' own clock goes on by `run` (default `dt`): 0 holds a blow at its start while the body steps in for it. */
@@ -331,6 +333,9 @@ export const createFight = (options: FightOptions): Fight => {
     },
     get strike() {
       return strike
+    },
+    get waiting() {
+      return buffered
     },
     get started() {
       return started

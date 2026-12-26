@@ -2564,7 +2564,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const blowComesAt = (other: Other, dt: number): boolean => {
     const fight = avatar?.fight
     const timeline = fight?.timeline
-    if (!fight || !timeline || playerFloored() || timeline.time - dt >= timeline.times.contact - timeline.times.start) return false
+    if (!fight || !timeline || playerFloored()) return false
+    // the one kept behind it goes at whoever it was pressed at, whoever the one in flight goes at
+    const { waiting } = fight
+    if (waiting !== null && ((pressedGroundKick?.id === waiting && pressedGroundKick.other === other) || (pressedStrike?.id === waiting && !!pressedStrike.lock?.lying && pressedStrike.lock.body === other))) return true
+    if (timeline.time - dt >= timeline.times.contact - timeline.times.start) return false
     if (groundLock?.started === fight.started) return groundLock.lock.body === other
     // (pressed, its aim begins in the avatar's next frame)
     const thrown = groundKick ?? pressedGroundKick
