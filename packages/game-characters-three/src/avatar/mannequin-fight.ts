@@ -5,7 +5,7 @@ import { opensAtOf } from '@adatechnology/game-player'
  * The fighting layer of the player's body in the play mode of the mannequin area: a strike (keys 1 to 5: the duel's strikes) is thrown at once, in the air, from whatever the body is
  * doing; after it the body stays in the fighting guard for a few seconds, then eases back to the rest or the walk. A press once the strike playing opens its window (`opensAtOf` of
  * game-player, the rule the room's clicks follow: its contact) starts the next one at once, from that one's drive (the set-up from the guard is skipped: the hips turn out of the
- * blow coming back), with a short cross-fade from the pose it has; a press before it waits for the window (one slot). The layer is a pose and a per-slot mask: the trunk, the neck, the head, the
+ * blow coming back), with a short cross-fade from the pose it has; a press before it waits for the window (one slot), and after a kick or a shove for the frame that draws its contact. The layer is a pose and a per-slot mask: the trunk, the neck, the head, the
  * clavicles and the arms always take it, the pelvis and the legs only while the body stands still (walking, the legs keep the gait).
  */
 
@@ -368,13 +368,16 @@ export const createFight = (options: FightOptions): Fight => {
       if (fade >= 1) prev = null
       raw = Math.min(1, Math.max(0, raw + (leaving ? -dt / FIGHT_BLEND_OUT : dt / FIGHT_BLEND_IN)))
       if (state === 'strike') {
-        if (!contacted && time >= times!.contact - times!.start) {
+        const lands = !contacted && time >= times!.contact - times!.start
+        if (lands) {
           contacted = true
           contacts++
           options.onContact?.(strike!)
         }
-        if (buffered && contacted && time >= opens()) begin(buffered)
-        else if (time >= times!.end - times!.start) {
+        // a foot or both palms are laid on who they go to after this step: what they landed on is known once that frame is drawn, and the blow kept behind them begins in the next one
+        const drawnFirst = lands && buffered !== null && (pure.isKickClip(strike!) || BOTH_HANDS.has(strike!))
+        if (buffered && contacted && !drawnFirst && time >= opens()) begin(buffered)
+        else if (!drawnFirst && time >= times!.end - times!.start) {
           // the strike ends on the guard, which is where the guard idle begins
           state = 'guard'
           clip = compiledOf(GUARD_CLIP)

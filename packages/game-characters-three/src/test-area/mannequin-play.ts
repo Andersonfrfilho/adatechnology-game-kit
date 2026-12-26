@@ -3089,8 +3089,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const roomBumper = createRoomBumper(SEPARATION)
   const roomBumps: { readonly id: string; readonly player: pure.BumpKind | null; readonly body: pure.BumpKind; readonly closing: number }[] = []
   let roomShrugs = 0
+  type PlayerShove = { readonly impulse: number; readonly other: Other | null; readonly lock: ShoveLock<Other> | null }
   /** The player's shove thrown last (its impulse) while its palms are on their way, and an impulse a script gives the next one. */
-  let playerShove: { readonly impulse: number; readonly other: Other | null; readonly lock: ShoveLock<Other> | null } | null = null
+  let playerShove: PlayerShove | null = null
+  /** The shove pressed last (thrown at once, or kept until the blow playing lands): it is `playerShove` once it begins. */
+  let pressedShove: PlayerShove | null = null
   /** Where the shove thrown last goes, kept after its palms arrived (they stay there as the arms come back), and that they arrived this frame: answered once the arms are laid (`shoveAimOf`). */
   let shoveLock: ShoveLock<Other> | null = null
   let shoveLanding = false
@@ -4626,13 +4629,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** The aim of strike `id` as it begins (`MannequinAvatar.aimStrikes`): the body and the region picked when it was pressed are its own from here on. */
   const strikeAimOf = (id: string, hand: 'L' | 'R'): StrikeAim | null => {
-    // the kick before it lands in this same frame, and its leg is not laid there any more: answered from where it was a frame ago
+    // the kick before it landed with its leg not laid (a body off its feet): answered from where it was last
     if (landingKick) kickLanded(landingKick, KICK_TOLERANCE)
     landingKick = laidKick = null
     kickBegins(id)
     const kicking = pure.isKickClip(id) ? kickAimOf(id) : null
     if (kicking || (pure.isKickClip(id) && !risingKick)) return kicking
-    if (id === SHOVE_STRIKE) shovedLast = playerShove?.other ?? null
+    if (id === SHOVE_STRIKE) {
+      playerShove = pressedShove
+      shovedLast = playerShove?.other ?? null
+    }
     // (a shove down at a body getting up, or from half a metre, has no lock: its aim is the punches')
     const shoving = id === SHOVE_STRIKE ? shoveAimOf() : null
     if (shoving) return shoving
@@ -5019,7 +5025,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       pressedStrike = lying && { id, target: lying.zone, lock: lying, n: ++playerStrikes, blind: new Set(), started: avatar?.fight.started ?? -1 }
       const at = lying?.body ?? shoveTarget()
       if (at && isNearlyUp(at)) standUp(at)
-      playerShove = { impulse: shoveOverride ?? shoveImpulseOf('player', 1 - playerVitals.tiredness()), other: at, lock: lying || (at && (isRising(at) || distanceOf(at) < SHOVE_FOLDED)) ? null : lockShove() }
+      pressedShove = { impulse: shoveOverride ?? shoveImpulseOf('player', 1 - playerVitals.tiredness()), other: at, lock: lying || (at && (isRising(at) || distanceOf(at) < SHOVE_FOLDED)) ? null : lockShove() }
       shoveCount.thrown++
       for (const near of others) if (near.npc && !near.npc.down && Math.hypot(near.place.x - playerPlace().x, near.place.z - playerPlace().z) <= SHOVE_REACH + 0.5) {
         engage(near.npc, sees(near.place.yaw + near.npc.head.yaw * DEG, bearingTo(near.place, playerPlace())) ? 0 : toContact)
