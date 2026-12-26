@@ -42,8 +42,8 @@ const SLOWEST_EASE = 0.4
 export const kickStepSecondsOf = (left: number): number => (left < KICK_STEP_FROM ? 0 : KICK_STEP_LEAST + KICK_STEP_PER_METRE * left)
 
 export type BlowStride = {
-  /** A blow begins, its contact `contactIn` seconds away (`hold` of them before its clip starts); the feet are where `posed` was drawn, at `frame`. `left` and the unit `way` (world) as in `step`; `standing` is the foot a kick leaves on the floor: it steps while the clip waits, or not at all; `planted`: a kick laid from the standing foot (`KickLock`) has it step to its place as the clip begins, waiting or not; `going`: its clip is under way already (a kick turned into another), and slows to its wait in place of stopping dead. `clipFeet`: the feet are the clip's own (a body going far down with no step to make opens its stance as the clip does: over feet held where they stood the legs do not reach). */
-  begin(posed: pure.PosedSkeleton, frame: pure.StepFrame, contactIn: number, hold: number, left: number, way: readonly [number, number], standing?: pure.Side, clipFeet?: boolean, planted?: boolean, going?: boolean): void
+  /** A blow begins, its contact `contactIn` seconds away (`hold` of them before its clip starts); the feet are where `posed` was drawn, at `frame`. `left` and the unit `way` (world) as in `step`; `standing` is the foot a kick leaves on the floor: it steps while the clip waits, or not at all; `planted`: a kick laid from the standing foot (`KickLock`) has it step to its place as the clip begins, waiting or not; `going`: its clip is under way already (a kick turned into another), and slows to its wait in place of stopping dead. `clipFeet`: the feet are the clip's own (a body going far down with no step to make opens its stance as the clip does: over feet held where they stood the legs do not reach). `lift`: how high its feet go, metres. */
+  begin(posed: pure.PosedSkeleton, frame: pure.StepFrame, contactIn: number, hold: number, left: number, way: readonly [number, number], standing?: pure.Side, clipFeet?: boolean, planted?: boolean, going?: boolean, lift?: number): void
   /** One frame of the way: the blow lacks `left` metres along `way`, its contact is `contactIn` seconds away (negative: over). */
   step(dt: number, contactIn: number, left: number, way: readonly [number, number]): void
   /** Lays the feet on `pose` (the body stood at `frame`, still to turn by `turn`), `left` and `way` as in `step`. */
@@ -78,7 +78,7 @@ export const createBlowStride = (skeleton: pure.Skeleton, source: () => StrideSo
     return x !== 0 || z !== 0
   }
   return {
-    begin(posed, frame, contactIn, wait, left, toward, standing, clipFeet = false, planted = false, going = false) {
+    begin(posed, frame, contactIn, wait, left, toward, standing, clipFeet = false, planted = false, going = false, lift?: number) {
       eased = going
       waited = 0
       way.begin(source()?.max ?? 0)
@@ -88,7 +88,7 @@ export const createBlowStride = (skeleton: pure.Skeleton, source: () => StrideSo
       if (!source() || walks()) return
       if (clipFeet) return made?.release(TO_GAIT)
       made ??= pure.createStepFeet(skeleton)
-      made.begin(posed, frame, left > 0 ? toward : [Math.sin(frame.yaw), Math.cos(frame.yaw)], standing && wait <= 0 && !planted ? null : standing, planted && wait <= 0 ? PLANTED_BY : undefined, going)
+      made.begin(posed, frame, left > 0 ? toward : [Math.sin(frame.yaw), Math.cos(frame.yaw)], standing && wait <= 0 && !planted ? null : standing, planted && wait <= 0 ? PLANTED_BY : undefined, going, lift)
     },
     step(dt, contactIn, left, toward) {
       const from = source()

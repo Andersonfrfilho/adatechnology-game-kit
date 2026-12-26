@@ -28,12 +28,14 @@ const BODY = 3
 const LEG = 4
 /** A foot this high over the floor is on its way, metres. */
 const IN_THE_AIR = 0.02
+/** With this much between the legs and the body lying there is nothing to do, metres. */
+const ROOM = 0.012
 /** Less than this of a stance does not show, metres and radians. */
 const NOTHING = 1e-5
 
 export type LyingLegs = {
-  /** One frame: takes the legs of `pose` (the body stood at `frame`) out of `other`, or back to the pose with null, a fist `contactIn` seconds from landing (-1: none); whether it touched the pose. `swings`: only a foot in the air goes, the body and the foot on the floor stay. */
-  lay(pose: Float64Array, stand: boolean, other: pure.BodySkin | null, frame: pure.KickerFrame, contactIn: number, dt: number, swings?: boolean): boolean
+  /** One frame: takes the legs of `pose` (the body stood at `frame`) out of `other`, or back to the pose with null, a fist `contactIn` seconds from landing (-1: none); whether it touched the pose. `swings`: only a foot in the air goes, the body and the foot on the floor stay. `beside`: the punch lands from a place with the legs out of it, they are back at the pose's own by then. */
+  lay(pose: Float64Array, stand: boolean, other: pure.BodySkin | null, frame: pure.KickerFrame, contactIn: number, dt: number, swings?: boolean, beside?: boolean): boolean
   /** A punch begins that lands with the body posed as `pose` at `frame`: where its feet go to be out of who lies there is looked for over the next frames. Null: over, or thrown at nobody lying, they go back to the pose's own. */
   plan(pose: Float64Array | null, frame?: pure.KickerFrame): void
   /** The arm of the punch about to land stops short, its shoulder (`x`, `y`, `z`) metres from where it goes (the body's frame) and `reach` its length: the body goes over the floor as far as the arm lacks, the feet where they are. Down only for what that does not give: bent as far as they go, the knees do not take it lower. */
@@ -44,6 +46,7 @@ export type LyingLegs = {
 
 export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
   const legs = pure.createLegsClear(skeleton)
+  const isPosed = (stance: pure.LegStance): boolean => stance.every((number) => Math.abs(number) < NOTHING)
   const shown = pure.createStance()
   const within = pure.createStance()
   const tried = pure.createStance()
@@ -70,7 +73,7 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
   /** Where the body goes for the arm to get there (x, z, up). */
   const given = new Float64Array(BODY)
   return {
-    lay(pose, stand, other, frame, contactIn, dt, swings = false) {
+    lay(pose, stand, other, frame, contactIn, dt, swings = false, beside = false) {
       for (let k = 0; k < STANCE; k++) within[k] = SPEEDS[k]! * dt
       const landing = contactIn > -LANDS
       if (!landing) given.fill(0)
@@ -78,7 +81,7 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
       if (swings) pure.poseSkeleton(skeleton, pose, posed, stand)
       for (let k = BODY; k < STANCE; k++) {
         const foot = toes[Math.floor((k - BODY) / LEG)]!
-        near[k] = swings && posed.position[foot]! - skeleton.reference[foot]! < IN_THE_AIR ? 0 : Infinity
+        near[k] = swings && posed.position[foot]! - skeleton.reference[foot]! < IN_THE_AIR ? 0 : beside && contactIn > 0 ? SPEEDS[k]! * BACK_BY * Math.max(0, contactIn - SETTLES) : Infinity
       }
       const bodyMost = swings ? 0 : landing ? BODY_SPEED * BACK_BY * Math.max(0, contactIn - SETTLES) : Infinity
       // back for the fist whatever the legs lose by it: the feet make up for it
@@ -88,6 +91,7 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
         const to = Math.max(given[k]! - bodyMost, Math.min(given[k]! + bodyMost, shown[k]!))
         shown[k] = shown[k]! - Math.max(-within[k]!, Math.min(within[k]!, shown[k]! - to))
       }
+      if (beside && other && isPosed(shown) && legs.depth(pose, stand, other, frame, ROOM) === 0) return false
       if (other && began) began = false
       else if (other) legs.solve(pose, stand, other, frame, shown, FRAME_PASSES, false, within, planned, near)
       else for (let k = 0; k < STANCE; k++) shown[k] = shown[k]! - Math.max(-within[k]!, Math.min(within[k]!, shown[k]!))

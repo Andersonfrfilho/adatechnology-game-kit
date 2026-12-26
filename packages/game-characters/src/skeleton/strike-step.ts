@@ -125,9 +125,9 @@ export type StepFeet = {
   /**
    * The body starts to move from `frame`, its feet where `posed` drew them last; `toward` is the way it goes over the floor (world): the foot in front along it steps first, or the one asked for
    * (`foot`: the standing foot of a kick; null: none before the contact, both stay where they are). While the feet are still at work from the last blow they go on from where they are. `within`: the first foot is down after this
-   * many seconds at the most, for a kick whose other leg leaves the floor at once.
+   * many seconds at the most, for a kick whose other leg leaves the floor at once. `lift`: how high the feet go, metres (over somebody lying in the way).
    */
-  begin(posed: { readonly position: Float64Array }, frame: StepFrame, toward: readonly [number, number], foot?: Side | null, within?: number, hop?: boolean): void
+  begin(posed: { readonly position: Float64Array }, frame: StepFrame, toward: readonly [number, number], foot?: Side | null, within?: number, hop?: boolean, lift?: number): void
   /**
    * Lays the feet and the pelvis on `pose` (the body stood by `stand` at `frame`): `ahead` is where the body will be when the blow lands (where the feet step to), `contactIn` the seconds to that,
    * negative after it.
@@ -160,6 +160,7 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
   let first = -1
   /** The foot that follows the first before the contact, on a long way; -1: none. */
   let second = -1
+  let stepLift = STEP_LIFT
   /** The foot a kick stands on, from its step to the contact: what its clip lifts of it (a heel, a toe) is no kick; -1: none. */
   let standing = -1
   /** The foot a kick stands on may step with the other one in the air. */
@@ -184,8 +185,9 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
     return plantLegs(pose, base, now, flat, flat)
   }
   return {
-    begin(posed, frame, toward, asked, within = Infinity, hop = false) {
+    begin(posed, frame, toward, asked, within = Infinity, hop = false, lift = STEP_LIFT) {
       hops = hop
+      stepLift = lift
       const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw)
       const ahead = [0, 0]
       feet.forEach((foot, k) => {
@@ -245,7 +247,7 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
         const share = smooth((u - STEP_HELD) / (1 - 2 * STEP_HELD))
         foot.x = foot.fromX + (goal[k * 2]! - foot.fromX) * share
         foot.z = foot.fromZ + (goal[k * 2 + 1]! - foot.fromZ) * share
-        lifts[k] = STEP_LIFT * Math.sin(Math.PI * u)
+        lifts[k] = stepLift * Math.sin(Math.PI * u)
         if (u >= 1) foot.t = -1
       })
       // one foot at a time, never while the clip has the other in the air, but the one a kick stands on: turned into another kick on its way up, the body hops on it

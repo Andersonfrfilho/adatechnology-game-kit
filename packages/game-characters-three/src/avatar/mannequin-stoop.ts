@@ -8,7 +8,7 @@ import { armLengthOf, palmReachOf } from './mannequin-shove-palms'
  */
 
 /** A target this far to a side of the body's front is struck without turning to it, degrees: the shoulders do it. */
-const FACED = 12
+export const FACED = 12
 /** The same of a punch thrown standing: the arm goes that far across the chest by itself (`STRIKE_AIM_CONE_ACROSS` is 45). Past it the body turns all the way: half a metre from a face the rear arm does not fold
  * to one still a little to its side. */
 const FACED_STANDING = 25
@@ -52,8 +52,8 @@ export type FistStoop = {
   lacks(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, within: number): boolean
   /** The body at the contact of a punch at `target` (the body's frame, still to turn to it) once down for it, into `out`; the turn it makes to it, radians. */
   downAt(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, out: Float64Array): number
-  /** A punch begins at `target` (the body's frame as the room has it turned), `contactIn` seconds of its clip from its contact and `recoverIn` from there to its end. */
-  begin(fist: pure.StrikeFist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number, yaw: number): void
+  /** A punch begins at `target` (the body's frame as the room has it turned), `contactIn` seconds of its clip from its contact and `recoverIn` from there to its end; it lands in `least` seconds at the soonest. */
+  begin(fist: pure.StrikeFist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number, yaw: number, least?: number): void
   /** A punch thrown standing begins at `target`: the body only turns to it, when it is well to a side. `near`: a kick at somebody within its room, whose leg has no way across to a side: turned to it from less. */
   face(target: ArrayLike<number>, contactIn: number, yaw: number, near?: boolean): void
   /** The blow `face` turned for lands this many seconds later (its clip waits for the step): the body faces its target until then. */
@@ -186,11 +186,11 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       standTrial()
       return angle
     },
-    begin(fist, contactPose, target, contactIn, recoverIn, yaw) {
+    begin(fist, contactPose, target, contactIn, recoverIn, yaw, least = 0) {
       thrown = fist
       ahead = null
       down = { hand: fist.hand, guard: new Float64Array(3), knuckle: new Float64Array(3), shoulder: new Float64Array(3), ...(fist.other ? { other: new Float64Array(3) } : {}) }
-      const seconds = stoopedContactOf(skeleton, fist, target[1]!, contactIn)
+      const seconds = Math.max(least, stoopedContactOf(skeleton, fist, target[1]!, contactIn))
       const angle = faceOf(target)
       const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: seconds, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up), bent: bentOf(fist), planned: plannedOf(fist, contactPose) })
       active = depth > 0

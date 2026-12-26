@@ -59,6 +59,8 @@ export type PunchLock<B extends Standing> = {
   readonly lying: readonly pure.AimRegion[] | null
   /** Where the player goes to strike `region` of a body on the floor that is itself in the way of the straight step (`groundStandOf`), world; left out, it steps straight to it. */
   readonly stand?: readonly [number, number]
+  /** `stand` was chosen for the player's own legs (`createGroundBeside`): whether they are out of the body lying there. */
+  readonly beside?: boolean
   /** Of a body getting up: when the fist is there (seconds of the room's clock), which its point is read for until then. */
   readonly meets?: number
   readonly aimed: pure.AimBody

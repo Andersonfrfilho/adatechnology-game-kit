@@ -278,6 +278,8 @@ export type StrikeAim = {
   readonly floor?: number | undefined
   /** Where the player goes to strike it, over the floor (world), when the way is not straight to the point. */
   readonly stand?: readonly [number, number] | undefined
+  /** The seconds the way there takes: the punch lands no sooner. */
+  readonly least?: number | undefined
   /** The point is on the head of a body on the floor, or on a body getting up, where it is by the contact: the step leaves some of the reach, and the arm is measured from where the fist is. */
   readonly moves?: boolean
 }
@@ -472,6 +474,8 @@ export type MannequinAvatar = {
   holdYaw(yaw: number | null): void
   /** How far punch `id` stops from `target` (world) with the body going down for it, turned to it from `yaw`, and stepping in as far as it may, metres; Infinity when it does not go that low (`FistStoop.shortOf`; `floor`: at a body lying, stepping in by that much at most). `spare`: 0 when it gets there with this much of its reach left (metres), else Infinity. */
   stoopShortOf(id: string, target: ArrayLike<number>, yaw: number, floor?: number, spare?: number): number
+  /** Punch `id` at its contact, the body down for `target` on the floor (its own frame, the body turned to it) without a step: its pose, or null when the fist does not get there with some of its reach left. */
+  groundPoseOf(id: string, target: ArrayLike<number>): Float64Array | null
   /**
    * Kick `id` thrown now at `target` (world), the body turned to it as `faceStrikes` turns it and stepping in by `room` metres at most: how far its foot stops from it by its leg's own aiming (`short`) and what
    * it lacks before the step (`left`), metres; Infinity with its clip not there.
@@ -492,6 +496,8 @@ const REACH_SPARE = 0.015
 /** A stooping punch lands when its plan leaves it this near, metres (the arm's own aiming does the rest), and the way tried next when the legs do not go there at all. */
 const STOOP_NEAR = 0.01
 const STOOP_TRY = 0.07
+/** How high the feet go on the way to where a body lying is struck from: over its limbs, metres. CHOSEN. */
+const OVER_LYING = 0.16
 /** CHOSEN: what is left of the reach of a stooping punch at the head of a body on the floor or at one getting up, metres: the arm stops up to 4.5 cm short of what the plan of the still pose says. */
 export const STOOP_SPARE = 0.07
 
@@ -1178,7 +1184,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           if (go > 0) for (const k of [0, 2]) aimLocal[k] = aimLocal[k]! * (1 - go / flat)
         }
         const lying = contactPose && point.floor !== undefined ? (lyingSource?.() ?? null) : null
-        if (contactPose && lying) {
+        if (contactPose && lying && !point.least) {
           // the feet go to where they are out of who lies there as the fist lands
           const { x, y, z } = mannequin.root.position
           const far = Math.hypot(aimPoint[0]! - x, aimPoint[2]! - z) || 1
@@ -1187,7 +1193,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           const turned = stoopOf().downAt(fist, contactPose, aimLocal, downPose)
           lyingLegsOf().plan(downPose, { x: at[0], y, z: at[1], yaw: yaw + turned })
         } else lyingLegs?.plan(null)
-        if (contactPose) stoopOf().begin(fist, contactPose, aimLocal, contactIn, began.times.end - began.times.contact, yaw)
+        if (contactPose) stoopOf().begin(fist, contactPose, aimLocal, contactIn, began.times.end - began.times.contact, yaw, point.least)
         else stoopOf().face(aimLocal, contactIn, yaw)
       } else {
         // a kick or the shove: only turned to who it is thrown at
@@ -1210,7 +1216,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const hold = foot && !turned ? kickStepSecondsOf(Math.min(lack.left, strideSource?.max ?? 0)) : 0
         // (one turned to somebody near stays so until its leg is back: turning away on the foot it stands on drags that foot)
         if (foot?.kind === 'side') stoop?.wait(hold + (nearKick ? began.times.end - began.times.contact : 0))
-        stride.begin(posed, { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: drawnYaw }, contactInOf(began) + hold, hold, lack.left, lack.way, foot ? (foot.leg === 'L' ? 'R' : 'L') : undefined, aim?.point.stoops === true && lack.left < (aim.point.moves ? STOOP_SPARE : STOOP_NEAR), !turned && aim?.point.lay !== undefined && !aim.point.stoops, morphed)
+        stride.begin(posed, { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: drawnYaw }, contactInOf(began) + hold, hold, lack.left, lack.way, foot ? (foot.leg === 'L' ? 'R' : 'L') : undefined, aim?.point.stoops === true && lack.left < (aim.point.moves ? STOOP_SPARE : STOOP_NEAR), !turned && aim?.point.lay !== undefined && !aim.point.stoops, morphed, aim?.point.least ? OVER_LYING : undefined)
       }
     }
     if (choice.id === 'prone' || stand === 'airborne' || air?.committed) stride.drop()
@@ -1319,7 +1325,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     const lying = lyingSource?.() ?? null
     if (!timeline) lyingLegs?.plan(null)
     if (choice.id === 'prone' || stand === 'airborne' || air?.committed) lyingLegs?.drop()
-    else if (lying || lyingLegs) legsMoved = lyingLegsOf().lay(pose, stand, lying, placeNow(), timeline ? contactInOf(timeline) : -1, dt, swings)
+    else if (lying || lyingLegs) legsMoved = lyingLegsOf().lay(pose, stand, lying, placeNow(), timeline ? contactInOf(timeline) : -1, dt, swings, (aim?.point.least ?? 0) > 0)
   }
   const facesFrom = (yaw: number): number => stoop?.facesFrom(yaw) ?? yaw
   const aimLimb = (stand: boolean | 'airborne', dt: number): void => {
@@ -1400,7 +1406,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     }
     if (aim.id === 'uppercut' && aim.point.floor !== undefined) aimLocal[1] = aimLocal[1]! + SCOOP_OVER * Math.min(1, Math.max(0, contactInOf(timeline) / SCOOP_DOWN))
     aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, stoopedFist, aim.point.beside ? besideOnSkin : null)
-    if (legsMoved && stoopedFist && aimState.shortBy > 0 && aimState.shortBy < Infinity && contactInOf(timeline) > 0 && contactInOf(timeline) < GIVES_IN) {
+    if (legsMoved && !aim.point.least && stoopedFist && aimState.shortBy > 0 && aimState.shortBy < Infinity && contactInOf(timeline) > 0 && contactInOf(timeline) < GIVES_IN) {
       // the feet are not where the plan of the stoop had them: what the body lacks of it, it makes up for by the contact
       const [x, y, z] = SHORT_WAY as ArrayLike<number> as readonly [number, number, number]
       const far = Math.hypot(x, y, z)
@@ -1920,6 +1926,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       aimToLocal(yaw)
       if (spare > 0) return stoopStepOf(fist, contactPose, aimLocal, strideSource?.max ?? 0, floor, spare) === null ? Infinity : 0
       return strideSource && stoopStepOf(fist, contactPose, aimLocal, strideSource.max, floor) !== null ? 0 : stoopOf().shortOf(fist, contactPose, aimLocal, floor !== undefined)
+    },
+    groundPoseOf(id, target) {
+      const fist = fight.fistOf(id)
+      const contactPose = fight.contactPoseOf(id)
+      const farther = 1 + STOOP_SPARE / Math.hypot(target[0]!, target[2]!)
+      if (!fist || !contactPose || stoopOf().shortOf(fist, contactPose, [target[0]! * farther, target[1]!, target[2]! * farther], true) > STOOP_NEAR) return null
+      const out = pure.createPose(skeleton)
+      stoopOf().downAt(fist, contactPose, target, out)
+      return out
     },
     limbShortOf,
     keepLegsOut(source) {
