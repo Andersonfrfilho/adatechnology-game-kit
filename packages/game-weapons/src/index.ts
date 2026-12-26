@@ -57,7 +57,7 @@ export { CHORD_LEAD, HAND_PATH_SAMPLES, HAND_PATH_SHAPES, createHandPath, handPa
 export type { HandPath, HandPathCapsule, HandPathHold, HandPathInput, HandPathPlane, HandPathSample, HandPathSection, HandPathSphere, HandPathTurn } from './strike-hand-path'
 export { THROW_STYLES, throwSpecOf, throwStylesOf } from './throw-styles'
 export type { ThrowRequirement, ThrowSpec, ThrowSpecs, ThrowStyleId } from './throw-styles'
-export { SHIELDS, forArm, bashEnergy, goesWithShield, shieldOf, shieldWidth } from './shields'
+export { SHIELDS, forArm, bashEnergy, bashImpulse, goesWithShield, shieldOf, shieldWidth } from './shields'
 export type { ShieldAttack, ShieldContract, ShieldId, ShieldLayer, ShieldPlace } from './shields'
 export { DISARM, createSeizing, knockOutcome } from './disarm'
 export type { DisarmGrip, DisarmKind, DisarmOutcome, Seizing } from './disarm'

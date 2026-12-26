@@ -685,9 +685,9 @@ export interface ModuleHost {
    * and fire hit it like any item (a module's lamp rig standing on a real car of the fleet). Scenarios that start from a seeded world run without it, and it comes back after them. `rotationY` turns it about the vertical axis. Returns null while no loaded module has the item; `remove`
    * takes it away. A host without a catalogue leaves it out.
    * `carried`: the module holds it on the player's body (a shield) and moves its `root` before the physics steps (the `input` phase): it has no weight of its own, never stops the player or what the player fires, and stops all else. `other`: on another body's, where it stops what the player fires as well.
-   * `letGo`: no hand holds it any more, and it falls like any item.
+   * `letGo`: no hand holds it any more, and it falls like any item. `takeUp`: a hand has it again, as it is (its holes too).
    */
-  addObject?(itemId: string, place: { readonly position: Vec3; readonly rotationY?: number; readonly carried?: boolean | 'other' }): { readonly objectId: string; readonly root: unknown; letGo?(): void; remove(): void } | null
+  addObject?(itemId: string, place: { readonly position: Vec3; readonly rotationY?: number; readonly carried?: boolean | 'other' }): { readonly objectId: string; readonly root: unknown; letGo?(): void; takeUp?(): void; remove(): void } | null
   /**
    * Lends the host the place of the hands for the tool in the module's hands (a weapon's grip and handguard): the host that draws the player's arms reads `source` every frame, after the
    * frame hooks have run, and puts the hands there. Pass null (or call the returned function) to let go. A host without arms leaves it out. `seat` is told where the hands ended
