@@ -271,11 +271,17 @@ const eased = (share: number): number => {
   return k * k * (3 - 2 * k)
 }
 export type HandgunGuard = 'high' | 'low'
-/** The low guard: the arms down before the belly, the muzzle at the ground a few paces ahead; held in one hand it stays nearer its own side. */
+/**
+ * A gun carried low by one who runs hangs from an arm that gives: it goes up and down with the trunk by what is left of `gives` (0..1) of it, never more than `most` metres off, and follows a trunk that stays lower or
+ * higher (crouched, up again) in `seconds`; `up` metres of it are kept bent in the elbow, or the arm runs out of length at the top of a stride. Bolted to the trunk it shook in the view by the whole bounce of the run. The shares are a design choice.
+ */
+const HANDGUN_RIDES = { gives: 0.6, up: 0.022, seconds: 0.35, most: 0.05 } as const
+/** The low guard: the arms down before the belly, the muzzle at the ground a few paces ahead; held in one hand it stays nearer its own side and points less down: past that the wrist is at the end of its
+ * range, and an arm that fights a limit while the body goes up and down gives way by jerks. */
 const HANDGUN_DOWN = { across: 0.02, up: -0.27, ahead: 0.33, pitch: -0.75, lean: 0.12 } as const
-const HANDGUN_DOWN_ONE = { across: -0.05, up: -0.3, ahead: 0.28, pitch: -0.75, lean: 0.1 } as const
+const HANDGUN_DOWN_ONE = { across: -0.05, up: -0.3, ahead: 0.28, pitch: -0.5, lean: 0.1 } as const
 /** The low guard seen from the body's own eye: carried higher and farther out, or it is under the view and the player takes the gun for gone. */
-const HANDGUN_DOWN_IN_VIEW = { up: 0.22, ahead: 0.12, pitch: 0.2 } as const
+const HANDGUN_DOWN_IN_VIEW = { up: 0.22, ahead: 0.12, pitch: 0.2, pitchOne: -0.05 } as const
 /** The high guard of a body that turns, seen from its own eye: that much farther out, higher and nearer the middle, the muzzle lower and more upright for the wrist of an arm that far out, or the shoulder left behind takes it out of the view; `follows`, metres a radian: up with eyes that look up; `beside`: past the edge of a shield it goes out instead, or the plate hides it. */
 const HANDGUN_UP_IN_VIEW = { across: 0.09, beside: 0.1, ahead: 0.11, up: 0.02, follows: 0.28, pitch: -0.35, lean: -0.5 } as const
 const HANDGUN_UP_ONE = { across: -0.02, up: -0.04, ahead: 0.3, pitch: 1.05, lean: 0.35 } as const
@@ -697,6 +703,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   }
   let raised = 0
   let lowered = 0
+  /** The height the trunk goes up and down about, metres, and the time not yet given to it. */
+  let ridesAt: number | null = null
+  let ridesFor = 0
   let alone = false
   let outward = 0
   let single = 0
@@ -1162,6 +1171,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
         const guard = !motion.reloading && held <= 0 && (!actions?.active || actions.active === 'whip') ? (motion.guard ?? null) : null
         raised = Math.max(0, Math.min(1, raised + ((guard === 'high' ? 1 : -1) * dt) / HANDGUN_UP.seconds))
         leads = Math.max(0, Math.min(1, leads + ((lead !== null ? 1 : -1) * dt) / HANDGUN_UP.seconds))
+        ridesFor += dt
         lowered = Math.max(0, Math.min(1, lowered + ((guard === 'low' ? 1 : -1) * dt) / HANDGUN_UP.seconds))
       }
     },
@@ -1226,7 +1236,15 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       placeOnBody({ ...heldOnBody({ THREE, hand, holder, frame, rear, lengthMetres, parts: built.parts, hold, oneHand: false, mirror: side === 'L' }), ...(handgun ? { grip: aimGrip } : {}) })
       hand.updateMatrixWorld(true)
       turnUp(up, carried.pitch + HANDGUN_UP_IN_VIEW.pitch * inView, carried.lean + HANDGUN_UP_IN_VIEW.lean * inView)
-      turnUp(down, hung.pitch + (view ? HANDGUN_DOWN_IN_VIEW.pitch : 0), hung.lean)
+      if (handgun) {
+        const height = body.position[1]
+        ridesAt = ridesAt === null || down === 0 ? height : ridesAt + (height - ridesAt) * (1 - Math.exp(-ridesFor / HANDGUN_RIDES.seconds))
+        ridesFor = 0
+        hand.position.y += (HANDGUN_RIDES.up + HANDGUN_RIDES.most * Math.tanh(((ridesAt - height) * HANDGUN_RIDES.gives) / HANDGUN_RIDES.most)) * down
+        hand.updateMatrixWorld(true)
+      }
+      const pitchTwo = hung.pitch + (view ? HANDGUN_DOWN_IN_VIEW.pitch : 0), pitchOne = HANDGUN_DOWN_ONE.pitch + (view ? HANDGUN_DOWN_IN_VIEW.pitchOne : 0)
+      turnUp(down, support ? pitchTwo + (pitchOne - pitchTwo) * eased(single) : pitchOne, hung.lean)
       if (actions) {
         const at = actions.desk(view !== null)
         turnUp(work, lying > 0 && at && at.pitch < 0 ? at.pitch * (1 - lying * LAIN_LEVELLED) : (at?.pitch ?? actions.tilt.pitch) - lain.tip * lying, (at?.lean ?? actions.tilt.lean) + lain.lean * lying, (at?.yaw ?? 0) + lain.yaw * lying)

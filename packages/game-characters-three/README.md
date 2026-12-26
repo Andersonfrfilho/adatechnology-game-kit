@@ -131,6 +131,8 @@ the old path made them.
 
 What is solved once for a body can come with the page, so nothing stands still at its first use: `falls` (`solveRangeFalls`), `clips` (`solveRangeClips`: the legs of the walking clips, a quarter of a second for each sideways one) and `grips` (`skeleton.writeGrips`). `examples/characters-test-area/build.mjs` bakes the three; absent, they are solved as the area gets ready. `ready()` resolves when the targets can be shot and every body's walk is compiled.
 
+**Steady in the hand.** The view of the body's own eyes is smoothed (`viewEye`). What the hands hold in that view is laid on the eye of the same frame: a held rig passes the eye of the pose it is given through `avatar.steadiedEye(eye)`. Laid on the camera of the frame before, the gun trembled at every step.
+
 ## Places for a weapon put away
 
 `PlayerAvatar.slot('hip' | 'back' | 'sling')` is a socket on the body where a weapon put away is drawn (`createBodySlots`, `body-slots.ts`): the hip on the weapon side at the belt, the back between the shoulder blades, the sling point on the front of the chest a little to the weapon side (a rifle hangs from it), each read off the body's own surface at rest and `BODY_SLOT_CLEARANCE` (6 mm) off the cloth, in the body's turn (+z its front, -x the weapon side). The test room answers `ModuleHost.bodySlot` from them.
