@@ -32,6 +32,8 @@ const TRACKING_PULL = 0.5
 const TRACKING_LEAN = 0.004
 /** What a degree of change from the last solve counts for in a steady descent round the ends of the ranges, metres (root of the sum of squares). */
 const CHANGE_COST = 0.0002
+/** The same for a `kept` arm, whose shoulder spins along the turn the hand is let off with less. */
+const KEPT_CHANGE_COST = 0.001
 /** Another posture is taken up only when it is this much nearer, metres plus weighted radians, and then over several solves. The same for whatever an arm that goes round the ends of its ranges does: an angle picks up speed by no more than `CROSSING_STEP` degrees a solve, and slows as it closes the last `CROSSING_EASE` of the way. */
 const POSTURE_GAIN = 0.004
 const CROSSING_STEP = 1.5
@@ -95,6 +97,11 @@ export type ArmIk = {
    * much nearer to them than to the last one. A hand has more than one arm behind it, and on a way that ends in one of them the other is a dead end. Null: none.
    */
   led: { readonly angles: ArrayLike<number>; readonly share: number } | null
+  /**
+   * A `free` arm that, once on its way, tries no seed (each may be a leap of the whole arm in one frame): a target it stops far from is gone after round the ends of its ranges, the hand's place before its
+   * turn, near the last solve. False: none of it.
+   */
+  kept: boolean
   /** Solves the arm of `pose` for the wrist joint at `position` with `quaternion` (x, y, z, w) in the skeleton's frame, writing the seven angles into `pose`. `freeAxis` (in the wrist's own frame): the turn about it counts for next to nothing, `angleError` is then the rest of the turn (a hand closed on a round haft may roll about it). Returns the shared `reach` it filled. */
   solve(pose: Float64Array, position: Float64Array, quaternion: Float64Array, freeAxis?: readonly [number, number, number], /** The time since the last solve: how far a crossing goes in this one. Absent: a step of it. */ seconds?: number): ArmReach
   /** Forgets the last solution: the next solve starts from the angles of the pose it is given. */
@@ -240,6 +247,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
   let elbowHeight: number | null = null
   let elbowAt: readonly [number, number, number] | null = null
   let led: ArmIk['led'] = null
+  let keeps = false
   /** The way the elbow is to go, unit. */
   const elbowWay = new Float64Array(3)
   const crash = new Float64Array(2)
@@ -362,10 +370,10 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
     return Math.sqrt(x * x + y * y + z * z) / turnWeight
   }
   const changeCost = (): number => {
-    if (!warm || !steady) return 0
+    if (!warm || !(steady || keeps)) return 0
     let sum = 0
     for (let k = 0; k < N; k++) sum += (theta[k]! - previous[k]!) * (theta[k]! - previous[k]!)
-    return CHANGE_COST * Math.sqrt(sum)
+    return (keeps ? KEPT_CHANGE_COST : CHANGE_COST) * Math.sqrt(sum)
   }
   const reached = (): boolean => crash[0]! <= CLEAR_TOLERANCE && Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) < POSITION_TOLERANCE && Math.sqrt(error[3]! * error[3]! + error[4]! * error[4]! + error[5]! * error[5]!) / turnWeight < ANGLE_TOLERANCE
 
@@ -485,7 +493,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
       let steep = 0
       for (let k = 0; k < N; k++) steep += slope[k]! * slope[k]!
       const outward = steep > 1e-12 ? (CLEAR_GAIN * crash[0]!) / steep : 0
-      for (let k = 0; k < N; k++) want[k] = outward > 0 ? -outward * slope[k]! : elbowAt ? 0 : warm && steady ? TRACKING_PULL * (anchor[k]! - theta[k]!) : POSTURE_PULL * (rest[k]! - theta[k]!)
+      for (let k = 0; k < N; k++) want[k] = outward > 0 ? -outward * slope[k]! : elbowAt ? 0 : warm && (steady || (keeps && yielding)) ? TRACKING_PULL * (anchor[k]! - theta[k]!) : POSTURE_PULL * (rest[k]! - theta[k]!)
       if (leans) {
         let steepness = 0
         for (let k = 0; k < N; k++) steepness += lift[k]! * lift[k]!
@@ -543,6 +551,12 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
     set led(by) {
       led = by
     },
+    get kept() {
+      return keeps
+    },
+    set kept(on) {
+      keeps = on
+    },
     get elbowAt() {
       return elbowAt
     },
@@ -599,11 +613,20 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
       previous.set(theta)
       for (let k = 0; k < N; k++) anchor[k] = theta[k]! + TRACKING_LEAN * (rest[k]! - theta[k]!)
       let iterations = descend(round)
+      if (keeps && warm && Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) > seedAbove) {
+        const placed = placeFirst() + changeCost()
+        best.set(theta)
+        iterations += descend(true)
+        if (placeFirst() + changeCost() >= placed) {
+          theta.set(best)
+          measure(theta, base)
+        }
+      }
       // a descent that stopped short (a limit, a fold of the elbow) tries again from the postures an arm takes to reach, and keeps the nearest
       // the first solve (no pose to start from) tries every posture the arm takes to reach; a tracking one, a couple, and only for a target the descent stopped far from
       const cold = !warm
       stuck = reached() || Math.sqrt(error[0]! * error[0]! + error[1]! * error[1]! + error[2]! * error[2]!) <= seedAbove && crash[0]! <= CLEAR_TOLERANCE * 5 ? 0 : stuck + 1
-      if (!reached() && (cold || stuck % seedEvery === 1)) {
+      if (!reached() && (cold || (!keeps && stuck % seedEvery === 1))) {
         best.set(theta)
         measureDistance()
         const margin = cold || !steady ? 0 : POSTURE_GAIN
