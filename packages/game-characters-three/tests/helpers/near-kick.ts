@@ -14,18 +14,6 @@ export const NEAR_REGIONS = ['chest', 'stomach', 'thighL'] as const
 
 /** What a near kick keeps to: millimetres from the skin at the contact, of the leg in the body, of the standing foot on the floor, and how much the way of a joint bends from one frame to the next. */
 const LIMITS = { contact: 30, inside: 20, slid: 20, bend: 400 }
-/**
- * KNOWN, still over the limits, with what was measured (both views alike). They only go down: a case that keeps to `LIMITS` is to be taken out of here.
- * - the thigh from 0.6 m: a frame of the leg on its way back goes round the body and returns (453)
- * - elder_m, the chest from 0.8 m, pressed late: its forearm holds the foot under it until the last frame (461)
- * - elder_m, 0.8 m, looked 22 degrees off: the foot is 31 mm in for the frame of the contact at the ribs, and slides 34 mm after it
- */
-const KNOWN: Readonly<Record<string, Partial<typeof LIMITS>>> = {
-  'average_f thighL 0.6 0': { bend: 460 },
-  'elder_m chest 0.8 0': { bend: 470 },
-  'elder_m chest 0.8 22': { inside: 32 },
-  'elder_m stomach 0.8 22': { slid: 35 },
-}
 
 /** Kicks `region` of `id` from every place and lists what is wrong. */
 export const nearKicks = async (id: string, view: 'first' | 'third', region: pure.AimRegion): Promise<string[]> => {
@@ -63,8 +51,7 @@ export const nearKicks = async (id: string, view: 'first' | 'third', region: pur
       const mm = (m: number): string => (m * 1000).toFixed(0)
       const row = `K K ${id} ${view} ${away} m, ${aside} degrees, second press after ${after}: ${region} -> ${shot.region}${shot.landed ? '' : ' MISSED'}, contact ${mm(shot.contact)}, inside ${mm(shot.deepest)}, standing foot ${mm(shot.slid)} mm @${shot.slidAt}, bend ${mm(shot.jump)} ${shot.jumped}`
       console.log(row)
-      const most = { ...LIMITS, ...KNOWN[`${id} ${region} ${away} ${aside}`] }
-      const over = shot.contact * 1000 > most.contact || shot.deepest * 1000 > most.inside || shot.slid * 1000 > most.slid || shot.jump * 1000 > most.bend
+      const over = shot.contact * 1000 > LIMITS.contact || shot.deepest * 1000 > LIMITS.inside || shot.slid * 1000 > LIMITS.slid || shot.jump * 1000 > LIMITS.bend
       if (!shot.landed || over || !thrown.has('kick_side_R') || (aside === 0 && shot.region !== region)) wrong.push(row)
     }
   return wrong
