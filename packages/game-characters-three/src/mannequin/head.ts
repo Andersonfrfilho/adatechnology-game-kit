@@ -606,13 +606,13 @@ export const createFace = (input: FaceInput) => {
     sphere.dispose()
     // the walls: for each column of the slit the skin's vertex and the point straight behind it, once for the upper lip's edge and once for the lower's, each going with its edge.
     // At the corners the two edges are one, so the walls meet there and close the mouth's sides
-    const walls: number[] = []
+    const mouthSides: number[] = []
     const first = points.length / 3
     for (const { at: [x, y, z], upper, lower } of slit) {
       const behind = hinge[2] + reachIn(y, x, 1, z - hinge[2]) - WALL_DEEP
       for (const share of [upper, lower]) {
         points.push(x, y, z, x, y, behind)
-        walls.push(share, share)
+        mouthSides.push(share, share)
       }
     }
     // four vertices a column: the upper edge and its point behind, the lower edge and its own; the upper wall faces down and the lower one up
@@ -630,7 +630,7 @@ export const createFace = (input: FaceInput) => {
     // its lower half goes as the lower lip's edge, its upper half as the upper's, at the same place across the mouth (it spans the parted lips everywhere); its back
     // stays (the jaw turning about the hinge folded the back of the cavity over)
     weigh(THREE, cavity, (q) => smooth((q.z - hinge[2] + CAVITY_BACK * depth) / depth) * (q.y < yMouth - 1e-6 ? lowerLip(q.x) : aroundCorner(q.x, yMouth)))
-    ;(cavity.userData.follow as Float32Array).set(walls, first)
+    ;(cavity.userData.follow as Float32Array).set(mouthSides, first)
     return cavity
   }
 
