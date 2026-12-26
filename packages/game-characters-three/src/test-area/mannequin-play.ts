@@ -622,7 +622,7 @@ type PlayerStrike = { readonly id: string; readonly target: FightZone; readonly 
 type PlayerKick = { readonly id: string; readonly kind: pure.KickKind; readonly leg: 'L' | 'R'; readonly target: pure.KickTarget; readonly n: number; readonly other: Other | null; readonly side: number }
 /** A kick of the player at a body on the floor, and at one still low as it gets up: the region the foot goes at. */
 type PlayerGroundKick = { readonly id: string; readonly other: Other; readonly region: pure.GroundKickRegion; readonly kind: 'low' | 'stomp' }
-type PlayerRisingKick = { readonly id: string; readonly other: Other; readonly region: pure.AimRegion; /** By the contact the body is on its feet: the kick goes as its clip, by the reach alone, as at any body standing. */ readonly up?: boolean; /** It goes at a body going back down as it is then (the play's clock): what it is aimed at, and stepped in to, until there. */ readonly meets?: number; /** It gets there by a step in. */ readonly steps?: boolean }
+type PlayerRisingKick = { readonly id: string; readonly other: Other; readonly region: pure.AimRegion; /** By the contact the body is on its feet: the kick goes as its clip, by the reach alone, as at any body standing. */ readonly up?: boolean; /** It goes at a body going back down as it is then (the play's clock): what it is aimed at, and stepped in to, until there. */ readonly meets?: number; /** The seconds its clip waits for the step in it gets there by, 0 with none. */ readonly wait?: number }
 /** A step clip playing: the clip, where the body stood when it began, and its clock. */
 type Run = { readonly clip: StepClip; readonly start: FloorPlace; t: number; /** A fighter's pivot (not a step turn). */ readonly pivot: boolean; /** Its legs come in over `RUN_INTO` (the body stood on other legs when it began). */ readonly into: boolean; /** The shoulder a body backing away looks over: +1 the left, -1 the right (away from the player). */ readonly shoulder: 1 | -1 }
 /** Where a body stands: its feet, its turn (the room's `rotation.y`: the front is +z turned by it). */
@@ -1639,8 +1639,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const down = other.npc?.down
     const leg = down && (down.phase === 'rise' || down.again) && ahead > 0 ? { met: { ...other, posed: risenAt(other.skeleton, down, ahead) }, metIn: (seconds: number) => ({ ...other, posed: risenAt(other.skeleton, down, ahead + seconds, 1) }), reachTo: (id: string, at: ArrayLike<number>) => me.kickReachTo(id, at, stepRoomTo(at)) } : undefined
     const plan = risingAim.kickOf(other, { eye: AIM_EYE, look: AIM_LOOK, from: [x, KICK_FROM, z], reach }, feet, strideMax(), pure.kickOfClip(ids[0]!)?.kind === 'sweep', leg)
-    // one stepped in for goes where its region is at the contact, as one at a body going back down: chasing it as it rises takes the step elsewhere
-    return { ...plan, other, ...(ahead > 0 && (plan.steps || (down?.again && down.phase !== 'rise')) ? { meets: clock + ahead } : {}) }
+    // one stepped in for goes where its region is at the contact, the step's wait before its clip counted, as one at a body going back down: chasing it as it rises takes the step elsewhere
+    return { ...plan, other, ...(ahead > 0 && (plan.wait > 0 || (down?.again && down.phase !== 'rise')) ? { meets: clock + ahead + plan.wait } : {}) }
   }
   /** The region of `other`, still low as it gets up, that a blow of the player from `height` over its place goes at: a bare one under the look within `reach` (`createRisingAim`). */
   const risingRegionOf = (other: Other, height: number, reach: number, takes: (region: pure.AimRegion) => boolean = () => true): pure.AimRegion => {
@@ -2022,7 +2022,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const fight = avatar?.fight
     const timeline = fight?.timeline
     if (!fight || !timeline || timeline.time >= timeline.times.contact - timeline.times.start) return false
-    if (risingKick?.id === fight.strike) return risingKick.other === other && (risingKick.steps === true || risingKick.meets !== undefined || pure.kickOfClip(risingKick.id)?.kind !== 'sweep')
+    if (risingKick?.id === fight.strike) return risingKick.other === other && ((risingKick.wait ?? 0) > 0 || risingKick.meets !== undefined || pure.kickOfClip(risingKick.id)?.kind !== 'sweep')
     return playerStrike?.id === fight.strike && playerStrike.lock?.body === other
   }
   /**

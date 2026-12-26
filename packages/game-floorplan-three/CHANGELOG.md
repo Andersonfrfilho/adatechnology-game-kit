@@ -1,5 +1,43 @@
 # @adatechnology/game-floorplan-three
 
+## 15.0.2
+
+### Patch Changes
+
+- 7d7ff03: O primeiro tiro numa parede de casa ou de muro de lote não liga mais programa de shader no meio do jogo. A casa leva na própria cena as sondas do seu rombo (`userData[WARM_UP_PROBES_KEY]`, contrato novo `WarmUpProbesSource` no `game-contracts`): a casca de cada material de parede que pode ser cortado e os tijolos instanciados com e sem cor, feitos pelos mesmos construtores do jogo (`shellMaterial`, `unitsMaterial`). O aquecimento da cena do `game-render-three` acha essas sondas em qualquer objeto da cena e as desenha com ela, então toda sala que desenha a casa (a área de plantas, a sala das casas, o jogo) liga os programas na carga, e não só a sala que registrava a parede-alvo à mão.
+- 5f42442: Os objetos do kit de interativos desenhados no lote (churrasqueira, tanque, casinha, caixa de medidor, caixa de correio, lixeira, varal) viram peça da casa: o material e a massa vêm da montagem do tipo em `game-interactables-household` (`lotObjectPieceOf`), os triângulos desenhados são o sólido (o tiro e a explosão os acham), e o chão ou a parede os segura. Antes o desenho ia para a malha do lote sem dono e o tiro o atravessava (R16).
+- Updated dependencies [be54dff]
+- Updated dependencies [7d7ff03]
+- Updated dependencies [5e5b16e]
+- Updated dependencies [ef6ce5a]
+- Updated dependencies [d6823d7]
+- Updated dependencies [e1f0979]
+- Updated dependencies [ac0e219]
+- Updated dependencies [3de5b97]
+- Updated dependencies [51d3001]
+- Updated dependencies [d3378a1]
+- Updated dependencies [3e41802]
+- Updated dependencies [0d2ec08]
+- Updated dependencies [217b308]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+- Updated dependencies [a3c6215]
+- Updated dependencies [22f8efd]
+- Updated dependencies [9120d6c]
+- Updated dependencies [32f4776]
+- Updated dependencies [cec636c]
+- Updated dependencies [78a0fbf]
+- Updated dependencies [fc84838]
+  - @adatechnology/game-contracts@0.63.0
+  - @adatechnology/game-render-three@0.8.0
+  - @adatechnology/game-player@0.20.0
+  - @adatechnology/game-urban@1.2.0
+  - @adatechnology/game-destruction@0.47.0
+  - @adatechnology/game-shapes-three@0.7.0
+  - @adatechnology/game-floorplan-structure@7.0.1
+  - @adatechnology/game-vegetation@0.6.1
+  - @adatechnology/game-props3d@1.0.3
+
 ## 15.0.1
 
 ### Patch Changes

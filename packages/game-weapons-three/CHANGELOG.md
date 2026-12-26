@@ -1,5 +1,126 @@
 # @adatechnology/game-weapons-three
 
+## 0.36.0
+
+### Minor Changes
+
+- ac0e219: Tiro na horda e sobreviventes armados. O `game-crowd` ganha `rayHitCrowd`/`shootCrowd`/`shootThrough`: o raio do tiro para no primeiro corpo da multidão antes do mundo (cilindro em pé ou deitado, região pela altura do acerto), o dano vem da energia do calibre na distância (`pointsFromEnergy`) e o corpo morto cai e fica no chão; sem corpo no caminho, o tiro segue para `world.shoot` da destruição. `createSurvivors` faz o NPC armado: escolhe o zumbi vivo mais perto no alcance e na linha de visada, mira, atira com a arma do `game-weapons` (cadência, rajada, recarga, munição) pelo mesmo caminho do tiro do jogador, recua sob ordem, limpa a pane da arma (`clearFault`), atira também no zumbi parado logo além do alcance (`stalledMargin`) e morre mordido. O monte de mortos ganha ângulo de repouso: o morto empilhado mais de 0,3 m acima de uma célula vizinha escorrega para ela, e a fila de mortos de uma horda vira rampa que se sobe, não uma crista de 1,6 m que segurava a horda atrás dela (dois hashes fixados de `game-crowd` mudam por isso). O `game-weapons-three` ganha `createFirearmInHand` (arma de fogo no corpo em terceira pessoa, coronha no ombro e cano na mira, postura de lado `blade` para a mão de apoio alcançar o guarda-mão) e o `game-characters-three` ganha `createSurvivorBodies`, `MannequinAvatar.setHeld` e `HeldTool.placed`/`blade` (ferramenta posta no corpo, as duas mãos alcançam as empunhaduras por IK). O `game-vehicles-driving` exporta `flyAlong` para voar um `FlightPath` já montado. O tiro visível: `createTracers` sai da sala de testes para o `game-render-three` (a sala e a batalha usam o mesmo, §17). A arma na mão ganha `setView` (em primeira pessoa a arma vai para a linha de visada, as duas mãos nela) e `update(dt, {fired, reloading})` (coice para trás e para cima a cada tiro, mão de apoio no carregador na recarga, braços por IK, §18); `HeldTool.update` repassa o movimento e `createSurvivorBodies` agacha metade dos sobreviventes atrás da barricada e todos na recarga e na pane (`crouchers`). O alcance da mordida do sobrevivente (`SURVIVOR_DEFAULTS.reach`) passa a ser o `attackRange` da horda (1,15 m; era 0,85 m). Horda variada: `HordeLook` ganha `stature`, `build` e `clothes` (cada tipo é um assado e seus lotes, poucas chamadas de desenho por tipo); `MannequinClothes` pinta camisa e calça como regiões de cor da pele do manequim (tronco e braço; pelve e pernas), com rasgos em manchas (`torn`), sem vértice novo. `UNDEAD_MANNEQUIN_LOOKS` passa a ter dez corpos (os dois sexos, estaturas e compleições, nove cortes e cores de cabelo e careca, tons de pele claros a escuros sob a palidez, roupas da paleta dos civis do jogo) e as juntas em tom escuro da própria pele, não mais o vermelho que lia como pulseira. O `game-crowd` ganha `targetBody` (raio do corpo do alvo; 0 por padrão, a horda do jogo original): com ele, nenhum agente fica dentro do corpo do alvo, que deixa de ser empurrado rua abaixo e a câmera em primeira pessoa não entra nas cabeças. `createSurvivors` passa a usar a grade de caminhada da multidão (`crowd.grid`): o sobrevivente nasce, é mandado e anda só em chão livre (corpo de `body` 0,3 m fora de carro, parede e barricada; desliza ao longo do obstáculo) e ganha o membro `manual` (o jogador conduzido pelo host). O sobrevivente que não se aproxima do ponto por `giveUp` segundos (preso contra um carro) desiste dele e luta de onde está. A escolha do alvo gasta no máximo `sightChecks` raios do host por passo (repartidos entre os sobreviventes; quem fica sem continua no passo seguinte de onde parou), sem alocar por escolha.
+- 8b48faf: Coronhada em toda pistola e revólver de `HANDGUNS`: `whipOf` (tempos, velocidade e energia pelo peso da arma), ação `whip` da arma na mão, com som, e na sala de tiro a tecla G, que bate na região do corpo sob a mira, dá o passo que falta e recua depois. Marca de golpe contundente na pele do manequim: `bluntWoundOf` (`game-characters`) e `mannequin.holes.addBlow` desenham o hematoma, que passa de vermelho a roxo, e, sobre o crânio, o corte que sangra. Corrigido: ao trocar de clipe, a mistura partia de uma pose que já tinha a inclinação do olhar e a do golpe, e o tronco mergulhava ao começar ou parar de andar olhando para baixo. A mão que solta a arma desce e volta dobrada (`HeldTool.released.folded`), e quem bate firma os pés (`RoomPlayerShove.planted`): com W apertado o corpo entrava em quem apanhava.
+- 3e41802: O escudo balístico entra no menu de armas: Shift+J, segurar J e o número, ou E ao lado dele, para pegar e largar. Largado, cai no chão, e a mão apanha o mesmo escudo de lá (`addObject().takeUp`, `ShieldInHand.lift`, `standByShield`). A pancada para no primeiro corpo ou escudo à frente (`against`), só conta no contato, e quem a leva recua em passos (`bashImpulse`, `shoved` em newton-segundo). Escudo contra escudo tem som próprio (`shield_clash`).
+- 1958995: Meia-volta mirando: com a pistola na mira, S duas vezes rápido vira o corpo 180° (S segurado continua recuando de frente para o alvo). A arma recolhe à guarda, a cabeça vira primeiro, depois o tronco e o quadril, os pés dão a volta em passos sem deslizar, e a arma volta à mira olhando para trás, em cerca de um segundo, à vista o tempo todo em primeira pessoa (`FirearmInHand.lead`); a câmera gira junto nas duas visões, somada ao mouse, e nenhum tiro sai no caminho. Vale com uma mão, duas, par de pistolas ou escudo, de pé, andando para a frente ou de costas, agachado ou ajoelhado (levanta ao agachado, gira e volta ao joelho); sentado no calcanhar e deitado não. Em primeira pessoa, com o tronco inclinado, a pistola fica mais ao centro e a mão de apoio alcança o cabo. A regra e a pose são genéricas (`skeleton.createAboutFace`, `skeleton.createAboutFaceBody`, números em `ABOUT_FACE`) e servem a outra arma trocando só a guarda; a ligação ao boneco é `createAboutFaceTurn`, e o estande recebe `player.turnView`.
+- 7c85a59: Pistolas nas mãos do manequim, com o estande de tiro (`examples/characters-test-area`, `sala-tiro.html`).
+
+  - **Contrato de pistola** (`HANDGUNS`, `handgunOf`; regra §20): cão, gatilho, trava, desarmador, seletor, tamanho, armação e fonte de cada arma curta. Um teste do CI reprova pistola sem contrato completo.
+  - **Pistola no corpo** (`createBodyGuns`): pegada com uma mão, com as duas em volta ou com a de apoio por baixo; destro e canhoto; uma pistola em cada mão e uma terceira no coldre; cada uma com coldre e carregadores próprios na cintura, coxa, peito ou tornozelo; recarga, ferrolho, conferir câmara, pane, trava, cão, inspeção e acessórios com animação, som e peso da arma. Ajoelhado e deitado também.
+  - **Escudo balístico** (`SHIELDS`, `createBodyShields`): polo de policarbonato e aramida que para tiro e estilhaço por material, com cinta de antebraço, bandoleira e golpe; junto com a pistola na outra mão. Materiais novos `aramid` e `polycarbonate`.
+  - **Desarme** (`createSeizing`, `knockOutcome`): o NPC agarra a arma, ou a derruba com um golpe, e o jogador puxa de volta ou pega do chão.
+  - **Recarga**: a arma vazia só estala; quem recarrega é o jogador. Com bala na câmara o carregador novo deixa capacidade + 1.
+  - As Taurus de mão e a submetralhadora SMT9 e o fuzil T4 (com o civil) saem do menu (`offMenu`) e continuam no catálogo por id.
+  - **Travadas**: `skeleton.sharedSequence` compila cada clipe uma vez para os corpos de mesmas medidas; `writeClipLegs`/`readClipLegs` e `writeGrips`/`readGrips` levam na página as pernas e as pegadas resolvidas no build. O primeiro passo de lado parava a cena por até meio segundo.
+  - **O que cai da arma fica onde caiu**: carregador, cápsulas, munição e recarregador do revólver são corpos da física do mundo (`createBodyGuns(...).create({ loose })`); antes andavam com o jogador.
+  - **Arremesso**: as próximas granadas continuam vindo à mão sozinhas; só a arma de fogo espera o R.
+  - **Bloqueio do duelo**: o punho da luva que bloqueia tem limite próprio de desvio, menor que o da pegada da pistola.
+  - **Guarda alta e baixa** (`MannequinGunner.guard`): cano para cima à frente do peito ou para o chão à frente; andando, as duas mãos na arma; correndo, ela sai da mira sozinha e a mão de apoio balança com a corrida. O disparo traz a arma à mira.
+  - **O jogador desarma quem lhe aponta uma pistola** (`createRetaker`): agarra pelo cano e arranca (`Seizing.pull`), ou derruba com um soco.
+  - **Travas como as reais**: `safesOnlyCocked` e `locksSlide` no contrato (1911, CZ 75), `tool.refuses` diz por que a ação não sai, e a marca vermelha (`parts.fireMark`) some com a trava ligada.
+  - A patrulha da PM leva Glock 17 na cintura ou SIG Sauer P320 no lugar das Taurus (PT100 e SMT9); a escolta tática e o policial rodoviário levam Colt M4A1 no lugar do T4.
+
+- cb904c5: Pistolas no boneco: cores de fábrica por arma, fratura exposta e órgãos no caminho da bala.
+
+  - `finishesOf(id)` e `buildWeaponModelById(..., { finish })` cobrem as cores de fábrica de 16 armas curtas (a primeira é a de sempre); ferrolho e armação são pintados separados.
+  - Cão em fresta própria no ferrolho e Five-seveN desenhada pela foto.
+  - Tiro forte num osso de braço ou perna quebra e, com energia bastante, expõe a fratura (`boneStrikeOf`, `createMannequinFractures`).
+  - A bala acha os órgãos no caminho (`organHarmOf`, `createMannequinOrgans`); `setLevel('xray')` mostra órgãos e ossos.
+  - `GunnerSettings.finish` virou `finishes`, a cor escolhida por arma.
+
+### Patch Changes
+
+- e2d3525: Um buraco que chega à ponta de um tubo leva a ponta junto (o anel ficava desenhado no ar). O bloco arrancado de um poste tira do corpo só a largura dele. O gerador portátil é uma peça só. O bloqueio desce a luva ao tronco quando o soco não alcança o rosto, e o passo lateral abre os braços. O avatar do manequim mora em `src/avatar`. As pistolas montam em um terço do tempo: cilindros, guarda-matos e medidas são feitos uma vez e reusados.
+- d19d3e4: Estaciona o golpe na mira (`specs/golpe-na-mira-design.md` §13.10): o golpe de arma branca volta a ser desenhado pelo movimento escrito, com a ferramenta presa na mão. Saem `armPinAt`, `WeaponFx.blowDecisions` e as métricas `blows_prepared`, `blows_decided_late` e `blow_begin_ms`.
+- d522a88: As guardas da pistola cabem no braço: a guarda baixa pedia ao punho 25 a 36 graus a mais do que ele gira, a mão ficava torta no cabo e os dedos entravam 15 a 22 mm na arma. Agora cada guarda tem uma pose por câmera e por jeito de segurar (duas mãos, a de apoio por baixo do cabo, uma mão), alcançada pelos oito corpos, e nenhum dedo passa de 4,5 mm na arma. A arma desce para a guarda baixa em arco, em volta do ombro, e o cotovelo não estala mais no caminho.
+- c52a242: A mão e a pistola não tremem mais andando nem correndo, nas duas câmeras. A corrida tem a fase aérea que faltava (`DemoSequence.push`, `RUN_PUSH`): o corpo troca de pé sem o tranco de 9 g de um quadro. A vista pelos olhos do corpo não bate mais num limite seco, e o que está nas mãos é posto no olho do mesmo quadro (`MannequinAvatar.steadiedEye`), não no do anterior. Correndo, a arma baixa pende de um braço que cede ao sobe e desce do tronco, numa inclinação que o punho alcança.
+- 14def51: Guardar uma pistola não solta mais a geometria que as outras do mesmo tipo desenham (a cópia do modelo não a marcava como compartilhada), e a cópia fica igual ao modelo até o último bit.
+- 300dc27: `buildWeaponModelById` monta cada pistola ou revólver uma vez e, da segunda do mesmo tipo em diante, copia a árvore já juntada (`model-copy.ts`), com os nós, as posições e os materiais que esquentam próprios de cada arma. A CPU do construtor cai cerca de 2 a 3,5 vezes (5 modelos medidos em Node; TH380 de 0,37 para 0,11 ms, máquina carregada); a primeira de cada tipo paga também uma cópia, cerca de 0,1 ms. Não é medida de quadro nem de GPU. O desenho é o mesmo, vértice por vértice.
+- Updated dependencies [9744f12]
+- Updated dependencies [00cabcb]
+- Updated dependencies [be54dff]
+- Updated dependencies [7d7ff03]
+- Updated dependencies [e2d3525]
+- Updated dependencies [c881193]
+- Updated dependencies [f41a788]
+- Updated dependencies [17c5e50]
+- Updated dependencies [fe0bed4]
+- Updated dependencies [63df1ae]
+- Updated dependencies [5e5b16e]
+- Updated dependencies [4e8fee2]
+- Updated dependencies [0b1a3ea]
+- Updated dependencies [71ae019]
+- Updated dependencies [ef6ce5a]
+- Updated dependencies [e9e37a8]
+- Updated dependencies [ac535d7]
+- Updated dependencies [1a90353]
+- Updated dependencies [d47fc7d]
+- Updated dependencies [3623e5c]
+- Updated dependencies [1e253c8]
+- Updated dependencies [ee9b053]
+- Updated dependencies [d6823d7]
+- Updated dependencies [d3ddb83]
+- Updated dependencies [c110922]
+- Updated dependencies [e81d915]
+- Updated dependencies [3e41802]
+- Updated dependencies [6ca0d36]
+- Updated dependencies [985ed11]
+- Updated dependencies [ac0e219]
+- Updated dependencies [3de5b97]
+- Updated dependencies [51d3001]
+- Updated dependencies [851ea95]
+- Updated dependencies [8b48faf]
+- Updated dependencies [d3378a1]
+- Updated dependencies [3e41802]
+- Updated dependencies [d19d3e4]
+- Updated dependencies [217b308]
+- Updated dependencies [e14be77]
+- Updated dependencies [4fab11a]
+- Updated dependencies [0828bf6]
+- Updated dependencies [54f4a66]
+- Updated dependencies [d41bf31]
+- Updated dependencies [6215d9a]
+- Updated dependencies [c52a242]
+- Updated dependencies [9974b98]
+- Updated dependencies [1958995]
+- Updated dependencies [53f4f27]
+- Updated dependencies [5f42442]
+- Updated dependencies [c402610]
+- Updated dependencies [c4d0206]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+- Updated dependencies [22f8efd]
+- Updated dependencies [e8165ee]
+- Updated dependencies [0e53851]
+- Updated dependencies [636b05b]
+- Updated dependencies [32f4776]
+- Updated dependencies [cec636c]
+- Updated dependencies [7afc1f1]
+- Updated dependencies [593a59f]
+- Updated dependencies [1df776f]
+- Updated dependencies [ad141a7]
+- Updated dependencies [52cf9f6]
+- Updated dependencies [9ed1423]
+- Updated dependencies [78a0fbf]
+- Updated dependencies [3013962]
+- Updated dependencies [fc84838]
+  - @adatechnology/game-characters@0.6.0
+  - @adatechnology/game-contracts@0.63.0
+  - @adatechnology/game-render-three@0.8.0
+  - @adatechnology/game-floorplan-three@15.0.2
+  - @adatechnology/game-items-three@0.14.15
+  - @adatechnology/game-shapes-three@0.7.0
+  - @adatechnology/game-weapons@0.19.0
+  - @adatechnology/game-physics@0.14.0
+  - @adatechnology/game-audio@0.16.11
+  - @adatechnology/game-vfx@0.25.4
+  - @adatechnology/game-vfx-three@0.12.3
+
 ## 0.35.0
 
 ### Minor Changes

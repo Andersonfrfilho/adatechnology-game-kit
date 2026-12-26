@@ -1,5 +1,61 @@
 # @adatechnology/game-destruction
 
+## 0.47.0
+
+### Minor Changes
+
+- 7c85a59: Pistolas nas mãos do manequim, com o estande de tiro (`examples/characters-test-area`, `sala-tiro.html`).
+
+  - **Contrato de pistola** (`HANDGUNS`, `handgunOf`; regra §20): cão, gatilho, trava, desarmador, seletor, tamanho, armação e fonte de cada arma curta. Um teste do CI reprova pistola sem contrato completo.
+  - **Pistola no corpo** (`createBodyGuns`): pegada com uma mão, com as duas em volta ou com a de apoio por baixo; destro e canhoto; uma pistola em cada mão e uma terceira no coldre; cada uma com coldre e carregadores próprios na cintura, coxa, peito ou tornozelo; recarga, ferrolho, conferir câmara, pane, trava, cão, inspeção e acessórios com animação, som e peso da arma. Ajoelhado e deitado também.
+  - **Escudo balístico** (`SHIELDS`, `createBodyShields`): polo de policarbonato e aramida que para tiro e estilhaço por material, com cinta de antebraço, bandoleira e golpe; junto com a pistola na outra mão. Materiais novos `aramid` e `polycarbonate`.
+  - **Desarme** (`createSeizing`, `knockOutcome`): o NPC agarra a arma, ou a derruba com um golpe, e o jogador puxa de volta ou pega do chão.
+  - **Recarga**: a arma vazia só estala; quem recarrega é o jogador. Com bala na câmara o carregador novo deixa capacidade + 1.
+  - As Taurus de mão e a submetralhadora SMT9 e o fuzil T4 (com o civil) saem do menu (`offMenu`) e continuam no catálogo por id.
+  - **Travadas**: `skeleton.sharedSequence` compila cada clipe uma vez para os corpos de mesmas medidas; `writeClipLegs`/`readClipLegs` e `writeGrips`/`readGrips` levam na página as pernas e as pegadas resolvidas no build. O primeiro passo de lado parava a cena por até meio segundo.
+  - **O que cai da arma fica onde caiu**: carregador, cápsulas, munição e recarregador do revólver são corpos da física do mundo (`createBodyGuns(...).create({ loose })`); antes andavam com o jogador.
+  - **Arremesso**: as próximas granadas continuam vindo à mão sozinhas; só a arma de fogo espera o R.
+  - **Bloqueio do duelo**: o punho da luva que bloqueia tem limite próprio de desvio, menor que o da pegada da pistola.
+  - **Guarda alta e baixa** (`MannequinGunner.guard`): cano para cima à frente do peito ou para o chão à frente; andando, as duas mãos na arma; correndo, ela sai da mira sozinha e a mão de apoio balança com a corrida. O disparo traz a arma à mira.
+  - **O jogador desarma quem lhe aponta uma pistola** (`createRetaker`): agarra pelo cano e arranca (`Seizing.pull`), ou derruba com um soco.
+  - **Travas como as reais**: `safesOnlyCocked` e `locksSlide` no contrato (1911, CZ 75), `tool.refuses` diz por que a ação não sai, e a marca vermelha (`parts.fireMark`) some com a trava ligada.
+  - A patrulha da PM leva Glock 17 na cintura ou SIG Sauer P320 no lugar das Taurus (PT100 e SMT9); a escolta tática e o policial rodoviário levam Colt M4A1 no lugar do T4.
+
+- 22f8efd: O poste de concreto da rede é um tubo centrifugado oco, não uma caixa maciça.
+
+  - `game-urban`: o perfil do mastro era só um rótulo (`concrete_double_t`); todo mastro de concreto era um cilindro maciço de 4 lados, desenhado como prisma quadrado e posto no mundo como caixa. Agora o poste de concreto da rede (`concrete_distribution_double`, `riser_pole` e o poste da rua `DISTRIBUTION`) é `concrete_circular`: redondo, cônico (20 mm/m), 190 mm no topo (Neoenergia DIS-ETE-011 rev. 06, Tabela 2, C-19 de 600 daN), oco com a base aberta (4.2.2.3) e parede `SPUN_POLE_WALL` de 50 mm (escolha de desenho: o mínimo que guarda a gaiola com 15 mm de cobrimento dos dois lados, 4.3.5.1; nem a especificação nem as fichas achadas dão a parede). `isCastTube` diz qual peça é tubo; `castInStretches` marca os trechos (`stretchOf`) e não os assenta de novo.
+  - `game-destruction`: um cilindro com `thickness` abaixo do raio é um membro tubo (`ringSectionOf`): os blocos são só os da parede, as barras ficam no meio da parede (`rebarBars` com o anel) e o estribo é circular, a seção que resiste é o anel, um tiro fura a parede, atravessa o oco e atinge a parede de trás por dentro, e um raio que passa por uma brecha encontra a parede do outro lado, não o ar do oco.
+  - `game-shapes`: exporta `latheBoxes` (o anel de caixas de um torno oco).
+  - `game-shapes-three`: `tubeGeometry` monta o tubo (face de fora, face do oco, anéis das pontas) inteiro ou com células da parede arrancadas (`TubeGaps`): cada célula fica aberta até o oco e a parede quebrada fecha os lados da brecha onde ainda há parede; `userData.tube` guarda de onde o tubo foi montado.
+  - `game-destruction-three`: o bloco que um tiro ou uma carga arranca da parede de um tubo (`isTubeGeometry`) abre a célula dela no desenho (`holeTubeMesh`: o tubo é montado de novo com a brecha, o oco aparece por ela) e tira a altura da brecha da caixa de colisão daquele lado; antes o renderizador pintava uma mancha na face, que escondia o oco.
+  - `game-urban-three`: o mastro é desenhado como tubo (`mastTubeGeometry`, que agora é o `tubeGeometry` do game-shapes-three, nas três vias: instâncias da rua, peças modulares e o objeto do poste) e colide pelo anel da parede (`mastTubeSolids`), sem caixa no oco.
+
+### Patch Changes
+
+- 51d3001: Concreto armado quebra por uma face irregular: o membro moldado cortado (pilar, viga, poste centrifugado) perde, junto com a faixa do corte, parte dos blocos das faixas vizinhas (`breakRagged`, `CUT_RAGGED`), com os vergalhões expostos atravessando a brecha. No tubo (poste oco), o tiro deixa a cratera do cobrimento lascado em volta do furo na entrada e uma escama maior na saída (`TubeGaps.spalls`).
+- 0d2ec08: Uma estaca ou broca (peça de fundação ao menos 2 vezes mais alta que larga) é julgada pelo solo que sobra ao redor do seu comprimento, não pelo solo sob a ponta: uma cratera que deixa só 10 cm da broca no chão derruba o muro mesmo sem passar da ponta. Segura enquanto `(restante / comprimento)^3 >= 1 / pileSafety` (momento último de estaca curta rígida ∝ L³, Broms 1964; fator global 2 da NBR 6122, que a tabela das brocas do lote não substitui por outro). Antes, o muro do lote ficava de pé ou caía conforme a ponta da broca passasse ou não da cratera.
+- a3c6215: O cobrimento de um bloco que um tiro arranca de um membro armado (pilar, poste, viga) sai da seção da faixa, não só as crateras dentro dele (`wearMember`): o concreto fora dos estribos (`REBAR_COVER` de cada face) que lascou não carrega nada; o núcleo confinado pelos estribos só vai com o corte da faixa. Toda faixa que o bloco leva além do corte (`MEMBER_CUT_LOSS`) é cortada na hora, a do tiro ou a vizinha (`cutBand`).
+- 9120d6c: O topo de um poste, pilar ou viga cortado por uma carga cai para o lado em que a carga está, em volta do eixo, e não só ao longo do eixo mais fino da seção.
+
+  - Causa: `awayFromCharge` (`world.ts`) dava a direção da onda só pelo eixo fino da peça (`axis[p.thin] = ±1`), certo para parede (uma face) e errado para peça de seção quadrada. A dobra do corte (`leanToward`) herdava essa direção: com a carga em +x ou em +z o poste do kit dobrava sempre para +z, e com a carga em −x, para o sinal do z da carga.
+  - Correção: para um elemento (`isMember`) a direção é a horizontal do eixo até a carga; parede e painel ficam como estavam. Teste `pole-lean-toward-charge.test.ts` (quatro faces e diagonal) reprova no código antigo.
+
+- fc84838: O furo do mundo (`Hole`) diz o calibre do projétil e até onde ele entrou (`caliber`, `penetration`: o caminho quando atravessa; senão a regra que o parou, linear ou NDRC modificado). No tubo, a cratera de entrada esmaga no meio um túnel da largura do calibre até a profundidade da penetração (NDRC: cratera e depois túnel), e a escama de saída é o tronco de cone do tampão de cisalhamento (lado reto do túnel à borda), escolhida por `TubeCrater.exit` e não pela face. As chaves das lascas cobrem uma parede de qualquer espessura.
+- Updated dependencies [be54dff]
+- Updated dependencies [7d7ff03]
+- Updated dependencies [5e5b16e]
+- Updated dependencies [ef6ce5a]
+- Updated dependencies [3de5b97]
+- Updated dependencies [d3378a1]
+- Updated dependencies [3e41802]
+- Updated dependencies [217b308]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+- Updated dependencies [32f4776]
+- Updated dependencies [78a0fbf]
+- Updated dependencies [fc84838]
+  - @adatechnology/game-contracts@0.63.0
+
 ## 0.46.1
 
 ### Patch Changes

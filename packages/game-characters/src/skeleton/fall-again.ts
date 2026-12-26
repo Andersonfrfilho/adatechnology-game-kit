@@ -15,9 +15,9 @@ import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /**
  * CHOSEN: the share of the standing height of the hips from which a body getting up counts as on its feet (on the hands and knees, on one knee and in the squat they are under it, in the last push up over it); the
- * seconds the fall takes to come to its own speed (joined at full speed the body left the fist that struck it in a frame); the seconds its pose takes to go into the fall's; how upright (the cosine) the pelvis is, and over which share of its standing height, while the blow alone says which way the body goes down; the instants of a fall looked at to join it.
+ * seconds the fall takes to come to its own speed (joined at full speed the body left the fist that struck it in a frame); the seconds its pose takes to go into the fall's (over less the way to that pose added to the fall's own turn: a hip went faster than in the fall taken standing); how upright (the cosine) the pelvis is, and over which share of its standing height, while the blow alone says which way the body goes down; the instants of a fall looked at to join it.
  */
-export const FALL_AGAIN = { stands: 0.75, start: 0.25, blend: 0.4, upright: 0.6, seated: 0.35, samples: 48 } as const
+export const FALL_AGAIN = { stands: 0.75, start: 0.25, blend: 0.6, upright: 0.6, seated: 0.35, samples: 48 } as const
 
 const GRAVITY = 9.81
 

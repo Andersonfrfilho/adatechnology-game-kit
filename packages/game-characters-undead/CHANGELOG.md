@@ -1,5 +1,70 @@
 # @adatechnology/game-characters-undead
 
+## 0.5.0
+
+### Minor Changes
+
+- 64cc021: O boneco vira peça de runtime: `createPlayerMannequin` (o corpo do jogador sem sala de teste), `createMannequinHorde` (a horda do `game-crowd` desenhada como bonecos na GPU, com corrida, golpe ao alcance e a queda do nocaute ao morrer) e `createOffFrame` saem de `./testing`/`test-area`; `CrowdLook.colors` leva o tom de pele ao bake. `game-crowd` ganha `CrowdOptions.hunt` (`always`: a horda caça o alvo onde ele estiver; `minChaseSpeed`: corre). `game-characters-undead` ganha `UNDEAD_MANNEQUIN_LOOKS` (cores do morto-vivo por sexo).
+- ac0e219: Tiro na horda e sobreviventes armados. O `game-crowd` ganha `rayHitCrowd`/`shootCrowd`/`shootThrough`: o raio do tiro para no primeiro corpo da multidão antes do mundo (cilindro em pé ou deitado, região pela altura do acerto), o dano vem da energia do calibre na distância (`pointsFromEnergy`) e o corpo morto cai e fica no chão; sem corpo no caminho, o tiro segue para `world.shoot` da destruição. `createSurvivors` faz o NPC armado: escolhe o zumbi vivo mais perto no alcance e na linha de visada, mira, atira com a arma do `game-weapons` (cadência, rajada, recarga, munição) pelo mesmo caminho do tiro do jogador, recua sob ordem, limpa a pane da arma (`clearFault`), atira também no zumbi parado logo além do alcance (`stalledMargin`) e morre mordido. O monte de mortos ganha ângulo de repouso: o morto empilhado mais de 0,3 m acima de uma célula vizinha escorrega para ela, e a fila de mortos de uma horda vira rampa que se sobe, não uma crista de 1,6 m que segurava a horda atrás dela (dois hashes fixados de `game-crowd` mudam por isso). O `game-weapons-three` ganha `createFirearmInHand` (arma de fogo no corpo em terceira pessoa, coronha no ombro e cano na mira, postura de lado `blade` para a mão de apoio alcançar o guarda-mão) e o `game-characters-three` ganha `createSurvivorBodies`, `MannequinAvatar.setHeld` e `HeldTool.placed`/`blade` (ferramenta posta no corpo, as duas mãos alcançam as empunhaduras por IK). O `game-vehicles-driving` exporta `flyAlong` para voar um `FlightPath` já montado. O tiro visível: `createTracers` sai da sala de testes para o `game-render-three` (a sala e a batalha usam o mesmo, §17). A arma na mão ganha `setView` (em primeira pessoa a arma vai para a linha de visada, as duas mãos nela) e `update(dt, {fired, reloading})` (coice para trás e para cima a cada tiro, mão de apoio no carregador na recarga, braços por IK, §18); `HeldTool.update` repassa o movimento e `createSurvivorBodies` agacha metade dos sobreviventes atrás da barricada e todos na recarga e na pane (`crouchers`). O alcance da mordida do sobrevivente (`SURVIVOR_DEFAULTS.reach`) passa a ser o `attackRange` da horda (1,15 m; era 0,85 m). Horda variada: `HordeLook` ganha `stature`, `build` e `clothes` (cada tipo é um assado e seus lotes, poucas chamadas de desenho por tipo); `MannequinClothes` pinta camisa e calça como regiões de cor da pele do manequim (tronco e braço; pelve e pernas), com rasgos em manchas (`torn`), sem vértice novo. `UNDEAD_MANNEQUIN_LOOKS` passa a ter dez corpos (os dois sexos, estaturas e compleições, nove cortes e cores de cabelo e careca, tons de pele claros a escuros sob a palidez, roupas da paleta dos civis do jogo) e as juntas em tom escuro da própria pele, não mais o vermelho que lia como pulseira. O `game-crowd` ganha `targetBody` (raio do corpo do alvo; 0 por padrão, a horda do jogo original): com ele, nenhum agente fica dentro do corpo do alvo, que deixa de ser empurrado rua abaixo e a câmera em primeira pessoa não entra nas cabeças. `createSurvivors` passa a usar a grade de caminhada da multidão (`crowd.grid`): o sobrevivente nasce, é mandado e anda só em chão livre (corpo de `body` 0,3 m fora de carro, parede e barricada; desliza ao longo do obstáculo) e ganha o membro `manual` (o jogador conduzido pelo host). O sobrevivente que não se aproxima do ponto por `giveUp` segundos (preso contra um carro) desiste dele e luta de onde está. A escolha do alvo gasta no máximo `sightChecks` raios do host por passo (repartidos entre os sobreviventes; quem fica sem continua no passo seguinte de onde parou), sem alocar por escolha.
+
+### Patch Changes
+
+- Updated dependencies [9744f12]
+- Updated dependencies [00cabcb]
+- Updated dependencies [be54dff]
+- Updated dependencies [e2d3525]
+- Updated dependencies [c881193]
+- Updated dependencies [f41a788]
+- Updated dependencies [17c5e50]
+- Updated dependencies [fe0bed4]
+- Updated dependencies [63df1ae]
+- Updated dependencies [5e5b16e]
+- Updated dependencies [4e8fee2]
+- Updated dependencies [0b1a3ea]
+- Updated dependencies [71ae019]
+- Updated dependencies [ef6ce5a]
+- Updated dependencies [e9e37a8]
+- Updated dependencies [ac535d7]
+- Updated dependencies [1a90353]
+- Updated dependencies [d47fc7d]
+- Updated dependencies [3623e5c]
+- Updated dependencies [1e253c8]
+- Updated dependencies [ee9b053]
+- Updated dependencies [d6823d7]
+- Updated dependencies [d3ddb83]
+- Updated dependencies [c110922]
+- Updated dependencies [e81d915]
+- Updated dependencies [3e41802]
+- Updated dependencies [6ca0d36]
+- Updated dependencies [985ed11]
+- Updated dependencies [851ea95]
+- Updated dependencies [8b48faf]
+- Updated dependencies [d19d3e4]
+- Updated dependencies [e14be77]
+- Updated dependencies [4fab11a]
+- Updated dependencies [0828bf6]
+- Updated dependencies [54f4a66]
+- Updated dependencies [d41bf31]
+- Updated dependencies [6215d9a]
+- Updated dependencies [c52a242]
+- Updated dependencies [9974b98]
+- Updated dependencies [1958995]
+- Updated dependencies [53f4f27]
+- Updated dependencies [c402610]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+- Updated dependencies [e8165ee]
+- Updated dependencies [0e53851]
+- Updated dependencies [636b05b]
+- Updated dependencies [7afc1f1]
+- Updated dependencies [593a59f]
+- Updated dependencies [1df776f]
+- Updated dependencies [ad141a7]
+- Updated dependencies [52cf9f6]
+- Updated dependencies [9ed1423]
+- Updated dependencies [3013962]
+  - @adatechnology/game-characters@0.6.0
+
 ## 0.4.2
 
 ### Patch Changes

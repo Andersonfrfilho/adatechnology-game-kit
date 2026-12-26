@@ -137,6 +137,8 @@ export interface SidearmActions {
   update(dt: number): void
   /** How far the gun is brought in to the chest and turned for the change, 0..1. */
   readonly workspace: number
+  /** Seconds of the action still to come; 0: none is on. */
+  readonly left: number
   /** How the gun is turned there, radians. */
   readonly tilt: { readonly pitch: number; readonly lean: number }
   /** Where the gun is held for an accessory to be put on or taken off; null: as for a magazine. */
@@ -391,6 +393,8 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
   const fitTime = (): number => (active === 'remove' ? FITS.end - time : time)
   const reloading = (): boolean => active === 'reload' || active === 'reload_empty'
   const end = (): number => (swap && reloading() ? CYLINDER_SWAP.end : active === 'reload' ? AT.back : active === 'reload_empty' ? AT.backEmpty : active === 'inspect' ? INSPECT_END : active === 'whip' ? whip!.seconds : fitting() ? FITS.end : active === 'press' ? PRESS.end : isLever(active) ? LEVERS.end : thumbing(active) ? HAMMERS[active].end : active === 'rack' || active === 'clear' || active === 'check' ? RACKS[active].end : putEnd())
+  /** How fast its clock goes. */
+  const rateOf = (): number => (reloading() ? pace : active === 'holster' || active === 'draw' ? put : fitting() || active === 'press' ? fitPace : 1)
   const onSlide = (): boolean => active === 'rack' || active === 'clear' || active === 'check'
   const restMagazine = (): void => {
     if (!mag || !magazineHome || !wellInverse) return
@@ -778,6 +782,9 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       if (isRound && away > 0) return roundAt(away).lifted
       return easedShare(0, PUT.over - 0.08, away) * (1 - easedShare(PUT.open, PUT.end, away))
     },
+    get left() {
+      return active ? Math.max(0, end() - time) / rateOf() : 0
+    },
     get workspace() {
       if (active === 'whip') return whipShare(whip!, time)
       if (active === 'inspect') return easedShare(0, 0.35, time) * (1 - easedShare(INSPECT_END - 0.35, INSPECT_END, time))
@@ -848,7 +855,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     update(dt) {
       landed = false
       if (active) {
-        const before = time, rate = reloading() ? pace : active === 'holster' || active === 'draw' ? put : fitting() || active === 'press' ? fitPace : 1
+        const before = time, rate = rateOf()
         time += dt * rate
         // a draw lying starts with the hand's way round the body
         const lateBy = active === 'draw' && isRound ? FLANK.back : 0

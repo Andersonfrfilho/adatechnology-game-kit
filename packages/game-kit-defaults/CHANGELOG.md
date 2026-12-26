@@ -1,5 +1,123 @@
 # @adatechnology/game-kit-defaults
 
+## 1.11.0
+
+### Minor Changes
+
+- be54dff: O alcance das juntas sai do quadro principal (§14): categoria `characters.joint-reach` (`WORKER_KIND_ID.CHARACTER_JOINT_REACH`, `skeleton.jointReachKind`, também no worker do `game-kit-defaults`), com `skeleton.jointReachOf`, `skeleton.restReachOf` e `skeleton.provisionalReachOf`. A área do manequim abre com a fileira espaçada por um alcance provisório pela estatura e a reespaça uma vez, quando todos os alcances chegam; `ready()` da área espera por eles, `play.ready()` não.
+- 5e5b16e: Chutes com as duas pernas e rasteira: chute frontal, lateral e circular e a rasteira em pé, de qualquer perna e guarda, feitos para o esqueleto de cada corpo e medidos em captura de movimento (CMU, 100STYLE, ACCAD: tempos, alturas, alcance, velocidade do pé, pé de apoio girando no circular, pelve sobre o pé de apoio). Os chutes são resolvidos fora do quadro (`characters.kick-keys` no worker do kit), mirados com a cinemática inversa da perna (`createKickLeg`), defendidos com antebraço, canela, passo atrás ou para o lado e pé levantado; o corpo atingido é empurrado e dobra, curva sobre a costela ou a perna cede; a rasteira derruba (pelve abaixo de 45 % da estatura em cerca de 0,27 s) ou faz tropeçar, e o corpo levanta pelos clipes de chão. No modo jogar do boneco: K, K K, Shift+K, J e Alt para a perna da frente; os lutadores também chutam o jogador.
+
+  A queda e o tropeço ficam genéricos no SDK (`fallOf`, `staggerOf`, `FALL_MEASURED`): o contrato já tem as causas `shove`, `knockout` e `bump` documentadas; só `sweep` está feita.
+
+- ef6ce5a: Esbarrões: causa `bump` em `fallOf`/`staggerOf` (`bumpOf`: impulso inelástico entre os dois corpos pelas massas, velocidade de fechamento, ângulo do contato e base de cada um; quem esbarra também sente; números escolhidos em `BUMP_RULES`): ombro raspado andando é um tranco do tronco que o corpo atravessa andando, esbarrão mais forte reusa o limiar e os passos do empurrão (1 a 3 passos) ou a queda dele. `createPedestrianFlow` no game-crowd: pedestres com destinos cruzados numa rua, olhar à frente e desvio (separação da horda), lapsos de atenção que geram esbarrões, quem levou olha e às vezes encara; `kinds` e `behaviour` são o ponto de extensão para hordas, tipos de zumbi e correria. Novo tipo de worker `characters.stepping-keys` (passos de cambaleio fora do quadro). Sala do boneco: bancada "Rua: pedestres (esbarrões)" 10/30/60 no modo jogar, o jogador atravessa andando ou correndo (`play.pushPlayer`), medição 10/30/60 em `docs/desempenho-pedestres-esbarroes.md`.
+
+### Patch Changes
+
+- Updated dependencies [9744f12]
+- Updated dependencies [00cabcb]
+- Updated dependencies [be54dff]
+- Updated dependencies [7d7ff03]
+- Updated dependencies [e2d3525]
+- Updated dependencies [c881193]
+- Updated dependencies [f41a788]
+- Updated dependencies [17c5e50]
+- Updated dependencies [fe0bed4]
+- Updated dependencies [63df1ae]
+- Updated dependencies [5e5b16e]
+- Updated dependencies [4e8fee2]
+- Updated dependencies [0b1a3ea]
+- Updated dependencies [71ae019]
+- Updated dependencies [ef6ce5a]
+- Updated dependencies [e9e37a8]
+- Updated dependencies [ac535d7]
+- Updated dependencies [1a90353]
+- Updated dependencies [d47fc7d]
+- Updated dependencies [3623e5c]
+- Updated dependencies [1e253c8]
+- Updated dependencies [ee9b053]
+- Updated dependencies [d6823d7]
+- Updated dependencies [d3ddb83]
+- Updated dependencies [c110922]
+- Updated dependencies [e81d915]
+- Updated dependencies [64cc021]
+- Updated dependencies [3e41802]
+- Updated dependencies [6ca0d36]
+- Updated dependencies [985ed11]
+- Updated dependencies [e1f0979]
+- Updated dependencies [d57383c]
+- Updated dependencies [ac0e219]
+- Updated dependencies [8007d0a]
+- Updated dependencies [3de5b97]
+- Updated dependencies [51d3001]
+- Updated dependencies [851ea95]
+- Updated dependencies [8b48faf]
+- Updated dependencies [04548c5]
+- Updated dependencies [d3378a1]
+- Updated dependencies [3e41802]
+- Updated dependencies [0d2ec08]
+- Updated dependencies [d19d3e4]
+- Updated dependencies [217b308]
+- Updated dependencies [6d18fe4]
+- Updated dependencies [e14be77]
+- Updated dependencies [4fab11a]
+- Updated dependencies [930e652]
+- Updated dependencies [0828bf6]
+- Updated dependencies [54f4a66]
+- Updated dependencies [d41bf31]
+- Updated dependencies [6215d9a]
+- Updated dependencies [c52a242]
+- Updated dependencies [9974b98]
+- Updated dependencies [1958995]
+- Updated dependencies [53f4f27]
+- Updated dependencies [2e8dc00]
+- Updated dependencies [c402610]
+- Updated dependencies [c4d0206]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+- Updated dependencies [a3c6215]
+- Updated dependencies [22f8efd]
+- Updated dependencies [9120d6c]
+- Updated dependencies [e8165ee]
+- Updated dependencies [0e53851]
+- Updated dependencies [636b05b]
+- Updated dependencies [32f4776]
+- Updated dependencies [cec636c]
+- Updated dependencies [e9f4b62]
+- Updated dependencies [7afc1f1]
+- Updated dependencies [593a59f]
+- Updated dependencies [1df776f]
+- Updated dependencies [ad141a7]
+- Updated dependencies [52cf9f6]
+- Updated dependencies [9ed1423]
+- Updated dependencies [78a0fbf]
+- Updated dependencies [3013962]
+- Updated dependencies [fc84838]
+- Updated dependencies [626e134]
+  - @adatechnology/game-characters@0.6.0
+  - @adatechnology/game-contracts@0.63.0
+  - @adatechnology/game-render-three@0.8.0
+  - @adatechnology/game-shapes@0.7.0
+  - @adatechnology/game-destruction-three@1.13.0
+  - @adatechnology/game-crowd@0.9.0
+  - @adatechnology/game-urban@1.2.0
+  - @adatechnology/game-destruction@0.47.0
+  - @adatechnology/game-vehicles@0.15.0
+  - @adatechnology/game-physics@0.14.0
+  - @adatechnology/game-physics-jolt@0.10.0
+  - @adatechnology/game-audio@0.16.11
+  - @adatechnology/game-vfx@0.25.4
+  - @adatechnology/game-vfx-three@0.12.3
+  - @adatechnology/game-characters-people@0.7.3
+  - @adatechnology/game-fluids@0.9.2
+  - @adatechnology/game-fluids-three@0.7.2
+  - @adatechnology/game-interactables-household@0.12.6
+  - @adatechnology/game-items-goods@0.10.13
+  - @adatechnology/game-runtime@0.3.27
+  - @adatechnology/game-terrain@0.9.29
+  - @adatechnology/game-terrain-three@0.7.11
+  - @adatechnology/game-vehicles-fleet@18.0.0
+  - @adatechnology/game-workers@0.1.27
+
 ## 1.10.3
 
 ### Patch Changes

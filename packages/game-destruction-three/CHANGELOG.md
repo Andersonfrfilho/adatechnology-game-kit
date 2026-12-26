@@ -1,5 +1,101 @@
 # @adatechnology/game-destruction-three
 
+## 1.13.0
+
+### Minor Changes
+
+- 22f8efd: O poste de concreto da rede é um tubo centrifugado oco, não uma caixa maciça.
+
+  - `game-urban`: o perfil do mastro era só um rótulo (`concrete_double_t`); todo mastro de concreto era um cilindro maciço de 4 lados, desenhado como prisma quadrado e posto no mundo como caixa. Agora o poste de concreto da rede (`concrete_distribution_double`, `riser_pole` e o poste da rua `DISTRIBUTION`) é `concrete_circular`: redondo, cônico (20 mm/m), 190 mm no topo (Neoenergia DIS-ETE-011 rev. 06, Tabela 2, C-19 de 600 daN), oco com a base aberta (4.2.2.3) e parede `SPUN_POLE_WALL` de 50 mm (escolha de desenho: o mínimo que guarda a gaiola com 15 mm de cobrimento dos dois lados, 4.3.5.1; nem a especificação nem as fichas achadas dão a parede). `isCastTube` diz qual peça é tubo; `castInStretches` marca os trechos (`stretchOf`) e não os assenta de novo.
+  - `game-destruction`: um cilindro com `thickness` abaixo do raio é um membro tubo (`ringSectionOf`): os blocos são só os da parede, as barras ficam no meio da parede (`rebarBars` com o anel) e o estribo é circular, a seção que resiste é o anel, um tiro fura a parede, atravessa o oco e atinge a parede de trás por dentro, e um raio que passa por uma brecha encontra a parede do outro lado, não o ar do oco.
+  - `game-shapes`: exporta `latheBoxes` (o anel de caixas de um torno oco).
+  - `game-shapes-three`: `tubeGeometry` monta o tubo (face de fora, face do oco, anéis das pontas) inteiro ou com células da parede arrancadas (`TubeGaps`): cada célula fica aberta até o oco e a parede quebrada fecha os lados da brecha onde ainda há parede; `userData.tube` guarda de onde o tubo foi montado.
+  - `game-destruction-three`: o bloco que um tiro ou uma carga arranca da parede de um tubo (`isTubeGeometry`) abre a célula dela no desenho (`holeTubeMesh`: o tubo é montado de novo com a brecha, o oco aparece por ela) e tira a altura da brecha da caixa de colisão daquele lado; antes o renderizador pintava uma mancha na face, que escondia o oco.
+  - `game-urban-three`: o mastro é desenhado como tubo (`mastTubeGeometry`, que agora é o `tubeGeometry` do game-shapes-three, nas três vias: instâncias da rua, peças modulares e o objeto do poste) e colide pelo anel da parede (`mastTubeSolids`), sem caixa no oco.
+
+### Patch Changes
+
+- e2d3525: Um buraco que chega à ponta de um tubo leva a ponta junto (o anel ficava desenhado no ar). O bloco arrancado de um poste tira do corpo só a largura dele. O gerador portátil é uma peça só. O bloqueio desce a luva ao tronco quando o soco não alcança o rosto, e o passo lateral abre os braços. O avatar do manequim mora em `src/avatar`. As pistolas montam em um terço do tempo: cilindros, guarda-matos e medidas são feitos uma vez e reusados.
+- d57383c: Peça no chão que fica no mesmo lugar por 2 s (centro a menos de 2 cm, giro a menos de 1,7°) dorme onde está, junto com as peças acordadas ao redor: uma tábua pesada sobre dois travesseiros leves balançava um milímetro para sempre e a lasca em cima nunca parava (`queen_bed` em `broken-catalogue-settles`, §12).
+
+  O estrado da cama ganha mais dois trilhos de apoio (três trilhos, como se compra): sem os trilhos laterais ele deitava em equilíbrio sobre 6 cm e balançava para sempre. Opção `calmSleep` (padrão ligada) no renderer.
+
+- 8007d0a: Objeto apoiado que perde os pés numa explosão cai em vez de ficar parado no ar: o apoio do objeto inteiro é lido antes da primeira quebra (§12).
+- 51d3001: Concreto armado quebra por uma face irregular: o membro moldado cortado (pilar, viga, poste centrifugado) perde, junto com a faixa do corte, parte dos blocos das faixas vizinhas (`breakRagged`, `CUT_RAGGED`), com os vergalhões expostos atravessando a brecha. No tubo (poste oco), o tiro deixa a cratera do cobrimento lascado em volta do furo na entrada e uma escama maior na saída (`TubeGaps.spalls`).
+- 217b308: A explosão empurra na direção da onda, não mais só na horizontal. `blastDirection` (novo, `game-contracts`) é um modelo de jogo inspirado no método da imagem: soma o impulso da onda direta (raio da carga ao alvo) e o da onda que o chão reflete, vinda da imagem da carga sob o chão com 0,8 da carga (fator 1,8 da UFC 3-340-02, cap. 2, para carga de superfície em chão comum; 2,0 em chão rígido). Carga no chão perto do corpo joga para cima (8 kg a 1 m: 48°); na altura do peito empurra de lado (14–22°); longe, varre rente ao chão. Limitação: na região de reflexão de Mach (longe de carga elevada) o modelo superestima a subida (cerca de 10° a 5 m de uma carga na altura do peito).
+
+  - Carga acima do alvo empurra para baixo; num corpo apoiado essa parte vai para o apoio (`restingVelocity`): o corpo cai ou é esmagado onde está, sem velocidade para dentro do chão. Dentro da distância de contato (0,3 m) o empurrão encolhe em vez de virar de uma vez, sem salto quando a carga passa pelo alvo.
+  - Carga enterrada é lida na superfície (`chargeOnGround`), no raio e na distância.
+  - `knockOf` aceita `ground` opcional (padrão: altura dos pés). `blastShove` usa a mesma regra quando o alvo diz `ground` (a superfície em que ele se apoia) e `BlastShoveOptions` ganha `groundReflection`; sem `ground` a direção é a de antes.
+  - **Semântica de `lift` mudou**: agora é somado ao y do vetor unitário 3D da onda (antes, ao horizontal "para longe"). O padrão de `DEFAULT_BLAST_IMPULSE.lift` (corpos) passou de 0,15 para 0; o de `DEFAULT_BLAST_SHOVE.lift` (objetos soltos) continua 0,3.
+  - A velocidade de uma carga até a altura do peito é a mesma de antes (`blastBodySpeed` no peito); acima, perde a parte que vai para o chão.
+  - A multidão passa o chão de cada pessoa; o renderer de destruição passa a superfície sob cada peça ou móvel apoiado (terreno, topo fixo ou peça), e nada para uma peça no ar.
+
+- 6d18fe4: fix(destruction-three): a round through sheet metal (gate leaf, appliance, tube) draws the kit's own bullet mark of a vehicle's skin (`holeMarkGeometry`/`holeMarkMaterial`/`bulletHoleShape` of `game-vehicles`, exported now) instead of a decal of its own (`sheet-puncture.ts`, removed); the car's exit mark and `EXIT_SPREAD` are shared too
+- 930e652: perf(destruction-three): a grade de superfícies só é refeita quando o círculo de uma superfície passa a cobrir outras células, não a cada medida com peça acordada
+- 2e8dc00: O desvio (sag) desenhado num móvel some quando a estrutura que cedeu deixa de existir (último apoio quebrado, pedaço que se soltou, móvel que caiu ou tombou). A tábua cai a partir da pose em que estava desenhada, sem salto, e o que resta da curva some em 0,25 s; a colisão é medida com a tábua já reta, então ela repousa encostada no que desenha. Antes, o tampo caído no chão era desenhado até 16 cm abaixo do piso. O móvel que só balança nos pés que restaram continua desenhado como a estrutura cedeu. A pérgola que perde um pé tomba a cerca de 45° e passa a ser desenhada reta, sem a curva.
+- c4d0206: As peças quebradas assentam. O contato de uma quina arredondada usa a superfície arredondada, a emenda entre duas lajes do piso é piso plano (a lata não salta, a caixa atravessada fica deitada) e o amortecimento do rolamento age em volta do pé da peça (`Rolling.parts`: só as partes redondas rolam). O retalho apoiado num caco e no lado de algo mais alto fica como está, em vez de tombar e ser deitado de novo para sempre.
+
+  - Uma peça que ganha outra forma deixa de girar com a medida da forma antiga (a conta era guardada pelo endereço da forma, que o motor reaproveita): a mesma cena sai igual em qualquer máquina.
+  - Uma pilha posta para dormir não é mais acordada para sempre por um apoio lido de outra pose, nem por uma peça que já ficou parada numa rampa segura por outra.
+  - O carro que bate em algo fixo entra no máximo 5 cm nele, de onde quer que o último passo tenha partido.
+
+- 7c85a59: Pistolas nas mãos do manequim, com o estande de tiro (`examples/characters-test-area`, `sala-tiro.html`).
+
+  - **Contrato de pistola** (`HANDGUNS`, `handgunOf`; regra §20): cão, gatilho, trava, desarmador, seletor, tamanho, armação e fonte de cada arma curta. Um teste do CI reprova pistola sem contrato completo.
+  - **Pistola no corpo** (`createBodyGuns`): pegada com uma mão, com as duas em volta ou com a de apoio por baixo; destro e canhoto; uma pistola em cada mão e uma terceira no coldre; cada uma com coldre e carregadores próprios na cintura, coxa, peito ou tornozelo; recarga, ferrolho, conferir câmara, pane, trava, cão, inspeção e acessórios com animação, som e peso da arma. Ajoelhado e deitado também.
+  - **Escudo balístico** (`SHIELDS`, `createBodyShields`): polo de policarbonato e aramida que para tiro e estilhaço por material, com cinta de antebraço, bandoleira e golpe; junto com a pistola na outra mão. Materiais novos `aramid` e `polycarbonate`.
+  - **Desarme** (`createSeizing`, `knockOutcome`): o NPC agarra a arma, ou a derruba com um golpe, e o jogador puxa de volta ou pega do chão.
+  - **Recarga**: a arma vazia só estala; quem recarrega é o jogador. Com bala na câmara o carregador novo deixa capacidade + 1.
+  - As Taurus de mão e a submetralhadora SMT9 e o fuzil T4 (com o civil) saem do menu (`offMenu`) e continuam no catálogo por id.
+  - **Travadas**: `skeleton.sharedSequence` compila cada clipe uma vez para os corpos de mesmas medidas; `writeClipLegs`/`readClipLegs` e `writeGrips`/`readGrips` levam na página as pernas e as pegadas resolvidas no build. O primeiro passo de lado parava a cena por até meio segundo.
+  - **O que cai da arma fica onde caiu**: carregador, cápsulas, munição e recarregador do revólver são corpos da física do mundo (`createBodyGuns(...).create({ loose })`); antes andavam com o jogador.
+  - **Arremesso**: as próximas granadas continuam vindo à mão sozinhas; só a arma de fogo espera o R.
+  - **Bloqueio do duelo**: o punho da luva que bloqueia tem limite próprio de desvio, menor que o da pegada da pistola.
+  - **Guarda alta e baixa** (`MannequinGunner.guard`): cano para cima à frente do peito ou para o chão à frente; andando, as duas mãos na arma; correndo, ela sai da mira sozinha e a mão de apoio balança com a corrida. O disparo traz a arma à mira.
+  - **O jogador desarma quem lhe aponta uma pistola** (`createRetaker`): agarra pelo cano e arranca (`Seizing.pull`), ou derruba com um soco.
+  - **Travas como as reais**: `safesOnlyCocked` e `locksSlide` no contrato (1911, CZ 75), `tool.refuses` diz por que a ação não sai, e a marca vermelha (`parts.fireMark`) some com a trava ligada.
+  - A patrulha da PM leva Glock 17 na cintura ou SIG Sauer P320 no lugar das Taurus (PT100 e SMT9); a escolta tática e o policial rodoviário levam Colt M4A1 no lugar do T4.
+
+- cec636c: O aquecimento de shaders desenha efeitos e cena sem corte de frustum (o corte volta mesmo se o `stop` do efeito lançar erro), toca os efeitos em cada estado de névoa e nomeia pela chave do three (`linkedKeysSince`) os programas que ainda ligam depois dele. As marcas de pedra, placa e arranhão nascem com a cor por instância; os probes da destruição incluem a lasca de pano rasgado e o material do hospedeiro com cores por vértice.
+- fc84838: O furo do mundo (`Hole`) diz o calibre do projétil e até onde ele entrou (`caliber`, `penetration`: o caminho quando atravessa; senão a regra que o parou, linear ou NDRC modificado). No tubo, a cratera de entrada esmaga no meio um túnel da largura do calibre até a profundidade da penetração (NDRC: cratera e depois túnel), e a escama de saída é o tronco de cone do tampão de cisalhamento (lado reto do túnel à borda), escolhida por `TubeCrater.exit` e não pela face. As chaves das lascas cobrem uma parede de qualquer espessura.
+- Updated dependencies [be54dff]
+- Updated dependencies [7d7ff03]
+- Updated dependencies [e2d3525]
+- Updated dependencies [5e5b16e]
+- Updated dependencies [ef6ce5a]
+- Updated dependencies [ac0e219]
+- Updated dependencies [3de5b97]
+- Updated dependencies [51d3001]
+- Updated dependencies [d3378a1]
+- Updated dependencies [3e41802]
+- Updated dependencies [0d2ec08]
+- Updated dependencies [217b308]
+- Updated dependencies [6d18fe4]
+- Updated dependencies [c4d0206]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+- Updated dependencies [a3c6215]
+- Updated dependencies [22f8efd]
+- Updated dependencies [9120d6c]
+- Updated dependencies [e8165ee]
+- Updated dependencies [32f4776]
+- Updated dependencies [cec636c]
+- Updated dependencies [78a0fbf]
+- Updated dependencies [fc84838]
+- Updated dependencies [626e134]
+  - @adatechnology/game-contracts@0.63.0
+  - @adatechnology/game-render-three@0.8.0
+  - @adatechnology/game-shapes@0.7.0
+  - @adatechnology/game-destruction@0.47.0
+  - @adatechnology/game-shapes-three@0.7.0
+  - @adatechnology/game-vehicles@0.15.0
+  - @adatechnology/game-physics@0.14.0
+  - @adatechnology/game-audio@0.16.11
+  - @adatechnology/game-vfx@0.25.4
+  - @adatechnology/game-vfx-three@0.12.3
+  - @adatechnology/game-terrain@0.9.29
+
 ## 1.12.10
 
 ### Patch Changes
