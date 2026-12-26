@@ -37,6 +37,8 @@ export const lyingFor = (down: DownState, dt: number): number => {
   down.held = held
   return Math.max(0, left - 1e-6)
 }
+/** The seconds a body lying goes on lying for the blows on their way at it (`lyingFor`). */
+export const lyingLeftOf = (down: DownState): number => down.plan.lie - down.t + LIE_HELD - (down.held ?? 0)
 
 const TOPS = new Float64Array(6)
 /** The bones of the trunk, the head and the legs, joint by joint in twos. */

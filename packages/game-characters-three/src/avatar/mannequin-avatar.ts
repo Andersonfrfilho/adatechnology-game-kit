@@ -280,6 +280,8 @@ export type StrikeAim = {
   readonly stand?: readonly [number, number] | undefined
   /** The seconds the body stays up on its way there, its feet getting over the one lying: the punch lands as much later. */
   readonly least?: number | undefined
+  /** The seconds the step in for a kick has: who it goes at gets up after them. */
+  readonly stepIn?: number | undefined
   /** The point is on the head of a body on the floor, or on a body getting up, where it is by the contact: the step leaves some of the reach, and the arm is measured from where the fist is. */
   readonly moves?: boolean
 }
@@ -299,6 +301,8 @@ const KICK_GATHERS = 0.45
 /** The blow over, the legs give room to who comes down on them this fast at the most (metres a second): a step aside, not a snap. */
 const ROOM_SPEED = 3
 const PUSHED_BACK = 0.12
+/** And a blow that is no kick takes it back no faster than this, metres a second: from 8 cm off, the hips went 1.1 cm in the first frame of a jab. */
+const PUSHED_BACK_SPEED = 0.225
 /**
  * How much of the way from its clip to the aim a strike's fist is taken `time` seconds into it (`contact` and `end` from its start): rising from the set-up to 1 at the contact, easing back to
  * 0 over the recovery, so the clip's timing and its arc stay and only the place the knuckles land moves.
@@ -1215,7 +1219,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       stepWaits = began !== null && !foot && choice.id !== 'prone' && (stand === 'airborne' || air?.committed === true)
       if (began && choice.id !== 'prone' && stand !== 'airborne') {
         readLack(!turned)
-        const hold = foot && !turned ? kickStepSecondsOf(Math.min(lack.left, strideSource?.max ?? 0)) : 0
+        const hold = foot && !turned ? kickStepSecondsOf(Math.min(lack.left, strideSource?.max ?? 0), aim?.point.stepIn) : 0
         // (one turned to somebody near stays so until its leg is back: turning away on the foot it stands on drags that foot)
         if (foot?.kind === 'side') stoop?.wait(hold + (nearKick ? began.times.end - began.times.contact : 0))
         stride.begin(posed, { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: drawnYaw }, contactInOf(began) + hold, hold, lack.left, lack.way, foot ? (foot.leg === 'L' ? 'R' : 'L') : undefined, aim?.point.stoops === true && lack.left < (aim.point.moves ? STOOP_SPARE : STOOP_NEAR), !turned && aim?.point.lay !== undefined && !aim.point.stoops, morphed, aim?.point.least ? Math.max(OVER_LYING.least, Math.min(OVER_LYING.most, OVER_LYING.perMetre * lack.left)) : undefined)
@@ -1254,7 +1258,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** With anything but a kick the body goes on back to its place from where the last kick left it. */
   const comeBack = (dt: number): void => {
     if (pushed.x === 0 && pushed.z === 0) return
-    const stays = Math.hypot(pushed.x, pushed.z) > 1e-4 ? Math.exp(-dt / PUSHED_BACK) : 0
+    const off = Math.hypot(pushed.x, pushed.z)
+    const stays = off > 1e-4 ? Math.max(Math.exp(-dt / PUSHED_BACK), 1 - (PUSHED_BACK_SPEED * dt) / off) : 0
     pushed.x *= stays
     pushed.z *= stays
     pose[0] = pose[0]! + pushed.x

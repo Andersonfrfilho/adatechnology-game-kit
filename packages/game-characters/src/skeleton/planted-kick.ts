@@ -147,8 +147,8 @@ export type PlantedKick = {
   strikingAt(posed: PosedSkeleton, out: Float64Array): void
   /** Takes the trunk of `pose` back out of `other` along (`x`, `z`) (unit, the kicker's frame), the whole body with it: with no room behind, the kick is short. `landed`: the leg going back too, from under a body that falls on it, and past the blow (`over`) the leg stood on too; `aside`: as `over`, but never against (`x`, `z`), or a body between the two legs sends it round in circles. False when it is still in it. `spare`: this much more room between the two, metres. The feet are the caller's (`createStepFeet`). */
   keepTrunkOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame, x: number, z: number, landed?: boolean | 'over' | 'aside', spare?: number): boolean
-  /** Brings the leg that kicks out of `other` from where `pose` has it, the standing foot kept: a step laid over the kick may have moved it (`lay` keeps it out of its own). */
-  stayOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame): void
+  /** Brings the leg that kicks out of `other` from where `pose` has it, the standing foot kept: a step laid over the kick may have moved it (`lay` keeps it out of its own). `spare`: with this much more room between the two, metres. */
+  stayOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame, spare?: number): void
   /** How deep the leg stood on is in `other` with the kicker posed as `pose` at `frame` (metres), 0 with `spare` metres between the two. */
   stoodIn(pose: Float64Array, other: BodySkin, frame: KickerFrame, spare?: number): number
   readonly radius: number
@@ -701,10 +701,15 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       return striking.ball.radius
     },
     strikingAt: (body, out) => carriedPointOf(skeleton, body, striking.ball, out),
-    stayOut(pose, stand, other, frame) {
+    stayOut(pose, stand, other, frame, spare = 0) {
       volume = other
       kicker = frame
+      const kept = gap
+      gap += spare
       stayOut(pose, stand, 0)
+      // with the standing foot stepping too the body comes down as the leg that kicks is brought up, and the leg with it: from there again
+      if (onFloor) for (let again = 0; again < STEP_AGAIN; again++) stayOut(pose, stand, 0)
+      gap = kept
     },
     stoodIn(pose, other, frame, spare = 0) {
       volume = other
@@ -853,6 +858,8 @@ const MOST_TURN = 25
 const AVOID_WITHIN = 0.2
 /** The passes that put the standing ankle back, and the ones that close what is left of the point. */
 const STAND_PASSES = 4
+/** The times more the leg stepping in is brought out of a body lying, from where the body is drawn with it there. */
+const STEP_AGAIN = 2
 /** The times the trunk is taken back by what is left of it in the other body. */
 const TRUNK_PASSES = 6
 /** A way out that would go back against the one given goes this much along it for one across it. */

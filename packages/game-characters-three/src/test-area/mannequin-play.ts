@@ -33,7 +33,7 @@ import type { AimReadout, ShownMark } from './mannequin-aim-readout'
 import { groundKickChoiceOf, groundKickPartOf, groundKickResultOf, groundKickWayOf, groundKickedOf, groundKickedOver, groundPunchResultOf, groundReactionOf, groundRegionTopOf, layGroundKicked, stepGroundKicked } from './mannequin-ground-kick'
 import type { GroundKicked, GroundPunchLanded } from './mannequin-ground-kick'
 import { createPlayerFloor } from './mannequin-player-floor'
-import { createRisenAt, createRisingAim, downedOf, fellAgainOf, isLow, isMoving, isNearlyUp, isRising, lyingFor, nearestPartOf, spotOf, stillBent, stompedOf, stoodOf } from './mannequin-hit-rising'
+import { createRisenAt, createRisingAim, downedOf, fellAgainOf, isLow, isMoving, isNearlyUp, isRising, lyingFor, lyingLeftOf, nearestPartOf, spotOf, stillBent, stompedOf, stoodOf } from './mannequin-hit-rising'
 import { besideOf as palmBesideOf, toFrame, toWorld } from '../avatar/mannequin-shove-palms'
 import type { Frame } from '../avatar/mannequin-shove-palms'
 import { createRoomBumper } from './mannequin-room-bump'
@@ -570,6 +570,8 @@ const SOLVED_STAGINGS = new Map<string, pure.interaction.StagedKeys>()
  * leads, the punches' rule kept) and the kick (its odd leads), and kicks whenever a step in would not bring a punch to the player.
  */
 const KICK_DOUBLE = 0.25
+/** The foot of a kick at a body lying is there this long before that body gets up, seconds. */
+const STEP_IN_SPARE = 0.05
 const KICK_TOLERANCE = 0.06
 /** CHOSEN: how much longer than a blow's own step the straight way to the place round a body lying may be, to punch it from there (0.75 m of 0.6 m): the head past the hips is punched from up to 0.75 m off, by a player 0.9 m from the chest. */
 const ROUND_STRIDE = 1.25
@@ -1843,8 +1845,15 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const at = ground ? groundFacedOf(ground) : other && facedOf(id, other)
     if (!at?.room) return 0
     const { x, z } = playerPlace()
-    if (at.stand) return kickStepSecondsOf(Math.hypot(at.stand[0] - x, at.stand[1] - z))
-    return kickStepSecondsOf(Math.min(strideMax(), Math.abs(pure.strikeRoomStepOf(Math.hypot(at.x - x, at.z - z), at.room))))
+    const most = ground ? groundStepInOf(ground) : undefined
+    if (at.stand) return kickStepSecondsOf(Math.hypot(at.stand[0] - x, at.stand[1] - z), most)
+    return kickStepSecondsOf(Math.min(strideMax(), Math.abs(pure.strikeRoomStepOf(Math.hypot(at.x - x, at.z - z), at.room))), most)
+  }
+  /** The seconds the step in of a kick at a body lying has for its foot to be there before that body gets up: kept behind another blow, it had 0.2 s and the body got up the frame before. */
+  const groundStepInOf = ({ id, other }: GroundKickThrow): number | undefined => {
+    const down = other.npc?.down
+    const impact = avatar?.fight.phasesOf(id)?.impact
+    return down?.phase === 'lie' && impact !== undefined ? lyingLeftOf(down) - impact - STEP_IN_SPARE : undefined
   }
   /** `other` as the player's kick `id` faces it, with the room it needs. */
   const facedOf = (id: string, other: Other): FacedBody => ({ x: other.place.x, z: other.place.z, depth: chestDepthOf(other), room: kickRoomAt(id, other) })
@@ -2121,7 +2130,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (clearFor > CLEAR_FOR) giving = false
       return cleared
     }
-    return Object.assign(() => false, { lay, clear, wait: lock.wait, ...((ground || lock.kind === 'side') && { free: lock.free }) })
+    return Object.assign(() => false, { lay, clear, wait: lock.wait, stepIn: ground && groundKick?.id === id ? groundStepInOf(groundKick) : undefined, ...((ground || lock.kind === 'side') && { free: lock.free }) })
   }
   /** The player's kick at its contact, as the leg gets there: at once for one the body is not taken to a region by. */
   const kickHit = (id: string): void => {

@@ -37,6 +37,8 @@ const BESIDE = 0.6
 const EVERY_SIDE = 180
 /** A body that lies is stepped off by the shortest way when that is shorter than this (metres); by a longer one the legs go over it, to one side. */
 const OFF_NEAR = 0.15
+/** Stepping in over a body that lies, the leg has this much more room (metres): drawn, the calf and the ankle go in between the points it is read at, 3.3 cm of the ankle in an arm. */
+const STEP_SPARE = 0.015
 /** The skin of a part of a body lying down is looked for from this far outside it (metres), in at most this many steps. */
 const FROM_AFAR = 0.5
 const TRACE_TURNS = 40
@@ -367,7 +369,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
             readBody()
             skin.read(seen)
           }
-          kick.stayOut(pose, stand, skin, at)
+          kick.stayOut(pose, stand, skin, at, laid ? 0 : STEP_SPARE)
         },
         clear(pose, stand, at, over = null, aside = null) {
           if (!landed) return false

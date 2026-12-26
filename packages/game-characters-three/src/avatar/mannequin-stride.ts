@@ -38,8 +38,8 @@ const SLOWS_IN = 0.05
 const GOES_ON_IN = 0.03
 const SLOWEST_EASE = 0.4
 
-/** The seconds a kick waits for the step in when its foot is `left` metres from landing. */
-export const kickStepSecondsOf = (left: number): number => (left < KICK_STEP_FROM ? 0 : KICK_STEP_LEAST + KICK_STEP_PER_METRE * left)
+/** The seconds a kick waits for the step in when its foot is `left` metres from landing, hurrying to make it in `most` (no faster than its shortest step). */
+export const kickStepSecondsOf = (left: number, most = Infinity): number => (left < KICK_STEP_FROM ? 0 : Math.min(KICK_STEP_LEAST + KICK_STEP_PER_METRE * left, Math.max(KICK_STEP_LEAST, most)))
 
 export type BlowStride = {
   /** A blow begins, its contact `contactIn` seconds away (`hold` of them before its clip starts); the feet are where `posed` was drawn, at `frame`. `left` and the unit `way` (world) as in `step`; `standing` is the foot a kick leaves on the floor: it steps while the clip waits, or not at all; `planted`: a kick laid from the standing foot (`KickLock`) has it step to its place as the clip begins, waiting or not; `going`: its clip is under way already (a kick turned into another), and slows to its wait in place of stopping dead. `clipFeet`: the feet are the clip's own (a body going far down with no step to make opens its stance as the clip does: over feet held where they stood the legs do not reach). `lift`: how high its feet go, metres. */
