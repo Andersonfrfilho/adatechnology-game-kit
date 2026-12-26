@@ -140,7 +140,7 @@ export type PlantedKick = {
    * Takes the kick of `pose` to the point by `weight` (0 the clip's, 1 on the point), the standing foot where `pose` has it. Answers how far the striking skin is from where it was asked to be (metres).
    * `follow` false (after the contact) goes back from the posture it had: the other body, pushed, is not followed. `lands`: the kicker as it will stand at the contact, its body still turning to it (`point` and `normal` are in
    * that frame): a posture followed through the turn is left in another one than it was planned in. `out`: the striking skin is held this far out along
-   * `normal` in this frame, metres: a foot goes in from in front of the skin, not along it.
+   * `normal` in this frame, metres: a foot goes in from in front of the skin, not along it. After the contact it is how far the skin has come out over the foot, that goes back with it.
    */
   lay(pose: Float64Array, stand: boolean | 'airborne', point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame, weight: number, follow?: boolean, lands?: KickerFrame, out?: number): number
   /** The middle of the striking part of a body posed as `posed` (the kicker's frame) into `out`, and how far its skin is from there (metres). */
@@ -744,12 +744,15 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
         bring(work, stand, 0, legFrom, readStandingAnkle, foot[0]! + astray[0]!, foot[1]! + astray[1]!, foot[2]! + astray[2]!, STAND_PASSES, true)
         readStriking()
         const ex = goal[0]! - ahead[0]! - place[0]!, ey = goal[1]! - ahead[1]! - place[1]!, ez = goal[2]! - ahead[2]! - place[2]!
-        const by = weight * smooth(Math.max(0, left)), clear = weight * out
+        const by = weight * smooth(Math.max(0, left))
         poseSkeleton(skeleton, pose, posed, stand)
         readStriking()
+        // past the contact it is the skin that has come that far: the foot goes back by what its own way back lacks of it
+        const wentBack = follow ? 0 : normal[0]! * (place[0]! + ex * by - goal[0]!) + normal[1]! * (place[1]! + ey * by - goal[1]!) + normal[2]! * (place[2]! + ez * by - goal[2]!)
+        const clear = follow ? weight * out : Math.max(0, out - wentBack)
         bring(pose, stand, KICKING, n - 1, readStriking, place[0]! + ex * by + normal[0]! * clear, place[1]! + ey * by + normal[1]! * clear, place[2]! + ez * by + normal[2]! * clear, CLOSE_PASSES, false)
       }
-      if (out > 0 && other && weight > 0) {
+      if (follow && out > 0 && other && weight > 0) {
         // the heel is out still and the toes, ahead of it, are in: the whole foot goes back by as much
         poseSkeleton(skeleton, pose, posed, stand)
         const toesIn = toesDepth()

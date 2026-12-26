@@ -38,6 +38,9 @@ const EVERY_SIDE = 180
 /** The skin of a part of a body lying down is looked for from this far outside it (metres), in at most this many steps. */
 const FROM_AFAR = 0.5
 const TRACE_TURNS = 40
+/** The skin of a shin that gives is followed this far over the foot that hit it (metres), looked for in at most this many steps. */
+const CAME_MOST = 0.15
+const CAME_TURNS = 12
 
 export type KickThrow<B extends Standing> = {
   readonly kind: pure.KickKind
@@ -85,6 +88,8 @@ export type KickLock<B extends Standing> = {
   clear(pose: Float64Array, stand: boolean | 'airborne', stands: Frame, over?: number | null, aside?: { readonly x: number; readonly z: number } | null): boolean
   /** How far the body it felled, posed for this frame, has to go to be off the kicker as it was drawn (world, x and z, into `out`): the legs it comes down on turn it aside. False when it is clear of it. */
   fallenOff(out: Float64Array): boolean
+  /** The body it felled as it will be drawn this frame, once `clear` was asked with the blow over. */
+  readonly fallen: pure.BodySkin
 }
 
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
@@ -151,9 +156,12 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
       const falling = pure.createPosedSkeleton(body.skeleton)
       const was = new Float64Array(falling.position.length)
       const soon: pure.AimBody = { skeleton: body.skeleton, posed: falling, frame }
+      /** The shin hit gives this frame: its skin comes over the foot that hit it, the knee going to the kicker. */
+      let gives = false
       const readSoon = (dt: number): void => {
         // a shin gives over the foot that hit it. Higher up the foot is on its way back by then, and leaving for a guess of the give jerked it (17 cm in a frame)
-        if (region.startsWith('shin') && answering?.(dt, falling)) return
+        gives = region.startsWith('shin') && answering?.(dt, falling) === true
+        if (gives) return
         const { position, orientation } = body.posed
         falling.orientation.set(orientation)
         for (let k = 0; k < was.length; k++) falling.position[k] = 2 * position[k]! - was[k]!
@@ -310,6 +318,18 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         if (tried >= regions.length) settle(bestRegion, weight)
         else region = regions[tried]!
       }
+      /** How far the skin hit has come along the normal of the contact since (metres): from the point struck out to where the skin is now. */
+      const cameOver = (at: Frame): number => {
+        const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
+        let out = 0
+        for (let turn = 0; turn < CAME_TURNS && out < CAME_MOST; turn++) {
+          const [x, y, z] = [0, 1, 2].map((k) => held[k]! + heldNormal[k]! * out) as [number, number, number]
+          const d = skin.distance(at.x + x * c + z * s, at.y + y, at.z - x * s + z * c)
+          if (d > -1e-3) break
+          out -= d
+        }
+        return Math.min(CAME_MOST, out)
+      }
       let landed = false
       const keepOut = (pose: Float64Array, stand: boolean | 'airborne', at: Frame, over = false): void => {
         const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
@@ -324,6 +344,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         body,
         kind,
         leg,
+        fallen: skin,
         get region() {
           return region
         },
@@ -411,7 +432,8 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
             held.set(point)
             heldNormal.set(normal)
           }
-          const short = kick.lay(pose, stand, held, heldNormal, skin, at, w, landing, lands, kind === 'side' ? Math.min(THRUST_FROM, THRUST_SPEED * Math.max(0, toContact)) : 0)
+          const out = !landing ? (gives ? cameOver(at) : 0) : kind === 'side' ? Math.min(THRUST_FROM, THRUST_SPEED * toContact) : 0
+          const short = kick.lay(pose, stand, held, heldNormal, skin, at, w, landing, lands, out)
           weightBefore = weight
           carryOn(pose, dt)
           // no room behind to step back to: the kick is short, the trunk stays out

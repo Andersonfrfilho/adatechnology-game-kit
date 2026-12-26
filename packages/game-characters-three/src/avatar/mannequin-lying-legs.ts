@@ -24,12 +24,16 @@ const LANDS = 0.04
 const GIVEN_MOST = 0.15
 /** The first numbers of a stance are the whole body's. */
 const BODY = 3
+/** And each leg has this many, its foot's first. */
+const LEG = 4
+/** A foot this high over the floor is on its way, metres. */
+const IN_THE_AIR = 0.02
 /** Less than this of a stance does not show, metres and radians. */
 const NOTHING = 1e-5
 
 export type LyingLegs = {
-  /** One frame: takes the legs of `pose` (the body stood at `frame`) out of `other`, or back to the pose with null, a fist `contactIn` seconds from landing (-1: none); whether it touched the pose. */
-  lay(pose: Float64Array, stand: boolean, other: pure.BodySkin | null, frame: pure.KickerFrame, contactIn: number, dt: number): boolean
+  /** One frame: takes the legs of `pose` (the body stood at `frame`) out of `other`, or back to the pose with null, a fist `contactIn` seconds from landing (-1: none); whether it touched the pose. `swings`: only a foot in the air goes, the body and the foot on the floor stay. */
+  lay(pose: Float64Array, stand: boolean, other: pure.BodySkin | null, frame: pure.KickerFrame, contactIn: number, dt: number, swings?: boolean): boolean
   /** A punch begins that lands with the body posed as `pose` at `frame`: where its feet go to be out of who lies there is looked for over the next frames. Null: over, or thrown at nobody lying, they go back to the pose's own. */
   plan(pose: Float64Array | null, frame?: pure.KickerFrame): void
   /** The arm of the punch about to land stops short, its shoulder (`x`, `y`, `z`) metres from where it goes (the body's frame) and `reach` its length: the body goes over the floor as far as the arm lacks, the feet where they are. Down only for what that does not give: bent as far as they go, the knees do not take it lower. */
@@ -44,9 +48,11 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
   const within = pure.createStance()
   const tried = pure.createStance()
   const planned = pure.createStance()
-  /** How far each number may be from where it was planned: the feet anywhere. */
+  /** How far each number may be from where it was planned: the feet anywhere, but for one that stays on the floor. */
   const near = pure.createStance().fill(Infinity)
   const STANCE = shown.length
+  const posed = pure.createPosedSkeleton(skeleton)
+  const toes = [skeleton.index.get('toesL')! * 3 + 1, skeleton.index.get('toesR')! * 3 + 1] as const
   const planPose = pure.createPose(skeleton)
   /** Where the punch lands from, null once its stance is found; the steps taken to it. */
   let planAt: pure.KickerFrame | null = null
@@ -64,12 +70,17 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
   /** Where the body goes for the arm to get there (x, z, up). */
   const given = new Float64Array(BODY)
   return {
-    lay(pose, stand, other, frame, contactIn, dt) {
+    lay(pose, stand, other, frame, contactIn, dt, swings = false) {
       for (let k = 0; k < STANCE; k++) within[k] = SPEEDS[k]! * dt
       const landing = contactIn > -LANDS
       if (!landing) given.fill(0)
       if (planAt && other && !began) look(other, planAt)
-      const bodyMost = landing ? BODY_SPEED * BACK_BY * Math.max(0, contactIn - SETTLES) : Infinity
+      if (swings) pure.poseSkeleton(skeleton, pose, posed, stand)
+      for (let k = BODY; k < STANCE; k++) {
+        const foot = toes[Math.floor((k - BODY) / LEG)]!
+        near[k] = swings && posed.position[foot]! - skeleton.reference[foot]! < IN_THE_AIR ? 0 : Infinity
+      }
+      const bodyMost = swings ? 0 : landing ? BODY_SPEED * BACK_BY * Math.max(0, contactIn - SETTLES) : Infinity
       // back for the fist whatever the legs lose by it: the feet make up for it
       for (let k = 0; k < BODY; k++) {
         near[k] = bodyMost

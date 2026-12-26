@@ -1219,6 +1219,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       layFeet(stand, dt)
       if (fight.timeline && fight.strike === aim!.id) aim!.point.free?.(pose, stand, placeNow())
       keepOffFallen(stand, dt)
+      if (!fight.timeline) layLyingLegs(stand, dt, true)
     }
     drawnYaw = mannequin.root.rotation.y
   }
@@ -1297,6 +1298,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (!fist) return null
     return fist.other && aimed && Math.abs(aimLocal[0]!) > aimLocal[2]! * SHOVE_ASIDE ? (aimLocal[0]! > 0 ? 'L' : 'R') : fist.hand
   }
+  /** The legs out of who lies at the feet, from where the pose has them; `swings`: the one on its way over who was felled alone. */
+  const layLyingLegs = (stand: boolean | 'airborne', dt: number, swings = false): void => {
+    const timeline = fight.timeline
+    const lying = lyingSource?.() ?? null
+    if (!timeline) lyingLegs?.plan(null)
+    if (choice.id === 'prone' || stand === 'airborne' || air?.committed) lyingLegs?.drop()
+    else if (lying || lyingLegs) legsMoved = lyingLegsOf().lay(pose, stand, lying, placeNow(), timeline ? contactInOf(timeline) : -1, dt, swings)
+  }
   const facesFrom = (yaw: number): number => stoop?.facesFrom(yaw) ?? yaw
   const aimLimb = (stand: boolean | 'airborne', dt: number): void => {
     const timeline = fight.timeline
@@ -1315,10 +1324,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         stoopedFist = stoop.lay(pose, stand, thrown ? aimLocal : null, dt)
       }
     }
-    const lying = lyingSource?.() ?? null
-    if (!timeline) lyingLegs?.plan(null)
-    if (choice.id === 'prone' || stand === 'airborne' || air?.committed) lyingLegs?.drop()
-    else if (lying || lyingLegs) legsMoved = lyingLegsOf().lay(pose, stand, lying, placeNow(), timeline ? contactInOf(timeline) : -1, dt)
+    // (a kick over, the feet are still to be laid: after them)
+    if (timeline || aim?.kick == null) layLyingLegs(stand, dt)
     if (stoop) layStoopGuard(timeline, dt)
     if (stoopedFist && shovesLying()) layHeadRoom(dt)
     if (!aim || !timeline || fight.strike !== aim.id || choice.id === 'prone') {
