@@ -313,6 +313,8 @@ const HANDGUN_UP_IN_VIEW = { across: 0.09, beside: 0.1, ahead: 0.41, up: 0.02, f
 const HANDGUN_UP_ONE = { across: -0.02, up: 0, ahead: 0.3, pitch: 1.05, lean: 0.35, yaw: 0 } as const
 /** The same seen from the body's own eye, farther out: who runs leans into it, and the eye came to 11 cm from the gun, two fifths of it past the edge of the view. */
 const HANDGUN_UP_ONE_IN_VIEW = { across: 0, up: 0, ahead: 0.4, pitch: 0.85, lean: 0.2, yaw: 0 } as const
+/** One of those two, `seen` 0..1 from the first to the second. */
+const upOne = (key: keyof typeof HANDGUN_UP_ONE, seen: number): number => HANDGUN_UP_ONE[key] + (HANDGUN_UP_ONE_IN_VIEW[key] - HANDGUN_UP_ONE[key]) * seen
 /**
  * How the hands close on a handgun's grip. The hand is set by the trigger, not by the grip: the middle of its palm `under` metres below it and its fingers level with the barrel, whatever the grip's length and rake (`LEVEL_RAKE` is the rake `cant` brings level), so the index comes to the trigger on every pistol. Turned about the grip so the palm comes from behind it (`turn`, radians: the web on the backstrap, the forearm behind the gun), the grip's
  * middle `along` the hand from the palm's, its half depth (front to back), and for the support hand how far down the grip and how much lower its fingers point (`cant`). The support hand turns the other way (a negative `turn`): its heel closes
@@ -1216,7 +1218,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       if (handgun) single = Math.max(0, Math.min(1, single + ((alone ? 1 : -1) * dt) / (actions?.active ? ALONE_AT_WORK_SECONDS : ALONE_SECONDS)))
       if (support) {
         // the hold comes back over the last of the work, to be there as it ends: begun after it, the gun stopped and set off again
-        const left = actions?.active && actions.active !== 'holster' ? actions.left : 0
+        const left = actions?.homeIn ?? 0
         const isEnding = left > 0 && left < ALONE_SECONDS
         busy = isEnding ? busy * (1 - Math.min(1, dt / left)) : Math.max(0, Math.min(1, busy + (actions?.active ? dt / BUSY_SECONDS : -dt / ALONE_SECONDS)))
         heldOut = isEnding && !alone ? heldOut + (1 - heldOut) * Math.min(1, dt / left) : Math.max(0, Math.min(1, heldOut + ((alone || actions?.active ? -1 : 1) * dt) / (actions?.active ? ALONE_AT_WORK_SECONDS : ALONE_SECONDS)))
@@ -1268,7 +1270,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       if (handgun) toEye(body)
       if (isWhip) landWhip(body)
       const inView = view ? eased(leads) : 0
-      const upOne = view ? HANDGUN_UP_ONE_IN_VIEW : HANDGUN_UP_ONE
+      // a body that turns has its own place in the view for it, from the pose on the body (`HANDGUN_UP_IN_VIEW`)
+      const seenOne = view ? 1 - inView : 0
       const hangs = view ? HANDGUN_DOWN.view : HANDGUN_DOWN.body
       const hungOne = hangs.one
       const hung = !support ? hungOne : under ? hangs.under : hangs.two
@@ -1279,11 +1282,11 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
         aimGrip[0] += (outward - HANDGUN_PAIRED.across - aimGrip[0]) * one
         aimGrip[1] -= HANDGUN_PAIRED.lower * one
         const out = -stance.ahead + (stance.ahead - HANDGUN_PAIRED.ahead) * one + HANDGUN_PRONE.back * lying - (support ? HANDGUN_AIM.out * eased(heldOut) * (1 - work) * (1 - lying) * (1 - eased(Math.abs(pitch) / HANDGUN_OUT_TO)) : 0)
-        const upAcross = carried.across + (upOne.across - carried.across) * one
-        const upAhead = carried.ahead + (upOne.ahead - carried.ahead) * one
+        const upAcross = carried.across + (upOne('across', seenOne) - carried.across) * one
+        const upAhead = carried.ahead + (upOne('ahead', seenOne) - carried.ahead) * one
         const across = aimGrip[0], level = aimGrip[1]
         aimGrip[0] = across + (-upAcross - (isBesideShield ? -HANDGUN_UP_IN_VIEW.beside : HANDGUN_UP_IN_VIEW.across) * inView - across) * up
-        aimGrip[1] = level + (carried.up + (upOne.up - carried.up) * one + (HANDGUN_UP_IN_VIEW.up + HANDGUN_UP_IN_VIEW.follows * Math.max(0, pitch)) * inView - level) * up
+        aimGrip[1] = level + (carried.up + (upOne('up', seenOne) - carried.up) * one + (HANDGUN_UP_IN_VIEW.up + HANDGUN_UP_IN_VIEW.follows * Math.max(0, pitch)) * inView - level) * up
         aimGrip[2] = out + (-(upAhead + (HANDGUN_UP_IN_VIEW.ahead - upAhead) * inView) - out) * up
         aimGrip[0] += (-(hung.across + (hungOne.across - hung.across) * one) - aimGrip[0]) * down
         swingTo(aimGrip, hung.up + (hungOne.up - hung.up) * one, hung.ahead + (hungOne.ahead - hung.ahead) * one, down)
@@ -1300,7 +1303,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       }
       placeOnBody({ ...heldOnBody({ THREE, hand, holder, frame, rear, lengthMetres, parts: built.parts, hold, oneHand: false, mirror: side === 'L' }), ...(handgun ? { grip: aimGrip } : {}) })
       hand.updateMatrixWorld(true)
-      turnUp(up, carried.pitch + (upOne.pitch - carried.pitch) * letGo + HANDGUN_UP_IN_VIEW.pitch * inView, carried.lean + (upOne.lean - carried.lean) * letGo + HANDGUN_UP_IN_VIEW.lean * inView, carried.yaw + (upOne.yaw - carried.yaw) * letGo)
+      turnUp(up, carried.pitch + (upOne('pitch', seenOne) - carried.pitch) * letGo + HANDGUN_UP_IN_VIEW.pitch * inView, carried.lean + (upOne('lean', seenOne) - carried.lean) * letGo + HANDGUN_UP_IN_VIEW.lean * inView, carried.yaw + (upOne('yaw', seenOne) - carried.yaw) * letGo)
       if (handgun) {
         const height = body.position[1]
         ridesAt = ridesAt === null || down === 0 ? height : ridesAt + (height - ridesAt) * (1 - Math.exp(-ridesFor / HANDGUN_RIDES.seconds))

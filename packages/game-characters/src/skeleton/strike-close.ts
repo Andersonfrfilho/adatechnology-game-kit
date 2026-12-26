@@ -263,9 +263,9 @@ export type ArmClearance = {
   /**
    * Takes the arms of `pose` (the body stood by `stand` at `place`) out of the first `count` of `others` and of each other: `first` is the arm that keeps its way (the one that strikes), the other
    * gives way to it; null keeps the last one until both arms are let go. Answers how far the middle knuckles of `first` were moved (metres). An arm that enters nothing is left as it is, no hand
-   * goes faster than `handSpeed`. `dt` is the frame (seconds).
+   * goes faster than `handSpeed`. `dt` is the frame (seconds), `contactIn` how far the blow of `first` is from landing, when known: whatever still holds that arm back is let go over what is left of it.
    */
-  clear(pose: Float64Array, stand: boolean | 'airborne', place: { readonly x: number; readonly y?: number; readonly z: number; readonly yaw: number }, others: readonly ClearanceBody[], count: number, first: Side | null, dt: number): number
+  clear(pose: Float64Array, stand: boolean | 'airborne', place: { readonly x: number; readonly y?: number; readonly z: number; readonly yaw: number }, others: readonly ClearanceBody[], count: number, first: Side | null, dt: number, contactIn?: number): number
   /** Forgets how the arms were held back: the next `clear` starts from the arms of `pose` as they are drawn now (`drawn`: it posed), or with none from its own pose alone. */
   reset(pose?: Float64Array, drawn?: PosedSkeleton): void
   /** The middle knuckles of a side after the last `clear` (the body's frame as it stands). */
@@ -782,8 +782,10 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     for (let s = 0; s < all.length; s++) pose[all[s]!] = byFold[s]!
     poseSkeleton(skeleton, pose, posed, stand)
   }
-  const clearArm = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', other: Float64Array | null, dt: number): void => {
-    const letGo = other ? config.unfoldRate : config.strikeUnfoldRate
+  const clearArm = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', other: Float64Array | null, dt: number, contactIn = -Infinity): void => {
+    // held back late in its way, at the rate alone the fist was still short of the body as the blow landed: all of it goes by the contact
+    const due = contactIn > -dt ? Math.max(arm.drawn, arm.fold, arm.lowered) / (Math.max(0, contactIn) + dt) : 0
+    const letGo = other ? config.unfoldRate : Math.max(config.strikeUnfoldRate, due)
     holdSpeed(arm, arm.asked, pose, stand, dt, false)
     drawBack(arm, pose, stand, letGo, dt)
     foldOrSwing(arm, pose, stand, other, letGo * dt)
@@ -812,7 +814,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       forget(arms.L, pose, drawn)
       forget(arms.R, pose, drawn)
     },
-    clear(pose, stand, place, others, count, striking, dt) {
+    clear(pose, stand, place, others, count, striking, dt, contactIn = -Infinity) {
       const first = (leading = striking ?? (holding() ? leading : 'L'))
       bodies = others
       near.length = 0
@@ -841,7 +843,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       poseSkeleton(skeleton, pose, posed, stand)
       const j = skeleton.index.get(`middleMCP${first}`)! * 3
       const x = posed.position[j]!, y = posed.position[j + 1]!, z = posed.position[j + 2]!
-      clearArm(arms[first], pose, stand, null, dt)
+      clearArm(arms[first], pose, stand, null, dt, contactIn)
       clearArm(arms[first === 'L' ? 'R' : 'L'], pose, stand, volume.capsules[first], dt)
       return Math.hypot(arms[first].shown.knuckle[0]! - x, arms[first].shown.knuckle[1]! - y, arms[first].shown.knuckle[2]! - z)
     },

@@ -137,8 +137,8 @@ export interface SidearmActions {
   update(dt: number): void
   /** How far the gun is brought in to the chest and turned for the change, 0..1. */
   readonly workspace: number
-  /** Seconds of the action still to come; 0: none is on. */
-  readonly left: number
+  /** Seconds until the action has the gun back where it is held; 0: none is on, or it does not end there (the holster), or the body is still bowed over where the gun lay (`takeFrom`). */
+  readonly homeIn: number
   /** How the gun is turned there, radians. */
   readonly tilt: { readonly pitch: number; readonly lean: number }
   /** Where the gun is held for an accessory to be put on or taken off; null: as for a magazine. */
@@ -782,8 +782,8 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       if (isRound && away > 0) return roundAt(away).lifted
       return easedShare(0, PUT.over - 0.08, away) * (1 - easedShare(PUT.open, PUT.end, away))
     },
-    get left() {
-      return active ? Math.max(0, end() - time) / rateOf() : 0
+    get homeIn() {
+      return active && active !== 'holster' && !isLifted ? Math.max(0, end() - time) / rateOf() : 0
     },
     get workspace() {
       if (active === 'whip') return whipShare(whip!, time)

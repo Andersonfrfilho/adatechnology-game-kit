@@ -346,14 +346,15 @@ export const createAboutFaceBody = (skeleton: Skeleton, rules: AboutFaceRules = 
     lay(pose, face) {
       if (isFresh) for (let i = 0; i < trunk.length; i++) kept[i] = pose[trunk[i]!]!
       isFresh = false
-      const { share, side, elapsed } = face
-      const settled = eased(face.gathered), left = 1 - settled
+      // each read once: a number a getter answers is made anew every time
+      const { share, side, elapsed, gathered, trunk: trunkNow, hips: hipsTurned, view: viewNow } = face
+      const settled = eased(gathered), left = 1 - settled
       const first = rules.steps[0], second = rules.steps[1], third = rules.steps[2], last = rules.steps[3]
       if (isCrouched) for (let i = 0; i < trunk.length; i++) pose[trunk[i]!] = pose[trunk[i]!]! + (kept[i]! - pose[trunk[i]!]!) * left
       // the root goes with the trunk: the hips are behind it, the head ahead
-      const behind = (face.hips - face.trunk) / DEG
+      const behind = (hipsTurned - trunkNow) / DEG
       const most = rules.headMost
-      const lead = (face.view - face.trunk) / DEG
+      const lead = (viewNow - trunkNow) / DEG
       // slows into the most it is turned: cut there, the head would lose its speed in one frame
       const ahead = lead / (1 + (lead / most) ** 4) ** 0.25
       for (let i = 0; i < 3; i++) pose[twist[i]!] = pose[twist[i]!]! * (isCrouched ? 1 - settled : 1) + behind * (i === 0 ? 1 : i === 1 ? CHEST_SHARE - 1 : -CHEST_SHARE) * ways[i]!
@@ -365,12 +366,12 @@ export const createAboutFaceBody = (skeleton: Skeleton, rules: AboutFaceRules = 
       const walk = isCrouched ? WALKS.crouched : WALKS.standing
       const away = walk.ahead * scale, landsAhead = walk.landsAhead * DEG, leavesBehind = walk.leavesBehind * DEG
       const u1 = eased((share - first) / (second - first)), u2 = eased((share - second) / (third - second)), u3 = eased((share - third) / (last - third))
-      const landing = landsBy > 0 ? eased(face.gathered / landsBy) : 1, comes = landsBy < 1 ? (face.gathered - landsBy) / (1 - landsBy) : 1, come = eased(comes)
+      const landing = landsBy > 0 ? eased(gathered / landsBy) : 1, comes = landsBy < 1 ? (gathered - landsBy) / (1 - landsBy) : 1, come = eased(comes)
       const innerAt = toes[inner]! * 3, i = inner * FIELDS
       const innerX = found[i + BALL_X]! + (reference[innerAt]! - found[i + BALL_X]!) * come, innerZ = found[i + BALL_Z]! + (reference[innerAt + 2]! + away - found[i + BALL_Z]!) * come
-      const cos = Math.cos(face.trunk), sin = Math.sin(face.trunk)
+      const cos = Math.cos(trunkNow), sin = Math.sin(trunkNow)
       const landed = partOf(rules.hips, second) * Math.PI, passed = partOf(rules.hips, third) * Math.PI
-      const hipsNow = face.hips * side
+      const hipsNow = hipsTurned * side
       for (let k = 0; k < 2; k++) {
         const f = k * FIELDS, at = toes[k]! * 3
         const placeX = reference[at]!, placeZ = reference[at + 2]! + away
@@ -408,15 +409,15 @@ export const createAboutFaceBody = (skeleton: Skeleton, rules: AboutFaceRules = 
           turned += (hipsNow + landsAhead - turned) * u1
           turned += (landed + landsAhead + (passed - leavesBehind - landed - landsAhead) * u2 - turned) * (share >= second ? 1 : 0)
           turned += (Math.PI - turned) * u3
-          up = strides * hop(face.gathered, 0, landsBy) + hop(share, first, second) + hop(share, third, last)
+          up = strides * hop(gathered, 0, landsBy) + hop(share, first, second) + hop(share, third, last)
           raise[k] = HEEL_UP * Math.sin(Math.PI * u2) + TOE_OFF.up * hop(share, third - TOE_OFF.within, third + TOE_OFF.within)
         }
         const yaw = turned * side
         base.position[at] = x * cos - z * sin
         base.position[at + 1] = reference[at + 1]! + found[f + BALL_UP]! * flat + rules.lift * scale * up
         base.position[at + 2] = x * sin + z * cos
-        layTurn(ankles[k]! * 4, yaw - face.trunk, tipped, k * 4, flat)
-        layTurn(knees[k]! * 4, yaw - face.trunk, out, k * 4, off)
+        layTurn(ankles[k]! * 4, yaw - trunkNow, tipped, k * 4, flat)
+        layTurn(knees[k]! * 4, yaw - trunkNow, out, k * 4, off)
         base.angles[slot[toes[k]!]!] = found[f + TOES]! * flat
         base.angles[slot[ankles[k]!]!] = found[f + ANKLE_A]! * flat
         base.angles[slot[ankles[k]!]! + 1] = found[f + ANKLE_B]! * flat

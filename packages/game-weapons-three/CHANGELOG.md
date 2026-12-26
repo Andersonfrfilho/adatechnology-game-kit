@@ -1,5 +1,20 @@
 # @adatechnology/game-weapons-three
 
+## 0.36.1
+
+### Patch Changes
+
+- de7bede: Pistola na mão: a mira a duas mãos leva a arma um pouco mais à frente, para os punhos dos corpos largos ficarem na amplitude deles e os dedos não entrarem na arma; o braço chega ao fim do alcance aos poucos, sem o salto do cotovelo na troca de guarda; em primeira pessoa a pistola apontada fica perto do meio da tela e a guarda alta não sai pela borda ao correr. Ao fim de uma ação (sacar, conferir, ferrolho, coronhada) a arma volta ao lugar junto com ela, em vez de parar e andar de novo.
+- 141d075: A meia-volta com uma mão, com duas pistolas ou atrás do escudo volta a manter o cano erguido e a arma à vista em primeira pessoa, e a pistola apanhada do chão sai dele na mão. O golpe em quem volta a cair mira onde o corpo vai estar: a previsão (`FallAgain.foresee`, `createRisenAt`) segue a queda passo a passo e conta a reação ao golpe anterior.
+
+  O braço recolhido para desviar de um corpo que cai é solto no tempo que resta até o contato: o soco guardado parava até 6 cm antes da pele, porque a volta tinha velocidade fixa.
+
+  A meia-volta não aloca mais conforme o V8 embute ou não uma função: `about-face-alloc` ficava vermelho em cerca de metade das execuções.
+
+- Updated dependencies [141d075]
+- Updated dependencies [de7bede]
+  - @adatechnology/game-characters@0.6.1
+
 ## 0.36.0
 
 ### Minor Changes

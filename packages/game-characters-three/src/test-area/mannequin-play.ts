@@ -1621,7 +1621,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const { other } = risingKick
       const ahead = timeline.times.contact - timeline.times.start - timeline.time
       const down = other.npc?.down
-      if (down?.phase === 'rise' && isNearlyUp({ ...other, posed: risenAt(other.skeleton, down, ahead) })) risingKick = { ...risingKick, up: true }
+      if (down?.phase === 'rise' && isNearlyUp({ ...other, posed: risenAt(other.skeleton, down, ahead, struckOf(other)) })) risingKick = { ...risingKick, up: true }
       else risingKick = risingKickAt(avatar, other, [id], ahead) ?? risingKick
     }
     forgetPressedKick()
@@ -1637,7 +1637,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (feet.length === 0) return null
     const reach = kickReachOf(me.fight, feet[0]!.id) + strideMax()
     const down = other.npc?.down
-    const leg = down && (down.phase === 'rise' || down.again) && ahead > 0 ? { met: { ...other, posed: risenAt(other.skeleton, down, ahead) }, metIn: (seconds: number) => ({ ...other, posed: risenAt(other.skeleton, down, ahead + seconds, 1) }), reachTo: (id: string, at: ArrayLike<number>) => me.kickReachTo(id, at, stepRoomTo(at)) } : undefined
+    const leg = down && (down.phase === 'rise' || down.again) && ahead > 0 ? { met: { ...other, posed: risenAt(other.skeleton, down, ahead, struckOf(other)) }, metIn: (seconds: number) => ({ ...other, posed: risenAt(other.skeleton, down, ahead + seconds, struckOf(other), 1) }), reachTo: (id: string, at: ArrayLike<number>) => me.kickReachTo(id, at, stepRoomTo(at)) } : undefined
     const plan = risingAim.kickOf(other, { eye: AIM_EYE, look: AIM_LOOK, from: [x, KICK_FROM, z], reach }, feet, strideMax(), pure.kickOfClip(ids[0]!)?.kind === 'sweep', leg)
     // one stepped in for goes where its region is at the contact, the step's wait before its clip counted, as one at a body going back down: chasing it as it rises takes the step elsewhere
     return { ...plan, other, ...(ahead > 0 && (plan.wait > 0 || (down?.again && down.phase !== 'rise')) ? { meets: clock + ahead + plan.wait } : {}) }
@@ -1657,7 +1657,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     RISING_FROM[2] = z
     const down = other.npc?.down
     const meets = risingKick?.other === other ? risingKick.meets : undefined
-    risingAim.pointOf(other, region, RISING_FROM, off, out, down && meets !== undefined && meets > clock ? risenAt(other.skeleton, down, meets - clock) : other.posed)
+    risingAim.pointOf(other, region, RISING_FROM, off, out, down && meets !== undefined && meets > clock ? risenAt(other.skeleton, down, meets - clock, struckOf(other)) : other.posed)
   }
   const RISING_FROM = new Float64Array(3)
   /**
@@ -1912,6 +1912,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const seedOf = createFallSeeds()
   const sampleDown = sampleDownOf(downClipOf)
   const risenAt = createRisenAt(sampleDown)
+  /** The blow a body down has just taken there, still drawing it in. */
+  const struckOf = (other: Other): GroundKicked | null => other.npc?.groundKicked ?? null
   /** Advances a body down `dt`: it falls (at the plan's `rate`), lies the plan's `lie` s, gets up. True once it is up. */
   const advanceDown = (skeleton: pure.Skeleton, down: Down, dt: number, planOf: (request: pure.FallRequest, seed: number) => pure.FallPlan | null = (request, seed) => pure.fallOf(skeleton, request, seed)): boolean => {
     down.t += dt
@@ -3719,7 +3721,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The body of `lock` as it is when the punch gets to it (`PunchLock.meets`), or as it is now: once there, or not on its way (`isMoving`; one that went back down goes on to the floor after its fall ends). */
   const metPosed = ({ body, meets }: PunchLock<Other>): pure.PosedSkeleton => {
     const down = body.npc?.down
-    return meets !== undefined && meets > clock && down && (down.phase === 'rise' || down.again) ? risenAt(body.skeleton, down, meets - clock) : body.posed
+    return meets !== undefined && meets > clock && down && (down.phase === 'rise' || down.again) ? risenAt(body.skeleton, down, meets - clock, struckOf(body)) : body.posed
   }
   /** The punch `id` at the body of `lock`, getting up or going back down, as it is by the contact (`risingPunchOf`), its own clip there in `least` seconds; the point stays in `AIM_WORLD`. Null when the fist gets to nothing of it. */
   const risingLockOf = (me: MannequinAvatar, id: string, fist: NonNullable<ReturnType<Fight['fistOf']>>, lock: PunchLock<Other>, least: number): PunchLock<Other> | null => {
@@ -3727,7 +3729,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const down = body.npc!.down!
     const skin = pure.interaction.strikeSkinOf(me.skeleton)
     const posedIn = (ahead: number): pure.PosedSkeleton => {
-      const posed = risenAt(body.skeleton, down, ahead)
+      const posed = risenAt(body.skeleton, down, ahead, struckOf(body))
       PLANNED.other = body
       drawnPlaceOf(body, posed, PLANNED)
       return posed
