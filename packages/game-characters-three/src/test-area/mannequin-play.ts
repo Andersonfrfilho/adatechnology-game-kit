@@ -2079,6 +2079,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const before = [pose[0]!, pose[2]!] as const
       const cleared = lock.clear(pose, stand, stands, over, phase === 'lie' ? aside : null)
       fallenOn = { aside }
+      // the legs that step off it go over it, not through it (still coming down, it is the body that goes aside of them: `fallAside`)
+      if (phase === 'lie') felled = lock.fallen
       if (phase === 'lie' && pose[0] === before[0] && pose[2] === before[1] && roomGivenLeft() < 1e-3) giving = false
       return cleared
     }
@@ -4456,7 +4458,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const ARM_REGION = /^(upperArm|foreArm|forearm|hand)/
   /** Who the player punches on the floor, for its legs to keep out of (`MannequinAvatar.keepLegsOut`): from the punch on, until it walks off, throws something else or that body gets up. */
   let atFeet: Other | null = null
+  /** The body the player's kick felled as it will be drawn this frame, lying there (`KickLock.fallen`), for as long as the player gives it room: asked once. */
+  let felled: pure.BodySkin | null = null
   const lyingAtFeet = (): pure.BodySkin | null => {
+    const fallen = felled
+    felled = null
+    if (fallen) return fallen
     const strike = avatar?.fight.state === 'strike' ? avatar.fight.strike : null
     if (strike && (strike === SHOVE_STRIKE || pure.isKickClip(strike))) atFeet = null
     else if (strike && playerStrike?.id === strike) atFeet = playerStrike.lock?.lying && !ARM_REGION.test(playerStrike.lock.region) ? playerStrike.lock.body : null
