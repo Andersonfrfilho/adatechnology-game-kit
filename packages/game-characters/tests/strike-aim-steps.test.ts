@@ -17,7 +17,7 @@ const LIMITS: Readonly<Record<string, { readonly body: Steps; readonly head: Ste
   punch_right: { body: { trunk: 10.1, joint: 74, fist: 0.19 }, head: { trunk: 11.5, joint: 170, fist: 0.55 } },
   hook: { body: { trunk: 11, joint: 40, fist: 0.14 }, head: { trunk: 11, joint: 54, fist: 0.14 } },
   uppercut: { body: { trunk: 2.1, joint: 50, fist: 0.23 }, head: { trunk: 2.1, joint: 199, fist: 0.63 } },
-  shove_two_hands: { body: { trunk: 5.5, joint: 199, fist: 0.82 }, head: { trunk: 5.5, joint: 228, fist: 0.83 } },
+  shove_two_hands: { body: { trunk: 5.5, joint: 46, fist: 0.076 }, head: { trunk: 5.5, joint: 41, fist: 0.085 } },
 }
 const ACROSS = [-0.2, -0.1, 0.1, 0.2] as const
 const AHEAD = [0.4, 0.5, 0.7] as const

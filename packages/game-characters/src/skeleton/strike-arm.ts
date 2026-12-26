@@ -276,7 +276,7 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
       aimInConeOf(wide, inCone, STRIKE_AIM_CONE, front + whole, across, STRIKE_AIM_CONE_ACROSS)
       const aim = inCone
       // a jab or a cross keeps its posture: with the wrist at the end of an empty hand's range the solve stopped short of a high aim and took up another posture, to and fro, the fist 0.55 m away in one frame
-      straightBlow ??= short !== undefined && !nearest && isStraight(short.guard, contactKnuckle)
+      straightBlow ??= short !== undefined && (nearest || isStraight(short.guard, contactKnuckle))
       ik.kept = straightBlow
       // the clip's knuckles at the contact turned with the trunk (about the body's vertical)
       const sin = Math.sin(turned / RAD)
