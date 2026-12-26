@@ -560,6 +560,11 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
       twisted = 0
       round = false
       crossing = false
+      // how many solves the last target was missed for, the posture to be tried next and how fast the angles were going are the last hold's: kept, the same blow fell into another posture after another one
+      stuck = 0
+      nextSeed = 0
+      across = true
+      speed.fill(0)
     },
     get hold() {
       return warm ? { theta: theta.slice(), first: first.slice(), shown: shown.slice(), given: given.slice() } : null
