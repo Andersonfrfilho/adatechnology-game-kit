@@ -3,7 +3,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { fallReadinessOf, fallRequestFor } from './mannequin-fall-rise'
 import type { DownState, sampleDownOf } from './mannequin-fall-rise'
 import { groundKickTopsOf } from './mannequin-ground-kick'
-import type { LyingBody } from './mannequin-ground-kick'
+import type { GroundKicked, LyingBody } from './mannequin-ground-kick'
 import { kickStepSecondsOf } from '../avatar/mannequin-stride'
 
 /**
@@ -51,10 +51,10 @@ const drawnFrameOf = (body: { readonly skeleton: pure.Skeleton; readonly shown: 
   const p = skeleton.index.get('pelvis')! * 3
   return { ...spotOf(place, posed.position[p]!, posed.position[p + 2]!), yaw: place.yaw + pure.turnedInClipOf(skeleton, shown, posed) }
 }
-/** The skeleton of a body as its rise, or its fall back out of it, (`down`) draws it `seconds` from now, in one of the two buffers it has (`slot`; asked every frame of a blow, nothing is made): what is struck is not where it was by the time the blow lands. */
+/** The skeleton of a body as its rise, or its fall back out of it, (`down`) draws it `seconds` from now, in one of the two buffers it has (`slot`; asked every frame of a blow, nothing is made), `kicked` the reaction laid over it: what is struck is not where it was by the time the blow lands. */
 export const createRisenAt = (sampleDown: ReturnType<typeof sampleDownOf>) => {
   const made = new Map<pure.Skeleton, readonly { readonly pose: Float64Array; readonly posed: pure.PosedSkeleton }[]>()
-  return (skeleton: pure.Skeleton, down: DownState & { readonly from: Float64Array | null }, seconds: number, slot: 0 | 1 = 0): pure.PosedSkeleton => {
+  return (skeleton: pure.Skeleton, down: DownState & { readonly from: Float64Array | null }, seconds: number, slot: 0 | 1 = 0, kicked: GroundKicked | null = null): pure.PosedSkeleton => {
     let slots = made.get(skeleton)
     if (!slots) made.set(skeleton, (slots = [0, 1].map(() => ({ pose: pure.createPose(skeleton), posed: pure.createPosedSkeleton(skeleton) }))))
     const { pose, posed } = slots[slot]!
@@ -64,7 +64,25 @@ export const createRisenAt = (sampleDown: ReturnType<typeof sampleDownOf>) => {
     down.t = t
     pure.poseSkeleton(skeleton, pose, posed, false)
     pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, at.animation, at.t, posed)
-    if (down.again && down.phase !== 'rise') down.again.foresee(down.phase === 'fall' ? t + seconds : down.again.motion.duration + t + seconds, posed)
+    const goes = (): void => down.again && down.phase !== 'rise' ? down.again.foresee(down.phase === 'fall' ? t + seconds : down.again.motion.duration + t + seconds, posed) : undefined
+    goes()
+    if (kicked) {
+      // over it, the pelvis where it lay, as it is drawn
+      const p = skeleton.index.get('pelvis')! * 3
+      const x = posed.position[p]!, y = posed.position[p + 1]!, z = posed.position[p + 2]!
+      pure.layGroundKickReaction(skeleton, pose, kicked.region, kicked.side, pure.groundKickReactionWeightOf(kicked.t + (kicked.held ? 0 : seconds * (kicked.pace ?? 1))), kicked.prone)
+      const { volume } = pure.ground.groundOf(skeleton)
+      pure.poseSkeleton(skeleton, pose, posed, false)
+      pure.ground.placeGroundFrame(volume, at.animation, at.t, posed)
+      goes()
+      pure.ground.shiftBody(volume, posed, x - posed.position[p]!, z - posed.position[p + 2]!)
+      // curled up it hangs from the height the fall alone has it at (`FallAgain.keep`)
+      const lift = down.again && down.phase !== 'rise' ? Math.max(0, y - posed.position[p + 1]!) : 0
+      for (let j = 1; j < posed.position.length; j += 3) {
+        posed.position[j] = posed.position[j]! + lift
+        posed.end[j] = posed.end[j]! + lift
+      }
+    }
     return posed
   }
 }
@@ -151,7 +169,7 @@ const KICK_NEAR = 0.15
 const KICK_ON = 0.03
 /** With no bare region the leg gets this near to (what the room takes as landed), the kick goes at one that another part covers: over somebody flat the player may stand too near for the foot to get to what is bare. */
 const KICK_LANDS = 0.06
-/** What a kick or a shove goes at on a body getting up: the bare regions of it under the look (`pure.createGroundPunchAim`), and their skin. */
+/** What a kick goes at on a body getting up: the bare regions of it under the look (`pure.createGroundPunchAim`), and their skin. */
 export const createRisingAim = () => {
   const bare = pure.createGroundPunchAim()
   const skin = pure.createRegionAim()
@@ -220,11 +238,6 @@ export const createRisingAim = () => {
         if (best.off <= (leg ? KICK_ON : KICK_NEAR)) break
       }
       return best
-    },
-    /** The region a blow from `from` that gets `reach` metres along the floor goes at: the bare one nearest to the look among those `takes` accepts, else any bare one, else the chest. */
-    regionOf(body: Parameters<typeof aimed>[0], line: pure.GroundPunchLine, takes: (region: pure.AimRegion) => boolean): pure.AimRegion {
-      const { regions } = bare(aimed(body), line)
-      return regions.find(takes) ?? regions[0] ?? 'chest'
     },
   }
 }
