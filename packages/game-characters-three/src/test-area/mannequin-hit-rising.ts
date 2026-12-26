@@ -3,7 +3,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { fallReadinessOf, fallRequestFor } from './mannequin-fall-rise'
 import type { DownState, sampleDownOf } from './mannequin-fall-rise'
 import { groundKickTopsOf } from './mannequin-ground-kick'
-import type { LyingBody } from './mannequin-ground-kick'
+import type { GroundKicked, LyingBody } from './mannequin-ground-kick'
 import { kickStepSecondsOf } from '../avatar/mannequin-stride'
 
 /**
@@ -51,10 +51,10 @@ const drawnFrameOf = (body: { readonly skeleton: pure.Skeleton; readonly shown: 
   const p = skeleton.index.get('pelvis')! * 3
   return { ...spotOf(place, posed.position[p]!, posed.position[p + 2]!), yaw: place.yaw + pure.turnedInClipOf(skeleton, shown, posed) }
 }
-/** The skeleton of a body as its rise, or its fall back out of it, (`down`) draws it `seconds` from now, in one of the two buffers it has (`slot`; asked every frame of a blow, nothing is made): what is struck is not where it was by the time the blow lands. */
+/** The skeleton of a body as its rise, or its fall back out of it, (`down`) draws it `seconds` from now, in one of the two buffers it has (`slot`; asked every frame of a blow, nothing is made), drawn in by the blow it has just taken there (`kicked`, as `poseDown` lays it): what is struck is not where it was by the time the blow lands. */
 export const createRisenAt = (sampleDown: ReturnType<typeof sampleDownOf>) => {
   const made = new Map<pure.Skeleton, readonly { readonly pose: Float64Array; readonly posed: pure.PosedSkeleton }[]>()
-  return (skeleton: pure.Skeleton, down: DownState & { readonly from: Float64Array | null }, seconds: number, slot: 0 | 1 = 0): pure.PosedSkeleton => {
+  return (skeleton: pure.Skeleton, down: DownState & { readonly from: Float64Array | null }, seconds: number, kicked: GroundKicked | null = null, slot: 0 | 1 = 0): pure.PosedSkeleton => {
     let slots = made.get(skeleton)
     if (!slots) made.set(skeleton, (slots = [0, 1].map(() => ({ pose: pure.createPose(skeleton), posed: pure.createPosedSkeleton(skeleton) }))))
     const { pose, posed } = slots[slot]!
@@ -62,9 +62,22 @@ export const createRisenAt = (sampleDown: ReturnType<typeof sampleDownOf>) => {
     down.t = t + seconds
     const at = sampleDown(skeleton, down, pose, down.phase === 'fall' ? down.from : null)
     down.t = t
-    pure.poseSkeleton(skeleton, pose, posed, false)
-    pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, at.animation, at.t, posed)
-    if (down.again && down.phase !== 'rise') down.again.foresee(down.phase === 'fall' ? t + seconds : down.again.motion.duration + t + seconds, posed)
+    const { volume } = pure.ground.groundOf(skeleton)
+    const pelvis = skeleton.index.get('pelvis')! * 3
+    const { position } = posed
+    const lay = (): void => {
+      pure.poseSkeleton(skeleton, pose, posed, false)
+      pure.ground.placeGroundFrame(volume, at.animation, at.t, posed)
+      if (down.again && down.phase !== 'rise') down.again.foresee(down.phase === 'fall' ? t + seconds : down.again.motion.duration + t + seconds, posed)
+    }
+    lay()
+    const weight = kicked ? pure.groundKickReactionWeightOf(kicked.t + seconds * (kicked.pace ?? 1)) : 0
+    if (kicked && weight > 0) {
+      const x = position[pelvis]!, z = position[pelvis + 2]!
+      pure.layGroundKickReaction(skeleton, pose, kicked.region, kicked.side, weight, kicked.prone)
+      lay()
+      pure.ground.shiftBody(volume, posed, x - position[pelvis]!, z - position[pelvis + 2]!)
+    }
     return posed
   }
 }
