@@ -51,3 +51,33 @@ it.each(['walk', 'run'] as const)('what is laid on the eye while the body is pos
   expect(most).toBeLessThan(1e-4)
   avatar.dispose()
 })
+
+/** The most the soles come down in one frame of a run let go, metres: the whole height of the stride (1 to 2 cm) in one frame is a drop. */
+const SET_DOWN = 0.005
+
+it('a run let go at any moment of its stride, in the air or not, sets the body down little by little', () => {
+  const { avatar, skeleton } = open(['walk', 'run', 'idle'])
+  let sole = 0
+  avatar.setHeld({ apply: (_pose, posed) => void (sole = pure.lowestSupport(skeleton, posed)) })
+  const step = (speed: number): number => {
+    avatar.update(1 / 60, { speed, running: speed > 0, crouch: false, down: false })
+    return sole
+  }
+  const { run } = avatar.gaits()
+  let most = 0, highest = 0
+  for (let phase = 0; phase < 21; phase++) {
+    // one frame more each time: the run is let go at every moment of a step
+    for (let i = 0; i < 42 + phase; i++) step(run)
+    let last = step(run)
+    highest = Math.max(highest, last)
+    for (let i = 0; i < 40; i++) {
+      const now = step(0)
+      most = Math.max(most, last - now)
+      last = now
+    }
+    expect(Math.abs(last)).toBeLessThan(1e-6)
+  }
+  expect(highest).toBeGreaterThan(SET_DOWN)
+  expect(most).toBeLessThan(SET_DOWN)
+  avatar.dispose()
+})
