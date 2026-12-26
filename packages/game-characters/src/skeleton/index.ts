@@ -36,7 +36,7 @@ export type { ArmClearance, ClearanceBody, CloseStrikeConfig, FightArms, StrikeF
 export { HEAD_ROOM, createHeadRoom } from './head-room'
 export type { HeadRoom } from './head-room'
 export { createStrikeStoop, stoopDepthOf, stoopSecondsOf } from './strike-stoop'
-export type { StoopPlan, StoopRequest, StrikeStoop } from './strike-stoop'
+export type { StoopPlan, StoopPlanned, StoopRequest, StrikeStoop } from './strike-stoop'
 export { STRIKE_STEP, createStepFeet, createStrikeStep, strikeRoomStepOf, strikeStepOf } from './strike-step'
 export type { StepFeet, StepFrame, StrikeRoom, StrikeStep } from './strike-step'
 export { ALL_KICK_KINDS, GROUND_KICK_KINDS, KICK_CLIPS, KICK_KINDS, KICK_MEASURED, KICK_PLAN, carriedPointOf, isKickClip, kickAnimationOf, kickClipId, kickDurationOf, kickGuardPoseOf, kickKeysOf, kickKeysReady, kickLegOf,

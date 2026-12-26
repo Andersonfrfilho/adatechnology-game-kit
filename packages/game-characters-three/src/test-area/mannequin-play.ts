@@ -4398,10 +4398,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     FROM_THERE[0] = FROM_THERE[0]! - (sx - x)
     FROM_THERE[2] = FROM_THERE[2]! - (sz - z)
     // turned from where it faces as it is thrown, which leaves the point a little to a side, and with the reach left not a place too near for the arm to fold
-    const gets = (left: number): boolean => me.stoopShortOf(id, FROM_THERE, lock.front, 0, left) === 0
+    const gets = (left: number): boolean => me.stoopShortOf(id, FROM_THERE, lock.front, 0, left || WHOLE_REACH) === 0
     // (whether it is bare from there costs the most to know: last)
     return (spare === 0 || gets(spare)) && gets(0) && punches.bare(lock, REACHED, posed)
   }
+  /** Too little left of its reach to move anything: with it `stoopShortOf` only says whether the fist gets there, not how far from there it stops. */
+  const WHOLE_REACH = Number.MIN_VALUE
   const FROM_THERE = new Float64Array(3)
   const REACHED = new Float64Array(3)
   /** The place round the body on the floor of `lock` from where punch `id` of `fist` gets to its region, `short` metres of `at` (world) from where the player stands (`groundStandOf`); null with none within a blow's step. */

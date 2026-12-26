@@ -18,8 +18,8 @@ vi.mock('@adatechnology/game-characters', async (original) => {
 const IN_BODY = 0.02
 const ON_SKIN = 0.02
 const EYE = 1.6
-/** The region looked at itself: a punch that gets there now is no worse than one that took the next to it. */
-const AIMED = { head: /^head$/, trunk: /^chest$/, legs: /^thigh/ } as const
+/** The region looked at itself, and no other (the look at the legs is at the left thigh): a punch that gets there now is no worse than one that took the next to it. */
+const AIMED = { head: /^head$/, trunk: /^chest$/, legs: /^thighL$/ } as const
 const LEGS = /^(hip|knee|ankle|toes)/
 type Look = 'head' | 'trunk' | 'legs'
 /** The region each punch lands on, by distance, look and punch: the ones of before the legs were kept out (the jab at the legs of average_f from half a metre in the first person missed then). The file runs whole: a punch leaves the body lying a little moved for the next. */

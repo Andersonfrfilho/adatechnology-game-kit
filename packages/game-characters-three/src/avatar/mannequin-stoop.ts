@@ -23,6 +23,11 @@ const TOO_NEAR = 0.05
 const LOOKED = 64
 /** A target a metre away takes no more than this off what a punch lacks, metres; off how much too near it is, twice this. MEASURED: up to 1 and 1.35. */
 const NEARER = 1.1
+/** The same of what a punch at a body on the floor lacks when that is less than `LITTLE`, metres. MEASURED: of 12000 pairs up to 10 cm apart (5 bodies, 4 punches) none got there from where this says it does not. */
+const NEARER_LITTLE = 0.8
+const LITTLE = 0.2
+/** A punch that stops this near its target gets to it, metres. MEASURED: at one straight behind it, up to 15 cm and past the front foot, it stops at most 6 mm farther (4716 tried, 5 bodies). */
+const REACHED = 0.01
 /** Lower than this there is nothing left of the stoop. */
 const UPRIGHT = 1e-4
 
@@ -122,15 +127,40 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
   }
 
   // a press plans the same punch at places round the body, and again as it begins: the last plans are kept
-  const looked = Array.from({ length: LOOKED }, (): { pose: Float64Array | null; palms: boolean; hand: 'L' | 'R'; floor: boolean; at: Float64Array; short: number; near: number } => ({ pose: null, palms: false, hand: 'L', floor: false, at: new Float64Array(3), short: 0, near: 0 }))
+  const looked = Array.from({ length: LOOKED }, (): { pose: Float64Array | null; palms: boolean; hand: 'L' | 'R'; floor: boolean; at: Float64Array; short: number; near: number; room: number; plan: pure.StoopPlanned | null } => ({ pose: null, palms: false, hand: 'L', floor: false, at: new Float64Array(3), short: 0, near: 0, room: 0, plan: null }))
   let next = 0
-  const awayFrom = ({ at }: (typeof looked)[number]): number => NEARER * Math.hypot(faced[0]! - at[0]!, faced[1]! - at[1]!, faced[2]! - at[2]!)
+  const awayFrom = ({ at }: (typeof looked)[number], nearer = NEARER): number => nearer * Math.hypot(faced[0]! - at[0]!, faced[1]! - at[1]!, faced[2]! - at[2]!)
   const isOf = (seen: (typeof looked)[number], fist: Fist, contactPose: Float64Array): boolean => seen.pose === contactPose && seen.hand === fist.hand && seen.palms === (fist.other !== undefined)
+
+  /** Whether `faced` is on the way from the body to the target of `seen`, nearer by no more than the room that one had. */
+  const isBehind = ({ at, room }: (typeof looked)[number]): boolean => {
+    const flat = Math.hypot(at[0]!, at[2]!), nearer = flat - Math.hypot(faced[0]!, faced[2]!)
+    return at[1] === faced[1] && nearer > 0 && nearer <= room && Math.abs(at[0]! * faced[2]! - at[2]! * faced[0]!) < 1e-9 * flat
+  }
+  /** The plan of that very punch at `faced`, or undefined with none kept. */
+  const plannedOf = (fist: Fist, contactPose: Float64Array): pure.StoopPlanned | undefined =>
+    looked.find((seen) => isOf(seen, fist, contactPose) && seen.at[0] === faced[0] && seen.at[1] === faced[1] && seen.at[2] === faced[2])?.plan ?? undefined
+  /** Plans the punch at `faced` on a body standing, kept. */
+  const tryPlan = (fist: Fist, contactPose: Float64Array, floor: boolean): number => {
+    trial ??= pure.createStrikeStoop(skeleton)
+    const plan = trial.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: 1, recoverIn: 1, bent: bentOf(fist), planned: plannedOf(fist, contactPose) })
+    const short = (plan.fits || floor) && plan.nearBy <= TOO_NEAR ? plan.shortBy : Infinity
+    const seen = looked[next]!
+    next = (next + 1) % LOOKED
+    Object.assign(seen, { pose: contactPose, palms: fist.other !== undefined, hand: fist.hand, floor, short, near: plan.nearBy, room: plan.roomBy, plan: trial.planned() })
+    seen.at.set(faced)
+    return short
+  }
+  /** The body standing again for the next plan. */
+  const standTrial = (): void => {
+    trial!.release()
+    trial!.step(10)
+  }
 
   return {
     lacks(fist, contactPose, target, within) {
       faceOf(target)
-      return looked.some((seen) => isOf(seen, fist, contactPose) && seen.floor && seen.short < Infinity && seen.short - awayFrom(seen) > within)
+      return looked.some((seen) => isOf(seen, fist, contactPose) && seen.floor && seen.short < Infinity && seen.short - awayFrom(seen, seen.short < LITTLE ? NEARER_LITTLE : NEARER) > within)
     },
     shortOf(fist, contactPose, target, floor = false) {
       faceOf(target)
@@ -138,26 +168,20 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       if (known) return known.short
       // (nor does a target too near for the arm to fold stop being so any sooner)
       if (looked.some((seen) => isOf(seen, fist, contactPose) && seen.near - 2 * awayFrom(seen) > TOO_NEAR)) return Infinity
-      trial ??= pure.createStrikeStoop(skeleton)
-      const plan = trial.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: 1, recoverIn: 1, bent: bentOf(fist) })
-      trial.release()
-      trial.step(10)
-      const short = (plan.fits || floor) && plan.nearBy <= TOO_NEAR ? plan.shortBy : Infinity
-      const seen = looked[next]!
-      next = (next + 1) % LOOKED
-      Object.assign(seen, { pose: contactPose, palms: fist.other !== undefined, hand: fist.hand, floor, short, near: plan.nearBy })
-      seen.at.set(faced)
+      // straight behind one it gets to, and not too near for it: the arm folds
+      const farther = looked.find((seen) => isOf(seen, fist, contactPose) && seen.floor === floor && seen.short <= REACHED && isBehind(seen))
+      if (farther) return farther.short
+      const short = tryPlan(fist, contactPose, floor)
+      standTrial()
       return short
     },
     downAt(fist, contactPose, target, out) {
-      trial ??= pure.createStrikeStoop(skeleton)
       const angle = faceOf(target)
-      trial.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: 1, recoverIn: 1, bent: bentOf(fist) })
-      trial.step(1)
+      tryPlan(fist, contactPose, true)
+      trial!.step(1)
       out.set(contactPose)
-      trial.apply(out, true)
-      trial.release()
-      trial.step(10)
+      trial!.apply(out, true)
+      standTrial()
       return angle
     },
     begin(fist, contactPose, target, contactIn, recoverIn, yaw) {
@@ -166,7 +190,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       down = { hand: fist.hand, guard: new Float64Array(3), knuckle: new Float64Array(3), shoulder: new Float64Array(3), ...(fist.other ? { other: new Float64Array(3) } : {}) }
       const seconds = stoopedContactOf(skeleton, fist, target[1]!, contactIn)
       const angle = faceOf(target)
-      const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: seconds, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up), bent: bentOf(fist) })
+      const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: seconds, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up), bent: bentOf(fist), planned: plannedOf(fist, contactPose) })
       active = depth > 0
       rate = contactIn / seconds
       turnToward(angle, seconds * TURN_SHARE)

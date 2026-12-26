@@ -60,8 +60,8 @@ const WAYS = [1, -1, 0.5, -0.5] as const
 export type LegsClear = {
   /** How deep the legs are in `other` with the body posed as `pose` at `frame`, metres; 0 with `spare` metres between the two. */
   depth(pose: Float64Array, stand: boolean, other: BodySkin, frame: KickerFrame, spare?: number): number
-  /** Takes `stance` nearer to the one that has the legs of `pose` out of `other`, in `passes` steps; `stays`: the body where it is, by the feet alone; `within`: each of its numbers no farther than this from where it is (what a frame gives it); `rest`: the stance it goes back to with nothing in the way, in place of the pose's own; `bodyMost`: the body no farther than this from the place `rest` gives it, metres (a fist is on its way from there). Answers how deep the legs are left, metres. */
-  solve(pose: Float64Array, stand: boolean, other: BodySkin, frame: KickerFrame, stance: LegStance, passes: number, stays?: boolean, within?: ArrayLike<number>, rest?: LegStance, bodyMost?: number): number
+  /** Takes `stance` nearer to the one that has the legs of `pose` out of `other`, in `passes` steps; `stays`: the body where it is, by the feet alone; `within`: each of its numbers no farther than this from where it is (what a frame gives it); `rest`: the stance it goes back to with nothing in the way, in place of the pose's own; `near`: each of its numbers no farther than this from the one `rest` gives it (a fist is on its way from there). Answers how deep the legs are left, metres. */
+  solve(pose: Float64Array, stand: boolean, other: BodySkin, frame: KickerFrame, stance: LegStance, passes: number, stays?: boolean, within?: ArrayLike<number>, rest?: LegStance, near?: ArrayLike<number>): number
   /** Lays `stance` on `pose`. */
   lay(pose: Float64Array, stand: boolean, stance: LegStance): void
 }
@@ -194,7 +194,7 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
   /** The least a height goes to: a foot to the floor, the body to where it went down to, or lower where it is asked to (`eased`). */
   const leastOf = (k: number): number => (k === UP ? Math.min(0, eased[UP]!) : 0)
   /** The step down from `stance` into `step`: a number that would pass what it may go (`within` of where it started) stops there, and the others make up for it. */
-  const stepWithin = (stance: LegStance, from: number, within: ArrayLike<number> | undefined, bodyMost: number): void => {
+  const stepWithin = (stance: LegStance, from: number, within: ArrayLike<number> | undefined, near: ArrayLike<number> | undefined): void => {
     for (let k = 0; k < STANCE; k++) {
       held[k] = k < from || (from > 0 && (k - FOOT) % PER_LEG === LIFT) ? 1 : 0
       step[k] = 0
@@ -217,10 +217,10 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
           most = Math.min(most, (k === UP ? config.upMost : config.liftMost) - stance[k]!)
           least = Math.min(most, Math.max(least, leastOf(k) - stance[k]!))
         }
-        if (k < FOOT && bodyMost < Infinity) {
+        if (near && near[k]! < Infinity) {
           // (nearer to its place than it is, as fast as it may)
-          least = Math.min(most, Math.max(least, eased[k]! - bodyMost - stance[k]!))
-          most = Math.max(least, Math.min(most, eased[k]! + bodyMost - stance[k]!))
+          least = Math.min(most, Math.max(least, eased[k]! - near[k]! - stance[k]!))
+          most = Math.max(least, Math.min(most, eased[k]! + near[k]! - stance[k]!))
         }
         if (solved[k]! < least || solved[k]! > most) {
           step[k] = solved[k]! < least ? least : most
@@ -253,7 +253,7 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
     deepest = deep
     return gained
   }
-  const feel = (pose: Float64Array, stance: LegStance, from: number, within: ArrayLike<number> | undefined, bodyMost: number): number => {
+  const feel = (pose: Float64Array, stance: LegStance, from: number, within: ArrayLike<number> | undefined, near: ArrayLike<number> | undefined): number => {
     let best = -1, by = 0, least = cost
     for (let k = from; k < STANCE; k++) {
       if (from > 0 && (k - FOOT) % PER_LEG === LIFT) continue
@@ -261,7 +261,7 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
         const go = way * (within ? within[k]! : k >= FOOT && (k - FOOT) % PER_LEG === 2 ? FELT_TURN : FELT)
         const to = stance[k]! + go
         if (within && Math.abs(to - started[k]!) > within[k]! + 1e-9) continue
-        if (k < FOOT && Math.abs(to - eased[k]!) > bodyMost) continue
+        if (near && Math.abs(to - eased[k]!) > near[k]!) continue
         if (to < leastOf(k) && (k === UP || (k >= FOOT && (k - FOOT) % PER_LEG === LIFT))) continue
         trial.set(stance)
         trial[k] = to
@@ -291,7 +291,7 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
       poseSkeleton(skeleton, pose, base, stand)
       return Math.max(readLeg(base, 0, spare, null), readLeg(base, 1, spare, null))
     },
-    solve(pose, stand, other, frame, stance, passes, stays = false, within, rest = OWN, bodyMost = Infinity) {
+    solve(pose, stand, other, frame, stance, passes, stays = false, within, rest = OWN, near) {
       eased = rest
       started.set(stance)
       read(other, frame)
@@ -326,7 +326,7 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
           for (let r = 0; r < rows * 2; r++) sum -= jacobian[r * STANCE + i]! * found[r]!
           downhill[i] = sum
         }
-        stepWithin(stance, from, within, bodyMost)
+        stepWithin(stance, from, within, near)
         // as far along the step as it gets better
         let gained = 0
         for (let share = 1; share > 0.05 && gained === 0; share /= 2) {
@@ -334,7 +334,7 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
           gained = take(pose, stance)
         }
         // where the skin turns a corner its slope says nothing: one number at a time, as far as it may go, the one that helps the most
-        if (gained < STALLED && deepest > config.gap + LEFT_IN) gained = Math.max(gained, feel(pose, stance, from, within, bodyMost))
+        if (gained < STALLED && deepest > config.gap + LEFT_IN) gained = Math.max(gained, feel(pose, stance, from, within, near))
         if (gained < 1e-6) break
       }
       return Math.max(0, deepest - config.gap)

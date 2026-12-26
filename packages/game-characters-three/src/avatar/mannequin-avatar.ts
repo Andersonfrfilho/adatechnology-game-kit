@@ -1179,9 +1179,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           const go = Math.max(0, far - lack.from)
           const at = point.stand ?? ([x + ((aimPoint[0]! - x) * go) / far, z + ((aimPoint[2]! - z) * go) / far] as const)
           const turned = stoopOf().downAt(fist, contactPose, aimLocal, downPose)
-          lyingLegsOf().left(downPose, lying, { x: at[0], y, z: at[1], yaw: yaw + turned })
-        }
-        lyingLegs?.plan(lying !== null)
+          lyingLegsOf().plan(downPose, { x: at[0], y, z: at[1], yaw: yaw + turned })
+        } else lyingLegs?.plan(null)
         if (contactPose) stoopOf().begin(fist, contactPose, aimLocal, contactIn, began.times.end - began.times.contact, yaw)
         else stoopOf().face(aimLocal, contactIn, yaw)
       } else {
@@ -1305,7 +1304,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
     }
     const lying = lyingSource?.() ?? null
-    if (!timeline) lyingLegs?.plan(false)
+    if (!timeline) lyingLegs?.plan(null)
     if (choice.id === 'prone' || stand === 'airborne' || air?.committed) lyingLegs?.drop()
     else if (lying || lyingLegs) legsMoved = lyingLegsOf().lay(pose, stand, lying, placeNow(), timeline ? contactInOf(timeline) : -1, dt)
     if (stoop) layStoopGuard(timeline, dt)
