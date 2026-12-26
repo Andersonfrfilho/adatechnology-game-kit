@@ -582,6 +582,14 @@ const GROUND_ROOM = 0.1
 const ROOM_ENOUGH = 0.8
 /** And steps in this far for it at the most (metres). */
 const GROUND_STEP = 0.3
+/**
+ * The least a kick at a region is thrown from, place to place (a share of the player's stature): a step back takes the body there. MEASURED: from 0.86 m a roundhouse at the chest ended on the thigh or the hips, from 1 m on
+ * the chest; a side kick at the thigh ended on the shin, from 0.9 m on the thigh.
+ */
+const KICK_FROM_LEAST: Partial<Readonly<Record<pure.KickKind, (region: pure.AimRegion) => number>>> = {
+  round: (region) => (region === 'chest' ? 0.57 : 0),
+  side: (region) => (region.startsWith('shin') ? 0 : 0.53),
+}
 /** The lead leg sweeps standing on the rear foot, behind: it gets to a body this near (a share of the player's stature, place to place; MEASURED: 1.6 cm short of the skin at 0.34, 4 at 0.46). Farther the rear leg sweeps. */
 const LEAD_SWEEP_REACH = 0.38
 /** Within its reach the lead leg sweeps from about this far, place to place (a share of the player's stature): a step takes the body there, in or back. */
@@ -1843,7 +1851,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const { kind, side } = thrown
     const { stature } = avatar.skeleton.measures
     if (kind === 'sweep' && side === playerLead && distanceOf(other) <= LEAD_SWEEP_REACH * stature) return { least: LEAD_SWEEP_FROM * stature, most: LEAD_SWEEP_FROM * stature }
-    return { least: pure.kickRoomOf(avatar.skeleton, kind, contactPose) + chestDepthOf(other), most: Math.max(KICK_REACH_LEAST, kickReachOf(avatar.fight, id)) + KICK_LEAN }
+    const least = pure.kickRoomOf(avatar.skeleton, kind, contactPose) + chestDepthOf(other)
+    const most = Math.max(KICK_REACH_LEAST, kickReachOf(avatar.fight, id)) + KICK_LEAN
+    // nearer than this the weight is a hand's breadth past the standing foot, or the leg folded short of the region
+    const region = [pressedKick, playerKick].find((entry) => entry?.id === id)?.lock?.region
+    const from = Math.max(least, region ? (KICK_FROM_LEAST[kind]?.(region) ?? 0) * stature : 0)
+    return { least: from, most: Math.max(from, most) }
   }
   /** How far short of the chest of `other`, on its feet, the foot of kick `id` lands from where the player is now, metres: the kick goes as its clip. No end to it with the body out of its front. */
   const kickShortOf = (id: string, other: Other): number => {
