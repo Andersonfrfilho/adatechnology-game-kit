@@ -17,7 +17,7 @@ vi.mock('../src/test-area/mannequin-hit-rising', async (original) => {
     createRisenAt: (...args: Parameters<typeof real.createRisenAt>) => {
       const risenAt = real.createRisenAt(...args)
       return (...asked: Parameters<typeof risenAt>) => {
-        const [, down, seconds, slot] = asked
+        const [, down, seconds, , slot] = asked
         if (!slot && seconds > 0) foreseen.push({ down, at: down.t + seconds })
         return risenAt(...asked)
       }

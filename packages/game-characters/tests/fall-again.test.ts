@@ -137,4 +137,40 @@ describe('a body struck as it gets up', () => {
     expect(looked).toBeGreaterThan(5)
     expect(wrong).toEqual([])
   }, 120000)
+
+  // A sweep kept behind another kick went for the hips where the fall was foreseen to have them and met nothing: held up on the way, they were as much as half a metre higher.
+  it.each(['shove_get_up_forward', 'knockout_get_up_back', 'get_up'])('%s: it is foreseen where it will be', (id) => {
+    const AHEAD = 20
+    const rising = clipOf(id)
+    const rise = pure.createRiseMotion(MAN, rising.compiled, rising.animation)
+    const pose = pure.createPose(MAN), shown = pure.createPose(MAN)
+    const posed = pure.createPosedSkeleton(MAN)
+    let worst = 0
+    for (let share = 0.08; share < 1; share += 0.13) {
+      const t = rise.sample(share * rise.duration, pose)
+      pure.poseSkeleton(MAN, pose, posed, false)
+      pure.ground.placeGroundFrame(volume, rising.animation, t, posed)
+      if (pure.hipsShareOf(MAN, posed) >= pure.FALL_AGAIN.stands) continue
+      const height = posed.position[PELVIS + 1]!
+      for (const cause of ['sweep', 'shove'] as const) {
+        const plan = pure.fallOf(MAN, { ...pure.fallAgainBy(MAN, posed, cause, WAYS.left), energy: 1 }, 0.5, 'complete')!
+        const down = clipOf(plan.down)
+        const again = pure.fallAgainOf(MAN, { plan, ...down, seed: 0.5 }, pose, height, LEAST)
+        const hipsAt = (seconds: number, how: 'keep' | 'foresee'): number => {
+          const at = again.motion.sample(seconds, shown)
+          pure.poseSkeleton(MAN, shown, posed, false)
+          pure.ground.placeGroundFrame(volume, down.animation, at, posed)
+          again[how](seconds, posed)
+          return posed.position[PELVIS + 1]!
+        }
+        const foreseen: number[] = []
+        for (let i = 0; i < 60; i++) {
+          const real = hipsAt(again.at + i / 60, 'keep')
+          foreseen[i + AHEAD] = hipsAt(again.at + (i + AHEAD) / 60, 'foresee')
+          if (i >= AHEAD) worst = Math.max(worst, Math.abs(foreseen[i]! - real))
+        }
+      }
+    }
+    expect(worst).toBeLessThan(0.005)
+  }, 60000)
 })
