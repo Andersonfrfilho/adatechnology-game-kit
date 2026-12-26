@@ -1214,8 +1214,13 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       const letDown = mechanism?.cocked ? levers.lowered(pushed, actions?.time ?? 0) : 0
       mechanism?.update(dt, { fired: motion.fired, last: motion.last ?? false, handled: actions?.onSlide ?? false, thumbed: letDown > 0 ? 1 - letDown : actions?.thumbed })
       if (handgun) single = Math.max(0, Math.min(1, single + ((alone ? 1 : -1) * dt) / (actions?.active ? ALONE_AT_WORK_SECONDS : ALONE_SECONDS)))
-      if (support) busy = Math.max(0, Math.min(1, busy + (actions?.active ? dt / BUSY_SECONDS : -dt / ALONE_SECONDS)))
-      if (support) heldOut = Math.max(0, Math.min(1, heldOut + ((alone || actions?.active ? -1 : 1) * dt) / (actions?.active ? ALONE_AT_WORK_SECONDS : ALONE_SECONDS)))
+      if (support) {
+        // the hold comes back over the last of the work, to be there as it ends: begun after it, the gun stopped and set off again
+        const left = actions?.active && actions.active !== 'holster' ? actions.left : 0
+        const isEnding = left > 0 && left < ALONE_SECONDS
+        busy = isEnding ? busy * (1 - Math.min(1, dt / left)) : Math.max(0, Math.min(1, busy + (actions?.active ? dt / BUSY_SECONDS : -dt / ALONE_SECONDS)))
+        heldOut = isEnding && !alone ? heldOut + (1 - heldOut) * Math.min(1, dt / left) : Math.max(0, Math.min(1, heldOut + ((alone || actions?.active ? -1 : 1) * dt) / (actions?.active ? ALONE_AT_WORK_SECONDS : ALONE_SECONDS)))
+      }
       if (handgun) {
         const guard = !motion.reloading && held <= 0 && (!actions?.active || actions.active === 'whip') ? (motion.guard ?? null) : null
         raised = Math.max(0, Math.min(1, raised + ((guard === 'high' ? 1 : -1) * dt) / HANDGUN_UP.seconds))
