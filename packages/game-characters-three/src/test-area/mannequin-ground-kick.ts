@@ -119,7 +119,7 @@ export const groundKickWayOf = (kind: Extract<pure.KickKind, 'low' | 'stomp'>, r
 export const groundKickPartOf = (region: pure.AimRegion): pure.GroundKickRegion => (groundReactionOf(region) === 'head' ? 'head' : 'ribs')
 
 /** A body down taking a kick or a punch: the region, seconds since, the side of the body it came from (+1 its left), whether the body lies on its face, the way it is pushed (world, unit), how far (metres: a punch comes down on the body and does not move it) and how much of the push is done. */
-export type GroundKicked = { readonly region: pure.GroundBlowRegion; t: number; readonly side: number; readonly prone: boolean; readonly way: readonly [number, number]; readonly push: number; done: number; /** The next frame shows `t` as it is: the time counts from the one after. */ held?: boolean; /** How fast its time runs (1 when left out). */ readonly pace?: number }
+export type GroundKicked = { readonly region: pure.GroundBlowRegion; t: number; readonly side: number; readonly prone: boolean; readonly way: readonly [number, number]; readonly push: number; done: number; /** The next frame shows `t` as it is: the time counts from the one after. */ held?: boolean; /** How fast its time runs (1 when left out). */ readonly pace?: number; /** The reaction it takes over from, of another place: it goes as this one comes (`groundKickedOver`). */ readonly over?: { readonly region: pure.GroundBlowRegion; readonly side: number; readonly prone: boolean; readonly weight: number } }
 
 /** The blow taken by `body` from who stands at (`x`, `z`), pushed `push` metres by it. */
 export const groundKickedOf = (region: pure.GroundBlowRegion, body: LyingBody, x: number, z: number, push: number): GroundKicked => {
@@ -129,6 +129,24 @@ export const groundKickedOf = (region: pure.GroundBlowRegion, body: LyingBody, x
   // the kicker in the body's frame: +x its left
   const side = Math.sign(-dx * Math.cos(body.yaw) + dz * Math.sin(body.yaw)) || 1
   return { region, t: 0, side, prone: pure.liesProne(body.skeleton, body.posed), way: [dx / length, dz / length], push, done: 0 }
+}
+
+/**
+ * `kicked` on a body with the reaction to `last` still on it: the same one goes on from as far as that has it (from none, the body dropped 7 cm from under the fist); one of another place comes in over it (put
+ * there whole in one frame, the neck jumped 15 cm from under the fist).
+ */
+export const groundKickedOver = (last: GroundKicked | null, kicked: GroundKicked): GroundKicked => {
+  const left = last ? pure.groundKickReactionWeightOf(last.t) : 0
+  if (!last || left <= 0) return kicked
+  const { region, side, prone } = last
+  if (region === kicked.region && side === kicked.side && prone === kicked.prone) return { ...kicked, t: left * pure.GROUND_KICK.rise, held: true }
+  return { ...kicked, held: true, over: { region, side, prone, weight: left } }
+}
+
+/** Lays the reaction of `kicked` on `pose`, with what is left of the one it takes over from. */
+export const layGroundKicked = (skeleton: pure.Skeleton, pose: Float64Array, { region, side, prone, t, over }: GroundKicked): void => {
+  pure.layGroundKickReaction(skeleton, pose, region, side, pure.groundKickReactionWeightOf(t), prone)
+  if (over) pure.layGroundKickReaction(skeleton, pose, over.region, over.side, over.weight * (1 - Math.min(1, t / pure.GROUND_KICK.rise)), over.prone)
 }
 
 /** One frame (`dt` s) of a ground kick taken: the push along the kick moves `place` (smooth, `push` metres in all); false once the reaction is over. */

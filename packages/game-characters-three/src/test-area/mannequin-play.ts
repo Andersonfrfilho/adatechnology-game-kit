@@ -30,7 +30,7 @@ import type { Slip, SlipLayer } from './mannequin-slip'
 import type { BoutBody, BoutView, MannequinBout } from './mannequin-bout'
 import { createVitalsHud } from './mannequin-vitals-hud'
 import type { AimReadout, ShownMark } from './mannequin-aim-readout'
-import { groundKickChoiceOf, groundKickPartOf, groundKickResultOf, groundKickWayOf, groundKickedOf, groundPunchResultOf, groundReactionOf, groundRegionTopOf, stepGroundKicked } from './mannequin-ground-kick'
+import { groundKickChoiceOf, groundKickPartOf, groundKickResultOf, groundKickWayOf, groundKickedOf, groundKickedOver, groundPunchResultOf, groundReactionOf, groundRegionTopOf, layGroundKicked, stepGroundKicked } from './mannequin-ground-kick'
 import type { GroundKicked, GroundPunchLanded } from './mannequin-ground-kick'
 import { createPlayerFloor } from './mannequin-player-floor'
 import { createRisenAt, createRisingAim, downedOf, fellAgainOf, isLow, isMoving, isNearlyUp, isRising, nearestPartOf, spotOf, stompedOf, stoodOf } from './mannequin-hit-rising'
@@ -2370,7 +2370,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const kicked = npc.groundKicked
     if (kicked && !blending) lay()
     const [x, z] = [position[pelvis]!, position[pelvis + 2]!]
-    if (kicked) pure.layGroundKickReaction(other.skeleton, other.shown, kicked.region, kicked.side, pure.groundKickReactionWeightOf(kicked.t), kicked.prone)
+    if (kicked) layGroundKicked(other.skeleton, other.shown, kicked)
     if (blending) pure.poseSkeleton(other.skeleton, other.shown, other.posed)
     else {
       lay()
@@ -2407,9 +2407,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         })
       : null
     if (!again) {
-      // the last reaction still on it, this one goes on from as far as that has it: from none, the body dropped 7 cm from under the fist
-      const left = npc.groundKicked ? pure.groundKickReactionWeightOf(npc.groundKicked.t) : 0
-      if (kicked) npc.groundKicked = left > 0 ? { ...kicked, t: left * pure.GROUND_KICK.rise, held: true } : kicked
+      if (kicked) npc.groundKicked = groundKickedOver(npc.groundKicked, kicked)
       return
     }
     other.place = again.place

@@ -18,6 +18,8 @@ vi.mock('@adatechnology/game-characters', async (original) => {
 const IN_BODY = 0.02
 const ON_SKIN = 0.02
 const EYE = 1.6
+/** The region looked at itself: a punch that gets there now is no worse than one that took the next to it. */
+const AIMED = { head: /^head$/, trunk: /^chest$/, legs: /^thigh/ } as const
 const LEGS = /^(hip|knee|ankle|toes)/
 type Look = 'head' | 'trunk' | 'legs'
 /** The region each punch lands on, by distance, look and punch: the ones of before the legs were kept out (the jab at the legs of average_f from half a metre in the first person missed then). The file runs whole: a punch leaves the body lying a little moved for the next. */
@@ -140,7 +142,7 @@ const legsKeptOut = async (ID: string, camera: 'first' | 'third', aways: readonl
     }
     const row = `${ID} ${camera} ${away.toFixed(2)} ${look} ${strike}: ${shot.hit ? 'hit' : 'MISSED'} ${taken?.region}, fist ${(shot.fist * 100).toFixed(1)}, start ${(start.depth * 100).toFixed(1)} (${start.part}), deepest ${(deepest.depth * 100).toFixed(1)} (${deepest.part}) at ${deepest.frame}/${contact}, went ${Math.hypot(room.playerPosition[0] - pressed[0], room.playerPosition[2] - pressed[2]).toFixed(2)}`
     console.log(`legs: ${row}`)
-    if (!shot.hit || shot.fist > ON_SKIN || taken?.region !== before[thrown]) wrong.push(row)
+    if (!shot.hit || shot.fist > ON_SKIN || (taken?.region !== before[thrown] && !AIMED[look].test(taken?.region ?? ''))) wrong.push(row)
     thrown++
     if (deepest.depth > Math.max(IN_BODY, start.depth + 1e-3)) {
       through.push(row)
