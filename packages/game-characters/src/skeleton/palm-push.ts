@@ -65,8 +65,8 @@ export type PalmPush = {
 }
 
 const SIDES = ['L', 'R'] as const
-/** The points of a hand the solve reads: the palm's skin, one behind it (the palm flat), one toward the fingers (the hand upright), and the ones only kept out of the other body (the last three, the hand's edges and the end of its longest finger, by `press`). */
-const PER_HAND = 10
+/** The points of a hand the solve reads: the palm's skin, one behind it (the palm flat), one toward the fingers (the hand upright), and the ones only kept out of the other body (the last five, the hand's edges, its heel under the little finger and the end of its longest finger, by `press`). */
+const PER_HAND = 12
 /** How far past its last joint a finger ends, of the bone before that one. */
 const TIP = 0.8
 /** From the palm to the point behind it, metres. */
@@ -134,25 +134,27 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
     return [last[0] + (last[0] - before[0]) * TIP, last[1] + (last[1] - before[1]) * TIP, last[2] + (last[2] - before[2]) * TIP]
   }
   const half = skeleton.measures.sections.hand.thickness / 2
+  /** From the middle of the hand to its edge under the little finger, half its thickness in. */
+  const rim = skeleton.measures.sections.hand.breadth / 2 - half
   // in the reference pose the arms hang with the palms to the thighs
   const pointsOf = (side: Side): readonly ReachPoint[] => {
     const wrist = reference(`wrist${side}`)
     const inward = side === 'L' ? -1 : 1
     const palm = palmOfWrist(skeleton, side)
     const at = (x: number, y: number): ReachPoint => ({ joint: `wrist${side}`, at: [wrist[0] + inward * x, wrist[1] - y, wrist[2]] })
-    return [at(half, palm), at(half - BEHIND, palm), at(half, 2 * palm), { joint: `middleDIP${side}`, at: reference(`middleDIP${side}`) }, { joint: `wrist${side}`, at: wrist }, { joint: `elbow${side}`, at: reference(`elbow${side}`) }, { joint: `indexMCP${side}`, at: reference(`indexMCP${side}`) }, { joint: `littlePIP${side}`, at: reference(`littlePIP${side}`) }, { joint: `thumbIP${side}`, at: reference(`thumbIP${side}`) }, { joint: `middleDIP${side}`, at: tipOf(side) }]
+    return [at(half, palm), at(half - BEHIND, palm), at(half, 2 * palm), { joint: `middleDIP${side}`, at: reference(`middleDIP${side}`) }, { joint: `wrist${side}`, at: wrist }, { joint: `elbow${side}`, at: reference(`elbow${side}`) }, { joint: `indexMCP${side}`, at: reference(`indexMCP${side}`) }, { joint: `littlePIP${side}`, at: reference(`littlePIP${side}`) }, { joint: `thumbIP${side}`, at: reference(`thumbIP${side}`) }, { joint: `middleDIP${side}`, at: tipOf(side) }, { joint: `littleMCP${side}`, at: reference(`littleMCP${side}`) }, { joint: `wrist${side}`, at: [wrist[0], wrist[1] - palm / 2, wrist[2] - rim] }]
   }
   const points = SIDES.flatMap(pointsOf)
   const finger = skeleton.measures.sections.hand.fingerBreadth / 2
-  const radii = [half, half, half, finger, half, half * 2, half, finger, finger, 0]
+  const radii = [half, half, half, finger, half, half * 2, half, finger, finger, 0, half, half]
   const names = [
     ...['lumbar.flexion', 'lumbar.twist', 'thoracic.flexion', 'thoracic.twist'],
     ...SIDES.flatMap((side) => [`clavicle${side}.protraction`, `shoulder${side}.flexion`, `shoulder${side}.abduction`, `shoulder${side}.internalRotation`, `elbow${side}.flexion`, `forearm${side}.pronation`, `wrist${side}.flexion`, `wrist${side}.radialDeviation`]),
   ]
   const keptOf = (of: readonly number[]): readonly number[] => SIDES.flatMap((_, k) => of.map((n) => k * PER_HAND + n))
   const solver = createReachSolver(steadyWrist(skeleton, EMPTY_HAND_ULNAR), names, points, keptOf([3, 4, 5, 6]))
-  const keptLow = keptOf([3, 4, 5, 6, 7, 8, 9])
-  const HANDS = keptOf([0, 3, 4, 6, 7, 8, 9])
+  const keptLow = keptOf([3, 4, 5, 6, 7, 8, 9, 10, 11])
+  const HANDS = keptOf([0, 3, 4, 6, 7, 8, 9, 10, 11])
   const { slots } = solver
   /** The solver of `press`, made at the first one: the trunk bends to a side too, and the shoulders go up, so that both arms get as far down. */
   let low: ReachSolver | null = null

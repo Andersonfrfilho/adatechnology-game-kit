@@ -18,11 +18,6 @@ const CASES = [['elder_m', 'first'], ['average_f', 'third']] as const
 /** The height of the hips as it is shoved, of the standing body's. */
 const SHARES = [0.6, 0.8, 0.97] as const
 
-/**
- * DEBT, only ever smaller: how far a hand goes into the body in the frame it goes down again, metres, by body and height of the hips; every other one keeps to `IN`. It is the body that goes into the hand: it moves
- * its pelvis 71 mm and its chest 83 mm in that one frame (`fellAgainOf`, shared with the punches and the kicks), from 3 mm a frame before.
- */
-const DEBT: Readonly<Record<string, number>> = { 'elder_m 0.6': 0.065, 'average_f 0.8': 0.036, 'elder_m 0.97': 0.031 }
 const EVERY = CASES.flatMap(([id, camera]) => SHARES.map((share) => [id, camera, share] as const))
 const TITLE = '%s shoved (%s person) with its hips at %f of standing: the hands stay out of it'
 
@@ -61,7 +56,7 @@ const shoved = async (id: (typeof CASES)[number][0], camera: (typeof CASES)[numb
   const row = `${id} ${camera} ${(share * 100).toFixed(0)}%: ${contact < 0 ? 'MISSED' : `landed ${contact}`} (${phase()}), most ${(most.depth * 1000).toFixed(0)} mm in ${most.part} at ${most.frame}: ${deep.join(' ')}`
   console.log(`shove rising: ${row}`)
   expect(contact, row).toBeGreaterThan(0)
-  expect(most.depth, row).toBeLessThan(DEBT[`${id} ${share}`] ?? IN)
+  expect(most.depth, row).toBeLessThan(IN)
 }
 
 it.each(EVERY)(TITLE, shoved, 600000)

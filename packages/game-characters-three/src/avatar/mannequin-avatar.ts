@@ -290,6 +290,8 @@ export type AimedStrike = { readonly id: string; readonly hand: 'L' | 'R'; reado
 const PUSHED_SPEED = 5
 /** CHOSEN: the palms that landed give way to the clearance again within this long (seconds): the body they pushed moves on its own from there. */
 const SHOVE_LEAVES = 0.05
+/** CHOSEN: of a shove down on a body on the floor, how much of the weight has the arms wholly on the palms' own way (as `press` lays them: `palm-push.ts`). */
+const PRESS_LAID = 0.4
 /** The share of the way to its contact a kick gathers its leg in, before it goes out to its target. */
 const KICK_GATHERS = 0.45
 /** The blow over, the legs give room to who comes down on them this fast at the most (metres a second): a step aside, not a snap. */
@@ -1372,7 +1374,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         // on their way out the arms still keep out of the body, and they do again as it leaves them
         // (over a body on the floor they are drawn on its skin for the frame of the contact itself)
         const past = timeline.time - (times.contact - times.start) - (aim.point.stoops ? dt : 0)
-        shoveWeight = past > 0 ? weight * Math.max(0, 1 - past / SHOVE_LEAVES) : weight ** 2
+        // (down to one, the way the palms take to it keeps them out of it as soon as they are laid on it: the first person's guard drew the hand 7 cm in its hips)
+        shoveWeight = past > 0 ? weight * Math.max(0, 1 - past / SHOVE_LEAVES) : shovesLying() ? smoothstep(Math.min(1, weight / PRESS_LAID)) : weight ** 2
       }
       return
     }
