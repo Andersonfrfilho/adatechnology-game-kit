@@ -116,6 +116,8 @@ export const HAND_SOUNDS: Readonly<Record<string, readonly SoundStep[]>> = {
   seized: [sceneNoise(0, 'bandpass', 900, 1, 0.07, 0.4), thud(0.02, 0.35, 380), metal(0.04, 1300, 0.12)],
   let_go: [sceneNoise(0, 'bandpass', 700, 1, 0.09, 0.3)],
   shield_bash: [thud(0, 0.9, 150), thud(0.012, 0.5, 520), sceneNoise(0, 'bandpass', 800, 0.9, 0.09, 0.35)],
+  // two panels of pressed fibre meeting flat: duller than metal, longer than flesh
+  shield_clash: [thud(0, 0.95, 190), thud(0.008, 0.6, 760), sceneNoise(0, 'bandpass', 2100, 1.4, 0.05, 0.4), thud(0.07, 0.25, 240)],
   // the arm with a kilo of steel in it going by, and the bottom of the grip on a body: bone under it more than flesh
   pistol_swing: [sceneNoise(0, 'bandpass', 620, 1.1, 0.16, 0.22)],
   pistol_whip: [thud(0, 0.85, 210), metal(0.004, 1500, 0.16), sceneNoise(0, 'bandpass', 1700, 1.1, 0.045, 0.4)],

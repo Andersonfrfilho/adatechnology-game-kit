@@ -76,6 +76,12 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   (elbows on the flanks, forearms over the stomach, solved by reach) and `skeleton.lowBlockPointOf` (where a body blow stops on the forearm); `skeleton.createBodyBlowLayer(skeleton)`
   lays the reaction (`BODY_BLOW_REACTION`, degrees: to the stomach the trunk folds and the hips go back over still feet, to the ribs it bends over the side hit).
 - The legs of a body that goes down over another one lying at its feet (`skeleton/legs-clear.ts`): `createLegsClear(skeleton, config?)` moves the feet over the floor, turns them on the ball, lifts them and shifts the body until the legs are out of a `BodySkin`. `solve(pose, stand, other, frame, stance, passes, ...)` goes on from the stance of the frame before (about 0.9 ms with 4 passes) and answers how deep the legs are left; `lay(pose, stand, stance)` draws it; `depth(...)` only measures.
+- A hit on a shoulder or an arm (`skeleton/arm-hit.ts`): `skeleton.createArmHitLayer(skeleton)` throws that shoulder back and down with the trunk turning to its side (at its most 83 ms after
+  the hit) and hangs the hurt arm; `skeleton.armHurtPlaceOf(skeleton, side)` is where the other hand holds it. The avatar takes it as the places `armL` and `armR` of `hitBy`; the numbers are `ARM_HIT`.
+- An about-face with a weapon at the aim (`skeleton/about-face.ts`), of any weapon: `createAboutFace(rules?)` is the rule (`press(now, allowed, side)` twice within `doubleTap` starts it, `step(dt)` answers how
+  much to turn the view by, half a turn in all; `gather(seconds)` gives the feet that long before the first step, `press`'s last argument moves when the eyes turn (`VIEW_BEHIND_SHIELD`); `guarding` says while when the weapon is in its guard) and `createAboutFaceBody(skeleton, rules?)` the pose: the head ahead of the trunk, the trunk ahead of
+  the hips, the feet round in three steps with the standing one still on its ball, the pelvis sinking as each one lands, standing, crouched or up from a knee (`face.gather(body.begin(drawn, side, crouched, velocity))` from the pose as it is drawn, then `lay(pose, face)` every frame, posed with `stand` false: it says its own height; the body's root turned by `face.trunk`; no
+  allocation). The numbers are one object, `ABOUT_FACE` (double press, seconds, when each part turns, the guard, the steps). It takes the feet, the pelvis and the speed as it finds them, in the middle of a stride forwards or backwards too: the farther they are, the longer they take to gather.
 - A body that stoops to land a blow low (`skeleton/strike-stoop.ts`): `createStrikeStoop(skeleton)`, one per body, a layer over the pose of any blow. Given the point that strikes (a knuckle, a
   heel: a `ReachPoint` of the reference pose), the blow's pose at its contact and the target, the pelvis goes down and back, the knees bend over feet that stay on their place, the trunk
   leans and turns with the shoulder that strikes and the head looks at the target; down by the contact, up in the recovery, without a jump when it is interrupted or followed by another blow. A target
@@ -121,7 +127,9 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   the leg cannot do), `kickTargetOf(kind, low)` with `kickLooksLow(eye, pitch, distance, hip)` picks the trunk, the ribs (the roundhouse), the thigh (the look meets the opponent under its
   hips) or the loaded foot (the sweep, `sweptFootOf`), and `kickTargetPointOf` puts it on the opponent's body; `kickDefencesOf`/`kickDefenceOf(kind, target, roll)` meet it on the forearm,
   the raised shin (`kickCheckPoseOf`), a step back or aside (`stepAsideOf`), the lifted foot, or take it (`KICK_TAKEN`); `createKickReactionLayer` lays a kick taken (folded over the trunk,
-  bent over the ribs, the leg giving, the swept leg carried out: `KICK_LEG_REACTION`, `KICK_PUSH`); `sweepOutcomeOf(weightOnFoot, luck)` trips a body or takes it down, and
+  bent over the ribs, the leg giving, the swept leg carried out: `KICK_LEG_REACTION`, `KICK_PUSH`); a body that stays on its feet has two of its own: `createLegBlowLayer`
+  (`LEG_BLOW`, `legBlowShareOf`: the thigh gives with both feet down and limps, the shin is swept back; a fist less than a foot, a fighter less than who never fought) and
+  `createTrunkKickLayer` (`trunkKickOf`: the chest, the ribs and a roundhouse throw the shoulders the way of the blow, the belly folds with the hands on it; `trunkKickStepOf`: the step it takes); `sweepOutcomeOf(weightOnFoot, luck)` trips a body or takes it down, and
   the generic fall takes it down. Tests: `tests/kicks.test.ts`.
 - Kicks at a body on the floor (`skeleton/ground-kick.ts`, owner 2026-12-21: "chutar quem está no chão"): two more kick clips made the same way, `kick_stomp_*` (the knee raised over the
   body, the heel driven down) and `kick_low_*` (the leg swung from behind, the instep at about 0.25 m; `GROUND_KICK_KINDS`, numbers CHOSEN inside the kicks' measured timing);
@@ -230,6 +238,8 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
 ### Solved once, remembered
 
 `skeleton.sharedSequence(skeleton, animation)` is `compileSequence` once for all the bodies of the same measures (the answer is shared: nobody writes in it). `writeClipLegs()` gives the legs solved so far as text, `readClipLegs(text)` takes them in a page whose bodies are the same; `writeGrips()` and `readGrips(text)` do so for how the hands close on a tool. What is asked and was not brought is solved as ever.
+
+**The run leaves the floor.** A `DemoSequence` with `push` (m/s², `RUN_PUSH`: the peak ground reaction of a runner, less the body's weight) is posed `'airborne'`: at the change of foot the soles are off the floor by the least height (1 to 2 cm) that keeps the legs from throwing the body up any harder (`gait-spring.ts`). Stood on its lowest sole in every frame, the run jolted the whole body, and whatever the hands held, by 9 g at each step.
 
 ## Bumps (`bump.ts`)
 

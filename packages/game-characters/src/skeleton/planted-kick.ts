@@ -468,18 +468,21 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   /** Moves the slots `from..to` of `slots` (the kicking leg's without its ankle, which turned the toes into the body for a few millimetres) so that the point `read` writes into `place` goes to (`x`, `y`, `z`). */
   const bring = (pose: Float64Array, stand: boolean | 'airborne', from: number, to: number, read: () => void, x: number, y: number, z: number, passes: number, plant: boolean): void => {
     const m = to - from
-    const pass = (): void => {
+    /** Poses the body and leaves in `E` what the point has yet to go; how far that is, squared. */
+    const pass = (): number => {
       if (plant) rootShift(pose, stand, foot[3]!, foot[5]!)
       else poseSkeleton(skeleton, pose, posed, stand)
       read()
+      E[0] = x - place[0]!
+      E[1] = y - place[1]!
+      E[2] = z - place[2]!
+      return E[0]! ** 2 + E[1]! ** 2 + E[2]! ** 2
     }
+    let off = pass()
     for (let turn = 0; turn < passes; turn++) {
-      pass()
+      if (off < (plant ? STANDS : 1e-4) ** 2) return
       const px = place[0]!, py = place[1]!, pz = place[2]!
-      E[0] = x - px
-      E[1] = y - py
-      E[2] = z - pz
-      if (E[0]! ** 2 + E[1]! ** 2 + E[2]! ** 2 < (plant ? STANDS : 1e-4) ** 2) return
+      const ex = E[0]!, ey = E[1]!, ez = E[2]!
       for (let k = 0; k < m; k++) {
         const slot = slots[from + k]!
         const kept = pose[slot]!
@@ -491,14 +494,34 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
         J[9 + k] = (place[1]! - py) / by
         J[18 + k] = (place[2]! - pz) / by
       }
-      for (let a = 0; a < m; a++) {
-        G[a] = J[a]! * E[0]! + J[9 + a]! * E[1]! + J[18 + a]! * E[2]!
-        for (let b = 0; b < m; b++) H[a * m + b] = J[a]! * J[b]! + J[9 + a]! * J[9 + b]! + J[18 + a]! * J[18 + b]! + (a === b ? 1e-7 : 0)
+      for (let k = 0; k < m; k++) saved[k] = pose[slots[from + k]!]!
+      const before = off
+      let damping = 1e-7
+      for (let tries = 0; tries < BRING_TRIES; tries++) {
+        for (let a = 0; a < m; a++) {
+          G[a] = J[a]! * ex + J[9 + a]! * ey + J[18 + a]! * ez
+          for (let b = 0; b < m; b++) H[a * m + b] = J[a]! * J[b]! + J[9 + a]! * J[9 + b]! + J[18 + a]! * J[18 + b]! + (a === b ? damping : 0)
+        }
+        solveInto(H, G, m)
+        for (let k = 0; k < m; k++) pose[slots[from + k]!] = saved[k]! + Math.max(-MOST_TURN, Math.min(MOST_TURN, G[k]!))
+        off = pass()
+        if (off < before) break
+        // a joint at the end of its range takes less of the step than it was given, and the others go past the point (27 cm, for 10 asked): the step is found again without it, or a shorter one
+        let ended = false
+        for (let k = 0; k < m; k++) {
+          if (J[k] === 0 && J[9 + k] === 0 && J[18 + k] === 0) continue
+          if (Math.abs(posed.angles[slots[from + k]!]! - pose[slots[from + k]!]!) < 1e-9) continue
+          J[k] = J[9 + k] = J[18 + k] = 0
+          ended = true
+        }
+        if (!ended) damping *= 10
       }
-      solveInto(H, G, m)
-      for (let k = 0; k < m; k++) pose[slots[from + k]!] = pose[slots[from + k]!]! + Math.max(-MOST_TURN, Math.min(MOST_TURN, G[k]!))
+      if (off >= before) {
+        for (let k = 0; k < m; k++) pose[slots[from + k]!] = saved[k]!
+        pass()
+        break
+      }
     }
-    pass()
     for (let k = from; k < to; k++) pose[slots[k]!] = posed.angles[slots[k]!]!
   }
   /** Brings the leg of `pose` out of the other body on its way there and back: the knee goes by it, the foot stays about where it was, the more the nearer it is to land (`landing`, 0 to 1). */
@@ -762,6 +785,8 @@ const FOOT_OFF_BY = 20
 /** The standing ankle this near its place is left there (metres): a millimetre of it brought back leans the whole body. */
 const STANDS = 0.003
 const CLOSE_PASSES = 4
+/** The times a step of `bring` that ends farther off is found again. */
+const BRING_TRIES = 8
 /** The front of the foot that kicks: shares of the way from its ankle to its ball. */
 const TOES_AT = [0.5, 0.75, 1] as const
 /** The point is closed on only with the clip's own foot this near its contact (metres): farther, what is left is the clip's way, not an error. */

@@ -150,6 +150,68 @@ describe('a ballistic shield and a handgun', () => {
     expect(least, 'something in the shield on the way').toBeGreaterThan(0)
   })
 
+  it('goes no farther than who is before it, and the blow lands as it gets there', () => {
+    // owner, 2026-12-25: "quando eu bati com o escudo no avancar da batida a mulher atravessou o escudo"
+    const at = holding('beretta_92fs', 'R', 'average_m')
+    const rest = at.held.placed.offset.z, room = 0.05
+    const landed: number[] = []
+    let most = 0, least = 0, still = 0, longest = 0, last = rest
+    at.held.onBlow = () => landed.push(room - (at.held.placed.offset.z - rest))
+    at.held.act('bash')
+    for (let i = 0; i < 60; i++) {
+      at.held.against(room - (at.held.placed.offset.z - rest))
+      at.step()
+      const z = at.held.placed.offset.z
+      most = Math.max(most, z - rest)
+      if (!landed.length) least = Math.min(least, z - rest)
+      still = at.held.action && Math.abs(z - last) < 0.0005 ? still + 1 : 0
+      longest = Math.max(longest, still)
+      last = z
+    }
+    expect(least, 'drawn back before it goes').toBeLessThan(-0.02)
+    expect(longest, 'frames it stands still in the middle of the blow').toBeLessThan(5)
+    expect(most).toBeLessThan(room + 0.015)
+    expect(landed).toHaveLength(1)
+    expect(landed[0]).toBeLessThan(0.03)
+    expect(at.held.placed.offset.z).toBeCloseTo(rest, 2)
+  })
+
+  it('who stands in it already pushes it back with no jump, there and home', () => {
+    const at = holding('beretta_92fs', 'R', 'average_m')
+    const rest = at.held.placed.offset.z
+    let last = rest, jump = 0
+    at.held.act('bash')
+    for (let i = 0; i < 60; i++) {
+      at.held.against(-0.04 - (at.held.placed.offset.z - rest))
+      at.step()
+      jump = Math.max(jump, Math.abs(at.held.placed.offset.z - last))
+      last = at.held.placed.offset.z
+    }
+    expect(jump).toBeLessThan(0.018)
+    expect(at.held.action).toBeNull()
+    expect(last).toBeCloseTo(rest, 2)
+  })
+
+  it('comes up from the floor to its guard in the hand, with no jump, and is no use before that', () => {
+    const at = holding('beretta_92fs', 'R', 'average_m')
+    const rest = at.held.placed.offset.clone(), last = new THREE.Vector3(0, 0.05, 0.7)
+    at.held.lift({ position: last, quaternion: new THREE.Quaternion(-0.5, 0.5, -0.5, 0.5) })
+    expect(at.held.act('bash')).toBe(false)
+    expect(at.held.hung).toBe(false)
+    let jump = 0, frames = 0
+    for (; frames < 120 && at.held.action === 'lift'; frames++) {
+      at.step()
+      jump = Math.max(jump, last.distanceTo(at.held.placed.offset))
+      last.copy(at.held.placed.offset)
+    }
+    expect(frames).toBeGreaterThan(40)
+    expect(frames).toBeLessThan(90)
+    expect(jump).toBeLessThan(0.06)
+    for (let i = 0; i < 20; i++) at.step()
+    expect(at.held.placed.offset.distanceTo(rest)).toBeLessThan(0.02)
+    check(at, 'in the guard')
+  })
+
   it('strikes ahead once and comes back', () => {
     const at = holding('beretta_92fs', 'R', 'average_m')
     const rest = at.held.placed.offset.z
