@@ -652,6 +652,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
         if (cameraMode === 'first') {
           const at = posed.position
           eye.position.set((at[eyeR]! + at[eyeL]!) / 2, (at[eyeR + 1]! + at[eyeL + 1]!) / 2, (at[eyeR + 2]! + at[eyeL + 2]!) / 2)
+          avatar.steadiedEye(eye.position)
           if (off.length() < CAMERA_OFF) eye.position.add(off)
           eye.quaternion.setFromAxisAngle(xAxis, pitch).premultiply(ahead)
           eye.updateMatrixWorld(true)
@@ -1049,7 +1050,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     update(dt, reloading) {
       aboutFace?.step(dt)
       // read between frames, with the body and the camera both where the last one left them: inside the body's update its feet are not on the floor yet
-      off.copy(camera.position).sub(avatar.eye(eyesAt)).applyQuaternion(bodyInverse.copy(avatar.root.quaternion).invert())
+      off.copy(camera.position).sub(avatar.viewEye(eyesAt)).applyQuaternion(bodyInverse.copy(avatar.root.quaternion).invert())
       const { yaw, pitch, cameraMode, position, speed } = options.player()
       const near = isOut(main) ? main.gun : isOut(second) ? second.gun : null
       const at = cameraMode === 'third' && near ? options.target?.() : null
