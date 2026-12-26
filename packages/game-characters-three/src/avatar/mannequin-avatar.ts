@@ -290,8 +290,8 @@ export type AimedStrike = { readonly id: string; readonly hand: 'L' | 'R'; reado
 const PUSHED_SPEED = 5
 /** CHOSEN: the palms that landed give way to the clearance again within this long (seconds): the body they pushed moves on its own from there. */
 const SHOVE_LEAVES = 0.05
-/** CHOSEN: of a shove down on a body on the floor, how much of the weight has the arms wholly on the palms' own way (as `press` lays them: `palm-push.ts`). */
-const PRESS_LAID = 0.4
+/** CHOSEN: of a shove down on a body on the floor, over which share of the weight the arms leave the first person's wide guard for the palms' own way: once laid on it (`palm-push.ts`) and the body is down, so they do not cross its own knee, and before they come to who lies there. */
+const PRESS_FROM_GUARD = [0.15, 0.5] as const
 /** The share of the way to its contact a kick gathers its leg in, before it goes out to its target. */
 const KICK_GATHERS = 0.45
 /** The blow over, the legs give room to who comes down on them this fast at the most (metres a second): a step aside, not a snap. */
@@ -1374,8 +1374,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         // on their way out the arms still keep out of the body, and they do again as it leaves them
         // (over a body on the floor they are drawn on its skin for the frame of the contact itself)
         const past = timeline.time - (times.contact - times.start) - (aim.point.stoops ? dt : 0)
-        // (down to one, the way the palms take to it keeps them out of it as soon as they are laid on it: the first person's guard drew the hand 7 cm in its hips)
-        shoveWeight = past > 0 ? weight * Math.max(0, 1 - past / SHOVE_LEAVES) : shovesLying() ? smoothstep(Math.min(1, weight / PRESS_LAID)) : weight ** 2
+        shoveWeight = past > 0 ? weight * Math.max(0, 1 - past / SHOVE_LEAVES) : weight ** 2
       }
       return
     }
@@ -1738,7 +1737,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       aimArm(stand, dt)
       if (view.mode === 'first' && view.camera && !isOnBody) {
         if (fight.guarding && fight.state === 'guard') viewGuard.hold(pose, stand)
-        viewGuard.lay(pose, view.camera, root.rotation.y, fight.weight, viewBlowOf(), dt)
+        // (down to one on the floor the palms' own way keeps out of it: drawn wide of the view the hand went 7 cm in its hips)
+        const [from, to] = PRESS_FROM_GUARD
+        const left = shovesLying() && aimed ? 1 - smoothstep(Math.min(1, Math.max(0, (aimed.weight - from) / (to - from)))) : 1
+        viewGuard.lay(pose, view.camera, root.rotation.y, fight.weight * left, viewBlowOf(), dt)
       } else viewGuard.reset()
       const fights = around && (fight.weight > 0 || clearance.holding) && !isOnBody ? around : null
       if (fights) {
@@ -1748,9 +1750,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         standing.z = root.position.z
         standing.yaw = root.rotation.y
         // the fight over, an arm still held back is let go little by little
-        // (down on a body on the floor the palms' own way keeps out of it until they are there: held off it here too, a hand went through its hips)
+        // (down on a body on the floor the palms' own way keeps out of it until they have left it: held off it here too, a hand went through its hips)
         const timeline = fight.timeline
-        const pressing = shovesLying() && timeline !== null && timeline.time <= timeline.times.contact - timeline.times.start
+        const pressing = shovesLying() && timeline !== null && timeline.time <= timeline.times.contact - timeline.times.start + SHOVE_LEAVES
         clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 && !pressing ? fights.count() : 0, leadingHand(), dt)
         // the shove's palms belong on the skin: the clearance gives way to them
         if (shoveWeight > 0) for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (shovePose[k]! - pose[k]!) * shoveWeight

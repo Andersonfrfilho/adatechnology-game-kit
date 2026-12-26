@@ -101,7 +101,8 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
           const { x, z, yaw } = body.place
           const stood = { x, y: 0, z, yaw }
           skin.read({ skeleton: body.skeleton, posed: next(dt), frame: stood })
-          const landing = toContact >= 0 && point(at)
+          // (in the frame of the contact too: the first one past it is where the palms are read)
+          const landing = toContact > -dt && point(at)
           if (landing) then.read({ skeleton: body.skeleton, posed: posedThen(), frame: stood })
           // (not before the arms leave the clip: the body is still far over it)
           const short = weight > PRESS_FROM ? palms.press(pose, landing ? at : null, then, skin, stands, weight) : Infinity
