@@ -82,8 +82,8 @@ const FLAP = { thick: 0.003, opens: 1.25, from: 0.012, by: 0.05, pieces: 10, gap
 const TURNS = { most: 1.4, passes: 6 } as const
 /** The share of the way up from the bar on which the hand follows the shield's own path; past it, it goes over to the gun. */
 const BEHIND_UNTIL = 0.45
-/** A blow stopped by who is before it: how long the way home takes from there, seconds, and how far it is thrown back past its guard, as a share of its reach. */
-const STOPPED = { home: 0.32, bounce: 0.12 } as const
+/** A blow stopped by who is before it: how long the way home takes from there, seconds, how far it is thrown back past its guard, and the most it gives way a second, as shares of its reach. */
+const STOPPED = { home: 0.32, bounce: 0.12, gives: 5 } as const
 /** The share of the way to the blow on which it is drawn back. */
 const DRAWS = 0.45
 /** Halfway of `hung`: the shield as low as the hand has it, the sling short. */
@@ -374,8 +374,9 @@ export const createShieldInHand = ({ THREE, side, id = 'ballistic_shield' }: { r
         if (met) {
           // thrown back off what it met, and on its way home from there
           const gone = Math.min(1, (time - met.at) / STOPPED.home)
-          out01 = Math.min(met.out * (1 - gone) ** 2 - STOPPED.bounce * Math.sin(Math.PI * gone), gapNow === null ? 1 : Math.max(-attack.back, out01 + gapNow / attack.reach))
-          if (gone >= 1) {
+          const home = Math.min(met.out * (1 - gone) ** 2 - STOPPED.bounce * Math.sin(Math.PI * gone), gapNow === null ? 1 : Math.max(-attack.back, out01 + gapNow / attack.reach))
+          out01 += Math.max(-STOPPED.gives * dt, Math.min(STOPPED.gives * dt, (gone < 1 ? home : 0) - out01))
+          if (gone >= 1 && Math.abs(out01) < STOPPED.gives * dt) {
             action = null
             out01 = 0
           }
@@ -384,7 +385,8 @@ export const createShieldInHand = ({ THREE, side, id = 'ballistic_shield' }: { r
         const wanted = thrust(), room = gapNow === null ? 1 : Math.max(-attack.back, out01 + gapNow / attack.reach)
         const isRising = time < attack.seconds * attack.lands
         const isMet = isRising && time > attack.seconds * attack.lands * DRAWS && room < wanted
-        out01 = Math.min(wanted, room)
+        // one that stands in it already pushes it back, never in one frame
+        out01 = Math.max(Math.min(wanted, room), out01 - STOPPED.gives * dt)
         if (!struck && (!isRising || isMet)) {
           struck = true
           if (isMet) met = { at: time, out: out01 }

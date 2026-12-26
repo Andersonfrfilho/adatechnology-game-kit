@@ -176,6 +176,22 @@ describe('a ballistic shield and a handgun', () => {
     expect(at.held.placed.offset.z).toBeCloseTo(rest, 2)
   })
 
+  it('who stands in it already pushes it back with no jump, there and home', () => {
+    const at = holding('beretta_92fs', 'R', 'average_m')
+    const rest = at.held.placed.offset.z
+    let last = rest, jump = 0
+    at.held.act('bash')
+    for (let i = 0; i < 60; i++) {
+      at.held.against(-0.04 - (at.held.placed.offset.z - rest))
+      at.step()
+      jump = Math.max(jump, Math.abs(at.held.placed.offset.z - last))
+      last = at.held.placed.offset.z
+    }
+    expect(jump).toBeLessThan(0.018)
+    expect(at.held.action).toBeNull()
+    expect(last).toBeCloseTo(rest, 2)
+  })
+
   it('comes up from the floor to its guard in the hand, with no jump, and is no use before that', () => {
     const at = holding('beretta_92fs', 'R', 'average_m')
     const rest = at.held.placed.offset.clone(), last = new THREE.Vector3(0, 0.05, 0.7)
