@@ -478,10 +478,16 @@ const ROOM_FROM_FALLEN = 0.8
 const FALL_ROOM = 0.42
 /** And the body that still comes down on its legs is turned aside by them this fast at the most (metres per second). */
 const FALL_ASIDE = 5
+/** The blow over, it begins to be turned aside this much before it touches them (metres): a trunk over a leg is off it only by its whole breadth. */
+const FALL_SPARE = 0.04
+/** And goes on being turned for this long once it lies, seconds: the legs that felled it are still going back to their stance. */
+const FALL_SETTLES = 0.4
+/** Who felled a body is off it for good once it has been clear of it this long, seconds. */
+const CLEAR_FOR = 0.7
 /** The leg a kick at a body lying is thrown standing on is in the body deeper than this (metres): the player goes round it (`kickStandOf`). */
 const STOOD_IN = 0.01
-/** That leg has this much between it and the body, metres: the knee gives as the kick lands. With no such place, one out of the body. */
-const STOOD_SPARE = [0.03, 0] as const
+/** That leg has this much between it and the body, metres: the knee gives as the kick lands, most under a stomp. With no such place, one out of the body. */
+const STOOD_SPARE = { low: [0.03, 0], stomp: [0.06, 0.03, 0] } as const
 /** With no place at the distance the player is from the hips, they are looked for this much farther out each time, metres. */
 const STAND_WIDER = 0.1
 /** Moved in a frame by more than this over the room it gives (metres), the player goes on its own. */
@@ -576,6 +582,13 @@ const GROUND_ROOM = 0.1
 const ROOM_ENOUGH = 0.8
 /** And steps in this far for it at the most (metres). */
 const GROUND_STEP = 0.3
+/**
+ * The least a kick at a region is thrown from, place to place (a share of the player's stature): a step back takes the body there. MEASURED: from 0.86 m a roundhouse at the chest ended on the thigh or the hips, from 1 m on
+ * the chest.
+ */
+const KICK_FROM_LEAST: Partial<Readonly<Record<pure.KickKind, (region: pure.AimRegion) => number>>> = {
+  round: (region) => (region === 'chest' ? 0.57 : 0),
+}
 /** The lead leg sweeps standing on the rear foot, behind: it gets to a body this near (a share of the player's stature, place to place; MEASURED: 1.6 cm short of the skin at 0.34, 4 at 0.46). Farther the rear leg sweeps. */
 const LEAD_SWEEP_REACH = 0.38
 /** Within its reach the lead leg sweeps from about this far, place to place (a share of the player's stature): a step takes the body there, in or back. */
@@ -1759,7 +1772,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     const free = (spot: readonly [number, number], before: readonly [number, number]): boolean => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, round.from) && roomLets(before, spot)
     const wayTo = (spot: readonly [number, number]): number => Math.hypot(spot[0] - x, spot[1] - z)
-    for (const spare of STOOD_SPARE) {
+    for (const spare of STOOD_SPARE[thrown.kind]) {
       if (!inBody(straight, end, spare)) return null
       let stand: readonly [number, number] | null = null
       for (let wider = 0; wider < strideMax(); wider += STAND_WIDER) {
@@ -1837,7 +1850,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const { kind, side } = thrown
     const { stature } = avatar.skeleton.measures
     if (kind === 'sweep' && side === playerLead && distanceOf(other) <= LEAD_SWEEP_REACH * stature) return { least: LEAD_SWEEP_FROM * stature, most: LEAD_SWEEP_FROM * stature }
-    return { least: pure.kickRoomOf(avatar.skeleton, kind, contactPose) + chestDepthOf(other), most: Math.max(KICK_REACH_LEAST, kickReachOf(avatar.fight, id)) + KICK_LEAN }
+    const least = pure.kickRoomOf(avatar.skeleton, kind, contactPose) + chestDepthOf(other)
+    const most = Math.max(KICK_REACH_LEAST, kickReachOf(avatar.fight, id)) + KICK_LEAN
+    // nearer than this the weight is a hand's breadth past the standing foot
+    const region = [pressedKick, playerKick].find((entry) => entry?.id === id)?.lock?.region
+    const from = Math.max(least, region ? (KICK_FROM_LEAST[kind]?.(region) ?? 0) * stature : 0)
+    return { least: from, most: Math.max(from, most) }
   }
   /** How far short of the chest of `other`, on its feet, the foot of kick `id` lands from where the player is now, metres: the kick goes as its clip. No end to it with the body out of its front. */
   const kickShortOf = (id: string, other: Other): number => {
@@ -2061,6 +2079,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     // the blow over, the one it felled may still be coming down, on the legs that felled it: they give it room until it lies clear of them, or the player walks
     let giving = true
+    let clearFor = 0
     let stood: { readonly x: number; readonly z: number } | null = null
     let aside: WayAside | null = null
     const clear: StrikeAim['clear'] = (pose, stand, stands, over) => {
@@ -2081,7 +2100,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       fallenOn = { aside }
       // the legs that step off it go over it, not through it (still coming down, it is the body that goes aside of them: `fallAside`)
       if (phase === 'lie') felled = lock.fallen
-      if (phase === 'lie' && pose[0] === before[0] && pose[2] === before[1] && roomGivenLeft() < 1e-3) giving = false
+      // (the legs still go back to their stance for a while: clear of it now they may come down on it yet)
+      const still = phase === 'lie' && pose[0] === before[0] && pose[2] === before[1] && roomGivenLeft() < 1e-3
+      clearFor = still ? clearFor + over : 0
+      if (clearFor > CLEAR_FOR) giving = false
       return cleared
     }
     return Object.assign(() => false, { lay, clear, wait: lock.wait, ...((ground || lock.kind === 'side') && { free: lock.free }) })
@@ -2375,8 +2397,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (kicked) pure.ground.shiftBody(volume, other.posed, x - position[pelvis]!, z - position[pelvis + 2]!)
     }
     npc.hop.settle(other.posed, other.shown)
-    // lying it is left where it lies: the player gets off it
-    if (down.phase === 'fall') fallAside(other, dt)
+    // lying it is left where it lies, but for the first moments of the legs under it: the player gets off it
+    if (down.phase === 'fall' || (down.phase === 'lie' && down.t < FALL_SETTLES)) fallAside(other, dt)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
     other.mannequin.apply(other.posed, inhaleAt(clock + other.breath), 0, 0, dt)
@@ -2510,7 +2532,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (felling?.body !== other) return
     const lock = felling
     felling = null
-    if (!lock.fallenOff(FALLEN_OFF)) return
+    if (!lock.fallenOff(FALLEN_OFF, other.npc?.down?.phase === 'fall' && !avatar?.fight.timeline ? FALL_SPARE : 0)) return
     const [x, z] = [FALLEN_OFF[0]!, FALLEN_OFF[1]!]
     const share = Math.min(1, (FALL_ASIDE * dt) / Math.hypot(x, z))
     other.place = { ...other.place, x: other.place.x + x * share, z: other.place.z + z * share }
@@ -2543,7 +2565,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const blowComesAt = (other: Other, dt: number): boolean => {
     const fight = avatar?.fight
     const timeline = fight?.timeline
-    if (!fight || !timeline || playerFloored() || timeline.time - dt >= timeline.times.contact - timeline.times.start) return false
+    if (!fight || !timeline || playerFloored()) return false
+    // the one kept behind it goes at whoever it was pressed at, whoever the one in flight goes at
+    const { waiting } = fight
+    if (waiting !== null && ((pressedGroundKick?.id === waiting && pressedGroundKick.other === other) || (pressedStrike?.id === waiting && !!pressedStrike.lock?.lying && pressedStrike.lock.body === other))) return true
+    if (timeline.time - dt >= timeline.times.contact - timeline.times.start) return false
     if (groundLock?.started === fight.started) return groundLock.lock.body === other
     // (pressed, its aim begins in the avatar's next frame)
     const thrown = groundKick ?? pressedGroundKick

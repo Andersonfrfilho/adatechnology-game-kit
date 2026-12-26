@@ -14,8 +14,6 @@ import { openPunchBench } from './helpers/punch-bench'
 /** How deep the player may be in the other body in the frame of the contact and in the rest of the blow, and how far the standing foot goes over the floor (metres). */
 const AT_CONTACT = 0.02
 const ON_THE_WAY = 0.03
-/** DEBT, only ever smaller: the player's left elbow in the shoulder of the tall man coming down after the sweep, from 0.7 m in the third person, metres. */
-const ELBOW_DEBT = 0.039
 const STANDS = 0.02
 /** The frames the player takes to stand still. */
 const SETTLED = 60
@@ -139,7 +137,7 @@ describe('the sweep does not go through who it is thrown at', () => {
       console.log(row)
       expect.soft(play.fight.kicks.landed, row).toBeGreaterThan(landed)
       expect.soft(shot.contact.depth, row).toBeLessThanOrEqual(AT_CONTACT)
-      expect.soft(Math.max(shot.before.depth, shot.after.depth), row).toBeLessThanOrEqual(id === 'tall_m' && view === 'third' && away === 0.7 ? ELBOW_DEBT : ON_THE_WAY)
+      expect.soft(Math.max(shot.before.depth, shot.after.depth), row).toBeLessThanOrEqual(ON_THE_WAY)
       expect.soft(shot.over.depth, row).toBeLessThanOrEqual(ON_THE_WAY)
       expect.soft(shot.slid, row).toBeLessThanOrEqual(STANDS)
     }
@@ -163,9 +161,9 @@ describe('the sweep does not go through who it is thrown at', () => {
       const row = `${id} parede ${away} m ${shot.row}`
       console.log(row)
       expect.soft(shot.contact.depth, row).toBeLessThanOrEqual(AT_CONTACT)
-      expect.soft(shot.before.depth, row).toBeLessThanOrEqual(ON_THE_WAY)
-      // OPEN: at 0.5 m the body swept falls on the player, who has nowhere to go: 3.7 to 5.2 cm in the pelvis and the knee once it is down, printed above and not held to the limit
-      if (away > 0.5) expect.soft(shot.after.depth, row).toBeLessThanOrEqual(ON_THE_WAY)
+      expect.soft(Math.max(shot.before.depth, shot.after.depth), row).toBeLessThanOrEqual(ON_THE_WAY)
+      // the body swept comes down by the player, who has nowhere to go: its legs turn it aside
+      expect.soft(shot.over.depth, row).toBeLessThanOrEqual(ON_THE_WAY)
     }
   }, 600000)
 

@@ -84,6 +84,29 @@ it.each(BLOWS.flatMap(([blow, joint]) => BEFORE.map((before) => [blow, joint, be
   frames(200, () => avatar().fight.state === 'off')
 }, 600000)
 
+it('a kick kept behind a punch thrown at somebody else holds down who it goes to', async () => {
+  const { play, frames, avatar, phase } = await lay(12, 'thoracic')
+  const { health } = play.fightVitals(ID)!.state
+  // pressed with nobody at the end of it: a blow in flight that is not the one the body waits for
+  expect(avatar().fight.press('jab')).not.toBeNull()
+  frames(2)
+  const { contacts } = play.fight
+  expect(play.kick('front')).toBe(true)
+  expect(avatar().fight.waiting).toMatch(/^kick_/)
+  const seen = new Set<string | null>()
+  for (let i = 0; i < 180 && play.fight.contacts < contacts + 2; i++) {
+    seen.add(phase())
+    frames(1)
+  }
+  frames(1)
+  expect([...seen]).toEqual(['lie'])
+  expect(play.fightVitals(ID)!.state.health).toBeLessThan(health)
+  let waited = 0
+  frames(60, () => (waited++, phase() === 'rise'))
+  expect(waited).toBeLessThanOrEqual(3)
+  frames(200, () => avatar().fight.state === 'off')
+}, 600000)
+
 it('lets it get up at once when the blow is cut on its way', async () => {
   const { play, frames, phase } = await lay(3, 'head')
   expect(play.act('jab')).toBe(true)
