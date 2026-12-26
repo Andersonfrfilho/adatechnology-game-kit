@@ -47,19 +47,23 @@ O que ela faz, em ordem:
    são girados para a pronação neutra da pose de referência do kit (palmas para as coxas). Onde o braço encosta no tronco, a largura do tronco é a da caixa
    torácica mais as partes moles (`armFree`), não a da pele, que contaria o braço.
 3. `src/reduce.ts`: solda e reduz cada peça (meshoptimizer, MIT) até o orçamento de triângulos da camada (`LAYER_BUDGET` em `src/pack.ts`).
+   Antes, `src/fuse.ts` une num sólido só o músculo que o BodyParts3D desenha em cascas empilhadas (`STACKED` em `src/parts.ts`: o grande dorsal, três). Depois,
+   `src/unpleat.ts` desfaz as dobras que a redução deixa (duas faces do mesmo vértice deitadas uma sobre a outra).
 4. `src/align.ts`: a 3.0 é outra malha do mesmo corpo (a mandíbula dela fica 14 mm acima da da 4.0): os músculos dela entram na 4.0 por uma semelhança
    (método de Horn) ajustada nos centroides de superfície dos ossos que as duas versões têm, uma para a cabeça e uma para o tronco (erro de 0,1 e 5,1 mm;
    a ferramenta para se passar de 6 mm). Os órgãos da 3.0 (lobos dos pulmões, fígado, parede do coração, jejuno, íleo) entram por uma terceira, só nos ossos
    axiais (5,2 mm).
 5. `src/separate.ts`: os músculos em lâmina do BodyParts3D se deitam uns sobre os outros (grande dorsal sobre o redondo maior, trapézio sobre o grande
    dorsal); de duas faces rentes, viradas para o mesmo lado e sobrepostas, a de trás entra 2 mm (§13). O mesmo vale para os órgãos, entre eles.
+   Depois de cada empurrão a peça recupera a forma: a espessura fica a até 10 % da original e o volume perde no máximo 5 % (`MAX_LOSS`), então a lâmina fina anda
+   inteira em vez de virar do avesso. A ferramenta para se sobrar face rente ou se uma peça perder mais que isso (`assertWhole`).
    `src/overlap.ts` mede quanto os órgãos do próprio BodyParts3D entram uns nos outros e grava no asset (`organOverlapsMm`), que o teste do kit tolera.
 6. `src/pack.ts`: põe cada osso no referencial do seu grupo e cada músculo no do primeiro grupo da sua cadeia, com o vínculo para os outros grupos
    dela e, por vértice, os dois grupos com que ele se move e o peso do segundo: o osso mais próximo (a origem do adutor magno fica no ísquio, o
    tendão do flexor fica no dedo), ou, nos músculos só do tronco, o nível da coluna ao longo do músculo. Quantiza em 16 bits na caixa da peça e grava
    o asset (base64) com os números de cada grupo. Os órgãos seguem os músculos do tronco (o nível da coluna) e levam o volume que a ICRP 89 pesa de cada um
    (`organs`), para o kit escalar à massa de referência; são reduzidos depois dos ossos e dos músculos (o simplificador muda um pouco o resultado conforme as
-   chamadas anteriores, e essa ordem deixa os ossos e os músculos iguais).
+   chamadas anteriores, e essa ordem deixa os ossos e os músculos iguais). Só entram os de `DRAWN_ORGANS`: a aorta, o útero, a medula e os outros de `NOT_DRAWN` estão na lista, mas o nível ainda não os desenha.
 
 O registro em cada corpo (escala por segmento, sexo, idade e compleição) é feito no kit, em `src/mannequin/anatomy/register.ts`, com as juntas e as
 medidas do esqueleto puro.
