@@ -36,7 +36,7 @@ const weld = (positions: Float64Array, indices: Uint32Array): Reduced => {
   return { positions: Float64Array.from(kept), indices: Uint32Array.from(out) }
 }
 
-const compact = (positions: Float64Array, indices: Uint32Array): Reduced => {
+export const compact = (positions: Float64Array, indices: Uint32Array): Reduced => {
   const remap = new Map<number, number>()
   const kept: number[] = []
   const out = new Uint32Array(indices.length)

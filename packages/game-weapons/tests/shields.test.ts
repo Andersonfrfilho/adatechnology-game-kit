@@ -31,6 +31,7 @@ describe.each(Object.entries(SHIELDS))('shield %s', (id, shield) => {
     expect(shield.sling).toBe(true)
     expect(shield.poses.hung.up).toBeLessThan(shield.poses.guard.up)
     for (const attack of shield.attacks) {
+      expect(attack.back).toBeGreaterThan(0)
       expect(attack.lands).toBeGreaterThan(0)
       expect(attack.lands).toBeLessThan(1)
       expect(bashEnergy(shield, attack)).toBeGreaterThan(0.5 * shield.massKg * attack.speed ** 2)

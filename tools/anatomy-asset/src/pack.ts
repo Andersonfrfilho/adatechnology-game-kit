@@ -10,10 +10,14 @@ import { inFrame } from './landmarks.ts'
 import { centroid, dot, normalize, principalAxis, rotateAbout, sub, volumeOf } from './math.ts'
 import type { V3 } from './math.ts'
 import type { ObjMesh } from './obj.ts'
+import { STACKED } from './parts.ts'
 import type { GroupId, MusclePart, OrganId, OrganPart, Part } from './parts.ts'
+import { fuseShells } from './fuse.ts'
 import { organOverlaps } from './overlap.ts'
 import { reduce } from './reduce.ts'
-import { separateFlush } from './separate.ts'
+import { assertWhole, countFlush, isWhole, separateFlush } from './separate.ts'
+import type { Deep } from './separate.ts'
+import { foldsOf, unpleat } from './unpleat.ts'
 
 /**
  * Triangles drawn per level, both sides counted (a left piece is drawn twice): the skeleton's. The cost is drawn once per body on the bench (three to seven bodies), so the level
@@ -58,6 +62,8 @@ export const LAYER_BUDGET: Readonly<Record<Exclude<AnatomyLayer, 'organ'>, numbe
 /** No piece is reduced below this many triangles (or its own count, if smaller): a phalanx or a carpal keeps its shape. */
 const MIN_TRIANGLES = 48
 const QUANT = 65535
+/** Rounds of parting and unpleating at most (the build stops if faces are still flush after them). */
+const PART_ROUNDS = 6
 
 export const SOURCE: AnatomyAsset['source'] = {
   database: 'BodyParts3D',
@@ -284,6 +290,23 @@ const turnForearm = (positions: Float64Array, landmarks: Landmarks): void => {
 }
 const FOREARM = /^(ulna|radius|hand)$/
 
+/** The way into the body from a point of a muscle: toward the bone nearest to it (one point of the bones kept per `BONE_STEP`, metres: a direction, not a distance). */
+const BONE_STEP = 0.005
+const towardBone = (bones: readonly V3[]): Deep => {
+  const kept = [...new Map(bones.map((p) => [p.map((x) => Math.round(x / BONE_STEP)).join(), p])).values()]
+  return (point) => {
+    let best = kept[0]!
+    let least = Infinity
+    for (const p of kept) {
+      const d = (p[0] - point[0]) ** 2 + (p[1] - point[1]) ** 2 + (p[2] - point[2]) ** 2
+      if (d >= least) continue
+      least = d
+      best = p
+    }
+    return sub(best, point)
+  }
+}
+
 export type PackInput = {
   readonly parts: readonly Part[]
   readonly pieces: ReadonlyMap<string, ObjMesh>
@@ -312,9 +335,11 @@ export const packAsset = async ({ parts, pieces, landmarks, organVolumes, out, s
     for (let i = 0; i < positions.length; i += 3) cloud.push([positions[i]!, positions[i + 1]!, positions[i + 2]!])
     clouds.set(part.group, cloud)
   }
+  // a muscle modelled as shells stacked on each other is one solid before anything else (fuse.ts); its share of the budget stays the source's count, so every other piece keeps its own
+  const solids = new Map(parts.filter((part) => STACKED.has(part.id)).map((part) => [part.id, fuseShells({ positions: landmarks.moved.get(part.id) ?? pieces.get(part.id)!.positions, indices: pieces.get(part.id)!.indices })]))
   /** A piece's source points where it lies, moved off the midline and from the rims, the forearm's muscles turned to the kit's neutral forearm. */
   const sourceOf = (part: Part): Float64Array => {
-    const source = Float64Array.from(landmarks.moved.get(part.id) ?? pieces.get(part.id)!.positions)
+    const source = Float64Array.from(solids.get(part.id)?.positions ?? landmarks.moved.get(part.id) ?? pieces.get(part.id)!.positions)
     if (part.sided) keepOffMidline(source)
     if (part.id.startsWith('disc_')) recedeFromRim(source)
     if (isSkinned(part) && part.chain.some((g) => FOREARM.test(g))) turnForearm(source, landmarks)
@@ -326,16 +351,38 @@ export const packAsset = async ({ parts, pieces, landmarks, organVolumes, out, s
   }
   // the muscles are reduced where they lie, all of them before any is written: the faces of one lying flush on another's are parted first (separate.ts)
   const muscles = new Map<string, Awaited<ReturnType<typeof reduce>>>()
-  for (const part of parts) if (part.layer === 'muscle') muscles.set(part.id, await reduce(sourceOf(part), pieces.get(part.id)!.indices, trianglesOf(part)))
-  const parted = separateFlush(parts.filter((p) => p.layer === 'muscle').map((p) => muscles.get(p.id)!))
+  for (const part of parts) if (part.layer === 'muscle') muscles.set(part.id, unpleat(await reduce(sourceOf(part), solids.get(part.id)?.indices ?? pieces.get(part.id)!.indices, trianglesOf(part))))
+  const sided = new Set(parts.filter((p) => p.sided).map((p) => p.id))
+  /**
+   * Parts the flush faces of the pieces among them (separate.ts) and undoes the pleats the pushes leave (unpleat.ts), until neither finds any; returns how many pairs it parted. Stops the
+   * build at a piece that did not keep its volume, or at faces still flush.
+   */
+  const partFlush = (ids: readonly string[], deep?: Deep): number => {
+    const volumes = ids.map((id) => volumeOf(muscles.get(id)!.positions, muscles.get(id)!.indices))
+    let pairs = 0
+    let left = Infinity
+    for (let round = 0; round < PART_ROUNDS && (left > 0 || !ids.every((id, k) => isWhole(volumes[k]!, muscles.get(id)!))); round++) {
+      const own = ids.map((id) => muscles.get(id)!)
+      pairs += separateFlush(own, volumes, round === 0 ? deep : undefined)
+      ids.forEach((id, k) => {
+        if (sided.has(id)) keepOffMidline(own[k]!.positions)
+        muscles.set(id, unpleat(own[k]!))
+      })
+      left = countFlush(ids.map((id) => muscles.get(id)!)) + ids.reduce((sum, id) => sum + foldsOf(muscles.get(id)!).length, 0)
+    }
+    if (left > 0) throw new Error(`${left} pairs of faces still flush after ${PART_ROUNDS} rounds of parting`)
+    ids.forEach((id, k) => assertWhole(id, volumes[k]!, muscles.get(id)!))
+    return pairs
+  }
+  const parted = partFlush(parts.filter((p) => p.layer === 'muscle').map((p) => p.id), towardBone([...clouds.values()].flat()))
   // the organs are reduced only after the bones and the muscles: meshoptimizer 0.18's WebAssembly simplifier gives a piece a slightly different result (0.15 mm on the
   // frontal) depending on the calls made before it, so reducing the organs first moved the skull the skeleton's skin ledger measures; this order keeps every earlier piece as it was
-  let partedOrgans: ReturnType<typeof separateFlush> | undefined
+  let partedOrgans: number | undefined
   let sourceOverlapsMm: ReturnType<typeof organOverlaps> = {}
   const reduceOrgans = async (): Promise<void> => {
     const organs = parts.filter(isOrgan)
-    for (const part of organs) muscles.set(part.id, await reduce(sourceOf(part), pieces.get(part.id)!.indices, trianglesOf(part)))
-    partedOrgans = separateFlush(organs.map((p) => muscles.get(p.id)!))
+    for (const part of organs) muscles.set(part.id, unpleat(await reduce(sourceOf(part), pieces.get(part.id)!.indices, trianglesOf(part))))
+    partedOrgans = partFlush(organs.map((p) => p.id))
     const byOrgan = new Map<string, Awaited<ReturnType<typeof reduce>>[]>()
     for (const p of organs) byOrgan.set(p.organ, [...(byOrgan.get(p.organ) ?? []), muscles.get(p.id)!])
     sourceOverlapsMm = organOverlaps(byOrgan)
@@ -406,7 +453,6 @@ export const packAsset = async ({ parts, pieces, landmarks, organVolumes, out, s
       offset,
       ...(chain ? { chain } : {}),
       ...(isOrgan(part) ? { organ: part.organ } : {}),
-      ...(isOrgan(part) && part.sex ? { sex: part.sex } : {}),
     })
     if (isOrgan(part) && organVolumes[part.organ] !== undefined) drawnVolumes[part.organ] = (drawnVolumes[part.organ] ?? 0) + volumeOf(kept.positions, kept.indices)
     offset += bytes

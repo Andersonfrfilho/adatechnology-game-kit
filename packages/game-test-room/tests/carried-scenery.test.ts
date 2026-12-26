@@ -32,6 +32,22 @@ describe('what is carried on a body', () => {
     expect(carried.without(() => at.get('mine'))).toEqual([0, 1, 0])
   })
 
+  it('is held again, as the piece it is, once a hand takes it up from where it fell', () => {
+    const { at, carried, mine } = setUp()
+    carried.letGo('mine')
+    carried.takeUp('mine')
+    expect([mine.held, mine.sleeping]).toEqual([true, false])
+    expect(carried.without(() => at.get('mine')![1])).toBeLessThan(-1000)
+  })
+
+  it('takes up nothing the world has lost since', () => {
+    const { at, carried, mine } = setUp()
+    carried.letGo('mine')
+    at.delete('mine')
+    carried.takeUp('mine')
+    expect(mine.held).toBe(false)
+  })
+
   it('does not bring back what the world has lost', () => {
     const { at, carried } = setUp()
     at.delete('mine')

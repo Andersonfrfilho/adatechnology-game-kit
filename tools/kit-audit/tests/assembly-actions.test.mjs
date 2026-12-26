@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { checkActions, clipsOf, codeProblemOf, houseActions, menuActions, unionActions } from '../actions.mjs'
+import { bodyActions, checkActions, clipsOf, codeProblemOf, houseActions, menuActions, unionActions } from '../actions.mjs'
 import { assemblyAudit, checkAssembly, rawBuilderHits, sameObjectTypes } from '../assembly.mjs'
 import { actionsAudit } from '../actions.mjs'
 
@@ -49,6 +49,8 @@ test('every-action-animated: the actions come from the unions, the menu and the 
   assert.deepEqual(unionActions(types, 'Action'), ['toggle_part', 'sit'])
   assert.deepEqual(unionActions(types, 'UseSpec'), ['fill', 'relieve'])
   assert.deepEqual(menuActions("add('sit', k, a)\nadd('open', 'E', b)\nentries.push({ id: `control:${c.id}` })"), ['sit', 'open', 'control'])
+  assert.deepEqual(bodyActions("export const BODY_MOVES = ['about_face', 'roll'] as const"), ['about_face', 'roll'])
+  assert.throws(() => bodyActions('export const OTHER = []'))
   assert.deepEqual(clipsOf({ a: { use: { clip: 'drink' } }, b: [{ clip: 'eat_food' }, { clip: 'drink' }] }), ['drink', 'eat_food'])
 })
 

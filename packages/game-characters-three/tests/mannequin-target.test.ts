@@ -169,4 +169,45 @@ describe('solving for bodies that are alike', () => {
     expect(got).toEqual(['c2', 'c.', 'd2', 'd.'])
     expect(jobs).toBe(2)
   })
+
+  it('a shield against it has it step back, a foot on the floor staying where it is, and stand again', () => {
+    const body = make()
+    run(body, 1.5)
+    const front = body.aheadOf({ x: 0, z: 1 }, { x: 0, z: -1 }, 0.25)
+    expect(front).toBeGreaterThan(0.6)
+    expect(front).toBeLessThan(0.98)
+    body.shoved([0, 0, -1], 57)
+    const before = { L: new THREE.Vector3(), R: new THREE.Vector3() }
+    let slid = 0
+    const feet = (): { side: 'L' | 'R'; at: THREE.Vector3 }[] => (['L', 'R'] as const).map((side) => ({ side, at: body.avatar.root.getObjectByName(`ankle${side}`)!.getWorldPosition(new THREE.Vector3()) }))
+    const floor = Math.min(...feet().map(({ at: foot }) => foot.y))
+    for (let i = 0; i < 180; i++) {
+      body.update(STEP)
+      body.avatar.root.updateMatrixWorld(true)
+      const now = feet()
+      // the lower foot carries it
+      const low = now[0]!.at.y < now[1]!.at.y ? now[0]! : now[1]!
+      if (i > 3 && low.at.y < floor + 0.02) slid = Math.max(slid, Math.hypot(low.at.x - before[low.side].x, low.at.z - before[low.side].z))
+      for (const { side, at: foot } of now) before[side].copy(foot)
+    }
+    expect(body.down).toBeFalsy()
+    expect(body.avatar.root.position.z).toBeLessThan(-0.4)
+    expect(body.aheadOf({ x: 0, z: 1 }, { x: 0, z: -1 }, 0.25)).toBeGreaterThan(front + 0.4)
+    expect(slid, 'a foot that slides, metres a frame').toBeLessThan(0.03)
+  })
+
+  it('a wall behind it stops it', () => {
+    const body = (target = createMannequinTarget({ THREE, id: 'target', name: 'target', body: { sex: 'male' }, at: [0, 0, 0], hasRoom: ([, , z]) => z > -0.2 }))
+    run(body, 0.5)
+    body.shoved([0, 0, -1], 57)
+    run(body, 2)
+    expect(body.avatar.root.position.z).toBeLessThan(-0.1)
+    expect(body.avatar.root.position.z).toBeGreaterThan(-0.2)
+  })
+
+  it('nothing of it is before a shield that goes past its side', () => {
+    const body = make()
+    run(body, 0.2)
+    expect(body.aheadOf({ x: 1.2, z: 1 }, { x: 0, z: -1 }, 0.25)).toBe(Infinity)
+  })
 })

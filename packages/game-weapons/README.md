@@ -295,7 +295,7 @@ handguns, knives, tools and throwables; `back`: a sling for the long guns), `wea
 
 ### Shields and being disarmed
 
-`SHIELDS` / `shieldOf(id)` are the ballistic shields: layers by material (the destruction world decides what goes through), where the arm goes, the blow (`bashEnergy`) and the guns that go with it (`goesWithShield`: handguns). `createSeizing` is the tug over a gun somebody grabbed and `knockOutcome` what a blow on the gun does (`DISARM` has the numbers, chosen for play). `Seizing.tug` gives hold back to whoever has the gun and `Seizing.pull` takes it off them.
+`SHIELDS` / `shieldOf(id)` are the ballistic shields: layers by material (the destruction world decides what goes through), where the arm goes, the blow (`bashEnergy`) and the guns that go with it (`goesWithShield`: handguns). `createSeizing` is the tug over a gun somebody grabbed and `knockOutcome` what a blow on the gun does (`DISARM` has the numbers, chosen for play). `Seizing.tug` gives hold back to whoever has the gun and `Seizing.pull` takes it off them. `bashImpulse` is what the blow pushes with (the shield, the arm and the trunk behind it, times its speed), newton-seconds.
 
 ### A weapon in each hand
 

@@ -8,12 +8,12 @@ const NECK = 0.8
 /** The most each part of the trunk turns, degrees (`rangeOf` of the skeleton holds it too). */
 const TURN_CHEST = 0.7
 
-/** The trunk bent forward by `lean` radians over the standing hips, and turned by `turn` (its left side ahead), for what the body puts its weight into; `posed` follows. For the frame, before the arms. */
+/** The trunk bent forward by `lean` radians (back, less than nothing) over the standing hips, and turned by `turn` (its left side ahead), for what the body puts its weight into; `posed` follows. For the frame, before the arms. */
 export const createLeanInto = (skeleton: pure.Skeleton): ((pose: Float64Array, posed: pure.PosedSkeleton, lean: number, turn?: number) => void) => {
   const [loin = 0, chest = 0, neck = 0] = ['lumbar', 'thoracic', 'neck'].map((joint) => pure.poseSlot(skeleton, joint, 'flexion'))
   const [loinTurn = 0, chestTurn = 0, neckTurn = 0] = ['lumbar', 'thoracic', 'neck'].map((joint) => pure.poseSlot(skeleton, joint, 'twist'))
   return (pose, posed, lean, turn = 0) => {
-    if (lean <= 0 && turn === 0) return
+    if (lean === 0 && turn === 0) return
     // the root stays at the height the standing pose used
     pose[1] = posed.angles[1]!
     pose[loin] = pose[loin]! + lean * DEGREES * LOIN

@@ -896,7 +896,7 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
   const none = new Float64Array(3)
   /** The other hand of a blow of both: where it goes, and what the trunk was turned for the first. */
   const besideGoal = new Float64Array(3)
-  const beside: StrikeShort = { guard: none, share: 0, weight: 1, load: 0, turn: 0, along: 0 }
+  const beside: StrikeShort = { guard: none, share: 0, weight: 1, load: 0, turn: 0, along: 0, still: true }
   const twists = [poseSlot(skeleton, 'thoracic', 'twist'), poseSlot(skeleton, 'lumbar', 'twist')] as const
   const twistOf = (pose: Float64Array): number => pose[twists[0]]! + pose[twists[1]]!
   /** The other hand of `of` beside the first at `goal`, as far from it as the clip has the two, turned to where the blow goes. */

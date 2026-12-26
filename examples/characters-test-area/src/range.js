@@ -29,10 +29,13 @@ export function loadInto(room) {
         room.world.register(body)
         return () => room.world.remove(body.id)
       },
+      // past its own back, at the chest
+      hasRoom: ([x, y, z], way) => !room.world.raycast([x + way[0] * 0.3, y + 1.2, z + way[2] * 0.3], way, 0.1),
       player: {
         guns,
         shields: createBodyShields,
         step: (step) => room.shovePlayer({ ...step, strength: 0 }),
+        turnView: (yaw) => room.viewControl.turnBy(0, yaw),
         disarm: {
           seizing: createSeizing,
           knocked: knockOutcome,
