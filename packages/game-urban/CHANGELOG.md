@@ -1,5 +1,43 @@
 # @adatechnology/game-urban
 
+## 1.2.0
+
+### Minor Changes
+
+- e1f0979: Calçada, guia rebaixada e sarjeta como dados e peças do SDK (fases C-0 e C-b do projeto da calçada).
+
+  - `game-urban-three`: some a rampa solta de `parking.ts` (um `Mesh` só de desenho, inclinado dentro da pista, sem colisão, com uma tábua no ar atrás; R9): o acesso de veículo é da calçada, nunca da pista. `drawParking` perde o parâmetro `lowered`. `drawKerbs` ganha `lowered` (a guia rebaixada: pedra a 5 mm da pista no vão e afinando até a guia inteira nas abas) e `gutters` (a sarjeta: faixa de concreto junto à guia, com caimento para ela, contínua no vão da garagem; R32), e devolve `gutter`. `KERB_HEIGHT` e `KERB_WIDTH` leem a seção da rua.
+  - `game-urban`: `streetSection`, `drivewayOf`, `gutterRiseAt` e `STREET_SECTION_RULES`: pista, sarjeta, guia, passeio de 2,00 m com faixa livre de 1,20 m, rebaixo e rampa de acesso só na faixa de serviço, sem degrau. Medidas com fonte no comentário de `STREET_SECTION_RULES`.
+  - `game-kit-scene`: o teste do estacionamento passa a afirmar que não há rampa na pista.
+
+- 22f8efd: O poste de concreto da rede é um tubo centrifugado oco, não uma caixa maciça.
+
+  - `game-urban`: o perfil do mastro era só um rótulo (`concrete_double_t`); todo mastro de concreto era um cilindro maciço de 4 lados, desenhado como prisma quadrado e posto no mundo como caixa. Agora o poste de concreto da rede (`concrete_distribution_double`, `riser_pole` e o poste da rua `DISTRIBUTION`) é `concrete_circular`: redondo, cônico (20 mm/m), 190 mm no topo (Neoenergia DIS-ETE-011 rev. 06, Tabela 2, C-19 de 600 daN), oco com a base aberta (4.2.2.3) e parede `SPUN_POLE_WALL` de 50 mm (escolha de desenho: o mínimo que guarda a gaiola com 15 mm de cobrimento dos dois lados, 4.3.5.1; nem a especificação nem as fichas achadas dão a parede). `isCastTube` diz qual peça é tubo; `castInStretches` marca os trechos (`stretchOf`) e não os assenta de novo.
+  - `game-destruction`: um cilindro com `thickness` abaixo do raio é um membro tubo (`ringSectionOf`): os blocos são só os da parede, as barras ficam no meio da parede (`rebarBars` com o anel) e o estribo é circular, a seção que resiste é o anel, um tiro fura a parede, atravessa o oco e atinge a parede de trás por dentro, e um raio que passa por uma brecha encontra a parede do outro lado, não o ar do oco.
+  - `game-shapes`: exporta `latheBoxes` (o anel de caixas de um torno oco).
+  - `game-shapes-three`: `tubeGeometry` monta o tubo (face de fora, face do oco, anéis das pontas) inteiro ou com células da parede arrancadas (`TubeGaps`): cada célula fica aberta até o oco e a parede quebrada fecha os lados da brecha onde ainda há parede; `userData.tube` guarda de onde o tubo foi montado.
+  - `game-destruction-three`: o bloco que um tiro ou uma carga arranca da parede de um tubo (`isTubeGeometry`) abre a célula dela no desenho (`holeTubeMesh`: o tubo é montado de novo com a brecha, o oco aparece por ela) e tira a altura da brecha da caixa de colisão daquele lado; antes o renderizador pintava uma mancha na face, que escondia o oco.
+  - `game-urban-three`: o mastro é desenhado como tubo (`mastTubeGeometry`, que agora é o `tubeGeometry` do game-shapes-three, nas três vias: instâncias da rua, peças modulares e o objeto do poste) e colide pelo anel da parede (`mastTubeSolids`), sem caixa no oco.
+
+### Patch Changes
+
+- Updated dependencies [be54dff]
+- Updated dependencies [7d7ff03]
+- Updated dependencies [5e5b16e]
+- Updated dependencies [ef6ce5a]
+- Updated dependencies [3de5b97]
+- Updated dependencies [d3378a1]
+- Updated dependencies [3e41802]
+- Updated dependencies [217b308]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+- Updated dependencies [32f4776]
+- Updated dependencies [78a0fbf]
+- Updated dependencies [fc84838]
+  - @adatechnology/game-contracts@0.63.0
+  - @adatechnology/game-floorplan@0.8.1
+  - @adatechnology/game-vehicles-fleet@18.0.0
+
 ## 1.1.0
 
 ### Minor Changes

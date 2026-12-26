@@ -1,5 +1,129 @@
 # @adatechnology/game-crowd
 
+## 0.9.0
+
+### Minor Changes
+
+- ef6ce5a: Esbarrões: causa `bump` em `fallOf`/`staggerOf` (`bumpOf`: impulso inelástico entre os dois corpos pelas massas, velocidade de fechamento, ângulo do contato e base de cada um; quem esbarra também sente; números escolhidos em `BUMP_RULES`): ombro raspado andando é um tranco do tronco que o corpo atravessa andando, esbarrão mais forte reusa o limiar e os passos do empurrão (1 a 3 passos) ou a queda dele. `createPedestrianFlow` no game-crowd: pedestres com destinos cruzados numa rua, olhar à frente e desvio (separação da horda), lapsos de atenção que geram esbarrões, quem levou olha e às vezes encara; `kinds` e `behaviour` são o ponto de extensão para hordas, tipos de zumbi e correria. Novo tipo de worker `characters.stepping-keys` (passos de cambaleio fora do quadro). Sala do boneco: bancada "Rua: pedestres (esbarrões)" 10/30/60 no modo jogar, o jogador atravessa andando ou correndo (`play.pushPlayer`), medição 10/30/60 em `docs/desempenho-pedestres-esbarroes.md`.
+- 64cc021: O boneco vira peça de runtime: `createPlayerMannequin` (o corpo do jogador sem sala de teste), `createMannequinHorde` (a horda do `game-crowd` desenhada como bonecos na GPU, com corrida, golpe ao alcance e a queda do nocaute ao morrer) e `createOffFrame` saem de `./testing`/`test-area`; `CrowdLook.colors` leva o tom de pele ao bake. `game-crowd` ganha `CrowdOptions.hunt` (`always`: a horda caça o alvo onde ele estiver; `minChaseSpeed`: corre). `game-characters-undead` ganha `UNDEAD_MANNEQUIN_LOOKS` (cores do morto-vivo por sexo).
+- ac0e219: Tiro na horda e sobreviventes armados. O `game-crowd` ganha `rayHitCrowd`/`shootCrowd`/`shootThrough`: o raio do tiro para no primeiro corpo da multidão antes do mundo (cilindro em pé ou deitado, região pela altura do acerto), o dano vem da energia do calibre na distância (`pointsFromEnergy`) e o corpo morto cai e fica no chão; sem corpo no caminho, o tiro segue para `world.shoot` da destruição. `createSurvivors` faz o NPC armado: escolhe o zumbi vivo mais perto no alcance e na linha de visada, mira, atira com a arma do `game-weapons` (cadência, rajada, recarga, munição) pelo mesmo caminho do tiro do jogador, recua sob ordem, limpa a pane da arma (`clearFault`), atira também no zumbi parado logo além do alcance (`stalledMargin`) e morre mordido. O monte de mortos ganha ângulo de repouso: o morto empilhado mais de 0,3 m acima de uma célula vizinha escorrega para ela, e a fila de mortos de uma horda vira rampa que se sobe, não uma crista de 1,6 m que segurava a horda atrás dela (dois hashes fixados de `game-crowd` mudam por isso). O `game-weapons-three` ganha `createFirearmInHand` (arma de fogo no corpo em terceira pessoa, coronha no ombro e cano na mira, postura de lado `blade` para a mão de apoio alcançar o guarda-mão) e o `game-characters-three` ganha `createSurvivorBodies`, `MannequinAvatar.setHeld` e `HeldTool.placed`/`blade` (ferramenta posta no corpo, as duas mãos alcançam as empunhaduras por IK). O `game-vehicles-driving` exporta `flyAlong` para voar um `FlightPath` já montado. O tiro visível: `createTracers` sai da sala de testes para o `game-render-three` (a sala e a batalha usam o mesmo, §17). A arma na mão ganha `setView` (em primeira pessoa a arma vai para a linha de visada, as duas mãos nela) e `update(dt, {fired, reloading})` (coice para trás e para cima a cada tiro, mão de apoio no carregador na recarga, braços por IK, §18); `HeldTool.update` repassa o movimento e `createSurvivorBodies` agacha metade dos sobreviventes atrás da barricada e todos na recarga e na pane (`crouchers`). O alcance da mordida do sobrevivente (`SURVIVOR_DEFAULTS.reach`) passa a ser o `attackRange` da horda (1,15 m; era 0,85 m). Horda variada: `HordeLook` ganha `stature`, `build` e `clothes` (cada tipo é um assado e seus lotes, poucas chamadas de desenho por tipo); `MannequinClothes` pinta camisa e calça como regiões de cor da pele do manequim (tronco e braço; pelve e pernas), com rasgos em manchas (`torn`), sem vértice novo. `UNDEAD_MANNEQUIN_LOOKS` passa a ter dez corpos (os dois sexos, estaturas e compleições, nove cortes e cores de cabelo e careca, tons de pele claros a escuros sob a palidez, roupas da paleta dos civis do jogo) e as juntas em tom escuro da própria pele, não mais o vermelho que lia como pulseira. O `game-crowd` ganha `targetBody` (raio do corpo do alvo; 0 por padrão, a horda do jogo original): com ele, nenhum agente fica dentro do corpo do alvo, que deixa de ser empurrado rua abaixo e a câmera em primeira pessoa não entra nas cabeças. `createSurvivors` passa a usar a grade de caminhada da multidão (`crowd.grid`): o sobrevivente nasce, é mandado e anda só em chão livre (corpo de `body` 0,3 m fora de carro, parede e barricada; desliza ao longo do obstáculo) e ganha o membro `manual` (o jogador conduzido pelo host). O sobrevivente que não se aproxima do ponto por `giveUp` segundos (preso contra um carro) desiste dele e luta de onde está. A escolha do alvo gasta no máximo `sightChecks` raios do host por passo (repartidos entre os sobreviventes; quem fica sem continua no passo seguinte de onde parou), sem alocar por escolha.
+- 0828bf6: Quem levanta na horda fica de pé onde o levantar o deixou, virado para onde ficou, e só então se vira para o alvo pelo giro da multidão: antes o desenho desfazia o giro (180 graus de costas, 90 de lado) e o deslocamento (até 0,5 m) em 0,2 s, e um osso saltava até 1,3 m num quadro.
+
+  Novos: `skeleton.KNOCKOUT_RISE_EXITS`, `skeleton.RiseExit` e `skeleton.movePose` em `game-characters`; a opção `balance.getUpExits` (padrão `KNOCKOUT_RISE_EXITS`; o agente para antes de uma célula bloqueada) e o evento `stand` em `game-crowd`. Quem desenha a horda com um levantar que termina no lugar passa as saídas zeradas.
+
+- 54f4a66: A morte na horda. Quem morre já caído continua no chão, e quem morre levantando desaba da pose em que estava e no rumo em que estava, sem se erguer antes nem girar no chão. O morto de uma explosão é desenhado do estouro ao pouso (os corpos de `crowd.thrown`, vivos ou mortos) e chega ao chão já deitado. O lado da queda é escolhido uma vez pela multidão (`store.fallSide`, `Corpse.side`) e o cadáver é o mesmo depois que a câmera vira e volta.
+
+  Novos: `fallSideOf`, `FALL_SIDE`, `FREE_SLOT` e `CARRIED_BODY` em `game-crowd` (`fallSideOf` segue exportado por `game-characters-three`); `identity`, `side`, `balance` e `balanceSeconds` em `Corpse`; `fallSide` e `landed` no store; `skeleton.tumblePose`, `skeleton.liftPose`, `skeleton.facePose`, `skeleton.tiltBetween` e o parâmetro `rootWeight` de `skeleton.mixPoses` em `game-characters`; `HordeCrowd.thrown` e `MannequinHorde.flightPoseOf`.
+
+- 6215d9a: Levantar do chão sem paradas e girar no chão como quem rola. O corpo que vira de costas ou de lado para a barriga mantém a cabeça apontada para onde estava (antes girava 90 a 180 graus sobre o chão, como um ponteiro) e por isso levanta olhando para outro lado: quem põe o corpo de pé depois de um `*_get_up_*` soma `ground.endHeadingOf(animação)` ao giro do corpo. O jogador em terceira pessoa, os bonecos, a luta e os pedestres da sala já fazem isso.
+
+  Novos: `ground.endHeadingOf`, `ground.turnBody`, `ground.axisOf`, `heading`/`axis` nas chaves de chão, a postura `fours_back`, `RISE_ONSET`, `RISE_PUSH_CARRY`, `FreeWalk.turned`; em `game-crowd`, `moveBy` recebe o giro (opcional).
+
+  Em primeira pessoa (ou com a arma na mão) a vista gira junto com o corpo durante o giro no chão, em vez de ficar olhando para dentro do tronco, e volta suavemente no trecho final da subida, com o corpo virando junto: o jogador termina olhando para onde olhava antes da queda (somado o que o mouse mexeu). `createRiseView().step` recebe o `dt` do quadro.
+
+  O pedestre que levanta virado só anda depois de estar a menos de 60 graus do caminho, e quem para para reclamar só se vira depois de de pé. `FreeWalk.turned` passa a não devolver nada e a partir da vista atual quando o corpo a seguia. `Player.update` da sala aceita o tempo do tombo à parte (parado na pausa). A rasteira em primeira pessoa só levanta a vista no fim da subida.
+
+  Ao levantar, o lugar do jogador vai até onde o quadril ficou (`RoomViewControl.moveBy`, novo: anda pelo chão e para no que está no caminho) antes de o corpo voltar ao rumo, então ele fica de pé onde levantou, sem o salto de até 1 m nem o escorregão. Se uma parede segura o jogador, o corpo volta para o lado livre aos poucos. Funciona também nas áreas fora da borda da arena, numa sala com motor de física. Sala sem `moveBy` mantém o comportamento antigo. O pedestre virado por ter levantado continua virando antes de andar mesmo que os outros o segurem no meio do giro.
+
+  Dívida conhecida: no empurrão de lado o ponto mais arrastado do corpo ainda soma 33,5 cm no giro (homem de 1,76 m; a meta era 30).
+
+- e8165ee: O corpo da multidão reage ao tiro onde foi acertado. Antes o acerto só tirava vida: `damageWith` conhecia a região, mas não o ponto, a direção nem a força, então nada chegava ao desenho nem ao equilíbrio. Agora `shootCrowd` passa o impacto (`CrowdHit.impact`) e: a cabeça, o tronco, o braço ou a perna leva um tranco no sentido do tiro, somado ao clipe em curso e amortecido em menos de um segundo (`skeleton.flinchPose`), com a rajada limitada ao alcance das juntas; a força sai da energia e do momento do projétil, e nenhum corpo ganha velocidade com a bala; tiro pesado ou vários em pouco tempo fazem cambalear, perder ritmo ou cair (`FALL_CAUSE.SHOT`), e o tiro na perna derruba mais fácil; quem morre cai a partir da pose em que estava, para o lado do tiro. Liga por padrão só para acerto com `impact`; `createCrowd({ hitReaction: false })` desliga e `CrowdType.hitReaction` ajusta por tipo. O tranco é um exagero de leitura, para se ver a 20 m de frente, e não a física da bala (um projétil quase não move 75 kg): a força entre calibres segue a energia e o momento, o tamanho é escolha de desenho. Os pés ficam onde o clipe os tem; é a bacia que desce, só sobre a perna que carrega o corpo; quem está caído não cede a perna, encolhe para fora do chão.
+
+  Muda o comportamento de quem já usa a multidão: para quem pode cambalear (`balance` ligado e `canFall`), um tiro com `impact` troca o atordoamento antigo (`hitStun`, parado) pelo cambalear, que começa parado pelo mesmo tempo e segue em `staggerSpeed` (que já não depende de `pressure`), e interrompe o golpe e a chamada; quem não pode cambalear (rastejante, tipo com `canFall: false`, multidão sem `balance`) continua com o atordoamento. Para voltar ao antigo: `createCrowd({ hitReaction: false })`.
+
+  O formato do snapshot da multidão (`writeHordeSnapshot`/`readHordeSnapshot`) mudou: campos `hit*` e `flinch`, de 288 para 441 bytes por agente. Quem escreve e quem lê precisam ser da mesma versão; um snapshot gravado antes não serve.
+
+  O efeito `impact_flesh` aceita a idade da infecção em `param`.
+
+- 32f4776: Pedestres andam pelo motor de física e a rua deles é montada pelo game-kit-scene.
+
+  - `createPedestrianFlow` (game-crowd) pede `physics: { loop }`: cada pedestre é uma cápsula que anda no mundo do host (`createCharacter`, sombra na camada `character`). O fluxo decide a velocidade (desvio, separação, borda da rua) e entrega a `moveCharacter` na fase `actors` do laço; o motor move, separa e o fluxo lê onde o corpo foi. Sai o integrador próprio (`agent.x += agent.vx * dt`) e o empurrão por posição. `flow.step(dt)` devolve os esbarrões dos passos que o laço deu; quem é dono do laço o avança. Novos: `dispose()`, `frameMs`, `PEDESTRIAN_DEFAULTS.height`, `strength`, `touch`.
+  - Esbarrões da semente 1 (30 pedestres, 60 s): 25 → 16. Duas cápsulas nunca entram uma na outra: só se tocam apertadas na pele de 2 cm do motor, e a separação as vira antes.
+  - `attachStreetStretch` e `drawStreetKerbs` (game-kit-scene, entrada própria `@adatechnology/game-kit-scene/stretch`): um trecho reto de rua sem mundo (asfalto do game-urban e a guia do `attachStreet`, que agora usa o mesmo `drawStreetKerbs`).
+  - A sala de personagens recebe a rua da página (`streetGround`) e os pedestres andam na física da sala (`host.physics`).
+  - Pedestre caído vira cápsula baixa (sem coluna invisível) e volta a ficar em pé ao levantar; o fim do cambaleio e o `moveBy` andam o corpo pelo motor (varrido, nunca dentro de outro) em vez de teleportar. Esbarrões da semente 1: 16 → 15.
+  - `PlayerState.radius` (game-contracts, opcional; a sala de teste passa `PLAYER_RADIUS`): a rua usa o raio real da cápsula do jogador, e o jogador correndo volta a derrubar o pedestre.
+
+### Patch Changes
+
+- 04548c5: `corpsePlaceAt`: o corpo de quem morre correndo aparece (desenho e física) onde morreu e vai até onde o registro diz que ele fica.
+- 217b308: A explosão empurra na direção da onda, não mais só na horizontal. `blastDirection` (novo, `game-contracts`) é um modelo de jogo inspirado no método da imagem: soma o impulso da onda direta (raio da carga ao alvo) e o da onda que o chão reflete, vinda da imagem da carga sob o chão com 0,8 da carga (fator 1,8 da UFC 3-340-02, cap. 2, para carga de superfície em chão comum; 2,0 em chão rígido). Carga no chão perto do corpo joga para cima (8 kg a 1 m: 48°); na altura do peito empurra de lado (14–22°); longe, varre rente ao chão. Limitação: na região de reflexão de Mach (longe de carga elevada) o modelo superestima a subida (cerca de 10° a 5 m de uma carga na altura do peito).
+
+  - Carga acima do alvo empurra para baixo; num corpo apoiado essa parte vai para o apoio (`restingVelocity`): o corpo cai ou é esmagado onde está, sem velocidade para dentro do chão. Dentro da distância de contato (0,3 m) o empurrão encolhe em vez de virar de uma vez, sem salto quando a carga passa pelo alvo.
+  - Carga enterrada é lida na superfície (`chargeOnGround`), no raio e na distância.
+  - `knockOf` aceita `ground` opcional (padrão: altura dos pés). `blastShove` usa a mesma regra quando o alvo diz `ground` (a superfície em que ele se apoia) e `BlastShoveOptions` ganha `groundReflection`; sem `ground` a direção é a de antes.
+  - **Semântica de `lift` mudou**: agora é somado ao y do vetor unitário 3D da onda (antes, ao horizontal "para longe"). O padrão de `DEFAULT_BLAST_IMPULSE.lift` (corpos) passou de 0,15 para 0; o de `DEFAULT_BLAST_SHOVE.lift` (objetos soltos) continua 0,3.
+  - A velocidade de uma carga até a altura do peito é a mesma de antes (`blastBodySpeed` no peito); acima, perde a parte que vai para o chão.
+  - A multidão passa o chão de cada pessoa; o renderer de destruição passa a superfície sob cada peça ou móvel apoiado (terreno, topo fixo ou peça), e nada para uma peça no ar.
+
+- e9f4b62: O sobrevivente morto cai com a queda de nocaute do SDK, para o lado do ataque (`Survivor.blowX`/`blowZ`), a partir da pose e da altura em que está (agachado, não levanta para cair), e fica na pose final dela. Antes ia de em pé a deitado em 0,2 s, pela mistura para o clipe de deitar.
+- Updated dependencies [9744f12]
+- Updated dependencies [00cabcb]
+- Updated dependencies [be54dff]
+- Updated dependencies [7d7ff03]
+- Updated dependencies [e2d3525]
+- Updated dependencies [c881193]
+- Updated dependencies [f41a788]
+- Updated dependencies [17c5e50]
+- Updated dependencies [fe0bed4]
+- Updated dependencies [63df1ae]
+- Updated dependencies [5e5b16e]
+- Updated dependencies [4e8fee2]
+- Updated dependencies [0b1a3ea]
+- Updated dependencies [71ae019]
+- Updated dependencies [ef6ce5a]
+- Updated dependencies [e9e37a8]
+- Updated dependencies [ac535d7]
+- Updated dependencies [1a90353]
+- Updated dependencies [d47fc7d]
+- Updated dependencies [3623e5c]
+- Updated dependencies [1e253c8]
+- Updated dependencies [ee9b053]
+- Updated dependencies [d6823d7]
+- Updated dependencies [d3ddb83]
+- Updated dependencies [c110922]
+- Updated dependencies [e81d915]
+- Updated dependencies [3e41802]
+- Updated dependencies [6ca0d36]
+- Updated dependencies [985ed11]
+- Updated dependencies [3de5b97]
+- Updated dependencies [851ea95]
+- Updated dependencies [8b48faf]
+- Updated dependencies [d3378a1]
+- Updated dependencies [3e41802]
+- Updated dependencies [d19d3e4]
+- Updated dependencies [217b308]
+- Updated dependencies [e14be77]
+- Updated dependencies [4fab11a]
+- Updated dependencies [0828bf6]
+- Updated dependencies [54f4a66]
+- Updated dependencies [d41bf31]
+- Updated dependencies [6215d9a]
+- Updated dependencies [c52a242]
+- Updated dependencies [9974b98]
+- Updated dependencies [1958995]
+- Updated dependencies [53f4f27]
+- Updated dependencies [c402610]
+- Updated dependencies [c4d0206]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+- Updated dependencies [e8165ee]
+- Updated dependencies [0e53851]
+- Updated dependencies [636b05b]
+- Updated dependencies [32f4776]
+- Updated dependencies [7afc1f1]
+- Updated dependencies [593a59f]
+- Updated dependencies [1df776f]
+- Updated dependencies [ad141a7]
+- Updated dependencies [52cf9f6]
+- Updated dependencies [9ed1423]
+- Updated dependencies [78a0fbf]
+- Updated dependencies [3013962]
+- Updated dependencies [fc84838]
+  - @adatechnology/game-characters@0.6.0
+  - @adatechnology/game-contracts@0.63.0
+  - @adatechnology/game-physics@0.14.0
+
 ## 0.8.30
 
 ### Patch Changes
