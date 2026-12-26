@@ -224,8 +224,9 @@ const ROUND = [[0, 0, -1], [0, -0.7, -0.7], [0, -1, 0], [1, 0, 0], [0.7, 0, -0.7
 const WAYS = WAY_SHARES.length + ROUND.length + 2
 /** An arm this deep (metres) in a surface it rests on is still taken as out of it. */
 const RESTING = 0.005
-/** What a body `late` moves in a frame is read off these joints; past `LEAD_MOST` (metres) it did not move, it was put there. */
-const LEAD_JOINTS = ['head', 'thoracic'] as const
+/** What a body `late` moves in a frame is read off these joints (its arms by their own shoulders: a trunk that turns takes them three times as far as itself); past `LEAD_MOST` (metres) it did not move, it was put there. */
+const LEAD_JOINTS = ['head', 'thoracic', 'shoulderL', 'shoulderR'] as const
+const LEADS = LEAD_JOINTS.length * 3
 const LEAD_MOST = 0.12
 
 type Arm = {
@@ -338,23 +339,23 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   const skins: Float64Array[] = []
   const ownSkin = new Float64Array((volume.skin.length / SKIN) * CAPSULE_AT)
   const turn: number[] = []
-  /** What the head and the trunk of each body near moved in the last frame (its own frame), and where they were (world), by the body. */
+  /** What the head, the trunk and the shoulders of each body near moved in the last frame (its own frame), and where they were (world), by the body. */
   const lead: number[] = []
   const places = new WeakMap<PosedSkeleton, { at: number; readonly was: Float64Array }>()
   let calls = 0
   const readLead = (n: number, body: ClearanceBody): void => {
     let place = places.get(body.posed)
-    if (!place) places.set(body.posed, (place = { at: -1, was: new Float64Array(6) }))
+    if (!place) places.set(body.posed, (place = { at: -1, was: new Float64Array(LEADS) }))
     const c = Math.cos(body.yaw), s = Math.sin(body.yaw)
     const p = body.posed.position
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < LEAD_JOINTS.length; k++) {
       const j = body.skeleton.index.get(LEAD_JOINTS[k]!)! * 3
       const x = body.x + p[j]! * c + p[j + 2]! * s, y = body.y + p[j + 1]!, z = body.z - p[j]! * s + p[j + 2]! * c
       const dx = x - place.was[k * 3]!, dy = y - place.was[k * 3 + 1]!, dz = z - place.was[k * 3 + 2]!
       const moved = body.late === true && place.at === calls - 1 && Math.hypot(dx, dy, dz) < LEAD_MOST ? 1 : 0
-      lead[n * 6 + k * 3] = moved * (dx * c - dz * s)
-      lead[n * 6 + k * 3 + 1] = moved * dy
-      lead[n * 6 + k * 3 + 2] = moved * (dx * s + dz * c)
+      lead[n * LEADS + k * 3] = moved * (dx * c - dz * s)
+      lead[n * LEADS + k * 3 + 1] = moved * dy
+      lead[n * LEADS + k * 3 + 2] = moved * (dx * s + dz * c)
       place.was[k * 3] = x
       place.was[k * 3 + 1] = y
       place.was[k * 3 + 2] = z
@@ -375,13 +376,13 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     const body = bodies[near[n]!]!
     const { shell } = volumeOf(body.skeleton)
     const skin = skins[n]!
-    const c = turn[n * 5]!, s = turn[n * 5 + 1]!, l = n * 6
+    const c = turn[n * 5]!, s = turn[n * 5 + 1]!, l = n * LEADS
     const lx = x * c + z * s + turn[n * 5 + 2]!, ly = y + turn[n * 5 + 3]!, lz = z * c - x * s + turn[n * 5 + 4]!
     const hx = lx - lead[l]!, hy = ly - lead[l + 1]!, hz = lz - lead[l + 2]!
     const tx = lx - lead[l + 3]!, ty = ly - lead[l + 4]!, tz = lz - lead[l + 5]!
     const { L, R } = volumeOf(body.skeleton).capsules
     return Math.max(
-      body.over ? Math.max(depthInArm(L, body.posed, tx, ty, tz, radius), depthInArm(R, body.posed, tx, ty, tz, radius)) : 0,
+      body.over ? Math.max(depthInArm(L, body.posed, lx - lead[l + 6]!, ly - lead[l + 7]!, lz - lead[l + 8]!, radius), depthInArm(R, body.posed, lx - lead[l + 9]!, ly - lead[l + 10]!, lz - lead[l + 11]!, radius)) : 0,
       depthIn(shell, body.posed, hx, hy, hz, HEAD, radius),
       depthInSkin(skin, 0, FACE, hx, hy, hz, radius),
       depthIn(shell, body.posed, tx, ty, tz, TRUNK, radius),
