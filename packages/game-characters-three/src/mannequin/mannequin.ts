@@ -1507,8 +1507,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   /** Each hip's flexion angle this frame, and the sector of each crotch ring about the side axis (low, high; left then right). */
   const flexes = new Float64Array(2)
   const crotchSectors = new Float64Array(4)
-  /** What `bare` leaves this frame of the flexion's sector: its width (radians), and the least share of its angles it keeps. */
-  const sectorKept = new Float64Array(2)
+  /** What `bare` leaves this frame of the flexion's sector: its width (radians), the least share of its angles it keeps, and the share a column's vertex keeps of its rest gap (`columnStage`). */
+  const sectorKept = new Float64Array(3)
   /**
    * The numbers the helpers of the per-vertex loops take and give go through typed arrays, never as arguments or results: a call the optimiser does not inline boxes each number it
    * passes (a heap number per argument per vertex per frame), and whether it inlines depends on the size of the caller. `foldArgs` is what `fold` reads: [the angle `a` (radians,
@@ -1793,6 +1793,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     }
     sectorKept[0] = FOLD_SECTOR + (Math.min(FOLD_SECTOR, bellyAngle + Math.min(crotchSectors[0]!, crotchSectors[2]!)) - FOLD_SECTOR) * bare[0]!
     sectorKept[1] = FOLD_KEEP + (FLEX_KEEP - FOLD_KEEP) * bare[0]!
+    const most = Math.max(Math.abs(flexes[0]!), Math.abs(flexes[1]!))
+    sectorKept[2] = Math.min(FOLD_KEEP, 1 - most / Math.max(sectorKept[0]!, most / (1 - sectorKept[1]!)))
   }
   /**
    * The compressed skin slides over the trunk, which does not turn: it passes as far out as the trunk's own skin lies there, by its share (`overTrunkOf`; none straight under the axis, where
@@ -1888,9 +1890,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const below = column[i - 1]!
         const v = column[i]!
         const gap = wrapped(sideAngle(rest, v) - sideAngle(rest, below))
-        // FOLD_KEEP, or what the flexion's map leaves where it presses the vertex's sector closer
-        const turned = Math.abs(flexes[0]! * piece.share[v * 2]! + flexes[1]! * piece.share[v * 2 + 1]!)
-        const need = Math.min(FOLD_KEEP, 1 - turned / Math.max(sectorKept[0]!, turned / (1 - sectorKept[1]!))) * Math.abs(gap)
+        const need = sectorKept[2]! * Math.abs(gap)
         const posed = sideAngle(out, below) + wrapped(sideAngle(out, v) - sideAngle(out, below))
         if (need < 1e-9 || (posed - sideAngle(out, below)) * Math.sign(gap) >= need) continue
         const b = sideAngle(out, below) + Math.sign(gap) * need
