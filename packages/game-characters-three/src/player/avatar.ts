@@ -1467,7 +1467,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       for (let i = 0; i < 3; i++) (trialKept.chest.position as unknown as number[])[i] = poses.chest!.position[i]!
       for (let i = 0; i < 4; i++) trialKept.chest.quaternion[i] = poses.chest!.quaternion[i]!
     }
-    if (trial) keepTrialKey(run)
+    // a trial of the body alone (no hand asked) reads no arm: the next one has no frames of it to reach on again
+    if (trial && (targets.R || targets.L)) keepTrialKey(run)
+    else trialKey.has = false
     if (tried) {
       strikeCommit.restore()
       bendNeck(-nodded)

@@ -10,6 +10,8 @@ export const EYE_CLEARANCE = 0.1
 
 /** Seconds a scripted view takes to come most of the way back from what is left of a blow's motion once it is over. */
 const BACK_SECONDS = 0.08
+/** What is left of that motion, metres, once the view counts as back: a share taken off each frame never gets there, and the view would move for good. */
+const BACK_WITHIN = 1e-6
 
 export type EyePlacementOptions = {
   readonly THREE: typeof THREE_NS
@@ -80,6 +82,7 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
     else {
       // the blow over, the view goes back to where it was asked, at the body's pace and not in one frame
       carried.multiplyScalar(Math.exp(-dt / BACK_SECONDS))
+      if (carried.length() < BACK_WITHIN) carried.set(0, 0, 0)
       avatar.root.worldToLocal(eyeAtRest.copy(eyeAt).sub(carried))
       rested = true
     }

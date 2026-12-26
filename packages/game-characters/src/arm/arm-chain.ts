@@ -60,6 +60,8 @@ const GRID = 16
 const REFINE = 2
 const BISECT = 40
 const TINY = 1e-12
+/** More than the rounding of an angle brought back within half a turn (radians). */
+const WRAP = 1e-9
 
 // Scratch: every vector the module needs, made once.
 const K = new Float64Array(3)
@@ -102,7 +104,7 @@ const POSE = new Float64Array(ARM_POSE_SIZE)
  * The numbers handed between the module's own functions: a double passed to a call V8 has not inlined is boxed on the heap, one read off a Float64Array is not (the hands' path
  * of game-weapons does the same). The swivel tried, the step (radians), the previous swivel, twist and swing (or the twist and swing to lay), and the cost found.
  */
-const ARG = new Float64Array(10)
+const ARG = new Float64Array(14)
 const SWIVEL = 0
 const STEP = 1
 const BEFORE = 2
@@ -114,6 +116,16 @@ const NEAR = 7
 const FAR = 8
 /** The most the shoulder blade slides (`ArmChainSpec.protraction`, 0 absent). */
 const SLIDE = 9
+/** Of the line `lineAt` left: how far along it the elbow is from the shoulder, and how far off it. */
+const ALONG = 10
+const ASIDE = 11
+/** What the swivel tried costs by its own move, and the cost from which a hand is let go half laid (`solveHand`): its twist alone comes to it. */
+const MOVED = 12
+const MOST = 13
+/** The last swivel, twist and swing turned by, each with its cosine and sine: a wrist moved with its joints kept asks the same ones again. */
+const TURNED = new Float64Array(9).fill(Number.NaN)
+/** What `axesOfSpec` last read, in its order: the same numbers again leave `K`, `P0` and `ARG` as they are. */
+const SPEC = new Float64Array(11).fill(Number.NaN)
 
 const dot3 = (a: Float64Array, b: Float64Array): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!
 
@@ -140,12 +152,11 @@ const clamp = (value: number, low: number, high: number): number => (value < low
 export const armReachOf = (spec: ArmChainSpec, bend: number): number => Math.sqrt(spec.upper * spec.upper + spec.fore * spec.fore + 2 * spec.upper * spec.fore * Math.cos(bend))
 
 /**
- * The arm's frame with the wrist at `W` and the elbow at `swivel`: the line `D`, the shoulder slid toward the wrist `SLID`, the elbow `ELBOW`, the forearm `FA` (elbow to wrist)
- * and its zero-twist axes `B0`, `C0`. `W` is brought within reach along the line first: the arm's own reach (the elbow at `bendMin`) and then the shoulder blade's slide, which
+ * The part of the arm's frame (`frameAt`) no swivel changes, so a search of the swivel asks it once: the line `D` of the wrist at `W`, the shoulder slid toward the wrist `SLID`,
+ * the elbow's zero `E0` and the axis square to both `N`, and where on the line the elbow is (`ARG`). `W` is brought within reach along the line first: the arm's own reach (the elbow at `bendMin`) and then the shoulder blade's slide, which
  * takes up what the wrist lies past the arm, up to `protraction`, as the drawn arm's reach slides it (game-characters-three `arm-reach` `protract`, `ArmShell.far`).
  */
-const frameAt = (spec: ArmChainSpec, shoulder: ArrayLike<number>): void => {
-  const swivel = ARG[SWIVEL]!
+const lineAt = (spec: ArmChainSpec, shoulder: ArrayLike<number>): void => {
   D[0] = W[0]! - shoulder[0]!
   D[1] = W[1]! - shoulder[1]!
   D[2] = W[2]! - shoulder[2]!
@@ -178,17 +189,35 @@ const frameAt = (spec: ArmChainSpec, shoulder: ArrayLike<number>): void => {
   E0[2] = E0[2]! - D[2]! * off
   normalize3(E0)
   cross3(D, E0, N)
-  const cos = Math.cos(swivel)
-  const sin = Math.sin(swivel)
+  const u = spec.upper
+  const a = (u * u - spec.fore * spec.fore + reach * reach) / (2 * reach)
+  ARG[ALONG] = a
+  ARG[ASIDE] = Math.sqrt(Math.max(0, u * u - a * a))
+}
+
+/** The elbow's way off the line (`ED`, unit) at `ARG[SWIVEL]`, on the line `lineAt` left. */
+const elbowWay = (): void => {
+  const swivel = ARG[SWIVEL]!
+  if (swivel !== TURNED[0]) {
+    TURNED[0] = swivel
+    TURNED[1] = Math.cos(swivel)
+    TURNED[2] = Math.sin(swivel)
+  }
+  const cos = TURNED[1]!
+  const sin = TURNED[2]!
   ED[0] = E0[0]! * cos + N[0]! * sin
   ED[1] = E0[1]! * cos + N[1]! * sin
   ED[2] = E0[2]! * cos + N[2]! * sin
-  const u = spec.upper
-  const a = (u * u - spec.fore * spec.fore + reach * reach) / (2 * reach)
-  const r = Math.sqrt(Math.max(0, u * u - a * a))
-  ELBOW[0] = sx + D[0]! * a + ED[0]! * r
-  ELBOW[1] = sy + D[1]! * a + ED[1]! * r
-  ELBOW[2] = sz + D[2]! * a + ED[2]! * r
+}
+
+/** The elbow `ELBOW` at `ARG[SWIVEL]` on the line `lineAt` left, the forearm `FA` (elbow to wrist) and its zero-twist axes `B0`, `C0`. */
+const elbowAt = (spec: ArmChainSpec): void => {
+  elbowWay()
+  const a = ARG[ALONG]!
+  const r = ARG[ASIDE]!
+  ELBOW[0] = SLID[0]! + D[0]! * a + ED[0]! * r
+  ELBOW[1] = SLID[1]! + D[1]! * a + ED[1]! * r
+  ELBOW[2] = SLID[2]! + D[2]! * a + ED[2]! * r
   FA[0] = (W[0]! - ELBOW[0]!) / spec.fore
   FA[1] = (W[1]! - ELBOW[1]!) / spec.fore
   FA[2] = (W[2]! - ELBOW[2]!) / spec.fore
@@ -202,13 +231,24 @@ const frameAt = (spec: ArmChainSpec, shoulder: ArrayLike<number>): void => {
   cross3(FA, B0, C0)
 }
 
+/** The arm's frame with the wrist at `W` and the elbow at `ARG[SWIVEL]`: the line (`lineAt`) and the elbow on it (`elbowAt`). */
+const frameAt = (spec: ArmChainSpec, shoulder: ArrayLike<number>): void => {
+  lineAt(spec, shoulder)
+  elbowAt(spec)
+}
+
 /** The hand's axes `AX`, `AY`, `AZ` on the frame `frameAt` left, twisted by `ARG[TWIST]` and swung by `ARG[SWING_Y]`, `ARG[SWING_Z]`. */
 const handAt = (): void => {
   const twist = ARG[TWIST]!
   const swingY = ARG[SWING_Y]!
   const swingZ = ARG[SWING_Z]!
-  const ct = Math.cos(twist)
-  const st = Math.sin(twist)
+  if (twist !== TURNED[3]) {
+    TURNED[3] = twist
+    TURNED[4] = Math.cos(twist)
+    TURNED[5] = Math.sin(twist)
+  }
+  const ct = TURNED[4]!
+  const st = TURNED[5]!
   // the twisted forearm's axes: AY = B0 turned toward C0, AZ = C0 turned away from B0
   for (let i = 0; i < 3; i++) {
     AX[i] = FA[i]!
@@ -219,8 +259,13 @@ const handAt = (): void => {
   if (angle < TINY) return
   // the swing turns about AZ·y − AY·z (square to the forearm) by its length: x leans toward y·AY + z·AZ
   for (let i = 0; i < 3; i++) N[i] = (AZ[i]! * swingY - AY[i]! * swingZ) / angle
-  const cos = Math.cos(angle)
-  const sin = Math.sin(angle)
+  if (angle !== TURNED[6]) {
+    TURNED[6] = angle
+    TURNED[7] = Math.cos(angle)
+    TURNED[8] = Math.sin(angle)
+  }
+  const cos = TURNED[7]!
+  const sin = TURNED[8]!
   turnInto(AX, cos, sin)
   turnInto(AY, cos, sin)
   turnInto(AZ, cos, sin)
@@ -316,6 +361,20 @@ export const turnBetween = (a: ArrayLike<number>, aAt: number, b: ArrayLike<numb
 
 /** The reference and the pole (unit) into `K`, `P0`; the wrist's nearest and farthest reach into `ARG`. */
 const axesOfSpec = (spec: ArmChainSpec): void => {
+  const { reference, pole } = spec
+  if (
+    SPEC[0] === reference[0] && SPEC[1] === reference[1] && SPEC[2] === reference[2] && SPEC[3] === pole[0] && SPEC[4] === pole[1] && SPEC[5] === pole[2] &&
+    SPEC[6] === spec.upper && SPEC[7] === spec.fore && SPEC[8] === spec.bendMin && SPEC[9] === spec.bendMax && SPEC[10] === (spec.protraction ?? 0)
+  ) return
+  for (let i = 0; i < 3; i++) {
+    SPEC[i] = reference[i]!
+    SPEC[3 + i] = pole[i]!
+  }
+  SPEC[6] = spec.upper
+  SPEC[7] = spec.fore
+  SPEC[8] = spec.bendMin
+  SPEC[9] = spec.bendMax
+  SPEC[10] = spec.protraction ?? 0
   K[0] = spec.reference[0]
   K[1] = spec.reference[1]
   K[2] = spec.reference[2]
@@ -329,7 +388,8 @@ const axesOfSpec = (spec: ArmChainSpec): void => {
 
 /**
  * The inverse on the frame `frameAt` left, from the previous twist and swing (`ARG`) within the step: twist unwrapped against the previous one, then within its limit and the
- * step; the swing that lays the fingers along the asked ones with that twist, within the ellipse and the step. Into `SOLVED`: twist, swing y, swing z and the angle left unmatched.
+ * step; the swing that lays the fingers along the asked ones with that twist, within the ellipse and the step. Into `SOLVED`: twist, swing y, swing z and the angle left unmatched
+ * (alone, and only what the twist leaves of it, where that already comes to `ARG[MOST]`).
  */
 const solveHand = (spec: ArmChainSpec): void => {
   const twistBefore = ARG[TWIST]!
@@ -343,11 +403,28 @@ const solveHand = (spec: ArmChainSpec): void => {
   const raw = 2 * Math.atan2(dot3(C0, HY) - dot3(B0, HZ), 1 + m00 + m11 + m22)
   // unwrapped against the twist before: the nearest turn of the asked one, never the far end of the forearm
   const off = raw - twistBefore
-  // (a free step has no turn to run on from: the asked twist itself, within half a turn of the rest)
-  const asked = step === Infinity ? Math.atan2(Math.sin(raw), Math.cos(raw)) : twistBefore + Math.atan2(Math.sin(off), Math.cos(off))
   const least = Math.max(-spec.twist, twistBefore - step)
   const most = Math.min(spec.twist, twistBefore + step)
+  // the twist's gap to within a rounding, before the asked twist is wrapped exactly: a swivel far too dear by it needs no more
+  const turned = step === Infinity ? raw : off
+  const near = turned > Math.PI ? turned - 2 * Math.PI : turned < -Math.PI ? turned + 2 * Math.PI : turned
+  if (Math.abs(near) < Math.PI - WRAP) {
+    const about = step === Infinity ? near : twistBefore + near
+    const gap = (about < least ? least - about : about > most ? about - most : 0) - WRAP
+    if (gap > 0 && gap + ARG[MOVED]! >= ARG[MOST]!) {
+      SOLVED[3] = gap
+      return
+    }
+  }
+  // (a free step has no turn to run on from: the asked twist itself, within half a turn of the rest)
+  const asked = step === Infinity ? Math.atan2(Math.sin(raw), Math.cos(raw)) : twistBefore + Math.atan2(Math.sin(off), Math.cos(off))
   const twist = asked < least ? least : asked > most ? most : asked
+  // the swing only adds to what the twist leaves: a swivel that costs too much by it is not laid any further
+  const left = Math.abs(asked - twist)
+  if (left + ARG[MOVED]! >= ARG[MOST]!) {
+    SOLVED[3] = left
+    return
+  }
   const xb = dot3(B0, HX)
   const xc = dot3(C0, HX)
   const ct = Math.cos(twist)
@@ -375,7 +452,7 @@ const solveHand = (spec: ArmChainSpec): void => {
   SOLVED[0] = twist
   SOLVED[1] = swingY
   SOLVED[2] = swingZ
-  SOLVED[3] = Math.abs(asked - twist) + Math.sqrt((askedY - swingY) ** 2 + (askedZ - swingZ) ** 2)
+  SOLVED[3] = left + Math.sqrt((askedY - swingY) ** 2 + (askedZ - swingZ) ** 2)
 }
 
 /** The pose of `state` (at `stateAt`) into `pose` (at `poseAt`): the elbow, the wrist, the hand's quaternion and the shoulder joint the shoulder blade slid. */
@@ -412,7 +489,8 @@ const carriedSwivel = (spec: ArmChainSpec, shoulder: ArrayLike<number>, prev: Fl
   W[1] = prev[prevAt + 1]!
   W[2] = prev[prevAt + 2]!
   ARG[SWIVEL] = swivel
-  frameAt(spec, shoulder)
+  lineAt(spec, shoulder)
+  elbowWay()
   for (let i = 0; i < 3; i++) {
     LINE[i] = D[i]!
     CARRIED[i] = ED[i]!
@@ -420,8 +498,7 @@ const carriedSwivel = (spec: ArmChainSpec, shoulder: ArrayLike<number>, prev: Fl
   W[0] = target[targetAt]!
   W[1] = target[targetAt + 1]!
   W[2] = target[targetAt + 2]!
-  ARG[SWIVEL] = 0
-  frameAt(spec, shoulder)
+  lineAt(spec, shoulder)
   const c = dot3(LINE, D)
   if (1 + c <= TINY) {
     ARG[BEFORE] = swivel
@@ -436,14 +513,19 @@ const carriedSwivel = (spec: ArmChainSpec, shoulder: ArrayLike<number>, prev: Fl
   ARG[BEFORE] = swivel + Math.atan2(Math.sin(off), Math.cos(off))
 }
 
-/** The cost of the elbow at `ARG[SWIVEL]` for the asked hand, into `ARG[COST]`: what the hand leaves unmatched, and the swivel's move off the previous state. */
-const costAt = (spec: ArmChainSpec, shoulder: ArrayLike<number>, target: Float64Array, targetAt: number): void => {
-  W[0] = target[targetAt]!
-  W[1] = target[targetAt + 1]!
-  W[2] = target[targetAt + 2]!
-  frameAt(spec, shoulder)
+/** The cost of the elbow at `ARG[SWIVEL]` for the asked hand on the line `lineAt` left, into `ARG[COST]`: what the hand leaves unmatched, and the swivel's move off the previous state. */
+const costAt = (spec: ArmChainSpec): void => {
+  elbowAt(spec)
+  ARG[MOVED] = spec.swivelCost * Math.abs(ARG[SWIVEL]! - ARG[BEFORE]!)
   solveHand(spec)
-  ARG[COST] = SOLVED[3]! + spec.swivelCost * Math.abs(ARG[SWIVEL]! - ARG[BEFORE]!)
+  ARG[COST] = SOLVED[3]! + ARG[MOVED]!
+}
+
+/** What the elbow at `ARG[SWIVEL]` leaves of the asked hand, into `SOLVED[3]`, on the line `lineAt` left. */
+const leftAt = (spec: ArmChainSpec): void => {
+  elbowAt(spec)
+  ARG[MOVED] = 0
+  solveHand(spec)
 }
 
 /**
@@ -510,14 +592,24 @@ export const armStep = (
     low = before > spec.swivel ? before - step : before + step
     high = low
   }
+  // the wrist's line is one for every swivel tried
+  W[0] = ASKED[0]!
+  W[1] = ASKED[1]!
+  W[2] = ASKED[2]!
+  lineAt(spec, shoulder)
   let best = clamp(before, low, high)
+  ARG[MOST] = Infinity
   ARG[SWIVEL] = best
-  costAt(spec, shoulder, ASKED, 0)
+  costAt(spec)
   let bestCost = ARG[COST]!
   let spacing = (high - low) / GRID
   for (let i = 0; i <= GRID && spacing > 0; i++) {
-    ARG[SWIVEL] = low + spacing * i
-    costAt(spec, shoulder, ASKED, 0)
+    const swivel = low + spacing * i
+    // the swivel's own move costs as much already: no hand laid there is cheaper
+    if (spec.swivelCost * Math.abs(swivel - before) >= bestCost) continue
+    ARG[SWIVEL] = swivel
+    ARG[MOST] = bestCost
+    costAt(spec)
     if (ARG[COST]! < bestCost) {
       bestCost = ARG[COST]!
       best = ARG[SWIVEL]!
@@ -528,9 +620,10 @@ export const armStep = (
     spacing /= 4
     for (let i = -4; i <= 4; i++) {
       const swivel = centre + spacing * i
-      if (i === 0 || swivel < low || swivel > high) continue
+      if (i === 0 || swivel < low || swivel > high || spec.swivelCost * Math.abs(swivel - before) >= bestCost) continue
       ARG[SWIVEL] = swivel
-      costAt(spec, shoulder, ASKED, 0)
+      ARG[MOST] = bestCost
+      costAt(spec)
       if (ARG[COST]! < bestCost) {
         bestCost = ARG[COST]!
         best = swivel
@@ -538,19 +631,24 @@ export const armStep = (
     }
   }
   // the grid's best leaves the hand a little off where an elbow a spacing away lays it whole: the edge between them, bisected, lays it whole
+  ARG[MOST] = Infinity
   ARG[SWIVEL] = best
-  costAt(spec, shoulder, ASKED, 0)
+  costAt(spec)
   if (SOLVED[3]! > 0 && spacing > 0) {
+    // here a hand is whole or it is not: anything the twist leaves says so
+    ARG[MOST] = Number.MIN_VALUE
     for (let side = -1; side <= 1; side += 2) {
       let whole = best + spacing * side
       if (whole < low || whole > high) continue
+      // the edge is between the two: where even the nearer of them to the swivel before costs as much, it is no better
+      if ((best < before) === (whole < before) && spec.swivelCost * Math.min(Math.abs(best - before), Math.abs(whole - before)) >= bestCost) continue
       ARG[SWIVEL] = whole
-      costAt(spec, shoulder, ASKED, 0)
+      leftAt(spec)
       if (SOLVED[3]! > 0) continue
       let off = best
       for (let i = 0; i < BISECT; i++) {
         ARG[SWIVEL] = (off + whole) / 2
-        costAt(spec, shoulder, ASKED, 0)
+        leftAt(spec)
         if (SOLVED[3]! > 0) off = ARG[SWIVEL]!
         else whole = ARG[SWIVEL]!
       }
@@ -562,12 +660,9 @@ export const armStep = (
     }
   }
   // lay the arm at the swivel found (the scratch holds the last one tried)
-  W[0] = ASKED[0]!
-  W[1] = ASKED[1]!
-  W[2] = ASKED[2]!
+  ARG[MOST] = Infinity
   ARG[SWIVEL] = best
-  frameAt(spec, shoulder)
-  solveHand(spec)
+  costAt(spec)
   out[outAt] = W[0]!
   out[outAt + 1] = W[1]!
   out[outAt + 2] = W[2]!

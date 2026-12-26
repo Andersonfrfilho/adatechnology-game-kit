@@ -519,7 +519,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     targetsNow: () => {
       const held = blowHold()
       if (!model || !held) return null
-      hand.updateMatrixWorld(true)
+      // each node read brings its own way up to date (`localToWorld`, `getWorldQuaternion`): not the whole model for each hold a decision asks
       return targetsInto(held, model.getWorldQuaternion(q2), blowScratch)
     },
     gripNow: (out) => {

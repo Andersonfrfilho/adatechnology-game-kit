@@ -965,9 +965,36 @@ Measured: `strike-pose-through-blow` 10 pairs over a measure (32 before; its cei
 New guards, both red on the code before: `level-swing.test.ts` (hands' height, lean, the chest's turn, no hand behind the back, both hands) and two cases of `strike-commit.test.ts`. The three first-person
 cases of §13.11 are met.
 
-Cost of a blow decided at the click (its aim just moved, nothing prepared), the whole decision in one frame, on a loaded machine, before and now: third person hammer 24 and 67 ms, bat 43 and
-78, katana 50 and 62, knife 20 and 74; first person hammer 66 and 76, bat 76 and 157, katana 88 and 107, knife 37 and 90. A blow whose aim is held is prepared in the frames before it, as it was. Six starts
-refined to the end cost twice that for one pair less.
+Cost of a blow decided at the click (its aim just moved, nothing prepared), the whole decision in one frame. A blow whose aim is held is prepared in the frames before it, as it was. The redesign took the
+click over what it was (§13.12.1); the search now does the same with less, and `blow-click-cost.test.ts` holds it there. Six starts refined to the end cost twice that for one pair less.
 
-Left: the click above costs more than before; the police baton's jab in the third person is made with the hand over the head; the stabbing knives' tips pass 12 to 13 cm from the head on the way back (15 asked); the iron pipe's is 15 cm from it at its rest; the police baton lies 20 to 26° off its arc (15 asked): it folds back along
+Left: the police baton's jab in the third person is made with the hand over the head (§13.12.1); the stabbing knives' tips pass 12 to 13 cm from the head on the way back (15 asked); the iron pipe's is 15 cm from it at its rest; the police baton lies 20 to 26° off its arc (15 asked): it folds back along
 the forearm, and few holds of the arm put its end on the point.
+
+#### 13.12.1 The click's cost (2026-12-26): the same blow, the work that could not change it left out
+
+Counted, not timed (the machine was never under a load of 4): the cosines, sines and arctangents worked out in the click's frame, in thousands, the most of four aims, before the redesign, with it, and now.
+
+| | hammer | bat | katana | knife |
+|---|---|---|---|---|
+| third person | 359 / 1029 / 353 | 740 / 1271 / 462 | 918 / 1043 / 423 | 390 / 1787 / 544 |
+| first person | 978 / 1441 / 518 | 1616 / 2527 / 1065 | 1343 / 1501 / 533 | 722 / 1779 / 564 |
+
+Where it went, and what each does now. Everything left out is either known already or cannot win, so the blow chosen is the same: 432 clicks (18 tools, both hands, both views, six aims), the tool's and the
+body's matrices the same bits over the 60 frames after each.
+
+- `strokeCost` worked out all nine moments of a stroke for a step in one joint of one side of the impact, and added up the body's clearance before what costs less to ask. The kept stroke's moments stand
+  (`strokes`), the cheap terms are asked first from the impact out, and a stroke is let go as soon as it costs what the best one does. A round of steps that has asked each joint since the last one taken is over.
+- `ontoPoint` went through its 16 tries for holds that have no wrist for the point. How far the head can be from the shoulder is the elbow's bend's alone (`pointPast`): those are left at the first try.
+- `armStep` laid the shoulder-to-wrist line again for each of the elbows it tried (up to 115), and laid the hand whole for elbows already too dear (`arm-chain.ts`; `arm-step-cases.test.ts`).
+- Each hold the decision asked placed every node of the drawn tool four or five times, 2 to 17 thousand times a click; now some 50.
+- Each moment of the trunk tried reached both arms for a pose of the chest alone: it is asked with no hand (`bodyAsk`). An impact asked twice at one distance is asked once (`impacts`).
+
+The prepared blow was worked out again for good after a first one: a scripted first-person view came back from the blow by a share each frame and never got there (10⁻¹¹ m off after a second), and the
+decision reads the view to the bit. It was made again every second frame, and the attack found it ready only when the frame before had run it. The view now arrives (`BACK_WITHIN`, `eye-placement.ts`;
+`scripted-view-back.test.ts`).
+
+Not on a worker (§14): the decision asks the body's poses, and its result is drawn in the click's own frame; a worker's comes a fixed number of frames later, another blow than the prepared one draws.
+
+The police baton's jab is not this search's: aimed level from the eye, it lands at the eye's height, 60 cm over a shoulder the body's lean has taken 12 cm down, and every hold the short end has on that point has
+the wrist 43 to 55 cm over the shoulder. What would lower the hand is where the blow lands or how far the jab leans, both the decision's.
