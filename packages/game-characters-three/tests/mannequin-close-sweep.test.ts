@@ -24,11 +24,12 @@ const VIEWS = ['first', 'third'] as const
 let bench: Awaited<ReturnType<typeof openPunchBench>>
 let kicks: ReturnType<typeof openKickBench>
 let depthIn: ReturnType<typeof createBodyDepth>
-beforeAll(async () => {
+const open = async (): Promise<void> => {
   bench = await openPunchBench()
   kicks = openKickBench(bench)
   depthIn = createBodyDepth(bench)
-}, 600000)
+}
+beforeAll(open, 600000)
 
 const cm = (m: number): string => (m * 100).toFixed(1)
 const NONE: Depth = { depth: 0, parts: {} }
@@ -208,6 +209,8 @@ describe('the sweep does not go through who it is thrown at', () => {
   }, 600000)
 
   it('whichever way the body swept falls, who swept it steps aside and it does not come down on the legs', async () => {
+    // a room of its own: each body gets up a step from where it fell, and after the falls above another one stood 0.56 m behind the player, that swept short with the lead leg for want of room
+    await open()
     const { room, frames, rested, standAt, placeOf, play } = bench
     const id = 'elder_m'
     await readyToFall(id)
@@ -232,10 +235,13 @@ describe('the sweep does not go through who it is thrown at', () => {
 
   // the page rolls its own luck: most of its sweeps trip the body, that stays on its feet with the leg hit giving under it, over the leg that hit it
   it.each((['elder_m', 'average_f'] as const).flatMap((id) => VIEWS.map((view) => [id, view] as const)))('%s that only trips, or is kicked in the shin, stays on its feet, %s person', async (id, view) => {
-    const { room, frames, rested, standAt, placeOf, play } = bench
+    const { room, frames, rested, standAt, placeOf, play, avatar } = bench
     expect(play.cast(id, 'untrained')).toBe(true)
     frames(1500, () => play.npcOf(id)!.kick.down === null)
-    play.setKickRoll(() => 0)
+    // the luck of the sweep alone, rolled at its contact: the same luck before it has the body, still in the fight, shove the player away in the middle of the measure (34 cm in a frame)
+    const { fight } = avatar()
+    play.setKickRoll(() => (fight.timeline && fight.timeline.time >= fight.timeline.times.contact - fight.timeline.times.start - 1e-6 ? 0 : 0.99))
+    const shoved = play.shoves.atPlayer
     for (const [kind, lead, away] of [['sweep', false, 0.5], ['sweep', false, 1], ['front', true, 0.7]] as const) {
       rested(id)
       room.setCameraMode(view)
@@ -256,6 +262,7 @@ describe('the sweep does not go through who it is thrown at', () => {
       expect.soft(shot.over.depth, row).toBeLessThanOrEqual(ON_THE_WAY)
       expect.soft(shot.slid, row).toBeLessThanOrEqual(STANDS)
     }
+    expect(play.shoves.atPlayer).toBe(shoved)
     play.setKickRoll(() => 0.99)
   }, 600000)
 })
