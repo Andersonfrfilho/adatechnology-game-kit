@@ -150,8 +150,7 @@ const STROKE_AT_IMPACT = (STROKE_IMPACT - STROKE_FIRST) / STROKE_STRIDE
 /** The net of holds at the impact: shares of each joint's own range (the elbow's swivel, the forearm's twist, the wrist's two swings), and the whole turns of the tool (radians) a stroke is wound back by. */
 const STROKE_NET = [[-0.8, -0.4, 0, 0.4, 0.8], [-0.9, -0.45, 0, 0.45, 0.9], [-0.6, 0, 0.6], [-0.6, 0, 0.6]] as const
 const STROKE_WINDS = [0.9, 1.6, 2.3] as const
-const STROKE_STARTS = 6
-const STROKE_REFINED = 3
+const STROKE_STARTS = 3
 const STROKE_HALVINGS = 4
 /** What costs 1: the blade this far (radians) past `STROKE_FLAT` off the plane its head goes in, the edge's lead this far under `STROKE_LEAD`, the head's way this far off the family's sweep (`STROKE_SWEEP`). */
 const STROKE_FLAT = (6 * Math.PI) / 180
@@ -181,7 +180,7 @@ const STROKE_ROOM = 0.075
 /** The shares of it tried in turn, where the arm has no hold at one of them. */
 const STROKE_ROOMS = [1, 1.5, 2] as const
 /** Over this cost a stroke loses what it must keep and the next of the starts is tried too. */
-const STROKE_KEPT = 1
+const STROKE_KEPT = 4
 /** The sine of how far below the shoulder a blow is aimed for the trunk to bend all its commit: the trunk's own range over the hips (30°, `BODY_COMMIT.lean` of the body). */
 const LEAN_WHOLE = 0.5
 /** The striking part put on the aimed point (`ontoPoint`): within this (m), the tries, the step of its slopes and the farthest the wrist goes at a try. */
@@ -1815,7 +1814,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
    * The strike and the follow-through (samples `first` to `last`, the impact at `pin`): one sweep of the arm's own joints through the aimed point. The table lays a stroke in the chest's
    * frame, and the trunk turns up to 110° meanwhile: the head went round with the chest while the blade was laid for the arm's arc alone, 24 to 88° off the way it cut. The joints are
    * inside their ranges by construction, and what is looked for is the hold and the way through it whose blade lies in the plane its head really goes in, the edge first
-   * (`strokeCost`): from a net of the holds the arm has at the point, down from the cheapest.
+   * (`strokeCost`): from a net of the holds the arm has at the point, down from the cheapest. A few holds a piece: a piece is what a frame may wait for past its budget.
    */
   const strokeOver = function* (first: number, pin: number, last: number): Generator<void, void> {
     const { starts, costs, tried, way } = swing
@@ -1855,12 +1854,12 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
             if (!ontoPoint(way)) continue
             windBack()
           }
+          yield
         }
       }
-      yield
     }
     let best = Infinity
-    for (let tries = 0; tries < STROKE_STARTS && (tries < STROKE_REFINED || best > STROKE_KEPT); tries++) {
+    for (let tries = 0; tries < STROKE_STARTS && best > STROKE_KEPT; tries++) {
       let least = 0
       for (let k = 1; k < STROKE_STARTS; k++) if (costs[k]! < costs[least]!) least = k
       if (costs[least] === Infinity) break
@@ -1885,8 +1884,8 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
             better = true
             break
           }
+          yield
         }
-        yield
         if (better) continue
         halving++
         scale /= 2

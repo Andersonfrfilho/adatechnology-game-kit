@@ -961,9 +961,13 @@ Owner's decision, 2026-12-25: the stroke is redesigned before the merge. Two cau
 - **A level swing bent the trunk down.** The lean was all the commit's at whatever height the blow was aimed. It is now by how far under the shoulder the aim is (`commitTo`).
 - **The last centimetres of the reach leave the arm one hold**, the elbow locked. In the open air a blow lands 7.5 to 15 cm short of them (`STROKE_ROOM`); on a surface, where it is.
 
-Measured: `strike-pose-through-blow` 9 pairs over a measure (32 before; its ceiling is 9 now). The bat at the impact has its wrists 21 cm over the shoulders (54 before), the trunk 8° off upright.
+Measured: `strike-pose-through-blow` 10 pairs over a measure (32 before; its ceiling is 10 now, 20 before). The bat at the impact has its wrists 21 cm over the shoulders (54 before), the trunk 8° off upright.
 New guards, both red on the code before: `level-swing.test.ts` (hands' height, lean, the chest's turn, no hand behind the back, both hands) and two cases of `strike-commit.test.ts`. The three first-person
 cases of §13.11 are met.
 
-Left: the stabbing knives' tips pass 12 to 13 cm from the head on the way back (15 asked); the iron pipe's is 15 cm from it at its rest; the police baton lies 20 to 26° off its arc (15 asked): it folds back along
+Cost of a blow decided at the click (its aim just moved, nothing prepared), the whole decision in one frame, on a loaded machine, before and now: third person hammer 24 and 67 ms, bat 43 and
+78, katana 50 and 62, knife 20 and 74; first person hammer 66 and 76, bat 76 and 157, katana 88 and 107, knife 37 and 90. A blow whose aim is held is prepared in the frames before it, as it was. Six starts
+refined to the end cost twice that for one pair less.
+
+Left: the click above costs more than before; the police baton's jab in the third person is made with the hand over the head; the stabbing knives' tips pass 12 to 13 cm from the head on the way back (15 asked); the iron pipe's is 15 cm from it at its rest; the police baton lies 20 to 26° off its arc (15 asked): it folds back along
 the forearm, and few holds of the arm put its end on the point.
