@@ -1178,7 +1178,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (choice.id === 'prone' || stand === 'airborne' || air?.committed) stride.drop()
     else stepIn(dt)
     const kicks = aim?.kick != null
-    if (!kicks) layFeet(stand, dt)
+    if (!kicks) {
+      comeBack(dt)
+      layFeet(stand, dt)
+    }
     aimLimb(stand, dt)
     // a kick glides the body to its target: the foot it stands on is laid after it
     if (kicks) {
@@ -1193,6 +1196,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** How far the body is off its place to be out of who it kicked (its own frame), going there and back without a jump: past the blow too. */
   const pushed = { x: 0, z: 0 }
   const placeNow = () => ({ x: mannequin.root.position.x, y: mannequin.root.position.y, z: mannequin.root.position.z, yaw: mannequin.root.rotation.y })
+  /** With anything but a kick the body goes on back to its place from where the last kick left it. */
+  const comeBack = (dt: number): void => {
+    if (pushed.x === 0 && pushed.z === 0) return
+    const stays = Math.hypot(pushed.x, pushed.z) > 1e-4 ? Math.exp(-dt / PUSHED_BACK) : 0
+    pushed.x *= stays
+    pushed.z *= stays
+    pose[0] = pose[0]! + pushed.x
+    pose[2] = pose[2]! + pushed.z
+  }
   const keepOffFallen = (stand: boolean | 'airborne', dt: number): void => {
     const x = pose[0]!, z = pose[2]!
     const stays = Math.exp(-dt / PUSHED_BACK)
@@ -1366,6 +1378,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         viewGuard.reset()
         stoop?.drop()
         stride.drop()
+        // the fall goes on from where the body was drawn: nothing is left to come back from when it is up
+        pushed.x = pushed.z = 0
         fight.step(dt, false)
         // a blow that was on its way when the body fell is not drawn when it is up, nor is its arm carried into the next one
         landedNow = null
