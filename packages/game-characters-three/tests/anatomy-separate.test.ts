@@ -1,5 +1,7 @@
+import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
+import { loadAnatomy } from '../src/mannequin/anatomy/load'
 import { CLEARANCE, separateSheets } from '../src/mannequin/anatomy/separate'
 
 /** Two squares 10 cm wide facing +z, the first at z = 0 and the second `gap` below it (its muscle's centroid below both, so +z is outward for both). */
@@ -32,5 +34,32 @@ describe('anatomy: sheets flush on each other (§13)', () => {
     const mesh = sheets(0.01, [Number.NaN, Number.NaN])
     expect(separateSheets(mesh)).toBe(0)
     expect(zOf(mesh.positions, 4)).toBeCloseTo(-0.01, 6)
+  })
+})
+
+/** The mean thickness of a closed surface (metres): twice its volume over its area; below zero inside out. */
+const meanThickness = (positions: Uint16Array, indices: Uint16Array, min: readonly number[], max: readonly number[]): number => {
+  const at = (v: number): Vector3 => new Vector3(...([0, 1, 2].map((k) => min[k]! + (positions[v * 3 + k]! / 65535) * (max[k]! - min[k]!)) as [number, number, number]))
+  let volume = 0
+  let area = 0
+  for (let k = 0; k < indices.length; k += 3) {
+    const [a, b, c] = [at(indices[k]!), at(indices[k + 1]!), at(indices[k + 2]!)]
+    const normal = b.sub(a).cross(c.sub(a))
+    area += normal.length() / 2
+    volume += a.dot(normal) / 6
+  }
+  return (2 * volume) / area
+}
+
+describe('anatomy: the asset\'s pieces', () => {
+  it('none is inside out or folded flat (the generator\'s parting left the diaphragm at -1.5 mm and the teres major at 0.3)', async () => {
+    const { asset, data } = await loadAnatomy()
+    // the thinnest true piece is the hyoid, 1.54 mm
+    const flat = asset.pieces.flatMap(({ id, offset, vertices, triangles, min, max }) => {
+      const bytes = data.slice(offset, offset + vertices * 6 + triangles * 6)
+      const thickness = meanThickness(new Uint16Array(bytes.buffer, 0, vertices * 3), new Uint16Array(bytes.buffer, vertices * 6), min, max)
+      return thickness >= 0.0015 ? [] : [`${id}: ${(thickness * 1000).toFixed(2)} mm`]
+    })
+    expect(flat).toEqual([])
   })
 })
