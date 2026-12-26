@@ -37,6 +37,8 @@ export type FistStoop = {
    * lying (`floor`) the legs always end before the whole depth, and the trunk folds for the rest: only what the fist lacks counts.
    */
   shortOf(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, floor?: boolean): number
+  /** The body at the contact of a punch at `target` (the body's frame, still to turn to it) once down for it, into `out`; the turn it makes to it, radians. */
+  downAt(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, out: Float64Array): number
   /** A punch begins at `target` (the body's frame as the room has it turned), `contactIn` seconds of its clip from its contact and `recoverIn` from there to its end. */
   begin(fist: pure.StrikeFist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number, yaw: number): void
   /** A punch thrown standing begins at `target`: the body only turns to it, when it is well to a side. `near`: a kick at somebody within its room, whose leg has no way across to a side: turned to it from less. */
@@ -121,6 +123,17 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       trial.release()
       trial.step(10)
       return (plan.fits || floor) && plan.nearBy <= TOO_NEAR ? plan.shortBy : Infinity
+    },
+    downAt(fist, contactPose, target, out) {
+      trial ??= pure.createStrikeStoop(skeleton)
+      const angle = faceOf(target)
+      trial.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: 1, recoverIn: 1, bent: bentOf(fist) })
+      trial.step(1)
+      out.set(contactPose)
+      trial.apply(out, true)
+      trial.release()
+      trial.step(10)
+      return angle
     },
     begin(fist, contactPose, target, contactIn, recoverIn, yaw) {
       thrown = fist

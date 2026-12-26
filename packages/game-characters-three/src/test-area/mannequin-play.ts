@@ -90,6 +90,7 @@ import { createKickAim } from './mannequin-kick-aim'
 import { createShoveAim } from './mannequin-shove-aim'
 import type { ShoveLock } from './mannequin-shove-aim'
 import type { KickLock } from './mannequin-kick-aim'
+import { alongOf, createLyingRoom, lyingStandOf } from './mannequin-lying-room'
 import { standingTurnOf } from '../avatar/mannequin-stoop'
 import { reachIndexOf, turnAim } from './mannequin-reach'
 import { stoopedContactOf } from '../avatar/mannequin-stoop'
@@ -953,6 +954,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The kick the whole body is taken to its place by (`KickLock.lay`): its contact is answered once it is laid. */
   let laidKick: string | null = null
   const kickAims = createKickAim<Other>()
+  const lyingRoom = createLyingRoom()
   const seeded = seededRoll(0x9e3779b9)
   let roll: () => number = seeded
   /**
@@ -3725,6 +3727,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     made.onStrikeDrawn((id) => touchHit(id))
     // every strike goes at the body in reach: its face (or its guard, when it blocks)
     made.aimStrikes((id, hand) => strikeAimOf(id, hand))
+    made.keepLegsOut(lyingAtFeet)
     // from too near, its arms stop on the bodies about
     made.keepArmsOut(armsAround)
     made.chooseStrike(lowStrikeOf)
@@ -3772,7 +3775,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         // (round a body lying; from one on its way the player only steps aside)
         if (stand && (groundKick?.stand === stand.at || playerStrike?.lock?.meets === undefined)) {
           const { from: at, middle } = roundOf(stand.other)
-          const [x, z] = stepRoundOf({ from: at, middle, apart: Math.hypot(stand.at[0] - middle[0], stand.at[1] - middle[1]) }, dx, dz)
+          const way = groundKick?.stand === stand.at ? undefined : playerStrike?.lock?.way
+          const [x, z] = way
+            ? alongOf(way, at, Math.hypot(dx, dz))
+            : stepRoundOf({ from: at, middle, apart: Math.hypot(stand.at[0] - middle[0], stand.at[1] - middle[1]) }, dx, dz)
           // the room takes one axis at a time: the one that goes off the body first, or the other alone is held out of it
           const acrossFirst = (from.x - middle[0]) * (x - from.x) >= 0
           options.slot.view?.moveBy?.(acrossFirst ? x - from.x : 0, acrossFirst ? 0 : z - from.z)
@@ -3872,7 +3878,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!lock?.stand || avatar?.fight.state !== 'strike' || avatar.fight.started !== roundFor) return null
     STAND.other = lock.body
     STAND.at = lock.stand
-    STAND.near = Infinity
+    STAND.near = lock.way ? 0 : Infinity
     return STAND as PlayerStand
   }
   const STAND: { other: Other | null; at: readonly [number, number]; near: number } = { other: null, at: [0, 0], near: Infinity }
@@ -4355,6 +4361,44 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // the straight of the rear hand goes where the shorter punches do not get (`lowStrikeOf`): with all of its reach before the next region is taken
     return id === REAR_STRAIGHT ? (standWith(FIST_TOLERANCE) ?? standWith(0)) : standWith(STOOP_SPARE)
   }
+  /** An arm lying is too thin for a fist from a body moved off its plan by even a centimetre: a punch at one is thrown as it was, its legs not kept out yet. */
+  const ARM_REGION = /^(upperArm|foreArm|forearm|hand)/
+  /** The reach left at a place taken for the legs, metres: less than for one round the hips, what the body lacks of it there it makes up for (`LyingLegs.give`). MEASURED. */
+  const LEGS_SPARE = 0.1
+  /** `lock`, at a region of a body lying, from where the player's legs are out of that body as it lands (`lyingStandOf`): where it goes already when they are, or with no better place. */
+  const offLegs = (me: MannequinAvatar, id: string, fist: NonNullable<ReturnType<Fight['fistOf']>>, lock: PunchLock<Other>): PunchLock<Other> => {
+    if (id === SHOVE_STRIKE || ARM_REGION.test(lock.region) || !lock.lying || lock.body.npc?.down?.phase !== 'lie' || strideMax() <= 0) return lock
+    const { from } = roundOf(lock.body)
+    const at = Float64Array.from(AIM_WORLD)
+    const skin = lyingRoom.skinOf(lock.body)
+    const go = lock.stand ? 0 : me.stoopStepTo(id, at, lock.front, stepRoomTo(at), lock.region === 'head')
+    const flat = Math.hypot(at[0]! - from[0], at[2]! - from[1]) || 1
+    const straight = lock.stand ?? ([from[0] + ((at[0]! - from[0]) * go) / flat, from[1] + ((at[2]! - from[1]) * go) / flat] as const)
+    const lets = (spot: readonly [number, number], before: readonly [number, number]): boolean => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, from) && roomLets(before, spot)
+    const wayTo = (spot: readonly [number, number]): readonly (readonly [number, number])[] | null => lyingRoom.wayOf(from, spot, lets)
+    const found = lyingStandOf({
+      from,
+      target: [at[0]!, at[2]!],
+      max: strideMax() * ROUND_STRIDE,
+      straight,
+      reaches: (spot) => reachesFrom(me, id, fist, lock, at, spot, undefined, LEGS_SPARE),
+      free: (spot) => lets(spot, from) && wayTo(spot) !== null,
+      clearOf: lyingRoom.clearOf,
+      legsIn: (spot) => me.legsInFrom(id, at, lock.front, spot, skin),
+    })
+    const way = found && found.spot !== straight ? wayTo(found.spot) : null
+    return found && way ? { ...lock, stand: found.spot, way } : lock
+  }
+  /** Who the player punches on the floor, for its legs to keep out of (`MannequinAvatar.keepLegsOut`): from the punch on, until it walks off, throws something else or that body gets up. */
+  let atFeet: Other | null = null
+  const lyingAtFeet = (): pure.BodySkin | null => {
+    const strike = avatar?.fight.state === 'strike' ? avatar.fight.strike : null
+    if (strike && (strike === SHOVE_STRIKE || pure.isKickClip(strike))) atFeet = null
+    else if (strike && playerStrike?.id === strike) atFeet = playerStrike.lock?.lying && !ARM_REGION.test(playerStrike.lock.region) ? playerStrike.lock.body : null
+    const [kx, kz] = options.slot.view?.walkIntent ?? [0, 0]
+    if (atFeet && (atFeet.npc?.down?.phase !== 'lie' || kx !== 0 || kz !== 0)) atFeet = null
+    return atFeet && lyingRoom.skinOf(atFeet)
+  }
   /** How far the player may step toward `at` (world) before a body (`blockedBy`) or the room is in its way, up to the longest step of a blow, metres. */
   const stepRoomTo = (at: ArrayLike<number>): number => {
     const { x, z } = playerPlace()
@@ -4440,11 +4484,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const low = stoopedLockOf(lock, region)
       punches.follow(low, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
       const short = me.stoopShortOf(id, AIM_WORLD, front, lock.lying ? stepRoomTo(AIM_WORLD) : undefined)
-      if (short === 0) return low
+      if (short === 0) return offLegs(me, id, fist, low)
       // past the hips of the body lying, or where the arm would stop just short of it, the player goes round to it (not to one still falling from its feet, whose place changes under the way)
       const stand = lock.body.npc?.down?.phase === 'lie' ? standRoundOf(me, id, fist, low, AIM_WORLD, short) : null
-      if (stand) return { ...low, stand }
-      if (short <= (id === SHOVE_STRIKE ? PALM_PLANNED : FIST_TOLERANCE)) return low
+      if (stand) return offLegs(me, id, fist, { ...low, stand })
+      if (short <= (id === SHOVE_STRIKE ? PALM_PLANNED : FIST_TOLERANCE)) return offLegs(me, id, fist, low)
     }
     // an uppercut comes from under: to the trunk of somebody small, lower than its arm gets with no room left to step in, the body goes down too
     if (id !== UPPERCUT || lock.lying || lock.answer === 'head') return lock

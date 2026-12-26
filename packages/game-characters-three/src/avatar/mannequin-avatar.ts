@@ -21,6 +21,8 @@ import type { THREE_NS, Three } from '../three'
 import { nearestOf, toFrame, toWorld } from './mannequin-shove-palms'
 import { createFistStoop } from './mannequin-stoop'
 import type { FistStoop } from './mannequin-stoop'
+import { createLyingLegs } from './mannequin-lying-legs'
+import type { LyingLegs } from './mannequin-lying-legs'
 import { KICK_STEP_FROM, createBlowStride, kickStepSecondsOf } from './mannequin-stride'
 import type { StrideSource } from './mannequin-stride'
 
@@ -418,6 +420,12 @@ export type MannequinAvatar = {
    * points there and stops short.
    */
   aimStrikes(source: StrikeAimSource | null): void
+  /** How far the body steps in for punch `id` at `target` (world) on a body on the floor, facing `yaw`, up to `floor` metres: the way it takes with no place of its own to go to (`StrikeAim.stand`). `head`: with some of the reach left. */
+  stoopStepTo(id: string, target: ArrayLike<number>, yaw: number, floor: number, head: boolean): number
+  /** Who lies at its feet as it is now, asked every frame, for the legs to keep out of (`createLyingLegs`), or null. */
+  keepLegsOut(source: (() => pure.BodySkin | null) | null): void
+  /** How deep the legs would be in `other` at the contact of punch `id` at `target` thrown from `spot` (world), the body facing `yaw` as it begins, metres; Infinity with no such punch. */
+  legsInFrom(id: string, target: ArrayLike<number>, yaw: number, spot: readonly [number, number], other: pure.BodySkin): number
   /** The bodies its arms keep out of while it fights (`pure.createArmClearance`), or null: a blow from too near stops on their skin, its elbow bent. */
   keepArmsOut(around: ArmsAround | null): void
   /** The room the blow playing has, as a share of its clip's extension (`pure.strikeRoomOf`; 1 with nothing aimed at). */
@@ -718,6 +726,13 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   }
   /** The body going down for a punch at the hips or a leg: made at the first one. */
   let stoop: FistStoop | null = null
+  let lyingSource: (() => pure.BodySkin | null) | null = null
+  let lyingLegs: LyingLegs | null = null
+  const lyingLegsOf = (): LyingLegs => (lyingLegs ??= createLyingLegs(skeleton))
+  /** The legs are laid out of who lies at the feet: the body is not where the plan of the stoop had it. */
+  let legsMoved = false
+  /** The body down for a punch looked at from a place it does not stand at (`legsInFrom`). */
+  const downPose = pure.createPose(skeleton)
   const stoopOf = (): FistStoop => (stoop ??= createFistStoop(skeleton))
   /** The arm of the guard's rear hand, held low while the body is down (`layStoopGuard`): its places in the pose, by side, and how much of the low guard shows. */
   const armSlotsOf = (side: pure.Side): readonly number[] => ['clavicle', 'shoulder', 'elbow', 'forearm', 'wrist'].flatMap((base) => {
@@ -1058,6 +1073,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const STOOPED = new Float64Array(3)
   const ROUND_KNUCKLE = new Float64Array(3)
   /** The stooped fist measured from where it is (the same object every frame). */
+  /** Seconds before the contact the body makes up for an arm that would stop short. CHOSEN. */
+  const GIVES_IN = 0.12
+  /** From the shoulder of that fist to where it goes. */
+  const SHORT_WAY = new Float64Array(3)
   const ROUND_FIST: { hand: 'L' | 'R'; guard: ArrayLike<number>; knuckle: ArrayLike<number>; shoulder: ArrayLike<number>; settled: number } = { hand: 'L', guard: ROUND_KNUCKLE, knuckle: ROUND_KNUCKLE, shoulder: ROUND_KNUCKLE, settled: 0 }
   /**
    * How far the body steps in for a stooping punch at `target` (the body's frame): the shortest way from which it gets there, up to `max`, the target then as it is from there in `STOOPED`; null when it
@@ -1076,6 +1095,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       go = Math.min(max, go + (short < Infinity ? short : STOOP_TRY))
     }
   }
+  /** The step in for a stooping punch as it is thrown: with some of the reach left (`spares`) when there is the way for it. */
+  const blowStepOf = (fist: NonNullable<ReturnType<Fight['fistOf']>>, contactPose: Float64Array, target: ArrayLike<number>, max: number, floor: number | undefined, spares: boolean): number =>
+    (spares ? stoopStepOf(fist, contactPose, target, max, floor, STOOP_SPARE) : null) ?? stoopStepOf(fist, contactPose, target, max, floor) ?? 0
   /** The leg of the kick playing is not on its way out yet: turned into another kick now, the body still steps for it. */
   const kickGathers = (): boolean => {
     const timeline = fight.timeline
@@ -1112,11 +1134,22 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         if (contactPose) {
           const { max } = strideSource ?? { max: 0 }
           // (at the head of a body on the floor or at one getting up, with some of the reach left when there is the way for it)
-          const go = strideSource && !point.stand ? ((point.moves ? stoopStepOf(fist, contactPose, aimLocal, max, point.floor, STOOP_SPARE) : null) ?? stoopStepOf(fist, contactPose, aimLocal, max, point.floor) ?? 0) : 0
+          const go = strideSource && !point.stand ? blowStepOf(fist, contactPose, aimLocal, max, point.floor, point.moves === true) : 0
           const flat = Math.hypot(aimLocal[0]!, aimLocal[2]!)
           lack.from = flat - go
           if (go > 0) for (const k of [0, 2]) aimLocal[k] = aimLocal[k]! * (1 - go / flat)
         }
+        const lying = contactPose && point.floor !== undefined ? (lyingSource?.() ?? null) : null
+        if (contactPose && lying) {
+          // the feet go to where they are out of who lies there as the fist lands
+          const { x, y, z } = mannequin.root.position
+          const far = Math.hypot(aimPoint[0]! - x, aimPoint[2]! - z) || 1
+          const go = Math.max(0, far - lack.from)
+          const at = point.stand ?? ([x + ((aimPoint[0]! - x) * go) / far, z + ((aimPoint[2]! - z) * go) / far] as const)
+          const turned = stoopOf().downAt(fist, contactPose, aimLocal, downPose)
+          lyingLegsOf().left(downPose, lying, { x: at[0], y, z: at[1], yaw: yaw + turned })
+        }
+        lyingLegs?.plan(lying !== null)
         if (contactPose) stoopOf().begin(fist, contactPose, aimLocal, contactIn, began.times.end - began.times.contact, yaw)
         else stoopOf().face(aimLocal, contactIn, yaw)
       } else {
@@ -1239,6 +1272,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         stoopedFist = stoop.lay(pose, stand, thrown ? aimLocal : null, dt)
       }
     }
+    const lying = lyingSource?.() ?? null
+    if (!timeline) lyingLegs?.plan(false)
+    if (choice.id === 'prone' || stand === 'airborne' || air?.committed) lyingLegs?.drop()
+    else if (lying || lyingLegs) legsMoved = lyingLegsOf().lay(pose, stand, lying, placeNow(), timeline ? contactInOf(timeline) : -1, dt)
     if (stoop) layStoopGuard(timeline, dt)
     if (stoopedFist && shovesLying()) layHeadRoom(dt)
     if (!aim || !timeline || fight.strike !== aim.id || choice.id === 'prone') {
@@ -1280,12 +1317,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return
     }
     aimToLocal(mannequin.root.rotation.y)
-    if ((aim.point.stand || aim.point.moves) && stoopedFist) {
+    if ((aim.point.stand || aim.point.moves || legsMoved) && stoopedFist) {
       // gone round to strike, or stepping to the head of a body on the floor or to one getting up, the feet are not where the plan of the stoop had them, nor the fist: by the contact it is measured from where it is
       pure.poseSkeleton(skeleton, pose, posed, stand)
       const at = skeleton.index.get(`middleMCP${aim.hand}`)! * 3
       const { knuckle } = stoopedFist
       const settled = weight ** 8
+      const from = skeleton.index.get(`shoulder${aim.hand}`)! * 3
+      for (let k = 0; k < 3; k++) SHORT_WAY[k] = aimLocal[k]! - posed.position[from + k]!
       for (let k = 0; k < 3; k++) ROUND_KNUCKLE[k] = knuckle[k]! + settled * (posed.position[at + k]! - knuckle[k]!)
       ROUND_FIST.settled = settled
       ROUND_FIST.hand = stoopedFist.hand
@@ -1295,6 +1334,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     }
     if (aim.id === 'uppercut' && aim.point.floor !== undefined) aimLocal[1] = aimLocal[1]! + SCOOP_OVER * Math.min(1, Math.max(0, contactInOf(timeline) / SCOOP_DOWN))
     aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, stoopedFist, aim.point.beside ? besideOnSkin : null)
+    if (legsMoved && stoopedFist && aimState.shortBy > 0 && aimState.shortBy < Infinity && contactInOf(timeline) > 0 && contactInOf(timeline) < GIVES_IN) {
+      // the feet are not where the plan of the stoop had them: what the body lacks of it, it makes up for by the contact
+      const far = Math.hypot(SHORT_WAY[0]!, SHORT_WAY[1]!, SHORT_WAY[2]!) || 1
+      for (let k = 0; k < 3; k++) SHORT_WAY[k] = SHORT_WAY[k]! / far
+      lyingLegs?.give(aimState.shortBy, SHORT_WAY)
+    }
   }
   /** The view's room before another body's fist, read after the body moved (`createLensRoom`). */
   const stepLens = (dt: number): void => {
@@ -1758,6 +1803,29 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return strideSource && stoopStepOf(fist, contactPose, aimLocal, strideSource.max, floor) !== null ? 0 : stoopOf().shortOf(fist, contactPose, aimLocal, floor !== undefined)
     },
     limbShortOf,
+    stoopStepTo(id, target, yaw, floor, head) {
+      const fist = fight.fistOf(id)
+      const contactPose = fight.contactPoseOf(id)
+      if (!fist || !contactPose || !strideSource) return 0
+      aimPoint.set(target)
+      aimToLocal(yaw)
+      return blowStepOf(fist, contactPose, aimLocal, strideSource.max, floor, head)
+    },
+    keepLegsOut(source) {
+      lyingSource = source
+    },
+    legsInFrom(id, target, yaw, spot, other) {
+      const fist = fight.fistOf(id)
+      const contactPose = fight.contactPoseOf(id)
+      if (!fist || !contactPose) return Infinity
+      const { x, y, z } = mannequin.root.position
+      aimPoint[0] = target[0]! - spot[0] + x
+      aimPoint[1] = target[1]!
+      aimPoint[2] = target[2]! - spot[1] + z
+      aimToLocal(yaw)
+      const turned = stoopOf().downAt(fist, contactPose, aimLocal, downPose)
+      return lyingLegsOf().left(downPose, other, { x: spot[0], y, z: spot[1], yaw: yaw + turned })
+    },
     kickReachTo(id, target, room) {
       const foot = fight.footOf(id)
       const contactPose = fight.contactPoseOf(id)
