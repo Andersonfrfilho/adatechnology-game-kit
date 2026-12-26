@@ -307,6 +307,8 @@ export type StepClips = {
   /** Asks for the clip `id` once nothing else is asked for (`work(true)`): a clip the body may need, not one it needs to start. */
   later(id: StepPlanId): void
   clip(id: StepPlanId): StepClip | null
+  /** Forgets the clip `id`, done or not: its next plan is another one. */
+  forget(id: StepPlanId): void
   /** Solves the next sample of the plan being solved (starting the next plan asked for when none is, and with `later` one asked for later when none is); answers whether it did any work. */
   work(later?: boolean): boolean
   /** The clips asked for that are not done yet (being solved, asked, asked for later). */
@@ -335,6 +337,12 @@ export const createStepClips = (skeleton: pure.Skeleton): StepClips => {
       if (!asked(id) && !waits.some((entry) => entry.id === id)) waits.push({ id, plan: undefined })
     },
     clip: (id) => done.get(id) ?? null,
+    forget(id) {
+      done.delete(id)
+      if (job?.id === id) job = null
+      const queued = queue.findIndex((entry) => entry.id === id)
+      if (queued >= 0) queue.splice(queued, 1)
+    },
     get waiting() {
       return queue.length + waits.length + (job ? 1 : 0)
     },

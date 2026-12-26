@@ -18,8 +18,10 @@ const TRUNK_STEP = 16
 /** The most the ball of a foot on the floor goes along it in a frame, metres; and how near the floor that is. */
 const FOOT_STEP = 0.012
 const ON_FLOOR = 0.008
+/** The most the ball of a foot goes in a frame in the air, metres: a swing of 60 cm in the 0.24 s of a step. */
+const FOOT_SWING = 0.075
 
-const shotOf = (id: string, temperament: 'untrained' | 'fighter', kind: 'front' | 'side' | 'round', region: 'chest' | 'stomach' | 'ribsL' | 'ribsR', round = 0) => {
+const shotOf = (id: string, temperament: 'untrained' | 'fighter', kind: 'front' | 'side' | 'round', region: 'chest' | 'stomach' | 'pelvis' | 'ribsL' | 'ribsR', round = 0) => {
   const { play, frames, standAt, placeOf, posedOf, bodyOf, rested } = bench
   expect(play.cast(id, temperament)).toBe(true)
   play.setKickRoll(() => 0)
@@ -58,7 +60,7 @@ const shotOf = (id: string, temperament: 'untrained' | 'fighter', kind: 'front' 
   }
   const start = read()
   let last = start
-  const shot = { landed: play.fight.landed > landed, region: play.fight.kick?.region, lean: 0, across: 0, bow: 0, hands: Infinity, begins: Infinity, step: 0, slid: 0, slidAt: 0, went: 0, worst: '' }
+  const shot = { landed: play.fight.landed > landed, region: play.fight.kick?.region, lean: 0, across: 0, bow: 0, hands: Infinity, begins: Infinity, step: 0, slid: 0, slidAt: 0, went: 0, worst: '', foot: 0, stepped: 0 }
   const leanOf = (at: ReturnType<typeof read>, axis: 0 | 1): number => at.world('neck')[axis] - at.world('pelvis')[axis]
   for (let i = 1; i <= FRAMES; i++) {
     frames(1)
@@ -72,11 +74,15 @@ const shotOf = (id: string, temperament: 'untrained' | 'fighter', kind: 'front' 
     if (i >= 10 && i <= 20) shot.hands = Math.min(shot.hands, ...['wristL', 'wristR'].map((name) => now.world('lumbar')[0] - now.world(name)[0]))
     if (shot.begins === Infinity && turned(start.posed, now.posed, j('thoracic')) > 2) shot.begins = i
     shot.step = Math.max(shot.step, ...['lumbar', 'thoracic', 'neck', 'head'].map((name) => turned(last.posed, now.posed, j(name))))
+    // (a pivot after the reaction moves the feet by its own clip)
+    const { turning } = play.npcOf(id)!
     for (const name of ['toesL', 'toesR']) {
       const sole = skeleton.reference[j(name) * 3 + 1]!
       const [a, b] = [last.world(name), now.world(name)]
+      if (!turning) shot.foot = Math.max(shot.foot, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]))
       if (a[2] - sole > ON_FLOOR || b[2] - sole > ON_FLOOR) continue
       const slid = Math.hypot(a[0] - b[0], a[1] - b[1])
+      if (!turning) shot.stepped = Math.max(shot.stepped, slid)
       if (slid > shot.slid) [shot.slid, shot.slidAt] = [slid, i]
     }
     last = now
@@ -124,5 +130,22 @@ describe('a kick to the trunk throws the body the way it goes', () => {
     if (round === 0) expect(shot.hands, 'the hands in front of the trunk').toBeGreaterThan(0.05)
     expect(shot.went, 'it steps back').toBeGreaterThan(0.15)
     expect(shot.step).toBeLessThan(TRUNK_STEP)
+  }, 600000)
+
+  // virado, o chute o pega girando para o jogador ou na base de luta em que o giro o deixou: um pé saltava até 35 cm num quadro
+  it.each([
+    ['elder_m', 'side', 'chest', 90], ['elder_m', 'front', 'ribsL', 135], ['elder_m', 'front', 'stomach', 180], ['elder_m', 'front', 'stomach', -45], ['elder_m', 'side', 'pelvis', 90],
+    ['average_f', 'front', 'ribsL', 45], ['average_f', 'side', 'chest', 180], ['average_f', 'front', 'stomach', 90], ['average_f', 'side', 'ribsR', -45],
+  ] as const)('%s: %s on the %s, turned %s degrees, steps from where its feet are', (id, kind, region, round) => {
+    const shot = shotOf(id, 'untrained', kind, region, round)
+    const cm = (m: number): string => (m * 100).toFixed(1)
+    console.log(`T ${id} ${kind} ${region} ${round} -> ${shot.region}: away ${cm(shot.lean)} bow ${cm(shot.bow)} hands ${cm(shot.hands)}; from frame ${shot.begins}; a frame: ${shot.step.toFixed(1)} deg, foot ${cm(shot.foot)}, on the floor ${cm(shot.stepped)} cm; went ${cm(shot.went)}`)
+    expect(shot.landed).toBe(true)
+    expect(shot.begins, 'it reacts at once').toBeLessThanOrEqual(3)
+    expect(Math.max(shot.lean, shot.bow), 'thrown or folded').toBeGreaterThan(0.12)
+    expect(shot.went, 'it steps back').toBeGreaterThan(0.15)
+    expect(shot.step).toBeLessThan(TRUNK_STEP)
+    expect(shot.foot, 'no foot jumps').toBeLessThan(FOOT_SWING)
+    expect(shot.stepped).toBeLessThan(FOOT_STEP)
   }, 600000)
 })

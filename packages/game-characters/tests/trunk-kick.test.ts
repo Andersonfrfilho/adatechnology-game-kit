@@ -62,6 +62,29 @@ describe.each(BODIES)('a kick to the trunk of %s', (_, skeleton) => {
     expect(thrown.of('neck')[2]).toBeLessThan(before.of('neck')[2])
   })
 
+  it('the step from a stance begins with the feet where they are, and ends with them side by side', () => {
+    const guard = pure.kickGuardPoseOf(skeleton)
+    const feet = pure.standingFeetOf(skeleton, guard)
+    const plan = pure.trunkKickStepOf([0, -1], 0.4, feet)
+    const solver = pure.steppingSolverOf(skeleton, plan)
+    const offOf = (key: pure.SequenceKey, wanted: pure.StandingFeet, by: number): number => {
+      const pose = pure.createPose(skeleton)
+      for (const [name, value] of Object.entries(key.angles)) {
+        const [joint, axis] = name.split('.') as [string, string]
+        pose[pure.poseSlot(skeleton, joint, axis)] = value
+      }
+      const stands = pure.standingFeetOf(skeleton, pose)
+      return Math.max(...(['L', 'R'] as const).map((side) => Math.hypot(stands[side].at[0] - wanted[side].at[0], stands[side].at[1] - wanted[side].at[1] + by)))
+    }
+    const rested = pure.standingFeetOf(skeleton, rest)
+    let last = solver.solve(0)
+    expect(offOf(last, feet, 0)).toBeLessThan(0.02)
+    // from the rest's places they would be this far off: the jump of the foot
+    expect(offOf(last, rested, 0)).toBeGreaterThan(0.1)
+    for (let k = 1; k <= solver.samples; k++) last = solver.solve(k)
+    expect(offOf(last, rested, 0)).toBeLessThan(0.02)
+  })
+
   it('the feet stay, no joint jumps, and it ends where it began', () => {
     const guard = pure.kickGuardPoseOf(skeleton)
     for (const [stance, arms] of [[rest, 1], [guard, 0]] as const) for (const kick of [kickOf('front', 'chest'), kickOf('front', 'stomach'), kickOf('round', 'chest')]) {
