@@ -19,6 +19,10 @@ const TURN_SHARE = 0.6
 const TURN_BACK = 0.35
 /** Nearer than its own front foot a low target would be struck through the player's leg: this much of it is let go, metres. */
 const TOO_NEAR = 0.05
+/** So many of the last plans are kept (`FistStoop.shortOf`): those of one press. */
+const LOOKED = 64
+/** A target a metre away takes no more than this off what a punch lacks, metres; off how much too near it is, twice this. MEASURED: up to 1 and 1.35. */
+const NEARER = 1.1
 /** Lower than this there is nothing left of the stoop. */
 const UPRIGHT = 1e-4
 
@@ -37,6 +41,8 @@ export type FistStoop = {
    * lying (`floor`) the legs always end before the whole depth, and the trunk folds for the rest: only what the fist lacks counts.
    */
   shortOf(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, floor?: boolean): number
+  /** Whether a punch `shortOf` already looked at says one at `target` stops farther than `within` metres from it: a target that much nearer still lacks the rest. False says nothing. */
+  lacks(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, within: number): boolean
   /** The body at the contact of a punch at `target` (the body's frame, still to turn to it) once down for it, into `out`; the turn it makes to it, radians. */
   downAt(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, out: Float64Array): number
   /** A punch begins at `target` (the body's frame as the room has it turned), `contactIn` seconds of its clip from its contact and `recoverIn` from there to its end. */
@@ -115,14 +121,33 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     if (turnTo !== 0) turnToward(0, TURN_BACK)
   }
 
+  // a press plans the same punch at places round the body, and again as it begins: the last plans are kept
+  const looked = Array.from({ length: LOOKED }, (): { pose: Float64Array | null; palms: boolean; hand: 'L' | 'R'; floor: boolean; at: Float64Array; short: number; near: number } => ({ pose: null, palms: false, hand: 'L', floor: false, at: new Float64Array(3), short: 0, near: 0 }))
+  let next = 0
+  const awayFrom = ({ at }: (typeof looked)[number]): number => NEARER * Math.hypot(faced[0]! - at[0]!, faced[1]! - at[1]!, faced[2]! - at[2]!)
+  const isOf = (seen: (typeof looked)[number], fist: Fist, contactPose: Float64Array): boolean => seen.pose === contactPose && seen.hand === fist.hand && seen.palms === (fist.other !== undefined)
+
   return {
-    shortOf(fist, contactPose, target, floor = false) {
-      trial ??= pure.createStrikeStoop(skeleton)
+    lacks(fist, contactPose, target, within) {
       faceOf(target)
+      return looked.some((seen) => isOf(seen, fist, contactPose) && seen.floor && seen.short < Infinity && seen.short - awayFrom(seen) > within)
+    },
+    shortOf(fist, contactPose, target, floor = false) {
+      faceOf(target)
+      const known = looked.find((seen) => isOf(seen, fist, contactPose) && seen.floor === floor && seen.at[0] === faced[0] && seen.at[1] === faced[1] && seen.at[2] === faced[2])
+      if (known) return known.short
+      // (nor does a target too near for the arm to fold stop being so any sooner)
+      if (looked.some((seen) => isOf(seen, fist, contactPose) && seen.near - 2 * awayFrom(seen) > TOO_NEAR)) return Infinity
+      trial ??= pure.createStrikeStoop(skeleton)
       const plan = trial.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: 1, recoverIn: 1, bent: bentOf(fist) })
       trial.release()
       trial.step(10)
-      return (plan.fits || floor) && plan.nearBy <= TOO_NEAR ? plan.shortBy : Infinity
+      const short = (plan.fits || floor) && plan.nearBy <= TOO_NEAR ? plan.shortBy : Infinity
+      const seen = looked[next]!
+      next = (next + 1) % LOOKED
+      Object.assign(seen, { pose: contactPose, palms: fist.other !== undefined, hand: fist.hand, floor, short, near: plan.nearBy })
+      seen.at.set(faced)
+      return short
     },
     downAt(fist, contactPose, target, out) {
       trial ??= pure.createStrikeStoop(skeleton)

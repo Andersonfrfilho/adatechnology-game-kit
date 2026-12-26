@@ -36,8 +36,6 @@ const OPEN = {
   'elder_m first': { count: 21, worst: 0.119 },
   'elder_m third': { count: 22, worst: 0.114 },
 } as const
-/** DEBT: the punches that miss, stop farther than `ON_SKIN` from the skin or land on another region than before: the arm of who lies there is over the belly by then. */
-const OFF: readonly string[] = ['average_f first 0.50 head punch_right', 'average_f first 0.60 legs jab', 'average_f first 0.60 legs punch_right']
 
 const legsKeptOut = async (ID: string, camera: 'first' | 'third', aways: readonly number[], looks: readonly Look[]): Promise<void> => {
   const { fallOf } = pure
@@ -142,7 +140,7 @@ const legsKeptOut = async (ID: string, camera: 'first' | 'third', aways: readonl
     }
     const row = `${ID} ${camera} ${away.toFixed(2)} ${look} ${strike}: ${shot.hit ? 'hit' : 'MISSED'} ${taken?.region}, fist ${(shot.fist * 100).toFixed(1)}, start ${(start.depth * 100).toFixed(1)} (${start.part}), deepest ${(deepest.depth * 100).toFixed(1)} (${deepest.part}) at ${deepest.frame}/${contact}, went ${Math.hypot(room.playerPosition[0] - pressed[0], room.playerPosition[2] - pressed[2]).toFixed(2)}`
     console.log(`legs: ${row}`)
-    if (!OFF.includes(`${key} ${away.toFixed(2)} ${look} ${strike}`) && (!shot.hit || shot.fist > ON_SKIN || taken?.region !== before[thrown])) wrong.push(row)
+    if (!shot.hit || shot.fist > ON_SKIN || taken?.region !== before[thrown]) wrong.push(row)
     thrown++
     if (deepest.depth > Math.max(IN_BODY, start.depth + 1e-3)) {
       through.push(row)
