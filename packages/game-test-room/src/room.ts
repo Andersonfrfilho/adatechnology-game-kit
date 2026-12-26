@@ -1140,7 +1140,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const restoreScenery = (): void => {
     for (const [objectId, o] of sceneryObjects) if (!entries.has(objectId)) placeScenery(objectId, o.item, o.position, o.rotationY, o.isCarried)
   }
-  const addScenery = (itemId: string, { position, rotationY = 0, carried = false }: { readonly position: Vec3; readonly rotationY?: number; readonly carried?: boolean | 'other' }): { objectId: string; root: unknown; letGo(): void; remove(): void } | null => {
+  const addScenery = (itemId: string, { position, rotationY = 0, carried = false }: { readonly position: Vec3; readonly rotationY?: number; readonly carried?: boolean | 'other' }): { objectId: string; root: unknown; letGo(): void; takeUp(): void; remove(): void } | null => {
     const item = catalogMap.get(itemId)
     if (!item) return null
     const objectId = `${item.id}_scenery_${sceneryObjects.size + 1}`
@@ -1156,7 +1156,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         sceneryObjects.delete(objectId)
         removeEntry(objectId)
       },
-      letGo: () => carriedScenery.letGo(objectId),
+      letGo: () => carriedScenery.letGo(objectId), takeUp: () => carriedScenery.takeUp(objectId),
     }
   }
 
