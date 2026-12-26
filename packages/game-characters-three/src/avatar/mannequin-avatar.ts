@@ -1380,6 +1380,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         stride.drop()
         // the fall goes on from where the body was drawn: nothing is left to come back from when it is up
         pushed.x = pushed.z = 0
+        // (a blow that stood it up and knocked it out at once: the way into its feet is not walked when it gets up)
+        intoFeet = 0
         fight.step(dt, false)
         // a blow that was on its way when the body fell is not drawn when it is up, nor is its arm carried into the next one
         landedNow = null

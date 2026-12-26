@@ -3716,6 +3716,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     kickMark = null
     groundKick = null
     risingKick = null
+    landingKick = laidKick = null
+    felling = null
+    fallenOn = null
+    playerShove = pressedShove = null
+    shoveLock = null
+    shovedLast = null
+    shoveLanding = false
     forgetPressedKick()
   }
   const buildAvatar = (): void => {
@@ -4125,7 +4132,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     facing = null
     reactions.clear()
     forgetBlows()
-    playerShove = null
     playerShoveFall = null
     playerStumble = null
     roomBumper.reset()
