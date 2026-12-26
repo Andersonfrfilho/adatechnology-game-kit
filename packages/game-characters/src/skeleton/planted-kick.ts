@@ -630,10 +630,11 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     const [wasX, wasZ] = [pose[0]!, pose[2]!]
     const last = typeof landed === 'string' ? pointsOver : points
     const reads = (k: number): boolean => (k >= (landed ? 0 : trunkFrom) && k < last) || (landed !== false && k >= pointsOver)
-    for (let pass = 0; pass < TRUNK_PASSES; pass++) {
+    let deep = 0
+    let at = -1
+    const readDeepest = (): void => {
       poseSkeleton(skeleton, pose, posed, stand)
-      let deep = 0
-      let at = -1
+      deep = 0
       for (let k = 0; k < pointsArms; k++) {
         if (!reads(k)) continue
         const depth = depthOf(k)
@@ -641,7 +642,18 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
         deep = depth
         at = k
       }
+    }
+    let least = Infinity, leastX = wasX, leastZ = wasZ
+    const keepLeast = (): void => {
+      if (deep >= least) return
+      least = deep
+      leastX = pose[0]!
+      leastZ = pose[2]!
+    }
+    for (let pass = 0; pass < TRUNK_PASSES; pass++) {
+      readDeepest()
       if (deep <= config.pressed) return true
+      keepLeast()
       let wayX = x, wayZ = z
       if (landed) {
         // a body that falls may come from any side: out of it by the shortest way over the floor
@@ -664,6 +676,13 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       }
       pose[0] = pose[0]! + wayX * deep
       pose[2] = pose[2]! + wayZ * deep
+    }
+    if (landed === true) {
+      // the leg on its way back between two limbs of a body lying: out of one it went into the other, 3.4 cm for one it was 1.3 in
+      readDeepest()
+      keepLeast()
+      pose[0] = leastX
+      pose[2] = leastZ
     }
     if (landed !== 'over') return false
     const [greedyX, greedyZ] = [pose[0]!, pose[2]!]
