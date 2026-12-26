@@ -107,7 +107,7 @@ const OVER = 0.22
 const LAID = 0.4
 /** What `press` leaves between the palm and the skin, and round the rest of the hand, metres: the flesh drawn is fuller than the skin the palms are laid on. */
 const FLESH = 0.012
-const ROUND = 0.006
+const ROUND = 0.008
 /** A place of `press` in the body as it is this frame goes back out of it the way it came, in so many goes at most. */
 const BACK_OUT = 8
 /** How much less the turn of the hand counts where nothing else gets the palm to its place. */
