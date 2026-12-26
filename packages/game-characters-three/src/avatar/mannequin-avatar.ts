@@ -695,7 +695,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const shovedNow = (): pure.ClearanceBody | null =>
     around && fight.state === 'strike' && aim && fight.fistOf(aim.id)?.other && aim.point(aimPoint) ? nearestOf(around.bodies, around.count(), aimPoint) : null
   /** The shove goes down to a body lying: its head's room is measured with the body down for it (`aimLimb`). */
-  const shovesLying = (): boolean => stoop?.active === true && aim?.point.beside !== undefined && aim.point.floor !== undefined
+  const shovesLying = (): boolean => stoop?.active === true && aim?.point.floor !== undefined && aim.point.lay !== undefined
   const layHeadRoom = (dt: number): void => {
     const { position, rotation } = mannequin.root
     const shoved = shovedNow()
@@ -994,7 +994,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     const yaw = mannequin.root.rotation.y + (stoop?.turnLeft ?? 0)
     const c = Math.cos(yaw), s = Math.sin(yaw)
     // a blow of the whole body (`StrikeAim.lay`) has no one point: it steps to the body it goes at
-    if (aim?.id === id && !aim.point.lay) {
+    if (aim?.id === id && (!aim.point.lay || aim.point.stoops)) {
       if (!aim.point(aimPoint)) return
       if (aim.point.stand) lack.left = wayTo(x, z, aim.point.stand[0], aim.point.stand[1])
       else if (aim.point.stoops === true) lack.left = Math.max(0, wayTo(x, z, aimPoint[0]!, aimPoint[2]!) - lack.from)
@@ -1121,7 +1121,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (began && choice.id !== 'prone' && stand !== 'airborne') {
         readLack(!turned)
         const hold = foot && !turned ? kickStepSecondsOf(Math.min(lack.left, strideSource?.max ?? 0)) : 0
-        stride.begin(posed, { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: drawnYaw }, contactInOf(began) + hold, hold, lack.left, lack.way, foot ? (foot.leg === 'L' ? 'R' : 'L') : undefined, aim?.point.stoops === true && lack.left < (aim.point.moves ? STOOP_SPARE : STOOP_NEAR), !turned && aim?.point.lay !== undefined)
+        stride.begin(posed, { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: drawnYaw }, contactInOf(began) + hold, hold, lack.left, lack.way, foot ? (foot.leg === 'L' ? 'R' : 'L') : undefined, aim?.point.stoops === true && lack.left < (aim.point.moves ? STOOP_SPARE : STOOP_NEAR), !turned && aim?.point.lay !== undefined && !aim.point.stoops)
       }
     }
     if (choice.id === 'prone' || stand === 'airborne' || air?.committed) stride.drop()
@@ -1246,7 +1246,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         arms.settle(pose, fight.weight, dt)
         shovePose.set(pose)
         // on their way out the arms still keep out of the body, and they do again as it leaves them
-        const past = timeline.time - (times.contact - times.start)
+        // (over a body on the floor they are drawn on its skin for the frame of the contact itself)
+        const past = timeline.time - (times.contact - times.start) - (aim.point.stoops ? dt : 0)
         shoveWeight = past > 0 ? weight * Math.max(0, 1 - past / SHOVE_LEAVES) : weight ** 2
       }
       return

@@ -19,6 +19,8 @@ const TURN_SHARE = 0.6
 const TURN_BACK = 0.35
 /** Nearer than its own front foot a low target would be struck through the player's leg: this much of it is let go, metres. */
 const TOO_NEAR = 0.05
+/** CHOSEN: how much nearer than a fist both shoulders have to be for the two palms to get there, metres. */
+const SQUARE = 0.06
 /** Lower than this there is nothing left of the stoop. */
 const UPRIGHT = 1e-4
 
@@ -71,8 +73,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     const r = skeleton.reference
     return (points[hand] ??= { joint: `middleMCP${hand}`, at: [r[j]!, r[j + 1]!, r[j + 2]!] })
   }
-  /** What a blow of both palms loses of the arm's reach to its wrists. */
-  const bentOf = (fist: Fist): number => (fist.other ? armLengthOf(skeleton, fist.hand) - palmReachOf(skeleton, fist.hand) : 0)
+  /** What a blow of both palms loses of the arm's reach to its wrists, and to the trunk that turns no shoulder toward it. */
+  const bentOf = (fist: Fist): number => (fist.other ? armLengthOf(skeleton, fist.hand) - palmReachOf(skeleton, fist.hand) + SQUARE : 0)
   const faced = new Float64Array(3)
   /** The turn that leaves `target` in front, within `left` degrees of it, radians (positive to the left, as the root's yaw), and `target` in the frame turned by it, into `faced`. */
   const faceOf = (target: ArrayLike<number>, within = FACED, left = FACED): number => {

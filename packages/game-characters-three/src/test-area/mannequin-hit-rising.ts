@@ -151,7 +151,7 @@ const KICK_NEAR = 0.15
 const KICK_ON = 0.03
 /** With no bare region the leg gets this near to (what the room takes as landed), the kick goes at one that another part covers: over somebody flat the player may stand too near for the foot to get to what is bare. */
 const KICK_LANDS = 0.06
-/** What a kick or a shove goes at on a body getting up: the bare regions of it under the look (`pure.createGroundPunchAim`), and their skin. */
+/** What a kick goes at on a body getting up: the bare regions of it under the look (`pure.createGroundPunchAim`), and their skin. */
 export const createRisingAim = () => {
   const bare = pure.createGroundPunchAim()
   const skin = pure.createRegionAim()
@@ -220,11 +220,6 @@ export const createRisingAim = () => {
         if (best.off <= (leg ? KICK_ON : KICK_NEAR)) break
       }
       return best
-    },
-    /** The region a blow from `from` that gets `reach` metres along the floor goes at: the bare one nearest to the look among those `takes` accepts, else any bare one, else the chest. */
-    regionOf(body: Parameters<typeof aimed>[0], line: pure.GroundPunchLine, takes: (region: pure.AimRegion) => boolean): pure.AimRegion {
-      const { regions } = bare(aimed(body), line)
-      return regions.find(takes) ?? regions[0] ?? 'chest'
     },
   }
 }
