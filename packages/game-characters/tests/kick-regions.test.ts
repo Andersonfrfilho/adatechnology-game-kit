@@ -71,6 +71,29 @@ describe('a planted kick', () => {
   })
 })
 
+describe('the way out of a body on every side', () => {
+  it('is not looked for again while neither of the two moves, and is when one does', () => {
+    const kick = skeleton.createPlantedKick(me, 'R', 'sweep')
+    let asked = 0
+    let moved = 0
+    /** Bodies packed together all round: no way out within reach. */
+    const crowd = { ...skin, distance: (x: number, y: number, z: number, within?: number) => (asked++, Math.min(...[-0.5, -0.25, 0, 0.25, 0.5].flatMap((dx) => [-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45].map((dz) => skin.distance(x + dx + moved, y, z + dz + 0.8, within))))) }
+    const out = (): { asked: number; went: readonly number[]; ms: number } => {
+      const pose = skeleton.createPose(me)
+      asked = 0
+      const from = performance.now()
+      expect(kick.keepTrunkOut(pose, true, crowd, HERE, 0, -1, 'over')).toBe(false)
+      return { asked, went: [pose[0]!, pose[2]!], ms: performance.now() - from }
+    }
+    const first = out(), again = out()
+    console.log(`way out: ${first.asked} looks at the skin, ${first.ms.toFixed(1)} ms; still, ${again.asked} and ${again.ms.toFixed(1)} ms`)
+    expect(again.went).toEqual(first.went)
+    expect(again.asked).toBeLessThan(first.asked / 2)
+    moved = 0.02
+    expect(out().asked).toBeGreaterThan(again.asked * 2)
+  })
+})
+
 describe('a kick looked for as it plays', () => {
   it('is found standing where the clip lands it, wherever the frame laid before had the foot', () => {
     const contactPose = poseAt(skeleton.kickClipId('sweep', 'L'), 0.34)

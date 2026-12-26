@@ -350,6 +350,9 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     return Math.max(0, radius + gap - distanceTo(ballAt[0]!, ballAt[1]!, ballAt[2]!))
   }
   const outAt = new Float64Array(pointsArms * 4)
+  const seenNow = new Float64Array(4 + pointsArms * 5)
+  /** The last ways out looked for, null with none: still good while neither of the two moved. */
+  const lookedOut: { readonly seen: Float64Array; readonly way: readonly [number, number] | null }[] = []
   /**
    * Takes the whole of `pose` out of the other body by the shortest way over the floor, looked for on every side: from a body between the two legs the way out of one of them leads into the other. Answers whether
    * there is one within `OUT_MOST`; `reads` says which points count.
@@ -363,13 +366,32 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       outAt.set(ballAt, count * 4)
       count++
     }
+    const depthFrom = (x: number, z: number): number => {
+      let deep = 0
+      for (let k = 0; k < count; k++) deep = Math.max(deep, outAt[k * 4 + 3]! - distanceTo(outAt[k * 4]! + x, outAt[k * 4 + 1]!, outAt[k * 4 + 2]! + z))
+      return deep
+    }
+    // what it was looked for with: where the kicker and its points are, and how far the other body is from each
+    const { x: kx, y: ky, z: kz, yaw } = kicker
+    seenNow.fill(0)
+    seenNow.set([kx, ky, kz, yaw])
+    for (let k = 0; k < count; k++) {
+      for (let c = 0; c < 4; c++) seenNow[4 + k * 5 + c] = outAt[k * 4 + c]!
+      seenNow[8 + k * 5] = distanceTo(outAt[k * 4]!, outAt[k * 4 + 1]!, outAt[k * 4 + 2]!)
+    }
+    const known = lookedOut.find(({ seen, way }) => seen.every((was, k) => Math.abs(was - seenNow[k]!) < OUT_STILL) && (!way || depthFrom(way[0], way[1]) <= config.pressed))
+    if (known) {
+      if (!known.way) return false
+      pose[0] = pose[0]! + known.way[0]
+      pose[2] = pose[2]! + known.way[1]
+      return true
+    }
     let best = OUT_MOST
     let bestX = 0, bestZ = 0
     for (let way = 0; way < OUT_WAYS; way++) {
       const x = Math.cos((way * 2 * Math.PI) / OUT_WAYS), z = Math.sin((way * 2 * Math.PI) / OUT_WAYS)
       for (let far = 0; far < best; ) {
-        let deep = 0
-        for (let k = 0; k < count; k++) deep = Math.max(deep, outAt[k * 4 + 3]! - distanceTo(outAt[k * 4]! + x * far, outAt[k * 4 + 1]!, outAt[k * 4 + 2]! + z * far))
+        const deep = depthFrom(x * far, z * far)
         if (deep <= config.pressed) {
           best = far
           bestX = x
@@ -379,6 +401,8 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
         far += deep
       }
     }
+    if (lookedOut.length === OUT_KEPT) lookedOut.shift()
+    lookedOut.push({ seen: Float64Array.from(seenNow), way: best === OUT_MOST ? null : [bestX * best, bestZ * best] })
     if (best === OUT_MOST) return false
     pose[0] = pose[0]! + bestX * best
     pose[2] = pose[2]! + bestZ * best
@@ -867,6 +891,9 @@ const ASIDE = 0.5
 /** The sides a way out is looked for on, and how far it goes at the most, metres. */
 const OUT_WAYS = 16
 const OUT_MOST = 0.4
+/** A way out found, or none, is the one still while nothing moved more than this (metres, radians); so many are kept: the pose drawn asks for one, and the body that falls for another. */
+const OUT_STILL = 0.001
+const OUT_KEPT = 2
 /** How far to each side of a point the way out of the other body is read, metres. */
 const PROBE = 0.01
 /** The room for a body that falls is all there once the leg has come back by one over this of its way. */
