@@ -24,14 +24,6 @@ const PRESSED = 3
 const OTHER_LYING = { contact: 0.07, after: 0.12 }
 /** The farthest the first hand and the other one may be from the skin drawn at the contact, metres: the nearer of the middle knuckle and the last joint of that finger. */
 const ON_SKIN = { first: 0.03, other: 0.07 }
-/** DEBT, only ever smaller: how far a hand goes into a body lying shoved from its legs, both palms on it, metres, by body, distance and look; every other one keeps to `HAND`. */
-const LEGS_DEBT: Readonly<Record<string, number>> = {
-  'average_f 0.7 chest': 0.066,
-  'average_f 0.7 lumbar': 0.043,
-  'elder_m 0.55 thoracic': 0.046,
-  'elder_m 0.7 chest': 0.038,
-  'elder_m 0.7 lumbar': 0.078,
-}
 /** On a body lying, how far the first hand may be from its skin, metres. */
 const ON_LYING = 0.07
 
@@ -163,7 +155,7 @@ describe('a shove from near', () => {
       const slid = node('pelvis').sub(start).setY(0).length()
       const row = `${id} lying, ${away} m from its ${from}, look ${look}: marked ${mark}, ${contact < 0 ? 'MISSED' : `landed ${contact}`} on ${region}, hands ${off.map(mm).join('/')} off, ${mm(depth)} in, ${mm(own)} in itself, the other hand ${mm(air)} in the air (${mm(after)} after), reaction ${reaction}, slid ${mm(slid)}, head ${mm(eye)} from the eye, ${mm(camera)} from the camera, short ${mm(short)}, ${phase()}`
       console.log(`shove near: ${row}`)
-      if (contact < 0 || region !== mark || off[0] > ON_LYING || air > OTHER_LYING.contact || after > OTHER_LYING.after || depth > ((from === 'legs' ? LEGS_DEBT[`${id} ${away} ${look}`] : undefined) ?? HAND) || own > HAND || reaction === '-' || camera < EYE_CLEAR) wrong.push(row)
+      if (contact < 0 || region !== mark || off[0] > ON_LYING || air > OTHER_LYING.contact || after > OTHER_LYING.after || depth > HAND || own > HAND || reaction === '-' || camera < EYE_CLEAR) wrong.push(row)
     }
     expect(wrong).toEqual([])
   }, 600000)

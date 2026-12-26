@@ -116,21 +116,6 @@ const shoved = async (id: string, view: 'first' | 'third', hips: number, from: F
 }
 
 const VIEWS = [['average_f', 'third'], ['elder_m', 'first']] as const
-/**
- * DEBT (2026-12-25), only ever smaller: how far the hand drawn still goes into the skin drawn on its way or as the body goes down again under it, metres, by body, hips and side. That body moves its chest up to
- * 83 mm in the frame it is struck in (`fellAgainOf`, as in `mannequin-shove-rising.test.ts`). Before the palms were laid on the skin these counted 23 to 249 mm off it.
- */
-const DEBT: Readonly<Record<string, number>> = {
-  'average_f 0 head': 0.031,
-  'average_f 0.45 head': 0.094,
-  'average_f 0.45 left': 0.035,
-  'average_f 0.6 left': 0.035,
-  'elder_m 0 head': 0.044,
-  'elder_m 0 right': 0.041,
-  'elder_m 0.45 head': 0.036,
-  'elder_m 0.6 left': 0.095,
-  'elder_m 0.6 feet': 0.062,
-}
 
 describe('the shove of a body on the floor or getting up', () => {
   it.each(VIEWS.flatMap(([id, view]) => HIPS.flatMap((hips) => FROM.map((from) => [id, view, hips, from] as const))))('%s, %s person, hips at %f, from its %s', async (id, view, hips, from) => {
@@ -138,6 +123,6 @@ describe('the shove of a body on the floor or getting up', () => {
     expect(landed, row).toBe(true)
     expect(off, row).toBeLessThanOrEqual(ON_SKIN)
     expect(inside, row).toBeLessThanOrEqual(INSIDE)
-    expect(drawn, row).toBeLessThanOrEqual(DEBT[`${id} ${hips} ${from}`] ?? DRAWN)
+    expect(drawn, row).toBeLessThanOrEqual(DRAWN)
   }, 600000)
 })

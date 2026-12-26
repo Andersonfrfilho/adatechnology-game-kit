@@ -20,6 +20,10 @@ export const isRising = (body: Rising): boolean => body.npc?.down?.phase === 'ri
 export const isMoving = (body: Rising): boolean => isRising(body) || (body.npc?.down?.phase === 'fall' && !!body.npc.down.again)
 /** Getting up with its hips up: it counts as standing. */
 export const isNearlyUp = (body: Rising): boolean => isRising(body) && pure.hipsShareOf(body.skeleton, body.posed) >= pure.FALL_AGAIN.stands
+/** CHOSEN: hips lower than this share of their standing height are of a body whose legs are still bent. */
+const UPRIGHT = 0.97
+/** On its feet by a blow that found it nearly up, its legs still bent. */
+export const stillBent = (body: Pick<Rising, 'skeleton' | 'posed'>): boolean => pure.hipsShareOf(body.skeleton, body.posed) < UPRIGHT
 /** On the floor as a blow finds it: falling, lying, or getting up with its hips still low. */
 export const isLow = (body: Rising): boolean => !!body.npc?.down && !isNearlyUp(body)
 
@@ -75,12 +79,12 @@ export const createRisenAt = (sampleDown: ReturnType<typeof sampleDownOf>) => {
     down.t = t
     pure.poseSkeleton(skeleton, pose, posed, false)
     pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, at.animation, at.t, posed)
-    const goes = (): void => down.again && down.phase !== 'rise' ? down.again.foresee(down.phase === 'fall' ? t + seconds : down.again.motion.duration + t + seconds, posed) : undefined
-    goes()
+    const goes = (): number => down.again && down.phase !== 'rise' ? down.again.foresee(down.phase === 'fall' ? t + seconds : down.again.motion.duration + t + seconds, posed) : 0
+    const hangs = goes()
     if (kicked) {
       // over it, the pelvis where it lay, as it is drawn
       const p = skeleton.index.get('pelvis')! * 3
-      const x = posed.position[p]!, y = posed.position[p + 1]!, z = posed.position[p + 2]!
+      const x = posed.position[p]!, z = posed.position[p + 2]!
       pure.layGroundKickReaction(skeleton, pose, kicked.region, kicked.side, pure.groundKickReactionWeightOf(kicked.t + (kicked.held ? 0 : seconds * (kicked.pace ?? 1))), kicked.prone)
       const { volume } = pure.ground.groundOf(skeleton)
       pure.poseSkeleton(skeleton, pose, posed, false)
@@ -88,7 +92,7 @@ export const createRisenAt = (sampleDown: ReturnType<typeof sampleDownOf>) => {
       goes()
       pure.ground.shiftBody(volume, posed, x - posed.position[p]!, z - posed.position[p + 2]!)
       // curled up it hangs from the height the fall alone has it at (`FallAgain.keep`)
-      const lift = down.again && down.phase !== 'rise' ? Math.max(0, y - posed.position[p + 1]!) : 0
+      const lift = down.again && down.phase !== 'rise' ? Math.max(0, hangs - posed.position[p + 1]!) : 0
       for (let j = 1; j < posed.position.length; j += 3) {
         posed.position[j] = posed.position[j]! + lift
         posed.end[j] = posed.end[j]! + lift
