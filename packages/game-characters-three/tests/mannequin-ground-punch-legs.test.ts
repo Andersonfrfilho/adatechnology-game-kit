@@ -22,9 +22,9 @@ const EYE = 1.6
 const AIMED = { head: /^head$/, trunk: /^chest$/, legs: /^thighL$/ } as const
 const LEGS = /^(hip|knee|ankle|toes)/
 type Look = 'head' | 'trunk' | 'legs'
-/** The region each punch lands on, by distance, look and punch: the ones of before the legs were kept out, or, of average_f in the third person, the ones nearer to the thigh looked at that the place beside her gets to (the jab at the legs of average_f from half a metre in the first person missed then). The file runs whole: a punch leaves the body lying a little moved for the next. */
+/** The region each punch lands on, by distance, look and punch: the ones of before the legs were kept out, or, of average_f, the ones marked on the screen that the place beside her gets to (before, the fist took the one next to the mark or one farther from the aim). The file runs whole: a punch leaves the body lying a little moved for the next. */
 const REGIONS = {
-  'average_f first': 'head head chest chest thighL thighL head head chest chest stomach stomach head head chest chest pelvis pelvis head head chest chest pelvis pelvis chest chest chest chest pelvis pelvis chest chest chest chest pelvis pelvis',
+  'average_f first': 'head head chest chest thighR thighR head head chest chest thighR thighR head head chest chest thighR thighR head head chest chest pelvis pelvis chest chest chest chest pelvis pelvis chest chest chest chest pelvis pelvis',
   'average_f third': 'head head chest chest pelvis pelvis head head chest chest pelvis pelvis head head chest chest thighR thighR head head chest chest pelvis pelvis chest chest chest chest pelvis pelvis chest chest chest chest pelvis pelvis',
   'elder_m first': 'head head chest chest shinL shinL head head chest chest shinL shinL head head chest chest stomach shinL head head chest chest pelvis pelvis head head chest chest pelvis pelvis pelvis chest chest chest pelvis pelvis',
   'elder_m third': 'head head chest chest shinL shinL head head chest chest shinL shinL head head chest chest stomach shinL head head chest chest pelvis pelvis head head chest chest pelvis pelvis pelvis chest chest chest pelvis pelvis',
@@ -124,6 +124,7 @@ const legsKeptOut = async (ID: string, camera: 'first' | 'third', aways: readonl
     const at = place(away)
     lookAt(at[look])
     frames(3)
+    const marked = bench.marked()
     const pressed = [...room.playerPosition] as const
     const start = legsIn()
     let deepest = { ...start, frame: -1 }, frame = 0
@@ -140,7 +141,7 @@ const legsKeptOut = async (ID: string, camera: 'first' | 'third', aways: readonl
       frames(1)
       measure()
     }
-    const row = `${ID} ${camera} ${away.toFixed(2)} ${look} ${strike}: ${shot.hit ? 'hit' : 'MISSED'} ${taken?.region}, fist ${(shot.fist * 100).toFixed(1)}, start ${(start.depth * 100).toFixed(1)} (${start.part}), deepest ${(deepest.depth * 100).toFixed(1)} (${deepest.part}) at ${deepest.frame}/${contact}, went ${Math.hypot(room.playerPosition[0] - pressed[0], room.playerPosition[2] - pressed[2]).toFixed(2)}`
+    const row = `${ID} ${camera} ${away.toFixed(2)} ${look} ${strike}: ${shot.hit ? 'hit' : 'MISSED'} ${taken?.region} (marked ${marked}), fist ${(shot.fist * 100).toFixed(1)}, start ${(start.depth * 100).toFixed(1)} (${start.part}), deepest ${(deepest.depth * 100).toFixed(1)} (${deepest.part}) at ${deepest.frame}/${contact}, went ${Math.hypot(room.playerPosition[0] - pressed[0], room.playerPosition[2] - pressed[2]).toFixed(2)}`
     console.log(`legs: ${row}`)
     if (!shot.hit || shot.fist > ON_SKIN || (taken?.region !== before[thrown] && !AIMED[look].test(taken?.region ?? ''))) wrong.push(row)
     thrown++

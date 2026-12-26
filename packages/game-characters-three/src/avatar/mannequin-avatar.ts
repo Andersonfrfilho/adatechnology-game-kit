@@ -496,8 +496,8 @@ const REACH_SPARE = 0.015
 /** A stooping punch lands when its plan leaves it this near, metres (the arm's own aiming does the rest), and the way tried next when the legs do not go there at all. */
 const STOOP_NEAR = 0.01
 const STOOP_TRY = 0.07
-/** How high the feet go on the way to where a body lying is struck from: over its limbs, metres. CHOSEN. */
-const OVER_LYING = 0.1
+/** How high the feet go on the way to where a body lying is struck from: over its limbs on a short way, and over its trunk on a long one, so much for each metre of it, metres. CHOSEN. */
+const OVER_LYING = { least: 0.1, most: 0.24, perMetre: 0.4 } as const
 /** CHOSEN: what is left of the reach of a stooping punch at the head of a body on the floor or at one getting up, metres: the arm stops up to 4.5 cm short of what the plan of the still pose says. */
 export const STOOP_SPARE = 0.07
 
@@ -1216,7 +1216,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const hold = foot && !turned ? kickStepSecondsOf(Math.min(lack.left, strideSource?.max ?? 0)) : 0
         // (one turned to somebody near stays so until its leg is back: turning away on the foot it stands on drags that foot)
         if (foot?.kind === 'side') stoop?.wait(hold + (nearKick ? began.times.end - began.times.contact : 0))
-        stride.begin(posed, { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: drawnYaw }, contactInOf(began) + hold, hold, lack.left, lack.way, foot ? (foot.leg === 'L' ? 'R' : 'L') : undefined, aim?.point.stoops === true && lack.left < (aim.point.moves ? STOOP_SPARE : STOOP_NEAR), !turned && aim?.point.lay !== undefined && !aim.point.stoops, morphed, aim?.point.least ? OVER_LYING : undefined)
+        stride.begin(posed, { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: drawnYaw }, contactInOf(began) + hold, hold, lack.left, lack.way, foot ? (foot.leg === 'L' ? 'R' : 'L') : undefined, aim?.point.stoops === true && lack.left < (aim.point.moves ? STOOP_SPARE : STOOP_NEAR), !turned && aim?.point.lay !== undefined && !aim.point.stoops, morphed, aim?.point.least ? Math.max(OVER_LYING.least, Math.min(OVER_LYING.most, OVER_LYING.perMetre * lack.left)) : undefined)
       }
     }
     if (choice.id === 'prone' || stand === 'airborne' || air?.committed) stride.drop()
