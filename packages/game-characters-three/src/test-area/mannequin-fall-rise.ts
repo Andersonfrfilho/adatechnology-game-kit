@@ -90,6 +90,8 @@ export type DownState = {
   pending?: pure.FallRequest
   /** The fall was joined on its way by a body that was getting up (`pure.fallAgainOf`). */
   readonly again?: pure.FallAgain
+  /** The seconds it has lain on for the blows on their way at it (`lyingFor`). */
+  held?: number
 }
 
 /**

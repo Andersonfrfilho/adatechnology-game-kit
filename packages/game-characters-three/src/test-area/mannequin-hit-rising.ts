@@ -23,6 +23,17 @@ export const isNearlyUp = (body: Rising): boolean => isRising(body) && pure.hips
 /** On the floor as a blow finds it: falling, lying, or getting up with its hips still low. */
 export const isLow = (body: Rising): boolean => !!body.npc?.down && !isNearlyUp(body)
 
+/** CHOSEN: the most a body lies on for the blows on their way at it, seconds in all: past it, it gets up whatever comes. */
+export const LIE_HELD = 1
+/** The seconds a body down goes on by in a frame of `dt` with a blow on its way at it: lying, it does not begin to get up before the blow is there (the floor it was aimed at would be 35 to 77 degrees away by then). */
+export const lyingFor = (down: DownState, dt: number): number => {
+  const left = down.plan.lie - down.t
+  const held = (down.held ?? 0) + dt
+  if (down.phase !== 'lie' || dt < left || held > LIE_HELD) return dt
+  down.held = held
+  return Math.max(0, left - 1e-6)
+}
+
 const TOPS = new Float64Array(6)
 /** The bones of the trunk, the head and the legs, joint by joint in twos. */
 const PARTS = ['pelvis', 'thoracic', 'thoracic', 'head', 'hipL', 'kneeL', 'kneeL', 'ankleL', 'hipR', 'kneeR', 'kneeR', 'ankleR'] as const
