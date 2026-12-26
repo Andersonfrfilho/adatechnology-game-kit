@@ -76,6 +76,11 @@ const ROUND_DAMPING = 0.15
  */
 export type StrikeShort = { guard: ArrayLike<number>; share: number; weight: number; load: number; turn: number; along: number; settled?: number; still?: boolean }
 
+/** Across its own way ahead by more than this many times, a blow comes round (a hook, 2; a jab, 1). */
+const ROUND_BLOW = 1.5
+/** Whether a blow goes straight ahead from its guard to its contact: not up from under (an uppercut), nor round (a hook). */
+const isStraight = (guard: ArrayLike<number>, contact: ArrayLike<number>): boolean => contact[1]! < guard[1]! && Math.abs(contact[0]! - guard[0]!) < ROUND_BLOW * (contact[2]! - guard[2]!)
+
 export type StrikeArm = {
   readonly side: Side
   /** How far the knuckles go from the shoulder at most (metres): the arm straight, as the reference pose holds it, a hair short so the elbow keeps a trace of its bend. */
@@ -104,6 +109,8 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
   const free: PosedSkeleton = createPosedSkeleton(skeleton)
   // the wrist of an empty hand: with the range a tool's grip has, a fist lands folded aside and the elbow goes elsewhere
   const ik: ArmIk = createArmIk(steadyWrist(skeleton, EMPTY_HAND_ULNAR), side)
+  /** The blow is a straight one (`isStraight`), told at its first aim. */
+  let straightBlow: boolean | null = null
   const knuckle = skeleton.index.get(`middleMCP${side}`)! * 3
   const wrist = skeleton.index.get(`wrist${side}`)! * 3
   const shoulder = skeleton.index.get(`shoulder${side}`)! * 3
@@ -250,7 +257,11 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
     side,
     reach,
     knuckle: at,
-    reset: () => ik.reset(),
+    reset: () => {
+      ik.reset()
+      ik.kept = false
+      straightBlow = null
+    },
     lock,
     turn: (pose, degrees) => (degrees === 0 ? 0 : twistTrunk(pose, degrees)),
     aim(pose, stand, wide, weight, contactKnuckle, short, nearest = false) {
@@ -264,6 +275,9 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
       const turned = (short ? short.turn : 0) + twistTrunk(pose, demand * weight)
       aimInConeOf(wide, inCone, STRIKE_AIM_CONE, front + whole, across, STRIKE_AIM_CONE_ACROSS)
       const aim = inCone
+      // a jab or a cross keeps its posture: with the wrist at the end of an empty hand's range the solve stopped short of a high aim and took up another posture, to and fro, the fist 0.55 m away in one frame
+      straightBlow ??= short !== undefined && !nearest && isStraight(short.guard, contactKnuckle)
+      ik.kept = straightBlow
       // the clip's knuckles at the contact turned with the trunk (about the body's vertical)
       const sin = Math.sin(turned / RAD)
       const cos = Math.cos(turned / RAD)

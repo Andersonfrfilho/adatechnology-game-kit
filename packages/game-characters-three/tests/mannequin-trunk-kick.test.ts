@@ -18,6 +18,8 @@ const TRUNK_STEP = 16
 /** The most the ball of a foot on the floor goes along it in a frame, metres; and how near the floor that is. */
 const FOOT_STEP = 0.012
 const ON_FLOOR = 0.008
+/** A ball that goes up or down more than this in a frame is leaving the floor or coming to it, not standing on it, metres. */
+const FOOT_LEAVING = 0.001
 /** The most the ball of a foot goes in a frame in the air, metres: a swing of 60 cm in the 0.24 s of a step. */
 const FOOT_SWING = 0.075
 
@@ -82,7 +84,7 @@ const shotOf = (id: string, temperament: 'untrained' | 'fighter', kind: 'front' 
       if (!turning) shot.foot = Math.max(shot.foot, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]))
       if (a[2] - sole > ON_FLOOR || b[2] - sole > ON_FLOOR) continue
       const slid = Math.hypot(a[0] - b[0], a[1] - b[1])
-      if (!turning) shot.stepped = Math.max(shot.stepped, slid)
+      if (!turning && Math.abs(b[2] - a[2]) <= FOOT_LEAVING) shot.stepped = Math.max(shot.stepped, slid)
       if (slid > shot.slid) [shot.slid, shot.slidAt] = [slid, i]
     }
     last = now

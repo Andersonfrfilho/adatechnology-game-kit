@@ -146,13 +146,43 @@ export const aimLookOf = (eye: ArrayLike<number>, look: ArrayLike<number>, targe
   out[2] = fz * ahead
 }
 
+/** So many of the last looks at bodies lying are kept: a press asks for the mark and for the fist's own twice over. */
+const LOOKS = 4
+/** `pure.createGroundPunchAim` that answers again what it was just asked, the body and the line the same number by number. */
+const createLyingAim = (): ReturnType<typeof pure.createGroundPunchAim> => {
+  const aim = pure.createGroundPunchAim()
+  const looks: { readonly skeleton: pure.Skeleton; readonly asked: Float64Array; readonly found: pure.GroundPunchRegions }[] = []
+  let next = 0
+  return (body, line) => {
+    if (line.of) return aim(body, line)
+    const { skeleton, posed, frame } = body
+    const { eye, look, from, reach, low } = line
+    const near = [eye, look, from].flatMap((at) => [at[0]!, at[1]!, at[2]!]).concat(reach, low ? 1 : 0, frame.x, frame.y, frame.z, frame.yaw)
+    const { position, orientation } = posed
+    const known = looks.find(({ skeleton: theirs, asked }) => theirs === skeleton && near.every((n, k) => asked[k] === n)
+      && position.every((n, k) => asked[near.length + k] === n) && orientation.every((n, k) => asked[near.length + position.length + k] === n))
+    if (known) return known.found
+    const size = near.length + position.length + orientation.length
+    // (the numbers of the oldest are written over: this is asked every frame)
+    const oldest = looks[next]?.asked
+    const asked = oldest?.length === size ? oldest : new Float64Array(size)
+    asked.set(near)
+    asked.set(position, near.length)
+    asked.set(orientation, near.length + position.length)
+    const found = aim(body, line)
+    looks[next] = { skeleton, asked, found }
+    next = (next + 1) % LOOKS
+    return found
+  }
+}
+
 /** What the aim may be at: a forearm or a hand hanging by the hips is no target of a punch, nor is a foot (it goes for the shin above it). */
 const AIMED = pure.AIM_REGIONS.filter((region) => !region.startsWith('forearm') && !region.startsWith('hand') && !region.startsWith('foot'))
 
 export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
   const aim = pure.createRegionAim()
   const follower = pure.createRegionAim()
-  const lyingAim = pure.createGroundPunchAim()
+  const lyingAim = createLyingAim()
   const only: pure.AimBody[] = []
   const regionOnly: pure.AimRegion[] = []
   const LOOK = [0, 0, 1]
@@ -299,7 +329,7 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
       out[2] = out[2]! + outward * (sideZ - off * normal[2]!)
     },
     bare(lock, shoulder, posed) {
-      return lyingAim(aimBodyOf(lock.body, posed), { eye: shoulder, look: DOWN, from: shoulder, reach: Infinity }).regions.includes(lock.region)
+      return lyingAim(aimBodyOf(lock.body, posed), { eye: shoulder, look: DOWN, from: shoulder, reach: Infinity, of: [lock.region] }).regions.length > 0
     },
     bareOf: (lock, { eye, look, shoulder, reach }, posed) => lyingAim(aimBodyOf(lock.body, posed), { eye, look, from: shoulder, reach: reach + STOOP_REACH }).regions,
     onLowGuard(lock, hand, shoulder, skin, out) {

@@ -128,7 +128,8 @@ it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(PLACES)
     if (marks.size !== 1 || !marks.has(aimed)) wrong.push(`mark moved: ${row}`)
     if (!hit || !wanted.includes(region ?? '') || last?.aimed !== region) wrong.push(`elsewhere: ${row}`)
     if (Math.abs(gap) > ON_SKIN) wrong.push(`off: ${row}`)
-    if (deep > KNOWN || over > KNOWN_FRAMES) wrong.push(`inside: ${row}`)
+    const known = id === 'average_f' && look === 'stomach'
+    if (deep > (known ? KNOWN : INSIDE) || over > (known ? KNOWN_FRAMES : 0)) wrong.push(`inside: ${row}`)
   }
   expect(wrong).toEqual([])
 }, 600000)

@@ -136,7 +136,12 @@ export type StoopRequest = {
   readonly recoverIn: number
   /** How much shorter than the limb held straight it is as the blow has it with its elbow or its knee straight, metres (a palm bent back on its wrist); 0 when left out. */
   readonly bent?: number
+  /** This very blow (point, pose, target, `bent`) as the stoop of the same skeleton planned it already (`StrikeStoop.planned`): it is not planned again. */
+  readonly planned?: StoopPlanned
 }
+
+/** What a plan found, to begin the same blow from again. */
+export type StoopPlanned = { readonly numbers: Float64Array; readonly fits: boolean }
 
 export type StoopPlan = {
   /** How deep the body goes, 0 to 1. */
@@ -150,6 +155,8 @@ export type StoopPlan = {
   readonly shortBy: number
   /** How far the body has to step back before the blow, metres: a low target nearer than the foot in front is struck through the body's own leg. 0 past that foot, for a high target, and for a leg. */
   readonly nearBy: number
+  /** How far past that place in front of the foot the target is, metres: one that much nearer still has the body step back for nothing. Infinity for a leg. */
+  readonly roomBy: number
   /**
    * How far the body has to turn before the blow, degrees, left positive: what the target lies past the side the arm goes to with the trunk turned all it can (`createStrikeArm` stops at that edge, and the
    * fist misses by the rest). 0 inside it, and for a leg.
@@ -162,6 +169,8 @@ export type StoopPlan = {
 export type StrikeStoop = {
   /** Starts the stoop of a blow from wherever the body is (standing, or coming up from the last one). */
   begin(request: StoopRequest): StoopPlan
+  /** The plan of the last `begin`, copied: for a stoop of the same skeleton to begin the same blow from (`StoopRequest.planned`). */
+  planned(): StoopPlanned
   /** The target as it is now: followed until just before the contact. */
   retarget(target: ArrayLike<number>): void
   /** Advances its clock (a frame's seconds; 0 while the blow is held at its impact). */
@@ -489,6 +498,7 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
   const pivot = new Float64Array(2)
   const spine = Int32Array.of(lumbar, thoracic)
   const headChain = Int32Array.of(neck, head)
+  const unfingered = Int32Array.from(skeleton.defs.flatMap(({ id }, j) => (/^(index|ring|little|thumb)/.test(id) ? [] : [j])))
   const limbs = new Set([joint('shoulderL'), joint('shoulderR'), joint('hipL'), joint('hipR')])
   const plantLegs = createPlantedLegs(skeleton)
   const base = createPosedSkeleton(skeleton)
@@ -524,12 +534,15 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
   let recoverIn = 0
   let limb = -1
   let striker = -1
+  /** The joints a plan reads: all but the fingers the weight is not counted by (null: every one, for a blow with one of those). */
+  let read: Int32Array | null = null
   const carried = new Float64Array(3)
   let reach = 0
   let beyond = 0
   let shortBy = 0
   let nearBy = 0
   let turnBy = 0
+  let roomBy = Infinity
   /** The turn the chest could give of what the last `lay` asked, degrees. */
   let chest = 0
   let fitted = true
@@ -556,9 +569,9 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
     return pose[s]! - before
   }
 
-  /** Lays the channels `c` on `pose`; `base` holds it as it was, `now` the body after. Answers by which share the legs are past their range. */
-  const lay = (pose: Float64Array, c: Float64Array, stand: boolean): number => {
-    poseSkeleton(skeleton, pose, base, stand)
+  /** Lays the channels `c` on `pose`; `base` holds it as it was, `now` the body after; `posed`: `base` holds it already. Answers by which share the legs are past their range. */
+  const lay = (pose: Float64Array, c: Float64Array, stand: boolean, posed = false): number => {
+    if (!posed) poseSkeleton(skeleton, pose, base, stand)
     const depth = c[DEPTH]!
     const eased = depth * (1.35 - 0.35 * depth)
     const side = c[TURNED]!
@@ -640,11 +653,11 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
     }
     return deepest
   }
-  /** Lays `goal` on the blow's pose at the contact, the body whole in `now`. */
+  /** Lays `goal` on the blow's pose at the contact (`base`), the body in `now` (`read`). */
   const tryGoal = (): number => {
     work.set(contactPose)
-    const over = lay(work, goal, true)
-    poseSkeleton(skeleton, work, now, true)
+    const over = lay(work, goal, true, true)
+    poseSkeleton(skeleton, work, now, true, read)
     return Math.max(over, (pressed() - PRESS) / PRESS_SCALE)
   }
   /**
@@ -780,9 +793,11 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
     }
     turnBy = 0
     nearBy = 0
+    roomBy = Infinity
     if (isArm) {
       const front = Math.max(b[feet[0]! * 3]! * dx + b[feet[0]! * 3 + 2]! * dz, b[feet[1]! * 3]! * dx + b[feet[1]! * 3 + 2]! * dz) / far
       nearBy = smooth((goal[DEPTH]! - PAST_FOOT_DEPTH) / 0.25) * Math.max(0, front + PAST_FOOT - (target[0]! * dx + target[2]! * dz) / far)
+      roomBy = (target[0]! * dx + target[2]! * dz) / far - front - PAST_FOOT
       const facing = frontOf()
       const asked = strikeTrunkTurnOf(target, STRIKE_AIM_CONE, facing, side, STRIKE_AIM_CONE_ACROSS)
       const way = Math.sign(asked)
@@ -807,6 +822,29 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
     }
     trunkBack[3] = base.orientation[thoracic * 4 + 3]!
     multiply(trunkTurn, now.orientation, thoracic * 4, trunkBack, 0, 0)
+  }
+
+  /** What a plan leaves for the blow, in this order after its four numbers. */
+  const plannedIn = [goal, contact, root, trunkFrom, trunkTo, trunkTurn] as const
+  const lastPlan = new Float64Array(4 + plannedIn.reduce((sum, part) => sum + part.length, 0))
+  /** The plan as it is made: a body still coming up at the contact leaves other numbers there (`goThere`). */
+  const keep = (): void => {
+    lastPlan[0] = shortBy
+    lastPlan[1] = nearBy
+    lastPlan[2] = turnBy
+    lastPlan[3] = roomBy
+    let at = 4
+    for (const part of plannedIn) for (let k = 0; k < part.length; k++) lastPlan[at++] = part[k]!
+  }
+  const restore = ({ numbers, fits }: StoopPlanned): void => {
+    planned.set(target)
+    fitted = fits
+    shortBy = numbers[0]!
+    nearBy = numbers[1]!
+    turnBy = numbers[2]!
+    roomBy = numbers[3]!
+    let at = 4
+    for (const part of plannedIn) for (let k = 0; k < part.length; k++) part[k] = numbers[at++]!
   }
 
   const setOff = (seconds: number): void => {
@@ -881,6 +919,7 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
       const j = skeleton.index.get(request.point.joint)
       if (j === undefined) throw new Error(`stoop: no joint ${request.point.joint}`)
       striker = j
+      read = unfingered.includes(j) ? unfingered : null
       limb = j
       while (limb >= 0 && !limbs.has(limb)) limb = skeleton.parent[limb]!
       if (limb < 0) throw new Error(`stoop: ${request.point.joint} is not on an arm or a leg`)
@@ -893,7 +932,9 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
       const fist = joint(`middleMCP${skeleton.defs[limb]!.side!}`) * 3
       beyond = skeleton.defs[limb]!.base === 'shoulder' ? Math.max(0, reach + (request.bent ?? 0) - lengthTo(reference[fist]!, reference[fist + 1]!, reference[fist + 2]!)) : 0
       contactPose.set(request.contactPose)
-      plan()
+      if (request.planned) restore(request.planned)
+      else plan()
+      keep()
       // from standing there is nothing to carry over: the side and the look start at the target
       if (value[DEPTH]! < 1e-6) {
         for (let k = BEARING; k < CHANNELS; k++) {
@@ -906,7 +947,10 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
       phase = 'down'
       contactIn = request.contactIn
       const down = goThere()
-      return { depth: goal[DEPTH]!, down, shortBy, nearBy, turnBy, fits: fitted }
+      return { depth: goal[DEPTH]!, down, shortBy, nearBy, roomBy, turnBy, fits: fitted }
+    },
+    planned() {
+      return { numbers: lastPlan.slice(), fits: fitted }
     },
     retarget(at) {
       if (phase !== 'down' || contactIn < COMMIT || planAge < PLAN_HOLDS) return

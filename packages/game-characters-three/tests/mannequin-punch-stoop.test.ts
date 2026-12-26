@@ -13,6 +13,9 @@ const ON_SKIN = 0.02
 /** How much faster than in the same punch thrown standing the pelvis goes on the way down, and how fast at most on the way up, metres a second: faster, the body jumped. */
 const FASTER_DOWN = 0.3
 const UP_SPEED = 1.6
+/** The frame of a punch by which one foot is well on its way, and the most throws standing to have one off the lead foot. */
+const STEPPING = 7
+const STANDING_THROWS = 12
 
 let bench: Awaited<ReturnType<typeof openPunchBench>>
 beforeAll(async () => {
@@ -31,19 +34,28 @@ describe('a punch aimed low takes the body down', () => {
     const pelvisY = (): number => avatar().drawn.position[avatar().skeleton.index.get('pelvis')! * 3 + 1]!
     const wrong: string[] = []
     const standing = { jab: 0, punch_right: 0, hook: 0, uppercut: 0 }
-    // on both bodies before anything is held to it: a punch thrown soon after another starts already part of the way down
-    for (const id of ['average_f', 'tall_m']) {
-      expect(play.cast(id, 'untrained')).toBe(true)
-      for (const each of [strike, 'punch_right'] as const) {
-        rested(id)
-        standAt(id, 0.62, placeOf(id, 'stomach'))
+    const toesZ = (side: 'L' | 'R'): number => avatar().drawn.position[avatar().skeleton.index.get(`toes${side}`)! * 3 + 2]!
+    // before anything is held to it, off the lead foot: at rest the feet are level and rounding (1e-14 m) picks the one that steps, and off the rear one the same punch goes down slower (1.7 m/s, not 2.2)
+    const beside = 'average_f'
+    expect(play.cast(beside, 'untrained')).toBe(true)
+    for (const each of new Set([strike, 'punch_right'] as const)) {
+      let led = false
+      for (let go = 0; go < STANDING_THROWS && !led; go++) {
+        rested(beside)
+        frames(1 + go * 7)
+        standAt(beside, 0.62, placeOf(beside, 'stomach'))
         frames(2)
+        const [l, r] = [toesZ('L'), toesZ('R')]
         let last = pelvisY()
-        punch(id, each, () => {
-          standing[each] = Math.max(standing[each], Math.abs(pelvisY() - last) * 60)
+        let fastest = 0
+        punch(beside, each, (i) => {
+          fastest = Math.max(fastest, Math.abs(pelvisY() - last) * 60)
           last = pelvisY()
+          if (i === STEPPING) led = Math.abs(toesZ('L') - l) > Math.abs(toesZ('R') - r)
         })
+        if (led) standing[each] = fastest
       }
+      expect(led, `${each} standing, off the lead foot`).toBe(true)
     }
     for (const id of ['average_f', 'tall_m']) {
       expect(play.cast(id, 'untrained')).toBe(true)
