@@ -125,7 +125,7 @@ export type StepFeet = {
   /**
    * The body starts to move from `frame`, its feet where `posed` drew them last; `toward` is the way it goes over the floor (world): the foot in front along it steps first, or the one asked for
    * (`foot`: the standing foot of a kick; null: none before the contact, both stay where they are). While the feet are still at work from the last blow they go on from where they are. `within`: the first foot is down after this
-   * many seconds at the most, for a kick whose other leg leaves the floor at once. `lift`: how high the feet go, metres (over somebody lying in the way).
+   * many seconds at the most, for a kick whose other leg leaves the floor at once. `lift`: how high the feet go, metres (over somebody lying in the way), both of them in their places by the contact: the body goes all the way down between them.
    */
   begin(posed: { readonly position: Float64Array }, frame: StepFrame, toward: readonly [number, number], foot?: Side | null, within?: number, hop?: boolean, lift?: number): void
   /**
@@ -161,6 +161,8 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
   /** The foot that follows the first before the contact, on a long way; -1: none. */
   let second = -1
   let stepLift = STEP_LIFT
+  /** The second foot goes along before the contact when it is this far behind its place, metres. */
+  let bothFrom = 0
   /** The foot a kick stands on, from its step to the contact: what its clip lifts of it (a heel, a toe) is no kick; -1: none. */
   let standing = -1
   /** The foot a kick stands on may step with the other one in the air. */
@@ -185,9 +187,10 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
     return plantLegs(pose, base, now, flat, flat)
   }
   return {
-    begin(posed, frame, toward, asked, within = Infinity, hop = false, lift = STEP_LIFT) {
+    begin(posed, frame, toward, asked, within = Infinity, hop = false, lift) {
       hops = hop
-      stepLift = lift
+      stepLift = lift ?? STEP_LIFT
+      bothFrom = lift === undefined ? BOTH_FROM * skeleton.measures.hipHeight : STEP_FROM
       const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw)
       const ahead = [0, 0]
       feet.forEach((foot, k) => {
@@ -254,7 +257,7 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
       const stands = (k: number): boolean => feet[k]!.t < 0 && !feet[k]!.lifted
       if ((stands(0) && stands(1)) || (hops && first >= 0 && first === standing && stands(first) && contactIn > 0)) {
         // until the contact only the foot asked for first steps, the blow leaving from the other one, which follows on a long way
-        const next = contactIn > 0 ? (first >= 0 ? first : second >= 0 && off(second) > BOTH_FROM * skeleton.measures.hipHeight ? second : -1) : off(0) >= off(1) ? 0 : 1
+        const next = contactIn > 0 ? (first >= 0 ? first : second >= 0 && off(second) > bothFrom ? second : -1) : off(0) >= off(1) ? 0 : 1
         if (next >= 0 && off(next) > STEP_FROM) {
           const foot = feet[next]!
           foot.fromX = foot.x

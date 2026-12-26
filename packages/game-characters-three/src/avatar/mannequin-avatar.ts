@@ -1406,7 +1406,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     }
     if (aim.id === 'uppercut' && aim.point.floor !== undefined) aimLocal[1] = aimLocal[1]! + SCOOP_OVER * Math.min(1, Math.max(0, contactInOf(timeline) / SCOOP_DOWN))
     aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, stoopedFist, aim.point.beside ? besideOnSkin : null)
-    if (legsMoved && !aim.point.least && stoopedFist && aimState.shortBy > 0 && aimState.shortBy < Infinity && contactInOf(timeline) > 0 && contactInOf(timeline) < GIVES_IN) {
+    if ((legsMoved || aim.point.least) && stoopedFist && aimState.shortBy > 0 && aimState.shortBy < Infinity && contactInOf(timeline) > 0 && contactInOf(timeline) < GIVES_IN) {
       // the feet are not where the plan of the stoop had them: what the body lacks of it, it makes up for by the contact
       const [x, y, z] = SHORT_WAY as ArrayLike<number> as readonly [number, number, number]
       const far = Math.hypot(x, y, z)
