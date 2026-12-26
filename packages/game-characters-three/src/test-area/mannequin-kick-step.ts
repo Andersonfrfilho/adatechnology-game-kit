@@ -3,7 +3,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import type { StepPlanId } from '../avatar/mannequin-npc'
 
 /** The step a body about takes with a kick to its trunk (`pure.trunkKickStepOf`), as a clip solved off the frame: a few ways and two lengths, so that one is there when the kick lands. */
-export type KickStep = { readonly id: StepPlanId; readonly plan: pure.Stepping }
+export type KickStep = { readonly id: StepPlanId; readonly plan: pure.Stepping; /** It begins with the feet where the kick found them, not at rest: its clip is of this kick alone. */ readonly found?: true }
 
 /** How far it goes, metres: thrown by the chest, or folded, its hips already back. Chosen. */
 const LENGTH = { thrown: 0.4, folded: 0.24 } as const
@@ -11,7 +11,8 @@ const LENGTH = { thrown: 0.4, folded: 0.24 } as const
 export const KICK_STEP_WAIT = 0.12
 
 const stepOf = (sector: number, how: pure.TrunkKickWay): KickStep => ({ id: `stance:kick:${sector}:${how}`, plan: pure.trunkKickStepOf(pure.shoveSectorWay(sector), LENGTH[how]) })
-export const kickStepOf = (kick: pure.TrunkKick): KickStep => stepOf(pure.shoveSectorOf(kick.way), kick.how)
+export const kickStepOf = (kick: pure.TrunkKick, feet: pure.StandingFeet | null = null): KickStep =>
+  feet ? { id: 'stance:kick:found', plan: pure.trunkKickStepOf(kick.way, LENGTH[kick.how], feet), found: true } : stepOf(pure.shoveSectorOf(kick.way), kick.how)
 
 /** The steps asked for as the player squares up to a body: straight back, and back to the side a roundhouse of its right leg throws it. */
 const BACK = pure.shoveSectorOf([0, -1])

@@ -2,7 +2,7 @@ import type { AimRegion } from './aim-region'
 import { createGive, giveWeightAt } from './give'
 import type { GiveKey } from './give'
 import type { KickKind } from './kicks'
-import { poseSlot } from './skeleton'
+import { createPosedSkeleton, poseSkeleton, poseSlot } from './skeleton'
 import type { Skeleton } from './skeleton'
 import type { FootMove, Stepping } from './stepping'
 
@@ -98,12 +98,62 @@ export const trunkKickOf = (kick: { readonly kind: KickKind; readonly leg: 'L' |
   return { how: folds ? 'folded' : 'thrown', share, way: away }
 }
 
-/** The step a body takes with a kick to its trunk: a foot goes `length` metres `way` and the other comes to it, the first on the side it goes to. Quick (CHOSEN): the hips are on their way from the contact on. */
-export const trunkKickStepOf = (way: readonly [number, number], length: number): Stepping => {
-  const first = way[0] > 0.3 ? 'L' : 'R'
+type StandingFoot = {
+  /** Where the ankle is from its place at rest (metres, x left, z forward), how far the foot is turned (radians, positive to the left) and its heel is up on its ball (metres). */
+  readonly at: readonly [number, number]
+  readonly turn: number
+  readonly heel: number
+}
+/** Where the feet of a body stand, and how far its pelvis is down over them (metres). */
+export type StandingFeet = { readonly L: StandingFoot; readonly R: StandingFoot; readonly down: number; /** The foot in the air, null with both on the floor. */ readonly raised: 'L' | 'R' | null }
+
+/** The ball of a foot this far up is in the air (metres). */
+const FOOT_RAISED = 0.015
+export const standingFeetOf = (skeleton: Skeleton, pose: Float64Array): StandingFeet => {
+  const { index, reference: r } = skeleton
+  const posed = createPosedSkeleton(skeleton)
+  poseSkeleton(skeleton, pose, posed)
+  const p = posed.position
+  const pelvis = index.get('pelvis')! * 3
+  const up = { L: 0, R: 0 }
+  const footOf = (side: 'L' | 'R'): StandingFoot => {
+    const [ankle, toes] = [index.get(`ankle${side}`)! * 3, index.get(`toes${side}`)! * 3]
+    const yawIn = (of: ArrayLike<number>): number => Math.atan2(of[toes]! - of[ankle]!, of[toes + 2]! - of[ankle + 2]!)
+    const turn = yawIn(p) - yawIn(r)
+    up[side] = p[toes + 1]! - r[toes + 1]!
+    return {
+      at: [p[ankle]! - p[pelvis]! - r[ankle]! + r[pelvis]!, p[ankle + 2]! - p[pelvis + 2]! - r[ankle + 2]! + r[pelvis + 2]!],
+      turn: Math.atan2(Math.sin(turn), Math.cos(turn)),
+      heel: up[side] > FOOT_RAISED ? 0 : Math.max(0, p[ankle + 1]! - r[ankle + 1]! - up[side]),
+    }
+  }
+  const [L, R] = [footOf('L'), footOf('R')]
+  const raised = Math.max(up.L, up.R) <= FOOT_RAISED ? null : up.L > up.R ? 'L' : 'R'
+  return { L, R, down: Math.max(0, r[pelvis + 1]! - p[pelvis + 1]!), raised }
+}
+
+/** How far the pelvis is down through the step, and how high a foot goes in it: at rest, and from a stance, a longer way for a foot (metres). */
+const STEP_DOWN = 0.03
+const STEP_UP = { rest: 0.045, stance: 0.06 } as const
+/**
+ * The step a body takes with a kick to its trunk: a foot goes `length` metres `way` and the other comes to it, the first on the side it goes to. Quick (CHOSEN): the hips are on their way from the contact on.
+ * `feet`: it begins with them where they are (a fighter's stance, a turn cut short by the kick) and ends with them side by side; the one in the air, or the farthest `way`, goes first. Left out, they are at rest.
+ */
+export const trunkKickStepOf = (way: readonly [number, number], length: number, feet: StandingFeet | null = null): Stepping => {
   const by: readonly [number, number] = [way[0] * length, way[1] * length]
-  const moveOf = (foot: 'L' | 'R', from: number, to: number): FootMove => ({ foot, from, to, by: [by[0], by[1]], turn: 0, lift: 0.045 })
-  return { duration: 0.6, pelvis: { from: 0, to: 0.46, shift: by, turn: 0, held: -0.03 }, moves: [moveOf(first, 0.03, 0.27), moveOf(first === 'L' ? 'R' : 'L', 0.29, 0.55)] }
+  const farther = feet ? (feet.L.at[0] - feet.R.at[0]) * way[0] + (feet.L.at[1] - feet.R.at[1]) * way[1] : 0
+  const first = feet?.raised ?? (Math.abs(farther) > 0.05 ? (farther > 0 ? 'L' : 'R') : way[0] > 0.3 ? 'L' : 'R')
+  const moveOf = (foot: 'L' | 'R', from: number, to: number): FootMove => {
+    const stood = feet?.[foot]
+    return { foot, from, to, by: stood ? [by[0] - stood.at[0], by[1] - stood.at[1]] : by, turn: stood ? -stood.turn : 0, lift: stood ? STEP_UP.stance : STEP_UP.rest, ...(stood && { heel: -stood.heel }) }
+  }
+  const stands = feet ? (['L', 'R'] as const).map((foot): FootMove => ({ foot, from: 0, to: 0, by: feet[foot].at, turn: feet[foot].turn, lift: 0, heel: feet[foot].heel })) : []
+  const down = Math.max(STEP_DOWN, feet?.down ?? 0)
+  return {
+    duration: 0.6,
+    pelvis: { from: 0, to: 0.46, shift: by, turn: 0, held: -down, ...(down > STEP_DOWN && { rise: down - STEP_DOWN }) },
+    moves: [...stands, moveOf(first, 0.03, 0.27), moveOf(first === 'L' ? 'R' : 'L', 0.29, 0.55)],
+  }
 }
 
 /** Lays the reaction to a kick to the trunk over a pose. Made once per body. */

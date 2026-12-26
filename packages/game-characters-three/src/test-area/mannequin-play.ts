@@ -2252,7 +2252,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const region = kicked.lock?.region ?? (thrown.target === 'trunk' ? 'stomach' : place === 'ribsL' ? 'ribsL' : 'ribsR')
     const trunk = pure.trunkKickOf({ kind: thrown.kind, leg: thrown.leg, region, away: wayInFrame([dx / length, dz / length], other.place.yaw), trained: temperament === 'fighter' })
     if (trunk && npc.hurt) {
-      const step = kickStepOf(trunk)
+      // caught in a turn or in a fighter's stance, it steps from where its feet are (from the rest's, a foot jumped 35 cm in a frame)
+      const moved = npc.turn || npc.back || npc.advance || npc.stanceWeight > 0.001
+      const step = kickStepOf(trunk, moved ? pure.standingFeetOf(other.skeleton, other.shown) : null)
+      if (step.found) npc.clips.forget(step.id)
       npc.clips.want(step.id, step.plan, true)
       other.carry.begin()
       npc.kicked = { ...npc.kicked, trunk, step }
@@ -2281,8 +2284,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       // it steps with the kick: a few samples a frame until its clip is there, or it is pushed along without
       if (kicked.step) {
         for (let k = 0; k < SHOVE_CLIP_SAMPLES && npc.clips.clip(kicked.step.id) === null && npc.clips.work(); k++);
-        npc.turn = npc.back = npc.advance = null
-        if (startRun(other, npc, kicked.step.id, 'advance')) {
+        const ready = npc.clips.clip(kicked.step.id) !== null
+        // the legs hold as the kick found them until the step that begins there
+        if (kicked.step.found && (ready || kicked.t >= KICK_STEP_WAIT)) {
+          npc.stanceWeight = 0
+          other.carry.begin()
+        }
+        if (!kicked.step.found || ready || kicked.t >= KICK_STEP_WAIT) npc.turn = npc.back = npc.advance = null
+        if (ready && startRun(other, npc, kicked.step.id, 'advance')) {
           if (npc.hurt) npc.hurt.backed = true
           kicked.step = null
           kicked.done = 1
@@ -2290,7 +2299,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       }
       const u = Math.min(1, kicked.t / PUSH_SECONDS)
       const done = u * u * (3 - 2 * u)
-      const by = (done - kicked.done) * kicked.push
+      const by = kicked.step?.found ? 0 : (done - kicked.done) * kicked.push
       kicked.done = done
       other.place = { ...other.place, x: other.place.x + kicked.way[0] * by, z: other.place.z + kicked.way[1] * by }
       if (kicked.t >= (kicked.leg ? pure.legBlowSecondsOf(kicked.leg.part) : kicked.trunk ? pure.TRUNK_KICK_SECONDS : pure.KICK_REACTION_SECONDS[pure.kickTargetOfPlace(kicked.place)])) npc.kicked = null
@@ -2830,10 +2839,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // the body turns, by steps, only when the look is past what the head and the trunk reach, and stops when the head is back within its leftover of the front
     // in a fight it is the body that faces the player, at once (`pivotFor`: past 15 degrees, a pivot of a fighter about the middle of its base, one after the other past 100), whatever the head can reach
     // a slow turn that was on its way is let go at the yaw it has reached: the pivot goes on from there
-    if (npc.turn && !npc.turn.pivot && engagedOf(other, npc, bearing)) npc.turn = null
+    // (about to step with a kick it took, it neither starts a turn nor goes on with one)
+    const stepping = !!npc.kicked?.step
+    if (!stepping && npc.turn && !npc.turn.pivot && engagedOf(other, npc, bearing)) npc.turn = null
     // (a blow taken plays its track over the trunk and the arms for a second or more: the legs are the pivot's, so a body that took it turns while it plays; one that answers it does not)
     // (caught by a kick as it finished getting up, it does not turn either: the leg swept went off with the pivot, and snapped back out of it)
-    const turns = noticing && !(clock < npc.caughtUntil && pure.isKickClip(avatar?.fight.strike ?? ''))
+    const turns = noticing && !stepping && !(clock < npc.caughtUntil && pure.isKickClip(avatar?.fight.strike ?? ''))
     if (turns && !npc.turn && !npc.back && !npc.advance && !npc.attack && !reactions.get(other)?.defence && engagedOf(other, npc, bearing)) {
       const side = npc.casting.lead ?? 'L'
       const angle = pivotFor(err)
@@ -2847,7 +2858,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!noticing) npc.catching = false
     for (const as of ['turn', 'back', 'advance'] as const) {
       const run = npc[as]
-      if (!run) continue
+      if (!run || stepping) continue
       run.t += dt
       const plan = run.clip.plan
       const frame = pure.steppingFrameAt(plan, Math.min(run.t, plan.duration))
