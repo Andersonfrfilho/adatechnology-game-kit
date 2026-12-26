@@ -1890,7 +1890,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const reach = kickReachOf(me.fight, feet[0]!.id) + strideMax()
     const down = other.npc?.down
     const leg = down && (down.phase === 'rise' || down.again) && ahead > 0 ? { met: { ...other, posed: risenAt(other.skeleton, down, ahead) }, metIn: (seconds: number) => ({ ...other, posed: risenAt(other.skeleton, down, ahead + seconds, 1) }), reachTo: (id: string, at: ArrayLike<number>) => me.kickReachTo(id, at, stepRoomTo(at)) } : undefined
-    return { ...risingAim.kickOf(other, { eye: AIM_EYE, look: AIM_LOOK, from: [x, KICK_FROM, z], reach }, feet, strideMax(), pure.kickOfClip(ids[0]!)?.kind === 'sweep', leg), other, ...(down?.again && down.phase !== 'rise' && ahead > 0 ? { meets: clock + ahead } : {}) }
+    const plan = risingAim.kickOf(other, { eye: AIM_EYE, look: AIM_LOOK, from: [x, KICK_FROM, z], reach }, feet, strideMax(), pure.kickOfClip(ids[0]!)?.kind === 'sweep', leg)
+    // one stepped in for goes where its region is at the contact, as one at a body going back down: chasing it as it rises takes the step elsewhere
+    return { ...plan, other, ...(ahead > 0 && (plan.steps || (down?.again && down.phase !== 'rise')) ? { meets: clock + ahead } : {}) }
   }
   /** The region of `other`, still low as it gets up, that a blow of the player from `height` over its place goes at: a bare one under the look within `reach` (`createRisingAim`). */
   const risingRegionOf = (other: Other, height: number, reach: number, takes: (region: pure.AimRegion) => boolean = () => true): pure.AimRegion => {

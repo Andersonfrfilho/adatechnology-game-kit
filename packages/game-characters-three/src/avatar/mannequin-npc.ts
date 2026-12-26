@@ -420,7 +420,8 @@ const POINTS = 5 + OVER_FACE.length
 /** What the hurt hand lies on: the trunk and the head (the fingers over the cheek, never in it). */
 const SKIN = { torso: true, head: true } as const
 
-export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
+/** `shrugs` false: the girdle is not lifted to get the hand there (the solver takes the clavicle to its end, 30 degrees, and the shoulder goes up 7.5 cm). */
+export const createHurtHand = (skeleton: pure.Skeleton, shrugs = true): HurtHand => {
   const solvers: { L?: pure.interaction.ReachSolver; R?: pure.interaction.ReachSolver } = {}
   const shell = pure.interaction.bodyShellOf(skeleton)
   const finger = skeleton.measures.sections.hand.fingerBreadth / 2
@@ -502,7 +503,7 @@ export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
         // the wrist of an empty hand: with the range of a tool's grip a child's arm folds the hand aside and the palm stops 13 cm from the belly
         solver = pure.interaction.createReachSolver(
           pure.interaction.steadyWrist(skeleton, pure.interaction.EMPTY_HAND_ULNAR),
-          ARM_SLOTS(side),
+          ARM_SLOTS(side).filter((slot) => shrugs || slot !== `clavicle${side}.elevation`),
           [
             { joint: `wrist${side}`, at: palm },
             { joint: `elbow${side}`, at: elbow },

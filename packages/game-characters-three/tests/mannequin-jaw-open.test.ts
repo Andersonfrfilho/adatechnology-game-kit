@@ -13,7 +13,8 @@ import { MANNEQUIN_ROW } from './helpers/mannequin-row'
  * (1) no triangle of the skin that follows the jaw (head, neck, the trunk's top, lips) stretches more than `STRETCH` times an edge's rest length, and none turns over;
  * (2) the lips never cross and part by at least 2 cm; (3) the lower lip stays on the chin's skin, as far from the lower lip's edge of the skin as at rest (1 mm);
  * (4) at the full opening, a look into the mouth across the lips' gap, straight in and from aside, above and below, meets the cavity first, never the light skin of
- * another piece nor the room through the head (the skin is drawn from outside only; the cavity shares the joints' dark material, drawn from both sides, so the mouth adds no material). `JAW_OPEN_TABLE=1` prints the measures.
+ * another piece nor the room through the head; from above the upper lip may stand before the gap (its tips lie in front of the skin on the approved faces; owner, 2026-12-25), with the
+ * cavity right behind it (the skin is drawn from outside only; the cavity shares the joints' dark material, drawn from both sides, so the mouth adds no material). `JAW_OPEN_TABLE=1` prints the measures.
  */
 const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
 const RATE = 24
@@ -157,7 +158,8 @@ describe('the jaw opens as a jaw', () => {
       for (const [yaw, pitch] of views) {
         const look = forward.clone().addScaledVector(side, Math.tan(yaw)).addScaledVector(up, Math.tan(pitch)).normalize()
         ray.set(target.clone().addScaledVector(look, 0.5), look.clone().negate())
-        const hit = ray.intersectObject(mannequin.root, true).find((h) => (h.object as THREE.Mesh).isMesh && h.object.visible)
+        const hits = ray.intersectObject(mannequin.root, true).filter((h) => (h.object as THREE.Mesh).isMesh && h.object.visible)
+        const hit = pitch > 0 ? hits.find((h) => h.object.name !== 'lip-upper') : hits[0]
         if (yaw === 0 && pitch === 0) looks.push(`${(s.x * 1000).toFixed(0)}:${hit ? `${hit.object.name}@${((hit.distance - 0.5) * 1000).toFixed(1)}` : 'nothing'}`)
         if (hit?.object.name !== 'mouth') failures.push(`looking into the mouth at x ${(s.x * 1000).toFixed(0)} mm (${yaw}, ${pitch}): ${hit ? `${hit.object.name}` : 'through the head'}`)
       }

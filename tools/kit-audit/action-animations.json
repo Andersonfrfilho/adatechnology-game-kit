@@ -10,9 +10,16 @@
     "house": [
       "packages/game-floorplan-three/src/interaction",
       "packages/game-floorplan-three/src/build"
-    ]
+    ],
+    "bodyMoves": "packages/game-characters-three/src/test-area/mannequin-about-face.ts"
   },
   "animated": {
+    "body:about_face": {
+      "animation": "meia-volta mirando: a arma recolhe à guarda, vira a cabeça, o tronco e o quadril, os pés dão a volta em passos e a arma volta à mira",
+      "file": "packages/game-characters/src/skeleton/about-face.ts",
+      "symbol": "createAboutFaceBody",
+      "test": "packages/game-characters/tests/about-face.test.ts"
+    },
     "interaction:toggle_part": {
       "animation": "a mão vai à pega e a folha segue a mão (porta, tampa, gaveta); só nas partes com clipe open_*",
       "file": "packages/game-player/src/door-use.ts",
