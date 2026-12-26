@@ -36,7 +36,7 @@ export type { ArmClearance, ClearanceBody, CloseStrikeConfig, FightArms, StrikeF
 export { HEAD_ROOM, createHeadRoom } from './head-room'
 export type { HeadRoom } from './head-room'
 export { createStrikeStoop, stoopDepthOf, stoopSecondsOf } from './strike-stoop'
-export type { StoopPlan, StoopRequest, StrikeStoop } from './strike-stoop'
+export type { StoopPlan, StoopPlanned, StoopRequest, StrikeStoop } from './strike-stoop'
 export { STRIKE_STEP, createStepFeet, createStrikeStep, strikeRoomStepOf, strikeStepOf } from './strike-step'
 export type { StepFeet, StepFrame, StrikeRoom, StrikeStep } from './strike-step'
 export { ALL_KICK_KINDS, GROUND_KICK_KINDS, KICK_CLIPS, KICK_KINDS, KICK_MEASURED, KICK_PLAN, carriedPointOf, isKickClip, kickAnimationOf, kickClipId, kickDurationOf, kickGuardPoseOf, kickKeysOf, kickKeysReady, kickLegOf,
@@ -56,6 +56,8 @@ export { AIM_REGIONS, AIM_REGION_BODY, AIM_REGION_SEGMENT, AIM_RULES, SEGMENT_OF
 export type { AimBody, AimLine, AimRegion, AimedRegion, RegionAim } from './aim-region'
 export { SWEPT_AT, createBodySkin, sweptPointOf } from './body-skin'
 export type { BodySkin, SkinBody } from './body-skin'
+export { LEGS_CLEAR_DEFAULTS, createLegsClear, createStance } from './legs-clear'
+export type { LegsClear, LegsClearConfig, LegStance } from './legs-clear'
 export { PALM_PUSH_DEFAULTS, PUSH_PLACES, PUSH_REGIONS, createPalmPush, pushPlaceOf } from './palm-push'
 export type { PalmPush, PalmPushConfig, PushPlace } from './palm-push'
 export { KICK_REGIONS, kickFromSide, kickPlaceOnRegion } from './kick-regions'

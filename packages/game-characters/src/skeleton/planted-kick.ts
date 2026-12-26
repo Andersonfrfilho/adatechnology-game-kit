@@ -156,8 +156,19 @@ export type PlantedKick = {
 
 const opposite = (side: Side): Side => (side === 'L' ? 'R' : 'L')
 
+type LimbSections = Skeleton['measures']['sections']['thigh']
+/** The radius of a thigh or a shank at the share `u` of its way, metres: half its thinner side there, or half its wider one (`across`: `Math.max`). */
+export const limbRadiusAt = (limb: LimbSections, u: number, across: (a: number, b: number) => number = Math.min): number => {
+  const stations = [limb.proximal, limb.mid, limb.distal]
+  let k = 0
+  while (k < 1 && u > stations[k + 1]!.at) k++
+  const a = stations[k]!, b = stations[k + 1]!
+  const share = Math.max(0, Math.min(1, (u - a.at) / (b.at - a.at)))
+  return across(a.breadth + (b.breadth - a.breadth) * share, a.depth + (b.depth - a.depth) * share) / 2
+}
+
 /** Solves `a x = b` (n x n, symmetric positive definite) in place, the answer in `b`. */
-const solveInto = (a: Float64Array, b: Float64Array, n: number): void => {
+export const solveInto = (a: Float64Array, b: Float64Array, n: number): void => {
   for (let i = 0; i < n; i++) {
     const pivot = a[i * n + i]!
     for (let r = i + 1; r < n; r++) {
@@ -213,14 +224,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   // the fingers move nothing the solve reads: left where the pose had them
   const moved = Int32Array.from(skeleton.defs.flatMap((def, i) => (/^(index|middle|ring|little|thumb)/.test(def.id) ? [] : [i])))
   const { thigh, shank } = skeleton.measures.sections
-  const radiusAt = (u: number, limb: typeof thigh, across = Math.min): number => {
-    const stations = [limb.proximal, limb.mid, limb.distal]
-    let k = 0
-    while (k < 1 && u > stations[k + 1]!.at) k++
-    const a = stations[k]!, b = stations[k + 1]!
-    const share = Math.max(0, Math.min(1, (u - a.at) / (b.at - a.at)))
-    return across(a.breadth + (b.breadth - a.breadth) * share, a.depth + (b.depth - a.depth) * share) / 2
-  }
+  const radiusAt = (u: number, limb: LimbSections, across?: (a: number, b: number) => number): number => limbRadiusAt(limb, u, across)
   const edge: ReachPoint = { joint: `ankle${support}`, at: [skeleton.reference[sAnkle * 3]! + (support === 'L' ? EDGE_OUT : -EDGE_OUT), 0, skeleton.reference[sToes * 3 + 2]!] }
   const guarded: (readonly [number, number, number, number])[] = [
     ...THIGH_AT.map((u) => [hip, knee, u, radiusAt(u, thigh)] as const),
