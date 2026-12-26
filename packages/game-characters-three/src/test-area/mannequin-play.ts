@@ -478,6 +478,12 @@ const ROOM_FROM_FALLEN = 0.8
 const FALL_ROOM = 0.42
 /** And the body that still comes down on its legs is turned aside by them this fast at the most (metres per second). */
 const FALL_ASIDE = 5
+/** The blow over, it begins to be turned aside this much before it touches them (metres): a trunk over a leg is off it only by its whole breadth. */
+const FALL_SPARE = 0.04
+/** And goes on being turned for this long once it lies, seconds: the legs that felled it are still going back to their stance. */
+const FALL_SETTLES = 0.4
+/** Who felled a body is off it for good once it has been clear of it this long, seconds. */
+const CLEAR_FOR = 0.7
 /** The leg a kick at a body lying is thrown standing on is in the body deeper than this (metres): the player goes round it (`kickStandOf`). */
 const STOOD_IN = 0.01
 /** That leg has this much between it and the body, metres: the knee gives as the kick lands. With no such place, one out of the body. */
@@ -2061,6 +2067,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     // the blow over, the one it felled may still be coming down, on the legs that felled it: they give it room until it lies clear of them, or the player walks
     let giving = true
+    let clearFor = 0
     let stood: { readonly x: number; readonly z: number } | null = null
     let aside: WayAside | null = null
     const clear: StrikeAim['clear'] = (pose, stand, stands, over) => {
@@ -2081,7 +2088,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       fallenOn = { aside }
       // the legs that step off it go over it, not through it (still coming down, it is the body that goes aside of them: `fallAside`)
       if (phase === 'lie') felled = lock.fallen
-      if (phase === 'lie' && pose[0] === before[0] && pose[2] === before[1] && roomGivenLeft() < 1e-3) giving = false
+      // (the legs still go back to their stance for a while: clear of it now they may come down on it yet)
+      const still = phase === 'lie' && pose[0] === before[0] && pose[2] === before[1] && roomGivenLeft() < 1e-3
+      clearFor = still ? clearFor + over : 0
+      if (clearFor > CLEAR_FOR) giving = false
       return cleared
     }
     return Object.assign(() => false, { lay, clear, wait: lock.wait, ...((ground || lock.kind === 'side') && { free: lock.free }) })
@@ -2373,8 +2383,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (kicked) pure.ground.shiftBody(volume, other.posed, x - position[pelvis]!, z - position[pelvis + 2]!)
     }
     npc.hop.settle(other.posed, other.shown)
-    // lying it is left where it lies: the player gets off it
-    if (down.phase === 'fall') fallAside(other, dt)
+    // lying it is left where it lies, but for the first moments of the legs under it: the player gets off it
+    if (down.phase === 'fall' || (down.phase === 'lie' && down.t < FALL_SETTLES)) fallAside(other, dt)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
     other.mannequin.root.rotation.y = other.place.yaw
     other.mannequin.apply(other.posed, inhaleAt(clock + other.breath), 0, 0, dt)
@@ -2508,7 +2518,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (felling?.body !== other) return
     const lock = felling
     felling = null
-    if (!lock.fallenOff(FALLEN_OFF)) return
+    if (!lock.fallenOff(FALLEN_OFF, other.npc?.down?.phase === 'fall' && !avatar?.fight.timeline ? FALL_SPARE : 0)) return
     const [x, z] = [FALLEN_OFF[0]!, FALLEN_OFF[1]!]
     const share = Math.min(1, (FALL_ASIDE * dt) / Math.hypot(x, z))
     other.place = { ...other.place, x: other.place.x + x * share, z: other.place.z + z * share }

@@ -145,8 +145,8 @@ export type PlantedKick = {
   lay(pose: Float64Array, stand: boolean | 'airborne', point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame, weight: number, follow?: boolean, lands?: KickerFrame, out?: number): number
   /** The middle of the striking part of a body posed as `posed` (the kicker's frame) into `out`, and how far its skin is from there (metres). */
   strikingAt(posed: PosedSkeleton, out: Float64Array): void
-  /** Takes the trunk of `pose` back out of `other` along (`x`, `z`) (unit, the kicker's frame), the whole body with it: with no room behind, the kick is short. `landed`: the leg going back too, from under a body that falls on it, and past the blow (`over`) the leg stood on too; `aside`: as `over`, but never against (`x`, `z`), or a body between the two legs sends it round in circles. The feet are the caller's (`createStepFeet`). */
-  keepTrunkOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame, x: number, z: number, landed?: boolean | 'over' | 'aside'): void
+  /** Takes the trunk of `pose` back out of `other` along (`x`, `z`) (unit, the kicker's frame), the whole body with it: with no room behind, the kick is short. `landed`: the leg going back too, from under a body that falls on it, and past the blow (`over`) the leg stood on too; `aside`: as `over`, but never against (`x`, `z`), or a body between the two legs sends it round in circles. False when it is still in it. `spare`: this much more room between the two, metres. The feet are the caller's (`createStepFeet`). */
+  keepTrunkOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame, x: number, z: number, landed?: boolean | 'over' | 'aside', spare?: number): boolean
   /** Brings the leg that kicks out of `other` from where `pose` has it, the standing foot kept: a step laid over the kick may have moved it (`lay` keeps it out of its own). */
   stayOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame): void
   /** How deep the leg stood on is in `other` with the kicker posed as `pose` at `frame` (metres), 0 with `spare` metres between the two. */
@@ -266,6 +266,10 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     ...FOOT_STOOD_AT.map((u) => [sAnkle, sToes, u, toeRings[2]![0]!.height / 2] as const),
   )
   const pointsOver = guarded.length + footBalls.length
+  // and the elbows of the guard, that a body falling by the player comes down on
+  const { forearm } = skeleton.measures.sections
+  guarded.push(...(['elbowL', 'elbowR'] as const).map((id) => [joint(id), joint(id), 0, radiusAt(0, forearm, Math.max)] as const))
+  const pointsArms = guarded.length + footBalls.length
   const REST = AVOID + points
   const rowCount = REST + n
   const posed: PosedSkeleton = createPosedSkeleton(skeleton)
@@ -344,6 +348,41 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   const depthOf = (k: number): number => {
     const radius = readBall(k)
     return Math.max(0, radius + gap - distanceTo(ballAt[0]!, ballAt[1]!, ballAt[2]!))
+  }
+  const outAt = new Float64Array(pointsArms * 4)
+  /**
+   * Takes the whole of `pose` out of the other body by the shortest way over the floor, looked for on every side: from a body between the two legs the way out of one of them leads into the other. Answers whether
+   * there is one within `OUT_MOST`; `reads` says which points count.
+   */
+  const shortestOut = (pose: Float64Array, stand: boolean | 'airborne', reads: (k: number) => boolean): boolean => {
+    poseSkeleton(skeleton, pose, posed, stand)
+    let count = 0
+    for (let k = 0; k < pointsArms; k++) {
+      if (!reads(k)) continue
+      outAt[count * 4 + 3] = readBall(k) + gap
+      outAt.set(ballAt, count * 4)
+      count++
+    }
+    let best = OUT_MOST
+    let bestX = 0, bestZ = 0
+    for (let way = 0; way < OUT_WAYS; way++) {
+      const x = Math.cos((way * 2 * Math.PI) / OUT_WAYS), z = Math.sin((way * 2 * Math.PI) / OUT_WAYS)
+      for (let far = 0; far < best; ) {
+        let deep = 0
+        for (let k = 0; k < count; k++) deep = Math.max(deep, outAt[k * 4 + 3]! - distanceTo(outAt[k * 4]! + x * far, outAt[k * 4 + 1]!, outAt[k * 4 + 2]! + z * far))
+        if (deep <= config.pressed) {
+          best = far
+          bestX = x
+          bestZ = z
+          break
+        }
+        far += deep
+      }
+    }
+    if (best === OUT_MOST) return false
+    pose[0] = pose[0]! + bestX * best
+    pose[2] = pose[2]! + bestZ * best
+    return true
   }
   const deepestOf = (from: number, to: number): number => {
     let deepest = 0
@@ -584,6 +623,58 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     bring(pose, stand, KICKING, n - 1, readStrikingRaised, place[0]!, place[1]! + under, place[2]!, CLOSE_PASSES, false)
   }
 
+  const trunkOut = (pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame, x: number, z: number, landed: boolean | 'over' | 'aside'): boolean => {
+    volume = other
+    kicker = frame
+    shift.fill(0)
+    const [wasX, wasZ] = [pose[0]!, pose[2]!]
+    const last = typeof landed === 'string' ? pointsOver : points
+    const reads = (k: number): boolean => (k >= (landed ? 0 : trunkFrom) && k < last) || (landed !== false && k >= pointsOver)
+    for (let pass = 0; pass < TRUNK_PASSES; pass++) {
+      poseSkeleton(skeleton, pose, posed, stand)
+      let deep = 0
+      let at = -1
+      for (let k = 0; k < pointsArms; k++) {
+        if (!reads(k)) continue
+        const depth = depthOf(k)
+        if (depth <= deep) continue
+        deep = depth
+        at = k
+      }
+      if (deep <= config.pressed) return true
+      let wayX = x, wayZ = z
+      if (landed) {
+        // a body that falls may come from any side: out of it by the shortest way over the floor
+        readBall(at)
+        const [px, py, pz] = [ballAt[0]!, ballAt[1]!, ballAt[2]!]
+        const gx = distanceTo(px + PROBE, py, pz) - distanceTo(px - PROBE, py, pz), gz = distanceTo(px, py, pz + PROBE) - distanceTo(px, py, pz - PROBE)
+        const flat = Math.hypot(gx, gz)
+        if (flat > PROBE / 2) {
+          wayX = gx / flat
+          wayZ = gz / flat
+          const back = landed === 'aside' ? Math.min(0, wayX * x + wayZ * z) : 0
+          if (back < 0) {
+            wayX += (ASIDE - back) * x
+            wayZ += (ASIDE - back) * z
+            const long = Math.hypot(wayX, wayZ)
+            wayX /= long
+            wayZ /= long
+          }
+        }
+      }
+      pose[0] = pose[0]! + wayX * deep
+      pose[2] = pose[2]! + wayZ * deep
+    }
+    if (landed !== 'over') return false
+    const [greedyX, greedyZ] = [pose[0]!, pose[2]!]
+    pose[0] = wasX
+    pose[2] = wasZ
+    if (shortestOut(pose, stand, reads)) return true
+    pose[0] = greedyX
+    pose[2] = greedyZ
+    return false
+  }
+
   return {
     side,
     kind,
@@ -606,44 +697,12 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       gap = config.avoidGap
       return deepest
     },
-    keepTrunkOut(pose, stand, other, frame, x, z, landed = false) {
-      volume = other
-      kicker = frame
-      shift.fill(0)
-      for (let pass = 0; pass < TRUNK_PASSES; pass++) {
-        poseSkeleton(skeleton, pose, posed, stand)
-        let deep = 0
-        let at = -1
-        for (let k = landed ? 0 : trunkFrom; k < (typeof landed === 'string' ? pointsOver : points); k++) {
-          const depth = depthOf(k)
-          if (depth <= deep) continue
-          deep = depth
-          at = k
-        }
-        if (deep <= config.pressed) return
-        let wayX = x, wayZ = z
-        if (landed) {
-          // a body that falls may come from any side: out of it by the shortest way over the floor
-          readBall(at)
-          const [px, py, pz] = [ballAt[0]!, ballAt[1]!, ballAt[2]!]
-          const gx = distanceTo(px + PROBE, py, pz) - distanceTo(px - PROBE, py, pz), gz = distanceTo(px, py, pz + PROBE) - distanceTo(px, py, pz - PROBE)
-          const flat = Math.hypot(gx, gz)
-          if (flat > PROBE / 2) {
-            wayX = gx / flat
-            wayZ = gz / flat
-            const back = landed === 'aside' ? Math.min(0, wayX * x + wayZ * z) : 0
-            if (back < 0) {
-              wayX += (ASIDE - back) * x
-              wayZ += (ASIDE - back) * z
-              const long = Math.hypot(wayX, wayZ)
-              wayX /= long
-              wayZ /= long
-            }
-          }
-        }
-        pose[0] = pose[0]! + wayX * deep
-        pose[2] = pose[2]! + wayZ * deep
-      }
+    keepTrunkOut(pose, stand, other, frame, x, z, landed = false, spare = 0) {
+      const kept = gap
+      gap += spare
+      const out = trunkOut(pose, stand, other, frame, x, z, landed)
+      gap = kept
+      return out
     },
     begin(contactPose) {
       clip.set(contactPose)
@@ -779,6 +838,9 @@ const STAND_PASSES = 4
 const TRUNK_PASSES = 6
 /** A way out that would go back against the one given goes this much along it for one across it. */
 const ASIDE = 0.5
+/** The sides a way out is looked for on, and how far it goes at the most, metres. */
+const OUT_WAYS = 16
+const OUT_MOST = 0.4
 /** How far to each side of a point the way out of the other body is read, metres. */
 const PROBE = 0.01
 /** The room for a body that falls is all there once the leg has come back by one over this of its way. */
