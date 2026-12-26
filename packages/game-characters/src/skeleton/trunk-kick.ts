@@ -8,7 +8,7 @@ import type { FootMove, Stepping } from './stepping'
 
 /**
  * What a kick to the trunk does to a body that stays on its feet (owner, 2026-12-25: she bowed to who kicked her, the arms stretched behind). It depends on where it lands and on the way it goes:
- * - `thrown` (the chest, a roundhouse wherever on the trunk, anything from behind): the shoulders go with the blow, away from who kicks, the head stays behind for an instant and then comes along, the arms
+ * - `thrown` (the chest, the ribs, a roundhouse wherever on the trunk, anything from behind): the shoulders go with the blow, away from who kicks, the head stays behind for an instant and then comes along, the arms
  *   fly the other way, and the body steps with the blow to stay up;
  * - `folded` (the belly, the hips): the hips go back with the blow and the trunk folds over it, the arms coming to the front.
  *
@@ -81,8 +81,8 @@ export const TRUNK_KICK_TRAINED = 0.68
 const ROUND_ACROSS = 0.88
 
 /**
- * The reaction to a kick of `kind` thrown with the kicker's `leg`, that lands on `region` of a body, `away` the way from who kicks to it (unit, the body's own frame); null for the ribs and the legs, which have
- * their own (`createKickReactionLayer`, `createLegBlowLayer`), but for a roundhouse to the ribs.
+ * The reaction to a kick of `kind` thrown with the kicker's `leg`, that lands on `region` of a body, `away` the way from who kicks to it (unit, the body's own frame); null for a sweep and the legs, which have
+ * their own (`createKickReactionLayer`, `createLegBlowLayer`).
  */
 export const trunkKickOf = (kick: { readonly kind: KickKind; readonly leg: 'L' | 'R'; readonly region: AimRegion; readonly away: readonly [number, number]; readonly trained: boolean }): TrunkKick | null => {
   const { kind, leg, region, away, trained } = kick
@@ -94,7 +94,6 @@ export const trunkKickOf = (kick: { readonly kind: KickKind; readonly leg: 'L' |
     const on = Math.sqrt(1 - ROUND_ACROSS ** 2)
     return { how: 'thrown', share, way: [away[0] * on + away[1] * across * ROUND_ACROSS, away[1] * on - away[0] * across * ROUND_ACROSS] }
   }
-  if (region.startsWith('ribs')) return null
   const folds = (region === 'stomach' || region === 'pelvis') && away[1] < 0
   return { how: folds ? 'folded' : 'thrown', share, way: away }
 }

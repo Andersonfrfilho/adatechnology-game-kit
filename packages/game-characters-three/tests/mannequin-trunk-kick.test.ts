@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { openPunchBench } from './helpers/punch-bench'
 
 /**
- * A kick to the trunk throws the body the way it goes (owner, 2026-12-25: the four kicks gave one pose, a bow at who kicked with the arms behind): the chest away from the player, the belly folded with the
+ * A kick to the trunk throws the body the way it goes (owner, 2026-12-25: the four kicks gave one pose, a bow at who kicked with the arms behind): the chest and the ribs away from the player, the belly folded with the
  * hands in front, the roundhouse to the side; and the body steps. Measured on the bodies as drawn, at rest and in a fighter's guard.
  */
 let bench: Awaited<ReturnType<typeof openPunchBench>>
@@ -19,16 +19,16 @@ const TRUNK_STEP = 16
 const FOOT_STEP = 0.012
 const ON_FLOOR = 0.008
 
-const shotOf = (id: string, temperament: 'untrained' | 'fighter', kind: 'front' | 'side' | 'round', region: 'chest' | 'stomach') => {
+const shotOf = (id: string, temperament: 'untrained' | 'fighter', kind: 'front' | 'side' | 'round', region: 'chest' | 'stomach' | 'ribsL' | 'ribsR', round = 0) => {
   const { play, frames, standAt, placeOf, posedOf, bodyOf, rested } = bench
   expect(play.cast(id, temperament)).toBe(true)
   play.setKickRoll(() => 0)
   frames(900, () => play.npcOf(id)!.kick.down === null)
   rested(id)
   frames(60)
-  standAt(id, 0.9, placeOf(id, region))
+  standAt(id, 0.9, placeOf(id, region), round)
   frames(20)
-  standAt(id, 0.9, placeOf(id, region))
+  standAt(id, 0.9, placeOf(id, region), round)
   frames(1)
   const { contacts, landed } = play.fight
   expect(play.kick(kind, false)).toBe(true)
@@ -98,7 +98,7 @@ describe('a kick to the trunk throws the body the way it goes', () => {
     if (kind === 'round') {
       expect(Math.abs(shot.across), 'to the side').toBeGreaterThan(0.12 * least)
       expect(shot.bow).toBeLessThan(0.04)
-    } else if (region === 'chest') {
+    } else if (region !== 'stomach') {
       expect(shot.lean, 'the shoulders away from the player').toBeGreaterThan(0.12 * least)
       expect(shot.bow).toBeLessThan(0.03)
     } else expect(shot.bow, 'folded').toBeGreaterThan(0.15 * least)
@@ -106,5 +106,23 @@ describe('a kick to the trunk throws the body the way it goes', () => {
     expect(shot.went, 'it steps back').toBeGreaterThan(kind === 'round' ? 0.08 : 0.15)
     expect(shot.step).toBeLessThan(TRUNK_STEP)
     expect(shot.slid).toBeLessThan(FOOT_STEP)
+  }, 600000)
+
+  // mirar no peito às vezes pega na costela; 45 graus é o alvo virado para quem chuta
+  it.each([
+    ['average_f', 'front', 'ribsL', 0], ['average_f', 'side', 'ribsR', 0], ['average_f', 'front', 'ribsL', 45],
+    ['elder_m', 'front', 'ribsL', 0], ['elder_m', 'side', 'ribsR', 0], ['elder_m', 'front', 'ribsL', 45],
+  ] as const)('%s: %s on the %s, turned %s degrees, is thrown as by the chest', (id, kind, region, round) => {
+    const shot = shotOf(id, 'untrained', kind, region, round)
+    const cm = (m: number): string => (m * 100).toFixed(1)
+    console.log(`R ${id} ${kind} ${region} ${round} -> ${shot.region}: away ${cm(shot.lean)} bow ${cm(shot.bow)} across ${cm(shot.across)} hands ${cm(shot.hands)} step ${shot.step.toFixed(1)} slid ${cm(shot.slid)} went ${cm(shot.went)}`)
+    expect(shot.landed).toBe(true)
+    expect(shot.region).toBe(region)
+    expect(shot.lean, 'the shoulders away from the player').toBeGreaterThan(0.12)
+    expect(shot.bow).toBeLessThan(0.03)
+    // virado, o eixo de quem chuta corta o tronco de lado e a medida das mãos não diz nada (no peito também varia em torno de zero)
+    if (round === 0) expect(shot.hands, 'the hands in front of the trunk').toBeGreaterThan(0.05)
+    expect(shot.went, 'it steps back').toBeGreaterThan(0.15)
+    expect(shot.step).toBeLessThan(TRUNK_STEP)
   }, 600000)
 })

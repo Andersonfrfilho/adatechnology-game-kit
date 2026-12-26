@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { skeleton as pure } from '../src/index'
 
-/** A kick to the trunk (`createTrunkKickLayer`): the chest goes away from who kicks and the head after it, the belly folds with the arms in front, a roundhouse throws the body across; the feet stay, no jump. */
+/** A kick to the trunk (`createTrunkKickLayer`): the chest and the ribs go away from who kicks and the head after it, the belly folds with the arms in front, a roundhouse throws the body across; the feet stay, no jump. */
 const BODIES = [
   ['a woman', { stature: 1.62, sex: 'female', age: 30, build: 1.2, muscularity: 'medium' }],
   ['an old man', { stature: 1.68, sex: 'male', age: 75, build: 1, muscularity: 'weak' }],
@@ -49,6 +49,10 @@ describe.each(BODIES)('a kick to the trunk of %s', (_, skeleton) => {
       const [wrist, trunk] = [folded.of(`wrist${side}`), folded.of('lumbar')]
       expect(Math.hypot(...wrist.map((v, k) => v - trunk[k]!))).toBeLessThan(Math.hypot(...belly) + 0.13)
     }
+  })
+
+  it('the ribs: thrown with the blow as the chest is, not left to bend over them', () => {
+    for (const region of ['ribsL', 'ribsR'] as const) expect(kickOf('front', region)).toEqual(kickOf('front', 'chest'))
   })
 
   it('a roundhouse with the right leg throws it to its own right, not at who kicks', () => {
