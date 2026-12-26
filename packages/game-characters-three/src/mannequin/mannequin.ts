@@ -27,6 +27,7 @@ import { pelvicAnatomy } from './pelvic-anatomy'
 import { CHEST_PROFILES, PROFILES_BY_SEX, profileForBody } from './chest-profiles'
 import type { ChestProfile } from './chest-profiles'
 import { lowerTrunk, midlineHeldAt } from './pelvis'
+import { readTrunkProfile, trunkProfileOf } from './trunk-profile'
 import { createBlinker } from './blink'
 import { createBodyShadow } from './body-shadow'
 import { createMannequinShot } from './shot-ray'
@@ -120,6 +121,19 @@ const RIGID_MARGIN = 0.05
 const FOLD_SECTOR = 1.8
 const FOLD_KEEP = 0.2
 const FOLD_BULGE = 0.2
+/** What the groin's sector keeps of its angle when the thigh comes up to the belly: less than FOLD_KEEP, because the belly over it stays out of the sector (`bellyAngle`) and only the groin's skin folds. */
+const FLEX_KEEP = 0.05
+/**
+ * How far the bent waist has to bring the belly's front down, as a share of the lumbar joint's height over the hips, for it to lie over the iliac spine: from there on the belly covers the
+ * spine and the groin folds as it does under any other skin (`bare`). The crouch brings it down 0.28 of that height (the spine shows); touching the toes, 0.7.
+ */
+const BELLY_OVER_SPINE = 0.55
+/**
+ * Over the crotch ring, the share of the hips-to-crotch drop by which the skin the flexion slides over the pelvis passes wholly outside it (`overTrunkOf`). The skin that lies on the anterior
+ * iliac spine with the hip at 100 degrees rests a third of the drop over the ring (the average man and the child). A longer ramp leaves the external oblique out in the crease of the crouch
+ * (tests/anatomy-muscles.test.ts); a shorter one folds the groin tighter than the crouch and the kicks do (tests/mannequin-strike-skin.test.ts).
+ */
+const OVER_TRUNK_BY = 0.46
 /** Vertices around a thigh ring of the lower trunk (whose trunk rings have one and a half times as many). */
 const THIGH_SEGMENTS = 48
 /** The lumbar joint takes the skin over the lumbosacral joint across this many spine gaps either side of it (the waist bends with the lumbar spine, smoothly). */
@@ -144,6 +158,13 @@ const JAW_TUCK = 0.015
  * notch, as the skin under the jaw does on a person (a drawing ratio: the skin of the upper neck is drawn by the head's turn, the lower by the neck's).
  */
 const HEAD_FOLLOW_SHARE = 0.5
+/**
+ * The girdle under the trunk's skin (`girdleShareOf`), as shares of the clavicle's length (the sternoclavicular joint to the shoulder's): how far out of the midline the shoulder blade's
+ * medial border lies, and how far under the shoulder joint its inferior angle. Measured on BodyParts3D's bones as registered on the average man, the full woman and the child: 0.33 to
+ * 0.41 and 0.76 to 0.88.
+ */
+const SCAPULA_BORDER_OF_CLAVICLE = 0.35
+const SCAPULA_DROP_OF_CLAVICLE = 0.8
 /** The neck's rings inside the head stay this far inside its surface: CLAUDE.md §13, two surfaces at least 2 mm apart (nearer, the depth buffer cannot tell them apart). */
 const NECK_IN_HEAD_CLEARANCE = 0.002
 /** A point of a ring drawn into the head (`insideHead`) eases its neighbours in over this many vertices each side, so the drawn-in outline has no single-vertex spike. */
@@ -1441,6 +1462,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
    * - on the side the thigh turns towards (the groin in flexion, the flank in abduction, the buttock in extension) the next sector is compressed: its angles slide towards the fold
    *   line, the trunk's edge of the sector pinned, the thigh's edge turned with the thigh, so the flesh there is pressed into a thin wedge between the thigh and the trunk, laid against
    *   both and never through either; the wedge is pushed out from the axis by the share it lost (the volume it would lose);
+   *   in flexion the skin that slides over the pelvis, which does not turn, passes outside it (trunk-profile.ts, `flexStage`);
    * - on the other side the sector stretches (the buttock over a flexed thigh), and beyond both sectors the trunk does not move.
    * Each hip moves the vertex by its share of the swing angle (half each on the midline, all of its own on a crotch ring); the crotch ring and the thigh below it turn rigidly with
    * their hip. Then the waist above the lumbosacral joint goes over to the lumbar joint's motion (a smooth blend across its band), and last each thigh vertex is held on its own
@@ -1485,6 +1507,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   /** Each hip's flexion angle this frame, and the sector of each crotch ring about the side axis (low, high; left then right). */
   const flexes = new Float64Array(2)
   const crotchSectors = new Float64Array(4)
+  /** What `bare` leaves this frame of the flexion's sector: its width (radians), and the least share of its angles it keeps. */
+  const sectorKept = new Float64Array(2)
   /**
    * The numbers the helpers of the per-vertex loops take and give go through typed arrays, never as arguments or results: a call the optimiser does not inline boxes each number it
    * passes (a heap number per argument per vertex per frame), and whether it inlines depends on the size of the caller. `foldArgs` is what `fold` reads: [the angle `a` (radians,
@@ -1516,6 +1540,34 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   /** The side axis: a line through both hip joints. The angle about it of a vertex of `positions`, from straight down (0) towards the back (where a positive turn carries it). */
   const line = hipCentres[0]!
   const sideAngle = (positions: Float32Array, v: number): number => Math.atan2(-(positions[v * 3 + 2]! - line.z), -(positions[v * 3 + 1]! - line.y))
+  /** The trunk's skin at rest about the side axis: what the fold's skin slides over (trunk-profile.ts). */
+  const profileAtRest = lower && trunkProfileOf(lower.rest, lower.mesh.geometry.getIndex()!.array, line.y, line.z, S.torso.iliacCrest.height - S.torso.hips.height)
+  const profileQuery = new Float64Array(3)
+  /** The angle about the side axis at which the front of the waist lies: the belly over it is out of the flexion's sector while the thigh leaves it room. */
+  const bellyAngle = lower ? Math.PI - Math.atan2(trunkFront(S.torso.waist.height) - line.z, S.torso.waist.height - S.torso.hips.height) : Math.PI
+  /**
+   * How a point passes over the trunk as the fold slides it there (`flexStage`): the distance from the side axis at which the skin at rest lies at the point's own place and angle (what the
+   * skin gains or loses against it moves the point as well), and how much of the way it goes out: nothing at the thigh's crotch ring, which turns whole with the thigh, all of it from
+   * `OVER_TRUNK_BY` of the drop over it; and nothing on the side of the hip, level with the joints (there the skin slides along the trunk, not over it), all of it from a quarter of the
+   * hips' depth in front of them or behind; and nothing on the midline (the pubis, where each thigh takes its own side of the skin), all of it from the hip joint's distance out.
+   */
+  type OverTrunk = { readonly radii: Float32Array; readonly shares: Float32Array }
+  const overTrunkOf = (positions: Float32Array): OverTrunk => {
+    const { hipY, drop } = lower!
+    const radii = new Float32Array(positions.length / 3)
+    const shares = new Float32Array(radii.length)
+    for (let v = 0; v < radii.length; v++) {
+      profileQuery[0] = positions[v * 3]!
+      profileQuery[1] = sideAngle(positions, v)
+      readTrunkProfile(profileAtRest!, profileQuery)
+      radii[v] = profileQuery[2]!
+      shares[v] = smooth(Math.abs(positions[v * 3]!) / hipCentres[0]!.x)
+        * Math.min(1, Math.max(0, (positions[v * 3 + 1]! - hipY + drop) / (OVER_TRUNK_BY * drop)))
+        * smooth((4 * Math.abs(positions[v * 3 + 2]! - line.z)) / S.torso.hips.depth)
+    }
+    return { radii, shares }
+  }
+  const lowerOverTrunk = lower && overTrunkOf(lower.rest)
   const wrapped = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
   /** Vertex `v` about the hip `centre`, turned by its share (`twistShare`) of the twist (fading in from the hip joint's height to the crotch ring), into `point`. */
   const twistInto = (piece: NonNullable<typeof lower>, rest: Float32Array, out: Float32Array, v: number, centre: THREE_NS.Vector3): void => {
@@ -1739,9 +1791,39 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       crotchSectors[h * 2] = low - RIGID_MARGIN
       crotchSectors[h * 2 + 1] = high + RIGID_MARGIN
     }
+    sectorKept[0] = FOLD_SECTOR + (Math.min(FOLD_SECTOR, bellyAngle + Math.min(crotchSectors[0]!, crotchSectors[2]!)) - FOLD_SECTOR) * bare[0]!
+    sectorKept[1] = FOLD_KEEP + (FLEX_KEEP - FOLD_KEEP) * bare[0]!
+  }
+  /**
+   * The compressed skin slides over the trunk, which does not turn: it passes as far out as the trunk's own skin lies there, by its share (`overTrunkOf`; none straight under the axis, where
+   * it is the thigh's). At its own distance, the groin's skin, nearer the axis, went through the iliac spine and the belly's wall. Reads `passArgs` (its distance from the axis, the sign of
+   * the turn, the trunk's distance where it came from, its share, its angle as a share of the thigh's sector), its x in `profileQuery` and its new angle in `folded`; writes the push out.
+   */
+  /** The front of the waist at rest: its height and its depth. */
+  const waistY = S.torso.waist.height - S.torso.hips.height + line.y
+  const waistZ = trunkFront(S.torso.waist.height)
+  /** How far the belly leaves the iliac spine uncovered this frame (`BELLY_OVER_SPINE`): 1 with a straight waist, 0 with the belly brought down over it. */
+  const bare = new Float64Array(1)
+  /** The lumbar and the thoracic joints' motions in the pelvis's frame this frame, and `bare`. */
+  const turnWaist = (pelvisInverse: THREE_NS.Matrix4): void => {
+    const lumbar = at('lumbar')
+    lumbar.updateMatrix()
+    lumbarRelative.copy(pelvisInverse).multiply(lumbar.matrix).multiply(lumbarRestInverse).multiply(pelvisRest)
+    const thoracic = at('thoracic')
+    thoracic.updateMatrix()
+    thoracicRelative.copy(pelvisInverse).multiply(thoracic.matrix).multiply(thoracicRestInverse).multiply(pelvisRest)
+    const e = lumbarRelative.elements
+    bare[0] = 1 - smooth((waistY - (e[5]! * waistY + e[9]! * waistZ + e[13]!)) / (BELLY_OVER_SPINE * (lower!.lumbarY - line.y)))
+  }
+  const passArgs = new Float64Array(5)
+  const passOver = (): void => {
+    profileQuery[1] = passArgs[1]! * folded[0]!
+    readTrunkProfile(profileAtRest!, profileQuery)
+    const passing = 1 + ((profileQuery[2]! - passArgs[2]!) * passArgs[3]! * bare[0]! * smooth(passArgs[4]!)) / passArgs[0]!
+    if (passing > folded[1]!) folded[1] = passing
   }
   /** 1b. flexion of the points of `cloud` (the lower trunk's own vertices, or the points that move as its skin does) in `out`, from the turns and sectors of `flexTurns`. */
-  const flexStage = (cloud: FoldCloud, out: Float32Array): void => {
+  const flexStage = (cloud: FoldCloud, over: OverTrunk, out: Float32Array): void => {
     const { share, rigid } = cloud
     const count = out.length / 3
     const lowL = crotchSectors[0]!
@@ -1760,7 +1842,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const followed = sL + sR
       const rigidTowards = (sign > 0 ? sL * highL + sR * highR : -(sL * lowL + sR * lowR)) / followed
       const rigidAway = (sign > 0 ? -(sL * lowL + sR * lowR) : sL * highL + sR * highR) / followed
-      const towards = Math.min(Math.PI - rigidTowards, Math.max(FOLD_SECTOR, Math.abs(theta) / (1 - FOLD_KEEP)))
+      // in flexion (sign < 0) the belly stays out of the sector; a product, not a choice between the two widths, which boxed one of them on every vertex
+      const sector = FOLD_SECTOR + (Math.min(FOLD_SECTOR, bellyAngle - rigidTowards) - FOLD_SECTOR) * bare[0]! * (sign < 0 ? 1 : 0)
+      const towards = Math.min(Math.PI - rigidTowards, Math.max(sector, Math.abs(theta) / (1 - sectorKept[1]!)))
       const away = Math.min(Math.PI - rigidAway, FOLD_SECTOR)
       const dy = -(out[v * 3 + 1]! - line.y)
       const dz = -(out[v * 3 + 2]! - line.z)
@@ -1769,13 +1853,23 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         folded[0] = sign * Math.atan2(dz, dy) + Math.abs(theta)
         folded[1] = 1
       } else {
-        foldArgs[0] = sign * Math.atan2(dz, dy)
+        const a = sign * Math.atan2(dz, dy)
+        foldArgs[0] = a
         foldArgs[1] = Math.abs(theta)
         foldArgs[2] = rigidTowards
         foldArgs[3] = rigidAway
         foldArgs[4] = towards
         foldArgs[5] = away
         fold()
+        if (a > 0 && a < rigidTowards + towards && over.shares[v]! > 0) {
+          passArgs[0] = radius
+          passArgs[1] = sign
+          passArgs[2] = over.radii[v]!
+          passArgs[3] = over.shares[v]!
+          passArgs[4] = a / rigidTowards
+          profileQuery[0] = out[v * 3]!
+          passOver()
+        }
       }
       out[v * 3 + 1] = line.y - radius * folded[1]! * Math.cos(sign * folded[0]!)
       out[v * 3 + 2] = line.z - radius * folded[1]! * Math.sin(sign * folded[0]!)
@@ -1794,7 +1888,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const below = column[i - 1]!
         const v = column[i]!
         const gap = wrapped(sideAngle(rest, v) - sideAngle(rest, below))
-        const need = FOLD_KEEP * Math.abs(gap)
+        // FOLD_KEEP, or what the flexion's map leaves where it presses the vertex's sector closer
+        const turned = Math.abs(flexes[0]! * piece.share[v * 2]! + flexes[1]! * piece.share[v * 2 + 1]!)
+        const need = Math.min(FOLD_KEEP, 1 - turned / Math.max(sectorKept[0]!, turned / (1 - sectorKept[1]!))) * Math.abs(gap)
         const posed = sideAngle(out, below) + wrapped(sideAngle(out, v) - sideAngle(out, below))
         if (need < 1e-9 || (posed - sideAngle(out, below)) * Math.sign(gap) >= need) continue
         const b = sideAngle(out, below) + Math.sign(gap) * need
@@ -1946,16 +2042,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       out[v * 3 + 2] = centre.z + (swingAxis.z * axial + axis.z * onAxis + across.z * onAcross) + moved.z * s
     }
   }
-  /** 3. the waist: above the lumbosacral joint the skin goes over to the lumbar joint's motion, blended across the band either side of it. */
-  const waistStage = (piece: NonNullable<typeof lower>, cloud: FoldCloud, out: Float32Array, pelvisInverse: THREE_NS.Matrix4): void => {
+  /**
+   * 3. the waist: above the lumbosacral joint the skin goes over to the lumbar joint's motion, blended across the band either side of it (`turnWaist`).
+   */
+  const waistStage = (piece: NonNullable<typeof lower>, cloud: FoldCloud, out: Float32Array): void => {
     const rest = cloud.rest
     const count = out.length / 3
-    const lumbar = at('lumbar')
-    lumbar.updateMatrix()
-    lumbarRelative.copy(pelvisInverse).multiply(lumbar.matrix).multiply(lumbarRestInverse).multiply(pelvisRest)
-    const thoracic = at('thoracic')
-    thoracic.updateMatrix()
-    thoracicRelative.copy(pelvisInverse).multiply(thoracic.matrix).multiply(thoracicRestInverse).multiply(pelvisRest)
     for (let v = 0; v < count; v++) {
       const w = smooth((rest[v * 3 + 1]! - (piece.lumbarY - piece.lumbarBand)) / (2 * piece.lumbarBand))
       if (w === 0) continue
@@ -1975,7 +2067,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   }
   /** The points the lower trunk's fold moves besides its own vertices (`lowerFold`): rest positions, hip shares and rigid flags as a vertex of the piece has them, and where they are posed. */
   type FoldCloud = { readonly rest: Float32Array; readonly share: Float32Array; readonly rigid: Uint8Array }
-  let foldCloud: (FoldCloud & { readonly out: Float32Array; active: boolean }) | undefined
+  let foldCloud: (FoldCloud & { readonly overTrunk: OverTrunk; readonly out: Float32Array; active: boolean }) | undefined
   /** Offsets layered over the posed skin, with zero weight at the trunk seams and inner thighs. */
   const gluteMotion = (() => {
     if (!lower || m.age < 18) return { vertices: new Uint32Array(), weights: new Float32Array(), mask: new Uint8Array() }
@@ -2048,6 +2140,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   })()
   let priorBounce = 0
   let priorSway = 0
+  /** The upper trunk's skin before the neck, the head and the girdle move it (`joinNeck`): at rest, with the chest's own motion on it. */
+  const thoracicBase = thoracicSkin ? Float32Array.from(thoracicSkin.geometry.getAttribute('position').array as ArrayLike<number>) : new Float32Array()
   const moveChest = (bounce: number, sway: number): void => {
     if (!chestMotion || (bounce === priorBounce && sway === priorSway)) return
     priorBounce = bounce
@@ -2059,9 +2153,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const v = vertices[i]!
       const side = weights[i]!
       const delta = range * (Math.abs(side) * bounce + side * sway * 0.27)
-      array[v] = rest[i * 3]! + range * Math.abs(side) * sway * 0.48
-      array[v + 1] = rest[i * 3 + 1]! + delta
-      array[v + 2] = rest[i * 3 + 2]! + delta * 0.3
+      array[v] = thoracicBase[v] = rest[i * 3]! + range * Math.abs(side) * sway * 0.48
+      array[v + 1] = thoracicBase[v + 1] = rest[i * 3 + 1]! + delta
+      array[v + 2] = thoracicBase[v + 2] = rest[i * 3 + 2]! + delta * 0.3
     }
     position.needsUpdate = true
     smoothNormals(geometry)
@@ -2079,13 +2173,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const attribute = piece.mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
     const out = attribute.array as Float32Array
     out.set(piece.rest)
+    turnWaist(pelvisInverse)
     flexTurns(piece, out)
-    flexStage(piece, out)
+    flexStage(piece, lowerOverTrunk!, out)
     // the points that move as the skin does (the muscles', `lowerFold`) take the same stages, each right after the skin's own
     const cloud = foldCloud?.active ? foldCloud : undefined
     if (cloud) {
       cloud.out.set(cloud.rest)
-      flexStage(cloud, cloud.out)
+      flexStage(cloud, cloud.overTrunk, cloud.out)
     }
     columnStage(piece, out)
     for (let h = 0; h < 2; h++) {
@@ -2093,8 +2188,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       hipStage(piece, piece, out, h)
       if (cloud) hipStage(piece, cloud, cloud.out, h)
     }
-    waistStage(piece, piece, out, pelvisInverse)
-    if (cloud) waistStage(piece, cloud, cloud.out, pelvisInverse)
+    waistStage(piece, piece, out)
+    if (cloud) waistStage(piece, cloud, cloud.out)
     // 4. the inner thighs' contact against each other's posed rings (groin.ts)
     pressThighs(piece.contact, piece.thighSide, out, pelvisInverse, at('hipL').matrix, at('hipR').matrix)
     if (intimateParts && adultFemale) pelvic?.deform(out)
@@ -2286,7 +2381,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           }
           const positions = Float32Array.from(rest)
           shareGroin({ rest: positions, share, thighSide, rigid, copies: [], crotchY, drop: piece.drop }, hipX)
-          const cloud = { rest: positions, share, rigid, out: new Float32Array(positions.length), active: false }
+          const cloud = { rest: positions, share, rigid, overTrunk: overTrunkOf(positions), out: new Float32Array(positions.length), active: false }
           foldCloud = cloud
           return {
             slot,
@@ -2404,7 +2499,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const trunkPosition = trunk.geometry.getAttribute('position')
     const neckPosition = neck.geometry.getAttribute('position')
     const start = trunkPosition.count - count
-    const rest = Float32Array.from(trunkPosition.array as ArrayLike<number>)
+    const rest = thoracicBase
     const jawWeights = trunk.userData.follow as Float32Array
     const trunkNormal = trunk.geometry.getAttribute('normal')
     const neckNormal = neck.geometry.getAttribute('normal')
@@ -2421,9 +2516,51 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const jawInTrunk = new THREE.Matrix4()
     const fadeFrom = S.torso.shoulders.height - trunkNode.position.y
     const seamY = rest[start * 3 + 1]!
-    const first = Math.floor(rest.findIndex((height, i) => i % 3 === 1 && height > fadeFrom) / 3)
+    /**
+     * The share of the shoulder girdle's turn (the clavicle's and, with it, the shoulder blade's, about the sternoclavicular joint) a point of the trunk's skin takes: all of it over
+     * those two bones, none on the midline between them, and it dies out under them, at the back from the blade's inferior angle to the piece's lower seam (which follows the ribs), in
+     * front from the shoulder joint's height to the chest's (the skin there lies on the ribs). Without it the blade and the clavicle, pulled back, came out of a skin that stayed on the ribs.
+     */
+    const girdleShareOf = (() => {
+      const k = index.get('clavicleL')! * 3
+      const j = index.get('shoulderL')! * 3
+      const length = Math.hypot(reference[j]! - reference[k]!, reference[j + 1]! - reference[k + 1]!, reference[j + 2]! - reference[k + 2]!)
+      const shoulderY = reference[j + 1]! - trunkNode.position.y
+      const chestY = S.torso.chest.height - trunkNode.position.y
+      const bladeY = shoulderY - SCAPULA_DROP_OF_CLAVICLE * length
+      return (x: number, y: number, z: number): number => {
+        const back = smooth(0.5 - z / S.torso.shoulders.depth)
+        const from = chestY * (1 - back)
+        const to = shoulderY + (bladeY - shoulderY) * back
+        return smooth(Math.abs(x) / (SCAPULA_BORDER_OF_CLAVICLE * length)) * smooth((y - from) / (to - from))
+      }
+    })()
+    const girdleShares = Float32Array.from({ length: start }, (_, v) => girdleShareOf(rest[v * 3]!, rest[v * 3 + 1]!, rest[v * 3 + 2]!))
+    const clavicles = [at('clavicleL'), at('clavicleR')] as const
+    const clavicleRest = clavicles.map((node) => new THREE.Matrix4().makeTranslation(
+      trunkNode.position.x - node.position.x,
+      trunkNode.position.y - node.position.y,
+      trunkNode.position.z - node.position.z,
+    ))
+    const girdle = [new THREE.Matrix4(), new THREE.Matrix4()] as const
+    const girdleBefore = [new THREE.Matrix4(), new THREE.Matrix4()] as const
+    /** The girdles' turns in the trunk's frame this frame, into `girdle`; whether one changed. */
+    const turnGirdles = (): boolean => {
+      let changed = false
+      for (let h = 0; h < 2; h++) {
+        const node = clavicles[h]!
+        node.updateMatrix()
+        girdle[h]!.copy(fromTrunk).multiply(node.matrix).multiply(clavicleRest[h]!)
+        if (girdle[h]!.equals(girdleBefore[h]!)) continue
+        girdleBefore[h]!.copy(girdle[h]!)
+        changed = true
+      }
+      return changed
+    }
+    const neckFirst = Math.floor(rest.findIndex((height, i) => i % 3 === 1 && height > fadeFrom) / 3)
+    const first = Math.min(neckFirst, girdleShares.findIndex((share) => share > 0))
     // each vertex's share of the neck's turn, read once: `smooth` called per vertex every frame returned a boxed number when it was not inlined (tests/mannequin-ground.test.ts)
-    const neckShares = Float32Array.from({ length: start }, (_, v) => (v < first ? 0 : smooth((rest[v * 3 + 1]! - fadeFrom) / (seamY - fadeFrom))))
+    const neckShares = Float32Array.from({ length: start }, (_, v) => (v < neckFirst ? 0 : smooth((rest[v * 3 + 1]! - fadeFrom) / (seamY - fadeFrom))))
     // the trunk's top over the throat goes with the head as the neck's top does (`followHead`), by the same share at the same height
     const headShares = Float32Array.from({ length: start }, (_, v) => headShareAt(rest[v * 3 + 1]! + trunkNode.position.y - neckNode.position.y))
     const headRestFromTrunk = new THREE.Matrix4().makeTranslation(
@@ -2438,7 +2575,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       neckNode.updateMatrix()
       fromTrunk.copy(trunkNode.matrix).invert()
       toTrunk.copy(fromTrunk).multiply(neckNode.matrix)
-      if (joined && !refresh && previous.equals(toTrunk)) return
+      const girdleMoved = turnGirdles()
+      if (joined && !refresh && !girdleMoved && previous.equals(toTrunk)) return
       previous.copy(toTrunk)
       relative.copy(toTrunk).multiply(inverseRest)
       headNode.updateMatrix()
@@ -2448,6 +2586,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const r = relative.elements
       const h = headInTrunk.elements
       const j = jawInTrunk.elements
+      const left = girdle[0].elements
+      const right = girdle[1].elements
       const out = trunkPosition.array as Float32Array
       for (let v = first; v < start; v++) {
         const x0 = rest[v * 3]!
@@ -2457,6 +2597,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         let x = x0 + (r[0]! * x0 + r[4]! * y0 + r[8]! * z0 + r[12]! - x0) * weight
         let y = y0 + (r[1]! * x0 + r[5]! * y0 + r[9]! * z0 + r[13]! - y0) * weight
         let z = z0 + (r[2]! * x0 + r[6]! * y0 + r[10]! * z0 + r[14]! - z0) * weight
+        // what the neck does not take of the point goes with the girdle under it, by its share
+        const held = girdleShares[v]! * (1 - weight)
+        if (held > 0) {
+          const g = x0 > 0 ? left : right
+          x += (g[0]! * x0 + g[4]! * y0 + g[8]! * z0 + g[12]! - x0) * held
+          y += (g[1]! * x0 + g[5]! * y0 + g[9]! * z0 + g[13]! - y0) * held
+          z += (g[2]! * x0 + g[6]! * y0 + g[10]! * z0 + g[14]! - z0) * held
+        }
         const share = headShares[v]!
         if (share > 0) {
           x += (h[0]! * x0 + h[4]! * y0 + h[8]! * z0 + h[12]! - x) * share
