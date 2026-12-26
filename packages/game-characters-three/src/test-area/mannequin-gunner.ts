@@ -29,6 +29,8 @@ const RUN_FROM = 2.2
 const BACK_TO_GUARD = 1.2, AIMING = 0.05
 /** The share of a guard left from which a gun is at the aim. */
 export const AT_AIM = 0.05
+/** What a body on its knee may be at as it turns about: it gets up from there. */
+const STEADY_KNEELS: ReadonlySet<string> = new Set(['held'])
 /** Nearer than this to the shoulder, metres, a body is in the way of the gun at the aim: the arms and the barrel. */
 const CROWDED = 0.85
 export type GunnerAction = 'reload' | 'reload_empty' | 'holster' | 'draw' | 'rack' | 'clear' | 'check' | 'inspect' | 'cock' | 'decock' | 'safety_on' | 'safety_off' | 'burst' | 'single_shots' | 'whip'
@@ -61,6 +63,8 @@ export type GunnerGun = {
     /** Its blow with the butt, where it lands (the body's space), the `update` it landed in and the trunk's part (`FirearmInHand` of game-weapons-three). Absent: it has none. */
     readonly whip?: { readonly energy: number; readonly lands: number } | null
     whipAt?: THREE_NS.Vector3 | null
+    /** How far to the left of the chest its high guard points while the body turns about, radians. */
+    lead?: number | null
     readonly landed?: boolean
     readonly trunk?: { readonly lean: number; readonly turn: number }
     act(action: GunnerAction, /** The chamber looked into or racked is empty. */ thrown?: 'nothing', seconds?: number): boolean
@@ -450,7 +454,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   const aboutFace = options.turnView ? createAboutFaceTurn({ avatar, side: side === 'R' ? 1 : -1, turnView: options.turnView }) : null
   /** On its feet with its guns at the aim, and the hands at nothing else. */
   const canTurnAbout = (): boolean => {
-    if (stoop || grasp || lying || avatar.kneeling !== null || avatar.down || avatar.air || avatar.stumbling || !(isOut(main) || isOut(second))) return false
+    if (stoop || grasp || lying || (avatar.kneeling !== null && !STEADY_KNEELS.has(avatar.kneeling)) || avatar.down || avatar.air || avatar.stumbling || !(isOut(main) || isOut(second))) return false
     return all.every((hand) => !hand.gun || (!hand.stowed && !hand.reaching && hand.gun.tool.action === null && (!isOut(hand) || (hand.gun.works && hand.gun.tool.guarded <= AT_AIM && !hand.gun.tool.strain))))
   }
   let grasp: MannequinGunner['grasp'] = null
@@ -759,7 +763,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     pressBack(now) {
       if (!aboutFace) return false
       const { yaw } = options.player()
-      if (!aboutFace.press(now, canTurnAbout(), turned ? heading.yaw : yaw, yaw)) return false
+      if (!aboutFace.press(now, canTurnAbout(), turned ? heading.yaw : yaw, yaw, shield !== null)) return false
       aimsFor = 0
       return true
     },
@@ -979,6 +983,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
         }
         if (!shield) gun.tool.alone = isBusyElsewhere(hand) || isPropped() || isRunning || (Boolean(settings.oneHanded) && hand !== helped)
         if (hand === helped && gun.tool.action === null) helped = null
+        gun.tool.lead = aboutFace?.lead ?? null
         gun.tool.update?.(dt, { fired: hand.shots, last: hand.emptied, reloading: reloading && !gun.works, guard: held })
         hand.shots = 0
         if (whipping?.gun === gun) {

@@ -241,7 +241,7 @@ export type AvatarDownSource = (pose: Float64Array, dt: number) => {
  * The body catching itself after a shove (`MannequinAvatar.setStumble`): lays over `pose` (the gait as it is) the legs of its recovery steps, the arms open and the trunk back, each by its own
  * weight; `done` ends it.
  */
-export type AvatarStumbleSource = (pose: Float64Array, dt: number) => { readonly done: boolean }
+export type AvatarStumbleSource = (pose: Float64Array, dt: number) => { readonly done: boolean; /** The pose says how high the body is, and it is on its feet: nothing else puts it on the floor, a kneel it came from neither. */ readonly stands?: boolean }
 
 /** Where a strike's knuckles go, in the world (x, y, z into `out`), asked every frame from the strike's start to its end; false when there is nothing there any more (the strike then plays as its clip). */
 export type StrikeAim = {
@@ -1350,8 +1350,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         lids = laid.lids
       }
       // a shove taken: the legs of the recovery steps, the arms open and the trunk back over the gait
+      let isPlaced = false
       if (stumbleSource) {
-        if (stumbleSource(pose, dt).done) stumbleSource = null
+        const laid = stumbleSource(pose, dt)
+        isPlaced = laid.stands ?? false
+        if (laid.done) stumbleSource = null
       }
       // the legs are the gait's while the body walks, and the crouch's while it is crouched: a guard held (a click arms it) keeps the arms and the trunk, not the legs that were asked to bend
       // a punch that takes the body down waits for it, turned to what it is thrown at
@@ -1390,8 +1393,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
       const isLying = playing.id === PRONE_CLIP
       const isKneeling = kneelAtOf(playing.id) !== null
-      const isOnBody = isLying || isKneeling || (offKnee && fade < 1)
-      const stand = isOnBody ? false : air?.committed ? true : side ? pure.standOf(side.sequence) : playing.compiled ? pure.standOf(playing.compiled.sequence) : true
+      const isOnBody = !isPlaced && (isLying || isKneeling || (offKnee && fade < 1))
+      const stand = isOnBody || isPlaced ? false : air?.committed ? true : side ? pure.standOf(side.sequence) : playing.compiled ? pure.standOf(playing.compiled.sequence) : true
       aimArm(stand, dt)
       const fights = around && (fight.weight > 0 || clearance.holding) && !isOnBody ? around : null
       if (fights) {

@@ -30,11 +30,11 @@ it('allocates nothing a frame', () => {
         clock += 1
         face.press(clock, true, 1)
         face.press(clock + 0.1, true, 1)
-        body.begin(false)
+        face.gather(body.begin(start, 1, false))
       }
       face.step(1e-3)
       pose.set(start)
-      body.lay(pose, face, true)
+      body.lay(pose, face)
     }
   }
   run(WARM)
