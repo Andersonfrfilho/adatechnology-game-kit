@@ -13,7 +13,7 @@ const FRAMES = 75
 const HAND = ['wrist', 'middleMCP', 'thumbMCP', 'thumbIP', 'indexPIP', 'middlePIP', 'littlePIP', 'indexDIP', 'littleDIP'] as const
 
 it('an uppercut at 0.5 m: no hand goes into the player\'s own trunk, from the contact to the guard', async () => {
-  const { room, play, frames, avatar, bodyOf, rested } = await openPunchBench()
+  const { room, play, frames, avatar, bodyOf, rested } = await openPunchBench({ perTest: true })
   const wrong: string[] = []
   // the height looked at (metres), and how far to the side of the middle
   for (const [view, id, height, side] of [['first', 'average_f', 1.05, 0], ['third', 'average_f', 0.9, 0.1], ['third', 'average_f', 1, 0], ['first', 'elder_m', 1.1, 0]] as const) {

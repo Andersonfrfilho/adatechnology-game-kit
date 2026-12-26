@@ -28,7 +28,7 @@ it.each((['elder_m', 'average_f'] as const).flatMap((id) => (['first', 'third'] 
     const plan = fallOf(skeleton, request, seed, 'complete')
     return plan && { ...plan, lie: 1e6 }
   })
-  const bench = await openPunchBench()
+  const bench = await openPunchBench({ perTest: true })
   const { play, room, host, frames, avatar, bodyOf, standAt, marked } = bench
   const depthIn = createBodyDepth(bench)
   expect(play.cast(id, 'untrained')).toBe(true)

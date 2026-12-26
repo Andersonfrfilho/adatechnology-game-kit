@@ -15,7 +15,7 @@ const MISSING = {
 } as const
 
 it.each(Object.keys(MISSING) as (keyof typeof MISSING)[])('K at a body getting up lands without the foot of %s', async (what) => {
-  const bench = await openPunchBench()
+  const bench = await openPunchBench({ perTest: true })
   const { play, room, frames, avatar } = bench
   const { node, phase, fell, beside, reset } = fellerOf(bench, ID)
   await fell()
