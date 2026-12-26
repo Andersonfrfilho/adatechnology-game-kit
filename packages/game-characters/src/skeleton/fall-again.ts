@@ -99,7 +99,7 @@ export const turnedInClipOf = (skeleton: Skeleton, pose: Float64Array, posed: Po
 }
 
 /** A fall joined on its way: its motion, when it is joined (seconds into it), where that frame has the pelvis on the floor (x, z of the body's frame), and `keep`, which holds a frame placed (`posed`) to the way the fall alone takes the pelvis over the floor (the hands and the feet a clip holds are elsewhere in the pose the body comes from), dropping no faster than it falls. */
-export type FallAgain = { readonly motion: FallMotion; readonly at: number; readonly hips: readonly [number, number]; keep(seconds: number, posed: PosedSkeleton): void; /** What `keep` will do to the frame placed `posed` at `seconds`, still to come: it goes on falling from the last one kept. Nothing is kept by it. */ foresee(seconds: number, posed: PosedSkeleton): void }
+export type FallAgain = { readonly motion: FallMotion; readonly at: number; readonly hips: readonly [number, number]; keep(seconds: number, posed: PosedSkeleton): void; /** What `keep` will do to the frame placed `posed` at `seconds`, still to come: it goes on falling from the last one kept. Nothing is kept by it. Answers the height of the hips that would be kept. */ foresee(seconds: number, posed: PosedSkeleton): number }
 
 /** The fall `plan` (its clip `animation`, compiled: `compiled`) of a body that is at `pose` with its hips at `height` metres: joined where the fall has them that low, no earlier than `least` seconds into it. */
 export const fallAgainOf = (
@@ -183,14 +183,17 @@ export const fallAgainOf = (
       const kept = Math.max(placed, falls)
       // held, it goes on as fast as a body falling does at the end of the frame, not at its mean
       if (dt > 0) speed = placed < falls ? speed + GRAVITY * dt : Math.max(0, Math.min((y - kept) / dt, speed + GRAVITY * dt))
-      if (dt > 0) y = kept
+      // (between the pose it comes from and the fall's the legs may straighten: that is no height it falls from, and a body curled up is not hung from it)
+      if (dt > 0) y = Math.min(y, kept)
       last = Math.max(last, seconds)
       raise(drawn, kept - placed)
     },
     foresee(seconds, drawn) {
       overTheWay(seconds, drawn)
       const dt = Math.max(0, seconds - last)
-      raise(drawn, y - speed * dt - (GRAVITY * dt * dt) / 2 - drawn.position[p + 1]!)
+      const falls = y - speed * dt - (GRAVITY * dt * dt) / 2
+      raise(drawn, falls - drawn.position[p + 1]!)
+      return Math.min(y, drawn.position[p + 1]!)
     },
   }
 }

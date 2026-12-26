@@ -33,7 +33,7 @@ import type { AimReadout, ShownMark } from './mannequin-aim-readout'
 import { groundKickChoiceOf, groundKickPartOf, groundKickResultOf, groundKickWayOf, groundKickedOf, groundKickedOver, groundPunchResultOf, groundReactionOf, groundRegionTopOf, layGroundKicked, stepGroundKicked } from './mannequin-ground-kick'
 import type { GroundKicked, GroundPunchLanded } from './mannequin-ground-kick'
 import { createPlayerFloor } from './mannequin-player-floor'
-import { createRisenAt, createRisingAim, downedOf, fellAgainOf, isLow, isMoving, isNearlyUp, isRising, lyingFor, nearestPartOf, spotOf, stompedOf, stoodOf } from './mannequin-hit-rising'
+import { createRisenAt, createRisingAim, downedOf, fellAgainOf, isLow, isMoving, isNearlyUp, isRising, lyingFor, nearestPartOf, spotOf, stillBent, stompedOf, stoodOf } from './mannequin-hit-rising'
 import { besideOf as palmBesideOf, toFrame, toWorld } from '../avatar/mannequin-shove-palms'
 import type { Frame } from '../avatar/mannequin-shove-palms'
 import { createRoomBumper } from './mannequin-room-bump'
@@ -2388,9 +2388,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const HIPS_BEFORE = { x: 0, z: 0 }
   const HIPS_NOW = { x: 0, z: 0 }
   const HIPS_BY = { x: 0, z: 0 }
-  /** A body struck low as it gets up goes back down from the pose it has, by the fall of `cause` thrown away from the player (`fellAgainOf`); `kicked`: the reaction laid over it. Any other body on the floor only takes the reaction. */
-  const downAgain = (other: Other, npc: Npc, cause: pure.FallCause, kicked: GroundKicked | null): void => {
-    const again = isRising(other) && npc.down
+  /** A body struck low as it gets up goes back down from the pose it has, by the fall of `cause` thrown away from the player (`fellAgainOf`); `kicked`: the reaction laid over it. `bent`: one just felled with its legs still bent. Any other body on the floor only takes the reaction. */
+  const downAgain = (other: Other, npc: Npc, cause: pure.FallCause, kicked: GroundKicked | null, bent = false): void => {
+    const again = (bent || isRising(other)) && npc.down
       ? fellAgainOf(other, {
           down: npc.down,
           cause,
@@ -3199,6 +3199,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed, ...pendingOf(npcFallOf(npc, request), ready) }
         npc.check = 0
         npc.stanceWeight = 0
+        // stood up by this very shove with its legs still bent, it goes down from where its hips are: the fall of a body standing drew it up to its whole height first, 20 cm in three frames, against the palms
+        if (stillBent(other)) downAgain(other, npc, 'shove', null, true)
         return
       }
       // its fall's clips are not there yet: it stumbles as far as a body goes

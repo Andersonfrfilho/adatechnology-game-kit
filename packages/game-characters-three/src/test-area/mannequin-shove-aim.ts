@@ -1,5 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
+import { stillBent } from './mannequin-hit-rising'
+
 /**
  * Where the player's shove goes (owner, 2026-12-22: "socos por região, chutes e todos golpes manuais"): the aim picks the shoulders, the chest or the belly of the body in reach (its back when that is what
  * it shows) when the shove is thrown, and both palms arrive flat on it (`pure.createPalmPush`). A place the arms do not get to from where the bodies stand gives way to the next nearest to the aim.
@@ -15,8 +17,6 @@ const EVERY_SIDE = 180
 const STILL_BY_THE_CLIP = 0.2
 /** A shove down looks for its posture from this much of the way on. */
 const PRESS_FROM = 0.02
-/** Hips lower than this share of standing as the shove is thrown: the body still straightens, and its place is looked for again if the palms stray. */
-const UPRIGHT = 0.97
 
 export type ShoveThrow<B extends Standing> = {
   /** Who shoves and its whole pose at the contact, as its clip has it. */
@@ -132,8 +132,8 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
     },
     lock({ skeleton, contactPose, body, eye, look, front }) {
       const palms = palmsOf(skeleton)
-      // (one stood up from its rise by this press goes on straightening while the arms go)
-      const straightening = pure.hipsShareOf(body.skeleton, body.posed) < UPRIGHT
+      // (one stood up from its rise by this press goes on straightening while the arms go: its place is looked for again if the palms stray)
+      const straightening = stillBent(body)
       const frame: Frame = { x: body.place.x, y: 0, z: body.place.z, yaw: body.place.yaw }
       const seen: pure.AimBody = { skeleton: body.skeleton, posed: body.posed, frame }
       // the places, the nearest to the aim first
