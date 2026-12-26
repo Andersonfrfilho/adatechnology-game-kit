@@ -316,6 +316,12 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     const me = gunner!.avatar.root.position
     return targets.map(({ target }) => target).filter((target, i) => !target.down && !(bearer && i === 0)).sort((a, b) => a.avatar.root.position.distanceToSquared(me) - b.avatar.root.position.distanceToSquared(me))[0]
   }
+  /** Who stands before the guns: whoever comes for one of them is let near it. */
+  const standsNearest = (out: THREE_NS.Vector3): boolean => {
+    const near = gunner && !disarmer?.phase && !retaker?.phase ? nearest() : undefined
+    if (near) out.copy(near.avatar.root.position)
+    return near !== undefined
+  }
   const sendFor = (way: DisarmWay): boolean => {
     if (!gunner || !disarmer) return false
     const next = nearest()
@@ -536,7 +542,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     if (!host || !options.player) return
     const before = gunner
     const { weapon } = host.tool()
-    gunner = createMannequinGunner({ THREE: host.THREE as Three, solve, ...(options.player.shields && host.addObject ? { shields: options.player.shields(host.addObject.bind(host)), onBlow, onShieldDropped, onShieldTaken } : {}), onWhip, guns: guns!, player: host.player, camera: host.camera as THREE_NS.Object3D, ...(host.aimTarget ? { target: host.aimTarget.bind(host) } : {}), side: options.handedness?.current ?? 'R', settings, onHand, ...(options.player.step ? { step: options.player.step } : {}), ...(options.player.turnView ? { turnView: options.player.turnView } : {}) })
+    gunner = createMannequinGunner({ THREE: host.THREE as Three, solve, ...(options.player.shields && host.addObject ? { shields: options.player.shields(host.addObject.bind(host)), onBlow, onShieldDropped, onShieldTaken } : {}), onWhip, nearest: standsNearest, guns: guns!, player: host.player, camera: host.camera as THREE_NS.Object3D, ...(host.aimTarget ? { target: host.aimTarget.bind(host) } : {}), side: options.handedness?.current ?? 'R', settings, onHand, ...(options.player.step ? { step: options.player.step } : {}), ...(options.player.turnView ? { turnView: options.player.turnView } : {}) })
     unready.clear()
     for (const { target } of targets) unready.add(target.avatar)
     unready.add(gunner.avatar)
