@@ -46,7 +46,8 @@ it('the front kick stepped in for at a woman getting up is aimed where she is at
   }
   frames(900, () => phase() === 'rise')
   expect(phase()).toBe('rise')
-  frames(20)
+  // off the floor already: until then the kick goes at the body lying, the low one, with its own step
+  frames(60)
   play.fightVitals('player')!.reset()
   // too far for the leg alone: the player steps in
   const [hx, hz] = pelvisDrawn(id)
