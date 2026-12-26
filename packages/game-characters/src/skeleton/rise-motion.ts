@@ -7,6 +7,7 @@ import type { GroundAnimation } from './ground/clips'
 import type { GroundPostureId } from './ground/postures'
 import { GROUND_PARTS, lowestOf, partHeights } from './ground/volume'
 import { centreOfMass } from './interaction/check'
+import { createPosedSkeleton, poseSkeleton } from './skeleton'
 import type { Skeleton } from './skeleton'
 
 /**
@@ -107,18 +108,22 @@ type Contact = { readonly lying: boolean; readonly hand: boolean; readonly feet:
 /** A step between two keys the body stops at in the clip: its seconds, the key it ends at, what it keeps on the floor all through, whether it is the last push up, whether a foot comes down at its end or is down all through it. */
 type Step = { readonly from: number; readonly to: number; readonly end: number; readonly lying: boolean; readonly hand: boolean; readonly last: boolean; readonly lands: number; readonly planted: boolean; readonly seatOff: boolean }
 
-/** What a posture of body `skeleton` has on the floor (`Contact`), kept per body (a rise is set up inside a frame: the postures of a body are the same every time). */
+/**
+ * What posture `id` of body `skeleton`, posed as `pose` (its key in the clip), has on the floor (`Contact`), kept per body (a rise is set up inside a frame: the postures of a body are the same every
+ * time). Read from the key and not from `groundOf(skeleton).posture(id)`: with the clips' keys solved elsewhere (a worker, a cache) that solved every posture of the rise again, 2.5 s in one frame.
+ */
 const CONTACTS = new WeakMap<Skeleton, Map<GroundPostureId, Contact>>()
-const contactOf = (skeleton: Skeleton, id: GroundPostureId): Contact => {
+const contactOf = (skeleton: Skeleton, id: GroundPostureId, pose: Float64Array): Contact => {
   let cache = CONTACTS.get(skeleton)
   if (!cache) CONTACTS.set(skeleton, (cache = new Map()))
   let found = cache.get(id)
   if (found) return found
-  const ground = groundOf(skeleton)
-  const posed = ground.posture(id).posed
-  const lowest = lowestOf(ground.volume, posed)
+  const { volume } = groundOf(skeleton)
+  const posed = createPosedSkeleton(skeleton)
+  poseSkeleton(skeleton, pose, posed, false)
+  const lowest = lowestOf(volume, posed)
   const heights = new Float64Array(GROUND_PARTS.length)
-  partHeights(ground.volume, posed, heights)
+  partHeights(volume, posed, heights)
   const com = new Float64Array(3)
   centreOfMass(skeleton, posed, com)
   const down = (part: number): boolean => heights[part]! - lowest < DOWN
@@ -140,8 +145,8 @@ export const createRiseMotion = (skeleton: Skeleton, compiled: CompiledSequence,
   const stops: number[] = []
   for (let i = 0; i < count; i++) if (!animation.keys[i]!.between) stops.push(i)
   const steps: Step[] = stops.slice(1).map((end, j) => {
-    const a = contactOf(skeleton, animation.keys[stops[j]!]!.posture)
-    const b = contactOf(skeleton, animation.keys[end]!.posture)
+    const a = contactOf(skeleton, animation.keys[stops[j]!]!.posture, poses[stops[j]!]!)
+    const b = contactOf(skeleton, animation.keys[end]!.posture, poses[end]!)
     return {
       from: times[stops[j]!]!,
       to: times[end]!,

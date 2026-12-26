@@ -33,7 +33,7 @@ import type { AimReadout, ShownMark } from './mannequin-aim-readout'
 import { groundKickChoiceOf, groundKickPartOf, groundKickResultOf, groundKickWayOf, groundKickedOf, groundKickedOver, groundPunchResultOf, groundReactionOf, groundRegionTopOf, layGroundKicked, stepGroundKicked } from './mannequin-ground-kick'
 import type { GroundKicked, GroundPunchLanded } from './mannequin-ground-kick'
 import { createPlayerFloor } from './mannequin-player-floor'
-import { createRisenAt, createRisingAim, downedOf, fellAgainOf, isLow, isMoving, isNearlyUp, isRising, nearestPartOf, spotOf, stompedOf, stoodOf } from './mannequin-hit-rising'
+import { createRisenAt, createRisingAim, downedOf, fellAgainOf, isLow, isMoving, isNearlyUp, isRising, lyingFor, nearestPartOf, spotOf, stompedOf, stoodOf } from './mannequin-hit-rising'
 import { besideOf as palmBesideOf, toFrame, toWorld } from '../avatar/mannequin-shove-palms'
 import type { Frame } from '../avatar/mannequin-shove-palms'
 import { createRoomBumper } from './mannequin-room-bump'
@@ -2534,10 +2534,22 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     giveRoom((x * Math.cos(yaw) + z * Math.sin(yaw)) * share, (z * Math.cos(yaw) - x * Math.sin(yaw)) * share)
   }
   const LAY = { x: 0, z: 0 }
+  /** The player's blow in flight goes at `other` on the floor and was not there before this frame of `dt`: over, cut or gone at another, or with the player down, it is not. */
+  const blowComesAt = (other: Other, dt: number): boolean => {
+    const fight = avatar?.fight
+    const timeline = fight?.timeline
+    if (!fight || !timeline || playerFloored() || timeline.time - dt >= timeline.times.contact - timeline.times.start) return false
+    if (groundLock?.started === fight.started) return groundLock.lock.body === other
+    // (pressed, its aim begins in the avatar's next frame)
+    const thrown = groundKick ?? pressedGroundKick
+    if (thrown?.id === fight.strike) return thrown.other === other
+    const blow = roundFor === fight.started ? playerStrike : pressedStrike
+    return blow?.id === fight.strike && !!blow.lock?.lying && blow.lock.body === other
+  }
   /** One frame of a body down: it falls (fast: the plan's `rate`), lies the plan's `lie` s, gets up; on its feet it stands where the getting up left it, wary. */
   const stepDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>, dt: number): void => {
     const lay = down.phase === 'lie' && down.again ? drawnPlaceOf(other, other.posed, LAY) : null
-    if (advanceDown(other.skeleton, down, dt)) {
+    if (advanceDown(other.skeleton, down, blowComesAt(other, dt) ? lyingFor(down, dt) : dt)) {
       const up = downClipOf(other.skeleton, down.plan.up)
       // where the getting up left the pelvis (the body's frame): the body stands there now, at rest
       pure.samplePose(up.compiled, up.animation.duration - 1e-6, npc.scratch)
