@@ -1109,12 +1109,17 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       go = Math.min(max, go + (short < Infinity ? short : STOOP_TRY))
     }
   }
+  /** A blow of the hands was thrown off the floor: its step in begins as the feet are down. */
+  let stepWaits = false
   /** The leg of the kick playing is not on its way out yet: turned into another kick now, the body still steps for it. */
   const kickGathers = (): boolean => {
     const timeline = fight.timeline
     return stride.hold > 0 || (timeline !== null && timeline.time < KICK_GATHERS * (timeline.times.contact - timeline.times.start))
   }
-  const aimArm = (stand: boolean | 'airborne', dt: number): void => {
+  /** The blow playing goes down at a body on the floor: thrown out of a run, the feet are put down for it, whatever flight the run's clip was in. */
+  const isLowBlow = (): boolean => !air && aim !== null && fight.state === 'strike' && fight.started === aimedFor && fight.strike === aim.id && aim.point.floor !== undefined
+  const aimArm = (laid: boolean | 'airborne', dt: number): void => {
+    let stand = laid
     shoveWeight = 0
     // a new strike, or the kick playing turned into another (`Fight.morph`): picked again
     if (fight.started !== aimedFor || (aim !== null && fight.strike !== aim.id && fight.state === 'strike')) {
@@ -1129,6 +1134,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const limb = fist ?? (foot ? { hand: foot.leg, knuckle: foot.point } : null)
       const point = id !== null && limb && aimSource ? aimSource(id, limb.hand) : null
       aim = id !== null && limb && point ? { id, hand: limb.hand, knuckle: limb.knuckle, point, kick: foot?.kind ?? null } : null
+      if (stand === 'airborne' && isLowBlow()) stand = true
       arms.begin(fist)
       let nearKick = false
       const contactPose = id !== null && fist && point?.stoops ? fight.contactPoseOf(id) : null
@@ -1167,6 +1173,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         } else stoop?.release()
       }
       // the step that takes the blow there: its feet, and for a kick the seconds its clip waits for it
+      stepWaits = began !== null && !foot && choice.id !== 'prone' && (stand === 'airborne' || air?.committed === true)
       if (began && choice.id !== 'prone' && stand !== 'airborne') {
         readLack(!turned)
         const hold = foot && !turned ? kickStepSecondsOf(Math.min(lack.left, strideSource?.max ?? 0)) : 0
@@ -1176,7 +1183,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
     }
     if (choice.id === 'prone' || stand === 'airborne' || air?.committed) stride.drop()
-    else stepIn(dt)
+    else {
+      const timeline = fight.timeline
+      if (stepWaits && timeline && contactInOf(timeline) > 0) {
+        readLack(false)
+        stride.begin(posed, { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: drawnYaw }, contactInOf(timeline), 0, lack.left, lack.way)
+      }
+      stepWaits = false
+      stepIn(dt)
+    }
     const kicks = aim?.kick != null
     if (!kicks) layFeet(stand, dt)
     aimLimb(stand, dt)
@@ -1643,7 +1658,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const clipStand = isOnBody || isPlaced ? false : air?.committed ? true : side ? pure.standOf(side.sequence) : playing.compiled ? pure.standOf(playing.compiled.sequence) : true
       // the clip after a run fades in from a body off the floor: it comes down with the fade, not in one frame
       isAloft = clipStand === 'airborne' || (isAloft && fade < 1)
-      const stand = clipStand === true && isAloft && !air ? 'airborne' : clipStand
+      const stand = isLowBlow() && clipStand ? true : clipStand === true && isAloft && !air ? 'airborne' : clipStand
       // only the gait's own height over the floor: a blow laid over it brings the root of a clip that stands on it
       if (stand === 'airborne') pose[1] = bare[1]!
       if (isOnBody || stand === 'airborne' || air?.committed) headRoom.reset()
@@ -1661,7 +1676,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         standing.z = root.position.z
         standing.yaw = root.rotation.y
         // the fight over, an arm still held back is let go little by little
-        clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 ? fights.count() : 0, leadingHand(), dt)
+        // (down on a body on the floor the palms' own way keeps out of it until they are there: held off it here too, a hand went through its hips)
+        const timeline = fight.timeline
+        const pressing = shovesLying() && timeline !== null && timeline.time <= timeline.times.contact - timeline.times.start
+        clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 && !pressing ? fights.count() : 0, leadingHand(), dt)
         // the shove's palms belong on the skin: the clearance gives way to them
         if (shoveWeight > 0) for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (shovePose[k]! - pose[k]!) * shoveWeight
       }

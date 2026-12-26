@@ -65,8 +65,10 @@ export type PalmPush = {
 }
 
 const SIDES = ['L', 'R'] as const
-/** The points of a hand the solve reads: the palm's skin, one behind it (the palm flat), one toward the fingers (the hand upright), and the ones only kept out of the other body (the last two, the hand's edges, by `press`). */
-const PER_HAND = 9
+/** The points of a hand the solve reads: the palm's skin, one behind it (the palm flat), one toward the fingers (the hand upright), and the ones only kept out of the other body (the last three, the hand's edges and the end of its longest finger, by `press`). */
+const PER_HAND = 10
+/** How far past its last joint a finger ends, of the bone before that one. */
+const TIP = 0.8
 /** From the palm to the point behind it, metres. */
 const BEHIND = 0.1
 /** The search for the skin ahead of a palm: from this far before the middle of the other body to this far past it, and how near counts as on it (metres). */
@@ -97,12 +99,17 @@ const ASTRAY = 0.02
 /** A posture found anew is gone over to until this much of the weight (at once from there on), and what the arms still lack to it is this much of it a frame later. */
 const GONE_OVER = 0.92
 const LEFT_EACH = 0.55
+/** What is left of that way under this is nothing (degrees), and how much of it is gone at a time where it goes through the body. */
+const PASSES = 0.05
+const PASSED = 0.25
 /** From how far over the skin the palms of `press` come down on it, and how much of the weight has the arms wholly laid on their way there. */
 const OVER = 0.22
 const LAID = 0.4
 /** What `press` leaves between the palm and the skin, and round the rest of the hand, metres: the flesh drawn is fuller than the skin the palms are laid on. */
 const FLESH = 0.012
 const ROUND = 0.006
+/** A place of `press` in the body as it is this frame goes back out of it the way it came, in so many goes at most. */
+const BACK_OUT = 8
 /** How much less the turn of the hand counts where nothing else gets the palm to its place. */
 const LOOSE = 0.25
 /** How much more than on a body standing the place of the palms counts against their turn, in `press`: the arms are near their end there. */
@@ -122,6 +129,10 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
     const j = skeleton.index.get(id)! * 3
     return [skeleton.reference[j]!, skeleton.reference[j + 1]!, skeleton.reference[j + 2]!]
   }
+  const tipOf = (side: Side): readonly [number, number, number] => {
+    const last = reference(`middleDIP${side}`), before = reference(`middlePIP${side}`)
+    return [last[0] + (last[0] - before[0]) * TIP, last[1] + (last[1] - before[1]) * TIP, last[2] + (last[2] - before[2]) * TIP]
+  }
   const half = skeleton.measures.sections.hand.thickness / 2
   // in the reference pose the arms hang with the palms to the thighs
   const pointsOf = (side: Side): readonly ReachPoint[] => {
@@ -129,18 +140,19 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
     const inward = side === 'L' ? -1 : 1
     const palm = palmOfWrist(skeleton, side)
     const at = (x: number, y: number): ReachPoint => ({ joint: `wrist${side}`, at: [wrist[0] + inward * x, wrist[1] - y, wrist[2]] })
-    return [at(half, palm), at(half - BEHIND, palm), at(half, 2 * palm), { joint: `middleDIP${side}`, at: reference(`middleDIP${side}`) }, { joint: `wrist${side}`, at: wrist }, { joint: `elbow${side}`, at: reference(`elbow${side}`) }, { joint: `indexMCP${side}`, at: reference(`indexMCP${side}`) }, { joint: `littlePIP${side}`, at: reference(`littlePIP${side}`) }, { joint: `thumbIP${side}`, at: reference(`thumbIP${side}`) }]
+    return [at(half, palm), at(half - BEHIND, palm), at(half, 2 * palm), { joint: `middleDIP${side}`, at: reference(`middleDIP${side}`) }, { joint: `wrist${side}`, at: wrist }, { joint: `elbow${side}`, at: reference(`elbow${side}`) }, { joint: `indexMCP${side}`, at: reference(`indexMCP${side}`) }, { joint: `littlePIP${side}`, at: reference(`littlePIP${side}`) }, { joint: `thumbIP${side}`, at: reference(`thumbIP${side}`) }, { joint: `middleDIP${side}`, at: tipOf(side) }]
   }
   const points = SIDES.flatMap(pointsOf)
   const finger = skeleton.measures.sections.hand.fingerBreadth / 2
-  const radii = [half, half, half, finger, half, half * 2, half, finger, finger]
+  const radii = [half, half, half, finger, half, half * 2, half, finger, finger, 0]
   const names = [
     ...['lumbar.flexion', 'lumbar.twist', 'thoracic.flexion', 'thoracic.twist'],
     ...SIDES.flatMap((side) => [`clavicle${side}.protraction`, `shoulder${side}.flexion`, `shoulder${side}.abduction`, `shoulder${side}.internalRotation`, `elbow${side}.flexion`, `forearm${side}.pronation`, `wrist${side}.flexion`, `wrist${side}.radialDeviation`]),
   ]
   const keptOf = (of: readonly number[]): readonly number[] => SIDES.flatMap((_, k) => of.map((n) => k * PER_HAND + n))
   const solver = createReachSolver(steadyWrist(skeleton, EMPTY_HAND_ULNAR), names, points, keptOf([3, 4, 5, 6]))
-  const keptLow = keptOf([3, 4, 5, 6, 7, 8])
+  const keptLow = keptOf([3, 4, 5, 6, 7, 8, 9])
+  const HANDS = keptOf([0, 3, 4, 6, 7, 8, 9])
   const { slots } = solver
   /** The solver of `press`, made at the first one: the trunk bends to a side too, and the shoulders go up, so that both arms get as far down. */
   let low: ReachSolver | null = null
@@ -359,6 +371,21 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       palmTo(k, ...at, ax, az, FLESH / Math.max(1, steep))
     }
   }
+  /** The places in `raised` taken back up the way they came, and out along the skin's own way, until they are over the skin read now: the body is not where it will be by the contact, and moves on after it. */
+  const backOut = (): void => {
+    for (let k = 0; k < 2; k++) {
+      const o = k * PER_HAND * 3
+      for (let turn = 0; turn < BACK_OUT; turn++) {
+        const [x, y, z] = [raised[o]!, raised[o + 1]!, raised[o + 2]!]
+        normalAt(x, y, z)
+        const inside = FLESH - distance(x, y, z)
+        if (inside <= TOUCH) break
+        const way = [0, 1, 2].map((n) => normal[n]! - down[n]!)
+        const long = Math.hypot(...way) || 1
+        for (let n = 0; n < 9; n++) raised[o + n] = raised[o + n]! + (way[n % 3]! / long) * (inside / Math.max(1, steep))
+      }
+    }
+  }
   const stand = (skin: BodySkin, frame: KickerFrame): void => {
     volume = skin
     round = 0
@@ -375,13 +402,19 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
     for (let o = 0; o < placed.length; o += PER_HAND * 3) far = Math.max(far, Math.hypot(placed[o]! - goals[o]!, placed[o + 1]! - goals[o + 1]!, placed[o + 2]! - goals[o + 2]!))
     return far
   }
-  /** The same to `goals`, and how deep the deepest of its hands and elbows is in the body read last. */
-  const costOf = (pose: Float64Array, goals: Float64Array): number => {
-    const far = farOf(pose, goals)
+  /** How deep the deepest of the hands and elbows in `placed` is in the body read last, metres. */
+  const deepestOf = (of: readonly number[]): number => {
     let deepest = 0
-    for (const k of keptLow) deepest = Math.max(deepest, depthOf(placed[k * 3]!, placed[k * 3 + 1]!, placed[k * 3 + 2]!, k))
-    return far + deepest
+    for (const k of of) deepest = Math.max(deepest, depthOf(placed[k * 3]!, placed[k * 3 + 1]!, placed[k * 3 + 2]!, k))
+    return deepest
   }
+  /** The same of the hands of `pose`, their palms too. */
+  const inOf = (pose: Float64Array): number => {
+    solver.pointsOf(pose, placed)
+    return deepestOf(HANDS)
+  }
+  /** `farOf` to `goals`, and how deep the deepest of its hands and elbows is in the body read last. */
+  const costOf = (pose: Float64Array, goals: Float64Array): number => farOf(pose, goals) + deepestOf(keptLow)
   const shortOf = (pose: Float64Array): number => farOf(pose, targets)
   const BOWED_SLOTS = Object.entries(BOWED).map(([axis, angle]) => {
     const [joint, name] = axis.split('.') as [string, string]
@@ -448,6 +481,7 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       if (pressing) for (const slot of moved) trial[slot] = pose[slot]! + added[slot]!
       volume = now
       round = ROUND
+      backOut()
       solve(trial, raised, placing, pose, depthOf, pressing && weight < GONE_OVER ? 2 * config.frameSteps : config.planSteps)
       for (const slot of moved) left[slot] = left[slot]! * LEFT_EACH
       if (pressing && costOf(trial, raised) > ASTRAY) {
@@ -466,11 +500,21 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
         }
       }
       pressing = true
+      best.set(pose)
       const laid = Math.min(1, weight / LAID)
+      for (const slot of moved) added[slot] = trial[slot]! - pose[slot]!
       const share = laid * laid * (3 - 2 * laid)
+      // not through the body: as much of the way over to a posture found anew is gone at once as that takes
+      const most = Math.max(ROUND, inOf(trial)) + ROUND
+      let kept = moved.some((slot) => Math.abs(left[slot]!) > PASSES) ? 1 : 0
+      for (;;) {
+        for (const slot of moved) best[slot] = pose[slot]! + share * (added[slot]! + kept * lacking * left[slot]!)
+        if (kept <= 0 || share < 1 || inOf(best) <= most) break
+        kept = Math.max(0, kept - PASSED)
+      }
       for (const slot of moved) {
-        added[slot] = trial[slot]! - pose[slot]!
-        pose[slot] = pose[slot]! + share * (added[slot]! + lacking * left[slot]!)
+        left[slot] = left[slot]! * kept
+        pose[slot] = best[slot]!
       }
       return shortOf(trial)
     },

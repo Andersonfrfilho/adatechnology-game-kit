@@ -39,7 +39,7 @@ export type ShoveLock<B extends Standing> = {
   /** Metres between the skin of the nearer palm and the body's (with somebody in reach the blow lands: one palm on the skin is one), after the last `lay`: negative pressed in; with `onSkin`, how far off it either way. */
   readonly gap: number
   /** Takes the shove to its place on `pose`, at `weight` of the way from the clip (1 at the contact), `toContact` seconds from it (negative past it). Answers how far short of it the palms stop, metres. */
-  lay(pose: Float64Array, stand: boolean | 'airborne', stands: Frame, weight: number, toContact: number): number
+  lay(pose: Float64Array, stand: boolean | 'airborne', stands: Frame, weight: number, toContact: number, dt: number): number
 }
 
 /** A shove of a body on the floor or getting up: the player goes down to it (`FistStoop`), and both palms to its skin about the region its lock is at (`PunchLock`). `risen` is one stood up from its rise by the press: the player stands, and the palms follow its trunk as it straightens. */
@@ -51,9 +51,11 @@ export type ShoveDown<B extends Standing> = {
   /** The point of the region the palms go about (world) and the body as it is by the contact, asked every frame; false when it is not there any more. */
   readonly point: (out: Float64Array) => boolean
   readonly posed: () => pure.PosedSkeleton
+  /** The body as this frame draws it, `dt` seconds on from how it was read: it moves after who shoves does. */
+  readonly next: (dt: number) => pure.PosedSkeleton
 }
 
-export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<B>): ShoveLock<B>; down(thrown: ShoveDown<B>): ShoveLock<B>; risen(thrown: ShoveThrow<B>): ShoveLock<B> } => {
+export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<B>): ShoveLock<B>; down(thrown: ShoveDown<B>): ShoveLock<B>; risen(thrown: ShoveThrow<B> & Pick<ShoveDown<B>, 'next'>): ShoveLock<B> } => {
   const aim = pure.createRegionAim()
   const skin = pure.createBodySkin()
   /** The skin of the body a shove goes down to, as it is by the contact. */
@@ -80,7 +82,7 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
     const steep = Math.hypot(skin.distance(x + e, y, z) - skin.distance(x - e, y, z), skin.distance(x, y + e, z) - skin.distance(x, y - e, z), skin.distance(x, y, z + e) - skin.distance(x, y, z - e)) / (2 * e)
     return gap / Math.max(1, steep)
   }
-  const down = ({ skeleton, contactPose, body, place, point, posed: posedThen }: ShoveDown<B>): ShoveLock<B> => {
+  const down = ({ skeleton, contactPose, body, place, point, posed: posedThen, next }: ShoveDown<B>): ShoveLock<B> => {
       const palms = palmsOf(skeleton)
       const posed = pure.createPosedSkeleton(skeleton)
       const at = new Float64Array(3)
@@ -93,12 +95,12 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
         get gap() {
           return gap
         },
-        lay(pose, stand, stands, weight, toContact) {
+        lay(pose, stand, stands, weight, toContact, dt) {
           if (!begun) palms.begin(contactPose)
           begun = true
           const { x, z, yaw } = body.place
           const stood = { x, y: 0, z, yaw }
-          skin.read({ skeleton: body.skeleton, posed: body.posed, frame: stood })
+          skin.read({ skeleton: body.skeleton, posed: next(dt), frame: stood })
           const landing = toContact >= 0 && point(at)
           if (landing) then.read({ skeleton: body.skeleton, posed: posedThen(), frame: stood })
           // (not before the arms leave the clip: the body is still far over it)
@@ -111,7 +113,7 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
   }
   return {
     down,
-    risen({ skeleton, contactPose, body, eye, look }) {
+    risen({ skeleton, contactPose, body, eye, look, next }) {
       const seen: pure.AimBody = { skeleton: body.skeleton, posed: body.posed, frame: { x: body.place.x, y: 0, z: body.place.z, yaw: body.place.yaw } }
       aim.reset()
       const place = pure.pushPlaceOf(aim.pick([seen], { eye, look, origin: eye, yaw: 0, opening: EVERY_SIDE, max: Infinity, regions: pure.PUSH_REGIONS })!.region)
@@ -126,7 +128,7 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
         out.set([body.place.x + x * c + z * s, y, body.place.z - x * s + z * c])
         return true
       }
-      return down({ skeleton, contactPose, body, place, point, posed: () => body.posed })
+      return down({ skeleton, contactPose, body, place, point, posed: () => body.posed, next })
     },
     lock({ skeleton, contactPose, body, eye, look, front }) {
       const palms = palmsOf(skeleton)

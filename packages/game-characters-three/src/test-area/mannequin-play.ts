@@ -1149,7 +1149,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const moving = !!down && (down.phase === 'rise' || !!down.again)
       // the one its shove felled: the palms stay on the skin of the chest that goes away, not in it
       const pushed = down?.phase === 'fall' && avatar?.fight.strike === SHOVE_STRIKE && shovedLast === other
-      if (!down || down.phase === 'lie' || moving || pushed) visit(other, (!down || isNearlyUp(other)) && !other.npc?.attack, down?.phase === 'fall' && down.t === down.again?.at, clock < (other.npc?.caughtUntil ?? 0))
+      // (shoved down again as it got to its feet, the player still stands: its arms come down over the hands going back)
+      const overHands = pushed && shoveLock?.onSkin === true && !playerStrike?.lock?.lying
+      if (!down || down.phase === 'lie' || moving || pushed) visit(other, (!down || isNearlyUp(other) || overHands) && !other.npc?.attack, down?.phase === 'fall' && down.t === down.again?.at, clock < (other.npc?.caughtUntil ?? 0))
     }
     for (const other of pair?.bodies ?? []) visit(other)
   })
@@ -3097,7 +3099,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const contactPose = me?.fight.contactPoseOf(SHOVE_STRIKE)
     if (!me || !host || !body || !contactPose) return null
     const { look, front } = aimAt(me, host, body)
-    return shoveAims[risen ? 'risen' : 'lock']({ skeleton: me.skeleton, contactPose, body, eye: AIM_WORLD, look, front })
+    return shoveAims[risen ? 'risen' : 'lock']({ skeleton: me.skeleton, contactPose, body, eye: AIM_WORLD, look, front, next: (dt) => nextPosed(body, dt) })
   }
   /** The aim of the shove as it begins: both palms taken to the place, and their arrival answered once they are there. */
   const shoveAimOf = (): StrikeAim | null => {
@@ -3116,17 +3118,29 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const shoveDownOf = (me: MannequinAvatar, lock: PunchLock<Other>, point: StrikeAim): Pick<StrikeAim, 'lay'> => {
     const contactPose = me.fight.contactPoseOf(SHOVE_STRIKE)
     if (!contactPose) return {}
-    shoveLock = shoveAims.down({ skeleton: me.skeleton, contactPose, body: lock.body, place: pure.pushPlaceOf(lock.region), point, posed: () => metPosed(lock) })
+    shoveLock = shoveAims.down({ skeleton: me.skeleton, contactPose, body: lock.body, place: pure.pushPlaceOf(lock.region), point, posed: () => metPosed(lock), next: (dt) => nextPosed(lock.body, dt) })
     return { lay: shoveLayOf(shoveLock) }
+  }
+  /** `body` as this frame draws it, `dt` seconds on: on its way up or down it moves after the player does. */
+  const nextPosed = (body: Other, dt: number): pure.PosedSkeleton => {
+    const down = body.npc?.down
+    const kicked = body.npc?.groundKicked ?? null
+    return down && (down.phase === 'rise' || down.again || kicked) ? risenAt(body.skeleton, down, dt, 1, kicked) : body.posed
   }
   /** `ShoveLock.lay` of `lock`, the palms' arrival answered once they are there. */
   const shoveLayOf =
     (lock: ShoveLock<Other>): NonNullable<StrikeAim['lay']> =>
-    (pose, stand, stands, weight, toContact) => {
-      const short = lock.lay(pose, stand, stands, weight, toContact)
+    (pose, stand, stands, weight, toContact, dt) => {
+      const unlaid = shoveLanding && lock.onSkin ? pose.slice() : null
+      const short = lock.lay(pose, stand, stands, weight, toContact, dt)
       if (shoveLanding) {
         shoveLanding = false
         shoveLanded()
+        // the body answers in this very frame: the palms are laid again on it as it is drawn, not in it
+        if (unlaid) {
+          pose.set(unlaid)
+          lock.lay(pose, stand, stands, weight, Math.min(toContact, -dt), dt)
+        }
       }
       return short
     }
