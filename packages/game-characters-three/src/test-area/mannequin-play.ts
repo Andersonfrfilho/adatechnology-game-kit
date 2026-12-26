@@ -279,7 +279,7 @@ export type MannequinPlay = {
     readonly punch: { readonly body: string; readonly region: pure.AimRegion; readonly inReach: boolean; readonly stoopFor: pure.AimRegion | null } | null
     /** The body and the region the player's kick in flight (or the last) goes to, whether that is known to be in the leg's reach yet (`KickLock.settled`), and how far the foot is from the body's skin (metres); null in the air. */
     readonly kick: { readonly body: string; readonly region: pure.AimRegion; readonly settled: boolean; readonly gap: number } | null
-    /** The body and the place the player's shove in flight (or the last) goes to, and how far the farther palm is from its skin (metres); null in the air. */
+    /** The body and the place the player's shove in flight (or the last) goes to, and how far the nearer palm is from its skin (metres); null in the air. */
     readonly shove: { readonly body: string; readonly place: pure.PushPlace; readonly gap: number } | null
     /** The blows whose contact found a body in reach: landed, blocked or dodged. */
     readonly hits: number
@@ -592,7 +592,7 @@ const SHOVE_SLIDE = 0.06
 const SHOVE_FOLDED = 0.55
 /** The palms go to a region of a body lying that the plan of the stoop leaves them this near (metres): the arm with its hand bent back ends a centimetre or two off by itself, and all of it has to stay under `FIST_TOLERANCE`. */
 const PALM_PLANNED = 0.01
-/** The most either palm may be from the skin of a body on the floor or getting up for the shove to count, metres. */
+/** The most the nearer palm may be from the skin of a body on the floor or getting up for the shove to count, metres. */
 const PALMS_ON = 0.03
 /** CHOSEN: how much of its recoil (seconds of it) a body struck as it gets up shows in the frame of the contact, and with a leg struck, which moves little of the body. */
 const RECOIL_SHOWN = 1 / 240
@@ -3191,14 +3191,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const { skeleton, posed, place } = other
     downAgain(other, other.npc, 'shove', groundKickedOf(groundReactionOf(region), { skeleton, posed, ...place }, x, z, SHOVE_SLIDE))
   }
-  /** The player's palms arrived: the body they went to takes the shove when both are on it (`KICK_CONTACT`). */
+  /** The player's palms arrived: the body they went to takes the shove when they are on it (`KICK_CONTACT`). */
   const shoveLanded = (): void => {
     const shove = playerShove
     playerShove = null
     if (!shove || !avatar) return
-    // down on a body on the floor or getting up it is a shove with both palms on its skin, wherever that body went since the press
+    // down on a body on the floor or getting up it is a shove with a palm on its skin, wherever that body went since the press
     const lock = !shove.lock && playerStrike?.id === SHOVE_STRIKE ? playerStrike.lock : null
-    if ((lock || shoveLock?.both) && (shoveLock?.gap ?? Infinity) > PALMS_ON) return
+    if ((lock || shoveLock?.onSkin) && (shoveLock?.gap ?? Infinity) > PALMS_ON) return
     if (lock && isLow(lock.body) && !isRising(lock.body)) return shoveLying(lock.body, lock.region)
     const bodies = others.filter((other) => other.npc && !isLow(other))
     const found = shove.lock ? shove.lock.body : (lock?.body ?? reachBodyOf(bodies, SHOVE_REACH, (SHOVE_CONE * Math.PI) / 180))

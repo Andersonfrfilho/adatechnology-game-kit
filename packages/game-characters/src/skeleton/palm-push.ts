@@ -78,6 +78,9 @@ const SURE = 0.4
 /** Down on a body on the floor: how far each palm is from the middle of the two, how much nearer to who shoves than the point that middle is tried (metres), and the turns of the pair tried (degrees: beside each other as who shoves sees them, then one past the other). */
 const APART = 0.09
 const NEARER: readonly number[] = [0, 0.08, 0.16]
+/** The same past the point, only where nothing nearer has skin for both: a body lying on its side is met at its near edge, and the palms would come down before it. */
+const FARTHER: readonly number[] = [-0.08, -0.16]
+const MIDDLES = [...NEARER, ...FARTHER]
 const PAIR_TURNS: readonly number[] = [0, 30, -30, 60, -60, 90]
 /** How far from the middle of a palm the hand is felt for in what rises beside it, metres, and the ways. */
 const HAND_ROUND = 0.045
@@ -166,6 +169,10 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
   const left = createPose(skeleton)
   const raised = new Float64Array(points.length * 3)
   let pair = 0
+  /** A way down that goes past the body ends on the skin nearest to it: no pair meets the skin with both. */
+  let beside = false
+  /** The shove began with no pair on the skin at the point or nearer: the edge of a body lying on its side. */
+  let edge = false
   const met = new Float64Array(6)
   let frames = 0
   let pressing = false
@@ -257,20 +264,32 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       }
     })
   }
-  /** How far along `down` from (`x`, `y`, `z`) the skin is, metres; Infinity with none by `most`. */
+  /** How far along `down` from (`x`, `y`, `z`) the skin is, metres; Infinity with none by `most`, and `passed` where it was nearest. */
+  let passed = 0
   const skinAlong = (x: number, y: number, z: number, most: number): number => {
     let along = 0
+    let nearest = Infinity
     while (along < most) {
       const d = distance(x + down[0]! * along, y + down[1]! * along, z + down[2]! * along)
       if (d < TOUCH) return along
+      if (d < nearest) [nearest, passed] = [d, along]
       along += Math.max(d * SURE, TOUCH)
     }
     return Infinity
   }
+  /** The palm of side `k` in `met` taken to the skin nearest to it, in `turns` goes. */
+  const toSkin = (k: number, turns: number): void => {
+    for (let turn = 0; turn < turns; turn++) {
+      const [x, y, z] = [met[k * 3]!, met[k * 3 + 1]!, met[k * 3 + 2]!]
+      normalAt(x, y, z)
+      const off = distance(x, y, z) / Math.max(1, steep)
+      for (let n = 0; n < 3; n++) met[k * 3 + n] = met[k * 3 + n]! - normal[n]! * off
+    }
+  }
   const [upperL, upperR] = SIDES.map((side) => skeleton.index.get(`shoulder${side}`)! * 3) as [number, number]
   const long = Math.hypot(...skeleton.offset.subarray(skeleton.index.get('elbowL')! * 3, skeleton.index.get('elbowL')! * 3 + 3)) + Math.hypot(...skeleton.offset.subarray(skeleton.index.get('wristL')! * 3, skeleton.index.get('wristL')! * 3 + 3)) + palmOfWrist(skeleton, 'L') - WRIST_BENT
-  /** The palms of `press` about `point` (world), seen from between the shoulders of `pose`; false where they do not both meet skin (the first time). `look`: whether another pair may be taken. */
-  const readPressed = (pose: Float64Array, point: ArrayLike<number>, look: boolean): boolean => {
+  /** The palms of `press` about `point` (world), seen from between the shoulders of `pose`. `look`: whether another pair may be taken. */
+  const readPressed = (pose: Float64Array, point: ArrayLike<number>, look: boolean): void => {
     solver.pointsOf(pose, placed)
     const p = solver.posed.position
     const from = [0, 1, 2].map((n) => (p[upperL + n]! + p[upperR + n]!) / 2) as [number, number, number]
@@ -279,12 +298,11 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
     const flat = Math.hypot(to[0], to[2])
     // who shoves is turned to it: with the point right under the shoulders, its own front
     const [ax, az] = flat > 0.05 ? [to[0] / flat, to[2] / flat] : [0, 1]
-    const pairs = NEARER.length * PAIR_TURNS.length
     let best = -1
     let least = Infinity
     /** Where the pair `tried` meets the skin, into `met`; how much the farther arm lacks to get there, metres. */
     const meet = (tried: number): number => {
-      const nearer = Math.min(flat, NEARER[Math.floor(tried / PAIR_TURNS.length)]!)
+      const nearer = Math.min(flat, MIDDLES[Math.floor(tried / PAIR_TURNS.length)]!)
       const turn = (PAIR_TURNS[tried % PAIR_TURNS.length]! * Math.PI) / 180
       down.set([to[0] - ax * nearer, to[1], to[2] - az * nearer])
       const far = Math.hypot(...down) || 1
@@ -295,32 +313,44 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       for (let k = 0; k < 2; k++) {
         const way = k === 0 ? 1 : -1
         const x = from[0] + way * (az * across + ax * on), z = from[2] + way * (az * on - ax * across)
-        const along = skinAlong(x, from[1], z, far + PAST)
-        if (along === Infinity) return Infinity
+        let along = skinAlong(x, from[1], z, far + PAST)
+        const past = along === Infinity
+        if (past && !beside) return Infinity
+        if (past) along = passed
         met.set([x + down[0]! * along, from[1] + down[1]! * along, z + down[2]! * along], k * 3)
+        if (past) toSkin(k, TRIES)
         const o = k === 0 ? upperL : upperR
         lacks = Math.max(lacks, Math.hypot(met[k * 3]! - p[o]!, met[k * 3 + 1]! - p[o + 1]!, met[k * 3 + 2]! - p[o + 2]!) - long)
       }
       return lacks
     }
-    if (look || meet(pair) === Infinity) {
-      for (let tried = 0; tried < pairs; tried++) {
+    const choose = (first: number, end: number): void => {
+      for (let tried = first * PAIR_TURNS.length; tried < end * PAIR_TURNS.length; tried++) {
         let cost = Math.max(0, meet(tried)) + LATER * tried - (tried === pair && pressing ? HELD : 0)
+        // (taken to the skin nearest to them the two may end on the same place, or far apart)
+        if (beside) cost += Math.abs(2 * APART - Math.hypot(met[0]! - met[3]!, met[1]! - met[4]!, met[2]! - met[5]!))
         if (cost >= least) continue
         for (let k = 0; k < 2; k++) cost += Math.max(0, crowdedAt(met[k * 3]!, met[k * 3 + 1]!, met[k * 3 + 2]!))
         if (cost < least) [least, best] = [cost, tried]
       }
-      if (best < 0) {
-        if (!pressing) return false
-        // the way down goes past it by now: the places they had, where the skin went to
-        for (let k = 0; k < 6; k += 3) {
-          normalAt(met[k]!, met[k + 1]!, met[k + 2]!)
-          const off = distance(met[k]!, met[k + 1]!, met[k + 2]!) / Math.max(1, steep)
-          for (let n = 0; n < 3; n++) met[k + n] = met[k + n]! - normal[n]! * off
-        }
-      } else {
+    }
+    // (at an edge asked every frame: once the trunk is down far enough a pair has skin for both)
+    if (look || edge || meet(pair) === Infinity) {
+      beside = false
+      choose(0, NEARER.length)
+      edge = best < 0 && (edge || !pressing)
+      if (best < 0 && edge) choose(NEARER.length, MIDDLES.length)
+      // no two ways down to it end on it
+      if (best < 0 && edge) {
+        beside = true
+        choose(0, NEARER.length)
+      }
+      if (best >= 0) {
         pair = best
         meet(pair)
+      } else {
+        // the way down goes past it by now: the places they had, where the skin went to
+        for (let k = 0; k < 2; k++) toSkin(k, 1)
       }
     }
     for (let k = 0; k < 2; k++) {
@@ -328,7 +358,6 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       normalAt(...at)
       palmTo(k, ...at, ax, az, FLESH / Math.max(1, steep))
     }
-    return true
   }
   const stand = (skin: BodySkin, frame: KickerFrame): void => {
     volume = skin
@@ -369,7 +398,7 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       left.fill(0)
       goal.set(contactPose)
       pair = frames = 0
-      pressing = reached = false
+      pressing = reached = beside = edge = false
     },
     attempt(place, other, skin, frame) {
       stand(skin, frame)
@@ -405,7 +434,10 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
     press(pose, point, then, now, frame, weight) {
       stand(then, frame)
       // (with no skin there any more, the place they had)
-      if (point && readPressed(pose, point, weight < PAIRED && frames++ % LOOKED === 0)) reached = true
+      if (point) {
+        readPressed(pose, point, weight < PAIRED && frames++ % LOOKED === 0)
+        reached = true
+      }
       if (!reached) return Infinity
       // over the skin by what the way still lacks, at an even speed
       const lacking = Math.sqrt(Math.max(1e-6, 1 - weight))

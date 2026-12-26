@@ -34,9 +34,9 @@ export type ShoveLock<B extends Standing> = {
   readonly body: B
   /** Where the palms go: the place under the aim, or the nearest to it the arms get to once that is known. */
   readonly place: pure.PushPlace
-  /** It counts only with both palms on the skin (`gap` of the farther one): a body on the floor, getting up, or stood up from its rise by this press. */
-  readonly both: boolean
-  /** Metres between the skin of the nearer palm and the body's (with somebody in reach the blow lands: one palm on the skin is one), after the last `lay`: negative pressed in. With `both`, of the farther palm, either way. */
+  /** It counts only with a palm on the skin (`gap`), the other as near as it gets: a body on the floor, getting up, or stood up from its rise by this press. */
+  readonly onSkin: boolean
+  /** Metres between the skin of the nearer palm and the body's (with somebody in reach the blow lands: one palm on the skin is one), after the last `lay`: negative pressed in; with `onSkin`, how far off it either way. */
   readonly gap: number
   /** Takes the shove to its place on `pose`, at `weight` of the way from the clip (1 at the contact), `toContact` seconds from it (negative past it). Answers how far short of it the palms stop, metres. */
   lay(pose: Float64Array, stand: boolean | 'airborne', stands: Frame, weight: number, toContact: number): number
@@ -88,7 +88,7 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
       let gap = Infinity
       return {
         body,
-        both: true,
+        onSkin: true,
         place,
         get gap() {
           return gap
@@ -104,7 +104,7 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
           // (not before the arms leave the clip: the body is still far over it)
           const short = weight > PRESS_FROM ? palms.press(pose, landing ? at : null, then, skin, stands, weight) : Infinity
           pure.poseSkeleton(skeleton, pose, posed, stand)
-          gap = Math.max(...(['L', 'R'] as const).map((side) => palmOffOf(palms, posed, side, stands)))
+          gap = Math.min(...(['L', 'R'] as const).map((side) => palmOffOf(palms, posed, side, stands)))
           return short
         },
       }
@@ -157,7 +157,7 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
       let again = 0
       return {
         body,
-        both: false,
+        onSkin: false,
         get place() {
           return place
         },

@@ -7,7 +7,7 @@ import { fellerOf } from './helpers/felled'
 import { openPunchBench } from './helpers/punch-bench'
 
 /**
- * The shove of a body on the floor or getting up (owner: with somebody in reach the blow lands, and whoever shoves goes down to them): it counts only with both palms on the skin in the frame of the contact (the page,
+ * The shove of a body on the floor or getting up (owner: with somebody in reach the blow lands, and whoever shoves goes down to them): it counts only with a palm on the skin in the frame of the contact, and here both are (the page,
  * 2026-12-25: counted with the palms 61 to 358 mm off, over a body that had moved on since the press). Whole poses, both views, from every side.
  */
 
