@@ -34,15 +34,15 @@ const MAIN: Readonly<Record<string, Readonly<Record<Seq, number>>>> = {
 const FRONT = 'the front of the pubis at the midline, 3 to 11 cm over the crotch, inside the shared groin (groin.ts): in the flexion of one leg it turns with half the flexion and folds over'
 /** Above main, by `body sequence`: today's count and why. Each must be met exactly; the list only shrinks. */
 const DEBT: Readonly<Record<string, readonly [number, string]>> = {
-  'child legs': [29, FRONT],
-  'thin_f legs': [21, FRONT],
-  'average_f legs': [31, FRONT],
-  'full_f legs': [42, FRONT],
-  'strong_f legs': [32, FRONT],
+  'child legs': [13, FRONT],
+  'thin_f legs': [6, FRONT],
+  'average_f legs': [8, FRONT],
+  'full_f legs': [11, FRONT],
+  'strong_f legs': [10, FRONT],
   'thin_m legs': [5, `${FRONT}; and the flank 26-31 cm over the crotch at 3.6 s`],
-  'average_m legs': [26, FRONT],
-  'full_m legs': [29, FRONT],
-  'strong_m legs': [27, FRONT],
+  'average_m legs': [7, FRONT],
+  'full_m legs': [10, FRONT],
+  'strong_m legs': [11, FRONT],
   'full_f walk': [1, `${FRONT} (one triangle): the walk plants the leading foot with the hip flexed 32 degrees at the heel strike (30 to 35 in Winter, Perry & Burnfield), it was 28`],
   'strong_f walk': [1, `${FRONT} (one triangle): the same 32 degrees of hip flexion at the heel strike`],
   'strong_f run': [1, `${FRONT} (one triangle, 0 s)`],

@@ -11,14 +11,10 @@
   "pieces": {
     "deltoid_spinal": 17.5,
     "extensor_carpi_ulnaris": 4,
-    "external_oblique": 3.5,
     "flexor_carpi_ulnaris_humeral": 7,
     "gluteus_medius": 13.5,
-    "infraspinatus": 5.5,
-    "rhomboid_major": 6,
-    "serratus_anterior": 8,
     "tensor_fasciae_latae": 15.5,
-    "teres_major": 6.5,
+    "teres_major": 2,
     "trapezius_ascending": 5,
     "trapezius_transverse": 5,
     "triceps_long": 4.5
