@@ -87,7 +87,7 @@ const CAVITY_BACK = 0.25
 /** The mouth's cavity stands this far inside the face's surface: CLAUDE.md §13 (two surfaces nearer than 2 mm fight in the depth buffer). */
 const CAVITY_CLEARANCE = 0.002
 /**
- * The cavity's walls go straight in from the lips' edges, this far past the cavity's own front: along the look, never along the skin. Walls that spread up and down behind the
+ * The cavity's sides go straight in from the lips' edges, this far past the cavity's own front: along the look, never along the skin. Sides that spread up and down behind the
  * skin stood nearer to it than the depth buffer tells apart, and the shut mouth showed a dark line across the cheeks.
  */
 const WALL_DEEP = 0.004
@@ -566,7 +566,7 @@ export const createFace = (input: FaceInput) => {
   /**
    * The mouth's cavity: a dark shell inside the head behind the lips, from the hinge's plane forward to as near the face as it stays the clearance inside the skin everywhere,
    * as wide as the mouth and centred on its line. Its upper half stays with the skull and its lower half goes with the jaw, so the parted lips always show the dark of the mouth,
-   * never the inside of the head nor through it. Its walls are sewn to the lips' edges (`slit`) and meet at the corners: standing only behind the skin, the cavity left a
+   * never the inside of the head nor through it. Its sides are sewn to the lips' edges (`slit`) and meet at the corners: standing only behind the skin, the cavity left a
    * shell between the two that a look through the corners of the parted lips followed out through the cheek.
    */
   const drawCavity = (THREE: Three, kit: MannequinKit, node: THREE_NS.Object3D, slit: readonly SlitColumn[]): THREE_NS.Mesh => {
@@ -604,8 +604,8 @@ export const createFace = (input: FaceInput) => {
     const points = Array.from(position.array as ArrayLike<number>)
     const index = Array.from(sphere.getIndex()!.array as ArrayLike<number>)
     sphere.dispose()
-    // the walls: for each column of the slit the skin's vertex and the point straight behind it, once for the upper lip's edge and once for the lower's, each going with its edge.
-    // At the corners the two edges are one, so the walls meet there and close the mouth's sides
+    // the sides: for each column of the slit the skin's vertex and the point straight behind it, once for the upper lip's edge and once for the lower's, each going with its edge.
+    // At the corners the two edges are one, so the sides meet there and close the mouth
     const mouthSides: number[] = []
     const first = points.length / 3
     for (const { at: [x, y, z], upper, lower } of slit) {
