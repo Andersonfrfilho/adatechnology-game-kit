@@ -73,4 +73,104 @@ describe('a body struck as it gets up', () => {
     }
     expect(wrong).toEqual([])
   }, 300000)
+
+  /** The joints of the trunk and the limbs, each with the one it hangs from (the pelvis from the world): the fingers, the toes and the face go with them. */
+  const JOINTS = [...MAN.index].filter(([name]) => /^(pelvis|lumbar|thorax|cervical|head|hip|knee|ankle|clavicle|shoulder|elbow|wrist)/.test(name)).map(([name, joint]) => ({ name, joint, parent: MAN.parent[joint]! }))
+  const drawnTurns = pure.createPosedSkeleton(MAN)
+  const inverse = (o: ArrayLike<number>, j: number): readonly number[] => [-o[j * 4]!, -o[j * 4 + 1]!, -o[j * 4 + 2]!, o[j * 4 + 3]!]
+  const times = (a: ArrayLike<number>, b: ArrayLike<number>): readonly number[] => [
+    a[3]! * b[0]! + a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]!,
+    a[3]! * b[1]! - a[0]! * b[2]! + a[1]! * b[3]! + a[2]! * b[0]!,
+    a[3]! * b[2]! + a[0]! * b[1]! - a[1]! * b[0]! + a[2]! * b[3]!,
+    a[3]! * b[3]! - a[0]! * b[0]! - a[1]! * b[1]! - a[2]! * b[2]!,
+  ]
+  const turnsOf = (pose: Float64Array): readonly (readonly number[])[] => {
+    pure.poseSkeleton(MAN, pose, drawnTurns, false)
+    const o = drawnTurns.orientation
+    return JOINTS.map(({ joint, parent }) => (parent < 0 ? [...o.subarray(joint * 4, joint * 4 + 4)] : times(inverse(o, parent), o.subarray(joint * 4, joint * 4 + 4))))
+  }
+  /** The most any joint turns between two frames, degrees. */
+  const fastest = (a: readonly (readonly number[])[], b: readonly (readonly number[])[]): { degrees: number; name: string } =>
+    a.reduce((most, q, i) => {
+      const degrees = (2 * Math.acos(Math.min(1, Math.abs(q.reduce((sum, v, k) => sum + v * b[i]![k]!, 0)))) * 180) / Math.PI
+      return degrees > most.degrees ? { degrees, name: JOINTS[i]!.name } : most
+    }, { degrees: 0, name: '' })
+
+  it.each(['shove_get_up_back_tired_r', 'shove_get_up_back_tired_l', 'knockout_get_up_back', 'get_up'])('%s: swept off its feet again, no joint turns faster than in that fall taken standing', (id) => {
+    const rising = clipOf(id)
+    const rise = pure.createRiseMotion(MAN, rising.compiled, rising.animation)
+    const pose = pure.createPose(MAN)
+    const posed = pure.createPosedSkeleton(MAN)
+    const shown = pure.createPose(MAN)
+    const wrong: string[] = []
+    let looked = 0
+    for (let share = 0.05; share < 1; share += 0.06) {
+      const t = rise.sample(share * rise.duration, pose)
+      pure.poseSkeleton(MAN, pose, posed, false)
+      pure.ground.placeGroundFrame(volume, rising.animation, t, posed)
+      if (pure.hipsShareOf(MAN, posed) >= pure.FALL_AGAIN.stands) continue
+      const height = posed.position[PELVIS + 1]!
+      for (const way of [WAYS.left, WAYS.right]) {
+        const plan = pure.fallOf(MAN, { ...pure.fallAgainBy(MAN, posed, 'sweep', way), energy: 1 }, 0.5, 'complete')!
+        const down = clipOf(plan.down)
+        const standing = pure.fallMotionOf(MAN, plan, down.compiled, true, 0.5)
+        let own = 0
+        let last: readonly (readonly number[])[] | undefined
+        for (let s = 0; s < standing.settle; s += 1 / 60) {
+          standing.sample(s, shown)
+          const now = turnsOf(shown)
+          if (last) own = Math.max(own, fastest(last, now).degrees)
+          last = now
+        }
+        const again = pure.fallAgainOf(MAN, { plan, ...down, seed: 0.5 }, pose, height, LEAST)
+        let before = turnsOf(pose)
+        for (let s = again.at; s < again.motion.settle; s += 1 / 60) {
+          again.motion.sample(s, shown)
+          const now = turnsOf(shown)
+          const most = fastest(before, now)
+          if (most.degrees > own) wrong.push(`${id} at ${share.toFixed(2)}, ${plan.down}: ${most.name} ${most.degrees.toFixed(1)} deg a frame ${(s - again.at).toFixed(2)} s in, ${own.toFixed(1)} in the fall`)
+          before = now
+        }
+        looked++
+      }
+    }
+    expect(looked).toBeGreaterThan(5)
+    expect(wrong).toEqual([])
+  }, 120000)
+
+  // A sweep kept behind another kick went for the hips where the fall was foreseen to have them and met nothing: held up on the way, they were as much as half a metre higher.
+  it.each(['shove_get_up_forward', 'knockout_get_up_back', 'get_up'])('%s: it is foreseen where it will be', (id) => {
+    const AHEAD = 20
+    const rising = clipOf(id)
+    const rise = pure.createRiseMotion(MAN, rising.compiled, rising.animation)
+    const pose = pure.createPose(MAN), shown = pure.createPose(MAN)
+    const posed = pure.createPosedSkeleton(MAN)
+    let worst = 0
+    for (let share = 0.08; share < 1; share += 0.13) {
+      const t = rise.sample(share * rise.duration, pose)
+      pure.poseSkeleton(MAN, pose, posed, false)
+      pure.ground.placeGroundFrame(volume, rising.animation, t, posed)
+      if (pure.hipsShareOf(MAN, posed) >= pure.FALL_AGAIN.stands) continue
+      const height = posed.position[PELVIS + 1]!
+      for (const cause of ['sweep', 'shove'] as const) {
+        const plan = pure.fallOf(MAN, { ...pure.fallAgainBy(MAN, posed, cause, WAYS.left), energy: 1 }, 0.5, 'complete')!
+        const down = clipOf(plan.down)
+        const again = pure.fallAgainOf(MAN, { plan, ...down, seed: 0.5 }, pose, height, LEAST)
+        const hipsAt = (seconds: number, how: 'keep' | 'foresee'): number => {
+          const at = again.motion.sample(seconds, shown)
+          pure.poseSkeleton(MAN, shown, posed, false)
+          pure.ground.placeGroundFrame(volume, down.animation, at, posed)
+          again[how](seconds, posed)
+          return posed.position[PELVIS + 1]!
+        }
+        const foreseen: number[] = []
+        for (let i = 0; i < 60; i++) {
+          const real = hipsAt(again.at + i / 60, 'keep')
+          foreseen[i + AHEAD] = hipsAt(again.at + (i + AHEAD) / 60, 'foresee')
+          if (i >= AHEAD) worst = Math.max(worst, Math.abs(foreseen[i]! - real))
+        }
+      }
+    }
+    expect(worst).toBeLessThan(0.005)
+  }, 60000)
 })

@@ -1748,7 +1748,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         // (down on a body on the floor the palms' own way keeps out of it until they are there: held off it here too, a hand went through its hips)
         const timeline = fight.timeline
         const pressing = shovesLying() && timeline !== null && timeline.time <= timeline.times.contact - timeline.times.start
-        clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 && !pressing ? fights.count() : 0, leadingHand(), dt)
+        clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 && !pressing ? fights.count() : 0, leadingHand(), dt, timeline ? contactInOf(timeline) : undefined)
         // the shove's palms belong on the skin: the clearance gives way to them
         if (shoveWeight > 0) for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (shovePose[k]! - pose[k]!) * shoveWeight
       }

@@ -15,11 +15,13 @@ import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /**
  * CHOSEN: the share of the standing height of the hips from which a body getting up counts as on its feet (on the hands and knees, on one knee and in the squat they are under it, in the last push up over it); the
- * seconds the fall takes to come to its own speed (joined at full speed the body left the fist that struck it in a frame); the seconds its pose takes to go into the fall's; how upright (the cosine) the pelvis is, and over which share of its standing height, while the blow alone says which way the body goes down; the instants of a fall looked at to join it.
+ * seconds the fall takes to come to its own speed (joined at full speed the body left the fist that struck it in a frame); the seconds its pose takes to go into the fall's (over less the way to that pose added to the fall's own turn: a hip went faster than in the fall taken standing); how upright (the cosine) the pelvis is, and over which share of its standing height, while the blow alone says which way the body goes down; the instants of a fall looked at to join it.
  */
-export const FALL_AGAIN = { stands: 0.75, start: 0.25, blend: 0.4, upright: 0.6, seated: 0.35, samples: 48 } as const
+export const FALL_AGAIN = { stands: 0.75, start: 0.25, blend: 0.6, upright: 0.6, seated: 0.35, samples: 48 } as const
 
 const GRAVITY = 9.81
+/** The steps a fall still to come is gone through in, seconds. */
+const FORESEEN = 1 / 60
 
 /** The height of the hips of a posed body, as a share of theirs standing. */
 export const hipsShareOf = (skeleton: Skeleton, posed: PosedSkeleton): number => {
@@ -153,10 +155,9 @@ export const fallAgainOf = (
       return t
     },
   }
-  // the last frame kept: when, the height of the hips and how fast they went down
-  let last = at
-  let y = height
-  let speed = 0
+  /** The last frame kept: when, the height of the hips and how fast they went down. */
+  const kept = { last: at, y: height, speed: 0 }
+  const ahead = { last: at, y: height, speed: 0 }
   const overTheWay = (seconds: number, drawn: PosedSkeleton): void => {
     if (seconds - at >= FALL_AGAIN.blend) return
     place(inner.sample(clock(seconds), sampled))
@@ -170,27 +171,50 @@ export const fallAgainOf = (
     }
     drawn.angles[1] = drawn.angles[1]! + lift
   }
+  /** One step of the way down of `hip`, to `seconds`, where the clip has the hips `placed` high: how high they are. */
+  const drop = (hip: { last: number; y: number; speed: number }, seconds: number, placed: number): number => {
+    // the arms and the knees that held it up fold faster than it falls
+    const dt = Math.max(0, seconds - hip.last)
+    const falls = hip.y - hip.speed * dt - (GRAVITY * dt * dt) / 2
+    const y = Math.max(placed, falls)
+    // held, it goes on as fast as a body falling does at the end of the frame, not at its mean
+    if (dt > 0) {
+      hip.speed = placed < falls ? hip.speed + GRAVITY * dt : Math.max(0, Math.min((hip.y - y) / dt, hip.speed + GRAVITY * dt))
+      hip.y = y
+    }
+    hip.last = Math.max(hip.last, seconds)
+    return y
+  }
+  /** How high the clip has the hips so many `FORESEEN` after the join: worked out once, the first time each is asked for. */
+  const heights: number[] = []
+  const heightAt = (step: number): number => {
+    let known = heights[step]
+    if (known === undefined) {
+      const t = motion.sample(at + step * FORESEEN, seen)
+      poseSkeleton(skeleton, seen, seenPosed, false)
+      placeGroundFrame(volume, fall.animation, t, seenPosed)
+      heights[step] = known = seenPosed.position[p + 1]!
+    }
+    return known
+  }
+  const seen = createPose(skeleton)
+  const seenPosed = createPosedSkeleton(skeleton)
   return {
     motion,
     at,
     hips,
     keep(seconds, drawn) {
       overTheWay(seconds, drawn)
-      // the arms and the knees that held it up fold faster than it falls
-      const dt = Math.max(0, seconds - last)
       const placed = drawn.position[p + 1]!
-      const falls = y - speed * dt - (GRAVITY * dt * dt) / 2
-      const kept = Math.max(placed, falls)
-      // held, it goes on as fast as a body falling does at the end of the frame, not at its mean
-      if (dt > 0) speed = placed < falls ? speed + GRAVITY * dt : Math.max(0, Math.min((y - kept) / dt, speed + GRAVITY * dt))
-      if (dt > 0) y = kept
-      last = Math.max(last, seconds)
-      raise(drawn, kept - placed)
+      raise(drawn, drop(kept, seconds, placed) - placed)
     },
     foresee(seconds, drawn) {
       overTheWay(seconds, drawn)
-      const dt = Math.max(0, seconds - last)
-      raise(drawn, y - speed * dt - (GRAVITY * dt * dt) / 2 - drawn.position[p + 1]!)
+      // step by step: the clip may lift the hips on the way, and they come down again from there
+      Object.assign(ahead, kept)
+      for (let step = Math.floor((kept.last - at) / FORESEEN) + 1; at + step * FORESEEN < seconds; step++) drop(ahead, at + step * FORESEEN, heightAt(step))
+      const placed = drawn.position[p + 1]!
+      raise(drawn, drop(ahead, seconds, placed) - placed)
     },
   }
 }

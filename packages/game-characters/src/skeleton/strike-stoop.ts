@@ -301,11 +301,13 @@ export const createPlantedLegs = (skeleton: Skeleton) => {
     found[SWING_A] = k * (local[0]! * axis[o]! + local[1]! * axis[o + 1]! + local[2]! * axis[o + 2]!)
     found[SWING_B] = k * (local[0]! * axis[o + 3]! + local[1]! * axis[o + 4]! + local[2]! * axis[o + 5]!)
   }
-  const coneOf = (j: number, angles: Float64Array, o: number): number => {
+  /** The share of the cone of joint `j` the two angles at `o` take, into `cone` (answered, each call V8 leaves out of line would make a number anew). */
+  const cone = new Float64Array(1)
+  const readCone = (j: number, angles: Float64Array, o: number): void => {
     const a = angles[o]!, b = angles[o + 1]!
     const ra = a / (a >= 0 ? max[j * 3]! : min[j * 3]!)
     const rb = b / (b >= 0 ? max[j * 3 + 1]! : min[j * 3 + 1]!)
-    return Math.sqrt(ra * ra + rb * rb)
+    cone[0] = Math.sqrt(ra * ra + rb * rb)
   }
   /** Lays the leg from its hip (in `now`) to its foot, as `ask` says. */
   const lay = (leg: Leg, base: PosedSkeleton, now: PosedSkeleton): void => {
@@ -354,7 +356,8 @@ export const createPlantedLegs = (skeleton: Skeleton) => {
     if (local[3]! < 0) for (let k = 0; k < 4; k++) local[k] = -local[k]!
     found[TWIST] = 2 * Math.atan2(local[1]!, local[3]!)
     swingAngles(leg.ankle)
-    found[CONE] = coneOf(leg.ankle, found, SWING_A)
+    readCone(leg.ankle, found, SWING_A)
+    found[CONE] = cone[0]!
   }
   /** The leg with its heel up as asked and the knee over the foot: the swivel that leaves the foot no turn on the shank (the ankle has none to give), by secants. */
   const settle = (leg: Leg, base: PosedSkeleton, now: PosedSkeleton): void => {
@@ -377,7 +380,8 @@ export const createPlantedLegs = (skeleton: Skeleton) => {
   /** Lays the leg with its heel up by what the ankle lacks, and at least `ask[RAISE]` if the ankle still follows; the lift is left in `ask[HEEL]`. */
   const plant = (leg: Leg, base: PosedSkeleton, now: PosedSkeleton): void => {
     const ankleSlot = slot[leg.ankle]!
-    const limit = Math.max(RANGE_SHARE, coneOf(leg.ankle, base.angles, ankleSlot))
+    readCone(leg.ankle, base.angles, ankleSlot)
+    const limit = Math.max(RANGE_SHARE, cone[0]!)
     let heel = 0
     ask[HEEL] = heel
     settle(leg, base, now)
@@ -468,7 +472,8 @@ export const createPlantedLegs = (skeleton: Skeleton) => {
       pose[hipSlot] = found[SWING_A]!
       pose[hipSlot + 1] = found[SWING_B]!
       pose[hipSlot + 2] = turned
-      over = Math.max(over, coneOf(leg.hip, found, SWING_A) - 1, turned / (turned >= 0 ? max[leg.hip * 3 + 2]! : min[leg.hip * 3 + 2]!) - 1)
+      readCone(leg.hip, found, SWING_A)
+      over = Math.max(over, cone[0]! - 1, turned / (turned >= 0 ? max[leg.hip * 3 + 2]! : min[leg.hip * 3 + 2]!) - 1)
     }
     return over
   }
