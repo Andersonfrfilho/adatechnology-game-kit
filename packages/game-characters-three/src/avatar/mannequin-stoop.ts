@@ -52,8 +52,8 @@ export type FistStoop = {
   lacks(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, within: number): boolean
   /** The body at the contact of a punch at `target` (the body's frame, still to turn to it) once down for it, into `out`; the turn it makes to it, radians. */
   downAt(fist: Fist, contactPose: Float64Array, target: ArrayLike<number>, out: Float64Array): number
-  /** A punch begins at `target` (the body's frame as the room has it turned), `contactIn` seconds of its clip from its contact and `recoverIn` from there to its end; it lands in `least` seconds at the soonest. */
-  begin(fist: pure.StrikeFist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number, yaw: number, least?: number): void
+  /** A punch begins at `target` (the body's frame as the room has it turned), `contactIn` seconds of its clip from its contact and `recoverIn` from there to its end; the body goes down `later` seconds after it, and it lands as much later. */
+  begin(fist: pure.StrikeFist, contactPose: Float64Array, target: ArrayLike<number>, contactIn: number, recoverIn: number, yaw: number, later?: number): void
   /** A punch thrown standing begins at `target`: the body only turns to it, when it is well to a side. `near`: a kick at somebody within its room, whose leg has no way across to a side: turned to it from less. */
   face(target: ArrayLike<number>, contactIn: number, yaw: number, near?: boolean): void
   /** The blow `face` turned for lands this many seconds later (its clip waits for the step): the body faces its target until then. */
@@ -107,6 +107,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
   /** Where the target of a blow that needed no turn stood from the body as it began (world, radians), or null. */
   let ahead: number | null = null
   let rate = 1
+  /** The body stays up this long yet, its feet on their way (`begin`'s `later`). */
+  let upFor = 0
   let active = false
   /** The fist of the punch as its clip has it, and with the body down. */
   let thrown: pure.StrikeFist | null = null
@@ -186,13 +188,15 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       standTrial()
       return angle
     },
-    begin(fist, contactPose, target, contactIn, recoverIn, yaw, least = 0) {
+    begin(fist, contactPose, target, contactIn, recoverIn, yaw, later = 0) {
       thrown = fist
       ahead = null
       down = { hand: fist.hand, guard: new Float64Array(3), knuckle: new Float64Array(3), shoulder: new Float64Array(3), ...(fist.other ? { other: new Float64Array(3) } : {}) }
-      const seconds = Math.max(least, stoopedContactOf(skeleton, fist, target[1]!, contactIn))
+      const downIn = stoopedContactOf(skeleton, fist, target[1]!, contactIn)
+      const seconds = later + downIn
+      upFor = later
       const angle = faceOf(target)
-      const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: seconds, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up), bent: bentOf(fist), planned: plannedOf(fist, contactPose) })
+      const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: downIn, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up), bent: bentOf(fist), planned: plannedOf(fist, contactPose) })
       active = depth > 0
       rate = contactIn / seconds
       turnToward(angle, seconds * TURN_SHARE)
@@ -215,6 +219,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     drop() {
       made.release()
       made.step(10)
+      upFor = 0
       active = false
       rate = 1
       facing = ahead = null
@@ -250,7 +255,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
         faced[2] = target[0]! * s + target[2]! * c
         made.retarget(faced)
       }
-      made.step(dt)
+      made.step(Math.max(0, dt - upFor))
+      upFor = Math.max(0, upFor - dt)
       const laid = made.apply(pose, stand)
       if (!laid && !target && made.depth < UPRIGHT) active = false
       if (!target || !thrown || !down) return null

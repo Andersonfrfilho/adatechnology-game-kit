@@ -28,6 +28,8 @@ const BODY = 3
 const LEG = 4
 /** A foot this high over the floor is on its way, metres. */
 const IN_THE_AIR = 0.02
+/** Standing where the legs are out of the body, each number of the stance goes no farther than this off the pose's own at the contact and after it, metres and radians. CHOSEN. */
+const NEAR_AFTER = 0.06
 /** With this much between the legs and the body lying there is nothing to do, metres. */
 const ROOM = 0.012
 /** Less than this of a stance does not show, metres and radians. */
@@ -81,7 +83,7 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
       if (swings) pure.poseSkeleton(skeleton, pose, posed, stand)
       for (let k = BODY; k < STANCE; k++) {
         const foot = toes[Math.floor((k - BODY) / LEG)]!
-        near[k] = swings && posed.position[foot]! - skeleton.reference[foot]! < IN_THE_AIR ? 0 : beside && contactIn > 0 ? SPEEDS[k]! * BACK_BY * Math.max(0, contactIn - SETTLES) : Infinity
+        near[k] = swings && posed.position[foot]! - skeleton.reference[foot]! < IN_THE_AIR ? 0 : beside ? Math.max(NEAR_AFTER, SPEEDS[k]! * BACK_BY * Math.max(0, contactIn - SETTLES)) : Infinity
       }
       const bodyMost = swings ? 0 : landing ? BODY_SPEED * BACK_BY * Math.max(0, contactIn - SETTLES) : Infinity
       // back for the fist whatever the legs lose by it: the feet make up for it

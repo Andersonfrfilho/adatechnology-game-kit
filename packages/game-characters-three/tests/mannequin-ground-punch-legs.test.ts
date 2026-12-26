@@ -22,10 +22,10 @@ const EYE = 1.6
 const AIMED = { head: /^head$/, trunk: /^chest$/, legs: /^thighL$/ } as const
 const LEGS = /^(hip|knee|ankle|toes)/
 type Look = 'head' | 'trunk' | 'legs'
-/** The region each punch lands on, by distance, look and punch: the ones of before the legs were kept out (the jab at the legs of average_f from half a metre in the first person missed then). The file runs whole: a punch leaves the body lying a little moved for the next. */
+/** The region each punch lands on, by distance, look and punch: the ones of before the legs were kept out, or, of average_f in the third person, the ones nearer to the thigh looked at that the place beside her gets to (the jab at the legs of average_f from half a metre in the first person missed then). The file runs whole: a punch leaves the body lying a little moved for the next. */
 const REGIONS = {
   'average_f first': 'head head chest chest thighL thighL head head chest chest stomach stomach head head chest chest pelvis pelvis head head chest chest pelvis pelvis chest chest chest chest pelvis pelvis chest chest chest chest pelvis pelvis',
-  'average_f third': 'head head chest chest ribsL ribsL head head chest chest stomach stomach head head chest chest pelvis pelvis head head chest chest pelvis pelvis chest chest chest chest pelvis pelvis chest chest chest chest pelvis pelvis',
+  'average_f third': 'head head chest chest pelvis pelvis head head chest chest pelvis pelvis head head chest chest thighR thighR head head chest chest pelvis pelvis chest chest chest chest pelvis pelvis chest chest chest chest pelvis pelvis',
   'elder_m first': 'head head chest chest shinL shinL head head chest chest shinL shinL head head chest chest stomach shinL head head chest chest pelvis pelvis head head chest chest pelvis pelvis pelvis chest chest chest pelvis pelvis',
   'elder_m third': 'head head chest chest shinL shinL head head chest chest shinL shinL head head chest chest stomach shinL head head chest chest pelvis pelvis head head chest chest pelvis pelvis pelvis chest chest chest pelvis pelvis',
 } as const
@@ -34,7 +34,7 @@ const REGIONS = {
  */
 const OPEN = {
   'average_f first': { count: 31, worst: 0.13 },
-  'average_f third': { count: 30, worst: 0.099 },
+  'average_f third': { count: 23, worst: 0.079 },
   'elder_m first': { count: 21, worst: 0.119 },
   'elder_m third': { count: 22, worst: 0.114 },
 } as const

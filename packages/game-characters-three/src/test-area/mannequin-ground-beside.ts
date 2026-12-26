@@ -19,10 +19,10 @@ const HEIGHT_STEP = 0.04
 const LOWEST = 2
 const HIGHEST = 8
 /** The skin of the body is this much off the leg where it does not cost, metres; a metre of a leg in it costs as many metres of way. CHOSEN. */
-const LEG_ROOM = 0.03
+const LEG_ROOM = 0.05
 const LEG_COST = 25
 /** No more than this in the room left to the skin the legs are out of the body, metres. */
-const STILL_CLEAR = 0.02
+const STILL_CLEAR = 0.04
 /** A place this much too near the hips is taken off them, metres: the reach left makes up for it. */
 const ASIDE = 0.06
 const CLEAR = 1e-5
@@ -61,8 +61,8 @@ type Down = { reach: number; readonly poses: [Float64Array, Float64Array][]; don
 type Planned = Pick<GroundBesideThrow, 'strike' | 'contactPose' | 'faced' | 'downAt'>
 
 export type GroundBesideAim = {
-  /** The place for a punch, or null with none it gets to the region from. */
-  find(thrown: GroundBesideThrow): GroundBeside | null
+  /** The place for a punch, or null with none it gets to the region from: looked for a piece at a time, so that it may be ready before the press. */
+  search(thrown: GroundBesideThrow): Generator<undefined, GroundBeside | null>
   /** One step of the plans of `strikes` at every height, for the press not to make them; false with nothing left to plan. */
   warm(strikes: readonly Planned[]): boolean
 }
@@ -98,14 +98,17 @@ export const createGroundBeside = (skeleton: pure.Skeleton): GroundBesideAim => 
     }
     return false
   }
-  const find = (thrown: GroundBesideThrow): GroundBeside | null => {
+  function* search(thrown: GroundBesideThrow): Generator<undefined, GroundBeside | null> {
     const { from, at, yaw, faced, floor, max, lying, contactPose, middle, apart, free, reaches } = thrown
     const level = Math.round((at[1]! - floor) / HEIGHT_STEP)
     const down = planOf(thrown.contactPose, level)
-    while (!down.done) tryOne(down, level, thrown)
+    while (!down.done) {
+      tryOne(down, level, thrown)
+      yield
+    }
     const straight = Math.atan2(at[0]! - from[0], at[2]! - from[1])
     const spots: { readonly spot: Spot; readonly cost: number; readonly inside: number }[] = []
-    down.poses.forEach((sides, k) => {
+    for (const [k, sides] of down.poses.entries()) {
       const reach = down.reach - NEARER[k]!
       const frames = sides.map((): { spot: Spot; frame: pure.KickerFrame }[] => [])
       for (let i = 0; i < AROUND; i++) {
@@ -120,8 +123,8 @@ export const createGroundBeside = (skeleton: pure.Skeleton): GroundBesideAim => 
         const side = beside >= 0 ? 0 : 1
         frames[side]!.push({ spot, frame: { x: spot[0], y: floor, z: spot[1], yaw: toward - (side === 0 ? faced : -faced) } })
       }
-      frames.forEach((places, side) => {
-        if (places.length === 0) return
+      for (const [side, places] of frames.entries()) {
+        if (places.length === 0) continue
         const framesOf = places.map(({ frame }) => frame)
         const low = legs.depths(sides[side]!, true, lying, framesOf, LEG_ROOM)
         const high = legs.depths(contactPose, true, lying, framesOf, LEG_ROOM)
@@ -129,16 +132,18 @@ export const createGroundBeside = (skeleton: pure.Skeleton): GroundBesideAim => 
           const inside = Math.max(low[i]!, high[i]!)
           spots.push({ spot, inside, cost: LEG_COST * inside + Math.hypot(spot[0] - from[0], spot[1] - from[1]) })
         })
-      })
-    })
+        yield
+      }
+    }
     spots.sort((a, b) => a.cost - b.cost)
     let looked = 0
     for (const { spot, inside } of spots) {
       if (!free(spot)) continue
       if (reaches(spot)) return { spot, clear: inside <= STILL_CLEAR }
       if (++looked >= LOOKED) return null
+      yield
     }
     return null
   }
-  return { find, warm }
+  return { search, warm }
 }

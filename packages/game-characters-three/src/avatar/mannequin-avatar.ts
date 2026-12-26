@@ -278,7 +278,7 @@ export type StrikeAim = {
   readonly floor?: number | undefined
   /** Where the player goes to strike it, over the floor (world), when the way is not straight to the point. */
   readonly stand?: readonly [number, number] | undefined
-  /** The seconds the way there takes: the punch lands no sooner. */
+  /** The seconds the body stays up on its way there, its feet getting over the one lying: the punch lands as much later. */
   readonly least?: number | undefined
   /** The point is on the head of a body on the floor, or on a body getting up, where it is by the contact: the step leaves some of the reach, and the arm is measured from where the fist is. */
   readonly moves?: boolean
@@ -497,7 +497,7 @@ const REACH_SPARE = 0.015
 const STOOP_NEAR = 0.01
 const STOOP_TRY = 0.07
 /** How high the feet go on the way to where a body lying is struck from: over its limbs, metres. CHOSEN. */
-const OVER_LYING = 0.16
+const OVER_LYING = 0.1
 /** CHOSEN: what is left of the reach of a stooping punch at the head of a body on the floor or at one getting up, metres: the arm stops up to 4.5 cm short of what the plan of the still pose says. */
 export const STOOP_SPARE = 0.07
 
