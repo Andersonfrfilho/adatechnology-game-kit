@@ -30,8 +30,8 @@ beforeAll(async () => {
 }, 600000)
 
 const off = (): number => Math.hypot(bench.avatar().pushed.x, bench.avatar().pushed.z)
-/** Sweeps the body from `at` metres and runs until the player is drawn off its place and going back to it by itself no more than it was. */
-const sweptFrom = async (at: number): Promise<number> => {
+/** Sweeps the body from `at` metres and runs until the sweep is over. */
+const sweepFrom = async (at: number): Promise<void> => {
   const { play, frames, avatar, rested, bodyOf, standAt } = bench
   frames(2500, () => feller.phase() === null && play.playerDown === null && avatar().fight.state === 'off')
   rested(ID)
@@ -42,6 +42,11 @@ const sweptFrom = async (at: number): Promise<number> => {
   frames(2)
   expect(play.kick('sweep')).toBe(true)
   frames(120, () => avatar().fight.state !== 'strike')
+}
+/** The same, until the player is drawn off its place and going back to it by itself no more than it was. */
+const sweptFrom = async (at: number): Promise<number> => {
+  const { frames } = bench
+  await sweepFrom(at)
   frames(60, () => off() > OFF)
   let most = off()
   frames(20, () => {
@@ -102,7 +107,8 @@ describe('off its place for the body that came down on its legs', () => {
   it('knocked down beside a body it punched on the floor: the legs that kept out of that body are where the getting up left them', async () => {
     const { play, frames, avatar, bodyOf, standAt } = bench
     frames(2500, () => play.playerDown === null && avatar().fight.state === 'off')
-    await sweptFrom(0.8)
+    // (from here the player is not drawn off its place: waited for, the body would be about to get up as the punch begins)
+    await sweepFrom(0.8)
     frames(300, () => feller.phase() === 'lie')
     const { x, z } = bodyOf(ID)
     standAt(ID, 0.5, [x, 0.3, z])
