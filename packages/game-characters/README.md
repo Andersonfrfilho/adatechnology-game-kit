@@ -131,6 +131,10 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   (`LEG_BLOW`, `legBlowShareOf`: the thigh gives with both feet down and limps, the shin is swept back; a fist less than a foot, a fighter less than who never fought) and
   `createTrunkKickLayer` (`trunkKickOf`: the chest, the ribs and a roundhouse throw the shoulders the way of the blow, the belly folds with the hands on it; `trunkKickStepOf`: the step it takes); `sweepOutcomeOf(weightOnFoot, luck)` trips a body or takes it down, and
   the generic fall takes it down. Tests: `tests/kicks.test.ts`.
+- The front kick to the groin (`skeleton/groin-kick.ts`, owner 2026-12-27): no key of its own. `aimsAtGroin(kind, body, eye, look, from)` says a front kick thrown from in front goes for the small zone low on
+  the front of the pelvis (`GROIN_ZONE`, `groinPointOf`); `mayGroinKick(attacker, target, rule)` who may (`GROIN_KICK_RULE`: a woman, a man; a game passes its own, null takes it away; never on anybody under
+  `GROIN_KICK_ADULT_AGE`, whatever the rule). Clean, he `falls` by the cause `groin` (`GROIN_CLIPS`: folded, the hands at the belly, one knee and then the other, onto a side, `GROIN_LIE` s there and up slowly);
+  a graze or a body turned away `folds` him (`groinKickOutcomeOf`). In a bout: `createBout({ groin })`, event `felled`, and the bout goes on. Tests: `tests/groin-kick.test.ts`.
 - Kicks at a body on the floor (`skeleton/ground-kick.ts`, owner 2026-12-21: "chutar quem está no chão"): two more kick clips made the same way, `kick_stomp_*` (the knee raised over the
   body, the heel driven down) and `kick_low_*` (the leg swung from behind, the instep at about 0.25 m; `GROUND_KICK_KINDS`, numbers CHOSEN inside the kicks' measured timing);
   `groundKickKindOf(distance)` stomps a body near and kicks low one farther (`GROUND_KICK`), `groundKickPointsOf(skeleton, posed)` gives the top of the head and of the ribs as the body lies,
@@ -220,7 +224,7 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   feet onto the back or a side, never face first nor on the hands and knees, and no fall plays `lie_down`; the way down played at `fallRateOf(skeleton, clip)`, lying `FALL_LIE` s; with
   `request.handedness` the rise is one leg after the other with the strong side's leg ahead most times (`RISE_FORM_RULES.oneLeg`, 0.8 rested), now and then the knee giving, or firm,
   through the full squat: `riseFormOf` by the seed, more on one leg when tired, old or weak, a knockout always on one leg; `plan.rise`, `plan.wobble`, the clips `ground.tiredRiseIdOf`, asked with `fallClipIdsOf(cause, side, handedness)`) and `staggerOf(request, leg?)` the stumble a body recovers from (`StaggerPlan`: angles
-  for the leg that goes, the other and the trunk, and its seconds). Causes: `sweep`, `knockout`, `shove` and `bump` (all made: `FALL_CAUSES_MADE`).
+  for the leg that goes, the other and the trunk, and its seconds). Causes: `sweep`, `knockout`, `shove`, `bump` and `groin` (all made: `FALL_CAUSES_MADE`).
   A knockout falls limp to the side the blow pushes (`knockoutSideOf(direction)`: `KNOCKOUT_CLIPS` back, left or right; the knees give, the arms do not cushion, the head follows), slightly
   slower than a sweep (`FALL_MEASURED_KNOCKOUT`: the pelvis under 45 % within 0.32 s, a body that does not brace), lies `KNOCKOUT_LIE` (4 s) and gets up slowly in 3.7 to 3.8 s
   (`knockout_get_up_back`, `_left`, `_right`); a sweep's `get_up` rises in 4.0 s (the owner's 3 to 5 s, near the 3.7 s lie-to-stand median of Schwickert 2016). `fallClipIdsOf(cause)` lists the
