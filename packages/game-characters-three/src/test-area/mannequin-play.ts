@@ -1180,7 +1180,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const down = other.npc?.down
       // one lying is kept out of too, but for its arms: the hands of a player down over it went through its hips
       // getting up, or going back down out of it, the same (struck as it got to its feet, its shoulder comes down over the fist going back): a hand sank 4 to 6 cm in the trunk that folded against it
-      const moving = !!down && (down.phase === 'rise' || !!down.again)
+      // kicked in the groin he folds slowly over them where he stands: his head came down on her guard, a hand 7.7 cm in it
+      const moving = !!down && (down.phase === 'rise' || !!down.again || down.plan.request.cause === 'groin')
       // the one its shove felled: the palms stay on the skin of the chest that goes away, not in it
       const pushed = down?.phase === 'fall' && avatar?.fight.strike === SHOVE_STRIKE && shovedLast === other
       // (shoved down again as it got to its feet, the player still stands: its arms come down over the hands going back)
