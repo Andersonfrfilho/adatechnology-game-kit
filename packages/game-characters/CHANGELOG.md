@@ -1,5 +1,11 @@
 # @adatechnology/game-characters
 
+## 0.7.1
+
+### Patch Changes
+
+- e31d4b9: O empurrão que encosta em quem se levanta de bruços conta: o contato é medido na palma inteira, dos nós dos dedos à base da mão, e não só no meio dela.
+
 ## 0.7.0
 
 ### Minor Changes
