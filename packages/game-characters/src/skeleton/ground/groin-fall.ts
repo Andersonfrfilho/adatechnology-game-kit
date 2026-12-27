@@ -5,16 +5,34 @@ import type { GroundPart } from './volume'
 
 /**
  * The fall of a man kicked in the groin (owner, 2026-12-27: "dar chute nas genitais do homem isso faz ele cair"): nobody throws him, the pain folds him. He bends over the blow with the knees
- * together and both hands at the lower belly (`groin_fold`), goes down on one knee and the other (`groin_knee`, `groin_kneel`), bows down over them (`groin_bow`) and tips onto a side curled up
+ * together and both hands at the lower belly (`groin_fold_*`), goes down on one knee and the other (`groin_knee`, `groin_kneel`), bows down over them (`groin_bow`) and tips onto a side curled up
  * (`groin_side_*`), the hands there all the way: they take no part of the fall. Declared angles inside the joints' ranges and declared times: no source measures them.
  */
 
-/** Both hands over the lower belly with the trunk bent over them (palms to the body, one under the other): FITTED on the 1.76 m man, 4 mm from the skin's place at the most. The angles are the body's own, so a shorter or a taller one has them at the same place. */
+type FallSide = 'l' | 'r'
+/** Both hands over the lower belly with the trunk bent over them and to the side he falls on (palms to the body, one under the other): FITTED on the 1.76 m man, 12 mm from the skin's place at the most. The angles are the body's own, so a shorter or a taller one has them at the same place. */
 const HANDS_FOLDED = {
-  'shoulderL.flexion': 18, 'shoulderL.abduction': 33, 'shoulderL.internalRotation': 66, 'elbowL.flexion': 99, 'forearmL.pronation': 21, 'wristL.flexion': 7,
-  'shoulderR.flexion': 5, 'shoulderR.abduction': 18, 'shoulderR.internalRotation': 50, 'elbowR.flexion': 88, 'forearmR.pronation': 39, 'wristR.flexion': 11,
+  l: {
+    'shoulderL.flexion': 20, 'shoulderL.abduction': 39, 'shoulderL.internalRotation': 66, 'elbowL.flexion': 103, 'forearmL.pronation': 22, 'wristL.flexion': 9,
+    'shoulderR.flexion': 5, 'shoulderR.abduction': 10, 'shoulderR.internalRotation': 50, 'elbowR.flexion': 83, 'forearmR.pronation': 35, 'wristR.flexion': 10,
+  },
+  r: {
+    'shoulderL.flexion': 18, 'shoulderL.abduction': 28, 'shoulderL.internalRotation': 66, 'elbowL.flexion': 96, 'forearmL.pronation': 19, 'wristL.flexion': 9,
+    'shoulderR.flexion': 5, 'shoulderR.abduction': 25, 'shoulderR.internalRotation': 50, 'elbowR.flexion': 92, 'forearmR.pronation': 42, 'wristR.flexion': 8,
+  },
 } as const
-/** The same with the spine rounded farther, on the knees and on the side. */
+/** The same as he steps back, the spine rounded farther. */
+const HANDS_STEPPING = {
+  l: {
+    'shoulderL.flexion': 15, 'shoulderL.abduction': 38, 'shoulderL.internalRotation': 60, 'elbowL.flexion': 109, 'forearmL.pronation': 33, 'wristL.flexion': 4,
+    'shoulderR.flexion': 10, 'shoulderR.abduction': 14, 'shoulderR.internalRotation': 57, 'elbowR.flexion': 85, 'forearmR.pronation': 48, 'wristR.flexion': -24,
+  },
+  r: {
+    'shoulderL.flexion': 15, 'shoulderL.abduction': 29, 'shoulderL.internalRotation': 61, 'elbowL.flexion': 103, 'forearmL.pronation': 28, 'wristL.flexion': 7,
+    'shoulderR.flexion': 13, 'shoulderR.abduction': 32, 'shoulderR.internalRotation': 60, 'elbowR.flexion': 96, 'forearmR.pronation': 32, 'wristR.flexion': -16,
+  },
+} as const
+/** The same with the spine rounded farther and straight, on the knees and on the side. */
 const HANDS_CURLED = {
   'shoulderL.flexion': 15, 'shoulderL.abduction': 33, 'shoulderL.internalRotation': 60, 'elbowL.flexion': 106, 'forearmL.pronation': 31, 'wristL.flexion': 8,
   'shoulderR.flexion': 11, 'shoulderR.abduction': 23, 'shoulderR.internalRotation': 58, 'elbowR.flexion': 91, 'forearmR.pronation': 39, 'wristR.flexion': -17,
@@ -23,18 +41,28 @@ const HANDS_CURLED = {
 const ARM_UNDER = { 'shoulderL.flexion': -10, 'shoulderL.abduction': -6, 'shoulderL.internalRotation': 35, 'elbowL.flexion': 110, 'forearmL.pronation': 63, 'wristL.flexion': 33 } as const
 const CURLED = { 'lumbar.flexion': 35, 'thoracic.flexion': 24, 'neck.flexion': 22, 'head.flexion': 8, ...HANDS_CURLED } as const
 
+/**
+ * The spine bent to the side he falls on as he folds (degrees, half in the lumbar and half in the thoracic): the side of the leg that kicked him, her head 10 to 25 cm to the other one at the
+ * contact, upright again 0.3 s later). Straight down his head touched her face.
+ */
+const ASIDE = 14
+const aside = (side: FallSide): GroundKeySpec['angles'] => {
+  const each = side === 'l' ? ASIDE / 2 : -ASIDE / 2
+  return { 'lumbar.lateralFlexion': each, 'thoracic.lateralFlexion': each }
+}
+
 /** Bent over the blow, both feet flat where they were, the knees in against each other: the hips back, so the head comes down short of whoever kicked him (at 0.7 m it went into her guard). */
-export const GROIN_FOLD_SPEC: readonly GroundKeySpec[] = [
+export const groinFold = (side: FallSide): readonly GroundKeySpec[] => [
   {
-    angles: { 'pelvis.flexion': 12, 'hip.flexion': 36, 'hip.internalRotation': 8, 'hip.abduction': -2, 'knee.flexion': 30, 'lumbar.flexion': 26, 'thoracic.flexion': 20, 'neck.flexion': 32, 'head.flexion': 6, ...HANDS_FOLDED },
+    angles: { 'pelvis.flexion': 9, 'hip.flexion': 36, 'hip.internalRotation': 8, 'hip.abduction': -2, 'knee.flexion': 30, 'lumbar.flexion': 26, 'thoracic.flexion': 20, 'neck.flexion': 32, 'head.flexion': 6, ...aside(side), ...HANDS_FOLDED[side] },
     free: ['ankle.dorsiflexion', 'ankle.inversion', 'root.x', 'root.z'],
     touch: ['heelL', 'heelR', 'ballL', 'ballR'],
   },
 ]
 /** The weight on the left foot, the right one off the floor behind, on its way back to where its toes will be. */
-export const GROIN_STEP_SPEC: readonly GroundKeySpec[] = [
+export const groinStep = (side: FallSide): readonly GroundKeySpec[] => [
   {
-    angles: { 'pelvis.flexion': 16, 'hipL.flexion': 62, 'kneeL.flexion': 58, 'hipR.flexion': 52, 'kneeR.flexion': 112, 'ankleR.dorsiflexion': 5, 'toesR.extension': 50, 'hip.abduction': -4, ...CURLED },
+    angles: { 'pelvis.flexion': 12, 'hipL.flexion': 62, 'kneeL.flexion': 58, 'hipR.flexion': 52, 'kneeR.flexion': 112, 'ankleR.dorsiflexion': 5, 'toesR.extension': 50, 'hip.abduction': -4, ...CURLED, ...aside(side), ...HANDS_STEPPING[side] },
     free: ['ankleL.dorsiflexion', 'root.x', 'root.z'],
     touch: ['heelL', 'ballL'],
     clear: ['toesR', 'ballR'],
@@ -85,7 +113,7 @@ const key = (posture: GroundPostureId, after: number, label: string, extra: Part
 const FEET: readonly GroundPart[] = ['ballL', 'ballR']
 
 /** The fall onto the `side` (the body's own) and the rise from there, the way it came down: back over onto the knees and up from them by `rise` (the keys from both knees to standing), the hands on the belly until then. */
-export const groinClips = (side: 'l' | 'r', rise: () => readonly GroundClipKey[]): readonly GroundClipDef[] => {
+export const groinClips = (side: FallSide, rise: () => readonly GroundClipKey[]): readonly GroundClipDef[] => {
   const left = side === 'l'
   const lying: GroundPostureId = `groin_side_${side}`
   return [
@@ -96,11 +124,11 @@ export const groinClips = (side: 'l' | 'r', rise: () => readonly GroundClipKey[]
       loop: false,
       keys: () => [
         key('stand', 0, 'stand'),
-        key('groin_fold', 0.36, 'fold', { anchor: FEET, dynamic: true }),
+        key(`groin_fold_${side}`, 0.36, 'fold', { anchor: FEET, dynamic: true }),
         // bent there a moment, the weight going over to the foot that stays
-        key('groin_fold', 0.12, 'fold', { anchor: ['heelL', 'ballL'], dynamic: true }),
+        key(`groin_fold_${side}`, 0.12, 'fold', { anchor: ['heelL', 'ballL'], dynamic: true }),
         // one knee, then the other: straight down on both with the feet in place the body went half a metre forward, over whoever kicked it
-        key('groin_step', 0.2, 'knees', { anchor: ['heelL', 'ballL'], dynamic: true }),
+        key(`groin_step_${side}`, 0.2, 'knees', { anchor: ['heelL', 'ballL'], dynamic: true }),
         key('groin_knee', 0.24, 'knees', { anchor: ['heelL', 'ballL'], dynamic: true }),
         // a beat on that knee: the body's weight goes over from the foot to it before the foot leaves (otherwise the knee slid 6 cm)
         key('groin_knee', 0.13, 'knees', { anchor: ['kneeR'], dynamic: true }),

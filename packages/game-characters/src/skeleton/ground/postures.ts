@@ -1,7 +1,7 @@
 import type { BodyMeasures } from '../measures'
 import { AIM_KNEEL_BOWED_SPEC, AIM_KNEEL_SEATED_SPEC, AIM_KNEEL_SPEC, AIM_LUNGE_SPEC, AIM_STEP_SPEC, AIM_STOOPED_SPEC } from './aim-kneel'
 import { AIM_PRONE_FOURS_SPEC, AIM_PRONE_KNEE_SPEC, AIM_PRONE_PLANK_SPEC, AIM_PRONE_SPEC } from './aim-prone'
-import { GROIN_BOW_SPEC, GROIN_FOLD_SPEC, GROIN_KNEEL_SPEC, GROIN_KNEE_SPEC, GROIN_LIFT_SPEC, GROIN_PASS_SPEC, GROIN_SIDE_SPEC, GROIN_STEP_SPEC, GROIN_TRAIL_SPEC } from './groin-fall'
+import { GROIN_BOW_SPEC, GROIN_KNEEL_SPEC, GROIN_KNEE_SPEC, GROIN_LIFT_SPEC, GROIN_PASS_SPEC, GROIN_SIDE_SPEC, GROIN_TRAIL_SPEC, groinFold, groinStep } from './groin-fall'
 import type { GroundPostureId } from './posture-id'
 import type { GroundKeySpec } from './solve'
 import type { GroundPart } from './volume'
@@ -1017,8 +1017,10 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   aim_prone_knee: () => AIM_PRONE_KNEE_SPEC,
   aim_prone_knee_m: () => mirrored(AIM_PRONE_KNEE_SPEC),
   ...KO_POSTURES,
-  groin_fold: () => GROIN_FOLD_SPEC,
-  groin_step: () => GROIN_STEP_SPEC,
+  groin_fold_l: () => groinFold('l'),
+  groin_fold_r: () => groinFold('r'),
+  groin_step_l: () => groinStep('l'),
+  groin_step_r: () => groinStep('r'),
   groin_lift: () => GROIN_LIFT_SPEC,
   groin_pass: () => GROIN_PASS_SPEC,
   groin_trail: () => GROIN_TRAIL_SPEC,

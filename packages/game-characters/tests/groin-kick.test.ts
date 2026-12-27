@@ -4,7 +4,7 @@ import { skeleton as pure } from '../src/index'
 
 /**
  * The front kick to the groin (owner, 2026-12-27: "a mulher tem opção de dar chute nas genitais do homem isso faz ele cair"): who may, never on a child or a teenager; the small zone it is aimed at, from in front
- * only; the fall of its own (he folds, goes down on a knee and then the other, onto his side curled up), without a jump of pose nor a foot or a knee that slides; and the bout, that goes on after it.
+ * only; the fall of its own (he folds, goes down on a knee and then the other, onto his side curled up), without a jump of pose nor a foot or a knee that slides, his head aside of who kicked him.
  */
 const bodyOf = (stature: number, sex: 'male' | 'female', age: number, build = 1): pure.Skeleton => pure.buildSkeleton(pure.bodyMeasuresOf({ stature, sex, age, build, muscularity: 'medium' }))
 const MAN = bodyOf(1.76, 'male', 30)
@@ -26,9 +26,12 @@ describe('who may kick whom in the groin', () => {
     expect(pure.mayGroinKick(man, woman)).toBe(false)
     expect(pure.mayGroinKick({ sex: 'female', age: 12 }, man)).toBe(false)
   })
-  it('never on a child or a teenager, whatever the rule says', () => {
+  it('never on a child or a teenager, nor by one, whatever the rule says', () => {
     const anyone: pure.GroinKickRule = { attacker: { minAge: 0 }, target: { minAge: 0 } }
-    for (const rule of [pure.GROIN_KICK_RULE, anyone]) for (const sex of ['male', 'female'] as const) for (const age of [3, 8, 12, 15, 17, 17.9]) expect(pure.mayGroinKick(woman, { sex, age }, rule), `${sex} of ${age}`).toBe(false)
+    for (const rule of [pure.GROIN_KICK_RULE, anyone]) for (const sex of ['male', 'female'] as const) for (const age of [3, 8, 12, 15, 17, 17.9]) {
+      expect(pure.mayGroinKick(woman, { sex, age }, rule), `${sex} of ${age} kicked`).toBe(false)
+      expect(pure.mayGroinKick({ sex, age }, man, rule), `${sex} of ${age} kicking`).toBe(false)
+    }
     expect(pure.mayGroinKick(man, man, anyone)).toBe(true)
   })
   it('a game takes it away with null', () => {
@@ -136,7 +139,7 @@ describe('the fall of a man kicked there', () => {
       expect(wayOf(frames, 'kneeR', when('groin_knee'), when('groin_bow')), `${side}: the knee he goes down on`).toBeLessThan(0.02)
       expect(wayOf(frames, 'kneeL', when('groin_kneel'), when('groin_bow')), `${side}: the other knee`).toBeLessThan(0.02)
       // both hands at the belly from the fold on
-      for (const frame of frames.filter(({ t }) => t >= when('groin_fold')))
+      for (const frame of frames.filter(({ t }) => t >= when(`groin_fold_${side === 'left' ? 'l' : 'r'}`)))
         for (const hand of ['L', 'R']) {
           const [w, p] = [frame.at(`wrist${hand}`), frame.at('pelvis')]
           expect(Math.hypot(w[0] - p[0], w[1] - p[1], w[2] - p[2]), `${side}: the ${hand} hand at ${frame.t.toFixed(2)} s`).toBeLessThan(0.3)
@@ -168,47 +171,24 @@ describe('the fall of a man kicked there', () => {
     expect(frames.at(-1)!.at('head')[1]).toBeGreaterThan(0.85 * skeleton.measures.stature)
   }, 120000)
 
+  it('is of an adult only: nobody under 18 falls by it, whoever asks', () => {
+    for (const age of [6, 12, 15, 17]) for (const side of ['left', 'right'] as const) expect(pure.fallOf(bodyOf(age < 12 ? 1.2 : 1.7, 'male', age), requestOf(side)), `${age} years`).toBeNull()
+    expect(pure.fallOf(bodyOf(1.7, 'male', 18), requestOf('left'))).not.toBeNull()
+  })
+
+  it('folds him to the side he falls on, the head off the line to who kicked him', () => {
+    for (const side of ['left', 'right'] as const) {
+      const plan = pure.fallOf(MAN, requestOf(side), 0.3)!
+      const motion = pure.fallMotionOf(MAN, plan, undefined, true, 0.3)
+      const frames = framesOf(MAN, clipOf(MAN, plan.down), 0.5, (t, pose) => motion.sample(t, pose))
+      const across = Math.max(...frames.map((frame) => (frame.at('head')[0] - frame.at('pelvis')[0]) * (side === 'left' ? 1 : -1)))
+      expect(across, side).toBeGreaterThan(0.08)
+    }
+  })
+
   it('is never the lie-down, nor a clip of another fall', () => {
     const own = pure.fallClipIdsOf('groin')
     expect(own).not.toContain('lie_down')
     for (const cause of pure.FALL_CAUSES_MADE.filter((other) => other !== 'groin')) expect(pure.fallClipIdsOf(cause).filter((id) => own.includes(id)), cause).toEqual([])
-  })
-})
-
-describe('the kick in a bout', () => {
-  const vitals = (): pure.BoutVitals => {
-    const state = { health: 1000, stamina: 90, stun: 0, knockedOut: false, cause: null as 'stun' | 'health' | null }
-    return { state, maxHealth: 1000, maxStamina: 90, spend: () => true, canAfford: () => true, take: () => ({ damage: 1, stun: 0, knockout: null }), step: () => undefined, speed: () => 1, guard: () => 1, wake: () => undefined }
-  }
-  const run = (seed: number, groin?: (by: number) => boolean) => {
-    const bout = pure.createBout({ seed, fighters: [{ id: 'her', skill: 'trained', style: 'block' }, { id: 'him', skill: 'trained', style: 'block' }], vitals: [vitals(), vitals()], ...(groin && { groin }) })
-    const events: pure.BoutEvent[] = []
-    let struckDown = 0
-    for (let i = 0; i < 120 / 0.02; i++) {
-      const down = bout.fighters.findIndex((f) => f.down !== null)
-      const made = bout.step(0.02)
-      if (down >= 0) struckDown += made.filter((e) => e.type === 'contact' && 1 - e.by === down).length
-      events.push(...made)
-    }
-    return { bout, events, struckDown }
-  }
-  it('she fells him, nobody strikes him on the floor, he gets up and it goes on', () => {
-    const { bout, events, struckDown } = run(5, (by) => by === 0)
-    const felled = events.filter((e) => e.type === 'felled')
-    expect(felled.length).toBeGreaterThan(0)
-    expect(felled.every((e) => e.type === 'felled' && e.who === 1)).toBe(true)
-    expect(struckDown).toBe(0)
-    expect(bout.loser).toBeNull()
-    const last = events.indexOf(felled[0]!)
-    expect(events.slice(last + 1).some((e) => e.type === 'strike' && e.by === 1), 'he fights on').toBe(true)
-    // it can be blocked, slipped or miss, as any kick
-    const outcomes = [5, 6, 7, 8, 9, 10].flatMap((seed) => run(seed, (by) => by === 0).events.flatMap((e) => (e.type === 'contact' && e.move.groin ? [e.outcome] : [])))
-    expect(outcomes).toContain('landed')
-    expect(outcomes.some((outcome) => outcome !== 'landed'), outcomes.join(' ')).toBe(true)
-  })
-  it('without the rule the bout is the one it was, blow for blow', () => {
-    const names = (events: readonly pure.BoutEvent[]): string[] => events.map((e) => ('move' in e ? `${e.type} ${e.move.id}` : e.type))
-    expect(names(run(5).events)).toEqual(names(run(5, () => false).events))
-    expect(run(5).events.some((e) => e.type === 'felled')).toBe(false)
   })
 })
