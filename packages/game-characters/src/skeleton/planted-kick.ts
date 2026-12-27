@@ -732,7 +732,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       gap += spare
       stayOut(pose, stand, 0)
       // with the standing foot stepping too the body comes down as the leg that kicks is brought up, and the leg with it: from there again
-      if (onFloor) for (let again = 0; again < STEP_AGAIN; again++) stayOut(pose, stand, 0)
+      if (spare > 0) for (let again = 0; again < STEP_AGAIN; again++) stayOut(pose, stand, 0)
       gap = kept
     },
     stoodIn(pose, other, frame, spare = 0) {
