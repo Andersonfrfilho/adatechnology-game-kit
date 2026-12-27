@@ -23,16 +23,16 @@ export const FALL_OUTCOME_RULES = {
 /** What `fallOutcomeOf` reads of a fall asked for (a subset of `FallRequest`). */
 export type FallOutcomeRequest = {
   readonly direction: readonly [number, number]
-  readonly cause: 'sweep' | 'shove' | 'knockout' | 'bump'
+  readonly cause: 'sweep' | 'shove' | 'knockout' | 'bump' | 'groin'
   readonly energy: number
   readonly balance?: ShoveBalance
 }
 
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x)
 
-/** The chance (0 to 1) that a fall for `request` goes all the way down (`FALL_OUTCOME_RULES`); 1 for a knockout, a sweep and a body thrown back or to a side. */
+/** The chance (0 to 1) that a fall for `request` goes all the way down (`FALL_OUTCOME_RULES`); 1 for a knockout, a sweep, a kick in the groin and a body thrown back or to a side. */
 export const completeChanceOf = (request: FallOutcomeRequest): number => {
-  if (request.cause === 'knockout' || request.cause === 'sweep') return 1
+  if (request.cause === 'knockout' || request.cause === 'sweep' || request.cause === 'groin') return 1
   const balance = request.balance ?? { base: 'standing', tiredness: 0 }
   const lean = FALL_OUTCOME_RULES.tired * clamp01(balance.tiredness) + FALL_OUTCOME_RULES.stance[balance.base]
   // a shove or a bump: only one that throws the body forward can end on its hands

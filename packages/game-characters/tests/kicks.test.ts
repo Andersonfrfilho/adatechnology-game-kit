@@ -342,8 +342,8 @@ describe('the sweep', () => {
     expect(pure.groundPelvisHeightAt(WOMAN, plan.up, up.duration - 1e-3)).toBeGreaterThan(0.9 * pelvis)
   }, 120000)
 
-  it('keeps one contract for every fall and stagger: the sweep, the knockout, the shove and the bump are made (a knockout never staggers)', () => {
-    expect(pure.FALL_CAUSES_MADE).toEqual(['sweep', 'knockout', 'shove', 'bump'])
+  it('keeps one contract for every fall and stagger: the sweep, the knockout, the shove, the bump and the kick in the groin are made (a knockout never staggers)', () => {
+    expect(pure.FALL_CAUSES_MADE).toEqual(['sweep', 'knockout', 'shove', 'bump', 'groin'])
     // a bump answers by its energy as a shove does: a hard one falls and does not stumble, a weaker one stumbles and does not fall
     expect(pure.fallOf(MAN, { direction: [0, -1], cause: 'bump', energy: 1 })).not.toBeNull()
     expect(pure.staggerOf({ direction: [0, -1], cause: 'bump', energy: 1 })).toBeNull()
