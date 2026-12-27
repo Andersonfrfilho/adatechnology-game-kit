@@ -862,3 +862,242 @@ export const armSwivelBetween = (spec: ArmChainSpec, shoulder: ArrayLike<number>
   const off = b[bAt + 3]! - ARG[BEFORE]!
   return Math.abs(Math.atan2(Math.sin(off), Math.cos(off)))
 }
+
+/** The elbows a thread tries at each sample (`armThread`), evenly over the arm's range, and the numbers of its scratch a sample takes: each one's cost and the one before it, and the line's turn. */
+export const ARM_THREAD_SWIVELS = 25
+export const ARM_THREAD_CELL = ARM_THREAD_SWIVELS * 2 + 1
+/** What an elbow at the end of its range costs a sample, one going round as fast as the arm turns, and one going a whole step faster than that. */
+const THREAD_ROUND = 0.05
+const THREAD_TURN = 0.1
+const THREAD_FAST = 400
+/** The share of the arm's rate a thread's elbow turns at before it costs, and the samples either side its way is eased over. */
+const THREAD_RATE = 0.8
+const THREAD_EASE = 4
+/** The pose a thread's sample is asked the cost of: the elbow, the wrist and the slid shoulder of `ARM_POSE_SIZE`, the hand's turn not laid. */
+const THREADED = new Float64Array(ARM_POSE_SIZE)
+
+/**
+ * The arm laid on `target` (at `targetAt`) with its elbow at `swivel`, the hand the nearest its ranges give, into `out` (at `outAt`): how far (radians) the hand is left off the
+ * asked one. With `near` (another state in `out`) the hand turns no more than `step` from that one's: an asked hand past one end of the forearm's twist is as near to the other end,
+ * and laid free it went from end to end between two samples.
+ */
+export const armLay = (spec: ArmChainSpec, shoulder: ArrayLike<number>, target: Float64Array, targetAt: number, swivel: number, out: Float64Array, outAt: number, near = -1, step = Infinity): number => {
+  axesOfSpec(spec)
+  axesOf(target, targetAt + 3)
+  for (let i = 0; i < 3; i++) W[i] = target[targetAt + i]!
+  lineAt(spec, shoulder)
+  freeHand(clamp(swivel, -spec.swivel, spec.swivel))
+  if (near >= 0) {
+    ARG[STEP] = step
+    ARG[TWIST] = out[near + 4]!
+    ARG[SWING_Y] = out[near + 5]!
+    ARG[SWING_Z] = out[near + 6]!
+  }
+  leftAt(spec)
+  for (let i = 0; i < 3; i++) out[outAt + i] = W[i]!
+  out[outAt + 3] = ARG[SWIVEL]!
+  for (let i = 0; i < 3; i++) out[outAt + 4 + i] = SOLVED[i]!
+  return SOLVED[3]!
+}
+/** The next hand is solved free (`solveHand`), the elbow at `swivel`. */
+const freeHand = (swivel: number): void => {
+  ARG[SWIVEL] = swivel
+  ARG[STEP] = Infinity
+  ARG[MOST] = Infinity
+  ARG[TWIST] = 0
+  ARG[SWING_Y] = 0
+  ARG[SWING_Z] = 0
+}
+
+/** The elbows a hold is asked with (`armEasiest`), evenly over the arm's range, each with its cosine and sine; worked out once a range. */
+const EASY_SWIVELS = 13
+const EASY = new Float64Array(EASY_SWIVELS * 3).fill(Number.NaN)
+/** The cosine of the most the forearm twists and the sines of the wrist's sideways ends (`handShort`), with the ranges they are of. */
+const ENDS = new Float64Array(6).fill(Number.NaN)
+const endsOf = (spec: ArmChainSpec): void => {
+  const { towardZ, awayZ } = spec.swing
+  if (ENDS[3] === spec.twist && ENDS[4] === towardZ && ENDS[5] === awayZ) return
+  ENDS.set([Math.cos(spec.twist), Math.sin(towardZ), Math.sin(awayZ), spec.twist, towardZ, awayZ])
+}
+/**
+ * About how far (radians) the hand asked (`HX`, `HY`, `HZ`) is past what the forearm's twist and the wrist give on the frame `elbowAt` left, joint by joint, without laying it:
+ * a handful of products where `solveHand` turns the hand. `round`: the hand turns freely about its own z (a round haft in the fist), which the wrist's bend then never lacks.
+ */
+const handShort = (spec: ArmChainSpec, round: boolean): number => {
+  const lean = dot3(HZ, FA)
+  const flat = Math.sqrt(Math.max(TINY, 1 - lean * lean))
+  const turned = ENDS[0]! - dot3(HZ, C0) / flat
+  const twisted = turned > 0 ? turned * 1.5 : 0
+  if (round) {
+    // the hand leans to the little finger's side as its z leans back along the forearm
+    const aside = lean < 0 ? -lean - ENDS[1]! : lean - ENDS[2]!
+    return twisted + (aside > 0 ? aside : 0)
+  }
+  // the wrist's whole bend against the end of its range (an ellipse of its two swings) on the way it bends
+  cross3(HZ, FA, AX)
+  const y = dot3(HX, AX) / flat
+  const size = Math.sqrt(y * y + lean * lean)
+  if (size < TINY) return twisted
+  const across = y / size / (y >= 0 ? spec.swing.towardY : spec.swing.awayY)
+  const aside = lean / size / (lean < 0 ? spec.swing.towardZ : spec.swing.awayZ)
+  const past = Math.acos(clamp(dot3(HX, FA), -1, 1)) - 1 / Math.sqrt(across * across + aside * aside)
+  return twisted + (past > 0 ? past : 0)
+}
+/**
+ * What an arm with its hand on `target` (at `targetAt`) costs with the elbow that costs least of a few over its range, by `costOf` of its pose (the elbow, the wrist and the slid
+ * shoulder of `ARM_POSE_SIZE`) and of how far the hand is past its ranges (`handShort`): the question a search asks of the other arm on the tool, at each hold it tries. `best` keeps
+ * the elbow found (its first number), asked first the next time; nothing is asked past a cost of 0.
+ */
+export const armEasiest = (spec: ArmChainSpec, shoulder: ArrayLike<number>, target: Float64Array, targetAt: number, round: boolean, costOf: (pose: Float64Array, short: number) => number, best: Uint8Array): number => {
+  if (EASY[0] !== -spec.swivel) {
+    for (let j = 0; j < EASY_SWIVELS; j++) {
+      const swivel = -spec.swivel + (2 * spec.swivel * j) / (EASY_SWIVELS - 1)
+      EASY[j * 3] = swivel
+      EASY[j * 3 + 1] = Math.cos(swivel)
+      EASY[j * 3 + 2] = Math.sin(swivel)
+    }
+  }
+  axesOfSpec(spec)
+  endsOf(spec)
+  axesOf(target, targetAt + 3)
+  for (let i = 0; i < 3; i++) W[i] = target[targetAt + i]!
+  lineAt(spec, shoulder)
+  let least = Infinity
+  const first = best[0]!
+  for (let n = 0; n < EASY_SWIVELS && least > 0; n++) {
+    const j = n === 0 ? first : n <= first ? n - 1 : n
+    TURNED[0] = ARG[SWIVEL] = EASY[j * 3]!
+    TURNED[1] = EASY[j * 3 + 1]!
+    TURNED[2] = EASY[j * 3 + 2]!
+    elbowAt(spec)
+    threadedPose()
+    const cost = costOf(THREADED, handShort(spec, round))
+    if (cost >= least) continue
+    least = cost
+    best[0] = j
+  }
+  return least
+}
+/** The elbow, the wrist and the slid shoulder of the frame `elbowAt` left, into `THREADED`. */
+const threadedPose = (): void => {
+  for (let i = 0; i < 3; i++) {
+    THREADED[i] = ELBOW[i]!
+    THREADED[3 + i] = W[i]!
+    THREADED[10 + i] = SLID[i]!
+  }
+}
+
+/**
+ * The arm through a whole move with its hand asked on every sample (a support hand on the haft the other one swings): of all the ways its elbow can go round from sample to sample
+ * within the arm's rate, the one that costs least over the whole move, never a sample's own best. Solved frame by frame, the elbow kept to one side of the head until that side ran
+ * out and then went round to the other in a single frame. `costOf` says what the arm costs at sample `k` posed as `pose` (the elbow, the wrist and the slid shoulder of
+ * `ARM_POSE_SIZE`; no hand's turn) with its hand about `short` radians past its ranges (`handShort`, `round` as there). `start`: the swivel of the first sample where it is drawn already, which stays as it is (NaN: free). The hand is laid
+ * from the sample `pin` outward, within the arm's rate. The states into `states`; `cells` is the caller's scratch, at least `count × ARM_THREAD_CELL`.
+ */
+export const armThread = (
+  spec: ArmChainSpec,
+  shoulder: ArrayLike<number>,
+  targets: Float64Array,
+  times: ArrayLike<number>,
+  count: number,
+  start: number,
+  pin: number,
+  round: boolean,
+  costOf: (k: number, pose: Float64Array, short: number) => number,
+  states: Float64Array,
+  cells: Float64Array,
+): void => {
+  axesOfSpec(spec)
+  endsOf(spec)
+  const spacing = (2 * spec.swivel) / (ARM_THREAD_SWIVELS - 1)
+  for (let k = 0; k < count; k++) {
+    const row = k * ARM_THREAD_CELL
+    const last = row - ARM_THREAD_CELL
+    const target = k * ARM_TARGET_SIZE
+    // how far the line's own turn from the sample before takes an elbow that does not go round it: the same for every elbow
+    let carried = 0
+    if (k > 0) {
+      for (let i = 0; i < 3; i++) FROM[i] = targets[target - ARM_TARGET_SIZE + i]!
+      carried = carriedZero(spec, shoulder, targets, target)
+    }
+    cells[row + ARM_THREAD_SWIVELS * 2] = carried
+    const step = k > 0 ? spec.rate * Math.abs(times[k]! - times[k - 1]!) : 0
+    axesOf(targets, target + 3)
+    for (let i = 0; i < 3; i++) W[i] = targets[target + i]!
+    lineAt(spec, shoulder)
+    for (let j = 0; j < ARM_THREAD_SWIVELS; j++) {
+      const swivel = -spec.swivel + spacing * j
+      let least = 0
+      let from = 0
+      if (k > 0) {
+        least = Infinity
+        for (let i = 0; i < ARM_THREAD_SWIVELS; i++) {
+          const turned = Math.abs(swivel - carried + spec.swivel - spacing * i) / step
+          const fast = turned > THREAD_RATE ? turned - THREAD_RATE : 0
+          const cost = cells[last + i]! + THREAD_TURN * turned * turned + THREAD_FAST * fast * fast
+          if (cost >= least) continue
+          least = cost
+          from = i
+        }
+      } else if (!Number.isNaN(start)) least = THREAD_FAST * ((swivel - start) / spacing) ** 2
+      ARG[SWIVEL] = swivel
+      elbowAt(spec)
+      threadedPose()
+      cells[row + j] = least + THREAD_ROUND * (swivel / spec.swivel) ** 2 + costOf(k, THREADED, handShort(spec, round))
+      cells[row + ARM_THREAD_SWIVELS + j] = from
+    }
+  }
+  // back from the cheapest end, each swivel counted off the first sample's zero, the line's turns taken out: the elbow's own way
+  let at = 0
+  const end = (count - 1) * ARM_THREAD_CELL
+  for (let j = 1; j < ARM_THREAD_SWIVELS; j++) if (cells[end + j]! < cells[end + at]!) at = j
+  for (let k = count - 1; k >= 0; k--) {
+    const row = k * ARM_THREAD_CELL
+    const from = cells[row + ARM_THREAD_SWIVELS + at]!
+    cells[row] = k === 0 && !Number.isNaN(start) ? start : -spec.swivel + spacing * at
+    at = from
+  }
+  let zero = 0
+  for (let k = 0; k < count; k++) {
+    zero += cells[k * ARM_THREAD_CELL + ARM_THREAD_SWIVELS * 2]!
+    cells[k * ARM_THREAD_CELL + 1] = zero
+    cells[k * ARM_THREAD_CELL] = cells[k * ARM_THREAD_CELL]! - zero
+  }
+  const drawn = !Number.isNaN(start)
+  for (let n = 0; n < count; n++) {
+    // the pin, the samples before it from it back, then the ones after it
+    const k = n <= pin ? pin - n : n
+    if (k === 0 && drawn) continue
+    // eased over the samples around it, fewer near an end, which stays
+    const reach = Math.min(THREAD_EASE, k, count - 1 - k)
+    let sum = 0
+    let whole = 0
+    for (let i = -reach; i <= reach; i++) {
+      const weight = reach + 1 - Math.abs(i)
+      sum += cells[(k + i) * ARM_THREAD_CELL]! * weight
+      whole += weight
+    }
+    const swivel = sum / whole + cells[k * ARM_THREAD_CELL + 1]!
+    const beside = k < pin ? k + 1 : k - 1
+    if (k === pin) armLay(spec, shoulder, targets, k * ARM_TARGET_SIZE, swivel, states, k * ARM_STATE_SIZE)
+    else armLay(spec, shoulder, targets, k * ARM_TARGET_SIZE, swivel, states, k * ARM_STATE_SIZE, beside * ARM_STATE_SIZE, spec.rate * Math.abs(times[k]! - times[beside]!))
+  }
+}
+/** The swivel, on the line of the wrist at `at` of `targets`, of the elbow at zero on the line of the wrist at `FROM` carried onto it by the least turn. */
+const carriedZero = (spec: ArmChainSpec, shoulder: ArrayLike<number>, targets: Float64Array, at: number): number => {
+  for (let i = 0; i < 3; i++) W[i] = FROM[i]!
+  lineAt(spec, shoulder)
+  for (let i = 0; i < 3; i++) {
+    LINE[i] = D[i]!
+    CARRIED[i] = E0[i]!
+  }
+  for (let i = 0; i < 3; i++) W[i] = targets[at + i]!
+  lineAt(spec, shoulder)
+  const c = dot3(LINE, D)
+  if (1 + c <= TINY) return 0
+  cross3(LINE, D, AX)
+  const along = dot3(AX, CARRIED) / (1 + c)
+  cross3(AX, CARRIED, AY)
+  for (let i = 0; i < 3; i++) CARRIED[i] = c * CARRIED[i]! + AY[i]! + AX[i]! * along
+  return Math.atan2(dot3(CARRIED, N), dot3(CARRIED, E0))
+}

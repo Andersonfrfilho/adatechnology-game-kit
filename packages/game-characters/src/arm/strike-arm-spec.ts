@@ -15,13 +15,14 @@ export const STRIKE_JOINT_RATE = (2 * 1000 * Math.PI) / 180
  * hand lies along the elbow's hinge (`hinge: -1`), the left one's against it. With the signs the other way the zero was the thumb turned down, half a turn off the drawn arm: the
  * chain held a tool at rest only with the twist and the swivel at their ends (`strike-track-rest.test.ts` of game-weapons-three). A blow passes `along`
  * (unit, the impact's shoulder-to-wrist line, `HandStrikeTrack.reference`), the line of a wrist on the shoulder; the swivel is counted from the pole whatever the line. The shoulder blade slides the shoulder toward a wrist past the arm (`ARM_REACH.protraction`), as the drawn
- * arm's reach does and as its shell (`ArmShell.far`) counts, so the blow is decided and drawn on one reach. Pure: a new spec each call.
+ * arm's reach does and as its shell (`ArmShell.far`) counts, so the blow is decided and drawn on one reach. `supports`: the arm that supports the tool, whose elbow
+ * hangs under it (`ARM_REACH.elbowPoleSupport`), as the drawn reach has it. Pure: a new spec each call.
  */
-export const strikeArmSpecOf = (hand: ToolHand, bones: ArmBones, along?: Readonly<Vec3>): ArmChainSpec => {
+export const strikeArmSpecOf = (hand: ToolHand, bones: ArmBones, along?: Readonly<Vec3>, supports = false): ArmChainSpec => {
   const out = hand === 'R' ? 1 : -1
   const right = bones.right
   const forward = [right[2], 0, -right[0]] as const
-  const [poleOut, poleUp, poleForward] = ARM_REACH.elbowPole
+  const [poleOut, poleUp, poleForward] = supports ? ARM_REACH.elbowPoleSupport : ARM_REACH.elbowPole
   const reference: [number, number, number] = [0, 0, 0]
   const pole: [number, number, number] = [0, 0, 0]
   for (let i = 0; i < 3; i++) {

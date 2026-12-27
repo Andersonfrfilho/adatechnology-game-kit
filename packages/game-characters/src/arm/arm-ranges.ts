@@ -18,6 +18,8 @@ export const ARM_JOINT_LIMITS = {
   wristRadial: 20 * DEGREE,
   /** The hand bends toward the little finger. */
   wristUlnar: 30 * DEGREE,
+  /** The upper arm goes back behind the body's frontal plane. */
+  shoulderExtension: 60 * DEGREE,
   /** The elbow folds up to this angle between the upper arm and the forearm (0 is straight; it never bends the other way). */
   elbowFlexion: 150 * DEGREE,
 } as const
