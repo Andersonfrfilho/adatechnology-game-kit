@@ -52,6 +52,8 @@ export type RoomAvatarLike = {
   grasp(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
   /** Plays a strike on the body (the only source of it, in both views) and answers the seconds to its impact (`RoomAvatar.strike`). */
   strike(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): number | null
+  /** The body is playing the last `strike` still (`RoomAvatar.striking`). */
+  striking(): boolean
   /** The strike, impact and recover seconds of a strike clip `strike` plays, from its own events (`RoomAvatar.strikePhases`); null for an unknown clip or one without them. */
   strikePhases(clipId: string): BlowPhases | null
   /** The foot the walk put down since the last call (`RoomAvatar.footfall`), or null. */
@@ -132,6 +134,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
   }
   let guardLeft = 0 // seconds the guard stays up after it
   let guarding = false
+  let struck: string | null = null // the clip of the last `strike`
   const stepGuard = (dt: number, state: Parameters<RoomAvatarLike['update']>[1]): void => {
     if (!guard) return
     const free = state.speed < GUARD_SPEED && !state.down && !state.armed && !state.holding && !state.push && !state.door && !state.itemUse && !state.running
@@ -213,12 +216,15 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
       if (!clip) return null
       const left = strikeOptions?.leg === 'left' || strikeOptions?.hand === 'left'
       const punch = guard !== undefined && isPunch(clip)
-      avatar.play(left ? leftOf(clip) : clip, punch ? { blend: punchBlend } : undefined)
+      const played = left ? leftOf(clip) : clip
+      avatar.play(played, punch ? { blend: punchBlend } : undefined)
+      struck = played.id
       strikeLeft = punch ? clip.duration : 0
       guardLeft = punch ? guardHold : 0
       guarding = false
       return impactOf(clip)
     },
+    striking: () => struck !== null && avatar.playing === struck,
     strikePhases: (clipId) => {
       const clip = strikes.get(clipId)
       const phases = clip ? phasesOfClip(clip) : null

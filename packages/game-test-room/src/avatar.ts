@@ -201,6 +201,8 @@ export interface RoomAvatar {
    * before the blow lands (`strikeClips`); an avatar without `strike`, or one that answers null, gets the blow at the click.
    */
   strike?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): number | null
+  /** The body is playing a `strike` now: a view a script asked for goes with its eyes meanwhile. Left out, such a view stays where it was asked. */
+  striking?(): boolean
   /**
    * Raises (`on`) or lowers the body's bare-handed guard: the room's right button held with nothing in the hands and no weapon or tool (bare hands) raises it while held, instead of grabbing.
    * Answers whether the body took it (false: the right button grabs as without it). Left out, the right button grabs.

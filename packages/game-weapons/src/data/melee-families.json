@@ -32,6 +32,7 @@
           "commit": {
             "hipTurn": 1,
             "chestTurn": 0.417,
+            "turnShare": 0.3,
             "lean": 0.694,
             "followTurn": 0.333,
             "step": "when-short"
@@ -57,6 +58,7 @@
           "commit": {
             "hipTurn": 1,
             "chestTurn": 0.583,
+            "turnShare": 1,
             "lean": 0.542,
             "followTurn": 0,
             "step": "when-short"
@@ -100,6 +102,7 @@
           "commit": {
             "hipTurn": 1,
             "chestTurn": 0.417,
+            "turnShare": 0.3,
             "lean": 0.694,
             "followTurn": 0.333,
             "step": "when-short"
@@ -135,6 +138,7 @@
           "commit": {
             "hipTurn": 1,
             "chestTurn": 0.583,
+            "turnShare": 0.3,
             "lean": 0.542,
             "followTurn": 0,
             "step": "when-short"
@@ -164,6 +168,7 @@
           "commit": {
             "hipTurn": 1,
             "chestTurn": 0.417,
+            "turnShare": 0.3,
             "lean": 0.694,
             "followTurn": 0.333,
             "step": "when-short"
@@ -207,6 +212,7 @@
           "commit": {
             "hipTurn": 1,
             "chestTurn": 0.5,
+            "turnShare": 0,
             "lean": 0.733,
             "followTurn": 1,
             "step": "when-short"
@@ -249,6 +255,7 @@
           "commit": {
             "hipTurn": 1,
             "chestTurn": 0.083,
+            "turnShare": 0,
             "lean": 0.656,
             "followTurn": 0.167,
             "step": "when-short"

@@ -9,7 +9,7 @@ import familiesJson from '../src/data/melee-families.json'
 import { MELEE_FAMILIES, MOTION_SWEEPS, sweepOf } from '../src'
 import type { MeleeAttack } from '../src'
 
-const SHARE_FIELDS = ['hipTurn', 'chestTurn', 'lean', 'followTurn'] as const
+const SHARE_FIELDS = ['hipTurn', 'chestTurn', 'turnShare', 'lean', 'followTurn'] as const
 
 const checkAttack = (family: string, attack: MeleeAttack): void => {
   const where = `${family}/${attack.id}`

@@ -431,9 +431,9 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           skin.read(landing ? seen : soon)
           if (settled && landing) {
             readPoint(region, lands)
-            // a body that steps away is not run after
+            // a body that steps away is not run after (one getting up goes nowhere: what was in front of the region leaves the way to it, 28 cm farther by the contact)
             const away = Math.hypot(point[0]!, point[2]!) - Math.hypot(plannedAt[0]!, plannedAt[2]!) - FOLLOWED
-            if (away > 0) {
+            if (away > 0 && !lying) {
               const flat = Math.hypot(point[0]!, point[2]!)
               point[0] = point[0]! * (1 - away / flat)
               point[2] = point[2]! * (1 - away / flat)
