@@ -73,14 +73,18 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
     const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
     return skin.distance(at.x + palm[0]! * c + palm[2]! * s, at.y + palm[1]!, at.z - palm[0]! * s + palm[2]! * c)
   }
-  /** The same however flat the body is there: `BodySkin.distance` says up to two and a half times what there is beside a flat part, and grows that much faster too. */
-  const palmOffOf = (palms: pure.PalmPush, posed: pure.PosedSkeleton, side: pure.Side, at: Frame): number => {
-    const gap = Math.abs(palmGapOf(palms, posed, side, at))
+  /**
+   * The same of the part of the palm nearest to it, from its knuckles to its heel (on a body arched up off the floor a knuckle rests on it with the middle of the palm 3 cm over the hollow beside, and the shove was
+   * not counted), and however flat the body is there: `BodySkin.distance` says up to two and a half times what there is beside a flat part, and grows that much faster too.
+   */
+  const palmOffOf = (palms: pure.PalmPush, posed: pure.PosedSkeleton, side: pure.Side, at: Frame): number => Math.min(...pure.PALM_SPOTS.map((spot) => spotOffOf(palms, posed, side, at, spot)))
+  const spotOffOf = (palms: pure.PalmPush, posed: pure.PosedSkeleton, side: pure.Side, at: Frame, spot: pure.PalmSpot): number => {
+    const under = palms.palmAt(posed, side, palm, spot)
     const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
     const [x, y, z] = [at.x + palm[0]! * c + palm[2]! * s, at.y + palm[1]!, at.z - palm[0]! * s + palm[2]! * c]
     const e = 0.004
     const steep = Math.hypot(skin.distance(x + e, y, z) - skin.distance(x - e, y, z), skin.distance(x, y + e, z) - skin.distance(x, y - e, z), skin.distance(x, y, z + e) - skin.distance(x, y, z - e)) / (2 * e)
-    return gap / Math.max(1, steep)
+    return Math.abs(skin.distance(x, y, z) / Math.max(1, steep) - under)
   }
   const down = ({ skeleton, contactPose, body, place, point, posed: posedThen, next }: ShoveDown<B>): ShoveLock<B> => {
       const palms = palmsOf(skeleton)
