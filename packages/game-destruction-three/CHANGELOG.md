@@ -1,5 +1,21 @@
 # @adatechnology/game-destruction-three
 
+## 1.13.1
+
+### Patch Changes
+
+- Updated dependencies [d1d37a8]
+- Updated dependencies [d732b1b]
+- Updated dependencies [af273df]
+  - @adatechnology/game-contracts@0.64.0
+  - @adatechnology/game-audio@0.16.12
+  - @adatechnology/game-destruction@0.47.1
+  - @adatechnology/game-render-three@0.8.1
+  - @adatechnology/game-shapes@0.7.1
+  - @adatechnology/game-terrain@0.9.30
+  - @adatechnology/game-vehicles@0.15.1
+  - @adatechnology/game-vfx-three@0.12.4
+
 ## 1.13.0
 
 ### Minor Changes
