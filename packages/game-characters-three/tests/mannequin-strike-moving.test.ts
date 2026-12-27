@@ -30,6 +30,8 @@ type Moment = {
   readonly early: number
   /** Keys held from before the press to the contact. */
   readonly keys?: readonly string[]
+  /** Let go of the keys this many frames before the press. */
+  readonly letGo?: number
   readonly strike?: 'punch_right' | 'shove'
 }
 
@@ -38,7 +40,7 @@ const press = (type: 'keydown' | 'keyup', keys: readonly string[]): void => {
 }
 
 /** The strike of a player at `away` metres, the view turned `degrees` off the body, at its contact; `left`: the fist as it was before it went on with the skin (`followStruck`), on the same bodies. */
-const landingOf = ({ away, degrees, wait, early, keys = [], strike = 'punch_right' }: Moment) => {
+const landingOf = ({ away, degrees, wait, early, keys = [], letGo, strike = 'punch_right' }: Moment) => {
   const { play, room, frames, standAt, placeOf, rested, avatar, posedOf, bodyOf, fistGap, fistOn, knuckleOf } = bench
   const region = strike === 'shove' ? 'chest' : 'head'
   rested('elder_m')
@@ -51,6 +53,10 @@ const landingOf = ({ away, degrees, wait, early, keys = [], strike = 'punch_righ
   frames(keys.includes('KeyC') ? 40 : 2)
   room.viewControl.turnBy(0, (degrees * Math.PI) / 180)
   frames(early)
+  if (letGo !== undefined) {
+    press('keyup', keys)
+    frames(letGo)
+  }
   const me: { -readonly [K in keyof MannequinAvatar]: MannequinAvatar[K] } = avatar()
   const { followStruck, mannequin } = me
   const { apply } = mannequin
@@ -160,5 +166,9 @@ describe('a punch with one of the two moving at the contact', () => {
   // KNOWN LIMIT: aimed at the head it lands on the chest, up to 6.6 cm off, as before: read off the crouched legs it stopped 22 to 26 cm short, so it is not (`mannequin-avatar.ts`)
   it('a crouched punch is not read off its legs', () => {
     run([{ away: 0.6, degrees: 0, wait: 0, early: 3, keys: ['KeyC'] }, { away: 0.8, degrees: 0, wait: 0, early: 3, keys: ['KeyC'] }], 'crouch_idle', 0.07, 0.07, false)
+  }, 300000)
+
+  it('nor one thrown as the player comes up from the crouch', () => {
+    run([2, 5].map((letGo) => ({ away: 0.6, degrees: 0, wait: 0, early: 3, keys: ['KeyC'], letGo })), 'idle', 0.07, 0.07, false)
   }, 300000)
 })

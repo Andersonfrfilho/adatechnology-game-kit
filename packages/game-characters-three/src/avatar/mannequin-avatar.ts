@@ -730,6 +730,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const struckFist = createStruckFist(skeleton, legs)
   /** The blow (`Fight.started`) thrown on the legs of a gait: its fist is read off them to its end. */
   let onLegsFor = -1
+  /** The blow (`Fight.started`) thrown from a crouch, or coming up from one. */
+  let lowFor = -1
   /** Where the fist that lands this frame was aimed (world), how the body stands and what its soft parts were drawn with: what `followStruck` draws again. */
   const landedAt = { has: false, stand: true as boolean | 'airborne', x: 0, y: 0, z: 0, bounce: 0, sway: 0 }
   const lowPoseOf = (): Float64Array | null => {
@@ -1446,7 +1448,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (aim.id === 'uppercut' && aim.point.floor !== undefined) aimLocal[1] = aimLocal[1]! + SCOOP_OVER * Math.min(1, Math.max(0, contactInOf(timeline) / SCOOP_DOWN))
     const ownFist = aim.kick || stoopedFist ? null : fight.fistOf(aim.id)
     // (the first slots are the pelvis's place: the legs' share, `Fight.mask`; crouched, on the spot too, they have it lower than any clip throws from: the fist would stop 20 cm and more short of what it goes to)
-    if (ownFist && fight.mask[0]! < 1 && !choice.id.startsWith('crouch')) onLegsFor = fight.started
+    // (nor once up again: the pelvis is still low as the gait asked for is `idle`)
+    if (choice.id.startsWith('crouch') || playing.id.startsWith('crouch')) lowFor = fight.started
+    if (ownFist && fight.mask[0]! < 1 && lowFor !== fight.started) onLegsFor = fight.started
     const thrownFist = ownFist && onLegsFor === fight.started ? struckFist.onLegs(ownFist, pose, fight.pose, fight.weight, stand) : stoopedFist
     aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, thrownFist, aim.point.beside ? besideOnSkin : null)
     if ((legsMoved || aim.point.least) && stoopedFist && aimState.shortBy > 0 && aimState.shortBy < Infinity && contactInOf(timeline) > 0 && contactInOf(timeline) < GIVES_IN) {

@@ -135,11 +135,11 @@ export const createStruckFist = (skeleton: pure.Skeleton, legs: Uint8Array): Str
       const count = around?.count() ?? 0
       readDepths(hand, params, count, before)
       // still in somebody where it is, it has no call to go deeper; off the skin, it goes as deep as it had landed
-      const touches = Math.max(before[0]!, before[1]!) > DEEPER
-      for (let k = 0; k < 4; k++) before[k] = DEEPER + Math.max(before[k]!, k > 1 ? OWN_TOUCH : touches ? 0 : atContact[k]!)
+      for (let k = 0; k < 4; k++) before[k] = DEEPER + Math.max(before[k]!, k > 1 ? OWN_TOUCH : before[k]! > DEEPER ? 0 : atContact[k]!)
       const j = skeleton.index.get(`shoulder${hand}`)! * 3
-      for (let c = 0; c < 3; c++) shoulderAt[c] = posed.position[j + c]!
       solver.pointsOf(pose, from)
+      // (as the solver poses it, not lowered onto its soles as `posed` is: 6 cm between the two in a punch, 44 crouched)
+      for (let c = 0; c < 3; c++) shoulderAt[c] = solver.posed.position[j + c]!
       rest.set(pose)
       for (const share of SHARES) {
         let far = 0

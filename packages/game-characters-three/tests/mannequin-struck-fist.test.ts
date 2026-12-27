@@ -11,13 +11,18 @@ const knuckle = skeleton.index.get(`middleMCP${HAND}`)! * 3
 const shoulder = skeleton.index.get(`shoulder${HAND}`)! * 3
 const FRAME = { x: 0, y: 0, z: 0, yaw: 0 }
 
-/** The right arm ahead at the height of the shoulder, the elbow bent by `elbow` degrees. */
-const punching = (elbow: number) => {
+/** The right arm ahead, `raised` degrees from hanging (80: at the height of the shoulder), the elbow bent by `elbow` degrees; `low`: the hips and knees bent, as in a punch or a crouch. */
+const punching = (elbow: number, raised = 80, low = 0) => {
   const pose = pure.createPose(skeleton)
-  pose[pure.poseSlot(skeleton, `shoulder${HAND}`, 'flexion')] = 80
+  for (const side of ['L', 'R']) {
+    pose[pure.poseSlot(skeleton, `hip${side}`, 'flexion')] = low
+    pose[pure.poseSlot(skeleton, `knee${side}`, 'flexion')] = 2 * low
+    pose[pure.poseSlot(skeleton, `ankle${side}`, 'flexion')] = low
+  }
+  pose[pure.poseSlot(skeleton, `shoulder${HAND}`, 'flexion')] = raised
   pose[pure.poseSlot(skeleton, `elbow${HAND}`, 'flexion')] = elbow
   const posed = pure.createPosedSkeleton(skeleton)
-  pure.poseSkeleton(skeleton, pose, posed)
+  pure.poseSkeleton(skeleton, pose, posed, true)
   return { pose, posed }
 }
 
@@ -77,6 +82,20 @@ describe('the fist on a body that moves in the frame of the contact', () => {
   it('never past 0.99 of the reach', () => {
     const { length } = carried(15, [0, 0, 0.1], (body) => [{ ...body, z: body.z + 0.1 }])
     expect(length).toBeLessThanOrEqual(0.99 * armLengthOf(skeleton, HAND) + 1e-3)
+  })
+
+  // legs bent, the body is drawn lowered onto its soles
+  it.each([[30, 55], [30, 105]])('with the legs bent, the elbow at %i and the arm at %i degrees: up to 0.99 of the reach, no less and no more', (elbow, raised) => {
+    const { pose, posed } = punching(elbow, raised, 40)
+    const reach = armLengthOf(skeleton, HAND)
+    const unlowered = pure.createPosedSkeleton(skeleton)
+    pure.poseSkeleton(skeleton, pose, unlowered, false)
+    expect(unlowered.position[knuckle + 1]! - posed.position[knuckle + 1]!).toBeGreaterThan(0.05)
+    const was = lengthOf(posed)
+    expect(was).toBeLessThan(0.985 * reach)
+    const way = [0, 1, 2].map((c) => ((posed.position[knuckle + c]! - posed.position[shoulder + c]!) / was) * 0.05)
+    expect(createStruckFist(skeleton, new Uint8Array(skeleton.poseSize)).carry({ posed, frame: FRAME, around: null, pose, hand: HAND, way, stand: true })).toBe(true)
+    expect(lengthOf(posed) / reach).toBeCloseTo(0.99, 2)
   })
 
   it('somebody in the way: it goes part of the way, or stays as it was', () => {
