@@ -25,7 +25,7 @@ const FACE_SHOWS = 0.3
 const EVERY_SIDE = 180
 /** How far out from its middle the arm across from the fist is hit, a share of its half thickness: there the thumb is on the trunk's side, and it met the trunk first and held the fist off the arm. */
 const ARM_OUTWARD = 0.3
-/** CHOSEN: how much less far from the head of a body getting up the knuckles stop, metres: seen from over a body on its knees, the head drawn is a centimetre and more inside the surface it is aimed on. */
+/** CHOSEN: how much less far from the head of a body on the floor or getting up the knuckles stop, metres: seen from over it, the head drawn is a centimetre and more inside the surface it is aimed on. */
 const HEAD_PRESS = 0.02
 /** The arm surely gets to what is this much inside its reach (metres): the knuckles stop on the skin, not in it, and the body breathes and sways until the contact. */
 const REACH_SPARE = 0.02
@@ -317,7 +317,7 @@ export const createPunchAim = <B extends Standing>(): PunchAim<B> => {
     },
     follow(lock, shoulder, skin, out, hand, posed) {
       const { point, normal } = contactOf(lock, shoulder, posed)
-      const from = lock.meets !== undefined && lock.region === 'head' ? skin - HEAD_PRESS : skin
+      const from = (lock.lying !== null || lock.meets !== undefined) && lock.region === 'head' ? skin - HEAD_PRESS : skin
       for (let c = 0; c < 3; c++) out[c] = point[c]! + normal[c]! * from
       if (!hand || lock.region !== (hand === 'L' ? 'upperArmR' : 'upperArmL')) return
       const { breadth, depth } = lock.body.skeleton.measures.sections.upperArm.mid
