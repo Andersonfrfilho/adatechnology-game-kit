@@ -165,6 +165,8 @@ export interface FirearmInHand {
   /** The trunk's part in it, radians: bent forward, and turned with the working shoulder ahead. */
   readonly trunk: { readonly lean: number; readonly turn: number }
   /** Starts a magazine change, a holstering or a draw; false when it cannot be done now (busy, no magazine left, nothing to draw). */
+  /** It takes the other hand too: a gun held alone cannot be done it. */
+  takesBothHands(action: SidearmAction): boolean
   act(action: SidearmAction, thrown?: Thrown, seconds?: number): boolean
   /** Where the last `place` put the model, in the shoulders' frames' space: the gun stands there (on the body), and both hands reach for its grips. */
   readonly placed: { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
@@ -1164,6 +1166,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       return actions?.trunk ?? STILL_TRUNK
     },
     whip,
+    takesBothHands: (action) => NEEDS_BOTH.has(action),
     act(action, thrown, seconds) {
       // one with a lever for it is lowered by the lever, not by the thumb and the trigger
       if (gone !== null) return false
