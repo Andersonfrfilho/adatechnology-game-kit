@@ -1697,7 +1697,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const me = avatar
     if (!active || !me || playerVitals.state.knockedOut) return false
     // nobody on the floor is swept: the key is the kick at who lies there
-    const down = asked === 'sweep' && lyingInReach()
+    const leg = pure.kickLegOf(lead ? 'lead' : 'rear', playerLead)
+    if (asked === 'sweep') kickMark = markNow()?.mark ?? null
+    const down = asked === 'sweep' && lyingInReach(leg)
     const kind = down ? 'front' : asked
     const playing = me.fight.state === 'strike' && me.fight.strike ? pure.kickOfClip(me.fight.strike) : null
     if (kind === 'front' && playing?.kind === 'front' && clock - lastKickKey < KICK_DOUBLE) {
@@ -1712,7 +1714,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       }
     }
     lastKickKey = kind === 'front' ? clock : -10
-    const leg = pure.kickLegOf(lead ? 'lead' : 'rear', playerLead)
     kickMark = markNow()?.mark ?? null
     // near a body on the floor the kick goes down at it: the stomp or the low kick, at the region under the aim
     const thrown = kind === 'sweep' ? null : groundKickOf(down, leg)
@@ -1841,8 +1842,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     options.slot.view?.moveBy?.(from.x - to.x, from.z - to.z)
     return Math.hypot(to.x - from.x, to.z - from.z) > back * ROOM_ENOUGH
   }
-  /** Whether the body the player's sweep would go at lies on the floor (or is on its way there). */
-  const lyingInReach = (): boolean => {
+  /**
+   * Whether the sweep's key is for a body on the floor (or on its way there): the one aimed at, whoever stands farther on (the sweep went for that one, through who lay between), else the one the sweep would go
+   * at. `leg`: the one that kicks.
+   */
+  const lyingInReach = (leg: 'L' | 'R'): boolean => {
+    if (kickMark?.direct && stompedOf(kickMark.body) && groundKickOf(true, leg)) return true
     const other = kickTargetFor(pure.kickClipId('sweep', pure.kickLegOf('rear', playerLead), playerLead))
     return other !== null && !isRising(other) && downedOf(other) !== null
   }
