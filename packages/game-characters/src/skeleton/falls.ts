@@ -17,7 +17,7 @@ import type { Skeleton } from './skeleton'
 /**
  * Falls and staggers (owner, 2026-12-19), one contract for every cause that takes a body off its feet: a sweep (`sweep`, made now), a shove (`shove`, made now: a weak one makes the body stumble, a strong one or a body with no base falls with the hands taking the fall), a
  * knockout (`knockout`: limp, nothing breaks the fall, made now) and a bump (`bump`: shoulder against shoulder walking or running, made now: a light one is a jolt of the trunk the body walks through, a harder one
- * the shove's stumble or fall, `bump.ts`). `fallOf` answers how a body goes down and gets up (the ground clips it
+ * the shove's stumble or fall, `bump.ts`) and a kick in the groin (`groin`: the pain folds the body and it goes down by stages, `groin-kick.ts`). `fallOf` answers how a body goes down and gets up (the ground clips it
  * plays, the rate of the way down, how long it lies); `staggerOf` answers the stumble a body recovers from (a small force, a lucky sweep). A cause not made yet answers null: the caller keeps the
  * body on its feet. Plain data and the body's own ground clips (`skeleton/ground`); no drawing.
  *
@@ -26,9 +26,9 @@ import type { Skeleton } from './skeleton'
  */
 
 /** What takes a body off its feet. */
-export type FallCause = 'sweep' | 'shove' | 'knockout' | 'bump'
+export type FallCause = 'sweep' | 'shove' | 'knockout' | 'bump' | 'groin'
 /** The causes `fallOf` and `staggerOf` make now (the others are the contract's, still to be made: they answer null). */
-export const FALL_CAUSES_MADE: readonly FallCause[] = ['sweep', 'knockout', 'shove', 'bump']
+export const FALL_CAUSES_MADE: readonly FallCause[] = ['sweep', 'knockout', 'shove', 'bump', 'groin']
 
 /**
  * A fall or a stagger asked for: the way the body is thrown (`direction`, x and z of the body's own frame: +x its left, +z its front; not normalised), the `cause`, and its `energy` (0 to 1: how
@@ -116,6 +116,19 @@ export const knockoutSideOf = (direction: readonly [number, number]): keyof type
 }
 
 /**
+ * A kick in the groin (owner, 2026-12-27): nobody throws the body, it folds and goes down by stages, so its pelvis is under the measured height only as the first knee nears the floor (chosen:
+ * the clip's own pace on an adult, 0.55 s).
+ */
+export const FALL_MEASURED_GROIN = { pelvisBelow: FALL_MEASURED.pelvisBelow, within: 0.55 } as const
+/** The ground clips of a man kicked in the groin, by the side he goes down on, and the slow rise from there (`ground/groin-fall.ts`). */
+export const GROIN_CLIPS = {
+  left: { down: 'groin_fall_left', up: 'groin_get_up_left' },
+  right: { down: 'groin_fall_right', up: 'groin_get_up_right' },
+} as const
+/** Seconds he lies curled up before he gets up (chosen: twice an ordinary fall's and more, short of a knockout's). */
+export const GROIN_LIE = 2.6
+
+/**
  * How a body goes down and gets up: the clip it falls with played at `rate` (its own time over the measured fall), the seconds it lies (`lie`), the clip it gets up with at its own pace, and the
  * request it answers.
  */
@@ -165,6 +178,7 @@ export const fallClipsOf = (request: Pick<FallRequest, 'cause' | 'direction'> & 
     const outcome = shoveOutcomeOf(request.energy ?? 1, request.direction, request.balance)
     return outcome.kind === 'fall' ? SHOVE_CLIPS[shoveClipKeyOf(outcome.side, outcome.hard)] : null
   }
+  if (request.cause === 'groin') return GROIN_CLIPS[request.direction[0] >= 0 ? 'left' : 'right']
   return request.cause === 'sweep' ? SWEEP_CLIPS[sweepSideOf(request.direction)] : null
 }
 
@@ -186,6 +200,7 @@ const firmFallClipIdsOf = (cause: FallCause, side?: ShoveSide): readonly string[
     const partial = side === undefined || side === 'forward' ? [PARTIAL_CLIPS.down, PARTIAL_CLIPS.up] : []
     return [...new Set([...keys.flatMap((key) => [SHOVE_CLIPS[key].down, SHOVE_CLIPS[key].up]), ...partial])]
   }
+  if (cause === 'groin') return Object.values(GROIN_CLIPS).flatMap((clips) => [clips.down, clips.up])
   // a sweep is always complete (`completeChanceOf`): on its back or a side, never on the hands and knees
   return cause === 'sweep' ? Object.values(SWEEP_CLIPS).flatMap((clips) => [clips.down, clips.up]) : []
 }
@@ -199,7 +214,7 @@ export const fallReady = (skeleton: Skeleton, cause: FallCause = 'sweep', side?:
 /** The style a cause falls in (`fall-motion.ts`): a bump that fells goes down as a shove does. */
 export const fallStyleOf = (cause: FallCause): FallStyle => (cause === 'bump' ? 'shove' : cause)
 /** The style of a fall clip by its id (the sweep's, a shove's, else a knockout's). */
-const styleOfClip = (clip: string): FallStyle => (clip.startsWith('sweep_') ? 'sweep' : clip.startsWith('shove_') ? 'shove' : 'knockout')
+const styleOfClip = (clip: string): FallStyle => (clip.startsWith('sweep_') ? 'sweep' : clip.startsWith('groin_') ? 'groin' : clip.startsWith('shove_') ? 'shove' : 'knockout')
 
 const RATES = new WeakMap<Skeleton, Map<string, number>>()
 /**
@@ -213,7 +228,7 @@ export const fallRateOf = (skeleton: Skeleton, clip: string = SWEEP_CLIPS.back.d
   let rate = rates.get(clip)
   if (rate === undefined) {
     const style = styleOfClip(clip)
-    const measured = style === 'sweep' ? FALL_MEASURED : style === 'shove' ? FALL_MEASURED_SHOVE : FALL_MEASURED_KNOCKOUT
+    const measured = style === 'sweep' ? FALL_MEASURED : style === 'shove' ? FALL_MEASURED_SHOVE : style === 'groin' ? FALL_MEASURED_GROIN : FALL_MEASURED_KNOCKOUT
     const animation = groundClipOf(skeleton, clip)
     const compiled = compileSequence(skeleton, animation)
     const posed = createPosedSkeleton(skeleton)
@@ -261,7 +276,7 @@ export const fallOf = (skeleton: Skeleton, request: FallRequest, seed = fallSeed
   const plan: FallPlan =
     outcome === 'partial' && completeChanceOf(request) < 1
       ? { down: PARTIAL_CLIPS.down, up: PARTIAL_CLIPS.up, rate: fallRateOf(skeleton, PARTIAL_CLIPS.down), lie: PARTIAL_LIE, request, partial: true }
-      : { down: clips.down, up: clips.up, rate: fallRateOf(skeleton, clips.down), lie: request.cause === 'knockout' ? KNOCKOUT_LIE : request.cause === 'shove' || request.cause === 'bump' ? SHOVE_LIE : FALL_LIE, request }
+      : { down: clips.down, up: clips.up, rate: fallRateOf(skeleton, clips.down), lie: request.cause === 'knockout' ? KNOCKOUT_LIE : request.cause === 'groin' ? GROIN_LIE : request.cause === 'shove' || request.cause === 'bump' ? SHOVE_LIE : FALL_LIE, request }
   if (!request.handedness || !(TIRED_RISE_BASES as readonly string[]).includes(plan.up)) return plan
   // the rise: firm, or on one leg with the strong side's leg ahead (`riseFormOf`)
   const rise = riseFormOf(request, skeleton.measures, seed)
