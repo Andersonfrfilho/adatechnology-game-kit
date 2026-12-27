@@ -1,4 +1,5 @@
 import type { AimBody, AimRegion } from './aim-region'
+import { createBodySkin } from './body-skin'
 import type { BodySkin } from './body-skin'
 import { EMPTY_HAND_ULNAR, steadyWrist } from './empty-hand'
 import { palmOfWrist } from './hand-grip'
@@ -67,8 +68,11 @@ export type PalmPush = {
 const SIDES = ['L', 'R'] as const
 /** The points of a hand the solve reads: the palm's skin, one behind it (the palm flat), one toward the fingers (the hand upright), and the ones only kept out of the other body (the last five, the hand's edges, its heel under the little finger and the end of its longest finger, by `press`). */
 const PER_HAND = 12
+const ELBOW = 5
 /** How far past its last joint a finger ends, of the bone before that one. */
 const TIP = 0.8
+/** The frame of who shoves, in itself. */
+const HERE: KickerFrame = { x: 0, y: 0, z: 0, yaw: 0 }
 /** From the palm to the point behind it, metres. */
 const BEHIND = 0.1
 /** The search for the skin ahead of a palm: from this far before the middle of the other body to this far past it, and how near counts as on it (metres). */
@@ -105,8 +109,12 @@ const PASSED = 0.25
 /** From how far over the skin the palms of `press` come down on it, and how much of the weight has the arms wholly laid on their way there. */
 const OVER = 0.22
 const LAID = 0.4
+/** From this much of the weight on they go to the skin as it is that frame. */
+const LANDS = 0.97
 /** What `press` leaves between the palm and the skin, and round the rest of the hand, metres: the flesh drawn is fuller than the skin the palms are laid on. */
 const FLESH = 0.012
+/** The same once they have landed: the body struck comes up under them as they leave it. */
+const LEAVING = 0.03
 const ROUND = 0.008
 /** A place of `press` in the body as it is this frame goes back out of it the way it came, in so many goes at most. */
 const BACK_OUT = 8
@@ -175,7 +183,13 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
   const distance = (x: number, y: number, z: number): number => volume!.distance(fx + x * c + z * s, fy + y, fz - x * s + z * c)
   /** `ROUND` while `press` solves. */
   let round = 0
-  const depthOf = (x: number, y: number, z: number, point: number): number => Math.max(0, radii[point % PER_HAND]! + round - distance(x, y, z))
+  /** The thighs and the shins of who shoves: gone down, its hands pass by its own knees. Kept out of while `press` solves. */
+  const legs = createBodySkin((region) => /^(thigh|shin)/.test(region))
+  const depthOf = (x: number, y: number, z: number, point: number): number => {
+    const keeps = radii[point % PER_HAND]! + round
+    const depth = Math.max(0, keeps - distance(x, y, z))
+    return round > 0 && point % PER_HAND !== ELBOW ? Math.max(depth, keeps - legs.distance(x, y, z, keeps)) : depth
+  }
   const middle = new Float64Array(9)
   /** The palms of `press`: the way each goes (the frame of who shoves), what the posture found adds to the pose, and the pair that met skin last. */
   const down = new Float64Array(3)
@@ -191,6 +205,8 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
   let frames = 0
   let pressing = false
   let reached = false
+  /** The frame of the contact itself is past. */
+  let landed = false
 
   /** The middle of the hips and of the shoulders of `other` in the frame of who shoves, and the way across its shoulders. */
   const readTrunk = (other: AimBody): void => {
@@ -374,13 +390,13 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
     }
   }
   /** The places in `raised` taken back up the way they came, and out along the skin's own way, until they are over the skin read now: the body is not where it will be by the contact, and moves on after it. */
-  const backOut = (): void => {
+  const backOut = (off: number): void => {
     for (let k = 0; k < 2; k++) {
       const o = k * PER_HAND * 3
       for (let turn = 0; turn < BACK_OUT; turn++) {
         const [x, y, z] = [raised[o]!, raised[o + 1]!, raised[o + 2]!]
         normalAt(x, y, z)
-        const inside = FLESH - distance(x, y, z)
+        const inside = off - distance(x, y, z)
         if (inside <= TOUCH) break
         const way = [0, 1, 2].map((n) => normal[n]! - down[n]!)
         const long = Math.hypot(...way) || 1
@@ -433,7 +449,7 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       left.fill(0)
       goal.set(contactPose)
       pair = frames = 0
-      pressing = reached = beside = edge = false
+      pressing = reached = landed = beside = edge = false
     },
     attempt(place, other, skin, frame) {
       stand(skin, frame)
@@ -467,7 +483,8 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       return shortOf(goal)
     },
     press(pose, point, then, now, frame, weight) {
-      stand(then, frame)
+      // (as they land, on the body as it is: what it does by the contact is not to the centimetre)
+      stand(weight < LANDS ? then : now, frame)
       // (with no skin there any more, the place they had)
       if (point) {
         readPressed(pose, point, weight < PAIRED && frames++ % LOOKED === 0)
@@ -483,7 +500,10 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       if (pressing) for (const slot of moved) trial[slot] = pose[slot]! + added[slot]!
       volume = now
       round = ROUND
-      backOut()
+      solver.pointsOf(pose, placed)
+      legs.read({ skeleton, posed: solver.posed, frame: HERE })
+      backOut(landed ? LEAVING : FLESH)
+      landed ||= !point
       solve(trial, raised, placing, pose, depthOf, pressing && weight < GONE_OVER ? 2 * config.frameSteps : config.planSteps)
       for (const slot of moved) left[slot] = left[slot]! * LEFT_EACH
       if (pressing && costOf(trial, raised) > ASTRAY) {
@@ -511,7 +531,7 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       let kept = moved.some((slot) => Math.abs(left[slot]!) > PASSES) ? 1 : 0
       for (;;) {
         for (const slot of moved) best[slot] = pose[slot]! + share * (added[slot]! + kept * lacking * left[slot]!)
-        if (kept <= 0 || share < 1 || inOf(best) <= most) break
+        if (kept <= 0 || inOf(best) <= most) break
         kept = Math.max(0, kept - PASSED)
       }
       for (const slot of moved) {
