@@ -36,6 +36,8 @@ export type GroundPunchLine = {
   readonly reach: number
   /** A kick: its look is brought down to the floor even with the trunk of the body raised (`isRaised`), what the foot gets to comes first. */
   readonly low?: boolean
+  /** The only regions asked about (every one when left out). */
+  readonly of?: readonly AimRegion[]
 }
 /** The bare regions of a body lying, the nearest to the aim first; `direct`: the aim is on the first one itself. */
 export type GroundPunchRegions = { readonly regions: readonly AimRegion[]; readonly direct: boolean }
@@ -93,7 +95,7 @@ export const createGroundPunchAim = (): ((body: AimBody, line: GroundPunchLine) 
   }
   return (body, line) => {
     only[0] = body
-    const left = GROUND_PUNCH_REGIONS.filter((region) => bare(body, region, line.from, line.reach))
+    const left = (line.of ?? GROUND_PUNCH_REGIONS).filter((region) => bare(body, region, line.from, line.reach))
     const look = isRaised(body) && !line.low ? line.look : lookOf(line)
     const regions: AimRegion[] = []
     let direct = false

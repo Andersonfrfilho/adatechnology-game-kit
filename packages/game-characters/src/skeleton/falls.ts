@@ -276,7 +276,8 @@ export const fallOf = (skeleton: Skeleton, request: FallRequest, seed = fallSeed
  * the one on the side the sweep comes from: `direction` x positive throws the body to its left, so its right leg was swept (it goes out to the left under it).
  */
 const SWEEP_STAGGER = {
-  hit: { 'hip.flexion': 30, 'hip.abduction': 12, 'knee.flexion': 10, 'ankle.dorsiflexion': -15 },
+  // across: inward, away from the leg that swept it
+  hit: { 'hip.flexion': 30, 'hip.abduction': -12, 'knee.flexion': 10, 'ankle.dorsiflexion': -15 },
   other: { 'knee.flexion': 20, 'ankle.dorsiflexion': 10 },
   trunk: { 'lumbar.flexion': -8, 'thoracic.flexion': -6 },
   seconds: 0.75,

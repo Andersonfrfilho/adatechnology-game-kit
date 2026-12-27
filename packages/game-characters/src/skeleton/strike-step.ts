@@ -34,6 +34,13 @@ export const strikeStepOf = (from: ArrayLike<number>, reach: number, target: Arr
   return Math.max(0, Math.hypot(target[0]! - from[0]!, target[2]! - from[2]!) - Math.sqrt(Math.max(0, reach * reach - up * up)))
 }
 
+/**
+ * How far a body goes for a blow of the whole body to have its room, metres along the way to who it is thrown at: `distance` is place to place, `least` what the blow needs for its trunk to stay out of the other's,
+ * `most` where it still lands from. Positive: a step in; negative: a step back; 0 between the two.
+ */
+export const strikeRoomStepOf = (distance: number, { least, most }: StrikeRoom): number => (distance > most ? distance - most : Math.min(0, distance - least))
+export type StrikeRoom = { readonly least: number; readonly most: number }
+
 export type StrikeStep = {
   /** A blow begins: it may step up to `max` metres. */
   begin(max?: number): void
@@ -117,9 +124,10 @@ const DROP_SPEED = 1
 export type StepFeet = {
   /**
    * The body starts to move from `frame`, its feet where `posed` drew them last; `toward` is the way it goes over the floor (world): the foot in front along it steps first, or the one asked for
-   * (`foot`: the standing foot of a kick; null: none before the contact, both stay where they are). While the feet are still at work from the last blow they go on from where they are.
+   * (`foot`: the standing foot of a kick; null: none before the contact, both stay where they are). While the feet are still at work from the last blow they go on from where they are. `within`: the first foot is down after this
+   * many seconds at the most, for a kick whose other leg leaves the floor at once. `lift`: how high the feet go, metres (over somebody lying in the way), both of them in their places by the contact: the body goes all the way down between them.
    */
-  begin(posed: { readonly position: Float64Array }, frame: StepFrame, toward: readonly [number, number], foot?: Side | null): void
+  begin(posed: { readonly position: Float64Array }, frame: StepFrame, toward: readonly [number, number], foot?: Side | null, within?: number, hop?: boolean, lift?: number): void
   /**
    * Lays the feet and the pelvis on `pose` (the body stood by `stand` at `frame`): `ahead` is where the body will be when the blow lands (where the feet step to), `contactIn` the seconds to that,
    * negative after it.
@@ -152,8 +160,15 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
   let first = -1
   /** The foot that follows the first before the contact, on a long way; -1: none. */
   let second = -1
+  let stepLift = STEP_LIFT
+  /** The second foot goes along before the contact when it is this far behind its place, metres. */
+  let bothFrom = 0
   /** The foot a kick stands on, from its step to the contact: what its clip lifts of it (a heel, a toe) is no kick; -1: none. */
   let standing = -1
+  /** The foot a kick stands on may step with the other one in the air. */
+  let hops = false
+  /** The seconds the first foot has for its step, when it has less than the contact gives it. */
+  let quick = Infinity
   /** How much of the layer shows, and how fast it goes (a second; 0: it stays). */
   let weight = 1
   let leaving = 0
@@ -172,7 +187,10 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
     return plantLegs(pose, base, now, flat, flat)
   }
   return {
-    begin(posed, frame, toward, asked) {
+    begin(posed, frame, toward, asked, within = Infinity, hop = false, lift) {
+      hops = hop
+      stepLift = lift ?? STEP_LIFT
+      bothFrom = lift === undefined ? BOTH_FROM * skeleton.measures.hipHeight : STEP_FROM
       const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw)
       const ahead = [0, 0]
       feet.forEach((foot, k) => {
@@ -185,6 +203,7 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
         }
         ahead[k] = foot.x * toward[0] + foot.z * toward[1]
       })
+      quick = within
       first = asked === null ? -1 : asked ? (asked === 'L' ? 0 : 1) : ahead[0]! >= ahead[1]! ? 0 : 1
       second = -1
       standing = asked ? first : -1
@@ -231,20 +250,20 @@ export const createStepFeet = (skeleton: Skeleton): StepFeet => {
         const share = smooth((u - STEP_HELD) / (1 - 2 * STEP_HELD))
         foot.x = foot.fromX + (goal[k * 2]! - foot.fromX) * share
         foot.z = foot.fromZ + (goal[k * 2 + 1]! - foot.fromZ) * share
-        lifts[k] = STEP_LIFT * Math.sin(Math.PI * u)
+        lifts[k] = stepLift * Math.sin(Math.PI * u)
         if (u >= 1) foot.t = -1
       })
-      // one foot at a time, never while the clip has the other in the air
+      // one foot at a time, never while the clip has the other in the air, but the one a kick stands on: turned into another kick on its way up, the body hops on it
       const stands = (k: number): boolean => feet[k]!.t < 0 && !feet[k]!.lifted
-      if (stands(0) && stands(1)) {
+      if ((stands(0) && stands(1)) || (hops && first >= 0 && first === standing && stands(first) && contactIn > 0)) {
         // until the contact only the foot asked for first steps, the blow leaving from the other one, which follows on a long way
-        const next = contactIn > 0 ? (first >= 0 ? first : second >= 0 && off(second) > BOTH_FROM * skeleton.measures.hipHeight ? second : -1) : off(0) >= off(1) ? 0 : 1
+        const next = contactIn > 0 ? (first >= 0 ? first : second >= 0 && off(second) > bothFrom ? second : -1) : off(0) >= off(1) ? 0 : 1
         if (next >= 0 && off(next) > STEP_FROM) {
           const foot = feet[next]!
           foot.fromX = foot.x
           foot.fromZ = foot.z
           foot.t = 0
-          foot.seconds = contactIn > 0 ? Math.max(STEP_LEAST, contactIn * STRIKE_STEP.landed * (next === first ? 0.5 : 1)) : STEP_SECONDS
+          foot.seconds = contactIn > 0 ? Math.min(next === first ? quick : Infinity, Math.max(STEP_LEAST, contactIn * STRIKE_STEP.landed * (next === first ? 0.5 : 1))) : STEP_SECONDS
         } else if (contactIn <= 0 && leaving === 0) leaving = 1 / FADE
         if (first >= 0) second = 1 - first
         else if (next === second) second = -1

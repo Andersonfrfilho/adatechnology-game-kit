@@ -75,6 +75,7 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `skeleton.bodyComboOf(strike)` (the body blow, then the other hand to the face); `skeleton.bodyBlowPointOf` (the stomach or the ribs on the trunk's front), `skeleton.lowGuardPoseOf`
   (elbows on the flanks, forearms over the stomach, solved by reach) and `skeleton.lowBlockPointOf` (where a body blow stops on the forearm); `skeleton.createBodyBlowLayer(skeleton)`
   lays the reaction (`BODY_BLOW_REACTION`, degrees: to the stomach the trunk folds and the hips go back over still feet, to the ribs it bends over the side hit).
+- The legs of a body that goes down over another one lying at its feet (`skeleton/legs-clear.ts`): `createLegsClear(skeleton, config?)` moves the feet over the floor, turns them on the ball, lifts them and shifts the body until the legs are out of a `BodySkin`. `solve(pose, stand, other, frame, stance, passes, ...)` goes on from the stance of the frame before (about 0.9 ms with 4 passes) and answers how deep the legs are left; `lay(pose, stand, stance)` draws it; `depth(...)` only measures.
 - A hit on a shoulder or an arm (`skeleton/arm-hit.ts`): `skeleton.createArmHitLayer(skeleton)` throws that shoulder back and down with the trunk turning to its side (at its most 83 ms after
   the hit) and hangs the hurt arm; `skeleton.armHurtPlaceOf(skeleton, side)` is where the other hand holds it. The avatar takes it as the places `armL` and `armR` of `hitBy`; the numbers are `ARM_HIT`.
 - An about-face with a weapon at the aim (`skeleton/about-face.ts`), of any weapon: `createAboutFace(rules?)` is the rule (`press(now, allowed, side)` twice within `doubleTap` starts it, `step(dt)` answers how
@@ -126,7 +127,9 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   the leg cannot do), `kickTargetOf(kind, low)` with `kickLooksLow(eye, pitch, distance, hip)` picks the trunk, the ribs (the roundhouse), the thigh (the look meets the opponent under its
   hips) or the loaded foot (the sweep, `sweptFootOf`), and `kickTargetPointOf` puts it on the opponent's body; `kickDefencesOf`/`kickDefenceOf(kind, target, roll)` meet it on the forearm,
   the raised shin (`kickCheckPoseOf`), a step back or aside (`stepAsideOf`), the lifted foot, or take it (`KICK_TAKEN`); `createKickReactionLayer` lays a kick taken (folded over the trunk,
-  bent over the ribs, the leg giving, the swept leg carried out: `KICK_LEG_REACTION`, `KICK_PUSH`); `sweepOutcomeOf(weightOnFoot, luck)` trips a body or takes it down, and
+  bent over the ribs, the leg giving, the swept leg carried out: `KICK_LEG_REACTION`, `KICK_PUSH`); a body that stays on its feet has two of its own: `createLegBlowLayer`
+  (`LEG_BLOW`, `legBlowShareOf`: the thigh gives with both feet down and limps, the shin is swept back; a fist less than a foot, a fighter less than who never fought) and
+  `createTrunkKickLayer` (`trunkKickOf`: the chest, the ribs and a roundhouse throw the shoulders the way of the blow, the belly folds with the hands on it; `trunkKickStepOf`: the step it takes); `sweepOutcomeOf(weightOnFoot, luck)` trips a body or takes it down, and
   the generic fall takes it down. Tests: `tests/kicks.test.ts`.
 - Kicks at a body on the floor (`skeleton/ground-kick.ts`, owner 2026-12-21: "chutar quem está no chão"): two more kick clips made the same way, `kick_stomp_*` (the knee raised over the
   body, the heel driven down) and `kick_low_*` (the leg swung from behind, the instep at about 0.25 m; `GROUND_KICK_KINDS`, numbers CHOSEN inside the kicks' measured timing);
@@ -157,6 +160,24 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   feet.lay(pose, true, frame, frameAhead(left), contactIn, dt)              // before the arm's own aiming
   ```
 
+  A blow of the whole body has a nearest distance too: `strikeRoomStepOf(distance, { least, most })` is positive for a step in, negative for a step back. For a kick, `least` is `kickRoomOf(skeleton, kind,
+  contactPose)` plus how far the other chest is in front of its place. `createPlantedKick(...).keepTrunkOut(pose, stand, skin, frame, x, z, landed?)` is for when there is no room to step back to, and for the body
+  that falls by the leg going back.
+- Two fighters right against each other (`skeleton/close-quarters.ts` decides, `skeleton/back-hop.ts` hops; owner, 2026-12-23: a body too near grabs or hops back and goes on). `closeActionOf` answers `hop` (and
+  how far), `grab` or `none` from the distance, how long they have been close (`closeStateAfter`, close from `near` and until `clear`), the floor free behind, the tiredness, the temperament and the caller's
+  seeded `roll`; numbers in `CLOSE_QUARTERS`. `createBackHop` is a hop back on both feet, from the guard to the guard, for a body of any height and age: its centre of mass falls with gravity in the air, the
+  feet stay on the floor before and after. `BACK_HOP` holds its numbers (chosen, not measured); `backHopLongestOf` is the longest a body makes. It draws no grab, and the arms stay as the guard has them.
+
+  ```ts
+  state = skeleton.closeStateAfter({ state, distance, dt })
+  const action = skeleton.closeActionOf({ state, distance, room, tiredness, temperament, busy, roll, longest: skeleton.backHopLongestOf(body.measures) })
+  if (action.kind !== 'none') state = skeleton.closeStateActed(state)
+  if (action.kind === 'hop') hop = skeleton.createBackHop({ skeleton: body, guard: pose, distance: action.distance, most: room })
+  // every frame until `hop.plan.times.end`; it may strike from `times.ready`
+  place = behind(start, hop.placeAt(t))                                     // metres back along the body's own facing
+  hop.poseAt(t, pose)                                                       // drawn as it is: poseSkeleton(body, pose, posed, false)
+  ```
+
 - The region under the aim (`skeleton/aim-region.ts`, owner 2026-12-22: the blows go where the aim points, "por região", and always land with somebody in reach). `createRegionAim()` keeps
   the body and the region picked (one per who strikes; `reset()` forgets them); `pick(bodies, line)` gives the body, the region, its `SegmentId`, whether the line itself meets the body on a region taken
   and in reach (`direct`: a fist acts either way, a weapon may choose to miss), the contact on the skin (the middle of the region on the side facing the blow, not the spot under the aim) and its normal, world; null only
@@ -176,6 +197,23 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   if (knife?.direct) cut(knife.body, knife.segment, knife.point, knife.normal)
   // the blow under way: the same body and region wherever they go, until the caller lets go (`body` and `region` kept from the pick it started at)
   const now = follow.pick([body], { eye, look, origin: shoulder, yaw, opening: 180, max: Infinity, regions: [region] }) // follow: a second createRegionAim()
+  ```
+- Kicks and the shove at a region (`skeleton/planted-kick.ts`, `kick-regions.ts`, `palm-push.ts`, `body-skin.ts`, owner 2026-12-22: "socos por região, chutes e todos golpes manuais").
+  `KICK_REGIONS[kind]` is what each kick takes (the front, side and round kicks the trunk and the legs, the sweep the shins; the table and what an aim elsewhere becomes are in the file);
+  `createPlantedKick(skeleton, leg, kind, config?)` takes the whole body of a kick to a point with the standing foot where it is: `begin(contactPose)` at its start, `attempt(way, point, normal,
+  skin, frame)` looks for the posture of the contact (some milliseconds: one a frame, `attempts` ways to try) and says how far the foot stops, how deep the leg is in the other body, how far
+  the weight is off the standing foot and how bent the knee is, `keep()` takes that posture, and `lay(pose, stand, point, normal, skin, frame, weight, follow?)` goes to it by `weight`, the leg
+  kept out of the other body on its way. The striking part is one of `KICK_SURFACES[kind]` (`kickBallOf`); a region out of reach is the caller's to change for the next one.
+  `createPalmPush(skeleton, config?)` does the same with both palms on `PushPlace`: `shoulders`, `chest` or `belly` (`pushPlaceOf(region)`, `PUSH_REGIONS`; the side of the body that
+  faces the shove, so the back too). `createBodySkin()` is the distance to a posed body's skin both read (`read(body)`, `distance(x, y, z)`), and `sweptPointOf` the point of the shin a sweep
+  meets. The numbers are `PLANTED_KICK_DEFAULTS` and `PALM_PUSH_DEFAULTS`. Tests: `tests/kick-regions.test.ts`.
+
+  ```ts
+  const kick = skeleton.createPlantedKick(body, 'R', 'front')
+  kick.begin(contactPose)
+  skin.read({ skeleton: other, posed, frame: otherFrame })
+  for (let way = 0; way < kick.attempts; way++) if (kick.attempt(way, point, normal, skin, me).shortBy < 0.02) { kick.keep(); break }
+  const short = kick.lay(pose, true, point, normal, skin, me, weight) // every frame, weight 1 at the contact
   ```
 - Falls and staggers (`skeleton/falls.ts`), one contract for every cause that takes a body off its feet: `fallOf(skeleton, { direction, cause, energy })` answers a `FallPlan` (the ground clips
   of the cause and the way it throws the body, `fallClipsOf(request)`; every one a cause may play, `fallClipIdsOf(cause)`; a sweep's are `SWEEP_CLIPS` by `sweepSideOf(direction)`: off the

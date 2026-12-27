@@ -80,13 +80,13 @@ const open = () => {
     })
   }
   /** The player's joints as drawn (world). */
-  const playerPoints = (joints: readonly string[]): Vec[] => {
+  const playerPoints = (joints: readonly string[], posed?: { readonly position: ArrayLike<number> }): Vec[] => {
     const me = avatar()
     const c = Math.cos(me.root.rotation.y)
     const s = Math.sin(me.root.rotation.y)
     return joints.map((joint) => {
       const j = me.skeleton.index.get(joint)! * 3
-      const p = me.drawn.position
+      const p = (posed ?? me.drawn).position
       return [me.root.position.x + p[j]! * c + p[j + 2]! * s, me.root.position.y + p[j + 1]!, me.root.position.z - p[j]! * s + p[j + 2]! * c]
     })
   }
@@ -225,8 +225,9 @@ describe('the real guard', () => {
     expect(play.npcOf(id)!.armed).toBeGreaterThan(0.85)
     const me = playerPoints(['eyeL'])[0]!
     const her = bodyOf(id)
+    // the player's as the blows read it: from its own eyes the arms are drawn aside of the view (`mannequin-view-guard`)
     for (const [who, shape] of [
-      ['player', guardShape(playerPoints(GUARD_JOINTS), [her.x, me[1], her.z])],
+      ['player', guardShape(playerPoints(GUARD_JOINTS, avatar().guardDrawn), [her.x, me[1], her.z])],
       [id, guardShape(npcPoints(id, GUARD_JOINTS), me)],
     ] as const) {
       console.log(

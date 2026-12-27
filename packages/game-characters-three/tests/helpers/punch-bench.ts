@@ -14,8 +14,8 @@ import { roomPhysics, suiteRoomPhysics } from '../support/room-physics'
 
 export type Vec = readonly [number, number, number]
 
-/** `perTest`: a bench opened inside a test, whose physics world is freed when that test ends (a file that opens one a case runs the engine out of memory else); left out, it lasts to the end of the file. */
-export const openPunchBench = async ({ perTest = false }: { readonly perTest?: boolean } = {}) => {
+/** `perTest`: a bench opened inside a test, whose physics world is freed when that test ends (a file that opens one a case runs the engine out of memory else); left out, it lasts to the end of the file. `falls`: the room is told of the player's falls and shoves, as by the page. */
+export const openPunchBench = async ({ perTest = false, falls = false }: { readonly perTest?: boolean; readonly falls?: boolean } = {}) => {
   const dom = document.createElement('canvas')
   const renderer = { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
   const room = createTestRoom({ physics: perTest ? roomPhysics() : suiteRoomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer, ui: false })
@@ -30,6 +30,7 @@ export const openPunchBench = async ({ perTest = false }: { readonly perTest?: b
       },
       clear: () => room.setAvatar(before),
       struck: (hit) => room.strikePlayer(hit),
+      ...(falls ? { knocked: (knock) => room.knockOutPlayer(knock), stood: () => room.standPlayer(), shoved: (shove) => room.shovePlayer(shove) } : {}),
       // the room's own walk, as the page gives it: the step of a blow (`strideStrikes`) moves the player by it
       view: room.viewControl,
     },

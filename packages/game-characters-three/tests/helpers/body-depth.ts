@@ -1,0 +1,57 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+import * as THREE from 'three'
+
+import type { openPunchBench } from './punch-bench'
+
+/** How deep the player's body as drawn is in another body, part by part: the points of the skin of its meshes (legs, feet and trunk too) against the skin of the other one. */
+
+type Bench = Awaited<ReturnType<typeof openPunchBench>>
+/** The deepest point of each part of the player that is in the body, metres; `depth` the deepest of all. */
+export type Depth = { readonly depth: number; readonly parts: Readonly<Record<string, number>> }
+
+/** About as many points of each mesh are read. */
+const POINTS = 60
+
+export const createBodyDepth = ({ play, avatar, room }: Bench) => {
+  const skin = pure.createBodySkin()
+  const at = new THREE.Vector3()
+  const turned = new THREE.Quaternion()
+  /** Body `id` as its joints are drawn, in the world: on the floor too, where the pose alone does not say how it lies. */
+  const drawnOf = (id: string): pure.PosedSkeleton => {
+    const { skeleton } = play.npcOf(id)!
+    const posed = pure.createPosedSkeleton(skeleton)
+    const root = room.scene.getObjectByName(`play-${id}`)!
+    root.updateMatrixWorld(true)
+    skeleton.defs.forEach(({ id: joint }, j) => {
+      const node = root.getObjectByName(joint)!
+      node.getWorldPosition(at).toArray(posed.position, j * 3)
+      node.getWorldQuaternion(turned).toArray(posed.orientation, j * 4)
+    })
+    return posed
+  }
+  const partOf = (mesh: THREE.Object3D): string => {
+    const { index } = avatar().skeleton
+    for (let node: THREE.Object3D | null = mesh; node; node = node.parent) if (index.has(node.name)) return node.name
+    return mesh.name
+  }
+  /** The deepest point of the player in body `id` now, metres (0 outside it), and of each part by its joint. */
+  return (id: string): Depth => {
+    skin.read({ skeleton: play.npcOf(id)!.skeleton, posed: drawnOf(id), frame: { x: 0, y: 0, z: 0, yaw: 0 } })
+    const { root } = avatar()
+    root.updateMatrixWorld(true)
+    const parts: Record<string, number> = {}
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      const part = partOf(mesh)
+      const position = mesh.geometry.getAttribute('position')
+      const every = Math.max(1, Math.floor(position.count / POINTS))
+      for (let k = 0; k < position.count; k += every) {
+        at.fromBufferAttribute(position, k).applyMatrix4(mesh.matrixWorld)
+        const depth = -skin.distance(at.x, at.y, at.z, 0.05)
+        if (depth > (parts[part] ?? 0)) parts[part] = depth
+      }
+    })
+    return { parts, depth: Math.max(0, ...Object.values(parts)) }
+  }
+}
