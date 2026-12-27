@@ -327,9 +327,9 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   const readShift = (): void => {
     for (let c = 0; c < 3; c++) shift[c] = stood[3 + c]! - posed.position[sToes * 3 + c]!
   }
-  const distanceTo = (x: number, y: number, z: number): number => {
+  const distanceTo = (x: number, y: number, z: number, within = AVOID_WITHIN): number => {
     const c = Math.cos(kicker.yaw), s = Math.sin(kicker.yaw)
-    return volume!.distance(kicker.x + x * c + z * s, kicker.y + y, kicker.z - x * s + z * c, AVOID_WITHIN)
+    return volume!.distance(kicker.x + x * c + z * s, kicker.y + y, kicker.z - x * s + z * c, within)
   }
   const ballAt = new Float64Array(3)
   /** The middle of guarded point `k` into `ballAt`; its radius. */
@@ -345,9 +345,11 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     for (let c = 0; c < 3; c++) ballAt[c] = p[a * 3 + c]! + (p[b * 3 + c]! - p[a * 3 + c]!) * u + shift[c]!
     return radius
   }
+  /** How far to look round a point that asks for `room` metres: a woman's hips with room to spare ask for more than `AVOID_WITHIN`, and looked for only that far they were in a body metres away. */
+  const withinOf = (room: number): number => Math.max(AVOID_WITHIN, room)
   const depthOf = (k: number): number => {
     const radius = readBall(k)
-    return Math.max(0, radius + gap - distanceTo(ballAt[0]!, ballAt[1]!, ballAt[2]!))
+    return Math.max(0, radius + gap - distanceTo(ballAt[0]!, ballAt[1]!, ballAt[2]!, withinOf(radius + gap)))
   }
   const outAt = new Float64Array(pointsArms * 4)
   const seenNow = new Float64Array(4 + pointsArms * 5)
@@ -368,7 +370,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     }
     const depthFrom = (x: number, z: number): number => {
       let deep = 0
-      for (let k = 0; k < count; k++) deep = Math.max(deep, outAt[k * 4 + 3]! - distanceTo(outAt[k * 4]! + x, outAt[k * 4 + 1]!, outAt[k * 4 + 2]! + z))
+      for (let k = 0; k < count; k++) deep = Math.max(deep, outAt[k * 4 + 3]! - distanceTo(outAt[k * 4]! + x, outAt[k * 4 + 1]!, outAt[k * 4 + 2]! + z, withinOf(outAt[k * 4 + 3]!)))
       return deep
     }
     // what it was looked for with: where the kicker and its points are, and how far the other body is from each

@@ -82,15 +82,26 @@ describe('the kick to the groin on the room\'s bodies', () => {
         expect(shot).toMatchObject({ groins: 1, falls: 1 })
         const phases: string[] = []
         let seconds = 0
+        // he goes down where he stands: nothing carries him off over the floor (her hips, looked round too near, pushed him 8.5 m away)
+        const [sx, sz] = bench.pelvisDrawn(id)
+        let last = [sx, sz] as readonly [number, number]
+        let far = 0, step = 0
         frames(2400, () => {
           const { down } = play.npcOf(id)!.kick
           if (down && phases.at(-1) !== down) phases.push(down)
           if (down) seconds += 1 / 60
+          const [x, z] = bench.pelvisDrawn(id)
+          far = Math.max(far, Math.hypot(x - sx, z - sz))
+          step = Math.max(step, Math.hypot(x - last[0], z - last[1]))
+          last = [x, z]
           return down === null
         })
         expect(phases.at(-1)).toBe('rise')
         expect(play.npcOf(id)!.kick.down).toBeNull()
         expect(seconds).toBeGreaterThan(6)
+        console.log(`${id} ${view}: his pelvis ${(far * 100).toFixed(0)} cm from where it was at most, ${(step * 100).toFixed(1)} cm in a frame`)
+        expect(far).toBeLessThan(1)
+        expect(step).toBeLessThan(0.065)
       }, 600000)
 
   it('a woman and a child take the ordinary kick', async () => {
