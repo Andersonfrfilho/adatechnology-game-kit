@@ -782,7 +782,7 @@ type Npc = {
   catching: boolean
   back: Run | null
   /** The blow taken: seconds since it, the place the hand goes to, the steps back, and the place on the body (a blow to the stomach or the ribs folds it: `createBodyBlowLayer`) or null. */
-  hurt: { t: number; readonly place: HurtPlace; readonly count: number; backed: boolean; readonly body: pure.BodyBlowPlace | null; /** It has a reaction of its own (`Npc.kicked`), not the flinch. */ readonly own?: boolean } | null
+  hurt: { t: number; readonly place: HurtPlace; readonly count: number; backed: boolean; readonly body: pure.BodyBlowPlace | null; /** It has a reaction of its own (`Npc.kicked`), not the flinch. */ readonly own?: boolean; /** Hit from behind: no hand goes to the place. */ readonly behind?: boolean } | null
   readonly bodyBlow: pure.BodyBlowLayer
   /** Its own blows to the face the player's guard stopped in a row (`GuardRead.faceBlocked`), and the face blow it follows a body blow with: after the contact of `after` (`started`), until `until`. */
   faceBlocked: number
@@ -1330,7 +1330,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (npc.attack) aimOwn(other, npc, npc.attack, dt)
     else if (npc.fight) npc.arms.settle(shown, npc.fight.weight, dt)
     if (npc.kick) aimOwnKick(other, npc, npc.kick)
-    if (npc.hurt && hurtWeight > 0.001) npc.handError = npc.hand.reach(shown, other.posed, other.rest, npc.hurt.place, hurtWeight, guardPoseOf(other, npc))
+    if (npc.hurt && !npc.hurt.behind && hurtWeight > 0.001) npc.handError = npc.hand.reach(shown, other.posed, other.rest, npc.hurt.place, hurtWeight, guardPoseOf(other, npc))
     else npc.handError = null
     // the pose it had as a blow came goes into this one before the arms are held out of the player: the clearance keeps its own memory and ceiling of speed, and an arm it lets go in part
     // on the frame of the contact, measured by the carry, jumped the rest of the way on the next one
@@ -1821,7 +1821,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const roomBehind = (id: string, other: Other): boolean => {
     const room = kickRoomAt(id, other)
     const back = room ? -pure.strikeRoomStepOf(distanceOf(other), room) : 0
-    if (back <= 0) return true
+    // (a step this short is not taken: somebody right behind the player does not change the leg)
+    if (back < KICK_STEP_FROM) return true
     const from = playerPlace()
     const away = distanceOf(other) || 1
     options.slot.view?.moveBy?.(((from.x - other.place.x) / away) * back, ((from.z - other.place.z) / away) * back)
@@ -2290,6 +2291,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       kickCount.trips++
     }
     const temperament = npc.casting.temperament
+    // something played already: the pose it left goes into the reaction (from a still rest the recoil shows on the frame of the contact)
+    const moved = npc.kicked !== null || npc.hurt !== null || npc.attack !== null || npc.turn !== null || npc.back !== null || npc.advance !== null || npc.stanceWeight > 0.001
     npc.kicked = { place, t: thrown.target === 'trunk' || thrown.target === 'ribs' ? RECOIL_SHOWN : 0, way: [dx / length, dz / length], push: pure.KICK_PUSH[thrown.target], done: 0, fresh: true }
     if (thrown.target === 'trunk' || thrown.target === 'ribs') {
       const hand: pure.BodyBlowPlace = thrown.target === 'trunk' ? 'stomach' : place === 'ribsL' ? 'ribsL' : 'ribsR'
@@ -2298,16 +2301,17 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     if (thrown.target === 'thigh') legHurt(other, npc, place, kicked.lock?.region.startsWith('shin') ? 'shin' : 'thigh', false)
     const region = kicked.lock?.region ?? (thrown.target === 'trunk' ? 'stomach' : place === 'ribsL' ? 'ribsL' : 'ribsR')
-    const trunk = pure.trunkKickOf({ kind: thrown.kind, leg: thrown.leg, region, away: wayInFrame([dx / length, dz / length], other.place.yaw), trained: temperament === 'fighter' })
+    const away = wayInFrame([dx / length, dz / length], other.place.yaw)
+    const trunk = pure.trunkKickOf({ kind: thrown.kind, leg: thrown.leg, region, away, trained: temperament === 'fighter' })
     if (trunk && npc.hurt) {
       // caught in a turn or in a fighter's stance, it steps from where its feet are (from the rest's, a foot jumped 35 cm in a frame)
-      const moved = npc.turn || npc.back || npc.advance || npc.stanceWeight > 0.001
-      const step = kickStepOf(trunk, moved ? pure.standingFeetOf(other.skeleton, other.shown) : null)
+      const stepping = npc.turn || npc.back || npc.advance || npc.stanceWeight > 0.001
+      const step = kickStepOf(trunk, stepping ? pure.standingFeetOf(other.skeleton, other.shown) : null)
       if (step.found) npc.clips.forget(step.id)
       npc.clips.want(step.id, step.plan, true)
-      other.carry.begin()
+      if (moved) other.carry.begin()
       npc.kicked = { ...npc.kicked, trunk, step }
-      npc.hurt = { ...npc.hurt, own: true, ...(region === 'chest' ? { place: hurtPlaceOf(other.skeleton, 'chest') } : {}) }
+      npc.hurt = { ...npc.hurt, own: true, behind: away[1] > 0, ...(region === 'chest' ? { place: hurtPlaceOf(other.skeleton, 'chest') } : {}) }
     }
     if (temperament === 'fighter') npc.armedUntil = clock + 3
   }
