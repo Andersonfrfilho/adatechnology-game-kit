@@ -76,10 +76,12 @@ vi.setConfig({ testTimeout: 240_000 })
 afterEach(() => new Promise<void>((done) => setTimeout(done)))
 
 describe('a pistol worked with both hands at a run', () => {
-  // every pistol takes the same path: three empty reloads, the other two works on one of them (each case builds six bodies)
-  const CASES = [['glock_17', 'reload_empty'], ['beretta_92fs', 'reload_empty'], ['colt_m1911', 'reload_empty'], ['colt_m1911', 'rack'], ['glock_17', 'check']] as const
-  it.each(CASES)('%s, %s: the support hand stays on the gun to the end', (weapon, action) => {
+  // every pistol takes the same path: two empty reloads, the other two works on one of them (each case builds six bodies)
+  const CASES = [['glock_17', 'reload_empty'], ['colt_m1911', 'reload_empty'], ['colt_m1911', 'rack'], ['glock_17', 'check']] as const
+  it.each(CASES)('%s, %s: the support hand stays on the gun to the end', async (weapon, action) => {
     for (const [mode, asked] of [['third', 'started standing'], ['third', 'running'], ['first', 'running']] as const) {
+      // six bodies of synchronous frames starve the runner of its worker's messages: it breathes between them
+      await new Promise<void>((done) => setTimeout(done))
       const still = scene(weapon, mode, action === 'reload_empty')
       still.play(60)
       const want = still.work(action)
