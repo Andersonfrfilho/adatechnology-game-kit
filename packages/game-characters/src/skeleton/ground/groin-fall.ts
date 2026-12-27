@@ -23,10 +23,10 @@ const HANDS_CURLED = {
 const ARM_UNDER = { 'shoulderL.flexion': -10, 'shoulderL.abduction': -6, 'shoulderL.internalRotation': 35, 'elbowL.flexion': 110, 'forearmL.pronation': 63, 'wristL.flexion': 33 } as const
 const CURLED = { 'lumbar.flexion': 35, 'thoracic.flexion': 24, 'neck.flexion': 22, 'head.flexion': 8, ...HANDS_CURLED } as const
 
-/** Bent over the blow, both feet flat where they were, the knees in against each other. */
+/** Bent over the blow, both feet flat where they were, the knees in against each other: the hips back, so the head comes down short of whoever kicked him (at 0.7 m it went into her guard). */
 export const GROIN_FOLD_SPEC: readonly GroundKeySpec[] = [
   {
-    angles: { 'pelvis.flexion': 18, 'hip.flexion': 48, 'hip.internalRotation': 16, 'hip.abduction': -4, 'knee.flexion': 45, 'lumbar.flexion': 26, 'thoracic.flexion': 20, 'neck.flexion': 20, 'head.flexion': 6, ...HANDS_FOLDED },
+    angles: { 'pelvis.flexion': 12, 'hip.flexion': 36, 'hip.internalRotation': 8, 'hip.abduction': -2, 'knee.flexion': 30, 'lumbar.flexion': 26, 'thoracic.flexion': 20, 'neck.flexion': 32, 'head.flexion': 6, ...HANDS_FOLDED },
     free: ['ankle.dorsiflexion', 'ankle.inversion', 'root.x', 'root.z'],
     touch: ['heelL', 'heelR', 'ballL', 'ballR'],
   },
@@ -96,7 +96,9 @@ export const groinClips = (side: 'l' | 'r', rise: () => readonly GroundClipKey[]
       loop: false,
       keys: () => [
         key('stand', 0, 'stand'),
-        key('groin_fold', 0.36, 'fold', { anchor: FEET, dynamic: true, hold: 0.08 }),
+        key('groin_fold', 0.36, 'fold', { anchor: FEET, dynamic: true }),
+        // bent there a moment, the weight going over to the foot that stays
+        key('groin_fold', 0.12, 'fold', { anchor: ['heelL', 'ballL'], dynamic: true }),
         // one knee, then the other: straight down on both with the feet in place the body went half a metre forward, over whoever kicked it
         key('groin_step', 0.2, 'knees', { anchor: ['heelL', 'ballL'], dynamic: true }),
         key('groin_knee', 0.24, 'knees', { anchor: ['heelL', 'ballL'], dynamic: true }),
