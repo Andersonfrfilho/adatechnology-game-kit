@@ -123,21 +123,27 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
       const stoodBy: Frame = { x: 0, y: 0, z: 0, yaw: 0 }
       let gap = Infinity
       let measured = true
+      /** The gap in the frame before the contact's, once that one is over. */
+      let arrived = Infinity
+      const gapNow = (): number => {
+        if (measured) return gap
+        gap = Infinity
+        for (const side of SIDES) gap = Math.min(gap, palmOffOf({ palms, posed, side, at: stoodBy, skin }))
+        measured = true
+        return gap
+      }
       return {
         body,
         onSkin: true,
         place,
         get gap() {
-          if (!measured) {
-            gap = Infinity
-            for (const side of SIDES) gap = Math.min(gap, palmOffOf({ palms, posed, side, at: stoodBy, skin }))
-            measured = true
-          }
-          return gap
+          return Math.min(arrived, gapNow())
         },
         lay(pose, stand, stands, weight, toContact, dt) {
           if (!begun) palms.begin(contactPose)
           begun = true
+          // the contact is anywhere in its frame, and in a long one the palms are off again by the end of it: on the skin the frame before, they arrived
+          if (toContact <= 0) arrived = Math.min(arrived, gapNow())
           const { x, z, yaw } = body.place
           const stood = { x, y: 0, z, yaw }
           skin.read({ skeleton: body.skeleton, posed: next(dt), frame: stood })
