@@ -1,5 +1,5 @@
-import { ROW, surfacesOf } from './aim-region'
-import type { AimBody, Surfaces } from './aim-region'
+import { AIM_REGIONS, ROW, surfacesOf } from './aim-region'
+import type { AimBody, AimRegion, Piece, Surfaces } from './aim-region'
 import type { Side } from './joints'
 
 /**
@@ -46,8 +46,10 @@ export const sweptPointOf = (body: SkinBody, skin: BodySkin, side: Side, from: A
 /** The turns the search for the ring of a loft a point is beside takes: the rings of a piece differ little. */
 const TURNS = 3
 
-export const createBodySkin = (): BodySkin => {
+/** `of`: the regions its skin is read on; all of them when left out. */
+export const createBodySkin = (of?: (region: AimRegion) => boolean): BodySkin => {
   let surfaces: Surfaces | null = null
+  let pieces: readonly Piece[] = []
   let rows = new Float64Array(0)
   /** Per piece: the middle of it and the radius of the ball round it (4 numbers). */
   let balls = new Float64Array(0)
@@ -99,8 +101,10 @@ export const createBodySkin = (): BodySkin => {
   return {
     read(body) {
       const { skeleton, posed, frame } = body
-      surfaces = surfacesOf(skeleton)
-      const { count, pieces } = surfaces
+      const read = surfacesOf(skeleton)
+      if (read !== surfaces) pieces = of ? read.pieces.filter((piece) => of(AIM_REGIONS[piece.region]!)) : read.pieces
+      surfaces = read
+      const { count } = surfaces
       if (rows.length < count * ROW) rows = new Float64Array(count * ROW)
       if (balls.length < pieces.length * 4) balls = new Float64Array(pieces.length * 4)
       fx = frame.x
@@ -136,7 +140,6 @@ export const createBodySkin = (): BodySkin => {
       const dx = x - fx, dz = z - fz
       const px = dx * c - dz * s, py = y - fy, pz = dx * s + dz * c
       let best = within
-      const { pieces } = surfaces
       for (let p = 0; p < pieces.length; p++) {
         const o = p * 4
         if (Math.sqrt((px - balls[o]!) ** 2 + (py - balls[o + 1]!) ** 2 + (pz - balls[o + 2]!) ** 2) - balls[o + 3]! >= Math.max(0, best)) continue
