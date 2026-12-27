@@ -583,7 +583,6 @@ const BESIDE_UP = 0.15
 const BESIDE_STILL = 0.03
 const BESIDE_TURNED = 0.15
 const BESIDE_KEPT = 0.01
-const BESIDE_LASTS = 2
 const BESIDES = 8
 const BESIDE_NEAR = 2
 const KICK_REACH_EXTRA = 0.3
@@ -1952,25 +1951,27 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
    * The player's kick `id` was thrown, `toContact` seconds from its contact: it goes for the trunk (the ribs with the roundhouse, the thigh looking down, the loaded foot with the sweep) of the body in
    * reach, which meets it if it sees it in time (`pure.kickDefenceOf`: the shin raised, a step back, the foot lifted; the forearm when the clip it needs is not there yet) or takes it.
    */
-  const kickStruck = (id: string, toContact: number): void => {
+  const kickStruck = (id: string, clipContact: number): number => {
+    // (asked once the kick is known: how far the body steps back depends on the region it goes at)
+    const contactNow = (): number => clipContact + kickWaitOf(id)
     // (the last one pressed is the one kept: whatever kick waited before it does not come any more)
     pressedKick = null
     if (pressedGroundKick?.id === id) {
       pressedRisingKick = null
       groundKickCount.thrown++
-      return
+      return contactNow()
     }
     pressedGroundKick = null
     const me = avatar
     const thrown = pure.kickOfClip(id)
-    if (!me || !thrown) return
+    if (!me || !thrown) return contactNow()
     const pitch = ((options.host()?.player().pitch ?? 0) * 180) / Math.PI
     const other = kickTargetFor(id)
     if (other && isNearlyUp(other)) standUp(other)
     else if (other && isRising(other)) {
       if (pressedRisingKick?.id !== id) pressedRisingKick = risingKickAt(me, other, [id])
       kickCount.thrown++
-      return
+      return contactNow()
     }
     pressedRisingKick = null
     const lock = other && lockKick(id, thrown, other)
@@ -1982,8 +1983,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!morphed) kickCount.thrown++
     const n = morphed ? playerKick!.n : ++playerStrikes
     pressedKick = { id, kind: thrown.kind, leg: thrown.side, target, n, other, side, lock }
+    const toContact = contactNow()
     const npc = other?.npc
-    if (!other || !npc) return
+    if (!other || !npc) return toContact
     const seen = sees(other.place.yaw + npc.head.yaw * DEG, bearingTo(other.place, playerPlace()))
     if (seen) npc.engagedUntil = clock + ENGAGED_FOR
     const armed = npc.armed > 0.85
@@ -2006,6 +2008,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       npc.lowFor = -1
     }
     if (defence !== 'take') npc.armedUntil = clock + 3
+    return toContact
   }
   /** What the player's kick landed on: the region it went to, which may not be the one it was thrown at (`KickLock.region`). */
   const landedAt = (thrown: PlayerKick): pure.KickTarget => (thrown.lock ? kickTargetOn(thrown.kind, thrown.lock.region) : thrown.target)
@@ -3783,6 +3786,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     hud?.show(text.fight, cards)
   }
 
+  /** The last places looked for, each still good while the player, its front, the region and the bodies about are where they were (metres, radians). */
+  type BesideSearch = { readonly id: string; readonly other: Other; readonly region: pure.AimRegion; readonly from: readonly [number, number]; readonly front: number; readonly at: Float64Array; readonly around: readonly number[]; readonly steps: Generator<undefined, GroundBeside | null>; found?: GroundBeside | null }
+  const besides: BesideSearch[] = []
+
   // ---- the player's body -----------------------------------------------------------------------------------------------------------------------------------------------
   /** What the last blows were thrown at: nothing of it goes on with another body, or to the next time the mode opens. */
   const forgetBlows = (): void => {
@@ -3804,6 +3811,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     shovedLast = null
     shoveLanding = false
     forgetPressedKick()
+    // (a search holds the body it was for, and the player's own as it was)
+    besides.length = 0
   }
   const buildAvatar = (): void => {
     forgetBlows()
@@ -3964,6 +3973,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (lead === playerLead) return
     playerLead = lead
     lastKickKey = -10
+    // (the other arm gets to other places)
+    besides.length = 0
     askPlayerClips?.()
     // the rises of the other strong side are other clips (`fallClipIdsOf`, the get-up of C among them): asked again
     playerFallAsked = false
@@ -4505,7 +4516,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       max: strideMax() * ROUND_STRIDE,
       free: (spot, before) => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, round.from) && roomLets(before, spot),
       // the body is planned only where it is as much nearer as the fist lacks; at the end of the step the fist lands up to 3 cm short of the plan: with that much of its reach left, or the next region takes it
-      reaches: (spot) => flat - Math.hypot(at[0]! - spot[0], at[2]! - spot[1]) >= short && reachesFrom(me, id, fist, lock, at, spot, undefined, spare),
+      reaches: (spot) => (short === Infinity || flat - Math.hypot(at[0]! - spot[0], at[2]! - spot[1]) >= short) && reachesFrom(me, id, fist, lock, at, spot, undefined, spare),
     })
     if (lock.answer === 'leg') return standWith(FIST_TOLERANCE)
     // the straight of the rear hand goes where the shorter punches do not get (`lowStrikeOf`): with all of its reach before the next region is taken
@@ -4519,9 +4530,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   let groundBeside: { readonly of: pure.Skeleton; readonly aim: GroundBesideAim } | null = null
   const groundBesideOf = ({ skeleton }: MannequinAvatar): GroundBesideAim => (groundBeside?.of === skeleton ? groundBeside : (groundBeside = { of: skeleton, aim: createGroundBeside(skeleton) })).aim
-  /** The last places looked for, each still good while the player, its front and the region are about where they were (metres, radians). */
-  type BesideSearch = { readonly id: string; readonly other: Other; readonly region: pure.AimRegion; readonly from: readonly [number, number]; readonly front: number; readonly at: Float64Array; readonly until: number; readonly steps: Generator<undefined, GroundBeside | null>; found?: GroundBeside | null }
-  const besides: BesideSearch[] = []
   /** The searches are being got ready with nothing pressed: one piece of one of them, and `besidePending` while there is more. */
   let besideAhead = false
   let besidePending = false
@@ -4531,15 +4539,22 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!contactPose || strideMax() <= 0) return null
     const { x, z } = playerPlace()
     const { body, region, front } = lock
-    const isStill = (known: BesideSearch): boolean => known.id === id && known.other === body && known.region === region && Math.hypot(known.from[0] - x, known.from[1] - z) < BESIDE_STILL
-      && Math.cos(known.front - front) > Math.cos(BESIDE_TURNED) && Math.hypot(known.at[0]! - at[0]!, known.at[1]! - at[1]!, known.at[2]! - at[2]!) < BESIDE_KEPT && clock < known.until
+    const free = (spot: readonly [number, number], from: readonly [number, number]): boolean => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, from) && roomLets(from, spot)
+    const isSame = (known: BesideSearch): boolean => known.id === id && known.other === body && known.region === region
+    const isStill = (known: BesideSearch): boolean => isSame(known) && Math.hypot(known.from[0] - x, known.from[1] - z) < BESIDE_STILL
+      && Math.cos(known.front - front) > Math.cos(BESIDE_TURNED) && Math.hypot(known.at[0]! - at[0]!, known.at[1]! - at[1]!, known.at[2]! - at[2]!) < BESIDE_KEPT
+      && known.around.length === others.length * 2 && others.every(({ place }, i) => Math.hypot(known.around[i * 2]! - place.x, known.around[i * 2 + 1]! - place.z) < BESIDE_STILL)
+      && (!known.found || free(known.found.spot, known.from))
     let search = besides.find(isStill)
     if (!search) {
+      // what was looked for before of the same is not asked again
+      const stale = besides.findIndex(isSame)
+      if (stale >= 0) besides.splice(stale, 1)
       const from = [x, z] as const
       const point = Float64Array.from(at)
       const { middle, apart } = roundOf(body)
       search = {
-        id, other: body, region, from, front, at: point, until: clock + BESIDE_LASTS,
+        id, other: body, region, from, front, at: point, around: others.flatMap(({ place }) => [place.x, place.z]),
         steps: groundBesideOf(me).search({
           from,
           at: point,
@@ -4553,7 +4568,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
           middle,
           apart,
           downAt: me.groundPoseOf,
-          free: (spot) => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, from) && roomLets(from, spot),
+          free: (spot) => free(spot, from),
           reaches: (spot) => reachesFrom(me, id, fist, lock, point, spot, undefined, FIST_TOLERANCE),
         }),
       }
@@ -4570,9 +4585,24 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     besidePending = true
     return null
   }
+  /** The punches whose way down is planned (`LOW_PUNCHES`): the same list for as long as the body and the hand that leads are. */
+  let lowPlans: { readonly of: MannequinAvatar; readonly lead: pure.Side; readonly strikes: Parameters<GroundBesideAim['warm']>[0] } | null = null
+  const lowPlansOf = (me: MannequinAvatar): Parameters<GroundBesideAim['warm']>[0] => {
+    if (lowPlans?.of === me && lowPlans.lead === playerLead) return lowPlans.strikes
+    const strikes = LOW_PUNCHES.flatMap((strike) => {
+      const contactPose = me.fight.contactPoseOf(strike)
+      return contactPose ? [{ strike, contactPose, faced: FACED * DEG, downAt: me.groundPoseOf }] : []
+    })
+    // (kept once every clip is there)
+    if (strikes.length === LOW_PUNCHES.length) lowPlans = { of: me, lead: playerLead, strikes }
+    return strikes
+  }
   /** With somebody lying at hand and nothing thrown, the places a click would punch it from are looked for before it, a piece a frame. */
   const prepareBeside = (): void => {
     if (!others.some((other) => other.npc?.down?.phase === 'lie' && distanceOf(other) < BESIDE_NEAR)) return
+    // (a body getting up or going back down under the aim has no place beside it to look for, and asking its punch plans it whole)
+    const aimed = markNow()?.mark.body
+    if (aimed?.npc?.down?.phase !== 'lie' || isMoving(aimed)) return
     besideAhead = lockQuick = true
     besidePending = false
     try {
@@ -5217,15 +5247,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (lock) foe = { other: lock.body, until: clock + CHASE_FOR }
     const thrownFist = avatar?.fight.fistOf(id)
     // the body goes down at its own pace: the contact comes when it is there (`lockPunch` left the point in `AIM_WORLD`)
-    const toContact = stoops(lock) && avatar && thrownFist ? besideSecondsOf(lock) + stoopedContactOf(avatar.skeleton, thrownFist, AIM_WORLD[1]! - avatar.root.position.y, clipContact) : clipContact + kickWaitOf(id)
+    const punchContact = stoops(lock) && avatar && thrownFist ? besideSecondsOf(lock) + stoopedContactOf(avatar.skeleton, thrownFist, AIM_WORLD[1]! - avatar.root.position.y, clipContact) : clipContact
     playerVitals.spend(pure.isKickClip(id) ? 'kick' : 'punch')
     fightAt = clock
-    blows.thrown(id, chestOf(playerPlace()), toContact, { from: 'player' })
     if (running && running.at.phase !== 'done') cancelTimeline(running.timeline, clock, running.staged.interaction.duration)
-    if (pure.isKickClip(id)) {
-      kickStruck(id, toContact)
-      return
-    }
+    const toContact = pure.isKickClip(id) ? kickStruck(id, clipContact) : punchContact
+    blows.thrown(id, chestOf(playerPlace()), toContact, { from: 'player' })
+    if (pure.isKickClip(id)) return
     forgetPressedKick()
     if (!FIGHT_STRIKES.includes(id)) return
     // the shove: its push is decided at the palms' arrival (`shoveLanded`); the bodies that see it coming square up, the others once it touched them
@@ -5574,14 +5602,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // and what is left on the clips asked for later (the pivots), once every clip the mode needs is solved
     for (const other of others) while (budget > 0 && other.npc?.clips.work(true)) budget--
     // the clips of the bodies' own blows, one a frame once the mode is laid and the player's clips are in (one compile a frame, not two)
-    // the player's punches at a body on the floor are planned while it does nothing, one a frame
-    if (queue.length === 0 && later.length === 0 && avatar?.fight.state === 'off' && strideMax() > 0) {
-      const { fight, groundPoseOf } = avatar
-      const planning = groundBesideOf(avatar).warm(LOW_PUNCHES.flatMap((strike) => {
-        const contactPose = fight.contactPoseOf(strike)
-        return contactPose ? [{ strike, contactPose, faced: FACED * DEG, downAt: groundPoseOf }] : []
-      }))
-      if (!planning) prepareBeside()
+    // the player's punches at a body on the floor are planned before they are thrown, a piece a frame: at rest, on guard and on the way back from a blow (its contact past)
+    const blow = avatar?.fight.state === 'strike' ? avatar.fight.timeline : null
+    if (queue.length === 0 && later.length === 0 && avatar && (avatar.fight.state !== 'strike' || (blow && blow.time >= blow.times.contact - blow.times.start)) && strideMax() > 0) {
+      if (!groundBesideOf(avatar).warm(lowPlansOf(avatar))) prepareBeside()
     }
     if (queue.length === 0 && later.length === 0) others.some((other) => other.npc?.fight?.prepare() === true)
     playerVitals.step(dt, avatar !== null && avatar.fight.state !== 'off')

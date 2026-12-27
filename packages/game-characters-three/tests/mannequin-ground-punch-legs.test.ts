@@ -24,7 +24,7 @@ const LEGS = /^(hip|knee|ankle|toes)/
 type Look = 'head' | 'trunk' | 'legs'
 /** The region each punch lands on, by distance, look and punch: the ones of before the legs were kept out, or, of average_f, the ones marked on the screen that the place beside her gets to (before, the fist took the one next to the mark or one farther from the aim). The file runs whole: a punch leaves the body lying a little moved for the next. */
 const REGIONS = {
-  'average_f first': 'head head chest chest thighR thighR head head chest chest thighR thighR head head chest chest thighR thighR head head chest chest pelvis pelvis chest chest chest chest pelvis pelvis chest chest chest chest pelvis pelvis',
+  'average_f first': 'head head chest chest thighR thighR head head chest chest thighR thighR head head chest chest pelvis pelvis head head chest chest pelvis pelvis chest chest chest chest pelvis pelvis chest chest chest chest pelvis pelvis',
   'average_f third': 'head head chest chest pelvis pelvis head head chest chest pelvis pelvis head head chest chest thighR thighR head head chest chest pelvis pelvis chest chest chest chest pelvis pelvis chest chest chest chest pelvis pelvis',
   'elder_m first': 'head head chest chest shinL shinL head head chest chest shinL shinL head head chest chest stomach shinL head head chest chest pelvis pelvis head head chest chest pelvis pelvis pelvis chest chest chest pelvis pelvis',
   'elder_m third': 'head head chest chest shinL shinL head head chest chest shinL shinL head head chest chest stomach shinL head head chest chest pelvis pelvis head head chest chest pelvis pelvis pelvis chest chest chest pelvis pelvis',
@@ -38,6 +38,14 @@ const OPEN = {
   'elder_m first': { count: 21, worst: 0.119 },
   'elder_m third': { count: 22, worst: 0.114 },
 } as const
+
+/** DEBT, which only goes down: the punches that land on another region than the one marked on the screen. */
+const OFF_MARK: ReadonlySet<string> = new Set([
+  'average_f first 1.00 head jab',
+  'average_f first 1.00 head punch_right',
+  'average_f third 1.00 head jab',
+  'average_f third 1.00 head punch_right',
+])
 
 const legsKeptOut = async (ID: string, camera: 'first' | 'third', aways: readonly number[], looks: readonly Look[]): Promise<void> => {
   const { fallOf } = pure
@@ -141,9 +149,12 @@ const legsKeptOut = async (ID: string, camera: 'first' | 'third', aways: readonl
       frames(1)
       measure()
     }
-    const row = `${ID} ${camera} ${away.toFixed(2)} ${look} ${strike}: ${shot.hit ? 'hit' : 'MISSED'} ${taken?.region} (marked ${marked}), fist ${(shot.fist * 100).toFixed(1)}, start ${(start.depth * 100).toFixed(1)} (${start.part}), deepest ${(deepest.depth * 100).toFixed(1)} (${deepest.part}) at ${deepest.frame}/${contact}, went ${Math.hypot(room.playerPosition[0] - pressed[0], room.playerPosition[2] - pressed[2]).toFixed(2)}`
+    const name = `${ID} ${camera} ${away.toFixed(2)} ${look} ${strike}`
+    const row = `${name}: ${shot.hit ? 'hit' : 'MISSED'} ${taken?.region} (marked ${marked}), fist ${(shot.fist * 100).toFixed(1)}, start ${(start.depth * 100).toFixed(1)} (${start.part}), deepest ${(deepest.depth * 100).toFixed(1)} (${deepest.part}) at ${deepest.frame}/${contact}, went ${Math.hypot(room.playerPosition[0] - pressed[0], room.playerPosition[2] - pressed[2]).toFixed(2)}`
     console.log(`legs: ${row}`)
     if (!shot.hit || shot.fist > ON_SKIN || (taken?.region !== before[thrown] && !AIMED[look].test(taken?.region ?? ''))) wrong.push(row)
+    // on the region marked; one listed that is back on it comes off the list
+    if ((taken?.region === marked) === OFF_MARK.has(name)) wrong.push(`${OFF_MARK.has(name) ? 'back on the mark' : 'off the mark'}: ${row}`)
     thrown++
     if (deepest.depth > Math.max(IN_BODY, start.depth + 1e-3)) {
       through.push(row)
