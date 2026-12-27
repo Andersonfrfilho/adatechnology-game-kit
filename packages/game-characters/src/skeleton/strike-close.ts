@@ -980,7 +980,7 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
       // the same hand again: its fist is still by the last goal
       gone = out && !last ? 0 : 1
       weightAtFirst = -1
-      if (gone === 0) oldGoal.set(goal)
+      if (gone === 0) oldGoal.set(blow)
       fist = next
       aimed = false
       room = 1

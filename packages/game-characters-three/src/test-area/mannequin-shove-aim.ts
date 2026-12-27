@@ -58,6 +58,8 @@ export type ShoveDown<B extends Standing> = {
 /** The joints of the fingers that meet the skin before the palm, and how near it they are on it (metres). */
 const FINGERS = ['middleDIPL', 'littlePIPL', 'middleDIPR', 'littlePIPR'] as const
 const FINGERS_ON = 0.01
+/** CHOSEN: the most the palm may be off the skin with its fingers on it, metres: farther than that they only graze it. */
+const PALM_BENT = 0.05
 export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<B>): ShoveLock<B>; down(thrown: ShoveDown<B>): ShoveLock<B>; risen(thrown: ShoveThrow<B> & Pick<ShoveDown<B>, 'next'>): ShoveLock<B> } => {
   const aim = pure.createRegionAim()
   const skin = pure.createBodySkin()
@@ -122,7 +124,7 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
           gap = Math.min(...(['L', 'R'] as const).map((side) => palmOffOf(palms, posed, side, stands)))
           // the fingers hold a palm off where the body bends over it: the hand is on it all the same
           const fingers = fingersOffOf(skeleton, posed, stands)
-          if (fingers <= FINGERS_ON) gap = Math.min(gap, Math.max(0, fingers))
+          if (gap <= PALM_BENT && Math.abs(fingers) <= FINGERS_ON) gap = Math.min(gap, Math.abs(fingers))
           return short
         },
       }
