@@ -41,6 +41,11 @@ export type PalmPushConfig = {
 }
 export const PALM_PUSH_DEFAULTS: PalmPushConfig = { planSteps: 24, frameSteps: 6, flat: 0.2, upright: 0.06, skin: 0.002 }
 
+/** Where a palm may meet the skin first: its middle, the knuckles at its two ends and its heel. By the hand's points of the solve. */
+const SPOTS = { middle: 0, index: 6, little: 10, heel: 11 } as const
+export type PalmSpot = keyof typeof SPOTS
+export const PALM_SPOTS = Object.keys(SPOTS) as readonly PalmSpot[]
+
 export type PalmPush = {
   /** A shove starts: `contactPose` is its clip's whole pose at the contact (copied). */
   begin(contactPose: Float64Array): void
@@ -61,8 +66,11 @@ export type PalmPush = {
    * had the way they came. `weight` as in `lay`; `begin` starts it. Answers how far the farther palm is from where it was asked to be (metres), Infinity with no skin there for both.
    */
   press(pose: Float64Array, point: ArrayLike<number> | null, then: BodySkin, now: BodySkin, frame: KickerFrame, weight: number): number
-  /** The middle of the palm's skin of `side` on the body posed as `posed` (its own frame), into `out`. */
-  palmAt(posed: PosedSkeleton, side: Side, out: Float64Array): void
+  /**
+   * The middle of the palm's skin of `side` on the body posed as `posed` (its own frame), into `out`; or another `spot` of the palm, inside the hand. Answers how far under the hand's skin what it wrote is, metres
+   * (0 for the middle).
+   */
+  palmAt(posed: PosedSkeleton, side: Side, out: Float64Array, spot?: PalmSpot): number
 }
 
 const SIDES = ['L', 'R'] as const
@@ -119,6 +127,8 @@ const FLESH = 0.012
 /** The same once they have landed: the body struck comes up under them as they leave it. */
 const LEAVING = 0.03
 const ROUND = 0.014
+/** How deep a hand may go on its way over to a posture found, past what is kept round it, or past that posture's own depth, metres. */
+const PASSING = 0.008
 /** A place of `press` in the body as it is this frame goes back out of it the way it came, in so many goes at most. */
 const BACK_OUT = 8
 /** How much less the turn of the hand counts where nothing else gets the palm to its place. */
@@ -205,6 +215,8 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
   /** The shove began with no pair on the skin at the point or nearer: the edge of a body lying on its side. */
   let edge = false
   const met = new Float64Array(6)
+  /** Where a place in `met` was before the skin went from under it. */
+  const was = new Float64Array(3)
   let frames = 0
   let pressing = false
   let reached = false
@@ -321,6 +333,11 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
   }
   const [upperL, upperR] = SIDES.map((side) => skeleton.index.get(`shoulder${side}`)! * 3) as [number, number]
   const long = Math.hypot(...skeleton.offset.subarray(skeleton.index.get('elbowL')! * 3, skeleton.index.get('elbowL')! * 3 + 3)) + Math.hypot(...skeleton.offset.subarray(skeleton.index.get('wristL')! * 3, skeleton.index.get('wristL')! * 3 + 3)) + palmOfWrist(skeleton, 'L') - WRIST_BENT
+  /** How much the arm of side `k` of the body the solver has posed lacks to its place in `met`, metres. */
+  const lackOf = (k: number): number => {
+    const p = solver.posed.position, o = k === 0 ? upperL : upperR
+    return Math.hypot(met[k * 3]! - p[o]!, met[k * 3 + 1]! - p[o + 1]!, met[k * 3 + 2]! - p[o + 2]!) - long
+  }
   /** The palms of `press` about `point` (world), seen from between the shoulders of `pose`. `look`: whether another pair may be taken. */
   const readPressed = (pose: Float64Array, point: ArrayLike<number>, look: boolean): void => {
     solver.pointsOf(pose, placed)
@@ -352,8 +369,7 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
         if (past) along = passed
         met.set([x + down[0]! * along, from[1] + down[1]! * along, z + down[2]! * along], k * 3)
         if (past) toSkin(k, TRIES)
-        const o = k === 0 ? upperL : upperR
-        lacks = Math.max(lacks, Math.hypot(met[k * 3]! - p[o]!, met[k * 3 + 1]! - p[o + 1]!, met[k * 3 + 2]! - p[o + 2]!) - long)
+        lacks = Math.max(lacks, lackOf(k))
       }
       return lacks
     }
@@ -374,17 +390,14 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       edge = best < 0 && (edge || !pressing)
       if (best < 0 && edge) choose(NEARER.length, MIDDLES.length)
       // no two ways down to it end on it
-      const apart = (): void => {
-        beside = true
-        choose(0, NEARER.length)
-      }
-      if (best < 0 && edge) apart()
-      if (best < 0) {
+      beside = best < 0 && edge
+      if (best < 0 && !beside) {
         // the way down goes past it by now: each to the skin nearest to where it was last looked for
         for (let k = 0; k < 2; k++) toSkin(k, 1)
         // both on the same place is out of the arms' reach, and the shove missed: apart, on the skin nearest to them
-        if (Math.hypot(met[0]! - met[3]!, met[1]! - met[4]!, met[2]! - met[5]!) < APART / 2) apart()
+        beside = Math.hypot(met[0]! - met[3]!, met[1]! - met[4]!, met[2]! - met[5]!) < APART / 2
       }
+      if (beside) choose(0, NEARER.length)
       if (best >= 0) {
         pair = best
         meet(pair)
@@ -501,12 +514,14 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       // the skin that goes away from under them as it is struck is followed (an arm does by 3 cm a frame, and the palm was left 14 cm in the air)
       if (!point) {
         volume = now
+        solver.pointsOf(best, placed)
         for (let k = 0; k < 2; k++) {
-          const [x, y, z] = [met[k * 3]!, met[k * 3 + 1]!, met[k * 3 + 2]!]
-          if (distance(x, y, z) <= 0) continue
+          const at = k * 3
+          // (only an arm with reach to spare where its place was: the one step may still end past it)
+          if (lackOf(k) > 0 || distance(met[at]!, met[at + 1]!, met[at + 2]!) <= 0) continue
+          for (let n = 0; n < 3; n++) was[n] = met[at + n]!
           toSkin(k, 1)
-          const gone = [met[k * 3]! - x, met[k * 3 + 1]! - y, met[k * 3 + 2]! - z]
-          for (let n = 0; n < 9; n++) targets[k * PER_HAND * 3 + n] = targets[k * PER_HAND * 3 + n]! + gone[n % 3]!
+          for (let n = 0; n < 9; n++) targets[k * PER_HAND * 3 + n] = targets[k * PER_HAND * 3 + n]! + met[at + (n % 3)]! - was[n % 3]!
         }
       }
       // over the skin by what the way still lacks, at an even speed
@@ -545,7 +560,7 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       for (const slot of moved) added[slot] = trial[slot]! - pose[slot]!
       const share = laid * laid * (3 - 2 * laid)
       // not through the body: as much of the way over to a posture found anew is gone at once as that takes
-      const most = Math.max(ROUND, inOf(trial)) + ROUND
+      const most = Math.max(ROUND, inOf(trial)) + PASSING
       let kept = moved.some((slot) => Math.abs(left[slot]!) > PASSES) ? 1 : 0
       for (;;) {
         for (const slot of moved) best[slot] = pose[slot]! + share * (added[slot]! + kept * lacking * left[slot]!)
@@ -558,15 +573,17 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       }
       return shortOf(trial)
     },
-    palmAt(posed, side, out) {
-      const w = skeleton.index.get(`wrist${side}`)!
-      const { at } = points[SIDES.indexOf(side) * PER_HAND]!
-      const [qx, qy, qz, qw] = [0, 1, 2, 3].map((n) => posed.orientation[w * 4 + n]!) as [number, number, number, number]
-      const [x, y, z] = [0, 1, 2].map((n) => at[n]! - skeleton.reference[w * 3 + n]!) as [number, number, number]
+    palmAt(posed, side, out, spot = 'middle') {
+      const { joint, at } = points[SIDES.indexOf(side) * PER_HAND + SPOTS[spot]]!
+      const w = skeleton.index.get(joint)!
+      const q = posed.orientation
+      const qx = q[w * 4]!, qy = q[w * 4 + 1]!, qz = q[w * 4 + 2]!, qw = q[w * 4 + 3]!
+      const x = at[0] - skeleton.reference[w * 3]!, y = at[1] - skeleton.reference[w * 3 + 1]!, z = at[2] - skeleton.reference[w * 3 + 2]!
       const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x)
       out[0] = posed.position[w * 3]! + x + qw * tx + qy * tz - qz * ty
       out[1] = posed.position[w * 3 + 1]! + y + qw * ty + qz * tx - qx * tz
       out[2] = posed.position[w * 3 + 2]! + z + qw * tz + qx * ty - qy * tx
+      return spot === 'middle' ? 0 : radii[SPOTS[spot]]!
     },
   }
 }

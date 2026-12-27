@@ -1,5 +1,20 @@
 # @adatechnology/game-floorplan-three
 
+## 15.0.3
+
+### Patch Changes
+
+- Updated dependencies [d1d37a8]
+- Updated dependencies [d732b1b]
+- Updated dependencies [af273df]
+  - @adatechnology/game-contracts@0.64.0
+  - @adatechnology/game-destruction@0.47.1
+  - @adatechnology/game-floorplan-structure@7.0.2
+  - @adatechnology/game-player@0.20.1
+  - @adatechnology/game-render-three@0.8.1
+  - @adatechnology/game-urban@1.2.1
+  - @adatechnology/game-vegetation@0.6.2
+
 ## 15.0.2
 
 ### Patch Changes

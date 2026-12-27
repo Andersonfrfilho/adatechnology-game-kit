@@ -110,6 +110,19 @@ describe('a kick looked for as it plays', () => {
 })
 
 describe('a palm push', () => {
+  it('has the spots of the two palms mirrored in the reference pose', () => {
+    const push = skeleton.createPalmPush(me)
+    const own = skeleton.createPosedSkeleton(me)
+    skeleton.poseSkeleton(me, skeleton.createPose(me), own)
+    const left = new Float64Array(3), right = new Float64Array(3)
+    for (const spot of skeleton.PALM_SPOTS) {
+      expect(push.palmAt(own, 'L', left, spot)).toBeCloseTo(push.palmAt(own, 'R', right, spot), 9)
+      expect(left[0]!).toBeCloseTo(-right[0]!, 6)
+      expect(left[1]!).toBeCloseTo(right[1]!, 6)
+      expect(left[2]!).toBeCloseTo(right[2]!, 6)
+    }
+  })
+
   it('has both palms on the skin of the place asked, higher for the shoulders than for the belly', () => {
     const clip = skeleton.compileSequence(me, skeleton.bodyAnimationsOf(me).find(({ id }) => id === 'shove_two_hands')!)
     const contactPose = skeleton.createPose(me)
