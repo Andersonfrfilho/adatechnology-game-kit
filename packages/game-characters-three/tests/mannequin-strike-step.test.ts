@@ -263,35 +263,9 @@ describe('what stops the step', () => {
     expect(shot.skin).toBeLessThan(ON_SKIN)
   }, 300000)
 
-  it('a body that fell is not gone after', async () => {
-    const { play, frames, room, bodyOf } = bench
-    expect(play.cast('average_f', 'untrained')).toBe(true)
-    ready('average_f', 0.7)
-    // worn down first, so that the punch knocks it out: it is on its way down well within the time it would be gone after
-    const vitals = play.fightVitals('average_f')!
-    for (let k = 0; k < 60 && vitals.state.health > 8; k++) vitals.take({ zone: 'thigh', force: 0.5, blocked: false })
-    expect(vitals.state.knockedOut).toBe(false)
-    expect(thrown(() => play.act('jab')).hit).toBe(true)
-    // its fall is compiled off the frame
-    for (let i = 0; i < 90 && play.layersOf('average_f')!.down === null; i++) {
-      frames(1)
-      await new Promise((done) => setTimeout(done, 5))
-    }
-    expect(play.layersOf('average_f')!.down).not.toBeNull()
-    // within what a chased body would be gone after from
-    const me = room.playerPosition, { x, z } = bodyOf('average_f')
-    const far = Math.hypot(me[0] - x, me[2] - z)
-    room.look([x + ((me[0] - x) / far) * 1.4, 1.6, z + ((me[2] - z) / far) * 1.4], [x, 1.4, z])
-    frames(1)
-    const shot = thrown(() => play.act('jab'))
-    console.log(`strike step: at a body on the floor: stepped ${cm(shot.went)}, ${play.fight.punch?.body ?? 'nobody'}, ${play.layersOf('average_f')!.down}`)
-    expect(shot.went).toBeLessThan(0.005)
-    expect(shot.hit).toBe(false)
-  }, 300000)
-
-  // KNOWN LIMIT: 60 degrees at 0.5 m is left out: turned 3 frames before the press the fist stops 2.2 cm off the skin of the head (the other moments 0.0 to 1.4)
+  // KNOWN LIMIT: 60 degrees at 0.5 m, the head going back from the player until the frame of the contact: the fist stops 2.4 cm off it (1 of 20 phases of the body's movement, none of these; the others 0.0)
   // KNOWN LIMIT: 45 degrees at 0.5 m, the view turned at the press or up to 12 frames before: the mark is on the far shoulder and the fist lands at its height on the chest, 21 to 23 cm across from it (4 moments of 7)
-  it.each([[45, 0.5], [45, 0.7], [-45, 0.5], [-45, 0.7], [60, 0.7]] as const)('in the third person, the view turned %i degrees off a body at %f m, at any moment about the press: the fist still lands on the skin at the height of the mark, or on the guard that stops it', (degrees, away) => {
+  it.each([[45, 0.5], [45, 0.7], [-45, 0.5], [-45, 0.7], [60, 0.5], [60, 0.7]] as const)('in the third person, the view turned %i degrees off a body at %f m, at any moment about the press: the fist still lands on the skin at the height of the mark, or on the guard that stops it', (degrees, away) => {
     const { play, room, frames, standAt, placeOf, rested, bodyOf, avatar } = bench
     const wrong: string[] = []
     try {
@@ -388,5 +362,34 @@ describe('what stops the step', () => {
     expect(drop).toBeLessThan(0.03)
     expect(after).toBeLessThan(0.01)
     expect(shot.hit).toBe(true)
+  }, 300000)
+})
+
+// the last of the file: its fall is compiled off the frame, by the machine's clock, and the phase a later case began with would be another in every run
+describe('a body on its way to the floor', () => {
+  it('a body that fell is not gone after', async () => {
+    const { play, frames, room, bodyOf } = bench
+    expect(play.cast('average_f', 'untrained')).toBe(true)
+    ready('average_f', 0.7)
+    // worn down first, so that the punch knocks it out: it is on its way down well within the time it would be gone after
+    const vitals = play.fightVitals('average_f')!
+    for (let k = 0; k < 60 && vitals.state.health > 8; k++) vitals.take({ zone: 'thigh', force: 0.5, blocked: false })
+    expect(vitals.state.knockedOut).toBe(false)
+    expect(thrown(() => play.act('jab')).hit).toBe(true)
+    // its fall is compiled off the frame
+    for (let i = 0; i < 90 && play.layersOf('average_f')!.down === null; i++) {
+      frames(1)
+      await new Promise((done) => setTimeout(done, 5))
+    }
+    expect(play.layersOf('average_f')!.down).not.toBeNull()
+    // within what a chased body would be gone after from
+    const me = room.playerPosition, { x, z } = bodyOf('average_f')
+    const far = Math.hypot(me[0] - x, me[2] - z)
+    room.look([x + ((me[0] - x) / far) * 1.4, 1.6, z + ((me[2] - z) / far) * 1.4], [x, 1.4, z])
+    frames(1)
+    const shot = thrown(() => play.act('jab'))
+    console.log(`strike step: at a body on the floor: stepped ${cm(shot.went)}, ${play.fight.punch?.body ?? 'nobody'}, ${play.layersOf('average_f')!.down}`)
+    expect(shot.went).toBeLessThan(0.005)
+    expect(shot.hit).toBe(false)
   }, 300000)
 })
