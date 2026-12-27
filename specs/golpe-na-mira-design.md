@@ -998,3 +998,32 @@ Not on a worker (§14): the decision asks the body's poses, and its result is dr
 
 The police baton's jab is not this search's: aimed level from the eye, it lands at the eye's height, 60 cm over a shoulder the body's lean has taken 12 cm down, and every hold the short end has on that point has
 the wrist 43 to 55 cm over the shoulder. What would lower the hand is where the blow lands or how far the jab leans, both the decision's.
+
+### 13.13 Both arms whole (2026-12-26)
+
+The anatomy review measured both bones of both arms, frame by frame and past the blow's end, where the guards measured the tool and the working hand. Three causes:
+
+- **The stroke's search did not know the arm it moved.** Its cost had the tool, the forearm in the trunk and the hand; not the upper arm, the head for either bone, nor how far behind the body the shoulder goes. Aimed high,
+  the net of holds at the impact started from the decision's wrist, over the head, and every hold of it had the arm through the face. The net starts before the chest now (`STROKE_BEFORE`), and `bonesInside`
+  and `behindCost` (60°, `ARM_JOINT_LIMITS.shoulderExtension`) are in the cost.
+- **The support arm was nobody's.** It was solved each frame to the haft, its elbow wherever that frame's search left it: through the trunk, and from one side of the head to the other between two frames. It is
+  marched after the working arm on the same samples, from the impact outward, at the same rate and out of the same body (`supportMarched`, `HandStrikeTrack.support`). The fist is put on the haft exactly at each
+  frame drawn, and the wrist gives no more than its range.
+- **The view's rest is not a hold the body's arm has.** In the first person the shoulders, the elbows and the tool went from one to the other in the frame the blow began or ended. They take 0.16 s (`easeInView`,
+  `easeStrike`), over before the strike.
+
+| | before | now |
+|---|---|---|
+| third person, a bone in the head | 16.8 cm (working), 16.5 cm (support) | 1.8 cm (sickle, left hand, aimed high), 0 (support) |
+| the support arm in the trunk | 17.2 cm | 8.8 cm, the katana's own rest |
+| the upper arm behind the body | 69.5° | 52° |
+| the support upper arm, in one frame | 171° | 30° |
+| the support hand, in one frame | 172° | 83° (the crowbar, left hand, aimed high), 36° the next |
+| first person, the hand as the blow ends, in one frame | 66.5° | 39° (one-handed knives), 28° (two hands) |
+
+In the first person a bone in the head costs a quarter of what it does in the third (`BONE_UNSEEN`): neither head nor trunk is drawn, and at full cost a shorter body's hand was pushed out of the view.
+
+Guards: `blow-drawn-arms.test.ts` and both arms in `strike-clear-of-body.test.ts`: 61 cases red on the code before.
+
+Left: the crowbar's support hand above; the police baton's jab still has the hand over the head (§13.12.1); the free hand of a one-handed stab moves its elbow 32 cm in a frame in the first person (frame 8, not
+the blow's track); the support arm's 8 to 9 cm in the trunk's box is the rest's. The search is sensitive: a hundredth on `STROKE_GAIN` moves which hold wins, so a new tool or aim is measured, not assumed.
