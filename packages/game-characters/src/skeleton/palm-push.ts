@@ -111,11 +111,14 @@ const OVER = 0.22
 const LAID = 0.4
 /** From this much of the weight on they go to the skin as it is that frame. */
 const LANDS = 0.97
-/** What `press` leaves between the palm and the skin, and round the rest of the hand, metres: the flesh drawn is fuller than the skin the palms are laid on. */
+/**
+ * What `press` leaves between the palm and the skin, and round the rest of the hand, metres: the flesh drawn is fuller than the skin the palms are laid on. Round the fingers no less than under the palm: at the
+ * end of the arms' reach the hand is not flat, and they went 3.5 cm into the breast (its flesh is up to 2.8 cm over that skin).
+ */
 const FLESH = 0.012
 /** The same once they have landed: the body struck comes up under them as they leave it. */
 const LEAVING = 0.03
-const ROUND = 0.008
+const ROUND = 0.014
 /** A place of `press` in the body as it is this frame goes back out of it the way it came, in so many goes at most. */
 const BACK_OUT = 8
 /** How much less the turn of the hand counts where nothing else gets the palm to its place. */
@@ -371,16 +374,20 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       edge = best < 0 && (edge || !pressing)
       if (best < 0 && edge) choose(NEARER.length, MIDDLES.length)
       // no two ways down to it end on it
-      if (best < 0 && edge) {
+      const apart = (): void => {
         beside = true
         choose(0, NEARER.length)
+      }
+      if (best < 0 && edge) apart()
+      if (best < 0) {
+        // the way down goes past it by now: each to the skin nearest to where it was last looked for
+        for (let k = 0; k < 2; k++) toSkin(k, 1)
+        // both on the same place is out of the arms' reach, and the shove missed: apart, on the skin nearest to them
+        if (Math.hypot(met[0]! - met[3]!, met[1]! - met[4]!, met[2]! - met[5]!) < APART / 2) apart()
       }
       if (best >= 0) {
         pair = best
         meet(pair)
-      } else {
-        // the way down goes past it by now: the places they had, where the skin went to
-        for (let k = 0; k < 2; k++) toSkin(k, 1)
       }
     }
     for (let k = 0; k < 2; k++) {
@@ -491,6 +498,17 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
         reached = true
       }
       if (!reached) return Infinity
+      // the skin that goes away from under them as it is struck is followed (an arm does by 3 cm a frame, and the palm was left 14 cm in the air)
+      if (!point) {
+        volume = now
+        for (let k = 0; k < 2; k++) {
+          const [x, y, z] = [met[k * 3]!, met[k * 3 + 1]!, met[k * 3 + 2]!]
+          if (distance(x, y, z) <= 0) continue
+          toSkin(k, 1)
+          const gone = [met[k * 3]! - x, met[k * 3 + 1]! - y, met[k * 3 + 2]! - z]
+          for (let n = 0; n < 9; n++) targets[k * PER_HAND * 3 + n] = targets[k * PER_HAND * 3 + n]! + gone[n % 3]!
+        }
+      }
       // over the skin by what the way still lacks, at an even speed
       const lacking = Math.sqrt(Math.max(1e-6, 1 - weight))
       const over = OVER * lacking

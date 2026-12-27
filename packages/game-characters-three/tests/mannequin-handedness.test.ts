@@ -112,7 +112,7 @@ describe('the cast of the bodies about', () => {
 
 describe('a left-handed player', () => {
   it('stands with the right fist and foot ahead, jabs with the right hand, crosses with the left, and kicks with the left leg behind', async () => {
-    const { play, frames, settle, avatar } = open()
+    const { room, play, frames, settle, avatar } = open()
     play.enter()
     await settle()
     expect(play.handedness).toBe('right')
@@ -130,7 +130,8 @@ describe('a left-handed player', () => {
     expect(avatar().fight.fistOf('jab')!.hand).toBe('R')
     expect(avatar().fight.fistOf('punch_right')!.hand).toBe('L')
     expect(avatar().fight.fistOf('hook')!.hand).toBe('R')
-    // the guard: the right fist out in front of the left, the right foot ahead
+    // the guard: the right fist out in front of the left, the right foot ahead (seen from outside: the first person draws both fists wide of the view)
+    room.setCameraMode('third')
     expect(play.act('jab')).toBe(true)
     frames(90)
     // the body's own frame (+z ahead): the right wrist and the right ankle ahead of the left ones
@@ -138,6 +139,7 @@ describe('a left-handed player', () => {
     expect(at('wristR') - at('wristL')).toBeGreaterThan(0.03)
     expect(at('ankleR') - at('ankleL')).toBeGreaterThan(0.1)
     // the kicks: the rear leg is the left one, the lead leg the right one
+    room.setCameraMode('first')
     frames(240)
     expect(play.kick('front')).toBe(true)
     expect(pure.kickOfClip(avatar().fight.strike!)?.side).toBe('L')

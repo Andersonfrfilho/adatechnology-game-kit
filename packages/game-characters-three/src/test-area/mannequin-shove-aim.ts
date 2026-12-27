@@ -55,6 +55,11 @@ export type ShoveDown<B extends Standing> = {
   readonly next: (dt: number) => pure.PosedSkeleton
 }
 
+/** The joints of the fingers that meet the skin before the palm, and how near it they are on it (metres). */
+const FINGERS = ['middleDIPL', 'littlePIPL', 'middleDIPR', 'littlePIPR'] as const
+const FINGERS_ON = 0.01
+/** CHOSEN: the most the palm may be off the skin with its fingers on it, metres: farther than that they only graze it. */
+const PALM_BENT = 0.05
 export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<B>): ShoveLock<B>; down(thrown: ShoveDown<B>): ShoveLock<B>; risen(thrown: ShoveThrow<B> & Pick<ShoveDown<B>, 'next'>): ShoveLock<B> } => {
   const aim = pure.createRegionAim()
   const skin = pure.createBodySkin()
@@ -82,6 +87,15 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
     const steep = Math.hypot(skin.distance(x + e, y, z) - skin.distance(x - e, y, z), skin.distance(x, y + e, z) - skin.distance(x, y - e, z), skin.distance(x, y, z + e) - skin.distance(x, y, z - e)) / (2 * e)
     return gap / Math.max(1, steep)
   }
+  /** How far the nearest finger of a body posed as `posed` at `at` is from the skin read last, metres. */
+  const fingersOffOf = (skeleton: pure.Skeleton, posed: pure.PosedSkeleton, at: Frame): number => {
+    const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
+    const p = posed.position
+    return Math.min(...FINGERS.map((id) => {
+      const j = skeleton.index.get(id)! * 3
+      return skin.distance(at.x + p[j]! * c + p[j + 2]! * s, at.y + p[j + 1]!, at.z - p[j]! * s + p[j + 2]! * c)
+    })) - skeleton.measures.sections.hand.fingerBreadth / 2
+  }
   const down = ({ skeleton, contactPose, body, place, point, posed: posedThen, next }: ShoveDown<B>): ShoveLock<B> => {
       const palms = palmsOf(skeleton)
       const posed = pure.createPosedSkeleton(skeleton)
@@ -108,6 +122,9 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
           const short = weight > PRESS_FROM ? palms.press(pose, landing ? at : null, then, skin, stands, weight) : Infinity
           pure.poseSkeleton(skeleton, pose, posed, stand)
           gap = Math.min(...(['L', 'R'] as const).map((side) => palmOffOf(palms, posed, side, stands)))
+          // the fingers hold a palm off where the body bends over it: the hand is on it all the same
+          const fingers = fingersOffOf(skeleton, posed, stands)
+          if (gap <= PALM_BENT && Math.abs(fingers) <= FINGERS_ON) gap = Math.min(gap, Math.abs(fingers))
           return short
         },
       }

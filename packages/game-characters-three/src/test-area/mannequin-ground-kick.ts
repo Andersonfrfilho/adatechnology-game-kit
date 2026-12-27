@@ -203,7 +203,9 @@ export const groundPunchResultOf = (
   input: { readonly vitals: FightVitals; readonly region: pure.AimRegion; readonly zone: FightZone; readonly force: number; readonly lying: LyingBody; readonly x: number; readonly z: number },
 ): { readonly damage: number; readonly knockout: boolean; readonly kicked: GroundKicked } => {
   const { vitals, region, zone, force, lying } = input
-  const kicked = groundKickedOf(groundReactionOf(region), lying, input.x, input.z, 0)
+  const reaction = groundReactionOf(region)
+  // the trunk curls up from the frame after the contact: the fist is drawn on it as it lay (a leg is drawn up to the fist, not into it)
+  const kicked = { ...groundKickedOf(reaction, lying, input.x, input.z, 0), held: !reaction.startsWith('leg') }
   if (vitals.state.knockedOut) return { damage: 0, knockout: false, kicked }
   const taken = vitals.take({ zone, force, blocked: false })
   vitals.state.health = Math.max(0, vitals.state.health)

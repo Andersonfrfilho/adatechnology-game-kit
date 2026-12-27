@@ -30,7 +30,7 @@ import { boundsIn } from './carry-gear'
 import type { Fitted } from './carry-gear'
 import type { LooseWorld } from './falling'
 import { WHIP_AT_NOBODY, whipLanding } from './sidearm-whip'
-import { MAGAZINE_IN_HAND, ROUND_PLACES, createSidearmActions } from './sidearm-actions'
+import { MAGAZINE_SWAPPED, ROUND_PLACES, createSidearmActions } from './sidearm-actions'
 import type { Thrown } from './sidearm-slide'
 import type { OnSidearmSound } from './sidearm-sound'
 import type { AccessoryWork, FlankRoute, SidearmAction, SidearmActions, SidearmCarry, SupportHold } from './sidearm-actions'
@@ -164,6 +164,8 @@ export interface FirearmInHand {
   readonly landed: boolean
   /** The trunk's part in it, radians: bent forward, and turned with the working shoulder ahead. */
   readonly trunk: { readonly lean: number; readonly turn: number }
+  /** It takes the other hand too: a gun held alone cannot be done it. */
+  takesBothHands(action: SidearmAction): boolean
   /** Starts a magazine change, a holstering or a draw; false when it cannot be done now (busy, no magazine left, nothing to draw). */
   act(action: SidearmAction, thrown?: Thrown, seconds?: number): boolean
   /** Where the last `place` put the model, in the shoulders' frames' space: the gun stands there (on the body), and both hands reach for its grips. */
@@ -1069,7 +1071,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       if (mount === 'magazine') {
         // another magazine in: the hands change it, and it is the other one from when it leaves the pouch
         if (action === 'press' || !actions.start('reload', undefined, seconds)) return false
-        waits = { on: 'reload', until: MAGAZINE_IN_HAND }
+        waits = { on: 'reload', until: MAGAZINE_SWAPPED }
+        // the host's list only changes when its own change is over: the hands carry the new one before that
+        wanted = [...wanted.filter((part) => part.mount !== 'magazine'), ...(action === 'fit' ? [{ id, mount: mount as MountKind }] : [])]
         return true
       }
       const place = PLACE_OF[mount as MountKind]
@@ -1164,6 +1168,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       return actions?.trunk ?? STILL_TRUNK
     },
     whip,
+    takesBothHands: (action) => NEEDS_BOTH.has(action),
     act(action, thrown, seconds) {
       // one with a lever for it is lowered by the lever, not by the thumb and the trigger
       if (gone !== null) return false
