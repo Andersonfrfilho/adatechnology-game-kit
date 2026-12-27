@@ -1,5 +1,61 @@
 # @adatechnology/game-kit-defaults
 
+## 1.11.1
+
+### Patch Changes
+
+- Updated dependencies [d1d37a8]
+- Updated dependencies [4cc67e7]
+- Updated dependencies [8247bd4]
+- Updated dependencies [08898ee]
+- Updated dependencies [fb023df]
+- Updated dependencies [04a3905]
+- Updated dependencies [c4244b7]
+- Updated dependencies [a7a2af1]
+- Updated dependencies [694cb53]
+- Updated dependencies [5944b64]
+- Updated dependencies [ed61209]
+- Updated dependencies [d732b1b]
+- Updated dependencies [af273df]
+- Updated dependencies [68ef5b0]
+- Updated dependencies [5a78df9]
+- Updated dependencies [f5a5a9c]
+- Updated dependencies [d52512f]
+- Updated dependencies [7ef05b4]
+- Updated dependencies [9d80644]
+- Updated dependencies [8ed9efa]
+- Updated dependencies [6e19e11]
+- Updated dependencies [3883793]
+- Updated dependencies [8fd5fc4]
+- Updated dependencies [318ffc6]
+- Updated dependencies [6b95854]
+- Updated dependencies [816c24d]
+- Updated dependencies [b4d9983]
+- Updated dependencies [6a381fe]
+- Updated dependencies [bf00b24]
+- Updated dependencies [fea383e]
+- Updated dependencies [c6ce0af]
+  - @adatechnology/game-characters@0.7.0
+  - @adatechnology/game-contracts@0.64.0
+  - @adatechnology/game-characters-people@0.7.4
+  - @adatechnology/game-crowd@0.9.1
+  - @adatechnology/game-audio@0.16.12
+  - @adatechnology/game-destruction@0.47.1
+  - @adatechnology/game-destruction-three@1.13.1
+  - @adatechnology/game-fluids@0.9.3
+  - @adatechnology/game-fluids-three@0.7.3
+  - @adatechnology/game-interactables-household@0.12.7
+  - @adatechnology/game-items-goods@0.10.14
+  - @adatechnology/game-render-three@0.8.1
+  - @adatechnology/game-runtime@0.3.28
+  - @adatechnology/game-shapes@0.7.1
+  - @adatechnology/game-terrain@0.9.30
+  - @adatechnology/game-terrain-three@0.7.12
+  - @adatechnology/game-urban@1.2.1
+  - @adatechnology/game-vehicles@0.15.1
+  - @adatechnology/game-vfx-three@0.12.4
+  - @adatechnology/game-workers@0.1.28
+
 ## 1.11.0
 
 ### Minor Changes

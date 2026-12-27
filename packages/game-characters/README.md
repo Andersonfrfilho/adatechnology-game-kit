@@ -209,7 +209,8 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   the weight is off the standing foot and how bent the knee is, `keep()` takes that posture, and `lay(pose, stand, point, normal, skin, frame, weight, follow?)` goes to it by `weight`, the leg
   kept out of the other body on its way. The striking part is one of `KICK_SURFACES[kind]` (`kickBallOf`); a region out of reach is the caller's to change for the next one.
   `createPalmPush(skeleton, config?)` does the same with both palms on `PushPlace`: `shoulders`, `chest` or `belly` (`pushPlaceOf(region)`, `PUSH_REGIONS`; the side of the body that
-  faces the shove, so the back too). `createBodySkin()` is the distance to a posed body's skin both read (`read(body)`, `distance(x, y, z)`), and `sweptPointOf` the point of the shin a sweep
+  faces the shove, so the back too). `palmAt(posed, side, out, spot?)` writes the middle of the palm's skin, or another of `PALM_SPOTS` (`PalmSpot`: `middle`, `index`, `little`, `heel`), and
+  answers how far under the hand's skin that point is. `createBodySkin()` is the distance to a posed body's skin both read (`read(body)`, `distance(x, y, z)`), and `sweptPointOf` the point of the shin a sweep
   meets. The numbers are `PLANTED_KICK_DEFAULTS` and `PALM_PUSH_DEFAULTS`. Tests: `tests/kick-regions.test.ts`.
 
   ```ts
