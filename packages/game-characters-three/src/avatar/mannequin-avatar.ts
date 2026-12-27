@@ -754,6 +754,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     around && fight.state === 'strike' && aim && fight.fistOf(aim.id)?.other && aim.point(aimPoint) ? nearestOf(around.bodies, around.count(), aimPoint) : null
   /** The shove goes down to a body lying: its head's room is measured with the body down for it (`aimLimb`). */
   const shovesLying = (): boolean => stoop?.active === true && aim?.point.floor !== undefined && aim.point.lay !== undefined
+  /** The palms' own pose over the arms, by its weight. */
+  const layShove = (): void => {
+    if (shoveWeight > 0) for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (shovePose[k]! - pose[k]!) * shoveWeight
+  }
   const layHeadRoom = (dt: number): void => {
     const { position, rotation } = mannequin.root
     const shoved = shovedNow()
@@ -1761,12 +1765,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         standing.z = root.position.z
         standing.yaw = root.rotation.y
         // the fight over, an arm still held back is let go little by little
-        // (down on a body on the floor the palms' own way keeps out of it until they have left it: held off it here too, a hand went through its hips)
+        // (down on a body on the floor the palms' own way keeps out of it, from the arms wholly on it until they have left it: held off it here too, a hand went through its hips; before that they come out of the guard,
+        // through whoever gets up in front of it with nothing to hold them, and what is laid of that way is held off too)
         const timeline = fight.timeline
-        const pressing = shovesLying() && timeline !== null && timeline.time <= timeline.times.contact - timeline.times.start + SHOVE_LEAVES
+        const toLand = timeline ? timeline.times.contact - timeline.times.start - timeline.time : 0
+        const pressing = shovesLying() && timeline !== null && (shoveWeight >= 1 || toLand <= 0) && timeline.time <= timeline.times.contact - timeline.times.start + SHOVE_LEAVES
+        const coming = shovesLying() && !pressing
+        if (coming) layShove()
         clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 && !pressing ? fights.count() : 0, leadingHand(), dt, timeline && !aim?.point.lay ? contactInOf(timeline) : undefined)
         // the shove's palms belong on the skin: the clearance gives way to them
-        if (shoveWeight > 0) for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (shovePose[k]! - pose[k]!) * shoveWeight
+        if (!coming) layShove()
       }
       pure.poseSkeleton(skeleton, pose, posed, stand)
       if (!fights) clearance.reset(pose, posed)

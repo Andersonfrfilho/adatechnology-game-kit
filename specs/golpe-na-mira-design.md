@@ -878,42 +878,153 @@ Measured (3p, right hand, machete chop aimed level, a throwaway probe):
 Next (design, not a limit): one reach model. Either the chain carries the shoulder blade (the shoulder slid toward the wrist by up to `protraction`, in the march and in the
 playback, as the reverted 5ad3d2499 did), or the shells' `far` becomes the chain's. Then trace the two-hand drift.
 
-### 13.9 Step 2, the impact solved on the chain (2026-12-22): measured, stopped
+### 13.9 One arm for the decision, the march and the drawing (2026-12-24)
 
-Base `01969f274` (main), `aim-strike` + `strike-on-arm` locally: 177 of 185 fail, the same as CI; the bulk is "aimed past its reach: off the line of the aim". A probe (3p and 1p, right hand,
-machete chop, aimed level, open air) logged every `fits` the decision asks and every hold `heldOnChain` tries. Three changes, each measured on its own run:
+The next step of 13.8, taken: the chain carries the shoulder blade (`ArmChainSpec.protraction`), in the decision, the march and both cameras' playback. What else was wrong, by the
+failures it caused (17 blow suites, 388 failures on the base cf03408ba, 72 after):
 
-| hypothesis | change | eye-line hold found (pass 0) | at the bracket's far end (P 0.85 m from the shoulder) | nearer (P 0.60–0.66 m) |
+- **The elbow's zero.** The chain counted the swivel from a reference of its own, 4–16° off the drawn arm's: the rest pose was not the drawn one and the ranges were others. It is
+  the body's pole square to the line, as the drawn reach counts it. `HandStrikeTrack.reference` no longer sets it.
+- **Entry and exit.** The three bones slerped each on its own took the hand 3–6° and up to 6 cm off the tool. Only the elbow blends, round the shoulder-to-wrist line, as far as
+  the wrist's range lets it (`roundInWrist`); the hand is the track's on every frame.
+- **The crossing between marches.** The march from the rest and the one back from the impact each hold the table, on two branches of the arm. Blended over the whole windup the tool
+  went 160° off the table, through the head. `crossOver` crosses in the few samples the joints' rate needs, where one march lets go of the table and the other takes it.
+- **What the crossing still takes through the body** is carried out of it (`clearTrack`, `armPushAt`), one way per run of samples; the support hand's reach counts in the way taken.
+- **The prepared decision.** The body's clearance was measured through the world's matrices the first time it was asked, so its last bits changed with the moment, and a prepared blow
+  was not the same bytes as one decided at the click. It is measured down the nodes' own matrices.
+
+What it left (the support palm off the haft, the hand out of the 1p view, the baton by the eye, the pickaxe in the head) is 13.10.
+
+### 13.10 The windup and the recovery on one branch of the arm (2026-12-24)
+
+13.9 kept the tool out of the head by carrying the wrist off the table (`clearTrack`), and the other palm was left up to 43 cm off the haft. Both hold together now. Causes, in the order found:
+
+- **The haft's line.** The support hand was modelled on the line from the grip to the striking part. An axe's haft is 34° off it, and the two palms face each other across the wood. The
+  support is at `grip + aside − σ·haft` (`HandPathSlide`), and `holdOfProp` slides it along the haft, on its own side of it.
+- **The branch.** The table turns the tool between the rest and the strike, and the arm that follows changes branch on the way. The windup and the recovery follow it no more: they are
+  the arm's joints swept from the one end to the other (`sweepOver`), by the cheapest way round that keeps the tool out of the body, the haft in the other hand and the hand in view.
+  `crossOver` and `clearTrack` are gone. The strike and the follow-through are the march back from the impact, untouched.
+- **The tool's shape.** The tool was one rod from the grip to the striking part, so an axe's head entered the player's own unseen. It is the haft on its own middle and, where the far end is a
+  head, two rods across it.
+- **The elbow's fold.** The haft was asked only not to be past the support arm, never too near its shoulder (an axe aimed low: 13 cm from it, the palm 4.4 cm off).
+- **The first person's arm** was asked 11 cm less than it reaches (its shoulder is the body's, slid by the shoulder blade), and its support hand, turned back by the wrist, swung off the
+  haft: it spins on a round shaft now and is reached again, as the body's.
+- **The view.** The trunk turns under an eye that follows it by 35 %: nothing kept the hand in view. The body's trial says where the eye is then (`ReachTrial.eye`), and the march
+  carries the palm into the view, back to the other hand's reach, except at the impact.
+  The view is read at 33 moments: between 17 of them the corner of a trunk turning 110° was cut, and the search fell in another way with every hundredth of the margin.
+- **The prepared decision's inputs.** The camera's lens and the tried eye are read by it now, so they are in its key. And the recovery's way, found with the blow already drawn, held the whole move to the
+  arm's rate again, the windup being drawn too: each side of the impact is held on its own.
+
+The search is a generator: each piece runs in the prepared decision's budget. A blow begun before it is done looks for the windup at once and for the recovery while it is drawn.
+
+Left: in the first person the tool passes close to the eye for a frame or two (the baton aimed high at
+frame 8, the bat's barrel at frame 33): the hand is in view and the tool out of the head, nothing asks yet how much of the view the tool may cover.
+
+### 13.11 The aim is the eye's at the impact (2026-12-25)
+
+Owner's decision, 2026-12-25: the blow stays and follows the aim, per region of the body. Its parking (d19d3e451 and 586c91a6e, merged with #1022) is undone.
+
+- **A pinned eye hid where the blow went.** A view a script asks for (`room.look`, and the view every test area opens on, until the player walks) stayed where it was through a blow, while the
+  trunk turned up to 110° under it: no pose of the arm kept a bat in the other hand and the hand in the view (least miss of a random search: 25 mm aimed high, 49 mm on the 1.60 m body). In the first
+  person it now goes with the body's eyes through the blow (`RoomAvatar.striking`) and comes back after it.
+- **The blow was aimed from the eye of the click.** The room strikes from the eye at the impact, which the blow has moved: walking freely, the tool was drawn 22 to 27 cm beside what it hit. `readAim` takes
+  the line from the body's eye tried at the impact: looking the same way in the first person, turned onto the crosshair's point in the third (its camera hangs from the player).
+- **The tried eye was 4 cm high looking down.** The clip's head was set over the head already bent to look down, and took the bend with it (`trialOnPose`).
+- **The windup folds the elbow no more.** The sweep asks for no more than 125° of it, and for the tool's own end, not its striking part, out of the head. The elbow went to 135-150° on most one-hand tools.
+
+Left, measured on the suites:
+
+- `strike-pose-through-blow`: 32 of 36 pairs over a measure, the most is 20 (32 before the arm's track too). About 26 fail by the blade alone, 24 to 38° off the plane of its arc: at the hammer's chop at
+  the face no hold of the real arm leads with the edge by more than 0.19 (0.5 asked), the forearm at the end of its twist. It is the stroke's design (spec 026), not a search.
+- The katana's hand is 6 mm out of the view in one frame of the first person; the police baton's jab goes at the aim by a cosine of 0.492 and 0.496 (0.5 asked); the left nail bat turns a joint 0.1 to 0.3°
+  past the arm's rate between two samples in some runs and not in others. All three came with the line of the impact's eye.
+
+### 13.12 The stroke redesigned: the trunk faces its target, the arm sweeps through it (2026-12-25)
+
+Owner's decision, 2026-12-25: the stroke is redesigned before the merge. Two causes, the first one under the second.
+
+- **The trunk turned past its target.** The body's commit (`strike-commit.ts`, §2.6) is what the clip leaves out, and it was laid over the clip's turn whole. It rose from the blow's start, so it gave the
+  clip's windup back; it added all of the hips' and the chest's range whatever the blow; carried on past the impact it doubled, the hips at 90° where their range is 45°. The bat's chest, off its target:
+
+  | | strike starts | impact | follow-through ends |
+  |---|---|---|---|
+  | the clip alone | -43° | 17° | 54° |
+  | drawn before | 3° | 79° | 179° |
+  | drawn now | -43° | 17° | 54° |
+
+  With the target beside and behind the shoulder there was no arm to find: both hands went round behind the back, and what the arm's ranges left had the blade across its arc. Now the turn rises
+  through the strike alone, neither joint passes its range, and each attack says how much of the turn it takes (`BodyCommit.turnShare`): 1 for a stab, whose shoulder it brings ahead; 0.3 for one arm's arc and
+  the baton's jab; 0 for two hands on a haft, whose pivot is between the shoulders and gets no nearer by turning.
+- **The stroke was a path of the hand in the chest's frame**, while the trunk carries the head on another. The strike and the follow-through are now one sweep of the arm's own joints through the aimed
+  point (`strokeOver`), inside their ranges by construction, searched for the hold and the way whose blade lies in the plane its head really goes in, the edge first, the trunk's motion in it. The
+  tool and the forearm keep out of the trunk, the haft in the other hand, the hand in the view: these cost the most.
+- **A level swing bent the trunk down.** The lean was all the commit's at whatever height the blow was aimed. It is now by how far under the shoulder the aim is (`commitTo`).
+- **The last centimetres of the reach leave the arm one hold**, the elbow locked. In the open air a blow lands 7.5 to 15 cm short of them (`STROKE_ROOM`); on a surface, where it is.
+
+Measured: `strike-pose-through-blow` 10 pairs over a measure (32 before; its ceiling is 10 now, 20 before). The bat at the impact has its wrists 21 cm over the shoulders (54 before), the trunk 8° off upright.
+New guards, both red on the code before: `level-swing.test.ts` (hands' height, lean, the chest's turn, no hand behind the back, both hands) and two cases of `strike-commit.test.ts`. The three first-person
+cases of §13.11 are met.
+
+Cost of a blow decided at the click (its aim just moved, nothing prepared), the whole decision in one frame. A blow whose aim is held is prepared in the frames before it, as it was. The redesign took the
+click over what it was (§13.12.1); the search now does the same with less, and `blow-click-cost.test.ts` holds it there. Six starts refined to the end cost twice that for one pair less.
+
+Left: the police baton's jab in the third person is made with the hand over the head (§13.12.1); the stabbing knives' tips pass 12 to 13 cm from the head on the way back (15 asked); the iron pipe's is 15 cm from it at its rest; the police baton lies 20 to 26° off its arc (15 asked): it folds back along
+the forearm, and few holds of the arm put its end on the point.
+
+#### 13.12.1 The click's cost (2026-12-26): the same blow, the work that could not change it left out
+
+Counted, not timed (the machine was never under a load of 4): the cosines, sines and arctangents worked out in the click's frame, in thousands, the most of four aims, before the redesign, with it, and now.
+
+| | hammer | bat | katana | knife |
 |---|---|---|---|---|
-| base | wrist gap ≤ 10 mm (§13.8) | none | wrist gap ≥ 117 mm | wrist gap ≥ 107 mm |
-| H1 | accept by the striking point of the FK'd tool, `\|FK(S)·G·strikePoint − P\| ≤ 25 mm` (§13.3.1 as written) | none | point off ≥ 179 mm | point off ≥ 320 mm |
-| H2 | H1 + the shoulder slid toward the wrist by up to `ARM_REACH.protraction` (§13.8 "next") | none | wrist gap 7 mm, point off ≥ 70 mm, hand turn left ≥ 64° | point off ≥ 129 mm, turn left ≥ 83° |
-| H3 | H2 + a third hold variable: the edge tilted about the tool by up to ±57° (`CHORD_LEAD` 0.5) | none | — | — |
+| third person | 359 / 1029 / 353 | 740 / 1271 / 462 | 918 / 1043 / 423 | 390 / 1787 / 544 |
+| first person | 978 / 1441 / 518 | 1616 / 2527 / 1065 | 1343 / 1501 / 533 | 722 / 1779 / 564 |
 
-What the numbers say:
-- In the impact's chest (the body's trial at the impact) the eye's line passes **≥ 0.60 m from the working shoulder at its closest**, in 3p (camera behind and over the head: at d = 0.33 m
-  the point is 0.36 m behind the chest and 0.49 m above the shoulder) and in 1p alike (0.599 m). The chain reaches the wrist 0.554 m (+ palm); the striking point of a held machete
-  reaches ~0.75 m (the blade leaves the fist across the forearm). So the reachable band of the eye's line is a few centimetres, at the far end of the bracket.
-- With the shoulder blade (H2) the reach stops binding (wrist gap 7 mm), and the **hand's turn** binds: no turn the hold search asks there is in the wrist's and forearm's ranges
-  (≥ 64° left over), so the tool held by the drawn hand points elsewhere and its striking point is ≥ 70 mm off. A third search variable (H3) does not change it.
-- §13.3.2's "P slides back along the aim line to the farthest point the chain holds" assumes such a point exists. For an aim taken from the eye (3p camera or 1p head) and a
-  chop's turn, it does not: every point of the line is either out of the chain's reach or out of the hand's turn. The old decision found holds only because the body trial's turn gap
-  was absorbed by turning the tool about the point (the tool left the palm: the 134 failures of #797).
+Where it went, and what each does now. Everything left out is either known already or cannot win, so the blow chosen is the same: 432 clicks (18 tools, both hands, both views, six aims), the tool's and the
+body's matrices the same bits over the 60 frames after each.
 
-So step 2 cannot land as §13.3.1–2 says, and step 1 alone stays red (aim-strike 120). Open for the owner (not decided in code): (a) let the trunk carry the impact (the trial's
-lean and turn solved together with the chain, the shoulder carried toward the line), (b) let the past-reach blow land on the line from the pivot (pass 1), which changes what
-`aim-strike` asks for the open air and must be written in its header, or (c) revert #797's drawing and 9af88de56 until (a) exists. Probe and runs:
-`/tmp/claude-1000/prints/sala-casas-lag/golpe-passo2/` (`probe*.log`, `experimentos-h1-h3.diff`).
+- `strokeCost` worked out all nine moments of a stroke for a step in one joint of one side of the impact, and added up the body's clearance before what costs less to ask. The kept stroke's moments stand
+  (`strokes`), the cheap terms are asked first from the impact out, and a stroke is let go as soon as it costs what the best one does. A round of steps that has asked each joint since the last one taken is over.
+- `ontoPoint` went through its 16 tries for holds that have no wrist for the point. How far the head can be from the shoulder is the elbow's bend's alone (`pointPast`): those are left at the first try.
+- `armStep` laid the shoulder-to-wrist line again for each of the elbows it tried (up to 115), and laid the hand whole for elbows already too dear (`arm-chain.ts`; `arm-step-cases.test.ts`).
+- Each hold the decision asked placed every node of the drawn tool four or five times, 2 to 17 thousand times a click; now some 50.
+- Each moment of the trunk tried reached both arms for a pose of the chest alone: it is asked with no hand (`bodyAsk`). An impact asked twice at one distance is asked once (`impacts`).
 
-### 13.10 Parked (owner, 2026-12-22): a pause, not a drop
+The prepared blow was worked out again for good after a first one: a scripted first-person view came back from the blow by a share each frame and never got there (10⁻¹¹ m off after a second), and the
+decision reads the view to the bit. It was made again every second frame, and the attack found it ready only when the frame before had run it. The view now arrives (`BACK_WITHIN`, `eye-placement.ts`;
+`scripted-view-back.test.ts`).
 
-The new mannequin does not hold weapons yet and step 2 does not close (§13.9), so the half that was in main left it red (393 failures in 14 suites of game-weapons-three). Until steps 1 and 2 land together:
+Not on a worker (§14): the decision asks the body's poses, and its result is drawn in the click's own frame; a worker's comes a fixed number of frames later, another blow than the prepared one draws.
 
-- 9af88de56 (§13.8) is reverted, and `box-fx` no longer draws a family blow from the stroke's table (`createStrikeBlow`, the prepared decision, the support's shift and the `blows_*` metrics are out of it):
-  the blow is the authored motion with `seat`, `clearOfHead`, `keepInReach` and `askTheArm` on, as before #797. The libraries stay, not wired: `fx/strike-blow.ts`, `fx/strike-stroke.ts`, `fx/strike-point.ts`,
-  `strike-decision` and `strike-hand-path` of game-weapons, `arm-chain` of game-characters.
-- §12.10 (c4de534f9, the left 1p carry mirrored) is reverted too: the authored left motions were written on the old carry, and on the mirrored one 10 left-handed 1p blows of `edge-forward` lose their edge (measured again 2026-12-22).
-  The defect it fixed is back: in 1p, left hand, `left-carry-mirror` fails 7 of 38 on this code (police baton, baseball bat, nail bat, iron pipe, crowbar, sledgehammer, pickaxe).
-- The suites that measure only that drawing left with it and come back with it: `aim-strike`, `strike-on-arm`, `strike-arm-track`, `strike-track-rest`, `strike-arm-playback`, `blow-prepared`, `blow-prepared-pending`,
-  `strike-pose-through-blow` (on the authored motion 34 of 38 tool and hand pairs fail its elbow, blade-plane and tip measures, ceiling 20), `left-carry-mirror`, `arm-pin`.
-- `strike-clear-of-body` stays: on the authored motion all 39 cases pass, the tool out of the head, the trunk and the legs, and its ledger of 16 known cases is empty.
+The police baton's jab is not this search's: aimed level from the eye, it lands at the eye's height, 60 cm over a shoulder the body's lean has taken 12 cm down, and every hold the short end has on that point has
+the wrist 43 to 55 cm over the shoulder. What would lower the hand is where the blow lands or how far the jab leans, both the decision's.
+
+### 13.13 Both arms whole (2026-12-26)
+
+The anatomy review measured both bones of both arms, frame by frame and past the blow's end, where the guards measured the tool and the working hand. Three causes:
+
+- **The stroke's search did not know the arm it moved.** Its cost had the tool, the forearm in the trunk and the hand; not the upper arm, the head for either bone, nor how far behind the body the shoulder goes. Aimed high,
+  the net of holds at the impact started from the decision's wrist, over the head, and every hold of it had the arm through the face. The net starts before the chest now (`STROKE_BEFORE`), and `bonesInside`
+  and `behindCost` (60°, `ARM_JOINT_LIMITS.shoulderExtension`) are in the cost.
+- **The support arm was nobody's.** It was solved each frame to the haft, its elbow wherever that frame's search left it: through the trunk, and from one side of the head to the other between two frames. It is
+  marched after the working arm on the same samples, from the impact outward, at the same rate and out of the same body (`supportMarched`, `HandStrikeTrack.support`). The fist is put on the haft exactly at each
+  frame drawn, and the wrist gives no more than its range.
+- **The view's rest is not a hold the body's arm has.** In the first person the shoulders, the elbows and the tool went from one to the other in the frame the blow began or ended. They take 0.16 s (`easeInView`,
+  `easeStrike`), over before the strike.
+
+| | before | now |
+|---|---|---|
+| third person, a bone in the head | 16.8 cm (working), 16.5 cm (support) | 1.8 cm (sickle, left hand, aimed high), 0 (support) |
+| the support arm in the trunk | 17.2 cm | 8.8 cm, the katana's own rest |
+| the upper arm behind the body | 69.5° | 52° |
+| the support upper arm, in one frame | 171° | 30° |
+| the support hand, in one frame | 172° | 83° (the crowbar, left hand, aimed high), 36° the next |
+| the working hand, in one frame | 37° | **73°, worse**: the police baton's flip-out swing (level, low); 54° the stabbing knives |
+| first person, the hand as the blow ends, in one frame | 66.5° | 39° (one-handed knives), 28° (two hands) |
+
+In the first person a bone in the head costs a quarter of what it does in the third (`BONE_UNSEEN`): neither head nor trunk is drawn, and at full cost a shorter body's hand was pushed out of the view.
+
+Guards: `blow-drawn-arms.test.ts` and both arms in `strike-clear-of-body.test.ts`: 61 cases red on the code before.
+
+Left: the crowbar's support hand and the baton's working hand above (the baton turns faster since a blunt head has to come at its target from behind, `STROKE_BEHIND`); the police baton's jab still has the hand over the head (§13.12.1); the free hand of a one-handed stab moves its elbow 32 cm in a frame in the first person (frame 8, not
+the blow's track); the support arm's 8 to 9 cm in the trunk's box is the rest's. The search is sensitive: a hundredth on `STROKE_GAIN` moves which hold wins, so a new tool or aim is measured, not assumed.

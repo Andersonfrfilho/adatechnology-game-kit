@@ -476,10 +476,13 @@ export function holdOfProp(THREE: Three, group: THREE_NS.Object3D, category: str
     : long && head && headSize ? { part: group, offset: head.position.clone().add(V(THREE, -headSize.x * 0.15, -headSize.y / 2 - HAND_HOLD.palm, 0)), quaternion: forendFrame(THREE) } : null
   // a two-handed tool's shaft runs from a hand's width off the right hand, past the left grip, never past the end of the haft
   const tail = boxIn(THREE, group, group).min.x + HAND_HOLD.slideEnd
-  const slideTo = support && left ? right.offset.clone().lerp(left.offset, HAND_HOLD.slideTo) : null
+  // the palm slides along the haft on its own side of it: from the support's own palm to where it would close at the handle (the two palms face each other across the haft, and a line
+  // from one to the other ran the sliding hand through the wood)
+  const beside = support && left ? left.offset.clone().add(handle.position).sub(support.position) : null
+  const slideTo = beside && left ? beside.clone().lerp(left.offset, HAND_HOLD.slideTo) : null
   if (slideTo && left && slideTo.x < tail) slideTo.lerp(left.offset, (tail - slideTo.x) / Math.max(1e-6, left.offset.x - slideTo.x))
-  const slideLeft = support && left && slideTo && supportHollow
-    ? { part: group, from: right.offset.clone().lerp(left.offset, HAND_HOLD.slideFrom), to: slideTo, hollow: supportHollow, round: group.getObjectByName('roundHaft') !== undefined }
+  const slideLeft = beside && left && slideTo && supportHollow
+    ? { part: group, from: beside.clone().lerp(left.offset, HAND_HOLD.slideFrom), to: slideTo, hollow: supportHollow, round: group.getObjectByName('roundHaft') !== undefined }
     : null
   // a hand on a shaft closes around it like the other one; under a long gun's barrel it only cradles it
   // a long gun's prop stands upright (its middle plane z = 0); any other prop lies flat, mirrored across the flat plane through its handle's axis (the middle of the whole tool is off

@@ -73,6 +73,8 @@ export type GunnerGun = {
     lead?: number | null
     readonly landed?: boolean
     readonly trunk?: { readonly lean: number; readonly turn: number }
+    /** It takes the other hand too: a gun held alone cannot be done it. */
+    takesBothHands(action: string): boolean
     act(action: GunnerAction, /** The chamber looked into or racked is empty. */ thrown?: 'nothing', seconds?: number): boolean
     setView(view: { readonly camera: THREE_NS.Camera; readonly root: THREE_NS.Object3D; readonly aim: number } | null): void
     setPitch(pitch: number): void
@@ -686,6 +688,10 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   }
   /** Its other hand has a gun of its own: one put away for this one's magazine change gives the hand back. */
   const isBusyElsewhere = (hand: Hand): boolean => (isOut(hand.off ? main : second) || (hand.off ? main : second).reaching) && !hand.gun?.tool.action?.startsWith('reload')
+  /** A run alone swings the support hand: it comes back for what takes both, unless something else has it. */
+  const comesBack = (hand: Hand, action: string): void => {
+    if (hand.gun && !shield && !settings.oneHanded && hand.gun.tool.takesBothHands(action) && !isBusyElsewhere(hand) && !isPropped()) hand.gun.tool.alone = false
+  }
   /** The blow with the butt going on, and where it lands: the point is held from the landing on. */
   let whipping: { readonly gun: GunnerGun; at: ((point: THREE_NS.Vector3) => void) | null } | null = null
   /** Who took a blow with the butt is still right there: the gun does not go back to the end of the arms, through that body, but to the high guard. */
@@ -1019,6 +1025,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       const hand = off ? second : main
       // the other gun is in its holster: its hand is free for this one's magazine
       if (hand.gun && !shield && !settings.oneHanded && action.startsWith('reload')) hand.gun.tool.alone = false
+      comesBack(hand, action)
       const thrown = hand.emptied && (action === 'check' || action === 'rack') ? 'nothing' : undefined
       if (hand.gun?.tool.act(action, thrown, seconds) || withFreeHand(hand, () => hand.gun!.tool.act(action, thrown, seconds))) return true
       // it takes the hand that holds the shield: once that is on its sling
@@ -1050,6 +1057,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     },
     accessory(work, off = false) {
       const hand = off ? second : main
+      comesBack(hand, work.action)
       return hand.gun !== null && (hand.gun.tool.accessory(work) || withFreeHand(hand, () => hand.gun!.tool.accessory(work)))
     },
     levers({ safe, burst }, off = false, laid = false) {
@@ -1123,7 +1131,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
           if (gun.tool.holstered === stowed.on) hand.stowed = null
           else gun.tool.act(stowed.on ? 'holster' : 'draw', undefined, Math.max(QUICKEST_STOW, stowed.seconds))
         }
-        if (!shield) gun.tool.alone = isBusyElsewhere(hand) || isPropped() || (isRunning && !isCrowded) || (Boolean(settings.oneHanded) && hand !== helped)
+        const isSwinging = isRunning && !isCrowded && !(gun.tool.action && gun.tool.takesBothHands(gun.tool.action))
+        if (!shield) gun.tool.alone = isBusyElsewhere(hand) || isPropped() || isSwinging || (Boolean(settings.oneHanded) && hand !== helped)
         if (hand === helped && gun.tool.action === null) helped = null
         gun.tool.lead = aboutFace?.lead ?? null
         gun.tool.update?.(dt, { fired: hand.shots, last: hand.emptied, reloading: reloading && !gun.works, guard: held })

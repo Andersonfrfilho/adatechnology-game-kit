@@ -1,5 +1,11 @@
 # @adatechnology/game-characters-three
 
+## 0.27.2
+
+### Patch Changes
+
+- de7e9aa: Recarregar, puxar o ferrolho, conferir ou mexer num acessório correndo: a mão de apoio volta à arma e fica nela até a ação acabar (antes a corrida a devolvia ao balanço, e a pistola vazia não tinha o ferrolho puxado). `FirearmInHand` ganha `takesBothHands(action)`.
+
 ## 0.27.1
 
 ### Patch Changes

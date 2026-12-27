@@ -887,6 +887,9 @@ export type FightArms = {
 const SHORT_RISE = 4
 /** A blow coming back is let go once its fist is this near its guard (the share of the way to its contact). */
 const BACK_IN_GUARD = 0.02
+/** CHOSEN: a blow of both hands goes ahead up to this far to a side, degrees; past it its hands come to either side of the aim, each this far from it at the cone's edge, metres. */
+const ASIDE_FROM = 30
+const PALM_ASIDE = 0.1
 
 /** The two fists of one body in a fight: the blow playing and the one before it, thrown short from near. Made once per body. */
 export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = CLOSE_STRIKE_DEFAULTS): FightArms => {
@@ -900,9 +903,25 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
   const none = new Float64Array(3)
   /** The other hand of a blow of both: where it goes, and what the trunk was turned for the first. */
   const besideGoal = new Float64Array(3)
+  /** Where a blow of both goes, before its hands come to either side of it. */
+  const blow = new Float64Array(3)
   const beside: StrikeShort = { guard: none, share: 0, weight: 1, load: 0, turn: 0, along: 0, still: true }
   const twists = [poseSlot(skeleton, 'thoracic', 'twist'), poseSlot(skeleton, 'lumbar', 'twist')] as const
   const twistOf = (pose: Float64Array): number => pose[twists[0]]! + pose[twists[1]]!
+  /** How much a blow of both hands goes to a side: 0 ahead, 1 at the edge of the cone. */
+  const asideOf = (blow: ArrayLike<number>): number => clamp01(((Math.abs(Math.atan2(blow[0]!, blow[2]!)) * 180) / Math.PI - ASIDE_FROM) / (STRIKE_AIM_CONE - ASIDE_FROM))
+  /** Whether the first hand of `of` is the one away from the side `blow` goes to. */
+  const isInner = (of: StrikeFist, blow: ArrayLike<number>): boolean => blow[0]! * (of.hand === 'L' ? 1 : -1) < 0
+  /** Turns `hand` round the body to `share` of the way from where it is to `by` radians round from `blow`, on the side `outer` (1 farther round, -1 less). */
+  const placeRound = (blow: ArrayLike<number>, hand: Float64Array, outer: 1 | -1, share: number): void => {
+    const way = Math.atan2(blow[0]!, blow[2]!)
+    const at = Math.atan2(hand[0]!, hand[2]!)
+    const length = Math.hypot(hand[0]!, hand[2]!)
+    const to = way + (outer * Math.sign(way) * PALM_ASIDE) / Math.max(PALM_ASIDE, length)
+    const round = at + share * Math.atan2(Math.sin(to - at), Math.cos(to - at))
+    hand[0] = length * Math.sin(round)
+    hand[2] = length * Math.cos(round)
+  }
   /** The other hand of `of` beside the first at `goal`, as far from it as the clip has the two, turned to where the blow goes. */
   const aimBeside = (pose: Float64Array, stand: boolean | 'airborne', of: StrikeFist, other: ArrayLike<number>, weight: number, turned: number, onSkin: ((goal: Float64Array) => void) | null): void => {
     const turn = Math.atan2(goal[0]!, goal[2]!) - Math.atan2(of.knuckle[0]!, of.knuckle[2]!)
@@ -911,6 +930,7 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
     besideGoal[0] = goal[0]! + x * c + z * s
     besideGoal[1] = goal[1]! + other[1]! - of.knuckle[1]!
     besideGoal[2] = goal[2]! - x * s + z * c
+    if (isInner(of, blow)) placeRound(blow, besideGoal, 1, asideOf(blow))
     onSkin?.(besideGoal)
     beside.turn = turned
     // no farther round than the chest already faces: the trunk's turn is the first hand's
@@ -1016,6 +1036,8 @@ export const createFightArms = (skeleton: Skeleton, config: CloseStrikeConfig = 
         for (let c = 0; c < 3; c++) goal[c] = oldGoal[c]! + (goal[c]! - oldGoal[c]!) * smoothstep(gone)
       }
       aimed = true
+      blow.set(goal)
+      if (fist.other && isInner(fist, blow)) placeRound(blow, goal, -1, asideOf(blow))
       const off = arm.aim(pose, stand, goal, weight, fist.knuckle, short, fist.other !== undefined)
       along = share > 0 ? short.along : 0
       if (fist.other) aimBeside(pose, stand, fist, fist.other, weight, twistOf(pose) - straight, onSkin)

@@ -277,6 +277,9 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   const goalPose = createPose(skeleton)
   const spare = createPose(skeleton)
   const work = createPose(skeleton)
+  /** The pose before its leg was brought out of the other body, and what that turned each joint of it by in the last frame. */
+  const unmoved = createPose(skeleton)
+  const wayOut = new Float64Array(n)
   const residual = new Float64Array(rowCount)
   const trial = new Float64Array(rowCount)
   const jacobian = new Float64Array(rowCount * n)
@@ -755,6 +758,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     begin(contactPose) {
       clip.set(contactPose)
       goalPose.set(contactPose)
+      wayOut.fill(0)
       poseStood(clip, true)
       for (let c = 0; c < 3; c++) {
         stood[c] = posed.position[sAnkle * 3 + c]!
@@ -870,7 +874,22 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       }
       if (weight > 0) offFloor(pose, stand)
       // the blow landed, the foot is held by nothing: the leg goes round a body that falls over it
-      if (other) stayOut(pose, stand, follow ? weight * smooth(Math.max(0, left)) : 0)
+      if (other) {
+        unmoved.set(pose)
+        stayOut(pose, stand, follow ? weight * smooth(Math.max(0, left)) : 0)
+        poseSkeleton(skeleton, pose, posed, stand)
+        if (!follow && raised() > STANDS) {
+          // out of it by going under the floor, the body stood on that foot for a frame: on from the way out it had the frame before, where that is no deeper in it
+          const depth = Math.max(config.pressed, deepestOf(0, pointsOver))
+          work.set(pose)
+          for (let k = KICKING; k < n; k++) pose[slots[k]!] = unmoved[slots[k]!]! + wayOut[k]!
+          stayOut(pose, stand, 0)
+          offFloor(pose, stand)
+          poseSkeleton(skeleton, pose, posed, stand)
+          if (deepestOf(0, pointsOver) > depth) pose.set(work)
+        }
+        for (let k = KICKING; k < n; k++) wayOut[k] = pose[slots[k]!]! - unmoved[slots[k]!]!
+      }
       return off
     },
   }
