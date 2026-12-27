@@ -345,11 +345,11 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     for (let c = 0; c < 3; c++) ballAt[c] = p[a * 3 + c]! + (p[b * 3 + c]! - p[a * 3 + c]!) * u + shift[c]!
     return radius
   }
-  /** How far to look round a point that asks for `room` metres: a woman's hips with room to spare ask for more than `AVOID_WITHIN`, and looked for only that far they were in a body metres away. */
+  /** How far to look round a point that asks for `room` metres in taking the whole body out of one that falls: a woman's hips with room to spare ask for more than `AVOID_WITHIN`, and looked for only that far they were in a body metres away. */
   const withinOf = (room: number): number => Math.max(AVOID_WITHIN, room)
-  const depthOf = (k: number): number => {
+  const depthOf = (k: number, falls = false): number => {
     const radius = readBall(k)
-    return Math.max(0, radius + gap - distanceTo(ballAt[0]!, ballAt[1]!, ballAt[2]!, withinOf(radius + gap)))
+    return Math.max(0, radius + gap - distanceTo(ballAt[0]!, ballAt[1]!, ballAt[2]!, falls ? withinOf(radius + gap) : AVOID_WITHIN))
   }
   const outAt = new Float64Array(pointsArms * 4)
   const seenNow = new Float64Array(4 + pointsArms * 5)
@@ -663,7 +663,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       deep = 0
       for (let k = 0; k < pointsArms; k++) {
         if (!reads(k)) continue
-        const depth = depthOf(k)
+        const depth = depthOf(k, landed !== false)
         if (depth <= deep) continue
         deep = depth
         at = k

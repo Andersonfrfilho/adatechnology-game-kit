@@ -2140,6 +2140,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (stood && Math.hypot(stands.x - stood.x - roomGiven.x, stands.z - stood.z - roomGiven.z) > WALKED) giving = false
       stood = { x: stands.x, z: stands.z }
       roomGiven.x = roomGiven.z = 0
+      // (walked off, its legs are not there any more: the body lying is not turned aside by where they were, it slid 18 cm over the floor)
+      if (!giving) felling = null
       const down = giving ? lock.body.npc?.down : null
       const phase = down?.phase
       if (!down || (phase !== 'fall' && phase !== 'lie')) return false
