@@ -48,8 +48,8 @@ export type AccessoryWork = { readonly place: AccessoryPlace; readonly object: T
 /** The moments of a magazine change, seconds of a change of `RELOAD_SECONDS`; `rack*` only when the gun ran dry. */
 const RELOAD_SECONDS = 1.8
 const AT = { in: 0.25, drops: 0.04, opened: 0.1, leaves: 0.07, over: 0.42, on: 0.52, pull: 0.58, clear: 0.74, level: 0.92, under: 1.08, turned: 1.2, home: 1.3, back: 1.7, rackOn: 1.6, rackHeld: 1.68, rackBack: 1.82, rackLet: 1.87, slideHome: 1.91, backEmpty: 2.3 } as const
-/** When the new magazine is in the hand (`AT.on`), seconds of the change. */
-export const MAGAZINE_IN_HAND = AT.on
+/** When the gun and the pouch take up another kind of magazine, seconds of the change: the old one has dropped, the hand has not taken the new one yet. */
+export const MAGAZINE_SWAPPED = AT.over
 /** The moments of a holstering, seconds; a draw is the same way back. */
 /** How far a gun leans out over a holster on the waist, radians: from a gun this long out of it, all of it with so much more, metres. */
 const LEAN_OUT = { most: 0.3, from: 0.2, over: 0.08 } as const
