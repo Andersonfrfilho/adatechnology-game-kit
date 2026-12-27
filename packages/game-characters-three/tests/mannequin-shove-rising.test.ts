@@ -60,3 +60,78 @@ const shoved = async (id: (typeof CASES)[number][0], camera: (typeof CASES)[numb
 }
 
 it.each(EVERY)(TITLE, shoved, 600000)
+
+/**
+ * Face down and still coming up off the floor (the page, 2026-12-27: in the third person the palms came onto average_f, the shove was not counted and she went on rising). Each case: where the player stands,
+ * past the hips along the legs or beside the middle of the trunk (metres), the frames of her rise as the shove is pressed, and the frames a second.
+ */
+const PRONE = [
+  ['feet', 1.1, 54, 60],
+  ['feet', 1.1, 54, 30],
+  ['right', 0.7, 54, 60],
+  ['right', 0.7, 54, 30],
+  // a knuckle was on her with the middle of the palm 30 to 33 mm over the hollow beside: not counted
+  ['feet', 1, 47, 60],
+  ['feet', 1.2, 61, 60],
+  ['right', 0.6, 52, 60],
+  ['right', 0.8, 89, 60],
+] as const
+/**
+ * The most the middle knuckle of the nearer hand may be from the skin drawn in the frame of the contact, metres: the 3 cm a palm counts from and the 1.5 cm the joint is deep in the hand (logged 2026-12-27:
+ * 16 to 38 mm).
+ */
+const KNUCKLE_OFF = 0.045
+/** For how many of those frames the player stands there. */
+const PLACED_FOR = 30
+let fallsReady = false
+
+it.each(PRONE)('average_f face down and getting up, shoved from her %s at %f m, %i frames into it, in the third person at %i fps: it lands and she goes back down', async (from, away, rising, rate) => {
+  const id = 'average_f'
+  // the clips of her falls are kept from one bench to the next: with none yet she only stumbles from the first shove
+  if (!fallsReady) await fellerOf(await openPunchBench({ perTest: true }), id).fell('shove')
+  fallsReady = true
+  const bench = await openPunchBench({ perTest: true })
+  const { play, room, frames, avatar, standAt, placeOf, drawnGap } = bench
+  const { phase, node: at } = fellerOf(bench, id)
+  const run = (seconds: number, each: () => void = () => undefined, until: () => boolean = () => false): void => {
+    for (let i = 0; i < Math.round(seconds * rate) && !until(); i++) {
+      room.update(1 / rate)
+      each()
+    }
+  }
+  const root = room.scene.getObjectByName(`play-${id}`)!
+  room.setCameraMode('third')
+  const faceUp = (): number => new THREE.Vector3(0, 0, 1).applyQuaternion(root.getObjectByName('thoracic')!.getWorldQuaternion(new THREE.Quaternion())).y
+  // from behind her as she stands there first: she goes down on her face
+  play.setKickRoll(() => 0.99)
+  standAt(id, 0.6, placeOf(id, 'chest'), 180)
+  frames(10)
+  play.shove({ impulse: 400 })
+  frames(90, () => phase() !== null)
+  frames(400, () => phase() === 'lie')
+  expect(phase()).toBe('lie')
+  expect(faceUp()).toBeLessThan(-0.5)
+  frames(400, () => phase() === 'rise')
+  frames(rising - PLACED_FOR)
+  const hips = at('pelvis'), chest = at('thoracic')
+  const along = at('head').sub(hips).setY(0).normalize()
+  const place = from === 'feet' ? hips.clone().addScaledVector(along, -away) : hips.clone().add(chest).multiplyScalar(0.5).add(new THREE.Vector3(along.z, 0, -along.x).multiplyScalar(away))
+  room.look([place.x, avatar().eye().y, place.z], [chest.x, chest.y, chest.z])
+  run(PLACED_FOR / 60)
+  expect(phase()).toBe('rise')
+  const { landed } = play.shoves
+  const { contacts } = play.fight
+  expect(play.shove()).toBe(true)
+  let off = Infinity
+  let after = '-'
+  run(1.6, () => {
+    if (off < Infinity || play.fight.contacts === contacts) return
+    off = Math.min(...['L', 'R'].map((side) => drawnGap(avatar().mannequin.nodes.get(`middleMCP${side}`)!.getWorldPosition(new THREE.Vector3()).toArray())))
+    after = `${phase()}`
+  })
+  const row = `from her ${from} at ${away} m, frame ${rising}, ${rate} fps: ${play.shoves.landed > landed ? 'landed' : 'MISSED'}, knuckles ${(off * 1000).toFixed(0)} mm off, ${after} in that frame`
+  console.log(`shove prone: ${row}`)
+  expect(play.shoves.landed, row).toBe(landed + 1)
+  expect(after, row).not.toBe('rise')
+  expect(off, row).toBeLessThan(KNUCKLE_OFF)
+}, 600000)
