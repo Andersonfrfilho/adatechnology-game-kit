@@ -1,5 +1,14 @@
 # @adatechnology/game-kit-defaults
 
+## 1.11.2
+
+### Patch Changes
+
+- Updated dependencies [f1b2da2]
+  - @adatechnology/game-characters@0.8.0
+  - @adatechnology/game-characters-people@0.7.5
+  - @adatechnology/game-crowd@0.9.2
+
 ## 1.11.1
 
 ### Patch Changes
