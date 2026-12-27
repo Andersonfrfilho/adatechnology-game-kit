@@ -1,7 +1,7 @@
 import { ARM_POSE_SIZE, ARM_STATE_SIZE, armBlend, armForward, clipEventsBetween, sampleFirstPersonClip, strikeArmSpecOf } from '@adatechnology/game-characters'
 import type { ArmChainSpec, FirstPersonClip, FirstPersonSampleChannel } from '@adatechnology/game-characters'
 import { HAND_STRIKE_TRACK_VERSION, markKitOrigin } from '@adatechnology/game-contracts'
-import type { HandPose, HandStrikeTrack, HandTargets } from '@adatechnology/game-contracts'
+import type { HandPose, HandStrikeArm, HandStrikeTrack, HandTargets } from '@adatechnology/game-contracts'
 
 import playerPreset from '../presets/player-avatar.json'
 import preset from '../presets/first-person-arms.json'
@@ -29,8 +29,10 @@ import type {
 } from './types'
 
 const DEFAULT_BLEND = 0.18
-/** The share of a blow's track at each end where the view's own arm blends into the track's joints and back out (`HandStrike.track`), as the body's reach does. */
-const TRACK_ENDS = 0.1
+/** Seconds the shoulder and the elbow take from where they were drawn to the arm of a blow as it starts, and back to the view's as it ends (the tool's own, `BoxFx`). */
+const STRIKE_EASE = 0.16
+/** A hand asked this near (m, radians) where a blow's track has it is the track's. */
+const ON_TRACK = { distance: 1e-3, angle: 1e-2 } as const
 const ELBOW_SEGMENTS = 8
 /** An arm is stretched to this fraction of its length before the shoulder moves toward the target. */
 const REACH_SLACK = 0.97
@@ -103,6 +105,8 @@ export const FIRST_PERSON_COLORS: FirstPersonColors = {
 type Pose = { p: THREE_NS.Vector3; q: THREE_NS.Quaternion; grip: number; scale: number }
 
 type Segment = THREE_NS.Mesh
+/** The joints of an arm, in the space of the arms root (the camera's). */
+type ArmJoints = { readonly shoulder: THREE_NS.Vector3; readonly elbow: THREE_NS.Vector3; readonly wrist: THREE_NS.Vector3 }
 type Arm = {
   side: 'R' | 'L'
   sign: 1 | -1
@@ -122,6 +126,8 @@ type Arm = {
   drawn: Pose
   /** The joints of the arm as drawn, in the space of the arms root (the camera's). */
   joints: { shoulder: THREE_NS.Vector3; elbow: THREE_NS.Vector3; wrist: THREE_NS.Vector3 }
+  /** Whether a blow draws the arm, how much of the way from where it was drawn before that changed is left (1 to 0), how far round its elbow goes (radians), those joints, and the hold's the blow began from (`easeStrike`). */
+  strike: { on: boolean; left: number; round: number; from: ArmJoints; rest: ArmJoints }
   /** 0 in the view, 1 dropped out of it and not drawn (`hideWhenIdle`). */
   away: number
 }
@@ -241,7 +247,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     const cuff = limb(root, rig.radius.cuff, rig.radius.cuff, CUFF_LENGTH, materials.cuff)
     const elbow = ball(root, rig.radius.elbow * 1.02, materials.sleeve)
     elbow.name = `first-person-elbow-${side}`
-    arms[side] = { side, sign, hand, anchor, upper, fore, cuff, elbow, shown: newPose(THREE), from: newPose(THREE), mode: null, blend: 1, drawn: newPose(THREE), joints: { shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3() }, away: options.hideWhenIdle ? 1 : 0 }
+    arms[side] = { side, sign, hand, anchor, upper, fore, cuff, elbow, shown: newPose(THREE), from: newPose(THREE), mode: null, blend: 1, drawn: newPose(THREE), joints: { shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3() }, strike: { on: false, left: 0, round: Number.NaN, from: { shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3() }, rest: { shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3() } }, away: options.hideWhenIdle ? 1 : 0 }
   }
 
   /** The glove model of the worn item on each hand (null takes it off): fitted to the hand in its frame, so the left hand's mirror turns it into a left glove. */
@@ -367,13 +373,12 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   /**
    * A blow's working arm played from its track (`HandStrike.track`, golpe-antebraco), as the third person's body plays it: the joints at the track's time (`armBlend` of the two
    * samples about it, `armForward` on the march's chain), carried by the track's chest into the camera's space from the drawn shoulder, each bone the rig's length along the
-   * chain's line, so the forearm's twist and the wrist's swing are the march's and no reach is solved for the arm. At the blow's ends (`TRACK_ENDS` of it) the view's own arm
-   * blends in and out.
+   * chain's line, so the forearm's twist and the wrist's swing are the march's and no reach is solved for the arm. The support arm's is played the same (`HandStrikeTrack.support`).
    */
   const strikePlay = {
     track: null as HandStrikeTrack | null,
     id: -1,
-    spec: null as ArmChainSpec | null,
+    spec: { R: null, L: null } as Record<'R' | 'L', ArmChainSpec | null>,
     state: new Float64Array(ARM_STATE_SIZE),
     pose: new Float64Array(ARM_POSE_SIZE),
     chest: new THREE.Quaternion(),
@@ -384,31 +389,33 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     hand: new THREE.Quaternion(),
     line: new THREE.Vector3(),
   }
-  /** The track the arm of `side` plays now, or null (no blow, another hand's, another layout, a trial). */
-  const strikeTrackOf = (side: 'R' | 'L'): HandStrikeTrack | null => {
+  const strikeArmOf = (side: 'R' | 'L', track: HandStrikeTrack): HandStrikeArm | null => (track.hand === side ? track : track.support?.hand === side ? track.support : null)
+  /** The arm of the track `side` plays now, or null (no blow, a hand it does not have, another layout, a trial). */
+  const strikeTrackOf = (side: 'R' | 'L'): HandStrikeArm | null => {
     const track = strikePlay.track
-    if (!track || track.version !== HAND_STRIKE_TRACK_VERSION || track.hand !== side || track.count < 2) return null
-    if (track.id !== strikePlay.id || !strikePlay.spec) {
+    if (!track || track.version !== HAND_STRIKE_TRACK_VERSION || track.count < 2) return null
+    if (track.id !== strikePlay.id) {
       strikePlay.id = track.id
-      strikePlay.spec = strikeArmSpecOf(track.hand, track.bones, track.reference)
+      for (const each of ['R', 'L'] as const) {
+        const arm = strikeArmOf(each, track)
+        strikePlay.spec[each] = arm ? strikeArmSpecOf(each, arm.bones, arm.reference, each !== track.hand) : null
+      }
     }
-    return track
+    return strikePlay.spec[side] ? strikeArmOf(side, track) : null
   }
   /** The joint of `strikePlay.pose` at `at`, carried by the track's chest, in the camera's space. */
   const trackPoint = (track: HandStrikeTrack, at: number, out: THREE_NS.Vector3): THREE_NS.Vector3 =>
     out.fromArray(strikePlay.pose, at).applyQuaternion(strikePlay.world.fromArray(track.chest.quaternion)).add(strikePlay.line.fromArray(track.chest.position)).sub(camPosition).applyQuaternion(camInverse)
-  /** The track's joints at its time into `bone`, `elbowAt` and `out` (camera space, from `shoulder`), blended with the view's own arm already there by `1 - share`. */
-  const playStrikeInto = (track: HandStrikeTrack, pose: Pose, out: Pose): void => {
-    const spec = strikePlay.spec!
-    const end = track.times[track.count - 1]!
-    const ramp = TRACK_ENDS * end
-    const share = ramp > 0 ? Math.max(0, Math.min(1, track.time / ramp, (end - track.time) / ramp)) : 1
+  /** The joints of the track's arm `marched` at its time into `shoulder`, `elbowAt`, `bone` and `out` (camera space). */
+  const playStrikeInto = (marched: HandStrikeArm, pose: Pose, out: Pose): void => {
+    const track = strikePlay.track!
+    const spec = strikePlay.spec[marched.hand]!
     let k = 0
     while (k < track.count - 2 && track.times[k + 1]! <= track.time) k++
     const span = track.times[k + 1]! - track.times[k]!
     const between = span > 0 ? Math.max(0, Math.min(1, (track.time - track.times[k]!) / span)) : 0
-    armBlend(spec, track.shoulder, track.states, k * ARM_STATE_SIZE, track.states, (k + 1) * ARM_STATE_SIZE, between, strikePlay.state, 0)
-    armForward(spec, track.shoulder, strikePlay.state, 0, strikePlay.pose, 0)
+    armBlend(spec, marched.shoulder, marched.states, k * ARM_STATE_SIZE, marched.states, (k + 1) * ARM_STATE_SIZE, between, strikePlay.state, 0)
+    armForward(spec, marched.shoulder, strikePlay.state, 0, strikePlay.pose, 0)
     const p = strikePlay.pose
     // the chest's frame into the camera's: the world's turn of the chest, then the camera's inverse
     strikePlay.chest.fromArray(track.chest.quaternion).premultiply(camInverse)
@@ -419,20 +426,29 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     trackPoint(track, 3, strikePlay.wrist)
     strikePlay.hand.set(p[6]!, p[7]!, p[8]!, p[9]!).premultiply(strikePlay.chest)
     // the view's hand is held from its own wrist: the middle of the palm is the march's, a palm's length past the body's
-    strikePlay.wrist.addScaledVector(strikePlay.line.set(1, 0, 0).applyQuaternion(strikePlay.hand), track.bones.palm - rig.wrist * pose.scale)
-    if (share < 1) {
-      strikePlay.shoulder.lerp(shoulder, 1 - share)
-      strikePlay.elbow.lerp(elbowAt, 1 - share)
-      strikePlay.wrist.lerp(bone.end, 1 - share)
-      strikePlay.hand.slerp(out.q, 1 - share)
-    }
+    strikePlay.wrist.addScaledVector(strikePlay.line.set(1, 0, 0).applyQuaternion(strikePlay.hand), marched.bones.palm - rig.wrist * pose.scale)
     shoulder.copy(strikePlay.shoulder)
     elbowAt.copy(strikePlay.elbow)
     bone.joint.copy(strikePlay.elbow)
     bone.end.copy(strikePlay.wrist)
-    out.q.copy(strikePlay.hand)
-    fingers.set(1, 0, 0).applyQuaternion(out.q)
-    out.p.copy(bone.end).addScaledVector(fingers, rig.wrist * pose.scale)
+    // the hand is on the tool: where the tool is on its way between the view's rest and the blow (`BoxFx`), the march's elbow holds it there
+    fingers.set(1, 0, 0).applyQuaternion(pose.q)
+    wristAt.copy(pose.p).addScaledVector(fingers, -rig.wrist * pose.scale)
+    if (wristAt.distanceToSquared(bone.end) < ON_TRACK.distance ** 2 && pose.q.angleTo(strikePlay.hand) < ON_TRACK.angle) {
+      out.q.copy(strikePlay.hand)
+      out.p.copy(bone.end).addScaledVector(fingers.set(1, 0, 0).applyQuaternion(out.q), rig.wrist * pose.scale)
+      return
+    }
+    reachWrist(elbowAt.sub(shoulder), marched.bones.upper, strikePlay.elbow.distanceTo(strikePlay.wrist))
+    elbowAt.copy(bone.joint)
+  }
+  /** Lays an arm of bones `upper` and `fore` from `shoulder` to `wristAt`, its elbow toward `pole`; one that does not get there comes with its shoulder. */
+  const reachWrist = (pole: THREE_NS.Vector3, upper: number, fore: number): void => {
+    solveTwoBone(shoulder, wristAt, upper, fore, pole, bone)
+    const short = reachShort.subVectors(wristAt, bone.end)
+    shoulder.add(short)
+    bone.joint.add(short)
+    bone.end.copy(wristAt)
   }
 
   const euler = new THREE.Euler(0, 0, 0, 'YZX')
@@ -521,6 +537,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   const bone = createTwoBone(THREE)
   const shoulder = new THREE.Vector3()
   const wristAt = new THREE.Vector3()
+  const reachShort = new THREE.Vector3()
   const palmAt = new THREE.Vector3()
   const fingers = new THREE.Vector3()
   const towards = new THREE.Vector3()
@@ -658,9 +675,6 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     limitHandToForearm(THREE, { forearm: forearmLine.subVectors(bone.end, bone.joint), hand: pose.q, side: arm.side }, out.q)
     fingers.set(1, 0, 0).applyQuaternion(out.q)
     out.p.copy(bone.end).addScaledVector(fingers, rig.wrist * scale)
-    // a blow's working arm is its track's (`playStrikeInto`): what was solved above only blends in at the blow's ends
-    const track = strikeTrackOf(arm.side)
-    if (track) playStrikeInto(track, pose, out)
     return out
   }
   const onShaft = newPose(THREE)
@@ -678,6 +692,13 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
    * held with the turn the wrist has. Solved once, the hand turned back about its wrist and the fist stood up to 4.5 cm off the haft through the recovery (melee-hands-first.test.ts).
    */
   const solveArmInto = (arm: Arm, pose: Pose, view: View | null, out: Pose, armRole: 1 | -1): Pose => {
+    // an arm of a blow's track is that track's: nothing is solved for it
+    const marched = strikeTrackOf(arm.side)
+    if (marched) {
+      copyPose(out, pose)
+      playStrikeInto(marched, pose, out)
+      return out
+    }
     solveArmOnce(arm, pose, view, out, armRole)
     if (strikeShoulders.weight <= 0 || !slide.active || arm.side !== slide.support || out.q.angleTo(pose.q) < WRIST_SETTLED) return out
     copyPose(onShaft, pose)
@@ -702,9 +723,54 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   const trialAt = new THREE.Vector3()
   const trialTurn = new THREE.Quaternion()
   const trialPoses: Record<'R' | 'L', HandPose> = { R: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }, L: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] } }
-  const drawArm = (arm: Arm, pose: Pose, view: View | null, armRole: 1 | -1): void => {
+  const drawArm = (arm: Arm, pose: Pose, view: View | null, armRole: 1 | -1, dt: number): void => {
     solveArmInto(arm, pose, view, arm.drawn, armRole)
+    easeStrike(arm, dt)
     finishArm(arm, pose)
+  }
+  const eased = { line: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), side: new THREE.Vector3(), here: { shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3() } }
+  /**
+   * A blow's arm hangs from the body's shoulder and goes round on its own elbow, the view's from a shoulder put where the view frames it: taken from the one to the other in the
+   * frame the blow began or ended, the elbow went 30 cm with the hand still. The shoulder and the elbow go over `STRIKE_EASE` from where they were drawn last, into the blow's arm
+   * and out of it to the hold it began from (`strike.rest`: the view's own answer jumps about for the tool's poses on the way back); the hand is on the tool on every frame.
+   * The elbow goes round the line from the shoulder to the wrist at one pace: taken straight across it, it went over to the other side in two frames.
+   */
+  const easeStrike = (arm: Arm, dt: number): void => {
+    const striking = strikeShoulders.weight > 0
+    const { joints, strike } = arm
+    if (striking !== strike.on) {
+      if (striking && strike.left <= 0) copyJoints(joints, strike.rest)
+      strike.on = striking
+      strike.left = first ? 0 : 1
+      strike.round = Number.NaN
+      copyJoints(joints, strike.from)
+    }
+    if (strike.left <= 0) return
+    strike.left = Math.max(0, strike.left - dt / STRIKE_EASE)
+    const share = ease(1 - strike.left)
+    const { line, from, to, side, here } = eased
+    here.shoulder.copy(shoulder)
+    here.elbow.copy(bone.joint)
+    here.wrist.copy(bone.end)
+    const toward = striking ? here : strike.rest
+    wristAt.copy(bone.end)
+    shoulder.lerpVectors(strike.from.shoulder, toward.shoulder, share)
+    line.subVectors(wristAt, shoulder).normalize()
+    from.subVectors(strike.from.elbow, strike.from.shoulder)
+    from.addScaledVector(line, -from.dot(line)).normalize()
+    to.subVectors(toward.elbow, toward.shoulder)
+    to.addScaledVector(line, -to.dot(line)).normalize()
+    let round = Math.atan2(side.crossVectors(from, to).dot(line), from.dot(to))
+    // near half a turn either way is as short: the one it set out on
+    if (!Number.isNaN(strike.round)) round += 2 * Math.PI * Math.round((strike.round - round) / (2 * Math.PI))
+    strike.round = round
+    const mixed = (one: THREE_NS.Vector3, other: THREE_NS.Vector3, one2: THREE_NS.Vector3, other2: THREE_NS.Vector3): number => one.distanceTo(other) + (one2.distanceTo(other2) - one.distanceTo(other)) * share
+    reachWrist(from.applyAxisAngle(line, round * share), mixed(strike.from.shoulder, strike.from.elbow, toward.shoulder, toward.elbow), mixed(strike.from.elbow, strike.from.wrist, toward.elbow, toward.wrist))
+  }
+  const copyJoints = (from: ArmJoints, to: ArmJoints): void => {
+    to.shoulder.copy(from.shoulder)
+    to.elbow.copy(from.elbow)
+    to.wrist.copy(from.wrist)
   }
 
   /** Keeps the drawn shoulder within `SHOULDER_LEASH` reach shifts of the body's: an elbow placed for a hand far out (a table, the ground) never drags the shoulder off the body, the hand stops short instead. */
@@ -928,7 +994,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
         }
         // a left-handed hold (`HandTargets.working` 'L') gives the left arm the working elbow, out to its side in the view, and the right the support's under the tool: with the
         // elbows kept by side, a left hand drawing a bow to the face swung its elbow in, down across the view, and the sleeve hid half of it
-        drawArm(arm, pose, mode === 'target' && targets?.elbows !== 'body' ? viewOf(state.camera) : null, mode === 'target' && targets?.working === 'L' ? (-arm.sign as 1 | -1) : arm.sign)
+        drawArm(arm, pose, mode === 'target' && targets?.elbows !== 'body' ? viewOf(state.camera) : null, mode === 'target' && targets?.working === 'L' ? (-arm.sign as 1 | -1) : arm.sign, dt)
         const shown = arm.away < AWAY_HIDDEN
         for (const part of [arm.anchor, arm.upper, arm.fore, arm.cuff, arm.elbow]) part.visible = shown
       }
