@@ -987,6 +987,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let lastGroundPunch: GroundPunchLanded | null = null
   /** The punch whose fist stopped short of its point at the contact: it still counts if the hand drawn there is on the body (`touchHit`). */
   let shortPunch: string | null = null
+  /** A fist landed this frame on a body on its feet, which is posed only now: the fist goes on with its skin (`MannequinAvatar.followStruck`). */
+  let landedStanding = false
   const touchOf = pure.createStrikeTouch()
   let playerKick: PlayerKick | null = null
   /** The kick whose contact came this frame: answered once the leg is where it goes (`kickAimOf`), by how near the skin the foot is. */
@@ -4882,33 +4884,38 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const lock = blow?.id === id ? blow.lock : null
     const skin = pure.interaction.strikeSkinOf(me.skeleton)
     const n = blow?.n ?? -1
-    return (out) => {
+    /** What it was last on: its low guard, what answers it, and whether the face shows to the fist. Asked again in the same frame (`StrikeAim.again`) these and the shoulder (`at`) stay. */
+    let onLow = false
+    let defence: Reaction['defence'] = null
+    let faced = false
+    const fromShoulder = (joint: THREE_NS.Object3D): void => {
+      const world = joint.getWorldPosition((shoulderVector ??= new THREE.Vector3()))
+      at[0] = world.x
+      at[1] = world.y
+      at[2] = world.z
+    }
+    const aimed = (out: Float64Array, again: boolean): boolean => {
       if (!active || avatar !== me) return false
       // at the trunk or a shoulder: the region as the body stands now, or the forearm of its low guard when it read the blow (`lowBlocks`)
       if (lock && (lock.lying || lock.answer !== 'head')) {
         const fist = me.fight.fistOf(id)
         if (!fist) return false
-        if (!undefended && !lock.lying && other.npc !== null && lowBlocks(other.npc, n) && shoulder) {
-          const world = shoulder.getWorldPosition((shoulderVector ??= new THREE.Vector3()))
-          at[0] = world.x
-          at[1] = world.y
-          at[2] = world.z
+        if (!again) onLow = !undefended && !lock.lying && other.npc !== null && lowBlocks(other.npc, n)
+        if (onLow && shoulder) {
+          if (!again) fromShoulder(shoulder)
           punches.onLowGuard(lock, hand, at, skin, out)
           return true
         }
-        fistShoulderOf(me, fist, at, undefended ? lock.front : me.root.rotation.y)
+        if (!again) fistShoulderOf(me, fist, at, undefended ? lock.front : me.root.rotation.y)
         // (lying, it curls up round the fist as this frame draws it, not as the last one did)
         punches.follow(lock, at, skin, out, hand, lock.meets === undefined && struckOf(lock.body) ? nextPosed(lock.body, frameSeconds) : metPosed(lock))
         return true
       }
-      const defence = undefended ? null : (reactions.get(other)?.defence ?? (guardCovers(other, id) ? 'block' : null))
+      if (!again) defence = undefended ? null : (reactions.get(other)?.defence ?? (guardCovers(other, id) ? 'block' : null))
       const target: Target = { skeleton: other.skeleton, posed: other.posed, frame: frameOf(other) }
       if (defence === 'block' && shoulder) {
         // the fist's shoulder, where the guard is met from
-        const world = shoulder.getWorldPosition((shoulderVector ??= new THREE.Vector3()))
-        at[0] = world.x
-        at[1] = world.y
-        at[2] = world.z
+        if (!again) fromShoulder(shoulder)
         landingOn(me.skeleton, me.root.rotation.y, hand, at, target, kind, true, out)
         return true
       }
@@ -4917,12 +4924,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         return true
       }
       const fist = lock ? me.fight.fistOf(id) : null
-      if (fist) fistShoulderOf(me, fist, at, undefended && lock ? lock.front : me.root.rotation.y)
-      if (lock && fist && !punches.onFace(lock, at)) punches.follow(lock, at, skin, out)
+      if (fist && !again) fistShoulderOf(me, fist, at, undefended && lock ? lock.front : me.root.rotation.y)
+      if (lock && fist && !again) faced = punches.onFace(lock, at)
+      if (lock && fist && !faced) punches.follow(lock, at, skin, out)
       else landingOn(me.skeleton, me.root.rotation.y, hand, at, target, kind, false, out)
       if (defence === 'dodge') dodged = Float64Array.from(out)
       return true
     }
+    return Object.assign((out: Float64Array) => aimed(out, false), { again: (out: Float64Array) => aimed(out, true) })
   }
   /** `stepRoomTo` the point in `AIM_WORLD`, the body of `lock` where it is by the contact. */
   const roomToMeet = (lock: PunchLock<Other>): number => {
@@ -5199,6 +5208,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     // it got up meanwhile: it takes it as a body on its feet
     if (isNearlyUp(other)) standUp(other)
+    // (one that counts by its touch stopped farther from its point than a fist that goes on with the skin may be: `followStruck` would leave it where it is)
+    landedStanding = !touched
     // a blow to the body: stopped on the low guard (the body answers as after a block), or taken on the stomach or the ribs facing the fist
     const low = playerStrike?.id === id && playerStrike.target !== 'head' ? playerStrike.target : null
     if (low) {
@@ -5715,6 +5726,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       poseOther(other, other.lids, true, dt)
       if (other.npc?.down) giveRoomToRise(other, other.npc.down, from, dt)
     }
+    if (landedStanding) avatar?.followStruck()
+    landedStanding = false
     facing = running ? running.other : (others[facingIndexOf(player, others.map((other) => other.place))] ?? null)
     showMarker()
     showVitals()
