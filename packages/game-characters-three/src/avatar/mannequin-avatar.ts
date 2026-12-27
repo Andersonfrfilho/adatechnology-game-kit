@@ -1,5 +1,6 @@
 import { softTissueGait } from '../mannequin/soft-tissue'
 import { skeleton as pure } from '@adatechnology/game-characters'
+import type { BodyCapabilities } from '@adatechnology/game-characters'
 
 import { createHeadHider } from '../player/head-hiding'
 import type { AvatarViewMode } from '../player/head-hiding'
@@ -371,7 +372,11 @@ export type MannequinAvatar = {
   /** The room's walk of a body lying face down (`RoomAvatar.prone`): what `setProne` gave. */
   prone(): ProneView | null
   /** The speeds the room walks the player at (`PLAYER_GAITS`, `RoomAvatar.gaits`): W walks, Shift runs, and what share of them it goes backwards and sideways. */
-  gaits(): typeof PLAYER_GAITS
+  gaits(): PlayerGaits
+  /** What the body can still do with its wounds (`WoundCapabilities.capabilities`), read every frame: it limps, drags a leg, walks bent with a hand on the belly or staggers, and `gaits` is as slow as that. Null: unhurt. */
+  setWounds(body: BodyCapabilities | null): void
+  /** Shares of the healthy speeds with its wounds as they show now, for whoever walks it. */
+  readonly woundSpeed: { readonly walk: number; readonly run: number }
   /** How far the view may pitch with this body (`RoomAvatar.pitchRange`): its neck, head and eyes' range, so the first-person view never looks into the trunk. */
   pitchRange(): { readonly down: number; readonly up: number }
   /** The jump or the fall being played, or null: `flight` while the feet are off the floor, `land` for the landing after. */
@@ -466,6 +471,8 @@ export type MannequinAvatar = {
   readonly lowGuard: number
   /** A blow landed on the body (`RoomAvatar.hitBy`): it flinches and puts a hand where it was hit, as the bodies standing about do (`FLINCH`, `createHurtHand`); a blow to the body folds it (`createBodyBlowLayer`). */
   hitBy(hit: AvatarHit): void
+  /** Calls `listener` with every blow the body takes (`hitBy`); null stops it. */
+  onHit(listener: ((hit: AvatarHit) => void) | null): void
   /** The hurt playing: seconds since the blow and how much of it shows (0 to 1), or null. */
   readonly hurt: { readonly t: number; readonly weight: number; readonly place: string } | null
   /** The body as it was drawn last (its skeleton posed, in the frame of `root`): a body striking at it aims at its face or its guard from it. */
@@ -588,6 +595,13 @@ export const PLAYER_GAITS = {
   backward: { walk: 0.72, run: 0.74 },
   sideways: { walk: 0.56, run: 0.84 },
 } as const
+type PlayerGaits = { readonly walk: number; readonly run: number; readonly crouchWalk: number; readonly backward: { readonly walk: number; readonly run: number }; readonly sideways: { readonly walk: number; readonly run: number } }
+const HEALTHY_SPEED = { walk: 1, run: 1 } as const
+const isHurting = ({ walk, run, trunk, stagger }: BodyCapabilities): boolean => walk.gait !== 'normal' || !run.isAllowed || trunk.bent > 0 || stagger > 0
+/** A hurt body is running while it still goes this much faster than it would walk. */
+const STILL_RUNS = 1.3
+/** The trunk of a hurt body with a tool in its hands: this share of the bend, so that it still looks along it. */
+const BENT_ARMED = 0.5
 
 export const createMannequinAvatar = (options: MannequinAvatarOptions): MannequinAvatar => {
   const { skeleton, mannequin } = options
@@ -689,6 +703,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     landedNow = id
     contactListener?.(id)
   } })
+  let hitListener: ((hit: AvatarHit) => void) | null = null
   let heldYaw: number | null = null
   /** The blow taken last, while it shows: seconds since it, where it landed. */
   /** `share`: how much of the reaction a light blow gets (`FULL_BLOW`). */
@@ -701,6 +716,22 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const hurtArms = (['L', 'R'] as const).flatMap((side) => ARM_SLOTS(side).map((slot) => pure.poseSlot(skeleton, ...(slot.split('.') as [string, string]))))
   let gripped = 0
   const hurtHand = createHurtHand(skeleton)
+  /** The wounds it walks with (`setWounds`); made with the first one: an unhurt body never has it. */
+  let woundGait: pure.WoundGait | null = null
+  let wounds: BodyCapabilities | null = null
+  /** The hand on the belly while it walks bent. */
+  let bellyHand: ReturnType<typeof createHurtHand> | null = null
+  const bellyPlaces = { L: pure.bellyPlaceOf(skeleton, 'L'), R: pure.bellyPlaceOf(skeleton, 'R') }
+  const woundedGaits = { ...PLAYER_GAITS, walk: 0, run: 0, crouchWalk: 0 } as { -readonly [K in keyof PlayerGaits]: PlayerGaits[K] }
+  const gaitsNow = (): PlayerGaits => {
+    if (!woundGait?.isActive) return PLAYER_GAITS
+    const { walk, run } = woundGait.speed
+    woundedGaits.walk = PLAYER_GAITS.walk * walk
+    woundedGaits.crouchWalk = PLAYER_GAITS.crouchWalk * walk
+    // (going from a run to none, it slows down to its walk)
+    woundedGaits.run = Math.max(woundedGaits.walk, PLAYER_GAITS.run * run)
+    return woundedGaits
+  }
   const bodyBlow = pure.createBodyBlowLayer(skeleton)
   const armHit = pure.createArmHitLayer(skeleton)
   const holdingHand = createHurtHand(skeleton, false)
@@ -1439,7 +1470,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     sex: options.sex,
     mannequin,
     skeleton,
-    gaits: () => PLAYER_GAITS,
+    gaits: gaitsNow,
+    setWounds(body) {
+      wounds = body
+      if (!body) woundGait?.reset()
+    },
+    get woundSpeed() {
+      return woundGait?.speed ?? HEALTHY_SPEED
+    },
     prone: () => proneNow,
     // its own arms are seen from its eyes and throw its blows: the page's first-person arms stay hidden while it is worn
     ownArms: true,
@@ -1453,7 +1491,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     update(dt, told) {
       clock += dt
       // the step of a blow is the feet's own: no gait goes with the speed it gives the body
-      const state = stride.quiet || intoFeet > 0 ? { ...told, speed: 0 } : told
+      const asked = stride.quiet || intoFeet > 0 ? { ...told, speed: 0 } : told
+      if (wounds && (woundGait || isHurting(wounds))) (woundGait ??= pure.createWoundGait(skeleton)).step(dt, wounds)
+      const limps = woundGait?.isActive ? woundGait : null
+      const state = limps && asked.running && !limps.canRun && gaitsNow().run < gaitsNow().walk * STILL_RUNS ? { ...asked, running: false } : asked
       // down on the floor (a knockout): the ground clip alone, put on the floor by its own frame
       const wasDown = isDown
       const laid = downSource?.(pose, dt) ?? null
@@ -1574,7 +1615,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // an upright gait whose travel is across the body's front blends in the sideways clip of the same pace (the phase is shared: the left foot lands at 0 in both)
       let side: pure.CompiledSequence | null = null
       let sideOffset = 0
-      let rate = choice.rate
+      /** The clip its wounds change, when it plays one of the two. */
+      const limpClip = limps && !air?.committed && !move && (playing.id === 'walk' || playing.id === 'run') && playing.compiled ? playing.compiled : null
+      const limpStride = limpClip ? limps!.strideOf(limpClip) : 1
+      let rate = limpClip ? Math.min(MAX_RATE, state.speed / (speeds[playing.id as 'walk' | 'run'] * limpStride)) : choice.rate
       // the share of the travel across the body's front is read off the direction of the mean (normalized); a mean too short to have one (a reversal going through) keeps the clip it had
       const length = Math.hypot(travel.front, travel.left)
       const through = length < TRAVEL_THROUGH
@@ -1603,7 +1647,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           // the shared phase advances so that the blended feet go back at the speed of the body: the gait clip's own rate is that phase's, over its duration
           // the rate is the gait clip's; the sideways clip plays at it times its duration over the gait's (the gallop's 0.62 s against the run's 0.7), so the bounds hold the rate the blend shows
           const shown = blend.gait + (blend.side * side.sequence.duration) / playing.compiled.sequence.duration
-          rate = Math.min(MAX_RATE / shown, Math.max(MIN_RATE / shown, state.speed * blend.perMetre * playing.compiled.sequence.duration))
+          rate = Math.min(MAX_RATE / shown, Math.max(MIN_RATE / shown, (state.speed * blend.perMetre * playing.compiled.sequence.duration) / limpStride))
           if (id !== sideClip) {
             // the other side's clip (a key to the opposite one): the pose cross-fades from where it was
             if (sideClip !== null && sideWeight > 0.1) {
@@ -1629,7 +1673,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (!air?.committed) playing.time += dt * (move ? 1 : rate * (backwards && isGait(playing.id) ? -1 : 1))
       else if (air.phase === 'land') playing.time += dt
       fade = Math.min(1, fade + dt / fadeSeconds)
-      sample(target)
+      if (limpClip) limps!.walk(limpClip, speeds[playing.id as 'walk' | 'run'] * limpClip.sequence.duration, playing.time / limpClip.sequence.duration, target)
+      else sample(target)
+      if (limps && !air?.committed && playing.id === 'idle') limps.stand(target)
       if (side && playing.compiled) {
         pure.samplePose(side, (playing.time / playing.compiled.sequence.duration + sideOffset) * side.sequence.duration, sidePose)
         for (let k = 0; k < target.length; k++) target[k] = target[k]! + (sidePose[k]! - target[k]!) * sideWeight
@@ -1697,6 +1743,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       pitchW = dt <= 0 ? pitchWeight : pitchW + (pitchWeight - pitchW) * (1 - Math.exp(-PITCH_FOLLOW * dt))
       bare.set(pose)
       layPitch(dt, state.pitch ?? 0, pitchW)
+      if (limps && choice.id !== 'prone' && !air?.committed) {
+        const weight = (1 - fought) * (1 - weightOfAction)
+        limps.layTrunk(pose, weight * (held ? BENT_ARMED : 1))
+        const onBelly = held || kneelAtOf(playing.id) ? 0 : limps.hand.weight * weight
+        if (onBelly > 0.001) (bellyHand ??= createHurtHand(skeleton, false)).reach(pose, posed, rest, bellyPlaces[limps.hand.side], onBelly)
+      }
       // a blow taken: the flinch, and the hand on the place hit (not while the hands fight: the guard and the strikes keep them)
       if (hurt) {
         hurt.t += dt
@@ -1985,7 +2037,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       fight.guard(on)
       return true
     },
+    onHit(listener) {
+      hitListener = listener
+    },
     hitBy(hit) {
+      hitListener?.(hit)
       hurtBefore.set(hurtAdded)
       carried = hurt ? 0 : HURT_CARRY
       const share = Math.min(1, hit.strength / FULL_BLOW)
@@ -2037,6 +2093,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       contactListener = null
       drawnListener = null
       strikeListener = null
+      hitListener = null
       aimSource = null
       strideSource = null
       aim = null

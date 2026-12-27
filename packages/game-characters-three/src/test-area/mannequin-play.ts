@@ -37,6 +37,8 @@ import { createRisenAt, createRisingAim, downedOf, fellAgainOf, isLow, isMoving,
 import { besideOf as palmBesideOf, toFrame, toWorld } from '../avatar/mannequin-shove-palms'
 import type { Frame } from '../avatar/mannequin-shove-palms'
 import { createRoomBumper } from './mannequin-room-bump'
+import { WOUND_OTHER, WOUND_PLAYER, createBodyWounds, createStroll, createWoundedWalker, woundControls } from './mannequin-wounds'
+import type { BodyWounds, Stroll, WoundedWalker } from './mannequin-wounds'
 import type { VitalsCard, VitalsHud } from './mannequin-vitals-hud'
 import type { MannequinBody } from './mannequin-bodies'
 import {
@@ -424,6 +426,11 @@ export type MannequinPlay = {
   readonly playerStumble: { readonly steps: number; readonly seconds: number } | null
   /** The jolt of a bump the player's body plays now (seconds into it, of its length), or null. */
   readonly playerJolt: { readonly seconds: number; readonly of: number } | null
+  /** Sets the wounds of the player (`WOUND_PLAYER`) or of the body nearest to it (`WOUND_OTHER`: the one walking to and fro, if any) by the id of a preset (`woundControls`), and that body walking to and fro or stopping. */
+  setWound(who: string, preset: string): void
+  toggleStroll(): void
+  /** The wounds of the body `id`, or of `player`. */
+  woundsOf(id: string): BodyWounds | null
   /** The bench's controls of the mode: the button that enters and leaves it (`toggle`) and the choice of the player's body (`body`). */
   controls(toggle: string, body: string): ModuleControl[]
   /** The status line on the bench. */
@@ -432,6 +439,9 @@ export type MannequinPlay = {
 
 /** The bodies that stand about (in this order, the ones the grid has), and the pair that plays on its own. */
 /** The keys of the room's walk (the crawl goes while one is held), and a run (the speed above which a double press of C is a dive). */
+/** With no leg to stand on the player goes down on its front (the fall that ends in the crawl), tried this often, seconds. */
+const CRIPPLED_FALL = { cause: 'shove', direction: [0, 1], energy: 1 } as const
+const CRIPPLED_EVERY = 0.5
 const WALK_KEYS: ReadonlySet<string> = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
 const DIVE_SPEED = 1.5
 
@@ -736,6 +746,8 @@ type OwnStrike = { readonly id: string; readonly hand: 'L' | 'R'; readonly kind:
 type OwnKick = { readonly id: string; readonly leg: 'L' | 'R'; readonly kind: pure.KickKind; readonly target: pure.KickTarget; readonly started: number; readonly aim: Float64Array; frozen: boolean; contact: boolean; shortBy: number }
 type Npc = {
   casting: Casting
+  /** Its wounds, and how it walks and stands with them. */
+  readonly limp: WoundedWalker
   /** The hop back out of a clinch, and how long the player has been against it (`mannequin-back-hop.ts`). */
   readonly hop: FighterHop
   close: pure.CloseState
@@ -1155,6 +1167,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     fallAsked: false,
     caughtUntil: 0,
     vitals: createFightVitals(),
+    limp: createWoundedWalker(skeleton),
     knockedWay: null,
     kick: null,
     kickLegs: new Map(),
@@ -2333,6 +2346,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const trained = npc.casting.temperament === 'fighter'
     const way = wayOf(playerPlace(), other.place)
     const side = place.endsWith('L') ? 'L' : 'R'
+    npc.limp.wounds.blow(`${part}${side}`, fist ? LEG_PUNCH_PUSH : 1)
     const leg: pure.LegBlow = { part, side, share: pure.legBlowShareOf({ fist, trained }), away: wayInFrame(way, other.place.yaw) }
     // the pose it has goes into it: a leg still giving from the last one has no jump
     other.carry.begin()
@@ -2628,7 +2642,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** One frame of a body down: it falls (fast: the plan's `rate`), lies the plan's `lie` s, gets up; on its feet it stands where the getting up left it, wary. */
   const stepDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>, dt: number): void => {
     const lay = down.phase === 'lie' && down.again ? drawnPlaceOf(other, other.posed, LAY) : null
-    if (advanceDown(other.skeleton, down, blowComesAt(other, dt) ? lyingFor(down, dt) : dt)) {
+    // with no leg to stand on it does not get up
+    const stays = npc.limp.wounds.isCrawling && down.phase === 'lie' && down.t + dt >= down.plan.lie
+    if (advanceDown(other.skeleton, down, stays ? 0 : blowComesAt(other, dt) ? lyingFor(down, dt) : dt)) {
       const up = downClipOf(other.skeleton, down.plan.up)
       // where the getting up left the pelvis (the body's frame): the body stands there now, at rest
       pure.samplePose(up.compiled, up.animation.duration - 1e-6, npc.scratch)
@@ -3042,13 +3058,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
 
   /** A body stepping to `target`: the walk at the rate of its step, in place on its way. */
   const stepOther = (other: Other, target: FloorPlace, dt: number): boolean => {
-    const { place, arrived, moved } = stepToward(other.place, target, dt)
+    const limp = other.npc?.limp
+    const { place, arrived, moved } = stepToward(other.place, target, dt * (limp?.speed ?? 1))
     other.place = place
     if (moved > 0 && dt > 0) {
       const walk = walkOf(other)
       other.walkTime += moved / walk.speed
-      pure.samplePose(walk.compiled, other.walkTime, other.pose)
-    } else other.pose.set(other.rest)
+      if (!limp?.walk(walk.compiled, walk.speed * walk.compiled.sequence.duration, moved, other.pose)) pure.samplePose(walk.compiled, other.walkTime, other.pose)
+    } else {
+      other.pose.set(other.rest)
+      limp?.stand(other.pose)
+    }
+    limp?.lay(other.pose, other.rest, 1)
     poseOther(other, 0, false, dt)
     return arrived
   }
@@ -3126,6 +3147,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     fightAt = clock
     blows.landed(id, zone === 'head' ? 'head' : 'body', strikingPointOf(id, other), forceOf(id, avatar?.strikeRoom), { from: 'player', blocked })
     if (!npc || npc.down || npc.vitals.state.knockedOut) return
+    // (a leg's is told by `legHurt`, which knows the leg and where on it)
+    if (!blocked && zone !== 'thigh') npc.limp.wounds.blow(zone === 'head' ? 'face' : zone === 'ribs' ? `ribs${hand === 'L' ? 'R' : 'L'}` : 'stomach', forceOf(id, avatar?.strikeRoom))
     if (!npc.fallAsked) askFall(other, npc)
     if (!npc.vitals.take({ zone, force: forceOf(id, avatar?.strikeRoom), blocked }).knockout) return
     knockouts++
@@ -3905,6 +3928,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     for (const sector of SHOVE_SECTORS_AHEAD) for (const count of SHOVE_COUNTS) playerSteps.want(shovePlanIdOf(sector, count), shovePlanOf(sector, count))
     options.slot.set(made)
     previous?.dispose()
+    const wounds = (playerWounds = createBodyWounds(skeleton))
+    made.setWounds(wounds.capabilities)
+    made.onHit(({ place, strength }) => wounds.blow(place, strength))
     made.onStrikeContact((id) => hit(id))
     made.onStrikeDrawn((id) => touchHit(id))
     // every strike goes at the body in reach: its face (or its guard, when it blocks)
@@ -4099,9 +4125,47 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       wallsOnly = false
     }
   }
+  let playerWounds: BodyWounds | null = null
+  let stroll: Stroll<Other> | null = null
+  /** The clock of the last try to take the player down for its legs: the clips of the fall may still be on their way. */
+  let crippledAt = -Infinity
+  /** The player's wounds a frame on; with no leg to stand on it goes down on its front, and crawls. */
+  const stepPlayerWounds = (dt: number): void => {
+    const me = avatar
+    if (!me || !playerWounds) return
+    playerWounds.step(dt, me.falling() ? me.drawn : null)
+    if (!playerWounds.isCrawling || playerFloored() || playerShoveFall || clock < crippledAt + CRIPPLED_EVERY || !prone?.ready()) return
+    crippledAt = clock
+    mode.fallPlayer(CRIPPLED_FALL)
+  }
+  const fellCrippled = (other: Other): void => {
+    if (!pure.fallReady(other.skeleton, 'sweep', undefined, npcHandOf(other.npc!))) return void (other.npc!.fallAsked || askFall(other, other.npc!))
+    mode.fallNpc(other.body.id, { cause: 'sweep', direction: [0, 1] })
+  }
+  const nearestOther = (): Other | null => {
+    const at = playerPlace()
+    return others.filter(({ npc }) => npc).sort((a, b) => Math.hypot(a.place.x - at.x, a.place.z - at.z) - Math.hypot(b.place.x - at.x, b.place.z - at.z))[0] ?? null
+  }
+  /** Sets the wounds of the player or of the body nearest to it (`woundControls`). */
+  const setWound = (who: string, preset: string): void => {
+    if (who === WOUND_PLAYER) playerWounds?.set(preset)
+    else if (who === WOUND_OTHER) (stroll?.body ?? nearestOther())?.npc?.limp.wounds.set(preset)
+  }
+  /** The nearest body walks to and fro across the player's view, or stops. */
+  const toggleStroll = (): void => {
+    const other = stroll?.body ?? nearestOther()
+    if (!other) return
+    other.carry.begin()
+    const at = playerPlace()
+    stroll = stroll ? null : createStroll(other, other.place, Math.atan2(other.place.x - at.x, other.place.z - at.z) + Math.PI / 2)
+  }
   /** A press of C at `now` (seconds): the stance takes it (C twice lies the body down, a run into it dives, lying C gets up) or leaves it to the room's crouch. */
   const pressC = (now: number): boolean => {
     if (!active || !prone || playerDown || playerShoveFall || playerStumble || playerVitals.state.knockedOut) return false
+    if (playerWounds?.isCrawling && prone.stance.active) {
+      status = locale === 'en' ? 'Both legs badly hurt: you can only crawl (WASD)' : 'As duas pernas muito feridas: só dá para rastejar (WASD)'
+      return true
+    }
     if (!prone.ready()) {
       // told on the second press of a double press, not on every C
       if (now - lastCAt <= pure.PRONE_RULES.doubleTap) status = locale === 'en' ? 'Lying down: the movements are being prepared' : 'Deitar: preparando os movimentos'
@@ -4245,6 +4309,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     others = []
     pair = null
     facing = null
+    stroll = null
+    playerWounds = null
     reactions.clear()
     forgetBlows()
     playerShoveFall = null
@@ -5661,7 +5727,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (other === running?.other || boutBodies.includes(other)) continue
       other.pose.set(other.rest)
       other.lids = 0
+      const { npc } = other
+      if (!npc) continue
+      npc.limp.step(dt, npc.down ? other.posed : null)
+      if (npc.limp.wounds.isCrawling && !npc.down) fellCrippled(other)
+      npc.limp.stand(other.pose)
+      npc.limp.lay(other.pose, other.rest, 1 - npc.armed)
     }
+    stepPlayerWounds(dt)
     if (pair) stepPair(pair, dt)
     stepReactions(dt)
     stepRoomBumps(dt, player)
@@ -5669,6 +5742,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     for (const other of others) {
       if (other === running?.other || boutBodies.includes(other)) continue
       const from = other.npc?.down ? drawnPlaceOf(other, other.posed, HIPS_BEFORE) : other.place
+      if (stroll?.body === other && other.npc && !npcBusy(other, other.npc)) {
+        stepOther(other, stroll.next(other.place), dt)
+        continue
+      }
       if (other.npc) npcStep(other, other.npc, dt, player)
       poseOther(other, other.lids, true, dt)
       if (other.npc?.down) giveRoomToRise(other, other.npc.down, from, dt)
@@ -5694,7 +5771,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     settle()
   }
 
-  return {
+  const mode: MannequinPlay = {
     get active() {
       return active
     },
@@ -5919,6 +5996,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       return { state: prone.stance.state, diving: prone.stance.diving, crawling: prone.stance.crawling, ready: prone.ready(), clip: playing?.clip ?? null, t: playing?.t ?? 0 }
     },
     pressC,
+    setWound,
+    toggleStroll,
+    woundsOf: (id) => (id === 'player' ? playerWounds : (others.find((other) => other.body.id === id)?.npc?.limp.wounds ?? null)),
     get prewarmed() {
       return { asked: prewarmKeys.size, cached: [...prewarmKeys].filter((key) => stagedCache.has(key)).length }
     },
@@ -5929,9 +6009,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       { kind: 'action', id: toggle, name: locale === 'en' ? 'Play (walk as a mannequin) / exit' : 'Jogar (andar como boneco) / sair' },
       { kind: 'action', id: PLAY_BOUT, name: locale === 'en' ? 'Bout: two bodies fight until a knockout / stop · Shift+L' : 'Luta: dois bonecos lutam até o nocaute / parar · Shift+L' },
       { kind: 'choice', id: body, name: locale === 'en' ? 'Your body (play)' : 'Seu corpo (jogar)', options: options.grid.map((entry) => ({ id: entry.id, name: entry.id })), default: bodyId },
+      ...woundControls(locale, true),
     ],
     metric: { id: 'play_status', name: locale === 'en' ? 'Play' : 'Jogar', read: () => status },
     ready: () => (!active || (queue.length === 0 && later.length === 0) ? options.ready() : new Promise<void>((resolve) => waiters.push(resolve))),
     step,
   }
+  return mode
 }

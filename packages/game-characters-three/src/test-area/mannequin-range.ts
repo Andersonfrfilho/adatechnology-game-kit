@@ -21,6 +21,8 @@ import { AT_AIM, createMannequinGunner } from './mannequin-gunner'
 import type { CarriedGun, GunPart, GunnerAction, GunnerGun, GunnerGuns, GunnerSettings, GunnerShield, GunnerShields, GunnerStep, HolsterChoice, MannequinGunner, ShieldBlow } from './mannequin-gunner'
 import { readRangeFalls } from './mannequin-range-falls'
 import { createMannequinTarget } from './mannequin-target'
+import { WOUND_OTHER, WOUND_PLAYER, createBodyWounds, woundControls } from './mannequin-wounds'
+import type { BodyWounds } from './mannequin-wounds'
 import type { MannequinStruck } from '../mannequin/destructible'
 import type { MannequinTarget } from './mannequin-target'
 import { aimLookOf } from './mannequin-punch-aim'
@@ -166,6 +168,8 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   // the falls take seconds a body: in the host's workers, once for the bodies that are alike
   const solve = sharedSolve(createOffFrame(() => host?.workers, 'mannequin range').solve, options.falls ? readRangeFalls(options.falls) : undefined)
   let gunner: MannequinGunner | null = null
+  /** The wounds of the player's body (`woundControls`). */
+  let ownWounds: BodyWounds | null = null
   const settings: GunnerSettings = { sex: 'male', holster: 'waist', pouch: 'waist', vest: false, supportGrip: 'wrap', finishes: {} }
   /** The guns on the body: the first is the one picked in the catalogue; empty: none. */
   const carried: Record<CarriedSlot, string> = { main: '', second: '', third: '' }
@@ -547,6 +551,8 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     for (const { target } of targets) unready.add(target.avatar)
     unready.add(gunner.avatar)
     gunner.guard = before?.guard ?? null
+    ownWounds = createBodyWounds(gunner.avatar.skeleton)
+    gunner.avatar.setWounds(ownWounds.capabilities)
     options.player.wear(gunner.avatar)
     retaker?.dispose()
     disarmer?.dispose()
@@ -767,6 +773,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     bearer?.update(dt)
     watchFloor(dt)
     if (!gunner) return
+    ownWounds?.step(dt, gunner.avatar.falling() ? gunner.avatar.drawn : null)
     const tool = host!.tool()
     if (tool.weapon === gunner.weapon) {
       gunner.levers(leversOf(tool))
@@ -840,6 +847,8 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       else if (Object.values(KEYS).some((what) => what === change.id)) work(change.id as (typeof KEYS)[string])
     }
     if (change.kind !== 'control') return
+    if (change.id === WOUND_PLAYER) ownWounds?.set(String(change.value))
+    if (change.id === WOUND_OTHER) nearest()?.wounds.set(String(change.value))
     if (change.id === 'inside') {
       inside = change.value === 'xray' ? 'xray' : 'skin'
       for (const { target } of targets) target.avatar.mannequin.setLevel(inside)
@@ -959,6 +968,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
           ]
         : []),
       ...(options.handedness ? [{ kind: 'choice' as const, id: 'handed', name: text.handed, options: [{ id: 'R', name: text.right }, { id: 'L', name: text.left }], default: options.handedness.current }] : []),
+      ...(options.player ? woundControls(options.locale ?? 'pt-BR', false) : []),
       choice('inside', text.inside, ['skin', 'xray'], 'skin'),
       { kind: 'action', id: 'clear_holes', name: text.clear },
     ],

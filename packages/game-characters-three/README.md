@@ -90,6 +90,10 @@ and `skeleton.createBackHop`; `npcOf(id).hopping`), and so do the two of a bout 
 is drawn. Without it a crowded body steps back as before. A fall, a knockout, a shove, a bout or a staged action in the middle of a hop takes the body from the height it is at, by gravity, with a
 little of the way back it still had, and its bent legs straighten no faster than the hop's own do. A blow taken in the air leaves the feet on the floor once they land. There is no grab yet. `tests/mannequin-back-hop.test.ts` checks it.
 
+## Wounds in the walk
+
+`avatar.setWounds(capabilities)` (`createWoundCapabilities` of game-characters) makes the mannequin limp, drag a leg, walk bent with a hand on the belly or stagger; `gaits()` and `woundSpeed` give the slower speeds. `test-area/mannequin-wounds.ts` keeps one tracker a body in the play mode and the range, fed by rounds, blows and falls: getting up heals nothing, a full reset does. With both legs grave the player falls and crawls, and a body about stays down. The bench sets a wound by place (`woundControls`); `examples/characters-test-area/mancar.mjs` prints the walks.
+
 ## Anatomical mannequin
 
 The character test area exposes five body levels in order: skeleton, muscles with bones, organs with translucent bones, bones with muscles and organs, and the complete mannequin. The same selector applies to the stage and the row of bodies. The SDK also exposes a translucent skin view for diagnostics.
