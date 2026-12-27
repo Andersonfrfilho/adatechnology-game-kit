@@ -238,3 +238,43 @@ describe('the gait of a wounded body', () => {
     expect(Math.abs(head()[1]! - straight!)).toBeLessThan(0.002)
   })
 })
+
+describe('a wound that comes and heals in the middle of a walk', () => {
+  const PHASES = 12
+  /** The most any joint turns in one frame, over walks begun at `PHASES` places of the cycle: while the wound comes, while it lasts and while it heals. */
+  const mostTurned = (hz: number, region: WoundRegion | null, severity: number) => {
+    const clip = compileSequence(skeleton, DEMO_SEQUENCES.find((s) => s.id === 'walk')!)
+    const most = { comes: 0, lasts: 0, heals: 0 }
+    for (let n = 0; n < PHASES; n++) {
+      const wounds = createWoundCapabilities(), gait = createWoundGait(skeleton)
+      let phase = n / PHASES
+      let before: Float64Array | null = null
+      for (let frame = 0; frame < 6 * hz; frame++) {
+        const t = frame / hz
+        if (frame === hz / 2 && region) wounds.wound(region, severity)
+        if (frame === 4 * hz) wounds.reset()
+        wounds.step(1 / hz)
+        gait.step(1 / hz, wounds.capabilities)
+        phase += (1.3 * gait.speed.walk) / hz / (1.0785 * gait.strideOf(clip))
+        const pose = createPose(skeleton)
+        gait.walk(clip, 1.0785, phase, pose)
+        const part = t < 2 ? 'comes' : t < 4 ? 'lasts' : 'heals'
+        // the first three are the root's place
+        if (before) for (let k = 3; k < pose.length; k++) most[part] = Math.max(most[part], Math.abs(pose[k]! - before[k]!))
+        before = pose
+      }
+    }
+    return most
+  }
+
+  it.each([30, 60, 144])('turns no joint much faster than the healthy walk does, at %i frames a second', (hz) => {
+    const healthy = mostTurned(hz, null, 0).lasts
+    for (const [region, severity] of [['thighL', 0.4], ['shinL', 0.9], ['shinR', 0.9], ['stomach', 0.8], ['head', 0.9]] as const) {
+      const turned = mostTurned(hz, region, severity)
+      expect(turned.lasts, `${region} lasts`).toBeLessThan(healthy + 3)
+      expect(turned.heals, `${region} heals`).toBeLessThan(healthy + 5)
+      // at 144 a foot left far behind as the blow lands meets the hip's range within a frame
+      expect(turned.comes, `${region} comes`).toBeLessThan(healthy + (hz === 144 ? 13 : 5))
+    }
+  })
+})

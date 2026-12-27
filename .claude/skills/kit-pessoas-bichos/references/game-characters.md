@@ -105,7 +105,7 @@ Recua o quadril, com os pés no lugar, só o que falta de espaço entre a cabeç
 - **`POSE_CLIPS`** traz os dois clipes da cena de agarrar e morder, portados do Bestiário: `grabbed_bitten_human` e `grab_bite_zombie`. `createPoseClipRegistry(POSE_CLIPS).register(clip)` adiciona ou troca clipes; um clipe em JSON serve (golpes incluídos).
 
 ## Ferimentos e o que o corpo ainda faz (`createWoundCapabilities`)
-- Só a regra, para o jogador e para o NPC: `wound(região, gravidade)` soma, `lose(segmento)` é membro perdido (nunca volta), `treat(região, 'bandage' | 'splint')` e `step(dt)` curam, `stagger(segundos)` cambaleia.
+- Só a regra, para o jogador e para o NPC: `wound(região, gravidade)` soma, `lose(segmento)` é membro perdido (nunca volta), `treat(região, 'bandage' | 'splint')` e `step(dt)` curam, `stagger(segundos)` cambaleia. Na cabeça conta a soma dos golpes; pancada abaixo de `treatmentHolds` não desfaz o curativo.
   `woundSeverityOf({ region, cause: 'bullet' | 'cut' | 'blunt', energy, bone })` dá a gravidade (queda é `blunt`; `bone` é o `grade` do `boneStrikeOf`).
 - Corpo de segmentos ou de regiões: `readBody(personagem)` depois de cada `hit` (só conta o que é novo; depois do `reset` do corpo, `reset()` aqui também).
 - Ler `capabilities` (um objeto só, alterado no lugar): `walk.gait` `normal`/`limp`/`drag`/`crawl` com `side`, `severity` e `speed`; `run`; `hands[lado]` (`canHold`, `strength`, `dropCount`: mudou, larga o item agora);

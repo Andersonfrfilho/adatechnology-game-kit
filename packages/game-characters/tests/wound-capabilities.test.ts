@@ -211,6 +211,44 @@ describe('what a wounded body can still do', () => {
   })
 })
 
+describe('blows that add up', () => {
+  const punch = woundSeverityOf({ region: 'head', cause: 'blunt', energy: 70 })
+  it('a punch to the head leaves nothing, the next ones stagger, longer as they add up and never past the longest', () => {
+    const body = createWoundCapabilities()
+    const { mostSeconds } = body.rules.head
+    body.wound('head', punch)
+    expect(body.capabilities.stagger).toBe(0)
+    let before = 0
+    for (let n = 0; n < 9; n++) {
+      body.wound('head', punch)
+      expect(body.capabilities.stagger).toBeGreaterThan(before === mostSeconds ? 0 : before)
+      before = body.capabilities.stagger
+    }
+    expect(before).toBeLessThanOrEqual(mostSeconds)
+  })
+
+  it('a stagger asked for is never past the longest of a wound', () => {
+    const body = createWoundCapabilities()
+    body.stagger(1e6)
+    expect(body.capabilities.stagger).toBe(body.rules.head.mostSeconds)
+    body.stagger(Number.NaN)
+    expect(body.capabilities.stagger).toBe(body.rules.head.mostSeconds)
+  })
+
+  it('a touch leaves the bandage on; a blow takes it off', () => {
+    const healedIn = (amount: number): number => {
+      const body = woundedAt(['thighL', 0.5])
+      body.treat('thighL', 'bandage')
+      if (amount > 0) body.wound('thighL', amount)
+      const before = body.severityAt('thighL')
+      body.step(20)
+      return before - body.severityAt('thighL')
+    }
+    expect(healedIn(0.02)).toBeCloseTo(healedIn(0), 9)
+    expect(healedIn(punch)).toBeLessThan(healedIn(0) * 0.5)
+  })
+})
+
 describe('how bad a wound is', () => {
   const rules = createWoundCapabilities().rules
   it('a broken bone is grave and a chipped one light, whatever the cause', () => {

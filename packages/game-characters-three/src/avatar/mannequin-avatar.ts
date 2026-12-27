@@ -1634,7 +1634,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const variant = (sideToward === 'left') !== (backwards && isGait(playing.id)) ? 'left' : 'right'
         const id = SIDE_CLIPS[choice.id][variant]
         side = compiledOf(id)
-        const gaitStride = speeds[choice.id] * playing.compiled.sequence.duration
+        // (the wounds shorten the gait's stride alone: the side step has no limp of its own)
+        const gaitStride = speeds[choice.id] * playing.compiled.sequence.duration * limpStride
         const sideStride = sideStrides.get(id)
         if (side && sideStride) {
           // through a reversal the blend is the side clip alone (the mean has no direction to share out)
@@ -1647,7 +1648,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           // the shared phase advances so that the blended feet go back at the speed of the body: the gait clip's own rate is that phase's, over its duration
           // the rate is the gait clip's; the sideways clip plays at it times its duration over the gait's (the gallop's 0.62 s against the run's 0.7), so the bounds hold the rate the blend shows
           const shown = blend.gait + (blend.side * side.sequence.duration) / playing.compiled.sequence.duration
-          rate = Math.min(MAX_RATE / shown, Math.max(MIN_RATE / shown, (state.speed * blend.perMetre * playing.compiled.sequence.duration) / limpStride))
+          rate = Math.min(MAX_RATE / shown, Math.max(MIN_RATE / shown, state.speed * blend.perMetre * playing.compiled.sequence.duration))
           if (id !== sideClip) {
             // the other side's clip (a key to the opposite one): the pose cross-fades from where it was
             if (sideClip !== null && sideWeight > 0.1) {

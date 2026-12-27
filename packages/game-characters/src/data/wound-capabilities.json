@@ -8,6 +8,7 @@
   "trunk": { "walk": 0.6, "run": 0.5, "hand": "R" },
   "head": { "leastSeconds": 0.6, "mostSeconds": 3 },
   "sideMargin": 0.1,
+  "treatmentHolds": 0.05,
   "healing": {
     "none": { "light": 0.0015, "grave": 0.0003 },
     "bandage": { "light": 0.005, "grave": 0.0006 },

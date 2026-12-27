@@ -23,7 +23,7 @@ const FALL_LANDS = 0.7
 const SEGMENTS: readonly (readonly [RegExp, string])[] = [[/^hip/, 'thigh'], [/^knee/, 'shin'], [/^(ankle|toes)/, 'foot'], [/^(clavicle|shoulder)/, 'upperArm'], [/^(elbow|forearm)/, 'forearm'], [/^(wrist|thumb|index|middle|ring|little)/, 'hand']]
 /** The places of a blow (`AvatarHit.place`) that are no region of the wounds by their own name. */
 const PLACES: Readonly<Record<string, WoundRegion>> = { face: 'head', chin: 'jaw', trunk: 'stomach', armL: 'upperArmL', armR: 'upperArmR' }
-const REGIONS: ReadonlySet<string> = new Set(['head', 'jaw', 'neck', 'chest', 'stomach', 'ribsL', 'ribsR', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'])
+const REGIONS: ReadonlySet<string> = new Set([...pure.AIM_REGIONS, 'jaw'])
 const isRegion = (place: string): place is WoundRegion => REGIONS.has(place)
 /** The region of a blow at `place`; one it does not know is the chest's, which changes no walk. */
 const regionOfPlace = (place = 'face'): WoundRegion => PLACES[place] ?? (isRegion(place) ? place : 'chest')
@@ -51,7 +51,9 @@ export type BodyWounds = {
   readonly capabilities: BodyCapabilities
   /** Its legs do not hold it: it stays on the floor. */
   readonly isCrawling: boolean
-  /** A blow landed at `place` (`AvatarHit.place`), `strength` 0 to 1 of a whole one. */
+  /** Either leg holds it alone: with a grave wound in one it kicks nobody. */
+  readonly canKick: boolean
+  /** A blow landed at `place` (`AvatarHit.place`, or a region of the aim), `strength` 0 to 1 of a whole one. */
   blow(place: string | undefined, strength: number): void
   /** A round struck it, at `place` of the body. */
   shot(struck: MannequinStruck, place: string): void
@@ -73,6 +75,9 @@ export const createBodyWounds = (skeleton: pure.Skeleton): BodyWounds => {
     capabilities,
     get isCrawling() {
       return capabilities.walk.gait === 'crawl'
+    },
+    get canKick() {
+      return capabilities.walk.gait === 'normal' || capabilities.walk.gait === 'limp'
     },
     blow: (place, strength) => blunt(regionOfPlace(place), BLOW_JOULES * strength),
     shot({ hit, wound, bone }, place) {
@@ -109,9 +114,11 @@ export type WoundedWalker = {
   /** Share of its walking speed. */
   readonly speed: number
   step(dt: number, fallen: pure.PosedSkeleton | null): void
-  /** The walk `clip` (a cycle of `stride` metres) after going `moved` metres more; false: no wound changes it. */
-  walk(clip: pure.CompiledSequence, stride: number, moved: number, pose: Float64Array): boolean
-  /** Over a standing pose. */
+  /** Share of the healthy stride a cycle of `clip` covers now: 1 with no wound. */
+  strideOf(clip: pure.CompiledSequence): number
+  /** The walk `clip` (a cycle of `stride` metres on a healthy body) at `phase` of it, the healthy walk's own; false: no wound changes it. */
+  walk(clip: pure.CompiledSequence, stride: number, phase: number, pose: Float64Array): boolean
+  /** Over a standing pose; never in a frame it walks: the walk would begin again in each. */
   stand(pose: Float64Array): void
   /** The trunk bent and the hand on the belly, `weight` of it. */
   lay(pose: Float64Array, rest: Float64Array, weight: number): void
@@ -122,7 +129,6 @@ export const createWoundedWalker = (skeleton: pure.Skeleton): WoundedWalker => {
   const places = { L: pure.bellyPlaceOf(skeleton, 'L'), R: pure.bellyPlaceOf(skeleton, 'R') }
   const posed = pure.createPosedSkeleton(skeleton)
   let hand: ReturnType<typeof createHurtHand> | null = null
-  let phase = 0
   return {
     wounds,
     get speed() {
@@ -132,9 +138,9 @@ export const createWoundedWalker = (skeleton: pure.Skeleton): WoundedWalker => {
       wounds.step(dt, fallen)
       gait.step(dt, wounds.capabilities)
     },
-    walk(clip, stride, moved, pose) {
+    strideOf: (clip) => (gait.isActive ? gait.strideOf(clip) : 1),
+    walk(clip, stride, phase, pose) {
       if (!gait.isActive) return false
-      phase += moved / (stride * gait.strideOf(clip))
       gait.walk(clip, stride, phase, pose)
       return true
     },

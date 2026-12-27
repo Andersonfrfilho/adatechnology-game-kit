@@ -21,7 +21,7 @@ const HEEL_RADIUS = 0.185
 
 let leave = (): void => undefined
 afterEach(() => leave())
-const open = async () => {
+const open = async (dt = DT) => {
   const container = document.body.appendChild(document.createElement('div'))
   const dom = document.createElement('canvas')
   const renderer = { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
@@ -42,7 +42,7 @@ const open = async () => {
   const play = module.play!
   const frames = (count: number, each: () => void = () => undefined): void => {
     for (let i = 0; i < count; i++) {
-      room.update(DT)
+      room.update(dt)
       each()
     }
   }
@@ -54,7 +54,7 @@ const open = async () => {
   frames(60)
   const press = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(new KeyboardEvent(type, { code }))
   leave = () => {
-    for (const code of ['KeyW', 'ShiftLeft']) press('keyup', code)
+    for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft']) press('keyup', code)
     play.exit()
     room.dispose()
     container.remove()
@@ -283,5 +283,81 @@ describe('a mannequin of the range', () => {
     expect(target.wounds.capabilities.walk.gait).toBe('normal')
     expect(avatar.woundSpeed.walk).toBe(1)
     target.dispose()
+  }, 300_000)
+})
+
+/** Follows `body` only while it walks straight on: what the turns and the starts do is their own. */
+const straightOn = (body: Body, frames: (count: number, each: () => void) => void) => (count: number) => {
+  let feet = follow(body), walked = 0
+  let last = body.read()
+  const slides: { side: 'L' | 'R'; slid: number }[] = []
+  let jump = 0, lowest = 0
+  const keep = (): void => {
+    const got = feet.result
+    slides.push(...got.slides)
+    jump = Math.max(jump, got.jump)
+    lowest = Math.min(lowest, got.lowest)
+    feet = follow(body)
+    walked = 0
+  }
+  frames(count, () => {
+    const now = body.read()
+    const goes = Math.abs(now.yaw - last.yaw) < 1e-4 && Math.hypot(now.x - last.x, now.z - last.z) > 1e-5
+    last = now
+    if (!goes) return keep()
+    if (++walked > 2) feet.step()
+  })
+  keep()
+  return { slides, jump, lowest, slid: Math.max(0, ...slides.map(({ slid }) => slid)) }
+}
+
+describe.each([30, 60, 144])('at %i frames a second', (hz) => {
+  const dt = 1 / hz
+  it('a body about walks into a wound, over it and out of it with no jump of its joints, wherever the wound is', async () => {
+    const { play, frames } = await open(dt)
+    const me = play.avatar!.root.position
+    const { id } = play.others.filter(({ pair }) => !pair).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0]!
+    const skeleton = skeletonOf(id), posed = pure.createPosedSkeleton(skeleton)
+    const walks = straightOn({
+      skeleton,
+      read() {
+        const { x, z, yaw } = play.others.find((other) => other.id === id && !other.pair)!
+        const pose = play.shownPoseOf(id)!
+        pure.poseSkeleton(skeleton, pose, posed)
+        return { posed, pose, x, z, yaw }
+      },
+    }, frames)
+    play.toggleStroll()
+    frames(Math.round(1.5 * hz))
+    const healthy = walks(10 * hz)
+    // at 144 a foot left behind as the wound comes meets the hip's range within a frame
+    const most = healthy.jump + (hz === 144 ? 8 : 4)
+    for (const wound of ['leg_right', 'none', 'leg_left_grave', 'none', 'head', 'none', 'belly', 'none']) {
+      play.setWound(WOUND_OTHER, wound)
+      const got = walks(3 * hz)
+      expect(got.jump, wound).toBeLessThan(most)
+      expect(got.lowest, wound).toBeGreaterThan(-0.002)
+    }
+  }, 300_000)
+
+  it.each(['KeyS', 'KeyA', 'KeyD', 'KeyS KeyA'])('the player going by %s with a hurt leg slides its feet no more than a healthy one', async (keys) => {
+    const { play, frames, press } = await open(dt)
+    const avatar = play.avatar!
+    for (const code of keys.split(' ')) press('keydown', code)
+    frames(Math.round(1.5 * hz))
+    const walks = straightOn(playerOf(avatar), frames)
+    const healthy = walks(3 * hz)
+    expect(healthy.slides.length).toBeGreaterThan(2)
+    for (const wound of ['leg_left', 'leg_right_grave', 'none']) {
+      play.setWound(WOUND_PLAYER, wound)
+      const comes = walks(hz)
+      const got = walks(3 * hz)
+      expect(comes.jump, wound).toBeLessThan(healthy.jump + 7)
+      expect(got.jump, wound).toBeLessThan(healthy.jump + 5)
+      expect(got.slides.length, wound).toBeGreaterThan(0)
+      // (healed, it is the healthy walk again, whose own slide back varies by the step)
+      if (wound !== 'none') expect(got.slid, wound).toBeLessThan(healthy.slid + 0.02)
+      expect(got.lowest, wound).toBeGreaterThan(-0.002)
+    }
   }, 300_000)
 })

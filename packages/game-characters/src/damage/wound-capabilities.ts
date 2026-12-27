@@ -41,11 +41,13 @@ export type WoundRules = {
   readonly arm: { /** Shake of the aim at the worst light wound, 0 to 1. */ readonly lightShake: number }
   /** Shares of the speed at the most bent; the hand that goes on the middle of the belly. */
   readonly trunk: { readonly walk: number; readonly run: number; readonly hand: SegmentSide }
-  /** Seconds a blow to the head staggers for, from the lightest wound to the worst. */
+  /** Seconds a blow to the head staggers for, from the lightest wound there to the worst, however many blows made it; no stagger is longer. */
   readonly head: { readonly leastSeconds: number; readonly mostSeconds: number }
   /** How much worse the other side has to be for the limp, or the hand on the trunk, to change sides. */
   readonly sideMargin: number
   readonly healing: Readonly<Record<'none' | WoundTreatment, Healing>>
+  /** A new wound of less than this leaves the treatment of its region on. */
+  readonly treatmentHolds: number
   /** Severity of what a round or a blow did to a long bone. */
   readonly bone: Readonly<Record<BoneBreak, number>>
   /** Severity a bullet leaves at least where the bones are small and fill the place. */
@@ -90,13 +92,13 @@ export type WoundCapabilities = {
   readonly rules: WoundRules
   /** The severity there now, 0 to 1. */
   severityAt(region: WoundRegion): number
-  /** A wound on top of what is there (`woundSeverityOf`); it undoes the treatment of that region. */
+  /** A wound on top of what is there (`woundSeverityOf`); from `treatmentHolds` on it undoes the treatment of that region. */
   wound(region: WoundRegion, severity: number): void
   /** The segment and everything below it are gone, for good. */
   lose(segment: SegmentId): void
   /** Dresses the region: it heals at that treatment's rate until it is hit again. */
   treat(region: WoundRegion, treatment: WoundTreatment): void
-  /** Staggers for `seconds`, or for what is left when that is longer. */
+  /** Staggers for `seconds` (`head.mostSeconds` at most), or for what is left when that is longer. */
   stagger(seconds: number): void
   /** Reads the body of the damage model after a hit: only what is new since the last read counts, so what healed stays healed. After the body's own `reset`, reset this too. */
   readBody(body: WoundedBody): void
@@ -272,12 +274,12 @@ export const createWoundCapabilities = (options: { readonly rules?: WoundRulesPa
   const add = (i: number, amount: number, least = 0): void => {
     if (!(amount > 0) || level[i] === MISSING) return
     severity[i] = Math.min(1, Math.max(severity[i]! + amount, least))
-    healing[i] = rules.healing.none
+    if (amount >= rules.treatmentHolds) healing[i] = rules.healing.none
     settle(i)
-    if (PLACES[i]!.part === HEAD && amount >= rules.light.enter) stagger(mix(rules.head.leastSeconds, rules.head.mostSeconds, Math.min(1, amount)))
+    if (PLACES[i]!.part === HEAD && level[i] !== NONE) stagger(mix(rules.head.leastSeconds, rules.head.mostSeconds, severity[i]!))
   }
   const stagger = (seconds: number): void => {
-    if (seconds > now.stagger) now.stagger = seconds
+    if (seconds > now.stagger) now.stagger = Math.min(seconds, rules.head.mostSeconds)
   }
   const remove = (segment: SegmentId): void => {
     for (const id of [segment, ...segmentsBelow(segment)]) {

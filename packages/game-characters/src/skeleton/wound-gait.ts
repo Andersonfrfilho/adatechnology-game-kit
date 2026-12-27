@@ -105,6 +105,8 @@ const CAUTION = 2
 const NOTHING = 0.002
 /** A phase that moves on by more than this in a frame is another walk. */
 const PHASE_JUMP = 0.25
+/** How fast a dragged foot on the floor slides to its place, times a cycle. */
+const DRAG_CATCHES = 20
 /** The pelvis comes down at most this share of the hip height for legs that do not reach. */
 const DROP_MOST = 0.08
 /** Degrees the knee keeps bent at the leg's full reach. */
@@ -297,10 +299,11 @@ export const createWoundGait = (skeleton: Skeleton, rules: WoundGaitRules = WOUN
   const shortBy = (): number => {
     let drop = 0
     for (const leg of legs) {
-      const [x, y, z, w] = [0, 1, 2, 3].map((n) => base.orientation[leg.ankle * 4 + n]!) as [number, number, number, number]
-      const [ox, oy, oz] = [0, 1, 2].map((n) => skeleton.offset[leg.toes * 3 + n]!) as [number, number, number]
+      const q = leg.ankle * 4, o = leg.toes * 3
+      const x = base.orientation[q]!, y = base.orientation[q + 1]!, z = base.orientation[q + 2]!, w = base.orientation[q + 3]!
+      const ox = skeleton.offset[o]!, oy = skeleton.offset[o + 1]!, oz = skeleton.offset[o + 2]!
       const tx = 2 * (y * oz - z * oy), ty = 2 * (z * ox - x * oz), tz = 2 * (x * oy - y * ox)
-      const [ax, ay, az] = [ox + w * tx + y * tz - z * ty, oy + w * ty + z * tx - x * tz, oz + w * tz + x * ty - y * tx]
+      const ax = ox + w * tx + y * tz - z * ty, ay = oy + w * ty + z * tx - x * tz, az = oz + w * tz + x * ty - y * tx
       const dx = base.position[leg.toes * 3]! - ax - now.position[leg.hip * 3]!, dz = base.position[leg.toes * 3 + 2]! - az - now.position[leg.hip * 3 + 2]!
       const down = Math.sqrt(Math.max(0, legLength * legLength - dx * dx - dz * dz))
       drop = Math.max(drop, now.position[leg.hip * 3 + 1]! - (base.position[leg.toes * 3 + 1]! - ay) - down)
@@ -310,14 +313,18 @@ export const createWoundGait = (skeleton: Skeleton, rules: WoundGaitRules = WOUN
   /** Puts both feet where `base` has them, each sole at its height in `soles`, the pelvis at `height` or as much lower as the legs ask. */
   const plant = (pose: Float64Array, height: number): void => {
     under(pose, height)
-    const at = height - shortBy()
+    const lowest = height - DROP_MOST * hipHeight
+    let at = height - shortBy()
     for (let pass = 0; pass < FLOOR_PASSES; pass++) {
       under(pose, at)
       poseJoints(skeleton, pose, now, legJoints, 0, legJoints.length)
       for (let k = 0; k < 2; k++) {
         const ball = legs[k]!.toes * 3 + 1
-        base.position[ball] = base.position[ball]! + soles[k]! - lowestSupport(skeleton, now, legs[k]!.side)
+        // by how deep the foot is under its ball: a leg at its range leaves the foot elsewhere, and its height says nothing
+        base.position[ball] = soles[k]! + now.position[ball]! - lowestSupport(skeleton, now, legs[k]!.side)
       }
+      // a foot put lower may be out of reach again: left there, the leg would snap straight and drag the foot down
+      at = Math.max(lowest, at - shortBy())
     }
     under(pose, at)
     pose[1] = Math.max(0, Math.min(soles[0]!, soles[1]!))
@@ -351,8 +358,14 @@ export const createWoundGait = (skeleton: Skeleton, rules: WoundGaitRules = WOUN
       const share = Math.min(1, wholeOf() * 10)
       leg.along = mix(readAt(table.along, own), middle + half - metres * wrap(phaseNow - lands), share)
     } else if (isDown) {
-      if (!leg.isDown) leg.along = moved >= 0 ? middle + half : middle - half
-      else leg.along -= metres * moved
+      // it lands at the end of its swing; one that had only begun to lift (the wound turned its cycle back) comes down where it is
+      const isLanding = !leg.isDown && moved >= 0 === own < toeOff / 2
+      if (isLanding) leg.along = moved >= 0 ? middle + half : middle - half
+      else {
+        leg.along -= metres * moved
+        // a dragged foot slides to where its healing leg wants it: left behind, no ankle would keep it flat
+        if (leg.drag > NOTHING) leg.along = mix(leg.along, middle + half - metres * (phaseNow - lands - Math.round(phaseNow - lands - toeOff / 2)), -Math.expm1(-Math.abs(moved) * leg.drag * DRAG_CATCHES))
+      }
     } else if (leg.isDown) {
       if (moved >= 0) leg.from = leg.along
       else leg.to = leg.along
@@ -398,16 +411,17 @@ export const createWoundGait = (skeleton: Skeleton, rules: WoundGaitRules = WOUN
     nod(out, forward)
     for (const at of slots.shoulders) out[at] = out[at]! * swing
     poseSkeleton(skeleton, out, base, standOf(clip.sequence))
-    legs.forEach((leg, k) => {
+    for (let k = 0; k < 2; k++) {
+      const leg = legs[k]!
       const own = wrap(warped + (k === 0 ? 0 : 0.5))
       const keyed = readAt(table.pitch, own)
       const down = ((leg.drag * rules.dragPitch) * DEG) * (leg.isDown ? 0.6 : 1)
-      const kept = keyed > 0 ? ruleOf(leg, 'strike', 1) * cautious(rules.step.strike) : ruleOf(leg, 'push', 1) * cautious(rules.step.push)
-      const pitch = keyed * kept - down
-      // the toes lie on the floor under a foot whose heel is up
-      if (keyed < 0) base.angles[slots.toes[k]!] = base.angles[slots.toes[k]!]! * kept
-      base.angles[slots.toes[k]!] = base.angles[slots.toes[k]!]! + down / DEG
-      const sole = leg.isDown ? 0 : Math.max(0, readAt(table.sole, own))
+      const push = ruleOf(leg, 'push', 1) * cautious(rules.step.push)
+      const pitch = keyed * (keyed > 0 ? ruleOf(leg, 'strike', 1) * cautious(rules.step.strike) : push) - down
+      // the toes lie on the floor under a foot whose heel is up, and are still bent as it comes level
+      base.angles[slots.toes[k]!] = base.angles[slots.toes[k]!]! * push + down / DEG
+      // up to `ON_FLOOR` as the toes leave: a leg at its reach turns millimetres into degrees at the knee
+      const sole = leg.isDown && own < table.toeOff / 2 ? 0 : Math.max(0, readAt(table.sole, own))
       const through = leg.isDown ? 0 : (own - table.toeOff) / (1 - table.toeOff)
       const clear = (table.isRun ? rules.running.clear : rules.step.clear) * hipHeight * (1 - leg.drag) * 4 * through * (1 - through)
       const clips = table.isRun ? smooth(through / SWING_ENTERS) * smooth((1 - through) / SWING_LEAVES) : 0
@@ -416,7 +430,7 @@ export const createWoundGait = (skeleton: Skeleton, rules: WoundGaitRules = WOUN
       const high = readAt(table.ball, own) - sole + soles[k]!
       const tilt = mix(pitch, keyed, clips)
       placeFoot(leg, table.across + leg.out, mix(leg.along, readAt(table.along, own), clips) + rockOf(tilt), high, tilt, ruleOf(leg, 'turnOut', 0) * (1 - clips))
-    })
+    }
     if (table.isRun) keyedLegs.set(out)
     plant(out, table.highest - (table.highest - readAt(table.pelvis, warped)) * (table.isRun ? 1 : cautious(rules.step.rise)) - lower * hipHeight)
     if (table.isRun) for (let k = 0; k < 2; k++) for (const at of legSlots[k]!) out[at] = mix(out[at]!, keyedLegs[at]!, inSwing[k]!)

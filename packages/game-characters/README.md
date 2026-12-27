@@ -263,13 +263,13 @@ wounds.capabilities // { run, walk: { gait: 'drag', side: 'L', ... }, hands, arm
 | forearm, hand | weaker hold | `canHold` false; `dropCount` goes up: drop the item | the same |
 | upper arm | `aimShake` | `canRaise` false, `reload` one handed | the same, and holds nothing |
 | stomach, ribs, pelvis | `trunk.bent`, slower, a free hand on it | the most of it | |
-| head, jaw, neck | `stagger` seconds | the longest | |
+| head, jaw, neck | `stagger` seconds, by what the blows add up to | the longest (`head.mostSeconds`) | |
 
-The regions are the `SegmentId`s and the `AimRegion`s; the chest alone changes nothing. A level is entered at one severity and left at a lower one, and a side is kept until the other is worse by `sideMargin`. Wounds heal with time, faster with a `bandage` or a `splint`; a new wound undoes the treatment; a missing limb never comes back. Every number (all *chosen*, none measured) is in `data/wound-capabilities.json`, and `rules` replaces any of them. A body of the damage model with one broken leg has `state().body.crawl` true: here it drags that leg, and crawls with both, or when it crawled for another reason.
+The regions are the `SegmentId`s and the `AimRegion`s; the chest alone changes nothing. A level is entered at one severity and left at a lower one, and a side is kept until the other is worse by `sideMargin`. Wounds heal with time, faster with a `bandage` or a `splint`; a new wound undoes the treatment unless it is under `treatmentHolds`; a missing limb never comes back. Every number (all *chosen*, none measured) is in `data/wound-capabilities.json`, and `rules` replaces any of them. A body of the damage model with one broken leg has `state().body.crawl` true: here it drags that leg, and crawls with both, or when it crawled for another reason.
 
 ### The walk of a wounded body (`skeleton/wound-gait.ts`)
 
-`createWoundGait(skeleton)` turns those capabilities into a pose: `step(dt, capabilities)` once a frame, then `walk(clip, stride, phase, out)` in place of `samplePose` for the walk or the run (the phase moves on by the advance over `stride * strideOf(clip)`), `stand(pose)` standing and `layTrunk(pose, weight)` over either. `speed` holds the shares of the healthy speeds, `canRun` whether it runs, `hand` the hand on the belly (`bellyPlaceOf`). A foot on the floor goes back by exactly the body's advance and a change enters with the next swing; while `isActive` is false play the clip as it is. The numbers (all *chosen*) are in `skeleton/wound-gait.json`; pass other rules as the second argument.
+`createWoundGait(skeleton)` turns those capabilities into a pose: `step(dt, capabilities)` once a frame, then `walk(clip, stride, phase, out)` in place of `samplePose` for the walk or the run (the phase moves on by the advance over `stride * strideOf(clip)`), `stand(pose)` standing and `layTrunk(pose, weight)` over either. `speed` holds the shares of the healthy speeds, `canRun` whether it runs, `hand` the hand on the belly (`bellyPlaceOf`). A foot on the floor goes back by exactly the body's advance and a change enters with the next swing (a dragged foot slides, and slides on to its place as the leg heals); while `isActive` is false play the clip as it is. The numbers (all *chosen*) are in `skeleton/wound-gait.json`; pass other rules as the second argument.
 
 ## Bumps (`bump.ts`)
 
