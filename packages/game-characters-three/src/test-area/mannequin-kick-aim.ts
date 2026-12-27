@@ -360,7 +360,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
         const dx = at.x - frame.x, dz = at.z - frame.z
         const far = Math.hypot(dx, dz) || 1
-        return kick.keepTrunkOut(pose, stand, skin, at, (dx * c - dz * s) / far, (dx * s + dz * c) / far, over ? 'over' : landed, spare)
+        return kick.keepTrunkOut(pose, stand, skin, at, (dx * c - dz * s) / far, (dx * s + dz * c) / far, over ? 'over' : landed, spare, made.groin)
       }
       /** The kicker as it was drawn since the contact: its pose, which the body goes on changing until then, and where it stood. */
       let drawn: { readonly pose: Float64Array; readonly stand: boolean | 'airborne'; readonly at: Frame } | null = null
@@ -410,7 +410,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
             pose[0] = x
             pose[2] = z
             const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
-            kick.keepTrunkOut(pose, stand, skin, at, aside.x * c - aside.z * s, aside.x * s + aside.z * c, 'aside')
+            kick.keepTrunkOut(pose, stand, skin, at, aside.x * c - aside.z * s, aside.x * s + aside.z * c, 'aside', 0, made.groin)
           } else if (!aside) keepOut(pose, stand, at, over !== null)
           drawn = { pose, stand, at }
           return true
