@@ -17,6 +17,47 @@ const EVERY_SIDE = 180
 const STILL_BY_THE_CLIP = 0.2
 /** A shove down looks for its posture from this much of the way on. */
 const PRESS_FROM = 0.02
+/** The most the nearer palm may be from the skin of a body on the floor or getting up for the shove to count, metres. */
+export const PALMS_ON = 0.03
+/** CHOSEN: the same of the edges of the palm (its knuckles and its heel): they count only nearer the skin (on a body arched up off the floor a knuckle rested 13 mm from it, the middle 33 mm). */
+const EDGES_ON = 0.015
+const SIDES = ['L', 'R'] as const
+
+type PalmMeasure = {
+  readonly palms: pure.PalmPush
+  /** The body that shoves, as posed, standing at `at`. */
+  readonly posed: pure.PosedSkeleton
+  readonly side: pure.Side
+  readonly at: Frame
+  /** The skin of the body shoved. */
+  readonly skin: pure.BodySkin
+}
+const spotAt = new Float64Array(3)
+/**
+ * How far the hand of `side` is from the skin at its `spot` of the palm, metres, either way, however flat the body is there: `BodySkin.distance` says up to two and a half times what there is beside a flat
+ * part, and grows that much faster too.
+ */
+const spotOffOf = ({ palms, posed, side, at, skin }: PalmMeasure, spot: pure.PalmSpot): number => {
+  const under = palms.palmAt(posed, side, spotAt, spot)
+  const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
+  const x = at.x + spotAt[0]! * c + spotAt[2]! * s, y = at.y + spotAt[1]!, z = at.z - spotAt[0]! * s + spotAt[2]! * c
+  const e = 0.004
+  const steep = Math.hypot(skin.distance(x + e, y, z) - skin.distance(x - e, y, z), skin.distance(x, y + e, z) - skin.distance(x, y - e, z), skin.distance(x, y, z + e) - skin.distance(x, y, z - e)) / (2 * e)
+  return Math.abs(skin.distance(x, y, z) / Math.max(1, steep) - under)
+}
+/**
+ * How far the palm is from the skin where it counts: its middle, or an edge nearly on it (on a body arched up off the floor a knuckle rests on it with the middle of the palm 3 cm over the hollow beside, and
+ * the shove was not counted). Metres.
+ */
+export const palmOffOf = (measure: PalmMeasure): number => {
+  let off = spotOffOf(measure, 'middle')
+  for (const spot of pure.PALM_SPOTS) {
+    if (spot === 'middle') continue
+    const edge = spotOffOf(measure, spot)
+    if (edge <= EDGES_ON) off = Math.min(off, edge)
+  }
+  return off
+}
 
 export type ShoveThrow<B extends Standing> = {
   /** Who shoves and its whole pose at the contact, as its clip has it. */
@@ -73,30 +114,25 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
     const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
     return skin.distance(at.x + palm[0]! * c + palm[2]! * s, at.y + palm[1]!, at.z - palm[0]! * s + palm[2]! * c)
   }
-  /**
-   * The same of the part of the palm nearest to it, from its knuckles to its heel (on a body arched up off the floor a knuckle rests on it with the middle of the palm 3 cm over the hollow beside, and the shove was
-   * not counted), and however flat the body is there: `BodySkin.distance` says up to two and a half times what there is beside a flat part, and grows that much faster too.
-   */
-  const palmOffOf = (palms: pure.PalmPush, posed: pure.PosedSkeleton, side: pure.Side, at: Frame): number => Math.min(...pure.PALM_SPOTS.map((spot) => spotOffOf(palms, posed, side, at, spot)))
-  const spotOffOf = (palms: pure.PalmPush, posed: pure.PosedSkeleton, side: pure.Side, at: Frame, spot: pure.PalmSpot): number => {
-    const under = palms.palmAt(posed, side, palm, spot)
-    const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
-    const [x, y, z] = [at.x + palm[0]! * c + palm[2]! * s, at.y + palm[1]!, at.z - palm[0]! * s + palm[2]! * c]
-    const e = 0.004
-    const steep = Math.hypot(skin.distance(x + e, y, z) - skin.distance(x - e, y, z), skin.distance(x, y + e, z) - skin.distance(x, y - e, z), skin.distance(x, y, z + e) - skin.distance(x, y, z - e)) / (2 * e)
-    return Math.abs(skin.distance(x, y, z) / Math.max(1, steep) - under)
-  }
   const down = ({ skeleton, contactPose, body, place, point, posed: posedThen, next }: ShoveDown<B>): ShoveLock<B> => {
       const palms = palmsOf(skeleton)
       const posed = pure.createPosedSkeleton(skeleton)
       const at = new Float64Array(3)
       let begun = false
+      /** Where who shoves stood as it was laid last; the gap is measured from it when asked. */
+      const stoodBy: Frame = { x: 0, y: 0, z: 0, yaw: 0 }
       let gap = Infinity
+      let measured = true
       return {
         body,
         onSkin: true,
         place,
         get gap() {
+          if (!measured) {
+            gap = Infinity
+            for (const side of SIDES) gap = Math.min(gap, palmOffOf({ palms, posed, side, at: stoodBy, skin }))
+            measured = true
+          }
           return gap
         },
         lay(pose, stand, stands, weight, toContact, dt) {
@@ -111,7 +147,8 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
           // (not before the arms leave the clip: the body is still far over it)
           const short = weight > PRESS_FROM ? palms.press(pose, landing ? at : null, then, skin, stands, weight) : Infinity
           pure.poseSkeleton(skeleton, pose, posed, stand)
-          gap = Math.min(...(['L', 'R'] as const).map((side) => palmOffOf(palms, posed, side, stands)))
+          Object.assign(stoodBy, stands)
+          measured = false
           return short
         },
       }
@@ -158,7 +195,9 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
       let least = Infinity
       let since = 0
       let before = 0
+      const stoodBy: Frame = { x: 0, y: 0, z: 0, yaw: 0 }
       let gap = Infinity
+      let measured = true
       /** How far the palms were left the frame before, and the places looked for again since they strayed. */
       let strayed = 0
       let again = 0
@@ -169,6 +208,11 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
           return place
         },
         get gap() {
+          if (!measured) {
+            gap = Infinity
+            for (const side of SIDES) gap = Math.min(gap, palmGapOf(palms, posed, side, stoodBy))
+            measured = true
+          }
           return gap
         },
         lay(pose, stand, at, weight, toContact) {
@@ -204,8 +248,8 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
           const short = palms.lay(pose, place, seen, skin, at, w, landing && settled)
           strayed = short
           pure.poseSkeleton(skeleton, pose, posed, stand)
-          gap = Infinity
-          for (const side of ['L', 'R'] as const) gap = Math.min(gap, palmGapOf(palms, posed, side, at))
+          Object.assign(stoodBy, at)
+          measured = false
           return short
         },
       }

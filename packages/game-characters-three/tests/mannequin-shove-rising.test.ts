@@ -61,8 +61,10 @@ const shoved = async (id: (typeof CASES)[number][0], camera: (typeof CASES)[numb
 
 it.each(EVERY)(TITLE, shoved, 600000)
 
-/** Face down and still coming up off the floor (the page, 2026-12-27: in the third person the palms came onto average_f, the shove was not counted and she went on rising). */
-/** Where the player stands, past the hips along the legs or beside the middle of the trunk (metres), the frames of her rise as the shove is pressed, and the frames a second. */
+/**
+ * Face down and still coming up off the floor (the page, 2026-12-27: in the third person the palms came onto average_f, the shove was not counted and she went on rising). Each case: where the player stands,
+ * past the hips along the legs or beside the middle of the trunk (metres), the frames of her rise as the shove is pressed, and the frames a second.
+ */
 const PRONE = [
   ['feet', 1.1, 54, 60],
   ['feet', 1.1, 54, 30],
@@ -74,6 +76,11 @@ const PRONE = [
   ['right', 0.6, 52, 60],
   ['right', 0.8, 89, 60],
 ] as const
+/**
+ * The most the middle knuckle of the nearer hand may be from the skin drawn in the frame of the contact, metres: the 3 cm a palm counts from and the 1.5 cm the joint is deep in the hand (logged 2026-12-27:
+ * 16 to 38 mm).
+ */
+const KNUCKLE_OFF = 0.045
 /** For how many of those frames the player stands there. */
 const PLACED_FOR = 30
 let fallsReady = false
@@ -126,4 +133,5 @@ it.each(PRONE)('average_f face down and getting up, shoved from her %s at %f m, 
   console.log(`shove prone: ${row}`)
   expect(play.shoves.landed, row).toBe(landed + 1)
   expect(after, row).not.toBe('rise')
+  expect(off, row).toBeLessThan(KNUCKLE_OFF)
 }, 600000)

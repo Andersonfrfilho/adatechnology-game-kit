@@ -517,7 +517,7 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
         solver.pointsOf(best, placed)
         for (let k = 0; k < 2; k++) {
           const at = k * 3
-          // (no farther than the arm goes)
+          // (only an arm with reach to spare where its place was: the one step may still end past it)
           if (lackOf(k) > 0 || distance(met[at]!, met[at + 1]!, met[at + 2]!) <= 0) continue
           for (let n = 0; n < 3; n++) was[n] = met[at + n]!
           toSkin(k, 1)
@@ -576,8 +576,9 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
     palmAt(posed, side, out, spot = 'middle') {
       const { joint, at } = points[SIDES.indexOf(side) * PER_HAND + SPOTS[spot]]!
       const w = skeleton.index.get(joint)!
-      const [qx, qy, qz, qw] = [0, 1, 2, 3].map((n) => posed.orientation[w * 4 + n]!) as [number, number, number, number]
-      const [x, y, z] = [0, 1, 2].map((n) => at[n]! - skeleton.reference[w * 3 + n]!) as [number, number, number]
+      const q = posed.orientation
+      const qx = q[w * 4]!, qy = q[w * 4 + 1]!, qz = q[w * 4 + 2]!, qw = q[w * 4 + 3]!
+      const x = at[0] - skeleton.reference[w * 3]!, y = at[1] - skeleton.reference[w * 3 + 1]!, z = at[2] - skeleton.reference[w * 3 + 2]!
       const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x)
       out[0] = posed.position[w * 3]! + x + qw * tx + qy * tz - qz * ty
       out[1] = posed.position[w * 3 + 1]! + y + qw * ty + qz * tx - qx * tz

@@ -91,7 +91,7 @@ import type { RoundStep } from './mannequin-ground-stand'
 import { PUNCH_DRIFT, PUNCH_OPENING, aimLookOf, createPunchAim, punchZoneOf, stoopedLockOf } from './mannequin-punch-aim'
 import { besideOf, risingPunchOf } from './mannequin-punch-rising'
 import { createKickAim } from './mannequin-kick-aim'
-import { createShoveAim } from './mannequin-shove-aim'
+import { createShoveAim, PALMS_ON } from './mannequin-shove-aim'
 import type { ShoveLock } from './mannequin-shove-aim'
 import type { KickLock } from './mannequin-kick-aim'
 import { FACED, standingTurnOf } from '../avatar/mannequin-stoop'
@@ -631,8 +631,6 @@ const SHOVE_SLIDE = 0.06
 const SHOVE_FOLDED = 0.55
 /** The palms go to a region of a body lying that the plan of the stoop leaves them this near (metres): the arm with its hand bent back ends a centimetre or two off by itself, and all of it has to stay under `FIST_TOLERANCE`. */
 const PALM_PLANNED = 0.01
-/** The most the nearer palm may be from the skin of a body on the floor or getting up for the shove to count, metres. */
-const PALMS_ON = 0.03
 /** CHOSEN: how much of its recoil (seconds of it) a body struck as it gets up shows in the frame of the contact, and with a leg struck, which moves little of the body. */
 const RECOIL_SHOWN = 1 / 240
 const RECOIL_SHOWN_LEG = 1 / 80
