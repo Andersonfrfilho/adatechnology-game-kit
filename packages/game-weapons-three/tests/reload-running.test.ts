@@ -14,8 +14,8 @@ const OFF = 0.035
 /** Nearer than this to the gun the wrist has it, metres. */
 const NEAR = 0.2
 /**
- * The most the support wrist goes in a frame round the body, metres. The elbow is not held to it: coming from the swing to the pouch it still snaps (0.21 in the first person), as it does at a one-handed reload standing
- * (0.125) — the arm IK taking up another posture, not the run.
+ * The most the support wrist goes in a frame round the body, metres, pressed at one phase of the run (at another it went 0.138). The elbow is not held to it: coming from the swing to the pouch it still snaps
+ * (0.21 in the first person, 0.05 at the same reload standing), the arm's swivel search having no limit of speed. Both are open.
  */
 const JUMP = 0.12
 
