@@ -61,6 +61,9 @@ const shoved = async (id: (typeof CASES)[number][0], camera: (typeof CASES)[numb
 
 it.each(EVERY)(TITLE, shoved, 600000)
 
+/** 60 frames a second and every fifth one four times as long, as a page that stutters. */
+const UNEVEN = -15
+
 /**
  * Face down and still coming up off the floor (the page, 2026-12-27: in the third person the palms came onto average_f, the shove was not counted and she went on rising). Each case: where the player stands,
  * past the hips along the legs or beside the middle of the trunk (metres), the frames of her rise as the shove is pressed, and the frames a second.
@@ -75,12 +78,19 @@ const PRONE = [
   ['feet', 1.2, 61, 60],
   ['right', 0.6, 52, 60],
   ['right', 0.8, 89, 60],
+  // the palms were on her the frame before and off again by the end of the long one the contact was in: not counted (the page: 8 to 11 mm for five frames, 36 mm in the last)
+  ['feet', 0.96, 48, 15],
+  ['feet', 1.1, 62, 15],
+  ['feet', 1.1, 54, 20],
+  ['feet', 0.96, 48, UNEVEN],
 ] as const
 /**
- * The most the middle knuckle of the nearer hand may be from the skin drawn in the frame of the contact, metres: the 3 cm a palm counts from and the 1.5 cm the joint is deep in the hand (logged 2026-12-27:
+ * The most the middle knuckle of the nearer hand may be from the skin drawn in the frame of the contact (or, in the slow ones, the one before it), metres: the 3 cm a palm counts from and the 1.5 cm the joint is deep in the hand (logged 2026-12-27:
  * 16 to 38 mm).
  */
 const KNUCKLE_OFF = 0.045
+/** In these the contact is over by the end of its frame: the hand is measured in the one before it too. */
+const SLOW: readonly number[] = [15, 20, UNEVEN]
 /** For how many of those frames the player stands there. */
 const PLACED_FOR = 30
 let fallsReady = false
@@ -94,8 +104,10 @@ it.each(PRONE)('average_f face down and getting up, shoved from her %s at %f m, 
   const { play, room, frames, avatar, standAt, placeOf, drawnGap } = bench
   const { phase, node: at } = fellerOf(bench, id)
   const run = (seconds: number, each: () => void = () => undefined, until: () => boolean = () => false): void => {
-    for (let i = 0; i < Math.round(seconds * rate) && !until(); i++) {
-      room.update(1 / rate)
+    for (let t = 0, i = 0; t < seconds - 1e-9 && !until(); i++) {
+      const dt = rate === UNEVEN ? (i % 5 === 4 ? 4 / 60 : 1 / 60) : 1 / rate
+      t += dt
+      room.update(dt)
       each()
     }
   }
@@ -123,13 +135,21 @@ it.each(PRONE)('average_f face down and getting up, shoved from her %s at %f m, 
   const { contacts } = play.fight
   expect(play.shove()).toBe(true)
   let off = Infinity
+  let before = Infinity
   let after = '-'
+  let drawn = '-'
   run(1.6, () => {
-    if (off < Infinity || play.fight.contacts === contacts) return
-    off = Math.min(...['L', 'R'].map((side) => drawnGap(avatar().mannequin.nodes.get(`middleMCP${side}`)!.getWorldPosition(new THREE.Vector3()).toArray())))
+    if (off < Infinity) return
+    const now = Math.min(...['L', 'R'].map((side) => drawnGap(avatar().mannequin.nodes.get(`middleMCP${side}`)!.getWorldPosition(new THREE.Vector3()).toArray())))
+    if (play.fight.contacts === contacts) {
+      before = now
+      return
+    }
+    off = SLOW.includes(rate) ? Math.min(now, before) : now
+    drawn = `${(now * 1000).toFixed(0)} mm off (${(before * 1000).toFixed(0)} the frame before)`
     after = `${phase()}`
   })
-  const row = `from her ${from} at ${away} m, frame ${rising}, ${rate} fps: ${play.shoves.landed > landed ? 'landed' : 'MISSED'}, knuckles ${(off * 1000).toFixed(0)} mm off, ${after} in that frame`
+  const row = `from her ${from} at ${away} m, frame ${rising}, ${rate} fps: ${play.shoves.landed > landed ? 'landed' : 'MISSED'}, knuckles ${drawn}, ${after} in that frame`
   console.log(`shove prone: ${row}`)
   expect(play.shoves.landed, row).toBe(landed + 1)
   expect(after, row).not.toBe('rise')
