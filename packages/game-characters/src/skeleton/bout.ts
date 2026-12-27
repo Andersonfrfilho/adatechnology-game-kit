@@ -32,8 +32,6 @@ export type BoutMove = {
   readonly contact: number
   readonly end: number
   readonly push: readonly [number, number]
-  /** The front kick to the groin (`BoutOptions.groin`): landed, it brings the body down for a while and the bout goes on. */
-  readonly groin?: boolean
 }
 
 /**
@@ -135,8 +133,8 @@ export type BoutFighter = {
   think: number
   /** The blow it is meeting (the opponent's, when it decided), so it decides once per blow. */
   met: number
-  /** The way the knockout (or the kick in the groin) threw it (its own frame) and its cause, once down. */
-  down: { readonly direction: readonly [number, number]; readonly cause: 'stun' | 'health' | 'groin' } | null
+  /** The way the knockout threw it (its own frame) and the zone of the blow, once down. */
+  down: { readonly direction: readonly [number, number]; readonly cause: 'stun' | 'health' } | null
   /** Blows thrown, landed, blocked by the other, slipped by the other, missed. */
   readonly count: { thrown: number; landed: number; blocked: number; slipped: number; missed: number }
 }
@@ -147,12 +145,11 @@ export type BoutEvent =
   | { readonly type: 'defend'; readonly by: number; readonly how: 'block' | 'slip'; readonly level: 'high' | 'low' }
   | { readonly type: 'contact'; readonly by: number; readonly move: BoutMove; readonly outcome: 'landed' | 'blocked' | 'slipped' | 'missed'; readonly damage: number; readonly stun: number }
   | { readonly type: 'knockout'; readonly who: number; readonly direction: readonly [number, number]; readonly cause: 'stun' | 'health'; readonly move: BoutMove }
-  | { readonly type: 'felled'; readonly who: number; readonly direction: readonly [number, number]; readonly move: BoutMove }
   | { readonly type: 'step'; readonly by: number; readonly id: string }
   | { readonly type: 'rise'; readonly who: number }
   | { readonly type: 'end'; readonly winner: number; readonly seconds: number }
 
-/** How long a fall, the lie and the rise of a knocked-out body take (seconds): the host's ground clips (`fallOf` with the cause `knockout`), or of one kicked in the groin. */
+/** How long a fall, the lie and the rise of a knocked-out body take (seconds): the host's ground clips (`fallOf` with the cause `knockout`). */
 export type BoutFallTimes = { readonly fall: number; readonly lie: number; readonly rise: number }
 
 /** A hop back the host plays (`createBackHop`): how far back of where it began the body is `t` seconds in, and the seconds it lasts. */
@@ -169,9 +166,7 @@ export type BoutOptions = {
   /** The blows, default `BOUT_MOVES` (a host passes its clips' times and its bodies' reach). */
   readonly moves?: readonly BoutMove[]
   /** The fall times of fighter `who` thrown `direction` (default 0.9 s, the knockout's lie and 3.8 s). */
-  readonly fallTimes?: (who: number, direction: readonly [number, number], cause: 'knockout' | 'groin') => BoutFallTimes
-  /** Whether fighter `by` may kick the other in the groin now (`mayGroinKick`, and the clips of that fall are there): then every second front kick it throws goes there. Left out, none does. */
-  readonly groin?: (by: number) => boolean
+  readonly fallTimes?: (who: number, direction: readonly [number, number]) => BoutFallTimes
   /** A step may be taken (its clip is there); default every step. A step not allowed is skipped. */
   readonly canStep?: (who: number, id: string) => boolean
 }
@@ -279,8 +274,6 @@ export function createBout(options: BoutOptions): Bout {
   /** A counter of blows thrown (so a defender decides once per blow). */
   let blowSerial = 0
   const serialOf = [0, 0]
-  /** The front kicks each has thrown while it might kick the other in the groin: counted, not drawn, so the bout's stream is the same with and without the rule. */
-  const frontKicks = [0, 0]
 
   const distance = (): number => Math.hypot(fighters[0].place.x - fighters[1].place.x, fighters[0].place.z - fighters[1].place.z)
   const reachExcess = (by: number, move: BoutMove): number => distance() - move.reach
@@ -319,11 +312,9 @@ export function createBout(options: BoutOptions): Bout {
     for (const candidate of R.pivots) if (Math.abs(candidate - Math.abs(err)) < Math.abs(angle - Math.abs(err))) angle = candidate
     return `pivot:${Math.sign(err) * angle}:${leadOf(f)}`
   }
-  const throwMove = (i: number, picked: BoutMove): boolean => {
+  const throwMove = (i: number, move: BoutMove): boolean => {
     const f = fighters[i]!
-    if (!f.vitals.spend(picked.kind)) return false
-    const groin = picked.clip === 'kick_front' && options.groin?.(i) === true && frontKicks[i]!++ % 2 === 0
-    const move: BoutMove = groin ? { ...picked, id: 'groin_kick', groin } : picked
+    if (!f.vitals.spend(move.kind)) return false
     f.move = move
     f.moveT = 0
     f.contacted = false
@@ -448,14 +439,6 @@ export function createBout(options: BoutOptions): Bout {
         return
       }
     }
-    if (outcome === 'landed' && move.groin) {
-      // down on the side of the leg that kicked it, and up again: the bout goes on
-      const direction = [boutSideOf(move, leadOf(f)) === 'R' ? 1 : -1, -1] as const
-      Object.assign(other, { down: { direction, cause: 'groin' }, phase: 'fall', t: 0, move: null, step: null, hop: null, block: null } satisfies Partial<BoutFighter>)
-      f.count.landed++
-      events.push({ type: 'contact', by: i, move, outcome, damage, stun }, { type: 'felled', who: 1 - i, direction, move })
-      return
-    }
     f.count[outcome === 'landed' ? 'landed' : outcome === 'blocked' ? 'blocked' : outcome === 'slipped' ? 'slipped' : 'missed']++
     events.push({ type: 'contact', by: i, move, outcome, damage, stun })
     if (outcome === 'landed' && other.phase !== 'strike' && other.phase !== 'hop') {
@@ -502,8 +485,7 @@ export function createBout(options: BoutOptions): Bout {
           return
         }
         meet(i)
-        // (one brought down is let up: nobody of the bout strikes a body on the floor)
-        if (f.phase !== 'guard' || other.phase === 'walk' || !standing(other)) return
+        if (f.phase !== 'guard' || other.phase === 'walk') return
         f.think -= dt
         if (f.think <= 0) choose(i)
         return
@@ -550,7 +532,7 @@ export function createBout(options: BoutOptions): Bout {
         }
         return
       case 'fall': {
-        const times = fallTimes(i, f.down!.direction, f.down!.cause === 'groin' ? 'groin' : 'knockout')
+        const times = fallTimes(i, f.down!.direction)
         if (f.t >= times.fall) {
           f.phase = 'out'
           f.t = 0
@@ -558,23 +540,18 @@ export function createBout(options: BoutOptions): Bout {
         return
       }
       case 'out': {
-        const times = fallTimes(i, f.down!.direction, f.down!.cause === 'groin' ? 'groin' : 'knockout')
+        const times = fallTimes(i, f.down!.direction)
         if (f.t >= times.lie) {
           f.phase = 'rise'
           f.t = 0
-          if (f.down!.cause !== 'groin') f.vitals.wake()
+          f.vitals.wake()
           events.push({ type: 'rise', who: i })
         }
         return
       }
       case 'rise': {
-        const times = fallTimes(i, f.down!.direction, f.down!.cause === 'groin' ? 'groin' : 'knockout')
-        if (f.t >= times.rise && f.down!.cause === 'groin') {
-          f.phase = 'guard'
-          f.t = 0
-          f.think = 0.4
-          f.down = null
-        } else if (f.t >= times.rise) {
+        const times = fallTimes(i, f.down!.direction)
+        if (f.t >= times.rise) {
           f.phase = 'done'
           f.t = 0
           if (!over && other.phase === 'done') finish()
@@ -626,7 +603,7 @@ export function createBout(options: BoutOptions): Bout {
     reachExcess,
     hop(who, hop) {
       const f = fighters[who]!
-      if (over || loser !== null || f.phase !== 'guard' || !standing(fighters[1 - who]!)) return false
+      if (over || loser !== null || f.phase !== 'guard') return false
       f.hop = { ...hop, start: f.place }
       f.phase = 'hop'
       f.t = 0

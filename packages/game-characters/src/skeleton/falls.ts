@@ -125,6 +125,8 @@ export const GROIN_CLIPS = {
   left: { down: 'groin_fall_left', up: 'groin_get_up_left' },
   right: { down: 'groin_fall_right', up: 'groin_get_up_right' },
 } as const
+/** Nobody under this age ever kicks there, is kicked there or falls by it, whatever a rule says (years; `groin-kick.ts`). */
+export const GROIN_KICK_ADULT_AGE = 18
 /** Seconds he lies curled up before he gets up (chosen: twice an ordinary fall's and more, short of a knockout's). */
 export const GROIN_LIE = 2.6
 
@@ -264,7 +266,7 @@ export const fallPelvisHeightAt = (skeleton: Skeleton, plan: FallPlan, seconds: 
 }
 
 /**
- * How body `skeleton` falls for `request`, or null for a cause not made yet (`FALL_CAUSES_MADE`). A sweep fells the body onto its back or a side (`sweepSideOf`) at the measured fall; a knockout lays it limp on its back or a
+ * How body `skeleton` falls for `request`, or null for a cause not made yet (`FALL_CAUSES_MADE`) and for a kick in the groin of anybody under `GROIN_KICK_ADULT_AGE`. A sweep fells the body onto its back or a side (`sweepSideOf`) at the measured fall; a knockout lays it limp on its back or a
  * side, the way the blow throws it (`knockoutSideOf`), a little slower (`FALL_MEASURED_KNOCKOUT`), and it lies `KNOCKOUT_LIE` s before it gets up. A fall that is not a knockout may end on the
  * hands and knees (`fallOutcomeOf` with `seed`, the request's by default: a game salts it with who fell and the count; `outcome` sets it, a test that
  * measures one of them; a knockout, a sweep or a body thrown back or to a side is never partial), the body up again from there (`PARTIAL_CLIPS`).
@@ -272,6 +274,8 @@ export const fallPelvisHeightAt = (skeleton: Skeleton, plan: FallPlan, seconds: 
 export const fallOf = (skeleton: Skeleton, request: FallRequest, seed = fallSeedOf(request), outcome: FallOutcome = fallOutcomeOf(request, seed)): FallPlan | null => {
   const clips = fallClipsOf(request)
   if (!clips || !FALL_CAUSES_MADE.includes(request.cause)) return null
+  // a child or a teenager never falls by that kick, whoever asks for it
+  if (request.cause === 'groin' && skeleton.measures.age < GROIN_KICK_ADULT_AGE) return null
   // caught on the hands and knees (`fallOutcomeOf`: by the energy, the balance and `seed`), up again from there
   const plan: FallPlan =
     outcome === 'partial' && completeChanceOf(request) < 1

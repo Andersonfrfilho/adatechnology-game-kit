@@ -1,4 +1,5 @@
 import type { AimBody } from './aim-region'
+import { GROIN_KICK_ADULT_AGE } from './falls'
 import { rotateBy } from './ground/contact-roll'
 import type { KickKind } from './kicks'
 import type { BodyMeasures } from './measures'
@@ -14,17 +15,15 @@ import type { Skeleton } from './skeleton'
 export type GroinKickBody = { readonly sex?: BodyMeasures['sex']; readonly minAge: number }
 export type GroinKickRule = { readonly attacker: GroinKickBody; readonly target: GroinKickBody }
 
-/** Nobody under this age is ever kicked there, whatever the rule says (years). */
-export const GROIN_KICK_ADULT_AGE = 18
 /** The kit's own rule: an adult woman, on an adult man. */
 export const GROIN_KICK_RULE: GroinKickRule = { attacker: { sex: 'female', minAge: GROIN_KICK_ADULT_AGE }, target: { sex: 'male', minAge: GROIN_KICK_ADULT_AGE } }
 
 type Who = Pick<BodyMeasures, 'sex' | 'age'>
 const fits = (body: Who, side: GroinKickBody): boolean => (side.sex === undefined || body.sex === side.sex) && body.age >= side.minAge
 
-/** Whether `attacker` may kick `target` in the groin by `rule` (null: nobody). A child or a teenager is never a target: no rule changes that. */
+/** Whether `attacker` may kick `target` in the groin by `rule` (null: nobody). A child or a teenager is never a part of it, on either side: no rule changes that. */
 export const mayGroinKick = (attacker: Who, target: Who, rule: GroinKickRule | null = GROIN_KICK_RULE): boolean =>
-  rule !== null && target.age >= GROIN_KICK_ADULT_AGE && fits(attacker, rule.attacker) && fits(target, rule.target)
+  rule !== null && Math.min(attacker.age, target.age) >= GROIN_KICK_ADULT_AGE && fits(attacker, rule.attacker) && fits(target, rule.target)
 
 /** The zone, chosen: `above`, its middle over the crotch, and `radius`, shares of the stature (3.5 and 5.5 cm on 1.76 m); `front`, the least cosine between the front of the pelvis and the way to who kicks (45 degrees to each side). */
 export const GROIN_ZONE = { above: 0.02, radius: 0.031, front: 0.7 } as const

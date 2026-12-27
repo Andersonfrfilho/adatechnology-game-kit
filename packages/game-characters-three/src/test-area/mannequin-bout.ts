@@ -46,8 +46,6 @@ export type MannequinBoutOptions = {
   readonly blows?: BlowSounds
   /** Free floor behind a fighter at `place`, metres (`freeBehindOf`); left out, open floor. */
   readonly room?: (place: FloorPlace) => number
-  /** Who of the two may kick the other in the groin (default `GROIN_KICK_RULE` of game-characters); null, nobody. */
-  readonly groinKick?: pure.GroinKickRule | null
 }
 
 /** One fighter as the bench and the tests read it. */
@@ -274,7 +272,6 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     for (const clip of kickClipsOf(lead)) askKick(skeleton, clip)
     return corner
   }
-  const mayKickGroin = (by: Corner, other: Corner): boolean => pure.mayGroinKick(by.who.skeleton.measures, other.who.skeleton.measures, options.groinKick)
   const guardPoseOf = (corner: Corner): Float64Array | null => {
     if (corner.guardPose) return corner.guardPose
     const animation = options.animationOf(corner.who.skeleton, GUARD_CLIP)
@@ -297,13 +294,13 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     corner.walk = { compiled, speed: naturalSpeedOf(corner.who.skeleton, compiled) }
     return corner.walk
   }
-  /** The fall times of a fighter thrown `direction`: its knockout clips, or the groin kick's (fall at the plan's rate, the lie, the rise). */
-  const fallTimesOf = (corner: Corner, direction: readonly [number, number], cause: 'knockout' | 'groin'): pure.BoutFallTimes => {
+  /** The fall times of a fighter thrown `direction`: its knockout clips (fall at the plan's rate, the lie, the rise). */
+  const fallTimesOf = (corner: Corner, direction: readonly [number, number]): pure.BoutFallTimes => {
     const skeleton = corner.who.skeleton
-    if (cause === 'knockout' && !pure.fallReady(skeleton, 'knockout', undefined, pure.handednessOfLead(corner.lead))) return { fall: 0.9, lie: pure.KNOCKOUT_LIE, rise: 3.8 }
-    const clips = pure.fallClipsOf({ cause, direction })!
+    if (!pure.fallReady(skeleton, 'knockout', undefined, pure.handednessOfLead(corner.lead))) return { fall: 0.9, lie: pure.KNOCKOUT_LIE, rise: 3.8 }
+    const clips = pure.fallClipsOf({ cause: 'knockout', direction })!
     const groundOf = (id: string): pure.ground.GroundAnimation => options.animationOf(skeleton, id) as pure.ground.GroundAnimation
-    return { fall: groundOf(clips.down).duration / pure.fallRateOf(skeleton, clips.down), lie: cause === 'groin' ? pure.GROIN_LIE : pure.KNOCKOUT_LIE, rise: groundOf(clips.up).duration }
+    return { fall: groundOf(clips.down).duration / pure.fallRateOf(skeleton, clips.down), lie: pure.KNOCKOUT_LIE, rise: groundOf(clips.up).duration }
   }
 
   /** Where the fist of `corner`'s blow goes on the other body now (world, into `out`): its face, its stomach or ribs, or its guard when it holds the guard at that height. */
@@ -380,13 +377,12 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         const kick = event.move.kind === 'kick' ? pure.kickPlaceOf(event.move.zone === 'ribs' ? 'ribs' : event.move.zone === 'thigh' ? 'thigh' : 'trunk', side) : null
         const body = event.move.kind === 'punch' && event.move.zone !== 'head' ? pure.bodyBlowPlaceOf(event.move.zone === 'stomach' ? 'stomach' : 'ribs', side) : null
         other.hurt = { zone: event.move.zone, kick, body, t: 0 }
-      } else if (event.type === 'knockout' || event.type === 'felled') {
+      } else if (event.type === 'knockout') {
         const corner = corners[event.who]!
-        const cause = event.type === 'felled' ? 'groin' : 'knockout'
-        const request: pure.FallRequest = { direction: event.direction, cause, energy: 1 }
+        const request: pure.FallRequest = { direction: event.direction, cause: 'knockout', energy: 1 }
         const seed = pure.fallSeedOf(request, `${corner.who.body.id}#${++falls}`)
-        const plan = pure.fallReady(corner.who.skeleton, cause, undefined, pure.handednessOfLead(corner.lead)) ? pure.fallOf(corner.who.skeleton, handedFallOf(request, pure.handednessOfLead(corner.lead), corner.vitals.tiredness()), seed) : null
-        log.push(`${corner.who.body.id}: ${event.type === 'felled' ? 'no chão' : event.cause === 'stun' ? 'KO' : 'KO (saúde)'}`)
+        const plan = pure.fallReady(corner.who.skeleton, 'knockout', undefined, pure.handednessOfLead(corner.lead)) ? pure.fallOf(corner.who.skeleton, handedFallOf(request, pure.handednessOfLead(corner.lead), corner.vitals.tiredness()), seed) : null
+        log.push(`${corner.who.body.id}: ${event.cause === 'stun' ? 'KO' : 'KO (saúde)'}`)
         if (!plan) continue
         const skeleton = corner.who.skeleton
         const down = options.animationOf(skeleton, plan.down) as pure.ground.GroundAnimation
@@ -469,7 +465,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     mannequin.root.rotation.y = place.yaw
     mannequin.apply(corner.posed, inhaleAt(clock + corner.breath), 0, 0, dt)
     // out cold, the eyes are shut; coming to, they open
-    mannequin.setEyelids(down.plan.request.cause === 'groin' ? 0 : down.phase === 'rise' ? Math.max(0, 1 - down.t / 0.8) : down.phase === 'lie' ? 1 : Math.min(1, down.t / 0.15))
+    mannequin.setEyelids(down.phase === 'rise' ? Math.max(0, 1 - down.t / 0.8) : down.phase === 'lie' ? 1 : Math.min(1, down.t / 0.15))
   }
 
   /** One frame of a fighter standing: its pose from the bout's phase and its layers, drawn. */
@@ -597,10 +593,6 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       stage = 'preparing'
       log.length = 0
       corners = [cornerOf(bodies[0], 0), cornerOf(bodies[1], 1)]
-      // the bout does not wait for these: no kick goes there until they are here
-      for (const [by, other] of [[0, 1], [1, 0]] as const) {
-        if (mayKickGroin(corners[by], corners[other])) for (const clip of pure.fallClipIdsOf('groin')) askGround(corners[other].who.skeleton, clip)
-      }
       bout = null
     },
     step(dt) {
@@ -627,8 +619,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
             vitals: [corners[0].vitals, corners[1].vitals],
             places: [corners[0].who.place, corners[1].who.place],
             centre,
-            fallTimes: (who, direction, cause) => fallTimesOf(corners![who]!, direction, cause),
-            groin: (by) => mayKickGroin(corners![by]!, corners![1 - by]!) && pure.fallReady(corners![1 - by]!.who.skeleton, 'groin'),
+            fallTimes: (who, direction) => fallTimesOf(corners![who]!, direction),
             canStep: (who, id) => corners![who]!.clips.clip(id as StepPlanId) !== null,
           })
           stage = 'fighting'

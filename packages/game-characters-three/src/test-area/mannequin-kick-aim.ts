@@ -202,17 +202,17 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         const atGroin = groin && region === 'pelvis'
         if (lying || atGroin) {
           skin.read(seen)
-          if (lying) lying.read(met.point, met.normal)
-          else pure.groinPointOf(seen, met.point, met.normal)
+          const readPlace = (): void => (lying ? lying.read(met.point, met.normal) : pure.groinPointOf(seen, met.point, met.normal))
+          readPlace()
           const from = lying?.rising ? FROM_NEAR : FROM_AFAR
           for (let c = 0; c < 3; c++) met.point[c] = met.point[c]! + met.normal[c]! * from
           let left = from + PASSED_BY
           for (let turn = 0; turn < TRACE_TURNS; turn++) {
             const d = skin.distance(met.point[0]!, met.point[1]!, met.point[2]!)
             if (d < (atGroin ? GROIN_GAP : 1e-3)) break
-            // the region of a body getting up is not there yet, and nothing else of it is on the way: the place it will have
-            if (lying && d > left) {
-              lying.read(met.point, met.normal)
+            // the region of a body getting up is not there yet, and nothing else of it is on the way: the place it will have (the way to the groin goes on between the legs)
+            if (d > left) {
+              readPlace()
               break
             }
             left -= d

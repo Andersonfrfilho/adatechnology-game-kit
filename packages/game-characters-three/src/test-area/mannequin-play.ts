@@ -170,7 +170,7 @@ export type MannequinPlayOptions = {
   /** Reads the region under the aim on the screen (`mannequin-aim-readout.ts`); without it nothing is shown. */
   readonly aimReadout?: AimReadout | undefined
   /** Who may kick whom in the groin with the front kick (default `GROIN_KICK_RULE` of game-characters: a woman, a man); null, nobody. */
-  readonly groinKick?: pure.GroinKickRule | null
+  readonly groinKick?: pure.GroinKickRule | null | undefined
 }
 
 /** What `enter` lays: the bodies standing about and the pair (default), or the player's body alone. */
@@ -313,7 +313,7 @@ export type MannequinPlay = {
     readonly lowStops: number
     /**
      * Kicks (owner, 2026-12-19): the player's thrown, those that landed, were met on a forearm or a shin (`blocked`), dodged (a step back or aside, the foot lifted from a sweep) or stopped short;
-     * of the sweeps, the bodies tripped and those that fell; the kicks the bodies about threw at the player and those that landed and the player's low guard stopped.
+     * of the sweeps, the bodies tripped; those that fell by a kick; those that landed in the groin (`groins`); the kicks the bodies about threw at the player and those that landed and the player's low guard stopped.
      */
     readonly kicks: { readonly thrown: number; readonly landed: number; readonly blocked: number; readonly dodged: number; readonly missed: number; readonly trips: number; readonly falls: number; readonly groins: number; readonly atPlayer: number; readonly playerTaken: number; readonly playerGuarded: number }
     /**
@@ -2153,7 +2153,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       stood = { x: stands.x, z: stands.z }
       roomGiven.x = roomGiven.z = 0
       // (walked off, its legs are not there any more: the body lying is not turned aside by where they were, it slid 18 cm over the floor)
-      if (!giving) felling = null
+      if (!giving && felling === lock) felling = null
       const down = giving ? lock.body.npc?.down : null
       const phase = down?.phase
       if (!down || (phase !== 'fall' && phase !== 'lie')) return false
@@ -2299,6 +2299,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const place = pure.kickPlaceOf(thrown.target, thrown.side)
     const fell = (down: NonNullable<Npc['down']>): void => {
       kickCount.falls++
+      // caught as it got up, it is so to the end of this fall (`fallAside`)
+      if (clock < npc.caughtUntil) npc.caughtUntil = clock + CAUGHT_FOR
       npc.down = down
       npc.check = 0
       npc.stanceWeight = 0
@@ -2332,8 +2334,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const seed = ready ? seedOf(other.body.id, request) : 0
       const plan = ready ? pure.fallOf(other.skeleton, fallRequestFor(npcFallOf(npc, request), ready), seed) : null
       if (plan) {
-        // caught as it got up, it is so to the end of this fall (`fallAside`)
-        if (clock < npc.caughtUntil) npc.caughtUntil = clock + CAUGHT_FOR
         fell({ phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed, ...pendingOf(npcFallOf(npc, request), ready) })
         return
       }
@@ -3789,7 +3789,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         centre = spot
       }
     }
-    const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts, casting: (id) => others.find((other) => other.body.id === id)?.npc?.casting ?? castingOf(id), blows, room: (place) => freeBehindOf({ place, bodies: floorSpotsBut(fighters), lets: roomLets }), ...(options.groinKick !== undefined && { groinKick: options.groinKick }) })
+    const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts, casting: (id) => others.find((other) => other.body.id === id)?.npc?.casting ?? castingOf(id), blows, room: (place) => freeBehindOf({ place, bodies: floorSpotsBut(fighters), lets: roomLets }) })
     for (const other of fighters) {
       reactions.delete(other)
       if (other.npc) endHop(other.npc)
