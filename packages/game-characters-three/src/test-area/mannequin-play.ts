@@ -621,6 +621,8 @@ const DOWN_BLEND = 0.08
 const INTO_FEET = 0.5
 /** Seconds a body struck as it finished getting up reads no blow, and the height the player's kicks start from (metres). Chosen. */
 const CAUGHT_FOR = 0.8
+/** A body caught getting up against another, and that one, go out of each other this fast, metres a second: all at once its hips went 27 cm in a frame. CHOSEN. */
+const RISEN_APART = 1
 const KICK_FROM = 0.9
 /** What of a body standing the player's shove takes, and how far it slides one lying (metres; chosen: under a kick's, `pure.GROUND_KICK.push`). */
 const SHOVE_REGIONS: readonly pure.AimRegion[] = ['chest']
@@ -2284,6 +2286,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const plan = ready ? pure.fallOf(other.skeleton, fallRequestFor(npcFallOf(npc, request), ready), seed) : null
       if (plan) {
         kickCount.falls++
+        // caught as it got up, it is so to the end of this fall (`fallAside`)
+        if (clock < npc.caughtUntil) npc.caughtUntil = clock + CAUGHT_FOR
         npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed, ...pendingOf(npcFallOf(npc, request), ready) }
         npc.check = 0
         npc.stanceWeight = 0
@@ -2502,8 +2506,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     pure.poseSkeleton(other.skeleton, other.shown, other.posed)
     // its arms go on from here at the speed a hand has
     npc.clearance.reset(other.shown, other.posed)
-    // out of whoever it got up against (the player steps back from it on its own: `giveRoomToRise`)
-    keepApart(other, false)
+    // (whoever it got up against, it goes out of little by little: `RISEN_APART`)
   }
   /** A blow of the player's that goes to `other` on the floor, or getting up, has begun and has not landed yet: the player stays for it. (Not for a sweep thrown at a body getting up without a step: it gets to
    * nothing from nearer than a leg's length, and the room given is the one it needs.) */
@@ -2839,19 +2842,21 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
    * Holds a body about off the player and off every other body (`SEPARATION` between their places): its own steps (a turn, a step in, backing away) never carry its trunk into another one. Only
    * the body about moves: the player stops on its own at the same distance (`blockedBy`).
    */
-  const keepApart = (other: Other, ofPlayer = true): void => {
+  const keepApart = (other: Other, dt = Infinity): void => {
     const player = playerPlace()
-    const away = (x: number, z: number): void => {
+    const away = (x: number, z: number, step = Infinity): void => {
       const dx = other.place.x - x
       const dz = other.place.z - z
       const d = Math.hypot(dx, dz)
       if (d >= SEPARATION) return
       const ux = d > 1e-6 ? dx / d : -Math.sin(other.place.yaw)
       const uz = d > 1e-6 ? dz / d : -Math.cos(other.place.yaw)
-      other.place = { ...other.place, x: x + ux * SEPARATION, z: z + uz * SEPARATION }
+      const to = Math.min(SEPARATION, d + step)
+      other.place = { ...other.place, x: x + ux * to, z: z + uz * to }
     }
-    if (avatar && ofPlayer) away(player.x, player.z)
-    for (const body of [...others, ...(pair?.bodies ?? [])]) if (body !== other) away(body.place.x, body.place.z)
+    const isCaught = (body: Other): boolean => clock < (body.npc?.caughtUntil ?? 0)
+    if (avatar) away(player.x, player.z)
+    for (const body of [...others, ...(pair?.bodies ?? [])]) if (body !== other) away(body.place.x, body.place.z, isCaught(other) || isCaught(body) ? RISEN_APART * dt : Infinity)
   }
   /**
    * Whether the body is in a fight and knows where the player is, so it faces the player by pivots: a blow of the player landed on it a moment ago, or the player struck at it while it saw the
@@ -2961,7 +2966,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     // out of the fight, the stance goes back to the rest's legs
     if (npc.stanceWeight > 0 && !npc.turn && !engagedOf(other, npc, bearing)) npc.stanceWeight = Math.max(0, npc.stanceWeight - dt / STANCE_BACK)
-    if (!npc.hop.active) keepApart(other)
+    if (!npc.hop.active) keepApart(other, dt)
     // the guard comes up when the body expects a blow, stays a while, goes down; half up while wary
     if (expectsBlow(other, npc, near, bearing)) npc.armedUntil = Math.max(npc.armedUntil, clock + 1.5)
     const level = clock < npc.armedUntil ? 1 : npc.wary > 0 ? WARY_LEVEL : 0
