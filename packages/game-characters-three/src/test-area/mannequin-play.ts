@@ -986,6 +986,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let lastGroundPunch: GroundPunchLanded | null = null
   /** The punch whose fist stopped short of its point at the contact: it still counts if the hand drawn there is on the body (`touchHit`). */
   let shortPunch: string | null = null
+  /** A fist landed this frame on a body on its feet, which is posed only now: the fist goes on with its skin (`MannequinAvatar.followStruck`). */
+  let landedStanding = false
   const touchOf = pure.createStrikeTouch()
   let playerKick: PlayerKick | null = null
   /** The kick whose contact came this frame: answered once the leg is where it goes (`kickAimOf`), by how near the skin the foot is. */
@@ -5157,6 +5159,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     // it got up meanwhile: it takes it as a body on its feet
     if (isNearlyUp(other)) standUp(other)
+    landedStanding = !touched
     // a blow to the body: stopped on the low guard (the body answers as after a block), or taken on the stomach or the ribs facing the fist
     const low = playerStrike?.id === id && playerStrike.target !== 'head' ? playerStrike.target : null
     if (low) {
@@ -5673,6 +5676,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       poseOther(other, other.lids, true, dt)
       if (other.npc?.down) giveRoomToRise(other, other.npc.down, from, dt)
     }
+    if (landedStanding) avatar?.followStruck()
+    landedStanding = false
     facing = running ? running.other : (others[facingIndexOf(player, others.map((other) => other.place))] ?? null)
     showMarker()
     showVitals()
