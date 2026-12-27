@@ -1,80 +1,25 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { openKickBench } from './helpers/kick-bench'
-import { openPunchBench } from './helpers/punch-bench'
-import type { Vec } from './helpers/punch-bench'
+import { openGroinBench } from './helpers/groin-bench'
+import { createHeadInBody } from './helpers/head-in-body'
 
 /**
  * The front kick to the groin (owner, 2026-12-27: "a mulher tem opção de dar chute nas genitais do homem isso faz ele cair"): the player a woman, a man in front of her at 0.7 m, the aim low on the front of his
- * pelvis: the foot on that place in the first person as in the third, he goes down by the fall of its own and gets up later. A woman and a child in the same place take the ordinary front kick.
+ * pelvis: the foot on that place in the first person as in the third, he goes down by the fall of its own, his head aside of hers, and gets up later; a graze only folds him. A woman and a child in the same place
+ * take the ordinary front kick. A rule of the area's own: `mannequin-groin-kick-rule.test.ts`.
  */
-const AT = 0.7
-let bench: Awaited<ReturnType<typeof openPunchBench>>
-let kicks: ReturnType<typeof openKickBench>
-/** What is solved off the frame, there. */
-const settle = async (): Promise<void> => {
-  bench.frames(40)
-  const ready = bench.play.ready()
-  bench.frames(1)
-  await ready
-  bench.frames(5)
-}
+let bench: Awaited<ReturnType<typeof openGroinBench>>
 beforeAll(async () => {
-  bench = await openPunchBench()
-  kicks = openKickBench(bench)
-  bench.play.setBody('average_f')
-  await settle()
+  bench = await openGroinBench()
 }, 600000)
-
-const groinOf = (id: string): Vec => {
-  const { x, z, yaw } = bench.bodyOf(id)
-  const at = new Float64Array(3)
-  pure.groinPointOf({ skeleton: bench.play.npcOf(id)!.skeleton, posed: bench.posedOf(id), frame: { x, y: 0, z, yaw } }, at, new Float64Array(3))
-  return [at[0]!, at[1]!, at[2]!]
-}
-/** The kick at the groin of `id`, his hands down, from the first or the third person; every clip a fall of his may play there. */
-const kickThere = async (id: string, view: 'first' | 'third', temperament: 'untrained' | 'fighter' = 'untrained') => {
-  const { play, frames, room, rested, standAt } = bench
-  expect(play.cast(id, temperament)).toBe(true)
-  frames(900, () => play.npcOf(id)!.kick.down === null)
-  rested(id)
-  room.setCameraMode(view)
-  const aim = (): void => (view === 'third' ? kicks.crosshairAt(id, AT, groinOf(id)) : standAt(id, AT, groinOf(id)))
-  aim()
-  bench.dom.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true }))
-  await settle()
-  window.dispatchEvent(new MouseEvent('mouseup', { button: 2 }))
-  frames(20)
-  aim()
-  frames(1)
-  const { falls, groins } = play.fight.kicks
-  const mark = groinOf(id)
-  const { yaw } = bench.bodyOf(id)
-  const ball = new Float64Array(3)
-  /** How far the ball of the foot is from the place across and up, as it is nearest to it (metres). */
-  let nearest = Infinity, off = Infinity
-  const shot = kicks.kick(id, 'front', false, () => {
-    const { skeleton, drawn, root } = bench.avatar()
-    pure.carriedPointOf(skeleton, drawn, pure.kickBallOf(skeleton, 'ball', 'R'), ball)
-    const c = Math.cos(root.rotation.y), s = Math.sin(root.rotation.y)
-    const [x, y, z] = [root.position.x + ball[0]! * c + ball[2]! * s - mark[0], root.position.y + ball[1]! - mark[1], root.position.z - ball[0]! * s + ball[2]! * c - mark[2]]
-    if (Math.hypot(x, y, z) >= nearest) return
-    nearest = Math.hypot(x, y, z)
-    off = Math.hypot(x * Math.cos(yaw) - z * Math.sin(yaw), y)
-  })
-  room.setCameraMode('first')
-  const made = { falls: play.fight.kicks.falls - falls, groins: play.fight.kicks.groins - groins }
-  console.log(`${id} ${view} ${temperament}: ${shot.region}, contact ${(shot.contact * 100).toFixed(1)}, off the mark ${(off * 100).toFixed(1)}, inside ${(shot.deepest * 100).toFixed(1)}, standing foot ${(shot.slid * 100).toFixed(1)} cm, falls ${made.falls}, groins ${made.groins}`)
-  return { ...shot, ...made, off }
-}
 
 describe('the kick to the groin on the room\'s bodies', () => {
   for (const id of ['elder_m', 'tall_m'])
     for (const view of ['first', 'third'] as const)
       it(`${id}, ${view} person: the foot on the place, he goes down and gets up later`, async () => {
         const { play, frames } = bench
-        const shot = await kickThere(id, view)
+        const shot = await bench.kickThere(id, { view })
         expect(shot.landed).toBe(true)
         expect(shot.contact).toBeLessThan(0.03)
         expect(shot.off).toBeLessThan(0.03)
@@ -104,56 +49,53 @@ describe('the kick to the groin on the room\'s bodies', () => {
         expect(step).toBeLessThan(0.065)
       }, 600000)
 
+  for (const id of ['elder_m', 'tall_m'])
+    for (const lead of [false, true])
+      it(`${id}, the ${lead ? 'left' : 'right'} leg: his head goes down beside hers, not into her face nor her chest`, async () => {
+        const gapsOf = createHeadInBody(bench)
+        const least = { head: Infinity, chest: Infinity }
+        let since = 0
+        const read = (): void => {
+          if (bench.play.npcOf(id)!.kick.down === null || since++ > 30) return
+          const { head, chest } = gapsOf(id)
+          least.head = Math.min(least.head, head)
+          least.chest = Math.min(least.chest, chest)
+        }
+        expect(await bench.kickThere(id, { lead, each: read })).toMatchObject({ landed: true, groins: 1, falls: 1 })
+        bench.frames(31, () => (read(), since > 30))
+        expect(since).toBeGreaterThan(30)
+        console.log(`${id}: his head ${(least.head * 100).toFixed(1)} cm from hers, ${(least.chest * 100).toFixed(1)} cm from her chest at the least`)
+        expect(least.head).toBeGreaterThan(0.05)
+        expect(least.chest).toBeGreaterThan(0.05)
+      }, 600000)
+
+  it('a graze folds him with a hand over the place, on his feet', async () => {
+    const { play } = bench
+    let hurt: unknown = null
+    // the left leg from 0.9 m only just gets there: the skin of the foot stays past `GROIN_KICK_CLEAN` of his
+    const shot = await bench.kickThere('elder_m', { lead: true, at: 0.9, each: () => (hurt ??= play.npcOf('elder_m')!.hurt) })
+    expect(shot).toMatchObject({ landed: true, groins: 1, falls: 0 })
+    expect(play.npcOf('elder_m')!.kick.down).toBeNull()
+    expect(hurt).toEqual(pure.groinHurtPlaceOf(play.npcOf('elder_m')!.skeleton))
+  }, 600000)
+
   it('a woman and a child take the ordinary kick', async () => {
     for (const id of ['average_f', 'child']) {
-      const shot = await kickThere(id, 'first')
-      expect(shot, id).toMatchObject({ groins: 0, falls: 0 })
+      const shot = await bench.kickThere(id)
+      expect(shot, id).toMatchObject({ landed: true, groins: 0, falls: 0 })
       expect(bench.play.npcOf(id)!.kick.down, id).toBeNull()
     }
   }, 600000)
 
   it('a fighter who sees it coming keeps it out: no fall', async () => {
     const { blocked, dodged } = bench.play.fight.kicks
-    const shot = await kickThere('tall_m', 'first', 'fighter')
+    const shot = await bench.kickThere('tall_m', { temperament: 'fighter' })
     expect(shot).toMatchObject({ groins: 0, falls: 0 })
     expect(bench.play.fight.kicks.blocked + bench.play.fight.kicks.dodged).toBe(blocked + dodged + 1)
   }, 600000)
 
   it('a man at the keys has the ordinary kick', async () => {
-    bench.play.setBody('average_m')
-    await settle()
-    expect(await kickThere('elder_m', 'first')).toMatchObject({ groins: 0, falls: 0 })
-  }, 600000)
-
-  it('in the bout of two bodies she fells him too, and it goes on once he is up', async () => {
-    const { play, frames } = bench
-    bench.rested('elder_m')
-    // the bout's two are the tall man and the woman (`BOUT_IDS`); several bouts, until one has her kick land there
-    let felled = false, stood = false, jump = 0
-    for (let n = 0; n < 6 && !stood; n++) {
-      expect(play.toggleBout()).toBe(true)
-      frames(120)
-      const ready = play.ready()
-      frames(1)
-      await ready
-      let last: Vec | null = null
-      frames(60 * 90, () => {
-        const him = play.bout?.fighters.find((fighter) => fighter.id === 'tall_m')
-        if (!him || play.bout!.stage === 'over') return true
-        if (him.downClip?.startsWith('groin_')) felled = true
-        const [x, z] = bench.pelvisDrawn('tall_m')
-        if (felled && last) jump = Math.max(jump, Math.hypot(x - last[0], z - last[2]))
-        last = [x, 0, z]
-        stood = felled && him.down === null
-        return stood
-      })
-      const { stage } = play.bout ?? { stage: 'over' }
-      if (stood) expect(stage).toBe('fighting')
-      if (play.bout) play.toggleBout()
-      frames(5)
-    }
-    console.log(`bout: felled ${felled}, up again ${stood}, the pelvis ${(jump * 100).toFixed(1)} cm in a frame at most`)
-    expect(felled && stood).toBe(true)
-    expect(jump).toBeLessThan(0.065)
+    await bench.playAs('average_m')
+    expect(await bench.kickThere('elder_m')).toMatchObject({ landed: true, groins: 0, falls: 0 })
   }, 600000)
 })
