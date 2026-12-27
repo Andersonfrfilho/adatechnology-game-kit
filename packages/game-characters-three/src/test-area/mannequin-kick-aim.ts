@@ -42,6 +42,8 @@ const STEP_SPARE = 0.015
 /** The skin of a part of a body lying down is looked for from this far outside it (metres), in at most this many steps. */
 const FROM_AFAR = 0.5
 const TRACE_TURNS = 40
+/** The skin the aim reads is open between the thighs under the pelvis: the foot at the groin stops where that gap is this narrow on each side (metres), at the front of both, not through it. */
+const GROIN_GAP = 0.03
 /** The skin of a shin that gives is followed this far over the foot that hit it (metres), looked for in at most this many steps. */
 const CAME_MOST = 0.15
 const CAME_TURNS = 12
@@ -62,6 +64,8 @@ export type KickThrow<B extends Standing> = {
   readonly from: KickLock<B> | null
   /** A kick at a body on the floor: the part it goes for, and a point inside it with the way it is come at from (world, unit), read every frame; the foot lands on the skin met on that way. */
   readonly lying?: { readonly region: pure.AimRegion; read(point: Float64Array, from: Float64Array): void }
+  /** The aim goes for the groin and the rule lets it (`pure.aimsAtGroin`, `pure.mayGroinKick`): the pelvis comes first, and the foot goes to that zone of it. */
+  readonly groin?: boolean
   /** The joints of the body as its reaction to the kick will have them drawn this frame (`dt` s from the last), into the posed skeleton given; false when nothing says so and they go on as they went. */
   readonly answering?: (dt: number, into: pure.PosedSkeleton) => boolean
 }
@@ -73,6 +77,8 @@ export type KickLock<B extends Standing> = {
   /** The region it goes to: the one under the aim, or the nearest to it the leg gets to once that is known (`settled`). */
   readonly region: pure.AimRegion
   readonly settled: boolean
+  /** It goes to the groin (`KickThrow.groin`): false once the leg does not get there and it goes to another region. */
+  readonly groin: boolean
   /** Metres between the skin of the foot (or the shin) and the body's, after the last `lay`: negative pressed in. */
   readonly gap: number
   /**
@@ -145,7 +151,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
       skin.read({ skeleton: body.skeleton, posed: body.posed, frame: { x, y: 0, z, yaw } })
       return kickOf(skeleton, leg, kind).stoodIn(contactPose, skin, stands, spare)
     },
-    lock({ kind, leg, skeleton, contactPose, body, eye, look, stands, from, lying, answering }) {
+    lock({ kind, leg, skeleton, contactPose, body, eye, look, stands, from, lying, groin = false, answering }) {
       const taken = lying ? [lying.region] : pure.KICK_REGIONS[kind]
       if (taken.length === 0) return null
       const kick = kickOf(skeleton, leg, kind)
@@ -189,17 +195,19 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           skin.read(seen)
           pure.sweptPointOf(seen, skin, region.endsWith('L') ? 'L' : 'R', origin, met.point, met.normal)
         }
-        if (lying) {
+        const atGroin = groin && region === 'pelvis'
+        if (lying || atGroin) {
           skin.read(seen)
-          lying.read(met.point, met.normal)
+          if (lying) lying.read(met.point, met.normal)
+          else pure.groinPointOf(seen, met.point, met.normal)
           for (let c = 0; c < 3; c++) met.point[c] = met.point[c]! + met.normal[c]! * FROM_AFAR
           for (let turn = 0; turn < TRACE_TURNS; turn++) {
             const d = skin.distance(met.point[0]!, met.point[1]!, met.point[2]!)
-            if (d < 1e-3) break
+            if (d < (atGroin ? GROIN_GAP : 1e-3)) break
             for (let c = 0; c < 3; c++) met.point[c] = met.point[c]! - met.normal[c]! * d
           }
         }
-        const found = lying || kind === 'sweep' ? met : aim.pick([seen], { eye: origin, look: LOOK, origin, yaw: 0, opening: EVERY_SIDE, max: Infinity, regions: [region] })!
+        const found = lying || atGroin || kind === 'sweep' ? met : aim.pick([seen], { eye: origin, look: LOOK, origin, yaw: 0, opening: EVERY_SIDE, max: Infinity, regions: [region] })!
         const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
         const dx = found.point[0]! - at.x, dz = found.point[2]! - at.z
         point[0] = dx * c - dz * s
@@ -230,6 +238,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         regions.sort((a, b) => outward(b) - outward(a))
         regions.length = 1
       }
+      if (groin) regions.sort((a, b) => Number(b === 'pelvis') - Number(a === 'pelvis'))
       if (from?.settled) regions.sort((a, b) => Number(b === from.region) - Number(a === from.region))
 
       let tried = 0
@@ -354,6 +363,9 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         },
         get settled() {
           return settled
+        },
+        get groin() {
+          return groin && region === 'pelvis'
         },
         get gap() {
           return gap

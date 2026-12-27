@@ -119,8 +119,8 @@ export const groinClips = (side: 'l' | 'r', rise: () => readonly GroundClipKey[]
       keys: () => [
         key(lying, 0, 'side', { hold: 0.25 }),
         key('groin_bow', 0.75, 'knees', { roll: 'twist' }),
-        // up on the knees, and a breath there
-        key('groin_kneel', 0.75, 'knees', { anchor: ['kneeL', 'kneeR'], dynamic: true, hold: 0.35 }),
+        // up on the knees, slowly
+        key('groin_kneel', 1, 'knees', { anchor: ['kneeL', 'kneeR'], dynamic: true }),
         ...rise(),
       ],
     },

@@ -613,7 +613,7 @@ const FIRM_GROUND_CLIPS: readonly GroundClipDef[] = [
   ...KNOCKOUT_CLIPS,
   ...SHOVE_CLIPS,
   // up slower than from any other fall, one leg after the other
-  ...(['l', 'r'] as const).flatMap((side) => groinClips(side, () => riseFromFoursTired(side, 1.4, 1.15, 0.8, false))),
+  ...(['l', 'r'] as const).flatMap((side) => groinClips(side, () => riseFromFours(side, 1.7, 1.4, 0.7))),
 ]
 
 /** How much slower an older body moves through a floor transfer: 1 to 50 years, the ratio of the medians of Schwickert et al. 2016 (5.7 / 3.7 s) from 60 on, linear between. */
