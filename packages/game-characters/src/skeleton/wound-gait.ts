@@ -1,4 +1,5 @@
 import type { BodyCapabilities } from '../damage/wound-capabilities'
+import { bodyHurtPlaceOf } from './body-blows'
 import { samplePose, standOf } from './demo-sequences'
 import type { CompiledSequence } from './demo-sequences'
 import type { Side } from './joints'
@@ -79,6 +80,14 @@ export type WoundGait = {
   /** Folds and sways the trunk, `weight` of it. */
   layTrunk(pose: Float64Array, weight: number): void
   reset(): void
+}
+
+/** The navel under the place of a blow to the stomach, as a share of the stature. */
+const NAVEL_UNDER = 0.075
+/** Where the hand of `side` goes on a wounded belly (`WoundGait.hand`), as `bodyHurtPlaceOf` gives a place. */
+export const bellyPlaceOf = (skeleton: Skeleton, side: Side): ReturnType<typeof bodyHurtPlaceOf> => {
+  const { joint, at } = bodyHurtPlaceOf(skeleton, 'stomach')
+  return { joint, at: [at[0], at[1] - NAVEL_UNDER * skeleton.measures.stature, at[2]], side }
 }
 
 const SIDES = ['L', 'R'] as const
@@ -415,7 +424,7 @@ export const createWoundGait = (skeleton: Skeleton, rules: WoundGaitRules = WOUN
 
   return {
     get isActive() {
-      return isWounded || since < rules.settle
+      return isWounded || isShown() || since < rules.settle
     },
     speed,
     get canRun() {
