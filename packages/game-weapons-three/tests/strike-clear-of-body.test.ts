@@ -2,6 +2,7 @@
  * Third person, through a whole blow of every melee family, right- and left-handed: the tool never goes into the head or through the trunk or a leg. The strike sheets (2026-12-09)
  * showed the two-hand axe's head through the face in the windup (7.8 cm into the head at frame 6) and its haft through the head; the windup and the recovery are drawn from the
  * table with nothing that kept the tool off the body. Measured as melee-grip measures it (the middle of the head's box, the middle of the trunk's and the legs' meshes).
+ * Nor does an arm go through the head: both bones of both arms, aimed level and high. Only the tool was measured, and the upper arm of the working side went 16 cm into it.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
@@ -12,11 +13,14 @@ import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatec
 import { MELEE_FAMILIES } from '@adatechnology/game-weapons'
 
 import { createWeaponsTestModule } from '../src'
+import { drawnArmsOf } from './support/drawn-arms'
 import { roomPhysics } from './support/room-physics'
 import { arsenal, stubRenderer } from './support/reload-room'
 
 /** How deep (m) the tool may go into the middle of the head or the body: none past rounding. */
 const CLEAR = 0.005
+/** How deep (m) the middle of a bone of an arm may go into the box of the head: its corners stand out of the head. */
+const ARM_CLEAR = 0.02
 /** Frames of a blow measured from the press: past the longest family blow and back toward rest. */
 const BLOW_FRAMES = 50
 
@@ -145,6 +149,11 @@ for (const dominantHand of ['R', 'L'] as const) {
       const w = measure(id, dominantHand)
       expectClear('head', w.head, w.frame.head)
       expectClear('body', w.body, w.frame.body)
+    }, 120000)
+    it.each(ids.flatMap((id) => (['level', 'high'] as const).map((look) => [id, look] as const)))(`third person, ${handed}, %s aimed %s: both arms out of the head`, (id, look) => {
+      for (const arm of drawnArmsOf(id, dominantHand, 'third', look, rooms)) {
+        expect(arm.inHead, `${arm.attack} frame ${arm.frame}, a bone of the ${arm.works ? 'working' : 'support'} arm in the head`).toBeLessThan(ARM_CLEAR)
+      }
     }, 120000)
   })
 }

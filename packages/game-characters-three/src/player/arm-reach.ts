@@ -1,7 +1,7 @@
 import { ARM_POSE_SIZE, ARM_REACH, ARM_STATE_SIZE, armBlend, armForward, strikeArmSpecOf } from '@adatechnology/game-characters'
 import type { ArmChainSpec } from '@adatechnology/game-characters'
 import { HAND_FIST, HAND_STRIKE_TRACK_VERSION } from '@adatechnology/game-contracts'
-import type { HandPose, HandStrikeTrack, HandTargets } from '@adatechnology/game-contracts'
+import type { HandPose, HandStrikeArm, HandStrikeTrack, HandTargets } from '@adatechnology/game-contracts'
 
 import { createTwoBone, solveTwoBone } from '../first-person/ik'
 import { ARM_JOINT_LIMITS, limitHandToForearm, wristAllowedForearm, wristAnglesInto, wristReachOf } from '../joint-limits'
@@ -587,25 +587,34 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
    * shoulder to the wrist, from where the frame before the track had it and out to where the reach puts it: the hand is the track's on every frame. Blended bone by bone, two arms
    * that hold the same hand with the elbow in two places took it 3 to 6 degrees and up to 6 cm off the tool in between.
    */
-  const play = {
-    id: -1,
+  const playedArm = () => ({
     spec: null as ArmChainSpec | null,
-    state: new Float64Array(ARM_STATE_SIZE),
-    pose: new Float64Array(ARM_POSE_SIZE),
-    chest: new THREE.Quaternion(),
     /** The upper arm's turn as the last frame drew it, in its parent's frame. */
     last: new THREE.Quaternion(),
     /** How far round the shoulder-to-wrist line (radians) the elbow was drawn from the track's, the frame before the track began; NaN until its first frame measures it. */
     entry: Number.NaN,
+  })
+  const play = {
+    id: -1,
+    R: playedArm(),
+    L: playedArm(),
+    state: new Float64Array(ARM_STATE_SIZE),
+    pose: new Float64Array(ARM_POSE_SIZE),
+    chest: new THREE.Quaternion(),
   }
+  /** The arm of `side` in the track: the working one's, the support's, or none. */
+  const armOf = (side: Side, track: HandStrikeTrack): HandStrikeArm | null => (track.hand === side ? track : track.support?.hand === side ? track.support : null)
   /** The track the working arm plays now, or null (a trial, another hand's, another layout, no track). */
   const trackOf = (side: Side, targets: HandTargets): HandStrikeTrack | null => {
     const track = targets.strike?.track
     if (trialing || !track || track.version !== HAND_STRIKE_TRACK_VERSION || track.hand !== side || track.count < 2) return null
-    if (track.id !== play.id || !play.spec) {
+    if (track.id !== play.id || !play[side].spec) {
       play.id = track.id
-      play.spec = strikeArmSpecOf(track.hand, track.bones, track.reference)
-      play.entry = Number.NaN
+      for (const each of SIDES) {
+        const arm = armOf(each, track)
+        play[each].spec = arm ? strikeArmSpecOf(each, arm.bones, arm.reference, each !== track.hand) : null
+        play[each].entry = Number.NaN
+      }
     }
     return track
   }
@@ -617,7 +626,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     return Math.max(0, Math.min(1, track.time / ramp, (end - track.time) / ramp))
   }
   /** A joint of `play.pose` (at `at`) in the world: from the march's shoulder, turned by the chest, put on the shoulder where it is. */
-  const fromTrack = (track: HandStrikeTrack, at: number, out: THREE_NS.Vector3): THREE_NS.Vector3 =>
+  const fromTrack = (track: HandStrikeArm, at: number, out: THREE_NS.Vector3): THREE_NS.Vector3 =>
     out.set(play.pose[at]! - track.shoulder[0], play.pose[at + 1]! - track.shoulder[1], play.pose[at + 2]! - track.shoulder[2]).applyQuaternion(play.chest).add(v.shoulder)
   /** How far round the line from `v.shoulder` to `v.target` (radians) the elbow of an upper arm turned `turn` in the parent's frame (`q.parent`) is from the track's (`v.elbow`). */
   const roundTo = (turn: THREE_NS.Quaternion): number => {
@@ -652,8 +661,11 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     }
     return within
   }
-  const playTrack = (side: Side, track: HandStrikeTrack, share: number): void => {
-    const spec = play.spec!
+  /** `asked`: the support hand's place on the tool (world): its palm goes there whatever the chest did under the track, on the track's elbow. */
+  const playTrack = (side: Side, track: HandStrikeTrack, share: number, asked: HandPose | null = null): void => {
+    const played = play[side]
+    const spec = played.spec!
+    const marched = armOf(side, track)!
     const arm = arms[side]
     arm.g.updateWorldMatrix(true, true)
     arm.g.getWorldPosition(v.shoulder)
@@ -662,19 +674,26 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     while (k < track.count - 2 && track.times[k + 1]! <= track.time) k++
     const span = track.times[k + 1]! - track.times[k]!
     const between = span > 0 ? Math.max(0, Math.min(1, (track.time - track.times[k]!) / span)) : 0
-    armBlend(spec, track.shoulder, track.states, k * ARM_STATE_SIZE, track.states, (k + 1) * ARM_STATE_SIZE, between, play.state, 0)
-    armForward(spec, track.shoulder, play.state, 0, play.pose, 0)
-    fromTrack(track, 0, v.elbow)
-    fromTrack(track, 3, v.target)
+    armBlend(spec, marched.shoulder, marched.states, k * ARM_STATE_SIZE, marched.states, (k + 1) * ARM_STATE_SIZE, between, play.state, 0)
+    armForward(spec, marched.shoulder, play.state, 0, play.pose, 0)
+    fromTrack(marched, 0, v.elbow)
+    fromTrack(marched, 3, v.target)
     // the shoulder where the march's shoulder blade slid it toward the wrist (`ArmChainSpec.protraction`): the upper arm hangs from there, as `protract` slides it in a reach
-    fromTrack(track, 10, v.pole)
+    fromTrack(marched, 10, v.pole)
     const parent = arm.g.parent!
     v.shoulder.copy(v.pole)
     arm.g.position.copy(parent.worldToLocal(v.pole))
+    if (asked) {
+      const { upper: up, fore, palm } = lengthsOf(arm)
+      wristOf(side, asked, palm)
+      solveTwoBone(v.shoulder, v.wrist, up, fore, v.a.subVectors(v.elbow, v.shoulder), bone)
+      v.elbow.copy(bone.joint)
+      v.target.copy(bone.end)
+    }
     if (share < 1) {
       parent.getWorldQuaternion(q.parent)
-      if (Number.isNaN(play.entry)) play.entry = roundTo(play.last)
-      const round = track.time < track.times[track.count - 1]! / 2 ? play.entry : roundTo(arm.g.quaternion)
+      if (Number.isNaN(played.entry)) played.entry = roundTo(played.last)
+      const round = track.time < track.times[track.count - 1]! / 2 ? played.entry : roundTo(arm.g.quaternion)
       const line = v.c.subVectors(v.target, v.shoulder).normalize()
       const offLine = v.pole.copy(v.elbow).sub(v.shoulder)
       const turn = roundInWrist(spec, offLine, line, round * (1 - share))
@@ -699,8 +718,15 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     arm.g.parent!.getWorldQuaternion(q.parent)
     arm.g.quaternion.premultiply(q.parent).premultiply(q.swing).premultiply(q.parent.invert())
     arm.g.updateMatrixWorld(true)
+    // solved to the tool, the forearm lies a hair off the chain's: at its range's edge the wrist gives no more, and the hand lies back toward the forearm by what is over
+    const bent = asked ? wristAt(spec, arm.el.getWorldPosition(v.elbow).sub(v.shoulder), v.c.set(0, 1, 0), 0) : 0
     // the hand as the chain turns it
-    q.hand.set(play.pose[6]!, play.pose[7]!, play.pose[8]!, play.pose[9]!).premultiply(play.chest).multiply(handBasis[side])
+    q.hand.set(play.pose[6]!, play.pose[7]!, play.pose[8]!, play.pose[9]!).premultiply(play.chest)
+    if (bent > 1) {
+      q.swing.setFromUnitVectors(v.a.set(1, 0, 0).applyQuaternion(q.hand), v.b.subVectors(v.target, v.shoulder).sub(v.elbow).normalize())
+      q.hand.premultiply(q.parent.identity().slerp(q.swing, 1 - 1 / bent))
+    }
+    q.hand.multiply(handBasis[side])
     arm.el.getWorldQuaternion(q.parent)
     arm.hand.quaternion.copy(q.parent.invert().multiply(q.hand))
     arm.g.updateMatrixWorld(true)
@@ -918,15 +944,19 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       // started again on each pass of the reach stops at `ARM_REACH.protraction`, as the arm's shell says (`envelope`), and the hand fell 4 cm short of the string
       const outHand = reachOut === 'R' ? R : reachOut === 'L' ? L : null
       if (reachOut && reachOut !== support && outHand && !kept) turnChest(reachOut, outHand, ARM_REACH.protraction)
-      if (targets.slideL && support === 'L' && L) L = supportOnShaft(L, targets.slideL)
-      if (targets.slideL && support === 'R' && R) R = supportOnShaft(R, targets.slideL)
+      // the support arm of a blow is its track's too, its target where that march has the hand on the haft
+      const supportHeld = track && armOf(support, track) ? (support === 'L' ? L : R) : null
+      if (targets.slideL && support === 'L' && L && !supportHeld) L = supportOnShaft(L, targets.slideL)
+      if (targets.slideL && support === 'R' && R && !supportHeld) R = supportOnShaft(R, targets.slideL)
       const stays = !kept && !track && !!asked && (trialing ? landedInTrial : reachLanded)(working, working === 'R' ? (R ?? asked) : (L ?? asked))
       const held = kept || stays || share >= 1
-      if (R && !(held && working === 'R')) reach('R', R, support === 'R' ? targets.slideL : null)
-      if (L && !(held && working === 'L')) reach('L', L, support === 'L' ? targets.slideL : null)
+      const supportPlayed = supportHeld !== null && share >= 1
+      if (R && !(working === 'R' ? held : supportPlayed)) reach('R', R, support === 'R' ? targets.slideL : null)
+      if (L && !(working === 'L' ? held : supportPlayed)) reach('L', L, support === 'L' ? targets.slideL : null)
+      if (track && supportHeld) playTrack(support, track, share, supportHeld)
       if (track) playTrack(working, track, share)
       else if (!trialing && !kept && !stays && asked) keepLanded(working)
-      if (!trialing) play.last.copy(arms[working].g.quaternion)
+      if (!trialing) for (const side of SIDES) play[side].last.copy(arms[side].g.quaternion)
       bendLimit = null
       strikeReach = false
       reachOut = null
