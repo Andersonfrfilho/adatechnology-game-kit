@@ -263,7 +263,7 @@ describe('what stops the step', () => {
     expect(shot.skin).toBeLessThan(ON_SKIN)
   }, 300000)
 
-  // KNOWN LIMIT: 60 degrees at 0.5 m, the head going back from the player until the frame of the contact: the fist stops 2.4 cm off it (1 of 20 phases of the body's movement, none of these; the others 0.0)
+  // KNOWN LIMIT: 60 degrees at 0.5 m, one of 20 phases of the body's movement: the arm gets to the head and, kept out of the bodies (`createArmClearance`), is drawn 10 cm back from it, the fist 2.4 cm off the skin. The head does not move in that frame: there is nothing to follow (the test after this one)
   // KNOWN LIMIT: 45 degrees at 0.5 m, the view turned at the press or up to 12 frames before: the mark is on the far shoulder and the fist lands at its height on the chest, 21 to 23 cm across from it (4 moments of 7)
   it.each([[45, 0.5], [45, 0.7], [-45, 0.5], [-45, 0.7], [60, 0.5], [60, 0.7]] as const)('in the third person, the view turned %i degrees off a body at %f m, at any moment about the press: the fist still lands on the skin at the height of the mark, or on the guard that stops it', (degrees, away) => {
     const { play, room, frames, standAt, placeOf, rested, bodyOf, avatar } = bench
@@ -300,6 +300,32 @@ describe('what stops the step', () => {
       room.setCameraMode('first')
     }
     expect(wrong).toEqual([])
+  }, 300000)
+
+  // the known limit above, held where it is; a bench of its own: the phase is the same in every run
+  it('60 degrees at 0.5 m, over 20 phases of the body: on the skin of the head or on the guard, but for the one known', async () => {
+    const { play, room, frames, standAt, placeOf, rested, avatar, fistGap } = await openPunchBench({ perTest: true })
+    const gaps: number[] = []
+    room.setCameraMode('third')
+    expect(play.cast('elder_m', 'untrained')).toBe(true)
+    for (let wait = 0; wait < 20; wait++) {
+      rested('elder_m')
+      frames(wait)
+      standAt('elder_m', 0.5, placeOf('elder_m', 'head'))
+      frames(20)
+      standAt('elder_m', 0.5, placeOf('elder_m', 'head'))
+      frames(2)
+      room.viewControl.turnBy(0, Math.PI / 3)
+      frames(3)
+      const { contacts, hits } = play.fight
+      expect(play.act('punch_right')).toBe(true)
+      frames(240, () => play.fight.contacts > contacts)
+      expect(play.fight.hits).toBe(hits + 1)
+      gaps.push(fistGap(avatar().fight.fistOf('punch_right')!.hand))
+    }
+    console.log(`strike step: view 60 deg off, 0.5 m, 20 phases: ${gaps.map(cm).join(', ')}`)
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(0.025)
+    expect(gaps.filter((gap) => gap > FIST_ON_SKIN).length).toBeLessThanOrEqual(1)
   }, 300000)
 
   it('nobody in reach: no step, the blow in the air', () => {

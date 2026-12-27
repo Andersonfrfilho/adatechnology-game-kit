@@ -263,6 +263,8 @@ export type AvatarStumbleSource = (pose: Float64Array, dt: number) => { readonly
 /** Where a strike's knuckles go, in the world (x, y, z into `out`), asked every frame from the strike's start to its end; false when there is nothing there any more (the strike then plays as its clip). */
 export type StrikeAim = {
   (out: Float64Array): boolean
+  /** The same point once the body struck is posed again in the same frame: what it was on (the face, the guard) and where the fist comes from stay as they were last asked. */
+  readonly again?: (out: Float64Array) => boolean
   /** A punch the body turns to (`createFistStoop`): true when it also goes down for it, the point under what the fist takes standing. Left out, the body stays as it is. */
   readonly stoops?: boolean
   /** A kick that takes the whole body to its point (`KickLock.lay`), in place of the leg alone; the shove, both palms (`ShoveLock.lay`). */
@@ -293,9 +295,9 @@ export type AimedStrike = { readonly id: string; readonly hand: 'L' | 'R'; reado
 
 /** A body out of the way of who falls by it goes this fast at the most (metres a second), and is back in its place in about this long (seconds). */
 const PUSHED_SPEED = 5
-/** What the place struck moved in the frame of the contact is followed from this on, and up to this: past it the body did not move, it was put there (metres). */
+/** What the place struck moved in the frame of the contact is followed from this on, and up to this: past it the body did not move, it was put there (metres; the most seen: 3.1 cm in a frame of 1/60 s, 6.1 in one of 1/30). */
 const FOLLOW_LEAST = 1e-3
-const FOLLOW_MOST = 0.12
+const FOLLOW_MOST = 0.07
 /** A fist farther than this from where it was aimed is on something in its way (the chest before a far shoulder), and stays there (metres). */
 const FOLLOW_FROM = 0.03
 /** CHOSEN: the palms that landed give way to the clearance again within this long (seconds): the body they pushed moves on its own from there. */
@@ -1443,8 +1445,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     }
     if (aim.id === 'uppercut' && aim.point.floor !== undefined) aimLocal[1] = aimLocal[1]! + SCOOP_OVER * Math.min(1, Math.max(0, contactInOf(timeline) / SCOOP_DOWN))
     const ownFist = aim.kick || stoopedFist ? null : fight.fistOf(aim.id)
-    // (the first slots are the pelvis's place: the legs' share, `Fight.mask`)
-    if (ownFist && fight.mask[0]! < 1) onLegsFor = fight.started
+    // (the first slots are the pelvis's place: the legs' share, `Fight.mask`; crouched, on the spot too, they have it lower than any clip throws from: the fist would stop 20 cm and more short of what it goes to)
+    if (ownFist && fight.mask[0]! < 1 && !choice.id.startsWith('crouch')) onLegsFor = fight.started
     const thrownFist = ownFist && onLegsFor === fight.started ? struckFist.onLegs(ownFist, pose, fight.pose, fight.weight, stand) : stoopedFist
     aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, thrownFist, aim.point.beside ? besideOnSkin : null)
     if ((legsMoved || aim.point.least) && stoopedFist && aimState.shortBy > 0 && aimState.shortBy < Infinity && contactInOf(timeline) > 0 && contactInOf(timeline) < GIVES_IN) {
@@ -1844,6 +1846,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       held?.settled?.()
       settleViewEye()
       stepLens(dt)
+      if (landedAt.has && aim) struckFist.landed(aim.hand, { posed, frame: placeNow(), around })
       const landed = landedNow
       landedNow = null
       if (landed !== null) drawnListener?.(landed)
@@ -1949,7 +1952,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       drawnListener = listener
     },
     followStruck() {
-      if (!landedAt.has || !aim || !aim.point(aimPoint)) return
+      if (!landedAt.has || !aim || !(aim.point.again ?? aim.point)(aimPoint)) return
       landedAt.has = false
       const { position, rotation } = mannequin.root
       const c = Math.cos(rotation.y), s = Math.sin(rotation.y)
@@ -1959,9 +1962,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const dx = aimPoint[0]! - landedAt.x, dy = aimPoint[1]! - landedAt.y, dz = aimPoint[2]! - landedAt.z
       const moved = Math.hypot(dx, dy, dz)
       if (moved < FOLLOW_LEAST || moved > FOLLOW_MOST) return
-      struckFist.carry(pose, aim.hand, [dx * c - dz * s, dy, dx * s + dz * c])
-      pure.poseSkeleton(skeleton, pose, posed, landedAt.stand)
-      mannequin.apply(posed, inhaleAt(clock), landedAt.bounce, landedAt.sway, 0)
+      if (!struckFist.carry({ pose, posed, hand: aim.hand, way: [dx * c - dz * s, dy, dx * s + dz * c], stand: landedAt.stand, frame: placeNow(), around })) return
+      mannequin.apply(posed, inhaleAt(clock), landedAt.bounce, landedAt.sway, null)
     },
     keepArmsOut(next) {
       around = next
