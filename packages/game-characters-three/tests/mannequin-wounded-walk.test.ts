@@ -7,7 +7,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 
 import type { MannequinAvatar } from '../src/avatar/mannequin-avatar'
 import { createMannequinTarget } from '../src/test-area/mannequin-target'
-import { WOUND_OTHER, WOUND_PLAYER, createBodyWounds } from '../src/test-area/mannequin-wounds'
+import { WOUND_OTHER, WOUND_PLAYER, createBodyWounds, woundedBodyOf } from '../src/test-area/mannequin-wounds'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { skeletonOf } from './helpers/anatomy'
 import { CHILD_PRESET } from './helpers/mannequin-row'
@@ -241,6 +241,16 @@ describe('the wounds of a body', () => {
     const wounds = createBodyWounds(skeletonOf('average_m'))
     for (const place of [undefined, 'face', 'jaw', 'chin', 'chest', 'stomach', 'trunk', 'ribsL', 'ribsR', 'thighL', 'thighR', 'shinL', 'footR', 'armL', 'armR', 'elsewhere']) expect(() => wounds.blow(place, 1), String(place)).not.toThrow()
     expect(wounds.capabilities.trunk.bent).toBeGreaterThan(0)
+  })
+
+  it('coming round from a knockout heals none; a full reset of the body heals them all', () => {
+    const { vitals, limp } = woundedBodyOf(skeletonOf('average_m'))
+    limp.wounds.set('leg_left_grave')
+    vitals.take({ zone: 'head', force: 100, blocked: false })
+    vitals.wake()
+    expect(limp.wounds.capabilities.walk).toMatchObject({ gait: 'drag', side: 'L' })
+    vitals.reset()
+    expect(limp.wounds.capabilities.walk).toMatchObject({ gait: 'normal', side: null })
   })
 })
 

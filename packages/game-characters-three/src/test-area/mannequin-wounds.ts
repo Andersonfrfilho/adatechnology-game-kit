@@ -1,6 +1,8 @@
 import { createWoundCapabilities, skeleton as pure, woundSeverityOf } from '@adatechnology/game-characters'
 import type { BodyCapabilities, WoundRegion } from '@adatechnology/game-characters'
 import type { ModuleControl } from '@adatechnology/game-contracts'
+import { createFightVitals } from '@adatechnology/game-player'
+import type { FightVitals } from '@adatechnology/game-player'
 
 import { createHurtHand } from '../avatar/mannequin-npc'
 import type { MannequinStruck } from '../mannequin/destructible'
@@ -92,6 +94,15 @@ export const createBodyWounds = (skeleton: pure.Skeleton): BodyWounds => {
   }
 }
 
+/** The vitals of a body whose full reset heals its wounds too (`FightVitals.reset`); coming round from a knockout (`wake`) heals none. */
+export const vitalsWithWounds = (vitals: FightVitals, wounds: BodyWounds): FightVitals => ({
+  ...vitals,
+  reset() {
+    vitals.reset()
+    wounds.reset()
+  },
+})
+
 /** A body about with its wounds: how it walks, stands and bends over them, on the pose it plays. */
 export type WoundedWalker = {
   readonly wounds: BodyWounds
@@ -137,6 +148,12 @@ export const createWoundedWalker = (skeleton: pure.Skeleton): WoundedWalker => {
       if (w > 0.001) (hand ??= createHurtHand(skeleton, false)).reach(pose, posed, rest, places[gait.hand.side], w)
     },
   }
+}
+
+/** The vitals of a body about and its walk over its wounds, healed together. */
+export const woundedBodyOf = (skeleton: pure.Skeleton): { readonly vitals: FightVitals; readonly limp: WoundedWalker } => {
+  const limp = createWoundedWalker(skeleton)
+  return { vitals: vitalsWithWounds(createFightVitals(), limp.wounds), limp }
 }
 
 /** A body about walking to and fro where it was, for its walk to be seen: the way it turns to and the metres it goes. */

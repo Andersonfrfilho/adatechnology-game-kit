@@ -37,7 +37,7 @@ import { createRisenAt, createRisingAim, downedOf, fellAgainOf, isLow, isMoving,
 import { besideOf as palmBesideOf, toFrame, toWorld } from '../avatar/mannequin-shove-palms'
 import type { Frame } from '../avatar/mannequin-shove-palms'
 import { createRoomBumper } from './mannequin-room-bump'
-import { WOUND_OTHER, WOUND_PLAYER, createBodyWounds, createStroll, createWoundedWalker, woundControls } from './mannequin-wounds'
+import { WOUND_OTHER, WOUND_PLAYER, createBodyWounds, createStroll, vitalsWithWounds, woundControls, woundedBodyOf } from './mannequin-wounds'
 import type { BodyWounds, Stroll, WoundedWalker } from './mannequin-wounds'
 import type { VitalsCard, VitalsHud } from './mannequin-vitals-hud'
 import type { MannequinBody } from './mannequin-bodies'
@@ -1166,8 +1166,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     fallRate: 0,
     fallAsked: false,
     caughtUntil: 0,
-    vitals: createFightVitals(),
-    limp: createWoundedWalker(skeleton),
+    ...woundedBodyOf(skeleton),
     knockedWay: null,
     kick: null,
     kickLegs: new Map(),
@@ -3913,7 +3912,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     askFallClips(skeleton, () => undefined, () => {
       playerFallAsked = false
     }, [PRONE_CLIPS.crawl, ...playerRise.clipIds()], PRONE_PRESS_CLIPS)
-    playerVitals = createFightVitals()
+    const wounds = (playerWounds = createBodyWounds(skeleton))
+    playerVitals = vitalsWithWounds(createFightVitals(), wounds)
     playerDown = null
     playerFloor.reset()
     playerKnockedWay = null
@@ -3928,7 +3928,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     for (const sector of SHOVE_SECTORS_AHEAD) for (const count of SHOVE_COUNTS) playerSteps.want(shovePlanIdOf(sector, count), shovePlanOf(sector, count))
     options.slot.set(made)
     previous?.dispose()
-    const wounds = (playerWounds = createBodyWounds(skeleton))
     made.setWounds(wounds.capabilities)
     made.onHit(({ place, strength }) => wounds.blow(place, strength))
     made.onStrikeContact((id) => hit(id))
