@@ -104,6 +104,15 @@ Recua o quadril, com os pés no lugar, só o que falta de espaço entre a cabeç
 - **`PoseClip`** são poses-chave sobre as juntas do corpo rico (`lean`, `headY`, `armR`, `legL`...). `samplePoseClip(clip, t)` amostra (o `sample` do Bestiário); `clipEventsBetween(clip, t0, t1)` devolve os eventos em `(t0, t1]`, e `impact` marca o instante em que o golpe acerta (o jogo aplica o dano ao disparar). `filterPoseChannels` separa `full`, `upper` (as pernas seguem a passada) ou `lower`.
 - **`POSE_CLIPS`** traz os dois clipes da cena de agarrar e morder, portados do Bestiário: `grabbed_bitten_human` e `grab_bite_zombie`. `createPoseClipRegistry(POSE_CLIPS).register(clip)` adiciona ou troca clipes; um clipe em JSON serve (golpes incluídos).
 
+## Ferimentos e o que o corpo ainda faz (`createWoundCapabilities`)
+- Só a regra, para o jogador e para o NPC: `wound(região, gravidade)` soma, `lose(segmento)` é membro perdido (nunca volta), `treat(região, 'bandage' | 'splint')` e `step(dt)` curam, `stagger(segundos)` cambaleia.
+  `woundSeverityOf({ region, cause: 'bullet' | 'cut' | 'blunt', energy, bone })` dá a gravidade (queda é `blunt`; `bone` é o `grade` do `boneStrikeOf`).
+- Corpo de segmentos ou de regiões: `readBody(personagem)` depois de cada `hit` (só conta o que é novo; depois do `reset` do corpo, `reset()` aqui também).
+- Ler `capabilities` (um objeto só, alterado no lugar): `walk.gait` `normal`/`limp`/`drag`/`crawl` com `side`, `severity` e `speed`; `run`; `hands[lado]` (`canHold`, `strength`, `dropCount`: mudou, larga o item agora);
+  `arms[lado]` (`canRaise`, `aimShake`); `reload`; `trunk` (`bent` e a mão na ferida); `stagger`.
+- Uma perna quebrada arrasta e as duas rastejam, mesmo que `state().body.crawl` do corpo de segmentos já seja verdadeiro com uma. O peito sozinho não muda nada.
+- Limiares com histerese e todos os números em `data/wound-capabilities.json`; o jogo troca por `rules`. Não criar outra lista de regiões: são os `SegmentId` e as `AimRegion`.
+
 ## Queda de nocaute e luta (`skeleton/falls.ts`, `skeleton/bout.ts`)
 - `fallOf(skeleton, { direction, cause: 'knockout', energy })` cai mole para o lado que o golpe empurra (`knockoutSideOf`: `KNOCKOUT_CLIPS` trás, esquerda, direita), fica `KNOCKOUT_LIE` (4 s) no chão e levanta em 3,7 a 3,8 s; `fallClipIdsOf(cause)` lista os clipes de chão para pedir fora do quadro, `fallReady(skeleton, cause)` diz se chegaram. O `get_up` da rasteira levanta em 4,0 s.
 - Esbarrão (`skeleton/bump.ts`): `bumpOf(a, b)` dá a reação dos dois (quem esbarra também sente) pelo impulso inelástico na linha entre eles, massas, ângulo (raspão gira o tronco: `spin`) e base (`bumpBaseOf`); `bumpOutcomeOf` reusa o limiar do empurrão: `twist` (tranco do tronco, segue andando), `stagger` 1-3 passos (passos do `shoveRecoveryOf`) ou a queda do empurrão; `fallOf`/`staggerOf` com `cause: 'bump'`. Números escolhidos em `BUMP_RULES`. Passos fora do quadro: `steppingKeysKind`.

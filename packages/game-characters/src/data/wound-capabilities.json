@@ -1,0 +1,24 @@
+{
+  "source": "CHOSEN for play, none measured. Severity is 0 to 1 per region of the body; every number can be changed by the game (`createWoundCapabilities({ rules })`).",
+  "light": { "enter": 0.15, "leave": 0.08 },
+  "grave": { "enter": 0.6, "leave": 0.45 },
+  "leg": { "limpWalk": 0.7, "limpRun": 0.5, "dragWalk": 0.35, "crawl": 0.2, "crawlWithout": ["thigh", "shin"] },
+  "hand": { "lightStrength": 0.5 },
+  "arm": { "lightShake": 0.6 },
+  "trunk": { "walk": 0.6, "run": 0.5, "hand": "R" },
+  "head": { "leastSeconds": 0.6, "mostSeconds": 3 },
+  "sideMargin": 0.1,
+  "healing": {
+    "none": { "light": 0.0015, "grave": 0.0003 },
+    "bandage": { "light": 0.005, "grave": 0.0006 },
+    "splint": { "light": 0.005, "grave": 0.002 }
+  },
+  "bone": { "chipped": 0.4, "broken": 0.8, "open": 1 },
+  "smallBones": { "hand": 0.65, "foot": 0.65 },
+  "flesh": {
+    "bullet": { "base": 0.25, "perJoule": 0.0003, "most": 0.5 },
+    "cut": { "base": 0.1, "perJoule": 0.004, "most": 0.7 },
+    "blunt": { "base": 0, "perJoule": 0.002, "most": 1 }
+  },
+  "hitPointsLost": 0.3
+}

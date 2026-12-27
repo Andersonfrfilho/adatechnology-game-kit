@@ -241,6 +241,31 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
 
 **The run leaves the floor.** A `DemoSequence` with `push` (m/s², `RUN_PUSH`: the peak ground reaction of a runner, less the body's weight) is posed `'airborne'`: at the change of foot the soles are off the floor by the least height (1 to 2 cm) that keeps the legs from throwing the body up any harder (`gait-spring.ts`). Stood on its lowest sole in every frame, the run jolted the whole body, and whatever the hands held, by 9 g at each step.
 
+## Wounds and what they stop (`damage/wound-capabilities.ts`)
+
+`createWoundCapabilities({ rules })` adds up the wounds of one body by region and side and says what it can still do. It is the rule alone: the gait and the hands read it.
+
+```ts
+import { createWoundCapabilities, woundSeverityOf } from '@adatechnology/game-characters'
+
+const wounds = createWoundCapabilities()
+wounds.wound('shinL', woundSeverityOf({ region: 'shinL', cause: 'bullet', energy: 300, bone: 'broken' })) // a body hit by region (the mannequin)
+wounds.readBody(person) // or, after each `hit`, a body of the damage model: only what is new counts
+wounds.treat('shinL', 'splint')
+wounds.step(dt)
+wounds.capabilities // { run, walk: { gait: 'drag', side: 'L', ... }, hands, arms, reload, trunk, stagger }: one object, changed in place
+```
+
+| Where | Light | Grave (a broken bone) | Missing (`lose`) |
+|---|---|---|---|
+| thigh, shin, foot | `limp` on that side, runs slower | `drag`, no running; both legs: `crawl` | a foot: `drag`; more: `crawl` |
+| forearm, hand | weaker hold | `canHold` false; `dropCount` goes up: drop the item | the same |
+| upper arm | `aimShake` | `canRaise` false, `reload` one handed | the same, and holds nothing |
+| stomach, ribs, pelvis | `trunk.bent`, slower, a free hand on it | the most of it | |
+| head, jaw, neck | `stagger` seconds | the longest | |
+
+The regions are the `SegmentId`s and the `AimRegion`s; the chest alone changes nothing. A level is entered at one severity and left at a lower one, and a side is kept until the other is worse by `sideMargin`. Wounds heal with time, faster with a `bandage` or a `splint`; a new wound undoes the treatment; a missing limb never comes back. Every number (all *chosen*, none measured) is in `data/wound-capabilities.json`, and `rules` replaces any of them. A body of the damage model with one broken leg has `state().body.crawl` true: here it drags that leg, and crawls with both, or when it crawled for another reason.
+
 ## Bumps (`bump.ts`)
 
 Two bodies that meet on their feet (owner, 2026-12-20: "esbarrões"). `bumpOf(a, b)` takes each body's place, velocity, yaw, mass, whether it saw the contact coming (`prepared`) and its tiredness, and answers both reactions (the one who bumps feels it too): the impulse is the inelastic one along the line between them (reduced mass × closing speed) less the share the contact absorbs (`absorb`); each body's push is that impulse over its own mass as a shove's energy, less what its stride carries off when it walks into it (`stride`), read against its base (`bumpBaseOf`: braced when prepared, turned when hit from behind, on one leg when running). Friction along the tangent turns the trunk (`spin`): a grazing contact turns more and pushes less than a frontal one. `bumpOutcomeOf` reuses the shove's threshold (`shoveOutcomeOf`): under `twistBelow` of the margin it is a jolt the body walks through (`twist`: `bumpTwistOf`, trunk turned about the spine, head kept on the way, `bumpTwistWeightAt`), over it a stumble of 1 to 3 steps (`stepsUpTo`, the steps are the shove's `shoveRecoveryOf`), at the margin the shove's fall. `fallOf`/`staggerOf` with `cause: 'bump'` (and `spin`) give the plans. Every number is in `BUMP_RULES`, all *chosen*.
