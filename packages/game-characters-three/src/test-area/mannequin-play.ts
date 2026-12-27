@@ -577,6 +577,8 @@ const KICK_TOLERANCE = 0.06
 const ROUND_STRIDE = 1.25
 /** The way to where the legs are out of a body lying is this many steps of a blow at the most, and the body stays up for the time it takes at this speed (metres a second), this long at the most: its feet get over the one lying with the legs still long. CHOSEN. */
 const BESIDE_STRIDE = 1.6
+/** In the first person the region struck is no farther than this under the middle of the view, the body down for it (degrees; half a view is 36 high). CHOSEN. */
+const BESIDE_SEEN = 33
 const BESIDE_SPEED = 3
 const BESIDE_UP = 0.15
 /** A place found is still the one while nothing moved more than this (metres, radians), the region less than this (metres), for this long (seconds), so many are kept, and they are looked for before the press with somebody lying this near (metres). */
@@ -923,6 +925,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let bodyId = DEFAULT_BODY
   let theyAct = false
   let clock = 0
+  /** How long the last frame was: a body moves after the player does, by as much again. */
+  let frameSeconds = 0
   let avatar: MannequinAvatar | null = null
   /** The side that leads in the player's guard: the left of a right-handed body (orthodox), the right of a left-handed one (southpaw, Shift+H or `setHandedness`). */
   let playerLead: pure.Side = 'L'
@@ -1181,7 +1185,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const pushed = down?.phase === 'fall' && avatar?.fight.strike === SHOVE_STRIKE && shovedLast === other
       // (shoved down again as it got to its feet, the player still stands: its arms come down over the hands going back)
       const overHands = pushed && shoveLock?.onSkin === true && !(roundFor === avatar?.fight.started && playerStrike?.lock?.lying)
-      if (!down || down.phase === 'lie' || moving || pushed) visit(other, (!down || isNearlyUp(other) || overHands) && !other.npc?.attack, down?.phase === 'fall' && down.t === down.again?.at, clock < (other.npc?.caughtUntil ?? 0))
+      // (the one struck where it lies curls up round the fist in this very frame: it is kept out of as it will be drawn, and it no longer goes on from there)
+      const curls = down?.phase === 'lie' && struckOf(other) !== null && playerStrike?.lock?.body === other
+      if (curls) visit({ skeleton: other.skeleton, posed: nextPosed(other, frameSeconds), place: other.place }, false, true)
+      else if (!down || down.phase === 'lie' || moving || pushed) visit(other, (!down || isNearlyUp(other) || overHands) && !other.npc?.attack, down?.phase === 'fall' && down.t === down.again?.at, clock < (other.npc?.caughtUntil ?? 0))
     }
     for (const other of pair?.bodies ?? []) visit(other)
   })
@@ -3787,7 +3794,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
 
   /** The last places looked for, each still good while the player, its front, the region and the bodies about are where they were (metres, radians). */
-  type BesideSearch = { readonly id: string; readonly other: Other; readonly region: pure.AimRegion; readonly from: readonly [number, number]; readonly front: number; readonly at: Float64Array; readonly around: readonly number[]; readonly steps: Generator<undefined, GroundBeside | null>; found?: GroundBeside | null }
+  type BesideSearch = { /** How far up the player looks, radians (null in the third person: the camera sees it from anywhere). */ readonly pitch: number | null; readonly id: string; readonly other: Other; readonly region: pure.AimRegion; readonly from: readonly [number, number]; readonly front: number; readonly at: Float64Array; readonly around: readonly number[]; readonly steps: Generator<undefined, GroundBeside | null>; found?: GroundBeside | null }
   const besides: BesideSearch[] = []
 
   // ---- the player's body -----------------------------------------------------------------------------------------------------------------------------------------------
@@ -4540,8 +4547,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const { x, z } = playerPlace()
     const { body, region, front } = lock
     const free = (spot: readonly [number, number], from: readonly [number, number]): boolean => !blockedBy(spot[0], spot[1], PLAYER_RADIUS, from) && roomLets(from, spot)
+    const { cameraMode, pitch: looksUp } = options.host()!.player()
+    const pitch = cameraMode === 'first' ? looksUp : null
     const isSame = (known: BesideSearch): boolean => known.id === id && known.other === body && known.region === region
-    const isStill = (known: BesideSearch): boolean => isSame(known) && Math.hypot(known.from[0] - x, known.from[1] - z) < BESIDE_STILL
+    const isStill = (known: BesideSearch): boolean => isSame(known) && (pitch === null ? known.pitch === null : known.pitch !== null && Math.abs(known.pitch - pitch) < BESIDE_TURNED) && Math.hypot(known.from[0] - x, known.from[1] - z) < BESIDE_STILL
       && Math.cos(known.front - front) > Math.cos(BESIDE_TURNED) && Math.hypot(known.at[0]! - at[0]!, known.at[1]! - at[1]!, known.at[2]! - at[2]!) < BESIDE_KEPT
       && known.around.length === others.length * 2 && others.every(({ place }, i) => Math.hypot(known.around[i * 2]! - place.x, known.around[i * 2 + 1]! - place.z) < BESIDE_STILL)
       && (!known.found || free(known.found.spot, known.from))
@@ -4554,7 +4563,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const point = Float64Array.from(at)
       const { middle, apart } = roundOf(body)
       search = {
-        id, other: body, region, from, front, at: point, around: others.flatMap(({ place }) => [place.x, place.z]),
+        pitch, id, other: body, region, from, front, at: point, around: others.flatMap(({ place }) => [place.x, place.z]),
         steps: groundBesideOf(me).search({
           from,
           at: point,
@@ -4569,6 +4578,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
           apart,
           downAt: me.groundPoseOf,
           free: (spot) => free(spot, from),
+          sees: pitch === null ? undefined : ([ex, ey, ez]) => {
+            const ahead = (point[0]! - ex) * Math.sin(front) + (point[2]! - ez) * Math.cos(front)
+            return pitch - Math.atan2(point[1]! - ey, ahead) < BESIDE_SEEN * DEG
+          },
           reaches: (spot) => reachesFrom(me, id, fist, lock, point, spot, undefined, FIST_TOLERANCE),
         }),
       }
@@ -4746,7 +4759,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       punches.follow(low, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
       const beside = lock.body.npc?.down?.phase === 'lie' && !ARM_REGION.test(region) ? besideStandOf(me, id, fist, low, AIM_WORLD) : null
       if (besideAhead && besidePending) return null
-      if (beside && (beside.clear || !lockQuick)) return { ...low, stand: beside.spot, beside: beside.clear }
+      if (beside && ((beside.clear && beside.seen) || !lockQuick)) return { ...low, stand: beside.spot, beside: beside.clear }
       if (lockQuick && lock.body.npc?.down?.phase === 'lie') return { ...low, beside: false }
       const short = me.stoopShortOf(id, AIM_WORLD, front, lock.lying ? stepRoomTo(AIM_WORLD) : undefined)
       if (short === 0) return low
@@ -4770,7 +4783,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // (a shove is both palms, never a fist instead; one nearly up is stood up as it is thrown: `struck`)
     if (id === SHOVE_STRIKE) return id
     if (id !== REAR_STRAIGHT) {
-      // over a body lying with no place for the player's legs beside it that this punch gets there from, the straight that has one
+      // over a body lying with no place for the player's legs beside it that this punch gets there from, in its own view, the straight that has one
       lockQuick = true
       const quick = lockPunch(id)
       const rear = quick?.beside === false && !ARM_REGION.test(quick.region) ? lockPunch(REAR_STRAIGHT) : null
@@ -4826,7 +4839,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
           return true
         }
         fistShoulderOf(me, fist, at, undefended ? lock.front : me.root.rotation.y)
-        punches.follow(lock, at, skin, out, hand, metPosed(lock))
+        // (lying, it curls up round the fist as this frame draws it, not as the last one did)
+        punches.follow(lock, at, skin, out, hand, lock.meets === undefined && struckOf(lock.body) ? nextPosed(lock.body, frameSeconds) : metPosed(lock))
         return true
       }
       const defence = undefended ? null : (reactions.get(other)?.defence ?? (guardCovers(other, id) ? 'block' : null))
@@ -5585,6 +5599,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const step = (dt: number): void => {
     if (!active) return
     clock += dt
+    frameSeconds = dt
     // a ground kick whose strike ended or was cut (another blow, a stumble) is over
     if (groundKick && avatar?.fight.strike !== groundKick.id) groundKick = null
     if (risingKick && avatar?.fight.strike !== risingKick.id) risingKick = null
