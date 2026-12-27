@@ -34,12 +34,13 @@ export const GROIN_KICK_CLEAN = 0.02
 const LOCAL = [0, 0, 0]
 const TURNED = [0, 0, 0]
 
-/** The middle of the zone inside body `body` as it is posed (world) into `out`, and the way its front faces (world, unit) into `front`. */
+/** The middle of the zone on the front of body `body` (where the eye sees it, not inside: looking down from 0.7 m the two are 10 cm apart) as it is posed (world) into `out`, and the way its front faces (world, unit) into `front`. */
 export const groinPointOf = ({ skeleton, posed, frame }: AimBody, out: Float64Array, front: Float64Array): void => {
   const pelvis = skeleton.index.get('pelvis')!
-  const { stature, crotchHeight } = skeleton.measures
+  const { stature, crotchHeight, sections } = skeleton.measures
   const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw)
-  LOCAL[0] = LOCAL[2] = 0
+  LOCAL[0] = 0
+  LOCAL[2] = sections.torso.hips.front
   LOCAL[1] = crotchHeight + GROIN_ZONE.above * stature - skeleton.reference[pelvis * 3 + 1]!
   rotateBy(posed.orientation, pelvis * 4, LOCAL, false, TURNED)
   const x = posed.position[pelvis * 3]! + TURNED[0]!, z = posed.position[pelvis * 3 + 2]! + TURNED[2]!
