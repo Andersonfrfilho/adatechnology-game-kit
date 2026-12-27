@@ -113,4 +113,36 @@ describe('the kick to the groin on the room\'s bodies', () => {
     await settle()
     expect(await kickThere('elder_m', 'first')).toMatchObject({ groins: 0, falls: 0 })
   }, 600000)
+
+  it('in the bout of two bodies she fells him too, and it goes on once he is up', async () => {
+    const { play, frames } = bench
+    bench.rested('elder_m')
+    // the bout's two are the tall man and the woman (`BOUT_IDS`); several bouts, until one has her kick land there
+    let felled = false, stood = false, jump = 0
+    for (let n = 0; n < 6 && !stood; n++) {
+      expect(play.toggleBout()).toBe(true)
+      frames(120)
+      const ready = play.ready()
+      frames(1)
+      await ready
+      let last: Vec | null = null
+      frames(60 * 90, () => {
+        const him = play.bout?.fighters.find((fighter) => fighter.id === 'tall_m')
+        if (!him || play.bout!.stage === 'over') return true
+        if (him.downClip?.startsWith('groin_')) felled = true
+        const [x, z] = bench.pelvisDrawn('tall_m')
+        if (felled && last) jump = Math.max(jump, Math.hypot(x - last[0], z - last[2]))
+        last = [x, 0, z]
+        stood = felled && him.down === null
+        return stood
+      })
+      const { stage } = play.bout ?? { stage: 'over' }
+      if (stood) expect(stage).toBe('fighting')
+      if (play.bout) play.toggleBout()
+      frames(5)
+    }
+    console.log(`bout: felled ${felled}, up again ${stood}, the pelvis ${(jump * 100).toFixed(1)} cm in a frame at most`)
+    expect(felled && stood).toBe(true)
+    expect(jump).toBeLessThan(0.065)
+  }, 600000)
 })
