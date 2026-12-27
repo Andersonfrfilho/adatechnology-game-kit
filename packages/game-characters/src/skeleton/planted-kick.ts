@@ -879,10 +879,14 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
         stayOut(pose, stand, follow ? weight * smooth(Math.max(0, left)) : 0)
         poseSkeleton(skeleton, pose, posed, stand)
         if (!follow && raised() > STANDS) {
-          // out of it by going under the floor, the body stood on that foot for a frame: on from the way out it had the frame before
+          // out of it by going under the floor, the body stood on that foot for a frame: on from the way out it had the frame before, where that is no deeper in it
+          const depth = Math.max(config.pressed, deepestOf(0, pointsOver))
+          work.set(pose)
           for (let k = KICKING; k < n; k++) pose[slots[k]!] = unmoved[slots[k]!]! + wayOut[k]!
           stayOut(pose, stand, 0)
           offFloor(pose, stand)
+          poseSkeleton(skeleton, pose, posed, stand)
+          if (deepestOf(0, pointsOver) > depth) pose.set(work)
         }
         for (let k = KICKING; k < n; k++) wayOut[k] = pose[slots[k]!]! - unmoved[slots[k]!]!
       }

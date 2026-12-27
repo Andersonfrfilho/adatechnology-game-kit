@@ -482,6 +482,8 @@ const FALL_ROOM = 0.42
 const FALL_ASIDE = 5
 /** The blow over, it begins to be turned aside this much before it touches them (metres): a trunk over a leg is off it only by its whole breadth. */
 const FALL_SPARE = 0.04
+/** How fast it goes into that room, metres a second. */
+const SPARE_ASIDE = 2
 /** And goes on being turned for this long once it lies, seconds: the legs that felled it are still going back to their stance. */
 const FALL_SETTLES = 0.4
 /** Who felled a body is off it for good once it has been clear of it this long, seconds. */
@@ -2088,14 +2090,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       from[0] = (at.x - point[0]!) / flat
       from[1] = stomps ? 1 : 0
       from[2] = (at.z - point[2]!) / flat
-    })
-  const lockLowKick = (id: string, other: Other, region: pure.AimRegion, read: (point: Float64Array, from: Float64Array) => void, facing = avatar?.root.rotation.y ?? 0): KickLock<Other> | null => {
+    }, undefined, true)
+  const lockLowKick = (id: string, other: Other, region: pure.AimRegion, read: (point: Float64Array, from: Float64Array) => void, facing = avatar?.root.rotation.y ?? 0, rising = false): KickLock<Other> | null => {
     const me = avatar
     const contactPose = me?.fight.contactPoseOf(id)
     const thrown = pure.kickOfClip(id)
     if (!me || !contactPose || !thrown) return null
     const { x, y, z } = me.root.position
-    return kickAims.lock({ kind: thrown.kind, leg: thrown.side, skeleton: me.skeleton, contactPose, body: other, eye: AIM_WORLD, look: [0, -1, 0], stands: { x, y, z, yaw: facing }, from: null, lying: { region, read } })
+    return kickAims.lock({ kind: thrown.kind, leg: thrown.side, skeleton: me.skeleton, contactPose, body: other, eye: AIM_WORLD, look: [0, -1, 0], stands: { x, y, z, yaw: facing }, from: null, lying: { region, read, rising } })
   }
   /** The aim of the player's kick `id` as it begins: the whole body taken to the region (`KickLock.lay`), and its contact answered once the leg is there. */
   const kickAimOf = (id: string): StrikeAim | null => {
@@ -2351,6 +2353,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         }
         if (!kicked.step.found || ready || kicked.t >= KICK_STEP_WAIT) npc.turn = npc.back = npc.advance = null
         if (ready && startRun(other, npc, kicked.step.id, 'advance')) {
+          // caught nearly up, its knees still coming straight, it goes on from that pose: the step's bend on top of theirs dropped the hips 14 cm in a frame
+          if (clock < npc.caughtUntil) other.carry.begin()
           if (npc.hurt) npc.hurt.backed = true
           kicked.step = null
           kicked.done = 1
@@ -2570,9 +2574,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (felling?.body !== other) return
     const lock = felling
     felling = null
-    if (!lock.fallenOff(FALLEN_OFF, other.npc?.down?.phase === 'fall' && !avatar?.fight.timeline ? FALL_SPARE : 0)) return
+    const spare = other.npc?.down?.phase === 'fall' && !avatar?.fight.timeline ? FALL_SPARE : 0
+    if (!lock.fallenOff(FALLEN_OFF, spare)) return
     const [x, z] = [FALLEN_OFF[0]!, FALLEN_OFF[1]!]
-    const share = Math.min(1, (FALL_ASIDE * dt) / Math.hypot(x, z))
+    // (the room to spare is asked for all at once as the blow ends: a body swept as it got up, not on the legs yet, goes into it little by little, or its hips went 12 cm in a frame)
+    const speed = spare > 0 && clock < (other.npc?.caughtUntil ?? 0) && !lock.fallenOff(FALLEN_OFF) ? SPARE_ASIDE : FALL_ASIDE
+    const share = Math.min(1, (speed * dt) / Math.hypot(x, z))
     other.place = { ...other.place, x: other.place.x + x * share, z: other.place.z + z * share }
   }
   /** How far the player is drawn off its place to be out of who it felled, metres. */
