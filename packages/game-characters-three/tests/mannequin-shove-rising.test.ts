@@ -85,10 +85,12 @@ const PRONE = [
   ['feet', 0.96, 48, UNEVEN],
 ] as const
 /**
- * The most the middle knuckle of the nearer hand may be from the skin drawn in the frame of the contact or the one before it, metres: the 3 cm a palm counts from and the 1.5 cm the joint is deep in the hand (logged 2026-12-27:
+ * The most the middle knuckle of the nearer hand may be from the skin drawn in the frame of the contact (or, in the slow ones, the one before it), metres: the 3 cm a palm counts from and the 1.5 cm the joint is deep in the hand (logged 2026-12-27:
  * 16 to 38 mm).
  */
 const KNUCKLE_OFF = 0.045
+/** In these the contact is over by the end of its frame: the hand is measured in the one before it too. */
+const SLOW: readonly number[] = [15, 20, UNEVEN]
 /** For how many of those frames the player stands there. */
 const PLACED_FOR = 30
 let fallsReady = false
@@ -135,6 +137,7 @@ it.each(PRONE)('average_f face down and getting up, shoved from her %s at %f m, 
   let off = Infinity
   let before = Infinity
   let after = '-'
+  let drawn = '-'
   run(1.6, () => {
     if (off < Infinity) return
     const now = Math.min(...['L', 'R'].map((side) => drawnGap(avatar().mannequin.nodes.get(`middleMCP${side}`)!.getWorldPosition(new THREE.Vector3()).toArray())))
@@ -142,10 +145,11 @@ it.each(PRONE)('average_f face down and getting up, shoved from her %s at %f m, 
       before = now
       return
     }
-    off = Math.min(now, before)
+    off = SLOW.includes(rate) ? Math.min(now, before) : now
+    drawn = `${(now * 1000).toFixed(0)} mm off (${(before * 1000).toFixed(0)} the frame before)`
     after = `${phase()}`
   })
-  const row = `from her ${from} at ${away} m, frame ${rising}, ${rate} fps: ${play.shoves.landed > landed ? 'landed' : 'MISSED'}, knuckles ${(off * 1000).toFixed(0)} mm off, ${after} in that frame`
+  const row = `from her ${from} at ${away} m, frame ${rising}, ${rate} fps: ${play.shoves.landed > landed ? 'landed' : 'MISSED'}, knuckles ${drawn}, ${after} in that frame`
   console.log(`shove prone: ${row}`)
   expect(play.shoves.landed, row).toBe(landed + 1)
   expect(after, row).not.toBe('rise')

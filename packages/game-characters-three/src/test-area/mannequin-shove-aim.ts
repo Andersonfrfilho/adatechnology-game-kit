@@ -21,6 +21,8 @@ const PRESS_FROM = 0.02
 export const PALMS_ON = 0.03
 /** CHOSEN: the same of the edges of the palm (its knuckles and its heel): they count only nearer the skin (on a body arched up off the floor a knuckle rested 13 mm from it, the middle 33 mm). */
 const EDGES_ON = 0.015
+/** The frame before the contact's stands for it when it was this near the contact, seconds: one of 15 a second. In a longer one the arms may still be on their way. */
+const JUST_BEFORE = 0.07
 const SIDES = ['L', 'R'] as const
 
 type PalmMeasure = {
@@ -77,7 +79,7 @@ export type ShoveLock<B extends Standing> = {
   readonly place: pure.PushPlace
   /** It counts only with a palm on the skin (`gap`), the other as near as it gets: a body on the floor, getting up, or stood up from its rise by this press. */
   readonly onSkin: boolean
-  /** Metres between the skin of the nearer palm and the body's (with somebody in reach the blow lands: one palm on the skin is one), after the last `lay`: negative pressed in; with `onSkin`, how far off it either way. */
+  /** Metres between the skin of the nearer palm and the body's (with somebody in reach the blow lands: one palm on the skin is one), after the last `lay`: negative pressed in; with `onSkin`, how far off it either way, and past the contact the least of that and of the frame before it (`JUST_BEFORE`). */
   readonly gap: number
   /** Takes the shove to its place on `pose`, at `weight` of the way from the clip (1 at the contact), `toContact` seconds from it (negative past it). Answers how far short of it the palms stop, metres. */
   lay(pose: Float64Array, stand: boolean | 'airborne', stands: Frame, weight: number, toContact: number, dt: number): number
@@ -123,8 +125,9 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
       const stoodBy: Frame = { x: 0, y: 0, z: 0, yaw: 0 }
       let gap = Infinity
       let measured = true
-      /** The gap in the frame before the contact's, once that one is over. */
+      /** The gap in the frame before the contact's, once that one is laid, and how long before the contact each frame was. */
       let arrived = Infinity
+      let ahead = Infinity
       const gapNow = (): number => {
         if (measured) return gap
         gap = Infinity
@@ -143,7 +146,8 @@ export const createShoveAim = <B extends Standing>(): { lock(thrown: ShoveThrow<
           if (!begun) palms.begin(contactPose)
           begun = true
           // the contact is anywhere in its frame, and in a long one the palms are off again by the end of it: on the skin the frame before, they arrived
-          if (toContact <= 0) arrived = Math.min(arrived, gapNow())
+          if (toContact <= 0 && ahead > 0 && ahead <= JUST_BEFORE) arrived = gapNow()
+          ahead = toContact
           const { x, z, yaw } = body.place
           const stood = { x, y: 0, z, yaw }
           skin.read({ skeleton: body.skeleton, posed: next(dt), frame: stood })
