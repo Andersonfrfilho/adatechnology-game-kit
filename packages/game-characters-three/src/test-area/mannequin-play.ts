@@ -443,6 +443,8 @@ export type MannequinPlay = {
 /** With no leg to stand on the player goes down on its front (the fall that ends in the crawl), tried this often, seconds. */
 const CRIPPLED_FALL = { cause: 'shove', direction: [0, 1], energy: 1 } as const
 const CRIPPLED_EVERY = 0.5
+/** With clips of the crawl that never come (their solve fails), the most it lies waiting for them, seconds: then it gets up as from any fall. CHOSEN. */
+const CRIPPLED_WAIT = 8
 /** The cosine of how far from straight behind the crawling body the camera may be for the crawl to follow the view. */
 const BEHIND = Math.cos((2 * Math.PI) / 180)
 /** Seconds the status says what a wound keeps the player from. */
@@ -1642,13 +1644,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     done()
   }
   /** Asks off the frame the ground clips of every fall a body may take (the sweep's and the knockout's, each side's) that are not there yet. */
-  const askFallClips = (skeleton: pure.Skeleton, done: () => void, failed: () => void, extra: readonly string[] = [], first: readonly string[] = []): void => {
+  const askFallClips = (skeleton: pure.Skeleton, done: () => void, failed: () => void, extra: readonly string[] = [], first: readonly string[] = []): number => {
     // each clip once (`extra` names the firm ones again with the one-leg rises): asked twice it would be solved twice, and `ready()` waits for both
-    askGroundClips(skeleton, new Set([...first, ...pure.fallClipIdsOf('sweep'), ...pure.fallClipIdsOf('knockout'), ...pure.fallClipIdsOf('shove'), ...extra]), done, failed)
+    return askGroundClips(skeleton, new Set([...first, ...pure.fallClipIdsOf('sweep'), ...pure.fallClipIdsOf('knockout'), ...pure.fallClipIdsOf('shove'), ...extra]), done, failed)
   }
-  const askGroundClips = (skeleton: pure.Skeleton, clips: Iterable<string>, done: () => void, failed: () => void): void => {
+  /** Asks for the `clips` not there yet: how many. `failed` is told of each once it is over, solved or not. */
+  const askGroundClips = (skeleton: pure.Skeleton, clips: Iterable<string>, done: () => void, failed: () => void): number => {
+    let asked = 0
     for (const clip of clips) {
       if (pure.ground.groundKeysReady(skeleton, clip)) continue
+      asked++
       options.solve(
         pure.groundKeysKind,
         { measures: skeleton.measures, clip },
@@ -1661,6 +1666,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         failed,
       )
     }
+    return asked
   }
   /** Whether the player may kick `other` in the groin (`MannequinPlayOptions.groinKick`). */
   const mayKickGroin = (other: Other): boolean => avatar !== null && pure.mayGroinKick(avatar.skeleton.measures, other.skeleton.measures, options.groinKick)
@@ -1724,14 +1730,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     pure.kickTargetPointOf(shellOf(skeleton), posed, target, side, KICK_AIM)
     toWorld(frame, KICK_AIM, out)
   }
+  /** Whether a leg of the player is too hurt to hold it for a kick, which the status then says. */
+  const kickRefused = (): boolean => {
+    if (!playerWounds || playerWounds.canKick) return false
+    tell(locale === 'en' ? 'Leg badly hurt: it does not hold you for a kick' : 'Perna muito ferida: não aguenta um chute')
+    return true
+  }
   /** The player's kick: the clip of `kind` with its rear leg or its lead leg; a second K soon after a front kick, before its contact, turns it into the side kick. */
   const kick = (asked: pure.KickKind, lead = false): boolean => {
     const me = avatar
-    if (!active || !me || playerVitals.state.knockedOut) return false
-    if (playerWounds && !playerWounds.canKick) {
-      tell(locale === 'en' ? 'Leg badly hurt: it does not hold you for a kick' : 'Perna muito ferida: não aguenta um chute')
-      return false
-    }
+    if (!active || !me || playerVitals.state.knockedOut || kickRefused()) return false
     // nobody on the floor is swept: the key is the kick at who lies there
     const leg = pure.kickLegOf(lead ? 'lead' : 'rear', playerLead)
     if (asked === 'sweep') kickMark = markNow()?.mark ?? null
@@ -2321,6 +2329,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const dz = other.place.z - player.z
     const length = Math.hypot(dx, dz) || 1
     const place = pure.kickPlaceOf(thrown.target, thrown.side)
+    // a sweep takes the shin; the thigh's and the shin's kicks are told by `legHurt`, the trunk's by `npcTakes`
+    if (thrown.target === 'foot') npc.limp.wounds.blow(thrown.side >= 0 ? 'shinL' : 'shinR', forceOf(thrown.id))
     const fell = (down: NonNullable<Npc['down']>): void => {
       kickCount.falls++
       // caught as it got up, it is so to the end of this fall (`fallAside`)
@@ -3128,8 +3138,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
 
   // ---- vitals in a fight (owner, 2026-12-19: "o mesmo comportamento com o jogador"): health, stamina, stun and the knockout, the player's and each body's ----------------------------
   let playerVitals = createFightVitals()
-  let playerDown: (Down & { readonly from: Float64Array; begun: boolean; readonly handoff: { readonly from: 'all_fours' | null } | null; /** Going over from the seat: the pose it had there is in `from`. */ rolls?: boolean }) | null = null
-  let playerFallAsked = false
+  let playerDown: (Down & { readonly from: Float64Array; begun: boolean; readonly handoff: { readonly from: 'all_fours' | null } | null; /** Going over from the seat: the pose it had there is in `from`. */ rolls?: boolean; /** Seconds it has lain waiting for the clips of its crawl. */ waited?: number }) | null = null
+  /** The player's falls, rises and crawl being solved: how many are left. */
+  let playerFallAsked = { left: 0 }
   /** From its own eyes the view turns with the body that rolls over to get up. */
   const riseView = createRiseView(() => options.slot.view ?? null)
   const riseCarry = createRiseCarry(() => options.slot.view ?? null)
@@ -3516,13 +3527,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if ((drawn ? Math.hypot(drawn.x - other.place.x, drawn.z - other.place.z) : near) <= SHOVE_REACH) playerShoved(other, impulse)
     } else if (clock - shoving.at > 2) npc.shoving = null
   }
+  const askFallsOfPlayer = (skeleton: pure.Skeleton): void => {
+    const asked = (playerFallAsked = { left: 0 })
+    const count = askFallClips(skeleton, () => undefined, () => void asked.left--, [PRONE_CLIPS.crawl, ...playerRise.clipIds()], PRONE_PRESS_CLIPS)
+    // (one may be over already)
+    asked.left += count
+  }
+  /** The player's falls, its rises and its crawl: those not solved yet, asked for again after a failure (not while any is still on its way). */
   const askPlayerFall = (): void => {
     const me = avatar
-    if (!me || playerFallAsked) return
-    playerFallAsked = true
-    askFallClips(me.skeleton, () => undefined, () => {
-      playerFallAsked = false
-    }, playerRise.clipIds())
+    if (me && playerFallAsked.left === 0) askFallsOfPlayer(me.skeleton)
   }
   /** A blow of `from` reached the player (`blocked`: on its guard): its vitals take it; a knockout lays it down. */
   const playerTakes = (from: Other, zone: FightZone, id: string, blocked: boolean, hand?: 'L' | 'R', room = 1): void => {
@@ -3664,7 +3678,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     const crippled = playerWounds?.isCrawling === true ? prone : null
     // (it lies until its crawl is there to go on to)
-    const waits = crippled !== null && down.phase === 'lie' && down.t + dt >= down.plan.lie && !(crippled.ready() && pure.ground.groundKeysReady(me.skeleton, ROLL_FROM_SEAT.up))
+    const canRoll = pure.ground.groundKeysReady(me.skeleton, ROLL_FROM_SEAT.up)
+    const waited = down.waited ?? 0
+    const waits = crippled !== null && down.phase === 'lie' && down.t + dt >= down.plan.lie && !(crippled.ready() && canRoll) && waited < CRIPPLED_WAIT
+    if (waits) {
+      down.waited = waited + dt
+      askCrippled()
+    }
     const { phase } = down
     if (advanceDown(me.skeleton, down, waits ? 0 : dt, (request, seed) => playerRise.planOf(me.skeleton, request, seed)) && !riseView.turning(downClipOf(me.skeleton, down.plan.up).animation)) {
       playerDown = null
@@ -3682,7 +3702,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       prone.takeOver(down.handoff.from)
       return prone.source(pose, dt)
     }
-    if (crippled && phase === 'lie' && down.phase === 'rise' && !crawlFromOf(downClipOf(me.skeleton, down.plan.up).animation)) {
+    if (crippled?.ready() && canRoll && phase === 'lie' && down.phase === 'rise' && !crawlFromOf(downClipOf(me.skeleton, down.plan.up).animation)) {
       down.plan = { ...down.plan, up: ROLL_FROM_SEAT.up }
       down.from.set(pose)
       down.rolls = true
@@ -4004,16 +4024,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // the clips of lying down, the crawl and getting up, solved off the frame (the crawl's cycle takes a while): the keys of C take no press before. With them the rises of its own hand
     // (`fallClipIdsOf`: its firm and tired ones, the get-up off the belly among them; the other hand's when it changes hands): asked only at the push, a fall waited for them and gave
     // up after 2 s. A failure asks again (`askPlayerFall`)
-    askFallClips(skeleton, () => undefined, () => {
-      playerFallAsked = false
-    }, [PRONE_CLIPS.crawl, ...playerRise.clipIds()], PRONE_PRESS_CLIPS)
+    askFallsOfPlayer(skeleton)
     const wounds = (playerWounds = createBodyWounds(skeleton))
     playerVitals = vitalsWithWounds(createFightVitals(), wounds)
     playerDown = null
     playerFloor.reset()
     playerKnockedWay = null
-    // its falls' clips are asked just above: `askPlayerFall` asks again only if one failed
-    playerFallAsked = true
     playerShoveFall = null
     playerStumble = null
     playerJolt = null
@@ -4120,8 +4136,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     besides.length = 0
     askPlayerClips?.()
     // the rises of the other strong side are other clips (`fallClipIdsOf`, the get-up of C among them): asked again
-    playerFallAsked = false
-    askPlayerFall()
+    if (avatar) askFallsOfPlayer(avatar.skeleton)
   }
 
   // ---- the mode --------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -4228,13 +4243,20 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let stroll: Stroll<Other> | null = null
   /** The clock of the last try to take the player down for its legs: the clips of the fall may still be on their way. */
   let crippledAt = -Infinity
+  /** The clips of the fall and of the crawl again, if their solve failed. */
+  const askCrippled = (): void => {
+    if (clock < crippledAt + CRIPPLED_EVERY) return
+    crippledAt = clock
+    askPlayerFall()
+  }
   /** The player's wounds a frame on; with no leg to stand on it goes down on its front, and crawls. */
   const stepPlayerWounds = (dt: number): void => {
     const me = avatar
     if (!me || !playerWounds) return
     playerWounds.step(dt, me.falling() ? me.drawn : null)
     // (an action with a body goes on to its end: felled in the middle, the two would come apart)
-    if (!playerWounds.isCrawling || running || playerFloored() || playerShoveFall || clock < crippledAt + CRIPPLED_EVERY || !prone?.ready()) return
+    if (!playerWounds.isCrawling || running || playerFloored() || playerShoveFall || clock < crippledAt + CRIPPLED_EVERY) return
+    if (!prone?.ready()) return askCrippled()
     crippledAt = clock
     mode.fallPlayer(CRIPPLED_FALL)
   }
@@ -5507,7 +5529,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const act = (id: string, actOptions: { readonly theyAct?: boolean } = {}): boolean => {
     if (FIGHT_STRIKES.includes(id)) return strike(id)
     // a kick clip of the player's body by id (`kick_front_R`...): thrown as its key throws it
-    if (pure.isKickClip(id)) return !!avatar && pure.kickKeysReady(avatar.skeleton, id) && avatar.strike(id) !== null
+    if (pure.isKickClip(id)) return !!avatar && !kickRefused() && pure.kickKeysReady(avatar.skeleton, id) && avatar.strike(id) !== null
     const action = ASSISTED_ACTIONS.find((entry) => entry.id === id)
     const player = playerBody()
     if (!active || !action || !player || !facing) {

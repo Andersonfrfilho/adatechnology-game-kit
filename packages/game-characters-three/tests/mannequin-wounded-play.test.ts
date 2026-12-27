@@ -81,12 +81,36 @@ describe('a leg gravely hurt', () => {
       play.setWound(WOUND_PLAYER, wound)
       frames(2)
       for (const kind of ['front', 'side', 'round', 'sweep'] as const) expect(play.kick(kind), `${wound} ${kind}`).toBe(false)
+      for (const id of ['kick_front_R', 'kick_front_L', 'kick_round_R']) expect(play.act(id), `${wound} ${id}`).toBe(false)
       frames(5)
       expect(play.status).toBe('Perna muito ferida: não aguenta um chute')
     }
     play.setWound(WOUND_PLAYER, 'leg_left')
     frames(2)
     expect(play.kick('front')).toBe(true)
+  }, 300_000)
+})
+
+describe('a sweep that lands', () => {
+  it('hurts the shin it takes', async () => {
+    const bench = await openPunchBench({ perTest: true })
+    const { play, frames } = bench
+    play.cast(ID, 'untrained')
+    bench.rested(ID)
+    // (it only trips: what a fall does to the thigh is its own)
+    play.setKickRoll(() => 0)
+    const { capabilities } = play.woundsOf(ID)!
+    for (let turn = 0; turn < 24 && capabilities.walk.gait === 'normal'; turn++) {
+      Object.assign(play.fightVitals(ID)!.state, { health: 100, stun: 0 })
+      Object.assign(play.fightVitals('player')!.state, { health: 100, stamina: 90 })
+      bench.standAt(ID, 0.9, bench.placeOf(ID, 'shinL'))
+      frames(5)
+      play.kick('sweep')
+      frames(120)
+      expect(play.npcOf(ID)!.kick.down).toBeNull()
+    }
+    expect(play.fight.kicks.trips).toBeGreaterThan(1)
+    expect(capabilities.walk).toMatchObject({ gait: 'limp' })
   }, 300_000)
 })
 
@@ -113,8 +137,9 @@ describe('a body on the floor', () => {
       frames(90)
     }
     expect(play.fight.groundKicks.landed).toBeGreaterThan(1)
-    const { walk, trunk, stagger } = play.woundsOf(ID)!.capabilities
-    expect(walk.severity + trunk.bent + stagger).toBeGreaterThan(0)
+    // (its falls hurt a thigh: only the kicks, to the trunk or the head, bend it or make it stagger)
+    const { trunk, stagger } = play.woundsOf(ID)!.capabilities
+    expect(trunk.bent + stagger).toBeGreaterThan(0)
   }, 300_000)
 })
 
