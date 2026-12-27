@@ -1019,11 +1019,12 @@ The anatomy review measured both bones of both arms, frame by frame and past the
 | the upper arm behind the body | 69.5° | 52° |
 | the support upper arm, in one frame | 171° | 30° |
 | the support hand, in one frame | 172° | 83° (the crowbar, left hand, aimed high), 36° the next |
+| the working hand, in one frame | 37° | **73°, worse**: the police baton's flip-out swing (level, low); 54° the stabbing knives |
 | first person, the hand as the blow ends, in one frame | 66.5° | 39° (one-handed knives), 28° (two hands) |
 
 In the first person a bone in the head costs a quarter of what it does in the third (`BONE_UNSEEN`): neither head nor trunk is drawn, and at full cost a shorter body's hand was pushed out of the view.
 
 Guards: `blow-drawn-arms.test.ts` and both arms in `strike-clear-of-body.test.ts`: 61 cases red on the code before.
 
-Left: the crowbar's support hand above; the police baton's jab still has the hand over the head (§13.12.1); the free hand of a one-handed stab moves its elbow 32 cm in a frame in the first person (frame 8, not
+Left: the crowbar's support hand and the baton's working hand above (the baton turns faster since a blunt head has to come at its target from behind, `STROKE_BEHIND`); the police baton's jab still has the hand over the head (§13.12.1); the free hand of a one-handed stab moves its elbow 32 cm in a frame in the first person (frame 8, not
 the blow's track); the support arm's 8 to 9 cm in the trunk's box is the rest's. The search is sensitive: a hundredth on `STROKE_GAIN` moves which hold wins, so a new tool or aim is measured, not assumed.
