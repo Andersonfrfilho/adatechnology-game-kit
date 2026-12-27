@@ -44,6 +44,19 @@ describe('the two-hand grip of a melee weapon', () => {
   for (const id of twoHanded) {
     const model = buildItemWeaponModel(THREE, { id }, itemModels)
     if (!model?.getObjectByName('support')) continue
+    it(`${id}: the left palm slides along the haft, on its own side of it, through where it rests`, () => {
+      const hold = holdOfProp(THREE, model, 'melee_blade', 1)
+      const { from, to } = hold.slideLeft!
+      // the haft's axis at the support and at the handle: a slanted one (a machete's handle) is followed, never crossed
+      const [handle, support] = [model.getObjectByName('handle')!.position, model.getObjectByName('support')!.position]
+      const offAxis = (at: THREE.Vector3): THREE.Vector3 => at.clone().sub(support.clone().lerp(handle, (at.x - support.x) / (handle.x - support.x)))
+      const rest = offAxis(hold.left!.offset)
+      for (const end of [from, to]) expect(offAxis(end).distanceTo(rest), 'as far off the haft, on the same side, at either end').toBeLessThan(0.001)
+    })
+  }
+  for (const id of twoHanded) {
+    const model = buildItemWeaponModel(THREE, { id }, itemModels)
+    if (!model?.getObjectByName('support')) continue
     it(`${id}: the left hand is at the base, the palms face each other across the handle, the thumbs toward the head`, () => {
       const hold = holdOfProp(THREE, model, 'melee_blade', 1)
       const right = hold.right!

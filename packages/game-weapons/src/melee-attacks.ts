@@ -37,6 +37,11 @@ export interface StrokeShape {
 export interface BodyCommit {
   readonly hipTurn: number
   readonly chestTurn: number
+  /**
+   * The share of that turn the blow takes over its clip's own: all of it for a thrust, whose shoulder it brings ahead; some for one arm's arc, which needs the target before it to swing
+   * across; none for two hands on a haft, whose pivot is between the shoulders and gets no nearer by turning (the target only goes to the side and behind them).
+   */
+  readonly turnShare: number
   readonly lean: number
   /** The share of the turn carried on past the impact. */
   readonly followTurn: number

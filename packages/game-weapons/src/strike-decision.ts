@@ -38,6 +38,8 @@ export interface StrikeDecision {
 
 /** The search's resolution: 5 mm along the aim, 1 cm of step, 2 % of the choke. */
 const DISTANCE_TOLERANCE = 0.005
+/** The walk back from the far end to the first distance the body reaches (`farthestReached`), metres. */
+const SCAN_STEP = 0.08
 const STEP_TOLERANCE = 0.01
 const CHOKE_TOLERANCE = 0.02
 /** Halvings of the hips' step tried when the whole step brings the body too near the surface (to an eighth of it). */
@@ -66,14 +68,31 @@ const leastPassing = (from: number, to: number, tolerance: number, passes: (valu
   return high
 }
 
-/** The farthest distance in `[near, far]` the body reaches with that step. */
+/**
+ * The farthest distance in `[near, far]` the body lands the blow at with that step, `far` being past it: walked back from `far` to the first one that fits, then halved; none
+ * fitting, the farthest the body reaches at all. The holds of a tool end nearer too (an arm folded as far as it goes), so halving the whole range could take a distance inside the
+ * fold for one past the arm and end at the bracket's near end, on the eye (a baton flipped at an aim high or low landed 4 to 9 cm from it); and past the last hold with the edge
+ * leading there are ones the arm reaches only with the edge turned away (a hatchet in two hands 10 cm on), which are not a blow.
+ */
 const farthestReached = (query: StrikeQuery, near: number, far: number, commitStep: number): number => {
-  let low = near
-  let high = far
+  let low = far
+  let reached = Number.NaN
+  while (low > near) {
+    low = Math.max(near, low - SCAN_STEP)
+    const fit = tryAt(query, low, 0, commitStep)
+    if (fit === 'fits') return halved(query, low, Math.min(far, low + SCAN_STEP), commitStep, 'fits')
+    if (fit === 'too-near' && Number.isNaN(reached)) reached = low
+  }
+  return Number.isNaN(reached) ? near : halved(query, reached, Math.min(far, reached + SCAN_STEP), commitStep, 'reached')
+}
+
+/** The farthest of `[low, high]` that still fits (or `reached`: is not past the body), knowing `low` does and `high` does not. */
+const halved = (query: StrikeQuery, low: number, high: number, commitStep: number, until: 'fits' | 'reached'): number => {
   while (high - low > DISTANCE_TOLERANCE) {
     const middle = (low + high) / 2
-    if (tryAt(query, middle, 0, commitStep) === 'too-far') high = middle
-    else low = middle
+    const fit = tryAt(query, middle, 0, commitStep)
+    if (until === 'fits' ? fit === 'fits' : fit !== 'too-far') low = middle
+    else high = middle
   }
   return low
 }

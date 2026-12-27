@@ -112,7 +112,7 @@ export type {
   SegmentStatus,
 } from './types'
 export * from './pose-clips'
-export { ARM_POSE_SIZE, ARM_RESIDUAL_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, armBlend, armForward, armStep, armTrack, turnBetween } from './arm/arm-chain'
+export { ARM_POSE_SIZE, ARM_RESIDUAL_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, ARM_THREAD_CELL, armBlend, armCrossAt, armEasiest, armForward, armLay, armPinAt, armPinMarch, armPushAt, armReachOf, armStep, armSwivelBetween, armThread, armTrack, turnBetween } from './arm/arm-chain'
 export type { ArmChainSpec, ArmSwingLimits } from './arm/arm-chain'
 export { ARM_JOINT_LIMITS, ARM_REACH } from './arm/arm-ranges'
 export { STRIKE_JOINT_RATE, strikeArmSpecOf } from './arm/strike-arm-spec'
