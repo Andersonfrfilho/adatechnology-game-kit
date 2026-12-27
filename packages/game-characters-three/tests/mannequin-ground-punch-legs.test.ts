@@ -25,7 +25,7 @@ type Look = 'head' | 'trunk' | 'legs'
 /** The region each punch lands on, by distance, look and punch: the ones of before the legs were kept out, or, of average_f, the ones marked on the screen that the place beside her gets to (before, the fist took the one next to the mark or one farther from the aim). The file runs whole: a punch leaves the body lying a little moved for the next. */
 const REGIONS = {
   'average_f first': 'head head chest chest thighR thighR head head chest chest thighR thighR head head chest chest pelvis pelvis head head chest chest pelvis pelvis chest chest chest chest pelvis pelvis chest chest chest chest pelvis pelvis',
-  'average_f third': 'head head chest chest pelvis pelvis head head chest chest pelvis pelvis head head chest chest thighR thighR head head chest chest pelvis pelvis chest chest chest chest pelvis pelvis chest chest chest chest pelvis pelvis',
+  'average_f third': 'head head chest chest pelvis pelvis head head chest chest pelvis pelvis head head chest chest pelvis pelvis head head chest chest pelvis pelvis chest chest chest chest pelvis pelvis chest chest chest chest pelvis pelvis',
   'elder_m first': 'head head chest chest shinL shinL head head chest chest shinL shinL head head chest chest stomach shinL head head chest chest pelvis pelvis head head chest chest pelvis pelvis pelvis chest chest chest pelvis pelvis',
   'elder_m third': 'head head chest chest shinL shinL head head chest chest shinL shinL head head chest chest stomach shinL head head chest chest pelvis pelvis head head chest chest pelvis pelvis pelvis chest chest chest pelvis pelvis',
 } as const
