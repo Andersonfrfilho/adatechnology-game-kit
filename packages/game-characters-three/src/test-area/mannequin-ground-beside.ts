@@ -49,12 +49,14 @@ export type GroundBesideThrow = {
   readonly middle: Spot
   readonly apart: number
   readonly free: (spot: Spot) => boolean
+  /** Whether the region is in the view from an eye there (world), the body down for the punch; left out, it is wherever the body is. */
+  readonly sees?: ((eye: readonly [number, number, number]) => boolean) | undefined
   /** Whether the fist gets to the region, bare, from there. */
   readonly reaches: (spot: Spot) => boolean
 }
 
-/** `clear`: the legs are out of the body there; else it is the place they are least in it. */
-export type GroundBeside = { readonly spot: Spot; readonly clear: boolean }
+/** `clear`: the legs are out of the body there; else it is the place they are least in it. `seen`: the region is in the view from there (leaning over it the player would strike under its own view). */
+export type GroundBeside = { readonly spot: Spot; readonly clear: boolean; readonly seen: boolean }
 
 /** What is planned of a punch at a height: the reach being tried, the poses found at it, and whether it is done (with none: the fist gets to nothing so low). */
 type Down = { reach: number; readonly poses: [Float64Array, Float64Array][]; done: boolean }
@@ -69,6 +71,15 @@ export type GroundBesideAim = {
 
 export const createGroundBeside = (skeleton: pure.Skeleton): GroundBesideAim => {
   const legs = pure.createLegsClear(skeleton)
+  const posed = pure.createPosedSkeleton(skeleton)
+  const eye = skeleton.index.get('eyeL')! * 3
+  /** The eye of the body in `pose`, standing at `frame` (world). */
+  const eyeAt = (pose: Float64Array, { x, y, z, yaw }: pure.KickerFrame): readonly [number, number, number] => {
+    pure.poseSkeleton(skeleton, pose, posed, true)
+    const c = Math.cos(yaw), s = Math.sin(yaw)
+    const ex = posed.position[eye]!, ez = posed.position[eye + 2]!
+    return [x + ex * c + ez * s, y + posed.position[eye + 1]!, z - ex * s + ez * c]
+  }
   const plans = new WeakMap<Float64Array, Map<number, Down>>()
   const planOf = (contactPose: Float64Array, level: number): Down => {
     const levels = plans.get(contactPose) ?? new Map<number, Down>()
@@ -99,7 +110,7 @@ export const createGroundBeside = (skeleton: pure.Skeleton): GroundBesideAim => 
     return false
   }
   function* search(thrown: GroundBesideThrow): Generator<undefined, GroundBeside | null> {
-    const { from, at, yaw, faced, floor, max, lying, contactPose, middle, apart, free, reaches } = thrown
+    const { from, at, yaw, faced, floor, max, lying, contactPose, middle, apart, free, sees, reaches } = thrown
     const level = Math.round((at[1]! - floor) / HEIGHT_STEP)
     const down = planOf(thrown.contactPose, level)
     while (!down.done) {
@@ -107,7 +118,7 @@ export const createGroundBeside = (skeleton: pure.Skeleton): GroundBesideAim => 
       yield
     }
     const straight = Math.atan2(at[0]! - from[0], at[2]! - from[1])
-    const spots: { readonly spot: Spot; readonly cost: number; readonly inside: number }[] = []
+    const spots: { readonly spot: Spot; readonly pose: Float64Array; readonly frame: pure.KickerFrame; readonly cost: number; readonly inside: number }[] = []
     for (const [k, sides] of down.poses.entries()) {
       const reach = down.reach - NEARER[k]!
       const frames = sides.map((): { spot: Spot; frame: pure.KickerFrame }[] => [])
@@ -128,18 +139,18 @@ export const createGroundBeside = (skeleton: pure.Skeleton): GroundBesideAim => 
         const framesOf = places.map(({ frame }) => frame)
         const low = legs.depths(sides[side]!, true, lying, framesOf, LEG_ROOM)
         const high = legs.depths(contactPose, true, lying, framesOf, LEG_ROOM)
-        places.forEach(({ spot }, i) => {
+        places.forEach(({ spot, frame }, i) => {
           const inside = Math.max(low[i]!, high[i]!)
-          spots.push({ spot, inside, cost: LEG_COST * inside + Math.hypot(spot[0] - from[0], spot[1] - from[1]) })
+          spots.push({ spot, pose: sides[side]!, frame, inside, cost: LEG_COST * inside + Math.hypot(spot[0] - from[0], spot[1] - from[1]) })
         })
         yield
       }
     }
     spots.sort((a, b) => a.cost - b.cost)
     let looked = 0
-    for (const { spot, inside } of spots) {
+    for (const { spot, pose, frame, inside } of spots) {
       if (!free(spot)) continue
-      if (reaches(spot)) return { spot, clear: inside <= STILL_CLEAR }
+      if (reaches(spot)) return { spot, clear: inside <= STILL_CLEAR, seen: sees?.(eyeAt(pose, frame)) ?? true }
       if (++looked >= LOOKED) return null
       yield
     }

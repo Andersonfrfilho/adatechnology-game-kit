@@ -41,6 +41,10 @@ const OFF_NEAR = 0.15
 const STEP_SPARE = 0.015
 /** The skin of a part of a body lying down is looked for from this far outside it (metres), in at most this many steps. */
 const FROM_AFAR = 0.5
+/** Of a body getting up it is looked for from this near: its other limbs cross the way to that part, and the kick went after a hand that was gone by the contact (28 cm short). CHOSEN. */
+const FROM_NEAR = 0.1
+/** Past the place of that part by this much (metres) the way there went by the body. */
+const PASSED_BY = 0.15
 const TRACE_TURNS = 40
 /** The skin of a shin that gives is followed this far over the foot that hit it (metres), looked for in at most this many steps. */
 const CAME_MOST = 0.15
@@ -61,7 +65,7 @@ export type KickThrow<B extends Standing> = {
   /** The kick this one was turned from (a second press): it goes on to the same region, once that one had found its own. */
   readonly from: KickLock<B> | null
   /** A kick at a body on the floor: the part it goes for, and a point inside it with the way it is come at from (world, unit), read every frame; the foot lands on the skin met on that way. */
-  readonly lying?: { readonly region: pure.AimRegion; read(point: Float64Array, from: Float64Array): void }
+  readonly lying?: { readonly region: pure.AimRegion; /** It is getting up. */ readonly rising: boolean; read(point: Float64Array, from: Float64Array): void }
   /** The joints of the body as its reaction to the kick will have them drawn this frame (`dt` s from the last), into the posed skeleton given; false when nothing says so and they go on as they went. */
   readonly answering?: (dt: number, into: pure.PosedSkeleton) => boolean
 }
@@ -192,10 +196,18 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         if (lying) {
           skin.read(seen)
           lying.read(met.point, met.normal)
-          for (let c = 0; c < 3; c++) met.point[c] = met.point[c]! + met.normal[c]! * FROM_AFAR
+          const from = lying.rising ? FROM_NEAR : FROM_AFAR
+          for (let c = 0; c < 3; c++) met.point[c] = met.point[c]! + met.normal[c]! * from
+          let left = from + PASSED_BY
           for (let turn = 0; turn < TRACE_TURNS; turn++) {
             const d = skin.distance(met.point[0]!, met.point[1]!, met.point[2]!)
             if (d < 1e-3) break
+            // the region of a body getting up is not there yet, and nothing else of it is on the way: the place it will have
+            if (d > left) {
+              lying.read(met.point, met.normal)
+              break
+            }
+            left -= d
             for (let c = 0; c < 3; c++) met.point[c] = met.point[c]! - met.normal[c]! * d
           }
         }
@@ -431,9 +443,9 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           skin.read(landing ? seen : soon)
           if (settled && landing) {
             readPoint(region, lands)
-            // a body that steps away is not run after
+            // a body that steps away is not run after (one getting up goes nowhere)
             const away = Math.hypot(point[0]!, point[2]!) - Math.hypot(plannedAt[0]!, plannedAt[2]!) - FOLLOWED
-            if (away > 0) {
+            if (away > 0 && !lying) {
               const flat = Math.hypot(point[0]!, point[2]!)
               point[0] = point[0]! * (1 - away / flat)
               point[2] = point[2]! * (1 - away / flat)

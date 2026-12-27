@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { fallReadinessOf, fallRequestFor } from './mannequin-fall-rise'
 import type { DownState, sampleDownOf } from './mannequin-fall-rise'
-import { groundKickTopsOf } from './mannequin-ground-kick'
+import { groundKickTopsOf, layGroundKicked } from './mannequin-ground-kick'
 import type { GroundKicked, LyingBody } from './mannequin-ground-kick'
 import { kickStepSecondsOf } from '../avatar/mannequin-stride'
 
@@ -87,7 +87,7 @@ export const createRisenAt = (sampleDown: ReturnType<typeof sampleDownOf>) => {
       // over it, the pelvis where it lay, as it is drawn
       const p = skeleton.index.get('pelvis')! * 3
       const x = posed.position[p]!, z = posed.position[p + 2]!
-      pure.layGroundKickReaction(skeleton, pose, kicked.region, kicked.side, pure.groundKickReactionWeightOf(kicked.t + (kicked.held ? 0 : seconds * (kicked.pace ?? 1))), kicked.prone)
+      layGroundKicked(skeleton, pose, { ...kicked, t: kicked.t + (kicked.held ? 0 : seconds * (kicked.pace ?? 1)) })
       const { volume } = pure.ground.groundOf(skeleton)
       pure.poseSkeleton(skeleton, pose, posed, false)
       pure.ground.placeGroundFrame(volume, at.animation, at.t, posed)
