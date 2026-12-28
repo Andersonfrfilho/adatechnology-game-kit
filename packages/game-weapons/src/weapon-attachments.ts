@@ -1,5 +1,5 @@
 import type { AttachmentDef, AttachmentId, FittedAttachment, MountKind, StockState, WeaponSnapshot } from './attachment-types'
-import { isSwitched, resolveLoadout } from './attachment-effects'
+import { isToggled, resolveLoadout } from './attachment-effects'
 import type { Loadout } from './attachment-effects'
 import { canFit, canInstallWith } from './attachments'
 import type { CanFit } from './attachments'
@@ -251,7 +251,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
     const index = this.fitted.findIndex((part) => part.id === id)
     const def = this.catalogue.get(id)
     const part = this.fitted[index]
-    if (!part || !def || !isSwitched(def)) return null
+    if (!part || !def || !isToggled(def)) return null
     const on = part.on !== true
     this.fitted[index] = { ...part, on }
     this.emit({ type: 'toggle', id, on, at: this.clock })

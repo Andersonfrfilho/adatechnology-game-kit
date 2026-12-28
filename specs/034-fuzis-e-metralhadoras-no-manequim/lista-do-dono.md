@@ -16,7 +16,12 @@ Marcar [x] só com medida **e** print olhado (nas ações), ou com teste que per
 - Dono, 2026-12-28, ao ver os prints: "boa, tem dedos atravessando a m4; perto de onde sai o cartucho vazio tem uma tampa que fica abrindo; tem como colocar bem mais acessórios; não vi ele puxando o ferrolho ao terminar de carregar".
   - [x] Tampa da janela de ejeção como peça que se move: fechada em repouso, abre sozinha quando o ferrolho anda (tiro ou alavanca) e fica aberta até alguém fechar.
   - [x] Terminar a recarga da arma vazia puxando a alavanca em T e soltando (era: palma no retém; agora é o fato `closes: 'handle'` do contrato). As duas formas são reais; o dono quer ver a puxada.
-  - [ ] Mais acessórios reais da M4: levantar com fonte (ex.: punho com bipé da foto, punho angulado, mira de reserva, ampliador atrás do ponto vermelho, coronhas, lança-granadas M320, escopeta M26, baioneta).
+  - [ ] Mais acessórios reais da M4 (17 levantados com fonte em `acessorios-m4a1.json`):
+    - [x] Lote 1: punho vertical com pernas de bipé (tecla `;` abre e fecha; só apoia com elas abertas), punho angulado, mira 1x/4x, laser militar.
+    - [ ] A alavanca da mira troca entre 1x e 4x (hoje mira no menor aumento).
+    - [ ] Lote 2, com regra nova: lança-granadas M320, escopeta M26, baionetas M9 e M7.
+    - [ ] Lote 3: ampliador atrás da mira 1x, mira traseira que levanta, alça de transporte, visão noturna atrás da mira, coronhas, carregador de 60.
+    - [ ] A mão de apoio pega no punho angulado e no punho com pernas (conferir com print).
 - [ ] `launcher-shot-wall` (sala): 4 tiros de calibre 12 no mesmo ponto abrem a parede e a granada passa. Vem do cone do chumbo com fonte (3° para 0,8°) da branch da calibre 12, não da M4A1. Decidir: o rombo é real e o teste muda, ou a parede aguenta mais.
 - [ ] Ferrolho preso atrás assim que a munição acaba (hoje só aparece durante a troca). - [ ] Mira traseira levanta sem o ACOG. - [ ] Indicador do canhoto no retém.
 - [ ] Prints na sala (o de agora usou a cena dos testes, com o mesmo manequim).

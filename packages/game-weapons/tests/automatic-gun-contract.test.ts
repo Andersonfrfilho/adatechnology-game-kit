@@ -94,7 +94,7 @@ describe('what goes on each of them', () => {
   const S = 'suppressor', D = 'muzzle device', O = 'optic', R = 'rail (light, laser)', G = 'grip', B = 'bipod', M = 'longer magazine', T = 'drum', C = 'coupler', L = 'sling', P = 'ammunition backpack', N = 'tripod'
   const KIND: Readonly<Record<string, string>> = {
     suppressor: S, oil_filter_suppressor: S, muzzle_brake: D, muzzle_brake_heavy: D, compensator: D, red_dot: O, holographic_sight: O, acog_4x: O, scope_3_9x: O, scope_6_24x: O, night_vision_scope: O, thermal_scope: O,
-    vertical_grip: G, bipod: B, weapon_light: R, laser_sight: R, extended_magazine: M, drum_magazine: T, dual_coupler: C, sling: L, ammo_backpack: P, tripod: N,
+    switchable_scope_1_4x: O, aiming_laser: R, angled_grip: G, grip_bipod: G, vertical_grip: G, bipod: B, weapon_light: R, laser_sight: R, extended_magazine: M, drum_magazine: T, dual_coupler: C, sling: L, ammo_backpack: P, tripod: N,
   }
   const RAILED = [S, D, O, G, B, R, M, T, C, L]
   const BELT = [B, L, P]

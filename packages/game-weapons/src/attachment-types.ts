@@ -101,6 +101,8 @@ export interface AttachmentDef {
   readonly optic?: { readonly zoom: readonly [number, number]; readonly reticle: 'dot' | 'holo' | 'chevron' | 'duplex' | 'mildot'; readonly vision?: 'day' | 'night' | 'thermal'; readonly batteryHours?: number; /** Its dot is turned on and off (`toggle`), on as it is fitted; it helps the aim only while on. */ readonly switched?: boolean }
   readonly light?: { readonly coneDeg: number; readonly range: number; readonly visibleFrom: number; readonly batteryHours?: number }
   readonly laser?: { readonly color: number; readonly range: number; readonly visibleFrom: number }
+  /** Legs folded inside it: turned on (`toggle`) they are out, this high and this wide, metres, and only then does it support the gun. */
+  readonly legs?: { readonly height: number; readonly width: number }
   /** The barrel a swap (kind `barrel`) puts on: its length, metres. The renderer draws it, cuts a tube under it that would stick out past it and moves the muzzle. */
   readonly barrel?: { readonly length: number }
   /** The stock a swap (kind `stock`) puts on: a pistol grip or one piece with its semi pistol grip (`sporter`), and the finish of stock and forend together. */

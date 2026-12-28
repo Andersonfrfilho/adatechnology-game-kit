@@ -7,9 +7,12 @@ const EXTENSION_FRACTION = 0.5
 const MAGAZINE_LEAN = 0.08
 
 /** The drum: the gallery's drum magazine in place of the magazine, in the frame of the magazine pivot so that it moves with the reload. */
+/** The neck of a drum that goes into the well of a rifle: inside its walls, metres. */
+const DRUM_NECK = 0.024
+
 export const buildDrumMagazine: AttachmentModelBuilder = ({ kit, factoryMagazine }) => {
   const group = kit.group()
-  buildDrum(kit, group)
+  buildDrum(kit, group, DRUM_NECK)
   return { object: group, hangsFrom: 'magazine', hides: factoryMagazine }
 }
 

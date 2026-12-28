@@ -269,6 +269,22 @@ describe('what the accessories do', () => {
     expect(lying.trigger(ORIGIN, AIM, 0, false).recoil[0]).toBeCloseTo(base.action.recoil[0] * 0.4, 10)
   })
 
+  it('rests on the legs of a grip only with them out, and holds as a grip either way', () => {
+    const base = arsenal.weapons.get('colt_m4a1')
+    if (base?.action.kind !== 'firearm') throw new Error('no m4')
+    const up = base.action.recoil[0]
+    const kick = (legs: boolean, supported: boolean): number => {
+      const state = fitted(arsenal.create('colt_m4a1'), 'grip_bipod', 'field')
+      if (legs) expect(state.toggle('grip_bipod')).toBe(true)
+      state.setStance({ supported })
+      return state.trigger(ORIGIN, AIM, 0, false).recoil[0] / up
+    }
+    expect(kick(false, false)).toBeCloseTo(0.85, 10)
+    expect(kick(false, true)).toBeCloseTo(0.85, 10)
+    expect(kick(true, false)).toBeCloseTo(0.85, 10)
+    expect(kick(true, true)).toBeCloseTo(0.85 * 0.55, 10)
+  })
+
   it('makes the hip as wide as the rules say and a laser takes half of the excess; aiming takes it all', () => {
     const wide = createArsenal({ rules: { ...NO_FAULTS, aim: { hipSpread: 6 } } })
     const base = wide.weapons.get('colt_m4a1')
