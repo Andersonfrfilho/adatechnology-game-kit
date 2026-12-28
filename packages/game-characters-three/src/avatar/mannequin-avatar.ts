@@ -723,6 +723,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const lookWay = new options.THREE.Vector3()
   const up = new options.THREE.Vector3(0, 1, 0)
   let hold: (typeof VIEW_HOLD)[keyof typeof VIEW_HOLD] | null = null
+  /** A view held is left behind the head (`notBehind`): in a front kick, whose head goes ahead and straight back, a view taken ahead with it came back with it, a swing. */
+  let trails = false
   let holdShare = 0
   let drawMost = 0
   /** How fast the head drew it in the last frame, metres a second. */
@@ -741,7 +743,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const looksDownNow = (): number => smoothstep(Math.min(1, Math.max(0, (-lookWay.y - VIEW_CHEST.from) / (VIEW_CHEST.to - VIEW_CHEST.from))))
   /** Looking down, a view left behind the head (`fromHead`, the body's frame) has the own chest under it, across the screen: it goes on with the head, and held it stays there as the head comes back. */
   const notBehind = (fromHead: THREE_NS.Vector3): THREE_NS.Vector3 => {
-    if (fromHead.z < 0) fromHead.z *= 1 - looksDownNow()
+    if (!trails && fromHead.z < 0) fromHead.z *= 1 - looksDownNow()
     return fromHead
   }
   /**
@@ -2065,6 +2067,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const swings = VIEW_EYE_SWUNG.includes(kick)
       const isLeaning = held?.steadyView === true
       const holds = strikes || stoop?.active === true || isLeaning || stumbleSource?.steadyView === true
+      trails = kick === 'front'
       holdViewEye(dt, cut || !holds ? null : swings || isLeaning || (strikes && state.crouch) || move ? VIEW_HOLD.after : kick ? VIEW_HOLD.kick : stoop?.active && isOverFloor ? VIEW_HOLD.low : VIEW_HOLD.still, cut)
       if (held && !isLying && !downSource) held.apply(pose, posed, null, 0)
       const gait = softTissueGait(playing.id)
