@@ -2,14 +2,15 @@ import type * as THREE_NS from 'three'
 
 import { captured, recordFitting } from './capture'
 import { peep } from './details'
+import { drawnSolidsOf, movedSolids } from './drawn-solids'
 import { extrudedProfile } from './extruded-profile'
 import { sharedGeometry } from './geometry-cache'
 import { heatify } from './kit'
-import type { ModelKit } from './kit'
-import { solid } from './loft'
+import type { ModelKit, Parent } from './kit'
+import { solid, type Section } from './loft'
 import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import { buildCurvedTrigger } from './pistol-guard'
-import { control } from './shotgun-parts'
+import { control, sharp } from './shotgun-parts'
 import { sidePlate, type Outline } from './side-plate'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
@@ -43,7 +44,7 @@ const STROKE = 0.045
 const HANDLE = { travel: 0.09, kTravel: 0.06, turn: 0.55, lean: PI / 4 } as const
 /** The selector's swing from semi: up to safe, down to automatic. */
 const SELECTOR_STEP = 0.65
-const SUPPRESSOR = { radius: 0.0205, guard: 0.026, guardY: 0.006, guardEnd: 0.66 } as const
+const SUPPRESSOR = { radius: 0.0205, guard: 0.03, guardY: 0.006, guardEnd: 0.66 } as const
 
 interface Build {
   readonly kit: ModelKit
@@ -58,6 +59,39 @@ interface Build {
 }
 
 const moved = ({ at }: Build, points: Outline): Outline => points.map(([x, y]) => [at(x), y] as const)
+
+type Point = readonly [number, number]
+
+/** `count` points of the quadratic curve from `a` to `b` that leans to `c`. */
+const curve = (a: Point, c: Point, b: Point, count: number): Point[] =>
+  Array.from({ length: count }, (_, i): Point => {
+    const t = i / (count - 1), u = 1 - t
+    return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]
+  })
+
+/** x of the polyline (ascending y) at `y`. */
+const across = (line: readonly Point[], y: number): number => {
+  const found = line.findIndex(([, at]) => at >= y)
+  const next = found < 0 ? line.length - 1 : Math.max(1, found)
+  const [a, b] = [line[next - 1]!, line[next]!]
+  return a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1] || 1)
+}
+
+/**
+ * A rounded solid cut in slices up `parent`'s y, each from the rear line to the front line (both as [x, y], y ascending) and `width` across: a grip, a butt plate.
+ */
+function standing(kit: ModelKit, parent: Parent, rear: readonly Point[], front: readonly Point[], widths: readonly Point[], material: THREE_NS.Material, owner: string): void {
+  // a slice's `low` is its front and `high` its rear: the loft's y turned a quarter is -x
+  const sections = widths.map(([y, width]): Section => [y, -across(front, y), -across(rear, y), width])
+  const mesh = solid(kit, parent, sections, material, 0.65, owner)
+  // the turns of the loft (up) and of the parent's rake are baked into the vertices, so the mesh stands square to the gun: its box is then only as long as it is
+  const { THREE } = kit
+  const turn = new THREE.Matrix4().makeRotationZ(parent.rotation.z + PI / 2)
+  mesh.userData.solids = movedSolids(THREE, drawnSolidsOf(THREE, mesh), turn)
+  const slices = mesh.geometry
+  mesh.geometry = sharedGeometry(kit, `standing:${owner}:${parent.rotation.z}:${sections.join(';')}`, () => slices.clone().applyMatrix4(turn))
+  mesh.rotation.z = -parent.rotation.z
+}
 
 /** The stamped receiver, hollow behind the port: walls, roof and floor, the bolt seen through the port and the chamber ahead of it. */
 function buildReceiver(build: Build, front: number): void {
@@ -78,6 +112,12 @@ function buildReceiver(build: Build, front: number): void {
   // the trunnion that closes the front of the receiver round the barrel
   extrudedProfile(kit, group, moved(build, [[front - 0.02, -0.0078], [front - 0.002, -0.0078], [front - 0.002, 0.0285], [front - 0.02, 0.0285]]), HALF * 2 - 0.006, M.metal)
 
+  // the beads pressed into the stamping: along the top of the walls, and the two round the well
+  for (const side of [-1, 1]) {
+    box(group, span - 0.03, 0.0024, 0.0016, M.metal, at(REAR + span / 2), 0.025, side * (HALF + 0.0004))
+    box(group, 0.05, 0.0018, 0.0016, M.metal, at(0.45), 0.0075, side * (HALF + 0.0004))
+  }
+
   const bolt = kit.pivot(group)
   bolt.name = 'bolt'
   parts.bolt = bolt
@@ -88,8 +128,17 @@ function buildReceiver(build: Build, front: number): void {
   boredX(kit, group, { radius: 0.0095, bore: boreIn(caliber, BARREL_RADIUS), length: 0.022, material: M.steel, x: at(0.428), y: BORE_Y })
   parts.chamber = kit.mark(group, at(0.416), BORE_Y, 0)
 
-  // the cocking tube over the barrel, from the cap to the front sight
-  cylinderX(group, TUBE_RADIUS, 0.004, M.dark, at(REAR + 0.002), TUBE_Y, 0, 14)
+}
+
+/** The arched top of the receiver, from the cap to `to`: the cocking tube comes out of it. */
+function buildRoof({ kit, group, at }: Build, to: number): void {
+  const { THREE, M } = kit
+  const half: readonly Point[] = [[0.0147, 0.0295], [0.0147, 0.0335], [0.013, 0.0389], [0.0083, 0.0423], [0, 0.0437]]
+  const outline = [...half, ...[...half].reverse().slice(1).map(([z, y]): Point => [-z, y])]
+  const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([z, y]) => new THREE.Vector2(z, y))), { depth: to - at(REAR), bevelEnabled: false })
+  geometry.rotateY(PI / 2)
+  geometry.translate(at(REAR), 0, 0)
+  kit.torus(group, geometry as unknown as THREE_NS.TorusGeometry, M.metal, 0, 0, 0)
 }
 
 /** The rear end: the cap with the lug of the rear sling eye under it. */
@@ -97,8 +146,12 @@ function buildCap(build: Build): void {
   const { kit, group, variant, at } = build
   const { M, cylinderZ, torus, THREE } = kit
   const rear = variant === 'k' ? K_SHIFT : CAP
-  sidePlate(kit, group, moved(build, [[rear, -0.027], [REAR + 0.003, -0.027], [REAR + 0.003, 0.036], [rear + 0.026, 0.036], [rear, 0.021]]), -0.0185, 0.0185, M.dark)
-  cylinderZ(group, 0.0055, 0.0394, M.metal, at(REAR - 0.012), -0.019, 0, 10)
+  const top: Outline = variant === 'k'
+    ? [[rear, -0.008], [REAR + 0.003, -0.008], [REAR + 0.003, 0.0445], [rear + 0.012, 0.0445], [rear + 0.004, 0.039], [rear, 0.027]]
+    : [[rear, -0.008], [REAR + 0.003, -0.008], [REAR + 0.003, 0.0455], [0.224, 0.0455], [0.2185, 0.041], [rear, 0.015]]
+  sidePlate(kit, group, moved(build, top), -0.0185, 0.0185, M.dark)
+  sidePlate(kit, group, moved(build, [[rear + 0.004, -0.02], [rear + 0.012, -0.028], [REAR - 0.006, -0.028], [REAR + 0.002, -0.009], [rear + 0.004, -0.009]]), -0.0145, 0.0145, M.dark)
+  cylinderZ(group, 0.0055, 0.0314, M.metal, at(REAR - 0.012), -0.019, 0, 10)
   const eye = torus(group, new THREE.TorusGeometry(0.0062, 0.0017, 6, 12), M.metal, at(REAR - 0.012), -0.032, -0.012)
   eye.name = 'sling-eye-rear'
 }
@@ -110,22 +163,29 @@ function buildLower(build: Build): void {
   sidePlate(kit, group, moved(build, [[0.251, -0.011], [0.4, -0.011], [0.4, -0.052], [0.388, -0.06], [0.3, -0.06], [0.284, -0.066], [0.263, -0.054], [0.251, -0.038]]), -0.0172, 0.0172, M.rubber)
   for (const [x, y] of [[0.266, -0.022], [0.386, -0.022], [0.388, -0.045]] as const) cylinderZ(group, 0.0032, 0.036, M.metal, at(x), y, 0, 10)
 
-  // the grip on its own tilted pivot, its top leaning ahead
+  // the grip on its own tilted pivot, its top leaning ahead: slices across its own axis, round as a real grip is
   const centre = [at(0.278), -0.098] as const
-  const tilt = -0.38
+  const tilt = -0.45
   const grip = kit.pivot(group, centre[0], centre[1], 0)
   grip.name = 'grip'
   grip.rotation.z = tilt
   parts.grip = grip
-  const local = ([x, y]: readonly [number, number]): readonly [number, number] => {
+  const local = ([x, y]: Point): Point => {
     const dx = at(x) - centre[0], dy = y - centre[1]
     return [dx * Math.cos(tilt) + dy * Math.sin(tilt), -dx * Math.sin(tilt) + dy * Math.cos(tilt)]
   }
-  const outline: Outline = [[0.264, -0.056], [0.317, -0.057], [0.315, -0.064], [0.309, -0.074], [0.303, -0.083], [0.301, -0.09], [0.3, -0.096], [0.296, -0.103], [0.293, -0.111], [0.29, -0.123], [0.286, -0.137], [0.283, -0.146], [0.276, -0.147], [0.242, -0.131], [0.237, -0.125], [0.243, -0.116], [0.251, -0.102], [0.257, -0.089], [0.26, -0.077], [0.26, -0.068], [0.258, -0.061]]
-  extrudedProfile(kit, grip, outline.map(local), 0.027, M.rubber)
+  const rear = ([[0.214, -0.152], [0.237, -0.125], [0.253, -0.103], [0.261, -0.082], [0.26, -0.068], [0.255, -0.05], [0.25, -0.03]] as const).map(local)
+  const front = ([[0.287, -0.172], [0.292, -0.135], [0.298, -0.11], [0.303, -0.09], [0.312, -0.072], [0.32, -0.056], [0.325, -0.04]] as const).map(local)
+  const heights = [-0.043, -0.037, -0.028, -0.014, 0, 0.014, 0.027, 0.038, 0.048]
+  const widths = [0.03, 0.031, 0.029, 0.0285, 0.0295, 0.0305, 0.0285, 0.027, 0.027]
+  standing(kit, grip, rear, front, heights.map((y, i): Point => [y, widths[i]!]), M.rubber, 'mp5-grip')
 
-  const hole = new kit.THREE.Path([[0.31, -0.064], [0.311, -0.089], [0.316, -0.093], [0.369, -0.093], [0.384, -0.078], [0.384, -0.064]].map(([x, y]) => new kit.THREE.Vector2(at(x!), y)))
-  extrudedProfile(kit, group, moved(build, [[0.302, -0.057], [0.391, -0.057], [0.391, -0.081], [0.373, -0.099], [0.31, -0.099], [0.303, -0.092]]), 0.007, M.rubber, [hole])
+  // the guard: one thin curved band, open into the group over it
+  const bend: Outline = [
+    [0.306, -0.057], [0.307, -0.084], [0.311, -0.092], [0.32, -0.096], [0.358, -0.096], [0.372, -0.093], [0.383, -0.083], [0.388, -0.072], [0.39, -0.057],
+    [0.386, -0.057], [0.3842, -0.071], [0.3798, -0.0808], [0.3705, -0.0893], [0.3575, -0.0922], [0.3208, -0.0922], [0.3138, -0.0893], [0.3105, -0.0828], [0.3098, -0.057],
+  ]
+  sidePlate(kit, group, moved(build, bend), -0.004, 0.004, M.rubber)
   parts.trigger = buildCurvedTrigger(kit, group, M.dark, at(0.337), -0.0695)
 }
 
@@ -167,18 +227,24 @@ function buildMagazine(build: Build): void {
   parts.mag = magazine
   parts.magDrop = 0.17
   const local = (points: Outline): Outline => points.map(([px, py]) => [at(px) - x, py - y] as const)
-  sidePlate(kit, magazine, local([[0.404, -0.014], [0.437, -0.014], [0.4375, -0.07], [0.444, -0.11], [0.456, -0.145], [0.473, -0.177], [0.443, -0.194], [0.425, -0.162], [0.412, -0.12], [0.405, -0.072]]), -0.0112, 0.0112, M.dark)
-  sidePlate(kit, magazine, local([[0.4165, -0.066], [0.4245, -0.066], [0.431, -0.115], [0.444, -0.152], [0.457, -0.177], [0.451, -0.18], [0.436, -0.155], [0.423, -0.116]]), -0.0122, 0.0122, M.metal)
-  box(magazine, 0.039, 0.008, 0.026, M.metal, at(0.459) - x, -0.1873 - y, 0, 0.52)
-  cylinderZ(magazine, 0.0022, 0.0252, M.hole, at(0.4635) - x, -0.1845 - y, 0, 8)
+  // one curve from the well to the floor plate, and the two ribs pressed along each side
+  const rear = curve([0.404, -0.014], [0.404, -0.112], [0.448, -0.194], 16)
+  const front = curve([0.437, -0.014], [0.4365, -0.105], [0.478, -0.177], 16)
+  sidePlate(kit, magazine, local([...front, ...[...rear].reverse()]), -0.0112, 0.0112, M.dark)
+  const lane = (share: number): Point[] => rear.slice(4).map(([x, y], i): Point => [x + (front[i + 4]![0] - x) * share, y + (front[i + 4]![1] - y) * share])
+  for (const [from, to] of [[0.17, 0.33], [0.64, 0.8]] as const) sidePlate(kit, magazine, local([...lane(to), ...lane(from).reverse()]), -0.0124, 0.0124, M.metal)
+  box(magazine, 0.039, 0.008, 0.026, M.metal, at(0.464) - x, -0.1873 - y, 0, 0.52)
+  cylinderZ(magazine, 0.0022, 0.0252, M.hole, at(0.4685) - x, -0.1845 - y, 0, 8)
 }
 
 /** The cocking tube with its slot and notch on the upper left, and the handle that stays put when the gun fires. */
 function buildHandle(build: Build, tubeFront: number, x: number): void {
-  const { kit, group, parts, variant, at } = build
+  const { kit, group, parts, variant } = build
   const { M, box, cylinderX, cylinderY } = kit
-  cylinderX(group, TUBE_RADIUS, tubeFront - at(REAR + 0.003), M.metal, (tubeFront + at(REAR + 0.003)) / 2, TUBE_Y, 0, 16)
   const travel = variant === 'k' ? HANDLE.kTravel : HANDLE.travel
+  const roof = x - travel - 0.008
+  buildRoof(build, roof)
+  cylinderX(group, TUBE_RADIUS, tubeFront - roof + 0.002, M.metal, (tubeFront + roof - 0.002) / 2, TUBE_Y, 0, 16)
   const on = (radius: number, lean: number): readonly [number, number] => [TUBE_Y + Math.cos(lean) * radius, -Math.sin(lean) * radius]
   const [slotY, slotZ] = on(TUBE_RADIUS - 0.0001, HANDLE.lean)
   box(group, travel + 0.012, 0.0016, 0.0062, M.hole, x - travel / 2, slotY, slotZ, 0, 0, -HANDLE.lean)
@@ -199,29 +265,30 @@ function buildHandle(build: Build, tubeFront: number, x: number): void {
   cylinderY(handle, 0.0082, 0.012, M.dark, 0, knobY, knobZ, 12).rotation.x = lean
 }
 
-/** The rear drum (a hole through it, which the eye looks through) on its base, and the front sight in its ring on a tower at `front`. */
+/** The rear drum (a hole through it, which the eye looks through) with its openings on its base, and the front sight in its ring on a collar at `front`. */
 function buildSights(build: Build, front: number, towerFrom: number): void {
   const { kit, group, parts, at } = build
-  const { M, box, cylinderX, tubeX, torus, THREE } = kit
+  const { M, box, cylinderX, cylinderY, cylinderZ, tubeX, torus, THREE } = kit
   const x = at(0.278)
-  sidePlate(kit, group, moved(build, [[0.262, 0.036], [0.306, 0.036], [0.302, 0.0535], [0.266, 0.0535]]), -0.0095, 0.0095, M.dark)
-  for (const side of [-1, 1]) sidePlate(kit, group, moved(build, [[0.266, 0.05], [0.298, 0.05], [0.288, 0.0615], [0.274, 0.0615]]), side * 0.0092 - 0.0014, side * 0.0092 + 0.0014, M.metal)
-  const drum = boredX(kit, group, { radius: 0.0094, bore: 0.0042, length: 0.014, material: M.dark, x, y: SIGHT_Y, segments: 14 })
-  for (let i = 0; i < 4; i++) {
-    const angle = (i * PI) / 2 + PI / 4
-    box(group, 0.0145, 0.0022, 0.0026, M.metal, x, SIGHT_Y + Math.cos(angle) * 0.0092, Math.sin(angle) * 0.0092, 0, 0, angle)
-  }
-  parts.aperture = peep(kit, group, x - 0.0082, SIGHT_Y, 0, 0.0018)
+  sidePlate(kit, group, moved(build, [[0.259, 0.04], [0.309, 0.04], [0.305, 0.0515], [0.297, 0.0535], [0.266, 0.0535], [0.261, 0.05]]), -0.0105, 0.0105, M.dark)
+  for (const side of [-1, 1]) sidePlate(kit, group, moved(build, [[0.264, 0.05], [0.301, 0.05], [0.29, 0.0625], [0.276, 0.0625]]), side * 0.0114 - 0.0013, side * 0.0114 + 0.0013, M.metal)
+  const drum = boredX(kit, group, { radius: 0.0096, bore: 0.0042, length: 0.015, material: M.metal, x, y: SIGHT_Y, segments: 16 })
+  // the four openings round the drum
+  cylinderY(group, 0.0029, 0.0022, M.hole, x, SIGHT_Y + 0.0096, 0, 10)
+  for (const side of [-1, 1]) cylinderZ(group, 0.0029, 0.0022, M.hole, x, SIGHT_Y, side * 0.0096, 10)
+  cylinderY(group, 0.0029, 0.0022, M.hole, x, SIGHT_Y - 0.0096, 0, 10)
+  parts.aperture = peep(kit, group, x - 0.0087, SIGHT_Y, 0, 0.0018)
 
-  sidePlate(kit, group, [[towerFrom, -0.012], [front + 0.015, -0.012], [front + 0.015, 0.038], [front + 0.007, 0.049], [front - 0.007, 0.049], [towerFrom, 0.034]], -0.0078, 0.0078, M.metal)
+  // the tower, wider than the cocking tube so that it wraps it
+  sidePlate(kit, group, [[towerFrom, -0.012], [front + 0.015, -0.012], [front + 0.015, 0.034], [front + 0.009, 0.05], [front - 0.009, 0.05], [front - 0.013, 0.041], [towerFrom, 0.035]], -0.0128, 0.0128, M.metal)
   const post = box(group, 0.0026, 0.015, 0.0024, M.dark, front, SIGHT_Y - 0.0075, 0)
-  tubeX(group, 0.0115, 0.012, M.metal, front, SIGHT_Y, 0, 16)
+  tubeX(group, 0.0118, 0.013, M.metal, front, SIGHT_Y, 0, 20)
   // the plug of the cocking tube at the front
   cylinderX(group, 0.0075, 0.004, M.dark, front + 0.016, TUBE_Y, 0, 12)
   parts.sights = [drum, post]
-  const eye = torus(group, new THREE.TorusGeometry(0.0062, 0.0017, 6, 12), M.metal, front, 0.008, -0.0125)
+  const eye = torus(group, new THREE.TorusGeometry(0.0062, 0.0017, 6, 12), M.metal, front, 0.008, -0.0172)
   eye.name = 'sling-eye-front'
-  cylinderX(group, 0.0026, 0.009, M.metal, front, 0.008, -0.0082, 8)
+  cylinderX(group, 0.0026, 0.009, M.metal, front, 0.008, -0.0128, 8)
 }
 
 /** The barrel from the breech, `end` its front face, open at the mouth. */
@@ -275,12 +342,20 @@ function buildSuppressor(build: Build): void {
   boreBottom(kit, group, { muzzle: length, bore: bore + BORE_CLEARANCE, y: BORE_Y })
 }
 
-/** The wide handguard of the A3, its grooved panels on both sides. */
+/** The wide handguard of the A3: its belly under the barrel and the chequered panel on each side. */
 function buildHandguard(build: Build): void {
   const { kit, group, at } = build
   const { M, box } = kit
-  solid(kit, group, [[at(0.474), -0.019, 0.02, 0.036], [at(0.482), -0.023, 0.022, 0.044], [at(0.588), -0.02, 0.022, 0.042], [at(0.6), -0.015, 0.019, 0.032]], M.rubber)
-  for (const side of [-1, 1]) for (let i = 0; i < 4; i++) box(group, 0.094, 0.0032, 0.0026, M.dark, at(0.534), -0.0125 + i * 0.0078, side * 0.0213)
+  solid(kit, group, [[at(0.474), -0.019, 0.02, 0.036], [at(0.481), -0.0215, 0.022, 0.043], [at(0.51), -0.0238, 0.022, 0.0455], [at(0.55), -0.024, 0.022, 0.0455], [at(0.585), -0.021, 0.022, 0.043], [at(0.6), -0.015, 0.019, 0.032]], M.rubber)
+  sharp(kit, () => {
+    for (const side of [-1, 1]) {
+      box(group, 0.098, 0.023, 0.005, M.dark, at(0.536), -0.0035, side * 0.0206)
+      // diamonds in a staggered lattice, none touching the next
+      for (let row = 0; row < 3; row++) for (let i = 0; i < 17 - (row % 2); i++) {
+        box(group, 0.0036, 0.0036, 0.0012, M.rubber, at(0.4912 + i * 0.0056 + (row % 2) * 0.0028), -0.0097 + row * 0.0062, side * 0.0236, PI / 4)
+      }
+    }
+  })
 }
 
 /** The K's front: the short handguard, the vertical grip under it and the stop ahead of the hand. */
@@ -304,8 +379,12 @@ function buildKForend(build: Build): void {
 function buildStock(build: Build): void {
   const { kit, group } = build
   const { M, box } = kit
-  for (const side of [-1, 1]) box(group, 0.29, 0.0108, 0.0054, M.metal, 0.175, -0.0078, side * 0.0191)
-  sidePlate(kit, group, [[0.004, 0.013], [0.016, 0.022], [0.05, 0.019], [0.05, -0.013], [0.031, -0.021], [0.02, -0.042], [0.019, -0.068], [0.025, -0.091], [0.013, -0.098], [0.004, -0.078], [0, -0.048], [0.001, -0.012]], -0.0234, 0.0234, M.rubber)
+  for (const side of [-1, 1]) box(group, 0.29, 0.0128, 0.0054, M.metal, 0.175, -0.0052, side * 0.0191)
+  // the butt plate, curved as the shoulder is: hollow ahead of it below the rods
+  const rear: readonly Point[] = [[0.006, -0.098], [0.001, -0.08], [0, -0.055], [0.0015, -0.025], [0.004, 0], [0.01, 0.016], [0.018, 0.023]]
+  const front: readonly Point[] = [[0.02, -0.098], [0.022, -0.08], [0.019, -0.055], [0.024, -0.032], [0.043, -0.016], [0.05, 0.012], [0.046, 0.023]]
+  const slices: readonly Point[] = [[-0.098, 0.03], [-0.09, 0.04], [-0.07, 0.042], [-0.048, 0.043], [-0.03, 0.045], [-0.016, 0.0475], [0, 0.0485], [0.012, 0.0475], [0.019, 0.044], [0.023, 0.034]]
+  standing(kit, group, rear, front, slices, M.rubber, 'mp5-butt')
 }
 
 /** MP5A3, MP5SD3 and MP5K (`options.mp5`): one receiver, trigger group and magazine; the front and the rear are each one's own. */
@@ -328,13 +407,13 @@ export function buildMp5(kit: ModelKit, options: ModelOptions): BuiltModel {
     sight = at(0.613)
     buildHandguard(build)
     buildSights(build, sight, at(0.596))
-    buildHandle(build, sight + 0.015, at(0.545))
+    buildHandle(build, sight + 0.015, at(0.528))
     buildMuzzle(build)
   } else if (variant === 'sd') {
     sight = at(0.643)
     buildSuppressor(build)
     buildSights(build, sight, at(0.628))
-    buildHandle(build, sight + 0.015, at(0.525))
+    buildHandle(build, sight + 0.015, at(0.505))
   } else {
     sight = at(0.512)
     buildKForend(build)
@@ -348,7 +427,7 @@ export function buildMp5(kit: ModelKit, options: ModelOptions): BuiltModel {
   parts.eject = kit.mark(group, at((PORT[0] + PORT[1]) / 2), 0.011, HALF + 0.006)
   parts.loadPort = kit.mark(group, at(0.42), -0.07, 0)
   parts.topLoad = kit.mark(group, at(0.4), TUBE_Y + TUBE_RADIUS + 0.004, 0)
-  parts.places = { sling: { position: [sight, 0.008, -0.018], secondary: [at(REAR - 0.012), -0.038, -0.012] } }
+  parts.places = { sling: { position: [sight, 0.008, -0.022], secondary: [at(REAR - 0.012), -0.038, -0.012] } }
   parts.frames = {
     length,
     barrelY: BORE_Y,
