@@ -21,6 +21,12 @@ Marcar [x] só com medida **e** print olhado (nas ações), ou com teste que per
     - [ ] A alavanca da mira troca entre 1x e 4x (hoje mira no menor aumento).
     - [ ] Lote 2, com regra nova: lança-granadas M320, escopeta M26, baionetas M9 e M7.
     - [ ] Lote 3: ampliador atrás da mira 1x, mira traseira que levanta, alça de transporte, visão noturna atrás da mira, coronhas, carregador de 60.
+    - [x] Corpo com mais detalhe (`prints/m4a1-corpo-detalhado.png`): seletor com SAFE, SEMI e AUTO, batentes, botão do carregador do lado esquerdo, trava do ferrolho redonda, nervura do poço, marcação.
+    - [x] A alavanca do seletor para no modo escolhido (SAFE à frente, SEMI embaixo, AUTO atrás) na arma do `viewmodel`; vale também para a MP5A3 (`selectorAngle`, `tests/selector-lever.test.ts`).
+    - [ ] O mesmo na arma que o manequim segura (`firearm-in-hand.ts`, da sessão da spec 033).
+    - [x] Pernas do punho: fechadas por padrão, abrem por botão e só com `supported` (deitado ou algo para apoiar); fecham sozinhas quando o apoio acaba.
+    - [ ] O jogo descobrir sozinho o apoio (muro, mesa, chão) e a posição deitada; hoje quem usa o SDK informa `supported`, e na bancada é um controle.
+    - [ ] A mesma regra no acessório `bipod` comum, que é desenhado sempre aberto.
     - [ ] **Defeito visto no print** (`prints/m4a1-mao-ignora-punho.png`): com punho montado, a mão de apoio continua no guarda-mão. Vale para os três punhos, o vertical antigo também. A pose da mão de apoio é da sessão da spec 033.
 - [ ] `launcher-shot-wall` (sala): 4 tiros de calibre 12 no mesmo ponto abrem a parede e a granada passa. Vem do cone do chumbo com fonte (3° para 0,8°) da branch da calibre 12, não da M4A1. Decidir: o rombo é real e o teste muda, ou a parede aguenta mais.
 - [ ] Ferrolho preso atrás assim que a munição acaba (hoje só aparece durante a troca). - [ ] Mira traseira levanta sem o ACOG. - [ ] Indicador do canhoto no retém.

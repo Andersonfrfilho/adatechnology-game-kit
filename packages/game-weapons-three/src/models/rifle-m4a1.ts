@@ -8,6 +8,7 @@ import type { ModelKit } from './kit'
 import { solid } from './loft'
 import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import { buildCurvedTrigger } from './pistol-guard'
+import { raisedText } from './raised-text'
 import { control, sharp } from './shotgun-parts'
 import { sidePlate, type Outline } from './side-plate'
 import { standing } from './smg-mp5'
@@ -37,6 +38,8 @@ const UPPER = 0.0132
 const LOWER = 0.0112
 const WELL = 0.0148
 const BARREL_RADIUS = 0.0086
+/** The round of the bolt's way on the left: its radius, and how far to the right of the bore its middle is. */
+const WAY = { radius: 0.02, z: 0.005 } as const
 /** The ejection port: rear, front, bottom, top. */
 const PORT = [X(309), X(391), Y(112), Y(98)] as const
 /** The bolt's way; the handle is drawn as far. */
@@ -47,7 +50,7 @@ const HANDGUARD = { from: 431, to: 600, half: 0.0195 } as const
 /** How far the optic's base is raised over the rail, metres. */
 const ACOG_RISER = 0.0125
 /** The selector turns a quarter from each position to the next: safe behind, semi down, automatic ahead. */
-const SELECTOR_STEP = PI / 2
+const SELECTOR_STEP = -PI / 2
 
 interface Build {
   readonly kit: ModelKit
@@ -65,6 +68,11 @@ function buildUpper({ kit, group, parts, caliber }: Build): void {
   const roof = gun([[236, 87], [408, 87], [408, 81.5], [236, 81.5]])
   sidePlate(kit, group, roof, -0.0074, 0.0074, M.metal)
   sharp(kit, () => rail(kit, group, X(236), X(408) - X(236), RAIL_TOP - 0.0005, 0, 0.0188))
+  // the round way the bolt runs in, swelling out of the left side, and the block of the gas key over it
+  const way = new kit.THREE.CylinderGeometry(WAY.radius, WAY.radius, X(405) - X(226), 14, 1, false, PI - 0.6, 1.2)
+  way.rotateZ(PI / 2)
+  kit.torus(group, way as never, M.metal, (X(226) + X(405)) / 2, 0, WAY.z)
+  sidePlate(kit, group, gun([[352, 87.5], [382, 87.5], [379, 101], [355, 101]]), -UPPER - 0.0021, -UPPER + 0.001, M.metal)
   // the ring the barrel nut goes on, and the dark behind the bolt
   boredX(kit, group, { radius: 0.0129, bore: 0.0088, length: 0.012, material: M.metal, x: X(401), segments: 20 })
   box(group, PORT[1] - PORT[0] + 0.008, 0.02, 0.0014, M.hole, (PORT[0] + PORT[1]) / 2, 0.003, -0.0085)
@@ -127,6 +135,10 @@ function buildLower({ kit, group, parts }: Build): void {
   sidePlate(kit, group, gun([[201, 127], [211, 127], [211, 96], [208, 93], [201, 93]]), -0.0118, 0.0118, M.metal)
   sidePlate(kit, group, gun([[331, 141], [396, 141], [396, 165], [399, 175], [396, 181], [325, 195], [324, 165]]), -WELL, WELL, M.metal)
   sidePlate(kit, group, gun([[326, 185.5], [399.5, 172.5], [399, 177], [396, 182.5], [325, 196]]), -WELL - 0.0013, WELL + 0.0013, M.metal)
+  // on the left: the rib down the back of the well, the step of the well's front, and what is stamped on it
+  sidePlate(kit, group, gun([[331.5, 128], [346.5, 128], [346.5, 186], [331.5, 188.5]]), -WELL - 0.0012, -LOWER + 0.0008, M.metal)
+  raisedText(kit, group, { text: 'M4A1', x: X(372), y: Y(152), z: -WELL, side: -1, height: 0.0034 })
+  raisedText(kit, group, { text: 'CAL 5.56 MM', x: X(372), y: Y(160), z: -WELL, side: -1, height: 0.002 })
   // the fence round the magazine's button, and the pins
   sidePlate(kit, group, gun([[309, 142], [326, 142], [326, 159], [309, 159]]), LOWER - 0.001, LOWER + 0.0022, M.metal)
   for (const [x, y, radius, half] of [[231, 133, 0.0046, LOWER + 0.0011], [402, 132, 0.0044, LOWER + 0.0012], [282, 151, 0.0021, LOWER + 0.0006], [303, 143.5, 0.0021, LOWER + 0.0006]] as const) {
@@ -161,30 +173,48 @@ function buildLower({ kit, group, parts }: Build): void {
   parts.trigger = buildCurvedTrigger(kit, group, M.dark, X(287), -0.0595)
 }
 
-/** The selector and the bolt catch on the left, the magazine's button on the right. */
+/** The selector and the bolt catch on the left, the magazine's button on the right: https://commons.wikimedia.org/wiki/File:GA_upgraded_M4_carbine_receiver,_stock_and_pistol_grip_close-up.jpg (public domain), laid on the outline by its two receiver pins. */
 function buildControls({ kit, group, parts }: Build): void {
   const { M, box, cylinderZ } = kit
   const lever = control(kit, group, 'selector', X(252), Y(146), -LOWER - 0.0014)
   parts.selector = lever
   parts.safety = lever
   parts.selectorStep = SELECTOR_STEP
-  cylinderZ(lever, 0.0052, 0.0034, M.dark, 0, 0, 0, 14)
-  box(lever, 0.0066, 0.0165, 0.003, M.dark, 0, -0.0085, -0.0008)
-  box(lever, 0.0036, 0.0125, 0.0014, M.metal, 0, -0.0095, -0.0026)
-  cylinderZ(group, 0.0046, 0.0016, M.dark, X(252), Y(146), LOWER + 0.0004, 12)
+  // its hub, the arm that tapers to a round end, and the rib the thumb pushes: the arm points at SAFE ahead, down for SEMI and at AUTO behind
+  cylinderZ(lever, 0.0061, 0.0032, M.dark, 0, 0, 0, 24)
+  sidePlate(kit, lever, [[-0.0036, 0.002], [0.0036, 0.002], [0.0031, -0.0155], [0.0018, -0.0176], [-0.0018, -0.0176], [-0.0031, -0.0155]], -0.0029, -0.0004, M.dark)
+  sidePlate(kit, lever, [[-0.0017, -0.0045], [0.0017, -0.0045], [0.0015, -0.0158], [-0.0015, -0.0158]], -0.0047, -0.0026, M.dark)
+  // on the right only the end of its axle
+  cylinderZ(group, 0.0046, 0.0016, M.dark, X(252), Y(146), LOWER + 0.0004, 20)
+  for (const side of [-1, 1] as const) {
+    const z = side * LOWER
+    raisedText(kit, group, { text: 'SAFE', x: X(267.5), y: Y(149), z, side, height: 0.0027 })
+    raisedText(kit, group, { text: 'SEMI', x: X(252), y: Y(134.6), z, side, height: 0.0027 })
+    raisedText(kit, group, { text: 'AUTO', x: X(236.5), y: Y(149), z, side, height: 0.0027 })
+  }
+  // the two stops its arm comes to
+  for (const x of [266.8, 236.8]) box(group, 0.0076, 0.0026, 0.0012, M.dark, X(x), Y(141.6), -LOWER - 0.0004)
 
   const button = control(kit, group, 'mag-release-button', X(317), Y(149), LOWER + 0.0032)
   parts.magReleaseButton = button
   box(button, 0.0072, 0.0104, 0.003, M.dark, 0, 0, 0)
   for (let i = 0; i < 3; i++) box(button, 0.0056, 0.0011, 0.001, M.metal, 0, -0.003 + i * 0.003, 0.0018)
 
-  // it rocks about a pin along the gun: the paddle over the pin is pressed in to let the bolt go
-  const latch = control(kit, group, 'bolt-catch', X(321), Y(141), -LOWER - 0.001)
+  // the other end of the button: a bar along the left of the well, with its round head in a hollow
+  sidePlate(kit, group, gun([[317.5, 144.8], [340, 144.8], [340, 152], [317.5, 152]]), -WELL - 0.0029, -LOWER + 0.0005, M.dark)
+  cylinderZ(group, 0.0064, 0.0019, M.dark, X(346.5), Y(148.4), -WELL - 0.0021, 24)
+  cylinderZ(group, 0.0046, 0.0012, M.metal, X(346.5), Y(148.4), -WELL - 0.0031, 20)
+  cylinderZ(group, 0.0017, 0.0008, M.steel, X(322), Y(148.4), -WELL - 0.0031, 12)
+
+  // it rocks about a pin along the gun: the round paddle over the pin is pressed in to let the bolt go
+  const latch = control(kit, group, 'bolt-catch', X(319.5), Y(133), -UPPER - 0.0022)
   parts.boltCatch = latch
-  box(latch, 0.0115, 0.0125, 0.0028, M.dark, 0, 0.0055, -0.0014)
-  box(latch, 0.0068, 0.0135, 0.0026, M.dark, -0.001, -0.0062, -0.0008)
-  for (let i = 0; i < 4; i++) box(latch, 0.0098, 0.001, 0.001, M.metal, 0, 0.0018 + i * 0.0025, -0.003)
-  for (const side of [-1, 1]) box(group, 0.0032, 0.006, 0.0042, M.metal, X(321) + side * 0.0078, Y(141), -LOWER - 0.0016)
+  cylinderZ(latch, 0.0043, 0.003, M.dark, 0, S(15.6), 0, 22)
+  sidePlate(kit, latch, [[-0.0019, -0.0075], [0.0019, -0.0075], [0.0021, 0.0115], [-0.0021, 0.0115]], -0.0011, 0.0011, M.dark)
+  sharp(kit, () => {
+    for (let i = -2; i <= 2; i++) box(latch, Math.sqrt(0.0038 ** 2 - (i * 0.0014) ** 2) * 2, 0.0006, 0.0008, M.metal, 0, S(15.6) + i * 0.0014, -0.0017)
+  })
+  for (const side of [-1, 1]) box(group, 0.0034, 0.0062, 0.0058, M.metal, X(319.5) + side * 0.0046, Y(133), -LOWER - 0.0024)
 }
 
 /** The 30 round magazine: straight in the well, curved ahead under it, with its three ribs and the floor plate. */

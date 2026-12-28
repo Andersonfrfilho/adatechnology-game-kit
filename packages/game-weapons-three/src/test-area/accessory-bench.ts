@@ -207,6 +207,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     if (!part) return tell({ light: text.noLight, laser: text.noLaser, dot: text.noDot, legs: text.noLegs }[kind])
     const result = host.command?.({ type: 'toggle', attachment: part.id })
     const now = (host.tool().attachments ?? []).find(({ id }) => id === part.id)
+    if (kind === 'legs' && part.on !== true && now?.on !== true) return tell(text.legsNeedRest, { attachment: part.id })
     if (result?.ok) tell(fillText(now?.on === false ? text.switchedOff : text.switchedOn, { attachment: nameOf(part.id) }), { attachment: part.id })
   }
 

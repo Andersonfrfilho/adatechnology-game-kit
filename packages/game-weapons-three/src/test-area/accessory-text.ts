@@ -19,6 +19,7 @@ export interface AccessoryText {
   noLaser: string
   noDot: string
   noLegs: string
+  legsNeedRest: string
   noStock: string
   noLauncher: string
   menu: AccessoryMenuText
@@ -111,6 +112,7 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     noLight: 'No light on this weapon',
     noLaser: 'No laser on this weapon',
     noLegs: 'No grip with legs on this weapon',
+    legsNeedRest: 'The legs open only lying down or with something to rest on',
     noDot: 'No dot sight that turns on or off on this weapon',
     noStock: 'This weapon has no stock that folds or slides',
     noLauncher: 'No launcher under the barrel of this weapon',
@@ -199,6 +201,7 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     noLight: 'Esta arma não tem lanterna',
     noLaser: 'Esta arma não tem laser',
     noLegs: 'Esta arma não tem punho com pernas',
+    legsNeedRest: 'As pernas só abrem deitado ou com algo para apoiar',
     noDot: 'Esta arma não tem mira red dot que liga e desliga',
     noStock: 'Esta arma não tem coronha que dobre ou recolha',
     noLauncher: 'Esta arma não tem lança-granada sob o cano',
