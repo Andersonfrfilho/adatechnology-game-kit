@@ -20,6 +20,7 @@ const open = () => {
   const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer, ui: false })
   let before: RoomAvatar | null = null
   const module = createMannequinTestModule({
+    aimReadout: true,
     child: CHILD_PRESET,
     playerAvatar: {
       set: (avatar) => {
@@ -136,11 +137,15 @@ describe('kicking a body on the floor in the play mode', () => {
     // 0.7 m from the head, looking level (the eyes at the same height as the target)
     room.look([target.x + ((player.x - target.x) / length) * 0.7, 1.6, target.z + ((player.z - target.z) / length) * 0.7], [target.x, 1.6, target.z])
     frames(2)
+    // (the page keeps the line of every room opened in the file: this one's is the last)
+    const mark = [...document.querySelectorAll<HTMLElement>('[data-testid="mannequin-aim"]')].at(-1)?.dataset['region']
+    expect(mark).toBeTruthy()
     expect(play.kick('front')).toBe(true)
     expect(play.fight.strike).toMatch(/^kick_(low|stomp)_/)
     frames(60)
     expect(play.fight.groundKicks.landed).toBe(1)
-    // at the bare region nearest to the look, as the mark and the punches: which one that is depends on how the body lies
+    // at the region marked, as the punches
+    expect(play.fight.groundKicks.last!.aimed).toBe(mark)
     expect(play.fight.groundKicks.last!.short).toBeLessThanOrEqual(0.06)
     expect(play.fight.groundKicks.last!.damage).toBeGreaterThan(0)
   }, 300000)
