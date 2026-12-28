@@ -4552,9 +4552,19 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         return tool.setStock(request.state) ? { ok: true } : { ok: false, reason: 'busy' }
       case 'underbarrel':
         return tool.useUnderbarrel(request.on) ? { ok: true } : { ok: false, reason: 'busy' }
-      case 'stance':
-        tool.setStance({ ...(request.aiming === undefined ? {} : { aiming: request.aiming }), ...(request.supported === undefined ? {} : { supported: request.supported }), ...(request.oneHanded === undefined ? {} : { oneHanded: request.oneHanded }) })
+      case 'stance': {
+        const { state } = toolOf(request.hand ?? 'R') ?? {}
+        if (!state) return { ok: false, reason: 'no_tool' }
+        state.setStance({ ...(request.unsteadyDeg === undefined ? {} : { unsteadyDeg: request.unsteadyDeg }), ...(request.aiming === undefined ? {} : { aiming: request.aiming }), ...(request.supported === undefined ? {} : { supported: request.supported }), ...(request.oneHanded === undefined ? {} : { oneHanded: request.oneHanded }) })
         return { ok: true }
+      }
+      case 'let_go': {
+        const slot = toolOf(request.hand ?? 'R')
+        dualReload.cancel()
+        if (!slot?.state.letGo()) return { ok: false, reason: 'idle' }
+        flushEvents(slot.id, slot.state, undefined, request.hand ?? 'R')
+        return { ok: true }
+      }
       default:
         return { ok: false, reason: 'unknown' }
     }
