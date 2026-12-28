@@ -66,4 +66,24 @@ describe('a target behind a shield', () => {
     bearer.dispose()
     expect(heard.at(-1)).toBe('removed')
   })
+  it('lets both go when either arm gives way, and has them back once it is healed and has got up from the floor', () => {
+    const { target, fall, bearer, heard, step } = scene()
+    const run = (frames: number): void => {
+      for (let i = 0; i < frames; i++) step()
+    }
+    run(40)
+    target.wounds.set('hand_left')
+    run(20)
+    expect(bearer.shield).not.toBeNull()
+    target.wounds.set('hand_left_grave')
+    run(20)
+    expect(heard).toContain('let go')
+    target.wounds.set('none')
+    fall.isDown = true
+    run(5)
+    fall.isDown = false
+    run(40)
+    expect(bearer.shield).not.toBeNull()
+    bearer.dispose()
+  })
 })
