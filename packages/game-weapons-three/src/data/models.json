@@ -1360,7 +1360,7 @@
     }
   },
   "fn_m249": {
-    "builder": "rifle",
+    "builder": "m249",
     "caliber": "5,56×45",
     "length": 1040,
     "barrel": 465,

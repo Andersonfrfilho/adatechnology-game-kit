@@ -24,7 +24,7 @@ const drops = (root: THREE.Object3D): number[] => {
 /** How far apart the feet are, over how far apart the hinges are, metres. */
 const spread = (root: THREE.Object3D): number => {
   root.updateWorldMatrix(true, true)
-  const [a, b] = legsOf(root).map((leg) => ({ hinge: leg.getWorldPosition(new THREE.Vector3()).z, foot: leg.children.at(-1)!.getWorldPosition(new THREE.Vector3()).z }))
+  const [a, b] = legsOf(root).map((leg) => ({ hinge: leg.getWorldPosition(new THREE.Vector3()).z, foot: new THREE.Box3().setFromObject(leg.children.at(-1)!).getCenter(new THREE.Vector3()).z }))
   return (b!.foot - a!.foot) * Math.sign(b!.hinge - a!.hinge) - Math.abs(b!.hinge - a!.hinge)
 }
 

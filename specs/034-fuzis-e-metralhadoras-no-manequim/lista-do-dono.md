@@ -81,3 +81,10 @@ A tabela P (P1 a P22) de `specs/033-submetralhadora-no-manequim/lista-do-dono.md
 
 - 2026-12-28: regravar golden por mudança com fonte não precisa de pergunta.
 - 2026-12-28: acessório que a arma real não aceita sai (trilho lateral da AK-47 e da AKM).
+
+## Desenho das metralhadoras (o dono, vendo o print do bipé: "estão horríveis")
+
+- [x] M249 refeita sobre foto real (`prints/m249-desenho.png`, `src/models/mg-m249.ts`): coronha, tampa com trilho, miras, alça, fita, caixa, porta com o ferrolho, bipé próprio.
+- [ ] MG42 e M24 (as outras duas do print).
+- [ ] As demais que ainda usam o desenho genérico: Minimi, Minimi Para, PKM, M60, MAG, M240B, MG3, RPK.
+- [ ] Mãos nas metralhadoras: em 1ª pessoa a mão esquerda não pega no guarda-mão da M249.
