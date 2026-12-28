@@ -53,7 +53,7 @@ const SIGHTS_SEATED: ReadonlySet<string> = new Set(['taurus_82', 'sw_model_29'])
 const OPEN_SIGHTS: ReadonlySet<string> = new Set(['rpg_7', 'at4'])
 const Z_FIGHTING_CARTRIDGE_FIXES: ReadonlySet<string> = new Set(['22lr', '38spl', '357mag', '44mag', '12ga_00buck', '30_30', '7_62x54r'])
 
-// Owner decision (2026-12-28, spec 033): the MP5A3 is drawn by its own builder (`smg-mp5.ts`) at the manual's length, not the page's 700 mm.
+// The MP5A3 is drawn by its own builder (`smg-mp5.ts`) at the length of its operator's manual (spec 033, facts with their sources), not the 700 mm of the team page.
 const REMEASURED: Readonly<Record<string, number>> = { hk_mp5a3: 660 }
 
 type Recorded = { type: string; data: { index: number; name: string; caliber?: string; length?: number; barrel?: number } }
