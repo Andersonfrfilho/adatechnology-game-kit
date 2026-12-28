@@ -33,7 +33,7 @@ const FLANK_JOINS = 0.25
 const OVER_BELT = 0.07
 const STRAIGHT = { down: 0.3, up: 0.3 } as const
 /** The slap comes from this far over the handle, metres. */
-const SLAP_FROM = 0.07
+const SLAP_FROM = 0.05
 /** The paddle's turn and the button's way in as they are pressed (`ModelParts.magRelease`, `magReleaseButton`). */
 const PADDLE = 0.35
 /** The catch's turn as the palm presses it, and how long before and after the bolt goes it is pressed, share of the change. */
@@ -140,11 +140,11 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
   const holds: Record<MagazineGunHold, Anchor> = {
     magazine: onMagazine(0.42, [0.72, 0.6, 0.25]),
     // by its base, the fingers up along it: from above on the belt, from below at the well
-    spare: onMagazine(0.8, [0.42, 0.88, 0.22]),
+    spare: onMagazine(0.8, [-0.35, 0.9, 0.1]),
     // the fingers over the handle from its own side, drawing it back; a hand from the other side comes over the top of the gun to it
-    handle: isAcross ? handAt(handleTip.clone().add(v(0.008, 0, 0)), [0.35, 0.05, 0.93], [0.55, 0.83, 0]) : handAt(handleTip.clone().add(v(0.008, 0, 0)), [0.35, 0.62, 0.7], [0.8, 0.35, -0.5]),
+    handle: isAcross ? handAt(handleTip.clone().add(v(0.008, 0, 0)), [0.3, 0.8, 0.5], [0.6, 0.2, -0.75]) : handAt(handleTip.clone().add(v(0.008, 0, 0)), [0.2, 0.85, 0.5], [0.8, 0.1, -0.6]),
     // an open hand from above and from its own side, the elbow under it
-    slap: isByCatch && catchBox && catchMiddle ? handAt(v(catchMiddle.x, catchBox.max.y - 0.005, own < 0 ? catchBox.min.z : catchBox.max.z), [0.62, 0.76, 0.18], [-0.1, 0.12, -1]) : handAt(handleTop.add(v(-0.03, -0.004, 0)), [0.62, 0.45, 0.62], [-0.25, 0.75, -0.6]),
+    slap: isByCatch && catchBox && catchMiddle ? handAt(v(catchMiddle.x, catchBox.max.y - 0.005, own < 0 ? catchBox.min.z : catchBox.max.z), [0.62, 0.76, 0.18], [-0.1, 0.12, -1]) : handAt(handleTop.add(v(-0.03, -0.004, 0)), [0.7, 0.65, 0.3], [-0.3, 0.45, -0.85]),
   }
   const inverseHolds = Object.fromEntries(Object.entries(holds).map(([name, { offset, quaternion }]) => [name, matrixOf({ position: offset, quaternion }).invert()])) as Record<MagazineGunHold, THREE_NS.Matrix4>
   const holdMatrix = Object.fromEntries(Object.entries(holds).map(([name, { offset, quaternion }]) => [name, matrixOf({ position: offset, quaternion })])) as Record<MagazineGunHold, THREE_NS.Matrix4>
