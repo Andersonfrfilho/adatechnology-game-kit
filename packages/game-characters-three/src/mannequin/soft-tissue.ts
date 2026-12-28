@@ -63,8 +63,9 @@ export const createSoftTissueMotion = (skeleton: pure.Skeleton) => {
   const motion = { bounce: 0, sway: 0 }
   let timed = false
 
-  return (pose: skinning.BonePose, height: number, dt: number): SoftTissueMotion => {
-    if (dt === 0 && !timed) return motion
+  /** `dt` null: the same frame drawn again, its motion kept as it is (0 forgets it). */
+  return (pose: skinning.BonePose, height: number, dt: number | null): SoftTissueMotion => {
+    if (dt === null || (dt === 0 && !timed)) return motion
     timed = dt !== 0
     const p = pose.position
     const q = pose.orientation
