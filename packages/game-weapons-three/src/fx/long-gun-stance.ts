@@ -123,3 +123,33 @@ export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 
   drawn: { across: -0.25, up: -0.26, ahead: 0.07, yaw: 0.77, pitch: 1.01, roll: 0.71 },
   struck: { across: 0.21, up: 0.02, ahead: -0.01, yaw: 2.42, pitch: 0.83, roll: 0.96 },
 }
+
+/**
+ * A gun held by a pistol grip as it is looked over, the side of the hand on the grip turned up to the eyes (`own`) and the other one (`far`); `roll` positive with that hand's own side up. The poses of `LONG_GUN_POSES` are of a hand
+ * that comes along the wrist of a stock: with them the wrist of one round a pistol grip is 25 degrees short of the turn, and the fingers stand open beside it. Found by search on the drawn body, men and women, over every gun the hands work: both wrists inside their ranges, that side turned to the eyes, the hands under the mouth, nothing in the trunk or the head.
+ */
+export const GRIP_LOOKS: Record<'under' | 'post', Record<'outside' | 'view', Record<'own' | 'far', LongGunPose>>> = {
+  // the support hand under the handguard
+  under: {
+    outside: {
+      own: { across: -0.044, up: -0.041, ahead: -0.059, yaw: 0.866, pitch: 0.436, roll: 1.029 },
+      far: { across: -0.044, up: -0.204, ahead: 0.099, yaw: -0.123, pitch: 0.466, roll: -0.773 },
+    },
+    // before its own eyes, which stay on the way ahead: that side of the receiver in the view
+    view: {
+      own: { across: 0.105, up: -0.02, ahead: -0.01, yaw: 0.6, pitch: 0.56, roll: 1.05 },
+      far: { across: 0.096, up: -0.057, ahead: 0.114, yaw: 0.526, pitch: 0.286, roll: -0.253 },
+    },
+  },
+  // the support hand round a grip that hangs: its wrist turns with the gun
+  post: {
+    outside: {
+      own: { across: 0.113, up: 0.051, ahead: -0.082, yaw: 0.511, pitch: 0.587, roll: 1.183 },
+      far: { across: -0.019, up: -0.131, ahead: 0.184, yaw: -0.071, pitch: 0.506, roll: -0.84 },
+    },
+    view: {
+      own: { across: 0.057, up: -0.082, ahead: -0.07, yaw: 0.064, pitch: 0.614, roll: 0.967 },
+      far: { across: 0.005, up: -0.176, ahead: 0.061, yaw: 0.055, pitch: 0.659, roll: -0.44 },
+    },
+  },
+}

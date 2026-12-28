@@ -1,6 +1,8 @@
 import { LAIN_LEVELLED, lainWork } from './lain-work'
 import { NO_BUTTON, goesRoundTo, longGunFingers } from './long-gun-fingers'
 import { longGunGrip, posePivot } from './long-gun-grip'
+import { roundPost, underHandguard } from './support-on-gun'
+import type { HeldUnder } from './support-on-gun'
 import { createLongGunGuard } from './long-gun-guard'
 import { createLongGunSling } from './long-gun-sling'
 import type * as THREE_NS from 'three'
@@ -43,7 +45,7 @@ import { createLongGunPress } from './long-gun-press'
 import { createCheckView } from './long-gun-view'
 import { LUNGE_POSES, LUNGE_REACH, createPlateLead, kneltPose, kneltTrunk } from './long-gun-lunge'
 import type { LungeFootwork } from './long-gun-lunge'
-import { FED_HANDLED, LONG_GUN_TIMES, createLongGunHandling } from './long-gun-handling'
+import { LONG_GUN_TIMES, createLongGunHandling, fedHandled } from './long-gun-handling'
 import type { LongGunGesture } from './long-gun-handling'
 import { createLongGunStanding, LONG_GUN_KICK, LONG_GUN_LOADING, LONG_GUN_OVER_VEST, LONG_GUN_STANCE } from './long-gun-stance'
 import type { ShellCarrier } from './shell-carrier'
@@ -492,6 +494,14 @@ const anchorOn = (THREE: Three, model: WeaponModel, anchor: HandAnchor | null | 
   return { part, offset: new THREE.Vector3().copy(offset), quaternion: anchor.quaternion.clone() }
 }
 
+/** Where the support hand of a gun fed by magazines takes it: round its own front grip, or under the middle of its handguard. */
+const supportOf = (THREE: Three, model: WeaponModel, { slideLeft }: Hold, part: THREE_NS.Object3D): HeldUnder | null => {
+  const on = { THREE, root: model.root, part }, { foreGrip, frames, mag, boltHandle } = model.parts
+  if (foreGrip) return roundPost(on, foreGrip)
+  if (!slideLeft || !frames) return null
+  return underHandguard(on, (slideLeft.from.x + slideLeft.to.x) / 2 - FED_HAND_BACK, frames.barrelY, [mag, boltHandle].filter((piece) => piece != null))
+}
+
 /** How far under the trigger the grip is measured, metres (under the guard, over the magazine's floor plate of the shortest). */
 const GRIP_LEVELS = [0.025, 0.055] as const
 /** Half the thickness of the palm the mannequin draws, metres. */
@@ -616,10 +626,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   if (handgun && flatRight && flatLeft) flatLeft.offset.set(flatRight.offset.x, flatRight.offset.y, flatLeft.offset.z)
   // the support hand at the back of the forend, the elbow bent under the gun: at its middle the arm ran out straight
   if (long && flatLeft && built.parts.pump) flatLeft.offset.x = built.root.worldToLocal(new THREE.Box3().setFromObject(built.parts.pump).min.clone()).x + LONG_GUN_STANCE.handOnForend
-  // the same on a handguard: its middle under the palm, the hand never past its end
-  if (fed && flatLeft && base.slideLeft) flatLeft.offset.x = (base.slideLeft.from.x + base.slideLeft.to.x) / 2 - FED_HAND_BACK
   // the forend lies across the palm on the slant, the fingers leading forward: straight across it, the wrist is 40 degrees short of the turn
-  if (shouldered && flatLeft) flatLeft.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), LONG_GUN_STANCE.handSlant))
+  if (long && flatLeft) flatLeft.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), LONG_GUN_STANCE.handSlant))
   const trigger = handgun && built.parts.trigger ? built.root.worldToLocal(built.parts.trigger.getWorldPosition(new THREE.Vector3())) : null
   const cast = createModelRays(THREE, built.root)
   const bars = trigger ? gripBarsOf(THREE, cast, trigger) : null
@@ -627,15 +635,18 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const under = handgun && options.supportGrip === 'under' && options.hands !== 1
   const butt = under ? buttOf(THREE, built.root) : null
   const roundLeft = handgun && flatLeft ? (under ? underGrip(THREE, roundGrip(THREE, flatLeft, -1, { ...G.support, turn: UNDER_GRIP.turn, under: G.support.under + UNDER_GRIP.lower, cant: UNDER_GRIP.cant }, bars, trigger)) : roundGrip(THREE, flatLeft, -1, G.support, bars, trigger)) : null
-  const onProxy: Hold = { ...base, right: roundRight?.anchor ?? flatRight, rightRest: null, left: roundLeft?.anchor ?? flatLeft, leftMagazine: null, slideLeft: null, place: null }
+  const fedLeft = fed ? supportOf(THREE, built, base, proxy) : null
+  /** The support hand is closed round a grip that hangs: there is nothing to slide along. */
+  const onPost = fed !== null && built.parts.foreGrip !== undefined
+  const onProxy: Hold = { ...base, right: roundRight?.anchor ?? flatRight, rightRest: null, left: roundLeft?.anchor ?? fedLeft?.anchor ?? flatLeft, leftMagazine: null, slideLeft: null, place: null }
   const hold = side === 'L' ? handedHold(onProxy, 'L') : onProxy
   const working = (side === 'L' ? hold.left : hold.right) as HandAnchor
   if (!working) throw new Error(`createFirearmInHand: the model of "${weapon}" has no grip`)
   const support = handgun && options.hands === 1 ? null : (side === 'L' ? hold.right : hold.left) ?? null
   const gripFist = roundRight ? { along: G.working.along, depth: roundRight.depth } : fistRound(HAND_HOLD.gripHalfWidth)
   const gripHalf = roundRight ? G.working.half : HAND_HOLD.gripHalfWidth
-  const supportHalf = roundLeft ? G.support.half : SUPPORT_HALF
-  const supportFist = roundLeft ? { along: G.support.along, depth: roundLeft.depth } : fistRound(SUPPORT_HALF)
+  const supportHalf = roundLeft ? G.support.half : fedLeft?.haft.half ?? SUPPORT_HALF
+  const supportFist = roundLeft ? { along: G.support.along, depth: roundLeft.depth } : fedLeft?.haft ?? fistRound(SUPPORT_HALF)
   const hafts = { working: { ...gripFist, half: gripHalf }, support: support ? { ...supportFist, half: supportHalf } : null }
   /** A point of the model in the frame of the hand on `anchor`, from the middle of its palm. */
   const inHand = (anchor: HandAnchor, x: number, y: number, z: number): [number, number, number] => new THREE.Vector3(x, y, z).sub(anchor.offset).applyQuaternion(anchor.quaternion.clone().invert()).toArray() as [number, number, number]
@@ -695,7 +706,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const laidDigits = digits ?? longDigits
   const goesRound = long !== null && goesRoundTo(built)
   const scratch = createTargetsScratch(THREE)
-  const gestures = long || fed ? createLongGunHandling(long ?? FED_HANDLED, options.sound) : null
+  const gestures = long || fed ? createLongGunHandling(long ?? fedHandled(side, onPost), options.sound) : null
   const checkView = createCheckView(THREE)
   const supportSide = side === 'L' ? 'R' : 'L'
   /**
@@ -1025,7 +1036,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const gripOn = new THREE.Vector3(), gripOff = new THREE.Vector3(), buttNow = new THREE.Vector3(), toStruck = new THREE.Vector3()
   const gazeFrom = new THREE.Vector3(), gazeAt = new THREE.Vector3()
   const markOn = (mark: THREE_NS.Object3D | undefined): THREE_NS.Vector3 => (mark ? built.root.worldToLocal(mark.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3())
-  const ejectMark = markOn(built.parts.eject), loadMark = markOn(built.parts.loadPort)
+  const ejectMark = markOn(built.parts.eject), loadMark = markOn((fed && built.parts.selector) || built.parts.loadPort)
   /** The gun off the shoulder for what is done with it (`LongGunPose`), about the hand on the grip; with a blow, the butt on to the point struck, as far as the arms go. */
   const moveGesture = (body: HoldFrame): void => {
     if (!gestures?.active) return
@@ -1100,9 +1111,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     const held = targets[supportSide]
     if (!longActions || !held) return
     strokeWay.set(1, 0, 0).applyQuaternion(proxy.getWorldQuaternion(rootQuaternion))
-    for (let axis = 0; axis < 3; axis++) held.position[axis] = held.position[axis]! - strokeWay.getComponent(axis) * (longActions.travel - stood.handOnForend + LONG_GUN_STANCE.handOnForend)
-    // a forend past a shorter body's arm: the hand holds it nearer the receiver
-    slideIntoReach(targets, other, FOREND_REACH)
+    for (let axis = 0; axis < 3; axis++) held.position[axis] = held.position[axis]! - strokeWay.getComponent(axis) * (longActions.travel - (onPost ? 0 : stood.handOnForend - LONG_GUN_STANCE.handOnForend))
+    // a forend past a shorter body's arm: the hand holds it nearer the receiver; a grip that hangs is held where it is
+    if (!onPost) slideIntoReach(targets, other, FOREND_REACH)
     handsAt.position.fromArray(held.position)
     handsAt.quaternion.fromArray(held.quaternion)
     proxy.getWorldPosition(gunFrame.position)
@@ -1582,7 +1593,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
         }
         if (action !== 'inspect' || !gestures) return false
         if (!gestures.active) knelt = !footed
-        return gestures.start(action)
+        return gestures.start(action, false, !view)
       }
       if (refuses(action)) return false
       const does = action === 'decock' && contract?.decocker ? 'lower' : action
