@@ -737,6 +737,13 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   }
   /** What the body has gone down for its blow from where the view is held (`heldEye`), turned as the look is. */
   const sunkFrom = (off: number): THREE_NS.Vector3 => sunkEye.copy(sinks).multiplyScalar(stoop?.depth ?? 0).applyAxisAngle(up, off)
+  /** 0 to 1: how much the view looks down, onto the own chest. */
+  const looksDownNow = (): number => smoothstep(Math.min(1, Math.max(0, (-lookWay.y - VIEW_CHEST.from) / (VIEW_CHEST.to - VIEW_CHEST.from))))
+  /** Looking down, a view left behind the head (`fromHead`, the body's frame) has the own chest under it, across the screen: it goes on with the head, and held it stays there as the head comes back. */
+  const notBehind = (fromHead: THREE_NS.Vector3): THREE_NS.Vector3 => {
+    if (fromHead.z < 0) fromHead.z *= 1 - looksDownNow()
+    return fromHead
+  }
   /**
    * From `eye` (the head's, the body's frame turned `off` from the look) to where the view is held, into `eyeCorrection`. The head past `free` draws it this frame (`holdShare`) and stops it short of `most`,
    * slower the nearer to it; it is then held there: a head that comes back a little does not move it.
@@ -750,13 +757,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const to = left <= knee ? left : knee + (most - knee) * Math.tanh((left - knee) / (most - knee))
       eyeCorrection.multiplyScalar(Math.max(to, away - drawMost) / away)
     }
-    const { clear, from, to: whole } = VIEW_CHEST
-    const looksDown = smoothstep(Math.min(1, Math.max(0, (-lookWay.y - from) / (whole - from))))
+    const { clear } = VIEW_CHEST
+    const looksDown = looksDownNow()
     // from the base of the neck to the eyes of the head, and to the view
     const neckToEye = aboveNeck.copy(eye).sub(neckAt.fromArray(posed.position, neckJoint * 3)).length()
     const near = aboveNeck.add(eyeCorrection).length()
     const lacks = Math.min(clear, neckToEye) - near
-    return lacks > 0 && near > 0 ? eyeCorrection.addScaledVector(aboveNeck, (looksDown * lacks) / near) : eyeCorrection
+    if (lacks > 0 && near > 0) eyeCorrection.addScaledVector(aboveNeck, (looksDown * lacks) / near)
+    // (after the room of the chest: a head behind its neck has that push going back)
+    return notBehind(eyeCorrection)
   }
   /** Moves `eye` (as `heldFrom`) to where the view has it this frame. */
   const toViewEye = (eye: THREE_NS.Vector3, off: number): THREE_NS.Vector3 => {
