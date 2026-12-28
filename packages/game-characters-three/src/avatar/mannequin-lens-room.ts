@@ -15,6 +15,9 @@ export const LENS_ROOM = {
   out: 0.3,
   /** How far ahead of now, seconds, each part is looked for along the way it goes: the view is there before the fist. */
   lead: 0.1,
+  /** In somebody's arms the other's shoulder is against the face all along: the view stands this far back, coming and going this slowly (metres, metres a second), and answers to no hand that goes by. */
+  held: 0.13,
+  heldRate: 0.3,
 } as const
 
 /** Past the side of the near pyramid, or behind the eye, a part asks for less and less over this far, metres. */
@@ -47,8 +50,8 @@ const smooth = (x: number): number => {
 }
 
 export type LensRoom = {
-  /** A frame: `eye` (world) the body's eyes, `camera` the view (null: not the first person, it lets go at once), `around` the other bodies near. */
-  step(eye: THREE_NS.Vector3, camera: THREE_NS.Object3D | null, around: ArmsAround | null, dt: number): void
+  /** A frame: `eye` (world) the body's eyes, `camera` the view (null: not the first person, it lets go at once), `around` the other bodies near, `held` in somebody's arms. */
+  step(eye: THREE_NS.Vector3, camera: THREE_NS.Object3D | null, around: ArmsAround | null, dt: number, held?: boolean): void
   /** `eye` taken back along the look by what the last `step` came to. */
   pull(eye: THREE_NS.Vector3): THREE_NS.Vector3
 }
@@ -72,13 +75,18 @@ export const createLensRoom = (THREE: Three): LensRoom => {
     return Math.min(LENS_ROOM.most, deep) * (1 - smooth(past / SOFT)) * (1 - smooth((-z - radius) / BEHIND))
   }
   return {
-    step(eye, camera, around, dt) {
+    step(eye, camera, around, dt, held = false) {
       if (!camera || !around) {
         back = 0
         known = 0
         return
       }
       camera.getWorldDirection(ahead)
+      if (held) {
+        known = 0
+        back = back < LENS_ROOM.held ? Math.min(LENS_ROOM.held, back + LENS_ROOM.heldRate * dt) : Math.max(LENS_ROOM.held, back - LENS_ROOM.out * dt)
+        return
+      }
       right.setFromMatrixColumn(camera.matrixWorld, 0)
       up.setFromMatrixColumn(camera.matrixWorld, 1)
       const lens = camera as THREE_NS.PerspectiveCamera

@@ -14,9 +14,13 @@ import { ROLL_FROM_SEAT, crawlFromOf, createFallSeeds, createPlayerFallRise, cre
 import type { DownState } from './mannequin-fall-rise'
 import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP, STOOP_SPARE } from '../avatar/mannequin-avatar'
 import type { AvatarDownSource, AvatarHit, FacedBody, MannequinAvatar, StrikeAim } from '../avatar/mannequin-avatar'
-import { createFighterHop, freeBehindOf, hopBackOf } from './mannequin-back-hop'
+import { closeMoveOf, createFighterHop, freeBehindOf } from './mannequin-back-hop'
 import type { FighterHop } from './mannequin-back-hop'
 import { createMannequinBout } from './mannequin-bout'
+import { hasHands } from './mannequin-clinch'
+import type { ClinchBody } from './mannequin-clinch'
+import { HELD_FRONT, createPlayerClinch } from './mannequin-player-clinch'
+import type { PlayerClinch } from './mannequin-player-clinch'
 import { ARMS_NEAR, createArmsAround, solidOf } from './mannequin-near'
 import { kickBlowOf, punchBlowOf, shoveBlowOf } from './mannequin-street-blows'
 import { CHEST_HEIGHT, HEAD_SHARE, createBlowSounds } from './mannequin-blow-sounds'
@@ -200,6 +204,8 @@ export type MannequinNpcState = {
   /** The turn is a fighter's pivot (`fightPivotOf`), not the slow step turn. */
   readonly pivoting: boolean
   readonly backing: boolean
+  /** It has the player in its arms (`mannequin-player-clinch.ts`). */
+  readonly clinching: boolean
   /** Hopping back out of a clinch with the player. */
   readonly hopping: boolean
   /** Steps taken (two to a turn, one to a step back). */
@@ -470,6 +476,8 @@ const BOUT_SPOTS: readonly (readonly [number, number])[] = [
   [0.5, -4.5],
   [9, 0],
 ]
+/** The player held walking back pulls again after so many seconds. CHOSEN. */
+const PULL_EVERY = 0.3
 /** The force of a kick (0 to 1, as the bout's `BOUT_MOVES`): the sweep only trips, the roundhouse is the strongest. */
 const KICK_FORCE: Readonly<Record<pure.KickKind, number>> = { front: 0.9, side: 0.9, round: 1, sweep: 0.3, low: 0.8, stomp: 1 }
 /** The vitals show on the screen this long after the player's last blow thrown or taken (seconds). */
@@ -1264,6 +1272,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (other.npc) giveHeadRoom(other, other.npc, dt, layered)
     other.npc?.hop.blend(other.shown)
     other.npc?.hop.keep(other.shown)
+    if (clinched.other === other) clinched.lay(other.shown)
     pure.poseSkeleton(other.skeleton, other.shown, other.posed)
     other.npc?.hop.settle(other.posed)
     other.mannequin.root.position.set(other.place.x, 0, other.place.z)
@@ -1744,6 +1753,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const kick = (asked: pure.KickKind, lead = false): boolean => {
     const me = avatar
     if (!active || !me || playerVitals.state.knockedOut || kickRefused()) return false
+    if (clinched.press('knee')) return true
     // nobody on the floor is swept: the key is the kick at who lies there
     const leg = pure.kickLegOf(lead ? 'lead' : 'rear', playerLead)
     if (asked === 'sweep') kickMark = markNow()?.mark ?? null
@@ -2955,6 +2965,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** One frame of a body standing about: where it looks, whether its body has to turn, its guard, its hurt, its own blows, what it does next. */
   const npcStep = (other: Other, npc: Npc, dt: number, player: { x: number; z: number; yaw: number }): void => {
     npc.vitals.step(dt, npc.armed > 0.5 || npc.down !== null)
+    // with the player in its arms it does nothing else
+    if (clinched.other === other && !npc.down && !npc.knockedWay && !npc.shoved) {
+      other.place = clinched.place()
+      npc.armedUntil = clock + 3
+      engage(npc, 0)
+      return
+    }
     // hopping back, its place is the hop's; a fall or a stumble takes the body out of it, with what it still had of its way back
     if (npc.down || npc.knockedWay || npc.shoved) npc.hop.drop()
     else if (npc.hop.active) other.place = npc.hop.step(dt)
@@ -3108,16 +3125,73 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** Free floor behind a body about, metres. */
   const hopRoomOf = (other: Other): number => freeBehindOf({ place: other.place, bodies: floorSpotsBut([other]), lets: roomLets })
 
-  /** A body in the fight with the player right against it hops back out to its range (`closeActionOf`). */
+  // ---- the grab: a body about has the player in its arms (`mannequin-player-clinch.ts`) --------------------------------------------------------------------------------------
+  const clinched: PlayerClinch<Other> = createPlayerClinch<Other>({
+    view: () => options.slot.view ?? null,
+    around: () => floorSpotsBut(clinched.other ? [clinched.other] : []).slice(1),
+    lets: (from, to) => roomLets(from, to),
+  })
+  /** The clock of the last pull of the player walking back. */
+  let pulledAt = -Infinity
+  const pairOf = (other: Other, me: MannequinAvatar): [ClinchBody, ClinchBody] => {
+    const { x, z } = playerPlace()
+    return [other, { skeleton: me.skeleton, place: { x, z, yaw: me.root.rotation.y } }]
+  }
+  /** Whether nothing else has the player's body: on its feet, its hands free. */
+  const canBeHeld = (me: MannequinAvatar): boolean =>
+    !playerDown && !playerKnockedWay && !playerShoveFall && !playerStumble && !me.stumbling && !me.down && prone?.stance.active !== true && !running && !playerVitals.state.knockedOut && options.slot.view?.armed !== true
+      && (options.host()?.seating?.current ?? null) === null && options.host()?.playerHeld?.() !== true
+  const canGrabPlayer = (other: Other, npc: Npc): boolean => {
+    const me = avatar
+    if (options.clinch === false || !me || clinched.other || !canBeHeld(me) || !options.slot.view?.moveBy || !hasHands(npc.limp.wounds.capabilities) || Math.abs(yawDelta(me.root.rotation.y, bearingTo(playerPlace(), other.place))) > HELD_FRONT) return false
+    const [body, player] = pairOf(other, me)
+    return clinched.ready(body, player)
+  }
+  const grabPlayer = (other: Other, npc: Npc, me: MannequinAvatar): void => {
+    pulledAt = clock
+    clinched.begin({ other, bodies: pairOf(other, me), shown: [other.shown, me.pose], tiredness: [npc.vitals.tiredness(), playerVitals.tiredness()], rolls: [roll(), roll(), roll(), roll()] })
+    me.setClinch(clinched.source)
+  }
+  /** One frame of it, the player's body drawn: what takes one of the two out of it, its knee, its end. */
+  const stepClinched = (dt: number): void => {
+    const me = avatar
+    const { other } = clinched
+    const npc = other?.npc
+    if (other && npc && me) {
+      const isGone = npc.down !== null || npc.knockedWay !== null || npc.shoved !== null || running?.other === other || boutBodies.includes(other)
+      if (isGone) clinched.lose('other')
+      if (!canBeHeld(me)) clinched.lose('player')
+      if (npc.hurt || npc.kicked || !hasHands(npc.limp.wounds.capabilities)) clinched.letGo()
+      if ((held.has('KeyS') || held.has('ArrowDown')) && clock - pulledAt > PULL_EVERY) pullFree()
+    }
+    const { knees, over } = clinched.settle(dt)
+    if (other && npc) {
+      for (const byPlayer of knees) {
+        if (byPlayer) npcTakes(other, 'stomach', pure.BOUT_KNEE.clip, false)
+        else {
+          blows.landed(pure.BOUT_KNEE.clip, 'body', chestOf(playerPlace()), pure.BOUT_KNEE.force, { to: 'player' })
+          playerTakes(other, 'stomach', pure.BOUT_KNEE.clip, false)
+        }
+      }
+      if (over) npc.close = pure.closeStateActed(npc.close)
+    }
+    me?.setClinch(clinched.source)
+  }
+  const pullFree = (): void => {
+    if (clinched.pull(playerVitals.tiredness())) pulledAt = clock
+  }
+
+  /** A body in the fight with the player right against it hops back out to its range, or takes it in its arms (`closeActionOf`). */
   const weighHop = (other: Other, npc: Npc, near: number, err: number, dt: number): void => {
     npc.close = pure.closeStateAfter({ state: npc.close, distance: near, dt })
     if (!npc.close.close || !avatar || avatar.fight.state === 'off' || npc.armed <= 0.5 || Math.abs(err) > COUNTER_ANGLE) return
     // a blow of either on its way, a defence, a reaction, a step or its wits gone: it stays
     const busy = npcBusy(other, npc) || npc.back !== null || npc.advance !== null || npc.after !== null || npc.combo !== null || npc.knockedWay !== null || npc.slip !== null || npc.check > 0.05 || npc.low > 0.05 || npc.fight?.state === 'strike' || avatar.fight.state === 'strike' || other.blows.showing > 0 || npc.vitals.state.stun > 0.5
-    const distance = hopBackOf({ state: npc.close, distance: near, tiredness: npc.vitals.tiredness(), temperament: npc.casting.temperament, busy, skeleton: other.skeleton, room: () => hopRoomOf(other) })
-    if (distance <= 0) return
+    const action = closeMoveOf({ state: npc.close, distance: near, tiredness: npc.vitals.tiredness(), temperament: npc.casting.temperament, busy, skeleton: other.skeleton, room: () => hopRoomOf(other), canGrab: () => canGrabPlayer(other, npc), roll })
+    if (action.kind === 'none') return
     npc.close = pure.closeStateActed(npc.close)
-    npc.hop.begin(other.shown, other.place, distance)
+    if (action.kind === 'hop') npc.hop.begin(other.shown, other.place, action.distance)
+    else grabPlayer(other, npc, avatar)
     engage(npc, 0)
   }
 
@@ -3487,6 +3561,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const shove = (shoveOptions: { readonly impulse?: number } = {}): boolean => {
     const me = avatar
     if (!active || !me || playerVitals.state.knockedOut || playerDown || playerShoveFall || prone?.stance.active || !playerVitals.canAfford('punch')) return false
+    if (clinched.press('shove')) return true
     shoveOverride = shoveOptions.impulse ?? null
     const thrown = me.strike(SHOVE_STRIKE) !== null
     shoveOverride = null
@@ -3545,6 +3620,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** A blow of `from` reached the player (`blocked`: on its guard): its vitals take it; a knockout lays it down. */
   const playerTakes = (from: Other, zone: FightZone, id: string, blocked: boolean, hand?: 'L' | 'R', room = 1): void => {
     fightAt = clock
+    if (from !== clinched.other) clinched.letGo()
     const out = playerVitals.state.knockedOut
     const low = playerFloored()
     if (out && !low) return
@@ -3957,6 +4033,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   // ---- the player's body -----------------------------------------------------------------------------------------------------------------------------------------------
   /** What the last blows were thrown at: nothing of it goes on with another body, or to the next time the mode opens. */
   const forgetBlows = (): void => {
+    clinched.cancel()
+    avatar?.setClinch(null)
     foe = null
     playerStrike = null
     pressedStrike = null
@@ -4318,6 +4396,15 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const target = event.target as { tagName?: string; isContentEditable?: boolean } | null
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName ?? ''))) return
     if (WALK_KEYS.has(event.code)) held.add(event.code)
+    // in somebody's arms, walking back or jumping pulls free (it neither jumps nor crouches)
+    if (clinched.other) {
+      if (!event.repeat && (event.code === 'KeyS' || event.code === 'ArrowDown' || event.code === 'Space')) pullFree()
+      if (event.code === 'Space' || event.code === 'KeyC') {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+      }
+    }
     // C: once is the room's crouch; twice within the double-tap time lies the body face down (a dive from a run); lying, C gets up (the room never sees these presses)
     if (event.code === 'KeyC' && !event.altKey) {
       if (!keptC && (event.repeat || !pressC(event.timeStamp / 1000))) return
@@ -5545,6 +5632,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (pure.isKickClip(id)) return !!avatar && !kickRefused() && pure.kickKeysReady(avatar.skeleton, id) && avatar.strike(id) !== null
     const action = ASSISTED_ACTIONS.find((entry) => entry.id === id)
     const player = playerBody()
+    if (clinched.other) return false
     if (!active || !action || !player || !facing) {
       status = active && !facing ? hintOf() : status
       return false
@@ -5888,6 +5976,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (pair) stepPair(pair, dt)
     stepReactions(dt)
     stepRoomBumps(dt, player)
+    stepClinched(dt)
     giveRoomToFallen(dt)
     for (const other of others) {
       if (other === running?.other || boutBodies.includes(other)) continue
@@ -5987,6 +6076,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         turning: npc.turn !== null,
         pivoting: npc.turn?.pivot === true,
         backing: npc.back !== null,
+        clinching: clinched.other === other,
         hopping: npc.hop.active,
         steps: npc.steps,
         armed: npc.armed,

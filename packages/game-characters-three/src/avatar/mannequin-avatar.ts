@@ -261,6 +261,13 @@ export type AvatarDownSource = (pose: Float64Array, dt: number) => {
  */
 export type AvatarStumbleSource = (pose: Float64Array, dt: number) => { readonly done: boolean; /** The pose says how high the body is, and it is on its feet: nothing else puts it on the floor, a kneel it came from neither. */ readonly stands?: boolean }
 
+/** Another body has this one in its arms (`MannequinAvatar.setClinch`): the whole pose, where it stands, and what a strike asked for meanwhile does instead. */
+export type AvatarClinchSource = {
+  /** Writes the pose over `pose` (what the body would be in without it); answers where the body stands (world; `at` is where the room has it), or null to leave the frame alone. */
+  lay(pose: Float64Array, at: { readonly x: number; readonly z: number; readonly yaw: number }, dt: number): { readonly x: number; readonly z: number; readonly yaw: number } | null
+  strike(clipId: string): void
+}
+
 /** Where a strike's knuckles go, in the world (x, y, z into `out`), asked every frame from the strike's start to its end; false when there is nothing there any more (the strike then plays as its clip). */
 export type StrikeAim = {
   (out: Float64Array): boolean
@@ -425,6 +432,8 @@ export type MannequinAvatar = {
   setProne(prone: ProneView | null): void
   /** Lays the stumble of a shove over the gait (the legs, the arms and the trunk of `source`, by its weight); it ends itself when the source says it is `done`. Null takes it off. */
   setStumble(source: AvatarStumbleSource | null): void
+  /** Puts the body in a standing clinch: the source lays the pose and says where it stands, its guard stays up, and it throws nothing. Null lets it go. */
+  setClinch(source: AvatarClinchSource | null): void
   /** The body is stumbling by `setStumble` now. */
   readonly stumbling: boolean
   /**
@@ -698,6 +707,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let proneNow: ProneView | null = null
   const pelvis = skeleton.index.get('pelvis')!
   let stumbleSource: AvatarStumbleSource | null = null
+  let clinchSource: AvatarClinchSource | null = null
+  /** The guard as the room last asked for it (a clinch holds it up meanwhile). */
+  let guardAsked = false
   let held: AvatarHeld | null = null
   let isDown = false
   /** The seconds left of its rise going into the pose of its feet (`riseInto`): no gait begins meanwhile (the place still catches up with the hips, and a clip begun over the flinch bent the trunk twice in a frame). */
@@ -1496,7 +1508,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const stepLens = (dt: number): void => {
     const camera = view.mode === 'first' ? view.camera : null
     if (camera) mannequin.root.updateWorldMatrix(true, false)
-    lensRoom.step(mannequin.root.localToWorld(readEye(lensEye)), camera, around, dt)
+    lensRoom.step(mannequin.root.localToWorld(readEye(lensEye)), camera, around, dt, clinchSource !== null)
   }
   return {
     root: mannequin.root,
@@ -1524,8 +1536,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     update(dt, told) {
       clock += dt
       landedAt.has = false
-      // the step of a blow is the feet's own: no gait goes with the speed it gives the body
-      const asked = stride.quiet || intoFeet > 0 ? { ...told, speed: 0 } : told
+      // the step of a blow (or of a clinch) is the feet's own: no gait goes with the speed it gives the body
+      const asked = stride.quiet || intoFeet > 0 || clinchSource ? { ...told, speed: 0 } : told
       if (wounds && (woundGait || isHurting(wounds))) (woundGait ??= pure.createWoundGait(skeleton)).step(dt, wounds)
       const limps = woundGait?.isActive ? woundGait : null
       const state = limps && asked.running && !limps.canRun && gaitsNow().run < gaitsNow().walk * STILL_RUNS ? { ...asked, running: false } : asked
@@ -1863,7 +1875,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         // the shove's palms belong on the skin: the clearance gives way to them
         if (!coming) layShove()
       }
-      pure.poseSkeleton(skeleton, pose, posed, stand)
+      const clinched = clinchSource?.lay(pose, { x: root.position.x, z: root.position.z, yaw: root.rotation.y }, dt) ?? null
+      if (clinched) {
+        root.position.set(clinched.x, root.position.y, clinched.z)
+        root.rotation.y = clinched.yaw
+      }
+      pure.poseSkeleton(skeleton, pose, posed, clinched ? true : stand)
       if (!fights) clearance.reset(pose, posed)
       if (isOnBody) {
         const { volume } = pure.ground.groundOf(skeleton)
@@ -1887,7 +1904,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
       // the tool in the hands: the arms reach for its grips from the shoulders as they stand now (a body down or lying lets it go)
       const groundedView = !air && !state.airborne && !move && !state.down && choice.id !== 'prone'
-      paceViewEye(groundedView ? dt : 0, groundedView && isGait(playing.id))
+      paceViewEye(groundedView ? dt : 0, groundedView && (clinched !== null || isGait(playing.id)))
       if (held && !isLying && !downSource) held.apply(pose, posed, null, 0)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
@@ -1977,6 +1994,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     setStumble(next) {
       stumbleSource = next
     },
+    setClinch(next) {
+      if (next === clinchSource) return
+      if (next) fight.guard(true)
+      else if (!guardAsked) fight.guard(false)
+      clinchSource = next
+    },
     get stumbling() {
       return stumbleSource !== null
     },
@@ -1984,6 +2007,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return isDown
     },
     strike(clipId, limb) {
+      if (clinchSource) {
+        clinchSource.strike(clipId)
+        return null
+      }
       const asked = fightMoveOf(clipId, limb, leadOf())
       const id = asked === null ? null : (strikeChoice?.(asked) ?? asked)
       const toContact = id === null ? null : fight.press(id)
@@ -2086,7 +2113,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       heldYaw = yaw
     },
     guard(on) {
-      fight.guard(on)
+      guardAsked = on
+      if (on || !clinchSource) fight.guard(on)
       return true
     },
     onHit(listener) {
