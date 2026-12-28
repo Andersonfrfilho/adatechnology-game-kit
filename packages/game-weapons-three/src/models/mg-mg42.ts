@@ -1,3 +1,4 @@
+import { bipodLeg } from './attachments/bipod'
 import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import { recordFitting } from './capture'
 import { buildBeltBox } from './attachments/belt-box'
@@ -72,13 +73,13 @@ function buildShroud(kit: ModelKit, group: Parent, parts: ModelParts, length: nu
   box(group, 0.01, 0.036, 0.008, M.dark, 1.045, 0.052, 0)
 }
 
-/** The bipod at the front of the shroud, its two legs splayed forward. */
+/** The bipod at the front of the shroud, its two legs splayed forward when out and back under the shroud when folded. */
 function buildBipod(kit: ModelKit, group: Parent): void {
   const { M, box, cylinderX } = kit
   cylinderX(group, 0.011, 0.04, M.dark, 1.0, -SHROUD_HEIGHT / 2 - 0.01, 0, 12)
   for (const side of [-1, 1]) {
     const leg = kit.pivot(group, 1.0, -SHROUD_HEIGHT / 2 - 0.01, side * 0.015)
-    leg.rotation.set(side * 0.2, 0, 0.35 + (side > 0 ? 0.25 : 0))
+    bipodLeg(leg, [side * -0.2, 0, 0.35], -1)
     box(leg, 0.008, 0.26, 0.008, M.dark, 0, -0.13, 0)
     box(leg, 0.03, 0.01, 0.014, M.dark, 0.012, -0.26, 0)
   }

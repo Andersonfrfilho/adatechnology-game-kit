@@ -257,7 +257,7 @@ describe('what the accessories do', () => {
     expect(new Set(Array.from({ length: 12 }, (_, seed) => run(seed + 100, true).breakAt)).size).toBeGreaterThan(3)
   })
 
-  it('cuts the recoil of a bipod only when supported and a vertical grip always', () => {
+  it('cuts the recoil of a bipod only with its legs out on something and a vertical grip always', () => {
     const base = arsenal.weapons.get('colt_m4a1')
     if (base?.action.kind !== 'firearm') throw new Error('no m4')
     const grip = fitted(arsenal.create('colt_m4a1'), 'vertical_grip', 'field')
@@ -266,6 +266,7 @@ describe('what the accessories do', () => {
     expect(bipod.trigger(ORIGIN, AIM, 0, false).recoil[0]).toBeCloseTo(base.action.recoil[0], 10)
     const lying = fitted(arsenal.create('colt_m4a1'), 'bipod', 'field')
     lying.setStance({ supported: true })
+    expect(lying.toggle('bipod')).toBe(true)
     expect(lying.trigger(ORIGIN, AIM, 0, false).recoil[0]).toBeCloseTo(base.action.recoil[0] * 0.4, 10)
   })
 

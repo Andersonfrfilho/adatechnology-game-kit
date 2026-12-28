@@ -104,7 +104,7 @@ describe('what goes on each of them', () => {
     hk_g36: [M, T, C, L, 'ag36'], hk_g36k: [M, T, C, L, 'ag36'], hk_g36c: [O, M, T, C, L], steyr_aug_a1: [M, C, L], famas: [C, L], iwi_tavor: [O, M, T, C, L], l85a2: [O, M, T, C, L, 'ag36'],
     ak_47: [S, D, M, T, C, L], akm: [S, D, M, T, C, L, 'gp_25'], ak_74: [S, D, M, C, L, 'gp_25'], aks_74u: [D, M, C, L], ak_12: [...RAILED, 'gp_25'],
     fn_fal: [D, M, T, C, L], fn_parafal: [D, M, T, C, L], hk_g3a3: [M, T, C, L], fn_scar_h: [S, D, O, G, B, R, M, C, L], fn_scar_l: [O, G, B, R, M, T, C, L],
-    rpk: [S, D, B, T, C, L], fn_minimi: BELT, fn_m249: BELT, fn_minimi_para: BELT, pkm: BELT, m60: BELT, fn_mag: BELT, fn_m240b: [O, ...BELT], mg3: BELT, mg42: [L, P], browning_m2: [L, P, N], m134: [L, P, N],
+    rpk: [S, D, B, T, C, L], fn_minimi: BELT, fn_m249: BELT, fn_minimi_para: BELT, pkm: BELT, m60: BELT, fn_mag: BELT, fn_m240b: [O, ...BELT], mg3: BELT, mg42: [B, L, P], browning_m2: [L, P, N], m134: [L, P, N],
   }
 
   it('every gun with a contract is in the list', () => {

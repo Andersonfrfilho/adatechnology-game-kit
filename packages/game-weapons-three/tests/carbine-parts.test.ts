@@ -44,8 +44,8 @@ describe('an accessory with its size read somewhere', () => {
   it('the legs of the grip come out to their height and their width, and go back in', () => {
     const { legs } = catalogue.get('grip_bipod')!
     const { size, rig, model } = drawn('grip_bipod', 'rail_bottom', true)
-    expect(Math.abs(size.y - legs!.height)).toBeLessThan(OFF)
-    expect(Math.abs(size.z - legs!.width)).toBeLessThan(2 * OFF)
+    expect(Math.abs(size.y - legs!.height!)).toBeLessThan(OFF)
+    expect(Math.abs(size.z - legs!.width!)).toBeLessThan(2 * OFF)
     rig.sync([{ id: 'grip_bipod', mount: 'rail_bottom', on: false }])
     const shown: THREE.Object3D[] = []
     model.root.getObjectByName('attachment:grip_bipod')!.traverseVisible((node) => void shown.push(node))

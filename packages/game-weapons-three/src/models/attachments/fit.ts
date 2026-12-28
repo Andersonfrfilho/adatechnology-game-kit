@@ -1,3 +1,4 @@
+import { setLegs } from './bipod'
 import type * as THREE_NS from 'three'
 import type { LightBudget } from '@adatechnology/game-render-three'
 import type { AttachmentDef, FittedAttachment } from '@adatechnology/game-weapons'
@@ -139,7 +140,8 @@ export function fitAttachmentModels(model: WeaponModel, fitted: readonly FittedA
     const beams = options.areBeamsOn?.() ?? true
     for (const [id, entry] of drawn) {
       entry.model.object.visible = isDrawn
-      entry.model.setOn?.(beams && switchedOn.get(id) === true)
+      // the layer of the beams is of what shines: the legs of a bipod are not in it
+      entry.model.setOn?.((beams || options.catalogue.get(id)?.legs !== undefined) && switchedOn.get(id) === true)
     }
   }
 
@@ -150,7 +152,10 @@ export function fitAttachmentModels(model: WeaponModel, fitted: readonly FittedA
     if (list.some((part) => part.mount === STOCK && !drawn.has(part.id)) || (stockDrawn() && !list.some((part) => part.mount === STOCK))) for (const [id, entry] of [...drawn]) if (entry.mount === 'sling' || entry.mount === STOCK) take(id)
     for (const [id, objects] of Object.entries(parts.fittings ?? {})) {
       if (id === MUZZLE_DEFAULT) continue
-      for (const object of objects) object.visible = wanted.has(id)
+      for (const object of objects) {
+        object.visible = wanted.has(id)
+        setLegs(object, wanted.get(id)?.on === true)
+      }
     }
     for (const object of parts.fittings?.[MUZZLE_DEFAULT] ?? []) object.visible = !list.some((part) => part.mount === 'muzzle')
     // what a drawn accessory hides stays hidden, whatever the lines above showed again

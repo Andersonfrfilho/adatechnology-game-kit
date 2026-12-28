@@ -32,7 +32,7 @@ const HIP = { up: 0.02, out: 0.006 } as const
 export const buildGripBipod: AttachmentModelBuilder = ({ kit, attachment }): AttachmentModel => {
   const { M, box, cylinderY, cylinderZ } = kit
   const length = attachment.dims?.length ?? 0.146
-  const { height, width } = attachment.legs ?? { height: 0.2096, width: 0.184 }
+  const { height = 0.2096, width = 0.184 } = attachment.legs ?? {}
   const group = kit.group()
   box(group, 0.05, 0.016, 0.034, M.dark, 0, -0.008, 0)
   cylinderZ(group, 0.007, 0.012, M.metal, 0.012, -0.008, 0.022, 14)

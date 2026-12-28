@@ -683,6 +683,7 @@
       "bipod_stud"
     ],
     "mass": 0.4,
+    "legs": {},
     "install": "field",
     "model": "bipod",
     "sources": [

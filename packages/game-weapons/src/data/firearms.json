@@ -9478,6 +9478,16 @@
     ],
     "mounts": [
       {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "bipod_stud"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html"
+      },
+      {
         "kind": "sling",
         "interfaces": [
           "swivel"
@@ -9497,7 +9507,12 @@
         "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html"
       }
     ],
-    "fitted": []
+    "fitted": [
+      {
+        "id": "bipod",
+        "mount": "rail_bottom"
+      }
+    ]
   },
   {
     "id": "vss_vintorez",
