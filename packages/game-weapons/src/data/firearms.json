@@ -1515,7 +1515,10 @@
         "auto",
         "semi"
       ],
-      "magazine": 25,
+      "magazine": 30,
+      "magazineOptions": [
+        13
+      ],
       "reload": 2.5,
       "muzzleSpeed": 290,
       "spreadDeg": 1.5,
@@ -1694,8 +1697,10 @@
       "rpm": 1150,
       "modes": [
         "auto",
+        "burst",
         "semi"
       ],
+      "burst": 3,
       "magazine": 30,
       "reload": 2.4,
       "muzzleSpeed": 370,

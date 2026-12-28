@@ -21,6 +21,14 @@ const from = (url: string, others: Partial<SubmachineGunContract['sources']> = {
 })
 const photo = (file: string): string => `https://commons.wikimedia.org/wiki/File:${file}`
 
+const MP5 = 'https://archive.org/download/gunmanual_Hk_Mp5/Hk%20Mp5.pdf'
+const UMP = 'https://archive.org/download/MManuals/HkUmp40.pdf'
+const MP7_LEAFLET = 'https://archive.org/download/MManuals/HkMp7a1_text.pdf'
+const P90 = 'https://en.wikipedia.org/wiki/FN_P90'
+const PS90 = 'https://www.policemag.com/articles/fnh-usa-ps90-carbine'
+const VECTOR_MANUAL = 'https://joturvmcygdmpnhfsslu.supabase.co/storage/v1/object/public/gun-manuals/kriss/vector-2024.pdf'
+const SCORPION = 'https://www.czfirearms.com/mle-products/submachine-guns/cz-scorpion-evo-3-a1'
+const SCORPION_REVIEW = 'https://athlonoutdoors.com/article/cz-scorpion-evo-3-a1-9mm/'
 const UZI = 'https://en.wikipedia.org/wiki/Uzi'
 const UZI_MANUAL = 'https://archive.org/download/MManuals/UziSmgOperationManualCal9mmParabellum_text.pdf'
 const MAC = 'https://en.wikipedia.org/wiki/MAC-10'
@@ -35,8 +43,66 @@ const PPSH = 'https://en.wikipedia.org/wiki/PPSh-41'
 const PPSH_REVIEW = 'https://athlonoutdoors.com/article/soviet-ppsh-41-submachine-gun/'
 const THOMPSON = 'https://smallarmsreview.com/?p=37511'
 
+/** What the 9 mm MP5s share: no hold-open (an empty gun is worked by its handle, caught in the notch at the rear and slapped off it), the lever's tail going down from safe, a paddle and a button. */
+const ROLLER_MP5 = {
+  bolt: 'closed',
+  holdsOpen: false,
+  charging: { side: 'left', reciprocates: false },
+  selector: { place: 'left', positions: ['safe', 'semi', 'auto'] },
+  // the button on the right of the well does the same for the trigger hand's index
+  release: { kind: 'paddle', place: 'behind_magazine' },
+  seating: null,
+  ejects: 'right',
+  safeties: [],
+} as const
+
 /** Every submachine gun of the arsenal, by id. One without an entry fails the contract's test, but for those still pending there. */
 export const SUBMACHINE_GUNS: Readonly<Record<WeaponId, SubmachineGunContract>> = {
+  hk_mp5a3: { ...ROLLER_MP5, support: 'forend', sources: from(MP5, { seating: null, ejects: photo('MP5A3.jpg') }) },
+  hk_mp5sd3: { ...ROLLER_MP5, support: 'forend', sources: from(MP5, { seating: null, ejects: photo('MP5SD.JPG') }) },
+  hk_mp5k: { ...ROLLER_MP5, support: 'front_grip', sources: from(MP5, { seating: null, ejects: photo('MP5K_Submachine_Gun_(7414624602).jpg'), support: photo('MP5K_Submachine_Gun_(7414624602).jpg') }) },
+  hk_ump_45: {
+    bolt: 'closed',
+    holdsOpen: true,
+    charging: null,
+    selector: { place: 'both', positions: ['safe', 'semi', 'auto'] },
+    release: { kind: 'lever', place: 'behind_magazine' },
+    seating: null,
+    ejects: 'right',
+    safeties: [],
+    support: 'forend',
+    sources: from(UMP, { charging: null, seating: null }),
+  },
+  // the manual read is of the .45 and the .40 only
+  hk_ump9: { bolt: null, holdsOpen: null, charging: null, selector: null, release: null, seating: null, ejects: null, safeties: [], support: null, sources: PENDING },
+  hk_mp7a1: {
+    bolt: null,
+    holdsOpen: null,
+    charging: { side: 'rear', reciprocates: null },
+    selector: null,
+    release: { kind: 'button', place: 'both' },
+    seating: 'straight',
+    ejects: null,
+    safeties: ['trigger'],
+    support: 'front_grip',
+    sources: from(MP7_LEAFLET, { bolt: null, holdsOpen: null, selector: null, ejects: null }),
+  },
+  fn_p90: {
+    bolt: 'closed', holdsOpen: null, charging: { side: 'both', reciprocates: null }, selector: null, release: { kind: 'button', place: 'both' }, seating: null, ejects: 'down', safeties: [], support: null,
+    sources: from(P90, { holdsOpen: null, selector: null, release: PS90, seating: null, support: null }),
+  },
+  fn_ps90: {
+    bolt: 'closed', holdsOpen: null, charging: { side: 'both', reciprocates: null }, selector: { place: 'guard', positions: ['safe', 'semi'] }, release: { kind: 'button', place: 'both' }, seating: null, ejects: 'down', safeties: [], support: null,
+    sources: from(PS90, { bolt: P90, holdsOpen: null, seating: null, support: null }),
+  },
+  kriss_vector: {
+    bolt: 'closed', holdsOpen: true, charging: { side: 'left', reciprocates: null }, selector: null, release: null, seating: null, ejects: null, safeties: ['lever'], support: null,
+    sources: from(VECTOR_MANUAL, { charging: 'https://thetruthaboutguns.com/gun-review-kriss-vector-smg', selector: null, release: null, seating: null, ejects: null, support: null }),
+  },
+  cz_scorpion_evo_3: {
+    bolt: 'closed', holdsOpen: true, charging: null, selector: null, release: { kind: 'lever', place: 'behind_magazine' }, seating: null, ejects: null, safeties: [], support: 'forend',
+    sources: from(SCORPION, { holdsOpen: SCORPION_REVIEW, charging: null, selector: null, release: SCORPION_REVIEW, seating: null, ejects: null }),
+  },
   uzi: {
     bolt: 'open',
     // the manual says it stays behind "in certain cases" only: no hold-open to count on, and nothing says how often

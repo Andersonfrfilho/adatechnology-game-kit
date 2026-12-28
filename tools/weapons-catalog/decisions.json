@@ -2743,6 +2743,18 @@
         },
         "source": "arsenal",
         "reason": "Arsenal §06: 1 ou 2 tiros juntos; a salva dispara os dois canos de uma vez."
+      },
+      "CZ Scorpion EVO 3": {
+        "value": {
+          "modes": [
+            "auto",
+            "burst",
+            "semi"
+          ],
+          "burst": 3
+        },
+        "source": "reference",
+        "reason": "Semi, rajada de 3 e automática. https://www.czfirearms.com/mle-products/submachine-guns/cz-scorpion-evo-3-a1"
       }
     },
     "byFamily": {
@@ -2817,6 +2829,16 @@
       },
       "source": "reference",
       "reason": "Carregadores de caixa de 20 e 30, sem tambor. https://smallarmsreview.com/?p=37511"
+    },
+    "Kriss Vector": {
+      "value": {
+        "magazine": 30,
+        "magazineOptions": [
+          13
+        ]
+      },
+      "source": "reference",
+      "reason": ".45: carregadores de 13 e de 30 (MagEx2). Manual Vector Gen III, https://joturvmcygdmpnhfsslu.supabase.co/storage/v1/object/public/gun-manuals/kriss/vector-2024.pdf"
     }
   },
   "siblingTimings": {
