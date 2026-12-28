@@ -1,5 +1,27 @@
 # @adatechnology/game-characters-three
 
+## 0.30.0
+
+### Minor Changes
+
+- 38f41a9: O corpo ferido anda conforme o lugar da ferida. `createWoundGait` (puro) lê o clipe de andar ou correr do próprio corpo e o que ele ainda consegue fazer (`BodyCapabilities`): manca (menos tempo na perna ferida, passo curto, tronco sobre ela), arrasta a perna e não corre, anda curvado com a mão na barriga ou cambaleia. O pé no chão fica onde pousou, a ferida entra e sai aos poucos e o corpo são continua no clipe, bit a bit. No manequim, `MannequinAvatar.setWounds` liga isso ao corpo, `gaits()` devolve as velocidades reduzidas e `onHit` avisa cada golpe levado. No modo jogar e no estande, tiros, golpes e quedas passam a ferir, no lugar em que acertam e também com o corpo no chão (a rasteira, na canela); golpe só no peito não muda nada; levantar não cura. Com uma perna grave ninguém chuta (o jogador lê o motivo na tela), e o boneco ferido avança, recua e vira mais devagar. Com as duas pernas graves o jogador cai e rasteja, e o boneco fica no chão; derrubado ou nocauteado assim, o jogador passa do chão direto para o rastejo, sem ficar de pé, e uma ação a dois que já começou vai até o fim antes da queda. Limites: o passo de lado não tem manqueira própria (só fica mais lento), e a perna que fica grave quando o jogador já está quase de pé deixa ele terminar de levantar antes de cair. O painel ganhou "Sua ferida", "Ferida do boneco mais perto" e, no modo jogar, o boneco que anda de um lado ao outro.
+
+### Patch Changes
+
+- Updated dependencies [38f41a9]
+- Updated dependencies [85de81b]
+  - @adatechnology/game-characters@0.9.0
+  - @adatechnology/game-characters-people@0.7.6
+  - @adatechnology/game-crowd@0.9.3
+
+## 0.29.1
+
+### Patch Changes
+
+- 27b4218: O soco de lado chega à pele quando um dos dois se mexe no contato: o punho acompanha o corpo golpeado, posado depois do jogador no mesmo quadro (`MannequinAvatar.followStruck`), sem passar do alcance do braço nem entrar mais em nenhum dos dois corpos, e o quadro redesenhado não reinicia o movimento das partes moles (`Mannequin.apply` com `frameSeconds` nulo). Quem golpeia ou empurra andando mira a partir da bacia que o passo gira, não da do clipe (o punho ficava até 13 cm fora do alvo, a segunda palma do empurrão até 26 cm); agachado continua como antes.
+
+  Limites que restam: andando para a direita (D) a 0,6 m o punho para a até 2,2 cm da cabeça; com a câmera a 60° e o corpo a 0,5 m, em 1 de 20 fases do movimento do corpo ele para a 2,4 cm, porque o braço chega ao alvo e é recuado para não atravessar os corpos (não há movimento a acompanhar); no empurrão andando a segunda palma ainda pode parar a até 11 cm do peito; agachado, o soco mirado na cabeça pode acertar o tronco, até 6,6 cm fora da pele; o punho que só conta pelo toque (parou antes do alvo) não acompanha o corpo.
+
 ## 0.29.0
 
 ### Minor Changes

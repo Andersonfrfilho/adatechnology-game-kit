@@ -124,5 +124,7 @@ export { BOUT_MOVES, BOUT_RULES, boutClipOf, boutPushOf, boutSideOf, boutStepPla
 export type { Bout, BoutEvent, BoutFallTimes, BoutFighter, BoutFighterSpec, BoutHop, BoutMove, BoutOptions, BoutPhase, BoutPlace, BoutStep, BoutVitals, BoutZone } from './bout'
 export { ABOUT_FACE, VIEW_BEHIND_SHIELD, createAboutFace, createAboutFaceBody } from './about-face'
 export type { AboutFace, AboutFaceBody, AboutFaceRules, AboutFaceSpan } from './about-face'
+export { WOUND_GAIT, bellyPlaceOf, createWoundGait } from './wound-gait'
+export type { LegGaitRules, WoundGait, WoundGaitRules } from './wound-gait'
 export { FREE_WALK, createFreeWalk, createRecenter, dampStep, headingOf, turnsBody, wishAngleOf, wrapAngle } from './free-walk'
 export type { Damp, FreeWalk, FreeWalkInput, FreeWalkRules, FreeWalkState, Recenter, RecenterView } from './free-walk'

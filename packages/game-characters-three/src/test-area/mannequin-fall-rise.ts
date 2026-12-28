@@ -189,6 +189,18 @@ export const loseToneOf = (body: ToneLayers, dt: number = pure.KNOCKOUT_TONE_LOS
   body.fight = null
 }
 
+/** The rise a seated body with no leg to stand on goes over onto its belly by (the rise from the seat never lies on it), and the seconds it takes to come into it: CHOSEN. */
+export const ROLL_FROM_SEAT = { up: 'shove_get_up_left', into: 0.4 } as const
+/** Seconds from a rise's hands and knees in which a body goes on to the crawl. */
+const FOURS_FOR = 0.2
+/** Where in a rise a body with no leg to stand on goes on to the crawl (`t` to `until`): flat on its belly, or on its hands and knees (`from`) in a rise that never lies on it; null: neither. */
+export const crawlFromOf = ({ keys }: Pick<pure.ground.GroundAnimation, 'keys'>): { readonly t: number; readonly until: number; readonly from: 'all_fours' | null } | null => {
+  const at = (posture: pure.ground.GroundPostureId): number | undefined => keys.find((key) => key.posture === posture && !key.between)?.t
+  const belly = at('prone_rest'), fours = at('all_fours')
+  if (belly !== undefined) return { t: belly, until: fours ?? belly + FOURS_FOR, from: null }
+  return fours === undefined ? null : { t: fours, until: fours + FOURS_FOR, from: 'all_fours' }
+}
+
 /** How far (radians) a rise has turned the body about the vertical at time `t`: from none to `pure.ground.endHeadingOf`, eased over the turn over on the floor (the keys with an `axis`). */
 export const risenTurnAt = (animation: pure.ground.GroundAnimation, t: number): number => {
   const heading = pure.ground.endHeadingOf(animation)
@@ -234,9 +246,11 @@ export const risenBackAt = (animation: pure.ground.GroundAnimation, t: number): 
   return u * u * (3 - 2 * u)
 }
 
-/** How far (0 to 1) the player's place has come to its hips at time `t` of a rise: all of it before the way back starts (`backFromOf`), so the body turns about its own hips, eased. */
-export const carriedAt = (animation: pure.ground.GroundAnimation, t: number): number => {
-  const u = Math.min(1, Math.max(0, t / Math.max(1e-6, backFromOf(animation))))
+/**
+ * How far (0 to 1) the player's place has come to its hips at time `t` of a rise: all of it by `by` seconds, before the way back starts (`backFromOf`) unless told, so the body turns about its own hips, eased.
+ */
+export const carriedAt = (animation: pure.ground.GroundAnimation, t: number, by = backFromOf(animation)): number => {
+  const u = Math.min(1, Math.max(0, t / Math.max(1e-6, by)))
   return u * u * (3 - 2 * u)
 }
 
@@ -263,7 +277,7 @@ export const createRiseCarry = (view: () => { moveBy?(dx: number, dz: number): v
   const out = { x: 0, z: 0 }
   return {
     /** The rise is at `t`: how much of the way the place has to have come by now. */
-    at(animation: pure.ground.GroundAnimation, t: number): void {
+    at(animation: pure.ground.GroundAnimation, t: number, by?: number): void {
       if (fallen) {
         // it rises from where it lies, wherever the clip of the rise begins
         fallen = null
@@ -271,7 +285,7 @@ export const createRiseCarry = (view: () => { moveBy?(dx: number, dz: number): v
         offZ = lay.z
         rested = true
       }
-      next = carriedAt(animation, t)
+      next = carriedAt(animation, t, by)
     },
     /** The clip has the hips at (`x`, `z`) of the body's frame, from where they stand at rest, the body turned `yaw`: where to draw them (the same object every frame), the place moved on. */
     hips(x: number, z: number, yaw: number): { readonly x: number; readonly z: number } {
