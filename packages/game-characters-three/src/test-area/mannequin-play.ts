@@ -173,6 +173,8 @@ export type MannequinPlayOptions = {
   readonly aimReadout?: AimReadout | undefined
   /** Who may kick whom in the groin with the front kick (default `GROIN_KICK_RULE` of game-characters: a woman, a man); null, nobody. */
   readonly groinKick?: pure.GroinKickRule | null | undefined
+  /** Whether two that fight grab each other when they are too close (default true); without it they hop back or do nothing. */
+  readonly clinch?: boolean | undefined
 }
 
 /** What `enter` lays: the bodies standing about and the pair (default), or the player's body alone. */
@@ -3889,7 +3891,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         centre = spot
       }
     }
-    const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts, casting: (id) => others.find((other) => other.body.id === id)?.npc?.casting ?? castingOf(id), blows, room: (place) => freeBehindOf({ place, bodies: floorSpotsBut(fighters), lets: roomLets }) })
+    const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts, casting: (id) => others.find((other) => other.body.id === id)?.npc?.casting ?? castingOf(id), blows, room: (place) => freeBehindOf({ place, bodies: floorSpotsBut(fighters), lets: roomLets }), around: { bodies: () => floorSpotsBut(fighters), lets: roomLets }, clinch: options.clinch })
     for (const other of fighters) {
       reactions.delete(other)
       if (other.npc) endHop(other.npc)

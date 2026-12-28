@@ -12,7 +12,7 @@ import type { FloorPlace } from '../avatar/mannequin-play-logic'
  */
 
 /** Two places this near are a body in the way (the play mode's own separation). */
-const BODY_WAY = 0.5
+export const BODY_WAY = 0.5
 /** The floor behind is looked at from this far down to nothing, in these steps (metres): the longest hop and what is left free behind it. */
 const ROOM_FAR = pure.CLOSE_QUARTERS.longest + pure.CLOSE_QUARTERS.behind
 const ROOM_STEP = 0.1

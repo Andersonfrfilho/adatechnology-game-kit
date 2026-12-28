@@ -32,7 +32,7 @@ export const CLINCH: ClinchRules = Object.freeze({
   hold: [1, 2.2] as const,
   knee: 0.34,
   kneeStays: 0.1,
-  leave: 0.7,
+  leave: 0.76,
   keeps: [0.38, 0.5] as const,
   shove: 0.4,
   kneeShare: 0.35,

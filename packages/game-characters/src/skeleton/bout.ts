@@ -50,6 +50,9 @@ export const BOUT_MOVES: readonly BoutMove[] = [
   { id: 'round_kick', clip: 'kick_round', kind: 'kick', zone: 'ribs', limb: 'rear', force: 1, reach: 0.98, contact: 0.38, end: 0.78, push: [-1, -0.25] },
 ]
 
+/** The knee of a clinch (`Bout.knee`), into the belly held: no blow a fighter picks. Force CHOSEN, under a front kick's: it has no room. */
+export const BOUT_KNEE: BoutMove = { id: 'knee', clip: 'kick_front', kind: 'kick', zone: 'stomach', limb: 'rear', force: 0.55, reach: 0.7, contact: 0.34, end: 0.44, push: [0, -1] }
+
 /** The chosen numbers of the bout (see the file's comment). */
 export const BOUT_RULES = Object.freeze({
   /** Where the two meet: each stops this far from the middle (metres), facing the other, in guard. */
@@ -107,7 +110,7 @@ export type BoutFighterSpec = { readonly id: string; readonly skill: 'trained' |
 export type BoutPlace = { readonly x: number; readonly z: number; readonly yaw: number }
 
 /** What a fighter is doing. */
-export type BoutPhase = 'walk' | 'guard' | 'strike' | 'step' | 'block' | 'slip' | 'hop' | 'hurt' | 'fall' | 'out' | 'rise' | 'won' | 'done'
+export type BoutPhase = 'walk' | 'guard' | 'strike' | 'step' | 'block' | 'slip' | 'hop' | 'clinch' | 'hurt' | 'fall' | 'out' | 'rise' | 'won' | 'done'
 
 /** A step playing: its name (the area's `StepPlanId`: `step:20`, `step:-25`, `aside:25`, `pivot:30:L`), its plan, where it began and its clock. */
 export type BoutStep = { readonly id: string; readonly plan: Stepping; readonly start: BoutPlace; t: number }
@@ -185,6 +188,14 @@ export type Bout = {
   reachExcess(by: number, move: BoutMove): number
   /** Fighter `who`, standing in its guard, hops back: it chooses nothing until it is over, and a blow that lands takes its toll without stopping it (the body is in the air). False out of the guard. */
   hop(who: number, hop: BoutHop): boolean
+  /** Fighter `who` grabs the other, both in their guard: neither chooses anything until `part`, and the host moves their `place`s. False when one is not in its guard. */
+  clinch(who: number): boolean
+  /** The clinch is over: both back in their guard (one that fell in it stays down). */
+  part(): void
+  /** The knee of `by` lands in the clinch (`BOUT_KNEE`): the other's vitals take it and may lay it out. Its events come with the next `step`. */
+  knee(by: number): void
+  /** A number from 0 to 1 of the bout's own seeded stream. */
+  roll(): number
 }
 
 const DEG = Math.PI / 180
@@ -267,6 +278,8 @@ export function createBout(options: BoutOptions): Bout {
   })
   const fighters: [BoutFighter, BoutFighter] = [fighterOf(0), fighterOf(1)]
   const events: BoutEvent[] = []
+  /** What a knee did between two steps. */
+  const late: BoutEvent[] = []
   let clock = 0
   let loser: number | null = null
   let knockoutAt: number | null = null
@@ -405,13 +418,13 @@ export function createBout(options: BoutOptions): Bout {
     events.push({ type: 'defend', by: i, how: 'block', level })
   }
   /** The contact of fighter `i`'s blow on the other: missed out of reach or on a body down, slipped, blocked at its height, or landed (the vitals take it, and may lay the other out). */
-  const contact = (i: number): void => {
+  const contact = (i: number, move: BoutMove = fighters[i]!.move!, held = false): void => {
     const f = fighters[i]!
     const other = fighters[1 - i]!
-    const move = f.move!
     const facing = Math.abs(yawDelta(f.place.yaw, bearingTo(f.place, other.place))) < 40 * DEG
     let outcome: 'landed' | 'blocked' | 'slipped' | 'missed'
-    if (!standing(other) || !facing || reachExcess(i, move) > R.reachSlack) outcome = 'missed'
+    if (held) outcome = 'landed'
+    else if (!standing(other) || !facing || reachExcess(i, move) > R.reachSlack) outcome = 'missed'
     else if (other.phase === 'slip') outcome = 'slipped'
     else if (other.block && clock <= other.blockUntil && (other.block === 'high') === (move.zone === 'head')) outcome = 'blocked'
     else outcome = 'landed'
@@ -432,7 +445,7 @@ export function createBout(options: BoutOptions): Bout {
         other.block = null
         loser = 1 - i
         knockoutAt = clock
-        f.phase = f.phase === 'strike' ? 'strike' : 'won'
+        f.phase = f.phase === 'strike' || f.phase === 'clinch' ? f.phase : 'won'
         events.push({ type: 'contact', by: i, move, outcome, damage, stun })
         events.push({ type: 'knockout', who: 1 - i, direction, cause: result.knockout, move })
         f.count.landed++
@@ -441,7 +454,7 @@ export function createBout(options: BoutOptions): Bout {
     }
     f.count[outcome === 'landed' ? 'landed' : outcome === 'blocked' ? 'blocked' : outcome === 'slipped' ? 'slipped' : 'missed']++
     events.push({ type: 'contact', by: i, move, outcome, damage, stun })
-    if (outcome === 'landed' && other.phase !== 'strike' && other.phase !== 'hop') {
+    if (outcome === 'landed' && other.phase !== 'strike' && other.phase !== 'hop' && !held) {
       other.phase = 'hurt'
       other.t = (move.zone === 'head' ? -R.hurt.head : -R.hurt.body) * (1 + other.vitals.state.stun)
       other.step = null
@@ -509,6 +522,8 @@ export function createBout(options: BoutOptions): Bout {
         }
         return
       }
+      case 'clinch':
+        return
       case 'strike': {
         const move = f.move!
         f.moveT += dt * f.vitals.speed()
@@ -610,8 +625,34 @@ export function createBout(options: BoutOptions): Bout {
       f.block = null
       return true
     },
+    clinch(who) {
+      if (over || loser !== null || fighters[who]!.phase !== 'guard' || (fighters[1 - who]!.phase !== 'guard' && fighters[1 - who]!.phase !== 'block')) return false
+      for (const f of fighters) {
+        f.phase = 'clinch'
+        f.t = 0
+        f.block = null
+      }
+      return true
+    },
+    part() {
+      for (const [i, f] of fighters.entries()) {
+        if (f.phase !== 'clinch') continue
+        f.phase = loser === 1 - i ? 'won' : 'guard'
+        f.t = 0
+        f.think = Math.max(0.15, drawIn(R.think[f.spec.skill]) * 0.5)
+      }
+    },
+    knee(by) {
+      if (over || fighters[by]!.phase !== 'clinch' || fighters[1 - by]!.phase !== 'clinch') return
+      fighters[by]!.count.thrown++
+      const from = events.length
+      contact(by, BOUT_KNEE, true)
+      late.push(...events.splice(from))
+    },
+    roll: random,
     step(dt) {
       events.length = 0
+      events.push(...late.splice(0))
       if (over || dt <= 0) return events
       clock += dt
       stepFighter(0, dt)

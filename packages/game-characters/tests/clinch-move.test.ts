@@ -18,9 +18,13 @@ const PAIRS: readonly (readonly [Name, Name])[] = [['man', 'woman'], ['woman', '
 const ENDINGS: readonly pure.ClinchEnding[] = ['shove', 'knee', 'release', 'broken']
 /** Metres: the deepest a skin may be in the other's, the farthest a palm may be from the skin it holds, the most a standing foot slides in a frame and a joint goes in one of 1/60 s. */
 const DEEP = 0.03
+/** The arms past each other, on their way to the other and back from it (`mannequin-shove-close.test.ts` lets a palm on its way 0.07). */
+const PASSING = 0.055
 const OFF = 0.03
 const SLIDE = 0.002
 const WAY = 0.085
+/** A finger that opens or closes on an arm that goes. */
+const FINGER_WAY = 0.095
 
 const bodies = new Map((Object.keys(BODIES) as Name[]).map((name) => {
   const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf(BODIES[name]))
@@ -30,10 +34,15 @@ const bodies = new Map((Object.keys(BODIES) as Name[]).map((name) => {
   pure.samplePose(pure.compileSequence(skeleton, clip), 0, guard)
   const legs = skeleton.defs.flatMap(({ id }, j) => (/^(pelvis|hip|knee|ankle|toes)/.test(id) ? Array.from({ length: skeleton.slotCount[j]! }, (_, k) => skeleton.slot[j]! + k) : []))
   for (const slot of [0, 1, 2, ...legs]) guard[slot] = 0
-  const regions = pure.AIM_REGIONS.map((region) => ({ region, points: skinPointsOf(skeleton, (one) => one === region) }))
+  // the skin read has the hands as far as the knuckles: the fingers and the thumbs by their joints
+  const digits = [...skeleton.index.keys()].filter((id) => /^(thumb|index|middle|ring|little)/.test(id)).map((id) => ({ joint: id, at: [0, 1, 2].map((k) => skeleton.reference[skeleton.index.get(id)! * 3 + k]!) }))
+  const regions: { region: string; points: readonly { joint: string; at: readonly number[] }[] }[] = pure.AIM_REGIONS.map((region) => ({ region, points: skinPointsOf(skeleton, (one) => one === region) }))
+  regions.push(...digits.map((point) => ({ region: point.joint, points: [point] })))
   return [name, { skeleton, guard, regions }] as const
 }))
 
+const ARM = /(upperArm|forearm|hand|thumb|index|middle|ring|little)/
+const DIGIT = /(thumb|index|middle|ring|little)/
 type Deepest = { depth: number; what: string }
 /** The bodies of a pair, drawn at their places, measured on each other. */
 const benchOf = (names: readonly [Name, Name], ending: pure.ClinchEnding, apart: number, seconds = 1.2) => {
@@ -89,7 +98,7 @@ describe('the standing clinch', { timeout: 170_000 }, () => {
     const bench = benchOf([holder, held], ending, ending === 'shove' ? 0.5 : 0.58)
     const { move } = bench
     bench.draw()
-    let deep: Deepest = { depth: 0, what: '-' }, at = ''
+    let deep: Deepest = { depth: 0, what: '-' }, at = '', passing = 0, fingers = 0
     let off = 0, slide = 0, way = 0, jumped = '', kept = 0, kneeGap = Infinity, frames = 0
     const first = bench.deepest()
     let before = [bench.joints(0), bench.joints(1)]
@@ -100,7 +109,9 @@ describe('the standing clinch', { timeout: 170_000 }, () => {
       bench.draw()
       const { phase } = move.clinch
       const now = bench.deepest()
-      if (now.depth > deep.depth) [deep, at] = [now, `${phase} ${move.clinch.t.toFixed(2)}`]
+      const going = (phase === 'reach' || phase === 'leave') && ARM.test(now.what)
+      if (going) passing = Math.max(passing, now.depth)
+      else if (now.depth > deep.depth) [deep, at] = [now, `${phase} ${move.clinch.t.toFixed(2)}`]
       if (phase === 'hold') {
         off = Math.max(off, ...bench.palms(0), ...bench.palms(1))
         const [a, b] = move.places
@@ -111,20 +122,23 @@ describe('the standing clinch', { timeout: 170_000 }, () => {
       after.forEach((joints, role) => joints.forEach((p, j) => {
         const q = before[role]![j]!
         const went = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
-        if (went > way) [way, jumped] = [went, `${role} ${names[j]} ${phase} ${move.clinch.t.toFixed(2)}`]
+        if (DIGIT.test(names[j]!)) fingers = Math.max(fingers, went)
+        else if (went > way) [way, jumped] = [went, `${role} ${names[j]} ${phase} ${move.clinch.t.toFixed(2)}`]
         if (names[j]!.startsWith('toes') && p[1] < 0.03 && q[1] < 0.03 && Math.abs(p[1] - q[1]) < 1e-4) slide = Math.max(slide, Math.hypot(p[0] - q[0], p[2] - q[2]))
       }))
       before = after
     }
     const [a, b] = move.places
     const end = Math.hypot(a.x - b.x, a.z - b.z)
-    console.log(`${holder} x ${held} ${ending}: first ${mm(first.depth)} ${first.what} deep ${mm(deep.depth)} (${deep.what}, ${at}) palms off ${mm(off)} slide ${(slide * 1000).toFixed(1)} way ${mm(way)} (${jumped}) kept ${mm(kept)} knee ${mm(kneeGap)} end ${end.toFixed(2)} in ${(frames / 60).toFixed(2)} s ${events.join()}`)
+    console.log(`${holder} x ${held} ${ending}: first ${mm(first.depth)} ${first.what} deep ${mm(deep.depth)} (${deep.what}, ${at}) palms off ${mm(off)} slide ${(slide * 1000).toFixed(1)} way ${mm(way)} (${jumped}) passing ${mm(passing)} fingers way ${mm(fingers)} kept ${mm(kept)} knee ${mm(kneeGap)} end ${end.toFixed(2)} in ${(frames / 60).toFixed(2)} s ${events.join()}`)
     expect(move.over).toBe(true)
     expect(events.at(-1)).toBe('over')
     expect(end).toBeGreaterThan(0.9)
     expect(off).toBeLessThan(OFF)
     // (two guards against each other may already be in each other: the host keeps those apart)
     expect(deep.depth).toBeLessThan(Math.max(DEEP, first.depth + 0.015))
+    expect(passing).toBeLessThan(Math.max(PASSING, first.depth + 0.015))
+    expect(fingers).toBeLessThan(FINGER_WAY)
     expect(slide).toBeLessThan(SLIDE)
     expect(way).toBeLessThan(WAY)
     expect(kept).toBeLessThan(0.01)

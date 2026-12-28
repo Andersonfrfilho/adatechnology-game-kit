@@ -31,13 +31,13 @@ export const CLINCH_POSE = Object.freeze({
   /** Where the held one's palms are: of the way from the hips up to the shoulders, and how far round to the front of the flank (degrees). */
   flank: 0.56,
   front: 15,
-  /** The same as they push the other off: the holder's palms on the front of the arms, the held one's on the front of the trunk (degrees, as `round` and `front`). */
+  /** The same as they push the other off: the holder's palms on the front of the arms, the held one's by the flanks they are on (degrees, as `round` and `front`). */
   pushRound: -50,
-  pushFront: 60,
+  pushFront: 15,
   /** What is left between the skins, metres: the flesh drawn is fuller than the skin read. */
   flesh: 0.012,
   /** How the fingers bend over what they hold, degrees. */
-  fingers: Object.freeze({ holder: [28, 32, 18], held: [10, 14, 8] }) as Readonly<Record<'holder' | 'held', readonly [number, number, number]>>,
+  fingers: Object.freeze({ holder: [16, 18, 10], held: [10, 14, 8] }) as Readonly<Record<'holder' | 'held', readonly [number, number, number]>>,
 })
 export type ClinchPoseRules = typeof CLINCH_POSE
 
@@ -83,6 +83,8 @@ type Kit = {
   readonly skin: BodySkin
   readonly trunkSkin: BodySkin
   readonly posed: PosedSkeleton
+  /** Where the fingers and the thumbs are in a pose. */
+  readonly digits: readonly number[]
 }
 const HAND_POINTS = 3
 /** What the palm's place, its turn and the way of its fingers count for. */
@@ -134,6 +136,7 @@ const kitOf = (skeleton: Skeleton): Kit => {
     skin: createBodySkin(),
     trunkSkin: createBodySkin((region) => TRUNK.test(region)),
     posed: createPosedSkeleton(skeleton),
+    digits: skeleton.defs.flatMap(({ id }, j) => (/^(thumb|index|middle|ring|little)/.test(id) ? Array.from({ length: skeleton.slotCount[j]! }, (_, n) => skeleton.slot[j]! + n) : [])),
   }
   kits.set(skeleton, kit)
   return kit
@@ -150,13 +153,15 @@ export type ClinchPose = {
   readonly ready: boolean
   /** Solves the next part; false when there is none left. */
   work(): boolean
+  /** Forgets how the arms were left: another clinch of the two begins. */
+  reset(): void
   /** The whole pose of a body in the clinch (its legs those it stands in). */
   poseOf(role: ClinchRole): Float64Array
   /**
    * The arms of `role` with the palms on the other, into `arms` (a whole pose: only its arms are written): from its own trunk as `self` has it to the other as `other` has it, `apart` metres from each
-   * other. `push`: how far the palms have come round to the front of what they hold, to push it off (0 to 1). They go on from the arms of the last call, no joint by more than `most` degrees (out of the reach of what it held, an arm would swing round to look for it).
+   * other. `push`: how far the palms have come round to the front of what they hold, to push it off (0 to 1). `off`: how far they are from the skin yet, or again, straight out of it (metres). They go on from the arms of the last call, no joint by more than `most` degrees (out of the reach of what it held, an arm would swing round to look for it).
    */
-  hold(role: ClinchRole, self: Float64Array, other: Float64Array, apart: number, push: number, arms: Float64Array, most: number): void
+  hold(role: ClinchRole, self: Float64Array, other: Float64Array, apart: number, push: number, off: number, arms: Float64Array, most: number): void
 }
 
 /** (`x`, `y`, `z`) turned by a unit quaternion, into `out` from `o` on. */
@@ -254,6 +259,8 @@ export const createClinchPose = (bodies: readonly [ClinchBody, ClinchBody], rule
       const pose = poses[role]
       for (const [name, degrees] of Object.entries(rules.lean)) pose[slotOf(role, name)] = degrees
       for (const name of CLINCH_TRUNK) if (!(name in rules.lean)) pose[slotOf(role, name)] = 0
+      // (the thumb of a fist would be in what the open hand is on)
+      for (const slot of kit[role].digits) pose[slot] = 0
       for (const side of SIDES) {
         seed(role, side, SEEDS[role]![0]!)
         const [mcp, pip, dip] = rules.fingers[role === 0 ? 'holder' : 'held']
@@ -361,6 +368,12 @@ export const createClinchPose = (bodies: readonly [ClinchBody, ClinchBody], rule
       targets[a + 2] = apart - spot[2]! - p[j * 3 + 2]!
     }
   }
+  /** The palm of side `k` in `targets` taken `off` metres straight out of the skin it is on. */
+  const lift = (k: number, off: number): void => {
+    const o = k * HAND_POINTS * 3
+    const way = [0, 1, 2].map((n) => ((targets[o + 3 + n]! - targets[o + n]!) / BEHIND) * off)
+    for (let i = 0; i < HAND_POINTS * 3; i++) targets[o + i] = targets[o + i]! + way[i % 3]!
+  }
   const parts: (() => void)[] = [start, () => bend(0), () => bend(1), () => bend(0), () => bend(1), ...([1, 0] as const).flatMap((role) => [0, 1].flatMap((k) => SEEDS[role]!.map((_, n) => () => reach(role, k, n)))), anchor]
   let done = 0
   /** The arms as they were left on the other: gone on from, so an elbow never goes over to another posture. */
@@ -374,13 +387,16 @@ export const createClinchPose = (bodies: readonly [ClinchBody, ClinchBody], rule
       if (done < parts.length) parts[done++]!()
       return done < parts.length
     },
+    reset: () => void last.fill(null),
     poseOf: (role) => poses[role],
-    hold(role, self, other, apart, push, arms, most) {
+    hold(role, self, other, apart, push, off, arms, most) {
       const from = (last[role] ??= Float64Array.from(poses[role]))
       poseSkeleton(bodies[1 - role]!.skeleton, other, posed[1 - role]!)
       carry(role, apart, push)
-      const { follow } = kit[role]
+      if (off > 0) for (let k = 0; k < 2; k++) lift(k, off)
+      const { follow, digits } = kit[role]
       arms.set(self)
+      for (const slot of digits) arms[slot] = poses[role][slot]!
       for (let k = 0; k < 2; k++) {
         const { slots } = follow[k]!
         for (const slot of slots) arms[slot] = poses[role][slot]!

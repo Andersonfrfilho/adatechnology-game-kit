@@ -39,6 +39,16 @@ export const CLINCH_MOVE = Object.freeze({
   /** They go on to the other from here. */
   goes: 0.22,
   closes: 0.3,
+  /** The palms come to the other from this far off its skin (metres), laid on it from `lays` of the way in on, and leave it so in `lifts` seconds. */
+  off: 0.07,
+  lays: 0.7,
+  lifts: 0.15,
+  /** The fingers open from here of the way in on. */
+  fingers: 0.7,
+  /** The palms that push stay on for so many seconds of the way out. */
+  pushes: 0.15,
+  /** The fingers close again in so many seconds once the palm is off. */
+  fists: 0.25,
   /** How far by the same open posture the arms go back as the two part (0 straight to the guard), the holder's and the held one's. */
   back: [0.41, 0.5] as readonly [number, number],
   /** The struggle: how far the trunks twist and bend to a side, the held one's and the holder's, degrees. */
@@ -97,6 +107,8 @@ type Body = {
   readonly skeleton: Skeleton
   readonly trunk: Int32Array
   readonly arms: Int32Array
+  /** Of those, the fingers' and the thumbs'. */
+  readonly digits: ReadonlySet<number>
   /** The arms' open posture on the way in. */
   readonly open: Float64Array
   /** The arms on the other as they were solved last, and the other as they were solved to. */
@@ -125,6 +137,7 @@ export const createClinchMove = (params: {
   const clinch = createClinch(params.plan, params.rules)
   const pose = params.pose ?? createClinchPose(params.bodies)
   while (pose.work());
+  pose.reset()
   const places = params.bodies.map(({ place }) => ({ ...place })) as [{ x: number; z: number; yaw: number }, { x: number; z: number; yaw: number }]
   const bodies = params.bodies.map(({ skeleton }, role): Body => {
     const slots = (test: (joint: string) => boolean): Int32Array => Int32Array.from(skeleton.defs.flatMap((def, j) => (test(def.id) ? Array.from({ length: skeleton.slotCount[j]! }, (_, k) => skeleton.slot[j]! + k) : [])))
@@ -145,6 +158,7 @@ export const createClinchMove = (params: {
       other: createPose(params.bodies[1 - role]!.skeleton),
       trunk: slots((id) => /^(lumbar|thoracic|neck|head)$/.test(id)),
       arms: slots((id) => /^(clavicle|shoulder|elbow|forearm|wrist|thumb|index|middle|ring|little)/.test(id)),
+      digits: new Set(slots((id) => /^(thumb|index|middle|ring|little)/.test(id))),
       legs: createPlantedLegs(skeleton),
       base: createPosedSkeleton(skeleton),
       now: createPosedSkeleton(skeleton),
@@ -436,8 +450,10 @@ export const createClinchMove = (params: {
         const body = bodies[role]
         const mine = out[role]
         const other = (1 - role) as ClinchRole
+        // the palms that push leave the other last
+        const lets = push && role === by ? moves.pushes : 0
         // once it lets go, only the one that pushes keeps its palms on the other; any other arm goes back from where it was
-        if (gone === null && (phase === 'reach' || phase === 'hold' || phase === 'knee' || (phase === 'leave' && grip > HOLDS) || (push && role === by))) pose.hold(role, mine, phase === 'leave' || other === 0 ? out[other] : body.other, pair.d, push ? smooth(clinch.parted * 2.5) : 0, body.on, Math.max(1, (clock - laid) * FASTEST))
+        if (gone === null && (phase === 'reach' || phase === 'hold' || phase === 'knee' || (phase === 'leave' && grip > HOLDS) || (push && role === by))) pose.hold(role, mine, phase === 'leave' || other === 0 ? out[other] : body.other, pair.d, push ? smooth(clinch.parted * 2.5) : 0, phase === 'reach' ? moves.off * (1 - smooth((reaching - moves.lays) / (1 - moves.lays))) : phase === 'leave' ? moves.off * smooth((clinch.t - lets) / moves.lifts) : 0, body.on, Math.max(1, (clock - laid) * FASTEST))
         if (role === 1 && gone === null) {
           // the arms the holder's palms go to: where they will be, while they are still on their way
           bodies[0].other.set(mine)
@@ -445,11 +461,12 @@ export const createClinchMove = (params: {
         }
         for (const slot of body.arms) {
           const to = body.on[slot]!
-          if (phase !== 'reach') {
+          // the fingers open last, and close once the hand is off the other: straight, they would sweep through its arms on the way in
+          if (body.digits.has(slot)) mine[slot] = mine[slot]! + (to - mine[slot]!) * (phase === 'reach' ? smooth((reaching - moves.fingers) / (1 - moves.fingers)) : phase === 'leave' ? 1 - smooth((clinch.t - lets - moves.lifts * 0.6) / moves.fists) : phase === 'over' ? 0 : 1)
+          else if (phase !== 'reach') {
             const straight = mine[slot]! + (to - mine[slot]!) * grip
             mine[slot] = straight + (body.open[slot]! - straight) * moves.back[role]! * 4 * grip * (1 - grip)
-          }
-          else {
+          } else {
             // by the open posture: in and out of it without a stop
             const via = mine[slot]! + (body.open[slot]! - mine[slot]!) * smooth(reaching / moves.opened)
             mine[slot] = via + (to - via) * smooth((reaching - moves.goes) / (1 - moves.goes))
