@@ -81,6 +81,8 @@ export type FistStoop = {
   readonly depth: number
   /** The deepest it is or goes to: the depth the blow was planned at from its start, as it is once the blow was cut short. */
   readonly goes: number
+  /** The pose of the blow begun at its contact, the body down for it as deep as planned (`goes`), into `out`: how far the body goes down is known before it does. */
+  lowest(out: Float64Array): void
 }
 
 export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
@@ -114,6 +116,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
   let active = false
   /** The depth the blow was planned at. */
   let planned = 0
+  /** What the blow was planned from. */
+  let begun: Omit<Parameters<pure.StrikeStoop['begin']>[0], 'contactIn' | 'recoverIn' | 'planned'> | null = null
   /** The fist of the punch as its clip has it, and with the body down. */
   let thrown: pure.StrikeFist | null = null
   let down: { readonly hand: 'L' | 'R'; readonly guard: Float64Array; readonly knuckle: Float64Array; readonly shoulder: Float64Array; readonly other?: Float64Array } | null = null
@@ -201,7 +205,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       const seconds = later + downIn
       upFor = later
       const angle = faceOf(target)
-      const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: downIn, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up), bent: bentOf(fist), planned: plannedOf(fist, contactPose) })
+      begun = { point: pointOf(fist.hand), contactPose, target: faced.slice(), bent: bentOf(fist) }
+      const { depth } = made.begin({ ...begun, contactIn: downIn, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up), planned: plannedOf(fist, contactPose) })
       active = depth > 0
       planned = depth
       rate = contactIn / seconds
@@ -291,6 +296,15 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     },
     get goes() {
       return Math.max(planned, made.depth)
+    },
+    lowest(out) {
+      if (!begun) return
+      trial ??= pure.createStrikeStoop(skeleton)
+      trial.begin({ ...begun, contactIn: 1, recoverIn: 1, planned: made.planned() })
+      trial.step(1)
+      out.set(begun.contactPose)
+      trial.apply(out, true)
+      standTrial()
     },
   }
 }
