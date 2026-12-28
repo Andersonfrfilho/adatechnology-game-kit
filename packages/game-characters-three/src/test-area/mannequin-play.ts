@@ -30,7 +30,7 @@ import type { Slip, SlipLayer } from './mannequin-slip'
 import type { BoutBody, BoutView, MannequinBout } from './mannequin-bout'
 import { createVitalsHud } from './mannequin-vitals-hud'
 import type { AimReadout, ShownMark } from './mannequin-aim-readout'
-import { groundKickChoiceOf, groundKickPartOf, groundKickResultOf, groundKickWayOf, groundKickedOf, groundKickedOver, groundPunchResultOf, groundReactionOf, groundRegionTopOf, layGroundKicked, stepGroundKicked } from './mannequin-ground-kick'
+import { groundKickChoiceOf, groundKickPartOf, groundKickResultOf, groundKickWayOf, groundKickedOf, groundKickedOver, groundPunchResultOf, groundReactionOf, groundRegionTopOf, layGroundKicked, leaveLegsOut, stepGroundKicked } from './mannequin-ground-kick'
 import type { GroundKicked, GroundPunchLanded } from './mannequin-ground-kick'
 import { createPlayerFloor } from './mannequin-player-floor'
 import { createRisenAt, createRisingAim, downedOf, fellAgainOf, isLow, isMoving, isNearlyUp, isRising, lyingFor, lyingLeftOf, nearestPartOf, spotOf, stillBent, stompedOf, stoodOf } from './mannequin-hit-rising'
@@ -994,6 +994,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let laidKick: string | null = null
   const kickAims = createKickAim<Other>()
   const lyingSkin = pure.createBodySkin()
+  /** A body as a blow it took on the floor curls it up, for the player's legs to stop it (`leaveLegsOut`). */
+  const curledSkin = pure.createBodySkin()
+  const readLying = ({ skeleton, posed, place }: Other): void => lyingSkin.read({ skeleton, posed, frame: { x: place.x, y: 0, z: place.z, yaw: place.yaw } })
   const seeded = seededRoll(0x9e3779b9)
   let roll: () => number = seeded
   /**
@@ -2441,12 +2444,21 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const kicked = npc.groundKicked
     if (kicked && !blending) lay()
     const [x, z] = [position[pelvis]!, position[pelvis + 2]!]
-    if (kicked) layGroundKicked(other.skeleton, other.shown, kicked)
-    if (blending) pure.poseSkeleton(other.skeleton, other.shown, other.posed)
-    else {
-      lay()
-      if (kicked) pure.ground.shiftBody(volume, other.posed, x - position[pelvis]!, z - position[pelvis + 2]!)
-    }
+    if (blending) {
+      if (kicked) layGroundKicked(other.skeleton, other.shown, kicked)
+      pure.poseSkeleton(other.skeleton, other.shown, other.posed)
+    } else if (kicked) {
+      npc.scratch.set(other.shown)
+      leaveLegsOut(kicked, dt, () => {
+        other.shown.set(npc.scratch)
+        layGroundKicked(other.skeleton, other.shown, kicked)
+        lay()
+        pure.ground.shiftBody(volume, other.posed, x - position[pelvis]!, z - position[pelvis + 2]!)
+        curledSkin.read({ skeleton: other.skeleton, posed: other.posed, frame: { x: other.place.x, y: 0, z: other.place.z, yaw: other.place.yaw } })
+        // (an arm struck there shows it all the same, and palms on the body are on it as it gives)
+        return avatar && down.phase === 'lie' && !/^arm/.test(kicked.region) && avatar.fight.strike !== SHOVE_STRIKE ? avatar.legsIn(curledSkin) : 0
+      })
+    } else lay()
     npc.hop.settle(other.posed, other.shown)
     // lying it is left where it lies, but for the first moments of the legs under it: the player gets off it
     if (down.phase === 'fall' || (down.phase === 'lie' && down.t < FALL_SETTLES)) fallAside(other, dt)
@@ -4610,8 +4622,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       besides.length = Math.min(besides.length, BESIDES)
     }
     if (search.found !== undefined) return search.found
-    const { skeleton, posed, place } = body
-    lyingSkin.read({ skeleton, posed, frame: { x: place.x, y: 0, z: place.z, yaw: place.yaw } })
+    readLying(body)
     do {
       const { done, value } = search.steps.next()
       if (done) return (search.found = value)
@@ -4658,12 +4669,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     felled = null
     if (fallen) return fallen
     const strike = avatar?.fight.state === 'strike' ? avatar.fight.strike : null
+    if (strike && avatar?.fight.timeline && strike === groundKick?.id && groundKick.other.npc?.down?.phase === 'lie') {
+      readLying(groundKick.other)
+      return lyingSkin
+    }
     if (strike && (strike === SHOVE_STRIKE || pure.isKickClip(strike))) atFeet = null
     else if (strike && playerStrike?.id === strike) atFeet = playerStrike.lock?.lying && !ARM_REGION.test(playerStrike.lock.region) ? playerStrike.lock.body : null
     const [kx, kz] = options.slot.view?.walkIntent ?? [0, 0]
     if (atFeet && (atFeet.npc?.down?.phase !== 'lie' || kx !== 0 || kz !== 0)) atFeet = null
     if (!atFeet) return null
-    lyingSkin.read({ skeleton: atFeet.skeleton, posed: atFeet.posed, frame: { x: atFeet.place.x, y: 0, z: atFeet.place.z, yaw: atFeet.place.yaw } })
+    readLying(atFeet)
     return lyingSkin
   }
   /** How far the player may step toward `at` (world) before a body (`blockedBy`) or the room is in its way, up to the longest step of a blow, metres. */

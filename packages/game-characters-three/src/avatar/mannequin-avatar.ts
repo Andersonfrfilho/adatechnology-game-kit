@@ -443,6 +443,8 @@ export type MannequinAvatar = {
   aimStrikes(source: StrikeAimSource | null): void
   /** Who lies at its feet as it is now, asked every frame, for the legs to keep out of (`createLyingLegs`), or null. */
   keepLegsOut(source: (() => pure.BodySkin | null) | null): void
+  /** How deep its legs, as they were drawn last, are in `other`, metres. */
+  legsIn(other: pure.BodySkin): number
   /** The bodies its arms keep out of while it fights (`pure.createArmClearance`), or null: a blow from too near stops on their skin, its elbow bent. */
   keepArmsOut(around: ArmsAround | null): void
   /** The room the blow playing has, as a share of its clip's extension (`pure.strikeRoomOf`; 1 with nothing aimed at). */
@@ -1251,6 +1253,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (kicks) {
       layFeet(stand, dt)
       if (fight.timeline && fight.strike === aim!.id) aim!.point.free?.(pose, stand, placeNow())
+      // the foot it stands on goes over who lies there on its way to its place
+      if (fight.timeline) layLyingLegs(stand, dt, aim!.hand === 'L' ? 'R' : 'L')
       keepOffFallen(stand, dt)
       if (!fight.timeline) layLyingLegs(stand, dt, true)
     }
@@ -1332,10 +1336,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (!fist) return null
     return fist.other && aimed && Math.abs(aimLocal[0]!) > aimLocal[2]! * SHOVE_ASIDE ? (aimLocal[0]! > 0 ? 'L' : 'R') : fist.hand
   }
-  /** The legs out of who lies at the feet, from where the pose has them; `swings`: the one on its way over who was felled alone. */
-  const layLyingLegs = (stand: boolean | 'airborne', dt: number, swings = false): void => {
+  /** The legs out of who lies at the feet, from where the pose has them; `swings`: the one on its way over who was felled alone, or that of one side. */
+  const layLyingLegs = (stand: boolean | 'airborne', dt: number, swings: boolean | 'L' | 'R' = false): void => {
     const timeline = fight.timeline
-    const lying = lyingSource?.() ?? null
+    // (the foot a kick stood on is only out of the way there: from the contact on it is where it was)
+    const lying = typeof swings === 'string' && timeline && contactInOf(timeline) <= 0 ? null : lyingSource?.() ?? null
     if (!timeline) lyingLegs?.plan(null)
     if (choice.id === 'prone' || stand === 'airborne' || air?.committed) lyingLegs?.drop()
     else if (lying || lyingLegs) legsMoved = lyingLegsOf().lay(pose, stand, lying, placeNow(), timeline ? contactInOf(timeline) : -1, dt, swings, (aim?.point.least ?? 0) > 0)
@@ -1358,8 +1363,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         stoopedFist = stoop.lay(pose, stand, thrown ? aimLocal : null, dt)
       }
     }
-    // (a kick over, the feet are still to be laid: after them)
-    if (timeline || aim?.kick == null) layLyingLegs(stand, dt)
+    // (a kick's feet are still to be laid: after them)
+    if (aim?.kick == null) layLyingLegs(stand, dt)
     if (stoop) layStoopGuard(timeline, dt)
     if (stoopedFist && shovesLying()) layHeadRoom(dt)
     if (!aim || !timeline || fight.strike !== aim.id || choice.id === 'prone') {
@@ -1958,6 +1963,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     keepLegsOut(source) {
       lyingSource = source
     },
+    legsIn: (other) => lyingLegsOf().depth(posed, other, placeNow()),
     kickReachTo(id, target, room) {
       const foot = fight.footOf(id)
       const contactPose = fight.contactPoseOf(id)

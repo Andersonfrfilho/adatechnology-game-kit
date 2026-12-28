@@ -37,14 +37,10 @@ export type LegsClearConfig = {
 }
 export const LEGS_CLEAR_DEFAULTS: LegsClearConfig = { gap: 0.012, body: 0.2, foot: 0.03, turn: 0.008, lift: 0.08, liftMost: 0.2, range: 0.6, upMost: 0.3, footMost: 0.35, turnMost: 0.9 }
 
-/** The points of a leg kept out: along the thigh's lower half and the shank (shares of them), the calf down to `CALF_TO` as thick as it is the widest way. */
-const THIGH_AT = [0.35, 0.6, 0.85] as const
-const SHANK_AT = [0, 0.25, 0.5, 0.75, 1] as const
-const CALF_TO = 0.5
-/** The same nearer one another, for a place to be chosen by (`LegsClear.depths`): between the others the drawn calf comes out by up to 2.4 cm, and a forearm lying fits in. */
-const THIGH_FINE = [0.35, 0.5, 0.6, 0.72, 0.85, 1] as const
-const SHANK_FINE = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1] as const
-const CALF_FINE_TO = 0.75
+/** The points of a leg kept out: along the thigh's lower half and the shank (shares of them), the calf down to `CALF_TO` as thick as it is the widest way. No farther apart: between them the drawn calf came out by up to 2.4 cm, and a forearm lying fits in. */
+const THIGH_AT = [0.35, 0.5, 0.6, 0.72, 0.85, 1] as const
+const SHANK_AT = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1] as const
+const CALF_TO = 0.75
 /** The rings of the foot, shares of the way from the heel's to the ball's, and the toes whose tips are (0 the big one). */
 const FOOT_RINGS = [0.05, 0.4, 0.7, 0.94] as const
 const TOE_TIPS = [0, 2, 4] as const
@@ -62,6 +58,8 @@ const WAYS = [1, -1, 0.5, -0.5] as const
 export type LegsClear = {
   /** How deep the legs are in `other` with the body posed as `pose` at `frame`, metres; 0 with `spare` metres between the two. */
   depth(pose: Float64Array, stand: boolean, other: BodySkin, frame: KickerFrame, spare?: number): number
+  /** The same of a body already posed. */
+  depthOf(posed: PosedSkeleton, other: BodySkin, frame: KickerFrame): number
   /** The same with the body at each of `frames`, posed once. */
   depths(pose: Float64Array, stand: boolean, other: BodySkin, frames: readonly KickerFrame[], spare?: number): readonly number[]
   /** Takes `stance` nearer to the one that has the legs of `pose` out of `other`, in `passes` steps; `stays`: the body where it is, by the feet alone; `within`: each of its numbers no farther than this from where it is (what a frame gives it); `rest`: the stance it goes back to with nothing in the way, in place of the pose's own; `near`: each of its numbers no farther than this from the one `rest` gives it (a fist is on its way from there). Answers how deep the legs are left, metres. */
@@ -69,9 +67,6 @@ export type LegsClear = {
   /** Lays `stance` on `pose`. */
   lay(pose: Float64Array, stand: boolean, stance: LegStance): void
 }
-
-/** Points of a leg from joint to joint: the share of the way, the radius. */
-type Along = readonly (readonly [number, number, number, number])[]
 
 export const createStance = (): LegStance => new Float64Array(STANCE)
 
@@ -90,10 +85,6 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
       along: [
         ...THIGH_AT.map((u) => [hip, knee, u, limbRadiusAt(thigh, u)] as const),
         ...SHANK_AT.map((u) => [knee, ankle, u, limbRadiusAt(shank, u, u <= CALF_TO ? Math.max : Math.min)] as const),
-      ],
-      fine: [
-        ...THIGH_FINE.map((u) => [hip, knee, u, limbRadiusAt(thigh, u)] as const),
-        ...SHANK_FINE.map((u) => [knee, ankle, u, limbRadiusAt(shank, u, u <= CALF_FINE_TO ? Math.max : Math.min)] as const),
       ],
       /** Carried by a joint: its place from it in the reference pose, the radius. */
       carried: [
@@ -139,8 +130,8 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
   const depthAt = (x: number, y: number, z: number, radius: number, gap: number): number =>
     Math.max(0, radius + gap - volume!.distance(place.x + x * c + z * s, place.y + y, place.z - x * s + z * c, radius + gap))
   /** How deep each point of the leg `k` posed in `posed` is, into `out`; the deepest. */
-  const readLeg = (posed: PosedSkeleton, k: number, gap: number, out: Float64Array | null, along: Along = legs[k]!.along): number => {
-    const { carried } = legs[k]!
+  const readLeg = (posed: PosedSkeleton, k: number, gap: number, out: Float64Array | null): number => {
+    const { along, carried } = legs[k]!
     const { position: p, orientation: q } = posed
     let deepest = 0
     let row = k * rows
@@ -302,11 +293,15 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
       poseSkeleton(skeleton, pose, base, stand)
       return Math.max(readLeg(base, 0, spare, null), readLeg(base, 1, spare, null))
     },
+    depthOf(posed, other, frame) {
+      read(other, frame)
+      return Math.max(readLeg(posed, 0, 0, null), readLeg(posed, 1, 0, null))
+    },
     depths(pose, stand, other, frames, spare = 0) {
       poseSkeleton(skeleton, pose, base, stand)
       return frames.map((frame) => {
         read(other, frame)
-        return Math.max(readLeg(base, 0, spare, null, legs[0]!.fine), readLeg(base, 1, spare, null, legs[1]!.fine))
+        return Math.max(readLeg(base, 0, spare, null), readLeg(base, 1, spare, null))
       })
     },
     solve(pose, stand, other, frame, stance, passes, stays = false, within, rest = OWN, near) {
