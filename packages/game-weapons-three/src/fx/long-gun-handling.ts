@@ -95,9 +95,9 @@ export type HandledGun = Pick<LongGunDef, 'inspect'> & Partial<Pick<LongGunDef, 
 /** Shorter than a 12 gauge, it is turned and moved as one: turned first, all in a fifth of a second, the wrists lag behind the gun. */
 const LOOKS_LATE = 0
 /** A gun fed by magazines is looked over on the side of its ejection port, on the right, and then on the other, where its selector is: whichever hand is on the grip, one of them is that hand's own (`GRIP_LOOKS`). */
-export const fedHandled = (side: ToolHand, onPost: boolean): HandledGun => {
+export const fedHandled = (side: ToolHand, held: keyof typeof GRIP_LOOKS): HandledGun => {
   const inTurn = ({ own, far }: (typeof GRIP_LOOKS)['under']['outside']): readonly [LongGunPose, LongGunPose] => (side === 'L' ? [{ ...far, roll: -far.roll }, { ...own, roll: -own.roll }] : [own, far])
-  const looks = GRIP_LOOKS[onPost ? 'post' : 'under']
+  const looks = GRIP_LOOKS[held]
   return { inspect: { sides: ['ejection', 'loading'] }, looks: { outside: inTurn(looks.outside), view: inTurn(looks.view), late: LOOKS_LATE } }
 }
 

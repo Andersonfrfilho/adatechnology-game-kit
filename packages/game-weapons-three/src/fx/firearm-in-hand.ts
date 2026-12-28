@@ -2,7 +2,7 @@ import { LAIN_LEVELLED, lainWork } from './lain-work'
 import { SELECTOR_LEAN, createMagazineSelector } from './magazine-gun-selector'
 import { NO_BUTTON, goesRoundTo, longGunFingers } from './long-gun-fingers'
 import { longGunGrip, posePivot } from './long-gun-grip'
-import { roundPost, underHandguard } from './support-on-gun'
+import { onFittedGrip, roundPost, underHandguard } from './support-on-gun'
 import type { HeldUnder } from './support-on-gun'
 import { createLongGunGuard } from './long-gun-guard'
 import { createLongGunSling } from './long-gun-sling'
@@ -115,6 +115,8 @@ export interface FirearmInHand {
   /** The digits laid on a point of the gun: the index on the trigger, the thumbs along the frame (a handgun). */
   readonly solids?: readonly ToolSolid[]
   readonly roundsGrip: boolean
+  /** The grip fitted under the handguard, which the support hand goes to (`HeldTool.supported`); null: it holds the gun's own. */
+  readonly supported?: { readonly anchor: HandAnchor; readonly haft: HeldUnder['haft']; readonly solids: readonly ToolSolid[] } | null
   readonly digits?: { readonly working: readonly HandDigit[]; readonly support: readonly HandDigit[] }
   /** How far the index has pulled the trigger, 0..1. */
   readonly press: number
@@ -639,6 +641,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const fedLeft = fed ? supportOf(THREE, built, base, proxy) : null
   /** The support hand is closed round a grip that hangs: there is nothing to slide along. */
   const onPost = fed !== null && built.parts.foreGrip !== undefined
+  /** The grip fitted under the handguard, the support hand on it: the hold with that one in the place of its own. */
+  let front: { readonly id: string; readonly hangs: boolean; readonly hold: Hold; readonly taken: NonNullable<FirearmInHand['supported']> } | null = null
+  const heldNow = (): 'under' | 'post' | 'fitted' => (front ? (front.hangs ? 'fitted' : 'under') : onPost ? 'post' : 'under')
   const onProxy: Hold = { ...base, right: roundRight?.anchor ?? flatRight, rightRest: null, left: roundLeft?.anchor ?? fedLeft?.anchor ?? flatLeft, leftMagazine: null, slideLeft: null, place: null }
   const hold = side === 'L' ? handedHold(onProxy, 'L') : onProxy
   const working = (side === 'L' ? hold.left : hold.right) as HandAnchor
@@ -708,7 +713,10 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const laidDigits = digits ?? (longDigits && selector ? { ...longDigits, working: selector.digits(longDigits.working) } : longDigits)
   const goesRound = long !== null && goesRoundTo(built)
   const scratch = createTargetsScratch(THREE)
-  const gestures = long || fed ? createLongGunHandling(long ?? fedHandled(side, onPost), options.sound) : null
+  const looksOf = fed ? { post: fedHandled(side, 'post'), under: fedHandled(side, 'under'), fitted: fedHandled(side, 'fitted') } : null
+  const gestures = long || looksOf ? createLongGunHandling(long ?? { ...looksOf!.under, get looks() {
+    return looksOf![heldNow()].looks!
+  } }, options.sound) : null
   const checkView = createCheckView(THREE)
   const supportSide = side === 'L' ? 'R' : 'L'
   /**
@@ -1125,9 +1133,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     const held = targets[supportSide]
     if (!longActions || !held) return
     strokeWay.set(1, 0, 0).applyQuaternion(proxy.getWorldQuaternion(rootQuaternion))
-    for (let axis = 0; axis < 3; axis++) held.position[axis] = held.position[axis]! - strokeWay.getComponent(axis) * (longActions.travel - (onPost ? 0 : stood.handOnForend - LONG_GUN_STANCE.handOnForend))
+    for (let axis = 0; axis < 3; axis++) held.position[axis] = held.position[axis]! - strokeWay.getComponent(axis) * (longActions.travel - (onPost || front ? 0 : stood.handOnForend - LONG_GUN_STANCE.handOnForend))
     // a forend past a shorter body's arm: the hand holds it nearer the receiver; a grip that hangs is held where it is
-    if (!onPost) slideIntoReach(targets, other, FOREND_REACH)
+    if (!onPost && !front) slideIntoReach(targets, other, FOREND_REACH)
     handsAt.position.fromArray(held.position)
     handsAt.quaternion.fromArray(held.quaternion)
     proxy.getWorldPosition(gunFrame.position)
@@ -1153,6 +1161,17 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     }
     rig.sync(parts)
   }
+  /** The support hand of a gun fed by magazines goes to the grip fitted under its handguard, and back to the handguard with it off: the piece is known by what its data says it is, and held by its shape. */
+  const takeFront = (parts: readonly FittedAttachment[]): void => {
+    const id = fed ? parts.find((part) => options.accessories?.defs.find((def) => def.id === part.id)?.kind === 'grip')?.id : undefined
+    const object = id === undefined ? undefined : rig?.piece(id)?.model.object
+    if (id === undefined || !object) front = null
+    else if (front?.id !== id) {
+      const { anchor, haft, hangs } = onFittedGrip({ THREE, root: built.root, part: proxy }, object)
+      const taken = handedHold({ ...onProxy, left: anchor }, side)
+      front = { id, hangs, hold: taken, taken: { anchor: (side === 'L' ? taken.right : taken.left)!, haft, solids: solidsOf(THREE, built.root, built.parts.trigger ?? null) } }
+    }
+  }
   const show = (asked: readonly FittedAttachment[]): void => {
     // the gun's own sling is laid round the body by the hands: the one bolted on the model is not drawn
     const parts = slingGun ? asked.filter(({ mount }) => mount !== 'sling') : asked
@@ -1161,6 +1180,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     const now = rig?.drawn.join() ?? ''
     if (now === sighted) return
     sighted = now
+    takeFront(parts)
     options.carry?.holster?.suit?.(parts.flatMap(({ id, mount }): Fitted[] => {
       const object = rig?.piece(id)?.model.object
       return object && mount !== 'magazine' ? [{ mount, room: boundsIn(THREE, built.root, object) }] : []
@@ -1312,6 +1332,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     workingNow: working,
     support,
     hafts,
+    get supported() {
+      return front?.taken ?? null
+    },
     roundsGrip: (handgun || shouldered) && support !== null && !under,
     ...(laidDigits && firm ? { digits: laidDigits, solids: firm } : {}),
     get press() {
@@ -1727,7 +1750,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
         proxy.getWorldQuaternion(rootQuaternion)
         proxy.getWorldPosition(placed.offset)
         placed.quaternion.copy(rootQuaternion)
-        const aimed = targetsInto(hold, rootQuaternion, scratch)
+        const aimed = targetsInto(front?.hold ?? hold, rootQuaternion, scratch)
         if (longActions) workLong(aimed, other)
         else {
           slideIntoReach(aimed, other)
@@ -1842,7 +1865,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       proxy.getWorldPosition(placed.offset)
       placed.quaternion.copy(rootQuaternion)
       layCheek(body)
-      const targets = targetsInto(hold, rootQuaternion, scratch)
+      const targets = targetsInto(front?.hold ?? hold, rootQuaternion, scratch)
       if (longActions) {
         workLong(targets, other)
         return targets

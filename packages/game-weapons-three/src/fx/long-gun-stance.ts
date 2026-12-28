@@ -128,7 +128,7 @@ export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 
  * A gun held by a pistol grip as it is looked over, the side of the hand on the grip turned up to the eyes (`own`) and the other one (`far`); `roll` positive with that hand's own side up. The poses of `LONG_GUN_POSES` are of a hand
  * that comes along the wrist of a stock: with them the wrist of one round a pistol grip is 25 degrees short of the turn, and the fingers stand open beside it. Found by search on the drawn body, men and women, over every gun the hands work: both wrists inside their ranges, that side turned to the eyes, the hands under the mouth, nothing in the trunk or the head.
  */
-export const GRIP_LOOKS: Record<'under' | 'post', Record<'outside' | 'view', Record<'own' | 'far', LongGunPose>>> = {
+export const GRIP_LOOKS: Record<'under' | 'post' | 'fitted', Record<'outside' | 'view', Record<'own' | 'far', LongGunPose>>> = {
   // the support hand under the handguard
   under: {
     outside: {
@@ -150,6 +150,17 @@ export const GRIP_LOOKS: Record<'under' | 'post', Record<'outside' | 'view', Rec
     view: {
       own: { across: 0.057, up: -0.082, ahead: -0.07, yaw: 0.064, pitch: 0.614, roll: 0.967 },
       far: { across: 0.005, up: -0.176, ahead: 0.061, yaw: 0.055, pitch: 0.659, roll: -0.44 },
+    },
+  },
+  // round one fitted under a handguard, farther ahead
+  fitted: {
+    outside: {
+      own: { across: 0.065, up: 0.031, ahead: -0.085, yaw: 1.129, pitch: 0.407, roll: 1.124 },
+      far: { across: -0.014, up: -0.158, ahead: 0.126, yaw: 0.078, pitch: 0.227, roll: -0.633 },
+    },
+    view: {
+      own: { across: 0.099, up: -0.022, ahead: -0.085, yaw: 0.907, pitch: 0.755, roll: 0.445 },
+      far: { across: 0.029, up: -0.216, ahead: -0.053, yaw: 0.262, pitch: 0.737, roll: -0.794 },
     },
   },
 }

@@ -11,11 +11,13 @@ type Three = typeof THREE_NS
 
 /** Half the breadth of a hand: what is drawn this far along from its middle is what it lies on, metres. */
 const HALF_HAND = 0.035
+/** What is this near the end of a piece is its end, metres. */
+const EDGE = 0.002
 /**
  * The hands of each hold, CHOSEN and then measured on the drawn body (`hand-on-gun.ts`): `turn` the fingers toward the outer side about a grip that hangs, so that the palm comes from behind it, as the forearm does, and `cant` up across it: the forearm rises to the grip, and a fist square on it asks the wrist for more than it bends; `rise` the
- * fingers up the far side of a handguard and `slant` ahead along it, radians; `along`: how far along the fingers from the middle of the palm the middle of what is held lies, metres.
+ * fingers up the far side of a handguard and `slant` ahead along it, radians; `fitted` is the post of a piece put on under a handguard, farther ahead, and `ramp` the palm under one that lies along the gun, both found by search; `along`: how far along the fingers from the middle of the palm the middle of what is held lies, metres.
  */
-export const SUPPORT_HOLD = { post: { turn: 0.4, cant: 0.3, along: 0.026 }, under: { rise: 0.2, slant: 0.73, along: 0.03 } } as const
+export const SUPPORT_HOLD = { post: { turn: 0.4, cant: 0.3, along: 0.026 }, under: { rise: 0.2, slant: 0.73, along: 0.03 }, fitted: { turn: 0.954, cant: 0.594, along: 0.016 }, ramp: { rise: -0.454, slant: 1.007, along: 0.04 } } as const
 
 /** The corners of what is drawn of `object`, in the frame of `root`. */
 const cornersOf = (THREE: Three, root: THREE_NS.Object3D, object: THREE_NS.Object3D, left: ReadonlySet<THREE_NS.Object3D>): THREE_NS.Vector3[] => {
@@ -68,8 +70,8 @@ export const underHandguard = ({ THREE, root, part }: SupportOptions, x: number,
 }
 
 /** The fist round a grip that hangs (`object`): its line from the middle of its upper end to that of its lower one. */
-export const roundPost = ({ THREE, root, part }: SupportOptions, object: THREE_NS.Object3D): HeldUnder => {
-  const { turn, cant, along } = SUPPORT_HOLD.post
+export const roundPost = ({ THREE, root, part }: SupportOptions, object: THREE_NS.Object3D, hold: Readonly<Record<'turn' | 'cant' | 'along', number>> = SUPPORT_HOLD.post): HeldUnder => {
+  const { turn, cant, along } = hold
   const corners = cornersOf(THREE, root, object, new Set())
   const box = new THREE.Box3().setFromPoints(corners), height = box.max.y - box.min.y
   const middleOf = (from: number, to: number): THREE_NS.Vector3 => new THREE.Box3().setFromPoints(corners.filter(({ y }) => y >= box.min.y + height * from && y <= box.min.y + height * to)).getCenter(new THREE.Vector3())
@@ -78,4 +80,21 @@ export const roundPost = ({ THREE, root, part }: SupportOptions, object: THREE_N
   const quaternion = handFrame(THREE, new THREE.Vector3(up.y, -up.x, 0), new THREE.Vector3(0, 0, -1))
   quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(up, turn)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -cant))
   return layPalm(corners.filter((at) => Math.abs(at.clone().sub(middle).dot(up)) < HALF_HAND), middle, quaternion, along, part)
+}
+
+/** Where the support hand takes a grip fitted under the handguard, by its shape alone: the fist round one that hangs, the palm under the ramp of one that lies along the gun. */
+export const onFittedGrip = (on: SupportOptions, object: THREE_NS.Object3D): HeldUnder & { readonly hangs: boolean } => {
+  const { THREE, root, part } = on
+  const corners = cornersOf(THREE, root, object, new Set())
+  const { min, max } = new THREE.Box3().setFromPoints(corners), length = max.x - min.x
+  if (max.y - min.y > length) return { ...roundPost(on, object, SUPPORT_HOLD.fitted), hangs: true }
+  // the ramp: from its deepest point up to its front end
+  const lowest = corners.filter(({ y }) => y < min.y + EDGE), front = corners.filter(({ x }) => x > max.x - EDGE)
+  const deepAt = Math.max(...lowest.map(({ x }) => x)), frontAt = Math.min(...front.map(({ y }) => y))
+  const ramp = Math.atan2(frontAt - min.y, max.x - deepAt)
+  const { rise, slant, along } = SUPPORT_HOLD.ramp
+  const quaternion = handFrame(THREE, new THREE.Vector3(0, Math.sin(rise), Math.cos(rise)), new THREE.Vector3(0, -Math.cos(rise), Math.sin(rise)))
+  quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), slant)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), ramp))
+  const middle = new THREE.Vector3((deepAt + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2)
+  return { ...layPalm(corners.filter(({ x }) => Math.abs(x - middle.x) < HALF_HAND), middle, quaternion, along, part), hangs: false }
 }

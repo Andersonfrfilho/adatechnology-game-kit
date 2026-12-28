@@ -29,6 +29,8 @@ export interface HeldTool {
   readonly solids?: readonly HeldSolid[]
   /** The support hand may turn about what it holds when its wrist is at the end of its range (a fist round a handgun's grip); not one that lies one way only (a palm under it). */
   readonly roundsGrip?: boolean
+  /** What the support hand closes round instead of `support` (a grip fitted under a handguard), read every frame: `place` answers for it then, and `grip` in `fingers` is this one. Each thing is one object: its fist is closed, and its anchor seated, the first time. */
+  readonly supported?: { readonly anchor: HeldAnchor; readonly haft: HeldTool['hafts']['working']; readonly solids: readonly HeldSolid[] } | null
   /** The digits laid on a point of the tool instead of closed round its haft (the index on the trigger, the thumbs along the frame), in the frame of their hand from the palm's middle. */
   readonly digits?: { readonly working: readonly HeldDigit[]; readonly support: readonly HeldDigit[] }
   /** How far the pressing digits have gone from `at` to `pressed`, 0..1, read every frame. */

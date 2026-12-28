@@ -5,7 +5,7 @@ import type { HandTargets, HoldFrame } from '@adatechnology/game-contracts'
 import type { THREE_NS } from '../three'
 import { VEST_AT_FLANK } from './carry-wear'
 import { handAtRest } from './hand-at-rest'
-import type { HeldSolid, HeldTool } from './held-tool'
+import type { HeldAnchor, HeldDigit, HeldSolid, HeldTool } from './held-tool'
 import type { Mannequin } from './mannequin'
 import { createRegrips, type RegripPlace } from './regrip'
 
@@ -244,13 +244,12 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     }
   }
   /** The support fist closed for each of `ROUND_TURNS`: how far its anchor goes in the hand's own frame, and its fingers. */
-  const rounds = tool.solids && tool.placed && support && tool.hafts.support && tool.roundsGrip
-    ? ROUND_TURNS.map((turn) => {
-        const haft = tool.hafts.support!
+  const roundsOf = (support: HeldAnchor, haft: HeldTool['hafts']['working'], held: NonNullable<typeof supportHand>, digits: readonly HeldDigit[], among: readonly HeldSolid[] | undefined) =>
+    ROUND_TURNS.map((turn) => {
         const own = support.offset.clone().set(haft.along, -haft.depth, 0)
         const about = support.quaternion.clone().set(0, 0, Math.sin(-turn / 2), Math.cos(turn / 2))
         const anchor = { offset: own.clone().sub(own.clone().applyQuaternion(about)).applyQuaternion(support.quaternion).add(support.offset), quaternion: support.quaternion.clone().multiply(about) }
-        const targets = (tool.digits?.support ?? []).map((target) => {
+        const targets = digits.map((target) => {
           const into = (point: readonly [number, number, number], from: THREE_NS.Vector3 | null): [number, number, number] => {
             const at = own.clone().set(point[0], point[1], point[2]).applyQuaternion(support.quaternion)
             if (from) at.add(support.offset).sub(from)
@@ -258,10 +257,22 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
           }
           return { ...target, at: into(target.at, anchor.offset), ...(target.along ? { along: into(target.along, null) } : {}) }
         })
-        const laid = turn === 0 ? supportHand! : closedOn(supportSide, anchor, haft, targets, workingBones)
+        const laid = turn === 0 ? held : closedOn(supportSide, anchor, haft, targets, workingBones, among)
         return { shift: anchor.offset.clone().sub(support.offset).applyQuaternion(support.quaternion.clone().invert()), angles: angledBy([laid.fist, ...laid.digits]) }
       })
-    : null
+  const ownRounds = tool.solids && tool.placed && support && tool.hafts.support && tool.roundsGrip ? roundsOf(support, tool.hafts.support, supportHand!, tool.digits?.support ?? [], tool.solids) : null
+  let rounds = ownRounds
+  /** What the support hand has instead of its own grip (`HeldTool.supported`), and its fist round each such thing, closed the first time it is taken. */
+  let supported: NonNullable<HeldTool['supported']> | null = null
+  const roundsOn = new WeakMap<NonNullable<HeldTool['supported']>, NonNullable<typeof ownRounds>>()
+  const takeSupport = (next: NonNullable<HeldTool['supported']> | null): void => {
+    if (!ownRounds || next === supported) return
+    supported = next
+    if (next && !roundsOn.has(next)) roundsOn.set(next, roundsOf(next.anchor, next.haft, closedOn(supportSide, next.anchor, next.haft, [], workingBones, next.solids), [], next.solids))
+    rounds = next ? roundsOn.get(next)! : ownRounds
+    roundAt = roundOn = 0
+    hasHome = false
+  }
   /** Where between `ROUND_TURNS` the support hand is now, 0..last. */
   let roundAt = 0
   /** Where it was before the hand went off its grip (`HeldTool.offGrip`), and how far off that was in the last frame. */
@@ -644,6 +655,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
         own[side][asideAt[side]]! += worn?.aside?.[side] ?? 0
       }
       bodyNow = pose
+      takeSupport(tool.supported ?? null)
       const targets = tool.place(frames[workingSide], tool.hands === 2 ? frames[supportSide] : null, motion, share)
       if (tool.cheek) {
         for (let i = 0; i < 3; i++) eyesMoved[i] = -(posed.position[eyes.R + i]! + posed.position[eyes.L + i]!) / 2

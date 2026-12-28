@@ -50,6 +50,8 @@ O gerador `tools/weapons-catalog` está defasado desde a 032: mudar `decisions.j
 - 2026-12-28, seletor: a alavanca fica no ângulo do modo e da trava (`selectorAngle`), também ao empunhar, e a mão do punho a leva (`magazine-gun-selector.ts`): o polegar do destro atravessa por trás do punho, o indicador do
   canhoto já está do lado dela. Destro: a mão gira 28 graus em volta do punho e a arma abre 17 graus, senão falta punho e o cotovelo passa do ombro. `selectorAngle` põe o automático na ponta: arma de ordem segura, automático, semi
   (AK) precisa de outra convenção. Teste: `tests/magazine-gun-selector.test.ts`.
+- 2026-12-28, punho frontal: a mão de apoio vai ao punho encaixado (o dado diz que é `grip`, a forma diz como se segura: `onFittedGrip` em `support-on-gun.ts`, punho que pende ou rampa) e volta ao guarda-mão sem ele. Medido na
+  M4A1 com os três punhos, à altura do ombro e na inspeção; as MP5 não aceitam punho no catálogo. A mão troca de lugar de uma vez, sem o caminho entre as duas pegadas. Teste: `tests/magazine-gun-front-grip.test.ts`.
 - Na sala de tiro, parado em 1ª pessoa, nem a 870 aparece na tela: a vista de abertura fica numa altura fixa, e com a cabeça baixa na coronha o olho do corpo difere mais de 4 cm dela, então `inBody` (`game-test-room/src/eye-placement.ts`) esconde o corpo com a arma até o jogador andar ou virar. Não corrigido aqui; a tecla V dobra a coronha da MP5 em vez de trocar a câmera.
 
 ## Carregadores (depois do merge de feat/fuzis-metralhadoras)
