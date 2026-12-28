@@ -3,7 +3,8 @@ import { clearSeconds, drawSeconds } from './fire'
 import { handgunOf } from './handguns'
 import { canChangeMeleeHands } from './melee-grip'
 import { isReloadable, pacedReload, planReload, reloadStages } from './reload'
-import type { AmmoKind, FireMode, ReloadRequest } from './types'
+import { EMPTIES, FILLS, RELOAD_STAGES } from './reload-stages'
+import type { AmmoKind, FireMode, ReloadRequest, ReloadStageId } from './types'
 import { WeaponCore } from './weapon-core'
 import { EPS, findById } from './weapon-shared'
 
@@ -103,6 +104,25 @@ export abstract class WeaponCommands extends WeaponCore {
     this._phase = { id: 'reload', start: this.clock, end: this.clock + plan.total }
     this.emit({ type: 'reload', phase: 'start', kind: plan.kind, at: this.clock })
     for (const { stage, at } of reloadStages(a, plan, this.clock)) this.schedule({ at, tag: 'reload', event: { type: 'reload_stage', stage, at } })
+    return true
+  }
+
+  letGo(): boolean {
+    if (!this._reloading) return false
+    // round by round, what is in is in
+    if (this.loadStep === null && this.reloadKind !== 'in_hand') {
+      const left = this.scheduled.flatMap(({ tag, event }) => (tag === 'reload' && event?.type === 'reload_stage' ? [event.stage] : []))
+      const { action } = this
+      const stages = isReloadable(action) && action.family ? RELOAD_STAGES[action.family][this.reloadKind] : []
+      const passed = (of: ReadonlySet<ReloadStageId>): boolean => stages.some(({ stage }) => of.has(stage)) && !left.some((stage) => of.has(stage))
+      if (passed(FILLS)) {
+        const take = Math.min(this.roomFor(this._ammo) - this._ammo, this.reserve)
+        this._ammo += take
+        this.reserve -= take
+        this._locked = false
+      } else if (passed(EMPTIES)) this._ammo = this.roomFor(this._ammo) - this._capacity
+    }
+    this.stopReload(this.clock)
     return true
   }
 
