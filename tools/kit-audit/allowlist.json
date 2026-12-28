@@ -82,6 +82,21 @@
       "reason": "the turning drum of the rear sight and the barrel of the gun, not an oil drum or a keg"
     },
     {
+      "file": "packages/game-weapons-three/src/models/mg-m249.ts",
+      "domain": "items",
+      "reason": "the barrel of the gun and the rings under it, not a keg"
+    },
+    {
+      "file": "packages/game-weapons-three/src/models/rifle-m4a1.ts",
+      "domain": "items",
+      "reason": "the barrel of the gun, not a keg"
+    },
+    {
+      "file": "packages/game-weapons-three/src/models/rifle-m4a1.ts",
+      "domain": "structure",
+      "reason": "the round way of the bolt on the receiver of a rifle, not a wall or a roof"
+    },
+    {
       "file": "packages/game-weapons-three/src/fx/feed-runtime.ts",
       "domain": "plants",
       "reason": "the palm of the hand that feeds a round, not a palm tree"
