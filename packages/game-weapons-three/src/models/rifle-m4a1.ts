@@ -44,6 +44,8 @@ const STROKE = 0.075
 /** The rail of the receiver and of the handguard are one line: the top of its base. */
 const RAIL_TOP = Y(80)
 const HANDGUARD = { from: 431, to: 600, half: 0.0195 } as const
+/** How far the optic's base is raised over the rail, metres. */
+const ACOG_RISER = 0.0125
 /** The selector turns a quarter from each position to the next: safe behind, semi down, automatic ahead. */
 const SELECTOR_STEP = PI / 2
 
@@ -319,11 +321,13 @@ export function buildM4a1(kit: ModelKit, options: ModelOptions): BuiltModel {
   buildTube(build)
   parts.stockMeshes = captured(group, () => buildStock(build))
   if (options.scope) recordFitting(parts, 'acog_4x', group, () => {
-    const base = RAIL_TOP + 0.0035
+    // on its riser: the eye looks through it over the front sight's tower, as on the photo
+    const base = RAIL_TOP + 0.0035 + ACOG_RISER
+    kit.box(group, 0.064, ACOG_RISER + 0.004, 0.021, kit.M.dark, X(350), RAIL_TOP + 0.0035 + ACOG_RISER / 2, 0)
     scope(kit, group, 2, X(350), base)
     // the neck between its base and its tube, and the block its drum and its fibre stand on
-    kit.box(group, 0.056, 0.0085, 0.012, kit.M.dark, X(350), base + 0.0175, 0)
-    kit.box(group, 0.05, 0.0075, 0.0105, kit.M.dark, X(350) - 0.006, base + 0.0485, 0)
+    kit.box(group, 0.056, 0.0066, 0.012, kit.M.dark, X(350), base + 0.0165, 0)
+    kit.box(group, 0.05, 0.0056, 0.0105, kit.M.dark, X(350) - 0.006, base + 0.0484, 0)
   })
 
   parts.muzzle = kit.mark(group, length + 0.01, 0, 0)
