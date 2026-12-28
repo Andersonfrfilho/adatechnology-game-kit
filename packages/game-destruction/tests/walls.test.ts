@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { assemblyPart, createDestruction } from '../src'
 import type { DestructionEvent, Vec3 } from '../src'
+import { SOFT_BRICK } from './soft-brick'
 import { countByType, maxStage, ofType, wallWorld } from './wall-helpers'
 
 const NINE_MM = { energy: 486, caliber: 9 }
@@ -41,7 +42,7 @@ describe('layered penetration and spall', () => {
   })
 
   it('a 9 mm burst on plastered brick spalls and holes the wall, knocks out the bricks hit most, and never passes stage 1', () => {
-    const w = wallWorld('brick_wall_plastered')
+    const w = wallWorld('brick_wall_plastered', { materials: SOFT_BRICK })
     burst(w, NINE_MM, 60)
     const counts = countByType(w.events)
     expect(counts.spall).toBeGreaterThan(5)
@@ -56,7 +57,7 @@ describe('layered penetration and spall', () => {
   })
 
   it('a 7.62 burst goes through brick (entry and exit coats spall) and breaks the bricks where the rounds land, not whole: the wall stands', () => {
-    const w = wallWorld('brick_wall_plastered')
+    const w = wallWorld('brick_wall_plastered', { materials: SOFT_BRICK })
     burst(w, RIFLE_762, 40)
     expect(ofType(w.events, 'hole').every((e) => e.hole.through)).toBe(true)
     expect(ofType(w.events, 'spall').length).toBeGreaterThan(ofType(w.events, 'hole').length / 2)
@@ -69,7 +70,7 @@ describe('layered penetration and spall', () => {
   })
 
   it('a long 7.62 burst on one patch of brick opens it: stage 2, the wall stands', () => {
-    const w = wallWorld('brick_wall_plastered')
+    const w = wallWorld('brick_wall_plastered', { materials: SOFT_BRICK })
     for (let i = 0; i < 200 && maxStage(w.events) < 2; i++) w.world.shoot([-0.3 + 0.03 * (i % 21), 0.75 + 0.03 * ((i * 7) % 17), 3], [0, 0, -1], RIFLE_762.energy, RIFLE_762.caliber)
     expect(maxStage(w.events)).toBe(2)
     expect(w.world.part(w.objectId, 'wall')!.status).not.toBe('broken')

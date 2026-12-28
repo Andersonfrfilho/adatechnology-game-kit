@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { createDestruction } from '../src'
-import type { DestructibleSpec, DestructionEvent, PartSpec } from '../src'
+import type { DestructibleSpec, DestructionEvent, DestructionOptions, PartSpec } from '../src'
+import { SOFT_BRICK } from './soft-brick'
 
 /**
  * A gun's round on reinforced concrete takes only what it breaks out where it lands: the crater of the face, about two calibres deep (the cratering region of
@@ -46,8 +47,8 @@ const brickWall = (): DestructibleSpec => ({
   parts: [{ id: 'wall', material: 'brick', shape: { kind: 'box', size: [3, 2.6, 0.1] }, position: [0, 1.3, 0], thickness: 0.1, anchored: true, units: { size: [0.2, 0.1, 0.1], bond: 'running', mortar: 'mortar' } }],
 })
 
-const standUp = (spec: DestructibleSpec) => {
-  const world = createDestruction({ seed: 7 })
+const standUp = (spec: DestructibleSpec, options: DestructionOptions = {}) => {
+  const world = createDestruction({ seed: 7, ...options })
   world.add(spec, { id: 'o' })
   const events: DestructionEvent[] = []
   world.on('*', (e) => events.push(e))
@@ -113,8 +114,8 @@ describe.each(Object.entries(ROUNDS))('%s on reinforced concrete', (_name, round
 })
 
 describe('what does not change', () => {
-  it('a wall of bricks, not reinforced, loses the unit a rifle round lands on at the first round, as it always did', () => {
-    const { fire } = standUp(brickWall())
+  it('a wall of bricks with no shot value of their own, not reinforced, loses the unit a rifle round lands on at the first round, as it always did', () => {
+    const { fire } = standUp(brickWall(), { materials: SOFT_BRICK })
     expect(chips(fire(ROUNDS['7.62x51'], 0.05, 1.25))).toBeGreaterThan(0)
   })
 
