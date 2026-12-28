@@ -4,8 +4,8 @@ import { skeleton as pure } from '../src'
 import { ELEMENT_STRIDE, partIndex } from '../src/skeleton/ground/volume'
 
 const SIDES = { back: [0, -1], left: [1, 0], right: [-1, 0] } as const
-/** How far a point may be from the motion the drawing plays (m), on the body the tracks were read from and on others: the trunk and the legs (the right is the left mirrored); an arm (a fall's variety swings it) further. */
-const WITHIN = { core: 0.13, arm: 0.2 }
+/** How far a point may be from the motion the drawing plays (m), on the body the tracks were read from and on others: the trunk and the legs; an arm (a fall's variety swings it) further. */
+const WITHIN = { core: 0.1, arm: 0.15 }
 /** Another adult's fall and rise go by a clock of their own: this far for the few hundredths of a second it is ahead or behind (the last push of the rise), and no further than `LYING` once it lies. */
 const OTHERS = 0.35
 const LYING = 0.05
@@ -76,7 +76,7 @@ describe('where a body knocked down is (`KNOCKOUT_BODIES`)', () => {
     }
   }, 600_000)
 
-  it('lies head away from where it stood, the feet about there; the right is the left across the body', () => {
+  it('lies head away from where it stood, the feet about there; to the right it is to the left across the body', () => {
     const { back, left, right } = pure.KNOCKOUT_BODIES
     const at = (track: pure.BodyTrack, id: (typeof pure.KNOCKOUT_BODY_POINTS)[number]): readonly number[] => track[track.length - 1]!.slice(1 + pure.KNOCKOUT_BODY_POINTS.indexOf(id) * 3).slice(0, 3)
     expect(at(back.fall, 'head')[2]).toBeCloseTo(-1.33, 1)
