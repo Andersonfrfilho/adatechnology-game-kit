@@ -91,7 +91,7 @@ Libs de conteúdo (`-fleet`, `-household`, `-species`) entregam módulos; não i
 ## Ambiente de teste
 `pnpm --filter @adatechnology/game-test-room test` (vitest: `module.test.ts`, `module-host.test.ts`, `room.test.ts`, `scenarios.test.ts`,
 `bench.test.ts`, `metrics.test.ts`).
-A sala executa `host.command` pela regra do `game-weapons` na bancada (acessórios de qualquer instalação, no tempo que a regra dá) e mostra o que a ferramenta leva em `host.tool()`.
+A sala executa `host.command` pela regra do `game-weapons` na bancada (acessórios de qualquer instalação, no tempo que a regra dá) e mostra o que a ferramenta leva em `host.tool()`. `stance` e `let_go` aceitam `hand`; `let_go` para a recarga da arma que caiu, também a das duas mãos.
 
 Exemplos no repositório: `examples/test-room` (abre já com todos os módulos do SDK), `examples/weapons-test-area`, `examples/interactables-test-area` (a página leva também o módulo de armas com os acessórios, para atirar nos móveis).
 Query strings do exemplo: `?area=`, `?items=`, `?scenario=all|<id>`, `?lang=`, `?quality=`, `?ui=0`, `?bench=` (estado da bancada).

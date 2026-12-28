@@ -17,6 +17,9 @@ import { isProneMove } from '../avatar/aim-kneel-moves'
 import type { AimKneel } from '../avatar/aim-kneel-moves'
 import type { GunRequest } from './guns-ahead'
 import { createAboutFaceTurn } from './mannequin-about-face'
+import { createArmEase } from './arm-ease'
+import { createAimShake } from './mannequin-hands'
+import type { AimShake, HandsUse } from './mannequin-hands'
 import type { MannequinAvatar } from '../avatar/mannequin-avatar'
 import { PITCH_FOLLOW } from '../avatar/mannequin-avatar'
 import { CARRIED, carryPlan } from './carry-plan'
@@ -244,9 +247,11 @@ export type MannequinGunner = {
   /** Someone has hold of the gun of the firing hand and pulls at it: the body stays where it is. */
   strain: Strain | null
   /** How that gun is held now, for whoever comes for it. */
-  readonly grip: { readonly hands: 1 | 2; readonly braced: boolean }
-  /** That gun is out of its hands (`atOnce`: it was when the body was made). */
-  lose(atOnce?: boolean): void
+  readonly grip: { readonly hands: 1 | 2; readonly braced: boolean; readonly strength: number }
+  /** What its hands may do with its wounds; null: all. */
+  hands: HandsUse | null
+  /** That gun is out of its hands (`atOnce`: it was when the body was made); `off`: the other hand's. */
+  lose(atOnce?: boolean, off?: boolean): void
   /** It bows for a gun it lost, lying at `from` (its model, in the world), and takes it up; false: it has lost none, or is busy. */
   pickUp(from: THREE_NS.Object3D): boolean
   /** A hand that has hold of someone else's gun, laid on the body after its own guns; the body stands meanwhile. */
@@ -387,10 +392,24 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   const legsAt = legJoints.map(() => new THREE.Vector3())
   const ankleAt = new THREE.Vector3()
   /** A hand's gun: the main one's, and with one in each hand the other's. */
-  type Hand = { readonly side: 'R' | 'L'; readonly off: boolean; gun: GunnerGun | null; rig: HeldRig | null; weapon: string; shots: number; emptied: boolean; parts: readonly GunPart[]; stowed: { on: boolean; seconds: number } | null; /** The hand has it to fire; false from when it starts for the holster until it is drawn. */ armed: boolean; /** It is being drawn, to be fired once it is out. */ drawing: boolean; /** It lets go of the other hand's gun before it goes for its own. */ reaching: boolean; /** Where it points, and what it keeps of where it pointed when the other gun kicked the view. */ readonly level: { pitch: number; kept: number; frames: number } }
-  const handOf = (at: 'R' | 'L', off: boolean): Hand => ({ side: at, off, gun: null, rig: null, weapon: '', shots: 0, emptied: false, parts: [], stowed: null, armed: false, drawing: false, reaching: false, level: { pitch: 0, kept: 0, frames: 0 } })
+  type Hand = { readonly side: 'R' | 'L'; readonly off: boolean; gun: GunnerGun | null; rig: HeldRig | null; weapon: string; shots: number; emptied: boolean; parts: readonly GunPart[]; stowed: { on: boolean; seconds: number } | null; /** The hand has it to fire; false from when it starts for the holster until it is drawn. */ armed: boolean; /** It is being drawn, to be fired once it is out. */ drawing: boolean; /** It lets go of the other hand's gun before it goes for its own. */ reaching: boolean; /** Where it points, and what it keeps of where it pointed when the other gun kicked the view. */ readonly level: { pitch: number; kept: number; frames: number }; readonly shake: AimShake }
+  const handOf = (at: 'R' | 'L', off: boolean): Hand => ({ side: at, off, gun: null, rig: null, weapon: '', shots: 0, emptied: false, parts: [], stowed: null, armed: false, drawing: false, reaching: false, level: { pitch: 0, kept: 0, frames: 0 }, shake: createAimShake(THREE) })
   const slots: Readonly<Record<CarriedSlot, Hand>> = { main: handOf(side, false), second: handOf(other, true), third: handOf(side, false) }
   const { second } = slots
+  let hands: HandsUse | null = null
+  // (a long gun is no business of a hurt hand yet)
+  const helps = (hand: Hand): boolean => !hands || !hand.gun?.works || hands.works(hand.side === 'R' ? 'L' : 'R')
+  const keeps = (hand: Hand): boolean => !hands || !hand.gun?.works || hands.keeps(hand.side)
+  /** The arm that let the shield fall, on its way back. */
+  const shieldArm = createArmEase(skeleton)
+  /** A gun put away for the other one's magazine does not come back to a hand that cannot have it. */
+  const staysPut = (hand: Hand): void => {
+    hand.stowed = null
+    hand.armed = false
+    options.onHand?.(hand.off, null)
+  }
+  /** Who has hold of the gun of the firing hand. */
+  let pulled: Strain | null = null
   const all = [slots.main, second, slots.third] as const
   /** The gun of the firing hand: the first or the third. */
   let main = slots.main
@@ -538,7 +557,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   /** On its feet with its guns at the aim, and the hands at nothing else. */
   const canTurnAbout = (): boolean => {
     if (stoop || grasp || lying || (avatar.kneeling !== null && !STEADY_KNEELS.has(avatar.kneeling)) || avatar.down || avatar.air || avatar.stumbling || !(isOut(main) || isOut(second))) return false
-    return all.every((hand) => !hand.gun || (!hand.stowed && !hand.reaching && hand.gun.tool.action === null && (!isOut(hand) || (hand.gun.works && hand.gun.tool.guarded <= AT_AIM && !hand.gun.tool.strain))))
+    return all.every((hand) => !hand.gun || (!hand.stowed && !hand.reaching && hand.gun.tool.action === null && (!isOut(hand) || (hand.gun.works && hand.gun.tool.guarded <= AT_AIM && !(hand === main && pulled)))))
   }
   let grasp: MannequinGunner['grasp'] = null
   const put = (hand: Hand): void => {
@@ -679,7 +698,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
           shield.made.tool.before(legsAt)
           shield.made.tool.slung(slingOf(posed))
           shield.rig.apply(pose, posed, motion, share)
-        }
+          shieldArm.keep(other, pose)
+        } else shieldArm.lay(pose, posed)
         grasp?.apply(pose, posed, motion, share)
       },
       get steadyView() { return holding.some(({ gun }) => gun!.tool.action === 'whip') || shield?.made.tool.action === 'bash' },
@@ -687,8 +707,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     })
     return true
   }
-  /** Its other hand has a gun of its own: one put away for this one's magazine change gives the hand back. */
-  const isBusyElsewhere = (hand: Hand): boolean => (isOut(hand.off ? main : second) || (hand.off ? main : second).reaching) && !hand.gun?.tool.action?.startsWith('reload')
+  /** Its other hand is hurt (what both are at is done first), or has a gun of its own: one put away for this one's magazine change gives the hand back. */
+  const isBusyElsewhere = (hand: Hand): boolean => (!helps(hand) && !(hand.gun?.tool.action && hand.gun.tool.takesBothHands(hand.gun.tool.action))) || (isOut(hand.off ? main : second) || (hand.off ? main : second).reaching) && !hand.gun?.tool.action?.startsWith('reload')
   /** A run alone swings the support hand: it comes back for what takes both, unless something else has it. */
   const comesBack = (hand: Hand, action: string): void => {
     if (hand.gun && !shield && !settings.oneHanded && hand.gun.tool.takesBothHands(action) && !isBusyElsewhere(hand) && !isPropped()) hand.gun.tool.alone = false
@@ -729,6 +749,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   /** Sends a hand's gun to its holster, or out of it. */
   const move = (hand: Hand, does: 'holster' | 'draw'): boolean => {
     const partner = hand.off ? main : second
+    if (does === 'draw' && !keeps(hand)) return false
     if (does === 'draw' && isOut(partner) && !shield && partner.gun!.tool.single < LET_GO) {
       if (partner.gun!.tool.action) return false
       hand.reaching = true
@@ -790,6 +811,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   }
   const goDown = (dt: number): void => {
     const { kneeling } = avatar
+    // the hand that was to take it up no longer holds
+    if (stoop && !stoop.shield && stoop.does === 'draw' && !keeps(stoop.hand)) giveUp()
     if (stoop) {
       const { hand, does } = stoop
       stoop.since += dt
@@ -876,7 +899,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     get rooted() {
       const { kneeling } = avatar
       const isDown = kneeling === 'lain' || kneeling === 'crawl'
-      return Boolean(aboutFace?.active) || (stoop !== null && !stoop.steps) || Boolean(main.gun?.tool.strain) || grasp !== null || (lying && !isDown) || (!lying && kneeling !== null && isProneMove(kneeling))
+      return Boolean(aboutFace?.active) || (stoop !== null && !stoop.steps) || pulled !== null || grasp !== null || (lying && !isDown) || (!lying && kneeling !== null && isProneMove(kneeling))
     },
     get guard() {
       return guard
@@ -924,6 +947,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       startsHung = startsUp = true
     },
     takeShield(body) {
+      if (hands && !hands.works(other)) return 'busy'
       if (shield || stoop || lying || isMoving(main) || isOut(second) || isMoving(second)) return 'busy'
       const from = body.root as THREE_NS.Object3D
       const spot = spotBy(body, options.step ? BY_SHIELD.step : BY_SHIELD.missed)
@@ -938,7 +962,10 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     bash: () => shield?.made.tool.act('bash') ?? false,
     whip(at, isOff = false) {
       const { gun } = isOff ? second : main
-      if (!gun?.tool.whip || gun.tool.holstered || prone > 0 || lying || stoop || !gun.tool.act('whip')) return false
+      if (!gun?.tool.whip || gun.tool.holstered || prone > 0 || lying || stoop || (hands && gun.works && !hands.works(gun.tool.side))) return false
+      // (nobody has hold of it: what is left of the shake of a hurt arm goes on into the blow)
+      if (!pulled) gun.tool.strain = null
+      if (!gun.tool.act('whip')) return false
       whipping = { gun, at }
       // from the start: by the time the butt leaves the body the guard has taken over from the aim
       crowding = at && { at, off: isOff }
@@ -970,7 +997,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       if (hand.gun.tool.lost || refusesLying(hand)) return false
       if (isOut(hand)) return hand.armed && move(hand, 'holster')
       // put away for the other's magazine change
-      if (hand.armed) return false
+      if (hand.armed || !keeps(hand)) return false
       if (hand.off || hand === main) return move(hand, 'draw')
       if (isOut(main) && (!main.armed || main.stowed || !move(main, 'holster'))) return false
       wanted = hand
@@ -982,21 +1009,32 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       for (const { gun } of all) gun?.tool.restock()
     },
     get strain() {
-      return main.gun?.tool.strain ?? null
+      return pulled
     },
     set strain(to) {
+      pulled = main.gun ? to : null
       if (main.gun) main.gun.tool.strain = to
     },
     get grip() {
-      const hands: 1 | 2 = main.gun && main.gun.tool.single < 0.5 ? 2 : 1
-      return { hands, braced: avatar.kneeling !== null }
+      const count: 1 | 2 = main.gun && main.gun.tool.single < 0.5 ? 2 : 1
+      return { hands: count, braced: avatar.kneeling !== null, strength: hands?.strength(main.side, count) ?? 1 }
     },
-    lose(atOnce = false) {
-      if (!main.gun || main.gun.tool.lost) return
-      main.gun.tool.lose(atOnce)
-      main.armed = false
-      main.drawing = false
-      if (!atOnce) options.onHand?.(false, null)
+    get hands() {
+      return hands
+    },
+    set hands(next) {
+      hands = next
+    },
+    lose(atOnce = false, off = false) {
+      const hand = off ? second : main
+      if (!hand.gun || hand.gun.tool.lost) return
+      if (stoop?.hand === hand) giveUp()
+      if (!off) pulled = null
+      hand.gun.tool.lose(atOnce)
+      hand.armed = false
+      hand.drawing = false
+      hand.stowed = null
+      if (!atOnce) options.onHand?.(off, null)
     },
     get grasp() {
       return grasp
@@ -1008,12 +1046,12 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       return !shield && !stoop && !lying && avatar.kneeling === null && !isOut(second) && !isMoving(second) && (!main.gun || main.gun.tool.lost || (main.gun.tool.holstered && !isMoving(main)))
     },
     wrested(from, seconds) {
-      if (!main.gun?.tool.lost || !main.gun.tool.regain(from, seconds)) return false
+      if (!main.gun?.tool.lost || !keeps(main) || !main.gun.tool.regain(from, seconds)) return false
       main.drawing = true
       return true
     },
     pickUp(from) {
-      if (!main.gun?.tool.lost || stoop || lying || isMoving(second)) return false
+      if (!main.gun?.tool.lost || !keeps(main) || stoop || lying || isMoving(second)) return false
       const short = shortOf(from)
       if (short > (options.step ? STEP.most : STOOPED.reach)) return false
       stoop = { hand: main, does: 'draw', from, since: 0, isAt: false }
@@ -1025,7 +1063,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     act(action, seconds, off = false) {
       const hand = off ? second : main
       // the other gun is in its holster: its hand is free for this one's magazine
-      if (hand.gun && !shield && !settings.oneHanded && action.startsWith('reload')) hand.gun.tool.alone = false
+      if (hand.gun && !shield && !settings.oneHanded && helps(hand) && action.startsWith('reload')) hand.gun.tool.alone = false
       comesBack(hand, action)
       const thrown = hand.emptied && (action === 'check' || action === 'rack') ? 'nothing' : undefined
       if (hand.gun?.tool.act(action, thrown, seconds) || withFreeHand(hand, () => hand.gun!.tool.act(action, thrown, seconds))) return true
@@ -1130,12 +1168,15 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
         // a gun told to go or to come back while its hand is still busy goes as soon as it is free
         if (stowed && gun.tool.action === null) {
           if (gun.tool.holstered === stowed.on) hand.stowed = null
+          else if (!stowed.on && !keeps(hand)) staysPut(hand)
           else gun.tool.act(stowed.on ? 'holster' : 'draw', undefined, Math.max(QUICKEST_STOW, stowed.seconds))
         }
         const isSwinging = isRunning && !isCrowded && !(gun.tool.action && gun.tool.takesBothHands(gun.tool.action))
         if (!shield) gun.tool.alone = isBusyElsewhere(hand) || isPropped() || isSwinging || (Boolean(settings.oneHanded) && hand !== helped)
         if (hand === helped && gun.tool.action === null) helped = null
         gun.tool.lead = aboutFace?.lead ?? null
+        hand.shake.step(dt, hands && gun.works && isOut(hand) && gun.tool.action === null ? hands.shake(hand.side) * (1 - gun.tool.guarded) : 0)
+        gun.tool.strain = hand === main && pulled ? pulled : hand.shake.now
         gun.tool.update?.(dt, { fired: hand.shots, last: hand.emptied, reloading: reloading && !gun.works, guard: held })
         hand.shots = 0
         if (whipping?.gun === gun) {
@@ -1160,6 +1201,12 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
         }
       }
       drawWanted()
+      shieldArm.step(dt)
+      // an arm that gave way opens: the shield falls from it, not by the sling
+      if (shield && hands && !hands.works(other)) {
+        if (!shield.made.tool.hung) shieldArm.parts(other)
+        letShieldGo()
+      }
       if (shield && main.gun) {
         const { tool } = shield.made, gun = main.gun.tool
         tool.update?.(dt, { fired: 0, reloading: false })

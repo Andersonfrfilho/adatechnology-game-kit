@@ -18,7 +18,7 @@ export const DISARM = {
   knock: { two: 0.4, one: 0.8 },
 } as const
 
-export type DisarmGrip = { readonly hands: 1 | 2; readonly braced?: boolean }
+export type DisarmGrip = { readonly hands: 1 | 2; readonly braced?: boolean; /** Share of the grip a hurt hand has left, 0 to 1. Default 1. */ readonly strength?: number }
 export type Seizing = {
   /** What is left of the hold, 1 as it was seized; 0: it is lost. */
   readonly hold: number
@@ -53,15 +53,15 @@ export const createSeizing = (): Seizing => {
     hurt() {
       outcome ??= 'kept'
     },
-    update(dt, { hands, braced = false }) {
+    update(dt, { hands, braced = false, strength = 1 }) {
       if (outcome) return
       since += dt
-      hold = Math.max(0, hold - dt * (hands === 2 ? DISARM.pull.two : DISARM.pull.one) * (braced ? DISARM.braced : 1))
+      hold = Math.max(0, hold - dt * (hands === 2 ? DISARM.pull.two : DISARM.pull.one) * (braced ? DISARM.braced : 1) * (2 - strength))
       if (hold === 0) outcome = 'taken'
       else if (since >= DISARM.tires) outcome = 'kept'
     },
   }
 }
 
-/** Whether a blow on the hand or the forearm knocks the gun out of it. `chance`: a number of the host's own generator, 0..1. */
-export const knockOutcome = ({ hands }: DisarmGrip, chance: number): 'dropped' | 'kept' => (chance < (hands === 2 ? DISARM.knock.two : DISARM.knock.one) ? 'dropped' : 'kept')
+/** Whether a blow on the hand or the forearm knocks the gun out of it: the weaker the grip, the likelier. `chance`: a number of the host's own generator, 0..1. */
+export const knockOutcome = ({ hands, strength = 1 }: DisarmGrip, chance: number): 'dropped' | 'kept' => (chance < 1 - (1 - (hands === 2 ? DISARM.knock.two : DISARM.knock.one)) * strength ? 'dropped' : 'kept')

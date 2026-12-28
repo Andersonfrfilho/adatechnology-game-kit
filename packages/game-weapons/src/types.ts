@@ -358,6 +358,8 @@ export interface WeaponStance {
   readonly dualWield?: boolean
   /** Fired with one hand, the other empty or busy: the same spread and recoil, but it can come to the eye. */
   readonly oneHanded?: boolean
+  /** How far off the aim an arm that shakes sends the rounds, degrees: added to the spread. Default 0. */
+  readonly unsteadyDeg?: number
 }
 
 export interface WeaponState {
@@ -431,6 +433,8 @@ export interface WeaponState {
    * otherwise); `full` loads a revolver all at once (speed loader); `one_by_one` forces round by round; `in_hand` puts in one round the shooter holds (no fetch, the reserve untouched).
    */
   reload(kind?: ReloadRequest): boolean
+  /** The hands let go of it: a reload under way stops where it got to. What was already out of it stays out, what was not in yet is not given; false: none was under way. */
+  letGo(): boolean
   cycleMode(): FireMode
   /** Advance reload, cooldown and spread recovery. */
   update(dt: number): void

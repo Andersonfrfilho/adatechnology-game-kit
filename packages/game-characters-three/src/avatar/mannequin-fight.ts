@@ -180,6 +180,8 @@ export type Fight = {
   readonly mask: Float64Array
   /** The strike pressed while another plays, kept to begin once that one has landed; null with none. */
   readonly waiting: string | null
+  /** Lets go of the one kept: it is not thrown. */
+  unwait(): void
   /** Throws strike or kick `id` now, or after the contact of the one playing: answers the seconds until its contact; null for an id that is not thrown here or whose clip is missing. */
   press(id: string): number | null
   /** Advances the layer; `moving` is whether the body walks. The clips' own clock goes on by `run` (default `dt`): 0 holds a blow at its start while the body steps in for it. */
@@ -336,6 +338,9 @@ export const createFight = (options: FightOptions): Fight => {
     },
     get waiting() {
       return buffered
+    },
+    unwait() {
+      buffered = null
     },
     get started() {
       return started
