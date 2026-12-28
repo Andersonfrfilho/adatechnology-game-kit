@@ -9,6 +9,15 @@ Marcar [x] só com medida **e** print olhado (nas ações), ou com teste que per
 - [ ] C3 Acessórios por arma: tabela `TAKES` no teste percorre as 34. Corrigido: GP-25 fora da AK-47; AG36 no G36, G36K e L85A2; carregador longo e tambor só onde existem, com a capacidade real. Falta a lista A abaixo
 - [ ] C4 Dados do arsenal iguais à fonte: coronha do G36 dobra para a direita; massa da AK-47 e da AK-74 sem carregador. Falta a lista D abaixo
 
+## W. Andar com a arma longa (pedido do dono, 2026-12-28)
+
+O passo já é do `game-characters/src/gait`; aqui entram só tronco, braços e arma por cima dele, em todas as câmeras (regra 05).
+
+- [ ] W1 Porte: pronto baixo, pronto alto, mirando, pendurada na bandoleira. - [ ] W2 Andar mirando: passo curto, joelho dobrado, boca da arma estável.
+- [ ] W3 De lado e de costas com a arma apontada. - [ ] W4 Agachado. - [ ] W5 Correr: arma junto ao corpo, sem mirar.
+- [ ] W6 Metralhadora de fita: porte próprio pelo peso; as pesadas não andam em posição de tiro (`support` do contrato).
+- [ ] W7 Boca da arma nunca aponta para um aliado (liga com a spec 035).
+
 ## A. Acessórios que a arma real tem e o kit ainda não (precisam de desenho ou de encaixe novo)
 
 - [ ] G3A3: garra de luneta na caixa, bipé destacável, HK79. - [ ] FAMAS: bipé próprio. - [ ] MG 42: bipé (o encaixe da fita já entrou).
