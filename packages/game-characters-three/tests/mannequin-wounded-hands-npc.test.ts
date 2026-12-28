@@ -5,8 +5,8 @@ import { openPunchBench } from './helpers/punch-bench'
 import { WARM_PLAY_MS, warmPlay } from './support/warm-play'
 
 // The blows of a body about with a hurt hand or arm (owner, 2026-12-27), on the real play mode: thrown by the other arm, by a leg with neither, and one hurt on its way hurts nobody.
-/** From where the kick of each gets to the player, metres. */
-const KICKS_FROM: Readonly<Record<string, number>> = { tall_m: 1.1, average_f: 1 }
+/** From where the front kick of each lands on the player, metres (nearer, only the roundhouse was thrown, and it went by 40 cm from the trunk). */
+const KICKS_FROM: Readonly<Record<string, number>> = { tall_m: 1.3, average_f: 1.2 }
 
 beforeAll(warmPlay, WARM_PLAY_MS)
 
@@ -60,13 +60,16 @@ describe.each(['tall_m', 'average_f'])('%s, a fighter', (id) => {
   }, 170_000)
 
   it('pushes nobody with one arm, and kicks with none', async () => {
-    const { play, stood } = await opened()
+    const { play, frames, stood } = await opened()
     stood(KICKS_FROM[id]!)
     play.woundsOf(id)!.set('both_arms_grave')
     const { byNpc, atPlayer } = play.shoves
     expect(play.blowFrom(id, 'jab')).toBe(true)
     expect(play.npcOf(id)!.striking).toBeNull()
     expect(pure.isKickClip(play.npcOf(id)!.kick.kicking!)).toBe(true)
+    const { playerTaken } = play.fight.kicks
+    frames(120, () => play.fight.kicks.playerTaken > playerTaken)
+    expect(play.fight.kicks.playerTaken, 'it lands').toBe(playerTaken + 1)
     stood(KICKS_FROM[id]!)
     play.woundsOf(id)!.set('arm_left_grave')
     expect(play.shoveFrom(id)).toBe(true)
