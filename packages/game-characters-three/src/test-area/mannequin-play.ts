@@ -2099,7 +2099,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (seen) npc.engagedUntil = clock + ENGAGED_FOR
     const armed = npc.armed > 0.85
     const reaction = pure.interaction.duelReactionOf(skillOf(npc.casting.temperament)) + (armed ? 0 : UNARMED_EXTRA)
-    const busy = clock < npc.caughtUntil || npc.attack !== null || npc.kick !== null || npc.down !== null || npc.kicked !== null
+    const busy = npc.vitals.state.knockedOut || clock < npc.caughtUntil || npc.attack !== null || npc.kick !== null || npc.down !== null || npc.kicked !== null
     // it reads the kick and answers it by what it is (`pure.kickDefenceOf`); chance is only its failing (its skill's error and reaction time, `pure.DEFENCE_READING`)
     // an untrained body (hands down, no guard to raise: `defenceOf` takes every punch too) takes every kick the same: `DEFENCE_READING.untrained` is the reading of the defensive one (its skill), not a licence for the untrained to read kicks it does not read punches
     let defence: pure.KickDefence = !seen || busy || npc.casting.temperament === 'untrained' ? 'take' : pure.kickDefenceOf(thrown.kind, target, roll(), { ...pure.defenceReadingOf(skillOf(npc.casting.temperament)), reaction }, toContact)
@@ -3043,8 +3043,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       // the steps of its stumble begin from the place it is at
       if (npc.back) npc.back = { ...npc.back, start: { ...npc.back.start, x: npc.back.start.x + drift.x, z: npc.back.start.z + drift.z } }
     }
-    // knocked out, its fall waiting for its clips (asked at its first blow taken): it stands, out, until they come; the tone goes at once (the guard, the stance, the check drop)
+    // knocked out, its fall waiting for its clips (asked at its first blow taken): it stands, out, until they come; it strikes, walks and defends no more, and the tone goes at once
     if (npc.knockedWay && !fellNpc(other, npc)) {
+      dropWork(other, npc)
       loseTone(npc, dt)
       npc.fight?.step(dt, false)
       return
@@ -3318,16 +3319,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** A fall of a body of the room as it takes it: its handedness (its guard's lead) and its tiredness (`mannequin-fall-rise.ts`). */
   const npcHandOf = (npc: Npc): pure.Handedness => pure.handednessOfLead(npc.casting.lead ?? 'L')
   const npcFallOf = (npc: Npc, request: pure.FallRequest): pure.FallRequest => handedFallOf(request, npcHandOf(npc), npc.vitals.tiredness())
-  /** A body knocked out falls (the knockout's clips to the side the blow threw it), once its clips are there; true when it went down. */
+  /** A body knocked out falls (the knockout's clips to the side the blow threw it), once the fall's own clips are there (its one-leg rise may come by the rise); true when it went down. */
   const fellNpc = (other: Other, npc: Npc): boolean => {
     const way = npc.knockedWay
-    if (!way || !pure.fallReady(other.skeleton, 'knockout', undefined, npcHandOf(npc))) return false
+    const ready = way && fallReadinessOf(other.skeleton, 'knockout', undefined, npcHandOf(npc))
+    if (!way || !ready) return false
     const request: pure.FallRequest = { direction: way, cause: 'knockout', energy: 1 }
     const seed = seedOf(other.body.id, request)
-    const plan = pure.fallOf(other.skeleton, npcFallOf(npc, request), seed)
+    const handed = npcFallOf(npc, request)
+    const plan = pure.fallOf(other.skeleton, fallRequestFor(handed, ready), seed)
     if (!plan) return false
     npc.knockedWay = null
-    npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed }
+    npc.down = { phase: 'fall', t: 0, plan, from: Float64Array.from(other.shown), seed, ...pendingOf(handed, ready) }
     loseTone(npc)
     npc.hurt = null
     npc.kicked = null
@@ -3716,17 +3719,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const fellPlayer = (): boolean => {
     const me = avatar
     const way = playerKnockedWay
-    if (!me || !way || !pure.fallReady(me.skeleton, 'knockout', undefined, playerHandOf())) return false
+    const ready = me && way && fallReadinessOf(me.skeleton, 'knockout', undefined, playerHandOf())
+    if (!me || !way || !ready) return false
     const request: pure.FallRequest = { direction: way, cause: 'knockout', energy: 1 }
     const seed = seedOf('player', request)
-    const plan = playerRise.planOf(me.skeleton, request, seed)
+    const plan = playerRise.planOf(me.skeleton, request, seed, ready === 'firm')
     if (!plan) return false
     // the way in the world (the room's view falls along it): the body's frame turned by its yaw
     const yaw = me.root.rotation.y
     const away = [way[0] * Math.cos(yaw) + way[1] * Math.sin(yaw), -way[0] * Math.sin(yaw) + way[1] * Math.cos(yaw)] as const
     playerKnockedWay = null
     prone?.reset()
-    playerDown = { phase: 'fall', t: 0, plan, from: pure.createPose(me.skeleton), seed, begun: false, handoff: null }
+    playerDown = { phase: 'fall', t: 0, plan, from: pure.createPose(me.skeleton), seed, begun: false, handoff: null, ...pendingOf(request, ready) }
     me.setDown(playerFloor.over(playerDownSource))
     const fall = downClipOf(me.skeleton, plan.down).animation.duration / plan.rate
     const rise = downClipOf(me.skeleton, plan.up).animation.duration
@@ -5306,7 +5310,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
    */
   const answerLow = (other: Other, npc: Npc, id: string, toContact: number, reached: boolean, n: number): void => {
     const news: BlowNews = { attack: id, toContact, armed: npc.armed > 0.85, sees: sees(other.place.yaw + npc.head.yaw * DEG, bearingTo(other.place, playerPlace())), inReach: reached }
-    const defence = npc.attack || clock < npc.caughtUntil ? 'receive' : defenceOf({ ...npc.casting, style: 'block' }, news)
+    const defence = npc.vitals.state.knockedOut || npc.attack || clock < npc.caughtUntil ? 'receive' : defenceOf({ ...npc.casting, style: 'block' }, news)
     npc.outcome = null
     if (defence === 'receive') return
     npc.lowAt = clock + pure.interaction.duelReactionOf(skillOf(npc.casting.temperament)) + (news.armed ? 0 : UNARMED_EXTRA)
@@ -5340,7 +5344,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const player = playerPlace()
     const news: BlowNews = { attack: id, toContact, armed: npc.armed > 0.85, sees: sees(other.place.yaw + npc.head.yaw * DEG, bearingTo(other.place, player)), inReach: reached }
     // a body throwing its own blow is committed to it: it takes the player's
-    const defence = npc.attack || clock < npc.caughtUntil ? 'receive' : defenceOf(npc.casting, news)
+    const defence = npc.vitals.state.knockedOut || npc.attack || clock < npc.caughtUntil ? 'receive' : defenceOf(npc.casting, news)
     npc.outcome = null
     const action = ASSISTED_ACTIONS.find((entry) => entry.id === id)
     const me = playerBody()
@@ -6137,7 +6141,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const [x, z] = request.direction
       const away = [x * Math.cos(yaw) + z * Math.sin(yaw), -x * Math.sin(yaw) + z * Math.cos(yaw)] as const
       if (request.cause === 'knockout') {
-        if (!pure.fallReady(me.skeleton, 'knockout', undefined, playerHandOf())) return false
+        if (!hookReadinessOf(fallReadinessOf(me.skeleton, 'knockout', undefined, playerHandOf()), request)) return false
         playerKnockedWay = request.direction
         me.fight.guard(false)
         return fellPlayer()
