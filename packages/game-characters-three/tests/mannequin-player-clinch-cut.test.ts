@@ -26,8 +26,16 @@ describe('the clinch of the player let go of', { timeout: 170_000 }, () => {
     expect(untilHeld(ID)).toBe(false)
   })
 
-  it('by a bout that takes the body, or by the way out of the mode: entered again, the player is its own', async () => {
+  it('by somebody else running into the player, a bout that takes the body or the way out of the mode: entered again, the player is its own', async () => {
     const { play, frames, untilHeld, untilFree, clinching } = await openPlayerClinch('first')
+    expect(untilHeld(ID)).toBe(true)
+    frames(30)
+// (a brush only turns its trunk: the first push that makes it step out)
+    let kind: string | null = null
+    for (let energy = 0.12; energy < 1 && kind !== 'stagger' && kind !== 'fall'; energy += 0.04) kind = play.pushPlayer({ away: [1, 0], energy, cause: 'bump', balance: { base: 'standing', tiredness: 0 }, give: 1 })
+    expect(kind).toBe('stagger')
+    expect(untilFree(ID, 108)).toBeLessThan(108)
+    frames(120)
     expect(untilHeld(ID)).toBe(true)
     frames(30)
     expect(play.toggleBout()).toBeTruthy()
