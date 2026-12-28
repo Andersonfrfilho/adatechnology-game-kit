@@ -3,9 +3,9 @@
 ## Fase 1 — Contrato, categorias, acessórios
 > 🤖 Modelo: `sonnet` (pesquisa), `opus` (contrato)
 
-- [ ] 1.1 Fatos das armas, com fonte lida.
-- [ ] 1.2 `AUTOMATIC_GUNS` em `game-weapons` e teste que percorre o arsenal.
-- [ ] 1.3 Categorias no menu.
+- [x] 1.1 Fatos das armas, com fonte lida.
+- [x] 1.2 `AUTOMATIC_GUNS` em `game-weapons` e teste que percorre o arsenal.
+- [x] 1.3 Categorias no menu.
 - [ ] 1.4 Encaixes e dados corrigidos pela fonte; tabela de acessórios em teste.
 
 ## Fase 2 — M4A1 inteira (depende da 033, tarefa 2.3)
