@@ -75,11 +75,18 @@ function buildUpper({ kit, group, parts, caliber }: Build): void {
   cylinderX(group, 0.0072, 0.004, M.steel, X(203.5), Y(110.5), 0.0152, 14)
   // the deflector behind the port
   sidePlate(kit, group, gun([[287, 109], [289, 92], [299, 88.5], [307, 93], [308, 105], [300, 107]]), UPPER - 0.001, UPPER + 0.0068, M.metal)
-  // the cover of the port, open: it hangs from its rod
-  cylinderX(group, 0.0019, X(404) - X(305), M.steel, (X(305) + X(404)) / 2, Y(117), UPPER + 0.0022, 8)
-  sidePlate(kit, group, gun([[309, 118], [392, 118], [392, 136], [389, 139], [312, 139], [309, 136]]), UPPER + 0.0013, UPPER + 0.0031, M.metal)
-  for (const [from, to] of [[313, 340], [360, 388]] as const) sidePlate(kit, group, gun([[from, 121], [to, 121], [to, 135], [from, 135]]), UPPER + 0.0025, UPPER + 0.0044, M.dark)
-  cylinderZ(group, 0.0028, 0.0044, M.steel, X(350), Y(130), UPPER + 0.0044, 10)
+  // the cover of the port on its rod: drawn open, hanging from it, and shut at rest
+  const hinge = { y: Y(117), z: UPPER + 0.0022 }
+  cylinderX(group, 0.0019, X(404) - X(305), M.steel, (X(305) + X(404)) / 2, hinge.y, hinge.z, 8)
+  const cover = kit.pivot(group, 0, hinge.y, hinge.z)
+  cover.name = 'port-cover'
+  const leaf = kit.pivot(cover, 0, -hinge.y, -hinge.z)
+  sidePlate(kit, leaf, gun([[309, 118], [392, 118], [392, 136], [389, 139], [312, 139], [309, 136]]), UPPER + 0.0013, UPPER + 0.0031, M.metal)
+  for (const [from, to] of [[313, 340], [360, 388]] as const) sidePlate(kit, leaf, gun([[from, 121], [to, 121], [to, 135], [from, 135]]), UPPER + 0.0025, UPPER + 0.0044, M.dark)
+  cylinderZ(leaf, 0.0028, 0.0044, M.steel, X(350), Y(130), UPPER + 0.0044, 10)
+  cover.rotation.x = -Math.PI
+  parts.portCover = cover
+  parts.portCoverOpen = 0
 
   // the carrier with the bolt's head at its front, seen through the port
   const bolt = kit.pivot(group)

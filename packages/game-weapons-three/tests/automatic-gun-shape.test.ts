@@ -64,10 +64,19 @@ describe.each(redrawn)('the shape of the %s', (id) => {
       if (hit) expect(mark.x - hit.point.x).toBeGreaterThan(0.022)
     }
     expect(contract.ejects).toBe('right')
-    ray.set(eject!.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0, 0.3)), new THREE.Vector3(0, 0, -1))
-    let node: THREE.Object3D | null = ray.intersectObject(model.root, true).find(({ object }) => shown(object))!.object
-    while (node && node !== model.parts.bolt) node = node.parent
-    expect(node).toBe(model.parts.bolt)
+    const { portCover, portCoverOpen } = model.parts
+    const struck = (): boolean => {
+      ray.set(eject!.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0, 0.3)), new THREE.Vector3(0, 0, -1))
+      let node: THREE.Object3D | null = ray.intersectObject(model.root, true).find(({ object }) => shown(object))!.object
+      while (node && node !== model.parts.bolt) node = node.parent
+      return node === model.parts.bolt
+    }
+    if (portCover) {
+      expect(struck(), 'the cover shuts the port at rest').toBe(false)
+      portCover.rotation.x = portCoverOpen!
+      model.root.updateMatrixWorld(true)
+    }
+    expect(struck(), 'the bolt behind the open port').toBe(true)
   })
 
   it('has the pieces of its contract, each on its own pivot and on its own side', () => {

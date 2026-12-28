@@ -77,6 +77,11 @@
       "reason": "the crown of a splash of fluid, not the crown of a tree"
     },
     {
+      "file": "packages/game-weapons-three/src/models/smg-mp5.ts",
+      "domain": "items",
+      "reason": "the turning drum of the rear sight and the barrel of the gun, not an oil drum or a keg"
+    },
+    {
       "file": "packages/game-weapons-three/src/fx/feed-runtime.ts",
       "domain": "plants",
       "reason": "the palm of the hand that feeds a round, not a palm tree"

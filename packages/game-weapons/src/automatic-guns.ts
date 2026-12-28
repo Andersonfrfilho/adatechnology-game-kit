@@ -231,7 +231,8 @@ const GENERAL = {
 
 /** Every automatic rifle and machine gun of the arsenal, by id. One without an entry fails the contract's test. */
 export const AUTOMATIC_GUNS: Readonly<Record<WeaponId, AutomaticGunContract>> = {
-  colt_m4a1: { ...AR, sources: M16_SOURCES },
+  // the manual draws the handle back and lets the bolt close; doing so after a change, instead of pressing the catch, is the owner's choice (2026-12-28)
+  colt_m4a1: { ...AR, closes: 'handle', sources: { ...M16_SOURCES, closes: TM_M4 } },
   colt_m16a2: { ...AR, selector: { place: 'left', positions: ['safe', 'semi', 'burst'] }, sources: M16_SOURCES },
   hk416: { ...AR, sources: { bolt: null, holdsOpen: HK416, charging: HK416, selector: HK416, release: HK416, seating: null, ejects: HK416_MAKER, closes: null } },
   taurus_t4: { ...AR, sources: T4_SOURCES },

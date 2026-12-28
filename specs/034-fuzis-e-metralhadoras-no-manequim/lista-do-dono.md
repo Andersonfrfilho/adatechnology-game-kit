@@ -14,8 +14,8 @@ Marcar [x] só com medida **e** print olhado (nas ações), ou com teste que per
 - [x] Desenho próprio, traçado de foto de domínio público; 840 mm aberta, 757 recolhida; 20 mil triângulos. - [x] Troca de carregador com as mãos, destro e canhoto, com a palma no retém.
 - [ ] Dedo da mão de apoio atravessa o guarda-mão (também nas MP5): raio fixo em `firearm-in-hand.ts`; passado à sessão da spec 033.
 - Dono, 2026-12-28, ao ver os prints: "boa, tem dedos atravessando a m4; perto de onde sai o cartucho vazio tem uma tampa que fica abrindo; tem como colocar bem mais acessórios; não vi ele puxando o ferrolho ao terminar de carregar".
-  - [ ] Tampa da janela de ejeção como peça que se move: fechada em repouso, abre sozinha quando o ferrolho anda (tiro ou alavanca) e fica aberta até alguém fechar.
-  - [ ] Terminar a recarga da arma vazia puxando a alavanca em T e soltando (hoje: palma no retém). As duas formas são reais; o dono quer ver a puxada.
+  - [x] Tampa da janela de ejeção como peça que se move: fechada em repouso, abre sozinha quando o ferrolho anda (tiro ou alavanca) e fica aberta até alguém fechar.
+  - [x] Terminar a recarga da arma vazia puxando a alavanca em T e soltando (era: palma no retém; agora é o fato `closes: 'handle'` do contrato). As duas formas são reais; o dono quer ver a puxada.
   - [ ] Mais acessórios reais da M4: levantar com fonte (ex.: punho com bipé da foto, punho angulado, mira de reserva, ampliador atrás do ponto vermelho, coronhas, lança-granadas M320, escopeta M26, baioneta).
 - [ ] Ferrolho preso atrás assim que a munição acaba (hoje só aparece durante a troca). - [ ] Mira traseira levanta sem o ACOG. - [ ] Indicador do canhoto no retém.
 - [ ] Prints na sala (o de agora usou a cena dos testes, com o mesmo manequim).

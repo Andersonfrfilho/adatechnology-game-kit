@@ -203,6 +203,9 @@ export interface ModelParts {
   boltHandlePull?: { readonly travel: number; readonly turn: number }
   /** What holds the bolt back on an empty magazine, a pivot of its own on the left (`bolt-catch`): turned about x with its paddle pressed in (+z), the bolt goes home. */
   boltCatch?: THREE_NS.Object3D
+  /** The cover of the ejection port, a pivot on its rod, shut at rest (`port-cover`): the bolt throws it open and it stays so. `portCoverOpen` is its turn about x then. */
+  portCover?: THREE_NS.Object3D
+  portCoverOpen?: number
   mag?: THREE_NS.Object3D | null
   /** What frees a box magazine, its own pivot (`mag-release`). */
   magRelease?: THREE_NS.Object3D

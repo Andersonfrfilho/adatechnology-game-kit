@@ -50,7 +50,8 @@ describe('a gun fed by magazines in the hands', () => {
     }
     step(30)
     expect(out, 'the magazine leaves the gun').toBeGreaterThan(0.1)
-    expect(drawn > 0.03, 'only a dry gun has its handle drawn').toBe(action === 'reload_empty' && magazineGunOf(weapon)!.holdsOpen === false)
+    const { holdsOpen, closes } = magazineGunOf(weapon)!
+    expect(drawn > 0.03, 'only a dry gun has its handle drawn, and one whose bolt stays open only where the handle lets it go').toBe(action === 'reload_empty' && (holdsOpen === false || closes === 'handle'))
     expect(mag.position.distanceTo(rest.mag)).toBeLessThan(1e-6)
     expect(handle.position.distanceTo(rest.handle)).toBeLessThan(1e-6)
     expect(jump, 'metres in a frame').toBeLessThan(0.095)
