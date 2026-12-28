@@ -13,6 +13,7 @@ import type { DownState } from './mannequin-fall-rise'
 import { targetFallClips } from './mannequin-range-falls'
 import { createStepClips } from '../avatar/mannequin-npc'
 import { SHOVE_CLIP_SAMPLES, SHOVE_CLIP_WAIT, createShoveLayer, shovePlanIdOf, shovePlanOf, stumbleSourceOf, wayInFrame } from './mannequin-shove'
+import { blowByArms, handOfBlow, handsUseOf } from './mannequin-hands'
 import { createBodyWounds } from './mannequin-wounds'
 import type { BodyWounds } from './mannequin-wounds'
 import type { FluidsBridge } from '../wounds/fluids-bridge'
@@ -124,6 +125,8 @@ export const createMannequinTarget = (options: {
   avatar.update(0, STILL)
   const wounds = createBodyWounds(skeleton)
   avatar.setWounds(wounds.capabilities)
+  const hands = handsUseOf(wounds.capabilities)
+  avatar.chooseStrike((id) => blowByArms(hands, id, (blow) => handOfBlow(avatar, blow)))
   const animationOf = animationsFor(skeleton)
   let alive = true
   const falls = targetFallClips().map((id) => new Promise<void>((settled) => askGroundKeys(skeleton, id, animationOf, solve, () => alive, settled)))
