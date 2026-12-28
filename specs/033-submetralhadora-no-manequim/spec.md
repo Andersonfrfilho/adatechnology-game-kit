@@ -6,6 +6,10 @@ Base: `specs/031-pistola-no-manequim` (troca de carregador, ferrolho, alavancas,
 `specs/032-calibre-12-no-manequim` (coronha no ombro, rosto na coronha, bandoleira, guardas, coronhada, cartuchos e colete). Nada disso é refeito:
 a submetralhadora junta o carregador da pistola com o corpo da arma longa.
 
+**Régua de pronto: as pistolas** (dono, 2026-12-28: "o de pistolas está com a cobertura maior em questão de estar pronto"). Onde pistola e calibre 12
+resolvem a mesma coisa de jeitos diferentes, vale o da pistola. Da 12 vem só o que a pistola não tem: ombro, rosto na coronha, bandoleira e coronhada de
+arma longa; essa parte ainda tem defeitos abertos (`checklist-870.md`) e não é dada como certa.
+
 ## Armas
 
 20 no menu; `taurus_smt9` continua desativada (`offMenu`, decisão do dono em 24/12) mas passa nos testes.
