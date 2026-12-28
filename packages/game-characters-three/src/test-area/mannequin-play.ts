@@ -1699,12 +1699,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The body of `bodies` a blow of the player goes to (`reachIndexOf`): the nearest in front, else the one in reach nearest to the way it looks. */
   const reachBodyOf = <T extends Other>(bodies: readonly T[], reach: number, angle: number): T | null =>
     bodies[reachIndexOf(playerPlace(), bodies.map((other) => (isRising(other) ? drawnPlaceOf(other) : other.place)), reach, angle, options.aimRound)] ?? null
-  /** The body a kick of the player reaches now (`reachBodyOf`, the kick's reach plus `KICK_REACH_EXTRA`); the pair's bodies count. */
-  const kickTargetFor = (id: string): Other | null => {
+  /** The nearest body kick `id` of the player reaches now (`reachBodyOf`, the kick's reach plus `KICK_REACH_EXTRA`), of those `counts` lets in; the pair's bodies count. */
+  const kickReachedBy = (id: string, counts: (other: Other) => boolean = () => true): Other | null => {
     if (!avatar) return null
-    const bodies = [...others, ...(pair?.bodies ?? [])]
+    const bodies = [...others, ...(pair?.bodies ?? [])].filter(counts)
     return reachBodyOf(bodies, Math.max(KICK_REACH_LEAST, kickReachOf(avatar.fight, id)) + reachExtra(KICK_REACH_EXTRA), HIT_ANGLE)
   }
+  /**
+   * The body a kick of the player goes to (`kickReachedBy`): one on its feet or getting up before one lying nearer, which it would pass over (that one is kicked by `groundKickOf`); with none, the one getting up that
+   * the aim is on, whose legs are in reach though its hips are not.
+   */
+  const kickTargetFor = (id: string): Other | null =>
+    kickReachedBy(id, (other) => !isLow(other) || isRising(other)) ?? (kickMark && isRising(kickMark.body) && isLow(kickMark.body) ? kickMark.body : kickReachedBy(id))
   /** Where a kick at `target` goes on the body `on` (posed `posed`, standing at `frame`), on its side `side`: world, into `out`. */
   const kickPointOn = (skeleton: pure.Skeleton, posed: pure.PosedSkeleton, frame: Frame, target: pure.KickTarget, side: number, out: Float64Array): void => {
     pure.kickTargetPointOf(shellOf(skeleton), posed, target, side, KICK_AIM)
@@ -1734,7 +1740,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     lastKickKey = kind === 'front' ? clock : -10
     kickMark = markNow()?.mark ?? null
     // near a body on the floor the kick goes down at it: the stomp or the low kick, at the region under the aim
-    const thrown = kind === 'sweep' ? null : groundKickOf(down, leg)
+    const thrown = kind === 'sweep' ? null : groundKickOf(down || onlyLyingAimed(pure.kickClipId(kind, leg, playerLead)), leg)
     if (thrown) {
       pressedGroundKick = thrown
       if (me.strike(thrown.id) !== null) return true
@@ -1763,7 +1769,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /**
    * The kick with `leg` at the body on the floor the player is at, or null: at the region marked, as the punches, and with none marked at the head or the ribs near the look (`groundKickChoiceOf`). Looking level or up
-   * it is the ordinary kick; `down`: the sweep's key, whose kick there it is whatever the look.
+   * it is the ordinary kick, but `down`: there the kick is this one whatever the look (`onlyLyingAimed`, the sweep's key).
    */
   const groundKickOf = (down: boolean, leg: 'L' | 'R'): GroundKickThrow | null => {
     const pitch = options.host()?.player().pitch ?? 0
@@ -1866,8 +1872,15 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
    */
   const lyingInReach = (leg: 'L' | 'R'): boolean => {
     if (kickMark?.direct && stompedOf(kickMark.body) && groundKickOf(true, leg)) return true
-    const other = kickTargetFor(pure.kickClipId('sweep', pure.kickLegOf('rear', playerLead), playerLead))
+    const sweep = pure.kickClipId('sweep', pure.kickLegOf('rear', playerLead), playerLead)
+    if (onlyLyingAimed(sweep) && groundKickOf(true, leg)) return true
+    const other = kickReachedBy(sweep)
     return other !== null && !isRising(other) && downedOf(other) !== null
+  }
+  /** Whether kick `id` is for who lies on the floor wherever the player looks (owner, 2026-12-27: any attack key hits who is down): the aim is on that one, or on nobody, and nobody on its feet or getting up is in the kick's reach. */
+  const onlyLyingAimed = (id: string): boolean => {
+    if (kickMark && (isRising(kickMark.body) || !stompedOf(kickMark.body))) return false
+    return kickMark?.direct === true || kickReachedBy(id, (other) => !isLow(other) || isRising(other)) === null
   }
   /** The seconds kick `id` waits for the body to step in to who it goes at (`kickStepSecondsOf`), or back from who is too near, read from the two bodies' places: 0 with nobody in reach or with its room. */
   const kickWaitOf = (id: string): number => {

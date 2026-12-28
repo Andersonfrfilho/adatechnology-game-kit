@@ -124,7 +124,7 @@ describe('kicking a body on the floor in the play mode', () => {
     expect(jointOf(id, 'pelvis').distanceTo(pelvis)).toBeGreaterThan(0.02)
   }, 300000)
 
-  it('looking level or up at a body on the floor throws the ordinary kick, not the ground kick', async () => {
+  it('looking level over a body on the floor, nobody else in reach: the kick goes down at it all the same', async () => {
     const { play, frames, settle, sweptDown, jointOf, room } = open()
     play.enter()
     await settle()
@@ -137,9 +137,12 @@ describe('kicking a body on the floor in the play mode', () => {
     room.look([target.x + ((player.x - target.x) / length) * 0.7, 1.6, target.z + ((player.z - target.z) / length) * 0.7], [target.x, 1.6, target.z])
     frames(2)
     expect(play.kick('front')).toBe(true)
-    expect(play.fight.strike).not.toMatch(/^kick_(low|stomp)_/)
+    expect(play.fight.strike).toMatch(/^kick_(low|stomp)_/)
     frames(60)
-    expect(play.fight.groundKicks.thrown).toBe(0)
+    expect(play.fight.groundKicks.landed).toBe(1)
+    // at the bare region nearest to the look, as the mark and the punches: which one that is depends on how the body lies
+    expect(play.fight.groundKicks.last!.short).toBeLessThanOrEqual(0.06)
+    expect(play.fight.groundKicks.last!.damage).toBeGreaterThan(0)
   }, 300000)
 
   it('a body swept down and knocked out by the kicks on the floor wakes when it gets up: no blow is refused afterwards, no health under 0', async () => {

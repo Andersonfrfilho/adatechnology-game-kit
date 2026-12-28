@@ -108,6 +108,7 @@
     "tests/mannequin-limits.test.ts": 41.6,
     "tests/mannequin-lower-trunk-shading.test.ts": 33.7,
     "tests/mannequin-lower-trunk.test.ts": 39,
+    "tests/mannequin-lying-any-key.test.ts": 255.4,
     "tests/mannequin-mouth-cavity.test.ts": 9.7,
     "tests/mannequin-neck-seat.test.ts": 150.1,
     "tests/mannequin-no-overlap.test.ts": 790.3,
