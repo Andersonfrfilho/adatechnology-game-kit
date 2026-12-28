@@ -1,0 +1,78 @@
+{
+  "hk_mp5a3_15": {
+    "emptyKg": 0.12,
+    "source": "HK SP5 Series Operators Manual 11/13/2025 (hk-usa.com), SP5K: \"Magazine Weight (empty 30, 15, 10-rd) 6 oz (170 g), 4.23 oz (120 g), 3.88 oz (110 g)\""
+  },
+  "hk_mp5sd3_15": {
+    "emptyKg": 0.12,
+    "source": "HK SP5 Series Operators Manual 11/13/2025 (hk-usa.com), SP5K: \"Magazine Weight (empty 30, 15, 10-rd) 6 oz (170 g), 4.23 oz (120 g), 3.88 oz (110 g)\""
+  },
+  "hk_mp5k_15": {
+    "emptyKg": 0.12,
+    "source": "HK SP5 Series Operators Manual 11/13/2025 (hk-usa.com), SP5K: \"Magazine Weight (empty 30, 15, 10-rd) 6 oz (170 g), 4.23 oz (120 g), 3.88 oz (110 g)\""
+  },
+  "hk_mp5a3_30": {
+    "emptyKg": 0.17,
+    "source": "HK SP5 Series Operators Manual 11/13/2025 (hk-usa.com), SP5K: \"Magazine Weight (empty 30, 15, 10-rd) 6 oz (170 g), 4.23 oz (120 g), 3.88 oz (110 g)\""
+  },
+  "hk_mp5sd3_30": {
+    "emptyKg": 0.17,
+    "source": "HK SP5 Series Operators Manual 11/13/2025 (hk-usa.com), SP5K: \"Magazine Weight (empty 30, 15, 10-rd) 6 oz (170 g), 4.23 oz (120 g), 3.88 oz (110 g)\""
+  },
+  "hk_mp5k_30": {
+    "emptyKg": 0.17,
+    "source": "HK SP5 Series Operators Manual 11/13/2025 (hk-usa.com), SP5K: \"Magazine Weight (empty 30, 15, 10-rd) 6 oz (170 g), 4.23 oz (120 g), 3.88 oz (110 g)\""
+  },
+  "hk_ump_45_25": {
+    "emptyKg": 0.17,
+    "source": "HK UMP manual (archive.org, MManuals/HkUmp40.pdf): \"Magazine, empty (25 rounds) ... 0.17 kg (.38 lb.)\""
+  },
+  "uzi_25": {
+    "emptyKg": 0.18,
+    "source": "FN Uzi operation manual (archive.org, MManuals): \"\"Standard\" magazine, empty: 0.180 kg (6 ozs.)\", capacity 25"
+  },
+  "fn_p90_50": {
+    "emptyKg": 0.14,
+    "source": "en-academic.com, \"FN P90\": 2.54 kg empty against 2.68 kg with an empty magazine; the difference"
+  },
+  "fn_ps90_50": {
+    "emptyKg": 0.14,
+    "source": "en-academic.com, \"FN P90\": 2.54 kg empty against 2.68 kg with an empty magazine; the difference"
+  },
+  "thompson_m1a1_20": {
+    "emptyKg": 0.18,
+    "source": "Dockery Armory, M1A1 Thompson (dockeryarmory.com): \"FEED DEVICE WEIGHT (EMPTY) - 20 rd 0.18 kg (6.4 oz), 30 rd 0.23 kg (8 oz)\""
+  },
+  "thompson_m1a1_30": {
+    "emptyKg": 0.23,
+    "source": "Dockery Armory, M1A1 Thompson (dockeryarmory.com): \"FEED DEVICE WEIGHT (EMPTY) - 20 rd 0.18 kg (6.4 oz), 30 rd 0.23 kg (8 oz)\""
+  },
+  "hk_mp7a1_20": {
+    "emptyKg": 0.1,
+    "source": "HK MP7 LE Brochure 6/14/24 (hk-usa.com): \"Magazine, 20 rounds (empty) .22 lb\""
+  },
+  "hk_mp7a1_30": {
+    "emptyKg": 0.15,
+    "source": "HK MP7 LE Brochure 6/14/24 (hk-usa.com): \"Magazine, 30 rounds (empty) .33 lb\""
+  },
+  "hk_mp7a1_40": {
+    "emptyKg": 0.2,
+    "source": "HK MP7 LE Brochure 6/14/24 (hk-usa.com): \"Magazine, 40 rounds (empty) .44 lb\""
+  },
+  "vz61_10": {
+    "emptyKg": 0.08,
+    "source": "Sa vz. 61 Skorpion instruction manual (armimilitari.it): \"Weight of empty magazine (short) 0,08 kg\""
+  },
+  "vz61_20": {
+    "emptyKg": 0.11,
+    "source": "Sa vz. 61 Skorpion instruction manual (armimilitari.it): \"Weight of empty magazine (long) 0,11 kg\""
+  },
+  "mp40_32": {
+    "emptyKg": 0.24,
+    "source": "Deutsche Digitale Bibliothek, \"Magazin - deutsche MP 38/40\": \"Gewicht: 240 g\" (it does not say empty; 32 rounds alone weigh more than that)"
+  },
+  "ppsh_41_71": {
+    "emptyKg": 1.15,
+    "source": "military.wikireading.ru/38645: drum without rounds 1.15 kg, with them 1.94 kg"
+  }
+}

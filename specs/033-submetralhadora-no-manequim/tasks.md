@@ -55,4 +55,4 @@ O gerador `tools/weapons-catalog` está defasado desde a 032: mudar `decisions.j
 - [ ] C4 Pistolas: animação de guardar, além da de largar que já existe (`sidearm-actions.ts`).
 - [ ] C5 Lista da missão: soma de carregadores, cartuchos e quilos.
 - [ ] C6 Sala de teste e jogo: ligar `carry` na bolsa do manequim, com a opção guardar/largar e a lista na tela. Hoje a sala ainda usa a reserva solta.
-- [ ] C7 Massa vazia que falta em `magazines.json`: Glock 18 (33), Uzi e Mini Uzi (25), P90 e PS90 (50), Vector (13), Thompson (20), Saiga-12 e AA-12 (20), MP7 (20, 30), G36 (100), RPK (75), MPX (10, 35, 50), vz. 61 (10), MP9 (25), PPSh (35), VSS (10, 20, 30).
+- [ ] C7 Massa vazia por arma em `gun-magazines.json` (19 lidas em fonte, tabela em `fatos/carregadores.md`). Sem fonte boa: MPX (todos), Vector, MP9, Mini Uzi, Uzi de 20 e 32, Scorpion, SMT9, UMP9, MAC-10, Bizon, PPSh de 35. Fuzis: com a sessão da 034.

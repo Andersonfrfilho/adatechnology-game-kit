@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createArsenal, createMagazineBelt, magazineKg, magazineSpecOf, sumMagazines } from '../src'
+import { GUN_MAGAZINES, createArsenal, createMagazineBelt, magazineKg, magazineSpecOf, sumMagazines } from '../src'
 import type { MagazineBelt, OldMagazine, WeaponEvent, WeaponState } from '../src'
 
 const arsenal = createArsenal({ seed: 7 })
@@ -40,7 +40,22 @@ describe('magazines counted one by one', () => {
   })
 
   it('says how many have no mass on record instead of weighing them as nothing', () => {
-    expect(sumMagazines(createMagazineBelt([specOf('uzi', 32), specOf('uzi', 25)]).carried).unweighed).toBe(1)
+    expect(sumMagazines(createMagazineBelt([specOf('uzi', 32), specOf('sig_mpx', 50)]).carried).unweighed).toBe(1)
+  })
+
+  it('weighs the magazine of the gun, not one of the same calibre and capacity', () => {
+    expect(specOf('vz61', 20).emptyKg).toBe(0.11)
+    expect(specOf('hk_ump_45', 25).emptyKg).toBe(0.17)
+    expect(specOf('mp40', 32).emptyKg).not.toBe(specOf('uzi', 32).emptyKg)
+  })
+
+  it('every figure of a gun names a gun that takes it, and its source', () => {
+    for (const [key, { emptyKg, source }] of Object.entries(GUN_MAGAZINES)) {
+      const id = key.slice(0, key.lastIndexOf('_'))
+      expect(arsenal.weapons.has(id), key).toBe(true)
+      expect(emptyKg, key).toBeGreaterThan(0)
+      expect(source, key).not.toBe('')
+    }
   })
 
   it('refuses more rounds than it holds, and the same number twice', () => {
