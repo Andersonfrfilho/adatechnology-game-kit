@@ -42,7 +42,7 @@ import { createLongGunPress } from './long-gun-press'
 import { createCheckView } from './long-gun-view'
 import { LUNGE_POSES, LUNGE_REACH, createPlateLead, kneltPose, kneltTrunk } from './long-gun-lunge'
 import type { LungeFootwork } from './long-gun-lunge'
-import { LONG_GUN_TIMES, createLongGunHandling } from './long-gun-handling'
+import { FED_HANDLED, LONG_GUN_TIMES, createLongGunHandling } from './long-gun-handling'
 import type { LongGunGesture } from './long-gun-handling'
 import { createLongGunStanding, LONG_GUN_KICK, LONG_GUN_LOADING, LONG_GUN_OVER_VEST, LONG_GUN_STANCE } from './long-gun-stance'
 import type { ShellCarrier } from './shell-carrier'
@@ -694,7 +694,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const laidDigits = digits ?? longDigits
   const goesRound = long !== null && goesRoundTo(built)
   const scratch = createTargetsScratch(THREE)
-  const gestures = long ? createLongGunHandling(long, options.sound) : null
+  const gestures = long || fed ? createLongGunHandling(long ?? FED_HANDLED, options.sound) : null
   const checkView = createCheckView(THREE)
   const supportSide = side === 'L' ? 'R' : 'L'
   /**
@@ -1019,8 +1019,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const plateWay = new THREE.Vector3(), plateLead = createPlateLead(THREE)
   const longTrunk = { lean: 0, turn: 0, aside: 0 }, kneltAt = { ...LUNGE_POSES.high }
   let footed = true, knelt = false
-  const pivot = posePivot(THREE, working.part, rear, side)
-  const moveLongGuard = createLongGunGuard({ THREE, hand, proxy, pivot, rear, side })
+  const pivot = posePivot(THREE, working.part, buttAt, side)
+  const moveLongGuard = createLongGunGuard({ THREE, hand, proxy, pivot, rear: buttAt, side })
   const gripOn = new THREE.Vector3(), gripOff = new THREE.Vector3(), buttNow = new THREE.Vector3(), toStruck = new THREE.Vector3()
   const gazeFrom = new THREE.Vector3(), gazeAt = new THREE.Vector3()
   const markOn = (mark: THREE_NS.Object3D | undefined): THREE_NS.Vector3 => (mark ? built.root.worldToLocal(mark.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3())
@@ -1388,7 +1388,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       levers.lay(state)
       gestures?.lay(state.safe)
     },
-    offers: (key) => (handgun ? true : long !== null && LONG_KEYS.has(key)),
+    offers: (key) => (handgun ? true : long !== null ? LONG_KEYS.has(key) : fed !== null && key === 'inspect'),
     fitted(parts) {
       wanted = parts
       if (!waits) show(parts)
@@ -1563,7 +1563,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
         }
         if (slingGun.away > 0) return false
       }
-      if (longActions && gestures) {
+      if (tubeActions && longActions && gestures) {
         if (action === 'reload' || action === 'reload_empty') {
           gestures.stop()
           return longActions.start(action)
@@ -1573,7 +1573,16 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
         return gestures.start(action, thrown === 'nothing', !view)
       }
       // the rest of a gun fed by magazines (its handle, its selector) is still to come
-      if (magazineActions) return action === 'reload' || action === 'reload_empty' ? magazineActions.start(action) : false
+      if (magazineActions) {
+        if (magazineActions.active) return false
+        if (action === 'reload' || action === 'reload_empty') {
+          gestures?.stop()
+          return magazineActions.start(action)
+        }
+        if (action !== 'inspect' || !gestures) return false
+        if (!gestures.active) knelt = !footed
+        return gestures.start(action)
+      }
       if (refuses(action)) return false
       const does = action === 'decock' && contract?.decocker ? 'lower' : action
       if (alone && NEEDS_BOTH.has(does)) return false
