@@ -53,6 +53,8 @@ export const blowByArms = (hands: HandsUse, asked: string, handOf: (id: string) 
 
 /** How far the muzzle of an arm that shakes all it can goes to a side and up, radians; how fast the shake comes and goes, 1/s; and the turns of it a second. CHOSEN. */
 const SHAKE = { across: 0.04, up: 0.05, rate: 5, turns: [1.7, 4.3, 2.3, 5.1] } as const
+/** How far off the aim the rounds of an arm that shakes by `share` go, degrees (`WeaponStance.unsteadyDeg`): as far as its muzzle does, by tenths. */
+export const unsteadyOf = (share: number): number => Math.round((SHAKE.up * share * 1800) / Math.PI) / 10
 /** Under this much of it there is none. */
 const STEADY = 0.002
 export type AimShake = {

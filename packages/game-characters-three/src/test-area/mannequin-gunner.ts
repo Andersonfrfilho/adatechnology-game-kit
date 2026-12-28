@@ -17,6 +17,7 @@ import { isProneMove } from '../avatar/aim-kneel-moves'
 import type { AimKneel } from '../avatar/aim-kneel-moves'
 import type { GunRequest } from './guns-ahead'
 import { createAboutFaceTurn } from './mannequin-about-face'
+import { createArmEase } from './arm-ease'
 import { createAimShake } from './mannequin-hands'
 import type { AimShake, HandsUse } from './mannequin-hands'
 import type { MannequinAvatar } from '../avatar/mannequin-avatar'
@@ -396,8 +397,17 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   const slots: Readonly<Record<CarriedSlot, Hand>> = { main: handOf(side, false), second: handOf(other, true), third: handOf(side, false) }
   const { second } = slots
   let hands: HandsUse | null = null
-  const helps = (hand: Hand): boolean => !hands || hands.works(hand.side === 'R' ? 'L' : 'R')
-  const keeps = (hand: Hand): boolean => !hands || hands.keeps(hand.side)
+  // (a long gun is no business of a hurt hand yet)
+  const helps = (hand: Hand): boolean => !hands || !hand.gun?.works || hands.works(hand.side === 'R' ? 'L' : 'R')
+  const keeps = (hand: Hand): boolean => !hands || !hand.gun?.works || hands.keeps(hand.side)
+  /** The arm that let the shield fall, on its way back. */
+  const shieldArm = createArmEase(skeleton)
+  /** A gun put away for the other one's magazine does not come back to a hand that cannot have it. */
+  const staysPut = (hand: Hand): void => {
+    hand.stowed = null
+    hand.armed = false
+    options.onHand?.(hand.off, null)
+  }
   /** Who has hold of the gun of the firing hand. */
   let pulled: Strain | null = null
   const all = [slots.main, second, slots.third] as const
@@ -688,7 +698,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
           shield.made.tool.before(legsAt)
           shield.made.tool.slung(slingOf(posed))
           shield.rig.apply(pose, posed, motion, share)
-        }
+          shieldArm.keep(other, pose)
+        } else shieldArm.lay(pose, posed)
         grasp?.apply(pose, posed, motion, share)
       },
       settled: settleShield,
@@ -950,7 +961,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     bash: () => shield?.made.tool.act('bash') ?? false,
     whip(at, isOff = false) {
       const { gun } = isOff ? second : main
-      if (!gun?.tool.whip || gun.tool.holstered || prone > 0 || lying || stoop || (hands && !hands.works(gun.tool.side))) return false
+      if (!gun?.tool.whip || gun.tool.holstered || prone > 0 || lying || stoop || (hands && gun.works && !hands.works(gun.tool.side))) return false
       // (nobody has hold of it: what is left of the shake of a hurt arm goes on into the blow)
       if (!pulled) gun.tool.strain = null
       if (!gun.tool.act('whip')) return false
@@ -985,7 +996,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       if (hand.gun.tool.lost || refusesLying(hand)) return false
       if (isOut(hand)) return hand.armed && move(hand, 'holster')
       // put away for the other's magazine change
-      if (hand.armed) return false
+      if (hand.armed || !keeps(hand)) return false
       if (hand.off || hand === main) return move(hand, 'draw')
       if (isOut(main) && (!main.armed || main.stowed || !move(main, 'holster'))) return false
       wanted = hand
@@ -1156,6 +1167,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
         // a gun told to go or to come back while its hand is still busy goes as soon as it is free
         if (stowed && gun.tool.action === null) {
           if (gun.tool.holstered === stowed.on) hand.stowed = null
+          else if (!stowed.on && !keeps(hand)) staysPut(hand)
           else gun.tool.act(stowed.on ? 'holster' : 'draw', undefined, Math.max(QUICKEST_STOW, stowed.seconds))
         }
         const isSwinging = isRunning && !isCrowded && !(gun.tool.action && gun.tool.takesBothHands(gun.tool.action))
@@ -1188,7 +1200,12 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
         }
       }
       drawWanted()
-      if (shield && hands && !hands.works(other)) this.dropShield()
+      shieldArm.step(dt)
+      // an arm that gave way opens: the shield falls from it, not by the sling
+      if (shield && hands && !hands.works(other)) {
+        if (!shield.made.tool.hung) shieldArm.parts(other)
+        letShieldGo()
+      }
       if (shield && main.gun) {
         const { tool } = shield.made, gun = main.gun.tool
         tool.update?.(dt, { fired: 0, reloading: false })

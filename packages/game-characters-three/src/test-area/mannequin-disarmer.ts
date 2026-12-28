@@ -28,6 +28,8 @@ const BACKS_TO = 2.6, FIRES_EVERY = 1.6
 const LEVELS = 0.15
 /** His arms are back from a gun they let go of after this long, seconds. */
 const PARTS = 0.45
+/** The player's gun is back from a pull that ended after this long, seconds. */
+const EASES = 0.3
 
 export type Disarmer = {
   /** What he is at; null: nobody comes. */
@@ -92,6 +94,26 @@ export const createDisarmer = (options: {
   const { strain, pull } = createStrain(THREE)
   const bringing = createBringingIn(THREE)
   const unit = new THREE.Vector3()
+  /** What is left of a pull that ended, 1 to 0, and where that had the player's gun. */
+  const slack = { left: 0, by: new THREE.Vector3(), turn: new THREE.Quaternion() }
+  const still = new THREE.Quaternion()
+  /** Nobody pulls any more: the player's gun goes back to its aim, it does not jump there. */
+  const slacken = (gunner: MannequinGunner): void => {
+    if (gunner.strain !== strain || !gunner.gun?.works) return void (gunner.strain = null)
+    slack.left = 1
+    slack.by.copy(strain.by)
+    slack.turn.copy(strain.turn)
+  }
+  const goesSlack = (dt: number): void => {
+    if (slack.left <= 0) return
+    const gunner = options.gunner()
+    slack.left = gunner?.strain === strain ? Math.max(0, slack.left - dt / EASES) : 0
+    if (!gunner || gunner.strain !== strain) return
+    const share = eased(slack.left)
+    strain.by.copy(slack.by).multiplyScalar(share)
+    strain.turn.slerpQuaternions(still, slack.turn, share)
+    if (slack.left === 0) gunner.strain = null
+  }
   const pullTo = (from: Parameters<typeof pull>[0], to: Parameters<typeof pull>[1], share: number, shake = 0): void => pull(from, to, share, { mirror, t, shake })
   const playersGun = (): GunnerGun | null => {
     const gunner = options.gunner()
@@ -127,15 +149,20 @@ export const createDisarmer = (options: {
     his.gun.tool.model.matrixWorld.decompose(v, q, unit)
     options.onDrop({ weapon: his.weapon, at: v.clone(), turned: q.clone(), velocity, spin })
     parted()
-    his.gun.tool.strain = null
-    his.gun.tool.lose()
-    parting = { gun: his.gun, rig: his.rig, left: PARTS }
+    if (his.gun.works) {
+      his.gun.tool.strain = null
+      his.gun.tool.lose()
+      parting = { gun: his.gun, rig: his.rig, left: PARTS }
+    } else {
+      his.rig.dispose()
+      his.gun.dispose()
+    }
     his = null
     options.onChange?.('dropped')
   }
   const end = (): void => {
     const gunner = options.gunner()
-    if (gunner) gunner.strain = null
+    if (gunner) slacken(gunner)
     letGo()
     seizing = null
     jolt = -1
@@ -161,7 +188,7 @@ export const createDisarmer = (options: {
     wasHealth = next.health
   }
   /** His arms are enough for what he comes to do: to seize a gun takes both, a blow the one it is thrown with. */
-  const canGo = (may: HandsUse, how: DisarmWay): boolean => (how === 'seize' ? may.both : may.works('L') || may.works('R'))
+  const canGo = (may: HandsUse, how: DisarmWay): boolean => !playersGun()?.works || (how === 'seize' ? may.both : may.works('L') || may.works('R'))
   /** Turns him to `yaw`; how much is left of it. */
   const face = (yaw: number, dt: number): number => {
     const { root } = target!.avatar
@@ -273,12 +300,16 @@ export const createDisarmer = (options: {
       return true
     },
     arm(next, weapon) {
-      if (phase || next.down || !handsUseOf(next.wounds.capabilities).keeps('R')) return false
+      if (phase || next.down) return false
       const { root } = next.avatar
       home = { x: root.position.x, z: root.position.z, yaw: root.rotation.y }
       parted()
       chosen(next)
-      if (!holds(weapon, 'R')) {
+      const made = holds(weapon, 'R')
+      if (!made || (made.works && !hands!.keeps('R'))) {
+        his?.rig.dispose()
+        his?.gun.dispose()
+        his = null
         target = null
         return false
       }
@@ -311,6 +342,7 @@ export const createDisarmer = (options: {
       return true
     },
     update(dt) {
+      goesSlack(dt)
       if (!target || !phase) return
       t += dt
       const body = options.gunner()
@@ -332,7 +364,7 @@ export const createDisarmer = (options: {
         return
       }
       // a hurt hand opens: the gun falls from it
-      if (his && !hands!.keeps(his.gun.tool.side)) {
+      if (his?.gun.works && !hands!.keeps(his.gun.tool.side)) {
         const { velocity, spin } = letFall(THREE, his.weapon, his.gun.tool.model)
         dropHis(velocity, spin)
         return leave()
@@ -372,10 +404,11 @@ export const createDisarmer = (options: {
           hold.tool.off = Math.min(1, hold.tool.off + dt / LEAVES)
           if (hold.tool.off >= 1) letGo()
         }
-        const other = tool.side === 'R' ? 'L' : 'R'
-        if (!tool.action) tool.alone = !hands!.works(other)
-        shake.step(dt, tool.action ? 0 : hands!.shake(tool.side))
-        if (phase !== 'held') tool.strain = shake.now
+        if (his.gun.works) {
+          if (!tool.action) tool.alone = !hands!.works(tool.side === 'R' ? 'L' : 'R')
+          shake.step(dt, tool.action ? 0 : hands!.shake(tool.side))
+          if (phase !== 'held') tool.strain = shake.now
+        }
         let fired = 0
         if (phase === 'settle' && !tool.action && !hold) go('armed')
         if (phase === 'armed') {
@@ -466,6 +499,9 @@ export const createDisarmer = (options: {
     dispose() {
       parted()
       end()
+      slack.left = 0
+      const gunner = options.gunner()
+      if (gunner?.strain === strain) gunner.strain = null
       his?.rig.dispose()
       his?.gun.dispose()
       his = null

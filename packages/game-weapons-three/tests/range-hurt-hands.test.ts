@@ -1,9 +1,7 @@
-import { createPhysicsServices } from '@adatechnology/game-physics'
 import * as THREE from 'three'
 import { expect, it } from 'vitest'
 
-import { rangeRoom } from './support/range-room'
-import { roomPhysics } from './support/room-physics'
+import { played } from './support/range-played'
 
 // A hand gravely hurt lets go of its pistol, in the range as it is played (owner, 2026-12-27: "ferida na mão grave: solta a arma na hora"): the gun is on the screen in every frame, from the hand to the floor.
 /** The most a gun goes in a frame, metres: a fall from the hand of a tall body is 5 m/s at the floor, 9 cm; a gun put somewhere is more. */
@@ -12,32 +10,6 @@ const JUMP = 0.1
 const ON_FLOOR = 0.08
 /** The most a hand goes in a frame as it leaves the gun, metres. */
 const HAND_JUMP = 0.12
-
-const played = (weapon: string, sex: string, mode: string) => {
-  const loop = roomPhysics()
-  loop.world.createBody({ shape: { kind: 'box', half: [20, 0.5, 20] }, motion: 'static', position: [0, -0.5, 0], material: { frictionStatic: 0.6, frictionDynamic: 0.5, restitution: 0.1 }, user: 1 })
-  const room = rangeRoom(0, mode, { weapon, physics: createPhysicsServices({ loop }) })
-  room.set('sex', sex)
-  const at = new THREE.Vector3()
-  /** Where each gun drawn now is. */
-  const drawn = () => {
-    room.scene.updateMatrixWorld(true)
-    return room.made.flatMap(({ tool: { model } }) => {
-      let top: THREE.Object3D = model
-      for (let up: THREE.Object3D | null = model; up; up = up.parent) {
-        if (!up.visible) return []
-        top = up
-      }
-      return top === room.scene || top === room.wears()!.root ? [{ isLoose: model.parent?.name === 'loose-gun', at: model.getWorldPosition(at).clone() }] : []
-    })
-  }
-  const run = (seconds: number, each?: () => void): void => room.run(seconds, () => {
-    loop.step(1 / 60)
-    each?.()
-  })
-  const wrist = (side: string): THREE.Vector3 => room.wears()!.root.getObjectByName(`wrist${side}`)!.getWorldPosition(new THREE.Vector3())
-  return { ...room, run, drawn, wrist }
-}
 
 it.each([
   { weapon: 'glock_17', sex: 'male', mode: 'third', during: 'aim' },

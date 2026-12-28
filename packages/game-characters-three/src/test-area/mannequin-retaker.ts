@@ -57,7 +57,7 @@ export const createRetaker = (options: {
     t = 0
   }
   /** The arms are enough for it: to seize a gun takes both, a blow the one it is thrown with. */
-  const canGo = ({ hands }: MannequinGunner, how: DisarmWay): boolean => !hands || (how === 'seize' ? hands.both : hands.works('L') || hands.works('R'))
+  const canGo = ({ hands }: MannequinGunner, how: DisarmWay): boolean => !hands || disarmer.gun?.works === false || (how === 'seize' ? hands.both : hands.works('L') || hands.works('R'))
   const letGo = (): void => {
     hold?.rig.dispose()
     hold?.tool.dispose()
@@ -94,7 +94,8 @@ export const createRetaker = (options: {
     go('seize')
   }
   /** How he holds his gun, with his wounds. */
-  const gripOf = ({ side, single }: NonNullable<Disarmer['gun']>['tool']): { readonly hands: 1 | 2; readonly strength: number } => {
+  const gripOf = ({ works, tool: { side, single } }: NonNullable<Disarmer['gun']>): { readonly hands: 1 | 2; readonly strength?: number } => {
+    if (!works) return { hands: 2 }
     const hands: 1 | 2 = single < 0.5 ? 2 : 1
     return { hands, strength: disarmer.hands?.strength(side, hands) ?? 1 }
   }
@@ -109,7 +110,7 @@ export const createRetaker = (options: {
     avatar.onStrikeContact(() => {
       avatar.onStrikeContact(null)
       if (phase !== 'strike' || !disarmer.gun || !armArrives(body.hands, avatar)) return
-      if (rules.knocked(gripOf(held), chance()) === 'kept') {
+      if (rules.knocked(gripOf(disarmer.gun), chance()) === 'kept') {
         options.onChange?.('withheld')
         return
       }
@@ -214,7 +215,7 @@ export const createRetaker = (options: {
           sinceTug -= HE_TUGS
           seizing.tug()
         }
-        seizing.update(dt, gripOf(disarmer.gun!.tool))
+        seizing.update(dt, gripOf(disarmer.gun!))
         pull(null, PULL.held, eased((t - REACHES) / 0.2), { mirror, t, shake: PULL.shake })
         strain.by.z += 0.05 * Math.max(-0.5, Math.min(1, 1 - seizing.hold))
         disarmer.gun!.tool.strain = strain
