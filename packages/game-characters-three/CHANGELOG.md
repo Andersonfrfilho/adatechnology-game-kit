@@ -1,5 +1,29 @@
 # @adatechnology/game-characters-three
 
+## 0.31.0
+
+### Minor Changes
+
+- e66699d: A ferida na mão ou no braço muda o que o corpo segura, no jogador e no boneco, com pistola e revólver. Mão gravemente ferida solta a arma na hora: ela cai da mão até o chão, como objeto, e aquela mão não pega nada até curar; curada, o E pega a arma de volta. Ferida no meio da recarga, a recarga para (`WeaponState.letGo`, comando `let_go` da sala): o que não foi concluído não é dado. Ferida leve na mão só enfraquece a pegada (`DisarmGrip.strength`: a arma agarrada ou golpeada sai mais fácil). Com o braço de apoio ferido a arma fica numa mão só e as teclas de recarregar avisam que faltam as duas mãos; uma recarga já começada vai até o fim. Braço ferido treme a arma em volta do punho, nunca a câmera, e os tiros do jogador abrem com o tremor (`WeaponStance.unsteadyDeg`, em graus). Quem tem escudo decide por mão: a direita solta a pistola, a esquerda o escudo, na hora, e curado pega de volta. O soco e o empurrão nunca saem de um braço que não pode: vai o outro braço, e sem nenhum, um chute (o lutador sem braços acha a distância do seu chute frontal); ferido no meio do golpe, o braço não acerta. O corpo são continua igual. A regra mora em `handsUseOf` (`mannequin-hands.ts`), que também diz numa leitura (`both`) se as duas mãos seguram e os dois braços levantam. O painel ganhou as feridas de mão e braço. Limites: a arma não troca de mão (falta a recarga com uma mão só), e a que caiu da segunda mão se escolhe de novo no painel (a mensagem diz); arma longa ainda não muda com a ferida.
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-contracts@0.65.0
+  - @adatechnology/game-characters@0.9.1
+  - @adatechnology/game-audio@0.16.13
+  - @adatechnology/game-crowd@0.9.4
+  - @adatechnology/game-fluids@0.9.4
+  - @adatechnology/game-player@0.20.2
+  - @adatechnology/game-render-three@0.8.2
+  - @adatechnology/game-shapes@0.7.2
+
+## 0.30.1
+
+### Patch Changes
+
+- 6367a86: Qualquer tecla de ataque acerta quem está no chão (desmaiado, caído ou se levantando), sem precisar olhar para baixo. Olhando reto ou para cima, K, Alt+K, Shift+K e K K passavam por cima do caído: agora, sem ninguém de pé no alcance do chute, ele desce no caído, na região da mira ou na mais próxima. A rasteira (J) apertada além dos pés do caído varria o ar porque só media a distância até o meio do corpo: agora vale o corpo que a mira marca, e o mesmo serve para os chutes em quem está se levantando. Com alguém de pé e alguém deitado ao alcance, a mira escolhe, e o chute mirado em quem está de pé não vai mais para o deitado mais perto. Um pedestre da rua à frente conta como alguém de pé, um lutador de lado não tira o chute de quem está deitado na mira, e a região marcada além do pé cai na cabeça ou nas costelas do mesmo corpo.
+
 ## 0.30.0
 
 ### Minor Changes
