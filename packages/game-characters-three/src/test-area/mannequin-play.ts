@@ -2010,7 +2010,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (down?.phase === 'rise' && isNearlyUp({ ...other, posed: risenAt(other.skeleton, down, ahead, struckOf(other)) })) risingKick = { ...risingKick, up: true }
       else risingKick = risingKickAt(avatar, other, [id], ahead) ?? risingKick
     }
-    forgetPressedKick()
+    // (one kept behind this one, pressed before it began, is still to come: forgotten, it went as no kick at the body and the legs went through it)
+    if (!avatar?.fight.waiting) forgetPressedKick()
   }
   /** The kick of the player (one of `ids`, the one asked for first) at `other`, still low as it gets up, and the region it goes at (`createRisingAim`), as it is `ahead` seconds from now; null while the clip of none of them is there. */
   const risingKickAt = (me: MannequinAvatar, other: Other, ids: readonly string[], ahead = 0): PlayerRisingKick | null => {
@@ -4882,7 +4883,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let lockQuick = false
   /** An arm lying is too thin for a fist from a body moved off its plan by even a centimetre: a punch at one is thrown as it was, its legs not kept out yet. */
   const ARM_REGION = /^(upperArm|foreArm|forearm|hand)/
-  /** Who the player punches on the floor, for its legs to keep out of (`MannequinAvatar.keepLegsOut`): from the punch on, until it walks off, throws something else or that body gets up. */
+  /** Who the player punches on the floor, for its legs to keep out of (`MannequinAvatar.keepLegsOut`): from the punch on, until it walks off, throws something else or that body is up. */
   let atFeet: Other | null = null
   /** The body the player's kick felled as it will be drawn this frame, lying there (`KickLock.fallen`), for as long as the player gives it room: asked once. */
   let felled: pure.BodySkin | null = null
@@ -4891,14 +4892,17 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     felled = null
     if (fallen) return fallen
     const strike = avatar?.fight.state === 'strike' ? avatar.fight.strike : null
-    if (strike && avatar?.fight.timeline && strike === groundKick?.id && groundKick.other.npc?.down?.phase === 'lie') {
+    if (strike && avatar?.fight.timeline && strike === groundKick?.id && groundKick.other.npc?.down) {
+      // (the kick over, nobody is at the feet: the body punched before it is let go of)
+      atFeet = null
       readLying(groundKick.other)
       return lyingSkin
     }
     if (strike && (strike === SHOVE_STRIKE || pure.isKickClip(strike))) atFeet = null
     else if (strike && playerStrike?.id === strike) atFeet = playerStrike.lock?.lying && !ARM_REGION.test(playerStrike.lock.region) ? playerStrike.lock.body : null
     const [kx, kz] = options.slot.view?.walkIntent ?? [0, 0]
-    if (atFeet && (atFeet.npc?.down?.phase !== 'lie' || kx !== 0 || kz !== 0)) atFeet = null
+    // (struck, it may rise on the next frame, through the legs as they stand back up: they keep out of it until it is on its feet)
+    if (atFeet && (!atFeet.npc?.down || kx !== 0 || kz !== 0)) atFeet = null
     if (!atFeet) return null
     readLying(atFeet)
     return lyingSkin

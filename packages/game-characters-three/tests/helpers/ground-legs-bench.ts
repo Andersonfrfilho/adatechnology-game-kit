@@ -24,7 +24,9 @@ export type LyingStrike = { readonly hit: boolean; readonly start: LegIn; readon
 
 /** Frames after the contact, and the most a blow takes to get there. */
 const AFTER = 60
-const LONGEST = 130
+const LONGEST = 200
+/** And after it, of a body that gets up: until it is clear of the legs. */
+const RISEN = 120
 const TRUNK = ['eyeL', 'eyeR', 'neck', 'shoulderL', 'shoulderR'] as const
 const ANSWERING = [...TRUNK, 'elbowL', 'elbowR', 'wristL', 'wristR', 'kneeL', 'kneeR', 'ankleL', 'ankleR'] as const
 const EYE = 1.6
@@ -35,10 +37,18 @@ const OUT = 0.005
 
 export const openLyingBench = async (id: string, camera: 'first' | 'third') => {
   const { fallOf } = pure
+  let held: { lie: number } | null = null
   const kept = vi.spyOn(pure, 'fallOf').mockImplementation((skeleton, request, seed) => {
     const plan = fallOf(skeleton, request, seed, 'complete')
-    return plan && { ...plan, lie: 1e6 }
+    if (!plan) return plan
+    const made = { ...plan, lie: 1e6 }
+    held = made
+    return made
   })
+  /** The body swept down goes on lying for `seconds`: none, and it rises as soon as no blow is on its way. */
+  const lieFor = (seconds: number): void => {
+    held!.lie = seconds
+  }
   const bench = await openPunchBench({ perTest: true })
   const { play, room, host, frames, avatar, bodyOf, standAt } = bench
   const depthOf = createBodyDepth(bench, { only: LEGS, shortest: true })
@@ -98,7 +108,7 @@ export const openLyingBench = async (id: string, camera: 'first' | 'third') => {
   const legsIn = (): LegIn =>
     Object.entries(depthOf(id).parts).reduce<LegIn>((deepest, [part, depth]) => (depth > deepest.depth ? { depth, part } : deepest), { depth: 0, part: '-' })
   /** The player rested on `side` of the body, looking at `look`, its legs out of the body where there is such a place; how deep they are. */
-  const settle = (look: LyingLook, side: LyingSide): LegIn => {
+  const settle = (look: LyingLook, side: LyingSide, aways: readonly number[] = AWAYS): LegIn => {
     const away = new THREE.Vector3()
     const put = (far: number): void => {
       const at = pointOf(look)
@@ -118,8 +128,8 @@ export const openLyingBench = async (id: string, camera: 'first' | 'third') => {
     frames(400, () => avatar().fight.state === 'off' && avatar().stooped < 1e-3 && play.npcOf(id)!.kick.groundKicked === null)
     play.fightVitals(id)!.reset()
     let stood: LegIn = { depth: Infinity, part: '-' }
-    let best = AWAYS[0] as number
-    for (const far of AWAYS) {
+    let best = aways[0]!
+    for (const far of aways) {
       put(far)
       frames(2)
       const now = legsIn()
@@ -136,8 +146,9 @@ export const openLyingBench = async (id: string, camera: 'first' | 'third') => {
     return legsIn()
   }
   const footAt = (joint: string): THREE.Vector3 => avatar().root.getObjectByName(joint)!.getWorldPosition(new THREE.Vector3())
-  const strike = (blow: LyingBlow, look: LyingLook, side: LyingSide): LyingStrike => {
-    const start = settle(look, side)
+  /** `aways`: how far from what it looks at the player stands (the first its legs are out of the body at). `rises`: the body gets up as soon as the blow is there. */
+  const strike = (blow: LyingBlow, look: LyingLook, side: LyingSide, { aways, rises = false }: { readonly aways?: readonly number[]; readonly rises?: boolean } = {}): LyingStrike => {
+    const start = settle(look, side, aways)
     const { contacts, hits } = play.fight
     expect(blow === 'kick' ? play.kick('front') : play.act(blow === 'jab' ? 'jab' : 'punch_right')).toBe(true)
     const kicking = blow === 'kick' ? avatar().fight.footOf(avatar().fight.strike!)!.leg : null
@@ -150,7 +161,7 @@ export const openLyingBench = async (id: string, camera: 'first' | 'third') => {
     let contact = -1
     let any = 0
     let trunk = 0
-    for (let i = 0; i < LONGEST && (contact < 0 || i <= contact + AFTER); i++) {
+    for (let i = 0; i < LONGEST && (contact < 0 || i <= contact + (rises ? RISEN : AFTER)); i++) {
       frames(1)
       const now = legsIn()
       if (now.depth > deepest.depth) deepest = { ...now, frame: i }
@@ -159,7 +170,10 @@ export const openLyingBench = async (id: string, camera: 'first' | 'third') => {
       if (far > foot.far) foot = { far, frame: i }
       feet = next
       const lies = about()
-      if (contact < 0 && play.fight.contacts > contacts) contact = i
+      if (contact < 0 && play.fight.contacts > contacts) {
+        contact = i
+        if (rises) lieFor(0)
+      }
       if (contact < 0) lay = lies
       else for (const joint of ANSWERING) {
         const moved = lies.get(joint)!.distanceTo(lay.get(joint)!)

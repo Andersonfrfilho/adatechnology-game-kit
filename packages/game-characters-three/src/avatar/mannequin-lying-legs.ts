@@ -9,6 +9,9 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 const BODY_SPEED = 2.5
 const FOOT_SPEED = 5
 const TURN_SPEED = 14
+/** A foot lifts to keep up with the pose's own no faster than this, metres a second, and no frame counts for longer than this, seconds: on a slow one it would snap across. CHOSEN. */
+const FOOT_KEEPS_UP = 7
+const LONGEST_FRAME = 1 / 30
 const SPEEDS = [BODY_SPEED, BODY_SPEED, BODY_SPEED, FOOT_SPEED, FOOT_SPEED, TURN_SPEED, FOOT_SPEED, FOOT_SPEED, FOOT_SPEED, TURN_SPEED, FOOT_SPEED] as const
 /** The steps of the solve a frame takes: it goes on from the frame before. MEASURED on 144 punches of `mannequin-ground-punch-legs`: with 8 and with 16 one or two of them go deeper. */
 const FRAME_PASSES = 12
@@ -97,7 +100,8 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
       const alone = typeof swings === 'string' ? swings : undefined
       if (alone && around) beganIn ??= depthWith(shown, pose, stand, around, frame, alone) > BEGINS_IN
       const other = alone && beganIn ? null : around
-      for (let k = 0; k < STANCE; k++) within[k] = SPEEDS[k]! * dt
+      const seconds = Math.min(dt, LONGEST_FRAME)
+      for (let k = 0; k < STANCE; k++) within[k] = SPEEDS[k]! * seconds
       const landing = contactIn > -LANDS
       if (!landing) given.fill(0)
       if (planAt && other && !began) look(other, planAt)
@@ -109,7 +113,7 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
           far += (at - feet[leg * 3 + c]!) ** 2
           feet[leg * 3 + c] = at
         }
-        if (far > 0 && contactIn > 0) within[BODY + leg * LEG + LIFT] = Math.max(within[BODY + leg * LEG + LIFT]!, Math.sqrt(far))
+        if (far > 0 && contactIn > 0) within[BODY + leg * LEG + LIFT] = Math.max(within[BODY + leg * LEG + LIFT]!, Math.min(Math.sqrt(far), FOOT_KEEPS_UP * seconds))
       }
       for (let k = BODY; k < STANCE; k++) {
         const leg = Math.floor((k - BODY) / LEG)
