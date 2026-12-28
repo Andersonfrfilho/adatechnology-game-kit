@@ -17,6 +17,7 @@ Marcar [x] só com medida **e** print olhado (nas ações), ou com teste que per
   - [x] Tampa da janela de ejeção como peça que se move: fechada em repouso, abre sozinha quando o ferrolho anda (tiro ou alavanca) e fica aberta até alguém fechar.
   - [x] Terminar a recarga da arma vazia puxando a alavanca em T e soltando (era: palma no retém; agora é o fato `closes: 'handle'` do contrato). As duas formas são reais; o dono quer ver a puxada.
   - [ ] Mais acessórios reais da M4: levantar com fonte (ex.: punho com bipé da foto, punho angulado, mira de reserva, ampliador atrás do ponto vermelho, coronhas, lança-granadas M320, escopeta M26, baioneta).
+- [ ] `launcher-shot-wall` (sala): 4 tiros de calibre 12 no mesmo ponto abrem a parede e a granada passa. Vem do cone do chumbo com fonte (3° para 0,8°) da branch da calibre 12, não da M4A1. Decidir: o rombo é real e o teste muda, ou a parede aguenta mais.
 - [ ] Ferrolho preso atrás assim que a munição acaba (hoje só aparece durante a troca). - [ ] Mira traseira levanta sem o ACOG. - [ ] Indicador do canhoto no retém.
 - [ ] Prints na sala (o de agora usou a cena dos testes, com o mesmo manequim).
 
