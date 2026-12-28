@@ -1336,5 +1336,81 @@
     ],
     "source": "https://www.gun-tests.com/?p=26992",
     "effects": []
+  },
+  {
+    "id": "forend_grip_shells",
+    "name": "Forend with vertical grip and shell holder",
+    "kind": "grip",
+    "mounts": [
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "forend_870"
+    ],
+    "mass": 0.384,
+    "install": "tool",
+    "replaces": "forend",
+    "calibers": {
+      "ids": [
+        "12ga_00buck",
+        "12ga_slug",
+        "12ga_birdshot"
+      ]
+    },
+    "model": "forend_grip_shells",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "source": "https://www.adorama.com/fabdpr870.html",
+    "dims": {
+      "length": 0.186,
+      "height": 0.056,
+      "width": 0.063
+    },
+    "effects": [
+      {
+        "stat": "recoilVertical",
+        "mul": 0.85
+      }
+    ]
+  },
+  {
+    "id": "forend_grip_shells_mossberg",
+    "name": "Forend with vertical grip and shell holder",
+    "kind": "grip",
+    "mounts": [
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "forend_mossberg"
+    ],
+    "mass": 0.418,
+    "install": "tool",
+    "replaces": "forend",
+    "calibers": {
+      "ids": [
+        "12ga_00buck",
+        "12ga_slug",
+        "12ga_birdshot"
+      ]
+    },
+    "model": "forend_grip_shells",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "source": "https://www.primaryarms.com/fab-defense-prmo-mossberg-500-rail-system",
+    "dims": {
+      "length": 0.201,
+      "height": 0.056,
+      "width": 0.063
+    },
+    "effects": [
+      {
+        "stat": "recoilVertical",
+        "mul": 0.85
+      }
+    ]
   }
 ]

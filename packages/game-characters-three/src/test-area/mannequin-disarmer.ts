@@ -347,7 +347,8 @@ export const createDisarmer = (options: {
             sinceShot = 0
             fired = 1
             tool.model.updateWorldMatrix(true, false)
-            const from = new THREE.Vector3(tool.muzzle.x, tool.muzzle.y, 0).applyMatrix4(tool.model.matrixWorld)
+            const mouth = tool.mouth?.()
+            const from = mouth ? new THREE.Vector3(...mouth.position) : new THREE.Vector3(tool.muzzle.x, tool.muzzle.y, 0).applyMatrix4(tool.model.matrixWorld)
             options.onShot?.({ weapon: his.weapon, from, direction: new THREE.Vector3(1, 0, 0).transformDirection(tool.model.matrixWorld) })
           }
         }

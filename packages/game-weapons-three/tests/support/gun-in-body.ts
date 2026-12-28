@@ -47,14 +47,14 @@ export interface GunInBody {
   readonly along: number
 }
 
-/** How deep the drawn mesh of the gun is inside the drawn body, now; `within`: in these parts of it only. */
+/** How deep the drawn mesh of the gun is inside the drawn body, now; `within`: in these parts of it only (`<mesh>@<joint>`, `skin:forearm@elbowR`). */
 export const gunInBody = (body: THREE.Object3D, gun: THREE.Object3D, within: RegExp = BODY): GunInBody => {
   const own = new Set<THREE.Object3D>()
   gun.traverse((node) => void own.add(node))
   const flesh: { mesh: THREE.Mesh; box: THREE.Box3; inverse: THREE.Matrix4 }[] = []
   body.traverseVisible((node) => {
     const mesh = node as THREE.Mesh
-    if (!mesh.isMesh || own.has(mesh) || !within.test(mesh.name)) return
+    if (!mesh.isMesh || own.has(mesh) || !within.test(`${mesh.name}@${mesh.parent?.name ?? ''}`)) return
     mesh.geometry.computeBoundingBox()
     flesh.push({ mesh, box: mesh.geometry.boundingBox!, inverse: mesh.matrixWorld.clone().invert() })
   })

@@ -162,6 +162,19 @@ export interface SwappableStock {
   refinish(finish: StockStyle['finish']): () => void
 }
 
+/** The vertical handle and the shells of a forend that has them. Both ride on the pump, in metres. */
+export interface ForendGrip {
+  /** The top of the handle, on its axis: the axis goes down its local -y, its front is +x. */
+  readonly pivot: THREE_NS.Object3D
+  readonly length: number
+  /** Where the bottom of the forend ends at the front, from the pivot: what hangs under the gun goes below it. */
+  readonly tip: { readonly ahead: number; readonly up: number }
+  /** Cross sections of the handle, `down` from the pivot along the axis: its back and front faces (x from the axis) and its half width (z). The meshes carry them as `userData.solids`. */
+  readonly sections: readonly { readonly down: number; readonly back: number; readonly front: number; readonly halfWidth: number }[]
+  /** Each shell in its sleeve, rear to front: its origin is the rim (brass up, axis down its local +x), hidden on its own with `visible`. */
+  readonly shells: readonly THREE_NS.Object3D[]
+}
+
 /** The moving mechanism of a model, which picks its fire, reload and clear motion. */
 export type ModelFamily = 'pistol' | 'revolver' | 'rifle' | 'semiint' | 'semi12' | 'p90' | 'belt' | 'pump' | 'lever' | 'bolt' | 'boltmag' | 'break' | 'rocket' | 'flame' | 'cylinder' | 'bow'
 
@@ -272,6 +285,10 @@ export interface ModelParts {
   safetyButton?: { readonly part: THREE_NS.Object3D; readonly fire: readonly [number, number, number]; readonly safe: readonly [number, number, number]; readonly top?: number }
   /** What frees the forend of a cocked pump gun: its height at rest, how far up it is pushed and how far its end is under its place, metres. */
   actionRelease?: { readonly part: THREE_NS.Object3D; readonly rest: number; readonly up: number; readonly under: number }
+  /** A pump's factory forend, for an accessory that takes its place: its meshes, and where its rear end, the receiver's face and the barrel and tube axes are, in the model's units. */
+  forend?: { readonly meshes: readonly THREE_NS.Object3D[]; readonly rear: number; readonly receiverEnd: number; readonly barrelY: number; readonly tube: { readonly y: number; readonly radius: number }; readonly swivelAhead: number; readonly clampAhead: number }
+  /** Only while a forend with a handle and shells is on: what the supporting hand and the reload need of it. */
+  forendGrip?: ForendGrip
   /** Places of its own for some accessories, where the general frames are not the real place (a pump gun's forend light and its tube clamp). */
   places?: Partial<Record<MountKind, ModelPlace>>
   /** Where the accessories go (see `ModelFrames`). */

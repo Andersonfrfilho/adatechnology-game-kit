@@ -34,6 +34,8 @@ export type HeldRig = {
   apply(pose: Float64Array, posed: pure.PosedSkeleton, motion: object | null, share: number): void
   /** How the arm of the working hand holds the tool now, for the rig that takes the same tool up after this one (`worn.hold`); null before the first `apply`. */
   readonly hold: pure.ArmHold | null
+  /** The same of the support hand's arm (`worn.supportHold`). */
+  readonly supportHold: pure.ArmHold | null
   dispose(): void
 }
 
@@ -121,7 +123,7 @@ const RESTS_IN = 3, RESTS_OUT = 12
 const HANGS_FROM = 0.25
 const HAND = /^(thumb|index|middle|ring|little)/
 
-export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, tool: HeldTool, worn?: { /** The body's sockets by name (`createCarrySockets`), each a child of a joint. */ readonly sockets: Readonly<Record<string, THREE_NS.Object3D>>; /** What the arms go round, as it lies in the frame of the joint that carries it (`gearBlock`). */ readonly gear?: readonly pure.ArmBlock[]; /** How far each arm hangs out for what `outward` does not read (the strap of a slung gun between the arm and the flank), degrees. */ readonly aside?: { readonly R?: number; readonly L?: number }; /** Whether the hands have nothing to do and the body is on its feet: a free one then takes the bend of rest (`handAtRest`). */ readonly isResting?: () => boolean; /** A plate carrier is worn. */ readonly isPlated?: boolean; /** How far it and what is on it stand off the chest, metres (`offChest`). */ readonly bulk?: number; /** How far more an arm that hangs free is held out by what is worn under it as it is posed (`createArmsOffWorn`), radians. */ readonly outward?: (side: 'R' | 'L', posed: pure.PosedSkeleton, isHanging: boolean) => number; /** How the working arm held the same tool in the rig before this one (`HeldRig.hold`): it goes on from there. */ readonly hold?: pure.ArmHold | null }): HeldRig => {
+export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, tool: HeldTool, worn?: { /** The body's sockets by name (`createCarrySockets`), each a child of a joint. */ readonly sockets: Readonly<Record<string, THREE_NS.Object3D>>; /** What the arms go round, as it lies in the frame of the joint that carries it (`gearBlock`). */ readonly gear?: readonly pure.ArmBlock[]; /** How far each arm hangs out for what `outward` does not read (the strap of a slung gun between the arm and the flank), degrees. */ readonly aside?: { readonly R?: number; readonly L?: number }; /** Whether the hands have nothing to do and the body is on its feet: a free one then takes the bend of rest (`handAtRest`). */ readonly isResting?: () => boolean; /** A plate carrier is worn. */ readonly isPlated?: boolean; /** How far it and what is on it stand off the chest, metres (`offChest`). */ readonly bulk?: number; /** How far more an arm that hangs free is held out by what is worn under it as it is posed (`createArmsOffWorn`), radians. */ readonly outward?: (side: 'R' | 'L', posed: pure.PosedSkeleton, isHanging: boolean) => number; /** How the working arm held the same tool in the rig before this one (`HeldRig.hold`): it goes on from there. */ readonly hold?: pure.ArmHold | null; /** And the support hand's, on a gun it goes from one grip to another of. */ readonly supportHold?: pure.ArmHold | null }): HeldRig => {
   const workingSide = tool.side
   const supportSide = workingSide === 'R' ? 'L' : 'R'
   // a tool carried on the body is reached for round the trunk; one simply held keeps the arms before it
@@ -129,6 +131,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   const pace = worn ? 'steady' : 'free'
   const ik = { R: pure.createArmIk(skeleton, 'R', trunk, pace), L: pure.createArmIk(skeleton, 'L', trunk, pace) }
   if (worn?.hold) ik[workingSide].goOn(worn.hold)
+  if (worn?.supportHold) ik[supportSide].goOn(worn.supportHold)
   const palm = { R: pure.palmOfWrist(skeleton, 'R'), L: pure.palmOfWrist(skeleton, 'L') }
   const shoulder = { R: skeleton.index.get('shoulderR')!, L: skeleton.index.get('shoulderL')! }
   const girdle = { R: skeleton.parent[shoulder.R]!, L: skeleton.parent[shoulder.L]! }
@@ -641,7 +644,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
       }
       for (const side of SIDES) {
         for (let i = 0; i < own[side].length; i++) own[side][i] = pose[armSlots[side][i]!]!
-        own[side][asideAt[side]]! += worn?.aside?.[side] ?? 0
+        own[side][asideAt[side]]! += (worn?.aside?.[side] ?? 0) * (tool.strapAside ?? 1)
       }
       bodyNow = pose
       const targets = tool.place(frames[workingSide], tool.hands === 2 ? frames[supportSide] : null, motion, share)
@@ -818,6 +821,9 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     },
     get hold() {
       return ik[workingSide].hold
+    },
+    get supportHold() {
+      return ik[supportSide].hold
     },
     dispose() {
       holder.remove(tool.model)

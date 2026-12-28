@@ -1934,7 +1934,8 @@
       {
         "kind": "rail_bottom",
         "interfaces": [
-          "forend_light"
+          "forend_light",
+          "forend_870"
         ],
         "sources": [
           "derived"
@@ -2050,7 +2051,8 @@
       {
         "kind": "rail_bottom",
         "interfaces": [
-          "forend_light"
+          "forend_light",
+          "forend_mossberg"
         ],
         "sources": [
           "derived"
@@ -8326,7 +8328,8 @@
       {
         "kind": "rail_bottom",
         "interfaces": [
-          "forend_light"
+          "forend_light",
+          "forend_mossberg"
         ],
         "sources": [
           "derived"

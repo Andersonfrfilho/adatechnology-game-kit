@@ -2,6 +2,7 @@ import { buildAmmoBackpack } from './ammo-backpack'
 import { buildBarrel } from './barrel'
 import { buildBipodModel } from './bipod'
 import { buildForegrip } from './foregrip'
+import { buildForendGripShells } from './forend-grip-shells'
 import { buildHandgunDot, buildHandgunLaser, buildHandgunLight, buildHandgunSuppressor } from './handgun-parts'
 import { buildLaser } from './laser'
 import { buildLight } from './light'
@@ -32,6 +33,7 @@ export const ATTACHMENT_MODELS: AttachmentModelRegistry = {
   oil_filter_suppressor: buildSuppressor,
   integral_suppressor: buildSuppressor,
   vertical_grip: buildForegrip,
+  forend_grip_shells: buildForendGripShells,
   weapon_light: buildLight,
   laser_sight: buildLaser,
   pistol_light: buildHandgunLight,

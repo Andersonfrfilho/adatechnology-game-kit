@@ -1,8 +1,10 @@
 import type * as THREE_NS from 'three'
 
+import { HAND_PALM } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 import { mountFrame } from '../models/attachments/mount-frames'
 import type { WeaponModel } from '../models'
+import type { ForendGrip } from '../models/types'
 import { CARRY_GRIP } from './long-gun-fingers'
 import { limbField } from './worn-on-skin'
 import type { LimbField } from './worn-on-skin'
@@ -81,6 +83,15 @@ const OF_ARM = /arm|palm|wrist/i
 /** The heights the oval of the chest is read at: it is far narrower at the waist than under the arms. */
 const LEVELS = 8
 const POINTS = 40
+/**
+ * The loose strap by the handle of a forend: `clear` metres ahead of the forend's front end it is already below it, and goes on down `fall` per metre for `sinks` metres back from there; it swings aside from the front
+ * swivel to be wholly so `full` metres ahead of the handle, stays until as far behind it, and is back under the gun `back` metres on.
+ */
+const PAST_HANDLE = { clear: 0.004, fall: 0.45, sinks: 0.04, full: 0.02, back: 0.24 } as const
+/** How many times the breadth of each row of the strap is evened with its neighbours': the webbing twists little by little. */
+const TWIST_PASSES = 10
+/** The share of its neighbour's way off a body that a row of the strap goes too: alone, one row pushed out left a corner. */
+const FOLLOWS = 0.6
 const PASSES = 14
 
 const eased = (from: number, to: number, at: number): number => {
@@ -88,10 +99,15 @@ const eased = (from: number, to: number, at: number): number => {
   return k * k * (3 - 2 * k)
 }
 
+/** Seconds the arm takes to hang by the body once the gun is on the back, and to give the strap its room again: together with the hand's own way it threw the elbow. */
+const RESTS = 0.4
+
 export interface LongGunSling {
   /** How far it is on its way to hanging from the sling: 0 in the hands, 1 let go. */
   readonly away: number
   readonly side: SlingSide
+  /** How much of the strap goes down between the arm of the firing side and the flank, 0..1: none once the gun rests on the back. */
+  readonly atFlank: number
   readonly moving: 'holster' | 'draw' | null
   /** The shares of the way each hand has let go. */
   readonly released: { readonly working: number; readonly support: number; readonly opened: { readonly working: number; readonly support: number } }
@@ -142,11 +158,12 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
   strap.frustumCulled = false
   strap.visible = false
   own.add(strap)
-  for (const at of [front, rear]) {
+  const swivels = [front, rear].map((at) => {
     const swivel = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.0022, 6, 12), metal)
     swivel.position.copy(at)
     own.add(swivel)
-  }
+    return swivel
+  })
   model.root.add(own)
 
   /** The firing side, as the body's x (its left). */
@@ -359,10 +376,63 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
     }
   }
 
+  const pastAt = new THREE.Vector3(), handleAt = new THREE.Vector3(), tipAt = new THREE.Vector3()
+  /** The loose strap past a forend with a handle (`ForendGrip`), as far as it is loose (`share`): under the forend's front end, and by the handle on the side the support arm does not come from, outside the fingers that close round it. The gun's frame. */
+  const passHandle = (grip: ForendGrip, share: number): void => {
+    const { clear, fall, sinks, full, back } = PAST_HANDLE
+    model.root.worldToLocal(grip.pivot.getWorldPosition(handleAt))
+    model.root.worldToLocal(grip.pivot.localToWorld(tipAt.set(grip.tip.ahead, grip.tip.up, 0)))
+    let aside = 0
+    for (const { halfWidth } of grip.sections) aside = Math.max(aside, halfWidth)
+    aside += HAND_PALM.halfThickness * 2 + half
+    const rise = Math.max(1e-3, front.x - handleAt.x - full)
+    for (let i = 1; i < POINTS - 1; i++) {
+      const p = pastAt.copy(points[i]!).sub(gun.position).applyQuaternion(inverse)
+      const under = tipAt.x + clear - p.x
+      // as far back as it hangs that low by itself: ended at the handle, it leapt up there
+      if (under > 0) p.y += (Math.min(p.y, tipAt.y - half - Math.min(under, sinks) * fall) - p.y) * share
+      // no corner where it leaves or comes back: it pivots on the swivel, and eases out and in
+      const behind = Math.min(1, Math.max(0, (handleAt.x - full - p.x) / back))
+      const out = p.x > handleAt.x ? Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, (front.x - p.x) / rise))) : (1 + Math.cos(Math.PI * behind)) / 2
+      p.z += (side === 'R' ? 1 : -1) * aside * share * out
+      points[i]!.copy(p.applyQuaternion(gun.quaternion).add(gun.position))
+    }
+  }
+
+  const ways = Array.from({ length: POINTS }, () => new THREE.Vector3())
+  const breadths = Array.from({ length: POINTS }, () => new THREE.Vector3())
+  const before = new THREE.Vector3(), here = new THREE.Vector3()
+  const shifts = Array.from({ length: POINTS }, () => new THREE.Vector3())
+  /**
+   * Which way the strap is broad at each point: its flat lies on the trunk, across its own way and the way out of the body. Where it runs straight out of the body that says nothing (and it turned
+   * over from one point to the next): each row takes after its neighbours, the more the less it has to say.
+   */
+  const spreadBreadths = (): void => {
+    for (let i = 0; i < POINTS; i++) {
+      ways[i]!.subVectors(points[Math.min(POINTS - 1, i + 1)]!, points[Math.max(0, i - 1)]!).normalize()
+      normal.subVectors(points[i]!, chestPlace)
+      normal.y = 0
+      const breadth = breadths[i]!.crossVectors(ways[i]!, normal.normalize())
+      // the same edge stays the same edge: turned over, the band crossed itself
+      if (i > 0 && breadth.dot(breadths[i - 1]!) < 0) breadth.negate()
+    }
+    for (let pass = 0; pass < TWIST_PASSES; pass++) {
+      before.copy(breadths[0]!)
+      for (let i = 0; i < POINTS; i++) {
+        here.copy(breadths[i]!)
+        breadths[i]!.multiplyScalar(2).add(before).add(breadths[Math.min(POINTS - 1, i + 1)]!).multiplyScalar(0.25)
+        before.copy(here)
+      }
+    }
+    for (let i = 0; i < POINTS; i++) breadths[i]!.addScaledVector(ways[i]!, -breadths[i]!.dot(ways[i]!)).normalize().multiplyScalar(half)
+  }
+
   let isFitted = true
   let where: SlingSide = 'back'
   let progress = 0
   let goal = 0
+  /** The gun lies on the back and nothing moves it, 0..1, come to little by little. */
+  let atRest = 0
   let seconds: number = LONG_GUN_CARRY.stow
   const released = { working: 0, support: 0, opened: { working: 0, support: 0 } }
   const carrying = { name: CARRY_GRIP, share: 0, along: 0 }
@@ -375,7 +445,7 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
     released.opened.support = eased(opens.support[0], opens.support[1], progress)
     carrying.share = eased(...LONG_GUN_CARRY.regrips, progress)
   }
-  const inverse = new THREE.Quaternion(), turn = new THREE.Quaternion(), point = new THREE.Vector3(), widthWay = new THREE.Vector3(), normal = new THREE.Vector3()
+  const inverse = new THREE.Quaternion(), turn = new THREE.Quaternion(), point = new THREE.Vector3(), normal = new THREE.Vector3()
   const gunAt = new THREE.Vector3(), gunTurn = new THREE.Quaternion()
   const gun = newPose()
 
@@ -386,6 +456,9 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
     get side() {
       return where
     },
+    get atFlank() {
+      return 1 - eased(0, 1, atRest)
+    },
     get moving() {
       return progress === goal ? null : goal === 1 ? 'holster' : 'draw'
     },
@@ -394,6 +467,14 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
     root: own,
     fit(on) {
       isFitted = on
+      // another stock or forend moves the swivels
+      const now = mountFrame(model, 'sling')
+      if (now?.secondary) {
+        front.fromArray(now.position)
+        rear.fromArray(now.secondary)
+        swivels[0]!.position.copy(front)
+        swivels[1]!.position.copy(rear)
+      }
       // taken off while the gun hangs from it, it stays until the gun is back in the hands
       own.visible = on || progress > 0
     },
@@ -446,10 +527,13 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
       if (!isFitted) return false
       where = side
       progress = goal = 1
+      atRest = where === 'back' ? 1 : 0
       settleReleased()
       return true
     },
     update(dt) {
+      const isAtRest = where === 'back' && progress === 1 && goal === 1
+      atRest = Math.min(1, Math.max(0, atRest + ((isAtRest ? 1 : -1) * dt) / RESTS))
       if (progress === goal) return
       progress = goal > progress ? Math.min(goal, progress + dt / seconds) : Math.max(goal, progress - dt / seconds)
       settleReleased()
@@ -483,6 +567,7 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
       read()
       stands.getWorldPosition(gun.position)
       stands.getWorldQuaternion(gun.quaternion)
+      inverse.copy(gun.quaternion).invert()
       const [loose, tight] = LONG_GUN_CARRY.worn[where]
       const slung = eased(loose, tight, progress)
       swivelA.copy(front).applyQuaternion(gun.quaternion).add(gun.position)
@@ -504,22 +589,25 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
         for (let i = 1; i < POINTS - 1; i++) points[i]!.lerp(along.addVectors(points[i - 1]!, points[i + 1]!).multiplyScalar(0.5), 0.45)
         for (let i = 1; i < POINTS - 1; i++) pushOut(points[i]!, off, under)
       }
-      inverse.copy(gun.quaternion).invert()
+      const grip = model.parts.forendGrip
+      if (grip && slung < 1) passHandle(grip, 1 - slung)
       chestPlace.setFromMatrixPosition(chestAt)
-      for (let i = 0; i < POINTS; i++) {
-        const p = points[i]!
-        along.subVectors(points[Math.min(POINTS - 1, i + 1)]!, points[Math.max(0, i - 1)]!)
-        // the flat of the strap lies on the trunk: its breadth across its own way and the way out of the body
-        normal.subVectors(p, chestPlace)
-        normal.y = 0
-        widthWay.crossVectors(along, normal).normalize().multiplyScalar(half)
+      spreadBreadths()
+      // its edges are as much the strap as its middle: what one is pushed, the whole row goes, or the band narrowed there
+      for (let i = 1; i < POINTS - 1; i++) {
+        const p = points[i]!, shift = shifts[i]!.set(0, 0, 0)
         for (const edge of [-1, 1] as const) {
-          point.copy(p).addScaledVector(widthWay, edge)
-          // its edges are as much the strap as its middle
-          if (i > 0 && i < POINTS - 1) pushOut(point, off, under)
-          point.sub(gun.position).applyQuaternion(inverse)
-          vertices.setXYZ(i * 2 + (edge + 1) / 2, point.x, point.y, point.z)
+          pushOut(point.copy(p).add(shift).addScaledVector(breadths[i]!, edge), off, under)
+          shift.copy(point.sub(p).addScaledVector(breadths[i]!, -edge))
         }
+      }
+      for (const [from, step] of [[2, 1], [POINTS - 3, -1]] as const) for (let i = from; i > 0 && i < POINTS - 1; i += step) {
+        const led = point.copy(shifts[i - step]!).multiplyScalar(FOLLOWS)
+        if (led.lengthSq() > shifts[i]!.lengthSq()) shifts[i]!.copy(led)
+      }
+      for (let i = 0; i < POINTS; i++) for (const edge of [-1, 1] as const) {
+        point.copy(points[i]!).add(shifts[i]!).addScaledVector(breadths[i]!, edge).sub(gun.position).applyQuaternion(inverse)
+        vertices.setXYZ(i * 2 + (edge + 1) / 2, point.x, point.y, point.z)
       }
       vertices.needsUpdate = true
       geometry.computeVertexNormals()

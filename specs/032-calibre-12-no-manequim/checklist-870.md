@@ -52,7 +52,10 @@ Modelo: **opus** = causa difícil de postura/câmera; **sonnet** = causa conheci
 
 - [x] V1 (sonnet no modelo, opus na mão e postura) DOIS cabos na 870, à escolha no menu: horizontal (coronha inteira, de polímero ou madeira, a mão segura o pescoço da coronha; dono/18.png), que nasce na arma por ser o de fábrica, e vertical (cabo de pistola com sulcos dos dedos; dono/17.png). Cada um com a sua pegada, dedo no gatilho e polegar certos, 1ª e 3ª pessoa. Vem ANTES de D2–D4. O material (coronha e telha juntas) é outra escolha, só com as versões que existem de fábrica para cada arma, com a fonte no dado; vale para as outras 12 depois. **Feito:** 4 versões no menu, com fonte. **Falta:** gatilho no meio da caixa (longe do pescoço), coronha afunda demais, cabo vertical feio e no lugar errado, massa inclinada; pegada e postura; trocar o padrão — feito: horizontal de nogueira é o padrão, vertical no menu, indicador a 1,5–4,1 mm do gatilho; print `onda13-pegada/final.png` conferido (falta print do vertical no build final e do canhoto)
 - [ ] V2 (sonnet) Porta-cartuchos lateral na caixa: 6 cartuchos deitados (dono/15.png) ou de pé em elástico, latão para baixo (dono/17.png); a recarga tira dali primeiro e os cartuchos somem um a um
-- [ ] V3 (opus na pegada, sonnet no modelo) Telha com cabo vertical e 5 cartuchos ao lado (foto 16): a mão de apoio segura o cabo e bombeia por ele; a recarga também tira dali
+- [ ] V3 (o dono confirmou a foto 16 e pediu em 2026-12-28: "add animações, pegada e add nos acessórios"; passa para ANTES do PR) Telha com cabo vertical e 5 cartuchos ao lado, nas quatro armas de bomba
+  - [x] V3a (sonnet) peça feita na 870, 500 e 590 (não há produto para a CBC); relatório onda25. Sobra para V3b: correia atravessa a ponta da telha
+  - [ ] V3b (opus) pegada feita (onda26, `forend-grip-hold` 24/24); porta-cartuchos no lugar da foto (onda30, print conferido). Falta: **decisão do dono** sobre o cabo (0,72 no homem e ~0,32 na mulher, ou 0,32 nos dois); bandoleira torcida perto do punho (onda31); print da mulher; checagem em 1ª pessoa, mão 21–27 mm fora por instantes, medir de novo; coronhada pelo cabo (com onda27)
+  - [ ] V3c (opus) animações: bombear pelo cabo, recarregar tirando dos 5 cartuchos da telha (somem um a um), olhar, conferir, coronhada, guardar nas costas, pôr e tirar a peça
 - [ ] V4 (sonnet) Menu: categorias "Coronha" e "Cartuchos na arma"
 - [x] C13 (sonnet) Furo do cano de verdade: hoje o cano de fábrica é maciço com um disco escuro na ponta (só o cano trocado é oco). Vale para toda arma longa, boca com peça (freio, supressor) e demais aberturas por onde passa bala ou cartucho
 - [ ] V5 (sonnet, depois do PR) Versões de fábrica da 870 (dono/19.png): Express, Tactical 7 tiros, Police, Marine niquelada; e Wingmaster, Magnum, Mark 1 (dono/20.png, só pela forma: a imagem mostra munição de fuzil e alcance de 800–900 m, que são falsos para calibre 12; nomes e anos a confirmar em fonte). Táticas (dono/21.png): vertical com coronha fixa, vertical com coronha regulável, Magpul, sintéticas
@@ -84,3 +87,33 @@ O teste do dono passa a ser com as 12 armas. Cada uma precisa do que a 870 tem: 
 
 - [ ] F1 **Decisão do dono (2026-12-27): "Calibre 12 apenas com duas mãos".** Não existe tiro, recarga nem troca de mão com uma mão só na 12. Mão, antebraço, ombro ou braço que não serve mais (`createWoundCapabilities`, `game-characters/src/damage/wound-capabilities.ts`): a 12 não pode ser usada. Proposta minha, a confirmar no teste: com bandoleira ela fica pendurada no corpo; sem bandoleira cai no chão. A outra sessão liga pistola e golpes. Depois do teste das 12 e do #1042 na `main`. Como ler: a 12 só pode ser usada com `capabilities.reload === 'both'` (informado pela outra sessão; branch dela `feat/ferimento-maos`)
 - [ ] F2 #1042 já está na `main` (2026-12-27); `feat/ferimento-maos` (local) também edita gunner, range, disarmer, retaker e avatar. Juntar a `main` logo que os agentes T1b e T1c terminarem, antes das mãos das outras 8, para o conflito não crescer
+
+## Teste do dono, 2026-12-28 (página das quatro armas)
+- [ ] G0 coronha atravessa o antebraço do gatilho: inspeção, checagem e engatilhar resolvidos (32–42 → 0–5 mm). Piorou: checagem da CBC na mulher, 20 mm no braço acima do cotovelo (era 0). Faltam: G0b coronhada (gatilho 31–40 mm, apoio 22–29 mm); G0c recarga (coronha 42–45 mm no peito no quadro 6, apoio 20–26 mm; nenhum teste media; causa: o corpo sai da postura do ombro antes da arma, onda28)
+- [ ] G0e (visto nos prints de 28/12, `shots/antebraco/`) na inspeção, na checagem e ao engatilhar a mão do gatilho gira fora do punho da arma: dedos abertos, soltos da coronha. Os 0–5 mm passam porque a mão saiu da arma, não porque a segura. Critério novo: giro da mão em relação à pegada perto de 0 e dedos encostados em todo quadro. Na inspeção em 1ª pessoa a arma quase sai da tela, por cima
+- [ ] G9 **Deitado (pedido do dono, 2026-12-28): cobrir todas as ações.** 4 armas, 2 sexos, 2 mãos, 1ª e 3ª pessoa, bomba de fábrica e telha com cabo
+  - Já há teste em `long-gun-moves`: deitar, mirar reto/cima/baixo, atirar, bombear, rastejar, levantar, recarregar 8 cartuchos. Não rodou inteiro depois das últimas mudanças; CBC recarga deitado tinha 4 casos vermelhos
+  - Sem teste: recarga vazia pela janela, inspeção, checagem, coronhada, guardar/sacar das costas, giro da câmera, telha com cabo (o cabo de ~10 cm cabe entre a arma e o chão?)
+  - **Olhar (dono, 2026-12-28; A21):** olho na direção do tiro, cabeça erguida, nunca para o chão; deitado mirando reto, para cima e para baixo, atirando, bombeando, rastejando e girando. Na recarga, na inspeção e na checagem pode olhar a arma, mas volta ao alvo no fim. Medir o ângulo olho–tiro e a inclinação da cabeça; print do rosto
+  - Visto em `onda21/shots/4-deitado.png`: olho parece voltado para baixo; dedos de apoio esticados, sem fechar na telha; braço de apoio quase reto e cotovelo parecendo fora do chão. Conferir em print novo
+- [ ] G0f causa da mão solta (onda29): a pegada parada na coronha já está aberta; 870 homem, mínimo a 16–27 mm da madeira, anelar 8–13; Mossberg, mínimo 19–20
+- [ ] G0d `long-gun-hands`: 19 falhas (16 olho fora da mira/coronha fora do ombro; 3 mão no cartucho 16,5 mm, limite 16)
+- [x] G1 tremor ao andar (corpo um quadro atrás da câmera) e deslize que a 12 causava (relatório onda23)
+- [ ] G1b a marcha base desliza ~30 cm por passo em todo corpo, sem arma também (`stance.ts`): tarefa própria, depois das quatro armas
+- [x] G2 terceira pessoa: a cabeça treme na recarga (`long-gun-actions.ts`: `loading` ia e voltava um passo por quadro; teste long-gun-reload-steady)
+- [x] G3 "lag" agachado: era o tremor somado ao deslize, não queda de quadros
+- [x] G4 virar a câmera agachado: de pé, de cócoras e de joelho (onda24: joelho plantado, corpo a menos de 0,3 m da cápsula, 0 cm na parede). Sobra: passagem com menos de 1,1 m; ver em movimento se o giro lento parece nervoso; fotografar canhota e calcanhar
+- [ ] G4b coronhada de joelho quebrou com o joelho plantado: `long-gun-knelt-blow` 23 de 32 reprovam (coronha 3,7–4,1 cm do ponto; 15–23 mm no braço). Vai junto com G0b
+- [x] G5 primeira pessoa, cano serrado: a arma treme na recarga (mesma causa do G2)
+- [x] G6 arma nas costas: braço do lado da arma 15,6° → 5,3° (`strapAside`; teste arms-at-rest-stowed)
+- [x] G7 fogo do tiro: a sala de tiro não informava a boca da arma e a sala usava um ponto fixo diante do olho (`mouth()` + `setMuzzleSource`; teste gun-mouth)
+- [x] G8 diagonais conferidas (12 e sem arma; em pé, correndo, agachado): pernas não cruzam nem se tocam, sem salto ao inverter. O deslize que resta é o da marcha base (G1b); sem arma, agachado na diagonal é o pior (0,8 m/s)
+- [x] troca de passos ao virar: aprovada ("ficou bem legal")
+- [x] guardar nas costas: aprovado ("ficou muito bom")
+- F1 (nota 28/12): PR #1045 traz `handsUseOf` (`mannequin-hands.ts`); `HandsUse.both` é a condição para a 12 poder ser usada. Ligar depois do merge dele.
+
+## Goldens dos modelos (conferido em 2026-12-28, Node 22)
+- 179 de 453 falham em `exact-golden`; não é a versão do Node. Comparados com a main peça a peça: 192 casos mudaram e 11 são novos.
+- As mudanças do código que os cobrem são as pedidas: cano aberto por dentro (`muzzle-bore.ts`, todas as armas longas, lançadores e silenciadores), gatilho preso ao corpo (`rifle-controls.ts`), pés das miras encostados (`details.ts`) e as 12 redesenhadas.
+- Regravar uma vez só, com Node 22, depois da pegada da telha (V3b/V3c), e listar no PR. Antes disso, rever os prints das que mais mudaram fora da 12 (Barrett MRAD, CheyTac, AK-12, AWM).
+- F1 liberado: o PR #1045 entrou na main. Trazer a main depois que os agentes terminarem (13 arquivos em comum).
