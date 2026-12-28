@@ -86,6 +86,13 @@ const CAVITY_WIDE = 1.3
 const CAVITY_BACK = 0.25
 /** The mouth's cavity stands this far inside the face's surface: CLAUDE.md §13 (two surfaces nearer than 2 mm fight in the depth buffer). */
 const CAVITY_CLEARANCE = 0.002
+/**
+ * The cavity's sides go straight in from the lips' edges, this far past the cavity's own front: along the look, never along the skin. Sides that spread up and down behind the
+ * skin stood nearer to it than the depth buffer tells apart, and the shut mouth showed a dark line across the cheeks.
+ */
+const WALL_DEEP = 0.004
+/** A column of the mouth's slit, its end columns the corners: the skin's vertex the two lips' edges rest on and each edge's share of the jaw's motion. */
+type SlitColumn = { readonly at: V3; readonly upper: number; readonly lower: number }
 const SEGMENTS = 64
 
 /** The pupil on the eyeball: its centre this share of the eyeball's radius in front of the eye's centre, its radius this share of it (a drawing ratio). */
@@ -486,6 +493,12 @@ export const createFace = (input: FaceInput) => {
     for (const group of whole.groups) geometry.addGroup(group.start, group.count, group.materialIndex)
     geometry.computeVertexNormals()
     geometry.userData.follow = Float32Array.from(weights)
+    // the slit from corner to corner: the ring's front vertices the lips part at, and the unsplit one past each end
+    const ring = Array.from({ length: SEGMENTS }, (_, k) => at * SEGMENTS + k).filter((v) => position.getZ(v) > (rings[at]!.cz ?? 0)).sort((a, b) => position.getX(a) - position.getX(b))
+    const slit: SlitColumn[] = ring
+      .slice(ring.findIndex((v) => copies.has(v)) - 1, ring.reduce((last, v, i) => (copies.has(v) ? i : last), 0) + 2)
+      .map((v) => ({ at: [position.getX(v), position.getY(v), position.getZ(v)], upper: weights[v]!, lower: weights[copies.get(v) ?? v]! }))
+    geometry.userData.slit = slit
     whole.dispose()
     return geometry
   }
@@ -515,7 +528,7 @@ export const createFace = (input: FaceInput) => {
     skin.userData.rings = drawnRings()
     skin.userData.follow = skin.geometry.userData.follow
     skin.userData.landmarks = landmarks
-    drawCavity(THREE, kit, node)
+    drawCavity(THREE, kit, node, skin.geometry.userData.slit)
     const lids: THREE_NS.Group[] = []
     for (const side of eyeSides) {
       const browY = eye.y + 1.9 * R
@@ -553,13 +566,25 @@ export const createFace = (input: FaceInput) => {
   /**
    * The mouth's cavity: a dark shell inside the head behind the lips, from the hinge's plane forward to as near the face as it stays the clearance inside the skin everywhere,
    * as wide as the mouth and centred on its line. Its upper half stays with the skull and its lower half goes with the jaw, so the parted lips always show the dark of the mouth,
-   * never the inside of the head nor through it.
+   * never the inside of the head nor through it. Its sides are sewn to the lips' edges (`slit`) and meet at the corners: standing only behind the skin, the cavity left a
+   * shell between the two that a look through the corners of the parted lips followed out through the cheek.
    */
-  const drawCavity = (THREE: Three, kit: MannequinKit, node: THREE_NS.Object3D): THREE_NS.Mesh => {
+  const drawCavity = (THREE: Three, kit: MannequinKit, node: THREE_NS.Object3D, slit: readonly SlitColumn[]): THREE_NS.Mesh => {
     const high = CAVITY_HIGH * drop
     const depth = mouthZ - hinge[2]
-    const geometry = new THREE.SphereGeometry(1, 24, 14)
-    const position = geometry.getAttribute('position')
+    const sphere = new THREE.SphereGeometry(1, 24, 14)
+    const position = sphere.getAttribute('position')
+    /** The farthest `t` up to `limit` whose point, `t * z` in front of the hinge's plane, is still the clearance inside the face. */
+    const reachIn = (y: number, x: number, z: number, limit: number): number => {
+      let reach = 0
+      let beyond = limit
+      for (let n = 0; n < 30 && beyond > 0; n++) {
+        const t = (reach + beyond) / 2
+        if (contains(y, x, hinge[2] + t * z, CAVITY_CLEARANCE)) reach = t
+        else beyond = t
+      }
+      return reach
+    }
     // each vertex of a sphere about the hinge's plane at the mouth's height, its front half reaching forward until it is the clearance inside the face (so the dark lies
     // right behind the lips everywhere across the mouth, the corners too), its back half a share of that behind the plane
     for (let v = 0; v < position.count; v++) {
@@ -572,22 +597,41 @@ export const createFace = (input: FaceInput) => {
       const x = CAVITY_WIDE * mouthHalf * across
       const y = yMouth + high * up
       const z = position.getZ(v)
-      let reach = 0
       // a vertex turned to the side reaches the face at a longer way along its own direction
-      let beyond = z > 0 ? (2 * semiL) / z : 0
-      for (let n = 0; n < 30 && beyond > 0; n++) {
-        const t = (reach + beyond) / 2
-        if (contains(y, x, hinge[2] + t * Math.max(z, 0), CAVITY_CLEARANCE)) reach = t
-        else beyond = t
-      }
+      const reach = z > 0 ? reachIn(y, x, z, (2 * semiL) / z) : 0
       position.setXYZ(v, x, y, hinge[2] + (z > 0 ? reach * z : CAVITY_BACK * depth * z))
     }
+    const points = Array.from(position.array as ArrayLike<number>)
+    const index = Array.from(sphere.getIndex()!.array as ArrayLike<number>)
+    sphere.dispose()
+    // the sides: for each column of the slit the skin's vertex and the point straight behind it, once for the upper lip's edge and once for the lower's, each going with its edge.
+    // At the corners the two edges are one, so the sides meet there and close the mouth
+    const mouthSides: number[] = []
+    const first = points.length / 3
+    for (const { at: [x, y, z], upper, lower } of slit) {
+      const behind = hinge[2] + reachIn(y, x, 1, z - hinge[2]) - WALL_DEEP
+      for (const share of [upper, lower]) {
+        points.push(x, y, z, x, y, behind)
+        mouthSides.push(share, share)
+      }
+    }
+    // four vertices a column: the upper edge and its point behind, the lower edge and its own; the upper wall faces down and the lower one up
+    for (let k = 0; k + 1 < slit.length; k++) {
+      const up = first + 4 * k
+      const low = up + 2
+      index.push(up, up + 1, up + 5, up, up + 5, up + 4, low, low + 5, low + 1, low, low + 4, low + 5)
+    }
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+    geometry.setIndex(index)
     geometry.computeVertexNormals()
     // the joints' dark material, shared (no material of its own), drawn from both sides: its front folds a little as the jaw opens
     const cavity = kit.mesh(node, geometry, 'dark', [0, 0, 0], 'mouth')
     // its lower half goes as the lower lip's edge, its upper half as the upper's, at the same place across the mouth (it spans the parted lips everywhere); its back
     // stays (the jaw turning about the hinge folded the back of the cavity over)
-    return weigh(THREE, cavity, (q) => smooth((q.z - hinge[2] + CAVITY_BACK * depth) / depth) * (q.y < yMouth - 1e-6 ? lowerLip(q.x) : aroundCorner(q.x, yMouth)))
+    weigh(THREE, cavity, (q) => smooth((q.z - hinge[2] + CAVITY_BACK * depth) / depth) * (q.y < yMouth - 1e-6 ? lowerLip(q.x) : aroundCorner(q.x, yMouth)))
+    ;(cavity.userData.follow as Float32Array).set(mouthSides, first)
+    return cavity
   }
 
   /**

@@ -43,10 +43,17 @@ const skinOf = (mannequin: Mannequin): [number, number, number][] => {
   return points
 }
 
+/** The clips of a body in two tests: 30 to 40 s for all of them on CI, 61 on a slow machine, past the time one test has. */
+const HALVES = [0, 1] as const
+
 describe('ground clips on the grid', () => {
-  it.each(GRID_ROW.map((body) => [body.id, body] as const))('"%s": every clip on the floor, in range, touching and balanced', (id, body) => {
+  it.each(GRID_ROW.flatMap((body) => HALVES.map((half) => [body.id, half, body] as const)))('"%s", half %i: every clip on the floor, in range, touching and balanced', (id, half, body) => {
     const skeleton = pure.buildSkeleton(mannequinMeasuresOf(body))
-    const failures = ground.checkGround(skeleton)
+    const animations = ground.groundAnimationsOf(skeleton)
+    const middle = Math.ceil(animations.length / 2)
+    const checked = half === 0 ? animations.slice(0, middle) : animations.slice(middle)
+    expect(checked.length).toBeGreaterThan(0)
+    const failures = checked.flatMap((animation) => ground.checkGroundAnimation(skeleton, animation))
     expect(failures.slice(0, 5).map((f) => ground.groundFailureLine(id, f))).toEqual([])
   })
 })

@@ -18,9 +18,8 @@ vi.mock('@adatechnology/game-characters', async (original) => {
 const ON_SKIN = 0.02
 /** The room's own limit for a foot on the point it goes at (`KICK_TOLERANCE`, `mannequin-kicks`). */
 const FOOT_ON = 0.06
-/** The joint of the foot nearest to the skin drawn (its ankle or the root of its toes), at the contact: of a kick aimed at a body still low (0 to 3 cm measured). One on its feet by then takes the
- * kick as any body standing does, by the reach alone and the foot on its clip (the sweep 14 to 16 cm from the skin, the front kick 8 to 35 cm by how near it is thrown). */
-const FOOT_DRAWN = 0.06
+/** Between the two skins as both are drawn, at the contact, by the part the kick strikes with (`pure.KICK_SURFACES`: the ball, the heel, the instep, the shin): of a kick aimed at a body still low. */
+const FOOT_DRAWN = 0.03
 const AWAY = 0.7
 const EYE = 1.6
 /** The share of the rise at which the blow is thrown. */
@@ -193,11 +192,16 @@ it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(BLOWS) 
     })
     const low = node('pelvis').y / standing
     const fist = strike ? avatar().fight.fistOf(strike) : null
-    // a kick at a body on its feet goes as its clip, by the reach alone (`mannequin-kicks`): only one at a body still low is aimed
-    const aimed = avatar().aimed?.id === strike ? avatar().aimed!.shortBy : 0
-    const gap = blow === 'shove' ? 0 : fist ? fistGap(fist.hand) : aimed
     const foot = fist ? null : avatar().fight.footOf(strike!)
-    const drawn = foot ? Math.min(...['ankle', 'toes'].map((name) => drawnGap(avatar().mannequin.nodes.get(`${name}${foot.leg}`)!.getWorldPosition(new THREE.Vector3()).toArray()))) : 0
+    // the leg as it is drawn, whatever the kick says of itself
+    const drawn = foot ? Math.min(...pure.KICK_SURFACES[foot.kind].map((surface) => {
+      const ball = pure.kickBallOf(avatar().skeleton, surface, foot.leg)
+      const at = new Float64Array(3)
+      pure.carriedPointOf(avatar().skeleton, avatar().drawn, ball, at)
+      return drawnGap(avatar().root.localToWorld(new THREE.Vector3().fromArray(at)).toArray()) - ball.radius
+    })) : 0
+    const aimed = Math.max(0, drawn)
+    const gap = blow === 'shove' ? 0 : fist ? fistGap(fist.hand) : aimed
     const first = between(before, snap())
     const moved = chest.distanceTo(node('thoracic'))
     const { groundPunch, groundKicks, punch } = play.fight
@@ -215,7 +219,7 @@ it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(BLOWS) 
     const limit = low < pure.FALL_AGAIN.stands ? fall : { most: Math.max(fall.most, upright.most), joint: `${fall.joint}/${upright.joint}`, hips: Math.max(fall.hips, upright.hips) }
     const most = [first, after, rest].reduce((a, b) => (b.most > a.most ? b : a))
     const hips = Math.max(first.hips, after.hips, rest.hips)
-    const row = `${id} ${blow} ${moment} (${upOf()} ${seconds.toFixed(1)} s): thrown ${thrown} ${strike}, hips ${(pressed * 100).toFixed(0)}% then ${(low * 100).toFixed(0)}%, ${hit ? 'hit' : 'MISSED'} ${region}, off ${(gap * 100).toFixed(1)} cm (a frame before ${(short * 100).toFixed(1)}, its own ${((avatar().aimed?.shortBy ?? 0) * 100).toFixed(1)}, the chest moved ${(moved * 100).toFixed(1)}; joint of the foot ${(drawn * 100).toFixed(0)} cm from the skin), health -${lost.toFixed(1)}, answer ${answer}, ${first.most > after.most ? 'contact' : after.most > rest.most ? 'after' : 'rest'}; contact ${first.most.toFixed(1)} deg ${first.joint}, ${shown.moved} joints in 10 frames, most ${most.most.toFixed(1)} ${most.joint} / ${limit.most.toFixed(1)} ${limit.joint}, hips ${(hips * 100).toFixed(1)} / ${(limit.hips * 100).toFixed(1)} cm (way ${way.most.toFixed(1)})`
+    const row = `${id} ${blow} ${moment} (${upOf()} ${seconds.toFixed(1)} s): thrown ${thrown} ${strike}, hips ${(pressed * 100).toFixed(0)}% then ${(low * 100).toFixed(0)}%, ${hit ? 'hit' : 'MISSED'} ${region}, off ${(gap * 100).toFixed(1)} cm (a frame before ${(short * 100).toFixed(1)}, its own ${((avatar().aimed?.shortBy ?? 0) * 100).toFixed(1)}, the chest moved ${(moved * 100).toFixed(1)}; skin of the foot ${(drawn * 100).toFixed(0)} cm from the skin), health -${lost.toFixed(1)}, answer ${answer}, ${first.most > after.most ? 'contact' : after.most > rest.most ? 'after' : 'rest'}; contact ${first.most.toFixed(1)} deg ${first.joint}, ${shown.moved} joints in 10 frames, most ${most.most.toFixed(1)} ${most.joint} / ${limit.most.toFixed(1)} ${limit.joint}, hips ${(hips * 100).toFixed(1)} / ${(limit.hips * 100).toFixed(1)} cm (way ${way.most.toFixed(1)})`
     if (!thrown || !hit) wrong.push(`missed: ${row}`)
     if (gap > (fist ? ON_SKIN : FOOT_ON)) wrong.push(`off: ${row}`)
     // where the foot is drawn, whatever the blow's own measure says of it

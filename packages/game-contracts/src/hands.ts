@@ -150,19 +150,9 @@ export const HAND_STRIKE_TRACK_VERSION = 1
 /** Numbers of one sample of `HandStrikeTrack.states` (the arm chain's state: the wrist, the elbow's swivel, the forearm's twist, the wrist's two swings). */
 export const HAND_STRIKE_TRACK_STATE = 7
 
-/**
- * A blow's working arm marched once, when its table is laid (golpe-antebraco, 2026-12-11): at `count` moments of the blow (`times`, seconds from its start, rising) the arm chain's
- * state (`states`, `HAND_STRIKE_TRACK_STATE` numbers a sample: the wrist in the chest's frame, the elbow's swivel, the forearm's twist unwrapped, the wrist's swing toward the back
- * of the hand and toward its little-finger side), each sample stepped from the one before within the arm's ranges and rate. A reader blends the joints at `time` between the two
- * samples about it and carries them by `chest` as it is then; the shoulder is `shoulder` and the arm `bones`, both of the march. Written in place by its module.
- */
-export interface HandStrikeTrack {
-  readonly version: typeof HAND_STRIKE_TRACK_VERSION
-  /** A new march, a new id. */
-  readonly id: number
+/** One arm of a `HandStrikeTrack`: the states of its chain at the track's samples, and what they are measured from. */
+export interface HandStrikeArm {
   readonly hand: ToolHand
-  readonly count: number
-  readonly times: Float64Array
   readonly states: Float64Array
   /** The shoulder joint the arm was marched from (chest-local). */
   readonly shoulder: Vec3
@@ -172,6 +162,25 @@ export interface HandStrikeTrack {
    * comes near its opposite, where the swivel's zero turns over.
    */
   readonly reference: Vec3
+}
+
+/**
+ * A blow's working arm marched once, when its table is laid (golpe-antebraco, 2026-12-11): at `count` moments of the blow (`times`, seconds from its start, rising) the arm chain's
+ * state (`states`, `HAND_STRIKE_TRACK_STATE` numbers a sample: the wrist in the chest's frame, the elbow's swivel, the forearm's twist unwrapped, the wrist's swing toward the back
+ * of the hand and toward its little-finger side), each sample stepped from the one before within the arm's ranges and rate. A reader blends the joints at `time` between the two
+ * samples about it and carries them by `chest` as it is then; the shoulder is `shoulder` and the arm `bones`, both of the march. Written in place by its module.
+ */
+export interface HandStrikeTrack extends HandStrikeArm {
+  readonly version: typeof HAND_STRIKE_TRACK_VERSION
+  /** A new march, a new id. */
+  readonly id: number
+  readonly count: number
+  readonly times: Float64Array
+  /**
+   * The arm that supports the tool, marched on the same samples with its hand on the haft the working one swings: on one elbow all through the blow, out of the body as the working arm
+   * is. Absent or null (a tool in one hand), that arm reaches its target.
+   */
+  readonly support?: HandStrikeArm | null
   /** Seconds into the blow now. */
   readonly time: number
   /** The chest the samples are carried by now (world). */

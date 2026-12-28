@@ -1,3 +1,4 @@
+import { gaitLiftOf, RUN_PUSH } from './gait-spring'
 import { monotone as curveThrough } from './monotone'
 import { shapeMotion } from './motion'
 import { sideGaitLegs } from './side-step'
@@ -5,6 +6,7 @@ import { crouchLegs, plantStance, WALK_STANCE } from './stance'
 import type { SideGait } from './side-step'
 import type { Motion } from './motion'
 import type { Crouch, Stance } from './stance'
+import { createPose, createPosedSkeleton, poseSkeleton } from './skeleton'
 import type { Skeleton } from './skeleton'
 
 /**
@@ -49,6 +51,8 @@ export type DemoSequence = {
   readonly side?: SideGait
   /** A move of the whole body over the floor (a crouch down or up, a jump, a landing): the legs and the root of every key are solved for the body from the pelvis' drop and reach and the flight (`shapeMotion`). */
   readonly motion?: Motion
+  /** A run: the body leaves the floor between one foot and the other, no more than what the legs may push it up by (`gaitLiftOf`, m/s^2) allows. */
+  readonly push?: number
   /** The keys are joined by one C1 curve (no stop at a key), at rest at both ends: the sequence's keys are dense samples of a smooth movement (default false; a cycle is always joined so). */
   readonly continuous?: boolean
   /** The sequence plays once (default: it loops). */
@@ -58,7 +62,7 @@ export type DemoSequence = {
 }
 
 /** How the body is stood on the floor to pose a sequence (`poseSkeleton`'s `stand`): a flight leaves it, so the root height is the sole's height over the floor. */
-export const standOf = (source: DemoSequence): boolean | 'airborne' => (source.absolute ? false : source.motion?.flight || source.side?.flight ? 'airborne' : true)
+export const standOf = (source: DemoSequence): boolean | 'airborne' => (source.absolute ? false : source.motion?.flight || source.side?.flight || source.push ? 'airborne' : true)
 
 const lr = (name: string, value: number, right = value): Record<string, number> => {
   const [joint, axis] = name.split('.') as [string, string]
@@ -135,7 +139,7 @@ const cycle = (id: string, en: string, pt: string, seconds: number, rows: readon
 const WALK_ROWS = [[0, 28, 5, 6], [0.1, 28, 17, -4], [0.15, 25, 17, -2], [0.4, 0, 5, 8], [0.5, -15, 20.5, -12], [0.6, -7, 40, -18], [0.72, 9, 57, -10], [0.8, 20, 40, -2], [0.92, 28, 10, 5], [1, 28, 5, 6]] as const
 const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadros de demonstração)', 1.1, [[0, 28, 5, 6], [0.1, 28, 17, -4], [0.15, 25, 17, -2], [0.4, 0, 5, 8], [0.5, -15, 20.5, -12], [0.6, -7, 40, -18], [0.72, 9, 57, -10], [0.8, 20, 40, -2], [0.92, 28, 10, 5], [1, 28, 5, 6]], { swing: 20, elbow: 20 }, { lean: 3, twist: 5 }, [8, 0.3, 3, 0.5, 50.5, 60, 40, 8], WALK_STANCE)
 const RUN_ROWS = [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]] as const
-const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, RUN_ROWS, { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, [10, 27, 41, 64, 53, 25, 5, 5])
+const RUN: DemoSequence = { ...cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, RUN_ROWS, { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, [10, 27, 41, 64, 53, 25, 5, 5]), push: RUN_PUSH }
 
 /**
  * The crouched gait (owner, 2026-12-15): the walk and the run of the same generator (`cycle`: the same rows, toe curves and, for the walk, stance), the legs then lowered and moved forward by `crouchLegs`
@@ -206,7 +210,7 @@ const SIDE_STEP = sideSteps('side_step', 'Side step', 'Passo lateral', 1.05, { s
   stance: [0.64, 0.64],
   clearanceOfHipHeight: 0.064,
 })
-const SIDE_RUN = sideSteps('side_run', 'Side gallop', 'Galope lateral', 0.62, { swing: 42, hold: 0, elbow: 90 }, 8.8, 3.9, 2.6, {
+const SIDE_RUN: DemoSequence = { ...sideSteps('side_run', 'Side gallop', 'Galope lateral', 0.62, { swing: 42, hold: 0, elbow: 90 }, 8.8, 3.9, 2.6, {
   lead: 'L',
   strideOfHipHeight: 1.0,
   leadLandOfHipHeight: 0.5,
@@ -215,7 +219,7 @@ const SIDE_RUN = sideSteps('side_run', 'Side gallop', 'Galope lateral', 0.62, { 
   stance: [0.37, 0.37],
   clearanceOfHipHeight: 0.055,
   flight: true,
-})
+}), push: RUN_PUSH }
 
 /** The name of `joint.axis` as seen in a mirror: the sided joint swaps with its other side (`shoulderL.flexion` is `shoulderR.flexion`), a central one keeps its name. */
 const mirrorName = (name: string): string => {
@@ -566,6 +570,8 @@ export type CompiledSequence = {
   readonly through: Uint8Array
   /** For a cyclic sequence, the slope of every pose slot at each key (per second): the central difference of its neighbours, the seam wrapping round. */
   readonly slopes?: readonly Float64Array[]
+  /** For a run (`push`), how far over the floor its lowest sole is through the cycle, metres, evenly spread: added to the root's height. */
+  readonly lift?: Float64Array
 }
 
 /** Writes into the keys (`poses`, at `times`) the legs a clip leaves to be solved for the body: its crouch, its stance, its sideways steps. */
@@ -625,7 +631,17 @@ export const compileSequence = (skeleton: Skeleton, source: DemoSequence, legs: 
         return pose.map((value, k) => slopeOf((value - before[k]!) / hBefore, (after[k]! - value) / hAfter, hBefore, hAfter))
       })
     : undefined
-  return { sequence: source, times, poses, lids: Float64Array.from(source.keys.map((k) => k.lids ?? 0)), through: Uint8Array.from(source.keys.map((k) => (k.through ? 1 : 0))), ...(slopes ? { slopes } : {}) }
+  const compiled: CompiledSequence = { sequence: source, times, poses, lids: Float64Array.from(source.keys.map((k) => k.lids ?? 0)), through: Uint8Array.from(source.keys.map((k) => (k.through ? 1 : 0))), ...(slopes ? { slopes } : {}) }
+  if (!source.push) return compiled
+  const pose = createPose(skeleton)
+  const posed = createPosedSkeleton(skeleton)
+  const pelvis = skeleton.index.get('pelvis')! * 3 + 1
+  const heightAt = (t: number): number => {
+    samplePose(compiled, t, pose)
+    poseSkeleton(skeleton, pose, posed, 'airborne')
+    return posed.position[pelvis]!
+  }
+  return { ...compiled, lift: gaitLiftOf(source.duration, heightAt, source.push) }
 }
 
 /** The caption at time `t` (the last labelled key at or before it), allocation-free. */
@@ -669,6 +685,12 @@ export const samplePose = (compiled: CompiledSequence, t: number, pose: Float64A
     const ma = slopes[i - 1]!
     const mb = slopes[i]!
     for (let k = 0; k < pose.length; k++) pose[k] = h00 * a[k]! + h10 * span * ma[k]! + h01 * b[k]! + h11 * span * mb[k]!
+    const { lift } = compiled
+    if (lift) {
+      const at = (time / times[last]!) * (lift.length - 1)
+      const k = Math.min(lift.length - 2, Math.floor(at))
+      pose[1] = pose[1]! + lift[k]! + (lift[k + 1]! - lift[k]!) * (at - k)
+    }
     const s = u * u * (3 - 2 * u)
     return lids[i - 1]! + (lids[i]! - lids[i - 1]!) * s
   }

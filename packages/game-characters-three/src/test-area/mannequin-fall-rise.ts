@@ -90,6 +90,8 @@ export type DownState = {
   pending?: pure.FallRequest
   /** The fall was joined on its way by a body that was getting up (`pure.fallAgainOf`). */
   readonly again?: pure.FallAgain
+  /** The seconds it has lain on for the blows on their way at it (`lyingFor`). */
+  held?: number
 }
 
 /**
@@ -187,6 +189,18 @@ export const loseToneOf = (body: ToneLayers, dt: number = pure.KNOCKOUT_TONE_LOS
   body.fight = null
 }
 
+/** The rise a seated body with no leg to stand on goes over onto its belly by (the rise from the seat never lies on it), and the seconds it takes to come into it: CHOSEN. */
+export const ROLL_FROM_SEAT = { up: 'shove_get_up_left', into: 0.4 } as const
+/** Seconds from a rise's hands and knees in which a body goes on to the crawl. */
+const FOURS_FOR = 0.2
+/** Where in a rise a body with no leg to stand on goes on to the crawl (`t` to `until`): flat on its belly, or on its hands and knees (`from`) in a rise that never lies on it; null: neither. */
+export const crawlFromOf = ({ keys }: Pick<pure.ground.GroundAnimation, 'keys'>): { readonly t: number; readonly until: number; readonly from: 'all_fours' | null } | null => {
+  const at = (posture: pure.ground.GroundPostureId): number | undefined => keys.find((key) => key.posture === posture && !key.between)?.t
+  const belly = at('prone_rest'), fours = at('all_fours')
+  if (belly !== undefined) return { t: belly, until: fours ?? belly + FOURS_FOR, from: null }
+  return fours === undefined ? null : { t: fours, until: fours + FOURS_FOR, from: 'all_fours' }
+}
+
 /** How far (radians) a rise has turned the body about the vertical at time `t`: from none to `pure.ground.endHeadingOf`, eased over the turn over on the floor (the keys with an `axis`). */
 export const risenTurnAt = (animation: pure.ground.GroundAnimation, t: number): number => {
   const heading = pure.ground.endHeadingOf(animation)
@@ -212,6 +226,9 @@ export const RISE_BACK_SECONDS = 1.5
  */
 export const RISE_VIEW_RATE = 2 * Math.PI
 
+/** CHOSEN: how fast (per second) the view goes the rest of the way back for a player put on its feet by a blow before its rise was over. */
+const RISE_SETTLE = 4
+
 /** The turn left (radians) that a rise may end with: less than a frame of its own turning. */
 const RISE_TURN_LEFT = (2 * Math.PI) / 180
 
@@ -229,9 +246,11 @@ export const risenBackAt = (animation: pure.ground.GroundAnimation, t: number): 
   return u * u * (3 - 2 * u)
 }
 
-/** How far (0 to 1) the player's place has come to its hips at time `t` of a rise: all of it before the way back starts (`backFromOf`), so the body turns about its own hips, eased. */
-export const carriedAt = (animation: pure.ground.GroundAnimation, t: number): number => {
-  const u = Math.min(1, Math.max(0, t / Math.max(1e-6, backFromOf(animation))))
+/**
+ * How far (0 to 1) the player's place has come to its hips at time `t` of a rise: all of it by `by` seconds, before the way back starts (`backFromOf`) unless told, so the body turns about its own hips, eased.
+ */
+export const carriedAt = (animation: pure.ground.GroundAnimation, t: number, by = backFromOf(animation)): number => {
+  const u = Math.min(1, Math.max(0, t / Math.max(1e-6, by)))
   return u * u * (3 - 2 * u)
 }
 
@@ -248,21 +267,41 @@ export const createRiseCarry = (view: () => { moveBy?(dx: number, dz: number): v
   let lastX = 0
   let lastZ = 0
   let begun = false
+  /** The hips are where the body lay already: the first frame of the rise does not move them. */
+  let rested = false
   let share = 0
   let next = 0
+  /** Gone back down as it got up: where its clips are drawn from now, from the place (world), and where they had the hips last. */
+  let fallen: { readonly x: number; readonly z: number } | null = null
+  const lay = { x: 0, z: 0 }
   const out = { x: 0, z: 0 }
   return {
     /** The rise is at `t`: how much of the way the place has to have come by now. */
-    at(animation: pure.ground.GroundAnimation, t: number): void {
-      next = carriedAt(animation, t)
+    at(animation: pure.ground.GroundAnimation, t: number, by?: number): void {
+      if (fallen) {
+        // it rises from where it lies, wherever the clip of the rise begins
+        fallen = null
+        offX = lay.x
+        offZ = lay.z
+        rested = true
+      }
+      next = carriedAt(animation, t, by)
     },
     /** The clip has the hips at (`x`, `z`) of the body's frame, from where they stand at rest, the body turned `yaw`: where to draw them (the same object every frame), the place moved on. */
     hips(x: number, z: number, yaw: number): { readonly x: number; readonly z: number } {
       const c = Math.cos(yaw)
       const s = Math.sin(yaw)
-      const dx = begun ? x - lastX : x
-      const dz = begun ? z - lastZ : z
+      if (fallen) {
+        out.x = x + fallen.x * c - fallen.z * s
+        out.z = z + fallen.x * s + fallen.z * c
+        lay.x = out.x * c + out.z * s
+        lay.z = out.z * c - out.x * s
+        return out
+      }
+      const dx = begun ? x - lastX : rested ? 0 : x
+      const dz = begun ? z - lastZ : rested ? 0 : z
       begun = true
+      rested = false
       lastX = x
       lastZ = z
       offX += dx * c + dz * s
@@ -282,9 +321,16 @@ export const createRiseCarry = (view: () => { moveBy?(dx: number, dz: number): v
       }
       return out
     },
+    /** The body goes back down, its clips drawn from (`x`, `z`), world metres from its place, until it rises again. */
+    fall(x: number, z: number): void {
+      this.reset()
+      fallen = { x, z }
+    },
     reset(): void {
       offX = 0
       offZ = 0
+      fallen = null
+      rested = false
       begun = false
       share = 0
       next = 0
@@ -304,16 +350,23 @@ export const createRiseView = (view: () => { readonly thirdPerson: boolean; read
   /** What the view is turned by, and how far the body has turned back. */
   let applied = 0
   let back = 0
+  /** Gone back down as it got up: what the view and the body were turned by then (both none otherwise). */
+  let from = { applied: 0, back: 0 }
+  /** Where the view ends: where it looked before the first fall, the short way round. */
+  const endOf = (heading: number): number => (from.applied === 0 ? 0 : 2 * Math.PI * Math.round((from.applied + heading) / (2 * Math.PI)))
+  const follows = (at: { readonly thirdPerson: boolean; readonly armed: boolean }): boolean => !at.thirdPerson || at.armed
   return {
     /** One frame of the rise: turns the view, and returns what to take off the body's yaw this frame (its root was set before the view turned). */
     step(animation: pure.ground.GroundAnimation, t: number, dt: number): number {
       const before = applied
       const at = view()
-      if (at && (!at.thirdPerson || at.armed)) {
-        const home = pure.ground.endHeadingOf(animation) * risenBackAt(animation, t)
+      if (at && follows(at)) {
+        const heading = pure.ground.endHeadingOf(animation)
+        const share = risenBackAt(animation, t)
+        const end = endOf(heading)
         const most = RISE_VIEW_RATE * dt
-        back = toward(back, home, most)
-        const next = toward(applied, risenTurnAt(animation, t) - home, most)
+        back = toward(back, from.back + (heading - end - from.back) * share, most)
+        const next = toward(applied, from.applied + risenTurnAt(animation, t) + (end - from.applied - heading) * share, most)
         if (next !== applied) at.turnBy(0, next - applied)
         applied = next
       }
@@ -322,23 +375,51 @@ export const createRiseView = (view: () => { readonly thirdPerson: boolean; read
     /** Whether the view and the body are still turning back at the end of a rise (the view came into the first person in its last instants): the body stands at the clip's end until they are there. */
     turning(animation: pure.ground.GroundAnimation): boolean {
       const at = view()
-      return at !== null && (!at.thirdPerson || at.armed) && Math.max(Math.abs(applied), Math.abs(pure.ground.endHeadingOf(animation) - back)) > RISE_TURN_LEFT
+      const heading = pure.ground.endHeadingOf(animation)
+      const end = endOf(heading)
+      return at !== null && follows(at) && Math.max(Math.abs(end - applied), Math.abs(heading - end - back)) > RISE_TURN_LEFT
     },
     /** The rise is over: what is left of its turn, for a body seen from outside to stand with (none from its own eyes: the view is back). */
     end(animation: pure.ground.GroundAnimation): number {
       const at = view()
       let left = pure.ground.endHeadingOf(animation) - applied - back
-      if (at && (!at.thirdPerson || at.armed)) {
-        if (applied !== 0) at.turnBy(0, -applied)
+      if (at && follows(at)) {
+        const end = endOf(pure.ground.endHeadingOf(animation))
+        if (applied !== end) at.turnBy(0, end - applied)
         left = 0
       }
-      applied = 0
-      back = 0
+      this.reset()
       return left
+    },
+    /** Gone back down, the body's frame turned by `turned` (radians: what its rise had rolled it over by): the view and the body keep what they were turned by (`held`) until it rises again. */
+    fall(turned: number): void {
+      back -= turned
+      from = { applied, back }
+    },
+    /** What to take off the body's yaw while it is back down. */
+    get held(): number {
+      return applied + back
+    },
+    /** On its feet before the end of the rise, which had rolled it over by `turned`: what is left of that for the body to stand with. The view goes on back to where it looked (`settle`). */
+    stand(turned: number): number {
+      const left = turned - applied - back
+      from = { applied: 0, back: 0 }
+      back = 0
+      applied -= 2 * Math.PI * Math.round(applied / (2 * Math.PI))
+      return left
+    },
+    /** One frame on its feet: what is left of the view's way back, the body following it. */
+    settle(dt: number): void {
+      if (applied === 0) return
+      const at = view()
+      const next = Math.abs(applied) < 1e-3 || !at || !follows(at) ? 0 : toward(applied, applied * Math.exp(-RISE_SETTLE * dt), RISE_VIEW_RATE * dt)
+      if (at && follows(at)) at.turnBy(0, next - applied)
+      applied = next
     },
     reset(): void {
       applied = 0
       back = 0
+      from = { applied: 0, back: 0 }
     },
   }
 }

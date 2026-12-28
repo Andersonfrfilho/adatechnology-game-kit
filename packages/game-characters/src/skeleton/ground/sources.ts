@@ -9,5 +9,6 @@ export const GROUND_SOURCES = {
   cmu90falls: 'CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (free for all uses): subject 90, trials 90_17 and 90_18 (falls), the pelvis under 45 % of the stature about 0.27 s after the body leaves its feet',
   kneeling_shooters: 'Owner, 2026-12-23: three photos of shooters on one knee; the angles are read off them, no source measures them',
   prone_shooters: 'Owner, 2026-12-23: lying down with a gun; the angles are declared, no source measures them',
+  groin_declared: 'Owner, 2026-12-27: the fall of a man kicked in the groin; the angles and the times are declared, no source measures them',
   vansant1988: 'VanSant AF. Rising from a supine position to erect stance. Phys Ther 1988;68(2):185-192; most common adult pattern (Phys Ther 1995;75:952-964): upper limbs push and reach, trunk forward with rotation, lower limbs asymmetric squat',
 } as const

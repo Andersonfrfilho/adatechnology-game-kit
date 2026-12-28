@@ -24,14 +24,14 @@ describe('the pump of the 12 gauge worked by hand in the range room', () => {
     const range = createMannequinRangeModule({
       THREE,
       locale: 'pt-BR',
-      register: (body) => {
+      register: (body: Parameters<typeof room.world.register>[0]) => {
         room.world.register(body)
         return () => room.world.remove(body.id)
       },
       player: {
         guns,
-        wear: (avatar) => room.setAvatar((avatar ?? roomBody) as RoomAvatar | null),
-        take: (id, keepOff = false) => room.setTool(id, { keepOff }),
+        wear: (avatar: unknown) => room.setAvatar((avatar ?? roomBody) as RoomAvatar | null),
+        take: (id: string, keepOff = false) => room.setTool(id, { keepOff }),
       },
     } as unknown as Parameters<typeof createMannequinRangeModule>[0])
     expect(room.loadModule(range).problems).toEqual([])

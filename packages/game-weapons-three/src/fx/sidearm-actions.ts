@@ -48,8 +48,8 @@ export type AccessoryWork = { readonly place: AccessoryPlace; readonly object: T
 /** The moments of a magazine change, seconds of a change of `RELOAD_SECONDS`; `rack*` only when the gun ran dry. */
 const RELOAD_SECONDS = 1.8
 const AT = { in: 0.25, drops: 0.04, opened: 0.1, leaves: 0.07, over: 0.42, on: 0.52, pull: 0.58, clear: 0.74, level: 0.92, under: 1.08, turned: 1.2, home: 1.3, back: 1.7, rackOn: 1.6, rackHeld: 1.68, rackBack: 1.82, rackLet: 1.87, slideHome: 1.91, backEmpty: 2.3 } as const
-/** When the new magazine is in the hand (`AT.on`), seconds of the change. */
-export const MAGAZINE_IN_HAND = AT.on
+/** When the gun and the pouch take up another kind of magazine, seconds of the change: the old one has dropped, the hand has not taken the new one yet. */
+export const MAGAZINE_SWAPPED = AT.over
 /** The moments of a holstering, seconds; a draw is the same way back. */
 /** How far a gun leans out over a holster on the waist, radians: from a gun this long out of it, all of it with so much more, metres. */
 const LEAN_OUT = { most: 0.3, from: 0.2, over: 0.08 } as const
@@ -137,6 +137,8 @@ export interface SidearmActions {
   update(dt: number): void
   /** How far the gun is brought in to the chest and turned for the change, 0..1. */
   readonly workspace: number
+  /** Seconds until the action has the gun back where it is held; 0: none is on, or it does not end there (the holster), or the body is still bowed over where the gun lay (`takeFrom`). */
+  readonly homeIn: number
   /** How the gun is turned there, radians. */
   readonly tilt: { readonly pitch: number; readonly lean: number }
   /** Where the gun is held for an accessory to be put on or taken off; null: as for a magazine. */
@@ -391,6 +393,8 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
   const fitTime = (): number => (active === 'remove' ? FITS.end - time : time)
   const reloading = (): boolean => active === 'reload' || active === 'reload_empty'
   const end = (): number => (swap && reloading() ? CYLINDER_SWAP.end : active === 'reload' ? AT.back : active === 'reload_empty' ? AT.backEmpty : active === 'inspect' ? INSPECT_END : active === 'whip' ? whip!.seconds : fitting() ? FITS.end : active === 'press' ? PRESS.end : isLever(active) ? LEVERS.end : thumbing(active) ? HAMMERS[active].end : active === 'rack' || active === 'clear' || active === 'check' ? RACKS[active].end : putEnd())
+  /** How fast its clock goes. */
+  const rateOf = (): number => (reloading() ? pace : active === 'holster' || active === 'draw' ? put : fitting() || active === 'press' ? fitPace : 1)
   const onSlide = (): boolean => active === 'rack' || active === 'clear' || active === 'check'
   const restMagazine = (): void => {
     if (!mag || !magazineHome || !wellInverse) return
@@ -778,6 +782,9 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       if (isRound && away > 0) return roundAt(away).lifted
       return easedShare(0, PUT.over - 0.08, away) * (1 - easedShare(PUT.open, PUT.end, away))
     },
+    get homeIn() {
+      return active && active !== 'holster' && !isLifted ? Math.max(0, end() - time) / rateOf() : 0
+    },
     get workspace() {
       if (active === 'whip') return whipShare(whip!, time)
       if (active === 'inspect') return easedShare(0, 0.35, time) * (1 - easedShare(INSPECT_END - 0.35, INSPECT_END, time))
@@ -848,7 +855,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     update(dt) {
       landed = false
       if (active) {
-        const before = time, rate = reloading() ? pace : active === 'holster' || active === 'draw' ? put : fitting() || active === 'press' ? fitPace : 1
+        const before = time, rate = rateOf()
         time += dt * rate
         // a draw lying starts with the hand's way round the body
         const lateBy = active === 'draw' && isRound ? FLANK.back : 0

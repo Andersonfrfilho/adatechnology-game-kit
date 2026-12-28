@@ -34,8 +34,8 @@ const keptGap = (gap: number, { least, from }: Range): number => (gap >= from ? 
 
 type Place = { readonly x: number; readonly z: number; readonly yaw: number }
 export type HeadRoom = {
-  /** Moves the hips of `pose` back (in place) by what its head lacks to `other`'s, the body standing at `place`; `wanted`: it takes a blow now (false: it only stands near); `other` null: the hips come home. Answers how far they went, metres. */
-  lay(pose: Float64Array, place: Place, other: ClearanceBody | null, wanted: boolean, dt: number): number
+  /** Moves the hips of `pose` back (in place) by what its head lacks to `other`'s, the body standing at `place`; `wanted`: it takes a blow now (false: it only stands near); `other` null: the hips come home. `more`: kept over all that, metres. Answers how far they went, metres. */
+  lay(pose: Float64Array, place: Place, other: ClearanceBody | null, wanted: boolean, dt: number, more?: number): number
   /** The hips are home at once: the body goes down. */
   reset(): void
 }
@@ -135,7 +135,8 @@ export const createHeadRoom = (skeleton: Skeleton): HeadRoom => {
     return (kept - gap) / Math.max(0.4, unit[0] * back[0] + unit[2] * back[1])
   }
   /** How far back the hips of `pose` have to be for its head to have its room from `other`'s, metres; sets `back`. */
-  const neededOf = (pose: Float64Array, place: Place, other: ClearanceBody, ranges: { readonly eye: Range; readonly heads: Range }): number => {
+  const neededOf = (pose: Float64Array, place: Place, other: ClearanceBody, asked: { readonly eye: Range; readonly heads: Range }, more: number): number => {
+    const ranges = more > 0 ? { eye: { least: asked.eye.least + more, from: asked.eye.from + more }, heads: { least: asked.heads.least + more, from: asked.heads.from + more } } : asked
     if (theirs?.skeleton !== other.skeleton) theirs = { skeleton: other.skeleton, head: headOf(other.skeleton), eyes: [other.skeleton.index.get('eyeL')! * 3, other.skeleton.index.get('eyeR')! * 3] }
     const { head, eyes } = theirs
     turn = other.yaw - place.yaw
@@ -164,12 +165,12 @@ export const createHeadRoom = (skeleton: Skeleton): HeadRoom => {
     return needed
   }
   return {
-    lay(pose, place, other, wanted, dt) {
+    lay(pose, place, other, wanted, dt, more = 0) {
       const { speed } = HEAD_ROOM
       const touched = wanted && !taking
       taking = wanted
       if (!touched) {
-        const needed = other ? neededOf(pose, place, other, wanted ? HEAD_ROOM : HEAD_ROOM.near) : 0
+        const needed = other ? neededOf(pose, place, other, wanted ? HEAD_ROOM : HEAD_ROOM.near, more) : 0
         const give = wanted ? speed.back : speed.near
         const take = wanted ? speed.back : other ? speed.settle : speed.home
         gone = Math.max(gone - take * dt, Math.min(gone + give * dt, needed, HEAD_ROOM.most))

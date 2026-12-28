@@ -3,6 +3,7 @@
 //   interaction  the `do` of the `Action` union of game-interactables (what an object offers: open a part, turn a device on, sit, take...)
 //   use          the `do` of the `UseSpec` union of game-interactables (what an object does with the hand: put in, fill, relieve, run a program...)
 //   menu         the actions of the room's menu (`listActions` of game-test-room: sit, open, grab, push, store, equip...)
+//   body         the moves of the player's own body that a key starts (`BODY_MOVES` of game-characters-three: the about-face)
 //   house        what the house of game-floorplan-three lets the hand work (its doors, gates, lids, curtains, drawers, switches: the `type` of each interactable it registers)
 // Each is in `animated` or in `pending` (with what is missing). An `animated` entry names the code that moves the body: `symbol`, a function declared in `file` (a
 // data table or a type is not code that moves anything), and `test`, a test file that calls it (it names `calls`, the symbol by default, or the host's door it is
@@ -21,7 +22,7 @@ const root = resolve(here, '../..')
 
 /** @typedef {{ animation: string, file: string, symbol: string, test: string, calls?: string }} Animated */
 /** @typedef {'missing' | 'not_code' | 'untested'} CodeProblem */
-/** @typedef {{ sources: { interactions: string, handUses: string, liquidUses: string, kinds: string, useEffects: string, menu: string, house: string[] }, animated: Record<string, Animated>, pending: Record<string, string> }} ActionConfig */
+/** @typedef {{ sources: { interactions: string, handUses: string, liquidUses: string, kinds: string, useEffects: string, menu: string, house: string[], bodyMoves: string }, animated: Record<string, Animated>, pending: Record<string, string> }} ActionConfig */
 
 /**
  * The `do` values of a union type `name` in a TypeScript source: the members up to the next declaration. Pure.
@@ -58,6 +59,13 @@ export function menuActions(text) {
   const ids = [...text.matchAll(/\badd\('(\w+)'/g)].map((match) => match[1])
   if (/id:\s*`control:/.test(text)) ids.push('control')
   return [...new Set(ids)]
+}
+
+/** The moves of the body a key starts: the names of `export const BODY_MOVES = [...]`. Pure. @param {string} text @returns {string[]} */
+export function bodyActions(text) {
+  const list = text.match(/export const BODY_MOVES = \[([^\]]*)\]/)
+  if (!list) throw new Error('actions: BODY_MOVES not found')
+  return [...list[1].matchAll(/'(\w+)'/g)].map((match) => match[1])
 }
 
 /**
@@ -152,6 +160,7 @@ export function actionsAudit() {
     ...houseActions(houseFiles).map((id) => `house:${id}`),
     ...unionActions(types, 'UseSpec').map((id) => `use:${id}`),
     ...menuActions(read(config.sources.menu)).map((id) => `menu:${id}`),
+    ...bodyActions(read(config.sources.bodyMoves)).map((id) => `body:${id}`),
     // an item use whose clip is a hand use or a liquid use has its animation by construction; the others are actions without one
     ...itemClips.filter((clip) => !handUses.has(clip) && !liquidUses.has(clip)).map((clip) => `item:${clip}`),
   ]

@@ -54,8 +54,8 @@ it.each(['round', 'sweep'] as const)('the %s at a body out of the reach of the l
   expect(play.kick(kind)).toBe(true)
   const strike = avatar().fight.strike!
   const { point } = avatar().fight.footOf(strike)!
-  // past the whole length of the leg and the chest, held there to the contact
-  const far = Math.hypot(point[0]!, point[2]!) + 0.4
+  // past the whole length of the leg, the chest and the lean of the whole body, which takes the foot to the skin from 0.4 m past the leg, held there to the contact
+  const far = Math.hypot(point[0]!, point[2]!) + 0.75
   frames(200, () => {
     room.look([x + Math.sin(yaw) * far, 1.6, z + Math.cos(yaw) * far], [x, 1.3, z])
     return play.fight.contacts > contacts

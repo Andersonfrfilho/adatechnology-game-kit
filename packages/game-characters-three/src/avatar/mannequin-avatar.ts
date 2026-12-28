@@ -1,22 +1,31 @@
 import { softTissueGait } from '../mannequin/soft-tissue'
 import { skeleton as pure } from '@adatechnology/game-characters'
+import type { BodyCapabilities } from '@adatechnology/game-characters'
 
 import { createHeadHider } from '../player/head-hiding'
-import { createTrunkLid } from './trunk-lid'
 import type { AvatarViewMode } from '../player/head-hiding'
 import { FIGHT_MOVES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import { isProneMove, kneelAtOf, kneelClipOf, kneelStepOf } from './aim-kneel-moves'
-import { createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
+import { ARM_SLOTS, createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
 import type { AimKneel, KneelMove } from './aim-kneel-moves'
 import { createDownView } from './mannequin-down-view'
+import { createLensRoom } from './mannequin-lens-room'
+import { createStruckFist } from './mannequin-struck-fist'
+import { createViewGuard } from './mannequin-view-guard'
+import type { ArmsAround } from './arms-around'
+import { createNeckLid } from './mannequin-neck-lid'
+import type { ViewGuardBlow } from './mannequin-view-guard'
 import { createHeadElevation } from './mannequin-head-elevation'
 import type { Fight } from './mannequin-fight'
 import type { ProneView } from './mannequin-prone'
 import type { Mannequin } from '../mannequin'
 import type { THREE_NS, Three } from '../three'
+import { armLengthOf, nearestOf, toFrame, toWorld } from './mannequin-shove-palms'
 import { createFistStoop } from './mannequin-stoop'
 import type { FistStoop } from './mannequin-stoop'
-import { createBlowStride, kickStepSecondsOf } from './mannequin-stride'
+import { createLyingLegs } from './mannequin-lying-legs'
+import type { LyingLegs } from './mannequin-lying-legs'
+import { KICK_STEP_FROM, createBlowStride, kickStepSecondsOf } from './mannequin-stride'
 import type { StrideSource } from './mannequin-stride'
 
 /**
@@ -53,7 +62,13 @@ export const AVATAR_CLIPS: readonly string[] = ['walk', 'run', 'crouch_idle', 'c
 /** The sideways clips: the step-close walk and the gallop, travelling to the body's left or to its right (the right ones are the left ones mirrored, in the catalogue's data). */
 export const SIDE_CLIPS = { walk: { left: 'side_step', right: 'side_step_right' }, run: { left: 'side_run', right: 'side_run_right' } } as const
 /** From this strength on a blow gets the whole reaction of the body; a lighter one its share of it. */
+/** The furthest the view of the body's own eyes is from the eyes of the head, metres. */
+const VIEW_EYE_OFF = 0.045
 const FULL_BLOW = 0.3
+/** Seconds a blow takes to come out of the one it lands on. */
+const HURT_CARRY = 0.22
+/** The fastest the joints of an arm turn for a blow, degrees per second: a reach solved part of the way changes the side of its elbow from one frame to the next (52 cm to the face). */
+const HURT_ARM_TURN = 300
 /** The jump clips: a jump standing, a jump moving (at take-off faster than `JUMP_MOVING`), and the landing from a fall. */
 export const JUMP_CLIPS = { standing: 'jump', moving: 'jump_forward', fall: 'land' } as const
 /** The room's physics jump on the spot, seconds from the feet leaving the floor to meeting it (measured in the test room, `tests/mannequin-avatar-body.test.ts`): the clip's flight is stretched or squeezed onto it. */
@@ -236,33 +251,69 @@ export type AvatarDownSource = (pose: Float64Array, dt: number) => {
   readonly pin?: boolean
   /** Where the hips are drawn, given where the clip has them in the body's frame, from where they stand at rest, and the body's yaw (a rise that brings the body's place under them: `createRiseCarry`). */
   readonly carry?: { hips(x: number, z: number, yaw: number): { readonly x: number; readonly z: number } } | null
+  /** The body once its clip is on the floor, before its place is read (a fall joined on its way: `pure.FallAgain.keep`; a blow taken: `createPlayerFloor`). */
+  readonly placed?: (posed: pure.PosedSkeleton) => void
 } | null
 
 /**
  * The body catching itself after a shove (`MannequinAvatar.setStumble`): lays over `pose` (the gait as it is) the legs of its recovery steps, the arms open and the trunk back, each by its own
  * weight; `done` ends it.
  */
-export type AvatarStumbleSource = (pose: Float64Array, dt: number) => { readonly done: boolean }
+export type AvatarStumbleSource = (pose: Float64Array, dt: number) => { readonly done: boolean; /** The pose says how high the body is, and it is on its feet: nothing else puts it on the floor, a kneel it came from neither. */ readonly stands?: boolean }
 
 /** Where a strike's knuckles go, in the world (x, y, z into `out`), asked every frame from the strike's start to its end; false when there is nothing there any more (the strike then plays as its clip). */
 export type StrikeAim = {
   (out: Float64Array): boolean
+  /** The same point once the body struck is posed again in the same frame: what it was on (the face, the guard) and where the fist comes from stay as they were last asked. */
+  readonly again?: (out: Float64Array) => boolean
   /** A punch the body turns to (`createFistStoop`): true when it also goes down for it, the point under what the fist takes standing. Left out, the body stays as it is. */
   readonly stoops?: boolean
+  /** A kick that takes the whole body to its point (`KickLock.lay`), in place of the leg alone; the shove, both palms (`ShoveLock.lay`). */
+  readonly lay?: (pose: Float64Array, stand: boolean | 'airborne', stands: { x: number; y: number; z: number; yaw: number; facesFrom?: (yaw: number) => number }, weight: number, toContact: number, dt: number) => number
+  /** While the body steps before the kick's clip goes on (`KickLock.wait`). */
+  readonly wait?: (pose: Float64Array, dt: number) => void
+  /** After the feet are laid: takes the body out of who it kicked (`KickLock.clear`), and past the end of the blow too (`over`, the seconds of the frame then); true when they are to be laid again. */
+  readonly clear?: (pose: Float64Array, stand: boolean | 'airborne', stands: { x: number; y: number; z: number; yaw: number }, over: number | null) => boolean
+  /** A kick at a body lying on the floor, after the feet are laid: the leg goes up among its limbs while the step still has it (`BlowStride.lay`), and is brought out of them where the step left it (`KickLock.free`). */
+  readonly free?: (pose: Float64Array, stand: boolean | 'airborne', stands: { x: number; y: number; z: number; yaw: number }) => void
+  /** A blow of both hands: brings the place of the other hand (world, written over) onto the skin of what is struck. */
+  readonly beside?: (goal: Float64Array) => void
   /** The point is on a body lying on the floor (`FistStoop.shortOf`): how far the player may step to it before that body is in the way, metres. */
   readonly floor?: number | undefined
   /** Where the player goes to strike it, over the floor (world), when the way is not straight to the point. */
   readonly stand?: readonly [number, number] | undefined
-  /** The point is on a body getting up, where it is by the contact. */
+  /** The seconds the body stays up on its way there, its feet getting over the one lying: the punch lands as much later. */
+  readonly least?: number | undefined
+  /** The seconds the step in for a kick has: who it goes at gets up after them. */
+  readonly stepIn?: number | undefined
+  /** The point is on the head of a body on the floor, or on a body getting up, where it is by the contact: the step leaves some of the reach, and the arm is measured from where the fist is. */
   readonly moves?: boolean
 }
-/** The bodies near an avatar's arms: the first `count()` of `bodies` as they stand this frame (asked once a frame; the list is kept and filled again). */
-export type ArmsAround = { readonly bodies: readonly pure.ClearanceBody[]; count(): number }
 /** What a strike is thrown at, picked at its start from its id and its hand (a kick: its leg): null throws it in the air. */
 export type StrikeAimSource = (id: string, hand: 'L' | 'R') => StrikeAim | null
 /** The aimed strike playing: its id, its hand, how much of the way to the aim the fist is taken (0 the clip, 1 on the aim: at the contact), and how far the knuckles stopped from where they were asked to go this frame (metres: past the arm's reach, or a joint's range). */
 export type AimedStrike = { readonly id: string; readonly hand: 'L' | 'R'; readonly weight: number; readonly shortBy: number }
 
+/** A body out of the way of who falls by it goes this fast at the most (metres a second), and is back in its place in about this long (seconds). */
+const PUSHED_SPEED = 5
+/** What the place struck moved in the frame of the contact is followed from this on, and up to this: past it the body did not move, it was put there (metres; the most seen: 3.1 cm in a frame of 1/60 s, 6.1 in one of 1/30). */
+const FOLLOW_LEAST = 1e-3
+const FOLLOW_MOST = 0.07
+/** A fist farther than this from where it was aimed is on something in its way (the chest before a far shoulder), and stays there (metres). */
+const FOLLOW_FROM = 0.03
+/** CHOSEN: the palms that landed give way to the clearance again within this long (seconds): the body they pushed moves on its own from there. */
+const SHOVE_LEAVES = 0.05
+/** CHOSEN: how much farther the head stays from the one shoved standing, metres: folding over the palms, that head comes this much nearer before its hips and those of who shoves go back. */
+const SHOVE_ROOM = 0.03
+/** CHOSEN: of a shove down on a body on the floor, over which share of the weight the arms leave the guard, the wide one of the first person and what holds them off each other, for the palms' own way (`palm-push.ts`): it keeps them out of who lies there and of its own legs. */
+const PRESS_FROM_GUARD = [0.1, 0.3] as const
+/** The share of the way to its contact a kick gathers its leg in, before it goes out to its target. */
+const KICK_GATHERS = 0.45
+/** The blow over, the legs give room to who comes down on them this fast at the most (metres a second): a step aside, not a snap. */
+const ROOM_SPEED = 3
+const PUSHED_BACK = 0.12
+/** And a blow that is no kick takes it back no faster than this, metres a second: from 8 cm off, the hips went 1.1 cm in the first frame of a jab. */
+const PUSHED_BACK_SPEED = 0.225
 /**
  * How much of the way from its clip to the aim a strike's fist is taken `time` seconds into it (`contact` and `end` from its start): rising from the set-up to 1 at the contact, easing back to
  * 0 over the recovery, so the clip's timing and its arc stay and only the place the knuckles land moves.
@@ -274,12 +325,20 @@ export const aimWeightOf = (time: number, contact: number, end: number): number 
 
 /**
  * A blow that landed on the body (`RoomBodyHit` of the room, restated): the way it went (world, unit), how hard (0 to 1), where (`StrikeTarget`: the face, the jaw, the chin, the chest; or a
- * `BodyBlowPlace`: the stomach, the ribs of a side; or a kick's `KickPlace`: the trunk, the ribs, a thigh, a foot) and whether it folds the body (the stomach, a kick to the trunk: the first-person view jolts down).
+ * `BodyBlowPlace`: the stomach, the ribs of a side; `armL`, `armR`: the shoulder or the arm, thrown back with the other hand to it (`createArmHitLayer`); or a kick's `KickPlace`: the trunk, the ribs, a thigh, a foot) and whether it folds the body (the stomach, a kick to the trunk: the first-person view jolts down).
  */
 export type AvatarHit = { readonly direction: readonly [number, number, number]; readonly strength: number; readonly place?: string; readonly fold?: boolean }
 
 /** A body a kick or the shove is thrown at: its place (world) and how far in front of it the skin the palms land on is (metres). */
-export type FacedBody = { readonly x: number; readonly z: number; readonly depth: number }
+export type FacedBody = {
+  readonly x: number
+  readonly z: number
+  readonly depth: number
+  /** A kick the whole body goes with (`StrikeAim.lay`): how near and how far its place may be from the body's (`pure.strikeRoomStepOf`); nearer, the body steps back before the leg goes. */
+  readonly room?: pure.StrikeRoom | null
+  /** Where the kicker goes to throw it from, round a body on the floor (world, x and z), in place of the straight way to it. */
+  readonly stand?: readonly [number, number] | undefined
+}
 
 /** The limb the room asks a blow with (`RoomAvatar.strike`). */
 export type StrikeLimb = { readonly leg?: 'left' | 'right'; readonly hand?: 'left' | 'right' }
@@ -309,6 +368,11 @@ export type MannequinAvatar = {
   /** The body is down by a fall now (`RoomAvatar.falling`). */
   falling(): boolean
   viewEye(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /**
+   * Moves `eye`, the middle of the eyes in the body's space of a pose being laid (`AvatarHeld.apply`), to where `viewEye` will have it once the body is posed so: what the hands hold in the view of the body's own
+   * eyes is laid on the eye of the same frame.
+   */
+  steadiedEye(eye: THREE_NS.Vector3): THREE_NS.Vector3
   setView(mode: 'first' | 'third', camera: THREE_NS.Object3D | null): void
   footfall(): 'left' | 'right' | null
   /** Draws its own arms in the first-person view (`RoomAvatar.ownArms`): the room hides the page's first-person arms while it is worn. */
@@ -316,7 +380,11 @@ export type MannequinAvatar = {
   /** The room's walk of a body lying face down (`RoomAvatar.prone`): what `setProne` gave. */
   prone(): ProneView | null
   /** The speeds the room walks the player at (`PLAYER_GAITS`, `RoomAvatar.gaits`): W walks, Shift runs, and what share of them it goes backwards and sideways. */
-  gaits(): typeof PLAYER_GAITS
+  gaits(): PlayerGaits
+  /** What the body can still do with its wounds (`WoundCapabilities.capabilities`), read every frame: it limps, drags a leg, walks bent with a hand on the belly or staggers, and `gaits` is as slow as that. Null: unhurt. */
+  setWounds(body: BodyCapabilities | null): void
+  /** Shares of the healthy speeds with its wounds as they show now, for whoever walks it. */
+  readonly woundSpeed: { readonly walk: number; readonly run: number }
   /** How far the view may pitch with this body (`RoomAvatar.pitchRange`): its neck, head and eyes' range, so the first-person view never looks into the trunk. */
   pitchRange(): { readonly down: number; readonly up: number }
   /** The jump or the fall being played, or null: `flight` while the feet are off the floor, `land` for the landing after. */
@@ -349,6 +417,8 @@ export type MannequinAvatar = {
   pitchFollow: number
   /** Puts the body down on the floor by `source` (a knockout), whatever the walk and the fighting layer do; null brings it back to them. */
   setDown(source: AvatarPostureSource | null): void
+  /** Up from the floor before its rise was over, the body goes from the pose it has into the one of its feet over `seconds` (left alone it takes a gait's cross-fade: a trunk still bent snapped upright). */
+  riseInto(seconds: number): void
   /** The body is down by `setDown` now. */
   readonly down: boolean
   /** The room's walk of a body lying face down (`RoomAvatar.prone`): the speed it crawls at and the eye's height over the feet; null on its feet. */
@@ -379,11 +449,18 @@ export type MannequinAvatar = {
   /** The same once the body is drawn as it is at that contact, in the same frame. */
   onStrikeDrawn(listener: ((id: string) => void) | null): void
   /**
+   * To be called on the frame of a contact, once the body struck is posed (it is after this one): the fist goes on with the place of its skin it was aimed at, by what that place moved in the frame. A body on its
+   * way back or bringing its guard up left the fist up to a frame of its own motion short of it, or in it.
+   */
+  followStruck(): void
+  /**
    * Aims every strike thrown from now on (null throws them in the air): at its start `source` names the point its knuckles go to, and from the set-up to the contact the arm of the strike is
    * taken from the clip's way to the way that lands the knuckles there (the arm's inverse kinematics, `pure.createArmIk`), the clip's timing and the fist's turn kept; past the arm's reach it
    * points there and stops short.
    */
   aimStrikes(source: StrikeAimSource | null): void
+  /** Who lies at its feet as it is now, asked every frame, for the legs to keep out of (`createLyingLegs`), or null. */
+  keepLegsOut(source: (() => pure.BodySkin | null) | null): void
   /** The bodies its arms keep out of while it fights (`pure.createArmClearance`), or null: a blow from too near stops on their skin, its elbow bent. */
   keepArmsOut(around: ArmsAround | null): void
   /** The room the blow playing has, as a share of its clip's extension (`pure.strikeRoomOf`; 1 with nothing aimed at). */
@@ -407,14 +484,26 @@ export type MannequinAvatar = {
   readonly lowGuard: number
   /** A blow landed on the body (`RoomAvatar.hitBy`): it flinches and puts a hand where it was hit, as the bodies standing about do (`FLINCH`, `createHurtHand`); a blow to the body folds it (`createBodyBlowLayer`). */
   hitBy(hit: AvatarHit): void
+  /** Calls `listener` with every blow the body takes (`hitBy`); null stops it. */
+  onHit(listener: ((hit: AvatarHit) => void) | null): void
   /** The hurt playing: seconds since the blow and how much of it shows (0 to 1), or null. */
   readonly hurt: { readonly t: number; readonly weight: number; readonly place: string } | null
   /** The body as it was drawn last (its skeleton posed, in the frame of `root`): a body striking at it aims at its face or its guard from it. */
   readonly drawn: pure.PosedSkeleton
+  /** Its pose as it was drawn last, in its own angles (down: its ground clip's), written over every frame. */
+  readonly pose: Float64Array
+  /** `drawn` with the guard held where the rules read it: the first person draws it wide of the view (`createViewGuard`). */
+  readonly guardDrawn: pure.PosedSkeleton
+  /** A blow the held guard stops reaches it in `contactIn` seconds: the arms drawn wide come back to meet it. */
+  brace(contactIn: number): void
+  /** How far the body is drawn off its place to be out of who it felled, in the frame of `root`: gone once the place itself is taken there. */
+  readonly pushed: { readonly x: number; readonly z: number }
   /** Holds the body turned to this yaw (the room's `rotation.y`) whatever the view does, null gives it back to the view: an action keeps the body facing the other body while the player looks round. */
   holdYaw(yaw: number | null): void
   /** How far punch `id` stops from `target` (world) with the body going down for it, turned to it from `yaw`, and stepping in as far as it may, metres; Infinity when it does not go that low (`FistStoop.shortOf`; `floor`: at a body lying, stepping in by that much at most). `spare`: 0 when it gets there with this much of its reach left (metres), else Infinity. */
   stoopShortOf(id: string, target: ArrayLike<number>, yaw: number, floor?: number, spare?: number): number
+  /** Punch `id` at its contact, the body down for `target` on the floor (its own frame, the body turned to it) without a step: its pose, or null when the fist does not get there with some of its reach left. */
+  groundPoseOf(id: string, target: ArrayLike<number>): Float64Array | null
   /**
    * Kick `id` thrown now at `target` (world), the body turned to it as `faceStrikes` turns it and stepping in by `room` metres at most: how far its foot stops from it by its leg's own aiming (`short`) and what
    * it lacks before the step (`left`), metres; Infinity with its clip not there.
@@ -435,7 +524,9 @@ const REACH_SPARE = 0.015
 /** A stooping punch lands when its plan leaves it this near, metres (the arm's own aiming does the rest), and the way tried next when the legs do not go there at all. */
 const STOOP_NEAR = 0.01
 const STOOP_TRY = 0.07
-/** CHOSEN: what is left of the reach of a stooping punch at a body that moves until the contact, metres: the arm stops up to 4.5 cm short of what the plan of the still pose says. */
+/** How high the feet go on the way to where a body lying is struck from: over its limbs on a short way, and over its trunk on a long one, so much for each metre of it, metres. CHOSEN. */
+const OVER_LYING = { least: 0.1, most: 0.24, perMetre: 0.4 } as const
+/** CHOSEN: what is left of the reach of a stooping punch at the head of a body on the floor or at one getting up, metres: the arm stops up to 4.5 cm short of what the plan of the still pose says. */
 export const STOOP_SPARE = 0.07
 
 type Playing = { readonly id: string; readonly compiled: pure.CompiledSequence | null; time: number }
@@ -517,6 +608,13 @@ export const PLAYER_GAITS = {
   backward: { walk: 0.72, run: 0.74 },
   sideways: { walk: 0.56, run: 0.84 },
 } as const
+type PlayerGaits = { readonly walk: number; readonly run: number; readonly crouchWalk: number; readonly backward: { readonly walk: number; readonly run: number }; readonly sideways: { readonly walk: number; readonly run: number } }
+const HEALTHY_SPEED = { walk: 1, run: 1 } as const
+const isHurting = ({ walk, run, trunk, stagger }: BodyCapabilities): boolean => walk.gait !== 'normal' || !run.isAllowed || trunk.bent > 0 || stagger > 0
+/** A hurt body is running while it still goes this much faster than it would walk. */
+const STILL_RUNS = 1.3
+/** The trunk of a hurt body with a tool in its hands: this share of the bend, so that it still looks along it. */
+const BENT_ARMED = 0.5
 
 export const createMannequinAvatar = (options: MannequinAvatarOptions): MannequinAvatar => {
   const { skeleton, mannequin } = options
@@ -550,24 +648,36 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const action = pure.createPose(skeleton)
   const posed = pure.createPosedSkeleton(skeleton)
   const hider = createHeadHider(HEAD_NODES.map((id) => mannequin.nodes.get(id)).filter((node): node is THREE_NS.Object3D => node !== undefined))
+  // before the view of a body down, which hides it with the rest of the chest
+  const neckLid = createNeckLid(options.THREE, mannequin.nodes.get('thoracic')!.getObjectByName('skin:thoracic') as THREE_NS.Mesh)
   const downView = createDownView(options.THREE, mannequin, skeleton)
-  const trunkLid = createTrunkLid(options.THREE, mannequin.root)
+  const lensRoom = createLensRoom(options.THREE)
+  const lensEye = new options.THREE.Vector3()
   const view: { mode: AvatarViewMode; camera: THREE_NS.Object3D | null } = { mode: 'third', camera: null }
   const eyeL = mannequin.nodes.get('eyeL')!
   const eyeR = mannequin.nodes.get('eyeR')!
   const eyeAt = new options.THREE.Vector3()
   const settledEye = new options.THREE.Vector3()
+  const nextEye = new options.THREE.Vector3()
   const eyeCorrection = new options.THREE.Vector3()
   let eyeReady = false
   let eyeRelease = 0
   const readEye = (out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(eyeL.position).add(eyeR.position).multiplyScalar(0.5)
-  const settleViewEye = (dt: number, gait: boolean): void => {
-    readEye(eyeAt)
+  /** The share of the way to the eye of the pose the settled one goes this frame. */
+  let eyeShare = 1
+  const paceViewEye = (dt: number, gait: boolean): void => {
     // Filter the pose in the body's frame. Root translation and mouse look never acquire a delay.
     eyeRelease = dt <= 0 || dt > 0.12 ? 0 : gait ? 0.2 : Math.max(0, eyeRelease - dt)
-    if (!eyeReady || eyeRelease === 0) settledEye.copy(eyeAt)
-    else settledEye.lerp(eyeAt, -Math.expm1(-dt / (gait ? 0.14 : 0.045)))
+    eyeShare = !eyeReady || eyeRelease === 0 ? 1 : -Math.expm1(-dt / (gait ? 0.14 : 0.045))
+  }
+  const settleViewEye = (): void => {
+    settledEye.lerp(readEye(eyeAt), eyeShare)
     eyeReady = true
+  }
+  /** Moves `eye` (the head's) to where the view has it, `settled` the smoothed one: never `VIEW_EYE_OFF` away, and slower the nearer to it (a hard stop there jolted the view at every step of the run). */
+  const steadyEye = (eye: THREE_NS.Vector3, settled: THREE_NS.Vector3): THREE_NS.Vector3 => {
+    const away = eyeCorrection.subVectors(settled, eye).length()
+    return away > 1e-9 ? eye.addScaledVector(eyeCorrection, (VIEW_EYE_OFF * Math.tanh(away / VIEW_EYE_OFF)) / away) : eye
   }
   const ankles = [skeleton.index.get('ankleL')!, skeleton.index.get('ankleR')!]
   let choice: LocomotionChoice = { id: 'idle', rate: 1 }
@@ -590,6 +700,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let stumbleSource: AvatarStumbleSource | null = null
   let held: AvatarHeld | null = null
   let isDown = false
+  /** The seconds left of its rise going into the pose of its feet (`riseInto`): no gait begins meanwhile (the place still catches up with the hips, and a clip begun over the flinch bent the trunk twice in a frame). */
+  let intoFeet = 0
   /** Where the pelvis was (the body's frame) in the last frame down that did not pin it, and the offset a pinned clip eases out from it (seconds into `PIN_EASE`). */
   // kept, not made each frame (§15): `has` says whether it holds a place
   const unpinned = { has: false, x: 0, z: 0 }
@@ -604,12 +716,41 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     landedNow = id
     contactListener?.(id)
   } })
+  let hitListener: ((hit: AvatarHit) => void) | null = null
   let heldYaw: number | null = null
   /** The blow taken last, while it shows: seconds since it, where it landed. */
   /** `share`: how much of the reaction a light blow gets (`FULL_BLOW`). */
-  let hurt: { t: number; readonly share: number; readonly place: ReturnType<typeof hurtPlaceOf>; readonly target: string; readonly body: pure.BodyBlowPlace | null; readonly kick: pure.KickPlace | null } | null = null
+  let hurt: { t: number; readonly share: number; readonly place: ReturnType<typeof hurtPlaceOf>; readonly target: string; readonly body: pure.BodyBlowPlace | null; readonly kick: pure.KickPlace | null; readonly arm?: { readonly side: 'L' | 'R'; readonly back: number; readonly grip: number } } | null = null
+  /** What the blow playing adds to the pose as it was drawn last, and what the one before added when the next one landed: the new one comes out of it over `HURT_CARRY`, else the hand fell 69 cm in a frame. */
+  const hurtAdded = pure.createPose(skeleton)
+  const hurtBefore = pure.createPose(skeleton)
+  const hurtBare = pure.createPose(skeleton)
+  let carried = HURT_CARRY
+  const hurtArms = (['L', 'R'] as const).flatMap((side) => ARM_SLOTS(side).map((slot) => pure.poseSlot(skeleton, ...(slot.split('.') as [string, string]))))
+  let gripped = 0
   const hurtHand = createHurtHand(skeleton)
+  /** The wounds it walks with (`setWounds`); made with the first one: an unhurt body never has it. */
+  let woundGait: pure.WoundGait | null = null
+  let wounds: BodyCapabilities | null = null
+  /** The hand on the belly while it walks bent. */
+  let bellyHand: ReturnType<typeof createHurtHand> | null = null
+  const bellyPlaces = { L: pure.bellyPlaceOf(skeleton, 'L'), R: pure.bellyPlaceOf(skeleton, 'R') }
+  const woundedGaits = { ...PLAYER_GAITS, walk: 0, run: 0, crouchWalk: 0 } as { -readonly [K in keyof PlayerGaits]: PlayerGaits[K] }
+  const gaitsNow = (): PlayerGaits => {
+    if (!woundGait?.isActive) return PLAYER_GAITS
+    const { walk, run } = woundGait.speed
+    woundedGaits.walk = PLAYER_GAITS.walk * walk
+    woundedGaits.crouchWalk = PLAYER_GAITS.crouchWalk * walk
+    // (going from a run to none, it slows down to its walk)
+    woundedGaits.run = Math.max(woundedGaits.walk, PLAYER_GAITS.run * run)
+    return woundedGaits
+  }
   const bodyBlow = pure.createBodyBlowLayer(skeleton)
+  const armHit = pure.createArmHitLayer(skeleton)
+  const holdingHand = createHurtHand(skeleton, false)
+  /** The arm that holds a wounded shoulder is solved there whole and blended in by its angles: solved part of the way, its elbow changed sides from one frame to the next (27 cm). */
+  const holding = pure.createPose(skeleton)
+  const holdingSlots = { L: ARM_SLOTS('L').map((slot) => pure.poseSlot(skeleton, ...(slot.split('.') as [string, string]))), R: ARM_SLOTS('R').map((slot) => pure.poseSlot(skeleton, ...(slot.split('.') as [string, string]))) }
   const kickBlow = pure.createKickReactionLayer(skeleton)
   /** The low guard: its pose (solved once, from the first pose of the guard clip), the level the view asks for and how much of it shows. */
   let lowPose: Float64Array | null = null
@@ -617,6 +758,13 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let guardLevel: pure.GuardLevel = 'high'
   let lowGuard = 0
   const legs = legSlotsOf(skeleton)
+  const struckFist = createStruckFist(skeleton, legs)
+  /** The blow (`Fight.started`) thrown on the legs of a gait: its fist is read off them to its end. */
+  let onLegsFor = -1
+  /** The blow (`Fight.started`) thrown from a crouch, or coming up from one. */
+  let lowFor = -1
+  /** Where the fist that lands this frame was aimed (world), how the body stands and what its soft parts were drawn with: what `followStruck` draws again. */
+  const landedAt = { has: false, stand: true as boolean | 'airborne', x: 0, y: 0, z: 0, bounce: 0, sway: 0 }
   const lowPoseOf = (): Float64Array | null => {
     if (lowPose && lowLead === leadOf()) return lowPose
     const animation = options.animationOf(GUARD_CLIP)
@@ -647,6 +795,25 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** The bodies the arms keep out of while it fights (`keepArmsOut`), and where this body stands for it: one object, filled every frame. */
   let around: ArmsAround | null = null
   const standing = { x: 0, y: 0, z: 0, yaw: 0 }
+  /** The shove's arms as they were laid on the body it goes to, and by how much (0 to 1): its palms belong on the skin, so the clearance gives way to them as they arrive. */
+  const shovePose = pure.createPose(skeleton)
+  let shoveWeight = 0
+  /** Its hips stay behind its head as it leans in with a shove, by what the head lacks to the one shoved (`pure.HEAD_ROOM`). */
+  const headRoom = pure.createHeadRoom(skeleton)
+  /** The body the shove is thrown at, of those its arms keep out of: the nearest to where the palms go; null with none, or no shove. */
+  const shovedNow = (): pure.ClearanceBody | null =>
+    around && fight.state === 'strike' && aim && fight.fistOf(aim.id)?.other && aim.point(aimPoint) ? nearestOf(around.bodies, around.count(), aimPoint) : null
+  /** The shove goes down to a body lying: its head's room is measured with the body down for it (`aimLimb`). */
+  const shovesLying = (): boolean => stoop?.active === true && aim?.point.floor !== undefined && aim.point.lay !== undefined
+  /** The palms' own pose over the arms, by its weight. */
+  const layShove = (): void => {
+    if (shoveWeight > 0) for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (shovePose[k]! - pose[k]!) * shoveWeight
+  }
+  const layHeadRoom = (dt: number): void => {
+    const { position, rotation } = mannequin.root
+    const shoved = shovedNow()
+    headRoom.lay(pose, { x: position.x, z: position.z, yaw: rotation.y }, shoved, shoved !== null, dt, shoved && !shovesLying() ? SHOVE_ROOM : 0)
+  }
   /** The legs that aim the kicks (`pure.createKickLeg`), by leg and kind: made at the first kick of each. */
   const kickLegs = new Map<string, pure.KickLeg>()
   const kickLegOf = (leg: 'L' | 'R', kind: pure.KickKind): pure.KickLeg => {
@@ -656,6 +823,13 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   }
   /** The body going down for a punch at the hips or a leg: made at the first one. */
   let stoop: FistStoop | null = null
+  let lyingSource: (() => pure.BodySkin | null) | null = null
+  let lyingLegs: LyingLegs | null = null
+  const lyingLegsOf = (): LyingLegs => (lyingLegs ??= createLyingLegs(skeleton))
+  /** The legs are laid out of who lies at the feet: the body is not where the plan of the stoop had it. */
+  let legsMoved = false
+  /** The body down for a punch, where it will stand as it lands. */
+  const downPose = pure.createPose(skeleton)
   const stoopOf = (): FistStoop => (stoop ??= createFistStoop(skeleton))
   /** The arm of the guard's rear hand, held low while the body is down (`layStoopGuard`): its places in the pose, by side, and how much of the low guard shows. */
   const armSlotsOf = (side: pure.Side): readonly number[] => ['clavicle', 'shoulder', 'elbow', 'forearm', 'wrist'].flatMap((base) => {
@@ -665,10 +839,29 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const guardArms = { L: armSlotsOf('L'), R: armSlotsOf('R') } as const
   const elbowBends = { L: pure.poseSlot(skeleton, 'elbowL', 'flexion'), R: pure.poseSlot(skeleton, 'elbowR', 'flexion') } as const
   let stoopGuard = 0
+  /** The first person's arms held wide of its view, and the punch playing as it reads it (one object, filled every frame). */
+  const viewGuard = createViewGuard(options.THREE, skeleton)
+  const viewBlow: { hand: 'L' | 'R' | 'both'; contactIn: number } = { hand: 'L', contactIn: 0 }
+  const viewBlowOf = (): ViewGuardBlow | null => {
+    const timeline = fight.timeline
+    const fist = timeline ? fight.fistOf(fight.strike ?? '') : null
+    if (!timeline || !fist) return null
+    viewBlow.hand = fist.other ? 'both' : fist.hand
+    viewBlow.contactIn = timeline.times.contact - timeline.times.start - timeline.time
+    return viewBlow
+  }
   /** How much of the fist drawn back under the eye shows: the first person's view, followed. */
   let underSeen = 0
   const aimPoint = new Float64Array(3)
   const aimLocal = new Float64Array(3)
+  /** The other hand of the blow playing, from this body's frame onto the skin of who it is thrown at and back. */
+  const besideOnSkin = (goal: Float64Array): void => {
+    const { position, rotation } = mannequin.root
+    const frame = { x: position.x, y: position.y, z: position.z, yaw: rotation.y }
+    toWorld(frame, goal, goal)
+    aim?.point.beside?.(goal)
+    toFrame(frame, goal, goal)
+  }
   /** Where the room put the feet last frame, and whether the body went backwards (the gait then plays backwards: the clips walk forward). */
   let feet: { x: number; z: number } | null = null
   let backwards = false
@@ -706,6 +899,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     return ankles.map((a) => [at.position[a * 3]! - at.position[pelvis * 3]!, at.position[a * 3 + 2]! - at.position[pelvis * 3 + 2]!] as const)
   })()
   const sidePose = pure.createPose(skeleton)
+  let isAloft = false
   let lowFoot = -1
   let stepped: 'left' | 'right' | null = null
   const pitchLimits = pitchRangeOf(skeleton)
@@ -812,6 +1006,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (lowFoot >= 0 && low !== lowFoot) stepped = low === 0 ? 'left' : 'right'
     lowFoot = low
   }
+  /** What is drawn of the pose: `posed`, or in the first person with the arms that come to the eye drawn wide (`viewGuard.keepOff`); the rules read `posed`. */
+  const seenPosed = (dt: number): pure.PosedSkeleton => {
+    if (view.mode !== 'first' || !view.camera) {
+      viewGuard.release()
+      return posed
+    }
+    return viewGuard.keepOff(pose, posed, view.camera, mannequin.root.rotation.y, dt, isDown || hurt !== null) ?? posed
+  }
   /** Bends the neck, the head and the thoracic joint of `pose` to the view's pitch (smoothed), `weight` of it: 0 leaves them to the clip (a body down, in the air, striking or in an action). */
   const layPitch = (dt: number, pitch: number, weight: number): void => {
     headPitch = headPitch === null || dt <= 0 ? pitch : headPitch + (pitch - headPitch) * (1 - Math.exp(-pitchFollow * dt))
@@ -905,14 +1107,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     return flat
   }
   /** What the blow playing still lacks to land once the body has turned to it, into `lack`: a punch from its shoulder, a kick from its foot, the shove from its palms, a stooping punch from where it was planned to land. */
-  const readLack = (): void => {
+  const readLack = (opens = stride.hold > 0): void => {
     lack.left = 0
     const id = fight.strike
     if (!strideSource || id === null || fight.state !== 'strike') return
     const { x, y, z } = mannequin.root.position
     const yaw = mannequin.root.rotation.y + (stoop?.turnLeft ?? 0)
     const c = Math.cos(yaw), s = Math.sin(yaw)
-    if (aim?.id === id) {
+    // a blow of the whole body (`StrikeAim.lay`) has no one point: it steps to the body it goes at
+    if (aim?.id === id && (!aim.point.lay || aim.point.stoops)) {
       if (!aim.point(aimPoint)) return
       if (aim.point.stand) lack.left = wayTo(x, z, aim.point.stand[0], aim.point.stand[1])
       else if (aim.point.stoops === true) lack.left = Math.max(0, wayTo(x, z, aimPoint[0]!, aimPoint[2]!) - lack.from)
@@ -935,6 +1138,22 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return
     }
     const at = faceSource?.(id)
+    if (at?.stand) {
+      lack.left = wayTo(x, z, at.stand[0], at.stand[1])
+      return
+    }
+    // the palms, or a foot with no place of its own to go to: to the skin in front of the body's place
+    if (at?.room) {
+      const go = pure.strikeRoomStepOf(wayTo(x, z, at.x, at.z), at.room)
+      if (go > 0) lack.left = go
+      else if (go <= -KICK_STEP_FROM && opens) {
+        // back, only while the clip waits: the standing foot is down before the leg goes
+        lack.left = -go
+        lack.way[0] = -lack.way[0]
+        lack.way[1] = -lack.way[1]
+      }
+      return
+    }
     const left = at ? limbShortOf(id, at, at.depth, false, stoop?.turnLeft ?? 0) : Infinity
     if (left < Infinity) lack.left = left
   }
@@ -952,6 +1171,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const STOOPED = new Float64Array(3)
   const ROUND_KNUCKLE = new Float64Array(3)
   /** The stooped fist measured from where it is (the same object every frame). */
+  /** Seconds before the contact the body makes up for an arm that would stop short. CHOSEN. */
+  const GIVES_IN = 0.12
+  /** Nearer than this share of its arm it is not the reach that is short. CHOSEN. */
+  const GIVES_FROM = 0.9
+  /** From the shoulder of that fist to where it goes. */
+  const SHORT_WAY = new Float64Array(3)
   const ROUND_FIST: { hand: 'L' | 'R'; guard: ArrayLike<number>; knuckle: ArrayLike<number>; shoulder: ArrayLike<number>; settled: number } = { hand: 'L', guard: ROUND_KNUCKLE, knuckle: ROUND_KNUCKLE, shoulder: ROUND_KNUCKLE, settled: 0 }
   /**
    * How far the body steps in for a stooping punch at `target` (the body's frame): the shortest way from which it gets there, up to `max`, the target then as it is from there in `STOOPED`; null when it
@@ -964,15 +1189,33 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       STOOPED[0] = target[0]! * (1 - (go - spare) / flat)
       STOOPED[1] = target[1]!
       STOOPED[2] = target[2]! * (1 - (go - spare) / flat)
+      if (go >= max && floor !== undefined && stoopOf().lacks(fist, contactPose, STOOPED, STOOP_NEAR)) return null
       const short = stoopOf().shortOf(fist, contactPose, STOOPED, floor !== undefined)
       if (short <= STOOP_NEAR) return go
       if (go >= max) return null
       go = Math.min(max, go + (short < Infinity ? short : STOOP_TRY))
     }
   }
-  const aimArm = (stand: boolean | 'airborne', dt: number): void => {
+  /** A blow of the hands was thrown off the floor: its step in begins as the feet are down. */
+  let stepWaits = false
+  /** The step in for a stooping punch as it is thrown: with some of the reach left (`spares`) when there is the way for it. */
+  const blowStepOf = (fist: NonNullable<ReturnType<Fight['fistOf']>>, contactPose: Float64Array, target: ArrayLike<number>, max: number, floor: number | undefined, spares: boolean): number =>
+    (spares ? stoopStepOf(fist, contactPose, target, max, floor, STOOP_SPARE) : null) ?? stoopStepOf(fist, contactPose, target, max, floor) ?? 0
+  /** The leg of the kick playing is not on its way out yet: turned into another kick now, the body still steps for it. */
+  const kickGathers = (): boolean => {
+    const timeline = fight.timeline
+    return stride.hold > 0 || (timeline !== null && timeline.time < KICK_GATHERS * (timeline.times.contact - timeline.times.start))
+  }
+  /** The blow playing goes down at a body on the floor: thrown out of a run, the feet are put down for it, whatever flight the run's clip was in. */
+  const isLowBlow = (): boolean => !air && aim !== null && fight.state === 'strike' && fight.started === aimedFor && fight.strike === aim.id && aim.point.floor !== undefined
+  const aimArm = (laid: boolean | 'airborne', dt: number): void => {
+    let stand = laid
+    shoveWeight = 0
     // a new strike, or the kick playing turned into another (`Fight.morph`): picked again
     if (fight.started !== aimedFor || (aim !== null && fight.strike !== aim.id && fight.state === 'strike')) {
+      // a kick turned into another goes on: its leg on the way out, no step is taken for it; gathered still, it has the step of its own
+      const morphed = fight.started === aimedFor
+      const turned = morphed && !kickGathers()
       aimedFor = fight.started
       const id = fight.strike
       const fist = id === null ? null : fight.fistOf(id)
@@ -981,7 +1224,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const limb = fist ?? (foot ? { hand: foot.leg, knuckle: foot.point } : null)
       const point = id !== null && limb && aimSource ? aimSource(id, limb.hand) : null
       aim = id !== null && limb && point ? { id, hand: limb.hand, knuckle: limb.knuckle, point, kick: foot?.kind ?? null } : null
+      if (stand === 'airborne' && isLowBlow()) stand = true
       arms.begin(fist)
+      let nearKick = false
       const contactPose = id !== null && fist && point?.stoops ? fight.contactPoseOf(id) : null
       const began = fight.timeline
       if (fist && began && point?.stoops !== undefined && point(aimPoint)) {
@@ -995,44 +1240,103 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const yaw = mannequin.root.rotation.y - stoopOf().turned
         if (contactPose) {
           const { max } = strideSource ?? { max: 0 }
-          // (at a body that moves, with some of the reach left when there is the way for it)
-          const go = strideSource && !point.stand ? ((point.moves ? stoopStepOf(fist, contactPose, aimLocal, max, point.floor, STOOP_SPARE) : null) ?? stoopStepOf(fist, contactPose, aimLocal, max, point.floor) ?? 0) : 0
+          // (at the head of a body on the floor or at one getting up, with some of the reach left when there is the way for it)
+          const go = strideSource && !point.stand ? blowStepOf(fist, contactPose, aimLocal, max, point.floor, point.moves === true) : 0
           const flat = Math.hypot(aimLocal[0]!, aimLocal[2]!)
           lack.from = flat - go
           if (go > 0) for (const k of [0, 2]) aimLocal[k] = aimLocal[k]! * (1 - go / flat)
         }
-        if (contactPose) stoopOf().begin(fist, contactPose, aimLocal, contactIn, began.times.end - began.times.contact, yaw)
+        const lying = contactPose && point.floor !== undefined ? (lyingSource?.() ?? null) : null
+        if (contactPose && lying && !point.least) {
+          // the feet go to where they are out of who lies there as the fist lands
+          const { x, y, z } = mannequin.root.position
+          const far = Math.hypot(aimPoint[0]! - x, aimPoint[2]! - z) || 1
+          const go = Math.max(0, far - lack.from)
+          const at = point.stand ?? ([x + ((aimPoint[0]! - x) * go) / far, z + ((aimPoint[2]! - z) * go) / far] as const)
+          const turned = stoopOf().downAt(fist, contactPose, aimLocal, downPose)
+          lyingLegsOf().plan(downPose, { x: at[0], y, z: at[1], yaw: yaw + turned })
+        } else lyingLegs?.plan(null)
+        if (contactPose) stoopOf().begin(fist, contactPose, aimLocal, contactIn, began.times.end - began.times.contact, yaw, point.least)
         else stoopOf().face(aimLocal, contactIn, yaw)
       } else {
         // a kick or the shove: only turned to who it is thrown at
         const at = id !== null && began ? (faceSource?.(id) ?? null) : null
         if (at && began) {
           const yaw = mannequin.root.rotation.y - stoopOf().turned
-          aimPoint[0] = at.x
+          // as it is from where the player goes to kick it
+          aimPoint[0] = at.x - (at.stand ? at.stand[0] - mannequin.root.position.x : 0)
           aimPoint[1] = 0
-          aimPoint[2] = at.z
+          aimPoint[2] = at.z - (at.stand ? at.stand[1] - mannequin.root.position.z : 0)
           aimToLocal(yaw)
-          stoopOf().face(aimLocal, began.times.contact - began.times.start - began.time, yaw)
+          nearKick = foot?.kind === 'side' && !at.stand && !!at.room && Math.hypot(aimLocal[0]!, aimLocal[2]!) < at.room.least - KICK_STEP_FROM
+          stoopOf().face(aimLocal, began.times.contact - began.times.start - began.time, yaw, nearKick)
         } else stoop?.release()
       }
       // the step that takes the blow there: its feet, and for a kick the seconds its clip waits for it
+      stepWaits = began !== null && !foot && choice.id !== 'prone' && (stand === 'airborne' || air?.committed === true)
       if (began && choice.id !== 'prone' && stand !== 'airborne') {
-        readLack()
-        const hold = foot ? kickStepSecondsOf(Math.min(lack.left, strideSource?.max ?? 0)) : 0
-        stride.begin(posed, { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: drawnYaw }, contactInOf(began) + hold, hold, lack.left, lack.way, foot ? (foot.leg === 'L' ? 'R' : 'L') : undefined, aim?.point.stoops === true && lack.left < (aim.point.moves ? STOOP_SPARE : STOOP_NEAR))
+        readLack(!turned)
+        const hold = foot && !turned ? kickStepSecondsOf(Math.min(lack.left, strideSource?.max ?? 0), aim?.point.stepIn) : 0
+        // (one turned to somebody near stays so until its leg is back: turning away on the foot it stands on drags that foot)
+        if (foot?.kind === 'side') stoop?.wait(hold + (nearKick ? began.times.end - began.times.contact : 0))
+        stride.begin(posed, { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: drawnYaw }, contactInOf(began) + hold, hold, lack.left, lack.way, foot ? (foot.leg === 'L' ? 'R' : 'L') : undefined, aim?.point.stoops === true && lack.left < (aim.point.moves ? STOOP_SPARE : STOOP_NEAR), !turned && aim?.point.lay !== undefined && !aim.point.stoops, morphed, aim?.point.least ? Math.max(OVER_LYING.least, Math.min(OVER_LYING.most, OVER_LYING.perMetre * lack.left)) : undefined)
       }
     }
     if (choice.id === 'prone' || stand === 'airborne' || air?.committed) stride.drop()
-    else stepIn(dt)
+    else {
+      const timeline = fight.timeline
+      if (stepWaits && timeline && contactInOf(timeline) > 0) {
+        readLack(false)
+        stride.begin(posed, { x: mannequin.root.position.x, z: mannequin.root.position.z, yaw: drawnYaw }, contactInOf(timeline), 0, lack.left, lack.way)
+      }
+      stepWaits = false
+      stepIn(dt)
+    }
     const kicks = aim?.kick != null
-    if (!kicks) layFeet(stand, dt)
+    if (!kicks) {
+      comeBack(dt)
+      layFeet(stand, dt)
+    }
     aimLimb(stand, dt)
     // a kick glides the body to its target: the foot it stands on is laid after it
-    if (kicks) layFeet(stand, dt)
+    if (kicks) {
+      layFeet(stand, dt)
+      if (fight.timeline && fight.strike === aim!.id) aim!.point.free?.(pose, stand, placeNow())
+      keepOffFallen(stand, dt)
+      if (!fight.timeline) layLyingLegs(stand, dt, true)
+    }
     drawnYaw = mannequin.root.rotation.y
   }
   /** The seconds to the contact of the blow playing on its own clock (a punch that waits for the body to go down takes longer), negative after it. */
   const contactInOf = (timeline: NonNullable<Fight['timeline']>): number => (timeline.times.contact - timeline.times.start - timeline.time) / (stoop?.active ? stoop.rate : 1)
+  /** How far the body is off its place to be out of who it kicked (its own frame), going there and back without a jump: past the blow too. */
+  const pushed = { x: 0, z: 0 }
+  const placeNow = () => ({ x: mannequin.root.position.x, y: mannequin.root.position.y, z: mannequin.root.position.z, yaw: mannequin.root.rotation.y })
+  /** With anything but a kick the body goes on back to its place from where the last kick left it. */
+  const comeBack = (dt: number): void => {
+    if (pushed.x === 0 && pushed.z === 0) return
+    const off = Math.hypot(pushed.x, pushed.z)
+    const stays = off > 1e-4 ? Math.max(Math.exp(-dt / PUSHED_BACK), 1 - (PUSHED_BACK_SPEED * dt) / off) : 0
+    pushed.x *= stays
+    pushed.z *= stays
+    pose[0] = pose[0]! + pushed.x
+    pose[2] = pose[2]! + pushed.z
+  }
+  const keepOffFallen = (stand: boolean | 'airborne', dt: number): void => {
+    const x = pose[0]!, z = pose[2]!
+    const stays = Math.exp(-dt / PUSHED_BACK)
+    pose[0] = x + pushed.x * stays
+    pose[2] = z + pushed.z * stays
+    const over = fight.timeline ? null : dt
+    if (aim?.point.clear && (over !== null || fight.strike === aim.id)) aim.point.clear(pose, stand, placeNow(), over)
+    const dx = pose[0]! - x - pushed.x, dz = pose[2]! - z - pushed.z
+    const share = Math.min(1, ((over === null ? PUSHED_SPEED : ROOM_SPEED) * dt) / Math.max(1e-9, Math.hypot(dx, dz)))
+    pushed.x += dx * share
+    pushed.z += dz * share
+    pose[0] = x + pushed.x
+    pose[2] = z + pushed.z
+    if (Math.hypot(pushed.x, pushed.z) > 1e-4) layFeet(stand, 0)
+  }
   const layFeet = (stand: boolean | 'airborne', dt: number): void => {
     if (stand === 'airborne') return
     const { x, z } = mannequin.root.position
@@ -1079,6 +1383,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (!fist) return null
     return fist.other && aimed && Math.abs(aimLocal[0]!) > aimLocal[2]! * SHOVE_ASIDE ? (aimLocal[0]! > 0 ? 'L' : 'R') : fist.hand
   }
+  /** The legs out of who lies at the feet, from where the pose has them; `swings`: the one on its way over who was felled alone. */
+  const layLyingLegs = (stand: boolean | 'airborne', dt: number, swings = false): void => {
+    const timeline = fight.timeline
+    const lying = lyingSource?.() ?? null
+    if (!timeline) lyingLegs?.plan(null)
+    if (choice.id === 'prone' || stand === 'airborne' || air?.committed) lyingLegs?.drop()
+    else if (lying || lyingLegs) legsMoved = lyingLegsOf().lay(pose, stand, lying, placeNow(), timeline ? contactInOf(timeline) : -1, dt, swings, (aim?.point.least ?? 0) > 0)
+  }
+  const facesFrom = (yaw: number): number => stoop?.facesFrom(yaw) ?? yaw
   const aimLimb = (stand: boolean | 'airborne', dt: number): void => {
     const timeline = fight.timeline
     // the punch's fist with the body down for it: the body goes down first, then the arm is aimed, thrown short and kept out of the bodies on that pose
@@ -1096,7 +1409,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         stoopedFist = stoop.lay(pose, stand, thrown ? aimLocal : null, dt)
       }
     }
+    // (a kick over, the feet are still to be laid: after them)
+    if (timeline || aim?.kick == null) layLyingLegs(stand, dt)
     if (stoop) layStoopGuard(timeline, dt)
+    if (stoopedFist && shovesLying()) layHeadRoom(dt)
     if (!aim || !timeline || fight.strike !== aim.id || choice.id === 'prone') {
       aimed = null
       // a blow the clip alone throws (nothing to aim at): its hand never goes back behind the plane of the chest either
@@ -1112,6 +1428,25 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     aimState.weight = weight
     aimState.shortBy = 0
     aimed = aimState
+    // the body steps before the clip begins: the kick is looked for from where it will stand
+    if (aim.kick && aim.point.lay && stride.hold > 0) {
+      aim.point.wait?.(pose, dt)
+      return arms.settle(pose, fight.weight, dt)
+    }
+    if (aim.point.lay) {
+      const { position, rotation } = mannequin.root
+      aimState.shortBy = aim.point.lay(pose, stand, { x: position.x, y: position.y, z: position.z, yaw: rotation.y, facesFrom }, weight, times.contact - times.start - timeline.time, dt)
+      if (!aim.kick) {
+        arms.settle(pose, fight.weight, dt)
+        shovePose.set(pose)
+        // on their way out the arms still keep out of the body, and they do again as it leaves them
+        // (over a body on the floor they are drawn on its skin for the frame of the contact itself)
+        const past = timeline.time - (times.contact - times.start) - (aim.point.stoops ? dt : 0)
+        const [from, to] = PRESS_FROM_GUARD
+        shoveWeight = past > 0 ? weight * Math.max(0, 1 - past / SHOVE_LEAVES) : shovesLying() ? smoothstep(Math.min(1, Math.max(0, (weight - from) / (to - from)))) : weight ** 2
+      }
+      return
+    }
     if (aim.kick && weight < 1e-3) return
     if (!aim.point(aimPoint)) {
       // nothing is there any more: nothing is reached
@@ -1119,12 +1454,21 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return
     }
     aimToLocal(mannequin.root.rotation.y)
-    if ((aim.point.stand || aim.point.moves) && stoopedFist) {
-      // gone round to strike, or stepping to a body that moves, the feet are not where the plan of the stoop had them, nor the fist: by the contact it is measured from where it is
+    if (landedNow === aim.id && !aim.kick) {
+      landedAt.has = true
+      landedAt.stand = stand
+      landedAt.x = aimPoint[0]!
+      landedAt.y = aimPoint[1]!
+      landedAt.z = aimPoint[2]!
+    }
+    if ((aim.point.stand || aim.point.moves || legsMoved) && stoopedFist) {
+      // gone round to strike, or stepping to the head of a body on the floor or to one getting up, the feet are not where the plan of the stoop had them, nor the fist: by the contact it is measured from where it is
       pure.poseSkeleton(skeleton, pose, posed, stand)
       const at = skeleton.index.get(`middleMCP${aim.hand}`)! * 3
       const { knuckle } = stoopedFist
       const settled = weight ** 8
+      const from = skeleton.index.get(`shoulder${aim.hand}`)! * 3
+      for (let k = 0; k < 3; k++) SHORT_WAY[k] = aimLocal[k]! - posed.position[from + k]!
       for (let k = 0; k < 3; k++) ROUND_KNUCKLE[k] = knuckle[k]! + settled * (posed.position[at + k]! - knuckle[k]!)
       ROUND_FIST.settled = settled
       ROUND_FIST.hand = stoopedFist.hand
@@ -1133,14 +1477,40 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       stoopedFist = ROUND_FIST
     }
     if (aim.id === 'uppercut' && aim.point.floor !== undefined) aimLocal[1] = aimLocal[1]! + SCOOP_OVER * Math.min(1, Math.max(0, contactInOf(timeline) / SCOOP_DOWN))
-    aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, stoopedFist)
+    const ownFist = aim.kick || stoopedFist ? null : fight.fistOf(aim.id)
+    // (the first slots are the pelvis's place: the legs' share, `Fight.mask`; crouched, on the spot too, they have it lower than any clip throws from: the fist would stop 20 cm and more short of what it goes to)
+    // (nor once up again: the pelvis is still low as the gait asked for is `idle`)
+    if (choice.id.startsWith('crouch') || playing.id.startsWith('crouch')) lowFor = fight.started
+    if (ownFist && fight.mask[0]! < 1 && lowFor !== fight.started) onLegsFor = fight.started
+    const thrownFist = ownFist && onLegsFor === fight.started ? struckFist.onLegs(ownFist, pose, fight.pose, fight.weight, stand) : stoopedFist
+    aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, thrownFist, aim.point.beside ? besideOnSkin : null)
+    if ((legsMoved || aim.point.least) && stoopedFist && aimState.shortBy > 0 && aimState.shortBy < Infinity && contactInOf(timeline) > 0 && contactInOf(timeline) < GIVES_IN) {
+      // the feet are not where the plan of the stoop had them: what the body lacks of it, it makes up for by the contact
+      const [x, y, z] = SHORT_WAY as ArrayLike<number> as readonly [number, number, number]
+      const far = Math.hypot(x, y, z)
+      // (an arm that has no room to fold is short too: nearer would leave it shorter)
+      if (far > GIVES_FROM * armLengthOf(skeleton, aim.hand)) lyingLegs?.give(x, y, z, far - aimState.shortBy)
+    }
+  }
+  /** The view's room before another body's fist, read after the body moved (`createLensRoom`). */
+  const stepLens = (dt: number): void => {
+    const camera = view.mode === 'first' ? view.camera : null
+    if (camera) mannequin.root.updateWorldMatrix(true, false)
+    lensRoom.step(mannequin.root.localToWorld(readEye(lensEye)), camera, around, dt)
   }
   return {
     root: mannequin.root,
     sex: options.sex,
     mannequin,
     skeleton,
-    gaits: () => PLAYER_GAITS,
+    gaits: gaitsNow,
+    setWounds(body) {
+      wounds = body
+      if (!body) woundGait?.reset()
+    },
+    get woundSpeed() {
+      return woundGait?.speed ?? HEALTHY_SPEED
+    },
     prone: () => proneNow,
     // its own arms are seen from its eyes and throw its blows: the page's first-person arms stay hidden while it is worn
     ownArms: true,
@@ -1153,8 +1523,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     update(dt, told) {
       clock += dt
+      landedAt.has = false
       // the step of a blow is the feet's own: no gait goes with the speed it gives the body
-      const state = stride.quiet ? { ...told, speed: 0 } : told
+      const asked = stride.quiet || intoFeet > 0 ? { ...told, speed: 0 } : told
+      if (wounds && (woundGait || isHurting(wounds))) (woundGait ??= pure.createWoundGait(skeleton)).step(dt, wounds)
+      const limps = woundGait?.isActive ? woundGait : null
+      const state = limps && asked.running && !limps.canRun && gaitsNow().run < gaitsNow().walk * STILL_RUNS ? { ...asked, running: false } : asked
       // down on the floor (a knockout): the ground clip alone, put on the floor by its own frame
       const wasDown = isDown
       const laid = downSource?.(pose, dt) ?? null
@@ -1162,14 +1536,25 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (isDown !== wasDown) downView.set(isDown, view.mode, view.camera)
       if (laid) {
         clearance.reset()
+        headRoom.reset()
+        viewGuard.reset()
         stoop?.drop()
         stride.drop()
+        // the fall goes on from where the body was drawn: nothing is left to come back from when it is up
+        pushed.x = pushed.z = 0
+        lyingLegs?.drop()
+        legsMoved = false
+        // (a blow that stood it up and knocked it out at once: the way into its feet is not walked when it gets up)
+        intoFeet = 0
         fight.step(dt, false)
         // a blow that was on its way when the body fell is not drawn when it is up, nor is its arm carried into the next one
         landedNow = null
+        // (nor the flinch of a blow taken there: the floor has its own)
+        hurt = null
         arms.reset()
         pure.poseSkeleton(skeleton, pose, posed, false)
         pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, laid.animation, laid.t, posed)
+        laid.placed?.(posed)
         const at = pelvis * 3
         if (laid.pin) {
           if (unpinned.has) {
@@ -1204,14 +1589,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           unpinned.z = posed.position[at + 2]!
           pinEase.has = false
         }
-        mannequin.apply(posed, inhaleAt(clock), 0, 0, dt)
+        mannequin.apply(seenPosed(dt), inhaleAt(clock), 0, 0, dt)
         mannequin.setEyelids(laid.lids)
         // the smoothed eye of the walk (`viewEye`) is of before the fall: down, the eye is the head's (no time passed: it is copied)
-        settleViewEye(0, false)
+        paceViewEye(0, false)
+        settleViewEye()
         from.set(pose)
         bare.set(pose)
         // the body is where the room has it: the walk's detector of travel starts from here when it gets up, not from where it stood before it lay down
         feet = { x: mannequin.root.position.x, z: mannequin.root.position.z }
+        stepLens(dt)
         return
       }
       unpinned.has = false
@@ -1224,6 +1611,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         playing = { id: 'prone', compiled: null, time: 0 }
       }
       if (!air?.committed) choose(state)
+      if (intoFeet > 0) {
+        if (wasDown) fadeSeconds = intoFeet
+        intoFeet = Math.max(0, intoFeet - dt)
+      }
       const root = mannequin.root
       if (feet && dt > 0) {
         const moved = { x: root.position.x - feet.x, z: root.position.z - feet.z }
@@ -1258,7 +1649,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // an upright gait whose travel is across the body's front blends in the sideways clip of the same pace (the phase is shared: the left foot lands at 0 in both)
       let side: pure.CompiledSequence | null = null
       let sideOffset = 0
-      let rate = choice.rate
+      /** The clip its wounds change, when it plays one of the two. */
+      const limpClip = limps && !air?.committed && !move && (playing.id === 'walk' || playing.id === 'run') && playing.compiled ? playing.compiled : null
+      const limpStride = limpClip ? limps!.strideOf(limpClip) : 1
+      let rate = limpClip ? Math.min(MAX_RATE, state.speed / (speeds[playing.id as 'walk' | 'run'] * limpStride)) : choice.rate
       // the share of the travel across the body's front is read off the direction of the mean (normalized); a mean too short to have one (a reversal going through) keeps the clip it had
       const length = Math.hypot(travel.front, travel.left)
       const through = length < TRAVEL_THROUGH
@@ -1274,7 +1668,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const variant = (sideToward === 'left') !== (backwards && isGait(playing.id)) ? 'left' : 'right'
         const id = SIDE_CLIPS[choice.id][variant]
         side = compiledOf(id)
-        const gaitStride = speeds[choice.id] * playing.compiled.sequence.duration
+        // (the wounds shorten the gait's stride alone: the side step has no limp of its own)
+        const gaitStride = speeds[choice.id] * playing.compiled.sequence.duration * limpStride
         const sideStride = sideStrides.get(id)
         if (side && sideStride) {
           // through a reversal the blend is the side clip alone (the mean has no direction to share out)
@@ -1313,7 +1708,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (!air?.committed) playing.time += dt * (move ? 1 : rate * (backwards && isGait(playing.id) ? -1 : 1))
       else if (air.phase === 'land') playing.time += dt
       fade = Math.min(1, fade + dt / fadeSeconds)
-      sample(target)
+      if (limpClip) limps!.walk(limpClip, speeds[playing.id as 'walk' | 'run'] * limpClip.sequence.duration, playing.time / limpClip.sequence.duration, target)
+      else sample(target)
+      if (limps && !air?.committed && playing.id === 'idle') limps.stand(target)
       if (side && playing.compiled) {
         pure.samplePose(side, (playing.time / playing.compiled.sequence.duration + sideOffset) * side.sequence.duration, sidePose)
         for (let k = 0; k < target.length; k++) target[k] = target[k]! + (sidePose[k]! - target[k]!) * sideWeight
@@ -1352,8 +1749,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         lids = laid.lids
       }
       // a shove taken: the legs of the recovery steps, the arms open and the trunk back over the gait
+      let isPlaced = false
       if (stumbleSource) {
-        if (stumbleSource(pose, dt).done) stumbleSource = null
+        const laid = stumbleSource(pose, dt)
+        isPlaced = laid.stands ?? false
+        if (laid.done) stumbleSource = null
       }
       // the legs are the gait's while the body walks, and the crouch's while it is crouched: a guard held (a click arms it) keeps the arms and the trunk, not the legs that were asked to bend
       // a punch that takes the body down waits for it, turned to what it is thrown at
@@ -1378,23 +1778,72 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       pitchW = dt <= 0 ? pitchWeight : pitchW + (pitchWeight - pitchW) * (1 - Math.exp(-PITCH_FOLLOW * dt))
       bare.set(pose)
       layPitch(dt, state.pitch ?? 0, pitchW)
+      if (limps && choice.id !== 'prone' && !air?.committed) {
+        const weight = (1 - fought) * (1 - weightOfAction)
+        limps.layTrunk(pose, weight * (held ? BENT_ARMED : 1))
+        const onBelly = held || kneelAtOf(playing.id) ? 0 : limps.hand.weight * weight
+        if (onBelly > 0.001) (bellyHand ??= createHurtHand(skeleton, false)).reach(pose, posed, rest, bellyPlaces[limps.hand.side], onBelly)
+      }
       // a blow taken: the flinch, and the hand on the place hit (not while the hands fight: the guard and the strikes keep them)
       if (hurt) {
         hurt.t += dt
+        hurtBare.set(pose)
         const w = choice.id === 'prone' ? 0 : hurtWeightOf(hurt.t) * hurt.share
-        if (hurt.kick) kickBlow.lay(pose, hurt.kick, w)
+        // a wound in a shoulder is held all the way however light (part of the way there the hand holds the air), and a hand already on it stays
+        const wounded = hurt.arm && choice.id !== 'prone' ? Math.max(hurtWeightOf(hurt.t), hurt.t < HAND_HELD ? hurt.arm.grip : 0) : 0
+        gripped = wounded
+        // a hit on an arm jerks from the contact, not with the hand
+        if (hurt.arm) armHit.lay(pose, hurt.arm.side, hurt.t, hurt.arm.back, wounded, choice.id === 'prone' ? 0 : hurt.share * (1 - fought))
+        else if (hurt.kick) kickBlow.lay(pose, hurt.kick, w)
         else if (hurt.body) bodyBlow.lay(pose, hurt.body, w)
         else layFlinch(skeleton, pose, w)
         // a kick to a leg takes no hand to it
-        const hand = hurt.kick && pure.kickTargetOfPlace(hurt.kick) !== 'trunk' && pure.kickTargetOfPlace(hurt.kick) !== 'ribs' ? 0 : w * (1 - fought)
-        if (hand > 0.001) hurtHand.reach(pose, posed, rest, hurt.place, hand)
-        if (hurt.t >= HAND_HELD + HAND_DOWN) hurt = null
+        const grip = hurt.arm ? wounded : w
+        const hand = hurt.kick && pure.kickTargetOfPlace(hurt.kick) !== 'trunk' && pure.kickTargetOfPlace(hurt.kick) !== 'ribs' ? 0 : grip * (1 - fought)
+        if (hand > 0.001 && hurt.arm) {
+          holding.set(pose)
+          holdingHand.reach(holding, posed, rest, hurt.place, 1)
+          for (const slot of holdingSlots[hurt.place.side]) pose[slot] = pose[slot]! + (holding[slot]! - pose[slot]!) * hand
+        } else if (hand > 0.001) hurtHand.reach(pose, posed, rest, hurt.place, hand)
+        carried += dt
+        const into = Math.min(1, carried / HURT_CARRY)
+        const taken = into * into * (3 - 2 * into)
+        let settled = true
+        for (let k = 0; k < pose.length; k++) {
+          let added = hurtBefore[k]! + (pose[k]! - hurtBare[k]! - hurtBefore[k]!) * taken
+          if (hurtArms.includes(k)) {
+            const most = HURT_ARM_TURN * dt
+            const left = added - hurtAdded[k]!
+            if (Math.abs(left) > most) {
+              added = hurtAdded[k]! + Math.sign(left) * most
+              settled = false
+            }
+          }
+          hurtAdded[k] = added
+          pose[k] = hurtBare[k]! + added
+        }
+        if (settled && hurt.t >= HAND_HELD + HAND_DOWN) {
+          hurt = null
+          hurtAdded.fill(0)
+          gripped = 0
+        }
       }
       const isLying = playing.id === PRONE_CLIP
       const isKneeling = kneelAtOf(playing.id) !== null
-      const isOnBody = isLying || isKneeling || (offKnee && fade < 1)
-      const stand = isOnBody ? false : air?.committed ? true : side ? pure.standOf(side.sequence) : playing.compiled ? pure.standOf(playing.compiled.sequence) : true
+      const isOnBody = !isPlaced && (isLying || isKneeling || (offKnee && fade < 1))
+      const clipStand = isOnBody || isPlaced ? false : air?.committed ? true : side ? pure.standOf(side.sequence) : playing.compiled ? pure.standOf(playing.compiled.sequence) : true
+      // the clip after a run fades in from a body off the floor: it comes down with the fade, not in one frame
+      isAloft = clipStand === 'airborne' || (isAloft && fade < 1)
+      const stand = isLowBlow() && clipStand ? true : clipStand === true && isAloft && !air ? 'airborne' : clipStand
+      // only the gait's own height over the floor: a blow laid over it brings the root of a clip that stands on it
+      if (stand === 'airborne') pose[1] = bare[1]!
+      if (isOnBody || stand === 'airborne' || air?.committed) headRoom.reset()
+      else if (!shovesLying()) layHeadRoom(dt)
       aimArm(stand, dt)
+      if (view.mode === 'first' && view.camera && !isOnBody) {
+        if (fight.guarding && fight.state === 'guard') viewGuard.hold(pose, stand)
+        viewGuard.lay(pose, view.camera, root.rotation.y, fight.weight, viewBlowOf(), dt)
+      } else viewGuard.reset()
       const fights = around && (fight.weight > 0 || clearance.holding) && !isOnBody ? around : null
       if (fights) {
         const root = mannequin.root
@@ -1403,7 +1852,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         standing.z = root.position.z
         standing.yaw = root.rotation.y
         // the fight over, an arm still held back is let go little by little
-        clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 ? fights.count() : 0, leadingHand(), dt)
+        // (down on a body on the floor the palms' own way keeps out of it, from the arms wholly on it until they have left it: held off it here too, a hand went through its hips; before that they come out of the guard,
+        // through whoever gets up in front of it with nothing to hold them, and what is laid of that way is held off too)
+        const timeline = fight.timeline
+        const toLand = timeline ? timeline.times.contact - timeline.times.start - timeline.time : 0
+        const pressing = shovesLying() && timeline !== null && (shoveWeight >= 1 || toLand <= 0) && timeline.time <= timeline.times.contact - timeline.times.start + SHOVE_LEAVES
+        const coming = shovesLying() && !pressing
+        if (coming) layShove()
+        clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 && !pressing ? fights.count() : 0, leadingHand(), dt, timeline && !aim?.point.lay ? contactInOf(timeline) : undefined)
+        // the shove's palms belong on the skin: the clearance gives way to them
+        if (!coming) layShove()
       }
       pure.poseSkeleton(skeleton, pose, posed, stand)
       if (!fights) clearance.reset(pose, posed)
@@ -1428,18 +1886,24 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         if (!isLying) for (let k = 0; k < 3; k++) bare[k] = pose[k] = posed.angles[k]!
       }
       // the tool in the hands: the arms reach for its grips from the shoulders as they stand now (a body down or lying lets it go)
+      const groundedView = !air && !state.airborne && !move && !state.down && choice.id !== 'prone'
+      paceViewEye(groundedView ? dt : 0, groundedView && isGait(playing.id))
       if (held && !isLying && !downSource) held.apply(pose, posed, null, 0)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
-      mannequin.apply(posed, inhaleAt(clock), gait * Math.sin(2 * phase - 0.65), gait * Math.sin(phase - 0.35), dt)
+      // the guard has its own places in the view (`viewGuard.lay`)
+      landedAt.bounce = gait * Math.sin(2 * phase - 0.65)
+      landedAt.sway = gait * Math.sin(phase - 0.35)
+      mannequin.apply(fight.weight > 0 ? posed : seenPosed(dt), inhaleAt(clock), landedAt.bounce, landedAt.sway, dt)
       mannequin.setEyelids(lids)
       if (heldYaw !== null) mannequin.root.rotation.y = heldYaw
       // a long gun at the aim: the body stands bladed, the support shoulder ahead (the caller set the yaw of the aim this frame)
       if (held && !isLying && !downSource) mannequin.root.rotation.y -= held.tool?.blade ?? 0
       footOnFloor()
       held?.settled?.()
-      const groundedView = !air && !state.airborne && !move && !state.down && choice.id !== 'prone'
-      settleViewEye(groundedView ? dt : 0, groundedView && isGait(playing.id))
+      settleViewEye()
+      stepLens(dt)
+      if (landedAt.has && aim) struckFist.landed(aim.hand, { posed, frame: placeNow(), around })
       const landed = landedNow
       landedNow = null
       if (landed !== null) drawnListener?.(landed)
@@ -1451,12 +1915,13 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     viewEye(out = new options.THREE.Vector3()) {
       readEye(out)
-      if (eyeReady) out.add(eyeCorrection.subVectors(settledEye, out).clampLength(0, 0.045))
-      return mannequin.root.localToWorld(out)
+      if (eyeReady) steadyEye(out, settledEye)
+      return lensRoom.pull(mannequin.root.localToWorld(out))
     },
+    steadiedEye: (eye) => steadyEye(eye, nextEye.lerpVectors(settledEye, eye, eyeShare)),
     setView(mode, camera) {
       hider.setView(mode, camera)
-      trunkLid.set(mode === 'first' && camera !== null)
+      neckLid.visible = mode === 'first'
       view.mode = mode
       view.camera = camera
       downView.set(isDown, mode, camera)
@@ -1484,6 +1949,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     setDown(next) {
       downSource = next
+    },
+    riseInto(seconds) {
+      intoFeet = seconds
     },
     setProne(next) {
       proneNow = next
@@ -1540,6 +2008,20 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     onStrikeDrawn(listener) {
       drawnListener = listener
     },
+    followStruck() {
+      if (!landedAt.has || !aim || !(aim.point.again ?? aim.point)(aimPoint)) return
+      landedAt.has = false
+      const { position, rotation } = mannequin.root
+      const c = Math.cos(rotation.y), s = Math.sin(rotation.y)
+      const j = skeleton.index.get(`middleMCP${aim.hand}`)! * 3
+      const x = posed.position[j]!, y = posed.position[j + 1]!, z = posed.position[j + 2]!
+      if (Math.hypot(position.x + x * c + z * s - landedAt.x, position.y + y - landedAt.y, position.z - x * s + z * c - landedAt.z) > FOLLOW_FROM) return
+      const dx = aimPoint[0]! - landedAt.x, dy = aimPoint[1]! - landedAt.y, dz = aimPoint[2]! - landedAt.z
+      const moved = Math.hypot(dx, dy, dz)
+      if (moved < FOLLOW_LEAST || moved > FOLLOW_MOST) return
+      if (!struckFist.carry({ pose, posed, hand: aim.hand, way: [dx * c - dz * s, dy, dx * s + dz * c], stand: landedAt.stand, frame: placeNow(), around })) return
+      mannequin.apply(posed, inhaleAt(clock), landedAt.bounce, landedAt.sway, null)
+    },
     keepArmsOut(next) {
       around = next
     },
@@ -1567,7 +2049,19 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (spare > 0) return stoopStepOf(fist, contactPose, aimLocal, strideSource?.max ?? 0, floor, spare) === null ? Infinity : 0
       return strideSource && stoopStepOf(fist, contactPose, aimLocal, strideSource.max, floor) !== null ? 0 : stoopOf().shortOf(fist, contactPose, aimLocal, floor !== undefined)
     },
+    groundPoseOf(id, target) {
+      const fist = fight.fistOf(id)
+      const contactPose = fight.contactPoseOf(id)
+      const farther = 1 + STOOP_SPARE / Math.hypot(target[0]!, target[2]!)
+      if (!fist || !contactPose || stoopOf().shortOf(fist, contactPose, [target[0]! * farther, target[1]!, target[2]! * farther], true) > STOOP_NEAR) return null
+      const out = pure.createPose(skeleton)
+      stoopOf().downAt(fist, contactPose, target, out)
+      return out
+    },
     limbShortOf,
+    keepLegsOut(source) {
+      lyingSource = source
+    },
     kickReachTo(id, target, room) {
       const foot = fight.footOf(id)
       const contactPose = fight.contactPoseOf(id)
@@ -1595,11 +2089,25 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       fight.guard(on)
       return true
     },
+    onHit(listener) {
+      hitListener = listener
+    },
     hitBy(hit) {
+      hitListener?.(hit)
+      hurtBefore.set(hurtAdded)
+      carried = hurt ? 0 : HURT_CARRY
       const share = Math.min(1, hit.strength / FULL_BLOW)
       const body = pure.bodyBlowOf(hit.place)
       const kick = KICK_PLACES.find((entry) => entry === hit.place) ?? null
-      if (kick) {
+      const arm = hit.place === 'armL' ? 'L' : hit.place === 'armR' ? 'R' : null
+      if (arm) {
+        // the same shoulder hit again: the hand that holds it stays
+        const held = hurt?.arm?.side === arm ? gripped : 0
+        // the way of the round in the body's frame: from its front to its back is 1
+        const yaw = mannequin.root.rotation.y
+        const back = -(hit.direction[0] * Math.sin(yaw) + hit.direction[2] * Math.cos(yaw))
+        hurt = { t: 0, share, place: pure.armHurtPlaceOf(skeleton, arm), target: `arm${arm}`, body: null, kick: null, arm: { side: arm, back, grip: held } }
+      } else if (kick) {
         // a kick: the trunk folds (the hand on the stomach), the ribs bend (the hand on them), a leg gives (no hand)
         const target = pure.kickTargetOfPlace(kick)
         const hand: pure.BodyBlowPlace = target === 'ribs' ? (kick === 'ribsL' ? 'ribsL' : 'ribsR') : 'stomach'
@@ -1613,6 +2121,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         hurt = { t: 0, share, place: hurtPlaceOf(skeleton, place), target: place, body: null, kick: null }
       }
       hurtHand.reset()
+      holdingHand.reset()
     },
     get guardLevel() {
       return guardLevel
@@ -1624,13 +2133,19 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return hurt ? { t: hurt.t, weight: hurtWeightOf(hurt.t) * hurt.share, place: hurt.target } : null
     },
     drawn: posed,
+    pose,
+    get guardDrawn() {
+      return viewGuard.ruled ?? posed
+    },
+    brace: (contactIn) => viewGuard.brace(contactIn),
+    pushed,
     /** Frees the drawn body; whoever added `root` to a scene takes it out first (the room does on `setAvatar`). */
     dispose() {
-      trunkLid.dispose()
       source = null
       contactListener = null
       drawnListener = null
       strikeListener = null
+      hitListener = null
       aimSource = null
       strideSource = null
       aim = null

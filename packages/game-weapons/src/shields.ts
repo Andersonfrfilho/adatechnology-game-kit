@@ -37,13 +37,13 @@ export interface ShieldContract {
   /** `guard` in the hand, `hung` from the sling at its full length; `taken`: as low as the hand still has the bar, where it lets go of it and takes it again with the sling drawn short. The foot never goes under `floor` metres from the ground: a kneeling body has it standing before it. */
   readonly poses: { readonly guard: ShieldPlace; readonly taken: ShieldPlace; readonly hung: ShieldPlace; readonly floor: number }
   /** Seconds: the hand lowers it onto the sling (`hang`), which runs out to its length (`drop`); the hand draws the sling short by its strap (`pull`), goes from the strap to the bar (`regrip`) and raises it (`take`); `reach`: between it and the gun. */
-  readonly seconds: { readonly hang: number; readonly drop: number; readonly pull: number; readonly regrip: number; readonly take: number; readonly reach: number }
+  readonly seconds: { readonly hang: number; readonly drop: number; readonly pull: number; readonly regrip: number; readonly take: number; readonly reach: number; /** From where it lies on the floor to its guard, the hand on its bar. */ readonly lift: number }
   readonly attacks: readonly ShieldAttack[]
   readonly source: string
 }
 
 /** A blow with the shield, strapped to the forearm: the trunk leans into it by `lean` radians and the elbow rises by `raise` metres, which take it `reach` metres ahead at `speed` m/s, and it comes back; the energy is that of its own mass and the arm's. */
-export type ShieldAttack = { readonly id: 'bash'; readonly damage: 'blunt'; readonly reach: number; readonly lean: number; readonly raise: number; readonly speed: number; readonly seconds: number; /** When it lands, a share of `seconds`. */ readonly lands: number }
+export type ShieldAttack = { readonly id: 'bash'; readonly damage: 'blunt'; readonly reach: number; readonly lean: number; readonly raise: number; readonly speed: number; /** How far it is drawn back first, trunk and all, a share of `reach` and `lean`. */ readonly back: number; readonly seconds: number; /** When it lands, a share of `seconds`. */ readonly lands: number }
 
 export type ShieldId = 'ballistic_shield'
 
@@ -63,14 +63,17 @@ export const SHIELDS: Readonly<Record<ShieldId, ShieldContract>> = {
     gunGap: 0.095,
     gunOut: 0.28,
     poses: { guard: { ahead: 0.36, up: 0, tip: 0 }, taken: { ahead: 0.31, up: -0.36, tip: 0.05 }, hung: { ahead: 0.3, up: -0.76, tip: 0.1 }, floor: 0.03 },
-    seconds: { hang: 0.3, drop: 0.25, pull: 0.35, regrip: 0.25, take: 0.35, reach: 0.5 },
-    attacks: [{ id: 'bash', damage: 'blunt', reach: 0.13, lean: 0.45, raise: 0.03, speed: 3, seconds: 0.55, lands: 0.35 }],
+    seconds: { hang: 0.3, drop: 0.25, pull: 0.35, regrip: 0.25, take: 0.35, reach: 0.5, lift: 0.7 },
+    attacks: [{ id: 'bash', damage: 'blunt', reach: 0.13, lean: 0.45, raise: 0.03, speed: 3, back: 0.3, seconds: 0.62, lands: 0.42 }],
     source: 'estimates: sizes and weight of a hand-held level IIIA shield (NIJ 0108.01 names 9 mm and .44 Magnum), not measured on a maker\'s model',
   },
 }
 
 /** What a person's forearm and hand add to the shield behind a blow, kilograms. */
 const ARM_KG = 2
+
+/** The part of the trunk behind a blow of a shield strapped to the forearm, kilograms. CHOSEN. */
+const LEAN_KG = 10
 
 /** Which arm carries it: a place across the shield made for the left one, on that arm's. */
 export const forArm = (side: 'R' | 'L', across: number): number => (side === 'L' ? across : -across)
@@ -81,6 +84,9 @@ export const shieldWidth = ({ size }: ShieldContract): number => size.middle + 2
 
 /** The energy a blow of the shield lands with, joules. */
 export const bashEnergy = (shield: ShieldContract, attack: ShieldAttack): number => 0.5 * (shield.massKg + ARM_KG) * attack.speed ** 2
+
+/** What a blow of the shield pushes who takes it with, newton-seconds: the shield, the arm and the trunk that leans into it. */
+export const bashImpulse = (shield: ShieldContract, attack: ShieldAttack): number => (shield.massKg + ARM_KG + LEAN_KG) * attack.speed
 
 /** Whether the shield can be carried while the other hand works this weapon. */
 export const goesWithShield = (arsenal: Pick<Arsenal, 'weapons'>, shieldId: string, weaponId: WeaponId): boolean => {

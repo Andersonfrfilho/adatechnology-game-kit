@@ -9,7 +9,7 @@ import { fistRound } from './hand-hold'
 import type { HandAnchor } from './hand-hold'
 import type { MeleeHaft } from './melee-in-hand'
 
-export type ShieldAction = 'hang' | 'take' | ShieldAttack['id']
+export type ShieldAction = 'hang' | 'take' | 'lift' | ShieldAttack['id']
 
 /** Where the sling leaves the body on each side, in the body's space, and the chest it lies on: how far a point has to go `ahead` to be out of it (less than nothing: it is). */
 export type SlingEnds = Readonly<Record<ToolHand, { readonly at: THREE_NS.Vector3; readonly across: THREE_NS.Vector3 }>> & { readonly ahead: THREE_NS.Vector3; readonly inside: (point: THREE_NS.Vector3) => number }
@@ -46,6 +46,12 @@ export interface ShieldInHand {
   onBlow: ((attack: ShieldAttack) => void) | null
   /** The gun of the other hand, as it was last placed in the body's space: the shield keeps its edge beside it. Null: none there. */
   beside(gun: { readonly offset: THREE_NS.Vector3 } | null): void
+  /** How far ahead of its front the first body or shield is, metres, asked for every frame; null: nothing. A blow goes no farther than that, and lands as it gets there. */
+  against(gap: number | null): void
+  /** Hangs from its sling, the hand free, from now on. */
+  hangs(): void
+  /** Lies at `from` (the body's space): the hand goes to its bar there and brings it up to its guard. */
+  lift(from: { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }): void
   /** Points of the body's legs, in its space: one as high as the shield's lower edge has the shield go ahead of it. */
   before(legs: readonly THREE_NS.Vector3[]): void
   /** Where its sling leaves the body on each side, in the body's space, asked for every frame; null: it wears none. */
@@ -76,6 +82,10 @@ const FLAP = { thick: 0.003, opens: 1.25, from: 0.012, by: 0.05, pieces: 10, gap
 const TURNS = { most: 1.4, passes: 6 } as const
 /** The share of the way up from the bar on which the hand follows the shield's own path; past it, it goes over to the gun. */
 const BEHIND_UNTIL = 0.45
+/** A blow stopped by who is before it: how long the way home takes from there, seconds, how far it is thrown back past its guard, and the most it gives way a second, as shares of its reach. */
+const STOPPED = { home: 0.32, bounce: 0.12, gives: 5 } as const
+/** The share of the way to the blow on which it is drawn back. */
+const DRAWS = 0.45
 /** Halfway of `hung`: the shield as low as the hand has it, the sling short. */
 const TAKEN = 0.5
 /** The strap in the fist that draws it: where along it the pull begins and ends (0 the body, 1 the ring), and how far ahead of the chest, metres; how far round it the hand is turned, radians. */
@@ -227,6 +237,14 @@ export const createShieldInHand = ({ THREE, side, id = 'ballistic_shield' }: { r
   /** 0 the hand on the bar, 1 gone from it. */
   let off = 0
   let struck = false
+  /** When and how far out the blow met what stopped it. */
+  let met: { readonly at: number; readonly out: number } | null = null
+  /** How far out a blow has the shield now, 0..1, and what is before it. */
+  let out01 = 0
+  let gapNow: number | null = null
+  /** Where it lay on the floor, and how far it is up from there. */
+  const lay = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+  let up01 = 1
   /** 0 the hand is the bar's, 1 the strap's. */
   let onStrap = 0
   let legs: readonly THREE_NS.Vector3[] = []
@@ -267,12 +285,14 @@ export const createShieldInHand = ({ THREE, side, id = 'ballistic_shield' }: { r
   }
   let onBlow: ShieldInHand['onBlow'] = null
   const attackOf = (name: ShieldAction | null): ShieldAttack | undefined => contract.attacks.find((attack) => attack.id === name)
-  /** How far out a blow has the shield, 0..1. */
+  /** How far out a blow has the shield with nothing before it, 0..1. */
   const thrust = (): number => {
     const attack = attackOf(action)
     if (!attack) return 0
-    const share = time / attack.seconds
-    return share < attack.lands ? eased(share / attack.lands) : 1 - eased(Math.min(1, (share - attack.lands) / (1 - attack.lands)))
+    const share = time / attack.seconds, draws = attack.lands * DRAWS
+    // drawn back with the trunk first, then thrown
+    if (share < draws) return -attack.back * eased(share / draws)
+    return share < attack.lands ? (1 + attack.back) * eased((share - draws) / (attack.lands - draws)) - attack.back : 1 - eased(Math.min(1, (share - attack.lands) / (1 - attack.lands)))
   }
   /** How far it is between two of its poses: from the one `held` to `taken`, and from there to `hung`. */
   const between = (name: keyof ShieldPlace, held = poses.guard[name]): number =>
@@ -295,13 +315,13 @@ export const createShieldInHand = ({ THREE, side, id = 'ballistic_shield' }: { r
       return unstrapped
     },
     get lean() {
-      return (attackOf(action)?.lean ?? 0) * thrust()
+      return (attackOf(action)?.lean ?? 0) * out01
     },
     get action() {
       return action
     },
     get hung() {
-      return off >= 1
+      return off >= 1 && action !== 'lift'
     },
     get keepsHand() {
       return action === 'hang' ? off <= 0 : off <= BEHIND_UNTIL
@@ -313,14 +333,31 @@ export const createShieldInHand = ({ THREE, side, id = 'ballistic_shield' }: { r
       onBlow = next
     },
     act(next) {
+      if (next === 'lift' || action === 'lift') return false
       if (next === 'hang' ? !contract.sling || action === 'hang' || off >= 1 : next === 'take' ? action === 'take' || hung <= 0 : action !== null || hung > 0 || !attackOf(next)) return false
       action = next
       time = 0
       struck = false
+      met = null
       return true
     },
     beside(next) {
       gun = next
+    },
+    against(next) {
+      gapNow = next
+    },
+    hangs() {
+      action = null
+      hung = off = 1
+      onStrap = 0
+    },
+    lift({ position, quaternion }) {
+      lay.position.copy(position)
+      lay.quaternion.copy(quaternion)
+      action = 'lift'
+      time = hung = up01 = onStrap = 0
+      off = 1
     },
     before(next) {
       legs = next
@@ -334,11 +371,38 @@ export const createShieldInHand = ({ THREE, side, id = 'ballistic_shield' }: { r
       time += dt
       const attack = attackOf(action)
       if (attack) {
-        if (!struck && time >= attack.seconds * attack.lands) {
+        if (met) {
+          // thrown back off what it met, and on its way home from there
+          const gone = Math.min(1, (time - met.at) / STOPPED.home)
+          const home = Math.min(met.out * (1 - gone) ** 2 - STOPPED.bounce * Math.sin(Math.PI * gone), gapNow === null ? 1 : Math.max(-attack.back, out01 + gapNow / attack.reach))
+          out01 += Math.max(-STOPPED.gives * dt, Math.min(STOPPED.gives * dt, (gone < 1 ? home : 0) - out01))
+          if (gone >= 1 && Math.abs(out01) < STOPPED.gives * dt) {
+            action = null
+            out01 = 0
+          }
+          return
+        }
+        const wanted = thrust(), room = gapNow === null ? 1 : Math.max(-attack.back, out01 + gapNow / attack.reach)
+        const isRising = time < attack.seconds * attack.lands
+        const isMet = isRising && time > attack.seconds * attack.lands * DRAWS && room < wanted
+        // one that stands in it already pushes it back, never in one frame
+        out01 = Math.max(Math.min(wanted, room), out01 - STOPPED.gives * dt)
+        if (!struck && (!isRising || isMet)) {
           struck = true
+          if (isMet) met = { at: time, out: out01 }
           onBlow?.(attack)
         }
-        if (time >= attack.seconds) action = null
+        if (time >= attack.seconds) {
+          action = null
+          out01 = 0
+        }
+        return
+      }
+      if (action === 'lift') {
+        // the hand comes to the bar where it lies, and only then does it leave the floor
+        if (off > 0) off = Math.max(0, off - dt / seconds.reach)
+        else up01 = Math.min(1, up01 + dt / seconds.lift)
+        if (up01 >= 1) action = null
         return
       }
       // the hand lowers it and then lets go; it comes back to the bar before it raises it
@@ -376,7 +440,7 @@ export const createShieldInHand = ({ THREE, side, id = 'ballistic_shield' }: { r
       const chest = point.set(body.position[0], body.position[1], body.position[2]).sub(middle).dot(ahead)
       const attack = attackOf(action)
       const heightAt = (up: number): number => Math.max(size.height / 2 + poses.floor, middle.y + up - viewUp)
-      const raised = poses.guard.up + (attack ? attack.raise * thrust() : 0)
+      const raised = poses.guard.up + (attack ? attack.raise * out01 : 0)
       const y = heightAt(between('up', raised))
       placed.quaternion.setFromRotationMatrix(basis.makeBasis(ahead, up, right))
       const { bones, joint } = body
@@ -395,11 +459,16 @@ export const createShieldInHand = ({ THREE, side, id = 'ballistic_shield' }: { r
         const isUp = Math.min(1, Math.max(0, (knee.y + KNEE.round - (y - size.height / 2)) / KNEE.over))
         pushed = Math.max(pushed, isUp * (point.copy(knee).sub(middle).dot(ahead) + KNEE.round - usual))
       }
-      placed.offset.copy(middle).addScaledVector(right, out * across).addScaledVector(ahead, usual + pushed + (attack && !bones ? attack.reach * thrust() : 0))
+      placed.offset.copy(middle).addScaledVector(right, out * across).addScaledVector(ahead, usual + pushed + (attack && !bones ? attack.reach * out01 : 0))
       placed.offset.y = Math.max(y, size.height / 2 + poses.floor + INSTEP * Math.min(1, pushed / KNEE.over))
+      if (up01 < 1) {
+        placed.offset.lerpVectors(lay.position, placed.offset, eased(up01))
+        placed.quaternion.slerpQuaternions(lay.quaternion, tipTurn.copy(placed.quaternion), eased(up01))
+        inverse.copy(placed.quaternion).invert()
+      }
       rested.copy(padElbow).applyQuaternion(placed.quaternion).add(placed.offset)
       // up behind the shield, never through its top edge
-      const lifted = off > 0 ? Math.max(0, heightAt(poses.guard.up) + grip.at[1] - point.copy(barAt).applyQuaternion(placed.quaternion).add(placed.offset).y) * eased(Math.min(1, off / BEHIND_UNTIL)) : 0
+      const lifted = off > 0 && up01 >= 1 ? Math.max(0, heightAt(poses.guard.up) + grip.at[1] - point.copy(barAt).applyQuaternion(placed.quaternion).add(placed.offset).y) * eased(Math.min(1, off / BEHIND_UNTIL)) : 0
       if (bones && joint) turnFist(bones.upper, bones.fore, bones.palm, lifted)
       holdBar()
       handAt.applyQuaternion(placed.quaternion).add(placed.offset)

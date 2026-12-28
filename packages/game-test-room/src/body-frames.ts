@@ -68,7 +68,11 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
     const chest = chestBone ? { position: chestBone.getWorldPosition(pocketAt).toArray() as Vec3, quaternion: chestBone.getWorldQuaternion(chestTurn).toArray() as [number, number, number, number] } : null
     const bodyShell = body?.armShell?.(hand)
     const first = firstShell?.(hand)
-    const shell = bodyShell ? { joint: [...bodyShell.joint] as Vec3, near: Math.max(bodyShell.near, first?.near ?? 0), far: Math.min(bodyShell.far, first?.far ?? Infinity), ...(bodyShell.cock !== undefined ? { cock: bodyShell.cock } : {}), ...(bodyShell.bones ? { bones: { ...bodyShell.bones, right: [...bodyShell.bones.right] as Vec3 } } : {}) } : null
+    // through a blow the first person's arm hangs from the body's own shoulder, slid by its shoulder blade toward the hand (`RoomFirstPersonArms` is given the body): it reaches its
+    // own length past that slide, not past the joint at rest
+    const bones = bodyShell?.bones
+    const slid = bodyShell && bones ? Math.max(0, bodyShell.far - bones.upper - bones.fore - bones.palm) : 0
+    const shell = bodyShell ? { joint: [...bodyShell.joint] as Vec3, near: Math.max(bodyShell.near, first?.near ?? 0), far: Math.min(bodyShell.far, (first?.far ?? Infinity) + slid), ...(bodyShell.cock !== undefined ? { cock: bodyShell.cock } : {}), ...(bones ? { bones: { ...bones, right: [...bones.right] as Vec3 } } : {}) } : null
     const clearance = body?.clearance?.()
     const frame = { position, quaternion, joint, ...(body?.armLength ? { reach: body.armLength(hand) } : {}), ...(chest ? { chest } : {}), ...(shell ? { shell } : {}), ...(clearance ? { clearance } : {}) }
     return strike ? { ...frame, strike: { near: strike.near, far: strike.far, ...(strike.step !== undefined ? { step: strike.step } : {}) } } : frame

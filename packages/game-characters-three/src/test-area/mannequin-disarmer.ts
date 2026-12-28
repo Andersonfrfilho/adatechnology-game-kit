@@ -152,8 +152,9 @@ export const createDisarmer = (options: {
     return Math.abs(left)
   }
   /** A step of `metres` along the unit way (x, z); the walk it is drawn with goes by it. */
-  const step = (x: number, z: number, metres: number, dt: number): void => {
-    const { position } = target!.avatar.root
+  const step = (x: number, z: number, asked: number, dt: number): void => {
+    const { root: { position }, woundSpeed } = target!.avatar
+    const metres = asked * woundSpeed.walk
     position.x += x * metres
     position.z += z * metres
     position.y = groundAt(position.x, position.z)

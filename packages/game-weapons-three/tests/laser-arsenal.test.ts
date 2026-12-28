@@ -9,7 +9,7 @@ import { createLaserRaycast } from '../src/laser-raycast'
 const catalogue = new Map(ATTACHMENTS.map((a) => [a.id, a]))
 const CASES = WEAPONS.flatMap((def) => ATTACHMENTS.filter((a) => a.laser).flatMap((part) => {
   const caliber = CALIBERS.find(({ id }) => def.action.kind === 'firearm' && id === def.action.caliber) ?? null
-  return part.mounts.filter((mount) => { return canFit(def, part, [], { caliber, catalogue, mount }).ok }).map((mount) => ({ weapon: def.id, id: part.id, mount }))
+  return part.mounts.filter((mount) => canFit(def, part, [], { caliber, catalogue }, mount).ok).map((mount) => ({ weapon: def.id, id: part.id, mount }))
 }))
 
 // Owner, 2026-12-27: "the laser has a problem on every weapon". Every weapon of the arsenal that takes a laser, on every mount, in the hands of the mannequin.

@@ -55,8 +55,8 @@ export const motionGroupSlotsOf = (skeleton: Skeleton): Uint8Array => {
   return groups
 }
 
-/** How a group's progress grows inside its window: `gravity` as the square (free fall), `reach` fast then slowing (an arm put out to take the floor), `buckle` between (knees that give). */
-export type MotionWarp = 'gravity' | 'reach' | 'buckle'
+/** How a group's progress grows inside its window: `gravity` as the square (free fall), `reach` fast then slowing (an arm put out to take the floor), `buckle` between (knees that give), `steady` at the clip's own pace (a body that goes down by stages). */
+export type MotionWarp = 'gravity' | 'reach' | 'buckle' | 'steady'
 /** A group's window of the fall (shares of the fall's time: 0 the body leaves its balance, 1 the pelvis lands), how its progress grows, and when it lands (rebounds) on that scale. */
 export type GroupTiming = {
   readonly from: number
@@ -66,8 +66,8 @@ export type GroupTiming = {
   /** The group goes ahead in the clip's first step only: it reaches the first posture when the pelvis is this share of the way to it, then waits for it (the knees that give first; ahead later, the legs would straighten under a body still upright). */
   readonly lead?: number
 }
-/** The fall styles: a sweep (legs taken), a shove (tone kept: the hands take it; a bump that fells too) and a knockout (limp). */
-export type FallStyle = 'sweep' | 'shove' | 'knockout'
+/** The fall styles: a sweep (legs taken), a shove (tone kept: the hands take it; a bump that fells too), a knockout (limp) and a kick in the groin (`groin`: nothing throws the body, it goes down by stages with the hands on the blow). */
+export type FallStyle = 'sweep' | 'shove' | 'knockout' | 'groin'
 
 /** The windows of each group by style (declared): the knees give first, the pelvis lands at 1, the trunk and the head after it (the head whips on), the arms early (a fall with tone) or late and limp. */
 export const FALL_OVERLAP: Readonly<Record<FallStyle, Readonly<Record<MotionGroup, GroupTiming>>>> = {
@@ -92,6 +92,14 @@ export const FALL_OVERLAP: Readonly<Record<FallStyle, Readonly<Record<MotionGrou
     head: { from: 0.2, to: 1.25, warp: 'gravity', impact: 1.25 },
     arms: { from: 0.08, to: 1.1, warp: 'gravity', impact: 1.1 },
   },
+  // all together, the head a little behind: the hands stay on the belly only while the arms go with the trunk
+  groin: {
+    legs: { from: 0, to: 1, warp: 'steady', impact: 1 },
+    pelvis: { from: 0, to: 1, warp: 'steady', impact: 1 },
+    trunk: { from: 0, to: 1, warp: 'steady', impact: 1 },
+    head: { from: 0.02, to: 1.04, warp: 'steady', impact: 1.04 },
+    arms: { from: 0, to: 1, warp: 'steady', impact: 1 },
+  },
 }
 
 /** The rebound of each group at its impact (a share of the clip it goes on past the last posture, then back short of it, before it settles: the momentum first) by style: a limp body's head and arms flop more. */
@@ -99,6 +107,7 @@ export const FALL_BOUNCE: Readonly<Record<FallStyle, Readonly<Record<MotionGroup
   sweep: { legs: 0.05, pelvis: 0.035, trunk: 0.06, head: 0.1, arms: 0.1 },
   shove: { legs: 0.05, pelvis: 0.035, trunk: 0.06, head: 0.09, arms: 0.1 },
   knockout: { legs: 0.06, pelvis: 0.04, trunk: 0.07, head: 0.14, arms: 0.16 },
+  groin: { legs: 0.01, pelvis: 0.01, trunk: 0.01, head: 0.02, arms: 0.01 },
 }
 /** The rebound's period and how fast it dies (seconds): settled in about 0.2 s. */
 export const FALL_REBOUND = { period: 0.2, decay: 0.07 } as const
@@ -118,13 +127,15 @@ export const FALL_ARMS = { ahead: 0.1, side: 0.05, speed: 0.8 } as const
 /** Seconds each group blends from the pose the body had when it fell (a body with tone: the clip's own arms come in as fast as the legs). */
 const FROM_BLEND: Readonly<Record<MotionGroup, number>> = { legs: 0.07, pelvis: 0.08, trunk: 0.1, head: 0.13, arms: 0.1 }
 
-/** How a body lands, by the posture its fall ends in: on its back, sitting, on a side (`+1` its left, `-1` its right), on a hip propped on its hand, or face down (on the hands and knees too). */
-type Landing = { readonly kind: 'back' | 'seat' | 'side' | 'prop' | 'front'; readonly side: number }
+/** How a body lands, by the posture its fall ends in: on its back, sitting, on a side (`+1` its left, `-1` its right), on a side curled up, on a hip propped on its hand, or face down (on the hands and knees too). */
+type Landing = { readonly kind: 'back' | 'seat' | 'side' | 'curl' | 'prop' | 'front'; readonly side: number }
 const LANDINGS: Partial<Record<GroundPostureId, Landing>> = {
   ko_supine: { kind: 'back', side: 0 },
   shove_seat_hands: { kind: 'seat', side: 0 },
   ko_side_l: { kind: 'side', side: 1 },
   ko_side_r: { kind: 'side', side: -1 },
+  groin_side_l: { kind: 'curl', side: 1 },
+  groin_side_r: { kind: 'curl', side: -1 },
   shove_prop_l: { kind: 'prop', side: 1 },
   shove_prop_r: { kind: 'prop', side: -1 },
   all_fours: { kind: 'front', side: 0 },
@@ -140,6 +151,7 @@ export const FALL_ROCK: Readonly<Record<Landing['kind'], Readonly<Record<string,
   back: { 'hip.flexion': 16, 'knee.flexion': -6, 'neck.flexion': 10, 'lumbar.flexion': 4 },
   seat: { 'lumbar.flexion': -5, 'thoracic.flexion': -3, 'hip.flexion': 8, 'neck.flexion': -9 },
   side: { 'pelvis.twist': 8, 'hip.flexion': 10, 'neck.lateralFlexion': 8 },
+  curl: { 'hip.flexion': 5, 'neck.lateralFlexion': 5 },
   prop: { 'hip.flexion': 10, 'neck.lateralFlexion': 8, 'elbow.flexion': 6 },
   front: { 'elbow.flexion': 12, 'neck.flexion': 8, 'lumbar.flexion': 3 },
 }
@@ -157,7 +169,7 @@ export const fallSeedOf = (request: { readonly direction: readonly [number, numb
   return x - Math.floor(x)
 }
 
-const warpOf = (warp: MotionWarp, q: number): number => (warp === 'gravity' ? q * q : warp === 'reach' ? 1 - (1 - q) * (1 - q) : q * Math.sqrt(q))
+const warpOf = (warp: MotionWarp, q: number): number => (warp === 'steady' ? q : warp === 'gravity' ? q * q : warp === 'reach' ? 1 - (1 - q) * (1 - q) : q * Math.sqrt(q))
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x)
 
 /** Pose slots and degrees, for the rock laid over a pose. */
@@ -202,7 +214,8 @@ export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence,
   const clip = compiled.times[compiled.times.length - 1]!
   const duration = clip / rate
   const groups = motionGroupSlotsOf(skeleton)
-  const vary = (seed - 0.5) * 2
+  const staged = style === 'groin'
+  const vary = staged ? 0 : (seed - 0.5) * 2
   // the variety: the trunk, the head and the arms a little earlier or later, the rebound a little more or less (the legs and the pelvis keep the measured descent)
   const timing = MOTION_GROUPS.map((group) => {
     const base = FALL_OVERLAP[style][group]
@@ -242,13 +255,13 @@ export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence,
   const sides = armSidesOf(skeleton)
   // one arm ahead of the other by the seed (a draw of its own, not the timing's)
   const twin = Math.sin(seed * 91.7 + 3.1) * 43758.5453
-  const armShift = FALL_ARMS.side * ((twin - Math.floor(twin)) * 2 - 1)
+  const armShift = staged ? 0 : FALL_ARMS.side * ((twin - Math.floor(twin)) * 2 - 1)
   const armsWanted = (p: number, seconds: number): number => Math.min(groupProgressOf(ARMS, p, seconds), armsWithTrunk(groupProgressOf(TRUNK, p, seconds)))
   // the arms' progress with tone, 240 a second, no faster than `FALL_ARMS.speed` (read between the samples; past the table, as wanted)
   let armsTable: Float64Array | null = null
   const progressOf = (g: number, p: number, seconds: number): number => {
-    // with tone the arms go out with the trunk (`armsWithTrunk`); limp they fall on their own
-    if (g === ARMS && !limp && armsTable) {
+    // with tone the arms go out with the trunk (`armsWithTrunk`); limp they fall on their own, and down by stages they keep the clip's pace
+    if (g === ARMS && armsTable) {
       const at = Math.max(0, seconds) * ARMS_RATE
       const i = Math.floor(at)
       if (i + 1 >= armsTable.length) return armsWanted(p, seconds)
@@ -290,7 +303,7 @@ export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence,
   }
 
   const right = new Float64Array(skeleton.poseSize)
-  if (!limp) {
+  if (!limp && !staged) {
     const step = FALL_ARMS.speed / duration / ARMS_RATE
     const count = Math.ceil((settle + 1) * ARMS_RATE) + 1
     const table = new Float64Array(count)

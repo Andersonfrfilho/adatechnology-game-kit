@@ -356,6 +356,9 @@ export type OrganId =
   | 'ovaries'
   | 'uterineTubes'
   | 'vagina'
+/** The muscles BodyParts3D models as closed shells stacked on each other (two or more, each over a tenth of the muscle's volume), made one solid before they are reduced (fuse.ts). */
+export const STACKED: ReadonlySet<string> = new Set(['latissimus_dorsi'])
+
 /**
  * Where an organ's meshes come from: BodyParts3D 4.0's PART-OF or IS-A tree, its release 3.0, or the Human Reference Atlas (`hra`: the HuBMAP 3D reference organs, made from the
  * Visible Human Project, CC BY 4.0), for what BodyParts3D, one man, does not have: the uterus, the ovaries, the uterine tubes and the vagina (VH_F_United) and the spinal cord
@@ -493,3 +496,9 @@ export const ORGANS: readonly OrganPart[] = [
 
 /** The axial bones both 3.0 and 4.0 have, that bring 3.0's organs into 4.0: the ribs, the sternum, the spine and the pelvis, without the limbs and the shoulder girdle. */
 export const ALIGN_ORGAN_BONES: readonly (readonly [string, string, string])[] = ALIGN_BONES.trunk.filter(([, , part]) => !/^(clavicle|scapula|humerus)$/.test(part))
+
+/**
+ * The organs above the level does not draw yet: the kit has no colour, no place in the organ ledger and no reviewed print of them. The generator measures the ones it draws only.
+ */
+const NOT_DRAWN: ReadonlySet<string> = new Set(['aorta', 'vena_cava', 'pulmonary_arteries', 'pulmonary_veins', 'gallbladder', 'spinal_cord', 'uterus', 'ovary_left', 'ovary_right', 'uterine_tubes', 'vagina'])
+export const DRAWN_ORGANS: readonly OrganPart[] = ORGANS.filter((part) => !NOT_DRAWN.has(part.id))
