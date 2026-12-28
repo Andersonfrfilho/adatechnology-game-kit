@@ -132,6 +132,8 @@
     "tests/mannequin-spine-core.test.ts": 13.2,
     "tests/mannequin-strikes-penetration.test.ts": 8,
     "tests/mannequin-thigh-inner-line.test.ts": 3.7,
+    "tests/mannequin-view-shake-cut.test.ts": 283.5,
+    "tests/mannequin-view-shake.test.ts": 254.6,
     "tests/mannequin.test.ts": 50.5,
     "tests/one-body-room.test.ts": 2.4,
     "tests/open-cover-hair.test.ts": 80.4,

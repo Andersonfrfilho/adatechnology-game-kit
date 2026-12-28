@@ -79,6 +79,8 @@ export type FistStoop = {
   /** The body is down, going down or coming up. */
   readonly active: boolean
   readonly depth: number
+  /** The deepest it is or goes to: the depth the blow was planned at from its start, as it is once the blow was cut short. */
+  readonly goes: number
 }
 
 export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
@@ -110,6 +112,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
   /** The body stays up this long yet, its feet on their way (`begin`'s `later`). */
   let upFor = 0
   let active = false
+  /** The depth the blow was planned at. */
+  let planned = 0
   /** The fist of the punch as its clip has it, and with the body down. */
   let thrown: pure.StrikeFist | null = null
   let down: { readonly hand: 'L' | 'R'; readonly guard: Float64Array; readonly knuckle: Float64Array; readonly shoulder: Float64Array; readonly other?: Float64Array } | null = null
@@ -125,6 +129,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
   const release = (): void => {
     made.release()
     rate = 1
+    planned = 0
     turnBackIn = 0
     facing = ahead = null
     if (turnTo !== 0) turnToward(0, TURN_BACK)
@@ -198,6 +203,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       const angle = faceOf(target)
       const { depth } = made.begin({ point: pointOf(fist.hand), contactPose, target: faced, contactIn: downIn, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up), bent: bentOf(fist), planned: plannedOf(fist, contactPose) })
       active = depth > 0
+      planned = depth
       rate = contactIn / seconds
       turnToward(angle, seconds * TURN_SHARE)
       facing = angle === 0 ? null : yaw + angle
@@ -221,6 +227,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       made.step(10)
       upFor = 0
       active = false
+      planned = 0
       rate = 1
       facing = ahead = null
       turnFrom = turnTo = turnNow = turnBackIn = 0
@@ -281,6 +288,9 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     },
     get depth() {
       return made.depth
+    },
+    get goes() {
+      return Math.max(planned, made.depth)
     },
   }
 }
