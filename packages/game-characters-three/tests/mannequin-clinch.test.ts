@@ -1,6 +1,8 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
+import type * as GamePlayer from '@adatechnology/game-player'
+import type { FightVitals } from '@adatechnology/game-player'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
 import type { FloorPlace } from '../src/avatar/mannequin-play-logic'
@@ -13,6 +15,20 @@ import { createClinchReader } from './helpers/clinch-bench'
  * The clinch of two bodies of a bout (owner, 2026-12-23: "quando ficar muito próximo nas lutas a pessoa ou agarra ou dá um pulo para trás e continua"), read on the skins as they are drawn. The rule, the
  * posture and the feet are the SDK's (`clinch*.test.ts` of game-characters); this checks the bout plays them.
  */
+/** The vitals the bouts make, to spend a fighter in the middle of a clinch. */
+const vitalsMade: FightVitals[] = []
+vi.mock('@adatechnology/game-player', async (original) => {
+  const real = await original<typeof GamePlayer>()
+  return {
+    ...real,
+    createFightVitals: (...args: Parameters<typeof real.createFightVitals>) => {
+      const vitals = real.createFightVitals(...args)
+      vitalsMade.push(vitals)
+      return vitals
+    },
+  }
+})
+
 const GRID = mannequinGridOf()
 const PAIRS = [['average_m', 'average_f'], ['elder_m', 'average_m'], ['average_f', 'elder_m']] as const
 /** Metres: the deepest a skin may be in the other's (or what the two guards already were, and a little), the farthest a palm of the holder is from what it holds, the most a joint goes in a frame. */
@@ -125,5 +141,39 @@ describe('two bodies of a bout too close to each other, no floor behind', { time
     const had = thrown()
     for (let i = 0; i < 60 * 8 && bout.view!.stage === 'fighting' && thrown() === had; i++) step()
     expect(thrown() > had || bout.view!.stage === 'over').toBe(true)
+  })
+})
+
+describe('a clinch of a bout cut short', { timeout: 170_000 }, () => {
+  it('a hand wounded in the middle of it: they let go, nobody stays held', () => {
+    let whole = true
+    const { step, fighters, untilHeld } = clinchOf(PAIRS[0], { hands: () => whole })
+    expect(untilHeld()).toBe(true)
+    for (let i = 0; i < 45; i++) step()
+    expect(fighters()[0].clinching).not.toBeNull()
+    whole = false
+    let n = 0
+    for (; n < 108 && fighters()[0].clinching; n++) step()
+    expect(fighters().map(({ clinching }) => clinching)).toEqual([null, null])
+    for (let i = 0; i < 240; i++) step()
+    expect(fighters().map(({ clinching }) => clinching)).toEqual([null, null])
+  })
+
+  it('knocked out by the knee: the one down falls and the one left is let go', () => {
+    // (how a clinch ends is the seed's: the first that ends in a knee)
+    for (let seed = 1; seed <= 12; seed++) {
+      vitalsMade.length = 0
+      const { bout, step, fighters, untilHeld } = clinchOf(PAIRS[0], { seed })
+      expect(untilHeld()).toBe(true)
+      for (const vitals of vitalsMade) vitals.state.health = 1
+      for (let i = 0; i < 300 && fighters()[0].clinching; i++) step()
+      if (bout.view!.winner === null) continue
+      expect(fighters().map(({ clinching }) => clinching)).toEqual([null, null])
+      expect(fighters()[bout.view!.loser!]!.down).not.toBeNull()
+      for (let i = 0; i < 240; i++) step()
+      expect(fighters().map(({ clinching }) => clinching)).toEqual([null, null])
+      return
+    }
+    expect.fail('no clinch ended in a knee in 12 seeds')
   })
 })
