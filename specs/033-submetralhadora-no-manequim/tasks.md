@@ -41,3 +41,4 @@ O gerador `tools/weapons-catalog` está defasado desde a 032: mudar `decisions.j
 - Vermelhos que já existem na base 636d075d4 (calibre 12), conferidos rodando a base: `exact-golden` (170 depois das MP5, Node 22), `integration.test.ts` (`fit_stock`), 6 em `tools/weapons-catalog`.
 - Próximo: troca de carregador em arma longa em arquivo próprio (`fx/magazine-gun-actions.ts`), só a ligação em `firearm-in-hand.ts`, que hoje exige `parts.pump` para tratar a arma como longa. Os fuzis (spec 034, outra sessão) esperam este commit para começar a M4A1.
 - Juntar `feat/fuzis-metralhadoras` (traz `MountDef.capacities` e `automaticGunOf`) quando o desenho terminar, e preencher `capacities` das submetralhadoras.
+- Decisão do dono (2026-12-28): terminar a MP5A3 primeiro; depois das atuais entram PM12, INA M953, Sten Mk II, M3 e Sterling L2A3.
