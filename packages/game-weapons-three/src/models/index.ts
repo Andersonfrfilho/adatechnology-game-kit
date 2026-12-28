@@ -36,6 +36,7 @@ import { buildKar98 } from './rifle-kar98'
 import { buildVss } from './rifle-vss'
 import { addHandgunLevers } from './handgun-levers'
 import { buildSlingshot } from './slingshot'
+import { buildMp5 } from './smg-mp5'
 import { buildMp40 } from './smg-mp40'
 import { buildMp9 } from './smg-mp9'
 import { buildPpsh } from './smg-ppsh'
@@ -45,7 +46,7 @@ export type { ModelFamily, ModelOptions, ModelParts, WeaponModel } from './types
 
 /** One weapon of the gallery as `data/models.json` keeps it: the builder, the measures in mm and the builder's options. */
 export interface ModelEntry {
-  readonly builder: 'pistol' | 'revolver' | 'rifle' | 'bullpup' | 'p90' | 'break' | 'breakLauncher' | 'm2' | 'm134' | 'launcher' | 'standaloneLauncher' | 'bow' | 'slingshot' | 'mp40' | 'mp9' | 'ps90' | 'ppsh' | 'kar98' | 'mg42' | 'vss' | 'mgl' | 'saiga' | 'aa12' | 'ksg' | 'm4' | 'spas'
+  readonly builder: 'pistol' | 'revolver' | 'rifle' | 'bullpup' | 'p90' | 'break' | 'breakLauncher' | 'm2' | 'm134' | 'launcher' | 'standaloneLauncher' | 'bow' | 'slingshot' | 'mp5' | 'mp40' | 'mp9' | 'ps90' | 'ppsh' | 'kar98' | 'mg42' | 'vss' | 'mgl' | 'saiga' | 'aa12' | 'ksg' | 'm4' | 'spas'
   readonly caliber: string
   readonly length: number
   readonly barrel: number
@@ -91,6 +92,7 @@ const BUILDERS: Record<ModelEntry['builder'], (kit: ModelKit, options: ModelOpti
   standaloneLauncher: buildStandaloneLauncher,
   bow: buildBow,
   slingshot: (kit) => buildSlingshot(kit),
+  mp5: buildMp5,
   mp40: buildMp40,
   mp9: buildMp9,
   ps90: buildPs90,
@@ -102,7 +104,7 @@ const BUILDERS: Record<ModelEntry['builder'], (kit: ModelKit, options: ModelOpti
 }
 
 /** Builders of long guns whose still pieces are joined by material, as a handgun's are: they draw many small ones. */
-const JOINED: ReadonlySet<ModelEntry['builder']> = new Set(['ksg', 'm4', 'spas'])
+const JOINED: ReadonlySet<ModelEntry['builder']> = new Set(['ksg', 'm4', 'spas', 'mp5'])
 
 /** Builders whose model is drawn at its real size: it is only moved so that its rear is at the origin, not stretched to a length along x. */
 const UNSTRETCHED: ReadonlySet<ModelEntry['builder']> = new Set(['launcher', 'standaloneLauncher', 'bow', 'slingshot'])

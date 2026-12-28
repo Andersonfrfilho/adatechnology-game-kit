@@ -68,6 +68,8 @@ export interface ModelOptions {
   g3?: number
   /** The Heckler & Koch G36 family: its polymer receiver, skeletal stock (`stock: 'g36'`), handguard, and on top the carry handle with optics (`carry`) or the long rail. */
   g36?: number
+  /** Which of the MP5 family `smg-mp5.ts` draws: the A3 (default), the suppressed SD3 or the short K. */
+  mp5?: 'a3' | 'sd' | 'k'
   /** The SVD Dragunov's chunky slotted wooden handguard (with `stock: 'svd'`, its thumbhole stock). */
   svd?: number
   /** The Kalashnikov's stamped receiver (dust cover, rear sight block, selector lever) and, with `mag: 'curved'`, its smooth banana magazine. */
@@ -197,9 +199,13 @@ export interface ModelParts {
   bolt?: THREE_NS.Object3D
   boltHandle?: THREE_NS.Object3D
   boltHandleRest?: number
+  /** A cocking handle that stays still in the shot: pulled `travel` metres back (-x), then turned `turn` radians about +x up into its rear notch. */
+  boltHandlePull?: { readonly travel: number; readonly turn: number }
   mag?: THREE_NS.Object3D | null
   /** What frees a box magazine, its own pivot (`mag-release`). */
   magRelease?: THREE_NS.Object3D
+  /** A second release, a button on the right of the well: pushed 2 mm in (-z). A paddle `magRelease` beside it turns +0.35 rad about z (pushed ahead). */
+  magReleaseButton?: THREE_NS.Object3D
   /** How far a magazine drops, and `1` for one that goes up. */
   magDrop?: number
   magDir?: number
@@ -240,6 +246,8 @@ export interface ModelParts {
   /** The lever or button that lowers the hammer (or the striker) without a shot, and the one that chooses single shots or bursts. */
   decocker?: THREE_NS.Object3D
   selector?: THREE_NS.Object3D
+  /** A three position selector: radians about +z per position from semi (as drawn); safe is -step (tail up), automatic +step (tail down). */
+  selectorStep?: number
   /** The front and rear sight blocks that stand on the weapon's top: each rests on the surface of the part it is a child of (the slide's, the barrel's, the frame's). */
   sights?: THREE_NS.Object3D[]
   /** The rear sight's hole when it is an aperture (a peep, a pop-up ring): the eye looks through its middle onto the front sight (`sightLineOf`). */

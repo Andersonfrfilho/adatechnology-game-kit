@@ -163,21 +163,15 @@
     }
   },
   "hk_mp5a3": {
-    "builder": "rifle",
+    "builder": "mp5",
     "caliber": "9×19",
-    "length": 700,
+    "length": 660,
     "barrel": 225,
     "options": {
+      "mp5": "a3",
       "mag": "curved",
-      "magLen": 0.72,
       "stock": "retract",
-      "stockLen": 0.22,
-      "hR": 0.055,
-      "hg": "poly",
-      "hgFrac": 0.85,
-      "g3": 1,
-      "rpm": 800,
-      "sel": 1
+      "rpm": 800
     }
   },
   "taurus_smt9": {
@@ -1155,24 +1149,15 @@
     }
   },
   "hk_mp5sd3": {
-    "builder": "rifle",
+    "builder": "mp5",
     "caliber": "9×19",
-    "length": 805,
+    "length": 773,
     "barrel": 146,
     "options": {
+      "mp5": "sd",
       "mag": "curved",
-      "magLen": 0.72,
       "stock": "retract",
-      "stockLen": 0.22,
-      "hR": 0.055,
-      "hg": "poly",
-      "hgFrac": 0.85,
-      "g3": 1,
-      "rpm": 700,
-      "sel": 1,
-      "jacket": 1,
-      "noFH": 1,
-      "br": 0.0115
+      "rpm": 700
     },
     "variantOf": "hk_mp5a3"
   },
@@ -1246,21 +1231,15 @@
     "variantOf": "mossberg_500"
   },
   "hk_mp5k": {
-    "builder": "rifle",
+    "builder": "mp5",
     "caliber": "9×19",
     "length": 325,
     "barrel": 115,
     "options": {
+      "mp5": "k",
       "mag": "curved",
-      "magLen": 0.72,
       "stock": "none",
-      "stockLen": 0.22,
-      "hR": 0.055,
-      "hg": "poly",
-      "hgFrac": 0.5,
-      "g3": 1,
-      "rpm": 900,
-      "sel": 1
+      "rpm": 900
     },
     "variantOf": "hk_mp5a3"
   },
