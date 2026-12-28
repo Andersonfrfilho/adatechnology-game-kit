@@ -3408,16 +3408,16 @@
     "hk_g36": {
       "value": {
         "kind": "fold",
-        "foldAxis": "left",
+        "foldAxis": "right",
         "lengthCollapsed": 0.758
       },
       "source": "reference",
-      "reason": "G36: 758 mm com a coronha dobrada (https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36). O lado da dobra (esquerda) é derivado: a página não diz. CONFIRMAR."
+      "reason": "G36: 758 mm com a coronha dobrada (https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36). Dobra para a direita: https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/"
     },
     "hk_g36k": {
       "value": {
         "kind": "fold",
-        "foldAxis": "left",
+        "foldAxis": "right",
         "lengthCollapsed": 0.615
       },
       "source": "reference",
@@ -3426,7 +3426,7 @@
     "hk_g36c": {
       "value": {
         "kind": "fold",
-        "foldAxis": "left",
+        "foldAxis": "right",
         "lengthCollapsed": 0.5
       },
       "source": "reference",
