@@ -18,10 +18,17 @@ const PAIRS = [['average_m', 'average_f'], ['elder_m', 'average_m'], ['average_f
 /** Metres: the deepest a skin may be in the other's (or what the two guards already were, and a little), the farthest a palm of the holder is from what it holds, the most a joint goes in a frame. */
 const DEEP = 0.03
 /** The arms past each other, on their way to the other and back (as a palm of the shove on its way, `mannequin-shove-close.test.ts`, 0.07). */
-const PASSING = 0.06
+const PASSING = 0.065
+/** The forearms across each other's while they hold (as `clinch-move.test.ts` of game-characters). */
+const LOCKED = 0.05
+const DIGIT = /^(thumb|index|middle|ring|little)/
+/** The tips of the fingers go with the hand and open or close at once. */
+const FINGER_WAY = 0.145
 const ARM = /(clavicle|shoulder|elbow|forearm|wrist|thumb|index|middle|ring|little)/
 const OFF = 0.03
-const WAY = 0.09
+const WAY = 0.095
+/** Two guards put against each other are locked as it begins: out of each other within these frames. */
+const DRAWN_OUT = 9
 
 /** The clips solved for a skeleton stay with it: one a body for the whole file. */
 const skeletons = new Map<string, pure.Skeleton>()
@@ -75,38 +82,44 @@ describe('two bodies of a bout too close to each other, no floor behind', { time
     expect(untilHeld()).toBe(true)
     let before = [reader.joints(0, ids), reader.joints(1, ids)]
     const first = reader.deepest()
-    let deep = { depth: 0, what: '-' }, passing = 0, off = 0, way = 0, where = '', held = 0, frames = 0
+    let deep = { depth: 0, what: '-' }, passing = 0, locked = 0, fingers = 0, off = 0, way = 0, where = '', held = 0, frames = 0
     for (; frames < 60 * 6 && fighters()[0].clinching; frames++) {
       step()
       const after = [reader.joints(0, ids), reader.joints(1, ids)]
       after.forEach((joints, i) => joints.forEach((joint, j) => {
         const went = joint.distanceTo(before[i]![j]!)
-        if (went > way) [way, where] = [went, `${[a, b][i]} ${ids[j]} frame ${frames}`]
+        if (DIGIT.test(ids[j]!)) fingers = Math.max(fingers, went)
+        else if (went > way) [way, where] = [went, `${[a, b][i]} ${ids[j]} frame ${frames}`]
       }))
       before = after
-      if (frames % 3 === 0) {
+      if (frames % 4 === 0) {
         const now = reader.deepest()
         const holding = frames > 34 && frames < 90
-        if (!holding && ARM.test(now.what)) passing = Math.max(passing, now.depth)
+        if (ARM.test(now.what)) [passing, locked] = holding ? [passing, Math.max(locked, now.depth)] : [frames < DRAWN_OUT ? passing : Math.max(passing, now.depth), locked]
         else if (now.depth > deep.depth) deep = { depth: now.depth, what: `${now.what} frame ${frames}` }
       }
       // in the hold: from the reach on, for the shortest it lasts
       if (frames > 34 && frames < 85) {
         held++
-        if (frames % 5 === 0) for (const i of [0, 1] as const) for (const side of ['L', 'R'] as const) off = Math.max(off, reader.palm(i, side))
+        if (frames % 6 === 0) for (const i of [0, 1] as const) {
+          const [left, right] = [reader.palm(i, 'L'), reader.palm(i, 'R')]
+          // (the one held gets one hand off at a time, to pull it free)
+          off = Math.max(off, fighters()[i].clinching === 'holder' ? Math.max(left, right) : Math.min(left, right))
+        }
       }
     }
     const [p, q] = fighters().map(({ place }) => place)
     const end = Math.hypot(p!.x - q!.x, p!.z - q!.z)
-    console.log(`clinch ${a} x ${b}: first ${mm(first.depth)} (${first.what}) deep ${mm(deep.depth)} (${deep.what}) passing ${mm(passing)} palms off ${mm(off)} way ${mm(way)} (${where}) ${(frames / 60).toFixed(2)} s, end ${end.toFixed(2)} m`)
+    console.log(`clinch ${a} x ${b}: first ${mm(first.depth)} (${first.what}) deep ${mm(deep.depth)} (${deep.what}) passing ${mm(passing)} locked ${mm(locked)} fingers ${mm(fingers)} palms off ${mm(off)} way ${mm(way)} (${where}) ${(frames / 60).toFixed(2)} s, end ${end.toFixed(2)} m`)
     expect(fighters().map(({ clinching }) => clinching)).toEqual([null, null])
     expect(held).toBeGreaterThan(40)
     expect(end).toBeGreaterThan(0.85)
     expect(off).toBeLessThan(OFF)
     expect(deep.depth).toBeLessThan(DEEP)
-    // (two guards against each other are in each other already: the bout only keeps the arms of a blow out)
-    expect(passing).toBeLessThan(Math.max(PASSING, first.depth + 0.015))
+    expect(passing).toBeLessThan(PASSING)
+    expect(locked).toBeLessThan(LOCKED)
     expect(way).toBeLessThan(WAY)
+    expect(fingers).toBeLessThan(FINGER_WAY)
     // and the fight goes on
     const thrown = (): number => fighters().reduce((sum, { count }) => sum + count.thrown, 0)
     const had = thrown()

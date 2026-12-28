@@ -10,7 +10,7 @@ import type { BlowSounds } from './mannequin-blow-sounds'
 import { fallRiseClipIdsOf, handedFallOf } from './mannequin-fall-rise'
 import { aimWeightOf, naturalSpeedOf } from '../avatar/mannequin-avatar'
 import type { MannequinBody } from './mannequin-bodies'
-import { createFighterClinch } from './mannequin-clinch'
+import { createFighterClinch, overOf } from './mannequin-clinch'
 import type { ClinchBody } from './mannequin-clinch'
 import { GUARD_CLIP, createFight, legSlotsOf } from '../avatar/mannequin-fight'
 import type { Fight } from '../avatar/mannequin-fight'
@@ -421,13 +421,16 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       const facing = Math.abs(yawDelta(fighter.place.yaw, Math.atan2(other.place.x - fighter.place.x, other.place.z - fighter.place.z))) <= pure.BOUT_RULES.faceOver * DEG
       const busy = fighter.phase !== 'guard' || fighter.t <= 0 || !facing || corner.attack !== null || (corner.hurt !== null && corner.hurt.t < HURT_SHOWN) || corner.vitals.state.stun > 0.5 || other.phase === 'strike' || other.phase === 'walk' || corners![1 - i]!.down !== null
       const pair = [0, 1].map((k) => ({ skeleton: corners![k]!.who.skeleton, place: b.fighters[k]!.place })) as [ClinchBody, ClinchBody]
-      const canGrab = (options.clinch ?? true) && clinch.ready(pair, i) && (other.phase === 'guard' || other.phase === 'block') && (corners![1 - i]!.hurt?.t ?? HURT_SHOWN) >= HURT_SHOWN
+      // (a blow landed is still on its way back while the bout has the fighter in its guard)
+      const canGrab = (options.clinch ?? true) && clinch.ready(pair, overOf(pair, i)) && corners!.every(({ fight }) => fight.state !== 'strike') && (other.phase === 'guard' || other.phase === 'block') && (corners![1 - i]!.hurt?.t ?? HURT_SHOWN) >= HURT_SHOWN
       if (busy || close.seconds < pure.CLOSE_QUARTERS.dwell || close.since < pure.CLOSE_QUARTERS.cooldown) continue
       const action = pure.closeActionOf({ state: close, distance, room: options.room?.(fighter.place) ?? Infinity, tiredness: corner.vitals.tiredness(), temperament: (options.casting ?? castingOf)(corner.who.body.id).temperament, busy, roll: canGrab ? b.roll() : 0, longest: pure.backHopLongestOf(corner.who.skeleton.measures), canGrab })
       if (action.kind === 'none') continue
       if (action.kind === 'grab') {
         if (!b.clinch(i)) continue
-        clinch.begin({ bodies: pair, holder: i, shown: [corners![0]!.shown, corners![1]!.shown], tiredness: [corners![0]!.vitals.tiredness(), corners![1]!.vitals.tiredness()], rolls: [b.roll(), b.roll(), b.roll(), b.roll()] })
+        // the fighting stance held all along: the feet come back to where it stands
+        for (const { fight } of corners!) fight.guard(true)
+        clinch.begin({ bodies: pair, holder: overOf(pair, i), by: i, shown: [corners![0]!.shown, corners![1]!.shown], tiredness: [corners![0]!.vitals.tiredness(), corners![1]!.vitals.tiredness()], rolls: [b.roll(), b.roll(), b.roll(), b.roll()] })
         return
       }
       corner.hop.begin(corner.shown, fighter.place, action.distance)
@@ -450,6 +453,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     })
     if (!move.over) return
     clinch.cancel()
+    for (const { fight } of corners!) fight.guard(false)
     b.part()
     close = pure.closeStateActed(close)
   }

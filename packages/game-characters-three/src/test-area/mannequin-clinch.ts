@@ -1,5 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
+import type { BodyCapabilities } from '@adatechnology/game-characters'
 
+import { legSlotsOf } from '../avatar/mannequin-fight'
 import type { FloorPlace } from '../avatar/mannequin-play-logic'
 import { BODY_WAY } from './mannequin-back-hop'
 import type { RoomLets } from './mannequin-back-hop'
@@ -14,6 +16,8 @@ import type { RoomLets } from './mannequin-back-hop'
 const GROWN = 18
 /** How long the pose a body had takes to go into the clinch's, seconds. */
 const CARRIED = 0.18
+/** Its legs take what it stands in with this time, seconds. */
+const STANDS = 0.1
 
 /** A body of a pair: whose arms it is now, and where it stands. */
 export type ClinchBody = { readonly skeleton: pure.Skeleton; readonly place: FloorPlace }
@@ -25,8 +29,8 @@ export type FighterClinch = {
   readonly holder: number
   /** Whether the two may grab each other now: grown, and the posture of `holder` on the other solved. Asked while they are against each other: each call solves a part of it. */
   ready(bodies: readonly [ClinchBody, ClinchBody], holder: number): boolean
-  /** Begins: `shown` the pose each is drawn in (its legs and hips those it stands in), `rolls` the caller's luck (four numbers from 0 to 1). */
-  begin(params: { readonly bodies: readonly [ClinchBody, ClinchBody]; readonly holder: number; readonly shown: readonly [Float64Array, Float64Array]; readonly tiredness: readonly [number, number]; readonly rolls: readonly [number, number, number, number] }): pure.ClinchMove
+  /** Begins: `shown` the pose each is drawn in (its legs and hips those it stands in), `rolls` the caller's luck (four numbers from 0 to 1), `by` who grabbed (default the holder) and ends it, unless the other breaks out first (`breaks` false: only when told to). */
+  begin(params: { readonly bodies: readonly [ClinchBody, ClinchBody]; readonly holder: number; readonly by?: number; readonly breaks?: boolean; readonly shown: readonly [Float64Array, Float64Array]; readonly tiredness: readonly [number, number]; readonly rolls: readonly [number, number, number, number] }): pure.ClinchMove
   /** Where body `i` (as it was begun) stands now. */
   placeOf(i: number): FloorPlace
   /** `dt` seconds on. `others`: the bodies about it but the two. */
@@ -37,6 +41,17 @@ export type FighterClinch = {
   lose(i: number): void
   /** Over at once: the bodies are drawn by something else from here. */
   cancel(): void
+}
+
+/** Whether its wounds leave a body both its hands to hold with. */
+export const hasHands = ({ hands, arms }: BodyCapabilities): boolean => (['L', 'R'] as const).every((side) => hands[side].canHold && arms[side].canRaise)
+
+/** A body this much taller than the other holds it over its arms, whoever grabbed, metres. */
+const TALLER = 0.05
+/** Which of the two (0 or 1) holds the other over its arms: the taller, or the one that grabbed (`by`). */
+export const overOf = (bodies: readonly [ClinchBody, ClinchBody], by: number): number => {
+  const taller = bodies[0].skeleton.measures.stature - bodies[1].skeleton.measures.stature
+  return Math.abs(taller) < TALLER ? by : taller > 0 ? 0 : 1
 }
 
 /** The postures solved, by the holder and the one held: a pair of the area grabs more than once. */
@@ -53,9 +68,13 @@ export const createFighterClinch = (): FighterClinch => {
   let move: pure.ClinchMove | null = null
   let holder = 0
   let out: [Float64Array, Float64Array] | null = null
-  /** The pose each had as it began, and then what it had over the clinch's own first pose; how long ago it began. */
+  /** The pose each had as it began, and then what it had over the clinch's own first pose (but for the legs: their feet stay where they are); how long ago it began. */
   let from: [Float64Array, Float64Array] | null = null
   let read = false
+  /** The legs each stands on, as they follow what it would stand on without the clinch: a guard that comes up with it changes them in a frame or two. */
+  let stands: [Float64Array, Float64Array] | null = null
+  let legs: readonly [Uint8Array, Uint8Array] | null = null
+  let laidAt = 0
   let since = 0
   const roleOf = (i: number): pure.ClinchRole => (i === holder ? 0 : 1)
   return {
@@ -71,19 +90,25 @@ export const createFighterClinch = (): FighterClinch => {
       const pose = poseFor(a.skeleton, b.skeleton)
       return pose.ready || !pose.work()
     },
-    begin({ bodies, holder: by, shown, tiredness, rolls }) {
+    begin({ bodies, holder: by, by: grabs = by, breaks = true, shown, tiredness, rolls }) {
       holder = by
       const [a, b] = [bodies[by]!, bodies[1 - by]!]
       const fighter = (i: number): pure.ClinchFighter => ({ tiredness: tiredness[i]!, strength: pure.clinchStrengthOf(bodies[i]!.skeleton.measures) })
+      const { seconds, ending } = pure.clinchPlanOf({ holder: fighter(grabs), held: fighter(1 - grabs), rolls: [rolls[0], rolls[1]] })
+      const isBroken = ending === 'broken' && breaks
       move = pure.createClinchMove({
         bodies: [{ skeleton: a.skeleton, stand: shown[by]!, place: a.place }, { skeleton: b.skeleton, stand: shown[1 - by]!, place: b.place }],
-        plan: pure.clinchPlanOf({ holder: fighter(by), held: fighter(1 - by), rolls: [rolls[0], rolls[1]] }),
+        plan: { seconds, ending: ending === 'broken' && !breaks ? 'shove' : ending, by: roleOf(isBroken ? 1 - grabs : grabs) },
         pose: poseFor(a.skeleton, b.skeleton),
-        drift: [rolls[2] * 2 - 1, rolls[3] * 2 - 1],
+        // one gives ground and the pair turns, always enough to be seen
+        drift: [rolls[2], rolls[3]].map((roll) => (roll < 0.5 ? -1 : 1) * (0.6 + 0.4 * ((roll * 2) % 1))) as [number, number],
       })
       out = [pure.createPose(a.skeleton), pure.createPose(b.skeleton)]
       from = [Float64Array.from(shown[by]!), Float64Array.from(shown[1 - by]!)]
+      stands = [Float64Array.from(from[0]), Float64Array.from(from[1])]
+      legs = [legSlotsOf(a.skeleton), legSlotsOf(b.skeleton)]
       read = false
+      laidAt = 0
       since = 0
       return move
     },
@@ -103,16 +128,22 @@ export const createFighterClinch = (): FighterClinch => {
       return move.step(dt, free)
     },
     lay(poses) {
-      if (!move || !out || !from) return
-      const [a, b] = [poses[holder]!, poses[1 - holder]!]
-      move.lay([a, b], out)
+      if (!move || !out || !from || !stands) return
+      const both = [poses[holder]!, poses[1 - holder]!] as const
+      const follow = 1 - Math.exp(-(since - laidAt) / STANDS)
+      laidAt = since
+      both.forEach((pose, role) => {
+        const stand = stands![role]!
+        for (let k = 0; k < pose.length; k++) stand[k] = legs![role]![k] || k < 3 ? stand[k]! + (pose[k]! - stand[k]!) * follow : pose[k]!
+      })
+      move.lay(stands, out)
       if (!read) {
         read = true
-        from.forEach((pose, role) => pose.forEach((value, k) => (pose[k] = value - out![role]![k]!)))
+        from.forEach((pose, role) => pose.forEach((value, k) => (pose[k] = legs![role]![k] || k < 3 ? 0 : value - out![role]![k]!)))
       }
       const u = Math.min(1, since / CARRIED)
       const left = 1 - u * u * (3 - 2 * u)
-      for (const [role, pose] of [a, b].entries()) for (let k = 0; k < pose.length; k++) pose[k] = out[role]![k]! + (k < 3 ? 0 : from[role]![k]! * left)
+      for (const [role, pose] of both.entries()) for (let k = 0; k < pose.length; k++) pose[k] = out[role]![k]! + from[role]![k]! * left
     },
     lose: (i) => move?.lose(roleOf(i)),
     cancel() {

@@ -58,11 +58,12 @@ export const createClinchReader = (roots: readonly [THREE.Object3D, THREE.Object
   }
   const point = new THREE.Vector3()
   return {
-    /** The deepest point of either in the other, metres. */
-    deepest(): PairDepth {
+    /** The deepest point of either in the other, metres; `but` leaves out the parts so named, of both. */
+    deepest(but?: RegExp): PairDepth {
       const placed = place()
       let out: PairDepth = { depth: 0, what: '-' }
       for (const i of [0, 1] as const) for (const mine of placed[i]) for (const theirs of placed[1 - i]!) {
+        if (but?.test(mine.part) || but?.test(theirs.part)) continue
         const { box } = theirs
         if (!box.intersectsBox(mine.box)) continue
         for (let v = 0; v < mine.points.length; v += 3) {
@@ -84,6 +85,19 @@ export const createClinchReader = (roots: readonly [THREE.Object3D, THREE.Object
       for (const { points, box } of hand) for (const theirs of placed[1 - i]!) {
         if (!theirs.box.clone().expandByScalar(Math.min(best, 0.3)).intersectsBox(box)) continue
         for (let v = 0; v < points.length; v += 3) best = Math.min(best, isInside(theirs, point.fromArray(points, v)) ? 0 : distanceTo(theirs, point))
+      }
+      return best
+    },
+    /** From a point of the world to the nearest skin (and hair) of body `i`, metres; negative inside it. */
+    clear(i: 0 | 1, from: THREE.Vector3): number {
+      roots[i].updateWorldMatrix(true, true)
+      let best = Infinity
+      for (const skin of skins[i]) {
+        const placed = placedOf(skin)
+        if (placed.box.distanceToPoint(from) >= Math.abs(best)) continue
+        const distance = distanceTo(placed, point.copy(from))
+        if (isInside(placed, point)) return -distance
+        best = Math.min(best, distance)
       }
       return best
     },

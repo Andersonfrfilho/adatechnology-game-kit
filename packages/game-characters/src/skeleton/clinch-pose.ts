@@ -12,28 +12,30 @@ import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /**
  * The posture of a standing clinch (owner, 2026-12-23: "quando ficar muito próximo nas lutas a pessoa ou agarra ou dá um pulo para trás e continua"): two bodies facing each other, the chests near, the
- * heads side by side, the one that grabs (`holder`) with both arms round the outside of the other's and its palms on the upper arms, the one held with its forearms inside them and its palms on the
- * holder's flanks. Made by hand and solved by the inverse kinematics on the two skeletons, so the hands are on the skin for any pair of bodies; no captured movement. Pure, no drawing.
+ * heads side by side, the hips away, one (`holder`, the taller of the two) with its arms over the other's and its palms on the back of its shoulders, the other (`held`) with its forearms inside and
+ * its palms on the holder's upper arms. Made by hand and solved by the inverse kinematics on the two skeletons, so the hands are on the skin for any pair of bodies; no captured movement. Pure, no drawing.
  *
  * `work` solves it a part at a time (some milliseconds each), off the moment it is played; `hold` keeps the palms on the skin each frame, whatever the trunks do. Every number of `CLINCH_POSE` is CHOSEN.
  */
 export const CLINCH_POSE = Object.freeze({
   /** Place to place, metres: over the least two bodies are held apart by. */
-  apart: 0.5,
+  apart: 0.64,
   /** How far to its own left each head is of the line between the two, and how far short of the middle of it, metres. */
   aside: 0.1,
   short: 0.05,
   /** How much each trunk bends to start from, degrees. */
-  lean: Object.freeze({ 'lumbar.lateralFlexion': 9, 'thoracic.lateralFlexion': 4, 'lumbar.flexion': 10, 'thoracic.flexion': 12, 'neck.flexion': -6, 'head.flexion': -6 }) as Readonly<Record<string, number>>,
-  /** Where the holder's palms are: of the way from the shoulder to the elbow, and how far round to the back of the arm (degrees from straight out). */
-  arm: 0.42,
-  round: 25,
-  /** Where the held one's palms are: of the way from the hips up to the shoulders, and how far round to the front of the flank (degrees). */
-  flank: 0.56,
-  front: 15,
-  /** The same as they push the other off: the holder's palms on the front of the arms, the held one's by the flanks they are on (degrees, as `round` and `front`). */
-  pushRound: -50,
-  pushFront: 15,
+  lean: Object.freeze({ 'lumbar.lateralFlexion': 9, 'thoracic.lateralFlexion': 4, 'lumbar.flexion': 16, 'thoracic.flexion': 12, 'neck.flexion': -6, 'head.flexion': -6 }) as Readonly<Record<string, number>>,
+  /** Where the holder's palms are: how far under the joint of the shoulder (metres) and how far round to its back (degrees from straight out). */
+  under: 0.03,
+  round: 50,
+  /** How much the fingers point up on it (down, under 0). */
+  down: -0.8,
+  /** Where the held one's palms are: of the way from the shoulder to the elbow, and how far round to the front of the arm (degrees from straight out). */
+  arm: 0.55,
+  front: 85,
+  /** The holder's palms as they push the other off: on the front of its shoulders (degrees, as `round`), gone round it this far from the skin (metres). */
+  pushRound: -20,
+  clears: 0.12,
   /** What is left between the skins, metres: the flesh drawn is fuller than the skin read. */
   flesh: 0.012,
   /** How the fingers bend over what they hold, degrees. */
@@ -43,7 +45,7 @@ export type ClinchPoseRules = typeof CLINCH_POSE
 
 /** 0 the one that grabs, 1 the one held. */
 export type ClinchRole = 0 | 1
-export type ClinchBody = { readonly skeleton: Skeleton; /** The whole pose it stands in: its legs and its root are kept. */ readonly stand: Float64Array }
+export type ClinchBody = { readonly skeleton: Skeleton; /** The whole pose it stands in: its legs and its root are kept, its hips come straight. */ readonly stand: Float64Array }
 
 const SIDES = ['L', 'R'] as const
 const FINGERS = ['index', 'middle', 'ring', 'little'] as const
@@ -97,7 +99,7 @@ export const CLINCH_TRUNK = ['lumbar', 'thoracic', 'neck', 'head'].flatMap((join
 type Seed = readonly [flexion: number, abduction: number, internalRotation: number, elbow: number]
 const SEEDS: readonly (readonly Seed[])[] = [
   [[55, 35, 20, 50], [35, 50, 30, 80], [75, 30, 0, 40]],
-  [[30, 12, 0, 60], [15, 20, 10, 90], [45, 10, -10, 45]],
+  [[30, 12, 0, 90], [15, 20, 10, 110], [50, 10, -10, 70]],
 ]
 
 const kits = new WeakMap<Skeleton, Kit>()
@@ -159,9 +161,9 @@ export type ClinchPose = {
   poseOf(role: ClinchRole): Float64Array
   /**
    * The arms of `role` with the palms on the other, into `arms` (a whole pose: only its arms are written): from its own trunk as `self` has it to the other as `other` has it, `apart` metres from each
-   * other. `push`: how far the palms have come round to the front of what they hold, to push it off (0 to 1). `off`: how far they are from the skin yet, or again, straight out of it (metres). They go on from the arms of the last call, no joint by more than `most` degrees (out of the reach of what it held, an arm would swing round to look for it).
+   * other. `push`: how far the palms have come round to the front of what they hold, to push it off (0 to 1). `off`: how far each is from the skin yet, or again, straight out of it (metres). They go on from the arms of the last call, no joint by more than `most` degrees (out of the reach of what it held, an arm would swing round to look for it).
    */
-  hold(role: ClinchRole, self: Float64Array, other: Float64Array, apart: number, push: number, off: number, arms: Float64Array, most: number): void
+  hold(role: ClinchRole, self: Float64Array, other: Float64Array, apart: number, push: number, off: readonly [number, number], arms: Float64Array, most: number): void
 }
 
 /** (`x`, `y`, `z`) turned by a unit quaternion, into `out` from `o` on. */
@@ -185,6 +187,10 @@ export const createClinchPose = (bodies: readonly [ClinchBody, ClinchBody], rule
     const [joint, axis] = name.split('.') as [string, string]
     return poseSlot(bodies[role]!.skeleton, joint, axis)
   }
+  const hips = bodies.map(({ skeleton }) => {
+    const j = skeleton.index.get('pelvis')!
+    return [skeleton.slot[j]!, skeleton.slot[j]! + skeleton.slotCount[j]!] as const
+  })
   const targets = new Float64Array(3 * 1024)
   const read = (role: number, apart: number, pose: Float64Array = poses[role]!): void => {
     poseSkeleton(bodies[role]!.skeleton, pose, posed[role]!)
@@ -227,22 +233,27 @@ export const createClinchPose = (bodies: readonly [ClinchBody, ClinchBody], rule
       // the hand on this side faces the other's side across
       const across = SIDES[1 - k]!
       const outward = across === 'L' ? 1 : -1
+      const a = joint(other, `shoulder${across}`), b = joint(other, `elbow${across}`)
       if (role === 0) {
-        const a = joint(other, `shoulder${across}`), b = joint(other, `elbow${across}`)
+        const round = (rules.round + (rules.pushRound - rules.round) * push) * DEG
+        // as the back is, bent as it is
+        const q = posed[other]!.orientation, j = bodies[other]!.skeleton.index.get('thoracic')! * 4
+        const turned = (x: number, y: number, z: number): number[] => {
+          const out = new Float64Array(3)
+          turnBy(q[j]!, q[j + 1]!, q[j + 2]!, q[j + 3]!, x, y, z, out, 0)
+          return [...out]
+        }
+        const under = turned(0, -rules.under, 0)
+        palmOn(role, k, skin[other]!, a.map((v, n) => v + under[n]!), turned(outward * Math.cos(round), 0, -Math.sin(round)), turned(-outward * (1 - push), rules.down * (1 - push) + push * 1.2, -1 + push), apart, rules.flesh)
+      } else {
         const on = a.map((v, n) => v + (b[n]! - v) * rules.arm)
         const bone = a.map((v, n) => b[n]! - v)
         const long = Math.hypot(...bone)
-        const round = (rules.round + (rules.pushRound - rules.round) * push) * DEG
-        const way = [outward * Math.cos(round), 0, -Math.sin(round)]
+        const way = [outward * Math.cos(rules.front * DEG), 0, Math.sin(rules.front * DEG)]
         const n = way.reduce((sum, v, i) => sum + (v * bone[i]!) / long, 0)
         const out = way.map((v, i) => v - (n * bone[i]!) / long)
         const size = Math.hypot(...out)
-        palmOn(role, k, skin[other]!, on, out.map((v) => v / size), [0, 0.35 + push, -1], apart, rules.flesh)
-      } else {
-        const [hipL, hipR, highL, highR] = ['hipL', 'hipR', 'shoulderL', 'shoulderR'].map((id) => joint(other, id)) as unknown as [readonly number[], readonly number[], readonly number[], readonly number[]]
-        const on = [0, 1, 2].map((n) => ((hipL[n]! + hipR[n]!) * (1 - rules.flank) + (highL[n]! + highR[n]!) * rules.flank) / 2)
-        const front = (rules.front + (rules.pushFront - rules.front) * push) * DEG
-        palmOn(role, k, trunkSkin[other]!, on, [outward * Math.cos(front), 0, Math.sin(front)], [0, 0.25 + push, -1], apart, rules.flesh)
+        palmOn(role, k, skin[other]!, on, out.map((v) => v / size), [outward, 0.8, 0], apart, rules.flesh)
       }
     }
   }
@@ -257,6 +268,8 @@ export const createClinchPose = (bodies: readonly [ClinchBody, ClinchBody], rule
   const start = (): void => {
     for (const role of [0, 1] as const) {
       const pose = poses[role]
+      // the hips straight to the other, whatever guard it stood in: bladed, they take the heads into each other
+      pose.fill(0, hips[role]![0], hips[role]![1])
       for (const [name, degrees] of Object.entries(rules.lean)) pose[slotOf(role, name)] = degrees
       for (const name of CLINCH_TRUNK) if (!(name in rules.lean)) pose[slotOf(role, name)] = 0
       // (the thumb of a fist would be in what the open hand is on)
@@ -312,8 +325,8 @@ export const createClinchPose = (bodies: readonly [ClinchBody, ClinchBody], rule
     const weights = new Float64Array(armPoints)
     weights.set(HOLD)
     const goal = targets.slice(k * HAND_POINTS * 3, (k + 1) * HAND_POINTS * 3)
-    // the one held goes in first: the arms of the holder are laid round its own
-    const of = role === 1 ? trunkSkin[other]! : skin[other]!
+    // the holder goes first, over the arms of the other: those are laid inside its own
+    const of = role === 0 ? trunkSkin[other]! : skin[other]!
     const keep = rules.flesh / 2
     const depthOf = (x: number, y: number, z: number, point: number): number => {
       const deep = keep - of.distance(x, y, z, keep)
@@ -333,11 +346,11 @@ export const createClinchPose = (bodies: readonly [ClinchBody, ClinchBody], rule
     if (n === SEEDS[role]!.length - 1) pose.set(best[role])
   }
   /**
-   * Where the palms are on the other in the end, carried by the bone under them (the arm held, the ribs): the three points of each palm as `holdOn` has them, with `push` 0 and then 1, in that bone's frame.
+   * Where the palms are on the other in the end, carried by the bone under them (the arm held, the shoulder-blade): the three points of each palm as `holdOn` has them, with `push` 0 and then 1, in that bone's frame.
    * A hand that holds goes with what it holds; looked for on the skin each frame, it slipped about.
    */
   const anchors = [new Float64Array(2 * 2 * HAND_POINTS * 3), new Float64Array(2 * 2 * HAND_POINTS * 3)] as const
-  const boneOf = (role: number, k: number): number => bodies[1 - role]!.skeleton.index.get(role === 0 ? `shoulder${SIDES[1 - k]!}` : 'thoracic')!
+  const boneOf = (role: number, k: number): number => bodies[1 - role]!.skeleton.index.get(role === 1 ? `shoulder${SIDES[1 - k]!}` : 'thoracic')!
   const anchor = (): void => {
     for (const role of [0, 1] as const) {
       read(1 - role, rules.apart)
@@ -374,7 +387,7 @@ export const createClinchPose = (bodies: readonly [ClinchBody, ClinchBody], rule
     const way = [0, 1, 2].map((n) => ((targets[o + 3 + n]! - targets[o + n]!) / BEHIND) * off)
     for (let i = 0; i < HAND_POINTS * 3; i++) targets[o + i] = targets[o + i]! + way[i % 3]!
   }
-  const parts: (() => void)[] = [start, () => bend(0), () => bend(1), () => bend(0), () => bend(1), ...([1, 0] as const).flatMap((role) => [0, 1].flatMap((k) => SEEDS[role]!.map((_, n) => () => reach(role, k, n)))), anchor]
+  const parts: (() => void)[] = [start, () => bend(0), () => bend(1), () => bend(0), () => bend(1), ...([0, 1] as const).flatMap((role) => [0, 1].flatMap((k) => SEEDS[role]!.map((_, n) => () => reach(role, k, n)))), anchor]
   let done = 0
   /** The arms as they were left on the other: gone on from, so an elbow never goes over to another posture. */
   const last = [null, null] as [Float64Array | null, Float64Array | null]
@@ -393,7 +406,8 @@ export const createClinchPose = (bodies: readonly [ClinchBody, ClinchBody], rule
       const from = (last[role] ??= Float64Array.from(poses[role]))
       poseSkeleton(bodies[1 - role]!.skeleton, other, posed[1 - role]!)
       carry(role, apart, push)
-      if (off > 0) for (let k = 0; k < 2; k++) lift(k, off)
+      const round = role === 0 ? rules.clears * Math.sin(Math.PI * push) : 0
+      for (let k = 0; k < 2; k++) if (off[k]! + round > 0) lift(k, off[k]! + round)
       const { follow, digits } = kit[role]
       arms.set(self)
       for (const slot of digits) arms[slot] = poses[role][slot]!
@@ -403,7 +417,7 @@ export const createClinchPose = (bodies: readonly [ClinchBody, ClinchBody], rule
         follow[k]!.pointsOf(arms, goals)
         goals.set(targets.subarray(k * HAND_POINTS * 3, (k + 1) * HAND_POINTS * 3))
         for (const slot of slots) arms[slot] = from[slot]!
-        follow[k]!.solve(arms, goals, FOLLOW, poses[role], undefined, 4)
+        follow[k]!.solve(arms, goals, FOLLOW, poses[role], undefined, 8)
       }
       for (const { slots } of follow) for (const slot of slots) from[slot] = arms[slot] = Math.max(from[slot]! - most, Math.min(from[slot]! + most, arms[slot]!))
     },

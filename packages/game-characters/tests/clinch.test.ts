@@ -24,7 +24,7 @@ describe('how a clinch ends', () => {
       expect(plan.seconds).toBeGreaterThanOrEqual(1)
       expect(plan.seconds).toBeLessThanOrEqual(2.5)
     }
-    expect([...seen].sort()).toEqual(['broken', 'knee', 'release', 'shove'])
+    expect([...seen].sort()).toEqual(['broken', 'knee', 'shove'])
   })
   it('a strong and fresh body breaks out sooner than a weak or a tired one', () => {
     const breaks = (held: pure.ClinchFighter): number => {
@@ -42,15 +42,15 @@ describe('how a clinch ends', () => {
     expect(of(1.76, 'male', 75)).toBeLessThan(0.7)
     expect(of(1.9, 'male', 30)).toBeGreaterThan(of(1.6, 'female', 30))
   })
-  it('a spent body only lets go', () => {
-    for (const roll of [0, 0.3, 0.6, 0.99]) expect(pure.clinchPlanOf({ holder: { tiredness: 0.9, strength: 1 }, held: { tiredness: 1, strength: 0.5 }, rolls: [0, roll] }).ending).toBe('release')
+  it('a spent body has no knee in it: it shoves', () => {
+    for (const roll of [0, 0.3, 0.6, 0.99]) expect(pure.clinchPlanOf({ holder: { tiredness: 0.9, strength: 1 }, held: { tiredness: 1, strength: 0.5 }, rolls: [0, roll] }).ending).toBe('shove')
   })
   it('passes through every moment once, whatever the frames, one of half a second too', () => {
     for (const ending of ['shove', 'knee', 'release', 'broken'] as const) for (const dt of [1 / 120, 1 / 60, 1 / 30, 0.5]) {
       const clinch = pure.createClinch({ seconds: 1.3, ending })
       const { seconds, events } = run(clinch, dt)
       expect(events).toEqual(ending === 'knee' ? ['held', 'knee', 'parted', 'over'] : ['held', 'parted', 'over'])
-      expect(seconds).toBeLessThan(1.3 + 0.5 + 0.7 + 0.5 + dt * 2)
+      expect(seconds).toBeLessThan(1.3 + pure.CLINCH.reach + pure.CLINCH.knee + pure.CLINCH.kneeStays + pure.CLINCH.leave + dt * 3)
       expect(clinch.grip).toBe(0)
       expect(clinch.by).toBe(ending === 'broken' ? 1 : 0)
     }
@@ -100,7 +100,7 @@ describe('the one held gets out of it', () => {
       for (let t = 0; t < at; t += 1 / 60) clinch.step(1 / 60)
       clinch.letGo()
       const { seconds } = run(clinch)
-      expect(seconds).toBeLessThan(0.75)
+      expect(seconds).toBeLessThan(pure.CLINCH.leave + 0.05)
       expect(clinch.grip).toBe(0)
     }
   })

@@ -18,9 +18,8 @@ export type ClinchRules = {
   readonly leave: number
   /** How much of the parting the arms stay as they were before they go back: let go, and pushed off. */
   readonly keeps: readonly [number, number]
-  /** How a hold nobody breaks ends: the shares of the shove and of the knee; the rest lets go. A spent body (`spent` of tiredness on) has no knee nor shove in it: it lets go. */
+  /** How a hold nobody breaks ends: the share of the shove, the rest is a knee. A spent body (`spent` of tiredness on) has no knee in it. It never just opens its arms (`release` is only `letGo`). */
   readonly shove: number
-  readonly kneeShare: number
   readonly spent: number
   /** Seconds a fresh body as strong as the one that holds it takes to break out; it takes longer the more tired it is than the other and the weaker. */
   readonly breakOut: number
@@ -32,10 +31,9 @@ export const CLINCH: ClinchRules = Object.freeze({
   hold: [1, 2.2] as const,
   knee: 0.34,
   kneeStays: 0.1,
-  leave: 0.76,
+  leave: 0.85,
   keeps: [0.38, 0.5] as const,
-  shove: 0.4,
-  kneeShare: 0.35,
+  shove: 0.55,
   spent: 0.85,
   breakOut: 1.7,
   press: [0.4, 0.25] as const,
@@ -51,7 +49,12 @@ export type ClinchFighter = {
 export const clinchStrengthOf = (body: { readonly stature: number; readonly sex: 'male' | 'female'; readonly age: number }): number =>
   (body.stature / 1.76) ** 2 * (body.sex === 'female' ? 0.72 : 1) * (1 - 0.4 * Math.max(0, Math.min(1, (body.age - 45) / 35)))
 
-export type ClinchPlan = { readonly seconds: number; readonly ending: ClinchEnding }
+export type ClinchPlan = {
+  readonly seconds: number
+  readonly ending: ClinchEnding
+  /** Who ends it (default: the holder, or the one held when it is `broken`). */
+  readonly by?: 0 | 1
+}
 /** How long the hold lasts and how it ends. `rolls`: two numbers from 0 to 1. */
 export const clinchPlanOf = (params: { readonly holder: ClinchFighter; readonly held: ClinchFighter; readonly rolls: readonly [number, number]; readonly rules?: ClinchRules }): ClinchPlan => {
   const { holder, held, rolls, rules = CLINCH } = params
@@ -59,7 +62,7 @@ export const clinchPlanOf = (params: { readonly holder: ClinchFighter; readonly 
   const effort = (body: ClinchFighter): number => Math.max(0.1, body.strength * (1 - 0.6 * body.tiredness))
   const breaks = (rules.breakOut * effort(holder)) / effort(held)
   if (breaks < seconds) return { seconds: Math.max(rules.hold[0], breaks), ending: 'broken' }
-  const ending = holder.tiredness >= rules.spent ? 'release' : rolls[1] < rules.shove ? 'shove' : rolls[1] < rules.shove + rules.kneeShare ? 'knee' : 'release'
+  const ending = holder.tiredness >= rules.spent || rolls[1] < rules.shove ? 'shove' : 'knee'
   return { seconds, ending }
 }
 
@@ -69,7 +72,7 @@ export type Clinch = {
   /** Seconds in the phase. */
   readonly t: number
   readonly ending: ClinchEnding
-  /** Who knees and who shoves the other away: the holder (0) unless the one held broke out by it (1). */
+  /** Who knees and who shoves the other away: the holder (0) unless the other broke out by it (1). */
   readonly by: 0 | 1
   /** How much of the hold is on (0 to 1): the arms on the other. */
   readonly grip: number
@@ -81,14 +84,16 @@ export type Clinch = {
   readonly lowers: number
   /** Seconds the arms take to go round. */
   readonly reaches: number
+  /** Seconds the two take to part. */
+  readonly leaves: number
   /** How hard the one held struggles now, -1 to 1: to one side and the other. */
   readonly struggle: number
   /** `dt` seconds on: what happened in them (the array is reused). */
   step(dt: number): readonly ClinchEvent[]
-  /** The one held pulls once: it breaks out when it has pulled enough. `tiredness` its own. */
-  pull(tiredness: number): void
-  /** The one held breaks out now by a knee or a shove of its own, as soon as its arms are up. */
-  breakBy(how: 'knee' | 'shove'): void
+  /** The one held (or `by`) pulls once: it breaks out when it has pulled enough. `tiredness` its own. */
+  pull(tiredness: number, by?: 0 | 1): void
+  /** The one held (or `by`) breaks out now by a knee or a shove of its own, as soon as its arms are up. */
+  breakBy(how: 'knee' | 'shove', by?: 0 | 1): void
   /** It ends now, whatever it was at: the two part (`leave`). */
   letGo(): void
 }
@@ -109,13 +114,14 @@ export const createClinch = (plan: ClinchPlan, rules: ClinchRules = CLINCH): Cli
   let t = 0
   let clock = 0
   let ending = plan.ending
-  let by: 0 | 1 = plan.ending === 'broken' ? 1 : 0
+  let by: 0 | 1 = plan.by ?? (plan.ending === 'broken' ? 1 : 0)
   let grip = 0
   let from = 0
   let pulled = 0
   /** How much the one held struggles: comes in with the hold and dies out after it. */
   let strain = 0
   let wanted: 'knee' | 'shove' | null = null
+  let breaker: 0 | 1 = 1
   /** The knee as the two began to part. */
   let kneeAt = 0
   const lowers = rules.leave * 0.55
@@ -140,7 +146,7 @@ export const createClinch = (plan: ClinchPlan, rules: ClinchRules = CLINCH): Cli
       grip = 1
       if (pulled >= 1 || wanted) {
         ending = wanted === 'knee' ? 'knee' : 'broken'
-        by = 1
+        by = breaker
       } else if (t < plan.seconds) return
       if (ending !== 'knee') events.push('parted')
       go(ending === 'knee' ? 'knee' : 'leave')
@@ -170,6 +176,7 @@ export const createClinch = (plan: ClinchPlan, rules: ClinchRules = CLINCH): Cli
     get knee() { return kneeOf() },
     lowers,
     reaches: rules.reach,
+    leaves: rules.leave,
     get struggle() {
       // two beats that never meet
       return strain * (0.65 * Math.sin(clock * 7.3) + 0.35 * Math.sin(clock * 11.9))
@@ -179,11 +186,15 @@ export const createClinch = (plan: ClinchPlan, rules: ClinchRules = CLINCH): Cli
       for (let left = dt; left > 1e-9 && phase !== 'over'; left -= TICK) tick(Math.min(left, TICK))
       return events
     },
-    pull(tiredness) {
-      if (phase === 'reach' || phase === 'hold') pulled += rules.press[0] + (rules.press[1] - rules.press[0]) * Math.max(0, Math.min(1, tiredness))
+    pull(tiredness, who = 1) {
+      if (phase !== 'reach' && phase !== 'hold') return
+      if (!wanted) breaker = who
+      pulled += rules.press[0] + (rules.press[1] - rules.press[0]) * Math.max(0, Math.min(1, tiredness))
     },
-    breakBy(how) {
-      if (phase === 'reach' || phase === 'hold') wanted ??= how
+    breakBy(how, who = 1) {
+      if (wanted || (phase !== 'reach' && phase !== 'hold')) return
+      wanted = how
+      breaker = who
     },
     letGo() {
       if (phase === 'leave' || phase === 'over') return

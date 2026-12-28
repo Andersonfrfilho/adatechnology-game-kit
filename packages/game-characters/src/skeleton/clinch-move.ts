@@ -13,11 +13,19 @@ import { createPlantedLegs } from './strike-stoop'
  */
 export const CLINCH_MOVE = Object.freeze({
   /** How fast the pair shuffles and turns while it holds, metres and radians a second. */
-  drift: 0.13,
-  turn: 0.4,
-  /** How far apart the two end, and how much further apart the hips go for a knee, metres. */
-  parted: 0.98,
-  kneeRoom: 0.12,
+  drift: 0.26,
+  turn: 0.65,
+  /** How far apart the two end, after a shove and after anything else, and how much nearer the holds pull the two for a knee, metres. */
+  shoved: 1.2,
+  parted: 1,
+  kneePull: 0.07,
+  /** How much narrower than its own stance each stands while it holds: no leg of one between the other's. */
+  stance: 0.62,
+  /** How far the weight goes from a foot to the other in the struggle, metres, and how far the one held gets a hand off to pull it free. */
+  shifts: 0.035,
+  tug: 0.09,
+  /** How far back the one shoved goes over, degrees. */
+  reels: 16,
   /** The share of the way out made by the one that pushes (the other makes the rest). */
   pusher: 0.12,
   /** A foot steps once it is this far from under its body (metres, radians), in so many seconds, so high. */
@@ -25,11 +33,12 @@ export const CLINCH_MOVE = Object.freeze({
   strayTurn: 0.2,
   swing: 0.24,
   quick: 0.17,
+  stamps: 0.08,
   lift: 0.035,
   /** How much lower the hips are than standing, a share of their height. */
   crouch: 0.025,
   /** Once the feet are back under the body, it stands up in so many seconds. */
-  settles: 0.2,
+  settles: 0.12,
   /**
    * The arms on their way in, past the guard of the other: both draw their hands back and open their elbows before they go to each other (shoulder flexion, abduction and turn, elbow; degrees),
    * there at `opened` of the time; the trunks come together from `closes` of it on. Looked for among many: the way that keeps the hands out of each other for bodies of any two sizes.
@@ -40,24 +49,30 @@ export const CLINCH_MOVE = Object.freeze({
   goes: 0.22,
   closes: 0.3,
   /** The palms come to the other from this far off its skin (metres), laid on it from `lays` of the way in on, and leave it so in `lifts` seconds. */
-  off: 0.07,
+  off: 0.1,
   lays: 0.7,
   lifts: 0.15,
   /** The fingers open from here of the way in on. */
   fingers: 0.7,
   /** The palms that push stay on for so many seconds of the way out. */
-  pushes: 0.15,
+  pushes: 0.3,
   /** The fingers close again in so many seconds once the palm is off. */
-  fists: 0.25,
+  fists: 0.35,
   /** How far by the same open posture the arms go back as the two part (0 straight to the guard), the holder's and the held one's. */
-  back: [0.41, 0.5] as readonly [number, number],
+  back: [0, 0] as readonly [number, number],
   /** The struggle: how far the trunks twist and bend to a side, the held one's and the holder's, degrees. */
-  twist: [9, -4] as readonly [number, number],
-  bend: 2.5,
+  twist: [16, -10] as readonly [number, number],
+  bend: 7,
+  /** One drives in and the other gives, then the other way round: how far the hips go, metres, how much the trunks lean with it, degrees, and how fast (radians a second). */
+  drives: 0.04,
+  leans: 7,
+  beat: 6.1,
   /** The knee: how bent, how far the hips go over the standing foot (a share of half the width of the hips) and how far ahead at most (metres). */
   kneeBent: 112,
   over: 0.8,
   ahead: 0.14,
+  /** How far off the skin read the knee stops: the flesh drawn is fuller, metres. */
+  short: 0.04,
   /** How the one kneed folds (degrees) and for how long (seconds). */
   fold: 4,
   folds: 0.45,
@@ -105,7 +120,10 @@ const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.P
 type Foot = { x: number; z: number; yaw: number; from: readonly [number, number, number]; to: readonly [number, number, number]; /** 0 to 1 in the air; 1 on the floor. */ u: number; seconds: number }
 type Body = {
   readonly skeleton: Skeleton
+  /** The hips' own turns with it: a fighter's guard has them bladed and bent, and the heads would go into each other. */
   readonly trunk: Int32Array
+  /** How bent the hips are without the knee, degrees. */
+  tip: number
   readonly arms: Int32Array
   /** Of those, the fingers' and the thumbs'. */
   readonly digits: ReadonlySet<number>
@@ -156,7 +174,8 @@ export const createClinchMove = (params: {
       open,
       on: Float64Array.from(pose.poseOf(role as ClinchRole)),
       other: createPose(params.bodies[1 - role]!.skeleton),
-      trunk: slots((id) => /^(lumbar|thoracic|neck|head)$/.test(id)),
+      trunk: slots((id) => /^(pelvis|lumbar|thoracic|neck|head)$/.test(id)),
+      tip: 0,
       arms: slots((id) => /^(clavicle|shoulder|elbow|forearm|wrist|thumb|index|middle|ring|little)/.test(id)),
       digits: new Set(slots((id) => /^(thumb|index|middle|ring|little)/.test(id))),
       legs: createPlantedLegs(skeleton),
@@ -174,9 +193,12 @@ export const createClinchMove = (params: {
       for (let n = 0; n < 3; n++) body.home[k]![n] = body.base.position[at + n]!
     })
   }
+  /** How much of the narrow stance of the hold is on. */
+  const stood = (): number => (clinch.phase === 'reach' ? smooth((clinch.t / clinch.reaches) * 1.5) : clinch.phase === 'leave' || clinch.phase === 'over' ? 0 : 1)
   const homeOf = (role: number, k: number): [number, number, number] => {
     const { x, z, yaw } = places[role]!
-    const [hx, , hz] = bodies[role]!.home[k]!
+    const narrow = 1 - (1 - moves.stance) * stood()
+    const [hx, hz] = [bodies[role]!.home[k]![0] * narrow, bodies[role]!.home[k]![2] * narrow]
     const c = Math.cos(yaw), s = Math.sin(yaw)
     return [x + hx * c + hz * s, z - hx * s + hz * c, yaw]
   }
@@ -199,6 +221,8 @@ export const createClinchMove = (params: {
   const startApart = pair.d
   const offs = [wrap(places[0].yaw - pair.yaw), wrap(places[1].yaw - pair.yaw - Math.PI)] as const
   let clock = 0
+  /** Who drives in now: 1 the holder, -1 the other. */
+  const drive = (): number => going * Math.sin(clock * moves.beat)
   /** How much of the shuffle is on. */
   let going = 0
   let leftAt = 0
@@ -231,7 +255,7 @@ export const createClinchMove = (params: {
         const foot = feet[KNEE]
         const [x, z, yaw] = homeOf(role, KNEE)
         // the knee's foot comes down by a step from under its body, on the floor as the knee is down
-        if (clinch.phase === 'knee') Object.assign(foot, { x, z, yaw, u: 1 })
+        if (clinch.phase === 'knee') Object.assign(foot, { x: foot.x + (x - foot.x) * clinch.knee, z: foot.z + (z - foot.z) * clinch.knee, yaw: foot.yaw + wrap(yaw - foot.yaw) * clinch.knee, u: 1 })
         else if (foot.u >= 1) Object.assign(foot, { from: [foot.x, foot.z, foot.yaw], u: 0, seconds: clinch.lowers })
       }
       if (feet[0].u >= 1 && feet[1].u >= 1 && !(kneels && clinch.phase === 'knee')) {
@@ -245,7 +269,8 @@ export const createClinchMove = (params: {
       }
       for (const [k, foot] of feet.entries()) {
         if (foot.u >= 1) continue
-        foot.u = Math.min(1, foot.u + dt / foot.seconds)
+        // (the one the knee stands on is put down at once)
+        foot.u = Math.min(1, foot.u + dt / (kneels && clinch.phase === 'knee' ? Math.min(moves.stamps, foot.seconds) : foot.seconds))
         const [x, z, yaw] = homeOf(role, k)
         // ahead of where the body will be as it lands, so it is not behind again at once
         const left = (1 - foot.u) * foot.seconds + 0.5 * foot.seconds * (leaving ? 0.6 : 1)
@@ -278,10 +303,10 @@ export const createClinchMove = (params: {
       next.yaw += moves.turn * drift[1] * going * dt
       if (phase === 'reach') next.d = startApart + (pose.apart - startApart) * clinch.grip
       else if (phase === 'hold') next.d += (pose.apart - pair.d) * (1 - Math.exp(-dt / 0.1))
-      else if (phase === 'knee') next.d = Math.max(pair.d, pose.apart + moves.kneeRoom * clinch.knee)
+      else if (phase === 'knee') next.d = Math.min(pair.d, pose.apart - moves.kneePull * clinch.knee)
       // who makes the way out: the one pushed; with no floor behind it, the other
       let share = clinch.ending === 'release' ? 0.5 : clinch.by === 0 ? 1 - moves.pusher : moves.pusher
-      const out = phase === 'leave' || phase === 'over' ? (Math.max(leftAt, moves.parted) - leftAt) * (clinch.parted - parted) : 0
+      const out = phase === 'leave' || phase === 'over' ? (Math.max(leftAt, clinch.ending === 'shove' || clinch.ending === 'broken' ? moves.shoved : moves.parted) - leftAt) * (clinch.parted - parted) : 0
       const straight = phase === 'reach' ? smooth(clinch.t / 0.25) : 1
       const tried = (at: number): [typeof pair, [ClinchPlace, ClinchPlace]] => {
         const way = out * (at - 0.5)
@@ -338,13 +363,15 @@ export const createClinchMove = (params: {
       pivot[k] = wrap(foot.yaw - place.yaw)
     })
     out[1] = out[1]! - moves.crouch * skeleton.measures.hipHeight * (clinch.phase === 'reach' ? clinch.grip : 1 - smooth(settled / moves.settles))
+    out[0] = out[0]! + (role === 0 ? 1 : -1) * moves.shifts * clinch.struggle
+    out[2] = out[2]! + (role === 0 ? 1 : -1) * moves.drives * drive()
     if (knee > 0) {
       const hip = skeleton.reference[skeleton.index.get('hipL')! * 3]!
       out[0] = out[0]! + hip * moves.over * smooth(knee * 1.6)
       out[2] = out[2]! + ahead * knee
       // the hips go ahead under a chest that stays: the pelvis tips back
       const tip = slotOf(role, 'pelvis', 'flexion')
-      out[tip] = base[tip]! - (Math.atan2(ahead, 0.5) / DEG) * knee
+      out[tip] = body.tip - (Math.atan2(ahead, 0.5) / DEG) * knee
     }
     poseSkeleton(skeleton, out, now, false)
     body.legs(out, posed, now, raise, pivot)
@@ -380,7 +407,7 @@ export const createClinchMove = (params: {
     const raised = Float64Array.from(out[by])
     const other = bodies[1 - by]!, self = bodies[by]!
     poseSkeleton(other.skeleton, out[1 - by]!, other.now, false)
-    skin.read({ skeleton: other.skeleton, posed: other.now, frame: { x: 0, y: 0, z: pose.apart + moves.kneeRoom, yaw: Math.PI } })
+    skin.read({ skeleton: other.skeleton, posed: other.now, frame: { x: 0, y: 0, z: pose.apart - moves.kneePull, yaw: Math.PI } })
     for (let turn = 0; turn < AIMS; turn++) {
     layLegs(by, base, raised, 1)
     poseSkeleton(self.skeleton, raised, self.now, false)
@@ -394,7 +421,7 @@ export const createClinchMove = (params: {
       heights.set([p[j * 3]! + x + qw * tx + qy * tz - qz * ty, p[j * 3 + 1]! + y + qw * ty + qz * tx - qx * tz, p[j * 3 + 2]! + z + qw * tz + qx * ty - qy * tx])
       gap = Math.min(gap, skin.distance(heights[0]!, heights[1]!, heights[2]!))
     }
-    ahead = Math.max(-0.08, Math.min(moves.ahead, ahead + gap * 0.8))
+    ahead = Math.max(-0.08, Math.min(moves.ahead, ahead + (gap - moves.short) * 0.8))
     }
   }
   return {
@@ -425,6 +452,7 @@ export const createClinchMove = (params: {
         // the one pushed off goes back upright before the palms leave it
         const trunk = phase === 'reach' ? smooth((reaching - moves.closes) / (1 - moves.closes)) : push && role !== by ? grip * (1 - smooth(clinch.parted * 1.4)) : grip
         for (const slot of body.trunk) mine[slot] = mine[slot]! + (to[slot]! - mine[slot]!) * trunk
+        body.tip = mine[slotOf(role, 'pelvis', 'flexion')]!
         const add = (joint: string, axis: string, degrees: number): void => {
           const slot = slotOf(role, joint, axis)
           mine[slot] = mine[slot]! + degrees
@@ -432,11 +460,21 @@ export const createClinchMove = (params: {
         const [held, holder] = moves.twist
         add('thoracic', 'twist', (role === 1 ? held : holder) * struggle)
         add('lumbar', 'lateralFlexion', (role === 1 ? 1 : -1) * moves.bend * struggle)
+        add('lumbar', 'flexion', (role === 0 ? 1 : -1) * moves.leans * drive())
         if (foldAt >= 0 && role !== by) {
           const u = (clock - foldAt) / moves.folds
           const fold = moves.fold * (u < 1 ? Math.sin(Math.PI * Math.sqrt(u)) : 0)
           add('lumbar', 'flexion', fold)
           add('neck', 'flexion', fold * 0.5)
+        }
+        if (push && role !== by) {
+          // thrown back by the shove: the trunk goes over behind the hips, and comes up again
+          const reeling = Math.min(1, clinch.t / clinch.leaves)
+          // (it comes with the push, not in one frame)
+          const reel = moves.reels * Math.sin(Math.PI * reeling ** 0.7) * smooth(reeling * 5)
+          add('lumbar', 'flexion', -reel)
+          add('thoracic', 'flexion', -reel * 0.4)
+          add('neck', 'flexion', reel * 0.6)
         }
         layLegs(role, bases[role], mine)
       }
@@ -444,8 +482,8 @@ export const createClinchMove = (params: {
         aimKnee(out, bases[by])
         layLegs(by, bases[by], out[by])
       }
-      // the one held first: the palms of the holder go on its arms
-      for (const role of [1, 0] as const) {
+      // the holder first: the palms of the other go on its arms
+      for (const role of [0, 1] as const) {
         if (role === gone) continue
         const body = bodies[role]
         const mine = out[role]
@@ -453,11 +491,16 @@ export const createClinchMove = (params: {
         // the palms that push leave the other last
         const lets = push && role === by ? moves.pushes : 0
         // once it lets go, only the one that pushes keeps its palms on the other; any other arm goes back from where it was
-        if (gone === null && (phase === 'reach' || phase === 'hold' || phase === 'knee' || (phase === 'leave' && grip > HOLDS) || (push && role === by))) pose.hold(role, mine, phase === 'leave' || other === 0 ? out[other] : body.other, pair.d, push ? smooth(clinch.parted * 2.5) : 0, phase === 'reach' ? moves.off * (1 - smooth((reaching - moves.lays) / (1 - moves.lays))) : phase === 'leave' ? moves.off * smooth((clinch.t - lets) / moves.lifts) : 0, body.on, Math.max(1, (clock - laid) * FASTEST))
-        if (role === 1 && gone === null) {
-          // the arms the holder's palms go to: where they will be, while they are still on their way
-          bodies[0].other.set(mine)
-          for (const slot of body.arms) bodies[0].other[slot] = body.on[slot]!
+        if (gone === null && (phase === 'reach' || phase === 'hold' || phase === 'knee' || (phase === 'leave' && grip > HOLDS) || (push && role === by))) {
+          const off = phase === 'reach' ? moves.off * (1 - smooth((reaching - moves.lays) / (1 - moves.lays))) : phase === 'leave' ? moves.off * smooth((clinch.t - lets) / moves.lifts) : 0
+          // the one held gets a hand off, then the other
+          const pulls = role === 1 && phase === 'hold' ? struggle : 0
+          pose.hold(role, mine, role === 1 && phase === 'reach' ? body.other : out[other], pair.d, push ? smooth(clinch.parted * 2.5) : 0, [off + moves.tug * smooth(pulls * 1.6 - 0.4), off + moves.tug * smooth(-pulls * 1.6 - 0.4)], body.on, Math.max(1, (clock - laid) * FASTEST))
+        }
+        if (role === 0 && gone === null && phase === 'reach') {
+          // the arms the other's palms go to: where they will be, while they are still on their way
+          bodies[1].other.set(mine)
+          for (const slot of body.arms) bodies[1].other[slot] = body.on[slot]!
         }
         for (const slot of body.arms) {
           const to = body.on[slot]!
