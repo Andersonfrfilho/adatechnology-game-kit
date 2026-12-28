@@ -1,5 +1,12 @@
 # @adatechnology/game-weapons-three
 
+## 0.37.1
+
+### Patch Changes
+
+- Updated dependencies [f1b2da2]
+  - @adatechnology/game-characters@0.8.0
+
 ## 0.37.0
 
 ### Minor Changes
