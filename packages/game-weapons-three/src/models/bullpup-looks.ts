@@ -1,3 +1,4 @@
+import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import { heatify } from './kit'
 import type { ModelKit } from './kit'
 import { rail } from './details'
@@ -39,16 +40,17 @@ function addControls(look: BullpupLook, spec: { gripX: number; gripY: number; gr
 
 function addBarrel(look: BullpupLook, from: number, hiderLength: number, hiderRadius: number, spigot: boolean): void {
   const { kit, group, parts, length } = look
-  const { M, box, cylinderX } = kit
+  const { M, box } = kit
   const hiderStart = length - hiderLength
-  heatify(parts.glow, cylinderX(group, 0.0072, hiderStart - from + 0.01, M.metal, (from + hiderStart) / 2 + 0.005, 0, 0, 14))
-  if (spigot) for (let i = 0; i < 6; i++) cylinderX(group, 0.0098, 0.0035, M.metal, from + 0.012 + i * 0.012, 0, 0, 12)
-  heatify(parts.glow, cylinderX(group, hiderRadius, hiderLength, M.dark, length - hiderLength / 2, 0, 0, 16))
+  const bore = boreIn('5.56×45', 0.0072)
+  heatify(parts.glow, boredX(kit, group, { radius: 0.0072, bore, length: hiderStart - from + 0.01, material: M.metal, x: (from + hiderStart) / 2 + 0.005, segments: 14 }))
+  if (spigot) for (let i = 0; i < 6; i++) boredX(kit, group, { radius: 0.0098, bore: bore + BORE_CLEARANCE, length: 0.0035, material: M.metal, x: from + 0.012 + i * 0.012, segments: 12 })
+  heatify(parts.glow, boredX(kit, group, { radius: hiderRadius, bore: bore + BORE_CLEARANCE, length: hiderLength, material: M.dark, x: length - hiderLength / 2 }))
   for (let i = 0; i < 4; i++) {
     const angle = (i * Math.PI) / 2 + Math.PI / 4
     box(group, hiderLength * 0.55, 0.003, 0.004, M.hole, length - hiderLength * 0.45, Math.cos(angle) * hiderRadius, Math.sin(angle) * hiderRadius, 0, 0, angle)
   }
-  cylinderX(group, 0.0055, 0.004, M.hole, length + 0.0005, 0, 0, 12)
+  boreBottom(kit, group, { muzzle: length, bore })
   parts.muzzle = kit.mark(group, length + 0.01, 0, 0)
 }
 

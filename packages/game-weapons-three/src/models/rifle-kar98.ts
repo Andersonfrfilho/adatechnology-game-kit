@@ -1,3 +1,4 @@
+import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
@@ -50,16 +51,17 @@ function buildAction(kit: ModelKit, group: Parent, parts: ModelParts): void {
 /** The barrel, the tangent rear sight on its base, the single barrel band, the nose cap with its bayonet lug and the hooded front sight. */
 function buildBarrel(kit: ModelKit, group: Parent, parts: ModelParts, length: number): void {
   const { M, box, cylinderX } = kit
-  heatify(parts.glow, cylinderX(group, 0.0085, length - RECEIVER_END, M.metal, (length + RECEIVER_END) / 2, 0, 0, 16))
+  const bore = boreIn('7.92×57', 0.0085)
+  heatify(parts.glow, boredX(kit, group, { radius: 0.0085, bore, length: length - RECEIVER_END, material: M.metal, x: (length + RECEIVER_END) / 2 }))
   cylinderX(group, 0.0115, 0.06, M.metal, RECEIVER_END + 0.03, 0, 0, 16)
   box(group, 0.075, 0.012, 0.02, M.dark, 0.6, 0.0175, 0)
   box(group, 0.06, 0.004, 0.012, M.steelL, 0.605, 0.025, 0, 0.12)
   cylinderX(group, 0.0215, 0.014, M.metal, BAND_X, -0.004, 0, 18)
   box(group, 0.04, 0.026, 0.032, M.metal, NOSE_X, -0.012, 0)
   box(group, 0.008, 0.014, 0.01, M.metal, NOSE_X + 0.004, -0.032, 0)
-  cylinderX(group, 0.0118, 0.022, M.dark, length - 0.04, 0, 0, 16)
+  boredX(kit, group, { radius: 0.0118, bore: bore + BORE_CLEARANCE, length: 0.022, material: M.dark, x: length - 0.04 })
   box(group, 0.022, 0.018, 0.012, M.dark, length - 0.04, 0.014, 0)
-  cylinderX(group, 0.0045, 0.004, M.hole, length + 0.0005, 0, 0, 12)
+  boreBottom(kit, group, { muzzle: length, bore })
 }
 
 /** The Mauser Kar98k: long bolt action, full wooden stock, one barrel band, nose cap and the internal five-round magazine flush with the stock. */

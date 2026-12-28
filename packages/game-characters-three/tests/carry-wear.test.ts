@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
+import { coincidentFacesOf, describeCoincidentFaces } from '@adatechnology/game-shapes-three'
+
 import { createCarryWear } from '../src/mannequin/carry-wear'
 import { createPlayerMannequin } from '../src/runtime/player-mannequin'
 
@@ -30,5 +32,13 @@ describe.each(['male', 'female'] as const)('what a %s wears', (sex) => {
     const shown = sizeOn(true)
     expect(shown.every(Number.isFinite)).toBe(true)
     sizeOn(false).forEach((value, i) => expect(value).toBeCloseTo(shown[i]!, 6))
+  })
+
+  it.each(Object.keys(WORN))('%s: no two faces on one plane', (name) => {
+    const { mannequin } = createPlayerMannequin({ THREE, body: { sex }, solve: () => undefined })
+    const piece = WORN[name]!(createCarryWear(THREE, mannequin))
+    const hits = coincidentFacesOf(piece.root, { maxHits: Number.POSITIVE_INFINITY })
+    expect(hits.length, describeCoincidentFaces(hits)).toBe(0)
+    piece.dispose()
   })
 })

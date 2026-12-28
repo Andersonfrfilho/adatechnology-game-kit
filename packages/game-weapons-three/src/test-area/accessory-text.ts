@@ -1,3 +1,5 @@
+import type { AccessoryMenuText } from './accessory-menu'
+
 /** The words of the accessory bench, by locale (`en` and `pt-BR`). */
 export interface AccessoryText {
   none: string
@@ -18,13 +20,30 @@ export interface AccessoryText {
   noDot: string
   noStock: string
   noLauncher: string
-  menu: { title: string; fitted: string; keys: string; turns: string }
+  menu: AccessoryMenuText
+  /** Said once the part is on or off the gun, and when its key turns it. */
+  fitted: string
+  removed: string
+  interrupted: string
+  secondsLeft: string
+  /** What was chosen while the gun is busy. */
+  later: string
+  takeOff: string
+  dropped: string
+  switchedOn: string
+  switchedOff: string
+  stockFolded: string
+  stockOpen: string
+  launcherOn: string
+  launcherOff: string
+  /** Why the gun does not take or give the part, by the rule's refusal. */
+  refusals: Record<string, string>
 }
 
 export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
   en: {
     none: 'None',
-    mounts: { muzzle: 'Muzzle', rail_top: 'Top rail', rail_left: 'Left rail', rail_right: 'Right rail', rail_bottom: 'Bottom rail', underbarrel: 'Under the barrel', magazine: 'Magazine', feed: 'Feed (backpack)', sling: 'Sling', barrel: 'Barrel' },
+    mounts: { muzzle: 'Muzzle', rail_top: 'Top rail', rail_left: 'Left rail', rail_right: 'Right rail', rail_bottom: 'Bottom rail', underbarrel: 'Under the barrel', magazine: 'Magazine', feed: 'Feed (backpack)', sling: 'Sling', barrel: 'Barrel', stock: 'Stock' },
     actions: {
       light: { name: 'Light on/off (L)', hint: 'Turns the weapon light on or off' },
       laser: { name: 'Laser on/off (K)', hint: 'Turns the laser sight on or off' },
@@ -38,6 +57,10 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     yes: 'yes',
     no: 'no',
     attachments: {
+      stock_870_sporter_walnut: 'One-piece stock, walnut',
+      stock_870_sporter_hardwood: 'One-piece stock, hardwood',
+      stock_870_sporter_synthetic: 'One-piece stock, synthetic',
+      stock_870_pistol_synthetic: 'Pistol grip stock, synthetic',
       suppressor: 'Suppressor',
       oil_filter_suppressor: 'Improvised oil filter suppressor',
       integral_suppressor: 'Integral suppressor',
@@ -56,6 +79,8 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
       pso_1: 'PSO-1 scope',
       fixed_scope_10x: 'Fixed 10x scope of the M24',
       vertical_grip: 'Vertical foregrip',
+      forend_grip_shells: 'Forend with vertical grip and shells',
+      forend_grip_shells_mossberg: 'Forend with vertical grip and shells',
       bipod: 'Bipod',
       m203: 'M203 grenade launcher',
       gp_25: 'GP-25 grenade launcher',
@@ -84,11 +109,25 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     noDot: 'No dot sight that turns on or off on this weapon',
     noStock: 'This weapon has no stock that folds or slides',
     noLauncher: 'No launcher under the barrel of this weapon',
-    menu: { title: 'Accessories', fitted: 'on', keys: 'The number puts it on or takes it off', turns: 'switches it' },
+    menu: { title: 'Accessories', fitted: 'on', keys: 'A number opens a category, then puts a part on or takes it off', turns: 'switches it', back: 'Back', groups: { sights: 'Sights', stock: 'Stock', barrel: 'Barrel', muzzle: 'Muzzle', beams: 'Light and laser', other: 'Others' } },
+    fitted: '{attachment} is on {weapon}',
+    removed: '{attachment} is off {weapon}',
+    interrupted: 'Interrupted: {attachment} on {weapon}',
+    secondsLeft: '{seconds} s left',
+    later: 'Next: {attachment}',
+    takeOff: 'take {attachment} off',
+    dropped: 'Interrupted: {attachment} is not changed',
+    switchedOn: '{attachment}: on',
+    switchedOff: '{attachment}: off',
+    stockFolded: 'Stock folded',
+    stockOpen: 'Stock open',
+    launcherOn: 'Launcher under the barrel in hand',
+    launcherOff: 'Back to the weapon',
+    refusals: { no_mount: 'the weapon has no place for it', interface: 'it does not fit that mount', caliber: 'wrong calibre', category: 'not for this kind of weapon', occupied: 'the place is taken', blocked: 'another part is in the way', rejected: 'it does not go with what is on', install: 'it takes a workbench', fixed: 'it is part of the weapon', not_fitted: 'it is not on the weapon', unknown: 'unknown part', busy: 'the hands are busy' },
   },
   'pt-BR': {
     none: 'Nenhum',
-    mounts: { muzzle: 'Boca do cano', rail_top: 'Trilho superior', rail_left: 'Trilho esquerdo', rail_right: 'Trilho direito', rail_bottom: 'Trilho inferior', underbarrel: 'Sob o cano', magazine: 'Carregador', feed: 'Alimentação (mochila)', sling: 'Bandoleira', barrel: 'Cano' },
+    mounts: { muzzle: 'Boca do cano', rail_top: 'Trilho superior', rail_left: 'Trilho esquerdo', rail_right: 'Trilho direito', rail_bottom: 'Trilho inferior', underbarrel: 'Sob o cano', magazine: 'Carregador', feed: 'Alimentação (mochila)', sling: 'Bandoleira', barrel: 'Cano', stock: 'Coronha' },
     actions: {
       light: { name: 'Ligar/desligar a lanterna (L)', hint: 'Liga ou desliga a lanterna da arma' },
       laser: { name: 'Ligar/desligar o laser (K)', hint: 'Liga ou desliga o laser da arma' },
@@ -102,6 +141,10 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     yes: 'sim',
     no: 'não',
     attachments: {
+      stock_870_sporter_walnut: 'Inteiriça, nogueira',
+      stock_870_sporter_hardwood: 'Inteiriça, madeira de lei',
+      stock_870_sporter_synthetic: 'Inteiriça, polímero preto',
+      stock_870_pistol_synthetic: 'Cabo de pistola, polímero preto',
       suppressor: 'Supressor',
       oil_filter_suppressor: 'Supressor de filtro de óleo',
       integral_suppressor: 'Supressor integrado',
@@ -120,6 +163,8 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
       pso_1: 'Mira PSO-1',
       fixed_scope_10x: 'Luneta fixa 10×',
       vertical_grip: 'Empunhadura vertical',
+      forend_grip_shells: 'Telha com cabo vertical e cartuchos',
+      forend_grip_shells_mossberg: 'Telha com cabo vertical e cartuchos',
       bipod: 'Bipé',
       m203: 'Lança-granada M203',
       gp_25: 'Lança-granada GP-25',
@@ -148,7 +193,21 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     noDot: 'Esta arma não tem mira red dot que liga e desliga',
     noStock: 'Esta arma não tem coronha que dobre ou recolha',
     noLauncher: 'Esta arma não tem lança-granada sob o cano',
-    menu: { title: 'Acessórios', fitted: 'posto', keys: 'O número põe ou tira', turns: 'liga e desliga' },
+    menu: { title: 'Acessórios', fitted: 'posto', keys: 'O número abre a categoria e depois põe ou tira a peça', turns: 'liga e desliga', back: 'Voltar', groups: { sights: 'Miras', stock: 'Coronha', barrel: 'Cano', muzzle: 'Boca do cano', beams: 'Lanterna e laser', other: 'Outros' } },
+    fitted: 'Posto: {attachment} em {weapon}',
+    removed: 'Tirado: {attachment} de {weapon}',
+    interrupted: 'Interrompido: {attachment} em {weapon}',
+    secondsLeft: 'faltam {seconds} s',
+    later: 'Depois: {attachment}',
+    takeOff: 'tirar {attachment}',
+    dropped: 'Interrompido: {attachment} não foi posto',
+    switchedOn: 'Ligou: {attachment}',
+    switchedOff: 'Desligou: {attachment}',
+    stockFolded: 'Coronha dobrada',
+    stockOpen: 'Coronha aberta',
+    launcherOn: 'Lança-granada sob o cano na mão',
+    launcherOff: 'De volta à arma',
+    refusals: { no_mount: 'a arma não tem onde pôr', interface: 'não serve nesse encaixe', caliber: 'calibre errado', category: 'não é para esse tipo de arma', occupied: 'o lugar está ocupado', blocked: 'outra peça está no caminho', rejected: 'não combina com o que está posto', install: 'precisa de bancada', fixed: 'faz parte da arma', not_fitted: 'não está na arma', unknown: 'peça desconhecida', busy: 'as mãos estão ocupadas' },
   },
 }
 

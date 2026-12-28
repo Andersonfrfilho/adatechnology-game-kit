@@ -1,3 +1,4 @@
+import { boreBottom, boredX } from './muzzle-bore'
 import type * as THREE from 'three'
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
@@ -47,7 +48,8 @@ export function buildFlamethrower(kit: ModelKit, group: THREE.Group, parts: Mode
   parts.kick = 0.15
   heatify(parts.glow, cylinderX(group, 0.016, 0.62, M.steel, 0.42, 0, 0, 14))
   cylinderX(group, 0.022, 0.1, M.dark, 0.78, 0, 0, 14)
-  heatify(parts.glow, cylinderX(group, 0.013, 0.1, M.steel, 0.88, 0, 0, 12, 0.009))
+  heatify(parts.glow, boredX(kit, group, { radius: 0.013, radiusEnd: 0.009, bore: 0.005, length: 0.1, material: M.steel, x: 0.88, segments: 12 }))
+  boreBottom(kit, group, { muzzle: 0.93, bore: 0.005 })
   cylinderX(group, 0.018, 0.02, M.metal, 0.73, 0, 0, 14)
   cylinderX(group, 0.012, 0.06, M.metal, 0.84, -0.025, 0, 10)
   pilot(kit, group, 0.92, -0.012)
@@ -78,8 +80,9 @@ export function buildFlamethrower(kit: ModelKit, group: THREE.Group, parts: Mode
 export function buildImprovisedFlamethrower(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   const { M, box, cylinderX, cylinderY, sphere } = kit
   parts.kick = 0.12
-  heatify(parts.glow, cylinderX(group, 0.011, 0.66, M.pipe, 0.38, 0, 0, 12))
-  heatify(parts.glow, cylinderX(group, 0.015, 0.06, M.steel, 0.74, 0, 0, 12, 0.01))
+  heatify(parts.glow, boredX(kit, group, { radius: 0.011, bore: 0.006, length: 0.66, material: M.pipe, x: 0.38, segments: 12 }))
+  heatify(parts.glow, boredX(kit, group, { radius: 0.015, radiusEnd: 0.01, bore: 0.006, length: 0.06, material: M.steel, x: 0.74, segments: 12 }))
+  boreBottom(kit, group, { muzzle: 0.77, bore: 0.006 })
   cylinderX(group, 0.006, 0.05, M.metal, 0.735, -0.02, 0, 8)
   pilot(kit, group, 0.77, -0.02)
   cylinderY(group, 0.012, 0.04, M.redPaint, 0.72, -0.055, 0, 10)

@@ -1,3 +1,4 @@
+import { boreBottom, boreIn, boredX } from './muzzle-bore'
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
 import { scope } from './details'
@@ -13,7 +14,9 @@ export function buildP90(kit: ModelKit): BuiltModel {
   box(group, 0.08, 0.04, 0.03, M.hole, 0.21, -0.06, 0)
   box(group, 0.06, 0.132, 0.056, M.poly, 0.03, -0.029, 0)
   box(group, 0.05, 0.03, 0.056, M.poly, 0.33, -0.04, 0)
-  heatify(parts.glow, cylinderX(group, 0.008, 0.09, M.metal, 0.43, 0, 0, 16))
+  const bore = boreIn('5.7×28', 0.008)
+  heatify(parts.glow, boredX(kit, group, { radius: 0.008, bore, length: 0.09, material: M.metal, x: 0.43 }))
+  boreBottom(kit, group, { muzzle: 0.475, bore })
   const magazine = kit.pivot(group, 0.22, 0.047, 0)
   parts.mag = magazine
   parts.magDir = 1
