@@ -11,10 +11,6 @@ const GUNS = Object.keys(SUBMACHINE_GUNS).filter((id) => worksByMagazine(buildWe
 const cases = GUNS.flatMap((weapon) => (['R', 'L'] as const).flatMap((side) => (['reload', 'reload_empty'] as const).map((action) => ({ weapon, side, action }))))
 /** The shares of a reload in which the hand is on the gun or on the belt: the handle, the old magazine, the new one in its sleeve and in the well. Between them it is in the air, and what it carries goes with it (`follow`). */
 const HOLDS = { reload: [[0.16, 0.26], [0.49, 0.54], [0.75, 0.84]], reload_empty: [[0.16, 0.42], [0.57, 0.6], [0.76, 0.82]] } as const
-/** Metres the hand may be off its way in the air; the MP5K's, off its front grip, is still to come down. */
-const ASTRAY: Readonly<Record<string, number>> = { hk_mp5k: 0.065 }
-/** Metres the hand may go in a frame; the MP5K's trip to the belt is still too quick. */
-const PACE: Readonly<Record<string, number>> = { hk_mp5k: 0.1 }
 const secondsOf = (weapon: string): number => (WEAPONS.find(({ id }) => id === weapon)!.action as { timings?: { reload?: number } }).timings?.reload ?? 2.5
 
 describe('a gun fed by magazines in the hands', () => {
@@ -57,10 +53,10 @@ describe('a gun fed by magazines in the hands', () => {
     expect(drawn > 0.03, 'only a dry gun has its handle drawn').toBe(action === 'reload_empty' && SUBMACHINE_GUNS[weapon]!.holdsOpen === false)
     expect(mag.position.distanceTo(rest.mag)).toBeLessThan(1e-6)
     expect(handle.position.distanceTo(rest.handle)).toBeLessThan(1e-6)
-    expect(jump, 'metres in a frame').toBeLessThan(PACE[weapon] ?? 0.095)
+    expect(jump, 'metres in a frame').toBeLessThan(0.095)
     expect(worst, `at ${at.toFixed(2)} | ${misses.join(' ')}`).toBeLessThan(0.012)
     expect(raised, `the elbow over the shoulder at ${raisedAt.toFixed(2)} | ${elbows.join(' ')}`).toBeLessThan(0.07)
-    expect(astray, 'metres off its way in the air').toBeLessThan(ASTRAY[weapon] ?? 0.05)
+    expect(astray, 'metres off its way in the air').toBeLessThan(0.05)
     gunner.dispose()
   })
 })

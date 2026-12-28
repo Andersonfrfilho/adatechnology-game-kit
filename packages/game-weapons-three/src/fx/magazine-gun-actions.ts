@@ -24,8 +24,8 @@ const UNDER_WELL = 0.13
 const LETS_GO = 0.06
 /** From the middle of the palm's bones to the face of what lies in it, metres. */
 const PALM = 0.018
-/** The hand goes this far out of the body on its way from the belt. */
-const AROUND = 0.08
+/** The hand goes this far out of the body on its way from the belt. A gun with no stock is held closer to the chest: by the lesser way the hand passes where the arm has no elbow for it. */
+const AROUND = { stocked: 0.08, stockless: 0.14 } as const
 const FLANK_JOINS = 0.25
 /** The hand comes to the belt from this far over the magazine, metres, for the last share of its way there; and draws the new one straight up for the first share of its way back. */
 const OVER_BELT = 0.07
@@ -77,6 +77,7 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
   /** The support hand's own side of the gun: the left of a right-handed shooter. */
   const own = side === 'L' ? 1 : -1
   const one = v(1, 1, 1)
+  const around = model.parts.stockMeshes ? AROUND.stocked : AROUND.stockless
   const matrixOf = ({ position, quaternion }: Frame): THREE_NS.Matrix4 => new THREE.Matrix4().compose(position, quaternion, one)
   const toFrame = (matrix: THREE_NS.Matrix4, into: { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }): Frame => {
     matrix.decompose(into.position, into.quaternion, v())
@@ -277,7 +278,7 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
       const lands = eased(1 - STRAIGHT.down, 1, go)
       toFrame(atBelt.clone().multiply(holdMatrix.spare), B).position.addScaledVector(lift, OVER_BELT * (1 - lands))
       turnedOver(onGun('magazine', lowered(LETS_GO), A), B, eased(0, 1 - STRAIGHT.down, go))
-      target.position.addScaledVector(scratch.set(0, 0, 1).applyQuaternion(socket.quaternion), AROUND * (1 - lain) * Math.sin(Math.PI * go))
+      target.position.addScaledVector(scratch.set(0, 0, 1).applyQuaternion(socket.quaternion), around * (1 - lain) * Math.sin(Math.PI * go))
       setFingers('magazine', 'spare', go)
       return 1 - go
     }
@@ -287,7 +288,7 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
       const go = eased(T.taken, T.under, at)
       toFrame(atBelt.clone().multiply(holdMatrix.spare), A).position.addScaledVector(lift, pouch.clear * eased(0, STRAIGHT.up, go))
       turnedOver(A, onGun('spare', lowered(UNDER_WELL), B), eased(STRAIGHT.up, 1, go))
-      target.position.addScaledVector(scratch.set(0, 0, 1).applyQuaternion(socket.quaternion), AROUND * (1 - lain) * Math.sin(Math.PI * go))
+      target.position.addScaledVector(scratch.set(0, 0, 1).applyQuaternion(socket.quaternion), around * (1 - lain) * Math.sin(Math.PI * go))
       carried = 'spare'
       setFingers('spare', 'spare', 1)
       return go
