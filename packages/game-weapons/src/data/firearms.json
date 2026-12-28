@@ -1128,10 +1128,10 @@
     },
     "mass": 2.9,
     "dimensions": {
-      "length": 0.7,
+      "length": 0.66,
       "barrel": 0.225,
-      "emptyMass": 2.54,
-      "lengthCollapsed": 0.55
+      "emptyMass": 2.88,
+      "lengthCollapsed": 0.49
     },
     "archetype": "smg_9mm",
     "sources": [
@@ -6143,10 +6143,10 @@
     },
     "mass": 3.4,
     "dimensions": {
-      "length": 0.805,
+      "length": 0.773,
       "barrel": 0.146,
       "emptyMass": 3.4,
-      "lengthCollapsed": 0.61
+      "lengthCollapsed": 0.609
     },
     "archetype": "smg_9mm",
     "variantOf": "hk_mp5a3",

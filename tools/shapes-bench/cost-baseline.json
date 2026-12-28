@@ -2481,9 +2481,9 @@
       "materials": 9
     },
     "weapons/hk_mp5a3": {
-      "draws": 110,
-      "triangles": 15044,
-      "materials": 8
+      "draws": 56,
+      "triangles": 13012,
+      "materials": 9
     },
     "weapons/taurus_smt9": {
       "draws": 250,
@@ -2791,9 +2791,9 @@
       "materials": 10
     },
     "weapons/hk_mp5sd3": {
-      "draws": 106,
-      "triangles": 13028,
-      "materials": 7
+      "draws": 58,
+      "triangles": 13336,
+      "materials": 9
     },
     "weapons/fn_parafal": {
       "draws": 98,
@@ -2816,9 +2816,9 @@
       "materials": 6
     },
     "weapons/hk_mp5k": {
-      "draws": 72,
-      "triangles": 9580,
-      "materials": 7
+      "draws": 54,
+      "triangles": 10692,
+      "materials": 9
     },
     "weapons/hk_ump9": {
       "draws": 164,

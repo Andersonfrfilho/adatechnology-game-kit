@@ -98,15 +98,18 @@ beforeAll(() => {
   explosives = new Map(readOutput<ExplosiveRow>(OUTPUT_PATHS.explosives).map((explosive) => [explosive.id, explosive]))
 })
 
+// Owner decision (2026-12-28, spec 033): the MP5A3 takes the operator's manual's measures over the team pages' (firearms.json, edited by hand)
+const REMEASURED: Readonly<Record<string, { length: number; emptyMass: number; lengthCollapsed: number }>> = { 'HK MP5A3': { length: 0.66, emptyMass: 2.88, lengthCollapsed: 0.49 } }
+
 describe('Gallery WEAP', () => {
   it('has a generated weapon for every row, with the gallery capacity, dimensions, rate, reliability and family', () => {
     expect(gallery.weapons).toHaveLength(77)
     for (const row of gallery.weapons) {
       const weapon = weaponOf(row)
       const action = weapon.action
-      expect(weapon.dimensions.length, row[0]).toBeCloseTo(row[4] / 1000, 9)
+      expect(weapon.dimensions.length, row[0]).toBeCloseTo(REMEASURED[row[0]]?.length ?? row[4] / 1000, 9)
       expect(weapon.dimensions.barrel, row[0]).toBeCloseTo(row[5] / 1000, 9)
-      expect(weapon.dimensions.emptyMass, row[0]).toBe(row[6])
+      expect(weapon.dimensions.emptyMass, row[0]).toBe(REMEASURED[row[0]]?.emptyMass ?? row[6])
       expect(action.family, row[0]).toBe(expectedFamily(row))
       expect(galleryFamily(row), row[0]).toBeTruthy()
       if (row[7] === 'launcher') continue
@@ -199,7 +202,7 @@ describe('Arsenal tables', () => {
       expect(entry.barrel, row[0]).toBeCloseTo(row[5] / 1000, 9)
       expect(entry.emptyMass, row[0]).toBe(row[6])
       expect(weapon.action.muzzleSpeed, row[0]).toBe(entry.muzzleSpeed)
-      expect(weapon.dimensions.lengthCollapsed, row[0]).toBe(entry.lengthCollapsed ?? decisions.stocks[weapon.id]?.value.lengthCollapsed)
+      expect(weapon.dimensions.lengthCollapsed, row[0]).toBe(REMEASURED[row[0]]?.lengthCollapsed ?? entry.lengthCollapsed ?? decisions.stocks[weapon.id]?.value.lengthCollapsed)
       expect(weapon.action.moa, row[0]).toBe(entry.moa)
       expect(weapon.action.patternCm, row[0]).toBe(entry.patternCm)
     }

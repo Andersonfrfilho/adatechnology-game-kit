@@ -145,7 +145,8 @@ describe('suppressor, light, laser, launcher', () => {
     rig.sync([])
     expect(model.parts.muzzle!.position.x).toBeCloseTo(rest, 5)
     const integral = fitAttachmentModels(modelOf('hk_mp5sd3').model, [fit('integral_suppressor', 'muzzle', { integral: true })], kit, { catalogue })
-    expect(integral.drawn).toEqual(['integral_suppressor'])
+    // the SD3's builder draws its own, listed in `fittings`: nothing is drawn over it
+    expect(integral.drawn).toEqual([])
   })
 
   it('a suppressor replaces the flash hider the weapon ships with', () => {
@@ -302,14 +303,14 @@ describe('the stock rig', () => {
     })
   })
 
-  it('a retracting stock slides in by the length the data gives (0.70 m to 0.55 m on the MP5A3), and slides back', () => {
+  it('a retracting stock slides in by the length the data gives (0.66 m to 0.49 m on the MP5A3), and slides back', () => {
     const { model, def } = modelOf('hk_mp5a3')
     rigStock(THREE, model, def)
     const clips = clipsOf(model, def)
     expect(checkToolClips(clips, partRegistry(model.parts).keys())).toEqual({ ok: true, problems: [] })
     const pivot = model.parts.stock!
     poseOf(clips, 'collapse', model)
-    expect(pivot.position.x * model.inner.scale.x).toBeCloseTo(0.15, 4)
+    expect(pivot.position.x * model.inner.scale.x).toBeCloseTo(0.17, 4)
     poseOf(clips, 'extend', model)
     expect(pivot.position.x).toBeCloseTo(0, 6)
   })
