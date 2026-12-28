@@ -170,7 +170,7 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
 - Two fighters right against each other (`skeleton/close-quarters.ts` decides, `skeleton/back-hop.ts` hops; owner, 2026-12-23: a body too near grabs or hops back and goes on). `closeActionOf` answers `hop` (and
   how far), `grab` or `none` from the distance, how long they have been close (`closeStateAfter`, close from `near` and until `clear`), the floor free behind, the tiredness, the temperament and the caller's
   seeded `roll`; numbers in `CLOSE_QUARTERS`. `createBackHop` is a hop back on both feet, from the guard to the guard, for a body of any height and age: its centre of mass falls with gravity in the air, the
-  feet stay on the floor before and after. `BACK_HOP` holds its numbers (chosen, not measured); `backHopLongestOf` is the longest a body makes. It draws no grab, and the arms stay as the guard has them.
+  feet stay on the floor before and after. `BACK_HOP` holds its numbers (chosen, not measured); `backHopLongestOf` is the longest a body makes. The arms stay as the guard has them.
 
   ```ts
   state = skeleton.closeStateAfter({ state, distance, dt })
@@ -182,6 +182,10 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   hop.poseAt(t, pose)                                                       // drawn as it is: poseSkeleton(body, pose, posed, false)
   ```
 
+- The standing clinch of two fighters (`skeleton/clinch.ts` the rule, `clinch-pose.ts` the pose, `clinch-move.ts` the two together; owner, 2026-12-28: "a pessoa ou agarra ou dá um pulo para trás e continua"):
+  what `closeActionOf` answers as `grab`. `createClinch` holds for a short time and always ends, by a shove, a knee, letting go (`letGo`) or the held one breaking out (`pull`, by its tiredness); `lose(i)` is a body
+  taken by something else. The taller holds over the arms, the other the upper arms from below; both lean in with the hips apart, turn and give ground in small steps. The poses are keyframes of this package solved
+  with its own arms and legs (no recorded clip); the numbers were chosen and looked at, not measured. Tests: `tests/clinch.test.ts`, `clinch-move.test.ts`, `bout-clinch.test.ts`.
 - The region under the aim (`skeleton/aim-region.ts`, owner 2026-12-22: the blows go where the aim points, "por região", and always land with somebody in reach). `createRegionAim()` keeps
   the body and the region picked (one per who strikes; `reset()` forgets them); `pick(bodies, line)` gives the body, the region, its `SegmentId`, whether the line itself meets the body on a region taken
   and in reach (`direct`: a fist acts either way, a weapon may choose to miss), the contact on the skin (the middle of the region on the side facing the blow, not the spot under the aim) and its normal, world; null only
