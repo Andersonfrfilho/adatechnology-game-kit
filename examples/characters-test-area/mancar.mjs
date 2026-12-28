@@ -56,7 +56,7 @@ try {
     })
   })
   for (const sheet of SHEETS) {
-    const data = await tab.evaluate(async (sheet) => {
+    const data = await tab.evaluate(async (/** @type {(typeof SHEETS)[number]} */ sheet) => {
       const w = /** @type {any} */ (window)
       const room = w.__testRoom
       const { play } = w.__mannequin
