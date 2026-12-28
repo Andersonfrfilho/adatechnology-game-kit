@@ -15,11 +15,16 @@ export const scene = (weapon: string, side: 'R' | 'L', cameraMode: 'first' | 'th
   const goes = { speed: 0, crouch: false }
   const gunner = createMannequinGunner({
     THREE,
-    guns: { create: (request) => guns.create(request as Parameters<typeof guns.create>[0]) as unknown as GunnerGun, show: () => undefined, finishesOf: guns.finishesOf, aim: () => 0 },
+    guns: { create: (request) => guns.create(request as Parameters<typeof guns.create>[0]) as unknown as GunnerGun, show: () => undefined, finishesOf: guns.finishesOf, forendOf: guns.forendOf, aim: () => 0 },
     player: () => ({ pitch, yaw: 0, cameraMode, running: false, speed: 0, position: gunner.avatar.root.position.toArray() }) as never,
     camera,
     side,
     settings: { sex, holster: 'waist', pouch: 'waist', vest: false, supportGrip: 'wrap', finishes: {} },
+    // solved in the frame: left to a worker that is not there, the body told to lie down never does
+    solve: (_kind, _input, here, _wanted, apply, settled) => {
+      apply(here())
+      settled()
+    },
   })
   gunner.hold(weapon)
   const { root } = gunner.avatar

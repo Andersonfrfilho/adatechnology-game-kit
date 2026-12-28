@@ -80,6 +80,8 @@ export interface HeldTool {
   readonly shrug?: number
   /** How far the shoulder of the support hand goes forward with its reach, 0..1 of the most. */
   readonly reaching?: number
+  /** How much of the strap of a slung gun goes down between the arm of its side and the flank, 0..1 (`createHeldRig`'s `aside`); left out, all of it. On the back it goes down under the other arm. */
+  readonly strapAside?: number
   readonly hafts: { readonly working: HeldHaft; readonly support: HeldHaft | null }
   /**
    * A tool placed on the body rather than hung on the hand (a gun at the aim, its stock in the shoulder): where the last `place` put the model, in the frames' space (the body's). The rig

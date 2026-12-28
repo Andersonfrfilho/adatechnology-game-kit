@@ -1146,6 +1146,12 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       }))
       // at its ankle for a gun the body stays where it knelt
       const stopRooted = lent.addBlocker?.(() => gunner?.rooted ?? false)
+      // the flash and the tracer leave from the mouth of the barrel in the hand that fired, not from before the eye
+      const stopMuzzle = lent.setMuzzleSource?.((hand = 'R') => {
+        const tool = (hand === 'L' ? gunner?.offGun : gunner?.gun)?.tool
+        const mouth = !tool || tool.holstered ? null : tool.mouth?.()
+        return mouth ? { ...mouth, drawsFlash: false } : null
+      })
       const stopClear = lent.onClear?.(hide)
       // the room made anew has new tools, none of them told of a shake
       const stopReset = lent.onReset?.(() => {
@@ -1158,6 +1164,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
         stopChange?.()
         stopBlocker?.()
         stopRooted?.()
+        stopMuzzle?.()
         stopClear?.()
         stopEvents()
         stopFrame()

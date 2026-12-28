@@ -2,7 +2,7 @@ import type * as THREE_NS from 'three'
 
 import { worksByMagazine } from './magazine-gun-actions'
 import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit, longGunOf, magazineGunOf, muzzleEnergy } from '@adatechnology/game-weapons'
-import type { AttachmentDef } from '@adatechnology/game-weapons'
+import type { AttachmentDef, FittedAttachment } from '@adatechnology/game-weapons'
 import { buildShellCarrier } from './shell-carrier'
 import type { EffectSink, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
@@ -35,6 +35,8 @@ export interface BodyGunRequest {
   readonly finish?: string
   /** The stock on a gun made with more than one, by its accessory's id. */
   readonly stock?: string
+  /** The accessory in the place of its own forend (`forendOf`). */
+  readonly forend?: FittedAttachment
   /** The thigh's holster hangs lower, under another on the hip of that side. */
   readonly low?: boolean
   /** Its pouch does not fill again by itself: with the last magazine used there is no more to put in. */
@@ -69,6 +71,8 @@ export interface BodyGuns {
   finishesOf(weapon: string): readonly string[]
   /** The hand holds the gun another way with this stock than with the one before it (absent: the one it is born with). */
   regrips(weapon: string, stock: string, before: string | undefined): boolean
+  /** What is in the place of a gun's own forend among what is on it, which the support hand holds another way; undefined: nothing. */
+  forendOf(parts: readonly { readonly id: string; readonly mount: string }[]): FittedAttachment | undefined
   /** The handguns a menu offers, by name: the real ones, not the generic guns that stand for a calibre. */
   handguns(): readonly { readonly id: string; readonly name: string; /** It goes in a holster on the ankle too. */ readonly ankle: boolean }[]
   /** What is heard and seen of a gun someone else fires, `distance` metres away: with `seen`, its flash and its case too. */
@@ -102,7 +106,7 @@ export const createBodyGuns = (): BodyGuns => {
   let shown: BodyGun | null = null
   let shownOff: BodyGun | null = null
   return {
-    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, stock, sights, empty, counted = false, low = false }) {
+    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, stock, forend, sights, empty, counted = false, low = false }) {
       const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
       if (!model) return null
       const { family, mag, slide } = model.parts
@@ -140,6 +144,7 @@ export const createBodyGuns = (): BodyGuns => {
         ...(empty ? { empty } : {}),
         ...(sights ? { sights } : {}),
         ...(stock && CATALOGUE.get(stock)?.stock ? { stock: CATALOGUE.get(stock)!.stock! } : {}),
+        ...(forend ? { forend } : {}),
         ...(finish && (finishesOf(weapon) as readonly string[]).includes(finish) ? { finish: finish as WeaponFinish } : {}),
         accessories: { defs: taken, drawing: () => lent?.drawing?.() ?? { catalogue: CATALOGUE } },
         loose: () => lent?.loose ?? null,
@@ -197,6 +202,7 @@ export const createBodyGuns = (): BodyGuns => {
       const gripOf = (id: string | undefined) => (id ? CATALOGUE.get(id)?.stock?.grip : undefined)
       return gripOf(stock) !== gripOf(before)
     },
+    forendOf: (parts) => (parts as readonly FittedAttachment[]).find(({ id }) => CATALOGUE.get(id)?.replaces === 'forend'),
     aim: () => lent?.aim() ?? 0,
     lend(host) {
       lent = host
