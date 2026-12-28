@@ -54,9 +54,9 @@ Base 636d075d4; 21 armas de catálogo (20 no menu e a SMT9) mais o arquétipo `s
 - [ ] X4 Retém do carregador e do ferrolho: nenhum modelo tem a peça.
 - [ ] X5 Coronha: 16 declaram que dobra ou recolhe, e em nenhuma ela é peça móvel.
 - [ ] X6 Bandoleira: todas aceitam, nenhuma nasce com ela, e nenhum modelo diz onde ela prende (as quatro 12 já têm).
-- [ ] X7 Luneta e ponto vermelho cabem no trilho lateral esquerdo (6 armas; a regra é do acessório e vale para outras armas também).
+- [ ] X7 Luneta e ponto vermelho cabem no trilho lateral esquerdo (SMT9, Vector, Scorpion, MP7A1 e MPX; a regra é do acessório e vale para outras armas também).
 - [ ] X8 Carregador estendido, tambor e acoplador duplo são oferecidos por formato, não por existir para aquela arma.
-- [ ] X9 P90, PS90, Bizon, PPSh, Uzi, Mini Uzi, vz. 61, MP40 e Thompson não têm encaixe para mira, lanterna nem laser: certo nas antigas, a conferir na P90 e na Bizon.
+- [ ] X9 13 armas não têm trilho nenhum (mira, lanterna, laser): MP5A3, MP5SD3, MP5K, P90, PS90, Bizon, PPSh, Uzi, Mini Uzi, MAC-10, vz. 61, MP40 e Thompson. Esperado nas antigas; a conferir em fonte na família MP5, na P90 e na Bizon.
 - [ ] X10 Regra do tiro igual para todas: sem ferrolho aberto, sem câmara, sem ferrolho que fica atrás.
 - [ ] X11 Mãos: no manequim novo só são seguradas e atiram; nenhuma ação (recarga, F, Z, N, B, X, J, G).
 
