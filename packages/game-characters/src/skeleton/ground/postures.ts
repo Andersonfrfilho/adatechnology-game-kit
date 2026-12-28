@@ -131,7 +131,7 @@ const SIDE_ROLL_R: Readonly<Record<'drop' | 'shoulder' | 'back' | 'hip' | 'land'
 
 /**
  * The knockout (owner, 2026-12-19: "o corpo amolece: os joelhos cedem, sem braços para amortecer, e a cabeça acompanha"): a body laid out has no tone. The knees give where it stands, it sits
- * down hard behind its heels or on a hip, and goes the rest of the way flat on its back or on its side; the arms hang and are flung out by the fall (they catch nothing), the head falls with the
+ * down hard behind its heels or topples to a side over its feet, and goes the rest of the way flat on its back or on its side; the arms hang and are flung out by the fall (they catch nothing), the head falls with the
  * trunk. Declared angles inside the ranges (no source gives the posture of a body knocked out; the timing is `FALL_MEASURED_KNOCKOUT` of `falls.ts`); the falls are dynamic (no balance).
  */
 const ARMS_LIMP = { 'shoulder.flexion': 10, 'shoulder.abduction': 12, 'elbow.flexion': 20 } as const
@@ -146,18 +146,21 @@ const ARMS_ON_FLOOR = { 'shoulder.flexion': -10, 'shoulder.abduction': 45, 'shou
 const ARMS_SIDE = { 'shoulderL.flexion': 85, 'shoulderL.abduction': -15, 'elbowL.flexion': 25, 'shoulderR.flexion': 40, 'shoulderR.abduction': -25, 'elbowR.flexion': 30 } as const
 /** The knees given way under a body knocked out: the hips and the knees fold, the pelvis tips back, the spine and the neck slump, the head on the chest, the arms hanging. */
 const KO_BUCKLE = { 'pelvis.flexion': -8, 'hip.flexion': 30, 'knee.flexion': 55, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'neck.flexion': 28, 'head.flexion': 10, ...ARMS_LIMP } as const
-/** Down hard on a hip: the pelvis tipped to that side (`lateral` degrees, + the left), the legs folded, the trunk slumped after it, the arms hanging (limp: they land where the body puts them). */
-const koSeatSide = (lateral: number): readonly Spec[] => [
+/**
+ * Toppling to a side over its own feet (`lateral` degrees, + the left): the knees giving, the pelvis tipped to that side over the feet, which stay where the body stood; from there it goes down
+ * onto the shoulder and the hip with the legs long. Seated with the feet out ahead of it instead (until 2026-12-28) the feet skated half a metre forward on the way to it and another 0.9 m round
+ * to the side, and the pelvis hung 40 cm up for a third of a second. No part of it takes weight, so nothing is solved but where it stands.
+ */
+const koTopple = (lateral: number): readonly Spec[] => [
   {
-    // slumped (the spine and the head fall forward, no tone holds the trunk up) and the arms hanging from the shoulders (review, 2026-12-21: upright on the knees with an arm held out
-    // ahead read as a body with tone)
+    // slumped (the spine and the head fall forward, no tone holds the trunk up; review, 2026-12-21: upright with an arm held out ahead read as a body with tone), the waist sagging to the floor
     angles: {
-      'pelvis.lateralFlexion': lateral, 'pelvis.flexion': -15, 'hip.flexion': 60, 'knee.flexion': 85, 'lumbar.lateralFlexion': 10, 'thoracic.lateralFlexion': 10, 'lumbar.flexion': 20, 'thoracic.flexion': 15,
-      // the upper arm drawn by its weight down across the body, toward the floor it falls to
-      'neck.flexion': 30, 'neck.lateralFlexion': 20, ...ARMS_LIMP, 'shoulderR.abduction': -20, 'elbowR.flexion': 25,
+      'pelvis.lateralFlexion': lateral, 'hip.flexion': 40, 'knee.flexion': 80, 'ankle.dorsiflexion': 25, 'lumbar.lateralFlexion': -8, 'thoracic.lateralFlexion': 5, 'lumbar.flexion': 10, 'thoracic.flexion': 15,
+      // the under arm hangs with the elbow bent ahead: straight along the trunk the body came down on it and lay on it, the pelvis held 28 cm up; the upper one drawn by its weight down across the
+      // body, toward the floor it falls to
+      'neck.flexion': 30, 'neck.lateralFlexion': 20, ...ARMS_LIMP, 'shoulderL.flexion': 0, 'shoulderL.abduction': -10, 'elbowL.flexion': 70, 'shoulderR.abduction': -20, 'elbowR.flexion': 25,
     },
-    free: ['hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
-    touch: [['buttockL', 'thighL']],
+    free: ['root.x', 'root.z'],
   },
 ]
 /** Lying on its left side (the pelvis tipped over 90 degrees to the left), the knees a little bent, the arms where the fall left them, the head on the floor. */
@@ -209,9 +212,9 @@ const KO_POSTURES = {
     },
     { angles: { 'pelvis.flexion': -90, 'hipL.flexion': 25, 'kneeL.flexion': 45, 'hipR.flexion': 5, 'kneeR.flexion': 10, 'ankle.dorsiflexion': -20, 'neck.twist': 30, ...ARMS_ON_FLOOR }, free: ['root.x', 'root.z'] },
   ],
-  ko_seat_side_l: () => koSeatSide(35),
+  ko_topple_l: () => koTopple(60),
   ko_side_l: () => koSide(90),
-  ko_seat_side_r: () => mirrored(koSeatSide(35)),
+  ko_topple_r: () => mirrored(koTopple(60)),
   ko_side_r: () => mirrored(koSide(90)),
 } as const
 

@@ -1,4 +1,7 @@
 import type { CompiledSequence } from './demo-sequences'
+import { FALL_CLOCK, createFallClock, fallMeasureOf } from './fall-clock'
+import type { FallClock } from './fall-clock'
+import { groundOf, placeGroundFrame } from './ground/clips'
 import type { GroundAnimation } from './ground/clips'
 import type { GroundPostureId } from './ground/postures'
 import type { Skeleton } from './skeleton'
@@ -9,7 +12,8 @@ import type { Skeleton } from './skeleton'
  *
  * - the joints in sequence: in a fall the knees give first (`legs`), the pelvis follows, the trunk after it and the head last, whipping on at the impact; in a rise the hip leads and the head
  *   comes last. Each group of joints goes through the clip's postures on its own clock (a window of the fall's progress);
- * - gravity: the pelvis, the trunk and the head go down accelerating (their progress grows as the square of the time, as a free fall does), so the body is fastest at the impact, not stopped;
+ * - gravity: the pelvis, the trunk and the head go down accelerating, so the body is fastest at the impact, not stopped, and no faster than a body falls (`fall-clock.ts` says how far along the
+ *   fall it is at each instant; the windows below are shares of that way, not of the time);
  * - the impact: each group rebounds a little and settles (a damped wobble about the last posture, about 0.2 s), and the body goes on a little the way it fell (a rock: the legs of a body that
  *   lands on its back swing up and come down, a body on its side rolls a few degrees and back);
  * - the arms: out to take the floor ahead of the body in a fall with tone (they reach their catching pose early and give at the impact); limp in a knockout: tone lost in
@@ -57,13 +61,16 @@ export const motionGroupSlotsOf = (skeleton: Skeleton): Uint8Array => {
 
 /** How a group's progress grows inside its window: `gravity` as the square (free fall), `reach` fast then slowing (an arm put out to take the floor), `buckle` between (knees that give), `steady` at the clip's own pace (a body that goes down by stages). */
 export type MotionWarp = 'gravity' | 'reach' | 'buckle' | 'steady'
-/** A group's window of the fall (shares of the fall's time: 0 the body leaves its balance, 1 the pelvis lands), how its progress grows, and when it lands (rebounds) on that scale. */
+/** A group's window of the fall (shares of the fall's way, `fall-clock.ts`: 0 the body leaves its balance, 1 the pelvis lands), how its progress grows, and when it lands (rebounds) on that scale. */
 export type GroupTiming = {
   readonly from: number
   readonly to: number
   readonly warp: MotionWarp
   readonly impact: number
-  /** The group goes ahead in the clip's first step only: it reaches the first posture when the pelvis is this share of the way to it, then waits for it (the knees that give first; ahead later, the legs would straighten under a body still upright). */
+  /**
+   * The group goes ahead in the clip's first step only (the knees that give first; ahead later, the legs would straighten under a body still upright): it starts 1/`lead` times as fast as the
+   * pelvis and they reach the first posture together. Never there first: waiting for the pelvis with the knees already bent, the body stopped half way down (2026-12-28).
+   */
   readonly lead?: number
 }
 /** The fall styles: a sweep (legs taken), a shove (tone kept: the hands take it; a bump that fells too), a knockout (limp) and a kick in the groin (`groin`: nothing throws the body, it goes down by stages with the hands on the blow). */
@@ -90,7 +97,8 @@ export const FALL_OVERLAP: Readonly<Record<FallStyle, Readonly<Record<MotionGrou
     pelvis: { from: 0.04, to: 1, warp: 'gravity', impact: 1 },
     trunk: { from: 0.1, to: 1.1, warp: 'gravity', impact: 1.1 },
     head: { from: 0.2, to: 1.25, warp: 'gravity', impact: 1.25 },
-    arms: { from: 0.08, to: 1.1, warp: 'gravity', impact: 1.1 },
+    // the last but the head: they swing out over the floor as the trunk lands
+    arms: { from: 0.08, to: 1.18, warp: 'gravity', impact: 1.18 },
   },
   // all together, the head a little behind: the hands stay on the belly only while the arms go with the trunk
   groin: {
@@ -120,10 +128,9 @@ export const toneAfterKnockout = (seconds: number): number => Math.max(0, 1 - Ma
 /**
  * The arms of a body with tone (review, 2026-12-20): `ahead`, how far ahead of the trunk they go (a share of the clip): they reach out as the body pitches, not before (ahead on their own, both
  * were out level at the shoulders while the trunk stood upright, a sleepwalker's arms); held to the trunk only until their own clock ran out they jumped 127 degrees in one frame, so they stay
- * held all the way (`armsWithTrunk`), their rebound no more than the trunk's. `speed`: the most the arms go through the clip in a second, in clips per fall (the elbows bending as the
- * hands take the floor went 31 degrees a frame at the speed the falling trunk lands: they give over a tenth of a second after the hands are down). `side`: how much one arm goes ahead of the other, from the seed (two arms in step read as a puppet's).
+ * held all the way (`armsWithTrunk`), their rebound no more than the trunk's (how fast the hands may go is the fall's clock's: `fall-clock.ts`). `side`: how much one arm goes ahead of the other, from the seed (two arms in step read as a puppet's).
  */
-export const FALL_ARMS = { ahead: 0.1, side: 0.05, speed: 0.8 } as const
+export const FALL_ARMS = { ahead: 0.1, side: 0.05 } as const
 /** Seconds each group blends from the pose the body had when it fell (a body with tone: the clip's own arms come in as fast as the legs). */
 const FROM_BLEND: Readonly<Record<MotionGroup, number>> = { legs: 0.07, pelvis: 0.08, trunk: 0.1, head: 0.13, arms: 0.1 }
 
@@ -210,21 +217,50 @@ export type FallMotion = {
  * The fall of body `skeleton` along ground clip `animation` (compiled: `compiled`) played at `rate` (the clip's time over the real time, `fallOf`), in `style`, varied by `seed` (`fallSeedOf`;
  * 0.5 is the plain one); `rocks` false leaves out the rock after the impact (to read the sequence of the joints alone). Allocates its buffers once.
  */
-export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence, animation: GroundAnimation, style: FallStyle, rate: number, seed = 0.5, rocks = true): FallMotion => {
+export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence, animation: GroundAnimation, style: FallStyle, rate: number, seed = 0.5, rocks = true): FallMotion =>
+  motionOf(skeleton, compiled, animation, style, rate, seed, rocks, fallClockOf(skeleton, compiled, animation, style))
+
+const CLOCKS = new WeakMap<GroundAnimation, Map<FallStyle, FallClock>>()
+/** The clock a body falls along `animation` by (`createFallClock`), in `style`: the same for every seed. Null for a body that goes down by stages (`groin`): it keeps the clip's own pace. Kept per body and clip. */
+export const fallClockOf = (skeleton: Skeleton, compiled: CompiledSequence, animation: GroundAnimation, style: FallStyle): FallClock | null => {
+  if (style === 'groin') return null
+  let clocks = CLOCKS.get(animation)
+  if (!clocks) CLOCKS.set(animation, (clocks = new Map()))
+  let clock = clocks.get(style)
+  if (!clock) {
+    const latest = Math.max(...MOTION_GROUPS.map((group) => FALL_OVERLAP[style][group].to))
+    const volume = groundOf(skeleton).volume
+    const ways = [0.5, 0, 1].map((seed) => {
+      const way = motionOf(skeleton, compiled, animation, style, 1, seed, false, null)
+      return (progress: number, pose: Float64Array): number => way.sample(progress * way.duration, pose)
+    })
+    clock = createFallClock(skeleton, fallMeasureOf(style), FALL_CLOCK.joints[style], latest, ways, (t, posed) => placeGroundFrame(volume, animation, t, posed))
+    clocks.set(style, clock)
+  }
+  return clock
+}
+
+/** The fall by its clock; without one the way itself, its progress even in time (and, unless it is a fall by stages, no rebound: `fallClockOf` reads it). */
+const motionOf = (skeleton: Skeleton, compiled: CompiledSequence, animation: GroundAnimation, style: FallStyle, rate: number, seed: number, rocks: boolean, clock: FallClock | null): FallMotion => {
   const clip = compiled.times[compiled.times.length - 1]!
   const duration = clip / rate
   const groups = motionGroupSlotsOf(skeleton)
   const staged = style === 'groin'
   const vary = staged ? 0 : (seed - 0.5) * 2
+  const last = animation.keys[animation.keys.length - 1]!
+  const landing = LANDINGS[last.posture] ?? { kind: 'front', side: 0 }
+  // onto its front the hands and the trunk are what takes the floor: out of step they let the body drop between one and the other
+  const loose = landing.kind === 'front' ? 0 : 0.03
   // the variety: the trunk, the head and the arms a little earlier or later, the rebound a little more or less (the legs and the pelvis keep the measured descent)
   const timing = MOTION_GROUPS.map((group) => {
     const base = FALL_OVERLAP[style][group]
-    const shift = group === 'legs' || group === 'pelvis' ? 0 : vary * (group === 'arms' ? 0.05 : 0.03)
+    const shift = group === 'legs' || group === 'pelvis' ? 0 : vary * loose
     return { ...base, from: Math.max(0, base.from + shift), to: base.to + shift, impact: base.impact + shift }
   })
-  const bounce = MOTION_GROUPS.map((group) => FALL_BOUNCE[style][group] * (1 + 0.25 * vary))
-  const last = animation.keys[animation.keys.length - 1]!
-  const landing = LANDINGS[last.posture] ?? { kind: 'front', side: 0 }
+  const bounce = MOTION_GROUPS.map((group) => (clock || staged ? FALL_BOUNCE[style][group] * (1 + 0.25 * vary) : 0))
+  const progressAt = (seconds: number): number => (clock ? clock.progressAt(Math.max(0, seconds) / duration) : Math.max(0, seconds) / duration)
+  /** When each group lands (seconds). */
+  const landings = timing.map((t) => (clock ? clock.shareAt(t.impact) : t.impact) * duration)
   const rock = rockOf(skeleton, FALL_ROCK[landing.kind], landing.side)
   const rockScale = 1 - 0.2 * vary
   const buffers = MOTION_GROUPS.map(() => new Float64Array(skeleton.poseSize))
@@ -247,7 +283,7 @@ export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence,
     }),
   )
   const latest = Math.max(...timing.map((t) => Math.max(t.to, t.impact)))
-  const settle = Math.max(latest * duration + FALL_REBOUND.period * 2, duration + FALL_ROCK_TIME.gone)
+  const settle = Math.max((clock ? clock.shareAt(latest) : latest) * duration + FALL_REBOUND.period * 2, duration + FALL_ROCK_TIME.gone)
   const limp = style === 'knockout'
 
   const ARMS = MOTION_GROUPS.indexOf('arms')
@@ -255,26 +291,19 @@ export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence,
   const sides = armSidesOf(skeleton)
   // one arm ahead of the other by the seed (a draw of its own, not the timing's)
   const twin = Math.sin(seed * 91.7 + 3.1) * 43758.5453
-  const armShift = staged ? 0 : FALL_ARMS.side * ((twin - Math.floor(twin)) * 2 - 1)
-  const armsWanted = (p: number, seconds: number): number => Math.min(groupProgressOf(ARMS, p, seconds), armsWithTrunk(groupProgressOf(TRUNK, p, seconds)))
-  // the arms' progress with tone, 240 a second, no faster than `FALL_ARMS.speed` (read between the samples; past the table, as wanted)
-  let armsTable: Float64Array | null = null
+  const drawn = (twin - Math.floor(twin)) * 2 - 1
+  const armShift = staged ? 0 : FALL_ARMS.side * (landing.side !== 0 ? landing.side * Math.abs(drawn) : drawn)
   const progressOf = (g: number, p: number, seconds: number): number => {
     // with tone the arms go out with the trunk (`armsWithTrunk`); limp they fall on their own, and down by stages they keep the clip's pace
-    if (g === ARMS && armsTable) {
-      const at = Math.max(0, seconds) * ARMS_RATE
-      const i = Math.floor(at)
-      if (i + 1 >= armsTable.length) return armsWanted(p, seconds)
-      return armsTable[i]! + (armsTable[i + 1]! - armsTable[i]!) * (at - i)
-    }
+    if (g === ARMS && !limp && !staged) return Math.min(groupProgressOf(ARMS, p, seconds), armsWithTrunk(groupProgressOf(TRUNK, p, seconds)))
     return groupProgressOf(g, p, seconds)
   }
   const groupProgressOf = (g: number, p: number, seconds: number): number => {
     const t = timing[g]!
     const q = clamp01((p - t.from) / Math.max(1e-6, t.to - t.from))
     let s = warpOf(t.warp, q)
-    if (t.lead !== undefined && s < first) s = Math.min(first, s / t.lead)
-    const after = seconds - t.impact * duration
+    if (t.lead !== undefined && s < first) s += (1 / t.lead - 1) * s * (1 - s / first) ** 2
+    const after = seconds - landings[g]!
     if (after > 0 && s >= 1) s = 1 + bounce[g]! * Math.exp(-after / FALL_REBOUND.decay) * Math.sin((2 * Math.PI * after) / FALL_REBOUND.period)
     return s
   }
@@ -303,28 +332,16 @@ export const createFallMotion = (skeleton: Skeleton, compiled: CompiledSequence,
   }
 
   const right = new Float64Array(skeleton.poseSize)
-  if (!limp && !staged) {
-    const step = FALL_ARMS.speed / duration / ARMS_RATE
-    const count = Math.ceil((settle + 1) * ARMS_RATE) + 1
-    const table = new Float64Array(count)
-    for (let i = 1; i < count; i++) {
-      const seconds = i / ARMS_RATE
-      const wanted = armsWanted(seconds / duration, seconds)
-      table[i] = Math.max(table[i - 1]! - step, Math.min(table[i - 1]! + step, wanted))
-    }
-    armsTable = table
-  }
-
   return {
     duration,
     settle,
     progress(seconds, out) {
-      const p = Math.max(0, seconds) / duration
+      const p = progressAt(seconds)
       for (let g = 0; g < MOTION_GROUPS.length; g++) out[g] = progressOf(g, p, seconds)
       return out
     },
     sample(seconds, pose, from) {
-      const p = Math.max(0, seconds) / duration
+      const p = progressAt(seconds)
       let placeAt = 0
       for (let g = 0; g < MOTION_GROUPS.length; g++) {
         const s = progressOf(g, p, seconds)
@@ -375,9 +392,6 @@ export const armSidesOf = (skeleton: Skeleton): Int8Array => {
  * hands down, the elbows give over the last of the fall: as fast as the trunk's last stretch they bent 38 degrees in a frame); past 1 with the trunk's rebound. Rising all the way, so the arms never jump.
  */
 const armsWithTrunk = (x: number): number => (x >= 1 ? x : x + Math.min(x, FALL_ARMS.ahead) - FALL_ARMS.ahead * x ** 4)
-
-/** Samples a second of the arms' progress with tone (`FALL_ARMS.speed`). */
-const ARMS_RATE = 240
 
 /** An arm's share of its way `s` bent by `shift` (`FALL_ARMS.side`): the same at 0 and at 1 and past it (the rebound), ahead in between for a positive shift. */
 const sideOf = (s: number, shift: number): number => (s > 0 && s < 1 ? s ** (1 - 4 * shift) : s)

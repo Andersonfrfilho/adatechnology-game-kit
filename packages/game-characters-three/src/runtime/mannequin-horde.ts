@@ -136,6 +136,8 @@ const SIDE_DIRECTION: Readonly<Record<(typeof SIDES)[number], readonly [number, 
 
 /** Samples per second of a clip's table, and the samples of a gait cycle. */
 const SAMPLES_PER_SECOND = 30
+/** A fall's: at 30 the pelvis landing goes 11 cm from one sample to the next. */
+const FALL_SAMPLES_PER_SECOND = 60
 const CYCLE_SAMPLES = 32
 /** The agent moves above this speed (m/s), and runs above the geometric mean of its kind's walk and run speeds. */
 const MOVING = 0.15
@@ -243,6 +245,26 @@ export const sampleClip = (skeleton: pure.Skeleton, animation: pure.BodyAnimatio
     frames.push(pure.mixablePoseOf(skeleton, posed))
   }
   return { frames, duration: animation.duration, cyclic }
+}
+
+/**
+ * A knockout's fall as the SDK moves it (`fallMotionOf`: the joints in sequence, no faster than a body falls), from its start until it lies still. Sampled from the clip alone it went from standing
+ * to the floor at the clip's own pace, eased at every posture: the pelvis down 70 cm in 0.17 s, under half of a free fall's time.
+ */
+export const sampleFall = (skeleton: pure.Skeleton, animation: pure.ground.GroundAnimation, direction: readonly [number, number]): Table => {
+  const motion = pure.fallMotionOf(skeleton, pure.fallOf(skeleton, { cause: HORDE_CLIPS.fall.cause, direction, energy: 1 })!)
+  const volume = pure.ground.groundOf(skeleton).volume
+  const pose = pure.createPose(skeleton)
+  const posed = pure.createPosedSkeleton(skeleton)
+  const samples = Math.ceil(motion.settle * FALL_SAMPLES_PER_SECOND) + 1
+  const frames: pure.MixablePose[] = []
+  for (let k = 0; k < samples; k++) {
+    const t = motion.sample((k / (samples - 1)) * motion.settle, pose)
+    pure.poseSkeleton(skeleton, pose, posed, false)
+    pure.ground.placeGroundFrame(volume, animation, t, posed)
+    frames.push(pure.mixablePoseOf(skeleton, posed))
+  }
+  return { frames, duration: motion.settle, cyclic: false }
 }
 
 /** The reach of a strike clip (m): the farthest a wrist goes from the body's place on the floor plane over the clip. */
@@ -466,30 +488,29 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   }
 
   /**
-   * Asks the keys of a knockout's clips off the frame (a down and an up for each side) and samples each once they are back: the fall at the measured pace of a knockout, the get-up at the
-   * clip's own.
+   * Asks the keys of a knockout's clips off the frame (a down and an up for each side) and samples each once they are back: the fall as the SDK moves it (`sampleFall`), the get-up at the
+   * clip's own pace.
    */
   const fallOfKind = (kind: Kind): Promise<void> => {
     const animationOf = animationsFor(kind.skeleton)
-    const ground = (id: string, seconds: (table: Table) => number): Promise<Table | null> =>
+    const ground = (id: string, direction?: readonly [number, number]): Promise<Table | null> =>
       new Promise((resolve) => {
         const sample = (): void => {
           const animation = animationOf(id)
           if (!alive || !animation || !pure.ground.groundKeysReady(kind.skeleton, id)) return resolve(null)
-          const table = sampleClip(kind.skeleton, animation, Math.max(2, Math.ceil(animation.duration * SAMPLES_PER_SECOND)), false)
-          resolve({ ...table, duration: seconds(table) })
+          if (direction && pure.ground.isGroundAnimation(animation)) return resolve(sampleFall(kind.skeleton, animation, direction))
+          resolve(sampleClip(kind.skeleton, animation, Math.max(2, Math.ceil(animation.duration * SAMPLES_PER_SECOND)), false))
         }
         askGroundKeys(kind.skeleton, id, animationOf, solve ?? solveHere, () => alive, sample)
       })
     return Promise.all([
-      ground(HORDE_CLIPS.prone, (table) => table.duration).then((table) => void (kind.prone = table?.frames[0] ?? null)),
+      ground(HORDE_CLIPS.prone).then((table) => void (kind.prone = table?.frames[0] ?? null)),
       ...SIDES.map(async (side, n) => {
         const clips = pure.fallClipsOf({ cause: HORDE_CLIPS.fall.cause, direction: SIDE_DIRECTION[side] })
         if (!clips) return
-        // the clip's own time over its measured pace: the table's seconds are the fall's
-        const down = await ground(clips.down, (table) => table.duration / Math.max(1e-6, pure.fallRateOf(kind.skeleton, clips.down)))
+        const down = await ground(clips.down, SIDE_DIRECTION[side])
         kind.falls[n] = down ? { ...down, ...fallMarksOf(kind.skeleton, down) } : null
-        kind.rises[n] = await ground(clips.up, (table) => table.duration)
+        kind.rises[n] = await ground(clips.up)
         if (n === 0) kind.fall = kind.falls[0]!
       }),
     ]).then(() => {

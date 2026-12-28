@@ -211,8 +211,7 @@ const knockoutSideFall = (side: 'l' | 'r'): GroundClipDef => ({
   loop: false,
   keys: () => [
     key('stand', 0, 'stand'),
-    key('ko_buckle', 0.22, 'buckle', { anchor: FEET, dynamic: true }),
-    key(side === 'l' ? 'ko_seat_side_l' : 'ko_seat_side_r', 0.22, 'seat', { dynamic: true }),
+    key(side === 'l' ? 'ko_topple_l' : 'ko_topple_r', 0.44, 'seat', { anchor: FEET, dynamic: true }),
     key(side === 'l' ? 'ko_side_l' : 'ko_side_r', 0.3, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
   ],
 })
@@ -255,7 +254,7 @@ const KNOCKOUT_CLIPS: readonly GroundClipDef[] = [
     keys: () => [
       key('stand', 0, 'stand'),
       key('ko_buckle', 0.22, 'buckle', { anchor: FEET, dynamic: true }),
-      key('ko_seat', 0.22, 'seat', { dynamic: true }),
+      key('ko_seat', 0.22, 'seat', { anchor: FEET, dynamic: true }),
       key('ko_supine', 0.3, 'lie', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
     ],
   },
@@ -429,7 +428,7 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
     keys: () => [
       key('stand', 0, 'stand'),
       key('shove_lean_back', 0.2, 'lean', { anchor: FEET, dynamic: true }),
-      key('shove_seat_hands', 0.3, 'catch', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
+      key('shove_seat_hands', 0.3, 'catch', { anchor: FEET, dynamic: true }),
     ],
   },
   seatRise('r'),
@@ -441,7 +440,7 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
     keys: () => [
       key('stand', 0, 'stand'),
       key('shove_lean_back', 0.2, 'lean', { anchor: FEET, dynamic: true }),
-      key('shove_seat_hands', 0.24, 'catch', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
+      key('shove_seat_hands', 0.24, 'catch', { anchor: FEET, dynamic: true }),
       key('ko_supine', 0.3, 'lie', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
     ],
   },
@@ -457,7 +456,7 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
     keys: () => [
       key('stand', 0, 'stand'),
       key('shove_lean_forward', 0.2, 'lean', { anchor: FEET, dynamic: true }),
-      key('all_fours', 0.3, 'catch', { anchor: HAND_PARTS, dynamic: true }),
+      key('all_fours', 0.3, 'catch', { anchor: FEET, dynamic: true }),
     ],
   },
   {
@@ -469,7 +468,7 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
     keys: () => [
       key('stand', 0, 'stand'),
       key('shove_lean_forward', 0.2, 'lean', { anchor: FEET, dynamic: true }),
-      key('all_fours', 0.3, 'catch', { anchor: HAND_PARTS, dynamic: true }),
+      key('all_fours', 0.3, 'catch', { anchor: FEET, dynamic: true }),
       key('prone_rest', 0.35, 'down', { anchor: HAND_PARTS, carried: true }),
     ],
   },

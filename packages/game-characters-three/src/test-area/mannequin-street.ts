@@ -230,7 +230,7 @@ type Walker = {
   drawn: unknown
   /** A stumble's steps playing: `fallback` when they stand for a fall whose clips are not back (the flow does not move the body then: it is moved by the steps' shift once they end). */
   stagger: { readonly key: string; readonly plan: pure.Stepping; readonly recovery: pure.ShoveRecovery; readonly start: readonly [number, number, number]; t: number; readonly fallback: boolean; moved: boolean } | null
-  down: { readonly plan: pure.FallPlan; phase: 'fall' | 'lie' | 'rise'; t: number; readonly from: Float64Array } | null
+  down: { readonly plan: pure.FallPlan; phase: 'fall' | 'lie' | 'rise'; t: number; readonly from: Float64Array; readonly motion: pure.FallMotion } | null
   /** The pose it had when its state changed, blended away over `blendFor` seconds. */
   readonly from: Float64Array
   blend: number
@@ -448,7 +448,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         ? (pure.fallReady(clips.skeleton, 'knockout', undefined, hand) ? pure.fallOf(clips.skeleton, handedFallOf({ ...reaction.request, cause: 'knockout' }, hand), seed) : null)
         : pure.fallReady(clips.skeleton, 'bump', side, hand) ? pure.fallOf(clips.skeleton, handedFallOf(reaction.request, hand), seed) : null
       if (plan) {
-        walker.down = { plan, phase: 'fall', t: 0, from: Float64Array.from(walker.shown) }
+        walker.down = { plan, phase: 'fall', t: 0, from: Float64Array.from(walker.shown), motion: pure.fallMotionOf(clips.skeleton, plan, downClipOf(clips, plan.down).compiled, true, seed) }
         const fall = downClipOf(clips, plan.down).animation.duration / plan.rate
         const rise = downClipOf(clips, plan.up).animation.duration
         flow?.holdFor(agent.id, fall + plan.lie + rise)
@@ -495,7 +495,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       pure.poseSkeleton(skeleton, walker.shown, walker.posed)
       grounded = true
     } else if (walker.down) {
-      // a fall: down at the plan's rate, the lie, the getting up; on its feet it stands where the getting up left it
+      // a fall: down in the plan's time, the lie, the getting up; on its feet it stands where the getting up left it
       const down = walker.down
       down.t += dt
       const fall = downClipOf(clips, down.plan.down)
@@ -507,15 +507,17 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         down.phase = 'rise'
         down.t = 0
       }
-      const at = down.phase === 'fall' ? { ...fall, t: Math.min(down.t * down.plan.rate, fall.animation.duration - 1e-6) } : down.phase === 'lie' ? { ...fall, t: fall.animation.duration - 1e-6 } : { ...up, t: Math.min(down.t, up.animation.duration - 1e-6) }
-      pure.samplePose(at.compiled, at.t, walker.shown)
-      if (down.phase === 'fall' && down.t < BLEND_IN) {
-        const w = down.t / BLEND_IN
-        for (let k = 3; k < walker.shown.length; k++) walker.shown[k] = down.from[k]! + (walker.shown[k]! - down.from[k]!) * w
-        pure.poseSkeleton(skeleton, walker.shown, walker.posed)
-      } else {
+      if (down.phase === 'rise') {
+        const t = Math.min(down.t, up.animation.duration - 1e-6)
+        pure.samplePose(up.compiled, t, walker.shown)
         pure.poseSkeleton(skeleton, walker.shown, walker.posed, false)
-        pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, at.animation, at.t, walker.posed)
+        pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, up.animation, t, walker.posed)
+      } else {
+        // as the SDK moves a fall (`fallMotionOf`), on past the pelvis landing: the head lands and the body settles while it lies
+        const falling = down.phase === 'fall'
+        const t = down.motion.sample(falling ? down.t : down.motion.duration + down.t, walker.shown, falling ? down.from : null)
+        pure.poseSkeleton(skeleton, walker.shown, walker.posed, false)
+        pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, fall.animation, t, walker.posed)
       }
       grounded = true
       if (down.phase === 'rise' && down.t >= up.animation.duration) {

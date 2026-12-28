@@ -2,7 +2,8 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { CROWD_DEFAULTS } from '@adatechnology/game-crowd'
 import { describe, expect, it } from 'vitest'
 
-import { animationsFor, playerSkeletonOf, sampleClip } from '../src'
+import { animationsFor, playerSkeletonOf } from '../src'
+import { sampleFall } from '../src/runtime/mannequin-horde'
 
 /**
  * The crowd works out where a body that dies running lies with one number, the seconds its trunk takes to land (`corpseLandingSeconds`): it is read from the knockout falls the drawing plays
@@ -17,7 +18,7 @@ describe('the seconds a knockout fall takes to land, as the crowd holds them', (
       const pelvis = skeleton.index.get('pelvis')! * 3 + 1
       for (const direction of [[0, -1], [1, 0], [-1, 0]] as const) {
         const animation = animationOf(pure.fallClipsOf({ cause: 'knockout', direction: [...direction] })!.down)!
-        const table = sampleClip(skeleton, animation, Math.ceil(animation.duration * 30), false)
+        const table = sampleFall(skeleton, animation as pure.ground.GroundAnimation, direction)
         const heights = table.frames.map((frame) => frame.position[pelvis]!)
         const at = (share: number): number => (heights.findIndex((height) => height < heights[0]! * share) / (heights.length - 1)) * table.duration
         measured.push(at(0.4) - at(0.9))
