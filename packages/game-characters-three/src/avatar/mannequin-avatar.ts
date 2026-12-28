@@ -782,6 +782,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     leftFor = Math.min(dt, 1 / 60)
     leftSeconds = cut ? VIEW_EYE_CUT : VIEW_EYE_BACK
   }
+  const eyePosed = pure.createPosedSkeleton(skeleton)
+  const nowEye = new options.THREE.Vector3()
+  /** How far the view is from the eyes of the head (the body's frame), for what is placed before the eyes ahead of the pose. Held: the view held against the eyes of `pose`, this frame's. Else the lag of the last frame: the filter's is not known before the body is posed. */
+  const viewOffOf = (pose: Float64Array, stand: boolean | 'airborne'): THREE_NS.Vector3 => {
+    if (!eyeReady) return viewOff.set(0, 0, 0)
+    if (!hold) return viewOff.subVectors(shownEye, eyeAt)
+    pure.poseSkeleton(skeleton, pose, eyePosed, stand)
+    nowEye.fromArray(eyePosed.position, eyeJoints[0]! * 3).add(viewOff.fromArray(eyePosed.position, eyeJoints[1]! * 3)).multiplyScalar(0.5)
+    return toViewEye(viewOff.copy(nowEye), offLookOf(mannequin.root.rotation.y)).sub(nowEye)
+  }
   const settleViewEye = (dt: number): void => {
     shownOff = offLookOf(mannequin.root.rotation.y)
     toViewEye(shownEye.copy(readEye(eyeAt)), shownOff)
@@ -1354,6 +1364,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (stand === 'airborne' && isLowBlow()) stand = true
       arms.begin(fist)
       let nearKick = false
+      // (a punch thrown standing, a kick or the shove: whatever the punch before went for)
+      isOverFloor = false
       const contactPose = id !== null && fist && point?.stoops ? fight.contactPoseOf(id) : null
       const began = fight.timeline
       if (fist && began && point?.stoops !== undefined && point(aimPoint)) {
@@ -1524,13 +1536,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const facesFrom = (yaw: number): number => stoop?.facesFrom(yaw) ?? yaw
   /** Reads `sinks` for the blow just begun on `contactPose`; the view held stays where it is, on a body still down from the blow before too. */
   const readSinks = (contactPose: Float64Array): void => {
-    const { goes } = stoopOf()
+    // a unit of the depth laid in `downPose`, not of the one the body is still at: a high blow after a low one comes up by the low one's way
+    const deep = stoopOf().lowest(downPose)
+    if (!(deep > 0) && stoopOf().depth > 0) return
     heldEye.add(sunkFrom(shownOff))
     sinks.set(0, 0, 0)
-    if (goes > 0) stoopOf().lowest(downPose)
-    if (goes > 0) for (const [laid, way] of [[contactPose, -0.5], [downPose, 0.5]] as const) {
+    if (deep > 0) for (const [laid, way] of [[contactPose, -0.5], [downPose, 0.5]] as const) {
       pure.poseSkeleton(skeleton, laid, sunkPosed, true)
-      for (const eye of eyeJoints) sinks.add(nextHead.fromArray(sunkPosed.position, eye * 3).multiplyScalar(way / goes))
+      for (const eye of eyeJoints) sinks.add(nextHead.fromArray(sunkPosed.position, eye * 3).multiplyScalar(way / deep))
     }
     heldEye.sub(sunkFrom(shownOff))
   }
@@ -1989,7 +2002,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       aimArm(stand, dt)
       if (view.mode === 'first' && view.camera && !isOnBody) {
         if (fight.guarding && fight.state === 'guard') viewGuard.hold(pose, stand)
-        viewGuard.lay(pose, view.camera, root.rotation.y, fight.weight, viewBlowOf(), dt, eyeReady ? viewOff.subVectors(shownEye, eyeAt) : viewOff.set(0, 0, 0))
+        viewGuard.lay(pose, view.camera, root.rotation.y, fight.weight, viewBlowOf(), dt, viewOffOf(pose, stand))
       } else viewGuard.reset()
       const fights = around && (fight.weight > 0 || clearance.holding) && !isOnBody ? around : null
       if (fights) {

@@ -112,3 +112,25 @@ it.each(['side', 'round'] as const)('a %s kick takes the view with the head, no 
   expect(most(seen)).toBeLessThan(0.055)
   expect(seen.near).toBeGreaterThan(0.055)
 }, 300000)
+
+/** The view is never much under the eyes of the head as the body comes up: the way down the view held takes is a unit of the depth the new blow lays, not of the one the body is still at. */
+it('a low cross followed by jabs from the guard brings the view up with the head', async () => {
+  const { play, room, stand, placeOf, avatar, record, unscript } = await openView()
+  stand(1.15, 'thighL')
+  expect(play.act('punch_right')).toBe(true)
+  let deep = 0, under = 0, after = 0
+  record(200, { each: (i) => {
+    deep = Math.max(deep, avatar().stooped)
+    under = Math.max(under, avatar().eye().y - room.camera.position.y)
+    if (i === 30) {
+      room.look(room.camera.position.toArray(), [...placeOf('tall_m', 'chest')])
+      unscript()
+    }
+    if (i > 30 && i < 100 && i % 3 === 0 && play.act('jab')) after++
+  } })
+  expect(deep).toBeGreaterThan(0.2)
+  expect(after).toBeGreaterThan(0)
+  console.log(`view shake: low cross then jabs: view under the head ${(under * 100).toFixed(1)} cm at the most, jabs ${after}`)
+  // with the way down read a unit of the depth still there, 14 cm; the view held lags the head 10 cm at the most
+  expect(under).toBeLessThan(0.1)
+}, 300000)

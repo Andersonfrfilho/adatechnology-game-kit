@@ -29,7 +29,7 @@ let failed: string[] = []
 afterEach(() => void (failed = []))
 
 /** Throws `blow` at `region` of the old man from `at` metres, his eyes the player's own, and reads the view of it. */
-const thrown = (view: View, blow: string, at: number, region: pure.AimRegion) => {
+const thrown = (view: View, blow: string, at: number, region: pure.AimRegion, dt = 1 / 60) => {
   const { room, frames, avatar, bodyOf, placeOf, rested, standAt, record } = view
   rested('elder_m')
   standAt('elder_m', at, placeOf('elder_m', region), 0, avatar().eye().y)
@@ -41,13 +41,14 @@ const thrown = (view: View, blow: string, at: number, region: pure.AimRegion) =>
   const pitch = room.camera.rotation.clone().reorder('YXZ').x
   expect(BLOWS[blow]!(view), blow).toBe(true)
   let deep = 0
-  const seen = record(90, { own: true, each: () => void (deep = Math.max(deep, avatar().stooped)) })
-  const swings = [seen.side, seen.y, seen.ahead].map(shakes)
+  const seen = record(Math.round(1.5 / dt), { dt, own: true, each: () => void (deep = Math.max(deep, avatar().stooped)) })
+  const swings = [seen.side, seen.y, seen.ahead].map((axis) => shakes(axis, { dt }))
   const most = Math.max(step(seen.side), step(seen.y), step(seen.ahead))
-  const what = `${blow} at the ${region} from ${at} m`
+  const what = `${blow} at the ${region} from ${at} m at ${Math.round(1 / dt)} Hz`
   console.log(`view shake close: ${what}: look ${pitch.toFixed(2)}, swings ${swings.join('/')}, most ${(most * 100).toFixed(1)} cm a frame, own body nearest ${(seen.near * 100).toFixed(1)} cm, stoop ${deep.toFixed(2)}`)
   if (seen.near < CLEAR) failed.push(`${what}: own body at ${seen.near}`)
-  if (most > (blow === 'front kick' ? KICK_MOST : MOST)) failed.push(`${what}: ${most} in a frame`)
+  // (the same speed in a slow frame goes farther in it)
+  if (most > (blow === 'front kick' ? KICK_MOST : MOST) * Math.max(1, dt * 60)) failed.push(`${what}: ${most} in a frame`)
   return { swings, deep, pitch, seen, what }
 }
 const swung = ({ swings, what }: ReturnType<typeof thrown>): void => {
@@ -62,6 +63,12 @@ it.each(['jab', 'cross', 'shove'])('a %s at a body close by does not shake the v
     swung(blowSeen)
   }
   if (blow === 'cross') swung(thrown(view, blow, 0.5, 'chest'))
+  expect(failed).toEqual([])
+}, 300000)
+
+it.each([30, 144])('nor does a cross looking down at %i frames a second', async (rate) => {
+  const view = await openView()
+  for (const region of ['chest', 'thighL'] as const) swung(thrown(view, 'cross', 0.6, region, 1 / rate))
   expect(failed).toEqual([])
 }, 300000)
 

@@ -5,19 +5,20 @@ import { openPunchBench } from './punch-bench'
 
 /** The first-person view of the room read frame by frame: where the camera is off the body's feet (the player's own walk taken out), across the look, up and along it, and which way it looks. */
 
-const DT_FRAMES = 12
-/** A shake: the view goes `SWING` metres one way and back within 0.2 s (`DT_FRAMES` at 60 fps). Before this rule a bump moved it 10 cm to the side and a punch 4 cm in one frame. */
+/** A shake: the view goes `SWING` metres one way and back within `WITHIN` seconds. Before this rule a bump moved it 10 cm to the side and a punch 4 cm in one frame. */
 const SWING = 0.005
+const WITHIN = 0.2
 
-/** How many times a signal turns back (by more than `SWING`) within `DT_FRAMES` of the turn before. */
-export const shakes = (values: readonly number[]): number => {
+/** How many times a signal turns back (by more than `SWING`) within `WITHIN` seconds of the turn before; a value every `dt` seconds. */
+export const shakes = (values: readonly number[], { dt = 1 / 60 }: { readonly dt?: number } = {}): number => {
+  const window = Math.round(WITHIN / dt)
   let way = 0, far = values[0]!, farAt = 0, last = -Infinity, fast = 0
   values.forEach((value, i) => {
     if (way === 0) {
       if (Math.abs(value - far) > SWING) [way, far, farAt] = [Math.sign(value - far), value, i]
     } else if ((value - far) * way > 0) [far, farAt] = [value, i]
     else if ((far - value) * way > SWING) {
-      if (farAt - last <= DT_FRAMES) fast++
+      if (farAt - last <= window) fast++
       last = farAt
       ;[way, far, farAt] = [-way, value, i]
     }
