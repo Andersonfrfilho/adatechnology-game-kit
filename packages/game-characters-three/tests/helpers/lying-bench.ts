@@ -13,6 +13,20 @@ export const LYING_LOOKS: readonly LyingLook[] = ['head', 'chest', 'stomach', 't
 export const LYING_SIDES: readonly LyingSide[] = ['crown', 'feet', 'left', 'right']
 export type LegIn = { readonly depth: number; readonly part: string }
 
+/** The blows thrown at it. */
+export const LYING_BLOWS = ['jab', 'cross', 'kick'] as const
+export type LyingBlow = (typeof LYING_BLOWS)[number]
+/**
+ * A blow from the key to `AFTER` frames past its contact, metres: how deep the legs begin and get (`frame` since the key, as `contact`), how far a foot that stands goes in one frame (the kicking leg's left out), and how far
+ * what was struck moves about its pelvis after the contact: any part of it, and its head, its neck and its shoulders alone (`trunk`).
+ */
+export type LyingStrike = { readonly hit: boolean; readonly start: LegIn; readonly deepest: LegIn & { readonly frame: number }; readonly contact: number; readonly foot: { readonly far: number; readonly frame: number }; readonly answer: { readonly any: number; readonly trunk: number } }
+
+/** Frames after the contact, and the most a blow takes to get there. */
+const AFTER = 60
+const LONGEST = 130
+const TRUNK = ['eyeL', 'eyeR', 'neck', 'shoulderL', 'shoulderR'] as const
+const ANSWERING = [...TRUNK, 'elbowL', 'elbowR', 'wristL', 'wristR', 'kneeL', 'kneeR', 'ankleL', 'ankleR'] as const
 const EYE = 1.6
 const LEGS = /^(hip|knee|ankle|toes)/
 /** The player stands this far from what it looks at, or the first of these its legs are out of the body at, metres. */
@@ -95,6 +109,12 @@ export const openLyingBench = async (id: string, camera: 'first' | 'third') => {
       room.look([from.x, EYE, from.z], [at.x, EYE, at.z])
     }
     put(3)
+    // it walks off: resting there after a punch its legs are still held out of the body, and where it is put would hang on the blow before
+    const key = (type: string): boolean => window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyS' }))
+    key('keydown')
+    expect(room.viewControl.walkIntent).not.toEqual([0, 0])
+    frames(2)
+    key('keyup')
     frames(400, () => avatar().fight.state === 'off' && avatar().stooped < 1e-3 && play.npcOf(id)!.kick.groundKicked === null)
     play.fightVitals(id)!.reset()
     let stood: LegIn = { depth: Infinity, part: '-' }
@@ -115,5 +135,39 @@ export const openLyingBench = async (id: string, camera: 'first' | 'third') => {
     frames(3)
     return legsIn()
   }
-  return { ...bench, legsIn, settle, node }
+  const footAt = (joint: string): THREE.Vector3 => avatar().root.getObjectByName(joint)!.getWorldPosition(new THREE.Vector3())
+  const strike = (blow: LyingBlow, look: LyingLook, side: LyingSide): LyingStrike => {
+    const start = settle(look, side)
+    const { contacts, hits } = play.fight
+    expect(blow === 'kick' ? play.kick('front') : play.act(blow === 'jab' ? 'jab' : 'punch_right')).toBe(true)
+    const kicking = blow === 'kick' ? avatar().fight.footOf(avatar().fight.strike!)!.leg : null
+    const standing = (['L', 'R'] as const).filter((leg) => leg !== kicking).flatMap((leg) => [`ankle${leg}`, `toes${leg}`])
+    const about = (): Map<string, THREE.Vector3> => new Map(ANSWERING.map((joint) => [joint, node(joint).sub(node('pelvis'))]))
+    let deepest = { ...start, frame: -1 }
+    let foot = { far: 0, frame: -1 }
+    let feet = standing.map(footAt)
+    let lay = about()
+    let contact = -1
+    let any = 0
+    let trunk = 0
+    for (let i = 0; i < LONGEST && (contact < 0 || i <= contact + AFTER); i++) {
+      frames(1)
+      const now = legsIn()
+      if (now.depth > deepest.depth) deepest = { ...now, frame: i }
+      const next = standing.map(footAt)
+      const far = Math.max(...next.map((at, k) => at.distanceTo(feet[k]!)))
+      if (far > foot.far) foot = { far, frame: i }
+      feet = next
+      const lies = about()
+      if (contact < 0 && play.fight.contacts > contacts) contact = i
+      if (contact < 0) lay = lies
+      else for (const joint of ANSWERING) {
+        const moved = lies.get(joint)!.distanceTo(lay.get(joint)!)
+        any = Math.max(any, moved)
+        if ((TRUNK as readonly string[]).includes(joint)) trunk = Math.max(trunk, moved)
+      }
+    }
+    return { hit: play.fight.hits > hits, start, deepest, contact, foot, answer: { any, trunk } }
+  }
+  return { ...bench, legsIn, settle, strike, node }
 }

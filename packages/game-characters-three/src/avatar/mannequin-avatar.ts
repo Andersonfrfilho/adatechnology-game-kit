@@ -456,7 +456,7 @@ export type MannequinAvatar = {
   aimStrikes(source: StrikeAimSource | null): void
   /** Who lies at its feet as it is now, asked every frame, for the legs to keep out of (`createLyingLegs`), or null. */
   keepLegsOut(source: (() => pure.BodySkin | null) | null): void
-  /** How deep its legs, as they were drawn last, are in `other`, metres. */
+  /** How deep its legs, as they were drawn last, are in `other`, metres: as it kicks, only the one it stands on (the other is where it strikes). */
   legsIn(other: pure.BodySkin): number
   /** The bodies its arms keep out of while it fights (`pure.createArmClearance`), or null: a blow from too near stops on their skin, its elbow bent. */
   keepArmsOut(around: ArmsAround | null): void
@@ -1231,6 +1231,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         else stoopOf().face(aimLocal, contactIn, yaw)
       } else {
         // a kick or the shove: only turned to who it is thrown at
+        lyingLegs?.plan(null)
         const at = id !== null && began ? (faceSource?.(id) ?? null) : null
         if (at && began) {
           const yaw = mannequin.root.rotation.y - stoopOf().turned
@@ -1273,10 +1274,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (kicks) {
       layFeet(stand, dt)
       if (fight.timeline && fight.strike === aim!.id) aim!.point.free?.(pose, stand, placeNow())
-      // the foot it stands on goes over who lies there on its way to its place
-      if (fight.timeline) layLyingLegs(stand, dt, aim!.hand === 'L' ? 'R' : 'L')
       keepOffFallen(stand, dt)
-      if (!fight.timeline) layLyingLegs(stand, dt, true)
+      // the foot it stands on goes over who lies there on its way to its place
+      layLyingLegs(stand, dt, !fight.timeline || (aim!.hand === 'L' ? 'R' : 'L'))
     }
     drawnYaw = mannequin.root.rotation.y
   }
@@ -1359,11 +1359,12 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** The legs out of who lies at the feet, from where the pose has them; `swings`: the one on its way over who was felled alone, or that of one side. */
   const layLyingLegs = (stand: boolean | 'airborne', dt: number, swings: boolean | 'L' | 'R' = false): void => {
     const timeline = fight.timeline
-    // (the foot a kick stood on is only out of the way there: from the contact on it is where it was)
-    const lying = typeof swings === 'string' && timeline && contactInOf(timeline) <= 0 ? null : lyingSource?.() ?? null
+    // (the foot a kick stood on is only out of the way there: from the contact on it goes back to where it was, over the whole way back of the leg)
+    const landed = typeof swings === 'string' && timeline && contactInOf(timeline) <= 0 ? timeline.times.end - timeline.times.start - timeline.time : 0
+    const lying = landed > 0 ? null : lyingSource?.() ?? null
     if (!timeline) lyingLegs?.plan(null)
     if (choice.id === 'prone' || stand === 'airborne' || air?.committed) lyingLegs?.drop()
-    else if (lying || lyingLegs) legsMoved = lyingLegsOf().lay(pose, stand, lying, placeNow(), timeline ? contactInOf(timeline) : -1, dt, swings, (aim?.point.least ?? 0) > 0)
+    else if (lying || lyingLegs) legsMoved = lyingLegsOf().lay(pose, stand, lying, placeNow(), timeline ? contactInOf(timeline) : -1, dt, swings, (aim?.point.least ?? 0) > 0, landed)
   }
   const facesFrom = (yaw: number): number => stoop?.facesFrom(yaw) ?? yaw
   const aimLimb = (stand: boolean | 'airborne', dt: number): void => {
@@ -2014,7 +2015,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     keepLegsOut(source) {
       lyingSource = source
     },
-    legsIn: (other) => lyingLegsOf().depth(posed, other, placeNow()),
+    legsIn(other) {
+      const kicking = fight.timeline && fight.strike ? fight.footOf(fight.strike)?.leg : undefined
+      return lyingLegsOf().depth(posed, other, placeNow(), kicking && (kicking === 'L' ? 'R' : 'L'))
+    },
     kickReachTo(id, target, room) {
       const foot = fight.footOf(id)
       const contactPose = fight.contactPoseOf(id)

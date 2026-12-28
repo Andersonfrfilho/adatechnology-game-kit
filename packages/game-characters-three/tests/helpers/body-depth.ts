@@ -47,16 +47,16 @@ export const createBodyDepth = ({ play, avatar, room }: Bench, { only, shortest 
   const out = new THREE.Vector3()
   /** The shortest way out of the body from `p`, no farther than `most`, metres. */
   const wayOut = (p: THREE.Vector3, most: number): number => {
-    let least = most
-    for (const way of WAYS_OUT) for (let far = FINE; far < least; far += FINE) if (skin.distance(out.copy(p).addScaledVector(way, far).x, out.y, out.z, FINE) >= 0) least = far
-    return least
+    for (let far = FINE; far < most; far += FINE) for (const way of WAYS_OUT) if (skin.distance(out.copy(p).addScaledVector(way, far).x, out.y, out.z, FINE) >= 0) return far
+    return most
   }
-  /** The deepest point of the player in body `id` now, metres (0 outside it), and of each part by its joint. */
+  /** The deepest point of the player in body `id` now, metres (0 outside it), and of each part by its joint (`shortest`: only the deepest of all is sure, a part that cannot be it is left out). */
   return (id: string): Depth => {
     skin.read({ skeleton: play.npcOf(id)!.skeleton, posed: drawnOf(id), frame: { x: 0, y: 0, z: 0, yaw: 0 } })
     const { root } = avatar()
     root.updateMatrixWorld(true)
     const parts: Record<string, number> = {}
+    const inside: { readonly part: string; readonly side: number; readonly p: THREE.Vector3 }[] = []
     root.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.isMesh) return
@@ -67,11 +67,18 @@ export const createBodyDepth = ({ play, avatar, room }: Bench, { only, shortest 
       for (let k = 0; k < position.count; k += every) {
         at.fromBufferAttribute(position, k).applyMatrix4(mesh.matrixWorld)
         const side = -skin.distance(at.x, at.y, at.z, 0.05)
-        if (side <= (parts[part] ?? 0)) continue
-        const depth = shortest ? wayOut(at, side) : side
-        if (depth > (parts[part] ?? 0)) parts[part] = depth
+        if (shortest && side > 0) inside.push({ part, side, p: at.clone() })
+        else if (!shortest && side > (parts[part] ?? 0)) parts[part] = side
       }
     })
+    // no way out is longer than the side is far: past the deepest found the rest cannot beat it
+    let deepest = 0
+    for (const { part, side, p } of inside.sort((a, b) => b.side - a.side)) {
+      if (side <= deepest) break
+      const depth = wayOut(p, side)
+      if (depth > (parts[part] ?? 0)) parts[part] = depth
+      deepest = Math.max(deepest, depth)
+    }
     return { parts, depth: Math.max(0, ...Object.values(parts)) }
   }
 }

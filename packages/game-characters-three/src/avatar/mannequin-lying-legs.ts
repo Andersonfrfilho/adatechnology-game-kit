@@ -10,8 +10,8 @@ const BODY_SPEED = 2.5
 const FOOT_SPEED = 5
 const TURN_SPEED = 14
 const SPEEDS = [BODY_SPEED, BODY_SPEED, BODY_SPEED, FOOT_SPEED, FOOT_SPEED, TURN_SPEED, FOOT_SPEED, FOOT_SPEED, FOOT_SPEED, TURN_SPEED, FOOT_SPEED] as const
-/** The steps of the solve a frame takes: it goes on from the frame before. */
-const FRAME_PASSES = 8
+/** The steps of the solve a frame takes: it goes on from the frame before. MEASURED on 144 punches of `mannequin-ground-punch-legs`: with 8 and with 16 one or two of them go deeper. */
+const FRAME_PASSES = 12
 /** The steps that find the stance of a place not stood at yet, and how many of them a frame takes: the frame of the punch itself has the punch to plan. */
 const PLAN_PASSES = 6
 const PLAN_A_FRAME = 2
@@ -26,9 +26,11 @@ const GIVEN_MOST = 0.15
 const BODY = 3
 /** And each leg has this many, its foot's first. */
 const LEG = 4
+/** How far its foot is held over the floor, in those. */
+const LIFT = 3
 /** A foot this high over the floor is on its way, metres. */
 const IN_THE_AIR = 0.02
-/** Standing where the legs are out of the body, each number of the stance goes no farther than this off the pose's own at the contact and after it, metres and radians. CHOSEN. */
+/** Standing where the legs are out of the body, each number of the stance goes no farther than this off the pose's own at the contact, metres and radians: from there on as far as who is struck, curling up, sends it. CHOSEN. */
 const NEAR_AFTER = 0.06
 /** With this much between the legs and the body lying there is nothing to do, metres. */
 const ROOM = 0.012
@@ -38,14 +40,14 @@ const BEGINS_IN = 0.03
 const NOTHING = 1e-5
 
 export type LyingLegs = {
-  /** One frame: takes the legs of `pose` (the body stood at `frame`) out of `other`, or back to the pose with null, a fist `contactIn` seconds from landing (-1: none); whether it touched the pose. `swings`: only a foot in the air goes (of that side alone, with one), the body and the foot on the floor stay. `beside`: the punch lands from a place with the legs out of it, they are back at the pose's own by then. */
-  lay(pose: Float64Array, stand: boolean, other: pure.BodySkin | null, frame: pure.KickerFrame, contactIn: number, dt: number, swings?: boolean | pure.Side, beside?: boolean): boolean
+  /** One frame: takes the legs of `pose` (the body stood at `frame`) out of `other`, or back to the pose with null, a fist `contactIn` seconds from landing (-1: none); whether it touched the pose. `swings`: only a foot in the air goes (of that side alone, with one), the body and the foot on the floor stay. `beside`: the punch lands from a place with the legs out of it, they are back at the pose's own by then. `backIn`: with nobody to keep out of, the seconds they go back in (as fast as legs go when left out). */
+  lay(pose: Float64Array, stand: boolean, other: pure.BodySkin | null, frame: pure.KickerFrame, contactIn: number, dt: number, swings?: boolean | pure.Side, beside?: boolean, backIn?: number): boolean
   /** A punch begins that lands with the body posed as `pose` at `frame`: where its feet go to be out of who lies there is looked for over the next frames. Null: over, or thrown at nobody lying, they go back to the pose's own. */
   plan(pose: Float64Array | null, frame?: pure.KickerFrame): void
   /** The arm of the punch about to land stops short, its shoulder (`x`, `y`, `z`) metres from where it goes (the body's frame) and `reach` its length: the body goes over the floor as far as the arm lacks, the feet where they are. Down only for what that does not give: bent as far as they go, the knees do not take it lower. */
   give(x: number, y: number, z: number, reach: number): void
-  /** How deep the legs of the body `posed` at `frame` are in `other`, metres. */
-  depth(posed: pure.PosedSkeleton, other: pure.BodySkin, frame: pure.KickerFrame): number
+  /** How deep the legs of the body `posed` at `frame` are in `other`, metres (`leg`: that one alone). */
+  depth(posed: pure.PosedSkeleton, other: pure.BodySkin, frame: pure.KickerFrame, leg?: pure.Side): number
   /** The body fell or left the floor: nothing of it is left. */
   drop(): void
 }
@@ -63,16 +65,23 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
   const posed = pure.createPosedSkeleton(skeleton)
   const toes = [skeleton.index.get('toesL')! * 3 + 1, skeleton.index.get('toesR')! * 3 + 1] as const
   const planPose = pure.createPose(skeleton)
-  /** The stance of the frame before, and the pose with the one it goes back to. */
-  const before = pure.createStance()
-  const restPose = pure.createPose(skeleton)
+  /** A pose with a stance laid on it, to be measured. */
+  const laidPose = pure.createPose(skeleton)
+  /** Where the pose had each foot the frame before (x, y, z), none yet or after a break. */
+  const feet = new Float64Array(6).fill(NaN)
   /** Where the punch lands from, null once its stance is found; the steps taken to it. */
   let planAt: pure.KickerFrame | null = null
   let passes = 0
   /** The punch began this very frame: the legs wait for the next. */
   let began = false
-  /** The kick playing began with the legs in the body (`BEGINS_IN`); null with none. */
+  /** The kick playing began with the foot it stands on in the body (`BEGINS_IN`); null until that is known. */
   let beganIn: boolean | null = null
+  /** How deep `stance` leaves the legs of `pose` in `other` (`leg`: that one alone). */
+  const depthWith = (stance: pure.LegStance, pose: Float64Array, stand: boolean, other: pure.BodySkin, frame: pure.KickerFrame, leg?: pure.Side): number => {
+    laidPose.set(pose)
+    legs.lay(laidPose, stand, stance)
+    return legs.depth(laidPose, stand, other, frame, 0, leg)
+  }
   /** One frame of the look for the stance the punch lands with. */
   const look = (other: pure.BodySkin, at: pure.KickerFrame): void => {
     legs.solve(planPose, true, other, at, tried, PLAN_A_FRAME, true)
@@ -84,20 +93,30 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
   /** Where the body goes for the arm to get there (x, z, up). */
   const given = new Float64Array(BODY)
   return {
-    lay(pose, stand, around, frame, contactIn, dt, swings = false, beside = false) {
-      if (typeof swings !== 'string') beganIn = null
-      else if (around) beganIn ??= legs.depth(pose, stand, around, frame) > BEGINS_IN
-      const other = beganIn ? null : around
+    lay(pose, stand, around, frame, contactIn, dt, swings = false, beside = false, backIn = 0) {
+      const alone = typeof swings === 'string' ? swings : undefined
+      if (alone && around) beganIn ??= depthWith(shown, pose, stand, around, frame, alone) > BEGINS_IN
+      const other = alone && beganIn ? null : around
       for (let k = 0; k < STANCE; k++) within[k] = SPEEDS[k]! * dt
       const landing = contactIn > -LANDS
       if (!landing) given.fill(0)
       if (planAt && other && !began) look(other, planAt)
-      if (swings) pure.poseSkeleton(skeleton, pose, posed, stand)
+      pure.poseSkeleton(skeleton, pose, posed, stand)
+      for (const [leg, foot] of toes.entries()) {
+        let far = 0
+        for (let c = 0; c < 3; c++) {
+          const at = posed.position[foot - 1 + c]!
+          far += (at - feet[leg * 3 + c]!) ** 2
+          feet[leg * 3 + c] = at
+        }
+        if (far > 0 && contactIn > 0) within[BODY + leg * LEG + LIFT] = Math.max(within[BODY + leg * LEG + LIFT]!, Math.sqrt(far))
+      }
       for (let k = BODY; k < STANCE; k++) {
         const leg = Math.floor((k - BODY) / LEG)
         const foot = toes[leg]!
         const stays = swings === (leg === 0 ? 'R' : 'L') || (swings && posed.position[foot]! - skeleton.reference[foot]! < IN_THE_AIR)
-        near[k] = stays ? 0 : beside ? Math.max(NEAR_AFTER, SPEEDS[k]! * BACK_BY * Math.max(0, contactIn - SETTLES)) : Infinity
+        // (the foot a kick stands on stays where it is until it steps)
+        near[k] = stays ? (alone === (leg === 0 ? 'L' : 'R') && other ? Math.abs(shown[k]! - planned[k]!) : 0) : beside ? Math.max(NEAR_AFTER, SPEEDS[k]! * BACK_BY * Math.max(contactIn - SETTLES, -contactIn)) : Infinity
       }
       const bodyMost = swings ? 0 : landing ? BODY_SPEED * BACK_BY * Math.max(0, contactIn - SETTLES) : Infinity
       // back for the fist whatever the legs lose by it: the feet make up for it
@@ -109,17 +128,11 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
       }
       if (beside && other && isPosed(shown) && legs.depth(pose, stand, other, frame, ROOM) === 0) return false
       if (other && began) began = false
-      else if (other) {
-        before.set(shown)
-        const left = legs.solve(pose, stand, other, frame, shown, FRAME_PASSES, false, within, planned, near)
-        // caught on the wrong side of the body, where the pose goes on through it: out of it sooner where the pose has them
-        if (left > ROOM) {
-          restPose.set(pose)
-          legs.lay(restPose, stand, planned)
-          if (legs.depth(restPose, stand, other, frame) < left - ROOM) for (let k = 0; k < STANCE; k++) shown[k] = before[k]! - Math.max(-within[k]!, Math.min(within[k]!, before[k]! - planned[k]!))
-        }
+      else if (other) legs.solve(pose, stand, other, frame, shown, FRAME_PASSES, false, within, planned, near)
+      else {
+        const share = backIn > dt ? dt / backIn : 1
+        for (let k = 0; k < STANCE; k++) shown[k] = shown[k]! - Math.max(-within[k]!, Math.min(within[k]!, shown[k]! * share))
       }
-      else for (let k = 0; k < STANCE; k++) shown[k] = shown[k]! - Math.max(-within[k]!, Math.min(within[k]!, shown[k]!))
       let most = 0
       for (let k = 0; k < STANCE; k++) most = Math.max(most, Math.abs(shown[k]!))
       if (most < NOTHING) return false
@@ -137,18 +150,21 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
       given.fill(0)
       planned.fill(0)
       tried.fill(0)
+      beganIn = null
       passes = 0
       planAt = pose && frame ? frame : null
       began = planAt !== null
       if (pose) planPose.set(pose)
     },
-    depth: (body, other, frame) => legs.depthOf(body, other, frame),
+    depth: (body, other, frame, leg) => legs.depthOf(body, other, frame, leg),
     drop() {
+      feet.fill(NaN)
       shown.fill(0)
       given.fill(0)
       planned.fill(0)
       planAt = null
       began = false
+      beganIn = null
     },
   }
 }

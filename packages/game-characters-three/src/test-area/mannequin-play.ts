@@ -2485,14 +2485,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       pure.poseSkeleton(other.skeleton, other.shown, other.posed)
     } else if (kicked) {
       npc.scratch.set(other.shown)
+      const me = playerPlace()
+      const lies = drawnPlaceOf(other)
+      const near = Math.hypot(lies.x - me.x, lies.z - me.z) < BESIDE_NEAR ? avatar : null
       leaveLegsOut(kicked, dt, () => {
         other.shown.set(npc.scratch)
         layGroundKicked(other.skeleton, other.shown, kicked)
         lay()
         pure.ground.shiftBody(volume, other.posed, x - position[pelvis]!, z - position[pelvis + 2]!)
-        curledSkin.read({ skeleton: other.skeleton, posed: other.posed, frame: { x: other.place.x, y: 0, z: other.place.z, yaw: other.place.yaw } })
         // (an arm struck there shows it all the same, and palms on the body are on it as it gives)
-        return avatar && down.phase === 'lie' && !/^arm/.test(kicked.region) && avatar.fight.strike !== SHOVE_STRIKE ? avatar.legsIn(curledSkin) : 0
+        if (!near || down.phase !== 'lie' || /^arm/.test(kicked.region) || near.fight.strike === SHOVE_STRIKE) return 0
+        curledSkin.read({ skeleton: other.skeleton, posed: other.posed, frame: { x: other.place.x, y: 0, z: other.place.z, yaw: other.place.yaw } })
+        return near.legsIn(curledSkin)
       })
     } else lay()
     npc.hop.settle(other.posed, other.shown)

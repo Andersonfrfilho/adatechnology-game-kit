@@ -1,7 +1,8 @@
 import type { BodySkin } from './body-skin'
+import type { Side } from './joints'
 import { limbRadiusAt, solveInto } from './planted-kick'
 import type { KickerFrame } from './planted-kick'
-import { createPose, createPosedSkeleton, poseJoints, poseSkeleton } from './skeleton'
+import { createPose, createPosedSkeleton, lowestSupport, poseJoints, poseSkeleton } from './skeleton'
 import type { PosedSkeleton, Skeleton } from './skeleton'
 import { createPlantedLegs } from './strike-stoop'
 
@@ -56,10 +57,10 @@ const FELT_TURN = 0.2
 const WAYS = [1, -1, 0.5, -0.5] as const
 
 export type LegsClear = {
-  /** How deep the legs are in `other` with the body posed as `pose` at `frame`, metres; 0 with `spare` metres between the two. */
-  depth(pose: Float64Array, stand: boolean, other: BodySkin, frame: KickerFrame, spare?: number): number
+  /** How deep the legs are in `other` with the body posed as `pose` at `frame`, metres; 0 with `spare` metres between the two. `leg`: of that one alone. */
+  depth(pose: Float64Array, stand: boolean, other: BodySkin, frame: KickerFrame, spare?: number, leg?: Side): number
   /** The same of a body already posed. */
-  depthOf(posed: PosedSkeleton, other: BodySkin, frame: KickerFrame): number
+  depthOf(posed: PosedSkeleton, other: BodySkin, frame: KickerFrame, leg?: Side): number
   /** The same with the body at each of `frames`, posed once. */
   depths(pose: Float64Array, stand: boolean, other: BodySkin, frames: readonly KickerFrame[], spare?: number): readonly number[]
   /** Takes `stance` nearer to the one that has the legs of `pose` out of `other`, in `passes` steps; `stays`: the body where it is, by the feet alone; `within`: each of its numbers no farther than this from where it is (what a frame gives it); `rest`: the stance it goes back to with nothing in the way, in place of the pose's own; `near`: each of its numbers no farther than this from the one `rest` gives it (a fist is on its way from there). Answers how deep the legs are left, metres. */
@@ -126,9 +127,11 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
   let volume: BodySkin | null = null
   let place: KickerFrame = { x: 0, y: 0, z: 0, yaw: 0 }
   let c = 1, s = 0
+  /** How far the body is drawn under where `now` has it: stood on the floor by its lowest sole (`poseSkeleton`), with both feet held up it comes down on it. */
+  let sinks = 0
 
   const depthAt = (x: number, y: number, z: number, radius: number, gap: number): number =>
-    Math.max(0, radius + gap - volume!.distance(place.x + x * c + z * s, place.y + y, place.z - x * s + z * c, radius + gap))
+    Math.max(0, radius + gap - volume!.distance(place.x + x * c + z * s, place.y + y - sinks, place.z - x * s + z * c, radius + gap))
   /** How deep each point of the leg `k` posed in `posed` is, into `out`; the deepest. */
   const readLeg = (posed: PosedSkeleton, k: number, gap: number, out: Float64Array | null): number => {
     const { along, carried } = legs[k]!
@@ -156,6 +159,7 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
     place = frame
     c = Math.cos(frame.yaw)
     s = Math.sin(frame.yaw)
+    sinks = 0
   }
   /** Lays `stance` on `work`, a copy of the pose in `base`; by which share the worse joint is past its range. */
   const layOn = (pose: Float64Array, stance: LegStance): number => {
@@ -175,7 +179,9 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
     poseJoints(skeleton, pose, now, hips, 0, hips.length)
     return plantLegs(pose, planted, now, raise, pivot)
   }
+  let stands = true
   const readBase = (pose: Float64Array, stand: boolean): void => {
+    stands = stand
     base.clamped.fill(0)
     poseSkeleton(skeleton, pose, base, stand)
     planted.orientation.set(base.orientation)
@@ -186,6 +192,7 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
     work.set(pose)
     const over = layOn(work, stance)
     poseJoints(skeleton, work, now, moved, 0, moved.length)
+    sinks = stands ? lowestSupport(skeleton, now) : 0
     let deepest = 0
     for (let k = 0; k < 2; k++) {
       deepest = Math.max(deepest, readLeg(now, k, config.gap, out))
@@ -288,14 +295,14 @@ export const createLegsClear = (skeleton: Skeleton, config: LegsClearConfig = LE
   }
 
   return {
-    depth(pose, stand, other, frame, spare = 0) {
+    depth(pose, stand, other, frame, spare = 0, leg) {
       read(other, frame)
       poseSkeleton(skeleton, pose, base, stand)
-      return Math.max(readLeg(base, 0, spare, null), readLeg(base, 1, spare, null))
+      return Math.max(leg === 'R' ? 0 : readLeg(base, 0, spare, null), leg === 'L' ? 0 : readLeg(base, 1, spare, null))
     },
-    depthOf(posed, other, frame) {
+    depthOf(posed, other, frame, leg) {
       read(other, frame)
-      return Math.max(readLeg(posed, 0, 0, null), readLeg(posed, 1, 0, null))
+      return Math.max(leg === 'R' ? 0 : readLeg(posed, 0, 0, null), leg === 'L' ? 0 : readLeg(posed, 1, 0, null))
     },
     depths(pose, stand, other, frames, spare = 0) {
       poseSkeleton(skeleton, pose, base, stand)
