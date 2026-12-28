@@ -1,5 +1,11 @@
 # @adatechnology/weapon-thumbnails-tool
 
+## 0.0.110
+
+### Patch Changes
+
+- @adatechnology/game-weapons-three@0.37.2
+
 ## 0.0.109
 
 ### Patch Changes

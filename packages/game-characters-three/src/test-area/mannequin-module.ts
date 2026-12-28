@@ -20,6 +20,7 @@ import { SHOOT_9MM, createMannequinShooter } from './mannequin-shoot'
 import { createAimReadout } from './mannequin-aim-readout'
 import { createMannequinPlay, PLAY_BOUT } from './mannequin-play'
 import type { MannequinPlay, MannequinPlayerSlot } from './mannequin-play'
+import { WOUND_OTHER, WOUND_PLAYER, WOUND_STROLL } from './mannequin-wounds'
 import { STREET_CONTROL, createStreetMode, streetControlOf } from './mannequin-street'
 import type { MannequinStreet, StreetGround } from './mannequin-street'
 import { MANNEQUIN_BODY_GROUPS, mannequinGridOf, mannequinMeasuresOf, mannequinRowOf } from './mannequin-bodies'
@@ -927,7 +928,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
 
   // ---- the play mode: the player walks as a mannequin among others (the row, the stage and the board are put away meanwhile) ------------------------------------------------
   const playMode: MannequinPlay | null = options.playerAvatar
-    ? createMannequinPlay({ locale, host: () => (shown || playMode?.active ? host : null), slot: options.playerAvatar, solve: solveOff, ready: offFrame.ready, grid: GRID, skeletonOf: skeletonOfBody, skill: () => settings.skill, aimReadout: options.aimReadout ? createAimReadout(locale, () => host) : undefined, groinKick: options.groinKick, strikeStreet: (blow) => street?.strike(blow) ?? null, animationOf: (skeleton, id) => (pure.isKickClip(id) ? (pure.kickKeysReady(skeleton, id) ? pure.kickAnimationOf(skeleton, id) : undefined) : sequencesOf(skeleton).find((animation) => animation.id === id)) })
+    ? createMannequinPlay({ locale, host: () => (shown || playMode?.active ? host : null), slot: options.playerAvatar, solve: solveOff, ready: offFrame.ready, grid: GRID, skeletonOf: skeletonOfBody, skill: () => settings.skill, aimReadout: options.aimReadout ? createAimReadout(locale, () => host) : undefined, groinKick: options.groinKick, strikeStreet: (blow) => street?.strike(blow) ?? null, streetReaches: (blow) => street?.reaches(blow) ?? false, animationOf: (skeleton, id) => (pure.isKickClip(id) ? (pure.kickKeysReady(skeleton, id) ? pure.kickAnimationOf(skeleton, id) : undefined) : sequencesOf(skeleton).find((animation) => animation.id === id)) })
     : null
   // the street: walkers crossing in front of the player and the bumps, a mode of the play mode (its body, cameras and push): `mannequin-street.ts`
   const street: MannequinStreet | null = playMode ? createStreetMode({ play: playMode, host: () => host, ...(options.streetGround ? { ground: options.streetGround } : {}), grid: GRID, skeletonOf: skeletonOfBody, animationOf: (skeleton, id) => sequencesOf(skeleton).find((animation) => animation.id === id), solve: solveOff }) : null
@@ -965,6 +966,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (change.kind === 'action') {
       if (change.id === 'restart') settings.time = 0
       if (change.id === PLAY_TOGGLE) return togglePlay()
+      if (change.id === WOUND_STROLL) return playMode?.toggleStroll()
       if (change.id === SHOOT_9MM) return void shooter.shoot()
       // the bout needs the play mode and its bodies about: entered first, the bout starts once they are laid
       if (change.id === PLAY_BOUT) {
@@ -983,6 +985,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     switch (change.id) {
       case PLAY_BODY:
         return playMode?.setBody(String(value))
+      case WOUND_PLAYER:
+      case WOUND_OTHER:
+        return playMode?.setWound(change.id, String(value))
       case STREET_CONTROL:
         return street?.pick(String(value), () => setClutter(false))
       case 'obstacle':

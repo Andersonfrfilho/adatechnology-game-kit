@@ -145,6 +145,9 @@ describe('a mannequin that takes the rounds', () => {
   })
 })
 
+/** The clips a push asks for are solved behind the test, some 10 s at a stretch on CI: waited for in it, not in the hook after it (`yield-between-tests.ts`), which has only 10 s. */
+const clipsSolved = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
 describe('solving for bodies that are alike', () => {
   it('does a job once and hands every body its answer, the late ones too', () => {
     const kind = { id: 'k' } as never
@@ -170,7 +173,7 @@ describe('solving for bodies that are alike', () => {
     expect(jobs).toBe(2)
   })
 
-  it('a shield against it has it step back, a foot on the floor staying where it is, and stand again', () => {
+  it('a shield against it has it step back, a foot on the floor staying where it is, and stand again', async () => {
     const body = make()
     run(body, 1.5)
     const front = body.aheadOf({ x: 0, z: 1 }, { x: 0, z: -1 }, 0.25)
@@ -194,15 +197,17 @@ describe('solving for bodies that are alike', () => {
     expect(body.avatar.root.position.z).toBeLessThan(-0.4)
     expect(body.aheadOf({ x: 0, z: 1 }, { x: 0, z: -1 }, 0.25)).toBeGreaterThan(front + 0.4)
     expect(slid, 'a foot that slides, metres a frame').toBeLessThan(0.03)
+    await clipsSolved()
   })
 
-  it('a wall behind it stops it', () => {
+  it('a wall behind it stops it', async () => {
     const body = (target = createMannequinTarget({ THREE, id: 'target', name: 'target', body: { sex: 'male' }, at: [0, 0, 0], hasRoom: ([, , z]) => z > -0.2 }))
     run(body, 0.5)
     body.shoved([0, 0, -1], 57)
     run(body, 2)
     expect(body.avatar.root.position.z).toBeLessThan(-0.1)
     expect(body.avatar.root.position.z).toBeGreaterThan(-0.2)
+    await clipsSolved()
   })
 
   it('nothing of it is before a shield that goes past its side', () => {

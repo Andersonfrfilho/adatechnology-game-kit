@@ -81,6 +81,21 @@ export { ORGAN_WOUNDS, isOrganId, organHarmOf } from './damage/organ-strike'
 export type { OrganId, OrganWound } from './damage/organ-strike'
 export { BONE_LIMITS, BONE_RADIUS, boneStrikeOf } from './damage/bone-strike'
 export type { BoneBreak, BoneStrike, LongBone } from './damage/bone-strike'
+export { DEFAULT_WOUND_RULES, createWoundCapabilities, resolveWoundRules, woundSeverityOf } from './damage/wound-capabilities'
+export type {
+  ArmCapability,
+  BodyCapabilities,
+  HandCapability,
+  WoundCapabilities,
+  WoundCause,
+  WoundGait,
+  WoundRegion,
+  WoundRules,
+  WoundRulesPatch,
+  WoundSeverityParams,
+  WoundTreatment,
+  WoundedBody,
+} from './damage/wound-capabilities'
 export type { BulletRound, BulletWound } from './damage/bullet-wound'
 export { BLOOD_LITERS_PER_DROP, bleedRateAt } from './damage/bleeding'
 export type { Bleeder } from './damage/bleeding'

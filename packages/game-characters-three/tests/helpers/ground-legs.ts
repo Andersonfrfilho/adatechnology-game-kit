@@ -1,7 +1,7 @@
 import { expect } from 'vitest'
 
 import { GROUND_LEGS } from '../fixtures/ground-legs-limits'
-import { LYING_BLOWS, LYING_LOOKS, LYING_SIDES, openLyingBench } from './lying-bench'
+import { LYING_BLOWS, LYING_LOOKS, LYING_SIDES, openLyingBench } from './ground-legs-bench'
 
 /**
  * Nothing goes through a body (owner): the player's hips, legs and feet as drawn stay out of who it punches or kicks on the floor, from the key to a second after the contact: the way there, the blow, the body curling up
