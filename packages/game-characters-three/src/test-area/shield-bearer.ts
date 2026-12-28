@@ -5,6 +5,7 @@ import type { THREE_NS, Three } from '../three'
 import { createLooseGun } from './loose-gun'
 import type { LooseGun } from './loose-gun'
 import type { GunnerGun, GunnerGuns, GunnerShield, GunnerShields } from './mannequin-gunner'
+import { handsUseOf } from './mannequin-hands'
 import type { MannequinTarget } from './mannequin-target'
 
 /** What it lets go of leaves its hand this fast, m/s and rad/s. */
@@ -24,7 +25,7 @@ export type ShieldBearer = {
   dispose(): void
 }
 
-/** Puts a handgun and a shield in the hands of a target: the rounds meet the shield first, whoever fires them. Down, it lets go of both; up again it has them back. */
+/** Puts a handgun and a shield in the hands of a target: the rounds meet the shield first, whoever fires them. Down, or with an arm that no longer holds its own, it lets go of both; up again it has them back, a hurt arm once it is healed too. */
 export const createShieldBearer = (options: {
   readonly THREE: Three
   readonly target: MannequinTarget
@@ -39,6 +40,9 @@ export const createShieldBearer = (options: {
   const { THREE, target, parent } = options
   const { avatar } = target
   const { skeleton, mannequin } = avatar
+  const hands = handsUseOf(target.wounds.capabilities)
+  /** Its arm gave way: what it let go of stays on the floor until it has been down and up. */
+  let isDisarmed = false
   let held: { readonly gun: GunnerGun; readonly gunRig: HeldRig; readonly shield: GunnerShield; readonly shieldRig: HeldRig; /** The arms have been laid on them. */ isPlaced: boolean } | null = null
   /** What it let go of, on the floor. */
   let dropped: { readonly gun: GunnerGun; readonly loose: LooseGun; readonly shield: GunnerShield } | null = null
@@ -101,7 +105,9 @@ export const createShieldBearer = (options: {
       return held?.isPlaced ? (held.shield.tool.placed?.offset.z ?? 0) + SHIELD_THICK : 0
     },
     update(dt) {
-      if (target.down) letGo()
+      if (!hands.both) isDisarmed = true
+      else if (target.down) isDisarmed = false
+      if (target.down || isDisarmed) letGo()
       else if (!held) take()
       dropped?.loose.update(dt)
       if (!held) return
