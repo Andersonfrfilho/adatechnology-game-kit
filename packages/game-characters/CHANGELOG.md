@@ -1,5 +1,12 @@
 # @adatechnology/game-characters
 
+## 0.9.0
+
+### Minor Changes
+
+- 38f41a9: O corpo ferido anda conforme o lugar da ferida. `createWoundGait` (puro) lê o clipe de andar ou correr do próprio corpo e o que ele ainda consegue fazer (`BodyCapabilities`): manca (menos tempo na perna ferida, passo curto, tronco sobre ela), arrasta a perna e não corre, anda curvado com a mão na barriga ou cambaleia. O pé no chão fica onde pousou, a ferida entra e sai aos poucos e o corpo são continua no clipe, bit a bit. No manequim, `MannequinAvatar.setWounds` liga isso ao corpo, `gaits()` devolve as velocidades reduzidas e `onHit` avisa cada golpe levado. No modo jogar e no estande, tiros, golpes e quedas passam a ferir, no lugar em que acertam e também com o corpo no chão (a rasteira, na canela); golpe só no peito não muda nada; levantar não cura. Com uma perna grave ninguém chuta (o jogador lê o motivo na tela), e o boneco ferido avança, recua e vira mais devagar. Com as duas pernas graves o jogador cai e rasteja, e o boneco fica no chão; derrubado ou nocauteado assim, o jogador passa do chão direto para o rastejo, sem ficar de pé, e uma ação a dois que já começou vai até o fim antes da queda. Limites: o passo de lado não tem manqueira própria (só fica mais lento), e a perna que fica grave quando o jogador já está quase de pé deixa ele terminar de levantar antes de cair. O painel ganhou "Sua ferida", "Ferida do boneco mais perto" e, no modo jogar, o boneco que anda de um lado ao outro.
+- 85de81b: O que um corpo ferido ainda consegue fazer, conforme o lugar da ferida: `createWoundCapabilities` soma as feridas por região (tiro, corte, golpe, queda) e diz como ele anda (normal, manca, arrasta a perna, rasteja), se corre e a que velocidade, o que cada mão segura, se cada braço levanta a arma, a recarga com uma mão, o tronco curvado com a mão na ferida e o cambaleio. Cura com o tempo e com curativo ou tala; membro perdido não volta. `woundSeverityOf` dá a gravidade de uma ferida e `readBody` lê o corpo de segmentos ou de regiões. Na cabeça vale a soma: um soco só não faz nada, e os seguintes no mesmo lugar fazem cambalear, com teto de segundos. Uma pancada fraca não desfaz o curativo (`treatmentHolds`). Este módulo é só a regra: quem a aplica no corpo é o andar do ferido (`createWoundGait`) e o jogo. Os números ficam em `data/wound-capabilities.json` e cada jogo troca os seus.
+
 ## 0.8.0
 
 ### Minor Changes
