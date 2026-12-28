@@ -58,12 +58,22 @@ const fallEntryOf = (skeleton: pure.Skeleton, animation: pure.ground.GroundAnima
   const posed = pure.createPosedSkeleton(skeleton)
   const volume = pure.ground.groundOf(skeleton).volume
   const pelvis = skeleton.index.get('pelvis')! * 3
-  const share = pure.fallProgressBelow(skeleton, pure.compileSequence(skeleton, animation), animation, 'knockout', height, (pose, t) => {
+  const pose = pure.createPose(skeleton)
+  const heightAt = (seconds: number): number => {
+    const t = motion.sample(seconds, pose)
     pure.poseSkeleton(skeleton, pose, posed, false)
     pure.ground.placeGroundFrame(volume, animation, t, posed)
     return posed.position[pelvis + 1]!
-  })
-  return share * motion.duration
+  }
+  if (heightAt(0) <= height) return 0
+  let above = 0
+  let below = motion.duration
+  for (let step = 0; step < 12; step++) {
+    const middle = (above + below) / 2
+    if (heightAt(middle) > height) above = middle
+    else below = middle
+  }
+  return below
 }
 
 /**
