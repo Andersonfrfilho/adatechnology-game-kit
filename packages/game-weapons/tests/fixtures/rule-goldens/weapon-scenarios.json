@@ -1243,14 +1243,14 @@
 {"id":"mini_uzi","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":20,"reserve":60,"heat":0,"events":"draw:start@0 draw:end@0.35"},
 {"step":"safety","status":"safe","shots":0,"rounds":0,"uses":"","ammo":20,"reserve":60,"heat":0,"events":"safety:on@1 safety:off@1"},
-{"step":"fire:auto","status":"ok>cooldown","shots":10,"rounds":10,"uses":"","ammo":10,"reserve":60,"heat":15,"events":"shot:auto:1/1×10@1-1.57"},
-{"step":"fire:semi","status":"ok","shots":1,"rounds":1,"uses":"","ammo":9,"reserve":60,"heat":16,"events":"mode:semi@4.6 shot:semi:1/1@4.6"},
-{"step":"empty","status":"empty","shots":9,"rounds":9,"uses":"","ammo":0,"reserve":60,"heat":27.4,"events":"shot:semi:1/1×9@7.6-13.2 empty@13.9"},
-{"step":"reload:auto:started","shots":0,"rounds":0,"uses":"","ammo":20,"reserve":40,"heat":14,"events":"reload:start:empty@16.9 stage:magazine_out@16.9 stage:magazine_in@18.22 stage:charge@18.58 reload:end:empty@19.3"},
-{"step":"reload:full:started","shots":0,"rounds":0,"uses":"","ammo":20,"reserve":38,"heat":8.6,"events":"reload:start:tactical@78.3 stage:magazine_out@78.3 stage:magazine_in@79.62 reload:end:tactical@80.7"},
-{"step":"reload:one_by_one:started","shots":0,"rounds":0,"uses":"","ammo":20,"reserve":36,"heat":5.9,"events":"reload:start:tactical@139.7 stage:magazine_out@139.7 stage:magazine_in@141.02 reload:end:tactical@142.1"},
-{"step":"fault","status":"ok>fault","shots":1,"rounds":1,"uses":"","ammo":19,"reserve":60,"heat":1.5,"events":"fault:stovepipe@0.98 shot:auto:1/1@0.98"},
-{"step":"clear:started","shots":0,"rounds":0,"uses":"","ammo":19,"reserve":60,"heat":1.5,"events":"clear:stovepipe:start@4.6 clear:stovepipe:end@5.8","status":"none"}
+{"step":"fire:auto","status":"ok>cooldown","shots":10,"rounds":10,"uses":"","ammo":10,"reserve":60,"heat":13.2,"events":"shot:auto:1/1×10@1-1.57"},
+{"step":"fire:semi","status":"ok","shots":1,"rounds":1,"uses":"","ammo":9,"reserve":60,"heat":14,"events":"mode:semi@4.6 shot:semi:1/1@4.6"},
+{"step":"empty","status":"empty","shots":9,"rounds":9,"uses":"","ammo":0,"reserve":60,"heat":24.1,"events":"shot:semi:1/1×9@7.6-13.2 empty@13.9"},
+{"step":"reload:auto:started","shots":0,"rounds":0,"uses":"","ammo":20,"reserve":40,"heat":12.3,"events":"reload:start:empty@16.9 stage:magazine_out@16.9 stage:magazine_in@18.22 stage:charge@18.58 reload:end:empty@19.3"},
+{"step":"reload:full:started","shots":0,"rounds":0,"uses":"","ammo":20,"reserve":38,"heat":7.5,"events":"reload:start:tactical@78.3 stage:magazine_out@78.3 stage:magazine_in@79.62 reload:end:tactical@80.7"},
+{"step":"reload:one_by_one:started","shots":0,"rounds":0,"uses":"","ammo":20,"reserve":36,"heat":5.2,"events":"reload:start:tactical@139.7 stage:magazine_out@139.7 stage:magazine_in@141.02 reload:end:tactical@142.1"},
+{"step":"fault","status":"ok>fault","shots":1,"rounds":1,"uses":"","ammo":19,"reserve":60,"heat":1.3,"events":"fault:stovepipe@0.98 shot:auto:1/1@0.98"},
+{"step":"clear:started","shots":0,"rounds":0,"uses":"","ammo":19,"reserve":60,"heat":1.3,"events":"clear:stovepipe:start@4.6 clear:stovepipe:end@5.8","status":"none"}
 ]},
 {"id":"hk_mp7a1","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":40,"reserve":120,"heat":0,"events":"draw:start@0 draw:end@0.35"},
@@ -1542,11 +1542,10 @@
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":32,"reserve":96,"heat":0,"events":"draw:start@0 draw:end@0.35"},
 {"step":"safety","status":"safe","shots":0,"rounds":0,"uses":"","ammo":32,"reserve":96,"heat":0,"events":"safety:on@1 safety:off@1"},
 {"step":"fire:auto","status":"ok>cooldown","shots":6,"rounds":6,"uses":"","ammo":26,"reserve":96,"heat":5.9,"events":"shot:auto:1/1×6@1-1.55"},
-{"step":"fire:semi","status":"ok","shots":1,"rounds":1,"uses":"","ammo":25,"reserve":96,"heat":6.7,"events":"mode:semi@4.6 shot:semi:1/1@4.6"},
-{"step":"empty","status":"empty","shots":25,"rounds":25,"uses":"","ammo":0,"reserve":96,"heat":28.2,"events":"shot:semi:1/1×25@7.6-24.4 empty@25.1"},
-{"step":"reload:auto:started","shots":0,"rounds":0,"uses":"","ammo":32,"reserve":64,"heat":15.9,"events":"reload:start:empty@28.1 stage:magazine_out@28.1 stage:magazine_in@29.69 stage:charge@30.13 reload:end:empty@31"},
-{"step":"reload:full:started","shots":0,"rounds":0,"uses":"","ammo":32,"reserve":62,"heat":10,"events":"reload:start:tactical@89.5 stage:magazine_out@89.5 stage:magazine_in@91.09 reload:end:tactical@92.4"},
-{"step":"reload:one_by_one:started","shots":0,"rounds":0,"uses":"","ammo":32,"reserve":60,"heat":6.7,"events":"reload:start:tactical@150.9 stage:magazine_out@150.9 stage:magazine_in@152.49 reload:end:tactical@153.8"},
+{"step":"empty","status":"empty","shots":26,"rounds":26,"uses":"","ammo":0,"reserve":96,"heat":30.1,"events":"shot:auto:1/1×26@4.58-9.89 empty×2@9.9-11.1"},
+{"step":"reload:auto:started","shots":0,"rounds":0,"uses":"","ammo":32,"reserve":64,"heat":17,"events":"reload:start:empty@14.1 stage:magazine_out@14.1 stage:magazine_in@15.69 stage:charge@16.13 reload:end:empty@17"},
+{"step":"reload:full:started","shots":0,"rounds":0,"uses":"","ammo":32,"reserve":52,"heat":16.2,"events":"reload:start:tactical@76.7 stage:magazine_out@76.7 stage:magazine_in@78.29 reload:end:tactical@79.6"},
+{"step":"reload:one_by_one:started","shots":0,"rounds":0,"uses":"","ammo":32,"reserve":40,"heat":15.7,"events":"reload:start:tactical@139.3 stage:magazine_out@139.3 stage:magazine_in@140.89 reload:end:tactical@142.2"},
 {"step":"fault","status":"fault","shots":0,"rounds":0,"uses":"","ammo":32,"reserve":96,"heat":0,"events":"fault:misfire@0.98"},
 {"step":"clear:started","shots":0,"rounds":0,"uses":"","ammo":31,"reserve":96,"heat":0,"events":"clear:misfire:start@4.6 clear:misfire:end@5.8","status":"none"}
 ]},

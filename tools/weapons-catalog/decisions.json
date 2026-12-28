@@ -2797,6 +2797,26 @@
       },
       "source": "design",
       "reason": "Capacidade \"7+7+1\": dois tubos de 7 e 1 na câmara."
+    },
+    "Uzi": {
+      "value": {
+        "magazine": 32,
+        "magazineOptions": [
+          25
+        ]
+      },
+      "source": "reference",
+      "reason": "Carregadores de 25 e 32. https://archive.org/download/MManuals/UziSmgOperationManualCal9mmParabellum_text.pdf"
+    },
+    "Thompson M1A1": {
+      "value": {
+        "magazine": 30,
+        "magazineOptions": [
+          20
+        ]
+      },
+      "source": "reference",
+      "reason": "Carregadores de caixa de 20 e 30, sem tambor. https://smallarmsreview.com/?p=37511"
     }
   },
   "siblingTimings": {
@@ -5318,10 +5338,11 @@
             "reason": "Q5: sem linha no Arsenal; recarga da Uzi (mesma plataforma)."
           },
           "muzzleSpeed": {
-            "source": "derived",
-            "reason": "Herdada da Uzi do Arsenal §07; o cano mais curto não foi descontado."
+            "source": "reference",
+            "reason": "Mini Uzi: 375 m/s. https://en.wikipedia.org/wiki/Uzi"
           }
-        }
+        },
+        "muzzleSpeed": 375
       },
       "source": "reference",
       "reason": "Criação (variante da `uzi`): https://en.wikipedia.org/wiki/Uzi"
@@ -5778,7 +5799,7 @@
         "category": "smg",
         "caliber": "9x19",
         "caliberText": "9×19",
-        "capacity": "30/20/35",
+        "capacity": "30/10/20/35/50",
         "length": 610,
         "barrel": 203,
         "emptyMass": 2.7,
@@ -5816,7 +5837,7 @@
           },
           "capacity": {
             "source": "reference",
-            "reason": "Pentes de 10, 20, 30 e 35. https://en.wikipedia.org/wiki/SIG_MPX"
+            "reason": "Carregadores de 10, 20, 30 e 35 e tambor de 50. https://en.wikipedia.org/wiki/SIG_MPX"
           },
           "reload": {
             "source": "derived",
@@ -6584,10 +6605,10 @@
         "of": "Uzi",
         "caliber": "9x19",
         "caliberText": "9×19",
-        "capacity": "30",
+        "capacity": "30/15/20/25",
         "length": 523,
         "barrel": 130,
-        "emptyMass": 1.4,
+        "emptyMass": 1.44,
         "options": {
           "stock": "fold",
           "stockLen": 0.2,
@@ -6606,15 +6627,15 @@
           },
           "emptyMass": {
             "source": "reference",
-            "reason": "1,4 kg sem carregador. https://en.wikipedia.org/wiki/Brügger_%26_Thomet_MP9"
+            "reason": "1,44 kg sem carregador e sem a mira óptica. https://bt-ag.ch/wp-content/uploads/manuals/waffen/en/TM-MP9-EN.pdf"
           },
           "capacity": {
             "source": "reference",
-            "reason": "carregador de 30 na empunhadura. https://en.wikipedia.org/wiki/Brügger_%26_Thomet_MP9"
+            "reason": "Carregadores de 15, 20, 25 e 30. https://bt-ag.ch/wp-content/uploads/manuals/waffen/en/TM-MP9-EN.pdf"
           },
           "rpm": {
             "source": "reference",
-            "reason": "900 a 1100 tiros/min. https://en.wikipedia.org/wiki/Brügger_%26_Thomet_MP9"
+            "reason": "Cerca de 1100 tiros/min. https://bt-ag.ch/wp-content/uploads/manuals/waffen/en/TM-MP9-EN.pdf"
           },
           "reload": {
             "source": "derived",
@@ -6668,7 +6689,16 @@
           "reload": {
             "source": "derived",
             "reason": "Recarga da Thompson M1A1: submetralhadora de carregador reto por baixo, ferrolho aberto."
+          },
+          "modes": {
+            "source": "reference",
+            "reason": "Só automática, sem seletor. https://lonesentry.com/manuals/german-infantry-weapons/mp40-machine-pistol.html"
           }
+        },
+        "modes": {
+          "modes": [
+            "auto"
+          ]
         }
       },
       "source": "reference",
