@@ -47,3 +47,22 @@ export const createFirstPersonLayer = ({ THREE, gl, scene }: FirstPersonLayerPar
     renderer.autoClear = autoClear ?? true
   }
 }
+
+/**
+ * How near the eye of a body seen from itself the world's camera draws, metres. The body's arms and its gun are then in the world and not on the layer above: the stock under the cheek is 4 to 5 cm
+ * ahead of the eye at the edge of the view (3 with the kick), and the world's own near plane (5 cm) cut it open.
+ * No nearer than is needed: the depth of what is far away gets coarser with it.
+ */
+const OWN_BODY_NEAR = 0.02
+
+/** Draws from `OWN_BODY_NEAR` on while the eye is a body's own, and from where the camera did before once it is not. */
+export const createOwnBodyNear = (camera: THREE_NS.PerspectiveCamera): ((own: boolean) => void) => {
+  let world: number | null = null
+  return (own) => {
+    if (own === (world !== null)) return
+    const near = own ? Math.min(camera.near, OWN_BODY_NEAR) : world!
+    world = own ? camera.near : null
+    camera.near = near
+    camera.updateProjectionMatrix()
+  }
+}

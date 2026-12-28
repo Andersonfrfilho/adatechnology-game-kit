@@ -1,3 +1,4 @@
+import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import { recordFitting } from './capture'
 import { buildBeltBox } from './attachments/belt-box'
 import { heatify } from './kit'
@@ -57,7 +58,8 @@ function buildReceiver(kit: ModelKit, group: Parent, parts: ModelParts): void {
 function buildShroud(kit: ModelKit, group: Parent, parts: ModelParts, length: number): void {
   const { M, box, cylinderX } = kit
   const shroudLength = SHROUD_END - RECEIVER_END
-  heatify(parts.glow, cylinderX(group, 0.0098, length - RECEIVER_END, M.metal, (length + RECEIVER_END) / 2, 0, 0, 16))
+  const bore = boreIn('7.92×57', 0.0098)
+  heatify(parts.glow, boredX(kit, group, { radius: 0.0098, bore, length: length - RECEIVER_END, material: M.metal, x: (length + RECEIVER_END) / 2 }))
   box(group, shroudLength, SHROUD_HEIGHT, 0.07, M.metal, RECEIVER_END + shroudLength / 2, 0, 0)
   for (const side of [-1, 1]) {
     for (let i = 0; i < 7; i++) box(group, 0.034, 0.018, 0.004, M.hole, 0.74 + i * 0.056, 0.001, side * 0.0352)
@@ -65,8 +67,8 @@ function buildShroud(kit: ModelKit, group: Parent, parts: ModelParts, length: nu
   box(group, 0.1, 0.044, 0.004, M.hole, 0.64, 0, 0.0352)
   cylinderX(group, 0.0305, 0.014, M.dark, SHROUD_END + 0.007, 0, 0, 20)
   for (let i = 0; i < 4; i++) cylinderX(group, 0.0345, 0.006, M.dark, SHROUD_END + 0.022 + i * 0.01, 0, 0, 20)
-  cylinderX(group, 0.0225, length - SHROUD_END - 0.02, M.dark, (length + SHROUD_END + 0.02) / 2, 0, 0, 20, 0.0315)
-  cylinderX(group, 0.0235, 0.004, M.hole, length + 0.0005, 0, 0, 16)
+  boredX(kit, group, { radius: 0.0225, radiusEnd: 0.0315, bore: bore + BORE_CLEARANCE, length: length - SHROUD_END - 0.02, material: M.dark, x: (length + SHROUD_END + 0.02) / 2, segments: 20 })
+  boreBottom(kit, group, { muzzle: length, bore })
   box(group, 0.01, 0.036, 0.008, M.dark, 1.045, 0.052, 0)
 }
 

@@ -67,12 +67,12 @@ export const createLaserRaycast = (THREE: typeof THREE_NS, scene: THREE_NS.Scene
   raycaster.layers.enableAll()
   // the smoke is made of sprites and translucent solids, and the sprites need the camera to be tested at all
   raycaster.camera = camera
-  let lastAt = -Infinity
-  let lastReach: number | null = null
+  // by the vector each asker gives its ray from: one ray serves every laser there is (a pistol in each hand), and none gets another's distance
+  const asked = new WeakMap<THREE_NS.Vector3, { at: number; reach: number | null }>()
   return (origin, direction, maxDistance) => {
     const at = now()
-    if (at - lastAt < interval) return lastReach
-    lastAt = at
+    const last = asked.get(origin)
+    if (last && at - last.at < interval) return last.reach
     raycaster.set(origin, direction)
     raycaster.far = maxDistance
     const hit = raycaster.intersectObjects(scene.children, true).find((entry) => {
@@ -80,7 +80,8 @@ export const createLaserRaycast = (THREE: typeof THREE_NS, scene: THREE_NS.Scene
       const material = mesh.material as THREE_NS.Material | undefined
       return mesh.isMesh && isVisibleInScene(mesh) && material?.transparent !== true && !isHeld(mesh)
     })
-    lastReach = hit ? hit.distance : null
-    return lastReach
+    const reach = hit ? hit.distance : null
+    asked.set(origin, { at, reach })
+    return reach
   }
 }

@@ -148,14 +148,15 @@ const solveSymmetric = (a: Float64Array, b: Float64Array, columns: number): void
  * What an arm goes round: the trunk as an upright elliptic column carried by `joint`, half as broad as `x` and half as deep as `z` (metres, with the arm's own thickness and what is worn on
  * it), its axis `ahead` of the joint, from `low` to `high` over it.
  */
-export type ArmColumn = { readonly joint: string; readonly x: number; readonly z: number; readonly ahead: number; readonly low: number; readonly high: number }
+export type ArmColumn = { readonly joint: string; /** The upper arm goes round it from nearer the shoulder too: what is worn there stands out. */ readonly isWorn?: boolean; readonly x: number; readonly z: number; readonly ahead: number; readonly low: number; readonly high: number }
 
 /** What is worn on the body: a block square to `joint`'s frame, its middle at `center` and `half` as large each way (metres, with the arm's own thickness). */
-export type ArmBlock = { readonly joint: string; /** Only the upper arm goes round it: the hand is let to what it takes things from. */ readonly upperOnly?: boolean; readonly center: readonly [number, number, number]; readonly half: readonly [number, number, number] }
+export type ArmBlock = { readonly joint: string; readonly isWorn?: boolean; /** Only the upper arm goes round it: the hand is let to what it takes things from. */ readonly upperOnly?: boolean; readonly center: readonly [number, number, number]; readonly half: readonly [number, number, number] }
 export type ArmObstacle = ArmColumn | ArmBlock
 
 /** Where along the upper arm and the forearm the arm must be clear of what it goes round (the shoulder itself hangs from the trunk). */
 const CLEAR_UPPER = [0.6, 0.8, 1] as const
+const CLEAR_UPPER_WORN = [0.4, 0.6, 0.8, 1] as const
 const CLEAR_FOREARM = [0.25, 0.5, 0.75, 0.95] as const
 /** How much of the way out of an obstacle one step tries (the part of it that would move the hand is taken away), and the depth that is let be, metres. */
 const CLEAR_GAIN = 2
@@ -259,7 +260,7 @@ export const createArmIk = (skeleton: Skeleton, side: Side, obstacles: readonly 
       const q = at * 4, qx = -posed.orientation[q]!, qy = -posed.orientation[q + 1]!, qz = -posed.orientation[q + 2]!, qw = posed.orientation[q + 3]!
       for (let part = 0; part < 2; part++) {
         const from = part === 0 ? joints.shoulder : joints.elbow, to = part === 0 ? joints.elbow : joints.wrist
-        const shares = part === 0 ? CLEAR_UPPER : CLEAR_FOREARM
+        const shares = part === 1 ? CLEAR_FOREARM : obstacle.isWorn ? CLEAR_UPPER_WORN : CLEAR_UPPER
         for (let i = 0; i < shares.length; i++) {
           const share = shares[i]!
           const px = posed.position[from]! + (posed.position[to]! - posed.position[from]!) * share - posed.position[at * 3]!

@@ -1,3 +1,4 @@
+import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import type { ModelKit, Parent } from './kit'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
@@ -51,14 +52,15 @@ function buildReceiver(kit: ModelKit, group: Parent, parts: ModelParts): void {
 
 /** The wrapped handguard, the thick integral suppressor over the whole barrel with its ring and end cap, and the rear and front sights. */
 function buildSuppressor(kit: ModelKit, group: Parent, length: number): void {
-  const { M, box, cylinderX } = kit
+  const { M, box } = kit
   const wrapLength = SUPPRESSOR_START - RECEIVER_END
   box(group, wrapLength + 0.01, 0.062, 0.046, M.poly, RECEIVER_END + wrapLength / 2, -0.002, 0)
   const bodyLength = length - SUPPRESSOR_START
-  cylinderX(group, SUPPRESSOR_RADIUS, bodyLength, M.dark, SUPPRESSOR_START + bodyLength / 2, 0, 0, 24)
-  cylinderX(group, SUPPRESSOR_RADIUS + 0.001, 0.012, M.metal, 0.66, 0, 0, 24)
-  cylinderX(group, SUPPRESSOR_RADIUS + 0.003, 0.034, M.metal, length - 0.02, 0, 0, 24)
-  cylinderX(group, 0.0075, 0.004, M.hole, length + 0.0005, 0, 0, 12)
+  const bore = boreIn('9×39', SUPPRESSOR_RADIUS)
+  boredX(kit, group, { radius: SUPPRESSOR_RADIUS, bore, length: bodyLength, material: M.dark, x: SUPPRESSOR_START + bodyLength / 2, segments: 24 })
+  boredX(kit, group, { radius: SUPPRESSOR_RADIUS + 0.001, bore, length: 0.012, material: M.metal, x: 0.66, segments: 24 })
+  boredX(kit, group, { radius: SUPPRESSOR_RADIUS + 0.003, bore: bore + BORE_CLEARANCE, length: 0.034, material: M.metal, x: length - 0.02, segments: 24 })
+  boreBottom(kit, group, { muzzle: length, bore })
   box(group, 0.05, 0.014, 0.022, M.dark, 0.61, 0.0375, 0)
   box(group, 0.03, 0.006, 0.018, M.steelL, 0.615, 0.047, 0, 0.1)
   box(group, 0.016, 0.022, 0.014, M.dark, length - 0.022, 0.0315, 0)

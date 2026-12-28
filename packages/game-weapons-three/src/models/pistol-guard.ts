@@ -96,3 +96,33 @@ export const buildCurvedTrigger = (kit: ModelKit, parent: THREE_NS.Object3D, mat
   mesh.position.set(x, y, 0)
   return mesh
 }
+
+/** A long gun's guard as one round loop under the receiver: half its length, its depth from inside the receiver, how square it is, its band, and the web at its rear the cross-bolt safety goes through; metres. */
+const LOOP = { half: 0.034, depth: 0.0275, into: 0.002, square: 0.72, thickness: 0.0036, breadth: 0.0096, pieces: 16, web: { length: 0.013, height: 0.014, breadth: 0.0084 } } as const
+/** The web at the rear of a long gun's guard. */
+const buildGuardWeb = (kit: ModelKit, parent: THREE_NS.Object3D, material: THREE_NS.Material, x: number, y: number): void => {
+  const { web } = LOOP
+  kit.box(parent, web.length, web.height, web.breadth, material, x - LOOP.half + web.length / 2, y + LOOP.into / 2 - web.height / 2, 0)
+}
+
+/** A round trigger guard hung under a receiver whose underside is at `y`, its middle at `x`; both its ends go into the receiver. */
+export const buildLoopGuard = (kit: ModelKit, parent: THREE_NS.Object3D, material: THREE_NS.Material, x: number, y: number): THREE_NS.Mesh => {
+  const line = Array.from({ length: LOOP.pieces + 1 }, (_, i): Point => {
+    const turn = Math.PI * (1 + i / LOOP.pieces), across = Math.cos(turn), down = Math.min(0, Math.sin(turn))
+    return [Math.sign(across) * Math.abs(across) ** LOOP.square * LOOP.half, LOOP.into - Math.abs(down) ** LOOP.square * LOOP.depth]
+  })
+  buildGuardWeb(kit, parent, material, x, y)
+  const guard = addBand(kit, parent, band(kit, line, LOOP.thickness, LOOP.breadth), material)
+  guard.position.set(x, y, 0)
+  return guard
+}
+
+/** A guard whose front slopes down to a flat bar and whose rear goes up behind the trigger, from its middle and from the underside of the receiver; the same web at its rear; metres. */
+const ANGULAR = { line: [[-0.032, 0.002], [-0.03, -0.014], [-0.018, -0.0285], [0.017, -0.0285], [0.04, 0.002]], radius: 0.008 } as const
+/** The angular trigger guard of a CBC pump (its owner's manual, p. 6) under a receiver whose underside is at `y`, the middle of the round one it takes the place of at `x`. */
+export const buildAngularGuard = (kit: ModelKit, parent: THREE_NS.Object3D, material: THREE_NS.Material, x: number, y: number): THREE_NS.Mesh => {
+  buildGuardWeb(kit, parent, material, x, y)
+  const guard = addBand(kit, parent, band(kit, rounded(ANGULAR.line, ANGULAR.radius), LOOP.thickness, LOOP.breadth), material)
+  guard.position.set(x, y, 0)
+  return guard
+}

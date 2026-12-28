@@ -34,8 +34,14 @@ export abstract class WeaponFirearm extends WeaponAttachments {
 
   protected fireFirearm(a: FirearmAction, origin: Vec3, dir: Vec3, start: number, end: number, held: boolean, source?: string): TriggerResult {
     if (this._reloading) {
-      if (this.loadStep !== null && this._ammo > 0) this.stopReload(start) // a tube reload is interrupted by the trigger
-      else return result('reloading')
+      if (this.loadStep !== null && this._ammo > 0 && !this._unchambered) this.stopReload(start) // a tube reload is interrupted by the trigger
+      else {
+        if (this.loadStep !== null && this._ammo > 0) this.chamber(start)
+        return result('reloading')
+      }
+    } else if (this._unchambered && this._ammo > 0) {
+      this.chamber(start)
+      return result('reloading')
     }
     if (this.mode !== 'auto' && !this.oncePerPull(held)) return result('cooldown')
     if (this._ammo <= 0) {
@@ -130,7 +136,7 @@ export abstract class WeaponFirearm extends WeaponAttachments {
     const spread = a.spreadDeg + bloomNow + this.unsteadyDeg
     const aim = sampleCone(dir, spread, this.rng)
     const pellets = cal.pellets ?? 1
-    const pelletSpread = pellets > 1 ? a.pelletSpreadDeg ?? 3 : 0
+    const pelletSpread = pellets > 1 ? a.pelletSpreadDeg ?? 0.8 : 0
     for (let p = 0; p < pellets; p++) {
       const shot: Shot = {
         origin: [origin[0], origin[1], origin[2]],
