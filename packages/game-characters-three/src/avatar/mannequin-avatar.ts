@@ -62,6 +62,16 @@ export const SIDE_CLIPS = { walk: { left: 'side_step', right: 'side_step_right' 
 /** From this strength on a blow gets the whole reaction of the body; a lighter one its share of it. */
 /** The furthest the view of the body's own eyes is from the eyes of the head, metres. */
 const VIEW_EYE_OFF = 0.045
+/**
+ * The furthest the head goes from a view held still (an own blow, a bump: the owner, the camera does not shake at them) before it takes the view with it, metres; and from how near the head the view
+ * let go is the walk's again.
+ */
+const VIEW_EYE_HELD = 0.1
+const VIEW_EYE_BACK = 0.02
+/** A body down for a low blow deeper than this, or crouched, takes the view with it as ever: held back, the camera cut its own shoulders and trunk open. */
+const VIEW_EYE_STOOPED = 0.05
+/** The kicks that swing the whole body about: the view follows the head, held it was cut by it (roundhouse) or had the guard in the middle of it (side kick). */
+const VIEW_EYE_SWUNG = /round|side/
 const FULL_BLOW = 0.3
 /** Seconds a blow takes to come out of the one it lands on. */
 const HURT_CARRY = 0.22
@@ -257,7 +267,11 @@ export type AvatarDownSource = (pose: Float64Array, dt: number) => {
  * The body catching itself after a shove (`MannequinAvatar.setStumble`): lays over `pose` (the gait as it is) the legs of its recovery steps, the arms open and the trunk back, each by its own
  * weight; `done` ends it.
  */
-export type AvatarStumbleSource = (pose: Float64Array, dt: number) => { readonly done: boolean; /** The pose says how high the body is, and it is on its feet: nothing else puts it on the floor, a kneel it came from neither. */ readonly stands?: boolean }
+export type AvatarStumbleSource = {
+  (pose: Float64Array, dt: number): { readonly done: boolean; /** The pose says how high the body is, and it is on its feet: nothing else puts it on the floor, a kneel it came from neither. */ readonly stands?: boolean }
+  /** The first-person view is held still through it (a bump: the camera does not shake at one). */
+  readonly steadyView?: boolean
+}
 
 /** Where a strike's knuckles go, in the world (x, y, z into `out`), asked every frame from the strike's start to its end; false when there is nothing there any more (the strike then plays as its clip). */
 export type StrikeAim = {
@@ -638,13 +652,40 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const readEye = (out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(eyeL.position).add(eyeR.position).multiplyScalar(0.5)
   /** The share of the way to the eye of the pose the settled one goes this frame. */
   let eyeShare = 1
-  const paceViewEye = (dt: number, gait: boolean): void => {
+  /** The view is held where it was while the head is within `VIEW_EYE_HELD` of it (`eyeHeld`), and `eyeLoose` it is farther than the walk's view goes, on its way back. */
+  let eyeHeld = false
+  let eyeLoose = false
+  const paceViewEye = (dt: number, gait: boolean, held = false, low = false): void => {
+    // down low, a view that was held is the head's at once
+    if (low && eyeLoose) [eyeLoose, eyeRelease] = [false, 0]
     // Filter the pose in the body's frame. Root translation and mouse look never acquire a delay.
-    eyeRelease = dt <= 0 || dt > 0.12 ? 0 : gait ? 0.2 : Math.max(0, eyeRelease - dt)
-    eyeShare = !eyeReady || eyeRelease === 0 ? 1 : -Math.expm1(-dt / (gait ? 0.14 : 0.045))
+    const cut = dt <= 0 || dt > 0.12
+    eyeHeld = held && !cut && eyeReady
+    eyeLoose = !cut && (eyeLoose || eyeHeld)
+    eyeRelease = cut ? 0 : gait || eyeLoose ? 0.2 : Math.max(0, eyeRelease - dt)
+    eyeShare = !eyeReady || eyeRelease === 0 ? 1 : -Math.expm1(-dt / (gait || eyeLoose ? 0.14 : 0.045))
   }
+  /** `settled` after this frame, of the head's eye `eye`: held, only dragged by a head farther than `VIEW_EYE_HELD`; else eased to it. */
+  const paceEye = (settled: THREE_NS.Vector3, eye: THREE_NS.Vector3): THREE_NS.Vector3 => {
+    if (!eyeHeld) return settled.lerp(eye, eyeShare)
+    const away = settled.distanceTo(eye)
+    return away > VIEW_EYE_HELD ? settled.lerp(eye, 1 - VIEW_EYE_HELD / away) : settled
+  }
+  /** How far the body is turned off the look (radians): a view held stays where the player has it while the body turns under it to what it strikes. */
+  const lookWay = new options.THREE.Vector3()
+  let offLook = 0
   const settleViewEye = (): void => {
-    settledEye.lerp(readEye(eyeAt), eyeShare)
+    const look = view.camera?.getWorldDirection(lookWay)
+    const off = look ? mannequin.root.rotation.y - Math.atan2(look.x, look.z) : 0
+    if (eyeHeld) {
+      const turn = off - offLook
+      const { x, z } = settledEye
+      settledEye.x = x * Math.cos(turn) - z * Math.sin(turn)
+      settledEye.z = x * Math.sin(turn) + z * Math.cos(turn)
+    }
+    offLook = off
+    paceEye(settledEye, readEye(eyeAt))
+    if (!eyeHeld && eyeLoose && settledEye.distanceTo(eyeAt) < VIEW_EYE_BACK) eyeLoose = false
     eyeReady = true
   }
   /** Moves `eye` (the head's) to where the view has it, `settled` the smoothed one: never `VIEW_EYE_OFF` away, and slower the nearer to it (a hard stop there jolted the view at every step of the run). */
@@ -1800,7 +1841,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
       // the tool in the hands: the arms reach for its grips from the shoulders as they stand now (a body down or lying lets it go)
       const groundedView = !air && !state.airborne && !move && !state.down && choice.id !== 'prone'
-      paceViewEye(groundedView ? dt : 0, groundedView && isGait(playing.id))
+      // the camera does not shake at an own blow nor at a bump; a blow taken moves it
+      const low = state.crouch === true || (stoop?.active === true && stoop.depth > VIEW_EYE_STOOPED)
+      paceViewEye(groundedView ? dt : 0, groundedView && isGait(playing.id), hurt === null && !low && ((fight.state === 'strike' && !VIEW_EYE_SWUNG.test(fight.strike ?? '')) || stumbleSource?.steadyView === true), low)
       if (held && !isLying && !downSource) held.apply(pose, posed, null, 0)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
@@ -1825,10 +1868,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     viewEye(out = new options.THREE.Vector3()) {
       readEye(out)
-      if (eyeReady) steadyEye(out, settledEye)
+      if (eyeLoose) out.copy(settledEye)
+      else if (eyeReady) steadyEye(out, settledEye)
       return lensRoom.pull(mannequin.root.localToWorld(out))
     },
-    steadiedEye: (eye) => steadyEye(eye, nextEye.lerpVectors(settledEye, eye, eyeShare)),
+    steadiedEye: (eye) => (eyeLoose ? eye.copy(paceEye(nextEye.copy(settledEye), eye)) : steadyEye(eye, nextEye.lerpVectors(settledEye, eye, eyeShare))),
     setView(mode, camera) {
       hider.setView(mode, camera)
       neckLid.visible = mode === 'first'
