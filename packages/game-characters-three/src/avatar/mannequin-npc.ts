@@ -601,7 +601,11 @@ export const RANGE_STEPS: readonly number[] = [10, 20, 30]
  */
 export const rangeStepOf = (distance: number, range: number): StepPlanId | null => {
   if (!(range > 0) || distance >= CROWDED * range) return null
-  const need = (range - distance) * 100
+  return stepBackBy(range - distance)
+}
+/** The step back of `RANGE_STEPS` nearest to `metres`. */
+export const stepBackBy = (metres: number): StepPlanId => {
+  const need = metres * 100
   let best = RANGE_STEPS[0]!
   for (const cm of RANGE_STEPS) if (Math.abs(cm - need) < Math.abs(best - need)) best = cm
   return `step:${-best}`

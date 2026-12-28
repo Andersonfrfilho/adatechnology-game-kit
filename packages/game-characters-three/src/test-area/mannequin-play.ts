@@ -54,6 +54,7 @@ import {
   LEAD_STRIKES,
   RANGE_STEPS,
   rangeStepOf,
+  stepBackBy,
   STEP_IN,
   WARY_LEVEL,
   createHurtHand,
@@ -657,6 +658,8 @@ const RECOIL_SHOWN_LEG = 1 / 80
 /** CHOSEN: how fast the leg struck of a body going back down is drawn in, of what it is in one that lies still: the fall bends it already. */
 const RECOIL_PACE_LEG = 0.85
 const KICK_EVERY = 3
+/** A fighter with no arm for a blow steps in for a kick from as far as this past the reach of its leg, metres: a step a wait, as for a punch. */
+const KICK_STEPS_IN = STEP_IN * 2
 /** The steps a body meets a kick with: one back (centimetres, `step:`), and out to a side (`aside:`). */
 const KICK_BACK_STEP = 30
 /**
@@ -2747,25 +2750,35 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!fight || !avatar || !npc.limp.wounds.canKick) return null
     const lead = npc.casting.lead ?? 'L'
     const rear = lead === 'L' ? 'R' : 'L'
-    const kinds: readonly pure.KickKind[] = npc.kicksThrown % 2 === 0 ? ['front', 'round'] : ['round', 'front']
+    // (with no arm to fall back on it throws the one that goes straight at the player: the roundhouse comes down well beside its trunk)
+    const kinds: readonly pure.KickKind[] = isArmless(npc) ? ['front'] : npc.kicksThrown % 2 === 0 ? ['front', 'round'] : ['round', 'front']
     for (const kind of kinds) {
-      const id = pure.kickClipId(kind, rear, lead)
-      const foot = fight.footOf(id)
-      if (!foot) continue
-      // the player's trunk from where this body stands, against how far ahead its striking point goes at the contact
-      const trunk = distanceOf(other) - avatar.skeleton.measures.sections.torso.waist.depth / 2
-      const past = trunk - foot.point[2]!
+      const id = pure.kickClipId(kind, rear, lead), past = pastKick(other, fight, id)
       if (past <= KICK_FAR && past >= -KICK_NEAR) return id
     }
     return null
   }
+  /** How far past the striking point of its kick `id` at the contact the player's trunk is, from where `other` stands (metres; negative nearer); Infinity before the clip is compiled. */
+  const pastKick = (other: Other, fight: Fight, id: string): number => {
+    const foot = fight.footOf(id)
+    return foot && avatar ? distanceOf(other) - avatar.skeleton.measures.sections.torso.waist.depth / 2 - foot.point[2]! : Infinity
+  }
+  const isArmless = (npc: Npc): boolean => !npc.hands.works('L') && !npc.hands.works('R')
   /** What it does with no arm for a blow: its own kick, when one gets there. */
   const kickInstead = (other: Other, npc: Npc): boolean => {
-    const fight = fightOf(other, npc), lead = npc.casting.lead ?? 'L'
-    // (their clips may not have been read yet)
-    for (const kind of ['front', 'round'] as const) fight.phasesOf(pure.kickClipId(kind, lead === 'L' ? 'R' : 'L', lead))
+    // (its clip is read with its range)
+    offKickRange(other, npc)
     const id = ownKickOf(other, npc)
     return id !== null && throwOwnKick(other, npc, id)
+  }
+  /** How far a body with no arm for a blow is from where its front kick gets to the player, metres: more than 0 too far, less too near, 0 there; Infinity with no leg for one either. */
+  const offKickRange = (other: Other, npc: Npc): number => {
+    if (!npc.limp.wounds.canKick) return Infinity
+    const fight = fightOf(other, npc), lead = npc.casting.lead ?? 'L', id = pure.kickClipId('front', lead === 'L' ? 'R' : 'L', lead)
+    // (its clip may not have been read yet)
+    fight.phasesOf(id)
+    const past = pastKick(other, fight, id)
+    return past <= KICK_FAR && past >= -KICK_NEAR ? 0 : past
   }
   /** Throws `other`'s own kick `id` at the player (a fighter's lead), at its trunk (the roundhouse: its ribs). False when it cannot now. */
   const throwOwnKick = (other: Other, npc: Npc, id: string): boolean => {
@@ -2887,10 +2900,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       return
     }
     fightOf(other, npc)
+    // with no arm for a blow it fights with its legs, from where they get to the player
+    const offKick = isArmless(npc) ? offKickRange(other, npc) : null
     // a fighter keeps its range: a player that crowds it inside `CROWDED` of its punching range is stepped back from (one step, then it looks again)
     if (temperament === 'fighter') {
       npc.punching = punchingOf(other, npc)
-      const back = rangeStepOf(distanceOf(other), npc.punching)
+      const back = offKick !== null && offKick < 0 ? stepBackBy(-offKick) : rangeStepOf(distanceOf(other), npc.punching)
       if (back) {
         // right against the player, with the floor behind it for one, it has a moment to hop out first (`weighHop`); not able to, it steps back
         const hopFirst = distanceOf(other) <= pure.CLOSE_QUARTERS.near && npc.close.seconds <= pure.CLOSE_QUARTERS.dwell * 2 && npc.close.since >= pure.CLOSE_QUARTERS.cooldown && npc.vitals.tiredness() < pure.CLOSE_QUARTERS.spent
@@ -2905,15 +2920,19 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     if (temperament === 'defensive') {
       npc.cornered = npc.armed > 0.85 && ownShortOf(other, npc, 'jab') <= FIST_TOLERANCE ? npc.cornered + dt : 0
-      if (npc.cornered > CORNERED_FOR) leadBlow(other, npc, 'jab')
+      if (npc.cornered <= CORNERED_FOR) return
+      // too near for the leg that is all it has: it gets out by a step
+      if (offKick !== null && offKick < 0) startRun(other, npc, stepBackBy(-offKick), 'advance')
+      else leadBlow(other, npc, 'jab')
       return
     }
     const strikes = npc.hands.both ? LEAD_STRIKES : LEAD_STRIKES.filter((id) => armArrives(npc.hands, { fight: fightOf(other, npc) }, id))
     const shorts = strikes.map((id) => ownShortOf(other, npc, id))
-    const nearest = Math.min(...shorts)
+    const nearest = offKick ?? Math.min(...shorts)
+    const stepsIn = offKick === null ? STEP_IN : KICK_STEPS_IN
     // a fighter kicks too (owner, 2026-12-19: "os lutadores também chutam o jogador"), by the same rule: the player near it in guard for its wait
     const kickId = ownKickOf(other, npc)
-    if (nearest > STEP_IN && !npc.stepped && !kickId) {
+    if (nearest > stepsIn && !npc.stepped && !kickId) {
       npc.lead = 0
       return
     }
@@ -2921,7 +2940,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (npc.lead < npc.leadWait && !npc.stepped) return
     const reaching = strikes.filter((_, i) => shorts[i]! <= FIST_TOLERANCE)
     // its every `KICK_EVERY`th blow is a kick; out of its punches' reach, the step in (even leads) and the kick (odd leads) take turns, and only the kick when a step would not do
-    const kickNow = npc.leads % KICK_EVERY === KICK_EVERY - 1 || (reaching.length === 0 && (npc.leads % 2 === 1 || nearest > STEP_IN))
+    const kickNow = offKick !== null || npc.leads % KICK_EVERY === KICK_EVERY - 1 || (reaching.length === 0 && (npc.leads % 2 === 1 || nearest > STEP_IN))
     if (kickId && kickNow && throwOwnKick(other, npc, kickId)) return
     // going to the body, it takes turns between the stomach and the ribs (`bodyLeadOf`); at the face, the first that reaches
     const pick = readOf(npc).next === 'body' ? pure.bodyLeadOf(reaching, npc.lastBody) : (reaching[0] ?? null)
@@ -2936,7 +2955,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       npc.leadWait = leadWaitOf(other.body.id, ++npc.leads)
       return
     }
-    if (startRun(other, npc, nearest <= STEP_IN / 2 ? `step:${Math.round(STEP_IN * 50)}` : `step:${Math.round(STEP_IN * 100)}`, 'advance')) npc.stepped = true
+    if (startRun(other, npc, nearest <= (offKick === null ? STEP_IN / 2 : STEP_IN / 2 + KICK_FAR) ? `step:${Math.round(STEP_IN * 50)}` : `step:${Math.round(STEP_IN * 100)}`, 'advance')) npc.stepped = true
   }
   /**
    * Holds a body about off the player and off every other body (`SEPARATION` between their places): its own steps (a turn, a step in, backing away) never carry its trunk into another one. Only
@@ -5034,7 +5053,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       tell(locale === 'en' ? 'Arms and leg badly hurt: no blow' : 'Braços e perna muito feridos: não dá para golpear')
       return null
     }
-    return kickClipOf(me, 'front', pure.kickLegOf('rear', playerLead))
+    const kick = kickClipOf(me, 'front', pure.kickLegOf('rear', playerLead))
+    // (what cannot be thrown waits for nothing: the fight presses no clip it has not)
+    if (kick !== null && me.fight.phasesOf(kick) !== null) return kick
+    pressedGroundKick = null
+    pressedRisingKick = null
+    return null
   }
   /** The punch thrown when `id` is asked: at a leg the fist of `id` does not get to with the body down (the lead one at a shin), or to a body getting up from where the player stands, the straight of the rear hand if it does. */
   const lowStrikeOf = (id: string): string => {
