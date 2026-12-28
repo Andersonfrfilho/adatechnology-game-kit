@@ -3,6 +3,22 @@ import type { RifleContext } from './rifle-context'
 import { buildG36Stock } from './rifle-g36'
 import { buildKalashnikovStock, buildSporterStock } from './rifle-sporter'
 import { buildSvdStock } from './rifle-svd'
+import { pumpStockOf } from './pump-stock'
+
+/** How far ahead of the butt the rear swivel of a shouldered stock is, and its ring's centre under the wood (the ring is 7.5 mm to its rim: sunk 1.5 mm), metres. */
+const REAR_SWIVEL = { x: 0.08, under: 0.006 } as const
+
+/** Where the rear swivel of a `fixed` or `wood` stock is screwed: under the lowest stick of the stock there (the wood one has a lower stick; a plain one the comb's own). */
+export function rearSwivel(context: RifleContext): [number, number, number] {
+  const { options: o, stockLength: S } = context
+  const own = pumpStockOf(o)
+  if (own) return own.swivel(context)
+  const wood = o.stock === 'wood'
+  const stick = wood ? { length: S * 0.6, height: 0.03, x: S * 0.55, y: -0.045, turn: 0.2 } : { length: S, height: 0.05, x: S / 2, y: -0.008, turn: 0.05 }
+  const { turn } = stick
+  const x = Math.max(REAR_SWIVEL.x, stick.x - (stick.length / 2) * Math.cos(turn) + 0.01)
+  return [x, stick.y + Math.tan(turn) * (x - stick.x) - stick.height / 2 / Math.cos(turn) - REAR_SWIVEL.under, 0]
+}
 
 /** The stock by kind, in the order the page draws them. `magazineX` places the magazine well plate of the one-piece stock. */
 export function buildStock(context: RifleContext, magazineX: number): void {
@@ -10,6 +26,11 @@ export function buildStock(context: RifleContext, magazineX: number): void {
   const { M, box, cylinderX } = kit
   if (o.stock === 'sporter') {
     buildSporterStock(context, magazineX)
+    return
+  }
+  const own = pumpStockOf(o)
+  if (own) {
+    own.draw(context, group)
     return
   }
   if (context.isTraditional) {
@@ -29,7 +50,8 @@ export function buildStock(context: RifleContext, magazineX: number): void {
     box(group, 0.03, 0.13, 0.036, furn, 0.022, -0.035, 0)
     buttpad(kit, group, 0.004, -0.035, 0.13, 0.036)
     if (o.stock === 'wood') box(group, S * 0.6, 0.03, 0.028, furn, S * 0.55, -0.045, 0, 0.2)
-    swivel(kit, group, 0.08, -0.09)
+    const [swivelX, swivelY] = rearSwivel(context)
+    swivel(kit, group, swivelX, swivelY)
   } else if (o.stock === 'skeleton') {
     box(group, S, 0.014, 0.026, furn, S / 2, 0.012, 0, 0.03)
     box(group, S, 0.014, 0.026, furn, S / 2, -0.05, 0, -0.08)

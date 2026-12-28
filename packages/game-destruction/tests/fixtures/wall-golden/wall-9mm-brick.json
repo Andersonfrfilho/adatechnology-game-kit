@@ -325,22 +325,6 @@
    }
   },
   {
-   "type": "chip",
-   "data": {
-    "time": 0,
-    "part": "wall"
-   }
-  },
-  {
-   "type": "debris",
-   "data": {
-    "time": 0,
-    "part": "wall",
-    "kind": "dust",
-    "count": 6
-   }
-  },
-  {
    "type": "spall",
    "data": {
     "time": 0,
@@ -509,22 +493,6 @@
    }
   },
   {
-   "type": "chip",
-   "data": {
-    "time": 0,
-    "part": "wall"
-   }
-  },
-  {
-   "type": "debris",
-   "data": {
-    "time": 0,
-    "part": "wall",
-    "kind": "dust",
-    "count": 6
-   }
-  },
-  {
    "type": "spall",
    "data": {
     "time": 0,
@@ -581,36 +549,13 @@
    }
   },
   {
-   "type": "spall",
-   "data": {
-    "time": 0,
-    "part": "wall",
-    "layer": 0,
-    "at": [
-     -0.2,
-     1.25,
-     0.065
-    ],
-    "area": 0.0041
-   }
-  },
-  {
-   "type": "debris",
-   "data": {
-    "time": 0,
-    "part": "wall",
-    "kind": "dust",
-    "count": 5
-   }
-  },
-  {
    "type": "hole",
    "data": {
     "time": 0,
     "part": "wall",
     "at": [
-     -0.2,
-     1.25,
+     -0.4,
+     0.8,
      0.065
     ],
     "diameter": 0.009,
@@ -643,8 +588,8 @@
     "part": "wall",
     "layer": 0,
     "at": [
-     0,
-     0.8,
+     -0.2,
+     1.25,
      0.065
     ],
     "area": 0.0041
@@ -665,8 +610,8 @@
     "time": 0,
     "part": "wall",
     "at": [
-     0,
-     0.8,
+     -0.2,
+     1.25,
      0.065
     ],
     "diameter": 0.009,
@@ -699,8 +644,8 @@
     "part": "wall",
     "layer": 0,
     "at": [
-     0.2,
-     0.95,
+     0,
+     0.8,
      0.065
     ],
     "area": 0.0041
@@ -721,8 +666,8 @@
     "time": 0,
     "part": "wall",
     "at": [
-     0.2,
-     0.95,
+     0,
+     0.8,
      0.065
     ],
     "diameter": 0.009,
@@ -749,30 +694,14 @@
    }
   },
   {
-   "type": "chip",
-   "data": {
-    "time": 0,
-    "part": "wall"
-   }
-  },
-  {
-   "type": "debris",
-   "data": {
-    "time": 0,
-    "part": "wall",
-    "kind": "dust",
-    "count": 6
-   }
-  },
-  {
    "type": "spall",
    "data": {
     "time": 0,
     "part": "wall",
     "layer": 0,
     "at": [
-     0.4,
-     1.1,
+     0.2,
+     0.95,
      0.065
     ],
     "area": 0.0041
@@ -793,8 +722,8 @@
     "time": 0,
     "part": "wall",
     "at": [
-     0.4,
-     1.1,
+     0.2,
+     0.95,
      0.065
     ],
     "diameter": 0.009,
@@ -827,8 +756,8 @@
     "part": "wall",
     "layer": 0,
     "at": [
-     -0.2,
-     0.8,
+     0.4,
+     1.1,
      0.065
     ],
     "area": 0.0041
@@ -849,8 +778,8 @@
     "time": 0,
     "part": "wall",
     "at": [
-     -0.2,
-     0.8,
+     0.4,
+     1.1,
      0.065
     ],
     "diameter": 0.009,
@@ -877,36 +806,13 @@
    }
   },
   {
-   "type": "spall",
-   "data": {
-    "time": 0,
-    "part": "wall",
-    "layer": 0,
-    "at": [
-     0,
-     0.95,
-     0.065
-    ],
-    "area": 0.0041
-   }
-  },
-  {
-   "type": "debris",
-   "data": {
-    "time": 0,
-    "part": "wall",
-    "kind": "dust",
-    "count": 5
-   }
-  },
-  {
    "type": "hole",
    "data": {
     "time": 0,
     "part": "wall",
     "at": [
-     0,
-     0.95,
+     -0.4,
+     0.8,
      0.065
     ],
     "diameter": 0.009,
@@ -939,6 +845,118 @@
     "part": "wall",
     "layer": 0,
     "at": [
+     -0.2,
+     0.8,
+     0.065
+    ],
+    "area": 0.0041
+   }
+  },
+  {
+   "type": "debris",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "kind": "dust",
+    "count": 5
+   }
+  },
+  {
+   "type": "hole",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "at": [
+     -0.2,
+     0.8,
+     0.065
+    ],
+    "diameter": 0.009,
+    "through": false
+   }
+  },
+  {
+   "type": "debris",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "kind": "chips",
+    "count": 10
+   }
+  },
+  {
+   "type": "damage",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "amount": 9.72,
+    "hp": 12233.16,
+    "damageType": "ballistic"
+   }
+  },
+  {
+   "type": "spall",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "layer": 0,
+    "at": [
+     0,
+     0.95,
+     0.065
+    ],
+    "area": 0.0041
+   }
+  },
+  {
+   "type": "debris",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "kind": "dust",
+    "count": 5
+   }
+  },
+  {
+   "type": "hole",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "at": [
+     0,
+     0.95,
+     0.065
+    ],
+    "diameter": 0.009,
+    "through": false
+   }
+  },
+  {
+   "type": "debris",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "kind": "chips",
+    "count": 10
+   }
+  },
+  {
+   "type": "damage",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "amount": 9.72,
+    "hp": 12223.44,
+    "damageType": "ballistic"
+   }
+  },
+  {
+   "type": "spall",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "layer": 0,
+    "at": [
      0.2,
      1.1,
      0.065
@@ -984,24 +1002,8 @@
     "time": 0,
     "part": "wall",
     "amount": 9.72,
-    "hp": 12233.16,
+    "hp": 12213.72,
     "damageType": "ballistic"
-   }
-  },
-  {
-   "type": "chip",
-   "data": {
-    "time": 0,
-    "part": "wall"
-   }
-  },
-  {
-   "type": "debris",
-   "data": {
-    "time": 0,
-    "part": "wall",
-    "kind": "dust",
-    "count": 6
    }
   },
   {
@@ -1056,15 +1058,22 @@
     "time": 0,
     "part": "wall",
     "amount": 9.72,
-    "hp": 12223.44,
+    "hp": 12204,
     "damageType": "ballistic"
    }
   },
   {
-   "type": "chip",
+   "type": "hole",
    "data": {
     "time": 0,
-    "part": "wall"
+    "part": "wall",
+    "at": [
+     -0.4,
+     0.8,
+     0.065
+    ],
+    "diameter": 0.009,
+    "through": false
    }
   },
   {
@@ -1072,8 +1081,18 @@
    "data": {
     "time": 0,
     "part": "wall",
-    "kind": "dust",
-    "count": 6
+    "kind": "chips",
+    "count": 10
+   }
+  },
+  {
+   "type": "damage",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "amount": 9.72,
+    "hp": 12194.28,
+    "damageType": "ballistic"
    }
   },
   {
@@ -1105,24 +1124,8 @@
     "time": 0,
     "part": "wall",
     "amount": 9.72,
-    "hp": 12213.72,
+    "hp": 12184.56,
     "damageType": "ballistic"
-   }
-  },
-  {
-   "type": "chip",
-   "data": {
-    "time": 0,
-    "part": "wall"
-   }
-  },
-  {
-   "type": "debris",
-   "data": {
-    "time": 0,
-    "part": "wall",
-    "kind": "dust",
-    "count": 6
    }
   },
   {
@@ -1154,24 +1157,8 @@
     "time": 0,
     "part": "wall",
     "amount": 9.72,
-    "hp": 12204,
+    "hp": 12174.84,
     "damageType": "ballistic"
-   }
-  },
-  {
-   "type": "chip",
-   "data": {
-    "time": 0,
-    "part": "wall"
-   }
-  },
-  {
-   "type": "debris",
-   "data": {
-    "time": 0,
-    "part": "wall",
-    "kind": "dust",
-    "count": 6
    }
   },
   {
@@ -1203,7 +1190,7 @@
     "time": 0,
     "part": "wall",
     "amount": 9.72,
-    "hp": 12194.28,
+    "hp": 12165.12,
     "damageType": "ballistic"
    }
   },
@@ -1236,7 +1223,40 @@
     "time": 0,
     "part": "wall",
     "amount": 9.72,
-    "hp": 12184.56,
+    "hp": 12155.4,
+    "damageType": "ballistic"
+   }
+  },
+  {
+   "type": "hole",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "at": [
+     -0.4,
+     0.8,
+     0.065
+    ],
+    "diameter": 0.009,
+    "through": false
+   }
+  },
+  {
+   "type": "debris",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "kind": "chips",
+    "count": 10
+   }
+  },
+  {
+   "type": "damage",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "amount": 9.72,
+    "hp": 12145.68,
     "damageType": "ballistic"
    }
   },
@@ -1269,24 +1289,8 @@
     "time": 0,
     "part": "wall",
     "amount": 9.72,
-    "hp": 12174.84,
+    "hp": 12135.96,
     "damageType": "ballistic"
-   }
-  },
-  {
-   "type": "chip",
-   "data": {
-    "time": 0,
-    "part": "wall"
-   }
-  },
-  {
-   "type": "debris",
-   "data": {
-    "time": 0,
-    "part": "wall",
-    "kind": "dust",
-    "count": 6
    }
   },
   {
@@ -1318,15 +1322,22 @@
     "time": 0,
     "part": "wall",
     "amount": 9.72,
-    "hp": 12165.12,
+    "hp": 12126.24,
     "damageType": "ballistic"
    }
   },
   {
-   "type": "chip",
+   "type": "hole",
    "data": {
     "time": 0,
-    "part": "wall"
+    "part": "wall",
+    "at": [
+     0.2,
+     0.8,
+     0.065
+    ],
+    "diameter": 0.009,
+    "through": false
    }
   },
   {
@@ -1334,8 +1345,18 @@
    "data": {
     "time": 0,
     "part": "wall",
-    "kind": "dust",
-    "count": 6
+    "kind": "chips",
+    "count": 10
+   }
+  },
+  {
+   "type": "damage",
+   "data": {
+    "time": 0,
+    "part": "wall",
+    "amount": 9.72,
+    "hp": 12116.52,
+    "damageType": "ballistic"
    }
   },
   {
@@ -1367,7 +1388,7 @@
     "time": 0,
     "part": "wall",
     "amount": 9.72,
-    "hp": 12155.4,
+    "hp": 12106.8,
     "damageType": "ballistic"
    }
   }

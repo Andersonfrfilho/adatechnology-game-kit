@@ -1,0 +1,17 @@
+import type * as THREE_NS from 'three'
+import type { ModelKit, Parent } from './kit'
+
+export type Outline = readonly (readonly [number, number])[]
+
+/** A flat side silhouette, sharp edged, from `from` to `to` across the gun; `window` is a rectangle [rear, front, bottom, top] cut right through it (an ejection port). */
+export const sidePlate = (kit: ModelKit, parent: Parent, outline: Outline, from: number, to: number, material: THREE_NS.Material, window?: readonly [number, number, number, number]): THREE_NS.Mesh => {
+  const { THREE } = kit
+  const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)))
+  if (window) {
+    const [rear, front, bottom, top] = window
+    shape.holes.push(new THREE.Path([[rear, bottom], [rear, top], [front, top], [front, bottom]].map(([x, y]) => new THREE.Vector2(x!, y!))))
+  }
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: to - from, bevelEnabled: false })
+  geometry.translate(0, 0, from)
+  return kit.torus(parent, geometry as unknown as THREE_NS.TorusGeometry, material, 0, 0, 0)
+}

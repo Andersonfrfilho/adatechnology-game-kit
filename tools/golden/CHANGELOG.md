@@ -1,5 +1,12 @@
 # @adatechnology/golden-tool
 
+## 0.0.3
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-contracts@0.65.0
+
 ## 0.0.2
 
 ### Patch Changes

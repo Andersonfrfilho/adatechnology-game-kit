@@ -1,13 +1,15 @@
 import type * as THREE_NS from 'three'
 import type { BenchChange, ChoiceOption, HostTool, HostToolAttachment, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ToolCommand } from '@adatechnology/game-contracts'
-import type { Arsenal, FittedAttachment, MountKind } from '@adatechnology/game-weapons'
+import type { Arsenal, AttachmentKind, FittedAttachment, MountKind } from '@adatechnology/game-weapons'
 import { aimZoomOf } from '@adatechnology/game-weapons'
 import { attachmentsKey } from '../attachments-key'
-import { createAccessoryMenu, type AccessoryMenuItem } from './accessory-menu'
+import { createAccessoryMenu, type AccessoryGroup, type AccessoryMenuItem } from './accessory-menu'
+import { createOpticView } from './optic-view'
+import { createAccessoryNotice } from './accessory-notice'
 import type { AccessoryText } from './accessory-text'
 
 /** The places of a weapon the bench offers accessories for, in the order the panel lists them. */
-export const ACCESSORY_MOUNTS: readonly MountKind[] = ['muzzle', 'rail_top', 'rail_left', 'rail_right', 'rail_bottom', 'underbarrel', 'magazine', 'feed', 'sling', 'barrel']
+export const ACCESSORY_MOUNTS: readonly MountKind[] = ['muzzle', 'rail_top', 'rail_left', 'rail_right', 'rail_bottom', 'underbarrel', 'magazine', 'feed', 'sling', 'barrel', 'stock']
 /** Keys of the accessories. V (the stock) is the room's kick when the weapon has no stock that moves; the others are free in the room. */
 export const ACCESSORY_KEYS = { light: 'KeyL', laser: 'KeyK', dot: 'Period', stock: 'KeyV', underbarrel: 'KeyU', menu: 'KeyT' } as const
 const MENU_KEY = 'T'
@@ -15,6 +17,10 @@ const MENU_KEY = 'T'
 const SWITCH_KEYS = { light: 'L', laser: 'K', dot: '.' } as const
 const FIT_PREFIX = 'fit_'
 const NONE = 'none'
+/** A line of the menu: a part on one of the mounts it goes on (a light on two rails is two lines). */
+type ListedItem = AccessoryMenuItem & { readonly attachment: string; readonly mount: MountKind }
+/** The category of the menu by the kind of the part; any other kind is among the others. */
+const GROUP_OF: Readonly<Partial<Record<AttachmentKind, AccessoryGroup>>> = { optic: 'sights', barrel: 'barrel', stock: 'stock', suppressor: 'muzzle', muzzle_device: 'muzzle', light: 'beams', laser: 'beams' }
 export const SUPPORTED_CONTROL_ID = 'supported_stance'
 const ACTION_IDS = { light: 'toggle_light', laser: 'toggle_laser', dot: 'toggle_dot', stock: 'toggle_stock', underbarrel: 'switch_underbarrel' } as const
 const SECONDARY_BUTTON = 2
@@ -38,6 +44,8 @@ export const accessoryMetrics = (text: AccessoryText, tool: () => HostTool): Mod
   { id: 'suppressed', name: text.metrics.suppressed, read: () => (tool().suppressed ? text.yes : text.no) },
 ]
 
+/** How long past its time a job is waited for, seconds. */
+const OVERDUE = 1
 /** The share of the way to the eye by which the crosshair is out. */
 const CROSSHAIR_OUT = 0.6
 
@@ -47,6 +55,8 @@ export interface AccessoryBenchOptions {
   readonly text: AccessoryText
   /** The right button does not aim now (it fires the other hand's gun). */
   readonly unsighted?: () => boolean
+  /** The gun is off its sights though the right button holds (a body working its action, the gun put away): an optic shows nothing. */
+  readonly offSight?: () => boolean
 }
 
 export interface AccessoryBench {
@@ -76,10 +86,46 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
   let aiming = false
   let aimProgress = 0
   let crosshairNow = 1
+  const opticView = createOpticView(arsenal, camera)
   let baseFov = camera.fov
   let appliedZoom = 1
 
   const nameOf = (id: string): string => text.attachments[id] ?? arsenal.attachments.get(id)?.name ?? id
+  const notice = createAccessoryNotice()
+  /** On the log, and over the scene for whoever plays (the panel is shut then). */
+  const tell = (line: string, data?: Record<string, unknown>): void => {
+    host.log(line, data)
+    notice.say(line)
+  }
+  /** The parts being put on or taken off, one a gun: the rule goes on with it in the other hand or on the body too. */
+  const jobs = new Map<string, { readonly action: 'fit' | 'remove'; readonly id: string; readonly mount: string; readonly title: string; readonly seconds: number; left: number }>()
+  const follows = (dt: number): void => {
+    notice.tick(dt)
+    const tool = host.tool()
+    for (const [weapon, job] of jobs) {
+      job.left -= dt
+      const inHand = tool.weapon === weapon
+      const done = inHand ? (tool.attachments ?? []).some((part) => part.id === job.id && part.mount === job.mount) === (job.action === 'fit') : job.left <= 0
+      // past its time and the gun is not as asked: the job was thrown away (the magazines filled again)
+      if (done || (inHand && job.left < -OVERDUE)) {
+        jobs.delete(weapon)
+        const line = fillText(done ? (job.action === 'fit' ? text.fitted : text.removed) : text.interrupted, { attachment: nameOf(job.id), weapon: arsenal.name(weapon) })
+        host.log(line, { attachment: job.id, action: job.action })
+        notice.end(weapon, line)
+      } else notice.work(weapon, job.title, 1 - job.left / job.seconds, fillText(text.secondsLeft, { seconds: String(Math.max(0, Math.ceil(job.left))) }))
+    }
+    notice.later(waitingOf(tool.weapon))
+  }
+  /** What was chosen while the gun is busy: it goes on after the job, which the rule does not give up. */
+  const waitingOf = (weapon: string): string => {
+    const job = jobs.get(weapon)
+    if (!job) return ''
+    const next = [...pending].flatMap(([mount, wanted]) => {
+      if (wanted !== NONE) return job.action === 'fit' && job.id === wanted && job.mount === mount ? [] : [nameOf(wanted)]
+      return job.action === 'fit' && job.mount === mount ? [fillText(text.takeOff, { attachment: nameOf(job.id) })] : []
+    })
+    return next.length > 0 ? fillText(text.later, { attachment: next.join(', ') }) : ''
+  }
 
   const offers = (tool: HostTool, mount: MountKind): ChoiceOption[] => {
     const fitted = fittedOf(tool.attachments)
@@ -93,11 +139,11 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     return choices
   }
 
-  let listed: readonly (AccessoryMenuItem & { readonly mount: MountKind })[] = []
+  let listed: readonly ListedItem[] = []
   const pick = (id: string): void => {
     const item = listed.find((each) => each.id === id)
     if (!item) return
-    pending.set(item.mount, item.on ? NONE : item.id)
+    pending.set(item.mount, item.on ? NONE : item.attachment)
     settle()
   }
   const menu = createAccessoryMenu(text.menu, MENU_KEY, pick)
@@ -107,7 +153,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     if (next === signature) return
     signature = next
     const def = arsenal.weapons.get(tool.weapon)
-    const found: (AccessoryMenuItem & { readonly mount: MountKind })[] = []
+    const found: ListedItem[] = []
     for (const mount of ACCESSORY_MOUNTS) {
       const has = (def?.mounts ?? []).some((place) => place.kind === mount)
       const here = (tool.attachments ?? []).find((part) => part.mount === mount)
@@ -118,7 +164,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
       if (has && !isFixed) for (const { id } of arsenal.attachments.values()) if (id === here?.id || arsenal.canFit(tool.weapon, id, { fitted: others, mount }).ok) {
         const name = nameOf(id)
         const turns = (['light', 'laser', 'dot'] as const).find((kind) => isKind(id, kind))
-        found.push({ id, name, place: text.mounts[mount] ?? mount, on: here?.id === id, mount, ...(turns ? { key: SWITCH_KEYS[turns] } : {}) })
+        found.push({ id: `${mount}/${id}`, attachment: id, name, place: text.mounts[mount] ?? mount, group: GROUP_OF[arsenal.attachments.get(id)!.kind] ?? 'other', on: here?.id === id, mount, ...(turns ? { key: SWITCH_KEYS[turns] } : {}) })
       }
       bench?.patch(`${FIT_PREFIX}${mount}`, { hidden: !has, disabled: isFixed, options: choices, ...(pending.has(mount) ? {} : { value: here?.id ?? NONE }) })
     }
@@ -127,12 +173,13 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
   }
 
   const refuse = (mount: MountKind, reason: string | undefined): void => {
-    host.log(fillText(text.fitRefused, { mount: text.mounts[mount] ?? mount, weapon: arsenal.name(host.tool().weapon), reason: reason ?? '' }), { mount, reason })
+    tell(fillText(text.fitRefused, { mount: text.mounts[mount] ?? mount, weapon: arsenal.name(host.tool().weapon), reason: text.refusals[reason ?? ''] ?? reason ?? '' }), { mount, reason })
     pending.delete(mount)
     signature = ''
   }
 
   const settle = (): void => {
+    if (jobs.has(host.tool().weapon)) return
     for (const [mount, wanted] of pending) {
       const here = (host.tool().attachments ?? []).find((part) => part.mount === mount && !part.integral)
       if (here?.id === wanted || (!here && wanted === NONE)) {
@@ -155,22 +202,26 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
 
   const toggleKind = (kind: 'light' | 'laser' | 'dot'): void => {
     const part = (host.tool().attachments ?? []).find(({ id }) => isKind(id, kind))
-    if (!part) host.log(kind === 'light' ? text.noLight : kind === 'laser' ? text.noLaser : text.noDot)
-    else host.command?.({ type: 'toggle', attachment: part.id })
+    if (!part) return tell(kind === 'light' ? text.noLight : kind === 'laser' ? text.noLaser : text.noDot)
+    const result = host.command?.({ type: 'toggle', attachment: part.id })
+    const now = (host.tool().attachments ?? []).find(({ id }) => id === part.id)
+    if (result?.ok) tell(fillText(now?.on === false ? text.switchedOff : text.switchedOn, { attachment: nameOf(part.id) }), { attachment: part.id })
   }
 
   const toggleStock = (): boolean => {
     const tool = host.tool()
     const kind = arsenal.weapons.get(tool.weapon)?.stock?.kind
     if (kind === undefined || kind === 'fixed' || kind === 'none') return false
-    host.command?.({ type: 'stock', state: tool.stock === 'collapsed' ? 'extended' : 'collapsed' })
+    const state = tool.stock === 'collapsed' ? 'extended' : 'collapsed'
+    if (host.command?.({ type: 'stock', state })?.ok) tell(state === 'collapsed' ? text.stockFolded : text.stockOpen)
     return true
   }
 
   const switchUnderbarrel = (): void => {
     const tool = host.tool()
-    if (!hasLauncher()) host.log(text.noLauncher)
-    else host.command?.({ type: 'underbarrel', on: tool.underbarrelActive !== true })
+    if (!hasLauncher()) return tell(text.noLauncher)
+    const on = tool.underbarrelActive !== true
+    if (host.command?.({ type: 'underbarrel', on })?.ok) tell(on ? text.launcherOn : text.launcherOff)
   }
 
   const act = (id: string): boolean => {
@@ -178,7 +229,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     else if (id === ACTION_IDS.laser) toggleKind('laser')
     else if (id === ACTION_IDS.dot) toggleKind('dot')
     else if (id === ACTION_IDS.stock) {
-      if (!toggleStock()) host.log(text.noStock)
+      if (!toggleStock()) tell(text.noStock)
     } else if (id === ACTION_IDS.underbarrel) switchUnderbarrel()
     else return false
     return true
@@ -208,6 +259,8 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     if (aimProgress !== before) host.setShoulderAim?.(aimProgress)
     const crosshair = host.player().cameraMode === 'first' && !options.unsighted?.() ? 1 - Math.min(1, aimProgress / CROSSHAIR_OUT) : 1
     if (crosshair !== crosshairNow) host.setCrosshair?.((crosshairNow = crosshair))
+    const sighting = host.player().cameraMode === 'first' && !options.unsighted?.() && !options.offSight?.() && !tool.reloading && !tool.stowed && !host.playerHeld?.()
+    opticView.update({ weapon: tool.weapon, parts: tool.attachments ?? [], aim: aimProgress, sighting })
     const zoom = 1 + (zoomOf(tool) - 1) * aimProgress
     if (Math.abs(zoom - appliedZoom) < 1e-4) return
     if (appliedZoom === 1) baseFov = camera.fov
@@ -220,12 +273,11 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     // someone else holds the player (at the wheel of a vehicle): L, K, U and V are theirs
     if (host.playerHeld?.()) return
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || TEXT_FIELDS.has((event.target as HTMLElement | null)?.tagName ?? '')) return
-    const number = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1]
-    const chosen = menu.open && number ? listed[Number(number) - 1] : undefined
+    const number = /^(?:Digit|Numpad)([0-9])$/.exec(event.code)?.[1]
     // a key the weapon has nothing for goes on to the room (U: the aimed piece's actions, L: sit, K: kick), not to a "no launcher" note
     const handled =
       event.code === ACCESSORY_KEYS.menu ? listed.length > 0 && (menu.toggle(), true)
-      : chosen ? (pick(chosen.id), true)
+      : menu.open && number && menu.press(Number(number)) ? true
       : event.code === ACCESSORY_KEYS.light ? hasKind('light') && act(ACTION_IDS.light)
       : event.code === ACCESSORY_KEYS.laser ? hasKind('laser') && act(ACTION_IDS.laser)
       : event.code === ACCESSORY_KEYS.dot ? hasKind('dot') && act(ACTION_IDS.dot)
@@ -255,15 +307,21 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
   window.addEventListener('blur', onBlur)
   const offFrame = host.onFrame((dt) => {
     refresh()
+    follows(dt)
     settle()
     follow(dt)
   })
   const offEvents = host.on((event) => {
     if (event.type === 'attachment') {
       const template = event.action === 'fit' ? text.fitting : event.action === 'remove' ? text.removing : text.broke
-      host.log(fillText(template, { attachment: nameOf(event.attachment), weapon: arsenal.name(event.weapon), seconds: String(event.duration ?? 0) }), { attachment: event.attachment, action: event.action })
+      const line = fillText(template, { attachment: nameOf(event.attachment), weapon: arsenal.name(event.weapon), seconds: String(event.duration ?? 0) })
+      host.log(line, { attachment: event.attachment, action: event.action })
+      if (event.action !== 'fit' && event.action !== 'remove') notice.say(line)
+      else jobs.set(event.weapon, { action: event.action, id: event.attachment, mount: event.mount, title: line, seconds: event.duration || 1, left: event.duration ?? 0 })
     }
     if (event.type !== 'tool') return
+    // what waited for the gun that left the hand is not done
+    for (const wanted of pending.values()) if (wanted !== NONE && ![...jobs.values()].some((job) => job.id === wanted)) tell(fillText(text.dropped, { attachment: nameOf(wanted) }))
     pending.clear()
     setAim(false)
     bench?.patch(SUPPORTED_CONTROL_ID, { value: false })
@@ -287,9 +345,11 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
       return true
     },
     dispose() {
+      opticView.dispose()
       if (crosshairNow !== 1) host.setCrosshair?.(1)
       if (aimProgress > 0) host.setShoulderAim?.(0)
       menu.dispose()
+      notice.dispose()
       offFrame()
       offEvents()
       window.removeEventListener('keydown', onKeyDown, true)

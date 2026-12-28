@@ -22,8 +22,8 @@ const OPTICS: Readonly<Record<string, OpticLook>> = {
   fixed_scope_10x: { kind: 4 },
 }
 
-const ADAPTER_LENGTH = 0.1
-const ADAPTER_BACK = 0.05
+/** The screwed-on rail under a sight, metres: half its length, by the sight's kind (the rings of a long scope stand 7 cm either side of its middle). */
+const ADAPTER_HALF = { 1: 0.05, 2: 0.05, 3: 0.085, 4: 0.085 } as const
 
 const tinted = (context: AttachmentBuildContext, group: THREE_NS.Group, color: number): THREE_NS.Material => {
   const { THREE, M } = context.kit
@@ -43,7 +43,7 @@ export const buildOptic: AttachmentModelBuilder = (context) => {
   const { kit, frame } = context
   const group = kit.group()
   scope(kit, group, look.kind, 0, 0, 0)
-  if (!frame.hasRail && frame.mount === 'rail_top') rail(kit, group, -ADAPTER_BACK, ADAPTER_LENGTH, -0.003, 0, frame.receiverWidth * 0.68)
+  if (!frame.hasRail && frame.mount === 'rail_top') rail(kit, group, -ADAPTER_HALF[look.kind], 2 * ADAPTER_HALF[look.kind], -0.003, 0, frame.receiverWidth * 0.68)
   if (look.lens === undefined) return group
   const lens = tinted(context, group, look.lens)
   return { object: group, dispose: (): void => lens.dispose() } satisfies AttachmentModel

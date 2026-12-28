@@ -7,6 +7,11 @@ const PALM = 0.017
 /** The fingers slant from straight across the gun toward the hands that hold it, and the palm lies this far round from its top to the side the arm comes from, radians: straight over the top the wrist was 60 degrees short of it. */
 const SLANT = 0.6, ROLL = 1
 
+/** A barrel past this far from the gun's origin is out of the reach of whoever has it by the grip too: a long gun is seized here, ahead of the forend. */
+const SEIZED_MOST = 0.62
+/** The front end a gun is seized by: its muzzle, or as far along a long one. */
+export const seizedTo = (muzzle: number): number => Math.min(muzzle, SEIZED_MOST)
+
 /** Another's hand over the front of a gun that someone holds out toward him: the palm on the upper side of the barrel or the slide, the fingers over the top of it. */
 export type SeizeHold = HeldTool & {
   /** Where the gun is, in the space of the body that seizes it. */
@@ -17,7 +22,7 @@ export type SeizeHold = HeldTool & {
 
 export const createSeizeHold = (THREE: Three, side: 'R' | 'L', gun: { readonly id: string; readonly solids?: HeldTool['solids']; readonly muzzle: { readonly x: number; readonly y: number } }): SeizeHold => {
   const solids = gun.solids ?? []
-  const along = gun.muzzle.x - BEHIND_MUZZLE
+  const along = seizedTo(gun.muzzle.x) - BEHIND_MUZZLE
   /** The top of the gun where the palm lies: the highest of its blocks there. */
   const top = solids.reduce((high, { center, half, axes }) => {
     const reach = (axis: number): number => axes.reduce((sum, way, i) => sum + Math.abs(way[axis]!) * half[i]!, 0)

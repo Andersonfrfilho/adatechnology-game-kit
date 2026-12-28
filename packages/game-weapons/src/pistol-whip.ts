@@ -1,4 +1,5 @@
 import { handgunOf } from './handguns'
+import { longGunOf } from './long-guns'
 import { handlingOf } from './handling'
 import type { WeaponDef } from './types'
 
@@ -27,8 +28,10 @@ const SERVICE = { seconds: 0.86, raised: 0.24, lands: 0.37, off: 0.42, speed: 6 
 /** The regions of a body the butt goes for: what a raised hand comes down on. The forearms and the hands are the guard, and under the belly a body standing does not get. */
 export const WHIP_REGIONS = ['head', 'neck', 'chest', 'ribsL', 'ribsR', 'stomach', 'upperArmL', 'upperArmR'] as const
 
-/** The blow of a handgun; null for what is not one. The same arm swings a heavier gun slower. */
+/** The blow of a handgun, or of a long gun whose contract has one (`LongGunDef.butt`); null for the others. The same arm swings a heavier gun slower. */
 export const whipOf = (def: Pick<WeaponDef, 'id' | 'mass' | 'action'>): PistolWhip | null => {
+  const long = longGunOf(def.id)
+  if (long) return { id: 'whip', damage: 'blunt', ...long.butt, energy: 0.5 * (def.mass + 2 * FOREARM_KG) * long.butt.speed ** 2 }
   if (!handgunOf(def.id)) return null
   const { slower } = handlingOf(def)
   const speed = SERVICE.speed / slower

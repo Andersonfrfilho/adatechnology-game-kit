@@ -371,21 +371,27 @@ describe('accessory bench: the menu on the screen', () => {
     expect(menu.textContent).toContain('Acessórios')
     expect(key('Digit1').defaultPrevented, 'closed, the numbers are the room’s').toBe(false)
     expect(key('KeyT').defaultPrevented).toBe(true)
-    const names = [...menu.querySelectorAll('.acm-name')].map((node) => node.textContent)
-    expect(names.length).toBeGreaterThan(3)
+    const rows = (): (string | null)[] => [...menu.querySelectorAll('.acm-name')].map((node) => node.textContent)
+    expect(rows().slice(1)).toEqual(['Miras', 'Boca do cano', 'Lanterna e laser', 'Outros'])
+    expect(key('Digit2').defaultPrevented, 'a number opens the category').toBe(true)
+    expect(commands).toEqual([])
+    const muzzle = rows()
     expect(key('Digit1').defaultPrevented).toBe(true)
     expect(commands).toEqual([expect.objectContaining({ type: 'fit', mount: 'muzzle' })])
     attachments.push({ id: (commands[0] as { attachment: string }).attachment, mount: 'muzzle' })
     frame(0.016)
     expect(menu.querySelectorAll('.acm-name.on')).toHaveLength(1)
+    expect(rows()).toEqual(muzzle)
     key('Digit1')
     expect(commands[1]).toMatchObject({ type: 'remove' })
-    // a light on: the laser stays on the list and takes its place
+    key('Digit0')
+    expect(rows().slice(1)).toEqual(['Miras', 'Boca do cano', 'Lanterna e laser', 'Outros'])
+    // a light on: the laser stays on its category and takes its place
     attachments.splice(0, 1, { id: 'pistol_light', mount: 'rail_bottom' })
     frame(0.016)
-    expect([...menu.querySelectorAll('.acm-name')].map((node) => node.textContent)).toEqual(names)
+    key('Digit3')
     commands.length = 0
-    key(`Digit${names.findIndex((name) => name?.startsWith('Laser'))}`)
+    key(`Digit${rows().findIndex((name) => name?.startsWith('Laser'))}`)
     expect(commands).toEqual([{ type: 'remove', attachment: 'pistol_light' }])
     attachments.length = 0
     frame(0.016)
@@ -396,6 +402,92 @@ describe('accessory bench: the menu on the screen', () => {
     expect(menu.style.display, 'nothing goes on it').toBe('none')
     standalone.dispose()
     expect(document.querySelector('[data-testid=accessory-menu]')).toBeNull()
+  })
+
+  it('reaches every accessory of a long gun by the keys and says each change over the scene', () => {
+    const arsenal = createArsenal({ rules: { faults: false } })
+    const said: string[] = []
+    let emit = (_: unknown): void => undefined
+    let frame = (_: number): void => undefined
+    const attachments: { id: string; mount: string; on?: boolean }[] = []
+    const asked: string[] = []
+    const host = {
+      camera: new THREE.PerspectiveCamera(),
+      bench: undefined,
+      tool: () => ({ weapon: 'remington_870', category: 'sho', ammo: 0, capacity: 0, reserve: 0, reloading: false, attachments }),
+      command: (request: { type: string; attachment: string; mount: string }) => {
+        if (request.type === 'fit') {
+          asked.push(`${request.attachment}:${request.mount}`)
+          attachments.splice(0, attachments.length, { id: request.attachment, mount: request.mount })
+          emit({ type: 'attachment', action: 'fit', attachment: request.attachment, mount: request.mount, weapon: 'remington_870', duration: 0 })
+        }
+        if (request.type === 'remove') attachments.length = 0
+        if (request.type === 'toggle') attachments[0]!.on = attachments[0]!.on === false
+        return { ok: true }
+      },
+      playerHeld: () => false,
+      player: () => ({ cameraMode: 'first' }),
+      onFrame: (each: (dt: number) => void) => ((frame = each), () => undefined),
+      on: (each: (event: unknown) => void) => ((emit = each), () => undefined),
+      log: (line: string) => void said.push(line),
+    }
+    const standalone = createAccessoryBench({ arsenal, host: host as unknown as ModuleHost, text: ACCESSORY_TEXT['pt-BR']! })
+    const menu = document.querySelector<HTMLElement>('[data-testid=accessory-menu]')!
+    frame(0.016)
+    const total = Number(menu.querySelector('small')!.textContent!.split('/')[1])
+    expect(total).toBeGreaterThan(9)
+    key('KeyT')
+    const groups = menu.querySelectorAll('.acm-name').length - 1
+    for (let group = 1; group <= groups; group++) {
+      key(`Digit${group}`)
+      const parts = menu.querySelectorAll('.acm-name').length - 2
+      for (let part = 1; part <= parts; part++) {
+        attachments.length = 0
+        frame(0.016)
+        key(`Digit${part}`)
+        frame(0.016)
+      }
+      key('Digit0')
+    }
+    expect(new Set(asked).size).toBe(total)
+    expect(said.filter((line) => line.startsWith('Posto: '))).toHaveLength(total)
+    attachments.splice(0, attachments.length, { id: 'laser_sight', mount: 'rail_left' })
+    frame(0.016)
+    key('KeyK')
+    expect(document.querySelector('[data-testid=accessory-notice]')!.textContent).toContain('Desligou: Laser')
+    standalone.dispose()
+  })
+})
+
+describe('accessory bench: the notice over the scene', () => {
+  const notice = (): string => [...document.querySelector('[data-testid=accessory-notice]')!.children].filter((child) => child.tagName !== 'STYLE').map((child) => child.textContent).join(' ')
+
+  it('stays for the whole of a fitting with what is left of it, says what waits, and ends on the part being on', () => {
+    const { room } = areaRoom('pt-BR')
+    equip(room, 'remington_870')
+    bench(room).set('fit_barrel', 'sawn_off_barrel')
+    run(room, 10)
+    expect(notice()).toContain('Encaixando Cano serrado')
+    expect(notice()).toMatch(/faltam \d+ s/)
+    bench(room).set('fit_rail_top', 'red_dot')
+    run(room, 0.1)
+    expect(notice()).toContain('Depois: Mira red dot')
+    run(room, 21)
+    expect(notice()).toContain('Posto: Cano serrado')
+    expect(notice()).toContain('Encaixando Mira red dot')
+    run(room, 20)
+    expect(notice().trim()).toBe('')
+    expect(room.tool.attachments.map((part) => part.id)).toEqual(expect.arrayContaining(['sawn_off_barrel', 'red_dot']))
+  })
+
+  it('says the job was interrupted when it is thrown away', () => {
+    const { room } = areaRoom('pt-BR')
+    equip(room, 'remington_870')
+    bench(room).set('fit_barrel', 'long_barrel')
+    run(room, 5)
+    ;(room.tool as unknown as { refill(): void }).refill()
+    run(room, 27)
+    expect(notice()).toContain('Interrompido: Cano longo')
   })
 })
 

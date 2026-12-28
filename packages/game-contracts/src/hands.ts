@@ -87,6 +87,8 @@ export interface HoldFrame extends HandPose {
   readonly joint?: Vec3
   /** That arm's lengths, for a tool worn on the forearm. Absent, a body that does not say. */
   readonly bones?: Omit<ArmBones, 'right'>
+  /** How far a plate carrier and what is on it stand off the chest the arms go before, metres. Absent, there is none. */
+  readonly bulk?: number
   /** The eye of that side, in the frame's space: a gun at the aim brings its sights to it. Absent, the sights go where a grown body's eye is. */
   readonly eye?: Vec3
   /**

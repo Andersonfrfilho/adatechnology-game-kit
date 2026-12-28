@@ -1,0 +1,126 @@
+/**
+ * How a long gun with a contract (`LONG_GUNS`) is shouldered: metres from the shoulder pocket (x right of the aim, y up, -z the aim, level) and radians. The stance is bladed, the butt on the skin in the
+ * hollow under the collar bone, and the trunk leans the way the gun points and goes up and down with it: the shoulder and the comb come up to a head held level and forward, the neck does not fold down to them.
+ * Found by search on the drawn body (both hands, both sexes, standing and walking crouched, the aim level, up and down): the head upright, the support elbow bent, the eye at the sights, the butt on the skin.
+ */
+export const LONG_GUN_STANCE = {
+  blade: 0.94,
+  /** How far the butt is in from the joint toward the breastbone, and ahead of it. */
+  inward: -0.018,
+  /** How far in it goes as the aim goes up, and out as it goes down (`BodyPlacement.pocket`). */
+  sweeps: 0.024,
+  ahead: 0.082,
+  /** How high the bore runs over the pocket: the heel of the butt at the top of the shoulder, not over it. */
+  boreAbove: 0.015,
+  /** The share of the aim's pitch the hollow turns by, with the chest: the butt goes down and up with it, not into it. */
+  folds: 0.4,
+  shrug: 0.686,
+  /** The shoulder of the support hand goes this share of its way forward with the arm: a short arm holds the forend with the elbow bent. */
+  reaching: 0.8,
+  lean: 0.5287,
+  /** The share of the lean that goes the way the gun points; the rest is over the belly, which is turned `blade` from it. */
+  leanAlong: 0.5673,
+  /** The trunk bent this much more to the support side: the shoulder of the gun comes up to the face with it. */
+  aside: -0.08,
+  /** The share of the aim's pitch the trunk takes, bending the way the gun points. */
+  leanPitch: 0.6,
+  /** How far behind the rear of the forend the middle of the support hand is. */
+  handOnForend: 0,
+  /** The support hand's turn under the forend, the fingers toward the muzzle, radians. */
+  handSlant: 0.82,
+  /** The eye this far over the line of the sights, with the cheek on the comb. */
+  eyeAbove: 0.002,
+  /** And this far to the support side of it: the cheek lies against the comb, not in it. */
+  eyeAside: 0.0072,
+}
+
+/** The same body with the gun off the shoulder (worked, loaded, in a guard, on its sling): more upright and more turned, the stance `LONG_GUN_POSES` were found in. */
+export const LONG_GUN_READY = { blade: 0.85, inward: 0.02, sweeps: 0, ahead: 0.055, boreAbove: 0.02, folds: 0, shrug: 0.5, lean: 0.2, reaching: 0, leanAlong: 0, aside: 0, leanPitch: 0.7, handOnForend: 0.025 } as const
+/** The same lying on the belly, up on the elbows: the trunk is the floor's, not the gun's. */
+export const LONG_GUN_PRONE = { blade: 0.55, inward: 0.034, sweeps: 0, ahead: 0.06, boreAbove: 0.004, folds: 0, shrug: 0.2, lean: -0.15, reaching: 0, leanAlong: 0, aside: 0, leanPitch: 0, handOnForend: 0.08 } as const
+/** The same while the elbows carry the body along: off the comb, under and beside the head that swings with them, and turned to the support arm, whose shoulder goes from ahead to behind. */
+export const LONG_GUN_CRAWL = { ...LONG_GUN_PRONE, blade: 0.77, inward: -0.025, ahead: 0.025, boreAbove: -0.055 } as const
+const READY_KEYS = Object.keys(LONG_GUN_READY) as readonly (keyof typeof LONG_GUN_READY)[]
+/** The body is up this share of the way out of the shoulder: found by search, between the butt dragging through the breast (sooner) and the arm short of the forend (later). */
+const READY_BY = 0.385
+
+/** How a long gun is held now: `LONG_GUN_STANCE` at the shoulder, `LONG_GUN_READY` off it. */
+export const createLongGunStanding = (): { readonly stood: typeof LONG_GUN_STANCE; /** `off`: 0 in the shoulder, 1 off it; `lain`: 0 up, 1 on the elbows. */ leave(off: number, lain: number, /** 0 the elbows still, 1 they carry the body along. */ crawling: number): void } => {
+  const stood = { ...LONG_GUN_STANCE }
+  return {
+    stood,
+    leave(off, lain, crawling) {
+      const share = Math.min(1, off / READY_BY)
+      for (const key of READY_KEYS) {
+        const up = LONG_GUN_STANCE[key] + (LONG_GUN_READY[key] - LONG_GUN_STANCE[key]) * share
+        const down = LONG_GUN_PRONE[key] + (LONG_GUN_CRAWL[key] - LONG_GUN_PRONE[key]) * crawling
+        stood[key] = up + (down - up) * lain
+      }
+    },
+  }
+}
+
+/** The kick of a round in the shoulder: the gun back and the muzzle up on the body, and what the trunk gives way by; how long it takes to its peak, seconds. */
+export const LONG_GUN_KICK = { back: 0.025, rise: 0.17, give: 0.14, turn: 0.2, peak: 0.07 } as const
+
+/** The gun while it is loaded, about its butt: lowered and drawn in, the muzzle up, turned so that the port under it (`tube`) or the one on its side (`port`) faces the support hand; radians and metres. `stands`: the
+ * share of the way off the shoulder the body has gone when the gun is all the way there. The other gestures throw the butt clear of the pocket first and the body is up early under it (`READY_BY`); loading, the
+ * butt stays by the pocket, which comes back 7 cm as the body stands up: up before the gun was off it, it carried the chest over the butt. So the body goes as the gun goes, and is up when the gun is there.
+ */
+export const LONG_GUN_LOADING = { down: -0.02, ahead: 0.067, across: -0.069, yaw: -0.2, pitch: 0.2, tube: -0.3, stands: READY_BY } as const
+
+/**
+ * Where the gun goes off the shoulder for what is done with it, about the hand on the grip, from where it is shouldered: metres `across` toward the support side, `up` and `ahead`; radians the muzzle turned
+ * `yaw` toward the support side and `pitch` up, and `roll` about the barrel, positive with the ejection side up.
+ */
+export interface LongGunPose {
+  readonly across: number
+  readonly up: number
+  readonly ahead: number
+  readonly yaw: number
+  readonly pitch: number
+  readonly roll: number
+}
+
+/**
+ * The butt comes off the shoulder before the gun is turned, and goes back into it straight: the pose (`LongGunPose`) at the end of the way out of the pocket, and the shares of the leg to or from the shoulder
+ * taken by that straight move (`straight`) and left before the turn starts, or after it ends (`hold`).
+ */
+export const LONG_GUN_CLEAR = { across: 0.013, up: 0.131, ahead: 0.2, yaw: 0.826, pitch: 0.552, roll: -0.36, straight: 0.95, hold: 0.05 }
+
+/**
+ * The butt stroke's own way out of the pocket: the butt is taken off the chest before the gun turns about the grip, without carrying it as far ahead as the other gestures do (a short body's support arm ends there).
+ */
+export const LONG_GUN_WHIP_CLEAR = { across: -0.04, up: 0.05, ahead: 0.04, yaw: 0.25, pitch: -0.1, roll: 0, straight: 0.95, hold: 0.203 }
+
+/**
+ * How much of the way out of the pocket each gesture takes. `null`: the looking over, whose way out takes a short arm past its reach: it is turned
+ * ahead of the move on the way out and behind it on the way back (`LONG_GUN_SEATS_LATE` of the leg).
+ */
+export const LONG_GUN_CLEARS = { check: 1, rack: 1, press: 1, inspect: null, whip: 1 } as const
+export const LONG_GUN_SEATS_LATE = 0.6
+/**
+ * How a gesture whose stroke brings the support arm back before the chest gives way to what is worn there, for each metre a plate carrier and what is on it stand off (`HoldFrame.bulk`; turns in radians a metre):
+ * racking, the gun goes toward the working side, or a short arm ends before the fore-end does.
+ */
+export const LONG_GUN_OVER_VEST: { readonly [gesture in string]?: { readonly across: number; readonly ahead: number; readonly pitch: number; readonly roll: number } } = {
+  rack: { across: -0.6, ahead: 0, pitch: 0, roll: 0 },
+}
+
+/** Found by search on the drawn body: both hands where the gun asks for them, nothing inside the trunk, the head or the arms: past some 40 degrees of flexion of the wrist of the grip the stock is in that forearm. `ejection`/`loading`: the side of the receiver turned to the eyes; `drawn`/`struck`: the butt drawn back and driven ahead. */
+export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 'press' | 'pressOwn' | 'drawn' | 'struck' | 'high' | 'low', LongGunPose> = {
+  ejection: { across: 0.089, up: 0.072, ahead: 0, yaw: 0.311, pitch: 0.608, roll: 0.234 },
+  // turned farther, the wrist of the grip does not follow and the stock goes through its forearm
+  loading: { across: 0.072, up: 0.2, ahead: -0.053, yaw: 0.35, pitch: 0.48, roll: -0.013 },
+  check: { across: 0.041, up: -0.002, ahead: 0.044, yaw: -0.057, pitch: 0.677, roll: 0.116 },
+  rack: { across: 0.04, up: 0.002, ahead: 0.043, yaw: -0.063, pitch: 0.679, roll: 0.08 },
+  // the muzzle across to the support side and down, the switch near the support hand
+  press: { across: 0, up: -0.08, ahead: 0, yaw: 0.5, pitch: 0, roll: 0 },
+  // on the support hand's own side: farther out, that side turned up to the hand and the eyes
+  pressOwn: { across: 0, up: -0.12, ahead: 0.08, yaw: 0.5, pitch: 0, roll: 0.5 },
+  // the guards: the muzzle up before the chest, and the butt kept in the shoulder with the muzzle at the ground (lower or nearer, the support arm is pressed into what is worn at the ribs)
+  high: { across: 0.03, up: -0.112, ahead: 0.02, yaw: 0.25, pitch: 1.0, roll: 0.1 },
+  low: { across: 0.011, up: 0.05, ahead: 0.13, yaw: 0.05, pitch: -0.45, roll: 0 },
+  drawn: { across: -0.25, up: -0.26, ahead: 0.07, yaw: 0.77, pitch: 1.01, roll: 0.71 },
+  struck: { across: 0.21, up: 0.02, ahead: -0.01, yaw: 2.42, pitch: 0.83, roll: 0.96 },
+}

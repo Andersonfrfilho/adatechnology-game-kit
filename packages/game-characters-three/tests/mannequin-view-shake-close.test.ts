@@ -103,3 +103,49 @@ it.each(['average_f', 'elder_m'])('the same from the eyes of another body (%s)',
   thrown(view, 'front kick', 0.6, 'chest')
   expect(failed).toEqual([])
 }, 300000)
+
+it('a front kick straight into a sweep, looking down, does not throw the view on to the head in one frame', async () => {
+  const view = await openView()
+  const { room, frames, avatar, placeOf, rested, standAt, unscript, record, play } = view
+  let atOnce = 0
+  for (const second of [0.3, 0.45, 0.6]) {
+    rested('elder_m')
+    standAt('elder_m', 0.9, placeOf('elder_m', 'thighL'), 0, avatar().eye().y)
+    frames(20)
+    unscript()
+    frames(40)
+    expect(room.camera.rotation.clone().reorder('YXZ').x).toBeLessThan(-0.5)
+    expect(play.kick('front')).toBe(true)
+    const seen = record(120, { each: (i) => void (i === Math.round(second * 60) && play.kick('sweep')) })
+    atOnce = Math.max(atOnce, step(seen.ahead))
+  }
+  console.log(`view shake close: front kick into a sweep: most ${(atOnce * 100).toFixed(1)} cm a frame along the look`)
+  expect(atOnce).toBeLessThan(KICK_MOST)
+}, 300000)
+
+it('looking a little down, how far the view is left behind the head does not depend on the frame rate', async () => {
+  const view = await openView()
+  const { room, frames, avatar, placeOf, rested, standAt, unscript, record, play } = view
+  const camera = room.camera
+  const behind = [30, 144].map((rate) => {
+    rested('elder_m')
+    standAt('elder_m', 1.15, placeOf('elder_m', 'chest'), 0, avatar().eye().y)
+    frames(20)
+    unscript()
+    frames(40)
+    const pitch = camera.rotation.clone().reorder('YXZ').x
+    expect(pitch).toBeLessThan(-0.27)
+    expect(pitch).toBeGreaterThan(-0.45)
+    expect(play.act('punch_right')).toBe(true)
+    let sum = 0
+    // (read before each frame: the view and the eyes of the one before it)
+    record(Math.round(0.6 * rate), { dt: 1 / rate, each: () => {
+      const yaw = camera.rotation.clone().reorder('YXZ').y
+      const eye = avatar().eye()
+      sum += (eye.x - camera.position.x) * -Math.sin(yaw) + (eye.z - camera.position.z) * -Math.cos(yaw)
+    } })
+    return sum / Math.round(0.6 * rate)
+  })
+  console.log(`view shake close: behind the head on average ${behind.map((b) => (b * 100).toFixed(2)).join(' cm at 30 Hz, ')} cm at 144 Hz`)
+  expect(Math.abs(behind[0]! - behind[1]!)).toBeLessThan(0.01)
+}, 300000)

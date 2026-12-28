@@ -5,9 +5,11 @@ import type { BodyCapabilities } from '@adatechnology/game-characters'
 import { createHeadHider } from '../player/head-hiding'
 import type { AvatarViewMode } from '../player/head-hiding'
 import { FIGHT_MOVES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
-import { isProneMove, kneelAtOf, kneelClipOf, kneelStepOf } from './aim-kneel-moves'
+import { isOnKnee, isProneMove, kneelAtOf, kneelClipOf, kneelStepOf, SHIFT } from './aim-kneel-moves'
 import { ARM_SLOTS, createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
 import type { AimKneel, KneelMove } from './aim-kneel-moves'
+import { createKneePlace, kneeRoomOf } from './knee-place'
+import type { KneeRoom, PlaceMove } from './knee-place'
 import { createDownView } from './mannequin-down-view'
 import { createLensRoom } from './mannequin-lens-room'
 import { createStruckFist } from './mannequin-struck-fist'
@@ -40,6 +42,8 @@ export type MannequinAvatarState = {
   readonly speed: number
   readonly running: boolean
   readonly crouch: boolean
+  /** No room round it to go down on a knee: it squats. */
+  readonly tight?: boolean
   readonly down: boolean
   /** The feet are off the floor (a jump or a fall); left out, on the floor. */
   readonly airborne?: boolean
@@ -245,7 +249,7 @@ export const walkedBackwards = (moved: { readonly x: number; readonly z: number 
 export type AvatarHeld = {
   apply(pose: Float64Array, posed: pure.PosedSkeleton, motion: object | null, share: number): void
   /** The tool's bladed stance (`HeldTool.blade`): `update` turns the body by minus it about the vertical, after the caller's yaw of the frame, so the bore is on the aim. */
-  readonly tool?: { readonly blade?: number }
+  readonly tool?: { readonly blade?: number; /** The legs' part in a blow of the whole body: not null, they are its own. */ readonly footwork?: object | null }
   /** It leans the trunk in a blow of the player's own (the butt of a gun, the shield): the first-person view goes with the head, only not in jolts. */
   readonly steadyView?: boolean
   /** The body stands where this frame leaves it, its feet on the floor: what is held in the world goes where the hands are. */
@@ -263,6 +267,8 @@ export type MannequinAvatarOptions = {
   readonly animationOf: (id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
   /** The side that leads in the body's guard (`L` orthodox, the default; `R` a left-handed body's southpaw): its guard, punches and front kick are the mirror (`pure.handedAnimationOf`). Read live. */
   readonly lead?: () => pure.Side
+  /** The feet stay on the floor as the body turns standing, and step round after it (`pure.createFooting`). Absent: they turn with it (whoever moves it has steps of his own). */
+  readonly steps?: boolean
   /** Called when a change of hands that waited for a blow to end takes place (`FightOptions.onLeadChange`). */
   readonly onLeadChange?: () => void
 }
@@ -448,6 +454,13 @@ export type MannequinAvatar = {
   readonly kneeling: KneelMove | null
   /** Seconds left of that move. */
   readonly kneelLeft: number
+  /**
+   * After each `update`, by whoever moves the player: on one knee the body's place is its knee, half a metre behind where it stood, and `move` takes the player there (through his own collisions: what he
+   * is not let through the body does not go through either) and back to his feet. Never called, the body turns on its knee away from its place, and steps back to it when it is up.
+   */
+  settlePlace(move: PlaceMove): void
+  /** Crouching now would put the body on its knee: where that knee goes on the floor (world) and how far round it the feet reach. Null: it would not, or it is there already. */
+  kneelsAt(): KneeRoom | null
   /** How fast the head and the trunk follow the view's pitch (1/s); `PITCH_FOLLOW`, unless something other than the player turned the view. */
   pitchFollow: number
   /** Puts the body down on the floor by `source` (a knockout), whatever the walk and the fighting layer do; null brings it back to them. */
@@ -704,7 +717,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const paceViewEye = (dt: number, gait: boolean): void => {
     // Filter the pose in the body's frame. Root translation and mouse look never acquire a delay.
     eyeRelease = dt <= 0 || dt > 0.12 ? 0 : gait ? 0.2 : Math.max(0, eyeRelease - dt)
-    eyeShare = !eyeReady || eyeRelease === 0 ? 1 : -Math.expm1(-dt / (gait ? 0.14 : 0.045))
+    // let go of little by little: what is left behind of a body on its way up does not come in one frame
+    eyeShare = !eyeReady || eyeRelease === 0 ? 1 : -Math.expm1(-dt / (gait ? 0.14 : 0.045 * (eyeRelease / 0.2)))
   }
   /**
    * How the view is held in a blow or a bump, if it is, where (`heldEye`), and `leftEye`, what the view drawn was off the one it changed to as the hold began or ended: it goes in `leftSeconds`. Both turned as the look is, not the body:
@@ -726,6 +740,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** A view held is left behind the head (`notBehind`): in a front kick, whose head goes ahead and straight back, a view taken ahead with it came back with it, a swing. */
   let trails = false
   let holdShare = 0
+  /** What is left this frame of how far a view held is behind the head (`notBehind`): by the time gone, not by the frames. */
+  let behindLeft = 1
   let drawMost = 0
   /** How fast the head drew it in the last frame, metres a second. */
   let drawn = 0
@@ -743,7 +759,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const looksDownNow = (): number => smoothstep(Math.min(1, Math.max(0, (-lookWay.y - VIEW_CHEST.from) / (VIEW_CHEST.to - VIEW_CHEST.from))))
   /** Looking down, a view left behind the head (`fromHead`, the body's frame) has the own chest under it, across the screen: it goes on with the head, and held it stays there as the head comes back. */
   const notBehind = (fromHead: THREE_NS.Vector3): THREE_NS.Vector3 => {
-    if (!trails && fromHead.z < 0) fromHead.z *= 1 - looksDownNow()
+    if (!trails && fromHead.z < 0) fromHead.z *= behindLeft
     return fromHead
   }
   /**
@@ -776,15 +792,19 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     return leftFor < leftSeconds ? eye.addScaledVector(eyeCorrection.copy(leftEye).applyAxisAngle(up, -off), 1 - smoothstep(leftFor / leftSeconds)) : eye
   }
   /** Holds the view as `asked` or lets it go (`cut`: something else moves the body, and the view goes with it), from where it was drawn last; after `paceViewEye`, before the body is posed. */
-  const holdViewEye = (dt: number, asked: typeof hold, cut: boolean): void => {
+  const holdViewEye = (dt: number, asked: typeof hold, cut: boolean, trailing: boolean): void => {
     if (view.mode !== 'first' || !eyeReady) {
       hold = null
       leftSeconds = 0
       return
     }
     leftFor += dt
+    behindLeft = (1 - looksDownNow()) ** (dt * 60)
     if (asked) [holdShare, drawMost] = [-Math.expm1(-dt / asked.lag), Math.min(VIEW_DRAWN, drawn + asked.gathers * dt) * dt]
-    if (asked === hold && !(cut && leftSeconds > VIEW_EYE_CUT && leftFor < leftSeconds)) return
+    // (a front kick straight into a sweep: the same hold, but no more left behind the head)
+    const isSame = asked === hold && trailing === trails
+    trails = trailing
+    if (isSame && !(cut && leftSeconds > VIEW_EYE_CUT && leftFor < leftSeconds)) return
     hold = asked
     if (asked) heldEye.copy(shownEye).applyAxisAngle(up, shownOff).sub(sunkFrom(shownOff))
     leftSeconds = 0
@@ -814,6 +834,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     } else drawn = 0
     // it is there: read again before the next frame, it goes no farther
     eyeShare = holdShare = 0
+    behindLeft = 1
     eyeReady = true
   }
   /** The view's eye now, before the lens goes back from a fist (`lensRoom`), in the world. */
@@ -924,6 +945,13 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let faceSource: ((id: string) => FacedBody | null) | null = null
   let strideSource: StrideSource | null = null
   const stride = createBlowStride(skeleton, () => strideSource)
+  const footing = pure.createFooting(skeleton)
+  const footingFrame = { x: 0, z: 0, yaw: 0 }
+  /** On the knee the player's place is the knee: only for a player somebody moves (`settlePlace`). */
+  const kneePlace = createKneePlace()
+  let isPlaceTaken = false
+  const kneeRooms = new Map<string, KneeRoom>()
+  const footingView = { mode: 'other' as pure.FootingMode, crouched: false, toward: 0, slant: 0, knee: 'R' as pure.Side, place: null as { readonly x: number; readonly z: number } | null }
   /** Where the blow playing goes for its step, read every frame: what it lacks (metres), the unit way there (world), and for a stooping punch the distance over the floor it lands from. */
   const lack = { left: 0, way: [0, 1] as [number, number], from: 0 }
   /** The body's yaw as it was drawn last: the feet stand where that frame put them. */
@@ -1080,9 +1108,18 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const start = (next: Playing): void => {
     if (isOnBelly(playing.id) && isOnBelly(next.id)) {
       carry.isTaken = true
-      carry.x = posed.position[pelvis * 3]!
+      // the place of the clip: what the body stands aside of its own is added to every clip alike
+      carry.x = posed.position[pelvis * 3]! - footing.shiftX
       carry.y = posed.position[pelvis * 3 + 1]!
-      carry.z = posed.position[pelvis * 3 + 2]!
+      carry.z = posed.position[pelvis * 3 + 2]! - footing.shiftZ
+    } else if (kneelAtOf(playing.id) !== null && next.id === PRONE_CLIP) {
+      // felled on its knee: it falls from where it was drawn, bladed to the gun it lets go of and off its place
+      const turn = footingFrame.yaw - mannequin.root.rotation.y, c = Math.cos(turn), s = Math.sin(turn)
+      const x = posed.position[pelvis * 3]!, z = posed.position[pelvis * 3 + 2]!
+      carry.isTaken = true
+      carry.x = x * c + z * s
+      carry.y = posed.position[pelvis * 3 + 1]!
+      carry.z = z * c - x * s
     }
     offKnee = kneelAtOf(playing.id) !== null || (offKnee && fade < 1)
     from.set(bare)
@@ -1094,11 +1131,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     playing = next
   }
   /** The crouch with a gun: whether it took the frame's choice (false leaves it to the squat: no gun, or its keys not solved yet). */
-  const chooseKneel = (speedNow: number): boolean => {
+  const chooseKneel = (speedNow: number, isTight: boolean): boolean => {
     const at = kneelAtOf(playing.id)
     const isDownStill = choice.id === 'crouch_idle' || (choice.id === 'idle' && kneel?.standing)
     const wanted = isDownStill || kneel?.on === 'belly' ? kneel : null
-    if (!at && !wanted) return false
+    if (!at && (!wanted || (isTight && (wanted.on === 'knee' || wanted.on === 'heel')))) return false
     const share = playing.compiled ? playing.time / playing.compiled.sequence.duration : 1
     const step = kneelStepOf({ at, share, wanted, after: choice.id === 'idle' ? 'stand' : 'other', bent: playing.id.startsWith('crouch') || move !== null, moving: speedNow > CRAWL_FROM })
     if (!step) return true
@@ -1120,7 +1157,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     const previous = choice.id
     // the room walks this body at `PLAYER_GAITS`: the key picks the gait, a bump of the measured speed never does
     choice = locomotionOf(state, speeds, previous, true)
-    if (chooseKneel(state.speed)) return
+    if (chooseKneel(state.speed, state.tight === true)) return
     // a crouch changed standing still: the move down or up plays once, then the crouch (or the stand) held
     if ((previous === 'idle' && choice.id === 'crouch_idle') || (previous === 'crouch_idle' && choice.id === 'idle')) {
       const id = choice.id === 'crouch_idle' ? CROUCH_MOVES.down : CROUCH_MOVES.up
@@ -1763,12 +1800,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         paceViewEye(0, false)
         // (nor does a view held still when the body fell jump to it: it goes from where it was)
         readEye(eyeAt)
-        holdViewEye(dt, null, true)
+        holdViewEye(dt, null, true, false)
         settleViewEye(dt)
         from.set(pose)
         bare.set(pose)
         // the body is where the room has it: the walk's detector of travel starts from here when it gets up, not from where it stood before it lay down
         feet = { x: mannequin.root.position.x, z: mannequin.root.position.z }
+        footing.drop()
+        kneePlace.reset()
         stepLens(dt)
         return
       }
@@ -1789,8 +1828,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const root = mannequin.root
       if (feet && dt > 0) {
         const moved = { x: root.position.x - feet.x, z: root.position.z - feet.z }
-        backwards = walkedBackwards(moved, root.rotation.y, backwards)
-        const way = Math.hypot(moved.x, moved.z) > TRAVEL_FROM * dt ? travelOf(moved, root.rotation.y) : null
+        // from where the stride goes, not the aim: with a long gun the body stands bladed to it, and the legs are under the body
+        const blade = held?.tool?.blade ?? 0, stridesAt = footing.turned + footing.slant
+        const legsYaw = root.rotation.y - blade + stridesAt
+        backwards = walkedBackwards(moved, legsYaw, backwards)
+        const way = Math.hypot(moved.x, moved.z) > TRAVEL_FROM * dt ? travelOf(moved, legsYaw) : null
         if (way) {
           const follow = 1 - Math.exp(-dt / TRAVEL_FOLLOW)
           travel.front += (way.front - travel.front) * follow
@@ -1798,6 +1840,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           stepLeft = way.left
         }
         still = way ? 0 : still + 1
+        if (blade === 0) footingView.toward = footingView.slant = 0
+        else if (Math.hypot(travel.front, travel.left) >= TRAVEL_THROUGH) pure.walkOf(Math.atan2(travel.left, travel.front) + stridesAt, footing.turned, footingView)
       }
       feet = { x: root.position.x, z: root.position.z }
       // the body stopped with the sideways clip in: its feet step to the rest one after the other (`SETTLE_STEP`); moving again, jumping or crouching takes the pose from where the settle has it
@@ -1806,7 +1850,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         from.set(bare)
         fade = 0
         fadeSeconds = CROSS_FADE
-      } else if (!settle && still >= SETTLE_STILL && sideWeight > 0.5 && !air?.committed && !move) {
+      } else if (!settle && !footing.active && footing.turned === 0 && footing.slant === 0 && still >= SETTLE_STILL && sideWeight > 0.5 && !air?.committed && !move) {
         // the foot higher off the floor steps first (it is lifting already), then the other; one already at its place stays
         const order = ([0, 1] as const)
           .filter((k) => {
@@ -2058,7 +2102,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
       // the tool in the hands: the arms reach for its grips from the shoulders as they stand now (a body down or lying lets it go)
       const groundedView = !air && !state.airborne && !move && !state.down && choice.id !== 'prone'
-      paceViewEye(groundedView ? dt : 0, groundedView && isGait(playing.id))
+      // a body that turns on its knee goes round by steps: the view goes round evenly, as it does over the steps of a gait
+      const isTurningOnKnee = footingView.mode === 'kneels' && footing.active
+      paceViewEye(groundedView ? dt : 0, groundedView && (isGait(playing.id) || isTurningOnKnee))
       // the camera does not shake at an own blow nor at a bump; a strong blow taken moves it
       const jolted = hurt !== null && hurt.share >= VIEW_BLOW_STRONG && hurt.t < VIEW_BLOW_JOLT
       const cut = jolted || air !== null || state.airborne === true || state.down || choice.id === 'prone'
@@ -2066,10 +2112,41 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const kick = strikes ? pure.kickOfClip(fight.strike ?? '')?.kind : undefined
       const swings = VIEW_EYE_SWUNG.includes(kick)
       const isLeaning = held?.steadyView === true
-      const holds = strikes || stoop?.active === true || isLeaning || stumbleSource?.steadyView === true
-      trails = kick === 'front'
-      holdViewEye(dt, cut || !holds ? null : swings || isLeaning || (strikes && state.crouch) || move ? VIEW_HOLD.after : kick ? VIEW_HOLD.kick : stoop?.active && isOverFloor ? VIEW_HOLD.low : VIEW_HOLD.still, cut)
-      if (held && !isLying && !downSource) held.apply(pose, posed, null, 0)
+      const steadies = strikes || stoop?.active === true || isLeaning || stumbleSource?.steadyView === true
+      holdViewEye(dt, cut || !steadies ? null : swings || isLeaning || (strikes && state.crouch) || move ? VIEW_HOLD.after : kick ? VIEW_HOLD.kick : stoop?.active && isOverFloor ? VIEW_HOLD.low : VIEW_HOLD.still, cut, kick === 'front')
+      const holds = held && !isLying && !downSource ? held : null
+      const isOffFeet = isLying || isPlaced || stand === 'airborne' || air?.committed === true
+      if (isOffFeet) {
+        footing.drop()
+        kneePlace.reset()
+      } else {
+        const kneelAt = kneelAtOf(playing.id)
+        // the fade from a squat or a walk brings the knee down only as it ends
+        const kneels = options.steps && kneelAt !== null && isOnKnee(kneelAt.move) && (fade >= 1 || fadeSeconds < SHIFT)
+        const isFree = !settle && fight.weight === 0 && weightOfAction === 0 && !holds?.tool?.footwork
+        const isStanding = choice.id === 'idle' || choice.id === 'crouch_idle'
+        footingFrame.x = root.position.x
+        footingFrame.z = root.position.z
+        footingFrame.yaw = root.rotation.y - (holds?.tool?.blade ?? 0)
+        footingView.mode = kneels ? 'kneels' : isOnBody ? 'down' : !isFree ? 'other' : isStanding ? (options.steps ? 'stands' : 'other') : 'walks'
+        footingView.crouched = choice.id.startsWith('crouch')
+        if (kneelAt) footingView.knee = kneelAt.side
+        if (isPlaceTaken) {
+          const knee = skeleton.index.get(`knee${footingView.knee}`)! * 3
+          kneePlace.step(kneelAt?.move ?? null, playing.compiled ? playing.time / playing.compiled.sequence.duration : 1, fade, posed.position[knee]!, posed.position[knee + 2]!)
+          footingView.place = kneePlace
+        }
+        const lower = footing.step(posed, footingFrame, footingView, dt)
+        if (isPlaceTaken && kneels && footing.active) kneePlace.turned(footing.shiftX, footing.shiftZ)
+        if (lower > 0 || footing.shiftX !== 0 || footing.shiftZ !== 0) {
+          pose[0] = posed.angles[0]! + footing.shiftX
+          pose[1] = posed.angles[1]! - lower
+          pose[2] = posed.angles[2]! + footing.shiftZ
+          pure.poseSkeleton(skeleton, pose, posed, false)
+        }
+      }
+      holds?.apply(pose, posed, null, 0)
+      if (!isOffFeet) footing.lay(pose, posed, footingFrame)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
       // the guard has its own places in the view (`viewGuard.lay`)
@@ -2144,6 +2221,29 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     setKneel(next) {
       kneel = next
+    },
+    settlePlace(move) {
+      isPlaceTaken = true
+      const [dx, dz] = kneePlace.settle(footingFrame.yaw, move)
+      // carried, not walked: neither the travel of the gait nor the feet on the floor take it for a step
+      if (feet) feet = { x: feet.x + dx, z: feet.z + dz }
+      footing.carried(dx, dz)
+    },
+    kneelsAt() {
+      if (!kneel || (kneel.on !== 'knee' && kneel.on !== 'heel') || kneelAtOf(playing.id) || isDown || air) return null
+      const { side } = kneel
+      let room = kneeRooms.get(side)
+      if (!room) {
+        const compiled = compiledOf(kneelClipOf('held', side))
+        if (!compiled) return null
+        room = kneeRoomOf(skeleton, compiled, side)
+        kneeRooms.set(side, room)
+      }
+      const { x, z } = mannequin.root.position
+      // bent already, it goes to the knee where it is (`kneelStepOf`)
+      if (playing.id.startsWith('crouch') || move !== null) return { x, z, radius: room.radius }
+      const c = Math.cos(mannequin.root.rotation.y), s = Math.sin(mannequin.root.rotation.y)
+      return { x: x + room.x * c + room.z * s, z: z - room.x * s + room.z * c, radius: room.radius }
     },
     get kneeling() {
       return kneelAtOf(playing.id)?.move ?? null
