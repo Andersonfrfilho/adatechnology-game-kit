@@ -4,12 +4,12 @@ import { DISARM, createSeizing, knockOutcome } from '../src/disarm'
 
 const FRAME = 1 / 60
 /** Seconds until it is over, with `tugs` a second. */
-const played = (hands: 1 | 2, tugs = 0, braced = false) => {
+const played = (hands: 1 | 2, tugs = 0, braced = false, strength = 1) => {
   const seizing = createSeizing()
   let t = 0
   for (let owed = 0; !seizing.outcome && t < 10; t += FRAME) {
     for (owed += tugs * FRAME; owed >= 1; owed--) seizing.tug()
-    seizing.update(FRAME, { hands, braced })
+    seizing.update(FRAME, { hands, braced, strength })
   }
   return { outcome: seizing.outcome, t }
 }
@@ -25,6 +25,13 @@ describe('a gun seized', () => {
     expect(played(2, 3).outcome).toBe('kept')
     expect(played(1, 3).outcome).toBe('taken')
     expect(played(1, 9).outcome).toBe('kept')
+  })
+  it('is lost sooner by a hurt hand, and takes more pulling back', () => {
+    expect(played(2, 0, false, 0.5).t).toBeLessThan(played(2).t)
+    expect(played(2, 0, false, 1).t).toBe(played(2).t)
+    const kept = (strength: number): number => Array.from({ length: 20 }, (_, tugs) => tugs).findIndex((tugs) => played(2, tugs, false, strength).outcome === 'kept')
+    expect(kept(1)).toBeGreaterThan(0)
+    expect(kept(0.4)).toBeGreaterThan(kept(1))
   })
   it('is let go by whoever is hurt, and what is over stays as it ended', () => {
     const seizing = createSeizing()
@@ -45,5 +52,13 @@ describe('a blow on the hand', () => {
     expect(knockOutcome({ hands: 2 }, between)).toBe('kept')
     expect(knockOutcome({ hands: 2 }, 0)).toBe('dropped')
     expect(knockOutcome({ hands: 1 }, 0.999)).toBe('kept')
+  })
+  it('knocks it out of a hurt hand more often, and of a healthy one as before', () => {
+    const { one, two } = DISARM.knock
+    for (const [hands, chance] of [[1, one], [2, two]] as const) {
+      expect(knockOutcome({ hands }, chance + 0.01)).toBe('kept')
+      expect(knockOutcome({ hands, strength: 1 }, chance + 0.01)).toBe('kept')
+      expect(knockOutcome({ hands, strength: 0.5 }, chance + 0.01)).toBe('dropped')
+    }
   })
 })

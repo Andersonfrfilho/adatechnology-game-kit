@@ -161,25 +161,26 @@ describe('what the accessories do', () => {
     expect((shot?.energy ?? 0) / (plain?.energy ?? 1)).toBeCloseTo(0.95, 3)
   })
 
-  it('gives an AK-47 an extended magazine: 45 rounds and a reload 15% slower (and none left over when it comes off)', () => {
+  it('gives an AK-47 the 40 round magazine of the RPK and a reload 15% slower (and none left over when it comes off)', () => {
     const state = arsenal.create('ak_47', { reserve: 90 })
     const base = arsenal.weapons.get('ak_47')
     if (base?.action.kind !== 'firearm') throw new Error('no ak')
     fitted(state, 'extended_magazine', 'field')
-    expect(state.capacity).toBe(45)
+    expect(state.capacity).toBe(40)
     state.refill()
-    expect(state.ammo).toBe(45)
+    expect(state.ammo).toBe(40)
     state.trigger(ORIGIN, AIM, 0, false)
     state.update(5)
     state.reload()
     const phase = state.phase
     expect((phase?.end ?? 0) - (phase?.start ?? 0)).toBeCloseTo((base.action.timings?.reload ?? base.action.reload) * 1.15, 6)
     state.update(FOREVER)
-    expect(state.ammo).toBe(45)
+    // and the one that stayed in the chamber
+    expect(state.ammo).toBe(41)
     removed(state, 'extended_magazine')
     expect(state.capacity).toBe(30)
-    expect(state.ammo).toBe(30)
-    expect(state.reserve).toBe(90 - 1 + 15 - 0)
+    expect(state.ammo).toBe(31)
+    expect(state.reserve).toBe(90 - 2 + 10)
   })
 
   it('makes a drum magazine hold 75 and jam half as much again, a dual coupler halve every second reload', () => {

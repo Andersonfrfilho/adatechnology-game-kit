@@ -139,11 +139,12 @@ describe('where the hand takes each part', () => {
       const back = root.worldToLocal(middle.clone()).x
       if (back < rearmost) {
         rearmost = back
-        closest = new THREE.Vector3(...pose.position).distanceTo(middle)
+        closest = new THREE.Box3().setFromObject(bolt).distanceToPoint(new THREE.Vector3(...pose.position))
         // in the gun's own frame: the top of the bolt and the middle of the palm
         over = root.worldToLocal(new THREE.Vector3(...pose.position)).y - boxIn(root, bolt).max.y
       }
     })
+    // (from the bolt itself: a carrier drawn as long as the real one has its middle far from the end the hand draws)
     expect(closest).toBeLessThan(0.07)
     // where it takes the handle the middle of the palm is over the top of it, a palm's half thickness at least
     expect(over).toBeGreaterThan(0.005)

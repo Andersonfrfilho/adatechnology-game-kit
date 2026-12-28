@@ -12,6 +12,7 @@ import { blowOfTool, createBodySounds, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
 import { arbitrateHands, createStrikeChain, dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
 import { runToolCommand } from './tool-command'
+import type { ToolHands } from './tool-command'
 import { canChangeMeleeHands, canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES, handUseForSide, handUseStoops } from '@adatechnology/game-items'
 import { createUseHands, handsHudUses } from './use-hands'
@@ -4540,6 +4541,16 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     flushEvents(slot.id, slot.state, undefined, hand)
     if (offTool) say(`${toolName(slot.id)} (${t(hand === 'L' ? 'hand.left' : 'hand.right')}): ${slot.state.mode}`)
   }
+  const toolHands: ToolHands = {
+    stateOf: (hand) => toolOf(hand)?.state ?? null,
+    letGo(hand) {
+      const slot = toolOf(hand)
+      dualReload.cancel()
+      if (!slot?.state.letGo()) return false
+      flushEvents(slot.id, slot.state, undefined, hand)
+      return true
+    },
+  }
   const hostToolOf = (id: string, state: WeaponState): HostTool => hostTool(id, state, charge.kind === (state.def.category === 'bow' ? 'bow' : 'throw') ? charge.share(simTime) : undefined)
   const host: ModuleHost = {
     THREE,
@@ -4579,7 +4590,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }),
     command(request) {
       tool.beltPace = beltPace?.() ?? 1
-      const result = runToolCommand(tool, request)
+      const result = runToolCommand(tool, request, toolHands)
       flushEvents(toolId, tool)
       return result
     },

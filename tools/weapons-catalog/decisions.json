@@ -2755,6 +2755,18 @@
         },
         "source": "reference",
         "reason": "Semi, rajada de 3 e automática. https://www.czfirearms.com/mle-products/submachine-guns/cz-scorpion-evo-3-a1"
+      },
+      "AK-12": {
+        "value": {
+          "modes": [
+            "auto",
+            "burst",
+            "semi"
+          ],
+          "burst": 2
+        },
+        "source": "reference",
+        "reason": "Seletor do AK-12 de série: segurança, automático, rajada de 2, tiro a tiro. https://ru.wikipedia.org/wiki/%D0%90%D0%9A-12"
       }
     },
     "byFamily": {
@@ -3133,29 +3145,9 @@
     }
   },
   "mountNotes": {
-    "ak_47": {
-      "value": {
-        "mounts": [
-          {
-            "kind": "rail_left",
-            "interfaces": [
-              "ak_side"
-            ]
-          }
-        ]
-      },
-      "source": "arsenal",
-      "reason": "Arsenal §17 (exemplo do AK-47): slots `trilho_lateral_ak` e `boca_rosca_14x1`; o trilho lateral de AK é o `ak_side`."
-    },
     "akm": {
       "value": {
         "mounts": [
-          {
-            "kind": "rail_left",
-            "interfaces": [
-              "ak_side"
-            ]
-          },
           {
             "kind": "underbarrel",
             "interfaces": [
@@ -3164,8 +3156,8 @@
           }
         ]
       },
-      "source": "arsenal",
-      "reason": "Arsenal §06: \"AK mais leve, aceita trilho lateral\" (`ak_side`). Encaixe do GP-25 sob o cano: https://en.wikipedia.org/wiki/GP-25"
+      "source": "reference",
+      "reason": "Encaixe do GP-25 sob o cano: https://en.wikipedia.org/wiki/GP-25. Sem trilho lateral: só as versões N e L o têm (https://en.wikipedia.org/wiki/AKM), e o dono mandou tirar em 2026-12-28."
     },
     "ak_74": {
       "value": {
@@ -3450,16 +3442,16 @@
     "hk_g36": {
       "value": {
         "kind": "fold",
-        "foldAxis": "left",
+        "foldAxis": "right",
         "lengthCollapsed": 0.758
       },
       "source": "reference",
-      "reason": "G36: 758 mm com a coronha dobrada (https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36). O lado da dobra (esquerda) é derivado: a página não diz. CONFIRMAR."
+      "reason": "G36: 758 mm com a coronha dobrada (https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36). Dobra para a direita: https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/"
     },
     "hk_g36k": {
       "value": {
         "kind": "fold",
-        "foldAxis": "left",
+        "foldAxis": "right",
         "lengthCollapsed": 0.615
       },
       "source": "reference",
@@ -3468,7 +3460,7 @@
     "hk_g36c": {
       "value": {
         "kind": "fold",
-        "foldAxis": "left",
+        "foldAxis": "right",
         "lengthCollapsed": 0.5
       },
       "source": "reference",
@@ -7894,6 +7886,20 @@
       },
       "source": "reference: fotos livres do Commons anotadas em smg-mp5.ts e https://archive.org/download/gunmanual_Hk_Mp5/Hk%20Mp5.pdf",
       "reason": "O MP5K deixa o construtor genérico de fuzil e passa a ser desenhado pela foto, com as medidas do manual."
+    },
+    "colt_m4a1": {
+      "value": {
+        "builder": "m4a1",
+        "caliber": "5,56×45",
+        "length": 840,
+        "barrel": 368,
+        "options": {
+          "scope": 2,
+          "rpm": 800
+        }
+      },
+      "source": "reference: PEO M4 Carbine RAS M68 CCO.png, PEO Soldier, domínio público, https://commons.wikimedia.org/wiki/File:PEO_M4_Carbine_RAS_M68_CCO.png",
+      "reason": "Construtor próprio (rifle-m4a1.ts), com as peças que se movem do contrato."
     }
   },
   "weaponTags": {

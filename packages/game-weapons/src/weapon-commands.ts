@@ -4,8 +4,8 @@ import { handgunOf } from './handguns'
 import { magazineGunOf } from './magazine-gun-of'
 import { canChangeMeleeHands } from './melee-grip'
 import { ACTION_DELAY_SECONDS, ACTION_WORK_SECONDS, isReloadable, pacedReload, planChambering, planReload, reloadStages } from './reload'
-import { LOADS_THEN_WORKS, RELOAD_STAGES } from './reload-stages'
-import type { AmmoKind, FireMode, ReloadRequest } from './types'
+import { EMPTIES, FILLS, LOADS_THEN_WORKS, RELOAD_STAGES } from './reload-stages'
+import type { AmmoKind, FireMode, ReloadRequest, ReloadStageId } from './types'
 import { WeaponCore } from './weapon-core'
 import { EPS, findById } from './weapon-shared'
 
@@ -152,6 +152,31 @@ export abstract class WeaponCommands extends WeaponCore {
     this._phase = { id: 'reload', start: at, end: this.reloadEnd }
     if (!wasLoading) this.emit({ type: 'reload', phase: 'start', kind: this.reloadKind, at })
     if (stage) this.schedule({ at: at + closesAt * this.beltPace, tag: 'reload', event: { type: 'reload_stage', stage, at: at + closesAt * this.beltPace } })
+  }
+
+  letGo(): boolean {
+    if (!this._reloading) return false
+    if (this._chambering) {
+      // only the stroke was owed: nothing goes in, and with the action not closed the round is still not in the chamber
+      this._unchambered = this.scheduled.some(({ tag, event }) => tag === 'reload' && event?.type === 'reload_stage')
+      this._chambering = false
+    } else if (this.loadStep === null && this.reloadKind !== 'in_hand') {
+      const left = this.scheduled.flatMap(({ tag, event }) => (tag === 'reload' && event?.type === 'reload_stage' ? [event.stage] : []))
+      const { action } = this
+      const stages = isReloadable(action) && action.family ? RELOAD_STAGES[action.family][this.reloadKind] : []
+      const passed = (of: ReadonlySet<ReloadStageId>): boolean => stages.some(({ stage }) => of.has(stage)) && !left.some((stage) => of.has(stage))
+      // where the loading is a single step, `round_in` only opens it: the rounds are in once the closing stage has come
+      const opensLoading = isReloadable(action) && action.family !== undefined && (action.family === 'bolt' || LOADS_THEN_WORKS.has(action.family))
+      const closing = stages.find(({ stage }) => stage !== 'round_in' && stage !== 'bolt_open')?.stage
+      if (opensLoading ? closing !== undefined && !left.includes(closing) : passed(FILLS)) {
+        const take = Math.min(this.roomFor(this._ammo) - this._ammo, this.reserve)
+        this._ammo += take
+        this.reserve -= take
+        this._locked = false
+      } else if (passed(EMPTIES)) this._ammo = this.roomFor(this._ammo) - this._capacity
+    }
+    this.stopReload(this.clock)
+    return true
   }
 
   cycleMode(): FireMode {

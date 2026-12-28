@@ -32,6 +32,10 @@ const caliberRefusal = (def: WeaponDef, attachment: AttachmentDef, caliber: Cali
 const candidatesOf = (def: WeaponDef, attachment: AttachmentDef, mount?: MountKind): MountDef[] =>
   (def.mounts ?? []).filter((place) => attachment.mounts.includes(place.kind) && (mount === undefined || place.kind === mount))
 
+/** A magazine nobody made for the weapon: its place lists the ones there are (`MountDef.capacities`), and this one, which changes what the weapon holds, is not among them. */
+const isUnmade = (place: MountDef, attachment: AttachmentDef): boolean =>
+  attachment.kind === 'magazine' && place.capacities !== undefined && !(attachment.id in place.capacities) && attachment.effects.some(({ stat }) => stat === 'capacity')
+
 const isBlocked = (place: MountKind, attachment: AttachmentDef, fitted: readonly FittedAttachment[], catalogue: ReadonlyMap<string, AttachmentDef>): boolean => {
   if (fitted.some((part) => catalogue.get(part.id)?.blocks?.includes(place))) return true
   return fitted.some((part) => attachment.blocks?.includes(part.mount))
@@ -51,6 +55,7 @@ export const canFit = (def: WeaponDef, attachment: AttachmentDef, fitted: readon
   if (places.length === 0) return { ok: false, reason: 'no_mount' }
   const matching = places.filter((place) => joins(place, attachment))
   if (matching.length === 0) return { ok: false, reason: 'interface' }
+  if (matching.every((place) => isUnmade(place, attachment))) return { ok: false, reason: 'interface' }
   if (caliberRefusal(def, attachment, context.caliber)) return { ok: false, reason: 'caliber' }
   if (attachment.categories && !attachment.categories.includes(def.category)) return { ok: false, reason: 'category' }
   const free = matching.filter((place) => !fitted.some((part) => part.mount === place.kind))

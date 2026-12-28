@@ -57,7 +57,7 @@ describe('accessory bench: fit and remove per mount', () => {
     expect(optionsOf(room, 'fit_muzzle')).toEqual(expect.arrayContaining(['none', 'suppressor', 'oil_filter_suppressor', 'compensator']))
     expect(optionsOf(room, 'fit_underbarrel')).toEqual(expect.arrayContaining(['none', 'm203']))
     expect(optionsOf(room, 'fit_underbarrel')).not.toContain('gp_25')
-    equip(room, 'ak_47')
+    equip(room, 'akm')
     expect(optionsOf(room, 'fit_underbarrel')).toEqual(expect.arrayContaining(['none', 'gp_25']))
     expect(optionsOf(room, 'fit_underbarrel')).not.toContain('m203')
     equip(room, 'glock_17')

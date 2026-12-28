@@ -37,13 +37,13 @@ describe('the round in the chamber of a pistol', () => {
     expect(gun.ammo).toBe(capacity)
   })
 
-  it('a revolver and a rifle count what they hold', () => {
-    for (const id of ['colt_python', 'ak_12']) {
+  it('a revolver counts what it holds, and a rifle that fires from a closed bolt keeps its round in the chamber', () => {
+    for (const [id, chambered] of [['colt_python', 0], ['ak_12', 1]] as const) {
       const gun = arsenal.create(id)
       gun.update(5)
       fire(gun, 1)
       expect(reload(gun)).toBe(true)
-      expect(gun.ammo).toBe(gun.capacity)
+      expect(gun.ammo).toBe(gun.capacity + chambered)
     }
   })
 

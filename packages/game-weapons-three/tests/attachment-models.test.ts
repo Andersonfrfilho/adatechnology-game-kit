@@ -330,7 +330,7 @@ describe('the stock rig', () => {
   })
 
   it('folds toward the side the rule names: a stock folded to the right ends up on the right of the receiver, one folded to the left on its left', () => {
-    for (const [id, side] of [['hk_ump_45', 1], ['hk_g36', -1]] as const) {
+    for (const [id, side] of [['hk_ump_45', 1], ['hk_g36', 1], ['aks_74u', -1]] as const) {
       const { model, def } = modelOf(id)
       rigStock(THREE, model, def)
       poseOf(clipsOf(model, def), 'fold', model)

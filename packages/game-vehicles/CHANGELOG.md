@@ -1,5 +1,13 @@
 # @adatechnology/game-vehicles
 
+## 0.15.2
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-contracts@0.65.0
+  - @adatechnology/game-workers@0.1.29
+
 ## 0.15.1
 
 ### Patch Changes
