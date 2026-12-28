@@ -92,3 +92,26 @@ describe('an arm that shakes', () => {
     expect(shaken).toBeLessThan(off(before) + 2.6)
   })
 })
+
+// Where `round_in` only opens the loading, nothing is in until the action is closed (bolt, pump, lever, tube).
+describe('a long gun let go of in the middle of its loading', () => {
+  const loading = (id: string, fired: number, share: number) => {
+    const weapon = held(id, fired)
+    const { ammo, reserve } = weapon
+    reloads(weapon, share, 'full')
+    expect(weapon.letGo()).toBe(true)
+    weapon.update(10)
+    return { got: [weapon.ammo, weapon.reserve], had: [ammo, reserve] }
+  }
+  it.each(['mauser_kar98k', 'm1_garand', 'sks', 'remington_870', 'winchester_1894', 'benelli_m4'])('%s gets no round 20% in', (id) => {
+    for (const fired of [1, 30]) {
+      const { got, had } = loading(id, fired, 0.2)
+      expect(got, `${fired} fired`).toEqual(had)
+    }
+  })
+  it.each([['mauser_kar98k', 1], ['m1_garand', 30], ['sks', 30], ['remington_870', 30], ['winchester_1894', 30], ['benelli_m4', 30]] as const)('%s keeps them once the action is closed', (id, fired) => {
+    const { got, had } = loading(id, fired, 0.95)
+    expect(got[0]).toBeGreaterThan(had[0]!)
+    expect(got[0]! + got[1]!).toBe(had[0]! + had[1]!)
+  })
+})

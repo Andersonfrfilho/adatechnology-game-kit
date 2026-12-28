@@ -19,6 +19,7 @@ export const rangeRoom = (/** How far round the shield let go of has turned by t
   let avatar: Avatar | null = null
   let heading: (() => { readonly yaw: number } | null) | null = null
   const frames: ((dt: number) => void)[] = []
+  const resets: (() => void)[] = []
   const panel: Record<string, unknown> = {}
   const commands: object[] = []
   const taken: string[] = []
@@ -80,6 +81,7 @@ export const rangeRoom = (/** How far round the shield let go of has turned by t
     },
     on: (told: typeof event) => ((event = told), () => undefined),
     onFrame: (frame: (dt: number) => void) => (frames.push(frame), () => undefined),
+    onReset: (told: () => void) => (resets.push(told), () => undefined),
     command: (command: object) => (commands.push(command), { ok: true }),
     bench: {
       onChange: (told: typeof change) => ((change = told), () => undefined),
@@ -102,6 +104,8 @@ export const rangeRoom = (/** How far round the shield let go of has turned by t
     return count
   }
   return {
+    /** The room's hard reset (a scenario from its seeded start): its tools are made anew. */
+    reset: () => void resets.forEach((told) => told()),
     module, scene, panel, commands, taken, run, drawn, detach, made,
     tell: (told: object) => event(told as HostEvent),
     set: (id: string, value: unknown) => change({ kind: 'control', id, value } as BenchChange),

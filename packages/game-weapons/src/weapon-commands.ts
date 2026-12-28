@@ -3,7 +3,7 @@ import { clearSeconds, drawSeconds } from './fire'
 import { handgunOf } from './handguns'
 import { canChangeMeleeHands } from './melee-grip'
 import { isReloadable, pacedReload, planReload, reloadStages } from './reload'
-import { EMPTIES, FILLS, RELOAD_STAGES } from './reload-stages'
+import { EMPTIES, FILLS, LOADS_THEN_WORKS, RELOAD_STAGES } from './reload-stages'
 import type { AmmoKind, FireMode, ReloadRequest, ReloadStageId } from './types'
 import { WeaponCore } from './weapon-core'
 import { EPS, findById } from './weapon-shared'
@@ -115,7 +115,10 @@ export abstract class WeaponCommands extends WeaponCore {
       const { action } = this
       const stages = isReloadable(action) && action.family ? RELOAD_STAGES[action.family][this.reloadKind] : []
       const passed = (of: ReadonlySet<ReloadStageId>): boolean => stages.some(({ stage }) => of.has(stage)) && !left.some((stage) => of.has(stage))
-      if (passed(FILLS)) {
+      // where the loading is a single step, `round_in` only opens it: the rounds are in once the closing stage has come
+      const opensLoading = isReloadable(action) && action.family !== undefined && (action.family === 'bolt' || LOADS_THEN_WORKS.has(action.family))
+      const closing = stages.find(({ stage }) => stage !== 'round_in' && stage !== 'bolt_open')?.stage
+      if (opensLoading ? closing !== undefined && !left.includes(closing) : passed(FILLS)) {
         const take = Math.min(this.roomFor(this._ammo) - this._ammo, this.reserve)
         this._ammo += take
         this.reserve -= take

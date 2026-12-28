@@ -2750,8 +2750,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!fight || !avatar || !npc.limp.wounds.canKick) return null
     const lead = npc.casting.lead ?? 'L'
     const rear = lead === 'L' ? 'R' : 'L'
-    // (with no arm to fall back on it throws the one that goes straight at the player: the roundhouse comes down well beside its trunk)
-    const kinds: readonly pure.KickKind[] = isArmless(npc) ? ['front'] : npc.kicksThrown % 2 === 0 ? ['front', 'round'] : ['round', 'front']
+    // (short of an arm to fall back on it throws the one that goes straight at the player: the roundhouse comes down well beside its trunk)
+    const kinds: readonly pure.KickKind[] = !npc.hands.both ? ['front'] : npc.kicksThrown % 2 === 0 ? ['front', 'round'] : ['round', 'front']
     for (const kind of kinds) {
       const id = pure.kickClipId(kind, rear, lead), past = pastKick(other, fight, id)
       if (past <= KICK_FAR && past >= -KICK_NEAR) return id
@@ -2882,6 +2882,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     throwOwn(other, npc, attack, 'counter')
     return true
   }
+  /** The step back `id` (`stepBackBy`), cut to the floor free behind `other`; null with none for the shortest of them. */
+  const stepWithin = (other: Other, id: StepPlanId): StepPlanId | null => {
+    const free = hopRoomOf(other)
+    return free < RANGE_STEPS[0]! / 100 ? null : stepBackBy(Math.min(-Number(id.slice('step:'.length)), Math.floor(free * 10) * 10) / 100)
+  }
   /**
    * The blows a body throws first (owner, 2026-12-19: "eu não vi o NPC me dando murro também"): only at a player fighting (in guard or striking: walking up to a body stays peaceful), that it
    * faces, and never chasing it. A fighter strikes once the player has been within its strike's reach and a step (`STEP_IN`) for its wait (`leadWaitOf`, 1.5 to 3 s): the jab when it reaches,
@@ -2905,14 +2910,17 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // a fighter keeps its range: a player that crowds it inside `CROWDED` of its punching range is stepped back from (one step, then it looks again)
     if (temperament === 'fighter') {
       npc.punching = punchingOf(other, npc)
-      const back = offKick !== null && offKick < 0 ? stepBackBy(-offKick) : rangeStepOf(distanceOf(other), npc.punching)
+      const wanted = offKick !== null && offKick < 0 ? stepBackBy(-offKick) : rangeStepOf(distanceOf(other), npc.punching)
+      // (on its legs alone it has nothing to strike with from there: it goes back no farther than the floor behind it, and with none it stays and goes on to its kick)
+      const back = offKick !== null && wanted ? stepWithin(other, wanted) : wanted
       if (back) {
         // right against the player, with the floor behind it for one, it has a moment to hop out first (`weighHop`); not able to, it steps back
         const hopFirst = distanceOf(other) <= pure.CLOSE_QUARTERS.near && npc.close.seconds <= pure.CLOSE_QUARTERS.dwell * 2 && npc.close.since >= pure.CLOSE_QUARTERS.cooldown && npc.vitals.tiredness() < pure.CLOSE_QUARTERS.spent
           && pure.closeHopOf({ distance: distanceOf(other), room: hopRoomOf(other), longest: pure.backHopLongestOf(other.skeleton.measures) }) > 0
         // crowded, it strikes nothing from there: it hops or steps back first (or waits for the step's clip, solved off the frame)
         if (!hopFirst && startRun(other, npc, back, 'advance')) {
-          npc.lead = 0
+          // (with no arm its wait goes on: a player that keeps pressing on it does not put off its kick for good)
+          if (offKick === null) npc.lead = 0
           npc.stepped = false
         }
         return
@@ -2922,7 +2930,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       npc.cornered = npc.armed > 0.85 && ownShortOf(other, npc, 'jab') <= FIST_TOLERANCE ? npc.cornered + dt : 0
       if (npc.cornered <= CORNERED_FOR) return
       // too near for the leg that is all it has: it gets out by a step
-      if (offKick !== null && offKick < 0) startRun(other, npc, stepBackBy(-offKick), 'advance')
+      const back = offKick !== null && offKick < 0 ? stepWithin(other, stepBackBy(-offKick)) : null
+      if (back) startRun(other, npc, back, 'advance')
       else leadBlow(other, npc, 'jab')
       return
     }
@@ -2948,6 +2957,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       leadBlow(other, npc, pick)
       return
     }
+    // on its legs alone, where its kick gets to and it did not throw it (the player is out), or too near with no floor behind: it holds its ground
+    if (offKick !== null && offKick <= 0) return
     if (npc.stepped) {
       // one step in was all it takes: it does not chase
       npc.stepped = false

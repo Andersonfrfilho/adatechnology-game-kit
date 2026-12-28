@@ -8,6 +8,13 @@ import { WARM_PLAY_MS, warmPlay } from './support/warm-play'
 /** From where the front kick of each lands on the player, metres (nearer, only the roundhouse was thrown, and it went by 40 cm from the trunk). */
 const KICKS_FROM: Readonly<Record<string, number>> = { tall_m: 1.3, average_f: 1.2 }
 
+/** The free floor behind the body in the case of a wall, metres. */
+const WALL_BEHIND = 0.15
+/** This much nearer than `KICKS_FROM`, the front kick is too near and the roundhouse alone is in its reach, metres. */
+const ROUND_ONLY_NEARER = 0.2
+/** The player steps back into the body this often, frames: time for it to get back to its range, and less there than the shortest wait of a fighter to strike (1.5 s). */
+const PRESSES_EVERY = 150
+
 beforeAll(warmPlay, WARM_PLAY_MS)
 
 describe.each(['tall_m', 'average_f'])('%s, a fighter', (id) => {
@@ -72,8 +79,66 @@ describe.each(['tall_m', 'average_f'])('%s, a fighter', (id) => {
     expect(play.fight.kicks.playerTaken, 'it lands').toBe(playerTaken + 1)
     stood(KICKS_FROM[id]!)
     play.woundsOf(id)!.set('arm_left_grave')
+    const oneArmed = play.fight.kicks.playerTaken
     expect(play.shoveFrom(id)).toBe(true)
     expect(pure.isKickClip(play.npcOf(id)!.kick.kicking!)).toBe(true)
+    frames(120, () => play.fight.kicks.playerTaken > oneArmed)
+    expect(play.fight.kicks.playerTaken, 'with one arm too it lands').toBe(oneArmed + 1)
+    // nearer, only the roundhouse would reach, and it goes by: with one arm it throws none, as with none
+    stood(KICKS_FROM[id]! - ROUND_ONLY_NEARER)
+    expect(play.shoveFrom(id), 'no roundhouse').toBe(false)
     expect(play.shoves).toMatchObject({ byNpc, atPlayer })
+  }, 170_000)
+
+  it('with no arm it does not go back through a wall, however the player presses on it', async () => {
+    const { play, frames, standAt, placeOf, bodyOf, dom, host } = await openPunchBench({ perTest: true })
+    play.cast(id, 'fighter')
+    standAt(id, 3.4, placeOf(id, 'head'))
+    frames(120)
+    play.woundsOf(id)!.set('both_arms_grave')
+    const start = { ...bodyOf(id) }
+    /** How far the body is behind where it stood, along its back then, metres. */
+    const behind = (x: number, z: number): number => -((x - start.x) * Math.sin(start.yaw) + (z - start.z) * Math.cos(start.yaw))
+    const open = host.addBlocker!((x, z) => behind(x, z) > WALL_BEHIND)
+    dom.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true }))
+    frames(30)
+    let most = 0
+    for (let i = 0; i < 6; i++) {
+      standAt(id, 0.65, placeOf(id, 'head'))
+      frames(90, () => ((most = Math.max(most, behind(bodyOf(id).x, bodyOf(id).z))), false))
+    }
+    window.dispatchEvent(new MouseEvent('mouseup', { button: 2 }))
+    open()
+    expect(most, 'metres back').toBeLessThan(WALL_BEHIND + 0.02)
+  }, 170_000)
+
+  it('with no arm it stands its ground before a player knocked out', async () => {
+    const { play, frames, bodyOf, dom, stood } = await opened()
+    play.woundsOf(id)!.set('both_arms_grave')
+    dom.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true }))
+    stood(KICKS_FROM[id]!)
+    frames(30)
+    play.fightVitals('player')!.state.knockedOut = true
+    const from = { ...bodyOf(id) }
+    frames(900, () => ((play.fightVitals('player')!.state.knockedOut = true), false))
+    window.dispatchEvent(new MouseEvent('mouseup', { button: 2 }))
+    expect(Math.hypot(bodyOf(id).x - from.x, bodyOf(id).z - from.z), 'metres it went').toBeLessThan(0.05)
+  }, 170_000)
+
+  it('with no arm it kicks a player that keeps pressing on it, sooner than it waits to strike', async () => {
+    const { play, frames, standAt, placeOf, dom } = await openPunchBench({ perTest: true })
+    play.cast(id, 'fighter')
+    standAt(id, 3.4, placeOf(id, 'head'))
+    frames(120)
+    play.woundsOf(id)!.set('both_arms_grave')
+    dom.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true }))
+    frames(30)
+    const { attacks } = play.fight
+    for (let i = 0; i < 10 && play.fight.attacks === attacks; i++) {
+      standAt(id, 0.65, placeOf(id, 'head'))
+      frames(PRESSES_EVERY, () => play.fight.attacks > attacks)
+    }
+    window.dispatchEvent(new MouseEvent('mouseup', { button: 2 }))
+    expect(play.fight.attacks, 'it kicked').toBeGreaterThan(attacks)
   }, 170_000)
 })

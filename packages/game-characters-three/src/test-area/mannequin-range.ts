@@ -878,6 +878,15 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     told.set(id, unsteadyDeg)
     host?.command?.({ type: 'stance', unsteadyDeg, hand: off ? 'L' : 'R' })
   }
+  /** The guns in the hands shoot steady again, as the module leaves them to the room. */
+  const steadyHands = (): void => {
+    const { weapon, offHand } = host!.tool()
+    for (const [told, id, hand] of [[shaken.main, weapon, 'R'], [shaken.off, offHand?.weapon, 'L']] as const) {
+      if (!id || !told.get(id)) continue
+      told.delete(id)
+      host!.command?.({ type: 'stance', unsteadyDeg: 0, hand })
+    }
+  }
   /** What each gun has left, on the screen; and the room's rounds in reserve, those of the magazines in its pouch. */
   const count = (body: MannequinGunner): void => {
     // the rule's spread and recoil are those of the hands the gun is in; each gun keeps its own
@@ -1106,7 +1115,14 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       // at its ankle for a gun the body stays where it knelt
       const stopRooted = lent.addBlocker?.(() => gunner?.rooted ?? false)
       const stopClear = lent.onClear?.(hide)
+      // the room made anew has new tools, none of them told of a shake
+      const stopReset = lent.onReset?.(() => {
+        shaken.main.clear()
+        shaken.off.clear()
+      })
       return () => {
+        steadyHands()
+        stopReset?.()
         stopChange?.()
         stopBlocker?.()
         stopRooted?.()

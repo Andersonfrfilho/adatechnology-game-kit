@@ -105,3 +105,19 @@ it('a gun in each hand: the hurt one lets go of its own, the other keeps the oth
   expect(drawn().some(({ isLoose }) => isLoose)).toBe(false)
   detach()
 }, 60_000)
+
+it('the shake told to the room is taken back as the module leaves, and told again after the room is made anew', () => {
+  const { set, run, commands, reset, detach } = played('glock_17', 'male', 'third')
+  const shakes = (): number[] => (commands as { type: string; hand?: string; unsteadyDeg?: number }[]).flatMap((command) => (command.type === 'stance' && command.hand === 'R' && command.unsteadyDeg !== undefined ? [command.unsteadyDeg] : []))
+  run(1)
+  set('wound_player', 'arm_right')
+  run(1)
+  const shaken = shakes().at(-1)!
+  expect(shaken).toBeGreaterThan(0)
+  const told = shakes().length
+  reset()
+  run(0.5)
+  expect(shakes().slice(told), 'after the reset').toEqual([shaken])
+  detach()
+  expect(shakes().at(-1)).toBe(0)
+}, 60_000)
