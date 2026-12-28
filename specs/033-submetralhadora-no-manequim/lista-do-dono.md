@@ -73,3 +73,7 @@ Entram depois das que já existem, uma por família, já com contrato.
 "não esqueça de que temos várias opções para ter pentes": cada submetralhadora tem os seus carregadores reais, não um só. Para cada um: capacidade com fonte, desenho do tamanho certo, bolsa do cinto do tamanho
 dele, recarga com ele na mão (o que sai é o que estava na arma, o que entra é o escolhido), troca de um tipo por outro e a contagem com a bala da câmara. Carregador que não existe para a arma não entra.
 Já lido em fonte e ainda fora dos dados: 15 na MP5A3 e na SD3 (manual), 10 e 20 na Scorpion (CZ), 10 e 30 na PS90, 15 de fábrica na MP5K.
+
+"e você deve numerá-las, pois quando formos para missões vamos ter de calcular o que levar" (2026-12-28). Entendido assim, a confirmar com o dono: cada carregador é um item contado, com número próprio, capacidade,
+cartuchos dentro, massa vazio e cheio e espaço que ocupa. A recarga gasta um carregador, não uma reserva solta; o que sai com cartuchos dentro continua contado. A lista do que se leva soma carregadores,
+cartuchos e quilos.
