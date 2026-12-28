@@ -13,15 +13,14 @@ Marcar [x] só com medida **e** print olhado (nas ações), ou com teste que per
 
 - [ ] G3A3: garra de luneta na caixa, bipé destacável, HK79. - [ ] FAMAS: bipé próprio. - [ ] MG 42: bipé (o encaixe da fita já entrou).
 - [ ] M249, Minimi Para, MAG: trilho na tampa. - [ ] Tripé para M249, M60, MAG, M240B, PKM, MG3, MG 42. - [ ] AUG: M203. - [ ] IA2: trilhos do guarda-mão. - [ ] SCAR: FN40GL.
-- [ ] AK-47 e AKM com trilho lateral: a fonte só o dá às versões N e L; a entrega do time (Arsenal §06 e §17) diz que aceitam. Mantido; decisão do dono.
+- [x] AK-47 e AKM sem trilho lateral: só as versões N e L o têm; o dono mandou tirar (2026-12-28).
 - [ ] Carregador longo e tambor das armas de carregador STANAG e do G36: capacidade ainda sem fonte. - [ ] Bandoleira montada de fábrica, como na calibre 12.
 
-## D. Dados que a fonte desmente e que mudam golden de regra (esperam o dono)
+## D. Dados que a fonte desmentia (goldens regravados com o aval do dono, 2026-12-28)
 
-- [ ] Fuzil de ferrolho fechado mantém o cartucho na câmara na troca (+1): ligar `automaticGunOf` em `magazine-gun-of.ts`; mudam os 23 fuzis de carregador que têm golden.
-- [ ] AK-12: rajada de 2 no seletor. - [ ] IA2: cano 0,35 m (está 0,33) e 780 m/s com SS109 (está 860).
-- [ ] M4A1 906 m/s (está 880); HK416 790 m/s (está 880); SCAR-H 710 m/s (está 770).
-- [ ] SCAR-L e SCAR-H têm recuo, dispersão e alcance de fuzil de ferrolho (`rifle_bolt_308`).
+- [x] Fuzil de ferrolho fechado mantém o cartucho na câmara na troca (+1). - [x] AK-12: rajada de 2. - [x] IA2: cano 0,35 m e 780 m/s. - [x] M4A1: 906 m/s.
+- [x] SCAR-L e SCAR-H: categoria `rifle`; recuo, dispersão e alcance dos fuzis do mesmo cartucho, não do de ferrolho.
+- Não mudado: HK416 790 m/s (a página não diz de que cano); SCAR-H 710 m/s (só a Wikipédia, incoerente com o 7,62×51 de cano de 16 pol).
 
 ## P. Herdado da pistola e da calibre 12
 
@@ -48,4 +47,5 @@ A tabela P (P1 a P22) de `specs/033-submetralhadora-no-manequim/lista-do-dono.md
 
 ## Decisões do dono
 
-(nenhuma ainda)
+- 2026-12-28: regravar golden por mudança com fonte não precisa de pergunta.
+- 2026-12-28: acessório que a arma real não aceita sai (trilho lateral da AK-47 e da AKM).

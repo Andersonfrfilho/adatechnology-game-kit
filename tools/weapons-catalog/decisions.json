@@ -2755,6 +2755,18 @@
         },
         "source": "reference",
         "reason": "Semi, rajada de 3 e automática. https://www.czfirearms.com/mle-products/submachine-guns/cz-scorpion-evo-3-a1"
+      },
+      "AK-12": {
+        "value": {
+          "modes": [
+            "auto",
+            "burst",
+            "semi"
+          ],
+          "burst": 2
+        },
+        "source": "reference",
+        "reason": "Seletor do AK-12 de série: segurança, automático, rajada de 2, tiro a tiro. https://ru.wikipedia.org/wiki/%D0%90%D0%9A-12"
       }
     },
     "byFamily": {
@@ -3133,29 +3145,9 @@
     }
   },
   "mountNotes": {
-    "ak_47": {
-      "value": {
-        "mounts": [
-          {
-            "kind": "rail_left",
-            "interfaces": [
-              "ak_side"
-            ]
-          }
-        ]
-      },
-      "source": "arsenal",
-      "reason": "Arsenal §17 (exemplo do AK-47): slots `trilho_lateral_ak` e `boca_rosca_14x1`; o trilho lateral de AK é o `ak_side`."
-    },
     "akm": {
       "value": {
         "mounts": [
-          {
-            "kind": "rail_left",
-            "interfaces": [
-              "ak_side"
-            ]
-          },
           {
             "kind": "underbarrel",
             "interfaces": [
@@ -3164,8 +3156,8 @@
           }
         ]
       },
-      "source": "arsenal",
-      "reason": "Arsenal §06: \"AK mais leve, aceita trilho lateral\" (`ak_side`). Encaixe do GP-25 sob o cano: https://en.wikipedia.org/wiki/GP-25"
+      "source": "reference",
+      "reason": "Encaixe do GP-25 sob o cano: https://en.wikipedia.org/wiki/GP-25. Sem trilho lateral: só as versões N e L o têm (https://en.wikipedia.org/wiki/AKM), e o dono mandou tirar em 2026-12-28."
     },
     "ak_74": {
       "value": {

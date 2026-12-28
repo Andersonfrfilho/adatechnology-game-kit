@@ -175,11 +175,12 @@ describe('what the accessories do', () => {
     const phase = state.phase
     expect((phase?.end ?? 0) - (phase?.start ?? 0)).toBeCloseTo((base.action.timings?.reload ?? base.action.reload) * 1.15, 6)
     state.update(FOREVER)
-    expect(state.ammo).toBe(40)
+    // and the one that stayed in the chamber
+    expect(state.ammo).toBe(41)
     removed(state, 'extended_magazine')
     expect(state.capacity).toBe(30)
-    expect(state.ammo).toBe(30)
-    expect(state.reserve).toBe(90 - 1 + 10)
+    expect(state.ammo).toBe(31)
+    expect(state.reserve).toBe(90 - 2 + 10)
   })
 
   it('makes a drum magazine hold 75 and jam half as much again, a dual coupler halve every second reload', () => {

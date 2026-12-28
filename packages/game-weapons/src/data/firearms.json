@@ -2752,15 +2752,6 @@
         ]
       },
       {
-        "kind": "rail_left",
-        "interfaces": [
-          "ak_side"
-        ],
-        "sources": [
-          "arsenal"
-        ]
-      },
-      {
         "kind": "magazine",
         "interfaces": [
           "mag_curved"
@@ -2840,15 +2831,6 @@
         ],
         "sources": [
           "reference"
-        ]
-      },
-      {
-        "kind": "rail_left",
-        "interfaces": [
-          "ak_side"
-        ],
-        "sources": [
-          "arsenal"
         ]
       },
       {
@@ -2991,8 +2973,10 @@
       "rpm": 700,
       "modes": [
         "auto",
+        "burst",
         "semi"
       ],
+      "burst": 2,
       "magazine": 30,
       "reload": 2.5,
       "muzzleSpeed": 880,
@@ -3139,13 +3123,13 @@
       ],
       "magazine": 30,
       "reload": 2.4,
-      "muzzleSpeed": 860,
+      "muzzleSpeed": 780,
       "spreadDeg": 0.6,
       "bloomDeg": 0.25,
       "recoveryDegPerS": 5,
       "recoil": [
-        0.85,
-        0.51
+        0.7,
+        0.42
       ],
       "range": 400,
       "family": "magazine",
@@ -3160,7 +3144,7 @@
     "mass": 3.4,
     "dimensions": {
       "length": 0.85,
-      "barrel": 0.33,
+      "barrel": 0.35,
       "emptyMass": 3.4,
       "lengthCollapsed": 0.6
     },
@@ -3351,13 +3335,13 @@
       ],
       "magazine": 30,
       "reload": 2.3,
-      "muzzleSpeed": 880,
+      "muzzleSpeed": 906,
       "spreadDeg": 0.6,
       "bloomDeg": 0.25,
       "recoveryDegPerS": 5,
       "recoil": [
-        1,
-        0.6
+        1.06,
+        0.64
       ],
       "range": 400,
       "family": "magazine",
@@ -4196,7 +4180,7 @@
     "id": "fn_scar_h",
     "name": "FN SCAR-H",
     "maker": "FN",
-    "category": "dmr",
+    "category": "rifle",
     "action": {
       "kind": "firearm",
       "caliber": "7_62x51",
@@ -4208,14 +4192,14 @@
       "magazine": 20,
       "reload": 2.6,
       "muzzleSpeed": 770,
-      "spreadDeg": 0.25,
-      "bloomDeg": 0.3,
-      "recoveryDegPerS": 3,
+      "spreadDeg": 0.8,
+      "bloomDeg": 0.35,
+      "recoveryDegPerS": 4.5,
       "recoil": [
-        2.48,
-        0.41
+        2.17,
+        1.15
       ],
-      "range": 800,
+      "range": 350,
       "family": "magazine",
       "timings": {
         "draw": 0.35,
@@ -4231,7 +4215,7 @@
       "emptyMass": 3.6,
       "lengthCollapsed": 0.71
     },
-    "archetype": "rifle_bolt_308",
+    "archetype": "rifle_7_62x39",
     "sources": [
       "gallery",
       "arsenal",
@@ -8080,7 +8064,7 @@
     "id": "fn_scar_l",
     "name": "FN SCAR-L",
     "maker": "FN",
-    "category": "dmr",
+    "category": "rifle",
     "action": {
       "kind": "firearm",
       "caliber": "5_56x45",
@@ -8092,14 +8076,14 @@
       "magazine": 30,
       "reload": 2.6,
       "muzzleSpeed": 870,
-      "spreadDeg": 0.25,
-      "bloomDeg": 0.3,
-      "recoveryDegPerS": 3,
+      "spreadDeg": 0.6,
+      "bloomDeg": 0.25,
+      "recoveryDegPerS": 5,
       "recoil": [
-        1.43,
-        0.24
+        0.89,
+        0.53
       ],
-      "range": 800,
+      "range": 400,
       "family": "magazine",
       "timings": {
         "draw": 0.35,
@@ -8114,7 +8098,7 @@
       "emptyMass": 3.29,
       "lengthCollapsed": 0.635
     },
-    "archetype": "rifle_bolt_308",
+    "archetype": "rifle_5_56",
     "variantOf": "fn_scar_h",
     "sources": [
       "reference",
