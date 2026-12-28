@@ -91,6 +91,8 @@ describe('a blast on the ground leaves its hole open (every ground x every charg
       const def = EXPLOSIONS[charge.id]!
       const casing = def.chunks.casing ? def.chunks.colors.map(hexToRgb) : []
       for (const profile of GROUNDS) for (const seed of SEEDS) {
+        // 70 to 100 s of blasts on CI in one test: a turn for vitest's replies between them, or its 60 s timer fails the run (`yield-between-tests.ts` does it only between tests)
+        await new Promise<void>((resolve) => setTimeout(resolve, 0))
         world.reset()
         terrain.setLayout({ surface: profile.id })
         const label = `${charge.name} (${charge.id}) on ${profile.id} seed ${seed}`
