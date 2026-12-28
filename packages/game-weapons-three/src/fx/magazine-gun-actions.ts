@@ -1,0 +1,478 @@
+import type * as THREE_NS from 'three'
+import type { MagazineGunContract } from '@adatechnology/game-weapons'
+
+import { magazineCollider } from '../engine-loose'
+import type { WeaponModel } from '../models'
+import { createFalling } from './falling'
+import type { LooseWorld } from './falling'
+import type { Frame, LongGunAction, LongGunActions } from './long-gun-actions'
+import type { FlankRoute } from './sidearm-actions'
+import type { OnSidearmSound, SidearmSound } from './sidearm-sound'
+
+/**
+ * The support hand of a long gun fed by magazines (`MagazineGunContract`): off the forend to the magazine, the old one let go, a full one from the belt into the well, and back. Run dry, a gun whose bolt does not
+ * stay open has its handle drawn back and turned into its notch first, and slapped off it with the magazine in: the bolt goes home on a round. One whose bolt stays open is let go by the same slap.
+ * Times are shares of the change the rule counts (`timings.reload`), so the hand is back on the gun as it fires again. They are CHOSEN, from the order the manuals give.
+ */
+type Three = typeof THREE_NS
+type Vec = readonly [number, number, number]
+
+const CHANGE = { on: 0.15, pressed: 0.18, out: 0.26, belt: 0.48, taken: 0.54, under: 0.74, home: 0.84, back: 1 } as const
+const EMPTY = { handle: 0.15, drawn: 0.23, notched: 0.26, on: 0.34, pressed: 0.36, out: 0.42, belt: 0.56, taken: 0.6, under: 0.75, home: 0.82, over: 0.9, slapped: 0.925, back: 1 } as const
+/** How far out of the well a magazine is when it is clear of it, metres, and how far down the old one is drawn before the fingers let go. */
+const UNDER_WELL = 0.13
+const LETS_GO = 0.06
+/** From the middle of the palm's bones to the face of what lies in it, metres. */
+const PALM = 0.018
+/** The hand goes this far out of the body on its way from the belt. */
+const AROUND = 0.08
+const FLANK_JOINS = 0.25
+/** The hand comes to the belt from this far over the magazine, metres, for the last share of its way there; and draws the new one straight up for the first share of its way back. */
+const OVER_BELT = 0.07
+const STRAIGHT = { down: 0.3, up: 0.3 } as const
+/** The slap comes from this far over the handle, metres. */
+const SLAP_FROM = 0.07
+/** The paddle's turn and the button's way in as they are pressed (`ModelParts.magRelease`, `magReleaseButton`). */
+const PADDLE = 0.35
+const EMPTY_KG = 0.17
+/** The bolt after a shot: back and home, seconds. The kick each shot adds, against a 12 gauge's 1, the most of a burst, and how fast it leaves, seconds. */
+const BOLT = { seconds: 0.06, travel: 0.045 } as const
+const KICK = { each: 0.22, most: 0.5, leaves: 0.11 } as const
+
+const eased = (from: number, to: number, at: number): number => {
+  const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
+  return k * k * (3 - 2 * k)
+}
+
+export type MagazineGunHold = 'magazine' | 'spare' | 'handle' | 'slap'
+type Anchor = { offset: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }
+
+export interface MagazineGunOptions {
+  readonly THREE: Three
+  readonly model: WeaponModel
+  /** The hand on the grip: the other one does the work. */
+  readonly side: 'R' | 'L'
+  readonly contract: MagazineGunContract
+  /** The magazines on the belt: the pouch's socket on the body, and where each is in it. */
+  readonly pouch: { readonly socket: string; readonly homes: readonly Frame[]; /** How far up a magazine is clear of its sleeve, metres. */ readonly clear: number; readonly magazines: readonly THREE_NS.Object3D[] }
+  /** Seconds a change of magazine takes (`timings.reload`). */
+  readonly seconds: number
+  readonly sound?: OnSidearmSound
+  readonly loose?: LooseWorld
+}
+
+export interface MagazineGunActions extends Omit<LongGunActions, 'holds' | 'fingers'> {
+  readonly holds: Readonly<Record<MagazineGunHold, Anchor>>
+  readonly fingers: { readonly from: 'grip' | MagazineGunHold; readonly to: 'grip' | MagazineGunHold; readonly share: number } | undefined
+}
+
+/** The hands work it: its magazine and its handle are drawn as parts that move. */
+export const worksByMagazine = ({ parts }: WeaponModel): boolean => Boolean(parts.mag && parts.boltHandle && parts.boltHandlePull)
+
+export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, seconds, sound, loose }: MagazineGunOptions): MagazineGunActions => {
+  const { mag, boltHandle, boltHandlePull, bolt, magRelease, magReleaseButton } = model.parts
+  if (!mag || !boltHandle || !boltHandlePull) throw new Error('createMagazineGunActions: the model has no magazine or no handle that moves')
+  const v = (x = 0, y = 0, z = 0): THREE_NS.Vector3 => new THREE.Vector3(x, y, z)
+  const frame = (): { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion } => ({ position: v(), quaternion: new THREE.Quaternion() })
+  /** The support hand's own side of the gun: the left of a right-handed shooter. */
+  const own = side === 'L' ? 1 : -1
+  const one = v(1, 1, 1)
+  const matrixOf = ({ position, quaternion }: Frame): THREE_NS.Matrix4 => new THREE.Matrix4().compose(position, quaternion, one)
+  const toFrame = (matrix: THREE_NS.Matrix4, into: { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }): Frame => {
+    matrix.decompose(into.position, into.quaternion, v())
+    return into
+  }
+  const boxOf = (part: THREE_NS.Object3D): THREE_NS.Box3 => {
+    const box = new THREE.Box3(), back = model.root.matrixWorld.clone().invert()
+    part.traverse((child) => {
+      const { geometry } = child as THREE_NS.Mesh
+      if (!geometry) return
+      const at = geometry.getAttribute('position'), into = back.clone().multiply(child.matrixWorld), point = v()
+      for (let i = 0; i < at.count; i++) box.expandByPoint(point.fromBufferAttribute(at, i).applyMatrix4(into))
+    })
+    return box
+  }
+  model.root.updateWorldMatrix(true, true)
+
+  /** A hand by where its fingers point and where its back faces, for the left hand; the right one is its mirror image, with the thumb the other way along its own z. */
+  const handAt = (offset: THREE_NS.Vector3, fingers: Vec, back: Vec): Anchor => {
+    const x = v(fingers[0], fingers[1], -own * fingers[2]).normalize()
+    const y = v(back[0], back[1], -own * back[2])
+    y.addScaledVector(x, -y.dot(x)).normalize()
+    offset.addScaledVector(y, PALM)
+    return { offset, quaternion: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, v().crossVectors(x, y))) }
+  }
+  const magBox = boxOf(mag), magSize = magBox.getSize(v()), magMiddle = magBox.getCenter(v())
+  /** The middle of the magazine from front to back at a height of it: a curved one is not under itself. */
+  const middleAt = (y: number): number => {
+    const back = model.root.matrixWorld.clone().invert(), point = v()
+    let least = Infinity, most = -Infinity
+    mag.traverse((child) => {
+      const { geometry } = child as THREE_NS.Mesh
+      if (!geometry) return
+      const at = geometry.getAttribute('position'), into = back.clone().multiply(child.matrixWorld)
+      for (let i = 0; i < at.count; i++) {
+        point.fromBufferAttribute(at, i).applyMatrix4(into)
+        if (Math.abs(point.y - y) > magSize.y * 0.16) continue
+        least = Math.min(least, point.x)
+        most = Math.max(most, point.x)
+      }
+    })
+    return least < most ? (least + most) / 2 : magMiddle.x
+  }
+  const onMagazine = (down: number, fingers: Vec): Anchor => {
+    const y = magBox.max.y - magSize.y * down
+    return handAt(v(middleAt(y), y, magMiddle.z + (own * magSize.z) / 2), fingers, [-0.15, 0, -1])
+  }
+  const handleBox = boxOf(boltHandle), handleTip = handleBox.getCenter(v())
+  handleTip.z = own < 0 ? Math.min(handleTip.z, handleBox.min.z + 0.01) : handleTip.z
+  const isAcross = handleTip.z * own < 0
+  const handleTop = v(handleTip.x, handleBox.max.y, handleTip.z)
+  const holds: Record<MagazineGunHold, Anchor> = {
+    magazine: onMagazine(0.42, [0.72, 0.6, 0.25]),
+    // by its base, the fingers up along it: from above on the belt, from below at the well
+    spare: onMagazine(0.8, [0.42, 0.88, 0.22]),
+    // the fingers over the handle from its own side, drawing it back; a hand from the other side comes over the top of the gun to it
+    handle: isAcross ? handAt(handleTip.clone().add(v(0.008, 0, 0)), [0.35, 0.05, 0.93], [0.55, 0.83, 0]) : handAt(handleTip.clone().add(v(0.008, 0, 0)), [0.35, 0.62, 0.7], [0.8, 0.35, -0.5]),
+    // an open hand from above and from its own side, the elbow under it
+    slap: handAt(handleTop.add(v(-0.03, -0.004, 0)), [0.62, 0.45, 0.62], [-0.25, 0.75, -0.6]),
+  }
+  const inverseHolds = Object.fromEntries(Object.entries(holds).map(([name, { offset, quaternion }]) => [name, matrixOf({ position: offset, quaternion }).invert()])) as Record<MagazineGunHold, THREE_NS.Matrix4>
+  const holdMatrix = Object.fromEntries(Object.entries(holds).map(([name, { offset, quaternion }]) => [name, matrixOf({ position: offset, quaternion })])) as Record<MagazineGunHold, THREE_NS.Matrix4>
+
+  /** The magazine at rest: its place in what it hangs from, that in the gun, and the magazine in the gun. */
+  const parent = mag.parent!
+  const magRest = { position: mag.position.clone(), quaternion: mag.quaternion.clone() }
+  const inRoot = model.root.matrixWorld.clone().invert().multiply(parent.matrixWorld), outOfRoot = inRoot.clone().invert()
+  const restMatrix = new THREE.Matrix4().compose(magRest.position, magRest.quaternion, mag.scale)
+  const magHome = matrixOf(toFrame(inRoot.clone().multiply(restMatrix), frame()))
+  const magHomeInverse = magHome.clone().invert()
+  /** Down along the magazine, out of the well. */
+  const down = v(0, -1, 0)
+  const scratch = v()
+  /** The magazine laid where the gun would have it if the gun were moved by `moved` (the gun's own space). */
+  const layMagazine = (moved: THREE_NS.Matrix4): void => {
+    outOfRoot.clone().multiply(moved).multiply(inRoot).multiply(restMatrix).decompose(mag.position, mag.quaternion, scratch)
+  }
+  const restMagazine = (): void => {
+    mag.position.copy(magRest.position)
+    mag.quaternion.copy(magRest.quaternion)
+    mag.visible = true
+  }
+  const old = mag.clone()
+  old.visible = false
+  old.scale.multiply(new THREE.Vector3().setFromMatrixScale(inRoot))
+  model.root.add(old)
+  const fallen = createFalling(THREE, old, {
+    radius: magSize.z / 2,
+    along: [0, 1, 0],
+    collider: () => magazineCollider(magSize.toArray(), old.worldToLocal(model.root.localToWorld(magMiddle.clone())).toArray(), EMPTY_KG),
+    ...(loose ? { loose } : {}),
+  })
+
+  const handleRest = { position: boltHandle.position.clone(), turn: boltHandle.rotation.x }
+  const boltRest = bolt?.position.x ?? 0, paddleRest = magRelease?.rotation.z ?? 0, buttonRest = magReleaseButton?.position.z ?? 0
+  /** Something closed is to be opened, or let go: any gun run dry but one that fires from an open bolt. */
+  const chambers = contract.bolt !== 'open'
+  /** The bolt is not back by itself: the handle is drawn before the magazine is changed. */
+  const draws = chambers && contract.holdsOpen !== true
+
+  const lastGun = frame(), target = frame(), from = frame(), last = frame()
+  const gunMatrix = new THREE.Matrix4(), gunInverse = new THREE.Matrix4(), asked = new THREE.Matrix4()
+  let active: LongGunAction | null = null
+  let time = 0
+  let back = -1
+  let pace = 1
+  let lain = 0
+  let flank = 0
+  let loading = 0
+  let kick = 0
+  let shot = -1
+  let spare = 0
+  let isStarted = false
+  let hasLeft = false
+  let fingers: MagazineGunActions['fingers']
+  /** The magazine in the hand this frame goes where the arm got to; in the well it is the gun's. */
+  let carried: 'magazine' | 'spare' | null = null
+  const played = new Set<string>()
+  const play = (id: SidearmSound, when: number, now: number): void => {
+    if (now < when || played.has(id)) return
+    played.add(id)
+    sound?.(id, { lead: 0 })
+  }
+  const between = (a: Frame, b: Frame, share: number): void => {
+    target.position.lerpVectors(a.position, b.position, share)
+    target.quaternion.slerpQuaternions(a.quaternion, b.quaternion, share)
+  }
+  const A = frame(), B = frame()
+  /** Half way between the belt and the gun the fingers point where the gun does and the palm faces across the body: the forearm turns over by its short way, with the elbow down. */
+  const middle = new THREE.Quaternion(), early = new THREE.Quaternion(), late = new THREE.Quaternion()
+  const turnedOver = (a: Frame, b: Frame, share: number): void => {
+    const ahead = v(1, 0, 0).applyQuaternion(lastGun.quaternion).setY(0).normalize()
+    const backOf = v(0, 0, own).applyQuaternion(lastGun.quaternion).setY(0)
+    backOf.addScaledVector(ahead, -backOf.dot(ahead)).normalize()
+    middle.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ahead, backOf, v().crossVectors(ahead, backOf)))
+    target.position.lerpVectors(a.position, b.position, share)
+    early.slerpQuaternions(a.quaternion, middle, share)
+    late.slerpQuaternions(middle, b.quaternion, share)
+    target.quaternion.slerpQuaternions(early, late, share)
+  }
+  const onGun = (name: MagazineGunHold, moved: THREE_NS.Matrix4 | null, into: typeof A): Frame => toFrame(gunMatrix.clone().multiply(moved ?? new THREE.Matrix4()).multiply(holdMatrix[name]), into)
+  const setFingers = (a: 'grip' | MagazineGunHold, b: 'grip' | MagazineGunHold, share: number): void => {
+    fingers = { from: a, to: b, share }
+  }
+  /** The handle's way: drawn back 0..1, turned up into its notch 0..1. */
+  const handleMoved = (drawn: number, turned: number): void => {
+    boltHandle.position.x = handleRest.position.x - boltHandlePull.travel * drawn
+    boltHandle.rotation.x = handleRest.turn + boltHandlePull.turn * turned
+  }
+  const drawnBy = (share: number): THREE_NS.Matrix4 => new THREE.Matrix4().makeTranslation(-boltHandlePull.travel * share, 0, 0)
+  const lowered = (by: number): THREE_NS.Matrix4 => new THREE.Matrix4().makeTranslation(down.x * by, down.y * by, down.z * by)
+
+  let boltBack = 0
+  const leaveOff = (): void => {
+    if (!active) return
+    active = null
+    back = 0
+    from.position.copy(last.position)
+    from.quaternion.copy(last.quaternion)
+    for (const piece of pouch.magazines) piece.visible = true
+    carried = null
+    restMagazine()
+    handleMoved(0, 0)
+    boltBack = 0
+    if (magRelease) magRelease.rotation.z = paddleRest
+    if (magReleaseButton) magReleaseButton.position.z = buttonRest
+  }
+
+  /** The change from the hand on the way to the magazine: `T` its moments, `at` the share of the reload. */
+  const change = (T: typeof CHANGE | typeof EMPTY, at: number, came: Frame, cameHolding: 'grip' | 'handle', starts: number, socket: Frame): number => {
+    const pressed = eased(T.on, T.pressed, at) * (1 - eased(T.out, T.out + 0.05, at))
+    if (magRelease) magRelease.rotation.z = paddleRest + PADDLE * pressed
+    const home = pouch.homes[spare]!
+    const atBelt = matrixOf(socket).multiply(matrixOf(home)).multiply(magHomeInverse)
+    const lift = v(0, 1, 0).applyQuaternion(socket.quaternion)
+    if (at < T.on) {
+      const go = eased(starts, T.on, at)
+      between(came, onGun('magazine', null, B), go)
+      setFingers(cameHolding, 'magazine', go)
+      return 1
+    }
+    if (at < T.out) {
+      const moved = lowered(LETS_GO * eased(T.pressed, T.out, at))
+      layMagazine(moved)
+      toFrame(gunMatrix.clone().multiply(moved).multiply(holdMatrix.magazine), target)
+      setFingers('magazine', 'magazine', 1)
+      return 1
+    }
+    if (!hasLeft) {
+      hasLeft = true
+      layMagazine(lowered(LETS_GO))
+      const world = toFrame(gunMatrix.clone().multiply(lowered(LETS_GO)).multiply(magHome), frame())
+      fallen.leave(world, v(0, -0.4, 0), 2)
+      mag.visible = false
+    }
+    if (at < T.taken) {
+      const go = eased(T.out, T.belt, at)
+      const lands = eased(1 - STRAIGHT.down, 1, go)
+      toFrame(atBelt.clone().multiply(holdMatrix.spare), B).position.addScaledVector(lift, OVER_BELT * (1 - lands))
+      turnedOver(onGun('magazine', lowered(LETS_GO), A), B, eased(0, 1 - STRAIGHT.down, go))
+      target.position.addScaledVector(scratch.set(0, 0, 1).applyQuaternion(socket.quaternion), AROUND * (1 - lain) * Math.sin(Math.PI * go))
+      setFingers('magazine', 'spare', go)
+      return 1 - go
+    }
+    if (pouch.magazines[spare]) pouch.magazines[spare]!.visible = false
+    mag.visible = true
+    if (at < T.under) {
+      const go = eased(T.taken, T.under, at)
+      toFrame(atBelt.clone().multiply(holdMatrix.spare), A).position.addScaledVector(lift, pouch.clear * eased(0, STRAIGHT.up, go))
+      turnedOver(A, onGun('spare', lowered(UNDER_WELL), B), eased(STRAIGHT.up, 1, go))
+      target.position.addScaledVector(scratch.set(0, 0, 1).applyQuaternion(socket.quaternion), AROUND * (1 - lain) * Math.sin(Math.PI * go))
+      carried = 'spare'
+      setFingers('spare', 'spare', 1)
+      return go
+    }
+    const moved = lowered(UNDER_WELL * (1 - eased(T.under, T.home, at)))
+    layMagazine(moved)
+    toFrame(gunMatrix.clone().multiply(moved).multiply(holdMatrix.spare), target)
+    setFingers('spare', 'spare', 1)
+    return 1
+  }
+
+  return {
+    holds,
+    get fingers() {
+      return fingers
+    },
+    get active() {
+      return active
+    },
+    travel: 0,
+    get kick() {
+      return kick
+    },
+    get loading() {
+      return loading
+    },
+    start(action) {
+      if (active || pouch.homes.length === 0) return false
+      active = action
+      time = 0
+      isStarted = hasLeft = false
+      played.clear()
+      return true
+    },
+    // the rule loads a magazine at once: it has no rounds to follow
+    feed: () => undefined,
+    work: () => undefined,
+    end: leaveOff,
+    hand: () => undefined,
+    eject: () => undefined,
+    fired(rounds) {
+      if (rounds <= 0) return
+      shot = 0
+      kick = Math.min(KICK.most, kick + KICK.each * rounds)
+    },
+    update(dt) {
+      kick = kick < 1e-3 ? 0 : kick * Math.exp(-dt / KICK.leaves)
+      if (shot >= 0) shot = shot > BOLT.seconds ? -1 : shot + dt
+      if (active) {
+        time += dt
+        if (time >= seconds * pace) {
+          active = null
+          back = -1
+          fingers = undefined
+          carried = null
+          for (const piece of pouch.magazines) piece.visible = true
+          spare = (spare + 1) % pouch.homes.length
+          restMagazine()
+          handleMoved(0, 0)
+          boltBack = 0
+        }
+      } else if (back >= 0) {
+        back += dt
+        if (back >= 0.22) back = -1
+      }
+      if (bolt) bolt.position.x = boltRest - BOLT.travel * Math.max(boltBack, shot >= 0 ? Math.sin((Math.PI * Math.min(shot, BOLT.seconds)) / BOLT.seconds) : 0)
+      loading = Math.min(1, Math.max(0, loading + ((active && time < seconds * pace * 0.86 ? 1 : -1) * dt) / 0.25))
+      const landing = fallen.update(dt)
+      if (landing > 0) sound?.('magazine_lands', { lead: 0, speed: landing })
+    },
+    settled() {
+      const inverse = toFrame(matrixOf(lastGun).invert(), frame())
+      fallen.lay(inverse)
+    },
+    support(gun, sockets, forend, route?: FlankRoute) {
+      lastGun.position.copy(gun.position)
+      lastGun.quaternion.copy(gun.quaternion)
+      gunMatrix.copy(matrixOf(gun))
+      gunInverse.copy(gunMatrix).invert()
+      flank = 0
+      fingers = undefined
+      carried = null
+      if (!active) {
+        if (back < 0) return null
+        const go = eased(0, 0.22, back)
+        between(from, forend, go)
+        last.position.copy(target.position)
+        last.quaternion.copy(target.quaternion)
+        return target
+      }
+      if (!isStarted) {
+        isStarted = true
+        from.position.copy(back >= 0 ? last.position : forend.position)
+        from.quaternion.copy(back >= 0 ? last.quaternion : forend.quaternion)
+        back = -1
+      }
+      const at = time / (seconds * pace), socket = sockets[pouch.socket]
+      if (!socket) return null
+      const isDry = active === 'reload_empty' && chambers
+      const T = isDry ? EMPTY : CHANGE
+      let along = 1
+      if (isDry && at < EMPTY.notched) {
+        const drawn = draws ? eased(EMPTY.handle, EMPTY.drawn, at) : 0
+        if (draws) {
+          play('charging_handle_pull', EMPTY.handle, at)
+          boltBack = drawn
+          handleMoved(drawn, eased(EMPTY.drawn, EMPTY.notched, at))
+          const go = eased(0, EMPTY.handle, at)
+          between(from, onGun('handle', drawnBy(drawn), B), go)
+          setFingers('grip', 'handle', go)
+        } else {
+          boltBack = 1
+          target.position.copy(from.position)
+          target.quaternion.copy(from.quaternion)
+        }
+      } else if (at < T.home) {
+        const isFromHandle = isDry && draws
+        play('mag_release', T.pressed, at)
+        play('mag_out', T.out, at)
+        play('mag_insert', T.under + 0.03, at)
+        along = change(T, at, isFromHandle ? onGun('handle', drawnBy(1), frame()) : from, isFromHandle ? 'handle' : 'grip', isDry ? EMPTY.notched : 0, socket)
+      } else {
+        restMagazine()
+        play('mag_seat', T.home, at)
+        if (isDry && at < EMPTY.slapped) {
+          // over the handle, and down on it
+          const over = new THREE.Matrix4().makeTranslation(-boltHandlePull.travel, SLAP_FROM * (1 - eased(EMPTY.over, EMPTY.slapped, at)), 0)
+          const go = eased(EMPTY.home, EMPTY.over, at)
+          between(onGun('spare', null, A), onGun('slap', over, B), go)
+          setFingers('spare', 'slap', go)
+        } else {
+          if (isDry) {
+            play('slide_release', EMPTY.slapped, at)
+            const goes = 1 - eased(EMPTY.slapped, EMPTY.slapped + 0.02, at)
+            boltBack = goes
+            if (draws) handleMoved(goes, goes)
+          }
+          const begins = isDry ? EMPTY.slapped : T.home, holding = isDry ? 'slap' : 'spare'
+          const go = eased(begins, T.back, at)
+          between(onGun(holding, isDry ? drawnBy(1) : null, A), forend, go)
+          setFingers(holding, 'grip', go)
+        }
+      }
+      if (route && lain > 0) {
+        flank = lain * eased(0, FLANK_JOINS, along) * eased(0, FLANK_JOINS, 1 - along)
+        if (flank > 0) {
+          const way = route(along), was = { position: target.position.clone(), quaternion: target.quaternion.clone() }
+          between(was, way, flank)
+        }
+      }
+      last.position.copy(target.position)
+      last.quaternion.copy(target.quaternion)
+      if (carried) layMagazine(asked.copy(gunInverse).multiply(matrixOf(target)).multiply(inverseHolds[carried]))
+      return target
+    },
+    get flank() {
+      return flank
+    },
+    get lain() {
+      return lain
+    },
+    set lain(on) {
+      lain = on
+    },
+    get pace() {
+      return pace
+    },
+    set pace(times) {
+      pace = times
+    },
+    atPort(gun) {
+      return onGunFrom(gun)
+    },
+    follow(left) {
+      if (carried) layMagazine(asked.copy(gunInverse).multiply(matrixOf(left)).multiply(matrixOf(target)).multiply(inverseHolds[carried]))
+    },
+    dispose() {
+      fallen.dispose()
+      old.removeFromParent()
+    },
+  }
+
+  /** The farthest the hand goes on the gun now, for a gun that lies at `gun`: the handle while a dry gun is opened, or a magazine under the well. The body draws the gun in to what its arm reaches. */
+  function onGunFrom(gun: Frame): THREE_NS.Vector3 {
+    if (active === 'reload_empty' && draws && time < EMPTY.drawn * seconds * pace) return toFrame(matrixOf(gun).multiply(holdMatrix.handle), frame()).position
+    return toFrame(matrixOf(gun).multiply(lowered(UNDER_WELL)).multiply(holdMatrix.spare), frame()).position
+  }
+}

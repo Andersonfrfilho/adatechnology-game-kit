@@ -42,3 +42,7 @@ O gerador `tools/weapons-catalog` está defasado desde a 032: mudar `decisions.j
 - Próximo: troca de carregador em arma longa em arquivo próprio (`fx/magazine-gun-actions.ts`), só a ligação em `firearm-in-hand.ts`, que hoje exige `parts.pump` para tratar a arma como longa. Os fuzis (spec 034, outra sessão) esperam este commit para começar a M4A1.
 - Juntar `feat/fuzis-metralhadoras` (traz `MountDef.capacities` e `automaticGunOf`) quando o desenho terminar, e preencher `capacities` das submetralhadoras.
 - Decisão do dono (2026-12-28): terminar a MP5A3 primeiro; depois das atuais entram PM12, INA M953, Sten Mk II, M3 e Sterling L2A3.
+- 2026-12-28, troca de carregador (`fx/magazine-gun-actions.ts`): feita em 3ª pessoa para MP5A3, SD3 e K, destro e canhoto; vazia, a alavanca vai ao entalhe e solta com o tapa. Entra sozinha toda arma com contrato
+  (`magazineGunOf`), carregador e alavanca como peças (`worksByMagazine`). Falta: 1ª pessoa conferida por print, seletor, coronha recolhendo com a mão, ver a câmara, inspecionar, coronhada, bandoleira, dedos no
+  gatilho (`longGunFingers` só atende `LONG_GUNS`), tampa traseira e alto do punho do modelo.
+- Na sala de tiro, parado em 1ª pessoa, nem a 870 aparece na tela (vem da 032); a tecla V dobra a coronha da MP5 em vez de trocar a câmera.
