@@ -1,4 +1,4 @@
-import { SUBMACHINE_GUNS, WEAPONS } from '@adatechnology/game-weapons'
+import { AUTOMATIC_GUNS, SUBMACHINE_GUNS, WEAPONS, magazineGunOf } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -7,7 +7,7 @@ import { buildWeaponModelById } from '../src/models'
 import { scene } from './support/long-gun-scene'
 
 // spec 033: a gun fed by magazines whose magazine and handle are drawn as parts is reloaded by the hands. Every gun that comes to have both falls in here.
-const GUNS = Object.keys(SUBMACHINE_GUNS).filter((id) => worksByMagazine(buildWeaponModelById(THREE, id, { worn: 'separate' })!))
+const GUNS = [...Object.keys(SUBMACHINE_GUNS), ...Object.keys(AUTOMATIC_GUNS)].filter((id) => worksByMagazine(buildWeaponModelById(THREE, id, { worn: 'separate' })!))
 const cases = GUNS.flatMap((weapon) => (['R', 'L'] as const).flatMap((side) => (['reload', 'reload_empty'] as const).map((action) => ({ weapon, side, action }))))
 /** The shares of a reload in which the hand is on the gun or on the belt: the handle, the old magazine, the new one in its sleeve and in the well. Between them it is in the air, and what it carries goes with it (`follow`). */
 const HOLDS = { reload: [[0.16, 0.26], [0.49, 0.54], [0.75, 0.84]], reload_empty: [[0.16, 0.42], [0.57, 0.6], [0.76, 0.82]] } as const
@@ -46,7 +46,7 @@ describe('a gun fed by magazines in the hands', () => {
     }
     step(30)
     expect(out, 'the magazine leaves the gun').toBeGreaterThan(0.1)
-    expect(drawn > 0.03, 'only a dry gun has its handle drawn').toBe(action === 'reload_empty' && SUBMACHINE_GUNS[weapon]!.holdsOpen === false)
+    expect(drawn > 0.03, 'only a dry gun has its handle drawn').toBe(action === 'reload_empty' && magazineGunOf(weapon)!.holdsOpen === false)
     expect(mag.position.distanceTo(rest.mag)).toBeLessThan(1e-6)
     expect(handle.position.distanceTo(rest.handle)).toBeLessThan(1e-6)
     expect(jump, 'metres in a frame').toBeLessThan(0.095)

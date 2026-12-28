@@ -201,6 +201,8 @@ export interface ModelParts {
   boltHandleRest?: number
   /** A cocking handle that stays still in the shot: pulled `travel` metres back (-x), then turned `turn` radians about +x up into its rear notch. */
   boltHandlePull?: { readonly travel: number; readonly turn: number }
+  /** What holds the bolt back on an empty magazine, a pivot of its own on the left (`bolt-catch`): turned about x with its paddle pressed in (+z), the bolt goes home. */
+  boltCatch?: THREE_NS.Object3D
   mag?: THREE_NS.Object3D | null
   /** What frees a box magazine, its own pivot (`mag-release`). */
   magRelease?: THREE_NS.Object3D

@@ -80,7 +80,7 @@ const across = (line: readonly Point[], y: number): number => {
 /**
  * A rounded solid cut in slices up `parent`'s y, each from the rear line to the front line (both as [x, y], y ascending) and `width` across: a grip, a butt plate.
  */
-function standing(kit: ModelKit, parent: Parent, rear: readonly Point[], front: readonly Point[], widths: readonly Point[], material: THREE_NS.Material, owner: string): void {
+export function standing(kit: ModelKit, parent: Parent, rear: readonly Point[], front: readonly Point[], widths: readonly Point[], material: THREE_NS.Material, owner: string): void {
   // a slice's `low` is its front and `high` its rear: the loft's y turned a quarter is -x
   const sections = widths.map(([y, width]): Section => [y, -across(front, y), -across(rear, y), width])
   const mesh = solid(kit, parent, sections, material, 0.65, owner)

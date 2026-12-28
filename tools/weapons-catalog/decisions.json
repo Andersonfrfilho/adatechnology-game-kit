@@ -7886,6 +7886,20 @@
       },
       "source": "reference: fotos livres do Commons anotadas em smg-mp5.ts e https://archive.org/download/gunmanual_Hk_Mp5/Hk%20Mp5.pdf",
       "reason": "O MP5K deixa o construtor genérico de fuzil e passa a ser desenhado pela foto, com as medidas do manual."
+    },
+    "colt_m4a1": {
+      "value": {
+        "builder": "m4a1",
+        "caliber": "5,56×45",
+        "length": 840,
+        "barrel": 368,
+        "options": {
+          "scope": 2,
+          "rpm": 800
+        }
+      },
+      "source": "reference: PEO M4 Carbine RAS M68 CCO.png, PEO Soldier, domínio público, https://commons.wikimedia.org/wiki/File:PEO_M4_Carbine_RAS_M68_CCO.png",
+      "reason": "Construtor próprio (rifle-m4a1.ts), com as peças que se movem do contrato."
     }
   },
   "weaponTags": {

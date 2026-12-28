@@ -9,6 +9,13 @@ Marcar [x] só com medida **e** print olhado (nas ações), ou com teste que per
 - [ ] C3 Acessórios por arma: tabela `TAKES` no teste percorre as 34. Corrigido: GP-25 fora da AK-47; AG36 no G36, G36K e L85A2; carregador longo e tambor só onde existem, com a capacidade real. Falta a lista A abaixo
 - [ ] C4 Dados do arsenal iguais à fonte: coronha do G36 dobra para a direita; massa da AK-47 e da AK-74 sem carregador. Falta a lista D abaixo
 
+## M4A1 (primeira da frente)
+
+- [x] Desenho próprio, traçado de foto de domínio público; 840 mm aberta, 757 recolhida; 20 mil triângulos. - [x] Troca de carregador com as mãos, destro e canhoto, com a palma no retém.
+- [ ] Dedo da mão de apoio atravessa o guarda-mão (também nas MP5): raio fixo em `firearm-in-hand.ts`; passado à sessão da spec 033.
+- [ ] Ferrolho preso atrás assim que a munição acaba (hoje só aparece durante a troca). - [ ] Mira traseira levanta sem o ACOG. - [ ] Indicador do canhoto no retém.
+- [ ] Prints na sala (o de agora usou a cena dos testes, com o mesmo manequim).
+
 ## W. Andar com a arma longa (pedido do dono, 2026-12-28)
 
 O passo já é do `game-characters/src/gait`; aqui entram só tronco, braços e arma por cima dele, em todas as câmeras (regra 05).
