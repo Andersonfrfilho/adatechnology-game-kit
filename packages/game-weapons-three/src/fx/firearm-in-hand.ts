@@ -1,4 +1,5 @@
 import { LAIN_LEVELLED, lainWork } from './lain-work'
+import { SELECTOR_LEAN, createMagazineSelector } from './magazine-gun-selector'
 import { NO_BUTTON, goesRoundTo, longGunFingers } from './long-gun-fingers'
 import { longGunGrip, posePivot } from './long-gun-grip'
 import { roundPost, underHandguard } from './support-on-gun'
@@ -703,7 +704,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   } : null
   /** A long gun's index on its trigger and the fingers on its buttons; the rest of both hands closes over the drawn parts. */
   const longDigits = long || fed ? longGunFingers({ THREE, model: built, def: long, side, inHand: (x, y, z) => inHand(working, x, y, z), flankAt: (x, y) => flankAt(x, y, out, AT_THE_PAD), pad: { ...DIGIT, travel: PULL.travel } }) : null
-  const laidDigits = digits ?? longDigits
+  const selector = fed ? createMagazineSelector({ THREE, model: built, side, inHand: (x, y, z) => inHand(working, x, y, z), flankAt: (x, y, on) => flankAt(x, y, on, AT_THE_PAD), ...(options.sound ? { sound: options.sound } : {}) }) : null
+  const laidDigits = digits ?? (longDigits && selector ? { ...longDigits, working: selector.digits(longDigits.working) } : longDigits)
   const goesRound = long !== null && goesRoundTo(built)
   const scratch = createTargetsScratch(THREE)
   const gestures = long || fed ? createLongGunHandling(long ?? fedHandled(side, onPost), options.sound) : null
@@ -1037,8 +1039,19 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const gazeFrom = new THREE.Vector3(), gazeAt = new THREE.Vector3()
   const markOn = (mark: THREE_NS.Object3D | undefined): THREE_NS.Vector3 => (mark ? built.root.worldToLocal(mark.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3())
   const ejectMark = markOn(built.parts.eject), loadMark = markOn((fed && built.parts.selector) || built.parts.loadPort)
+  /** The gun turned a little about the hand on the grip while its thumb is on the selector: held square, the wrist has no turn left to go round the grip with. */
+  const leanForSelector = ({ quaternion: [x, y, z, w] }: HoldFrame): void => {
+    const { across, up, ahead, yaw, pitch: rise, roll } = SELECTOR_LEAN, share = (selector?.regrip?.share ?? 0) * (1 - lying), mirror = side === 'L' ? -1 : 1
+    pivot.part.localToWorld(gripOn.copy(pivot.offset))
+    hand.quaternion.multiply(turn.setFromAxisAngle(yAxis, mirror * yaw * share)).multiply(turn.setFromAxisAngle(xAxis, rise * share)).multiply(turn.setFromAxisAngle(zAxis, mirror * roll * share))
+    hand.updateMatrixWorld(true)
+    pivot.part.localToWorld(gripOff.copy(pivot.offset))
+    hand.position.add(gripOn).sub(gripOff).add(toStruck.set(-mirror * across, up, -ahead).multiplyScalar(share).applyQuaternion(turn.set(x, y, z, w)))
+    hand.updateMatrixWorld(true)
+  }
   /** The gun off the shoulder for what is done with it (`LongGunPose`), about the hand on the grip; with a blow, the butt on to the point struck, as far as the arms go. */
   const moveGesture = (body: HoldFrame): void => {
+    if (selector?.active) leanForSelector(body)
     if (!gestures?.active) return
     const { strike, footwork } = gestures, landsUp = whipAt ? whipAt.y - body.position[1] : WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch)
     const pose = knelt && footwork ? kneltPose(gestures.pose, gestures.there, strike, landsUp, kneltAt) : gestures.pose
@@ -1081,6 +1094,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   }
   /** The head off the comb and down the gun to what is being looked at in it, as the gun goes off the shoulder: the chamber, or the side turned up. */
   const lookAt = (body: HoldFrame, comb: { slides: number; share: number }): void => {
+    if (selector?.regrip) comb.share *= 1 - selector.regrip.share
     if (!gestures || gestures.clear <= 0 || !body.eye) return
     const away = gestures.clear
     if ((gestures.active === 'whip' && !gestures.footwork) || view) {
@@ -1385,6 +1399,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     },
     get regrip() {
       if (slingGun && slingGun.away > 0) return slingGun.grip
+      if (selector) return selector.regrip
       if (gestures && goesRound) return gestures.button.name && gestures.button.reach > 0 ? { name: gestures.button.name, share: gestures.button.reach, along: gestures.button.turned } : null
       const active = actions?.active
       if (!active) return null
@@ -1398,6 +1413,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     },
     lay(state) {
       levers.lay(state)
+      selector?.lay(state)
       gestures?.lay(state.safe)
     },
     offers: (key) => (handgun ? true : long !== null ? LONG_KEYS.has(key) : fed !== null && key === 'inspect'),
@@ -1435,10 +1451,10 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       return true
     },
     get safe() {
-      return gestures?.safe ?? levers.safe
+      return selector?.safe ?? gestures?.safe ?? levers.safe
     },
     get burst() {
-      return levers.burst
+      return selector?.burst ?? levers.burst
     },
     get elapsed() {
       return elapsed
@@ -1454,7 +1470,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     },
     get action() {
       if (raise.from) return 'draw'
-      return slingGun?.moving ?? gestures?.active ?? longActions?.active ?? actions?.active ?? null
+      return slingGun?.moving ?? gestures?.active ?? selector?.active ?? longActions?.active ?? actions?.active ?? null
     },
     loadsWhole: cylinder !== null,
     get holstered() {
@@ -1584,9 +1600,10 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
         if (!gestures.active) knelt = !footed
         return gestures.start(action, thrown === 'nothing', !view)
       }
-      // the rest of a gun fed by magazines (its handle, its selector) is still to come
+      // the handle of a gun fed by magazines worked alone is still to come
       if (magazineActions) {
-        if (magazineActions.active) return false
+        if (magazineActions.active || selector?.active) return false
+        if (selector?.can(action)) return !gestures?.active && selector.start(action)
         if (action === 'reload' || action === 'reload_empty') {
           gestures?.stop()
           return magazineActions.start(action)
@@ -1659,6 +1676,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       longActions?.fired(motion.fired)
       if (motion.fired > 0) gestures?.stop()
       gestures?.update(dt)
+      selector?.update(dt)
       longActions?.hand((gestures?.stroke ?? 0) * PUMP_STROKE, (gestures?.seen ?? 0) * PUMP_STROKE, gestures?.safety, gestures?.button.name === 'lower' ? gestures.button.turned * gestures.button.reach : 0)
       if (gestures?.throws) longActions?.eject()
       longActions?.update(dt)
