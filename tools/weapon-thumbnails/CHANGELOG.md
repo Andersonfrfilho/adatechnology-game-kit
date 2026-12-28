@@ -1,5 +1,14 @@
 # @adatechnology/weapon-thumbnails-tool
 
+## 0.0.111
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-weapons@0.21.0
+  - @adatechnology/game-weapons-three@0.37.3
+  - @adatechnology/game-items-three@0.14.17
+
 ## 0.0.110
 
 ### Patch Changes
