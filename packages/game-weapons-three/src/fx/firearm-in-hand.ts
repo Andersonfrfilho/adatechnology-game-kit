@@ -1072,7 +1072,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const ejectMark = markOn(built.parts.eject), loadMark = markOn((fed && built.parts.selector) || built.parts.loadPort)
   /** The gun turned a little about the hand on the grip while its thumb is on the selector: held square, the wrist has no turn left to go round the grip with. */
   const leanForSelector = ({ quaternion: [x, y, z, w] }: HoldFrame): void => {
-    const { across, up, ahead, yaw, pitch: rise, roll } = SELECTOR_LEAN, share = (selector?.regrip?.share ?? 0) * (1 - lying), mirror = side === 'L' ? -1 : 1
+    const { across, up, ahead, yaw, pitch: rise, roll } = SELECTOR_LEAN, share = (selector?.crosses ? selector.regrip?.share ?? 0 : 0) * (1 - lying), mirror = side === 'L' ? -1 : 1
     pivot.part.localToWorld(gripOn.copy(pivot.offset))
     hand.quaternion.multiply(turn.setFromAxisAngle(yAxis, mirror * yaw * share)).multiply(turn.setFromAxisAngle(xAxis, rise * share)).multiply(turn.setFromAxisAngle(zAxis, mirror * roll * share))
     hand.updateMatrixWorld(true)

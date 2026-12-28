@@ -51,6 +51,8 @@ export interface MagazineSelector {
   readonly active: SelectorAction | null
   readonly safe: boolean
   readonly burst: boolean
+  /** The thumb goes across the back of the gun for it, and the gun leans to let it (`SELECTOR_LEAN`); the index is on the lever's side already. */
+  readonly crosses: boolean
   readonly regrip: { readonly name: string; readonly share: number; readonly along: number } | null
   can(action: string): action is SelectorAction
   start(action: SelectorAction): boolean
@@ -111,6 +113,7 @@ export const createMagazineSelector = ({ THREE, model, side, inHand, flankAt, so
     get burst() {
       return state.burst
     },
+    crosses: digit === 'thumb',
     get regrip() {
       return regrip
     },
