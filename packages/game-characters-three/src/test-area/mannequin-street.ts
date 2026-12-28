@@ -19,6 +19,7 @@ import { createShoveLayer, shovePlanOf } from './mannequin-shove'
 import type { ShoveLayer } from './mannequin-shove'
 import type { OffFrame } from '../runtime/off-frame'
 import type { THREE_NS, Three } from '../three'
+import { giveGroundKeys } from '../runtime/player-mannequin'
 
 /**
  * The street of the mannequin area's play mode (owner, 2026-12-20: "esbarrões"; "o teste de esbarrões poderia ser feito em um cenário de várias pessoas caminhando"): N mannequins walking a
@@ -351,7 +352,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         { measures: clips.skeleton.measures, clip },
         () => ({ clip, keys: (options.animationOf(clips.skeleton, clip) as pure.ground.GroundAnimation).keys }),
         () => active,
-        (out) => pure.ground.seedGroundKeys(clips.skeleton, out.clip, out.keys),
+        (out) => giveGroundKeys(clips.skeleton, out),
         settleOne,
       )
     }

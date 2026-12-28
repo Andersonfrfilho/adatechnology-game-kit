@@ -139,8 +139,12 @@ export const fallAgainOf = (
     const t = Math.max(0, seconds - at)
     return at + (t < FALL_AGAIN.start ? (t * t) / (2 * FALL_AGAIN.start) : t - FALL_AGAIN.start / 2)
   }
+  /** When its clock is at the pelvis' landing: from then on the body is down (at once where it was past it already). */
+  const left = Math.max(0, inner.landed - at)
+  const landed = at + (left < FALL_AGAIN.start / 2 ? Math.sqrt(2 * FALL_AGAIN.start * left) : left + FALL_AGAIN.start / 2)
   const motion: FallMotion = {
     duration: inner.duration,
+    landed,
     settle: Math.max(inner.settle + FALL_AGAIN.start / 2, at + FALL_AGAIN.blend),
     progress: (seconds, out) => inner.progress(clock(seconds), out),
     sample(seconds, out) {

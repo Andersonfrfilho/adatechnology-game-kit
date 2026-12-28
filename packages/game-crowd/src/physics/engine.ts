@@ -34,7 +34,7 @@ const PAIRS_PER_AGENT = 12
 const KNOCK_STUN_SECONDS = 1
 
 /** What the crowd hands over: the shared state and the verbs only it can do. */
-export type PhysicsBase = Omit<PhysicsContext, 'options' | 'stats' | 'step' | 'h' | 'centre' | 'lastBlastStep' | 'moundAt' | 'weightOn'> & {
+export type PhysicsBase = Omit<PhysicsContext, 'options' | 'stats' | 'step' | 'h' | 'centre' | 'lastBlastStep' | 'moundAt' | 'weightOn' | 'trunkCellOf'> & {
   readonly types: readonly CrowdType[]
   readonly moundHeight: Uint16Array
   readonly corpsesMax: number
@@ -68,14 +68,17 @@ export type PhysicsEngine = {
 
 export function createPhysics(base: PhysicsBase, options: ResolvedPhysics, stats: PhysicsStats = createPhysicsStats()): PhysicsEngine {
   const moundOn = options.mound !== null
-  const ctx: PhysicsContext = { ...base, options, stats, step: -1, h: 0, centre: { x: 0, z: 0 }, lastBlastStep: -1000, moundAt: (cell) => (moundOn ? base.moundHeight[cell]! : 0), weightOn: () => 0 }
+  const ctx: PhysicsContext = { ...base, options, stats, step: -1, h: 0, centre: { x: 0, z: 0 }, lastBlastStep: -1000, moundAt: (cell) => (moundOn ? base.moundHeight[cell]! : 0), weightOn: () => 0, trunkCellOf: () => -1 }
   const { store, grid } = base
   const balance = options.balance ? createBalance(ctx) : null
   const thrown: Thrown | null = options.thrown ? createThrown(ctx) : null
   const contact = options.contact ? createContactView(store, grid) : null
   const pressure: PressureWorkspace | null = options.pressure && contact ? createPressureWorkspace(store.capacity, store.capacity * PAIRS_PER_AGENT) : null
   const mound: Mound | null = options.mound ? createMound(ctx, Math.max(EXTRA_BODIES, base.corpsesMax), base.moundHeight) : null
-  if (mound) ctx.weightOn = mound.weightOn
+  if (mound) {
+    ctx.weightOn = mound.weightOn
+    ctx.trunkCellOf = mound.trunkCellOf
+  }
   const density: Density | null = options.density && balance ? createDensity(ctx, options.density) : null
   const playerPressure: PlayerPressure | null = pressure ? createPlayerPressure(ctx) : null
   const blasts = createBlasts(ctx, { balance, thrown, pileBlast: base.pileBlast })

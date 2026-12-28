@@ -27,6 +27,7 @@ import { MANNEQUIN_BODY_GROUPS, mannequinGridOf, mannequinMeasuresOf, mannequinR
 import type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
 import { rankedRatiosOf } from './ranked-ratios'
 import type { THREE_NS, Three } from '../three'
+import { giveGroundKeys } from '../runtime/player-mannequin'
 
 export const MANNEQUIN_AREA_ID = 'mannequin_area'
 /** The bench's button that enters and leaves the play mode, and its choice of the player's body. */
@@ -331,7 +332,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         () => ({ clip: id, keys: (animationById(skeleton, id) as pure.ground.GroundAnimation).keys }),
         () => settings.sequence === id,
         (out) => {
-          pure.ground.seedGroundKeys(skeleton, out.clip, out.keys)
+          giveGroundKeys(skeleton, out)
           groundArrived()
         },
         () => ids.delete(id),

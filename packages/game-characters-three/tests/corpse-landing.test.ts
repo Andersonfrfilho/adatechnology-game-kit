@@ -10,7 +10,7 @@ import { sampleFall } from '../src/runtime/mannequin-horde'
  * (from the pelvis under 90 % of standing to under 40 %, as `createMannequinHorde` reads them), so the slide starts to brake when the drawn trunk is on the ground.
  */
 describe('the seconds a knockout fall takes to land, as the crowd holds them', () => {
-  it('is within 0.15 s of the fall of every side, man and woman', () => {
+  it('is within 0.04 s of the fall of every side, man and woman', () => {
     const measured: number[] = []
     for (const sex of ['male', 'female'] as const) {
       const skeleton = playerSkeletonOf({ sex })
@@ -24,6 +24,6 @@ describe('the seconds a knockout fall takes to land, as the crowd holds them', (
         measured.push(at(0.4) - at(0.9))
       }
     }
-    for (const seconds of measured) expect(Math.abs(seconds - CROWD_DEFAULTS.numbers.corpseLandingSeconds), measured.map((value) => value.toFixed(3)).join(' ')).toBeLessThanOrEqual(0.15)
+    for (const seconds of measured) expect(Math.abs(seconds - CROWD_DEFAULTS.numbers.corpseLandingSeconds), measured.map((value) => value.toFixed(3)).join(' ')).toBeLessThanOrEqual(0.04)
   })
 })

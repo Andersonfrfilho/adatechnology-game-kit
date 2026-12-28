@@ -54,8 +54,11 @@ export const FALL_MEASURED_GROIN = { pelvisBelow: FALL_MEASURED.pelvisBelow, wit
 export const fallMeasureOf = (style: 'sweep' | 'shove' | 'knockout' | 'groin', crouched = false): FallMeasure =>
   crouched ? FALL_MEASURED_CROUCHED : { sweep: FALL_MEASURED, shove: FALL_MEASURED_SHOVE, knockout: FALL_MEASURED_KNOCKOUT, groin: FALL_MEASURED_GROIN }[style]
 
-/** A fall's clock: the seconds to the pelvis landing (`duration`), and its progress (1 the pelvis landing) at a share of them, and the other way round. */
-export type FallClock = { readonly duration: number; progressAt(share: number): number; shareAt(progress: number): number }
+/**
+ * A fall's clock: the seconds to the end of the pelvis' way (`duration`), and its progress (1 that end) at a share of them, and the other way round. `landed`: the seconds until the pelvis is on the
+ * floor, sooner than `duration` where the clip goes on turning the body with the pelvis down already (swept to the left, the legs come round after it).
+ */
+export type FallClock = { readonly duration: number; readonly landed: number; progressAt(share: number): number; shareAt(progress: number): number }
 
 /** How far along the way is read (steps to the landing) and how finely the clock is laid (seconds). */
 const STEPS = 100
@@ -104,7 +107,7 @@ export const createFallClock = (skeleton: Skeleton, measure: FallMeasure, joints
   const fastest = joints.tip * Math.sqrt(3 * G * stature)
 
   /** The clock with the acceleration growing by `growth` (m/s³): the progress at each tick, the seconds to the pelvis landing and to the measured height. */
-  const run = (growth: number): { progress: number[]; duration: number; passed: number } => {
+  const run = (growth: number): { progress: number[]; duration: number; landed: number; passed: number } => {
     const progress: number[] = [0]
     let at = 0
     let speed = 0
@@ -113,12 +116,14 @@ export const createFallClock = (skeleton: Skeleton, measure: FallMeasure, joints
     /** The least progress a second: `joints.least`, and from the pelvis landing on no less than it landed at (the trunk, the head and the arms still on their way). */
     let least = 0
     let duration = 0
+    let landed = 0
     let passed = Infinity
     for (let tick = 1; at < latest && tick * TICK < LONGEST; tick++) {
       speed += Math.min(most, growth * (FALL_CLOCK.head * within + tick * TICK)) * TICK
       if (driver === pelvis && low <= pelvis[count]! + LANDED) {
         // the pelvis is down: the head goes on falling, from the speed it came with
         driver = head
+        landed = (tick - 1) * TICK
         least = Math.max(lastOf(progress), 1)
         const i = Math.min(count - 1, Math.floor(at / step))
         speed = Math.max(0, ((head[i]! - head[i + 1]!) / step) * lastOf(progress))
@@ -138,7 +143,7 @@ export const createFallClock = (skeleton: Skeleton, measure: FallMeasure, joints
       }
       if (duration === 0 && at >= 1) duration = (tick - (at - 1) / Math.max(1e-9, lastOf(progress) * TICK)) * TICK
     }
-    return { progress, duration: duration || progress.length * TICK, passed }
+    return { progress, duration: duration || progress.length * TICK, landed: landed || duration || progress.length * TICK, passed }
   }
   // the slowest growth that has the pelvis at the measured height in time; the fastest where none does
   let slow = 0
@@ -148,13 +153,14 @@ export const createFallClock = (skeleton: Skeleton, measure: FallMeasure, joints
     if (run(middle).passed > within) slow = middle
     else fast = middle
   }
-  const { progress, duration } = run(fast)
+  const { progress, duration, landed } = run(fast)
   const table = Float64Array.from(progress)
   const end = table.length - 1
   // past the table (the seed's shifts reach a little past it) the clock goes on at the pace of the landing
   const pace = 1 / (duration / TICK)
   return {
     duration,
+    landed: Math.min(landed, duration),
     progressAt(share) {
       const x = (Math.max(0, share) * duration) / TICK
       return x >= end ? table[end]! + (x - end) * pace : read(table, x)

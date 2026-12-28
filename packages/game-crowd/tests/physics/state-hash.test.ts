@@ -22,7 +22,9 @@ describe('the full state of the crowd after N steps is pinned', () => {
     // 2cc4eda7: the store has two fields more (`fallSide`, `landed`, read only by the ledger and the drawing); left out of the hash this scene is e58731b7 again
     // aa766af3: the reaction to a round is in the store (`hitLeft`, `hitShock`, `hitX`, `hitZ`, `hitSide`, `flinch`, all zero here: nobody shoots) and a seventh cause of fall in the counters
     // (`SHOT`); with both left out of the hash this scene is 2cc4eda7 again
-    expect(hashCrowdState(scene.crowd)).toBe('aa766af3')
+    // a2c6201f: a lying body, alive or dead, makes its heap where the knockout leaves it (`down-body.ts`), no longer half a metre each way along its yaw from where it stood; with that layout
+    // back it is aa766af3 again (`corpseLandingSeconds` at 0.24 s or at the 0.3 of before)
+    expect(hashCrowdState(scene.crowd)).toBe('a2c6201f')
   })
 
   it('800 agents packed against a wall with the target behind it, 300 steps', () => {
@@ -39,6 +41,7 @@ describe('the full state of the crowd after N steps is pinned', () => {
     // 587b14e7: the get-up lasts the knockout rise clip (4.97 s) instead of 1.2 s; with 1.2 s it is 9449b822 again.
     // d7079746: the two fields more of the store (above); left out of the hash it is 587b14e7 again
     // 54be18a: the reaction to a round in the store and the seventh cause of fall (above); left out of the hash it is d7079746 again
-    expect(hashCrowdState(crowd)).toBe('54be18a')
+    // 4b7bdd5: the place of a lying body (above); with the old layout it is 54be18a again
+    expect(hashCrowdState(crowd)).toBe('4b7bdd5')
   })
 })

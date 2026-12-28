@@ -2,6 +2,8 @@ import { createCorpseLedger, skeleton } from '@adatechnology/game-characters'
 import type { CorpseLedger } from '@adatechnology/game-characters'
 
 import { restingCorpse } from './corpse-rest'
+import { LIE_PELVIS, corpseLiesAt, liesOf } from './down-body'
+import type { DownBodies } from './down-body'
 import { fallSideOf } from './fall-side'
 import { HIT_REACTION_DEFAULTS, flinchOf, hitFallSideOf, isJustHit, reactToHit } from './hit-reaction'
 import type { HitReactionRules } from './hit-reaction'
@@ -93,6 +95,8 @@ export type Crowd = {
   readonly pile: Float32Array
   /** Millimetres of lying bodies per navigation cell, recomputed every fixed step (empty with `physics.mound` off). */
   readonly mound: Uint16Array
+  /** Where the parts of a body knocked down are (`physics.balance.bodies`): the rounds and the aim read them (`rayHitCrowd`, `createSurvivors`). */
+  readonly downBodies: DownBodies
   /** The thrown bodies of a blast, simulated here and only drawn by the renderer (empty with `physics.thrown` off). */
   readonly thrown: ThrownPool
   /** A blast: queued, and resolved at the start of the next step in one pass over the agents. Without `physics` it only hurts, kills and stuns. */
@@ -177,6 +181,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const GC = grid.cell
   const FW = grid.n
   const physics = resolvePhysics(options.physics)
+  const downBodies = physics.balance?.bodies ?? skeleton.KNOCKOUT_BODIES
+  const lies = liesOf(downBodies)
   const huntAlways = options.hunt?.always === true
   const hitRules: HitReactionRules | null = options.hitReaction === false ? null : { ...HIT_REACTION_DEFAULTS, ...options.hitReaction }
   const minChaseSpeed = options.hunt?.minChaseSpeed ?? 0
@@ -627,7 +633,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const regiao = hit.region
     const impact = hit.impact
     // the body takes the blow whatever stops the round (a helmet)
-    const reaction = impact && hitRules ? reactToHit({ store: Z, agent: i, region: regiao, impact, type: C, radius: CROWD_BODY.radius, step: engine.ctx.step, rules: hitRules, riseSeconds: physics.balance?.getUpSeconds ?? 1 }) : null
+    const reaction = impact && hitRules ? reactToHit({ store: Z, agent: i, region: regiao, impact, type: C, radius: CROWD_BODY.radius, step: engine.ctx.step, rules: hitRules, bodies: downBodies, riseSeconds: physics.balance?.getUpSeconds ?? 1 }) : null
     let morreu = false
     let headshot = false
     if (regiao === 0) {
@@ -763,6 +769,17 @@ export function createCrowd(options: CrowdOptions): Crowd {
   }
   const corpseAdd = (i: number, draw: () => number = R): void => void corpses.add(restingCorpse(corpseOf(i, draw() * 10), grid.blocked))
 
+  const meal = { x: 0, z: 0 }
+  /** How far agent `i` is from the middle of a dead body (left in `meal`): its pelvis where the crowd lays bodies down, its place in the ledger as the game's without. */
+  const mealAt = (i: number, data: Corpse): number => {
+    if (physics.balance) corpseLiesAt(data, downBodies, lies, LIE_PELVIS, meal)
+    else {
+      meal.x = data.x
+      meal.z = data.z
+    }
+    return Math.hypot(meal.x - Z.x[i]!, meal.z - Z.z[i]!)
+  }
+
   // ----- abilities (G 67265 zAbility). true: it took care of the movement -----
   const ability = (i: number, d: number, dx: number, dz: number, tdt: number, b: number, alive: boolean): boolean => {
     const C = T(i)
@@ -831,7 +848,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
         let bd = ec.grabRange
         const list = corpses.entries
         for (let k = 0; k < list.length; k++) {
-          const e = Math.hypot(list[k]!.data.x - Z.x[i]!, list[k]!.data.z - Z.z[i]!)
+          const e = mealAt(i, list[k]!.data)
           if (e < bd) {
             bd = e
             best = k
@@ -923,7 +940,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       let bd = ec.search
       const list = corpses.entries
       for (let k = 0; k < list.length; k++) {
-        const e = Math.hypot(list[k]!.data.x - Z.x[i]!, list[k]!.data.z - Z.z[i]!)
+        const e = mealAt(i, list[k]!.data)
         if (e < bd) {
           bd = e
           best = k
@@ -936,15 +953,15 @@ export function createCrowd(options: CrowdOptions): Crowd {
           Z.vx[i] = Z.vz[i] = 0
           return true
         }
-        const cp = list[best]!.data
-        const ex = cp.x - Z.x[i]!
-        const ez = cp.z - Z.z[i]!
+        mealAt(i, list[best]!.data)
+        const ex = meal.x - Z.x[i]!
+        const ez = meal.z - Z.z[i]!
         const sp = Z.wanderSpeed[i]! * ec.approach
         Z.vx[i] = (ex / bd) * sp
         Z.vz[i] = (ez / bd) * sp
         Z.yaw[i] = Math.atan2(ex, ez)
-        Z.wx[i] = cp.x
-        Z.wz[i] = cp.z
+        Z.wx[i] = meal.x
+        Z.wz[i] = meal.z
         return true
       } else Z.abilityTimer[i] = ec.retry
     }
@@ -1506,6 +1523,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     stats,
     pile,
     mound: moundHeight,
+    downBodies,
     thrown: engine.thrown,
     blast: (blast) => engine.blasts.enqueue(blast),
     knockDown: (i, velocity) => engine.knockDown(i, velocity.x, velocity.z),

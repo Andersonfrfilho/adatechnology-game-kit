@@ -1,5 +1,8 @@
+import { skeleton } from '@adatechnology/game-characters'
 import type { Vec3 } from '@adatechnology/game-contracts'
 
+import { DOWN_BODY_SIZE, downBodyOf, downTrunkOf, isKnockedDown } from '../down-body'
+import type { DownBodies } from '../down-body'
 import type { NavGrid } from '../grid'
 import type { CrowdStore } from '../store'
 import defaults from '../data/defaults.json'
@@ -161,7 +164,7 @@ export type Survivors<TShot = unknown> = {
 
 const wrap = (angle: number): number => angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2))
 
-export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; readonly grid?: NavGrid }, options: SurvivorsOptions<TShot>): Survivors<TShot> {
+export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; readonly grid?: NavGrid; readonly downBodies?: DownBodies }, options: SurvivorsOptions<TShot>): Survivors<TShot> {
   const numbers: SurvivorNumbers = { ...SURVIVOR_DEFAULTS, ...options.numbers }
   // the walk grid of the crowd (the horde's own obstacles: the buildings, the vehicles, the props): a survivor stands and walks only where its whole body is on free ground
   const grid = crowd.grid
@@ -203,9 +206,20 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
   const direction: Vec3 = [0, 0, 0]
 
   const isDown = (store: CrowdStore, agent: number): boolean => store.crawl[agent] === 1 || store.balance[agent] === BALANCE.FALLEN || store.balance[agent] === BALANCE.THROWN
+  const downBodies = crowd.downBodies ?? skeleton.KNOCKOUT_BODIES
+  const points = new Float64Array(DOWN_BODY_SIZE)
   const chestOf = (store: CrowdStore, agent: number, out: Vec3): Vec3 => {
     const x = store.x[agent] ?? 0
     const z = store.z[agent] ?? 0
+    if (isKnockedDown(store, agent)) {
+      // the middle of the trunk, where the body is and not where it stood
+      downBodyOf(store, agent, downBodies, points)
+      downTrunkOf(points, out)
+      out[0] += x
+      out[1] += groundAt(x, z) + (store.y[agent] ?? 0)
+      out[2] += z
+      return out
+    }
     out[0] = x
     out[1] = groundAt(x, z) + (store.y[agent] ?? 0) + (isDown(store, agent) ? 0.25 : STANDING * (store.height[agent] ?? 1) * numbers.aimAt)
     out[2] = z

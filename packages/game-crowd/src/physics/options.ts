@@ -1,6 +1,7 @@
 import { skeleton } from '@adatechnology/game-characters'
 import type { BlastShoveOptions, WorkerCoordinator } from '@adatechnology/game-contracts'
 
+import type { DownBodies } from '../down-body'
 import type { FALL_SIDE } from '../fall-side'
 import type { OffloadTransport, PhysicsWorkerFactory } from './offload/types'
 
@@ -60,6 +61,11 @@ export type CrowdBalanceOptions = {
    * it. Default the knockout rises of game-characters (`skeleton.KNOCKOUT_RISE_EXITS`).
    */
   readonly getUpExits?: Readonly<Record<keyof typeof FALL_SIDE, skeleton.RiseExit>>
+  /**
+   * Where the parts of a body knocked to each side are while it falls, lies and rises, for the rounds that meet it and the heap it makes. Default the knockouts of game-characters
+   * (`skeleton.KNOCKOUT_BODIES`): a game that draws other falls gives theirs.
+   */
+  readonly bodies?: DownBodies
   /** Seconds of the exponential mean (default 0.3). */
   readonly pressureTau?: number
   /** Ceiling of new falls per fixed step (default 8). */
@@ -198,6 +204,7 @@ export const BALANCE_DEFAULTS: Required<CrowdBalanceOptions> = {
   releaseFactor: 0.3,
   getUpSeconds: skeleton.knockoutRiseSecondsOf(),
   getUpExits: skeleton.KNOCKOUT_RISE_EXITS,
+  bodies: skeleton.KNOCKOUT_BODIES,
   pressureTau: 0.3,
   maxFallsPerStep: 8,
   maxFallen: 300,

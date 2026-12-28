@@ -202,8 +202,10 @@ const rockOf = (skeleton: Skeleton, angles: Readonly<Record<string, number>>, si
 
 /** A fall as a body plays it: its time to the impact (seconds), when it has settled on the clip's last posture, and the pose at a time. */
 export type FallMotion = {
-  /** Seconds from leaving the balance to the pelvis landing (the clip's duration over the plan's rate). */
+  /** Seconds from leaving the balance to the end of the pelvis' way (the clip's duration over the plan's rate). */
   readonly duration: number
+  /** Seconds until the pelvis is on the floor: what the impact is timed by (a sound, a body that counts as down). Sooner than `duration` where the body goes on turning on the floor. */
+  readonly landed: number
   /** Seconds after which the pose is the clip's last posture, still. */
   readonly settle: number
   /**
@@ -336,6 +338,7 @@ const motionOf = (skeleton: Skeleton, compiled: CompiledSequence, animation: Gro
   const right = new Float64Array(skeleton.poseSize)
   return {
     duration,
+    landed: clock ? (clock.landed / clock.duration) * duration : duration,
     settle,
     progress(seconds, out) {
       const p = progressAt(seconds)

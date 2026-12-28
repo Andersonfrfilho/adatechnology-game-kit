@@ -77,6 +77,8 @@ export type PhysicsContext = {
   groundAt(cell: number, y: number): number
   /** Mound height in mm at a grid cell (0 with the mound off). */
   moundAt(cell: number): number
+  /** The grid cell the pelvis of lying agent `i` is in (-1 off the grid). */
+  trunkCellOf: (i: number) => number
   /** Kilograms standing on the three cells of the lying body of agent `i` (0 with the mound off). */
   weightOn: (i: number) => number
 }

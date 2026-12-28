@@ -204,6 +204,10 @@ export const fallStyleOf = (cause: FallCause): FallStyle => (cause === 'bump' ? 
 /** The style of a fall clip by its id (the sweep's, a shove's, else a knockout's). */
 const styleOfClip = (clip: string): FallStyle => (clip.startsWith('sweep_') ? 'sweep' : clip.startsWith('groin_') ? 'groin' : clip.startsWith('shove_') ? 'shove' : 'knockout')
 
+const FALLS: ReadonlySet<string> = new Set([...[SWEEP_CLIPS, SHOVE_CLIPS, KNOCKOUT_CLIPS, GROIN_CLIPS].flatMap((clips) => Object.values(clips).map((clip) => clip.down)), ...Object.values(KNOCKOUT_CROUCHED_CLIPS), PARTIAL_CLIPS.down])
+/** Whether ground clip `id` is a fall (`fallRateOf` reads its pace; a rise or a posture has none). */
+export const isFallClip = (id: string): boolean => FALLS.has(id)
+
 const RATES = new WeakMap<Skeleton, Map<string, number>>()
 /**
  * The rate a body plays its fall clip at (the clip's time over the real time): the one that puts its pelvis under `FALL_MEASURED.pelvisBelow` of the stature `FALL_MEASURED.within` s after it

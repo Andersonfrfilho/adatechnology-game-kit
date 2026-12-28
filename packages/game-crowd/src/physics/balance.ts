@@ -124,7 +124,7 @@ export function createBalance(ctx: PhysicsContext): Balance {
   }
 
   const hasBodyOnTop = (i: number): boolean => {
-    const cell = ctx.grid.cellOf(store.x[i]!, store.z[i]!)
+    const cell = ctx.trunkCellOf(i)
     if (cell < 0) return false
     const options = ctx.options.mound
     if (!options) return false

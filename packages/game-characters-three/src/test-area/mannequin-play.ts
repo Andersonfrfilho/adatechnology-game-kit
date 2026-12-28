@@ -109,6 +109,7 @@ import type { OffFrame } from '../runtime/off-frame'
 import { createThirdFree } from './third-free'
 import type { ThirdFree, ThirdFreeView } from './third-free'
 import type { THREE_NS, Three } from '../three'
+import { giveGroundKeys } from '../runtime/player-mannequin'
 
 /**
  * The play mode of the mannequin area: the player walks as one of the area's bodies (the room's own controller, both cameras: `MannequinAvatar` is the room's avatar), other bodies
@@ -1677,7 +1678,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         () => ({ clip, keys: (options.animationOf(skeleton, clip) as pure.ground.GroundAnimation).keys }),
         () => active,
         (out) => {
-          pure.ground.seedGroundKeys(skeleton, out.clip, out.keys)
+          giveGroundKeys(skeleton, out)
           done()
         },
         failed,
@@ -4084,7 +4085,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
             { measures: skeleton.measures, clip: id },
             () => ({ clip: id, keys: (options.animationOf(skeleton, id) as pure.ground.GroundAnimation).keys }),
             () => active,
-            (out) => pure.ground.seedGroundKeys(skeleton, out.clip, out.keys),
+            (out) => giveGroundKeys(skeleton, out),
             () => undefined,
           )
         }

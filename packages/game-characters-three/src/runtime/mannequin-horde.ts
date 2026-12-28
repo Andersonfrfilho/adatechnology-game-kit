@@ -1,6 +1,6 @@
 import { CORPSE_SINK_DEPTH, skeleton as pure } from '@adatechnology/game-characters'
 import type { skinning } from '@adatechnology/game-characters'
-import { BALANCE, CARRIED_BODY, CROWD_DEFAULTS, FALL_SIDE, FREE_SLOT, STATE, corpsePlaceAt, fallSideOf, hitSecondsOf, mix32, unit } from '@adatechnology/game-crowd'
+import { BALANCE, CARRIED_BODY, CROWD_DEFAULTS, FALL_SIDE, FREE_SLOT, STATE, corpseIdentityOf, corpsePlaceAt, corpseSideOf, hitSecondsOf, mix32, unit } from '@adatechnology/game-crowd'
 import type { Corpse, CrowdStore, ThrownPool } from '@adatechnology/game-crowd'
 
 import { defaultHairOf } from '../mannequin'
@@ -629,11 +629,6 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     return thrown && slot >= 0 && thrown.agent[slot] === i ? slot : -1
   }
 
-  /** Whose body a corpse is, for its own draws: the agent's identity, or one made from its seed (a body that was not an agent). */
-  const corpseIdentityOf = (data: Corpse): number => data.identity ?? Math.floor(data.seed * 0x19999999) >>> 0
-  /** The side a corpse lies on: the ledger's. */
-  const sideOf = (data: Corpse): number => data.side ?? fallSideOf(data.vx ?? 0, data.vz ?? 0, data.yaw, corpseIdentityOf(data))
-
   /** What agent `i` plays this frame and the sample of it; a change of clip keeps the pose it showed to fade from. */
   const agentPose = (kind: Kind, i: number, dt: number, target: HordeFrame['target']): pure.MixablePose => {
     const store = crowd.store
@@ -889,7 +884,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
           flight.fade = l >= 0 && leaver.clip[l] !== THROWN_CLIP ? 0 : FADE_DONE
           if (l >= 0) copyPose(leaver.pose[l]!, (flight.from = fitted(flight.from, kind.skeleton)))
         } else if (flight.fade < FADE_DONE) flight.fade += dt
-        let pose = flightPose(kind, slot, sideOf(data), dt)
+        let pose = flightPose(kind, slot, corpseSideOf(data), dt)
         if (flight.fade < fadeSecondsOf(true)) {
           const out = (flight.mixed = fitted(flight.mixed, kind.skeleton))
           fadeInto(kind.skeleton, flight.from!, pose, flight.fade, true, out)
@@ -936,7 +931,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
               seenFrom(kind.skeleton, was, leaverAt[l]!, place)
             }
           }
-          const n = sideOf(data)
+          const n = corpseSideOf(data)
           // one that died getting up goes on from there: the pose the drawing showed, else its get-up at that second (what the ledger says is enough to choose where it ends)
           const rise = data.balance === BALANCE.GETTING_UP ? kind.rises[n]! : null
           const rising = rise && frameAt(rise, data.balanceSeconds ?? 0)

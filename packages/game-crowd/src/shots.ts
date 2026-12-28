@@ -1,6 +1,8 @@
-import { DAMAGE_PRESETS, TEAM_GAME_CALIBERS, pointsFromEnergy } from '@adatechnology/game-characters'
+import { DAMAGE_PRESETS, TEAM_GAME_CALIBERS, pointsFromEnergy, skeleton } from '@adatechnology/game-characters'
 import type { RayHit, Vec3 } from '@adatechnology/game-contracts'
 
+import { DOWN_BODY_REACH, DOWN_BODY_SIZE, downBodyOf, isKnockedDown, rayMeetsDownBody } from './down-body'
+import type { DownBodies } from './down-body'
 import { hitStrengthOf } from './hit-reaction'
 import type { CrowdStore } from './store'
 import { BALANCE } from './types'
@@ -10,13 +12,14 @@ import type { CrowdCaliber, CrowdDamageResult, CrowdHit, Region } from './types'
  * A shot against the bodies of the crowd: the ray meets an agent's body (a vertical capsule standing on the ground where the agent is, as tall as its `height`), the first one along the
  * ray, and the hit is worked out the way the crowd hurts a body (`crowd.damage`): the region by the height and the side the ray meets it at, the points by the energy the round still
  * carries there (`pointsFromEnergy` of `game-characters`, the kit's damage rules), the calibre's class and skull range from the game's calibre table (`TEAM_GAME_CALIBERS`).
+ * A body knocked down is met where its parts are as it falls, lies and gets up (`down-body.ts`): the head, the trunk and each limb, not a cylinder where it stood.
  * The crowd's own rules decide the rest: the head that kills, the limb that breaks, the death (a corpse that falls and stays: the drawing plays the fall).
  *
  * `shootThrough` is the whole path of a round in a world with destruction: the world's ray (`DestructionWorld.raycast`) first, so a wall between the gun and the body stops the round;
  * a body nearer than the wall takes it and the round stops there; no body hit, the round goes on into the world (`DestructionWorld.shoot`: holes, dents, sparks).
  */
 
-/** Metres: a body's radius, how tall it stands per unit of the store's `height`, how tall it is lying or crawling. Design values, no source (a body's hit cylinder, chosen). */
+/** Metres: a body's radius, how tall it stands per unit of the store's `height`, how tall it is crawling or in the air. Design values, no source (a body's hit cylinder, chosen). */
 export const CROWD_BODY = { radius: 0.28, standing: 1.75, down: 0.45 } as const
 /** The share of a body's height over which the ray meets the head, the torso; under the torso, the legs. A torso hit farther than `armOut` metres off the middle is an arm. Design values, no
  * source (the cuts of a cylinder, not the anthropometry's segment lengths). */
@@ -50,9 +53,16 @@ export type CrowdRayOptions = {
   readonly groundAt?: (x: number, z: number) => number
   /** Metres the ray reaches (default 400). */
   readonly maxDistance?: number
+  /** Where the parts of a body knocked down are (default the knockouts of game-characters; `shootCrowd` takes its crowd's). */
+  readonly bodies?: DownBodies
 }
 
 const DEFAULT_REACH = 400
+
+const points = new Float64Array(DOWN_BODY_SIZE)
+const from = new Float64Array(3)
+const way = new Float64Array(3)
+const met: { distance: number; region: Region } = { distance: 0, region: 0 }
 
 /** The first body of the crowd the ray meets within `maxDistance`, or null. Reads the store only. */
 export function rayHitCrowd(store: CrowdStore, origin: Vec3, direction: Vec3, options: CrowdRayOptions = {}): CrowdRayHit | null {
@@ -61,20 +71,24 @@ export function rayHitCrowd(store: CrowdStore, origin: Vec3, direction: Vec3, op
   const [dx, dy, dz] = direction
   const a = dx * dx + dz * dz
   if (a < 1e-9) return null
-  const r2 = CROWD_BODY.radius * CROWD_BODY.radius
   let best = -1
   let bestT = reach
   let bestY = 0
+  let bestRegion: Region | null = null
+  const bodies = options.bodies ?? skeleton.KNOCKOUT_BODIES
+  way.set(direction)
   for (let i = 0; i < store.n; i++) {
     const x = store.x[i] ?? 0
     const z = store.z[i] ?? 0
     const fx = ox - x
     const fz = oz - z
+    const isLying = isKnockedDown(store, i)
+    const radius = isLying ? DOWN_BODY_REACH * (store.height[i] || 1) : CROWD_BODY.radius
     // quick reject: the body is farther from the origin than the best hit so far, or behind it
     const along = -(fx * dx + fz * dz) / a
-    if (along < -CROWD_BODY.radius || along * Math.sqrt(a) > bestT + CROWD_BODY.radius) continue
+    if (along * Math.sqrt(a) < -radius || along * Math.sqrt(a) > bestT + radius) continue
     const b = 2 * (fx * dx + fz * dz)
-    const c = fx * fx + fz * fz - r2
+    const c = fx * fx + fz * fz - radius * radius
     const disc = b * b - 4 * a * c
     if (disc < 0) continue
     const root = Math.sqrt(disc)
@@ -82,7 +96,18 @@ export function rayHitCrowd(store: CrowdStore, origin: Vec3, direction: Vec3, op
     const t1 = (-b + root) / (2 * a)
     if (t1 < 0) continue
     const base = (options.groundAt?.(x, z) ?? 0) + (store.y[i] ?? 0)
-    const isDown = store.crawl[i] === 1 || store.balance[i] === BALANCE.FALLEN || store.balance[i] === BALANCE.THROWN
+    if (isLying) {
+      downBodyOf(store, i, bodies, points)
+      from[0] = fx
+      from[1] = oy - base
+      from[2] = fz
+      if (!rayMeetsDownBody(points, store.height[i] || 1, from, way, met) || met.distance >= bestT) continue
+      best = i
+      bestT = met.distance
+      bestRegion = met.region
+      continue
+    }
+    const isDown = store.crawl[i] === 1 || store.balance[i] === BALANCE.THROWN
     const top = base + (isDown ? CROWD_BODY.down : CROWD_BODY.standing * (store.height[i] ?? 1))
     const enter = Math.max(0, t0)
     const yEnter = oy + enter * dy
@@ -95,10 +120,12 @@ export function rayHitCrowd(store: CrowdStore, origin: Vec3, direction: Vec3, op
     if (t >= bestT) continue
     best = i
     bestT = t
+    bestRegion = null
     bestY = (oy + t * dy - base) / Math.max(1e-6, top - base)
   }
   if (best < 0) return null
   const point: Vec3 = [ox + dx * bestT, oy + dy * bestT, oz + dz * bestT]
+  if (bestRegion !== null) return { agent: best, distance: bestT, point, region: bestRegion }
   // how far the ray's line passes from the body's middle, and to which side: the nearest point of the line (seen from above) to the body's axis
   const along = -((ox - (store.x[best] ?? 0)) * dx + (oz - (store.z[best] ?? 0)) * dz) / a
   return { agent: best, distance: bestT, point, region: regionOf(store, best, ox + dx * along - (store.x[best] ?? 0), oz + dz * along - (store.z[best] ?? 0), bestY) }
@@ -123,11 +150,11 @@ export function crowdCaliberOf(caliberId: string | undefined, energy: number): C
 }
 
 /** What a shot needs of the crowd (`Crowd` of this package is one). */
-export type ShotCrowd = { readonly store: CrowdStore; damage(agent: number, hit: CrowdHit): CrowdDamageResult }
+export type ShotCrowd = { readonly store: CrowdStore; /** Where the parts of its bodies knocked down are (default the knockouts of game-characters). */ readonly downBodies?: DownBodies; damage(agent: number, hit: CrowdHit): CrowdDamageResult }
 
 /** Fires a round at the crowd: the first body the ray meets takes it (the crowd's damage, by the energy left at that distance), or null when it meets none. */
 export function shootCrowd(crowd: ShotCrowd, shot: CrowdShot, options: CrowdRayOptions = {}): CrowdShotHit | null {
-  const hit = rayHitCrowd(crowd.store, shot.origin, shot.direction, options)
+  const hit = rayHitCrowd(crowd.store, shot.origin, shot.direction, crowd.downBodies ? { bodies: crowd.downBodies, ...options } : options)
   if (!hit) return null
   const energy = shot.energyAt ? shot.energyAt(hit.distance) : shot.energy
   const amount = pointsFromEnergy(energy, DAMAGE_PRESETS.kit)

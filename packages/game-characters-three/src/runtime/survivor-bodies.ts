@@ -153,9 +153,7 @@ export function createSurvivorBodies(options: SurvivorBodiesOptions): SurvivorBo
     // the falls' keys are asked for now, their pace measured as they come back: nothing is solved in the frame it dies
     const animationOf = animationsFor(avatar.skeleton)
     for (const down of [...Object.values(pure.KNOCKOUT_CLIPS).map((clips) => clips.down), ...Object.values(pure.KNOCKOUT_CROUCHED_CLIPS)]) {
-      askGroundKeys(avatar.skeleton, down, animationOf, solve, () => alive, () => {
-        if (alive && pure.ground.groundKeysReady(avatar.skeleton, down)) pure.fallRateOf(avatar.skeleton, down)
-      })
+      askGroundKeys(avatar.skeleton, down, animationOf, solve, () => alive)
     }
     return { avatar, animationOf, rig, holding: true, crouch: false, slide: null }
   })

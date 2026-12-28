@@ -17,6 +17,7 @@ import { castingOf, createStepClips, hurtWeightOf, layFlinch, lookWanted, newGaz
 import type { Casting, GazeState, StepClips, StepPlanId } from '../avatar/mannequin-npc'
 import type { FloorPlace } from '../avatar/mannequin-play-logic'
 import type { OffFrame } from '../runtime/off-frame'
+import { giveGroundKeys } from '../runtime/player-mannequin'
 
 /**
  * The bout of the play mode (owner, 2026-12-19: "monte uma simulação de dois npcs lutando sério até um cair desmaiado"): two bodies of the area walk to the middle and fight until one is knocked
@@ -208,7 +209,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       { measures: skeleton.measures, clip },
       () => ({ clip, keys: (options.animationOf(skeleton, clip) as pure.ground.GroundAnimation).keys }),
       options.wanted,
-      (out) => pure.ground.seedGroundKeys(skeleton, out.clip, out.keys),
+      (out) => giveGroundKeys(skeleton, out),
       () => asked.delete(key),
     )
   }
