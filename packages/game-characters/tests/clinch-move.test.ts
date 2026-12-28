@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest'
+
+import { skeleton as pure } from '../src/index'
+import { skinPointsOf } from '../src/skeleton/clinch-pose'
+
+/**
+ * The standing clinch (`skeleton/clinch-move.ts`) read on the skins of the two bodies every frame, for pairs of different sizes: the hands on the other, nobody in anybody, the feet that stand where they
+ * were put, no jump, the distance kept while the pair moves, and always an end.
+ */
+const BODIES = {
+  man: { stature: 1.76, sex: 'male', age: 30 },
+  woman: { stature: 1.6, sex: 'female', age: 30 },
+  tall: { stature: 1.92, sex: 'male', age: 30 },
+  elder: { stature: 1.66, sex: 'male', age: 75 },
+} as const
+type Name = keyof typeof BODIES
+const PAIRS: readonly (readonly [Name, Name])[] = [['man', 'woman'], ['woman', 'man'], ['elder', 'man'], ['man', 'man'], ['tall', 'woman'], ['woman', 'elder']]
+const ENDINGS: readonly pure.ClinchEnding[] = ['shove', 'knee', 'release', 'broken']
+/** Metres: the deepest a skin may be in the other's, the farthest a palm may be from the skin it holds, the most a standing foot slides in a frame and a joint goes in one of 1/60 s. */
+const DEEP = 0.03
+const OFF = 0.03
+const SLIDE = 0.002
+const WAY = 0.085
+
+const bodies = new Map((Object.keys(BODIES) as Name[]).map((name) => {
+  const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf(BODIES[name]))
+  const clip = pure.BODY_ANIMATIONS.find((animation) => animation.id === 'fight_guard')!
+  // as a fighter stands in a bout: the guard over legs side by side
+  const guard = pure.createPose(skeleton)
+  pure.samplePose(pure.compileSequence(skeleton, clip), 0, guard)
+  const legs = skeleton.defs.flatMap(({ id }, j) => (/^(pelvis|hip|knee|ankle|toes)/.test(id) ? Array.from({ length: skeleton.slotCount[j]! }, (_, k) => skeleton.slot[j]! + k) : []))
+  for (const slot of [0, 1, 2, ...legs]) guard[slot] = 0
+  const regions = pure.AIM_REGIONS.map((region) => ({ region, points: skinPointsOf(skeleton, (one) => one === region) }))
+  return [name, { skeleton, guard, regions }] as const
+}))
+
+type Deepest = { depth: number; what: string }
+/** The bodies of a pair, drawn at their places, measured on each other. */
+const benchOf = (names: readonly [Name, Name], ending: pure.ClinchEnding, apart: number, seconds = 1.2) => {
+  const who = names.map((name) => bodies.get(name)!) as [NonNullable<ReturnType<typeof bodies.get>>, NonNullable<ReturnType<typeof bodies.get>>]
+  const places = [{ x: 1, z: 2, yaw: 0.1 }, { x: 1, z: 2 + apart, yaw: Math.PI - 0.1 }] as const
+  const move = pure.createClinchMove({ bodies: [{ skeleton: who[0].skeleton, stand: who[0].guard, place: places[0] }, { skeleton: who[1].skeleton, stand: who[1].guard, place: places[1] }], plan: { seconds, ending } })
+  const poses = who.map(({ guard }) => Float64Array.from(guard)) as [Float64Array, Float64Array]
+  const posed = who.map(({ skeleton }) => pure.createPosedSkeleton(skeleton)) as [pure.PosedSkeleton, pure.PosedSkeleton]
+  const skins = [pure.createBodySkin(), pure.createBodySkin()] as const
+  const draw = (): void => {
+    move.lay([who[0].guard, who[1].guard], poses)
+    for (const role of [0, 1] as const) {
+      pure.poseSkeleton(who[role].skeleton, poses[role], posed[role])
+      const { x, z, yaw } = move.places[role]
+      skins[role].read({ skeleton: who[role].skeleton, posed: posed[role], frame: { x, y: 0, z, yaw } })
+    }
+  }
+  const world = (role: 0 | 1, joint: string, at?: readonly number[]): [number, number, number] => {
+    const { skeleton } = who[role]
+    const j = skeleton.index.get(joint)!
+    const { position: p, orientation: q } = posed[role]
+    const [x, y, z] = [0, 1, 2].map((n) => (at ? at[n]! - skeleton.reference[j * 3 + n]! : 0)) as [number, number, number]
+    const [qx, qy, qz, qw] = [q[j * 4]!, q[j * 4 + 1]!, q[j * 4 + 2]!, q[j * 4 + 3]!]
+    const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x)
+    const [lx, ly, lz] = [p[j * 3]! + x + qw * tx + qy * tz - qz * ty, p[j * 3 + 1]! + y + qw * ty + qz * tx - qx * tz, p[j * 3 + 2]! + z + qw * tz + qx * ty - qy * tx]
+    const place = move.places[role]
+    const c = Math.cos(place.yaw), s = Math.sin(place.yaw)
+    return [place.x + lx * c + lz * s, ly, place.z - lx * s + lz * c]
+  }
+  const deepest = (): Deepest => {
+    const out = { depth: 0, what: '-' }
+    for (const role of [0, 1] as const) for (const { region, points } of who[role].regions) for (const { joint, at } of points) {
+      const depth = -skins[1 - role]!.distance(...world(role, joint, at))
+      if (depth > out.depth) Object.assign(out, { depth, what: `${role === 0 ? 'holder' : 'held'} ${region}` })
+    }
+    return out
+  }
+  /** The middle of each palm's skin from the skin of the other, metres. */
+  const palms = (role: 0 | 1): number[] => (['L', 'R'] as const).map((side) => {
+    const { skeleton } = who[role]
+    const wrist = skeleton.index.get(`wrist${side}`)! * 3
+    const [x, y, z] = [0, 1, 2].map((n) => skeleton.reference[wrist + n]!) as [number, number, number]
+    const half = skeleton.measures.sections.hand.thickness / 2
+    return Math.abs(skins[1 - role]!.distance(...world(role, `wrist${side}`, [x + (side === 'L' ? -half : half), y - pure.palmOfWrist(skeleton, side), z])))
+  })
+  const joints = (role: 0 | 1): [number, number, number][] => [...who[role].skeleton.index.keys()].map((id) => world(role, id))
+  return { who, move, draw, world, deepest, palms, joints, skins, poses }
+}
+const mm = (metres: number): string => `${(metres * 1000).toFixed(0)}`
+
+describe('the standing clinch', { timeout: 170_000 }, () => {
+  it.each(PAIRS.flatMap((pair) => ENDINGS.map((ending) => [...pair, ending] as const)))('%s holds %s, ends by %s: hands on, nobody in anybody, feet planted, no jump, and it ends', (holder, held, ending) => {
+    const bench = benchOf([holder, held], ending, ending === 'shove' ? 0.5 : 0.58)
+    const { move } = bench
+    bench.draw()
+    let deep: Deepest = { depth: 0, what: '-' }, at = ''
+    let off = 0, slide = 0, way = 0, jumped = '', kept = 0, kneeGap = Infinity, frames = 0
+    const first = bench.deepest()
+    let before = [bench.joints(0), bench.joints(1)]
+    const names = [...bench.who[0].skeleton.index.keys()]
+    const events: string[] = []
+    for (; frames < 60 * 6 && !move.over; frames++) {
+      for (const event of move.step(1 / 60)) events.push(event)
+      bench.draw()
+      const { phase } = move.clinch
+      const now = bench.deepest()
+      if (now.depth > deep.depth) [deep, at] = [now, `${phase} ${move.clinch.t.toFixed(2)}`]
+      if (phase === 'hold') {
+        off = Math.max(off, ...bench.palms(0), ...bench.palms(1))
+        const [a, b] = move.places
+        if (move.clinch.t > 0.2) kept = Math.max(kept, Math.abs(Math.hypot(a.x - b.x, a.z - b.z) - pure.CLINCH_POSE.apart))
+      }
+      if (events.at(-1) === 'knee') kneeGap = Math.min(kneeGap, ...skinPointsOf(bench.who[0].skeleton, (region) => region === 'shinR').slice(0, 16).map(({ joint, at }) => Math.abs(bench.skins[1].distance(...bench.world(0, joint, at)))))
+      const after = [bench.joints(0), bench.joints(1)]
+      after.forEach((joints, role) => joints.forEach((p, j) => {
+        const q = before[role]![j]!
+        const went = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
+        if (went > way) [way, jumped] = [went, `${role} ${names[j]} ${phase} ${move.clinch.t.toFixed(2)}`]
+        if (names[j]!.startsWith('toes') && p[1] < 0.03 && q[1] < 0.03 && Math.abs(p[1] - q[1]) < 1e-4) slide = Math.max(slide, Math.hypot(p[0] - q[0], p[2] - q[2]))
+      }))
+      before = after
+    }
+    const [a, b] = move.places
+    const end = Math.hypot(a.x - b.x, a.z - b.z)
+    console.log(`${holder} x ${held} ${ending}: first ${mm(first.depth)} ${first.what} deep ${mm(deep.depth)} (${deep.what}, ${at}) palms off ${mm(off)} slide ${(slide * 1000).toFixed(1)} way ${mm(way)} (${jumped}) kept ${mm(kept)} knee ${mm(kneeGap)} end ${end.toFixed(2)} in ${(frames / 60).toFixed(2)} s ${events.join()}`)
+    expect(move.over).toBe(true)
+    expect(events.at(-1)).toBe('over')
+    expect(end).toBeGreaterThan(0.9)
+    expect(off).toBeLessThan(OFF)
+    // (two guards against each other may already be in each other: the host keeps those apart)
+    expect(deep.depth).toBeLessThan(Math.max(DEEP, first.depth + 0.015))
+    expect(slide).toBeLessThan(SLIDE)
+    expect(way).toBeLessThan(WAY)
+    expect(kept).toBeLessThan(0.01)
+    if (ending === 'knee') expect(kneeGap).toBeLessThan(0.02)
+  })
+})
