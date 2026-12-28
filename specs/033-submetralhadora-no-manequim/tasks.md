@@ -46,3 +46,11 @@ O gerador `tools/weapons-catalog` está defasado desde a 032: mudar `decisions.j
   (`magazineGunOf`), carregador e alavanca como peças (`worksByMagazine`). Falta: 1ª pessoa conferida por print, seletor, coronha recolhendo com a mão, ver a câmara, inspecionar, coronhada, bandoleira, dedos no
   gatilho (`longGunFingers` só atende `LONG_GUNS`), tampa traseira e alto do punho do modelo.
 - Na sala de tiro, parado em 1ª pessoa, nem a 870 aparece na tela (vem da 032); a tecla V dobra a coronha da MP5 em vez de trocar a câmera.
+
+## Carregadores (depois do merge de feat/fuzis-metralhadoras)
+
+- [ ] C1 Regra comum em `game-weapons`: carregador como item numerado (capacidade, cartuchos, massa), recarga que gasta um deles, opção guardar/largar recebida do jogo (padrão guardar).
+- [ ] C2 Carregadores reais por arma, com fonte: capacidade, massa vazia, desenho e bolsa do tamanho certo.
+- [ ] C3 Arma longa: animação de guardar e de largar (`magazine-gun-actions.ts`).
+- [ ] C4 Pistolas: animação de guardar, além da de largar que já existe (`sidearm-actions.ts`).
+- [ ] C5 Lista da missão: soma de carregadores, cartuchos e quilos.

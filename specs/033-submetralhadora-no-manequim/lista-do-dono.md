@@ -81,3 +81,6 @@ cartuchos e quilos.
 Decisão do dono (2026-12-28): "você pode deixar isso opcional para o jogador". O destino do carregador que sai com cartuchos é uma opção do jogador: guardar na bolsa ou largar no chão.
 Escolhas nossas, a confirmar com ele: a opção vem em "guardar"; o vazio cai nos dois casos; o que está no chão continua com o seu número e os seus cartuchos e pode ser pego de volta; guardar leva mais tempo que largar.
 A regra recebe a opção do jogo (nada fixo no pacote), e cada opção tem a sua animação.
+
+"ter as duas animações tanto de pistolas também" (dono, 2026-12-28): guardar e largar valem também para as pistolas, com a mesma opção do jogador. Hoje a pistola só larga (`sidearm-actions.ts`: o carregador cai do
+poço). Falta a de guardar: a mão de apoio recebe o carregador velho sob o cabo, leva-o à bolsa e só então pega o novo; destro e canhoto, em pé, agachado e deitado, uma e duas pistolas, 1ª e 3ª pessoa.
