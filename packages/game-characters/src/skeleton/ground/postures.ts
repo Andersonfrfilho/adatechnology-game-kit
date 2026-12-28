@@ -147,18 +147,29 @@ const ARMS_SIDE = { 'shoulderL.flexion': 85, 'shoulderL.abduction': -15, 'elbowL
 /** The knees given way under a body knocked out: the hips and the knees fold, the pelvis tips back, the spine and the neck slump, the head on the chest, the arms hanging. */
 const KO_BUCKLE = { 'pelvis.flexion': -8, 'hip.flexion': 30, 'knee.flexion': 55, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'neck.flexion': 28, 'head.flexion': 10, ...ARMS_LIMP } as const
 /**
- * Toppling to a side over its own feet (`lateral` degrees, + the left): the knees giving, the pelvis tipped to that side over the feet, which stay where the body stood; from there it goes down
- * onto the shoulder and the hip with the legs long. Seated with the feet out ahead of it instead (until 2026-12-28) the feet skated half a metre forward on the way to it and another 0.9 m round
- * to the side, and the pelvis hung 40 cm up for a third of a second. No part of it takes weight, so nothing is solved but where it stands.
+ * Knocked out to its left, the knee of that side giving first (review, 2026-12-28: toppled whole over its feet, the legs together and long, it fell as a board): the left leg folds
+ * under the weight and the right one after it, so the pelvis drops to the left between two feet still where they stood; the trunk slumps and stays behind, the head hangs, the arms hang.
  */
-const koTopple = (lateral: number): readonly Spec[] => [
+const KO_GIVE: readonly Spec[] = [
   {
-    // slumped (the spine and the head fall forward, no tone holds the trunk up; review, 2026-12-21: upright with an arm held out ahead read as a body with tone), the waist sagging to the floor
     angles: {
-      'pelvis.lateralFlexion': lateral, 'hip.flexion': 40, 'knee.flexion': 80, 'ankle.dorsiflexion': 25, 'lumbar.lateralFlexion': -8, 'thoracic.lateralFlexion': 5, 'lumbar.flexion': 10, 'thoracic.flexion': 15,
-      // the under arm hangs with the elbow bent ahead: straight along the trunk the body came down on it and lay on it, the pelvis held 28 cm up; the upper one drawn by its weight down across the
-      // body, toward the floor it falls to
-      'neck.flexion': 30, 'neck.lateralFlexion': 20, ...ARMS_LIMP, 'shoulderL.flexion': 0, 'shoulderL.abduction': -10, 'elbowL.flexion': 70, 'shoulderR.abduction': -20, 'elbowR.flexion': 25,
+      'pelvis.lateralFlexion': 22, 'pelvis.flexion': -5, 'hipL.flexion': 60, 'kneeL.flexion': 100, 'hipR.flexion': 18, 'kneeR.flexion': 28, 'hipR.abduction': 5, 'lumbar.lateralFlexion': -20, 'thoracic.lateralFlexion': -8,
+      'lumbar.flexion': 15, 'thoracic.flexion': 12, 'neck.flexion': 28, 'neck.lateralFlexion': -15, ...ARMS_LIMP, 'shoulderL.abduction': 5, 'elbowL.flexion': 50,
+    },
+    free: ['hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'hipR.flexion', 'kneeR.flexion', 'ankleR.dorsiflexion', 'root.x', 'root.z'],
+    touch: FEET_FLAT,
+  },
+]
+/**
+ * Coming down on its left hip: the left leg folded under it, the right one trailing nearly long; the trunk still over the hip and the head behind it, the upper arm dropped across the belly, the
+ * under one folded ahead of the chest (hanging long it reached the floor first and propped the body up). No part takes weight: nothing is solved but where it stands.
+ */
+const KO_HIP: readonly Spec[] = [
+  {
+    angles: {
+      'pelvis.lateralFlexion': 75, 'pelvis.flexion': -10, 'hipL.flexion': 80, 'kneeL.flexion': 120, 'hipR.flexion': 15, 'kneeR.flexion': 25, 'ankle.dorsiflexion': -10, 'lumbar.lateralFlexion': -20, 'thoracic.lateralFlexion': -15,
+      'lumbar.flexion': 20, 'thoracic.flexion': 15, 'neck.flexion': 28, 'neck.lateralFlexion': -30,
+      'shoulderL.flexion': 15, 'shoulderL.abduction': -10, 'elbowL.flexion': 120, 'shoulderR.flexion': 0, 'shoulderR.abduction': -20, 'elbowR.flexion': 50,
     },
     free: ['root.x', 'root.z'],
   },
@@ -212,9 +223,11 @@ const KO_POSTURES = {
     },
     { angles: { 'pelvis.flexion': -90, 'hipL.flexion': 25, 'kneeL.flexion': 45, 'hipR.flexion': 5, 'kneeR.flexion': 10, 'ankle.dorsiflexion': -20, 'neck.twist': 30, ...ARMS_ON_FLOOR }, free: ['root.x', 'root.z'] },
   ],
-  ko_topple_l: () => koTopple(60),
+  ko_give_l: () => KO_GIVE,
+  ko_hip_l: () => KO_HIP,
   ko_side_l: () => koSide(90),
-  ko_topple_r: () => mirrored(koTopple(60)),
+  ko_give_r: () => mirrored(KO_GIVE),
+  ko_hip_r: () => mirrored(KO_HIP),
   ko_side_r: () => mirrored(koSide(90)),
 } as const
 

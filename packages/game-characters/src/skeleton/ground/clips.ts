@@ -211,7 +211,8 @@ const knockoutSideFall = (side: 'l' | 'r'): GroundClipDef => ({
   loop: false,
   keys: () => [
     key('stand', 0, 'stand'),
-    key(side === 'l' ? 'ko_topple_l' : 'ko_topple_r', 0.44, 'seat', { anchor: FEET, dynamic: true }),
+    key(side === 'l' ? 'ko_give_l' : 'ko_give_r', 0.22, 'buckle', { anchor: FEET, dynamic: true }),
+    key(side === 'l' ? 'ko_hip_l' : 'ko_hip_r', 0.22, 'seat', { anchor: FEET, dynamic: true }),
     key(side === 'l' ? 'ko_side_l' : 'ko_side_r', 0.3, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
   ],
 })
