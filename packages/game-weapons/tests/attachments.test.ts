@@ -275,14 +275,28 @@ describe('what the accessories do', () => {
     const up = base.action.recoil[0]
     const kick = (legs: boolean, supported: boolean): number => {
       const state = fitted(arsenal.create('colt_m4a1'), 'grip_bipod', 'field')
-      if (legs) expect(state.toggle('grip_bipod')).toBe(true)
       state.setStance({ supported })
+      if (legs) expect(state.toggle('grip_bipod')).toBe(supported ? true : null)
       return state.trigger(ORIGIN, AIM, 0, false).recoil[0] / up
     }
     expect(kick(false, false)).toBeCloseTo(0.85, 10)
     expect(kick(false, true)).toBeCloseTo(0.85, 10)
     expect(kick(true, false)).toBeCloseTo(0.85, 10)
     expect(kick(true, true)).toBeCloseTo(0.85 * 0.55, 10)
+  })
+
+  it('starts with the legs in, and folds them when there is nothing left to stand on', () => {
+    const state = fitted(arsenal.create('colt_m4a1'), 'grip_bipod', 'field')
+    const out = (): boolean => state.attachments.find(({ id }) => id === 'grip_bipod')?.on === true
+    expect(out()).toBe(false)
+    state.setStance({ supported: true })
+    expect(out()).toBe(false)
+    state.toggle('grip_bipod')
+    expect(out()).toBe(true)
+    state.setStance({ aiming: true })
+    expect(out()).toBe(true)
+    state.setStance({ supported: false })
+    expect(out()).toBe(false)
   })
 
   it('makes the hip as wide as the rules say and a laser takes half of the excess; aiming takes it all', () => {

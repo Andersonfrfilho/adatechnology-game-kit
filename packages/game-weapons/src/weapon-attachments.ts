@@ -253,6 +253,8 @@ export abstract class WeaponAttachments extends WeaponCommands {
     const part = this.fitted[index]
     if (!part || !def || !isToggled(def)) return null
     const on = part.on !== true
+    // legs come out only over something to stand on
+    if (on && def.legs && !this.supportedStance) return null
     this.fitted[index] = { ...part, on }
     this.emit({ type: 'toggle', id, on, at: this.clock })
     this.applyLoad()
@@ -290,7 +292,17 @@ export abstract class WeaponAttachments extends WeaponCommands {
     this.supportedStance = supported
     this.dualStance = dual
     this.loneStance = lone
+    if (!supported) this.foldLegs()
     this.applyLoad()
+  }
+
+  /** The legs go back in when what they stood on is gone. */
+  private foldLegs(): void {
+    this.fitted.forEach((part, index) => {
+      if (part.on !== true || !this.catalogue.get(part.id)?.legs) return
+      this.fitted[index] = { ...part, on: false }
+      this.emit({ type: 'toggle', id: part.id, on: false, at: this.clock })
+    })
   }
 
   snapshot(): WeaponSnapshot {

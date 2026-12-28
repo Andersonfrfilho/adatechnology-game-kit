@@ -353,7 +353,7 @@ export type FitResult = { readonly ok: true; readonly seconds: number } | { read
 /** How the weapon is held: it decides which conditional effects count. */
 export interface WeaponStance {
   readonly aiming?: boolean
-  /** Lying down, or on a bipod or tripod. */
+  /** Lying down, or with something under the weapon to rest it on (a wall, a table, the ground). */
   readonly supported?: boolean
   /** Held in one hand with another weapon in the other (`rules.dualWield`): the spread and the recoil are worse, and it does not aim. */
   readonly dualWield?: boolean
@@ -466,7 +466,11 @@ export interface WeaponState {
   fit(id: AttachmentId, options?: FitOptions): FitResult
   /** Starts taking an accessory off; a factory part that is `integral` stays. Sobra de cartuchos de um carregador maior volta à reserva. */
   remove(id: AttachmentId, options?: FitOptions): FitResult
-  /** Turns a light or a laser on or off; returns the state it is in now, or null when the accessory is not a light or a laser on the weapon. */
+  /**
+   * Turns a light, a laser or an electronic sight on or off, or lets folding legs out and in; returns the state it is in now, or null when
+   * the accessory has nothing to switch, or when its legs have nothing to stand on (they come out only with `WeaponStance.supported`, and
+   * fold when it ends).
+   */
   toggle(id: AttachmentId): boolean | null
   /** Folds or slides the stock in or opens it (phase `stock`); false when the weapon has no such stock or it is already there. */
   setStock(state: StockState): boolean
