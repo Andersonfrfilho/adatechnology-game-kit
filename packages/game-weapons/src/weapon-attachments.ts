@@ -178,6 +178,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
     this._ammo = Math.min(snapshot.ammo, this.roomFor(snapshot.ammo))
     this.reserve = snapshot.reserve
     this.mode = snapshot.mode
+    this._unchambered = snapshot.unchambered ?? false
   }
 
   private withDurability(part: FittedAttachment): FittedAttachment {
@@ -299,6 +300,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
       condition: this._condition.id,
       ammoQuality: this._ammoQuality.id,
       ...(this._ammoKind !== undefined ? { ammoKind: this._ammoKind } : {}),
+      ...(this._unchambered ? { unchambered: true } : {}),
       ...(launcher ? { underbarrel: launcher } : {}),
     }
   }

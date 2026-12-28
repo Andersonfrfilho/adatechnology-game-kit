@@ -2,6 +2,7 @@ import { softTissueGait } from '../mannequin/soft-tissue'
 import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { createHeadHider } from '../player/head-hiding'
+import { createTrunkLid } from './trunk-lid'
 import type { AvatarViewMode } from '../player/head-hiding'
 import { FIGHT_MOVES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import { isProneMove, kneelAtOf, kneelClipOf, kneelStepOf } from './aim-kneel-moves'
@@ -550,6 +551,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const posed = pure.createPosedSkeleton(skeleton)
   const hider = createHeadHider(HEAD_NODES.map((id) => mannequin.nodes.get(id)).filter((node): node is THREE_NS.Object3D => node !== undefined))
   const downView = createDownView(options.THREE, mannequin, skeleton)
+  const trunkLid = createTrunkLid(options.THREE, mannequin.root)
   const view: { mode: AvatarViewMode; camera: THREE_NS.Object3D | null } = { mode: 'third', camera: null }
   const eyeL = mannequin.nodes.get('eyeL')!
   const eyeR = mannequin.nodes.get('eyeR')!
@@ -1454,6 +1456,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     setView(mode, camera) {
       hider.setView(mode, camera)
+      trunkLid.set(mode === 'first' && camera !== null)
       view.mode = mode
       view.camera = camera
       downView.set(isDown, mode, camera)
@@ -1623,6 +1626,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     drawn: posed,
     /** Frees the drawn body; whoever added `root` to a scene takes it out first (the room does on `setAvatar`). */
     dispose() {
+      trunkLid.dispose()
       source = null
       contactListener = null
       drawnListener = null

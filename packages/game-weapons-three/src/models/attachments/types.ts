@@ -27,8 +27,8 @@ export interface AttachmentBuildContext {
 /** What a builder makes: the object (its origin on the frame), and what the rig needs to know about it. */
 export interface AttachmentModel {
   readonly object: THREE_NS.Object3D
-  /** Where the object hangs: the wrapper (default), the magazine pivot (it moves with the magazine) or the sliding pivot of the launcher. */
-  readonly hangsFrom?: 'root' | 'magazine'
+  /** Where the object hangs: the wrapper (default), the magazine pivot (it moves with the magazine) or the sliding pivot of the launcher. `inner`: at the origin of the model before it is stretched to its length. */
+  readonly hangsFrom?: 'root' | 'magazine' | 'inner'
   /** What a digit pushes to turn it on and off. */
   readonly button?: THREE_NS.Object3D
   /** Parts of the weapon that are not drawn while this one is on (a drum hides the magazine it replaces). */

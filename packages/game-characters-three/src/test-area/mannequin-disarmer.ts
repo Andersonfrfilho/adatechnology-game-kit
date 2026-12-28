@@ -4,7 +4,7 @@ import type { HeldRig } from '../mannequin/held-tool-rig'
 import { createCarrySockets } from '../mannequin/carry-slots'
 import type { GunnerGun, GunnerGuns, MannequinGunner } from './mannequin-gunner'
 import type { MannequinTarget } from './mannequin-target'
-import { createSeizeHold } from './seize-hold'
+import { createSeizeHold, seizedTo } from './seize-hold'
 import type { SeizeHold } from './seize-hold'
 import { ARM, ASIDE, FLIES, GRIPS, LEAVES, OPENS, PULL, REACHES, TAKES, WRESTS, createBringingIn, createStrain, eased } from './wrest'
 
@@ -93,6 +93,11 @@ export const createDisarmer = (options: {
     apply(pose: Parameters<HeldRig['apply']>[0], posed: Parameters<HeldRig['apply']>[1], motion: object | null, share: number): void {
       his?.rig.apply(pose, posed, motion, share)
       if (!hold) return
+      // a long barrel is let go of where it was had hold of: the wrist does not turn with it
+      if (his?.gun.tool.slung) {
+        hold.rig.apply(pose, posed, motion, share)
+        return
+      }
       if (his) {
         hold.tool.placed.offset.copy(his.gun.tool.placed!.offset)
         hold.tool.placed.quaternion.copy(his.gun.tool.placed!.quaternion)
@@ -161,8 +166,8 @@ export const createDisarmer = (options: {
     return weapon
   }
   /** A gun of his own in his hands. */
-  const hands = (weapon: string, side: 'R' | 'L'): GunnerGun | null => {
-    const made = guns.create({ THREE, weapon, side, hands: 2, holster: 'waist', pouch: 'waist' })
+  const hands = (weapon: string, side: 'R' | 'L', stock?: string): GunnerGun | null => {
+    const made = guns.create({ THREE, weapon, side, hands: 2, holster: 'waist', pouch: 'waist', ...(stock ? { stock } : {}) })
     if (!made) return null
     const { mannequin, skeleton } = target!.avatar
     his = { gun: made, weapon, rig: createHeldRig(skeleton, mannequin, made.tool, { sockets: createCarrySockets(THREE, mannequin) }) }
@@ -172,9 +177,10 @@ export const createDisarmer = (options: {
   const take = (body: MannequinGunner): void => {
     const gun = body.gun!
     const { side } = hold!.tool, { mannequin, skeleton } = target!.avatar
-    bringing.start(mannequin.root, gun.tool.model, side, gun.tool.muzzle.x, skeleton.measures.stature)
+    bringing.start(mannequin.root, gun.tool.model, side, seizedTo(gun.tool.muzzle.x), skeleton.measures.stature)
+    const { stock } = body
     const weapon = lost(body)
-    const made = hands(weapon, side === 'L' ? 'R' : 'L')
+    const made = hands(weapon, side === 'L' ? 'R' : 'L', stock)
     if (!made) return leave()
     made.tool.regain(bringing.at, TAKES)
     // from this frame on no hand of his is on its grip
@@ -323,7 +329,8 @@ export const createDisarmer = (options: {
         if (phase === 'settle') {
           bringing.update(t)
         }
-        if (hold && t > TAKES * GRIPS) {
+        // that hand cannot turn with a long barrel: it lets go at once and goes to the forend of the gun now his
+        if (hold && (tool.slung || t > TAKES * GRIPS)) {
           hold.tool.off = Math.min(1, hold.tool.off + dt / LEAVES)
           if (hold.tool.off >= 1) letGo()
         }
@@ -349,7 +356,7 @@ export const createDisarmer = (options: {
       if (!gun) return leave()
       if (phase === 'come') {
         // where the front of the gun is, and an arm from there
-        v.set(gun.tool.muzzle.x, gun.tool.muzzle.y, 0).applyMatrix4(gun.tool.model.matrixWorld)
+        v.set(way === 'seize' ? seizedTo(gun.tool.muzzle.x) : gun.tool.muzzle.x, gun.tool.muzzle.y, 0).applyMatrix4(gun.tool.model.matrixWorld)
         const out = (v.x - me.x) * away.x + (v.z - me.z) * away.z
         const stand = Math.max(0.55, way === 'seize' ? out + ARM.seize - 0.05 : out - 0.12 + ARM.knock)
         const left = apart - stand

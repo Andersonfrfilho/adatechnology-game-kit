@@ -411,6 +411,8 @@ export interface HostTool {
   capacity: number
   reserve: number
   reloading: boolean
+  /** A round is in the chamber; false with the tool empty or its stroke still owed. Absent for a tool with no chamber. */
+  chambered?: boolean
   mode?: string
   /** The fault the tool is stuck with, if any. */
   fault?: string
@@ -459,6 +461,8 @@ export type ToolCommand =
   | { readonly type: 'toggle'; readonly attachment: string }
   | { readonly type: 'stock'; readonly state: 'collapsed' | 'extended' }
   | { readonly type: 'underbarrel'; readonly on: boolean }
+  /** The action was worked by hand: the round in the chamber left the tool. */
+  | { readonly type: 'rack' }
   | { readonly type: 'stance'; readonly aiming?: boolean; readonly supported?: boolean; /** One hand on it, the other free or busy. */ readonly oneHanded?: boolean }
 
 /** `ok`, or why nothing happened (the rule's refusal: `no_mount`, `interface`, `occupied`, `busy`...); `seconds` is how long the work takes. */

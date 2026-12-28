@@ -1,7 +1,8 @@
 import type * as THREE_NS from 'three'
 
-import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit, muzzleEnergy } from '@adatechnology/game-weapons'
+import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit, longGunOf, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { AttachmentDef } from '@adatechnology/game-weapons'
+import { buildShellCarrier } from './shell-carrier'
 import type { EffectSink, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 
@@ -13,7 +14,7 @@ import type { FitAttachmentOptions } from '../models/attachments/fit'
 import { buildAccessoryPouch, buildLoaderPouch, buildMagazinePouch, buildPistolHolster } from './carry-gear'
 import type { HolsterPlace } from './carry-gear'
 import { createWorldEffects } from '../world-effects'
-import { speedLoaderOf } from './sidearm-cylinder'
+import { cartridgeDrawnOf, speedLoaderOf } from './sidearm-cylinder'
 import { createFirearmInHand } from './firearm-in-hand'
 import type { FirearmInHand, SupportGrip } from './firearm-in-hand'
 
@@ -31,6 +32,8 @@ export interface BodyGunRequest {
   /** It is taken up empty: a pistol's slide stands open. */
   readonly empty?: boolean
   readonly finish?: string
+  /** The stock on a gun made with more than one, by its accessory's id. */
+  readonly stock?: string
   /** The thigh's holster hangs lower, under another on the hip of that side. */
   readonly low?: boolean
   /** Its pouch does not fill again by itself: with the last magazine used there is no more to put in. */
@@ -46,6 +49,8 @@ export interface BodyGun {
   readonly works: boolean
   readonly holster: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   readonly pouch: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
+  /** The bandoliers of shells on the chest of a long gun's bearer. */
+  readonly bandolier?: { readonly socket: string; readonly root: THREE_NS.Object3D }
   /** Where its light, its suppressor and the like are kept; null for a gun that takes none. */
   readonly kit: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   dispose(): void
@@ -61,6 +66,8 @@ export interface BodyGuns {
   readonly shown: BodyGun | null
   readonly shownOff: BodyGun | null
   finishesOf(weapon: string): readonly string[]
+  /** The hand holds the gun another way with this stock than with the one before it (absent: the one it is born with). */
+  regrips(weapon: string, stock: string, before: string | undefined): boolean
   /** The handguns a menu offers, by name: the real ones, not the generic guns that stand for a calibre. */
   handguns(): readonly { readonly id: string; readonly name: string; /** It goes in a holster on the ankle too. */ readonly ankle: boolean }[]
   /** What is heard and seen of a gun someone else fires, `distance` metres away: with `seen`, its flash and its case too. */
@@ -94,15 +101,18 @@ export const createBodyGuns = (): BodyGuns => {
   let shown: BodyGun | null = null
   let shownOff: BodyGun | null = null
   return {
-    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, sights, empty, counted = false, low = false }) {
+    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, stock, sights, empty, counted = false, low = false }) {
       const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
       if (!model) return null
       const { family, mag, slide } = model.parts
       const other: Side = side === 'R' ? 'L' : 'R'
       const loader = family === 'revolver' ? speedLoaderOf(THREE, model, weapon) : null
-      const works = (family === 'pistol' && Boolean(mag && slide)) || loader !== null
-      const holster = works ? buildPistolHolster(THREE, weapon, side, place) : undefined
-      const pouch = loader ? buildLoaderPouch(THREE, loader) : works ? buildMagazinePouch(THREE, weapon, { hand: other }) : undefined
+      const cartridge = cartridgeDrawnOf(weapon)
+      const carrier = longGunOf(weapon) && cartridge ? buildShellCarrier(THREE, cartridge, side) : undefined
+      const sidearm = (family === 'pistol' && Boolean(mag && slide)) || loader !== null
+      const works = sidearm || carrier !== undefined
+      const holster = sidearm ? buildPistolHolster(THREE, weapon, side, place) : undefined
+      const pouch = loader ? buildLoaderPouch(THREE, loader) : sidearm ? buildMagazinePouch(THREE, weapon, { hand: other }) : undefined
       const magazines = (pouch?.homes ?? []).map((home) => {
         const spare = (loader?.group ?? mag!).clone()
         spare.position.copy(home.position)
@@ -125,14 +135,16 @@ export const createBodyGuns = (): BodyGuns => {
         ...(supportGrip ? { supportGrip } : {}),
         ...(empty ? { empty } : {}),
         ...(sights ? { sights } : {}),
+        ...(stock && CATALOGUE.get(stock)?.stock ? { stock: CATALOGUE.get(stock)!.stock! } : {}),
         ...(finish && (finishesOf(weapon) as readonly string[]).includes(finish) ? { finish: finish as WeaponFinish } : {}),
         accessories: { defs: taken, drawing: () => lent?.drawing?.() ?? { catalogue: CATALOGUE } },
         loose: () => lent?.loose ?? null,
+        ...(carrier ? { carrier: { socket: pouchSocket, homes: carrier.homes, shells: carrier.shells, order: carrier.order, bandolier: carrier.bandolier.socket } } : {}),
         sound: (id, { lead, speed }) => {
           const audio = lent?.audio()
           const surface = lent?.surface()
           const landed = { ...(surface ? { surface } : {}), ...(speed === undefined ? {} : { speed }) }
-          if (id === 'casing_lands') audio?.casing({ caseType: 'pistol', ...landed })
+          if (id === 'casing_lands') audio?.casing({ caseType: caliberOf(weapon)?.caseType ?? 'pistol', ...landed })
           else if (id === 'magazine_lands') audio?.thud(landed)
           else audio?.cue(id, profile, lead)
         },
@@ -146,12 +158,14 @@ export const createBodyGuns = (): BodyGuns => {
         tool,
         works,
         holster: holster ? { socket: holsterSocket, root: holster.root } : null,
-        pouch: pouch ? { socket: pouchSocket, root: pouch.root } : null,
+        pouch: pouch ? { socket: pouchSocket, root: pouch.root } : carrier ? { socket: pouchSocket, root: carrier.root } : null,
         kit: kit ? { socket: kitSocket, root: kit.root } : null,
+        ...(carrier ? { bandolier: carrier.bandolier } : {}),
         dispose() {
           tool.dispose()
           holster?.dispose()
           pouch?.dispose()
+          carrier?.dispose()
           kit?.dispose()
         },
       }
@@ -175,6 +189,10 @@ export const createBodyGuns = (): BodyGuns => {
       return shown
     },
     finishesOf,
+    regrips(weapon, stock, before = WEAPONS.find(({ id }) => id === weapon)?.fitted?.find(({ mount }) => mount === 'stock')?.id) {
+      const gripOf = (id: string | undefined) => (id ? CATALOGUE.get(id)?.stock?.grip : undefined)
+      return gripOf(stock) !== gripOf(before)
+    },
     aim: () => lent?.aim() ?? 0,
     lend(host) {
       lent = host

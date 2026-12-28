@@ -46,6 +46,24 @@ describe('the first-person layer', () => {
     expect(viewArms.at(-1)).toBe(true)
     room.dispose()
   })
+
+  it('draws a body seen from its own eyes from nearer than the stock under its cheek, and the world from where it did in third person and without it', () => {
+    const room = makeRoom()
+    const world = room.camera.near
+    const depthOf = (z: number): number => new THREE.Vector3(0, 0, -z).applyMatrix4(room.camera.projectionMatrix).z
+    room.setCameraMode('first')
+    room.setAvatar({ root: new THREE.Group(), update: () => undefined, ownArms: true })
+    // 3 cm ahead of the eye is drawn, not cut (-1 is the near plane)
+    expect(depthOf(0.03)).toBeGreaterThan(-1)
+    room.setCameraMode('third')
+    expect(room.camera.near).toBe(world)
+    expect(depthOf(world)).toBeCloseTo(-1, 5)
+    room.setCameraMode('first')
+    expect(depthOf(0.03)).toBeGreaterThan(-1)
+    room.setAvatar(null)
+    expect(room.camera.near).toBe(world)
+    room.dispose()
+  })
 })
 
 describe('the kick of a shot', () => {

@@ -10,6 +10,13 @@ import { createWeaponsTestModule } from '@adatechnology/game-weapons-three/testi
 const page = /** @type {{ __rangeFalls?: string; __rangeGrips?: string; __rangeClips?: string; __areaReady?: Promise<void> }} */ (/** @type {unknown} */ (globalThis))
 
 const FIRST_PISTOL = 'beretta_92fs'
+/** What was chosen in the range, while the page loads again for the other hand. */
+const KEPT_KEY = 'sala-tiro:kept'
+const takeKept = () => {
+  const kept = globalThis.sessionStorage?.getItem(KEPT_KEY)
+  globalThis.sessionStorage?.removeItem(KEPT_KEY)
+  return kept
+}
 
 /** @param {import('@adatechnology/game-test-room').TestRoom} room */
 export function loadInto(room) {
@@ -51,7 +58,9 @@ export function loadInto(room) {
       // the room takes the shooting hand when it is made (`?hand=left`): changing it reloads the page
       handedness: {
         current: search.get('hand') === 'left' ? 'L' : 'R',
-        set: (hand) => {
+        kept: takeKept(),
+        set: (hand, kept) => {
+          globalThis.sessionStorage?.setItem(KEPT_KEY, kept)
           search.set('hand', hand === 'L' ? 'left' : 'right')
           globalThis.location.search = search.toString()
         },
@@ -60,7 +69,7 @@ export function loadInto(room) {
   const report = room.loadModule(range)
   for (const problem of report.problems) console.error(`sala-tiro: ${problem}`)
   room.openArea(MANNEQUIN_RANGE_ID)
-  room.setTool(FIRST_PISTOL)
+  room.setTool(range.keptWeapon ?? FIRST_PISTOL)
   // the page's loading screen stays up until the targets can be shot (examples/test-room/area-page.mjs)
   page.__areaReady = range.ready()
   return report

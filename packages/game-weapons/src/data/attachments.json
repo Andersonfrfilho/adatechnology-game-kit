@@ -691,7 +691,8 @@
     ],
     "interfaces": [
       "picatinny",
-      "mlok"
+      "mlok",
+      "forend_light"
     ],
     "mass": 0.12,
     "install": "field",
@@ -872,6 +873,9 @@
     ],
     "mass": -0.4,
     "install": "bench",
+    "barrel": {
+      "length": 0.318
+    },
     "model": "sawn_off_barrel",
     "sources": [
       "arsenal",
@@ -907,6 +911,9 @@
     ],
     "mass": 0.4,
     "install": "bench",
+    "barrel": {
+      "length": 0.711
+    },
     "model": "long_barrel",
     "sources": [
       "arsenal",
@@ -1237,5 +1244,97 @@
         "when": "hip"
       }
     ]
+  },
+  {
+    "id": "stock_870_sporter_walnut",
+    "name": "870 one-piece stock, American walnut",
+    "kind": "stock",
+    "mounts": [
+      "stock"
+    ],
+    "interfaces": [
+      "stock_870"
+    ],
+    "mass": 0,
+    "install": "tool",
+    "stock": {
+      "grip": "sporter",
+      "finish": "walnut"
+    },
+    "model": "stock_swap",
+    "sources": [
+      "reference"
+    ],
+    "source": "https://www.remarms.com/shotguns/pump-action/model-870/model-870-wingmaster",
+    "effects": []
+  },
+  {
+    "id": "stock_870_sporter_hardwood",
+    "name": "870 one-piece stock, hardwood",
+    "kind": "stock",
+    "mounts": [
+      "stock"
+    ],
+    "interfaces": [
+      "stock_870"
+    ],
+    "mass": 0,
+    "install": "tool",
+    "stock": {
+      "grip": "sporter",
+      "finish": "hardwood"
+    },
+    "model": "stock_swap",
+    "sources": [
+      "reference"
+    ],
+    "source": "https://www.primaryarms.com/remington-870-fieldmaster-12-gauge-shotgun-4-shot-26",
+    "effects": []
+  },
+  {
+    "id": "stock_870_sporter_synthetic",
+    "name": "870 one-piece stock, synthetic",
+    "kind": "stock",
+    "mounts": [
+      "stock"
+    ],
+    "interfaces": [
+      "stock_870"
+    ],
+    "mass": 0,
+    "install": "tool",
+    "stock": {
+      "grip": "sporter",
+      "finish": "synthetic"
+    },
+    "model": "stock_swap",
+    "sources": [
+      "reference"
+    ],
+    "source": "https://www.remarms.com/shotguns/pump-action/model-870/model-870-fieldmaster-synthetic",
+    "effects": []
+  },
+  {
+    "id": "stock_870_pistol_synthetic",
+    "name": "870 pistol grip stock, synthetic",
+    "kind": "stock",
+    "mounts": [
+      "stock"
+    ],
+    "interfaces": [
+      "stock_870"
+    ],
+    "mass": 0,
+    "install": "tool",
+    "stock": {
+      "grip": "pistol",
+      "finish": "synthetic"
+    },
+    "model": "stock_swap",
+    "sources": [
+      "reference"
+    ],
+    "source": "https://www.gun-tests.com/?p=26992",
+    "effects": []
   }
 ]

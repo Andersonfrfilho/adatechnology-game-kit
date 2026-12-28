@@ -44,6 +44,10 @@ export abstract class WeaponCore {
   /** How many times slower than the weapon's own what takes a hand to the belt goes, a reload or an accessory put on: what holds the weapon says it (lying on the belly, hurt); 1 is its own. */
   beltPace = 1
   protected _reloading = false
+  /** An empty tube is being filled, or was and was left: what is in it is not in the chamber until the action is worked. */
+  protected _unchambered = false
+  /** The reload under way is only the stroke the tube was owed. */
+  protected _chambering = false
   protected reloadEnd = 0
   /** Seconds per round while a one-by-one reload runs; null when the magazine goes in at once. */
   protected loadStep: number | null = null
@@ -125,6 +129,11 @@ export abstract class WeaponCore {
   get reloading(): boolean {
     return this._reloading
   }
+  /** A round is in the chamber: false with the weapon empty, and with a tube loaded whose stroke is still owed. */
+  get chambered(): boolean {
+    return this._ammo > 0 && !this._unchambered
+  }
+
   get locked(): boolean {
     return this._locked
   }
@@ -241,6 +250,9 @@ export abstract class WeaponCore {
             this.reloadTail = 0
           } else this.finishReload(doneAt)
         } else this.reloadEnd += this.loadStep
+      } else if (this._chambering) {
+        // only the stroke was owed: nothing goes in
+        this.finishReload(doneAt)
       } else if (this.reloadKind === 'in_hand') {
         // the round the hand held: in, the reserve untouched
         this._ammo = Math.min(this._capacity, this._ammo + 1)
@@ -262,6 +274,9 @@ export abstract class WeaponCore {
 
   protected finishReload(at: number): void {
     this._reloading = false
+    // a round put in from the hand does not work the action
+    if (this.reloadKind !== 'in_hand') this._unchambered = false
+    this._chambering = false
     this._locked = false
     this.emit({ type: 'reload', phase: 'end', kind: this.reloadKind, at })
   }

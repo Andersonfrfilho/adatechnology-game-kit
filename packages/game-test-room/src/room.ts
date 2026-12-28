@@ -11,6 +11,7 @@ import type { BlowClaim } from './blow-sounds'
 import { blowOfTool, createBodySounds, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
 import { arbitrateHands, createStrikeChain, dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
+import { runToolCommand } from './tool-command'
 import { canChangeMeleeHands, canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES, handUseForSide, handUseStoops } from '@adatechnology/game-items'
 import { createUseHands, handsHudUses } from './use-hands'
@@ -30,14 +31,14 @@ import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntry
 import { setDownRotation } from './set-down'
 import { createRoomHandWork, GESTURE_STEP_GAP, reachRoomOf, weaponHandOf } from './hand-work'
 import { partInspectOf } from './part-inspect'
-import type { Detonation, MountKind, ReloadRequest, Shot, TriggerResult, Use, WeaponState } from '@adatechnology/game-weapons'
+import type { Detonation, ReloadRequest, Shot, TriggerResult, Use, WeaponState } from '@adatechnology/game-weapons'
 import { createItemUse, ITEM_USES, LIQUIDS, resolveStrings as resolveFluidStrings } from '@adatechnology/game-fluids'
 import type { FluidEvent, StainState } from '@adatechnology/game-fluids'
 import { WATER_SHOT_BY_CALIBER, waterShotClassOf } from '@adatechnology/game-vfx'
 import { createStaticBatcher, createTracers, type StaticBatcher } from '@adatechnology/game-render-three'
 import type { FluidRenderer } from '@adatechnology/game-fluids-three'
 import { checkAnimation, checkBench, sampleClip, checkDestructible, checkSpec, createEnvironmentBus, createRainCover, sealBlock, sealOpener, shotExtras, useToHit } from '@adatechnology/game-contracts'
-import type { AnimationClipSpec, HandPose, HandTargets, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleBench, HostMovable, ModuleHost, TestableModule, ToolCommand, ToolCommandResult } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, HandPose, HandTargets, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleBench, HostMovable, ModuleHost, TestableModule } from '@adatechnology/game-contracts'
 import { preciseHeapReader, type Scheduler } from '@adatechnology/game-runtime'
 import { createArena } from './arena'
 import { requireRoomPhysics } from './room-physics'
@@ -87,7 +88,7 @@ import { createThrownBlades } from './thrown-blades'
 import { hostTool } from './host-tool'
 import { slamHitOf } from './slam-hit'
 import { createLentHands } from './hand-seat'
-import { createFirstPersonLayer } from './first-person-layer'
+import { createFirstPersonLayer, createOwnBodyNear } from './first-person-layer'
 import { twistTargets } from './twist-hand'
 import type { RoomPushRider, RoomPushTarget } from './furniture-push'
 import type { CarryDrag } from './furniture-carry'
@@ -1601,8 +1602,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
   // the page's first-person arms, unless the body worn draws its own arms in that view (`RoomAvatar.ownArms`): then the old arms are never drawn, nor play a blow over the body's
   let firstPersonArms = pageArms
+  const drawOwnBodyNear = createOwnBodyNear(camera)
   const syncAvatarVisible = (): void => {
     firstPersonArms = avatar?.ownArms ? null : pageArms
+    drawOwnBodyNear(cameraMode === 'first' && avatar?.ownArms === true)
     if (pageArms) pageArms.root.visible = firstPersonArms !== null && cameraMode === 'first'
     if (!avatar) return
     // one body for both views: in first person the camera sits at its eyes and only the head (and the arms, when the view draws arms of its own) is kept out of that camera
@@ -4529,28 +4532,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     flushEvents(slot.id, slot.state, undefined, hand)
     if (offTool) say(`${toolName(slot.id)} (${t(hand === 'L' ? 'hand.left' : 'hand.right')}): ${slot.state.mode}`)
   }
-  function runToolCommand(request: ToolCommand): ToolCommandResult {
-    // the room is the bench: every accessory can be fitted here, whatever it needs (a tool, a workbench)
-    const work = (done: ReturnType<WeaponState['fit']>): ToolCommandResult => (done.ok ? { ok: true, seconds: done.seconds } : { ok: false, reason: done.reason })
-    tool.beltPace = beltPace?.() ?? 1
-    switch (request.type) {
-      case 'fit':
-        return work(tool.fit(request.attachment, { install: 'bench', ...(request.mount ? { mount: request.mount as MountKind } : {}) }))
-      case 'remove':
-        return work(tool.remove(request.attachment, { install: 'bench' }))
-      case 'toggle':
-        return tool.toggle(request.attachment) === null ? { ok: false, reason: 'not_fitted' } : { ok: true }
-      case 'stock':
-        return tool.setStock(request.state) ? { ok: true } : { ok: false, reason: 'busy' }
-      case 'underbarrel':
-        return tool.useUnderbarrel(request.on) ? { ok: true } : { ok: false, reason: 'busy' }
-      case 'stance':
-        tool.setStance({ ...(request.aiming === undefined ? {} : { aiming: request.aiming }), ...(request.supported === undefined ? {} : { supported: request.supported }), ...(request.oneHanded === undefined ? {} : { oneHanded: request.oneHanded }) })
-        return { ok: true }
-      default:
-        return { ok: false, reason: 'unknown' }
-    }
-  }
   const hostToolOf = (id: string, state: WeaponState): HostTool => hostTool(id, state, charge.kind === (state.def.category === 'bow' ? 'bow' : 'throw') ? charge.share(simTime) : undefined)
   const host: ModuleHost = {
     THREE,
@@ -4589,7 +4570,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       ...(offTool && offToolId ? { offHand: { ...hostToolOf(offToolId, offTool), ...(dualReload.stowed('L') ? { stowed: true } : {}) } } : {}),
     }),
     command(request) {
-      const result = runToolCommand(request)
+      tool.beltPace = beltPace?.() ?? 1
+      const result = runToolCommand(tool, request)
       flushEvents(toolId, tool)
       return result
     },

@@ -519,7 +519,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       })
       fx = created
       const camera = lent.camera as THREE_NS.Camera
-      const accessories = createAccessoryBench({ arsenal, host: lent, text: accessoryText, unsighted: () => Boolean(options.bodyGuns?.shownOff) })
+      const accessories = createAccessoryBench({ arsenal, host: lent, text: accessoryText, unsighted: () => Boolean(options.bodyGuns?.shownOff), offSight: () => { const gun = options.bodyGuns?.shown?.tool; return Boolean(gun && (gun.holstered || gun.action !== null || (gun.guarded ?? 0) > 0.1)) } })
       const bodyRay = createLaserRaycast(lent.THREE as typeof THREE_NS, lent.scene as THREE_NS.Scene, lent.camera as THREE_NS.Camera)
       const { bodyGuns } = options
       if (bodyGuns) lent.setFullReload?.((weapon) => [bodyGuns.shown, bodyGuns.shownOff].some((gun) => gun?.tool.id === weapon && gun.tool.loadsWhole))

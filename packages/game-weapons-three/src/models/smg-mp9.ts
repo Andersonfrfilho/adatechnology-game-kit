@@ -1,3 +1,4 @@
+import { boreBottom, boreIn, boredX } from './muzzle-bore'
 import { captured } from './capture'
 import { rail } from './details'
 import { heatify } from './kit'
@@ -33,9 +34,10 @@ function buildReceiver(kit: ModelKit, group: Parent, parts: ModelParts): void {
 
 /** The muzzle: a thick flash hider on the barrel, which carries the heat glow. */
 function buildMuzzle(kit: ModelKit, group: Parent, parts: ModelParts, length: number): void {
-  const { M, box, cylinderX } = kit
-  heatify(parts.glow, cylinderX(group, 0.0128, 0.038, M.dark, length - 0.019, 0.002, 0, 20))
-  cylinderX(group, 0.0075, 0.004, M.hole, length + 0.0005, 0.002, 0, 12)
+  const { M, box } = kit
+  const bore = boreIn('9×19', 0.0128)
+  heatify(parts.glow, boredX(kit, group, { radius: 0.0128, bore, length: 0.038, material: M.dark, x: length - 0.019, y: 0.002, segments: 20 }))
+  boreBottom(kit, group, { muzzle: length, bore, y: 0.002 })
   for (let i = 0; i < 4; i++) {
     const angle = (i * Math.PI) / 2 + Math.PI / 4
     box(group, 0.02, 0.0025, 0.004, M.hole, length - 0.02, 0.002 + Math.cos(angle) * 0.0126, Math.sin(angle) * 0.0126, 0, 0, angle)
