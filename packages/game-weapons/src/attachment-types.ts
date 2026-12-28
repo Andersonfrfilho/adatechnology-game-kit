@@ -1,3 +1,4 @@
+import type { Magazine } from './magazine-belt'
 import type { CaliberId, DataSource, FireMode, WeaponCategory, WeaponDef, WeaponId } from './types'
 
 export type AttachmentId = string
@@ -152,6 +153,8 @@ export interface WeaponSnapshot {
   /** Rounds in an empty tube that was filled and left before the action was worked: the chamber is empty. */
   readonly unchambered?: boolean
   readonly ammoKind?: string
+  /** The magazine in it when they are counted one by one; the belt is the game's to keep. */
+  readonly magazine?: Magazine
   readonly underbarrel?: WeaponSnapshot
 }
 

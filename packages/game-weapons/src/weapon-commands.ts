@@ -9,6 +9,9 @@ import type { AmmoKind, FireMode, ReloadRequest, ReloadStageId } from './types'
 import { WeaponCore } from './weapon-core'
 import { EPS, findById } from './weapon-shared'
 
+/** How much longer a reload is when the old magazine goes back on the belt instead of to the ground: a choice of the game's, no figure was read for it. */
+const KEEP_OLD_PACE = 1.35
+
 /** Commands that change the state of a weapon: safety, fault clearing, condition, draw, reload, fire mode and refill. */
 export abstract class WeaponCommands extends WeaponCore {
   setHands(hands: 1 | 2): 1 | 2 {
@@ -111,12 +114,17 @@ export abstract class WeaponCommands extends WeaponCore {
     }
     if (!isReloadable(a) || this._reloading || this._fault || this._clearing || this.clock < this.drawEnd - EPS) return false
     // a round from the hand needs room for it, not a reserve
-    if (held ? this._ammo >= this._capacity : (this._ammo >= this._capacity && !this._locked) || this.reserve <= 0) return false
+    if (this.belt) {
+      // one with more in it than the one in the gun, or any the player chose
+      this.countBelt()
+      const next = this.belt.next(this.def.id)
+      if (held || !next || (next.rounds <= (this.magazine?.rounds ?? 0) && !this.belt.isChosen(next.number))) return false
+    } else if (held ? this._ammo >= this._capacity : (this._ammo >= this._capacity && !this._locked) || this.reserve <= 0) return false
     const asked = planReload(a, this._ammo, this._capacity, this.reserve, request)
     if (a.kind === 'firearm' && a.family && LOADS_THEN_WORKS.has(a.family) && this._ammo === 0 && asked.step !== null) this._unchambered = true
     // topping up a tube that was left unchambered ends with the stroke too
     const owed = this._unchambered && asked.step !== null && asked.tail === 0 ? ACTION_DELAY_SECONDS + ((a.kind === 'firearm' ? a.timings?.cycle : undefined) ?? ACTION_WORK_SECONDS) : 0
-    const plan = pacedReload(owed ? { ...asked, total: asked.total + owed, tail: owed } : asked, this.beltPace)
+    const plan = pacedReload(owed ? { ...asked, total: asked.total + owed, tail: owed } : asked, this.beltPace * (this.keepsOld() ? KEEP_OLD_PACE : 1))
     this._reloading = true
     this._hammerCocked = false
     this.loadStep = plan.step
@@ -130,6 +138,11 @@ export abstract class WeaponCommands extends WeaponCore {
     if (closing) stages.push({ stage: closing.stage, at: this.clock + plan.total - plan.tail + ACTION_DELAY_SECONDS * this.beltPace })
     for (const { stage, at } of stages) this.schedule({ at, tag: 'reload', event: { type: 'reload_stage', stage, at } })
     return true
+  }
+
+  /** The change going to start puts the old magazine away: it takes longer. */
+  private keepsOld(): boolean {
+    return this.belt !== null && this.oldMagazine === 'keep' && (this.magazine?.rounds ?? 0) > 0
   }
 
   /**
@@ -169,11 +182,13 @@ export abstract class WeaponCommands extends WeaponCore {
       const opensLoading = isReloadable(action) && action.family !== undefined && (action.family === 'bolt' || LOADS_THEN_WORKS.has(action.family))
       const closing = stages.find(({ stage }) => stage !== 'round_in' && stage !== 'bolt_open')?.stage
       if (opensLoading ? closing !== undefined && !left.includes(closing) : passed(FILLS)) {
-        const take = Math.min(this.roomFor(this._ammo) - this._ammo, this.reserve)
-        this._ammo += take
-        this.reserve -= take
+        this.fillFrom(this.clock)
         this._locked = false
-      } else if (passed(EMPTIES)) this._ammo = this.roomFor(this._ammo) - this._capacity
+      } else if (passed(EMPTIES)) {
+        if (this.belt) this.takeOut(this.clock)
+        else this._ammo = this.inChamber()
+        this.countBelt()
+      }
     }
     this.stopReload(this.clock)
     return true
@@ -192,6 +207,8 @@ export abstract class WeaponCommands extends WeaponCore {
     const empty = this._ammo <= 0
     this._ammo = this._capacity
     this.reserve = this.initialReserve
+    this.belt?.refill()
+    this.countBelt()
     this._reloading = false
     this._unchambered = false
     this._chambering = false

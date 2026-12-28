@@ -49,6 +49,9 @@ const beltSwap: readonly ReloadStage[] = [
 /** Families that load an empty tube round by round and then work the action (pump, lever, charging handle) to chamber the first round. */
 export const LOADS_THEN_WORKS: ReadonlySet<ReloadFamily> = new Set<ReloadFamily>(['top_load_semi', 'tube_semi', 'pump', 'lever'])
 
+/** Families that change a magazine for another, whole. */
+export const CHANGES_MAGAZINES: ReadonlySet<ReloadFamily> = new Set<ReloadFamily>(['pistol', 'magazine', 'top_magazine', 'bolt_magazine'])
+
 /** Families whose round in the chamber stays there while the magazine is changed, so a full magazine goes in over it (15+1). A long gun's contract says it of the gun (`MagazineGunContract.bolt`), not of the family. */
 export const KEEPS_CHAMBERED: ReadonlySet<ReloadFamily> = new Set<ReloadFamily>(['pistol'])
 

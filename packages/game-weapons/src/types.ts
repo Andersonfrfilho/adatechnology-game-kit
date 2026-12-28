@@ -17,6 +17,7 @@ import type { BowDraw } from './bow-types'
 import type { ExplosiveBody } from './explosive-body'
 import type { ExplosiveDef, ExplosiveId } from './explosive-types'
 import type { WeaponsStrings } from './locale'
+import type { Magazine, MagazineBelt, OldMagazine } from './magazine-belt'
 import type { FaultId, WeaponEvent, WeaponRules } from './rule-types'
 
 // `Shot` and `Use` are contracts: they live in @adatechnology/game-contracts and are re-exported here so that no import breaks.
@@ -370,6 +371,12 @@ export interface WeaponState {
   readonly capacity: number
   /** Rounds in reserve (the host fills it from the inventory). */
   reserve: number
+  /** Where the magazine that comes out with rounds in it goes (with its magazines counted, `carry`). */
+  oldMagazine: OldMagazine
+  /** The magazine in it, by its number; null: they are not counted one by one. */
+  readonly magazine: Magazine | null
+  /** Counts its magazines one by one: reloads take them from this belt. False: this gun does not change magazines, or is being reloaded. */
+  carry(belt: MagazineBelt | null): boolean
   mode: FireMode
   readonly reloading: boolean
   /** True after a pistol fires its last round: the slide stays back until the magazine is changed. */
